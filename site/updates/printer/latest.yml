@@ -1,8 +1,8 @@
-version: 11.8.0
+version: 11.9.0
 files:
-  - url: https://github.com/patrick-simpson/kvbcawana/releases/download/printer-v11.8.0/KVBC-Awana-Setup.exe
-    sha512: qLpk1Pt96YULWjBQ/I9oRJuPr2RsQrhkQ34a6sWKStjEPAmJpW+BkQsD6/+1Z7JcjWleREdFHW1MVEspiASHTQ==
-    size: 251323912
-path: https://github.com/patrick-simpson/kvbcawana/releases/download/printer-v11.8.0/KVBC-Awana-Setup.exe
-sha512: qLpk1Pt96YULWjBQ/I9oRJuPr2RsQrhkQ34a6sWKStjEPAmJpW+BkQsD6/+1Z7JcjWleREdFHW1MVEspiASHTQ==
-releaseDate: '2026-11-29T18:33:31.941Z'
+  - url: https://github.com/patrick-simpson/kvbcawana/releases/download/printer-v11.9.0/KVBC-Awana-Setup.exe
+    sha512: CMEOfUMCUT0rooH9YldF8OQD4p2wbjYQnKeTdmWV0SOB9rAWT4o9JtsVc7sFpDA+pf4svZh8h6ZCkvQ5tZ8DNw==
+    size: 251322773
+path: https://github.com/patrick-simpson/kvbcawana/releases/download/printer-v11.9.0/KVBC-Awana-Setup.exe
+sha512: CMEOfUMCUT0rooH9YldF8OQD4p2wbjYQnKeTdmWV0SOB9rAWT4o9JtsVc7sFpDA+pf4svZh8h6ZCkvQ5tZ8DNw==
+releaseDate: '2026-11-29T21:00:41.673Z'
