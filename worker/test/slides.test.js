@@ -1,0 +1,372 @@
+import { describe, expect, it } from 'vitest';
+import { SyncCore } from '../src/sync.js';
+import {
+  ASSET_ORPHAN_MS, DECK_INLINE_CHARS, SLIDES_ASSET_PART_BYTES, SLIDES_ASSET_REQ_BYTES, SLIDES_SAVES_PER_MIN,
+  SLIDES_BODY_MAX, SLIDES_STORAGE_MAX, SLIDES_WRITES_PER_HOUR,
+} from '../src/slides.js';
+import { SLIDES_DECK_MAX_BYTES, SLIDES_MAX, deckAssets } from '../../shared/castSlides.js';
+import { memoryStore, signInV2 } from './helpers.js';
+
+// Cast slides (KVBC Awana 12; docs/CAST-SLIDES-FORMAT.md sections 3 and 4, routes.md 10.25):
+// the lobby computer's decks and their pictures and videos, kept under their own keys.
+
+const PNG_HEAD = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+/** A "picture" of n bytes that sniffs as a PNG. */
+const png = (n) => { const b = new Uint8Array(n); b.set(PNG_HEAD); for (let i = 8; i < n; i += 1) b[i] = i % 251; return b; };
+/** A "video" of n bytes that sniffs as an MP4. */
+const mp4 = (n) => { const b = new Uint8Array(n); b.set([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]); return b; };
+
+const text = (id, words = 'Welcome') => ({
+  id, kind: 'text', x: 100, y: 100, w: 800, h: 200, valign: 'middle', font: 'Jost', size: 96, weight: 700, color: '#3a332a', lineHeight: 1.1, letterSpacing: 0,
+  paragraphs: [{ align: 'center', runs: [{ text: words }] }],
+});
+const slide = (id, items = [], background = { color: '#f6f2ea' }) => ({ id, background, items });
+const sid = (n) => `s${String(n).padStart(11, '0')}`;
+const iid = (n) => `i${String(n).padStart(11, '0')}`;
+
+async function setup() {
+  let t = Date.parse('2026-11-29T20:00:00Z');
+  const store = memoryStore();
+  const rings = [];
+  const core = new SyncCore({
+    storage: store,
+    env: { INITIAL_PASSPHRASE: 'kennebec' },
+    now: () => t,
+    broadcast: (text) => { rings.push(JSON.parse(text)); return 1; },
+    liveScreens: () => new Set(),
+  });
+  const session = (await signInV2(core)).body.session;
+  const raw = (method, path, body, { auth = session, cast = '' } = {}) => core.handle(new Request(`https://sync.test${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: `Bearer ${auth}` } : {}), ...(cast ? { 'X-Cast-Token': cast } : {}) },
+    body: body === undefined ? undefined : (body instanceof Uint8Array ? body : JSON.stringify(body)),
+  }), '10.0.0.9');
+  const call = async (...a) => { const res = await raw(...a); return { status: res.status, body: await res.json() }; };
+  const join = async () => {
+    const { code } = (await call('POST', '/v1/cast/open', {})).body;
+    return (await call('POST', '/v1/cast/join', { code }, { auth: '' })).body.token;
+  };
+  /** Uploads bytes as an asset in its requests; the asset id. */
+  const upload = async (type, bytes, name = 'pic') => {
+    const start = await call('POST', '/v1/cast/desk/slides/assets', { type, bytes: bytes.length, name });
+    expect(start.status).toBe(200);
+    for (let n = 0; n < start.body.parts; n += 1) {
+      const part = await call('PUT', `/v1/cast/desk/slides/assets/${start.body.id}/${n}`, bytes.slice(n * start.body.partBytes, (n + 1) * start.body.partBytes));
+      expect(part.status).toBe(200);
+    }
+    const done = await call('POST', `/v1/cast/desk/slides/assets/${start.body.id}/done`, {});
+    expect(done.status).toBe(200);
+    expect(done.body.asset).toEqual({ id: start.body.id, type, bytes: bytes.length });
+    return start.body.id;
+  };
+  const doorbells = () => rings.filter((r) => r.e === 'changed' && r.d?.what === 'cast' && r.d?.deck).map((r) => r.d);
+  return { core, store, raw, call, join, upload, rings, doorbells, session, tick: (ms) => { t += ms; } };
+}
+
+describe('Cast slides: decks', () => {
+  it('create, list, get, save (rev + 1), stale (409 with the deck as it is), delete', async () => {
+    const s = await setup();
+    const empty = await s.call('GET', '/v1/cast/desk/slides');
+    expect(empty.body).toMatchObject({ ok: true, decks: [], bytes: 0, max: SLIDES_STORAGE_MAX });
+
+    const made = await s.call('POST', '/v1/cast/desk/slides', { title: 'Store Night' });
+    expect(made.status).toBe(200);
+    const deck = made.body.deck;
+    expect(deck).toMatchObject({ v: 1, title: 'Store Night', rev: 1 });
+    expect(deck.id).toMatch(/^d[a-z0-9]{10,20}$/);
+    expect(deck.slides).toHaveLength(1);
+
+    const list = await s.call('GET', '/v1/cast/desk/slides');
+    expect(list.body.decks).toEqual([{ id: deck.id, title: 'Store Night', slides: 1, updatedAt: deck.updatedAt, cover: deck.slides[0].id }]);
+    expect(list.body.bytes).toBeGreaterThan(0);
+    expect(list.body.rev).toBe(1);
+
+    expect((await s.call('GET', `/v1/cast/desk/slides/${deck.id}`)).body.deck).toEqual(deck);
+
+    s.tick(2000);
+    const edited = { ...deck, title: 'Store Night!', slides: [slide(sid(1), [text(iid(1))]), slide(sid(2))] };
+    const saved = await s.call('PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: 1, deck: edited });
+    expect(saved.status).toBe(200);
+    expect(saved.body.deck).toMatchObject({ id: deck.id, rev: 2, title: 'Store Night!' });
+    expect(saved.body.deck.slides.map((x) => x.id)).toEqual([sid(1), sid(2)]);
+    expect(saved.body.deck.updatedAt).not.toBe(deck.updatedAt);
+    expect((await s.call('GET', '/v1/cast/desk/slides')).body.decks[0]).toMatchObject({ title: 'Store Night!', slides: 2 });
+
+    // The same base again: someone saved in between.
+    const stale = await s.call('PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: 1, deck: { ...edited, title: 'Old' } });
+    expect(stale.status).toBe(409);
+    expect(stale.body.reason).toBe('stale');
+    expect(stale.body.deck).toEqual(saved.body.deck);
+
+    // An id in the body cannot move a deck: the route's id wins.
+    const moved = await s.call('PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: 2, deck: { ...edited, id: 'dzzzzzzzzzzzz' } });
+    expect(moved.body.deck.id).toBe(deck.id);
+
+    expect((await s.call('PUT', '/v1/cast/desk/slides/dnothere00000', { baseRev: 1, deck: edited })).status).toBe(404);
+    expect((await s.call('DELETE', `/v1/cast/desk/slides/${deck.id}`)).status).toBe(200);
+    expect((await s.call('GET', `/v1/cast/desk/slides/${deck.id}`)).status).toBe(404);
+    expect((await s.call('DELETE', `/v1/cast/desk/slides/${deck.id}`)).status).toBe(404);
+    const after = await s.call('GET', '/v1/cast/desk/slides');
+    expect(after.body).toMatchObject({ decks: [], bytes: 0 });
+    expect([...s.store.map.keys()].filter((k) => k.startsWith('slides:') && k !== 'slides:index')).toEqual([]);
+  });
+
+  it('an imported deck keeps its slides; a bad one is refused', async () => {
+    const s = await setup();
+    const imported = { title: 'From PowerPoint', slides: [slide(sid(1), [text(iid(1), 'One')]), { ...slide(sid(2)), hidden: true, notes: 'Say hi' }] };
+    const made = await s.call('POST', '/v1/cast/desk/slides', { title: 'Sunday', deck: imported });
+    expect(made.body.deck).toMatchObject({ title: 'Sunday', rev: 1 });
+    expect(made.body.deck.slides[1]).toMatchObject({ hidden: true, notes: 'Say hi' });
+    // The shared cleaner leaves a bad slide out; a deck of another format version is refused.
+    const odd = await s.call('POST', '/v1/cast/desk/slides', { title: 'x', deck: { slides: [{ id: 'nope', items: [] }, slide(sid(9))] } });
+    expect(odd.body.deck.slides.map((x) => x.id)).toEqual([sid(9)]);
+    const bad = await s.call('POST', '/v1/cast/desk/slides', { title: 'x', deck: { v: 2, slides: [] } });
+    expect(bad.status).toBe(400);
+    expect(bad.body.reason).toBe('deck');
+  });
+
+  it('a large deck is kept in pieces (and read back whole); a smaller save drops the extra pieces', async () => {
+    const s = await setup();
+    const { deck } = (await s.call('POST', '/v1/cast/desk/slides', { title: 'Big' })).body;
+    const words = 'x'.repeat(1900);
+    // 150 slides of 2 text items: about 700 KB of JSON, so a dozen pieces.
+    const slides = Array.from({ length: 150 }, (_, n) => slide(sid(n), [text(iid(2 * n), words), text(iid(2 * n + 1), words)]));
+    const saved = await s.call('PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: 1, deck: { ...deck, slides } });
+    expect(saved.status).toBe(200);
+    const head = s.store.map.get(`slides:deck:${deck.id}`);
+    const pieces = Math.ceil(JSON.stringify(saved.body.deck).length / DECK_INLINE_CHARS);
+    expect(head).toEqual({ id: deck.id, rev: 2, parts: pieces });
+    expect(pieces).toBeGreaterThan(5);
+    for (let n = 0; n < pieces; n += 1) expect(s.store.map.get(`slides:deckpart:${deck.id}:${n}`).length).toBeLessThanOrEqual(DECK_INLINE_CHARS);
+    const read = await s.call('GET', `/v1/cast/desk/slides/${deck.id}`);
+    expect(read.body.deck).toEqual(saved.body.deck);
+    expect(read.body.deck.slides).toHaveLength(150);
+
+    const small = await s.call('PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: 2, deck: { ...deck, slides: [slide(sid(1))] } });
+    expect(small.status).toBe(200);
+    expect(s.store.map.get(`slides:deck:${deck.id}`)).toMatchObject({ parts: 0, deck: small.body.deck });
+    expect([...s.store.map.keys()].some((k) => k.startsWith('slides:deckpart:'))).toBe(false);
+  });
+
+  it('caps: too many slides, a deck over 2 MB, the Slides storage full', async () => {
+    const s = await setup();
+    const { deck } = (await s.call('POST', '/v1/cast/desk/slides', { title: 'Caps' })).body;
+    const many = Array.from({ length: SLIDES_MAX + 1 }, (_, n) => slide(sid(n)));
+    const tooMany = await s.call('PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: 1, deck: { ...deck, slides: many } });
+    expect(tooMany.status).toBe(400);
+    expect(tooMany.body.reason).toBe('too-many-slides');
+    expect((await s.call('PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: 1, deck: { ...deck, slides: many.slice(0, SLIDES_MAX) } })).status).toBe(200);
+
+    // Over 2 MiB of deck JSON but under the body cap (so the cleaned deck's own size is what
+    // refuses it): 1,000 text items sized so the deck is about 16 KB past 2 MiB.
+    const build = (len) => Array.from({ length: 200 }, (_, n) => slide(sid(n), Array.from({ length: 5 }, (_, k) => text(iid(n * 5 + k), 'y'.repeat(len)))));
+    const target = SLIDES_DECK_MAX_BYTES + 16 * 1024;
+    const len = 1000 + Math.ceil((target - JSON.stringify(build(1000)).length) / 1000);
+    const huge = build(len);
+    expect(JSON.stringify({ baseRev: 2, deck: { ...deck, slides: huge } }).length).toBeLessThan(SLIDES_BODY_MAX);
+    expect(JSON.stringify(huge).length).toBeGreaterThan(SLIDES_DECK_MAX_BYTES);
+    const big = await s.raw('PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: 2, deck: { ...deck, slides: huge } });
+    expect(big.status).toBe(413);
+    expect((await big.json()).reason).toBe('deck-too-big');
+    expect((await s.call('GET', `/v1/cast/desk/slides/${deck.id}`)).body.deck.rev).toBe(2);
+    // A body past the deck body cap is refused before it is read.
+    const body = new Uint8Array(3 * 1024 * 1024).fill(32);
+    expect((await s.raw('PUT', `/v1/cast/desk/slides/${deck.id}`, body)).status).toBe(413);
+
+    // The storage cap: an index nearly full refuses a new deck and a new upload.
+    s.core.slides.index.data.bytes = SLIDES_STORAGE_MAX - 10;
+    const full = await s.call('POST', '/v1/cast/desk/slides', { title: 'One more' });
+    expect(full.status).toBe(413);
+    expect(full.body.reason).toBe('storage-full');
+    const up = await s.call('POST', '/v1/cast/desk/slides/assets', { type: 'image/png', bytes: 1000 });
+    expect(up.status).toBe(413);
+    expect(up.body.reason).toBe('storage-full');
+  });
+
+  it('a save rings the doorbell with the deck and its rev (a delete too); reading rings nothing', async () => {
+    const s = await setup();
+    const { deck } = (await s.call('POST', '/v1/cast/desk/slides', { title: 'Bell' })).body;
+    expect(s.doorbells()).toEqual([]);
+    await s.call('PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: 1, deck });
+    expect(s.doorbells()).toEqual([{ what: 'cast', deck: deck.id, rev: 2 }]);
+    await s.call('GET', `/v1/cast/screen/slides/${deck.id}`);
+    expect(s.doorbells()).toHaveLength(1);
+    await s.call('DELETE', `/v1/cast/desk/slides/${deck.id}`);
+    expect(s.doorbells()[1]).toEqual({ what: 'cast', deck: deck.id, rev: 0, deleted: true });
+  });
+
+  it('saves past SLIDES_SAVES_PER_MIN a minute wait; the stored-writes budget stops a runaway page', async () => {
+    const s = await setup();
+    const { deck } = (await s.call('POST', '/v1/cast/desk/slides', { title: 'Fast' })).body;
+    let rev = 1;
+    for (let n = 1; n < SLIDES_SAVES_PER_MIN; n += 1) {
+      const r = await s.call('PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: rev, deck });
+      expect(r.status).toBe(200);
+      rev = r.body.deck.rev;
+    }
+    const over = await s.call('PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: rev, deck });
+    expect(over.status).toBe(429);
+    expect(over.body.reason).toBe('too-many');
+    s.tick(60 * 1000);
+    expect((await s.call('PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: rev, deck })).status).toBe(200);
+    // The hour's stored writes spent: refused 429 busy whatever the minute says.
+    s.core.slides.writesHour.n = SLIDES_WRITES_PER_HOUR;
+    const busy = await s.call('PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: rev + 1, deck });
+    expect(busy.status).toBe(429);
+    expect(busy.body.reason).toBe('busy');
+    expect((await s.call('POST', '/v1/cast/desk/slides/assets', { type: 'image/png', bytes: 10 })).body.reason).toBe('busy');
+    s.tick(60 * 60 * 1000);
+    expect((await s.call('PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: rev + 1, deck })).status).toBe(200);
+  });
+});
+
+describe('Cast slides: assets', () => {
+  it('upload in parts + done, then read through the desk, the TV and a presenter', async () => {
+    const s = await setup();
+    const bytes = png(SLIDES_ASSET_REQ_BYTES + 5000);
+    const start = await s.call('POST', '/v1/cast/desk/slides/assets', { type: 'image/png', bytes: bytes.length, name: 'Welcome.png' });
+    expect(start.body).toEqual({ ok: true, id: start.body.id, parts: 2, partBytes: SLIDES_ASSET_REQ_BYTES });
+    expect(start.body.id).toMatch(/^a[a-z0-9]{10,20}$/);
+    const id = start.body.id;
+    // In order only, the right sizes only; done waits for every part.
+    expect((await s.call('PUT', `/v1/cast/desk/slides/assets/${id}/1`, bytes.slice(SLIDES_ASSET_REQ_BYTES))).status).toBe(409);
+    expect((await s.call('PUT', `/v1/cast/desk/slides/assets/${id}/0`, bytes.slice(0, 10))).status).toBe(400);
+    expect((await s.call('PUT', `/v1/cast/desk/slides/assets/${id}/0`, bytes.slice(0, SLIDES_ASSET_REQ_BYTES))).status).toBe(200);
+    expect((await s.call('POST', `/v1/cast/desk/slides/assets/${id}/done`, {})).body.reason).toBe('parts');
+    expect((await s.call('PUT', `/v1/cast/desk/slides/assets/${id}/1`, bytes.slice(SLIDES_ASSET_REQ_BYTES))).status).toBe(200);
+    expect((await s.call('POST', `/v1/cast/desk/slides/assets/${id}/done`, {})).body.asset).toEqual({ id, type: 'image/png', bytes: bytes.length });
+    // Stored in 96 KiB parts, like the room's files.
+    expect(s.store.map.get(`slides:asset:${id}`)).toMatchObject({ id, type: 'image/png', bytes: bytes.length, parts: Math.ceil(bytes.length / SLIDES_ASSET_PART_BYTES), name: 'Welcome.png', done: true });
+    expect(s.store.map.get(`slides:assetpart:${id}:0`).byteLength).toBe(SLIDES_ASSET_PART_BYTES);
+
+    const token = await s.join();
+    for (const [path, opts] of [
+      [`/v1/cast/desk/slides/assets/${id}`, {}],
+      [`/v1/cast/screen/slides/assets/${id}`, {}],
+      [`/v1/cast/slides/assets/${id}`, { auth: '', cast: token }],
+    ]) {
+      const res = await s.raw('GET', path, undefined, opts);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('Content-Type')).toBe('image/png');
+      expect(Buffer.from(await res.arrayBuffer()).equals(Buffer.from(bytes))).toBe(true);
+    }
+    expect((await s.raw('GET', `/v1/cast/slides/assets/${id}`, undefined, { auth: '' })).status).toBe(401);
+    expect((await s.raw('GET', `/v1/cast/screen/slides/assets/${id}`, undefined, { auth: '' })).status).toBe(401);
+    expect((await s.call('GET', '/v1/cast/desk/slides')).body.bytes).toBe(bytes.length);
+  });
+
+  it('types and sizes: pictures 15 MB, videos 200 MB; a file that is not what it says is deleted', async () => {
+    const s = await setup();
+    expect((await s.call('POST', '/v1/cast/desk/slides/assets', { type: 'application/pdf', bytes: 10 })).body.reason).toBe('type');
+    expect((await s.call('POST', '/v1/cast/desk/slides/assets', { type: 'image/png', bytes: 0 })).body.reason).toBe('empty');
+    expect((await s.call('POST', '/v1/cast/desk/slides/assets', { type: 'image/png', bytes: 15 * 1024 * 1024 + 1 })).body.reason).toBe('too-big');
+    expect((await s.call('POST', '/v1/cast/desk/slides/assets', { type: 'video/mp4', bytes: 200 * 1024 * 1024 + 1 })).body.reason).toBe('too-big');
+    expect((await s.call('POST', '/v1/cast/desk/slides/assets', { type: 'video/mp4', bytes: 150 * 1024 * 1024 })).status).toBe(200);
+    await s.upload('video/quicktime', mp4(4000), 'clip');
+    const start = await s.call('POST', '/v1/cast/desk/slides/assets', { type: 'image/jpeg', bytes: 100 });
+    await s.call('PUT', `/v1/cast/desk/slides/assets/${start.body.id}/0`, png(100));
+    const lie = await s.call('POST', `/v1/cast/desk/slides/assets/${start.body.id}/done`, {});
+    expect(lie.status).toBe(400);
+    expect(lie.body.reason).toBe('type');
+    expect(s.store.map.has(`slides:asset:${start.body.id}`)).toBe(false);
+  });
+
+  it('a deck may name only finished assets; an asset is deleted when the last deck naming it drops it', async () => {
+    const s = await setup();
+    const a1 = await s.upload('image/png', png(3000));
+    const a2 = await s.upload('image/png', png(4000));
+    const shared = await s.upload('image/png', png(5000));
+    const { deck: d1 } = (await s.call('POST', '/v1/cast/desk/slides', { title: 'One' })).body;
+    const { deck: d2 } = (await s.call('POST', '/v1/cast/desk/slides', { title: 'Two' })).body;
+    const pic = (id, asset) => ({ id, kind: 'image', x: 0, y: 0, w: 400, h: 300, asset, fit: 'cover' });
+
+    const missing = await s.call('PUT', `/v1/cast/desk/slides/${d1.id}`, { baseRev: 1, deck: { ...d1, slides: [slide(sid(1), [pic(iid(1), 'anotuploaded0')])] } });
+    expect(missing.status).toBe(400);
+    expect(missing.body).toMatchObject({ reason: 'asset-missing', missing: ['anotuploaded0'] });
+
+    const one = { ...d1, slides: [slide(sid(1), [pic(iid(1), a1)], { asset: a2, fit: 'cover' }), slide(sid(2), [pic(iid(2), shared)])] };
+    expect((await s.call('PUT', `/v1/cast/desk/slides/${d1.id}`, { baseRev: 1, deck: one })).status).toBe(200);
+    expect(deckAssets({ ...one, v: 1 }).sort()).toEqual([a1, a2, shared].sort());
+    const two = { ...d2, slides: [slide(sid(3), [pic(iid(3), shared)])] };
+    expect((await s.call('PUT', `/v1/cast/desk/slides/${d2.id}`, { baseRev: 1, deck: two })).status).toBe(200);
+    const before = (await s.call('GET', '/v1/cast/desk/slides')).body.bytes;
+
+    // Deck one drops a1 and the shared picture: a1 goes, the shared one stays (deck two names it).
+    const less = { ...one, slides: [slide(sid(1), [], { asset: a2, fit: 'cover' })] };
+    expect((await s.call('PUT', `/v1/cast/desk/slides/${d1.id}`, { baseRev: 2, deck: less })).status).toBe(200);
+    expect(s.store.map.has(`slides:asset:${a1}`)).toBe(false);
+    expect(s.store.map.has(`slides:assetpart:${a1}:0`)).toBe(false);
+    expect(s.store.map.has(`slides:asset:${shared}`)).toBe(true);
+    expect((await s.call('GET', '/v1/cast/desk/slides')).body.bytes).toBeLessThan(before - 2900);
+
+    // Deck two deleted: the shared picture goes now; a2 stays with deck one.
+    await s.call('DELETE', `/v1/cast/desk/slides/${d2.id}`);
+    expect(s.store.map.has(`slides:asset:${shared}`)).toBe(false);
+    expect(s.store.map.has(`slides:asset:${a2}`)).toBe(true);
+    await s.call('DELETE', `/v1/cast/desk/slides/${d1.id}`);
+    expect(s.store.map.has(`slides:asset:${a2}`)).toBe(false);
+    expect((await s.call('GET', '/v1/cast/desk/slides')).body.bytes).toBe(0);
+  });
+
+  it('an upload left unfinished, or never put on a slide, is swept later', async () => {
+    const s = await setup();
+    const left = await s.call('POST', '/v1/cast/desk/slides/assets', { type: 'image/png', bytes: 500 });
+    const unused = await s.upload('image/png', png(700));
+    s.tick(ASSET_ORPHAN_MS + 1000);
+    await s.upload('image/png', png(900));
+    expect(s.store.map.has(`slides:asset:${left.body.id}`)).toBe(false);
+    expect(s.store.map.has(`slides:asset:${unused}`)).toBe(false);
+    expect((await s.call('GET', '/v1/cast/desk/slides')).body.bytes).toBe(900);
+  });
+});
+
+describe('Cast slides: who may do what', () => {
+  it('only the lobby computer\'s sign-in edits; a presenter token cannot; the TV and a presenter read', async () => {
+    const s = await setup();
+    const { deck } = (await s.call('POST', '/v1/cast/desk/slides', { title: 'Mine' })).body;
+    const token = await s.join();
+    const asPresenter = { auth: '', cast: token };
+    for (const [method, path, body] of [
+      ['GET', '/v1/cast/desk/slides', undefined],
+      ['POST', '/v1/cast/desk/slides', { title: 'x' }],
+      ['GET', `/v1/cast/desk/slides/${deck.id}`, undefined],
+      ['PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: 1, deck }],
+      ['DELETE', `/v1/cast/desk/slides/${deck.id}`, undefined],
+      ['POST', '/v1/cast/desk/slides/assets', { type: 'image/png', bytes: 10 }],
+      ['GET', `/v1/cast/screen/slides/${deck.id}`, undefined],
+    ]) {
+      expect((await s.call(method, path, body, asPresenter)).status).toBe(401);
+      expect((await s.call(method, path, body, { auth: '' })).status).toBe(401);
+    }
+    // No edit route exists for a presenter at all.
+    expect((await s.call('PUT', `/v1/cast/slides/${deck.id}`, { baseRev: 1, deck }, asPresenter)).status).toBe(404);
+    expect((await s.call('POST', '/v1/cast/slides', { title: 'x' }, asPresenter)).status).toBe(404);
+    // Reading: the TV with its session, a presenter with the token (not without).
+    expect((await s.call('GET', `/v1/cast/screen/slides/${deck.id}`)).body.deck.id).toBe(deck.id);
+    expect((await s.call('GET', `/v1/cast/slides/${deck.id}`, undefined, asPresenter)).body.deck).toEqual(deck);
+    expect((await s.call('GET', `/v1/cast/slides/${deck.id}`, undefined, { auth: '' })).status).toBe(401);
+    expect((await s.call('GET', `/v1/cast/slides/${deck.id}`)).status).toBe(401);
+    expect((await s.call('GET', '/v1/cast/slides/dnothere00000', undefined, asPresenter)).status).toBe(404);
+  });
+
+  it('decks outlive the Cast room: open, close and reset clear none of them', async () => {
+    const s = await setup();
+    const { deck } = (await s.call('POST', '/v1/cast/desk/slides', { title: 'Kept' })).body;
+    const asset = await s.upload('image/png', png(2000));
+    await s.call('POST', '/v1/cast/open', {});
+    await s.call('POST', '/v1/cast/reset', {});
+    await s.call('POST', '/v1/cast/close', {});
+    expect((await s.call('GET', `/v1/cast/desk/slides/${deck.id}`)).status).toBe(200);
+    expect((await s.raw('GET', `/v1/cast/desk/slides/assets/${asset}`)).status).toBe(200);
+  });
+
+  it('a slide item goes up on Cast and is refused by the Sparks remote', async () => {
+    const s = await setup();
+    const item = { id: 'bslide00001', kind: 'slide', deck: 'dabcdefghij12', slide: 'sabcdefghij34', title: 'Welcome' };
+    const up = await s.call('POST', '/v1/cast/desk/press', { action: 'item', data: { item } });
+    expect(up.status).toBe(200);
+    expect((await s.call('GET', '/v1/cast/desk/state')).body.stage.show.button).toMatchObject({ kind: 'slide', deck: 'dabcdefghij12', slide: 'sabcdefghij34' });
+    const sparks = await s.call('POST', '/v1/classroom/remote', { action: 'item', data: { item } });
+    expect(sparks.status).toBe(400);
+  });
+});

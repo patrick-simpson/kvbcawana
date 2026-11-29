@@ -56,7 +56,8 @@ import { mountBarf } from './barf.js';
 import { Screens } from './screens.js';
 import { JourneyRemote, mountJourneyRemote } from './journeyRemote.js';
 import { Classroom, mountClassroom } from './classroom.js';
-import { Cast, mountCast } from './cast.js';
+import { Cast, mountCast, presenterGuard } from './cast.js';
+import { Slides, mountSlides } from './slides.js';
 import { Turn, mountTurn } from './turn.js';
 import { Presentation, mountPresentation } from './presentation.js';
 import { Tally, mountTally } from './tally.js';
@@ -340,6 +341,14 @@ export class SyncCore {
       ring: (payload) => { this.broadcast(frameText(DOORBELL_EVENT, payload)); },
     });
     mountCast(this.registry, this);   // /v1/cast/* (routes.md 10.18)
+    // Cast slides (slides.js, routes.md 10.25; KVBC Awana 12): the lobby computer's decks and
+    // their pictures and videos, kept (not the room's). Read by the TV and a presenter too.
+    this.slides = new Slides({
+      storage: this.storage,
+      now: this.now,
+      ring: (payload) => { this.broadcast(frameText(DOORBELL_EVENT, payload)); },
+    });
+    mountSlides(this.registry, this, presenterGuard(this));   // /v1/cast/desk/slides*, /v1/cast/screen/slides/*, /v1/cast/slides/*
     // The screen share's relay (turn.js, routes.md 10.18): STUN always, Cloudflare TURN
     // credentials when its secrets are set, capped inside the free allowance.
     this.turn = new Turn({ storage: this.storage, now: this.now, env: () => this.rawEnv || {}, fetchFn: this.fetchFn });

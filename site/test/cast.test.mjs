@@ -24,6 +24,8 @@ import {
   CONV_ID_RE, LOCAL_CONVERT_WORDS, LOCAL_FALLBACK_WORDS, convertRingId, localPdfBytes, localPdfName,
 } from '../cast/logic.js';
 import { createLookup } from '../cast/bible/lookup.js';
+import { createDeckCache, deckRing, findSlide, slidePictures, videoKey } from '../cast/screen/slide.js';
+import { deckAssets, sanitizeDeck } from '../../shared/castSlides.js';
 
 const SITE = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const read = (...p) => readFileSync(path.join(SITE, ...p), 'utf8');
@@ -831,7 +833,7 @@ test('the pointer on the pages: drag on the big slide (and the desk\'s miniature
   assert.match(controls, /request\('\/v1\/cast\/pointer', \{ method: 'POST', body: p/);
   assert.match(controls, /gapMs: R\.CAST_POINTER_GAP_MS/);
   assert.match(controls, /attachPointer\(mini, \{/);
-  assert.match(controls, /shown\.kind === 'pdf' && !state\.stage\.black/);
+  assert.match(controls, /\(shown\.kind === 'pdf' \|\| shown\.kind === 'slide'\) && !state\.stage\.black/); // a Cast slide too (KVBC Awana 12)
   for (const html of [page, read('cast', 'desk', 'index.html')]) {
     assert.match(html, /\.slide-now \{ touch-action: none; cursor: crosshair; \}/);
     assert.match(html, /class="slide-hint"/);
@@ -1285,4 +1287,159 @@ test('slides progress on both control pages: one card under the picker, redrawn 
   assert.match(controls, /onSent\(\(n \+ 1\) \/ parts\);/);
   assert.match(controls, /slidesSet\(\{ sent: \(n \+ 1\) \/ parts \}\);/);
   assert.match(controls, /if \(st\.body\.where === 'lobby' \|\| st\.body\.where === 'cloud'\) slidesSet\(\{ where: st\.body\.where/);
+});
+
+/* ── Cast slides on the TV (KVBC Awana 12; docs/CAST-SLIDES-FORMAT.md section 5) ──
+   The browser half (the real TV page drawing the sample deck, the ring redraw, deleted
+   decks) is site/test/castSlidesTv.test.mjs. */
+
+const slideJs = read('cast', 'screen', 'slide.js');
+const deskJs = read('cast', 'desk', 'desk.js');
+
+test('Cast slides on the TV: the words on the phone and the desk say "a slide" and its title', () => {
+  const stage = R.sanitizeStage({ show: { button: { id: 'bslide00001', kind: 'slide', deck: 'dstorenight2026', slide: 'stonight0000001', title: 'Store opens at 7:15' }, at: 1, page: 1 } });
+  assert.deepEqual(tvWords({ stage, now: null, screenOnline: true }, { short: true }), { main: 'A slide: Store opens at 7:15', sub: '', online: true });
+  assert.equal(tvWords({ stage, now: null, screenOnline: true }).main, 'On the TV now: a slide, Store opens at 7:15');
+  // The TV could not find it (deleted): it says so, and that the house slide is up.
+  const gone = { view: 'slide', button: 'bslide00001', deck: 'dstorenight2026', slide: 'stonight0000001', gone: true };
+  assert.match(tvWords({ stage, now: gone, screenOnline: true }).sub, /could not find this slide.*church logo/);
+  assert.equal(tvWords({ stage, now: { ...gone, button: 'bother00001' }, screenOnline: true }).sub, '', 'only the report of this item');
+  assert.equal(tvWords({ stage, now: gone, screenOnline: false }).sub, 'Waiting for the TV to pick it up.');
+  // Black over a slide.
+  assert.equal(tvWords({ stage: { ...stage, black: true }, now: null, screenOnline: true }).sub, 'Underneath: a slide, Store opens at 7:15.');
+  // In the line-up's words too.
+  assert.deepEqual(entryWords(stage.show.button), { kind: 'Slide', title: 'Store opens at 7:15' });
+});
+
+test('Cast slides on the TV: a stage item `slide` is drawn by the one renderer, fitted, never a picture', () => {
+  assert.match(screen, /import \{ fitStage, renderSlide, settleSlide, updateLive \} from '\.\.\/slides\/render\.js';/);
+  assert.match(screen, /if \(show && show\.button\.kind === 'slide'\) prepared = await prepareSlide\(show\.button\);/);
+  assert.match(screen, /else if \(b\.kind === 'slide' && !\(await showSlide\(show, prepared\)\)\) return;/);
+  assert.match(screen, /mode: 'tv',/);
+  assert.match(screen, /return \{ stage: renderSlide\(slide, opts\), reads, pending \};/);
+  assert.match(screen, /fitStage\(built\.stage, host\);/);
+  assert.match(screen, /if \(slideUp && slideUp\.stage && slideUp\.host\) fitStage\(slideUp\.stage, slideUp\.host\);/, 'refitted when the window changes');
+  assert.match(screenPage, /<link rel="stylesheet" href="\.\.\/slides\/slides\.css">/);
+  assert.match(screenPage, /\.slide-host \{ position: absolute; inset: 0; overflow: hidden; \}/);
+  assert.match(screenPage, /#show \.cs-stage \{ cursor: none; \}/);
+  // The deck through the TV's own route (its session), the pictures through the asset route as blob: URLs.
+  assert.match(slideJs, /^\/\/ No imports:/m);
+  assert.ok(!/^import /m.test(slideJs));
+  assert.match(screen, /getDeck: \(id\) => request\(`\/v1\/cast\/screen\/slides\/\$\{encodeURIComponent\(id\)\}`/);
+  assert.match(screen, /request\(`\/v1\/cast\/screen\/slides\/assets\/\$\{encodeURIComponent\(id\)\}`, \{ raw: true/);
+  assert.match(slideJs, /entry\.url = createUrl\(blob\);/);
+  // The build copies the TV's slide module beside it.
+  assert.match(build, /for \(const f of \['index\.html', 'screen\.js', 'slide\.js'\]\) cpSync\(path\.join\(src, 'screen', f\), path\.join\(out, 'screen', f\)\);/);
+  assert.ok(build.includes("'screen/slide.js'"));
+  assert.ok(!/innerHTML/.test(screen + slideJs));
+});
+
+test('Cast slides on the TV: kept by deck id + rev; a save rings a redraw in place, a delete the house slide', () => {
+  // The ring itself: the deck, its rev, deleted or not; nothing else is a deck ring.
+  const ring = (d) => JSON.stringify({ e: 'changed', d });
+  assert.deepEqual(deckRing(ring({ what: 'cast', deck: 'dstorenight2026', rev: 8 })), { deck: 'dstorenight2026', rev: 8, deleted: false });
+  assert.deepEqual(deckRing(ring({ what: 'cast', deck: 'dstorenight2026', rev: 0, deleted: true })), { deck: 'dstorenight2026', rev: 0, deleted: true });
+  for (const bad of [ring({ what: 'cast' }), ring({ what: 'cast', deck: 'nope' }), ring({ what: 'classroom', deck: 'dstorenight2026', rev: 1 }), 'pong', '{', null]) assert.equal(deckRing(bad), null);
+  // On the page: a deck ring is handled before any stage read, and reads nothing for a deck not up.
+  assert.match(screen, /const deck = deckRing\(e\.data\);\n {4}if \(deck\) \{ onDeckRing\(deck\); return; \}/);
+  assert.match(screen, /if \(kept && kept\.rev >= rev && !\(upHere && \(slideUp\.gone \|\| slideUp\.failed\)\)\) return;\n  if \(upHere\) queueSlideRefresh\(\);\n  else decks\.forget\(deck\);/);
+  // Deleted: forgotten, and a slide of it that is up gives way to the house slide (no read).
+  assert.match(screen, /if \(deleted\) \{\n {4}decks\.forget\(deck\);/);
+  assert.match(screen, /if \(!slide\) \{ if \(!up\.gone\) slideGone\(up\); return; \}/);
+  assert.match(screen, /function slideGone\(up\) \{[\s\S]*?layer\.hidden = true;\n  \$\('card'\)\.classList\.remove\('is-away'\);\n  hideCode\(\);/);
+  // Redrawn in place: built out of sight, pictures loaded and words fitted, then swapped by patchStage.
+  assert.match(screen, /holder\.className = 'slide-holder';/);
+  assert.match(screen, /await picturesReady\(built\.stage, built\.reads, 2500\);\n  await settleSlide\(built\.stage\);/);
+  assert.match(screen, /if \(patchStage\(up\.stage, built\.stage, keep\)\) \{/);
+  assert.match(screenPage, /\.slide-holder \{[^}]*visibility: hidden;/);
+  // After a drop of the live channel every kept deck is read again when wanted.
+  assert.match(screen, /if \(liveOpens > 1\) \{ decks\.forgetAll\(\); if \(slideUp\) queueSlideRefresh\(\); \}/);
+});
+
+test('Cast slides on the TV: the deck cache keeps by rev, never goes back, and revokes a gone deck\'s pictures', async () => {
+  const sample = JSON.parse(read('cast', 'slides', 'sample-deck.json'));
+  let served = sample;
+  let gets = 0;
+  const revoked = [];
+  const cache = createDeckCache({
+    getDeck: async (id) => { gets += 1; return served && id === served.id ? { status: 200, body: { deck: served } } : { status: 404, body: null }; },
+    getAsset: async (id) => ({ id }),
+    createUrl: (b) => `blob:${b.id}`,
+    revokeUrl: (u) => revoked.push(u),
+    sanitizeDeck,
+    deckAssets,
+  });
+  assert.equal((await cache.load('dstorenight2026')).deck.rev, sample.rev);
+  await cache.load('dstorenight2026');
+  assert.equal(gets, 1, 'from memory the second time');
+  served = { ...sample, rev: sample.rev + 1 };
+  assert.equal((await cache.load('dstorenight2026', true)).deck.rev, sample.rev + 1);
+  // An older answer arriving late never replaces the newer deck.
+  served = { ...sample, rev: sample.rev - 1 };
+  assert.equal((await cache.load('dstorenight2026', true)).deck.rev, sample.rev + 1);
+  assert.equal(await cache.assetUrl('alogowhite0001'), 'blob:alogowhite0001');
+  assert.equal(await cache.assetUrl('alogowhite0001'), 'blob:alogowhite0001');
+  // Gone: 404 forgets the deck and revokes its pictures (unless what is up still shows them).
+  served = null;
+  cache.pin(['alogoink000001']);
+  await cache.assetUrl('alogoink000001');
+  assert.deepEqual(await cache.load('dstorenight2026', true), { gone: true });
+  assert.deepEqual(revoked, ['blob:alogowhite0001']);
+  cache.pin([]);
+  assert.deepEqual(revoked, ['blob:alogowhite0001', 'blob:alogoink000001']);
+  assert.deepEqual(cache.held(), { decks: [], assets: [] });
+  // No answer is not gone.
+  const flaky = createDeckCache({ getDeck: async () => ({ status: 0, body: null }), getAsset: async () => null, sanitizeDeck, deckAssets });
+  assert.deepEqual(await flaky.load('dstorenight2026'), { failed: true });
+  await assert.rejects(flaky.assetUrl('alogowhite0001'));
+  // The slide's own parts.
+  const deck = sanitizeDeck(sample);
+  assert.equal(findSlide(deck, 'sverse00000001').id, 'sverse00000001');
+  assert.equal(findSlide(deck, 'snothere000001'), null);
+  assert.deepEqual(slidePictures(findSlide(deck, 'sshares0000001')), ['astoretable001']);
+  const v = findSlide(deck, 'svideo00000001').items.find((i) => i.kind === 'video');
+  assert.equal(videoKey({ ...v, x: 1, y: 2, w: 300, h: 200 }), videoKey(v), 'a video moved is the same video');
+  assert.notEqual(videoKey({ ...v, start: 42 }), videoKey(v));
+});
+
+test('Cast slides on the TV: videos play through the TV\'s players per their settings; onEnd next stays', () => {
+  assert.match(screen, /media: \{\n {6}mount: \(box, item\) => \{/);
+  assert.match(screen, /if \(player && player\.key === videoKey\(item\)\) \{ box\.dataset\.keep = item\.id; return; \}/, 'an unchanged video keeps its player through a redraw');
+  assert.match(screen, /const YT = await ytApi\(\);\n  if \(player\.dead \|\| !player\.box\.contains\(host\)\) return;/);
+  assert.match(screen, /if \(item\.end\) vars\.end = Math\.ceil\(item\.end\);/);
+  assert.match(screen, /if \(item\.muted\) e\.target\.mute\(\); else \{ e\.target\.unMute\(\); e\.target\.setVolume\(item\.volume \?\? 100\); \}/);
+  assert.match(screen, /if \(item\.loop\) \{ try \{ yt\.seekTo\(start, true\); yt\.playVideo\(\); \}/);
+  assert.match(screen, /v\.addEventListener\('timeupdate', \(\) => \{ if \(item\.end && v\.currentTime >= item\.end && !v\.paused\) atEnd\(\); \}\);/);
+  // There is no route for the TV to move the plan on: 'next' holds like 'stay' (and never takes the slide down).
+  const ended = screen.match(/function slideVideoEnded\(player, item\) \{[\s\S]*?\n\}/)[0];
+  assert.ok(!/screen\/back|lineup|plan|request\(/.test(ended));
+  assert.match(screen, /'next' does the same:\n \* the TV has no route to move the plan on/);
+  // Black pauses them; Show again plays the ones that were playing.
+  assert.match(screen, /blackSlideVideos\(on\);/);
+  // The TV's CSP: YouTube's still (i.ytimg.com) as a picture; blob: pictures and media were already there.
+  assert.match(build, /const CAST_TV_CSP = tvPagePolicy\(\{\n  origin: CAST_ORIGIN,\n  facebook: true,\n  images: \['https:\/\/i\.ytimg\.com'\],/);
+});
+
+test('Cast slides on the TV: countdowns from when it went up and clocks, on the Worker\'s clock', () => {
+  assert.match(screen, /if \(it\.kind === 'countdown'\) live\[it\.id\] = \{ endsAt: up\.at \+ it\.seconds \* 1000 \};\n  return \{ now: \(\) => Date\.now\(\), skew, live \};/);
+  assert.match(screen, /const next = updateLive\(up\.stage, up\.slide, slideLive\(up\)\);/);
+  assert.match(screen, /scripturePage: up\.page,/);
+});
+
+test('Cast slides on the TV: the report, the pointer over the slide box, and the previews', () => {
+  assert.match(screen, /if \(b && b\.kind === 'slide'\) \{\n {4}out\.deck = b\.deck;\n {4}out\.slide = b\.slide;\n {4}if \(slideUp && slideUp\.gone\) out\.gone = true;\n {4}else if \(slideUp && slideUp\.stage && slideUp\.rev\) out\.rev = slideUp\.rev;/);
+  assert.match(screen, /shown && shown\.kind === 'slide' \? \(slideUp && slideUp\.stage && !slideUp\.gone \? slideUp\.stage : null\)/);
+  // The phone (and the desk's twin route): the slide drawn by the renderer in 'thumb' mode, the
+  // deck read with the page's credential and again on a newer rev, no Back / Next for one slide.
+  assert.match(controls, /else if \(kind === 'slide'\) \{ preview\.showSlide\(shown, state\.now && state\.now\.button === shown\.id \? state\.now\.rev \|\| 0 : 0\);/);
+  assert.match(controls, /conn\.path\(`\/v1\/cast\/slides\/\$\{encodeURIComponent\(id\)\}`\)/);
+  assert.match(controls, /conn\.path\(`\/v1\/cast\/slides\/assets\/\$\{encodeURIComponent\(id\)\}`\)/);
+  assert.match(controls, /return Boolean\(shown && \(shown\.kind === 'pdf' \|\| shown\.kind === 'slide'\) && !state\.stage\.black\);/);
+  assert.match(previewJs, /renderSlide\(slide, \{ mode: 'thumb', assetUrl: \(id\) => pictureUrl\(id, videoIds\), autoFit: false \}\)/);
+  assert.match(previewJs, /const parts = \[q\('\.slide-row'\), strip, nowCanvas\]\.filter\(Boolean\);/);
+  assert.match(previewJs, /if \(videoIds\.has\(id\) \|\| !fetchAsset\) return Promise\.reject/, 'a preview never downloads a video file');
+  // The desk: the slides glyph in its own words, and → is the line-up's Next.
+  assert.match(deskJs, /slide: 'slides' \};/);
+  assert.match(deskJs, /'A slide is up'/);
+  assert.match(deskJs, /if \(upKind === 'slide'\) return dir > 0 && hit\(\$\('lineup-next'\)\);/);
 });

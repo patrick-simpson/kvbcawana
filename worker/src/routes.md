@@ -1785,7 +1785,7 @@ tap Pass the remote); rotating the code, `leave` (the passer's own), `kick`, `re
 | `PUT /v1/cast/lineup` | public + token | `{baseRev, entries: [{id, item}]}` (the whole list, in order) | `{ok, lineup}`; 409 `stale` with `lineup` as it is now; 400 `full` (more than `CAST_LINEUP_MAX` 12, or `CAST_LINEUP_CHARS_MAX`), `entry`, `file-missing`; 429 (the press pace) |
 | `POST /v1/cast/lineup/show` | public + token | `{id, page?}` or `{next: true}` (`page`: slides only, the slide to start at) | as `POST /v1/cast/press` `item` (`button`, `rev`, `screenOnline`) plus `lineup`; 404 `no-entry`; 409 `end` / `empty` |
 | `POST /v1/cast/press` | public + token | as `POST /v1/classroom/remote`; `item {item}` puts a video, text, picture or PDF up directly (its file a finished file of this room, else 400 `file-missing`), `screen {title?}` puts a shared screen up, `black {on: true\|false}` makes the TV black over whatever is up or shows it again (Black, below); an `item` may also be a countdown `{kind: 'timer', seconds, title?}`, the clock `{kind: 'clock'}` or Scripture `{kind: 'scripture', ref, pages}` (below) | as 10.13 plus `button` (the new stage button's id) for `item`/`screen`; `black` that changes nothing answers `{ok, already: true, rev}` |
-| `POST /v1/cast/pointer` | public + token | `{x, y, on}` (fractions of the slide, 0 to 1, clamped; `on` false = the finger lifted) | `{ok}`: THE POINTER (below), rung straight on as `changed {what: 'cast', pointer: {x, y, on, button}}` and never stored; 400 `pointer`; 409 `not-slides` (no slides up, or the TV black); 429 `too-many` past `CAST_POINTER_PER_MIN` 300 a minute from one caller |
+| `POST /v1/cast/pointer` | public + token | `{x, y, on}` (fractions of the slide, 0 to 1, clamped; `on` false = the finger lifted) | `{ok}`: THE POINTER (below), rung straight on as `changed {what: 'cast', pointer: {x, y, on, button}}` and never stored; 400 `pointer`; 409 `not-slides` (no slides up (a PDF item or, KVBC Awana 12, a Cast `slide`), or the TV black); 429 `too-many` past `CAST_POINTER_PER_MIN` 300 a minute from one caller |
 | `POST /v1/cast/files`, `PUT /v1/cast/files/:id/:n`, `POST /v1/cast/files/:id/done` | public + token | as 10.13 (a `{url}` copy too: a Google Slides/Docs link is copied as its PDF export) | as 10.13. The room holds at most `CAST_FILES_MAX` 12 files and `CAST_BYTES_MAX` 240 MB (one clip + two 20 MB files, unfinished uploads counted); a new one past either first deletes the room's dropped uploads (unfinished, no part for `CAST_UPLOAD_QUIET_MS` 3 min) and then its oldest finished files, never one on the TV, else 413 `room-full`. 429 `too-many`: past `CAST_FILES_PER_HOUR` 30 starts per token an hour, or the room's `CAST_UPLOAD_BYTES_PER_HOUR` 300 MB (whoever sends; a new token does not reset it). A `{url}` copy while another is still running in the room: 429 `busy`. Rates are memory only |
 | `POST /v1/cast/signal` | public + token | `{signal: {type: 'offer', id, sdp}}` (id = the screen button's) | `{ok}`; 409 `ended` |
 | `GET /v1/cast/signal?id=` | public + token | | `{signal: {type: 'answer', id, sdp} \| null, id}` |
@@ -2237,3 +2237,56 @@ sites); the TVs write "esv.org" beside the page count; verses left out between s
 (`scripture {ref, version, label, pages}`, shared `sanitizeItem`) are presses of either
 room (10.13, 10.18) and may be saved as a Sparks button since 2026-11-29.
 
+
+### 10.25 Cast slides (BUILT, owner 2026-11-29, KVBC Awana 12)
+
+Owner 2026-11-29: "Go ahead and make that happen. I like it!" (docs/CAST-SLIDES-V12.md; the
+contract is docs/CAST-SLIDES-FORMAT.md, sections 3 and 4). `worker/src/slides.js`: the decks the
+lobby computer edits in the Cast control window and their pictures and video files, kept under
+their own keys (NOT the Cast room's: opening, closing and resetting the room clear none of it).
+Decks are cleaned by shared `castSlides.js sanitizeDeck` (bad slides and items left out; another format version refused), sized by its `deckTooBig`, and their assets found by `deckAssets`; the Worker gives each its id (`newDeckId`), `rev` and
+`updatedAt`.
+
+Storage: `slides:index {rev, decks: [{id, title, slides, updatedAt, cover?, bytes}], bytes}`;
+`slides:deck:<id>` = `{id, rev, parts: 0, deck}`, or `{id, rev, parts: n}` with the JSON in
+`slides:deckpart:<id>:<n>` (pieces of `DECK_INLINE_CHARS` 60,000 characters, head and pieces in
+ONE multi-key put) when it is longer; `slides:refs:<id>` = the asset ids the deck names;
+`slides:asset:<id> {id, type, bytes, parts, name, at, done, next, reqs, reqBytes, lastAt?}` +
+`slides:assetpart:<id>:<n>` (96 KiB parts). Ids: deck `d`, slide `s`, item `i`, asset `a` +
+10-20 [a-z0-9]. Every change runs one at a time (a rev check and its write never interleave).
+
+Limits (the free plan): `SLIDES_STORAGE_MAX` 1 GiB for decks and assets together (an upload
+reserves its bytes at its start; 413 `storage-full` past it); `SLIDES_DECKS_MAX` 200 decks; a deck's
+JSON `SLIDES_DECK_MAX_BYTES` 2 MiB (413 `deck-too-big`), `SLIDES_MAX` 200 slides (400
+`too-many-slides`); pictures `image/jpeg|png|webp|gif` 15 MB, videos `video/mp4|webm|quicktime`
+200 MB. Rates (memory only, like Cast's): `SLIDES_SAVES_PER_MIN` 120 edits (create, save, delete) a
+minute (the editor saves about 2 s after typing stops), 429 `too-many`; `SLIDES_ASSETS_PER_HOUR`
+400 uploads started an hour (a 200-slide PowerPoint import is 200 backgrounds); and the stored
+writes themselves (puts and deletes) `SLIDES_WRITES_PER_HOUR` 6,000 and `SLIDES_WRITES_PER_DAY`
+24,000 (a 200-slide import is about 2,500, a 200 MB video about 2,150, an hour of steady editing
+about 3,600; 24,000 is under a quarter of the account's 100,000 a day), 429 `busy` past either, so
+a runaway page cannot spend the free plan's writes. Deletes count but are never refused.
+
+Assets: an asset no deck names is deleted when the last deck naming it is saved without it or
+deleted (`slides:refs:` checked across every deck). An upload with no part for `ASSET_QUIET_MS`
+1 h, or finished but named by no deck within `ASSET_ORPHAN_MS` 24 h, is swept when the next upload
+starts or a deck is deleted. A deck may name only finished assets (400 `asset-missing` with
+`missing: [ids]`: the editor uploads again, an undo after a save that dropped a picture included).
+
+| Route | Auth | Request | Answer |
+| --- | --- | --- | --- |
+| `GET /v1/cast/desk/slides` | session (the lobby computer) | | `{ok, rev, decks: [{id, title, slides, updatedAt, cover?}], bytes, max}` (`cover` = the first slide not hidden) |
+| `POST /v1/cast/desk/slides` | session | `{title, deck?}` (`deck` = an imported one, ids already given; none = shared `blankDeck`, one Title slide); its own edge cap `SLIDES_BODY_MAX` (2 MiB + 64 KiB) | `{ok, deck}` (a new id, `rev` 1); 400 `deck`, `too-many-slides`, `asset-missing`; 413 `deck-too-big`, `storage-full`, `too-many-decks`; 429 `too-many`, `busy` |
+| `GET /v1/cast/desk/slides/:id` | session | | `{ok, deck}`; 404 `no-deck` |
+| `PUT /v1/cast/desk/slides/:id` | session | `{baseRev, deck}` (edge cap `SLIDES_BODY_MAX`; the route's id wins over the body's) | `{ok, deck}` (`rev` + 1, `updatedAt` now); 409 `stale` with `deck` as it is now; else as POST; rings `changed {what: 'cast', deck: <id>, rev}` (a TV with that deck's slide up redraws) |
+| `DELETE /v1/cast/desk/slides/:id` | session | | `{ok}`: the deck, its pieces and refs, the assets no other deck names; rings `changed {what: 'cast', deck: <id>, rev: 0, deleted: true}` (a TV with its slide up shows the house slide); 404 `no-deck` |
+| `POST /v1/cast/desk/slides/assets` | session | `{type, bytes, name}` | `{ok, id, parts, partBytes}` (`partBytes` = 960 KiB: ten stored parts a request, as a clip's); 400 `type`, `empty`; 413 `too-big`, `storage-full`; 429 `too-many`, `busy` |
+| `PUT /v1/cast/desk/slides/assets/:id/:n` | session | the request's raw bytes, in order (a repeat of the last is taken again); edge cap 960 KiB | `{ok, next}`; 404 `no-upload`, 409 `order {next}`, 400 `size`, 429 `busy` |
+| `POST /v1/cast/desk/slides/assets/:id/done` | session | `{}` | `{ok, asset: {id, type, bytes}}`; 400 `parts {next}`; 400 `type` (its first bytes are not what it said: deleted) |
+| `GET /v1/cast/desk/slides/assets/:id` | session | | the file (its type, `Cache-Control: private, max-age=86400, immutable`), read part by part; 404 `no-asset` |
+| `GET /v1/cast/screen/slides/:id`, `GET /v1/cast/screen/slides/assets/:id` | session (the TV) | | as the desk's (to draw a slide that is up) |
+| `GET /v1/cast/slides/:id`, `GET /v1/cast/slides/assets/:id` | public + token (a presenter, `X-Cast-Token`, cast.js `presenterGuard`) | | as the desk's, READ ONLY (the phone's preview); a presenter has no edit route |
+
+The stage/plan item that puts a slide up is shared `sanitizeItem` kind `slide {id, kind: 'slide',
+deck, slide, title}` (Cast only, `CAST_ONLY_KINDS`; the classroom room answers 400 `not-here`).
+Tests `worker/test/slides.test.js`, `test/edge.test.js`, `shared/classroomRemote.test.js`.

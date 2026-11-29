@@ -8,6 +8,7 @@ import { isScreenId } from '../../lobby/src/lib/syncSpecs.js';
 import { CAST_NOTES_MAX_BYTES, CLASSROOM_CLIP_PART_BYTES, CLASSROOM_FILE_MAX_BYTES } from '../../shared/classroomRemote.js';
 import { IMPORT_BODY_MAX, ROWS_BODY_MAX } from './history.js';
 import { readLimited } from './classroom.js';
+import { SLIDES_ASSET_REQ_BYTES, SLIDES_BODY_MAX } from './slides.js';
 
 /** A live socket opened by a registered screen carries this tag (screens.js). */
 const SCREEN_TAG = 'screen:';
@@ -38,7 +39,9 @@ const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
  *     classroom/public/remote/remote.js);
  *   the converted PowerPoint: the whole PDF in one PUT (scripts/cast/convert.mjs,
  *     PDF_MAX = CLASSROOM_FILE_MAX_BYTES, which storeBytes takes at most);
- *   history rows and the laptop's import (history.js's own caps).
+ *   history rows and the laptop's import (history.js's own caps);
+ *   Cast slides (slides.js): a whole deck (2 MiB of JSON plus headroom, SLIDES_BODY_MAX) on a
+ *     new deck and a save, and an asset's upload request (ten 96 KiB parts, as a clip's).
  * @type {{ method: string, path: RegExp, max: number }[]}
  */
 export const BODY_CAPS = [
@@ -50,6 +53,9 @@ export const BODY_CAPS = [
   { method: 'PUT', path: /^\/v1\/cast\/(screen\/)?convert\/[^/]+\/notes$/, max: CAST_NOTES_MAX_BYTES },
   { method: 'POST', path: /^\/v1\/history\/rows$/, max: ROWS_BODY_MAX },
   { method: 'POST', path: /^\/v1\/history\/import$/, max: IMPORT_BODY_MAX },
+  { method: 'POST', path: /^\/v1\/cast\/desk\/slides$/, max: SLIDES_BODY_MAX },
+  { method: 'PUT', path: /^\/v1\/cast\/desk\/slides\/d[a-z0-9]+$/, max: SLIDES_BODY_MAX },
+  { method: 'PUT', path: /^\/v1\/cast\/desk\/slides\/assets\/[^/]+\/\d+$/, max: SLIDES_ASSET_REQ_BYTES },
 ];
 
 /** The most a request to this route may send (bytes). @param {string} method @param {string} pathname */

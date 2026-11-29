@@ -66,7 +66,7 @@ describe('a countdown and the clock (Cast): two more items', () => {
     expect(R.sanitizeClassroomPress('item', { item: { id: 'babcdefgh', kind: 'clock' } }).data.item.kind).toBe('clock');
     expect(R.sanitizeClassroomNow({ view: 'timer' })).toEqual({ view: 'timer' });
     expect(R.sanitizeClassroomNow({ view: 'clock' })).toEqual({ view: 'clock' });
-    expect(R.CAST_ONLY_KINDS).toEqual(['timer', 'clock']);
+    expect(R.CAST_ONLY_KINDS).toEqual(['timer', 'clock', 'slide']);
     expect(R.CLASSROOM_PLAYABLE_KINDS).not.toContain('timer');
     const list = R.sanitizeButtons({ videos: [], items: [timer(), { id: 'bclock0001', kind: 'clock' }, { id: 'btext00001', kind: 'text', text: 'Hi' }] });
     expect(list.items.map((i) => i.kind)).toEqual(['text']);
@@ -147,6 +147,44 @@ describe('slide ranges (Cast, owner 2026-11-29): a deck split in the line-up', (
     expect(R.slideBounds(pdf({ from: 6, to: 20 }), 12)).toEqual({ first: 6, last: 12 });
     expect(R.slideBounds(pdf({ from: 15 }), 12)).toEqual({ first: 12, last: 12 });
     expect(R.slideBounds(null, 3)).toEqual({ first: 1, last: 3 });
+  });
+});
+
+describe('a Cast slide (KVBC Awana 12): one slide of a deck the lobby computer keeps', () => {
+  const sl = (over = {}) => ({ id: 'bslide00001', kind: 'slide', deck: 'dabcdefghij12', slide: 'sabcdefghij34', title: 'Welcome', ...over });
+
+  it('is {id, kind, title, deck, slide}: both ids checked, the title one line, nothing else kept', () => {
+    expect(R.sanitizeItem(sl({ extra: 'x', file: 'fabcdefghijkl' }))).toEqual({ id: 'bslide00001', kind: 'slide', title: 'Welcome', deck: 'dabcdefghij12', slide: 'sabcdefghij34' });
+    expect(R.sanitizeItem(sl({ title: ' Store' + String.fromCharCode(10) + 'Night ' })).title).toBe('Store Night');
+    expect(R.sanitizeItem(sl({ title: '' })).title).toBe('Slide');
+    expect(R.sanitizeItem(sl({ title: 'x'.repeat(200) })).title).toHaveLength(R.CLASSROOM_TITLE_MAX);
+    for (const bad of [{ deck: '' }, { deck: 'd123' }, { deck: 'Dabcdefghij12' }, { deck: 'sabcdefghij12' }, { deck: 7 }, { slide: 'dabcdefghij12' }, { slide: 's12' }, { slide: null }, { slide: `s${'a'.repeat(21)}` }, { id: 'nope' }]) {
+      expect(R.sanitizeItem(sl(bad))).toBeNull();
+    }
+  });
+
+  it('Cast only: an item press, a line-up entry and a view the TV may report, never a Sparks button', () => {
+    expect(R.CAST_ONLY_KINDS).toContain('slide');
+    expect(R.sanitizeClassroomPress('item', { item: sl() }).data.item).toMatchObject({ kind: 'slide', deck: 'dabcdefghij12', slide: 'sabcdefghij34' });
+    expect(R.sanitizeLineupEntry({ id: 'bslide00001', item: sl() }).item.slide).toBe('sabcdefghij34');
+    expect(R.sanitizeShown(sl()).kind).toBe('slide');
+    expect(R.sanitizeClassroomNow({ view: 'slide' })).toEqual({ view: 'slide' });
+    expect(R.CLASSROOM_PLAYABLE_KINDS).not.toContain('slide');
+    expect(R.sanitizeButtons({ videos: [], items: [sl(), { id: 'btext00001', kind: 'text', text: 'Hi' }] }).items.map((i) => i.kind)).toEqual(['text']);
+  });
+
+  it('the TV reports which deck and slide it drew, and `gone` when it could not find them', () => {
+    const now = { view: 'slide', button: 'bslide00001', title: 'Welcome', deck: 'dabcdefghij12', slide: 'sabcdefghij34' };
+    expect(R.sanitizeClassroomNow(now)).toEqual(now);
+    expect(R.sanitizeClassroomNow({ ...now, gone: true })).toEqual({ ...now, gone: true });
+    expect(R.sanitizeClassroomNow({ ...now, gone: 'yes' })).toEqual(now);
+    expect(R.sanitizeClassroomNow({ ...now, rev: 7 })).toEqual({ ...now, rev: 7 });
+    for (const rev of [0, -1, 1.5, '7']) expect(R.sanitizeClassroomNow({ ...now, rev })).toEqual(now);
+    expect(R.sanitizeClassroomNow({ ...now, rev: 7, gone: true })).toEqual({ ...now, gone: true });
+    // Both ids or neither; never on another view.
+    expect(R.sanitizeClassroomNow({ ...now, deck: 'd12', gone: true })).toEqual({ view: 'slide', button: 'bslide00001', title: 'Welcome' });
+    expect(R.sanitizeClassroomNow({ ...now, slide: undefined })).toEqual({ view: 'slide', button: 'bslide00001', title: 'Welcome' });
+    expect(R.sanitizeClassroomNow({ ...now, view: 'pdf' })).toEqual({ view: 'pdf', button: 'bslide00001', title: 'Welcome' });
   });
 });
 

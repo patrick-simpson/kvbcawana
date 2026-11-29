@@ -110,7 +110,10 @@ test('a built Cast site: the desk has the script-limiting policy, YouTube thumbn
   assert.deepEqual(d['img-src'], ["'self'", 'data:', 'blob:', 'https://i.ytimg.com']);
   assert.ok(!d['frame-src'].includes('https://www.facebook.com'));
   assert.deepEqual(d['connect-src'], ["'self'", 'https://cast.kvbchurch.org', 'wss://cast.kvbchurch.org', 'https://cdnjs.cloudflare.com']);
-  // The TV's own policy names no YouTube thumbnails.
+  // The TV's own policy (KVBC Awana 12): a slide's YouTube video shows YouTube's still, so
+  // i.ytimg.com for pictures and nothing else new; its pictures and videos are blob: URLs.
   const tv = directives(ruleLines(text, '/screen/*').find((l) => l.startsWith('Content-Security-Policy: ')).slice(25));
-  assert.deepEqual(tv['img-src'], ["'self'", 'data:', 'blob:']);
+  assert.deepEqual(tv['img-src'], ["'self'", 'data:', 'blob:', 'https://i.ytimg.com']);
+  assert.deepEqual(tv['media-src'], ["'self'", 'blob:']);
+  assert.ok(!tv['connect-src'].includes('https://i.ytimg.com') && !tv['script-src'].includes('https://i.ytimg.com'));
 });
