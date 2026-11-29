@@ -30,7 +30,7 @@ export const LABEL_HEIGHT_INCHES = 2;
 export const LABEL_DPI = 300;
 
 // Default check-in URL
-export const DEFAULT_CHECKIN_URL = 'https://kvbchurch.twotimtwo.com/clubber/checkin?#';
+export const DEFAULT_CHECKIN_URL = 'https://awana.kvbchurch.org/checkin';
 
 // API Endpoints
 export const API_ENDPOINTS = {

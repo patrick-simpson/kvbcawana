@@ -255,6 +255,71 @@ console.log('config-store: nobody bypasses the store');
     /configStore\.wizardPatch\(rawPatch\)/.test(fs.readFileSync(path.join(__dirname, '..', 'electron-app', 'main.js'), 'utf8')));
 }
 
+// ── The check-in page (owner 2026-11-29) ─────────────────────────────────────
+// Since 10.0.0 check-in happens only at awana.kvbchurch.org/checkin, so a computer
+// still set to TwoTimTwo's check-in page is moved over; any other address stays.
+console.log('config-store: the check-in page moves to the church\'s');
+{
+  const NEW = 'https://awana.kvbchurch.org/checkin';
+  check('the church\'s page is the address', store.CHECKIN_URL === NEW);
+  for (const old of [
+    'https://kvbchurch.twotimtwo.com/clubber/checkin',
+    'https://kvbchurch.twotimtwo.com/clubber/checkin?#',
+    'https://kvbchurch.twotimtwo.com/clubber/checkin?',
+    'https://kvbchurch.twotimtwo.com/clubber/checkin#',
+    'https://kvbchurch.twotimtwo.com/clubber/checkin/',
+    'http://kvbchurch.twotimtwo.com/clubber/checkin',
+    '  https://KVBChurch.TwoTimTwo.com/clubber/checkin?#  ',
+  ]) {
+    check(`TwoTimTwo's ${JSON.stringify(old)} is moved`, store.migrateConfig({ checkinUrl: old }).checkinUrl === NEW);
+  }
+  for (const keep of [
+    NEW,
+    'https://kvbchurch.twotimtwo.com/clubber/checkin_report',
+    'https://kvbchurch.twotimtwo.com/clubber/checkout',
+    'https://otherchurch.twotimtwo.com/clubber/checkin',
+    'https://example.com/checkin',
+    '',
+  ]) {
+    check(`another address ${JSON.stringify(keep)} is left alone`, store.migrateConfig({ checkinUrl: keep }).checkinUrl === keep);
+  }
+  const plain = { printerName: 'Zebra' };
+  check('a config with no check-in page is the same object', store.migrateConfig(plain) === plain);
+  check('null stays null', store.migrateConfig(null) === null);
+
+  const dir = tmpdir();
+  const p = path.join(dir, 'config.json');
+  const before = serverOwnedConfig();   // TwoTimTwo's address, as an old laptop has it
+  fs.writeFileSync(p, JSON.stringify(before, null, 2));
+  check('loadConfig reads the church\'s page in place of TwoTimTwo\'s', store.loadConfig(p).checkinUrl === NEW);
+  check('reading alone writes nothing', JSON.parse(fs.readFileSync(p, 'utf8')).checkinUrl === before.checkinUrl);
+  check('migrateConfigFile writes the move', store.migrateConfigFile(p) === true);
+  const onDisk = JSON.parse(fs.readFileSync(p, 'utf8'));
+  check('...the church\'s page is on disk', onDisk.checkinUrl === NEW);
+  for (const k of SERVER_OWNED_KEYS) {
+    check(`...${k} survives the move`, JSON.stringify(onDisk[k]) === JSON.stringify(before[k]));
+  }
+  check('...and the file it replaced is the backup', JSON.parse(fs.readFileSync(`${p}.bak`, 'utf8')).checkinUrl === before.checkinUrl);
+  check('a second start writes nothing', store.migrateConfigFile(p) === false);
+
+  fs.writeFileSync(p, JSON.stringify({ ...before, checkinUrl: 'https://example.com/our-own' }, null, 2));
+  check('a custom address is never written over', store.migrateConfigFile(p) === false
+    && JSON.parse(fs.readFileSync(p, 'utf8')).checkinUrl === 'https://example.com/our-own');
+  check('no config.json: nothing written', store.migrateConfigFile(path.join(dir, 'none.json')) === false
+    && !fs.existsSync(path.join(dir, 'none.json')));
+
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'electron-app', 'main.js'), 'utf8');
+  const moved = mainSrc.indexOf('configStore.migrateConfigFile(CONFIG_PATH)');
+  check('main.js moves the address at start', moved > 0);
+  check('...before it reads the config for the tray and the print server',
+    moved > 0 && moved < mainSrc.indexOf('const config = loadConfig() || {};\n  currentConfig = config;\n  applyLoginItemSettings(config);'));
+  const html = fs.readFileSync(path.join(__dirname, '..', 'electron-app', 'static', 'setup.html'), 'utf8');
+  check('the wizard\'s default is the church\'s page', html.includes(`const DEFAULT_CHECKIN = '${NEW}';`));
+  check('...and its words no longer send people to TwoTimTwo', !/TwoTimTwo's check-in page/.test(html));
+  const jsx = fs.readFileSync(path.join(__dirname, '..', 'electron-app', 'renderer', 'components', 'SetupWizard.jsx'), 'utf8');
+  check('the status window\'s wizard defaults to the church\'s page', jsx.includes(`const DEFAULT_URL = '${NEW}';`));
+}
+
 console.log('');
 console.log(`${passed} passed, ${failed} failed`);
 __suiteFinished = true;

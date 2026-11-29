@@ -1638,6 +1638,13 @@ app.whenReady().then(async () => {
     finish: finishSetup,
   });
 
+  // The check-in page (owner 2026-11-29): a computer still set to TwoTimTwo's
+  // check-in page is moved to the church's (src/config-store.js). Written once
+  // here, before the print server reads config.json, so every reader agrees.
+  try {
+    if (configStore.migrateConfigFile(CONFIG_PATH)) console.log(`[config] check-in page moved to ${configStore.CHECKIN_URL}`);
+  } catch (e) { console.warn('[config] could not save the new check-in page:', e && e.message); }
+
   const config = loadConfig() || {};
   currentConfig = config;
   applyLoginItemSettings(config);

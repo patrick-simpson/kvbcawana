@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import BrandHeader from './BrandHeader.jsx';
 import CornerTab from './CornerTab.jsx';
 
-const DEFAULT_URL = 'https://kvbchurch.twotimtwo.com/clubber/checkin?#';
+const DEFAULT_URL = 'https://awana.kvbchurch.org/checkin';
 
 export default function SetupWizard({ onSaved }) {
   const [printers, setPrinters]       = useState(null);  // null = still loading
@@ -90,10 +90,10 @@ export default function SetupWizard({ onSaved }) {
               value={checkinUrl}
               onChange={e => setCheckinUrl(e.target.value)}
               className="field"
-              placeholder="https://yourchurch.twotimtwo.com/clubber/checkin?#"
+              placeholder="https://awana.kvbchurch.org/checkin"
               spellCheck={false}
             />
-            <p className="field-hint">Your church's TwoTimTwo check-in page URL</p>
+            <p className="field-hint">The church's check-in page, where every check-in prints its name tag</p>
 
             {/* Auto-start */}
             <label className="check-row">

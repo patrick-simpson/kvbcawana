@@ -289,7 +289,7 @@ const CHURCH_CONFIG_FILE = fs.existsSync(path.join(DATA_DIR, 'church-config.json
 const CHURCH_DEFAULTS = {
   churchName: 'KVBC Church',
   subdomain: 'kvbchurch',
-  checkinUrl: 'https://kvbchurch.twotimtwo.com/clubber/checkin',
+  checkinUrl: 'https://awana.kvbchurch.org/checkin',
   pusherChannel: 'awana-channel',
   sharesClubIds: [2, 3, 4, 5, 6],
   clubNights: [{ dow: 3, start: '17:30', end: '20:00' }],

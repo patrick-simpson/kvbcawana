@@ -1,7 +1,7 @@
 {
   "churchName": "KVBC Church",
   "subdomain": "kvbchurch",
-  "checkinUrl": "https://kvbchurch.twotimtwo.com/clubber/checkin",
+  "checkinUrl": "https://awana.kvbchurch.org/checkin",
   "pusherChannel": "awana-channel",
   "sharesClubIds": [2, 3, 4, 5, 6],
   "clubNights": [

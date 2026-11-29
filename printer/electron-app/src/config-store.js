@@ -49,6 +49,11 @@ function parseConfig(text) {
 // cannot be read is restored from its .bak when that parses; the restored
 // config is returned. Nothing is moved aside here: reading never destroys.
 function loadConfig(configPath) {
+  return migrateConfig(readConfig(configPath));
+}
+
+// The file as it is on disk (loadConfig lays the check-in page move over it).
+function readConfig(configPath) {
   let text;
   try { text = fs.readFileSync(configPath, 'utf8'); } catch { return null; }
   try {
@@ -109,4 +114,45 @@ function wizardPatch(patch) {
   return out;
 }
 
-module.exports = { loadConfig, saveConfig, wizardPatch };
+// ── The check-in page (owner 2026-11-29) ──────────────────────────────────────
+// The app opens the check-in page in Chrome at start and from the tray. Until
+// now its default was TwoTimTwo's own check-in page, but since KVBC Awana
+// 10.0.0 check-in happens ONLY at the church's page: a child checked in on
+// TwoTimTwo's page gets no label. So the default is the church's page, and a
+// computer still holding TwoTimTwo's address is moved over when its config is
+// read (any form of kvbchurch.twotimtwo.com/clubber/checkin, with or without
+// "?#"). Any other address someone typed is left alone.
+const CHECKIN_URL = 'https://awana.kvbchurch.org/checkin';
+const OLD_CHECKIN = /^https?:\/\/kvbchurch\.twotimtwo\.com\/clubber\/checkin\/?\??#?$/i;
+
+/** True for TwoTimTwo's check-in address, the app's old default. */
+function isOldCheckinUrl(value) {
+  return typeof value === 'string' && OLD_CHECKIN.test(value.trim());
+}
+
+/**
+ * The config with TwoTimTwo's check-in address swapped for the church's. A new
+ * object when something changed, the same one otherwise.
+ * @template T
+ * @param {T} cfg
+ * @returns {T}
+ */
+function migrateConfig(cfg) {
+  if (!cfg || typeof cfg !== 'object' || !isOldCheckinUrl(/** @type {any} */ (cfg).checkinUrl)) return cfg;
+  return { ...cfg, checkinUrl: CHECKIN_URL };
+}
+
+/**
+ * Called once at start: writes the move to the church's check-in page into
+ * config.json (a merge, like every other write), so the print server and the
+ * status window read the new address too. True when it wrote.
+ * @param {string} configPath
+ */
+function migrateConfigFile(configPath) {
+  const before = readConfig(configPath);
+  if (!before || !isOldCheckinUrl(before.checkinUrl)) return false;
+  saveConfig(configPath, { checkinUrl: CHECKIN_URL });
+  return true;
+}
+
+module.exports = { loadConfig, saveConfig, wizardPatch, CHECKIN_URL, isOldCheckinUrl, migrateConfig, migrateConfigFile };

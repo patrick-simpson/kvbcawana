@@ -580,7 +580,7 @@ console.log('packaging — every print-server module must ship inside the Window
     'https://user:pass@example.com/', '', null, 'not a url']) {
     check(`isSafeExternalUrl rejects ${String(bad).slice(0, 30)}`, sec.isSafeExternalUrl(bad) === false);
   }
-  for (const good of ['https://kvbchurch.twotimtwo.com/clubber/checkin?#',
+  for (const good of ['https://awana.kvbchurch.org/checkin', 'https://kvbchurch.twotimtwo.com/clubber/checkin?#',
     'http://localhost:3456/', 'https://example.org/path?a=b']) {
     check(`isSafeExternalUrl accepts ${good.slice(0, 30)}`, sec.isSafeExternalUrl(good) === true);
   }
