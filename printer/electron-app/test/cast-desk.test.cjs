@@ -5,7 +5,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { createCastDesk, deskDisplay, DESK_URL, DESK_TITLE } = require('../src/display/cast-desk');
+const { createCastDesk, deskDisplay, monitorChoices, DESK_URL, DESK_TITLE } = require('../src/display/cast-desk');
 const { castHostAllowed } = require('../src/display/screens');
 
 const D = (id, x) => ({ id, bounds: { x, y: 0, width: 1920, height: 1080 }, workArea: { x, y: 0, width: 1920, height: 1040 } });
@@ -154,5 +154,50 @@ describe('the bridge answers the desk window only on the desk page, the TV windo
     assert.equal(castHostAllowed({ ...dk, frameUrl: 'https://kvbc-cast.pages.dev/desk/' }), false);
     assert.equal(castHostAllowed({ ...dk, fromCastWindow: true }), false, 'both at once is nonsense');
     assert.equal(castHostAllowed({ ...dk, fromDeskWindow: false }), false, 'neither');
+  });
+});
+
+// The desk's Monitors page (owner 2026-11-29, 11.7.0): the controls' monitor can be chosen.
+describe('cast desk: the chosen monitor (Monitors page)', () => {
+  const a = { id: 1, label: 'Booth', size: { width: 1920, height: 1080 } };
+  const b = { id: 2, label: 'Lobby TV', size: { width: 3840, height: 2160 } };
+  const c = { id: 3, label: '', size: { width: 1280, height: 720 } };
+  it('a chosen monitor wins, unless it is gone or it is the TV\'s: then Automatic', () => {
+    assert.equal(deskDisplay([a, b, c], a, 2, 3), c, 'chosen and free');
+    assert.equal(deskDisplay([a, b, c], a, 2, 2), a, 'chosen is the TV: Automatic (the primary)');
+    assert.equal(deskDisplay([a, b, c], a, 2, 9), a, 'chosen is unplugged: Automatic');
+    assert.equal(deskDisplay([a, b], a, 1, null), b, 'Automatic as before');
+    assert.equal(deskDisplay([a], a, 2, 1), null, 'one monitor: no desk, whatever was chosen');
+  });
+  it('lists every monitor numbered in Windows order, with the main, the TV and the desk marked', () => {
+    const v = monitorChoices({ displays: [a, b, c], primaryId: 1, tvId: 2, chosenDeskId: 3, deskId: 3 });
+    assert.deepEqual(v.monitors.map((m) => [m.n, m.id, m.label, m.size, m.primary, m.tv, m.desk]), [
+      [1, 1, 'Booth', '1920 x 1080', true, false, false],
+      [2, 2, 'Lobby TV', '3840 x 2160', false, true, false],
+      [3, 3, '', '1280 x 720', false, false, true],
+    ]);
+    assert.equal(v.tv, 2);
+    assert.equal(v.desk, 3);
+  });
+  it('reads Automatic when nothing is chosen, the choice is the TV\'s, or it is gone; no TV = null', () => {
+    assert.equal(monitorChoices({ displays: [a, b], primaryId: 1, tvId: 2, chosenDeskId: null, deskId: 1 }).desk, 'auto');
+    assert.equal(monitorChoices({ displays: [a, b], primaryId: 1, tvId: 2, chosenDeskId: 2, deskId: 1 }).desk, 'auto');
+    assert.equal(monitorChoices({ displays: [a, b], primaryId: 1, tvId: 2, chosenDeskId: 7, deskId: 1 }).desk, 'auto');
+    assert.equal(monitorChoices({ displays: [a, b], primaryId: 1, tvId: 9, chosenDeskId: null, deskId: 1 }).tv, null);
+  });
+  it('the app answers the page only from the desk window, and the TV monitor is the screen\'s own', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const display = fs.readFileSync(path.join(__dirname, '..', 'src', 'display', 'display.js'), 'utf8');
+    assert.match(display, /const IPC_HANDLES = \[[^\]]*'cast:monitors', 'cast:set-monitors', 'cast:identify'\]/);
+    for (const fn of ['castMonitors', 'castSetMonitors', 'castIdentify']) {
+      assert.match(display, new RegExp(`function ${fn}\\(event[^)]*\\) \\{\\n\\s*if \\(!fromDesk\\(event\\)\\) return`), `${fn} checks the desk window first`);
+    }
+    assert.match(display, /fromCastWindow: false,\n\s*fromDeskWindow: castDesk\.isWindow\(event\.sender\) && urls\(\)\.screen\.id === 'cast'/);
+    // "Same as the lobby": the TV picture's monitor is state.display, the tray's Choose monitor.
+    assert.match(display, /state\.display = rememberDisplay\(d\);\n[^]*?log\('cast: TV picture moved to monitor'/);
+    // The controls never land on the TV's monitor.
+    assert.match(display, /if \(tv && tv\.id === d\.id\) return \{ ok: false, reason: 'same'/);
+    assert.match(display, /if \(desk && desk\.id === d\.id\) state\.deskDisplay = null;/);
   });
 });

@@ -1,4 +1,9 @@
-﻿## [11.6.1] - 2026-11-29
+﻿## [11.7.0] - 2026-11-29
+**Choose your monitors from the Cast control window.** A new "Monitors" page in the Cast control window has two choices: which monitor shows the TV picture, and which monitor holds the Cast control window itself (Automatic, as before, or a monitor you pick). An "Identify" button shows each monitor's big number on it for three seconds, so you can tell which is which. The TV picture's monitor is the same one the lobby screen uses, so changing it moves both.
+
+**Why:** the owner asked for "a settings menu" to define the monitor the controls live on and the monitor the output lives on. Until now the controls always went on the main display and the TV picture's monitor could only be changed from the taskbar icon.
+
+## [11.6.1] - 2026-11-29
 **A print job can no longer point the printer at another computer, or carry a picture.** From a security audit. A print station takes sealed jobs, and anyone who knows the church passphrase can make one. Two things a job could carry are now removed before it prints: a printer named as a network address (`\\\\computer\\printer`), and a club picture.
 
 **Why:** a network printer address makes Windows connect to that computer and offer it this computer's login, which someone on the church Wi-Fi could have collected. A specially made picture could have used up the app's memory and closed it on a club night. Nothing real ever sent either one: a station prints to its own printer, and the clubs print their own marks. Labels print exactly as before.

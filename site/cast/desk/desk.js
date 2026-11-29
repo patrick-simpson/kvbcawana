@@ -17,7 +17,7 @@
 // sign-in after a passphrase change). A plain browser has no bridge: a calm note.
 
 import { $, createControls, setText } from '../controls.js';
-import { addressWords, clock, formatCode, presenterUrl } from '../logic.js';
+import { addressWords, clock, formatCode, monitorsView, presenterUrl } from '../logic.js';
 import { drawQrCode } from '../qr.js';
 import * as R from '../shared/classroomRemote.js';
 
@@ -305,6 +305,75 @@ async function kick() {
   ui.poll();
 }
 
+/* ── Monitors (owner 2026-11-29, KVBC Awana 11.7.0): "the monitor that the controls live on
+   and the monitor that the output lives on ... a settings menu that can help define each".
+   Asked of the app (no Worker request) when the page opens and when the window comes back
+   to the front; the TV picture's monitor is the lobby screen's too ("Same as the lobby"). ── */
+
+function fillSelect(sel, options) {
+  sel.textContent = '';
+  for (const o of options) {
+    const opt = document.createElement('option');
+    opt.value = o.value;
+    opt.textContent = o.label;
+    opt.selected = Boolean(o.selected);
+    if (o.value === '') opt.disabled = true;
+    sel.append(opt);
+  }
+}
+
+function drawMonitors(answer) {
+  const v = monitorsView(answer);
+  const note = $('mon-note');
+  $('mon-identify').disabled = !v.ok;
+  for (const id of ['mon-tv', 'mon-desk']) $(id).disabled = !v.ok || v.count < 2;
+  if (!v.ok) { setText(note, v.note); note.classList.add('bad'); return; }
+  note.classList.remove('bad');
+  fillSelect($('mon-tv'), v.tvOptions);
+  fillSelect($('mon-desk'), v.deskOptions);
+  if (v.note) setText(note, v.note);
+}
+
+async function loadMonitors() {
+  const host = window.awanaCastHost;
+  if (!host || typeof host.monitors !== 'function') { drawMonitors(null); return; }
+  try { drawMonitors(await host.monitors()); } catch { drawMonitors(null); }
+}
+
+async function setMonitor(patch, done) {
+  const host = window.awanaCastHost;
+  const note = $('mon-note');
+  if (!host || typeof host.setMonitors !== 'function') { drawMonitors(null); return; }
+  let r = null;
+  try { r = await host.setMonitors(patch); } catch { r = null; }
+  if (!r) { drawMonitors(null); return; }
+  drawMonitors(r);
+  if (r.ok) { note.classList.remove('bad'); setText(note, done); return; }
+  note.classList.add('bad');
+  setText(note, r.reason === 'same'
+    ? 'The controls cannot go on the TV picture’s monitor. Pick another one.'
+    : 'That monitor is not plugged in any more. Pick another one.');
+}
+
+function wireMonitors() {
+  $('mon-tv').addEventListener('change', (e) => {
+    const id = Number(e.target.value);
+    if (Number.isInteger(id)) setMonitor({ tv: id }, 'The TV picture moved. The lobby screen uses that monitor too.');
+  });
+  $('mon-desk').addEventListener('change', (e) => {
+    const v = e.target.value;
+    const id = Number(v);
+    if (v === 'auto') setMonitor({ desk: 'auto' }, 'The controls are on the automatic monitor.');
+    else if (Number.isInteger(id)) setMonitor({ desk: id }, 'The controls moved to that monitor.');
+  });
+  $('mon-identify').addEventListener('click', async () => {
+    const host = window.awanaCastHost;
+    if (host && typeof host.identify === 'function') { try { await host.identify(); } catch { /* nothing to show */ } }
+  });
+  document.querySelector('.choice[aria-controls="p-monitors"]').addEventListener('click', loadMonitors);
+  addEventListener('focus', () => { if (!$('p-monitors').hidden) loadMonitors(); });
+}
+
 /* ── Start ── */
 
 async function start() {
@@ -322,6 +391,7 @@ async function start() {
   $('btn-kick').addEventListener('click', kick);
   $('btn-copy').addEventListener('click', copyAddress);
   $('house-form').addEventListener('submit', saveHouse);
+  wireMonitors();
   document.querySelector('.choices').addEventListener('click', onNav);
   document.querySelector('.choices').addEventListener('keydown', onNavKey);
   watchNotes();

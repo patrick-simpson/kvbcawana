@@ -16,6 +16,11 @@ if (window.location.origin === 'https://cast.kvbchurch.org') {
     preview: () => ipcRenderer.invoke('cast:preview'),
     // Cast unused an hour (the TV page only, 11.6.0): the app turns Cast off as the tray does.
     idle: () => ipcRenderer.invoke('cast:idle'),
+    // The desk's Monitors page (the desk window only, 11.7.0): every monitor, set the TV
+    // picture's or the controls' ({tv: id} / {desk: id | 'auto'}), flash each one's number.
+    monitors: () => ipcRenderer.invoke('cast:monitors'),
+    setMonitors: (patch) => ipcRenderer.invoke('cast:set-monitors', patch),
+    identify: () => ipcRenderer.invoke('cast:identify'),
     // 'mica' when the desk window has the Mica material, else ''.
     material: (process.argv.find((a) => a.startsWith('--awana-cast-material=')) || '').slice('--awana-cast-material='.length) === 'mica' ? 'mica' : '',
   });

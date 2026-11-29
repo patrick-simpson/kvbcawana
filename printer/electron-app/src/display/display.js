@@ -28,7 +28,7 @@ const { clubNightToday, displayWindow, nextClubNight } = require('./clubNight');
 const { NO_OVERRIDES, decideVisibility, hide, showNow, tidy } = require('./visibility');
 const { findDisplay, rememberDisplay } = require('./displays');
 const { CHOOSABLE, castHostAllowed, isScreenPage, screenFor, screenUrls } = require('./screens');
-const { createCastDesk } = require('./cast-desk');
+const { createCastDesk, monitorChoices } = require('./cast-desk');
 const { createCastPreview } = require('./cast-preview');
 const { hoursMinutes, moveToFourPm, normalizeSettings, parseTime, settingsForScreen } = require('./settings');
 const { shutdownDeadline, shutdownStep } = require('./shutdown');
@@ -42,7 +42,7 @@ const RETRY_LOAD_MS = 30 * 1000;
 const CURSOR_IDLE_MS = 3000;
 // What the volunteer calls the monitor it goes on, in titles and the tray.
 const WHERE = { lobby: 'the lobby TV', projector: 'the projector', journey: 'the Journey screen', classroom: 'the downstairs classroom screen' };
-const IPC_HANDLES = ['configure:get', 'configure:set', 'cast:session', 'cast:preview', 'cast:idle'];
+const IPC_HANDLES = ['configure:get', 'configure:set', 'cast:session', 'cast:preview', 'cast:idle', 'cast:monitors', 'cast:set-monitors', 'cast:identify'];
 const IPC_EVENTS = ['card:cancel', 'chooser:choose', 'chooser:cancel', 'configure:choose-monitor', 'configure:reload-screen',
   'configure:reload-settings', 'configure:open-log', 'configure:cancel-shutdown'];
 
@@ -133,6 +133,8 @@ function createDisplay(opts) {
     preload: staticFile('cast-preload.cjs'),
     iconPath: opts.iconPath,
     tvDisplayId: () => target().display.id,
+    // The desk's Monitors page (11.7.0): its own monitor, or null = Automatic.
+    chosenDeskId: () => { const d = findDisplay(screen.getAllDisplays(), state.deskDisplay); return d ? d.id : null; },
   });
 
   let running = false;
@@ -993,11 +995,139 @@ function createDisplay(opts) {
     } catch { return null; }
   }
 
+  /* ── The desk's Monitors page (owner 2026-11-29, 11.7.0) ──────────────
+     "There should be the monitor that the controls live on and the monitor that the
+     output lives on ... a settings menu that can help define each." The Cast control
+     window lists every monitor (cast:monitors), sets either one (cast:set-monitors) and
+     flashes each monitor's number on it (cast:identify). The TV picture's monitor IS the
+     screen's own (state.display, the tray's "Choose monitor"): owner, "Same as the lobby".
+     The controls' monitor is state.deskDisplay (null = Automatic, cast-desk.js). Answered
+     only to the desk window's top frame on /desk/ while Cast is the screen. */
+
+  /** @param {Electron.IpcMainInvokeEvent} event */
+  function fromDesk(event) {
+    const frame = event.senderFrame;
+    return castHostAllowed({
+      fromCastWindow: false,
+      fromDeskWindow: castDesk.isWindow(event.sender) && urls().screen.id === 'cast',
+      isTopFrame: Boolean(frame && !frame.parent),
+      frameUrl: frame ? frame.url : '',
+    });
+  }
+
+  function monitorsNow() {
+    const displays = screen.getAllDisplays();
+    const tv = findDisplay(displays, state.display);
+    const chosen = findDisplay(displays, state.deskDisplay);
+    return monitorChoices({
+      displays,
+      primaryId: screen.getPrimaryDisplay().id,
+      tvId: tv ? tv.id : null,
+      chosenDeskId: chosen ? chosen.id : null,
+      deskId: castDesk.displayId(),
+    });
+  }
+
+  /** @param {Electron.IpcMainInvokeEvent} event */
+  function castMonitors(event) {
+    if (!fromDesk(event)) return null;
+    return monitorsNow();
+  }
+
+  /**
+   * @param {Electron.IpcMainInvokeEvent} event
+   * @param {{ tv?: unknown, desk?: unknown }} patch tv = a monitor id; desk = a monitor id or 'auto'
+   */
+  function castSetMonitors(event, patch) {
+    if (!fromDesk(event)) return null;
+    if (!patch || typeof patch !== 'object') return { ok: false, reason: 'bad', ...monitorsNow() };
+    const displays = screen.getAllDisplays();
+    const byId = (/** @type {unknown} */ id) => (Number.isInteger(id) ? displays.find((d) => d.id === id) : undefined);
+    if (patch.tv !== undefined) {
+      const d = byId(patch.tv);
+      if (!d) return { ok: false, reason: 'gone', ...monitorsNow() };
+      state.display = rememberDisplay(d);
+      // The controls never share the TV's monitor: a choice now on it goes back to Automatic.
+      const desk = findDisplay(displays, state.deskDisplay);
+      if (desk && desk.id === d.id) state.deskDisplay = null;
+      log('cast: TV picture moved to monitor', state.display);
+    }
+    if (patch.desk !== undefined) {
+      if (patch.desk === 'auto') {
+        state.deskDisplay = null;
+        log('cast: controls on the automatic monitor');
+      } else {
+        const d = byId(patch.desk);
+        if (!d) return { ok: false, reason: 'gone', ...monitorsNow() };
+        const tv = findDisplay(displays, state.display);
+        if (tv && tv.id === d.id) return { ok: false, reason: 'same', ...monitorsNow() };
+        state.deskDisplay = rememberDisplay(d);
+        log('cast: controls moved to monitor', state.deskDisplay);
+      }
+    }
+    saveState();
+    place();
+    castDesk.refresh();
+    updateTray();
+    pushConfigState();
+    return { ok: true, ...monitorsNow() };
+  }
+
+  /** Each monitor's number, big on it, for IDENTIFY_MS (as Windows' own Identify). */
+  const IDENTIFY_MS = 3000;
+  /** @type {BrowserWindow[]} */
+  let identifiers = [];
+  let identifyTimer = null;
+  function closeIdentifiers() {
+    for (const w of identifiers) if (!w.isDestroyed()) w.destroy();
+    identifiers = [];
+    if (identifyTimer) { clearTimeout(identifyTimer); identifyTimer = null; }
+  }
+
+  /** @param {Electron.IpcMainInvokeEvent} event */
+  function castIdentify(event) {
+    if (!fromDesk(event)) return false;
+    closeIdentifiers();
+    const { monitors } = monitorsNow();
+    const displays = screen.getAllDisplays();
+    displays.forEach((display, i) => {
+      const m = monitors[i];
+      const wa = display.workArea;
+      const width = Math.min(440, wa.width - 40);
+      const height = Math.min(300, wa.height - 40);
+      const win = new BrowserWindow({
+        x: wa.x + Math.round((wa.width - width) / 2),
+        y: wa.y + Math.round((wa.height - height) / 2),
+        width, height,
+        frame: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
+        focusable: false, alwaysOnTop: true, skipTaskbar: true, show: false, backgroundColor: '#FAA41D',
+        title: `${APP_NAME}: monitor ${i + 1}`,
+        webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+      });
+      win.setIgnoreMouseEvents(true);
+      identifiers.push(win);
+      win.loadFile(staticFile('identify.html'), {
+        query: {
+          n: String(i + 1),
+          label: (m && m.label) || `Monitor ${i + 1}`,
+          size: `${display.size.width} x ${display.size.height}`,
+          role: m && m.tv ? 'TV picture' : m && m.desk ? 'Cast controls' : '',
+        },
+      });
+      win.once('ready-to-show', () => { if (win.isDestroyed()) return; win.setAlwaysOnTop(true, 'screen-saver'); win.showInactive(); });
+    });
+    identifyTimer = setTimeout(closeIdentifiers, IDENTIFY_MS);
+    return true;
+  }
+
   function wireIpc() {
     ipcMain.handle('cast:preview', (event) => castPreviewFor(event));
     ipcMain.on('card:cancel', cancelShutdown);
     ipcMain.handle('cast:session', (event) => castSession(event));
     ipcMain.handle('cast:idle', (event) => castIdle(event));
+    ipcMain.handle('cast:monitors', (event) => castMonitors(event));
+    ipcMain.handle('cast:set-monitors', (event, patch) => castSetMonitors(event, patch));
+    ipcMain.handle('cast:identify', (event) => castIdentify(event));
     ipcMain.on('chooser:choose', (event) => {
       const picked = choosers.get(event.sender.id);
       if (picked) chooseDisplay(picked.display);
@@ -1253,6 +1383,7 @@ function createDisplay(opts) {
     stopWarning('display turned off');
     closeChoosers();
     castDesk.set(false);
+    closeIdentifiers();
     closeLobby();
     if (config && !config.isDestroyed()) config.destroy();
     config = null;

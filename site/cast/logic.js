@@ -690,3 +690,36 @@ export function castInUse({ stage, presenter, revealAt, now, revealMs }) {
 export function tvPollMs({ inUse, inUseMs = TV_POLL_IN_USE_MS, idleMs = TV_POLL_IDLE_MS }) {
   return inUse ? inUseMs : idleMs;
 }
+
+/**
+ * The Cast control window's Monitors page (owner 2026-11-29, KVBC Awana 11.7.0): a monitor
+ * as its two menus name it, numbered as the Identify numbers and the tray's "Choose monitor"
+ * cards: "1 · Lobby TV · 3840 x 2160 · Main display". A monitor with no name reads its
+ * number alone.
+ * @param {{ n: number, label?: string, size?: string, primary?: boolean }} m
+ */
+export function monitorName(m) {
+  const label = String((m && m.label) || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  return [String(m.n), label, m.size || '', m.primary ? 'Main display' : ''].filter(Boolean).join(' · ');
+}
+
+/**
+ * What the Monitors page shows from the app's answer ({monitors, tv, desk}): the TV
+ * picture's menu (every monitor, the TV's chosen, or a "Not chosen yet" first when none is),
+ * the controls' menu (Automatic first, then every monitor but the TV's), and a note.
+ * Null (no answer: an older app or another window) = the page says to update the app.
+ * @param {{ monitors?: Array<{ n: number, id: number, label?: string, size?: string, primary?: boolean, tv?: boolean, desk?: boolean }>, tv?: number | null, desk?: number | 'auto' } | null} v
+ */
+export function monitorsView(v) {
+  if (!v || !Array.isArray(v.monitors)) return { ok: false, note: 'Choosing monitors here needs the newest KVBC Awana. It updates itself; try again in a few minutes.' };
+  const list = v.monitors;
+  const tvOptions = list.map((m) => ({ value: String(m.id), label: monitorName(m), selected: m.id === v.tv }));
+  if (v.tv == null) tvOptions.unshift({ value: '', label: 'Not chosen yet', selected: true });
+  const autoOn = list.find((m) => m.desk);
+  const deskOptions = [
+    { value: 'auto', label: `Automatic${v.desk === 'auto' && autoOn ? ` (now ${autoOn.n})` : ''}`, selected: v.desk === 'auto' },
+    ...list.filter((m) => m.id !== v.tv).map((m) => ({ value: String(m.id), label: monitorName(m), selected: m.id === v.desk })),
+  ];
+  const note = list.length < 2 ? 'This computer has one monitor. Plug in another to show the TV picture and the controls apart.' : '';
+  return { ok: true, count: list.length, tvOptions, deskOptions, note };
+}

@@ -465,6 +465,7 @@
           <li class="navsep" role="separator"></li>
           <li><button class="choice" type="button" aria-expanded="false" aria-controls="p-lineup" title="Line-up" data-title="Line-up" data-cap="Things loaded ahead, off the TV. Next puts them up in order."><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect class="f" x="3" y="3.5" width="14" height="13" rx="2.5"/><path d="M7.5 6.5h8M7.5 10h8M7.5 13.5h8"/><path d="M4.5 6.5h.5M4.5 10h.5M4.5 13.5h.5"/></svg><b>Line-up</b></button></li>
           <li><button class="choice" type="button" aria-expanded="false" aria-controls="p-house" title="House slide" data-title="House slide" data-cap="What the TV shows when nothing is up."><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect class="f" x="2.5" y="3.5" width="15" height="13" rx="2.5"/><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><circle cx="10" cy="8.4" r="2.4"/><path d="M6.5 13.4h7"/></svg><b>House slide</b></button></li>
+          <li><button class="choice" type="button" aria-expanded="false" aria-controls="p-monitors" title="Monitors" data-title="Monitors" data-cap="Which monitor shows the TV picture, and which holds these controls."><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect class="f" x="1.5" y="4" width="10" height="7.5" rx="1.5"/><rect x="1.5" y="4" width="10" height="7.5" rx="1.5"/><rect x="8.5" y="7.5" width="10" height="7.5" rx="1.5"/><path d="M13.5 15v2M11 17h5"/></svg><b>Monitors</b></button></li>
         </ul>
       </div>
     </nav>
@@ -679,6 +680,29 @@
             </form>
             <p class="note" id="house-note" role="status"></p>
             <p class="help">The TV shows the house slide whenever nothing is up. The line stays when Cast is turned off and on again.</p>
+          </section>
+
+          <!-- Monitors (owner 2026-11-29, KVBC Awana 11.7.0): the monitor the TV picture is on and
+               the one these controls are on. The app answers through its bridge (desk window only). -->
+          <section class="panel" id="p-monitors" hidden>
+            <div class="group" id="mon-group">
+              <div class="setting">
+                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="2" y="3.5" width="16" height="10.5" rx="1.8"/><path d="M10 14v3M6.5 17h7"/></svg>
+                <div class="txt"><label for="mon-tv">TV picture</label><small>Where Cast shows things. The lobby screen uses this monitor too.</small></div>
+                <div class="ctl"><select id="mon-tv"></select></div>
+              </div>
+              <div class="setting">
+                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M2.5 7h15M6 10.5h2.5M6 13h5"/></svg>
+                <div class="txt"><label for="mon-desk">Cast controls</label><small>This window. Automatic is the main display, or the next one when the TV picture is on it.</small></div>
+                <div class="ctl"><select id="mon-desk"></select></div>
+              </div>
+              <div class="setting">
+                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7"/><path d="M9 7.5h1.5v5.5M8.5 13h3.5"/></svg>
+                <div class="txt"><span class="t">Which monitor is which?</span><small>Shows each monitor’s number on it for three seconds.</small></div>
+                <div class="ctl"><button type="button" id="mon-identify">Identify</button></div>
+              </div>
+            </div>
+            <p class="note" id="mon-note" role="status"></p>
           </section>
         </main>
       </div>

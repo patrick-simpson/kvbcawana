@@ -160,10 +160,10 @@ describe('Cast on its own site signs in with the computer\'s own sign-in (11.0.0
     // Two windows carry the bridge: the Cast screen and the Cast desk (cast-desk.js).
     assert.equal((display.match(/staticFile\('cast-preload\.cjs'\)/g) || []).length, 2);
   });
-  it('the preload exposes session, preview, idle (11.6.0) and material, on Cast\'s own origin only', () => {
+  it('the preload exposes session, preview, idle (11.6.0), the Monitors page\'s three (11.7.0) and material, on Cast\'s own origin only', () => {
     assert.match(castPreload, /if \(window\.location\.origin === 'https:\/\/cast\.kvbchurch\.org'\) \{/);
-    assert.match(castPreload, /contextBridge\.exposeInMainWorld\('awanaCastHost', \{\n\s*session: \(\) => ipcRenderer\.invoke\('cast:session'\),\n(?:\s*\/\/[^\n]*\n)*\s*preview: \(\) => ipcRenderer\.invoke\('cast:preview'\),\n(?:\s*\/\/[^\n]*\n)*\s*idle: \(\) => ipcRenderer\.invoke\('cast:idle'\),\n(?:\s*\/\/[^\n]*\n)*\s*material: [^\n]*\n\s*\}\);/);
-    assert.equal((castPreload.match(/ipcRenderer\./g) || []).length, 3);
+    assert.match(castPreload, /contextBridge\.exposeInMainWorld\('awanaCastHost', \{\n\s*session: \(\) => ipcRenderer\.invoke\('cast:session'\),\n(?:\s*\/\/[^\n]*\n)*\s*preview: \(\) => ipcRenderer\.invoke\('cast:preview'\),\n(?:\s*\/\/[^\n]*\n)*\s*idle: \(\) => ipcRenderer\.invoke\('cast:idle'\),\n(?:\s*\/\/[^\n]*\n)*\s*monitors: \(\) => ipcRenderer\.invoke\('cast:monitors'\),\n\s*setMonitors: \(patch\) => ipcRenderer\.invoke\('cast:set-monitors', patch\),\n\s*identify: \(\) => ipcRenderer\.invoke\('cast:identify'\),\n(?:\s*\/\/[^\n]*\n)*\s*material: [^\n]*\n\s*\}\);/);
+    assert.equal((castPreload.match(/ipcRenderer\./g) || []).length, 6);
   });
   it('cast:idle (owner 2026-11-26, an hour unused) is checked like the sign-in, the TV window only, and turns Cast off', () => {
     const fn = display.slice(display.indexOf('function castIdle(event)'), display.indexOf('const castPreview = createCastPreview'));

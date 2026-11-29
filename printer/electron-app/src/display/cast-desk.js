@@ -5,9 +5,12 @@
 // (site/cast/desk/): the code, its QR and everything a presenter can do, alongside the
 // one phone presenter (worker/src/routes.md 10.18 "The desk").
 //
-// - Monitor: ALWAYS the Windows primary display, unless the Cast TV is on it, then the
-//   next display (no setting). Checked again whenever a display is added, removed or
-//   moved (display.js's screen listeners call refresh()).
+// - Monitor: the one chosen on the desk's own Monitors page (owner 2026-11-29, KVBC Awana
+//   11.7.0: "a settings menu" for the monitor the controls live on and the one the TV
+//   picture lives on), else Automatic: the Windows primary display, unless the Cast TV is
+//   on it, then the next display. A chosen monitor that is gone, or that is now the TV's,
+//   falls back to Automatic. Checked again whenever a display is added, removed or moved
+//   (display.js's screen listeners call refresh()).
 // - A NORMAL window: maximized on that monitor, the standard title bar, resizable,
 //   movable, minimizable, in the taskbar, never full screen, never topmost (it never
 //   covers the TV). Closing it puts it away until Cast is next switched on (not a quit).
@@ -36,17 +39,45 @@ function deskMaterial(platform, release) {
 }
 
 /**
- * Which monitor the desk goes on: null with fewer than two; else the primary, unless the
- * Cast TV is on it, then the first other display.
+ * Which monitor the desk goes on: null with fewer than two; else the chosen one (when it is
+ * there and not the TV's); else the primary, unless the Cast TV is on it, then the first
+ * other display.
  * @param {{ id: number }[]} displays
  * @param {{ id: number } | null | undefined} primary
  * @param {number | null | undefined} tvId
+ * @param {number | null | undefined} [chosenId] the Monitors page's choice (null = Automatic)
  */
-function deskDisplay(displays, primary, tvId) {
+function deskDisplay(displays, primary, tvId, chosenId = null) {
   if (!Array.isArray(displays) || displays.length < 2) return null;
+  const chosen = chosenId != null ? displays.find((d) => d.id === chosenId) : null;
+  if (chosen && chosen.id !== tvId) return chosen;
   const main = primary && displays.find((d) => d.id === primary.id) ? displays.find((d) => d.id === primary.id) : displays[0];
   if (main && main.id !== tvId) return main;
   return displays.find((d) => d.id !== tvId) || null;
+}
+
+/**
+ * What the desk's Monitors page lists (owner 2026-11-29): every monitor, numbered as the
+ * tray's "Choose monitor" cards and the Identify numbers number them (Windows' own order),
+ * with its name, size, and which one is the main display, the TV picture's and the desk's.
+ * `desk` is 'auto' or the chosen monitor's id (a choice that is gone or now the TV's reads
+ * 'auto', as deskDisplay treats it).
+ * @param {{ displays: { id: number, label?: string, size: { width: number, height: number } }[],
+ *   primaryId: number | null, tvId: number | null, chosenDeskId: number | null, deskId: number | null }} o
+ */
+function monitorChoices({ displays, primaryId, tvId, chosenDeskId, deskId }) {
+  const list = Array.isArray(displays) ? displays : [];
+  const monitors = list.map((d, i) => ({
+    n: i + 1,
+    id: d.id,
+    label: typeof d.label === 'string' ? d.label.slice(0, 80) : '',
+    size: `${d.size.width} x ${d.size.height}`,
+    primary: d.id === primaryId,
+    tv: d.id === tvId,
+    desk: d.id === deskId,
+  }));
+  const chosen = chosenDeskId != null && chosenDeskId !== tvId && list.some((d) => d.id === chosenDeskId);
+  return { monitors, tv: list.some((d) => d.id === tvId) ? tvId : null, desk: chosen ? chosenDeskId : 'auto' };
 }
 
 /**
@@ -54,10 +85,11 @@ function deskDisplay(displays, primary, tvId) {
  *   BrowserWindow: any, screen: any, shell: any,
  *   preload: string, iconPath?: string, log: (...a: any[]) => void,
  *   tvDisplayId: () => number | null,
+ *   chosenDeskId?: () => number | null,
  *   platform?: string, release?: string,
  * }} deps
  */
-function createCastDesk({ BrowserWindow, screen, shell, preload, iconPath, log, tvDisplayId, platform = process.platform, release = os.release() }) {
+function createCastDesk({ BrowserWindow, screen, shell, preload, iconPath, log, tvDisplayId, chosenDeskId = () => null, platform = process.platform, release = os.release() }) {
   /** @type {any} */
   let win = null;
   let on = false;
@@ -65,7 +97,7 @@ function createCastDesk({ BrowserWindow, screen, shell, preload, iconPath, log, 
   let dismissed = false;
   let closingByApp = false;
 
-  const where = () => deskDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), tvDisplayId());
+  const where = () => deskDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), tvDisplayId(), chosenDeskId());
 
   function place(display) {
     if (!win || win.isDestroyed()) return;
@@ -157,7 +189,9 @@ function createCastDesk({ BrowserWindow, screen, shell, preload, iconPath, log, 
     /** Whether an IPC sender is this window's own page. @param {any} sender */
     isWindow: (sender) => Boolean(win && !win.isDestroyed() && sender === win.webContents),
     isOpen: () => Boolean(win && !win.isDestroyed()),
+    /** The monitor the desk is on now (or would be on), or null. */
+    displayId: () => { const d = where(); return d ? d.id : null; },
   };
 }
 
-module.exports = { createCastDesk, deskDisplay, deskMaterial, DESK_URL, DESK_TITLE };
+module.exports = { createCastDesk, deskDisplay, monitorChoices, deskMaterial, DESK_URL, DESK_TITLE };

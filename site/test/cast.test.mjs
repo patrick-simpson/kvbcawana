@@ -20,6 +20,7 @@ import {
   entryWords, lineupAdd, lineupEntryFrom, lineupMove, lineupRemove, lineupView,
   scripturePagesWords, scripturePress, verseRuns,
   CAST_IDLE_OFF_MS, TV_POLL_IDLE_MS, TV_POLL_IN_USE_MS, castInUse, tvPollMs,
+  monitorName, monitorsView,
 } from '../cast/logic.js';
 import { pagesFor, parseReference } from '../cast/bible/reference.js';
 
@@ -960,4 +961,46 @@ test('the TV reads every 30 s while in use, every 2 minutes otherwise; an hour u
   assert.match(screen, /const touched = \(\) => \{ lastInUse = Date\.now\(\); idleAsked = false; \};/);
   assert.match(screen, /addEventListener\('pointerdown', touched\)/);
   assert.match(screen, /addEventListener\('keydown', touched\)/);
+});
+
+test('Monitors (owner 2026-11-29, KVBC Awana 11.7.0): the desk picks the TV picture\'s monitor and its own', () => {
+  assert.equal(monitorName({ n: 2, label: 'Lobby TV', size: '3840 x 2160' }), '2 · Lobby TV · 3840 x 2160');
+  assert.equal(monitorName({ n: 1, label: '  DELL\nP2419H ', size: '1920 x 1080', primary: true }), '1 · DELL P2419H · 1920 x 1080 · Main display');
+  assert.equal(monitorName({ n: 3, label: '', size: '1280 x 720' }), '3 · 1280 x 720');
+
+  const list = [
+    { n: 1, id: 11, label: 'Booth', size: '1920 x 1080', primary: true, desk: true },
+    { n: 2, id: 22, label: 'Lobby TV', size: '3840 x 2160', tv: true },
+    { n: 3, id: 33, label: '', size: '1280 x 720' },
+  ];
+  const v = monitorsView({ monitors: list, tv: 22, desk: 'auto' });
+  assert.equal(v.ok, true);
+  assert.equal(v.count, 3);
+  assert.deepEqual(v.tvOptions.map((o) => [o.value, o.selected]), [['11', false], ['22', true], ['33', false]]);
+  // The controls' menu: Automatic (naming where it is now), then every monitor but the TV's.
+  assert.deepEqual(v.deskOptions.map((o) => [o.value, o.label, o.selected]), [
+    ['auto', 'Automatic (now 1)', true],
+    ['11', '1 · Booth · 1920 x 1080 · Main display', false],
+    ['33', '3 · 1280 x 720', false],
+  ]);
+  assert.equal(monitorsView({ monitors: list, tv: 22, desk: 33 }).deskOptions.find((o) => o.selected).value, '33');
+  // No TV picked yet: "Not chosen yet" first, selected.
+  assert.deepEqual(monitorsView({ monitors: list, tv: null, desk: 'auto' }).tvOptions[0], { value: '', label: 'Not chosen yet', selected: true });
+  assert.match(monitorsView({ monitors: [list[0]], tv: 11, desk: 'auto' }).note, /one monitor/);
+  // An older app (no bridge answer): the page says to update.
+  assert.deepEqual(monitorsView(null), { ok: false, note: 'Choosing monitors here needs the newest KVBC Awana. It updates itself; try again in a few minutes.' });
+
+  const deskPage = read('cast', 'desk', 'index.html');
+  const desk = read('cast', 'desk', 'desk.js');
+  assert.match(deskPage, /aria-controls="p-monitors" title="Monitors"/);
+  assert.match(deskPage, /<label for="mon-tv">TV picture<\/label><small>Where Cast shows things\. The lobby screen uses this monitor too\.<\/small>/);
+  assert.match(deskPage, /<label for="mon-desk">Cast controls<\/label>/);
+  assert.match(deskPage, /<button type="button" id="mon-identify">Identify<\/button>/);
+  // Only the app's bridge: no Worker request, nothing written as HTML.
+  assert.match(desk, /host\.setMonitors\(patch\)/);
+  assert.match(desk, /host\.identify\(\)/);
+  assert.ok(!/\/v1\/cast\/[a-z/]*monitor/.test(desk), 'monitors never go to the Worker');
+  assert.ok(!/innerHTML/.test(desk));
+  // The phone page has none of it.
+  assert.doesNotMatch(read('cast', 'index.html'), /p-monitors|mon-tv/);
 });
