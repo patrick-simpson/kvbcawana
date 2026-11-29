@@ -118,7 +118,10 @@ export default function StatusPanel({ config, onReset }) {
   // nothing is coming out of the printer.
   const printerProblem = warnings.some(w => w && (w.type === 'printerNotFound' || w.type === 'spoolerBacklog'
     || w.type === 'printerOffline'));
+  // Cloud printing is now the only way labels arrive: signed out = nothing prints.
+  const signedOut = serverState?.station === 'signed-out';
   const chip = failed ? { value: 'OFFLINE', plate: 'var(--bad)' }
+    : signedOut ? { value: 'SIGNED OUT', plate: 'var(--bad)' }
     : printerProblem ? { value: 'PROBLEM', plate: 'var(--c-hot-deep)' }
     : { value: 'ONLINE', plate: 'var(--c-plate)' };
 
@@ -146,6 +149,13 @@ export default function StatusPanel({ config, onReset }) {
             {serverState?.status === 'failed' && (
               <div className="notice-hint">If it won't start, send a screenshot of this window to your administrator.</div>
             )}
+          </div>
+        )}
+
+        {/* Signed out of cloud printing: labels stop, say how to get back */}
+        {!failed && signedOut && (
+          <div className="notice bad" role="alert">
+            <b>Labels won't print. Sign in again from the tray: App → Set up this computer…</b>
           </div>
         )}
 

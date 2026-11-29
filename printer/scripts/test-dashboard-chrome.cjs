@@ -224,6 +224,12 @@ for (const name of ['phone']) {
   // The /health warning rule: {type, message} objects render their message.
   const status = read('electron-app', 'renderer', 'components', 'StatusPanel.jsx');
   check('the status window renders w.message', /\{w\.message \|\| w\.type\}/.test(status));
+  check('the status window says how to sign back in to cloud printing',
+    status.includes("Labels won't print. Sign in again from the tray: App → Set up this computer…")
+    && /serverState\?\.station === 'signed-out'/.test(status));
+  const mainSrc = read('electron-app', 'main.js');
+  check('get-server-state hands the status window the station state',
+    /statusHandle\('get-server-state', \(\) => \(\{[^}]*station: stationState\.state,/.test(mainSrc));
 }
 
 console.log('\nsurfaces chrome: one hot button per surface');
@@ -397,6 +403,7 @@ const CHIP = {
   online: { word: 'ONLINE', say: 'Printer online', plate: 'var(--c-plate)' },
   problem: { word: 'PROBLEM', say: 'Printer problem, see the warnings', plate: 'var(--c-hot-deep)' },
   offline: { word: 'OFFLINE', say: 'Print server offline', plate: 'var(--bad)' },
+  signedOut: { word: 'SIGNED OUT', say: 'Signed out of cloud printing', plate: 'var(--bad)' },
 };
 
 // A jsdom console that keeps the page's own errors (an uncaught throw in its
@@ -489,6 +496,12 @@ async function chipSections() {
     ...CHIP_SCENES.map(([scene, health, state]) => [scene, health, state, { status: 'running', error: null }]),
     ['the main process says the server failed to start', answers(HEALTHY), 'offline',
       { status: 'failed', error: 'Error: listen EADDRINUSE: address already in use :::3456' }],
+    // Owner 2026-11-29: cloud printing is the only way labels arrive, so a
+    // signed-out station is not ONLINE.
+    ['the computer is signed out of cloud printing', answers(HEALTHY), 'signedOut',
+      { status: 'running', error: null, station: 'signed-out' }],
+    ['cloud printing is signed in and ready', answers(HEALTHY), 'online',
+      { status: 'running', error: null, station: 'ready' }],
   ];
   for (const [scene, health, state, serverState] of scenes) {
     const want = CHIP[state];

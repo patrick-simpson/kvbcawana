@@ -1017,6 +1017,7 @@ statusHandle('get-server-state', () => ({
   ...serverState,
   version: app.getVersion(),
   update: updateState,
+  station: stationState.state,  // 'signed-out' = cloud printing needs a sign-in: no labels arrive
 }));
 
 // The status window's Settings button (and the tray's): the one settings page.
