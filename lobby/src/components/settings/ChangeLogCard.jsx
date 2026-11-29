@@ -89,7 +89,7 @@ export function ChangeLogCard() {
     <PanelCard title="Change log" tab="var(--brand-journey)">
       <p className="hint panel-intro">Who changed what, from any phone or computer. Undo puts a setting back, unless it was changed again since.</p>
       {log.problem && <p className="hint hint--warn" role="status">{log.problem}</p>}
-      {log.off && <p className="hint hint--warn">The change log is switched off, so new changes are not recorded (Tonight → Online check-in switches → Advanced).</p>}
+      {log.off && <p className="hint hint--warn">The change log is switched off, so new changes are not recorded (Account &amp; app → System → Online check-in switches → Advanced).</p>}
       <div className="field">
         <label htmlFor="changes-kind">Show</label>
         <select id="changes-kind" value={kind} onChange={(e) => setKind(e.target.value)}>

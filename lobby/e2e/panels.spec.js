@@ -112,7 +112,7 @@ test('under ?lowPower=1 no panel pseudo-element animates, and a checkbox ticks w
 // (the click then lands on the dialog, which keeps it from the backdrop, so
 // nothing closes), then read from the computed style.
 /**
- * Open Settings with one change made, so its plain "Undo changes" button is
+ * Open Settings with one change made, so its plain "Undo screen changes" button is
  * live (Done is Jelly UI's canvas button wherever motion is allowed).
  */
 async function openWithUndo(page) {
@@ -120,7 +120,7 @@ async function openWithUndo(page) {
   await dialog.getByRole('checkbox', { name: 'First arrival of the night' }).click();
   // Let the panel's own entrance finish first, so the button holds still.
   await expect.poll(() => dialog.evaluate((el) => el.getAnimations().filter((a) => a.playState === 'running').length), { timeout: 3000 }).toBe(0);
-  const undo = dialog.getByRole('button', { name: 'Undo changes' });
+  const undo = dialog.getByRole('button', { name: 'Undo screen changes' });
   await expect(undo).toBeEnabled();
   return { dialog, undo };
 }
@@ -189,7 +189,7 @@ for (const inside of [1, 3, 5, 8]) {
     expect(held.scale).not.toBe('none');
     expect(held.top).toBeGreaterThan(box.y + 3);
     await page.mouse.up();
-    expect(await page.evaluate(() => window.__clickTargets)).toEqual(['Undo changes']);
+    expect(await page.evaluate(() => window.__clickTargets)).toEqual(['Undo screen changes']);
     // The click landed: the change is undone, so there is nothing left to undo.
     await expect(cancel).toBeDisabled();
   });

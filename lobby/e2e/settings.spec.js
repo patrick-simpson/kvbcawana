@@ -49,7 +49,7 @@ for (const [width, height] of [[1920, 1080], [1280, 720], [1024, 768]]) {
       await dialog.getByRole('checkbox', { name: 'Wall clock' }).click();
       const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('awanaConfig.v1') || '{}'));
       expect((await saved()).showClock).toBe(false);
-      await dialog.getByRole('button', { name: 'Undo changes' }).click();
+      await dialog.getByRole('button', { name: 'Undo screen changes' }).click();
       expect(await saved()).toEqual({});
       await expect(dialog.getByRole('checkbox', { name: 'Wall clock' })).toBeChecked();
     });
