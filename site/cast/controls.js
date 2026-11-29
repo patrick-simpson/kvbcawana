@@ -229,6 +229,8 @@ export function createControls(conn) {
     }
     if (preview) {
       if (kind === 'pdf') preview.show(shown.file, state.stage.show.page, state.now && state.now.button === shown.id ? state.now.pages || 0 : 0, shown);
+      // A Cast slide (KVBC Awana 12): drawn by the renderer, read again when the TV reports a newer rev.
+      else if (kind === 'slide') { preview.showSlide(shown, state.now && state.now.button === shown.id ? state.now.rev || 0 : 0); if ($('slide-notes')) $('slide-notes').hidden = true; }
       else { preview.hide(); if ($('slide-notes')) $('slide-notes').hidden = true; }
     }
     $('btn-down').hidden = !shown;
@@ -260,7 +262,7 @@ export function createControls(conn) {
   /** Slides on the TV and the TV not black: the pointer has something to point at. */
   function pointing() {
     const shown = state && state.stage.show ? state.stage.show.button : null;
-    return Boolean(shown && shown.kind === 'pdf' && !state.stage.black);
+    return Boolean(shown && (shown.kind === 'pdf' || shown.kind === 'slide') && !state.stage.black);
   }
 
   /** One place on its way to the TV (the preview's throttle sends the newest only). */
@@ -1159,6 +1161,28 @@ export function createControls(conn) {
     }
   }
 
+  /** A Cast slide's deck for the preview (this page's credential; the desk's twin route through conn.path). @param {string} id */
+  async function fetchDeck(id) {
+    try {
+      const res = await fetch(`${base}${conn.path(`/v1/cast/slides/${encodeURIComponent(id)}`)}`, { headers: conn.headers(), cache: 'no-store' });
+      if (res.status === 404) return { gone: true };
+      const body = res.ok ? await res.json() : null;
+      return body && body.deck ? { deck: body.deck } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** One of a Cast slide's pictures for the preview. @param {string} id */
+  async function fetchSlideAsset(id) {
+    try {
+      const res = await fetch(`${base}${conn.path(`/v1/cast/slides/assets/${encodeURIComponent(id)}`)}`, { headers: conn.headers() });
+      return res.ok ? await res.blob() : null;
+    } catch {
+      return null;
+    }
+  }
+
   async function copyPdfLink(e) {
     touch();
     const dest = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.dest === 'lineup' ? 'lineup' : 'tv';
@@ -1405,6 +1429,8 @@ export function createControls(conn) {
       point,
       gapMs: R.CAST_POINTER_GAP_MS,
       onPage: drawNotes,
+      fetchDeck,
+      fetchAsset: fetchSlideAsset,
     });
     // The desk's live miniature of the TV takes a drag too (its big slide steps aside for
     // it): the TV's picture is fitted in the miniature, and the slide inside that picture.

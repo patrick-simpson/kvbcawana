@@ -216,7 +216,7 @@ export function scripturePagesWords(n) {
    slides, a picture) and tap through them in order") ── */
 
 /** What each kind is called in the line-up's rows. */
-const LINEUP_KINDS = { video: 'YouTube', clip: 'Video', facebook: 'Facebook', image: 'Picture', pdf: 'Slides', text: 'Text', timer: 'Countdown', clock: 'Clock', scripture: 'Scripture' };
+const LINEUP_KINDS = { video: 'YouTube', clip: 'Video', facebook: 'Facebook', image: 'Picture', pdf: 'Slides', text: 'Text', timer: 'Countdown', clock: 'Clock', scripture: 'Scripture', slide: 'Slide' };
 
 /**
  * One row's words: its kind and its title (a countdown says its length; the clock has none).
@@ -462,7 +462,7 @@ export function errorWords(status, body) {
   return (body && typeof body.error === 'string' && body.error) || 'That did not work. Try again.';
 }
 
-const KIND_WORDS = { video: 'a YouTube video', clip: 'a video', facebook: 'a Facebook video', image: 'a picture', pdf: 'slides', text: 'text', screen: 'a shared screen', timer: 'a countdown', clock: 'the clock', scripture: 'Scripture' };
+const KIND_WORDS = { video: 'a YouTube video', clip: 'a video', facebook: 'a Facebook video', image: 'a picture', pdf: 'slides', text: 'text', screen: 'a shared screen', timer: 'a countdown', clock: 'the clock', scripture: 'Scripture', slide: 'a slide' };
 
 /**
  * The "On the TV now" line. `short` leaves off the "On the TV now: " lead-in, for a page
@@ -496,11 +496,16 @@ export function tvWords({ stage, now, screenOnline }, opts = {}) {
     const left = timerLeft(shown.endsAt, typeof opts.at === 'number' ? opts.at : Date.now());
     sub = left > 0 ? `${minSec(left)} left` : 'Time is up. It holds at 0:00 until you take it down.';
   }
+  // A Cast slide the TV could not find (its deck or the slide was deleted): it shows the house slide.
+  else if (shown.kind === 'slide' && mine && mine.gone) sub = 'The TV could not find this slide (it was deleted), so it shows the church logo.';
   if (!screenOnline) sub = 'Waiting for the TV to pick it up.';
   const title = shown.kind === 'screen' || !shown.title ? '' : `: ${shown.title}`;
   const what = KIND_WORDS[shown.kind] || 'something';
   if (black) return { main: 'The TV is black.', sub: screenOnline ? `Underneath: ${what}${shown.kind === 'screen' || !shown.title ? '' : `, ${shown.title}`}.` : sub, online: screenOnline };
-  const main = opts.short ? `${what.charAt(0).toUpperCase()}${what.slice(1)}${title}` : `On the TV now: ${what}${title}`;
+  // A slide's title reads after a comma in the long line ("On the TV now: a slide, Store opens
+  // at 7:15"), never a second colon; the desk's short line is "A slide: Store opens at 7:15".
+  const main = opts.short ? `${what.charAt(0).toUpperCase()}${what.slice(1)}${title}`
+    : `On the TV now: ${what}${shown.kind === 'slide' && shown.title ? `, ${shown.title}` : title}`;
   return { main, sub, online: screenOnline };
 }
 
