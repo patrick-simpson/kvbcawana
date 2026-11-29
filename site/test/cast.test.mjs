@@ -604,7 +604,7 @@ test('the line-up on both control pages: Add to line-up beside every send but a 
   assert.match(controls, /\$\('lineup-next'\)\.addEventListener\('click', \(\) => showFromLineup\(\{ next: true \}/);
   // A file chosen for the line-up is added, never put up.
   assert.match(controls, /if \(forLineup\) \{\n\s+setText\(note, ''\);\n\s+await addToLineup\(/);
-  assert.match(controls, /if \(dest === 'lineup'\) \{\n\s+setText\(\$\('pdf-note'\), ''\);\n\s+addToLineup\(/);
+  assert.match(controls, /if \(dest === 'lineup'\) \{\n\s+setText\(\$\('pdf-note'\), ''\);\n\s+slidesSet\(\{ phase: 'tv' \}\);\n\s+addToLineup\(/);
   assert.ok(!/setInterval|setTimeout\(poll/.test(controls.slice(controls.indexOf('/* ── The line-up ── */'), controls.indexOf('  /** The choices list'))), 'no timer of its own');
   // The desk (the new layout, owner 2026-11-29): the line-up is always on the rail, not a page of its own.
   const rail = deskPage.slice(deskPage.indexOf('<aside class="rail">'), deskPage.indexOf('</aside>', deskPage.indexOf('<aside class="rail">')));
@@ -1091,15 +1091,16 @@ test('PowerPoint on the lobby computer (owner 2026-11-29): the desk makes the PD
 
   // controls.js: localConvert is used ONLY when the connection gives it (the desk); the phone
   // (app.js) never does, so its PowerPoint goes to convertPptx exactly as before.
-  assert.match(controls, /const made = typeof conn\.localConvert === 'function' \? await convertHere\(file\) : null;\n {6}if \(!made\) \{ await convertPptx\(file, dest\); return; \}\n {6}file = made;\n {4}\}\n {4}const done = await upload\(file, \(w\) => setText\(note, w\)\);/);
+  assert.match(controls, /const made = typeof conn\.localConvert === 'function' \? await convertHere\(file, dest\) : null;\n {6}if \(!made\) \{ await convertPptx\(file, dest\); return; \}\n {6}file = made;\n {4}\} else \{\n {6}slidesStart\('pdf', file, dest\);\n {4}\}/);
   assert.equal((controls.match(/await conn\.localConvert\(/g) || []).length, 1);
   assert.doesNotMatch(appOwn, /localConvert/);
   // convertHere: the words, a throw or a refusal falls back, the PDF becomes a File and goes
   // on as a chosen PDF (upload, preview.remember, pdfReady with the same dest).
-  assert.match(controls, /setText\(note, LOCAL_CONVERT_WORDS\);/);
+  // The progress card shows the desk's own steps (owner 2026-11-29), then the cloud's with the reason.
+  assert.match(controls, /slidesStart\('here', file, dest\);\n {4}slidesSet\(\{ phase: 'make' \}\);/);
   assert.match(controls, /try \{ result = await conn\.localConvert\(file\); \} catch \{ result = null; \}/);
   assert.match(controls, /new File\(\[pdf\], localPdfName\(file\.name\), \{ type: 'application\/pdf' \}\)/);
-  assert.match(controls, /setText\(note, LOCAL_FALLBACK_WORDS\);\n {4}return null;/);
+  assert.match(controls, /slidesStart\('cloud', file, dest, LOCAL_FALLBACK_WORDS\);\n {4}return null;/);
   assert.match(controls, /if \(preview\) preview\.remember\(done\.id, file\);\n {4}pdfReady\(done, titleFromName\(file\.name\), dest\);/);
 
   // The desk passes it only when the app's bridge has convertSlides, with the file's bytes and name.
@@ -1129,4 +1130,71 @@ test('PowerPoint on the lobby computer: the TV opens with localSlides only when 
   assert.match(screen, /Promise\.resolve\(host\.convertRemote\(id\)\)\.catch\(\(\) => \{\}\)/);
   // Still no innerHTML on the TV page.
   assert.doesNotMatch(screen, /innerHTML/);
+});
+
+// Owner 2026-11-29: "give good updates and progress bars when a PowerPoint file is uploaded.
+// Users should not be questioning what is going on."
+test('slides progress: every step named, a bar that only moves forward, and plain words at each step', async () => {
+  const { slidesProgress, SLIDES_EXPECT_S } = await import('../cast/logic.js');
+  const ids = (v) => v.steps.map((st) => `${st.id}:${st.state}`).join(' ');
+  // A phone's PowerPoint: ready, sent, made (the lobby computer or the cloud), on the TV.
+  const a = slidesProgress({ flow: 'cloud', phase: 'prepare' });
+  assert.equal(ids(a), 'prepare:active send:todo make:todo tv:todo');
+  assert.match(a.line, /Getting the file ready/);
+  const b = slidesProgress({ flow: 'cloud', phase: 'send', sent: 0.5 });
+  assert.equal(ids(b), 'prepare:done send:active make:todo tv:todo');
+  assert.equal(b.steps[1].detail, '50%');
+  assert.match(b.line, /50%\. Keep this page open/);
+  const lobby = slidesProgress({ flow: 'cloud', phase: 'make', where: 'lobby', seconds: 6 });
+  assert.equal(lobby.steps[2].label, 'Making the slides on the lobby computer');
+  assert.match(lobby.steps[2].detail, /usually about 15 seconds · 0:06 so far/);
+  const cloud = slidesProgress({ flow: 'cloud', phase: 'make', where: 'cloud', seconds: 20 });
+  assert.equal(cloud.steps[2].label, 'Making the slides in the cloud');
+  assert.match(cloud.steps[2].detail, /usually about a minute/);
+  // The bar only moves forward, and never reaches 100 before it is done.
+  const pcts = [
+    slidesProgress({ flow: 'cloud', phase: 'prepare' }).percent,
+    slidesProgress({ flow: 'cloud', phase: 'send', sent: 0 }).percent,
+    slidesProgress({ flow: 'cloud', phase: 'send', sent: 1 }).percent,
+    slidesProgress({ flow: 'cloud', phase: 'make', where: 'cloud', seconds: 0 }).percent,
+    slidesProgress({ flow: 'cloud', phase: 'make', where: 'cloud', seconds: 30 }).percent,
+    slidesProgress({ flow: 'cloud', phase: 'make', where: 'cloud', seconds: 600 }).percent,
+    slidesProgress({ flow: 'cloud', phase: 'tv' }).percent,
+    slidesProgress({ flow: 'cloud', phase: 'done' }).percent,
+  ];
+  for (let i = 1; i < pcts.length; i += 1) assert.ok(pcts[i] >= pcts[i - 1], `the bar went back: ${pcts}`);
+  assert.ok(pcts[5] < 100 && pcts.at(-1) === 100);
+  // Taking long: says so, and what happens next.
+  assert.match(slidesProgress({ flow: 'cloud', phase: 'make', where: 'cloud', seconds: SLIDES_EXPECT_S.cloud * 3 }).line, /Still working \(3:00\)/);
+  assert.match(slidesProgress({ flow: 'cloud', phase: 'make', where: 'lobby', seconds: 60 }).line, /switch to the cloud by itself/);
+  // The desk's own PowerPoint: made here first, then sent.
+  const here = slidesProgress({ flow: 'here', phase: 'make', seconds: 2 });
+  assert.equal(ids(here), 'prepare:done make:active send:todo tv:todo');
+  assert.equal(here.steps[1].label, 'Making the slides with PowerPoint on this computer');
+  // A PDF: sent, then on the TV; the line-up says so.
+  assert.equal(ids(slidesProgress({ flow: 'pdf', phase: 'send', sent: 0.2 })), 'send:active tv:todo');
+  assert.equal(slidesProgress({ flow: 'pdf', phase: 'tv', dest: 'lineup' }).steps[1].label, 'Adding them to the line-up');
+  // Done and failed: the words say it, in colour.
+  const done = slidesProgress({ flow: 'cloud', phase: 'done' });
+  assert.equal(done.tone, 'ok');
+  assert.match(done.line, /on the TV/);
+  const bad = slidesProgress({ flow: 'cloud', phase: 'failed', failedAt: 'send', error: 'The upload stopped (the internet?). Try again.' });
+  assert.equal(bad.tone, 'bad');
+  assert.equal(ids(bad), 'prepare:done send:failed make:todo tv:todo');
+  assert.equal(bad.line, 'The upload stopped (the internet?). Try again.');
+  // The desk falling back says why, above the cloud's own words.
+  assert.match(slidesProgress({ flow: 'cloud', phase: 'prepare', notice: 'Trying the cloud instead…' }).line, /^Trying the cloud instead… Getting/);
+});
+
+test('slides progress on both control pages: one card under the picker, redrawn locally, no request of its own', () => {
+  for (const src of [page, read('cast', 'desk', 'index.html')]) {
+    assert.match(src, /<div class="slides-progress" id="pdf-progress" hidden><\/div>\s*<p class="sp-line" id="pdf-progress-line" role="status"><\/p>\s*<p class="note" id="pdf-note" role="status"><\/p>/);
+    assert.match(src, /\.sp-bar i \{/);
+  }
+  const draw = controls.slice(controls.indexOf('  function drawSlides() {'), controls.indexOf('  /* ── A PowerPoint: scrambled here'));
+  assert.ok(draw.length > 500 && !/request\(|fetch\(|innerHTML/.test(draw), 'drawing asks the Worker nothing and writes no HTML');
+  assert.match(draw, /if \(making && !slidesTick\) slidesTick = setInterval\(drawSlides, 1000\);/);
+  assert.match(controls, /onSent\(\(n \+ 1\) \/ parts\);/);
+  assert.match(controls, /slidesSet\(\{ sent: \(n \+ 1\) \/ parts \}\);/);
+  assert.match(controls, /if \(st\.body\.where === 'lobby' \|\| st\.body\.where === 'cloud'\) slidesSet\(\{ where: st\.body\.where/);
 });

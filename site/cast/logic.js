@@ -749,3 +749,82 @@ export function monitorsView(v) {
   const note = list.length < 2 ? 'This computer has one monitor. Plug in another to show the TV picture and the controls apart.' : '';
   return { ok: true, count: list.length, tvOptions, deskOptions, note };
 }
+
+/* ── Slides progress (owner 2026-11-29: "give good updates and progress bars when a PowerPoint
+   file is uploaded. Users should not be questioning what is going on") ── */
+
+/** How long making the slides usually takes, in seconds: the lobby computer's PowerPoint, the cloud. */
+export const SLIDES_EXPECT_S = Object.freeze({ lobby: 15, cloud: 60 });
+
+/**
+ * The steps, the bar and the sentence for a slides upload, from where it is. Pure: the page
+ * draws it, a test reads it.
+ *   s.flow   'cloud' (scrambled, sent, made by the lobby computer or GitHub; the phone, and the
+ *            desk when its own PowerPoint could not), 'here' (the desk: PowerPoint on this
+ *            computer, then the PDF sent), 'pdf' (a PDF: just sent)
+ *   s.phase  'prepare' | 'send' | 'make' | 'tv' | 'done' | 'failed'
+ *   s.sent   0..1 of the sending   s.seconds  making so far   s.where 'lobby' | 'cloud' | ''
+ *   s.failedAt the phase it failed in   s.error its words   s.dest 'tv' | 'lineup'
+ *   s.notice an extra line (the desk falling back to the cloud)
+ * @param {any} s
+ * @returns {{ steps: { id: string, label: string, detail: string, state: 'done' | 'active' | 'todo' | 'failed' }[], percent: number, line: string, tone: 'work' | 'ok' | 'bad' }}
+ */
+export function slidesProgress(s) {
+  const flow = s.flow === 'here' || s.flow === 'pdf' ? s.flow : 'cloud';
+  const lineup = s.dest === 'lineup';
+  const seconds = Math.max(0, Math.round(Number(s.seconds) || 0));
+  const sent = Math.max(0, Math.min(1, Number(s.sent) || 0));
+  const where = flow === 'here' ? 'lobby' : (s.where === 'lobby' || s.where === 'cloud' ? s.where : '');
+  const expect = SLIDES_EXPECT_S[where || 'cloud'];
+  // Making has no real percentage: the bar eases toward the end and never quite gets there.
+  const making = 1 - Math.exp(-1.6 * (seconds / expect));
+  const sentPct = `${Math.round(sent * 100)}%`;
+  const soFar = seconds >= 3 ? ` · ${clock(seconds)} so far` : '';
+  const tvLabel = lineup ? 'Adding them to the line-up' : 'Putting them on the TV';
+
+  /** @type {Record<string, { label: string, detail: string, weight: number, progress: number }>} */
+  const all = {
+    prepare: { label: flow === 'here' ? 'Opening the PowerPoint' : 'Getting the file ready', detail: '', weight: 5, progress: 1 },
+    send: {
+      label: flow === 'here' ? 'Sending the slides to the TV' : flow === 'pdf' ? 'Sending the slides' : 'Sending the PowerPoint',
+      detail: s.phase === 'send' ? sentPct : '',
+      weight: flow === 'pdf' ? 85 : flow === 'here' ? 25 : 30,
+      progress: sent,
+    },
+    make: {
+      label: where === 'lobby' ? (flow === 'here' ? 'Making the slides with PowerPoint on this computer' : 'Making the slides on the lobby computer') : where === 'cloud' ? 'Making the slides in the cloud' : 'Making the slides',
+      detail: s.phase === 'make' ? `usually about ${where === 'lobby' ? '15 seconds' : 'a minute'}${soFar}` : '',
+      weight: flow === 'here' ? 60 : 55,
+      progress: Math.min(0.97, making),
+    },
+    tv: { label: tvLabel, detail: '', weight: flow === 'pdf' ? 15 : 10, progress: 0 },
+  };
+  const order = flow === 'pdf' ? ['send', 'tv'] : flow === 'here' ? ['prepare', 'make', 'send', 'tv'] : ['prepare', 'send', 'make', 'tv'];
+  const at = s.phase === 'failed' ? (order.includes(s.failedAt) ? s.failedAt : order[0]) : s.phase;
+  const idx = s.phase === 'done' ? order.length : Math.max(0, order.indexOf(at));
+  const steps = order.map((id, i) => ({
+    id,
+    label: all[id].label,
+    detail: i === idx ? all[id].detail : '',
+    state: /** @type {'done' | 'active' | 'todo' | 'failed'} */ (i < idx ? 'done' : i === idx ? (s.phase === 'failed' ? 'failed' : 'active') : 'todo'),
+  }));
+  const total = order.reduce((n, id) => n + all[id].weight, 0);
+  let got = 0;
+  order.forEach((id, i) => { if (i < idx) got += all[id].weight; else if (i === idx && s.phase !== 'failed') got += all[id].weight * all[id].progress; });
+  const percent = s.phase === 'done' ? 100 : Math.max(0, Math.min(99, Math.round((got / total) * 100)));
+
+  let line = '';
+  let tone = /** @type {'work' | 'ok' | 'bad'} */ ('work');
+  if (s.phase === 'done') { line = lineup ? 'Done. The slides are in the line-up, ready when you press Next.' : 'Done. The slides are on the TV.'; tone = 'ok'; }
+  else if (s.phase === 'failed') { line = String(s.error || 'That did not work. Try again, or save it as a PDF and send that.'); tone = 'bad'; }
+  else if (at === 'prepare') line = flow === 'here' ? 'Opening the file on this computer…' : 'Getting the file ready to send…';
+  else if (at === 'send') line = flow === 'here' ? `The slides are made. Sending them to the TV… ${sentPct}` : `Sending ${flow === 'pdf' ? 'the slides' : 'the PowerPoint'}… ${sentPct}. Keep this page open.`;
+  else if (at === 'make') {
+    if (seconds >= expect * 2.5) line = where === 'lobby' ? `Still working (${clock(seconds)}). A big PowerPoint takes longer; it will switch to the cloud by itself if this computer is stuck.` : `Still working (${clock(seconds)}). The cloud can be slow when it is busy. Keep this page open.`;
+    else if (where === 'lobby') line = flow === 'here' ? 'PowerPoint on this computer is turning each slide into a picture for the TV.' : 'The lobby computer is turning each slide into a picture for the TV.';
+    else if (where === 'cloud') line = 'A computer in the cloud is turning each slide into a picture for the TV. Keep this page open.';
+    else line = 'Turning each slide into a picture for the TV…';
+  } else if (at === 'tv') line = lineup ? 'Adding them to the line-up…' : 'Putting the first slide on the TV…';
+  if (s.notice && s.phase !== 'done' && s.phase !== 'failed') line = `${s.notice} ${line}`;
+  return { steps, percent, line, tone };
+}

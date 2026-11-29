@@ -589,6 +589,36 @@
   .navbtn[aria-expanded="true"] { background: var(--nav-sel); }
   .navbtn b { font-weight: 400; }
   @media (max-width: 1450px) { .navbtn { padding: 0; justify-content: center; } .navbtn b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+
+  /* Slides progress (owner 2026-11-29: "give good updates and progress bars when a PowerPoint
+     file is uploaded"): a card with the steps, a ProgressBar and one plain sentence. */
+  .slides-progress { margin-top: 8px; padding: 14px 16px 12px; background: var(--card); border: 1px solid var(--stroke); border-radius: 8px; }
+  .sp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .sp-head b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sp-pct { font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .sp-bar { height: 4px; margin: 10px 0 12px; border-radius: 2px; background: color-mix(in srgb, var(--text) 18%, transparent); overflow: hidden; }
+  .sp-bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+  .sp-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .sp-steps li { display: grid; grid-template-columns: 20px 1fr; column-gap: 10px; align-items: start; color: var(--text-2); }
+  .sp-ic { position: relative; width: 16px; height: 16px; margin-top: 2px; border: 2px solid var(--stroke-strong); border-radius: 50%; box-sizing: border-box; }
+  .sp-steps li[data-state="active"] { color: var(--text); font-weight: 600; }
+  .sp-steps li[data-state="active"] .sp-ic { border-color: var(--accent); border-right-color: transparent; }
+  .sp-steps li[data-state="done"] .sp-ic { background: var(--ok-ic); border-color: var(--ok-ic); }
+  .sp-steps li[data-state="done"] .sp-ic::after { content: ''; position: absolute; left: 3.5px; top: 1px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .sp-steps li[data-state="failed"] { color: var(--bad-ic); font-weight: 600; }
+  .sp-steps li[data-state="failed"] .sp-ic { background: var(--bad-ic); border-color: var(--bad-ic); }
+  .sp-d { grid-column: 2; font-weight: 400; font-size: 12px; line-height: 16px; color: var(--text-2); }
+  .sp-line { margin: 8px 0 0; color: var(--text); }
+  .sp-line:empty { display: none; }
+  .sp-line[data-tone="bad"] { color: var(--bad-ic); font-weight: 600; }
+  .sp-line[data-tone="ok"] { color: var(--ok-ic); font-weight: 600; }
+  .slides-progress[data-tone="bad"] .sp-bar i { background: var(--bad-ic); }
+  .slides-progress[data-tone="bad"] .sp-pct { color: var(--bad-ic); }
+  @media (prefers-reduced-motion: no-preference) {
+    .sp-bar i { transition: width 600ms cubic-bezier(0, 0, 0, 1); }
+    .sp-steps li[data-state="active"] .sp-ic { animation: ring 900ms linear infinite; }
+  }
+  @media (forced-colors: active) { .sp-bar { border: 1px solid CanvasText; } .sp-bar i { background: Highlight; forced-color-adjust: none; } }
 </style>
 </head>
 <body>
@@ -829,6 +859,8 @@
                 </div></div>
               </div>
             </div>
+            <div class="slides-progress" id="pdf-progress" hidden></div>
+            <p class="sp-line" id="pdf-progress-line" role="status"></p>
             <p class="note" id="pdf-note" role="status"></p>
             <div class="card ready" id="pdf-ready" hidden><span id="pdf-ready-words"></span><button class="primary" type="button" id="pdf-show">Show on TV</button></div>
             <p class="help">Step through the slides under the TV picture, or with the arrow keys or a clicker.</p>

@@ -75,7 +75,8 @@ import {
   lineupAdd, lineupEntryFrom, lineupMove, lineupRemove, lineupView,
   scripturePagesWords, scriptureItem,
   containRect, notesView, openNotes,
-  LOCAL_CONVERT_WORDS, LOCAL_FALLBACK_WORDS, localPdfBytes, localPdfName,
+  LOCAL_FALLBACK_WORDS, localPdfBytes, localPdfName,
+  slidesProgress,
 } from './logic.js';
 import { createLookup } from './bible/lookup.js';
 import { attachAutocomplete } from './bible/autocomplete.js';
@@ -678,7 +679,7 @@ export function createControls(conn) {
 
   /* ── Files: sent in parts, then put up with one press ── */
 
-  async function upload(file, say) {
+  async function upload(file, say, onSent = () => {}) {
     say(`Sending ${size(file.size)}…`);
     const start = await request('/v1/cast/files', { method: 'POST', body: { type: file.type, bytes: file.size, name: file.name } });
     if (!start.ok || !start.body) { say(errorWords(start.status, start.body)); return null; }
@@ -692,6 +693,7 @@ export function createControls(conn) {
       }
       if (!r || !r.ok) { if (r && r.status !== 401) say('The upload stopped (the internet?). Try again.'); return null; }
       if (parts > 1) say(`Sending… ${Math.round(((n + 1) / parts) * 100)}%`);
+      onSent((n + 1) / parts);
     }
     const fin = await request(`/v1/cast/files/${id}/done`, { method: 'POST', body: {} });
     if (!fin.ok || !fin.body) { say(errorWords(fin.status, fin.body)); return null; }
@@ -755,15 +757,19 @@ export function createControls(conn) {
     note.classList.remove('bad');
     const choice = slidesChoice(file, R);
     if (!choice.ok) { setText(note, choice.error); note.classList.add('bad'); return; }
+    setText(note, '');
     if (choice.kind === 'pptx') {
       // The desk: the lobby computer's own PowerPoint first (owner 2026-11-29); the phone has
       // no localConvert and goes to the cloud as ever.
-      const made = typeof conn.localConvert === 'function' ? await convertHere(file) : null;
+      const made = typeof conn.localConvert === 'function' ? await convertHere(file, dest) : null;
       if (!made) { await convertPptx(file, dest); return; }
       file = made;
+    } else {
+      slidesStart('pdf', file, dest);
     }
-    const done = await upload(file, (w) => setText(note, w));
-    if (!done) { note.classList.add('bad'); return; }
+    let said = '';
+    const done = await upload(file, (w) => { said = w; }, (f) => slidesSet({ phase: 'send', sent: f }));
+    if (!done) { slidesFail(said || 'The slides did not send. Try again.'); return; }
     if (preview) preview.remember(done.id, file);
     pdfReady(done, titleFromName(file.name), dest);
   }
@@ -774,17 +780,96 @@ export function createControls(conn) {
    * anything else (refused, threw, not a PDF, too big), and the cloud is tried instead.
    * @param {File} file
    */
-  async function convertHere(file) {
-    const note = $('pdf-note');
-    note.classList.remove('bad');
-    setText(note, LOCAL_CONVERT_WORDS);
+  async function convertHere(file, dest = 'tv') {
+    slidesStart('here', file, dest);
+    slidesSet({ phase: 'make' });
     let result = null;
     try { result = await conn.localConvert(file); } catch { result = null; }
     const pdf = localPdfBytes(result);
     const made = pdf ? new File([pdf], localPdfName(file.name), { type: 'application/pdf' }) : null;
-    if (made && !fileProblem(made, 'pdf', R)) return made;
-    setText(note, LOCAL_FALLBACK_WORDS);
+    if (made && !fileProblem(made, 'pdf', R)) { slidesSet({ phase: 'send', sent: 0 }); return made; }
+    // The cloud takes over: the card starts again on its steps, and says why.
+    slidesStart('cloud', file, dest, LOCAL_FALLBACK_WORDS);
     return null;
+  }
+
+  /* ── Slides progress (owner 2026-11-29: "give good updates and progress bars when a
+     PowerPoint file is uploaded. Users should not be questioning what is going on"): one card
+     under the slides picker, its steps and bar from logic.js slidesProgress, redrawn locally
+     each second while the slides are being made (never a request of its own). ── */
+
+  let slides = null; // { flow, phase, sent, began, where, error, failedAt, name, bytes, dest, notice }
+  let slidesTick = 0;
+  let slidesHide = 0;
+
+  function slidesStart(flow, file, dest, notice = '') {
+    clearTimeout(slidesHide);
+    slides = { flow, phase: flow === 'pdf' ? 'send' : 'prepare', sent: 0, began: 0, where: '', error: '', failedAt: '', name: file.name || 'Slides', bytes: file.size || 0, dest, notice };
+    if (!notice) setText($('pdf-note'), '');
+    drawSlides();
+  }
+
+  function slidesSet(patch) {
+    if (!slides) return;
+    if (patch.phase === 'make' && slides.phase !== 'make') slides.began = Date.now();
+    Object.assign(slides, patch);
+    drawSlides();
+  }
+
+  function slidesFail(words) {
+    if (!slides) { setText($('pdf-note'), words); $('pdf-note').classList.add('bad'); return; }
+    slidesSet({ failedAt: slides.phase === 'failed' ? slides.failedAt : slides.phase, phase: 'failed', error: words });
+  }
+
+  function drawSlides() {
+    const box = $('pdf-progress');
+    if (!box || !slides) return;
+    const v = slidesProgress({ ...slides, seconds: slides.began ? (Date.now() - slides.began) / 1000 : 0 });
+    box.hidden = false;
+    box.dataset.tone = v.tone;
+    const head = document.createElement('div');
+    head.className = 'sp-head';
+    const name = document.createElement('b');
+    name.textContent = slides.name;
+    const pct = document.createElement('span');
+    pct.className = 'sp-pct';
+    pct.textContent = v.tone === 'bad' ? 'Stopped' : `${v.percent}%`;
+    head.append(name, pct);
+    const bar = document.createElement('div');
+    bar.className = 'sp-bar';
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-label', 'Slides progress');
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', '100');
+    bar.setAttribute('aria-valuenow', String(v.percent));
+    const fill = document.createElement('i');
+    fill.style.width = `${v.percent}%`;
+    bar.append(fill);
+    const list = document.createElement('ol');
+    list.className = 'sp-steps';
+    for (const st of v.steps) {
+      const li = document.createElement('li');
+      li.dataset.state = st.state;
+      const ic = document.createElement('span');
+      ic.className = 'sp-ic';
+      ic.setAttribute('aria-hidden', 'true');
+      const t = document.createElement('span');
+      t.className = 'sp-t';
+      t.textContent = st.label;
+      li.append(ic, t);
+      if (st.detail) { const d = document.createElement('span'); d.className = 'sp-d'; d.textContent = st.detail; li.append(d); }
+      list.append(li);
+    }
+    box.replaceChildren(head, bar, list);
+    setText($('pdf-progress-line'), v.line);
+    $('pdf-progress-line').dataset.tone = v.tone;
+    const making = slides.phase === 'make';
+    if (making && !slidesTick) slidesTick = setInterval(drawSlides, 1000);
+    if (!making && slidesTick) { clearInterval(slidesTick); slidesTick = 0; }
+    if (slides.phase === 'done') {
+      clearTimeout(slidesHide);
+      slidesHide = setTimeout(() => { box.hidden = true; setText($('pdf-progress-line'), ''); slides = null; }, 12000);
+    }
   }
 
   /* ── A PowerPoint: scrambled here, made into slides by the GitHub job ── */
@@ -804,10 +889,13 @@ export function createControls(conn) {
 
   async function convertPptx(file, dest = 'tv') {
     const note = $('pdf-note');
-    const say = (w, bad) => { setText(note, w); note.classList.toggle('bad', Boolean(bad)); };
-    if (converting) { say('Slides are already being made from another file. Wait for them first.', true); return; }
+    // Progress words go to the card; only a failure is said (in the card, or the note without one).
+    const say = (w, bad) => { if (bad) slidesFail(w); else if (!$('pdf-progress')) { setText(note, w); note.classList.remove('bad'); } };
+    if (converting) { setText(note, 'Slides are already being made from another file. Wait for them first.'); note.classList.add('bad'); return; }
+    if (!slides || slides.flow !== 'cloud' || slides.phase !== 'prepare') slidesStart('cloud', file, dest);
     say(convertWords('uploading'));
     const { bytes, key } = await scramble(file);
+    slidesSet({ phase: 'send', sent: 0 });
     const start = await request('/v1/cast/convert', { method: 'POST', body: { bytes: bytes.length, name: file.name } });
     if (!start.ok || !start.body) { if (start.status !== 401) say(errorWords(start.status, start.body), true); return; }
     const { id, parts, partBytes } = start.body;
@@ -821,10 +909,12 @@ export function createControls(conn) {
         }
         if (!r || !r.ok) { if (r && r.status !== 401) say('The upload stopped (the internet?). Try again.', true); return; }
         if (parts > 1) say(`Sending the PowerPoint… ${Math.round(((n + 1) / parts) * 100)}%`);
+        slidesSet({ sent: (n + 1) / parts });
       }
       const go = await request(`/v1/cast/convert/${id}/start`, { method: 'POST', body: { key } });
       if (!go.ok) { if (go.status !== 401) say(errorWords(go.status, go.body), true); return; }
       const began = Date.now();
+      slidesSet({ phase: 'make', where: go.body && go.body.where ? go.body.where : '' });
       say(convertWords('converting', '', 0));
       for (;;) {
         await new Promise((r) => setTimeout(r, CONVERT_POLL_MS));
@@ -841,6 +931,8 @@ export function createControls(conn) {
           return;
         }
         if (st.body.status === 'failed') { say(convertWords('failed', st.body.error), true); return; }
+        // Where the slides are being made (the Worker says: the lobby computer, or the cloud).
+        if (st.body.where === 'lobby' || st.body.where === 'cloud') slidesSet({ where: st.body.where, notice: st.body.fallback === true ? 'The lobby computer could not, so the cloud is making them.' : slides && slides.notice });
         say(convertWords(st.body.status, '', seconds));
       }
     } finally {
@@ -916,11 +1008,13 @@ export function createControls(conn) {
   function pdfReady(file, title, dest = 'tv') {
     if (dest === 'lineup') {
       setText($('pdf-note'), '');
-      addToLineup(filePress(file, title, R), title || 'The slides');
+      slidesSet({ phase: 'tv' });
+      addToLineup(filePress(file, title, R), title || 'The slides').then((ok) => { if (ok) slidesSet({ phase: 'done' }); else slidesFail('The slides are made, but they did not go into the line-up. Try again.'); });
       return;
     }
     pdfFile = { file, title };
     setText($('pdf-note'), '');
+    slidesSet({ phase: 'tv' });
     setText($('pdf-ready-words'), `${title || 'Slides'} · ${size(file.bytes || 0)}`);
     $('pdf-ready').hidden = false;
     showPdf();
@@ -930,7 +1024,11 @@ export function createControls(conn) {
     if (!pdfFile) return;
     const out = filePress(pdfFile.file, pdfFile.title, R);
     if (!out.ok) { setText($('press-note'), out.error); return; }
-    press(out.press.action, out.press.data, 'The slides are going up');
+    press(out.press.action, out.press.data, 'The slides are going up').then((r) => {
+      if (!slides || slides.phase !== 'tv') return;
+      if (r && r.ok) slidesSet({ phase: 'done' });
+      else if (r) slidesFail(`The slides are made, but the TV did not take them: ${errorWords(r.status, r.body)} Press Show on TV to try again.`);
+    });
   }
 
   /* ── Screen share (the presenter page only) ── */
