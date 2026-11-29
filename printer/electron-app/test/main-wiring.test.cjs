@@ -253,6 +253,14 @@ describe('the tray menu is grouped (owner 2026-11-08: "redesign the context menu
     assert.match(tray.slice(last), /^template\.push\(\{\n\s+label: 'Quit'/);
   });
 
+  it('asks before Quit on a print computer; display-only quits at once (owner 2026-11-29)', () => {
+    const quit = tray.slice(tray.lastIndexOf('template.push('));
+    assert.match(quit, /if \(roles\.print\) \{\n\s+const choice = dialog\.showMessageBoxSync\(\{/);
+    assert.match(quit, /message: `Quit \$\{APP_NAME\}\? Labels will stop printing until the app is opened again\.`/);
+    assert.match(quit, /buttons: \['Quit', 'Cancel'\],\n\s+defaultId: 1,\n\s+cancelId: 1,/);
+    assert.match(quit, /if \(choice !== 0\) return;\n\s+\}\n\s+app\.isQuitting = true;\n\s+app\.quit\(\);/);
+  });
+
   it('says where to sign in when Cast has no sign-in to use (owner 2026-11-11)', () => {
     // Only a set-up display computer with no sign-in of its own, and not when the
     // "signed out" warning already says it.

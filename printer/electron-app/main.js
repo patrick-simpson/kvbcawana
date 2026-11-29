@@ -580,6 +580,20 @@ function buildTray(config) {
   template.push({
     label: 'Quit',
     click: () => {
+      // Quitting stops label printing for the night (owner 2026-11-29): ask first
+      // on a print computer; Cancel is the default. Display-only quits as before.
+      if (roles.print) {
+        const choice = dialog.showMessageBoxSync({
+          type: 'question',
+          title: APP_NAME,
+          message: `Quit ${APP_NAME}? Labels will stop printing until the app is opened again.`,
+          buttons: ['Quit', 'Cancel'],
+          defaultId: 1,
+          cancelId: 1,
+          noLink: true,
+        });
+        if (choice !== 0) return;
+      }
       app.isQuitting = true;
       app.quit();
     }
