@@ -57,9 +57,12 @@ test('the build writes dist-cast with the Cast pages at its root', () => {
 });
 
 test('a built Cast site: the pages at / and /screen/, nothing of the main site', { skip: !built && 'site/dist-cast is not built' }, () => {
-  for (const f of ['index.html', 'app.js', 'controls.js', 'logic.js', 'preview.js', 'qr.js', 'desk/index.html', 'desk/desk.js', 'shared/classroomRemote.js', 'shared/screenShare.js', 'screen/index.html', 'screen/screen.js', 'church/church.css', 'church/kvbc-logo.png', 'church/fonts/Jost-Variable.ttf', 'bible/reference.js', 'bible/kjv/index.json', 'bible/kjv/43-john.json', 'robots.txt']) {
+  for (const f of ['index.html', 'app.js', 'controls.js', 'logic.js', 'preview.js', 'qr.js', 'desk/index.html', 'desk/desk.js', 'shared/classroomRemote.js', 'shared/screenShare.js', 'shared/castSlides.js', 'slides/render.js', 'slides/slides.css', 'slides/demo.html', 'slides/demo.js', 'slides/sample-deck.json', 'screen/index.html', 'screen/screen.js', 'church/church.css', 'church/kvbc-logo.png', 'church/fonts/Jost-Variable.ttf', 'bible/reference.js', 'bible/kjv/index.json', 'bible/kjv/43-john.json', 'robots.txt']) {
     assert.ok(existsSync(path.join(DIST, f)), f);
   }
+  // Cast slides (KVBC Awana 12): the deck cleaner and the one renderer, byte for byte.
+  assert.equal(readFileSync(path.join(DIST, 'shared', 'castSlides.js'), 'utf8'), readFileSync(path.join(ROOT, 'shared', 'castSlides.js'), 'utf8'));
+  for (const f of ['render.js', 'slides.css']) assert.equal(readFileSync(path.join(DIST, 'slides', f), 'utf8'), read('cast', 'slides', f), f);
   for (const f of ['lobby', 'cast', 'journey', 'checkin', 'classroom']) assert.ok(!existsSync(path.join(DIST, f)), `${f} is the main site's`);
   assert.equal(readFileSync(path.join(DIST, 'screen', 'screen.js'), 'utf8'), read('cast', 'screen', 'screen.js'));
   assert.equal(readFileSync(path.join(DIST, 'shared', 'screenShare.js'), 'utf8'), readFileSync(path.join(ROOT, 'shared', 'screenShare.js'), 'utf8'));

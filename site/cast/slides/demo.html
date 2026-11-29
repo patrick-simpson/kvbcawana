@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Cast slides: renderer check</title>
+<!-- Not linked from anywhere: the renderer's parity page (KVBC Awana 12). It draws
+     sample-deck.json with render.js as thumbnails and one big slide.
+     ?slide=N the big slide (1-6), ?thumb=W the thumbnails' width (320), ?only=big|thumbs,
+     ?live=1 runs the countdown and the clock on this computer's time. -->
+<link rel="stylesheet" href="slides.css">
+<style>
+  html, body { margin: 0; background: #e9e4dc; font: 14px/1.4 'Segoe UI', system-ui, sans-serif; color: #3a332a; }
+  main { padding: 16px; display: grid; gap: 16px; }
+  .big { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+  body.only-big main { padding: 0; }
+  body.only-big .big { width: 100vw; height: 100vh; aspect-ratio: auto; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 12px; }
+  .thumb { position: relative; width: var(--thumb-w, 320px); aspect-ratio: 16 / 9; border: 0; padding: 0; background: #000; cursor: pointer; outline-offset: 3px; }
+  .thumb[aria-current='true'] { outline: 3px solid #005fb8; }
+  .thumb-n { position: absolute; left: 6px; top: 4px; z-index: 1; font-size: 12px; color: #fff; background: rgba(0, 0, 0, .55); padding: 0 6px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="big" id="big"></div>
+  <div class="thumbs" id="thumbs"></div>
+</main>
+<script type="module" src="demo.js"></script>
+</body>
+</html>
