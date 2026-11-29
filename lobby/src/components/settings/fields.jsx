@@ -231,7 +231,7 @@ export function SyncSignInField({ secure }) {
             ? INSECURE_CONTEXT_COPY
             : sync.phase === 'expired'
               ? <><strong>The passphrase was changed.</strong> Type the new one to sign this screen in again. Names keep working meanwhile.</>
-              : <>Type the church&rsquo;s passphrase. This screen then gets the encryption key, the church-wide settings, the slides and the calendar by itself.</>}
+              : <>Type the church passphrase. Ask a director if you don&rsquo;t know it.</>}
         </span>
       </div>
     );

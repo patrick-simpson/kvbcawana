@@ -383,7 +383,7 @@ describe('Status', () => {
 describe('Account & app: connecting this screen', () => {
   it('a screen that is not connected is told to sign in with the passphrase', () => {
     render(<SettingsPanel {...baseProps()} />);
-    expect(screen.getByText(/Type the church.s passphrase/)).toBeTruthy();
+    expect(screen.getByText(/Type the church passphrase/)).toBeTruthy();
   });
 
   it('the passphrase box is typeable before any frame arrives and Sign in enables on text', () => {

@@ -579,7 +579,7 @@ export function NameTagsCard({ church }) {
       <div className="laptop-actions"><button type="button" className="primary" disabled={busy !== ''} onClick={leader}>Print leader tag</button></div>
       <Note note={notes.leader} />
 
-      <h4 className="settings-subhead">One-off name tag</h4>
+      <h4 className="settings-subhead">Walk-in name tag</h4>
       <p className="hint">For a lost tag, or a child who isn’t checking in tonight. It welcomes them on the screens and doesn’t count toward tonight.</p>
       <div className="field">
         <label htmlFor={`${id}-ofirst`}>Child’s first name</label>
