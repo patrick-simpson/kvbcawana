@@ -131,7 +131,9 @@ export default function MissionControl({ overview, mission, error, stopped, onRe
       {ym && <p className="hint mission-line"><strong>Trek and Journey check-out:</strong> {ym}</p>}
 
       {Array.isArray(overview?.keys) && overview.keys.length > 0 && (
-        <>
+        // owner 2026-11-29: the keys are system status, folded away by default.
+        <details className="advanced-fields" data-testid="system-status">
+          <summary>System status</summary>
           <h4 className="settings-subhead">Keys the service runs on</h4>
           <ul className="mission-keys" data-testid="mission-keys">
             {overview.keys.map((k) => (
@@ -141,7 +143,7 @@ export default function MissionControl({ overview, mission, error, stopped, onRe
               </li>
             ))}
           </ul>
-        </>
+        </details>
       )}
       <p className="mission-desk"><a className="panel-button secondary" href="/desk">Open the desk</a></p>
     </PanelCard>

@@ -5,7 +5,6 @@ import { alertsFrom } from '../../../lib/missionControl.js';
 import { PanelCard, SettingsPageContext } from '../fields.jsx';
 import { AboutCard, CalendarPhaseCard, ConnectionCard, StatusAlerts } from './StatusSection.jsx';
 import MissionControl from '../MissionControl.jsx';
-import SwitchesCard from '../SwitchesCard.jsx';
 import NoticeCard from '../NoticeCard.jsx';
 import BackwardsNightCard from '../BackwardsNightCard.jsx';
 import StoreNightCard from '../StoreNightCard.jsx';
@@ -35,7 +34,9 @@ function OverviewAlerts({ alerts }) {
  * The settings page, in club-night order: a sign-in pointer only while signed
  * out (the header says when it is signed in), what needs a look, tonight at a
  * glance, the notice to every screen, the schedule and calendar, recent
- * changes, and last the online check-in switches (set once, rarely touched). A
+ * changes. The online check-in switches moved to Account & app, under
+ * "System (for the owner)" (owner 2026-11-29: system switches are not club-night
+ * tasks); a broken key still shows as a red "Needs a look" line here. A
  * TV's own panel: its alerts, its connection, the schedule and calendar, and
  * About this screen. `mission` is the page's memory-only feed of recent first
  * names (App); `noticeDraft` is lifted so the TV preview can show it.
@@ -91,7 +92,6 @@ export function TonightSection({
       {calendarCard}
 
       {live && <RecentChangesCard goTo={goTo} />}
-      {live && <SwitchesCard overview={overview} />}
 
       {!page && <AboutCard build={build} part="screen" />}
     </>

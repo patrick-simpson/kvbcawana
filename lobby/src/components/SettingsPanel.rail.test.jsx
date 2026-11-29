@@ -97,7 +97,7 @@ describe('the new rail on the settings page', () => {
     }
   });
 
-  it('Tonight: sign-in line, switches and the notice composer come from the Worker; the poll starts', async () => {
+  it('Tonight: sign-in line and the notice composer come from the Worker; the poll starts; the switches live under Account & app', async () => {
     answers.fn = (path) => {
       if (path === '/v1/tonight/overview') return { ok: true, status: 200, body: { at: new Date().toISOString(), count: { source: 'report', checkedIn: 12, byClub: { Sparks: 12 }, reportAgeMs: 3000 }, print: { stations: [], checkThePrinter: 0 }, window: { open: false }, switches: [], notice: null, church: { rev: 1 }, history: {}, changes: {} } };
       if (path === '/v1/switches') return { ok: true, status: 200, body: { rev: 1, stations: [], switches: [{ name: 'CLOUD_PRINT', value: 'off', default: 'off', source: 'default' }, { name: 'SINGLE_PUBLISHER', value: 'off', default: 'off', source: 'default' }, { name: 'YM_CHECKOUT', value: 'off', default: 'off', source: 'default' }] } };
@@ -109,15 +109,23 @@ describe('the new rail on the settings page', () => {
     // Signed in, the header says so: no sign-in card takes the top of the section.
     expect(screen.queryByRole('heading', { name: 'Sign in first' })).toBeNull();
     await waitFor(() => expect(screen.getByTestId('mission-total').textContent).toBe('12'));
-    expect(await screen.findByRole('checkbox', { name: 'Print TwoTimTwo-page check-ins' })).toBeTruthy();
-    expect(screen.getByRole('checkbox', { name: 'The service runs the screens’ count and pickup list' })).toBeTruthy();
-    expect(screen.getByRole('checkbox', { name: 'Check out Trek and Journey automatically (7:15 pm)' })).toBeTruthy();
     expect(screen.getByLabelText('Message')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Recent changes' })).toBeTruthy();
     expect(calls).toContain('GET /v1/tonight/overview');
-    // Club-night order: at a glance, the notice, the schedule, recent changes, the switches last.
+    // Club-night order: at a glance, the notice, the schedule, recent changes. No
+    // system switches on Tonight (owner 2026-11-29).
     expect(cardTitles(container).filter((t) => t !== 'Needs a look'))
-      .toEqual(['Tonight at a glance', 'Awana store night', 'Backwards Night', 'Notice to every screen', 'Schedule and calendar', 'Recent changes', 'Online check-in switches']);
+      .toEqual(['Tonight at a glance', 'Awana store night', 'Backwards Night', 'Notice to every screen', 'Schedule and calendar', 'Recent changes']);
+    expect(screen.queryByRole('checkbox', { name: 'Print TwoTimTwo-page check-ins' })).toBeNull();
+    // They sit at the bottom of Account & app, under a plain warning.
+    tab('Account & app');
+    expect(await screen.findByRole('checkbox', { name: 'Print TwoTimTwo-page check-ins' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'The service runs the screens’ count and pickup list' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Check out Trek and Journey automatically (7:15 pm)' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'System (for the owner)' })).toBeTruthy();
+    expect(screen.getByTestId('system-warning').textContent).toBe('These change how the whole system runs. Leave them alone unless you set them up.');
+    const titles = cardTitles(container);
+    expect(titles[titles.length - 1]).toBe('Online check-in switches');
   });
 
   it('signed out, Tonight starts with the way to sign in', () => {
@@ -190,7 +198,7 @@ describe('the reorganized sections (docs/SETTINGS-OVERHAUL.md "Reorganize", 2026
       'Slides & look': ['Typed & published slides', 'Calendar slides', 'Season', 'Weather effects'],
       Journey: ['Phone remote', 'Captions', 'Teaching slides', 'Lessons on the Journey PCs'],
       History: ['Trends', 'Nights', 'Import laptop history'],
-      'Account & app': ['Sign in', 'Passphrase', 'This device', 'Change log', 'KVBC Awana for Windows', 'KVBC Awana release notes', 'About'],
+      'Account & app': ['Sign in', 'Passphrase', 'This device', 'Change log', 'KVBC Awana for Windows', 'KVBC Awana release notes', 'About', 'Online check-in switches'],
     };
     for (const [name, cards] of Object.entries(expected)) {
       tab(name);

@@ -612,7 +612,7 @@ export default function SettingsPanel({
           </span>
           <button type="button" className="ghost" onClick={undo} disabled={!changed}
             title="Put every setting back the way it was when you opened Settings (not the sign-in, keys or uploaded files)">
-            Undo changes
+            Undo screen changes
           </button>
           {/* Configure mode (the sound room app's Settings window) has no
               Done: the window itself is closed instead. */}

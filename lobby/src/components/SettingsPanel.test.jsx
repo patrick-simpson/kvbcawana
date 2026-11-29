@@ -250,7 +250,7 @@ describe('SettingsPanel: live apply, Undo and Done', () => {
     props.overrides = { nightTheme: 'christmas' };
     props.savedConfig = { ...defaults, audioMuted: true, nightTheme: 'christmas' };
     render(<SettingsPanel {...props} />);
-    const undo = screen.getByRole('button', { name: 'Undo changes' });
+    const undo = screen.getByRole('button', { name: 'Undo screen changes' });
     expect(undo.disabled).toBe(true);
     const box = screen.getByRole('checkbox', { name: 'First arrival of the night' });
     fireEvent.click(box);
@@ -259,7 +259,7 @@ describe('SettingsPanel: live apply, Undo and Done', () => {
     fireEvent.click(undo);
     expect(props.onReplace).toHaveBeenCalledWith({ nightTheme: 'christmas' });
     expect(screen.getByRole('checkbox', { name: 'First arrival of the night' }).checked).toBe(true);
-    expect(screen.getByRole('button', { name: 'Undo changes' }).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Undo screen changes' }).disabled).toBe(true);
     // After an Undo the next change is a change again.
     fireEvent.click(screen.getByRole('checkbox', { name: 'First arrival of the night' }));
     expect(props.onChange).toHaveBeenLastCalledWith({ firstArrivalMoment: false });
@@ -805,7 +805,7 @@ describe('shared settings (contract v6)', () => {
   it('Undo sends the opening shared values back out', () => {
     const props = open();
     fireEvent.click(screen.getByRole('checkbox', { name: 'First arrival of the night' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Undo changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo screen changes' }));
     expect(props.onShare).toHaveBeenCalledTimes(2);
     expect(props.onShare.mock.calls[1][0].firstArrivalMoment).toBe(true);
   });
