@@ -10,7 +10,10 @@
 //   the token's 8 hours up): the token is dropped and the code asked again.
 // - ONE presenter at a time (owner 2026-11-08): a join while someone else presents is
 //   refused (the Worker's 409 `busy`, its own words); Disconnect frees the room
-//   (POST /v1/cast/leave) and "Display code" also puts the TV back to its code.
+//   (POST /v1/cast/leave) and "Finish and show the code" (was "Display code") also puts the TV
+//   back to its code. Both clear things a whole room is looking at, so (owner 2026-11-29, the
+//   interface review) Finish always takes a second tap, and Disconnect does while something
+//   is up (it ends a live screen share): the button says "Tap again to ..." for CONFIRM_MS.
 // - The TV's QR code opens this page as cast.kvbchurch.org/#code=123456: the code is read from the
 //   fragment, the address cleaned, and it connects.
 // - Pass the remote (owner 2026-11-15: "Hand the presenter spot to a second person with one
@@ -176,13 +179,41 @@ async function leave(takeDown) {
   showJoin(takeDown ? 'The code is back on the TV, ready for the next person. Thanks!' : 'Disconnected. Type the code again to present.');
 }
 
+/* ── A second tap for the buttons that clear the TV ── */
+
+const CONFIRM_MS = 4000;
+
+/**
+ * The first tap arms the button (its words say what a second tap will do); a second tap
+ * within CONFIRM_MS runs `go`; otherwise it goes back to its own words. `ask()` false = no
+ * second tap needed this time.
+ * @param {HTMLButtonElement} btn @param {string} again @param {() => void} go @param {() => boolean} [ask]
+ */
+function twoTaps(btn, again, go, ask = () => true) {
+  const own = btn.textContent;
+  let timer = 0;
+  const reset = () => { clearTimeout(timer); timer = 0; btn.textContent = own; btn.classList.remove('armed'); };
+  btn.addEventListener('click', () => {
+    if (timer || !ask()) { reset(); go(); return; }
+    btn.textContent = again;
+    btn.classList.add('armed');
+    timer = setTimeout(reset, CONFIRM_MS);
+  });
+}
+
+/** Something is on the TV now (from the state the page already reads). */
+function somethingUp() {
+  const s = ui.state();
+  return Boolean(s && s.stage && s.stage.show);
+}
+
 /* ── Start ── */
 
 function start() {
   $('join-form').addEventListener('submit', join);
   $('code').addEventListener('input', onCodeInput);
-  $('leave').addEventListener('click', () => leave(false));
-  $('btn-code').addEventListener('click', () => leave(true));
+  twoTaps($('leave'), 'Tap again to disconnect', () => leave(false), somethingUp);
+  twoTaps($('btn-code'), 'Tap again to clear', () => leave(true));
   $('btn-pass').addEventListener('click', () => { if ($('pass-card').hidden) makePass(); else closePass(true); });
   $('pass-again').addEventListener('click', makePass);
   $('pass-cancel').addEventListener('click', () => closePass(true));

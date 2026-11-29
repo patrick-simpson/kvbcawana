@@ -316,8 +316,12 @@ test('the TV and the share step say a laptop joins KVBC_Guest first', () => {
 
 test('Disconnect frees the room; Display code also puts the TV back to its code', () => {
   assert.match(app, /'\/v1\/cast\/leave', \{ method: 'POST', body: takeDown \? \{ takeDown: true \} : \{\} \}/);
-  assert.match(page, /id="btn-code">Display code</);
-  assert.match(app, /\$\('btn-code'\)\.addEventListener\('click', \(\) => leave\(true\)\)/);
+  // Owner 2026-11-29 (the interface review): renamed from "Display code" (it clears the TV), and a second tap.
+  assert.match(page, /id="btn-code">Finish and show the code</);
+  assert.match(app, /twoTaps\(\$\('btn-code'\), 'Tap again to clear', \(\) => leave\(true\)\);/);
+  // Disconnect asks again only while something is up (it would end a live screen share).
+  assert.match(app, /twoTaps\(\$\('leave'\), 'Tap again to disconnect', \(\) => leave\(false\), somethingUp\);/);
+  assert.match(app, /const CONFIRM_MS = 4000;/);
 });
 
 // Owner 2026-11-15: "Hand the presenter spot to a second person with one tap, where today a

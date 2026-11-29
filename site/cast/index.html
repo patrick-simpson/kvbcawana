@@ -23,6 +23,8 @@
   /* Secondary to everything else, but a real target: 44 px tall, charcoal on cream (11:1), a muted outline (5.2:1). */
   .leave { min-height: 44px; padding: 0 16px; font: 500 15px/1 var(--heading); letter-spacing: .02em; color: var(--charcoal); background: transparent; border: 1px solid var(--muted); border-radius: 6px; cursor: pointer; }
   .leave:active { background: var(--sand); }
+  /* A button waiting for its second tap (Finish, Disconnect): it says what the next tap does. */
+  button.armed { color: #fff; background: var(--error); border-color: var(--error); }
 
   h1 { font: 500 clamp(30px, 8vw, 40px)/1.1 var(--heading); letter-spacing: -.01em; margin: 40px 0 10px; }
   h2 { font: 500 22px/1.2 var(--heading); margin: 0; }
@@ -350,10 +352,10 @@
       <div class="controls" id="ctl-down">
         <button class="quiet" type="button" id="btn-down" hidden>Take it down</button>
         <button class="quiet" type="button" id="btn-black" aria-pressed="false">Black</button>
-        <button class="quiet" type="button" id="btn-code">Display code</button>
+        <button class="quiet" type="button" id="btn-code">Finish and show the code</button>
         <button class="quiet" type="button" id="btn-pass" aria-expanded="false" aria-controls="pass-card">Pass the remote</button>
       </div>
-      <p class="help" id="code-help">Black makes the TV dark until you tap Show again. Display code puts the code back on the TV and lets the next person connect. Pass the remote hands this spot straight to someone else.</p>
+      <p class="help" id="code-help">Black makes the TV dark until you tap Show again. Finish takes everything off the TV, disconnects this phone and shows the code for the next person (tap it twice). Pass the remote hands this spot straight to someone else.</p>
       <!-- Pass the remote (owner 2026-11-15): a one-time code, good two minutes, for the next presenter. -->
       <div class="pass" id="pass-card" hidden>
         <p class="pass-cap">Pass the remote</p>
