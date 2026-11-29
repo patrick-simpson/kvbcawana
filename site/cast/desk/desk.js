@@ -184,8 +184,8 @@ let upKind = '';
 /** The stage button last seen (null before the first answer). */
 let seenShown = null;
 const KEY_HINTS = {
-  pdf: 'Keys: → or Space next slide, ← back. A presentation clicker works too.',
-  scripture: 'Keys: → or Space next page, ← back.',
+  pdf: 'Keys: → or Space next slide, ← back. A presentation clicker works too. On the last slide, → puts up the next thing in the line-up.',
+  scripture: 'Keys: → or Space next page, ← back. On the last page, → puts up the next thing in the line-up.',
   video: 'Keys: Space pause or play, ← → 10 seconds, M mute. It goes back to the house slide when it ends.',
   clip: 'Keys: Space pause or play, ← → 10 seconds, M mute. It goes back to the house slide when it ends.',
   facebook: 'A Facebook video stays up until you take it down (Del).',
@@ -380,8 +380,14 @@ function hit(el) {
 }
 
 function step(dir) {
-  if (upKind === 'pdf') return hit($('ctl-pdf').querySelector(`.slide-buttons [data-step="${dir}"]`));
-  if (upKind === 'scripture') return hit($(dir > 0 ? 'pages-next' : 'pages-back'));
+  const btn = upKind === 'pdf' ? $('ctl-pdf').querySelector(`.slide-buttons [data-step="${dir}"]`)
+    : upKind === 'scripture' ? $(dir > 0 ? 'pages-next' : 'pages-back') : null;
+  if (!btn) return false;
+  if (hit(btn)) return true;
+  // On the last slide (or page), forward carries on: the next thing in the line-up goes up,
+  // as a presentation clicker expects (owner 2026-11-29). Next is disabled only once the
+  // preview knows it is the end, so an unknown page count never skips ahead.
+  if (dir > 0 && btn.disabled && !btn.closest('[hidden]')) return hit($('lineup-next'));
   return false;
 }
 

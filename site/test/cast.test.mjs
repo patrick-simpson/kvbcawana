@@ -969,6 +969,8 @@ test('the desk\'s layout: commands above the TV, the line-up and presenter on a 
   assert.match(desk, /e\.key === 'b' \|\| e\.key === 'B' \|\| e\.key === '\.'/);
   assert.match(desk, /!e\.repeat && e\.key === 'Delete'/);
   assert.match(desk, /if \(e\.key === 'Escape'\) \{\n    if \(closeMenus\(\) \|\| \(!\$\('keys-tip'\)\.hidden && toggleTip\(false\)\) \|\| closeDrawer\(\)\) e\.preventDefault\(\);\n    return;/);
+  // On the last slide or page, forward carries on into the line-up (owner 2026-11-29), only once Next is disabled.
+  assert.match(desk, /if \(dir > 0 && btn\.disabled && !btn\.closest\('\[hidden\]'\)\) return hit\(\$\('lineup-next'\)\);/);
   // The keys press the page's own buttons: no request of its own, nothing new in the shared controls.
   const keys = desk.slice(desk.indexOf('function onKey(e)'), desk.indexOf('/** The commands bar'));
   assert.ok(!/request\(|fetch\(|press\(/.test(keys), 'the keys only click the page\'s buttons');
