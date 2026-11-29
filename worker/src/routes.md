@@ -28,7 +28,9 @@ here and keep its shape; a change of shape is a change to this file first.
   `BODY_CAPS`) enforces each route's cap BEFORE the Durable Object sees the body,
   by Content-Length and, for a chunked body, by counting bytes as they arrive
   (413 `too-big`): file parts `PUT /v1/(classroom|cast)/files/:id/:n` 960 KiB (a
-  clip's ten parts), `PUT /v1/cast/convert/:id/result` 20 MB (the whole PDF),
+  clip's ten parts), `PUT /v1/cast/convert/:id/result` 20 MB (the whole PDF; its
+  lobby-computer twin `PUT /v1/cast/screen/convert/:id/result` too), the speaker notes
+  `PUT /v1/cast/(screen/)convert/:id/notes` `CAST_NOTES_MAX_BYTES` 256 KiB,
   `POST /v1/history/rows` 256 KB, `POST /v1/history/import` 1 MB; everything else
   128 KB. A new route that takes more needs a row there.
 - **Auth levels.**
@@ -1761,7 +1763,7 @@ tap Pass the remote); rotating the code, `leave` (the passer's own), `kick`, `re
 
 | Route | Auth | Request | Answer |
 | --- | --- | --- | --- |
-| `POST /v1/cast/open` | session (the Cast screen) | `{}` | `{ok, code}`: a fresh code; whatever was up, every file and token gone |
+| `POST /v1/cast/open` | session (the Cast screen) | `{}` or `{localSlides: true}` (the app can make slides from a PowerPoint itself: "PowerPoint on the lobby computer", below) | `{ok, code}`: a fresh code; whatever was up, every file and token gone; `localSlides` kept on `cast:room` (a room opened without it has none) |
 | `POST /v1/cast/close` | session | `{}` | `{ok}`: no code, nothing kept (KVBC Awana turning Cast off) |
 | `GET /v1/cast/screen` | session | | as `GET /v1/classroom/stage` (so `serverNow` too) plus `code`, `revealAt`, `presenter` (true while a presenter holds the room: a live token used within `PRESENTER_IDLE_MS`, the desk state's own rule; owner 2026-11-26, the TV's backup read is 30 s while someone presents or something is up, 2 min otherwise; a successful `POST /v1/cast/join` rings `changed {what: 'cast', presenter: true}` so the TV reads at once) and `house {line}` (the house slide's line, below: the TV needs no request of its own for it) |
 | `GET /v1/cast/screen/files/:id` | session | | the file (as 10.13) |
@@ -1769,6 +1771,10 @@ tap Pass the remote); rotating the code, `leave` (the passer's own), `kick`, `re
 | `GET /v1/cast/screen/signal` | session | | `{signal: {type: 'offer', id, sdp} \| null, id}`: the share's offer |
 | `POST /v1/cast/screen/signal` | session | `{signal: {type: 'answer', id, sdp}}` | `{ok}`; 409 `no-offer`, `ended` |
 | `POST /v1/cast/screen/back` | session | `{}` | as a presenter's Back (a video that ended takes itself down) |
+| `GET /v1/cast/screen/convert/:id/job` | session (the lobby computer) | | a phone's PowerPoint to make into slides HERE (below): only while it is the lobby's (`local`, `converting`) and its key is in memory; marks `claimedAt`; the ciphertext's bytes as the job's route sends them, plus header `X-Convert-Key: <key>`. Else 404 `no-upload` (handed to the cloud, done, failed, or the key lost) |
+| `PUT /v1/cast/screen/convert/:id/notes` | session | as the job's `notes` | as the job's `notes` (its own edge cap, `CAST_NOTES_MAX_BYTES`); only while `converting` and the lobby's or handed to the cloud from it, else 404 `no-upload` |
+| `PUT /v1/cast/screen/convert/:id/result` | session | as the job's `result` (20 MB at most, its own edge cap) | as the job's `result`, the same rule; the key leaves memory |
+| `POST /v1/cast/screen/convert/:id/failed` | session | `{reason}` | `{ok}`: NOT a failure: the cloud job takes it (below) |
 | `POST /v1/cast/reset` | session (KVBC Awana's tray "Show Cast code") | `{}` | `{ok, code}`: everything down, every file gone, nobody connected, the SAME code |
 | `POST /v1/cast/kick` | session (KVBC Awana's tray "Disconnect the presenter") | `{}` | `{ok, disconnected}`: whoever is connected is let go; what is on the TV stays |
 | `POST /v1/cast/join` | public | `{code}` (spaces ignored) | `{ok, token, ttlMs}`; 403 `off`; 403 `refused` for BOTH a wrong code and a right code while another presenter's token is live and was used within `PRESENTER_IDLE_MS` 30 min (ONE presenter at a time, owner 2026-11-08; one answer so a busy room never confirms a guess, security review 2026-11-09); 429 `locked` for a network (IPv4 address, IPv6 /64) with `JOIN_NET_FAILS_MAX` 10 wrong codes in `JOIN_WINDOW_MS` 10 min. `JOIN_FAILS_MAX` 20 wrong codes from anywhere in the window ROTATE the code (rings `changed {what: 'cast'}`, the TV reads the new one; the presenter stays connected). Counts are stored (`cast:fails`) |
@@ -1789,7 +1795,7 @@ tap Pass the remote); rotating the code, `leave` (the passer's own), `kick`, `re
 | `POST /v1/cast/convert` | public + token | `{bytes, name}` (bytes = the SCRAMBLED PowerPoint's: 12-byte IV + AES-256-GCM ciphertext; at most `CONVERT_MAX_BYTES` 40 MB + 28) | `{ok, id, parts, partBytes}` (96 KiB); 503 `not-configured` (no `PRINT_DISPATCH_TOKEN`, or neither `CAST_CONVERT_TOKEN` nor `HANDBOOK_TOKEN`), 413 `too-big`, 413 `room-full` (no room left for the slides' PDF, as files), 429 `busy` (`CONVERT_PENDING_MAX` 3 waiting), 429 `too-many` (`CAST_CONVERTS_PER_HOUR` 6 per token an hour, or the room's byte allowance) |
 | `PUT /v1/cast/convert/:id/:n` | public + token | the part's bytes, in order | `{ok, next}`; 404 `no-upload`, 409 `order`, 400 `size` |
 | `POST /v1/cast/convert/:id/start` | public + token | `{key}` (43 chars base64url) | `{ok, status: 'converting'}`: starts GitHub `cast-convert.yml` with input `job` = `<id>.<key>` (the key in memory only); marked before the dispatch (a second tap starts nothing); 502 `dispatch` (left `uploading`, try again), 429 `too-many` (`CONVERT_PER_HOUR` 10 a room) |
-| `GET /v1/cast/convert/:id` | public + token | | `{ok, status: uploading\|converting\|done\|failed, file?, notes?, error?}`: `file` = a finished PDF file of the room (put it up with `item`), with `notes` true when speaker notes came with it (below); `error` one of `CONVERT_FAILS` (`type`, `too-big`, `convert`, `key`) |
+| `GET /v1/cast/convert/:id` | public + token | | `{ok, status: uploading\|converting\|done\|failed, where?, fallback?, file?, notes?, error?}`: while `converting`, `where` is `lobby` (on the lobby computer, below) or `cloud` (the GitHub job; `fallback: true` when the lobby computer handed it on; owner 2026-11-29, clear progress); `file` = a finished PDF file of the room (put it up with `item`), with `notes` true when speaker notes came with it (below); `error` one of `CONVERT_FAILS` (`type`, `too-big`, `convert`, `key`) |
 | `GET /v1/cast/convert/:id/job` | machine (`CAST_CONVERT_TOKEN` when that optional secret is set, and then ONLY it; else `HANDBOOK_TOKEN`; the same for `result` and `failed`) | | the ciphertext's bytes |
 | `PUT /v1/cast/convert/:id/result` | machine | the PDF's bytes (20 MB at most) | `{ok, id}`: kept as a file of the room, status `done`; not a PDF: 400 `type`, status `failed` |
 | `POST /v1/cast/convert/:id/failed` | machine | `{reason}` | `{ok}`: status `failed` |
@@ -1915,6 +1921,26 @@ ciphertext is deleted once the job answers, records after `CONVERT_TTL_MS` (1 h)
 job's public log (the print tool's accepted trade, 10.16): the ciphertext also needs the machine
 token and is gone once the job ran. `page {to}` (a press) jumps straight to a page (the phone's
 slide strip; `page {step}` still steps).
+
+PowerPoint on the lobby computer (owner 2026-11-29: "PowerPoint is installed locally"; "yes build
+it like that"; KVBC Awana 11.10.0): the TV page opens the room with `{localSlides: true}` when the
+app says it can make slides (Microsoft PowerPoint installed). A PRESENTER's `start` (never the
+desk's: the desk tries its own computer first, and its cloud start always dispatches) in such a
+room, with the TV online (the engine's `screenOnline`, a read within 45 s), goes LOCAL: the record
+becomes `{status: 'converting', startedAt, local: true}`, the key is kept IN MEMORY ONLY
+(`convertKeys`, never storage), it counts as a conversion, the TV is rung
+`changed {what: 'cast', convert: <id>}`, and the answer is the usual `{ok, status: 'converting'}`;
+no GitHub job. The app reads `GET /v1/cast/screen/convert/:id/job` (the key in `X-Convert-Key`),
+makes the PDF with PowerPoint, and sends the sealed notes, then the PDF, through the screen twins
+of the job's routes. FALLBACK TO THE CLOUD (`fallbackToCloud`): marked `{local: false, fallback:
+true, startedAt: now}` BEFORE `cast-convert.yml` is dispatched with `<id>.<key>` as `start` does,
+and the key leaves memory; started by the app's `POST .../failed`, or by the phone's own status
+poll (no alarm, no new timer) when nobody claimed it within `LOCAL_CLAIM_MS` 15 s or it is not done
+`LOCAL_DEADLINE_MS` 150 s after its start. No key (the Durable Object restarted), the dispatch not
+set up, or refused: status `failed`, error `convert`. After a fallback the app's job read is 404;
+the app's notes and PDF are still taken, and whichever PDF arrives first wins (`result` needs
+`converting`). The phone's page is unchanged. Tests `worker/test/cast.test.js` ("Cast: PowerPoint
+on the lobby computer").
 
 Speaker notes (owner 2026-11-15: "The converter would pull the notes out alongside the slides, and
 they'd show only on the presenter's phone"): for a .pptx (never a .ppt or .odp: the phone says no

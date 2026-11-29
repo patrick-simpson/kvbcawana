@@ -38,6 +38,17 @@
 // ciphertext is deleted once the job answers, whatever happened; anything left over
 // goes with the room (a new code, Cast off) or after CONVERT_TTL_MS.
 //
+// POWERPOINT ON THE LOBBY COMPUTER (owner 2026-11-29: "PowerPoint is installed locally"; "yes
+// build it like that"): a TV page whose app can make slides itself opens the room with
+// `{localSlides: true}` (kept on cast:room). Then a PHONE's PowerPoint goes to the lobby computer
+// first: convertGo marks it `local`, keeps the key in MEMORY ONLY (convertKeys, never storage) and
+// rings `changed {what: 'cast', convert: <id>}`; the app reads the ciphertext and the key from
+// GET /v1/cast/screen/convert/:id/job (its own sign-in, header X-Convert-Key), makes the PDF with
+// PowerPoint and sends notes and PDF back through the screen twins of the job's routes. The cloud
+// job is the fallback (fallbackToCloud): the app says it failed, or the phone's own status poll
+// finds it unclaimed after LOCAL_CLAIM_MS or unfinished after LOCAL_DEADLINE_MS (no alarm, no new
+// timer). The desk never goes local here: it tried its own computer already.
+//
 // SPEAKER NOTES (owner 2026-11-15: "The converter would pull the notes out alongside the
 // slides, and they'd show only on the presenter's phone"): the job pulls a .pptx's notes
 // out itself, seals them with the SAME per-job key and sends that ciphertext first
@@ -174,6 +185,10 @@ export const CONVERT_PER_HOUR = 10;
 export const CONVERT_WORKFLOW = 'cast-convert.yml';
 /** Why a conversion failed: the job names one, the page words it. */
 export const CONVERT_FAILS = Object.freeze(['type', 'too-big', 'convert', 'key']);
+/** A phone's PowerPoint on the lobby computer: claimed within this, or the cloud takes it. */
+export const LOCAL_CLAIM_MS = 15 * 1000;
+/** ...and finished within this (from the start), or the cloud takes it. */
+export const LOCAL_DEADLINE_MS = 150 * 1000;
 const CONV_PREFIX = 'castconv:';
 const CONV_PART_PREFIX = 'castconvpart:';
 const CONV_ID_RE = /^c[a-z0-9]{16}$/;
@@ -228,6 +243,10 @@ export class Cast {
     this.prints = prints || (() => null);
     /** Conversions started this hour: { n, since }. */
     this.converts = { n: 0, since: 0 };
+    /** The keys of conversions on the lobby computer (id -> key), MEMORY ONLY: never stored. @type {Map<string, string>} */
+    this.convertKeys = new Map();
+    /** Conversions being handed to the cloud right now (two status polls never hand one twice). @type {Set<string>} */
+    this.fallingBack = new Set();
     this.engine = new Classroom({
       storage, now, ring, fetchFn,
       room: { what: 'cast', buttonsKey: 'cast:buttons', stageKey: 'cast:stage', filePrefix: 'castmeta:', partPrefix: 'castpart:', cast: true },
@@ -338,7 +357,7 @@ export class Cast {
 
   /**
    * @returns {Promise<{ code: string | null, at: number, tokens: { hash: string, at: number }[], revealAt: number,
-   *   pass: { hash: string, at: number, by: string } | null, passed: { hash: string, at: number }[] }>}
+   *   pass: { hash: string, at: number, by: string } | null, passed: { hash: string, at: number }[], localSlides: boolean }>}
    */
   async roomDoc() {
     const d = await this.storage.get(ROOM_KEY);
@@ -350,6 +369,8 @@ export class Cast {
       revealAt: Number(d?.revealAt) || 0,
       pass,
       passed: Array.isArray(d?.passed) ? d.passed.filter((/** @type {any} */ x) => typeof x?.hash === 'string') : [],
+      // The lobby computer can make slides itself (POST /v1/cast/open {localSlides}): kept with the room.
+      localSlides: d?.localSlides === true,
     };
   }
 
@@ -367,10 +388,15 @@ export class Cast {
     if (stage.show || stage.preview || stage.black) await this.engine.saveStage({ ...stage, show: null, preview: null, cmds: [], black: false });
   }
 
-  /** POST /v1/cast/open (the Cast screen): a fresh code; whatever was up and every token goes. */
-  async open() {
+  /**
+   * POST /v1/cast/open {localSlides?} (the Cast screen): a fresh code; whatever was up and every
+   * token goes. `localSlides: true` = this computer can make slides from a PowerPoint itself
+   * (owner 2026-11-29); a room opened without it has none.
+   * @param {any} [body]
+   */
+  async open(body) {
     await this.clear();
-    const room = { code: newCode(), at: this.now(), tokens: [] };
+    const room = { code: newCode(), at: this.now(), tokens: [], ...(body?.localSlides === true ? { localSlides: true } : {}) };
     await this.storage.put(ROOM_KEY, room);
     return json({ ok: true, code: room.code });
   }
@@ -798,7 +824,11 @@ export class Cast {
   async dropConvert(conv, all) {
     for (let n = 0; n < (conv.parts || 0); n += 1) await this.storage.delete(`${CONV_PART_PREFIX}${conv.id}:${n}`);
     // Notes not yet moved beside a file: kept only while the job may still send its PDF.
-    if (all || conv.status !== 'converting') await this.storage.delete(CONV_NOTES_PREFIX + conv.id);
+    if (all || conv.status !== 'converting') {
+      // A lobby computer's key goes with it too (done, failed, gone).
+      this.convertKeys.delete(conv.id);
+      await this.storage.delete(CONV_NOTES_PREFIX + conv.id);
+    }
     if (all) await this.storage.delete(CONV_PREFIX + conv.id);
     else await this.storage.put(CONV_PREFIX + conv.id, { ...conv, parts: 0 });
   }
@@ -845,8 +875,15 @@ export class Cast {
     return json({ ok: true, next: Math.max(conv.next, i + 1) });
   }
 
-  /** POST /v1/cast/convert/:id/start {key}: every part is here; start the GitHub job. @param {string} id @param {any} body */
-  async convertGo(id, body) {
+  /**
+   * POST /v1/cast/convert/:id/start {key}: every part is here; start making the slides. A
+   * phone's PowerPoint (not the desk's), in a room whose lobby computer can make slides
+   * (localSlides) and whose TV is online, goes to the lobby computer first: marked `local`,
+   * the key kept in memory only, the TV rung `changed {what: 'cast', convert: id}`, no GitHub
+   * job. Anything else starts the GitHub job, as before.
+   * @param {string} id @param {any} body @param {string} [who]
+   */
+  async convertGo(id, body, who = '') {
     const conv = await this.convertDoc(id);
     if (!conv) return fail('There is no upload by that name.', 404, { reason: 'no-upload' });
     if (conv.status !== 'uploading') return json({ ok: true, status: conv.status });
@@ -856,6 +893,14 @@ export class Cast {
     const t = this.now();
     if (t - this.converts.since > 60 * 60 * 1000) this.converts = { n: 0, since: t };
     if (this.converts.n >= CONVERT_PER_HOUR) return fail('That is a lot of PowerPoints this hour. Save it as a PDF and send that instead.', 429, { reason: 'too-many' });
+    // On the lobby computer (owner 2026-11-29). The desk never: it already tried its own computer.
+    if (who !== DESK && (await this.roomDoc()).localSlides && this.engine.screenOnline()) {
+      await this.storage.put(CONV_PREFIX + id, { ...conv, status: 'converting', startedAt: t, local: true });
+      this.convertKeys.set(id, key);
+      this.converts.n += 1;
+      this.ring({ what: 'cast', convert: id });
+      return json({ ok: true, status: 'converting' });
+    }
     const p = this.prints();
     if (!this.convertReady()) return fail('PowerPoint is not set up here yet. Save it as a PDF and send that instead.', 503, { reason: 'not-configured' });
     // Marked BEFORE the dispatch: a second tap never starts a second job.
@@ -869,17 +914,95 @@ export class Cast {
     return json({ ok: true, status: 'converting' });
   }
 
+  /**
+   * A conversion the lobby computer did not make goes to the cloud job instead: needs the
+   * dispatch set up and the key still in memory. Marked (local false, fallback) BEFORE the
+   * dispatch, so the lobby's job read is refused from then on; a PDF from either side is
+   * taken, the first one wins. No key (the Durable Object restarted), not set up, or the
+   * dispatch refused: failed `convert` (the phone already words that).
+   * @param {any} conv
+   */
+  async fallbackToCloud(conv) {
+    const id = conv.id;
+    if (this.fallingBack.has(id)) return;
+    this.fallingBack.add(id);
+    try {
+      const key = this.convertKeys.get(id);
+      this.convertKeys.delete(id);
+      const p = this.prints();
+      let ok = false;
+      if (key && this.convertReady()) {
+        await this.storage.put(CONV_PREFIX + id, { ...conv, local: false, fallback: true, startedAt: this.now() });
+        ok = Boolean((await p.dispatch(CONVERT_WORKFLOW, { job: `${id}.${key}` }))?.ok);
+      }
+      if (!ok) {
+        // Read again: a PDF that came in while GitHub was asked is kept.
+        const now = await this.storage.get(CONV_PREFIX + id);
+        if (now?.status === 'converting') await this.dropConvert({ ...now, status: 'failed', error: 'convert' });
+      }
+    } finally {
+      this.fallingBack.delete(id);
+    }
+  }
+
   /** GET /v1/cast/convert/:id (the presenter): where it is. @param {string} id */
   async convertStatus(id) {
-    const conv = await this.convertDoc(id);
+    let conv = await this.convertDoc(id);
     if (!conv) return fail('There is no upload by that name.', 404, { reason: 'no-upload' });
-    return json({ ok: true, status: conv.status, ...(conv.file ? { file: conv.file } : {}), ...(conv.file ? { notes: conv.notes === true } : {}), ...(conv.error ? { error: conv.error } : {}) });
+    // On the lobby computer: the phone's own 3 s poll is the clock (no alarm, no new timer).
+    if (conv.local && conv.status === 'converting') {
+      const since = this.now() - (Number(conv.startedAt) || 0);
+      if ((!conv.claimedAt && since > LOCAL_CLAIM_MS) || since > LOCAL_DEADLINE_MS) {
+        await this.fallbackToCloud(conv);
+        conv = (await this.convertDoc(id)) || conv;
+      }
+    }
+    // Where the slides are being made, so the phone can say so (owner 2026-11-29: clear progress).
+    const where = conv.status !== 'converting' ? {} : conv.local ? { where: 'lobby' } : { where: 'cloud', ...(conv.fallback ? { fallback: true } : {}) };
+    return json({ ok: true, status: conv.status, ...where, ...(conv.file ? { file: conv.file } : {}), ...(conv.file ? { notes: conv.notes === true } : {}), ...(conv.error ? { error: conv.error } : {}) });
   }
 
   /** GET /v1/cast/convert/:id/job (the job, machine token): the ciphertext's bytes. @param {string} id */
   async convertJob(id) {
     const conv = await this.convertDoc(id);
     if (!conv || conv.status !== 'converting' || !conv.parts) return fail('There is no upload by that name.', 404, { reason: 'no-upload' });
+    return this.ciphertext(conv);
+  }
+
+  /**
+   * GET /v1/cast/screen/convert/:id/job (the lobby computer, its own sign-in): a phone's
+   * PowerPoint to make into slides here. Only while it is the lobby's (local, converting) and
+   * the key is still in memory: claimed (claimedAt, stored), then the ciphertext's bytes as the
+   * job gets them, with the key in the header X-Convert-Key. Handed to the cloud: 404.
+   * @param {string} id
+   */
+  async screenConvertJob(id) {
+    const conv = await this.convertDoc(id);
+    const key = conv ? this.convertKeys.get(conv.id) : undefined;
+    if (!conv || !conv.local || conv.status !== 'converting' || !conv.parts || !key) return fail('There is no upload by that name.', 404, { reason: 'no-upload' });
+    await this.storage.put(CONV_PREFIX + id, { ...conv, claimedAt: this.now() });
+    return this.ciphertext(conv, { 'X-Convert-Key': key });
+  }
+
+  /**
+   * Whether the lobby computer may send this conversion's notes and PDF: its own while it
+   * converts, or one it lost to the cloud (whichever PDF arrives first wins).
+   * @param {string} id
+   */
+  async lobbyMay(id) {
+    const conv = await this.convertDoc(id);
+    return Boolean(conv && conv.status === 'converting' && (conv.local || conv.fallback));
+  }
+
+  /** POST /v1/cast/screen/convert/:id/failed {reason} (the lobby computer): the cloud job takes it, never a failure. @param {string} id */
+  async screenConvertFailed(id) {
+    const conv = await this.convertDoc(id);
+    if (conv && conv.local && conv.status === 'converting') await this.fallbackToCloud(conv);
+    return json({ ok: true });
+  }
+
+  /** The ciphertext's bytes, streamed part by part. @param {any} conv @param {Record<string, string>} [headers] */
+  ciphertext(conv, headers = {}) {
     const storage = this.storage;
     let n = 0;
     const body = new ReadableStream({
@@ -891,7 +1014,7 @@ export class Cast {
         controller.enqueue(new Uint8Array(part));
       },
     });
-    return new Response(body, { headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String(conv.bytes), 'Cache-Control': 'no-store' } });
+    return new Response(body, { headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String(conv.bytes), 'Cache-Control': 'no-store', ...headers } });
   }
 
   /** PUT /v1/cast/convert/:id/result (the job): the PDF, kept as a file of the room. @param {string} id @param {Request} request */
@@ -965,7 +1088,7 @@ export function mountCast(registry, core) {
     return fn(ctx, who);
   };
   // The Cast screen (signed in).
-  registry.add('POST', '/v1/cast/open', 'session', async () => c().open());
+  registry.add('POST', '/v1/cast/open', 'session', async ({ body }) => c().open(await body()));
   registry.add('POST', '/v1/cast/close', 'session', async () => c().close());
   registry.add('GET', '/v1/cast/screen', 'session', async () => c().screen());
   registry.add('GET', '/v1/cast/screen/files/:id', 'session', async ({ params }) => c().engine.readFile(params.id));
@@ -974,6 +1097,16 @@ export function mountCast(registry, core) {
   registry.add('POST', '/v1/cast/screen/signal', 'session', async ({ body }) => c().engine.putSignal(await body()));
   // A video that ended: the screen takes it down itself (only Back: never another press).
   registry.add('POST', '/v1/cast/screen/back', 'session', async () => c().engine.press('cast-screen', { action: 'back' }));
+  // A phone's PowerPoint made into slides on the lobby computer (owner 2026-11-29): the job's
+  // routes with the computer's own sign-in. Its failure hands the PowerPoint to the cloud job.
+  const lobby = (/** @type {(ctx: any) => Promise<Response>} */ fn) => async (/** @type {any} */ ctx) => {
+    if (!(await c().lobbyMay(ctx.params.id))) return fail('There is no upload by that name.', 404, { reason: 'no-upload' });
+    return fn(ctx);
+  };
+  registry.add('GET', '/v1/cast/screen/convert/:id/job', 'session', async ({ params }) => c().screenConvertJob(params.id));
+  registry.add('PUT', '/v1/cast/screen/convert/:id/notes', 'session', lobby(async ({ params, request }) => c().convertNotes(params.id, request)));
+  registry.add('PUT', '/v1/cast/screen/convert/:id/result', 'session', lobby(async ({ params, request }) => c().convertResult(params.id, request)));
+  registry.add('POST', '/v1/cast/screen/convert/:id/failed', 'session', async ({ params }) => c().screenConvertFailed(params.id));
   // A presenter (the code's token).
   registry.add('POST', '/v1/cast/reset', 'session', async () => c().reset());
   registry.add('POST', '/v1/cast/kick', 'session', async () => c().kick());
@@ -1013,7 +1146,7 @@ export function mountCast(registry, core) {
   // ...then the presenter's upload and status.
   registry.add('POST', '/v1/cast/convert', 'public', presenter(async ({ body }, who) => c().convertStart(await body(), who)));
   registry.add('PUT', '/v1/cast/convert/:id/:n', 'public', presenter(async ({ params, request }) => c().convertPart(params.id, params.n, request)));
-  registry.add('POST', '/v1/cast/convert/:id/start', 'public', presenter(async ({ params, body }) => c().convertGo(params.id, await body())));
+  registry.add('POST', '/v1/cast/convert/:id/start', 'public', presenter(async ({ params, body }, who) => c().convertGo(params.id, await body(), who)));
   registry.add('GET', '/v1/cast/convert/:id', 'public', presenter(async ({ params }) => c().convertStatus(params.id)));
   // The desk (the lobby computer's own sign-in, owner 2026-11-09): the presenter's routes
   // under /v1/cast/desk/, as the caller DESK. Never a token: join, leave, kick and reset
@@ -1034,6 +1167,6 @@ export function mountCast(registry, core) {
   registry.add('GET', '/v1/cast/desk/files/:id', 'session', async ({ params }) => c().engine.readFile(params.id));
   registry.add('POST', '/v1/cast/desk/convert', 'session', async ({ body }) => c().convertStart(await body(), DESK));
   registry.add('PUT', '/v1/cast/desk/convert/:id/:n', 'session', async ({ params, request }) => c().convertPart(params.id, params.n, request));
-  registry.add('POST', '/v1/cast/desk/convert/:id/start', 'session', async ({ params, body }) => c().convertGo(params.id, await body()));
+  registry.add('POST', '/v1/cast/desk/convert/:id/start', 'session', async ({ params, body }) => c().convertGo(params.id, await body(), DESK));
   registry.add('GET', '/v1/cast/desk/convert/:id', 'session', async ({ params }) => c().convertStatus(params.id));
 }

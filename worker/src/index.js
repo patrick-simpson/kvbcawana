@@ -43,9 +43,11 @@ const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
  */
 export const BODY_CAPS = [
   { method: 'PUT', path: /^\/v1\/(classroom|cast|cast\/desk)\/files\/[^/]+\/\d+$/, max: CLASSROOM_CLIP_PART_BYTES },
-  { method: 'PUT', path: /^\/v1\/cast\/convert\/[^/]+\/result$/, max: CLASSROOM_FILE_MAX_BYTES },
-  // The sealed speaker notes (cast.js): at most CAST_NOTES_MAX_BYTES, over the default cap.
-  { method: 'PUT', path: /^\/v1\/cast\/convert\/[^/]+\/notes$/, max: CAST_NOTES_MAX_BYTES },
+  // The job's PDF and its lobby-computer twin (owner 2026-11-29: PowerPoint on the lobby computer).
+  { method: 'PUT', path: /^\/v1\/cast\/(screen\/)?convert\/[^/]+\/result$/, max: CLASSROOM_FILE_MAX_BYTES },
+  // The sealed speaker notes (cast.js), the job's and the lobby computer's: at most
+  // CAST_NOTES_MAX_BYTES, over the default cap.
+  { method: 'PUT', path: /^\/v1\/cast\/(screen\/)?convert\/[^/]+\/notes$/, max: CAST_NOTES_MAX_BYTES },
   { method: 'POST', path: /^\/v1\/history\/rows$/, max: ROWS_BODY_MAX },
   { method: 'POST', path: /^\/v1\/history\/import$/, max: IMPORT_BODY_MAX },
 ];

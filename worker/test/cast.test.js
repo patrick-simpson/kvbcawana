@@ -874,6 +874,221 @@ describe('PowerPoint into slides', () => {
   });
 });
 
+// Owner 2026-11-29 ("PowerPoint is installed locally"; "yes build it like that"): a phone's
+// PowerPoint is made into slides on the lobby computer first, the cloud job the fallback.
+describe('Cast: PowerPoint on the lobby computer', () => {
+  const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, 0x0a, 1, 2, 3]);
+  // A key no ciphertext or record could spell by chance.
+  const KEY = `LocalKey_${'q'.repeat(34)}`;
+
+  async function lobbySetup({ localSlides = true, tvOnline = true, env = { PRINT_DISPATCH_TOKEN: 'gh-token', HANDBOOK_TOKEN: 'machine' } } = {}) {
+    let t = Date.parse('2026-11-29T21:00:00Z');
+    const dispatched = [];
+    const frames = [];
+    let answer = 204;
+    const store = memoryStore();
+    const core = new SyncCore({
+      storage: store,
+      env: { INITIAL_PASSPHRASE: 'kennebec', ...env },
+      now: () => t,
+      fetchFn: async (url, init) => {
+        if (String(url).startsWith('https://api.github.com/')) { dispatched.push({ url: String(url), body: JSON.parse(init.body) }); return new Response(null, { status: answer }); }
+        throw new Error(`unexpected fetch ${url}`);
+      },
+      broadcast: (text) => { frames.push(JSON.parse(text)); return 1; },
+      liveScreens: () => new Set(),
+    });
+    const session = (await signInV2(core)).body.session;
+    const raw = (method, path, body, { auth = session, cast = '' } = {}) => core.handle(new Request(`https://sync.test${path}`, {
+      method,
+      headers: { 'Content-Type': body instanceof Uint8Array ? 'application/octet-stream' : 'application/json', ...(auth ? { Authorization: `Bearer ${auth}` } : {}), ...(cast ? { 'X-Cast-Token': cast } : {}) },
+      body: body === undefined ? undefined : (body instanceof Uint8Array ? body : JSON.stringify(body)),
+    }), '10.0.0.9');
+    const call = async (...a) => { const res = await raw(...a); return { status: res.status, body: await res.json() }; };
+    const { code } = (await call('POST', '/v1/cast/open', localSlides ? { localSlides: true } : {})).body;
+    // The TV reads its screen (that is what makes it online).
+    if (tvOnline) await call('GET', '/v1/cast/screen');
+    const { token } = (await call('POST', '/v1/cast/join', { code }, { auth: '' })).body;
+    const as = { auth: '', cast: token };
+    const machine = { auth: 'machine' };
+    return { core, store, raw, call, as, machine, dispatched, frames, setAnswer: (v) => { answer = v; }, tick: (ms) => { t += ms; } };
+  }
+
+  /** Upload ct (as the presenter, or the desk with `desk`) and start it. */
+  async function started(s, ct = Uint8Array.from({ length: 1000 }, (_, i) => i & 255), { desk = false } = {}) {
+    const base = desk ? '/v1/cast/desk/convert' : '/v1/cast/convert';
+    const who = desk ? {} : s.as;
+    const start = await s.call('POST', base, { bytes: ct.length, name: 'Easter talk.pptx' }, who);
+    expect(start.status).toBe(200);
+    const { id, parts, partBytes } = start.body;
+    for (let n = 0; n < parts; n += 1) expect((await s.call('PUT', `${base}/${id}/${n}`, ct.subarray(n * partBytes, (n + 1) * partBytes), who)).status).toBe(200);
+    const go = await s.call('POST', `${base}/${id}/start`, { key: KEY }, who);
+    expect(go.body).toEqual({ ok: true, status: 'converting' });
+    return id;
+  }
+
+  const status = async (s, id) => (await s.call('GET', `/v1/cast/convert/${id}`, undefined, s.as)).body;
+
+  it('a phone\'s PowerPoint goes to the lobby computer: no GitHub job, the TV is rung, the key never stored', async () => {
+    const s = await lobbySetup();
+    s.frames.length = 0;
+    const id = await started(s);
+    expect(s.dispatched).toHaveLength(0);
+    expect(s.frames.some((f) => f.e === 'changed' && f.d?.what === 'cast' && f.d?.convert === id)).toBe(true);
+    expect((await s.store.get(`castconv:${id}`))).toMatchObject({ status: 'converting', local: true });
+    expect((await s.store.get('cast:room')).localSlides).toBe(true);
+    for (const [k, v] of s.store.map) expect(`${k} ${JSON.stringify(v)}`).not.toContain(KEY);
+    // The phone is told where the slides are being made.
+    const st = await status(s, id);
+    expect(st).toMatchObject({ status: 'converting', where: 'lobby' });
+    expect(st.fallback).toBeUndefined();
+  });
+
+  it('the status says where: lobby, then cloud with fallback; cloud alone for an ordinary job; none once done', async () => {
+    const s = await lobbySetup();
+    const id = await started(s);
+    expect(await status(s, id)).toMatchObject({ where: 'lobby' });
+    await s.call('POST', `/v1/cast/screen/convert/${id}/failed`, { reason: 'convert' });
+    expect(await status(s, id)).toMatchObject({ status: 'converting', where: 'cloud', fallback: true });
+    await s.call('PUT', `/v1/cast/convert/${id}/result`, PDF, s.machine);
+    const done = await status(s, id);
+    expect(done.status).toBe('done');
+    expect(done.where).toBeUndefined();
+    expect(done.fallback).toBeUndefined();
+    const plain = await lobbySetup({ localSlides: false });
+    const b = await started(plain);
+    const st = await status(plain, b);
+    expect(st).toMatchObject({ status: 'converting', where: 'cloud' });
+    expect(st.fallback).toBeUndefined();
+  });
+
+  it('only with localSlides, the TV online, and never for the desk', async () => {
+    const plain = await lobbySetup({ localSlides: false });
+    await started(plain);
+    expect(plain.dispatched).toHaveLength(1);
+    const offline = await lobbySetup({ tvOnline: false });
+    await started(offline);
+    expect(offline.dispatched).toHaveLength(1);
+    // The TV went quiet past the online window: the cloud.
+    const quiet = await lobbySetup();
+    quiet.tick(46 * 1000);
+    await started(quiet);
+    expect(quiet.dispatched).toHaveLength(1);
+    // The desk tried its own computer already: always the cloud.
+    const desk = await lobbySetup();
+    const id = await started(desk, undefined, { desk: true });
+    expect(desk.dispatched).toHaveLength(1);
+    expect(desk.dispatched[0].body.inputs).toEqual({ job: `${id}.${KEY}` });
+    expect((await desk.raw('GET', `/v1/cast/screen/convert/${id}/job`)).status).toBe(404);
+    // A room opened again without it has none.
+    await desk.call('POST', '/v1/cast/open', {});
+    expect((await desk.store.get('cast:room')).localSlides).toBeFalsy();
+  });
+
+  it('the lobby reads the job with the key in X-Convert-Key, sends notes and the PDF through its own routes', async () => {
+    const s = await lobbySetup();
+    const ct = Uint8Array.from({ length: 100 * 1024 + 7 }, (_, i) => (i * 31 + 7) & 255);
+    const id = await started(s, ct);
+    // The computer's own sign-in, never a presenter's token or none.
+    expect((await s.raw('GET', `/v1/cast/screen/convert/${id}/job`, undefined, s.as)).status).toBe(401);
+    expect((await s.raw('GET', `/v1/cast/screen/convert/${id}/job`, undefined, { auth: '' })).status).toBe(401);
+    const job = await s.raw('GET', `/v1/cast/screen/convert/${id}/job`);
+    expect(job.status).toBe(200);
+    expect(job.headers.get('X-Convert-Key')).toBe(KEY);
+    expect(new Uint8Array(await job.arrayBuffer())).toEqual(ct);
+    expect((await s.store.get(`castconv:${id}`)).claimedAt).toBeGreaterThan(0);
+    // Claimed: past LOCAL_CLAIM_MS the phone's poll leaves it with the lobby.
+    s.tick(20 * 1000);
+    expect(await status(s, id)).toMatchObject({ status: 'converting' });
+    expect(s.dispatched).toHaveLength(0);
+    const sealed = Uint8Array.from({ length: 64 }, (_, i) => i);
+    expect((await s.call('PUT', `/v1/cast/screen/convert/${id}/notes`, sealed)).status).toBe(200);
+    expect((await s.call('PUT', `/v1/cast/screen/convert/${id}/result`, PDF)).status).toBe(200);
+    const st = await status(s, id);
+    expect(st).toMatchObject({ status: 'done', notes: true, file: { kind: 'pdf', name: 'Easter talk' } });
+    expect(s.core.cast.convertKeys.has(id)).toBe(false);
+    // Done: nothing more through the lobby's routes.
+    expect((await s.raw('GET', `/v1/cast/screen/convert/${id}/job`)).status).toBe(404);
+    expect((await s.call('PUT', `/v1/cast/screen/convert/${id}/result`, PDF)).status).toBe(404);
+  });
+
+  it('the lobby\'s failure hands it to GitHub with the key; the lobby\'s job read is then 404 and the first PDF wins', async () => {
+    const s = await lobbySetup();
+    const id = await started(s);
+    expect((await s.raw('GET', `/v1/cast/screen/convert/${id}/job`)).status).toBe(200);
+    expect((await s.call('POST', `/v1/cast/screen/convert/${id}/failed`, { reason: 'convert' })).body).toEqual({ ok: true });
+    expect(s.dispatched).toHaveLength(1);
+    expect(s.dispatched[0].body).toEqual({ ref: 'main', inputs: { job: `${id}.${KEY}` } });
+    expect(await status(s, id)).toMatchObject({ status: 'converting' });
+    expect(s.core.cast.convertKeys.has(id)).toBe(false);
+    expect((await s.raw('GET', `/v1/cast/screen/convert/${id}/job`)).status).toBe(404);
+    // A second failure report starts nothing more.
+    await s.call('POST', `/v1/cast/screen/convert/${id}/failed`, { reason: 'convert' });
+    expect(s.dispatched).toHaveLength(1);
+    // The cloud job reads it and answers first: done; the lobby's late PDF is refused.
+    expect((await s.raw('GET', `/v1/cast/convert/${id}/job`, undefined, s.machine)).status).toBe(200);
+    expect((await s.call('PUT', `/v1/cast/convert/${id}/result`, PDF, s.machine)).status).toBe(200);
+    expect((await s.call('PUT', `/v1/cast/screen/convert/${id}/result`, PDF)).status).toBe(404);
+    expect(await status(s, id)).toMatchObject({ status: 'done' });
+  });
+
+  it('a lobby PDF that arrives before the cloud job\'s still wins', async () => {
+    const s = await lobbySetup();
+    const id = await started(s);
+    await s.call('POST', `/v1/cast/screen/convert/${id}/failed`, { reason: 'convert' });
+    expect((await s.call('PUT', `/v1/cast/screen/convert/${id}/result`, PDF)).status).toBe(200);
+    expect(await status(s, id)).toMatchObject({ status: 'done' });
+    expect((await s.call('PUT', `/v1/cast/convert/${id}/result`, PDF, s.machine)).status).toBe(404);
+  });
+
+  it('the phone\'s poll hands it to the cloud when nobody claims it within 15 s', async () => {
+    const s = await lobbySetup();
+    const id = await started(s);
+    s.tick(10 * 1000);
+    expect(await status(s, id)).toMatchObject({ status: 'converting' });
+    expect(s.dispatched).toHaveLength(0);
+    s.tick(6 * 1000);
+    expect(await status(s, id)).toMatchObject({ status: 'converting' });
+    expect(s.dispatched).toHaveLength(1);
+    expect(s.dispatched[0].body.inputs).toEqual({ job: `${id}.${KEY}` });
+    expect((await s.store.get(`castconv:${id}`))).toMatchObject({ local: false, fallback: true });
+    // The poll goes on: nothing is dispatched twice.
+    s.tick(200 * 1000);
+    await status(s, id);
+    expect(s.dispatched).toHaveLength(1);
+  });
+
+  it('...and when a claimed one is not finished within 150 s', async () => {
+    const s = await lobbySetup();
+    const id = await started(s);
+    await s.raw('GET', `/v1/cast/screen/convert/${id}/job`);
+    s.tick(149 * 1000);
+    await status(s, id);
+    expect(s.dispatched).toHaveLength(0);
+    s.tick(2 * 1000);
+    await status(s, id);
+    expect(s.dispatched).toHaveLength(1);
+    expect((await s.raw('GET', `/v1/cast/screen/convert/${id}/job`)).status).toBe(404);
+  });
+
+  it('no key (the Durable Object restarted), or GitHub refusing: failed convert', async () => {
+    const s = await lobbySetup();
+    const id = await started(s);
+    s.core.cast.convertKeys.clear();
+    // Without the key the lobby cannot read it either.
+    expect((await s.raw('GET', `/v1/cast/screen/convert/${id}/job`)).status).toBe(404);
+    s.tick(16 * 1000);
+    expect(await status(s, id)).toMatchObject({ status: 'failed', error: 'convert' });
+    expect(s.dispatched).toHaveLength(0);
+
+    const refused = await lobbySetup();
+    const b = await started(refused);
+    refused.setAnswer(500);
+    await refused.call('POST', `/v1/cast/screen/convert/${b}/failed`, { reason: 'convert' });
+    expect(await status(refused, b)).toMatchObject({ status: 'failed', error: 'convert' });
+  });
+});
+
 // Owner 2026-11-08, later: one presenter at a time (refuse the second), Display code
 // (leave with the TV back to its code) and the tray's reset, YouTube search, a Facebook
 // video, an uploaded video (a clip, sent ten parts a request).

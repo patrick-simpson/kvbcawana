@@ -46,6 +46,9 @@ describe('the edge body caps', () => {
     expect(bodyCapFor('PUT', '/v1/classroom/files/fabc/0')).toBe(CLASSROOM_CLIP_PART_BYTES);
     expect(bodyCapFor('PUT', '/v1/cast/convert/cabc/result')).toBe(CLASSROOM_FILE_MAX_BYTES);
     expect(bodyCapFor('PUT', '/v1/cast/convert/cabc/notes')).toBe(CAST_NOTES_MAX_BYTES);
+    // The lobby computer's twins (PowerPoint on the lobby computer, owner 2026-11-29).
+    expect(bodyCapFor('PUT', '/v1/cast/screen/convert/cabc/result')).toBe(CLASSROOM_FILE_MAX_BYTES);
+    expect(bodyCapFor('PUT', '/v1/cast/screen/convert/cabc/notes')).toBe(CAST_NOTES_MAX_BYTES);
     expect(bodyCapFor('POST', '/v1/history/rows')).toBe(ROWS_BODY_MAX);
     expect(bodyCapFor('POST', '/v1/history/import')).toBe(IMPORT_BODY_MAX);
     expect(bodyCapFor('PUT', '/v1/cast/convert/cabc/2')).toBe(BODY_MAX);
