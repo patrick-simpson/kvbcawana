@@ -899,7 +899,8 @@ export class Cast {
       this.convertKeys.set(id, key);
       this.converts.n += 1;
       this.ring({ what: 'cast', convert: id });
-      return json({ ok: true, status: 'converting' });
+      // Where it is being made, at once, for the presenter's progress card (owner 2026-11-29).
+      return json({ ok: true, status: 'converting', where: 'lobby' });
     }
     const p = this.prints();
     if (!this.convertReady()) return fail('PowerPoint is not set up here yet. Save it as a PDF and send that instead.', 503, { reason: 'not-configured' });
@@ -911,7 +912,7 @@ export class Cast {
       return fail('GitHub did not start making the slides. Try again in a minute, or save it as a PDF.', 502, { reason: 'dispatch', status: r.status });
     }
     this.converts.n += 1;
-    return json({ ok: true, status: 'converting' });
+    return json({ ok: true, status: 'converting', where: 'cloud' });
   }
 
   /**
