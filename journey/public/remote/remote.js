@@ -205,6 +205,7 @@ function serverNowMs() {
   return Date.now() + serverSkew;
 }
 
+let scWasUp = false; // Scripture was over the screens at the last render
 function render() {
   clearTimeout(renderTimer);
   renderTimer = null;
@@ -249,6 +250,9 @@ function render() {
   $('slide-pad').classList.toggle('is-quiet', !onSlides && !sc);
   setText($('next-label'), sc ? 'Next page' : onSlides && now.slide.n === now.slide.of ? 'Finish' : 'Next');
   $('sc-down').hidden = !sc;
+  // Scripture just went up (owner 2026-11-29): open its fold so Take it down is in sight.
+  if (sc && !scWasUp) $('scripture').open = true;
+  scWasUp = Boolean(sc);
   renderSlidesButton(now);
   renderEndButton(now);
 
