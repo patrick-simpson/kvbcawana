@@ -35,8 +35,10 @@
 import {
   CLASSROOM_CLIP_PART_BYTES, CLASSROOM_FILE_PART_BYTES, oneLine,
 } from '../../shared/classroomRemote.js';
-import { SLIDES_DECK_MAX_BYTES, SLIDES_MAX, sanitizeDeck } from '../../shared/castSlides.js';
-import { newId, sniffType } from './classroom.js';
+import {
+  SLIDES_DECK_MAX_BYTES, SLIDES_MAX, blankDeck, deckAssets, deckBytes, deckTooBig, isId, newAssetId, newDeckId, sanitizeDeck,
+} from '../../shared/castSlides.js';
+import { sniffType } from './classroom.js';
 import { Doc } from './doc.js';
 import { fail, json } from './http.js';
 
@@ -80,8 +82,10 @@ const DECKPART_PREFIX = 'slides:deckpart:';
 const REFS_PREFIX = 'slides:refs:';
 const ASSET_PREFIX = 'slides:asset:';
 const ASSETPART_PREFIX = 'slides:assetpart:';
-const DECK_ID_RE = /^d[a-z0-9]{10,20}$/;
-const ASSET_ID_RE = /^a[a-z0-9]{10,20}$/;
+const isDeckId = (/** @type {unknown} */ v) => isId(v, 'deck');
+const isAssetId = (/** @type {unknown} */ v) => isId(v, 'asset');
+/** [0, 1) from the platform's strong random source, for the shared module's new ids. */
+const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 const freshIndex = () => ({ rev: 0, decks: [], bytes: 0 });
 
 /** @param {string} s */
@@ -90,25 +94,6 @@ const utf8Bytes = (s) => new TextEncoder().encode(s).length;
 const isVideo = (type) => SLIDES_VIDEO_TYPES.includes(type);
 /** @param {number} bytes */
 const partsFor = (bytes) => Math.max(1, Math.ceil(bytes / SLIDES_ASSET_PART_BYTES));
-
-/**
- * Every asset id a deck names (a background's, a picture's, a video file's): any `asset`
- * field holding an asset id, wherever the format puts one.
- * @param {unknown} deck @returns {Set<string>}
- */
-export function assetsOf(deck) {
-  const out = new Set();
-  const walk = (/** @type {unknown} */ v) => {
-    if (Array.isArray(v)) { for (const x of v) walk(x); return; }
-    if (!v || typeof v !== 'object') return;
-    for (const [k, x] of Object.entries(v)) {
-      if (k === 'asset' && typeof x === 'string' && ASSET_ID_RE.test(x)) out.add(x);
-      else if (x && typeof x === 'object') walk(x);
-    }
-  };
-  walk(deck);
-  return out;
-}
 
 /** The index line of a deck. @param {any} deck @param {number} bytes */
 function indexLine(deck, bytes) {
@@ -199,7 +184,7 @@ export class Slides {
 
   /** A stored deck, or null. @param {string} id */
   async readDeck(id) {
-    if (!DECK_ID_RE.test(id)) return null;
+    if (!isDeckId(id)) return null;
     const head = await this.storage.get(DECK_PREFIX + id);
     if (!head) return null;
     if (!head.parts) return head.deck || null;
@@ -236,7 +221,8 @@ export class Slides {
   }
 
   /**
-   * Cleans a deck as sent, gives it its id, rev and time, and checks the caps and assets.
+   * Cleans a deck as sent (shared castSlides.js sanitizeDeck: unknown fields dropped, bad
+ * slides and items left out), gives it its id, rev and time, and checks the caps and assets.
    * @param {unknown} raw @param {string} id @param {string} title @param {number} rev
    * @returns {Promise<{ deck: any, text: string, bytes: number, refs: Set<string> } | Response>}
    */
@@ -245,14 +231,15 @@ export class Slides {
     if (Array.isArray(sent.slides) && sent.slides.length > SLIDES_MAX) return fail(`A slideshow holds ${SLIDES_MAX} slides at most.`, 400, { reason: 'too-many-slides' });
     let deck;
     try {
-      deck = sanitizeDeck({ ...sent, v: 1, id, title: title || sent.title, rev, updatedAt: new Date(this.now()).toISOString() });
+      deck = sanitizeDeck({ ...sent, id, title: title || sent.title, rev, updatedAt: new Date(this.now()).toISOString() });
     } catch { deck = null; }
     if (!deck) return fail('That is not a slideshow this service can keep.', 400, { reason: 'deck' });
     deck = { ...deck, id, rev, updatedAt: new Date(this.now()).toISOString() };
+    // The shared cleaner never refuses size: the Worker does (deckTooBig, SLIDES_DECK_MAX_BYTES).
+    if (deckTooBig(deck)) return fail('That slideshow is too big to save (2 MB at most).', 413, { reason: 'deck-too-big' });
     const text = JSON.stringify(deck);
-    const bytes = utf8Bytes(text);
-    if (bytes > SLIDES_DECK_MAX_BYTES) return fail('That slideshow is too big to save (2 MB at most).', 413, { reason: 'deck-too-big' });
-    const refs = assetsOf(deck);
+    const bytes = deckBytes(deck);
+    const refs = new Set(deckAssets(deck));
     const missing = [];
     for (const a of refs) {
       const meta = await this.storage.get(ASSET_PREFIX + a);
@@ -323,11 +310,10 @@ export class Slides {
       if (refused) return refused;
       const ix = await this.indexNow();
       if (ix.decks.length >= SLIDES_DECKS_MAX) return fail(`The Slides list holds ${SLIDES_DECKS_MAX} slideshows at most. Delete one first.`, 413, { reason: 'too-many-decks' });
-      const id = newId('d', 12);
+      const id = newDeckId(random);
       const title = oneLine(body.title, 80);
-      const raw = body.deck && typeof body.deck === 'object'
-        ? body.deck
-        : { slides: [{ id: newId('s', 12), background: { color: '#F6F2EA' }, items: [] }] };
+      // An imported deck (ids already given), or the shared blank deck (one Title slide).
+      const raw = body.deck && typeof body.deck === 'object' ? body.deck : blankDeck(title, random);
       const c = await this.cleanDeck(raw, id, title, 1);
       if (c instanceof Response) return c;
       if (ix.bytes + c.bytes > SLIDES_STORAGE_MAX) return this.full();
@@ -347,7 +333,7 @@ export class Slides {
     return this.serial(async () => {
       const refused = this.takeSave();
       if (refused) return refused;
-      const head = DECK_ID_RE.test(id) ? await this.storage.get(DECK_PREFIX + id) : null;
+      const head = isDeckId(id) ? await this.storage.get(DECK_PREFIX + id) : null;
       const current = head ? await this.readDeck(id) : null;
       if (!current) return fail('There is no slideshow by that name.', 404, { reason: 'no-deck' });
       if (body.baseRev !== current.rev) return fail('These slides were changed somewhere else.', 409, { reason: 'stale', deck: current });
@@ -374,7 +360,7 @@ export class Slides {
     return this.serial(async () => {
       const refused = this.takeSave();
       if (refused) return refused;
-      const head = DECK_ID_RE.test(id) ? await this.storage.get(DECK_PREFIX + id) : null;
+      const head = isDeckId(id) ? await this.storage.get(DECK_PREFIX + id) : null;
       if (!head) return fail('There is no slideshow by that name.', 404, { reason: 'no-deck' });
       const refs = /** @type {string[]} */ ((await this.storage.get(REFS_PREFIX + id)) || []);
       for (let n = 0; n < (head.parts || 0); n += 1) await this.del(`${DECKPART_PREFIX}${id}:${n}`);
@@ -437,7 +423,7 @@ export class Slides {
       }
       w.n += 1;
       const reqs = Math.max(1, Math.ceil(bytes / SLIDES_ASSET_REQ_BYTES));
-      const meta = { id: newId('a', 12), type, bytes, parts, name: oneLine(body?.name, 80), at: this.now(), done: false, next: 0, reqs, reqBytes: SLIDES_ASSET_REQ_BYTES };
+      const meta = { id: newAssetId(random), type, bytes, parts, name: oneLine(body?.name, 80), at: this.now(), done: false, next: 0, reqs, reqBytes: SLIDES_ASSET_REQ_BYTES };
       await this.put(ASSET_PREFIX + meta.id, meta);
       ix.bytes += bytes;
       await this.saveIndex();
@@ -447,7 +433,7 @@ export class Slides {
 
   /** PUT /v1/cast/desk/slides/assets/:id/:n: one request's bytes, in order. @param {string} id @param {string} n @param {Request} request */
   async assetPart(id, n, request) {
-    const meta = ASSET_ID_RE.test(id) ? await this.storage.get(ASSET_PREFIX + id) : null;
+    const meta = isAssetId(id) ? await this.storage.get(ASSET_PREFIX + id) : null;
     const i = Number(n);
     if (!meta || meta.done) return fail('There is no upload by that name.', 404, { reason: 'no-upload' });
     if (!Number.isInteger(i) || i < 0 || i >= meta.reqs || i > meta.next || i < meta.next - 1) return fail('That part is out of order.', 409, { reason: 'order', next: meta.next });
@@ -467,7 +453,7 @@ export class Slides {
   /** POST /v1/cast/desk/slides/assets/:id/done: every part here and the file what it says. @param {string} id */
   async assetDone(id) {
     return this.serial(async () => {
-      const meta = ASSET_ID_RE.test(id) ? await this.storage.get(ASSET_PREFIX + id) : null;
+      const meta = isAssetId(id) ? await this.storage.get(ASSET_PREFIX + id) : null;
       if (!meta) return fail('There is no upload by that name.', 404, { reason: 'no-upload' });
       const asset = { id, type: meta.type, bytes: meta.bytes };
       if (meta.done) return json({ ok: true, asset });
@@ -489,7 +475,7 @@ export class Slides {
 
   /** GET .../slides/assets/:id (the desk, the TV, a presenter): the file, part by part. @param {string} id */
   async readAsset(id) {
-    const meta = ASSET_ID_RE.test(id) ? await this.storage.get(ASSET_PREFIX + id) : null;
+    const meta = isAssetId(id) ? await this.storage.get(ASSET_PREFIX + id) : null;
     if (!meta?.done) return fail('There is no such picture or video.', 404, { reason: 'no-asset' });
     const storage = this.storage;
     let n = 0;

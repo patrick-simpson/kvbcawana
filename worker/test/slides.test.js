@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { SyncCore } from '../src/sync.js';
 import {
   ASSET_ORPHAN_MS, DECK_INLINE_CHARS, SLIDES_ASSET_PART_BYTES, SLIDES_ASSET_REQ_BYTES, SLIDES_SAVES_PER_MIN,
-  SLIDES_BODY_MAX, SLIDES_STORAGE_MAX, SLIDES_WRITES_PER_HOUR, assetsOf,
+  SLIDES_BODY_MAX, SLIDES_STORAGE_MAX, SLIDES_WRITES_PER_HOUR,
 } from '../src/slides.js';
-import { SLIDES_DECK_MAX_BYTES, SLIDES_MAX } from '../../shared/castSlides.js';
+import { SLIDES_DECK_MAX_BYTES, SLIDES_MAX, deckAssets } from '../../shared/castSlides.js';
 import { memoryStore, signInV2 } from './helpers.js';
 
 // Cast slides (KVBC Awana 12; docs/CAST-SLIDES-FORMAT.md sections 3 and 4, routes.md 10.25):
@@ -117,7 +117,10 @@ describe('Cast slides: decks', () => {
     const made = await s.call('POST', '/v1/cast/desk/slides', { title: 'Sunday', deck: imported });
     expect(made.body.deck).toMatchObject({ title: 'Sunday', rev: 1 });
     expect(made.body.deck.slides[1]).toMatchObject({ hidden: true, notes: 'Say hi' });
-    const bad = await s.call('POST', '/v1/cast/desk/slides', { title: 'x', deck: { slides: [{ id: 'nope', items: [] }] } });
+    // The shared cleaner leaves a bad slide out; a deck of another format version is refused.
+    const odd = await s.call('POST', '/v1/cast/desk/slides', { title: 'x', deck: { slides: [{ id: 'nope', items: [] }, slide(sid(9))] } });
+    expect(odd.body.deck.slides.map((x) => x.id)).toEqual([sid(9)]);
+    const bad = await s.call('POST', '/v1/cast/desk/slides', { title: 'x', deck: { v: 2, slides: [] } });
     expect(bad.status).toBe(400);
     expect(bad.body.reason).toBe('deck');
   });
@@ -283,7 +286,7 @@ describe('Cast slides: assets', () => {
 
     const one = { ...d1, slides: [slide(sid(1), [pic(iid(1), a1)], { asset: a2, fit: 'cover' }), slide(sid(2), [pic(iid(2), shared)])] };
     expect((await s.call('PUT', `/v1/cast/desk/slides/${d1.id}`, { baseRev: 1, deck: one })).status).toBe(200);
-    expect([...assetsOf(one)].sort()).toEqual([a1, a2, shared].sort());
+    expect(deckAssets({ ...one, v: 1 }).sort()).toEqual([a1, a2, shared].sort());
     const two = { ...d2, slides: [slide(sid(3), [pic(iid(3), shared)])] };
     expect((await s.call('PUT', `/v1/cast/desk/slides/${d2.id}`, { baseRev: 1, deck: two })).status).toBe(200);
     const before = (await s.call('GET', '/v1/cast/desk/slides')).body.bytes;

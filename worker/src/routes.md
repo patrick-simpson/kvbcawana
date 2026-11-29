@@ -2244,7 +2244,7 @@ Owner 2026-11-29: "Go ahead and make that happen. I like it!" (docs/CAST-SLIDES-
 contract is docs/CAST-SLIDES-FORMAT.md, sections 3 and 4). `worker/src/slides.js`: the decks the
 lobby computer edits in the Cast control window and their pictures and video files, kept under
 their own keys (NOT the Cast room's: opening, closing and resetting the room clear none of it).
-Decks are cleaned by shared `castSlides.js sanitizeDeck`; the Worker gives each its id, `rev` and
+Decks are cleaned by shared `castSlides.js sanitizeDeck` (bad slides and items left out; another format version refused), sized by its `deckTooBig`, and their assets found by `deckAssets`; the Worker gives each its id (`newDeckId`), `rev` and
 `updatedAt`.
 
 Storage: `slides:index {rev, decks: [{id, title, slides, updatedAt, cover?, bytes}], bytes}`;
@@ -2276,7 +2276,7 @@ starts or a deck is deleted. A deck may name only finished assets (400 `asset-mi
 | Route | Auth | Request | Answer |
 | --- | --- | --- | --- |
 | `GET /v1/cast/desk/slides` | session (the lobby computer) | | `{ok, rev, decks: [{id, title, slides, updatedAt, cover?}], bytes, max}` (`cover` = the first slide not hidden) |
-| `POST /v1/cast/desk/slides` | session | `{title, deck?}` (`deck` = an imported one, ids already given; none = one blank cream slide); its own edge cap `SLIDES_BODY_MAX` (2 MiB + 64 KiB) | `{ok, deck}` (a new id, `rev` 1); 400 `deck`, `too-many-slides`, `asset-missing`; 413 `deck-too-big`, `storage-full`, `too-many-decks`; 429 `too-many`, `busy` |
+| `POST /v1/cast/desk/slides` | session | `{title, deck?}` (`deck` = an imported one, ids already given; none = shared `blankDeck`, one Title slide); its own edge cap `SLIDES_BODY_MAX` (2 MiB + 64 KiB) | `{ok, deck}` (a new id, `rev` 1); 400 `deck`, `too-many-slides`, `asset-missing`; 413 `deck-too-big`, `storage-full`, `too-many-decks`; 429 `too-many`, `busy` |
 | `GET /v1/cast/desk/slides/:id` | session | | `{ok, deck}`; 404 `no-deck` |
 | `PUT /v1/cast/desk/slides/:id` | session | `{baseRev, deck}` (edge cap `SLIDES_BODY_MAX`; the route's id wins over the body's) | `{ok, deck}` (`rev` + 1, `updatedAt` now); 409 `stale` with `deck` as it is now; else as POST; rings `changed {what: 'cast', deck: <id>, rev}` (a TV with that deck's slide up redraws) |
 | `DELETE /v1/cast/desk/slides/:id` | session | | `{ok}`: the deck, its pieces and refs, the assets no other deck names; rings `changed {what: 'cast', deck: <id>, rev: 0, deleted: true}` (a TV with its slide up shows the house slide); 404 `no-deck` |
