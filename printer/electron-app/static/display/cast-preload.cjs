@@ -3,7 +3,8 @@
 // page (site/cast/screen/screen.js) and the Cast desk (site/cast/desk/desk.js, the
 // back-of-house window, cast-desk.js) ask the app for this computer's own sign-in with
 // window.awanaCastHost.session(), and the TV page says it went unused an hour with
-// window.awanaCastHost.idle() (11.6.0). Exposed on Cast's own origin only; the main process
+// window.awanaCastHost.idle() (11.6.0); both may have a PowerPoint made into slides here
+// (slides, convertSlides for the desk, convertRemote for the TV; owner 2026-11-29). Exposed on Cast's own origin only; the main process
 // checks the caller again (display.js castSession, screens.js castHostAllowed: the TV
 // window only on /screen/, the desk window only on /desk/) and answers nothing to any
 // other window, frame or page. Sandboxed, so CommonJS.
@@ -16,6 +17,12 @@ if (window.location.origin === 'https://cast.kvbchurch.org') {
     preview: () => ipcRenderer.invoke('cast:preview'),
     // Cast unused an hour (the TV page only, 11.6.0): the app turns Cast off as the tray does.
     idle: () => ipcRenderer.invoke('cast:idle'),
+    // PowerPoint made into slides on this computer (owner 2026-11-29; slides-local.js):
+    // whether it can ({local}, the TV and the desk), the desk's own file ({ok, pdf} or
+    // {ok: false, reason}; the desk only), a phone's upload the Worker rang about ({ok}; the TV only).
+    slides: () => ipcRenderer.invoke('cast:slides'),
+    convertSlides: (bytes, name) => ipcRenderer.invoke('cast:convert-slides', bytes, name),
+    convertRemote: (id) => ipcRenderer.invoke('cast:convert-remote', id),
     // The desk's Monitors page (the desk window only, 11.7.0): every monitor, set the TV
     // picture's or the controls' ({tv: id} / {desk: id | 'auto'}), flash each one's number.
     monitors: () => ipcRenderer.invoke('cast:monitors'),

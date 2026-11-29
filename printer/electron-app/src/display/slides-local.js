@@ -1,0 +1,334 @@
+// Cast: a PowerPoint made into slides ON THE LOBBY COMPUTER (owner 2026-11-29: "PowerPoint
+// is installed locally"; "yes build it like that"). Microsoft PowerPoint itself makes the
+// PDF, so the slides are PowerPoint's own exact copy, in seconds, with no GitHub job. Two
+// callers (display.js, through the Cast bridge, static/display/cast-preload.cjs):
+//
+// - The desk (convertSlides): a person at the lobby computer picked the file, so it is
+//   trusted: a .pptx, .ppt or .odp up to 40 MB, the PDF handed straight back to the page,
+//   which then sends it exactly as a chosen PDF.
+// - A phone's PowerPoint (convertRemote): the Worker keeps the presenter's scrambled upload
+//   and rings the TV page, which asks the app to make it. The app reads the upload with its
+//   own sign-in (GET /v1/cast/screen/convert/:id/job, the key in X-Convert-Key, memory only
+//   on the Worker), opens it, accepts ONLY a .pptx, makes the PDF, seals the speaker notes
+//   with the same key (pptx-notes.js, the cloud job's format) and PUTs notes then PDF back.
+//   Anything wrong: POST .../failed {reason: 'convert'}, and the Worker hands the job to the
+//   cloud (cast-convert.yml), so a phone's slides still come.
+//
+// PowerPoint is driven through PowerShell and COM with a FIXED script: file paths reach it
+// only through environment variables, never script text (CLAUDE.md "Security hardening").
+// Macros are off (AutomationSecurity force-disable), the file opens read-only with no
+// window, hidden slides are left out of the PDF (as the cloud's LibreOffice leaves them
+// out, and as the notes leave them out). PowerPoint is quit afterwards ONLY when it was not
+// already running: someone's open PowerPoint is never closed; on a time-out only a
+// PowerPoint this conversion started is killed. One conversion at a time. The working
+// folder is deleted whatever happens. The log names sizes and status codes only: never the
+// key, the file's name or anything in it.
+'use strict';
+
+const { spawn: realSpawn, execFile: realExecFile } = require('node:child_process');
+const crypto = require('node:crypto');
+const fsp = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { notesFromPptx, sealNotes } = require('./pptx-notes');
+
+/** The slides PDF, at most (a Cast room's file, shared CLASSROOM_FILE_MAX_BYTES). */
+const PDF_MAX = 20 * 1024 * 1024;
+/** A PowerPoint the desk may hand over, at most (the Worker's CONVERT_MAX_BYTES). */
+const SLIDES_MAX = 40 * 1024 * 1024;
+/** The phone's scrambled upload: the file plus a 12-byte IV and a 16-byte tag. */
+const UPLOAD_MAX = SLIDES_MAX + 28;
+const EXPORT_TIMEOUT_MS = 90000;
+const FETCH_TIMEOUT_MS = 60000;
+/** The Worker's conversion ids (worker/src/cast.js CONV_ID_RE) and per-job keys. */
+const CONV_ID_RE = /^c[a-z0-9]{16}$/;
+const KEY_RE = /^[A-Za-z0-9_-]{43}$/;
+const KINDS = ['pptx', 'ppt', 'odp'];
+
+/**
+ * The one PowerShell script, the same every time. It reads ONLY the environment for what
+ * changes (AWANA_SLIDES_IN, AWANA_SLIDES_OUT) and prints:
+ *   RUNNING:<0|1>  whether a PowerPoint was already running
+ *   PID:<n>        a PowerPoint this script started (so a time-out can stop just that)
+ *   DONE           the PDF is written
+ *   ERROR:<words>  what went wrong (exit 1)
+ * Open(file, ReadOnly msoTrue, Untitled msoFalse, WithWindow msoFalse). SaveAs ppSaveAsPDF (32)
+ * leaves hidden slides out (checked with PowerPoint 16 on a deck with a hidden slide). Not
+ * ExportAsFixedFormat: PowerShell's late binding cannot call it ("Cannot convert the 0 value
+ * of type int to type Object", and a type mismatch through InvokeMember).
+ */
+const EXPORT_PS = [
+  "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'",
+  '$before = @(Get-Process -Name POWERPNT -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })',
+  '$wasRunning = $before.Count -gt 0',
+  "[Console]::Out.WriteLine('RUNNING:' + [int]$wasRunning)",
+  '$pp = $null; $p = $null; $oldSecurity = $null',
+  'try {',
+  '  $pp = New-Object -ComObject PowerPoint.Application',
+  '  if (-not $wasRunning) {',
+  '    foreach ($proc in @(Get-Process -Name POWERPNT -ErrorAction SilentlyContinue)) {',
+  "      if ($before -notcontains $proc.Id) { [Console]::Out.WriteLine('PID:' + $proc.Id) }",
+  '    }',
+  '  }',
+  '  $oldSecurity = $pp.AutomationSecurity',
+  '  $pp.AutomationSecurity = 3',
+  '  $p = $pp.Presentations.Open($env:AWANA_SLIDES_IN, -1, 0, 0)',
+  '  $p.SaveAs([string]$env:AWANA_SLIDES_OUT, 32)',
+  "  [Console]::Out.WriteLine('DONE')",
+  '} catch {',
+  "  [Console]::Out.WriteLine('ERROR:' + ($_.Exception.Message -replace '\\s+', ' '))",
+  '  exit 1',
+  '} finally {',
+  '  if ($p) { try { $p.Close() } catch {}; [void][Runtime.InteropServices.Marshal]::ReleaseComObject($p) }',
+  '  if ($pp) {',
+  '    if ($null -ne $oldSecurity) { try { $pp.AutomationSecurity = $oldSecurity } catch {} }',
+  '    if (-not $wasRunning) { try { $pp.Quit() } catch {} }',
+  '    [void][Runtime.InteropServices.Marshal]::ReleaseComObject($pp)',
+  '  }',
+  '  [GC]::Collect(); [GC]::WaitForPendingFinalizers()',
+  '}',
+].join('\n');
+
+class SlidesFailure extends Error {
+  /** @param {string} reason @param {string} message */
+  constructor(reason, message) { super(message); this.reason = reason; }
+}
+
+/** What a file is from its first bytes: 'zip' (.pptx, .odp), 'ole' (.ppt) or ''. @param {Uint8Array} b */
+function magic(b) {
+  if (b.length >= 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04) return 'zip';
+  if (b.length >= 8 && b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0 && b[4] === 0xa1 && b[5] === 0xb1 && b[6] === 0x1a && b[7] === 0xe1) return 'ole';
+  return '';
+}
+
+/** Does the file look like what its name says? @param {Uint8Array} b @param {string} kind */
+function looksLike(b, kind) {
+  return kind === 'ppt' ? magic(b) === 'ole' : magic(b) === 'zip';
+}
+
+/** The kind from a file name ('' when it is not one PowerPoint should open). @param {unknown} name */
+function kindOf(name) {
+  const m = /\.([a-z]+)$/i.exec(String(name || ''));
+  const k = m ? m[1].toLowerCase() : '';
+  return KINDS.includes(k) ? k : '';
+}
+
+/** Bytes from the bridge (a Uint8Array, an ArrayBuffer or a Buffer), or null. @param {unknown} v */
+function asBytes(v) {
+  if (v instanceof Uint8Array) return v;
+  if (v instanceof ArrayBuffer) return new Uint8Array(v);
+  if (ArrayBuffer.isView(v)) return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+  return null;
+}
+
+const isPdf = (b) => b.length >= 5 && Buffer.from(b.subarray(0, 5)).toString('latin1') === '%PDF-';
+
+/**
+ * Open the presenter's scrambling: 12-byte IV, then AES-256-GCM ciphertext with its 16-byte
+ * tag at the end (the WebCrypto layout); the key is 32 bytes in base64url.
+ * @param {Uint8Array} raw @param {string} key
+ */
+function openUpload(raw, key) {
+  if (!KEY_RE.test(String(key || ''))) throw new SlidesFailure('key', 'No key for the upload.');
+  if (raw.length < 12 + 16 + 1) throw new SlidesFailure('type', 'The upload is empty.');
+  try {
+    const d = crypto.createDecipheriv('aes-256-gcm', Buffer.from(key, 'base64url'), raw.subarray(0, 12));
+    d.setAuthTag(raw.subarray(raw.length - 16));
+    return new Uint8Array(Buffer.concat([d.update(raw.subarray(12, raw.length - 16)), d.final()]));
+  } catch {
+    throw new SlidesFailure('key', 'The upload could not be opened with its key.');
+  }
+}
+
+/**
+ * @param {{
+ *   log?: (...parts: any[]) => void,
+ *   tempDir?: string,
+ *   platform?: string,
+ *   spawn?: typeof realSpawn,
+ *   execFile?: typeof realExecFile,
+ *   kill?: (pid: number) => void,
+ *   fetch?: typeof fetch,
+ *   timeoutMs?: number,
+ * }} [deps]
+ */
+function createSlidesLocal(deps = {}) {
+  const log = deps.log || (() => {});
+  const platform = deps.platform || process.platform;
+  const spawn = deps.spawn || realSpawn;
+  const execFile = deps.execFile || realExecFile;
+  const kill = deps.kill || ((pid) => process.kill(pid));
+  const tempDir = deps.tempDir || os.tmpdir();
+  const fetchFn = deps.fetch || ((...a) => globalThis.fetch(...a));
+  /** @type {Promise<boolean> | null} */
+  let available = null;
+  let chain = Promise.resolve();
+
+  /** True when Microsoft PowerPoint is installed (HKCR\PowerPoint.Application\CurVer); asked once. */
+  function powerPointAvailable() {
+    if (!available) {
+      available = platform !== 'win32' ? Promise.resolve(false) : new Promise((resolve) => {
+        try {
+          execFile('reg', ['query', 'HKCR\\PowerPoint.Application\\CurVer'], { windowsHide: true, timeout: 10000 }, (err) => resolve(!err));
+        } catch { resolve(false); }
+      });
+    }
+    return available;
+  }
+
+  /** Run fn after every conversion before it (one PowerPoint at a time). */
+  function queued(fn) {
+    const run = chain.then(fn, fn);
+    chain = run.then(() => {}, () => {});
+    return run;
+  }
+
+  /** One PowerShell run: resolves when DONE was printed and the process ended well. */
+  function runExport(env, timeoutMs) {
+    return new Promise((resolve, reject) => {
+      const encoded = Buffer.from(EXPORT_PS, 'utf16le').toString('base64');
+      let child;
+      try {
+        child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+          { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } });
+      } catch (err) { reject(new SlidesFailure('convert', `PowerShell could not start: ${err && err.message}`)); return; }
+      const ours = new Set();
+      let done = false;
+      let out = '';
+      let err = '';
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        // Only a PowerPoint this run started; never one that was already open.
+        for (const pid of ours) { try { kill(pid); } catch { /* already gone */ } }
+        try { child.kill(); } catch { /* gone */ }
+      }, timeoutMs);
+      child.stdout?.setEncoding?.('utf8');
+      child.stdout?.on('data', (chunk) => {
+        out += String(chunk);
+        let nl;
+        while ((nl = out.indexOf('\n')) >= 0) {
+          const line = out.slice(0, nl).trim();
+          out = out.slice(nl + 1);
+          if (line.startsWith('PID:')) { const pid = Number(line.slice(4)); if (Number.isInteger(pid) && pid > 0) ours.add(pid); }
+          else if (line === 'DONE') done = true;
+          else if (line.startsWith('ERROR:') && !err) err = line.slice(6);
+          else if (line.startsWith('RUNNING:')) log('slides: PowerPoint was', line === 'RUNNING:1' ? 'already open' : 'not open');
+        }
+      });
+      child.stderr?.on('data', () => { /* PowerShell's own noise; the script prints ERROR: */ });
+      child.on('error', (e) => { clearTimeout(timer); reject(new SlidesFailure('convert', `PowerShell failed: ${e && e.message}`)); });
+      child.on('exit', (code) => {
+        clearTimeout(timer);
+        if (out.trim() === 'DONE') done = true;
+        if (timedOut) reject(new SlidesFailure('convert', 'PowerPoint took too long.'));
+        else if (code === 0 && done) resolve();
+        else reject(new SlidesFailure('convert', `PowerPoint could not make the PDF (exit ${code}). ${err.replace(/\s+/g, ' ').slice(0, 300)}`));
+      });
+    });
+  }
+
+  /**
+   * The PDF of a PowerPoint, made by PowerPoint (queued: one at a time).
+   * @param {Uint8Array} bytes @param {string} ext 'pptx' | 'ppt' | 'odp'
+   * @param {{ timeoutMs?: number }} [o]
+   * @returns {Promise<Uint8Array>}
+   */
+  function exportPdf(bytes, ext, { timeoutMs = deps.timeoutMs || EXPORT_TIMEOUT_MS } = {}) {
+    return queued(async () => {
+      if (!KINDS.includes(ext)) throw new SlidesFailure('type', 'That file is not a PowerPoint.');
+      if (!(await powerPointAvailable())) throw new SlidesFailure('no-powerpoint', 'PowerPoint is not installed here.');
+      const dir = await fsp.mkdtemp(path.join(tempDir, 'kvbc-slides-'));
+      try {
+        const input = path.join(dir, `in.${ext}`);
+        const output = path.join(dir, 'out.pdf');
+        await fsp.writeFile(input, bytes);
+        const started = Date.now();
+        await runExport({ AWANA_SLIDES_IN: input, AWANA_SLIDES_OUT: output }, timeoutMs);
+        const pdf = new Uint8Array(await fsp.readFile(output));
+        log(`slides: PowerPoint made ${pdf.length} bytes in ${Date.now() - started} ms`);
+        if (!isPdf(pdf)) throw new SlidesFailure('convert', 'PowerPoint made something that is not a PDF.');
+        if (pdf.length <= PDF_MAX) return pdf;
+        // Over 20 MB: the cloud's converter tries smaller pictures (both callers fall back to it).
+        throw new SlidesFailure('too-big', 'The slides are over 20 MB.');
+      } finally {
+        await fsp.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }).catch(() => log('slides: could not delete the working folder'));
+      }
+    });
+  }
+
+  /**
+   * The desk's own file (trusted): { ok: true, pdf } or { ok: false, reason }.
+   * @param {unknown} bytes @param {unknown} name
+   */
+  async function convertSlides(bytes, name) {
+    const b = asBytes(bytes);
+    const kind = kindOf(name);
+    if (!b || !kind || !looksLike(b, kind)) return { ok: false, reason: 'type' };
+    if (b.length > SLIDES_MAX) return { ok: false, reason: 'too-big' };
+    try {
+      return { ok: true, pdf: await exportPdf(b, kind) };
+    } catch (e) {
+      const reason = e instanceof SlidesFailure ? e.reason : 'convert';
+      log('slides: the desk\'s PowerPoint was not made:', reason, e && e.message);
+      return { ok: false, reason };
+    }
+  }
+
+  /**
+   * A phone's PowerPoint the Worker handed to this computer (the TV page's ring).
+   * @param {unknown} id @param {{ base: string, session: string | null }} where
+   * @returns {Promise<{ ok: boolean, reason?: string }>}
+   */
+  async function convertRemote(id, { base, session } = /** @type {any} */ ({})) {
+    if (!CONV_ID_RE.test(String(id || ''))) return { ok: false, reason: 'id' };
+    if (typeof session !== 'string' || !session || typeof base !== 'string' || !/^https:\/\/[^\s/?#]+\/api$/.test(base)) return { ok: false, reason: 'signed-out' };
+    const url = `${base}/v1/cast/screen/convert/${id}`;
+    const auth = { Authorization: `Bearer ${session}` };
+    const call = (p, init = {}) => fetchFn(url + p, { ...init, headers: { ...auth, ...(init.headers || {}) }, cache: 'no-store', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    let res;
+    try { res = await call('/job'); } catch { log('slides: the phone\'s upload could not be read (no answer)'); return { ok: false, reason: 'unreachable' }; }
+    // 404: the job is not ours (already made, gone to the cloud, or the room closed). Leave it.
+    if (res.status === 404) { log('slides: the phone\'s upload is not waiting (404)'); return { ok: false, reason: 'gone' }; }
+    try {
+      if (!res.ok) throw new SlidesFailure('convert', `Could not read the upload (HTTP ${res.status}).`);
+      const key = res.headers.get('X-Convert-Key') || '';
+      const raw = new Uint8Array(await res.arrayBuffer());
+      if (raw.length > UPLOAD_MAX) throw new SlidesFailure('too-big', 'The upload is too big.');
+      log(`slides: the phone's upload, ${raw.length} bytes`);
+      const file = openUpload(raw, key);
+      // Untrusted: a .pptx only (a zip PowerPoint opens; never an old binary .ppt).
+      if (magic(file) !== 'zip') throw new SlidesFailure('type', 'Not a .pptx.');
+      const pdf = await exportPdf(file, 'pptx');
+      // The speaker notes, sealed with the same key, BEFORE the slides (the cloud job's
+      // order); optional: a notes problem never stops the slides.
+      try {
+        const sealed = await sealNotes(notesFromPptx(file), key);
+        if (sealed) {
+          const r = await call('/notes', { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: sealed });
+          log(`slides: sent the notes, ${sealed.length} bytes: HTTP ${r.status}`);
+        }
+      } catch { log('slides: the notes could not be sent; the slides go up without them'); }
+      const put = await call('/result', { method: 'PUT', headers: { 'Content-Type': 'application/pdf' }, body: pdf });
+      log(`slides: sent the slides, ${pdf.length} bytes: HTTP ${put.status}`);
+      if (!put.ok) throw new SlidesFailure('convert', `The sync service did not take the PDF (HTTP ${put.status}).`);
+      return { ok: true };
+    } catch (e) {
+      const reason = e instanceof SlidesFailure ? e.reason : 'convert';
+      log('slides: the phone\'s PowerPoint was not made here:', reason, e && e.message);
+      // The Worker hands it to the cloud (its own reason words stay the cloud's).
+      try {
+        const r = await call('/failed', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: 'convert' }) });
+        log(`slides: handed to the cloud: HTTP ${r.status}`);
+      } catch { log('slides: could not hand it to the cloud; the phone\'s own wait does'); }
+      return { ok: false, reason };
+    }
+  }
+
+  return { powerPointAvailable, exportPdf, convertSlides, convertRemote };
+}
+
+module.exports = {
+  createSlidesLocal, openUpload, kindOf, magic,
+  EXPORT_PS, PDF_MAX, SLIDES_MAX, EXPORT_TIMEOUT_MS, CONV_ID_RE, SlidesFailure,
+};

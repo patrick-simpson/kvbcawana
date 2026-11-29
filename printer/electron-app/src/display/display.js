@@ -27,7 +27,8 @@ const path = require('path');
 const { clubNightToday, displayWindow, nextClubNight } = require('./clubNight');
 const { NO_OVERRIDES, decideVisibility, hide, showNow, tidy } = require('./visibility');
 const { findDisplay, rememberDisplay } = require('./displays');
-const { CHOOSABLE, castHostAllowed, isScreenPage, screenFor, screenUrls } = require('./screens');
+const { CAST_ORIGIN, CHOOSABLE, castHostAllowed, isScreenPage, screenFor, screenUrls } = require('./screens');
+const { createSlidesLocal, CONV_ID_RE } = require('./slides-local');
 const { createCastDesk, monitorChoices } = require('./cast-desk');
 const { createCastPreview } = require('./cast-preview');
 const { hoursMinutes, moveToFourPm, normalizeSettings, parseTime, settingsForScreen } = require('./settings');
@@ -42,7 +43,7 @@ const RETRY_LOAD_MS = 30 * 1000;
 const CURSOR_IDLE_MS = 3000;
 // What the volunteer calls the monitor it goes on, in titles and the tray.
 const WHERE = { lobby: 'the lobby TV', projector: 'the projector', journey: 'the Journey screen', classroom: 'the downstairs classroom screen' };
-const IPC_HANDLES = ['configure:get', 'configure:set', 'cast:session', 'cast:preview', 'cast:idle', 'cast:monitors', 'cast:set-monitors', 'cast:identify'];
+const IPC_HANDLES = ['configure:get', 'configure:set', 'cast:session', 'cast:preview', 'cast:idle', 'cast:slides', 'cast:convert-slides', 'cast:convert-remote', 'cast:monitors', 'cast:set-monitors', 'cast:identify'];
 const IPC_EVENTS = ['card:cancel', 'chooser:choose', 'chooser:cancel', 'configure:choose-monitor', 'configure:reload-screen',
   'configure:reload-settings', 'configure:open-log', 'configure:cancel-shutdown'];
 
@@ -53,6 +54,7 @@ const IPC_EVENTS = ['card:cancel', 'chooser:choose', 'chooser:cancel', 'configur
  *   getAutostart: () => boolean, setAutostart: (on: boolean) => void,
  *   onChange: () => void,
  *   castSession?: () => string | null,
+ *   slidesLocal?: ReturnType<typeof createSlidesLocal>,
  * }} opts
  */
 function createDisplay(opts) {
@@ -1153,11 +1155,58 @@ function createDisplay(opts) {
     return true;
   }
 
+  /* ── PowerPoint made into slides on this computer (owner 2026-11-29) ──
+     "PowerPoint is installed locally": the desk's own PowerPoint is made here
+     (cast:convert-slides, the desk window only, trusted), and a phone's is made here
+     first when the Worker rings the TV page (cast:convert-remote, the TV window only;
+     the Worker hands it to the cloud on any failure). cast:slides tells both pages
+     whether this computer can. slides-local.js does the work, one at a time. */
+  const slides = opts.slidesLocal || createSlidesLocal({ log });
+
+  /** @param {Electron.IpcMainInvokeEvent} event */
+  function fromCastTv(event) {
+    const frame = event.senderFrame;
+    return castHostAllowed({
+      fromCastWindow: Boolean(lobby && !lobby.isDestroyed() && event.sender === lobby.webContents && urls().screen.id === 'cast'),
+      fromDeskWindow: false,
+      isTopFrame: Boolean(frame && !frame.parent),
+      frameUrl: frame ? frame.url : '',
+    });
+  }
+
+  /** { local } for the TV page and the desk: can this computer make slides itself? */
+  async function castSlides(event) {
+    if (!fromCastTv(event) && !fromDesk(event)) return { local: false };
+    try { return { local: (await slides.powerPointAvailable()) === true }; } catch { return { local: false }; }
+  }
+
+  /** The desk's chosen PowerPoint (.pptx, .ppt, .odp; 40 MB) -> { ok, pdf } | { ok: false, reason }. */
+  async function castConvertSlides(event, bytes, name) {
+    if (!fromDesk(event)) return { ok: false, reason: 'refused' };
+    log('cast: the desk asked for slides made here');
+    return slides.convertSlides(bytes, name);
+  }
+
+  /** A phone's PowerPoint the Worker rang the TV page about -> { ok }. */
+  async function castConvertRemote(event, id) {
+    if (!fromCastTv(event) || state.settings.screen !== 'cast') return { ok: false };
+    if (typeof id !== 'string' || !CONV_ID_RE.test(id)) return { ok: false };
+    let session = null;
+    try { session = opts.castSession ? opts.castSession() : null; } catch { session = null; }
+    if (typeof session !== 'string' || !session) { log('cast: no sign-in to make a phone\'s slides with'); return { ok: false }; }
+    log('cast: making a phone\'s slides here');
+    const r = await slides.convertRemote(id, { base: `${CAST_ORIGIN}/api`, session });
+    return { ok: r.ok === true };
+  }
+
   function wireIpc() {
     ipcMain.handle('cast:preview', (event) => castPreviewFor(event));
     ipcMain.on('card:cancel', cancelShutdown);
     ipcMain.handle('cast:session', (event) => castSession(event));
     ipcMain.handle('cast:idle', (event) => castIdle(event));
+    ipcMain.handle('cast:slides', (event) => castSlides(event));
+    ipcMain.handle('cast:convert-slides', (event, bytes, name) => castConvertSlides(event, bytes, name));
+    ipcMain.handle('cast:convert-remote', (event, id) => castConvertRemote(event, id));
     ipcMain.handle('cast:monitors', (event) => castMonitors(event));
     ipcMain.handle('cast:set-monitors', (event, patch) => castSetMonitors(event, patch));
     ipcMain.handle('cast:identify', (event) => castIdentify(event));

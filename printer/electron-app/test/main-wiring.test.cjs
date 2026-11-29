@@ -160,10 +160,28 @@ describe('Cast on its own site signs in with the computer\'s own sign-in (11.0.0
     // Two windows carry the bridge: the Cast screen and the Cast desk (cast-desk.js).
     assert.equal((display.match(/staticFile\('cast-preload\.cjs'\)/g) || []).length, 2);
   });
-  it('the preload exposes session, preview, idle (11.6.0), the Monitors page\'s three (11.7.0) and material, on Cast\'s own origin only', () => {
+  it('the preload exposes session, preview, idle (11.6.0), the local slides\' three (2026-11-29), the Monitors page\'s three (11.7.0) and material, on Cast\'s own origin only', () => {
     assert.match(castPreload, /if \(window\.location\.origin === 'https:\/\/cast\.kvbchurch\.org'\) \{/);
-    assert.match(castPreload, /contextBridge\.exposeInMainWorld\('awanaCastHost', \{\n\s*session: \(\) => ipcRenderer\.invoke\('cast:session'\),\n(?:\s*\/\/[^\n]*\n)*\s*preview: \(\) => ipcRenderer\.invoke\('cast:preview'\),\n(?:\s*\/\/[^\n]*\n)*\s*idle: \(\) => ipcRenderer\.invoke\('cast:idle'\),\n(?:\s*\/\/[^\n]*\n)*\s*monitors: \(\) => ipcRenderer\.invoke\('cast:monitors'\),\n\s*setMonitors: \(patch\) => ipcRenderer\.invoke\('cast:set-monitors', patch\),\n\s*identify: \(\) => ipcRenderer\.invoke\('cast:identify'\),\n(?:\s*\/\/[^\n]*\n)*\s*material: [^\n]*\n\s*\}\);/);
-    assert.equal((castPreload.match(/ipcRenderer\./g) || []).length, 6);
+    assert.match(castPreload, /contextBridge\.exposeInMainWorld\('awanaCastHost', \{\n\s*session: \(\) => ipcRenderer\.invoke\('cast:session'\),\n(?:\s*\/\/[^\n]*\n)*\s*preview: \(\) => ipcRenderer\.invoke\('cast:preview'\),\n(?:\s*\/\/[^\n]*\n)*\s*idle: \(\) => ipcRenderer\.invoke\('cast:idle'\),\n(?:\s*\/\/[^\n]*\n)*\s*slides: \(\) => ipcRenderer\.invoke\('cast:slides'\),\n\s*convertSlides: \(bytes, name\) => ipcRenderer\.invoke\('cast:convert-slides', bytes, name\),\n\s*convertRemote: \(id\) => ipcRenderer\.invoke\('cast:convert-remote', id\),\n(?:\s*\/\/[^\n]*\n)*\s*monitors: \(\) => ipcRenderer\.invoke\('cast:monitors'\),\n\s*setMonitors: \(patch\) => ipcRenderer\.invoke\('cast:set-monitors', patch\),\n\s*identify: \(\) => ipcRenderer\.invoke\('cast:identify'\),\n(?:\s*\/\/[^\n]*\n)*\s*material: [^\n]*\n\s*\}\);/);
+    assert.equal((castPreload.match(/ipcRenderer\./g) || []).length, 9);
+  });
+  it('PowerPoint made here (owner 2026-11-29): slides answers the TV and the desk, convertSlides the desk only, convertRemote the TV only with this computer\'s sign-in and Cast\'s own /api', () => {
+    for (const ch of ['cast:slides', 'cast:convert-slides', 'cast:convert-remote']) {
+      assert.match(display, new RegExp(`const IPC_HANDLES = \\[[^\\]]*'${ch}'`));
+    }
+    assert.match(display, /ipcMain\.handle\('cast:slides', \(event\) => castSlides\(event\)\);/);
+    assert.match(display, /ipcMain\.handle\('cast:convert-slides', \(event, bytes, name\) => castConvertSlides\(event, bytes, name\)\);/);
+    assert.match(display, /ipcMain\.handle\('cast:convert-remote', \(event, id\) => castConvertRemote\(event, id\)\);/);
+    const tv = display.slice(display.indexOf('function fromCastTv(event)'), display.indexOf('async function castSlides(event)'));
+    assert.match(tv, /event\.sender === lobby\.webContents && urls\(\)\.screen\.id === 'cast'/);
+    assert.match(tv, /fromDeskWindow: false,/);
+    assert.match(tv, /isTopFrame: Boolean\(frame && !frame\.parent\)/);
+    const fn = display.slice(display.indexOf('async function castSlides(event)'), display.indexOf('function wireIpc()'));
+    assert.match(fn, /if \(!fromCastTv\(event\) && !fromDesk\(event\)\) return \{ local: false \};/);
+    assert.match(fn, /async function castConvertSlides\(event, bytes, name\) \{\n\s*if \(!fromDesk\(event\)\) return \{ ok: false, reason: 'refused' \};/);
+    assert.match(fn, /async function castConvertRemote\(event, id\) \{\n\s*if \(!fromCastTv\(event\) \|\| state\.settings\.screen !== 'cast'\) return \{ ok: false \};/);
+    assert.match(fn, /CONV_ID_RE\.test\(id\)/);
+    assert.match(fn, /slides\.convertRemote\(id, \{ base: `\$\{CAST_ORIGIN\}\/api`, session \}\)/);
   });
   it('cast:idle (owner 2026-11-26, an hour unused) is checked like the sign-in, the TV window only, and turns Cast off', () => {
     const fn = display.slice(display.indexOf('function castIdle(event)'), display.indexOf('const castPreview = createCastPreview'));

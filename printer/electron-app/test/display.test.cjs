@@ -877,6 +877,47 @@ describe('display: Cast on and off (real createDisplay with a stand-in Electron)
     } finally { display.stop(); clock.mock.restore(); }
   });
 
+  // Owner 2026-11-29 ("PowerPoint is installed locally"): the TV page asks whether this
+  // computer makes slides, and hands it a phone's upload the Worker rang about.
+  it('PowerPoint made here: slides() and convertRemote(id) answer only the Cast TV page; convertSlides is the desk\'s alone', async () => {
+    const clock = mock.method(Date, 'now', () => at('2026-11-12T17:00:00')); // Thursday: no club
+    windows.length = 0;
+    const remote = [];
+    const desk = [];
+    const slidesLocal = {
+      powerPointAvailable: async () => true,
+      convertSlides: async (...a) => { desk.push(a); return { ok: true, pdf: new Uint8Array(5) }; },
+      convertRemote: async (id, where) => { remote.push({ id, ...where }); return { ok: true }; },
+    };
+    const { display } = setup({ settings: { screen: 'lobby' } }, { slidesLocal, castSession: () => 'sess-token' });
+    try {
+      display.start();
+      display.castOn();
+      const tv = windows.filter((w) => !w.isDestroyed()).at(-1);
+      const top = (url) => ({ url, parent: null });
+      const page = { sender: tv.webContents, senderFrame: top('https://cast.kvbchurch.org/screen/') };
+      const slides = handles.get('cast:slides');
+      const convertRemote = handles.get('cast:convert-remote');
+      const convertSlides = handles.get('cast:convert-slides');
+      expect(await slides(page)).toEqual({ local: true });
+      expect(await slides({ sender: {}, senderFrame: top('https://cast.kvbchurch.org/screen/') })).toEqual({ local: false });
+      expect(await slides({ sender: tv.webContents, senderFrame: { url: 'https://cast.kvbchurch.org/screen/', parent: {} } })).toEqual({ local: false });
+      // A phone's upload: the id checked, this computer's sign-in, Cast's own /api.
+      expect(await convertRemote(page, 'not-an-id')).toEqual({ ok: false });
+      expect(await convertRemote({ sender: tv.webContents, senderFrame: top('https://cast.kvbchurch.org/desk/') }, 'cabcdefgh01234567')).toEqual({ ok: false });
+      expect(remote).toEqual([]);
+      expect(await convertRemote(page, 'cabcdefgh01234567')).toEqual({ ok: true });
+      expect(remote).toEqual([{ id: 'cabcdefgh01234567', base: 'https://cast.kvbchurch.org/api', session: 'sess-token' }]);
+      // The TV page may not hand over a file of its own: that is the desk's (trusted) path.
+      expect(await convertSlides(page, new Uint8Array(4), 'a.pptx')).toEqual({ ok: false, reason: 'refused' });
+      expect(desk).toEqual([]);
+      // Cast off: the TV page's ring is refused.
+      display.castOff();
+      expect(await convertRemote(page, 'cabcdefgh01234567')).toEqual({ ok: false });
+      expect(remote.length).toBe(1);
+    } finally { display.stop(); clock.mock.restore(); }
+  });
+
   // Owner 2026-11-29: the tray's "Clear the TV and show the code" takes everything off the
   // TV and lets the presenter go, so it asks first; Cancel (the default) changes nothing.
   it('Clear the TV and show the code asks first, and only "Clear the TV" resets the room', async () => {
