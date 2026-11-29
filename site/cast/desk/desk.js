@@ -27,6 +27,7 @@ import { $, createControls, setText } from '../controls.js';
 import { addressWords, clock, formatCode, monitorsView, presenterUrl } from '../logic.js';
 import { drawQrCode } from '../qr.js';
 import * as R from '../shared/classroomRemote.js';
+import { mountSlides } from './slides/library.js';
 
 // Windows 11 Mica (owner 2026-11-10): KVBC Awana's window has the real material when its
 // bridge says so; then the page margins and the pane go transparent over it. Otherwise
@@ -36,6 +37,8 @@ if (window.awanaCastHost && window.awanaCastHost.material === 'mica') document.d
 const SESSION_RE = /^v1\.\d+\.\d+\.[A-Za-z0-9_-]{20,}$/;
 
 let session = '';
+/** Cast slides (KVBC Awana 12): the Slides place and its editor (slides/library.js). */
+let slides = null;
 let askedAfter401 = false;
 let shownCode = '';
 
@@ -105,6 +108,7 @@ function off(title, words) {
 
 function drawRoom(body) {
   drawTv(body);
+  if (slides) slides.state(body);
   void refreshShot();
   drawHouse(body);
   const code = typeof body.code === 'string' && /^\d{6}$/.test(body.code) ? body.code : '';
@@ -399,6 +403,8 @@ const PLAYING = ['video', 'clip', 'facebook'];
 
 function onKey(e) {
   if (e.defaultPrevented) return;
+  // The slide editor (or a Slides dialog) is open: its keys are its own.
+  if (slides && slides.ownsKeys()) return;
   const t = /** @type {any} */ (e.target);
   if (e.key === 'Escape') {
     if (closeMenus() || (!$('keys-tip').hidden && toggleTip(false)) || closeDrawer()) e.preventDefault();
@@ -632,6 +638,7 @@ async function start() {
   $('btn-copy').addEventListener('click', copyAddress);
   $('house-form').addEventListener('submit', saveHouse);
   wireMonitors();
+  slides = mountSlides({ base, headers: () => (session ? { Authorization: `Bearer ${session}` } : {}), refused: () => { refused(); }, touch: () => ui.touch() });
   wireLayout();
   document.querySelector('.choices').addEventListener('click', onNav);
   document.querySelector('.choices').addEventListener('keydown', onNavKey);

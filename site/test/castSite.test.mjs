@@ -53,11 +53,18 @@ test('the build writes dist-cast with the Cast pages at its root', () => {
   assert.match(build, /include: \['\/api', '\/api\/\*'\], exclude: \[\]/);
   // The desk (owner 2026-11-09): its own copy and policy.
   assert.match(build, /for \(const f of \['index\.html', 'desk\.js'\]\) cpSync\(path\.join\(src, 'desk', f\), path\.join\(out, 'desk', f\)\);/);
+  // Cast slides (KVBC Awana 12): every file of the desk's Slides place and editor is copied,
+  // and the build fails without each one.
+  const deskSlides = readdirSync(path.join(SITE, 'cast', 'desk', 'slides')).sort();
+  const listed = JSON.parse(build.match(/const DESK_SLIDES_FILES = (\[[^\]]*\]);/)[1].replace(/'/g, '"')).sort();
+  assert.deepEqual(listed, deskSlides, 'DESK_SLIDES_FILES names every file in site/cast/desk/slides/');
+  assert.match(build, /for \(const f of DESK_SLIDES_FILES\) cpSync\(path\.join\(src, 'desk', 'slides', f\), path\.join\(out, 'desk', 'slides', f\)\);/);
+  assert.match(build, /\.\.\.DESK_SLIDES_FILES\.map\(\(f\) => `desk\/slides\/\$\{f\}`\)/);
   assert.match(build, /'\/desk\/\*',\n(?:  '.*',\n)*  `  Content-Security-Policy: \$\{CAST_DESK_CSP\}`,/);
 });
 
 test('a built Cast site: the pages at / and /screen/, nothing of the main site', { skip: !built && 'site/dist-cast is not built' }, () => {
-  for (const f of ['index.html', 'app.js', 'controls.js', 'logic.js', 'preview.js', 'qr.js', 'desk/index.html', 'desk/desk.js', 'shared/classroomRemote.js', 'shared/screenShare.js', 'shared/castSlides.js', 'slides/render.js', 'slides/slides.css', 'slides/demo.html', 'slides/demo.js', 'slides/sample-deck.json', 'screen/index.html', 'screen/screen.js', 'church/church.css', 'church/kvbc-logo.png', 'church/fonts/Jost-Variable.ttf', 'bible/reference.js', 'bible/kjv/index.json', 'bible/kjv/43-john.json', 'robots.txt']) {
+  for (const f of ['index.html', 'app.js', 'controls.js', 'logic.js', 'preview.js', 'qr.js', 'desk/index.html', 'desk/desk.js', 'desk/slides/library.js', 'desk/slides/editor.js', 'desk/slides/inspector.js', 'desk/slides/dialogs.js', 'desk/slides/import.js', 'desk/slides/api.js', 'desk/slides/logic.js', 'desk/slides/draw.js', 'desk/slides/ui.js', 'desk/slides/editor.css', 'shared/classroomRemote.js', 'shared/screenShare.js', 'shared/castSlides.js', 'slides/render.js', 'slides/slides.css', 'slides/demo.html', 'slides/demo.js', 'slides/sample-deck.json', 'screen/index.html', 'screen/screen.js', 'church/church.css', 'church/kvbc-logo.png', 'church/fonts/Jost-Variable.ttf', 'bible/reference.js', 'bible/kjv/index.json', 'bible/kjv/43-john.json', 'robots.txt']) {
     assert.ok(existsSync(path.join(DIST, f)), f);
   }
   // Cast slides (KVBC Awana 12): the deck cleaner and the one renderer, byte for byte.
