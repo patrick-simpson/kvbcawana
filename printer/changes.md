@@ -1,4 +1,15 @@
-﻿## [11.8.0] - 2026-11-29
+﻿## [11.9.0] - 2026-11-29
+**The check-in page is the church's own.** "Open Check-in Page" in the taskbar menu, and the page the app opens at start-up and after setup, are now awana.kvbchurch.org/checkin. Computers that still had TwoTimTwo's check-in page saved move over by themselves; any other address is left alone.
+
+**"Clear the TV and show the code" asks first.** The Cast menu item that was called "Show Cast code" takes everything off the TV and disconnects the presenter, so it now has that name and asks in Windows' own box: "Take everything off the TV and disconnect the presenter?" (Clear the TV / Cancel).
+
+**Quit asks first on a check-in computer.** On a computer that prints labels, Quit now says "Labels will stop printing until the app is opened again" and waits for Quit or Cancel. Display-only computers quit as before.
+
+**The status window says SIGNED OUT when labels can't arrive.** When this computer is signed out of cloud printing, the printer chip reads SIGNED OUT with "Labels won't print. Sign in again from the tray: App → Set up this computer…", instead of ONLINE.
+
+**Why:** an interface review on 2026-11-29. Since 10.0.0 a check-in on TwoTimTwo's page prints no label, a menu item named for showing the code was clearing the TV, one click on Quit stopped labels for the night, and the status window said ONLINE when no labels could come.
+
+## [11.8.0] - 2026-11-29
 **"Turn Cast off?" before the Cast control window closes.** Clicking the X on the "KVBC Awana – Cast control" window now asks first, in Windows' own box: "Turn Cast off?" with **Turn Cast off** and **Keep Cast on**. Keep Cast on (also the Esc key, and the button that is ready by default) leaves everything as it was. Only a person closing the window is asked; the app closing it itself never asks.
 
 **Why:** the owner asked for an "are you sure" prompt, since closing that window now turns Cast off (11.7.1).
