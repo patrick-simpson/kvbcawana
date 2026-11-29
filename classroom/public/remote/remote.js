@@ -11,7 +11,7 @@
      here; a picture or PDF is uploaded in parts or copied by the Worker from
      a link (worker/src/routes.md 10.13).
    - A press is ONE request, POST /v1/classroom/remote; the classroom TV
-     sweeps it on and keeps it until someone presses Back to schedule.
+     sweeps it on and keeps it until someone presses Take it off the TV.
    - Polls GET /v1/classroom/remote/state every 1.5 s while visible (which
      also tells the TV to report what it shows). Everything the Worker returns
      is cleaned with the same rules it applies (src/shared/classroomRemote.js).

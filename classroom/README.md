@@ -36,7 +36,7 @@ Lift a pen from the SMART Board's tray while the Cubbies card, Sparks Large Grou
 
 On a phone: **awana.kvbchurch.org/classroom/remote/** (also on awana.kvbchurch.org/links). Sign in with the church passphrase.
 
-- Tap a button and it sweeps onto the classroom TV, full screen. It stays until someone taps **Back to schedule** (even through the black gaps). A video goes back by itself when it finishes.
+- Tap a button and it sweeps onto the classroom TV, full screen. It stays until someone taps **Take it off the TV** (even through the black gaps). A video goes back by itself when it finishes.
 - **Videos:** Pause/Play, Back 10s, Skip 10s, Volume − / +, Mute. YouTube may show its own ads now and then.
 - **PDFs:** Back / Next page.
 - **Edit buttons:** up to 4 YouTube videos (paste the link) and 8 more buttons: a picture or PDF (choose a file from the phone, up to 20 MB, or paste a link; a Google Drive share link works if it is shared with "Anyone with the link"), or text (a heading and the words, on the handbook page or the black board). Every leader's remote shows the same buttons.
