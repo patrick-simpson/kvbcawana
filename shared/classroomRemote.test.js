@@ -172,6 +172,20 @@ describe('a Cast slide (KVBC Awana 12): one slide of a deck the lobby computer k
     expect(R.CLASSROOM_PLAYABLE_KINDS).not.toContain('slide');
     expect(R.sanitizeButtons({ videos: [], items: [sl(), { id: 'btext00001', kind: 'text', text: 'Hi' }] }).items.map((i) => i.kind)).toEqual(['text']);
   });
+
+  it('the TV reports which deck and slide it drew, and `gone` when it could not find them', () => {
+    const now = { view: 'slide', button: 'bslide00001', title: 'Welcome', deck: 'dabcdefghij12', slide: 'sabcdefghij34' };
+    expect(R.sanitizeClassroomNow(now)).toEqual(now);
+    expect(R.sanitizeClassroomNow({ ...now, gone: true })).toEqual({ ...now, gone: true });
+    expect(R.sanitizeClassroomNow({ ...now, gone: 'yes' })).toEqual(now);
+    expect(R.sanitizeClassroomNow({ ...now, rev: 7 })).toEqual({ ...now, rev: 7 });
+    for (const rev of [0, -1, 1.5, '7']) expect(R.sanitizeClassroomNow({ ...now, rev })).toEqual(now);
+    expect(R.sanitizeClassroomNow({ ...now, rev: 7, gone: true })).toEqual({ ...now, gone: true });
+    // Both ids or neither; never on another view.
+    expect(R.sanitizeClassroomNow({ ...now, deck: 'd12', gone: true })).toEqual({ view: 'slide', button: 'bslide00001', title: 'Welcome' });
+    expect(R.sanitizeClassroomNow({ ...now, slide: undefined })).toEqual({ view: 'slide', button: 'bslide00001', title: 'Welcome' });
+    expect(R.sanitizeClassroomNow({ ...now, view: 'pdf' })).toEqual({ view: 'pdf', button: 'bslide00001', title: 'Welcome' });
+  });
 });
 
 describe('Scripture by reference (Cast and the Sparks remote): a reference, a version and its pages', () => {

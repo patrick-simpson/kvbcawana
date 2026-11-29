@@ -659,6 +659,15 @@ export function sanitizeClassroomNow(v) {
   }
   if (CLASSROOM_LOOKS.includes(v.preview)) out.preview = v.preview;
   if (v.board === true) out.board = true;
+  // A Cast slide (KVBC Awana 12): which deck and slide the TV drew (and the deck's rev), or
+  // `gone` when it could not (deleted: the TV shows the house slide instead).
+  if (v.view === 'slide' && typeof v.deck === 'string' && DECK_ID_RE.test(v.deck) && typeof v.slide === 'string' && SLIDE_ID_RE.test(v.slide)) {
+    out.deck = v.deck;
+    out.slide = v.slide;
+    if (v.gone === true) out.gone = true;
+    // The deck's rev it drew, so a preview reads the deck again after an edit.
+    else if (Number.isInteger(v.rev) && v.rev >= 1) out.rev = Math.min(v.rev, 1e9);
+  }
   return out;
 }
 

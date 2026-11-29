@@ -684,7 +684,8 @@ export class Cast {
     if (r.n >= CAST_POINTER_PER_MIN) return fail('The pointer rests for a moment. Lift your finger and try again shortly.', 429, { reason: 'too-many', retryAfterMs: 60 * 1000 - (t - r.since) });
     const stage = await this.engine.stage();
     const shown = stage.show?.button;
-    if (!shown || shown.kind !== 'pdf' || stage.black) return fail('The pointer works while slides are on the TV.', 409, { reason: 'not-slides' });
+    // Slides: a PDF's pages, or a Cast slide (KVBC Awana 12, drawn by the TV itself).
+    if (!shown || (shown.kind !== 'pdf' && shown.kind !== 'slide') || stage.black) return fail('The pointer works while slides are on the TV.', 409, { reason: 'not-slides' });
     r.n += 1;
     this.ring({ what: 'cast', pointer: { ...p, button: shown.id } });
     return json({ ok: true });
