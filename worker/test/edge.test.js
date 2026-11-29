@@ -5,6 +5,7 @@ import worker, { BODY_CAPS, bodyCapFor } from '../src/index.js';
 import { readLimited as readCapped } from '../src/classroom.js';
 import { BODY_MAX } from '../src/sync.js';
 import { CAST_NOTES_MAX_BYTES, CLASSROOM_CLIP_PART_BYTES, CLASSROOM_FILE_MAX_BYTES } from '../../shared/classroomRemote.js';
+import { PLAN_BODY_MAX } from '../src/castplan.js';
 import { IMPORT_BODY_MAX, ROWS_BODY_MAX } from '../src/history.js';
 
 /** A stand-in Durable Object namespace that records what reached it. */
@@ -54,7 +55,11 @@ describe('the edge body caps', () => {
     expect(bodyCapFor('PUT', '/v1/cast/convert/cabc/2')).toBe(BODY_MAX);
     expect(bodyCapFor('POST', '/v1/login')).toBe(BODY_MAX);
     expect(bodyCapFor('POST', '/v1/cast/files/fabc/3')).toBe(BODY_MAX);
-    expect(BODY_CAPS.length).toBe(5);
+    // Cast's plan (KVBC Awana 12): the whole plan in one edit, the phone's and the desk's.
+    expect(bodyCapFor('PUT', '/v1/cast/plan')).toBe(PLAN_BODY_MAX);
+    expect(bodyCapFor('PUT', '/v1/cast/desk/plan')).toBe(PLAN_BODY_MAX);
+    expect(bodyCapFor('POST', '/v1/cast/plan/show')).toBe(BODY_MAX);
+    expect(BODY_CAPS.length).toBe(6);
   });
 
   it('lets a video clip part (960 KiB) through to the object', async () => {

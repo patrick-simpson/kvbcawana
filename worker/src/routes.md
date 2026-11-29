@@ -1781,9 +1781,11 @@ tap Pass the remote); rotating the code, `leave` (the passer's own), `kick`, `re
 | `POST /v1/cast/leave` | public + token | `{takeDown?: true}` | `{ok}`: this presenter's token is dropped (the room is free); `takeDown` puts the TV back to its code first (the page's "Display code") |
 | `POST /v1/cast/pass` | public + token | `{}` or `{cancel: true}` | `{ok, code, ttlMs, expiresAt}`: PASS THE REMOTE (below), a one-time six-digit pass code (never the TV's code), good for `CAST_PASS_TTL_MS` 2 min, one at a time (a new one replaces it; `cancel` takes it back: `{ok}`); 429 `too-many` past `PASSES_PER_HOUR` 20 a token |
 | `GET /v1/cast/youtube?q=` | public + token | | `{ok, results: [{youtube, title, channel, seconds}]}` (at most 8; YouTube Data API with secret `YOUTUBE_API_KEY`, safe search strict, embeddable only; kept 10 min; `YOUTUBE_PER_HOUR` 60); 503 `not-configured`, 502 `youtube`, 429 `too-many` |
-| `GET /v1/cast/state` | public + token | | as `GET /v1/classroom/remote/state` (reading it is watching) plus `lineup` (the line-up, below) |
-| `PUT /v1/cast/lineup` | public + token | `{baseRev, entries: [{id, item}]}` (the whole list, in order) | `{ok, lineup}`; 409 `stale` with `lineup` as it is now; 400 `full` (more than `CAST_LINEUP_MAX` 12, or `CAST_LINEUP_CHARS_MAX`), `entry`, `file-missing`; 429 (the press pace) |
-| `POST /v1/cast/lineup/show` | public + token | `{id, page?}` or `{next: true}` (`page`: slides only, the slide to start at) | as `POST /v1/cast/press` `item` (`button`, `rev`, `screenOnline`) plus `lineup`; 404 `no-entry`; 409 `end` / `empty` |
+| `GET /v1/cast/state` | public + token | | as `GET /v1/classroom/remote/state` (reading it is watching) plus `plan` (the plan, below) and `lineup` (the plan as one flat list, for a page from before 12.0) |
+| `PUT /v1/cast/plan` | public + token | `{baseRev, sections: [{id, title, folded?, entries: [{id, item}]}]}` (the whole plan, in order) | `{ok, plan}`; 409 `stale` with `plan` as it is now; 400 `full` (more than `CAST_PLAN_SECTIONS_MAX` 30 sections, `CAST_PLAN_ENTRIES_MAX` 300 entries in all, or `CAST_PLAN_CHARS_MAX` 768 KiB of items), `esv`, `entry`, `file-missing`; 429 (the press pace). Its own edge cap and body read, `PLAN_BODY_MAX` 1.5 MiB |
+| `POST /v1/cast/plan/show` | public + token | `{id, page?}`, `{next: true}` or `{prev: true}` (`page`: slides only, the slide to start at) | as `POST /v1/cast/press` `item` (`button`, `rev`, `screenOnline`) plus `plan`; 404 `no-entry` (with `plan`); 409 `end` / `start` / `empty` |
+| `PUT /v1/cast/lineup` | public + token | `{baseRev, entries: [{id, item}]}` (the old whole list; kept for one release) | `{ok, lineup}` while the plan is ONE section of at most `CAST_LINEUP_MAX` 12 entries (the list becomes its entries); else 409 `plan` (no list, so an old page says why and stops); 409 `stale` with `lineup`; 400 `full`, `entry`, `esv`, `file-missing` |
+| `POST /v1/cast/lineup/show` | public + token | `{id, page?}` or `{next: true}` (kept for one release) | as `POST /v1/cast/plan/show`, answering `lineup` (the flat list) instead of `plan` |
 | `POST /v1/cast/press` | public + token | as `POST /v1/classroom/remote`; `item {item}` puts a video, text, picture or PDF up directly (its file a finished file of this room, else 400 `file-missing`), `screen {title?}` puts a shared screen up, `black {on: true\|false}` makes the TV black over whatever is up or shows it again (Black, below); an `item` may also be a countdown `{kind: 'timer', seconds, title?}`, the clock `{kind: 'clock'}` or Scripture `{kind: 'scripture', ref, pages}` (below) | as 10.13 plus `button` (the new stage button's id) for `item`/`screen`; `black` that changes nothing answers `{ok, already: true, rev}` |
 | `POST /v1/cast/pointer` | public + token | `{x, y, on}` (fractions of the slide, 0 to 1, clamped; `on` false = the finger lifted) | `{ok}`: THE POINTER (below), rung straight on as `changed {what: 'cast', pointer: {x, y, on, button}}` and never stored; 400 `pointer`; 409 `not-slides` (no slides up, or the TV black); 429 `too-many` past `CAST_POINTER_PER_MIN` 300 a minute from one caller |
 | `POST /v1/cast/files`, `PUT /v1/cast/files/:id/:n`, `POST /v1/cast/files/:id/done` | public + token | as 10.13 (a `{url}` copy too: a Google Slides/Docs link is copied as its PDF export) | as 10.13. The room holds at most `CAST_FILES_MAX` 12 files and `CAST_BYTES_MAX` 240 MB (one clip + two 20 MB files, unfinished uploads counted); a new one past either first deletes the room's dropped uploads (unfinished, no part for `CAST_UPLOAD_QUIET_MS` 3 min) and then its oldest finished files, never one on the TV, else 413 `room-full`. 429 `too-many`: past `CAST_FILES_PER_HOUR` 30 starts per token an hour, or the room's `CAST_UPLOAD_BYTES_PER_HOUR` 300 MB (whoever sends; a new token does not reset it). A `{url}` copy while another is still running in the room: 429 `busy`. Rates are memory only |
@@ -1817,13 +1819,14 @@ screen-share signal or ICE routes (it is the TV's own computer).
 
 | Route | Auth | Request | Answer |
 | --- | --- | --- | --- |
-| `GET /v1/cast/desk/state` | session | | as `GET /v1/cast/state` (reading it is watching) plus `code` (always, whether or not the TV shows it), `presenter` (a phone is connected and not idle), `house {line}` (the house slide's line, so the desk's field fills itself) and `lineup` |
+| `GET /v1/cast/desk/state` | session | | as `GET /v1/cast/state` (reading it is watching) plus `code` (always, whether or not the TV shows it), `presenter` (a phone is connected and not idle), `house {line}` (the house slide's line, so the desk's field fills itself), `plan` and `lineup` |
 | `GET /v1/cast/desk/house` | session | | `{ok, house: {line, savedAt}}` (`''` and `null` when never set) |
 | `PUT /v1/cast/desk/house` | session | `{line}` (a string; cleaned to ONE line of at most `CAST_HOUSE_LINE_MAX` 60 with the shared `oneLine`; `''` = the logo alone) | `{ok, house: {line, savedAt}}`; rings `changed {what: 'cast', rev, house: true}` so the TV reads it at once; 400 `line` when it is not a string |
 | `POST /v1/cast/desk/reveal` | session | `{}` | `{ok}`: the TV shows its code for `REVEAL_MS` (`revealAt`); nobody is let go, nothing taken down |
 | `POST /v1/cast/desk/press` | session | as `POST /v1/cast/press` | as `POST /v1/cast/press` (Back takes down what is up) |
 | `POST /v1/cast/desk/pointer` | session | as `POST /v1/cast/pointer` | as `POST /v1/cast/pointer` (its own allowance) |
-| `PUT /v1/cast/desk/lineup`, `POST /v1/cast/desk/lineup/show` | session | as the presenter's | as the presenter's (ONE line-up for the room: the desk and the phone edit the same list) |
+| `PUT /v1/cast/desk/plan`, `POST /v1/cast/desk/plan/show` | session | as the presenter's | as the presenter's (ONE plan for the room: the desk and the phone edit the same plan) |
+| `PUT /v1/cast/desk/lineup`, `POST /v1/cast/desk/lineup/show` | session | as the presenter's | as the presenter's (kept for one release, mapped onto the plan) |
 | `GET /v1/cast/desk/youtube?q=` | session | | as `GET /v1/cast/youtube` |
 | `POST /v1/cast/desk/files`, `PUT /v1/cast/desk/files/:id/:n`, `POST /v1/cast/desk/files/:id/done`, `GET /v1/cast/desk/files/:id` | session | as the presenter's | as the presenter's (the same room, caps and rates; the caller `DESK`) |
 | `POST /v1/cast/desk/convert`, `PUT /v1/cast/desk/convert/:id/:n`, `POST /v1/cast/desk/convert/:id/start`, `GET /v1/cast/desk/convert/:id` | session | as the presenter's | as the presenter's |
@@ -1894,6 +1897,35 @@ ordinary whole-list edit. An `item` press of ranged slides opens at `from`; an `
 entry's slides). The `page` press holds a ranged deck to [`from` || 1, min(`to` || pages, pages)]. The
 classroom room never sends a range or a `page`, so its slides open at 1 as before. Tests
 `worker/test/cast.test.js` ("Cast: the line-up"), `shared/classroomRemote.test.js`,
+`site/test/cast.test.mjs`.
+
+The plan (KVBC Awana 12, owner 2026-11-29: the line-up becomes the evening's plan, "a plan with
+sections", every slide its own item; docs/CAST-SLIDES-FORMAT.md section 5). It REPLACES the line-up's
+storage: `cast:plan {rev, savedAt, on, button, parts}` + `cast:planpart:<n>` (the sections' JSON in
+pieces of `PLAN_PART_CHARS` 32 Ki characters, all written in ONE put with the head; stale parts deleted
+after; `worker/src/castplan.js PlanStore`, in memory like `doc.js`, so the rev check and the change are
+one synchronous step). The plan as read: `{rev, savedAt, sections: [{id, title (<= 60, "Section" when
+empty), folded?, entries: [{id, item}]}], on, button}`, always at least one section (shared
+`sanitizePlan`; an edit through `cleanPlanSections`, all or nothing; entries through
+`sanitizeLineupEntry`, so an entry's item is what an `item` press takes, a `slide` item included:
+`{id, kind: 'slide', deck, slide, title}`, Cast only). Limits: `CAST_PLAN_SECTIONS_MAX` 30 sections,
+`CAST_PLAN_ENTRIES_MAX` 300 entries in all, `CAST_PLAN_CHARS_MAX` 768 KiB of items, ESV verses as the
+line-up's. An id is used once in the whole plan. An edit is the WHOLE plan with its rev (add, move within
+or across sections, fold, rename, add or delete a section are the page's new plan); a 409 hands it back
+and the page makes its change again once. `on` follows its entry across sections; removing it hands `on`
+to the nearest entry before it in the old order. `show {next: true}` walks EVERY section in order,
+folded ones too (folding is only how a section is drawn); `show {prev: true}` walks back; `show {id,
+page?}` as before. Cleared with the room's files (open, close, reset), like the line-up. MIGRATION: a room
+whose storage still has `cast:lineup` reads it, on the plan's first load, as ONE section `bplansection1`
+titled "Plan" (shared `planFromLineup`: entries, `on`, `button` and rev kept); the old key is deleted on
+the plan's first save. OLDER PAGES (one release): every state answer still carries `lineup` = the plan
+as one flat list (shared `lineupFromPlan`, through `sanitizeLineup`, so an old page shows the first 12);
+`lineup/show` (+ desk twin) runs the plan's own show and answers `lineup`, so Show now and Next work;
+`PUT /v1/cast/lineup` (+ desk twin) is taken only while the plan is one section of at most 12 entries
+(the old list replaces its entries: exactly the migrated case), else 409 `plan` "The line-up is now the
+plan, with sections. Reload this page to change it." with NO list (an old page retries only on a 409
+that carries one). Remove the line-up routes and `lineup` in the release after. Tests
+`worker/test/cast.test.js` ("Cast: the plan"), `test/edge.test.js`, `shared/classroomRemote.test.js`,
 `site/test/cast.test.mjs`.
 
 A countdown and the clock (owner 2026-11-11: "All of those sound fantastic. Let's build them"):

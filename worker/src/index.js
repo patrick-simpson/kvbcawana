@@ -6,6 +6,7 @@
 import { BODY_MAX, SyncCore, json } from './sync.js';
 import { isScreenId } from '../../lobby/src/lib/syncSpecs.js';
 import { CAST_NOTES_MAX_BYTES, CLASSROOM_CLIP_PART_BYTES, CLASSROOM_FILE_MAX_BYTES } from '../../shared/classroomRemote.js';
+import { PLAN_BODY_MAX } from './castplan.js';
 import { IMPORT_BODY_MAX, ROWS_BODY_MAX } from './history.js';
 import { readLimited } from './classroom.js';
 
@@ -48,6 +49,8 @@ export const BODY_CAPS = [
   // The sealed speaker notes (cast.js), the job's and the lobby computer's: at most
   // CAST_NOTES_MAX_BYTES, over the default cap.
   { method: 'PUT', path: /^\/v1\/cast\/(screen\/)?convert\/[^/]+\/notes$/, max: CAST_NOTES_MAX_BYTES },
+  // Cast's plan (KVBC Awana 12): the whole plan in one edit (castplan.js PLAN_BODY_MAX).
+  { method: 'PUT', path: /^\/v1\/cast\/(desk\/)?plan$/, max: PLAN_BODY_MAX },
   { method: 'POST', path: /^\/v1\/history\/rows$/, max: ROWS_BODY_MAX },
   { method: 'POST', path: /^\/v1\/history\/import$/, max: IMPORT_BODY_MAX },
 ];

@@ -916,7 +916,7 @@ export class SyncCore {
       if (!this.stations.get(stationId)) return fail('That station is not registered.', 403, { reason: 'unknown-station' });
       await this.stations.touch(stationId);
     }
-    return route.handler({ core: this, request, url, params, ip, stationId, body: () => this.body(request) });
+    return route.handler({ core: this, request, url, params, ip, stationId, body: (max) => this.body(request, max) });
   }
 
   /**
@@ -1020,14 +1020,14 @@ export class SyncCore {
   }
 
   /** @param {Request} request */
-  async body(request) {
+  async body(request, max = BODY_MAX) {
     // Bytes, not UTF-16 units: a body of CJK or emoji was measured at half
     // its size. The Content-Length check in index.js stops a long body from
     // being buffered at all; this is the backstop for one that lied.
     const declared = Number(request.headers.get('content-length'));
-    if (Number.isFinite(declared) && declared > BODY_MAX) throw new BadRequest('That is too big to save.');
+    if (Number.isFinite(declared) && declared > max) throw new BadRequest('That is too big to save.');
     const text = await request.text();
-    if (new TextEncoder().encode(text).length > BODY_MAX) throw new BadRequest('That is too big to save.');
+    if (new TextEncoder().encode(text).length > max) throw new BadRequest('That is too big to save.');
     try {
       const parsed = JSON.parse(text || '{}');
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('shape');

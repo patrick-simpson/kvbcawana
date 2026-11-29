@@ -113,19 +113,17 @@
 // a presenter, with an allowance of its own.
 
 import { Classroom, linkCopyBusy, newId } from './classroom.js';
-import { Doc } from './doc.js';
+import { PLAN_BODY_MAX, PlanStore } from './castplan.js';
 import { takeToken } from './journeyRemote.js';
 import { netOf } from './netof.js';
 import { fail, json } from './http.js';
 import {
   CAST_LINEUP_CHARS_MAX, CAST_LINEUP_MAX, ESV_SAVED_VERSES_MAX, CAST_NOTES_MAX_BYTES, CAST_PASS_TTL_MS, CAST_POINTER_PER_MIN, CLASSROOM_CLIP_MAX_BYTES, CLASSROOM_FILE_MAX_BYTES, CLASSROOM_FILE_TYPES,
-  cleanLineupEntries, fileLimits, filesOf, isClipType, sanitizeHouse, sanitizeLineup, sanitizePointer,
+  CAST_PLAN_CHARS_MAX, CAST_PLAN_ENTRIES_MAX, CAST_PLAN_SECTIONS_MAX,
+  cleanLineupEntries, cleanPlanSections, fileLimits, filesOf, isClipType, lineupFromPlan, planEntries, sanitizeHouse, sanitizePlan, sanitizePointer,
 } from '../../shared/classroomRemote.js';
 
 const ROOM_KEY = 'cast:room';
-/** The line-up: the room's, cleared with its files. */
-const LINEUP_KEY = 'cast:lineup';
-const freshLineup = () => ({ rev: 0, savedAt: null, entries: [], on: null, button: null });
 /** The house slide's line: church-wide, kept across rooms. */
 const HOUSE_KEY = 'cast:house';
 
@@ -257,9 +255,9 @@ export class Cast {
     this.rates = new Map();
     /** Bytes the room took this hour, whoever sent them. */
     this.roomBytes = { n: 0, since: 0 };
-    /** The line-up (one document: an edit's rev check is one synchronous step). */
-    this.lineup = new Doc(storage, LINEUP_KEY, freshLineup);
-    /** Line-up edits per caller (the press bucket's pace), memory only. @type {Map<string, any>} */
+    /** The plan (KVBC Awana 12; was the line-up): one document in parts, an edit's rev check one synchronous step (castplan.js). */
+    this.plan = new PlanStore(storage);
+    /** Plan edits per caller (the press bucket's pace), memory only. @type {Map<string, any>} */
     this.lineupBuckets = new Map();
     /** Pointer moves per caller this minute, memory only. @type {Map<string, { since: number, n: number }>} */
     this.pointers = new Map();
@@ -310,8 +308,8 @@ export class Cast {
   async makeRoom(bytes) {
     const metas = [...(await this.storage.list({ prefix: 'castmeta:' })).values()].filter((m) => m?.id);
     const shown = (await this.engine.stage()).show?.button?.file || null;
-    // The line-up's files were loaded to be shown later: never taken to make room.
-    const queued = await this.lineupFiles();
+    // The plan's files were loaded to be shown later: never taken to make room.
+    const queued = await this.planFiles();
     const t = this.now();
     let count = metas.length;
     let used = metas.reduce((n, m) => n + (Number(m.bytes) || 0), 0);
@@ -383,7 +381,7 @@ export class Cast {
     for (const [, conv] of convs) if (conv?.id) await this.dropConvert(conv, true);
     this.converts = { n: 0, since: 0 };
     this.roomBytes = { n: 0, since: 0 };
-    await this.lineup.drop();
+    await this.plan.drop();
     const stage = await this.engine.stage();
     if (stage.show || stage.preview || stage.black) await this.engine.saveStage({ ...stage, show: null, preview: null, cmds: [], black: false });
   }
@@ -558,111 +556,176 @@ export class Cast {
     return json({ ok: true, disconnected: had > 0 });
   }
 
-  /* ── The line-up (owner 2026-11-11: "Load several things before the event (a video,
-     the slides, a picture) and tap through them in order") ── */
+  /* ── The plan (KVBC Awana 12, owner 2026-11-29: "a plan with sections", every slide its own
+     item; it was the line-up, owner 2026-11-11: "Load several things before the event (a
+     video, the slides, a picture) and tap through them in order") ── */
 
-  /** The line-up as the pages read it. */
-  async lineupNow() {
-    await this.lineup.load();
-    return sanitizeLineup(this.lineup.data);
+  /** The plan as the pages read it. */
+  async planNow() {
+    await this.plan.load();
+    return sanitizePlan(this.plan.data);
   }
 
-  /** Every file the line-up names (kept by makeRoom). */
-  async lineupFiles() {
-    const { entries } = await this.lineupNow();
-    return filesOf({ items: entries.map((e) => e.item) });
+  /** Every file the plan names (kept by makeRoom). */
+  async planFiles() {
+    return filesOf({ items: planEntries(await this.planNow()).map((e) => e.item) });
   }
 
   /**
-   * GET /v1/cast/state (the presenter): the engine's state plus the line-up, so the
-   * page's 2 s read carries it (no request of its own).
+   * GET /v1/cast/state (the presenter): the engine's state plus the plan, so the page's 2 s
+   * read carries it (no request of its own). `lineup` = the plan as one flat list, for a
+   * phone page from before 12.0 (one release).
    */
   async state() {
     const body = await (await this.engine.remoteState()).json();
-    return json({ ...body, lineup: await this.lineupNow() });
+    const plan = await this.planNow();
+    return json({ ...body, plan, lineup: lineupFromPlan(plan) });
   }
 
-  /**
-   * PUT /v1/cast/lineup {baseRev, entries} (a presenter or the desk): the whole list, in
-   * order (an add, a move or a remove is the page's new list). Every file an entry names
-   * must be a finished file of the room. The rev check and the write are one synchronous
-   * step (a second edit from an older copy is 409 `stale`, with the list as it is now).
-   * `on` (where Next goes on from) follows its entry; when that entry was removed, the
-   * nearest one before it that is still there takes its place. Nothing is rung: only the
-   * control pages read the line-up, on their own 2 s read.
-   * @param {string} who @param {any} body
-   */
-  async putLineup(who, body) {
-    const t = this.now();
-    const taken = takeToken(this.lineupBuckets.get(who), t);
+  /** One more plan edit for this caller, or the 429 that says to wait. @param {string} who */
+  planPace(who) {
+    const taken = takeToken(this.lineupBuckets.get(who), this.now());
     this.lineupBuckets.delete(who);
     this.lineupBuckets.set(who, taken.bucket);
     while (this.lineupBuckets.size > 64) this.lineupBuckets.delete(/** @type {string} */ (this.lineupBuckets.keys().next().value));
-    if (!taken.ok) return fail('Too many changes at once. Wait a moment.', 429, { retryAfterMs: taken.retryMs });
-    const { entries, problem } = cleanLineupEntries(body?.entries);
-    if (problem === 'full') return fail(`The line-up holds ${CAST_LINEUP_MAX} things at most. Remove one first.`, 400, { reason: 'full', max: CAST_LINEUP_MAX, chars: CAST_LINEUP_CHARS_MAX });
-    // Crossway keeps ESV text short (https://api.esv.org/#copyright): ESV_SAVED_VERSES_MAX in the line-up.
-    if (problem === 'esv') return fail(`The line-up can keep ${ESV_SAVED_VERSES_MAX} ESV verses at most (Crossway's limit). Remove an ESV passage, or use the KJV.`, 400, { reason: 'esv' });
-    if (problem) return fail('That line-up could not be read. Reload the page and try again.', 400, { reason: 'entry' });
-    if (!Number.isInteger(body?.baseRev)) return fail('That line-up could not be read. Reload the page and try again.', 400, { reason: 'entry' });
+    return taken.ok ? null : fail('Too many changes at once. Wait a moment.', 429, { retryAfterMs: taken.retryMs });
+  }
+
+  /** A refusal when a file an entry names is not a finished file of the room. @param {{ item: any }[]} entries */
+  async planFilesMissing(entries) {
     for (const f of filesOf({ items: entries.map((e) => e.item) })) {
       const meta = await this.storage.get(`castmeta:${f}`);
       if (!meta?.done) return fail('A picture, video or PDF in it is still uploading, or was removed. Add it again.', 400, { reason: 'file-missing' });
     }
-    await this.lineup.load();
-    // From here to the assignment: no await (the check and the write are one step).
-    const doc = this.lineup.data;
-    if (body.baseRev !== doc.rev) return fail('The line-up was just changed somewhere else. It has been reloaded.', 409, { reason: 'stale', lineup: sanitizeLineup(doc) });
-    const ids = new Set(entries.map((e) => e.id));
-    let on = null;
-    if (doc.on && ids.has(doc.on)) on = doc.on;
-    else if (doc.on) {
-      const old = (doc.entries || []).map((/** @type {any} */ e) => e.id);
-      for (let i = old.indexOf(doc.on) - 1; i >= 0 && !on; i -= 1) if (ids.has(old[i])) on = old[i];
-    }
-    this.lineup.data = { rev: doc.rev + 1, savedAt: new Date(t).toISOString(), entries, on, button: on && on === doc.on ? doc.button : null };
-    await this.lineup.save();
-    return json({ ok: true, lineup: sanitizeLineup(this.lineup.data) });
+    return null;
   }
 
   /**
-   * POST /v1/cast/lineup/show {id, page?} | {next: true} (a presenter or the desk): one entry up
-   * as an ORDINARY item press (the press bucket, Black and Back exactly as for any item; a
-   * countdown counts from now). `next` = the entry after the one shown last (the first
-   * when none); past the last: 409 `end`. Which entry is claimed in one synchronous step,
-   * so two quick Nexts put up two entries, never one twice; a press that is refused hands
-   * the mark back. `page` (slides only, owner 2026-11-29) puts a deck up at that slide,
-   * held inside the entry's range.
+   * The plan with new sections, in the one synchronous step after the rev check: `on` (where
+   * Next goes on from) follows its entry wherever it moved; when that entry was removed, the
+   * nearest one before it (in the old order, across sections) that is still there takes its
+   * place.
+   * @param {any} doc the plan now @param {any[]} sections @param {number} t
+   */
+  planWith(doc, sections, t) {
+    const ids = new Set(planEntries({ sections }).map((e) => e.id));
+    let on = null;
+    if (doc.on && ids.has(doc.on)) on = doc.on;
+    else if (doc.on) {
+      const old = planEntries(doc).map((/** @type {any} */ e) => e.id);
+      for (let i = old.indexOf(doc.on) - 1; i >= 0 && !on; i -= 1) if (ids.has(old[i])) on = old[i];
+    }
+    return { rev: doc.rev + 1, savedAt: new Date(t).toISOString(), sections, on, button: on && on === doc.on ? doc.button : null };
+  }
+
+  /**
+   * PUT /v1/cast/plan {baseRev, sections} (a presenter or the desk): the whole plan, in order
+   * (an add, a move across sections, a fold, a rename or a new section is the page's new
+   * plan). Every file an entry names must be a finished file of the room. The rev check and
+   * the write are one synchronous step (an edit from an older copy is 409 `stale`, with the
+   * plan as it is now). Nothing is rung: only the control pages read the plan, on their own
+   * 2 s read.
    * @param {string} who @param {any} body
    */
-  async lineupShow(who, body) {
-    await this.lineup.load();
-    const doc = this.lineup.data;
-    const entries = doc.entries || [];
+  async putPlan(who, body) {
+    const t = this.now();
+    const slow = this.planPace(who);
+    if (slow) return slow;
+    const { sections, problem } = cleanPlanSections(body?.sections);
+    if (problem === 'full') return fail(`The plan holds ${CAST_PLAN_ENTRIES_MAX} things in ${CAST_PLAN_SECTIONS_MAX} sections at most. Remove some first.`, 400, { reason: 'full', sections: CAST_PLAN_SECTIONS_MAX, entries: CAST_PLAN_ENTRIES_MAX, chars: CAST_PLAN_CHARS_MAX });
+    // Crossway keeps ESV text short (https://api.esv.org/#copyright): ESV_SAVED_VERSES_MAX in the plan.
+    if (problem === 'esv') return fail(`The plan can keep ${ESV_SAVED_VERSES_MAX} ESV verses at most (Crossway's limit). Remove an ESV passage, or use the KJV.`, 400, { reason: 'esv' });
+    if (problem || !Number.isInteger(body?.baseRev)) return fail('That plan could not be read. Reload the page and try again.', 400, { reason: 'entry' });
+    const missing = await this.planFilesMissing(planEntries({ sections }));
+    if (missing) return missing;
+    await this.plan.load();
+    // From here to the assignment: no await (the check and the write are one step).
+    const doc = this.plan.data;
+    if (body.baseRev !== doc.rev) return fail('The plan was just changed somewhere else. It has been reloaded.', 409, { reason: 'stale', plan: sanitizePlan(doc) });
+    this.plan.data = this.planWith(doc, sections, t);
+    await this.plan.save();
+    return json({ ok: true, plan: sanitizePlan(this.plan.data) });
+  }
+
+  /**
+   * PUT /v1/cast/lineup {baseRev, entries} (a page from before 12.0, for one release): the
+   * old whole-list edit, mapped onto the plan's FIRST section, taken only while the plan is
+   * one section the old list could show whole (CAST_LINEUP_MAX); otherwise 409 `plan` (with
+   * no list, so the old page says why and does not try again). The rev is the plan's.
+   * @param {string} who @param {any} body
+   */
+  async putLineup(who, body) {
+    const t = this.now();
+    const slow = this.planPace(who);
+    if (slow) return slow;
+    const { entries, problem } = cleanLineupEntries(body?.entries);
+    if (problem === 'full') return fail(`The line-up holds ${CAST_LINEUP_MAX} things at most. Remove one first.`, 400, { reason: 'full', max: CAST_LINEUP_MAX, chars: CAST_LINEUP_CHARS_MAX });
+    if (problem === 'esv') return fail(`The line-up can keep ${ESV_SAVED_VERSES_MAX} ESV verses at most (Crossway's limit). Remove an ESV passage, or use the KJV.`, 400, { reason: 'esv' });
+    if (problem || !Number.isInteger(body?.baseRev)) return fail('That line-up could not be read. Reload the page and try again.', 400, { reason: 'entry' });
+    const missing = await this.planFilesMissing(entries);
+    if (missing) return missing;
+    await this.plan.load();
+    // From here to the assignment: no await.
+    const doc = this.plan.data;
+    if (doc.sections.length > 1 || doc.sections[0].entries.length > CAST_LINEUP_MAX) return fail('The line-up is now the plan, with sections. Reload this page to change it.', 409, { reason: 'plan' });
+    if (body.baseRev !== doc.rev) return fail('The line-up was just changed somewhere else. It has been reloaded.', 409, { reason: 'stale', lineup: lineupFromPlan(doc) });
+    this.plan.data = this.planWith(doc, [{ ...doc.sections[0], entries }], t);
+    await this.plan.save();
+    return json({ ok: true, lineup: lineupFromPlan(this.plan.data) });
+  }
+
+  /**
+   * One plan entry up as an ORDINARY item press (the press bucket, Black and Back exactly as
+   * for any item; a countdown counts from now). `{next: true}` = the entry after the one shown
+   * last (the first when none), walking EVERY section in order, folded ones too; past the last:
+   * 409 `end`. `{prev: true}` = the one before it; before the first: 409 `start`. `{id}` = that
+   * entry, with `page` (slides only, owner 2026-11-29) putting a deck up at that slide, held
+   * inside the entry's range. Which entry is claimed in one synchronous step, so two quick
+   * Nexts put up two entries, never one twice; a press that is refused hands the mark back.
+   * @param {string} who @param {any} body @param {(plan: any) => Record<string, any>} view what the answer carries
+   */
+  async showEntry(who, body, view) {
+    await this.plan.load();
+    const doc = this.plan.data;
+    const entries = planEntries(doc);
+    const onAt = doc.on ? entries.findIndex((/** @type {any} */ e) => e.id === doc.on) : -1;
     let at;
     if (body?.next === true) {
-      at = doc.on ? entries.findIndex((/** @type {any} */ e) => e.id === doc.on) + 1 : 0;
-      if (at >= entries.length) return fail(entries.length ? 'That was the last thing in the line-up.' : 'The line-up is empty.', 409, { reason: entries.length ? 'end' : 'empty' });
+      at = onAt + 1;
+      if (at >= entries.length) return fail(entries.length ? 'That was the last thing in the plan.' : 'The plan is empty.', 409, { reason: entries.length ? 'end' : 'empty' });
+    } else if (body?.prev === true) {
+      at = onAt - 1;
+      if (onAt < 0 || at < 0) return fail(entries.length ? 'That was the first thing in the plan.' : 'The plan is empty.', 409, { reason: entries.length ? 'start' : 'empty' });
     } else {
       at = typeof body?.id === 'string' ? entries.findIndex((/** @type {any} */ e) => e.id === body.id) : -1;
-      if (at < 0) return fail('That is no longer in the line-up. It has been reloaded.', 404, { reason: 'no-entry', lineup: sanitizeLineup(doc) });
+      if (at < 0) return fail('That is no longer in the plan. It has been reloaded.', 404, { reason: 'no-entry', ...view(sanitizePlan(doc)) });
     }
     const entry = entries[at];
     const before = { on: doc.on || null, button: doc.button || null };
-    this.lineup.data = { ...doc, on: entry.id, button: null };
-    // `page` with `id` (owner 2026-11-29): a deck in the line-up goes up at the slide its
-    // strip was clicked on; the engine holds it to the entry's range.
-    const page = body?.next !== true && Number.isInteger(body?.page) ? { page: body.page } : {};
+    this.plan.data = { ...doc, on: entry.id, button: null };
+    // `page` with `id` (owner 2026-11-29): a deck goes up at the slide its strip was clicked
+    // on; the engine holds it to the entry's range.
+    const page = typeof body?.id === 'string' && Number.isInteger(body?.page) ? { page: body.page } : {};
     const res = await this.engine.press(who, { action: 'item', data: { item: { ...entry.item, id: entry.id }, ...page } });
     const out = await res.clone().json();
-    const cur = this.lineup.data;
+    const cur = this.plan.data;
     if (!res.ok) {
-      if (cur.on === entry.id && !cur.button) this.lineup.data = { ...cur, ...before };
+      if (cur.on === entry.id && !cur.button) this.plan.data = { ...cur, ...before };
       return res;
     }
-    if (cur.on === entry.id) this.lineup.data = { ...cur, button: out.button || null };
-    await this.lineup.save();
-    return json({ ...out, lineup: sanitizeLineup(this.lineup.data) });
+    if (cur.on === entry.id) this.plan.data = { ...cur, button: out.button || null };
+    await this.plan.save();
+    return json({ ...out, ...view(sanitizePlan(this.plan.data)) });
+  }
+
+  /** POST /v1/cast/plan/show {id, page?} | {next: true} | {prev: true} (a presenter or the desk): answers `plan`. @param {string} who @param {any} body */
+  planShow(who, body) {
+    return this.showEntry(who, body, (plan) => ({ plan }));
+  }
+
+  /** POST /v1/cast/lineup/show {id, page?} | {next: true} (a page from before 12.0): answers `lineup`, the flat list. @param {string} who @param {any} body */
+  lineupShow(who, body) {
+    return this.showEntry(who, body?.next === true ? { next: true } : { id: body?.id, page: body?.page }, (plan) => ({ lineup: lineupFromPlan(plan) }));
   }
 
   /**
@@ -746,7 +809,8 @@ export class Cast {
     const room = await this.roomDoc();
     const body = await (await this.engine.remoteState()).json();
     const presenter = this.presenterLive(room, this.now());
-    return json({ ...body, code: room.code, presenter, house: sanitizeHouse(await this.houseDoc()), lineup: await this.lineupNow() });
+    const plan = await this.planNow();
+    return json({ ...body, code: room.code, presenter, house: sanitizeHouse(await this.houseDoc()), plan, lineup: lineupFromPlan(plan) });
   }
 
   /**
@@ -1121,7 +1185,11 @@ export function mountCast(registry, core) {
   registry.add('POST', '/v1/cast/pass', 'public', presenter(async ({ body }, who) => c().makePass(who, await body())));
   registry.add('GET', '/v1/cast/youtube', 'public', presenter(async ({ url }) => c().youtube(url.searchParams.get('q'))));
   registry.add('GET', '/v1/cast/state', 'public', presenter(async () => c().state()));
-  // The line-up (owner 2026-11-11): the whole list as one edit, and one entry up (or Next).
+  // The plan (KVBC Awana 12): the whole plan as one edit, and one entry up (or Next, Back).
+  registry.add('PUT', '/v1/cast/plan', 'public', presenter(async ({ body }, who) => c().putPlan(who, await body(PLAN_BODY_MAX))));
+  registry.add('POST', '/v1/cast/plan/show', 'public', presenter(async ({ body }, who) => c().planShow(who, await body())));
+  // The line-up's routes (owner 2026-11-11), kept for one release so a page from before 12.0
+  // still works: mapped onto the plan (castplan.js; putLineup, lineupShow).
   registry.add('PUT', '/v1/cast/lineup', 'public', presenter(async ({ body }, who) => c().putLineup(who, await body())));
   registry.add('POST', '/v1/cast/lineup/show', 'public', presenter(async ({ body }, who) => c().lineupShow(who, await body())));
   registry.add('POST', '/v1/cast/press', 'public', presenter(async ({ body }, who) => c().engine.press(who, await body())));
@@ -1164,6 +1232,8 @@ export function mountCast(registry, core) {
   registry.add('GET', '/v1/cast/desk/youtube', 'session', async ({ url }) => c().youtube(url.searchParams.get('q')));
   registry.add('POST', '/v1/cast/desk/press', 'session', async ({ body }) => c().engine.press(DESK, await body()));
   registry.add('POST', '/v1/cast/desk/pointer', 'session', async ({ body }) => c().pointer(DESK, await body()));
+  registry.add('PUT', '/v1/cast/desk/plan', 'session', async ({ body }) => c().putPlan(DESK, await body(PLAN_BODY_MAX)));
+  registry.add('POST', '/v1/cast/desk/plan/show', 'session', async ({ body }) => c().planShow(DESK, await body()));
   registry.add('PUT', '/v1/cast/desk/lineup', 'session', async ({ body }) => c().putLineup(DESK, await body()));
   registry.add('POST', '/v1/cast/desk/lineup/show', 'session', async ({ body }) => c().lineupShow(DESK, await body()));
   registry.add('POST', '/v1/cast/desk/files', 'session', async ({ body }) => c().fileStart(DESK, await body()));
