@@ -148,6 +148,28 @@ describe('the Sparks remote on the classroom screen', { skip: SKIP }, () => {
     await page.close();
   });
 
+  // Owner 2026-11-29: Scripture on the classroom TV too, on the handbook page, a page at a time.
+  it('Scripture goes up on the handbook page: the reference, small verse numbers, its pages stepped', async () => {
+    const page = await open(CLUB_NIGHT);
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    const SC = { id: 'bscript001', kind: 'scripture', title: 'John 3:16-4:1 (BSB)', ref: 'John 3:16-4:1', version: 'BSB', label: 'John 3:16-4:1 (BSB)', pages: ['[16] For God so loved the world that He gave His one and only Son. [17] For God did not send His Son into the world to condemn the world.', '[36] Whoever believes in the Son has eternal life. [4:1] Now when Jesus learned that the Pharisees had heard 130 more.'] };
+    show(SC);
+    await page.waitForSelector('#show:not([hidden]) .cr-show-verse');
+    assert.equal(await page.textContent('.cr-show-heading'), 'John 3:16-4:1 (BSB)');
+    assert.deepEqual(await page.$$eval('.cr-show-verse .cr-vn', (n) => n.map((x) => x.textContent)), ['16', '17']);
+    assert.equal(await page.textContent('.cr-show-count'), '1 of 2');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.show), 'scripture');
+    const fit = await page.evaluate(() => { const w = document.querySelector('.cr-show-verse').getBoundingClientRect(); const p = document.querySelector('.cr-show-page').getBoundingClientRect(); return w.bottom <= p.bottom + 1 && w.right <= p.right + 1; });
+    assert.ok(fit, 'the verses stay on the page');
+    worker.stage = { ...worker.stage, rev: worker.stage.rev + 1, show: { ...worker.stage.show, page: 2 } };
+    await page.waitForFunction(() => document.querySelector('.cr-show-count').textContent === '2 of 2');
+    assert.deepEqual(await page.$$eval('.cr-show-verse .cr-vn', (n) => n.map((x) => x.textContent)), ['36', '4:1']);
+    // A numeral in the words stays part of the words.
+    assert.match(await page.textContent('.cr-show-verse'), /heard 130 more/);
+    await page.screenshot({ path: process.env.CLASSROOM_SHOTS ? `${process.env.CLASSROOM_SHOTS}/scripture.png` : '/dev/null' }).catch(() => {});
+    await page.close();
+  });
+
   it('a video plays in the privacy-enhanced player; commands run once; no welcome over it; it ends back to the schedule', async () => {
     const page = await open(CLUB_NIGHT);
     await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');

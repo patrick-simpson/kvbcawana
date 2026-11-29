@@ -136,6 +136,8 @@ export async function createStage(deps) {
       wantOffer(); // a doorbell or a read: the offer may have come since
     } else if (next.show && next.show.button.kind === 'pdf' && next.show.page !== shownPage) {
       busy = busy.then(() => drawPdfPage(next.show.page, true)).catch(() => {});
+    } else if (next.show && next.show.button.kind === 'scripture' && next.show.page !== shownPage) {
+      drawScripturePage(next.show.button, next.show.page);
     }
     for (const c of next.cmds) {
       if (ran.has(c.id)) continue;
@@ -178,6 +180,7 @@ export async function createStage(deps) {
       if (b.kind === 'video') playVideo(b);
       else if (b.kind === 'clip') playClip(b);
       else if (b.kind === 'text') drawText(b);
+      else if (b.kind === 'scripture') drawScripture(b, show.page);
       else if (b.kind === 'image') drawImage(prepared);
       else if (b.kind === 'pdf') { shownPage = 0; openPdf(b.file, prepared, show.page); }
       else if (b.kind === 'screen') openShare(b);
@@ -232,6 +235,47 @@ export async function createStage(deps) {
       layer.append(badge);
     }
     fitText(words, page);
+  }
+
+  /* ── Scripture (owner 2026-11-29): on the handbook page, the reference above, a page at a time ── */
+  function drawScripture(b, page) {
+    layer.classList.add('cr-show--page', 'cr-show--scripture');
+    const box = document.createElement('div');
+    box.className = 'cr-show-page';
+    const h = document.createElement('p');
+    h.className = 'cr-show-heading';
+    h.textContent = b.label;
+    const words = document.createElement('p');
+    words.className = 'cr-show-words cr-show-verse';
+    const count = document.createElement('p');
+    count.className = 'cr-show-count';
+    box.append(h, words, count);
+    layer.append(box);
+    const badge = document.createElement('div');
+    badge.className = 'cr-show-badge';
+    badge.setAttribute('aria-hidden', 'true');
+    const mark = document.createElement('img');
+    mark.src = 'brand/logos/sparks-color.svg';
+    mark.alt = '';
+    badge.append(mark);
+    layer.append(badge);
+    drawScripturePage(b, page);
+  }
+
+  /** The page asked for: verse numbers small, the words as big as fits (text only, never HTML). */
+  function drawScripturePage(b, page) {
+    const box = layer.querySelector('.cr-show--scripture .cr-show-page');
+    if (!box || !Array.isArray(b.pages)) return;
+    const n = Math.min(Math.max(1, page || 1), b.pages.length);
+    shownPage = n;
+    const words = box.querySelector('.cr-show-verse');
+    words.replaceChildren(...R.scriptureRuns(b.pages[n - 1]).map((r) => {
+      if (r.n) { const sup = document.createElement('sup'); sup.className = 'cr-vn'; sup.textContent = r.n; return sup; }
+      return document.createTextNode(`${r.t} `);
+    }));
+    box.querySelector('.cr-show-count').textContent = b.pages.length > 1 ? `${n} of ${b.pages.length}` : '';
+    fitText(words, box);
+    report();
   }
 
   /** The biggest size (in u) at which the words fit their page. */
@@ -556,6 +600,7 @@ export async function createStage(deps) {
     if (b) { out.button = b.id; out.title = b.title; }
     if (b && b.kind === 'screen' && !(share && !share.video.hidden)) out.view = 'waiting'; // not on screen yet
     if (b && b.kind === 'pdf' && pdfPages) { out.page = shownPage || 1; out.pages = pdfPages; }
+    if (b && b.kind === 'scripture' && Array.isArray(b.pages)) { out.page = Math.min(shownPage || 1, b.pages.length); out.pages = b.pages.length; }
     if (b && isPlayable(b.kind) && media) {
       try { out.video = { t: media.t(), d: media.d(), paused: media.paused(), muted: media.muted(), volume: media.volume() }; } catch { /* not yet */ }
     }

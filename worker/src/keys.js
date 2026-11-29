@@ -26,6 +26,7 @@ export const KEYS = Object.freeze([
   { id: 'machine', name: 'Print jobs\' own key', secrets: ['HANDBOOK_TOKEN'], optional: false, fix: 'Save HANDBOOK_TOKEN in GitHub again (worker/README.md).' },
   { id: 'youtube', name: 'YouTube search (Cast)', secrets: ['YOUTUBE_API_KEY'], optional: true, fix: '' },
   { id: 'relay', name: 'Screen-share relay (Cast)', secrets: ['CF_TURN_KEY_ID', 'CF_TURN_API_TOKEN'], optional: true, fix: '' },
+  { id: 'esv', name: 'ESV text (Scripture)', secrets: ['ESV_API_KEY'], optional: true, fix: 'Make a new key at api.esv.org and save it as ESV_API_KEY (worker/README.md, "The ESV").' },
 ]);
 
 export class KeyHealth {

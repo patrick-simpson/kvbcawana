@@ -160,3 +160,17 @@ body::after {
 .foot { text-align: center; margin: 24px 0 0; }
 
 @media (prefers-reduced-motion: reduce) { .btn:active:not(:disabled), .tile:active:not(:disabled) { translate: none; } }
+
+/* Scripture (owner 2026-11-29): the version, the reference with its suggestions, a preview. */
+.scripture select, .scripture input[type="text"] { width: 100%; min-height: 48px; font: inherit; font-size: 17px; padding: 10px 12px; border: 2px solid var(--ink, #231F20); border-radius: 10px; background: #fff; }
+.scripture select { margin-bottom: 10px; }
+.sc-row { position: relative; }
+.sc-suggest { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; margin: 4px 0 0; padding: 4px 0; list-style: none; background: #fff; border: 2px solid var(--ink, #231F20); border-radius: 10px; max-height: 260px; overflow: auto; }
+.sc-suggest li { padding: 10px 14px; font-size: 17px; cursor: pointer; }
+.sc-suggest li[aria-selected="true"], .sc-suggest li:hover { background: #EAF4DC; }
+.sc-hint { margin: 6px 0 0; }
+.sc-preview { margin: 12px 0 0; padding: 12px 14px; background: #fff; border: 2px solid #2E9B48; border-radius: 10px; }
+.sc-label { margin: 0 0 6px; font-weight: 700; color: #C8202F; }
+.sc-text { margin: 0; max-height: 220px; overflow: auto; line-height: 1.5; }
+.sc-text .vn { font-size: .7em; color: #2E9B48; vertical-align: .5em; margin-right: .15em; font-weight: 700; }
+.sc-notice a { color: inherit; }

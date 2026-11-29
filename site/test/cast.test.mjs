@@ -18,11 +18,11 @@ import {
   containRect, createPointerThrottle, pointIn, notesView, openNotes,
   clockPress, clockWords, createSkew, minSec, timerLeft, timerPress,
   entryWords, lineupAdd, lineupEntryFrom, lineupMove, lineupRemove, lineupView,
-  scripturePagesWords, scripturePress, verseRuns,
+  scripturePagesWords, scriptureItem,
   CAST_IDLE_OFF_MS, TV_POLL_IDLE_MS, TV_POLL_IN_USE_MS, castInUse, tvPollMs,
   monitorName, monitorsView,
 } from '../cast/logic.js';
-import { pagesFor, parseReference } from '../cast/bible/reference.js';
+import { createLookup } from '../cast/bible/lookup.js';
 
 const SITE = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const read = (...p) => readFileSync(path.join(SITE, ...p), 'utf8');
@@ -604,54 +604,76 @@ test('the line-up on both control pages: Add to line-up beside every send but a 
   assert.match(deskPage, /aria-controls="p-lineup"/);
 });
 
-// Scripture by reference: the King James text the Cast site serves itself.
-test('Scripture: a reference becomes one press of pages the shared rules take, labelled (KJV)', () => {
-  const kjv = (...p) => JSON.parse(read('cast', 'bible', 'kjv', ...p));
-  const index = kjv('index.json');
-  const john = kjv('43-john.json');
-  const one = scripturePress(parseReference('John 3:16', index), john, pagesFor, R);
+// Scripture by reference: the free versions the Cast site serves itself, the ESV through the Worker.
+const BIBLE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'cast', 'bible');
+const localLookup = (esv = async () => ({ ok: false, status: 503, body: { error: 'The ESV is not set up yet. Pick another version for now.' } })) => createLookup({
+  base: new URL(`file://${BIBLE_DIR}/`),
+  fetchFn: async (u) => ({ ok: true, json: async () => JSON.parse(readFileSync(new URL(u), 'utf8')) }),
+  esv,
+});
+
+test('Scripture: a reference in a version becomes one press of pages the shared rules take, labelled with the version', async () => {
+  const L = localLookup();
+  const one = scriptureItem(await L.look('John 3:16', 'KJV'), R);
   assert.ok(one.ok);
   assert.deepEqual({ ...one.press.data.item, id: 'x' }, {
-    id: 'x', kind: 'scripture', title: 'John 3:16 (KJV)', ref: 'John 3:16', label: 'John 3:16 (KJV)',
-    pages: ['16 For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.'],
+    id: 'x', kind: 'scripture', title: 'John 3:16 (KJV)', ref: 'John 3:16', version: 'KJV', label: 'John 3:16 (KJV)',
+    pages: ['[16] For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.'],
   });
-  const rom = scripturePress(parseReference('Romans 8:28-39', index), kjv('45-romans.json'), pagesFor, R);
+  const rom = scriptureItem(await L.look('Romans 8:28-39', 'KJV'), R);
   assert.ok(rom.ok && rom.press.data.item.pages.length > 1);
-  for (const p of rom.press.data.item.pages) assert.ok(p.length <= 380);
-  assert.match(rom.press.data.item.pages[0], /^28 And we know/);
-  const ps = scripturePress(parseReference('Psalm 23', index), kjv('19-psalms.json'), pagesFor, R);
-  assert.equal(ps.press.data.item.label, 'Psalm 23 (KJV)');
+  for (const p of rom.press.data.item.pages) assert.ok(p.length <= 650);
+  assert.match(rom.press.data.item.pages[0], /^\[28\] And we know/);
+  assert.equal(scriptureItem(await L.look('Psalm 23', 'KJV'), R).press.data.item.label, 'Psalm 23 (KJV)');
+  // Separate verses, across chapters, another version.
+  assert.equal(scriptureItem(await L.look('John 3:16, 18', 'BSB'), R).press.data.item.label, 'John 3:16, 18 (BSB)');
+  assert.match(scriptureItem(await L.look('John 3:36-4:1', 'WEB'), R).press.data.item.pages[0], /^\[36\] .* \[4:1\] /);
   // The longest 40 verses the parser allows still fit the shared caps.
-  assert.ok(scripturePress(parseReference('2 Kings 23:1-37', index), kjv('12-2-kings.json'), pagesFor, R).ok);
-  assert.ok(!scripturePress({ ok: true, label: 'John 99:1', chapter: 99, from: 1, to: 1 }, john, pagesFor, R).ok);
-  assert.deepEqual(verseRuns('16 For God so loved. 17 For God sent'), [{ n: '16' }, { t: 'For God so loved.' }, { n: '17' }, { t: 'For God sent' }]);
-  assert.deepEqual(verseRuns('the rest of a long verse'), [{ t: 'the rest of a long verse' }]);
+  assert.ok(scriptureItem(await L.look('2 Kings 23:1-37', 'KJV'), R).ok);
+  assert.ok(scriptureItem(await L.look('Esther 8:9', 'ASV'), R).ok);
+  assert.equal(scriptureItem(await L.look('John 99:1', 'KJV'), R).ok, false);
+  // A verse the BSB keeps in its footnotes says so.
+  assert.match(scriptureItem(await L.look('Matthew 17:21', 'BSB'), R).error, /footnotes/);
+  // The ESV: the Worker's answer, its words; no key = the Worker's words.
+  assert.match(scriptureItem(await L.look('John 3:16', 'ESV'), R).error, /ESV is not set up/);
+  const esv = localLookup(async (q) => ({ ok: true, status: 200, body: { passages: q.split('; ').map(() => ({ verses: [{ n: 16, t: 'For God so loved the world, that he gave his only Son' }] })) } }));
+  const e = scriptureItem(await esv.look('John 3:16', 'ESV'), R);
+  assert.equal(e.press.data.item.label, 'John 3:16 (ESV)');
+  assert.equal(e.press.data.item.pages[0], '[16] For God so loved the world, that he gave his only Son');
   assert.match(scripturePagesWords(1), /one page/);
   assert.match(scripturePagesWords(3), /^3 pages/);
   const up = R.sanitizeStage({ show: { button: rom.press.data.item, at: 1, page: 2 } });
   assert.deepEqual(tvWords({ stage: up, now: null, screenOnline: true }), { main: 'On the TV now: Scripture: Romans 8:28-39 (KJV)', sub: `Page 2 of ${rom.press.data.item.pages.length}`, online: true });
 });
 
-test('Scripture on both control pages and the TV: look up, preview, show or add, and step its pages', () => {
+test('Scripture on both control pages and the TV: version, suggestions, live preview, show or add, and step its pages', () => {
   const deskPage = read('cast', 'desk', 'index.html');
   for (const src of [page, deskPage]) {
-    for (const id of ['p-sc', 'sc-form', 'sc-ref', 'sc-find', 'sc-note', 'sc-preview', 'sc-label', 'sc-text', 'sc-count', 'ctl-pages', 'pages-text', 'pages-label', 'pages-back', 'pages-next']) assert.match(src, new RegExp(`id="${id}"`), id);
+    for (const id of ['p-sc', 'sc-form', 'sc-ver', 'sc-ref', 'sc-suggest', 'sc-hint', 'sc-find', 'sc-note', 'sc-preview', 'sc-label', 'sc-text', 'sc-count', 'sc-notice', 'ctl-pages', 'pages-text', 'pages-label', 'pages-back', 'pages-next']) assert.match(src, new RegExp(`id="${id}"`), id);
+    // Crossway's notice and a link to esv.org beside the ESV text (api.esv.org terms).
+    assert.ok(src.includes(R.ESV_NOTICE), 'the ESV notice word for word');
+    assert.match(src, /<a href="https:\/\/www\.esv\.org" target="_blank" rel="noopener">esv\.org<\/a>/);
   }
-  // Only that one book is fetched, from this site; the index once; nothing from another host.
-  assert.match(controls, /const BIBLE = new URL\('\.\/bible\/kjv\/', import\.meta\.url\);/);
-  assert.match(controls, /if \(!bibleIndex\) bibleIndex = await bibleFile\('index\.json'\);/);
-  assert.match(controls, /book = await bibleFile\(parsed\.book\.file\)/);
+  // The books from this site; the ESV through the Worker with the page's own sign-in.
+  assert.match(controls, /base: new URL\('\.\/bible\/', import\.meta\.url\),/);
+  assert.match(controls, /esv: \(q\) => request\(`\/v1\/scripture\/esv\?q=\$\{encodeURIComponent\(q\)\}`\),/);
+  assert.match(controls, /attachAutocomplete\(\{ input: \$\('sc-ref'\), list: \$\('sc-suggest'\), hint: \$\('sc-hint'\)/);
+  // KJV is the default (the shared rules' CAST_SCRIPTURE_VERSION).
+  assert.match(controls, /sel\.value = R\.SCRIPTURE_VERSIONS\.some\(\(v\) => v\.id === saved\) \? saved : R\.CAST_SCRIPTURE_VERSION;/);
   assert.match(controls, /\$\('sc-form'\)\.addEventListener\('submit', sendScripture\);/);
   assert.match(controls, /press\('page', \{ step \}/);
   // The TV: the reference in the church's look, Almarai words fitted, a page at a time.
   assert.match(screen, /else if \(b\.kind === 'scripture'\) drawScripture\(b, show\.page\);/);
   assert.match(screen, /next\.show\.button\.kind === 'scripture' && next\.show\.page !== shownPage/);
+  assert.match(screen, /R\.scriptureRuns\(b\.pages\[n - 1\]\)/);
   assert.match(screenPage, /\.verse-ref \{[^}]*var\(--heading\)/);
   assert.match(screenPage, /\.verse-words \{[^}]*var\(--body\)/);
   const verse = screen.slice(screen.indexOf('/* ── Scripture: one page at a time'), screen.indexOf('/* ── A countdown and the clock ── */'));
   assert.ok(verse.length > 400 && !/request\(|fetch\(|innerHTML/.test(verse), 'no Worker call, text only');
-  // The build carries the parser and the text into the Cast site.
-  assert.match(build, /cpSync\(path\.join\(src, 'bible', 'kjv'\), path\.join\(out, 'bible', 'kjv'\), \{ recursive: true \}\);/);
+  // The build carries the code and every free version into the Cast site and the classroom.
+  assert.match(build, /copyBible\(path\.join\(out, 'bible'\)\);/);
+  assert.match(build, /copyBible\(path\.join\(classroomOut, 'bible'\)\);/);
+  assert.match(build, /const BIBLE_VERSIONS = Object\.freeze\(\['kjv', 'bsb', 'web', 'asv'\]\);/);
 });
 
 // Owner 2026-11-08: "Everything this does should have professional animations and

@@ -22,7 +22,13 @@
      Worker (/v1/classroom/signal) and the picture goes straight to it over the
      church network (shared/screenShare.js). Stop, or the browser's own "Stop
      sharing", presses Back.
-   - Keeps the phone awake (Screen Wake Lock) while open and visible. */
+   - Keeps the phone awake (Screen Wake Lock) while open and visible.
+   - Scripture (owner 2026-11-29: "add this feature to the sparks casting"; picked: both
+     straight to the TV and saved as a button): the Scripture tile opens a card with the
+     version list (KJV first and the default), the reference with suggestions, and a live
+     preview; Show on the TV is one `item` press, Save as a button adds it to the shared
+     list. The looking up is Cast's own (../bible/lookup.js, the Bible folder the build
+     copies to /classroom/bible/); the ESV comes through the Worker with this sign-in. */
 
 const V = new URL(import.meta.url).search; // the build stamp, carried to every module this loads
 const SESSION_KEY = 'awanaSyncSession.v1';
@@ -178,7 +184,7 @@ function render() {
   watchShare(shown);
   $('tile-sparks').setAttribute('aria-pressed', String(held && state.stage.preview.look === 'sparks'));
   $('video').hidden = !shown || !R.CLASSROOM_PLAYABLE_KINDS.includes(shown.kind);
-  $('pdf').hidden = !shown || shown.kind !== 'pdf';
+  $('pdf').hidden = !shown || (shown.kind !== 'pdf' && shown.kind !== 'scripture');
   const video = state.now && shown && state.now.button === shown.id ? state.now.video : null;
   setText($('btn-play'), video && video.paused ? 'Play' : 'Pause');
   setText($('btn-mute'), video && video.muted ? 'Unmute' : 'Mute');
@@ -188,7 +194,7 @@ function render() {
   $('empty').hidden = state.buttons.videos.length + state.buttons.items.length > 0;
 }
 
-const KIND = { video: 'Video', clip: 'Video', image: 'Picture', pdf: 'PDF', text: 'Text' };
+const KIND = { video: 'Video', clip: 'Video', image: 'Picture', pdf: 'PDF', text: 'Text', scripture: 'Scripture' };
 // The handbook's round badges: one drawn mark per kind (24 grid, stroked; fixed markup, never data).
 const VIDEO_ICON = '<svg viewBox="0 0 24 24"><path d="M9 7l8 5-8 5z" fill="currentColor"/></svg>';
 const ICONS = {
@@ -197,6 +203,7 @@ const ICONS = {
   image: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M5 17l5-5 4 4 2-2 3 3"/></svg>',
   pdf: '<svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 15h5M10 18h3"/></svg>',
   text: '<svg viewBox="0 0 24 24"><path d="M5 18L9.5 6h1L15 18M6.8 14h6.4"/><path d="M17 11.5c1.5-1 4-.6 4 1.5V18m0-3c-2-.5-4 0-4 1.6 0 1.4 2.2 1.8 4 .2"/></svg>',
+  scripture: '<svg viewBox="0 0 24 24"><path d="M12 6.2C10.3 4.8 7.6 4.3 4.2 4.6v13.7c3.4-.3 6.1.2 7.8 1.7 1.7-1.5 4.4-2 7.8-1.7V4.6c-3.4-.3-6.1.2-7.8 1.6zM12 6.2v13.7"/></svg>',
 };
 function drawTiles(box, list, shown) {
   const key = JSON.stringify([list.map((b) => [b.id, b.title, b.kind]), shown && shown.id]);
@@ -361,7 +368,7 @@ function drawEditor() {
   const vbox = $('edit-videos');
   vbox.replaceChildren(...editing.rows.videos.map((row, i) => videoRow(row, i)));
   const ibox = $('edit-items');
-  ibox.replaceChildren(...editing.rows.items.map((row, i) => (row.kind === 'text' ? textRow(row, i) : fileRow(row, i))));
+  ibox.replaceChildren(...editing.rows.items.map((row, i) => (row.kind === 'scripture' ? scriptureRow(row, i) : row.kind === 'text' ? textRow(row, i) : fileRow(row, i))));
   $('add-video').hidden = editing.rows.videos.length >= R.CLASSROOM_VIDEOS_MAX;
   const full = editing.rows.items.length >= R.CLASSROOM_ITEMS_MAX;
   const clips = editing.rows.items.filter(isClipRow).length;
@@ -387,6 +394,14 @@ function videoRow(row, i) {
   bindInput(el, '.f-title', row, 'title');
   bindInput(el, '.f-link', row, 'link');
   removable(el, editing.rows.videos, row);
+  return el;
+}
+
+function scriptureRow(row, i) {
+  const el = fromTemplate('scripture-row');
+  el.dataset.at = `item-${i}`;
+  setText(el.querySelector('.f-label'), row.item.label);
+  removable(el, editing.rows.items, row);
   return el;
 }
 
@@ -507,6 +522,109 @@ async function saveEditor() {
   poll();
 }
 
+/* ── Scripture (owner 2026-11-29) ── */
+
+const VERSION_KEY = 'awanaScriptureVersion.v1'; // this phone's last pick (a convenience)
+let scripture = null; // { lookup } once the card has opened
+let scLooked = null; // { key, item }
+let scTimer = null;
+
+const scVersion = () => (R && R.SCRIPTURE_VERSIONS.some((v) => v.id === $('sc-ver').value) ? $('sc-ver').value : 'KJV');
+
+async function openScripture() {
+  const card = $('scripture');
+  const open = card.hidden;
+  card.hidden = !open;
+  $('tile-scripture').setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  if (!scripture) {
+    try {
+      const [{ createLookup }, { attachAutocomplete }] = await Promise.all([import(`../bible/lookup.js${V}`), import(`../bible/autocomplete.js${V}`)]);
+      const lookup = createLookup({ base: new URL('../bible/', import.meta.url), esv: (q) => request(`/v1/scripture/esv?q=${encodeURIComponent(q)}`) });
+      scripture = { lookup };
+      for (const v of R.SCRIPTURE_VERSIONS) {
+        const o = document.createElement('option');
+        o.value = v.id;
+        o.textContent = `${v.id} · ${v.name}`;
+        $('sc-ver').append(o);
+      }
+      const saved = store.get(VERSION_KEY);
+      $('sc-ver').value = R.SCRIPTURE_VERSIONS.some((v) => v.id === saved) ? saved : R.CAST_SCRIPTURE_VERSION;
+      $('sc-ver').addEventListener('change', () => { store.set(VERSION_KEY, scVersion()); scDrawVersion(); scLooked = null; $('sc-preview').hidden = true; if ($('sc-ref').value.trim()) scSoon(); });
+      attachAutocomplete({ input: $('sc-ref'), list: $('sc-suggest'), hint: $('sc-hint'), index: () => lookup.loadedIndex(scVersion()), onPick: scSoon });
+      $('sc-ref').addEventListener('input', scSoon);
+      scDrawVersion();
+    } catch {
+      setText($('sc-note'), 'Scripture did not load. Check the internet, then try again.');
+      return;
+    }
+  }
+  $('sc-ref').focus();
+}
+
+function scDrawVersion() {
+  $('sc-notice').hidden = scVersion() !== 'ESV';
+  scripture.lookup.indexFor(scVersion()).catch(() => {});
+}
+
+function scSoon() {
+  clearTimeout(scTimer);
+  if (scLooked && scLooked.key !== `${scVersion()}|${$('sc-ref').value.trim()}`) { scLooked = null; $('sc-preview').hidden = true; }
+  scTimer = setTimeout(() => { scLook(true); }, scVersion() === 'ESV' ? 900 : 350);
+}
+
+/** The typed reference looked up and previewed: the item, or null (the note says why unless quiet). */
+async function scLook(quiet = false) {
+  if (!scripture) return null;
+  const text = $('sc-ref').value.trim();
+  const key = `${scVersion()}|${text}`;
+  if (scLooked && scLooked.key === key) return scLooked.item;
+  const note = $('sc-note');
+  const fail = (words) => { $('sc-preview').hidden = true; scLooked = null; if (!quiet) setText(note, words); return null; };
+  if (!text) return fail('Type a verse, like John 3:16.');
+  if (!quiet) setText(note, 'Looking it up…');
+  const found = await scripture.lookup.look(text, scVersion());
+  if (`${scVersion()}|${$('sc-ref').value.trim()}` !== key) return null;
+  if (!found.ok) return fail(found.error);
+  const item = R.sanitizeItem({ id: logic.newButtonId(), kind: 'scripture', ref: found.ref, version: found.version, pages: found.pages });
+  if (!item) return fail('That passage is too long for one send. Send fewer verses.');
+  setText(note, '');
+  setText($('sc-label'), item.label);
+  $('sc-text').replaceChildren(...R.scriptureRuns(item.pages.join(' ')).map((r) => {
+    if (r.n) { const sup = document.createElement('sup'); sup.className = 'vn'; sup.textContent = r.n; return sup; }
+    return document.createTextNode(`${r.t} `);
+  }));
+  $('sc-preview').hidden = false;
+  scLooked = { key, item };
+  return item;
+}
+
+async function scShow(e) {
+  e.preventDefault();
+  clearTimeout(scTimer);
+  const item = await scLook();
+  if (item) press('item', { item }, `${item.label} is going up`);
+}
+
+/** Save as a button: the newest list, this one added (the shared list's own limit), saved with its rev. */
+async function scSave() {
+  clearTimeout(scTimer);
+  const item = await scLook();
+  if (!item) return;
+  const note = $('sc-note');
+  setText(note, 'Saving…');
+  for (let tries = 0; tries < 2; tries += 1) {
+    const r = await request('/v1/classroom/buttons');
+    if (!r.ok || !r.body) break;
+    const buttons = R.sanitizeButtons(r.body.buttons);
+    if (buttons.items.length >= R.CLASSROOM_ITEMS_MAX) { setText(note, `The list is full (${R.CLASSROOM_ITEMS_MAX} buttons). Remove one under Edit buttons first.`); return; }
+    const w = await request('/v1/classroom/buttons', { method: 'PUT', body: { baseRev: r.body.rev, buttons: { ...buttons, items: [...buttons.items, { ...item, id: logic.newButtonId() }] } } });
+    if (w.ok) { setText(note, `Saved: ${item.label} is a button now ✓`); poll(); return; }
+    if (!(w.status === 409 && w.body && w.body.reason === 'stale')) { setText(note, (w.body && w.body.error) || 'Could not save. Try again.'); return; }
+  }
+  setText(note, 'Could not save. Try again.');
+}
+
 /* ── Wake lock ── */
 async function holdWake() {
   try { if ('wakeLock' in navigator && !wakeLock && !document.hidden) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch { wakeLock = null; }
@@ -540,6 +658,9 @@ async function start() {
     if (b) press('page', { step: Number(b.dataset.step) }, Number(b.dataset.step) > 0 ? 'Next page' : 'Page back');
   });
   $('btn-edit').addEventListener('click', openEditor);
+  $('tile-scripture').addEventListener('click', openScripture);
+  $('sc-form').addEventListener('submit', scShow);
+  $('sc-save').addEventListener('click', scSave);
   $('add-video').addEventListener('click', () => addRow('video'));
   $('add-file').addEventListener('click', () => addRow('file'));
   $('add-text').addEventListener('click', () => addRow('text'));

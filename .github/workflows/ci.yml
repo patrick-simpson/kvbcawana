@@ -643,11 +643,14 @@ jobs:
           MS_CLIENT_ID: ${{ secrets.MS_CLIENT_ID }}
           MS_CLIENT_SECRET: ${{ secrets.MS_CLIENT_SECRET }}
           MAIL_OWNER_CODE: ${{ secrets.MAIL_OWNER_CODE }}
+          # Scripture by reference's ESV (routes.md 10.24, worker/src/scripture.js): a key from
+          # api.esv.org. Optional: without it the page says the ESV is not set up.
+          ESV_API_KEY: ${{ secrets.ESV_API_KEY }}
         run: |
           node -e '
             const names = ["INITIAL_PASSPHRASE",
               "TWOTIMTWO_USERNAME", "TWOTIMTWO_PASSWORD", "TWOTIMTWO_HOST"];
-            const optional = ["HANDBOOK_TOKEN", "PRESENTATION_TOKEN", "PRINT_DISPATCH_TOKEN", "YOUTUBE_API_KEY", "CF_TURN_KEY_ID", "CF_TURN_API_TOKEN", "PRINT_FETCH_TOKEN", "CAST_CONVERT_TOKEN", "MS_TENANT_ID", "MS_CLIENT_ID", "MS_CLIENT_SECRET", "MAIL_OWNER_CODE"];
+            const optional = ["HANDBOOK_TOKEN", "PRESENTATION_TOKEN", "PRINT_DISPATCH_TOKEN", "YOUTUBE_API_KEY", "CF_TURN_KEY_ID", "CF_TURN_API_TOKEN", "PRINT_FETCH_TOKEN", "CAST_CONVERT_TOKEN", "MS_TENANT_ID", "MS_CLIENT_ID", "MS_CLIENT_SECRET", "MAIL_OWNER_CODE", "ESV_API_KEY"];
             const out = {};
             for (const n of [...names, ...optional]) if (process.env[n]) out[n] = process.env[n];
             const missing = names.filter((n) => !out[n]);

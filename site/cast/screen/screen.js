@@ -63,7 +63,7 @@
 import * as R from '../shared/classroomRemote.js';
 import { CONNECT_WAIT_MS, answerShare } from '../shared/screenShare.js';
 import { addressWords, presenterUrl } from '../logic.js';
-import { clockWords, createSkew, minSec, timerLeft, verseRuns } from '../logic.js';
+import { clockWords, createSkew, minSec, timerLeft } from '../logic.js';
 import { CAST_IDLE_OFF_MS, TV_POLL_IDLE_MS, castInUse, tvPollMs } from '../logic.js';
 import { drawQrCode } from '../qr.js';
 
@@ -561,7 +561,7 @@ function drawScripturePage(b, page) {
   const words = box.querySelector('.verse-words');
   // One inline run inside the words' box: the box is the room (its track), the run what fills it.
   const run = document.createElement('span');
-  run.append(...verseRuns(b.pages[n - 1]).map((r) => {
+  run.append(...R.scriptureRuns(b.pages[n - 1]).map((r) => {
     if (r.n) { const s = document.createElement('sup'); s.className = 'vn'; s.textContent = r.n; return s; }
     return document.createTextNode(`${r.t} `);
   }));
@@ -576,7 +576,7 @@ function drawScripturePage(b, page) {
 
 /** The words as big as their own box holds (it is the page's middle track, overflow hidden). */
 function fitVerse(el) {
-  let lo = 2.4;
+  let lo = 1.9; // fuller screens (2026-11-29): a long page reads smaller rather than splitting sooner
   let hi = 6.6; // a single short verse reads big, never shouts
   for (let i = 0; i < 14; i += 1) {
     const mid = (lo + hi) / 2;

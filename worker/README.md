@@ -236,6 +236,23 @@ or Microsoft refuses that club's sends. For parents' replies to go to the club's
 add the club's director on the page with that address as theirs.
 "Microsoft refused" on the page means the secret ended or the permission was taken away.
 
+## The ESV for Scripture (`src/scripture.js`, `src/routes.md` 10.24)
+
+The Scripture choice (Cast and the Sparks remote) offers KJV (the default), ESV, BSB, WEB
+and ASV. Only the ESV needs setting up; without it the pages say "The ESV is not set up yet."
+
+1. Go to https://api.esv.org/account/create-application/ and sign in (or make a free
+   Crossway account). Crossway asks you to agree to their statement of faith and terms.
+2. Create an application: name it "KVBC Awana", describe it as "Scripture on the church's
+   TV screens during Awana club (non-commercial)", and the website as https://awana.kvbchurch.org.
+3. Copy the key it gives you (a long string of letters and numbers).
+4. In GitHub: the repository, Settings, Secrets and variables, Actions, New repository
+   secret. Name: `ESV_API_KEY`. Value: the key. Save.
+5. The next deploy hands it to the Worker (ci.yml "Set the Worker's secrets"). To do it now:
+   Actions, CI, Run workflow, tick "Redeploy the sync Worker".
+
+/settings, Tonight, "Keys the service runs on" then lists "ESV text (Scripture)".
+
 ## Developing
 
 ```sh

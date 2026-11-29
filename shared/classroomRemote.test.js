@@ -66,7 +66,7 @@ describe('a countdown and the clock (Cast): two more items', () => {
     expect(R.sanitizeClassroomPress('item', { item: { id: 'babcdefgh', kind: 'clock' } }).data.item.kind).toBe('clock');
     expect(R.sanitizeClassroomNow({ view: 'timer' })).toEqual({ view: 'timer' });
     expect(R.sanitizeClassroomNow({ view: 'clock' })).toEqual({ view: 'clock' });
-    expect(R.CAST_ONLY_KINDS).toEqual(['timer', 'clock', 'scripture']);
+    expect(R.CAST_ONLY_KINDS).toEqual(['timer', 'clock']);
     expect(R.CLASSROOM_PLAYABLE_KINDS).not.toContain('timer');
     const list = R.sanitizeButtons({ videos: [], items: [timer(), { id: 'bclock0001', kind: 'clock' }, { id: 'btext00001', kind: 'text', text: 'Hi' }] });
     expect(list.items.map((i) => i.kind)).toEqual(['text']);
@@ -109,29 +109,47 @@ describe('the line-up (Cast): entries as an item press takes them, capped', () =
   });
 });
 
-describe('Scripture by reference (Cast): a reference and its pages, King James only', () => {
-  const sc = (over = {}) => ({ id: 'bscripture1', kind: 'scripture', ref: 'John 3:16', pages: ['16 For God so loved the world.'], ...over });
+describe('Scripture by reference (Cast and the Sparks remote): a reference, a version and its pages', () => {
+  const sc = (over = {}) => ({ id: 'bscripture1', kind: 'scripture', ref: 'John 3:16', pages: ['[16] For God so loved the world.'], ...over });
 
-  it('the label is made from the reference and always ends (KJV), whatever was sent', () => {
-    expect(R.sanitizeItem(sc({ label: 'John 3:16 (NIV)', title: 'x' }))).toEqual({ id: 'bscripture1', kind: 'scripture', title: 'John 3:16 (KJV)', ref: 'John 3:16', label: 'John 3:16 (KJV)', pages: ['16 For God so loved the world.'] });
-    expect(R.sanitizeItem(sc({ ref: '  Psalm\n23 ', pages: [' 1 The LORD is my shepherd; ', '2 He maketh me'] }))).toMatchObject({ ref: 'Psalm 23', label: 'Psalm 23 (KJV)', pages: ['1 The LORD is my shepherd;', '2 He maketh me'] });
+  it('the label is made from the reference and the version, KJV when none or an unknown one is named', () => {
+    expect(R.sanitizeItem(sc({ label: 'John 3:16 (NIV)', title: 'x' }))).toEqual({ id: 'bscripture1', kind: 'scripture', title: 'John 3:16 (KJV)', ref: 'John 3:16', version: 'KJV', label: 'John 3:16 (KJV)', pages: ['[16] For God so loved the world.'] });
+    expect(R.sanitizeItem(sc({ version: 'NIV' })).label).toBe('John 3:16 (KJV)');
+    for (const id of ['KJV', 'ESV', 'BSB', 'WEB', 'ASV']) expect(R.sanitizeItem(sc({ version: id })).label).toBe(`John 3:16 (${id})`);
+    expect(R.sanitizeItem(sc({ ref: '  Psalm\n23 ', pages: [' [1] The LORD is my shepherd; ', '[2] He maketh me'] }))).toMatchObject({ ref: 'Psalm 23', label: 'Psalm 23 (KJV)', pages: ['[1] The LORD is my shepherd;', '[2] He maketh me'] });
   });
 
-  it('caps: a reference, 1 to 40 pages, each one line of 600 at most, 8,000 characters in all', () => {
-    expect([R.CAST_SCRIPTURE_REF_MAX, R.CAST_SCRIPTURE_PAGE_MAX, R.CAST_SCRIPTURE_TEXT_MAX, R.CAST_SCRIPTURE_PAGES_MAX]).toEqual([40, 600, 8000, 40]);
-    expect(R.sanitizeItem(sc({ pages: ['x'.repeat(700)] })).pages[0]).toHaveLength(600);
+  it('the versions: KJV first and the default, then ESV (through the Worker), BSB, WEB, ASV', () => {
+    expect(R.SCRIPTURE_VERSIONS.map((v) => v.id)).toEqual(['KJV', 'ESV', 'BSB', 'WEB', 'ASV']);
+    expect(R.CAST_SCRIPTURE_VERSION).toBe('KJV');
+    expect(R.SCRIPTURE_VERSIONS.filter((v) => v.remote).map((v) => v.id)).toEqual(['ESV']);
+    expect(R.SCRIPTURE_VERSIONS.filter((v) => !v.remote).map((v) => v.dir)).toEqual(['kjv', 'bsb', 'web', 'asv']);
+    expect(R.ESV_NOTICE).toMatch(/^Scripture quotations marked “ESV” are from the ESV® Bible .* All rights reserved\.$/);
+  });
+
+  it('caps: a reference of 60, 1 to 40 pages, each one line of 900 at most, 12,000 characters in all', () => {
+    expect([R.CAST_SCRIPTURE_REF_MAX, R.CAST_SCRIPTURE_PAGE_MAX, R.CAST_SCRIPTURE_TEXT_MAX, R.CAST_SCRIPTURE_PAGES_MAX]).toEqual([60, 900, 12000, 40]);
+    expect(R.sanitizeItem(sc({ pages: ['x'.repeat(1000)] })).pages[0]).toHaveLength(900);
     expect(R.sanitizeItem(sc({ pages: Array(40).fill('a') })).pages).toHaveLength(40);
-    for (const bad of [{ ref: '' }, { ref: 7 }, { pages: [] }, { pages: 'text' }, { pages: ['ok', ''] }, { pages: [7] }, { pages: Array(41).fill('a') }, { pages: Array(14).fill('x'.repeat(600)) }]) {
+    for (const bad of [{ ref: '' }, { ref: 7 }, { pages: [] }, { pages: 'text' }, { pages: ['ok', ''] }, { pages: [7] }, { pages: Array(41).fill('a') }, { pages: Array(14).fill('x'.repeat(900)) }]) {
       expect(R.sanitizeItem(sc(bad))).toBeNull();
     }
   });
 
-  it('an item press and a line-up entry, never a Sparks button; a view the TV may report', () => {
+  it('an item press, a line-up entry and a Sparks button (2026-11-29); a view the TV may report', () => {
     expect(R.sanitizeClassroomPress('item', { item: sc() }).data.item.kind).toBe('scripture');
     expect(R.sanitizeLineupEntry({ id: 'bscripture1', item: sc() }).item.label).toBe('John 3:16 (KJV)');
-    expect(R.sanitizeButtons({ videos: [], items: [sc()] }).items).toEqual([]);
+    expect(R.sanitizeButtons({ videos: [], items: [sc({ version: 'BSB' })] }).items.map((b) => b.label)).toEqual(['John 3:16 (BSB)']);
     expect(R.sanitizeClassroomNow({ view: 'scripture', page: 2, pages: 3 })).toEqual({ view: 'scripture', page: 2, pages: 3 });
     expect(R.CLASSROOM_PLAYABLE_KINDS).not.toContain('scripture');
+  });
+
+  it('pages read as runs: bracketed numbers, numerals in the words stay words, old pages still read', () => {
+    expect(R.scriptureRuns('[16] He lived 130 years. [4:1] Then [Romans 6:23] For the wages')).toEqual([
+      { n: '16' }, { t: 'He lived 130 years.' }, { n: '4:1' }, { t: 'Then' }, { n: 'Romans 6:23' }, { t: 'For the wages' },
+    ]);
+    expect(R.scriptureRuns('16 For God so loved 17 For God sent')).toEqual([{ n: '16' }, { t: 'For God so loved' }, { n: '17' }, { t: 'For God sent' }]);
+    expect(R.scriptureRuns('')).toEqual([]);
   });
 });
 

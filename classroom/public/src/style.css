@@ -532,6 +532,12 @@ html.cr-welcoming .cr-sparks .cr-sp-ring { translate: calc(-4 * var(--u)) calc(-
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
+/* Scripture (owner 2026-11-29): the same page; the verses in the read face, numbers small
+   and green, the reference in the heading's red, "2 of 5" at the page's foot. */
+.cr-show-verse { font-family: var(--cr-body); font-weight: 600; line-height: 1.32; white-space: normal; text-wrap: pretty; }
+.cr-vn { font-family: var(--cr-label); font-size: .5em; color: #2E9B48; vertical-align: .9em; margin-right: .18em; letter-spacing: .02em; }
+.cr-show-count { margin: calc(1.2 * var(--u)) 0 0; font-family: var(--cr-label); font-size: calc(2.2 * var(--u)); color: #2E9B48; }
+.cr-show-count:empty { display: none; }
 /* ... or on the black board. */
 .cr-show--board .cr-show-words { color: #ffffff; }
 .cr-show--board .cr-show-heading { color: var(--cr-sun); }

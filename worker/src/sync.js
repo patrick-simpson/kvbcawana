@@ -76,6 +76,7 @@ import { StationFeeds, mountStationFeeds } from './stationfeeds.js';
 import { Shares, mountShares } from './shares.js';
 import { TopUp } from './topup.js';
 import { Theme, mountTheme } from './theme.js';
+import { Scripture, mountScripture } from './scripture.js';
 import { Desk } from './desk.js';
 import { mountCheckin } from './checkinRoutes.js';
 import { History, mountHistory } from './history.js';
@@ -299,6 +300,9 @@ export class SyncCore {
     this.desk.theme = this.theme;
     this.adopt.theme = this.theme;
     mountTheme(this.registry, this);   // GET, PUT /v1/theme
+    // The ESV for Scripture by reference (owner 2026-11-29; routes.md 10.24).
+    this.scripture = new Scripture({ env: () => this.env, now: this.now, fetchFn: this.fetchFn, note: (ok, status) => { if (this.keys) this.keys.note('esv', ok, status); } });
+    mountScripture(this.registry, this);   // GET /v1/scripture/esv
     mountPublisher(this.registry, this);   // /v1/desk/tonight, /v1/station/extras, /v1/publisher/status (routes.md 8)
     // The screen registry (ROADMAP.md#settings-page, phase 2): its doorbells ride the live
     // channel only, for the one screen they name.

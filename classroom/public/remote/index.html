@@ -65,11 +65,37 @@
           </section>
 
           <section id="pdf" class="card controls" aria-labelledby="pdf-h" hidden>
-            <h2 id="pdf-h" class="label">PDF pages</h2>
+            <h2 id="pdf-h" class="label">Pages</h2>
             <div class="pad2">
               <button type="button" class="btn btn-big" data-step="-1"><span aria-hidden="true">‹</span> Back</button>
               <button type="button" class="btn btn-big btn-next" data-step="1">Next <span aria-hidden="true">›</span></button>
             </div>
+          </section>
+
+          <!-- Scripture (owner 2026-11-29): a version (KJV first), a reference with suggestions, a preview; show now or save as a button. -->
+          <section id="scripture" class="card controls scripture" aria-labelledby="scripture-h" hidden>
+            <h2 id="scripture-h" class="label">Scripture</h2>
+            <form id="sc-form" autocomplete="off">
+              <label class="fine" for="sc-ver">Version</label>
+              <select id="sc-ver"></select>
+              <label class="fine" for="sc-ref">Reference</label>
+              <div class="sc-row">
+                <input id="sc-ref" type="text" maxlength="60" placeholder="John 3:16" enterkeyhint="go" autocapitalize="words" spellcheck="false" />
+                <ul class="sc-suggest" id="sc-suggest" hidden></ul>
+              </div>
+              <p class="sc-hint fine" id="sc-hint" hidden></p>
+              <div class="sc-preview" id="sc-preview" hidden>
+                <p class="sc-label" id="sc-label"></p>
+                <p class="sc-text" id="sc-text"></p>
+              </div>
+              <p class="note" id="sc-note" role="status"></p>
+              <div class="pad2">
+                <button id="sc-save" type="button" class="btn btn-mid">Save as a button</button>
+                <button id="sc-show" type="submit" class="btn btn-mid btn-hot">Show on the TV</button>
+              </div>
+              <p class="fine">A verse (John 3:16), verses (John 3:16, 18), across chapters (John 3:16-4:2) or a short chapter (Psalm 23), up to 40 verses.</p>
+              <p class="fine sc-notice" id="sc-notice" hidden>Scripture quotations marked “ESV” are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved. <a href="https://www.esv.org" target="_blank" rel="noopener">esv.org</a></p>
+            </form>
           </section>
 
           <p id="press-note" class="press-note" role="status" aria-live="polite"></p>
@@ -84,6 +110,8 @@
               <!-- Owner 2026-11-04: the Sparks screen any time, until Back (preview {look, hold}). -->
               <button id="tile-sparks" type="button" class="tile" data-kind="look" aria-pressed="false"><span class="tile-name">Sparks screen</span><span class="tile-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z"/></svg></span><span class="tile-kind">Large Group Time</span></button>
               <!-- Owner 2026-11-08: share this computer's screen on the TV. Shown only where the browser can (not iPhones or iPads). -->
+              <!-- Owner 2026-11-29: Scripture by reference, straight to the TV or saved as a button. -->
+              <button id="tile-scripture" type="button" class="tile" data-kind="scripture" aria-expanded="false" aria-controls="scripture"><span class="tile-name">Scripture</span><span class="tile-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 6.2C10.3 4.8 7.6 4.3 4.2 4.6v13.7c3.4-.3 6.1.2 7.8 1.7 1.7-1.5 4.4-2 7.8-1.7V4.6c-3.4-.3-6.1.2-7.8 1.6zM12 6.2v13.7"/></svg></span><span class="tile-kind">Type a verse</span></button>
               <button id="tile-share" type="button" class="tile" data-kind="screen" hidden><span class="tile-name">Share my screen</span><span class="tile-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><span class="tile-kind">From this computer</span></button>
             </div>
             <div class="row-head">
@@ -91,7 +119,7 @@
             </div>
             <div id="video-tiles" class="tiles"></div>
             <div class="row-head">
-              <h2 class="label">Pictures, PDFs and text</h2>
+              <h2 class="label">Pictures, PDFs, text and Scripture</h2>
             </div>
             <div id="item-tiles" class="tiles"></div>
             <p id="empty" class="fine" hidden>No buttons yet. Tap <b>Edit buttons</b> to add up to 4 YouTube videos and 8 pictures, PDFs or text.</p>
@@ -141,6 +169,13 @@
       <p class="fine f-help">A Google Slides link works when it is shared “Anyone with the link”: it shows as pages, with Next and Back. For PowerPoint, save it as a PDF and choose the file, or use Share my screen.</p>
       <p class="fine f-clipnote" hidden>MP4, MOV or WebM, up to 200 MB. A big video takes a few minutes to send.</p>
       <p class="f-progress fine" role="status"></p>
+      <button type="button" class="link f-remove">Remove</button>
+    </div>
+  </template>
+  <template id="scripture-row">
+    <div class="edit-row">
+      <p class="f-label shout-small"></p>
+      <p class="fine">Scripture, saved from the Scripture tile.</p>
       <button type="button" class="link f-remove">Remove</button>
     </div>
   </template>

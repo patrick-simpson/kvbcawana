@@ -466,7 +466,7 @@ describe('Cast: Scripture', () => {
     expect((await s.press({ action: 'video', data: { op: 'pause' } })).status).toBe(409);
   });
 
-  it('refused when it is not one (no pages, too much), in the line-up like anything else, and never in the classroom', async () => {
+  it('refused when it is not one (no pages, too much), in the line-up like anything else, and in the classroom too since 2026-11-29', async () => {
     const s = await joined();
     expect((await s.press(sc([]))).status).toBe(400);
     expect((await s.press(sc(Array(41).fill('a')))).status).toBe(400);
@@ -474,9 +474,12 @@ describe('Cast: Scripture', () => {
     expect(lu.body.lineup.entries[0].item.label).toBe('John 3:16 (KJV)');
     await s.call('POST', '/v1/cast/desk/lineup/show', { next: true });
     expect((await s.stage()).show.button.kind).toBe('scripture');
-    const room = await s.call('POST', '/v1/classroom/remote', sc(['a']));
-    expect(room.status).toBe(400);
-    expect(room.body.reason).toBe('not-here');
+    // The Sparks remote shows Scripture too (owner 2026-11-29: "add this feature to the sparks casting").
+    const room = await s.call('POST', '/v1/classroom/remote', sc(['[1] a']));
+    expect(room.status).toBe(200);
+    // A countdown stays Cast's alone.
+    const timer = await s.call('POST', '/v1/classroom/remote', { action: 'item', data: { item: { id: 'btimer00001', kind: 'timer', seconds: 60 } } });
+    expect(timer.body.reason).toBe('not-here');
   });
 });
 

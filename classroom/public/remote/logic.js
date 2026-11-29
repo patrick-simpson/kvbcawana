@@ -75,6 +75,7 @@ export function buttonsFromRows(rows, rules) {
   }
   const items = [];
   for (const [i, r] of rows.items.entries()) {
+    if (r.kind === 'scripture') { items.push(r.item); continue; }   // saved whole from the Scripture tile
     if (r.kind === 'text') {
       const text = rules.cleanText(r.text);
       if (!text) { if (!String(r.title || '').trim() && !String(r.heading || '').trim()) continue; return { ok: false, error: `Button ${i + 1}: type the words to show.`, at: `item-${i}` }; }
@@ -93,7 +94,7 @@ export function buttonsFromRows(rows, rules) {
 export function rowsFromButtons(buttons) {
   return {
     videos: buttons.videos.map((v) => ({ id: v.id, title: v.title, link: `https://youtu.be/${v.youtube}${v.start ? `?t=${v.start}` : ''}` })),
-    items: buttons.items.map((b) => (b.kind === 'text'
+    items: buttons.items.map((b) => (b.kind === 'scripture' ? { id: b.id, kind: 'scripture', item: b } : b.kind === 'text'
       ? { id: b.id, kind: 'text', title: b.title, heading: b.heading || '', text: b.text, look: b.look }
       : { id: b.id, kind: 'file', title: b.title, file: b.file, type: b.type, fileKind: b.kind, ...(b.kind === 'clip' ? { want: 'clip' } : {}) })),
   };

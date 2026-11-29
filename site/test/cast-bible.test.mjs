@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BOOKS, MAX_VERSES, fileFor, pagesFor, parseReference } from '../cast/bible/reference.js';
+import { BOOKS, LABEL_MAX, MAX_VERSES, fileFor, pagesFor, parseReference, passagePages, suggest } from '../cast/bible/reference.js';
 
 const SITE = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const KJV = path.join(SITE, 'cast', 'bible', 'kjv');
@@ -182,7 +182,8 @@ test('every failure reason, with a plain hint', () => {
   no('John', 'chapter');
   assert.equal(no('John 22', 'chapter').hint, 'John has 21 chapters.');
   assert.equal(no('John 0', 'chapter').reason, 'chapter');
-  assert.equal(no('Obadiah 1:1-2:3', 'range').reason, 'range');
+  // Across chapters works since 2026-11-29; a second chapter a one-chapter book lacks does not.
+  assert.equal(no('Obadiah 1:1-2:3', 'chapter').hint, 'Obadiah has 1 chapter.');
   assert.equal(no('John 3:99', 'verse').hint, 'John 3 has 36 verses.');
   assert.equal(no('John 3:0', 'verse').reason, 'verse');
   no('John 3:30-99', 'verse');
@@ -190,9 +191,9 @@ test('every failure reason, with a plain hint', () => {
   no('John 3:16-', 'verse');
   no('John 3:16-18-20', 'verse');
   no('John 3:18-16', 'range');
-  no('John 3:16-4:2', 'range');
-  assert.match(no('John 3-4', 'range').hint, /one chapter at a time/);
-  assert.match(no('John 3:16-4:2', 'range').hint, /one chapter at a time/);
+  // Two whole chapters (57 verses) are more than one send.
+  assert.match(no('John 3-4', 'too-long').hint, /40 verses or fewer/);
+  no('John 4:2-3:16', 'range');
   assert.equal(no('Psalm 119', 'too-long').hint, 'Send part of it, like Psalm 119:1-16.');
   assert.match(no('Psalm 119:1-60', 'too-long').hint, /40 verses/);
   assert.equal(ok('Psalm 119:1-40').to, 40);
@@ -256,4 +257,77 @@ test('pagesFor: a verse longer than a page is split at a space', () => {
   const pages = pagesFor([esther], 9);
   assert.ok(pages.every((p) => p.length <= 380));
   assert.equal(pages.join(' '), `9 ${esther}`);
+});
+
+// Owner 2026-11-29: "allow for multiple verses on one screen": separate verses and across chapters.
+test('separate verses, across chapters, and other books, as segments in order', () => {
+  const seg = (r) => r.segments.map((g) => `${g.book.name} ${g.chapter}:${g.from}-${g.to}`);
+  let r = ok('John 3:16, 18');
+  assert.equal(r.label, 'John 3:16, 18');
+  assert.deepEqual(seg(r), ['John 3:16-16', 'John 3:18-18']);
+  r = ok('Romans 3:23; 6:23');
+  assert.equal(r.label, 'Romans 3:23; 6:23');
+  assert.deepEqual(seg(r), ['Romans 3:23-23', 'Romans 6:23-23']);
+  r = ok('John 3:16-4:2');
+  assert.equal(r.label, 'John 3:16-4:2');
+  assert.deepEqual(seg(r), ['John 3:16-36', 'John 4:1-2']);
+  assert.equal(r.count, 23);
+  r = ok('John 3:16; Romans 6:23');
+  assert.equal(r.label, 'John 3:16; Romans 6:23');
+  assert.deepEqual(seg(r), ['John 3:16-16', 'Romans 6:23-23']);
+  r = ok('psalm 23:1, 4-6');
+  assert.equal(r.label, 'Psalm 23:1, 4-6');
+  r = ok('1 cor 13:4-7 and 13');
+  assert.equal(r.label, '1 Corinthians 13:4-7, 13');
+  // The first segment still answers book, chapter, from, to.
+  assert.deepEqual([r.book.name, r.chapter, r.from, r.to], ['1 Corinthians', 13, 4, 7]);
+  no('John 3:16,', 'verse');
+  no('John 3:16; Hezekiah 1:1', 'book');
+  no('John 3:16, 99', 'verse');
+  assert.match(no('John 3:1-30, 4:1-20', 'too-long').hint, /40 verses/);
+  assert.equal(LABEL_MAX, 60);
+});
+
+test('pages: verse numbers in brackets, a new chapter or book named, left-out verses skipped', () => {
+  const john = book('John').chapters;
+  const romans = book('Romans').chapters;
+  let pages = passagePages([{ book: { name: 'John' }, chapter: 3, from: 16, verses: john[2].slice(15, 17) }]);
+  assert.equal(pages.length, 1);
+  assert.match(pages[0], /^\[16\] For God so loved the world, .* \[17\] For God sent not his Son/);
+  pages = passagePages([
+    { book: { name: 'John' }, chapter: 3, from: 36, verses: [john[2][35]] },
+    { book: { name: 'John' }, chapter: 4, from: 1, verses: [john[3][0]] },
+    { book: { name: 'Romans' }, chapter: 6, from: 23, verses: [romans[5][22]] },
+    { book: { name: 'Psalms' }, chapter: 23, from: 1, verses: ['', 'The LORD is my shepherd'] },
+  ], { max: 2000 });
+  assert.match(pages[0], /^\[36\] .* \[4:1\] .* \[Romans 6:23\] For the wages of sin is death.* \[Psalm 23:2\] The LORD is my shepherd$/);
+  // Fuller screens: 650 characters a page by default (was 380).
+  const long = passagePages([{ book: { name: 'Psalms' }, chapter: 119, from: 1, verses: book('Psalms').chapters[118].slice(0, 20) }]);
+  assert.ok(long.every((p) => p.length <= 650));
+  assert.ok(long.length < pagesFor(book('Psalms').chapters[118].slice(0, 20), 1).length);
+});
+
+test('suggestions: book names as someone types, then the chapter\'s verses', () => {
+  assert.deepEqual(suggest('jo', index).books.map((b) => b.name), ['Joshua', 'Job', 'Joel', 'Jonah', 'John', '1 John', '2 John', '3 John']);
+  assert.deepEqual(suggest('rom', index).books, [{ name: 'Romans', fill: 'Romans ' }]);
+  assert.deepEqual(suggest('John 3:16; Ro', index).books, [{ name: 'Romans', fill: 'John 3:16; Romans ' }]);
+  assert.equal(suggest('John 3', index).hint, 'John 3 has 36 verses.');
+  assert.equal(suggest('Jude 4', index).hint, 'Jude has 25 verses.');
+  assert.equal(suggest('Ps 200', index).hint, 'Psalms has 150 chapters.');
+  assert.deepEqual(suggest('', index), { books: [], hint: '' });
+  assert.deepEqual(suggest('zzz', index), { books: [], hint: '' });
+});
+
+test('every version: the free three keep their own numbering and read through the same parser', () => {
+  for (const ver of ['bsb', 'web', 'asv']) {
+    const idx = JSON.parse(readFileSync(path.join(SITE, 'cast', 'bible', ver, 'index.json'), 'utf8'));
+    const r = parseReference('John 3:16-17', idx);
+    assert.equal(r.ok, true, ver);
+    const data = JSON.parse(readFileSync(path.join(SITE, 'cast', 'bible', ver, r.book.file), 'utf8'));
+    assert.match(data.chapters[2][15], /God so loved the world/, ver);
+  }
+  // The WEB puts Romans' closing praise at 14:24-26.
+  const web = JSON.parse(readFileSync(path.join(SITE, 'cast', 'bible', 'web', 'index.json'), 'utf8'));
+  assert.equal(parseReference('Romans 14:26', web).ok, true);
+  assert.equal(parseReference('Romans 14:26', index).ok, false);
 });

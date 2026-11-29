@@ -197,35 +197,14 @@ export function createSkew({ max = 8 } = {}) {
 /* ── Scripture by reference (King James only; bible/reference.js reads the reference) ── */
 
 /** The most characters on one page of Scripture on the TV (bible/reference.js pagesFor). */
-export const SCRIPTURE_PAGE_CHARS = 380;
-
 /**
- * A looked-up reference as an item press: the verses (from the book's own file) cut
- * into pages; the shared rules add " (KJV)" to the label. `pagesFor` is handed in so
- * this file keeps no imports.
- * @param {{ ok: boolean, label: string, chapter: number, from: number, to: number }} parsed
- * @param {{ chapters: string[][] }} book @param {(v: string[], from: number, o?: any) => string[]} pagesFor @param {any} R
+ * A looked-up passage (bible/lookup.js `look`: ref, version, pages) as an item press; the
+ * shared rules make the label ("John 3:16 (ESV)").
+ * @param {{ ok: boolean, ref?: string, version?: string, pages?: string[], error?: string }} found @param {any} R
  */
-export function scripturePress(parsed, book, pagesFor, R) {
-  const chapter = book && Array.isArray(book.chapters) ? book.chapters[parsed.chapter - 1] : null;
-  const verses = chapter ? chapter.slice(parsed.from - 1, parsed.to) : [];
-  if (!verses.length || verses.length !== parsed.to - parsed.from + 1) return { ok: false, error: 'That passage did not load. Try again.' };
-  return checked({ id: placeholderId(), kind: 'scripture', ref: parsed.label, pages: pagesFor(verses, parsed.from, { max: SCRIPTURE_PAGE_CHARS }) }, R);
-}
-
-/**
- * A page of Scripture as runs to draw: each verse number on its own (the King James text
- * has no figures of its own, so every number on a page is a verse number) and the words.
- * @param {unknown} text @returns {{ n?: string, t?: string }[]}
- */
-export function verseRuns(text) {
-  const out = [];
-  for (const part of String(text || '').split(/(?:^|\s)(\d{1,3})\s/)) {
-    if (!part) continue;
-    if (/^\d{1,3}$/.test(part)) out.push({ n: part });
-    else out.push({ t: part.trim() });
-  }
-  return out;
+export function scriptureItem(found, R) {
+  if (!found || !found.ok) return { ok: false, error: (found && found.error) || 'That passage did not load. Try again.' };
+  return checked({ id: placeholderId(), kind: 'scripture', ref: found.ref, version: found.version, pages: found.pages }, R);
 }
 
 /** How many TV pages, in words. @param {number} n */

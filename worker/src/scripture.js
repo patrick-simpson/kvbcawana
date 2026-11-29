@@ -1,0 +1,125 @@
+// @ts-check
+// The ESV for Scripture by reference (owner 2026-11-29: "Add ESV via its free API"): the
+// pages look up the KJV, BSB, WEB and ASV in files they serve themselves
+// (site/cast/bible/); the ESV is Crossway's, so its text comes from api.esv.org with the
+// Worker secret ESV_API_KEY, which never reaches a page (Crossway: "You may not ... share,
+// or publish your access key"). routes.md 10.24.
+//
+// GET /v1/scripture/esv?q=John 3:16-36; John 4:1-2  (one piece per chapter, as the page's
+// parser makes them) -> {ok, passages: [{verses: [{n, t}]}]}, in the order asked, plain
+// text: no headings, footnotes or passage references, each verse with its number.
+// Who: a signed-in screen or page (the Cast desk, the Sparks remote) or a Cast presenter
+// (X-Cast-Token). Crossway's limits (60 a minute, 1,000 an hour, 5,000 a day; 500 verses
+// at a time, cached 500 at most) are kept under: ESV_PER_MINUTE, ESV_PER_HOUR, at most
+// ESV_VERSES_MAX verses an answer, answers cached ESV_CACHE_MS in memory up to
+// ESV_CACHE_VERSES verses. No key: 503 `not-configured`, the page says so.
+
+import { fail, json } from './http.js';
+
+export const ESV_API = 'https://api.esv.org/v3/passage/text/';
+export const ESV_PER_MINUTE = 50;
+export const ESV_PER_HOUR = 900;
+export const ESV_VERSES_MAX = 60;
+export const ESV_CACHE_MS = 60 * 60 * 1000;
+export const ESV_CACHE_VERSES = 400;
+/** What a query may hold: book names, numbers, : - ; and spaces (the page's parser makes it). */
+const Q_RE = /^[1-3]?\s?[A-Za-z][A-Za-z ]{1,24}\s\d{1,3}:\d{1,3}(-\d{1,3})?(;\s?[1-3]?\s?[A-Za-z][A-Za-z ]{1,24}\s\d{1,3}:\d{1,3}(-\d{1,3})?){0,9}$/;
+
+/**
+ * One passage's text from the API ("  [16] For God so loved ... [17] For God did not
+ * send ...") as verses. Text before the first number is dropped (a heading the request
+ * already turned off would be there).
+ * @param {unknown} text @returns {{ n: number, t: string }[]}
+ */
+export function versesOf(text) {
+  const out = [];
+  const pieces = String(text || '').split(/\[(\d{1,3})\]/);
+  for (let i = 1; i < pieces.length; i += 2) {
+    const t = pieces[i + 1].replace(/\s+/g, ' ').trim();
+    out.push({ n: Number(pieces[i]), t });
+  }
+  return out;
+}
+
+export class Scripture {
+  /** @param {{ env: () => Record<string, any>, now: () => number, fetchFn: typeof fetch, note?: (ok: boolean, status: number) => void }} deps */
+  constructor({ env, now, fetchFn, note }) {
+    this.env = env;
+    this.now = now;
+    this.fetchFn = fetchFn;
+    this.note = note || (() => {});
+    /** @type {Map<string, { at: number, verses: number, body: any }>} */
+    this.cache = new Map();
+    /** @type {number[]} times of the API calls in the last hour */
+    this.calls = [];
+  }
+
+  cachedVerses() {
+    let n = 0;
+    for (const v of this.cache.values()) n += v.verses;
+    return n;
+  }
+
+  /** GET /v1/scripture/esv?q= @param {string | null} q */
+  async esv(q) {
+    const key = String(this.env()?.ESV_API_KEY || '');
+    if (!key) return fail('The ESV is not set up yet. Pick another version for now.', 503, { reason: 'not-configured' });
+    const query = String(q || '').replace(/\s+/g, ' ').trim();
+    if (!query || query.length > 240 || !Q_RE.test(query)) return fail('That reference could not be read. Try John 3:16.', 400, { reason: 'bad-q' });
+    const t = this.now();
+    for (const [k, v] of this.cache) if (t - v.at > ESV_CACHE_MS) this.cache.delete(k);
+    const hit = this.cache.get(query.toLowerCase());
+    if (hit) return json(hit.body);
+    this.calls = this.calls.filter((c) => t - c < 60 * 60 * 1000);
+    if (this.calls.filter((c) => t - c < 60 * 1000).length >= ESV_PER_MINUTE || this.calls.length >= ESV_PER_HOUR) {
+      return fail('The ESV is busy for a moment. Try again shortly, or pick another version.', 429, { reason: 'busy' });
+    }
+    this.calls.push(t);
+    const params = new URLSearchParams({
+      q: query,
+      'include-passage-references': 'false',
+      'include-verse-numbers': 'true',
+      'include-first-verse-numbers': 'true',
+      'include-footnotes': 'false',
+      'include-footnote-body': 'false',
+      'include-headings': 'false',
+      // The pages name "(ESV)" after every quotation themselves (the label), with Crossway's notice.
+      'include-short-copyright': 'false',
+      'include-passage-horizontal-lines': 'false',
+      'include-heading-horizontal-lines': 'false',
+      'indent-paragraphs': '0',
+      'indent-poetry': 'false',
+    });
+    let res;
+    try {
+      res = await this.fetchFn(`${ESV_API}?${params}`, { headers: { Authorization: `Token ${key}`, Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
+    } catch {
+      return fail('The ESV did not answer. Check the internet, or pick another version.', 502, { reason: 'esv' });
+    }
+    if (res.status === 401 || res.status === 403) { this.note(false, res.status); return fail('The ESV key was refused. Pick another version for now.', 502, { reason: 'key' }); }
+    if (res.status === 429) return fail('The ESV is busy for a moment. Try again shortly, or pick another version.', 429, { reason: 'busy' });
+    if (!res.ok) return fail('The ESV did not answer. Try again, or pick another version.', 502, { reason: 'esv', status: res.status });
+    this.note(true, res.status);
+    let data;
+    try { data = await res.json(); } catch { return fail('The ESV answer could not be read. Try again.', 502, { reason: 'esv' }); }
+    const passages = (Array.isArray(data?.passages) ? data.passages : []).slice(0, 10).map((p) => ({ verses: versesOf(p) }));
+    const count = passages.reduce((n, p) => n + p.verses.length, 0);
+    if (!count) return fail('The ESV had nothing for that reference.', 404, { reason: 'none' });
+    if (count > ESV_VERSES_MAX) return fail('That is more verses than one screen. Send fewer.', 400, { reason: 'too-long' });
+    const body = { ok: true, passages };
+    // Crossway allows 500 verses kept; this keeps fewer, the oldest let go first.
+    while (this.cache.size && this.cachedVerses() + count > ESV_CACHE_VERSES) this.cache.delete(this.cache.keys().next().value);
+    this.cache.set(query.toLowerCase(), { at: t, verses: count, body });
+    return json(body);
+  }
+}
+
+/** @param {import('./registry.js').Registry} registry @param {any} core the SyncCore */
+export function mountScripture(registry, core) {
+  registry.add('GET', '/v1/scripture/esv', 'public', async ({ request, url }) => {
+    // A signed-in page (the desk, the Sparks remote, a screen) or a Cast presenter.
+    const ok = (await core.authorized(request)) || (core.cast && (await core.cast.tokenOf(request)));
+    if (!ok) return fail('Sign in first.', 401, { reason: 'signed-out' });
+    return core.scripture.esv(url.searchParams.get('q'));
+  });
+}

@@ -52,10 +52,14 @@
 // `item` press takes it (never a shared screen; a countdown's `endsAt` is set only when it
 // goes up). At most CAST_LINEUP_MAX entries and CAST_LINEUP_CHARS_MAX characters of items.
 // Cleaned by cleanLineupEntries (an edit: all or nothing) and sanitizeLineup (a read).
-// SCRIPTURE BY REFERENCE: kind `scripture {ref, label, pages}`, Cast only. The page looks
-// the reference up in the King James text it serves itself (site/cast/bible/) and sends
-// the verses already cut into pages; the label is always the reference plus " (KJV)".
-// Stepped like slides with the `page` press. Caps: CAST_SCRIPTURE_*.
+// SCRIPTURE BY REFERENCE: kind `scripture {ref, version, label, pages}`, Cast AND the Sparks
+// remote (owner 2026-11-29: "add this feature to the sparks casting", a press or a saved
+// button). The page looks the reference up in the text it serves itself (site/cast/bible/:
+// KJV, BSB, WEB, ASV) or, for the ESV, through the Worker (worker/src/scripture.js), and
+// sends the verses already cut into pages, each verse's number in brackets ("[16]",
+// "[4:1]", "[Romans 6:23]": scriptureRuns). The label is made here: the reference plus the
+// version ("John 3:16 (ESV)"), KJV when none is named (SCRIPTURE_VERSIONS). Stepped like
+// slides with the `page` press. Caps: CAST_SCRIPTURE_*.
 
 export const CLASSROOM_VIDEOS_MAX = 4;
 export const CLASSROOM_ITEMS_MAX = 8;
@@ -95,14 +99,56 @@ export const CLASSROOM_SEEK_S = 10;
 export const CLASSROOM_VOLUME_STEP_PCT = 10;
 export const CLASSROOM_TEXT_LOOKS = Object.freeze(['page', 'board']);
 export const CLASSROOM_ITEM_KINDS = Object.freeze(['image', 'pdf', 'text', 'clip', 'facebook', 'timer', 'clock', 'scripture']);
-/** Items only Cast shows: never in the Sparks list, refused by the classroom room. */
-export const CAST_ONLY_KINDS = Object.freeze(['timer', 'clock', 'scripture']);
-/** Scripture (King James only): the reference, each page, all pages, and how many pages at most. */
-export const CAST_SCRIPTURE_REF_MAX = 40;
-export const CAST_SCRIPTURE_PAGE_MAX = 600;
-export const CAST_SCRIPTURE_TEXT_MAX = 8000;
+/** Items only Cast shows: never in the Sparks list, refused by the classroom room (Scripture is in both since 2026-11-29). */
+export const CAST_ONLY_KINDS = Object.freeze(['timer', 'clock']);
+/** Scripture: the reference, each page, all pages, and how many pages at most (fuller screens since 2026-11-29). */
+export const CAST_SCRIPTURE_REF_MAX = 60;
+export const CAST_SCRIPTURE_PAGE_MAX = 900;
+export const CAST_SCRIPTURE_TEXT_MAX = 12000;
 export const CAST_SCRIPTURE_PAGES_MAX = 40;
+/** The version when none is named (owner 2026-11-29: "Default should be kjv"). */
 export const CAST_SCRIPTURE_VERSION = 'KJV';
+/**
+ * The versions in the dropdown, in its order (owner 2026-11-29: "the most common versions in
+ * a drop down"). `dir` = the folder of site/cast/bible/ the page reads; the ESV has none: its
+ * text comes through the Worker from Crossway's API (`remote`), "(ESV)" in the label is its
+ * required short notice, and the page shows Crossway's notice and links esv.org.
+ */
+export const SCRIPTURE_VERSIONS = Object.freeze([
+  Object.freeze({ id: 'KJV', name: 'King James Version', dir: 'kjv' }),
+  Object.freeze({ id: 'ESV', name: 'English Standard Version', remote: true }),
+  Object.freeze({ id: 'BSB', name: 'Berean Standard Bible', dir: 'bsb' }),
+  Object.freeze({ id: 'WEB', name: 'World English Bible', dir: 'web' }),
+  Object.freeze({ id: 'ASV', name: 'American Standard Version', dir: 'asv' }),
+]);
+/** Crossway's notice, shown wherever the ESV text is shown on a page (api.esv.org terms). */
+export const ESV_NOTICE = 'Scripture quotations marked “ESV” are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved.';
+
+/**
+ * A page of Scripture as runs to draw: each verse number on its own and the words. Numbers
+ * are in brackets ("[16]", "[4:1]", "[Romans 6:23]"), so numerals in a modern version's own
+ * text stay words. A page from before brackets (bare "16 For God..."; the King James text
+ * has no figures) still reads.
+ * @param {unknown} text @returns {{ n?: string, t?: string }[]}
+ */
+export function scriptureRuns(text) {
+  const s = String(text || '');
+  const out = [];
+  if (/\[[^\]]{1,24}\]/.test(s)) {
+    const pieces = s.split(/\[([^\]]{1,24})\]/);
+    pieces.forEach((p, i) => {
+      if (i % 2 === 1) out.push({ n: p.trim() });
+      else if (p.trim()) out.push({ t: p.trim() });
+    });
+    return out;
+  }
+  for (const part of s.split(/(?:^|\s)(\d{1,3})\s/)) {
+    if (!part) continue;
+    if (/^\d{1,3}$/.test(part)) out.push({ n: part });
+    else out.push({ t: part.trim() });
+  }
+  return out;
+}
 /** A countdown: this short at least, this long at most, in steps of this (the scoreboard timer's steps). */
 export const CAST_TIMER_MIN_S = 15;
 export const CAST_TIMER_MAX_S = 60 * 60;
@@ -334,15 +380,17 @@ export function sanitizeItem(v) {
     return { id: v.id, kind: 'timer', title: oneLine(v.title, CLASSROOM_TITLE_MAX), seconds: s, ...(endsAt ? { endsAt } : {}) };
   }
   if (v.kind === 'clock') return { id: v.id, kind: 'clock', title: '' };
-  // Scripture: a reference, the verses in pages. The label is made here (never taken as
-  // sent), so it always names the King James Version.
+  // Scripture: a reference, a version, the verses in pages. The label is made here (never
+  // taken as sent) from the reference and the version: one of SCRIPTURE_VERSIONS, KJV when
+  // none or an unknown one is named.
   if (v.kind === 'scripture') {
     const ref = oneLine(v.ref, CAST_SCRIPTURE_REF_MAX);
     if (!ref || !Array.isArray(v.pages) || v.pages.length < 1 || v.pages.length > CAST_SCRIPTURE_PAGES_MAX) return null;
     const pages = v.pages.map((p) => oneLine(p, CAST_SCRIPTURE_PAGE_MAX));
     if (pages.some((p) => !p) || pages.reduce((n, p) => n + p.length, 0) > CAST_SCRIPTURE_TEXT_MAX) return null;
-    const label = `${ref} (${CAST_SCRIPTURE_VERSION})`;
-    return { id: v.id, kind: 'scripture', title: label, ref, label, pages };
+    const version = SCRIPTURE_VERSIONS.some((x) => x.id === v.version) ? /** @type {string} */ (v.version) : CAST_SCRIPTURE_VERSION;
+    const label = `${ref} (${version})`;
+    return { id: v.id, kind: 'scripture', title: label, ref, version, label, pages };
   }
   if (v.kind === 'text') {
     const text = cleanText(v.text);
@@ -371,7 +419,7 @@ export function sanitizeButtons(v) {
   let clips = 0;
   const items = (isObj(v) && Array.isArray(v.items) ? v.items : []).map(sanitizeItem)
     // The Sparks list: no Facebook (the classroom TV has no Facebook player), no countdown or
-    // clock (Cast only), at most CLIPS_MAX clips.
+    // clock (Cast only), at most CLIPS_MAX clips. Scripture may be saved (2026-11-29).
     .filter((b) => b && b.kind !== 'facebook' && !CAST_ONLY_KINDS.includes(b.kind) && (b.kind !== 'clip' || (clips += 1) <= CLASSROOM_CLIPS_MAX))
     .filter(keep).slice(0, CLASSROOM_ITEMS_MAX);
   return { videos: /** @type {NonNullable<ReturnType<typeof sanitizeVideo>>[]} */ (videos), items: /** @type {NonNullable<ReturnType<typeof sanitizeItem>>[]} */ (items) };

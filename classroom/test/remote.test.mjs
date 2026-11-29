@@ -84,6 +84,7 @@ before(async () => {
         const raw = Buffer.concat(chunks);
         const p = url.pathname.slice(4);
         const body = req.headers['content-type'] === 'application/json' && raw.length ? JSON.parse(raw) : null;
+        if (p === '/v1/scripture/esv') { W.esv = (W.esv || []).concat(url.searchParams.get('q')); send(200, { ok: true, passages: url.searchParams.get('q').split('; ').map((piece) => { const [a, b] = piece.split(':')[1].split('-').map(Number); const verses = []; for (let n = a; n <= (b || a); n += 1) verses.push({ n, t: `ESV words ${n}` }); return { verses }; }) }); return; }
         if (p === '/v1/classroom/remote/state') { send(200, { buttons: W.buttons, rev: W.rev, stage: W.stage, now: W.now, screenOnline: true, serverNow: Date.now(), watchMs: 30000 }); return; }
         if (p === '/v1/classroom/signal' && req.method === 'POST') { W.signals.push(body.signal); send(200, { ok: true }); return; }
         if (p === '/v1/classroom/signal' && req.method === 'GET') { send(200, { signal: W.answer, id: url.searchParams.get('id') }); return; }
@@ -106,6 +107,15 @@ before(async () => {
         if (p === '/v1/classroom/files/fnewfile00000001/done') { send(200, { ok: true, id: 'fnewfile00000001', type: 'image/png', bytes: W.parts.reduce((a, b) => a + b, 0), kind: 'image' }); return; }
         send(404, {});
       });
+      return;
+    }
+    // The Bible folder the build copies to /classroom/bible/ (site/cast/bible/).
+    const BIBLE = path.join(HERE, '..', '..', 'site', 'cast', 'bible');
+    if (url.pathname.startsWith('/classroom/bible/')) {
+      const bf = path.join(BIBLE, url.pathname.slice('/classroom/bible/'.length));
+      if (!bf.startsWith(BIBLE) || !existsSync(bf)) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200, { 'content-type': TYPES[path.extname(bf)] || 'application/octet-stream' });
+      res.end(readFileSync(bf));
       return;
     }
     const rel = url.pathname.replace(/^\/classroom\//, '');
@@ -159,8 +169,8 @@ async function open(size = { width: 390, height: 844 }, { share = false } = {}) 
 describe('the Sparks remote page', { skip: SKIP }, () => {
   it('shows the shared buttons; a tap puts one up; the right controls appear; Back takes it down', async () => {
     const page = await open();
-    // The fixed Sparks screen tile (owner 2026-11-04) first, then the shared buttons.
-    assert.deepEqual(await page.$$eval('.tile:not([hidden])', (ts) => ts.map((t) => [t.dataset.kind, t.firstChild.textContent])), [['look', 'Sparks screen'], ['video', 'Sparky Song'], ['text', 'Verse'], ['pdf', 'Handbook']]);
+    // The fixed Sparks screen tile (owner 2026-11-04) and Scripture (2026-11-29) first, then the shared buttons.
+    assert.deepEqual(await page.$$eval('.tile:not([hidden])', (ts) => ts.map((t) => [t.dataset.kind, t.firstChild.textContent])), [['look', 'Sparks screen'], ['scripture', 'Scripture'], ['video', 'Sparky Song'], ['text', 'Verse'], ['pdf', 'Handbook']]);
     assert.equal(await page.isHidden('#btn-back'), true);
     await page.click('.tile[data-button="bvideo01"]');
     await page.waitForSelector('#video:not([hidden])');
@@ -271,6 +281,46 @@ describe('the Sparks remote page', { skip: SKIP }, () => {
     await page.mouse.up();
     await page.waitForFunction(() => document.getElementById('press-note').textContent.startsWith('Whoosh'));
     assert.deepEqual(W.presses, [{ action: 'sparky' }]);
+    await page.close();
+  });
+});
+
+// Owner 2026-11-29: "add this feature to the sparks casting"; picked: straight to the TV and saved as a button.
+describe('the Sparks remote: Scripture', { skip: SKIP }, () => {
+  it('suggests books, previews as you type, shows it on the TV, picks a version, saves it as a button', async () => {
+    const page = await open();
+    await page.click('#tile-scripture');
+    await page.waitForSelector('#scripture:not([hidden])');
+    await page.waitForSelector('#sc-ver option', { state: 'attached' });
+    // KJV first and the default.
+    assert.deepEqual(await page.$$eval('#sc-ver option', (o) => o.map((x) => x.value)), ['KJV', 'ESV', 'BSB', 'WEB', 'ASV']);
+    assert.equal(await page.inputValue('#sc-ver'), 'KJV');
+    await page.fill('#sc-ref', 'jo');
+    await page.waitForSelector('#sc-suggest:not([hidden]) li');
+    const books = await page.$$eval('#sc-suggest li', (li) => li.map((x) => x.textContent));
+    assert.ok(books.includes('John') && books.includes('1 John'), books.join(','));
+    await page.click('#sc-suggest li:text-is("John")');
+    assert.equal(await page.inputValue('#sc-ref'), 'John ');
+    await page.type('#sc-ref', '3:16-17');
+    await page.waitForSelector('#sc-preview:not([hidden])');
+    assert.equal(await page.textContent('#sc-label'), 'John 3:16-17 (KJV)');
+    assert.match(await page.textContent('#sc-text'), /^16For God so loved the world/);
+    await page.click('#sc-show');
+    await page.waitForFunction(() => document.getElementById('press-note').textContent.includes('is going up'));
+    const sent = W.presses.at(-1);
+    assert.equal(sent.action, 'item');
+    assert.deepEqual([sent.data.item.kind, sent.data.item.version, sent.data.item.ref], ['scripture', 'KJV', 'John 3:16-17']);
+    assert.match(sent.data.item.pages[0], /^\[16\] For God so loved/);
+    // The ESV comes through the Worker, with its notice shown.
+    await page.selectOption('#sc-ver', 'ESV');
+    assert.equal(await page.isHidden('#sc-notice'), false);
+    await page.waitForFunction(() => document.getElementById('sc-label').textContent === 'John 3:16-17 (ESV)');
+    assert.deepEqual(W.esv, ['John 3:16-17']);
+    // Saved as a button: the shared list gets it, the version kept.
+    await page.click('#sc-save');
+    await page.waitForFunction(() => document.getElementById('sc-note').textContent.startsWith('Saved'));
+    const saved = W.puts.at(-1).buttons.items.at(-1);
+    assert.deepEqual([saved.kind, saved.label], ['scripture', 'John 3:16-17 (ESV)']);
     await page.close();
   });
 });
