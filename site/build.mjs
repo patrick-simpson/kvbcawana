@@ -250,7 +250,7 @@ rmSync(CAST_OUT, { recursive: true, force: true });
   mkdirSync(path.join(out, 'screen'), { recursive: true });
   mkdirSync(path.join(out, 'desk'), { recursive: true });
   for (const f of ['index.html', 'app.js', 'controls.js', 'logic.js', 'preview.js', 'qr.js']) cpSync(path.join(src, f), path.join(out, f));
-  for (const f of ['index.html', 'screen.js']) cpSync(path.join(src, 'screen', f), path.join(out, 'screen', f));
+  for (const f of ['index.html', 'screen.js', 'slide.js']) cpSync(path.join(src, 'screen', f), path.join(out, 'screen', f));
   // The lobby computer's Cast control (owner 2026-11-09: KVBC Awana's back-of-house window).
   for (const f of ['index.html', 'desk.js']) cpSync(path.join(src, 'desk', f), path.join(out, 'desk', f));
   cpSync(path.join(src, 'church'), path.join(out, 'church'), { recursive: true });
@@ -486,9 +486,13 @@ writeFileSync(path.join(ROOT, 'site', 'lib', 'large-files.generated.js'),
 // inline-script fingerprints and Cast's origin), robots.txt, and a _routes.json that lets
 // only /api invoke the Function, so its static files cost no requests.
 writeFileSync(path.join(CAST_OUT, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
+// Cast slides (KVBC Awana 12) on the TV: a slide's YouTube video shows YouTube's still under
+// its player (i.ytimg.com, pictures only); a slide's own pictures and video files are read
+// with the session into blob: URLs, which img-src and media-src already allow.
 const CAST_TV_CSP = tvPagePolicy({
   origin: CAST_ORIGIN,
   facebook: true,
+  images: ['https://i.ytimg.com'],
   scriptHashes: [...new Set(builtPages(path.join(CAST_OUT, 'screen')).flatMap((f) => inlineScriptHashes(readFileSync(f, 'utf8'), sha256b64)))],
 });
 // The desk (/desk/, KVBC Awana's "Cast control" window) holds the computer's sign-in too:
@@ -519,7 +523,7 @@ writeFileSync(path.join(CAST_OUT, '_headers'), [
 // An old link typed onto the new host (cast.kvbchurch.org/cast/...) lands on the page it meant.
 writeFileSync(path.join(CAST_OUT, '_redirects'), ['/cast / 301', '/cast/* /:splat 301', ''].join('\n'));
 writeFileSync(path.join(CAST_OUT, '_routes.json'), `${JSON.stringify({ version: 1, include: ['/api', '/api/*'], exclude: [] }, null, 2)}\n`);
-for (const must of ['index.html', 'app.js', 'controls.js', 'logic.js', 'preview.js', 'qr.js', 'shared/classroomRemote.js', 'shared/screenShare.js', 'shared/castSlides.js', 'slides/render.js', 'slides/slides.css', 'slides/demo.html', 'screen/index.html', 'screen/screen.js', 'desk/index.html', 'desk/desk.js', 'church/church.css', 'church/kvbc-logo.png', 'church/kvbc-logo-white.png', 'church/fonts/Jost-Variable.ttf', 'bible/reference.js', 'bible/lookup.js', 'bible/autocomplete.js', 'bible/kjv/index.json', 'bible/kjv/43-john.json', 'copyright/index.html', '_headers', '_routes.json', '_redirects', 'robots.txt']) {
+for (const must of ['index.html', 'app.js', 'controls.js', 'logic.js', 'preview.js', 'qr.js', 'shared/classroomRemote.js', 'shared/screenShare.js', 'shared/castSlides.js', 'slides/render.js', 'slides/slides.css', 'slides/demo.html', 'screen/index.html', 'screen/screen.js', 'screen/slide.js', 'desk/index.html', 'desk/desk.js', 'church/church.css', 'church/kvbc-logo.png', 'church/kvbc-logo-white.png', 'church/fonts/Jost-Variable.ttf', 'bible/reference.js', 'bible/lookup.js', 'bible/autocomplete.js', 'bible/kjv/index.json', 'bible/kjv/43-john.json', 'copyright/index.html', '_headers', '_routes.json', '_redirects', 'robots.txt']) {
   if (!existsSync(path.join(CAST_OUT, must))) throw new Error(`the Cast site build is missing ${must}`);
 }
 
