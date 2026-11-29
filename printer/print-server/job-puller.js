@@ -369,6 +369,15 @@ function createJobPuller(o) {
     // any other route is called only once it is this job's turn. A turn the sealed
     // record names is never trusted: the token is this puller's own, or none.
     delete rec.body.printTurn;
+    // What a job may NOT carry (security audit 2026-11-29; anyone with the church passphrase can
+    // seal a job). A printer named as a network path (\\host\queue) would make Windows connect
+    // to that host and hand it this computer's login: a station prints to its own printers. A
+    // club picture is never part of a job (the Worker sends none; the clubs print the kit's
+    // marks), and a crafted one could use up the app's memory.
+    for (const k of ['printerName', 'backupPrinterName']) {
+      if (typeof rec.body[k] === 'string' && /^\s*[\\/]{2}/.test(rec.body[k])) delete rec.body[k];
+    }
+    delete rec.body.clubImageData;
     const turnInRoute = !!turn && CHECKIN_ROUTES.has(rec.route);
     if (turnInRoute) rec.body.printTurn = turn;
     else if (turn) await o.turns.wait(turn);

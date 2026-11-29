@@ -259,6 +259,17 @@ exit 0
     const t = await puller.tick();
     check('and the puller pauses a few seconds so a broken printer is not hammered', t.wait <= jp.FAIL_PAUSE_MS && w.calls.at(-1).p !== '/v1/print/lease');
 
+    // What a job may not carry (security audit 2026-11-29).
+    {
+      const seen = [];
+      const wS = makeWorker();
+      const { puller: pS } = makePuller(wS, { fetchFn: async (url, init) => { seen.push(JSON.parse(init.body)); return new Response(JSON.stringify({ success: true }), { status: 200, headers: { 'Content-Type': 'application/json' } }); } });
+      await pS.handle(await makeJob({ route: '/print-custom', body: { text: 'A', printerName: '\\\\10.0.0.9\\x', backupPrinterName: '//10.0.0.9/x', clubImageData: 'data:image/jpeg;base64,AAAA' } }, { kind: 'reprint' }));
+      await pS.handle(await makeJob({ route: '/print-custom', body: { text: 'B', printerName: 'Front Desk' } }, { kind: 'reprint' }));
+      check('a job never names a printer on another computer, and never carries a picture', seen.length === 2 && !('printerName' in seen[0]) && !('backupPrinterName' in seen[0]) && !('clubImageData' in seen[0]), JSON.stringify(seen[0]));
+      check('a plain printer name in a job is left alone', seen[1] && seen[1].printerName === 'Front Desk', JSON.stringify(seen[1]));
+    }
+
     // A route that is not allowed, a bundle that is not ours, a stale night.
     const w2 = makeWorker();
     const { puller: p2 } = makePuller(w2);

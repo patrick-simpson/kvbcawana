@@ -1,4 +1,9 @@
-﻿## [11.6.0] - 2026-11-26
+﻿## [11.6.1] - 2026-11-29
+**A print job can no longer point the printer at another computer, or carry a picture.** From a security audit. A print station takes sealed jobs, and anyone who knows the church passphrase can make one. Two things a job could carry are now removed before it prints: a printer named as a network address (`\\\\computer\\printer`), and a club picture.
+
+**Why:** a network printer address makes Windows connect to that computer and offer it this computer's login, which someone on the church Wi-Fi could have collected. A specially made picture could have used up the app's memory and closed it on a club night. Nothing real ever sent either one: a station prints to its own printer, and the clubs print their own marks. Labels print exactly as before.
+
+## [11.6.0] - 2026-11-26
 **Cast turns itself off after an hour unused.** When nothing has been on the TV, nobody has been connected, the code has not been shown and nobody has clicked the TV for a full hour, the app turns Cast off by itself, the same as unticking it in the taskbar menu: the screen from before comes back, with its hours and shutdown untouched. The display log says "cast off: unused an hour". Turn it on again from the tray any time.
 
 **Why:** everything the church runs shares Cloudflare's free plan of 100,000 requests a day. A Cast screen left on all week checked in with the service every 30 seconds, about 5,800 requests a day, even with nobody using it. Along with this, the Cast TV page now checks every 30 seconds only while a presenter is connected or something is on the TV, and every 2 minutes otherwise; anything a presenter does still reaches the TV at once, as before.
