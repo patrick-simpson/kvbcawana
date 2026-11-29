@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { PDF_MAX, exportFilter, openUpload, parseJob, presentationKind, run, sofficeEnv, toPdf } from '../convert.mjs';
+import { PDF_MAX, exportFilter, openUpload, parseJob, presentationKind, run, sandboxed, sofficeEnv, toPdf } from '../convert.mjs';
 
 const SAMPLE = new Uint8Array(readFileSync(fileURLToPath(new URL('./sample.pptx', import.meta.url))));
 const PDF = Uint8Array.from(Buffer.from('%PDF-1.7\n% test\n'));
@@ -108,4 +108,14 @@ test('the workflow has no concurrency group and allows two tries (IP-20261111-18
   const yml = readFileSync(new URL('../../../.github/workflows/cast-convert.yml', import.meta.url), 'utf8');
   assert.doesNotMatch(yml, /^concurrency:/m);
   assert.match(yml, /timeout-minutes: 15/);
+});
+
+// Security audit 2026-11-29: on the runner LibreOffice has no network and is `nobody`.
+test('the sandbox: no network, the user nobody, no way back to root, only the listed variables', () => {
+  const { cmd, args } = sandboxed(['--headless', 'in.pptx'], { PATH: '/usr/bin', HOME: '/tmp/cast-x' });
+  assert.equal(cmd, 'sudo');
+  const line = args.join(' ');
+  assert.match(line, /^-n unshare -n -- setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs env -i /);
+  assert.ok(args.indexOf('env') < args.indexOf('soffice'));
+  assert.deepEqual(args.slice(args.indexOf('-i') + 1), ['PATH=/usr/bin', 'HOME=/tmp/cast-x', 'soffice', '--headless', 'in.pptx']);
 });

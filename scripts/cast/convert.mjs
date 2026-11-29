@@ -28,7 +28,7 @@
 
 import { execFile } from 'node:child_process';
 import { inflateRawSync } from 'node:zlib';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -271,15 +271,45 @@ const SOFFICE_ENV_KEYS = ['PATH', 'HOME', 'LANG', 'LANGUAGE', 'LC_ALL', 'LC_CTYP
   'FONTCONFIG_FILE', 'FONTCONFIG_PATH', 'SAL_USE_VCLPLUGIN', 'SystemRoot', 'windir'];
 
 /**
+ * The sandbox LibreOffice runs in on the workflow's runner (CAST_SANDBOX=1,
+ * security audit 2026-11-29): a presentation comes from anyone who typed the
+ * TV's code, and LibreOffice has had bugs a crafted file could use to run
+ * code. So it runs with NO network (`unshare -n`: nothing can be sent
+ * anywhere), as the user `nobody` with no way back to root (`setpriv`: it
+ * cannot read this script's memory or environment, where the machine token
+ * is), and with only sofficeEnv's variables (`env -i`). Off (the default, a
+ * developer's own computer): LibreOffice runs as it always did.
+ * @param {string[]} args soffice's own arguments @param {Record<string, string>} env
+ * @returns {{ cmd: string, args: string[] }}
+ */
+export function sandboxed(args, env) {
+  return {
+    cmd: 'sudo',
+    args: ['-n', 'unshare', '-n', '--', 'setpriv', '--reuid=65534', '--regid=65534', '--clear-groups', '--no-new-privs',
+      'env', '-i', ...Object.entries(env).map(([k, v]) => `${k}=${v}`), 'soffice', ...args],
+  };
+}
+
+/**
  * LibreOffice: the presentation in `dir/in.<ext>` to a PDF; its bytes.
  * @param {string} dir @param {string} file @param {number} dpi
+ * @param {{ sandbox?: boolean }} [opts] sandbox defaults to CAST_SANDBOX === '1'
  */
-export function soffice(dir, file, dpi) {
+export function soffice(dir, file, dpi, opts = {}) {
+  const sandbox = opts.sandbox ?? process.env.CAST_SANDBOX === '1';
   return new Promise((resolve, reject) => {
-    execFile('soffice', [
+    const own = [
       '--headless', '--norestore', '--nolockcheck', `-env:UserInstallation=file://${join(dir, 'profile')}`,
       '--convert-to', exportFilter(dpi), '--outdir', join(dir, 'out'), file,
-    ], { timeout: CONVERT_TIMEOUT_MS, maxBuffer: 1024 * 1024, env: sofficeEnv() }, async (err) => {
+    ];
+    const start = async () => {
+      if (!sandbox) return { cmd: 'soffice', args: own, env: sofficeEnv() };
+      // `nobody` writes its profile and the PDF in this job's own folder, and has no home of its own.
+      await chmod(dir, 0o777);
+      await chmod(file, 0o644);
+      return { ...sandboxed(own, { ...sofficeEnv(), HOME: dir }), env: sofficeEnv() };
+    };
+    start().then(({ cmd, args, env }) => execFile(cmd, args, { timeout: CONVERT_TIMEOUT_MS, maxBuffer: 1024 * 1024, env }, async (err) => {
       if (err) { reject(new Failure('convert', `LibreOffice stopped (${err.killed ? 'took too long' : `exit ${err.code}`}).`)); return; }
       try {
         const out = (await readdir(join(dir, 'out'))).find((f) => f.endsWith('.pdf'));
@@ -288,7 +318,7 @@ export function soffice(dir, file, dpi) {
       } catch {
         reject(new Failure('convert', 'LibreOffice made no PDF (the file may be damaged).'));
       }
-    });
+    }), () => reject(new Failure('convert', 'LibreOffice could not be started.')));
   });
 }
 
@@ -311,7 +341,9 @@ export async function toPdf(bytes, deps = {}) {
     }
     throw new Failure('too-big', 'The slides are over 20 MB even with smaller pictures.');
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    // The sandbox's `nobody` owns its profile folder: only root can clear that (best effort; the runner is thrown away).
+    if (process.env.CAST_SANDBOX === '1') await new Promise((done) => execFile('sudo', ['-n', 'rm', '-rf', '--', dir], () => done(null)));
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 }
 

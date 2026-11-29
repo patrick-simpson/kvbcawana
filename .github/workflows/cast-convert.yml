@@ -58,6 +58,9 @@ jobs:
         working-directory: scripts/cast
         env:
           JOB: ${{ inputs.job }}
+          # LibreOffice with no network, as `nobody` (convert.mjs `sandboxed`): a crafted
+          # file can neither read this step's token nor send anything anywhere.
+          CAST_SANDBOX: '1'
           SITE_ORIGIN: ${{ vars.SITE_ORIGIN || 'https://awana.kvbchurch.org' }}
           # The converter's own machine token when set (worker/README.md), else the handbook's.
           PRINT_FETCH_TOKEN: ${{ secrets.CAST_CONVERT_TOKEN || secrets.HANDBOOK_TOKEN }}
