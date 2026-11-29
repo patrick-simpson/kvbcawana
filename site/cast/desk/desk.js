@@ -44,6 +44,8 @@ let base = '';
 if (typeof window.castBase === 'string') base = window.castBase;
 if (!base && location.protocol === 'https:') base = `${location.origin}/api`;
 
+const localConvert = localConvertFromHost();
+
 const ui = createControls({
   base,
   // The desk pauses after 10 untouched minutes (owner 2026-11-26, the request budget; the
@@ -57,7 +59,17 @@ const ui = createControls({
   live: () => Boolean(session),
   refused: () => { refused(); },
   onState: (body) => drawRoom(body),
+  // A PowerPoint is made into slides by this computer's own PowerPoint first (owner
+  // 2026-11-29, KVBC Awana 11.10.0), only when the app's bridge can; else the cloud as ever.
+  ...(localConvert ? { localConvert } : {}),
 });
+
+/** The app's convertSlides as controls.js's localConvert, or null when the bridge has none. */
+function localConvertFromHost() {
+  const host = window.awanaCastHost;
+  if (!host || typeof host.convertSlides !== 'function') return null;
+  return async (/** @type {File} */ file) => host.convertSlides(new Uint8Array(await file.arrayBuffer()), file.name);
+}
 
 /** The computer's sign-in from KVBC Awana's bridge, '' when there is none. */
 async function sessionFromHost() {

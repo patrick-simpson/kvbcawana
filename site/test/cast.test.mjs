@@ -21,6 +21,7 @@ import {
   scripturePagesWords, scriptureItem,
   CAST_IDLE_OFF_MS, TV_POLL_IDLE_MS, TV_POLL_IN_USE_MS, castInUse, tvPollMs,
   monitorName, monitorsView,
+  CONV_ID_RE, LOCAL_CONVERT_WORDS, LOCAL_FALLBACK_WORDS, convertRingId, localPdfBytes, localPdfName,
 } from '../cast/logic.js';
 import { createLookup } from '../cast/bible/lookup.js';
 
@@ -1070,4 +1071,62 @@ test('Monitors (owner 2026-11-29, KVBC Awana 11.7.0): the desk picks the TV pict
   assert.ok(!/innerHTML/.test(desk));
   // The phone page has none of it.
   assert.doesNotMatch(read('cast', 'index.html'), /p-monitors|mon-tv/);
+});
+
+test('PowerPoint on the lobby computer (owner 2026-11-29): the desk makes the PDF locally, the cloud is the fallback', () => {
+  // The words the desk shows.
+  assert.equal(LOCAL_CONVERT_WORDS, 'Making the slides on this computer…');
+  assert.equal(LOCAL_FALLBACK_WORDS, 'Trying the cloud instead…');
+  // Only { ok: true, pdf: <PDF bytes> } counts; anything else falls back to the cloud.
+  const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
+  assert.equal(localPdfBytes({ ok: true, pdf }), pdf);
+  for (const bad of [null, undefined, 'x', {}, { ok: false, reason: 'convert' }, { ok: true }, { ok: true, pdf: 'abc' },
+    { ok: true, pdf: new Uint8Array([0x50, 0x4b, 3, 4, 0]) }, { ok: true, pdf: new Uint8Array(0) }, { ok: 'true', pdf }]) {
+    assert.equal(localPdfBytes(bad), null);
+  }
+  assert.equal(localPdfName('Sunday deck.pptx'), 'Sunday deck.pdf');
+  assert.equal(localPdfName('Old.PPT'), 'Old.pdf');
+  assert.equal(localPdfName('talk.odp'), 'talk.pdf');
+  assert.equal(localPdfName(''), 'Slides.pdf');
+
+  // controls.js: localConvert is used ONLY when the connection gives it (the desk); the phone
+  // (app.js) never does, so its PowerPoint goes to convertPptx exactly as before.
+  assert.match(controls, /const made = typeof conn\.localConvert === 'function' \? await convertHere\(file\) : null;\n {6}if \(!made\) \{ await convertPptx\(file, dest\); return; \}\n {6}file = made;\n {4}\}\n {4}const done = await upload\(file, \(w\) => setText\(note, w\)\);/);
+  assert.equal((controls.match(/await conn\.localConvert\(/g) || []).length, 1);
+  assert.doesNotMatch(appOwn, /localConvert/);
+  // convertHere: the words, a throw or a refusal falls back, the PDF becomes a File and goes
+  // on as a chosen PDF (upload, preview.remember, pdfReady with the same dest).
+  assert.match(controls, /setText\(note, LOCAL_CONVERT_WORDS\);/);
+  assert.match(controls, /try \{ result = await conn\.localConvert\(file\); \} catch \{ result = null; \}/);
+  assert.match(controls, /new File\(\[pdf\], localPdfName\(file\.name\), \{ type: 'application\/pdf' \}\)/);
+  assert.match(controls, /setText\(note, LOCAL_FALLBACK_WORDS\);\n {4}return null;/);
+  assert.match(controls, /if \(preview\) preview\.remember\(done\.id, file\);\n {4}pdfReady\(done, titleFromName\(file\.name\), dest\);/);
+
+  // The desk passes it only when the app's bridge has convertSlides, with the file's bytes and name.
+  const desk = read('cast', 'desk', 'desk.js');
+  assert.match(desk, /if \(!host \|\| typeof host\.convertSlides !== 'function'\) return null;/);
+  assert.match(desk, /host\.convertSlides\(new Uint8Array\(await file\.arrayBuffer\(\)\), file\.name\)/);
+  assert.match(desk, /\.\.\.\(localConvert \? \{ localConvert \} : \{\}\),/);
+});
+
+test('PowerPoint on the lobby computer: the TV opens with localSlides only when the app says local, and hands a convert ring to the app', () => {
+  // The open body carries localSlides only when slides() answers local: true; any error, no.
+  assert.match(screen, /if \(!host \|\| typeof host\.slides !== 'function'\) return false;/);
+  assert.match(screen, /return said\?\.local === true;\n {2}\} catch \{ return false; \}/);
+  assert.match(screen, /request\('\/v1\/cast\/open', \{ method: 'POST', body: \(await canMakeSlidesHere\(\)\) \? \{ localSlides: true \} : \{\} \}\)/);
+  // The ring: the id checked against the Worker's own pattern, then convertRemote, fire and forget.
+  const worker = readFileSync(path.join(SITE, '..', 'worker', 'src', 'cast.js'), 'utf8');
+  assert.ok(worker.includes(`const CONV_ID_RE = ${CONV_ID_RE};`), 'the TV checks the id with the Worker pattern');
+  const ring = (d) => JSON.stringify({ e: 'changed', d });
+  assert.equal(convertRingId(ring({ what: 'cast', convert: 'cabcdefgh01234567' })), 'cabcdefgh01234567');
+  for (const bad of [ring({ what: 'cast', convert: 'c123' }), ring({ what: 'cast', convert: 'Cabcdefgh01234567' }),
+    ring({ what: 'cast', convert: '../cabcdefgh012345' }), ring({ what: 'classroom', convert: 'cabcdefgh01234567' }),
+    ring({ what: 'cast', convert: 12 }), ring({ what: 'cast' }), 'pong', 'not json', null]) {
+    assert.equal(convertRingId(bad), '');
+  }
+  assert.match(screen, /const convert = convertRingId\(e\.data\);\n {4}if \(convert\) \{ convertHere\(convert\); return; \}/);
+  assert.match(screen, /if \(!CONV_ID_RE\.test\(id\) \|\| !host \|\| typeof host\.convertRemote !== 'function'\) return;/);
+  assert.match(screen, /Promise\.resolve\(host\.convertRemote\(id\)\)\.catch\(\(\) => \{\}\)/);
+  // Still no innerHTML on the TV page.
+  assert.doesNotMatch(screen, /innerHTML/);
 });

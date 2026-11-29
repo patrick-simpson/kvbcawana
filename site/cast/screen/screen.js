@@ -15,6 +15,11 @@
 // - An hour unused (nothing up, nobody connected, the code not shown, no click or key on
 //   the TV): window.awanaCastHost.idle(), once, and KVBC Awana turns Cast off as the
 //   tray's checkbox does. A plain browser, or an app without idle(), does nothing.
+// - PowerPoint on the lobby computer (owner 2026-11-29, KVBC Awana 11.10.0): when the app
+//   says its PowerPoint can make slides (awanaCastHost.slides() `local`), the room opens
+//   with `localSlides: true`; a ring `changed {what: 'cast', convert: <id>}` is handed to
+//   awanaCastHost.convertRemote(id) (the app fetches, makes and sends the slides with its
+//   own sign-in; a failure sends it to the cloud). The TV shows nothing new for it.
 // - A shared screen: the presenter's OFFER (GET /v1/cast/screen/signal), our ANSWER
 //   (POST), then the picture comes laptop to TV over the church network
 //   (shared/screenShare.js; no ICE servers: KVBC Awana turns Chromium's mDNS hiding
@@ -65,6 +70,7 @@ import { CONNECT_WAIT_MS, answerShare } from '../shared/screenShare.js';
 import { addressWords, presenterUrl } from '../logic.js';
 import { clockWords, createSkew, minSec, timerLeft } from '../logic.js';
 import { CAST_IDLE_OFF_MS, TV_POLL_IDLE_MS, castInUse, tvPollMs } from '../logic.js';
+import { CONV_ID_RE, convertRingId } from '../logic.js';
 import { drawQrCode } from '../qr.js';
 
 const SESSION_KEY = 'awanaSyncSession.v1';
@@ -237,8 +243,23 @@ function hideCode() {
 
 /* ── The room ── */
 
+/**
+ * Whether KVBC Awana says this computer's own PowerPoint can make slides (owner 2026-11-29,
+ * KVBC Awana 11.10.0): then the room is opened with `localSlides: true` and a phone's
+ * PowerPoint is made here first (the Worker rings `convert`, below). Any doubt: no.
+ */
+async function canMakeSlidesHere() {
+  const host = window.awanaCastHost;
+  if (!host || typeof host.slides !== 'function') return false;
+  try {
+    // An app that never answers must not keep the room shut: 3 s, then no.
+    const said = await Promise.race([host.slides(), new Promise((r) => setTimeout(() => r(null), 3000))]);
+    return said?.local === true;
+  } catch { return false; }
+}
+
 async function openRoom() {
-  const r = await request('/v1/cast/open', { method: 'POST', body: {} });
+  const r = await request('/v1/cast/open', { method: 'POST', body: (await canMakeSlidesHere()) ? { localSlides: true } : {} });
   if (r.status === 401) { refused(); return; }
   if (!r.ok || !r.body || !/^\d{6}$/.test(r.body.code || '')) {
     openRetryMs = Math.min(T.retryMaxMs, openRetryMs ? openRetryMs * 2 : T.openRetryMinMs);
@@ -1008,6 +1029,18 @@ function pointerOf(data) {
   try { const p = JSON.parse(data).d.pointer; return p && typeof p === 'object' ? p : null; } catch { return null; }
 }
 
+/**
+ * A phone's PowerPoint for this computer's PowerPoint (the Worker rang `convert`): the app
+ * fetches, opens and makes it with its own sign-in (awanaCastHost.convertRemote); fire and
+ * forget, the TV shows nothing new. A failure there sends it to the cloud.
+ * @param {string} id
+ */
+function convertHere(id) {
+  const host = window.awanaCastHost;
+  if (!CONV_ID_RE.test(id) || !host || typeof host.convertRemote !== 'function') return;
+  try { Promise.resolve(host.convertRemote(id)).catch(() => {}); } catch { /* the app said no */ }
+}
+
 function closeLive() {
   clearTimeout(retryTimer);
   retryTimer = 0;
@@ -1040,6 +1073,9 @@ function openLive() {
     // The slides' pointer rides the ring itself: move the dot, read nothing.
     const pointer = pointerOf(e.data);
     if (pointer) { drawPointer(pointer); return; }
+    // A phone's PowerPoint to be made on this computer: hand it to the app, read nothing.
+    const convert = convertRingId(e.data);
+    if (convert) { convertHere(convert); return; }
     read().then(() => {
       try { if (JSON.parse(e.data).d.rtc === 'offer') trySignal(); } catch { /* fine */ }
     });

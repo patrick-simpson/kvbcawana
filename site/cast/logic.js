@@ -536,6 +536,50 @@ export function convertWords(status, error, seconds = 0) {
   }
 }
 
+/* ── PowerPoint on the lobby computer (owner 2026-11-29, KVBC Awana 11.10.0) ── */
+
+/** What the desk says while the lobby computer's own PowerPoint makes the slides, and when it falls back. */
+export const LOCAL_CONVERT_WORDS = 'Making the slides on this computer…';
+export const LOCAL_FALLBACK_WORDS = 'Trying the cloud instead…';
+
+/**
+ * The PDF the app's `convertSlides` made, as bytes, or null for anything else (ok false,
+ * no bytes, not a PDF): the desk then tries the cloud.
+ * @param {any} result @returns {Uint8Array | null}
+ */
+export function localPdfBytes(result) {
+  if (!result || typeof result !== 'object' || result.ok !== true) return null;
+  const pdf = result.pdf;
+  if (!(pdf instanceof Uint8Array) || pdf.length < 5) return null;
+  // %PDF-
+  if (pdf[0] !== 0x25 || pdf[1] !== 0x50 || pdf[2] !== 0x44 || pdf[3] !== 0x46 || pdf[4] !== 0x2d) return null;
+  return pdf;
+}
+
+/** The PDF's file name: the PowerPoint's name with .pdf for its extension. @param {string} name */
+export function localPdfName(name) {
+  const stem = (typeof name === 'string' ? name : '').replace(/\.[a-z0-9]{1,5}$/i, '').trim();
+  return `${stem || 'Slides'}.pdf`;
+}
+
+/** A conversion's id as the Worker makes them (worker/src/cast.js CONV_ID_RE). */
+export const CONV_ID_RE = /^c[a-z0-9]{16}$/;
+
+/**
+ * The conversion id a doorbell ring `changed { what: 'cast', convert: id }` carries, or ''
+ * (the TV hands it to the app's convertRemote).
+ * @param {unknown} data the socket's frame
+ */
+export function convertRingId(data) {
+  if (typeof data !== 'string') return '';
+  try {
+    const f = JSON.parse(data);
+    if (f?.e !== 'changed' || f?.d?.what !== 'cast') return '';
+    const id = f.d.convert;
+    return typeof id === 'string' && CONV_ID_RE.test(id) ? id : '';
+  } catch { return ''; }
+}
+
 /**
  * The phone's preview of the slides on the TV: which page is up, which is next.
  * @param {number} page the page on the TV (1-based) @param {number} pages 0 while unknown

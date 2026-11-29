@@ -13,6 +13,9 @@
 //   conn.verb        'Tap' (the phone, the default) or 'Click' (the desk)
 //   conn.nav         true = the choices are a navigation pane (one always open) and the
 //                    page already heads "On the TV now" (so the line says just what is up)
+//   conn.localConvert(file)  the desk only, when KVBC Awana can: the lobby computer's own
+//                    PowerPoint makes the PDF ({ ok: true, pdf: Uint8Array }); anything
+//                    else and the cloud job is tried instead. The phone never has it.
 // The pages keep their own markup and look; the element ids are the same.
 //
 // - Things to show: the laptop's screen, live (WebRTC laptop to TV, shared/screenShare.js;
@@ -72,6 +75,7 @@ import {
   lineupAdd, lineupEntryFrom, lineupMove, lineupRemove, lineupView,
   scripturePagesWords, scriptureItem,
   containRect, notesView, openNotes,
+  LOCAL_CONVERT_WORDS, LOCAL_FALLBACK_WORDS, localPdfBytes, localPdfName,
 } from './logic.js';
 import { createLookup } from './bible/lookup.js';
 import { attachAutocomplete } from './bible/autocomplete.js';
@@ -92,6 +96,7 @@ export const setText = (el, text) => {
  *   base: string, tuning?: Record<string, number>,
  *   path: (p: string) => string, headers: () => Record<string, string>, live: () => boolean,
  *   refused: (words: string) => void, onState?: (body: any) => void, nav?: boolean,
+ *   localConvert?: (file: File) => Promise<any>,
  * }} conn
  */
 export function createControls(conn) {
@@ -743,18 +748,43 @@ export function createControls(conn) {
   async function sendPdfFile(e) {
     touch();
     const dest = e.target.dataset.dest === 'lineup' ? 'lineup' : 'tv';
-    const file = e.target.files && e.target.files[0];
+    let file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
     const note = $('pdf-note');
     note.classList.remove('bad');
     const choice = slidesChoice(file, R);
     if (!choice.ok) { setText(note, choice.error); note.classList.add('bad'); return; }
-    if (choice.kind === 'pptx') { await convertPptx(file, dest); return; }
+    if (choice.kind === 'pptx') {
+      // The desk: the lobby computer's own PowerPoint first (owner 2026-11-29); the phone has
+      // no localConvert and goes to the cloud as ever.
+      const made = typeof conn.localConvert === 'function' ? await convertHere(file) : null;
+      if (!made) { await convertPptx(file, dest); return; }
+      file = made;
+    }
     const done = await upload(file, (w) => setText(note, w));
     if (!done) { note.classList.add('bad'); return; }
     if (preview) preview.remember(done.id, file);
     pdfReady(done, titleFromName(file.name), dest);
+  }
+
+  /**
+   * The desk only: the lobby computer's PowerPoint makes the PDF (conn.localConvert, the
+   * app's convertSlides). The PDF as a File, then sent exactly as a chosen PDF; null for
+   * anything else (refused, threw, not a PDF, too big), and the cloud is tried instead.
+   * @param {File} file
+   */
+  async function convertHere(file) {
+    const note = $('pdf-note');
+    note.classList.remove('bad');
+    setText(note, LOCAL_CONVERT_WORDS);
+    let result = null;
+    try { result = await conn.localConvert(file); } catch { result = null; }
+    const pdf = localPdfBytes(result);
+    const made = pdf ? new File([pdf], localPdfName(file.name), { type: 'application/pdf' }) : null;
+    if (made && !fileProblem(made, 'pdf', R)) return made;
+    setText(note, LOCAL_FALLBACK_WORDS);
+    return null;
   }
 
   /* ── A PowerPoint: scrambled here, made into slides by the GitHub job ── */
