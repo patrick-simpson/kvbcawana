@@ -7,19 +7,20 @@ import { getTheme, putTheme } from '../../lib/workerClient.js';
 // runs its animations in reverse and counts the gym countdown UP, and the name
 // tags print the name and handbook group backwards. Automatic follows the
 // church calendar ("Backwards" in tonight's event title); On and Off override
-// it (worker/src/theme.js, routes.md 10.22). Pledges, Scripture, the pickup
+// it for tonight only, then it goes back to Automatic (Off too since owner
+// 2026-11-29; worker/src/theme.js, routes.md 10.22). Pledges, Scripture, the pickup
 // board, game scores and notices stay the right way round.
 
 export const BACKWARDS_MODES = [
-  { mode: 'auto', label: 'Automatic', hint: 'On when tonight’s church calendar says “Backwards”.' },
+  { mode: 'auto', label: 'Automatic', hint: 'Follows the calendar: on when tonight’s church calendar says “Backwards”.' },
   { mode: 'on', label: 'On', hint: 'On for tonight only. Backwards whatever the calendar says, then it goes back to Automatic.' },
-  { mode: 'off', label: 'Off', hint: 'Never backwards.' },
+  { mode: 'off', label: 'Off', hint: 'Off for tonight only. The right way round whatever the calendar says, then it goes back to Automatic.' },
 ];
 
 /** The status line under the buttons. @param {any} v */
 export function backwardsWords(v) {
   if (!v) return '';
-  if (!v.backwards) return v.mode === 'off' ? 'Off: every screen and tag reads the right way round.' : 'Tonight is not Backwards Night.';
+  if (!v.backwards) return v.mode === 'off' ? 'Off for tonight: every screen and tag reads the right way round.' : 'Tonight is not Backwards Night.';
   const why = v.mode === 'on' ? 'Switched on for tonight' : 'The church calendar says Backwards Night';
   const when = v.changedAt && v.mode !== 'auto' ? ` (${agoWords(v.changedAt)})` : '';
   return `${why}${when}. Screens spell their words backwards and name tags print the name and group backwards.`;

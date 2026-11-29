@@ -5,13 +5,14 @@ import { getStoreNight, putStoreNight } from '../../lib/workerClient.js';
 
 // Awana store night (owner 2026-11-18, 2026-11-21): each child's share number prints on
 // their name tag in a SHARES box. Automatic follows the church calendar ("store" in
-// tonight's event title), On and Off override it (worker/src/shares.js,
-// routes.md 10.20). Counts only: the page never sees a name or a balance.
+// tonight's event title), On and Off override it for tonight only, then it goes back
+// to Automatic (Off too since owner 2026-11-29: an Off with no end printed no SHARES
+// box on every later store night; worker/src/shares.js, routes.md 10.20). Counts only: the page never sees a name or a balance.
 
 export const STORE_MODES = [
-  { mode: 'auto', label: 'Automatic', hint: 'On when tonight’s church calendar or TwoTimTwo’s own meeting says “store”.' },
+  { mode: 'auto', label: 'Automatic', hint: 'Follows the calendar: on when tonight’s church calendar or TwoTimTwo’s own meeting says “store”.' },
   { mode: 'on', label: 'On', hint: 'On for tonight only. Share balances show on the labels whatever the calendars say, then it goes back to Automatic.' },
-  { mode: 'off', label: 'Off', hint: 'Never show share balances.' },
+  { mode: 'off', label: 'Off', hint: 'Off for tonight only. No share balances on the labels whatever the calendars say, then it goes back to Automatic.' },
 ];
 
 /** The TwoTimTwo top-up line (worker/src/topup.js): counts only. @param {any} t */
@@ -36,7 +37,7 @@ export function storeNightWords(v) {
     ? `${v.balances} balances read from TwoTimTwo ${agoWords(v.readAt)}.`
     : 'Balances are read from TwoTimTwo when club opens (about 4:30 pm).';
   if (!v.active) {
-    if (v.mode === 'off') return `Off: labels show no share balances. ${balances}`;
+    if (v.mode === 'off') return `Off for tonight: labels show no share balances. ${balances}`;
     return `Tonight is not store night. ${balances}`;
   }
   const why = v.mode === 'on' ? 'Switched on for tonight' : v.twotimtwoSaysStore ? 'TwoTimTwo says store night' : 'The church calendar says store night';

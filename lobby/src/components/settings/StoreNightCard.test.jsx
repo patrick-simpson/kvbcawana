@@ -10,6 +10,12 @@ describe('store night words', () => {
     expect(STORE_MODES.find((m) => m.mode === 'on').hint).toMatch(/^On for tonight only/);
     expect(storeNightWords({ mode: 'on', active: true, readAt: null })).toMatch(/^Switched on for tonight/);
   });
+  it('says Off is for tonight only too, and Automatic follows the calendar (owner 2026-11-29)', () => {
+    expect(STORE_MODES.find((m) => m.mode === 'off').hint).toMatch(/^Off for tonight only/);
+    expect(STORE_MODES.find((m) => m.mode === 'off').hint).toMatch(/goes back to Automatic/);
+    expect(STORE_MODES.find((m) => m.mode === 'auto').hint).toMatch(/^Follows the calendar/);
+    expect(storeNightWords({ mode: 'off', active: false })).toMatch(/^Off for tonight/);
+  });
   it('says the balances come at club opening before they are read', () => {
     expect(storeNightWords({ mode: 'on', active: true, readAt: null })).toMatch(/when club opens/);
   });

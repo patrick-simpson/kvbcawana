@@ -128,9 +128,9 @@ describe('store night switch', () => {
   });
 });
 
-describe('On lasts for tonight only (IP-20261125-05)', () => {
+describe('On and Off last for tonight only (IP-20261125-05; Off owner 2026-11-29)', () => {
   const DEC2_5PM = Date.parse('2026-12-02T22:00:00Z');
-  it('On set on one day reads as Automatic the next day; Off stays off', async () => {
+  it('On set on one day reads as Automatic the next day', async () => {
     const a = make({ at: NOV25_5PM });
     await a.s.prepare();
     await a.s.setMode('on', null);
@@ -140,9 +140,32 @@ describe('On lasts for tonight only (IP-20261125-05)', () => {
     await a.s.prepare();
     expect(a.s.mode).toBe('auto');
     expect(a.s.active()).toBe(false);
+  });
+  it('Off set on one night is Automatic the next, so a later store night on the calendar still prints SHARES', async () => {
+    const calendar = { events: [
+      { date: '2026-11-25', title: 'Awana Store Night', isCancelled: false },
+      { date: '2026-12-02', title: 'Awana Store Night', isCancelled: false },
+    ] };
+    const a = make({ at: NOV25_5PM, cal: calendar });
+    await a.s.prepare();
+    expect(a.s.active()).toBe(true);
     await a.s.setMode('off', null);
-    a.clock.t = DEC2_5PM + 7 * 24 * 3600 * 1000;
     expect(a.s.mode).toBe('off');
+    expect(a.s.active()).toBe(false);
+    expect(a.storage.m.get('store:mode').date).toBe('2026-11-25');
+    a.clock.t = DEC2_5PM;
+    await a.s.prepare();
+    expect(a.s.mode).toBe('auto');
+    expect(a.s.active()).toBe(true);
+  });
+  it('Automatic keeps no date; an old On or Off with no date is Automatic', async () => {
+    const a = make({ at: NOV25_5PM });
+    await a.s.prepare();
+    await a.s.setMode('auto', null);
+    expect(a.storage.m.get('store:mode').date).toBe(null);
+    const oldOff = make({ at: NOV25_5PM, storage: memory({ 'store:mode': { mode: 'off', at: '2026-11-18T22:00:00.000Z', by: null } }) });
+    await oldOff.s.prepare();
+    expect(oldOff.s.mode).toBe('auto');
   });
   it('an old On with no date is Automatic', async () => {
     const storage = memory({ 'store:mode': { mode: 'on', at: '2026-11-18T22:00:00.000Z', by: null } });

@@ -22,8 +22,8 @@ describe('Backwards Night switch', () => {
   });
 });
 
-describe('Backwards On lasts for tonight only (IP-20261125-05)', () => {
-  it('On from one day is Automatic the next; an old On with no date too; Off stays', async () => {
+describe('Backwards On and Off last for tonight only (IP-20261125-05; Off owner 2026-11-29)', () => {
+  it('On from one day is Automatic the next; an old On with no date too', async () => {
     const clock = { t: JAN13_5PM };
     const storage = memory();
     const t = new Theme({ storage, now: () => clock.t });
@@ -33,12 +33,31 @@ describe('Backwards On lasts for tonight only (IP-20261125-05)', () => {
     clock.t = JAN13_5PM + 24 * 3600 * 1000;
     expect(t.mode).toBe('auto');
     expect(t.backwards()).toBe(false);
-    await t.setMode('off', null);
-    clock.t += 7 * 24 * 3600 * 1000;
-    expect(t.mode).toBe('off');
     const old = new Theme({ storage: memory({ 'theme:backwards': { mode: 'on', at: null, by: null } }), now: () => JAN13_5PM });
     await old.prepare();
     expect(old.mode).toBe('auto');
   });
+  it('Off from one day is Automatic the next, so a later backwards night on the calendar still turns screens', async () => {
+    const JAN20_5PM = JAN13_5PM + 7 * 24 * 3600 * 1000;
+    const clock = { t: JAN13_5PM };
+    const storage = memory({ calendar: { events: [
+      { date: '2027-01-13', title: 'Backwards Night' },
+      { date: '2027-01-20', title: 'Backwards Night' },
+    ] } });
+    const t = new Theme({ storage, now: () => clock.t });
+    await t.prepare();
+    await t.setMode('off', null);
+    expect(t.mode).toBe('off');
+    expect(t.backwards()).toBe(false);
+    expect(storage.m.get('theme:backwards').date).toBe('2027-01-13');
+    clock.t = JAN20_5PM;
+    await t.prepare();
+    expect(t.mode).toBe('auto');
+    expect(t.backwards()).toBe(true);
+    await t.setMode('auto', null);
+    expect(storage.m.get('theme:backwards').date).toBe(null);
+    const oldOff = new Theme({ storage: memory({ 'theme:backwards': { mode: 'off', at: null, by: null } }), now: () => JAN13_5PM });
+    await oldOff.prepare();
+    expect(oldOff.mode).toBe('auto');
+  });
 });
-

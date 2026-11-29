@@ -18,7 +18,7 @@
 //
 // STORE NIGHT (storage `store:mode`, /settings → Tonight → "Awana store night"):
 //   auto  the church calendar OR TwoTimTwo's own check-in page says "store"
-//   on / off
+//   on / off  tonight only (the Eastern day it was set), then Automatic again
 // The tag's number (owner 2026-11-21): balance + 1 (tonight's attendance share),
 // never under STORE_MIN 10 (tonight's share counts toward it; a child the
 // export does not list prints 10).
@@ -127,7 +127,8 @@ export class Shares {
     const m = d && d.mode;
     if (!STORE_MODES.includes(m)) return 'auto';
     // On lasts for the Eastern day it was set (IP-20261125-05); an On with no date, or from an earlier day, is Automatic.
-    if (m === 'on' && !(d.date && d.date === localTime(this.now()).date)) return 'auto';
+    // Off is tonight only too (owner 2026-11-29): an Off left on silently overrode every later night's calendar.
+    if (m !== 'auto' && !(d.date && d.date === localTime(this.now()).date)) return 'auto';
     return m;
   }
 
@@ -262,7 +263,7 @@ export class Shares {
     if (typeof mode !== 'string' || !STORE_MODES.includes(mode)) return null;
     const d = this.modeDoc.data;
     d.mode = mode;
-    d.date = mode === 'on' ? localTime(this.now()).date : null;
+    d.date = mode === 'auto' ? null : localTime(this.now()).date;
     d.at = new Date(this.now()).toISOString();
     d.by = by && typeof by === 'object' ? { name: typeof by.name === 'string' ? by.name.slice(0, 60) : null } : null;
     await this.modeDoc.save();
