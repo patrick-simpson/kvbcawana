@@ -38,7 +38,7 @@ import {
 } from '../../../shared/scoreboard.js';
 import schedule from '../../../shared/schedule.json';
 import {
-  CLUB_FIELDS, CONFIRM_MS, OUTBOX_MAX, RETRY_MIN_MS, gameClockWords, liveWords, mmss, newTapId, nextRetryMs,
+  CLUB_FIELDS, CONFIRM_MS, OUTBOX_MAX, RETRY_MIN_MS, endWords, firstClubWords, gameClockWords, liveWords, mmss, newTapId, nextRetryMs,
   retryable, sheetButtons, shownScores, stepTimer, waitingWords,
 } from './logic.js';
 
@@ -171,6 +171,7 @@ function render() {
     /** @type {HTMLButtonElement} */ (document.querySelector(`.sb-minus[data-team="${t}"]`)).disabled = !club || shown[t] <= 0;
   }
   /** @type {HTMLButtonElement} */ ($('end-btn')).disabled = !club;
+  if (!endTimer) setText($('end-btn'), endWords(boardHasPoints(), false));
   const sounds = soundsPending ?? board?.sounds === true;
   $('sound-btn').setAttribute('aria-checked', String(sounds));
   setText($('sound-word'), sounds ? 'On: a chime per point, a buzzer at 0:00' : 'Off: no chime or buzzer');
@@ -404,6 +405,15 @@ async function pickClub(club) {
     switchTimer = window.setTimeout(disarmSwitch, CONFIRM_MS);
     return;
   }
+  // No club up: one tap would put the board over the projector at once, so it asks once more.
+  if (!cur && armedSwitch !== club) {
+    disarmSwitch();
+    armedSwitch = club;
+    const btn = document.querySelector(`.sb-club[data-club="${club}"]`);
+    if (btn) { btn.setAttribute('data-armed', '1'); setText(btn, firstClubWords(SCORE_CLUB_WORDS[club])); }
+    switchTimer = window.setTimeout(disarmSwitch, CONFIRM_MS);
+    return;
+  }
   disarmSwitch();
   buzz();
   const res = await authed('/v1/scoreboard/club', { method: 'POST', body: { club } });
@@ -417,14 +427,19 @@ function disarmEnd() {
   endTimer = 0;
   const btn = $('end-btn');
   btn.dataset.armed = '0';
-  setText(btn, 'End game');
+  setText(btn, endWords(boardHasPoints(), false));
+}
+/** Whether the club up has any points (at 0-0-0-0 the button takes the board down). */
+function boardHasPoints() {
+  const club = board?.active;
+  return !!club && anyPoints(board.scores[club], teamsFor(board, club));
 }
 async function endGame() {
   if (!board?.active) return;
   const btn = $('end-btn');
   if (!endTimer) {
     btn.dataset.armed = '1';
-    setText(btn, 'Tap again to end');
+    setText(btn, endWords(boardHasPoints(), true));
     endTimer = window.setTimeout(disarmEnd, CONFIRM_MS);
     return;
   }

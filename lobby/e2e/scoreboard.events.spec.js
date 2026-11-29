@@ -122,6 +122,9 @@ test.describe('the game time scoreboard', () => {
     await expect(ph.locator('#teams')).toHaveAttribute('data-off', '1');
     await shot(ph, 'phone-1-pick');
 
+    // The first club asks a second tap (owner 2026-11-29).
+    await ph.locator('.sb-club[data-club="tnt"]').click();
+    await expect(ph.locator('.sb-club[data-club="tnt"]')).toHaveText('Tap again to put T&T on the projector');
     await ph.locator('.sb-club[data-club="tnt"]').click();
     await expect(ph.locator('.sb-club[data-club="tnt"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(wall.locator('[data-mode="scoring"]')).toBeVisible();
@@ -214,6 +217,7 @@ test.describe('the game time scoreboard', () => {
     const wall = await projector(browser, w);
     const ph = await phone(browser, w);
     await ph.locator('.sb-club[data-club="sparks"]').click();
+    await ph.locator('.sb-club[data-club="sparks"]').click();
     for (let i = 0; i < 3; i += 1) await ph.locator('.sb-plus[data-team="blue"]').click();
     for (let i = 0; i < 3; i += 1) await ph.locator('.sb-plus[data-team="green"]').click();
     await expect(ph.locator('.sb-plus[data-team="green"] .sb-plus__num')).toHaveText('3');
@@ -274,6 +278,7 @@ test.describe('the game time scoreboard', () => {
     const ph = await phone(browser, w);
     await expect(tv.locator('.score-ticker')).toHaveCount(0);
     await ph.locator('.sb-club[data-club="tnt"]').click();
+    await ph.locator('.sb-club[data-club="tnt"]').click();
     await expect(tv.locator('.score-ticker')).toBeVisible();
     await expect(tv.locator('.score-ticker__team')).toHaveCount(4);
     await expect(tv.locator('.score-ticker__clock')).toContainText('GAME ENDS 6:30', { ignoreCase: true });
@@ -328,6 +333,7 @@ test.describe('the game time scoreboard', () => {
     const w = worker();
     const wall = await projector(browser, w);
     const ph = await phone(browser, w);
+    await ph.locator('.sb-club[data-club="sparks"]').click();
     await ph.locator('.sb-club[data-club="sparks"]').click();
     await expect(wall.locator('[data-scoring="sparks"]')).toBeVisible();
 

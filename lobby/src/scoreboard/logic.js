@@ -14,6 +14,20 @@ export const CLUB_FIELDS = Object.freeze({
 
 /** Two taps within this to End the game, or to switch away from a club with points. */
 export const CONFIRM_MS = 4000;
+/** The first club tap with no club up asks once more (owner 2026-11-29: one tap put the board over the projector). @param {string} word */
+export function firstClubWords(word) {
+  return `Tap again to put ${word} on the projector`;
+}
+
+/**
+ * The End game button's words: at 0-0-0-0 there is no game to end, only a board to take down (owner 2026-11-29).
+ * @param {boolean} hasPoints @param {boolean} armed
+ */
+export function endWords(hasPoints, armed) {
+  if (hasPoints) return armed ? 'Tap again to end' : 'End game';
+  return armed ? 'Tap again to take it down' : 'Take scoreboard down';
+}
+
 /** The timer stepper's step. */
 export const TIMER_STEP_S = 15;
 /** The shortest timer the stepper sets. */

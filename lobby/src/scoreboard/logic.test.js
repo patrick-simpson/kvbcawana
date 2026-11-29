@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CLUB_FIELDS, RETRY_MAX_MS, gameClockWords, liveWords, mmss, newTapId, nextRetryMs, retryable, sheetButtons,
+  CLUB_FIELDS, RETRY_MAX_MS, endWords, firstClubWords, gameClockWords, liveWords, mmss, newTapId, nextRetryMs, retryable, sheetButtons,
   shownScores, stepTimer, waitingWords,
 } from './logic.js';
 import { emptyBoard } from '../../../shared/scoreboard.js';
@@ -76,5 +76,16 @@ describe('the scoreboard phone page', () => {
     expect(newTapId(() => '')).toMatch(ok);           // no crypto.randomUUID: a random one
     expect(newTapId(() => 'not ok!')).toMatch(ok);
     expect(newTapId()).not.toBe(newTapId());
+  });
+
+  it('asks a second tap before the first club goes on the projector (owner 2026-11-29)', () => {
+    expect(firstClubWords('SPARKS')).toBe('Tap again to put SPARKS on the projector');
+  });
+
+  it('calls End game "Take scoreboard down" at 0-0-0-0 (owner 2026-11-29)', () => {
+    expect(endWords(false, false)).toBe('Take scoreboard down');
+    expect(endWords(false, true)).toBe('Tap again to take it down');
+    expect(endWords(true, false)).toBe('End game');
+    expect(endWords(true, true)).toBe('Tap again to end');
   });
 });
