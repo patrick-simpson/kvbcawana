@@ -10,6 +10,8 @@
 //   cast:planpart:<n>    one piece of the sections' JSON, PLAN_PART_CHARS characters at most
 // A room that still has today's line-up (`cast:lineup`, before 12.0) reads it as one section
 // titled "Plan" (shared planFromLineup); the old key is deleted on the plan's first save.
+// The plan outlives the room (open, close and reset clear only its entries of the room's
+// files: cast.js planWithoutRoomFiles).
 
 import { CAST_PLAN_CHARS_MAX, planFromLineup, sanitizePlan } from '../../shared/classroomRemote.js';
 
@@ -79,18 +81,5 @@ export class PlanStore {
       this.oldLineup = false;
       await this.storage.delete(OLD_LINEUP_KEY);
     }
-  }
-
-  /** Forget the plan (the room cleared: open, close, reset). */
-  async drop() {
-    this.data = sanitizePlan(null);
-    // A restarted object has not read the head yet: its stored parts go too.
-    const head = await this.storage.get(PLAN_KEY);
-    const parts = Math.max(this.parts, Number.isInteger(head?.parts) ? head.parts : 0);
-    this.parts = 0;
-    this.oldLineup = false;
-    await this.storage.delete(PLAN_KEY);
-    for (let i = 0; i < parts; i += 1) await this.storage.delete(PLAN_PART_PREFIX + i);
-    await this.storage.delete(OLD_LINEUP_KEY);
   }
 }

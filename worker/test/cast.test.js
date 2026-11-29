@@ -609,9 +609,72 @@ describe('Cast: the plan', () => {
     // A smaller plan leaves no stale parts behind.
     expect((await call('PUT', '/v1/cast/desk/plan', { baseRev: 1, sections: PLAN })).status).toBe(200);
     expect([...map.keys()].filter((k) => k.startsWith('cast:planpart:'))).toEqual(['cast:planpart:0']);
-    // Cleared with the room, every part with it.
+    // The plan outlives the room: a reset (no room files in it) leaves it exactly as it was.
+    const kept = (await call('GET', '/v1/cast/desk/state')).body.plan;
     await call('POST', '/v1/cast/reset', {});
-    expect([...map.keys()].filter((k) => k.startsWith('cast:plan'))).toEqual([]);
+    expect((await call('GET', '/v1/cast/desk/state')).body.plan).toEqual(kept);
+    expect(map.has('cast:planpart:0')).toBe(true);
+  });
+
+  it('the plan outlives the room: open, close and reset take only its entries of the room\'s files', async () => {
+    const s = await joined();
+    const start = await s.call('POST', '/v1/cast/files', { type: 'image/png', bytes: PNG.length, name: 'Welcome.png' }, s.as);
+    await s.call('PUT', `/v1/cast/files/${start.body.id}/0`, PNG, { ...s.as, type: 'application/octet-stream' });
+    await s.call('POST', `/v1/cast/files/${start.body.id}/done`, {}, s.as);
+    const pic = { id: 'bentrypic01', item: { id: 'bentrypic01', kind: 'image', file: start.body.id, type: 'image/png', title: 'Welcome' } };
+    const r = await s.put(0, [{ ...PLAN[0], entries: [...PLAN[0].entries, pic] }, PLAN[1], PLAN[2]]);
+    expect(r.status).toBe(200);
+    s.tick(5000);
+    await s.show({ id: 'bentry00002' });
+    // A reset: the picture went with the room's files, everything else and `on` stay.
+    await s.call('POST', '/v1/cast/reset', {});
+    let plan = (await s.call('GET', '/v1/cast/desk/state')).body.plan;
+    expect(plan.sections.map((x) => x.entries.map((e) => e.id))).toEqual([['bentry00001', 'bentry00002'], ['bentry00003', 'bentry00004'], ['bentry00005']]);
+    expect(plan.sections.map((x) => x.title)).toEqual(['Welcome', 'Store Night', 'Game time']);
+    expect(plan.on).toBe('bentry00002');
+    // A new room (the TV opens one each time Cast comes on): the plan is still there.
+    await s.call('POST', '/v1/cast/open', {});
+    plan = (await s.call('GET', '/v1/cast/desk/state')).body.plan;
+    expect(plan.sections[1].entries).toHaveLength(2);
+    expect(plan.rev).toBe(2);
+    // The entry shown last is a room file (the desk's upload): it goes, and so does `on`.
+    const d = await s.call('POST', '/v1/cast/desk/files', { type: 'image/png', bytes: PNG.length, name: 'Two.png' });
+    await s.call('PUT', `/v1/cast/desk/files/${d.body.id}/0`, PNG, { type: 'application/octet-stream' });
+    await s.call('POST', `/v1/cast/desk/files/${d.body.id}/done`, {});
+    const two = { id: 'bentrypic02', item: { id: 'bentrypic02', kind: 'image', file: d.body.id, type: 'image/png', title: 'Two' } };
+    expect((await s.call('PUT', '/v1/cast/desk/plan', { baseRev: 2, sections: [{ ...plan.sections[0], entries: [...plan.sections[0].entries, two] }, plan.sections[1], plan.sections[2]] })).status).toBe(200);
+    s.tick(5000);
+    await s.call('POST', '/v1/cast/desk/plan/show', { id: 'bentrypic02' });
+    await s.call('POST', '/v1/cast/close', {});
+    plan = (await s.call('GET', '/v1/cast/desk/state')).body.plan;
+    expect(plan.sections[0].entries.map((e) => e.id)).toEqual(['bentry00001', 'bentry00002']);
+    expect([plan.on, plan.button]).toEqual([null, null]);
+  });
+
+  it('the TV moves the plan on when a slide\'s video ends (onEnd next), only while that slide is still up', async () => {
+    const s = await joined();
+    await s.put(0, PLAN);
+    s.tick(5000);
+    const a = await s.show({ id: 'bentry00001' });
+    const tv = (body) => s.call('POST', '/v1/cast/screen/next', body);
+    // Its video ended: the next entry goes up as Next would.
+    s.tick(5000);
+    const n = await tv({ button: a.body.button });
+    expect(n.status).toBe(200);
+    expect((await s.up())).toMatchObject({ kind: 'text', text: 'Let us pray' });
+    expect((await s.state()).plan.on).toBe('bentry00002');
+    // A late or repeated end of the same video never skips a second time.
+    s.tick(5000);
+    const again = await tv({ button: a.body.button });
+    expect([again.status, again.body.reason]).toEqual([409, 'moved']);
+    expect((await s.state()).plan.on).toBe('bentry00002');
+    // Something put up outside the plan, or taken down: nothing moves.
+    const b = (await s.state()).plan.button;
+    await s.call('POST', '/v1/cast/press', { action: 'back' }, s.as);
+    expect((await tv({ button: b })).body.reason).toBe('moved');
+    expect((await tv({ button: 'nope' })).status).toBe(400);
+    // Only the TV's sign-in: a presenter's token cannot use it.
+    expect((await s.call('POST', '/v1/cast/screen/next', { button: b }, { auth: '', cast: s.as.cast })).status).toBe(401);
   });
 
   it('today\'s line-up becomes one section titled Plan on the first read; the old routes still work while it is one section', async () => {

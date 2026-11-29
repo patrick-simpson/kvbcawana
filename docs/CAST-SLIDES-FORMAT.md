@@ -102,7 +102,9 @@ Built (phase 3, routes.md 10.18 "The plan"): stored in parts (`cast:plan` head +
 (shared `CAST_PLAN_*`, `sanitizePlan`, `cleanPlanSections`); `PUT /v1/cast/plan {baseRev,
 sections}` and `POST /v1/cast/plan/show {id, page?} | {next: true} | {prev: true}` (+ desk twins);
 Next walks every section, folded ones too. A room's old `cast:lineup` reads as one section
-"Plan"; for one release the state still carries `lineup` (a flat list) and the line-up routes
+"Plan". The plan outlives the room: open, close and reset remove only entries of the room's
+files (pdf, image, clip). A slide video with `onEnd: 'next'` moves the plan on from the TV
+(`POST /v1/cast/screen/next {button}`, only while that slide is still up). For one release the state still carries `lineup` (a flat list) and the line-up routes
 still answer (site/cast/plan.js draws it on both pages).
 
 **The editor's Present** (the desk window only): `window.castDesk.presentDeck(deck)` with the

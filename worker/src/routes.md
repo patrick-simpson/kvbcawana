@@ -1771,6 +1771,7 @@ tap Pass the remote); rotating the code, `leave` (the passer's own), `kick`, `re
 | `GET /v1/cast/screen/signal` | session | | `{signal: {type: 'offer', id, sdp} \| null, id}`: the share's offer |
 | `POST /v1/cast/screen/signal` | session | `{signal: {type: 'answer', id, sdp}}` | `{ok}`; 409 `no-offer`, `ended` |
 | `POST /v1/cast/screen/back` | session | `{}` | as a presenter's Back (a video that ended takes itself down) |
+| `POST /v1/cast/screen/next` | session | `{button}` (the stage button of the slide whose video ended, `onEnd: 'next'`) | as `POST /v1/cast/plan/show {next: true}` (no `plan` in the answer), taken ONLY while `button` is still up and is the plan's own (checked in the same synchronous step as the claim): else 409 `moved`, so a late or repeated end never skips twice; 400 `button` |
 | `GET /v1/cast/screen/convert/:id/job` | session (the lobby computer) | | a phone's PowerPoint to make into slides HERE (below): only while it is the lobby's (`local`, `converting`) and its key is in memory; marks `claimedAt`; the ciphertext's bytes as the job's route sends them, plus header `X-Convert-Key: <key>`. Else 404 `no-upload` (handed to the cloud, done, failed, or the key lost) |
 | `PUT /v1/cast/screen/convert/:id/notes` | session | as the job's `notes` | as the job's `notes` (its own edge cap, `CAST_NOTES_MAX_BYTES`); only while `converting` and the lobby's or handed to the cloud from it, else 404 `no-upload` |
 | `PUT /v1/cast/screen/convert/:id/result` | session | as the job's `result` (20 MB at most, its own edge cap) | as the job's `result`, the same rule; the key leaves memory |
@@ -1915,7 +1916,7 @@ or across sections, fold, rename, add or delete a section are the page's new pla
 and the page makes its change again once. `on` follows its entry across sections; removing it hands `on`
 to the nearest entry before it in the old order. `show {next: true}` walks EVERY section in order,
 folded ones too (folding is only how a section is drawn); `show {prev: true}` walks back; `show {id,
-page?}` as before. Cleared with the room's files (open, close, reset), like the line-up. MIGRATION: a room
+page?}` as before. It OUTLIVES the room (the evening is prepared ahead, and Cast turns itself off after an hour unused): open, close and reset take only its entries that name a room file (`pdf`, `image`, `clip`: the room's files are cleared), keep every other entry and every section, and keep `on` (with `button`) only when its entry stays (`cast.js planWithoutRoomFiles`; no change = no save). `POST /v1/cast/screen/next {button}` (the TV) is a slide video's `onEnd: 'next'`. MIGRATION: a room
 whose storage still has `cast:lineup` reads it, on the plan's first load, as ONE section `bplansection1`
 titled "Plan" (shared `planFromLineup`: entries, `on`, `button` and rev kept); the old key is deleted on
 the plan's first save. OLDER PAGES (one release): every state answer still carries `lineup` = the plan

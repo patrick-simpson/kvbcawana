@@ -1204,12 +1204,16 @@ function stopSlideVideo(player) {
 
 /**
  * A slide's video ended (and does not loop). 'stay' holds it: a file on its last frame,
- * YouTube's frame hidden over its still (never YouTube's end screen). 'next' does the same:
- * the TV has no route to move the plan on (only the desk's and a presenter's Next do), so
- * the slide stays up until someone presses Next.
+ * YouTube's frame hidden over its still (never YouTube's end screen). 'next' holds it the same
+ * way and asks the Worker for the plan's next entry (POST /v1/cast/screen/next with the slide's
+ * stage button): taken only while that slide is still up, so a late or second end never skips
+ * twice; once per player. A slide not put up from the plan just stays.
  */
 function slideVideoEnded(player, item) {
   if (item.youtube) for (const f of player.box.querySelectorAll('iframe')) f.style.visibility = 'hidden';
+  if (item.onEnd !== 'next' || player.dead || player.ended || !slideUp) return;
+  player.ended = true;
+  request('/v1/cast/screen/next', { method: 'POST', body: { button: slideUp.item.id } }).catch(() => {});
 }
 
 /** Black over the slide: its videos pause; Show again plays the ones that were playing. @param {boolean} on */

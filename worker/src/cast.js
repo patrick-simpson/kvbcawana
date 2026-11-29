@@ -372,7 +372,7 @@ export class Cast {
     };
   }
 
-  /** The stage back to nothing, every file of the room gone. */
+  /** The stage back to nothing, every file of the room gone (and the plan's entries of them). */
   async clear() {
     this.engine.rtc = null;
     const metas = await this.storage.list({ prefix: 'castmeta:' });
@@ -381,7 +381,9 @@ export class Cast {
     for (const [, conv] of convs) if (conv?.id) await this.dropConvert(conv, true);
     this.converts = { n: 0, since: 0 };
     this.roomBytes = { n: 0, since: 0 };
-    await this.plan.drop();
+    // The plan stays (the evening is prepared ahead; Cast turns itself off after an hour
+    // unused): only its entries of the room's files go with them.
+    await this.planWithoutRoomFiles();
     const stage = await this.engine.stage();
     if (stage.show || stage.preview || stage.black) await this.engine.saveStage({ ...stage, show: null, preview: null, cmds: [], black: false });
   }
@@ -572,6 +574,24 @@ export class Cast {
   }
 
   /**
+   * The room's files were cleared (open, close, reset): the plan KEEPS everything that does not
+   * name one (slides, YouTube, Facebook, text, Scripture, countdowns, the clock) and its
+   * sections; entries of a room file (slides from a PDF, a picture, a video file) go with
+   * them. `on` stays only when its entry does (`button` with it); nothing changed = no save.
+   */
+  async planWithoutRoomFiles() {
+    await this.plan.load();
+    // From here to the assignment: no await.
+    const doc = this.plan.data;
+    const sections = doc.sections.map((/** @type {any} */ s) => ({ ...s, entries: s.entries.filter((/** @type {any} */ e) => !e.item.file) }));
+    if (planEntries({ sections }).length === planEntries(doc).length) return;
+    const kept = new Set(planEntries({ sections }).map((e) => e.id));
+    const on = doc.on && kept.has(doc.on) ? doc.on : null;
+    this.plan.data = { rev: doc.rev + 1, savedAt: new Date(this.now()).toISOString(), sections, on, button: on ? doc.button : null };
+    await this.plan.save();
+  }
+
+  /**
    * GET /v1/cast/state (the presenter): the engine's state plus the plan, so the page's 2 s
    * read carries it (no request of its own). `lineup` = the plan as one flat list, for a
    * phone page from before 12.0 (one release).
@@ -687,6 +707,9 @@ export class Cast {
   async showEntry(who, body, view) {
     await this.plan.load();
     const doc = this.plan.data;
+    // The TV's Next (`after`): only while the entry that ended is still the plan's one up,
+    // checked in the same synchronous step as the claim, so a late or repeated end never skips twice.
+    if (body?.after !== undefined && (!doc.button || doc.button !== body.after)) return fail('That is no longer up.', 409, { reason: 'moved' });
     const entries = planEntries(doc);
     const onAt = doc.on ? entries.findIndex((/** @type {any} */ e) => e.id === doc.on) : -1;
     let at;
@@ -721,6 +744,22 @@ export class Cast {
   /** POST /v1/cast/plan/show {id, page?} | {next: true} | {prev: true} (a presenter or the desk): answers `plan`. @param {string} who @param {any} body */
   planShow(who, body) {
     return this.showEntry(who, body, (plan) => ({ plan }));
+  }
+
+  /**
+   * POST /v1/cast/screen/next {button} (the TV, its session; KVBC Awana 12): a slide's video
+   * set to `onEnd: 'next'` ended, so the next plan entry goes up exactly as plan/show
+   * {next: true} does, but ONLY while `button` (the stage button of the slide whose video
+   * ended) is still what is up and is the plan's own: 409 `moved` otherwise (someone moved
+   * on, took it down, or put something else up), so a late or repeated end never skips twice.
+   * @param {any} body
+   */
+  async screenNext(body) {
+    const button = typeof body?.button === 'string' && /^b[a-z0-9]{6,20}$/.test(body.button) ? body.button : '';
+    if (!button) return fail('That is not a button.', 400, { reason: 'button' });
+    const stage = await this.engine.stage();
+    if (stage.show?.button?.id !== button) return fail('That is no longer up.', 409, { reason: 'moved' });
+    return this.showEntry('cast-screen', { next: true, after: button }, () => ({}));
   }
 
   /** POST /v1/cast/lineup/show {id, page?} | {next: true} (a page from before 12.0): answers `lineup`, the flat list. @param {string} who @param {any} body */
@@ -1177,6 +1216,8 @@ export function mountCast(registry, core) {
   registry.add('POST', '/v1/cast/screen/signal', 'session', async ({ body }) => c().engine.putSignal(await body()));
   // A video that ended: the screen takes it down itself (only Back: never another press).
   registry.add('POST', '/v1/cast/screen/back', 'session', async () => c().engine.press('cast-screen', { action: 'back' }));
+  // A slide's video set to go on when it ends (KVBC Awana 12): the plan's next entry, only while that slide is still up.
+  registry.add('POST', '/v1/cast/screen/next', 'session', async ({ body }) => c().screenNext(await body()));
   // A phone's PowerPoint made into slides on the lobby computer (owner 2026-11-29): the job's
   // routes with the computer's own sign-in. Its failure hands the PowerPoint to the cloud job.
   const lobby = (/** @type {(ctx: any) => Promise<Response>} */ fn) => async (/** @type {any} */ ctx) => {
