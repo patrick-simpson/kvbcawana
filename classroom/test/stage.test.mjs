@@ -152,10 +152,10 @@ describe('the Sparks remote on the classroom screen', { skip: SKIP }, () => {
   it('Scripture goes up on the handbook page: the reference, small verse numbers, its pages stepped', async () => {
     const page = await open(CLUB_NIGHT);
     await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
-    const SC = { id: 'bscript001', kind: 'scripture', title: 'John 3:16-4:1 (BSB)', ref: 'John 3:16-4:1', version: 'BSB', label: 'John 3:16-4:1 (BSB)', pages: ['[16] For God so loved the world that He gave His one and only Son. [17] For God did not send His Son into the world to condemn the world.', '[36] Whoever believes in the Son has eternal life. [4:1] Now when Jesus learned that the Pharisees had heard 130 more.'] };
+    const SC = { id: 'bscript001', kind: 'scripture', title: 'John 3:16-4:1 (ESV)', ref: 'John 3:16-4:1', version: 'ESV', label: 'John 3:16-4:1 (ESV)', pages: ['[16] For God so loved the world that He gave His one and only Son. [17] For God did not send His Son into the world to condemn the world.', '[36] Whoever believes in the Son has eternal life. [4:1] Now when Jesus learned that the Pharisees had heard 130 more.'] };
     show(SC);
     await page.waitForSelector('#show:not([hidden]) .cr-show-verse');
-    assert.equal(await page.textContent('.cr-show-heading'), 'John 3:16-4:1 (BSB)');
+    assert.equal(await page.textContent('.cr-show-heading'), 'John 3:16-4:1 (ESV)');
     assert.deepEqual(await page.$$eval('.cr-show-verse .cr-vn', (n) => n.map((x) => x.textContent)), ['16', '17']);
     assert.equal(await page.textContent('.cr-show-count'), '1 of 2');
     assert.equal(await page.evaluate(() => document.documentElement.dataset.show), 'scripture');

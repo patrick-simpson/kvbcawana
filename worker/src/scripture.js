@@ -1,7 +1,7 @@
 // @ts-check
 // The ESV for Scripture by reference (owner 2026-11-29: "Add ESV via its free API"): the
-// pages look up the KJV, BSB, WEB and ASV in files they serve themselves
-// (site/cast/bible/); the ESV is Crossway's, so its text comes from api.esv.org with the
+// pages look up the KJV in files they serve themselves (site/cast/bible/); the ESV is
+// Crossway's, so its text comes from api.esv.org with the
 // Worker secret ESV_API_KEY, which never reaches a page (Crossway: "You may not ... share,
 // or publish your access key"). routes.md 10.24.
 //

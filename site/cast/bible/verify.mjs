@@ -9,14 +9,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const problems = [];
 const fail = (msg) => problems.push(msg);
 
-// Every version (2026-11-29): KJV, plus the free BSB, WEB and ASV (make-versions.mjs).
-// Each keeps its own numbering; `entries` = every verse slot, `empty` = the slots a version
-// leaves out of its text (the BSB's and the ASV's 16, the WEB's 5).
+// The one version kept here (owner 2026-11-29: "let's only use King James and ESV"; the
+// ESV comes through the Worker). `entries` = every verse slot, `empty` = none.
 const VERSIONS = {
   kjv: { entries: 31102, empty: 0 },
-  bsb: { entries: 31102, empty: 16 },
-  web: { entries: 31103, empty: 5 },
-  asv: { entries: 31102, empty: 16 },
 };
 
 function check(ver, want) {
@@ -65,7 +61,6 @@ function check(ver, want) {
 }
 
 const books = check('kjv', VERSIONS.kjv);
-for (const ver of ['bsb', 'web', 'asv']) check(ver, VERSIONS[ver]);
 
 const same = (got, want, what) => { if (got !== want) fail(`${what}: got ${JSON.stringify(got)}`); };
 same(books.Genesis[0][0], 'In the beginning God created the heaven and the earth.', 'Genesis 1:1');

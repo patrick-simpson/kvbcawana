@@ -625,15 +625,13 @@ test('Scripture: a reference in a version becomes one press of pages the shared 
   for (const p of rom.press.data.item.pages) assert.ok(p.length <= 650);
   assert.match(rom.press.data.item.pages[0], /^\[28\] And we know/);
   assert.equal(scriptureItem(await L.look('Psalm 23', 'KJV'), R).press.data.item.label, 'Psalm 23 (KJV)');
-  // Separate verses, across chapters, another version.
-  assert.equal(scriptureItem(await L.look('John 3:16, 18', 'BSB'), R).press.data.item.label, 'John 3:16, 18 (BSB)');
-  assert.match(scriptureItem(await L.look('John 3:36-4:1', 'WEB'), R).press.data.item.pages[0], /^\[36\] .* \[4:1\] /);
+  // Separate verses and across chapters.
+  assert.equal(scriptureItem(await L.look('John 3:16, 18', 'KJV'), R).press.data.item.label, 'John 3:16, 18 (KJV)');
+  assert.match(scriptureItem(await L.look('John 3:36-4:1', 'KJV'), R).press.data.item.pages[0], /^\[36\] .* \[4:1\] /);
   // The longest 40 verses the parser allows still fit the shared caps.
   assert.ok(scriptureItem(await L.look('2 Kings 23:1-37', 'KJV'), R).ok);
-  assert.ok(scriptureItem(await L.look('Esther 8:9', 'ASV'), R).ok);
+  assert.ok(scriptureItem(await L.look('Esther 8:9', 'KJV'), R).ok);
   assert.equal(scriptureItem(await L.look('John 99:1', 'KJV'), R).ok, false);
-  // A verse the BSB keeps in its footnotes says so.
-  assert.match(scriptureItem(await L.look('Matthew 17:21', 'BSB'), R).error, /footnotes/);
   // The ESV: the Worker's answer, its words; no key = the Worker's words.
   assert.match(scriptureItem(await L.look('John 3:16', 'ESV'), R).error, /ESV is not set up/);
   const esv = localLookup(async (q) => ({ ok: true, status: 200, body: { passages: q.split('; ').map(() => ({ verses: [{ n: 16, t: 'For God so loved the world, that he gave his only Son' }] })) } }));
@@ -673,7 +671,8 @@ test('Scripture on both control pages and the TV: version, suggestions, live pre
   // The build carries the code and every free version into the Cast site and the classroom.
   assert.match(build, /copyBible\(path\.join\(out, 'bible'\)\);/);
   assert.match(build, /copyBible\(path\.join\(classroomOut, 'bible'\)\);/);
-  assert.match(build, /const BIBLE_VERSIONS = Object\.freeze\(\['kjv', 'bsb', 'web', 'asv'\]\);/);
+  // Only the King James text is served (owner 2026-11-29: "let's only use King James and ESV").
+  assert.match(build, /const BIBLE_VERSIONS = Object\.freeze\(\['kjv'\]\);/);
 });
 
 // Owner 2026-11-08: "Everything this does should have professional animations and

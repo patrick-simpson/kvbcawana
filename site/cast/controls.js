@@ -41,9 +41,9 @@
 //   line-up" puts the next entry up as an ordinary item press (POST /v1/cast/lineup/show).
 //   A file chosen for the line-up is uploaded and added, never put on the TV.
 // - Scripture by reference: a reference ("John 3:16", "John 3:16, 18", "Romans 3:23; 6:23",
-//   "John 3:16-4:2") in a version (owner 2026-11-29: KJV first and the default, then ESV,
-//   BSB, WEB, ASV) is looked up by bible/lookup.js: the free versions' book files from this
-//   site only (bible/<version>/), the ESV through the Worker (/v1/scripture/esv). Suggestions
+//   "John 3:16-4:2") in a version (owner 2026-11-29: KJV, the default, or the ESV) is looked
+//   up by bible/lookup.js: the King James book files from this site only (bible/kjv/), the
+//   ESV through the Worker (/v1/scripture/esv). Suggestions
 //   while typing (bible/autocomplete.js), a live preview as the typing pauses, and one
 //   `scripture` item already cut into pages (the TV steps them with the page press).
 // - Slides on the TV: the phone's preview (preview.js): this slide, the next, every slide.

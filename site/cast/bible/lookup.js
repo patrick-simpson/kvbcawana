@@ -1,20 +1,18 @@
 // Scripture by reference, the looking-up half every page shares (owner 2026-11-29): the
 // Cast phone page and desk (site/cast/controls.js) and the Sparks remote
 // (classroom/public/remote/remote.js). A typed reference and a version in; the verses,
-// already cut into pages, out. The KJV, BSB, WEB and ASV are files this folder serves
-// (one book file at a time, kept in memory); the ESV comes through the Worker
-// (GET /v1/scripture/esv, worker/src/scripture.js) with the caller's own sign-in.
-//
-// Each version keeps its own numbering, so each is parsed against its own index.json; the
-// ESV (no files here) is parsed against the KJV's.
+// already cut into pages, out. The KJV is files this folder serves (one book file at a
+// time, kept in memory); the ESV comes through the Worker (GET /v1/scripture/esv,
+// worker/src/scripture.js) with the caller's own sign-in, read against the KJV's index.
+// (Owner 2026-11-29: "let's only use King James and ESV".)
 import { parseReference, passagePages } from './reference.js';
 
 export const PAGE_CHARS = 650;
-const DIRS = { KJV: 'kjv', BSB: 'bsb', WEB: 'web', ASV: 'asv' };
+const DIRS = { KJV: 'kjv' };
 
 /**
  * @param {{
- *   base: URL | string,  this folder's address (where kjv/, bsb/ ... live)
+ *   base: URL | string,  this folder's address (where kjv/ lives)
  *   esv: (q: string) => Promise<{ ok: boolean, status: number, body: any }>,  the Worker's answer
  *   fetchFn?: typeof fetch,
  * }} o
@@ -79,9 +77,7 @@ export function createLookup({ base, esv, fetchFn = (...a) => fetch(...a) }) {
     }
     const pages = passagePages(parts, { max: PAGE_CHARS });
     if (!pages.length) {
-      return { ok: false, error: version === 'BSB' || version === 'WEB' || version === 'ASV'
-        ? `That verse is not in the ${version} text (it is in its footnotes). Try another version.`
-        : 'That passage did not load. Try again.' };
+      return { ok: false, error: version === 'ESV' ? 'The ESV has no text for that. Try the KJV.' : 'That passage did not load. Try again.' };
     }
     const known = version === 'ESV' || Object.hasOwn(DIRS, version);
     return { ok: true, ref: parsed.label, version: known ? version : 'KJV', pages };

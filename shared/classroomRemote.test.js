@@ -115,15 +115,17 @@ describe('Scripture by reference (Cast and the Sparks remote): a reference, a ve
   it('the label is made from the reference and the version, KJV when none or an unknown one is named', () => {
     expect(R.sanitizeItem(sc({ label: 'John 3:16 (NIV)', title: 'x' }))).toEqual({ id: 'bscripture1', kind: 'scripture', title: 'John 3:16 (KJV)', ref: 'John 3:16', version: 'KJV', label: 'John 3:16 (KJV)', pages: ['[16] For God so loved the world.'] });
     expect(R.sanitizeItem(sc({ version: 'NIV' })).label).toBe('John 3:16 (KJV)');
-    for (const id of ['KJV', 'ESV', 'BSB', 'WEB', 'ASV']) expect(R.sanitizeItem(sc({ version: id })).label).toBe(`John 3:16 (${id})`);
+    for (const id of ['KJV', 'ESV']) expect(R.sanitizeItem(sc({ version: id })).label).toBe(`John 3:16 (${id})`);
+    // Only King James and the ESV (owner 2026-11-29): anything else reads as KJV.
+    for (const id of ['BSB', 'WEB', 'ASV']) expect(R.sanitizeItem(sc({ version: id })).label).toBe('John 3:16 (KJV)');
     expect(R.sanitizeItem(sc({ ref: '  Psalm\n23 ', pages: [' [1] The LORD is my shepherd; ', '[2] He maketh me'] }))).toMatchObject({ ref: 'Psalm 23', label: 'Psalm 23 (KJV)', pages: ['[1] The LORD is my shepherd;', '[2] He maketh me'] });
   });
 
-  it('the versions: KJV first and the default, then ESV (through the Worker), BSB, WEB, ASV', () => {
-    expect(R.SCRIPTURE_VERSIONS.map((v) => v.id)).toEqual(['KJV', 'ESV', 'BSB', 'WEB', 'ASV']);
+  it('the versions: KJV first and the default, then the ESV (through the Worker); nothing else', () => {
+    expect(R.SCRIPTURE_VERSIONS.map((v) => v.id)).toEqual(['KJV', 'ESV']);
     expect(R.CAST_SCRIPTURE_VERSION).toBe('KJV');
     expect(R.SCRIPTURE_VERSIONS.filter((v) => v.remote).map((v) => v.id)).toEqual(['ESV']);
-    expect(R.SCRIPTURE_VERSIONS.filter((v) => !v.remote).map((v) => v.dir)).toEqual(['kjv', 'bsb', 'web', 'asv']);
+    expect(R.SCRIPTURE_VERSIONS.filter((v) => !v.remote).map((v) => v.dir)).toEqual(['kjv']);
     expect(R.ESV_NOTICE).toMatch(/^Scripture quotations marked “ESV” are from the ESV® Bible .* All rights reserved\.$/);
   });
 
@@ -139,7 +141,7 @@ describe('Scripture by reference (Cast and the Sparks remote): a reference, a ve
   it('an item press, a line-up entry and a Sparks button (2026-11-29); a view the TV may report', () => {
     expect(R.sanitizeClassroomPress('item', { item: sc() }).data.item.kind).toBe('scripture');
     expect(R.sanitizeLineupEntry({ id: 'bscripture1', item: sc() }).item.label).toBe('John 3:16 (KJV)');
-    expect(R.sanitizeButtons({ videos: [], items: [sc({ version: 'BSB' })] }).items.map((b) => b.label)).toEqual(['John 3:16 (BSB)']);
+    expect(R.sanitizeButtons({ videos: [], items: [sc({ version: 'ESV' })] }).items.map((b) => b.label)).toEqual(['John 3:16 (ESV)']);
     expect(R.sanitizeClassroomNow({ view: 'scripture', page: 2, pages: 3 })).toEqual({ view: 'scripture', page: 2, pages: 3 });
     expect(R.CLASSROOM_PLAYABLE_KINDS).not.toContain('scripture');
   });

@@ -293,7 +293,7 @@ describe('the Sparks remote: Scripture', { skip: SKIP }, () => {
     await page.waitForSelector('#scripture:not([hidden])');
     await page.waitForSelector('#sc-ver option', { state: 'attached' });
     // KJV first and the default.
-    assert.deepEqual(await page.$$eval('#sc-ver option', (o) => o.map((x) => x.value)), ['KJV', 'ESV', 'BSB', 'WEB', 'ASV']);
+    assert.deepEqual(await page.$$eval('#sc-ver option', (o) => o.map((x) => x.value)), ['KJV', 'ESV']);
     assert.equal(await page.inputValue('#sc-ver'), 'KJV');
     await page.fill('#sc-ref', 'jo');
     await page.waitForSelector('#sc-suggest:not([hidden]) li');

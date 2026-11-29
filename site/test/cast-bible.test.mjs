@@ -317,17 +317,3 @@ test('suggestions: book names as someone types, then the chapter\'s verses', () 
   assert.deepEqual(suggest('', index), { books: [], hint: '' });
   assert.deepEqual(suggest('zzz', index), { books: [], hint: '' });
 });
-
-test('every version: the free three keep their own numbering and read through the same parser', () => {
-  for (const ver of ['bsb', 'web', 'asv']) {
-    const idx = JSON.parse(readFileSync(path.join(SITE, 'cast', 'bible', ver, 'index.json'), 'utf8'));
-    const r = parseReference('John 3:16-17', idx);
-    assert.equal(r.ok, true, ver);
-    const data = JSON.parse(readFileSync(path.join(SITE, 'cast', 'bible', ver, r.book.file), 'utf8'));
-    assert.match(data.chapters[2][15], /God so loved the world/, ver);
-  }
-  // The WEB puts Romans' closing praise at 14:24-26.
-  const web = JSON.parse(readFileSync(path.join(SITE, 'cast', 'bible', 'web', 'index.json'), 'utf8'));
-  assert.equal(parseReference('Romans 14:26', web).ok, true);
-  assert.equal(parseReference('Romans 14:26', index).ok, false);
-});

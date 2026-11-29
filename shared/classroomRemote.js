@@ -54,8 +54,8 @@
 // Cleaned by cleanLineupEntries (an edit: all or nothing) and sanitizeLineup (a read).
 // SCRIPTURE BY REFERENCE: kind `scripture {ref, version, label, pages}`, Cast AND the Sparks
 // remote (owner 2026-11-29: "add this feature to the sparks casting", a press or a saved
-// button). The page looks the reference up in the text it serves itself (site/cast/bible/:
-// KJV, BSB, WEB, ASV) or, for the ESV, through the Worker (worker/src/scripture.js), and
+// button). The page looks the reference up in the King James text it serves itself
+// (site/cast/bible/) or, for the ESV, through the Worker (worker/src/scripture.js), and
 // sends the verses already cut into pages, each verse's number in brackets ("[16]",
 // "[4:1]", "[Romans 6:23]": scriptureRuns). The label is made here: the reference plus the
 // version ("John 3:16 (ESV)"), KJV when none is named (SCRIPTURE_VERSIONS). Stepped like
@@ -110,16 +110,14 @@ export const CAST_SCRIPTURE_PAGES_MAX = 40;
 export const CAST_SCRIPTURE_VERSION = 'KJV';
 /**
  * The versions in the dropdown, in its order (owner 2026-11-29: "the most common versions in
- * a drop down"). `dir` = the folder of site/cast/bible/ the page reads; the ESV has none: its
+ * a drop down", then "let's only use King James and ESV"). `dir` = the folder of
+ * site/cast/bible/ the page reads; the ESV has none: its
  * text comes through the Worker from Crossway's API (`remote`), "(ESV)" in the label is its
  * required short notice, and the page shows Crossway's notice and links esv.org.
  */
 export const SCRIPTURE_VERSIONS = Object.freeze([
   Object.freeze({ id: 'KJV', name: 'King James Version', dir: 'kjv' }),
   Object.freeze({ id: 'ESV', name: 'English Standard Version', remote: true }),
-  Object.freeze({ id: 'BSB', name: 'Berean Standard Bible', dir: 'bsb' }),
-  Object.freeze({ id: 'WEB', name: 'World English Bible', dir: 'web' }),
-  Object.freeze({ id: 'ASV', name: 'American Standard Version', dir: 'asv' }),
 ]);
 /** Crossway's notice, shown wherever the ESV text is shown on a page (api.esv.org terms). */
 export const ESV_NOTICE = 'Scripture quotations marked “ESV” are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved.';
