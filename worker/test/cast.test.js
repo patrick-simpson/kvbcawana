@@ -923,7 +923,8 @@ describe('Cast: PowerPoint on the lobby computer', () => {
     const { id, parts, partBytes } = start.body;
     for (let n = 0; n < parts; n += 1) expect((await s.call('PUT', `${base}/${id}/${n}`, ct.subarray(n * partBytes, (n + 1) * partBytes), who)).status).toBe(200);
     const go = await s.call('POST', `${base}/${id}/start`, { key: KEY }, who);
-    expect(go.body).toEqual({ ok: true, status: 'converting' });
+    expect(go.body).toMatchObject({ ok: true, status: 'converting' });
+    expect(['lobby', 'cloud']).toContain(go.body.where); // where it is being made, said at once (owner 2026-11-29)
     return id;
   }
 
