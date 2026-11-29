@@ -107,7 +107,7 @@ import { takeToken } from './journeyRemote.js';
 import { netOf } from './netof.js';
 import { fail, json } from './http.js';
 import {
-  CAST_LINEUP_CHARS_MAX, CAST_LINEUP_MAX, CAST_NOTES_MAX_BYTES, CAST_PASS_TTL_MS, CAST_POINTER_PER_MIN, CLASSROOM_CLIP_MAX_BYTES, CLASSROOM_FILE_MAX_BYTES, CLASSROOM_FILE_TYPES,
+  CAST_LINEUP_CHARS_MAX, CAST_LINEUP_MAX, ESV_SAVED_VERSES_MAX, CAST_NOTES_MAX_BYTES, CAST_PASS_TTL_MS, CAST_POINTER_PER_MIN, CLASSROOM_CLIP_MAX_BYTES, CLASSROOM_FILE_MAX_BYTES, CLASSROOM_FILE_TYPES,
   cleanLineupEntries, fileLimits, filesOf, isClipType, sanitizeHouse, sanitizeLineup, sanitizePointer,
 } from '../../shared/classroomRemote.js';
 
@@ -575,6 +575,8 @@ export class Cast {
     if (!taken.ok) return fail('Too many changes at once. Wait a moment.', 429, { retryAfterMs: taken.retryMs });
     const { entries, problem } = cleanLineupEntries(body?.entries);
     if (problem === 'full') return fail(`The line-up holds ${CAST_LINEUP_MAX} things at most. Remove one first.`, 400, { reason: 'full', max: CAST_LINEUP_MAX, chars: CAST_LINEUP_CHARS_MAX });
+    // Crossway keeps ESV text short (https://api.esv.org/#copyright): ESV_SAVED_VERSES_MAX in the line-up.
+    if (problem === 'esv') return fail(`The line-up can keep ${ESV_SAVED_VERSES_MAX} ESV verses at most (Crossway's limit). Remove an ESV passage, or use the KJV.`, 400, { reason: 'esv' });
     if (problem) return fail('That line-up could not be read. Reload the page and try again.', 400, { reason: 'entry' });
     if (!Number.isInteger(body?.baseRev)) return fail('That line-up could not be read. Reload the page and try again.', 400, { reason: 'entry' });
     for (const f of filesOf({ items: entries.map((e) => e.item) })) {

@@ -119,8 +119,24 @@ export const SCRIPTURE_VERSIONS = Object.freeze([
   Object.freeze({ id: 'KJV', name: 'King James Version', dir: 'kjv' }),
   Object.freeze({ id: 'ESV', name: 'English Standard Version', remote: true }),
 ]);
-/** Crossway's notice, shown wherever the ESV text is shown on a page (api.esv.org terms). */
-export const ESV_NOTICE = 'Scripture quotations marked “ESV” are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved.';
+/**
+ * Crossway allows at most 500 ESV verses stored (https://api.esv.org/#copyright). The Sparks
+ * buttons and the Cast line-up may each keep this many; with the Worker's short cache and what
+ * is up on the two TVs the total stays under 500.
+ */
+export const ESV_SAVED_VERSES_MAX = 120;
+/** How many ESV verses an item holds (its verse numbers); 0 for anything else. @param {any} item */
+export function esvVerses(item) {
+  if (!item || item.kind !== 'scripture' || item.version !== 'ESV' || !Array.isArray(item.pages)) return 0;
+  return item.pages.reduce((n, p) => n + (String(p).match(/\[[^\]]{1,24}\]/g) || []).length, 0);
+}
+/**
+ * Crossway's notice for pages that mark quotations "ESV", word for word from
+ * https://api.esv.org/#copyright (its "copyright" page variant), and its limit line. Shown
+ * wherever the ESV text is shown on a page, and on the sites' /copyright/ pages.
+ */
+export const ESV_NOTICE = 'Scripture quotations marked “ESV” are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved. The ESV text may not be quoted in any publication made available to the public by a Creative Commons license. The ESV may not be translated into any other language.';
+export const ESV_NOTICE_LIMIT = 'Users may not copy or download more than 500 verses of the ESV Bible or more than one half of any book of the ESV Bible.';
 
 /**
  * A page of Scripture as runs to draw: each verse number on its own and the words. Numbers
@@ -415,10 +431,13 @@ export function sanitizeButtons(v) {
   const keep = (b) => { if (!b || seen.has(b.id)) return false; seen.add(b.id); return true; };
   const videos = (isObj(v) && Array.isArray(v.videos) ? v.videos : []).map(sanitizeVideo).filter(keep).slice(0, CLASSROOM_VIDEOS_MAX);
   let clips = 0;
+  let esv = 0;
   const items = (isObj(v) && Array.isArray(v.items) ? v.items : []).map(sanitizeItem)
     // The Sparks list: no Facebook (the classroom TV has no Facebook player), no countdown or
     // clock (Cast only), at most CLIPS_MAX clips. Scripture may be saved (2026-11-29).
     .filter((b) => b && b.kind !== 'facebook' && !CAST_ONLY_KINDS.includes(b.kind) && (b.kind !== 'clip' || (clips += 1) <= CLASSROOM_CLIPS_MAX))
+    // Crossway: at most ESV_SAVED_VERSES_MAX ESV verses kept in the list.
+    .filter((b) => { const n = esvVerses(b); if (!n) return true; esv += n; return esv <= ESV_SAVED_VERSES_MAX; })
     .filter(keep).slice(0, CLASSROOM_ITEMS_MAX);
   return { videos: /** @type {NonNullable<ReturnType<typeof sanitizeVideo>>[]} */ (videos), items: /** @type {NonNullable<ReturnType<typeof sanitizeItem>>[]} */ (items) };
 }
@@ -470,12 +489,15 @@ export function cleanLineupEntries(list) {
   const seen = new Set();
   const entries = [];
   let chars = 0;
+  let esv = 0; // Crossway: ESV verses kept (ESV_SAVED_VERSES_MAX)
   for (const raw of list) {
     const e = sanitizeLineupEntry(raw);
     if (!e || seen.has(e.id)) return { entries: [], problem: 'entry' };
     seen.add(e.id);
     chars += lineupChars(e);
     if (chars > CAST_LINEUP_CHARS_MAX) return { entries: [], problem: 'full' };
+    esv += esvVerses(e.item);
+    if (esv > ESV_SAVED_VERSES_MAX) return { entries: [], problem: 'esv' };
     entries.push(e);
   }
   return { entries, problem: '' };

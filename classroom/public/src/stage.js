@@ -273,7 +273,8 @@ export async function createStage(deps) {
       if (r.n) { const sup = document.createElement('sup'); sup.className = 'cr-vn'; sup.textContent = r.n; return sup; }
       return document.createTextNode(`${r.t} `);
     }));
-    box.querySelector('.cr-show-count').textContent = b.pages.length > 1 ? `${n} of ${b.pages.length}` : '';
+    // The ESV names esv.org wherever its text shows (Crossway, https://api.esv.org/#copyright).
+    box.querySelector('.cr-show-count').textContent = [b.pages.length > 1 ? `${n} of ${b.pages.length}` : '', b.version === 'ESV' ? 'esv.org' : ''].filter(Boolean).join(' · ');
     fitText(words, box);
     report();
   }

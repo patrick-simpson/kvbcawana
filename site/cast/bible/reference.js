@@ -285,7 +285,8 @@ function readPart(raw, ctx, sep, newBook) {
 
 /**
  * The passage's verses as pages for the TV (owner 2026-11-29: "Fit more per screen").
- * `parts`: the segments in order, each `{ book, chapter, from, verses }` (the verse texts).
+ * `parts`: the segments in order, each `{ book, chapter, from, verses, chapterEnd? }` (the
+ * verse texts; `chapterEnd` = the segment runs to its chapter's last verse).
  * Each verse starts with its number in brackets: "[16]"; the first verse of a new chapter
  * "[4:1]", of another book "[Romans 6:23]". A verse a version leaves out (empty) is
  * skipped. A verse is only split when it is longer than a page by itself.
@@ -305,8 +306,14 @@ export function passagePages(parts, opts) {
       let mark = String(n);
       if (prev && prev.book !== part.book.name) mark = `${refName(part.book)} ${part.chapter}:${n}`;
       else if (prev && prev.chapter !== part.chapter) mark = `${part.chapter}:${n}`;
-      prev = { book: part.book.name, chapter: part.chapter };
-      let text = `[${mark}] ${t}`;
+      // Verses left out between two shown ones get an ellipsis (Crossway's terms: "You may
+      // also omit portions ... if you include an ellipsis"; for every version alike). Running
+      // on into the next chapter (3:36 then 4:1) leaves nothing out.
+      const follows = prev && prev.book === part.book.name && (
+        (prev.chapter === part.chapter && n === prev.n + 1) || (part.chapter === prev.chapter + 1 && n === 1 && prev.last));
+      const gap = prev && !follows ? '… ' : '';
+      prev = { book: part.book.name, chapter: part.chapter, n, last: Boolean(part.chapterEnd && i === part.verses.length - 1) };
+      let text = `${gap}[${mark}] ${t}`;
       if (cur && cur.length + 1 + text.length <= max) { cur += ` ${text}`; return; }
       if (cur) pages.push(cur);
       cur = '';
@@ -321,6 +328,25 @@ export function passagePages(parts, opts) {
   }
   if (cur) pages.push(cur);
   return pages;
+}
+
+/**
+ * Crossway's limit for the ESV (api.esv.org: no more than one half of any book at a time):
+ * the first book a passage takes more than half of, with the most it may take, or null.
+ * `index` gives each book's verses (the KJV's numbering stands in for the ESV's).
+ * @param {{ book: { n: number, name: string }, from: number, to: number }[]} segments
+ */
+export function overHalfABook(segments, index) {
+  const per = new Map();
+  for (const g of segments || []) per.set(g.book.n, (per.get(g.book.n) || 0) + g.to - g.from + 1);
+  for (const [n, count] of per) {
+    const entry = index.find((b) => b.n === n);
+    if (!entry) continue;
+    const total = entry.chapters.reduce((a, b) => a + b, 0);
+    const most = Math.floor(total / 2);
+    if (count > most) return { book: entry.name, most };
+  }
+  return null;
 }
 
 /**

@@ -5,7 +5,7 @@
 // time, kept in memory); the ESV comes through the Worker (GET /v1/scripture/esv,
 // worker/src/scripture.js) with the caller's own sign-in, read against the KJV's index.
 // (Owner 2026-11-29: "let's only use King James and ESV".)
-import { parseReference, passagePages } from './reference.js';
+import { overHalfABook, parseReference, passagePages } from './reference.js';
 
 export const PAGE_CHARS = 650;
 const DIRS = { KJV: 'kjv' };
@@ -48,8 +48,13 @@ export function createLookup({ base, esv, fetchFn = (...a) => fetch(...a) }) {
     try { index = await indexFor(version); } catch { return { ok: false, error: 'The Bible text did not load. Check the internet, then try again.' }; }
     const parsed = parseReference(text, index);
     if (!parsed.ok) return { ok: false, error: parsed.hint, reason: parsed.reason };
+    // Mark which segments run to their chapter's end (an ellipsis is only for verses left out).
+    for (const g of parsed.segments) g.chapterEnd = g.to === (index.find((b) => b.n === g.book.n) || { chapters: [] }).chapters[g.chapter - 1];
     let parts;
     if (version === 'ESV') {
+      // Crossway: no more than half of any book at a time.
+      const over = overHalfABook(parsed.segments, index);
+      if (over) return { ok: false, error: `The ESV allows at most half of ${over.book} at a time (${over.most} verses). Send fewer, or use the KJV.` };
       const q = parsed.segments.map((g) => `${g.book.name} ${g.chapter}:${g.from}-${g.to}`).join('; ');
       let r;
       try { r = await esv(q); } catch { r = { ok: false, status: 0, body: null }; }
@@ -61,7 +66,7 @@ export function createLookup({ base, esv, fetchFn = (...a) => fetch(...a) }) {
         const byN = new Map(got.map((v) => [Number(v.n), String(v.t || '')]));
         const verses = [];
         for (let n = g.from; n <= g.to; n++) verses.push(byN.get(n) || '');
-        return { book: g.book, chapter: g.chapter, from: g.from, verses };
+        return { book: g.book, chapter: g.chapter, from: g.from, verses, chapterEnd: g.chapterEnd };
       });
     } else {
       const dir = DIRS[version] || 'kjv';
@@ -72,7 +77,7 @@ export function createLookup({ base, esv, fetchFn = (...a) => fetch(...a) }) {
           try { books.set(key, await file(dir, g.book.file)); } catch { return { ok: false, error: `${g.book.name} did not load. Check the internet, then try again.` }; }
         }
         const chapter = books.get(key).chapters[g.chapter - 1] || [];
-        parts.push({ book: g.book, chapter: g.chapter, from: g.from, verses: chapter.slice(g.from - 1, g.to) });
+        parts.push({ book: g.book, chapter: g.chapter, from: g.from, verses: chapter.slice(g.from - 1, g.to), chapterEnd: g.chapterEnd });
       }
     }
     const pages = passagePages(parts, { max: PAGE_CHARS });

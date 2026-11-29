@@ -157,12 +157,12 @@ describe('the Sparks remote on the classroom screen', { skip: SKIP }, () => {
     await page.waitForSelector('#show:not([hidden]) .cr-show-verse');
     assert.equal(await page.textContent('.cr-show-heading'), 'John 3:16-4:1 (ESV)');
     assert.deepEqual(await page.$$eval('.cr-show-verse .cr-vn', (n) => n.map((x) => x.textContent)), ['16', '17']);
-    assert.equal(await page.textContent('.cr-show-count'), '1 of 2');
+    assert.equal(await page.textContent('.cr-show-count'), '1 of 2 · esv.org', 'the ESV names esv.org (Crossway)');
     assert.equal(await page.evaluate(() => document.documentElement.dataset.show), 'scripture');
     const fit = await page.evaluate(() => { const w = document.querySelector('.cr-show-verse').getBoundingClientRect(); const p = document.querySelector('.cr-show-page').getBoundingClientRect(); return w.bottom <= p.bottom + 1 && w.right <= p.right + 1; });
     assert.ok(fit, 'the verses stay on the page');
     worker.stage = { ...worker.stage, rev: worker.stage.rev + 1, show: { ...worker.stage.show, page: 2 } };
-    await page.waitForFunction(() => document.querySelector('.cr-show-count').textContent === '2 of 2');
+    await page.waitForFunction(() => document.querySelector('.cr-show-count').textContent === '2 of 2 · esv.org');
     assert.deepEqual(await page.$$eval('.cr-show-verse .cr-vn', (n) => n.map((x) => x.textContent)), ['36', '4:1']);
     // A numeral in the words stays part of the words.
     assert.match(await page.textContent('.cr-show-verse'), /heard 130 more/);

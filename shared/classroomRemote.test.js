@@ -126,7 +126,9 @@ describe('Scripture by reference (Cast and the Sparks remote): a reference, a ve
     expect(R.CAST_SCRIPTURE_VERSION).toBe('KJV');
     expect(R.SCRIPTURE_VERSIONS.filter((v) => v.remote).map((v) => v.id)).toEqual(['ESV']);
     expect(R.SCRIPTURE_VERSIONS.filter((v) => !v.remote).map((v) => v.dir)).toEqual(['kjv']);
-    expect(R.ESV_NOTICE).toMatch(/^Scripture quotations marked “ESV” are from the ESV® Bible .* All rights reserved\.$/);
+    // Crossway's own words (https://api.esv.org/#copyright), the "marked ESV" variant, and its limit line.
+    expect(R.ESV_NOTICE).toBe('Scripture quotations marked “ESV” are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved. The ESV text may not be quoted in any publication made available to the public by a Creative Commons license. The ESV may not be translated into any other language.');
+    expect(R.ESV_NOTICE_LIMIT).toBe('Users may not copy or download more than 500 verses of the ESV Bible or more than one half of any book of the ESV Bible.');
   });
 
   it('caps: a reference of 60, 1 to 40 pages, each one line of 900 at most, 12,000 characters in all', () => {

@@ -7543,7 +7543,8 @@ function drawScripture() {
     if (r.n) { const sup = document.createElement('sup'); sup.className = 'sc-vn'; sup.textContent = r.n; return sup; }
     return document.createTextNode(`${r.t} `);
   }));
-  box.querySelector('.sc-count').textContent = up.pages.length > 1 ? `${up.n} of ${up.pages.length}` : '';
+  // The ESV names esv.org wherever its text shows (Crossway, https://api.esv.org/#copyright).
+  box.querySelector('.sc-count').textContent = [up.pages.length > 1 ? `${up.n} of ${up.pages.length}` : '', up.version === 'ESV' ? 'esv.org' : ''].filter(Boolean).join(' · ');
   fitScripture(words);
   remoteChanged();
 }
@@ -7580,7 +7581,7 @@ function showScripture(data) {
       scriptureState.resumeVideo = journeyVideo.hasAttribute('src') && !journeyVideo.paused && !journeyVideo.ended;
       if (scriptureState.resumeVideo) journeyVideo.pause();
     }
-    scriptureState.up = { label: `${String(found.ref).slice(0, 60)} (${found.version})`, pages: found.pages.slice(0, 40), n: 1 };
+    scriptureState.up = { label: `${String(found.ref).slice(0, 60)} (${found.version})`, version: found.version, pages: found.pages.slice(0, 40), n: 1 };
     drawScripture();
   }).catch(() => {
     if (ask !== scriptureState.asked) return;

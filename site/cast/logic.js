@@ -246,7 +246,10 @@ export function lineupEntryFrom(out, R) {
 export function lineupAdd(entries, entry, R) {
   if (entries.length >= R.CAST_LINEUP_MAX) return { ok: false, error: `The line-up holds ${R.CAST_LINEUP_MAX} things at most. Remove one first.` };
   const next = [...entries, entry];
-  return R.cleanLineupEntries(next).problem ? { ok: false, error: 'That is more than the line-up can hold. Remove something first.' } : { ok: true, entries: next };
+  const problem = R.cleanLineupEntries(next).problem;
+  // Crossway keeps stored ESV text short (https://api.esv.org/#copyright).
+  if (problem === 'esv') return { ok: false, error: `The line-up can keep ${R.ESV_SAVED_VERSES_MAX} ESV verses at most (Crossway's limit). Remove an ESV passage, or use the KJV.` };
+  return problem ? { ok: false, error: 'That is more than the line-up can hold. Remove something first.' } : { ok: true, entries: next };
 }
 
 /** The list with one moved up (-1) or down (1); unchanged at an end. @param {any[]} entries @param {string} id @param {number} dir */

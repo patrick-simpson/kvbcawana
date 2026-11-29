@@ -2179,16 +2179,23 @@ unlisted, noindex). Owner only: the church session AND `X-Mail-Owner` (the club 
 ### 10.24 Scripture: the ESV (BUILT, owner 2026-11-29)
 
 Owner 2026-11-29: "allow for the most common versions in a drop down. Default should be
-kjv"; picked "Add ESV via its free API". The KJV, BSB, WEB and ASV are files the pages
-serve themselves (site/cast/bible/); the ESV is Crossway's, so `src/scripture.js` asks
+kjv"; picked "Add ESV via its free API"; then "let's only use King James and ESV". The KJV
+is files the pages serve themselves (site/cast/bible/); the ESV is Crossway's, so `src/scripture.js` asks
 api.esv.org with the Worker secret `ESV_API_KEY` (never on a page).
 
 | Route | Who | Body / query | Answer |
 |---|---|---|---|
-| `GET /v1/scripture/esv?q=` | a session (the Cast desk, the Sparks remote, a screen) OR a Cast presenter (`X-Cast-Token`) | `q` = one piece per chapter, as the page's parser makes them: `John 3:16-36; John 4:1-2` (book names, `c:v-v`, `; `; at most 10 pieces, 240 characters) | `{ok, passages: [{verses: [{n, t}]}]}` in the order asked, plain text (no headings, footnotes or passage references; the pages add "(ESV)" in the label and show `ESV_NOTICE` with a link to esv.org); 400 `bad-q`, 401 `signed-out`, 404 `none`, 429 `busy` (`ESV_PER_MINUTE` 50, `ESV_PER_HOUR` 900, under Crossway's 60 and 1,000), 502 `esv` / `key` (a refused key notes `keys` id `esv`), 503 `not-configured` |
+| `GET /v1/scripture/esv?q=` | a session (the Cast desk, the Sparks remote, a screen) OR a Cast presenter (`X-Cast-Token`) | `q` = one piece per chapter, as the page's parser makes them: `John 3:16-36; John 4:1-2` (book names, `c:v-v`, `; `; at most 10 pieces, 240 characters) | `{ok, passages: [{verses: [{n, t}]}]}` in the order asked, plain text (no headings, footnotes or passage references; the pages add "(ESV)" in the label and show `ESV_NOTICE` with a link to esv.org); 400 `bad-q`, 401 `signed-out`, 404 `none`, 429 `busy` (`ESV_PER_MINUTE` 50, `ESV_PER_HOUR` 900, under Crossway's 60 and 1,000), 400 `half-book` (more than half of one book in a single ask, refused before api.esv.org is asked: Crossway's terms), 502 `esv` / `key` (a refused key notes `keys` id `esv`), 503 `not-configured` |
 
 At most `ESV_VERSES_MAX` 60 verses an answer; answers kept in memory `ESV_CACHE_MS` 1 h, at
-most `ESV_CACHE_VERSES` 400 verses (Crossway allows 500). Scripture items themselves
+most `ESV_CACHE_VERSES` 150 verses. Crossway's terms (owner 2026-11-29: "Keep in mind that we
+need to follow these guidelines", https://api.esv.org/#copyright) cap ALL ESV text kept at
+500 verses, so it is split: this cache 150, saved Sparks buttons 120, the Cast line-up 120
+(shared `ESV_SAVED_VERSES_MAX`, `esvVerses`; a line-up PUT over it is 400 `esv`), what is up
+on each TV (40 at most). Every page that shows the text carries `ESV_NOTICE` (word for word),
+`ESV_NOTICE_LIMIT`, a link to www.esv.org and to the copyright page `/copyright/` (both
+sites); the TVs write "esv.org" beside the page count; verses left out between shown ones get
+"…". Scripture items themselves
 (`scripture {ref, version, label, pages}`, shared `sanitizeItem`) are presses of either
 room (10.13, 10.18) and may be saved as a Sparks button since 2026-11-29.
 

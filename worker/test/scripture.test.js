@@ -1,6 +1,6 @@
 // The ESV for Scripture by reference (owner 2026-11-29; src/scripture.js, routes.md 10.24).
 import { describe, expect, it } from 'vitest';
-import { ESV_CACHE_VERSES, ESV_PER_MINUTE, Scripture, versesOf } from '../src/scripture.js';
+import { ESV_CACHE_VERSES, ESV_PER_MINUTE, Scripture, overHalf, versesOf } from '../src/scripture.js';
 
 const PASSAGE = '\n  [16] For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life. [17] For God did not send his Son into the world to condemn the world, but in order that the world might be saved through him.\n\n';
 
@@ -58,6 +58,18 @@ describe('the ESV through the Worker', () => {
     for (let i = 0; i < ESV_PER_MINUTE; i += 1) await r.ask(`John 3:${i + 1}`);
     expect((await r.ask('John 4:1')).status).toBe(429);
     expect(r.calls).toHaveLength(ESV_PER_MINUTE);
+  });
+
+  it('never more than half of a book at a time (Crossway), asked of nobody', async () => {
+    expect(overHalf('Jude 1:1-12')).toBeNull();
+    expect(overHalf('Jude 1:1-13')).toEqual({ book: 'Jude', most: 12 });
+    expect(overHalf('Jude 1:1-6; Jude 1:7-13')).toEqual({ book: 'Jude', most: 12 });
+    expect(overHalf('Psalm 23:1-6')).toBeNull();
+    expect(overHalf('1 John 4:7-21; John 3:16-16')).toBeNull();
+    const r = rig();
+    const a = await r.ask('Jude 1:1-20');
+    expect([a.status, a.body.reason]).toEqual([400, 'half-book']);
+    expect(r.calls).toHaveLength(0);
   });
 
   it('keeps fewer verses than Crossway allows (500)', () => {

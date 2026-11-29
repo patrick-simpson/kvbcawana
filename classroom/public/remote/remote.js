@@ -618,6 +618,9 @@ async function scSave() {
     if (!r.ok || !r.body) break;
     const buttons = R.sanitizeButtons(r.body.buttons);
     if (buttons.items.length >= R.CLASSROOM_ITEMS_MAX) { setText(note, `The list is full (${R.CLASSROOM_ITEMS_MAX} buttons). Remove one under Edit buttons first.`); return; }
+    // Crossway keeps stored ESV text short (https://api.esv.org/#copyright).
+    const esvKept = buttons.items.reduce((n, b) => n + R.esvVerses(b), 0);
+    if (esvKept + R.esvVerses(item) > R.ESV_SAVED_VERSES_MAX) { setText(note, `The buttons can keep ${R.ESV_SAVED_VERSES_MAX} ESV verses at most (Crossway's limit). Remove an ESV button, or save it in the KJV.`); return; }
     const w = await request('/v1/classroom/buttons', { method: 'PUT', body: { baseRev: r.body.rev, buttons: { ...buttons, items: [...buttons.items, { ...item, id: logic.newButtonId() }] } } });
     if (w.ok) { setText(note, `Saved: ${item.label} is a button now ✓`); poll(); return; }
     if (!(w.status === 409 && w.body && w.body.reason === 'stale')) { setText(note, (w.body && w.body.error) || 'Could not save. Try again.'); return; }

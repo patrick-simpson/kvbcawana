@@ -566,7 +566,8 @@ function drawScripturePage(b, page) {
     return document.createTextNode(`${r.t} `);
   }));
   words.replaceChildren(run);
-  box.querySelector('.verse-page').textContent = b.pages.length > 1 ? `${n} of ${b.pages.length}` : '';
+  // The ESV names esv.org wherever its text shows (Crossway, https://api.esv.org/#copyright).
+  box.querySelector('.verse-page').textContent = [b.pages.length > 1 ? `${n} of ${b.pages.length}` : '', b.version === 'ESV' ? 'esv.org' : ''].filter(Boolean).join(' · ');
   words.classList.remove('m-fade');
   void words.offsetWidth;
   words.classList.add('m-fade');

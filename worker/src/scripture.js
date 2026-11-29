@@ -12,16 +12,21 @@
 // (X-Cast-Token). Crossway's limits (60 a minute, 1,000 an hour, 5,000 a day; 500 verses
 // at a time, cached 500 at most) are kept under: ESV_PER_MINUTE, ESV_PER_HOUR, at most
 // ESV_VERSES_MAX verses an answer, answers cached ESV_CACHE_MS in memory up to
-// ESV_CACHE_VERSES verses. No key: 503 `not-configured`, the page says so.
+// ESV_CACHE_VERSES verses; never more than half of a book (400 `half-book`). No key: 503
+// `not-configured`, the page says so. Crossway's guidelines: https://api.esv.org/#copyright.
 
 import { fail, json } from './http.js';
+import { BOOKS } from '../../site/cast/bible/reference.js';
+import KJV_INDEX from '../../site/cast/bible/kjv/index.json' with { type: 'json' };
 
 export const ESV_API = 'https://api.esv.org/v3/passage/text/';
 export const ESV_PER_MINUTE = 50;
 export const ESV_PER_HOUR = 900;
 export const ESV_VERSES_MAX = 60;
 export const ESV_CACHE_MS = 60 * 60 * 1000;
-export const ESV_CACHE_VERSES = 400;
+// Crossway allows 500 verses stored in all; with the saved Sparks buttons and the Cast line-up
+// (shared ESV_SAVED_VERSES_MAX each) and what is up on the two TVs, this keeps the total under it.
+export const ESV_CACHE_VERSES = 150;
 /** What a query may hold: book names, numbers, : - ; and spaces (the page's parser makes it). */
 const Q_RE = /^[1-3]?\s?[A-Za-z][A-Za-z ]{1,24}\s\d{1,3}:\d{1,3}(-\d{1,3})?(;\s?[1-3]?\s?[A-Za-z][A-Za-z ]{1,24}\s\d{1,3}:\d{1,3}(-\d{1,3})?){0,9}$/;
 
@@ -39,6 +44,30 @@ export function versesOf(text) {
     out.push({ n: Number(pieces[i]), t });
   }
   return out;
+}
+
+/**
+ * Crossway: no more than half of any book at a time. The books and verse counts a query asks
+ * for (the KJV's numbering stands in), and the first book over half, or null.
+ * @param {string} query "John 3:16-36; John 4:1-2"
+ */
+export function overHalf(query) {
+  const per = new Map();
+  for (const piece of query.split(/;\s?/)) {
+    const m = /^(.+?)\s(\d{1,3}):(\d{1,3})(?:-(\d{1,3}))?$/.exec(piece.trim());
+    if (!m) return { book: piece, most: 0 };
+    const book = BOOKS.find((b) => b.name.toLowerCase() === m[1].toLowerCase() || (b.name === 'Psalms' && m[1].toLowerCase() === 'psalm'));
+    if (!book) return { book: m[1], most: 0 };
+    const from = Number(m[3]);
+    const to = m[4] ? Number(m[4]) : from;
+    per.set(book.n, (per.get(book.n) || 0) + Math.max(0, to - from + 1));
+  }
+  for (const [n, count] of per) {
+    const entry = KJV_INDEX.find((/** @type {any} */ b) => b.n === n);
+    const most = entry ? Math.floor(entry.chapters.reduce((/** @type {number} */ a, /** @type {number} */ b) => a + b, 0) / 2) : 0;
+    if (count > most) return { book: entry ? entry.name : String(n), most };
+  }
+  return null;
 }
 
 export class Scripture {
@@ -66,6 +95,8 @@ export class Scripture {
     if (!key) return fail('The ESV is not set up yet. Pick another version for now.', 503, { reason: 'not-configured' });
     const query = String(q || '').replace(/\s+/g, ' ').trim();
     if (!query || query.length > 240 || !Q_RE.test(query)) return fail('That reference could not be read. Try John 3:16.', 400, { reason: 'bad-q' });
+    const over = overHalf(query);
+    if (over) return fail(over.most ? `The ESV allows at most half of ${over.book} at a time (${over.most} verses).` : 'That reference could not be read. Try John 3:16.', 400, { reason: over.most ? 'half-book' : 'bad-q' });
     const t = this.now();
     for (const [k, v] of this.cache) if (t - v.at > ESV_CACHE_MS) this.cache.delete(k);
     const hit = this.cache.get(query.toLowerCase());

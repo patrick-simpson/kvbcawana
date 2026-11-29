@@ -709,13 +709,13 @@ test('Scripture: over the screen until taken down; a playing video pauses and pl
     assert.ok(box && !box.hidden, 'up over the screen');
     assert.equal(box.querySelector('.sc-ref').textContent, 'John 3:16-18 (ESV)');
     assert.deepEqual([...box.querySelectorAll('.sc-vn')].map((n) => n.textContent), ['16', '17']);
-    assert.equal(box.querySelector('.sc-count').textContent, '1 of 2');
+    assert.equal(box.querySelector('.sc-count').textContent, '1 of 2 · esv.org', 'the ESV names esv.org (Crossway)');
     assert.equal(k.video.paused, true, 'the video paused under it');
     assert.equal(now().view, 'video', 'nothing under it changed');
     assert.deepEqual(now().scripture, { label: 'John 3:16-18 (ESV)', n: 1, of: 2 });
     // Next / Back turn its pages, not the lesson's slides.
     assert.equal(press('slide-next'), true);
-    assert.equal(box.querySelector('.sc-count').textContent, '2 of 2');
+    assert.equal(box.querySelector('.sc-count').textContent, '2 of 2 · esv.org');
     assert.equal(press('slide-next'), false);
     assert.equal(now().last.reason, 'already');
     assert.equal(press('slide-prev'), true);

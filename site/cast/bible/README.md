@@ -32,8 +32,11 @@ default, and the ESV. The ESV is Crossway's, copyrighted, NOT in this folder: th
 the Worker (`GET /v1/scripture/esv`, worker/src/scripture.js), which asks api.esv.org with
 the Worker secret ESV_API_KEY, and is read against the KJV's index. Crossway's terms
 (api.esv.org): free for church use; "(ESV)" after every quotation (the label does it); the
-notice (`ESV_NOTICE`) and a link to www.esv.org on each page that shows the text; at most
-500 verses at a time and kept. (The BSB, WEB and ASV were added and taken out again the same
+notice (`ESV_NOTICE`, Crossway's words exactly), the 500-verse line (`ESV_NOTICE_LIMIT`), a
+link to www.esv.org and to `/copyright/` on each page that shows the text, "esv.org" on the
+TVs; never more than half of a book at a time (`overHalfABook`, the Worker checks too); an
+ellipsis where verses are left out; under 500 verses kept in all (the Worker's cache 150,
+saved buttons 120, the line-up 120). Tests `site/test/esv-terms.test.mjs`. (The BSB, WEB and ASV were added and taken out again the same
 day; git history has them and their converter.)
 
 ## The page code
