@@ -65,6 +65,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      # An uploaded PDF's key rides in pdf_job (<id>.<key>): keep it out of this public log,
+      # as cast-convert.yml does (security audit 2026-11-29).
+      - name: Hide the key from the log
+        if: inputs.pdf_job != ''
+        env:
+          PDF_JOB: ${{ inputs.pdf_job }}
+        run: echo "::add-mask::${PDF_JOB#*.}"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
