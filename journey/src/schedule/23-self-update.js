@@ -50,6 +50,8 @@ let lastVersionCheckMs = 0;
 function safeToReload() {
   // The opening ceremony on the Check-in Display (30): the room is watching.
   if (ceremonyMirrorShowing()) return false;
+  // Scripture from the phone remote is up (33): the room is reading it.
+  if (scriptureUp()) return false;
   // A club transition's black with no welcome on it is nobody's to watch
   // (the black is only ever up when nothing below is being watched; the
   // splash waiting under it is not on screen yet).

@@ -84,6 +84,27 @@ describe('a press', () => {
   });
 });
 
+// Owner 2026-11-29: Scripture on the Journey screens from the phone (KJV or ESV only).
+describe('a Scripture press', () => {
+  it('carries a reference and a version only; the reference in a safe shape; take it down carries nothing', () => {
+    expect(shared.JOURNEY_SCRIPTURE_VERSIONS).toEqual(['KJV', 'ESV']);
+    expect(sanitizeJourneyRemote('scripture', { ref: 'John 3:16, 18', version: 'ESV', extra: 1 })).toEqual({ action: 'scripture', data: { ref: 'John 3:16, 18', version: 'ESV' } });
+    expect(sanitizeJourneyRemote('scripture', { ref: '1 Corinthians 13:4-7; 16:14', version: 'KJV' }).data.ref).toBe('1 Corinthians 13:4-7; 16:14');
+    for (const bad of [{ ref: 'John 3:16', version: 'NIV' }, { ref: '', version: 'KJV' }, { ref: '<b>John</b>', version: 'KJV' }, { ref: 'https://x.example', version: 'KJV' }, { ref: 'x'.repeat(70), version: 'KJV' }, { version: 'KJV' }, null]) {
+      expect(sanitizeJourneyRemote('scripture', bad)).toBeNull();
+    }
+    expect(sanitizeJourneyRemote('scripture-end', { anything: 1 })).toEqual({ action: 'scripture-end' });
+    expect(shared.sanitizeJourneyPress({ id: 'p1', action: 'scripture', data: { ref: 'Psalm 23', version: 'KJV' } })).toEqual({ id: 'p1', action: 'scripture', data: { ref: 'Psalm 23', version: 'KJV' } });
+  });
+
+  it('the report carries what is up: its label and page, over any view', () => {
+    const now = shared.sanitizeJourneyNow({ view: 'video', scripture: { label: 'John 3:16-18 (ESV)', n: 2, of: 3 } });
+    expect(now.scripture).toEqual({ label: 'John 3:16-18 (ESV)', n: 2, of: 3 });
+    expect(shared.sanitizeJourneyNow({ view: 'checkin', scripture: { label: 'x', n: 4, of: 3 } }).scripture).toBeUndefined();
+    expect(shared.JOURNEY_REMOTE_REASONS).toEqual(expect.arrayContaining(['scripture-missing', 'no-scripture']));
+  });
+});
+
 describe('a kiosk\'s report of its screen', () => {
   const slides = {
     view: 'slides', week: 12, title: 'Unit 3, Lesson 1: Evidence', preview: false, wait: null,

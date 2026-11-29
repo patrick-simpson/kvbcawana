@@ -41,6 +41,8 @@ export const REASON_WORDS = {
   'sound-blocked': 'That screen’s browser blocks sound until someone taps the screen once.',
   configure: 'That window is a settings window, not a screen.',
   unknown: 'The screen could not do that.',
+  'scripture-missing': 'The screen could not find that passage. Check the reference.',
+  'no-scripture': 'No Scripture is showing.',
 };
 
 export const ACTION_WORDS = {
@@ -58,6 +60,8 @@ export const ACTION_WORDS = {
   pick: 'Lesson',
   'video-end': 'End video',
   'show-journey': 'Go to Journey',
+  scripture: 'Scripture',
+  'scripture-end': 'Take it down',
 };
 
 /* The six picker choices, as the kiosk's own picker names them. */
@@ -129,6 +133,11 @@ export function describeNow(kiosk, { serverNowMs } = {}) {
   if (!kiosk.online && !now) return { kicker, main: 'Screen offline', sub: `${kiosk.name || 'The Journey screen'} has not checked in lately.`, detail: '' };
   if (!now) return { kicker, main: 'Asking the screen…', sub: 'Its first report arrives in a second or two.', detail: '' };
   const sub = weekLine(now);
+  // Scripture over the screen (owner 2026-11-29): it is what the room sees, whatever is under it.
+  if (now.scripture) {
+    const sc = now.scripture;
+    return { kicker, main: sc.label, sub: sc.of > 1 ? `Scripture · page ${sc.n} of ${sc.of}` : 'Scripture', detail: 'Back and Next turn its pages. Take it down when you are done.' };
+  }
   switch (now.view) {
     case 'slides': {
       const s = now.slide;

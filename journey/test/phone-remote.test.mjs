@@ -59,7 +59,7 @@ async function boot({ device = KIOSK_PC, prefs = ANSWERED, pageUrl } = {}) {
   return { k, $, press, now };
 }
 
-test('the kiosk takes exactly the phone\'s twelve actions, in both of its files', () => {
+test('the kiosk takes exactly the phone\'s actions, in both of its files', () => {
   const part = readFileSync(path.join(REPO, 'src', 'schedule', '28-phone-remote.js'), 'utf8');
   const fromPart = JSON.parse(/const REMOTE_COMMANDS = (\[[^\]]*\]);/.exec(part)[1].replace(/'/g, '"'));
   const fromSync = JSON.parse(/var PHONE_ACTIONS = (\[[^\]]*\]);/.exec(SYNC_JS)[1].replace(/'/g, '"'));
@@ -677,5 +677,67 @@ test('configure mode refuses a press from any path (the doorbell\'s press goes t
     assert.equal(k.window.journeyRemote.command({ id: 'c2', action: 'volume', data: { step: -1 } }), false);
   } finally {
     await k.close();
+  }
+});
+
+// Owner 2026-11-29: "this should work for the journey remote as well"; picked: over everything, until closed.
+test('Scripture: over the screen until taken down; a playing video pauses and plays on; Back / Next turn its pages', async () => {
+  const asked = [];
+  const PAGES = ['[16] For God so loved the world. [17] For God sent not his Son.', '[18] He that believeth on him is not condemned.'];
+  const k0 = bootKiosk(ROUTES, ANSWERED, KIOSK_PC, (window) => {
+    pinClock(window, NOON);
+    mediaSetup(window);
+    window.journeyScriptureLookup = { look: async (ref, version) => { asked.push([ref, version]); return ref === 'Hezekiah 1:1' ? { ok: false, error: 'no' } : { ok: true, ref, version, pages: PAGES }; } };
+  });
+  await ticks(10);
+  const k = k0;
+  const $ = (id) => k.document.getElementById(id);
+  const press = (action, data, id) => k.window.journeyRemote.command({ action, data, id });
+  const now = () => JSON.parse(JSON.stringify(sanitizeJourneyNow(k.window.journeyRemote.now())));
+  try {
+    // A lesson video playing.
+    k.window.setView('journey');
+    await ticks();
+    press('begin', undefined, 'go');
+    for (let i = 0; i < 40 && now().view !== 'video'; i += 1) await sleep(10);
+    assert.equal(now().view, 'video');
+    assert.equal(k.video.paused, false);
+    assert.equal(press('scripture', { ref: 'John 3:16-18', version: 'ESV' }, 's1'), true);
+    await ticks(6);
+    assert.deepEqual(asked, [['John 3:16-18', 'ESV']]);
+    const box = $('scripture-view');
+    assert.ok(box && !box.hidden, 'up over the screen');
+    assert.equal(box.querySelector('.sc-ref').textContent, 'John 3:16-18 (ESV)');
+    assert.deepEqual([...box.querySelectorAll('.sc-vn')].map((n) => n.textContent), ['16', '17']);
+    assert.equal(box.querySelector('.sc-count').textContent, '1 of 2');
+    assert.equal(k.video.paused, true, 'the video paused under it');
+    assert.equal(now().view, 'video', 'nothing under it changed');
+    assert.deepEqual(now().scripture, { label: 'John 3:16-18 (ESV)', n: 1, of: 2 });
+    // Next / Back turn its pages, not the lesson's slides.
+    assert.equal(press('slide-next'), true);
+    assert.equal(box.querySelector('.sc-count').textContent, '2 of 2');
+    assert.equal(press('slide-next'), false);
+    assert.equal(now().last.reason, 'already');
+    assert.equal(press('slide-prev'), true);
+    assert.equal(press('slide-prev'), false);
+    assert.equal(now().last.reason, 'first-slide');
+    // The kiosk does not reload under it.
+    assert.equal(k.window.safeToReload(), false);
+    // Take it down: back exactly as it was, the video playing on.
+    assert.equal(press('scripture-end'), true);
+    assert.equal(box.hidden, true);
+    assert.equal(now().scripture, undefined);
+    await ticks(3);
+    assert.equal(k.video.paused, false, 'the video plays on');
+    assert.equal(press('scripture-end'), false);
+    assert.equal(now().last.reason, 'no-scripture');
+    // A passage the screen cannot find: said on the press, the screen left alone.
+    assert.equal(press('scripture', { ref: 'Hezekiah 1:1', version: 'KJV' }, 's2'), true);
+    await ticks(6);
+    assert.equal(now().last.reason, 'scripture-missing');
+    assert.equal(box.hidden, true);
+  } finally {
+    await sleep(30);
+    k.close();
   }
 });

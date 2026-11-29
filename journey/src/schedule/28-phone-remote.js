@@ -37,7 +37,7 @@
 
 // What the phone may ask: exactly shared/journeyRemote.js
 // JOURNEY_REMOTE_ACTIONS (test/phone-remote.test.mjs pins the two lists).
-const REMOTE_COMMANDS = ['slide-next', 'slide-prev', 'slides-start', 'play', 'pause', 'toggle-pause', 'seek', 'mute', 'unmute', 'volume', 'begin', 'pick', 'video-end', 'show-journey'];
+const REMOTE_COMMANDS = ['slide-next', 'slide-prev', 'slides-start', 'play', 'pause', 'toggle-pause', 'seek', 'mute', 'unmute', 'volume', 'begin', 'pick', 'video-end', 'show-journey', 'scripture', 'scripture-end'];
 // One volume press moves the lesson video's volume by this many percent (owner 2026-10-15).
 const REMOTE_VOLUME_STEP_PCT = 10;
 // The deck's four pictures, in Awana's order (20-teaching-slides.js).
@@ -127,6 +127,9 @@ function remoteNow() {
     };
   }
   if (view === 'splash' && offeredResumeAt > 0) out.resume = Math.floor(offeredResumeAt);
+  // Scripture over the screen (33-scripture.js, 2026-11-29).
+  const sc = typeof scriptureNow === 'function' ? scriptureNow() : null;
+  if (sc) out.scripture = sc;
   return out;
 }
 
@@ -220,6 +223,10 @@ function runRemoteCommand(action, data) {
   // Every press, a pick too, waits for a person at the screen first.
   const blocked = remoteBlockedBy();
   if (blocked) return blocked;
+  // Scripture over the screen (33-scripture.js): Back / Next step its pages while it is up.
+  if (action === 'scripture') return showScripture(data);
+  if (action === 'scripture-end') return takeDownScripture();
+  if (scriptureUp() && (action === 'slide-next' || action === 'slide-prev')) return stepScripture(action === 'slide-next' ? 1 : -1);
   switch (action) {
     case 'pick':
       return remotePick(data && typeof data === 'object' ? data : {});

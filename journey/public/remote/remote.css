@@ -292,3 +292,20 @@ body {
   .cols { display: grid; grid-template-columns: 1.1fr 1fr; gap: 22px; align-items: start; }
   .btn-big { min-height: 140px; }
 }
+
+/* Scripture (owner 2026-11-29): the version, the reference with its suggestions, a preview. */
+.scripture form { display: grid; gap: 8px; }
+.scripture input[type="text"] { width: 100%; min-height: 48px; font: inherit; font-size: 17px; padding: 10px 12px; border: 2px solid var(--r-ink, #403A77); border-radius: 10px; background: #fff; box-sizing: border-box; }
+.sc-row { position: relative; }
+.sc-suggest { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; margin: 4px 0 0; padding: 4px 0; list-style: none; background: #fff; border: 2px solid var(--r-ink, #403A77); border-radius: 10px; max-height: 260px; overflow: auto; }
+.sc-suggest li { padding: 10px 14px; font-size: 17px; cursor: pointer; }
+.sc-suggest li[aria-selected="true"], .sc-suggest li:hover { background: var(--r-tint, #DED5EA); }
+.sc-hint, .sc-preview p { margin: 0; }
+.sc-preview { padding: 12px 14px; background: #fff; border: 2px solid var(--r-tint, #DED5EA); border-radius: 10px; }
+.sc-label { font-weight: 700; color: var(--r-purple, #8A649D); margin-bottom: 6px !important; }
+.sc-text { max-height: 220px; overflow: auto; line-height: 1.5; }
+.sc-text .vn { font-size: .7em; color: var(--r-purple, #8A649D); vertical-align: .5em; margin-right: .15em; font-weight: 700; }
+.sc-notice a { color: inherit; }
+/* The send is the hot one (the wide button's tint would otherwise win, coming later). */
+.scripture .btn-wide { margin: 4px 0 0; }
+.scripture .btn-wide.btn-hot { background: var(--r-hot-btn); color: #fff; border-color: var(--r-hot-deep); box-shadow: 0 5px 0 var(--r-hot-deep); }

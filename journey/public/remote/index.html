@@ -107,6 +107,30 @@
             <p id="picker-note" class="fine" role="status"></p>
           </details>
 
+          <!-- Scripture (owner 2026-11-29): over everything on the screens until taken down. -->
+          <details id="scripture" class="card picker scripture">
+            <summary class="label">Scripture</summary>
+            <form id="sc-form" autocomplete="off">
+              <label for="sc-ver" class="fine">Version</label>
+              <select id="sc-ver"></select>
+              <label for="sc-ref" class="fine">Reference</label>
+              <div class="sc-row">
+                <input id="sc-ref" type="text" maxlength="60" placeholder="John 3:16" enterkeyhint="go" autocapitalize="words" spellcheck="false" />
+                <ul class="sc-suggest" id="sc-suggest" hidden></ul>
+              </div>
+              <p class="sc-hint fine" id="sc-hint" hidden></p>
+              <div class="sc-preview" id="sc-preview" hidden>
+                <p class="sc-label" id="sc-label"></p>
+                <p class="sc-text" id="sc-text"></p>
+              </div>
+              <p id="sc-note" class="fine" role="status"></p>
+              <button id="sc-show" type="submit" class="btn btn-hot btn-wide">Show on the Journey screen</button>
+              <button id="sc-down" type="button" class="btn btn-wide" data-action="scripture-end" hidden>Take it down</button>
+              <p class="fine">A verse (John 3:16), verses (John 3:16, 18), across chapters (John 3:16-4:2) or a short chapter (Psalm 23), up to 40 verses. It covers whatever is on the screens (a playing video pauses) until you take it down.</p>
+              <p class="fine sc-notice" id="sc-notice" hidden>Scripture quotations marked “ESV” are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved. <a href="https://www.esv.org" target="_blank" rel="noopener">esv.org</a></p>
+            </form>
+          </details>
+
           <details id="screens" class="card screens" hidden>
             <summary class="label">Screens (<span id="screens-count">0</span>)</summary>
             <ul id="screens-list" class="screens-list"></ul>

@@ -243,9 +243,12 @@ function render() {
 
   // Slide buttons: Next reads Finish on the last slide (the kiosk's own word).
   const onSlides = now && now.view === 'slides' && now.slide;
+  // Scripture over the screen (2026-11-29): the pad turns its pages.
+  const sc = now && now.scripture;
   // Not on the slides: the pad steps back (still pressable; the screen says why it skipped).
-  $('slide-pad').classList.toggle('is-quiet', !onSlides);
-  setText($('next-label'), onSlides && now.slide.n === now.slide.of ? 'Finish' : 'Next');
+  $('slide-pad').classList.toggle('is-quiet', !onSlides && !sc);
+  setText($('next-label'), sc ? 'Next page' : onSlides && now.slide.n === now.slide.of ? 'Finish' : 'Next');
+  $('sc-down').hidden = !sc;
   renderSlidesButton(now);
   renderEndButton(now);
 
@@ -476,6 +479,86 @@ function onPadClick(event) {
   press(action, undefined, button);
 }
 
+/* ── Scripture (owner 2026-11-29: "this should work for the journey remote as well";
+   picked: over everything, until closed) ── The phone looks the reference up only to
+   preview it (Cast's lookup, ../bible/ beside this page; the ESV through the Worker with
+   this sign-in) and sends `scripture {ref, version}`: every screen looks it up itself.
+   Back / Next turn its pages while it is up; Take it down sends `scripture-end`. */
+
+const SC_VERSION_NAMES = { KJV: 'King James Version', ESV: 'English Standard Version' };
+let scLookup = null;
+let scLooked = null; // { key, found }
+let scTimer = null;
+
+const scVersion = () => (rules && rules.JOURNEY_SCRIPTURE_VERSIONS.includes($('sc-ver').value) ? $('sc-ver').value : 'KJV');
+
+async function openScripture() {
+  if (!$('scripture').open || scLookup) return;
+  try {
+    const [{ createLookup }, { attachAutocomplete }] = await Promise.all([import(`../bible/lookup.js${V}`), import(`../bible/autocomplete.js${V}`)]);
+    scLookup = createLookup({ base: new URL('../bible/', import.meta.url), esv: (q) => request(`/v1/scripture/esv?q=${encodeURIComponent(q)}`, { session: session() }) });
+    for (const id of rules.JOURNEY_SCRIPTURE_VERSIONS) {
+      const o = document.createElement('option');
+      o.value = id;
+      o.textContent = `${id} · ${SC_VERSION_NAMES[id] || id}`;
+      $('sc-ver').append(o);
+    }
+    const saved = store.get('awanaScriptureVersion.v1');
+    $('sc-ver').value = rules.JOURNEY_SCRIPTURE_VERSIONS.includes(saved) ? saved : 'KJV';
+    $('sc-ver').addEventListener('change', () => { store.set('awanaScriptureVersion.v1', scVersion()); scDrawVersion(); scLooked = null; $('sc-preview').hidden = true; if ($('sc-ref').value.trim()) scSoon(); });
+    attachAutocomplete({ input: $('sc-ref'), list: $('sc-suggest'), hint: $('sc-hint'), index: () => scLookup.loadedIndex(scVersion()), onPick: scSoon });
+    $('sc-ref').addEventListener('input', scSoon);
+    scDrawVersion();
+  } catch {
+    $('sc-note').textContent = 'Scripture did not load. Check the internet, then try again.';
+  }
+}
+
+function scDrawVersion() {
+  $('sc-notice').hidden = scVersion() !== 'ESV';
+  scLookup.indexFor(scVersion()).catch(() => {});
+}
+
+function scSoon() {
+  clearTimeout(scTimer);
+  if (scLooked && scLooked.key !== `${scVersion()}|${$('sc-ref').value.trim()}`) { scLooked = null; $('sc-preview').hidden = true; }
+  scTimer = setTimeout(() => { scLook(true); }, scVersion() === 'ESV' ? 900 : 350);
+}
+
+/* The typed reference looked up and previewed: the lookup's answer, or null. */
+async function scLook(quiet = false) {
+  if (!scLookup) return null;
+  const text = $('sc-ref').value.trim();
+  const key = `${scVersion()}|${text}`;
+  if (scLooked && scLooked.key === key) return scLooked.found;
+  const note = $('sc-note');
+  const fail = (words) => { $('sc-preview').hidden = true; scLooked = null; if (!quiet) note.textContent = words; return null; };
+  if (!text) return fail('Type a verse, like John 3:16.');
+  if (!quiet) note.textContent = 'Looking it up…';
+  const found = await scLookup.look(text, scVersion());
+  if (`${scVersion()}|${$('sc-ref').value.trim()}` !== key) return null;
+  if (!found.ok) return fail(found.error);
+  note.textContent = '';
+  $('sc-label').textContent = `${found.ref} (${found.version})`;
+  $('sc-text').replaceChildren(...found.pages.join(' ').split(/\[([^\]]{1,24})\]/).map((p, i) => {
+    if (i % 2 === 1) { const sup = document.createElement('sup'); sup.className = 'vn'; sup.textContent = p; return sup; }
+    return document.createTextNode(p.trim() ? `${p.trim()} ` : '');
+  }));
+  $('sc-preview').hidden = false;
+  scLooked = { key, found };
+  return found;
+}
+
+async function scShow(event) {
+  event.preventDefault();
+  clearTimeout(scTimer);
+  const found = await scLook();
+  if (!found) return;
+  const data = { ref: found.ref, version: found.version };
+  if (!rules.sanitizeJourneyRemote('scripture', data)) { $('sc-note').textContent = 'That reference cannot be sent. Try a shorter one.'; return; }
+  press('scripture', data, $('sc-show'));
+}
+
 /* ── The lesson picker ── */
 
 async function loadLessons() {
@@ -610,6 +693,9 @@ async function start() {
   $('signout').addEventListener('click', signOut);
   for (const id of ['btn-begin', 'btn-journey', 'btn-prev', 'btn-next', 'btn-slides']) $(id).addEventListener('click', onPadClick);
   document.querySelector('.video').addEventListener('click', onPadClick);
+  $('scripture').addEventListener('toggle', openScripture);
+  $('sc-form').addEventListener('submit', scShow);
+  $('sc-down').addEventListener('click', onPadClick);
   $('week').addEventListener('change', renderChoices);
   $('choices').addEventListener('click', onChoice);
   $('confirm-yes').addEventListener('click', (e) => sendPick(true, e.currentTarget, logic.CHOICES.find((c) => pendingPick && c.choice === pendingPick.choice)?.label));

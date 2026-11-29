@@ -37,6 +37,18 @@ import { HTTPS_HEADERS, SITE_HEADERS, inlineScriptHashes, toolPagePolicy, tvPage
 import { buildCheckinPages, CHECKIN_MODULES } from './checkin/checkin-page.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+// Scripture by reference's one folder (site/cast/bible/, owner 2026-11-11 and 2026-11-29):
+// the page code and the King James text, copied where a page that looks Scripture up is
+// served (the ESV comes through the Worker).
+const BIBLE_CODE = Object.freeze(['reference.js', 'lookup.js', 'autocomplete.js']);
+const BIBLE_VERSIONS = Object.freeze(['kjv']);
+function copyBible(dest) {
+  mkdirSync(dest, { recursive: true });
+  for (const f of BIBLE_CODE) cpSync(path.join(ROOT, 'site', 'cast', 'bible', f), path.join(dest, f));
+  for (const v of BIBLE_VERSIONS) cpSync(path.join(ROOT, 'site', 'cast', 'bible', v), path.join(dest, v), { recursive: true });
+}
+
 const OUT = path.join(ROOT, 'site', 'dist');
 
 // A 40-hex id for a folder: every file's path and bytes, in sorted order (the
@@ -97,16 +109,8 @@ cpSync(path.join(ROOT, 'journey', 'public'), journeyOut, { recursive: true });
 // every idle kiosk and dropped the embedded lobby's socket for nothing.
 const journeyBuild = hashTree(path.join(ROOT, 'journey', 'public'));
 run(`node scripts/stamp-build.mjs ${journeyBuild} ${JSON.stringify(journeyOut)}`, path.join(ROOT, 'journey'));
-
-// Scripture by reference's one folder (site/cast/bible/, owner 2026-11-11 and 2026-11-29):
-// the page code and the free versions, copied where a page that looks Scripture up is served.
-const BIBLE_CODE = Object.freeze(['reference.js', 'lookup.js', 'autocomplete.js']);
-const BIBLE_VERSIONS = Object.freeze(['kjv', 'bsb', 'web', 'asv']);
-function copyBible(dest) {
-  mkdirSync(dest, { recursive: true });
-  for (const f of BIBLE_CODE) cpSync(path.join(ROOT, 'site', 'cast', 'bible', f), path.join(dest, f));
-  for (const v of BIBLE_VERSIONS) cpSync(path.join(ROOT, 'site', 'cast', 'bible', v), path.join(dest, v), { recursive: true });
-}
+// The Journey phone remote and kiosk look Scripture up too (owner 2026-11-29): /journey/bible/.
+copyBible(path.join(journeyOut, 'bible'));
 
 // The downstairs classroom (classroom/public, owner 2026-10-17): static,
 // stamped like Journey with a hash of its OWN files, so only its own changes
@@ -243,7 +247,7 @@ rmSync(CAST_OUT, { recursive: true, force: true });
   for (const f of ['index.html', 'desk.js']) cpSync(path.join(src, 'desk', f), path.join(out, 'desk', f));
   cpSync(path.join(src, 'church'), path.join(out, 'church'), { recursive: true });
   for (const f of ['classroomRemote.js', 'screenShare.js']) cpSync(path.join(ROOT, 'shared', f), path.join(out, 'shared', f));
-  // Scripture by reference: the parser, the lookup, the suggestions and the free versions'
+  // Scripture by reference: the parser, the lookup, the suggestions and the King James
   // text (one file a book, fetched by the page from its own origin; static files, no
   // Function, no request cost). The ESV comes through the Worker (no file here).
   copyBible(path.join(out, 'bible'));
@@ -498,11 +502,11 @@ writeFileSync(path.join(CAST_OUT, '_headers'), [
 // An old link typed onto the new host (cast.kvbchurch.org/cast/...) lands on the page it meant.
 writeFileSync(path.join(CAST_OUT, '_redirects'), ['/cast / 301', '/cast/* /:splat 301', ''].join('\n'));
 writeFileSync(path.join(CAST_OUT, '_routes.json'), `${JSON.stringify({ version: 1, include: ['/api', '/api/*'], exclude: [] }, null, 2)}\n`);
-for (const must of ['index.html', 'app.js', 'controls.js', 'logic.js', 'preview.js', 'qr.js', 'shared/classroomRemote.js', 'shared/screenShare.js', 'screen/index.html', 'screen/screen.js', 'desk/index.html', 'desk/desk.js', 'church/church.css', 'church/kvbc-logo.png', 'church/kvbc-logo-white.png', 'church/fonts/Jost-Variable.ttf', 'bible/reference.js', 'bible/lookup.js', 'bible/autocomplete.js', 'bible/kjv/index.json', 'bible/kjv/43-john.json', 'bible/bsb/43-john.json', 'bible/web/index.json', 'bible/asv/index.json', '_headers', '_routes.json', '_redirects', 'robots.txt']) {
+for (const must of ['index.html', 'app.js', 'controls.js', 'logic.js', 'preview.js', 'qr.js', 'shared/classroomRemote.js', 'shared/screenShare.js', 'screen/index.html', 'screen/screen.js', 'desk/index.html', 'desk/desk.js', 'church/church.css', 'church/kvbc-logo.png', 'church/kvbc-logo-white.png', 'church/fonts/Jost-Variable.ttf', 'bible/reference.js', 'bible/lookup.js', 'bible/autocomplete.js', 'bible/kjv/index.json', 'bible/kjv/43-john.json', '_headers', '_routes.json', '_redirects', 'robots.txt']) {
   if (!existsSync(path.join(CAST_OUT, must))) throw new Error(`the Cast site build is missing ${must}`);
 }
 
-for (const must of ['index.html', 'lobby/index.html', 'lobby/countdown.html', 'lobby/settings.html', 'lobby/projector-remote.html', 'lobby/scoreboard.html', 'journey/index.html', 'journey/remote/index.html', 'classroom/index.html', 'classroom/version.json', 'classroom/src/logic.js', 'classroom/src/stage.js', 'classroom/src/shared/classroomRemote.js', 'classroom/src/shared/screenShare.js', 'classroom/remote/index.html', 'classroom/remote/remote.js', 'classroom/bible/lookup.js', 'classroom/bible/kjv/43-john.json', 'journey/remote/remote.js', 'journey/src/shared/journeyRemote.js', 'lobby/shared/sync.json', 'checkin/index.html', 'checkin/ym/index.html', 'checkin/desk-transport.js', 'checkin/cloud-crypto.js', 'checkin/clubs.js', 'checkin/brand/fonts.css', 'links/index.html', 'logo/index.html', 'tools/handbook-form/index.html', 'tools/print/index.html', 'tools/email/index.html', 'tools/email/app.js', 'tools/email/logic.js', 'tools/email/mailhtml.js', 'tools/email/art/awana.png', 'tools/email/art/tnt.png', 'tools/email/shared/sync-protocol.js', 'tools/shares/index.html', 'tools/shares/app.js', 'tools/shares/shared/cloud-crypto.js', 'tools/print/shared/letterhead.js', 'tools/tally/index.html', 'presentation/index.html', 'presentation/app.js', 'presentation/shared/cloud-crypto.js', 'classic.html', 'robots.txt', 'lobby/showcase.html', 'lobby/countdown-showcase.html', 'lobby/settings-showcase.html', 'journey/showcase.html', 'journey/remote/showcase.html', 'checkin/showcase.html']) {
+for (const must of ['index.html', 'lobby/index.html', 'lobby/countdown.html', 'lobby/settings.html', 'lobby/projector-remote.html', 'lobby/scoreboard.html', 'journey/index.html', 'journey/remote/index.html', 'classroom/index.html', 'classroom/version.json', 'classroom/src/logic.js', 'classroom/src/stage.js', 'classroom/src/shared/classroomRemote.js', 'classroom/src/shared/screenShare.js', 'classroom/remote/index.html', 'classroom/remote/remote.js', 'classroom/bible/lookup.js', 'classroom/bible/kjv/43-john.json', 'journey/remote/remote.js', 'journey/bible/lookup.js', 'journey/bible/kjv/43-john.json', 'journey/src/shared/journeyRemote.js', 'lobby/shared/sync.json', 'checkin/index.html', 'checkin/ym/index.html', 'checkin/desk-transport.js', 'checkin/cloud-crypto.js', 'checkin/clubs.js', 'checkin/brand/fonts.css', 'links/index.html', 'logo/index.html', 'tools/handbook-form/index.html', 'tools/print/index.html', 'tools/email/index.html', 'tools/email/app.js', 'tools/email/logic.js', 'tools/email/mailhtml.js', 'tools/email/art/awana.png', 'tools/email/art/tnt.png', 'tools/email/shared/sync-protocol.js', 'tools/shares/index.html', 'tools/shares/app.js', 'tools/shares/shared/cloud-crypto.js', 'tools/print/shared/letterhead.js', 'tools/tally/index.html', 'presentation/index.html', 'presentation/app.js', 'presentation/shared/cloud-crypto.js', 'classic.html', 'robots.txt', 'lobby/showcase.html', 'lobby/countdown-showcase.html', 'lobby/settings-showcase.html', 'journey/showcase.html', 'journey/remote/showcase.html', 'checkin/showcase.html']) {
   if (!existsSync(path.join(OUT, must))) throw new Error(`site build is missing ${must}`);
 }
 console.log(`\n✓ site/dist built for ${ORIGIN} (build ${BUILD_ID.slice(0, 7)})`);

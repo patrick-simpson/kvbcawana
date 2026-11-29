@@ -24,7 +24,15 @@ export const JOURNEY_REMOTE_ACTIONS = Object.freeze([
   // owner 2026-10-28: end the video, back to the lesson's start screen; and
   // from the Check-in Display (or Trek's card) to the Journey screen.
   'video-end', 'show-journey',
+  // owner 2026-11-29: Scripture over everything until taken down (a reference
+  // and a version; the kiosk looks it up itself), and taking it down.
+  'scripture', 'scripture-end',
 ]);
+
+/** The versions a Scripture press may name (owner 2026-11-29: "let's only use King James and ESV"). */
+export const JOURNEY_SCRIPTURE_VERSIONS = Object.freeze(['KJV', 'ESV']);
+/** A reference as the phone's parser writes it ("John 3:16, 18; Romans 6:23"): these characters only, 60 at most. */
+export const JOURNEY_SCRIPTURE_REF_RE = /^[1-3A-Za-z][A-Za-z0-9 :;,.-]{1,59}$/;
 
 /** The kiosk's picker choices (journey/src/schedule/19-picker-final-step.js PICKER_CHOICES). */
 export const JOURNEY_PICKER_CHOICES = Object.freeze(['student', 'leader', 'slides', 'handout', 'student-prep', 'leader-prep']);
@@ -53,6 +61,7 @@ export const JOURNEY_NOW_WAITS = Object.freeze(['captions', 'loading', 'settings
 export const JOURNEY_REMOTE_REASONS = Object.freeze([
   'no-slides', 'first-slide', 'no-video', 'already', 'starting', 'not-splash', 'settings-open', 'reader-open',
   'captions-question', 'lesson-running', 'unknown-week', 'no-leader', 'lessons-loading', 'sound-blocked', 'configure', 'unknown',
+  'scripture-missing', 'no-scripture',
 ]);
 export const JOURNEY_NOW_TEXT_MAX = 80;
 export const JOURNEY_NOW_LINES_MAX = 3;
@@ -94,7 +103,7 @@ function cleanSeconds(v) {
  * Every other action's data is dropped.
  * @param {unknown} action
  * @param {unknown} [data]
- * @returns {{ action: string, data?: { by: number } | { step: 1 | -1 } | { week: number, choice: string, force?: true } } | null}
+ * @returns {{ action: string, data?: { by: number } | { step: 1 | -1 } | { week: number, choice: string, force?: true } | { ref: string, version: string } } | null}
  */
 export function sanitizeJourneyRemote(action, data) {
   if (!oneOf(JOURNEY_REMOTE_ACTIONS, action)) return null;
@@ -106,6 +115,14 @@ export function sanitizeJourneyRemote(action, data) {
   if (action === 'volume') {
     const step = isPlain(data) ? data.step : null;
     return step === 1 || step === -1 ? { action, data: { step } } : null;
+  }
+  if (action === 'scripture') {
+    // A reference and a version, never other text: the kiosk looks the verses up itself.
+    if (!isPlain(data)) return null;
+    // Refused when too long, never cut: a cut reference could name another passage.
+    const ref = cleanNowText(data.ref, 200);
+    const version = oneOf(JOURNEY_SCRIPTURE_VERSIONS, data.version) ? data.version : null;
+    return ref && ref.length <= 60 && version && JOURNEY_SCRIPTURE_REF_RE.test(ref) ? { action, data: { ref, version } } : null;
   }
   if (action === 'pick') {
     if (!isPlain(data)) return null;
@@ -134,8 +151,9 @@ export function sanitizeJourneyPress(raw) {
  * @typedef {{ n: number, of: number, kind: string, heading: string | null, lines: string[] }} NowSlide
  * @typedef {{ t: number, d: number, paused: boolean, muted: boolean, volume?: number }} NowVideo
  * @typedef {{ id: string | null, action: string, ok: boolean, reason: string | null }} NowLast
+ * @typedef {{ label: string, n: number, of: number }} NowScripture
  * @typedef {{ view: string, week: number | null, title: string | null, preview: boolean, wait: string | null,
- *   slide?: NowSlide, video?: NowVideo, resume?: number, last: NowLast | null, at: string | null }} JourneyNow
+ *   slide?: NowSlide, video?: NowVideo, resume?: number, scripture?: NowScripture, last: NowLast | null, at: string | null }} JourneyNow
  */
 
 /** @param {unknown} s @returns {NowSlide | null} */
@@ -202,6 +220,13 @@ export function sanitizeJourneyNow(raw) {
     if (video) out.video = video;
   }
   if (raw.view === 'splash' && typeof raw.resume === 'number' && raw.resume > 0) out.resume = Math.floor(cleanSeconds(raw.resume));
+  // Scripture up over the screen (2026-11-29), whatever is under it: its label and page.
+  if (isPlain(raw.scripture)) {
+    const label = cleanNowText(raw.scripture.label);
+    const of = cleanWeek(raw.scripture.of);
+    const n = cleanWeek(raw.scripture.n);
+    if (label && of !== null && n !== null && n <= of) out.scripture = { label, n, of };
+  }
   if (typeof raw.at === 'string' && raw.at.length <= 40) {
     const t = Date.parse(raw.at);
     if (Number.isFinite(t) && t > 0) out.at = new Date(t).toISOString();

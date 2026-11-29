@@ -2858,6 +2858,23 @@ html.cursor-hidden #slide-controls {
 #share-banner .share-names { font-family: var(--jr-font-shout, 'Paytone One'); font-size: calc(6 * var(--jr-shout-fit, 1.05) * var(--u)); line-height: 0.95; white-space: nowrap; }
 #share-banner .share-line { font-family: var(--jr-font-label, 'Londrina Solid'); font-size: calc(3.6 * var(--u)); letter-spacing: 0.06em; text-transform: uppercase; color: #8c2a0b; margin-top: calc(0.6 * var(--u)); }
 
+/* ── Scripture from the phone remote (src/schedule/33-scripture.js, owner 2026-11-29) ──
+   Over every view until taken down (z 75: over the club transition's black and the
+   ceremony's Check-in Display, under the share banner): the Journey field, the reference
+   in the kit's label voice, the verses in the read face as big as fit, "2 of 5" below. */
+#scripture-view {
+  position: fixed; inset: 0; z-index: 75;
+  display: flex; flex-direction: column; justify-content: center;
+  padding: 7vh 9vw 8vh;
+  background: var(--jr-deep, #56467F); color: #ffffff;
+}
+#scripture-view[hidden] { display: none; }
+#scripture-view .sc-ref { margin: 0 0 3vh; font-family: var(--jr-font-label, 'Londrina Solid'); font-size: max(1.6rem, 3.2vw); letter-spacing: 0.06em; text-transform: uppercase; color: var(--jr-tint, #DED5EA); }
+#scripture-view .sc-words { flex: 0 1 auto; max-height: 70vh; margin: 0; overflow: hidden; font-family: var(--jr-font-read, 'Figtree'); font-weight: 600; font-size: calc(var(--sc-size, 4) * 1vw); line-height: 1.34; text-wrap: pretty; }
+#scripture-view .sc-vn { font-family: var(--jr-font-label, 'Londrina Solid'); font-size: 0.5em; color: var(--jr-tint, #DED5EA); vertical-align: 0.9em; margin-right: 0.18em; }
+#scripture-view .sc-count { margin: 3vh 0 0; font-family: var(--jr-font-label, 'Londrina Solid'); font-size: max(1rem, 1.8vw); color: var(--jr-tint, #DED5EA); }
+#scripture-view .sc-count:empty { display: none; }
+
 @media (prefers-reduced-motion: no-preference) {
   html.motion-full {
     --jm-wipe: var(--brand-ease-wipe, cubic-bezier(0.76, 0, 0.24, 1));
