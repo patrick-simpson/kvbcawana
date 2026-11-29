@@ -1531,7 +1531,8 @@ app.whenReady().then(async () => {
         .then((r) => console.log('[cast] room closed:', r && r.status))
         .catch((e) => console.log('[cast] could not close the room:', e && e.message));
     },
-    // The tray's "Show Cast code" (owner 2026-11-08): everything down, nobody connected,
+    // The tray's "Clear the TV and show the code" (owner 2026-11-08; asks first since
+    // 2026-11-29, display.js askCastReset): everything down, nobody connected,
     // the same code on the TV (routes.md 10.18 POST /v1/cast/reset).
     onCastReset: () => {
       const sess = deviceSession();

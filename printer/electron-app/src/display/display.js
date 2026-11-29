@@ -773,14 +773,41 @@ function createDisplay(opts) {
   }
 
   /**
-   * "Show Cast code" (owner 2026-11-08: "Add a display code button", in the tray too):
-   * while Cast is up, main.js resets the room (POST /v1/cast/reset): whatever is up comes
-   * down, whoever is connected is let go, the TV shows the SAME code again.
+   * "Clear the TV and show the code" (owner 2026-11-08: "Add a display code button", in
+   * the tray too; called "Show Cast code" until 2026-11-29): while Cast is up, main.js
+   * resets the room (POST /v1/cast/reset): whatever is up comes down, whoever is
+   * connected is let go, the TV shows the SAME code again.
    */
   function castReset() {
     if (state.settings.screen !== 'cast') return;
     log('cast: show the code (room reset)');
     if (opts.onCastReset) { try { opts.onCastReset(); } catch { /* best effort */ } }
+  }
+
+  /**
+   * The tray's item asks first (owner 2026-11-29), in Windows' own box like the Cast
+   * control window's "Turn Cast off?": it takes everything off the TV and lets the
+   * presenter go. Only the TV page knows whether anything is up or a presenter is
+   * connected, so the app always asks. Cancel is the default and Esc; Cancel changes
+   * nothing. Answers true when the room was reset.
+   */
+  function askCastReset() {
+    if (state.settings.screen !== 'cast') return Promise.resolve(false);
+    if (!dialog || typeof dialog.showMessageBox !== 'function') { castReset(); return Promise.resolve(true); }
+    return Promise.resolve(dialog.showMessageBox({
+      type: 'question',
+      title: `${APP_NAME}: Cast`,
+      message: 'Take everything off the TV and disconnect the presenter?',
+      detail: 'The TV shows the Cast code again (the same code), and whoever is presenting is let go.',
+      buttons: ['Clear the TV', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    })).then((answer) => {
+      if (!answer || answer.response !== 0) { log('cast: clear the TV cancelled'); return false; }
+      castReset();
+      return true;
+    }, () => false);
   }
 
   /**
@@ -1237,7 +1264,7 @@ function createDisplay(opts) {
       cast: [
         // Cast (owner 2026-11-08: "enabled by right clicking on the icon in the task bar").
         { label: 'Cast (screen sharing)', type: 'checkbox', checked: state.settings.screen === 'cast', click: () => (state.settings.screen === 'cast' ? castOff() : castOn()) },
-        { label: 'Show Cast code', enabled: state.settings.screen === 'cast', click: castReset },
+        { label: 'Clear the TV and show the code', enabled: state.settings.screen === 'cast', click: askCastReset },
         { label: 'Disconnect the presenter', enabled: state.settings.screen === 'cast', click: castKick },
       ],
     };
@@ -1460,7 +1487,7 @@ function createDisplay(opts) {
   return {
     start, stop, isRunning: () => running,
     menuItems, menuGroups, statusLine, requestShow, openConfigurator, openChooser,
-    prepareInstall, cancelInstall, beforeQuit, configure, showScreen, castOn, castOff, castReset, castKick, info, log,
+    prepareInstall, cancelInstall, beforeQuit, configure, showScreen, castOn, castOff, castReset, askCastReset, castKick, info, log,
   };
 }
 

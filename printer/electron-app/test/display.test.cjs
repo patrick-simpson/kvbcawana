@@ -714,6 +714,9 @@ describe('display: Cast on and off (real createDisplay with a stand-in Electron)
   // The windows the display made and the IPC handlers it wired, for the bridge's tests.
   const windows = [];
   const handles = new Map();
+  // Windows' message box: each call is kept, and answers the next queued button (Cancel when none).
+  const boxes = [];
+  const answers = [];
   function electronStandIn() {
     const bounds = { x: 0, y: 0, width: 1920, height: 1080 };
     const display = { id: 1, bounds, workArea: bounds, scaleFactor: 1 };
@@ -728,7 +731,8 @@ describe('display: Cast on and off (real createDisplay with a stand-in Electron)
     const powerSaveBlocker = { start: () => 1, stop() {}, isStarted: () => true };
     return { BrowserWindow, WebContentsView: fake(), ipcMain: { handle(ch, fn) { handles.set(ch, fn); }, on() {}, removeHandler(ch) { handles.delete(ch); }, removeListener() {}, removeAllListeners() {} },
       net: { fetch: () => Promise.reject(new Error('offline in tests')) }, powerMonitor: { on() {}, removeListener() {} },
-      powerSaveBlocker, screen, session: fake(), shell: fake() };
+      powerSaveBlocker, screen, session: fake(), shell: fake(),
+      dialog: { showMessageBox: (o) => { boxes.push(o); return Promise.resolve({ response: answers.length ? answers.shift() : 1 }); } } };
   }
   function loadDisplayModule() {
     const real = Module._load;
@@ -743,7 +747,7 @@ describe('display: Cast on and off (real createDisplay with a stand-in Electron)
   const FEED = { generatedAt: '2026-11-01T12:00:00Z', events: [{ date: '2026-11-11', kind: 'club', isCancelled: false }, { date: '2026-11-18', kind: 'club', isCancelled: false }] };
   const at = (iso) => Date.parse(`${iso}-05:00`);
 
-  function setup(state) {
+  function setup(state, more = {}) {
     const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-display-'));
     const dir = path.join(userData, 'display');
     fs.mkdirSync(dir, { recursive: true });
@@ -753,7 +757,7 @@ describe('display: Cast on and off (real createDisplay with a stand-in Electron)
     const { createDisplay } = loadDisplayModule();
     const display = createDisplay({
       userData, staticDir: userData, iconPath: '', isPackaged: false, version: () => '0.0.0', quietStart: true,
-      getAutostart: () => false, setAutostart() {}, onChange() {}, onCast: (on) => casts.push(on),
+      getAutostart: () => false, setAutostart() {}, onChange() {}, onCast: (on) => casts.push(on), ...more,
     });
     const saved = () => JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
     const logText = () => { try { return fs.readFileSync(path.join(dir, 'display.log'), 'utf8'); } catch { return ''; } };
@@ -870,6 +874,38 @@ describe('display: Cast on and off (real createDisplay with a stand-in Electron)
       expect(saved().settings.shutdown).toEqual({ enabled: false, at: '21:30' });
       expect(casts).toEqual([true, false]);
       expect(logText().includes('cast off: unused an hour')).toBe(true);
+    } finally { display.stop(); clock.mock.restore(); }
+  });
+
+  // Owner 2026-11-29: the tray's "Clear the TV and show the code" takes everything off the
+  // TV and lets the presenter go, so it asks first; Cancel (the default) changes nothing.
+  it('Clear the TV and show the code asks first, and only "Clear the TV" resets the room', async () => {
+    const clock = mock.method(Date, 'now', () => at('2026-11-12T17:00:00')); // Thursday: no club
+    let resets = 0;
+    const { display, logText } = setup({ settings: { screen: 'lobby' } }, { onCastReset: () => { resets += 1; } });
+    boxes.length = 0;
+    answers.length = 0;
+    try {
+      display.start();
+      const item = display.menuGroups().cast.find((i) => /show the code/.test(i.label));
+      expect(item.label).toBe('Clear the TV and show the code');
+      expect(item.enabled).toBe(false);
+      expect(await display.askCastReset()).toBe(false); // Cast off: nothing to clear, nothing asked
+      expect(boxes.length).toBe(0);
+      display.castOn();
+      answers.push(1); // Cancel
+      expect(await display.askCastReset()).toBe(false);
+      expect(resets).toBe(0);
+      expect(boxes.length).toBe(1);
+      expect(boxes[0].message).toBe('Take everything off the TV and disconnect the presenter?');
+      expect(boxes[0].buttons).toEqual(['Clear the TV', 'Cancel']);
+      expect(boxes[0].defaultId).toBe(1);
+      expect(boxes[0].cancelId).toBe(1);
+      expect(logText().includes('cast: clear the TV cancelled')).toBe(true);
+      answers.push(0); // Clear the TV
+      expect(await display.askCastReset()).toBe(true);
+      expect(resets).toBe(1);
+      expect(display.info().settings.screen).toBe('cast'); // Cast stays on, the same as before
     } finally { display.stop(); clock.mock.restore(); }
   });
 

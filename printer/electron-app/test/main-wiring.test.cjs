@@ -221,8 +221,10 @@ describe('Cast from the tray (owner 2026-11-08: "enabled by right clicking on th
 
   it('turning Cast off closes the room with this computer\'s own sign-in', () => {
     assert.match(main, /onCast: \(on\) => \{/);
-    // "Show Cast code" (owner 2026-11-08): only while Cast is up; main.js resets the room.
-    assert.match(display, /\{ label: 'Show Cast code', enabled: state\.settings\.screen === 'cast', click: castReset \}/);
+    // "Clear the TV and show the code" (owner 2026-11-08; "Show Cast code" until 2026-11-29):
+    // only while Cast is up; it asks first (askCastReset), then main.js resets the room.
+    assert.match(display, /\{ label: 'Clear the TV and show the code', enabled: state\.settings\.screen === 'cast', click: askCastReset \}/);
+    assert.doesNotMatch(display, /'Show Cast code'/);
     assert.match(main, /onCastReset: \(\) => \{/);
     assert.match(display, /\{ label: 'Disconnect the presenter', enabled: state\.settings\.screen === 'cast', click: castKick \}/);
     assert.match(main, /'\/v1\/cast\/kick', \{ method: 'POST', body: \{\}, session: sess\.session \}/);
