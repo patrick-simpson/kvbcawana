@@ -43,6 +43,8 @@ class Failure extends Error {
 }
 
 const log = (/** @type {string} */ s) => console.log(s);
+/** The last few lines of a program's output, one line for the log. @param {string} s */
+export const tail = (s) => String(s).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(-6).join(' | ').slice(0, 800);
 
 /** JOB = `<id>.<key>`. @param {unknown} v */
 export function parseJob(v) {
@@ -309,8 +311,17 @@ export function soffice(dir, file, dpi, opts = {}) {
       await chmod(file, 0o644);
       return { ...sandboxed(own, { ...sofficeEnv(), HOME: dir }), env: sofficeEnv() };
     };
-    start().then(({ cmd, args, env }) => execFile(cmd, args, { timeout: CONVERT_TIMEOUT_MS, maxBuffer: 1024 * 1024, env }, async (err) => {
-      if (err) { reject(new Failure('convert', `LibreOffice stopped (${err.killed ? 'took too long' : `exit ${err.code}`}).`)); return; }
+    // cwd: the job's own folder. In the sandbox LibreOffice runs as `nobody`, who cannot enter the
+    // checkout under /home/runner (2026-11-29: the first sandboxed run stopped at once, exit 2).
+    start().then(({ cmd, args, env }) => execFile(cmd, args, { cwd: dir, timeout: CONVERT_TIMEOUT_MS, maxBuffer: 1024 * 1024, env }, async (err, stdout, stderr) => {
+      if (err) {
+        // What LibreOffice (or the sandbox around it) said, so a failure says why. Safe to log:
+        // it runs with sofficeEnv's variables only, so nothing it prints can carry the token.
+        const said = tail(`${stderr || ''}\n${stdout || ''}`);
+        if (said) log(`LibreOffice said: ${said}`);
+        reject(new Failure('convert', `LibreOffice stopped (${err.killed ? 'took too long' : `exit ${err.code}`}).`));
+        return;
+      }
       try {
         const out = (await readdir(join(dir, 'out'))).find((f) => f.endsWith('.pdf'));
         if (!out) throw new Error('no pdf');

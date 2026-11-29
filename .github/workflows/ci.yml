@@ -339,11 +339,12 @@ jobs:
   cast-convert:
     # Cast's PowerPoint job (scripts/cast/convert.mjs, run by cast-convert.yml):
     # opening the upload, the presentation check, the stand-in Worker. No package.
-    # The real LibreOffice test skips here (no soffice on the runner; the job
-    # itself installs it); run it locally where soffice is installed.
+    # LibreOffice is installed as the real job installs it, so the real conversion
+    # runs here too, plain and inside the job's sandbox (2026-11-29: the sandbox
+    # shipped untested and every PowerPoint failed until this caught it).
     name: Cast PowerPoint script
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: scripts/cast
@@ -353,6 +354,13 @@ jobs:
         with:
           node-version: '22'
       - run: node --check convert.mjs
+      - name: Install LibreOffice (as cast-convert.yml does)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            libreoffice-impress libreoffice-core \
+            fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation fonts-dejavu-core fonts-noto-core > /dev/null
+          soffice --version
       - run: node --test test/*.test.mjs
 
   printer:

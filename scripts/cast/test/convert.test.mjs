@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { PDF_MAX, exportFilter, openUpload, parseJob, presentationKind, run, sandboxed, sofficeEnv, toPdf } from '../convert.mjs';
+import { PDF_MAX, exportFilter, openUpload, parseJob, presentationKind, run, sandboxed, sofficeEnv, tail, toPdf } from '../convert.mjs';
 
 const SAMPLE = new Uint8Array(readFileSync(fileURLToPath(new URL('./sample.pptx', import.meta.url))));
 const PDF = Uint8Array.from(Buffer.from('%PDF-1.7\n% test\n'));
@@ -95,6 +95,31 @@ test('LibreOffice really makes a three-page PDF of sample.pptx', { skip: haveSof
   const text = Buffer.from(pdf).toString('latin1');
   assert.ok(text.startsWith('%PDF-'));
   assert.equal((text.match(/\/Type\s*\/Page[^s]/g) || []).length, 3);
+});
+
+// The sandbox the workflow uses (CAST_SANDBOX=1): only where it can run (Linux, soffice, and
+// sudo without a password, as on CI's runner). 2026-11-29: it shipped untested and every
+// PowerPoint failed at once; CI now installs LibreOffice so this runs on every change.
+let canSandbox = haveSoffice && process.platform === 'linux';
+if (canSandbox) { try { execFileSync('sudo', ['-n', 'true'], { stdio: 'ignore', timeout: 10000 }); } catch { canSandbox = false; } }
+
+test('LibreOffice makes the PDF inside the sandbox too (no network, as nobody)', { skip: canSandbox ? false : 'needs Linux, soffice and passwordless sudo (CI has them)', timeout: 180000 }, async () => {
+  const before = process.env.CAST_SANDBOX;
+  process.env.CAST_SANDBOX = '1';
+  try {
+    const pdf = await toPdf(SAMPLE);
+    const text = Buffer.from(pdf).toString('latin1');
+    assert.ok(text.startsWith('%PDF-'));
+    assert.equal((text.match(/\/Type\s*\/Page[^s]/g) || []).length, 3);
+  } finally {
+    if (before === undefined) delete process.env.CAST_SANDBOX; else process.env.CAST_SANDBOX = before;
+  }
+});
+
+test('a failure keeps the last lines LibreOffice printed, short', () => {
+  assert.equal(tail('a\n\n b \r\nc'), 'a | b | c');
+  assert.equal(tail(Array.from({ length: 10 }, (_, i) => `line ${i}`).join('\n')), 'line 4 | line 5 | line 6 | line 7 | line 8 | line 9');
+  assert.ok(tail('x'.repeat(5000)).length <= 800);
 });
 
 test('LibreOffice gets only PATH, HOME, locale and temp: never the job token', () => {
