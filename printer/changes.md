@@ -1,4 +1,11 @@
-﻿## [11.9.0] - 2026-11-29
+﻿## [11.10.0] - 2026-11-29
+**PowerPoint slides are made on the lobby computer.** With Cast on, a PowerPoint chosen in the Cast control window is turned into slides by PowerPoint on this computer, in a few seconds, with PowerPoint's own fonts and layout. A PowerPoint sent from a phone or laptop is made into slides here too: the sync service hands it to this computer instead of the cloud. PowerPoint runs in the background with no window, with macros switched off, only for .pptx files from phones, and an already-open PowerPoint is never closed. If this computer can't (no PowerPoint, a file it can't open, or it takes too long), the cloud makes the slides as before, by itself.
+
+**Clear progress while slides are made.** The Cast pages now show each step (getting the file ready, sending it with a percentage, making the slides on this computer or in the cloud with the time so far, putting them on the TV), a progress bar and one plain sentence, instead of a single line.
+
+**Why:** the owner asked for the slides to be made locally when PowerPoint is installed, and for "good updates and progress bars ... Users should not be questioning what is going on." Making slides in the cloud took about a minute and depended on GitHub; it is now the fallback.
+
+## [11.9.0] - 2026-11-29
 **The check-in page is the church's own.** "Open Check-in Page" in the taskbar menu, and the page the app opens at start-up and after setup, are now awana.kvbchurch.org/checkin. Computers that still had TwoTimTwo's check-in page saved move over by themselves; any other address is left alone.
 
 **"Clear the TV and show the code" asks first.** The Cast menu item that was called "Show Cast code" takes everything off the TV and disconnects the presenter, so it now has that name and asks in Windows' own box: "Take everything off the TV and disconnect the presenter?" (Clear the TV / Cancel).
