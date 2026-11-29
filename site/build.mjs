@@ -33,7 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { downloadRedirects } from './lib/downloads.js';
 import { REPO_FOLDERS, RELEASE_FILES, mustStream, releaseBase, releaseFiles, repoPathFor } from './lib/largeFiles.js';
 import { castRedirects, pageRedirects } from './lib/redirects.js';
-import { SITE_HEADERS, inlineScriptHashes, tvPagePolicy } from './lib/securityHeaders.js';
+import { HTTPS_HEADERS, SITE_HEADERS, inlineScriptHashes, toolPagePolicy, tvPagePolicy } from './lib/securityHeaders.js';
 import { buildCheckinPages, CHECKIN_MODULES } from './checkin/checkin-page.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -320,6 +320,7 @@ const tvPolicy = (dir, facebook) => tvPagePolicy({
   scriptHashes: [...new Set(builtPages(dir).flatMap((f) => inlineScriptHashes(readFileSync(f, 'utf8'), sha256b64)))],
 });
 const CLASSROOM_CSP = tvPolicy(path.join(OUT, 'classroom'), false);
+const TOOL_CSP = toolPagePolicy({ origin: ORIGIN });
 writeFileSync(path.join(OUT, '_headers'), [
   '/*',
   '  X-Robots-Tag: noindex, nofollow',
@@ -331,6 +332,7 @@ writeFileSync(path.join(OUT, '_headers'), [
   // below that adds its own Content-Security-Policy gets both policies, and a
   // browser enforces each (site/lib/securityHeaders.js).
   ...SITE_HEADERS,
+  ...HTTPS_HEADERS,
   // Vite names every built asset by its content hash (main-DVTDSuLn.js), so a
   // changed file is a new URL and the old one can be kept for good. Pages'
   // default for them was max-age=0: every TV revalidated every script and
@@ -370,6 +372,12 @@ writeFileSync(path.join(OUT, '_headers'), [
   '/tools/*',
   '  Cache-Control: no-cache',
   '  X-Robots-Tag: noindex, nofollow',
+  // The pages with a sign-in that only the owner and the directors use: only this site's
+  // own scripts may run on them (site/lib/securityHeaders.js toolPagePolicy).
+  '/tools/email/*',
+  `  Content-Security-Policy: ${TOOL_CSP}`,
+  '/tools/shares/*',
+  `  Content-Security-Policy: ${TOOL_CSP}`,
   // The old home page, kept unlisted (owner, 2026-10-16): never in a search engine.
   '/classic*',
   '  Cache-Control: no-cache',
@@ -462,6 +470,7 @@ writeFileSync(path.join(CAST_OUT, '_headers'), [
   '/*',
   '  X-Robots-Tag: noindex, nofollow',
   ...SITE_HEADERS,
+  ...HTTPS_HEADERS,
   '/*.html',
   '  Cache-Control: no-cache',
   '/',

@@ -17,6 +17,13 @@ export const SITE_HEADERS = Object.freeze([
   "  Content-Security-Policy: frame-ancestors 'self'",
 ]);
 
+/**
+ * Also on every path (security audit 2026-11-29): a browser that has been here once
+ * always comes back over https for a year, even when someone types or is handed an
+ * http:// link (a rogue Wi-Fi can no longer answer in the site's place before the redirect).
+ */
+export const HTTPS_HEADERS = Object.freeze(['  Strict-Transport-Security: max-age=31536000']);
+
 // The two TV pages that hold the church session (localStorage awanaSyncSession.v1)
 // AND show what a stranger with a code or a remote puts up: the Cast screen
 // (/cast/screen/) and the downstairs classroom (/classroom/, its Sparks remote
@@ -69,6 +76,32 @@ export function tvPagePolicy({ origin, scriptHashes = [], facebook = false, imag
     `connect-src 'self' ${u.origin} wss://${u.host} ${CDNJS}`,
     "worker-src 'self' blob:",
     ['frame-src', "'self'", 'https://www.youtube-nocookie.com', 'https://www.youtube.com', ...(facebook ? ['https://www.facebook.com'] : [])].join(' '),
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'self'",
+  ].join('; ');
+}
+
+/**
+ * The owner's and the directors' pages (/tools/email/, /tools/shares/; security audit
+ * 2026-11-29): they hold a sign-in and one of them draws what other people typed
+ * (a director's starter email), so they say which scripts may run: this site's own
+ * files and nothing else, never an inline script. Nothing wrong was found on them;
+ * this makes a future slip harmless. Pictures: this site, the live site's email art
+ * (mailhtml.js names it by its full address) and the ones a director adds (data:, blob:).
+ * @param {{ origin: string }} o origin = the site's https origin
+ */
+export function toolPagePolicy({ origin }) {
+  const u = new URL(origin);
+  if (u.protocol !== 'https:' || u.origin !== origin) throw new Error(`toolPagePolicy: origin must be a bare https origin, got ${origin}`);
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    `img-src 'self' data: blob: ${u.origin} https://awana.kvbchurch.org`,
+    "font-src 'self' data:",
+    `connect-src 'self' ${u.origin}`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
