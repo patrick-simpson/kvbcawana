@@ -60,6 +60,10 @@
 // "[4:1]", "[Romans 6:23]": scriptureRuns). The label is made here: the reference plus the
 // version ("John 3:16 (ESV)"), KJV when none is named (SCRIPTURE_VERSIONS). Stepped like
 // slides with the `page` press. Caps: CAST_SCRIPTURE_*.
+// A CAST SLIDE (KVBC Awana 12, docs/CAST-SLIDES-FORMAT.md section 5): kind
+// `slide {deck, slide, title}` names one slide of a deck the lobby computer keeps
+// (worker/src/slides.js); the TV fetches the deck and draws that slide. Cast only
+// (CAST_ONLY_KINDS): never a Sparks button, refused by the classroom room.
 
 export const CLASSROOM_VIDEOS_MAX = 4;
 export const CLASSROOM_ITEMS_MAX = 8;
@@ -98,9 +102,9 @@ export const CLASSROOM_WATCH_MS = 30 * 1000;
 export const CLASSROOM_SEEK_S = 10;
 export const CLASSROOM_VOLUME_STEP_PCT = 10;
 export const CLASSROOM_TEXT_LOOKS = Object.freeze(['page', 'board']);
-export const CLASSROOM_ITEM_KINDS = Object.freeze(['image', 'pdf', 'text', 'clip', 'facebook', 'timer', 'clock', 'scripture']);
-/** Items only Cast shows: never in the Sparks list, refused by the classroom room (Scripture is in both since 2026-11-29). */
-export const CAST_ONLY_KINDS = Object.freeze(['timer', 'clock']);
+export const CLASSROOM_ITEM_KINDS = Object.freeze(['image', 'pdf', 'text', 'clip', 'facebook', 'timer', 'clock', 'scripture', 'slide']);
+/** Items only Cast shows: never in the Sparks list, refused by the classroom room (Scripture is in both since 2026-11-29; a Cast slide is Cast's alone). */
+export const CAST_ONLY_KINDS = Object.freeze(['timer', 'clock', 'slide']);
 /** Scripture: the reference, each page, all pages, and how many pages at most (fuller screens since 2026-11-29). */
 export const CAST_SCRIPTURE_REF_MAX = 60;
 export const CAST_SCRIPTURE_PAGE_MAX = 900;
@@ -226,10 +230,13 @@ export const CLASSROOM_ACTIONS = Object.freeze(['show', 'back', 'video', 'page',
 export const CLASSROOM_SIGNAL_MAX = 24000;
 export const CLASSROOM_VIDEO_OPS = Object.freeze(['toggle', 'play', 'pause', 'seek', 'volume', 'mute', 'unmute']);
 /** What the screen can be showing (its report's `view`). */
-export const CLASSROOM_VIEWS = Object.freeze(['off', 'cubbies', 'black', 'sparks', 'lobby', 'board', 'video', 'image', 'pdf', 'text', 'screen', 'waiting', 'clip', 'facebook', 'timer', 'clock', 'scripture']);
+export const CLASSROOM_VIEWS = Object.freeze(['off', 'cubbies', 'black', 'sparks', 'lobby', 'board', 'video', 'image', 'pdf', 'text', 'screen', 'waiting', 'clip', 'facebook', 'timer', 'clock', 'scripture', 'slide']);
 
 const BUTTON_ID_RE = /^b[a-z0-9]{6,20}$/;
 const FILE_ID_RE = /^f[a-z0-9]{12,24}$/;
+/** A Cast slides deck's id and one slide's (shared/castSlides.js: a prefix letter + 10-20 [a-z0-9]). */
+const DECK_ID_RE = /^d[a-z0-9]{10,20}$/;
+const SLIDE_ID_RE = /^s[a-z0-9]{10,20}$/;
 const CMD_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
@@ -383,7 +390,7 @@ export function sanitizeVideo(v) {
 /**
  * One picture, PDF or text button (or, for Cast, a countdown or the clock), or null.
  * @param {unknown} v
- * @returns {{ id: string, kind: string, title: string, file?: string, type?: string, heading?: string, text?: string, look?: string, seconds?: number, endsAt?: number, ref?: string, label?: string, pages?: string[] } | null}
+ * @returns {{ id: string, kind: string, title: string, file?: string, type?: string, heading?: string, text?: string, look?: string, seconds?: number, endsAt?: number, ref?: string, label?: string, pages?: string[], deck?: string, slide?: string } | null}
  */
 export function sanitizeItem(v) {
   if (!isObj(v) || !isButtonId(v.id) || !CLASSROOM_ITEM_KINDS.includes(v.kind)) return null;
@@ -396,6 +403,11 @@ export function sanitizeItem(v) {
     return { id: v.id, kind: 'timer', title: oneLine(v.title, CLASSROOM_TITLE_MAX), seconds: s, ...(endsAt ? { endsAt } : {}) };
   }
   if (v.kind === 'clock') return { id: v.id, kind: 'clock', title: '' };
+  // A Cast slide: which deck and which slide (both ids), and a title for the lists.
+  if (v.kind === 'slide') {
+    if (typeof v.deck !== 'string' || !DECK_ID_RE.test(v.deck) || typeof v.slide !== 'string' || !SLIDE_ID_RE.test(v.slide)) return null;
+    return { id: v.id, kind: 'slide', title: oneLine(v.title, CLASSROOM_TITLE_MAX) || 'Slide', deck: v.deck, slide: v.slide };
+  }
   // Scripture: a reference, a version, the verses in pages. The label is made here (never
   // taken as sent) from the reference and the version: one of SCRIPTURE_VERSIONS, KJV when
   // none or an unknown one is named.
