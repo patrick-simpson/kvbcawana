@@ -90,6 +90,8 @@ test('a switch asks first, listing the Worker\'s warnings, writes one switch, an
   page.w.switches.stations = [{ stationId: 'st1', name: 'Check-in laptop', lastSeenAt: new Date().toISOString(), version: '9.2.1', churchRev: 1 }];
   await page.goto('/settings.html?lowPower=1');
   const dialog = page.getByRole('dialog', { name: 'Settings' });
+  // The switches live under Account & app since 2026-11-29 (owner: system switches out of Tonight).
+  await dialog.getByRole('tab', { name: 'Account & app' }).click();
   const box = dialog.getByRole('checkbox', { name: 'Print TwoTimTwo-page check-ins' });
   await expect(box).not.toBeChecked();
   let asked = '';
@@ -119,6 +121,8 @@ test('a switch asks first, listing the Worker\'s warnings, writes one switch, an
 
 test('a "no" at the confirm changes nothing', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Settings' });
+  // The switches live under Account & app since 2026-11-29 (owner: system switches out of Tonight).
+  await dialog.getByRole('tab', { name: 'Account & app' }).click();
   const asked = new Promise((resolve) => page.once('dialog', (d) => { d.dismiss(); resolve(); }));
   await dialog.getByRole('checkbox', { name: 'Check out Trek and Journey automatically (7:15 pm)' }).click();
   await asked;
@@ -129,6 +133,8 @@ test('a "no" at the confirm changes nothing', async ({ page }) => {
 
 test('the Advanced fold holds the safety switches and the TwoTimTwo test', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Settings' });
+  // The switches live under Account & app since 2026-11-29 (owner: system switches out of Tonight).
+  await dialog.getByRole('tab', { name: 'Account & app' }).click();
   const fold = dialog.locator('details.advanced-fields', { hasText: 'Printing settings from this page' });
   await fold.locator('summary').click();
   await expect(fold.getByRole('checkbox', { name: 'Notices to every screen' })).toBeVisible();
