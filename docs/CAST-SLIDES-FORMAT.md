@@ -110,3 +110,11 @@ picture (pictures, shapes, charts, SmartArt and the theme stay exactly as PowerP
 them). Notes come along. Warnings: a font not on this computer, a text box inside a group or a
 table (kept in the picture instead), animations dropped. The desk uploads each background as
 an asset, sets `background.asset`, gives ids, and POSTs the deck.
+Built in `printer/electron-app/src/display/deck-import.js` (tests `test/deck-import.test.cjs`;
+`AWANA_REAL_POWERPOINT=1` runs the real-PowerPoint part). Settled there: items come with
+`id: ''`; `report` has one entry for EVERY slide (empty `warnings` when none); a deck that is
+not 16:9 is fitted whole (one scale, centred), its background `{ color: '#000000', fit:
+'contain' }` and its PNG the slide's own shape (e.g. 1440x1080); a text box with a fill or an
+outline keeps its shape in the picture and loses only its words; bullets become a "• " or
+"3. " run; a box's inner margins are taken off its x, y, w, h. Office's cloud fonts (Aptos,
+the default theme's) are not Windows fonts, so the TV cannot draw them: they get the warning.
