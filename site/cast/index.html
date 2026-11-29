@@ -372,17 +372,6 @@
       <p class="note" id="press-note" role="status"></p>
     </section>
 
-    <!-- The line-up (owner 2026-11-11): things loaded ahead, off the TV, put up in order. -->
-    <section class="lineup" id="lineup" aria-labelledby="lineup-h">
-      <div class="lu-head"><p class="eyebrow" id="lineup-h">Line-up</p><span class="lu-count" id="lineup-count"></span></div>
-      <div id="lineup-next-box" hidden>
-        <button class="primary lu-next" type="button" id="lineup-next" disabled><span id="lineup-next-words">Next in line-up</span><small id="lineup-next-sub"></small></button>
-      </div>
-      <ol class="lu-list" id="lineup-list" aria-label="The line-up, in order" hidden></ol>
-      <p class="help" id="lineup-empty">Load things ahead with Add to line-up on any choice below. They wait here, off the TV, until you tap Next.</p>
-      <p class="note" id="lineup-note" role="status"></p>
-    </section>
-
     <p class="eyebrow">Show something</p>
     <ul class="choices">
       <li id="li-screen">
@@ -483,7 +472,7 @@
         </div>
       </li>
       <li>
-        <button class="choice" type="button" aria-expanded="false" aria-controls="p-clip"><b>Video</b><span>A video file from this phone or laptop.</span></button>
+        <button class="choice" type="button" aria-expanded="false" aria-controls="p-clip"><b>Video file from this phone or laptop</b><span>It plays on the TV.</span></button>
         <div class="panel" id="p-clip" hidden>
           <label class="file-pick">Choose a video to play now<input type="file" id="clip-input" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm"></label>
           <label class="file-pick file-pick--lineup">Choose a video for the line-up<input type="file" id="clip-input-lineup" data-dest="lineup" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm"></label>
@@ -534,6 +523,18 @@
         </div>
       </li>
     </ul>
+
+    <!-- The line-up (owner 2026-11-11): things loaded ahead, off the TV, put up in order. -->
+    <section class="lineup" id="lineup" aria-labelledby="lineup-h">
+      <div class="lu-head"><p class="eyebrow" id="lineup-h">Line-up</p><span class="lu-count" id="lineup-count"></span></div>
+      <div id="lineup-next-box" hidden>
+        <button class="primary lu-next" type="button" id="lineup-next" disabled><span id="lineup-next-words">Next in line-up</span><small id="lineup-next-sub"></small></button>
+      </div>
+      <ol class="lu-list" id="lineup-list" aria-label="The line-up, in order" hidden></ol>
+      <p class="help" id="lineup-empty">Nothing in the line-up yet.</p>
+      <p class="note" id="lineup-note" role="status"></p>
+    </section>
+
     <footer>Anything you put up is cleared when Cast is turned off.</footer>
   </main>
 </div>
