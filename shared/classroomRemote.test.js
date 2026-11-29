@@ -125,6 +125,11 @@ describe('the plan (Cast): sections of entries, capped, and the line-up it repla
     expect(R.sanitizeLineupEntry(slide('bslide00001'))).toEqual(R.sanitizeLineupEntry(slide('bslide00001')));
   });
 
+  it('a YouTube video may carry its length (a search result\'s), for the plan\'s rough minutes', () => {
+    expect(R.sanitizeVideo({ id: 'bvideo00001', youtube: 'dQw4w9WgXcQ', length: 221 })).toMatchObject({ length: 221 });
+    for (const length of [0, -1, 2.5, 36001, '221']) expect(R.sanitizeVideo({ id: 'bvideo00001', youtube: 'dQw4w9WgXcQ', length })).not.toHaveProperty('length');
+  });
+
   it('a section: an id, a title of 60 (Section when empty), folded only when true, its entries cleaned', () => {
     expect(R.sanitizePlanSection(section('bsection01', [text('bentryone1'), { id: 'bad' }, text('bentryone1')], { folded: true }))).toEqual({ id: 'bsection01', title: 'Welcome', folded: true, entries: [R.sanitizeLineupEntry(text('bentryone1'))] });
     expect(R.sanitizePlanSection({ id: 'bsection01', title: '  ', folded: 'yes' })).toEqual({ id: 'bsection01', title: 'Section', entries: [] });

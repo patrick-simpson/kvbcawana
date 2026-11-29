@@ -377,14 +377,16 @@ export function fileLimits(type) {
 /**
  * One video button, or null.
  * @param {unknown} v
- * @returns {{ id: string, title: string, youtube: string, start: number } | null}
+ * @returns {{ id: string, title: string, youtube: string, start: number, length?: number } | null}
  */
 export function sanitizeVideo(v) {
   if (!isObj(v) || !isButtonId(v.id)) return null;
   const youtube = youtubeIdFrom(v.youtube);
   if (!youtube) return null;
   const start = Number.isInteger(v.start) && v.start > 0 ? Math.min(v.start, 36000) : 0;
-  return { id: v.id, title: oneLine(v.title, CLASSROOM_TITLE_MAX) || 'Video', youtube, start };
+  // Its length when known (a YouTube search result's; KVBC Awana 12: the plan's rough minutes).
+  const length = Number.isInteger(v.length) && v.length > 0 && v.length <= 36000 ? v.length : 0;
+  return { id: v.id, title: oneLine(v.title, CLASSROOM_TITLE_MAX) || 'Video', youtube, start, ...(length ? { length } : {}) };
 }
 
 /**

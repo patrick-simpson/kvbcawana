@@ -62,7 +62,8 @@ export function titleFromName(name) {
 export function videoPress(form, R) {
   const youtube = R.youtubeIdFrom(form.link);
   if (!youtube) return { ok: false, error: 'That does not look like a YouTube link. Copy it from the Share button on YouTube.' };
-  const item = { id: placeholderId(), kind: 'video', youtube, start: R.youtubeStartFrom(form.link), title: R.oneLine(form.title, R.CLASSROOM_TITLE_MAX) || 'YouTube video' };
+  const length = Number.isInteger(form.seconds) && form.seconds > 0 ? { length: form.seconds } : {};
+  const item = { id: placeholderId(), kind: 'video', youtube, start: R.youtubeStartFrom(form.link), title: R.oneLine(form.title, R.CLASSROOM_TITLE_MAX) || 'YouTube video', ...length };
   return checked(item, R);
 }
 
@@ -107,7 +108,7 @@ export function facebookPress(form, R) {
  * @param {{ youtube: string, title?: string }} result @param {any} R
  */
 export function resultPress(result, R) {
-  return videoPress({ link: result && result.youtube, title: result && result.title }, R);
+  return videoPress({ link: result && result.youtube, title: result && result.title, seconds: result && result.seconds }, R);
 }
 
 /* ── A countdown and the clock (owner 2026-11-11) ── */
@@ -212,18 +213,18 @@ export function scripturePagesWords(n) {
   return n === 1 ? 'Fits on one page on the TV.' : `${n} pages on the TV. Step through them with Back and Next.`;
 }
 
-/* ── The line-up (owner 2026-11-11: "Load several things before the event (a video, the
-   slides, a picture) and tap through them in order") ── */
+/* ── Entries (the plan's rows; it was the line-up, owner 2026-11-11: "Load several things
+   before the event (a video, the slides, a picture) and tap through them in order") ── */
 
-/** What each kind is called in the line-up's rows. */
-const LINEUP_KINDS = { video: 'YouTube', clip: 'Video', facebook: 'Facebook', image: 'Picture', pdf: 'Slides', text: 'Text', timer: 'Countdown', clock: 'Clock', scripture: 'Scripture' };
+/** What each kind is called in the plan's rows. */
+const ENTRY_KINDS = { video: 'YouTube', clip: 'Video', facebook: 'Facebook', image: 'Picture', pdf: 'Slides', text: 'Text', timer: 'Countdown', clock: 'Clock', scripture: 'Scripture', slide: 'Slide' };
 
 /**
  * One row's words: its kind and its title (a countdown says its length; the clock has none).
  * @param {any} item
  */
 export function entryWords(item) {
-  const kind = LINEUP_KINDS[item && item.kind] || 'Item';
+  const kind = ENTRY_KINDS[item && item.kind] || 'Item';
   let title = item && typeof item.title === 'string' ? item.title : '';
   if (item && item.kind === 'timer') title = [minSec(item.seconds), item.title].filter(Boolean).join(' · ');
   if (item && item.kind === 'clock') title = 'The time and the date';
@@ -264,93 +265,348 @@ export function splitPoint(item, n, pages = 0) {
 }
 
 /**
- * The list with one pdf entry split after slide `n` (owner 2026-11-29): the same slides as
- * two entries, side by side, the first ending at n and the second starting at n + 1 (a new
- * entry id, made as an added entry's is). Through the shared rules, or the problem in words.
- * @param {any[]} entries @param {string} id @param {number} n @param {any} R @param {number} [pages]
- */
-export function lineupSplit(entries, id, n, R, pages = 0) {
-  const at = entries.findIndex((e) => e.id === id);
-  const entry = at >= 0 ? entries[at] : null;
-  if (!entry || entry.item.kind !== 'pdf') return { ok: false, error: 'Those slides are no longer in the line-up.' };
-  if (entries.length >= R.CAST_LINEUP_MAX) return { ok: false, error: `The line-up holds ${R.CAST_LINEUP_MAX} things at most. Remove one first.` };
-  const point = splitPoint(entry.item, n, pages);
-  if (!point.ok) return point;
-  const first = R.sanitizeLineupEntry({ id: entry.id, item: { ...entry.item, to: point.n } });
-  const newId = placeholderId();
-  const rest = { ...entry.item, id: newId, from: point.n + 1 };
-  const second = R.sanitizeLineupEntry({ id: newId, item: rest });
-  if (!first || !second) return { ok: false, error: 'Those slides cannot be split there.' };
-  const next = [...entries.slice(0, at), first, second, ...entries.slice(at + 1)];
-  return R.cleanLineupEntries(next).problem ? { ok: false, error: 'That is more than the line-up can hold. Remove something first.' } : { ok: true, entries: next };
-}
-
-/**
- * An item press (what a page would send to put it up now) as a line-up entry, through the
+ * An item press (what a page would send to put it up now) as a plan entry, through the
  * shared rules, or the problem in words.
  * @param {{ ok: boolean, press?: any, error?: string }} out @param {any} R
  */
 export function lineupEntryFrom(out, R) {
-  if (!out || !out.ok) return { ok: false, error: (out && out.error) || 'That cannot go in the line-up.' };
+  if (!out || !out.ok) return { ok: false, error: (out && out.error) || 'That cannot go in the plan.' };
   const item = out.press && out.press.data && out.press.data.item;
   const entry = R.sanitizeLineupEntry({ id: item && item.id, item });
-  return entry ? { ok: true, entry } : { ok: false, error: 'That cannot go in the line-up.' };
+  return entry ? { ok: true, entry } : { ok: false, error: 'That cannot go in the plan.' };
 }
 
-/** The list with one more at the end, or why not. @param {any[]} entries @param {any} entry @param {any} R */
-export function lineupAdd(entries, entry, R) {
-  if (entries.length >= R.CAST_LINEUP_MAX) return { ok: false, error: `The line-up holds ${R.CAST_LINEUP_MAX} things at most. Remove one first.` };
-  const next = [...entries, entry];
-  const problem = R.cleanLineupEntries(next).problem;
-  // Crossway keeps stored ESV text short (https://api.esv.org/#copyright).
-  if (problem === 'esv') return { ok: false, error: `The line-up can keep ${R.ESV_SAVED_VERSES_MAX} ESV verses at most (Crossway's limit). Remove an ESV passage, or use the KJV.` };
-  return problem ? { ok: false, error: 'That is more than the line-up can hold. Remove something first.' } : { ok: true, entries: next };
+/* ── The plan (KVBC Awana 12, owner 2026-11-29: the line-up becomes the evening's plan, "a
+   plan with sections", every slide its own item). Every helper takes the sections the Worker
+   holds and makes the page's new sections (an edit is the whole plan, PUT /v1/cast/plan);
+   none changes what it is given. ── */
+
+/** A row's small line: what it is, with the detail a leader looks for ("YouTube · 3:41"). @param {any} item */
+export function planEntryWords(item) {
+  const kind = item && item.kind;
+  const base = { ...entryWords(item) };
+  if (kind === 'slide') return { kind: 'Slide', title: item.title || 'Slide' };
+  if (kind === 'video') return { kind: item.length ? `YouTube · ${clock(item.length)}` : 'YouTube', title: base.title };
+  if (kind === 'timer') return { kind: `Countdown · ${minSec(item.seconds)}`, title: item.title || 'Countdown' };
+  if (kind === 'scripture') return { kind: `Scripture · ${item.version || 'KJV'}`, title: item.ref || base.title };
+  if (kind === 'clock') return { kind: 'Clock', title: 'The time and the date' };
+  return base;
 }
 
-/** The list with one moved up (-1) or down (1); unchanged at an end. @param {any[]} entries @param {string} id @param {number} dir */
-export function lineupMove(entries, id, dir) {
-  const i = entries.findIndex((e) => e.id === id);
-  const j = i + (dir < 0 ? -1 : 1);
-  if (i < 0 || j < 0 || j >= entries.length) return entries;
-  const next = [...entries];
-  [next[i], next[j]] = [next[j], next[i]];
-  return next;
+/** Seconds an entry is known to take on the TV (a countdown, a video whose length is known), else 0. @param {any} item */
+export function entrySeconds(item) {
+  if (!item) return 0;
+  if (item.kind === 'timer') return Number(item.seconds) || 0;
+  if (item.kind === 'video' && Number.isInteger(item.length)) return Math.max(0, item.length - (Number(item.start) || 0));
+  return 0;
 }
 
-/** The list without one. @param {any[]} entries @param {string} id */
-export function lineupRemove(entries, id) {
-  return entries.filter((e) => e.id !== id);
+/** Rough minutes in words ("6 min", "under a minute"); '' when nothing in it has a length. @param {number} seconds */
+export function minutesWords(seconds) {
+  if (!(seconds > 0)) return '';
+  return seconds < 60 ? 'under a minute' : `${Math.round(seconds / 60)} min`;
+}
+
+/** "3 items", "1 item". @param {number} n */
+export function itemsWords(n) {
+  return `${n} ${n === 1 ? 'item' : 'items'}`;
 }
 
 /**
- * The line-up as the pages draw it: each row's number, words and state ('on' = on the TV
- * now, 'last' = shown last but something else is up, 'next' = what Next puts up), and
- * the Next button's words.
- * @param {any} lineup the Worker's (R.sanitizeLineup) @param {any} stage
+ * The plan as the pages draw it: each section's header (title, count, rough minutes, folded)
+ * and rows, each row's number in the whole plan and its state ('on' = on the TV now, 'last' =
+ * shown last but something else is up, 'next' = what Next puts up, 'done' = already passed,
+ * drawn dimmed), and the Next button's words. Next walks every section, folded or not.
+ * @param {any} plan the Worker's (R.sanitizePlan) @param {any} stage
  */
-export function lineupView(lineup, stage) {
-  const entries = (lineup && lineup.entries) || [];
-  const onAt = lineup && lineup.on ? entries.findIndex((e) => e.id === lineup.on) : -1;
-  const live = Boolean(onAt >= 0 && lineup.button && stage && stage.show && stage.show.button.id === lineup.button);
-  const nextAt = onAt + 1 < entries.length ? onAt + 1 : -1;
-  const rows = entries.map((e, i) => ({
-    id: e.id,
-    n: i + 1,
-    ...entryWords(e.item),
-    state: i === onAt ? (live ? 'on' : 'last') : i === nextAt ? 'next' : '',
-    // Slides rows get Split and Show slides (owner 2026-11-29).
-    slides: Boolean(e.item && e.item.kind === 'pdf'),
-    first: i === 0,
-    last: i === entries.length - 1,
-  }));
+export function planView(plan, stage) {
+  const sections = (plan && plan.sections) || [];
+  const all = sections.flatMap((s) => s.entries);
+  const onAt = plan && plan.on ? all.findIndex((e) => e.id === plan.on) : -1;
+  const live = Boolean(onAt >= 0 && plan.button && stage && stage.show && stage.show.button.id === plan.button);
+  const nextAt = onAt + 1 < all.length ? onAt + 1 : -1;
+  let n = 0;
+  const views = sections.map((s, si) => {
+    const rows = s.entries.map((e, i) => {
+      const at = n;
+      n += 1;
+      return {
+        id: e.id,
+        n: at + 1,
+        section: s.id,
+        ...planEntryWords(e.item),
+        itemKind: e.item.kind,
+        state: at === onAt ? (live ? 'on' : 'last') : at === nextAt ? 'next' : at < onAt ? 'done' : '',
+        slides: e.item.kind === 'pdf',
+        first: at === 0,
+        last: at === all.length - 1,
+        firstInSection: i === 0,
+        lastInSection: i === s.entries.length - 1,
+      };
+    });
+    const seconds = s.entries.reduce((t, e) => t + entrySeconds(e.item), 0);
+    return {
+      id: s.id,
+      title: s.title,
+      folded: s.folded === true,
+      count: s.entries.length,
+      countWords: itemsWords(s.entries.length),
+      minutes: minutesWords(seconds),
+      first: si === 0,
+      last: si === sections.length - 1,
+      // A folded section that holds what is on the TV (or up next) says so in its header.
+      holds: rows.some((r) => r.state === 'on') ? 'on' : rows.some((r) => r.state === 'next') ? 'next' : '',
+      rows,
+    };
+  });
+  const rows = views.flatMap((s) => s.rows);
   const next = nextAt >= 0 ? rows[nextAt] : null;
+  const nextSection = next ? views.find((s) => s.id === next.section) : null;
   return {
-    rows,
-    count: entries.length,
+    sections: views,
+    count: all.length,
+    countWords: itemsWords(all.length),
     next,
-    nextWords: !entries.length ? 'The line-up is empty' : next ? `Next: ${next.title}` : 'End of the line-up',
-    nextSub: !entries.length ? '' : next ? `${next.n} of ${entries.length} · ${next.kind}` : `All ${entries.length} shown`,
+    nextWords: !all.length ? 'The plan is empty' : next ? next.title : 'End of the plan',
+    nextSub: !all.length ? '' : next ? `Next in the plan · ${next.n} of ${all.length}${sections.length > 1 && nextSection ? ` · ${nextSection.title}` : ''}` : `All ${all.length} shown`,
+    // The command bar's words ("Next in the plan (N)").
+    nextTitle: next ? `Next in the plan: ${next.title}` : (all.length ? 'The plan has nothing next' : 'The plan is empty'),
   };
+}
+
+/** The sections as an edit sends them: plain copies (never the ones given). @param {any[]} sections */
+function copySections(sections) {
+  return sections.map((s) => ({ ...s, entries: [...s.entries] }));
+}
+
+/** Where an entry is: [section index, entry index], or [-1, -1]. @param {any[]} sections @param {string} id */
+export function planFind(sections, id) {
+  for (let si = 0; si < sections.length; si += 1) {
+    const ei = sections[si].entries.findIndex((e) => e.id === id);
+    if (ei >= 0) return [si, ei];
+  }
+  return [-1, -1];
+}
+
+/** The plan's limits in words, or '' when the new sections are within them. @param {any[]} sections @param {any} R */
+export function planProblem(sections, R) {
+  const problem = R.cleanPlanSections(sections).problem;
+  if (!problem) return '';
+  if (problem === 'esv') return `The plan can keep ${R.ESV_SAVED_VERSES_MAX} ESV verses at most (Crossway's limit). Remove an ESV passage, or use the KJV.`;
+  if (problem === 'full') return `The plan holds ${R.CAST_PLAN_ENTRIES_MAX} things in ${R.CAST_PLAN_SECTIONS_MAX} sections at most. Remove some first.`;
+  return 'That is more than the plan can hold. Remove something first.';
+}
+
+/** An edit's answer: the new sections, or why not. @param {any[]} sections @param {any} R */
+function outcome(sections, R) {
+  const error = planProblem(sections, R);
+  return error ? { ok: false, error } : { ok: true, sections };
+}
+
+/**
+ * The plan with one more entry at the end of a section: the one named, else the LAST
+ * section (owner 2026-11-29: "Add to the plan" goes into the last section, or the one the
+ * person picks).
+ * @param {any[]} sections @param {any} entry @param {any} R @param {string} [sectionId]
+ */
+export function planAdd(sections, entry, R, sectionId) {
+  const next = copySections(sections);
+  let at = sectionId ? next.findIndex((s) => s.id === sectionId) : -1;
+  if (at < 0) at = next.length - 1;
+  if (at < 0) return { ok: false, error: 'The plan could not be read. Reload the page.' };
+  next[at].entries.push(entry);
+  return outcome(next, R);
+}
+
+/** The plan without one entry. @param {any[]} sections @param {string} id */
+export function planRemove(sections, id) {
+  return sections.map((s) => ({ ...s, entries: s.entries.filter((e) => e.id !== id) }));
+}
+
+/**
+ * One entry moved up (-1) or down (1), across a section's edge into the next one (the
+ * phone's arrows): up from the top of a section goes to the end of the section before it,
+ * down from the bottom to the start of the one after. Unchanged at the plan's ends.
+ * @param {any[]} sections @param {string} id @param {number} dir
+ */
+export function planMove(sections, id, dir) {
+  const [si, ei] = planFind(sections, id);
+  if (si < 0) return sections;
+  const next = copySections(sections);
+  const list = next[si].entries;
+  const [entry] = list.splice(ei, 1);
+  if (dir < 0) {
+    if (ei > 0) list.splice(ei - 1, 0, entry);
+    else if (si > 0) next[si - 1].entries.push(entry);
+    else return sections;
+  } else if (ei < list.length) list.splice(ei + 1, 0, entry);
+  else if (si < next.length - 1) next[si + 1].entries.unshift(entry);
+  else return sections;
+  return next;
+}
+
+/**
+ * One entry dropped into a section at an index (the desk's drag). The index counts the
+ * section's entries WITHOUT the one moving; past the end = at the end.
+ * @param {any[]} sections @param {string} id @param {string} sectionId @param {number} index
+ */
+export function planMoveTo(sections, id, sectionId, index) {
+  const [si, ei] = planFind(sections, id);
+  const to = sections.findIndex((s) => s.id === sectionId);
+  if (si < 0 || to < 0) return sections;
+  const next = copySections(sections);
+  const [entry] = next[si].entries.splice(ei, 1);
+  const list = next[to].entries;
+  list.splice(Math.max(0, Math.min(Number.isInteger(index) ? index : list.length, list.length)), 0, entry);
+  return next;
+}
+
+/** A section moved to a new place (the desk's drag of a header). @param {any[]} sections @param {string} id @param {number} index */
+export function planMoveSection(sections, id, index) {
+  const at = sections.findIndex((s) => s.id === id);
+  if (at < 0) return sections;
+  const next = copySections(sections);
+  const [s] = next.splice(at, 1);
+  next.splice(Math.max(0, Math.min(index, next.length)), 0, s);
+  return next;
+}
+
+/** A section folded (true) or open. Next still walks it. @param {any[]} sections @param {string} id @param {boolean} folded */
+export function planFold(sections, id, folded) {
+  return sections.map((s) => {
+    if (s.id !== id) return s;
+    const rest = { ...s };
+    delete rest.folded;
+    return folded ? { ...rest, folded: true } : rest;
+  });
+}
+
+/** A section renamed (one line, 60 at most), or why not. @param {any[]} sections @param {string} id @param {string} title @param {any} R */
+export function planRename(sections, id, title, R) {
+  const clean = R.oneLine(title, R.CAST_PLAN_TITLE_MAX);
+  if (!clean) return { ok: false, error: 'Give the section a name.' };
+  if (!sections.some((s) => s.id === id)) return { ok: false, error: 'That section is no longer in the plan.' };
+  return { ok: true, sections: sections.map((s) => (s.id === id ? { ...s, title: clean } : s)) };
+}
+
+/**
+ * A new, empty section after the one named (at the end when none), or why not.
+ * @param {any[]} sections @param {string | null} afterId @param {string} title @param {any} R @param {string} [id] its id (a new one when none)
+ */
+export function planAddSection(sections, afterId, title, R, id = placeholderId()) {
+  if (sections.length >= R.CAST_PLAN_SECTIONS_MAX) return { ok: false, error: `The plan holds ${R.CAST_PLAN_SECTIONS_MAX} sections at most.` };
+  const next = copySections(sections);
+  const at = afterId ? next.findIndex((s) => s.id === afterId) : -1;
+  const section = { id, title: R.oneLine(title, R.CAST_PLAN_TITLE_MAX) || 'New section', entries: [] };
+  next.splice(at >= 0 ? at + 1 : next.length, 0, section);
+  return { ok: true, sections: next, id };
+}
+
+/**
+ * A section deleted: its entries move to the end of the section before it (the first
+ * section's to the start of the one after). The last section left cannot go.
+ * @param {any[]} sections @param {string} id
+ */
+export function planDeleteSection(sections, id) {
+  const at = sections.findIndex((s) => s.id === id);
+  if (at < 0) return { ok: false, error: 'That section is no longer in the plan.' };
+  if (sections.length <= 1) return { ok: false, error: 'The plan needs one section. Rename this one instead.' };
+  const next = copySections(sections);
+  const [gone] = next.splice(at, 1);
+  if (at > 0) next[at - 1].entries.push(...gone.entries);
+  else next[0].entries.unshift(...gone.entries);
+  return { ok: true, sections: next, into: at > 0 ? next[at - 1].id : next[0].id, moved: gone.entries.length };
+}
+
+/** The words of the delete-a-section question. @param {any[]} sections @param {string} id */
+export function deleteSectionWords(sections, id) {
+  const at = sections.findIndex((s) => s.id === id);
+  if (at < 0) return '';
+  const s = sections[at];
+  const into = at > 0 ? sections[at - 1] : sections[1];
+  if (!s.entries.length) return `Delete the section "${s.title}"?`;
+  return `Delete the section "${s.title}"? Its ${itemsWords(s.entries.length)} move to "${into ? into.title : 'the plan'}".`;
+}
+
+/**
+ * One slides (pdf) entry split after slide `n` (owner 2026-11-29), in its own section, as
+ * the line-up did for its flat list.
+ * @param {any[]} sections @param {string} id @param {number} n @param {any} R @param {number} [pages]
+ */
+export function planSplit(sections, id, n, R, pages = 0) {
+  const [si, ei] = planFind(sections, id);
+  const entry = si >= 0 ? sections[si].entries[ei] : null;
+  if (!entry || entry.item.kind !== 'pdf') return { ok: false, error: 'Those slides are no longer in the plan.' };
+  const point = splitPoint(entry.item, n, pages);
+  if (!point.ok) return point;
+  const first = R.sanitizeLineupEntry({ id: entry.id, item: { ...entry.item, to: point.n } });
+  const newId = placeholderId();
+  const second = R.sanitizeLineupEntry({ id: newId, item: { ...entry.item, id: newId, from: point.n + 1 } });
+  if (!first || !second) return { ok: false, error: 'Those slides cannot be split there.' };
+  const next = copySections(sections);
+  next[si].entries.splice(ei, 1, first, second);
+  return outcome(next, R);
+}
+
+/**
+ * The words a deck's slide is called by in the plan: its first line of text, else
+ * "<deck title> · slide n".
+ * @param {any} slide @param {string} deckTitle @param {number} n
+ */
+export function slideTitle(slide, deckTitle, n) {
+  for (const item of (slide && slide.items) || []) {
+    if (item.kind !== 'text' || !Array.isArray(item.paragraphs)) continue;
+    for (const p of item.paragraphs) {
+      const words = (p.runs || []).map((r) => r.text || '').join('').replace(/\s+/g, ' ').trim();
+      if (words) return words.slice(0, 60);
+    }
+  }
+  return `${deckTitle || 'Slides'} · slide ${n}`.slice(0, 60);
+}
+
+/** The section that already holds a deck (every entry one of its slides), or null. @param {any[]} sections @param {string} deckId */
+export function deckSection(sections, deckId) {
+  return sections.find((s) => s.entries.length > 0 && s.entries.every((e) => e.item.kind === 'slide' && e.item.deck === deckId)) || null;
+}
+
+/**
+ * Present a deck (the editor's "Present", window.castDesk.presentDeck): a section titled with
+ * the deck's title holding one `slide` entry per visible slide, in order, at the END of the
+ * plan, or in place of the section that already holds this deck (`replace`: the caller asked
+ * first). `first` = the entry to put up.
+ * @param {any[]} sections @param {any} deck @param {any} R @param {{ replace?: boolean, newId?: () => string }} [opts]
+ */
+export function planPresentDeck(sections, deck, R, opts = {}) {
+  const make = opts.newId || placeholderId;
+  if (!deck || typeof deck.id !== 'string') return { ok: false, error: 'That slideshow could not be read.' };
+  const slides = (Array.isArray(deck.slides) ? deck.slides : []).filter((s) => s && !s.hidden);
+  if (!slides.length) return { ok: false, error: 'Every slide in it is hidden. Show one first.' };
+  const entries = slides.map((s, i) => {
+    const id = make();
+    return R.sanitizeLineupEntry({ id, item: { id, kind: 'slide', deck: deck.id, slide: s.id, title: slideTitle(s, deck.title, i + 1) } });
+  });
+  if (entries.some((e) => !e)) return { ok: false, error: 'That slideshow could not be read.' };
+  const title = R.oneLine(deck.title, R.CAST_PLAN_TITLE_MAX) || 'Slides';
+  const old = deckSection(sections, deck.id);
+  let next = copySections(sections);
+  let sectionId;
+  if (old && opts.replace) {
+    sectionId = old.id;
+    next = next.map((s) => (s.id === old.id ? { ...s, title, entries } : s));
+  } else {
+    // An empty plan's one untouched section is used rather than leaving it empty above.
+    const only = next.length === 1 && !next[0].entries.length ? next[0] : null;
+    if (only) {
+      sectionId = only.id;
+      next = [{ ...only, title, entries }];
+    } else {
+      if (next.length >= R.CAST_PLAN_SECTIONS_MAX) return { ok: false, error: `The plan holds ${R.CAST_PLAN_SECTIONS_MAX} sections at most. Delete one first.` };
+      sectionId = make();
+      next.push({ id: sectionId, title, entries });
+    }
+  }
+  const out = outcome(next, R);
+  return out.ok ? { ...out, sectionId, first: entries[0].id, replaced: Boolean(old && opts.replace) } : out;
 }
 
 /** Cast's own address (owner 2026-11-09): the presenter page at its root, the TV at /screen/. */
@@ -462,7 +718,7 @@ export function errorWords(status, body) {
   return (body && typeof body.error === 'string' && body.error) || 'That did not work. Try again.';
 }
 
-const KIND_WORDS = { video: 'a YouTube video', clip: 'a video', facebook: 'a Facebook video', image: 'a picture', pdf: 'slides', text: 'text', screen: 'a shared screen', timer: 'a countdown', clock: 'the clock', scripture: 'Scripture' };
+const KIND_WORDS = { video: 'a YouTube video', clip: 'a video', facebook: 'a Facebook video', image: 'a picture', pdf: 'slides', text: 'text', screen: 'a shared screen', timer: 'a countdown', clock: 'the clock', scripture: 'Scripture', slide: 'a slide' };
 
 /**
  * The "On the TV now" line. `short` leaves off the "On the TV now: " lead-in, for a page
@@ -470,7 +726,7 @@ const KIND_WORDS = { video: 'a YouTube video', clip: 'a video', facebook: 'a Fac
  * A countdown's time left is counted here from `opts.at` (now, by the Worker's clock),
  * so the line ticks between state reads with no request of its own.
  * @param {{ stage: any, now: any, screenOnline: boolean }} s
- * @param {{ short?: boolean, at?: number }} [opts]
+ * @param {{ short?: boolean, at?: number, plan?: any }} [opts] plan = the plan (what was put up from it says where it is)
  * @returns {{ main: string, sub: string, online: boolean }}
  */
 export function tvWords({ stage, now, screenOnline }, opts = {}) {
@@ -495,6 +751,13 @@ export function tvWords({ stage, now, screenOnline }, opts = {}) {
   else if (shown.kind === 'timer') {
     const left = timerLeft(shown.endsAt, typeof opts.at === 'number' ? opts.at : Date.now());
     sub = left > 0 ? `${minSec(left)} left` : 'Time is up. It holds at 0:00 until you take it down.';
+  }
+  // Put up from the plan (KVBC Awana 12): where it is in its section ("Store Night · 3 of 7").
+  if (!sub && opts.plan && opts.plan.button && opts.plan.button === shown.id) {
+    for (const s of opts.plan.sections || []) {
+      const i = s.entries.findIndex((e) => e.id === opts.plan.on);
+      if (i >= 0) { sub = `${s.title} · ${i + 1} of ${s.entries.length}`; break; }
+    }
   }
   if (!screenOnline) sub = 'Waiting for the TV to pick it up.';
   const title = shown.kind === 'screen' || !shown.title ? '' : `: ${shown.title}`;
@@ -647,7 +910,7 @@ export function convertRingId(data) {
  */
 export function slideView(page, pages, range) {
   const known = Number.isInteger(pages) && pages >= 1;
-  // A range of the deck (owner 2026-11-29: a deck split in the line-up): Back stops at its
+  // A range of the deck (owner 2026-11-29: a deck split in the plan): Back stops at its
   // first slide, Next at its last, and the label counts within it ("Slide 7 (2 of 4 in
   // slides 6-9)"). Without one, the whole deck as before.
   if (range && (range.from || range.to)) {
@@ -844,14 +1107,14 @@ export const SLIDES_EXPECT_S = Object.freeze({ lobby: 15, cloud: 60 });
  *            computer, then the PDF sent), 'pdf' (a PDF: just sent)
  *   s.phase  'prepare' | 'send' | 'make' | 'tv' | 'done' | 'failed'
  *   s.sent   0..1 of the sending   s.seconds  making so far   s.where 'lobby' | 'cloud' | ''
- *   s.failedAt the phase it failed in   s.error its words   s.dest 'tv' | 'lineup'
+ *   s.failedAt the phase it failed in   s.error its words   s.dest 'tv' | 'plan'
  *   s.notice an extra line (the desk falling back to the cloud)
  * @param {any} s
  * @returns {{ steps: { id: string, label: string, detail: string, state: 'done' | 'active' | 'todo' | 'failed' }[], percent: number, line: string, tone: 'work' | 'ok' | 'bad' }}
  */
 export function slidesProgress(s) {
   const flow = s.flow === 'here' || s.flow === 'pdf' ? s.flow : 'cloud';
-  const lineup = s.dest === 'lineup';
+  const toPlan = s.dest === 'plan';
   const seconds = Math.max(0, Math.round(Number(s.seconds) || 0));
   const sent = Math.max(0, Math.min(1, Number(s.sent) || 0));
   const where = flow === 'here' ? 'lobby' : (s.where === 'lobby' || s.where === 'cloud' ? s.where : '');
@@ -860,7 +1123,7 @@ export function slidesProgress(s) {
   const making = 1 - Math.exp(-1.6 * (seconds / expect));
   const sentPct = `${Math.round(sent * 100)}%`;
   const soFar = seconds >= 3 ? ` · ${clock(seconds)} so far` : '';
-  const tvLabel = lineup ? 'Adding them to the line-up' : 'Putting them on the TV';
+  const tvLabel = toPlan ? 'Adding them to the plan' : 'Putting them on the TV';
 
   /** @type {Record<string, { label: string, detail: string, weight: number, progress: number }>} */
   const all = {
@@ -895,7 +1158,7 @@ export function slidesProgress(s) {
 
   let line = '';
   let tone = /** @type {'work' | 'ok' | 'bad'} */ ('work');
-  if (s.phase === 'done') { line = lineup ? 'Done. The slides are in the line-up, ready when you press Next.' : 'Done. The slides are on the TV.'; tone = 'ok'; }
+  if (s.phase === 'done') { line = toPlan ? 'Done. The slides are in the plan, ready when you press Next.' : 'Done. The slides are on the TV.'; tone = 'ok'; }
   else if (s.phase === 'failed') { line = String(s.error || 'That did not work. Try again, or save it as a PDF and send that.'); tone = 'bad'; }
   else if (at === 'prepare') line = flow === 'here' ? 'Opening the file on this computer…' : 'Getting the file ready to send…';
   else if (at === 'send') line = flow === 'here' ? `The slides are made. Sending them to the TV… ${sentPct}` : `Sending ${flow === 'pdf' ? 'the slides' : 'the PowerPoint'}… ${sentPct}. Keep this page open.`;
@@ -904,7 +1167,7 @@ export function slidesProgress(s) {
     else if (where === 'lobby') line = flow === 'here' ? 'PowerPoint on this computer is turning each slide into a picture for the TV.' : 'The lobby computer is turning each slide into a picture for the TV.';
     else if (where === 'cloud') line = 'A computer in the cloud is turning each slide into a picture for the TV. Keep this page open.';
     else line = 'Turning each slide into a picture for the TV…';
-  } else if (at === 'tv') line = lineup ? 'Adding them to the line-up…' : 'Putting the first slide on the TV…';
+  } else if (at === 'tv') line = toPlan ? 'Adding them to the plan…' : 'Putting the first slide on the TV…';
   if (s.notice && s.phase !== 'done' && s.phase !== 'failed') line = `${s.notice} ${line}`;
   return { steps, percent, line, tone };
 }
