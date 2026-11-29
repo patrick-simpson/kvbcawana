@@ -30,6 +30,14 @@ inputs:
     description: What to print when only-if-changed is 'true' and nothing changed.
     required: false
     default: Nothing to commit.
+  token:
+    description: >
+      A token that may push to main, used for the push alone. Give it when the
+      caller checked out with `persist-credentials: false` (a job that installs
+      or runs npm packages: they never see a token that can push). Empty = the
+      checkout's own saved credentials.
+    required: false
+    default: ''
 
 outputs:
   committed:
@@ -48,8 +56,18 @@ runs:
         MESSAGE: ${{ inputs.message }}
         ONLY_IF_CHANGED: ${{ inputs.only-if-changed }}
         UNCHANGED_MESSAGE: ${{ inputs.unchanged-message }}
+        PUSH_TOKEN: ${{ inputs.token }}
       run: |
         set -euo pipefail
+        # With a token: sent as a header on this step's git commands only, never
+        # written to .git/config, so nothing that ran before could have read it.
+        push() {
+          if [ -n "$PUSH_TOKEN" ]; then
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)" push origin HEAD:main
+          else
+            git push origin HEAD:main
+          fi
+        }
         # $PATHS is a word list on purpose.
         # shellcheck disable=SC2086
         if [ "$ONLY_IF_CHANGED" = true ] && [ -z "$(git status --porcelain -- $PATHS)" ]; then
@@ -65,7 +83,7 @@ runs:
         # main can move while the job runs (a human push is routine, the
         # repo's rule is push straight to main); rebase and retry.
         for i in 1 2 3 4; do
-          if git push origin HEAD:main; then break
+          if push; then break
           elif [ "$i" = 4 ]; then echo '::error::git push failed after retries'; exit 1
           else git fetch origin main; git rebase origin/main; sleep $((i * 3)); fi
         done

@@ -49,6 +49,11 @@ jobs:
     steps:
       - name: Check out the code
         uses: actions/checkout@v4
+        with:
+          # No saved token: the npm packages this job installs and runs must
+          # never be able to push to main (security audit 2026-11-29). The push
+          # step below is handed the token for its own push alone.
+          persist-credentials: false
 
       - name: Set up Node.js and install dependencies
         uses: ./.github/actions/setup-app
@@ -126,6 +131,7 @@ jobs:
           paths: public/current-lesson.json public/current-lesson-video.json
           message: 'chore: refresh current lesson'
           only-if-changed: 'true'
+          token: ${{ github.token }}
           unchanged-message: Lesson unchanged — nothing to commit.
 
       - name: Redeploy
