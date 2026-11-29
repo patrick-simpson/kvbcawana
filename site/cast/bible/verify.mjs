@@ -5,53 +5,67 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'kjv');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const problems = [];
 const fail = (msg) => problems.push(msg);
 
-const index = JSON.parse(readFileSync(path.join(DIR, 'index.json'), 'utf8'));
-if (index.length !== 66) fail(`index has ${index.length} books, expected 66`);
+// Every version (2026-11-29): KJV, plus the free BSB, WEB and ASV (make-versions.mjs).
+// Each keeps its own numbering; `entries` = every verse slot, `empty` = the slots a version
+// leaves out of its text (the BSB's and the ASV's 16, the WEB's 5).
+const VERSIONS = {
+  kjv: { entries: 31102, empty: 0 },
+  bsb: { entries: 31102, empty: 16 },
+  web: { entries: 31103, empty: 5 },
+  asv: { entries: 31102, empty: 16 },
+};
 
-let chapters = 0;
-let verses = 0;
-let bytes = 0;
-let biggest = { file: '', size: 0 };
-const books = {};
-
-for (const entry of index) {
-  const file = path.join(DIR, entry.file);
-  const raw = readFileSync(file, 'utf8');
-  const size = statSync(file).size;
-  bytes += size;
-  if (size > biggest.size) biggest = { file: entry.file, size };
-  if (raw.includes('\r')) fail(`${entry.file} has a CR`);
-  if (!raw.endsWith('\n') || raw.indexOf('\n') !== raw.length - 1) fail(`${entry.file} should be one line ending in LF`);
-  const data = JSON.parse(raw);
-  books[entry.name] = data.chapters;
-  if (data.book !== entry.name) fail(`${entry.file} book name ${data.book} != ${entry.name}`);
-  if (entry.file !== `${String(entry.n).padStart(2, '0')}-${entry.slug}.json`) fail(`${entry.file} is not named for entry ${entry.n}`);
-  if (JSON.stringify(entry.chapters) !== JSON.stringify(data.chapters.map((c) => c.length))) fail(`${entry.file} chapter counts differ from the index`);
-  chapters += data.chapters.length;
-  data.chapters.forEach((ch, ci) => {
-    verses += ch.length;
-    ch.forEach((v, vi) => {
-      const where = `${entry.name} ${ci + 1}:${vi + 1}`;
-      if (typeof v !== 'string' || v.length === 0) fail(`${where} is empty`);
-      else {
-        if (v !== v.trim()) fail(`${where} has outer spaces`);
-        if (/[<>{}]/.test(v)) fail(`${where} has markup`);
-        if (/\d{3,}/.test(v) || /[GH]\d+/.test(v)) fail(`${where} looks like a Strong's number`);
-      }
+function check(ver, want) {
+  const DIR = path.join(HERE, ver);
+  const index = JSON.parse(readFileSync(path.join(DIR, 'index.json'), 'utf8'));
+  if (index.length !== 66) fail(`${ver}: index has ${index.length} books, expected 66`);
+  let chapters = 0, verses = 0, empty = 0, bytes = 0;
+  const books = {};
+  for (const entry of index) {
+    const file = path.join(DIR, entry.file);
+    const raw = readFileSync(file, 'utf8');
+    bytes += statSync(file).size;
+    if (raw.includes('\r')) fail(`${ver}/${entry.file} has a CR`);
+    if (!raw.endsWith('\n') || raw.indexOf('\n') !== raw.length - 1) fail(`${ver}/${entry.file} should be one line ending in LF`);
+    const data = JSON.parse(raw);
+    books[entry.name] = data.chapters;
+    if (data.book !== entry.name) fail(`${ver}/${entry.file} book name ${data.book} != ${entry.name}`);
+    if (entry.file !== `${String(entry.n).padStart(2, '0')}-${entry.slug}.json`) fail(`${ver}/${entry.file} is not named for entry ${entry.n}`);
+    if (JSON.stringify(entry.chapters) !== JSON.stringify(data.chapters.map((c) => c.length))) fail(`${ver}/${entry.file} chapter counts differ from the index`);
+    chapters += data.chapters.length;
+    data.chapters.forEach((ch, ci) => {
+      verses += ch.length;
+      ch.forEach((v, vi) => {
+        const where = `${ver} ${entry.name} ${ci + 1}:${vi + 1}`;
+        if (typeof v !== 'string') fail(`${where} is not text`);
+        else if (v.length === 0) empty += 1;
+        else {
+          if (v !== v.trim()) fail(`${where} has outer spaces`);
+          if (/[<>{}[\]]/.test(v)) fail(`${where} has markup`);
+          // The KJV has no figures (old pages read bare numbers as verse numbers); the modern
+          // versions write numerals ("130 years"), so only a Strong's tag counts there.
+          if (ver === 'kjv' ? /\d{3,}|[GH]\d+/.test(v) : /\b[GH]\d{2,}\b/.test(v)) fail(`${where} looks like a Strong's number`);
+        }
+      });
     });
-  });
+  }
+  const files = readdirSync(DIR);
+  if (files.length !== 67) fail(`${ver} folder has ${files.length} files, expected 67`);
+  if (chapters !== 1189) fail(`${ver}: ${chapters} chapters, expected 1189`);
+  if (verses !== want.entries) fail(`${ver}: ${verses} verse slots, expected ${want.entries}`);
+  if (empty !== want.empty) fail(`${ver}: ${empty} empty verses, expected ${want.empty}`);
+  if (!/God so loved the world/.test(books.John[2][15])) fail(`${ver}: John 3:16 is wrong`);
+  if (!/^Jesus wept\.?$/.test(books.John[10][34])) fail(`${ver}: John 11:35 is wrong: ${books.John[10][34]}`);
+  console.log(`${ver}: books ${index.length}, chapters ${chapters}, verse slots ${verses}, empty ${empty}, ${bytes} bytes`);
+  return books;
 }
 
-// The folder holds the 66 books and the index, nothing else.
-const files = readdirSync(DIR);
-if (files.length !== 67) fail(`kjv folder has ${files.length} files, expected 67`);
-
-if (chapters !== 1189) fail(`${chapters} chapters, expected 1189`);
-if (verses !== 31102) fail(`${verses} verses, expected 31102`);
+const books = check('kjv', VERSIONS.kjv);
+for (const ver of ['bsb', 'web', 'asv']) check(ver, VERSIONS[ver]);
 
 const same = (got, want, what) => { if (got !== want) fail(`${what}: got ${JSON.stringify(got)}`); };
 same(books.Genesis[0][0], 'In the beginning God created the heaven and the earth.', 'Genesis 1:1');
@@ -66,8 +80,7 @@ same(rev.length, 22, 'Revelation chapter count');
 same(last.length, 21, 'Revelation 22 verse count');
 same(books['3 John'][0].length, 14, '3 John verse count');
 
-console.log(`books ${index.length}, chapters ${chapters}, verses ${verses}`);
-console.log(`total bytes ${bytes}, largest ${biggest.file} (${biggest.size} bytes)`);
+
 if (problems.length) {
   console.error(problems.slice(0, 40).join('\n'));
   console.error(`${problems.length} problem(s)`);
