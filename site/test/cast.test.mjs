@@ -404,8 +404,8 @@ test('the code and QR stay hidden until a click, the tray or Display code asks',
   assert.match(screenPage, /<section class="layer card code-hidden" id="card">/);
   assert.match(screenPage, /\.card\.code-hidden \.code, \.card\.code-hidden \.qr \{ display: none !important; \}/);
   // The house slide (owner 2026-11-11) replaced the "Click this screen to show the code" card:
-  // the hint is its foot line now; every way of asking for the code is as it was.
-  assert.match(screenPage, /<p class="house-hint">Click for the Cast code<\/p>/);
+  // since 2026-11-29 the house slide is the logo alone (no hint line); every way of asking for the
+  // code (a click or key on the TV, the tray, a presenter) is as it was.
   assert.ok(!/Click this screen to show the code/.test(screenPage));
   assert.match(screen, /document\.addEventListener\('pointerdown', \(\) => \{ if \(layer\.hidden\) reveal\(\); \}\);/);
   assert.match(screen, /const asked = Number\(r\.body\.revealAt\) \|\| 0;/);
@@ -413,11 +413,12 @@ test('the code and QR stay hidden until a click, the tray or Display code asks',
 });
 
 // Owner 2026-11-11: "All of those sound fantastic. Let's build them" (the house slide).
-test('the house slide: the church logo on cream, one optional line from the desk, shown while the code is hidden', () => {
+test('the house slide: the white church logo alone on black, one optional line from the desk, shown while the code is hidden', () => {
   // The TV: a cream layer with the church's own logo, the line (hidden while empty) and the hint.
   assert.match(screenPage, /<section class="layer house is-away" id="house">/);
-  assert.match(screenPage, /\.house \{ background: var\(--cream\); color: var\(--charcoal\);/);
-  assert.match(screenPage, /<img class="house-logo" src="\.\.\/church\/kvbc-logo\.png" alt="Kennebec Valley Baptist Church"/);
+  assert.match(screenPage, /\.house \{ background: #000; color: var\(--cream\);/);
+  assert.match(screenPage, /<img class="house-logo" src="\.\.\/church\/kvbc-logo-white\.png" alt="Kennebec Valley Baptist Church"/);
+  assert.doesNotMatch(screenPage, /class="house-hint"/, 'just the logo (owner 2026-11-29): no hint on the TV');
   assert.match(screenPage, /<p class="house-line" id="house-line" hidden><\/p>/);
   // Up exactly while the code is hidden; never over a calm note or in configure mode.
   assert.match(screen, /const on = !CONFIGURE && !calmNote && \$\('card'\)\.classList\.contains\('code-hidden'\);/);

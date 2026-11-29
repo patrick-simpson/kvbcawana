@@ -40,7 +40,9 @@
      With nothing up and the code not asked for, the TV shows the church's logo on its cream,
      ONE optional line set at the lobby computer's desk, and a quiet hint at the foot. It
      lies over the code screen and steps away (opacity) when the code is asked for. */
-  .house { background: var(--cream); color: var(--charcoal); display: grid; grid-template-rows: 1fr auto; justify-items: center; padding: 6.2vh 7vw 5.4vh; cursor: pointer; transition: opacity var(--t-slow) var(--ease-in-out); }
+  /* Black, the white logo alone (owner 2026-11-29: "the church logo when nothing is displaying
+     should be on a black backdrop so that it's just the logo showing up"). */
+  .house { background: #000; color: var(--cream); display: grid; grid-template-rows: 1fr auto; justify-items: center; padding: 6.2vh 7vw 5.4vh; cursor: pointer; transition: opacity var(--t-slow) var(--ease-in-out); }
   .house.is-away { opacity: 0; pointer-events: none; }
   .house-mid { align-self: center; display: grid; justify-items: center; text-align: center; }
   .house-logo { display: block; width: calc(58 * var(--u)); height: auto; }
@@ -163,10 +165,9 @@
   <!-- Waiting, the code not asked for: the house slide (the logo, one optional line) -->
   <section class="layer house is-away" id="house">
     <div class="house-mid">
-      <img class="house-logo" src="../church/kvbc-logo.png" alt="Kennebec Valley Baptist Church" width="1302" height="277">
+      <img class="house-logo" src="../church/kvbc-logo-white.png" alt="Kennebec Valley Baptist Church" width="1302" height="277">
       <p class="house-line" id="house-line" hidden></p>
     </div>
-    <p class="house-hint">Click for the Cast code</p>
   </section>
   <!-- Something a presenter put up -->
   <section class="layer" id="show" hidden></section>
