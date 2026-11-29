@@ -17,7 +17,7 @@ import {
   codeFromHash, facebookPress, resultPress, CAST_HOME, presenterUrl, addressWords, passFromHash, passUrl, passWords,
   containRect, createPointerThrottle, pointIn, notesView, openNotes,
   clockPress, clockWords, createSkew, minSec, timerLeft, timerPress,
-  entryWords, lineupAdd, lineupEntryFrom, lineupMove, lineupRemove, lineupSplit, lineupView, rangeWords, splitPoint,
+  entryWords, lineupEntryFrom, rangeWords, splitPoint,
   scripturePagesWords, scriptureItem,
   CAST_IDLE_OFF_MS, TV_POLL_IDLE_MS, TV_POLL_IN_USE_MS, castInUse, tvPollMs,
   monitorName, monitorsView,
@@ -537,86 +537,32 @@ test('a countdown and the clock: on the TV, in the words, and as choices on both
 });
 
 // Owner 2026-11-11: "Load several things before the event (a video, the slides, a picture)
-// and tap through them in order" (the line-up).
-test('the line-up: an item press becomes an entry; add, move and remove make the new list', () => {
+// and tap through them in order" (the line-up; since KVBC Awana 12 the plan, with sections:
+// its helpers and pages are tested in castPlan.test.mjs).
+test('an item press becomes a plan entry; a countdown loads without its end', () => {
   const made = lineupEntryFrom(textPress({ text: 'Welcome' }, R), R);
   assert.ok(made.ok);
   assert.equal(made.entry.id, made.entry.item.id);
   assert.equal(made.entry.item.kind, 'text');
   assert.ok(!lineupEntryFrom({ ok: false, error: 'Type something to show first.' }, R).ok);
   assert.equal(lineupEntryFrom({ ok: false, error: 'Type something to show first.' }, R).error, 'Type something to show first.');
-  // A countdown loads without an end: the Worker sets it when it goes up.
   const t = lineupEntryFrom(timerPress({ minutes: '5', seconds: '0' }, R), R);
   assert.deepEqual(Object.keys(t.entry.item).sort(), ['id', 'kind', 'seconds', 'title']);
-  const e = (id) => ({ id, item: { id, kind: 'text', title: id, text: id, look: 'page' } });
-  const list = [e('baaaaaaa1'), e('baaaaaaa2'), e('baaaaaaa3')];
-  assert.deepEqual(lineupMove(list, 'baaaaaaa3', -1).map((x) => x.id), ['baaaaaaa1', 'baaaaaaa3', 'baaaaaaa2']);
-  assert.deepEqual(lineupMove(list, 'baaaaaaa1', -1), list, 'the first cannot move up');
-  assert.deepEqual(lineupMove(list, 'baaaaaaa3', 1), list, 'the last cannot move down');
-  assert.deepEqual(lineupRemove(list, 'baaaaaaa2').map((x) => x.id), ['baaaaaaa1', 'baaaaaaa3']);
-  assert.deepEqual(lineupAdd(list, e('baaaaaaa4'), R).entries.map((x) => x.id), ['baaaaaaa1', 'baaaaaaa2', 'baaaaaaa3', 'baaaaaaa4']);
-  const full = Array.from({ length: R.CAST_LINEUP_MAX }, (_, i) => e(`bfull${String(i).padStart(4, '0')}`));
-  assert.match(lineupAdd(full, e('baaaaaaa4'), R).error, /12 things at most/);
-});
-
-test('the line-up as the pages draw it: on the TV, shown last, up next, and the Next button', () => {
-  const lineup = R.sanitizeLineup({
-    rev: 3,
-    entries: [
-      { id: 'bentryone1', item: { id: 'bentryone1', kind: 'video', youtube: 'dQw4w9WgXcQ', title: 'Welcome video' } },
-      { id: 'bentrytwo2', item: { id: 'bentrytwo2', kind: 'pdf', file: 'fabcdefghijkl', type: 'application/pdf', title: 'Sermon slides' } },
-      { id: 'bentry0003', item: { id: 'bentry0003', kind: 'timer', seconds: 300, title: 'Starting in' } },
-    ],
-    on: 'bentryone1',
-    button: 'bstagebtn01',
-  });
-  const up = { show: { button: { id: 'bstagebtn01', kind: 'video' }, at: 1, page: 1 } };
-  const v = lineupView(lineup, up);
-  assert.deepEqual(v.rows.map((r) => [r.n, r.kind, r.title, r.state]), [
-    [1, 'YouTube', 'Welcome video', 'on'],
-    [2, 'Slides', 'Sermon slides', 'next'],
-    [3, 'Countdown', '5:00 · Starting in', ''],
-  ]);
-  assert.equal(v.nextWords, 'Next: Sermon slides');
-  assert.equal(v.nextSub, '2 of 3 · Slides');
-  // Something else went up since: the entry is "shown last"; Next still goes on from it.
-  assert.equal(lineupView(lineup, { show: null }).rows[0].state, 'last');
-  assert.equal(lineupView({ ...lineup, on: null, button: null }, { show: null }).next.n, 1);
-  const done = lineupView({ ...lineup, on: 'bentry0003' }, { show: null });
-  assert.equal(done.next, null);
-  assert.equal(done.nextWords, 'End of the line-up');
-  assert.equal(lineupView(R.sanitizeLineup(null), { show: null }).nextWords, 'The line-up is empty');
   assert.deepEqual(entryWords({ kind: 'clock', title: '' }), { kind: 'Clock', title: 'The time and the date' });
 });
 
-test('the line-up on both control pages: Add to line-up beside every send but a shared screen, the list, and Next', () => {
+test('the plan on both control pages: always on the desk\'s rail (no page of its own), on the phone under the TV', () => {
   const deskPage = read('cast', 'desk', 'index.html');
-  for (const src of [page, deskPage]) {
-    for (const id of ['lineup-list', 'lineup-empty', 'lineup-count', 'lineup-note', 'lineup-next', 'lineup-next-box', 'lineup-next-words', 'lineup-next-sub', 'pic-input-lineup', 'clip-input-lineup', 'pdf-input-lineup', 'pdf-copy-lineup']) assert.match(src, new RegExp(`id="${id}"`), id);
-    assert.deepEqual([...src.matchAll(/data-lineup="([a-z]+)"/g)].map((m) => m[1]).sort(), ['clock', 'fb', 'scripture', 'text', 'timer', 'video']);
-    for (const id of ['pic-input-lineup', 'clip-input-lineup', 'pdf-input-lineup']) assert.match(src, new RegExp(`id="${id}" data-dest="lineup"`));
-  }
-  // A shared screen only exists live: no line-up there.
-  assert.ok(!/data-lineup|-lineup"/.test(page.slice(page.indexOf('id="p-screen"'), page.indexOf('id="li-noshare"'))));
-  // One copy of the wiring; the list rides the state already read (no request of its own).
-  assert.match(controls, /lineup: R\.sanitizeLineup\(r\.body\.lineup\)/);
-  assert.match(controls, /request\('\/v1\/cast\/lineup', \{ method: 'PUT', body: \{ baseRev: lineup\.rev, entries: out\.entries \} \}\)/);
-  assert.match(controls, /request\('\/v1\/cast\/lineup\/show', \{ method: 'POST', body \}\)/);
-  assert.match(controls, /\$\('lineup-next'\)\.addEventListener\('click', \(\) => showFromLineup\(\{ next: true \}/);
-  // A file chosen for the line-up is added, never put up.
-  assert.match(controls, /if \(forLineup\) \{\n\s+setText\(note, ''\);\n\s+await addToLineup\(/);
-  assert.match(controls, /if \(dest === 'lineup'\) \{\n\s+setText\(\$\('pdf-note'\), ''\);\n\s+slidesSet\(\{ phase: 'tv' \}\);\n\s+addToLineup\(/);
-  assert.ok(!/setInterval|setTimeout\(poll/.test(controls.slice(controls.indexOf('/* ── The line-up ── */'), controls.indexOf('  /** The choices list'))), 'no timer of its own');
-  // The desk (the new layout, owner 2026-11-29): the line-up is always on the rail, not a page of its own.
   const rail = deskPage.slice(deskPage.indexOf('<aside class="rail">'), deskPage.indexOf('</aside>', deskPage.indexOf('<aside class="rail">')));
-  for (const id of ['lineup-list', 'lineup-empty', 'lineup-next']) assert.match(rail, new RegExp(`id="${id}"`), id);
-  assert.doesNotMatch(deskPage, /aria-controls="p-lineup"/);
+  for (const id of ['plan-list', 'plan-empty', 'plan-next']) assert.match(rail, new RegExp(`id="${id}"`), id);
+  assert.doesNotMatch(deskPage, /aria-controls="p-lineup"|aria-controls="p-plan"/);
+  assert.match(controls, /if \(dest === 'plan'\) \{\n\s+setText\(\$\('pdf-note'\), ''\);\n\s+slidesSet\(\{ phase: 'tv' \}\);/);
 });
 
 // Owner 2026-11-29: "a PowerPoint/PDF deck should work with the line-up the way a video or a
 // verse does: split into ranges that can be reordered around other items, and a deck item
 // that can be expanded to jump to a slide".
-test('slide ranges: the words, the preview\'s view, and splitting an entry in two', () => {
+test('slide ranges: the words, the preview\'s view, and where a split may go', () => {
   const deck = (extra = {}) => ({ id: 'bentrytwo2', kind: 'pdf', file: 'fabcdefghijkl', type: 'application/pdf', title: 'Store Night', ...extra });
   assert.equal(rangeWords(deck()), '');
   assert.equal(rangeWords(deck({ to: 5 })), 'slides 1-5');
@@ -636,39 +582,19 @@ test('slide ranges: the words, the preview\'s view, and splitting an entry in tw
   assert.equal(slideView(7, 0, { from: 6 }).label, 'Slide 7 (from slide 6)');
   assert.equal(slideView(7, 0, { from: 6 }).last, false);
   assert.equal(slideView(5, 0, { to: 5 }).last, true, 'the end of a range is known before the deck is');
-  // Where a split may go: inside the range, at least one slide each side.
   assert.deepEqual(splitPoint(deck({ to: 5 }), '3'), { ok: true, n: 3 });
   assert.equal(splitPoint(deck({ to: 5 }), 5).ok, false);
   assert.match(splitPoint(deck({ from: 6, to: 9 }), 5).error, /from 6 to 8/);
   assert.equal(splitPoint(deck({ from: 4, to: 4 }), 4).error, 'One slide cannot be split.');
   assert.equal(splitPoint(deck(), 'two').error, 'Type the number of a slide.');
-  // The deck's length unknown: any slide from its start; known: held to it.
   assert.deepEqual(splitPoint(deck({ from: 6 }), 40), { ok: true, n: 40 });
   assert.equal(splitPoint(deck(), 8, 8).ok, false);
   assert.deepEqual(splitPoint(deck(), 7, 8), { ok: true, n: 7 });
-  const text = (id) => ({ id, item: { id, kind: 'text', title: id, text: id, look: 'page' } });
-  const list = [text('baaaaaaa1'), { id: 'bentrytwo2', item: deck() }, text('baaaaaaa3')];
-  const out = lineupSplit(list, 'bentrytwo2', 5, R);
-  assert.ok(out.ok);
-  assert.deepEqual(out.entries.map((e) => e.id).slice(0, 2), ['baaaaaaa1', 'bentrytwo2']);
-  assert.equal(out.entries[3].id, 'baaaaaaa3');
-  const [a, b] = [out.entries[1], out.entries[2]];
-  assert.deepEqual([a.item.from, a.item.to, b.item.from, b.item.to], [undefined, 5, 6, undefined]);
-  assert.match(b.id, /^b[a-z0-9]{10}$/, 'a new id, made as an added entry\'s is');
-  assert.equal(b.item.id, b.id);
-  assert.equal(b.item.file, a.item.file);
-  assert.equal(R.cleanLineupEntries(out.entries).problem, '');
-  // Splitting the second part again keeps its end; a full line-up has no room for a second part.
-  const again = lineupSplit(out.entries, b.id, 7, R);
-  assert.deepEqual(again.entries.slice(2, 4).map((e) => [e.item.from, e.item.to]), [[6, 7], [8, undefined]]);
-  assert.match(lineupSplit(Array.from({ length: R.CAST_LINEUP_MAX - 1 }, (_, i) => text(`bfull${String(i).padStart(4, '0')}`)).concat({ id: 'bentrytwo2', item: deck() }), 'bentrytwo2', 3, R).error, /12 things at most/);
-  assert.equal(lineupSplit(list, 'baaaaaaa1', 3, R).ok, false, 'only slides split');
-  // Slides rows are marked for their two extra buttons.
-  assert.deepEqual(lineupView(R.sanitizeLineup({ entries: out.entries }), { show: null }).rows.map((r) => r.slides), [false, true, true, false]);
 });
 
 test('slide ranges on the pages: the TV, the previews, Split and the open strip', () => {
   const deskPage = read('cast', 'desk', 'index.html');
+  const planJs = read('cast', 'plan.js');
   // The TV draws only the range's slides; the Worker opens it at its first.
   assert.match(screen, /R\.slideBounds\(stage && stage\.show \? stage\.show\.button : null, pdf\.pages\)/);
   // The previews keep to the range: the strip, Back/Next and the end words.
@@ -676,26 +602,23 @@ test('slide ranges on the pages: the TV, the previews, Split and the open strip'
   assert.match(previewJs, /slideView\(shownPage\(\), pages\(\), range\)/);
   assert.match(previewJs, /'End of these slides' : 'End of the slides'/);
   for (const src of [page, deskPage]) assert.match(src, /class="slide-endword">End of the slides</);
-  // ONE copy of pdf.js loading and painting: the line-up's strip uses the preview's.
+  // ONE copy of pdf.js loading and painting: the plan's strip uses the preview's.
   assert.match(previewJs, /export async function openPdfData/);
   assert.match(previewJs, /export function fillSlideStrip/);
-  assert.match(controls, /import \{ attachPointer, createPreview, fillSlideStrip, openPdfData \} from '\.\/preview\.js';/);
-  assert.equal((controls.match(/getDocument\(/g) || []).length, 0, 'no second pdf.js loader in controls.js');
+  assert.match(planJs, /import \{ fillSlideStrip, openPdfData \} from '\.\/preview\.js';/);
+  for (const js of [controls, planJs]) assert.equal((js.match(/getDocument\(/g) || []).length, 0, 'no second pdf.js loader');
   // The strip's deck comes through this page's own credential (fetchPdf), and a click puts
   // the entry up at that slide: one request, no timer.
-  assert.match(controls, /fetchPdf\(file\)\.then\(\(data\) => \(data \? openPdfData\(data\) : null\)\)/);
-  assert.match(controls, /onPick: \(n\) => showFromLineup\(\{ id: entry\.id, page: n \}/);
+  assert.match(planJs, /ctx\.fetchPdf\(file\)\.then\(\(data\) => \(data \? openPdfData\(data\) : null\)\)/);
+  assert.match(planJs, /onPick: \(n\) => show\(\{ id: entry\.id, page: n \}/);
   // Split asks in the row, never with a browser prompt; it goes through the one edit.
-  assert.doesNotMatch(controls, /\bprompt\(/);
-  assert.match(controls, /editLineup\(\(entries\) => lineupSplit\(entries, entry\.id, point\.n, R, /);
-  assert.match(controls, /luButton\('split', row, 'Split these slides', 'split'\)/);
-  assert.match(controls, /luButton\('slides', row, open \? 'Hide slides' : 'Show slides', 'slides'\)/);
-  const lu = controls.slice(controls.indexOf('/* ── The line-up ── */'), controls.indexOf('  /** The choices list'));
-  assert.ok(!/setInterval|setTimeout/.test(lu), 'no timer in the line-up');
-  assert.ok(!/innerHTML/.test(lu));
+  assert.doesNotMatch(planJs, /\bprompt\(|\bconfirm\(/);
+  assert.match(planJs, /edit\(\(sections\) => planSplit\(sections, entry\.id, point\.n, R, /);
+  assert.match(planJs, /button\('split', row, 'Split these slides', 'split'\)/);
+  assert.match(planJs, /button\('slides', row, open \? 'Hide slides' : 'Show slides', 'slides'\)/);
   // Both pages style the new pieces; the desk never uses data-key (its key hints) for them.
-  for (const src of [page, deskPage]) for (const cls of ['.lu-extra', '.lu-split', '.lu-strip']) assert.ok(src.includes(cls), cls);
-  assert.doesNotMatch(lu, /dataset\.key\b/);
+  for (const src of [page, deskPage]) for (const cls of ['.pl-extra', '.pl-split', '.pl-strip']) assert.ok(src.includes(cls), cls);
+  assert.doesNotMatch(planJs, /dataset\.key\b/);
 });
 
 // Scripture by reference: the free versions the Cast site serves itself, the ESV through the Worker.
@@ -1024,7 +947,7 @@ test('the desk page: every control the presenter has but the screen share, in th
 });
 
 // Owner 2026-11-29: "I want the new layout" (mock-ups emailed that day).
-test('the desk\'s layout: commands above the TV, the line-up and presenter on a rail, sources in a drawer', () => {
+test('the desk\'s layout: commands above the TV, the plan and presenter on a rail, sources in a drawer', () => {
   const deskPage = read('cast', 'desk', 'index.html');
   const desk = read('cast', 'desk', 'desk.js');
   // Five sources, then the two settings; the shortcuts button under them.
@@ -1038,9 +961,9 @@ test('the desk\'s layout: commands above the TV, the line-up and presenter on a 
   // The commands bar: Black, Take it down and Next, always in the same places, each with its key.
   assert.match(deskPage, /data-key="B" title="Black \(B\)" id="btn-black"/);
   assert.match(deskPage, /#btn-down::after \{ content: 'Del'; \}/);
-  assert.match(deskPage, /data-key="N" title="Next in line-up \(N\)" id="cmd-next" disabled/);
+  assert.match(deskPage, /data-key="N" title="Next in the plan \(N\)" id="cmd-next" disabled/);
   assert.match(deskPage, /\.cmds #btn-down\[hidden\] \{ display: inline-flex !important;/, 'Take it down keeps its place with nothing up');
-  // Show on TV, with Add to line-up in its menu (one data-lineup each, as before).
+  // Show on TV, with Add to the plan in its menu (one data-plan each).
   assert.equal((deskPage.match(/class="split"/g) || []).length, 10);
   assert.equal((deskPage.match(/>Show on TV</g) || []).length, 9);
   assert.doesNotMatch(deskPage, /Play on the TV|Show on the TV<|Start on the TV|Get it</);
@@ -1055,8 +978,8 @@ test('the desk\'s layout: commands above the TV, the line-up and presenter on a 
   assert.match(desk, /e\.key === 'b' \|\| e\.key === 'B' \|\| e\.key === '\.'/);
   assert.match(desk, /!e\.repeat && e\.key === 'Delete'/);
   assert.match(desk, /if \(e\.key === 'Escape'\) \{\n    if \(closeMenus\(\) \|\| \(!\$\('keys-tip'\)\.hidden && toggleTip\(false\)\) \|\| closeDrawer\(\)\) e\.preventDefault\(\);\n    return;/);
-  // On the last slide or page, forward carries on into the line-up (owner 2026-11-29), only once Next is disabled.
-  assert.match(desk, /if \(dir > 0 && btn\.disabled && !btn\.closest\('\[hidden\]'\)\) return hit\(\$\('lineup-next'\)\);/);
+  // On the last slide or page, forward carries on into the plan (owner 2026-11-29), only once Next is disabled.
+  assert.match(desk, /if \(dir > 0 && btn\.disabled && !btn\.closest\('\[hidden\]'\)\) return hit\(\$\('plan-next'\)\);/);
   // The keys press the page's own buttons: no request of its own, nothing new in the shared controls.
   const keys = desk.slice(desk.indexOf('function onKey(e)'), desk.indexOf('/** The commands bar'));
   assert.ok(!/request\(|fetch\(|press\(/.test(keys), 'the keys only click the page\'s buttons');
@@ -1259,9 +1182,9 @@ test('slides progress: every step named, a bar that only moves forward, and plai
   const here = slidesProgress({ flow: 'here', phase: 'make', seconds: 2 });
   assert.equal(ids(here), 'prepare:done make:active send:todo tv:todo');
   assert.equal(here.steps[1].label, 'Making the slides with PowerPoint on this computer');
-  // A PDF: sent, then on the TV; the line-up says so.
+  // A PDF: sent, then on the TV; the plan says so.
   assert.equal(ids(slidesProgress({ flow: 'pdf', phase: 'send', sent: 0.2 })), 'send:active tv:todo');
-  assert.equal(slidesProgress({ flow: 'pdf', phase: 'tv', dest: 'lineup' }).steps[1].label, 'Adding them to the line-up');
+  assert.equal(slidesProgress({ flow: 'pdf', phase: 'tv', dest: 'plan' }).steps[1].label, 'Adding them to the plan');
   // Done and failed: the words say it, in colour.
   const done = slidesProgress({ flow: 'cloud', phase: 'done' });
   assert.equal(done.tone, 'ok');

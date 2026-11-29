@@ -35,20 +35,13 @@
 //   left under "On the TV now" ticks HERE, from the `endsAt` the state already carries and
 //   this device's clock corrected by the Worker's (`serverNow`, logic.js createSkew): a
 //   local half-second redraw, never a request.
-// - The line-up (owner 2026-11-11: "Load several things before the event (a video, the
-//   slides, a picture) and tap through them in order"): every source but a shared screen
-//   has "Add to line-up" beside its own send. The list is the room's (the Worker keeps it,
-//   PUT /v1/cast/lineup with the rev it was read at; a 409 hands back the list as it is and
-//   the change is made again on it, once); it rides the state already read every 2 s, so
-//   the phone and the desk see each other's edits with no request of their own. "Next in
-//   line-up" puts the next entry up as an ordinary item press (POST /v1/cast/lineup/show).
-//   A file chosen for the line-up is uploaded and added, never put on the TV.
-//   Slides in the line-up (owner 2026-11-29: "a PowerPoint/PDF deck should work with the
-//   line-up the way a video or a verse does"): a slides row can be Split after a slide (a
-//   small number field in the row, never a browser prompt; two entries, the same deck,
-//   through the same edit), and opened ("Show slides") to a strip of its own slides drawn
-//   by the preview's pdf.js; clicking one puts that entry up AT that slide (lineup/show
-//   {id, page}). One row open at a time; one request per click, no timer.
+// - The plan (KVBC Awana 12, owner 2026-11-29: the line-up became the evening's plan, "a
+//   plan with sections", every slide its own item; plan.js): every source but a shared
+//   screen has "Add to the plan" beside its own send (into the last section, or the one
+//   picked in a small menu). The plan is the room's (PUT /v1/cast/plan with the rev it was
+//   read at); it rides the state already read every 2 s. "Next in the plan" puts the next
+//   entry up, through every section (POST /v1/cast/plan/show). A file chosen for the plan is
+//   uploaded and added, never put on the TV.
 // - Scripture by reference: a reference ("John 3:16", "John 3:16, 18", "Romans 3:23; 6:23",
 //   "John 3:16-4:2") in a version (owner 2026-11-29: KJV, the default, or the ESV) is looked
 //   up by bible/lookup.js: the King James book files from this site only (bible/kjv/), the
@@ -78,7 +71,6 @@ import {
   CONVERT_GIVE_UP_MS, CONVERT_POLL_MS, SLIDES_ACCEPT, convertWords, slidesChoice,
   clock, facebookPress, resultPress, volumeWords,
   clockPress, createSkew, timerPress,
-  entryWords, lineupAdd, lineupEntryFrom, lineupMove, lineupRemove, lineupSplit, lineupView, rangeWords, splitPoint,
   scripturePagesWords, scriptureItem,
   containRect, notesView, openNotes,
   LOCAL_FALLBACK_WORDS, localPdfBytes, localPdfName,
@@ -86,7 +78,8 @@ import {
 } from './logic.js';
 import { createLookup } from './bible/lookup.js';
 import { attachAutocomplete } from './bible/autocomplete.js';
-import { attachPointer, createPreview, fillSlideStrip, openPdfData } from './preview.js';
+import { attachPointer, createPreview } from './preview.js';
+import { createPlan } from './plan.js';
 
 export const $ = (id) => /** @type {any} */ (document.getElementById(id));
 /** Play an element's ease-in again (the page's motion; nothing under "reduce motion"). */
@@ -104,21 +97,15 @@ export const setText = (el, text) => {
  *   path: (p: string) => string, headers: () => Record<string, string>, live: () => boolean,
  *   refused: (words: string) => void, onState?: (body: any) => void, nav?: boolean,
  *   localConvert?: (file: File) => Promise<any>,
- * }} conn
+ *   planRich?: boolean, planThumb?: (entry: { id: string, item: any }) => Element | null,
+ * }} conn  planRich = the desk's plan (drag, thumbnails, section menus); planThumb = a row's picture
  */
 export function createControls(conn) {
   const TUNING = Object.assign({ pollMs: 2000, idleMs: 30 * 60 * 1000, timeoutMs: 12000, failuresBeforeWarning: 2 }, conn.tuning || {});
   const base = conn.base;
   // "Tap" on a phone, "Click" at the desk's mouse.
   const VERB = conn.verb || 'Tap';
-  let state = null; // { stage, now, screenOnline, lineup }
-  let lineupKey = ''; // what the drawn line-up list shows
-  /** The row whose Split field is open: { id, el } (the field is kept across redraws). */
-  let luSplit = null;
-  /** The slides row that is open: { id, key, el, fill } (one at a time). */
-  let luOpen = null;
-  /** The deck the open row's strip is drawn from: { file, promise, pages } (one kept). */
-  let luDoc = null;
+  let state = null; // { stage, now, screenOnline, plan }
   let failures = 0;
   let pollTimer = 0;
   let lastTouch = Date.now();
@@ -126,6 +113,8 @@ export function createControls(conn) {
   let shareId = ''; // the stage button id of this page's share
   let shareStream = null;
   let pdfFile = null; // { file, title } the last PDF sent
+  /** The plan section a slides job for the plan goes into (chosen before it starts; undefined = the last). @type {string | undefined} */
+  let pdfSection;
   let converting = ''; // the id of the PowerPoint being made into slides
   let clipFile = null; // { file, title } the last video sent
   let preview = null;
@@ -181,7 +170,7 @@ export function createControls(conn) {
     if (r.ok && r.body) {
       failures = 0;
       skew.add(sentAt, Date.now(), r.body.serverNow);
-      state = { stage: R.sanitizeStage(r.body.stage), now: R.sanitizeClassroomNow(r.body.now), screenOnline: r.body.screenOnline === true, lineup: R.sanitizeLineup(r.body.lineup) };
+      state = { stage: R.sanitizeStage(r.body.stage), now: R.sanitizeClassroomNow(r.body.now), screenOnline: r.body.screenOnline === true, plan: planUi.fromRead(r.body.plan !== undefined ? r.body.plan : R.planFromLineup(r.body.lineup), state && state.plan) };
       if (conn.onState) conn.onState(r.body);
       // Someone else put something up over this page's share: stop sending the picture.
       if (shareId && !(state.stage.show && state.stage.show.button.id === shareId)) endShareHere('Your screen was replaced by something else on the TV.');
@@ -199,7 +188,7 @@ export function createControls(conn) {
     const offline = failures >= TUNING.failuresBeforeWarning;
     const w = offline
       ? { main: 'Not reaching the TV right now.', sub: navigator.onLine === false ? 'This device is offline.' : 'Trying again…', online: false }
-      : tvWords(state, { short: conn.nav === true, at: Date.now() + skew.offset() });
+      : tvWords(state, { short: conn.nav === true, at: Date.now() + skew.offset(), plan: state.plan });
     // A countdown up: its time left is redrawn here twice a second (no request), until it is down.
     const counting = Boolean(state.stage.show && state.stage.show.button.kind === 'timer');
     if (counting && !timerTick) timerTick = setInterval(render, 500);
@@ -239,7 +228,7 @@ export function createControls(conn) {
     if ($('vol-level')) setText($('vol-level'), volumeWords(video));
     $('btn-mute').dataset.op = video && video.muted ? 'unmute' : 'mute';
     for (const t of document.querySelectorAll('.thumb')) t.setAttribute('aria-pressed', String(Boolean(shown && shown.file && shown.file === t.dataset.file)));
-    renderLineup();
+    planUi.render();
   }
 
   /* ── Presses ── */
@@ -270,307 +259,17 @@ export function createControls(conn) {
     if (r.status === 429) setText($('press-note'), errorWords(r.status, r.body));
   }
 
-  /* ── The line-up ── */
+  /* ── The plan (plan.js; KVBC Awana 12: the line-up became "a plan with sections") ── */
 
-  const SVG_NS = 'http://www.w3.org/2000/svg';
-  const LU_ICONS = {
-    up: 'M5 12.5l5-5 5 5', down: 'M5 7.5l5 5 5-5', remove: 'M5.5 5.5l9 9M14.5 5.5l-9 9',
-    // Slides rows (owner 2026-11-29): a strip of slides, and a deck cut in two.
-    slides: 'M2.5 6h15v8h-15zM7.5 6v8M12.5 6v8', split: 'M10 3v14M6.5 7.5L4 10l2.5 2.5M13.5 7.5L16 10l-2.5 2.5',
-  };
+  const planUi = createPlan({
+    $, setText, conn, verb: VERB, request, touch, poll, errorWords, fetchPdf,
+    getState: () => state,
+    render: () => render(),
+  });
 
-  function luIcon(name) {
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 20 20');
-    svg.setAttribute('aria-hidden', 'true');
-    svg.setAttribute('focusable', 'false');
-    svg.setAttribute('class', 'lu-ic');
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', LU_ICONS[name]);
-    svg.append(path);
-    return svg;
-  }
-
-  function luButton(act, row, label, icon) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = icon ? 'quiet lu-icon' : 'quiet lu-show';
-    b.dataset.act = act;
-    b.dataset.id = row.id;
-    b.setAttribute('aria-label', `${label}: ${row.title}`);
-    if (icon) { b.append(luIcon(icon)); b.title = label; } else b.textContent = label;
-    return b;
-  }
-
-  const LU_TAGS = { on: 'On the TV', last: 'Shown last', next: 'Up next' };
-
-  /** The list and the Next button, redrawn only when what they say changed. */
-  function renderLineup() {
-    if (!state || !$('lineup-list')) return;
-    const view = lineupView(state.lineup, state.stage);
-    // A row whose entry is gone (removed here or elsewhere) closes its field and strip.
-    if (luSplit && !entryOf(luSplit.id)) luSplit = null;
-    if (luOpen && !entryOf(luOpen.id)) closeSlides();
-    const key = JSON.stringify([view, luSplit && luSplit.id, luOpen && luOpen.id]);
-    if (key === lineupKey) return;
-    lineupKey = key;
-    $('lineup-list').replaceChildren(...view.rows.map((row) => {
-      const li = document.createElement('li');
-      li.className = 'lu-row';
-      li.dataset.state = row.state;
-      const n = document.createElement('span');
-      n.className = 'lu-n';
-      n.textContent = String(row.n);
-      const words = document.createElement('div');
-      words.className = 'lu-words';
-      const kind = document.createElement('span');
-      kind.className = 'lu-kind';
-      kind.textContent = row.kind;
-      const title = document.createElement('b');
-      title.className = 'lu-title';
-      title.textContent = row.title;
-      words.append(kind, title);
-      if (row.state) {
-        const tag = document.createElement('span');
-        tag.className = 'lu-tag';
-        tag.textContent = LU_TAGS[row.state];
-        words.append(tag);
-      }
-      const acts = document.createElement('div');
-      acts.className = 'lu-acts';
-      const up = luButton('up', row, 'Move up', 'up');
-      up.disabled = row.first;
-      const down = luButton('down', row, 'Move down', 'down');
-      down.disabled = row.last;
-      acts.append(luButton('show', row, 'Show now'));
-      if (row.slides) acts.classList.add('lu-acts--slides');
-      // Slides (owner 2026-11-29): open the row to its slides, or split it in two.
-      if (row.slides) {
-        const open = Boolean(luOpen && luOpen.id === row.id);
-        const toggle = luButton('slides', row, open ? 'Hide slides' : 'Show slides', 'slides');
-        toggle.setAttribute('aria-expanded', String(open));
-        const split = luButton('split', row, 'Split these slides', 'split');
-        split.setAttribute('aria-expanded', String(Boolean(luSplit && luSplit.id === row.id)));
-        acts.append(toggle, split);
-      }
-      acts.append(up, down, luButton('remove', row, 'Remove', 'remove'));
-      li.append(n, words, acts);
-      const entry = entryOf(row.id);
-      if (entry && luSplit && luSplit.id === row.id) li.append(splitField(entry));
-      if (entry && luOpen && luOpen.id === row.id) li.append(slideStrip(entry));
-      li.classList.toggle('has-extra', li.childElementCount > 3);
-      return li;
-    }));
-    $('lineup-empty').hidden = view.count > 0;
-    $('lineup-list').hidden = view.count === 0;
-    setText($('lineup-count'), view.count ? `${view.count} of ${R.CAST_LINEUP_MAX}` : '');
-    setText($('lineup-next-words'), view.nextWords);
-    setText($('lineup-next-sub'), view.nextSub);
-    $('lineup-next').disabled = !view.next;
-    if ($('lineup-next-box')) $('lineup-next-box').hidden = view.count === 0;
-  }
-
-  /** The line-up entry with this id, as last read. @param {string} id */
-  function entryOf(id) {
-    return state ? state.lineup.entries.find((e) => e.id === id) || null : null;
-  }
-
-  /** Redraw the list now (a row opened or closed here; nothing changed at the Worker). */
-  function redrawLineup() {
-    lineupKey = '';
-    renderLineup();
-  }
-
-  /**
-   * The deck a slides entry is drawn from, opened once (fetched through this page's own
-   * credential, as the preview does) and kept while its row is the open one.
-   * @param {string} file
-   */
-  function deckDoc(file) {
-    if (luDoc && luDoc.file === file) return luDoc.promise;
-    if (luDoc) luDoc.promise.then((d) => { if (d) d.destroy(); });
-    const doc = { file, pages: 0, promise: fetchPdf(file).then((data) => (data ? openPdfData(data) : null)).catch(() => null) };
-    doc.promise.then((d) => { if (d) doc.pages = d.numPages; });
-    luDoc = doc;
-    return doc.promise;
-  }
-
-  /** The deck's slide count when this page has opened it, else 0 (unknown). @param {string} file */
-  function deckPages(file) {
-    return luDoc && luDoc.file === file ? luDoc.pages : 0;
-  }
-
-  function closeSlides() {
-    if (luOpen && luOpen.fill) luOpen.fill.stop();
-    luOpen = null;
-  }
-
-  /**
-   * The Split field in a slides row (owner 2026-11-29): "Split after slide [n]" with OK and
-   * Cancel, never a browser prompt. Kept across redraws so a half-typed number stays.
-   * @param {{ id: string, item: any }} entry
-   */
-  function splitField(entry) {
-    // (data-range, not data-key: the desk draws a key hint for anything with data-key.)
-    if (luSplit.el && luSplit.el.dataset.range === rangeKey(entry)) return luSplit.el;
-    const item = entry.item;
-    const pages = deckPages(item.file);
-    const lo = item.from || 1;
-    const end = item.to || pages;
-    const form = document.createElement('form');
-    form.className = 'lu-extra lu-split';
-    form.dataset.range = rangeKey(entry);
-    form.noValidate = true;
-    const label = document.createElement('label');
-    label.className = 'lu-split-label';
-    label.htmlFor = `lu-split-n-${entry.id}`;
-    label.textContent = 'Split after slide';
-    const input = document.createElement('input');
-    input.id = `lu-split-n-${entry.id}`;
-    input.type = 'number';
-    input.inputMode = 'numeric';
-    input.className = 'lu-split-n';
-    input.min = String(lo);
-    if (end) input.max = String(end - 1);
-    input.value = String(end && end - lo >= 2 ? Math.floor((lo + end - 1) / 2) : lo);
-    input.setAttribute('aria-describedby', `lu-split-help-${entry.id}`);
-    const ok = document.createElement('button');
-    ok.type = 'submit';
-    ok.className = 'primary lu-split-ok';
-    ok.textContent = 'OK';
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'quiet lu-split-cancel';
-    cancel.dataset.act = 'split-cancel';
-    cancel.dataset.id = entry.id;
-    cancel.textContent = 'Cancel';
-    const help = document.createElement('p');
-    help.className = 'lu-split-help';
-    help.id = `lu-split-help-${entry.id}`;
-    const range = end || item.from ? rangeWords({ from: lo, to: end || undefined }) : '';
-    help.textContent = range ? `${range.charAt(0).toUpperCase()}${range.slice(1)} become two parts in the line-up, side by side.` : 'The deck becomes two parts in the line-up, side by side.';
-    form.append(label, input, ok, cancel, help);
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const now = entryOf(entry.id);
-      if (!now) return;
-      const point = splitPoint(now.item, input.value, deckPages(now.item.file));
-      if (!point.ok) { setText($('lineup-note'), point.error); $('lineup-note').classList.add('bad'); input.focus(); return; }
-      luSplit = null;
-      editLineup((entries) => lineupSplit(entries, entry.id, point.n, R, deckPages(now.item.file)), `Split after slide ${point.n}.`).then(redrawLineup);
-    });
-    luSplit.el = form;
-    return form;
-  }
-
-  /** A slides entry's range as a key: a field or strip made for another range is made again. */
-  function rangeKey(entry) {
-    return `${entry.id}:${entry.item.file}:${entry.item.from || ''}-${entry.item.to || ''}`;
-  }
-
-  /**
-   * An open slides row's strip (owner 2026-11-29: "a deck item that can be expanded to jump
-   * to a slide"): its own slides only, drawn lazily as they scroll into view; a click puts
-   * the entry up at that slide.
-   * @param {{ id: string, item: any }} entry
-   */
-  function slideStrip(entry) {
-    const key = rangeKey(entry);
-    if (luOpen.el && luOpen.key === key) return luOpen.el;
-    if (luOpen.fill) luOpen.fill.stop();
-    const box = document.createElement('div');
-    box.className = 'lu-extra lu-slides';
-    const strip = document.createElement('div');
-    strip.className = 'strip lu-strip';
-    strip.setAttribute('role', 'group');
-    strip.setAttribute('aria-label', `The slides of ${entryWords(entry.item).title}`);
-    const note = document.createElement('p');
-    note.className = 'lu-slides-note';
-    note.textContent = 'Drawing the slides…';
-    box.append(strip, note);
-    const open = { id: entry.id, key, el: box, fill: null };
-    luOpen = open;
-    deckDoc(entry.item.file).then((doc) => {
-      if (luOpen !== open) return;
-      if (!doc) { note.textContent = 'The slides could not be drawn here. Show now still works.'; return; }
-      const { first, last } = R.slideBounds(entry.item, doc.numPages);
-      note.textContent = `${VERB} a slide to put it on the TV.`;
-      open.fill = fillSlideStrip(strip, {
-        doc, first, last, thumbPx: 96,
-        label: (n) => `Put slide ${n} on the TV`,
-        onPick: (n) => showFromLineup({ id: entry.id, page: n }, `Slide ${n} is going up`),
-      });
-    });
-    return box;
-  }
-
-  /**
-   * One change to the list: `change(entries)` makes the new list from the one the Worker
-   * holds. Sent with the rev it was read at; a 409 (someone else changed it) makes the
-   * same change again, once, on the list the Worker sent back.
-   */
-  async function editLineup(change, said) {
-    touch();
-    const note = $('lineup-note');
-    let lineup = state ? state.lineup : R.sanitizeLineup(null);
-    for (let tries = 0; tries < 2; tries += 1) {
-      const out = change(lineup.entries);
-      if (!out.ok) { setText(note, out.error); note.classList.add('bad'); return false; }
-      const r = await request('/v1/cast/lineup', { method: 'PUT', body: { baseRev: lineup.rev, entries: out.entries } });
-      if (r.status === 401) return false;
-      if (r.ok && r.body) {
-        if (state) state.lineup = R.sanitizeLineup(r.body.lineup);
-        note.classList.remove('bad');
-        setText(note, said);
-        render();
-        return true;
-      }
-      if (r.status === 409 && r.body && r.body.lineup) { lineup = R.sanitizeLineup(r.body.lineup); if (state) state.lineup = lineup; continue; }
-      setText(note, errorWords(r.status, r.body));
-      note.classList.add('bad');
-      return false;
-    }
-    setText(note, 'The line-up keeps changing somewhere else. Try again.');
-    note.classList.add('bad');
-    return false;
-  }
-
-  /** An item press (what Show would send) added at the end of the line-up instead. */
-  function addToLineup(out, title) {
-    const made = lineupEntryFrom(out, R);
-    if (!made.ok) { setText($('lineup-note'), made.error); $('lineup-note').classList.add('bad'); return Promise.resolve(false); }
-    const words = title || made.entry.item.title || 'It';
-    return editLineup((entries) => lineupAdd(entries, made.entry, R), `Added to the line-up: ${words}. Nothing went on the TV.`);
-  }
-
-  async function showFromLineup(body, said) {
-    touch();
-    setText($('press-note'), 'Sending…');
-    const r = await request('/v1/cast/lineup/show', { method: 'POST', body });
-    if (r.status === 401) return;
-    if (state && r.body && r.body.lineup) state.lineup = R.sanitizeLineup(r.body.lineup);
-    if (r.ok && r.body) setText($('press-note'), r.body.screenOnline === false ? `${said}. The TV will show it when it answers.` : said);
-    else setText($('press-note'), errorWords(r.status, r.body));
-    poll();
-  }
-
-  function onLineupList(e) {
-    const b = e.target.closest('[data-act]');
-    if (!b || b.disabled) return;
-    const id = b.dataset.id;
-    if (b.dataset.act === 'show') showFromLineup({ id }, 'Going up from the line-up');
-    else if (b.dataset.act === 'up') editLineup((entries) => ({ ok: true, entries: lineupMove(entries, id, -1) }), 'Moved up.');
-    else if (b.dataset.act === 'down') editLineup((entries) => ({ ok: true, entries: lineupMove(entries, id, 1) }), 'Moved down.');
-    else if (b.dataset.act === 'remove') editLineup((entries) => ({ ok: true, entries: lineupRemove(entries, id) }), 'Removed from the line-up.');
-    // Slides rows (owner 2026-11-29): one row open at a time.
-    else if (b.dataset.act === 'slides') { touch(); if (luOpen && luOpen.id === id) closeSlides(); else { closeSlides(); luOpen = { id, key: '', el: null, fill: null }; } redrawLineup(); }
-    else if (b.dataset.act === 'split') {
-      touch();
-      luSplit = luSplit && luSplit.id === id ? null : { id, el: null };
-      redrawLineup();
-      if (luSplit && luSplit.el) luSplit.el.querySelector('input').focus();
-    }
-    else if (b.dataset.act === 'split-cancel') { luSplit = null; redrawLineup(); }
+  /** An item press (what Show would send) added to the plan instead. @param {any} out @param {string} [title] @param {Element | null} [anchor] @param {string | null} [sectionId] */
+  function addToPlan(out, title, anchor = null, sectionId = undefined) {
+    return planUi.add(out, title, anchor, sectionId);
   }
 
   /** The choices list: one open at a time (a navigation pane: one always open). */
@@ -596,7 +295,7 @@ export function createControls(conn) {
     setTimeout(() => { if (panel.classList.contains('is-closing')) { panel.hidden = true; panel.classList.remove('is-closing'); } }, 170);
   }
 
-  /** What each form would send: the same press goes up now, or into the line-up. */
+  /** What each form would send: the same press goes up now, or into the plan. */
   const FORMS = {
     video: () => videoPress({ link: $('video-link').value, title: $('video-title').value }, R),
     fb: () => facebookPress({ link: $('fb-link').value, title: $('fb-title').value }, R),
@@ -610,13 +309,14 @@ export function createControls(conn) {
   };
   const CLEARS = { video: ['video-link', 'video-title'], fb: ['fb-link', 'fb-title'] };
 
-  /** "Add to line-up" beside a form's own send (data-lineup names the form). */
+  /** "Add to the plan" beside a form's own send (data-plan names the form). */
   async function addForm(e) {
-    const b = e.target.closest('[data-lineup]');
-    if (!b || !FORMS[b.dataset.lineup]) return;
-    const out = await FORMS[b.dataset.lineup]();
-    if (!out.ok) { setText($('lineup-note'), out.error); $('lineup-note').classList.add('bad'); setText($('press-note'), out.error); return; }
-    addToLineup(out).then((ok) => { if (ok) for (const id of CLEARS[b.dataset.lineup] || []) $(id).value = ''; });
+    const b = e.target.closest('[data-plan]');
+    if (!b || !FORMS[b.dataset.plan]) return;
+    const out = await FORMS[b.dataset.plan]();
+    if (!out.ok) { setText($('plan-note'), out.error); $('plan-note').classList.add('bad'); setText($('press-note'), out.error); return; }
+    // The section menu sits by the button (the desk's: by its split button, the menu closes).
+    addToPlan(out, '', b.closest('.split') || b).then((ok) => { if (ok) for (const id of CLEARS[b.dataset.plan] || []) $(id).value = ''; });
   }
 
   function sendVideo(e) {
@@ -662,17 +362,17 @@ export function createControls(conn) {
       words.append(t, sub);
       b.append(img, words);
       b.addEventListener('click', () => {
-        const out = resultPress({ youtube: v.youtube, title: String(v.title || '').slice(0, R.CLASSROOM_TITLE_MAX) }, R);
+        const out = resultPress({ youtube: v.youtube, title: String(v.title || '').slice(0, R.CLASSROOM_TITLE_MAX), seconds: Number(v.seconds) || 0 }, R);
         if (!out.ok) { setText($('press-note'), out.error); return; }
         press(out.press.action, out.press.data, 'The video is going up');
       });
-      // Beside it: into the line-up instead (nothing goes on the TV).
+      // Beside it: into the plan instead (nothing goes on the TV). Its length comes along (the plan's rough minutes).
       const add = document.createElement('button');
       add.type = 'button';
       add.className = 'quiet result-add';
-      add.textContent = 'Add to line-up';
-      add.setAttribute('aria-label', `Add ${String(v.title || 'this video')} to the line-up`);
-      add.addEventListener('click', () => addToLineup(resultPress({ youtube: v.youtube, title: String(v.title || '').slice(0, R.CLASSROOM_TITLE_MAX) }, R)));
+      add.textContent = 'Add to the plan';
+      add.setAttribute('aria-label', `Add ${String(v.title || 'this video')} to the plan`);
+      add.addEventListener('click', () => addToPlan(resultPress({ youtube: v.youtube, title: String(v.title || '').slice(0, R.CLASSROOM_TITLE_MAX), seconds: Number(v.seconds) || 0 }, R), '', add));
       li.append(b, add);
       list.append(li);
     }
@@ -689,10 +389,13 @@ export function createControls(conn) {
 
   async function sendClip(e) {
     touch();
-    const forLineup = e.target.dataset.dest === 'lineup';
+    const forPlan = e.target.dataset.dest === 'plan';
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
+    // Which section first (a small menu when the plan has more than one), then the upload.
+    const section = forPlan ? await planUi.chooseSection(e.target.closest('label, .split') || e.target) : undefined;
+    if (section === null) return;
     const note = $('clip-note');
     note.classList.remove('bad');
     // A phone may report no type for a .mov: go by the name.
@@ -702,9 +405,9 @@ export function createControls(conn) {
     if (problem) { setText(note, problem); note.classList.add('bad'); return; }
     const done = await upload(typed, (w) => setText(note, w));
     if (!done) { note.classList.add('bad'); return; }
-    if (forLineup) {
+    if (forPlan) {
       setText(note, '');
-      await addToLineup(filePress(done, titleFromName(file.name), R), titleFromName(file.name) || 'The video');
+      await addToPlan(filePress(done, titleFromName(file.name), R), titleFromName(file.name) || 'The video', null, section);
       return;
     }
     clipFile = { file: done, title: titleFromName(file.name) };
@@ -879,9 +582,13 @@ export function createControls(conn) {
 
   async function addPictures(e) {
     touch();
-    const forLineup = e.target.dataset.dest === 'lineup';
+    const forPlan = e.target.dataset.dest === 'plan';
     const files = [...(e.target.files || [])];
     e.target.value = '';
+    if (!files.length) return;
+    // One section for all of them (a small menu when the plan has more than one).
+    const section = forPlan ? await planUi.chooseSection(e.target.closest('label, .split') || e.target) : undefined;
+    if (section === null) return;
     const note = $('pic-note');
     const say = (w) => setText(note, w);
     note.classList.remove('bad');
@@ -892,13 +599,13 @@ export function createControls(conn) {
       const done = await upload(file, (w) => say(files.length > 1 ? `Picture ${i + 1} of ${files.length}. ${w}` : w));
       if (!done) { note.classList.add('bad'); if (!conn.live()) return; continue; }
       const pic = { file: done, url: URL.createObjectURL(file), title: titleFromName(file.name) };
-      if (forLineup && !(await addToLineup(filePress(done, pic.title, R), pic.title || 'A picture'))) { note.classList.add('bad'); continue; }
+      if (forPlan && !(await addToPlan(filePress(done, pic.title, R), pic.title || 'A picture', null, section))) { note.classList.add('bad'); continue; }
       pictures.push(pic);
       $('thumbs').append(thumb(pic));
       added += 1;
     }
     if (added && !note.classList.contains('bad')) {
-      if (forLineup) say(added === 1 ? 'Added to the line-up.' : `${added} added to the line-up.`);
+      if (forPlan) say(added === 1 ? 'Added to the plan.' : `${added} added to the plan.`);
       else say(added === 1 ? `Ready. ${VERB} it to show it on the TV.` : `${added} ready. ${VERB} one to show it on the TV.`);
     }
     render();
@@ -926,10 +633,16 @@ export function createControls(conn) {
 
   async function sendPdfFile(e) {
     touch();
-    const dest = e.target.dataset.dest === 'lineup' ? 'lineup' : 'tv';
+    const dest = e.target.dataset.dest === 'plan' ? 'plan' : 'tv';
     let file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
+    if (dest === 'plan') {
+      // Which section first (one slides job at a time: kept until the slides are in).
+      const section = await planUi.chooseSection(e.target.closest('label, .split') || e.target);
+      if (section === null) return;
+      pdfSection = section;
+    }
     const note = $('pdf-note');
     note.classList.remove('bad');
     const choice = slidesChoice(file, R);
@@ -1161,11 +874,17 @@ export function createControls(conn) {
 
   async function copyPdfLink(e) {
     touch();
-    const dest = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.dest === 'lineup' ? 'lineup' : 'tv';
+    const asker = e && e.currentTarget;
+    const dest = asker && asker.dataset && asker.dataset.dest === 'plan' ? 'plan' : 'tv';
     const note = $('pdf-note');
     note.classList.remove('bad');
     const link = linkToCopy($('pdf-link').value, R);
     if (!link.ok) { setText(note, link.error); note.classList.add('bad'); return; }
+    if (dest === 'plan') {
+      const section = await planUi.chooseSection(asker.closest('.split') || asker);
+      if (section === null) return;
+      pdfSection = section;
+    }
     setText(note, link.google ? 'Getting the slides from Google…' : 'Getting it from that link…');
     const r = await request('/v1/cast/files', { method: 'POST', body: { url: link.url }, timeoutMs: 40000 });
     if (!r.ok || !r.body) {
@@ -1181,12 +900,14 @@ export function createControls(conn) {
     pdfReady(r.body, titleFromName(r.body.name || '') || (link.google ? 'Google Slides' : ''), dest);
   }
 
-  /** A PDF is stored in the room: put it up now (or into the line-up), and keep a Show button for later. */
+  /** A PDF is stored in the room: put it up now (or into the plan), and keep a Show button for later. */
   function pdfReady(file, title, dest = 'tv') {
-    if (dest === 'lineup') {
+    if (dest === 'plan') {
       setText($('pdf-note'), '');
       slidesSet({ phase: 'tv' });
-      addToLineup(filePress(file, title, R), title || 'The slides').then((ok) => { if (ok) slidesSet({ phase: 'done' }); else slidesFail('The slides are made, but they did not go into the line-up. Try again.'); });
+      const section = pdfSection;
+      pdfSection = undefined;
+      addToPlan(filePress(file, title, R), title || 'The slides', null, section).then((ok) => { if (ok) slidesSet({ phase: 'done' }); else slidesFail('The slides are made, but they did not go into the plan. Try again.'); });
       return;
     }
     pdfFile = { file, title };
@@ -1318,9 +1039,7 @@ export function createControls(conn) {
     clearInterval(timerTick);
     timerTick = 0;
     state = null;
-    lineupKey = '';
-    luSplit = null;
-    closeSlides();
+    planUi.forget();
   }
 
   /** Refused (a 401): stop sending and forget the state. */
@@ -1329,9 +1048,7 @@ export function createControls(conn) {
     clearInterval(timerTick);
     timerTick = 0;
     state = null;
-    lineupKey = '';
-    luSplit = null;
-    closeSlides();
+    planUi.forget();
   }
 
   /* ── Wiring ── */
@@ -1344,15 +1061,14 @@ export function createControls(conn) {
     document.querySelector('.choices').addEventListener('click', onChoice);
     $('video-form').addEventListener('submit', sendVideo);
     $('text-form').addEventListener('submit', sendText);
-    // The line-up: "Add to line-up" beside each send, its list, and Next.
+    // The plan: "Add to the plan" beside each send, its sections, and Next.
     document.addEventListener('click', addForm);
-    $('lineup-list').addEventListener('click', onLineupList);
-    $('lineup-next').addEventListener('click', () => showFromLineup({ next: true }, 'The next one is going up'));
-    $('clip-input-lineup').addEventListener('change', sendClip);
-    $('pic-input-lineup').addEventListener('change', addPictures);
-    $('pdf-input-lineup').addEventListener('change', sendPdfFile);
-    $('pdf-input-lineup').setAttribute('accept', SLIDES_ACCEPT);
-    $('pdf-copy-lineup').addEventListener('click', copyPdfLink);
+    planUi.wire();
+    $('clip-input-plan').addEventListener('change', sendClip);
+    $('pic-input-plan').addEventListener('change', addPictures);
+    $('pdf-input-plan').addEventListener('change', sendPdfFile);
+    $('pdf-input-plan').setAttribute('accept', SLIDES_ACCEPT);
+    $('pdf-copy-plan').addEventListener('click', copyPdfLink);
     $('timer-form').addEventListener('submit', sendTimer);
     $('sc-form').addEventListener('submit', sendScripture);
     $('sc-find').addEventListener('click', () => { clearTimeout(lookTimer); lookUpScripture(); });
@@ -1429,5 +1145,5 @@ export function createControls(conn) {
     window.addEventListener('pagehide', () => { if (shareId) endShareHere(); });
   }
 
-  return { request, poll, stopPolling, touch, press, render, wire, letGo, forget, state: () => state };
+  return { request, poll, stopPolling, touch, press, render, wire, letGo, forget, state: () => state, presentDeck: (deck) => planUi.presentDeck(deck), showPlan: (body, said) => planUi.show(body, said), redrawPlan: () => planUi.redraw() };
 }
