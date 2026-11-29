@@ -135,6 +135,12 @@ function createDisplay(opts) {
     tvDisplayId: () => target().display.id,
     // The desk's Monitors page (11.7.0): its own monitor, or null = Automatic.
     chosenDeskId: () => { const d = findDisplay(screen.getAllDisplays(), state.deskDisplay); return d ? d.id : null; },
+    // Closing the controls window by hand turns Cast off, as the tray's checkbox (owner 2026-11-29).
+    onClosedByHand: () => {
+      if (state.settings.screen !== 'cast') return;
+      log('cast off: controls window closed');
+      castOff();
+    },
   });
 
   let running = false;

@@ -13,7 +13,10 @@
 //   (display.js's screen listeners call refresh()).
 // - A NORMAL window: maximized on that monitor, the standard title bar, resizable,
 //   movable, minimizable, in the taskbar, never full screen, never topmost (it never
-//   covers the TV). Closing it puts it away until Cast is next switched on (not a quit).
+//   covers the TV). Closing it by hand TURNS CAST OFF (owner 2026-11-29, KVBC Awana 11.7.0:
+//   "when the controls window is closed that should also disable casting"): onClosedByHand,
+//   display.js's castOff, the tray's checkbox. The app closing it (Cast off, one monitor
+//   left) is not "by hand" and changes nothing else.
 // - Same profile as the screens (persist:lobby), sandboxed and isolated, with the Cast
 //   bridge (static/display/cast-preload.cjs); its window may navigate only within
 //   https://cast.kvbchurch.org/desk/, anything else opens in the browser.
@@ -86,10 +89,11 @@ function monitorChoices({ displays, primaryId, tvId, chosenDeskId, deskId }) {
  *   preload: string, iconPath?: string, log: (...a: any[]) => void,
  *   tvDisplayId: () => number | null,
  *   chosenDeskId?: () => number | null,
+ *   onClosedByHand?: () => void,
  *   platform?: string, release?: string,
  * }} deps
  */
-function createCastDesk({ BrowserWindow, screen, shell, preload, iconPath, log, tvDisplayId, chosenDeskId = () => null, platform = process.platform, release = os.release() }) {
+function createCastDesk({ BrowserWindow, screen, shell, preload, iconPath, log, tvDisplayId, chosenDeskId = () => null, onClosedByHand = () => {}, platform = process.platform, release = os.release() }) {
   /** @type {any} */
   let win = null;
   let on = false;
@@ -147,7 +151,10 @@ function createCastDesk({ BrowserWindow, screen, shell, preload, iconPath, log, 
     win.on('close', () => {
       if (closingByApp) return;
       dismissed = true;
-      log('cast desk closed by hand: away until Cast is next switched on');
+      log('cast desk closed by hand: Cast goes off');
+      // After the window has finished closing: Cast off closes the desk again, which must
+      // not happen inside this window's own close.
+      setTimeout(() => { try { onClosedByHand(); } catch { /* best effort */ } }, 0);
     });
     const me = win;
     win.on('closed', () => { if (win === me) win = null; });

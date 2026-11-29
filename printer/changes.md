@@ -1,4 +1,9 @@
-﻿## [11.7.0] - 2026-11-29
+﻿## [11.7.1] - 2026-11-29
+**Closing the Cast control window turns Cast off.** Clicking the X on the "KVBC Awana – Cast control" window now switches Cast off, exactly like unticking Cast in the taskbar icon's menu: the screen from before comes back. Before, closing it only hid the window and Cast stayed on.
+
+**Why:** the owner asked that closing the controls window also stop casting.
+
+## [11.7.0] - 2026-11-29
 **Choose your monitors from the Cast control window.** A new "Monitors" page in the Cast control window has two choices: which monitor shows the TV picture, and which monitor holds the Cast control window itself (Automatic, as before, or a monitor you pick). An "Identify" button shows each monitor's big number on it for three seconds, so you can tell which is which. The TV picture's monitor is the same one the lobby screen uses, so changing it moves both.
 
 **Why:** the owner asked for "a settings menu" to define the monitor the controls live on and the monitor the output lives on. Until now the controls always went on the main display and the TV picture's monitor could only be changed from the taskbar icon.

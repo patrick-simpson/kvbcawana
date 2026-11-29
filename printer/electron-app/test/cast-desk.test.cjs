@@ -201,3 +201,34 @@ describe('cast desk: the chosen monitor (Monitors page)', () => {
     assert.match(display, /if \(desk && desk\.id === d\.id\) state\.deskDisplay = null;/);
   });
 });
+
+// Owner 2026-11-29 (11.7.0): "when the controls window is closed that should also disable casting".
+describe('cast desk: closing it by hand turns Cast off', () => {
+  it('a close by hand calls onClosedByHand once, after the window is gone; the app closing it does not', async () => {
+    const e = fakeElectron([D(1, 0), D(2, 1920)], 1);
+    let calls = 0;
+    let openWhenCalled = null;
+    const d = createCastDesk({ BrowserWindow: e.BrowserWindow, screen: e.screen, shell: e.shell, preload: '/p.cjs', log: () => {}, tvDisplayId: () => 2,
+      onClosedByHand: () => { calls += 1; openWhenCalled = d.isOpen(); d.set(false); } });
+    d.set(true);
+    e.made[0].close();
+    assert.equal(calls, 0, 'not inside the window\'s own close');
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(calls, 1);
+    assert.equal(openWhenCalled, false, 'the window is already gone');
+    // Cast on again, then the APP closes it (Cast off, a monitor unplugged): no call.
+    d.set(true);
+    d.set(false);
+    d.set(true);
+    e.screen.list = [D(1, 0)];
+    d.refresh();
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(calls, 1);
+  });
+  it('display.js wires it to castOff, only while Cast is the screen', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const display = fs.readFileSync(path.join(__dirname, '..', 'src', 'display', 'display.js'), 'utf8');
+    assert.match(display, /onClosedByHand: \(\) => \{\n\s*if \(state\.settings\.screen !== 'cast'\) return;\n\s*log\('cast off: controls window closed'\);\n\s*castOff\(\);/);
+  });
+});
