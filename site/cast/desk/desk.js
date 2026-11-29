@@ -274,7 +274,7 @@ async function drawQr(code) {
 
 /* ── The TV card: the miniature, what is up, the video's progress ── */
 
-const KIND_GLYPH = { video: 'video', clip: 'video', facebook: 'video', pdf: 'slides', slide: 'slides', image: 'picture', text: 'text', screen: 'share', timer: 'timer', clock: 'clock', scripture: 'scripture' };
+const KIND_GLYPH = { video: 'video', clip: 'video', facebook: 'video', pdf: 'slides', image: 'picture', text: 'text', screen: 'share', timer: 'timer', clock: 'clock', scripture: 'scripture', slide: 'slides' };
 const GLYPH_WORDS = { timer: 'A countdown is up', clock: 'The clock is up', scripture: 'Scripture is up', black: 'The TV is black', code: 'Showing the house slide', video: 'A video is playing', slides: 'Slides are up', picture: 'A picture is up', text: 'Text is up', share: 'A shared screen is up', off: 'The TV is not answering' };
 
 function drawTv(body) {
@@ -287,7 +287,8 @@ function drawTv(body) {
   const glyph = !online ? 'off' : black ? 'black' : (shown ? (KIND_GLYPH[shown.kind] || 'code') : 'code');
   $('tv').dataset.kind = glyph;
   $('tv-mini').dataset.kind = glyph;
-  setText($('tv-ph-label'), GLYPH_WORDS[glyph]);
+  // A Cast slide (KVBC Awana 12) wears the slides glyph, in its own words.
+  setText($('tv-ph-label'), glyph === 'slides' && shown && shown.kind === 'slide' ? 'A slide is up' : GLYPH_WORDS[glyph]);
   $('tv-live').hidden = !(online && shown) || black;
   // Something up (or not): the idle card under the TV steps away while something is.
   $('tv').dataset.up = String(Boolean(online && shown));
@@ -323,6 +324,7 @@ const KEY_HINTS = {
   video: 'Keys: Space pause or play, ← → 10 seconds, M mute. It goes back to the house slide when it ends.',
   clip: 'Keys: Space pause or play, ← → 10 seconds, M mute. It goes back to the house slide when it ends.',
   facebook: 'A Facebook video stays up until you take it down (Del).',
+  slide: 'Keys: → or Space puts up the next thing in the plan, ← the one before. A presentation clicker works too.',
 };
 
 /* The live miniature: KVBC Awana's bridge hands over a JPEG of the TV's own window

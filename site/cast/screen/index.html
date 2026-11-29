@@ -7,6 +7,7 @@
 <title>Cast · Kennebec Valley Baptist Church</title>
 <link rel="preload" href="../church/fonts/Jost-Variable.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="../church/church.css">
+<link rel="stylesheet" href="../slides/slides.css">
 <style>
   /* The Cast screen (owner 2026-11-08; worker/src/routes.md 10.18): what KVBC Awana
      shows on the lobby TV while Cast is on. Waiting = the house slide (the church's logo
@@ -105,6 +106,14 @@
   .verse-foot { display: flex; align-items: center; justify-content: space-between; }
   #show .verse-logo { position: static; display: block; width: calc(14 * var(--u)); height: auto; margin: 0; }
   .verse-page { margin: 0; font: 500 calc(1.7 * var(--u))/1 var(--heading); letter-spacing: .08em; color: var(--muted); font-variant-numeric: tabular-nums; }
+  /* A Cast slide (KVBC Awana 12): the one renderer's 1920 x 1080 stage (../slides/slides.css),
+     scaled to the screen and centred on black (fitStage). The rules above for a presenter's
+     picture or video (fitted, centred) never reach inside it: the stage places its own. */
+  .slide-host { position: absolute; inset: 0; overflow: hidden; }
+  #show .cs-stage { cursor: none; }
+  #show .cs-stage img, #show .cs-stage video { margin: 0; max-width: none; max-height: none; background: none; }
+  /* A redraw is built here out of sight (its pictures loaded, its words fitted), then swapped in. */
+  .slide-holder { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; visibility: hidden; pointer-events: none; z-index: -1; }
   .status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 10vw; font: 400 calc(2.4 * var(--u))/1.4 var(--heading); color: #CFC4B5; }
   /* Black (owner 2026-11-11, the presenter's Black button): pure black over whatever is up,
      no words. What is under it stays as it is and comes back with Show again. */

@@ -70,7 +70,7 @@ when the last deck using it is saved without it or deleted (reference check on s
 Asset types: images `image/jpeg|png|webp|gif` (<= 15 MB), video files `video/mp4|webm|quicktime`
 (<= 200 MB).
 
-## 4. Routes (worker/src/slides.js; routes.md 10.24)
+## 4. Routes (worker/src/slides.js; routes.md 10.25: 10.24 was already Scripture)
 
 Editing: the lobby computer's own sign-in ONLY ('session' routes under /v1/cast/desk/slides),
 never a presenter token (owner: "Lobby computer only").

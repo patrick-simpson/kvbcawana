@@ -747,7 +747,8 @@ export class Cast {
     if (r.n >= CAST_POINTER_PER_MIN) return fail('The pointer rests for a moment. Lift your finger and try again shortly.', 429, { reason: 'too-many', retryAfterMs: 60 * 1000 - (t - r.since) });
     const stage = await this.engine.stage();
     const shown = stage.show?.button;
-    if (!shown || shown.kind !== 'pdf' || stage.black) return fail('The pointer works while slides are on the TV.', 409, { reason: 'not-slides' });
+    // Slides: a PDF's pages, or a Cast slide (KVBC Awana 12, drawn by the TV itself).
+    if (!shown || (shown.kind !== 'pdf' && shown.kind !== 'slide') || stage.black) return fail('The pointer works while slides are on the TV.', 409, { reason: 'not-slides' });
     r.n += 1;
     this.ring({ what: 'cast', pointer: { ...p, button: shown.id } });
     return json({ ok: true });
@@ -1140,6 +1141,22 @@ export class Cast {
 }
 
 /**
+ * A presenter route's guard: refused without a live token of the room, else `fn(ctx, who)`
+ * (who = the token's hash). Used by mountCast and by Cast slides' read routes (slides.js).
+ * @param {any} core @returns {(fn: (ctx: any, who: string) => Promise<Response>) => (ctx: any) => Promise<Response>}
+ */
+export function presenterGuard(core) {
+  const c = () => /** @type {Cast} */ (core.cast);
+  return (fn) => async (ctx) => {
+    const who = await c().tokenOf(ctx.request);
+    // Passed to someone else (Pass the remote): said calmly, never as an error.
+    if (!who && await c().wasPassed(ctx.request)) return fail('You passed the remote. To present again, ask for it back, or type the code on the TV once they disconnect.', 401, { reason: 'passed' });
+    if (!who) return fail('This page is no longer connected to the TV. Type the code on the TV again.', 401, { reason: 'token' });
+    return fn(ctx, who);
+  };
+}
+
+/**
  * The routes (src/routes.md 10.18). The Cast screen signs in like every screen
  * (session); a presenter carries the token from /v1/cast/join (X-Cast-Token) on
  * public routes, checked here before anything runs.
@@ -1148,14 +1165,8 @@ export class Cast {
  */
 export function mountCast(registry, core) {
   const c = () => /** @type {Cast} */ (core.cast);
-  /** A presenter route: refused without a live token. @param {(ctx: any, who: string) => Promise<Response>} fn */
-  const presenter = (fn) => async (ctx) => {
-    const who = await c().tokenOf(ctx.request);
-    // Passed to someone else (Pass the remote): said calmly, never as an error.
-    if (!who && await c().wasPassed(ctx.request)) return fail('You passed the remote. To present again, ask for it back, or type the code on the TV once they disconnect.', 401, { reason: 'passed' });
-    if (!who) return fail('This page is no longer connected to the TV. Type the code on the TV again.', 401, { reason: 'token' });
-    return fn(ctx, who);
-  };
+  /** A presenter route: refused without a live token. */
+  const presenter = presenterGuard(core);
   // The Cast screen (signed in).
   registry.add('POST', '/v1/cast/open', 'session', async ({ body }) => c().open(await body()));
   registry.add('POST', '/v1/cast/close', 'session', async () => c().close());

@@ -1724,6 +1724,18 @@ describe('Cast: the pointer for slides', () => {
     expect((await s.point({ x: 0.1, y: 0.1, on: false })).status).toBe(200);
   });
 
+  it('a Cast slide (KVBC Awana 12) takes the pointer too; text does not', async () => {
+    const s = await slides();
+    await s.call('POST', '/v1/cast/press', { action: 'item', data: { item: { id: 'bslide00001', kind: 'slide', deck: 'dabcdefghij12', slide: 'sabcdefghij34', title: 'Welcome' } } }, s.as);
+    const button = (await s.call('GET', '/v1/cast/screen')).body.stage.show.button;
+    expect(button.kind).toBe('slide');
+    s.frames.length = 0;
+    expect((await s.point({ x: 0.5, y: 0.25, on: true })).status).toBe(200);
+    expect(s.rings().map((f) => f.d)).toEqual([{ what: 'cast', pointer: { x: 0.5, y: 0.25, on: true, button: button.id } }]);
+    await s.call('POST', '/v1/cast/press', { action: 'item', data: { item: { id: 'btext00001', kind: 'text', text: 'Hi' } } }, s.as);
+    expect((await s.point({ x: 0.5, y: 0.5, on: true })).body.reason).toBe('not-slides');
+  });
+
   it('the classroom room has no pointer route', async () => {
     const s = await setup();
     expect((await s.call('POST', '/v1/classroom/pointer', { x: 0.5, y: 0.5, on: true })).status).toBe(404);

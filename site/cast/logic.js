@@ -752,6 +752,8 @@ export function tvWords({ stage, now, screenOnline }, opts = {}) {
     const left = timerLeft(shown.endsAt, typeof opts.at === 'number' ? opts.at : Date.now());
     sub = left > 0 ? `${minSec(left)} left` : 'Time is up. It holds at 0:00 until you take it down.';
   }
+  // A Cast slide the TV could not find (its deck or the slide was deleted): it shows the house slide.
+  else if (shown.kind === 'slide' && mine && mine.gone) sub = 'The TV could not find this slide (it was deleted), so it shows the church logo.';
   // Put up from the plan (KVBC Awana 12): where it is in its section ("Store Night · 3 of 7").
   if (!sub && opts.plan && opts.plan.button && opts.plan.button === shown.id) {
     for (const s of opts.plan.sections || []) {
@@ -763,7 +765,10 @@ export function tvWords({ stage, now, screenOnline }, opts = {}) {
   const title = shown.kind === 'screen' || !shown.title ? '' : `: ${shown.title}`;
   const what = KIND_WORDS[shown.kind] || 'something';
   if (black) return { main: 'The TV is black.', sub: screenOnline ? `Underneath: ${what}${shown.kind === 'screen' || !shown.title ? '' : `, ${shown.title}`}.` : sub, online: screenOnline };
-  const main = opts.short ? `${what.charAt(0).toUpperCase()}${what.slice(1)}${title}` : `On the TV now: ${what}${title}`;
+  // A slide's title reads after a comma in the long line ("On the TV now: a slide, Store opens
+  // at 7:15"), never a second colon; the desk's short line is "A slide: Store opens at 7:15".
+  const main = opts.short ? `${what.charAt(0).toUpperCase()}${what.slice(1)}${title}`
+    : `On the TV now: ${what}${shown.kind === 'slide' && shown.title ? `, ${shown.title}` : title}`;
   return { main, sub, online: screenOnline };
 }
 

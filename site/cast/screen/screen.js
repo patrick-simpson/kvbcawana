@@ -62,6 +62,20 @@
 //   {x, y, on, button}}` (fractions of the slide), so the dot moves from the ring ALONE (no
 //   read); it shows only over the slides that button put up, and goes POINTER_LINGER_MS
 //   after the finger lifts (POINTER_QUIET_MS after the last place if the lift never comes).
+// - Cast slides (KVBC Awana 12, docs/CAST-SLIDES-FORMAT.md section 5): a stage item
+//   `slide {deck, slide, title}` is drawn natively by the ONE renderer (../slides/render.js,
+//   'tv' mode) scaled to the screen: real text, never a picture of the slide. The deck is
+//   read through GET /v1/cast/screen/slides/:id and kept by id + rev (slide.js); a save's
+//   ring `changed {what: 'cast', deck, rev}` reads the deck that is up again and redraws its
+//   slide IN PLACE (built out of sight, then swapped: no fade, no flash, a playing video in
+//   it untouched); a ring for a deck not up only forgets it (no request). A deleted deck or
+//   slide gives way to the house slide. Pictures come through .../slides/assets/:id as blob:
+//   URLs. Videos in a slide play through the same YouTube / <video> players as an item's,
+//   per the slide's start, end, muted, volume and loop. A video's onEnd 'next' STAYS: the TV
+//   has no route to move the plan on (the desk's and the phone's Next do), so it holds its
+//   last picture like 'stay'. Countdowns count from the moment the slide went up (the
+//   stage's `at`, the Worker's clock) and clocks tick, both with this TV's Worker clock
+//   offset (updateLive); Scripture shows its page.
 // - ?configure=1 (KVBC Awana's display Settings window, coordinator 2026-11-08): a
 //   short note only. No room is opened, no socket, nothing closed on pagehide.
 //
@@ -74,6 +88,9 @@ import { clockWords, createSkew, minSec, timerLeft } from '../logic.js';
 import { CAST_IDLE_OFF_MS, TV_POLL_IDLE_MS, castInUse, tvPollMs } from '../logic.js';
 import { CONV_ID_RE, convertRingId } from '../logic.js';
 import { drawQrCode } from '../qr.js';
+import { fitStage, renderSlide, settleSlide, updateLive } from '../slides/render.js';
+import { deckAssets, sanitizeDeck } from '../shared/castSlides.js';
+import { createDeckCache, deckRing, findSlide, patchStage, picturesReady, slidePictures, videoKey } from './slide.js';
 
 const SESSION_KEY = 'awanaSyncSession.v1';
 const SESSION_RE = /^v1\.\d+\.\d+\.[A-Za-z0-9_-]{20,}$/;
@@ -132,6 +149,14 @@ let black = false; // the presenter's Black button: the TV is black over what is
 const POINTER_LINGER_MS = 1000;
 const POINTER_QUIET_MS = 2500;
 let pointerTimer = 0;
+/**
+ * The slide up now (a `slide` stage item), or null: { key, item, at, page, host, stage,
+ * slide, json, players: Map<itemId, player>, gone, failed, liveTimer, retryTimer, retryMs }.
+ */
+let slideUp = null;
+let slideQueued = false;
+/** How long a slide waits for its pictures before it goes up anyway. */
+const SLIDE_PICTURES_MS = 8000;
 // Cast in use (owner 2026-11-26, the request budget; memory only): the last moment
 // something was up, a presenter connected, the code shown, or the TV clicked. The backup
 // read is every T.pollMs (30 s) while in use, T.idlePollMs (2 min) otherwise, and an hour
@@ -163,6 +188,18 @@ async function request(path, opts = {}) {
     return { ok: res.ok, status: res.status, body: await res.json().catch(() => null) };
   } catch { return { ok: false, status: 0, body: null }; }
 }
+
+/** The decks this TV has drawn and their pictures (slide.js), read with this TV's session. */
+const decks = createDeckCache({
+  getDeck: (id) => request(`/v1/cast/screen/slides/${encodeURIComponent(id)}`, { timeoutMs: 20000 }),
+  getAsset: async (id) => {
+    const r = await request(`/v1/cast/screen/slides/assets/${encodeURIComponent(id)}`, { raw: true, timeoutMs: 60000 });
+    if (!r.ok) return null;
+    try { return await r.res.blob(); } catch { return null; }
+  },
+  sanitizeDeck,
+  deckAssets,
+});
 
 /* ── The waiting card ── */
 
@@ -390,6 +427,7 @@ function setBlack(on) {
   if (on) hidePointer();
   $('black').hidden = !on;
   if (on && media) { try { media.pause(); } catch { /* the player is not ready */ } }
+  blackSlideVideos(on);
   for (const f of layer.querySelectorAll('.fb-video')) {
     if (on && f.src) { f.dataset.src = f.src; f.removeAttribute('src'); }
     if (!on && f.dataset.src) { f.src = f.dataset.src; delete f.dataset.src; }
@@ -428,6 +466,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function change(show) {
   let prepared = null;
   if (show && (show.button.kind === 'image' || show.button.kind === 'pdf')) prepared = await fetchFile(show.button.file);
+  if (show && show.button.kind === 'slide') prepared = await prepareSlide(show.button);
   if (show && showKey !== `${show.button.id}@${show.at}`) return; // replaced while fetching
   if (!layer.hidden) { layer.classList.remove('is-in'); await wait(T.fadeMs); }
   clear();
@@ -450,6 +489,7 @@ async function change(show) {
   else if (b.kind === 'scripture') drawScripture(b, show.page);
   else if (b.kind === 'image') drawImage(prepared);
   else if (b.kind === 'pdf') await openPdf(prepared, show.page);
+  else if (b.kind === 'slide' && !(await showSlide(show, prepared))) return; // gone: the house slide, already reported
   else if (b.kind === 'screen') { status('Connecting to the presenter’s screen…', b.title !== 'Shared screen' ? b.title : '', true); trySignal(); }
   void layer.offsetWidth;
   layer.classList.add('is-in');
@@ -468,9 +508,12 @@ function hidePointer() {
 function drawPointer(raw) {
   const p = R.sanitizePointer(raw);
   const shown = stage.show ? stage.show.button : null;
-  const canvas = layer.hidden ? null : layer.querySelector('canvas:last-of-type');
-  if (!p || !pdf || black || !shown || shown.kind !== 'pdf' || !R.isButtonId(raw.button) || raw.button !== shown.id || !canvas) { hidePointer(); return; }
-  const r = canvas.getBoundingClientRect();
+  // The area pointed at: a PDF's page, or a slide's stage as drawn (fitted, letterboxed).
+  const area = layer.hidden ? null
+    : shown && shown.kind === 'slide' ? (slideUp && slideUp.stage && !slideUp.gone ? slideUp.stage : null)
+      : (pdf ? layer.querySelector('canvas:last-of-type') : null);
+  if (!p || black || !shown || (shown.kind !== 'pdf' && shown.kind !== 'slide') || !R.isButtonId(raw.button) || raw.button !== shown.id || !area) { hidePointer(); return; }
+  const r = area.getBoundingClientRect();
   const dot = $('pointer');
   // From hidden, it appears where it is (no glide across the slide from the last place).
   const jump = !dot.classList.contains('is-on');
@@ -493,6 +536,7 @@ function clear() {
   cancelAnimationFrame(timerFrame);
   timerFrame = 0;
   clearTimeout(clockTimer);
+  endSlide();
   for (const v of layer.querySelectorAll('video')) { v.srcObject = null; }
   layer.replaceChildren();
   if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = ''; }
@@ -888,6 +932,362 @@ function playFacebook(b) {
   report(true);
 }
 
+/* ── A Cast slide (KVBC Awana 12): drawn natively by the one renderer ── */
+
+/** The deck read (from memory unless it changed) and the slide's pictures on their way, before the fade. */
+async function prepareSlide(b) {
+  const got = await decks.load(b.deck, false);
+  const slide = got.deck ? findSlide(got.deck, b.slide) : null;
+  if (slide) await Promise.race([Promise.allSettled(slidePictures(slide).map((id) => decks.assetUrl(id))), wait(SLIDE_PICTURES_MS)]);
+  return { got, slide };
+}
+
+/**
+ * The slide item that just went up: drawn, or a note while its deck will not load (tried
+ * again), or the house slide when it is gone. False = gone (the house slide is up).
+ */
+async function showSlide(show, prepared) {
+  const up = {
+    key: `${show.button.id}@${show.at}`, item: show.button, at: show.at, page: show.page,
+    host: null, stage: null, slide: null, json: '', rev: 0, players: new Map(),
+    gone: false, failed: false, liveTimer: 0, retryTimer: 0, retryMs: 0,
+  };
+  slideUp = up;
+  const { got, slide } = prepared || { got: { failed: true }, slide: null };
+  if (got.failed) { slideFailed(up); return true; }
+  if (!slide) { slideGone(up); return false; }
+  await drawSlideFresh(up, slide);
+  return true;
+}
+
+/** Countdowns run from the moment the slide went up (the Worker's clock); each tick asks for now. */
+function slideLive(up) {
+  const live = {};
+  for (const it of up.slide ? up.slide.items : []) if (it.kind === 'countdown') live[it.id] = { endsAt: up.at + it.seconds * 1000 };
+  return { now: () => Date.now(), skew, live };
+}
+
+/**
+ * One stage of the slide, the TV's way: 'tv' mode, pictures through the cache (each read
+ * remembered so the swap can wait for it), videos noted to be started once the stage is in
+ * its place (a YouTube frame moved after it starts would load again). With `keep`, a video
+ * whose settings are those of a player already up is only marked: patchStage keeps its box.
+ */
+function buildSlideStage(up, slide, keep) {
+  const reads = [];
+  const pending = [];
+  const opts = {
+    ...slideLive({ ...up, slide }),
+    mode: 'tv',
+    scripturePage: up.page,
+    autoFit: false,
+    assetUrl: (id) => { const p = decks.assetUrl(id); reads.push(p); return p; },
+    media: {
+      mount: (box, item) => {
+        const player = keep ? up.players.get(item.id) : null;
+        if (player && player.key === videoKey(item)) { box.dataset.keep = item.id; return; }
+        // The video's own picture under its player (YouTube's still): what shows while it
+        // starts, and after it ends on 'stay'.
+        if (item.youtube) {
+          const img = document.createElement('img');
+          img.className = 'cs-img';
+          img.alt = '';
+          img.style.objectFit = 'cover';
+          img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
+          img.src = `https://i.ytimg.com/vi/${item.youtube}/hqdefault.jpg`;
+          box.append(img);
+        }
+        pending.push({ box, item });
+      },
+    },
+  };
+  return { stage: renderSlide(slide, opts), reads, pending };
+}
+
+/** The slide drawn afresh into the layer (first time, or back from gone / a failed read), then faded in. */
+async function drawSlideFresh(up, slide) {
+  const built = buildSlideStage(up, slide, false);
+  const host = document.createElement('div');
+  host.className = 'slide-host';
+  host.append(built.stage);
+  if (up.gone || up.failed) {
+    layer.classList.remove('is-in');
+    layer.querySelector('.status')?.remove();
+    $('card').classList.add('is-away');
+    hideCode();
+  }
+  layer.hidden = false;
+  layer.append(host);
+  fitStage(built.stage, host);
+  await picturesReady(built.stage, built.reads, 2500);
+  await settleSlide(built.stage);
+  if (slideUp !== up) { host.remove(); return; }
+  for (const old of [...layer.querySelectorAll('.slide-host')]) if (old !== host) old.remove();
+  up.gone = false;
+  up.failed = false;
+  up.host = host;
+  up.stage = built.stage;
+  up.slide = slide;
+  up.json = JSON.stringify(slide);
+  up.rev = deckRev(up);
+  decks.pin(slidePictures(slide));
+  for (const p of built.pending) startSlideVideo(up, p.box, p.item);
+  slideTick(up);
+  if (!layer.classList.contains('is-in')) { void layer.offsetWidth; layer.classList.add('is-in'); }
+}
+
+/**
+ * The slide changed at the desk (a save rang): the new drawing built out of sight with its
+ * pictures loaded and its words fitted, then swapped into the stage on the screen in one
+ * step. Nothing fades and nothing goes blank; an unchanged video plays on.
+ */
+async function redrawSlide(up, slide) {
+  const json = JSON.stringify(slide);
+  if (json === up.json) { up.rev = deckRev(up); report(); return; }
+  let built = buildSlideStage(up, slide, true);
+  const holder = document.createElement('div');
+  holder.className = 'slide-holder';
+  holder.append(built.stage);
+  layer.append(holder);
+  await picturesReady(built.stage, built.reads, 2500);
+  await settleSlide(built.stage);
+  if (slideUp !== up || !up.stage) { holder.remove(); return; }
+  const keep = new Map();
+  for (const box of built.stage.querySelectorAll(':scope > [data-keep]')) {
+    const id = /** @type {HTMLElement} */ (box).dataset.keep;
+    keep.set(id, up.players.get(id).box);
+  }
+  if (patchStage(up.stage, built.stage, keep)) {
+    // The videos that went (or changed) stop; the ones kept play on.
+    for (const [id, player] of [...up.players]) if (!keep.has(id)) { stopSlideVideo(player); up.players.delete(id); }
+    for (const box of up.stage.querySelectorAll('[data-keep]')) delete /** @type {HTMLElement} */ (box).dataset.keep;
+  } else {
+    // The kept videos changed order (a rare edit): a fresh stage, swapped in whole.
+    built = buildSlideStage(up, slide, false);
+    holder.replaceChildren(built.stage);
+    await picturesReady(built.stage, built.reads, 2500);
+    await settleSlide(built.stage);
+    if (slideUp !== up || !up.host || !up.stage) { holder.remove(); return; }
+    for (const player of up.players.values()) stopSlideVideo(player);
+    up.players.clear();
+    up.host.append(built.stage);
+    fitStage(built.stage, up.host);
+    up.stage.remove();
+    up.stage = built.stage;
+  }
+  holder.remove();
+  up.slide = slide;
+  up.json = json;
+  up.rev = deckRev(up);
+  decks.pin(slidePictures(slide));
+  for (const p of built.pending) startSlideVideo(up, p.box, p.item);
+  slideTick(up);
+  report();
+}
+
+/** The rev of the deck the slide up was drawn from (what the report names). */
+function deckRev(up) {
+  const kept = decks.peek(up.item.deck);
+  return kept ? kept.rev : 0;
+}
+
+/** The deck or the slide is gone (deleted): the house slide, as with nothing up. */
+function slideGone(up) {
+  stopSlideParts(up);
+  up.gone = true;
+  up.failed = false;
+  layer.classList.remove('is-in');
+  layer.replaceChildren();
+  layer.hidden = true;
+  $('card').classList.remove('is-away');
+  hideCode();
+  hidePointer();
+  report(true);
+}
+
+/** The deck would not load (no answer): say so, and try again (3 s, doubling to a minute). */
+function slideFailed(up) {
+  up.failed = true;
+  status('The slide could not be loaded.', 'Trying again…', true);
+  scheduleSlideRetry(up);
+}
+
+function scheduleSlideRetry(up) {
+  clearTimeout(up.retryTimer);
+  up.retryMs = Math.min(60000, up.retryMs ? up.retryMs * 2 : 3000);
+  up.retryTimer = setTimeout(() => { if (slideUp === up) queueSlideRefresh(); }, up.retryMs);
+}
+
+/** Read the deck that is up again and bring the screen to it (one at a time: a burst of rings makes one more read at most). */
+function queueSlideRefresh() {
+  if (slideQueued) return;
+  slideQueued = true;
+  busy = busy.then(async () => {
+    slideQueued = false;
+    await refreshSlide();
+  }).catch(() => {});
+}
+
+async function refreshSlide() {
+  const up = slideUp;
+  if (!up) return;
+  clearTimeout(up.retryTimer);
+  const got = await decks.load(up.item.deck, true);
+  if (slideUp !== up) return;
+  // No answer: what is drawn stays (a slide not drawn yet tries again).
+  if (got.failed) { if (up.failed) scheduleSlideRetry(up); return; }
+  const slide = got.deck ? findSlide(got.deck, up.item.slide) : null;
+  if (!slide) { if (!up.gone) slideGone(up); return; }
+  if (up.gone || up.failed || !up.stage) { await drawSlideFresh(up, slide); report(true); return; }
+  await redrawSlide(up, slide);
+}
+
+/** A deck ring (worker/src/slides.js): the deck up is read again; any other is forgotten until it is next shown. */
+function onDeckRing({ deck, rev, deleted }) {
+  // Up = drawn, or on the stage and still being drawn (its refresh waits its turn behind it).
+  const shown = stage.show ? stage.show.button : null;
+  const upHere = (slideUp && slideUp.item.deck === deck) || (shown && shown.kind === 'slide' && shown.deck === deck);
+  if (deleted) {
+    decks.forget(deck);
+    if (upHere) busy = busy.then(() => { if (slideUp && slideUp.item.deck === deck && !slideUp.gone) slideGone(slideUp); }).catch(() => {});
+    return;
+  }
+  const kept = decks.peek(deck);
+  if (kept && kept.rev >= rev && !(upHere && (slideUp.gone || slideUp.failed))) return;
+  if (upHere) queueSlideRefresh();
+  else decks.forget(deck);
+}
+
+/** Countdowns and clocks: brought up to the time, again just after the next change. */
+function slideTick(up) {
+  clearTimeout(up.liveTimer);
+  up.liveTimer = 0;
+  if (slideUp !== up || !up.stage || !up.slide) return;
+  const next = updateLive(up.stage, up.slide, slideLive(up));
+  if (Number.isFinite(next)) up.liveTimer = setTimeout(() => slideTick(up), Math.min(Math.max(next + 20, 50), 60000));
+}
+
+/** Everything the slide runs (players, timers) stopped; its drawing stays for the caller to remove. */
+function stopSlideParts(up) {
+  clearTimeout(up.liveTimer);
+  clearTimeout(up.retryTimer);
+  up.liveTimer = 0;
+  up.retryTimer = 0;
+  for (const player of up.players.values()) stopSlideVideo(player);
+  up.players.clear();
+  up.stage = null;
+  up.host = null;
+}
+
+/** The slide taken down (clear(): something else goes up, or nothing). */
+function endSlide() {
+  if (!slideUp) return;
+  stopSlideParts(slideUp);
+  slideUp = null;
+  decks.pin([]);
+}
+
+/* ── Videos in a slide: YouTube or a file, per the slide's settings ── */
+
+function startSlideVideo(up, box, item) {
+  const player = { key: videoKey(item), box, ctl: null, dead: false, wasPlaying: false, url: '', stop: () => {} };
+  up.players.set(item.id, player);
+  if (item.youtube) slideYouTube(player, item);
+  else if (item.asset) slideFile(player, item);
+}
+
+function stopSlideVideo(player) {
+  player.dead = true;
+  try { player.stop(); } catch { /* gone */ }
+  if (player.url) { URL.revokeObjectURL(player.url); player.url = ''; }
+}
+
+/**
+ * A slide's video ended (and does not loop). 'stay' holds it: a file on its last frame,
+ * YouTube's frame hidden over its still (never YouTube's end screen). 'next' does the same:
+ * the TV has no route to move the plan on (only the desk's and a presenter's Next do), so
+ * the slide stays up until someone presses Next.
+ */
+function slideVideoEnded(player, item) {
+  if (item.youtube) for (const f of player.box.querySelectorAll('iframe')) f.style.visibility = 'hidden';
+}
+
+/** Black over the slide: its videos pause; Show again plays the ones that were playing. @param {boolean} on */
+function blackSlideVideos(on) {
+  if (!slideUp) return;
+  for (const p of slideUp.players.values()) {
+    if (!p.ctl) continue;
+    try {
+      if (on) { p.wasPlaying = !p.ctl.paused(); p.ctl.pause(); } else if (p.wasPlaying) { p.wasPlaying = false; p.ctl.play(); }
+    } catch { /* the player is not ready */ }
+  }
+}
+
+async function slideYouTube(player, item) {
+  const host = document.createElement('div');
+  player.box.append(host);
+  const YT = await ytApi();
+  if (player.dead || !player.box.contains(host)) return;
+  const start = Math.floor(item.start || 0);
+  const vars = { autoplay: black ? 0 : 1, controls: 0, rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3, fs: 0, disablekb: 1, start, origin: location.origin };
+  if (item.end) vars.end = Math.ceil(item.end);
+  const yt = new YT.Player(host, {
+    host: 'https://www.youtube-nocookie.com',
+    videoId: item.youtube,
+    width: '100%',
+    height: '100%',
+    playerVars: vars,
+    events: {
+      onReady: (e) => {
+        if (player.dead) return;
+        player.ctl = { play: () => yt.playVideo(), pause: () => yt.pauseVideo(), paused: () => yt.getPlayerState() !== 1 };
+        try {
+          if (item.muted) e.target.mute(); else { e.target.unMute(); e.target.setVolume(item.volume ?? 100); }
+          if (black) { player.wasPlaying = true; e.target.pauseVideo(); } else e.target.playVideo();
+        } catch { /* blocked */ }
+      },
+      onStateChange: (e) => {
+        if (player.dead) return;
+        if (e.data === 1) for (const f of player.box.querySelectorAll('iframe')) f.style.visibility = '';
+        if (e.data !== 0) return;
+        if (item.loop) { try { yt.seekTo(start, true); yt.playVideo(); } catch { /* gone */ } } else slideVideoEnded(player, item);
+      },
+    },
+  });
+  player.stop = () => yt.destroy();
+}
+
+async function slideFile(player, item) {
+  const r = await request(`/v1/cast/screen/slides/assets/${encodeURIComponent(item.asset)}`, { raw: true, timeoutMs: 120000 });
+  let blob = null;
+  if (r.ok) { try { blob = await r.res.blob(); } catch { blob = null; } }
+  if (player.dead || !blob) return;
+  player.url = URL.createObjectURL(blob);
+  const v = document.createElement('video');
+  v.className = 'cs-img';
+  v.style.objectFit = 'cover';
+  v.playsInline = true;
+  v.preload = 'auto';
+  v.muted = item.muted === true;
+  v.volume = (item.volume ?? 100) / 100;
+  const start = item.start || 0;
+  const atEnd = () => {
+    if (item.loop) { v.currentTime = start; v.play().catch(() => {}); return; }
+    v.pause();
+    slideVideoEnded(player, item);
+  };
+  v.addEventListener('loadedmetadata', () => { if (start) v.currentTime = start; });
+  v.addEventListener('timeupdate', () => { if (item.end && v.currentTime >= item.end && !v.paused) atEnd(); });
+  v.addEventListener('ended', atEnd);
+  v.src = player.url;
+  player.box.append(v);
+  player.ctl = { play: () => v.play().catch(() => {}), pause: () => v.pause(), paused: () => v.paused };
+  player.stop = () => { v.pause(); v.removeAttribute('src'); v.load(); };
+  if (black) { player.wasPlaying = true; return; }
+  // Sound per the slide when the browser allows it (KVBC Awana does); else the picture, muted.
+  v.play().catch(() => { if (!v.muted) { v.muted = true; v.play().catch(() => {}); } });
+}
+
 /* ── The video presses (YouTube, a clip, Facebook) ── */
 
 function videoCmd(d) {
@@ -1001,6 +1401,13 @@ function nowReport() {
   if (b) { out.button = b.id; out.title = b.title; }
   if (b && b.kind === 'pdf' && pdf) { out.page = shownPage || 1; out.pages = pdf.pages; }
   if (b && b.kind === 'scripture') { out.page = Math.min(shownPage || 1, b.pages.length); out.pages = b.pages.length; }
+  // A slide: which deck and slide, and whether it could be found (else the house slide is up).
+  if (b && b.kind === 'slide') {
+    out.deck = b.deck;
+    out.slide = b.slide;
+    if (slideUp && slideUp.gone) out.gone = true;
+    else if (slideUp && slideUp.stage && slideUp.rev) out.rev = slideUp.rev;
+  }
   if (b && R.CLASSROOM_PLAYABLE_KINDS.includes(b.kind) && media) {
     try { out.video = { t: media.t(), d: media.d(), paused: media.paused(), muted: media.muted(), volume: media.volume() }; } catch { /* not yet */ }
   }
@@ -1024,6 +1431,7 @@ let retryMs = 0;
 let retryTimer = 0;
 let pingTimer = 0;
 let heardAt = 0;
+let liveOpens = 0;
 
 const isRing = (data) => {
   if (typeof data !== 'string' || data === 'pong') return false;
@@ -1065,6 +1473,9 @@ function openLive() {
   sock = s;
   s.onopen = () => {
     retryMs = 0;
+    // Back after a drop: a deck may have been saved unheard. Read the one up again.
+    liveOpens += 1;
+    if (liveOpens > 1) { decks.forgetAll(); if (slideUp) queueSlideRefresh(); }
     heardAt = Date.now();
     clearInterval(pingTimer);
     pingTimer = setInterval(() => {
@@ -1082,6 +1493,9 @@ function openLive() {
     // A phone's PowerPoint to be made on this computer: hand it to the app, read nothing.
     const convert = convertRingId(e.data);
     if (convert) { convertHere(convert); return; }
+    // A slideshow saved or deleted at the desk: about that deck only, never the stage.
+    const deck = deckRing(e.data);
+    if (deck) { onDeckRing(deck); return; }
     read().then(() => {
       try { if (JSON.parse(e.data).d.rtc === 'offer') trySignal(); } catch { /* fine */ }
     });
@@ -1136,6 +1550,7 @@ async function start() {
   });
   window.addEventListener('resize', () => {
     fitText();
+    if (slideUp && slideUp.stage && slideUp.host) fitStage(slideUp.stage, slideUp.host);
     if (pdf && shownPage) busy = busy.then(() => drawPdfPage(shownPage)).catch(() => {});
   });
   // The backup read under the doorbell: 30 s while in use, 2 minutes otherwise (scheduleBackup).

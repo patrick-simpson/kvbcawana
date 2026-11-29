@@ -7,6 +7,8 @@ import { BODY_MAX } from '../src/sync.js';
 import { CAST_NOTES_MAX_BYTES, CLASSROOM_CLIP_PART_BYTES, CLASSROOM_FILE_MAX_BYTES } from '../../shared/classroomRemote.js';
 import { PLAN_BODY_MAX } from '../src/castplan.js';
 import { IMPORT_BODY_MAX, ROWS_BODY_MAX } from '../src/history.js';
+import { SLIDES_BODY_MAX } from '../src/slides.js';
+import { SLIDES_DECK_MAX_BYTES } from '../../shared/castSlides.js';
 
 /** A stand-in Durable Object namespace that records what reached it. */
 function rig() {
@@ -59,7 +61,17 @@ describe('the edge body caps', () => {
     expect(bodyCapFor('PUT', '/v1/cast/plan')).toBe(PLAN_BODY_MAX);
     expect(bodyCapFor('PUT', '/v1/cast/desk/plan')).toBe(PLAN_BODY_MAX);
     expect(bodyCapFor('POST', '/v1/cast/plan/show')).toBe(BODY_MAX);
-    expect(BODY_CAPS.length).toBe(6);
+    // Cast slides (slides.js, KVBC Awana 12): a deck up to its 2 MiB cap plus headroom; an
+    // asset's upload request as a clip's (ten 96 KiB parts). Reads and the rest stay at BODY_MAX.
+    expect(bodyCapFor('POST', '/v1/cast/desk/slides')).toBe(SLIDES_BODY_MAX);
+    expect(bodyCapFor('PUT', '/v1/cast/desk/slides/dabcdefghij12')).toBe(SLIDES_BODY_MAX);
+    expect(SLIDES_BODY_MAX).toBeGreaterThan(SLIDES_DECK_MAX_BYTES);
+    expect(bodyCapFor('PUT', '/v1/cast/desk/slides/assets/aabcdefghij12/4')).toBe(CLASSROOM_CLIP_PART_BYTES);
+    expect(bodyCapFor('POST', '/v1/cast/desk/slides/assets')).toBe(BODY_MAX);
+    expect(bodyCapFor('POST', '/v1/cast/desk/slides/assets/aabcdefghij12/done')).toBe(BODY_MAX);
+    expect(bodyCapFor('PUT', '/v1/cast/desk/slides/assets')).toBe(BODY_MAX);
+    expect(bodyCapFor('DELETE', '/v1/cast/desk/slides/dabcdefghij12')).toBe(BODY_MAX);
+    expect(BODY_CAPS.length).toBe(9);
   });
 
   it('lets a video clip part (960 KiB) through to the object', async () => {
@@ -67,6 +79,16 @@ describe('the edge body caps', () => {
     const res = await call(env, 'PUT', '/v1/cast/files/fabc/0', new Uint8Array(CLASSROOM_CLIP_PART_BYTES), { 'CF-Connecting-IP': '1.2.3.4' });
     expect(res.status).toBe(200);
     expect(seen).toEqual([{ method: 'PUT', path: '/v1/cast/files/fabc/0', bytes: CLASSROOM_CLIP_PART_BYTES, ip: '1.2.3.4' }]);
+  });
+
+  it('lets a whole Cast slides deck (up to its cap) through, and refuses one past it before reading', async () => {
+    const { env, seen } = rig();
+    const ok = await call(env, 'PUT', '/v1/cast/desk/slides/dabcdefghij12', new Uint8Array(SLIDES_BODY_MAX));
+    expect(ok.status).toBe(200);
+    expect(seen[0]).toMatchObject({ method: 'PUT', bytes: SLIDES_BODY_MAX });
+    const big = await call(env, 'POST', '/v1/cast/desk/slides', chunked(SLIDES_BODY_MAX + 1));
+    expect(big.status).toBe(413);
+    expect(seen).toHaveLength(1);
   });
 
   it('lets the converted PowerPoint (a whole PDF, up to 20 MB) through', async () => {

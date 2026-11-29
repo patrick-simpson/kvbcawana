@@ -23,8 +23,28 @@
 // most one every CAST_POINTER_GAP_MS and never a second while one is on its way; lifting
 // the finger sends one last place with `on: false`. A small dot shows here where it points.
 // Nothing is sent while no finger is down.
+//
+// A Cast slide (KVBC Awana 12, a stage item `slide {deck, slide}`): the same big box shows
+// the slide drawn by the ONE renderer (slides/render.js, 'thumb' mode: what the TV draws,
+// videos as their still, never played here), its deck read once through GET
+// /v1/cast/slides/:id with this page's credential (the desk's twin through conn.path) and
+// read again only when the TV reports a newer rev; its pictures through .../slides/assets/:id
+// as blob: URLs (a video file is never downloaded for a preview). A single slide has no
+// Back / Next or strip: the line-up's Next moves on. The pointer works over it too.
 
 import { containRect, createPointerThrottle, pointIn, slideView } from './logic.js';
+import { fitStage, renderSlide, settleSlide } from './slides/render.js';
+import { sanitizeDeck } from './shared/castSlides.js';
+
+/** The renderer's stylesheet, added to the page the first time a slide is drawn here. */
+function slidesCss() {
+  if (document.querySelector('link[data-cs-css]')) return;
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = new URL('./slides/slides.css', import.meta.url).href;
+  link.dataset.csCss = '';
+  document.head.append(link);
+}
 
 /** The dot here lingers this long after the finger lifts (the TV's does too). */
 export const POINTER_LINGER_MS = 1000;
@@ -206,10 +226,13 @@ export function fillSlideStrip(strip, { doc, first, last, onPick, label = (n) =>
  *   go: (to: number, step?: number) => void,
  *   point?: (p: { x: number, y: number, on: boolean }) => unknown, gapMs?: number,
  *   onPage?: (file: string, page: number) => void,
+ *   fetchDeck?: (deckId: string) => Promise<{ deck?: any, gone?: boolean } | null>,
+ *   fetchAsset?: (assetId: string) => Promise<Blob | null>,
  * }} o
  *   `onPage`: told the slide this page shows (at once on a press), for the speaker notes.
+ *   `fetchDeck` / `fetchAsset`: a Cast slide's deck and pictures (null = no answer).
  */
-export function createPreview({ root, fetchPdf, go, point, gapMs = 125, onPage }) {
+export function createPreview({ root, fetchPdf, go, point, gapMs = 125, onPage, fetchDeck, fetchAsset }) {
   const q = (sel) => /** @type {any} */ (root.querySelector(sel));
   const nowCanvas = q('[data-slide="now"]');
   const nextCanvas = q('[data-slide="next"]');
@@ -328,12 +351,103 @@ export function createPreview({ root, fetchPdf, go, point, gapMs = 125, onPage }
     go(v.now);
   }
 
-  // The pointer: drag on the big slide (only once it is drawn).
+  /* ── A Cast slide (KVBC Awana 12): the one renderer's drawing, as on the TV ── */
+
+  const native = document.createElement('div');
+  native.className = 'slide-native';
+  native.hidden = true;
+  Object.assign(native.style, { position: 'absolute', inset: '0', overflow: 'hidden' });
+  q('.slide-now').append(native);
+  /** The slide shown: { key (deck@slide), deckId, slideId } and what is drawn. */
+  let sl = null;
+  /** Decks read here: id -> { rev, deck }; only the one up is kept. */
+  let deckKept = null;
+  let deckLoading = '';
+  /** The pictures of the deck kept: id -> Promise<url> (revoked when another deck comes up). */
+  const pics = new Map();
+  let picsDeck = '';
+  let slideStage = null;
+  let slideRev = 0;
+  const parts = [q('.slide-row'), strip, nowCanvas].filter(Boolean);
+
+  /** Slide mode on or off: the big box shows the drawing; Back / Next, the next slide and the strip go. @param {boolean} on */
+  function slideMode(on) {
+    native.hidden = !on;
+    for (const el of parts) el.hidden = on;
+    if (!on) { sl = null; slideStage = null; native.replaceChildren(); }
+  }
+
+  function dropPictures() {
+    for (const p of pics.values()) p.then((u) => { if (u) URL.revokeObjectURL(u); }, () => {});
+    pics.clear();
+  }
+
+  /** A picture of the slide (videos left out: a preview never downloads a video file). */
+  function pictureUrl(id, videoIds) {
+    if (videoIds.has(id) || !fetchAsset) return Promise.reject(new Error('not here'));
+    if (!pics.has(id)) {
+      const p = fetchAsset(id).then((b) => (b ? URL.createObjectURL(b) : Promise.reject(new Error('no picture'))));
+      p.catch(() => { if (pics.get(id) === p) pics.delete(id); });
+      pics.set(id, p);
+    }
+    return /** @type {Promise<string>} */ (pics.get(id));
+  }
+
+  function slideNote(words) {
+    const p = document.createElement('p');
+    Object.assign(p.style, { position: 'absolute', inset: '0', margin: '0', display: 'grid', placeItems: 'center', padding: '12px', textAlign: 'center', color: '#F6F2EA', font: '400 15px/1.3 var(--body, system-ui)' });
+    p.textContent = words;
+    native.replaceChildren(p);
+    slideStage = null;
+  }
+
+  function fitSlide() { if (slideStage && !native.hidden) fitStage(slideStage, native); }
+  if (typeof ResizeObserver === 'function') new ResizeObserver(fitSlide).observe(native);
+
+  /** Draw the slide out of the kept deck (or say why not). */
+  async function drawSlide() {
+    if (!sl) return;
+    const want = sl;
+    if (!deckKept || deckKept.id !== want.deckId) return;
+    if (deckKept.gone) { slideNote('This slide is no longer there. The TV shows the church logo.'); return; }
+    const slide = deckKept.deck.slides.find((s) => s.id === want.slideId);
+    if (!slide) { slideNote('This slide is no longer there. The TV shows the church logo.'); return; }
+    if (picsDeck !== want.deckId) { dropPictures(); picsDeck = want.deckId; }
+    const videoIds = new Set(slide.items.filter((i) => i.kind === 'video' && i.asset).map((i) => i.asset));
+    slidesCss();
+    const stage = renderSlide(slide, { mode: 'thumb', assetUrl: (id) => pictureUrl(id, videoIds), autoFit: false });
+    stage.style.cursor = 'inherit';
+    native.replaceChildren(stage);
+    slideStage = stage;
+    fitSlide();
+    await settleSlide(stage);
+  }
+
+  async function loadDeck(deckId) {
+    if (!fetchDeck || deckLoading === deckId) return;
+    deckLoading = deckId;
+    if (!slideStage) slideNote('Loading the slide…');
+    const got = await fetchDeck(deckId).catch(() => null);
+    if (deckLoading !== deckId) return;
+    deckLoading = '';
+    const deck = got && got.deck ? sanitizeDeck(got.deck) : null;
+    if (got && got.gone) deckKept = { id: deckId, rev: 0, gone: true, deck: null };
+    else if (deck && deck.id === deckId) deckKept = { id: deckId, rev: deck.rev, deck };
+    else if (!slideStage) { slideNote('The slide could not be loaded here. It is on the TV.'); return; }
+    else return;
+    if (sl && sl.deckId === deckId) await drawSlide();
+  }
+
+  // The pointer: drag on the big slide (only once it is drawn), or on a Cast slide's drawing.
   if (point) {
     attachPointer(q('.slide-now'), {
       gapMs,
       send: point,
-      rect: () => (root.hidden || !cur || drawn.now < 1 || !nowCanvas.height ? null : containRect(nowCanvas.getBoundingClientRect(), nowCanvas.width / nowCanvas.height)),
+      rect: () => {
+        if (root.hidden) return null;
+        if (sl) return slideStage && slideStage.isConnected ? slideStage.getBoundingClientRect() : null;
+        return !cur || drawn.now < 1 || !nowCanvas.height ? null : containRect(nowCanvas.getBoundingClientRect(), nowCanvas.width / nowCanvas.height);
+      },
     });
   }
 
@@ -360,6 +474,10 @@ export function createPreview({ root, fetchPdf, go, point, gapMs = 125, onPage }
      */
     show(file, page, pagesReported, slides) {
       root.hidden = false;
+      if (sl) {
+        slideMode(false);
+        root.dataset.preview = cur && cur.file === file ? 'ready' : failedFile === file ? 'none' : 'loading';
+      }
       shownFile = file;
       range = slides && (slides.from || slides.to) ? { from: slides.from, to: slides.to } : null;
       tvPage = page || 1;
@@ -367,11 +485,35 @@ export function createPreview({ root, fetchPdf, go, point, gapMs = 125, onPage }
       if ((!cur || cur.file !== file) && loadingFile !== file && failedFile !== file) open(file);
       draw();
     },
+    /**
+     * A Cast slide is on the TV (KVBC Awana 12): drawn here with the renderer. `rev` = the
+     * deck's rev the TV reports drawing (0 = not reported): a newer one than the kept deck's
+     * is read again, so an edit at the desk shows here too.
+     * @param {{ deck: string, slide: string }} item @param {number} [rev]
+     */
+    showSlide(item, rev = 0) {
+      root.hidden = false;
+      const key = `${item.deck}@${item.slide}`;
+      if (!sl) {
+        slideMode(true);
+        root.dataset.preview = 'slide';
+      }
+      const changed = !sl || sl.key !== key;
+      sl = { key, deckId: item.deck, slideId: item.slide };
+      const stale = !deckKept || deckKept.id !== item.deck || (rev > 0 && !deckKept.gone && rev > deckKept.rev);
+      if (stale) { if (rev > slideRev || !deckKept || deckKept.id !== item.deck) loadDeck(item.deck); }
+      else if (changed) drawSlide();
+      slideRev = rev;
+    },
     hide() {
       root.hidden = true;
       pending = null;
+      if (sl) { slideMode(false); root.dataset.preview = cur ? 'ready' : 'none'; }
     },
-    /** The slide's shape (width / height) as drawn here; 0 before it is. */
-    pageRatio() { return cur && nowCanvas.height ? nowCanvas.width / nowCanvas.height : 0; },
+    /** The slide's shape (width / height) as drawn here; 0 before it is (a Cast slide is 16:9). */
+    pageRatio() {
+      if (sl) return slideStage ? 16 / 9 : 0;
+      return cur && nowCanvas.height ? nowCanvas.width / nowCanvas.height : 0;
+    },
   };
 }
