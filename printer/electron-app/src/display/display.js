@@ -20,7 +20,7 @@
 // modules beside this file; this file only wires them to Electron.
 'use strict';
 
-const { BrowserWindow, WebContentsView, ipcMain, net, powerMonitor, powerSaveBlocker, screen, session, shell } = require('electron');
+const { BrowserWindow, WebContentsView, dialog, ipcMain, net, powerMonitor, powerSaveBlocker, screen, session, shell } = require('electron');
 const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -129,7 +129,7 @@ function createDisplay(opts) {
   // window, up only while Cast is on and only with two or more monitors, on the primary
   // one unless the Cast TV is there (cast-desk.js). The TV's monitor is the screen's own.
   const castDesk = createCastDesk({
-    BrowserWindow, screen, shell, log,
+    BrowserWindow, screen, shell, dialog, log,
     preload: staticFile('cast-preload.cjs'),
     iconPath: opts.iconPath,
     tvDisplayId: () => target().display.id,

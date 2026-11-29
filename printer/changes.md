@@ -1,4 +1,9 @@
-﻿## [11.7.1] - 2026-11-29
+﻿## [11.8.0] - 2026-11-29
+**"Turn Cast off?" before the Cast control window closes.** Clicking the X on the "KVBC Awana – Cast control" window now asks first, in Windows' own box: "Turn Cast off?" with **Turn Cast off** and **Keep Cast on**. Keep Cast on (also the Esc key, and the button that is ready by default) leaves everything as it was. Only a person closing the window is asked; the app closing it itself never asks.
+
+**Why:** the owner asked for an "are you sure" prompt, since closing that window now turns Cast off (11.7.1).
+
+## [11.7.1] - 2026-11-29
 **Closing the Cast control window turns Cast off.** Clicking the X on the "KVBC Awana – Cast control" window now switches Cast off, exactly like unticking Cast in the taskbar icon's menu: the screen from before comes back. Before, closing it only hid the window and Cast stayed on.
 
 **Why:** the owner asked that closing the controls window also stop casting.

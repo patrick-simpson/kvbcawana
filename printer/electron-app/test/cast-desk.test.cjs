@@ -232,3 +232,41 @@ describe('cast desk: closing it by hand turns Cast off', () => {
     assert.match(display, /onClosedByHand: \(\) => \{\n\s*if \(state\.settings\.screen !== 'cast'\) return;\n\s*log\('cast off: controls window closed'\);\n\s*castOff\(\);/);
   });
 });
+
+// Owner 2026-11-29 (11.8.0): "Let's add an are you sure prompt".
+describe('cast desk: closing it by hand asks first', () => {
+  const make = (answer) => {
+    const e = fakeElectron([D(1, 0), D(2, 1920)], 1);
+    const asked = [];
+    let calls = 0;
+    const dialog = { showMessageBoxSync: (win, o) => { asked.push(o); return answer; } };
+    const d = createCastDesk({ BrowserWindow: e.BrowserWindow, screen: e.screen, shell: e.shell, dialog, preload: '/p.cjs', log: () => {}, tvDisplayId: () => 2,
+      onClosedByHand: () => { calls += 1; } });
+    d.set(true);
+    return { e, d, asked, calls: () => calls };
+  };
+  it('Keep Cast on: the window stays, Cast stays on', async () => {
+    const t = make(1);
+    t.e.made[0].close();
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(t.asked.length, 1);
+    assert.equal(t.asked[0].message, 'Turn Cast off?');
+    assert.deepEqual(t.asked[0].buttons, ['Turn Cast off', 'Keep Cast on']);
+    assert.equal(t.asked[0].defaultId, 1, 'the safe answer is the default');
+    assert.equal(t.asked[0].cancelId, 1, 'Esc keeps Cast on');
+    assert.equal(t.d.isOpen(), true);
+    assert.equal(t.calls(), 0);
+  });
+  it('Turn Cast off: the window closes and Cast goes off', async () => {
+    const t = make(0);
+    t.e.made[0].close();
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(t.d.isOpen(), false);
+    assert.equal(t.calls(), 1);
+  });
+  it('the app closing it never asks', () => {
+    const t = make(1);
+    t.d.set(false);
+    assert.equal(t.asked.length, 0);
+  });
+});

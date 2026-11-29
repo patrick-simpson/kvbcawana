@@ -16,7 +16,10 @@
 //   covers the TV). Closing it by hand TURNS CAST OFF (owner 2026-11-29, KVBC Awana 11.7.0:
 //   "when the controls window is closed that should also disable casting"): onClosedByHand,
 //   display.js's castOff, the tray's checkbox. The app closing it (Cast off, one monitor
-//   left) is not "by hand" and changes nothing else.
+//   left) is not "by hand" and changes nothing else. A close by hand ASKS first (owner
+//   2026-11-29: "Let's add an are you sure prompt"; KVBC Awana 11.8.0): Windows' own
+//   message box on that window, "Turn Cast off?", Turn Cast off / Keep Cast on (the safe
+//   one is the default and Esc); kept on, nothing happens.
 // - Same profile as the screens (persist:lobby), sandboxed and isolated, with the Cast
 //   bridge (static/display/cast-preload.cjs); its window may navigate only within
 //   https://cast.kvbchurch.org/desk/, anything else opens in the browser.
@@ -85,7 +88,7 @@ function monitorChoices({ displays, primaryId, tvId, chosenDeskId, deskId }) {
 
 /**
  * @param {{
- *   BrowserWindow: any, screen: any, shell: any,
+ *   BrowserWindow: any, screen: any, shell: any, dialog?: any,
  *   preload: string, iconPath?: string, log: (...a: any[]) => void,
  *   tvDisplayId: () => number | null,
  *   chosenDeskId?: () => number | null,
@@ -93,7 +96,7 @@ function monitorChoices({ displays, primaryId, tvId, chosenDeskId, deskId }) {
  *   platform?: string, release?: string,
  * }} deps
  */
-function createCastDesk({ BrowserWindow, screen, shell, preload, iconPath, log, tvDisplayId, chosenDeskId = () => null, onClosedByHand = () => {}, platform = process.platform, release = os.release() }) {
+function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, iconPath, log, tvDisplayId, chosenDeskId = () => null, onClosedByHand = () => {}, platform = process.platform, release = os.release() }) {
   /** @type {any} */
   let win = null;
   let on = false;
@@ -148,8 +151,26 @@ function createCastDesk({ BrowserWindow, screen, shell, preload, iconPath, log, 
     });
     // The window keeps its own name in the taskbar, whatever the page calls itself.
     win.on('page-title-updated', (event) => event.preventDefault());
-    win.on('close', () => {
+    win.on('close', (event) => {
       if (closingByApp) return;
+      // Are you sure? (11.8.0) Windows' own message box, on this window; Keep Cast on is the default.
+      if (dialog && typeof dialog.showMessageBoxSync === 'function') {
+        const choice = dialog.showMessageBoxSync(win, {
+          type: 'question',
+          title: DESK_TITLE,
+          message: 'Turn Cast off?',
+          detail: 'Closing this window turns Cast off. Whatever is on the TV stops, and the screen from before comes back.',
+          buttons: ['Turn Cast off', 'Keep Cast on'],
+          defaultId: 1,
+          cancelId: 1,
+          noLink: true,
+        });
+        if (choice !== 0) {
+          if (event && typeof event.preventDefault === 'function') event.preventDefault();
+          log('cast desk close: kept Cast on');
+          return;
+        }
+      }
       dismissed = true;
       log('cast desk closed by hand: Cast goes off');
       // After the window has finished closing: Cast off closes the desk again, which must
