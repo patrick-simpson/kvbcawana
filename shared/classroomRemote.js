@@ -202,6 +202,8 @@ export function sanitizeNotes(v) {
   const keep = (/** @type {string} */ c) => { const k = c.charCodeAt(0); return k === 10 || (k >= 32 && k !== 127); };
   return v.slice(0, 1000).map((n) => (typeof n === 'string' ? [...n].filter(keep).join('').slice(0, CAST_NOTE_MAX) : ''));
 }
+/** The highest slide number anything names (a page press, a slide range). */
+export const CAST_SLIDE_MAX = 9999;
 export const CAST_POINTER_GAP_MS = 125;
 export const CAST_POINTER_PER_MIN = 300;
 /**
@@ -419,7 +421,39 @@ export function sanitizeItem(v) {
   }
   if (!isFileId(v.file) || kindOfType(v.type) !== v.kind) return null;
   const fallback = { pdf: 'PDF', clip: 'Video' }[v.kind] || 'Picture';
-  return { id: v.id, kind: v.kind, title: oneLine(v.title, CLASSROOM_TITLE_MAX) || fallback, file: v.file, type: v.type };
+  // Slides may be a range of the deck (owner 2026-11-29: a deck split in the line-up).
+  const range = v.kind === 'pdf' ? slideRange(v) : {};
+  return { id: v.id, kind: v.kind, title: oneLine(v.title, CLASSROOM_TITLE_MAX) || fallback, file: v.file, type: v.type, ...range };
+}
+
+/** A slide number a range or a press may name: 1 to 9999. @param {unknown} n */
+const isSlideNo = (n) => Number.isInteger(n) && /** @type {number} */ (n) >= 1 && /** @type {number} */ (n) <= CAST_SLIDE_MAX;
+
+/**
+ * The slides of a deck a PDF item stands for (owner 2026-11-29: "split into ranges that can
+ * be reordered around other items"): `from` and `to`, either one absent = the deck's start
+ * or end. Kept only when they make sense (from <= to); otherwise the whole deck.
+ * @param {{ from?: unknown, to?: unknown }} v
+ * @returns {{ from?: number, to?: number }}
+ */
+export function slideRange(v) {
+  const from = isSlideNo(v.from) ? /** @type {number} */ (v.from) : 0;
+  const to = isSlideNo(v.to) ? /** @type {number} */ (v.to) : 0;
+  if (from && to && from > to) return {};
+  return { ...(from ? { from } : {}), ...(to ? { to } : {}) };
+}
+
+/**
+ * The first and last slide a PDF item may show, for a deck of `pages` (0 = not known yet):
+ * its range, inside the deck. A range past a short deck's end is held to the deck.
+ * @param {{ from?: number, to?: number } | null | undefined} item @param {number} pages
+ * @returns {{ first: number, last: number }}
+ */
+export function slideBounds(item, pages) {
+  const known = Number.isInteger(pages) && pages >= 1 ? pages : CAST_SLIDE_MAX;
+  const last = Math.min(item && item.to ? item.to : known, known);
+  const first = Math.min(item && item.from ? item.from : 1, last);
+  return { first, last };
 }
 
 /**
@@ -556,11 +590,14 @@ export function sanitizeClassroomPress(action, data) {
     // A step (Back/Next), or straight to a page (Cast's slide strip, owner 2026-11-08).
     case 'page':
       if (d.step === 1 || d.step === -1) return { action, data: { step: d.step } };
-      return Number.isInteger(d.to) && d.to >= 1 && d.to <= 9999 ? { action, data: { to: d.to } } : null;
+      return isSlideNo(d.to) ? { action, data: { to: d.to } } : null;
     case 'preview': return CLASSROOM_LOOKS.includes(d.look) ? { action, data: { look: d.look, ...(d.hold === true ? { hold: true } : {}) } } : null;
+    // `page` (owner 2026-11-29): slides may go up at a chosen slide (the line-up's strip);
+    // kept only for slides, and the Worker holds it to the item's range.
     case 'item': {
       const item = sanitizeShown(d.item);
-      return item && item.kind !== 'screen' ? { action, data: { item } } : null;
+      if (!item || item.kind === 'screen') return null;
+      return { action, data: { item, ...(item.kind === 'pdf' && isSlideNo(d.page) ? { page: d.page } : {}) } };
     }
     case 'screen': return { action, data: { title: oneLine(d.title, CLASSROOM_TITLE_MAX) || 'Shared screen' } };
     // Cast's Black button: on or off, said outright (a repeat of the same press changes nothing).

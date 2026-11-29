@@ -43,6 +43,12 @@
 //   the phone and the desk see each other's edits with no request of their own. "Next in
 //   line-up" puts the next entry up as an ordinary item press (POST /v1/cast/lineup/show).
 //   A file chosen for the line-up is uploaded and added, never put on the TV.
+//   Slides in the line-up (owner 2026-11-29: "a PowerPoint/PDF deck should work with the
+//   line-up the way a video or a verse does"): a slides row can be Split after a slide (a
+//   small number field in the row, never a browser prompt; two entries, the same deck,
+//   through the same edit), and opened ("Show slides") to a strip of its own slides drawn
+//   by the preview's pdf.js; clicking one puts that entry up AT that slide (lineup/show
+//   {id, page}). One row open at a time; one request per click, no timer.
 // - Scripture by reference: a reference ("John 3:16", "John 3:16, 18", "Romans 3:23; 6:23",
 //   "John 3:16-4:2") in a version (owner 2026-11-29: KJV, the default, or the ESV) is looked
 //   up by bible/lookup.js: the King James book files from this site only (bible/kjv/), the
@@ -72,7 +78,7 @@ import {
   CONVERT_GIVE_UP_MS, CONVERT_POLL_MS, SLIDES_ACCEPT, convertWords, slidesChoice,
   clock, facebookPress, resultPress, volumeWords,
   clockPress, createSkew, timerPress,
-  lineupAdd, lineupEntryFrom, lineupMove, lineupRemove, lineupView,
+  entryWords, lineupAdd, lineupEntryFrom, lineupMove, lineupRemove, lineupSplit, lineupView, rangeWords, splitPoint,
   scripturePagesWords, scriptureItem,
   containRect, notesView, openNotes,
   LOCAL_FALLBACK_WORDS, localPdfBytes, localPdfName,
@@ -80,7 +86,7 @@ import {
 } from './logic.js';
 import { createLookup } from './bible/lookup.js';
 import { attachAutocomplete } from './bible/autocomplete.js';
-import { attachPointer, createPreview } from './preview.js';
+import { attachPointer, createPreview, fillSlideStrip, openPdfData } from './preview.js';
 
 export const $ = (id) => /** @type {any} */ (document.getElementById(id));
 /** Play an element's ease-in again (the page's motion; nothing under "reduce motion"). */
@@ -107,6 +113,12 @@ export function createControls(conn) {
   const VERB = conn.verb || 'Tap';
   let state = null; // { stage, now, screenOnline, lineup }
   let lineupKey = ''; // what the drawn line-up list shows
+  /** The row whose Split field is open: { id, el } (the field is kept across redraws). */
+  let luSplit = null;
+  /** The slides row that is open: { id, key, el, fill } (one at a time). */
+  let luOpen = null;
+  /** The deck the open row's strip is drawn from: { file, promise, pages } (one kept). */
+  let luDoc = null;
   let failures = 0;
   let pollTimer = 0;
   let lastTouch = Date.now();
@@ -216,7 +228,7 @@ export function createControls(conn) {
       $('pages-next').disabled = at >= count;
     }
     if (preview) {
-      if (kind === 'pdf') preview.show(shown.file, state.stage.show.page, state.now && state.now.button === shown.id ? state.now.pages || 0 : 0);
+      if (kind === 'pdf') preview.show(shown.file, state.stage.show.page, state.now && state.now.button === shown.id ? state.now.pages || 0 : 0, shown);
       else { preview.hide(); if ($('slide-notes')) $('slide-notes').hidden = true; }
     }
     $('btn-down').hidden = !shown;
@@ -261,7 +273,11 @@ export function createControls(conn) {
   /* ── The line-up ── */
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
-  const LU_ICONS = { up: 'M5 12.5l5-5 5 5', down: 'M5 7.5l5 5 5-5', remove: 'M5.5 5.5l9 9M14.5 5.5l-9 9' };
+  const LU_ICONS = {
+    up: 'M5 12.5l5-5 5 5', down: 'M5 7.5l5 5 5-5', remove: 'M5.5 5.5l9 9M14.5 5.5l-9 9',
+    // Slides rows (owner 2026-11-29): a strip of slides, and a deck cut in two.
+    slides: 'M2.5 6h15v8h-15zM7.5 6v8M12.5 6v8', split: 'M10 3v14M6.5 7.5L4 10l2.5 2.5M13.5 7.5L16 10l-2.5 2.5',
+  };
 
   function luIcon(name) {
     const svg = document.createElementNS(SVG_NS, 'svg');
@@ -292,7 +308,10 @@ export function createControls(conn) {
   function renderLineup() {
     if (!state || !$('lineup-list')) return;
     const view = lineupView(state.lineup, state.stage);
-    const key = JSON.stringify(view);
+    // A row whose entry is gone (removed here or elsewhere) closes its field and strip.
+    if (luSplit && !entryOf(luSplit.id)) luSplit = null;
+    if (luOpen && !entryOf(luOpen.id)) closeSlides();
+    const key = JSON.stringify([view, luSplit && luSplit.id, luOpen && luOpen.id]);
     if (key === lineupKey) return;
     lineupKey = key;
     $('lineup-list').replaceChildren(...view.rows.map((row) => {
@@ -323,8 +342,23 @@ export function createControls(conn) {
       up.disabled = row.first;
       const down = luButton('down', row, 'Move down', 'down');
       down.disabled = row.last;
-      acts.append(luButton('show', row, 'Show now'), up, down, luButton('remove', row, 'Remove', 'remove'));
+      acts.append(luButton('show', row, 'Show now'));
+      if (row.slides) acts.classList.add('lu-acts--slides');
+      // Slides (owner 2026-11-29): open the row to its slides, or split it in two.
+      if (row.slides) {
+        const open = Boolean(luOpen && luOpen.id === row.id);
+        const toggle = luButton('slides', row, open ? 'Hide slides' : 'Show slides', 'slides');
+        toggle.setAttribute('aria-expanded', String(open));
+        const split = luButton('split', row, 'Split these slides', 'split');
+        split.setAttribute('aria-expanded', String(Boolean(luSplit && luSplit.id === row.id)));
+        acts.append(toggle, split);
+      }
+      acts.append(up, down, luButton('remove', row, 'Remove', 'remove'));
       li.append(n, words, acts);
+      const entry = entryOf(row.id);
+      if (entry && luSplit && luSplit.id === row.id) li.append(splitField(entry));
+      if (entry && luOpen && luOpen.id === row.id) li.append(slideStrip(entry));
+      li.classList.toggle('has-extra', li.childElementCount > 3);
       return li;
     }));
     $('lineup-empty').hidden = view.count > 0;
@@ -334,6 +368,140 @@ export function createControls(conn) {
     setText($('lineup-next-sub'), view.nextSub);
     $('lineup-next').disabled = !view.next;
     if ($('lineup-next-box')) $('lineup-next-box').hidden = view.count === 0;
+  }
+
+  /** The line-up entry with this id, as last read. @param {string} id */
+  function entryOf(id) {
+    return state ? state.lineup.entries.find((e) => e.id === id) || null : null;
+  }
+
+  /** Redraw the list now (a row opened or closed here; nothing changed at the Worker). */
+  function redrawLineup() {
+    lineupKey = '';
+    renderLineup();
+  }
+
+  /**
+   * The deck a slides entry is drawn from, opened once (fetched through this page's own
+   * credential, as the preview does) and kept while its row is the open one.
+   * @param {string} file
+   */
+  function deckDoc(file) {
+    if (luDoc && luDoc.file === file) return luDoc.promise;
+    if (luDoc) luDoc.promise.then((d) => { if (d) d.destroy(); });
+    const doc = { file, pages: 0, promise: fetchPdf(file).then((data) => (data ? openPdfData(data) : null)).catch(() => null) };
+    doc.promise.then((d) => { if (d) doc.pages = d.numPages; });
+    luDoc = doc;
+    return doc.promise;
+  }
+
+  /** The deck's slide count when this page has opened it, else 0 (unknown). @param {string} file */
+  function deckPages(file) {
+    return luDoc && luDoc.file === file ? luDoc.pages : 0;
+  }
+
+  function closeSlides() {
+    if (luOpen && luOpen.fill) luOpen.fill.stop();
+    luOpen = null;
+  }
+
+  /**
+   * The Split field in a slides row (owner 2026-11-29): "Split after slide [n]" with OK and
+   * Cancel, never a browser prompt. Kept across redraws so a half-typed number stays.
+   * @param {{ id: string, item: any }} entry
+   */
+  function splitField(entry) {
+    // (data-range, not data-key: the desk draws a key hint for anything with data-key.)
+    if (luSplit.el && luSplit.el.dataset.range === rangeKey(entry)) return luSplit.el;
+    const item = entry.item;
+    const pages = deckPages(item.file);
+    const lo = item.from || 1;
+    const end = item.to || pages;
+    const form = document.createElement('form');
+    form.className = 'lu-extra lu-split';
+    form.dataset.range = rangeKey(entry);
+    form.noValidate = true;
+    const label = document.createElement('label');
+    label.className = 'lu-split-label';
+    label.htmlFor = `lu-split-n-${entry.id}`;
+    label.textContent = 'Split after slide';
+    const input = document.createElement('input');
+    input.id = `lu-split-n-${entry.id}`;
+    input.type = 'number';
+    input.inputMode = 'numeric';
+    input.className = 'lu-split-n';
+    input.min = String(lo);
+    if (end) input.max = String(end - 1);
+    input.value = String(end && end - lo >= 2 ? Math.floor((lo + end - 1) / 2) : lo);
+    input.setAttribute('aria-describedby', `lu-split-help-${entry.id}`);
+    const ok = document.createElement('button');
+    ok.type = 'submit';
+    ok.className = 'primary lu-split-ok';
+    ok.textContent = 'OK';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'quiet lu-split-cancel';
+    cancel.dataset.act = 'split-cancel';
+    cancel.dataset.id = entry.id;
+    cancel.textContent = 'Cancel';
+    const help = document.createElement('p');
+    help.className = 'lu-split-help';
+    help.id = `lu-split-help-${entry.id}`;
+    const range = end || item.from ? rangeWords({ from: lo, to: end || undefined }) : '';
+    help.textContent = range ? `${range.charAt(0).toUpperCase()}${range.slice(1)} become two parts in the line-up, side by side.` : 'The deck becomes two parts in the line-up, side by side.';
+    form.append(label, input, ok, cancel, help);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const now = entryOf(entry.id);
+      if (!now) return;
+      const point = splitPoint(now.item, input.value, deckPages(now.item.file));
+      if (!point.ok) { setText($('lineup-note'), point.error); $('lineup-note').classList.add('bad'); input.focus(); return; }
+      luSplit = null;
+      editLineup((entries) => lineupSplit(entries, entry.id, point.n, R, deckPages(now.item.file)), `Split after slide ${point.n}.`).then(redrawLineup);
+    });
+    luSplit.el = form;
+    return form;
+  }
+
+  /** A slides entry's range as a key: a field or strip made for another range is made again. */
+  function rangeKey(entry) {
+    return `${entry.id}:${entry.item.file}:${entry.item.from || ''}-${entry.item.to || ''}`;
+  }
+
+  /**
+   * An open slides row's strip (owner 2026-11-29: "a deck item that can be expanded to jump
+   * to a slide"): its own slides only, drawn lazily as they scroll into view; a click puts
+   * the entry up at that slide.
+   * @param {{ id: string, item: any }} entry
+   */
+  function slideStrip(entry) {
+    const key = rangeKey(entry);
+    if (luOpen.el && luOpen.key === key) return luOpen.el;
+    if (luOpen.fill) luOpen.fill.stop();
+    const box = document.createElement('div');
+    box.className = 'lu-extra lu-slides';
+    const strip = document.createElement('div');
+    strip.className = 'strip lu-strip';
+    strip.setAttribute('role', 'group');
+    strip.setAttribute('aria-label', `The slides of ${entryWords(entry.item).title}`);
+    const note = document.createElement('p');
+    note.className = 'lu-slides-note';
+    note.textContent = 'Drawing the slides…';
+    box.append(strip, note);
+    const open = { id: entry.id, key, el: box, fill: null };
+    luOpen = open;
+    deckDoc(entry.item.file).then((doc) => {
+      if (luOpen !== open) return;
+      if (!doc) { note.textContent = 'The slides could not be drawn here. Show now still works.'; return; }
+      const { first, last } = R.slideBounds(entry.item, doc.numPages);
+      note.textContent = `${VERB} a slide to put it on the TV.`;
+      open.fill = fillSlideStrip(strip, {
+        doc, first, last, thumbPx: 96,
+        label: (n) => `Put slide ${n} on the TV`,
+        onPick: (n) => showFromLineup({ id: entry.id, page: n }, `Slide ${n} is going up`),
+      });
+    });
+    return box;
   }
 
   /**
@@ -394,6 +562,15 @@ export function createControls(conn) {
     else if (b.dataset.act === 'up') editLineup((entries) => ({ ok: true, entries: lineupMove(entries, id, -1) }), 'Moved up.');
     else if (b.dataset.act === 'down') editLineup((entries) => ({ ok: true, entries: lineupMove(entries, id, 1) }), 'Moved down.');
     else if (b.dataset.act === 'remove') editLineup((entries) => ({ ok: true, entries: lineupRemove(entries, id) }), 'Removed from the line-up.');
+    // Slides rows (owner 2026-11-29): one row open at a time.
+    else if (b.dataset.act === 'slides') { touch(); if (luOpen && luOpen.id === id) closeSlides(); else { closeSlides(); luOpen = { id, key: '', el: null, fill: null }; } redrawLineup(); }
+    else if (b.dataset.act === 'split') {
+      touch();
+      luSplit = luSplit && luSplit.id === id ? null : { id, el: null };
+      redrawLineup();
+      if (luSplit && luSplit.el) luSplit.el.querySelector('input').focus();
+    }
+    else if (b.dataset.act === 'split-cancel') { luSplit = null; redrawLineup(); }
   }
 
   /** The choices list: one open at a time (a navigation pane: one always open). */
@@ -1142,6 +1319,8 @@ export function createControls(conn) {
     timerTick = 0;
     state = null;
     lineupKey = '';
+    luSplit = null;
+    closeSlides();
   }
 
   /** Refused (a 401): stop sending and forget the state. */
@@ -1151,6 +1330,8 @@ export function createControls(conn) {
     timerTick = 0;
     state = null;
     lineupKey = '';
+    luSplit = null;
+    closeSlides();
   }
 
   /* ── Wiring ── */

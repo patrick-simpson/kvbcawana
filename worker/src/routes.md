@@ -1783,7 +1783,7 @@ tap Pass the remote); rotating the code, `leave` (the passer's own), `kick`, `re
 | `GET /v1/cast/youtube?q=` | public + token | | `{ok, results: [{youtube, title, channel, seconds}]}` (at most 8; YouTube Data API with secret `YOUTUBE_API_KEY`, safe search strict, embeddable only; kept 10 min; `YOUTUBE_PER_HOUR` 60); 503 `not-configured`, 502 `youtube`, 429 `too-many` |
 | `GET /v1/cast/state` | public + token | | as `GET /v1/classroom/remote/state` (reading it is watching) plus `lineup` (the line-up, below) |
 | `PUT /v1/cast/lineup` | public + token | `{baseRev, entries: [{id, item}]}` (the whole list, in order) | `{ok, lineup}`; 409 `stale` with `lineup` as it is now; 400 `full` (more than `CAST_LINEUP_MAX` 12, or `CAST_LINEUP_CHARS_MAX`), `entry`, `file-missing`; 429 (the press pace) |
-| `POST /v1/cast/lineup/show` | public + token | `{id}` or `{next: true}` | as `POST /v1/cast/press` `item` (`button`, `rev`, `screenOnline`) plus `lineup`; 404 `no-entry`; 409 `end` / `empty` |
+| `POST /v1/cast/lineup/show` | public + token | `{id, page?}` or `{next: true}` (`page`: slides only, the slide to start at) | as `POST /v1/cast/press` `item` (`button`, `rev`, `screenOnline`) plus `lineup`; 404 `no-entry`; 409 `end` / `empty` |
 | `POST /v1/cast/press` | public + token | as `POST /v1/classroom/remote`; `item {item}` puts a video, text, picture or PDF up directly (its file a finished file of this room, else 400 `file-missing`), `screen {title?}` puts a shared screen up, `black {on: true\|false}` makes the TV black over whatever is up or shows it again (Black, below); an `item` may also be a countdown `{kind: 'timer', seconds, title?}`, the clock `{kind: 'clock'}` or Scripture `{kind: 'scripture', ref, pages}` (below) | as 10.13 plus `button` (the new stage button's id) for `item`/`screen`; `black` that changes nothing answers `{ok, already: true, rev}` |
 | `POST /v1/cast/pointer` | public + token | `{x, y, on}` (fractions of the slide, 0 to 1, clamped; `on` false = the finger lifted) | `{ok}`: THE POINTER (below), rung straight on as `changed {what: 'cast', pointer: {x, y, on, button}}` and never stored; 400 `pointer`; 409 `not-slides` (no slides up, or the TV black); 429 `too-many` past `CAST_POINTER_PER_MIN` 300 a minute from one caller |
 | `POST /v1/cast/files`, `PUT /v1/cast/files/:id/:n`, `POST /v1/cast/files/:id/done` | public + token | as 10.13 (a `{url}` copy too: a Google Slides/Docs link is copied as its PDF export) | as 10.13. The room holds at most `CAST_FILES_MAX` 12 files and `CAST_BYTES_MAX` 240 MB (one clip + two 20 MB files, unfinished uploads counted); a new one past either first deletes the room's dropped uploads (unfinished, no part for `CAST_UPLOAD_QUIET_MS` 3 min) and then its oldest finished files, never one on the TV, else 413 `room-full`. 429 `too-many`: past `CAST_FILES_PER_HOUR` 30 starts per token an hour, or the room's `CAST_UPLOAD_BYTES_PER_HOUR` 300 MB (whoever sends; a new token does not reset it). A `{url}` copy while another is still running in the room: 429 `busy`. Rates are memory only |
@@ -1884,8 +1884,17 @@ Back as for any item); `on` = the entry put up last (Next goes on after it, wher
 list; removing it hands `on` to the nearest entry before it), claimed in one synchronous step so two
 quick Nexts never show one entry twice; `button` = the stage button it made, so a page tells "on the TV
 now" from "shown last". The room's: cleared with the files by `open`, `close` and `reset`; its files
-are never taken by `makeRoom`. Tests `worker/test/cast.test.js` ("Cast: the line-up"),
-`shared/classroomRemote.test.js`, `site/test/cast.test.mjs`.
+are never taken by `makeRoom`. Slides in the line-up (owner 2026-11-29: "a PowerPoint/PDF deck should
+work with the line-up the way a video or a verse does"): a `pdf` item may carry a RANGE of its deck,
+`from` and `to` (integers, 1 <= from <= to <= `CAST_SLIDE_MAX` 9999; either absent = the deck's start or
+end; shared `sanitizeItem` keeps them only when valid, `slideRange`/`slideBounds`), carried by the entry
+and the stage. The pages split an entry in two (`to` = n, then `from` = n + 1 with a new entry id) as an
+ordinary whole-list edit. An `item` press of ranged slides opens at `from`; an `item` press may name
+`page` (slides only, held to the range), and `show {id, page}` passes it on (the line-up's strip of an
+entry's slides). The `page` press holds a ranged deck to [`from` || 1, min(`to` || pages, pages)]. The
+classroom room never sends a range or a `page`, so its slides open at 1 as before. Tests
+`worker/test/cast.test.js` ("Cast: the line-up"), `shared/classroomRemote.test.js`,
+`site/test/cast.test.mjs`.
 
 A countdown and the clock (owner 2026-11-11: "All of those sound fantastic. Let's build them"):
 two more item kinds, Cast only (`CAST_ONLY_KINDS`; the classroom room answers 400 `not-here` and its
@@ -1920,7 +1929,8 @@ ciphertext is deleted once the job answers, records after `CONVERT_TTL_MS` (1 h)
 (storage `castconv:<id>`, `castconvpart:<id>:<n>`). The key is a dispatch input, so it shows in the
 job's public log (the print tool's accepted trade, 10.16): the ciphertext also needs the machine
 token and is gone once the job ran. `page {to}` (a press) jumps straight to a page (the phone's
-slide strip; `page {step}` still steps).
+slide strip; `page {step}` still steps); for slides that are a range of their deck (the line-up, above)
+both stay inside the range.
 
 PowerPoint on the lobby computer (owner 2026-11-29: "PowerPoint is installed locally"; "yes build
 it like that"; KVBC Awana 11.10.0): the TV page opens the room with `{localSlides: true}` when the

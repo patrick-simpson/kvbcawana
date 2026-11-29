@@ -417,6 +417,51 @@ describe('Cast: the line-up', () => {
     expect((await s.state()).lineup.entries).toHaveLength(12);
   });
 
+  // Owner 2026-11-29: a deck works with the line-up the way a video or a verse does.
+  it('a range of a deck opens at its first slide, steps only inside it, and the strip puts it up at a slide', async () => {
+    const s = await joined();
+    const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, 0x0a, 1, 2, 3]);
+    const start = await s.call('POST', '/v1/cast/files', { type: 'application/pdf', bytes: PDF.length, name: 'Store.pdf' }, s.as);
+    await s.call('PUT', `/v1/cast/files/${start.body.id}/0`, PDF, { ...s.as, type: 'application/octet-stream' });
+    await s.call('POST', `/v1/cast/files/${start.body.id}/done`, {}, s.as);
+    const deck = (id, range) => ({ id, item: { id, kind: 'pdf', file: start.body.id, type: 'application/pdf', title: 'Store Night', ...range } });
+    const put = await s.put(0, [deck('bentryone1', { to: 5 }), text('bentrytwo2', 'Between'), deck('bentry0003', { from: 6, to: 9 })]);
+    expect(put.body.lineup.entries.map((e) => [e.item.from, e.item.to])).toEqual([[undefined, 5], [undefined, undefined], [6, 9]]);
+    // Each read rests a few seconds first, so the press bucket never runs dry.
+    const page = async () => { s.tick(5000); return (await s.screen()).stage.show.page; };
+    const turn = (data) => s.call('POST', '/v1/cast/press', { action: 'page', data }, s.as);
+    // The second range opens at slide 6 and stays between 6 and 9 (no report from the TV yet).
+    await s.show({ id: 'bentry0003' });
+    expect((await s.screen()).stage.show.button).toMatchObject({ from: 6, to: 9 });
+    expect(await page()).toBe(6);
+    await turn({ step: -1 });
+    expect(await page()).toBe(6);
+    await turn({ to: 40 });
+    expect(await page()).toBe(9);
+    await turn({ to: 2 });
+    expect(await page()).toBe(6);
+    // The TV reports a deck of 8: the range ends at the deck's end.
+    const button = (await s.screen()).stage.show.button.id;
+    await s.call('POST', '/v1/cast/screen/now', { now: { view: 'pdf', button, page: 6, pages: 8 } });
+    await turn({ to: 9 });
+    expect(await page()).toBe(8);
+    // The first range: slides 1 to 5; the strip's click puts it up at slide 3, held to its range.
+    await s.show({ id: 'bentryone1', page: 3 });
+    expect(await page()).toBe(3);
+    await s.show({ id: 'bentryone1', page: 7 });
+    expect(await page()).toBe(5);
+    await s.show({ id: 'bentry0003', page: 2 });
+    expect(await page()).toBe(6);
+    // The desk's twin takes `page` too; a bad page is just left off.
+    await s.call('POST', '/v1/cast/desk/lineup/show', { id: 'bentry0003', page: 8 });
+    expect(await page()).toBe(8);
+    await s.show({ id: 'bentryone1', page: 'two' });
+    expect(await page()).toBe(1);
+    // A page on anything but slides is ignored; Next never takes one.
+    expect((await s.show({ id: 'bentrytwo2', page: 4 })).status).toBe(200);
+    expect((await s.screen()).stage.show.page).toBe(1);
+  });
+
   it('a line-up file is never taken to make room, and a new code clears the line-up', async () => {
     const s = await joined();
     const pic = await s.uploadPng();

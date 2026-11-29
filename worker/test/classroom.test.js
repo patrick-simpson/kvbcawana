@@ -278,6 +278,19 @@ describe('the stage (POST /v1/classroom/remote, GET /v1/classroom/stage)', () =>
     expect((await s.raw('GET', `/v1/classroom/files/${id}`)).status).toBe(200);
   });
 
+  it('classroom slides still open at slide 1 and turn through the whole deck (owner 2026-11-29: ranges are for Cast)', async () => {
+    const s = await setup();
+    const { id } = await s.upload(pdfOf(300));
+    await s.call('PUT', '/v1/classroom/buttons', { baseRev: 0, buttons: { videos: [], items: [{ id: 'bpdf0001', kind: 'pdf', file: id, type: 'application/pdf' }] } });
+    await s.call('POST', '/v1/classroom/remote', { action: 'show', data: { button: 'bpdf0001' } });
+    expect((await s.call('GET', '/v1/classroom/stage')).body.stage.show.page).toBe(1);
+    await s.call('POST', '/v1/classroom/now', { now: { view: 'pdf', button: 'bpdf0001', page: 1, pages: 4 } });
+    await s.call('POST', '/v1/classroom/remote', { action: 'page', data: { to: 4 } });
+    expect((await s.call('GET', '/v1/classroom/stage')).body.stage.show.page).toBe(4);
+    await s.call('POST', '/v1/classroom/remote', { action: 'page', data: { to: 9 } });
+    expect((await s.call('GET', '/v1/classroom/stage')).body.stage.show.page).toBe(4);
+  });
+
   it('a /settings preview lasts a minute; the app\'s read does not count as the screen', async () => {
     const s = await setup();
     await s.call('POST', '/v1/classroom/remote', { action: 'preview', data: { look: 'cubbies' } });

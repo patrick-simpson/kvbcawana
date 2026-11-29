@@ -109,6 +109,47 @@ describe('the line-up (Cast): entries as an item press takes them, capped', () =
   });
 });
 
+describe('slide ranges (Cast, owner 2026-11-29): a deck split in the line-up', () => {
+  const pdf = (extra = {}) => ({ id: 'bslides0001', kind: 'pdf', file: 'fdeck00000001', type: 'application/pdf', title: 'Store Night', ...extra });
+
+  it('a PDF item keeps `from` and `to` only when they make sense', () => {
+    expect(R.sanitizeItem(pdf({ from: 1, to: 5 }))).toMatchObject({ from: 1, to: 5 });
+    expect(R.sanitizeItem(pdf({ from: 6 }))).toMatchObject({ from: 6 });
+    expect(R.sanitizeItem(pdf({ from: 6 }))).not.toHaveProperty('to');
+    expect(R.sanitizeItem(pdf({ to: 3 }))).toMatchObject({ to: 3 });
+    expect(R.sanitizeItem(pdf({ from: 4, to: 4 }))).toMatchObject({ from: 4, to: 4 });
+    for (const bad of [{ from: 5, to: 2 }, { from: 0 }, { to: 10000 }, { from: 1.5 }, { from: '2' }, { to: -1 }]) {
+      const out = R.sanitizeItem(pdf(bad));
+      expect(out).not.toBeNull();
+      if ('from' in bad && 'to' in bad) { expect(out).not.toHaveProperty('from'); expect(out).not.toHaveProperty('to'); }
+      for (const k of Object.keys(bad)) expect(out).not.toHaveProperty(k);
+    }
+    // Only slides have a range: a picture never carries one.
+    expect(R.sanitizeItem({ id: 'bpicture001', kind: 'image', file: 'fpic000000001', type: 'image/png', from: 1, to: 2 })).not.toHaveProperty('from');
+  });
+
+  it('the line-up entry and the stage carry the range', () => {
+    expect(R.sanitizeLineupEntry({ id: 'bslides0001', item: pdf({ from: 6, to: 9 }) }).item).toMatchObject({ from: 6, to: 9 });
+    const stage = R.sanitizeStage({ rev: 2, show: { button: pdf({ from: 6, to: 9 }), at: 1, page: 7 } });
+    expect(stage.show).toMatchObject({ page: 7, button: { from: 6, to: 9 } });
+  });
+
+  it('an item press may name the slide to start at, slides only', () => {
+    expect(R.sanitizeClassroomPress('item', { item: pdf(), page: 4 }).data).toMatchObject({ page: 4 });
+    for (const page of [0, 10000, 2.5, '3']) expect(R.sanitizeClassroomPress('item', { item: pdf(), page }).data).not.toHaveProperty('page');
+    expect(R.sanitizeClassroomPress('item', { item: { id: 'btext000001', kind: 'text', text: 'Hi' }, page: 2 }).data).not.toHaveProperty('page');
+  });
+
+  it('slideBounds: the range inside the deck', () => {
+    expect(R.slideBounds(pdf(), 12)).toEqual({ first: 1, last: 12 });
+    expect(R.slideBounds(pdf({ from: 6, to: 9 }), 12)).toEqual({ first: 6, last: 9 });
+    expect(R.slideBounds(pdf({ from: 6 }), 0)).toEqual({ first: 6, last: R.CAST_SLIDE_MAX });
+    expect(R.slideBounds(pdf({ from: 6, to: 20 }), 12)).toEqual({ first: 6, last: 12 });
+    expect(R.slideBounds(pdf({ from: 15 }), 12)).toEqual({ first: 12, last: 12 });
+    expect(R.slideBounds(null, 3)).toEqual({ first: 1, last: 3 });
+  });
+});
+
 describe('Scripture by reference (Cast and the Sparks remote): a reference, a version and its pages', () => {
   const sc = (over = {}) => ({ id: 'bscripture1', kind: 'scripture', ref: 'John 3:16', pages: ['[16] For God so loved the world.'], ...over });
 

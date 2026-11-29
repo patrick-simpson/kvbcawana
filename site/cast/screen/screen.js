@@ -50,6 +50,8 @@
 //   the offset from the tightest round trip, logic.js createSkew) down to 0:00, where it
 //   holds, silent, until Back or the next thing. The clock is this computer's own local
 //   time, 12-hour, redrawn at each minute. Neither asks the Worker for anything.
+// - Slides may be a range of a deck (`from`/`to`, owner 2026-11-29: a deck split in the
+//   line-up): the TV draws only that range's slides, opening at its first.
 // - Scripture by reference: the King James text a presenter looked up, already in pages
 //   (`scripture {ref, label, pages}`): one page at a time on the cream page, the reference
 //   above, verse numbers small, the words as big as fit; the page press steps it.
@@ -726,7 +728,11 @@ async function openPdf(blob, page) {
 
 async function drawPdfPage(page) {
   if (!pdf) return;
-  const n = Math.min(Math.max(1, page), pdf.pages);
+  // A range of a deck (owner 2026-11-29: a deck split in the line-up) shows only its own
+  // slides; the Worker already opens it at its first. The report below still says the
+  // deck's own page and count, which the Worker holds the page press to.
+  const { first, last } = R.slideBounds(stage && stage.show ? stage.show.button : null, pdf.pages);
+  const n = Math.min(Math.max(first, page), last);
   const p = await pdf.doc.getPage(n);
   const ratio = window.devicePixelRatio || 1;
   const v1 = p.getViewport({ scale: 1 });

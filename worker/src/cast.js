@@ -626,12 +626,13 @@ export class Cast {
   }
 
   /**
-   * POST /v1/cast/lineup/show {id} | {next: true} (a presenter or the desk): one entry up
+   * POST /v1/cast/lineup/show {id, page?} | {next: true} (a presenter or the desk): one entry up
    * as an ORDINARY item press (the press bucket, Black and Back exactly as for any item; a
    * countdown counts from now). `next` = the entry after the one shown last (the first
    * when none); past the last: 409 `end`. Which entry is claimed in one synchronous step,
    * so two quick Nexts put up two entries, never one twice; a press that is refused hands
-   * the mark back.
+   * the mark back. `page` (slides only, owner 2026-11-29) puts a deck up at that slide,
+   * held inside the entry's range.
    * @param {string} who @param {any} body
    */
   async lineupShow(who, body) {
@@ -649,7 +650,10 @@ export class Cast {
     const entry = entries[at];
     const before = { on: doc.on || null, button: doc.button || null };
     this.lineup.data = { ...doc, on: entry.id, button: null };
-    const res = await this.engine.press(who, { action: 'item', data: { item: { ...entry.item, id: entry.id } } });
+    // `page` with `id` (owner 2026-11-29): a deck in the line-up goes up at the slide its
+    // strip was clicked on; the engine holds it to the entry's range.
+    const page = body?.next !== true && Number.isInteger(body?.page) ? { page: body.page } : {};
+    const res = await this.engine.press(who, { action: 'item', data: { item: { ...entry.item, id: entry.id }, ...page } });
     const out = await res.clone().json();
     const cur = this.lineup.data;
     if (!res.ok) {

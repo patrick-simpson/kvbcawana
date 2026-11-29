@@ -467,6 +467,19 @@
   .rail .lu-row:hover { background: var(--subtle); }
   .rail .lu-empty.xbody { padding: 18px 12px; border: 1px dashed var(--stroke-strong); border-radius: 8px; text-align: center; }
   .rail #lineup-note { margin-top: 8px; }
+  /* Slides rows (owner 2026-11-29): the Split field and the open row's strip sit under the
+     words, full width of the row; the row's buttons stay at its top while one is open. */
+  .lu-icon[aria-expanded="true"] { background: var(--subtle); color: var(--accent); }
+  .lu-extra { grid-column: 1 / -1; min-width: 0; }
+  .rail .lu-row.has-extra .lu-acts { position: static; grid-column: 2; justify-self: start; transform: none; opacity: 1; pointer-events: auto; }
+  .rail .lu-row.has-extra { background: var(--subtle); }
+  .lu-split { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 0 4px 30px; }
+  .lu-split-label { flex-basis: 100%; }
+  .lu-split-n { width: 72px; min-height: 32px; padding: 4px 8px; border: 1px solid var(--ctl-stroke); border-bottom-color: color-mix(in srgb, var(--text) 54%, transparent); border-radius: 4px; background: var(--ctl); }
+  .lu-split-help, .lu-slides-note { flex-basis: 100%; margin: 0; color: var(--text-2); font-size: 12px; line-height: 16px; }
+  .lu-slides { padding: 0 0 2px 30px; }
+  .lu-strip { margin-top: 2px; }
+  .lu-strip .strip-slide { width: 88px; }
   .rail .lunext { margin-top: 10px; }
   .rail .lu-next { position: relative; padding-right: 48px; }
   .rail .lu-next::after { content: 'N'; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; min-width: 20px; height: 18px; padding: 0 5px; border-radius: 3px; border: 1px solid currentColor; opacity: .7; font: 600 11px/1 var(--font); }

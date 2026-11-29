@@ -211,6 +211,20 @@
   .lu-icon { flex: none; width: 44px; padding: 0; display: grid; place-items: center; }
   .lu-ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   #lineup-empty { margin-top: 0; }
+  /* Slides rows (owner 2026-11-29): Split after a slide, and the row opened to its slides. */
+  .lu-acts--slides { flex-wrap: wrap; }
+  .lu-acts--slides .lu-show { flex-basis: 100%; }
+  .lu-icon[aria-expanded="true"] { background: var(--sand); }
+  .lu-extra { grid-column: 2; margin-top: 10px; min-width: 0; }
+  .lu-split { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .lu-split-label { flex-basis: 100%; font: 400 16px/1.3 var(--body); }
+  .lu-split-n { width: 5.5em; min-height: 44px; font: 400 17px/1.4 var(--body); color: var(--charcoal); background: #fff; border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; }
+  .lu-split .primary { width: auto; min-height: 44px; font-size: 16px; }
+  .lu-split .quiet { min-height: 44px; }
+  .lu-split-help, .lu-slides-note { flex-basis: 100%; margin: 0; font: 400 13px/1.4 var(--body); color: var(--muted); }
+  .lu-strip { margin: 0; padding: 2px 2px 8px; }
+  .lu-strip .strip-slide { width: 96px; }
+  .lu-slides-note { margin-top: 2px; }
 
   /* ── Scripture: the passage as it will read, and the page on the TV ── */
   .sc-row { position: relative; }

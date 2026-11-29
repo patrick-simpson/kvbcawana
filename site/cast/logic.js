@@ -227,7 +227,62 @@ export function entryWords(item) {
   let title = item && typeof item.title === 'string' ? item.title : '';
   if (item && item.kind === 'timer') title = [minSec(item.seconds), item.title].filter(Boolean).join(' · ');
   if (item && item.kind === 'clock') title = 'The time and the date';
-  return { kind, title: title || kind };
+  // Slides that are a range of their deck say which (owner 2026-11-29): "Store Night · slides 1-5".
+  const range = item && item.kind === 'pdf' ? rangeWords(item) : '';
+  return { kind, title: [title || kind, range].filter(Boolean).join(' · ') };
+}
+
+/**
+ * A range of a deck in words: "slides 1-5", "slide 4", "slides 6 on", '' for the whole deck.
+ * @param {{ from?: number, to?: number }} item
+ */
+export function rangeWords(item) {
+  const from = item && item.from;
+  const to = item && item.to;
+  if (!from && !to) return '';
+  if (!to) return `slides ${from} on`;
+  const lo = from || 1;
+  return lo === to ? `slide ${lo}` : `slides ${lo}-${to}`;
+}
+
+/**
+ * The slide a pdf entry may be split after: `n` must leave at least one slide on each side
+ * (from <= n < to). With the deck's length unknown (`pages` 0) and no `to`, any n from
+ * `from` up is allowed; the Worker and the TV hold the second part to the deck.
+ * @param {{ from?: number, to?: number }} item @param {unknown} n @param {number} [pages]
+ * @returns {{ ok: true, n: number } | { ok: false, error: string }}
+ */
+export function splitPoint(item, n, pages = 0) {
+  const lo = (item && item.from) || 1;
+  const end = (item && item.to) || (Number.isInteger(pages) && pages >= 1 ? pages : 0);
+  const k = typeof n === 'string' && /^\d{1,4}$/.test(n.trim()) ? Number(n.trim()) : n;
+  if (!Number.isInteger(k)) return { ok: false, error: 'Type the number of a slide.' };
+  if (end && end <= lo) return { ok: false, error: 'One slide cannot be split.' };
+  const hi = end ? end - 1 : 9998;
+  if (k < lo || k > hi) return { ok: false, error: end ? `Split after a slide from ${lo} to ${hi}.` : `Split after slide ${lo} or later.` };
+  return { ok: true, n: k };
+}
+
+/**
+ * The list with one pdf entry split after slide `n` (owner 2026-11-29): the same slides as
+ * two entries, side by side, the first ending at n and the second starting at n + 1 (a new
+ * entry id, made as an added entry's is). Through the shared rules, or the problem in words.
+ * @param {any[]} entries @param {string} id @param {number} n @param {any} R @param {number} [pages]
+ */
+export function lineupSplit(entries, id, n, R, pages = 0) {
+  const at = entries.findIndex((e) => e.id === id);
+  const entry = at >= 0 ? entries[at] : null;
+  if (!entry || entry.item.kind !== 'pdf') return { ok: false, error: 'Those slides are no longer in the line-up.' };
+  if (entries.length >= R.CAST_LINEUP_MAX) return { ok: false, error: `The line-up holds ${R.CAST_LINEUP_MAX} things at most. Remove one first.` };
+  const point = splitPoint(entry.item, n, pages);
+  if (!point.ok) return point;
+  const first = R.sanitizeLineupEntry({ id: entry.id, item: { ...entry.item, to: point.n } });
+  const newId = placeholderId();
+  const rest = { ...entry.item, id: newId, from: point.n + 1 };
+  const second = R.sanitizeLineupEntry({ id: newId, item: rest });
+  if (!first || !second) return { ok: false, error: 'Those slides cannot be split there.' };
+  const next = [...entries.slice(0, at), first, second, ...entries.slice(at + 1)];
+  return R.cleanLineupEntries(next).problem ? { ok: false, error: 'That is more than the line-up can hold. Remove something first.' } : { ok: true, entries: next };
 }
 
 /**
@@ -283,6 +338,8 @@ export function lineupView(lineup, stage) {
     n: i + 1,
     ...entryWords(e.item),
     state: i === onAt ? (live ? 'on' : 'last') : i === nextAt ? 'next' : '',
+    // Slides rows get Split and Show slides (owner 2026-11-29).
+    slides: Boolean(e.item && e.item.kind === 'pdf'),
     first: i === 0,
     last: i === entries.length - 1,
   }));
@@ -430,6 +487,8 @@ export function tvWords({ stage, now, screenOnline }, opts = {}) {
   const mine = now && now.button === shown.id ? now : null;
   let sub = '';
   if (mine && mine.video) sub = `${clock(mine.video.t)} of ${clock(mine.video.d)}${mine.video.paused ? ', paused' : ''}${mine.video.muted ? ', muted' : `, volume ${mine.video.volume}%`}`;
+  // A range of a deck counts within its own slides (owner 2026-11-29).
+  else if (mine && mine.pages && shown.kind === 'pdf' && (shown.from || shown.to)) sub = slideView(mine.page, mine.pages, shown).label;
   else if (mine && mine.pages) sub = `Page ${mine.page} of ${mine.pages}`;
   else if (shown.kind === 'pdf') sub = `Page ${stage.show.page}`;
   else if (shown.kind === 'scripture' && shown.pages.length > 1) sub = `Page ${Math.min(stage.show.page, shown.pages.length)} of ${shown.pages.length}`;
@@ -583,10 +642,31 @@ export function convertRingId(data) {
 /**
  * The phone's preview of the slides on the TV: which page is up, which is next.
  * @param {number} page the page on the TV (1-based) @param {number} pages 0 while unknown
- * @returns {{ now: number, next: number, label: string, first: boolean, last: boolean }}
+ * @param {{ from?: number, to?: number }} [range] the slides' range of the deck, when it is one
+ * @returns {{ now: number, next: number, label: string, first: boolean, last: boolean, ranged?: boolean, lo?: number, hi?: number }}
  */
-export function slideView(page, pages) {
+export function slideView(page, pages, range) {
   const known = Number.isInteger(pages) && pages >= 1;
+  // A range of the deck (owner 2026-11-29: a deck split in the line-up): Back stops at its
+  // first slide, Next at its last, and the label counts within it ("Slide 7 (2 of 4 in
+  // slides 6-9)"). Without one, the whole deck as before.
+  if (range && (range.from || range.to)) {
+    const end = Math.min(range.to || 9999, known ? pages : 9999);
+    const lo = Math.min(range.from || 1, end);
+    const now = Math.max(lo, Math.min(Number.isInteger(page) ? page : lo, end));
+    const endKnown = end < 9999;
+    const last = endKnown && now >= end;
+    return {
+      now,
+      next: last ? 0 : now + 1,
+      label: endKnown ? `Slide ${now} (${now - lo + 1} of ${end - lo + 1} in slides ${lo}-${end})` : `Slide ${now} (from slide ${lo})`,
+      first: now <= lo,
+      last,
+      ranged: true,
+      lo,
+      hi: endKnown ? end : 0,
+    };
+  }
   const now = Math.max(1, Math.min(Number.isInteger(page) ? page : 1, known ? pages : 9999));
   const last = known && now >= pages;
   return {

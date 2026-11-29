@@ -44,6 +44,7 @@ import {
   sanitizeClassroomPress,
   sanitizeSignal,
   sanitizeStage,
+  slideBounds,
 } from '../../shared/classroomRemote.js';
 import { fail, json } from './http.js';
 import { sessionKeyOf, takeToken } from './journeyRemote.js';
@@ -419,7 +420,15 @@ export class Classroom {
           const meta = await this.storage.get(this.room.filePrefix + item.file);
           if (!meta?.done) return fail('That picture or PDF is still uploading, or was removed. Add it again.', 400, { reason: 'file-missing' });
         }
-        next = { ...stage, show: { button: { ...item, id: newId('b', 10) }, at: t, page: 1 }, preview: stage.preview?.held ? null : stage.preview, cmds, black: false };
+        // Slides (owner 2026-11-29): a range of a deck opens at its first slide, or at the
+        // slide the press names (the line-up's strip), held inside the range. The classroom
+        // room never sends either, so its slides still open at slide 1.
+        let page = 1;
+        if (item.kind === 'pdf') {
+          const { first, last } = slideBounds(item, 0);
+          page = Math.min(Math.max(first, Number.isInteger(p.data?.page) ? p.data.page : first), last);
+        }
+        next = { ...stage, show: { button: { ...item, id: newId('b', 10) }, at: t, page }, preview: stage.preview?.held ? null : stage.preview, cmds, black: false };
         this.rtc = null;
         break;
       }
@@ -454,7 +463,9 @@ export class Classroom {
           ? stage.show.button.pages.length
           : (this.report?.button === stage.show.button.id && this.report.pages ? this.report.pages : 9999);
         const want = Number.isInteger(p.data?.to) ? p.data.to : stage.show.page + (p.data?.step || 0);
-        const page = Math.min(Math.max(1, want), pages);
+        // A range of a deck (owner 2026-11-29) steps only inside its own slides.
+        const { first, last } = paged === 'pdf' ? slideBounds(stage.show.button, pages) : { first: 1, last: pages };
+        const page = Math.min(Math.max(first, want), last);
         if (page === stage.show.page) return json({ ok: true, already: true, rev: stage.rev });
         next = { ...stage, show: { ...stage.show, page }, cmds };
         break;
