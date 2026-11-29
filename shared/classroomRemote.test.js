@@ -66,7 +66,7 @@ describe('a countdown and the clock (Cast): two more items', () => {
     expect(R.sanitizeClassroomPress('item', { item: { id: 'babcdefgh', kind: 'clock' } }).data.item.kind).toBe('clock');
     expect(R.sanitizeClassroomNow({ view: 'timer' })).toEqual({ view: 'timer' });
     expect(R.sanitizeClassroomNow({ view: 'clock' })).toEqual({ view: 'clock' });
-    expect(R.CAST_ONLY_KINDS).toEqual(['timer', 'clock']);
+    expect(R.CAST_ONLY_KINDS).toEqual(['timer', 'clock', 'slide']);
     expect(R.CLASSROOM_PLAYABLE_KINDS).not.toContain('timer');
     const list = R.sanitizeButtons({ videos: [], items: [timer(), { id: 'bclock0001', kind: 'clock' }, { id: 'btext00001', kind: 'text', text: 'Hi' }] });
     expect(list.items.map((i) => i.kind)).toEqual(['text']);
@@ -106,6 +106,67 @@ describe('the line-up (Cast): entries as an item press takes them, capped', () =
     expect(lu).toEqual({ rev: 4, savedAt: '2026-11-11T20:00:00Z', entries: [R.sanitizeLineupEntry(text('bentryone1')), R.sanitizeLineupEntry(text('bentrytwo2'))], on: 'bentrytwo2', button: 'bstagebtn01' });
     expect(R.sanitizeLineup({ entries: [text('bentryone1')], on: 'bgone00001', button: 'bstagebtn01' })).toMatchObject({ on: null, button: null, rev: 0, savedAt: null });
     expect(R.sanitizeLineup(null)).toEqual({ rev: 0, savedAt: null, entries: [], on: null, button: null });
+  });
+});
+
+// KVBC Awana 12 (owner 2026-11-29): the line-up becomes "a plan with sections", every slide its own item.
+describe('the plan (Cast): sections of entries, capped, and the line-up it replaces', () => {
+  const text = (id, words = 'Hello') => ({ id, item: { id, kind: 'text', text: words } });
+  const section = (id, entries, extra = {}) => ({ id, title: 'Welcome', entries, ...extra });
+  const slide = (id) => ({ id, item: { id, kind: 'slide', deck: 'dabcdefghij1', slide: 'sabcdefghij1', title: 'Store opens at 7:15' } });
+
+  it('a slide is an item of its own: a deck and a slide id, Cast only', () => {
+    expect(R.sanitizeItem(slide('bslide00001').item)).toEqual({ id: 'bslide00001', kind: 'slide', deck: 'dabcdefghij1', slide: 'sabcdefghij1', title: 'Store opens at 7:15' });
+    expect(R.sanitizeItem({ id: 'bslide00001', kind: 'slide', deck: 'dabcdefghij1', slide: 'sabcdefghij1' }).title).toBe('Slide');
+    for (const bad of [{ deck: 'x', slide: 'sabcdefghij1' }, { deck: 'dabcdefghij1', slide: 'dabcdefghij1' }, { deck: 'dABCDEFGHIJ1', slide: 'sabcdefghij1' }, {}]) {
+      expect(R.sanitizeItem({ id: 'bslide00001', kind: 'slide', ...bad })).toBeNull();
+    }
+    expect(R.sanitizeButtons({ videos: [], items: [slide('bslide00001').item] }).items).toEqual([]);
+    expect(R.sanitizeLineupEntry(slide('bslide00001'))).toEqual(R.sanitizeLineupEntry(slide('bslide00001')));
+  });
+
+  it('a section: an id, a title of 60 (Section when empty), folded only when true, its entries cleaned', () => {
+    expect(R.sanitizePlanSection(section('bsection01', [text('bentryone1'), { id: 'bad' }, text('bentryone1')], { folded: true }))).toEqual({ id: 'bsection01', title: 'Welcome', folded: true, entries: [R.sanitizeLineupEntry(text('bentryone1'))] });
+    expect(R.sanitizePlanSection({ id: 'bsection01', title: '  ', folded: 'yes' })).toEqual({ id: 'bsection01', title: 'Section', entries: [] });
+    expect(R.sanitizePlanSection({ id: 'bsection01', title: 'x'.repeat(80) }).title).toHaveLength(R.CAST_PLAN_TITLE_MAX);
+    expect(R.sanitizePlanSection({ title: 'No id' })).toBeNull();
+  });
+
+  it('an edit is all or nothing: 30 sections, 300 entries, the characters, ESV, ids once across the plan', () => {
+    expect([R.CAST_PLAN_SECTIONS_MAX, R.CAST_PLAN_ENTRIES_MAX]).toEqual([30, 300]);
+    const ok = R.cleanPlanSections([section('bsection01', [text('bentryone1')]), section('bsection02', [text('bentrytwo2'), slide('bslide00001')])]);
+    expect(ok.problem).toBe('');
+    expect(R.planEntries(ok).map((e) => e.id)).toEqual(['bentryone1', 'bentrytwo2', 'bslide00001']);
+    expect(R.cleanPlanSections([]).problem).toBe('entry');
+    expect(R.cleanPlanSections('x').problem).toBe('entry');
+    expect(R.cleanPlanSections([section('bsection01', []), section('bsection01', [])]).problem).toBe('entry');
+    expect(R.cleanPlanSections([section('bsection01', [text('bentryone1')]), section('bsection02', [text('bentryone1')])]).problem).toBe('entry');
+    expect(R.cleanPlanSections([section('bsection01', [text('bentryone1'), { id: 'nope' }])]).problem).toBe('entry');
+    expect(R.cleanPlanSections(Array.from({ length: 31 }, (_, i) => section(`bsec${String(i).padStart(4, '0')}`, []))).problem).toBe('full');
+    const many = Array.from({ length: 301 }, (_, i) => text(`bentry${String(i).padStart(4, '0')}`));
+    expect(R.cleanPlanSections([section('bsection01', many.slice(0, 300))]).problem).toBe('');
+    expect(R.cleanPlanSections([section('bsection01', many.slice(0, 150)), section('bsection02', many.slice(150))]).problem).toBe('full');
+    const verses = (id) => ({ id, item: { id, kind: 'scripture', version: 'ESV', ref: 'Psalm 119:1-40', pages: [Array.from({ length: 40 }, (_, i) => `[${i + 1}] a`).join(' ')] } });
+    const esv = Array.from({ length: 4 }, (_, i) => verses(`besv${String(i).padStart(6, '0')}`));
+    expect(R.cleanPlanSections([section('bsection01', esv)]).problem).toBe('esv');
+  });
+
+  it('a read keeps what it can, always has a section, and `on` only when it is in the plan', () => {
+    const p = R.sanitizePlan({ rev: 7, savedAt: '2026-11-29T20:00:00Z', sections: [section('bsection01', [text('bentryone1')]), { id: 'bad' }, section('bsection01', []), section('bsection02', [text('bentryone1'), text('bentrytwo2')], { folded: true })], on: 'bentrytwo2', button: 'bstagebtn01' });
+    expect(p.sections.map((s) => [s.id, s.entries.map((e) => e.id), Boolean(s.folded)])).toEqual([['bsection01', ['bentryone1'], false], ['bsection02', ['bentrytwo2'], true]]);
+    expect(p).toMatchObject({ rev: 7, on: 'bentrytwo2', button: 'bstagebtn01' });
+    expect(R.sanitizePlan(null)).toEqual({ rev: 0, savedAt: null, sections: [{ id: R.PLAN_FIRST_SECTION, title: 'Plan', entries: [] }], on: null, button: null });
+    expect(R.sanitizePlan({ sections: [section('bsection01', [text('bentryone1')])], on: 'bgone00001', button: 'bstagebtn01' })).toMatchObject({ on: null, button: null });
+  });
+
+  it('today\'s line-up becomes one section titled Plan; the plan reads back as a flat line-up for an older page', () => {
+    const lu = { rev: 4, savedAt: '2026-11-11T20:00:00Z', entries: [text('bentryone1'), text('bentrytwo2')], on: 'bentrytwo2', button: 'bstagebtn01' };
+    const p = R.planFromLineup(lu);
+    expect(p).toEqual({ rev: 4, savedAt: '2026-11-11T20:00:00Z', sections: [{ id: R.PLAN_FIRST_SECTION, title: 'Plan', entries: R.sanitizeLineup(lu).entries }], on: 'bentrytwo2', button: 'bstagebtn01' });
+    expect(R.lineupFromPlan(p)).toEqual(R.sanitizeLineup(lu));
+    const two = R.lineupFromPlan({ rev: 2, sections: [section('bsection01', [text('bentryone1')]), section('bsection02', [text('bentrytwo2')])] });
+    expect(two.entries.map((e) => e.id)).toEqual(['bentryone1', 'bentrytwo2']);
+    expect(R.planFromLineup(null).sections[0].entries).toEqual([]);
   });
 });
 
