@@ -601,7 +601,10 @@ test('the line-up on both control pages: Add to line-up beside every send but a 
   assert.match(controls, /if \(forLineup\) \{\n\s+setText\(note, ''\);\n\s+await addToLineup\(/);
   assert.match(controls, /if \(dest === 'lineup'\) \{\n\s+setText\(\$\('pdf-note'\), ''\);\n\s+addToLineup\(/);
   assert.ok(!/setInterval|setTimeout\(poll/.test(controls.slice(controls.indexOf('/* ── The line-up ── */'), controls.indexOf('  /** The choices list'))), 'no timer of its own');
-  assert.match(deskPage, /aria-controls="p-lineup"/);
+  // The desk (the new layout, owner 2026-11-29): the line-up is always on the rail, not a page of its own.
+  const rail = deskPage.slice(deskPage.indexOf('<aside class="rail">'), deskPage.indexOf('</aside>', deskPage.indexOf('<aside class="rail">')));
+  for (const id of ['lineup-list', 'lineup-empty', 'lineup-next']) assert.match(rail, new RegExp(`id="${id}"`), id);
+  assert.doesNotMatch(deskPage, /aria-controls="p-lineup"/);
 });
 
 // Scripture by reference: the free versions the Cast site serves itself, the ESV through the Worker.
@@ -919,13 +922,52 @@ test('the desk page: every control the presenter has but the screen share, in th
   assert.match(deskPage, /@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*@keyframes ring/);
   assert.match(deskPage, /#tv-mini\[data-kind="code"\] \.g-code/, 'a placeholder glyph per kind of thing on the TV');
   assert.match(deskPage, /@media \(max-width: 1100px\)/);
-  // Short windows: the order follows the state (nothing up: the code first; something up: the TV card
-  // first, miniature capped), and the left column is capped like Windows Settings.
-  assert.match(deskPage, /@media \(min-width: 1101px\) and \(max-height: 880px\) \{\n    \.right\[data-up="false"\] \.conn \{ order: -1; \}\n    \.monitor \.bezel \{ max-width: calc\(30vh \* 16 \/ 9 \+ 14px\); \}/);
-  assert.match(deskPage, /grid-template-columns: minmax\(520px, 760px\) clamp\(420px, 30vw, 560px\); justify-content: start;/);
-  assert.match(read('cast', 'desk', 'desk.js'), /document\.querySelector\('\.right'\)\.dataset\.up = String\(Boolean\(online && shown\)\)/);
+  // The layout (owner 2026-11-29): the TV's live picture is the wide centre, the rail beside it; a
+  // short window gives the picture's height up first, so its controls stay in view.
+  assert.match(deskPage, /\.cols \{ display: grid; grid-template-columns: minmax\(0, 1fr\) clamp\(320px, 22vw, 400px\);/);
+  assert.match(deskPage, /\.stage \.monitor \{ width: min\(100%, calc\(\(100vh - var\(--below, 340px\)\) \* 16 \/ 9\)\); \}/);
+  assert.match(deskPage, /@media \(min-width: 1101px\) and \(max-height: 820px\) \{/);
+  assert.match(read('cast', 'desk', 'desk.js'), /\$\('tv'\)\.dataset\.up = String\(Boolean\(online && shown\)\);/);
   assert.match(deskPage, /<script type="module" src="desk\.js"><\/script>/);
   assert.ok(!/<script>/.test(deskPage), 'no inline script (the policy allows none it does not fingerprint)');
+});
+
+// Owner 2026-11-29: "I want the new layout" (mock-ups emailed that day).
+test('the desk\'s layout: commands above the TV, the line-up and presenter on a rail, sources in a drawer', () => {
+  const deskPage = read('cast', 'desk', 'index.html');
+  const desk = read('cast', 'desk', 'desk.js');
+  // Five sources, then the two settings; the shortcuts button under them.
+  const nav = [...deskPage.matchAll(/class="choice" type="button" aria-expanded="false" aria-controls="(p-[a-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(nav, ['p-video', 'p-pdf', 'p-pics', 'p-words', 'p-timers', 'p-house', 'p-monitors']);
+  // Each grouped source's kinds are tabs, and every old panel id is still there for controls.js.
+  for (const [group, tabs] of [['p-video', ['p-yt', 'p-fb', 'p-clip']], ['p-words', ['p-text', 'p-sc']], ['p-timers', ['p-timer', 'p-clock']]]) {
+    const g = deskPage.slice(deskPage.indexOf(`<section class="panel" id="${group}"`));
+    for (const t of tabs) assert.match(g, new RegExp(`role="tab" id="tab-${t}" aria-controls="${t}"`), t);
+  }
+  // The commands bar: Black, Take it down and Next, always in the same places, each with its key.
+  assert.match(deskPage, /data-key="B" title="Black \(B\)" id="btn-black"/);
+  assert.match(deskPage, /#btn-down::after \{ content: 'Del'; \}/);
+  assert.match(deskPage, /data-key="N" title="Next in line-up \(N\)" id="cmd-next" disabled/);
+  assert.match(deskPage, /\.cmds #btn-down\[hidden\] \{ display: inline-flex !important;/, 'Take it down keeps its place with nothing up');
+  // Show on TV, with Add to line-up in its menu (one data-lineup each, as before).
+  assert.equal((deskPage.match(/class="split"/g) || []).length, 10);
+  assert.equal((deskPage.match(/>Show on TV</g) || []).length, 9);
+  assert.doesNotMatch(deskPage, /Play on the TV|Show on the TV<|Start on the TV|Get it</);
+  // The presenter card: big while nobody is connected, one line once a phone is.
+  assert.match(desk, /\$\('conn'\)\.dataset\.presenter = String\(here\);/);
+  assert.match(deskPage, /\.conn\[data-presenter="true"\] \.conn-compact \{ display: block; \}/);
+  // The drawer closes itself once a new thing is on the TV (Pictures stays open: one after another).
+  assert.match(desk, /if \(seenShown !== null && shownId && shownId !== seenShown && !\$\('drawer'\)\.hidden && openPanel !== 'p-pics'\) closeDrawer\(\);/);
+  // Keys (a clicker sends PageDown / PageUp / B or .): never while typing; Esc only closes things.
+  assert.match(desk, /if \(t && \(t\.isContentEditable \|\| \/\^\(INPUT\|TEXTAREA\|SELECT\)\$\/\.test\(t\.tagName\)\)\) return;/);
+  assert.match(desk, /e\.key === 'ArrowRight' \|\| e\.key === 'PageDown' \|\| space/);
+  assert.match(desk, /e\.key === 'b' \|\| e\.key === 'B' \|\| e\.key === '\.'/);
+  assert.match(desk, /!e\.repeat && e\.key === 'Delete'/);
+  assert.match(desk, /if \(e\.key === 'Escape'\) \{\n    if \(closeMenus\(\) \|\| \(!\$\('keys-tip'\)\.hidden && toggleTip\(false\)\) \|\| closeDrawer\(\)\) e\.preventDefault\(\);\n    return;/);
+  // The keys press the page's own buttons: no request of its own, nothing new in the shared controls.
+  const keys = desk.slice(desk.indexOf('function onKey(e)'), desk.indexOf('/** The commands bar'));
+  assert.ok(!/request\(|fetch\(|press\(/.test(keys), 'the keys only click the page\'s buttons');
+  assert.ok(!/setInterval/.test(desk));
 });
 
 test('the desk: Mica when the app says so, and a live miniature of the TV that never breaks', () => {

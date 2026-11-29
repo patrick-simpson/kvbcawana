@@ -7,6 +7,13 @@
 // phone joining, leaving or being let go never touches this window (routes.md 10.18).
 // No screen share: it is the TV's own computer.
 //
+// The layout (owner 2026-11-29, "I want the new layout"): the TV's live picture is the wide
+// centre, Black / Take it down / Next in line-up always above it; the line-up and the presenter
+// on a rail; a source opens in a drawer (tabs inside for its kinds) that closes itself once the
+// thing it sent is on the TV; Show on TV is a split button (Add to line-up in its menu); and
+// the keyboard and a presentation clicker drive what is up (onKey). All of it is this page's
+// own: controls.js and the phone page are unchanged.
+//
 // The house slide's line (owner 2026-11-11) is set HERE only: the "House slide" page's one
 // field, saved with PUT /v1/cast/desk/house. The line the Worker holds comes with every
 // state answer (`house`), so the field fills itself with no request of its own.
@@ -91,8 +98,11 @@ function drawRoom(body) {
   const code = typeof body.code === 'string' && /^\d{6}$/.test(body.code) ? body.code : '';
   setText($('desk-code'), code ? formatCode(code) : '— — —');
   $('desk-code').setAttribute('aria-label', code ? `Code ${code.split('').join(' ')}` : 'No code yet');
+  setText($('desk-code-small'), code ? formatCode(code) : '— — —');
   const here = body.presenter === true;
-  setText($('desk-presenter'), here ? 'Presenter: connected' : 'Presenter: none connected');
+  $('conn').dataset.presenter = String(here);
+  setText($('code-h'), here ? 'Presenter' : 'Connect a presenter');
+  setText($('desk-presenter'), here ? 'A phone is connected' : 'None connected');
   $('desk-presenter').dataset.on = String(here);
   $('presence').dataset.on = String(here);
   $('presence').title = here ? 'Presenter: connected' : 'Presenter: none connected';
@@ -133,8 +143,15 @@ function drawTv(body) {
   $('tv-mini').dataset.kind = glyph;
   setText($('tv-ph-label'), GLYPH_WORDS[glyph]);
   $('tv-live').hidden = !(online && shown) || black;
-  // Something up (or not): the short-window layout orders the right column by it.
-  document.querySelector('.right').dataset.up = String(Boolean(online && shown));
+  // Something up (or not): the idle card under the TV steps away while something is.
+  $('tv').dataset.up = String(Boolean(online && shown));
+  upKind = shown ? shown.kind : '';
+  setText($('key-hint'), KEY_HINTS[upKind] || '');
+  // A new thing on the TV (sent from the drawer, the line-up or the phone): the drawer has
+  // done its job, so it closes and the TV is in full view (Pictures stays open: one after another).
+  const shownId = shown ? shown.id : '';
+  if (seenShown !== null && shownId && shownId !== seenShown && !$('drawer').hidden && openPanel !== 'p-pics') closeDrawer();
+  seenShown = shownId;
   // The video's progress (display only; the buttons below move it).
   const video = shown && now && now.button === shown.id ? now.video : null;
   const bar = $('pg-track');
@@ -149,6 +166,18 @@ function drawTv(body) {
   }
   $('btn-play').dataset.paused = String(Boolean(video && video.paused));
 }
+
+/** The kind of thing up (the stage's own, not the miniature's glyph: Black hides that). */
+let upKind = '';
+/** The stage button last seen (null before the first answer). */
+let seenShown = null;
+const KEY_HINTS = {
+  pdf: 'Keys: → or Space next slide, ← back. A presentation clicker works too.',
+  scripture: 'Keys: → or Space next page, ← back.',
+  video: 'Keys: Space pause or play, ← → 10 seconds, M mute. It goes back to the house slide when it ends.',
+  clip: 'Keys: Space pause or play, ← → 10 seconds, M mute. It goes back to the house slide when it ends.',
+  facebook: 'A Facebook video stays up until you take it down (Del).',
+};
 
 /* The live miniature: KVBC Awana's bridge hands over a JPEG of the TV's own window
    (local only, no Worker call). It is asked with each good state answer, which only
@@ -193,17 +222,51 @@ async function refreshShot() {
 
 /* ── The page header and the navigation pane's accent pill ── */
 
-function selectedChoice() { return document.querySelector('.choice[aria-current="page"]') || document.querySelector('.choice'); }
+function selectedChoice() { return $('drawer').hidden ? null : document.querySelector('.choice[aria-current="page"]'); }
 
 function placePill() {
   const b = selectedChoice();
+  $('nav-pill').hidden = !b;
   if (b) $('nav-pill').style.setProperty('--y', `${b.offsetTop + Math.round((b.offsetHeight - 16) / 2)}px`);
+}
+
+/* ── The drawer: a source's form over the centre ── */
+
+let openPanel = ''; // the panel the drawer shows ('' = closed)
+
+function openDrawer(panelId) {
+  openPanel = panelId;
+  $('drawer').hidden = false;
+  $('smoke').hidden = false;
+  placePill();
+}
+
+/** Closed: every panel hidden, no choice current. True when it was open. */
+function closeDrawer() {
+  if ($('drawer').hidden) return false;
+  closeMenus();
+  $('drawer').hidden = true;
+  $('smoke').hidden = true;
+  openPanel = '';
+  for (const b of document.querySelectorAll('.choice')) {
+    b.setAttribute('aria-expanded', 'false');
+    b.removeAttribute('aria-current');
+    const panel = $(b.getAttribute('aria-controls'));
+    if (panel) panel.hidden = true;
+  }
+  placePill();
+  return true;
 }
 
 function onNav(e) {
   const b = e.target.closest('.choice');
   if (!b) return;
-  placePill();
+  // The open one clicked again: put the drawer away.
+  const id = b.getAttribute('aria-controls');
+  if (!$('drawer').hidden && openPanel === id) { closeDrawer(); return; }
+  openDrawer(id);
+  const first = $(id).querySelector('[role="tabpanel"]:not([hidden]) input:not([type="file"]):not([type="radio"]), [role="tabpanel"]:not([hidden]) textarea');
+  if (first && id !== 'p-house') first.focus({ preventScroll: true });
   if ($('page-title').textContent !== b.dataset.title) {
     setText($('page-title'), b.dataset.title || '');
     setText($('page-cap'), b.dataset.cap || '');
@@ -222,6 +285,164 @@ function onNavKey(e) {
   if (i < 0) return;
   e.preventDefault();
   all[(i + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length].focus();
+}
+
+/* ── Tabs inside a drawer panel (YouTube / Facebook / Video file, Text / Scripture, Countdown / Clock) ── */
+
+function onTab(e) {
+  const t = e.target.closest('[role="tab"]');
+  if (!t) return;
+  for (const o of t.parentElement.querySelectorAll('[role="tab"]')) {
+    const mine = o === t;
+    o.setAttribute('aria-selected', String(mine));
+    $(o.getAttribute('aria-controls')).hidden = !mine;
+  }
+}
+
+/** Left and Right arrows move between tabs, as in a Windows TabView. */
+function onTabKey(e) {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const t = e.target.closest('[role="tab"]');
+  if (!t) return;
+  const all = [...t.parentElement.querySelectorAll('[role="tab"]')];
+  const next = all[(all.indexOf(t) + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
+  e.preventDefault();
+  next.focus();
+  next.click();
+}
+
+/* ── Show on TV's menu (a SplitButton): placed by the button, inside the window ── */
+
+function closeMenus() {
+  let any = false;
+  for (const m of document.querySelectorAll('.split .menu:not([hidden])')) {
+    m.hidden = true;
+    m.previousElementSibling.setAttribute('aria-expanded', 'false');
+    any = true;
+  }
+  return any;
+}
+
+function onSplit(e) {
+  const more = e.target.closest('.split > .more');
+  if (more) {
+    const menu = more.nextElementSibling;
+    const open = menu.hidden;
+    closeMenus();
+    if (!open) return;
+    menu.hidden = false;
+    more.setAttribute('aria-expanded', 'true');
+    // Fixed to the window, so a scrolling drawer never clips it; up when there is no room below.
+    const r = more.parentElement.getBoundingClientRect();
+    const h = menu.offsetHeight;
+    menu.style.position = 'fixed';
+    menu.style.right = 'auto';
+    menu.style.left = `${Math.max(8, Math.min(r.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 8))}px`;
+    menu.style.top = `${r.bottom + 4 + h > innerHeight - 8 ? r.top - 4 - h : r.bottom + 4}px`;
+    menu.style.bottom = 'auto';
+    const item = menu.querySelector('button, .file-pick input');
+    if (item && item.tagName === 'BUTTON') item.focus({ preventScroll: true });
+    return;
+  }
+  // A choice in the menu (its own handler runs first, from controls.js): the menu goes away.
+  // After this turn, so a file picker's own click still opens the file dialog.
+  if (e.target.closest('.split .menu')) { setTimeout(closeMenus, 0); return; }
+  if (!e.target.closest('.split')) closeMenus();
+}
+
+/* ── Keyboard shortcuts (owner 2026-11-29): the keys a presentation clicker sends too ── */
+
+function toggleTip(open) {
+  const tip = $('keys-tip');
+  const show = typeof open === 'boolean' ? open : tip.hidden;
+  tip.hidden = !show;
+  $('btn-keys').setAttribute('aria-expanded', String(show));
+  return true;
+}
+
+/** Click a button if it is there, showing and enabled. True when it was. */
+function hit(el) {
+  if (!el || el.disabled || el.hidden || el.closest('[hidden]')) return false;
+  el.click();
+  return true;
+}
+
+function step(dir) {
+  if (upKind === 'pdf') return hit($('ctl-pdf').querySelector(`.slide-buttons [data-step="${dir}"]`));
+  if (upKind === 'scripture') return hit($(dir > 0 ? 'pages-next' : 'pages-back'));
+  return false;
+}
+
+function seek(by) {
+  return hit($('ctl-video').querySelector(`[data-op="seek"][data-by="${by}"]`));
+}
+
+const PLAYING = ['video', 'clip', 'facebook'];
+
+function onKey(e) {
+  if (e.defaultPrevented) return;
+  const t = /** @type {any} */ (e.target);
+  if (e.key === 'Escape') {
+    if (closeMenus() || (!$('keys-tip').hidden && toggleTip(false)) || closeDrawer()) e.preventDefault();
+    return;
+  }
+  // Ctrl+K: put something on the TV (the drawer opens on Video).
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) {
+    e.preventDefault();
+    if ($('drawer').hidden) document.querySelector('.choice[aria-controls="p-video"]').click();
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  // Typing in a box: the keys are its own.
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  // Arrows inside lists that move their own focus.
+  const arrows = /^Arrow/.test(e.key);
+  if (arrows && t && t.closest && t.closest('.choices, [role="tablist"], .menu')) return;
+  // Space on a focused button is that button's own press.
+  const space = e.key === ' ' || e.key === 'Spacebar';
+  if (space && t && t.closest && t.closest('button, summary, a, label')) return;
+  let done = false;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown' || space) {
+    done = step(1) || (PLAYING.includes(upKind) && (space ? hit($('btn-play')) : e.key === 'ArrowRight' && seek(10)));
+  } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+    done = step(-1) || (PLAYING.includes(upKind) && e.key === 'ArrowLeft' && seek(-10));
+  } else if (!e.repeat && (e.key === 'n' || e.key === 'N')) {
+    done = hit($('lineup-next'));
+  } else if (!e.repeat && (e.key === 'b' || e.key === 'B' || e.key === '.')) {
+    done = hit($('btn-black'));
+  } else if (!e.repeat && e.key === 'Delete') {
+    done = hit($('btn-down'));
+  } else if (!e.repeat && (e.key === 'm' || e.key === 'M') && PLAYING.includes(upKind)) {
+    done = hit($('btn-mute'));
+  }
+  if (done) e.preventDefault();
+}
+
+/** The commands bar's Next is the line-up's own Next, mirrored (enabled and named the same). */
+function mirrorNext() {
+  const src = $('lineup-next');
+  const sync = () => {
+    $('cmd-next').disabled = src.disabled;
+    $('cmd-next').title = src.disabled ? 'Next in line-up (N): the line-up has nothing next' : `${$('lineup-next-words').textContent} (N)`;
+  };
+  new MutationObserver(sync).observe(src, { attributes: true, attributeFilter: ['disabled'], subtree: true, childList: true, characterData: true });
+  sync();
+  $('cmd-next').addEventListener('click', () => hit(src));
+}
+
+function wireLayout() {
+  document.querySelector('.drawer .main').addEventListener('click', onTab);
+  document.querySelector('.drawer .main').addEventListener('keydown', onTabKey);
+  document.addEventListener('click', onSplit);
+  document.addEventListener('keydown', onKey);
+  $('drawer-close').addEventListener('click', closeDrawer);
+  $('smoke').addEventListener('click', closeDrawer);
+  $('btn-keys').addEventListener('click', () => toggleTip());
+  $('btn-add').addEventListener('click', () => document.querySelector('.choice[aria-controls="p-video"]').click());
+  document.addEventListener('click', (e) => {
+    if (!$('keys-tip').hidden && !e.target.closest('#keys-tip, #btn-keys')) toggleTip(false);
+  });
+  mirrorNext();
 }
 
 /* ── InfoBars: a ProgressRing while a note says it is working ("Searching…"), and a
@@ -378,6 +599,7 @@ function wireMonitors() {
 
 async function start() {
   setText($('desk-addr'), addressWords(presenterUrl(location.href)));
+  setText($('desk-addr-small'), addressWords(presenterUrl(location.href)));
   session = await sessionFromHost();
   if (!session) {
     off('Open this on the lobby computer', 'This page is the lobby computer’s Cast control. It opens by itself on its second screen while Cast is on. To present from this device, go to the address below and type the code on the TV.');
@@ -392,6 +614,7 @@ async function start() {
   $('btn-copy').addEventListener('click', copyAddress);
   $('house-form').addEventListener('submit', saveHouse);
   wireMonitors();
+  wireLayout();
   document.querySelector('.choices').addEventListener('click', onNav);
   document.querySelector('.choices').addEventListener('keydown', onNavKey);
   watchNotes();
