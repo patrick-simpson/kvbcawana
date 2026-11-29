@@ -1,0 +1,112 @@
+# Cast slides: the format, storage, routes and bridge (KVBC Awana 12)
+
+The contract every part of Cast slides is built against (owner 2026-11-29: "Go ahead and make
+that happen. I like it!" after the mock-ups; the design is docs/CAST-SLIDES-V12.md). Change it
+here first, then in every part.
+
+## 1. The slide format (JSON)
+
+Coordinates are on a fixed **1920 x 1080 stage** (16:9), in stage pixels, origin top-left.
+Every id is a lowercase prefix letter + 10-20 [a-z0-9] (deck `d`, slide `s`, item `i`, asset `a`).
+
+```
+Deck  = { v: 1, id, title (<= 80), rev (int, the Worker's), updatedAt (ISO),
+          slides: Slide[] (<= 200) }
+Slide = { id, hidden?: true, notes?: string (<= 4000, never on the TV),
+          background: { color?: '#rrggbb', asset?: assetId, fit?: 'cover' | 'contain' },
+          items: Item[] (<= 60, drawn in order: later = on top) }
+Item (every kind) = { id, kind, x, y, w, h (numbers, stage px; w, h >= 4),
+          rotate?: degrees (-360..360), opacity?: 0..1 (default 1), locked?: true }
+```
+Kinds:
+- `text`: `{ valign: 'top'|'middle'|'bottom', font: string (<= 60, a font family name),
+  size: px (8..600), weight: 300..900, color: '#rrggbb', lineHeight: 0.6..3,
+  letterSpacing: em (-0.2..1), caps?: true,
+  paragraphs: [{ align: 'left'|'center'|'right'|'justify',
+                 runs: [{ text (<= 2000), bold?, italic?, underline?, color?, size?, font? }] }] (<= 60) }`
+  A run's own color/size/font override the item's. Text never contains HTML: renderers set
+  textContent only.
+- `image`: `{ asset, fit: 'cover'|'contain', crop?: { x, y, w, h } (fractions 0..1 of the
+  picture), radius?: px (0..540), border?: { color, width (0..40) } }`
+- `shape`: `{ shape: 'rect'|'ellipse'|'line'|'arrow', fill?: '#rrggbb'|null, stroke?: '#rrggbb',
+  strokeWidth?: 0..80, radius?: px (rect only) }`
+- `video`: `{ youtube?: 11-char id | asset?: assetId (one of them), start?: s, end?: s,
+  muted?: true, volume?: 0..100, loop?: true, onEnd: 'stay'|'next' }`
+- `scripture`: `{ ref, version: 'KJV'|'ESV', label, pages: string[] (as today's scripture
+  item, cut by the editor), font?, size?, color? }`
+- `countdown`: `{ seconds: 15..3600 (step 15), title?: string, font?, color? }`
+- `clock`: `{ font?, color? }`
+
+Fonts: the church's Jost and Almarai are always there (self-hosted under site/cast/church/);
+any other family name is drawn if the computer has it (the TV and the desk are the SAME lobby
+computer, so a font PowerPoint used there draws the same in both), else falls back to Jost.
+
+The ONE module that cleans a deck is `shared/castSlides.js` (pure, no imports, copied by
+`scripts/family-assets.mjs` / site build like classroomRemote.js): `sanitizeDeck(v)`,
+`sanitizeSlide`, `sanitizeItem` (the slide item, not classroomRemote's), limits as exported
+constants (`SLIDES_DECK_MAX_BYTES` 2 MiB of JSON, `SLIDES_MAX` 200, `SLIDE_ITEMS_MAX` 60, ...).
+The Worker, the editor and the TV all clean with it.
+
+## 2. The ONE renderer
+
+`site/cast/slides/render.js` (ES module, no innerHTML): `renderSlide(slide, opts)` returns an
+element: a 1920x1080 box (`.cs-stage`) the caller scales with CSS (`transform: scale()`), with
+every item absolutely positioned. `opts`:
+`{ assetUrl(id) -> string|Promise<string>, mode: 'tv'|'edit'|'thumb', media?: hooks for video,
+   scripturePage?: n, now?: () => ms (countdown/clock), skew? }`.
+`mode: 'thumb'` draws videos as their poster/frame and never plays; `'edit'` the same plus
+`data-item` ids for the editor's selection; `'tv'` plays videos per their settings.
+What the editor shows IS what the TV shows (parity is tested by screenshots).
+
+## 3. Storage (the Worker, persistent: not the Cast room's)
+
+Keys (the sync Worker's Durable Object): `slides:index` `{ rev, decks: [{ id, title, slides,
+updatedAt, cover?: slideId }] , bytes }`; `slides:deck:<id>` (the deck JSON, chunked into
+`slides:deckpart:<id>:<n>` when over the storage value limit); `slides:asset:<id>`
+`{ id, type, bytes, parts, name, at, done }` + `slides:assetpart:<id>:<n>` (96 KiB parts, like
+the room's files). Nothing is cleared when Cast turns off. Total cap `SLIDES_STORAGE_MAX`
+1 GiB (refused past it, the Slides list shows the bar). An asset no deck refers to is deleted
+when the last deck using it is saved without it or deleted (reference check on save/delete).
+Asset types: images `image/jpeg|png|webp|gif` (<= 15 MB), video files `video/mp4|webm|quicktime`
+(<= 200 MB).
+
+## 4. Routes (worker/src/slides.js; routes.md 10.24)
+
+Editing: the lobby computer's own sign-in ONLY ('session' routes under /v1/cast/desk/slides),
+never a presenter token (owner: "Lobby computer only").
+- `GET    /v1/cast/desk/slides` -> the index + `{ bytes, max }`
+- `POST   /v1/cast/desk/slides {title, deck?}` -> `{ deck }` (a new id; `deck` = an imported one)
+- `GET    /v1/cast/desk/slides/:id` -> `{ deck }`
+- `PUT    /v1/cast/desk/slides/:id {baseRev, deck}` -> `{ deck }` (rev + 1) | 409 `stale` with the
+  current deck
+- `DELETE /v1/cast/desk/slides/:id`
+- `POST   /v1/cast/desk/slides/assets {type, bytes, name}` -> `{ id, parts, partBytes }`
+- `PUT    /v1/cast/desk/slides/assets/:id/:n` (one part, in order)
+- `POST   /v1/cast/desk/slides/assets/:id/done` -> `{ asset: {id, type, bytes} }`
+Reading (to draw): `GET /v1/cast/desk/slides/assets/:id`; the TV: `GET /v1/cast/screen/slides/:id`,
+`GET /v1/cast/screen/slides/assets/:id` (session); a presenter (the phone's preview, read
+only): `GET /v1/cast/slides/:id`, `GET /v1/cast/slides/assets/:id` (token).
+A save rings `changed { what: 'cast', deck: id, rev }` so the TV redraws a slide that is up
+(owner: live edits show at once, the LIVE chip warns).
+
+## 5. Slides on the TV and in the plan
+
+A stage/plan item of kind **`slide`**: `{ id (button id), kind: 'slide', deck, slide, title }`
+(classroomRemote's sanitizeItem learns it, Cast only like scripture). The TV fetches the deck
+(kept in memory by rev), finds the slide, draws it with renderSlide in `'tv'` mode. A slide
+that has gone (deleted) shows the house slide. The plan (phase 3) replaces the line-up:
+`cast:plan { rev, sections: [{ id, title, folded?, entries: [{ id, item }] }], on, button }`.
+
+## 6. PowerPoint import (KVBC Awana, the lobby computer's PowerPoint)
+
+Bridge `awanaCastHost.importDeck(bytes, name)` (desk window only) -> 
+`{ ok: true, deck: Deck-without-ids-and-assets, backgrounds: Uint8Array[] (one PNG per slide,
+1920x1080), report: [{ slide: n, warnings: string[] }] }` | `{ ok: false, reason }`.
+Each slide: every shape with a text frame becomes a `text` item (position and size from points
+scaled to the stage; paragraphs and runs with font, size (pt scaled by 1080/slide height in
+pt), bold, italic, underline, RGB colour, alignment; vertical anchor; rotation); then those
+shapes are hidden through PowerPoint and the slide exported at 1920x1080 as the background
+picture (pictures, shapes, charts, SmartArt and the theme stay exactly as PowerPoint draws
+them). Notes come along. Warnings: a font not on this computer, a text box inside a group or a
+table (kept in the picture instead), animations dropped. The desk uploads each background as
+an asset, sets `background.asset`, gives ids, and POSTs the deck.
