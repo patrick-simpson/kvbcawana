@@ -273,6 +273,26 @@ describe('club email: directors and signing in', () => {
     expect((await s.call('GET', '/v1/mail/directors', undefined, { token: second })).status).toBe(401);
   });
 
+  it('junk codes from one place lock only that place: never the owner, never the other directors (audit 2026-11-29)', async () => {
+    const s = await setup();
+    const d = await s.director();
+    // An outsider: far more wrong codes than the whole-church limit, from a few addresses of ONE IPv6 /64 and two more networks.
+    for (let i = 0; i < 80; i += 1) await s.call('POST', '/v1/mail/login', { code: 'AAAA-AAAA-AAAA' }, {}, `2001:db8:1:2::${i + 1}`);
+    for (let i = 0; i < 16; i += 1) await s.call('POST', '/v1/mail/login', { code: 'AAAA-AAAA-AAAA' }, {}, i % 2 ? '10.7.7.7' : '10.8.8.8');
+    // One /64 is one network: its ninth address is locked like its first.
+    expect((await s.call('POST', '/v1/mail/login', { code: d.code }, {}, '2001:db8:1:2::ffff')).status).toBe(429);
+    // Everyone else signs in as ever, and the owner's code still works.
+    expect((await s.call('POST', '/v1/mail/login', { code: d.code }, {}, '10.1.1.1')).status).toBe(200);
+    expect((await s.call('GET', '/v1/mail/directors')).status).toBe(200);
+    // Wrong codes from many networks do lock everyone (a real guessing run).
+    const t = await setup();
+    const e = await t.director();
+    for (let i = 0; i < 60; i += 1) await t.call('POST', '/v1/mail/login', { code: 'AAAA-AAAA-AAAA' }, {}, `10.20.${i % 12}.1`);
+    expect((await t.call('POST', '/v1/mail/login', { code: e.code }, {}, '10.1.1.1')).status).toBe(429);
+    // ...but still not the owner, whose code is asked only beside the church session.
+    expect((await t.call('GET', '/v1/mail/directors')).status).toBe(200);
+  });
+
   it('locks a network after too many wrong codes; a new code ends the old sign-in', async () => {
     const s = await setup();
     const d = await s.director();

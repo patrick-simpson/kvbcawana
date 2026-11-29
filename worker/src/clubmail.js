@@ -68,6 +68,7 @@ import { AWANA_STYLE, MAIL_LOOKS, clubStyle, linked, mailHtml } from '../../site
 export { linked };
 import { randomBytes, safeEqual, toBase64Url, toHex } from './crypto.js';
 import { fail, json } from './http.js';
+import { netOf } from './netof.js';
 
 export const MAIL_FROM_DEFAULT = 'awana@kvbchurch.org';
 /** The club id of a message to every club the sender has (owner 2026-11-14: several clubs at once). */
@@ -104,6 +105,9 @@ export const ROSTER_FRESH_MS = 5 * 60 * 1000;
 /** Wrong codes from one network / from everyone, per window. */
 export const CODE_FAILS_IP = 8;
 export const CODE_FAILS_ALL = 60;
+/** Everyone is locked out only when the wrong codes came from at least this many networks (as the
+ *  passphrase's lock, sync.js GLOBAL_MIN_NETS): one person with junk codes can never lock the church out. */
+export const CODE_FAILS_MIN_NETS = 10;
 export const CODE_WINDOW_MS = 10 * 60 * 1000;
 export const MAIL_LOG_MAX = 50;
 /** The starter emails: how many are kept, and the ones the page begins with (the owner may replace them). */
@@ -318,8 +322,10 @@ export class ClubMail {
     this.graphToken = null;
     /** @type {{ at: number, by: ReturnType<typeof recipientsByClub> }|null} The addresses: MEMORY ONLY. */
     this.roster = null;
-    /** @type {{ ip: string, at: number }[]} */
+    /** @type {Array<{ net: string, at: number }>} wrong director codes at the public login */
     this.codeFails = [];
+    /** @type {Array<{ net: string, at: number }>} wrong owner's codes (their own count) */
+    this.ownerFails = [];
     /** @type {Map<string, { at: number, bounced: number }>} How many came back, per send: memory only. */
     this.bounces = new Map();
   }
@@ -493,25 +499,38 @@ export class ClubMail {
     if (want.length < OWNER_CODE_MIN) return 'unset';
     const got = (request.headers.get('X-Mail-Owner') || '').trim();
     if (!got) return 'bad';
-    const t = this.now();
-    this.codeFails = this.codeFails.filter((f) => t - f.at < CODE_WINDOW_MS);
-    if (this.codeFails.length >= CODE_FAILS_ALL || this.codeFails.filter((f) => f.ip === ip).length >= CODE_FAILS_IP) return 'locked';
+    // The owner's code has its OWN count (security audit 2026-11-29): this is reached only with a
+    // church session (who() checks it first), so junk codes sent to the public login can never
+    // lock the owner out.
+    if (this.guessLocked('ownerFails', ip)) return 'locked';
     if (safeEqual(got, want)) return 'ok';
-    this.codeFails.push({ ip, at: t });
+    this.ownerFails.push({ net: netOf(ip), at: this.now() });
     return 'bad';
   }
 
   // ── signing in ──────────────────────────────────────────────────────────────
 
+  /**
+   * Too many wrong codes? One network (an IPv4 address, an IPv6 /64: netOf) after CODE_FAILS_IP;
+   * everyone only after CODE_FAILS_ALL that came from CODE_FAILS_MIN_NETS networks or more.
+   * @param {'codeFails'|'ownerFails'} list @param {string} ip
+   */
+  guessLocked(list, ip) {
+    const t = this.now(), net = netOf(ip);
+    this[list] = this[list].filter((f) => t - f.at < CODE_WINDOW_MS);
+    const fails = this[list];
+    if (fails.filter((f) => f.net === net).length >= CODE_FAILS_IP) return true;
+    return fails.length >= CODE_FAILS_ALL && new Set(fails.map((f) => f.net)).size >= CODE_FAILS_MIN_NETS;
+  }
+
   /** POST /v1/mail/login {code} @param {any} body @param {string} ip */
   async login(body, ip) {
     const t = this.now();
-    this.codeFails = this.codeFails.filter((f) => t - f.at < CODE_WINDOW_MS);
-    if (this.codeFails.length >= CODE_FAILS_ALL || this.codeFails.filter((f) => f.ip === ip).length >= CODE_FAILS_IP) {
+    if (this.guessLocked('codeFails', ip)) {
       return fail('Too many wrong codes. Wait ten minutes and try again.', 429, { reason: 'locked' });
     }
     // The slot is taken before any await, so guesses made at once all count.
-    const slot = { ip, at: t };
+    const slot = { net: netOf(ip), at: t };
     this.codeFails.push(slot);
     const code = normalCode(body?.code);
     const hash = code.length === 12 ? await sha256Hex(code) : '';

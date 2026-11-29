@@ -2059,7 +2059,7 @@ send (one Graph read, kept 10 minutes in memory) and answers a number, never an 
 | `PUT /v1/mail/directors/:id` | session + owner | `{name?, replyTo?, clubs?}` | `{director}`; a new address keeps the code and sign-ins; 400 `bad-director`, 409 `exists` |
 | `POST /v1/mail/directors/:id/code` | session + owner | `{}` | `{ok}`: a new code is mailed, the old code and every sign-in stop |
 | `DELETE /v1/mail/directors/:id` | session + owner | | `{ok}` |
-| `POST /v1/mail/login` | public | `{code}` | `{token, name}`; 401 `bad-code`, 429 `locked`. The token lasts 180 days from its LAST use |
+| `POST /v1/mail/login` | public | `{code}` | `{token, name}`; 401 `bad-code`, 429 `locked`: a network (IPv4 address, IPv6 /64) after `CODE_FAILS_IP` 8 wrong codes in 10 min; everyone only after `CODE_FAILS_ALL` 60 that came from `CODE_FAILS_MIN_NETS` 10 networks or more (security audit 2026-11-29: junk codes from one place lock only that place). The owner's code (`X-Mail-Owner`) has its own count, reached only with a church session, so the public login can never lock the owner out. The token lasts 180 days from its LAST use |
 | `POST /v1/mail/owner/keep` | session + owner's code | `{}` | `{token}`: this device stays signed in as the owner (a token like a director's; the code is never stored; it stops when the owner signs out or `MAIL_OWNER_CODE` changes) |
 | `POST /v1/mail/logout` | public | | `{ok}` |
 | `GET /v1/mail/me` | sender | | `{ready, name, replyTo, office, from, clubs: [{id, name, from}], all, limits}`; 401 `signed-out` |
