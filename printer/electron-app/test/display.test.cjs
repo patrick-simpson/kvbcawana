@@ -918,6 +918,28 @@ describe('display: Cast on and off (real createDisplay with a stand-in Electron)
     } finally { display.stop(); clock.mock.restore(); }
   });
 
+  // KVBC Awana 12 (owner 2026-11-29: "Import as editable slides"): the desk alone may import
+  // (one monitor here, so no desk window: every caller is refused; deck-import.test.cjs has the rest).
+  it('importDeck is refused to the TV page, any other window and a child frame: nothing imported', async () => {
+    const clock = mock.method(Date, 'now', () => at('2026-11-12T17:00:00')); // Thursday: no club
+    windows.length = 0;
+    const asked = [];
+    const deckImport = { importDeck: async (bytes, name) => { asked.push(name); return { ok: true, deck: {}, backgrounds: [], report: [] }; } };
+    const { display } = setup({ settings: { screen: 'lobby' } }, { deckImport });
+    try {
+      display.start();
+      display.castOn();
+      const importDeck = handles.get('cast:import-deck');
+      const tv = windows.filter((w) => !w.isDestroyed()).at(-1);
+      const top = (url) => ({ url, parent: null });
+      expect(await importDeck({ sender: tv.webContents, senderFrame: top('https://cast.kvbchurch.org/screen/') }, new Uint8Array(4), 'a.pptx')).toEqual({ ok: false, reason: 'refused' });
+      expect(await importDeck({ sender: tv.webContents, senderFrame: top('https://cast.kvbchurch.org/desk/') }, new Uint8Array(4), 'a.pptx')).toEqual({ ok: false, reason: 'refused' });
+      expect(await importDeck({ sender: {}, senderFrame: top('https://cast.kvbchurch.org/desk/') }, new Uint8Array(4), 'a.pptx')).toEqual({ ok: false, reason: 'refused' });
+      expect(await importDeck({ sender: {}, senderFrame: { url: 'https://cast.kvbchurch.org/desk/', parent: {} } }, new Uint8Array(4), 'a.pptx')).toEqual({ ok: false, reason: 'refused' });
+      expect(asked).toEqual([]);
+    } finally { display.stop(); clock.mock.restore(); }
+  });
+
   // Owner 2026-11-29: the tray's "Clear the TV and show the code" takes everything off the
   // TV and lets the presenter go, so it asks first; Cancel (the default) changes nothing.
   it('Clear the TV and show the code asks first, and only "Clear the TV" resets the room', async () => {

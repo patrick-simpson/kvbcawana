@@ -325,7 +325,8 @@ function createSlidesLocal(deps = {}) {
     }
   }
 
-  return { powerPointAvailable, exportPdf, convertSlides, convertRemote };
+  // queued is handed to deck-import.js too, so every PowerPoint job waits its turn.
+  return { powerPointAvailable, exportPdf, convertSlides, convertRemote, queued };
 }
 
 module.exports = {

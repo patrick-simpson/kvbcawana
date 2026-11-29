@@ -29,6 +29,7 @@ const { NO_OVERRIDES, decideVisibility, hide, showNow, tidy } = require('./visib
 const { findDisplay, rememberDisplay } = require('./displays');
 const { CAST_ORIGIN, CHOOSABLE, castHostAllowed, isScreenPage, screenFor, screenUrls } = require('./screens');
 const { createSlidesLocal, CONV_ID_RE } = require('./slides-local');
+const { createDeckImport } = require('./deck-import');
 const { createCastDesk, monitorChoices } = require('./cast-desk');
 const { createCastPreview } = require('./cast-preview');
 const { hoursMinutes, moveToFourPm, normalizeSettings, parseTime, settingsForScreen } = require('./settings');
@@ -43,7 +44,7 @@ const RETRY_LOAD_MS = 30 * 1000;
 const CURSOR_IDLE_MS = 3000;
 // What the volunteer calls the monitor it goes on, in titles and the tray.
 const WHERE = { lobby: 'the lobby TV', projector: 'the projector', journey: 'the Journey screen', classroom: 'the downstairs classroom screen' };
-const IPC_HANDLES = ['configure:get', 'configure:set', 'cast:session', 'cast:preview', 'cast:idle', 'cast:slides', 'cast:convert-slides', 'cast:convert-remote', 'cast:monitors', 'cast:set-monitors', 'cast:identify'];
+const IPC_HANDLES = ['configure:get', 'configure:set', 'cast:session', 'cast:preview', 'cast:idle', 'cast:slides', 'cast:convert-slides', 'cast:convert-remote', 'cast:import-deck', 'cast:monitors', 'cast:set-monitors', 'cast:identify'];
 const IPC_EVENTS = ['card:cancel', 'chooser:choose', 'chooser:cancel', 'configure:choose-monitor', 'configure:reload-screen',
   'configure:reload-settings', 'configure:open-log', 'configure:cancel-shutdown'];
 
@@ -55,6 +56,7 @@ const IPC_EVENTS = ['card:cancel', 'chooser:choose', 'chooser:cancel', 'configur
  *   onChange: () => void,
  *   castSession?: () => string | null,
  *   slidesLocal?: ReturnType<typeof createSlidesLocal>,
+ *   deckImport?: ReturnType<typeof createDeckImport>,
  * }} opts
  */
 function createDisplay(opts) {
@@ -1187,6 +1189,26 @@ function createDisplay(opts) {
     return slides.convertSlides(bytes, name);
   }
 
+  /* Cast slides (KVBC Awana 12, owner 2026-11-29: "Import as editable slides"): the desk's
+     PowerPoint made into a deck of editable text over PowerPoint's own pictures
+     (deck-import.js; docs/CAST-SLIDES-FORMAT.md section 6). The desk window only, like
+     convertSlides; in slides-local's queue, so one PowerPoint job runs at a time. */
+  const deckImport = opts.deckImport || createDeckImport({
+    log,
+    powerPointAvailable: () => slides.powerPointAvailable(),
+    ...(slides.queued ? { queued: slides.queued } : {}),
+  });
+
+  /** The desk's PowerPoint (.pptx, .ppt, .odp; 100 MB) -> { ok, deck, backgrounds, report } | { ok: false, reason }. */
+  async function castImportDeck(event, bytes, name) {
+    if (!fromDesk(event)) return { ok: false, reason: 'refused' };
+    log('cast: the desk asked for a PowerPoint imported as slides');
+    const r = await deckImport.importDeck(bytes, name);
+    if (!r.ok) return { ok: false, reason: r.reason };
+    // Plain Uint8Arrays over the bridge (a Buffer would arrive as one anyway).
+    return { ok: true, deck: r.deck, report: r.report, backgrounds: r.backgrounds.map((b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength)) };
+  }
+
   /** A phone's PowerPoint the Worker rang the TV page about -> { ok }. */
   async function castConvertRemote(event, id) {
     if (!fromCastTv(event) || state.settings.screen !== 'cast') return { ok: false };
@@ -1207,6 +1229,7 @@ function createDisplay(opts) {
     ipcMain.handle('cast:slides', (event) => castSlides(event));
     ipcMain.handle('cast:convert-slides', (event, bytes, name) => castConvertSlides(event, bytes, name));
     ipcMain.handle('cast:convert-remote', (event, id) => castConvertRemote(event, id));
+    ipcMain.handle('cast:import-deck', (event, bytes, name) => castImportDeck(event, bytes, name));
     ipcMain.handle('cast:monitors', (event) => castMonitors(event));
     ipcMain.handle('cast:set-monitors', (event, patch) => castSetMonitors(event, patch));
     ipcMain.handle('cast:identify', (event) => castIdentify(event));

@@ -23,6 +23,9 @@ if (window.location.origin === 'https://cast.kvbchurch.org') {
     slides: () => ipcRenderer.invoke('cast:slides'),
     convertSlides: (bytes, name) => ipcRenderer.invoke('cast:convert-slides', bytes, name),
     convertRemote: (id) => ipcRenderer.invoke('cast:convert-remote', id),
+    // A PowerPoint imported as editable slides (KVBC Awana 12; deck-import.js; the desk only):
+    // {ok, deck, backgrounds: Uint8Array[] (PNG, one a slide), report} or {ok: false, reason}.
+    importDeck: (bytes, name) => ipcRenderer.invoke('cast:import-deck', bytes, name),
     // The desk's Monitors page (the desk window only, 11.7.0): every monitor, set the TV
     // picture's or the controls' ({tv: id} / {desk: id | 'auto'}), flash each one's number.
     monitors: () => ipcRenderer.invoke('cast:monitors'),
