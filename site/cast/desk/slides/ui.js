@@ -77,6 +77,7 @@ const ICONS = {
   atopitem: [['path', { d: 'M3 3.5h14' }], ['rect', { x: 5, y: 6, width: 3.5, height: 10, rx: 1 }], ['rect', { x: 11.5, y: 6, width: 3.5, height: 6, rx: 1 }]],
   abotitem: [['path', { d: 'M3 16.5h14' }], ['rect', { x: 5, y: 4, width: 3.5, height: 10, rx: 1 }], ['rect', { x: 11.5, y: 8, width: 3.5, height: 6, rx: 1 }]],
   rotate: [['path', { d: 'M15.5 10a5.5 5.5 0 1 1-1.6-3.9' }], ['path', { d: 'M14.5 3v3.5H11' }]],
+  settings: [['path', { d: 'M3.5 6h8M14.5 6h2M3.5 14h2M8.5 14h8' }], ['circle', { cx: 13, cy: 6, r: 1.6 }], ['circle', { cx: 7, cy: 14, r: 1.6 }]],
 };
 
 /** An icon as an SVG element. @param {keyof typeof ICONS} name @param {number} [size] */

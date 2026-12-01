@@ -92,32 +92,37 @@ export function openEditor(o) {
   // Top bar.
   const titleIn = h('input', { type: 'text', maxlength: '80', 'aria-label': 'Slideshow title', spellcheck: 'false' });
   const saved = h('div.sl-saved', { role: 'status', 'aria-live': 'polite' });
-  const undoB = btn('', { icon: 'undo', cls: 'bare icon', label: 'Undo (Ctrl+Z)', title: 'Undo (Ctrl+Z)', onclick: () => undo() });
+  const undoB = btn('Undo', { icon: 'undo', cls: 'bare undo', label: 'Undo (Ctrl+Z)', title: 'Undo (Ctrl+Z)', onclick: () => undo() });
   const redoB = btn('', { icon: 'redo', cls: 'bare icon', label: 'Redo (Ctrl+Y)', title: 'Redo (Ctrl+Y)', onclick: () => redo() });
-  const insertB = btn('Insert', { icon: 'plus', cls: 'bare', onclick: () => insertMenu() });
+  // The slim toolbar (owner 2026-12-01, super simple): Text, Picture, Video, Layout (its menu also
+  // puts a shape, a sound, Scripture, a countdown or the clock on the slide), Undo; More (…) for
+  // Redo, Preview, Present and the full side panel; Done.
+  const insertB = btn('Layout', { icon: 'layout', cls: 'bare ql', title: 'Layout, and more to put on the slide', onclick: () => insertMenu() });
   insertB.append(icon('chev', 16));
   insertB.setAttribute('aria-haspopup', 'menu');
+  const moreB = btn('', { icon: 'more', cls: 'bare icon', label: 'More', title: 'More: Redo, Preview, Present, all the options', onclick: () => moreMenu() });
+  moreB.setAttribute('aria-haspopup', 'menu');
   const tvchip = h('div.sl-tvchip', { hidden: true });
   const previewB = btn('Preview', { icon: 'eye', cls: 'bare', title: 'Preview: play this slide’s transition and builds here (Esc stops it)', onclick: () => previewSlide() });
-  const presentB = btn('Present', { icon: 'play', cls: 'primary', title: 'Present: the slideshow goes into the plan and up on the TV', onclick: () => doPresent() });
-  const presentMore = btn('', { icon: 'chev', cls: 'primary', label: 'More ways to present', title: 'More ways to present', onclick: () => presentMenu() });
+  // (Present, Preview and Redo live in More now; the buttons stay as the menu's own handles.)
+  const presentB = btn('Present', { icon: 'play', title: 'Present: the slideshow goes into the plan and up on the TV', onclick: () => doPresent() });
+  const presentMore = moreB;
+  const doneB = btn('Done', { cls: 'primary done', title: 'Done: back to the slideshows (everything is saved as you go)', onclick: () => leave() });
   top.append(
     btn('', { icon: 'back', cls: 'bare back', label: 'Back to the slideshows', title: 'Back to the slideshows', onclick: () => leave() }),
     h('div.sl-title', {}, titleIn, icon('pencil', 16)),
     saved,
     h('span.sl-vsep'),
-    insertB,
     btn('Text', { icon: 'text', cls: 'bare ql', title: 'A text box (T)', onclick: () => insertText() }),
     btn('Picture', { icon: 'picture', cls: 'bare ql', title: 'A picture from this computer (P)', onclick: () => insertPicture() }),
     btn('Video', { icon: 'video', cls: 'bare ql', title: 'A YouTube video or a video file', onclick: () => insertVideo() }),
-    btn('Scripture', { icon: 'book', cls: 'bare ql', title: 'A Bible passage, live on the TV', onclick: () => insertScripture() }),
+    insertB,
     h('span.sl-vsep'),
-    undoB, redoB,
-    h('span.sl-vsep'),
-    previewB,
+    undoB,
     h('span.grow'),
     tvchip,
-    h('div.sl-split', {}, presentB, presentMore));
+    moreB,
+    doneB);
 
   // Left rail.
   const railCount = h('small');
@@ -151,8 +156,19 @@ export function openEditor(o) {
   const centre = h('main.sl-centre', {}, vp, notes, bar);
 
   // Right.
-  const inspEl = h('aside.sl-insp', { 'aria-label': 'Settings for what is selected' });
-  body.append(rail, centre, inspEl);
+  const inspEl = h('div.sl-insp', { 'aria-label': 'Settings for what is selected' });
+  // More options (owner 2026-12-01): the full side panel, out of the way until asked for.
+  const side = h('aside.sl-side', { 'aria-label': 'More options' },
+    h('div.sl-sidehead', {}, h('h2', { text: 'More options' }), btn('Close', { icon: 'x', cls: 'bare', title: 'Close More options', onclick: () => setMore(false) })),
+    inspEl);
+  // The small panel by what is selected: size, colour, bold, italic, More options.
+  const floaty = h('div.sl-floaty', { role: 'group', 'aria-label': 'Quick settings', hidden: true });
+  stagebox.append(floaty);
+  let floatyKey = '';
+  const slideOpts = btn('Slide options', { icon: 'settings', cls: 'sl-slideopts', title: 'The slide: background, transition, layout, hide', onclick: () => setMore(true) });
+  centre.append(slideOpts);
+  body.append(rail, centre, side);
+  root.dataset.more = 'false';
   document.body.append(root);
 
   const inspector = createInspector(inspEl, {
@@ -403,6 +419,7 @@ export function openEditor(o) {
     if (document.activeElement !== titleIn) titleIn.value = deck.title;
     undoB.disabled = !history.canUndo();
     redoB.disabled = !history.canRedo();
+    drawFloaty();
     const n = liveNow && liveNow.deck === deck.id ? deck.slides.findIndex((s) => s.id === liveNow.slide) : -1;
     tvchip.hidden = n < 0;
     if (n >= 0) tvchip.replaceChildren(h('span.sl-live.big', { text: 'LIVE' }), h('span', { text: `Slide ${n + 1} is on the TV` }));
@@ -497,7 +514,9 @@ export function openEditor(o) {
     const ch = centre.clientHeight;
     if (!cw || !ch) return;
     const below = notes.offsetHeight + bar.offsetHeight + 20;
-    const fit = Math.max(0.05, Math.min((cw - 64) / STAGE_W, (ch - below - 48) / STAGE_H));
+    // Simple (no side panel): room on the right for the small panel by the selection.
+    const aside = root.dataset.more === 'true' ? 0 : 288;
+    const fit = Math.max(0.05, Math.min((cw - 64 - aside) / STAGE_W, (ch - below - 48) / STAGE_H));
     scale = zoom === 'fit' ? fit : zoom;
     const sw = STAGE_W * scale;
     const sh = STAGE_H * scale;
@@ -513,7 +532,7 @@ export function openEditor(o) {
       H = Math.max(vp.clientHeight, sh + 48);
     }
     Object.assign(sheet.style, { width: `${W}px`, height: `${H}px` });
-    Object.assign(stagebox.style, { left: `${(W - sw) / 2}px`, top: `${zoom === 'fit' ? 24 : (H - sh) / 2}px`, width: `${sw}px`, height: `${sh}px` });
+    Object.assign(stagebox.style, { left: `${Math.max(32, (W - sw - (zoom === 'fit' ? aside : 0)) / 2)}px`, top: `${zoom === 'fit' ? 24 : (H - sh) / 2}px`, width: `${sw}px`, height: `${sh}px` });
     const colW = `${Math.min(sw, cw - 64)}px`;
     notes.style.width = colW;
     bar.style.width = colW;
@@ -594,6 +613,7 @@ export function openEditor(o) {
     }
     if (liveNow && liveNow.deck === deck.id && liveNow.slide === (s && s.id)) parts.push(h('div.sl-livechip', { text: 'On the TV now · changes show there once saved' }));
     ov.replaceChildren(...parts);
+    drawFloaty();
   }
 
   function selBox(b, cls) {
@@ -816,6 +836,8 @@ export function openEditor(o) {
   vp.addEventListener('pointerdown', (e) => {
     o.touch && o.touch();
     if (e.button !== 0) return;
+    // The small panel by the selection is its own (its buttons keep the selection and the caret).
+    if (e.target.closest('.sl-floaty')) return;
     closeMenus();
     if (editing && editing.body.contains(e.target)) return;
     const hd = e.target.closest('.sl-hd');
@@ -995,6 +1017,7 @@ export function openEditor(o) {
   }
 
   vp.addEventListener('dblclick', (e) => {
+    if (e.target.closest('.sl-floaty')) return;
     // The press before captured the pointer on the slide's viewport (follow), so a real
     // double-click arrives at the viewport itself, not the item under it: look under the point.
     const hit = itemAt(e);
@@ -1545,6 +1568,8 @@ export function openEditor(o) {
 
   function insertMenu() {
     const m = openMenu(insertB, [
+      { words: 'Change the layout', icon: 'layout', sub: (b) => { b.setAttribute('aria-expanded', 'true'); layoutPicker(b); }, hover: (b) => { if (!document.querySelector('.sl-lp')) { b.setAttribute('aria-expanded', 'true'); layoutPicker(b); } } },
+      { label: 'Put on the slide' },
       { words: 'Text', icon: 'text', kbd: 'T', run: () => insertText() },
       { words: 'Picture…', icon: 'picture', kbd: 'P', run: () => insertPicture() },
       { words: 'Shape', icon: 'shape', sub: (b) => shapeMenu(b), hover: (b) => shapeMenu(b) },
@@ -1554,8 +1579,6 @@ export function openEditor(o) {
       { words: 'Scripture…', icon: 'book', run: () => insertScripture() },
       { words: 'Countdown', icon: 'timer', run: () => insertCountdown() },
       { words: 'Clock', icon: 'clock', run: () => insertClock() },
-      '-',
-      { words: 'Layout', icon: 'layout', sub: (b) => { b.setAttribute('aria-expanded', 'true'); layoutPicker(b); }, hover: (b) => { if (!document.querySelector('.sl-lp')) { b.setAttribute('aria-expanded', 'true'); layoutPicker(b); } } },
     ], { root });
     void m;
   }
@@ -1570,6 +1593,73 @@ export function openEditor(o) {
     }
     document.body.append(sub);
     place(sub, anchor);
+  }
+
+  /** More (…): Redo, Preview, Present, and the full side panel. */
+  function moreMenu() {
+    openMenu(moreB, [
+      { words: 'Redo', icon: 'redo', kbd: 'Ctrl+Y', disabled: !history.canRedo(), run: () => redo() },
+      { words: 'Preview this slide', icon: 'eye', run: () => previewSlide() },
+      '-',
+      { words: 'Present from the start', icon: 'play', run: () => doPresent() },
+      { words: `Put slide ${cur + 1} on the TV now`, icon: 'monitor', run: () => doPresent(slide().id) },
+      '-',
+      { words: root.dataset.more === 'true' ? 'Hide More options' : 'More options', icon: 'settings', run: () => setMore(root.dataset.more !== 'true') },
+    ], { root });
+  }
+
+  /** The full side panel (More options) in or out; the notes and the zoom come with it. @param {boolean} on */
+  function setMore(on) {
+    root.dataset.more = String(on);
+    if (on) inspector.render();
+    drawFloaty();
+    requestAnimationFrame(() => { if (!closed) layout(); });
+  }
+
+  /** The small panel beside the selection (a text box: size, colour, B, I; anything: More options). */
+  function drawFloaty() {
+    const one = sel.length === 1 ? itemById(sel[0]) : null;
+    const show = Boolean(one) && root.dataset.more !== 'true' && !gesture && one.kind !== 'audio';
+    slideOpts.hidden = root.dataset.more === 'true' || sel.length > 0;
+    if (!show) { floaty.hidden = true; floatyKey = ''; return; }
+    const key = `${one.id}|${one.kind}|${one.size}|${one.color}|${JSON.stringify(one.paragraphs || '')}`;
+    if (key !== floatyKey) {
+      floatyKey = key;
+      const parts = [];
+      // The buttons never take the focus (a box being typed in keeps its caret).
+      const keep = (b) => { b.addEventListener('pointerdown', (e) => e.preventDefault()); return b; };
+      if (one.kind === 'text') {
+        const size = Math.round(one.size || 0);
+        const step = (d) => textLook('size', Math.max(8, Math.min(600, size + d)), 'size');
+        parts.push(h('div.fl', {}, h('span.flab', { text: 'Size' }), h('div.stepr', {},
+          keep(btn('', { icon: 'minus', cls: 'icon', label: 'Smaller', title: 'Smaller', onclick: () => step(-10) })),
+          h('span.v', { text: String(size) }),
+          keep(btn('', { icon: 'plus', cls: 'icon', label: 'Bigger', title: 'Bigger', onclick: () => step(10) })))));
+        const sw = h('div.sws');
+        for (const [c, w] of [[CHURCH.cream, 'Cream'], [CHURCH.charcoal, 'Charcoal'], [CHURCH.tan, 'Tan'], [CHURCH.green, 'Green'], ['#ffffff', 'White']]) {
+          if (!c) continue;
+          const b = keep(h('button.sw', { type: 'button', title: w, 'aria-label': `Colour: ${w}`, 'aria-pressed': String(String(one.color || '').toLowerCase() === c.toLowerCase()), style: { background: c } }));
+          b.addEventListener('click', () => textLook('color', c, 'color', true));
+          sw.append(b);
+        }
+        parts.push(h('div.fl', {}, h('span.flab', { text: 'Colour' }), sw));
+        parts.push(h('div.bi', {},
+          keep(btn('', { icon: 'bold', cls: 'icon', label: 'Bold (Ctrl+B)', title: 'Bold (Ctrl+B)', onclick: () => textMark('bold') })),
+          keep(btn('', { icon: 'ital', cls: 'icon', label: 'Italic (Ctrl+I)', title: 'Italic (Ctrl+I)', onclick: () => textMark('italic') }))));
+      }
+      const more = keep(btn('More options', { cls: 'bare moreo', title: 'Font, spacing, exact position and size, turn, forward and back; this slide’s transition, builds and sound', onclick: () => setMore(true) }));
+      more.append(icon('chevr', 16));
+      parts.push(more);
+      floaty.replaceChildren(...parts);
+    }
+    floaty.hidden = false;
+    // Beside the box, on the side with room (in the slide's own pixels on screen).
+    const a = L.aabb(one);
+    const fw = floaty.offsetWidth || 240;
+    const right = (a.x + a.w) * scale + 20;
+    const room = stagebox.offsetLeft + right + fw < sheet.offsetWidth - 8;
+    floaty.style.left = `${room ? right : Math.max(8 - stagebox.offsetLeft, a.x * scale - fw - 20)}px`;
+    floaty.style.top = `${Math.max(0, Math.min(STAGE_H * scale - floaty.offsetHeight, a.y * scale + (a.h * scale) / 2 - 48))}px`;
   }
 
   function presentMenu() {

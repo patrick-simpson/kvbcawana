@@ -183,19 +183,40 @@ async function desk(t, { w = worker(), viewport = { width: 1600, height: 900 }, 
 
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
 
-/** Open the Slides place and make a new deck: the editor is open on it. */
-async function newDeck(page) {
-  await page.click('#place-slides');
+/** More, Slideshows (12.2, super simple: the place is in the title bar's More). */
+async function openSlides(page) {
+  await page.click('#btn-more');
+  await page.click('#more-slides');
+}
+
+/** The editor's More (…): one of its items. */
+async function editorMore(page, words) {
+  await page.click('#slides-editor .sl-top button[aria-label="More"]');
+  await page.locator('.sl-menu button', { hasText: words }).first().click();
+}
+
+/** The full side panel (More options): the tests of the inspector's controls open it first. */
+async function moreOptions(page) {
+  if (await page.evaluate(() => document.getElementById('slides-editor').dataset.more === 'true')) return;
+  await editorMore(page, /^More options$/);
+  await page.waitForFunction(() => document.getElementById('slides-editor').dataset.more === 'true');
+}
+
+/** Open the Slides place and make a new deck: the editor is open on it, with More options. */
+async function newDeck(page, { simple = false } = {}) {
+  await openSlides(page);
   await page.waitForSelector('#slides-lib:not([hidden])');
   await page.getByRole('button', { name: 'New slideshow' }).first().click();
   await page.waitForSelector('#slides-editor .sl-stagebox .cs-stage');
+  if (!simple) await moreOptions(page);
 }
 
 /** Open a deck from the Slides list: the editor is open on it. */
-async function openDeck(page, id) {
-  await page.click('#place-slides');
+async function openDeck(page, id, { simple = false } = {}) {
+  await openSlides(page);
   await page.locator(`.sl-deck[data-deck="${id}"] .open`).click();
   await page.waitForSelector('#slides-editor .sl-stagebox .cs-stage .cs-item');
+  if (!simple) await moreOptions(page);
 }
 
 const scale = (page) => page.evaluate(() => {
@@ -221,7 +242,7 @@ const savedState = (page) => page.locator('#slides-editor .sl-saved').innerText(
 test('a new slideshow opens in the editor; text is added, typed, saved once after typing stops', async (t) => {
   if (!browser) { t.skip(why); return; }
   const { page, w } = await desk(t);
-  await newDeck(page);
+  await newDeck(page, { simple: true });
   assert.deepEqual(w.posts, [{ title: 'New slideshow' }]);
   await shot(page, 'editor-new');
   // The title box has the focus, its words selected (a fresh deck): typing names it.
@@ -534,7 +555,7 @@ test('the desk’s own keys wait while the editor is open; Present goes up throu
   await page.keyboard.press('n');
   await page.waitForTimeout(200);
   assert.deepEqual(w.presses, [], 'B and N did nothing to the TV');
-  await page.click('#slides-editor .sl-split button:has-text("Present")');
+  await editorMore(page, 'Present from the start');
   await page.waitForFunction(() => document.querySelector('#slides-editor .sl-toast'));
   assert.equal(w.presses.length, 1);
   const item = w.presses[0].data.item;
@@ -553,7 +574,7 @@ test('Present hands the deck to the plan when the desk has castDesk.presentDeck'
   if (!browser) { t.skip(why); return; }
   const { page, w } = await desk(t, { host: { presentDeck: true } });
   await newDeck(page);
-  await page.click('#slides-editor .sl-split button:has-text("Present")');
+  await editorMore(page, 'Present from the start');
   await page.waitForFunction(() => window.__presented);
   assert.equal(await page.evaluate(() => window.__presented), [...w.decks.keys()][0]);
   assert.deepEqual(w.presses, []);
@@ -571,11 +592,11 @@ test('the Slides list: cards with covers, search, duplicate and delete (asked fi
   const a = w.add('Store Night', [layoutSlide('title', random)]);
   w.add('Parent night', [layoutSlide('title-text', random)]);
   const { page } = await desk(t, { w, viewport: { width: 1920, height: 1080 } });
-  await page.click('#place-slides');
+  await openSlides(page);
   await page.waitForSelector('.sl-deck .sl-thumb .cs-stage');
   assert.equal(await page.locator('.sl-deck').count(), 2);
   assert.equal(await page.locator('#place-count').innerText(), '2');
-  assert.equal(await page.locator('.choice[aria-controls="p-pdf"]').isVisible(), false, 'Slides left the Put on the TV list');
+  assert.equal(await page.locator('#place-tv').isVisible(), true, 'the title bar has the way back');
   await shot(page, 'slides-list');
   await page.fill('.sl-search input', 'parent');
   assert.equal(await page.locator('.sl-deck').count(), 1);
@@ -599,7 +620,7 @@ test('the Slides list: cards with covers, search, duplicate and delete (asked fi
 test('Import a PowerPoint: the bridge makes the deck; each background is an asset; the summary opens it', async (t) => {
   if (!browser) { t.skip(why); return; }
   const { page, w } = await desk(t, { host: { importDeck: true }, viewport: { width: 1920, height: 1080 } });
-  await page.click('#place-slides');
+  await openSlides(page);
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Import a PowerPoint' }).first().click();
   await (await chooser).setFiles({ name: 'Grand Prix.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: Buffer.from('PK fake pptx') });
@@ -624,7 +645,7 @@ test('Import a PowerPoint: the bridge makes the deck; each background is an asse
 test('without the app’s bridge, Import says it needs the KVBC Awana app', async (t) => {
   if (!browser) { t.skip(why); return; }
   const { page } = await desk(t);
-  await page.click('#place-slides');
+  await openSlides(page);
   await page.getByRole('button', { name: 'Import a PowerPoint' }).first().click();
   await page.waitForSelector('.sl-dlg');
   assert.match(await page.locator('.sl-dlg h2').innerText(), /needs the KVBC Awana app/);
@@ -706,7 +727,7 @@ test('12.1: the storage bar reads in one unit ("0.5 MB of 1 GB used · 1 GB free
   w.max = 1024 ** 3;
   w.add('Store Night', [layoutSlide('title', () => 0.4)]);
   const { page } = await desk(t, { w, viewport: { width: 1920, height: 1080 } });
-  await page.click('#place-slides');
+  await openSlides(page);
   await page.waitForSelector('.sl-storage');
   const words = await page.locator('.sl-storage').innerText();
   assert.match(words, /0\.5 MB of 1 GB used/);
@@ -746,7 +767,7 @@ test('12.1: Transition, Build and Sound in the editor: badges, the thumbnail not
   assert.match(await page.locator('.sl-insp').innerText(), /Comes in on Next: step 2 of 2/);
   // A sound from the Insert menu: sent as an asset, a small speaker on the canvas only.
   await page.keyboard.press('Escape');
-  await page.click('#slides-editor .sl-top button:has-text("Insert")');
+  await page.click('#slides-editor .sl-top button:has-text("Layout")');
   const chooser = page.waitForEvent('filechooser');
   await page.click('.sl-menu button:has-text("Sound")');
   const wav = toneWav();
@@ -767,7 +788,7 @@ test('12.1: Transition, Build and Sound in the editor: badges, the thumbnail not
   assert.deepEqual(slide.items[2], { id: slide.items[2].id, kind: 'audio', x: 1740, y: 60, w: 120, h: 120, asset: up.id, keep: true });
   // Preview: the transition from slide 1, then each build, in the canvas; then it goes by itself.
   await page.keyboard.press('Escape');
-  await page.click('#slides-editor .sl-top button:has-text("Preview")');
+  await editorMore(page, 'Preview this slide');
   await page.waitForSelector('#slides-editor .sl-preview');
   await page.waitForFunction(() => /^Push · 0\.4 s/.test(document.querySelector('#slides-editor .sl-pvcap').textContent));
   await page.waitForFunction(() => document.querySelector('#slides-editor .sl-pvcap')?.textContent === 'Build 1 of 2', null, { timeout: 4000 });
@@ -777,8 +798,60 @@ test('12.1: Transition, Build and Sound in the editor: badges, the thumbnail not
   await page.waitForFunction(() => document.querySelector('#slides-editor .sl-pvcap')?.textContent === 'Build 2 of 2', null, { timeout: 4000 });
   await page.waitForSelector('#slides-editor .sl-preview', { state: 'detached', timeout: 6000 });
   // Esc stops a preview at once.
-  await page.click('#slides-editor .sl-top button:has-text("Preview")');
+  await editorMore(page, 'Preview this slide');
   await page.waitForSelector('#slides-editor .sl-preview');
   await page.keyboard.press('Escape');
   await page.waitForSelector('#slides-editor .sl-preview', { state: 'detached', timeout: 1000 });
+});
+
+// Owner 2026-12-01, super simple (mock-ups cast-mockups/v12-simple/shots/5 and 6): a slim toolbar
+// and Done; a small panel by what is selected; More options brings the full side panel.
+test('the editor, super simple: Text, Picture, Video, Layout, Undo and Done; the small panel by a text box; More options', async (t) => {
+  if (!browser) { t.skip(why); return; }
+  const w = worker();
+  const s = layoutSlide('blank', () => 0.3);
+  s.id = 'sblank0000003';
+  s.notes = 'Cubbies and Sparks shop first.';
+  s.items = [{ id: 'iwords0000002', kind: 'text', x: 200, y: 300, w: 1200, h: 200, valign: 'middle', font: 'Jost', size: 96, weight: 600, color: '#3a332a', lineHeight: 1.1, letterSpacing: 0, paragraphs: [{ align: 'left', runs: [{ text: 'Store opens' }] }] }];
+  const d = w.add('Simple', [s]);
+  const { page } = await desk(t, { w, viewport: { width: 1920, height: 1080 } });
+  await openDeck(page, d.id, { simple: true });
+  // The toolbar's words, left to right; Present, Preview and Redo are in More.
+  const words = await page.locator('#slides-editor .sl-top > button').evaluateAll((bs) => bs.map((b) => b.textContent.trim() || b.getAttribute('aria-label')));
+  assert.deepEqual(words, ['Back to the slideshows', 'Text', 'Picture', 'Video', 'Layout', 'Undo', 'More', 'Done']);
+  // Nothing selected: no side panel, no notes, no zoom bar; Slide options waits in the corner.
+  const shown = (sel) => page.locator(sel).isVisible();
+  assert.deepEqual([await shown('#slides-editor .sl-side'), await shown('#slides-editor .sl-notes'), await shown('#slides-editor .sl-bar'), await shown('#slides-editor .sl-slideopts')], [false, false, false, true]);
+  // A text box picked: the small panel beside it, its size, colours, B and I.
+  const b = await boxOf(page, 'iwords0000002');
+  await page.mouse.click(b.x + b.w / 2, b.y + b.h / 2);
+  await page.waitForSelector('#slides-editor .sl-floaty:not([hidden])');
+  const f = await page.locator('#slides-editor .sl-floaty').boundingBox();
+  assert.ok(f.x >= b.x + b.w, 'the small panel sits beside the box, not over it');
+  assert.equal(await page.locator('#slides-editor .sl-floaty .stepr .v').innerText(), '96');
+  assert.equal(await page.locator('#slides-editor .sl-floaty .sw').count(), 5);
+  await shot(page, 'editor-simple');
+  await page.click('#slides-editor .sl-floaty button[aria-label="Bigger"]');
+  await page.waitForFunction(() => document.querySelector('#slides-editor .sl-floaty .stepr .v')?.textContent === '106');
+  await page.click('#slides-editor .sl-floaty button[aria-label="Colour: Green"]');
+  await page.click('#slides-editor .sl-floaty button[aria-label^="Bold"]');
+  await waitPuts(page, w, 1);
+  await page.waitForTimeout(1800);
+  const it = lastPut(w).deck.slides[0].items[0];
+  assert.equal(it.size, 106);
+  assert.equal(it.color, '#344f3d');
+  assert.equal(it.paragraphs[0].runs[0].bold, true);
+  // More options: the full side panel, the notes and the zoom; the small panel goes.
+  await page.click('#slides-editor .sl-floaty .moreo');
+  await page.waitForSelector('#slides-editor .sl-side', { state: 'visible' });
+  assert.equal(await shown('#slides-editor .sl-floaty'), false);
+  assert.equal(await shown('#slides-editor .sl-notes'), true);
+  assert.equal(await page.locator('#slides-editor .sl-notes textarea').inputValue(), 'Cubbies and Sparks shop first.');
+  assert.equal(await page.locator('.sl-insp input[aria-label="Size"]').inputValue(), '106');
+  await shot(page, 'editor-more-options');
+  await page.click('#slides-editor .sl-sidehead button:has-text("Close")');
+  await page.waitForSelector('#slides-editor .sl-side', { state: 'hidden' });
+  // Done leaves for the slideshows.
+  await page.click('#slides-editor .sl-top button:has-text("Done")');
+  await page.waitForSelector('#slides-editor', { state: 'detached' });
 });
