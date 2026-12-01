@@ -481,6 +481,24 @@ test('the desk: presentDeck adds a section of the deck\'s slides, asks before re
   assert.equal(w.plan.sections.filter((s) => s.title === 'Handbook time').length, 1);
 });
 
+test('12.1: the plan\'s note ("… is in the plan. The first slide is going up.") goes with the next show, or after a few seconds', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const { page } = await open(t, 'desk', { width: 1920, height: 1080 });
+  const deck = { ...SAMPLE, title: 'Handbook time', slides: SAMPLE.slides.slice(0, 2) };
+  const note = () => page.locator('#plan-note').innerText();
+  assert.equal((await page.evaluate((d) => window.castDesk.presentDeck(d), deck)).ok, true);
+  assert.equal(await note(), 'Handbook time is in the plan. The first slide is going up.');
+  // Next: the note is over at once (it would contradict what is up).
+  await page.click('#plan-next');
+  await page.waitForFunction(() => document.getElementById('plan-note').textContent === '');
+  // Presented again (replaced): and this time left alone, it goes by itself after a few seconds.
+  const again = page.evaluate((d) => window.castDesk.presentDeck(d), deck);
+  await page.click('.pl-pop-item:has-text("Replace it")');
+  await again;
+  assert.equal(await note(), 'Handbook time replaced its section. The first slide is going up.');
+  await page.waitForFunction(() => document.getElementById('plan-note').textContent === '', null, { timeout: 9000 });
+});
+
 test('the phone: the same plan, sections that fold, Show now / move up / down / remove, Next', async (t) => {
   if (!browser) { t.skip(why || 'no browser'); return; }
   const { page, w } = await open(t, 'phone', { width: 390, height: 844 });

@@ -13,7 +13,7 @@ import { blankDeck, newDeckId, newItemId, newSlideId, sanitizeDeck } from '../..
 import { createSlidesApi } from './api.js';
 import { drawThumb } from './draw.js';
 import { importPowerPoint } from './import.js';
-import { copyDeck, editedWords, sizeWords, slidesWords } from './logic.js';
+import { copyDeck, editedWords, slidesWords, storageWords } from './logic.js';
 import { btn, closeMenus, confirmBox, h, icon, openMenu, seg } from './ui.js';
 import { openEditor } from './editor.js';
 
@@ -222,12 +222,13 @@ export function mountSlides(conn) {
     storage.hidden = false;
     storage.dataset.tone = pct >= 95 ? 'bad' : pct >= 80 ? 'warn' : '';
     const bar = h('div.bar', { role: 'progressbar', 'aria-label': 'Slides storage used', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(pct)) }, h('i', { style: { width: `${pct}%` } }));
+    const w = storageWords(index.bytes, index.max);
     storage.replaceChildren(
       h('div.ic', {}, icon('db')),
       h('div', {},
-        h('div.top', {}, h('b', { text: 'Storage' }), h('span.sl-small', {}, h('b', { text: sizeWords(index.bytes), style: { color: 'var(--text)' } }), ` of ${sizeWords(index.max)} used`)),
+        h('div.top', {}, h('b', { text: 'Storage' }), h('span.sl-small', {}, h('b', { text: w.used, style: { color: 'var(--text)' } }), ` of ${w.max} used`)),
         bar,
-        h('div.key', {}, h('span', { text: `Pictures and video files · ${sizeWords(Math.max(0, index.max - index.bytes))} free` }), h('span', { text: 'YouTube videos don’t use storage.' }))));
+        h('div.key', {}, h('span', { text: `Pictures, videos and sounds · ${w.free} free` }), h('span', { text: 'YouTube videos don’t use storage.' }))));
   }
 
   function deckMenu(d, at) {

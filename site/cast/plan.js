@@ -113,11 +113,17 @@ export function createPlan(ctx) {
   let pop = null;
 
   const note = () => $('plan-note');
+  /** How long a plan note that went well stays (12.1: never left to contradict what is up). */
+  const NOTE_MS = Number(globalThis.castPlanTuning && globalThis.castPlanTuning.noteMs) || 6000;
+  let noteTimer = 0;
   function say(words, bad = false) {
     const n = note();
     if (!n) return;
+    clearTimeout(noteTimer);
     n.classList.toggle('bad', bad);
     setText(n, words);
+    // A note that went well goes after a few seconds; any note goes with the next show (show()).
+    if (words && !bad) noteTimer = setTimeout(() => { if (n.textContent === words) setText(n, ''); }, NOTE_MS);
   }
 
   function plan() {
@@ -466,9 +472,15 @@ export function createPlan(ctx) {
     }
   }
 
-  /** @param {any} body @param {string} said */
-  async function show(body, said) {
+  /**
+   * @param {any} body @param {string} said
+   * @param {{ keepNote?: boolean }} [o] keepNote: the plan's note is about THIS show (Present)
+   */
+  async function show(body, said, o = {}) {
     touch();
+    // What the plan's note said ("<deck> is in the plan. The first slide is going up.") is
+    // over once something else goes up: it never stays to contradict the TV (12.1).
+    if (!o.keepNote) say('');
     setText($('press-note'), 'Sending…');
     const r = await request('/v1/cast/plan/show', { method: 'POST', body });
     if (r.status === 401) return r;
@@ -840,7 +852,7 @@ export function createPlan(ctx) {
     let made = null;
     const ok = await edit((sections) => { made = planPresentDeck(sections, clean, R, { replace }); return made; }, `${R.oneLine(clean.title, 60) || 'The slides'} ${replace ? 'replaced its section' : 'is in the plan'}. The first slide is going up.`);
     if (!ok || !made || !made.ok) return { ok: false, error: (made && made.error) || 'The slides did not go into the plan.' };
-    const r = await show({ id: made.first }, 'The first slide is going up');
+    const r = await show({ id: made.first }, 'The first slide is going up', { keepNote: true });
     return r && r.ok ? { ok: true, sectionId: made.sectionId, first: made.first } : { ok: false, error: errorWords(r ? r.status : 0, r ? r.body : null) };
   }
 
