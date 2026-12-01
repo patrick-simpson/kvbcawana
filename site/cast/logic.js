@@ -549,18 +549,26 @@ export function planSplit(sections, id, n, R, pages = 0) {
 }
 
 /**
- * The words a deck's slide is called by in the plan: its first line of text, else
- * "<deck title> · slide n".
+ * The words a deck's slide is called by in the plan: the first line of its BIGGEST words (the
+ * heading, not the small kicker above it: a Title slide reads "Welcome, families!", never
+ * "Kicker"; the first such box wins a tie), else "<deck title> · slide n".
  * @param {any} slide @param {string} deckTitle @param {number} n
  */
 export function slideTitle(slide, deckTitle, n) {
+  let best = '';
+  let bestSize = -1;
   for (const item of (slide && slide.items) || []) {
     if (item.kind !== 'text' || !Array.isArray(item.paragraphs)) continue;
     for (const p of item.paragraphs) {
-      const words = (p.runs || []).map((r) => r.text || '').join('').replace(/\s+/g, ' ').trim();
-      if (words) return words.slice(0, 60);
+      const runs = (p.runs || []).filter((r) => String(r.text || '').trim());
+      const words = runs.map((r) => r.text || '').join('').replace(/\s+/g, ' ').trim();
+      if (!words) continue;
+      const size = Math.max(Number(item.size) || 0, ...runs.map((r) => Number(r.size) || 0));
+      if (size > bestSize) { best = words; bestSize = size; }
+      break;
     }
   }
+  if (best) return best.slice(0, 60);
   return `${deckTitle || 'Slides'} · slide ${n}`.slice(0, 60);
 }
 

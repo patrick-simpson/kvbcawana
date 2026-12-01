@@ -155,7 +155,7 @@ test('present a deck: a section of its visible slides at the end, or in place of
   assert.equal(sec.title, 'Store Night');
   assert.deepEqual(sec.entries.map((e) => e.item.slide), SAMPLE.slides.filter((_, i) => i !== 2).map((s) => s.id));
   assert.equal(out.first, sec.entries[0].id);
-  assert.equal(sec.entries[0].item.title, 'Store Night');
+  assert.equal(sec.entries[0].item.title, 'Welcome, families!'); // its heading, not the 'Store Night' kicker above it
   assert.equal(deckSection(out.sections, SAMPLE.id).id, sec.id);
   // Again, replacing: the same place, the slides as they are now.
   const again = planPresentDeck(out.sections, SAMPLE, R, { replace: true, newId });
@@ -167,6 +167,12 @@ test('present a deck: a section of its visible slides at the end, or in place of
   assert.deepEqual(fresh.sections.map((x) => [x.id, x.title]), [[R.PLAN_FIRST_SECTION, 'Store Night']]);
   assert.equal(planPresentDeck(PLAN.sections, { ...SAMPLE, slides: SAMPLE.slides.map((s) => ({ ...s, hidden: true })) }, R).ok, false);
   assert.equal(slideTitle({ items: [] }, 'Store Night', 4), 'Store Night · slide 4');
+  // A Title slide is called by its heading, not the small kicker above it (the e2e click-through
+  // showed a plan of "Kicker", "Kicker"); the first of two the same size wins.
+  const t = (size, text) => ({ kind: 'text', size, paragraphs: [{ runs: [{ text: '' }] }, { runs: [{ text }] }] });
+  assert.equal(slideTitle({ items: [t(44, 'Store night'), t(150, 'Welcome,   families!'), t(56, 'We are glad')] }, 'D', 1), 'Welcome, families!');
+  assert.equal(slideTitle({ items: [t(60, 'First'), t(60, 'Second')] }, 'D', 1), 'First');
+  assert.equal(slideTitle({ items: [t(40, 'Small'), { kind: 'text', size: 40, paragraphs: [{ runs: [{ text: 'Big run', size: 90 }] }] }] }, 'D', 1), 'Big run');
 });
 
 test('today\'s line-up reads as one section titled Plan, Next in order', () => {
