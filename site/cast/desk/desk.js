@@ -242,8 +242,8 @@ function off(title, words) {
 
 function drawRoom(body) {
   drawTv(body);
-  if (slides) slides.state(body);
   void refreshShot();
+  if (slides) slides.state(body);
   drawHouse(body);
   const code = typeof body.code === 'string' && /^\d{6}$/.test(body.code) ? body.code : '';
   setText($('desk-code'), code ? formatCode(code) : '— — —');
