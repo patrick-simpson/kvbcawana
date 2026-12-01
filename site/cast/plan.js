@@ -116,6 +116,8 @@ export function createPlan(ctx) {
   /** How long a plan note that went well stays (12.1: never left to contradict what is up). */
   const NOTE_MS = Number(globalThis.castPlanTuning && globalThis.castPlanTuning.noteMs) || 6000;
   let noteTimer = 0;
+  /** Next reveals the next part of the slide up (12.1), not the plan's next entry. */
+  let stepping = false;
   function say(words, bad = false) {
     const n = note();
     if (!n) return;
@@ -166,6 +168,7 @@ export function createPlan(ctx) {
     if ($('plan-count')) setText($('plan-count'), view.count ? (rich ? `${view.countWords} · drag to move` : view.countWords) : '');
     setText($('plan-next-words'), view.nextWords);
     setText($('plan-next-sub'), view.nextSub);
+    stepping = Boolean(view.step);
     $('plan-next').disabled = !view.next && !view.step;
     $('plan-next').title = view.next || view.step ? `${view.nextTitle}${rich ? ' (N)' : ''}` : view.nextTitle;
     if ($('plan-next-box')) $('plan-next-box').hidden = view.count === 0;
@@ -864,7 +867,7 @@ export function createPlan(ctx) {
     list.addEventListener('dblclick', onDblClick);
     list.addEventListener('keydown', onKey);
     list.addEventListener('pointerdown', onPointerDown);
-    $('plan-next').addEventListener('click', () => show({ next: true }, 'The next one is going up'));
+    $('plan-next').addEventListener('click', () => show({ next: true }, stepping ? 'The next part of the slide is coming in' : 'The next one is going up'));
     if ($('plan-add-section')) $('plan-add-section').addEventListener('click', (e) => addSection(null, e.currentTarget));
     if ($('plan-more')) $('plan-more').addEventListener('click', (e) => planMenu(e.currentTarget));
     document.addEventListener('pointerdown', (e) => { if (pop && !pop.el.contains(/** @type {any} */ (e.target))) closePop(null); }, true);

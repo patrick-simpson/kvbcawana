@@ -544,7 +544,7 @@ export function openEditor(o) {
     for (const it of selected()) {
       const b = boxOf(it);
       const el = selBox(b, editing && editing.id === it.id ? 'editing' : '');
-      if (one && !(gesture && gesture.band) && !it.locked && !(editing && editing.id === it.id)) {
+      if (one && !(gesture && gesture.band) && !it.locked && it.kind !== 'audio' && !(editing && editing.id === it.id)) {
         for (const hd of ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']) {
           const pos = { nw: [0, 0], n: [50, 0], ne: [100, 0], e: [100, 50], se: [100, 100], s: [50, 100], sw: [0, 100], w: [0, 50] }[hd];
           el.append(h('span.sl-hd', { dataset: { h: hd }, title: 'Drag to resize (Shift keeps the shape)', style: { left: `${pos[0]}%`, top: `${pos[1]}%` } }));
