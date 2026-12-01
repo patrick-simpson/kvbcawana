@@ -86,6 +86,7 @@ export async function importPowerPoint(o) {
   const step = (id, state, sub) => {
     const li = steps.find((s) => s.dataset.step === id);
     li.dataset.state = state;
+    li.querySelector('.m').replaceChildren(...(state === 'done' ? [icon('check', 12)] : state === 'failed' ? [icon('x', 12)] : []));
     if (sub !== undefined) li.sub.textContent = sub;
   };
   const failed = (id, words) => {

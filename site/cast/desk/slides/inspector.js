@@ -143,7 +143,7 @@ export function createInspector(root, ctx) {
   function subtitle(it) {
     const ed = ctx.editing();
     if (it.kind === 'text') return `${it.size >= 80 ? 'Heading' : 'Words'}${ed && ed.id === it.id ? ' · typing' : ''}`;
-    if (it.kind === 'image') { const i = ctx.api.infoOf(it.asset); return i ? [i.name, sizeWords(i.bytes)].filter(Boolean).join(' · ') : 'From this computer'; }
+    if (it.kind === 'image') { const i = ctx.api.infoOf(it.asset); return i ? [i.name || 'From this computer', sizeWords(i.bytes)].join(' · ') : 'From this computer'; }
     if (it.kind === 'shape') return SHAPES[it.shape] || 'Shape';
     if (it.kind === 'video') { if (it.youtube) return 'YouTube'; const i = ctx.api.infoOf(it.asset); return i && i.name ? i.name : 'A video file'; }
     if (it.kind === 'scripture') return `${it.label} · live on the TV`;
