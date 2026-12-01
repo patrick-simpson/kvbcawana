@@ -122,16 +122,33 @@ async function saved(page, ms = 20000) {
 }
 /** The stage box of an item on the editor's slide (screen px). */
 const itemRect = (page, id) => page.rect(`${ED} .sl-stagebox .cs-item[data-item="${id}"]`);
+/** More, Slideshows (12.2, the super simple screen: the slideshows wait in the title bar's More). */
 async function openSlidesPlace(page) {
-  await page.click('#place-slides');
+  await page.click('#btn-more');
+  await page.until(`!document.getElementById('more-menu').hidden`, { what: 'the More menu' });
+  await page.click('#more-slides');
   await page.until(`!document.getElementById('slides-lib').hidden`);
 }
-async function openDeck(page, id) {
+/** The editor's More (…): one of its items, by its words. */
+async function editorMore(page, words) {
+  await page.click(`${ED} .sl-top button[aria-label="More"]`);
+  await page.until(`Boolean(document.querySelector('.sl-menu'))`, { what: "the editor's More menu" });
+  await page.clickText('.sl-menu button', words);
+}
+/** The editor's full side panel (More options), for the steps that set things there. */
+async function moreOptions(page) {
+  if (await page.js(`document.getElementById('slides-editor').dataset.more === 'true'`)) return;
+  await editorMore(page, 'More options');
+  await page.until(`document.getElementById('slides-editor').dataset.more === 'true'`, { what: 'More options open' });
+  await wait(300);
+}
+async function openDeck(page, id, { simple = false } = {}) {
   await openSlidesPlace(page);
   await page.until(`Boolean(document.querySelector('.sl-deck[data-deck="${id}"] .open'))`, { what: `the deck card ${id}` });
   await page.click(`.sl-deck[data-deck="${id}"] .open`);
   await page.until(`Boolean(document.querySelector('${ED} .sl-stagebox .cs-stage'))`, { what: 'the editor open' });
   await wait(600);
+  if (!simple) await moreOptions(page);
 }
 async function closeEditor(page) {
   await page.click(`${ED} .sl-top .back`);
@@ -338,7 +355,7 @@ async function presentStep(ctx) {
   if (!authored) { check('c: an authored deck to present', false); return; }
   // Present from the editor.
   await openDeck(desk, authored.id);
-  await desk.clickText(`${ED} .sl-top button`, 'Present');
+  await editorMore(desk, 'Present from the start');
   const first = authored.slides.find((s) => !s.hidden);
   const t0 = Date.now();
   await tv.until(`(() => { const st = [...document.querySelectorAll('.slide-host .cs-stage')].pop(); return st && st.dataset.slide === ${JSON.stringify(first.id)}; })()`, { ms: 15000, what: 'the TV drawing slide 1' });
@@ -488,18 +505,20 @@ async function mediaStep(ctx) {
   await desk.snap('d1-editor-video');
   // 4: Scripture; 5: a countdown; 6: the clock.
   await newBlankSlide(desk);
-  await desk.clickText(`${ED} .sl-top button`, 'Scripture');
+  // (12.2: Scripture is in Layout's menu, with the countdown and the clock.)
+  await desk.clickText(`${ED} .sl-top button`, 'Layout');
+  await desk.clickText('.sl-menu button', 'Scripture');
   await desk.until(`Boolean(document.querySelector('.sl-dlg input[aria-label="Reference"]'))`);
   await desk.type('John 3:16');
   await desk.until(`(() => { const b = [...document.querySelectorAll('.sl-dlg button')].find((x) => x.textContent.includes('Add to the slide')); return b && !b.disabled; })()`, { ms: 10000, what: 'the verse looked up' });
   await desk.clickText('.sl-dlg button', 'Add to the slide');
   await desk.until(`Boolean(document.querySelector('${ED} .sl-stagebox .cs-item[data-kind="scripture"]'))`);
   await newBlankSlide(desk);
-  await desk.clickText(`${ED} .sl-top button`, 'Insert');
+  await desk.clickText(`${ED} .sl-top button`, 'Layout');
   await desk.clickText('.sl-menu button', 'Countdown');
   await desk.until(`Boolean(document.querySelector('${ED} .sl-stagebox .cs-item[data-kind="countdown"]'))`);
   await newBlankSlide(desk);
-  await desk.clickText(`${ED} .sl-top button`, 'Insert');
+  await desk.clickText(`${ED} .sl-top button`, 'Layout');
   await desk.clickText('.sl-menu button', 'Clock');
   await desk.until(`Boolean(document.querySelector('${ED} .sl-stagebox .cs-item[data-kind="clock"]'))`);
   await saved(desk);
@@ -508,7 +527,7 @@ async function mediaStep(ctx) {
   await desk.snap('e1-editor-live-items');
 
   // Present again: the plan already holds this deck, so the desk asks (Replace it).
-  await desk.clickText(`${ED} .sl-top button`, 'Present');
+  await editorMore(desk, 'Present from the start');
   const pop = await desk.until(`(() => { const p = document.querySelector('.pl-pop'); if (!p) return null; const r = p.getBoundingClientRect(); const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { visible: Boolean(at && p.contains(at)), words: p.textContent.slice(0, 120) }; })()`, { ms: 8000, what: 'the Replace question' });
   check('c/d: presenting a deck already in the plan asks Replace / Add / Cancel where it can be seen (over the editor)', pop.visible, JSON.stringify(pop));
   await desk.snap('d2-present-again-question');
@@ -578,8 +597,19 @@ async function phoneStep(ctx) {
   check('f: the phone previews the slide on the TV (drawn by the one renderer)', pv && pv.slide === first.item.slide && pv.w > 200, JSON.stringify(pv));
   const overflow = await phone.js(`document.documentElement.scrollWidth - innerWidth`);
   check('f: the phone page fits 390 px across (no sideways scroll)', overflow <= 0, `${overflow} px over`);
+  const steer = await phone.until(`document.getElementById('present').dataset.view === 'up' && !document.getElementById('steer').hidden && document.getElementById('steer-next-words').textContent`, { ms: 8000, what: 'the big Back and Next' }).catch((e) => e.message);
+  check('f: something up: the phone shows its preview with big Back and Next in words', /^Next/.test(steer), steer);
   await phone.snap('f1-phone-top');
-  await phone.js(`document.getElementById('plan').scrollIntoView()`);
+  await phone.click('#btn-menu');
+  await phone.snap('f1b-phone-menu');
+  await phone.click('#btn-menu');
+  await phone.click('#btn-else');
+  await phone.until(`document.getElementById('present').dataset.view === 'choose'`);
+  check('f: Show something else: the tiles, with the way back to what is up', await phone.js(`!document.getElementById('btn-back-up').hidden && document.querySelectorAll('#choose .choice').length >= 7`));
+  await phone.snap('f1c-phone-choose');
+  await phone.click('#btn-plan');
+  await phone.until(`document.getElementById('present').dataset.view === 'plan'`, { what: "tonight's plan on the phone" });
+  check('f: the phone runs the plan but never edits it', await phone.js(`document.querySelectorAll('#plan-list .pl-acts, #plan-list .pl-grip, #plan-edit').length === 0`));
   await phone.snap('f2-phone-plan');
   // Next from the phone moves the TV.
   await phone.js(`document.getElementById('plan-next').scrollIntoView()`);
@@ -590,6 +620,17 @@ async function phoneStep(ctx) {
   await phone.until(`(() => { const st = document.querySelector('.slide-now .cs-stage'); return st && st.dataset.slide === ${JSON.stringify(nx.item.slide)}; })()`, { ms: 8000 }).catch(() => {});
   await phone.js(`window.scrollTo(0, 0)`);
   await phone.snap('f3-phone-after-next');
+  // A laptop (1366 x 768): the same page, wider; the tiles with Share my screen first and biggest.
+  phone.bw.setContentSize(1366, 768);
+  await wait(500);
+  await phone.click('#plan-close');
+  await phone.click('#btn-else');
+  await phone.until(`document.getElementById('present').dataset.view === 'choose'`);
+  await phone.snap('f4-laptop-1366-choose');
+  await phone.click('#btn-back-up');
+  await phone.snap('f5-laptop-1366-up');
+  phone.bw.setContentSize(390, 844);
+  await wait(300);
 }
 
 /* ── g. Cast off and on: the plan and the decks outlive the room; the room's files leave the plan ── */
@@ -598,12 +639,12 @@ async function offOnStep(ctx) {
   const { desk, tv, check, host } = ctx;
   // A room file in the plan: a picture added from the desk's Pictures ("Add to the plan").
   await desk.click('#place-tv');
-  await desk.js(`document.querySelector('.choice[aria-controls="p-pics"]').click()`);
-  await desk.until(`Boolean(document.getElementById('pic-input-plan'))`);
-  await desk.js(`(async () => { const b = await (await fetch('/__e2e/table.png')).blob(); const f = new File([b], 'table.png', { type: 'image/png' }); const i = document.getElementById('pic-input-plan'); const dt = new DataTransfer(); dt.items.add(f); i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
-  // More than one section: the desk asks which (the last is first in the list).
-  const asked = await desk.until(`Boolean(document.querySelector('.pl-pop'))`, { ms: 4000 }).then(() => true, () => false);
-  if (asked) await desk.js(`document.querySelector('.pl-pop .pl-pop-item').click()`);
+  await desk.click('#btn-add');
+  await desk.until(`!document.getElementById('add-dlg').hidden`, { what: 'Add' });
+  await desk.click('.tiles .tile[aria-controls="p-pics"]');
+  await desk.until(`document.getElementById('add-go').textContent === 'Choose pictures to add…'`, { what: "Picture's one button" });
+  await desk.queueFiles({ name: 'table.png', type: 'image/png' });
+  await desk.click('#add-go');
   const withPic = await ctx.api('GET', '/v1/cast/desk/state').then((r) => r.body);
   const picEntry = await (async () => {
     for (let i = 0; i < 40; i += 1) {
@@ -615,6 +656,9 @@ async function offOnStep(ctx) {
     return null;
   })();
   check('g: a picture from the desk is added to the plan (a room file)', Boolean(picEntry), picEntry ? picEntry.item.kind : JSON.stringify(planFlat(withPic.plan).map((e) => e.item.kind)));
+  await desk.until(`(() => { const r = [...document.querySelectorAll('#plan-list .pl-row')].pop(); return r && r.dataset.kind === 'image'; })()`, { ms: 8000, what: 'the picture at the end of Coming up' }).catch(() => {});
+  check('g: Add puts the picture at the END of the list', await desk.js(`(() => { const r = [...document.querySelectorAll('#plan-list .pl-row')].pop(); return Boolean(r && r.dataset.kind === 'image'); })()`));
+  await desk.js(`document.getElementById('drawer-close').click()`);
   await desk.snap('g1-desk-plan-with-picture');
   const before = await deskState(ctx);
   const decksBefore = (await deckIndex(ctx)).decks.map((d) => d.id).sort();
@@ -840,11 +884,12 @@ async function motionStep(ctx) {
   await desk.js(`document.querySelector('${ED} .sl-title input').select()`);
   await desk.type('Motion E2E');
   await desk.sendKey('Enter');
+  await moreOptions(desk);
   const id = (await deckIndex(ctx)).decks.map((d) => d.id).find((x) => !beforeIds.has(x));
   ctx.motionDeck = id;
   // Insert > Sound... (the file picker answered by the harness).
   await desk.queueFiles({ name: 'music.mp3', type: 'audio/mpeg' });
-  await desk.clickText(`${ED} .sl-top button`, 'Insert');
+  await desk.clickText(`${ED} .sl-top button`, 'Layout');
   await desk.clickText('.sl-menu button', 'Sound');
   await desk.until(`Boolean(document.querySelector('${ED} .sl-stagebox .cs-audio svg.cs-speaker'))`, { ms: 30000, what: 'the speaker on the slide' });
   await desk.until(`Boolean(document.querySelector('${ED} .sl-insp [aria-label="Keep playing into the next slides of this section"]'))`, { what: 'the sound\'s settings' });
@@ -895,7 +940,7 @@ async function motionStep(ctx) {
   await desk.snap('m2-editor-builds');
   // Preview slide 2 in the canvas: the push from slide 1, then each build.
   await pickSlide(desk, 2);
-  await desk.clickText(`${ED} .sl-top button`, 'Preview');
+  await editorMore(desk, 'Preview this slide');
   await desk.until(`/^Push/.test((document.querySelector('${ED} .sl-pvcap') || {}).textContent || '')`, { ms: 5000, what: 'the preview playing' });
   await desk.until(`(document.querySelector('${ED} .sl-pvcap') || {}).textContent === 'Build 1 of 2'`, { ms: 5000, what: 'the preview\'s first build' });
   await wait(300);
@@ -905,7 +950,7 @@ async function motionStep(ctx) {
   check('m: Preview plays the slide\'s transition and builds in the canvas, then gets out of the way', pvDone);
 
   // Present: slide 1 up, its music playing (muted: this computer never plays sound).
-  await desk.clickText(`${ED} .sl-top button`, 'Present');
+  await editorMore(desk, 'Present from the start');
   await tv.until(`(() => { const st = [...document.querySelectorAll('.slide-host .cs-stage')].pop(); return st && st.dataset.slide === ${JSON.stringify(deck.slides[0].id)}; })()`, { ms: 15000, what: 'slide 1 on the TV' });
   const playing = await tv.until(`(() => { const a = document.querySelector('#sounds audio'); return a && !a.paused && a.currentTime > 0.3 ? a.dataset.asset : ''; })()`, { ms: 20000, what: 'the music playing on the TV' }).catch(() => '');
   check('m: slide 1\'s music plays on the TV (the window muted, as always here)', playing === song.asset, playing);
@@ -1034,6 +1079,90 @@ async function deleteStep(ctx) {
   await ctx.tv.snap('x2-tv-after-delete');
 }
 
+/* ── s. The super simple desk (owner 2026-12-01; mock-ups cast-mockups/v12-simple/shots): the
+   main screen, Add, More, Edit, Connect a phone, a video's controls, the editor's small panel
+   and More options; at 1920 x 1080 and 1366 x 768, light and dark. ── */
+
+async function simpleStep(ctx) {
+  const { desk, check } = ctx;
+  const { nativeTheme } = require('electron');
+  const size = async (w, h) => { desk.bw.setContentSize(w, h); await wait(600); };
+  await desk.click('#place-tv');
+  // Something up first (the first slide of the authored deck), so the picture is the TV's.
+  const st = await deskState(ctx);
+  const first = planFlat(st.plan).find((e) => e.item.kind === 'slide');
+  if (first) await ctx.api('POST', '/v1/cast/desk/plan/show', { id: first.id });
+  await wait(2500);
+  for (const [w, h] of [[1920, 1080], [1366, 768]]) {
+    for (const theme of ['light', 'dark']) {
+      nativeTheme.themeSource = theme;
+      await size(w, h);
+      await desk.snap(`s-${w}-${theme}-1-home`);
+      if (theme === 'dark') continue;
+      // Add: seven tiles.
+      await desk.click('#btn-add');
+      await desk.until(`!document.getElementById('add-dlg').hidden`);
+      const tiles = await desk.js(`[...document.querySelectorAll('.tiles .tile b')].map((b) => b.textContent)`);
+      check(`s: Add asks one question with seven tiles (${w})`, tiles.join() === 'Slides,PowerPoint,Video,Verse,Picture,Countdown,Words', tiles.join(', '));
+      await desk.snap(`s-${w}-light-2-add`);
+      await desk.click('.tiles .tile[aria-controls="p-video"]');
+      await desk.until(`!document.getElementById('add-foot').hidden`);
+      await desk.snap(`s-${w}-light-3-add-video`);
+      await desk.click('#drawer-close');
+      // More, with the list in Edit.
+      await desk.click('#plan-edit');
+      await desk.click('#btn-more');
+      await desk.until(`!document.getElementById('more-menu').hidden`);
+      await desk.snap(`s-${w}-light-4-more-edit`);
+      await desk.click('#btn-more');
+      await desk.click('#plan-edit');
+      // Connect a phone.
+      await desk.click('#btn-connect');
+      await desk.until(`!document.getElementById('conn-dlg').hidden`);
+      await desk.snap(`s-${w}-light-8-connect`);
+      await desk.click('#conn-close');
+    }
+  }
+  nativeTheme.themeSource = 'light';
+  await size(1920, 1080);
+  // Take it down: small, beside Black, while something is up.
+  const geo = await desk.js(`(() => { const b = document.getElementById('btn-black').getBoundingClientRect(); const d = document.getElementById('btn-down').getBoundingClientRect(); return { beside: Math.abs(b.top - d.top) < 2 && d.left >= b.right && d.left - b.right < 16, smaller: d.width < b.width, shown: !document.getElementById('btn-down').hidden }; })()`);
+  check('s: Take it down sits small beside Black while something is up', geo.beside && geo.smaller && geo.shown, JSON.stringify(geo));
+  // A video file shown now: play / pause, the time bar and volume under the picture.
+  check('s: no video up, no video controls', await desk.js(`document.getElementById('ctl-video').hidden`));
+  await desk.click('#btn-add');
+  await desk.click('.tiles .tile[aria-controls="p-video"]');
+  await desk.click('#tab-p-clip');
+  await desk.js(`(() => { const c = document.getElementById('add-now'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await desk.queueFiles({ name: 'clip.mp4', type: 'video/mp4' });
+  await desk.click('#add-go');
+  const vid = await desk.until(`!document.getElementById('ctl-video').hidden && document.getElementById('add-dlg').hidden`, { ms: 30000, what: 'the video controls under the picture' }).then(() => true, () => false);
+  check('s: a video up: play / pause and volume under the picture, and Add closed itself', vid);
+  await desk.until(`!document.getElementById('tv-progress').hidden`, { ms: 8000 }).catch(() => {});
+  await desk.snap('s-1920-light-video');
+  await desk.click('#btn-down');
+  const gone = await desk.until(`document.getElementById('ctl-video').hidden`, { ms: 8000 }).then(() => true, () => false);
+  check('s: taken down: the video controls go with it', gone);
+  // The editor: the small panel by a text box, then More options.
+  await openDeck(desk, ctx.authored, { simple: true });
+  const box = await desk.js(`(() => { const t = [...document.querySelectorAll('${ED} .sl-stagebox .cs-item')].filter((i) => i.querySelector('.cs-text-body')).sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0]; if (!t) return null; const r = t.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  if (box) await desk.realClick(box.x, box.y);
+  const floaty = await desk.until(`!document.querySelector('${ED} .sl-floaty').hidden`, { ms: 4000 }).then(() => true, () => false);
+  check('s: the editor: a text box picked shows the small panel beside it (size, colour, B, I, More options)', floaty);
+  await desk.snap('s-1920-light-5-editor-simple');
+  await desk.click(`${ED} .sl-floaty .moreo`);
+  const side = await desk.until(`document.getElementById('slides-editor').dataset.more === 'true' && getComputedStyle(document.querySelector('${ED} .sl-side')).display !== 'none'`, { ms: 4000 }).then(() => true, () => false);
+  check('s: More options opens the full side panel', side);
+  await desk.snap('s-1920-light-6-editor-more');
+  await size(1366, 768);
+  await desk.snap('s-1366-light-6-editor-more');
+  await desk.click(`${ED} .sl-sidehead button`);
+  await desk.snap('s-1366-light-5-editor-simple');
+  await closeEditor(desk);
+  await desk.click('#place-tv');
+  await size(1600, 900);
+}
+
 const STEPS = [
   ['author', authorStep],
   ['import', importStep],
@@ -1044,6 +1173,7 @@ const STEPS = [
   ['thumbs', thumbsStep],
   ['parity', parityStep],
   ['between', betweenStep],
+  ['simple', simpleStep],
   ['motion', motionStep],
   ['delete', deleteStep],
 ];
