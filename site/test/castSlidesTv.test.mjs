@@ -370,6 +370,34 @@ test('a video in a slide plays per its settings and plays on through a redraw of
   assert.deepEqual(three, { frames: 1, start: 42, destroyed: true });
 });
 
+test('from one slide to the next the TV fades through black, never through the church logo', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const w = world();
+  const page = await tv(t, w);
+  await putUp(page, w, SAMPLE.slides[0].id);
+  // Every frame of the change: while the slide layer is not fully in, the house slide (the
+  // logo) must not show through (the e2e click-through saw the logo between every two slides).
+  await page.evaluate(() => {
+    window.__seen = { house: 0, frames: 0, stop: false };
+    (function f() {
+      const s = window.__seen;
+      if (s.stop) return;
+      s.frames += 1;
+      const house = document.getElementById('house');
+      if (!house.classList.contains('is-away') || Number(getComputedStyle(house).opacity) > 0.01) s.house += 1;
+      requestAnimationFrame(f);
+    })();
+  });
+  await putUp(page, w, SAMPLE.slides[1].id);
+  const seen = await page.evaluate(() => { window.__seen.stop = true; return window.__seen; });
+  assert.ok(seen.frames > 3, 'frames were sampled');
+  assert.equal(seen.house, 0, 'the logo stayed away the whole change');
+  // Taken down: nothing up, the house slide comes back.
+  w.stage = { rev: w.stage.rev + 1 };
+  await page.evaluate(() => window.__ring({ what: 'cast', rev: 3 }));
+  await page.waitForFunction(() => document.getElementById('show').hidden && !document.getElementById('house').classList.contains('is-away'));
+});
+
 test('a deleted deck, or a slide no longer in its deck, gives way to the house slide', async (t) => {
   if (!browser) { t.skip(why || 'no browser'); return; }
   const w = world();

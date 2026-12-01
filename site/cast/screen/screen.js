@@ -250,9 +250,13 @@ async function drawQr(d) {
 
 let calmNote = false; // a calm note (signed out, configure mode) has the screen: no house slide
 
-/** The house slide is up exactly while the code is hidden (and no calm note took the screen). */
+/**
+ * The house slide is up exactly while the code is hidden, nothing is up (the show layer is
+ * hidden) and no calm note took the screen. While something is up it stays away, so the fade
+ * from one thing to the next goes through black, never through the church's logo.
+ */
 function drawHouse() {
-  const on = !CONFIGURE && !calmNote && $('card').classList.contains('code-hidden');
+  const on = !CONFIGURE && !calmNote && $('card').classList.contains('code-hidden') && layer.hidden;
   $('house').classList.toggle('is-away', !on);
 }
 
@@ -472,6 +476,7 @@ async function change(show) {
   clear();
   if (!show) {
     layer.hidden = true;
+    drawHouse();
     $('card').classList.remove('is-away');
     report(true);
     return;
@@ -479,6 +484,7 @@ async function change(show) {
   $('card').classList.add('is-away');
   hideCode();
   layer.hidden = false;
+  drawHouse();
   const b = show.button;
   if (b.kind === 'video') playVideo(b);
   else if (b.kind === 'clip') playClip(b, show);
@@ -1017,6 +1023,7 @@ async function drawSlideFresh(up, slide) {
     hideCode();
   }
   layer.hidden = false;
+  drawHouse();
   layer.append(host);
   fitStage(built.stage, host);
   await picturesReady(built.stage, built.reads, 2500);
@@ -1099,6 +1106,7 @@ function slideGone(up) {
   layer.classList.remove('is-in');
   layer.replaceChildren();
   layer.hidden = true;
+  drawHouse();
   $('card').classList.remove('is-away');
   hideCode();
   hidePointer();

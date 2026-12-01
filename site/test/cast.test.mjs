@@ -423,7 +423,10 @@ test('the house slide: the white church logo alone on black, one optional line f
   assert.doesNotMatch(screenPage, /class="house-hint"/, 'just the logo (owner 2026-11-29): no hint on the TV');
   assert.match(screenPage, /<p class="house-line" id="house-line" hidden><\/p>/);
   // Up exactly while the code is hidden; never over a calm note or in configure mode.
-  assert.match(screen, /const on = !CONFIGURE && !calmNote && \$\('card'\)\.classList\.contains\('code-hidden'\);/);
+  // ... and only while nothing is up (the e2e click-through: the logo showed through every fade
+  // from one thing to the next): every show or hide of the layer redraws it.
+  assert.match(screen, /const on = !CONFIGURE && !calmNote && \$\('card'\)\.classList\.contains\('code-hidden'\) && layer\.hidden;/);
+  assert.equal((screen.match(/layer\.hidden = (true|false);\n\s*drawHouse\(\);/g) || []).length, (screen.match(/layer\.hidden = (true|false);/g) || []).length);
   const reveal = screen.slice(screen.indexOf('function reveal()'), screen.indexOf('/* ── The room ── */'));
   assert.equal((reveal.match(/drawHouse\(\);/g) || []).length, 2, 'asking for the code puts the house slide away; hiding it brings it back');
   // The line comes with the TV's one read (no request of its own), cleaned by the shared rule, as text.
@@ -1269,7 +1272,7 @@ test('Cast slides on the TV: kept by deck id + rev; a save rings a redraw in pla
   // Deleted: forgotten, and a slide of it that is up gives way to the house slide (no read).
   assert.match(screen, /if \(deleted\) \{\n {4}decks\.forget\(deck\);/);
   assert.match(screen, /if \(!slide\) \{ if \(!up\.gone\) slideGone\(up\); return; \}/);
-  assert.match(screen, /function slideGone\(up\) \{[\s\S]*?layer\.hidden = true;\n  \$\('card'\)\.classList\.remove\('is-away'\);\n  hideCode\(\);/);
+  assert.match(screen, /function slideGone\(up\) \{[\s\S]*?layer\.hidden = true;\n  drawHouse\(\);\n  \$\('card'\)\.classList\.remove\('is-away'\);\n  hideCode\(\);/);
   // Redrawn in place: built out of sight, pictures loaded and words fitted, then swapped by patchStage.
   assert.match(screen, /holder\.className = 'slide-holder';/);
   assert.match(screen, /await picturesReady\(built\.stage, built\.reads, 2500\);\n  await settleSlide\(built\.stage\);/);
