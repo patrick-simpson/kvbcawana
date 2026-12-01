@@ -14,9 +14,11 @@ Deck  = { v: 1, id, title (<= 80), rev (int, the Worker's), updatedAt (ISO),
           slides: Slide[] (<= 200) }
 Slide = { id, hidden?: true, notes?: string (<= 4000, never on the TV),
           background: { color?: '#rrggbb', asset?: assetId, fit?: 'cover' | 'contain' },
+          transition?: { kind: 'none'|'fade'|'push'|'wipe', ms: 200..1500 (step 50) },
           items: Item[] (<= 60, drawn in order: later = on top) }
 Item (every kind) = { id, kind, x, y, w, h (numbers, stage px; w, h >= 4),
-          rotate?: degrees (-360..360), opacity?: 0..1 (default 1), locked?: true }
+          rotate?: degrees (-360..360), opacity?: 0..1 (default 1), locked?: true,
+          build?: { order: 1..60, effect: 'appear'|'fade'|'rise' } (not on `audio`) }
 ```
 Kinds:
 - `text`: `{ valign: 'top'|'middle'|'bottom', font: string (<= 60, a font family name),
@@ -36,6 +38,42 @@ Kinds:
   item, cut by the editor), font?, size?, color? }`
 - `countdown`: `{ seconds: 15..3600 (step 15), title?: string, font?, color? }`
 - `clock`: `{ font?, color? }`
+- `audio` (12.1): `{ asset: assetId (an audio file), volume?: 0..100 (default 100), loop?: true,
+  keep?: true }`. Never drawn on the TV, a thumbnail or a preview; the editor draws its box as
+  a small speaker. It starts when the slide comes up (never a build). `keep`: "Keep playing
+  into the next slides of this section" (background music), below.
+
+Motion and sound (KVBC Awana 12.1, owner: "secondary, as an update"; everything here respects
+`prefers-reduced-motion`: with it, every change is instant):
+- **Transitions.** A slide's `transition` plays on the TV as the plan moves INTO that slide
+  from another slide (PowerPoint's rule: the transition belongs to the slide coming up). No
+  `transition` = the standard, `DEFAULT_TRANSITION` `{ kind: 'fade', ms: 400 }` (a cross-fade,
+  never through black or the logo); `'none'` = a cut. `fade` cross-fades, `push` slides the new
+  slide in from the right pushing the old one out, `wipe` uncovers it left to right. Between
+  anything that is not a slide (or a slide and anything else) the TV still fades through
+  black as before. Shared `slideTransition(slide)`.
+- **Builds.** An item with `build` is hidden when its slide comes up and revealed by Next,
+  one STEP at a time: the steps are the slide's distinct `order` values, lowest first (items
+  sharing an order come in together). Shared `buildSteps(slide)` (the sorted orders),
+  `buildCount(slide)` (how many steps), `itemStep(slide, item)` (1-based, 0 = not built) and
+  `isBuilt(slide, item, build)` (shown at build state `build`). Effects: `appear` (at once),
+  `fade` (fades in), `rise` (fades in rising a little). Back steps back (an item hides at
+  once). Thumbnails and the editor show the slide whole; the TV and the presenter's preview
+  show the build state.
+- **The build state travels on the stage**, like `page`: `stage.show.build` (0..60, how many
+  steps are showing; absent = 0) and `stage.show.builds` (the slide's step count when it went
+  up, read by the Worker from the deck; absent = 0). Press `build {step: 1|-1} | {to: n}`
+  (Cast only) moves it inside 0..builds. The plan's Next (`plan/show {next: true}`, so N, →,
+  the clicker and a slide video's `onEnd: 'next'` too) first steps a slide's builds and only
+  moves on once every step shows; `{prev: true}` steps back first, and moving back INTO a
+  slide shows it fully built (as PowerPoint). An item press of a slide may say
+  `builtAll: true` (shown whole). A save of the deck that is up updates `builds` (a slide that
+  was fully built stays fully built; a step past the new count is clamped).
+- **Sections on the stage.** A plan press carries the entry's section: `stage.show.section`
+  (the section id; absent for a slide put up directly). The TV keeps a `keep` sound playing
+  while the next things up are slides of the SAME section (no section: of the same deck)
+  that hold no sound of their own; a slide whose own sound is the same file carries it on
+  without a restart. Anything else going up, Take it down, and Black stop it.
 
 Fonts: the church's Jost and Almarai are always there (self-hosted under site/cast/church/);
 any other family name is drawn if the computer has it (the TV and the desk are the SAME lobby
@@ -57,6 +95,12 @@ every item absolutely positioned. `opts`:
 `mode: 'thumb'` draws videos as their poster/frame and never plays; `'edit'` the same plus
 `data-item` ids for the editor's selection; `'tv'` plays videos per their settings.
 What the editor shows IS what the TV shows (parity is tested by screenshots).
+12.1: `opts.build` (a number) draws the slide at that build state: every built item carries
+`data-build="<step>"`, and one not shown yet `.cs-unbuilt` (hidden); no `opts.build` (the
+editor, thumbnails) = the whole slide. An `audio` item's box is empty and hidden except in
+`'edit'` (a speaker). The motion itself is ONE module, `site/cast/slides/motion.js`
+(`playTransition(oldHost, newHost, transition)`, `applyBuild(stage, build, {animate})`,
+`reducedMotion()`), used by the TV and the editor's Preview.
 
 ## 3. Storage (the Worker, persistent: not the Cast room's)
 
@@ -68,7 +112,8 @@ the room's files). Nothing is cleared when Cast turns off. Total cap `SLIDES_STO
 1 GiB (refused past it, the Slides list shows the bar). An asset no deck refers to is deleted
 when the last deck using it is saved without it or deleted (reference check on save/delete).
 Asset types: images `image/jpeg|png|webp|gif` (<= 15 MB), video files `video/mp4|webm|quicktime`
-(<= 200 MB).
+(<= 200 MB), sound files (12.1) `audio/mpeg|mp4|wav|ogg` (MP3, M4A, WAV, OGG; <= 50 MB; the
+first bytes are checked: ID3 or an MPEG frame, an `ftyp` box, RIFF/WAVE, OggS).
 
 ## 4. Routes (worker/src/slides.js; routes.md 10.25: 10.24 was already Scripture)
 

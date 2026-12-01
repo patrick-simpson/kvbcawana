@@ -225,7 +225,15 @@ export function sanitizePointer(v) {
 /** The kinds a video press works on: YouTube, an uploaded clip, a Facebook video. */
 export const CLASSROOM_PLAYABLE_KINDS = Object.freeze(['video', 'clip', 'facebook']);
 /** Everything a remote (or /settings) may ask. */
-export const CLASSROOM_ACTIONS = Object.freeze(['show', 'back', 'video', 'page', 'preview', 'preview-end', 'sparky', 'item', 'screen', 'black']);
+export const CLASSROOM_ACTIONS = Object.freeze(['show', 'back', 'video', 'page', 'preview', 'preview-end', 'sparky', 'item', 'screen', 'black', 'build']);
+/**
+ * A Cast slide's build steps at most (KVBC Awana 12.1; shared castSlides.js
+ * SLIDE_BUILD_ORDER_MAX): `stage.show.build` (steps showing) and `stage.show.builds` (the
+ * slide's step count) live in 0..CAST_BUILDS_MAX. docs/CAST-SLIDES-FORMAT.md section 1.
+ */
+export const CAST_BUILDS_MAX = 60;
+/** A build count or step: an integer 0..CAST_BUILDS_MAX. @param {unknown} n */
+const isBuildNo = (n) => Number.isInteger(n) && /** @type {number} */ (n) >= 0 && /** @type {number} */ (n) <= CAST_BUILDS_MAX;
 /** A screen share's offer or answer (SDP text) is at most this long. */
 export const CLASSROOM_SIGNAL_MAX = 24000;
 export const CLASSROOM_VIDEO_OPS = Object.freeze(['toggle', 'play', 'pause', 'seek', 'volume', 'mute', 'unmute']);
@@ -752,14 +760,28 @@ export function sanitizeClassroomPress(action, data) {
     case 'preview': return CLASSROOM_LOOKS.includes(d.look) ? { action, data: { look: d.look, ...(d.hold === true ? { hold: true } : {}) } } : null;
     // `page` (owner 2026-11-29): slides may go up at a chosen slide (the line-up's strip);
     // kept only for slides, and the Worker holds it to the item's range.
+    // A Cast slide (12.1) may go up shown whole (`builtAll`: the plan's Back into it), and a
+    // plan press names its section (`section`: background music keeps playing inside it).
     case 'item': {
       const item = sanitizeShown(d.item);
       if (!item || item.kind === 'screen') return null;
-      return { action, data: { item, ...(item.kind === 'pdf' && isSlideNo(d.page) ? { page: d.page } : {}) } };
+      return {
+        action,
+        data: {
+          item,
+          ...(item.kind === 'pdf' && isSlideNo(d.page) ? { page: d.page } : {}),
+          ...(item.kind === 'slide' && d.builtAll === true ? { builtAll: true } : {}),
+          ...(isButtonId(d.section) ? { section: d.section } : {}),
+        },
+      };
     }
     case 'screen': return { action, data: { title: oneLine(d.title, CLASSROOM_TITLE_MAX) || 'Shared screen' } };
     // Cast's Black button: on or off, said outright (a repeat of the same press changes nothing).
     case 'black': return typeof d.on === 'boolean' ? { action, data: { on: d.on } } : null;
+    // A Cast slide's builds (12.1): a step forward or back, or straight to a build state.
+    case 'build':
+      if (d.step === 1 || d.step === -1) return { action, data: { step: d.step } };
+      return isBuildNo(d.to) ? { action, data: { to: d.to } } : null;
     default: return { action };
   }
 }
@@ -774,6 +796,22 @@ function sanitizeCmd(v) {
 }
 
 /**
+ * A Cast slide's build state and the plan section a press named (KVBC Awana 12.1), each
+ * present only when it says something: `builds` (the slide's step count, >= 1), `build`
+ * (steps showing, 1..builds) and `section` (a section id).
+ * @param {any} v the stored show @param {{ kind: string }} shown its cleaned button
+ */
+function showExtras(v, shown) {
+  const out = /** @type {Record<string, any>} */ ({});
+  if (shown.kind === 'slide' && isBuildNo(v.builds) && v.builds > 0) {
+    out.builds = v.builds;
+    if (isBuildNo(v.build) && v.build > 0) out.build = Math.min(v.build, v.builds);
+  }
+  if (isButtonId(v.section)) out.section = v.section;
+  return out;
+}
+
+/**
  * What the classroom TV should show (the Worker's answer, cleaned again by
  * the screen and the remote).
  * @param {unknown} v
@@ -781,7 +819,7 @@ function sanitizeCmd(v) {
 export function sanitizeStage(v) {
   const s = isObj(v) ? v : {};
   const shown = sanitizeShown(s.show?.button);
-  const show = shown && typeof s.show.at === 'number' ? { button: shown, at: s.show.at, page: Number.isInteger(s.show.page) && s.show.page >= 1 ? Math.min(s.show.page, 9999) : 1 } : null;
+  const show = shown && typeof s.show.at === 'number' ? { button: shown, at: s.show.at, page: Number.isInteger(s.show.page) && s.show.page >= 1 ? Math.min(s.show.page, 9999) : 1, ...showExtras(s.show, shown) } : null;
   const preview = isObj(s.preview) && CLASSROOM_LOOKS.includes(s.preview.look) && typeof s.preview.until === 'number' ? { look: s.preview.look, until: s.preview.until, ...(s.preview.held === true ? { held: true } : {}) } : null;
   const cmds = (Array.isArray(s.cmds) ? s.cmds : []).map(sanitizeCmd).filter(Boolean).slice(-CLASSROOM_CMDS_MAX);
   // `black` (Cast) is only there while it is on, so a stage without it reads as before.

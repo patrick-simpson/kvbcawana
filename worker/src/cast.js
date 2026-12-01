@@ -221,6 +221,12 @@ export function newCode() {
   return String(100000 + n);
 }
 
+/** The id of the plan section holding an entry, or ''. @param {any} doc @param {string} entryId */
+function planSectionOf(doc, entryId) {
+  for (const s of doc?.sections || []) if ((s.entries || []).some((/** @type {any} */ e) => e.id === entryId)) return s.id;
+  return '';
+}
+
 export class Cast {
   /**
    * @param {{ storage: any, now: () => number, ring: (payload: Record<string, unknown>) => void, fetchFn?: typeof fetch, prints?: () => any, env?: () => Record<string, any> }} deps
@@ -732,6 +738,19 @@ export class Cast {
     // The TV's Next (`after`): only while the entry that ended is still the plan's one up,
     // checked in the same synchronous step as the claim, so a late or repeated end never skips twice.
     if (body?.after !== undefined && (!doc.button || doc.button !== body.after)) return fail('That is no longer up.', 409, { reason: 'moved' });
+    // A Cast slide's builds first (KVBC Awana 12.1): Next reveals the slide's next step and
+    // Back hides its last, before the plan moves at all (the plan stays as it is).
+    if (body?.next === true || body?.prev === true) {
+      const up = (await this.engine.stage()).show;
+      const builds = up?.button?.kind === 'slide' ? up.builds || 0 : 0;
+      const build = up?.build || 0;
+      if ((body.next === true && build < builds) || (body.prev === true && build > 0)) {
+        const res = await this.engine.press(who, { action: 'build', data: { step: body.next === true ? 1 : -1 } });
+        if (!res.ok) return res;
+        const out = await res.json();
+        return json({ ...out, ...view(sanitizePlan(this.plan.data)) });
+      }
+    }
     const entries = planEntries(doc);
     const onAt = doc.on ? entries.findIndex((/** @type {any} */ e) => e.id === doc.on) : -1;
     let at;
@@ -751,7 +770,11 @@ export class Cast {
     // `page` with `id` (owner 2026-11-29): a deck goes up at the slide its strip was clicked
     // on; the engine holds it to the entry's range.
     const page = typeof body?.id === 'string' && Number.isInteger(body?.page) ? { page: body.page } : {};
-    const res = await this.engine.press(who, { action: 'item', data: { item: { ...entry.item, id: entry.id }, ...page } });
+    // 12.1: the entry's section rides along (background music keeps playing inside it), and
+    // Back into a slide shows it whole (as PowerPoint does).
+    const section = planSectionOf(doc, entry.id);
+    const more = { ...(section ? { section } : {}), ...(body?.prev === true && entry.item.kind === 'slide' ? { builtAll: true } : {}) };
+    const res = await this.engine.press(who, { action: 'item', data: { item: { ...entry.item, id: entry.id }, ...page, ...more } });
     const out = await res.clone().json();
     const cur = this.plan.data;
     if (!res.ok) {

@@ -280,3 +280,68 @@ describe('layouts, blank decks and sizes', () => {
     expect(S.sanitizeDeck(once)).toEqual(once);
   });
 });
+
+describe('motion and sound (12.1)', () => {
+  const slideOf = (items, extra = {}) => S.sanitizeSlide({ id: ID.s, background: {}, items, ...extra });
+  const it2 = (id, extra) => ({ id, kind: 'shape', shape: 'rect', x: 0, y: 0, w: 10, h: 10, ...extra });
+
+  it('a transition is kept clean: a known kind, its length in 50 ms steps within 200..1500', () => {
+    expect(slideOf([], { transition: { kind: 'push', ms: 730 } }).transition).toEqual({ kind: 'push', ms: 750 });
+    expect(slideOf([], { transition: { kind: 'wipe', ms: 9000 } }).transition).toEqual({ kind: 'wipe', ms: 1500 });
+    expect(slideOf([], { transition: { kind: 'fade', ms: 5 } }).transition).toEqual({ kind: 'fade', ms: 200 });
+    expect(slideOf([], { transition: { kind: 'none' } }).transition).toEqual({ kind: 'none', ms: 400 });
+    expect(slideOf([], { transition: { kind: 'spin', ms: 400 } }).transition).toBeUndefined();
+    expect(slideOf([], { transition: 'fade' }).transition).toBeUndefined();
+  });
+
+  it('a slide without one comes up with the standard fade; "none" is honoured', () => {
+    expect(S.slideTransition(slideOf([]))).toEqual({ kind: 'fade', ms: 400 });
+    expect(S.slideTransition(slideOf([], { transition: { kind: 'none', ms: 300 } }))).toEqual({ kind: 'none', ms: 300 });
+    expect(S.slideTransition(null)).toEqual(S.DEFAULT_TRANSITION);
+  });
+
+  it('a build is kept clean, and never on a sound', () => {
+    const s = slideOf([
+      it2('iaaaaaaaaaa1', { build: { order: 2.4, effect: 'rise' } }),
+      it2('iaaaaaaaaaa2', { build: { order: 99, effect: 'zoom' } }),
+      it2('iaaaaaaaaaa3', { build: { effect: 'fade' } }),
+      { id: 'iaaaaaaaaaa4', kind: 'audio', asset: ID.a, x: 0, y: 0, w: 120, h: 120, build: { order: 1, effect: 'fade' } },
+    ]);
+    expect(s.items[0].build).toEqual({ order: 2, effect: 'rise' });
+    expect(s.items[1].build).toEqual({ order: 60, effect: 'appear' });
+    expect(s.items[2].build).toBeUndefined();
+    expect(s.items[3].build).toBeUndefined();
+  });
+
+  it('the build steps: distinct orders, lowest first; items sharing an order come in together', () => {
+    const s = slideOf([
+      it2('iaaaaaaaaaa1', { build: { order: 5, effect: 'fade' } }),
+      it2('iaaaaaaaaaa2'),
+      it2('iaaaaaaaaaa3', { build: { order: 2, effect: 'appear' } }),
+      it2('iaaaaaaaaaa4', { build: { order: 5, effect: 'rise' } }),
+    ]);
+    expect(S.buildSteps(s)).toEqual([2, 5]);
+    expect(S.buildCount(s)).toBe(2);
+    expect(s.items.map((i) => S.itemStep(s, i))).toEqual([2, 0, 1, 2]);
+    expect(s.items.map((i) => S.isBuilt(s, i, 0))).toEqual([false, true, false, false]);
+    expect(s.items.map((i) => S.isBuilt(s, i, 1))).toEqual([false, true, true, false]);
+    expect(s.items.map((i) => S.isBuilt(s, i, 2))).toEqual([true, true, true, true]);
+    expect(s.items.map((i) => S.isBuilt(s, i, undefined))).toEqual([true, true, true, true]);
+    expect(S.buildCount(slideOf([it2('iaaaaaaaaaa1')]))).toBe(0);
+    expect(S.buildCount(null)).toBe(0);
+  });
+
+  it('a sound: an asset, its volume, loop and keep; never without an asset', () => {
+    const s = slideOf([
+      { id: 'iaaaaaaaaaa1', kind: 'audio', asset: ID.a, x: 1740, y: 60, w: 120, h: 120, volume: 40.6, loop: true, keep: true, rotate: 0 },
+      { id: 'iaaaaaaaaaa2', kind: 'audio', asset: ID.a, x: 0, y: 0, w: 120, h: 120, volume: 100, loop: 'yes' },
+      { id: 'iaaaaaaaaaa3', kind: 'audio', x: 0, y: 0, w: 120, h: 120 },
+    ]);
+    expect(s.items).toEqual([
+      { id: 'iaaaaaaaaaa1', kind: 'audio', asset: ID.a, x: 1740, y: 60, w: 120, h: 120, volume: 41, loop: true, keep: true },
+      { id: 'iaaaaaaaaaa2', kind: 'audio', asset: ID.a, x: 0, y: 0, w: 120, h: 120 },
+    ]);
+    // Its file is one of the deck's assets (kept, and deleted with the last deck naming it).
+    expect(S.deckAssets(deckOf(s.items))).toEqual([ID.a]);
+  });
+});

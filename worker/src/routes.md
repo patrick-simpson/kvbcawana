@@ -1929,6 +1929,16 @@ that carries one). Remove the line-up routes and `lineup` in the release after. 
 `worker/test/cast.test.js` ("Cast: the plan"), `test/edge.test.js`, `shared/classroomRemote.test.js`,
 `site/test/cast.test.mjs`.
 
+Builds (KVBC Awana 12.1; docs/CAST-SLIDES-FORMAT.md section 1 "Motion and sound"): a `slide` item
+going up gets `stage.show.builds` (its build step count, read from the deck by `engine.slideBuilds`;
+absent = 0) and `stage.show.build` (steps showing; absent = 0; `builtAll: true` on the item press =
+all of them). Press `build {step: 1|-1} | {to: n}` (Cast only, 409 `no-slide` without a slide up)
+moves it inside 0..builds, Black untouched; the answer carries `build` and `builds`. `plan/show
+{next: true}` steps the slide's builds first (the answer is the build press's plus `plan`, the plan
+unchanged), `{prev: true}` steps back first, and Back INTO a slide entry puts it up whole. Every
+plan press names the entry's section, `stage.show.section` (the TV keeps background music playing
+inside a section).
+
 A countdown and the clock (owner 2026-11-11: "All of those sound fantastic. Let's build them"):
 two more item kinds, Cast only (`CAST_ONLY_KINDS`; the classroom room answers 400 `not-here` and its
 button list drops them). `timer {seconds, title?}`: `seconds` a whole number from `CAST_TIMER_MIN_S`
@@ -2292,7 +2302,9 @@ Limits (the free plan): `SLIDES_STORAGE_MAX` 1 GiB for decks and assets together
 reserves its bytes at its start; 413 `storage-full` past it); `SLIDES_DECKS_MAX` 200 decks; a deck's
 JSON `SLIDES_DECK_MAX_BYTES` 2 MiB (413 `deck-too-big`), `SLIDES_MAX` 200 slides (400
 `too-many-slides`); pictures `image/jpeg|png|webp|gif` 15 MB, videos `video/mp4|webm|quicktime`
-200 MB. Rates (memory only, like Cast's): `SLIDES_SAVES_PER_MIN` 120 edits (create, save, delete) a
+200 MB, sounds (KVBC Awana 12.1) `audio/mpeg|mp4|wav|ogg` 50 MB (checked by `sniffAudio`: ID3 or an
+MPEG frame, an `ftyp` box, RIFF/WAVE, OggS). A save of a deck whose slide is on the TV updates the
+stage's build count (`stage.show.builds`, routes 10.18 "The plan"; `classroom.js deckSaved`). Rates (memory only, like Cast's): `SLIDES_SAVES_PER_MIN` 120 edits (create, save, delete) a
 minute (the editor saves about 2 s after typing stops), 429 `too-many`; `SLIDES_ASSETS_PER_HOUR`
 400 uploads started an hour (a 200-slide PowerPoint import is 200 backgrounds); and the stored
 writes themselves (puts and deletes) `SLIDES_WRITES_PER_HOUR` 6,000 and `SLIDES_WRITES_PER_DAY`

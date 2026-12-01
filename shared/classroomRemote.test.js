@@ -252,6 +252,31 @@ describe('a Cast slide (KVBC Awana 12): one slide of a deck the lobby computer k
     expect(R.sanitizeClassroomNow({ ...now, slide: undefined })).toEqual({ view: 'slide', button: 'bslide00001', title: 'Welcome' });
     expect(R.sanitizeClassroomNow({ ...now, view: 'pdf' })).toEqual({ view: 'pdf', button: 'bslide00001', title: 'Welcome' });
   });
+
+  it('12.1: the build state and the plan section ride the stage like `page`, each only when it says something', () => {
+    const at = { button: sl(), at: 5, page: 1 };
+    expect(R.sanitizeStage({ rev: 1, show: { ...at, builds: 3, build: 2, section: 'bsection001' } }).show).toEqual({ ...at, builds: 3, build: 2, section: 'bsection001' });
+    expect(R.sanitizeStage({ rev: 1, show: { ...at, builds: 3, build: 9 } }).show).toEqual({ ...at, builds: 3, build: 3 });
+    expect(R.sanitizeStage({ rev: 1, show: { ...at, builds: 0, build: 2 } }).show).toEqual(at);
+    expect(R.sanitizeStage({ rev: 1, show: { ...at, builds: 2, build: 0 } }).show).toEqual({ ...at, builds: 2 });
+    for (const bad of [-1, 1.5, '2', 61]) expect(R.sanitizeStage({ rev: 1, show: { ...at, builds: bad, build: 1 } }).show).toEqual(at);
+    expect(R.sanitizeStage({ rev: 1, show: { ...at, section: 'no section' } }).show).toEqual(at);
+    // Builds only on a slide; a section on anything the plan put up.
+    const text = { id: 'btext00001', kind: 'text', text: 'Hi' };
+    expect(R.sanitizeStage({ rev: 1, show: { button: text, at: 5, page: 1, builds: 2, build: 1, section: 'bsection001' } }).show).toEqual({ button: { ...text, title: 'Hi', look: 'page' }, at: 5, page: 1, section: 'bsection001' });
+  });
+
+  it('12.1: the build press, and an item press that shows a slide whole or names its section', () => {
+    expect(R.CLASSROOM_ACTIONS).toContain('build');
+    expect(R.sanitizeClassroomPress('build', { step: 1 })).toEqual({ action: 'build', data: { step: 1 } });
+    expect(R.sanitizeClassroomPress('build', { step: -1 })).toEqual({ action: 'build', data: { step: -1 } });
+    expect(R.sanitizeClassroomPress('build', { to: 0 })).toEqual({ action: 'build', data: { to: 0 } });
+    for (const bad of [{ step: 2 }, { to: -1 }, { to: 61 }, { to: '1' }, {}]) expect(R.sanitizeClassroomPress('build', bad)).toBeNull();
+    expect(R.sanitizeClassroomPress('item', { item: sl(), builtAll: true, section: 'bsection001' }).data).toEqual({ item: R.sanitizeItem(sl()), builtAll: true, section: 'bsection001' });
+    expect(R.sanitizeClassroomPress('item', { item: sl(), builtAll: 'yes', section: 'x' }).data).toEqual({ item: R.sanitizeItem(sl()) });
+    // `builtAll` only for a slide.
+    expect(R.sanitizeClassroomPress('item', { item: { id: 'btext00001', kind: 'text', text: 'Hi' }, builtAll: true }).data.builtAll).toBeUndefined();
+  });
 });
 
 describe('Scripture by reference (Cast and the Sparks remote): a reference, a version and its pages', () => {

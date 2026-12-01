@@ -68,15 +68,24 @@ export const SLIDE_COUNTDOWN_MIN_S = 15;
 export const SLIDE_COUNTDOWN_MAX_S = 3600;
 export const SLIDE_COUNTDOWN_STEP_S = 15;
 export const SLIDE_COUNTDOWN_TITLE_MAX = 60;
+/** Motion (12.1): a transition's length, ms, and a build's order. */
+export const SLIDE_TRANSITION_MIN_MS = 200;
+export const SLIDE_TRANSITION_MAX_MS = 1500;
+export const SLIDE_TRANSITION_STEP_MS = 50;
+export const SLIDE_BUILD_ORDER_MAX = 60;
 
 /** The kinds, shapes and choices the format knows. */
-export const SLIDE_KINDS = ['text', 'image', 'shape', 'video', 'scripture', 'countdown', 'clock'];
+export const SLIDE_KINDS = ['text', 'image', 'shape', 'video', 'scripture', 'countdown', 'clock', 'audio'];
 export const SLIDE_SHAPES = ['rect', 'ellipse', 'line', 'arrow'];
 export const SLIDE_VALIGNS = ['top', 'middle', 'bottom'];
 export const SLIDE_ALIGNS = ['left', 'center', 'right', 'justify'];
 export const SLIDE_FITS = ['cover', 'contain'];
 export const SLIDE_VIDEO_ON_END = ['stay', 'next'];
 export const SLIDE_SCRIPTURE_VERSIONS = ['KJV', 'ESV'];
+export const SLIDE_TRANSITIONS = ['none', 'fade', 'push', 'wipe'];
+export const SLIDE_BUILD_EFFECTS = ['appear', 'fade', 'rise'];
+/** A slide with no `transition` of its own comes up with this one (the TV's standard). */
+export const DEFAULT_TRANSITION = Object.freeze({ kind: 'fade', ms: 400 });
 
 /** The church's look (site/cast/church/church.css). */
 export const CHURCH = Object.freeze({
@@ -158,7 +167,26 @@ function itemBase(v) {
   const opacity = num(v.opacity, 0, 1, 1);
   if (opacity !== 1) out.opacity = opacity;
   if (v.locked === true) out.locked = true;
+  // A build (12.1): hidden until Next reveals it. Never on a sound (it starts with its slide).
+  const build = cleanBuild(v.build);
+  if (build && out.kind !== 'audio') out.build = build;
   return out;
+}
+
+/** A build `{order, effect}`, or undefined. @param {unknown} v */
+function cleanBuild(v) {
+  if (!isObj(v) || !finite(v.order)) return undefined;
+  const order = Math.round(num(v.order, 1, SLIDE_BUILD_ORDER_MAX, 1));
+  const effect = SLIDE_BUILD_EFFECTS.includes(v.effect) ? v.effect : 'appear';
+  return { order, effect };
+}
+
+/** A transition `{kind, ms}`, or undefined. @param {unknown} v */
+function cleanTransition(v) {
+  if (!isObj(v) || !SLIDE_TRANSITIONS.includes(v.kind)) return undefined;
+  const raw = num(v.ms, SLIDE_TRANSITION_MIN_MS, SLIDE_TRANSITION_MAX_MS, DEFAULT_TRANSITION.ms);
+  const ms = Math.min(SLIDE_TRANSITION_MAX_MS, Math.max(SLIDE_TRANSITION_MIN_MS, Math.round(raw / SLIDE_TRANSITION_STEP_MS) * SLIDE_TRANSITION_STEP_MS));
+  return { kind: v.kind, ms };
 }
 
 /** An optional font/size/colour trio (runs, Scripture, the live items). */
@@ -283,6 +311,18 @@ function cleanCountdown(v, out) {
   return optStyle(v, out);
 }
 
+function cleanAudio(v, out) {
+  if (!isId(v.asset, 'asset')) return null;
+  out.asset = v.asset;
+  if (finite(v.volume)) {
+    const volume = Math.round(num(v.volume, 0, SLIDE_VOLUME_MAX, SLIDE_VOLUME_MAX));
+    if (volume !== SLIDE_VOLUME_MAX) out.volume = volume;
+  }
+  if (v.loop === true) out.loop = true;
+  if (v.keep === true) out.keep = true;
+  return out;
+}
+
 /**
  * A slide item, cleaned; null when it cannot be one. (Named sanitizeItem in the contract;
  * not classroomRemote's sanitizeItem, which is a Cast/Sparks stage item.)
@@ -300,6 +340,7 @@ export function sanitizeSlideItem(v) {
     case 'scripture': return cleanScripture(v, out);
     case 'countdown': return cleanCountdown(v, out);
     case 'clock': return optStyle(v, out);
+    case 'audio': return cleanAudio(v, out);
     default: return null;
   }
 }
@@ -321,6 +362,8 @@ export function sanitizeSlide(v) {
     bg.fit = SLIDE_FITS.includes(b.fit) ? b.fit : 'cover';
   }
   out.background = bg;
+  const transition = cleanTransition(v.transition);
+  if (transition) out.transition = transition;
   const seen = new Set();
   out.items = [];
   if (Array.isArray(v.items)) {
@@ -359,6 +402,44 @@ export function sanitizeDeck(v) {
     }
   }
   return out;
+}
+
+/* ── Motion (12.1): transitions and builds, read the same by the TV, the Worker and the editor ── */
+
+/** The transition a slide comes up with: its own, else DEFAULT_TRANSITION. @param {any} slide */
+export function slideTransition(slide) {
+  const t = isObj(slide) ? cleanTransition(slide.transition) : undefined;
+  return t || { ...DEFAULT_TRANSITION };
+}
+
+/** The slide's build steps: its built items' distinct orders, lowest first. @param {any} slide */
+export function buildSteps(slide) {
+  if (!isObj(slide) || !Array.isArray(slide.items)) return [];
+  const orders = new Set();
+  for (const it of slide.items) {
+    if (!isObj(it) || it.kind === 'audio') continue;
+    const b = cleanBuild(it.build);
+    if (b) orders.add(b.order);
+  }
+  return [...orders].sort((a, b) => a - b);
+}
+
+/** How many build steps a slide has (0 = none). @param {any} slide */
+export function buildCount(slide) {
+  return buildSteps(slide).length;
+}
+
+/** The step (1-based) that reveals an item; 0 when it is not built. @param {any} slide @param {any} item */
+export function itemStep(slide, item) {
+  if (!isObj(item) || item.kind === 'audio') return 0;
+  const b = cleanBuild(item.build);
+  return b ? buildSteps(slide).indexOf(b.order) + 1 : 0;
+}
+
+/** Whether an item shows at build state `build` (steps showing). @param {any} slide @param {any} item @param {number} build */
+export function isBuilt(slide, item, build) {
+  const step = itemStep(slide, item);
+  return step === 0 || step <= (Number.isFinite(build) ? build : Infinity);
 }
 
 /** The deck's size as stored: the bytes of its JSON (UTF-8). @param {unknown} deck */

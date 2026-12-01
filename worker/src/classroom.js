@@ -151,6 +151,11 @@ export class Classroom {
     this.onFileDeleted = null;
     /** Told when a share ends or is replaced (turn.js revokes its relay credentials). @type {(id: string) => void} */
     this.onShareEnd = () => {};
+    /**
+     * A Cast slide's build step count (KVBC Awana 12.1): set by Cast (cast.js, from the deck
+     * the slides keep); none = 0, the slide shows whole. @type {((deck: string, slide: string) => Promise<number>) | null}
+     */
+    this.slideBuilds = null;
     /** @type {{ id: string, offer: any, answer: any, at: number, by?: string } | null} */
     this.share = null;
     /** A link copy is running in this room (memory only; one at a time). */
@@ -428,7 +433,15 @@ export class Classroom {
           const { first, last } = slideBounds(item, 0);
           page = Math.min(Math.max(first, Number.isInteger(p.data?.page) ? p.data.page : first), last);
         }
-        next = { ...stage, show: { button: { ...item, id: newId('b', 10) }, at: t, page }, preview: stage.preview?.held ? null : stage.preview, cmds, black: false };
+        // A Cast slide (12.1): its build steps, read from its deck once as it goes up; it
+        // starts with none showing, or all of them (`builtAll`, the plan's Back into it).
+        const extra = /** @type {Record<string, any>} */ ({});
+        if (item.kind === 'slide' && this.slideBuilds) {
+          const builds = await this.slideBuilds(item.deck, item.slide).catch(() => 0);
+          if (builds > 0) { extra.builds = builds; if (p.data?.builtAll) extra.build = builds; }
+        }
+        if (p.data?.section) extra.section = p.data.section;
+        next = { ...stage, show: { button: { ...item, id: newId('b', 10) }, at: t, page, ...extra }, preview: stage.preview?.held ? null : stage.preview, cmds, black: false };
         this.rtc = null;
         break;
       }
@@ -449,6 +462,18 @@ export class Classroom {
         const on = p.data?.on === true;
         if (Boolean(stage.black) === on) return json({ ok: true, already: true, rev: stage.rev, screenOnline: this.screenOnline() });
         next = { ...stage, black: on, cmds };
+        break;
+      }
+      // A Cast slide's builds (12.1): one step forward or back (Next / Back, the plan's
+      // show), or straight to a state, inside 0..the slide's step count. Black stays as it is.
+      case 'build': {
+        if (!this.room.cast) return fail('That is not something the Sparks remote can ask.', 400);
+        if (stage.show?.button?.kind !== 'slide') return fail('No slide is on the TV.', 409, { reason: 'no-slide' });
+        const builds = stage.show.builds || 0;
+        const want = Number.isInteger(p.data?.to) ? p.data.to : (stage.show.build || 0) + (p.data?.step || 0);
+        const build = Math.min(Math.max(0, want), builds);
+        if (build === (stage.show.build || 0)) return json({ ok: true, already: true, rev: stage.rev, build, builds });
+        next = { ...stage, show: { ...stage.show, build }, cmds };
         break;
       }
       case 'video':
@@ -482,7 +507,31 @@ export class Classroom {
     }
     const saved = await this.saveStage(next);
     const shown = saved.show?.button;
-    return json({ ok: true, rev: saved.rev, screenOnline: this.screenOnline(), ...(p.action === 'screen' || p.action === 'item' ? { button: shown?.id } : {}) });
+    return json({
+      ok: true, rev: saved.rev, screenOnline: this.screenOnline(),
+      ...(p.action === 'screen' || p.action === 'item' ? { button: shown?.id } : {}),
+      ...(p.action === 'build' ? { build: saved.show?.build || 0, builds: saved.show?.builds || 0 } : {}),
+    });
+  }
+
+  /**
+   * A Cast deck was saved (KVBC Awana 12.1): when the slide that is up is in it, its build
+   * count follows the slide as it is now. A slide that showed every step still shows every
+   * step (an item never vanishes from the TV because a build was added); a state past the
+   * new count is clamped. Nothing is written when nothing changed.
+   * @param {string} deckId @param {(slideId: string) => number | null} buildsOf null = the slide is gone
+   */
+  async deckSaved(deckId, buildsOf) {
+    const stage = await this.stage();
+    const show = stage.show;
+    if (!show || show.button?.kind !== 'slide' || show.button.deck !== deckId) return;
+    const builds = buildsOf(show.button.slide);
+    if (builds === null) return;
+    const was = show.builds || 0;
+    const had = show.build || 0;
+    const build = had >= was ? builds : Math.min(had, builds);
+    if (builds === was && build === had) return;
+    await this.saveStage({ ...stage, show: { ...show, builds, build } });
   }
 
   /**

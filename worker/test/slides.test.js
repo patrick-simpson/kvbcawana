@@ -393,3 +393,152 @@ describe('Cast slides: who may do what', () => {
     expect(sparks.status).toBe(400);
   });
 });
+
+describe('Cast slides: motion and sound (KVBC Awana 12.1)', () => {
+  const shape = (id, build) => ({ id, kind: 'shape', shape: 'rect', x: 100, y: 100, w: 200, h: 200, fill: '#344f3d', ...(build ? { build } : {}) });
+  /** A deck of three slides: the first with builds at orders 1, 1 and 2 (two steps), the second with none, the third with one. */
+  async function deckWithBuilds(s) {
+    const made = (await s.call('POST', '/v1/cast/desk/slides', { title: 'Builds' })).body.deck;
+    const deck = {
+      ...made,
+      slides: [
+        slide(sid(1), [text(iid(1), 'Store Night'), shape(iid(2), { order: 1, effect: 'fade' }), shape(iid(3), { order: 1, effect: 'rise' }), shape(iid(4), { order: 2, effect: 'appear' })], { color: '#f6f2ea' }),
+        { ...slide(sid(2), [text(iid(5), 'Game time')]), transition: { kind: 'push', ms: 600 } },
+        slide(sid(3), [shape(iid(6), { order: 3, effect: 'fade' })]),
+      ],
+    };
+    const saved = await s.call('PUT', `/v1/cast/desk/slides/${made.id}`, { baseRev: made.rev, deck });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body.deck.slides[1].transition).toEqual({ kind: 'push', ms: 600 });
+    expect(saved.body.deck.slides[0].items[1].build).toEqual({ order: 1, effect: 'fade' });
+    return saved.body.deck;
+  }
+  const entry = (n, deck, sl) => ({ id: `bplanent${String(n).padStart(4, '0')}`, item: { id: `bplanent${String(n).padStart(4, '0')}`, kind: 'slide', deck: deck.id, slide: sl, title: `Slide ${n}` } });
+  const show = async (s) => (await s.call('GET', '/v1/cast/screen')).body.stage.show;
+
+  it('Next reveals a slide\'s build steps one at a time before the plan moves on; Back steps back, and back INTO a slide shows it whole', async () => {
+    const s = await setup();
+    await s.call('POST', '/v1/cast/open', {});
+    const deck = await deckWithBuilds(s);
+    const sections = [
+      { id: 'bsectionone1', title: 'Store Night', entries: [entry(1, deck, sid(1)), entry(2, deck, sid(2)), entry(3, deck, sid(3))] },
+      { id: 'bsectiontwo1', title: 'After', entries: [{ id: 'bplanent0009', item: { id: 'bplanent0009', kind: 'text', text: 'Thanks' } }] },
+    ];
+    expect((await s.call('PUT', '/v1/cast/desk/plan', { baseRev: 0, sections })).status).toBe(200);
+    const next = () => s.call('POST', '/v1/cast/desk/plan/show', { next: true });
+    const prev = () => s.call('POST', '/v1/cast/desk/plan/show', { prev: true });
+    const where = async () => { const sh = await show(s); return [sh?.button?.slide || sh?.button?.kind, sh?.build || 0, sh?.builds || 0]; };
+
+    let r = await next();
+    expect(r.status).toBe(200);
+    expect(await where()).toEqual([sid(1), 0, 2]);
+    // The plan press names its section (background music keeps playing inside it).
+    expect((await show(s)).section).toBe('bsectionone1');
+    const button = (await show(s)).button.id;
+    s.tick(2000);
+    r = await next();
+    expect(r.body).toMatchObject({ ok: true, build: 1, builds: 2 });
+    expect(r.body.plan.on).toBe('bplanent0001');
+    expect(await where()).toEqual([sid(1), 1, 2]);
+    // The same slide stays up (the same button): only the build moved.
+    expect((await show(s)).button.id).toBe(button);
+    s.tick(2000);
+    await next();
+    expect(await where()).toEqual([sid(1), 2, 2]);
+    s.tick(2000);
+    await next();
+    expect(await where()).toEqual([sid(2), 0, 0]);
+    // Back from a slide without builds goes into the one before, shown WHOLE.
+    s.tick(2000);
+    await prev();
+    expect(await where()).toEqual([sid(1), 2, 2]);
+    s.tick(2000);
+    await prev();
+    expect(await where()).toEqual([sid(1), 1, 2]);
+    s.tick(2000);
+    await prev();
+    expect(await where()).toEqual([sid(1), 0, 2]);
+    // At the first entry with nothing to hide, Back says so.
+    s.tick(2000);
+    expect((await prev()).body.reason).toBe('start');
+    // Straight to an entry (Show now): its builds start hidden.
+    s.tick(2000);
+    await s.call('POST', '/v1/cast/desk/plan/show', { id: 'bplanent0003' });
+    expect(await where()).toEqual([sid(3), 0, 1]);
+    s.tick(2000);
+    await next();
+    s.tick(2000);
+    await next();
+    expect(await where()).toEqual(['text', 0, 0]);
+    expect((await show(s)).section).toBe('bsectiontwo1');
+  });
+
+  it('the build press is Cast\'s alone, needs a slide, and stays inside the slide\'s steps', async () => {
+    const s = await setup();
+    await s.call('POST', '/v1/cast/open', {});
+    const deck = await deckWithBuilds(s);
+    expect((await s.call('POST', '/v1/cast/desk/press', { action: 'build', data: { step: 1 } })).body.reason).toBe('no-slide');
+    const item = { id: 'bslide00001', kind: 'slide', deck: deck.id, slide: sid(1), title: 'Store Night' };
+    await s.call('POST', '/v1/cast/desk/press', { action: 'item', data: { item } });
+    expect(await show(s)).toMatchObject({ builds: 2 });
+    expect((await show(s)).build).toBeUndefined();
+    expect((await s.call('POST', '/v1/cast/desk/press', { action: 'build', data: { to: 9 } })).body).toMatchObject({ build: 2, builds: 2 });
+    expect((await s.call('POST', '/v1/cast/desk/press', { action: 'build', data: { step: 1 } })).body).toMatchObject({ already: true, build: 2 });
+    expect((await s.call('POST', '/v1/cast/desk/press', { action: 'build', data: { step: 2 } })).status).toBe(400);
+    expect((await s.call('POST', '/v1/classroom/remote', { action: 'build', data: { step: 1 } })).status).toBe(400);
+    // Put up "whole" (the plan's Back into a slide).
+    await s.call('POST', '/v1/cast/desk/press', { action: 'item', data: { item, builtAll: true } });
+    expect(await show(s)).toMatchObject({ builds: 2, build: 2 });
+  });
+
+  it('a save of the deck that is up: its build count follows; a slide fully built stays fully built', async () => {
+    const s = await setup();
+    await s.call('POST', '/v1/cast/open', {});
+    let deck = await deckWithBuilds(s);
+    const item = { id: 'bslide00001', kind: 'slide', deck: deck.id, slide: sid(2), title: 'Game time' };
+    await s.call('POST', '/v1/cast/desk/press', { action: 'item', data: { item } });
+    expect((await show(s)).builds).toBeUndefined();
+    // A build added to the slide on the TV: it does not vanish from the TV.
+    deck.slides[1].items[0].build = { order: 1, effect: 'fade' };
+    deck = (await s.call('PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: deck.rev, deck })).body.deck;
+    expect(await show(s)).toMatchObject({ builds: 1, build: 1 });
+    // Builds taken away again: nothing left to step.
+    delete deck.slides[1].items[0].build;
+    deck = (await s.call('PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: deck.rev, deck })).body.deck;
+    const after = await show(s);
+    expect([after.builds, after.build]).toEqual([undefined, undefined]);
+    // Part way through: a step past the new count is clamped.
+    await s.call('POST', '/v1/cast/desk/press', { action: 'item', data: { item: { ...item, slide: sid(1) } } });
+    await s.call('POST', '/v1/cast/desk/press', { action: 'build', data: { to: 1 } });
+    deck.slides[0].items = deck.slides[0].items.filter((x) => x.id !== iid(4));
+    deck.slides[0].items[1].build = { order: 2, effect: 'fade' };
+    expect((await s.call('PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: deck.rev, deck })).status).toBe(200);
+    expect(await show(s)).toMatchObject({ builds: 2, build: 1 });
+  });
+
+  it('sound files: MP3, M4A, WAV and OGG up to 50 MB, checked by their first bytes', async () => {
+    const s = await setup();
+    const bytes = (head, n = 4096) => { const b = new Uint8Array(n); b.set(head); return b; };
+    const mp3 = await s.upload('audio/mpeg', bytes([0x49, 0x44, 0x33, 4, 0]), 'tone.mp3');
+    await s.upload('audio/mpeg', bytes([0xff, 0xfb, 0x90, 0x64]), 'frames.mp3');
+    await s.upload('audio/mp4', bytes([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20]), 'tone.m4a');
+    await s.upload('audio/wav', bytes([0x52, 0x49, 0x46, 0x46, 1, 0, 0, 0, 0x57, 0x41, 0x56, 0x45]), 'tone.wav');
+    await s.upload('audio/ogg', bytes([0x4f, 0x67, 0x67, 0x53, 0, 2]), 'tone.ogg');
+    const big = await s.call('POST', '/v1/cast/desk/slides/assets', { type: 'audio/mpeg', bytes: 50 * 1024 * 1024 + 1, name: 'long.mp3' });
+    expect([big.status, big.body.reason]).toEqual([413, 'too-big']);
+    expect(big.body.error).toMatch(/50 MB/);
+    expect((await s.call('POST', '/v1/cast/desk/slides/assets', { type: 'audio/flac', bytes: 10, name: 'x.flac' })).body.reason).toBe('type');
+    // A "sound" that is a picture is refused (and deleted).
+    const start = await s.call('POST', '/v1/cast/desk/slides/assets', { type: 'audio/mpeg', bytes: 64, name: 'fake.mp3' });
+    await s.call('PUT', `/v1/cast/desk/slides/assets/${start.body.id}/0`, png(64));
+    expect((await s.call('POST', `/v1/cast/desk/slides/assets/${start.body.id}/done`, {})).body.reason).toBe('type');
+    // On a slide, kept, and read by the TV like any asset.
+    const made = (await s.call('POST', '/v1/cast/desk/slides', { title: 'Music' })).body.deck;
+    const audio = { id: iid(7), kind: 'audio', asset: mp3, x: 1740, y: 60, w: 120, h: 120, volume: 60, loop: true, keep: true };
+    const saved = await s.call('PUT', `/v1/cast/desk/slides/${made.id}`, { baseRev: made.rev, deck: { ...made, slides: [slide(sid(1), [audio])] } });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body.deck.slides[0].items[0]).toEqual(audio);
+    const read = await s.raw('GET', `/v1/cast/screen/slides/assets/${mp3}`);
+    expect([read.status, read.headers.get('content-type')]).toEqual([200, 'audio/mpeg']);
+  });
+});

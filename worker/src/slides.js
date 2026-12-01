@@ -55,6 +55,9 @@ export const SLIDES_IMAGE_TYPES = Object.freeze(['image/jpeg', 'image/png', 'ima
 export const SLIDES_VIDEO_TYPES = Object.freeze(['video/mp4', 'video/webm', 'video/quicktime']);
 export const SLIDES_IMAGE_MAX_BYTES = 15 * 1024 * 1024;
 export const SLIDES_VIDEO_MAX_BYTES = 200 * 1024 * 1024;
+/** Sound files (KVBC Awana 12.1): MP3, M4A, WAV, OGG, 50 MB at most. */
+export const SLIDES_AUDIO_TYPES = Object.freeze(['audio/mpeg', 'audio/mp4', 'audio/wav', 'audio/ogg']);
+export const SLIDES_AUDIO_MAX_BYTES = 50 * 1024 * 1024;
 /** One upload request (ten stored parts), and one stored part. */
 export const SLIDES_ASSET_REQ_BYTES = CLASSROOM_CLIP_PART_BYTES;
 export const SLIDES_ASSET_PART_BYTES = CLASSROOM_FILE_PART_BYTES;
@@ -92,6 +95,24 @@ const freshIndex = () => ({ rev: 0, decks: [], bytes: 0 });
 const utf8Bytes = (s) => new TextEncoder().encode(s).length;
 /** @param {string} type */
 const isVideo = (type) => SLIDES_VIDEO_TYPES.includes(type);
+/** @param {string} type */
+const isAudio = (type) => SLIDES_AUDIO_TYPES.includes(type);
+/** The most bytes a type may be. @param {string} type */
+const maxBytesOf = (type) => (isVideo(type) ? SLIDES_VIDEO_MAX_BYTES : isAudio(type) ? SLIDES_AUDIO_MAX_BYTES : SLIDES_IMAGE_MAX_BYTES);
+
+/**
+ * A sound file's type from its first bytes, or '': MP3 (an ID3 tag, or an MPEG audio frame's
+ * sync bits), M4A (an MP4 `ftyp` box), WAV (RIFF....WAVE), OGG (OggS).
+ * @param {Uint8Array} b
+ */
+export function sniffAudio(b) {
+  if (b.length >= 3 && b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) return 'audio/mpeg';
+  if (b.length >= 2 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0) return 'audio/mpeg';
+  if (b.length >= 12 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) return 'audio/mp4';
+  if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x41 && b[10] === 0x56 && b[11] === 0x45) return 'audio/wav';
+  if (b.length >= 4 && b[0] === 0x4f && b[1] === 0x67 && b[2] === 0x67 && b[3] === 0x53) return 'audio/ogg';
+  return '';
+}
 /** @param {number} bytes */
 const partsFor = (bytes) => Math.max(1, Math.ceil(bytes / SLIDES_ASSET_PART_BYTES));
 
@@ -103,13 +124,14 @@ function indexLine(deck, bytes) {
 
 export class Slides {
   /**
-   * @param {{ storage: any, now: () => number, ring: (payload: Record<string, unknown>) => void, onDeleted?: (id: string) => Promise<void> }} deps  onDeleted: a deck is gone (the Cast plan drops its slides)
+   * @param {{ storage: any, now: () => number, ring: (payload: Record<string, unknown>) => void, onDeleted?: (id: string) => Promise<void>, onSaved?: (deck: any) => Promise<void> }} deps  onDeleted: a deck is gone (the Cast plan drops its slides); onSaved: a deck was saved (a slide of it on the TV follows its builds)
    */
-  constructor({ storage, now, ring, onDeleted }) {
+  constructor({ storage, now, ring, onDeleted, onSaved }) {
     this.storage = storage;
     this.now = now;
     this.ring = ring;
     this.onDeleted = onDeleted || null;
+    this.onSaved = onSaved || null;
     this.index = new Doc(storage, INDEX_KEY, freshIndex);
     /** Every change runs one at a time (a rev check and its write are never interleaved). @type {Promise<any>} */
     this.chain = Promise.resolve();
@@ -352,6 +374,8 @@ export class Slides {
       ix.bytes = Math.max(0, ix.bytes - oldBytes + c.bytes - freed);
       await this.saveIndex();
       this.ring({ what: 'cast', deck: id, rev: c.deck.rev });
+      // A slide of it on the TV: its build count follows the save (12.1, classroom.js deckSaved).
+      if (this.onSaved) await this.onSaved(c.deck).catch(() => {});
       return json({ ok: true, deck: c.deck });
     });
   }
@@ -410,10 +434,10 @@ export class Slides {
     return this.serial(async () => {
       const type = body?.type;
       const bytes = body?.bytes;
-      if (!SLIDES_IMAGE_TYPES.includes(type) && !isVideo(type)) return fail('Only a picture (JPEG, PNG, WebP, GIF) or a video (MP4, WebM, MOV) can go on a slide.', 400, { reason: 'type' });
+      if (!SLIDES_IMAGE_TYPES.includes(type) && !isVideo(type) && !isAudio(type)) return fail('Only a picture (JPEG, PNG, WebP, GIF), a video (MP4, WebM, MOV) or a sound (MP3, M4A, WAV, OGG) can go on a slide.', 400, { reason: 'type' });
       if (!Number.isInteger(bytes) || bytes < 1) return fail('That file is empty.', 400, { reason: 'empty' });
-      if (bytes > (isVideo(type) ? SLIDES_VIDEO_MAX_BYTES : SLIDES_IMAGE_MAX_BYTES)) {
-        return fail(isVideo(type) ? 'That video is too big (200 MB at most).' : 'That picture is too big (15 MB at most).', 413, { reason: 'too-big' });
+      if (bytes > maxBytesOf(type)) {
+        return fail(isVideo(type) ? 'That video is too big (200 MB at most).' : isAudio(type) ? 'That sound is too big (50 MB at most).' : 'That picture is too big (15 MB at most).', 413, { reason: 'too-big' });
       }
       const w = this.windowOf(this.starts, HOUR_MS);
       if (w.n >= SLIDES_ASSETS_PER_HOUR) return fail('That is a lot of uploads this hour. Wait a little.', 429, { reason: 'too-many' });
@@ -464,14 +488,19 @@ export class Slides {
       if (meta.done) return json({ ok: true, asset });
       if (meta.next !== meta.reqs) return fail('Part of the file did not arrive. Try again.', 400, { reason: 'parts', next: meta.next });
       const first = await this.storage.get(`${ASSETPART_PREFIX}${id}:0`);
-      const sniffed = sniffType(new Uint8Array(first || []));
-      // A video's box says MP4 or QuickTime loosely: any video type for any video.
-      if (sniffed !== meta.type && !(isVideo(sniffed) && isVideo(meta.type))) {
+      const head = new Uint8Array(first || []);
+      // A video's box says MP4 or QuickTime loosely: any video type for any video. A sound
+      // is checked by its own first bytes (sniffAudio: an M4A is an MP4 box too).
+      const ok = isAudio(meta.type) ? sniffAudio(head) === meta.type : (() => {
+        const sniffed = sniffType(head);
+        return sniffed === meta.type || (isVideo(sniffed) && isVideo(meta.type));
+      })();
+      if (!ok) {
         const freed = await this.deleteAsset(meta);
         const ix = await this.indexNow();
         ix.bytes = Math.max(0, ix.bytes - freed);
         await this.saveIndex();
-        return fail('That file is not the picture or video it says it is.', 400, { reason: 'type' });
+        return fail('That file is not the picture, video or sound it says it is.', 400, { reason: 'type' });
       }
       await this.put(ASSET_PREFIX + id, { ...meta, done: true, lastAt: this.now() });
       return json({ ok: true, asset });
