@@ -43,6 +43,13 @@ function makeFixtures(dir, log) {
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25:duration=4', '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo',
       '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', mp4]);
   }
+  const music = path.join(dir, 'music.mp3');
+  if (!fs.existsSync(music)) {
+    // Twenty seconds of a soft tone (12.1's background music). The harness never plays sound:
+    // every window is muted (--mute-audio and setAudioMuted), so this is only ever decoded.
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=330:sample_rate=44100:duration=20', '-af', 'volume=0.05',
+      '-c:a', 'libmp3lame', '-q:a', '7', music]);
+  }
   fs.copyFileSync(path.join(REPO, 'scripts', 'cast', 'test', 'sample.pptx'), path.join(dir, 'sample.pptx'));
   const rich = [RICH, RICH_ALT].find((f) => fs.existsSync(f));
   if (rich) fs.copyFileSync(rich, path.join(dir, 'rich.pptx'));
@@ -784,6 +791,211 @@ async function betweenStep(ctx) {
   frames.forEach((img, i) => { if (i % 4 === 0) fs.writeFileSync(path.join(ctx.shots, `between-${String(i).padStart(2, '0')}.png`), img.resize({ width: 480 }).toPNG()); });
 }
 
+/* ── 12.1: transitions, builds and background music, end to end ── */
+
+/** The TV's sounds: one entry a player (#sounds audio). */
+const tvSounds = (tv) => tv.js(`[...document.querySelectorAll('#sounds audio')].map((a) => ({ asset: a.dataset.asset, paused: a.paused, t: Math.round(a.currentTime * 10) / 10, loop: a.loop, muted: a.muted, mark: a.__mark || '' }))`);
+/** The built items the TV shows now: "<step>:<shown|hidden>" each. */
+const tvBuilds = (tv) => tv.js(`(() => { const st = [...document.querySelectorAll('.slide-host .cs-stage')].pop(); return st ? [...st.querySelectorAll(':scope > .cs-item[data-build]')].map((b) => b.dataset.build + ':' + (getComputedStyle(b).visibility === 'hidden' ? 'hidden' : 'shown')) : []; })()`);
+/** Set an inspector <select> by its label, as a person would. */
+const pickOption = (page, label, value) => page.js(`(() => { const s = document.querySelector('${ED} .sl-insp select[aria-label=${JSON.stringify(label)}]'); if (!s) throw new Error('no select ' + ${JSON.stringify(label)}); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+/** Watch the TV for the next slide coming in over the one up: what its transition animated. */
+const watchTurn = (tv) => tv.js(`(() => {
+  window.__turn = null;
+  const show = document.getElementById('show');
+  const mo = new MutationObserver(() => {
+    const hosts = show.querySelectorAll('.slide-host');
+    if (hosts.length < 2 || window.__turn) return;
+    const next = hosts[hosts.length - 1];
+    const look = () => {
+      if (next.style.visibility === 'hidden') { requestAnimationFrame(look); return; }
+      window.__turn = { props: next.getAnimations().map((a) => Object.keys(a.effect.getKeyframes()[0]).filter((k) => !['offset', 'easing', 'composite', 'computedOffset'].includes(k)).join()), ms: next.getAnimations().map((a) => a.effect.getTiming().duration) };
+      mo.disconnect();
+    };
+    look();
+  });
+  mo.observe(show, { childList: true });
+  return true;
+})()`);
+/** A few frames of the TV while a change plays (capturePage: never the screen). */
+async function filmTv(ctx, name, ms = 900) {
+  const t0 = Date.now();
+  let i = 0;
+  while (Date.now() - t0 < ms) {
+    const img = await ctx.tv.bw.webContents.capturePage();
+    if (i % 2 === 0) fs.writeFileSync(path.join(ctx.shots, `${name}-${String(i).padStart(2, '0')}.png`), img.resize({ width: 640 }).toPNG());
+    i += 1;
+    await wait(60);
+  }
+}
+
+async function motionStep(ctx) {
+  const { desk, tv, check } = ctx;
+  // A new slideshow: slide 1 holds the music (kept playing through its section), slide 2 pushes
+  // in with two builds, slide 3 wipes in.
+  await openSlidesPlace(desk);
+  const beforeIds = new Set((await deckIndex(ctx)).decks.map((d) => d.id));
+  await desk.clickText('#slides-lib button', 'New slideshow');
+  await desk.until(`Boolean(document.querySelector('${ED} .sl-stagebox .cs-stage'))`, { what: 'the editor on a new slideshow' });
+  await desk.js(`document.querySelector('${ED} .sl-title input').select()`);
+  await desk.type('Motion E2E');
+  await desk.sendKey('Enter');
+  const id = (await deckIndex(ctx)).decks.map((d) => d.id).find((x) => !beforeIds.has(x));
+  ctx.motionDeck = id;
+  // Insert > Sound... (the file picker answered by the harness).
+  await desk.queueFiles({ name: 'music.mp3', type: 'audio/mpeg' });
+  await desk.clickText(`${ED} .sl-top button`, 'Insert');
+  await desk.clickText('.sl-menu button', 'Sound');
+  await desk.until(`Boolean(document.querySelector('${ED} .sl-stagebox .cs-audio svg.cs-speaker'))`, { ms: 30000, what: 'the speaker on the slide' });
+  await desk.until(`Boolean(document.querySelector('${ED} .sl-insp [aria-label="Keep playing into the next slides of this section"]'))`, { what: 'the sound\'s settings' });
+  await desk.click(`${ED} .sl-insp [aria-label="Keep playing into the next slides of this section"]`);
+  await desk.click(`${ED} .sl-insp [aria-label="Loop"]`);
+  await saved(desk);
+  let deck = await deckOf(ctx, id);
+  const song = deck.slides[0].items.find((i) => i.kind === 'audio');
+  check('m: a sound goes up as an asset and onto slide 1, kept playing and looping', song && /^a[a-z0-9]+$/.test(song.asset) && song.keep === true && song.loop === true, JSON.stringify(song));
+  const read = song && await ctx.api('GET', `/v1/cast/desk/slides/assets/${song.asset}`);
+  check('m: the Worker took the MP3 (audio/mpeg, its first bytes checked)', read && read.status === 200);
+  await desk.snap('m1-editor-sound');
+
+  // Slide 2 (Title + text): Push, and its title fades in then its words rise.
+  await desk.clickText(`${ED} .sl-rail button`, 'New slide');
+  await desk.until(`document.querySelectorAll('${ED} .sl-ti').length === 2`);
+  await saved(desk);
+  deck = await deckOf(ctx, id);
+  const s2 = deck.slides[1];
+  const title2 = s2.items.find((i) => i.kind === 'text' && i.size === 110);
+  const body2 = s2.items.find((i) => i.kind === 'text' && i.size === 56);
+  await desk.js(`document.querySelector('${ED} .sl-vp').focus()`);
+  await desk.sendKey('Escape');
+  await desk.until(`Boolean(document.querySelector('${ED} .sl-insp button[aria-label="Push"]'))`, { what: 'the slide\'s Transition' });
+  await desk.click(`${ED} .sl-insp button[aria-label="Push"]`);
+  for (const [it, effect] of [[title2, 'fade'], [body2, 'rise']]) {
+    const r = await itemRect(desk, it.id);
+    await desk.realClick(r.x, r.y);
+    await desk.until(`Boolean(document.querySelector('${ED} .sl-insp select[aria-label="Build"]'))`, { what: 'the item\'s Build' });
+    await pickOption(desk, 'Build', effect);
+    await wait(250);
+  }
+  const badges = await desk.js(`[...document.querySelectorAll('${ED} .sl-buildno')].map((b) => b.textContent)`);
+  check('m: each built item wears its step on the canvas', JSON.stringify(badges) === '["1","2"]', JSON.stringify(badges));
+  // Slide 3 (Title + text): Wipe; no sound of its own.
+  await desk.clickText(`${ED} .sl-rail button`, 'New slide');
+  await desk.until(`document.querySelectorAll('${ED} .sl-ti').length === 3`);
+  await desk.js(`document.querySelector('${ED} .sl-vp').focus()`);
+  await desk.sendKey('Escape');
+  await desk.until(`Boolean(document.querySelector('${ED} .sl-insp button[aria-label="Wipe"]'))`);
+  await desk.click(`${ED} .sl-insp button[aria-label="Wipe"]`);
+  await saved(desk);
+  const notes = await desk.js(`[...document.querySelectorAll('${ED} .sl-ti')].map((li) => (li.querySelector('.motion') || {}).textContent || '')`);
+  check('m: each thumbnail says its motion and sound plainly', JSON.stringify(notes) === JSON.stringify(['Sound', 'Push · 2 builds', 'Wipe']), JSON.stringify(notes));
+  deck = await deckOf(ctx, id);
+  check('m: the saved deck: slide 2 pushes with two builds, slide 3 wipes', deck.slides[1].transition && deck.slides[1].transition.kind === 'push' && deck.slides[1].items.filter((i) => i.build).map((i) => `${i.build.order}:${i.build.effect}`).join() === '1:fade,2:rise' && deck.slides[2].transition && deck.slides[2].transition.kind === 'wipe',
+    JSON.stringify(deck.slides.map((s) => ({ t: s.transition, b: s.items.filter((i) => i.build).map((i) => i.build) }))));
+  await desk.snap('m2-editor-builds');
+  // Preview slide 2 in the canvas: the push from slide 1, then each build.
+  await pickSlide(desk, 2);
+  await desk.clickText(`${ED} .sl-top button`, 'Preview');
+  await desk.until(`/^Push/.test((document.querySelector('${ED} .sl-pvcap') || {}).textContent || '')`, { ms: 5000, what: 'the preview playing' });
+  await desk.until(`(document.querySelector('${ED} .sl-pvcap') || {}).textContent === 'Build 1 of 2'`, { ms: 5000, what: 'the preview\'s first build' });
+  await wait(300);
+  const pv = await desk.capture();
+  fs.writeFileSync(path.join(ctx.shots, 'm3-editor-preview-build1.png'), pv.toPNG());
+  const pvDone = await desk.until(`!document.querySelector('${ED} .sl-preview')`, { ms: 8000, what: 'the preview to finish' }).then(() => true, () => false);
+  check('m: Preview plays the slide\'s transition and builds in the canvas, then gets out of the way', pvDone);
+
+  // Present: slide 1 up, its music playing (muted: this computer never plays sound).
+  await desk.clickText(`${ED} .sl-top button`, 'Present');
+  await tv.until(`(() => { const st = [...document.querySelectorAll('.slide-host .cs-stage')].pop(); return st && st.dataset.slide === ${JSON.stringify(deck.slides[0].id)}; })()`, { ms: 15000, what: 'slide 1 on the TV' });
+  const playing = await tv.until(`(() => { const a = document.querySelector('#sounds audio'); return a && !a.paused && a.currentTime > 0.3 ? a.dataset.asset : ''; })()`, { ms: 20000, what: 'the music playing on the TV' }).catch(() => '');
+  check('m: slide 1\'s music plays on the TV (the window muted, as always here)', playing === song.asset, playing);
+  check('m: the speaker is never drawn on the TV', await tv.js(`(() => { const b = document.querySelector('.slide-host .cs-item[data-kind="audio"]'); return !b || getComputedStyle(b).visibility === 'hidden'; })()`));
+  await tv.js(`document.querySelector('#sounds audio').__mark = 'first'; true`);
+  await closeEditor(desk);
+  await desk.click('#place-tv');
+  await wait(800);
+
+  // N: slide 2 pushes in, its builds hidden; the music plays on (the same player, not restarted).
+  const t1 = (await tvSounds(tv))[0].t;
+  await watchTurn(tv);
+  await desk.js(`document.activeElement && document.activeElement.blur(); document.body.focus()`);
+  await desk.sendKey('n');
+  await filmTv(ctx, 'm4-tv-push');
+  await tv.until(`(() => { const st = [...document.querySelectorAll('.slide-host .cs-stage')]; return st.length === 1 && st[0].dataset.slide === ${JSON.stringify(deck.slides[1].id)}; })()`, { ms: 10000, what: 'slide 2 on the TV' });
+  const turn = await tv.js('window.__turn');
+  check('m: N brings slide 2 in with its Push (drawn over slide 1, never through black)', turn && turn.props.join() === 'transform', JSON.stringify(turn));
+  let builds = await tvBuilds(tv);
+  check('m: slide 2 comes up with its built items hidden', JSON.stringify(builds) === '["1:hidden","2:hidden"]', JSON.stringify(builds));
+  let sounds = await tvSounds(tv);
+  check('m: the music plays on into slide 2 (same section), not started over', sounds.length === 1 && sounds[0].mark === 'first' && !sounds[0].paused && sounds[0].t >= t1, JSON.stringify(sounds));
+  await tv.snap('m5-tv-slide2-build0');
+
+  // N: build 1 (the title fades in); the desk's preview of the TV shows the same; N: build 2.
+  await desk.sendKey('n');
+  await tv.until(`(() => { const b = [...document.querySelectorAll('.slide-host .cs-stage > .cs-item[data-build="1"]')][0]; return b && getComputedStyle(b).visibility !== 'hidden'; })()`, { ms: 8000, what: 'build 1 on the TV' });
+  await filmTv(ctx, 'm6-tv-build1', 600);
+  builds = await tvBuilds(tv);
+  check('m: N reveals build 1 on the TV (the slide stays up)', JSON.stringify(builds) === '["1:shown","2:hidden"]', JSON.stringify(builds));
+  const deskPv = await desk.until(`(() => { const b = [...document.querySelectorAll('#ctl-pdf .slide-native .cs-item[data-build]')]; return b.length === 2 && b[0].style.visibility === '' && b[1].style.visibility === 'hidden' ? 'ok' : ''; })()`, { ms: 8000, what: 'the desk\'s preview at build 1' }).catch((e) => e.message);
+  check('m: the desk\'s preview of the TV shows the same build state', deskPv === 'ok', deskPv);
+  const nextWords = await desk.text('#plan-next-sub');
+  check('m: the plan\'s Next says it will reveal the next part', /^Build 2 of 2/.test(nextWords), nextWords);
+  await desk.snap('m7-desk-build1');
+  await desk.sendKey('n');
+  await tv.until(`(() => { const b = [...document.querySelectorAll('.slide-host .cs-stage > .cs-item[data-build="2"]')][0]; return b && getComputedStyle(b).visibility !== 'hidden'; })()`, { ms: 8000, what: 'build 2 on the TV' });
+  await tv.snap('m8-tv-slide2-build2');
+  // Back (←): build 2 hides again; → shows it again.
+  await desk.sendKey('Left');
+  await tv.until(`(() => { const b = [...document.querySelectorAll('.slide-host .cs-stage > .cs-item[data-build="2"]')][0]; return b && getComputedStyle(b).visibility === 'hidden'; })()`, { ms: 8000, what: 'build 2 hidden by Back' });
+  check('m: Back steps a build back (the slide stays up)', (await tvNow(tv)).slide === deck.slides[1].id);
+  await desk.sendKey('Right');
+  await tv.until(`(() => { const b = [...document.querySelectorAll('.slide-host .cs-stage > .cs-item[data-build="2"]')][0]; return b && getComputedStyle(b).visibility !== 'hidden'; })()`, { ms: 8000, what: 'build 2 shown again' });
+
+  // N: slide 3 wipes in; the music still plays.
+  await watchTurn(tv);
+  await desk.sendKey('n');
+  await filmTv(ctx, 'm9-tv-wipe');
+  await tv.until(`(() => { const st = [...document.querySelectorAll('.slide-host .cs-stage')]; return st.length === 1 && st[0].dataset.slide === ${JSON.stringify(deck.slides[2].id)}; })()`, { ms: 10000, what: 'slide 3 on the TV' });
+  const turn3 = await tv.js('window.__turn');
+  check('m: N brings slide 3 in with its Wipe', turn3 && turn3.props.join() === 'clipPath', JSON.stringify(turn3));
+  sounds = await tvSounds(tv);
+  check('m: the music plays on into slide 3', sounds.length === 1 && sounds[0].mark === 'first' && !sounds[0].paused, JSON.stringify(sounds));
+
+  // Back into slide 2: shown whole (every build), as PowerPoint does.
+  await desk.sendKey('Left');
+  await tv.until(`(() => { const st = [...document.querySelectorAll('.slide-host .cs-stage')]; return st.length === 1 && st[0].dataset.slide === ${JSON.stringify(deck.slides[1].id)}; })()`, { ms: 10000, what: 'slide 2 again' });
+  builds = await tvBuilds(tv);
+  check('m: Back into a slide shows it whole', JSON.stringify(builds) === '["1:shown","2:shown"]', JSON.stringify(builds));
+
+  // Black stops the music; Show again leaves it stopped (slide 2 has no sound of its own).
+  await desk.click('#btn-black');
+  await tv.until(`!document.getElementById('black').hidden`, { ms: 8000 });
+  await tv.until(`document.querySelectorAll('#sounds audio').length === 0`, { ms: 5000, what: 'the music stopped by Black' }).catch(() => {});
+  check('m: Black stops the music', (await tvSounds(tv)).length === 0);
+  await desk.click('#btn-black');
+  await tv.until(`document.getElementById('black').hidden`, { ms: 8000 });
+
+  // Slide 1 again (its music starts again), then something from ANOTHER section: the music stops.
+  const st = await deskState(ctx);
+  const flat = planFlat(st.plan);
+  const own = flat.find((e) => e.item.deck === id && e.item.slide === deck.slides[0].id);
+  await ctx.api('POST', '/v1/cast/desk/plan/show', { id: own.id });
+  await tv.until(`(() => { const a = document.querySelector('#sounds audio'); return a && !a.paused; })()`, { ms: 15000, what: 'the music again with slide 1' });
+  const other = flat.find((e) => e.section !== own.section);
+  if (other) {
+    await ctx.api('POST', '/v1/cast/desk/plan/show', { id: other.id });
+    const stopped = await tv.until(`document.querySelectorAll('#sounds audio').length === 0`, { ms: 10000 }).then(() => true, () => false);
+    check('m: something from another section stops the music', stopped, `${other.section} / ${other.item.title || other.item.kind}`);
+  } else check('m: another section to show', false, 'only one section in the plan');
+  // Take it down: silence.
+  await ctx.api('POST', '/v1/cast/desk/plan/show', { id: own.id });
+  await tv.until(`(() => { const a = document.querySelector('#sounds audio'); return a && !a.paused; })()`, { ms: 15000 });
+  await desk.click('#btn-down');
+  const quiet = await tv.until(`document.getElementById('show').hidden && document.querySelectorAll('#sounds audio').length === 0`, { ms: 10000 }).then(() => true, () => false);
+  check('m: Take it down stops the music', quiet);
+  await tv.snap('m10-tv-down');
+}
+
 /* ── A deck deleted while one of its slides is up ── */
 
 async function deleteStep(ctx) {
@@ -832,6 +1044,7 @@ const STEPS = [
   ['thumbs', thumbsStep],
   ['parity', parityStep],
   ['between', betweenStep],
+  ['motion', motionStep],
   ['delete', deleteStep],
 ];
 

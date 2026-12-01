@@ -59,9 +59,11 @@ import step were skipped (it reports PowerPoint missing as a failed check).
 | `offon` | a picture added to the plan (a room file); Cast off (the TV window closed, the room closed): the decks all stay, the plan keeps every slide and drops the picture, the phone is let go; Cast on: a new code on the desk by itself, the kept plan's slide goes up |
 | `thumbs` | after a fresh page load, the editor's thumbnails, the Slides list's cover, the plan's thumbnails and the TV wrap every text box exactly as the big slide does |
 | `parity` | the mock-ups' suspect ("Opening · Handbook · Store" at 150 px) in a cold window (nothing cached, fonts still loading): thumbnail and big slide wrap the same |
-| `between` | from one slide to the next the TV fades through black, never through the church logo |
+| `between` | from one slide to the next the TV cross-fades (12.1; it faded through black in 12.0), never through the church logo |
+| `motion` | 12.1: a new slideshow gets a sound (Insert > Sound…, an MP3 sent as an asset, "keep playing" and loop on), a slide that pushes in with two builds (fade, rise; their step numbers on the canvas) and one that wipes in; the thumbnails say so; Preview plays it in the canvas; presented, the music plays on the TV (muted here), N pushes slide 2 in over slide 1 with its builds hidden while the music plays on, N reveals each build (the desk's preview and the plan's Next agree), ← hides one again, N wipes slide 3 in, ← into slide 2 shows it whole, Black stops the music, another section stops it, Take it down stops it |
 | `delete` | deleting a deck that is on the TV says so, the TV goes to the house slide, its pictures are deleted, and its slides leave the plan |
 
 The fixtures are made in the temp folder on the first run: a picture (`table.png`), a
-four-second test-card MP4 (ffmpeg), `scripts/cast/test/sample.pptx`, and `rich.pptx` when the
+four-second test-card MP4 (ffmpeg), twenty seconds of a soft tone as `music.mp3` (ffmpeg; the
+harness never plays sound: every window is muted), `scripts/cast/test/sample.pptx`, and `rich.pptx` when the
 import work's scratch copy is still on this laptop.

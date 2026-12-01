@@ -46,7 +46,13 @@ Answers the same day:
    one; Scripture, a countdown or the clock can be slides of their own or placed on one.
 6. **Phase 2 (12.1 if it slows 12.0): motion and sound.** Transitions between slides
    (fade, push), items appearing one by one (builds), a sound or background music on a
-   slide.
+   slide. BUILT for 12.1 (docs/CAST-SLIDES-FORMAT.md "Motion and sound"): a slide's
+   transition (none, fade, push, wipe; 0.2 to 1.5 s; the standard a 0.4 s cross-fade),
+   builds (appear, fade in, rise; Next reveals them one step at a time, the build state on
+   the stage as `show.build`, so the TV, the desk and the phone agree), an `audio` item
+   (MP3, M4A, WAV, OGG up to 50 MB; volume, loop, "keep playing into the next slides of
+   this section"), the editor's Transition / Build / Sound and Preview, and the end-to-end
+   harness's `motion` walk. Everything respects "reduce motion".
 
 ## How it is built
 
