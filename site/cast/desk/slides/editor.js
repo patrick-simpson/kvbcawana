@@ -723,6 +723,17 @@ export function openEditor(o) {
 
   function boxEl(id) { return stage.querySelector(`.cs-item[data-item="${id}"]`); }
 
+  /** The slide's item under a mouse event: its target, else whatever is at its point (a captured pointer's events go to the viewport). */
+  function itemAt(e) {
+    const own = e.target && e.target.closest ? e.target.closest('.cs-item[data-item]') : null;
+    if (own && stage.contains(own)) return own;
+    for (const el of document.elementsFromPoint(e.clientX, e.clientY)) {
+      const it = el.closest('.cs-item[data-item]');
+      if (it && stage.contains(it)) return it;
+    }
+    return null;
+  }
+
   /** Where the pointer is on the stage (stage px). */
   function stagePoint(ev) {
     const r = stagebox.getBoundingClientRect();
@@ -911,7 +922,9 @@ export function openEditor(o) {
   }
 
   vp.addEventListener('dblclick', (e) => {
-    const hit = e.target.closest('.cs-item[data-item]');
+    // The press before captured the pointer on the slide's viewport (follow), so a real
+    // double-click arrives at the viewport itself, not the item under it: look under the point.
+    const hit = itemAt(e);
     if (!hit) return;
     const it = itemById(hit.dataset.item);
     if (!it || it.locked) return;

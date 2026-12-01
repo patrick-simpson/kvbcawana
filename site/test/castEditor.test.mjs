@@ -269,6 +269,27 @@ test('bold a word: Ctrl+B over the selection splits the run; the saved deck has 
   assert.equal(await page.locator('.sl-insp button[aria-label^="Bold"]').getAttribute('aria-pressed'), 'false');
 });
 
+test('a real double-click on words starts typing there (the press captured the pointer on the slide)', async (t) => {
+  if (!browser) { t.skip(why); return; }
+  const w = worker();
+  const s = layoutSlide('blank', () => 0.3);
+  s.id = 'sblank0000002';
+  s.items = [{ id: 'iwords0000001', kind: 'text', x: 200, y: 300, w: 1200, h: 200, valign: 'middle', font: 'Jost', size: 96, weight: 600, color: '#3a332a', lineHeight: 1.1, letterSpacing: 0, paragraphs: [{ align: 'left', runs: [{ text: 'Store opens' }] }] }];
+  const d = w.add('Double-click', [s]);
+  const { page } = await desk(t, { w });
+  await openDeck(page, d.id);
+  const b = await boxOf(page, 'iwords0000001');
+  // The mouse's own double-click (not a dblclick dispatched on the item): the first press
+  // selects the box and captures the pointer, so the dblclick arrives at the viewport.
+  await page.mouse.dblclick(b.x + 40, b.y + b.h / 2);
+  await page.waitForSelector('#slides-editor .cs-item[data-item="iwords0000001"] .cs-text-body[contenteditable="true"]', { timeout: 3000 });
+  await page.keyboard.press('End');
+  await page.keyboard.type(' at 7');
+  await page.keyboard.press('Escape');
+  await waitPuts(page, w, 1);
+  assert.deepEqual(putItems(w)[0].paragraphs, [{ align: 'left', runs: [{ text: 'Store opens at 7' }] }]);
+});
+
 test('move with the mouse and the arrows; snapping to the middle; undo and redo', async (t) => {
   if (!browser) { t.skip(why); return; }
   const w = worker();
