@@ -569,6 +569,14 @@ export function slideTitle(slide, deckTitle, n) {
     }
   }
   if (best) return best.slice(0, 60);
+  // No words: what the slide shows (its verse, a video, a countdown, the clock).
+  const items = (slide && slide.items) || [];
+  const verse = items.find((i) => i.kind === 'scripture' && i.label);
+  if (verse) return String(verse.label).slice(0, 60);
+  const cd = items.find((i) => i.kind === 'countdown');
+  if (cd) return `${cd.title ? `${String(cd.title).trim()} ` : 'Countdown '}${Math.floor(cd.seconds / 60)}:${String(cd.seconds % 60).padStart(2, '0')}`.slice(0, 60);
+  if (items.some((i) => i.kind === 'video')) return `${deckTitle || 'Slides'} · video`.slice(0, 60);
+  if (items.some((i) => i.kind === 'clock')) return `${deckTitle || 'Slides'} · the clock`.slice(0, 60);
   return `${deckTitle || 'Slides'} · slide ${n}`.slice(0, 60);
 }
 

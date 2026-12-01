@@ -173,6 +173,12 @@ test('present a deck: a section of its visible slides at the end, or in place of
   assert.equal(slideTitle({ items: [t(44, 'Store night'), t(150, 'Welcome,   families!'), t(56, 'We are glad')] }, 'D', 1), 'Welcome, families!');
   assert.equal(slideTitle({ items: [t(60, 'First'), t(60, 'Second')] }, 'D', 1), 'First');
   assert.equal(slideTitle({ items: [t(40, 'Small'), { kind: 'text', size: 40, paragraphs: [{ runs: [{ text: 'Big run', size: 90 }] }] }] }, 'D', 1), 'Big run');
+  // A slide with no words is called by what it shows (not "D · slide 4" for a verse).
+  assert.equal(slideTitle({ items: [{ kind: 'scripture', label: 'John 3:16 (KJV)' }] }, 'D', 4), 'John 3:16 (KJV)');
+  assert.equal(slideTitle({ items: [{ kind: 'countdown', seconds: 300, title: 'Starting in' }] }, 'D', 5), 'Starting in 5:00');
+  assert.equal(slideTitle({ items: [{ kind: 'countdown', seconds: 90 }] }, 'D', 5), 'Countdown 1:30');
+  assert.equal(slideTitle({ items: [{ kind: 'video', asset: 'a1234567890' }] }, 'Store Night', 3), 'Store Night · video');
+  assert.equal(slideTitle({ items: [{ kind: 'clock' }] }, 'Store Night', 6), 'Store Night · the clock');
 });
 
 test('today\'s line-up reads as one section titled Plan, Next in order', () => {
