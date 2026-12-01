@@ -343,7 +343,7 @@
   .stagecol { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   .stage { display: grid; justify-items: center; }
   .stage .monitor { width: min(100%, calc((100vh - var(--below, 280px)) * 16 / 9)); }
-  #tv[data-ctx="video"] { --below: 340px; }
+  #tv[data-ctx="video"] { --below: 380px; }
   #tv[data-ctx="slides"] { --below: 360px; }
   #tv[data-ctx="pages"] { --below: 320px; }
   #tv[data-shot="false"][data-ctx="slides"] { --below: 280px; }
@@ -394,7 +394,10 @@
   .quietline .tv-sub { margin: 0; color: inherit; }
   .quietline .tv-sub::before { content: '· '; }
   #desk-notes-text { white-space: pre-line; max-height: 72px; overflow: auto; }
-  .stagecol > #press-note { margin: 0 8px; }
+  /* What a press said: one quiet line too (a refusal in red), never a bar that pushes the page. */
+  .stagecol > #press-note { margin: -8px 8px 0; padding: 0; border: 0; background: none; gap: 8px; font-size: 13px; line-height: 20px; color: var(--text-2); }
+  .stagecol > #press-note::before { width: 16px; height: 16px; margin-top: 2px; }
+  .stagecol > #press-note.bad { background: none; color: var(--bad-ic); }
 
   /* Coming up: a plain numbered list in a card; Edit for the rest. */
   .rail { position: sticky; top: 16px; min-width: 0; }

@@ -1656,9 +1656,11 @@ export function openEditor(o) {
     // Beside the box, on the side with room (in the slide's own pixels on screen).
     const a = L.aabb(one);
     const fw = floaty.offsetWidth || 240;
+    // Off the slide when there is room beside it (the mock-up's place), else beside the box.
+    const outside = STAGE_W * scale + 20;
     const right = (a.x + a.w) * scale + 20;
-    const room = stagebox.offsetLeft + right + fw < sheet.offsetWidth - 8;
-    floaty.style.left = `${room ? right : Math.max(8 - stagebox.offsetLeft, a.x * scale - fw - 20)}px`;
+    const fits = (x) => stagebox.offsetLeft + x + fw < sheet.offsetWidth - 8;
+    floaty.style.left = `${fits(outside) ? outside : fits(right) ? right : Math.max(8 - stagebox.offsetLeft, a.x * scale - fw - 20)}px`;
     floaty.style.top = `${Math.max(0, Math.min(STAGE_H * scale - floaty.offsetHeight, a.y * scale + (a.h * scale) / 2 - 48))}px`;
   }
 

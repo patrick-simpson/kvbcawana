@@ -952,7 +952,7 @@ test('the desk page: every control the presenter has but the screen share, in th
   // it; the picture gives its height up to what is under it, so the buttons stay in view.
   assert.match(deskPage, /\.cols \{ display: grid; grid-template-columns: minmax\(0, 1fr\) clamp\(340px, 25\.5vw, 488px\);/);
   assert.match(deskPage, /\.stage \.monitor \{ width: min\(100%, calc\(\(100vh - var\(--below, 280px\)\) \* 16 \/ 9\)\); \}/);
-  assert.match(deskPage, /#tv\[data-ctx="video"\] \{ --below: 340px; \}/);
+  assert.match(deskPage, /#tv\[data-ctx="video"\] \{ --below: 380px; \}/);
   assert.match(deskPage, /@media \(max-width: 1500px\) \{/);
   assert.match(read('cast', 'desk', 'desk.js'), /\$\('tv'\)\.dataset\.up = String\(Boolean\(online && shown\)\);/);
   assert.match(deskPage, /<script type="module" src="desk\.js"><\/script>/);
