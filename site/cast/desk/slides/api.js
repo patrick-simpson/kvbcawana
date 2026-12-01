@@ -134,8 +134,8 @@ export function uploadWords(r, what = 'picture') {
   const why = r && r.reason;
   if (!r || r.status === 0 || why === 'network') return `The ${what} did not send (the internet?). Try again.`;
   if (why === 'cancelled') return '';
-  if (r.status === 413 || why === 'too-big') return what === 'video' ? 'That video is too big: up to 200 MB.' : 'That picture is too big: up to 15 MB.';
-  if (why === 'full' || why === 'storage') return 'Slides storage is full. Delete a slideshow you no longer need, then try again.';
+  if (why === 'too-big' || (r.status === 413 && why !== 'storage-full')) return what === 'video' ? 'That video is too big: up to 200 MB.' : 'That picture is too big: up to 15 MB.';
+  if (why === 'storage-full' || why === 'full') return 'Slides storage is full. Delete a slideshow you no longer need, then try again.';
   if (why === 'type') return what === 'video' ? 'That is not a video this can play (MP4, WebM or MOV).' : 'That is not a picture this can show (JPEG, PNG, WebP or GIF).';
   if (r.status === 429) return 'Too many uploads just now. Wait a minute, then try again.';
   return `The ${what} could not be added. Try again.`;

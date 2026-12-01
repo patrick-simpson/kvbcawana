@@ -151,7 +151,7 @@ export async function importPowerPoint(o) {
         up = await o.api.upload(blob, { name: `${deck.title} ${i + 1}.png`.slice(0, 80), type: 'image/png', signal: ctl.signal, onProgress: (f) => setPct(55 + 40 * ((i + f) / n)) });
       }
       if (cancelled) return;
-      if (!up || !up.ok) { failed('send', up && (up.status === 413 || up.reason === 'full') ? 'Slides storage is full. Delete a slideshow you no longer need, then try again.' : 'The slides’ pictures could not be sent (the internet?). Try again.'); return; }
+      if (!up || !up.ok) { failed('send', up && (up.status === 413 || up.reason === 'storage-full') ? 'Slides storage is full. Delete a slideshow you no longer need, then try again.' : 'The slides’ pictures could not be sent (the internet?). Try again.'); return; }
       slide.background.asset = up.id;
       slide.background.fit = slide.background.fit || 'cover';
     }

@@ -286,7 +286,7 @@ export function openEditor(o) {
       saveTimer = setTimeout(() => save(), backoff);
       return false;
     }
-    if (r.status === 413) { setState('bad', 'Slides storage is full, so this was not saved.'); return false; }
+    if (r.status === 413) { setState('bad', r.body && r.body.reason === 'deck-too-big' ? 'Too big to save. Take out some slides or words, or split it in two.' : 'Slides storage is full, so this was not saved. Delete a slideshow you no longer need.'); return false; }
     if (r.status === 404) { setState('bad', 'This slideshow was deleted on another screen.'); return false; }
     setState('bad', r.status === 0 ? 'Not saved (the internet?). It tries again by itself.' : r.status === 401 ? 'Not saved: this computer is not signed in.' : 'Not saved. It tries again by itself.');
     if (r.status !== 401) saveTimer = setTimeout(() => save(), 10000);
@@ -421,19 +421,34 @@ export function openEditor(o) {
     if (Number.isFinite(wait)) liveTimer = setTimeout(tickLive, Math.max(500, wait));
   }
 
-  /** Put the stage, the notes and the bar where they go for the window and the zoom. */
+  /**
+   * Put the stage, the notes and the bar where they go for the window and the zoom. Fitted:
+   * the slide, its notes and the bar sit together in the middle of the column (no scrolling);
+   * zoomed: the slide scrolls in the space above the notes.
+   */
   function layout() {
-    const vw = vp.clientWidth;
-    const vh = vp.clientHeight;
-    const fit = Math.max(0.05, Math.min((vw - 64) / STAGE_W, (vh - 48) / STAGE_H));
+    const cw = centre.clientWidth;
+    const ch = centre.clientHeight;
+    if (!cw || !ch) return;
+    const below = notes.offsetHeight + bar.offsetHeight + 20;
+    const fit = Math.max(0.05, Math.min((cw - 64) / STAGE_W, (ch - below - 48) / STAGE_H));
     scale = zoom === 'fit' ? fit : zoom;
     const sw = STAGE_W * scale;
     const sh = STAGE_H * scale;
-    const W = Math.max(vw, sw + 64);
-    const H = Math.max(vh, sh + 48);
+    let W;
+    let H;
+    if (zoom === 'fit') {
+      Object.assign(vp.style, { flex: 'none', height: `${Math.round(sh + 48)}px`, overflow: 'hidden' });
+      W = cw;
+      H = Math.round(sh + 48);
+    } else {
+      Object.assign(vp.style, { flex: '1 1 0', height: '', overflow: 'auto' });
+      W = Math.max(vp.clientWidth, sw + 64);
+      H = Math.max(vp.clientHeight, sh + 48);
+    }
     Object.assign(sheet.style, { width: `${W}px`, height: `${H}px` });
-    Object.assign(stagebox.style, { left: `${(W - sw) / 2}px`, top: `${zoom === 'fit' ? Math.max(24, (H - sh) / 2) : (H - sh) / 2}px`, width: `${sw}px`, height: `${sh}px` });
-    const colW = `${Math.min(sw, vw - 64)}px`;
+    Object.assign(stagebox.style, { left: `${(W - sw) / 2}px`, top: `${zoom === 'fit' ? 24 : (H - sh) / 2}px`, width: `${sw}px`, height: `${sh}px` });
+    const colW = `${Math.min(sw, cw - 64)}px`;
     notes.style.width = colW;
     bar.style.width = colW;
     fitStage(stage, { width: sw, height: sh });
@@ -545,7 +560,7 @@ export function openEditor(o) {
     let to = i;
     const line = h('div.sl-drop');
     const target = e.currentTarget;
-    target.setPointerCapture(e.pointerId);
+    try { target.setPointerCapture(e.pointerId); } catch { /* a pointer the page did not see go down */ }
     const move = (ev) => {
       if (!dragging && Math.abs(ev.clientY - sy) < 5) return;
       if (!dragging) { dragging = true; li.classList.add('dragging'); tl.append(line); }
@@ -639,7 +654,9 @@ export function openEditor(o) {
   }
 
   function layoutPicker(anchor, after = cur) {
-    closeMenus();
+    const fromMenu = anchor instanceof Element && Boolean(anchor.closest('.sl-menu'));
+    if (fromMenu) for (const x of document.querySelectorAll('.sl-lp')) x.remove();
+    else closeMenus();
     const lp = h('div.sl-lp.sl-root', { role: 'dialog', 'aria-label': 'New slide with a layout' },
       h('h3', { text: 'New slide with a layout' }),
       h('p.sl-small', { text: 'In the church’s look. Everything on it can be changed.' }));
@@ -654,7 +671,7 @@ export function openEditor(o) {
     if (anchor instanceof Element && anchor.closest('.sl-menu')) lp.classList.add('side');
     place(lp, anchor);
     lp.querySelector('button').focus({ preventScroll: true });
-    const away = (e) => { if (!lp.contains(e.target) && e.target !== anchor && !anchor.contains?.(e.target)) done(); };
+    const away = (e) => { if (!lp.contains(e.target) && e.target !== anchor && !anchor.contains?.(e.target) && !(fromMenu && e.target.closest && e.target.closest('.sl-menu'))) done(); };
     const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } };
     setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
     document.addEventListener('keydown', key, true);
@@ -1583,8 +1600,8 @@ export function openEditor(o) {
 
   /* ── Start ── */
 
-  const watcher = new ResizeObserver(() => layout());
-  watcher.observe(vp);
+  const watcher = new ResizeObserver(() => requestAnimationFrame(() => { if (!closed) layout(); }));
+  watcher.observe(centre);
   history.reset(snap());
   drawSaved();
   drawRail();

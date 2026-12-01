@@ -534,8 +534,10 @@ test('Present hands the deck to the plan when the desk has castDesk.presentDeck'
 test('the Slides list: cards with covers, search, duplicate and delete (asked first)', async (t) => {
   if (!browser) { t.skip(why); return; }
   const w = worker();
-  const a = w.add('Store Night', [layoutSlide('title', () => 0.2)]);
-  w.add('Parent night', [layoutSlide('title-text', () => 0.4)]);
+  let seed = 1;
+  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const a = w.add('Store Night', [layoutSlide('title', random)]);
+  w.add('Parent night', [layoutSlide('title-text', random)]);
   const { page } = await desk(t, { w, viewport: { width: 1920, height: 1080 } });
   await page.click('#place-slides');
   await page.waitForSelector('.sl-deck .sl-thumb .cs-stage');

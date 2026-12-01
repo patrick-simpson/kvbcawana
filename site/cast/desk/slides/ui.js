@@ -221,7 +221,6 @@ export const PALETTE = [
   { value: '#eee3d7', words: 'Sand' },
   { value: '#8d7c69', words: 'Brown' },
   { value: '#ffffff', words: 'White' },
-  { value: '#000000', words: 'Black' },
 ];
 
 /** Colour swatches (+ any colour). `onpick(hex|null, done)`; `none` adds a "no colour" swatch. */
