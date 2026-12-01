@@ -103,12 +103,13 @@ function indexLine(deck, bytes) {
 
 export class Slides {
   /**
-   * @param {{ storage: any, now: () => number, ring: (payload: Record<string, unknown>) => void }} deps
+   * @param {{ storage: any, now: () => number, ring: (payload: Record<string, unknown>) => void, onDeleted?: (id: string) => Promise<void> }} deps  onDeleted: a deck is gone (the Cast plan drops its slides)
    */
-  constructor({ storage, now, ring }) {
+  constructor({ storage, now, ring, onDeleted }) {
     this.storage = storage;
     this.now = now;
     this.ring = ring;
+    this.onDeleted = onDeleted || null;
     this.index = new Doc(storage, INDEX_KEY, freshIndex);
     /** Every change runs one at a time (a rev check and its write are never interleaved). @type {Promise<any>} */
     this.chain = Promise.resolve();
@@ -373,6 +374,10 @@ export class Slides {
       if (at >= 0) ix.decks.splice(at, 1);
       ix.bytes = Math.max(0, ix.bytes - oldBytes - freed);
       await this.saveIndex();
+      // Its slides leave the Cast plan (Next never walks through slides that are gone).
+      if (this.onDeleted) {
+        try { await this.onDeleted(id); } catch { /* the plan keeps them: a slide that is gone shows the house slide */ }
+      }
       // A TV with one of its slides up shows the house slide.
       this.ring({ what: 'cast', deck: id, rev: 0, deleted: true });
       return json({ ok: true });

@@ -347,6 +347,8 @@ export class SyncCore {
       storage: this.storage,
       now: this.now,
       ring: (payload) => { this.broadcast(frameText(DOORBELL_EVENT, payload)); },
+      // A deleted deck's slides leave the Cast plan.
+      onDeleted: (id) => this.cast.planWithoutDeck(id),
     });
     mountSlides(this.registry, this, presenterGuard(this));   // /v1/cast/desk/slides*, /v1/cast/screen/slides/*, /v1/cast/slides/*
     // The screen share's relay (turn.js, routes.md 10.18): STUN always, Cloudflare TURN

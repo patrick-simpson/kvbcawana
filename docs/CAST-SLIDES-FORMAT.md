@@ -79,7 +79,7 @@ never a presenter token (owner: "Lobby computer only").
 - `GET    /v1/cast/desk/slides/:id` -> `{ deck }`
 - `PUT    /v1/cast/desk/slides/:id {baseRev, deck}` -> `{ deck }` (rev + 1) | 409 `stale` with the
   current deck
-- `DELETE /v1/cast/desk/slides/:id`
+- `DELETE /v1/cast/desk/slides/:id` (its slides leave the plan too: a section of only them goes)
 - `POST   /v1/cast/desk/slides/assets {type, bytes, name}` -> `{ id, parts, partBytes }`
 - `PUT    /v1/cast/desk/slides/assets/:id/:n` (one part, in order)
 - `POST   /v1/cast/desk/slides/assets/:id/done` -> `{ asset: {id, type, bytes} }`

@@ -592,6 +592,28 @@ export class Cast {
   }
 
   /**
+   * A deck was deleted (slides.js remove): its slides leave the plan, and a section that held
+   * only them goes too (an empty plan keeps its one empty section), so Next never walks
+   * through slides that are gone. `on` stays only when its entry does; nothing changed = no save.
+   * @param {string} deckId
+   */
+  async planWithoutDeck(deckId) {
+    await this.plan.load();
+    // From here to the assignment: no await.
+    const doc = this.plan.data;
+    const ofDeck = (/** @type {any} */ e) => e.item.kind === 'slide' && e.item.deck === deckId;
+    let sections = doc.sections
+      .filter((/** @type {any} */ s) => !(s.entries.length && s.entries.every(ofDeck)))
+      .map((/** @type {any} */ s) => ({ ...s, entries: s.entries.filter((/** @type {any} */ e) => !ofDeck(e)) }));
+    if (!sections.length) sections = sanitizePlan(null).sections; // an empty plan's one section
+    if (planEntries({ sections }).length === planEntries(doc).length && sections.length === doc.sections.length) return;
+    const kept = new Set(planEntries({ sections }).map((e) => e.id));
+    const on = doc.on && kept.has(doc.on) ? doc.on : null;
+    this.plan.data = { rev: doc.rev + 1, savedAt: new Date(this.now()).toISOString(), sections, on, button: on ? doc.button : null };
+    await this.plan.save();
+  }
+
+  /**
    * GET /v1/cast/state (the presenter): the engine's state plus the plan, so the page's 2 s
    * read carries it (no request of its own). `lineup` = the plan as one flat list, for a
    * phone page from before 12.0 (one release).

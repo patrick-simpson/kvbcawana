@@ -360,6 +360,29 @@ describe('Cast slides: who may do what', () => {
     expect((await s.raw('GET', `/v1/cast/desk/slides/assets/${asset}`)).status).toBe(200);
   });
 
+  it('a deleted deck\'s slides leave the plan (its own section goes; a mixed section keeps the rest)', async () => {
+    const s = await setup();
+    const a = (await s.call('POST', '/v1/cast/desk/slides', { title: 'Gone' })).body.deck;
+    const b = (await s.call('POST', '/v1/cast/desk/slides', { title: 'Kept' })).body.deck;
+    const e = (n, deck, sl) => ({ id: `bplanent${String(n).padStart(4, '0')}`, item: { id: `bplanent${String(n).padStart(4, '0')}`, kind: 'slide', deck: deck.id, slide: sl, title: `Slide ${n}` } });
+    const sections = [
+      { id: 'bsectiongone1', title: 'Gone', entries: [e(1, a, a.slides[0].id), e(2, a, a.slides[0].id)] },
+      { id: 'bsectionmix01', title: 'Mixed', entries: [e(3, b, b.slides[0].id), e(4, a, a.slides[0].id), { id: 'bplanent0005', item: { id: 'bplanent0005', kind: 'text', text: 'Hello' } }] },
+    ];
+    const put = await s.call('PUT', '/v1/cast/desk/plan', { baseRev: 0, sections });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    expect((await s.call('POST', '/v1/cast/desk/plan/show', { id: 'bplanent0004' })).status).toBe(200);
+    expect((await s.call('DELETE', `/v1/cast/desk/slides/${a.id}`)).status).toBe(200);
+    const { plan } = (await s.call('GET', '/v1/cast/desk/state')).body;
+    expect(plan.sections.map((x) => [x.id, x.entries.map((y) => y.id)])).toEqual([['bsectionmix01', ['bplanent0003', 'bplanent0005']]]);
+    expect(plan.on).toBe(null);
+    // The last deck's own (only) section: the plan keeps one empty section.
+    expect((await s.call('DELETE', `/v1/cast/desk/slides/${b.id}`)).status).toBe(200);
+    const after = (await s.call('GET', '/v1/cast/desk/state')).body.plan;
+    expect(after.sections.length).toBe(1);
+    expect(after.sections[0].entries.map((y) => y.id)).toEqual(['bplanent0005']);
+  });
+
   it('a slide item goes up on Cast and is refused by the Sparks remote', async () => {
     const s = await setup();
     const item = { id: 'bslide00001', kind: 'slide', deck: 'dabcdefghij12', slide: 'sabcdefghij34', title: 'Welcome' };
