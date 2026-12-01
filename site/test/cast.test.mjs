@@ -152,10 +152,14 @@ test('Black: one button on the phone and the desk, pure black on the TV, and the
   assert.deepEqual(tvWords({ stage: up, now: null, screenOnline: true }, { short: true }), { main: 'The TV is black.', sub: 'Underneath: slides, Sunday.', online: true });
   assert.equal(tvWords({ stage: up, now: null, screenOnline: false }).sub, 'Waiting for the TV to pick it up.');
   // The button: on both pages, beside Take it down; its words and pressed state follow the stage.
+  // The visitor's phone (owner 2026-12-01): in its small menu, worded "Make the TV dark".
   const deskPage = read('cast', 'desk', 'index.html');
-  assert.match(page, /id="btn-down" hidden>Take it down<\/button>\s*<button class="quiet" type="button" id="btn-black" aria-pressed="false">Black<\/button>/);
-  assert.match(deskPage, /id="btn-black" aria-pressed="false">Black<\/button>\s*<button class="quiet mi" type="button" id="btn-down" hidden>/);
-  assert.match(controls, /setText\(\$\('btn-black'\), black \? 'Show again' : 'Black'\);/);
+  assert.match(page, /<div class="phone-menu" id="phone-menu" hidden>\s*<button class="mitem" type="button" id="btn-black" aria-pressed="false">Make the TV dark<\/button>\s*<button class="mitem" type="button" id="btn-down" hidden>/);
+  assert.match(appOwn, /blackWords: \['Make the TV dark', 'Show the TV again'\],/);
+  // The desk: big under the picture, Take it down small beside it (owner 2026-12-01).
+  assert.match(deskPage, /<div class="blackcol">\s*<button class="quiet big mi" type="button" title="Black \(B\)" id="btn-black" aria-pressed="false">Black<\/button>\s*<button class="quiet mi" type="button" id="btn-down"[^>]*hidden>Take it down<\/button>/);
+  assert.match(controls, /const BLACK_WORDS = conn\.blackWords \|\| \['Black', 'Show again'\];/);
+  assert.match(controls, /setText\(\$\('btn-black'\), black \? BLACK_WORDS\[1\] : BLACK_WORDS\[0\]\);/);
   assert.match(controls, /press\('black', \{ on \}, on \? 'The TV is black' : 'Showing again'\);/);
   assert.ok(R.sanitizeClassroomPress('black', { on: true }), 'the press the button sends is one the shared rules take');
   // The TV: a layer of pure black over everything, no words; a playing video is paused.
@@ -320,8 +324,9 @@ test('the TV and the share step say a laptop joins KVBC_Guest first', () => {
 test('Disconnect frees the room; Display code also puts the TV back to its code', () => {
   assert.match(app, /'\/v1\/cast\/leave', \{ method: 'POST', body: takeDown \? \{ takeDown: true \} : \{\} \}/);
   // Owner 2026-11-29 (the interface review): renamed from "Display code" (it clears the TV), and a second tap.
-  assert.match(page, /id="btn-code">Finish and show the code</);
-  assert.match(app, /twoTaps\(\$\('btn-code'\), 'Tap again to clear', \(\) => leave\(true\)\);/);
+  // Owner 2026-12-01 (the visitor first): it is the page's "Done", asked once.
+  assert.match(page, /id="btn-code">Done</);
+  assert.match(app, /twoTaps\(\$\('btn-code'\), 'Tap again to finish', \(\) => leave\(true\)\);/);
   // Disconnect asks again only while something is up (it would end a live screen share).
   assert.match(app, /twoTaps\(\$\('leave'\), 'Tap again to disconnect', \(\) => leave\(false\), somethingUp\);/);
   assert.match(app, /const CONFIRM_MS = 4000;/);
@@ -344,7 +349,7 @@ test('pass the remote: a one-time code and its QR, taken on the join screen; the
   assert.match(passWords(t - 5, t).words, /ran out/);
   assert.equal(R.CAST_PASS_TTL_MS, 2 * 60 * 1000);
   // The phone page: the button, the card with the code and its QR, a local countdown only.
-  assert.match(page, /id="btn-pass"[^>]*>Pass the remote</);
+  assert.match(page, /id="btn-pass"[^>]*>Pass the remote to someone else</);
   assert.match(page, /id="pass-card" hidden/);
   assert.match(page, /id="pass-qr"/);
   assert.match(appOwn, /'\/v1\/cast\/pass', \{ method: 'POST', body: \{\} \}/);
@@ -434,10 +439,12 @@ test('the house slide: the white church logo alone on black, one optional line f
   assert.match(screen, /const \{ line \} = R\.sanitizeHouse\(house\);/);
   assert.ok(!/\/v1\/cast\/desk\/house|\/house'/.test(screen), 'the TV never asks for the house slide by itself');
   assert.ok(!/innerHTML/.test(screen + controls + appOwn));
-  // The desk: the one place it is set. A nav item, a field of 60, saved through the desk route.
+  // The desk: the one place it is set. More, House slide (with Show now beside it), a field of
+  // 60, saved through the desk route.
   const deskPage = read('cast', 'desk', 'index.html');
   const desk = read('cast', 'desk', 'desk.js');
-  assert.match(deskPage, /aria-controls="p-house" title="House slide"/);
+  assert.match(deskPage, /id="more-house"[\s\S]*?<b>House slide<\/b><small>When nothing else is on<\/small>[\s\S]*?id="house-show"[^>]*>Show now</);
+  assert.match(desk, /\$\('more-house'\)\.addEventListener\('click', \(\) => openSetting\('p-house', 'House slide'\)\);/);
   assert.match(deskPage, /<label for="house-line">House slide line<\/label>/);
   assert.match(deskPage, /<input type="text" id="house-line" maxlength="60"/);
   assert.equal(R.CAST_HOUSE_LINE_MAX, 60);
@@ -912,7 +919,7 @@ test('the desk page: every control the presenter has but the screen share, in th
   assert.ok(!/id="btn-share"|getDisplayMedia/.test(deskPage), 'no screen share: it is the TV\'s own computer');
   assert.match(deskPage, /data-slide="now"/);
   assert.match(deskPage, /data-slide-strip/);
-  assert.match(deskPage, /<nav aria-label="What to show">/);
+  assert.match(deskPage, /<ul class="choices tiles" aria-label="What to show">/);
   // Fluent 2 / Windows 11: the system font, the neutral page, the accent, 32 px controls,
   // 14 px text, focus rings, high contrast, dark mode. Not the church's kit, not Awana's.
   assert.match(deskPage, /"Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui/);
@@ -935,60 +942,83 @@ test('the desk page: every control the presenter has but the screen share, in th
   assert.match(deskPage, /@media \(prefers-color-scheme: dark\)/);
   assert.ok(!/church\.css|Jost|Almarai|kvbc-logo|shared\/brand|Paytone|Londrina|fonts\.googleapis|@font-face/.test(deskPage));
   assert.match(deskPage, /<meta name="robots" content="noindex, nofollow">/);
-  // Windows 11 pieces: the nav pane with its gliding accent pill, InfoBars, the miniature's placeholder.
-  for (const id of ['nav-pill', 'tv-mini', 'tv-shot', 'tv-ph', 'tv-live', 'tv-progress', 'btn-copy', 'presence']) assert.match(deskPage, new RegExp(`id="${id}"`), id);
-  assert.match(deskPage, /\.pill \{ transition: transform 167ms cubic-bezier\(0, 0, 0, 1\); \}/);
+  // Windows 11 pieces: ContentDialogs, a menu flyout, InfoBars, the miniature's placeholder.
+  for (const id of ['add-dlg', 'conn-dlg', 'set-dlg', 'keys-tip', 'more-menu', 'tv-mini', 'tv-shot', 'tv-ph', 'tv-live', 'tv-progress', 'btn-copy', 'presence']) assert.match(deskPage, new RegExp(`id="${id}"`), id);
+  assert.match(deskPage, /@keyframes pop \{ from \{ opacity: 0; transform: translate\(-50%, -50%\) scale\(1\.05\); \}/);
   assert.match(deskPage, /@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*@keyframes ring/);
   assert.match(deskPage, /#tv-mini\[data-kind="code"\] \.g-code/, 'a placeholder glyph per kind of thing on the TV');
   assert.match(deskPage, /@media \(max-width: 1100px\)/);
-  // The layout (owner 2026-11-29): the TV's live picture is the wide centre, the rail beside it; a
-  // short window gives the picture's height up first, so its controls stay in view.
-  assert.match(deskPage, /\.cols \{ display: grid; grid-template-columns: minmax\(0, 1fr\) clamp\(320px, 22vw, 400px\);/);
-  assert.match(deskPage, /\.stage \.monitor \{ width: min\(100%, calc\(\(100vh - var\(--below, 340px\)\) \* 16 \/ 9\)\); \}/);
-  assert.match(deskPage, /@media \(min-width: 1101px\) and \(max-height: 820px\) \{/);
+  // The layout (owner 2026-12-01, super simple): the TV's live picture big, "Coming up" beside
+  // it; the picture gives its height up to what is under it, so the buttons stay in view.
+  assert.match(deskPage, /\.cols \{ display: grid; grid-template-columns: minmax\(0, 1fr\) clamp\(340px, 25\.5vw, 488px\);/);
+  assert.match(deskPage, /\.stage \.monitor \{ width: min\(100%, calc\(\(100vh - var\(--below, 280px\)\) \* 16 \/ 9\)\); \}/);
+  assert.match(deskPage, /#tv\[data-ctx="video"\] \{ --below: 340px; \}/);
+  assert.match(deskPage, /@media \(max-width: 1500px\) \{/);
   assert.match(read('cast', 'desk', 'desk.js'), /\$\('tv'\)\.dataset\.up = String\(Boolean\(online && shown\)\);/);
   assert.match(deskPage, /<script type="module" src="desk\.js"><\/script>/);
   assert.ok(!/<script>/.test(deskPage), 'no inline script (the policy allows none it does not fingerprint)');
 });
 
-// Owner 2026-11-29: "I want the new layout" (mock-ups emailed that day).
-test('the desk\'s layout: commands above the TV, the plan and presenter on a rail, sources in a drawer', () => {
+// Owner 2026-12-01: "All of this feels over complicated. Is there a way we can make it super
+// simple, but if someone wanted to explore and go into the weeds they could" (the approved
+// mock-ups cast-mockups/v12-simple/shots; "Yeah let's do it").
+test('the desk, super simple: one screen; Add, Connect a phone and More hold the rest', () => {
   const deskPage = read('cast', 'desk', 'index.html');
   const desk = read('cast', 'desk', 'desk.js');
-  // Five sources, then the two settings; the shortcuts button under them.
-  const nav = [...deskPage.matchAll(/class="choice" type="button" aria-expanded="false" aria-controls="(p-[a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(nav, ['p-video', 'p-pdf', 'p-pics', 'p-words', 'p-timers', 'p-house', 'p-monitors']);
-  // Each grouped source's kinds are tabs, and every old panel id is still there for controls.js.
-  for (const [group, tabs] of [['p-video', ['p-yt', 'p-fb', 'p-clip']], ['p-words', ['p-text', 'p-sc']], ['p-timers', ['p-timer', 'p-clock']]]) {
+  // No navigation pane, no drawer, no keycaps on the buttons, no key hints line.
+  assert.doesNotMatch(deskPage, /class="pane"|id="drawer"|id="nav-pill"|id="key-hint"|\[data-key\]::after/);
+  assert.doesNotMatch(desk, /KEY_HINTS|placePill/);
+  // The title bar: Connect a phone and More; the button says "Phone connected" with a dot once one is.
+  assert.match(deskPage, /id="btn-connect" aria-haspopup="dialog" aria-controls="conn-dlg" data-on="false">[\s\S]*?<span id="connect-words">Connect a phone<\/span><\/button>/);
+  assert.match(desk, /setText\(\$\('connect-words'\), here \? 'Phone connected' : 'Connect a phone'\);/);
+  assert.match(deskPage, /#btn-connect\[data-on="true"\] \.pdot \{ display: block; \}/);
+  // The three big buttons under the picture: Back, Next (with what is next), Black; Take it down small beside Black.
+  const cmds = deskPage.slice(deskPage.indexOf('<div class="cmds">'), deskPage.indexOf('<p class="quietline" id="desk-notes"'));
+  assert.deepEqual([...cmds.matchAll(/id="(cmd-back|cmd-next|btn-black|btn-down)"/g)].map((m) => m[1]), ['cmd-back', 'cmd-next', 'btn-black', 'btn-down']);
+  assert.match(cmds, /<b id="cmd-next-words">Next<\/b><small id="cmd-next-sub">/);
+  assert.match(deskPage, /\.cmds \{ display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 16px; \}/);
+  // Speaker notes: one quiet line, only while the slide up has some.
+  assert.match(deskPage, /<p class="quietline" id="desk-notes" hidden>/);
+  assert.match(desk, /return s && typeof s\.notes === 'string' \? s\.notes\.trim\(\) : '';/);
+  // Coming up: Edit (then Done) and Add; Add a section, the list's menu and the hint only in Edit.
+  assert.match(deskPage, /<h2 id="plan-h">Coming up<\/h2>/);
+  assert.match(deskPage, /id="plan-edit" aria-pressed="false">Edit<\/button>/);
+  assert.match(deskPage, /\.plan\[data-edit="false"\] #plan-more, \.plan\[data-edit="false"\] \.pl-count, \.plan\[data-edit="false"\] #plan-ehint, \.plan\[data-edit="false"\] #plan-add-section \{ display: none; \}/);
+  // Add: seven tiles (Slides, PowerPoint, Video, Verse, Picture, Countdown, Words), each its own form.
+  const tiles = [...deskPage.matchAll(/<button class="tile[^"]*" type="button"(?: id="tile-slides"| aria-expanded="false" aria-controls="(p-[a-z]+)")[^>]*>[\s\S]*?<b>([^<]+)<\/b>/g)].map((m) => [m[1] || '', m[2]]);
+  assert.deepEqual(tiles, [['', 'Slides'], ['p-pdf', 'PowerPoint'], ['p-video', 'Video'], ['p-sc', 'Verse'], ['p-pics', 'Picture'], ['p-timers', 'Countdown'], ['p-text', 'Words']]);
+  for (const [group, tabs] of [['p-video', ['p-yt', 'p-fb', 'p-clip']], ['p-timers', ['p-timer', 'p-clock']]]) {
     const g = deskPage.slice(deskPage.indexOf(`<section class="panel" id="${group}"`));
     for (const t of tabs) assert.match(g, new RegExp(`role="tab" id="tab-${t}" aria-controls="${t}"`), t);
   }
-  // The commands bar: Black, Take it down and Next, always in the same places, each with its key.
-  assert.match(deskPage, /data-key="B" title="Black \(B\)" id="btn-black"/);
-  assert.match(deskPage, /#btn-down::after \{ content: 'Del'; \}/);
-  assert.match(deskPage, /data-key="N" title="Next in the plan \(N\)" id="cmd-next" disabled/);
-  assert.match(deskPage, /\.cmds #btn-down\[hidden\] \{ display: inline-flex !important;/, 'Take it down keeps its place with nothing up');
-  // Show on TV, with Add to the plan in its menu (one data-plan each).
-  assert.equal((deskPage.match(/class="split"/g) || []).length, 10);
-  assert.equal((deskPage.match(/>Show on TV</g) || []).length, 9);
-  assert.doesNotMatch(deskPage, /Play on the TV|Show on the TV<|Start on the TV|Get it</);
-  // The presenter card: big while nobody is connected, one line once a phone is.
-  assert.match(desk, /\$\('conn'\)\.dataset\.presenter = String\(here\);/);
-  assert.match(deskPage, /\.conn\[data-presenter="true"\] \.conn-compact \{ display: block; \}/);
-  // The drawer closes itself once a new thing is on the TV (Pictures stays open: one after another).
-  assert.match(desk, /if \(seenShown !== null && shownId && shownId !== seenShown && !\$\('drawer'\)\.hidden && openPanel !== 'p-pics'\) closeDrawer\(\);/);
+  // One button: Add (to the end of the list), or with "Show it now" ticked, on the TV.
+  assert.match(deskPage, /<label class="tick"><input type="checkbox" id="add-now"> Show it now<\/label>/);
+  assert.match(deskPage, /<button class="primary" type="button" id="add-go">Add<\/button>/);
+  assert.match(desk, /addToEnd: true,/);
+  assert.match(desk, /pickResults: true,/);
+  // Enter in a form with "Show it now" off adds it too (never straight on the TV).
+  assert.match(desk, /if \(!kind \|\| showNow\(\)\) return;\n  e\.preventDefault\(\);\n  e\.stopPropagation\(\);\n  planButton\(kind\)\.click\(\);/);
+  // Add's box closes itself once its thing is on the TV or in the list (Picture stays open: one after another).
+  assert.match(desk, /if \(seenShown !== null && shownId && shownId !== seenShown && !\$\('add-dlg'\)\.hidden && openPanel !== 'p-pics'\) closeDrawer\(\);/);
+  assert.match(desk, /if \(!\$\('add-dlg'\)\.hidden && openPanel && !showNow\(\) && openPanel !== 'p-pics'\) closeDialogs\(\);/);
+  // More: Slideshows, House slide (Show now beside it), Monitors, Keyboard shortcuts.
+  const more = deskPage.slice(deskPage.indexOf('id="more-menu"'), deskPage.indexOf('<div class="smoke"'));
+  assert.deepEqual([...more.matchAll(/<b>([^<]+)<\/b>/g)].map((m) => m[1]), ['Slideshows', 'House slide', 'Monitors', 'Keyboard shortcuts']);
   // Keys (a clicker sends PageDown / PageUp / B or .): never while typing; Esc only closes things.
   assert.match(desk, /if \(t && \(t\.isContentEditable \|\| \/\^\(INPUT\|TEXTAREA\|SELECT\)\$\/\.test\(t\.tagName\)\)\) return;/);
   assert.match(desk, /e\.key === 'ArrowRight' \|\| e\.key === 'PageDown' \|\| space/);
   assert.match(desk, /e\.key === 'b' \|\| e\.key === 'B' \|\| e\.key === '\.'/);
   assert.match(desk, /!e\.repeat && e\.key === 'Delete'/);
   assert.match(desk, /if \(e\.key === 'Escape'\) \{\n    if \(closeMenus\(\) \|\| \(!\$\('keys-tip'\)\.hidden && toggleTip\(false\)\) \|\| closeDrawer\(\)\) e\.preventDefault\(\);\n    return;/);
+  // Ctrl+K opens Add (its tiles).
+  assert.match(desk, /\/\/ Ctrl\+K: Add \(its seven tiles\)\.\n  if \(\(e\.ctrlKey \|\| e\.metaKey\) && !e\.altKey && \(e\.key === 'k' \|\| e\.key === 'K'\)\) \{\n    e\.preventDefault\(\);\n    if \(\$\('add-dlg'\)\.hidden\) openAdd\(\);/);
   // On the last slide or page, forward carries on into the plan (owner 2026-11-29), only once Next is disabled.
   assert.match(desk, /if \(dir > 0 && btn\.disabled && !btn\.closest\('\[hidden\]'\)\) return hit\(\$\('plan-next'\)\);/);
   // The keys press the page's own buttons: no request of its own, nothing new in the shared controls.
-  const keys = desk.slice(desk.indexOf('function onKey(e)'), desk.indexOf('/** The commands bar'));
+  const keys = desk.slice(desk.indexOf('function onKey(e)'), desk.indexOf('/** The splits and menus'));
   assert.ok(!/request\(|fetch\(|press\(/.test(keys), 'the keys only click the page\'s buttons');
   assert.ok(!/setInterval/.test(desk));
+  assert.ok(!/innerHTML/.test(desk));
 });
 
 test('the desk: Mica when the app says so, and a live miniature of the TV that never breaks', () => {
@@ -1076,7 +1106,8 @@ test('Monitors (owner 2026-11-29, KVBC Awana 11.7.0): the desk picks the TV pict
 
   const deskPage = read('cast', 'desk', 'index.html');
   const desk = read('cast', 'desk', 'desk.js');
-  assert.match(deskPage, /aria-controls="p-monitors" title="Monitors"/);
+  assert.match(deskPage, /id="more-monitors"[\s\S]*?<b>Monitors<\/b><small>Which screen is the TV<\/small>/);
+  assert.match(desk, /if \(panelId === 'p-monitors'\) loadMonitors\(\);/);
   assert.match(deskPage, /<label for="mon-tv">TV picture<\/label><small>Where Cast shows things\. The lobby screen uses this monitor too\.<\/small>/);
   assert.match(deskPage, /<label for="mon-desk">Cast controls<\/label>/);
   assert.match(deskPage, /<button type="button" id="mon-identify">Identify<\/button>/);

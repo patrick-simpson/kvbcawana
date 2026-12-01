@@ -22,6 +22,13 @@
 //   (or types the code on this join screen: one field takes either) and takes the spot; this
 //   page's next read is 401 `passed`, and it says calmly "You passed the remote". The card's
 //   time left is counted HERE (a one-second redraw while it is open, never a request).
+// - Visitor first (owner 2026-12-01: "the casting function is not being used for Awana. It's
+//   being used by a visitor on a Sunday night who is giving a presentation to the church"):
+//   after joining, "What do you want to show?" as big tiles (a laptop: Share my screen first and
+//   biggest); once something is up, its preview with big Back and Next in words, "Show something
+//   else" and Done (= Finish: asked once, the TV back to the logo, this device let go); "Make the
+//   TV dark", Take it off the TV, Pass the remote and Disconnect in a small menu (⋯). Tonight's
+//   plan, when there is one, is a link under the tiles: shown and stepped only, never edited here.
 // worker/src/routes.md 10.18.
 
 import { TOKEN_KEY, TOKEN_RE, cleanCode, codeReady, formatCode, joinWords, codeFromHash, errorWords, passFromHash, passUrl, passWords } from './logic.js';
@@ -55,15 +62,19 @@ const ui = createControls({
   },
   live: () => Boolean(tokenStore.get()),
   refused: (words, body) => disconnected(words, body),
+  // A visitor's words (owner 2026-12-01): Black is "Make the TV dark", in the small menu.
+  blackWords: ['Make the TV dark', 'Show the TV again'],
+  onState: () => { drawView(); },
 });
 
 /* ── Step 1: the code ── */
 
 const JOIN_TITLE = 'Present on the TV';
-const JOIN_LEDE = 'Type the code shown on the TV.';
+const JOIN_LEDE = 'Type the 6 numbers shown on the TV, or scan its QR code with your phone’s camera.';
 
 function showJoin(note, bad, passed = false) {
   ui.stopPolling();
+  if ($('phone-menu')) { $('phone-menu').hidden = true; $('btn-menu').setAttribute('aria-expanded', 'false'); }
   closePass(false);
   // Passed on (Pass the remote): the same screen, said calmly; the code field is the way back in.
   $('join').dataset.passed = String(passed);
@@ -79,6 +90,9 @@ function showJoin(note, bad, passed = false) {
 }
 
 function showPresent() {
+  view = 'choose';
+  seenUp = null;
+  $('present').dataset.view = view;
   $('join').hidden = true;
   $('present').hidden = false;
   replay($('present'), 'm-enter');
@@ -207,17 +221,113 @@ function somethingUp() {
   return Boolean(s && s.stage && s.stage.show);
 }
 
+/* ── What the page shows (owner 2026-12-01, visitor first: "being used by a visitor on a Sunday
+   night who is giving a presentation to the church"): the tiles to choose from (choose); once
+   something is up, its preview with big Back and Next (up); or tonight's plan (plan). ── */
+
+let view = 'choose';
+let seenUp = null; // the stage button last seen ('' = nothing up; null before the first answer)
+
+/** The thing up (the stage's button), or null. */
+function upNow() {
+  const s = ui.state();
+  return s && s.stage && s.stage.show ? s.stage.show.button : null;
+}
+
+function setView(v) {
+  view = v;
+  drawView();
+  if (v === 'choose') { const h = $('choose-h'); if (h) h.scrollIntoView({ block: 'nearest' }); }
+}
+
+function drawView() {
+  const up = upNow();
+  const id = up ? up.id : '';
+  // Something new went up (from here, the plan or the lobby computer): its controls, at once.
+  // (The first answer too: a page opened again mid-talk goes straight back to its controls.)
+  if (id && id !== seenUp && view !== 'plan') {
+    view = 'up';
+    for (const b of document.querySelectorAll('#choose .choice[aria-expanded="true"]')) b.click();
+  }
+  if (!id && view === 'up') view = 'choose';
+  seenUp = id;
+  $('present').dataset.view = view;
+  $('btn-back-up').hidden = !(id && view === 'choose');
+  const s = ui.state();
+  const planned = Boolean(s && s.plan && s.plan.sections.some((x) => x.entries.length));
+  $('btn-plan').hidden = !planned;
+  drawSteer();
+}
+
+/** The big Back and Next: a slide of the slides, a page of a verse, else the plan's. */
+function steerTarget(dir) {
+  const up = upNow();
+  const kind = up ? up.kind : '';
+  if (kind === 'pdf') {
+    const b = $('ctl-pdf').querySelector(`.slide-buttons [data-step="${dir}"]`);
+    if (b && !b.disabled) return { el: b, words: dir > 0 ? 'Next slide' : 'Back' };
+  } else if (kind === 'scripture') {
+    const b = $(dir > 0 ? 'pages-next' : 'pages-back');
+    if (b && !b.disabled) return { el: b, words: dir > 0 ? 'Next page' : 'Back' };
+  }
+  const p = $(dir > 0 ? 'plan-next' : 'plan-prev');
+  if (p && !p.disabled && !p.closest('[hidden]')) return { el: p, words: dir > 0 ? `Next: ${$('plan-next-words').textContent}` : 'Back' };
+  return null;
+}
+
+function drawSteer() {
+  const next = steerTarget(1);
+  const back = steerTarget(-1);
+  const kind = upNow() ? upNow().kind : '';
+  const slides = kind === 'pdf' || kind === 'scripture';
+  $('steer').hidden = !next && !back && !slides;
+  $('steer-next').disabled = !next;
+  $('steer-back').disabled = !back;
+  const words = next ? next.words : slides ? 'The end' : 'Next';
+  if ($('steer-next-words').textContent !== words) $('steer-next-words').textContent = words;
+}
+
+function step(dir) {
+  const t = steerTarget(dir);
+  if (t) t.el.click();
+}
+
+/** The small menu (⋯): Make the TV dark, Take it off the TV, Pass the remote, Disconnect. */
+function toggleMenu(open) {
+  const show = typeof open === 'boolean' ? open : $('phone-menu').hidden;
+  $('phone-menu').hidden = !show;
+  $('btn-menu').setAttribute('aria-expanded', String(show));
+}
+
+function wireView() {
+  $('btn-menu').addEventListener('click', () => toggleMenu());
+  // A choice in the menu does its thing, and the menu goes (Pass the remote's card shows under it).
+  $('phone-menu').addEventListener('click', (e) => { if (e.target.closest('button') && e.target.id !== 'leave') setTimeout(() => toggleMenu(false), 0); });
+  document.addEventListener('pointerdown', (e) => { if (!$('phone-menu').hidden && !e.target.closest('#phone-menu, #btn-menu')) toggleMenu(false); });
+  $('steer-next').addEventListener('click', () => step(1));
+  $('steer-back').addEventListener('click', () => step(-1));
+  $('btn-else').addEventListener('click', () => setView('choose'));
+  $('btn-back-up').addEventListener('click', () => setView('up'));
+  $('btn-plan').addEventListener('click', () => setView('plan'));
+  $('plan-close').addEventListener('click', () => setView(upNow() ? 'up' : 'choose'));
+  // The preview and the plan change their buttons as they go: the big ones follow.
+  const watch = new MutationObserver(drawSteer);
+  for (const id of ['ctl-pdf', 'ctl-pages', 'plan-next-box', 'plan-prev']) watch.observe($(id), { attributes: true, subtree: true, childList: true, characterData: true, attributeFilter: ['disabled', 'hidden'] });
+}
+
 /* ── Start ── */
 
 function start() {
   $('join-form').addEventListener('submit', join);
   $('code').addEventListener('input', onCodeInput);
   twoTaps($('leave'), 'Tap again to disconnect', () => leave(false), somethingUp);
-  twoTaps($('btn-code'), 'Tap again to clear', () => leave(true));
+  // Done (owner 2026-12-01): asks once, then the TV goes back to the church logo and this device lets go.
+  twoTaps($('btn-code'), 'Tap again to finish', () => leave(true));
   $('btn-pass').addEventListener('click', () => { if ($('pass-card').hidden) makePass(); else closePass(true); });
   $('pass-again').addEventListener('click', makePass);
   $('pass-cancel').addEventListener('click', () => closePass(true));
   ui.wire();
+  wireView();
 
   // The TV's QR code: cast.kvbchurch.org/#code=123456 (a pass: #pass=123456, the same
   // field takes it). The code leaves the address bar at once.

@@ -342,86 +342,130 @@
     .sp-steps li[data-state="active"] .sp-ic { animation: sp-spin .9s linear infinite; }
     @keyframes sp-spin { to { transform: rotate(360deg); } }
   }
+
+  /* ── Visitor first (owner 2026-12-01: "being used by a visitor on a Sunday night who is giving a
+     presentation to the church"): big tiles to choose, then the preview with big Back and Next,
+     Show something else and Done; the rest in a small menu. #present[data-view] = choose | up | plan. ── */
+  #present[data-view="choose"] #up-box, #present[data-view="plan"] #up-box { display: none; }
+  #present[data-view="up"] #choose, #present[data-view="plan"] #choose { display: none; }
+  #present:not([data-view="plan"]) #plan { display: none; }
+  /* Nothing up and choosing: the TV line stays small at the top. */
+  .tv { margin: 12px 0 0; padding: 14px 0 16px; }
+  .nowbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .menu-btn { flex: none; display: grid; place-items: center; width: 48px; height: 48px; margin-right: -8px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--charcoal); }
+  .menu-btn svg { fill: currentColor; }
+  .menu-btn[aria-expanded="true"], .menu-btn:active { background: var(--sand); }
+  .phone-menu { display: grid; margin: 10px 0 4px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; overflow: hidden; }
+  .phone-menu .mitem { min-height: 56px; padding: 0 18px; border: 0; border-top: 1px solid var(--rule); background: transparent; color: var(--charcoal); font: 500 17px/1.2 var(--heading); text-align: left; }
+  .phone-menu .mitem:first-child { border-top: 0; }
+  .phone-menu .mitem:active { background: var(--sand); }
+  .phone-menu .mitem[aria-pressed="true"] { background: var(--charcoal); color: var(--cream); }
+  .phone-menu #leave { color: var(--muted); }
+  .up { margin-top: 6px; }
+  /* The preview's own Back / Next give way to the big ones (the same presses). */
+  .up .slide-buttons button, .up .pages-row { display: none; }
+  .up .slide-row { grid-template-columns: 1fr; }
+  .up .slide-next { display: none; }
+  .steer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 10px; margin-top: 16px; }
+  .steer button { min-height: 72px; font: 500 20px/1.15 var(--heading); padding: 8px 14px; }
+  .steer .primary { text-align: center; }
+  .steer #steer-next-words { overflow-wrap: anywhere; }
+  .up-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .up-acts .quiet { min-height: 56px; }
+  #btn-code { border-color: var(--muted); }
+  .ask { margin: 28px 0 18px; font: 500 clamp(26px, 7vw, 34px)/1.15 var(--heading); }
+  .back-to { display: inline-block; min-height: 44px; margin: -6px 0 12px; padding: 0; border: 0; background: none; color: var(--green); font: 500 17px/1.2 var(--heading); text-decoration: underline; text-underline-offset: 4px; }
+  /* The tiles: two across; Share my screen first and biggest; the small three in a row. */
+  #choose .choices { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; border: 0; }
+  #choose .choices > li { grid-column: span 3; border: 0; }
+  #choose .choices > li.tile-small { grid-column: span 2; }
+  #choose .choices > li.tile-big { grid-column: 1 / -1; }
+  #choose .choices > li.tile-small .choice { min-height: 64px; padding: 12px 14px; }
+  #choose .choices > li.tile-small .choice b { font-size: 17px; }
+  #choose .choice { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; height: 100%; min-height: 112px; padding: 18px 16px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; }
+  #choose .choice::after { display: none; }
+  #choose .choice b { font: 500 21px/1.2 var(--heading); }
+  #choose .choice span { font: 400 15px/1.35 var(--body); color: var(--muted); }
+  #choose .tile-big .choice { min-height: 136px; background: var(--green); border-color: var(--green); color: #fff; }
+  #choose .tile-big .choice span { color: rgba(255, 255, 255, .88); }
+  #choose .tile-big .choice b { font-size: 24px; }
+  /* A tile picked: its form takes the page; the tile becomes its heading, with the way back. */
+  #choose .choices:has(.choice[aria-expanded="true"]) > li:not(:has(.choice[aria-expanded="true"])) { display: none; }
+  #choose .choices:has(.choice[aria-expanded="true"]) ~ .planlink, #choose .choices:has(.choice[aria-expanded="true"]) ~ .no-share { display: none; }
+  #choose .choices > li:has(.choice[aria-expanded="true"]) { grid-column: 1 / -1; }
+  #choose .choices > li.tile-small .choice b { text-align: left; }
+  #choose .choice[aria-expanded="true"] { min-height: 0; padding: 4px 0 8px; border: 0; background: none; color: var(--charcoal); }
+  #choose .choice[aria-expanded="true"] b::before { content: '‹  '; color: var(--green); }
+  #choose .choice[aria-expanded="true"] span { display: none; }
+  #choose .choice[aria-expanded="true"] b { font-size: 26px; }
+  .no-share { margin: 14px 0 0; padding: 0; border: 0; }
+  .planlink { display: block; width: 100%; min-height: 52px; margin-top: 18px; border: 1px dashed var(--tan); border-radius: 8px; background: transparent; color: var(--charcoal); font: 500 17px/1.2 var(--heading); }
+  .more-way { margin-top: 22px; border-top: 1px solid var(--rule); padding-top: 14px; }
+  .more-way summary { min-height: 44px; display: flex; align-items: center; font: 500 16px/1.2 var(--heading); cursor: pointer; }
+  .sends { grid-template-columns: 1fr; }
+  /* Tonight's plan: the list, tapped to show; a big Next stays at the foot. */
+  #plan { padding-bottom: 96px; }
+  .pl-top .link { min-height: 44px; border: 0; background: none; color: var(--green); font: 500 16px/1 var(--heading); text-decoration: underline; text-underline-offset: 4px; }
+  .pl-row { position: relative; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; min-height: 60px; }
+  .pl-row[data-state="on"] { background: var(--sand); margin: 0 -20px; padding-left: 20px; padding-right: 20px; border-left: 4px solid var(--green); padding-left: 16px; }
+  .pl-row .pl-tag { align-self: center; }
+  .pl-row[data-state="next"] .pl-tag { border: 0; padding: 0; font: 400 14px/1 var(--body); }
+  .pl-kind { display: none; }
+  .pl-go { position: absolute; inset: 0; z-index: 1; width: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
+  .pl-go:active { background: rgba(185, 164, 142, .16); }
+  .pl-go:focus-visible { outline: 3px solid var(--tan); outline-offset: -3px; }
+  .pl-steer { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; max-width: 560px; margin: 0 auto; padding: 14px 20px max(20px, env(safe-area-inset-bottom)); background: var(--cream); border-top: 1px solid var(--rule); }
+  .pl-steer #plan-prev { min-height: 72px; font-size: 30px; padding: 0; }
+  .pl-steer .pl-next { min-height: 72px; }
+  /* A laptop: the same page, wider, the tiles three across. */
+  @media (min-width: 900px) {
+    .wrap { max-width: 880px; }
+    #choose .choices { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+    #choose .choices > li { grid-column: span 3; }
+    #choose .choices > li.tile-small { grid-column: span 4; }
+    #choose .choices > li.tile-small .choice { min-height: 72px; }
+    .pl-steer { max-width: 880px; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <img src="church/kvbc-logo.png" alt="Kennebec Valley Baptist Church" width="1302" height="277">
-    <button type="button" class="leave" id="leave" hidden>Disconnect</button>
   </header>
 
   <!-- Step 1: the code on the TV -->
   <main id="join">
     <h1 id="join-title">Present on the TV</h1>
-    <p class="lede" id="join-lede">Type the code shown on the TV.</p>
+    <p class="lede" id="join-lede">Type the 6 numbers shown on the TV, or scan its QR code with your phone’s camera.</p>
     <form id="join-form" autocomplete="off">
-      <label for="code" class="eyebrow" style="margin-top:0">Code</label>
+      <label for="code" class="eyebrow" style="margin-top:0">The numbers on the TV</label>
       <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" placeholder="000 000" aria-describedby="join-note" enterkeyhint="go">
       <button class="primary" id="join-btn" type="submit">Connect</button>
       <p class="note" id="join-note" role="status" aria-live="polite"></p>
     </form>
-    <p class="where">No code on the TV? Ask whoever runs the lobby computer to turn Cast on.</p>
+    <p class="where"><b>On a laptop?</b> Join the KVBC_Guest Wi-Fi first.<br>No numbers on the TV? Ask the church’s tech helper to show them.</p>
   </main>
 
-  <!-- Step 2: what to show -->
-  <main id="present" hidden>
+  <!-- Step 2 (owner 2026-12-01: "the casting function ... is being used by a visitor on a Sunday
+       night who is giving a presentation to the church"): what to show, as big tiles; then, while
+       it is up, its preview, big Back and Next, Show something else, and Done. -->
+  <main id="present" data-view="choose" hidden>
     <section class="tv" id="tv" data-online="false" aria-live="polite">
-      <p class="tv-main"><span class="dot" aria-hidden="true"></span><span id="tv-main">Connecting…</span></p>
+      <div class="nowbar">
+        <p class="tv-main"><span class="dot" aria-hidden="true"></span><span id="tv-main">Connecting…</span></p>
+        <button class="menu-btn" type="button" id="btn-menu" aria-haspopup="true" aria-expanded="false" aria-controls="phone-menu" aria-label="More">
+          <svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true" focusable="false"><circle cx="4.5" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="15.5" cy="10" r="1.6"/></svg>
+        </button>
+      </div>
       <p class="tv-sub" id="tv-sub"></p>
-      <div class="controls" id="ctl-video" hidden>
-        <button class="quiet" type="button" data-op="seek" data-by="-10">Back 10 s</button>
-        <button class="quiet" type="button" data-op="toggle" id="btn-play">Pause</button>
-        <button class="quiet" type="button" data-op="seek" data-by="10">Ahead 10 s</button>
-        <div class="vol" role="group" aria-label="Volume">
-          <button class="quiet" type="button" data-op="volume" data-step="-1" aria-label="Volume down">−</button>
-          <span class="vol-level" id="vol-level">Volume</span>
-          <button class="quiet" type="button" data-op="volume" data-step="1" aria-label="Volume up">+</button>
-        </div>
-        <button class="quiet" type="button" data-op="mute" id="btn-mute">Mute</button>
+      <!-- The small menu: the rest, out of the way. -->
+      <div class="phone-menu" id="phone-menu" hidden>
+        <button class="mitem" type="button" id="btn-black" aria-pressed="false">Make the TV dark</button>
+        <button class="mitem" type="button" id="btn-down" hidden>Take it off the TV</button>
+        <button class="mitem" type="button" id="btn-pass" aria-expanded="false" aria-controls="pass-card">Pass the remote to someone else</button>
+        <button class="mitem" type="button" id="leave">Disconnect this device</button>
       </div>
-      <!-- The slides on the TV: this one big, the next beside Back / Next, then every slide. -->
-      <div class="slides" id="ctl-pdf" data-preview="none" hidden>
-        <div class="slide-now">
-          <canvas data-slide="now" aria-hidden="true"></canvas>
-        </div>
-        <p class="slide-hint">Press and drag on the slide: a dot follows on the TV.</p>
-        <!-- Speaker notes: only here, on the presenter's own page (never the TV or the desk). -->
-        <div class="notes" id="slide-notes" data-empty="true" hidden>
-          <p class="notes-cap"><span>Your notes<span id="notes-where"></span></span><span>Not on the TV</span></p>
-          <p class="notes-text" id="notes-text"></p>
-        </div>
-        <div class="slide-row">
-          <div class="slide-next" data-slide-box="next" data-end="false">
-            <span class="slide-cap">Next</span>
-            <canvas data-slide="next" aria-hidden="true"></canvas>
-            <span class="slide-endword">End of the slides</span>
-          </div>
-          <div class="slide-buttons">
-            <p class="slide-label" data-slide-label aria-live="polite">Slide 1</p>
-            <button class="quiet" type="button" data-step="-1">Back</button>
-            <button class="primary" type="button" data-step="1">Next</button>
-          </div>
-        </div>
-        <div class="strip" data-slide-strip aria-label="Every slide"></div>
-      </div>
-      <!-- Scripture on the TV: the page that is up, and Back / Next. -->
-      <div class="pages" id="ctl-pages" hidden>
-        <p class="pages-text" id="pages-text"></p>
-        <p class="pages-label" id="pages-label" aria-live="polite"></p>
-        <div class="pages-row">
-          <button class="quiet" type="button" id="pages-back" data-page="-1">Back</button>
-          <button class="primary" type="button" id="pages-next" data-page="1">Next page</button>
-        </div>
-      </div>
-      <p id="share-state" hidden></p>
-      <div class="controls" id="ctl-down">
-        <button class="quiet" type="button" id="btn-down" hidden>Take it down</button>
-        <button class="quiet" type="button" id="btn-black" aria-pressed="false">Black</button>
-        <button class="quiet" type="button" id="btn-code">Finish and show the code</button>
-        <button class="quiet" type="button" id="btn-pass" aria-expanded="false" aria-controls="pass-card">Pass the remote</button>
-      </div>
-      <p class="help" id="code-help">Black makes the TV dark until you tap Show again. Finish takes everything off the TV, disconnects this phone and shows the code for the next person (tap it twice). Pass the remote hands this spot straight to someone else.</p>
       <!-- Pass the remote (owner 2026-11-15): a one-time code, good two minutes, for the next presenter. -->
       <div class="pass" id="pass-card" hidden>
         <p class="pass-cap">Pass the remote</p>
@@ -435,176 +479,237 @@
           <button class="quiet" type="button" id="pass-again" hidden>Make a new one</button>
         </div>
       </div>
+      <!-- While something is up: what steers it. -->
+      <div class="up" id="up-box">
+        <div class="controls" id="ctl-video" hidden>
+          <button class="quiet" type="button" data-op="seek" data-by="-10">Back 10 s</button>
+          <button class="primary" type="button" data-op="toggle" id="btn-play">Pause</button>
+          <button class="quiet" type="button" data-op="seek" data-by="10">Ahead 10 s</button>
+          <div class="vol" role="group" aria-label="Volume">
+            <button class="quiet" type="button" data-op="volume" data-step="-1" aria-label="Volume down">−</button>
+            <span class="vol-level" id="vol-level">Volume</span>
+            <button class="quiet" type="button" data-op="volume" data-step="1" aria-label="Volume up">+</button>
+          </div>
+          <button class="quiet" type="button" data-op="mute" id="btn-mute">Mute</button>
+        </div>
+        <!-- The slides on the TV: this one big, then every slide; the speaker notes under it. -->
+        <div class="slides" id="ctl-pdf" data-preview="none" hidden>
+          <div class="slide-now">
+            <canvas data-slide="now" aria-hidden="true"></canvas>
+          </div>
+          <p class="slide-hint">Press and drag on the slide: a dot follows on the TV.</p>
+          <!-- Speaker notes: only here, on the presenter's own page (never the TV or the desk). -->
+          <div class="notes" id="slide-notes" data-empty="true" hidden>
+            <p class="notes-cap"><span>Your notes<span id="notes-where"></span></span><span>Not on the TV</span></p>
+            <p class="notes-text" id="notes-text"></p>
+          </div>
+          <div class="slide-row">
+            <div class="slide-next" data-slide-box="next" data-end="false">
+              <span class="slide-cap">Next</span>
+              <canvas data-slide="next" aria-hidden="true"></canvas>
+              <span class="slide-endword">End of the slides</span>
+            </div>
+            <div class="slide-buttons">
+              <p class="slide-label" data-slide-label aria-live="polite">Slide 1</p>
+              <button class="quiet" type="button" data-step="-1">Back</button>
+              <button class="primary" type="button" data-step="1">Next</button>
+            </div>
+          </div>
+          <div class="strip" data-slide-strip aria-label="Every slide"></div>
+        </div>
+        <!-- Scripture on the TV: the page that is up. -->
+        <div class="pages" id="ctl-pages" hidden>
+          <p class="pages-text" id="pages-text"></p>
+          <p class="pages-label" id="pages-label" aria-live="polite"></p>
+          <div class="pages-row">
+            <button class="quiet" type="button" id="pages-back" data-page="-1">Back</button>
+            <button class="primary" type="button" id="pages-next" data-page="1">Next page</button>
+          </div>
+        </div>
+        <p id="share-state" hidden></p>
+        <!-- Big Back and Next, with words: a slide, a page, or the next thing in the plan. -->
+        <div class="steer" id="steer" hidden>
+          <button class="quiet" type="button" id="steer-back"><span aria-hidden="true">‹</span> <span id="steer-back-words">Back</span></button>
+          <button class="primary" type="button" id="steer-next"><span id="steer-next-words">Next</span> <span aria-hidden="true">›</span></button>
+        </div>
+        <div class="up-acts">
+          <button class="quiet" type="button" id="btn-else">Show something else</button>
+          <button class="quiet" type="button" id="btn-code">Done</button>
+        </div>
+      </div>
       <p class="note" id="press-note" role="status"></p>
     </section>
 
-    <p class="eyebrow">Show something</p>
-    <ul class="choices">
-      <li id="li-screen">
-        <button class="choice" type="button" aria-expanded="false" aria-controls="p-screen"><b>Share my screen</b><span>Whatever is on your laptop, live.</span></button>
-        <div class="panel" id="p-screen" hidden>
-          <label for="share-title">Your name <span class="opt">(optional)</span></label>
-          <input type="text" id="share-title" maxlength="60" placeholder="Pastor Dan’s laptop">
-          <button class="primary" type="button" id="btn-share">Share my screen</button>
-          <p class="help"><b>Join the KVBC_Guest Wi-Fi first.</b> Your browser asks which screen, window or tab. To share sound too, pick a tab and tick “Share tab audio”.</p>
-        </div>
-      </li>
-      <li id="li-noshare" class="no-share" hidden>iPhones and iPads cannot share their screen from a web page. Everything below still works.</li>
-      <li>
-        <button class="choice" type="button" aria-expanded="false" aria-controls="p-video"><b>YouTube</b><span>Search, or paste a link. It plays on the TV.</span></button>
-        <div class="panel" id="p-video" hidden>
-          <form id="yt-search-form" role="search">
-            <label for="yt-q">Search YouTube</label>
-            <div class="row">
-              <input type="search" id="yt-q" maxlength="100" enterkeyhint="search" autocomplete="off" placeholder="A song, a video, a channel">
-              <button class="quiet" type="submit">Search</button>
-            </div>
-          </form>
-          <p class="note" id="yt-note" role="status"></p>
-          <ul class="results" id="yt-results" aria-label="Search results"></ul>
-          <div class="or">or paste a link</div>
-          <form id="video-form">
-            <label for="video-link">YouTube link</label>
-            <input type="url" id="video-link" inputmode="url" placeholder="https://youtu.be/…" autocomplete="off">
-            <label for="video-title">Title <span class="opt">(optional)</span></label>
-            <input type="text" id="video-title" maxlength="60">
-            <div class="sends"><button class="primary" type="submit">Play on the TV</button><button class="quiet" type="button" data-plan="video">Add to the plan</button></div>
-            <p class="help">A link with a start time (…?t=90) starts there.</p>
-          </form>
-        </div>
-      </li>
-      <li>
-        <button class="choice" type="button" aria-expanded="false" aria-controls="p-fb"><b>Facebook video</b><span>A public video from a Facebook page.</span></button>
-        <div class="panel" id="p-fb" hidden>
-          <form id="fb-form">
-            <label for="fb-link">Facebook video link</label>
-            <input type="url" id="fb-link" inputmode="url" placeholder="https://www.facebook.com/…/videos/…" autocomplete="off">
-            <label for="fb-title">Title <span class="opt">(optional)</span></label>
-            <input type="text" id="fb-title" maxlength="60">
-            <div class="sends"><button class="primary" type="submit">Play on the TV</button><button class="quiet" type="button" data-plan="fb">Add to the plan</button></div>
-            <p class="help">On the video, tap Share, then Copy link. Only public videos play; a private group’s or a friends-only post won’t.</p>
-          </form>
-        </div>
-      </li>
-      <li>
-        <button class="choice" type="button" aria-expanded="false" aria-controls="p-text"><b>Text</b><span>A verse, a welcome, an announcement.</span></button>
-        <div class="panel" id="p-text" hidden>
-          <form id="text-form">
-            <label for="text-heading">Heading <span class="opt">(optional)</span></label>
-            <input type="text" id="text-heading" maxlength="60">
-            <label for="text-body">Text <span class="opt">(up to 8 lines)</span></label>
-            <textarea id="text-body" maxlength="400"></textarea>
-            <label>Look</label>
-            <div class="looks">
-              <label><input type="radio" name="look" value="page" checked> Light page</label>
-              <label><input type="radio" name="look" value="board"> White on dark</label>
-            </div>
-            <div class="sends"><button class="primary" type="submit">Show on the TV</button><button class="quiet" type="button" data-plan="text">Add to the plan</button></div>
-          </form>
-        </div>
-      </li>
-      <li>
-        <button class="choice" type="button" aria-expanded="false" aria-controls="p-sc"><b>Scripture</b><span>Type a reference. The verses, big on the TV.</span></button>
-        <div class="panel" id="p-sc" hidden>
-          <form id="sc-form" autocomplete="off">
-            <label for="sc-ver">Version</label>
-            <select id="sc-ver"></select>
-            <label for="sc-ref">Reference</label>
-            <div class="row sc-row">
-              <input type="text" id="sc-ref" maxlength="60" placeholder="John 3:16" enterkeyhint="go" autocapitalize="words" spellcheck="false">
-              <button class="quiet" type="button" id="sc-find">Look up</button>
-              <ul class="sc-suggest" id="sc-suggest" hidden></ul>
-            </div>
-            <p class="sc-hint" id="sc-hint" hidden></p>
-            <p class="note" id="sc-note" role="status"></p>
-            <div class="sc-preview" id="sc-preview" hidden>
-              <p class="sc-label" id="sc-label"></p>
-              <p class="sc-text" id="sc-text"></p>
-              <p class="sc-count" id="sc-count"></p>
-            </div>
-            <div class="sends"><button class="primary" type="submit">Show on the TV</button><button class="quiet" type="button" data-plan="scripture">Add to the plan</button></div>
-            <p class="help">A verse (John 3:16), verses (John 3:16, 18 or Romans 3:23; 6:23), across chapters (John 3:16-4:2) or a short chapter (Psalm 23), up to 40 verses.</p>
-            <p class="help sc-notice" id="sc-notice" hidden>Scripture quotations marked “ESV” are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved. The ESV text may not be quoted in any publication made available to the public by a Creative Commons license. The ESV may not be translated into any other language. Users may not copy or download more than 500 verses of the ESV Bible or more than one half of any book of the ESV Bible. <a href="https://www.esv.org" target="_blank" rel="noopener">esv.org</a> · <a href="/copyright/" target="_blank" rel="noopener">Copyright</a></p>
-          </form>
-        </div>
-      </li>
-      <li>
-        <button class="choice" type="button" aria-expanded="false" aria-controls="p-pics"><b>Pictures</b><span>Choose a few, then tap one to show it.</span></button>
-        <div class="panel" id="p-pics" hidden>
-          <label class="file-pick">Choose pictures<input type="file" id="pic-input" accept="image/jpeg,image/png,image/gif,image/webp" multiple></label>
-          <label class="file-pick file-pick--plan">Choose pictures for the plan<input type="file" id="pic-input-plan" data-dest="plan" accept="image/jpeg,image/png,image/gif,image/webp" multiple></label>
-          <p class="note" id="pic-note" role="status"></p>
-          <div class="thumbs" id="thumbs"></div>
-        </div>
-      </li>
-      <li>
-        <button class="choice" type="button" aria-expanded="false" aria-controls="p-clip"><b>Video file from this phone or laptop</b><span>It plays on the TV.</span></button>
-        <div class="panel" id="p-clip" hidden>
-          <label class="file-pick">Choose a video to play now<input type="file" id="clip-input" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm"></label>
-          <label class="file-pick file-pick--plan">Choose a video for the plan<input type="file" id="clip-input-plan" data-dest="plan" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm"></label>
-          <p class="note" id="clip-note" role="status"></p>
-          <div class="ready" id="clip-ready" hidden><span id="clip-ready-words"></span><button class="primary" type="button" id="clip-show">Play</button></div>
-          <p class="help">MP4, MOV or WebM, up to 200 MB. A big video takes a few minutes to send; keep this page open until it plays.</p>
-        </div>
-      </li>
-      <li>
-        <button class="choice" type="button" aria-expanded="false" aria-controls="p-pdf"><b>Slides</b><span>PowerPoint, a PDF, or Google Slides.</span></button>
-        <div class="panel" id="p-pdf" hidden>
-          <label class="file-pick">Choose a PowerPoint or PDF<input type="file" id="pdf-input"></label>
-          <label class="file-pick file-pick--plan">Choose one for the plan<input type="file" id="pdf-input-plan" data-dest="plan"></label>
-          <div class="or">or</div>
-          <label for="pdf-link">Google Slides link</label>
-          <div class="row">
-            <input type="url" id="pdf-link" inputmode="url" placeholder="https://docs.google.com/presentation/…" autocomplete="off">
-            <button class="quiet" type="button" id="pdf-copy">Get it</button>
+    <!-- What to show: big tiles; each opens its own short form. -->
+    <section class="choose" id="choose" aria-labelledby="choose-h">
+      <h1 class="ask" id="choose-h">What do you want to show?</h1>
+      <button class="back-to" type="button" id="btn-back-up" hidden>‹ Back to what is on the TV</button>
+      <ul class="choices">
+        <li id="li-screen" class="tile-big">
+          <button class="choice" type="button" aria-expanded="false" aria-controls="p-screen"><b>Share my screen</b><span>Your laptop’s screen, just as you see it. Your PowerPoint keeps its animations, videos and fonts.</span></button>
+          <div class="panel" id="p-screen" hidden>
+            <label for="share-title">Your name <span class="opt">(optional)</span></label>
+            <input type="text" id="share-title" maxlength="60" placeholder="Pastor Dan’s laptop">
+            <button class="primary" type="button" id="btn-share">Share my screen</button>
+            <p class="help"><b>Join the KVBC_Guest Wi-Fi first.</b> Your browser asks which screen, window or tab: pick the one with your slides, then start your slideshow there. To share sound too, pick a tab and tick “Share tab audio”.</p>
           </div>
-          <button class="quiet get-plan" type="button" id="pdf-copy-plan" data-dest="plan">Get it for the plan</button>
-          <div class="slides-progress" id="pdf-progress" hidden></div>
-          <p class="sp-line" id="pdf-progress-line" role="status"></p>
-          <p class="note" id="pdf-note" role="status"></p>
-          <div class="ready" id="pdf-ready" hidden><span id="pdf-ready-words"></span><button class="primary" type="button" id="pdf-show">Show</button></div>
-          <p class="help">A PowerPoint usually takes about 15 seconds to turn into slides (about a minute when the lobby computer can't, and the cloud does it); a PDF goes up at once. Google Slides must be shared as “Anyone with the link”. Animations and videos inside slides don’t carry over; for those, use Share my screen.</p>
-        </div>
-      </li>
-      <li>
-        <button class="choice" type="button" aria-expanded="false" aria-controls="p-timer"><b>Countdown</b><span>Count down to the start, big on the TV.</span></button>
-        <div class="panel" id="p-timer" hidden>
-          <form id="timer-form">
-            <label id="timer-picks-label">How long</label>
-            <div class="picks" id="timer-picks" role="group" aria-labelledby="timer-picks-label"><button class="quiet" type="button" data-min="1" aria-pressed="false">1 min</button><button class="quiet" type="button" data-min="2" aria-pressed="false">2 min</button><button class="quiet" type="button" data-min="5" aria-pressed="false">5 min</button><button class="quiet" type="button" data-min="10" aria-pressed="false">10 min</button><button class="quiet" type="button" data-min="15" aria-pressed="false">15 min</button></div>
-            <div class="dur">
-              <div><label for="timer-min">Minutes</label><input type="text" id="timer-min" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="5" autocomplete="off"></div>
-              <div><label for="timer-sec">Seconds</label><select id="timer-sec"><option value="0">0</option><option value="15">15</option><option value="30">30</option><option value="45">45</option></select></div>
+        </li>
+        <li>
+          <button class="choice" type="button" aria-expanded="false" aria-controls="p-pdf"><b>My slides</b><span>PowerPoint or PDF</span></button>
+          <div class="panel" id="p-pdf" hidden>
+            <label class="file-pick">Choose a PowerPoint or PDF<input type="file" id="pdf-input"></label>
+            <label class="file-pick" hidden>For the plan<input type="file" id="pdf-input-plan" data-dest="plan"></label>
+            <div class="or">or</div>
+            <label for="pdf-link">Google Slides link</label>
+            <div class="row">
+              <input type="url" id="pdf-link" inputmode="url" placeholder="https://docs.google.com/presentation/…" autocomplete="off">
+              <button class="quiet" type="button" id="pdf-copy">Show it</button>
             </div>
-            <label for="timer-title">Title <span class="opt">(optional)</span></label>
-            <input type="text" id="timer-title" maxlength="60" placeholder="Starting in">
-            <div class="sends"><button class="primary" type="submit">Start on the TV</button><button class="quiet" type="button" data-plan="timer">Add to the plan</button></div>
-            <p class="help">From 15 seconds to 60 minutes. At 0:00 it stays up, silent, until you take it down or show something else.</p>
-          </form>
-        </div>
-      </li>
-      <li>
-        <button class="choice" type="button" aria-expanded="false" aria-controls="p-clock"><b>Clock</b><span>The time and the date, big on the TV.</span></button>
-        <div class="panel" id="p-clock" hidden>
-          <div class="sends" style="margin-top:0"><button class="primary" type="button" id="clock-show">Show the clock</button><button class="quiet" type="button" data-plan="clock">Add to the plan</button></div>
-          <p class="help">The time on the lobby computer, such as 6:05 pm, with the date under it.</p>
-        </div>
-      </li>
-    </ul>
-
-    <!-- The plan (KVBC Awana 12, owner 2026-11-29: "a plan with sections"; plan.js): things
-         loaded ahead, off the TV, in sections, put up in order with Next. -->
-    <section class="plan" id="plan" aria-labelledby="plan-h">
-      <div class="pl-top"><p class="eyebrow" id="plan-h">Plan</p><span class="pl-count" id="plan-count"></span></div>
-      <div id="plan-next-box" hidden>
-        <button class="primary pl-next" type="button" id="plan-next" disabled><span id="plan-next-words">Next in the plan</span><small id="plan-next-sub"></small></button>
-      </div>
-      <div class="pl-list" id="plan-list" aria-label="The plan, section by section"></div>
-      <p class="help" id="plan-empty">Nothing in the plan yet.</p>
-      <p class="note" id="plan-note" role="status"></p>
+            <button class="quiet" type="button" id="pdf-copy-plan" data-dest="plan" hidden>For the plan</button>
+            <div class="slides-progress" id="pdf-progress" hidden></div>
+            <p class="sp-line" id="pdf-progress-line" role="status"></p>
+            <p class="note" id="pdf-note" role="status"></p>
+            <div class="ready" id="pdf-ready" hidden><span id="pdf-ready-words"></span><button class="primary" type="button" id="pdf-show">Show</button></div>
+            <p class="help">A PowerPoint takes about 15 seconds to turn into slides (about a minute if the lobby computer can’t, and the cloud does it); a PDF goes up at once. Animations and videos inside slides don’t carry over: on a laptop, Share my screen keeps them.</p>
+          </div>
+        </li>
+        <li>
+          <button class="choice" type="button" aria-expanded="false" aria-controls="p-pics"><b>Photos</b><span>Pick a few, then tap one</span></button>
+          <div class="panel" id="p-pics" hidden>
+            <label class="file-pick">Choose photos<input type="file" id="pic-input" accept="image/jpeg,image/png,image/gif,image/webp" multiple></label>
+            <label class="file-pick" hidden>For the plan<input type="file" id="pic-input-plan" data-dest="plan" accept="image/jpeg,image/png,image/gif,image/webp" multiple></label>
+            <p class="note" id="pic-note" role="status"></p>
+            <div class="thumbs" id="thumbs"></div>
+          </div>
+        </li>
+        <li>
+          <button class="choice" type="button" aria-expanded="false" aria-controls="p-video"><b>A video</b><span>YouTube, or a file</span></button>
+          <div class="panel" id="p-video" hidden>
+            <form id="yt-search-form" role="search">
+              <label for="yt-q">Search YouTube</label>
+              <div class="row">
+                <input type="search" id="yt-q" maxlength="100" enterkeyhint="search" autocomplete="off" placeholder="A song, a video, a channel">
+                <button class="quiet" type="submit">Search</button>
+              </div>
+            </form>
+            <p class="note" id="yt-note" role="status"></p>
+            <ul class="results" id="yt-results" aria-label="Search results"></ul>
+            <div class="or">or paste a link</div>
+            <form id="video-form">
+              <label for="video-link">YouTube link</label>
+              <input type="url" id="video-link" inputmode="url" placeholder="https://youtu.be/…" autocomplete="off">
+              <label for="video-title">Title <span class="opt">(optional)</span></label>
+              <input type="text" id="video-title" maxlength="60">
+              <div class="sends"><button class="primary" type="submit">Play on the TV</button></div>
+              <p class="help">A link with a start time (…?t=90) starts there.</p>
+            </form>
+            <div class="or">or a video file</div>
+            <div id="p-clip">
+              <label class="file-pick">Choose a video to play<input type="file" id="clip-input" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm"></label>
+              <label class="file-pick" hidden>For the plan<input type="file" id="clip-input-plan" data-dest="plan" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm"></label>
+              <p class="note" id="clip-note" role="status"></p>
+              <div class="ready" id="clip-ready" hidden><span id="clip-ready-words"></span><button class="primary" type="button" id="clip-show">Play</button></div>
+              <p class="help">MP4, MOV or WebM, up to 200 MB. A big video takes a few minutes to send; keep this page open until it plays.</p>
+            </div>
+            <details class="more-way" id="p-fb">
+              <summary>A Facebook video instead</summary>
+              <form id="fb-form">
+                <label for="fb-link">Facebook video link</label>
+                <input type="url" id="fb-link" inputmode="url" placeholder="https://www.facebook.com/…/videos/…" autocomplete="off">
+                <label for="fb-title">Title <span class="opt">(optional)</span></label>
+                <input type="text" id="fb-title" maxlength="60">
+                <div class="sends"><button class="primary" type="submit">Play on the TV</button></div>
+                <p class="help">On the video, tap Share, then Copy link. Only public videos play.</p>
+              </form>
+            </details>
+          </div>
+        </li>
+        <li>
+          <button class="choice" type="button" aria-expanded="false" aria-controls="p-text"><b>Words</b><span>A welcome or an announcement</span></button>
+          <div class="panel" id="p-text" hidden>
+            <form id="text-form">
+              <label for="text-heading">Heading <span class="opt">(optional)</span></label>
+              <input type="text" id="text-heading" maxlength="60">
+              <label for="text-body">Words <span class="opt">(up to 8 lines)</span></label>
+              <textarea id="text-body" maxlength="400"></textarea>
+              <label>Look</label>
+              <div class="looks">
+                <label><input type="radio" name="look" value="page" checked> Light page</label>
+                <label><input type="radio" name="look" value="board"> White on dark</label>
+              </div>
+              <div class="sends"><button class="primary" type="submit">Show on the TV</button></div>
+            </form>
+          </div>
+        </li>
+        <li class="tile-small">
+          <button class="choice" type="button" aria-expanded="false" aria-controls="p-sc"><b>Bible verse</b></button>
+          <div class="panel" id="p-sc" hidden>
+            <form id="sc-form" autocomplete="off">
+              <label for="sc-ver">Version</label>
+              <select id="sc-ver"></select>
+              <label for="sc-ref">Reference</label>
+              <div class="row sc-row">
+                <input type="text" id="sc-ref" maxlength="60" placeholder="John 3:16" enterkeyhint="go" autocapitalize="words" spellcheck="false">
+                <button class="quiet" type="button" id="sc-find">Look up</button>
+                <ul class="sc-suggest" id="sc-suggest" hidden></ul>
+              </div>
+              <p class="sc-hint" id="sc-hint" hidden></p>
+              <p class="note" id="sc-note" role="status"></p>
+              <div class="sc-preview" id="sc-preview" hidden>
+                <p class="sc-label" id="sc-label"></p>
+                <p class="sc-text" id="sc-text"></p>
+                <p class="sc-count" id="sc-count"></p>
+              </div>
+              <div class="sends"><button class="primary" type="submit">Show on the TV</button></div>
+              <p class="help">A verse (John 3:16), verses (John 3:16, 18 or Romans 3:23; 6:23), across chapters (John 3:16-4:2) or a short chapter (Psalm 23), up to 40 verses.</p>
+              <p class="help sc-notice" id="sc-notice" hidden>Scripture quotations marked “ESV” are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved. The ESV text may not be quoted in any publication made available to the public by a Creative Commons license. The ESV may not be translated into any other language. Users may not copy or download more than 500 verses of the ESV Bible or more than one half of any book of the ESV Bible. <a href="https://www.esv.org" target="_blank" rel="noopener">esv.org</a> · <a href="/copyright/" target="_blank" rel="noopener">Copyright</a></p>
+            </form>
+          </div>
+        </li>
+        <li class="tile-small">
+          <button class="choice" type="button" aria-expanded="false" aria-controls="p-timer"><b>Countdown</b></button>
+          <div class="panel" id="p-timer" hidden>
+            <form id="timer-form">
+              <label id="timer-picks-label">How long</label>
+              <div class="picks" id="timer-picks" role="group" aria-labelledby="timer-picks-label"><button class="quiet" type="button" data-min="1" aria-pressed="false">1 min</button><button class="quiet" type="button" data-min="2" aria-pressed="false">2 min</button><button class="quiet" type="button" data-min="5" aria-pressed="false">5 min</button><button class="quiet" type="button" data-min="10" aria-pressed="false">10 min</button><button class="quiet" type="button" data-min="15" aria-pressed="false">15 min</button></div>
+              <div class="dur">
+                <div><label for="timer-min">Minutes</label><input type="text" id="timer-min" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="5" autocomplete="off"></div>
+                <div><label for="timer-sec">Seconds</label><select id="timer-sec"><option value="0">0</option><option value="15">15</option><option value="30">30</option><option value="45">45</option></select></div>
+              </div>
+              <label for="timer-title">Title <span class="opt">(optional)</span></label>
+              <input type="text" id="timer-title" maxlength="60" placeholder="Starting in">
+              <div class="sends"><button class="primary" type="submit">Start on the TV</button></div>
+              <p class="help">From 15 seconds to 60 minutes. At 0:00 it stays up, silent, until you take it down or show something else.</p>
+            </form>
+          </div>
+        </li>
+        <li class="tile-small">
+          <button class="choice" type="button" aria-expanded="false" aria-controls="p-clock"><b>Clock</b></button>
+          <div class="panel" id="p-clock" hidden>
+            <div class="sends"><button class="primary" type="button" id="clock-show">Show the clock</button></div>
+            <p class="help">The time on the lobby computer, such as 6:05 pm, with the date under it.</p>
+          </div>
+        </li>
+      </ul>
+      <p class="no-share" id="li-noshare" hidden>Phones and tablets cannot share their screen from a web page. On a laptop, Share my screen shows your PowerPoint just as you see it.</p>
+      <button class="planlink" type="button" id="btn-plan" hidden>Run tonight’s plan</button>
     </section>
 
-    <footer>Files you send are cleared when Cast is turned off; the plan and saved slides stay.</footer>
+    <!-- Tonight's plan (when the church has one): the list and a big Next; showing and stepping only. -->
+    <section class="plan" id="plan" aria-labelledby="plan-h">
+      <div class="pl-top"><h2 class="eyebrow" id="plan-h">Tonight’s plan</h2><span class="pl-count" id="plan-count"></span><button class="link" type="button" id="plan-close">Close</button></div>
+      <div class="pl-list" id="plan-list" aria-label="Tonight’s plan"></div>
+      <p class="help" id="plan-empty">Nothing in the plan yet.</p>
+      <p class="note" id="plan-note" role="status"></p>
+      <div class="pl-steer">
+        <button class="quiet" type="button" id="plan-prev" aria-label="Back one">‹</button>
+        <div id="plan-next-box" hidden>
+          <button class="primary pl-next" type="button" id="plan-next" disabled><span id="plan-next-words">Next in the plan</span><small id="plan-next-sub"></small></button>
+        </div>
+      </div>
+    </section>
+
+    <footer>Files you send are cleared when Cast is turned off.</footer>
   </main>
 </div>
 <script type="module" src="app.js"></script>

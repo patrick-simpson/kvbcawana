@@ -1,13 +1,14 @@
 // Cast slides in the Cast control window (KVBC Awana 12, docs/CAST-SLIDES-V12.md; the approved
-// mock-up cast-mockups/v12/shots/1-slides-list.png): the pane's two places at the top, "On the
-// TV" (the desk as it was) and "Slides" (the slideshows: cards with a cover drawn by THE
-// renderer, New slideshow, Import a PowerPoint, search, the storage bar; Edit, Present,
-// Duplicate, Delete). A deck opens in the full-window editor (editor.js).
+// mock-up cast-mockups/v12/shots/1-slides-list.png): the two places, the main screen and
+// "Slideshows" (More, Slideshows; or Add, Slides since 12.2's super simple screen, owner
+// 2026-12-01): cards with a cover drawn by THE renderer, New slideshow, Import a PowerPoint,
+// search, the storage bar; Edit, Present, Duplicate, Delete. A deck opens in the full-window
+// editor (editor.js). "Back to Cast control" in the title bar goes back.
 //
 // desk.js calls mountSlides() once signed in, hands every state answer to state(), and asks
 // ownsKeys(e) first in its keyboard handler (the editor and these dialogs keep their keys).
-// "Slides" left the "Put on the TV" list (one Slides place, not two): a PDF or Google Slides
-// link still goes up as it is from the "PDF or Google Slides" button here.
+// A PDF or Google Slides link still goes up as it is from the "PDF or Google Slides" button
+// here (Add, PowerPoint: conn.openSource).
 
 import { blankDeck, newDeckId, newItemId, newSlideId, sanitizeDeck } from '../../shared/castSlides.js';
 import { createSlidesApi } from './api.js';
@@ -34,7 +35,7 @@ export function slideOnTv(body) {
 
 /**
  * @param {{ base: string, headers: () => Record<string, string>, refused: () => void,
- *   touch?: () => void }} conn
+ *   touch?: () => void, openSource?: (panelId: string) => void }} conn
  */
 export function mountSlides(conn) {
   const api = createSlidesApi(conn);
@@ -57,9 +58,6 @@ export function mountSlides(conn) {
 
   const lib = h('section.sl-lib.sl-root', { id: 'slides-lib', 'aria-labelledby': 'sl-lib-h', hidden: true });
   layer.append(lib);
-  // "Slides" leaves the Put on the TV list (the place above is the one Slides).
-  const pdfChoice = document.querySelector('.choice[aria-controls="p-pdf"]');
-  if (pdfChoice && pdfChoice.closest('li')) pdfChoice.closest('li').hidden = true;
 
   function show(which) {
     place = which;
@@ -68,17 +66,12 @@ export function mountSlides(conn) {
     cols.hidden = which !== 'tv';
     lib.hidden = which !== 'slides';
     if (which === 'slides') {
-      const close = $('drawer-close');
-      if (close && !$('drawer').hidden) close.click();
       layer.scrollTop = 0;
       refresh();
     }
   }
   $('place-tv').addEventListener('click', () => show('tv'));
   $('place-slides').addEventListener('click', () => show('slides'));
-  // A source under Put on the TV, picked while the Slides place is up: back to the TV first.
-  const choices = document.querySelector('.choices');
-  if (choices) choices.addEventListener('click', (e) => { if (place !== 'tv' && e.target.closest('.choice')) show('tv'); }, true);
 
   /* ── The list ── */
 
@@ -97,7 +90,7 @@ export function mountSlides(conn) {
       importBtn, newBtn),
     h('div.sl-libtools', {},
       h('div.sl-search', {}, icon('search', 16), search),
-      btn('PDF or Google Slides…', { cls: 'bare', title: 'Put a PDF or a Google Slides link on the TV as it is', onclick: () => { show('tv'); pdfChoice && pdfChoice.click(); } }),
+      btn('PDF or Google Slides…', { cls: 'bare', title: 'Put a PDF or a Google Slides link on the TV as it is', onclick: () => { show('tv'); if (conn.openSource) conn.openSource('p-pdf'); } }),
       h('span.grow'),
       h('label.sl-sort', {}, icon('sort', 16), sortSel),
       viewSeg),
@@ -381,6 +374,8 @@ export function mountSlides(conn) {
     /** The editor (or a Slides dialog) has the keys: the desk's shortcuts wait. */
     ownsKeys: () => Boolean(editor) || Boolean(document.querySelector('.sl-dlg, .sl-menu')),
     show,
+    /** Import a PowerPoint (Add, PowerPoint: "Or make it into slides you can edit"). */
+    importDeck: () => startImport(),
     get editor() { return editor; },
     blank: (title) => blankDeck(title, rand),
   };

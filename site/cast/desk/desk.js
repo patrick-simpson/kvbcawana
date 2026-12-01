@@ -7,12 +7,16 @@
 // phone joining, leaving or being let go never touches this window (routes.md 10.18).
 // No screen share: it is the TV's own computer.
 //
-// The layout (owner 2026-11-29, "I want the new layout"): the TV's live picture is the wide
-// centre, Black / Take it down / Next in the plan always above it; the plan and the presenter
-// on a rail; a source opens in a drawer (tabs inside for its kinds) that closes itself once the
-// thing it sent is on the TV; Show on TV is a split button (Add to the plan in its menu); and
-// the keyboard and a presentation clicker drive what is up (onKey). All of it is this page's
-// own: controls.js and the phone page are unchanged.
+// The layout, SUPER SIMPLE (owner 2026-12-01: "All of this feels over complicated. Is there a
+// way we can make it super simple, but if someone wanted to explore and go into the weeds they
+// could"; the approved mock-ups cast-mockups/v12-simple/shots): ONE screen. The TV's live
+// picture big, three big buttons under it (Back, Next, Black; Take it down small beside Black),
+// one quiet line for a slide's speaker notes; "Coming up" (the plan, a plain numbered list) on
+// the right with Edit and + Add. Add asks one question with seven tiles, each its own short
+// form whose one button adds to the end of the list ("Show it now" ticked: straight on the TV).
+// "Connect a phone" (the code and QR) and More (Slideshows, House slide, Monitors, Keyboard
+// shortcuts) wait in the title bar. While a video is up, play / pause, a time bar and volume
+// show under the picture; slides and Scripture step with Back / Next as the keys do (onKey).
 //
 // The house slide's line (owner 2026-11-11) is set HERE only: the "House slide" page's one
 // field, saved with PUT /v1/cast/desk/house. The line the Worker holds comes with every
@@ -64,8 +68,8 @@ const decks = new Map();
 const assets = new Map();
 /** Thumbnails drawn, by entry: { el, key, deck, slide }. Kept across redraws of the plan. */
 const thumbs = new Map();
-const THUMB_W = 64;
-const THUMB_H = 36;
+const THUMB_W = 112;
+const THUMB_H = 63;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const THUMB_ICONS = {
   pdf: 'M3 5.5h14v9H3zM7.5 17h5M10 14.5V17', image: 'M3.5 4.5h13v11h-13zM3.5 13l4-4 3 3 2-2 4 4', text: 'M5 6h10M5 10h10M5 14h6',
@@ -193,9 +197,15 @@ const ui = createControls({
   live: () => Boolean(session),
   refused: () => { refused(); },
   onState: (body) => drawRoom(body),
-  // The plan (KVBC Awana 12): dragged, with thumbnails and section menus here.
+  // The plan (KVBC Awana 12): dragged, with thumbnails and section menus here (in Edit).
   planRich: true,
   planThumb,
+  // Add puts things on the END of the list, never asking which section (owner 2026-12-01).
+  addToEnd: true,
+  // A YouTube result is picked (a row), then Add or Show it now sends it.
+  pickResults: true,
+  // An edit of the plan went through: Add's box has done its job.
+  onPlanEdit: () => { planEdited(); },
   // A PowerPoint is made into slides by this computer's own PowerPoint first (owner
   // 2026-11-29, KVBC Awana 11.10.0), only when the app's bridge can; else the cloud as ever.
   ...(localConvert ? { localConvert } : {}),
@@ -251,7 +261,10 @@ function drawRoom(body) {
   setText($('desk-code-small'), code ? formatCode(code) : '— — —');
   const here = body.presenter === true;
   $('conn').dataset.presenter = String(here);
-  setText($('code-h'), here ? 'Presenter' : 'Connect a presenter');
+  // The title bar's button says so: "● Phone connected" (its dialog then offers Disconnect).
+  $('btn-connect').dataset.on = String(here);
+  setText($('connect-words'), here ? 'Phone connected' : 'Connect a phone');
+  setText($('code-h'), here ? 'Phone connected' : 'Connect a phone');
   setText($('desk-presenter'), here ? 'A phone is connected' : 'None connected');
   $('desk-presenter').dataset.on = String(here);
   $('presence').dataset.on = String(here);
@@ -294,15 +307,18 @@ function drawTv(body) {
   // A Cast slide (KVBC Awana 12) wears the slides glyph, in its own words.
   setText($('tv-ph-label'), glyph === 'slides' && shown && shown.kind === 'slide' ? 'A slide is up' : GLYPH_WORDS[glyph]);
   $('tv-live').hidden = !(online && shown) || black;
-  // Something up (or not): the idle card under the TV steps away while something is.
+  // Something up (or not), and what: the picture makes room for the controls under it.
   $('tv').dataset.up = String(Boolean(online && shown));
   upKind = shown ? shown.kind : '';
-  setText($('key-hint'), KEY_HINTS[upKind] || '');
-  // A new thing on the TV (sent from the drawer, the plan or the phone): the drawer has
-  // done its job, so it closes and the TV is in full view (Pictures stays open: one after another).
+  $('tv').dataset.ctx = PLAYING.includes(upKind) ? 'video' : upKind === 'pdf' ? 'slides' : upKind === 'scripture' ? 'pages' : '';
+  // A new thing on the TV (sent from Add, the list or the phone): Add's box has done its
+  // job, so it closes and the TV is in full view (Pictures stays open: one after another).
   const shownId = shown ? shown.id : '';
-  if (seenShown !== null && shownId && shownId !== seenShown && !$('drawer').hidden && openPanel !== 'p-pics') closeDrawer();
+  if (seenShown !== null && shownId && shownId !== seenShown && !$('add-dlg').hidden && openPanel !== 'p-pics') closeDrawer();
   seenShown = shownId;
+  drawDeskNotes(shown, black);
+  // More's House slide "Show now": only while something is up (or the TV is black).
+  $('house-show').disabled = !(online && (shown || black));
   // The video's progress (display only; the buttons below move it).
   const video = shown && now && now.button === shown.id ? now.video : null;
   const bar = $('pg-track');
@@ -322,14 +338,26 @@ function drawTv(body) {
 let upKind = '';
 /** The stage button last seen (null before the first answer). */
 let seenShown = null;
-const KEY_HINTS = {
-  pdf: 'Keys: → or Space next slide, ← back. A presentation clicker works too. On the last slide, → puts up the next thing in the plan.',
-  scripture: 'Keys: → or Space next page, ← back. On the last page, → puts up the next thing in the plan.',
-  video: 'Keys: Space pause or play, ← → 10 seconds, M mute. It goes back to the house slide when it ends.',
-  clip: 'Keys: Space pause or play, ← → 10 seconds, M mute. It goes back to the house slide when it ends.',
-  facebook: 'A Facebook video stays up until you take it down (Del).',
-  slide: 'Keys: → or Space puts up the next thing in the plan, ← the one before. A presentation clicker works too.',
-};
+/** The stage button whose notes the quiet line is for ('' = none). */
+let notesFor = '';
+
+/* A Cast slide's speaker notes (the editor's "only on this computer, never on the TV"): one
+   quiet line under the buttons, only while that slide is up and has notes. Read from the deck
+   the list's thumbnails already keep (deckFor: at most once a minute; no request of its own). */
+function drawDeskNotes(shown, black) {
+  const line = $('desk-notes');
+  const want = shown && shown.kind === 'slide' && !black ? shown : null;
+  const put = (w) => { setText($('desk-notes-text'), w); line.hidden = !w; };
+  notesFor = want ? want.id : '';
+  if (!want) { put(''); return; }
+  const words = (deck) => {
+    const s = deck ? deck.slides.find((x) => x.id === want.slide) : null;
+    return s && typeof s.notes === 'string' ? s.notes.trim() : '';
+  };
+  const cached = decks.get(want.deck);
+  put(words(cached && cached.deck));
+  deckFor(want.deck).then((deck) => { if (notesFor === want.id) put(words(deck)); });
+}
 
 /* The live miniature: KVBC Awana's bridge hands over a JPEG of the TV's own window
    (local only, no Worker call). It is asked with each good state answer, which only
@@ -372,74 +400,186 @@ async function refreshShot() {
   }
 }
 
-/* ── The page header and the navigation pane's accent pill ── */
+/* ── Dialogs: Add, Connect a phone, More's settings, the shortcuts (one at a time, over a
+   smoke; Esc or a click on the smoke closes them) ── */
 
-function selectedChoice() { return $('drawer').hidden ? null : document.querySelector('.choice[aria-current="page"]'); }
+const DIALOGS = ['add-dlg', 'conn-dlg', 'set-dlg', 'keys-tip'];
+let openPanel = ''; // the source Add shows ('' = its tiles)
+let lastFocus = null;
 
-function placePill() {
-  const b = selectedChoice();
-  $('nav-pill').hidden = !b;
-  if (b) $('nav-pill').style.setProperty('--y', `${b.offsetTop + Math.round((b.offsetHeight - 16) / 2)}px`);
-}
-
-/* ── The drawer: a source's form over the centre ── */
-
-let openPanel = ''; // the panel the drawer shows ('' = closed)
-
-function openDrawer(panelId) {
-  openPanel = panelId;
-  $('drawer').hidden = false;
+function openDialog(id) {
+  closeMore();
+  for (const d of DIALOGS) if (d !== id) $(d).hidden = true;
+  if ($(id).hidden) lastFocus = document.activeElement;
+  $(id).hidden = false;
   $('smoke').hidden = false;
-  placePill();
+  $('btn-keys').setAttribute('aria-expanded', String(id === 'keys-tip'));
 }
 
-/** Closed: every panel hidden, no choice current. True when it was open. */
-function closeDrawer() {
-  if ($('drawer').hidden) return false;
-  closeMenus();
-  $('drawer').hidden = true;
+/** Every dialog closed. True when one was open. */
+function closeDialogs() {
+  const open = DIALOGS.some((d) => !$(d).hidden);
+  if (!open) return false;
+  for (const d of DIALOGS) $(d).hidden = true;
   $('smoke').hidden = true;
+  $('btn-keys').setAttribute('aria-expanded', 'false');
+  showTiles();
+  if (lastFocus && lastFocus.isConnected && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+  lastFocus = null;
+  return true;
+}
+/** (Add's box was called the drawer until 12.2: the name the tests and the slides know.) */
+const closeDrawer = closeDialogs;
+
+/* ── Add: the tiles, then a source's own short form ── */
+
+function openAdd(panelId = '') {
+  openDialog('add-dlg');
+  setText($('add-note'), '');
+  if (panelId) document.querySelector(`.tiles .choice[aria-controls="${panelId}"]`).click();
+  else { showTiles(); const first = document.querySelector('.tiles .tile'); if (first) first.focus({ preventScroll: true }); }
+}
+
+/** Back to the seven tiles (every source's form put away). */
+function showTiles() {
   openPanel = '';
-  for (const b of document.querySelectorAll('.choice')) {
+  const dlg = $('add-dlg');
+  dlg.dataset.view = 'tiles';
+  $('add-back').hidden = true;
+  $('add-foot').hidden = true;
+  setText($('page-title'), 'What do you want to show?');
+  for (const b of document.querySelectorAll('.tiles .choice')) {
     b.setAttribute('aria-expanded', 'false');
     b.removeAttribute('aria-current');
     const panel = $(b.getAttribute('aria-controls'));
     if (panel) panel.hidden = true;
   }
-  placePill();
-  return true;
 }
 
-function onNav(e) {
-  const b = e.target.closest('.choice');
+/** A tile: its form (controls.js has shown the panel already), or Slides (the slideshows). */
+function onTile(e) {
+  const b = e.target.closest('.tile');
   if (!b) return;
-  // The open one clicked again: put the drawer away.
+  if (b.id === 'tile-slides') { closeDialogs(); if (slides) slides.show('slides'); return; }
   const id = b.getAttribute('aria-controls');
-  if (!$('drawer').hidden && openPanel === id) { closeDrawer(); return; }
-  openDrawer(id);
-  const first = $(id).querySelector('[role="tabpanel"]:not([hidden]) input:not([type="file"]):not([type="radio"]), [role="tabpanel"]:not([hidden]) textarea');
-  if (first && id !== 'p-house') first.focus({ preventScroll: true });
-  if ($('page-title').textContent !== b.dataset.title) {
-    setText($('page-title'), b.dataset.title || '');
-    setText($('page-cap'), b.dataset.cap || '');
-    const head = $('pagehead');
-    head.classList.remove('again');
-    void head.offsetWidth;
-    head.classList.add('again');
+  openPanel = id;
+  $('add-dlg').dataset.view = 'pane';
+  $('add-back').hidden = false;
+  $('add-foot').hidden = false;
+  setText($('page-title'), b.dataset.title || '');
+  setText($('add-note'), '');
+  drawGo();
+  const first = $(id).querySelector('[role="tabpanel"]:not([hidden]) input:not([type="file"]):not([type="radio"]), [role="tabpanel"]:not([hidden]) textarea, :scope > form input:not([type="radio"]), :scope > form textarea, :scope > form select');
+  if (first) first.focus({ preventScroll: true });
+  else $('add-go').focus({ preventScroll: true });
+}
+
+/** The tab open inside a source (YouTube / Facebook / Video file; Countdown / Clock). */
+function tabOf(panelId) {
+  const t = $(panelId) && $(panelId).querySelector('[role="tab"][aria-selected="true"]');
+  return t ? t.getAttribute('aria-controls') : panelId;
+}
+
+/** "Show it now": straight on the TV; otherwise to the end of the list. */
+const showNow = () => $('add-now').checked;
+
+/** What the one button does in this form, and its words. */
+function goFor() {
+  const now = showNow();
+  const tab = tabOf(openPanel);
+  const linkTyped = $('pdf-link').value.trim() !== '';
+  switch (tab) {
+    case 'p-clip': return { words: now ? 'Choose a video to show…' : 'Choose a video…', run: () => $(now ? 'clip-input' : 'clip-input-plan').click() };
+    case 'p-pics': return { words: now ? 'Choose pictures…' : 'Choose pictures to add…', run: () => $(now ? 'pic-input' : 'pic-input-plan').click() };
+    case 'p-pdf': return linkTyped
+      ? { words: now ? 'Show on the TV' : 'Add', run: () => $(now ? 'pdf-copy' : 'pdf-copy-plan').click() }
+      : { words: now ? 'Choose a file to show…' : 'Choose a file…', run: () => $(now ? 'pdf-input' : 'pdf-input-plan').click() };
+    case 'p-yt': return { words: now ? 'Show on the TV' : 'Add', run: () => sendYouTube(now) };
+    case 'p-fb': return form('fb-form', 'fb', now);
+    case 'p-sc': return form('sc-form', 'scripture', now);
+    case 'p-text': return form('text-form', 'text', now);
+    case 'p-timer': return form('timer-form', 'timer', now);
+    case 'p-clock': return { words: now ? 'Show on the TV' : 'Add', run: () => (now ? $('clock-show') : planButton('clock')).click() };
+    default: return { words: 'Add', run: () => {} };
   }
 }
 
-/** Up and Down arrows move between the sources, as in a NavigationView. */
-function onNavKey(e) {
+function planButton(kind) { return document.querySelector(`[data-plan="${kind}"]`); }
+
+/** A form's own send (Show on TV) or its Add to the plan (the hidden pair controls.js knows). */
+function form(id, kind, now) {
+  return { words: now ? 'Show on the TV' : 'Add', run: () => { if (now) $(id).requestSubmit(); else planButton(kind).click(); } };
+}
+
+/** YouTube: the picked result, else a pasted link. */
+function sendYouTube(now) {
+  if (ui.sendPicked(now ? 'tv' : 'plan')) return;
+  if ($('video-link').value.trim()) { if (now) $('video-form').requestSubmit(); else planButton('video').click(); return; }
+  setText($('add-note'), 'Search, then click the video you want. Or paste a link.');
+}
+
+function drawGo() {
+  const dlg = $('add-dlg');
+  dlg.dataset.now = String(showNow());
+  setText($('add-go'), goFor().words);
+}
+
+/** Enter in a form while "Show it now" is off: added to the list instead (never straight up). */
+function onAddSubmit(e) {
+  const f = e.target;
+  const kind = { 'video-form': 'video', 'fb-form': 'fb', 'text-form': 'text', 'sc-form': 'scripture', 'timer-form': 'timer' }[f.id];
+  if (!kind || showNow()) return;
+  e.preventDefault();
+  e.stopPropagation();
+  planButton(kind).click();
+}
+
+/** The plan took an edit: an Add that went to the list is done (Pictures stays open for more). */
+function planEdited() {
+  if (!$('add-dlg').hidden && openPanel && !showNow() && openPanel !== 'p-pics') closeDialogs();
+}
+
+/* ── More: a menu by its button ── */
+
+function openMore() {
+  const m = $('more-menu');
+  closeDialogs();
+  m.hidden = false;
+  $('btn-more').setAttribute('aria-expanded', 'true');
+  const r = $('btn-more').getBoundingClientRect();
+  m.style.top = `${Math.round(r.bottom + 4)}px`;
+  m.style.right = `${Math.max(8, Math.round(innerWidth - r.right))}px`;
+  m.querySelector('button').focus({ preventScroll: true });
+}
+
+function closeMore() {
+  const m = $('more-menu');
+  if (m.hidden) return false;
+  m.hidden = true;
+  $('btn-more').setAttribute('aria-expanded', 'false');
+  return true;
+}
+
+/** Up and Down arrows move through the More menu, as in a Windows menu. */
+function onMoreKey(e) {
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-  const all = [...document.querySelectorAll('.choice')];
+  const all = [...$('more-menu').querySelectorAll('button:not(:disabled)')];
   const i = all.indexOf(document.activeElement);
-  if (i < 0) return;
   e.preventDefault();
   all[(i + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length].focus();
 }
 
-/* ── Tabs inside a drawer panel (YouTube / Facebook / Video file, Text / Scripture, Countdown / Clock) ── */
+/** More's settings: the house slide's line, or the monitors. */
+function openSetting(panelId, title) {
+  openDialog('set-dlg');
+  for (const id of ['p-house', 'p-monitors']) $(id).hidden = id !== panelId;
+  setText($('set-title'), title);
+  if (panelId === 'p-monitors') loadMonitors();
+  const first = $(panelId).querySelector('input, select, button');
+  if (first) first.focus({ preventScroll: true });
+}
+
+/* ── Tabs inside a source (YouTube / Facebook / Video file; Countdown / Clock) ── */
 
 function onTab(e) {
   const t = e.target.closest('[role="tab"]');
@@ -449,6 +589,7 @@ function onTab(e) {
     o.setAttribute('aria-selected', String(mine));
     $(o.getAttribute('aria-controls')).hidden = !mine;
   }
+  drawGo();
 }
 
 /** Left and Right arrows move between tabs, as in a Windows TabView. */
@@ -463,52 +604,11 @@ function onTabKey(e) {
   next.click();
 }
 
-/* ── Show on TV's menu (a SplitButton): placed by the button, inside the window ── */
-
-function closeMenus() {
-  let any = false;
-  for (const m of document.querySelectorAll('.split .menu:not([hidden])')) {
-    m.hidden = true;
-    m.previousElementSibling.setAttribute('aria-expanded', 'false');
-    any = true;
-  }
-  return any;
-}
-
-function onSplit(e) {
-  const more = e.target.closest('.split > .more');
-  if (more) {
-    const menu = more.nextElementSibling;
-    const open = menu.hidden;
-    closeMenus();
-    if (!open) return;
-    menu.hidden = false;
-    more.setAttribute('aria-expanded', 'true');
-    // Fixed to the window, so a scrolling drawer never clips it; up when there is no room below.
-    const r = more.parentElement.getBoundingClientRect();
-    const h = menu.offsetHeight;
-    menu.style.position = 'fixed';
-    menu.style.right = 'auto';
-    menu.style.left = `${Math.max(8, Math.min(r.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 8))}px`;
-    menu.style.top = `${r.bottom + 4 + h > innerHeight - 8 ? r.top - 4 - h : r.bottom + 4}px`;
-    menu.style.bottom = 'auto';
-    const item = menu.querySelector('button, .file-pick input');
-    if (item && item.tagName === 'BUTTON') item.focus({ preventScroll: true });
-    return;
-  }
-  // A choice in the menu (its own handler runs first, from controls.js): the menu goes away.
-  // After this turn, so a file picker's own click still opens the file dialog.
-  if (e.target.closest('.split .menu')) { setTimeout(closeMenus, 0); return; }
-  if (!e.target.closest('.split')) closeMenus();
-}
-
 /* ── Keyboard shortcuts (owner 2026-11-29): the keys a presentation clicker sends too ── */
 
 function toggleTip(open) {
-  const tip = $('keys-tip');
-  const show = typeof open === 'boolean' ? open : tip.hidden;
-  tip.hidden = !show;
-  $('btn-keys').setAttribute('aria-expanded', String(show));
+  const show = typeof open === 'boolean' ? open : $('keys-tip').hidden;
+  if (show) openDialog('keys-tip'); else if (!$('keys-tip').hidden) closeDialogs();
   return true;
 }
 
@@ -522,20 +622,26 @@ function hit(el) {
 /** Things with no steps of their own: a clicker's → and ← walk the plan (each slide of a deck is its own item, KVBC Awana 12). */
 const PLAN_STEPPED = ['slide', 'image', 'text', 'timer', 'clock'];
 
+/** The button that steps what is up (a slide of a PDF, a page of Scripture), or null. */
+function stepButton(dir) {
+  return upKind === 'pdf' ? $('ctl-pdf').querySelector(`.slide-buttons [data-step="${dir}"]`)
+    : upKind === 'scripture' ? $(dir > 0 ? 'pages-next' : 'pages-back') : null;
+}
+
 function step(dir) {
-  if (PLAN_STEPPED.includes(upKind)) {
+  if (PLAN_STEPPED.includes(upKind) || !upKind || PLAYING.includes(upKind) || upKind === 'screen') {
     if (dir > 0) return hit($('plan-next'));
     ui.showPlan({ prev: true }, 'Back one in the plan');
     return true;
   }
-  const btn = upKind === 'pdf' ? $('ctl-pdf').querySelector(`.slide-buttons [data-step="${dir}"]`)
-    : upKind === 'scripture' ? $(dir > 0 ? 'pages-next' : 'pages-back') : null;
+  const btn = stepButton(dir);
   if (!btn) return false;
   if (hit(btn)) return true;
   // On the last slide (or page), forward carries on: the next thing in the plan goes up,
   // as a presentation clicker expects (owner 2026-11-29). Next is disabled only once the
   // preview knows it is the end, so an unknown page count never skips ahead.
   if (dir > 0 && btn.disabled && !btn.closest('[hidden]')) return hit($('plan-next'));
+  if (dir < 0 && btn.disabled && !btn.closest('[hidden]')) { ui.showPlan({ prev: true }, 'Back one in the plan'); return true; }
   return false;
 }
 
@@ -554,26 +660,28 @@ function onKey(e) {
     if (closeMenus() || (!$('keys-tip').hidden && toggleTip(false)) || closeDrawer()) e.preventDefault();
     return;
   }
-  // Ctrl+K: put something on the TV (the drawer opens on Video).
+  // Ctrl+K: Add (its seven tiles).
   if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) {
     e.preventDefault();
-    if ($('drawer').hidden) document.querySelector('.choice[aria-controls="p-video"]').click();
+    if ($('add-dlg').hidden) openAdd();
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  // A dialog is open: its own keys (Enter, Space, typing) are its own.
+  if (DIALOGS.some((d) => !$(d).hidden)) return;
   // Typing in a box: the keys are its own.
   if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
   // Arrows inside lists that move their own focus.
   const arrows = /^Arrow/.test(e.key);
-  if (arrows && t && t.closest && t.closest('.choices, [role="tablist"], .menu')) return;
+  if (arrows && t && t.closest && t.closest('[role="tablist"], .menu, #more-menu')) return;
   // Space on a focused button is that button's own press.
   const space = e.key === ' ' || e.key === 'Spacebar';
   if (space && t && t.closest && t.closest('button, summary, a, label')) return;
   let done = false;
   if (e.key === 'ArrowRight' || e.key === 'PageDown' || space) {
-    done = step(1) || (PLAYING.includes(upKind) && (space ? hit($('btn-play')) : e.key === 'ArrowRight' && seek(10)));
+    done = PLAYING.includes(upKind) ? (space ? hit($('btn-play')) : e.key === 'ArrowRight' ? seek(10) : step(1)) : step(1);
   } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-    done = step(-1) || (PLAYING.includes(upKind) && e.key === 'ArrowLeft' && seek(-10));
+    done = PLAYING.includes(upKind) && e.key === 'ArrowLeft' ? seek(-10) : step(-1);
   } else if (!e.repeat && (e.key === 'n' || e.key === 'N')) {
     done = hit($('plan-next'));
   } else if (!e.repeat && (e.key === 'b' || e.key === 'B' || e.key === '.')) {
@@ -586,31 +694,83 @@ function onKey(e) {
   if (done) e.preventDefault();
 }
 
-/** The commands bar's Next is the plan's own Next, mirrored (enabled and named the same). */
+/** The splits and menus a source may still have open (none since 12.2; kept for Esc's order). */
+function closeMenus() { return closeMore(); }
+
+/** The commands bar's Next: a slide or page of what is up first, then the plan's own Next
+    (enabled and named from it). Back: a slide or page back, then the plan's thing before. */
 function mirrorNext() {
   const src = $('plan-next');
   const sync = () => {
-    $('cmd-next').disabled = src.disabled;
-    $('cmd-next').title = src.disabled ? 'Next in the plan (N): the plan has nothing next' : `Next in the plan: ${$('plan-next-words').textContent} (N)`;
+    const stepper = stepButton(1);
+    const pages = stepper && !stepper.disabled && !stepper.closest('[hidden]');
+    const off = !pages && src.disabled;
+    if ($('cmd-next').disabled !== off) $('cmd-next').disabled = off;
+    setText($('cmd-next-words'), 'Next');
+    setText($('cmd-next-sub'), pages ? (upKind === 'pdf' ? 'The next slide' : 'The next page') : src.disabled ? 'Nothing coming up' : $('plan-next-words').textContent);
+    $('cmd-next').title = pages ? 'Next (N or →): the next slide or page' : src.disabled ? 'Next (N): nothing coming up' : `Next (N or →): ${$('plan-next-words').textContent}`;
   };
-  new MutationObserver(sync).observe(src, { attributes: true, attributeFilter: ['disabled'], subtree: true, childList: true, characterData: true });
+  const watch = new MutationObserver(sync);
+  watch.observe(src, { attributes: true, attributeFilter: ['disabled'], subtree: true, childList: true, characterData: true });
+  for (const el of [$('ctl-pdf'), $('ctl-pages')]) watch.observe(el, { attributes: true, subtree: true, attributeFilter: ['disabled', 'hidden'] });
+  // (Not the whole #tv: the big Next is in it, and its own changes must not ring this again.)
+  watch.observe($('tv'), { attributes: true, attributeFilter: ['data-up', 'data-ctx'] });
   sync();
-  $('cmd-next').addEventListener('click', () => hit(src));
+  $('cmd-next').addEventListener('click', () => { step(1); });
+  $('cmd-back').addEventListener('click', () => { step(-1); });
+}
+
+/** Add's footer note says what the page said while the box covers it. */
+function mirrorNotes() {
+  const copy = new MutationObserver(() => {
+    if ($('add-dlg').hidden) return;
+    for (const id of ['plan-note', 'press-note']) {
+      const n = $(id);
+      if (n.textContent && n.textContent !== 'Sending…' && (n.classList.contains('bad') || id === 'press-note')) { setText($('add-note'), n.textContent); return; }
+    }
+  });
+  for (const id of ['plan-note', 'press-note']) copy.observe($(id), { childList: true, characterData: true, subtree: true });
+}
+
+/** The house slide now: whatever is up comes down (and Black lets go). */
+function houseNow() {
+  closeMore();
+  if (!hit($('btn-down')) && $('btn-black').getAttribute('aria-pressed') === 'true') hit($('btn-black'));
 }
 
 function wireLayout() {
-  document.querySelector('.drawer .main').addEventListener('click', onTab);
-  document.querySelector('.drawer .main').addEventListener('keydown', onTabKey);
-  document.addEventListener('click', onSplit);
+  const panes = $('add-panes');
+  panes.addEventListener('click', onTab);
+  panes.addEventListener('keydown', onTabKey);
+  panes.addEventListener('submit', onAddSubmit, true);
+  panes.addEventListener('input', () => drawGo());
+  $('add-dlg').querySelector('.tiles').addEventListener('click', onTile);
+  $('add-now').addEventListener('change', drawGo);
+  $('add-go').addEventListener('click', () => { setText($('add-note'), ''); goFor().run(); });
+  // A double-click on a YouTube result picks it and presses the one button.
+  $('yt-results').addEventListener('dblclick', (e) => { if (e.target.closest('.result')) $('add-go').click(); });
+  $('add-back').addEventListener('click', () => { showTiles(); const t = document.querySelector('.tiles .tile'); if (t) t.focus(); });
+  $('btn-add').addEventListener('click', () => openAdd());
+  $('drawer-close').addEventListener('click', closeDialogs);
+  $('smoke').addEventListener('click', closeDialogs);
+  $('btn-connect').addEventListener('click', () => { openDialog('conn-dlg'); $('conn-close').focus({ preventScroll: true }); });
+  $('conn-close').addEventListener('click', closeDialogs);
+  $('btn-more').addEventListener('click', () => { if (!closeMore()) openMore(); });
+  $('more-menu').addEventListener('keydown', onMoreKey);
+  $('more-slides').addEventListener('click', () => { closeMore(); if (slides) slides.show('slides'); });
+  $('more-house').addEventListener('click', () => openSetting('p-house', 'House slide'));
+  $('more-monitors').addEventListener('click', () => openSetting('p-monitors', 'Monitors'));
+  $('house-show').addEventListener('click', houseNow);
+  $('btn-keys').addEventListener('click', () => toggleTip(true));
+  $('keys-close').addEventListener('click', closeDialogs);
+  $('set-close').addEventListener('click', closeDialogs);
+  $('pdf-import').addEventListener('click', () => { closeDialogs(); if (slides) { slides.show('slides'); slides.importDeck(); } });
   document.addEventListener('keydown', onKey);
-  $('drawer-close').addEventListener('click', closeDrawer);
-  $('smoke').addEventListener('click', closeDrawer);
-  $('btn-keys').addEventListener('click', () => toggleTip());
-  $('btn-add').addEventListener('click', () => document.querySelector('.choice[aria-controls="p-video"]').click());
-  document.addEventListener('click', (e) => {
-    if (!$('keys-tip').hidden && !e.target.closest('#keys-tip, #btn-keys')) toggleTip(false);
-  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!$('more-menu').hidden && !e.target.closest('#more-menu, #btn-more')) closeMore();
+  }, true);
   mirrorNext();
+  mirrorNotes();
 }
 
 /* ── InfoBars: a ProgressRing while a note says it is working ("Searching…"), and a
@@ -759,7 +919,6 @@ function wireMonitors() {
     const host = window.awanaCastHost;
     if (host && typeof host.identify === 'function') { try { await host.identify(); } catch { /* nothing to show */ } }
   });
-  document.querySelector('.choice[aria-controls="p-monitors"]').addEventListener('click', loadMonitors);
   addEventListener('focus', () => { if (!$('p-monitors').hidden) loadMonitors(); });
 }
 
@@ -799,14 +958,9 @@ async function start() {
   $('btn-copy').addEventListener('click', copyAddress);
   $('house-form').addEventListener('submit', saveHouse);
   wireMonitors();
-  slides = mountSlides({ base, headers: () => (session ? { Authorization: `Bearer ${session}` } : {}), refused: () => { refused(); }, touch: () => ui.touch() });
+  slides = mountSlides({ base, headers: () => (session ? { Authorization: `Bearer ${session}` } : {}), refused: () => { refused(); }, touch: () => ui.touch(), openSource: (id) => openAdd(id) });
   wireLayout();
-  document.querySelector('.choices').addEventListener('click', onNav);
-  document.querySelector('.choices').addEventListener('keydown', onNavKey);
   watchNotes();
-  placePill();
-  addEventListener('resize', placePill);
-  document.fonts && document.fonts.ready.then(placePill);
   ui.touch();
   ui.poll();
 }

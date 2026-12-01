@@ -212,19 +212,31 @@ const deskJs = read('cast', 'desk', 'desk.js');
 const phone = read('cast', 'index.html');
 const desk = read('cast', 'desk', 'index.html');
 
-test('both pages: "Add to the plan" beside every send but a shared screen, the plan, and Next; never "line-up"', () => {
+test('both pages: the plan and Next; the desk adds to it from every source but a shared screen; never "line-up"', () => {
   for (const src of [phone, desk]) {
     for (const id of ['plan-list', 'plan-empty', 'plan-count', 'plan-note', 'plan-next', 'plan-next-box', 'plan-next-words', 'plan-next-sub', 'pic-input-plan', 'clip-input-plan', 'pdf-input-plan', 'pdf-copy-plan']) assert.match(src, new RegExp(`id="${id}"`), id);
-    assert.deepEqual([...src.matchAll(/data-plan="([a-z]+)"/g)].map((m) => m[1]).sort(), ['clock', 'fb', 'scripture', 'text', 'timer', 'video']);
     for (const id of ['pic-input-plan', 'clip-input-plan', 'pdf-input-plan']) assert.match(src, new RegExp(`id="${id}" data-dest="plan"`));
     assert.doesNotMatch(src.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, ''), /line-up|lineup/i, 'the words are "the plan" now');
   }
-  assert.doesNotMatch(phone.slice(phone.indexOf('id="p-screen"'), phone.indexOf('id="li-noshare"')), /data-plan|-plan"/);
+  // The desk: every form's own "Add to the plan" (Add's one button presses it).
+  assert.deepEqual([...desk.matchAll(/data-plan="([a-z]+)"/g)].map((m) => m[1]).sort(), ['clock', 'fb', 'scripture', 'text', 'timer', 'video']);
+  // The visitor's phone (owner 2026-12-01: "NO plan editing on phones at all ... showing and
+  // stepping only"): no Add to the plan, no Edit, no sections' tools; the plan's own pickers stay
+  // in the page (controls.js wires them) but hidden.
+  assert.doesNotMatch(phone, /data-plan=/);
+  for (const id of ['pic-input-plan', 'clip-input-plan', 'pdf-input-plan']) assert.match(phone, new RegExp(`<label class="file-pick" hidden>For the plan<input type="file" id="${id}"`));
+  assert.match(phone, /<button class="quiet" type="button" id="pdf-copy-plan" data-dest="plan" hidden>/);
   for (const js of [controls, planJs, deskJs]) assert.doesNotMatch(js.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''), /line-up|lineup-|\/lineup/i);
-  // The desk's rail card has the add-a-section and plan menu buttons; the phone has neither (no drag, no menus).
+  // The desk's card has Edit, Add a section and the list's menu (shown in Edit); the phone none of them.
   assert.match(desk, /id="plan-add-section"/);
   assert.match(desk, /id="plan-more"/);
-  assert.doesNotMatch(phone, /id="plan-add-section"|id="plan-more"/);
+  assert.match(desk, /id="plan-edit"/);
+  assert.doesNotMatch(phone, /id="plan-add-section"|id="plan-more"|id="plan-edit"/);
+  // Edit is the one way into the list's tools; a row is one button (Show now) until then.
+  assert.match(planJs, /if \(\$\('plan-edit'\)\) \$\('plan-edit'\)\.addEventListener\('click', \(\) => \{ touch\(\); setEditing\(\); \}\);/);
+  assert.match(planJs, /go\.dataset\.act = 'show';/);
+  // The desk's Add goes on the end, never asking which section.
+  assert.match(planJs, /if \(sections\.length <= 1 \|\| conn\.addToEnd\) return Promise\.resolve\(sections\.length \? sections\[sections\.length - 1\]\.id : null\);/);
   assert.match(read('build.mjs'), /'controls\.js', 'plan\.js', 'logic\.js'/);
 });
 
@@ -248,6 +260,9 @@ test('the desk: N, the command bar and → at a deck\'s end walk the plan; a sli
   assert.match(deskJs, /done = hit\(\$\('plan-next'\)\);/);
   assert.match(deskJs, /if \(dir > 0 && btn\.disabled && !btn\.closest\('\[hidden\]'\)\) return hit\(\$\('plan-next'\)\);/);
   assert.match(deskJs, /const src = \$\('plan-next'\);/);
+  // The big Next and Back: a slide or a page of what is up first, then the plan's own.
+  assert.match(deskJs, /\$\('cmd-next'\)\.addEventListener\('click', \(\) => \{ step\(1\); \}\);/);
+  assert.match(deskJs, /\$\('cmd-back'\)\.addEventListener\('click', \(\) => \{ step\(-1\); \}\);/);
   assert.match(deskJs, /const PLAN_STEPPED = \['slide', 'image', 'text', 'timer', 'clock'\];/);
   assert.match(deskJs, /ui\.showPlan\(\{ prev: true \}/);
   assert.match(deskJs, /window\.castDesk = Object\.freeze\(\{/);
@@ -373,7 +388,7 @@ async function open(t, which, viewport) {
     else sessionStorage.setItem('awanaCastToken.v1', `t${'a'.repeat(30)}`);
   }, { which, base: `${origin}/api`, shot: tvShot });
   await page.goto(`${origin}/${which === 'desk' ? 'desk/' : ''}`);
-  await page.waitForSelector('#plan-list .pl-row');
+  await page.waitForSelector('#plan-list .pl-row', { state: 'attached' });
   t.after(async () => {
     await page.close();
     assert.deepEqual(errors, [], 'the page logged no errors');
@@ -381,29 +396,48 @@ async function open(t, which, viewport) {
   return { page, w };
 }
 
-test('the desk: the plan card (mock-up 6), thumbnails by the one renderer, drag across sections, rename, delete', async (t) => {
+test('the desk: Coming up (super simple, mock-up v12-simple 1 and 4), thumbnails by the one renderer; Edit: drag across sections, rename, fold, delete', async (t) => {
   if (!browser) { t.skip(why || 'no browser'); return; }
   const { page, w } = await open(t, 'desk', { width: 1920, height: 1080 });
   // Slide rows draw their slide; the others an icon or a face.
   await page.waitForFunction(() => document.querySelectorAll('#plan-list .pl-thumb .cs-stage').length >= 5);
   const info = await page.evaluate(() => ({
-    heads: [...document.querySelectorAll('.pl-sec')].map((s) => [s.querySelector('.pl-sec-title').textContent, s.querySelector('.pl-sec-count').textContent, s.querySelector('.pl-sec-min').textContent, s.dataset.folded]),
+    heads: [...document.querySelectorAll('.pl-sec')].map((s) => [s.querySelector('.pl-sec-title').textContent, s.querySelector('.pl-sec-count')?.textContent || '', s.dataset.folded]),
     states: [...document.querySelectorAll('.pl-row')].map((r) => r.dataset.state),
+    tags: [...document.querySelectorAll('.pl-row .pl-tag')].map((x) => x.textContent),
     timer: document.querySelector('.pl-row[data-id="bentry00009"] .pl-face')?.textContent,
     count: document.getElementById('plan-count').textContent,
     next: [document.getElementById('plan-next-sub').textContent, document.getElementById('plan-next-words').textContent],
-    cmd: document.getElementById('cmd-next').disabled,
+    cmd: [document.getElementById('cmd-next').disabled, document.getElementById('cmd-next-sub').textContent],
+    tools: [document.querySelectorAll('.pl-grip, .pl-acts, .pl-fold, .pl-sec-more').length, getComputedStyle(document.getElementById('plan-add-section')).display],
     thumbBox: (() => { const r = document.querySelector('.pl-row[data-id="bentry00006"] .pl-thumb').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })(),
   }));
-  assert.deepEqual(info.heads, [['Welcome', '3 items', '4 min', 'false'], ['Store Night', '6 items', '5 min', 'false'], ['Game time', '4 items', '10 min', 'true']]);
+  // The sections show as quiet headers (there are three); a folded one says so, its rows tucked away.
+  assert.deepEqual(info.heads, [['Welcome', '', 'false'], ['Store Night', '', 'false'], ['Game time', '4 items, folded', 'true']]);
   assert.deepEqual(info.states, ['done', 'done', 'done', 'done', 'done', 'on', 'next', '', '']);
+  assert.deepEqual(info.tags, ['On the TV', 'Next']);
   assert.equal(info.timer, '5:00');
   assert.equal(info.count, '13 items · drag to move');
   assert.deepEqual(info.next, ['Next in the plan · 7 of 13 · Store Night', 'Shop with kindness']);
-  assert.equal(info.cmd, false);
-  assert.deepEqual(info.thumbBox, [66, 37]);
+  assert.deepEqual(info.cmd, [false, 'Shop with kindness']);
+  assert.deepEqual(info.tools, [0, 'none'], 'no handles, ×, folds or menus until Edit');
+  assert.deepEqual(info.thumbBox, [112, 63]);
   if (shots) await page.screenshot({ path: path.join(shots, 'desk-plan-1920.png') });
   if (shots) await page.locator('#plan').screenshot({ path: path.join(shots, 'desk-plan-card.png') });
+
+  // A row is one button: a click puts it up.
+  await page.click('.pl-row[data-id="bentry00004"]');
+  await page.waitForFunction(() => document.querySelector('.pl-row[data-id="bentry00004"]')?.dataset.state === 'on');
+  assert.deepEqual(w.shows.at(-1), { id: 'bentry00004' });
+
+  // Edit: the handles, × and the sections' tools; Done puts them away again. (A taller window,
+  // so the whole list is in view for the drags.)
+  await page.setViewportSize({ width: 1920, height: 1600 });
+  await page.click('#plan-edit');
+  await page.waitForSelector('.pl-row .pl-grip');
+  assert.equal(await page.textContent('#plan-edit'), 'Done');
+  assert.equal(await page.locator('#plan-add-section').isVisible(), true);
+  assert.equal(await page.locator('#plan-ehint').innerText(), 'Drag to move. × takes it out of tonight.');
 
   // Drag "Thank you, helpers" by its handle into Welcome, between the first two rows.
   const grip = page.locator('.pl-row[data-id="bentry00008"] .pl-grip');
@@ -434,6 +468,7 @@ test('the desk: the plan card (mock-up 6), thumbnails by the one renderer, drag 
 
   // Rename on a double-click; Enter saves.
   await page.dblclick('.pl-sec[data-id="bsecwelcome"] .pl-sec-title');
+  await page.waitForFunction(() => document.activeElement?.classList.contains('pl-rename'));
   await page.keyboard.press('Control+A');
   await page.keyboard.type('Opening');
   await page.keyboard.press('Enter');
@@ -443,20 +478,24 @@ test('the desk: the plan card (mock-up 6), thumbnails by the one renderer, drag 
   await page.click('.pl-sec[data-id="bsecgame001"] .pl-fold');
   await page.waitForSelector('.pl-sec[data-id="bsecgame001"] .pl-row');
   // The section menu: Delete asks first, and its things move to the section before it.
-  await page.hover('.pl-sec[data-id="bsecstore01"] .pl-head');
   await page.click('.pl-sec[data-id="bsecstore01"] .pl-sec-more');
   await page.waitForSelector('.pl-pop[role="menu"]');
-  if (shots) await page.screenshot({ path: path.join(shots, 'desk-plan-menu.png'), clip: { x: 1440, y: 0, width: 480, height: 1080 } });
+  if (shots) await page.screenshot({ path: path.join(shots, 'desk-plan-menu.png'), clip: { x: 1400, y: 0, width: 520, height: 1080 } });
   await page.click('.pl-pop-item:has-text("Delete section")');
   await page.waitForSelector('.pl-pop-title:has-text("Delete the section")');
-  assert.match(await page.textContent('.pl-pop-title'), /Delete the section "Store Night"\? Its 5 items move to "Opening"\./);
+  assert.match(await page.textContent('.pl-pop-title'), /Delete the section "Store Night"\? Its \d+ items move to "Opening"\./);
   await page.click('.pl-pop-item.is-danger');
   await page.waitForFunction(() => !document.querySelector('.pl-sec[data-id="bsecstore01"]'));
   assert.deepEqual(w.edits.at(-1).sections.map((s) => [s.title, s.entries.length]), [['Game time', 4], ['Opening', 9]]);
+  // × takes one out.
+  await page.click('.pl-row[data-id="bentry00013"] [data-act="remove"]');
+  await page.waitForFunction(() => !document.querySelector('.pl-row[data-id="bentry00013"]'));
 
-  // N puts up the next thing (the keyboard, as a clicker).
+  // Done; N puts up the next thing (the keyboard, as a clicker).
+  await page.click('#plan-edit');
+  await page.waitForFunction(() => !document.querySelector('.pl-grip'));
   const before = w.shows.length;
-  await page.locator('body').click({ position: { x: 900, y: 1000 } });
+  await page.locator('body').click({ position: { x: 900, y: 1050 } });
   await page.keyboard.press('n');
   await page.waitForTimeout(400);
   assert.deepEqual(w.shows.slice(before), [{ next: true }]);
@@ -489,7 +528,7 @@ test('12.1: the plan\'s note ("… is in the plan. The first slide is going up."
   assert.equal((await page.evaluate((d) => window.castDesk.presentDeck(d), deck)).ok, true);
   assert.equal(await note(), 'Handbook time is in the plan. The first slide is going up.');
   // Next: the note is over at once (it would contradict what is up).
-  await page.click('#plan-next');
+  await page.click('#cmd-next');
   await page.waitForFunction(() => document.getElementById('plan-note').textContent === '');
   // Presented again (replaced): and this time left alone, it goes by itself after a few seconds.
   const again = page.evaluate((d) => window.castDesk.presentDeck(d), deck);
@@ -499,41 +538,42 @@ test('12.1: the plan\'s note ("… is in the plan. The first slide is going up."
   await page.waitForFunction(() => document.getElementById('plan-note').textContent === '', null, { timeout: 9000 });
 });
 
-test('the phone: the same plan, sections that fold, Show now / move up / down / remove, Next', async (t) => {
+test('the visitor\'s phone (owner 2026-12-01): big Back and Next with words; tonight\'s plan to show and step only, never to edit', async (t) => {
   if (!browser) { t.skip(why || 'no browser'); return; }
   const { page, w } = await open(t, 'phone', { width: 390, height: 844 });
-  await page.locator('#plan').scrollIntoViewIfNeeded();
+  // Something is up: its controls straight away, the big Next naming what comes next.
+  await page.waitForFunction(() => document.getElementById('present').dataset.view === 'up');
+  await page.waitForFunction(() => document.getElementById('steer-next-words').textContent === 'Next: Shop with kindness');
+  assert.equal(await page.locator('#btn-else').isVisible(), true);
+  assert.equal(await page.locator('#btn-code').innerText(), 'Done');
+  await page.click('#steer-next');
+  await page.waitForTimeout(300);
+  assert.deepEqual(w.shows.at(-1), { next: true });
+  // Show something else, then Run tonight's plan.
+  await page.click('#btn-else');
+  await page.click('#btn-plan');
+  await page.waitForFunction(() => document.getElementById('present').dataset.view === 'plan');
   const info = await page.evaluate(() => ({
     heads: [...document.querySelectorAll('.pl-sec')].map((s) => s.querySelector('.pl-sec-title').textContent),
     rows: document.querySelectorAll('.pl-row').length,
-    grips: document.querySelectorAll('.pl-grip').length,
+    tools: document.querySelectorAll('.pl-grip, .pl-acts, [data-act="remove"], [data-act="up"], [data-act="down"], .pl-fold, #plan-edit').length,
     next: document.getElementById('plan-next-words').textContent,
     wide: document.documentElement.scrollWidth,
   }));
   assert.deepEqual(info.heads, ['Welcome', 'Store Night', 'Game time']);
   assert.equal(info.rows, 9, 'the folded section\'s rows are tucked away');
-  assert.equal(info.grips, 0, 'no dragging on the phone');
-  assert.equal(info.next, 'Shop with kindness');
+  assert.equal(info.tools, 0, 'no editing on the phone');
   assert.ok(info.wide <= 390, `nothing wider than the phone (${info.wide})`);
   if (shots) {
     await page.waitForTimeout(1200); // the page's own ease-in settles first
-    await page.locator('#plan').screenshot({ path: path.join(shots, 'phone-plan-390.png') });
     await page.screenshot({ path: path.join(shots, 'phone-plan-390-view.png') });
   }
-  // Up from the top of Store Night: into Welcome.
-  await page.click('.pl-row[data-id="bentry00004"] [data-act="up"]');
-  await page.waitForFunction(() => document.querySelector('.pl-sec[data-id="bsecwelcome"] .pl-row:last-child')?.dataset.id === 'bentry00004');
-  assert.deepEqual(w.edits.at(-1).sections[0].entries.map((e) => e.id).slice(-1), ['bentry00004']);
-  // Fold Welcome.
-  await page.click('.pl-sec[data-id="bsecwelcome"] .pl-fold');
-  await page.waitForFunction(() => document.querySelector('.pl-sec[data-id="bsecwelcome"]')?.dataset.folded === 'true');
-  assert.equal(w.edits.at(-1).sections[0].folded, true);
-  // Next.
+  // A tap on a row puts it up; the big Next goes on.
+  await page.click('.pl-row[data-id="bentry00004"]');
+  await page.waitForTimeout(300);
+  assert.deepEqual(w.shows.at(-1), { id: 'bentry00004' });
   await page.click('#plan-next');
-  await page.waitForFunction(() => document.getElementById('plan-next-words').textContent === 'Thank you, helpers');
+  await page.waitForTimeout(300);
   assert.deepEqual(w.shows.at(-1), { next: true });
-  // Remove.
-  await page.click('.pl-row[data-id="bentry00008"] [data-act="remove"]');
-  await page.waitForFunction(() => !document.querySelector('.pl-row[data-id="bentry00008"]'));
-  if (shots) await page.locator('#plan').screenshot({ path: path.join(shots, 'phone-plan-390-after.png') });
+  assert.equal(w.edits.length, 0, 'the phone never changed the plan');
 });

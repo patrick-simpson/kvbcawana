@@ -13,6 +13,11 @@
 //   conn.verb        'Tap' (the phone, the default) or 'Click' (the desk)
 //   conn.nav         true = the choices are a navigation pane (one always open) and the
 //                    page already heads "On the TV now" (so the line says just what is up)
+//   conn.pickResults true = a YouTube result is PICKED by a click (the desk's Add: its one
+//                    button then sends it, sendPicked); else a tap plays it at once
+//   conn.addToEnd    true = Add to the plan goes on the end, never asking which section
+//   conn.onPlanEdit()  an edit of the plan went through (the desk closes Add's box)
+//   conn.blackWords  [off, on] words for the Black button (default Black / Show again)
 //   conn.localConvert(file)  the desk only, when KVBC Awana can: the lobby computer's own
 //                    PowerPoint makes the PDF ({ ok: true, pdf: Uint8Array }); anything
 //                    else and the cloud job is tried instead. The phone never has it.
@@ -105,6 +110,8 @@ export function createControls(conn) {
   const base = conn.base;
   // "Tap" on a phone, "Click" at the desk's mouse.
   const VERB = conn.verb || 'Tap';
+  // Black's words (the visitor's phone: "Make the TV dark" / "Show the TV again").
+  const BLACK_WORDS = conn.blackWords || ['Black', 'Show again'];
   let state = null; // { stage, now, screenOnline, plan }
   let failures = 0;
   let pollTimer = 0;
@@ -121,6 +128,7 @@ export function createControls(conn) {
   const skew = createSkew(); // the Worker's clock against this device's
   let timerTick = 0; // the countdown line's local redraw
   const pictures = []; // { file, url, title }
+  let picked = null; // the YouTube result picked (conn.pickResults)
   /** Slides this page made from a PowerPoint: file id -> its key ('' = it came with no notes). Memory only. */
   const notesKeys = new Map();
   /** Opened notes by file id: a list, or 'loading' / 'failed'. */
@@ -200,7 +208,7 @@ export function createControls(conn) {
     setText($('tv-sub'), w.sub);
     $('tv').dataset.online = String(w.online);
     $('tv').dataset.black = String(black);
-    setText($('btn-black'), black ? 'Show again' : 'Black');
+    setText($('btn-black'), black ? BLACK_WORDS[1] : BLACK_WORDS[0]);
     $('btn-black').setAttribute('aria-pressed', String(black));
     const shown = state.stage.show ? state.stage.show.button : null;
     const kind = shown ? shown.kind : '';
@@ -344,7 +352,8 @@ export function createControls(conn) {
     if (!r.ok || !r.body) { setText(note, errorWords(r.status, r.body)); note.classList.add('bad'); return; }
     const results = Array.isArray(r.body.results) ? r.body.results : [];
     list.textContent = '';
-    setText(note, results.length ? `${VERB} one to play it on the TV.` : 'Nothing found. Try other words.');
+    picked = null;
+    setText(note, results.length ? (conn.pickResults ? `${VERB} the one you want.` : `${VERB} one to play it on the TV.`) : 'Nothing found. Try other words.');
     for (const [i, v] of results.entries()) {
       if (!R.youtubeIdFrom(v.youtube)) continue;
       const li = document.createElement('li');
@@ -363,6 +372,18 @@ export function createControls(conn) {
       sub.textContent = [String(v.channel || ''), v.seconds ? clock(v.seconds) : ''].filter(Boolean).join(' · ');
       words.append(t, sub);
       b.append(img, words);
+      const v1 = { youtube: v.youtube, title: String(v.title || '').slice(0, R.CLASSROOM_TITLE_MAX), seconds: Number(v.seconds) || 0 };
+      if (conn.pickResults) {
+        // Picked, not played: the page's own button then adds it or shows it (sendPicked).
+        b.setAttribute('aria-pressed', 'false');
+        b.addEventListener('click', () => {
+          picked = v1;
+          for (const o of list.querySelectorAll('.result')) o.setAttribute('aria-pressed', String(o === b));
+        });
+        li.append(b);
+        list.append(li);
+        continue;
+      }
       b.addEventListener('click', () => {
         const out = resultPress({ youtube: v.youtube, title: String(v.title || '').slice(0, R.CLASSROOM_TITLE_MAX), seconds: Number(v.seconds) || 0 }, R);
         if (!out.ok) { setText($('press-note'), out.error); return; }
@@ -378,6 +399,16 @@ export function createControls(conn) {
       li.append(b, add);
       list.append(li);
     }
+  }
+
+  /** The picked result (conn.pickResults): on the TV now ('tv') or onto the plan ('plan'). False when none is picked. @param {'tv'|'plan'} dest */
+  function sendPicked(dest) {
+    if (!picked) return false;
+    const out = resultPress(picked, R);
+    if (!out.ok) { setText($('press-note'), out.error); return true; }
+    if (dest === 'tv') press(out.press.action, out.press.data, 'The video is going up');
+    else addToPlan(out, '', null);
+    return true;
   }
 
   function sendFacebook(e) {
@@ -1171,5 +1202,5 @@ export function createControls(conn) {
     window.addEventListener('pagehide', () => { if (shareId) endShareHere(); });
   }
 
-  return { request, poll, stopPolling, touch, press, render, wire, letGo, forget, state: () => state, presentDeck: (deck) => planUi.presentDeck(deck), showPlan: (body, said) => planUi.show(body, said), redrawPlan: () => planUi.redraw() };
+  return { request, poll, stopPolling, touch, press, render, wire, letGo, forget, state: () => state, presentDeck: (deck) => planUi.presentDeck(deck), showPlan: (body, said) => planUi.show(body, said), redrawPlan: () => planUi.redraw(), sendPicked };
 }

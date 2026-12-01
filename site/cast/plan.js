@@ -8,21 +8,23 @@
 //   with no request of their own. An edit shows AT ONCE (the page draws its own new plan
 //   while the request is on its way; the 2 s read never draws an older plan over it), and a
 //   refused edit puts the Worker's plan back.
-// - Sections: a header (fold chevron, title, how many, rough minutes); rows: what each entry
-//   is, "On the TV" / "Up next", the ones already shown dimmed, Show now, remove. Next (the
-//   big button, the desk's N, a clicker's → at a deck's end) goes through EVERY section in
-//   order, folded ones too (POST /v1/cast/plan/show {next: true}).
-// - The desk (`rich`): drag a row by its handle within and across sections, drag a section by
-//   its handle; Alt+↑/↓ moves a focused row; thumbnails (slides drawn by the one renderer,
-//   others an icon: conn.planThumb); a section's title renames on a double-click; its menu has
-//   Rename, Add section below and Delete section (its entries move to the section before it,
-//   asked first); "+ Add section". The phone: move up / move down (across a section's edge)
-//   instead of dragging.
+// - Super simple (owner 2026-12-01, "make it super simple, but if someone wanted to explore and
+//   go into the weeds they could"): "Coming up" is a plain numbered list (the desk: each row's
+//   picture too), the one on the TV highlighted, a quiet "Next" on the one after, the ones
+//   already shown dimmed; a click (a tap) on a row puts it up. Sections show only once there
+//   are two, as quiet headers. Next (the big button, N, a clicker's → at a deck's end) goes
+//   through EVERY section in order, folded ones too (POST /v1/cast/plan/show {next: true}).
+// - Edit (#plan-edit, then Done) shows the rest: × on each row; the desk (rich): drag a row
+//   by its handle within and across sections, drag a section by its handle, Alt+↑/↓ moves a
+//   focused row, a section's title renames on a double-click, its menu has Rename, Add section
+//   below, Fold / Open and Delete section (its entries move to the section before it, asked
+//   first), "Add a section" and the list's menu (fold all, open all); the phone: move up /
+//   move down (across a section's edge) instead of dragging, the fold chevron.
 // - Slides (a PDF) keep the line-up's range tools (owner 2026-11-29): Split these slides (a
 //   small number field, never a browser prompt) and Show slides (a strip of the entry's own
 //   slides drawn by the preview's pdf.js; a click puts the entry up AT that slide).
-// - "Add to the plan" beside every send goes into the LAST section, or the one picked in a
-//   small menu when the plan has more than one (chooseSection).
+// - "Add to the plan" goes into the LAST section, or (the phone) the one picked in a small menu
+//   when the plan has more than one (chooseSection); the desk's Add always the end (addToEnd).
 // - presentDeck (the slide editor's Present, through window.castDesk on the desk): a section
 //   titled with the deck's title, one `slide` entry per visible slide, at the end of the plan
 //   (or in place of the section that already holds that deck: asked first), then its first
@@ -43,7 +45,7 @@ const ICONS = {
   chevron: 'M7.5 5l5 5-5 5', more: 'M4.5 10h.01M10 10h.01M15.5 10h.01', plus: 'M10 4.5v11M4.5 10h11',
   play: 'M7 5.5v9l7-4.5z',
 };
-const TAGS = { on: 'On the TV', last: 'Shown last', next: 'Up next' };
+const TAGS = { on: 'On the TV', last: 'Shown last', next: 'Next' };
 
 function icon(name, cls = 'pl-ic') {
   const svg = document.createElementNS(SVG_NS, 'svg');
@@ -111,6 +113,8 @@ export function createPlan(ctx) {
   let drag = null;
   /** The open popover (a menu or a question): { el, done }. */
   let pop = null;
+  /** Edit (owner 2026-12-01): the list's tools show only while it is on. */
+  let editing = false;
 
   const note = () => $('plan-note');
   /** How long a plan note that went well stays (12.1: never left to contradict what is up). */
@@ -147,14 +151,16 @@ export function createPlan(ctx) {
     if (luSplit && planFind(s.plan.sections, luSplit.id)[0] < 0) luSplit = null;
     if (luOpen && planFind(s.plan.sections, luOpen.id)[0] < 0) closeSlides();
     if (renaming && !s.plan.sections.some((x) => x.id === renaming.id)) renaming = null;
-    const k = JSON.stringify([view, luSplit && luSplit.id, luOpen && luOpen.id, renaming && renaming.id]);
+    const k = JSON.stringify([view, editing, luSplit && luSplit.id, luOpen && luOpen.id, renaming && renaming.id]);
     if (k === key) return;
     key = k;
     // Keep the focus where it was (a redraw replaces the rows).
     const active = /** @type {any} */ (document.activeElement);
     const keep = active && $('plan-list').contains(active) ? { act: active.dataset && active.dataset.act, id: active.dataset && (active.dataset.id || active.dataset.sec), row: active.classList && active.classList.contains('pl-row') ? active.dataset.id : '' } : null;
-    $('plan-list').replaceChildren(...view.sections.map((sec) => sectionEl(sec, view.sections.length)));
-    if (rich) $('plan-list').append(addSectionButton());
+    // Sections show only once there are two or more (owner 2026-12-01: the list shows flat;
+    // sections are quiet headers once they exist; Edit has their tools).
+    const heads = view.sections.length > 1;
+    $('plan-list').replaceChildren(...view.sections.map((sec) => sectionEl(sec, heads)));
     if (keep) {
       const back = keep.row ? $('plan-list').querySelector(`.pl-row[data-id="${keep.row}"]`)
         : keep.act ? $('plan-list').querySelector(`[data-act="${keep.act}"][data-id="${keep.id}"], [data-act="${keep.act}"][data-sec="${keep.id}"]`) : null;
@@ -172,6 +178,7 @@ export function createPlan(ctx) {
     $('plan-next').disabled = !view.next && !view.step;
     $('plan-next').title = view.next || view.step ? `${view.nextTitle}${rich ? ' (N)' : ''}` : view.nextTitle;
     if ($('plan-next-box')) $('plan-next-box').hidden = view.count === 0;
+    if ($('plan-prev')) { const rows = view.sections.flatMap((x) => x.rows); $('plan-prev').disabled = rows.findIndex((r) => r.state === 'on' || r.state === 'last') <= 0; }
   }
 
   /** Draw again now (something opened or closed here; nothing changed at the Worker). */
@@ -180,57 +187,76 @@ export function createPlan(ctx) {
     render();
   }
 
-  function sectionEl(sec, total) {
+  /** Edit (owner 2026-12-01): drag, ×, sections, and the slides' own tools; Done puts them away. @param {boolean} [on] */
+  function setEditing(on = !editing) {
+    editing = on;
+    if (!on) { luSplit = null; closeSlides(); renaming = null; }
+    if ($('plan')) $('plan').dataset.edit = String(on);
+    const b = $('plan-edit');
+    if (b) {
+      b.setAttribute('aria-pressed', String(on));
+      b.textContent = on ? 'Done' : 'Edit';
+      b.classList.toggle('primary', on);
+    }
+    redraw();
+  }
+
+  /** A section: its rows, under a quiet header once there are sections (`heads`); in Edit its tools. */
+  function sectionEl(sec, heads) {
     const box = el('section', 'pl-sec');
     box.dataset.id = sec.id;
     box.dataset.folded = String(sec.folded);
     box.setAttribute('aria-label', `${sec.title}, ${sec.countWords}`);
-    const head = el('div', 'pl-head');
-    if (rich) head.append(grip('section', `Drag to move the section ${sec.title}`));
-    const fold = el('button', 'pl-fold');
-    fold.type = 'button';
-    fold.dataset.act = 'fold';
-    fold.dataset.sec = sec.id;
-    fold.setAttribute('aria-expanded', String(!sec.folded));
-    fold.setAttribute('aria-label', `${sec.folded ? 'Open' : 'Fold'} ${sec.title}`);
-    fold.title = sec.folded ? 'Open this section' : 'Fold this section (Next still goes through it)';
-    fold.append(icon('chevron', 'pl-ic pl-chev'));
-    head.append(fold);
-    if (renaming && renaming.id === sec.id) head.append(renameField(sec));
-    else {
-      const t = el('span', 'pl-sec-title', sec.title);
-      t.dataset.sec = sec.id;
-      if (rich) t.title = 'Double-click to rename';
-      head.append(t);
+    if (heads) {
+      const head = el('div', 'pl-head');
+      if (editing && rich) head.append(grip('section', `Drag to move the section ${sec.title}`));
+      if (editing) {
+        const fold = el('button', 'pl-fold');
+        fold.type = 'button';
+        fold.dataset.act = 'fold';
+        fold.dataset.sec = sec.id;
+        fold.setAttribute('aria-expanded', String(!sec.folded));
+        fold.setAttribute('aria-label', `${sec.folded ? 'Open' : 'Fold'} ${sec.title}`);
+        fold.title = sec.folded ? 'Open this section' : 'Fold this section (Next still goes through it)';
+        fold.append(icon('chevron', 'pl-ic pl-chev'));
+        head.append(fold);
+      }
+      if (renaming && renaming.id === sec.id) head.append(renameField(sec));
+      else {
+        const t = el('span', 'pl-sec-title', sec.title);
+        t.dataset.sec = sec.id;
+        if (rich && editing) t.title = 'Double-click to rename';
+        head.append(t);
+      }
+      if (editing || sec.folded) head.append(el('span', 'pl-sec-count', sec.folded && !editing ? `${sec.countWords}, folded` : sec.countWords));
+      if (sec.folded && sec.holds) {
+        const tag = el('span', 'pl-tag pl-sec-tag', TAGS[sec.holds]);
+        tag.dataset.state = sec.holds;
+        head.append(tag);
+      }
+      if (editing) head.append(el('span', 'pl-sec-min', sec.minutes));
+      if (editing && rich) {
+        const more = el('button', 'pl-icon pl-sec-more');
+        more.type = 'button';
+        more.dataset.act = 'sec-menu';
+        more.dataset.sec = sec.id;
+        more.setAttribute('aria-haspopup', 'menu');
+        more.setAttribute('aria-label', `More for the section ${sec.title}`);
+        more.title = 'Rename, add a section, fold, delete';
+        more.append(icon('more'));
+        head.append(more);
+      }
+      box.append(head);
     }
-    head.append(el('span', 'pl-sec-count', sec.countWords));
-    if (sec.folded && sec.holds) {
-      const tag = el('span', 'pl-tag pl-sec-tag', TAGS[sec.holds]);
-      tag.dataset.state = sec.holds;
-      head.append(tag);
-    }
-    head.append(el('span', 'pl-sec-min', sec.minutes));
-    if (rich) {
-      const more = el('button', 'pl-icon pl-sec-more');
-      more.type = 'button';
-      more.dataset.act = 'sec-menu';
-      more.dataset.sec = sec.id;
-      more.setAttribute('aria-haspopup', 'menu');
-      more.setAttribute('aria-label', `More for the section ${sec.title}`);
-      more.title = 'Rename, add a section, delete';
-      more.append(icon('more'));
-      head.append(more);
-    }
-    box.append(head);
-    if (!sec.folded) {
+    if (!sec.folded || !heads) {
       const list = el('ol', 'pl-rows');
       list.setAttribute('aria-label', sec.title);
-      if (!sec.rows.length) {
-        const empty = el('li', 'pl-empty-sec', rich ? 'Nothing here yet. Drag things in, or add to this section.' : 'Nothing in this section yet.');
+      if (!sec.rows.length && editing && heads) {
+        const empty = el('li', 'pl-empty-sec', rich ? 'Nothing here yet. Drag things in.' : 'Nothing in this section yet.');
         empty.dataset.sec = sec.id;
         list.append(empty);
       }
-      for (const row of sec.rows) list.append(rowEl(row, total));
+      for (const row of sec.rows) list.append(rowEl(row));
       box.append(list);
     }
     return box;
@@ -246,30 +272,44 @@ export function createPlan(ctx) {
     return b;
   }
 
+  /** A row: its number, its picture (the desk), its title, "On the TV" / "Next". A click puts
+      it up (the whole row is one button); in Edit: drag (the desk) or up / down (the phone), ×. */
   function rowEl(row) {
     const li = el('li', 'pl-row');
     li.dataset.id = row.id;
     li.dataset.state = row.state;
     li.dataset.kind = row.itemKind;
-    if (rich) {
+    if (editing && rich) {
       li.tabIndex = 0;
       li.setAttribute('aria-label', `${row.n}. ${row.kind}: ${row.title}${row.state && TAGS[row.state] ? `, ${TAGS[row.state]}` : ''}. Alt+arrows move it.`);
       li.append(grip('row', 'Drag to move'));
+    }
+    li.append(el('span', 'pl-n', String(row.n)));
+    if (rich) {
       const thumb = el('span', 'pl-thumb');
       thumb.dataset.kind = row.itemKind;
       const entry = entryOf(row.id);
       const drawn = entry && typeof conn.planThumb === 'function' ? conn.planThumb(entry) : null;
       if (drawn) thumb.append(drawn);
       li.append(thumb);
-    } else {
-      li.append(el('span', 'pl-n', String(row.n)));
     }
     const words = el('div', 'pl-words');
     words.append(el('span', 'pl-kind', row.kind), el('b', 'pl-title', row.title));
     li.append(words);
-    if (TAGS[row.state]) li.append(el('span', 'pl-tag', TAGS[row.state]));
+    if (TAGS[row.state] && !editing) li.append(el('span', 'pl-tag', TAGS[row.state]));
+    if (!editing) {
+      // The whole row is the one button: Show now.
+      const go = el('button', 'pl-go');
+      go.type = 'button';
+      go.dataset.act = 'show';
+      go.dataset.id = row.id;
+      go.setAttribute('aria-label', `Show now: ${row.title}${TAGS[row.state] ? ` (${TAGS[row.state]})` : ''}`);
+      go.title = `${VERB} to show it now`;
+      li.append(go);
+      li.classList.add('is-go');
+      return li;
+    }
     const acts = el('div', 'pl-acts');
-    acts.append(button('show', row, 'Show now', '', 'pl-show'));
     if (row.slides) {
       acts.classList.add('pl-acts--slides');
       const open = Boolean(luOpen && luOpen.id === row.id);
@@ -293,14 +333,6 @@ export function createPlan(ctx) {
     if (entry && luOpen && luOpen.id === row.id) li.append(slideStrip(entry));
     li.classList.toggle('has-extra', Boolean(li.querySelector('.pl-extra')));
     return li;
-  }
-
-  function addSectionButton() {
-    const b = el('button', 'quiet pl-add-sec');
-    b.type = 'button';
-    b.dataset.act = 'add-section';
-    b.append(icon('plus'), document.createTextNode('Add section'));
-    return b;
   }
 
   function renameField(sec) {
@@ -459,6 +491,7 @@ export function createPlan(ctx) {
           if (getState()) getState().plan = R.sanitizePlan(r.body.plan);
           say(said);
           ctx.render();
+          if (typeof conn.onPlanEdit === 'function') conn.onPlanEdit();
           return true;
         }
         if (r.status === 409 && r.body && r.body.plan) { current = R.sanitizePlan(r.body.plan); if (getState()) getState().plan = current; continue; }
@@ -502,7 +535,8 @@ export function createPlan(ctx) {
    */
   function chooseSection(anchor) {
     const sections = plan().sections;
-    if (sections.length <= 1) return Promise.resolve(sections[0] ? sections[0].id : null);
+    // The desk's Add: always the end of the list (owner 2026-12-01); Edit moves it from there.
+    if (sections.length <= 1 || conn.addToEnd) return Promise.resolve(sections.length ? sections[sections.length - 1].id : null);
     const items = [...sections].reverse().map((s, i) => ({ label: s.title, hint: i === 0 ? 'last' : '', value: s.id }));
     return openPop(anchor, { title: 'Add to which section?', items });
   }
@@ -554,7 +588,7 @@ export function createPlan(ctx) {
 
   function onDblClick(e) {
     const t = /** @type {any} */ (e.target).closest('.pl-sec-title');
-    if (!t || !rich) return;
+    if (!t || !rich || !editing) return;
     startRename(t.dataset.sec);
   }
 
@@ -583,12 +617,14 @@ export function createPlan(ctx) {
       items: [
         { label: 'Rename', value: 'rename' },
         { label: 'Add section below', value: 'add' },
+        { label: s.folded ? 'Open this section' : 'Fold this section', value: 'fold' },
         { label: 'Delete section', value: 'delete', danger: true, disabled: sections.length <= 1 },
       ],
       menu: true,
     });
     if (choice === 'rename') startRename(id);
     else if (choice === 'add') addSection(id, anchor);
+    else if (choice === 'fold') edit((x) => ({ ok: true, sections: planFold(x, id, !s.folded) }), s.folded ? 'Opened.' : 'Folded. Next still goes through it.');
     else if (choice === 'delete') {
       const sure = s.entries.length ? await openPop(anchor, { title: deleteSectionWords(sections, id), items: [{ label: 'Delete section', value: 'yes', danger: true }, { label: 'Cancel', value: null }], focus: 1 }) : 'yes';
       if (sure === 'yes') edit((x) => planDeleteSection(x, id), `Deleted the section ${s.title}.`);
@@ -608,7 +644,7 @@ export function createPlan(ctx) {
   }
 
   function onKey(e) {
-    if (!rich || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    if (!rich || !editing || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
     const row = /** @type {any} */ (e.target).closest && /** @type {any} */ (e.target).closest('.pl-row');
     if (!row) return;
     e.preventDefault();
@@ -870,6 +906,8 @@ export function createPlan(ctx) {
     $('plan-next').addEventListener('click', () => show({ next: true }, stepping ? 'The next part of the slide is coming in' : 'The next one is going up'));
     if ($('plan-add-section')) $('plan-add-section').addEventListener('click', (e) => addSection(null, e.currentTarget));
     if ($('plan-more')) $('plan-more').addEventListener('click', (e) => planMenu(e.currentTarget));
+    if ($('plan-edit')) $('plan-edit').addEventListener('click', () => { touch(); setEditing(); });
+    if ($('plan-prev')) $('plan-prev').addEventListener('click', () => show({ prev: true }, 'Back one'));
     document.addEventListener('pointerdown', (e) => { if (pop && !pop.el.contains(/** @type {any} */ (e.target))) closePop(null); }, true);
     document.addEventListener('keydown', (e) => { if (pop && e.key === 'Escape') { e.preventDefault(); closePop(null); } }, true);
     addEventListener('resize', () => { if (pop) closePop(null); });
@@ -884,5 +922,5 @@ export function createPlan(ctx) {
     closePop(null);
   }
 
-  return { render, redraw, wire, forget, fromRead, add, chooseSection, edit, show, presentDeck, closePop, isOpen: () => Boolean(pop) };
+  return { render, redraw, setEditing, editing: () => editing, wire, forget, fromRead, add, chooseSection, edit, show, presentDeck, closePop, isOpen: () => Boolean(pop) };
 }

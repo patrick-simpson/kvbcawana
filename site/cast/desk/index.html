@@ -12,17 +12,14 @@
      native screen"): KVBC Awana's back-of-house window on the second monitor while Cast is
      on. Windows 11 Fluent 2, on purpose NOT the church's or Awana's: system font (Segoe UI
      Variable), a Mica base layer (the app's real Mica when window.awanaCastHost.material is
-     'mica', else a solid Mica-like base), a navigation pane straight on it, one large
-     "layer" panel for the content with stroke-defined cards (no drop shadows), settings
-     cards, the Windows accent (AccentColor), InfoBars, a ProgressRing, a live miniature of
-     the TV (window.awanaCastHost.preview(), local only), light/dark and high contrast
-     (forced-colors) following Windows. desk.js; controls.js is the presenter page's own
-     code, so every id and class it reaches stays.
-     The layout (owner 2026-11-29, "I want the new layout"): the TV's live picture is the wide
-     centre with Black, Take it down and Next always above it and its controls under it; the
-     plan (sections, owner 2026-11-29; plan.js) and the presenter on a rail; the sources (five, grouped, with tabs) open in a
-     drawer that closes itself once their thing is up; Show on TV is a split button with
-     Add to the plan in its menu; keyboard and clicker shortcuts (desk.js). -->
+     'mica', else a solid Mica-like base), stroke-defined cards (no drop shadows), the Windows
+     accent (AccentColor), ContentDialogs, a live picture of the TV (window.awanaCastHost.preview(),
+     local only), light/dark and high contrast (forced-colors) following Windows. desk.js;
+     controls.js is the presenter page's own code, so every id and class it reaches stays.
+     SUPER SIMPLE (owner 2026-12-01: "make it super simple, but if someone wanted to explore and
+     go into the weeds they could"; mock-ups cast-mockups/v12-simple/shots): one screen, the TV
+     picture with Back / Next / Black, "Coming up" with Edit and Add; everything else one click
+     away in Add's tiles, Connect a phone and More. -->
 <style>
   :root {
     --base: #F3F3F3;
@@ -170,14 +167,6 @@
   .dur { display: flex; align-items: center; gap: 8px; }
   .dur input, .dur select { width: 72px; }
   select:hover { background: var(--ctl-hover); }
-  /* The plan (KVBC Awana 12, owner 2026-11-29: "a plan with sections"; the approved mock-up
-     6-plan.png): sections with a header, rows with a handle and a thumbnail, the one on the
-     TV in the accent, the ones already shown dimmed, the big Next at the foot. */
-  .pl-icon { display: inline-grid; place-items: center; width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--text-2); }
-  .pl-icon:hover { background: var(--subtle); color: var(--text); }
-  .pl-icon:disabled { background: transparent; border-color: transparent; opacity: .4; }
-  .pl-ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-  .actions .quiet + .primary { margin-left: 0; }
   .results li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
   .result-add { align-self: stretch; border-radius: 8px; }
   /* Scripture: the passage as it will read (a reading pane), and the page on the TV card. */
@@ -196,13 +185,10 @@
   .pages-text { padding: 10px 12px; border: 1px solid var(--stroke); border-radius: 4px; background: var(--card); max-height: 132px; overflow: auto; line-height: 20px; }
   .pages-label { font-weight: 600; font-variant-numeric: tabular-nums; }
   .pages-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .navsep { height: 1px; margin: 4px 8px; background: var(--stroke-strong); }
-  .pill { position: absolute; left: 0; top: 0; width: 3px; height: 16px; border-radius: 3px; background: var(--accent); transform: translateY(var(--y, 10px)); pointer-events: none; }
   .presence { display: flex; align-items: center; gap: 10px; padding: 4px 8px; color: var(--text-2); }
   .pdot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: none; }
   .presence[data-on="true"] { color: var(--text); }
   .presence[data-on="true"] .pdot { background: var(--ok-ic); }
-
   .main { display: block; }
   .panel { display: grid; gap: 4px; align-content: start; }
   .panel > *, .subpane > * { min-width: 0; }
@@ -325,19 +311,6 @@
   .strip-slide canvas { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
   .strip-slide span { position: absolute; left: 3px; bottom: 3px; padding: 0 4px; border-radius: 2px; background: rgba(0, 0, 0, .7); color: #fff; font-size: 11px; }
   .strip-slide[aria-current="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
-
-  /* Connect a presenter: the code large, the QR on a white tile, the address with Copy. */
-  .conn-body { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 20px; }
-  .eyebrow { color: var(--text-2); }
-  #desk-code { font: 600 clamp(40px, 2.9vw, 56px)/1.1 var(--font-display); letter-spacing: .06em; font-variant-numeric: tabular-nums; white-space: nowrap; margin-top: 2px; }
-  #desk-qr-box { margin: 0; }
-  .qrtile { padding: 10px; border-radius: 8px; background: #fff; border: 1px solid var(--stroke-strong); line-height: 0; }
-  #desk-qr { display: block; width: clamp(112px, 6.6vw, 148px); height: auto; aspect-ratio: 1; image-rendering: pixelated; }
-  .addr { display: flex; align-items: center; gap: 4px; margin-top: 16px; }
-  #desk-addr { font-weight: 600; word-break: break-all; }
-  #copy-note { color: var(--text-2); font-size: 12px; margin-left: 4px; }
-  .conn .help { margin-top: 4px; }
-
   /* Not in the app: an empty state. */
   #desk-off { display: grid; justify-items: center; align-content: center; gap: 8px; height: 100%; padding: 32px; text-align: center; }
   #desk-off svg { width: 64px; height: 64px; color: var(--text-3); margin-bottom: 8px; }
@@ -345,69 +318,42 @@
   #desk-off p { color: var(--text-2); max-width: 520px; }
   #desk-off p b { color: var(--text); }
 
-  /* The window (owner 2026-11-29, the new layout): the navigation pane on the base (Mica)
-     layer; one content layer with the TV's live picture as the wide centre column, its
-     controls under it and the always-there commands above it; the plan and the presenter
-     on a rail at the right. A source opens in a drawer over the centre and closes itself
-     once its thing is on the TV. */
-  #desk { display: grid; grid-template-columns: 248px minmax(0, 1fr); height: 100%; }
-  .pane { display: flex; flex-direction: column; min-height: 0; padding: 12px 8px; gap: 2px; }
-  .apptitle { display: flex; align-items: center; gap: 12px; padding: 6px 12px 14px; }
-  .apptitle h1 { font-size: 18px; line-height: 24px; }
-  .apptitle .glyph { width: 22px; height: 22px; color: var(--accent); }
-  .pane-h { padding: 4px 12px 6px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-2); }
-  .pane nav { flex: 1; min-height: 0; display: flex; }
-  .navwrap { position: relative; flex: 1; display: flex; }
-  .choices { display: flex; flex-direction: column; gap: 4px; flex: 1; }
-  .choices .push { margin-top: auto; }
-  .choices .sub { padding: 10px 12px 4px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-2); }
-  .choice { width: 100%; justify-content: flex-start; gap: 12px; border: 0; background: transparent; min-height: 40px; padding: 0 12px; position: relative; text-align: left; border-radius: 4px; }
-  .choice:hover { background: var(--subtle); }
-  .choice:active { background: var(--subtle-press); color: var(--text); }
-  .choice[aria-current="page"] { background: var(--nav-sel); }
-  .choice[aria-current="page"]:hover { background: color-mix(in srgb, var(--nav-sel) 100%, var(--subtle)); }
-  .choice[aria-current="page"] .f { opacity: .24; }
-  .choice b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
-  .panefoot { display: grid; gap: 4px; padding: 6px 0 0; margin-top: 6px; border-top: 1px solid var(--stroke-strong); }
-  .panefoot .choice[aria-expanded="true"] { background: var(--nav-sel); }
+  /* The window, SUPER SIMPLE (owner 2026-12-01; mock-up cast-mockups/v12-simple/shots/1-home):
+     a title bar, then ONE screen: the TV picture big with Back, Next and Black under it, and
+     "Coming up" on the right. Everything else waits in a dialog or a menu. 8 px grid. */
+  #desk { display: flex; flex-direction: column; height: 100%; }
+  .grow { flex: 1; }
+  .topbar { height: 56px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 16px 0 24px; }
+  .apptitle { display: flex; align-items: center; gap: 12px; margin-right: 12px; }
+  .apptitle h1 { font: 600 15px/20px var(--font-display); }
+  .apptitle .glyph { width: 20px; height: 20px; color: var(--accent); }
+  .topbtn, .place { min-height: 40px; padding: 0 14px; gap: 8px; }
+  .topbtn[aria-expanded="true"] { background: var(--subtle); }
+  #btn-connect .pdot { display: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ok-ic); }
+  #btn-connect[data-on="true"] .pdot { display: block; }
+  #btn-connect[data-on="true"] .ph-ic { display: none; }
+  .places { display: flex; }
+  .places .place { display: none; }
+  .places:has(#place-slides[aria-current="page"]) #place-tv { display: inline-flex; }
+  .place b { font-weight: 400; }
+  .layer { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: auto; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 25.5vw, 488px); gap: 32px; padding: 16px 32px 32px; align-items: start; }
 
-  .layer {
-    position: relative; min-width: 0; min-height: 0; overflow: auto; background: var(--layer); border: 1px solid var(--layer-stroke); border-right: 0; border-bottom: 0;
-    border-top-left-radius: 8px;
-  }
-  .cols { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 22vw, 400px); gap: 20px; padding: 20px clamp(20px, 1.8vw, 32px); align-items: start; }
-
-  /* The centre: the commands, the TV, what steers what is up. */
-  .stagecol { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-  .cmdbar { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; }
-  .status { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
-  .status .t { min-width: 0; }
-  .cmdbar .tv-main { margin: 0; font: 600 16px/22px var(--font-display); }
-  .cmdbar .tv-main span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .cmdbar .tv-sub { margin: 2px 0 0 18px; font-size: 12px; line-height: 16px; }
-  .cmds { display: flex; align-items: center; gap: 8px; flex: none; }
-  .cmds button { min-height: 44px; padding: 8px 16px; font-size: 15px; }
-  .cmds .vsep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--stroke-strong); }
-  #cmd-next { --mi: var(--m-next); }
-  /* Take it down keeps its place with nothing up (greyed), so nothing jumps. */
-  .cmds #btn-down[hidden] { display: inline-flex !important; opacity: .4; pointer-events: none; }
-  /* The key for each command, drawn by the CSS (controls.js rewrites the buttons' words). */
-  [data-key]::after, #btn-down::after, .slide-buttons [data-step]::after, .pages-row [data-page]::after {
-    display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 5px; border-radius: 3px; border: 1px solid currentColor; opacity: .62;
-    font: 600 11px/1 var(--font);
-  }
-  [data-key]::after { content: attr(data-key); }
-  #btn-down::after { content: 'Del'; }
-  .slide-buttons [data-step="1"]::after, .pages-row [data-page="1"]::after { content: '→'; }
-  .slide-buttons [data-step="-1"]::after, .pages-row [data-page="-1"]::after { content: '←'; }
-
+  /* The TV picture, big; its pill says it is live. */
+  .stagecol { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   .stage { display: grid; justify-items: center; }
-  .stage .monitor { width: min(100%, calc((100vh - var(--below, 340px)) * 16 / 9)); }
-  #tv[data-kind="code"], #tv[data-kind="off"] { --below: 300px; }
-  #tv[data-kind="video"] { --below: 320px; }
-  #tv[data-kind="scripture"] { --below: 430px; }
+  .stage .monitor { width: min(100%, calc((100vh - var(--below, 280px)) * 16 / 9)); }
+  #tv[data-ctx="video"] { --below: 340px; }
+  #tv[data-ctx="slides"] { --below: 360px; }
+  #tv[data-ctx="pages"] { --below: 320px; }
+  #tv[data-shot="false"][data-ctx="slides"] { --below: 280px; }
+  .stage .screen { width: 100%; border-radius: 8px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .12); }
+  .stage .live { position: absolute; z-index: 3; left: 16px; top: 16px; gap: 8px; height: 32px; padding: 0 12px; border-radius: 16px; background: rgba(0, 0, 0, .55); color: #fff; font: 600 13px/1 var(--font); letter-spacing: .01em; }
+  .stage .live::before { width: 8px; height: 8px; background: #FF4B3A; }
 
-  .ctx { display: grid; gap: 10px; padding: 12px 16px; }
+  /* Under the picture, only while it matters: a video's controls; the slides' and pages' place. */
+  .ctx { display: grid; gap: 8px; }
+  .ctx:not(:has(> :not([hidden]))) { display: none; }
   .ctx .progress { margin-top: 0; }
   #ctl-video { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 16px; margin-top: 0; }
   #ctl-video .transport { justify-content: flex-start; }
@@ -416,96 +362,119 @@
   .ctx .slides .slide-now { grid-column: 1 / -1; width: min(100%, 640px); justify-self: center; }
   .ctx .slides .slide-row { display: contents; }
   .ctx .slides .slide-next { display: none; }
-  .ctx .slides .slide-buttons { display: grid; grid-template-columns: auto auto auto; grid-template-areas: "back label next"; align-items: center; gap: 10px; }
-  .ctx .slides .slide-buttons [data-step="-1"] { grid-area: back; }
-  .ctx .slides .slide-buttons [data-step="1"] { grid-area: next; }
-  .ctx .slides .slide-buttons button { min-height: 44px; padding: 8px 16px; font-size: 15px; }
-  .ctx .slides .slide-label { grid-area: label; grid-column: auto; min-width: 96px; text-align: center; font: 600 15px/20px var(--font-display); }
+  /* The big Back / Next step the slides (as the keys do): the label stays, its own buttons go. */
+  .ctx .slides .slide-buttons { display: block; }
+  .ctx .slides .slide-buttons button, .ctx .pages-row { display: none; }
+  .ctx .slides .slide-label { min-width: 96px; font: 600 15px/20px var(--font-display); }
   .ctx .slides .strip { margin-top: 0; padding: 3px 3px 6px; scrollbar-width: thin; }
   .ctx .slides .strip-slide { width: 104px; }
-  .ctx .slides .slide-hint { grid-column: 1 / -1; margin: 0; }
-  .ctx .slides[data-preview="none"] .slide-buttons { grid-template-columns: auto auto auto; }
-  .ctx .pages { margin-top: 0; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-  .ctx .pages-text { grid-column: 1 / -1; }
-  .ctx .pages-row { grid-template-columns: auto auto; }
-  .ctx .pages-row button { min-height: 44px; padding: 8px 16px; font-size: 15px; }
-  .ctx #press-note { margin-top: 0; }
-  .keyhint { color: var(--text-2); font-size: 12px; line-height: 16px; }
-  .keyhint:empty { display: none; }
-  .idle { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-  .idle b { display: block; font-weight: 600; }
-  .idle small { display: block; color: var(--text-2); font-size: 12px; line-height: 16px; }
-  #tv[data-up="true"] .idle { display: none; }
+  .ctx .slides .slide-hint { display: none; }
+  /* A Cast slide: the TV picture says it all (the preview stands in only with no picture). */
+  #tv[data-shot="true"]:not([data-ctx="slides"]) #ctl-pdf { display: none; }
+  .ctx .pages { margin-top: 0; }
+  #tv[data-shot="true"] .ctx .pages-text { display: none; }
+  .ctx .pages-label { font: 600 15px/20px var(--font-display); }
 
-  /* The rail: the plan, then the presenter. */
-  .rail { position: sticky; top: 20px; display: grid; gap: 14px; min-width: 0; align-content: start; }
-  .rail .card { padding: 16px; }
-  .rail .cardhead { margin-bottom: 8px; }
-  .rail .cardhead h2 { font-size: 16px; line-height: 22px; }
-  /* The plan card (mock-up 6-plan.png). */
-  .plan-head { display: flex; align-items: center; gap: 4px; }
-  .plan-head h2 { margin-right: auto; }
+  /* Back, Next, Black: big and in the same places always; Take it down small beside Black. */
+  .cmds { display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 16px; }
+  .cmds .big { min-height: 80px; border-radius: 8px; gap: 12px; font: 600 20px/24px var(--font-display); }
+  .cmds .big svg { flex: none; }
+  #cmd-next { justify-content: space-between; padding: 0 28px 0 32px; text-align: left; min-width: 0; }
+  #cmd-next .nx { display: grid; gap: 2px; min-width: 0; }
+  #cmd-next small { font: 400 14px/20px var(--font); opacity: .9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .blackcol { display: flex; gap: 8px; min-width: 0; }
+  .blackcol #btn-black { flex: 1; min-width: 0; }
+  .blackcol #btn-black::before { width: 24px; height: 24px; }
+  .blackcol #btn-down { flex: none; width: 96px; min-height: 80px; padding: 8px; border-radius: 8px; flex-direction: column; gap: 6px; white-space: normal; text-align: center; font-size: 13px; line-height: 16px; }
+  .quietline { display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 0 8px; color: var(--text-2); font-size: 15px; line-height: 24px; }
+  .quietline svg { flex: none; margin-top: 3px; color: var(--text-3); }
+  .quietline[hidden] { display: none; }
+  .quietline.status { gap: 8px; font-size: 13px; line-height: 20px; color: var(--text-3); }
+  .quietline.status .dot { margin-top: 6px; }
+  .quietline .tv-sub { margin: 0; color: inherit; }
+  .quietline .tv-sub::before { content: '· '; }
+  #desk-notes-text { white-space: pre-line; max-height: 72px; overflow: auto; }
+  .stagecol > #press-note { margin: 0 8px; }
+
+  /* Coming up: a plain numbered list in a card; Edit for the rest. */
+  .rail { position: sticky; top: 16px; min-width: 0; }
+  .rail .plan { display: flex; flex-direction: column; padding: 8px; }
+  .plan-head { display: flex; align-items: center; gap: 4px; height: 56px; margin: 0; padding: 0 8px 0 16px; }
+  .plan-head h2 { margin-right: auto; font-size: 20px; line-height: 28px; }
+  #plan-edit { min-height: 40px; padding: 0 16px; }
+  .plan[data-edit="false"] #plan-more, .plan[data-edit="false"] .pl-count, .plan[data-edit="false"] #plan-ehint, .plan[data-edit="false"] #plan-add-section { display: none; }
+  .ehint { padding: 0 16px 8px; color: var(--text-2); font-size: 14px; line-height: 20px; }
+  .pl-scroll { position: relative; max-height: calc(100vh - 56px - 48px - 152px); min-height: 80px; overflow: auto; scrollbar-width: thin; }
+  .addrow { display: flex; gap: 8px; padding: 8px; }
+  .addrow button { flex: 1; min-height: 56px; border-radius: 6px; font-size: 16px; }
+  .addrow button svg { color: var(--accent); }
+  .rail #plan-note { margin: 4px 8px; }
+  .rail #plan-note:empty { display: none; }
+  /* The list (plan.js). A row: its number, its picture, its title, "On the TV" / "Next"; the
+     one on the TV in the accent, the ones already shown dimmed. The whole row is its button. */
+  .pl-icon { display: inline-grid; place-items: center; width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--text-2); }
+  .pl-icon:hover { background: var(--subtle); color: var(--text); }
+  .pl-icon:disabled { background: transparent; border-color: transparent; opacity: .4; }
+  .pl-ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
   .pl-count { color: var(--text-2); font-size: 12px; line-height: 16px; margin-right: 6px; font-variant-numeric: tabular-nums; }
-  .pl-scroll { position: relative; max-height: calc(100vh - 470px); min-height: 160px; overflow: auto; margin: 0 -8px; padding: 0 8px; scrollbar-width: thin; }
-  .pl-list { position: relative; display: grid; gap: 2px; }
+  .pl-list { position: relative; display: grid; gap: 0; }
   .pl-list[hidden] { display: none; }
-  .pl-sec { display: grid; gap: 2px; }
-  .pl-sec + .pl-sec { margin-top: 6px; }
-  .pl-head { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 2px 6px 2px 2px; border-radius: 6px; }
-  .pl-sec[data-folded="true"] > .pl-head { background: var(--subtle); }
+  .pl-sec { display: grid; }
+  .pl-head { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px 4px 48px; }
+  .pl-sec + .pl-sec > .pl-head { margin-top: 4px; border-top: 1px solid var(--stroke); }
+  .pl-sec-title { font: 600 12px/16px var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; cursor: default; }
+  .pl-sec-count { color: var(--text-3); font-size: 12px; line-height: 16px; white-space: nowrap; }
+  .pl-sec-min { margin-left: auto; color: var(--text-2); font-size: 12px; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .plan[data-edit="true"] .pl-head { padding-left: 8px; }
   .pl-fold { display: inline-grid; place-items: center; width: 24px; min-width: 24px; height: 24px; min-height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--text); }
   .pl-fold:hover { background: var(--subtle); }
   .pl-chev { width: 14px; height: 14px; transform: rotate(90deg); }
   .pl-fold[aria-expanded="false"] .pl-chev { transform: none; }
-  .pl-sec-title { font-weight: 600; font-size: 15px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; cursor: default; }
-  .pl-sec-count { color: var(--text-2); font-size: 12px; line-height: 16px; white-space: nowrap; }
-  .pl-sec-min { margin-left: auto; color: var(--text-2); font-size: 12px; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .pl-sec-more { width: 28px; min-width: 28px; height: 28px; min-height: 28px; margin-right: -4px; opacity: 0; }
-  .pl-head:hover .pl-sec-more, .pl-sec-more:focus-visible, .pl-sec-more[aria-expanded="true"] { opacity: 1; }
+  .pl-sec-more { width: 28px; min-width: 28px; height: 28px; min-height: 28px; margin-right: -4px; }
   .pl-sec-tag { margin-left: 4px; }
-  .pl-rename { flex: 1; min-width: 0; height: 28px; min-height: 28px; padding: 2px 8px; border: 1px solid var(--ctl-stroke); border-bottom: 2px solid var(--accent); border-radius: 4px; background: var(--ctl); color: var(--text); font: 600 15px/20px var(--font); }
+  .pl-rename { flex: 1; min-width: 0; height: 28px; min-height: 28px; padding: 2px 8px; border: 1px solid var(--ctl-stroke); border-bottom: 2px solid var(--accent); border-radius: 4px; background: var(--ctl); color: var(--text); font: 600 13px/20px var(--font); }
   .pl-rows { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-  .pl-row { position: relative; display: grid; grid-template-columns: 14px 66px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 52px; padding: 6px 10px 6px 4px; border: 1px solid transparent; border-radius: 6px; outline: none; }
-  .pl-row:hover { background: var(--subtle); }
-  .pl-row:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
-  .pl-row[data-state="on"] { background: color-mix(in srgb, var(--accent) 9%, transparent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
-  .pl-row[data-state="done"] > :not(.pl-acts) { opacity: .5; }
-  .pl-grip { display: grid; place-items: center; width: 14px; height: 28px; color: var(--text-2); opacity: .55; cursor: grab; touch-action: none; }
+  .pl-row { position: relative; display: grid; grid-template-columns: 24px 112px minmax(0, 1fr) auto; align-items: center; gap: 16px; min-height: 80px; padding: 8px 16px 8px 8px; border: 1px solid transparent; border-radius: 6px; outline: none; }
+  .pl-row.is-go:hover { background: var(--subtle); }
+  .pl-row:focus-visible, .pl-row:has(.pl-go:focus-visible) { box-shadow: inset 0 0 0 2px var(--accent); }
+  .pl-row[data-state="on"] { background: color-mix(in srgb, var(--accent) 10%, transparent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+  .pl-row[data-state="on"]::before { content: ''; position: absolute; left: -1px; top: 20px; bottom: 20px; width: 3px; border-radius: 2px; background: var(--accent); }
+  .pl-row[data-state="done"] .pl-thumb, .pl-row[data-state="done"] .pl-words { opacity: .5; }
+  .pl-n { color: var(--text-3); font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; }
+  .pl-row[data-state="on"] .pl-n { color: var(--accent); font-weight: 600; }
+  .pl-go { position: absolute; inset: 0; z-index: 1; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; cursor: pointer; }
+  .pl-go:hover, .pl-go:active { background: transparent; }
+  .pl-go:focus-visible { outline: none; box-shadow: none; }
+  .pl-grip { display: grid; place-items: center; width: 24px; height: 40px; color: var(--text-2); cursor: grab; touch-action: none; }
   .pl-grip svg { width: 8px; height: 14px; fill: currentColor; }
-  .pl-row:hover .pl-grip, .pl-head:hover .pl-grip { opacity: 1; }
-  .pl-grip--section { width: 12px; margin-left: 2px; opacity: 0; }
-  .pl-thumb { position: relative; display: grid; place-items: center; width: 66px; height: 37px; overflow: hidden; border-radius: 3px; border: 1px solid var(--stroke); background: var(--subtle); color: var(--text-2); }
+  .pl-grip--section { width: 16px; }
+  .pl-thumb { position: relative; display: grid; place-items: center; width: 112px; height: 63px; overflow: hidden; border-radius: 4px; box-shadow: 0 0 0 1px var(--stroke-strong); background: var(--subtle); color: var(--text-2); }
   .pl-thumb > * { pointer-events: none; }
   .pl-thumb img { width: 100%; height: 100%; object-fit: cover; }
-  .pl-thumb .pl-ic { width: 18px; height: 18px; }
-  .pl-thumb .pl-face { font: 600 15px/1 var(--font); color: var(--text); font-variant-numeric: tabular-nums; }
-  .pl-thumb .pl-badge { position: absolute; right: 2px; top: 2px; display: grid; place-items: center; width: 13px; height: 13px; border-radius: 3px; background: rgba(255, 255, 255, .92); color: #3a3a3a; }
-  .pl-thumb .pl-badge svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .pl-thumb .pl-ic { width: 24px; height: 24px; }
+  .pl-thumb .pl-face { font: 600 24px/1 var(--font); color: var(--text); font-variant-numeric: tabular-nums; }
+  .pl-thumb .pl-badge { position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 3px; background: rgba(0, 0, 0, .66); color: #fff; }
+  .pl-thumb .pl-badge svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .pl-words { min-width: 0; }
-  .pl-kind { display: block; color: var(--text-2); font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pl-title { display: block; font-weight: 400; font-size: 14px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pl-tag { padding: 0 6px; border-radius: 4px; background: var(--subtle); color: var(--text-2); font-size: 11px; line-height: 18px; font-weight: 600; white-space: nowrap; }
-  .pl-row[data-state="on"] .pl-tag, .pl-sec-tag[data-state="on"] { background: var(--accent); color: var(--on-accent); }
-  .pl-row[data-state="next"] .pl-tag, .pl-sec-tag[data-state="next"] { background: transparent; color: var(--text); border: 1px solid var(--stroke-strong); line-height: 16px; }
-  /* Show now / remove on hover, over the row's right end. */
-  .pl-acts { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 6px; background: var(--flyout-bg); border: 1px solid var(--stroke-strong); opacity: 0; pointer-events: none; }
-  .pl-row:hover .pl-acts, .pl-row:focus-within .pl-acts { opacity: 1; pointer-events: auto; }
-  .pl-acts .pl-show { min-height: 28px; height: 28px; padding: 0 10px; border: 0; background: transparent; font-size: 13px; }
-  .pl-acts .pl-show:hover { background: var(--subtle); }
-  .pl-acts .pl-icon { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
+  .pl-kind { display: none; }
+  .pl-title { display: block; font-weight: 400; font-size: 16px; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pl-row[data-state="on"] .pl-title { font-weight: 600; }
+  .pl-tag { font-size: 13px; line-height: 20px; color: var(--text-2); white-space: nowrap; }
+  .pl-row[data-state="on"] .pl-tag, .pl-sec-tag[data-state="on"] { color: color-mix(in srgb, var(--accent) 85%, var(--text)); font-weight: 600; }
+  /* Edit: the handle first, × last, and the slides' tools. */
+  .plan[data-edit="true"] .pl-row { grid-template-columns: 24px 24px 112px minmax(0, 1fr) auto; gap: 12px; padding-right: 8px; }
+  .plan[data-edit="true"] .pl-kind { display: block; color: var(--text-2); font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pl-acts { display: flex; align-items: center; gap: 2px; }
+  .pl-acts .pl-icon { width: 40px; min-width: 40px; height: 40px; min-height: 40px; }
+  .pl-acts .pl-icon .pl-ic { width: 18px; height: 18px; }
   .pl-icon[aria-expanded="true"] { background: var(--subtle); color: var(--accent); }
-  .pl-empty-sec { padding: 10px 12px; margin-left: 28px; border: 1px dashed var(--stroke-strong); border-radius: 6px; color: var(--text-2); font-size: 12px; line-height: 16px; }
-  .pl-empty { padding: 18px 12px; border: 1px dashed var(--stroke-strong); border-radius: 8px; text-align: center; color: var(--text-2); }
+  .pl-empty-sec { padding: 10px 12px; margin: 0 8px 0 48px; border: 1px dashed var(--stroke-strong); border-radius: 6px; color: var(--text-2); font-size: 12px; line-height: 16px; }
+  .pl-empty { margin: 4px 8px; padding: 24px 16px; border: 1px dashed var(--stroke-strong); border-radius: 8px; text-align: center; color: var(--text-2); }
   .pl-empty[hidden] { display: none; }
-  .pl-add-sec { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin: 6px 0 2px 2px; padding: 4px 10px; border-color: transparent; background: transparent; color: var(--accent-text, var(--accent)); font-size: 13px; }
-  .pl-add-sec:hover { background: var(--subtle); }
-  .rail #plan-note { margin-top: 8px; }
-  .rail #plan-note:empty { display: none; }
   /* Slides rows (owner 2026-11-29): the Split field and the open row's strip sit under the
-     words, full width of the row; the row's buttons stay in view while one is open. */
+     words, full width of the row. */
   .pl-extra { grid-column: 1 / -1; min-width: 0; }
   .pl-row.has-extra { background: var(--subtle); }
-  .pl-row.has-extra .pl-acts { position: static; grid-column: 3 / -1; justify-self: start; transform: none; opacity: 1; pointer-events: auto; }
   .pl-split { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 0 4px 24px; }
   .pl-split-label { flex-basis: 100%; }
   .pl-split-n { width: 72px; min-height: 32px; padding: 4px 8px; border: 1px solid var(--ctl-stroke); border-bottom-color: color-mix(in srgb, var(--text) 54%, transparent); border-radius: 4px; background: var(--ctl); }
@@ -515,14 +484,13 @@
   .pl-strip .strip-slide { width: 88px; }
   /* Dragging: the row lifted under the pointer, a line where it lands. */
   .pl-row.is-dragging, .pl-sec.is-dragging { opacity: .35; }
-  .pl-list.is-dragging .pl-acts { opacity: 0 !important; pointer-events: none !important; }
   .pl-list.is-dragging .pl-row:hover { background: transparent; }
-  .pl-ghost { position: fixed; left: 0; top: 0; z-index: 60; margin: 0; overflow: hidden; pointer-events: none; background: var(--card); border: 1px solid var(--stroke-strong); border-radius: 6px; box-shadow: var(--flyout-shadow); }
+  .pl-ghost { position: fixed; left: 0; top: 0; z-index: 60; margin: 0; overflow: hidden; pointer-events: none; background: var(--flyout-bg); border: 1px solid var(--stroke-strong); border-radius: 6px; box-shadow: var(--flyout-shadow); }
   .pl-ghost .pl-acts { display: none; }
   .pl-drop { position: absolute; height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; z-index: 2; }
   .pl-drop-in { box-shadow: inset 0 0 0 2px var(--accent); }
   body.pl-dragging, body.pl-dragging * { cursor: grabbing !important; user-select: none; }
-  /* The popover: a section's menu, Add to which section?, a question. */
+  /* The popover: a section's menu, a question. */
   .pl-pop { position: fixed; z-index: 70; display: grid; gap: 2px; min-width: 200px; max-width: 320px; padding: 4px; border-radius: 8px; background: var(--flyout-bg); border: 1px solid var(--stroke-strong); box-shadow: var(--flyout-shadow); }
   .pl-pop-title { margin: 0; padding: 8px 10px 6px; font-size: 13px; line-height: 18px; font-weight: 600; }
   .pl-pop-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; padding: 4px 10px; border: 0; border-radius: 4px; background: transparent; color: var(--text); text-align: left; font-size: 14px; }
@@ -530,82 +498,116 @@
   .pl-pop-item small { color: var(--text-2); font-size: 12px; }
   .pl-pop-item.is-danger { color: var(--bad-ic); }
   .pl-pop-item:disabled { opacity: .4; }
-  /* Next in the plan (the big button at the foot): its place in the plan small, the title big. */
-  .rail .plnext { margin-top: 10px; }
-  .pl-next { position: relative; width: 100%; display: grid; justify-items: start; justify-content: stretch; align-content: center; gap: 0; min-height: 54px; padding: 7px 48px 7px 16px; text-align: left; white-space: normal; }
-  .pl-next small { font-size: 12px; line-height: 16px; opacity: .86; }
-  .pl-next span { max-width: 100%; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pl-next[data-key]::after { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); }
-  .conn .presence { padding: 0; }
-  .conn-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
-  .conn-acts button { white-space: normal; justify-content: center; }
-  #btn-kick:not(:disabled) { color: var(--bad-ic); }
-  .conn-compact { display: none; margin-top: 8px; color: var(--text-2); font-size: 12px; line-height: 16px; }
-  .conn-compact b { color: var(--text); font: 600 15px/20px var(--font-display); letter-spacing: .05em; font-variant-numeric: tabular-nums; }
-  .conn[data-presenter="true"] .conn-body, .conn[data-presenter="true"] .addr, .conn[data-presenter="true"] .help { display: none; }
-  .conn[data-presenter="true"] .conn-compact { display: block; }
-  .rail #desk-code { font-size: clamp(34px, 2.5vw, 52px); }
-  .rail #desk-qr { width: clamp(96px, 6vw, 132px); }
-
-  /* The drawer: a source's form over the centre; the rail stays in view. */
-  .smoke { position: fixed; inset: 0; z-index: 5; background: rgba(0, 0, 0, .3); }
-  .drawer { position: fixed; z-index: 6; top: 0; bottom: 0; left: 248px; width: min(580px, calc(100vw - 248px - clamp(320px, 22vw, 400px) - 40px)); display: flex; flex-direction: column; background: var(--flyout-bg); border: 1px solid var(--stroke-strong); border-top-left-radius: 8px; box-shadow: var(--flyout-shadow); }
-  .dhead { display: flex; align-items: flex-start; gap: 12px; padding: 18px 12px 10px 24px; }
-  .dhead .t { flex: 1; min-width: 0; }
-  .dhead h1 { font-size: 20px; line-height: 28px; }
-  .dhead p { color: var(--text-2); margin-top: 2px; }
-  .dclose { width: 36px; height: 36px; padding: 0; border-color: transparent; background: transparent; font-size: 0; --mi: var(--m-x); }
-  .dclose:hover { background: var(--subtle); }
-  .drawer .main { flex: 1; min-height: 0; overflow: auto; padding: 4px 24px 24px; }
   .tabs { display: flex; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid var(--stroke-strong); }
   .tab { border: 0; background: transparent; border-radius: 4px 4px 0 0; min-height: 36px; padding: 6px 12px 10px; position: relative; color: var(--text-2); }
   .tab:hover { background: var(--subtle); }
   .tab[aria-selected="true"] { color: var(--text); font-weight: 600; }
   .tab[aria-selected="true"]::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 3px; border-radius: 3px; background: var(--accent); }
   .subpane { display: grid; gap: 4px; align-content: start; }
+  /* Dialogs (Windows 11 ContentDialog): over a smoke, one at a time. */
+  .smoke { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, .3); }
+  .dlg { position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(960px, calc(100vw - 48px)); max-height: calc(100vh - 48px); display: flex; flex-direction: column; overflow: hidden; background: var(--flyout-bg); border: 1px solid var(--stroke-strong); border-radius: 8px; box-shadow: var(--flyout-shadow); }
+  .dlg[hidden] { display: none; }
+  .dhead { display: flex; align-items: center; gap: 8px; padding: 24px 24px 0 32px; }
+  .dhead .t { flex: 1; min-width: 0; }
+  .dhead h1 { font-size: 24px; line-height: 32px; }
+  .dclose, .dback { width: 40px; min-height: 40px; padding: 0; }
+  .dback { margin-left: -12px; }
+  .dbody { flex: 1; min-height: 0; overflow: auto; padding: 24px 32px 32px; }
+  .dfoot { display: flex; align-items: center; gap: 16px; padding: 20px 32px; border-top: 1px solid var(--stroke); background: color-mix(in srgb, var(--flyout-bg) 92%, var(--text) 4%); }
+  .dfoot[hidden] { display: none; }
+  .dfoot button { min-width: 136px; min-height: 48px; font-size: 16px; }
+  .dfoot .note { flex: 1 1 0; min-width: 0; }
+  .accent { color: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+  .tick { display: inline-flex; align-items: center; gap: 12px; font-size: 16px; white-space: nowrap; }
+  .tick input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
 
-  /* Show on TV, with its other way in in a menu (a Windows SplitButton). */
-  .split { display: inline-flex; position: relative; }
-  .split > :first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-  .split > .more { border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 4px 8px; font-size: 0; gap: 0; border-left: 1px solid color-mix(in srgb, var(--on-accent) 35%, transparent); --mi: var(--m-chev); }
-  .split > .more.quiet { border-left-color: var(--ctl-stroke); }
-  .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 9; min-width: 240px; padding: 4px; display: grid; gap: 2px; border-radius: 8px; background: var(--flyout-bg); border: 1px solid var(--stroke-strong); box-shadow: var(--flyout-shadow); }
-  .menu > button, .menu > .file-pick { width: 100%; justify-content: flex-start; border: 0; background: transparent; min-height: 36px; color: var(--text); }
-  .menu > button:hover, .menu > .file-pick:hover { background: var(--subtle); }
+  /* Add: seven big tiles, then a source's short form. */
+  .add-dlg { height: min(760px, calc(100vh - 48px)); }
+  .add-dlg[data-view="tiles"] { height: auto; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .add-dlg[data-view="pane"] .tiles { display: none; }
+  .add-dlg[data-view="tiles"] #add-panes { display: none; }
+  .tile { width: 100%; height: 160px; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 16px; padding: 24px; border-radius: 8px; border-color: var(--stroke-strong); background: var(--card); text-align: left; white-space: normal; }
+  .tile:hover { border-color: var(--accent); }
+  .tile .tic { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
+  .tile b { display: block; font: 600 18px/24px var(--font-display); }
+  .tile small { display: block; margin-top: 4px; color: var(--text-2); font-size: 13px; line-height: 16px; }
+  .add-dlg[data-now="true"] .add-only, .add-dlg[data-now="false"] .now-only { display: none !important; }
+  .sends { display: contents; }
+  .q1 { display: block; margin-bottom: 12px; font: 600 16px/24px var(--font); }
+  .bigsearch .row input { min-height: 48px; font-size: 17px; }
+  .bigsearch .row button { min-height: 48px; }
+  .results { grid-template-columns: 1fr; gap: 8px; margin-top: 12px; }
+  .result[aria-pressed="true"], .result[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--accent) 10%, var(--card)); color: var(--text); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .result img { width: 160px; }
+  .result b { font-size: 16px; line-height: 22px; }
+  #add-panes .expander { margin-top: 12px; }
 
-  /* Keyboard shortcuts: a teaching tip by its button. */
-  .tip { position: fixed; z-index: 8; left: 12px; bottom: 56px; width: 360px; padding: 16px 18px; border-radius: 8px; background: var(--flyout-bg); border: 1px solid var(--stroke-strong); box-shadow: var(--flyout-shadow); }
-  .tip h2 { font-size: 15px; line-height: 20px; margin-bottom: 10px; }
-  .tip dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; margin: 0; align-items: center; }
+  /* Connect a phone: the code big, the QR on a white tile, one line of help. */
+  .conn-dlg { width: min(720px, calc(100vw - 48px)); }
+  .conn-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; align-items: center; }
+  #desk-code { font: 600 72px/80px var(--font-display); letter-spacing: .06em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .conn-help { margin-top: 16px; font-size: 15px; line-height: 22px; }
+  .conn-help b { color: var(--text); font-weight: 600; }
+  #btn-copy { width: 32px; height: 32px; margin-left: 4px; vertical-align: middle; --mi: var(--m-copy); }
+  #copy-note { color: var(--text-2); font-size: 12px; margin-left: 4px; }
+  #desk-qr-box { margin: 0; }
+  .qrtile { padding: 12px; border-radius: 8px; background: #fff; border: 1px solid var(--stroke-strong); line-height: 0; }
+  #desk-qr { display: block; width: 192px; height: auto; aspect-ratio: 1; image-rendering: pixelated; }
+  .conn .presence { padding: 0; }
+  .conn-compact { display: none; margin-top: 12px; color: var(--text-2); font-size: 15px; line-height: 22px; }
+  .conn-compact b { color: var(--text); font-weight: 600; letter-spacing: .05em; font-variant-numeric: tabular-nums; }
+  .conn[data-presenter="true"] .conn-compact { display: block; }
+  .conn[data-presenter="true"] .conn-help, .conn[data-presenter="true"] #desk-code, .conn[data-presenter="true"] #desk-qr-box { display: none; }
+  .conn[data-presenter="false"] #btn-kick { display: none; }
+  #btn-kick:not(:disabled) { color: var(--bad-ic); }
+  .conn .dfoot button { min-width: 0; }
+  #conn-close { min-width: 136px; }
+
+  /* More: a menu by its button. */
+  .flyout { position: fixed; z-index: 40; width: 368px; padding: 4px; display: grid; gap: 2px; border-radius: 8px; background: var(--flyout-bg); border: 1px solid var(--stroke-strong); box-shadow: var(--flyout-shadow); }
+  .flyout[hidden] { display: none; }
+  .mitem, .mrow { width: 100%; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 16px; align-items: center; justify-content: stretch; min-height: 56px; padding: 0 12px 0 16px; border: 0; border-radius: 4px; background: transparent; text-align: left; white-space: normal; }
+  .mitem:hover, .mrow:hover { background: var(--subtle); }
+  .mitem b { display: block; font-weight: 400; font-size: 14px; line-height: 20px; }
+  .mitem small { display: block; font-size: 12px; line-height: 16px; color: var(--text-2); }
+  .mitem.has-end { padding: 0 8px 0 0; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .mitem.has-end:hover { background: transparent; }
+  .mrow { min-height: 56px; }
+  .mend { min-height: 32px; font-size: 13px; }
+  .msep { height: 1px; margin: 2px -4px; background: var(--stroke); }
+
+  /* More's settings, and the shortcuts. */
+  .set-dlg { width: min(720px, calc(100vw - 48px)); }
+  .tip { width: min(640px, calc(100vw - 48px)); }
+  .tip dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0; align-items: center; }
   .tip dt { display: flex; gap: 4px; } .tip dd { margin: 0; }
   .tip kbd { display: inline-grid; place-items: center; min-width: 26px; height: 22px; padding: 0 6px; border-radius: 3px; border: 1px solid var(--stroke-strong); border-bottom-width: 2px; font: 600 12px/1 var(--font); }
-  .tip p { margin-top: 12px; color: var(--text-2); font-size: 12px; line-height: 16px; }
+  .tip p { margin-top: 14px; color: var(--text-2); font-size: 13px; line-height: 18px; }
 
-  /* Narrower windows: the pane becomes an icon rail; under 1100 px the rail drops under the TV. */
-  @media (max-width: 1450px) {
-    #desk { grid-template-columns: 56px minmax(0, 1fr); }
-    .pane { padding: 12px 4px; }
-    .apptitle { padding: 6px 0 14px; justify-content: center; }
-    .apptitle h1, .choice b, .pane-h, .choices .sub { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .choice { padding: 0; justify-content: center; }
-    .cols { grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; padding: 14px 16px; }
-    .cmds button { font-size: 0; gap: 6px; padding: 8px 12px; }
-    .drawer { left: 56px; width: min(560px, calc(100vw - 56px - 300px - 30px)); }
-    .tip { left: 64px; bottom: 12px; }
+  /* A smaller window (1366 x 768): tighter, the same layout; narrow: the list under the TV. */
+  @media (max-width: 1500px) {
+    .cols { gap: 24px; padding: 8px 24px 24px; }
+    .cmds { gap: 12px; }
+    .cmds .big { min-height: 72px; font-size: 18px; }
+    .blackcol #btn-down { min-height: 72px; width: 84px; }
+    .pl-row { grid-template-columns: 20px 88px minmax(0, 1fr) auto; gap: 12px; min-height: 64px; padding: 6px 12px 6px 6px; }
+    .plan[data-edit="true"] .pl-row { grid-template-columns: 20px 20px 88px minmax(0, 1fr) auto; gap: 8px; }
+    .pl-thumb { width: 88px; height: 50px; }
+    .pl-thumb > .pl-pic { transform: scale(.786); transform-origin: 0 0; }
+    .pl-head { padding-left: 38px; }
+    .stage .monitor { width: min(100%, calc((100vh - var(--below, 280px) + 16px) * 16 / 9)); }
+    .tiles { gap: 12px; }
+    .tile { height: 140px; padding: 20px; }
   }
   @media (max-width: 1100px) {
     body { overflow: auto; }
-    .cols { grid-template-columns: minmax(0, 1fr); padding: 16px 16px 32px; }
-    .rail { position: static; grid-template-columns: 1fr 1fr; }
-    .rail .pl-scroll { max-height: 360px; }
-    .drawer { width: min(560px, calc(100vw - 56px)); }
+    .cols { grid-template-columns: minmax(0, 1fr); }
+    .rail { position: static; }
+    .pl-scroll { max-height: 480px; }
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  /* A short window: the TV picture gives up height first, so its controls stay in view. */
-  @media (min-width: 1101px) and (max-height: 820px) {
-    .stage .monitor { width: min(100%, calc((100vh - var(--below, 340px) - 40px) * 16 / 9)); }
-    .rail .pl-scroll { max-height: calc(100vh - 420px); }
-  }
-
   @media (max-width: 640px) { .stack .ctl { padding-left: 0; } .row { flex-wrap: wrap; } }
 
   /* Motion: Windows 11 timings (83 ms hover, 167 ms control state, 250 ms page entrance,
@@ -613,20 +615,19 @@
      ProgressRing and a gentle LIVE dot. */
   @media (prefers-reduced-motion: no-preference) {
     button, .file-pick, .setting, .result, input, textarea { transition: background-color 83ms linear, border-color 83ms linear; }
-    .pill { transition: transform 167ms cubic-bezier(0, 0, 0, 1); }
     #desk-off { animation: drill 250ms cubic-bezier(0, 0, 0, 1) backwards; }
-    /* Inside the drawer, opacity only: a transform there would move Show on TV's menu (fixed) with it. */
     .panel, .subpane { animation: fade 167ms linear backwards; }
-    .dhead.again { animation: drill 250ms cubic-bezier(0, 0, 0, 1) backwards; }
     .cols { animation: drill 333ms cubic-bezier(0, 0, 0, 1) backwards; }
     .note.working::before { animation: ring 900ms linear infinite; }
     .live::before { animation: pulse 2.4s ease-in-out infinite; }
     .expander .chev::after { transition: transform 167ms cubic-bezier(0, 0, 0, 1); }
     .track .fill, .track .knob { transition: width 1.8s linear, left 1.8s linear; }
-    .drawer:not([hidden]) { animation: fade 167ms linear backwards; }
-    .tip:not([hidden]), .menu:not([hidden]) { animation: drill 167ms cubic-bezier(0, 0, 0, 1) backwards; }
+    .dlg:not([hidden]) { animation: pop 167ms cubic-bezier(0, 0, 0, 1) backwards; }
+    .smoke:not([hidden]) { animation: fade 167ms linear backwards; }
+    .flyout:not([hidden]) { animation: drill 167ms cubic-bezier(0, 0, 0, 1) backwards; }
     @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
     @keyframes drill { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+    @keyframes pop { from { opacity: 0; transform: translate(-50%, -50%) scale(1.05); } to { opacity: 1; transform: translate(-50%, -50%); } }
     @keyframes ring { to { transform: rotate(360deg); } }
     @keyframes pulse { 50% { opacity: .35; } }
   }
@@ -634,12 +635,11 @@
   /* High contrast (forced colors): Windows' own colours, every control outlined. */
   @media (forced-colors: active) {
     body, html { background: Canvas; }
-    .card, .group, .layer, button, .file-pick, input, textarea, .note, .bezel, .drawer, .menu, .tip { border: 1px solid CanvasText; }
-    .drawer, .menu, .tip { background: Canvas; }
-    .tab[aria-selected="true"]::after, [data-key]::after { forced-color-adjust: none; background: Highlight; }
+    .card, .group, button, .file-pick, input, textarea, .note, .dlg, .flyout, .tile { border: 1px solid CanvasText; }
+    .dlg, .flyout { background: Canvas; }
+    .tab[aria-selected="true"]::after { forced-color-adjust: none; background: Highlight; }
     .primary, button[aria-pressed="true"] { background: Highlight; color: HighlightText; border-color: Highlight; forced-color-adjust: none; }
-    .choice[aria-current="page"] { outline: 2px solid Highlight; }
-    .pill { background: Highlight; forced-color-adjust: none; }
+    .pl-row[data-state="on"] { outline: 2px solid Highlight; }
     .dot, .pdot, .live { background: CanvasText; forced-color-adjust: none; }
     .live { color: Canvas; }
     .mi::before, .note::before, .chev::after { background: CanvasText; }
@@ -650,11 +650,6 @@
     .screen, .screen img, .ph { forced-color-adjust: none; }
   }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .navbtn { width: 100%; justify-content: flex-start; gap: 12px; border: 0; background: transparent; min-height: 40px; padding: 0 12px; border-radius: 4px; }
-  .navbtn:hover { background: var(--subtle); }
-  .navbtn[aria-expanded="true"] { background: var(--nav-sel); }
-  .navbtn b { font-weight: 400; }
-  @media (max-width: 1450px) { .navbtn { padding: 0; justify-content: center; } .navbtn b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 
   /* Slides progress (owner 2026-11-29: "give good updates and progress bars when a PowerPoint
      file is uploaded"): a card with the steps, a ProgressBar and one plain sentence. */
@@ -700,56 +695,30 @@
 </main>
 
 <div id="desk" hidden>
-  <aside class="pane">
+  <!-- The title bar: the app's name, and two quiet things in the corner (owner 2026-12-01,
+       "super simple, but if someone wanted to explore and go into the weeds they could"). -->
+  <header class="topbar">
     <div class="apptitle">
       <svg class="glyph svg-ic" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 6.2V5.5A1.5 1.5 0 0 1 4.5 4h11A1.5 1.5 0 0 1 17 5.5v9a1.5 1.5 0 0 1-1.5 1.5H11"/><path d="M3 9.2a6.8 6.8 0 0 1 6.8 6.8M3 12.4a3.6 3.6 0 0 1 3.6 3.6"/><circle cx="3.5" cy="15.5" r=".6" fill="currentColor"/></svg>
       <h1>Cast control</h1>
     </div>
-    <!-- The two places (KVBC Awana 12): the desk as it was, and the slideshows (desk/slides/). -->
-    <div class="places" role="navigation" aria-label="Places">
-      <button class="place" type="button" id="place-tv" aria-current="page" title="On the TV"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="2.5" y="3.5" width="15" height="10" rx="1.8"/><path d="M7 16.5h6"/></svg><b>On the TV</b><span class="sl-live" id="place-live" hidden>LIVE</span></button>
-      <button class="place" type="button" id="place-slides" title="Slides"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="2.5" y="4.5" width="11" height="8" rx="1.5"/><path d="M6.5 15.5h9a2 2 0 0 0 2-2v-6"/></svg><b>Slides</b><small id="place-count"></small></button>
-    </div>
-    <p class="pane-h" id="nav-h">Put on the TV</p>
-    <nav aria-label="What to show">
-      <div class="navwrap">
-        <span class="pill" id="nav-pill" aria-hidden="true" hidden></span>
-        <ul class="choices" aria-labelledby="nav-h">
-          <li><button class="choice" type="button" aria-expanded="false" aria-controls="p-video" title="Video" data-title="Video" data-cap="A YouTube search or link, a public Facebook video, or a video file from this computer."><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect class="f" x="2.5" y="4" width="15" height="12" rx="3"/><rect x="2.5" y="4" width="15" height="12" rx="3"/><path d="M8.5 7.6v4.8l4-2.4z"/></svg><b>Video</b></button></li>
-          <li hidden><button class="choice" type="button" aria-expanded="false" aria-controls="p-pdf" title="Slides" data-title="Slides" data-cap="PowerPoint, PDF or Google Slides, stepped through from here."><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect class="f" x="3" y="3.5" width="14" height="9.5" rx="1.8"/><rect x="3" y="3.5" width="14" height="9.5" rx="1.8"/><path d="M10 13v3.5M7 16.5h6"/></svg><b>Slides</b></button></li>
-          <li><button class="choice" type="button" aria-expanded="false" aria-controls="p-pics" title="Pictures" data-title="Pictures" data-cap="Show pictures from this computer."><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect class="f" x="3" y="3.5" width="14" height="13" rx="2.5"/><rect x="3" y="3.5" width="14" height="13" rx="2.5"/><circle cx="7.5" cy="8" r="1.3"/><path d="M3.5 14l4-3.8 3 2.8 2.5-2.2 3.5 3.4"/></svg><b>Pictures</b></button></li>
-          <li><button class="choice" type="button" aria-expanded="false" aria-controls="p-words" title="Words" data-title="Words" data-cap="An announcement, or Scripture by reference, big on the TV."><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path class="f" d="M10 5.2C8.6 4 6.3 3.6 3.5 3.8v11.4c2.8-.2 5.1.2 6.5 1.4 1.4-1.2 3.7-1.6 6.5-1.4V3.8c-2.8-.2-5.1.2-6.5 1.4z"/><path d="M10 5.2C8.6 4 6.3 3.6 3.5 3.8v11.4c2.8-.2 5.1.2 6.5 1.4 1.4-1.2 3.7-1.6 6.5-1.4V3.8c-2.8-.2-5.1.2-6.5 1.4zM10 5.2v11.4"/></svg><b>Words</b></button></li>
-          <li><button class="choice" type="button" aria-expanded="false" aria-controls="p-timers" title="Timer" data-title="Timer" data-cap="A countdown to the start, or the time of day, big on the TV."><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><circle class="f" cx="10" cy="11" r="6.25"/><circle cx="10" cy="11" r="6.25"/><path d="M10 7.8V11l2.1 1.4M8 2.6h4"/></svg><b>Timer</b></button></li>
-          <li class="sub push" role="presentation">Settings</li>
-          <li><button class="choice" type="button" aria-expanded="false" aria-controls="p-house" title="House slide" data-title="House slide" data-cap="What the TV shows when nothing is up."><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect class="f" x="2.5" y="3.5" width="15" height="13" rx="2.5"/><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><circle cx="10" cy="8.4" r="2.4"/><path d="M6.5 13.4h7"/></svg><b>House slide</b></button></li>
-          <li><button class="choice" type="button" aria-expanded="false" aria-controls="p-monitors" title="Monitors" data-title="Monitors" data-cap="Which monitor shows the TV picture, and which holds these controls."><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect class="f" x="1.5" y="4" width="10" height="7.5" rx="1.5"/><rect x="1.5" y="4" width="10" height="7.5" rx="1.5"/><rect x="8.5" y="7.5" width="10" height="7.5" rx="1.5"/><path d="M13.5 15v2M11 17h5"/></svg><b>Monitors</b></button></li>
-        </ul>
-      </div>
+    <!-- The two places (slides/library.js): the main screen and the slideshows (More, Slideshows). -->
+    <nav class="places" aria-label="Places">
+      <button class="bare place" type="button" id="place-tv" aria-current="page" title="Back to the main screen"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12.2 5.5L7.7 10l4.5 4.5"/></svg><b>Back to Cast control</b><span class="sl-live" id="place-live" hidden>LIVE</span></button>
+      <button class="bare place" type="button" id="place-slides" title="Slideshows" tabindex="-1"><b>Slideshows</b><small id="place-count"></small></button>
     </nav>
-    <div class="panefoot">
-      <button class="navbtn" type="button" id="btn-keys" aria-expanded="false" aria-controls="keys-tip" title="Keyboard shortcuts"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="2.5" y="5" width="15" height="10" rx="2"/><path d="M5.5 8h1M8.5 8h1M11.5 8h1M14.5 8h0M6.5 12h7"/></svg><b>Keyboard shortcuts</b></button>
-    </div>
-  </aside>
+    <span class="grow"></span>
+    <button class="bare topbtn" type="button" id="btn-connect" aria-haspopup="dialog" aria-controls="conn-dlg" data-on="false"><svg class="icon ph-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="5.5" y="2.5" width="9" height="15" rx="2"/><path d="M9 15h2"/></svg><span class="pdot" aria-hidden="true"></span><span id="connect-words">Connect a phone</span></button>
+    <button class="bare topbtn" type="button" id="btn-more" aria-haspopup="menu" aria-expanded="false" aria-controls="more-menu"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4.5 10h.01M10 10h.01M15.5 10h.01" stroke-width="2.2"/></svg>More</button>
+  </header>
 
   <div class="layer">
     <div class="cols">
       <section class="stagecol tvcard" id="tv" data-online="false" data-kind="code" data-up="false" aria-labelledby="tv-h">
         <h2 class="sr" id="tv-h">On the TV now</h2>
-        <header class="cmdbar card">
-          <div class="status">
-            <span class="live" id="tv-live" hidden>LIVE</span>
-            <div class="t"><p class="tv-main"><span class="dot" aria-hidden="true"></span><span id="tv-main" role="status">Connecting…</span></p><p class="tv-sub" id="tv-sub"></p></div>
-          </div>
-          <div class="cmds">
-            <button class="quiet mi" type="button" data-key="B" title="Black (B)" id="btn-black" aria-pressed="false">Black</button>
-            <button class="quiet mi" type="button" id="btn-down" hidden>Take it down</button>
-            <span class="vsep" aria-hidden="true"></span>
-            <button class="primary mi" type="button" data-key="N" title="Next in the plan (N)" id="cmd-next" disabled>Next in the plan</button>
-          </div>
-        </header>
         <div class="stage">
           <div class="monitor">
-            <div class="bezel"><div class="screen" id="tv-mini" data-kind="code" data-shot="false">
+            <div class="screen" id="tv-mini" data-kind="code" data-shot="false">
               <img id="tv-shot" alt="A live picture of what the TV is showing" decoding="async" hidden>
               <div class="ph" id="tv-ph">
                 <svg class="g-code" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><rect x="5" y="8" width="38" height="32" rx="6"/><circle cx="24" cy="20" r="6"/><path d="M15 32h18"/></svg>
@@ -763,16 +732,19 @@
                 <svg class="g-off" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><rect x="5" y="8" width="38" height="26" rx="4"/><path d="M16 41h16M24 34v7M12 14l24 14"/></svg>
                 <span class="cap" id="tv-ph-label">Showing the house slide</span>
               </div>
-            </div></div>
+              <span class="live" id="tv-live" hidden>On the TV</span>
+            </div>
           </div>
         </div>
-        <section class="ctx card" aria-label="Steer what is up">
-                    <div class="progress" id="tv-progress" hidden>
+        <!-- Only while it matters (owner 2026-12-01): a video's play / pause, time bar and volume;
+             the slides' and Scripture's place (the big Back / Next step them, as the keys do). -->
+        <section class="ctx" id="ctx" aria-label="What is up">
+          <div class="progress" id="tv-progress" hidden>
             <span id="pg-t">0:00</span>
             <div class="track" id="pg-track" role="progressbar" aria-label="Position in the video" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="fill"></div><div class="knob"></div></div>
             <span id="pg-d">0:00</span>
           </div>
-                    <div class="controls" id="ctl-video" hidden>
+          <div class="controls" id="ctl-video" hidden>
             <div class="transport">
               <button class="icon-btn mi" type="button" data-op="seek" data-by="-10" title="Back 10 s">Back 10 s</button>
               <button class="primary play mi" type="button" data-op="toggle" id="btn-play" data-paused="false">Pause</button>
@@ -787,9 +759,9 @@
               <button class="quiet mi" type="button" data-op="mute" id="btn-mute">Mute</button>
             </div>
           </div>
-                    <div class="slides" id="ctl-pdf" data-preview="none" hidden>
+          <div class="slides" id="ctl-pdf" data-preview="none" hidden>
             <div class="slide-now"><canvas data-slide="now" aria-hidden="true"></canvas></div>
-            <p class="slide-hint">Hold the mouse button and drag on the slide (or the TV above): a dot follows on the TV.</p>
+            <p class="slide-hint">Hold the mouse button and drag on the slide (or the TV picture): a dot follows on the TV.</p>
             <div class="slide-row">
               <div class="slide-next" data-slide-box="next" data-end="false">
                 <span class="slide-cap">Next</span>
@@ -804,7 +776,7 @@
             </div>
             <div class="strip" data-slide-strip aria-label="Every slide"></div>
           </div>
-                    <div class="pages" id="ctl-pages" hidden>
+          <div class="pages" id="ctl-pages" hidden>
             <p class="pages-text" id="pages-text"></p>
             <p class="pages-label" id="pages-label" aria-live="polite"></p>
             <div class="pages-row">
@@ -812,87 +784,100 @@
               <button class="primary" type="button" id="pages-next" data-page="1">Next page</button>
             </div>
           </div>
-          <div class="idle" id="idle">
-            <div><b>Ready when you are.</b><small>Pick something under Put on the TV (or press Ctrl+K). N puts up the next thing in the plan.</small></div>
-            <button class="quiet" type="button" id="btn-add">Put something on the TV</button>
-          </div>
-          <p class="keyhint" id="key-hint"></p>
-          <p class="note" id="press-note" role="status"></p>
         </section>
+        <!-- The three big buttons; Take it down small beside Black (owner 2026-12-01). -->
+        <div class="cmds">
+          <button class="quiet big" type="button" id="cmd-back" title="Back (←)"><svg class="icon" viewBox="0 0 20 20" width="24" height="24" aria-hidden="true" focusable="false"><path d="M12.2 5.5L7.7 10l4.5 4.5"/></svg>Back</button>
+          <button class="primary big" type="button" id="cmd-next" title="Next (N or →)" disabled><span class="nx"><b id="cmd-next-words">Next</b><small id="cmd-next-sub">Nothing coming up</small></span><svg class="icon" viewBox="0 0 20 20" width="24" height="24" aria-hidden="true" focusable="false"><path d="M7.8 5.5l4.5 4.5-4.5 4.5"/></svg></button>
+          <div class="blackcol">
+            <button class="quiet big mi" type="button" title="Black (B)" id="btn-black" aria-pressed="false">Black</button>
+            <button class="quiet mi" type="button" id="btn-down" title="Take it down (Del): back to the house slide" hidden>Take it down</button>
+          </div>
+        </div>
+        <!-- One quiet line each, only when there is something to say. -->
+        <p class="quietline" id="desk-notes" hidden><svg class="icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><rect x="4" y="2.5" width="12" height="15" rx="2"/><path d="M7 6.5h6M7 9.5h6M7 12.5h3.5"/></svg><span id="desk-notes-text"></span></p>
+        <p class="quietline status"><span class="dot" aria-hidden="true"></span><span id="tv-main" role="status">Connecting…</span><span class="tv-sub" id="tv-sub"></span></p>
+        <p class="note" id="press-note" role="status"></p>
       </section>
 
       <aside class="rail">
-        <!-- The plan (KVBC Awana 12, owner 2026-11-29: "a plan with sections"; plan.js). -->
-        <section class="card plan" id="plan" aria-labelledby="plan-h">
+        <!-- Coming up: the plan (plan.js), a plain numbered list; Edit for the rest. -->
+        <section class="card plan" id="plan" data-edit="false" aria-labelledby="plan-h">
           <div class="cardhead plan-head" id="plan-head">
-            <h2 id="plan-h">Plan</h2>
+            <h2 id="plan-h">Coming up</h2>
             <span class="pl-count" id="plan-count"></span>
-            <button class="pl-icon" type="button" id="plan-add-section" title="Add section" aria-label="Add a section at the end"><svg class="pl-ic" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 4.5v11M4.5 10h11"/></svg></button>
-            <button class="pl-icon" type="button" id="plan-more" title="More" aria-haspopup="menu" aria-label="More for the plan"><svg class="pl-ic" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4.5 10h.01M10 10h.01M15.5 10h.01"/></svg></button>
+            <button class="pl-icon" type="button" id="plan-more" title="More for the list" aria-haspopup="menu" aria-label="More for the list"><svg class="pl-ic" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4.5 10h.01M10 10h.01M15.5 10h.01"/></svg></button>
+            <button class="bare" type="button" id="plan-edit" aria-pressed="false">Edit</button>
           </div>
+          <p class="ehint" id="plan-ehint">Drag to move. × takes it out of tonight.</p>
           <div class="pl-scroll" id="plan-scroll">
-            <div class="pl-list" id="plan-list" aria-label="The plan, section by section"></div>
-            <p class="pl-empty" id="plan-empty">Nothing yet. Load things ahead of time with the arrow beside any Show on TV button (Add to the plan), then put them up in order with Next.</p>
+            <div class="pl-list" id="plan-list" aria-label="Coming up"></div>
+            <p class="pl-empty" id="plan-empty">Nothing coming up yet. Press Add to load things for tonight, then put them up in order with Next.</p>
           </div>
           <p class="note" id="plan-note" role="status"></p>
-          <div class="plnext" id="plan-next-box" hidden>
-            <button class="primary pl-next" type="button" id="plan-next" data-key="N" disabled><small id="plan-next-sub"></small><span id="plan-next-words">Next in the plan</span></button>
+          <div class="addrow">
+            <button type="button" id="btn-add" title="Add (Ctrl+K)"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M10 4.5v11M4.5 10h11"/></svg>Add</button>
+            <button type="button" id="plan-add-section"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M3.5 5h13M3.5 10h9M3.5 15h9"/><path d="M15 12v6M12 15h6"/></svg>Add a section</button>
           </div>
-        </section>
-
-        <section class="card conn" id="conn" data-presenter="false" aria-labelledby="code-h">
-          <div class="cardhead"><h2 id="code-h">Connect a presenter</h2><div class="presence" id="presence" data-on="false" title="Presenter: none connected"><span class="pdot" aria-hidden="true"></span><span id="desk-presenter" data-on="false" role="status">None connected</span></div></div>
-          <div class="conn-body">
-            <div>
-              <p class="eyebrow">Connection code</p>
-              <p id="desk-code" aria-label="No code yet">— — —</p>
-            </div>
-            <figure id="desk-qr-box" hidden><div class="qrtile"><canvas id="desk-qr" aria-label="QR code: open the Cast page with this code"></canvas></div></figure>
-          </div>
-          <div class="addr">
-            <span id="desk-addr">cast.kvbchurch.org</span>
-            <button class="icon-btn mi bare" type="button" id="btn-copy" title="Copy the address" aria-label="Copy the address">Copy</button>
-            <span id="copy-note" role="status"></span>
-          </div>
-          <p class="help">Scan the QR code, or go to the address and type the code.</p>
-          <p class="conn-compact">Code <b id="desk-code-small">— — —</b> · <span id="desk-addr-small">cast.kvbchurch.org</span></p>
-          <div class="conn-acts">
-            <button class="quiet" type="button" id="btn-reveal"><svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="12" y="3" width="5" height="5" rx="1"/><rect x="3" y="12" width="5" height="5" rx="1"/><path d="M12 12h2v2h-2zM15.5 15.5H17V17h-1.5z"/></svg><span class="lbl">Show the code on the TV</span></button>
-            <button class="quiet" type="button" id="btn-kick" disabled><svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="8" cy="6.5" r="2.7"/><path d="M3 16c0-2.6 2.2-4.5 5-4.5 1 0 1.9.2 2.6.7"/><path d="M13 12l4 4M17 12l-4 4"/></svg><span class="lbl">Disconnect the presenter</span></button>
+          <!-- The plan's own Next (plan.js): the big Next presses it. -->
+          <div class="sr" id="plan-next-box" hidden>
+            <button class="primary pl-next" type="button" id="plan-next" tabindex="-1" disabled><small id="plan-next-sub"></small><span id="plan-next-words">Next in the plan</span></button>
           </div>
         </section>
       </aside>
     </div>
   </div>
 
+  <!-- More: the slideshows, the house slide, the monitors, the keys. -->
+  <div class="flyout more-menu" id="more-menu" role="menu" aria-label="More" hidden>
+    <button class="mitem" type="button" role="menuitem" id="more-slides"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="2.5" y="4.5" width="11" height="8" rx="1.5"/><path d="M6.5 15.5h9a2 2 0 0 0 2-2v-6"/></svg><span><b>Slideshows</b><small>Make, edit and bring in slides</small></span></button>
+    <div class="mitem has-end">
+      <button class="mrow" type="button" role="menuitem" id="more-house"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><circle cx="10" cy="8.4" r="2.4"/><path d="M6.5 13.4h7"/></svg><span><b>House slide</b><small>When nothing else is on</small></span></button>
+      <button class="quiet mend" type="button" role="menuitem" id="house-show" title="Take everything down: the TV shows the house slide">Show now</button>
+    </div>
+    <button class="mitem" type="button" role="menuitem" id="more-monitors"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="1.5" y="4" width="10" height="7.5" rx="1.5"/><rect x="8.5" y="7.5" width="10" height="7.5" rx="1.5"/><path d="M13.5 15v2M11 17h5"/></svg><span><b>Monitors</b><small>Which screen is the TV</small></span></button>
+    <div class="msep" role="separator"></div>
+    <button class="mitem" type="button" role="menuitem" id="btn-keys" aria-controls="keys-tip" aria-expanded="false"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="2.5" y="5" width="15" height="10" rx="2"/><path d="M5.5 8h1M8.5 8h1M11.5 8h1M14.5 8h0M6.5 12h7"/></svg><span><b>Keyboard shortcuts</b><small>And the clicker, and pointing</small></span></button>
+  </div>
+
   <div class="smoke" id="smoke" hidden></div>
-  <section class="drawer" id="drawer" aria-labelledby="page-title" hidden>
-    <header class="dhead" id="pagehead"><div class="t"><h1 id="page-title">Video</h1><p id="page-cap"></p></div><button class="dclose mi" type="button" id="drawer-close" title="Close (Esc)" aria-label="Close">Close</button></header>
-    <main class="main">
+
+  <!-- Add: one question, seven big tiles; each opens its own short form. -->
+  <section class="dlg add-dlg" id="add-dlg" role="dialog" aria-modal="true" aria-labelledby="page-title" data-view="tiles" data-now="false" hidden>
+    <header class="dhead" id="pagehead">
+      <button class="bare dback" type="button" id="add-back" title="Back to the choices" aria-label="Back to the choices" hidden><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M16 10H4.5M9 5.5L4.5 10 9 14.5"/></svg></button>
+      <div class="t"><h1 id="page-title">What do you want to show?</h1><p id="page-cap" hidden></p></div>
+      <button class="bare dclose" type="button" id="drawer-close" title="Close (Esc)" aria-label="Close"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
+    </header>
+    <div class="dbody">
+      <ul class="choices tiles" aria-label="What to show">
+        <li><button class="tile" type="button" id="tile-slides" data-title="Slides"><span class="tic"><svg class="icon" viewBox="0 0 20 20" width="28" height="28" aria-hidden="true" focusable="false"><rect x="2.5" y="4.5" width="11" height="8" rx="1.5"/><path d="M6.5 15.5h9a2 2 0 0 0 2-2v-6"/></svg></span><span><b>Slides</b><small>Your slideshows</small></span></button></li>
+        <li><button class="tile choice" type="button" aria-expanded="false" aria-controls="p-pdf" data-title="PowerPoint"><span class="tic"><svg class="icon" viewBox="0 0 20 20" width="28" height="28" aria-hidden="true" focusable="false"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M7.5 13V7h2.6a1.8 1.8 0 0 1 0 3.6H7.5"/></svg></span><span><b>PowerPoint</b><small>Bring in a file</small></span></button></li>
+        <li><button class="tile choice" type="button" aria-expanded="false" aria-controls="p-video" data-title="Video"><span class="tic"><svg class="icon" viewBox="0 0 20 20" width="28" height="28" aria-hidden="true" focusable="false"><rect x="2.5" y="4" width="15" height="12" rx="3"/><path d="M8.5 7.6v4.8l4-2.4z"/></svg></span><span><b>Video</b><small>YouTube or a file</small></span></button></li>
+        <li><button class="tile choice" type="button" aria-expanded="false" aria-controls="p-sc" data-title="Verse"><span class="tic"><svg class="icon" viewBox="0 0 20 20" width="28" height="28" aria-hidden="true" focusable="false"><path d="M10 5.2C8.6 4 6.3 3.6 3.5 3.8v11.4c2.8-.2 5.1.2 6.5 1.4 1.4-1.2 3.7-1.6 6.5-1.4V3.8c-2.8-.2-5.1.2-6.5 1.4zM10 5.2v11.4"/></svg></span><span><b>Verse</b><small>From the Bible</small></span></button></li>
+        <li><button class="tile choice" type="button" aria-expanded="false" aria-controls="p-pics" data-title="Picture"><span class="tic"><svg class="icon" viewBox="0 0 20 20" width="28" height="28" aria-hidden="true" focusable="false"><rect x="3" y="3.5" width="14" height="13" rx="2.5"/><circle cx="7.5" cy="8" r="1.3"/><path d="M3.5 14l4-3.8 3 2.8 2.5-2.2 3.5 3.4"/></svg></span><span><b>Picture</b><small>A photo</small></span></button></li>
+        <li><button class="tile choice" type="button" aria-expanded="false" aria-controls="p-timers" data-title="Countdown"><span class="tic"><svg class="icon" viewBox="0 0 20 20" width="28" height="28" aria-hidden="true" focusable="false"><circle cx="10" cy="11" r="6.25"/><path d="M10 7.8V11l2.1 1.4M8 2.6h4"/></svg></span><span><b>Countdown</b><small>Or the time</small></span></button></li>
+        <li><button class="tile choice" type="button" aria-expanded="false" aria-controls="p-text" data-title="Words"><span class="tic"><svg class="icon" viewBox="0 0 20 20" width="28" height="28" aria-hidden="true" focusable="false"><path d="M4 5.5h12M10 5.5v10"/></svg></span><span><b>Words</b><small>Type a message</small></span></button></li>
+      </ul>
+      <main class="main" id="add-panes">
           <section class="panel" id="p-video" hidden>
 <div class="tabs" role="tablist" aria-label="Kind of video"><button class="tab" type="button" role="tab" id="tab-p-yt" aria-controls="p-yt" aria-selected="true">YouTube</button><button class="tab" type="button" role="tab" id="tab-p-fb" aria-controls="p-fb" aria-selected="false">Facebook</button><button class="tab" type="button" role="tab" id="tab-p-clip" aria-controls="p-clip" aria-selected="false">Video file</button></div>
           <section class="subpane" id="p-yt" role="tabpanel">
-            <div class="group">
-              <form id="yt-search-form" role="search" class="setting stack">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="8.5" cy="8.5" r="5"/><path d="M12.3 12.3L16.5 16.5"/></svg>
-                <div class="txt"><label for="yt-q">Search YouTube</label><small>A song, a video, a channel. Pick a result to play it.</small></div>
-                <div class="ctl"><div class="row">
-                  <input type="search" id="yt-q" maxlength="100" autocomplete="off" placeholder="A song, a video, a channel">
-                  <button class="primary" type="submit">Search</button>
-                </div></div>
-              </form>
-            </div>
+            <form id="yt-search-form" role="search" class="bigsearch">
+              <label class="q1" for="yt-q">Search YouTube, then pick one</label>
+              <div class="row">
+                <input type="search" id="yt-q" maxlength="100" autocomplete="off" placeholder="A song, a video, a channel">
+                <button class="quiet" type="submit">Search</button>
+              </div>
+            </form>
             <p class="note" id="yt-note" role="status"></p>
             <ul class="results" id="yt-results" aria-label="Search results"></ul>
             <details class="group expander">
-              <summary class="setting chev">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M8.2 11.8l3.6-3.6M7.6 9.2L6 10.8a2.9 2.9 0 0 0 4.1 4.1l1.6-1.6M12.4 10.8l1.6-1.6A2.9 2.9 0 0 0 9.9 5.1L8.3 6.7"/></svg>
-                <div class="txt"><span class="t">Or paste a link</span><small>Play a YouTube link directly.</small></div>
-              </summary>
+              <summary class="setting chev"><div class="txt"><span class="t">Or paste a link</span><small>A YouTube link, played as it is.</small></div></summary>
               <form id="video-form" class="xbody">
                 <div class="field"><label for="video-link">YouTube link</label><input type="url" id="video-link" placeholder="https://youtu.be/…" autocomplete="off"></div>
                 <div class="field"><label for="video-title">Title <span class="opt">(optional)</span></label><input type="text" id="video-title" maxlength="60"></div>
-                <div class="row"><div class="split"><button class="primary" type="submit">Show on TV</button><button class="primary more mi" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More ways to send it">More</button><div class="menu" role="menu" hidden><button type="button" role="menuitem" data-plan="video">Add to the plan</button></div></div></div>
+                <div class="sends"><button class="sr" type="submit" tabindex="-1">Show on TV</button><button class="sr" type="button" tabindex="-1" data-plan="video">Add to the plan</button></div>
                 <p class="help">A link with a start time (…?t=90) starts there.</p>
               </form>
             </details>
@@ -900,24 +885,24 @@
           <section class="subpane" id="p-fb" role="tabpanel" hidden>
             <form id="fb-form" class="group">
               <div class="setting stack">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M8.2 11.8l3.6-3.6M7.6 9.2L6 10.8a2.9 2.9 0 0 0 4.1 4.1l1.6-1.6M12.4 10.8l1.6-1.6A2.9 2.9 0 0 0 9.9 5.1L8.3 6.7"/></svg>
                 <div class="txt"><label for="fb-link">Facebook video link</label><small>On the video, choose Share, then Copy link. Only public videos play.</small></div>
                 <div class="ctl"><input type="url" id="fb-link" placeholder="https://www.facebook.com/…/videos/…" autocomplete="off"></div>
               </div>
               <div class="setting stack">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M3.5 5.5h13M3.5 9.5h13M3.5 13.5h8"/></svg>
                 <div class="txt"><label for="fb-title">Title <span class="opt">(optional)</span></label><small>What the TV calls it while it plays.</small></div>
                 <div class="ctl"><input type="text" id="fb-title" maxlength="60"></div>
               </div>
-              <div class="setting actions"><div class="split"><button class="primary" type="submit">Show on TV</button><button class="primary more mi" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More ways to send it">More</button><div class="menu" role="menu" hidden><button type="button" role="menuitem" data-plan="fb">Add to the plan</button></div></div></div>
+              <div class="sends"><button class="sr" type="submit" tabindex="-1">Show on TV</button><button class="sr" type="button" tabindex="-1" data-plan="fb">Add to the plan</button></div>
             </form>
           </section>
           <section class="subpane" id="p-clip" role="tabpanel" hidden>
             <div class="group">
               <div class="setting">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M5.5 2.5h6l4 4v9a2 2 0 01-2 2h-8a2 2 0 01-2-2v-11a2 2 0 012-2z"/><path d="M11.5 2.5v4h4"/><path d="M8.3 9.8v4l3.2-2z"/></svg>
                 <div class="txt"><span class="t">A video from this computer</span><small>MP4, MOV or WebM, up to 200 MB.</small></div>
-                <div class="ctl"><div class="split"><label class="file-pick primary"><svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M10 13V4.5M6.5 8L10 4.5 13.5 8M4.5 13.5v1.2a1.8 1.8 0 0 0 1.8 1.8h7.4a1.8 1.8 0 0 0 1.8-1.8v-1.2"/></svg>Choose a video…<input type="file" id="clip-input" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm"></label><button class="primary more mi" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More ways to send it">More</button><div class="menu" role="menu" hidden><label class="file-pick" role="menuitem">Choose for the plan…<input type="file" id="clip-input-plan" data-dest="plan" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm"></label></div></div></div>
+                <div class="ctl">
+                  <label class="file-pick primary now-only">Choose a video…<input type="file" id="clip-input" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm"></label>
+                  <label class="file-pick primary add-only">Choose a video…<input type="file" id="clip-input-plan" data-dest="plan" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm"></label>
+                </div>
               </div>
             </div>
             <p class="note" id="clip-note" role="status"></p>
@@ -928,72 +913,52 @@
           <section class="panel" id="p-pdf" hidden>
             <div class="group">
               <div class="setting">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M5.5 2.5h6l4 4v9a2 2 0 01-2 2h-8a2 2 0 01-2-2v-11a2 2 0 012-2z"/><path d="M11.5 2.5v4h4"/></svg>
                 <div class="txt"><span class="t">PowerPoint or PDF</span><small>PowerPoint on this computer turns it into slides in about 15 seconds; a PDF goes up at once.</small></div>
-                <div class="ctl"><div class="split"><label class="file-pick primary"><svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M10 13V4.5M6.5 8L10 4.5 13.5 8M4.5 13.5v1.2a1.8 1.8 0 0 0 1.8 1.8h7.4a1.8 1.8 0 0 0 1.8-1.8v-1.2"/></svg>Choose a PowerPoint or PDF…<input type="file" id="pdf-input"></label><button class="primary more mi" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More ways to send it">More</button><div class="menu" role="menu" hidden><label class="file-pick" role="menuitem">Choose for the plan…<input type="file" id="pdf-input-plan" data-dest="plan"></label></div></div></div>
+                <div class="ctl">
+                  <label class="file-pick primary now-only">Choose a file…<input type="file" id="pdf-input"></label>
+                  <label class="file-pick primary add-only">Choose a file…<input type="file" id="pdf-input-plan" data-dest="plan"></label>
+                </div>
               </div>
               <div class="setting stack">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M8.2 11.8l3.6-3.6M7.6 9.2L6 10.8a2.9 2.9 0 0 0 4.1 4.1l1.6-1.6M12.4 10.8l1.6-1.6A2.9 2.9 0 0 0 9.9 5.1L8.3 6.7"/></svg>
                 <div class="txt"><label for="pdf-link">Or a Google Slides link</label><small>It must be shared as “Anyone with the link”.</small></div>
                 <div class="ctl"><div class="row">
                   <input type="url" id="pdf-link" placeholder="https://docs.google.com/presentation/…" autocomplete="off">
-                  <div class="split"><button class="quiet" type="button" id="pdf-copy">Show on TV</button><button class="quiet more mi" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More ways to send it">More</button><div class="menu" role="menu" hidden><button type="button" role="menuitem" id="pdf-copy-plan" data-dest="plan">Add to the plan</button></div></div>
+                  <button class="quiet now-only" type="button" id="pdf-copy">Show on TV</button>
+                  <button class="quiet add-only" type="button" id="pdf-copy-plan" data-dest="plan">Add</button>
                 </div></div>
+              </div>
+              <div class="setting">
+                <div class="txt"><span class="t">Or make it into slides you can edit</span><small>It goes into Slideshows, where every word can be changed.</small></div>
+                <div class="ctl"><button class="quiet" type="button" id="pdf-import">Import a PowerPoint…</button></div>
               </div>
             </div>
             <div class="slides-progress" id="pdf-progress" hidden></div>
             <p class="sp-line" id="pdf-progress-line" role="status"></p>
             <p class="note" id="pdf-note" role="status"></p>
             <div class="card ready" id="pdf-ready" hidden><span id="pdf-ready-words"></span><button class="primary" type="button" id="pdf-show">Show on TV</button></div>
-            <p class="help">Step through the slides under the TV picture, or with the arrow keys or a clicker.</p>
           </section>
 
           <section class="panel" id="p-pics" hidden>
             <div class="group">
               <div class="setting">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="3" y="3.5" width="14" height="13" rx="2.5"/><circle cx="7.5" cy="8" r="1.3"/><path d="M3.5 14l4-3.8 3 2.8 2.5-2.2 3.5 3.4"/></svg>
-                <div class="txt"><span class="t">Pictures from this computer</span><small>Choose one or more, then click one to show it. This stays open so you can go through them.</small></div>
-                <div class="ctl"><div class="split"><label class="file-pick primary"><svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M10 13V4.5M6.5 8L10 4.5 13.5 8M4.5 13.5v1.2a1.8 1.8 0 0 0 1.8 1.8h7.4a1.8 1.8 0 0 0 1.8-1.8v-1.2"/></svg>Choose pictures…<input type="file" id="pic-input" accept="image/jpeg,image/png,image/gif,image/webp" multiple></label><button class="primary more mi" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More ways to send it">More</button><div class="menu" role="menu" hidden><label class="file-pick" role="menuitem">Choose for the plan…<input type="file" id="pic-input-plan" data-dest="plan" accept="image/jpeg,image/png,image/gif,image/webp" multiple></label></div></div></div>
+                <div class="txt"><span class="t">Pictures from this computer</span><small class="now-only">Choose one or more, then click one to show it.</small><small class="add-only">Choose one or more: each goes on the end of the list.</small></div>
+                <div class="ctl">
+                  <label class="file-pick primary now-only">Choose pictures…<input type="file" id="pic-input" accept="image/jpeg,image/png,image/gif,image/webp" multiple></label>
+                  <label class="file-pick primary add-only">Choose pictures…<input type="file" id="pic-input-plan" data-dest="plan" accept="image/jpeg,image/png,image/gif,image/webp" multiple></label>
+                </div>
               </div>
             </div>
             <p class="note" id="pic-note" role="status"></p>
             <div class="thumbs" id="thumbs"></div>
           </section>
 
-          <section class="panel" id="p-words" hidden>
-<div class="tabs" role="tablist" aria-label="Kind of words"><button class="tab" type="button" role="tab" id="tab-p-text" aria-controls="p-text" aria-selected="true">Text</button><button class="tab" type="button" role="tab" id="tab-p-sc" aria-controls="p-sc" aria-selected="false">Scripture</button></div>
-          <section class="subpane" id="p-text" role="tabpanel">
-            <form id="text-form" class="group">
-              <div class="setting stack">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 5.5h12M10 5.5v10"/></svg>
-                <div class="txt"><label for="text-heading">Heading <span class="opt">(optional)</span></label><small>A short line above the text.</small></div>
-                <div class="ctl"><input type="text" id="text-heading" maxlength="60"></div>
-              </div>
-              <div class="setting stack">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M3.5 5.5h13M3.5 9.5h13M3.5 13.5h8"/></svg>
-                <div class="txt"><label for="text-body">Text <span class="opt">(up to 8 lines)</span></label><small>A verse or an announcement.</small></div>
-                <div class="ctl"><textarea id="text-body" maxlength="400"></textarea></div>
-              </div>
-              <div class="setting stack">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="3" y="3.5" width="14" height="13" rx="2.5"/><path d="M3.5 8.5h13"/></svg>
-                <div class="txt"><span class="t">Look</span><small>How the text appears on the TV.</small></div>
-                <div class="ctl looks">
-                  <label><input type="radio" name="look" value="page" checked> Light page</label>
-                  <label><input type="radio" name="look" value="board"> White on dark</label>
-                </div>
-              </div>
-              <div class="setting actions"><div class="split"><button class="primary" type="submit">Show on TV</button><button class="primary more mi" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More ways to send it">More</button><div class="menu" role="menu" hidden><button type="button" role="menuitem" data-plan="text">Add to the plan</button></div></div></div>
-            </form>
-          </section>
-          <section class="subpane" id="p-sc" role="tabpanel" hidden>
+          <section class="panel" id="p-sc" hidden>
             <form id="sc-form" class="group" autocomplete="off">
               <div class="setting">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 4.5h12M4 8.5h12M4 12.5h8"/></svg>
                 <div class="txt"><label for="sc-ver">Version</label><small>King James is the default.</small></div>
                 <div class="ctl"><select id="sc-ver"></select></div>
               </div>
               <div class="setting stack">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M10 5.2C8.6 4 6.3 3.6 3.5 3.8v11.4c2.8-.2 5.1.2 6.5 1.4 1.4-1.2 3.7-1.6 6.5-1.4V3.8c-2.8-.2-5.1.2-6.5 1.4zM10 5.2v11.4"/></svg>
                 <div class="txt"><label for="sc-ref">Reference</label><small>A verse (John 3:16), verses (John 3:16, 18 or Romans 3:23; 6:23), across chapters (John 3:16-4:2) or a short chapter (Psalm 23), up to 40 verses.</small></div>
                 <div class="ctl"><div class="row sc-row">
                   <input type="text" id="sc-ref" maxlength="60" placeholder="John 3:16" spellcheck="false">
@@ -1007,12 +972,31 @@
                 <p class="sc-text" id="sc-text"></p>
                 <p class="sc-count" id="sc-count"></p>
               </div>
-              <div class="setting actions"><div class="split"><button class="primary" type="submit">Show on TV</button><button class="primary more mi" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More ways to send it">More</button><div class="menu" role="menu" hidden><button type="button" role="menuitem" data-plan="scripture">Add to the plan</button></div></div></div>
+              <div class="sends"><button class="sr" type="submit" tabindex="-1">Show on TV</button><button class="sr" type="button" tabindex="-1" data-plan="scripture">Add to the plan</button></div>
             </form>
             <p class="note" id="sc-note" role="status"></p>
-            <p class="help">Step through a long passage under the TV picture, or with the arrow keys.</p>
             <p class="help sc-notice" id="sc-notice" hidden>Scripture quotations marked “ESV” are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved. The ESV text may not be quoted in any publication made available to the public by a Creative Commons license. The ESV may not be translated into any other language. Users may not copy or download more than 500 verses of the ESV Bible or more than one half of any book of the ESV Bible. <a href="https://www.esv.org" target="_blank" rel="noopener">esv.org</a> · <a href="/copyright/" target="_blank" rel="noopener">Copyright</a></p>
           </section>
+
+          <section class="panel" id="p-text" hidden>
+            <form id="text-form" class="group">
+              <div class="setting stack">
+                <div class="txt"><label for="text-heading">Heading <span class="opt">(optional)</span></label><small>A short line above the words.</small></div>
+                <div class="ctl"><input type="text" id="text-heading" maxlength="60"></div>
+              </div>
+              <div class="setting stack">
+                <div class="txt"><label for="text-body">Words <span class="opt">(up to 8 lines)</span></label><small>An announcement, a welcome.</small></div>
+                <div class="ctl"><textarea id="text-body" maxlength="400"></textarea></div>
+              </div>
+              <div class="setting">
+                <div class="txt"><span class="t">Look</span><small>How the words appear on the TV.</small></div>
+                <div class="ctl looks">
+                  <label><input type="radio" name="look" value="page" checked> Light page</label>
+                  <label><input type="radio" name="look" value="board"> White on dark</label>
+                </div>
+              </div>
+              <div class="sends"><button class="sr" type="submit" tabindex="-1">Show on TV</button><button class="sr" type="button" tabindex="-1" data-plan="text">Add to the plan</button></div>
+            </form>
           </section>
 
           <section class="panel" id="p-timers" hidden>
@@ -1020,12 +1004,10 @@
           <section class="subpane" id="p-timer" role="tabpanel">
             <form id="timer-form" class="group">
               <div class="setting">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="10" cy="11" r="6.25"/><path d="M10 7.8V11l2.1 1.4M8 2.6h4"/></svg>
                 <div class="txt"><span class="t" id="timer-picks-label">How long</span><small>From 15 seconds to 60 minutes.</small></div>
                 <div class="ctl picks" id="timer-picks" role="group" aria-labelledby="timer-picks-label"><button class="quiet" type="button" data-min="1" aria-pressed="false">1 min</button><button class="quiet" type="button" data-min="2" aria-pressed="false">2 min</button><button class="quiet" type="button" data-min="5" aria-pressed="false">5 min</button><button class="quiet" type="button" data-min="10" aria-pressed="false">10 min</button><button class="quiet" type="button" data-min="15" aria-pressed="false">15 min</button></div>
               </div>
               <div class="setting">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 6.5h12M4 10h12M4 13.5h7"/></svg>
                 <div class="txt"><span class="t">Or set it exactly</span><small>Seconds go in steps of 15.</small></div>
                 <div class="ctl dur">
                   <input type="text" id="timer-min" inputmode="numeric" maxlength="2" value="5" autocomplete="off" aria-label="Minutes"><span>min</span>
@@ -1033,29 +1015,60 @@
                 </div>
               </div>
               <div class="setting stack">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 5.5h12M10 5.5v10"/></svg>
                 <div class="txt"><label for="timer-title">Title <span class="opt">(optional)</span></label><small>A line above the time, such as Starting in.</small></div>
                 <div class="ctl"><input type="text" id="timer-title" maxlength="60" placeholder="Starting in"></div>
               </div>
-              <div class="setting actions"><div class="split"><button class="primary" type="submit">Show on TV</button><button class="primary more mi" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More ways to send it">More</button><div class="menu" role="menu" hidden><button type="button" role="menuitem" data-plan="timer">Add to the plan</button></div></div></div>
+              <div class="sends"><button class="sr" type="submit" tabindex="-1">Show on TV</button><button class="sr" type="button" tabindex="-1" data-plan="timer">Add to the plan</button></div>
             </form>
             <p class="help">At 0:00 it stays up, silent, until you take it down or show something else.</p>
           </section>
           <section class="subpane" id="p-clock" role="tabpanel" hidden>
             <div class="group">
               <div class="setting">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.25"/><path d="M10 5.8V10l3 1.9"/></svg>
                 <div class="txt"><span class="t">The time of day</span><small>This computer’s time, such as 6:05 pm, with the date under it.</small></div>
-                <div class="ctl row"><div class="split"><button class="primary" type="button" id="clock-show">Show on TV</button><button class="primary more mi" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More ways to send it">More</button><div class="menu" role="menu" hidden><button type="button" role="menuitem" data-plan="clock">Add to the plan</button></div></div></div>
+                <div class="sends"><button class="sr" type="button" tabindex="-1" id="clock-show">Show on TV</button><button class="sr" type="button" tabindex="-1" data-plan="clock">Add to the plan</button></div>
               </div>
             </div>
           </section>
           </section>
+      </main>
+    </div>
+    <footer class="dfoot" id="add-foot" hidden>
+      <label class="tick"><input type="checkbox" id="add-now"> Show it now</label>
+      <p class="note" id="add-note" role="status"></p>
+      <span class="grow"></span>
+      <button class="primary" type="button" id="add-go">Add</button>
+    </footer>
+  </section>
 
+  <!-- Connect a phone: the code big, the QR, one line of help. -->
+  <section class="dlg conn-dlg" id="conn-dlg" role="dialog" aria-modal="true" aria-labelledby="code-h" hidden>
+    <div class="conn" id="conn" data-presenter="false">
+      <header class="dhead"><div class="t"><h1 id="code-h">Connect a phone</h1></div><div class="presence" id="presence" data-on="false" title="Presenter: none connected"><span class="pdot" aria-hidden="true"></span><span id="desk-presenter" data-on="false" role="status">None connected</span></div></header>
+      <div class="dbody conn-body">
+        <div>
+          <p id="desk-code" aria-label="No code yet">— — —</p>
+          <p class="help conn-help">On the phone, scan the code, or go to <b id="desk-addr">cast.kvbchurch.org</b> and type the number.<button class="icon-btn mi bare" type="button" id="btn-copy" title="Copy the address" aria-label="Copy the address">Copy</button><span id="copy-note" role="status"></span></p>
+          <p class="conn-compact">A phone is connected. It can do everything this screen can. Code <b id="desk-code-small">— — —</b> · <span id="desk-addr-small">cast.kvbchurch.org</span></p>
+        </div>
+        <figure id="desk-qr-box" hidden><div class="qrtile"><canvas id="desk-qr" aria-label="QR code: open the Cast page with this code"></canvas></div></figure>
+      </div>
+      <footer class="dfoot">
+        <button class="bare accent" type="button" id="btn-reveal"><svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="2.5" y="3.5" width="15" height="10" rx="1.8"/><path d="M7 16.5h6"/></svg><span class="lbl">Show it on the TV</span></button>
+        <button class="quiet" type="button" id="btn-kick" disabled><span class="lbl">Disconnect the phone</span></button>
+        <span class="grow"></span>
+        <button class="primary" type="button" id="conn-close">Close</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- More's two settings: the house slide's line, and the monitors. -->
+  <section class="dlg set-dlg" id="set-dlg" role="dialog" aria-modal="true" aria-labelledby="set-title" hidden>
+    <header class="dhead"><div class="t"><h1 id="set-title">House slide</h1></div><button class="bare dclose" type="button" id="set-close" title="Close (Esc)" aria-label="Close"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M5 5l10 10M15 5L5 15"/></svg></button></header>
+    <div class="dbody">
           <section class="panel" id="p-house" hidden>
             <form id="house-form" class="group">
               <div class="setting stack">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 5.5h12M10 5.5v10"/></svg>
                 <div class="txt"><label for="house-line">House slide line</label><small>One line under the church logo, such as Welcome. Leave it empty for the logo alone.</small></div>
                 <div class="ctl"><div class="row">
                   <input type="text" id="house-line" maxlength="60" autocomplete="off" placeholder="Welcome">
@@ -1070,40 +1083,42 @@
           <section class="panel" id="p-monitors" hidden>
             <div class="group" id="mon-group">
               <div class="setting">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="2" y="3.5" width="16" height="10.5" rx="1.8"/><path d="M10 14v3M6.5 17h7"/></svg>
                 <div class="txt"><label for="mon-tv">TV picture</label><small>Where Cast shows things. The lobby screen uses this monitor too.</small></div>
                 <div class="ctl"><select id="mon-tv"></select></div>
               </div>
               <div class="setting">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M2.5 7h15M6 10.5h2.5M6 13h5"/></svg>
                 <div class="txt"><label for="mon-desk">Cast controls</label><small>This window. Automatic is the main display, or the next one when the TV picture is on it.</small></div>
                 <div class="ctl"><select id="mon-desk"></select></div>
               </div>
               <div class="setting">
-                <svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7"/><path d="M9 7.5h1.5v5.5M8.5 13h3.5"/></svg>
                 <div class="txt"><span class="t">Which monitor is which?</span><small>Shows each monitor’s number on it for three seconds.</small></div>
                 <div class="ctl"><button type="button" id="mon-identify">Identify</button></div>
               </div>
             </div>
             <p class="note" id="mon-note" role="status"></p>
           </section>
-    </main>
+    </div>
   </section>
 
-  <div class="tip" id="keys-tip" role="dialog" aria-labelledby="keys-h" hidden>
-    <h2 id="keys-h">Keyboard shortcuts</h2>
-    <dl>
-      <dt><kbd>→</kbd><kbd>Space</kbd></dt><dd>Next slide or page (on the last one: the next thing in the plan) · pause or play a video</dd>
-      <dt><kbd>←</kbd></dt><dd>Back a slide or page · a video back 10 seconds</dd>
-      <dt><kbd>N</kbd></dt><dd>Next in the plan</dd>
-      <dt><kbd>B</kbd></dt><dd>Black the TV, or show it again</dd>
-      <dt><kbd>Del</kbd></dt><dd>Take it down (back to the house slide)</dd>
-      <dt><kbd>M</kbd></dt><dd>Mute or unmute a video</dd>
-      <dt><kbd>Ctrl</kbd><kbd>K</kbd></dt><dd>Put something on the TV</dd>
-      <dt><kbd>Esc</kbd></dt><dd>Close a menu or panel</dd>
-    </dl>
-    <p>A presentation clicker sends the same keys (Page Down, Page Up, B), so it works with no setup. Shortcuts wait while you are typing in a box.</p>
-  </div>
+  <!-- Keyboard shortcuts (the keys themselves always work). -->
+  <section class="dlg tip" id="keys-tip" role="dialog" aria-modal="true" aria-labelledby="keys-h" hidden>
+    <header class="dhead"><div class="t"><h1 id="keys-h">Keyboard shortcuts</h1></div><button class="bare dclose" type="button" id="keys-close" title="Close (Esc)" aria-label="Close"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M5 5l10 10M15 5L5 15"/></svg></button></header>
+    <div class="dbody">
+      <dl>
+        <dt><kbd>N</kbd></dt><dd>Next: the next slide or page; on the last one, the next thing coming up</dd>
+        <dt><kbd>→</kbd><kbd>Space</kbd></dt><dd>The same as Next · a video: ahead 10 seconds, or pause and play</dd>
+        <dt><kbd>←</kbd></dt><dd>Back a slide or page, or the thing before · a video: back 10 seconds</dd>
+        <dt><kbd>B</kbd></dt><dd>Black the TV, or show it again</dd>
+        <dt><kbd>Del</kbd></dt><dd>Take it down (back to the house slide)</dd>
+        <dt><kbd>M</kbd></dt><dd>Mute or unmute a video</dd>
+        <dt><kbd>Ctrl</kbd><kbd>K</kbd></dt><dd>Add something</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Close a menu or a box</dd>
+        <dt><kbd>Alt</kbd><kbd>↑</kbd><kbd>↓</kbd></dt><dd>In Edit: move the focused thing up or down the list</dd>
+      </dl>
+      <p>A presentation clicker sends the same keys (Page Down, Page Up, B), so it works with no setup. Shortcuts wait while you are typing in a box.</p>
+      <p>Pointing: while slides are up, hold the mouse button and drag on the TV picture; a dot follows on the TV.</p>
+    </div>
+  </section>
 </div>
 <script type="module" src="desk.js"></script>
 </body>
