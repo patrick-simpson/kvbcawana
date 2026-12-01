@@ -54,11 +54,26 @@ function storeTablePng(w = 160, h = 90, rgb = [0x34, 0x4f, 0x3d]) {
   const raw = Buffer.concat(Array.from({ length: h }, () => row));
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
+/** A quiet WAV tone of `seconds` (8 kHz, 8-bit mono, a very soft square wave): the slides' sound. */
+function toneWav(seconds = 6) {
+  const rate = 8000;
+  const n = rate * seconds;
+  const b = Buffer.alloc(44 + n);
+  b.write('RIFF', 0, 'ascii'); b.writeUInt32LE(36 + n, 4); b.write('WAVE', 8, 'ascii');
+  b.write('fmt ', 12, 'ascii'); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34);
+  b.write('data', 36, 'ascii'); b.writeUInt32LE(n, 40);
+  for (let i = 0; i < n; i += 1) b[44 + i] = 128 + ((i >> 4) & 1 ? 2 : -2);
+  return b;
+}
 const ASSETS = {
   alogowhite0001: readFileSync(path.join(CAST, 'church', 'kvbc-logo-white.png')),
   alogoink000001: readFileSync(path.join(CAST, 'church', 'kvbc-logo.png')),
   astoretable001: storeTablePng(),
+  amusic00000001: toneWav(),
+  aother00000001: toneWav(),
 };
+const ASSET_TYPES = { amusic00000001: 'audio/wav', aother00000001: 'audio/wav' };
 
 /** The stand-in Worker: one room, its stage, the decks, and every request counted. */
 function world() {
@@ -70,9 +85,12 @@ function world() {
     deckGone: false,
   };
   w.put = (slideId, over = {}) => {
-    w.stage = { rev: w.stage.rev + 1, show: { at: Date.now() + SKEW_MS, page: 1, button: { id: `bslide${String(w.stage.rev).padStart(4, '0')}`, kind: 'slide', deck: w.deck.id, slide: slideId, title: over.title || 'A slide' } } };
+    const extra = { ...(over.builds ? { builds: over.builds } : {}), ...(over.build ? { build: over.build } : {}), ...(over.section ? { section: over.section } : {}) };
+    w.stage = { rev: w.stage.rev + 1, show: { at: Date.now() + SKEW_MS, page: 1, ...extra, button: { id: `bslide${String(w.stage.rev).padStart(4, '0')}`, kind: 'slide', deck: w.deck.id, slide: slideId, title: over.title || 'A slide' } } };
     return w.stage.show.button;
   };
+  /** A press that moves only the build state of the slide up (12.1). */
+  w.build = (n) => { w.stage = { ...w.stage, rev: w.stage.rev + 1, show: { ...w.stage.show, build: n } }; };
   return w;
 }
 
@@ -107,7 +125,7 @@ async function route(page, w) {
       if (asset) {
         w.reads.assets[asset[1]] = (w.reads.assets[asset[1]] || 0) + 1;
         const body = ASSETS[asset[1]];
-        return body ? r.fulfill({ status: 200, contentType: 'image/png', body }) : json({ ok: false, reason: 'no-asset' }, 404);
+        return body ? r.fulfill({ status: 200, contentType: ASSET_TYPES[asset[1]] || 'image/png', body }) : json({ ok: false, reason: 'no-asset' }, 404);
       }
       const deck = api.match(/^\/v1\/cast\/screen\/slides\/([a-z0-9]+)$/);
       if (deck) {
@@ -173,8 +191,8 @@ before(async () => {
 after(async () => { await browser?.close(); });
 
 /** The TV page up with the stand-ins, failing the test on any error the page logs or throws. */
-async function tv(t, w, viewport = { width: 1920, height: 1080 }) {
-  const page = await browser.newPage({ viewport });
+async function tv(t, w, viewport = { width: 1920, height: 1080 }, { reducedMotion = 'no-preference' } = {}) {
+  const page = await browser.newPage({ viewport, reducedMotion });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/i\.ytimg\.com|Failed to load resource/.test(m.text())) errors.push(m.text()); });
@@ -370,7 +388,7 @@ test('a video in a slide plays per its settings and plays on through a redraw of
   assert.deepEqual(three, { frames: 1, start: 42, destroyed: true });
 });
 
-test('from one slide to the next the TV fades through black, never through the church logo', async (t) => {
+test('from one slide to the next the TV cross-fades (12.1: never through black, never through the church logo)', async (t) => {
   if (!browser) { t.skip(why || 'no browser'); return; }
   const w = world();
   const page = await tv(t, w);
@@ -378,20 +396,26 @@ test('from one slide to the next the TV fades through black, never through the c
   // Every frame of the change: while the slide layer is not fully in, the house slide (the
   // logo) must not show through (the e2e click-through saw the logo between every two slides).
   await page.evaluate(() => {
-    window.__seen = { house: 0, frames: 0, stop: false };
+    window.__seen = { house: 0, frames: 0, dark: 0, both: 0, stop: false };
     (function f() {
       const s = window.__seen;
       if (s.stop) return;
       s.frames += 1;
       const house = document.getElementById('house');
       if (!house.classList.contains('is-away') || Number(getComputedStyle(house).opacity) > 0.01) s.house += 1;
+      const show = document.getElementById('show');
+      if (show.hidden || Number(getComputedStyle(show).opacity) < 0.999) s.dark += 1;
+      if (show.querySelectorAll('.slide-host').length === 2) s.both += 1;
       requestAnimationFrame(f);
     })();
   });
   await putUp(page, w, SAMPLE.slides[1].id);
+  await page.waitForFunction(() => document.querySelectorAll('#show .slide-host').length === 1);
   const seen = await page.evaluate(() => { window.__seen.stop = true; return window.__seen; });
   assert.ok(seen.frames > 3, 'frames were sampled');
   assert.equal(seen.house, 0, 'the logo stayed away the whole change');
+  assert.equal(seen.dark, 0, 'the screen never dipped to black');
+  assert.ok(seen.both > 0, 'the next slide came in over the one up (both drawn at once)');
   // Taken down: nothing up, the house slide comes back.
   w.stage = { rev: w.stage.rev + 1 };
   await page.evaluate(() => window.__ring({ what: 'cast', rev: 3 }));
@@ -487,4 +511,185 @@ test('the phone shows the slide on the TV drawn by the renderer, one slide (no B
   w.now = { ...w.now, rev: w.deck.rev };
   await page.waitForFunction(() => document.querySelector('#ctl-pdf .slide-native .cs-stage').textContent.includes('Opening · Store'), null, { timeout: 6000 });
   assert.equal(w.reads.phoneDeck, 2);
+});
+
+/* ── Motion and sound (KVBC Awana 12.1) ── */
+
+/** A deck for motion: three slides of one section, a fourth of another (the world's deck replaced). */
+function motionDeck() {
+  const deck = structuredClone(SAMPLE);
+  const rect = (id, x, extra = {}) => ({ id, kind: 'shape', shape: 'rect', x, y: 400, w: 300, h: 300, fill: '#344f3d', ...extra });
+  const sound = (id, asset, extra = {}) => ({ id, kind: 'audio', asset, x: 1740, y: 60, w: 120, h: 120, ...extra });
+  deck.slides = [
+    { id: 'smotion000001', background: { color: '#f6f2ea' }, items: [rect('ifirst00000001', 100), sound('isong000000001', 'amusic00000001', { keep: true, loop: true, volume: 30 })] },
+    {
+      id: 'smotion000002', background: { color: '#344f3d' }, transition: { kind: 'push', ms: 600 },
+      items: [
+        rect('ialways0000001', 100),
+        rect('ibuildone00001', 500, { build: { order: 1, effect: 'fade' } }),
+        rect('ibuildone00002', 900, { build: { order: 1, effect: 'rise' } }),
+        rect('ibuildtwo00001', 1300, { build: { order: 2, effect: 'appear' } }),
+      ],
+    },
+    { id: 'smotion000003', background: { color: '#b9a48e' }, transition: { kind: 'wipe', ms: 500 }, items: [rect('ithird00000001', 100)] },
+    { id: 'smotion000004', background: { color: '#3a332a' }, transition: { kind: 'none', ms: 400 }, items: [rect('ifourth0000001', 100), sound('iother00000001', 'aother00000001')] },
+  ];
+  return deck;
+}
+
+/** The transition the last slide up played: its new host's animations (keyframe properties) as it came in. */
+async function watchTurn(page) {
+  await page.evaluate(() => {
+    window.__turn = null;
+    const show = document.getElementById('show');
+    const mo = new MutationObserver(() => {
+      const hosts = show.querySelectorAll('.slide-host');
+      if (hosts.length < 2 || window.__turn) return;
+      const next = hosts[hosts.length - 1];
+      const look = () => {
+        if (next.style.visibility === 'hidden') { requestAnimationFrame(look); return; }
+        window.__turn = next.getAnimations().map((a) => Object.keys(a.effect.getKeyframes()[0]).filter((k) => !['offset', 'easing', 'composite', 'computedOffset'].includes(k)).join());
+      };
+      look();
+    });
+    mo.observe(show, { childList: true });
+  });
+}
+
+test('12.1: each slide comes up with its own transition (push, wipe, none) and the old drawing goes', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const w = world();
+  w.deck = motionDeck();
+  const page = await tv(t, w);
+  await putUp(page, w, 'smotion000001');
+  const turns = {};
+  for (const [id, kind] of [['smotion000002', 'push'], ['smotion000003', 'wipe'], ['smotion000004', 'none']]) {
+    await watchTurn(page);
+    w.put(id, { builds: id === 'smotion000002' ? 2 : 0, build: id === 'smotion000002' ? 2 : 0 });
+    await page.evaluate(() => window.__ring({ what: 'cast', rev: 1 }));
+    await page.waitForFunction((sid) => {
+      const hosts = document.querySelectorAll('#show .slide-host');
+      return hosts.length === 1 && hosts[0].querySelector('.cs-stage').dataset.slide === sid;
+    }, id);
+    turns[kind] = await page.evaluate(() => window.__turn);
+    await shot(page, `tv-motion-${kind}.png`);
+  }
+  assert.deepEqual(turns.push, ['transform'], 'push: the next slide slides in');
+  assert.deepEqual(turns.wipe, ['clipPath'], 'wipe: the next slide is uncovered');
+  assert.deepEqual(turns.none, [], 'none: a cut');
+});
+
+test('12.1: with reduce motion on, a slide turns at once (no transition, no build effect)', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const w = world();
+  w.deck = motionDeck();
+  const page = await tv(t, w, undefined, { reducedMotion: 'reduce' });
+  await putUp(page, w, 'smotion000001');
+  await watchTurn(page);
+  w.put('smotion000002', { builds: 2 });
+  await page.evaluate(() => window.__ring({ what: 'cast', rev: 1 }));
+  await page.waitForFunction(() => document.querySelectorAll('#show .slide-host').length === 1 && document.querySelector('#show .cs-stage').dataset.slide === 'smotion000002');
+  assert.deepEqual(await page.evaluate(() => window.__turn), []);
+  w.build(1);
+  await page.evaluate(() => window.__ring({ what: 'cast', rev: 2 }));
+  await page.waitForFunction(() => document.querySelector('[data-build="1"]').style.visibility === '');
+  assert.equal(await page.evaluate(() => document.getAnimations().filter((a) => a.effect?.target?.dataset?.build).length), 0);
+});
+
+test('12.1: builds: hidden as the slide comes up, revealed a step at a time with their effects, hidden again on Back', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const w = world();
+  w.deck = motionDeck();
+  const page = await tv(t, w);
+  await putUp(page, w, 'smotion000002', { builds: 2 });
+  const vis = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#show .cs-stage > .cs-item[data-build]')].map((b) => [`${b.dataset.build}:${b.dataset.effect}`, getComputedStyle(b).visibility])));
+  assert.deepEqual(await vis(), { '1:fade': 'hidden', '1:rise': 'hidden', '2:appear': 'hidden' });
+  await shot(page, 'tv-build-0.png');
+  // Step 1: both of its items come in together, each with its own effect.
+  w.build(1);
+  await page.evaluate(() => window.__ring({ what: 'cast', rev: 2 }));
+  await page.waitForFunction(() => document.querySelector('[data-build="1"]').style.visibility === '');
+  const effects = await page.evaluate(() => [...document.querySelectorAll('#show .cs-stage > .cs-item[data-build="1"]')].map((b) => b.getAnimations().map((a) => Object.keys(a.effect.getKeyframes()[0]).filter((k) => ['opacity', 'translate'].includes(k)).sort().join()).join()));
+  assert.deepEqual(effects, ['opacity', 'opacity,translate']);
+  assert.deepEqual(await vis(), { '1:fade': 'visible', '1:rise': 'visible', '2:appear': 'hidden' });
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+  await shot(page, 'tv-build-1.png');
+  w.build(2);
+  await page.evaluate(() => window.__ring({ what: 'cast', rev: 3 }));
+  await page.waitForFunction(() => document.querySelector('[data-build="2"]').style.visibility === '');
+  assert.deepEqual(await vis(), { '1:fade': 'visible', '1:rise': 'visible', '2:appear': 'visible' });
+  await shot(page, 'tv-build-2.png');
+  // Back: the last step hides at once; the slide itself never redraws.
+  await page.evaluate(() => { document.querySelector('#show .cs-stage').__mark = 'same'; });
+  w.build(1);
+  await page.evaluate(() => window.__ring({ what: 'cast', rev: 4 }));
+  await page.waitForFunction(() => document.querySelector('[data-build="2"]').style.visibility === 'hidden');
+  assert.equal(await page.evaluate(() => document.querySelector('#show .cs-stage').__mark), 'same');
+  // A save of the deck keeps the build state the TV shows.
+  w.deck = { ...structuredClone(w.deck), rev: w.deck.rev + 1 };
+  w.deck.slides[1].background.color = '#3a332a';
+  await page.evaluate((rev) => window.__ring({ what: 'cast', deck: 'dstorenight2026', rev }), w.deck.rev);
+  await page.waitForFunction(() => document.querySelector('#show .cs-stage').style.backgroundColor === 'rgb(58, 51, 42)');
+  assert.deepEqual(await vis(), { '1:fade': 'visible', '1:rise': 'visible', '2:appear': 'hidden' });
+});
+
+test('12.1: a slide\'s sound plays (never drawn on the TV); background music keeps playing inside its section, and stops for another section, Black and Take it down', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const w = world();
+  w.deck = motionDeck();
+  const page = await tv(t, w);
+  const playing = () => page.evaluate(() => [...document.querySelectorAll('#sounds audio')].map((a) => ({ asset: a.dataset.asset, paused: a.paused, loop: a.loop, volume: Math.round(a.volume * 100), mark: a.__mark || '' })));
+  await putUp(page, w, 'smotion000001', { section: 'bsectionmusic' });
+  await page.waitForFunction(() => { const a = document.querySelector('#sounds audio'); return a && !a.paused && a.currentTime > 0.05; });
+  assert.deepEqual(await playing(), [{ asset: 'amusic00000001', paused: false, loop: true, volume: 30, mark: '' }]);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#show .cs-item[data-kind="audio"]')).visibility), 'hidden', 'no speaker on the TV');
+  await page.evaluate(() => { document.querySelector('#sounds audio').__mark = 'first'; });
+  // The next slide of the same section, no sound of its own: the music plays on, the same player.
+  w.put('smotion000002', { section: 'bsectionmusic' });
+  await page.evaluate(() => window.__ring({ what: 'cast', rev: 1 }));
+  await page.waitForFunction(() => document.querySelectorAll('#show .slide-host').length === 1 && document.querySelector('#show .cs-stage').dataset.slide === 'smotion000002');
+  const t0 = await page.evaluate(() => document.querySelector('#sounds audio').currentTime);
+  await page.waitForTimeout(300);
+  assert.deepEqual(await playing(), [{ asset: 'amusic00000001', paused: false, loop: true, volume: 30, mark: 'first' }]);
+  assert.ok(await page.evaluate((x) => document.querySelector('#sounds audio').currentTime > x, t0), 'still playing, not started over');
+  // Black stops it; Show again starts only the slide's own sounds (this one has none).
+  w.stage = { ...w.stage, rev: w.stage.rev + 1, black: true };
+  await page.evaluate(() => window.__ring({ what: 'cast', rev: 2 }));
+  await page.waitForFunction(() => document.querySelectorAll('#sounds audio').length === 0);
+  w.stage = { ...w.stage, rev: w.stage.rev + 1 };
+  delete w.stage.black;
+  await page.evaluate(() => window.__ring({ what: 'cast', rev: 3 }));
+  await page.waitForFunction(() => document.getElementById('black').hidden);
+  assert.deepEqual(await playing(), []);
+  // Back on the first slide: its music again; then a slide of ANOTHER section with its own sound.
+  w.put('smotion000001', { section: 'bsectionmusic' });
+  await page.evaluate(() => window.__ring({ what: 'cast', rev: 4 }));
+  await page.waitForFunction(() => { const a = document.querySelector('#sounds audio'); return a && !a.paused; });
+  w.put('smotion000004', { section: 'bsectionother' });
+  await page.evaluate(() => window.__ring({ what: 'cast', rev: 5 }));
+  await page.waitForFunction(() => { const a = [...document.querySelectorAll('#sounds audio')]; return a.length === 1 && a[0].dataset.asset === 'aother00000001' && !a[0].paused; });
+  assert.deepEqual((await playing()).map((x) => [x.asset, x.loop, x.volume]), [['aother00000001', false, 100]]);
+  // Take it down: silence.
+  w.stage = { rev: w.stage.rev + 1 };
+  await page.evaluate(() => window.__ring({ what: 'cast', rev: 6 }));
+  await page.waitForFunction(() => document.getElementById('show').hidden && document.querySelectorAll('#sounds audio').length === 0);
+});
+
+test('12.1: the phone\'s preview shows the build state the TV shows', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const w = world();
+  w.deck = motionDeck();
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  t.after(async () => { await page.close(); });
+  await route(page, w);
+  await page.addInitScript((token) => { sessionStorage.setItem('awanaCastToken.v1', token); }, TOKEN);
+  w.put('smotion000002', { builds: 2, build: 1 });
+  await page.goto(`${ORIGIN}/`);
+  await page.waitForFunction(() => document.querySelector('#ctl-pdf .slide-native .cs-stage')?.dataset.slide === 'smotion000002');
+  const hidden = () => page.evaluate(() => [...document.querySelectorAll('#ctl-pdf .slide-native .cs-item[data-build]')].map((b) => `${b.dataset.build}:${b.style.visibility || 'shown'}`));
+  assert.deepEqual(await hidden(), ['1:shown', '1:shown', '2:hidden']);
+  // The plan's Next says what it does now: the next part of this slide.
+  assert.match(await page.evaluate(() => document.getElementById('plan-next-sub')?.textContent || ''), /^Build 2 of 2$/);
+  w.build(2);
+  await page.waitForFunction(() => document.querySelector('#ctl-pdf .slide-native .cs-item[data-build="2"]')?.style.visibility === '', null, { timeout: 6000 });
 });

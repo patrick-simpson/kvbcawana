@@ -79,6 +79,22 @@ test('the plan as the pages draw it: sections, numbers across them, on the TV, u
   assert.equal(planView(R.sanitizePlan(null), { show: null }).nextWords, 'The plan is empty');
 });
 
+test('12.1: a slide on the TV with builds still to show: Next reveals its next part first, and says so', () => {
+  const built = (build) => R.sanitizeStage({ rev: 9, show: { button: { ...PLAN.sections[1].entries[2].item, id: 'bstagebtn01' }, at: 1, page: 1, builds: 2, build } });
+  const v = planView(PLAN, built(1));
+  assert.deepEqual(v.step, { n: 2, of: 2 });
+  assert.equal(v.nextWords, 'The next part of this slide');
+  assert.equal(v.nextSub, 'Build 2 of 2 · then Shop with kindness');
+  assert.equal(v.nextTitle, 'Next: build 2 of 2 on this slide');
+  // Every part shown: Next is the plan's next entry again.
+  const all = planView(PLAN, built(2));
+  assert.equal(all.step, null);
+  assert.equal(all.nextWords, 'Shop with kindness');
+  // At the plan's end, the last slide's builds still step.
+  const end = planView({ ...PLAN, on: 'bentry00013', button: null }, built(0));
+  assert.deepEqual([end.step, end.nextSub], [{ n: 1, of: 2 }, 'Build 1 of 2']);
+});
+
 test('each row says what it is: a slide, YouTube with its length, a verse, a countdown', () => {
   const words = PLAN.sections.flatMap((s) => s.entries).map((e) => planEntryWords(e.item));
   assert.deepEqual(words.slice(0, 2), [{ kind: 'Slide', title: 'Welcome' }, { kind: 'YouTube · 3:41', title: 'Awana theme song' }]);

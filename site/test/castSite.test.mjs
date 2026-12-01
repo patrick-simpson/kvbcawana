@@ -69,7 +69,7 @@ test('a built Cast site: the pages at / and /screen/, nothing of the main site',
   }
   // Cast slides (KVBC Awana 12): the deck cleaner and the one renderer, byte for byte.
   assert.equal(readFileSync(path.join(DIST, 'shared', 'castSlides.js'), 'utf8'), readFileSync(path.join(ROOT, 'shared', 'castSlides.js'), 'utf8'));
-  for (const f of ['render.js', 'slides.css']) assert.equal(readFileSync(path.join(DIST, 'slides', f), 'utf8'), read('cast', 'slides', f), f);
+  for (const f of ['render.js', 'motion.js', 'slides.css']) assert.equal(readFileSync(path.join(DIST, 'slides', f), 'utf8'), read('cast', 'slides', f), f);
   for (const f of ['lobby', 'cast', 'journey', 'checkin', 'classroom']) assert.ok(!existsSync(path.join(DIST, f)), `${f} is the main site's`);
   assert.equal(readFileSync(path.join(DIST, 'screen', 'screen.js'), 'utf8'), read('cast', 'screen', 'screen.js'));
   assert.equal(readFileSync(path.join(DIST, 'shared', 'screenShare.js'), 'utf8'), readFileSync(path.join(ROOT, 'shared', 'screenShare.js'), 'utf8'));

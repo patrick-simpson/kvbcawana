@@ -1246,7 +1246,7 @@ test('Cast slides on the TV: a stage item `slide` is drawn by the one renderer, 
   assert.match(screen, /fitStage\(built\.stage, host\);/);
   assert.match(screen, /if \(slideUp && slideUp\.stage && slideUp\.host\) fitStage\(slideUp\.stage, slideUp\.host\);/, 'refitted when the window changes');
   assert.match(screenPage, /<link rel="stylesheet" href="\.\.\/slides\/slides\.css">/);
-  assert.match(screenPage, /\.slide-host \{ position: absolute; inset: 0; overflow: hidden; \}/);
+  assert.match(screenPage, /\.slide-host \{ position: absolute; inset: 0; overflow: hidden; background: #000; \}/);
   assert.match(screenPage, /#show \.cs-stage \{ cursor: none; \}/);
   // The deck through the TV's own route (its session), the pictures through the asset route as blob: URLs.
   assert.match(slideJs, /^\/\/ No imports:/m);
@@ -1358,11 +1358,11 @@ test('Cast slides on the TV: the report, the pointer over the slide box, and the
   assert.match(screen, /shown && shown\.kind === 'slide' \? \(slideUp && slideUp\.stage && !slideUp\.gone \? slideUp\.stage : null\)/);
   // The phone (and the desk's twin route): the slide drawn by the renderer in 'thumb' mode, the
   // deck read with the page's credential and again on a newer rev, no Back / Next for one slide.
-  assert.match(controls, /else if \(kind === 'slide'\) \{ preview\.showSlide\(shown, state\.now && state\.now\.button === shown\.id \? state\.now\.rev \|\| 0 : 0\);/);
+  assert.match(controls, /else if \(kind === 'slide'\) \{ preview\.showSlide\(shown, state\.now && state\.now\.button === shown\.id \? state\.now\.rev \|\| 0 : 0, state\.stage\.show\.build \|\| 0\);/);
   assert.match(controls, /conn\.path\(`\/v1\/cast\/slides\/\$\{encodeURIComponent\(id\)\}`\)/);
   assert.match(controls, /conn\.path\(`\/v1\/cast\/slides\/assets\/\$\{encodeURIComponent\(id\)\}`\)/);
   assert.match(controls, /return Boolean\(shown && \(shown\.kind === 'pdf' \|\| shown\.kind === 'slide'\) && !state\.stage\.black\);/);
-  assert.match(previewJs, /renderSlide\(slide, \{ mode: 'thumb', assetUrl: \(id\) => pictureUrl\(id, videoIds\), autoFit: false \}\)/);
+  assert.match(previewJs, /renderSlide\(slide, \{ mode: 'thumb', assetUrl: \(id\) => pictureUrl\(id, videoIds\), autoFit: false, build: want\.build \}\)/);
   assert.match(previewJs, /const parts = \[q\('\.slide-row'\), strip, nowCanvas\]\.filter\(Boolean\);/);
   assert.match(previewJs, /if \(videoIds\.has\(id\) \|\| !fetchAsset\) return Promise\.reject/, 'a preview never downloads a video file');
   // The desk: the slides glyph in its own words, and → / ← walk the plan.

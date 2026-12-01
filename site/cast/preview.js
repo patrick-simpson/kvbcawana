@@ -415,7 +415,8 @@ export function createPreview({ root, fetchPdf, go, point, gapMs = 125, onPage, 
     if (picsDeck !== want.deckId) { dropPictures(); picsDeck = want.deckId; }
     const videoIds = new Set(slide.items.filter((i) => i.kind === 'video' && i.asset).map((i) => i.asset));
     slidesCss();
-    const stage = renderSlide(slide, { mode: 'thumb', assetUrl: (id) => pictureUrl(id, videoIds), autoFit: false });
+    // The build state the TV shows (12.1): its built items not revealed yet are left out.
+    const stage = renderSlide(slide, { mode: 'thumb', assetUrl: (id) => pictureUrl(id, videoIds), autoFit: false, build: want.build });
     stage.style.cursor = 'inherit';
     native.replaceChildren(stage);
     slideStage = stage;
@@ -491,15 +492,16 @@ export function createPreview({ root, fetchPdf, go, point, gapMs = 125, onPage, 
      * is read again, so an edit at the desk shows here too.
      * @param {{ deck: string, slide: string }} item @param {number} [rev]
      */
-    showSlide(item, rev = 0) {
+    /** A Cast slide on the TV (rev: the deck's the TV drew; build: the steps it shows, 12.1). */
+    showSlide(item, rev = 0, build = 0) {
       root.hidden = false;
-      const key = `${item.deck}@${item.slide}`;
+      const key = `${item.deck}@${item.slide}#${build}`;
       if (!sl) {
         slideMode(true);
         root.dataset.preview = 'slide';
       }
       const changed = !sl || sl.key !== key;
-      sl = { key, deckId: item.deck, slideId: item.slide };
+      sl = { key, deckId: item.deck, slideId: item.slide, build };
       const stale = !deckKept || deckKept.id !== item.deck || (rev > 0 && !deckKept.gone && rev > deckKept.rev);
       if (stale) { if (rev > slideRev || !deckKept || deckKept.id !== item.deck) loadDeck(item.deck); }
       else if (changed) drawSlide();

@@ -160,8 +160,8 @@ export function createPlan(ctx) {
     if ($('plan-count')) setText($('plan-count'), view.count ? (rich ? `${view.countWords} · drag to move` : view.countWords) : '');
     setText($('plan-next-words'), view.nextWords);
     setText($('plan-next-sub'), view.nextSub);
-    $('plan-next').disabled = !view.next;
-    $('plan-next').title = view.next ? `${view.nextTitle}${rich ? ' (N)' : ''}` : view.nextTitle;
+    $('plan-next').disabled = !view.next && !view.step;
+    $('plan-next').title = view.next || view.step ? `${view.nextTitle}${rich ? ' (N)' : ''}` : view.nextTitle;
     if ($('plan-next-box')) $('plan-next-box').hidden = view.count === 0;
   }
 

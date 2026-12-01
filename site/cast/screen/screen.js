@@ -76,6 +76,18 @@
 //   last picture like 'stay'. Countdowns count from the moment the slide went up (the
 //   stage's `at`, the Worker's clock) and clocks tick, both with this TV's Worker clock
 //   offset (updateLive); Scripture shows its page.
+// - Motion and sound (KVBC Awana 12.1, docs/CAST-SLIDES-FORMAT.md "Motion and sound"): from
+//   one slide to the next the NEXT slide's transition plays (slides/motion.js: drawn on top
+//   of the one up, its pictures loaded first, then faded, pushed or wiped in; no transition
+//   of its own = the standard 400 ms cross-fade; never through black or the logo). Anything
+//   else still fades through black. The stage's `show.build` (steps showing) hides a slide's
+//   built items until a press reveals them, each with its effect (applyBuild); a step back
+//   hides at once. With "reduce motion" on (or under Black) every change is instant. A
+//   slide's sounds (`audio` items) play from the slide's asset through <audio> players kept
+//   in #sounds (outside the layer, so a slide turning never cuts them): one marked `keep`
+//   plays on while the next slides up are of the same plan section (`show.section`; none:
+//   the same deck) and hold no sound of their own; the same file on the next slide carries
+//   on without a restart. Anything else going up, Take it down and Black stop them.
 // - ?configure=1 (KVBC Awana's display Settings window, coordinator 2026-11-08): a
 //   short note only. No room is opened, no socket, nothing closed on pagehide.
 //
@@ -89,7 +101,8 @@ import { CAST_IDLE_OFF_MS, TV_POLL_IDLE_MS, castInUse, tvPollMs } from '../logic
 import { CONV_ID_RE, convertRingId } from '../logic.js';
 import { drawQrCode } from '../qr.js';
 import { fitStage, renderSlide, settleSlide, updateLive } from '../slides/render.js';
-import { deckAssets, sanitizeDeck } from '../shared/castSlides.js';
+import { deckAssets, sanitizeDeck, slideTransition } from '../shared/castSlides.js';
+import { applyBuild, playTransition, reducedMotion } from '../slides/motion.js';
 import { createDeckCache, deckRing, findSlide, patchStage, picturesReady, slidePictures, videoKey } from './slide.js';
 
 const SESSION_KEY = 'awanaSyncSession.v1';
@@ -432,6 +445,9 @@ function setBlack(on) {
   $('black').hidden = !on;
   if (on && media) { try { media.pause(); } catch { /* the player is not ready */ } }
   blackSlideVideos(on);
+  // A slide's sounds stop under Black (12.1); Show again starts the slide's own again.
+  if (on) stopSounds();
+  else if (slideUp && slideUp.stage && !slideUp.gone) playSlideSounds(slideUp);
   for (const f of layer.querySelectorAll('.fb-video')) {
     if (on && f.src) { f.dataset.src = f.src; f.removeAttribute('src'); }
     if (!on && f.dataset.src) { f.src = f.dataset.src; delete f.dataset.src; }
@@ -450,6 +466,8 @@ function apply(next) {
     busy = busy.then(() => drawPdfPage(next.show.page)).catch(() => {});
   } else if (next.show && next.show.button.kind === 'scripture' && next.show.page !== shownPage) {
     drawScripturePage(next.show.button, next.show.page);
+  } else if (next.show && next.show.button.kind === 'slide') {
+    stepBuild(next.show.build || 0);
   } else if (next.show && next.show.button.kind === 'screen' && !rtc) {
     trySignal();
   }
@@ -472,6 +490,11 @@ async function change(show) {
   if (show && (show.button.kind === 'image' || show.button.kind === 'pdf')) prepared = await fetchFile(show.button.file);
   if (show && show.button.kind === 'slide') prepared = await prepareSlide(show.button);
   if (show && showKey !== `${show.button.id}@${show.at}`) return; // replaced while fetching
+  // A slide after a slide (12.1): the next one's transition, never through black.
+  if (show && show.button.kind === 'slide' && prepared && prepared.slide && slideUp && slideUp.stage && slideUp.host && !slideUp.gone && !slideUp.failed && !layer.hidden && layer.classList.contains('is-in')) {
+    await turnSlide(show, prepared);
+    return;
+  }
   if (!layer.hidden) { layer.classList.remove('is-in'); await wait(T.fadeMs); }
   clear();
   if (!show) {
@@ -543,6 +566,7 @@ function clear() {
   timerFrame = 0;
   clearTimeout(clockTimer);
   endSlide();
+  stopSounds();
   for (const v of layer.querySelectorAll('video')) { v.srcObject = null; }
   layer.replaceChildren();
   if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = ''; }
@@ -953,17 +977,179 @@ async function prepareSlide(b) {
  * again), or the house slide when it is gone. False = gone (the house slide is up).
  */
 async function showSlide(show, prepared) {
-  const up = {
-    key: `${show.button.id}@${show.at}`, item: show.button, at: show.at, page: show.page,
-    host: null, stage: null, slide: null, json: '', rev: 0, players: new Map(),
-    gone: false, failed: false, liveTimer: 0, retryTimer: 0, retryMs: 0,
-  };
+  const up = newSlideUp(show);
   slideUp = up;
   const { got, slide } = prepared || { got: { failed: true }, slide: null };
   if (got.failed) { slideFailed(up); return true; }
   if (!slide) { slideGone(up); return false; }
   await drawSlideFresh(up, slide);
   return true;
+}
+
+/** The record of a slide going up (slideUp). @param {any} show */
+function newSlideUp(show) {
+  return {
+    key: `${show.button.id}@${show.at}`, item: show.button, at: show.at, page: show.page,
+    build: show.build || 0, section: show.section || '',
+    host: null, stage: null, slide: null, json: '', rev: 0, players: new Map(),
+    gone: false, failed: false, liveTimer: 0, retryTimer: 0, retryMs: 0,
+  };
+}
+
+/**
+ * From the slide up to the next one (12.1): the next is drawn ON TOP of the one up, out of
+ * sight until its pictures are in, then its transition plays and the old drawing goes. The
+ * old slide's videos and timers stop just before; its sounds follow the sound rule
+ * (playSlideSounds). Under Black, or with "reduce motion" on, the change is instant.
+ * @param {any} show @param {{ slide: any }} prepared
+ */
+async function turnSlide(show, prepared) {
+  const old = slideUp;
+  const oldHost = old.host;
+  hidePointer();
+  const up = newSlideUp(show);
+  slideUp = up;
+  const slide = prepared.slide;
+  const built = buildSlideStage(up, slide, false);
+  const host = document.createElement('div');
+  host.className = 'slide-host no-settle';
+  host.style.visibility = 'hidden';
+  host.append(built.stage);
+  layer.append(host);
+  fitStage(built.stage, host);
+  await picturesReady(built.stage, built.reads, 2500);
+  await settleSlide(built.stage);
+  stopSlideParts(old);
+  if (slideUp !== up) { host.remove(); return; }
+  applyBuild(built.stage, up.build);
+  host.style.visibility = '';
+  up.host = host;
+  up.stage = built.stage;
+  up.slide = slide;
+  up.json = JSON.stringify(slide);
+  up.rev = deckRev(up);
+  decks.pin(slidePictures(slide));
+  for (const p of built.pending) startSlideVideo(up, p.box, p.item);
+  slideTick(up);
+  playSlideSounds(up);
+  report(true);
+  await playTransition(oldHost, host, slideTransition(slide), { reduced: black || reducedMotion() });
+  for (const h of [...layer.querySelectorAll('.slide-host')]) if (h !== host && h !== (slideUp && slideUp.host)) h.remove();
+}
+
+/** A build press (12.1): the slide up shows `n` steps; a step forward plays its effect. @param {number} n */
+function stepBuild(n) {
+  const up = slideUp;
+  if (!up || up.key !== showKey || up.build === n) return;
+  up.build = n;
+  if (up.stage) applyBuild(up.stage, n, { animate: !black, reduced: reducedMotion() });
+}
+
+/* ── A slide's sounds (12.1): <audio> players outside the layer ── */
+
+let soundSeq = 0;
+/** @type {Map<string, { item: any, section: string, deck: string, from: string, el: HTMLAudioElement | null, url: string, dead: boolean }>} */
+const sounds = new Map();
+
+function soundHost() {
+  let box = document.getElementById('sounds');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'sounds';
+    box.hidden = true;
+    document.body.append(box);
+  }
+  return box;
+}
+
+/**
+ * The slide that just went up decides what plays: a sound already playing carries on when
+ * this slide holds the same file (its settings now this slide's), or when it is marked `keep`
+ * and this slide is of the same plan section (none: the same deck) with no sound of its own;
+ * every other one stops. This slide's own sounds not carried on start. Under Black: none.
+ * @param {any} up
+ */
+function playSlideSounds(up) {
+  if (!up.slide) return;
+  if (black) { stopSounds(); return; }
+  const items = up.slide.items.filter((/** @type {any} */ i) => i.kind === 'audio');
+  const deck = up.item.deck;
+  const adopted = new Set();
+  for (const [key, snd] of [...sounds]) {
+    const same = items.find((/** @type {any} */ i) => i.asset === snd.item.asset && !adopted.has(i.id));
+    const inside = up.section ? snd.section === up.section : !snd.section && snd.deck === deck;
+    if (same) {
+      adopted.add(same.id);
+      Object.assign(snd, { item: same, section: up.section, deck, from: up.slide.id });
+      tuneSound(snd);
+    } else if (snd.item.keep && !items.length && inside && snd.from !== up.slide.id) {
+      Object.assign(snd, { section: up.section, deck });
+    } else stopSound(key);
+  }
+  for (const it of items) if (!adopted.has(it.id)) startSound(it, up);
+}
+
+/**
+ * The slide up was edited (a save rang): its own sounds follow the slide (a removed one
+ * stops, a new one starts, a changed volume or loop applies); music carried in from an
+ * earlier slide plays on. @param {any} up
+ */
+function editSlideSounds(up) {
+  if (!up.slide || black) return;
+  const items = up.slide.items.filter((/** @type {any} */ i) => i.kind === 'audio');
+  const adopted = new Set();
+  for (const [key, snd] of [...sounds]) {
+    if (snd.from !== up.slide.id) continue;
+    const same = items.find((/** @type {any} */ i) => i.asset === snd.item.asset && !adopted.has(i.id));
+    if (same) { adopted.add(same.id); snd.item = same; tuneSound(snd); } else stopSound(key);
+  }
+  for (const it of items) if (!adopted.has(it.id)) startSound(it, up);
+}
+
+/** @param {{ item: any, el: HTMLAudioElement | null }} snd */
+function tuneSound(snd) {
+  if (!snd.el) return;
+  snd.el.loop = snd.item.loop === true;
+  snd.el.volume = (snd.item.volume ?? 100) / 100;
+}
+
+/** @param {any} item @param {any} up */
+async function startSound(item, up) {
+  soundSeq += 1;
+  const key = `snd${soundSeq}`;
+  const snd = { item, section: up.section, deck: up.item.deck, from: up.slide.id, el: /** @type {HTMLAudioElement | null} */ (null), url: '', dead: false };
+  sounds.set(key, snd);
+  const r = await request(`/v1/cast/screen/slides/assets/${encodeURIComponent(item.asset)}`, { raw: true, timeoutMs: 120000 });
+  let blob = null;
+  if (r.ok) { try { blob = await r.res.blob(); } catch { blob = null; } }
+  if (snd.dead || !blob) { sounds.delete(key); return; }
+  snd.url = URL.createObjectURL(blob);
+  const a = document.createElement('audio');
+  a.preload = 'auto';
+  a.dataset.item = item.id;
+  a.dataset.asset = item.asset;
+  snd.el = a;
+  tuneSound(snd);
+  a.src = snd.url;
+  soundHost().append(a);
+  a.play().catch(() => {});
+}
+
+/** @param {string} key */
+function stopSound(key) {
+  const snd = sounds.get(key);
+  sounds.delete(key);
+  if (!snd) return;
+  snd.dead = true;
+  if (snd.el) {
+    try { snd.el.pause(); snd.el.removeAttribute('src'); snd.el.load(); } catch { /* gone */ }
+    snd.el.remove();
+  }
+  if (snd.url) URL.revokeObjectURL(snd.url);
+}
+
+function stopSounds() {
+  for (const key of [...sounds.keys()]) stopSound(key);
 }
 
 /** Countdowns run from the moment the slide went up (the Worker's clock); each tick asks for now. */
@@ -986,6 +1172,7 @@ function buildSlideStage(up, slide, keep) {
     ...slideLive({ ...up, slide }),
     mode: 'tv',
     scripturePage: up.page,
+    build: up.build,
     autoFit: false,
     assetUrl: (id) => { const p = decks.assetUrl(id); reads.push(p); return p; },
     media: {
@@ -1029,6 +1216,7 @@ async function drawSlideFresh(up, slide) {
   await picturesReady(built.stage, built.reads, 2500);
   await settleSlide(built.stage);
   if (slideUp !== up) { host.remove(); return; }
+  applyBuild(built.stage, up.build);
   for (const old of [...layer.querySelectorAll('.slide-host')]) if (old !== host) old.remove();
   up.gone = false;
   up.failed = false;
@@ -1040,6 +1228,7 @@ async function drawSlideFresh(up, slide) {
   decks.pin(slidePictures(slide));
   for (const p of built.pending) startSlideVideo(up, p.box, p.item);
   slideTick(up);
+  playSlideSounds(up);
   if (!layer.classList.contains('is-in')) { void layer.offsetWidth; layer.classList.add('is-in'); }
 }
 
@@ -1083,12 +1272,14 @@ async function redrawSlide(up, slide) {
     up.stage = built.stage;
   }
   holder.remove();
+  applyBuild(up.stage, up.build);
   up.slide = slide;
   up.json = json;
   up.rev = deckRev(up);
   decks.pin(slidePictures(slide));
   for (const p of built.pending) startSlideVideo(up, p.box, p.item);
   slideTick(up);
+  editSlideSounds(up);
   report();
 }
 
@@ -1101,6 +1292,7 @@ function deckRev(up) {
 /** The deck or the slide is gone (deleted): the house slide, as with nothing up. */
 function slideGone(up) {
   stopSlideParts(up);
+  stopSounds();
   up.gone = true;
   up.failed = false;
   layer.classList.remove('is-in');

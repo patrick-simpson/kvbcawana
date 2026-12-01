@@ -219,7 +219,7 @@ export function createControls(conn) {
     if (preview) {
       if (kind === 'pdf') preview.show(shown.file, state.stage.show.page, state.now && state.now.button === shown.id ? state.now.pages || 0 : 0, shown);
       // A Cast slide (KVBC Awana 12): drawn by the renderer, read again when the TV reports a newer rev.
-      else if (kind === 'slide') { preview.showSlide(shown, state.now && state.now.button === shown.id ? state.now.rev || 0 : 0); if ($('slide-notes')) $('slide-notes').hidden = true; }
+      else if (kind === 'slide') { preview.showSlide(shown, state.now && state.now.button === shown.id ? state.now.rev || 0 : 0, state.stage.show.build || 0); if ($('slide-notes')) $('slide-notes').hidden = true; }
       else { preview.hide(); if ($('slide-notes')) $('slide-notes').hidden = true; }
     }
     $('btn-down').hidden = !shown;

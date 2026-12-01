@@ -362,15 +362,22 @@ export function planView(plan, stage) {
   const rows = views.flatMap((s) => s.rows);
   const next = nextAt >= 0 ? rows[nextAt] : null;
   const nextSection = next ? views.find((s) => s.id === next.section) : null;
+  // A slide on the TV with builds still to show (12.1): Next reveals its next part first.
+  const shown = stage && stage.show;
+  const builds = shown && shown.button.kind === 'slide' ? shown.builds || 0 : 0;
+  const built = shown ? shown.build || 0 : 0;
+  const step = builds > built ? { n: built + 1, of: builds } : null;
   return {
     sections: views,
     count: all.length,
     countWords: itemsWords(all.length),
     next,
-    nextWords: !all.length ? 'The plan is empty' : next ? next.title : 'End of the plan',
-    nextSub: !all.length ? '' : next ? `Next in the plan · ${next.n} of ${all.length}${sections.length > 1 && nextSection ? ` · ${nextSection.title}` : ''}` : `All ${all.length} shown`,
+    step,
+    nextWords: step ? 'The next part of this slide' : !all.length ? 'The plan is empty' : next ? next.title : 'End of the plan',
+    nextSub: step ? `Build ${step.n} of ${step.of}${next ? ` · then ${next.title}` : ''}`
+      : !all.length ? '' : next ? `Next in the plan · ${next.n} of ${all.length}${sections.length > 1 && nextSection ? ` · ${nextSection.title}` : ''}` : `All ${all.length} shown`,
     // The command bar's words ("Next in the plan (N)").
-    nextTitle: next ? `Next in the plan: ${next.title}` : (all.length ? 'The plan has nothing next' : 'The plan is empty'),
+    nextTitle: step ? `Next: build ${step.n} of ${step.of} on this slide` : next ? `Next in the plan: ${next.title}` : (all.length ? 'The plan has nothing next' : 'The plan is empty'),
   };
 }
 

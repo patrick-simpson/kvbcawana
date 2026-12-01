@@ -10,7 +10,7 @@
 // It cleans the slide itself first (shared castSlides.js, idempotent), so a slide straight
 // off the wire never throws here; a slide that cannot be cleaned draws an empty stage.
 
-import { CHURCH, DEFAULT_BACKGROUND, STAGE_H, STAGE_W, sanitizeSlide } from '../shared/castSlides.js';
+import { CHURCH, DEFAULT_BACKGROUND, STAGE_H, STAGE_W, itemStep, sanitizeSlide } from '../shared/castSlides.js';
 import { scriptureRuns } from '../shared/classroomRemote.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -340,9 +340,30 @@ function updateFace(figures, item, opts) {
   }
 }
 
+/* ── A sound (12.1): never seen on the TV; a small speaker in the editor ── */
+
+function drawAudio(item, box, opts) {
+  box.classList.add('cs-audio');
+  if (opts.mode !== 'edit') {
+    box.style.visibility = 'hidden';
+    return;
+  }
+  const d = Math.max(24, Math.min(item.w, item.h));
+  const svg = svgEl('svg', { width: d, height: d, viewBox: '0 0 48 48', class: 'cs-speaker', 'aria-hidden': 'true' });
+  svg.style.width = px(d);
+  svg.style.height = px(d);
+  svg.append(
+    svgEl('circle', { cx: 24, cy: 24, r: 23, fill: 'rgba(20, 17, 14, 0.62)', stroke: 'rgba(255, 255, 255, 0.9)', 'stroke-width': 1.5 }),
+    svgEl('path', { d: 'M12 20h6l8-7v22l-8-7h-6z', fill: '#ffffff' }),
+    svgEl('path', { d: 'M30 18.5a7.5 7.5 0 0 1 0 11M33.5 14.5a13 13 0 0 1 0 19', fill: 'none', stroke: '#ffffff', 'stroke-width': 2.4, 'stroke-linecap': 'round' }),
+  );
+  box.append(svg);
+}
+
 /* ── The slide ── */
 
 const DRAW = {
+  audio: drawAudio,
   text: drawText,
   image: drawImage,
   shape: drawShape,
@@ -359,7 +380,10 @@ const DRAW = {
  * @param {{ assetUrl?: (id: string) => string | Promise<string>, mode?: 'tv'|'edit'|'thumb',
  *   media?: { mount?: (el: HTMLElement, item: object) => void }, scripturePage?: number,
  *   now?: () => number, skew?: number, live?: Record<string, { endsAt?: number, page?: number }>,
- *   autoFit?: boolean }} [opts]
+ *   autoFit?: boolean, build?: number }} [opts]
+ * `build` (12.1): draw the slide at that build state (steps showing); every built item gets
+ * `data-build` (its step) and `data-effect`, and one not shown yet `.cs-unbuilt` (hidden).
+ * Without it (the editor, thumbnails) the slide is drawn whole.
  * @returns {HTMLElement}
  */
 export function renderSlide(slide, opts = {}) {
@@ -389,6 +413,15 @@ export function renderSlide(slide, opts = {}) {
     Object.assign(box.style, { left: px(item.x), top: px(item.y), width: px(item.w), height: px(item.h) });
     if (item.rotate) box.style.transform = `rotate(${item.rotate}deg)`;
     if (item.opacity !== undefined) box.style.opacity = String(item.opacity);
+    const step = itemStep(s, item);
+    if (step) {
+      box.dataset.build = String(step);
+      box.dataset.effect = item.build.effect;
+      if (Number.isFinite(o.build) && step > /** @type {number} */ (o.build)) {
+        box.classList.add('cs-unbuilt');
+        box.style.visibility = 'hidden';
+      }
+    }
     try {
       DRAW[item.kind](item, box, { ...o, mode });
     } catch {

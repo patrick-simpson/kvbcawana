@@ -45,8 +45,17 @@ test('the sample deck is clean as it stands, covers every kind and is six slides
 test('the build copies the cleaner and the renderer into Cast\'s site', () => {
   const build = read('build.mjs');
   assert.match(build, /cpSync\(path\.join\(ROOT, 'shared', 'castSlides\.js'\), path\.join\(out, 'shared', 'castSlides\.js'\)\);/);
-  assert.match(build, /for \(const f of \['render\.js', 'slides\.css', 'demo\.html', 'demo\.js', 'sample-deck\.json'\]\) cpSync\(path\.join\(src, 'slides', f\), path\.join\(out, 'slides', f\)\);/);
-  for (const f of ['shared/castSlides.js', 'slides/render.js', 'slides/slides.css', 'slides/demo.html']) assert.ok(build.includes(`'${f}'`), f);
+  assert.match(build, /for \(const f of \['render\.js', 'motion\.js', 'slides\.css', 'demo\.html', 'demo\.js', 'sample-deck\.json'\]\) cpSync\(path\.join\(src, 'slides', f\), path\.join\(out, 'slides', f\)\);/);
+  for (const f of ['shared/castSlides.js', 'slides/render.js', 'slides/motion.js', 'slides/slides.css', 'slides/demo.html']) assert.ok(build.includes(`'${f}'`), f);
+});
+
+test('the motion module (12.1) builds no HTML, imports nothing, and moves only with no-preference for motion', () => {
+  const motion = read('cast', 'slides', 'motion.js');
+  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(motion));
+  assert.ok(!/^import /m.test(motion));
+  assert.match(motion, /prefers-reduced-motion: no-preference/);
+  // Every animation is a Web Animation (nothing that depends on a stylesheet).
+  assert.ok(!/classList\.add\('(?!cs-unbuilt)/.test(motion));
 });
 
 test('the check page is unlinked and says noindex; the stylesheet brings the church fonts', () => {
