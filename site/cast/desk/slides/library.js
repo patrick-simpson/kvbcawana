@@ -313,7 +313,7 @@ export function mountSlides(conn) {
     if (!fromId && desk && typeof desk.presentDeck === 'function') {
       try {
         const out = await desk.presentDeck(deck);
-        if (out && out.ok === false) return { ok: false, words: out.words || 'That did not go up. Try again.' };
+        if (out && out.ok === false) return out.error === 'cancelled' ? { ok: true, words: '' } : { ok: false, words: out.error || 'That did not go up. Try again.' };
         return { ok: true, words: `${deck.title} is in the plan, and its first slide is on the TV.` };
       } catch {
         return { ok: false, words: 'That did not go up. Try again.' };

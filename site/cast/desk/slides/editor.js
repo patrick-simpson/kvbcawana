@@ -252,6 +252,9 @@ export function openEditor(o) {
       if (r.body.deck.updatedAt) deck.updatedAt = r.body.deck.updatedAt;
       sentD = d;
       backoff = 0;
+      // The plan's thumbnails of this deck redraw at once (docs/CAST-SLIDES-FORMAT.md section 5).
+      const desk = window.castDesk;
+      if (desk && typeof desk.deckSaved === 'function') { try { desk.deckSaved(JSON.parse(JSON.stringify(deck))); } catch { /* the plan redraws by itself later */ } }
       if (JSON.stringify(plain()) !== sentD) { setState('unsaved'); saveTimer = setTimeout(() => save(), SAVE_AFTER_MS); return true; }
       setState('saved');
       return true;

@@ -163,10 +163,17 @@ async function desk(t, { w = worker(), viewport = { width: 1600, height: 900 }, 
         };
       };
     }
-    if (host2.presentDeck) window.castDesk = { presentDeck: async (deck) => { window.__presented = deck.id; return { ok: true }; } };
   }, { base: `${origin}/api`, host2: { ...host, png: PNG.toString('base64') } });
   await page.goto(`${origin}/desk/index.html`);
   await page.waitForSelector('#desk:not([hidden])');
+  // The desk's plan (window.castDesk) is its own test's: here a stand-in records what Present hands
+  // it, or (no presentDeck) it is taken away so Present falls back to the press.
+  await page.evaluate((plan) => {
+    window.__saved = [];
+    window.castDesk = plan
+      ? { presentDeck: async (deck) => { window.__presented = deck.id; return { ok: true }; }, deckSaved: (deck) => { window.__saved.push(deck.rev); } }
+      : { deckSaved: (deck) => { window.__saved.push(deck.rev); } };
+  }, Boolean(host.presentDeck));
   t.after(async () => {
     await page.close();
     assert.deepEqual(errors, [], 'the page logged no errors');
@@ -529,6 +536,10 @@ test('Present hands the deck to the plan when the desk has castDesk.presentDeck'
   await page.waitForFunction(() => window.__presented);
   assert.equal(await page.evaluate(() => window.__presented), [...w.decks.keys()][0]);
   assert.deepEqual(w.presses, []);
+  // Each save tells the plan (its thumbnails of this deck redraw).
+  await page.click('#slides-editor .sl-top button:has-text("Text")');
+  await page.keyboard.type('Hi');
+  await page.waitForFunction(() => window.__saved.length > 0, null, { timeout: 5000 });
 });
 
 test('the Slides list: cards with covers, search, duplicate and delete (asked first)', async (t) => {
