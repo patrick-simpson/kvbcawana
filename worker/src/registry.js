@@ -17,13 +17,13 @@
 // claim one route.
 //
 // A handler gets ctx = { core, request, url, params, ip, stationId, body }:
-// `body()` reads the JSON object (BODY_MAX, 400 on anything unreadable) and a
+// `body(max?)` reads the JSON object (BODY_MAX unless a route names more, 400 on anything unreadable) and a
 // thrown BadRequest answers 400. It returns a Response (json() / fail()).
 
 /** @typedef {'public'|'session'|'station'} Auth */
 /**
  * @typedef {{ core: any, request: Request, url: URL, params: Record<string, string>, ip: string,
- *   stationId: string|null, body: () => Promise<Record<string, any>> }} RouteContext
+ *   stationId: string|null, body: (max?: number) => Promise<Record<string, any>> }} RouteContext
  */
 
 const AUTH = ['public', 'session', 'station'];

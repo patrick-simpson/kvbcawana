@@ -377,14 +377,16 @@ export function fileLimits(type) {
 /**
  * One video button, or null.
  * @param {unknown} v
- * @returns {{ id: string, title: string, youtube: string, start: number } | null}
+ * @returns {{ id: string, title: string, youtube: string, start: number, length?: number } | null}
  */
 export function sanitizeVideo(v) {
   if (!isObj(v) || !isButtonId(v.id)) return null;
   const youtube = youtubeIdFrom(v.youtube);
   if (!youtube) return null;
   const start = Number.isInteger(v.start) && v.start > 0 ? Math.min(v.start, 36000) : 0;
-  return { id: v.id, title: oneLine(v.title, CLASSROOM_TITLE_MAX) || 'Video', youtube, start };
+  // Its length when known (a YouTube search result's; KVBC Awana 12: the plan's rough minutes).
+  const length = Number.isInteger(v.length) && v.length > 0 && v.length <= 36000 ? v.length : 0;
+  return { id: v.id, title: oneLine(v.title, CLASSROOM_TITLE_MAX) || 'Video', youtube, start, ...(length ? { length } : {}) };
 }
 
 /**
@@ -577,6 +579,150 @@ export function sanitizeLineup(v) {
     on,
     button: on && isButtonId(s.button) ? s.button : null,
   };
+}
+
+/* ── The plan (KVBC Awana 12, owner 2026-11-29: the line-up becomes "a plan with sections",
+   every slide its own item; docs/CAST-SLIDES-FORMAT.md section 5) ── */
+
+/** A section's title (the owner's mock-up: "Welcome", "Store Night", "Game time"). */
+export const CAST_PLAN_TITLE_MAX = 60;
+/** Sections in a plan, and entries in all of them together. */
+export const CAST_PLAN_SECTIONS_MAX = 30;
+export const CAST_PLAN_ENTRIES_MAX = 300;
+/** Characters of items in the whole plan (the Worker stores it in parts: worker/src/castplan.js). */
+export const CAST_PLAN_CHARS_MAX = 768 * 1024;
+/** The id of the one section an empty or migrated plan starts with. */
+export const PLAN_FIRST_SECTION = 'bplansection1';
+
+/**
+ * One section of the plan: `{id, title, folded?, entries}` (entries cleaned one by one, a bad
+ * one dropped). Null when it is not a section. Folding is only how the section is drawn:
+ * Next still walks a folded section.
+ * @param {unknown} v
+ * @returns {{ id: string, title: string, folded?: true, entries: { id: string, item: Record<string, any> }[] } | null}
+ */
+export function sanitizePlanSection(v) {
+  if (!isObj(v) || !isButtonId(v.id)) return null;
+  const seen = new Set();
+  const entries = [];
+  for (const raw of Array.isArray(v.entries) ? v.entries : []) {
+    const e = sanitizeLineupEntry(raw);
+    if (!e || seen.has(e.id)) continue;
+    seen.add(e.id);
+    entries.push(e);
+  }
+  return { id: v.id, title: oneLine(v.title, CAST_PLAN_TITLE_MAX) || 'Section', ...(v.folded === true ? { folded: true } : {}), entries };
+}
+
+/**
+ * The sections of a plan as an edit sends them (all of them, in order): all or nothing.
+ * `problem` is '' (clean), 'full' (more than CAST_PLAN_SECTIONS_MAX sections,
+ * CAST_PLAN_ENTRIES_MAX entries or CAST_PLAN_CHARS_MAX characters of items), 'esv'
+ * (Crossway's limit, ESV_SAVED_VERSES_MAX) or 'entry' (something is not a section or an
+ * entry, an id is used twice, or there is no section at all).
+ * @param {unknown} list
+ * @returns {{ sections: NonNullable<ReturnType<typeof sanitizePlanSection>>[], problem: '' | 'full' | 'entry' | 'esv' }}
+ */
+export function cleanPlanSections(list) {
+  if (!Array.isArray(list) || list.length < 1) return { sections: [], problem: 'entry' };
+  if (list.length > CAST_PLAN_SECTIONS_MAX) return { sections: [], problem: 'full' };
+  const sectionIds = new Set();
+  const entryIds = new Set();
+  const sections = [];
+  let count = 0;
+  let chars = 0;
+  let esv = 0;
+  for (const raw of list) {
+    if (!isObj(raw) || !Array.isArray(raw.entries) || (raw.title !== undefined && typeof raw.title !== 'string')) return { sections: [], problem: 'entry' };
+    const s = sanitizePlanSection(raw);
+    if (!s || sectionIds.has(s.id) || s.entries.length !== raw.entries.length) return { sections: [], problem: 'entry' };
+    sectionIds.add(s.id);
+    for (const e of s.entries) {
+      if (entryIds.has(e.id)) return { sections: [], problem: 'entry' };
+      entryIds.add(e.id);
+      count += 1;
+      chars += lineupChars(e);
+      esv += esvVerses(e.item);
+    }
+    if (count > CAST_PLAN_ENTRIES_MAX || chars > CAST_PLAN_CHARS_MAX) return { sections: [], problem: 'full' };
+    if (esv > ESV_SAVED_VERSES_MAX) return { sections: [], problem: 'esv' };
+    sections.push(s);
+  }
+  return { sections, problem: '' };
+}
+
+/** A plan's entries in the order Next walks them (every section, folded or not). @param {{ sections?: { entries: any[] }[] } | null | undefined} plan */
+export function planEntries(plan) {
+  return (plan && Array.isArray(plan.sections) ? plan.sections : []).flatMap((s) => s.entries);
+}
+
+/**
+ * The plan as the Worker answers it (read forgivingly: a bad section or entry is dropped,
+ * an id used twice keeps its first, the caps hold). Always at least one section. `on` = the
+ * entry put up from it last (Next goes on after it, Back before it); `button` = the stage
+ * button that put it up ("On the TV" vs "Shown last").
+ * @param {unknown} v
+ * @returns {{ rev: number, savedAt: string | null, sections: NonNullable<ReturnType<typeof sanitizePlanSection>>[], on: string | null, button: string | null }}
+ */
+export function sanitizePlan(v) {
+  const s = isObj(v) ? v : {};
+  const sectionIds = new Set();
+  const entryIds = new Set();
+  const sections = [];
+  let count = 0;
+  let chars = 0;
+  let esv = 0;
+  for (const raw of Array.isArray(s.sections) ? s.sections : []) {
+    if (sections.length >= CAST_PLAN_SECTIONS_MAX) break;
+    const sec = sanitizePlanSection(raw);
+    if (!sec || sectionIds.has(sec.id)) continue;
+    sectionIds.add(sec.id);
+    const kept = [];
+    for (const e of sec.entries) {
+      if (entryIds.has(e.id)) continue;
+      const c = lineupChars(e);
+      const n = esvVerses(e.item);
+      if (count + 1 > CAST_PLAN_ENTRIES_MAX || chars + c > CAST_PLAN_CHARS_MAX || esv + n > ESV_SAVED_VERSES_MAX) continue;
+      entryIds.add(e.id);
+      count += 1;
+      chars += c;
+      esv += n;
+      kept.push(e);
+    }
+    sections.push({ ...sec, entries: kept });
+  }
+  if (!sections.length) sections.push({ id: PLAN_FIRST_SECTION, title: 'Plan', entries: [] });
+  const on = typeof s.on === 'string' && entryIds.has(s.on) ? s.on : null;
+  return {
+    rev: Number.isInteger(s.rev) && s.rev >= 0 ? s.rev : 0,
+    savedAt: typeof s.savedAt === 'string' ? s.savedAt.slice(0, 40) : null,
+    sections,
+    on,
+    button: on && isButtonId(s.button) ? s.button : null,
+  };
+}
+
+/**
+ * Today's line-up (`cast:lineup`, before KVBC Awana 12) as a plan: one section titled
+ * "Plan" holding its entries; `on`, `button` and the rev kept (so a page that read the
+ * line-up edits from where it was).
+ * @param {unknown} lineup
+ */
+export function planFromLineup(lineup) {
+  const lu = sanitizeLineup(lineup);
+  return sanitizePlan({ rev: lu.rev, savedAt: lu.savedAt, sections: [{ id: PLAN_FIRST_SECTION, title: 'Plan', entries: lu.entries }], on: lu.on, button: lu.button });
+}
+
+/**
+ * The plan as an older page reads the line-up (for one release, KVBC Awana 12): every entry
+ * in order as one flat list, through sanitizeLineup (so its caps hold: an older page draws
+ * at most CAST_LINEUP_MAX of them). Its edits are taken only while the plan is one section
+ * the old list can hold (worker/src/cast.js putLineup); Show now and Next always work.
+ * @param {unknown} plan
+ */
+export function lineupFromPlan(plan) {
+  const p = sanitizePlan(plan);
+  return sanitizeLineup({ rev: p.rev, savedAt: p.savedAt, entries: planEntries(p), on: p.on, button: p.button });
 }
 
 /**

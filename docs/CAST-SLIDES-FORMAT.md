@@ -97,6 +97,28 @@ A stage/plan item of kind **`slide`**: `{ id (button id), kind: 'slide', deck, s
 that has gone (deleted) shows the house slide. The plan (phase 3) replaces the line-up:
 `cast:plan { rev, sections: [{ id, title, folded?, entries: [{ id, item }] }], on, button }`.
 
+Built (phase 3, routes.md 10.18 "The plan"): stored in parts (`cast:plan` head +
+`cast:planpart:<n>`, worker/src/castplan.js); 30 sections, 300 entries, 768 KiB of items
+(shared `CAST_PLAN_*`, `sanitizePlan`, `cleanPlanSections`); `PUT /v1/cast/plan {baseRev,
+sections}` and `POST /v1/cast/plan/show {id, page?} | {next: true} | {prev: true}` (+ desk twins);
+Next walks every section, folded ones too. A room's old `cast:lineup` reads as one section
+"Plan". The plan outlives the room: open, close and reset remove only entries of the room's
+files (pdf, image, clip). A slide video with `onEnd: 'next'` moves the plan on from the TV
+(`POST /v1/cast/screen/next {button}`, only while that slide is still up). For one release the state still carries `lineup` (a flat list) and the line-up routes
+still answer (site/cast/plan.js draws it on both pages).
+
+**The editor's Present** (the desk window only): `window.castDesk.presentDeck(deck)` with the
+deck as the editor holds it (`{id, title, slides}`, cleaned again by `sanitizeDeck`) adds a
+section titled with the deck's title holding one `slide` entry per VISIBLE slide, in order
+(each titled with the slide's first line of text, else "<deck> · slide n"), at the end of the
+plan (an empty plan's one empty section is used instead). When a section already holds that
+deck (every entry a slide of it), the desk asks first: Replace it (same place, the slides as they
+are now) / Add a new section / Cancel. Then the first slide goes up (`plan/show {id}`). Answers
+a promise `{ ok: true, sectionId, first }` or `{ ok: false, error }` (`error: 'cancelled'` when
+the person chose Cancel). `window.castDesk.deckSaved(deck)` after a save redraws the plan's
+thumbnails of that deck at once (otherwise the desk asks for a deck again at most once a minute,
+`GET /v1/cast/desk/slides/:id`, and redraws when its rev changed).
+
 ## 6. PowerPoint import (KVBC Awana, the lobby computer's PowerPoint)
 
 Bridge `awanaCastHost.importDeck(bytes, name)` (desk window only) -> 

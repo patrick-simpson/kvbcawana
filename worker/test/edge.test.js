@@ -5,6 +5,7 @@ import worker, { BODY_CAPS, bodyCapFor } from '../src/index.js';
 import { readLimited as readCapped } from '../src/classroom.js';
 import { BODY_MAX } from '../src/sync.js';
 import { CAST_NOTES_MAX_BYTES, CLASSROOM_CLIP_PART_BYTES, CLASSROOM_FILE_MAX_BYTES } from '../../shared/classroomRemote.js';
+import { PLAN_BODY_MAX } from '../src/castplan.js';
 import { IMPORT_BODY_MAX, ROWS_BODY_MAX } from '../src/history.js';
 import { SLIDES_BODY_MAX } from '../src/slides.js';
 import { SLIDES_DECK_MAX_BYTES } from '../../shared/castSlides.js';
@@ -56,6 +57,10 @@ describe('the edge body caps', () => {
     expect(bodyCapFor('PUT', '/v1/cast/convert/cabc/2')).toBe(BODY_MAX);
     expect(bodyCapFor('POST', '/v1/login')).toBe(BODY_MAX);
     expect(bodyCapFor('POST', '/v1/cast/files/fabc/3')).toBe(BODY_MAX);
+    // Cast's plan (KVBC Awana 12): the whole plan in one edit, the phone's and the desk's.
+    expect(bodyCapFor('PUT', '/v1/cast/plan')).toBe(PLAN_BODY_MAX);
+    expect(bodyCapFor('PUT', '/v1/cast/desk/plan')).toBe(PLAN_BODY_MAX);
+    expect(bodyCapFor('POST', '/v1/cast/plan/show')).toBe(BODY_MAX);
     // Cast slides (slides.js, KVBC Awana 12): a deck up to its 2 MiB cap plus headroom; an
     // asset's upload request as a clip's (ten 96 KiB parts). Reads and the rest stay at BODY_MAX.
     expect(bodyCapFor('POST', '/v1/cast/desk/slides')).toBe(SLIDES_BODY_MAX);
@@ -66,7 +71,7 @@ describe('the edge body caps', () => {
     expect(bodyCapFor('POST', '/v1/cast/desk/slides/assets/aabcdefghij12/done')).toBe(BODY_MAX);
     expect(bodyCapFor('PUT', '/v1/cast/desk/slides/assets')).toBe(BODY_MAX);
     expect(bodyCapFor('DELETE', '/v1/cast/desk/slides/dabcdefghij12')).toBe(BODY_MAX);
-    expect(BODY_CAPS.length).toBe(8);
+    expect(BODY_CAPS.length).toBe(9);
   });
 
   it('lets a video clip part (960 KiB) through to the object', async () => {

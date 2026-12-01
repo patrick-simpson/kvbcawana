@@ -88,7 +88,7 @@ async function route(page, w) {
       const api = p.slice(4);
       // The presenter's page (the phone): its token, read-only slide routes, and the state it polls.
       if (req.headers()['x-cast-token'] === TOKEN) {
-        if (api === '/v1/cast/state') return json({ ok: true, serverNow: Date.now() + SKEW_MS, screenOnline: true, stage: w.stage, now: w.now || null, lineup: { rev: 0, entries: [] } });
+        if (api === '/v1/cast/state') return json({ ok: true, serverNow: Date.now() + SKEW_MS, screenOnline: true, stage: w.stage, now: w.now || null, plan: { rev: 0, sections: [] }, lineup: { rev: 0, entries: [] } });
         const pa = api.match(/^\/v1\/cast\/slides\/assets\/([a-z0-9]+)$/);
         if (pa) return ASSETS[pa[1]] ? r.fulfill({ status: 200, contentType: 'image/png', body: ASSETS[pa[1]] }) : json({ ok: false }, 404);
         const pd = api.match(/^\/v1\/cast\/slides\/([a-z0-9]+)$/);
