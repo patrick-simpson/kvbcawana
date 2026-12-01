@@ -629,7 +629,20 @@ async function phoneStep(ctx) {
   await phone.snap('f4-laptop-1366-choose');
   await phone.click('#btn-back-up');
   await phone.snap('f5-laptop-1366-up');
+  // Advanced controls (owner 2026-12-01): one quiet way in (the small menu, a link at the foot); the plan with its tools.
+  await phone.click('#adv-link');
+  const adv = await phone.until(`document.getElementById('present').dataset.advanced === 'true' && document.getElementById('plan').offsetParent !== null && document.getElementById('plan-edit').offsetParent !== null`, { ms: 4000, what: 'Advanced controls' }).then(() => true, () => false);
+  check('f: Advanced controls (a quiet link) show the plan with Edit; simple is the default', adv);
+  await phone.js(`document.getElementById('plan').scrollIntoView()`);
+  await phone.snap('f6-laptop-1366-advanced');
   phone.bw.setContentSize(390, 844);
+  await wait(400);
+  await phone.click('#plan-edit');
+  await phone.js(`document.getElementById('plan').scrollIntoView()`);
+  await phone.snap('f7-phone-advanced-edit');
+  await phone.click('#plan-edit');
+  await phone.click('#adv-link');
+  check('f: Back to simple puts the advanced controls away', await phone.js(`document.getElementById('present').dataset.advanced === 'false' && document.getElementById('plan-edit').offsetParent === null`));
   await wait(300);
 }
 

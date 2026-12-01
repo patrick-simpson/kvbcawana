@@ -299,7 +299,35 @@ function toggleMenu(open) {
   $('btn-menu').setAttribute('aria-expanded', String(show));
 }
 
+/* ── Advanced controls (owner 2026-12-01: "it would be nice to have an advanced option on the phone
+   though, it shouldn't be super front and center, but if someone is technically advanced I should
+   give them the option"): one quiet way in (the small menu, and a link at the foot); the plan with
+   its tools and Add to the plan beside each send. For this visit only (sessionStorage, like the
+   token); every new visitor starts simple. ── */
+
+const ADVANCED_KEY = 'awanaCastAdvanced.v1';
+
+function setAdvanced(on) {
+  $('present').dataset.advanced = String(on);
+  for (const id of ['btn-advanced', 'adv-link']) {
+    $(id).setAttribute('aria-pressed', String(on));
+    $(id).textContent = on ? 'Back to simple' : 'Advanced controls';
+  }
+  // Leaving: the plan's tools are put away (the plan itself is never changed by it).
+  if (!on && $('plan-edit').getAttribute('aria-pressed') === 'true') $('plan-edit').click();
+  if (!on && view === 'plan' && !$('plan-close').closest('[hidden]')) view = upNow() ? 'up' : 'choose';
+  try { if (on) sessionStorage.setItem(ADVANCED_KEY, '1'); else sessionStorage.removeItem(ADVANCED_KEY); } catch { /* memory only */ }
+  drawView();
+}
+
+function advancedSaved() {
+  try { return sessionStorage.getItem(ADVANCED_KEY) === '1'; } catch { return false; }
+}
+
 function wireView() {
+  setAdvanced(advancedSaved());
+  $('btn-advanced').addEventListener('click', () => setAdvanced($('present').dataset.advanced !== 'true'));
+  $('adv-link').addEventListener('click', () => { setAdvanced($('present').dataset.advanced !== 'true'); window.scrollTo(0, 0); });
   $('btn-menu').addEventListener('click', () => toggleMenu());
   // A choice in the menu does its thing, and the menu goes (Pass the remote's card shows under it).
   $('phone-menu').addEventListener('click', (e) => { if (e.target.closest('button') && e.target.id !== 'leave') setTimeout(() => toggleMenu(false), 0); });

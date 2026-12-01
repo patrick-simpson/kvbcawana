@@ -220,18 +220,22 @@ test('both pages: the plan and Next; the desk adds to it from every source but a
   }
   // The desk: every form's own "Add to the plan" (Add's one button presses it).
   assert.deepEqual([...desk.matchAll(/data-plan="([a-z]+)"/g)].map((m) => m[1]).sort(), ['clock', 'fb', 'scripture', 'text', 'timer', 'video']);
-  // The visitor's phone (owner 2026-12-01: "NO plan editing on phones at all ... showing and
-  // stepping only"): no Add to the plan, no Edit, no sections' tools; the plan's own pickers stay
-  // in the page (controls.js wires them) but hidden.
-  assert.doesNotMatch(phone, /data-plan=/);
-  for (const id of ['pic-input-plan', 'clip-input-plan', 'pdf-input-plan']) assert.match(phone, new RegExp(`<label class="file-pick" hidden>For the plan<input type="file" id="${id}"`));
-  assert.match(phone, /<button class="quiet" type="button" id="pdf-copy-plan" data-dest="plan" hidden>/);
+  // The visitor's phone (owner 2026-12-01: showing and stepping only, "an advanced option ... it
+  // shouldn't be super front and center"): Add to the plan, the plan's pickers and Edit are there
+  // for Advanced controls only (.adv-only, hidden until then).
+  const advOnly = [...phone.matchAll(/<button class="([^"]*)" type="button" data-plan="([a-z]+)"/g)];
+  assert.deepEqual(advOnly.map((m) => m[2]).sort(), ['clock', 'fb', 'scripture', 'text', 'timer', 'video']);
+  assert.ok(advOnly.every((m) => m[1].split(' ').includes('adv-only')), 'every Add to the plan is Advanced only');
+  for (const id of ['pic-input-plan', 'clip-input-plan', 'pdf-input-plan']) assert.match(phone, new RegExp(`<label class="file-pick file-pick--plan adv-only">[^<]*<input type="file" id="${id}"`));
+  assert.match(phone, /<button class="quiet get-plan adv-only" type="button" id="pdf-copy-plan" data-dest="plan">/);
+  assert.match(phone, /<button class="link adv-only" type="button" id="plan-edit" aria-pressed="false">Edit<\/button>/);
+  assert.match(phone, /#present:not\(\[data-advanced="true"\]\) \.adv-only \{ display: none !important; \}/);
   for (const js of [controls, planJs, deskJs]) assert.doesNotMatch(js.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''), /line-up|lineup-|\/lineup/i);
   // The desk's card has Edit, Add a section and the list's menu (shown in Edit); the phone none of them.
   assert.match(desk, /id="plan-add-section"/);
   assert.match(desk, /id="plan-more"/);
   assert.match(desk, /id="plan-edit"/);
-  assert.doesNotMatch(phone, /id="plan-add-section"|id="plan-more"|id="plan-edit"/);
+  assert.doesNotMatch(phone, /id="plan-add-section"|id="plan-more"/);
   // Edit is the one way into the list's tools; a row is one button (Show now) until then.
   assert.match(planJs, /if \(\$\('plan-edit'\)\) \$\('plan-edit'\)\.addEventListener\('click', \(\) => \{ touch\(\); setEditing\(\); \}\);/);
   assert.match(planJs, /go\.dataset\.act = 'show';/);
@@ -556,7 +560,7 @@ test('the visitor\'s phone (owner 2026-12-01): big Back and Next with words; ton
   const info = await page.evaluate(() => ({
     heads: [...document.querySelectorAll('.pl-sec')].map((s) => s.querySelector('.pl-sec-title').textContent),
     rows: document.querySelectorAll('.pl-row').length,
-    tools: document.querySelectorAll('.pl-grip, .pl-acts, [data-act="remove"], [data-act="up"], [data-act="down"], .pl-fold, #plan-edit').length,
+    tools: [...document.querySelectorAll('.pl-grip, .pl-acts, [data-act="remove"], [data-act="up"], [data-act="down"], .pl-fold, #plan-edit, [data-plan]')].filter((e) => e.offsetParent).length,
     next: document.getElementById('plan-next-words').textContent,
     wide: document.documentElement.scrollWidth,
   }));
@@ -576,4 +580,44 @@ test('the visitor\'s phone (owner 2026-12-01): big Back and Next with words; ton
   await page.waitForTimeout(300);
   assert.deepEqual(w.shows.at(-1), { next: true });
   assert.equal(w.edits.length, 0, 'the phone never changed the plan');
+});
+
+test('the phone\'s Advanced controls (owner 2026-12-01): one quiet way in, for the visit only; the plan\'s tools and Add to the plan; Back to simple', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const { page, w } = await open(t, 'phone', { width: 390, height: 844 });
+  await page.waitForFunction(() => document.getElementById('present').dataset.view === 'up');
+  // Simple is the default: no Advanced anything showing.
+  assert.equal(await page.evaluate(() => document.getElementById('present').dataset.advanced), 'false');
+  assert.equal(await page.locator('#plan').isVisible(), false);
+  // The way in: a quiet line in the small menu (and a link at the foot).
+  await page.click('#btn-menu');
+  if (shots) await page.screenshot({ path: path.join(shots, 'phone-advanced-way-in.png') });
+  await page.click('#btn-advanced');
+  await page.waitForFunction(() => document.getElementById('present').dataset.advanced === 'true');
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('awanaCastAdvanced.v1')), '1');
+  assert.equal(await page.locator('#plan').isVisible(), true, 'the plan shows with what is up');
+  assert.equal(await page.textContent('#adv-link'), 'Back to simple');
+  // The plan's tools: Edit, then move and remove (the plan may be changed here).
+  await page.click('#plan-edit');
+  await page.waitForSelector('.pl-row[data-id="bentry00004"] [data-act="up"]');
+  if (shots) await page.screenshot({ path: path.join(shots, 'phone-advanced-390.png'), fullPage: true });
+  await page.click('.pl-row[data-id="bentry00004"] [data-act="up"]');
+  await page.waitForFunction(() => document.querySelector('.pl-sec[data-id="bsecwelcome"] .pl-row:last-child')?.dataset.id === 'bentry00004');
+  assert.deepEqual(w.edits.at(-1).sections[0].entries.map((e) => e.id).slice(-1), ['bentry00004']);
+  // Add to the plan beside a send.
+  await page.click('#btn-else');
+  await page.click('.choice[aria-controls="p-text"]');
+  assert.equal(await page.locator('#p-text [data-plan="text"]').isVisible(), true);
+  // A reload keeps it for the visit; Back to simple puts it all away.
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('present').dataset.advanced === 'true');
+  await page.click('#adv-link');
+  await page.waitForFunction(() => document.getElementById('present').dataset.advanced === 'false');
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('awanaCastAdvanced.v1')), null);
+  assert.equal(await page.locator('#plan-edit').isVisible(), false);
+  // A laptop's width: the same page.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.click('#adv-link');
+  await page.waitForFunction(() => document.getElementById('present').dataset.advanced === 'true');
+  if (shots) await page.screenshot({ path: path.join(shots, 'phone-advanced-1366.png') });
 });
