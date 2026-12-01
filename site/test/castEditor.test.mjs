@@ -631,3 +631,154 @@ test('without the app’s bridge, Import says it needs the KVBC Awana app', asyn
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.sl-dlg').count(), 0);
 });
+
+/* ── 12.1: the polish from the end-to-end run, and motion and sound ── */
+
+/** A quiet WAV tone (8 kHz, 8-bit mono): the sound a slide plays. */
+function toneWav(seconds = 1) {
+  const rate = 8000;
+  const len = rate * seconds;
+  const b = Buffer.alloc(44 + len);
+  b.write('RIFF', 0, 'ascii'); b.writeUInt32LE(36 + len, 4); b.write('WAVE', 8, 'ascii');
+  b.write('fmt ', 12, 'ascii'); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34);
+  b.write('data', 36, 'ascii'); b.writeUInt32LE(len, 40);
+  b.fill(128, 44);
+  return b;
+}
+
+test('12.1: a text box grows downward as words are typed and pasted, never spilling; past the slide, a quiet note', async (t) => {
+  if (!browser) { t.skip(why); return; }
+  const w = worker();
+  const s = layoutSlide('blank', () => 0.3);
+  s.id = 'sgrow00000001';
+  s.items = [
+    { id: 'iwords0000001', kind: 'text', x: 200, y: 300, w: 1200, h: 130, valign: 'top', font: 'Jost', size: 96, weight: 600, color: '#3a332a', lineHeight: 1.1, letterSpacing: 0, paragraphs: [{ align: 'left', runs: [{ text: 'Store opens' }] }] },
+  ];
+  const d = w.add('Grow', [s]);
+  const { page } = await desk(t, { w });
+  await openDeck(page, d.id);
+  const b = await boxOf(page, 'iwords0000001');
+  await page.mouse.dblclick(b.x + 40, b.y + 40);
+  await page.waitForSelector('#slides-editor .cs-item[data-item="iwords0000001"] .cs-text-body[contenteditable="true"]');
+  await page.keyboard.press('End');
+  const height = () => page.evaluate(() => parseFloat(document.querySelector('#slides-editor .cs-item[data-item="iwords0000001"]').style.height));
+  const wordsFit = () => page.evaluate(() => {
+    const box = document.querySelector('#slides-editor .cs-item[data-item="iwords0000001"]');
+    return box.querySelector('.cs-text-body').offsetHeight <= box.offsetHeight + 1;
+  });
+  assert.equal(await height(), 130);
+  // A second line: the box grows (downward: its top stays) to hold it.
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('at 7:15');
+  assert.ok(await height() > 200, `grew to ${await height()}`);
+  assert.ok(await wordsFit(), 'the words fit their box');
+  assert.equal(await page.evaluate(() => document.querySelector('#slides-editor .cs-item[data-item="iwords0000001"]').style.top), '300px');
+  assert.equal(await page.locator('.sl-insp .sl-past').isVisible(), false);
+  await shot(page, 'editor-grow-typed');
+  // A paste of many lines: it grows past the foot of the slide, and the inspector says so, quietly.
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.setData('text/plain', '\nBring your shares\nShop with kindness\nSay thank you\nHave fun\nSee you next week\nWednesday at 6:30\nGame time after');
+    document.querySelector('#slides-editor .cs-text-body[contenteditable="true"]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await page.waitForFunction(() => parseFloat(document.querySelector('#slides-editor .cs-item[data-item="iwords0000001"]').style.height) > 900);
+  assert.ok(await wordsFit(), 'the pasted words fit their box');
+  await page.waitForSelector('.sl-insp .sl-past:not([hidden])');
+  assert.equal(await page.locator('.sl-insp .sl-past').innerText(), 'These words go past the slide.');
+  await shot(page, 'editor-grow-past');
+  await page.keyboard.press('Escape');
+  await waitPuts(page, w, 1);
+  await page.waitForTimeout(700);
+  const saved = lastPut(w).deck.slides[0].items[0];
+  assert.ok(saved.h > 900 && saved.y === 300, `saved grown: ${saved.y} + ${saved.h}`);
+  // A smaller size in the inspector never shrinks it (it only grows); a bigger one grows it more.
+  await page.locator('.sl-insp input[aria-label="Size"]').fill('140');
+  await page.locator('.sl-insp input[aria-label="Size"]').press('Enter');
+  await page.waitForFunction((h0) => parseFloat(document.querySelector('#slides-editor .cs-item[data-item="iwords0000001"]').style.height) > h0, saved.h);
+  assert.ok(await wordsFit());
+});
+
+test('12.1: the storage bar reads in one unit ("0.5 MB of 1 GB used · 1 GB free")', async (t) => {
+  if (!browser) { t.skip(why); return; }
+  const w = worker();
+  w.bytes = 503 * 1024;
+  w.max = 1024 ** 3;
+  w.add('Store Night', [layoutSlide('title', () => 0.4)]);
+  const { page } = await desk(t, { w, viewport: { width: 1920, height: 1080 } });
+  await page.click('#place-slides');
+  await page.waitForSelector('.sl-storage');
+  const words = await page.locator('.sl-storage').innerText();
+  assert.match(words, /0\.5 MB of 1 GB used/);
+  assert.match(words, /1 GB free/);
+  assert.ok(!/1024 MB|KB of/.test(words), words);
+});
+
+test('12.1: Transition, Build and Sound in the editor: badges, the thumbnail note, the saved deck, and Preview', async (t) => {
+  if (!browser) { t.skip(why); return; }
+  const w = worker();
+  const s1 = layoutSlide('title', () => 0.2);
+  s1.id = 'smotion000001';
+  const s2 = layoutSlide('blank', () => 0.3);
+  s2.id = 'smotion000002';
+  s2.items = [
+    { id: 'ileft00000001', kind: 'shape', shape: 'rect', x: 200, y: 300, w: 400, h: 400, fill: '#344f3d' },
+    { id: 'iright0000001', kind: 'shape', shape: 'ellipse', x: 1200, y: 300, w: 400, h: 400, fill: '#b9a48e' },
+  ];
+  const d = w.add('Motion', [s1, s2]);
+  const { page } = await desk(t, { w });
+  await openDeck(page, d.id);
+  await page.locator('#slides-editor .sl-tl li[data-i="1"] .pick').click();
+  await page.waitForFunction(() => document.querySelector('#slides-editor .sl-stagebox .cs-stage').dataset.slide === 'smotion000002');
+  // The slide's Transition: Push.
+  await page.waitForSelector('.sl-insp button[aria-label="Push"]');
+  assert.match(await page.locator('.sl-insp').innerText(), /The standard: a 0\.4 s fade/);
+  await page.click('.sl-insp button[aria-label="Push"]');
+  await page.waitForFunction(() => document.querySelector('#slides-editor .sl-tl li[data-i="1"] .motion')?.textContent === 'Push');
+  // Builds: the square fades in first, the circle rises second; each wears its step.
+  const pick = async (id) => { const b = await boxOf(page, id); await page.mouse.click(b.x + b.w / 2, b.y + b.h / 2); await page.waitForSelector('.sl-insp select[aria-label="Build"]'); };
+  await pick('ileft00000001');
+  await page.selectOption('.sl-insp select[aria-label="Build"]', 'fade');
+  await pick('iright0000001');
+  await page.selectOption('.sl-insp select[aria-label="Build"]', 'rise');
+  await page.waitForFunction(() => document.querySelectorAll('#slides-editor .sl-buildno').length === 2);
+  assert.deepEqual(await page.locator('#slides-editor .sl-buildno').allInnerTexts(), ['1', '2']);
+  assert.match(await page.locator('.sl-insp').innerText(), /Comes in on Next: step 2 of 2/);
+  // A sound from the Insert menu: sent as an asset, a small speaker on the canvas only.
+  await page.keyboard.press('Escape');
+  await page.click('#slides-editor .sl-top button:has-text("Insert")');
+  const chooser = page.waitForEvent('filechooser');
+  await page.click('.sl-menu button:has-text("Sound")');
+  const wav = toneWav();
+  await (await chooser).setFiles({ name: 'welcome-music.wav', mimeType: 'audio/wav', buffer: wav });
+  await page.waitForSelector('#slides-editor .sl-stagebox .cs-audio svg.cs-speaker');
+  const up = w.uploads.at(-1);
+  assert.deepEqual({ type: up.type, bytes: up.bytes, name: up.name }, { type: 'audio/wav', bytes: wav.length, name: 'welcome-music.wav' });
+  // Its panel: keep playing into the next slides of the section (background music).
+  await page.waitForSelector('.sl-insp [aria-label="Keep playing into the next slides of this section"]');
+  await page.click('.sl-insp [aria-label="Keep playing into the next slides of this section"]');
+  await page.waitForFunction(() => document.querySelector('#slides-editor .sl-tl li[data-i="1"] .motion')?.textContent === 'Push · 2 builds · Sound');
+  await shot(page, 'editor-motion');
+  await waitPuts(page, w, 1);
+  await page.waitForTimeout(900);
+  const slide = lastPut(w).deck.slides[1];
+  assert.deepEqual(slide.transition, { kind: 'push', ms: 400 });
+  assert.deepEqual(slide.items.map((i) => [i.kind, i.build || null]), [['shape', { order: 1, effect: 'fade' }], ['shape', { order: 2, effect: 'rise' }], ['audio', null]]);
+  assert.deepEqual(slide.items[2], { id: slide.items[2].id, kind: 'audio', x: 1740, y: 60, w: 120, h: 120, asset: up.id, keep: true });
+  // Preview: the transition from slide 1, then each build, in the canvas; then it goes by itself.
+  await page.keyboard.press('Escape');
+  await page.click('#slides-editor .sl-top button:has-text("Preview")');
+  await page.waitForSelector('#slides-editor .sl-preview');
+  await page.waitForFunction(() => /^Push · 0\.4 s/.test(document.querySelector('#slides-editor .sl-pvcap').textContent));
+  await page.waitForFunction(() => document.querySelector('#slides-editor .sl-pvcap')?.textContent === 'Build 1 of 2', null, { timeout: 4000 });
+  const mid = await page.evaluate(() => [...document.querySelectorAll('#slides-editor .sl-preview .cs-item[data-build]')].map((b) => b.style.visibility || 'shown'));
+  assert.deepEqual(mid, ['shown', 'hidden']);
+  await shot(page, 'editor-preview');
+  await page.waitForFunction(() => document.querySelector('#slides-editor .sl-pvcap')?.textContent === 'Build 2 of 2', null, { timeout: 4000 });
+  await page.waitForSelector('#slides-editor .sl-preview', { state: 'detached', timeout: 6000 });
+  // Esc stops a preview at once.
+  await page.click('#slides-editor .sl-top button:has-text("Preview")');
+  await page.waitForSelector('#slides-editor .sl-preview');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#slides-editor .sl-preview', { state: 'detached', timeout: 1000 });
+});

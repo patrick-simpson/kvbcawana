@@ -4,14 +4,21 @@
 // fill, corners, see-through, border; a shape: fill, outline, corners; a video: YouTube or a
 // file, part of it, sound, loop, when it ends; Scripture: reference and version; a countdown;
 // the clock), with the position and size of anything, and Forward / Back / Delete.
+// 12.1 (motion and sound): the slide's Transition (none / fade / push / wipe and its length,
+// with Preview), an item's Build (appear / fade in / rise and its order), and a sound's own
+// panel (volume, loop, keep playing into the next slides of the section). A text box whose
+// words reach past the foot of the slide says so, quietly.
 //
 // It is drawn again only when what is selected changes (so a box being typed in keeps its
 // focus); otherwise update() puts the current values into the controls already there.
 
-import { CHURCH, LAYOUTS, STAGE_H, STAGE_W, SLIDE_COUNTDOWN_MAX_S, SLIDE_COUNTDOWN_MIN_S } from '../../shared/castSlides.js';
+import {
+  CHURCH, DEFAULT_TRANSITION, LAYOUTS, STAGE_H, STAGE_W, SLIDE_BUILD_ORDER_MAX, SLIDE_COUNTDOWN_MAX_S, SLIDE_COUNTDOWN_MIN_S,
+  SLIDE_TRANSITION_MAX_MS, SLIDE_TRANSITION_MIN_MS, buildCount, itemStep,
+} from '../../shared/castSlides.js';
 import { ESV_NOTICE, ESV_NOTICE_LIMIT } from '../../shared/classroomRemote.js';
 import { lookupPassage, versesInto } from './dialogs.js';
-import { clockWords, hasMark, itemWords, offsetsText, parseClock, sizeWords } from './logic.js';
+import { clockWords, hasMark, itemWords, nextBuildOrder, offsetsText, parseClock, pastTheSlide, secondsWords, sizeWords } from './logic.js';
 import { btn, colourWords, h, icon, numField, seg, select, slider, swatches, toggle } from './ui.js';
 
 const FONTS = ['Jost', 'Almarai', 'Segoe UI', 'Arial', 'Calibri', 'Cambria', 'Georgia', 'Times New Roman', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Bahnschrift', 'Impact', 'Comic Sans MS'];
@@ -19,8 +26,21 @@ const FONT_WORDS = { Jost: 'Jost (church headings)', Almarai: 'Almarai (church w
 const WEIGHTS = [[300, 'Light'], [400, 'Regular'], [500, 'Medium'], [600, 'Semibold'], [700, 'Bold'], [800, 'Extra bold'], [900, 'Black']];
 const KIND = {
   text: ['text', 'Text'], image: ['picture', 'Picture'], shape: ['shape', 'Shape'], video: ['video', 'Video'],
-  scripture: ['book', 'Scripture'], countdown: ['timer', 'Countdown'], clock: ['clock', 'Clock'],
+  scripture: ['book', 'Scripture'], countdown: ['timer', 'Countdown'], clock: ['clock', 'Clock'], audio: ['vol', 'Sound'],
 };
+const TRANSITIONS = [
+  { value: 'none', words: 'None' },
+  { value: 'fade', words: 'Fade' },
+  { value: 'push', words: 'Push' },
+  { value: 'wipe', words: 'Wipe' },
+];
+const TRANSITION_HOW = { fade: 'fades in over the slide before', push: 'slides in from the right, pushing the slide before out', wipe: 'is uncovered from left to right' };
+const BUILDS = [
+  { value: '', words: 'None: on the slide from the start' },
+  { value: 'appear', words: 'Appear: at once on Next' },
+  { value: 'fade', words: 'Fade in on Next' },
+  { value: 'rise', words: 'Rise: fades in rising a little' },
+];
 const SHAPES = { rect: 'Rectangle', ellipse: 'Circle', line: 'Line', arrow: 'Arrow' };
 
 /**
@@ -43,8 +63,8 @@ export function createInspector(root, ctx) {
     const s = ctx.slide();
     const items = ctx.selected();
     const ed = ctx.editing();
-    const flags = items.map((i) => [i.id, i.kind, i.shape, i.youtube ? 'y' : i.asset ? 'a' : '', i.border ? 'b' : '', i.muted ? 'm' : '', i.size && i.kind === 'scripture' ? 's' : '', i.version || ''].join(':')).join('|');
-    return `${s.id}|${flags}|${ed ? ed.id : ''}|${s.background.asset ? 'bg' : ''}|${ctx.liveSlide() === s.id ? 'live' : ''}`;
+    const flags = items.map((i) => [i.id, i.kind, i.shape, i.youtube ? 'y' : i.asset ? 'a' : '', i.border ? 'b' : '', i.muted ? 'm' : '', i.size && i.kind === 'scripture' ? 's' : '', i.version || '', i.build ? 'B' : ''].join(':')).join('|');
+    return `${s.id}|${flags}|${ed ? ed.id : ''}|${s.background.asset ? 'bg' : ''}|${ctx.liveSlide() === s.id ? 'live' : ''}|${s.transition ? s.transition.kind : ''}`;
   }
 
   function render() {
@@ -98,6 +118,7 @@ export function createInspector(root, ctx) {
         btn('Remove', { icon: 'trash', onclick: () => ctx.change((sl) => { delete sl.background.asset; delete sl.background.fit; }) })));
     } else bgSec.append(btn('Use a picture…', { icon: 'picture', onclick: () => ctx.pictureForBackground() }));
     out.push(bgSec);
+    out.push(transitionPanel());
     const lay = select([{ value: '', words: 'Choose a layout…' }, ...LAYOUTS.map((l) => ({ value: l.id, words: l.name }))], '', (v) => { if (v) ctx.changeLayout(v); }, { label: 'Layout' });
     out.push(sec('Layout', lay, h('p.sl-small', { text: 'Changing the layout keeps your words.' })));
     const hide = toggle(Boolean(s.hidden), (on) => ctx.change((sl) => { if (on) sl.hidden = true; else delete sl.hidden; }, { render: 'all' }), { label: 'Hide this slide' });
@@ -105,6 +126,54 @@ export function createInspector(root, ctx) {
     out.push(sec('', h('div.sl-setrow', {}, h('span', { text: 'Hide this slide' }), hide, h('small', { text: 'Skipped when presenting' }))));
     out.push(sec('', h('p.sl-small', { text: 'Click something on the slide to change it. Double-click words to type. Drag to move; the handles resize; arrows nudge (Shift: 10).' })));
     return out;
+  }
+
+  /** The slide's transition (12.1): how it comes up on the TV after another slide. */
+  function transitionPanel() {
+    const now0 = () => ctx.slide().transition || null;
+    const kind = seg(TRANSITIONS, (now0() || DEFAULT_TRANSITION).kind, (v) => ctx.change((sl) => {
+      sl.transition = { kind: v, ms: (sl.transition && sl.transition.ms) || DEFAULT_TRANSITION.ms };
+    }, { render: 'all' }), { wide: true, label: 'Transition' });
+    const length = slider((now0() || DEFAULT_TRANSITION).ms / 1000, { min: SLIDE_TRANSITION_MIN_MS / 1000, max: SLIDE_TRANSITION_MAX_MS / 1000, step: 0.05, unit: 's', label: 'Length' }, (n, done) => ctx.change((sl) => {
+      sl.transition = { kind: (sl.transition && sl.transition.kind) || DEFAULT_TRANSITION.kind, ms: Math.round(n * 1000) };
+    }, { key: done ? '' : 'trms', render: done ? 'all' : 'stage' }));
+    const words = h('p.sl-small');
+    const lengthRow = h('div', {}, lab('Length'), length);
+    bind(() => {
+      const t = now0();
+      kind.set((t || DEFAULT_TRANSITION).kind);
+      length.set((t || DEFAULT_TRANSITION).ms / 1000);
+      lengthRow.hidden = Boolean(t && t.kind === 'none');
+      words.textContent = !t ? `The standard: a ${secondsWords(DEFAULT_TRANSITION.ms)} fade from the slide before.`
+        : t.kind === 'none' ? 'No transition: the slide is simply there.' : `After another slide, this one ${TRANSITION_HOW[t.kind]} on the TV (${secondsWords(t.ms)}). Never with “reduce motion” on.`;
+    });
+    const standard = btn('Standard', { title: 'Back to the standard fade', onclick: () => ctx.change((sl) => { delete sl.transition; }, { render: 'all' }) });
+    bind(() => { standard.hidden = !now0(); });
+    return sec('Transition', kind, lengthRow, words, h('div.sl-r4', {}, btn('Preview', { icon: 'eye', title: 'Play this slide’s transition and builds here (P to stop: Esc)', onclick: () => ctx.preview() }), standard));
+  }
+
+  /** An item's build (12.1): hidden until Next on the TV reveals it, in its order. */
+  function buildPanel(it) {
+    const effect = select(BUILDS, it.build ? it.build.effect : '', (v) => ctx.setItems((x) => {
+      if (!v) delete x.build;
+      else x.build = { order: x.build ? x.build.order : nextBuildOrder(ctx.slide()), effect: v };
+    }, ''), { label: 'Build' });
+    bind(() => { const b = now(it).build; effect.set(b ? b.effect : ''); });
+    const parts = [effect];
+    if (it.build) {
+      const order = numField('', it.build.order, (n) => ctx.setItems((x) => { if (x.build) x.build = { ...x.build, order: Math.max(1, Math.min(SLIDE_BUILD_ORDER_MAX, Math.round(n))) }; }, ''), { min: 1, max: SLIDE_BUILD_ORDER_MAX, label: 'Order' });
+      bind(() => { const b = now(it).build; if (b) order.set(b.order); });
+      parts.push(h('div.sl-r2', { style: { gridTemplateColumns: 'auto minmax(0,1fr)', alignItems: 'center' } }, h('span.sl-small', { text: 'Order' }), order));
+    }
+    const words = h('p.sl-small');
+    bind(() => {
+      const x = now(it);
+      const n = buildCount(ctx.slide());
+      const step = itemStep(ctx.slide(), x);
+      words.textContent = step ? `Comes in on Next: step ${step} of ${n}. Things with the same order come in together.` : 'On the slide as soon as it comes up.';
+    });
+    parts.push(words);
+    return sec('Build', ...parts);
   }
 
   /* ── Several selected ── */
@@ -136,6 +205,8 @@ export function createInspector(root, ctx) {
     if (it.kind === 'scripture') out.push(...scripturePanel(it));
     if (it.kind === 'countdown') out.push(...countdownPanel(it));
     if (it.kind === 'clock') out.push(...facePanel(it));
+    if (it.kind === 'audio') { out.push(...soundPanel(it)); return out; }
+    out.push(buildPanel(it));
     out.push(positionPanel(it));
     return out;
   }
@@ -148,6 +219,7 @@ export function createInspector(root, ctx) {
     if (it.kind === 'video') { if (it.youtube) return 'YouTube'; const i = ctx.api.infoOf(it.asset); return i && i.name ? i.name : 'A video file'; }
     if (it.kind === 'scripture') return `${it.label} · live on the TV`;
     if (it.kind === 'countdown') return `${clockWords(it.seconds)} · counts down on the TV`;
+    if (it.kind === 'audio') { const i = ctx.api.infoOf(it.asset); return i && i.name ? i.name : 'A sound file'; }
     return 'The time of day on the TV';
   }
 
@@ -189,11 +261,34 @@ export function createInspector(root, ctx) {
     bind(() => lh.set(now(it).lineHeight));
     const ls = slider(it.letterSpacing, { min: -20, max: 100, step: 1, unit: '%', scale: 100, label: 'Letter spacing' }, (n, done) => ctx.setItems((x) => { x.letterSpacing = Math.round(n * 1000) / 1000; }, done ? '' : 'ls'));
     bind(() => ls.set(now(it).letterSpacing));
+    // 12.1: words that reach past the foot of the slide say so, quietly (the box grows as words are typed).
+    const past = h('p.sl-note.sl-past', { role: 'status', text: 'These words go past the slide.' });
+    bind(() => { past.hidden = !pastTheSlide(now(it)); });
     return [
-      sec('Font', font, sizeRow, h('div.sl-rowsb', {}, marks, caps)),
+      sec('Font', past, font, sizeRow, h('div.sl-rowsb', {}, marks, caps)),
       sec('Colour', colour, cwords),
       sec('Alignment', h('div.sl-rowsb', {}, al, va)),
       sec('Spacing', lab('Line spacing'), lh, lab('Letter spacing'), ls),
+    ];
+  }
+
+  /** A sound (12.1): never seen on the TV; plays as the slide comes up. */
+  function soundPanel(it) {
+    const info = ctx.api.infoOf(it.asset);
+    const card = h('div.sl-media', {}, h('div.sl-thumb', {}, icon('vol')), h('div', {},
+      h('b', { text: (info && info.name) || 'Sound file' }),
+      h('span.sl-small', { text: info ? `${sizeWords(info.bytes)} · stored with the slides` : 'stored with the slides' })));
+    const vol = slider(it.volume ?? 100, { min: 0, max: 100, step: 1, unit: '%', label: 'Volume' }, (n, done) => ctx.setItems((x) => { const v = Math.round(n); if (v >= 100) delete x.volume; else x.volume = v; }, done ? '' : 'vol'));
+    const loop = toggle(Boolean(it.loop), (on) => ctx.setItems((x) => { if (on) x.loop = true; else delete x.loop; }, ''), { label: 'Loop' });
+    const keep = toggle(Boolean(it.keep), (on) => ctx.setItems((x) => { if (on) x.keep = true; else delete x.keep; }, ''), { label: 'Keep playing into the next slides of this section' });
+    bind(() => { const x = now(it); vol.set(x.volume ?? 100); loop.set(Boolean(x.loop)); keep.set(Boolean(x.keep)); });
+    return [
+      sec('', card, btn('Replace sound…', { icon: 'swap', onclick: () => ctx.replaceSound(now(it)) })),
+      sec('When it plays',
+        h('div.sl-sl', {}, icon('vol', 16), vol),
+        h('div.sl-setrow', {}, h('span', { text: 'Loop' }), loop, h('small', { text: 'Start again at the end' })),
+        h('div.sl-setrow', {}, h('span', { text: 'Keep playing' }), keep, h('small', { text: 'Into the next slides of this section (background music)' })),
+        h('p.sl-small', { text: 'Starts when the slide comes up on the TV. Black, Take it down or another section stops it. Never seen on the TV: the speaker shows only here.' })),
     ];
   }
 

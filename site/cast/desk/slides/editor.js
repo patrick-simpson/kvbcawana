@@ -12,10 +12,18 @@
 // last change, and on leaving). What is on the canvas is always the renderer's own drawing of
 // the deck, except during a drag (boxes moved directly, committed on release) and while typing
 // in a text box (the browser's editing box, read back as paragraphs of runs: never HTML).
+//
+// 12.1 (motion and sound): a text box grows downward as words are typed or pasted (and as its
+// look changes in the inspector), so words never spill over what is below; Insert > Sound…
+// puts a sound on the slide (an asset, drawn here as a small speaker, never on the TV); each
+// built item wears its step number on the canvas, each slide's thumbnail a small note of its
+// transition, builds and sound; and Preview plays the slide's transition and builds in the
+// canvas with THE motion module the TV uses (slides/motion.js).
 
-import { CHURCH, LAYOUTS, STAGE_H, STAGE_W, deckTooBig, layoutSlide, sanitizeDeck, sanitizeSlide, SLIDES_MAX } from '../../shared/castSlides.js';
+import { CHURCH, LAYOUTS, STAGE_H, STAGE_W, buildCount, deckTooBig, itemStep, layoutSlide, sanitizeDeck, sanitizeSlide, slideTransition, SLIDES_MAX } from '../../shared/castSlides.js';
 import { fitStage, renderSlide, settleSlide, updateLive } from '../../slides/render.js';
-import { IMAGE_MAX, IMAGE_TYPES, VIDEO_MAX, VIDEO_TYPES, uploadWords } from './api.js';
+import { applyBuild, playTransition, reducedMotion } from '../../slides/motion.js';
+import { AUDIO_ACCEPT, AUDIO_MAX, IMAGE_MAX, IMAGE_TYPES, VIDEO_MAX, VIDEO_TYPES, uploadWords } from './api.js';
 import { pickVideo, scriptureDialog, cropDialog } from './dialogs.js';
 import { thumbBox, drawThumb } from './draw.js';
 import { createInspector } from './inspector.js';
@@ -64,6 +72,8 @@ export function openEditor(o) {
   let liveNow = null;
   let hover = '';
   let closed = false;
+  /** The Preview playing in the canvas (12.1). @type {{ layer: HTMLElement, cancelled: boolean } | null} */
+  let previewing = null;
   const history = L.createHistory();
 
   const slide = () => deck.slides[cur];
@@ -88,6 +98,7 @@ export function openEditor(o) {
   insertB.append(icon('chev', 16));
   insertB.setAttribute('aria-haspopup', 'menu');
   const tvchip = h('div.sl-tvchip', { hidden: true });
+  const previewB = btn('Preview', { icon: 'eye', cls: 'bare', title: 'Preview: play this slide’s transition and builds here (Esc stops it)', onclick: () => previewSlide() });
   const presentB = btn('Present', { icon: 'play', cls: 'primary', title: 'Present: the slideshow goes into the plan and up on the TV', onclick: () => doPresent() });
   const presentMore = btn('', { icon: 'chev', cls: 'primary', label: 'More ways to present', title: 'More ways to present', onclick: () => presentMenu() });
   top.append(
@@ -102,6 +113,8 @@ export function openEditor(o) {
     btn('Scripture', { icon: 'book', cls: 'bare ql', title: 'A Bible passage, live on the TV', onclick: () => insertScripture() }),
     h('span.sl-vsep'),
     undoB, redoB,
+    h('span.sl-vsep'),
+    previewB,
     h('span.grow'),
     tvchip,
     h('div.sl-split', {}, presentB, presentMore));
@@ -147,6 +160,7 @@ export function openEditor(o) {
     change, setItems, textMark, textLook, lineUp, restack, removeSelected,
     changeLayout, keepShape, liveSlide: () => (liveNow && liveNow.deck === deck.id ? liveNow.slide : ''),
     pictureForBackground, replacePicture, crop: (it) => cropItem(it), replaceVideo: (it) => insertVideo(it),
+    replaceSound: (it) => insertSound(it), preview: () => previewSlide(),
     refreshScripture: (it, out) => setItems((x) => { if (x.id === it.id) Object.assign(x, out); }, ''),
     toast,
   });
@@ -159,6 +173,7 @@ export function openEditor(o) {
    * is redrawn (`render`: 'all' | 'stage' | 'rail' | 'top' | 'none').
    */
   function change(fn, { key = '', render = 'stage', whole = false } = {}) {
+    stopPreview();
     fn(slide(), deck);
     if (whole) {
       const r = rev;
@@ -174,10 +189,51 @@ export function openEditor(o) {
     redraw(render);
   }
 
-  /** Apply `fn(item)` to each selected item. */
+  /** Apply `fn(item)` to each selected item (a text box whose words now need more room grows). */
   function setItems(fn, key = 'insp') {
     const want = new Set(sel);
-    change((s) => { for (const it of s.items) if (want.has(it.id)) fn(it); }, { key: key ? `${key}:${sel.join()}` : '', render: 'stage' });
+    change((s) => {
+      for (const it of s.items) {
+        if (!want.has(it.id)) continue;
+        const before = it.kind === 'text' ? textShape(it) : '';
+        fn(it);
+        if (it.kind === 'text' && textShape(it) !== before) it.h = L.grownHeight(it, neededHeight(it));
+      }
+    }, { key: key ? `${key}:${sel.join()}` : '', render: 'stage' });
+  }
+
+  /* ── A text box grows as its words need (12.1, like PowerPoint) ── */
+
+  /** What decides a text box's height: its words, their look and its width. */
+  const textShape = (it) => JSON.stringify([it.paragraphs, it.size, it.font, it.weight, it.lineHeight, it.letterSpacing, it.caps, it.w]);
+  let measurer = null;
+  /** The height (stage px) a text item's words take at its width, drawn out of sight by THE renderer. */
+  function neededHeight(it) {
+    if (!measurer) {
+      measurer = h('div.sl-measure', { 'aria-hidden': 'true' });
+      Object.assign(measurer.style, { position: 'fixed', left: '-30000px', top: '0', width: `${STAGE_W}px`, height: `${STAGE_H}px`, visibility: 'hidden', pointerEvents: 'none' });
+      root.append(measurer);
+    }
+    const st = renderSlide({ id: slide().id, background: {}, items: [{ ...it, x: 0, y: 0, rotate: 0 }] }, { mode: 'thumb', autoFit: false });
+    measurer.replaceChildren(st);
+    const words = st.querySelector('.cs-text-body');
+    const n = words ? words.offsetHeight : 0;
+    measurer.replaceChildren();
+    return n;
+  }
+  /** The box being typed in, grown to its words (the words box as drawn is the measure). */
+  function growEditing() {
+    if (!editing) return;
+    const id = editing.id;
+    const it = itemById(id);
+    if (!it) return;
+    const want = L.grownHeight(it, editing.body.offsetHeight);
+    if (want === it.h) return;
+    change((s) => { const x = s.items.find((y) => y.id === id); if (x) x.h = want; }, { key: `type:${id}`, render: 'none' });
+    const box = boxEl(id);
+    if (box) box.style.height = `${want}px`;
+    drawOverlay();
+    inspector.update();
   }
 
   function redraw(what) {
@@ -366,7 +422,7 @@ export function openEditor(o) {
   /** The kind badge a thumbnail wears (a video, Scripture, a countdown or the clock on it). */
   function kindOf(s) {
     const k = s.items.map((i) => i.kind);
-    return k.includes('video') ? 'video' : k.includes('scripture') ? 'book' : k.includes('countdown') ? 'timer' : k.includes('clock') ? 'clock' : '';
+    return k.includes('video') ? 'video' : k.includes('scripture') ? 'book' : k.includes('countdown') ? 'timer' : k.includes('clock') ? 'clock' : k.includes('audio') ? 'vol' : '';
   }
 
   const thumbs = new Map(); // slide id -> its .sl-thumb box
@@ -377,8 +433,7 @@ export function openEditor(o) {
     const items = deck.slides.map((s, i) => {
       const box = thumbBox(s, api.assetUrl);
       thumbs.set(s.id, box);
-      const k = kindOf(s);
-      if (k) box.append(h('span.kind', {}, icon(k, 12)));
+      thumbMarks(box, s);
       if (liveNow && liveNow.deck === deck.id && liveNow.slide === s.id) box.append(h('span.dot', { title: 'On the TV now' }));
       const pick = h('button.pick', { type: 'button', role: 'option', 'aria-selected': String(i === cur), 'aria-label': `Slide ${i + 1}${s.hidden ? ', hidden' : ''}`, tabindex: i === cur ? '0' : '-1' });
       const li = h('li.sl-ti', { dataset: { i: String(i), hidden: String(Boolean(s.hidden)) }, 'aria-current': String(i === cur) },
@@ -394,14 +449,22 @@ export function openEditor(o) {
     if (curEl) curEl.scrollIntoView({ block: 'nearest' });
   }
 
+  /** A thumbnail's marks: the kind badge, and its transition, builds and sound plainly (12.1). */
+  function thumbMarks(box, s) {
+    for (const old of box.querySelectorAll(':scope > .kind, :scope > .motion')) old.remove();
+    const k = kindOf(s);
+    if (k) box.append(h('span.kind', {}, icon(k, 12)));
+    const motion = L.motionWords(s, buildCount);
+    if (motion) box.append(h('span.motion', { text: motion }));
+  }
+
   let thumbTimer = 0;
   function thumbSoon() {
     clearTimeout(thumbTimer);
     thumbTimer = setTimeout(() => {
       const s = slide();
       const box = s && thumbs.get(s.id);
-      if (box) drawThumb(box, s, api.assetUrl);
-      else drawRail();
+      if (box) { drawThumb(box, s, api.assetUrl); thumbMarks(box, s); } else drawRail();
     }, 120);
   }
 
@@ -520,6 +583,15 @@ export function openEditor(o) {
         parts.push(h('div.sl-band', { style: { left: px(b.x), top: px(b.y), width: px(b.w), height: px(b.h) } }));
       }
     }
+    // Each built item wears its step (12.1): the Next that brings it in on the TV.
+    if (!gesture) {
+      for (const it of s.items) {
+        const step = itemStep(s, it);
+        if (!step) continue;
+        const a = L.aabb(boxOf(it));
+        parts.push(h('span.sl-buildno', { text: String(step), title: `Build ${step}: comes in on Next (${it.build.effect === 'appear' ? 'appears' : it.build.effect === 'rise' ? 'rises' : 'fades in'})`, style: { left: `${Math.max(0, a.x * scale) - 4}px`, top: `${Math.max(0, a.y * scale) - 4}px` } }));
+      }
+    }
     if (liveNow && liveNow.deck === deck.id && liveNow.slide === (s && s.id)) parts.push(h('div.sl-livechip', { text: 'On the TV now · changes show there once saved' }));
     ov.replaceChildren(...parts);
   }
@@ -536,6 +608,7 @@ export function openEditor(o) {
   /* ── The slides rail ── */
 
   function go(i, { keepSel = false } = {}) {
+    stopPreview();
     if (editing) finishEditing();
     if (i < 0 || i >= deck.slides.length) return;
     if (i !== cur) { cur = i; if (!keepSel) sel = []; }
@@ -932,6 +1005,7 @@ export function openEditor(o) {
     else if (it.kind === 'image') cropItem(it);
     else if (it.kind === 'video') insertVideo(it);
     else if (it.kind === 'scripture') inspector.focus('ref');
+    else if (it.kind === 'audio') insertSound(it);
   });
 
   vp.addEventListener('contextmenu', (e) => {
@@ -1038,6 +1112,7 @@ export function openEditor(o) {
     const { paragraphs } = readBack();
     const id = editing.id;
     change((s) => { const it = s.items.find((x) => x.id === id); if (it) it.paragraphs = paragraphs; }, { key: `type:${id}`, render: 'none' });
+    growEditing();
     inspector.update();
   }
 
@@ -1092,6 +1167,7 @@ export function openEditor(o) {
       const { a, f } = range;
       change((s) => { const it = s.items.find((x) => x.id === id); if (it) it.paragraphs = next; }, { key: '', render: 'none' });
       redrawEditing(a, f);
+      growEditing();
       inspector.update();
       return;
     }
@@ -1109,6 +1185,7 @@ export function openEditor(o) {
       const next = L.setLook(range.paragraphs, Math.min(range.a, range.f), Math.max(range.a, range.f), key, value);
       change((s) => { const it = s.items.find((x) => x.id === id); if (it) it.paragraphs = next; }, { key: `look:${id}:${key}`, render: 'none' });
       redrawEditing(range.a, range.f);
+      growEditing();
       return;
     }
     if (editing) stopEditing(true);
@@ -1201,15 +1278,25 @@ export function openEditor(o) {
     });
   }
 
-  /** Send a picture or video as an asset with a progress toast. The asset id, or '' (said why). */
+  /** Send a picture, video or sound as an asset with a progress toast. The asset id, or '' (said why). */
   async function send(file, what) {
+    if (what === 'sound') {
+      const type = L.audioTypeOf(file);
+      if (!type) { toast('That is not a sound this can play (MP3, M4A, WAV or OGG).', { tone: 'bad' }); return ''; }
+      if (file.size > AUDIO_MAX) { toast('That sound is too big: up to 50 MB.', { tone: 'bad' }); return ''; }
+      return upload(file, what, type);
+    }
     const types = what === 'video' ? VIDEO_TYPES : IMAGE_TYPES;
     const max = what === 'video' ? VIDEO_MAX : IMAGE_MAX;
     if (!types.includes(file.type)) { toast(what === 'video' ? 'That is not a video this can play (MP4, WebM or MOV).' : 'That is not a picture this can show (JPEG, PNG, WebP or GIF).', { tone: 'bad' }); return ''; }
     if (file.size > max) { toast(what === 'video' ? 'That video is too big: up to 200 MB.' : 'That picture is too big: up to 15 MB.', { tone: 'bad' }); return ''; }
+    return upload(file, what, file.type);
+  }
+
+  async function upload(file, what, type) {
     const ctl = new AbortController();
     const t = toast(`Adding the ${what}…`, { progress: 0, action: { words: 'Cancel', run: () => ctl.abort() }, ms: 0 });
-    const r = await api.upload(file, { name: file.name, type: file.type, signal: ctl.signal, onProgress: (f) => t.set(f, `Adding the ${what}… ${Math.round(f * 100)}%`) });
+    const r = await api.upload(file, { name: file.name, type, signal: ctl.signal, onProgress: (f) => t.set(f, `Adding the ${what}… ${Math.round(f * 100)}%`) });
     t.close();
     if (!r.ok) { const w = uploadWords(r, what); if (w) toast(w, { tone: 'bad' }); return ''; }
     return r.id;
@@ -1303,6 +1390,91 @@ export function openEditor(o) {
     addItems([{ id: ids.item(), kind: 'scripture', ...centreBox(1600, 860), ref: out.ref, version: out.version, label: out.label, pages: out.pages }]);
   }
 
+  /** A sound on the slide (12.1), or a new file for one: a small speaker at the top right, here only. */
+  async function insertSound(existing) {
+    const f = await chooseFile(AUDIO_ACCEPT);
+    if (!f) return;
+    const id = await send(f, 'sound');
+    if (!id || closed) return;
+    if (existing) {
+      change((s) => { const x = s.items.find((i) => i.id === existing.id); if (x) x.asset = id; });
+      return;
+    }
+    const taken = slide().items.filter((i) => i.kind === 'audio').length;
+    addItems([{ id: ids.item(), kind: 'audio', x: STAGE_W - 180 - taken * 140, y: 60, w: 120, h: 120, asset: id }]);
+  }
+
+  /* ── Preview (12.1): the slide's transition and builds, played in the canvas ── */
+
+  const BUILD_GAP_MS = 1100;
+
+  function stopPreview() {
+    if (!previewing) return;
+    previewing.cancelled = true;
+    previewing.layer.remove();
+    previewing = null;
+    previewB.setAttribute('aria-pressed', 'false');
+  }
+
+  /**
+   * Play the slide as the TV will: from the slide before it (whole; black when it is the first)
+   * its transition, then each build step about a second apart, then it stays a moment. Click,
+   * Esc or Preview again stops it. With "reduce motion" on it steps without moving, as the TV.
+   */
+  async function previewSlide() {
+    if (previewing) { stopPreview(); return; }
+    if (editing) finishEditing();
+    const s = slide();
+    const before = deck.slides.slice(0, cur).reverse().find((x) => !x.hidden) || null;
+    const sw = STAGE_W * scale;
+    const sh = STAGE_H * scale;
+    const layer = h('div.sl-preview', { role: 'status', 'aria-live': 'polite', title: 'Click to stop the preview' });
+    const cap = h('div.sl-pvcap');
+    const run = { layer, cancelled: false };
+    previewing = run;
+    previewB.setAttribute('aria-pressed', 'true');
+    const host = (sl, build) => {
+      const box = h('div.sl-pvhost');
+      if (sl) {
+        const st = renderSlide(sl, { mode: 'thumb', assetUrl: api.assetUrl, ...(build === undefined ? {} : { build }) });
+        box.append(st);
+        fitStage(st, { width: sw, height: sh });
+      }
+      return box;
+    };
+    const oldHost = host(before);
+    const newHost = host(s, 0);
+    newHost.style.visibility = 'hidden';
+    layer.append(oldHost, newHost, cap);
+    layer.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); stopPreview(); });
+    stagebox.append(layer);
+    const say = (words) => { cap.textContent = words; };
+    const t = slideTransition(s);
+    const reduced = reducedMotion();
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    const stage0 = newHost.querySelector('.cs-stage');
+    if (stage0) await settleSlide(stage0);
+    if (run.cancelled) return;
+    say(t.kind === 'none' ? 'No transition' : `${{ fade: 'Fade', push: 'Push', wipe: 'Wipe' }[t.kind]} · ${L.secondsWords(t.ms)}${before ? '' : ' (from black: this is the first slide)'}${reduced ? ' · reduce motion is on: no movement' : ''}`);
+    await pause(250);
+    if (run.cancelled) return;
+    newHost.style.visibility = '';
+    await playTransition(oldHost, newHost, t, { reduced });
+    oldHost.remove();
+    const steps = buildCount(s);
+    for (let n = 1; n <= steps; n += 1) {
+      await pause(BUILD_GAP_MS);
+      if (run.cancelled || !stage0) return;
+      say(`Build ${n} of ${steps}`);
+      applyBuild(stage0, n, { animate: true, reduced });
+    }
+    await pause(steps ? 1400 : 900);
+    if (run.cancelled) return;
+    say(steps ? 'Done: every build is in' : 'Done');
+    await pause(700);
+    if (!run.cancelled) stopPreview();
+  }
+
   function selectAll() {
     if (editing) return;
     sel = slide().items.map((i) => i.id);
@@ -1377,6 +1549,7 @@ export function openEditor(o) {
       { words: 'Picture…', icon: 'picture', kbd: 'P', run: () => insertPicture() },
       { words: 'Shape', icon: 'shape', sub: (b) => shapeMenu(b), hover: (b) => shapeMenu(b) },
       { words: 'Video…', icon: 'video', end: 'YouTube or a file', run: () => insertVideo() },
+      { words: 'Sound…', icon: 'vol', end: 'MP3, M4A, WAV, OGG', run: () => insertSound() },
       { label: 'Live on the TV' },
       { words: 'Scripture…', icon: 'book', run: () => insertScripture() },
       { words: 'Countdown', icon: 'timer', run: () => insertCountdown() },
@@ -1433,6 +1606,8 @@ export function openEditor(o) {
     }
     const inRail = t && t.closest && t.closest('.sl-tl');
     const done = () => { e.preventDefault(); e.stopPropagation(); };
+    // A preview playing: Esc (or any key) stops it first.
+    if (previewing) { done(); stopPreview(); return; }
     if (mod && k === 'z') { done(); if (e.shiftKey) redo(); else undo(); return; }
     if (mod && k === 'y') { done(); redo(); return; }
     if (mod && k === 's') { done(); save(); return; }
@@ -1580,6 +1755,7 @@ export function openEditor(o) {
   function close() {
     if (closed) return;
     closed = true;
+    stopPreview();
     clearTimeout(saveTimer);
     clearTimeout(liveTimer);
     clearTimeout(thumbTimer);

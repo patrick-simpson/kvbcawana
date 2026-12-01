@@ -293,3 +293,48 @@ test('colours read from the browser’s forms', () => {
   assert.equal(L.hexColor('rgba(0, 0, 0, 0)'), '');
   assert.equal(L.hexColor('red'), '');
 });
+
+/* ── 12.1 ── */
+
+test('12.1: sizes never read "1024 MB"; the storage bar is in the cap\'s own unit', () => {
+  assert.equal(L.sizeWords(1024 ** 3 - 503 * 1024), '1 GB');
+  assert.equal(L.sizeWords(1024 * 1024 - 100), '1 MB');
+  assert.equal(L.sizeWords(503 * 1024), '503 KB');
+  assert.deepEqual(L.storageWords(503 * 1024, 1024 ** 3), { used: '0.5 MB', max: '1 GB', free: '1 GB' });
+  assert.deepEqual(L.storageWords(0, 1024 ** 3), { used: '0 MB', max: '1 GB', free: '1 GB' });
+  assert.deepEqual(L.storageWords(2000, 1024 ** 3).used, '0.1 MB');
+  assert.deepEqual(L.storageWords(418 * 1024 * 1024, 1024 ** 3), { used: '418 MB', max: '1 GB', free: '606 MB' });
+  assert.deepEqual(L.storageWords(1024 ** 3, 1024 ** 3), { used: '1 GB', max: '1 GB', free: '0 bytes' });
+});
+
+test('12.1: a sound file\'s type, from its type or its name', () => {
+  assert.equal(L.audioTypeOf({ type: 'audio/mpeg', name: 'a.mp3' }), 'audio/mpeg');
+  assert.equal(L.audioTypeOf({ type: 'audio/x-m4a', name: 'song.m4a' }), 'audio/mp4');
+  assert.equal(L.audioTypeOf({ type: 'audio/x-wav', name: 'x' }), 'audio/wav');
+  assert.equal(L.audioTypeOf({ type: '', name: 'Welcome Music.OGG' }), 'audio/ogg');
+  assert.equal(L.audioTypeOf({ type: '', name: 'tone.wav' }), 'audio/wav');
+  assert.equal(L.audioTypeOf({ type: 'audio/flac', name: 'x.flac' }), '');
+  assert.equal(L.audioTypeOf({ type: 'image/png', name: 'x.png' }), '');
+});
+
+test('12.1: a thumbnail\'s note of its motion and sound; the next build order; a text box only grows', () => {
+  const count = (s) => new Set(s.items.filter((i) => i.build).map((i) => i.build.order)).size;
+  const slide = (extra, items = []) => ({ id: 's1', background: {}, items, ...extra });
+  assert.equal(L.motionWords(slide({}), count), '');
+  assert.equal(L.motionWords(slide({ transition: { kind: 'push', ms: 600 } }), count), 'Push');
+  assert.equal(L.motionWords(slide({ transition: { kind: 'none', ms: 400 } }), count), 'No transition');
+  const built = [{ kind: 'shape', build: { order: 1, effect: 'fade' } }, { kind: 'shape', build: { order: 1, effect: 'rise' } }, { kind: 'text', build: { order: 4, effect: 'appear' } }, { kind: 'audio' }];
+  assert.equal(L.motionWords(slide({ transition: { kind: 'fade', ms: 400 } }, built), count), 'Fade · 2 builds · Sound');
+  assert.equal(L.motionWords(slide({}, built.slice(2, 3)), count), '1 build');
+  assert.equal(L.nextBuildOrder(slide({}, built)), 5);
+  assert.equal(L.nextBuildOrder(slide({}, [])), 1);
+  assert.equal(L.nextBuildOrder(slide({}, [{ build: { order: 60 } }])), 60);
+  assert.equal(L.secondsWords(400), '0.4 s');
+  assert.equal(L.secondsWords(1250), '1.25 s');
+  assert.equal(L.grownHeight({ h: 200 }, 180), 200, 'never shrinks');
+  assert.equal(L.grownHeight({ h: 200 }, 200), 200);
+  assert.equal(L.grownHeight({ h: 200 }, 200.3), 201, 'rounded up: never a hair short');
+  assert.equal(L.grownHeight({ h: 200 }, 333.2), 334);
+  assert.equal(L.pastTheSlide({ y: 900, h: 180 }), false);
+  assert.equal(L.pastTheSlide({ y: 900, h: 181 }), true);
+});

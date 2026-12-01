@@ -134,9 +134,9 @@ export function uploadWords(r, what = 'picture') {
   const why = r && r.reason;
   if (!r || r.status === 0 || why === 'network') return `The ${what} did not send (the internet?). Try again.`;
   if (why === 'cancelled') return '';
-  if (why === 'too-big' || (r.status === 413 && why !== 'storage-full')) return what === 'video' ? 'That video is too big: up to 200 MB.' : 'That picture is too big: up to 15 MB.';
+  if (why === 'too-big' || (r.status === 413 && why !== 'storage-full')) return what === 'video' ? 'That video is too big: up to 200 MB.' : what === 'sound' ? 'That sound is too big: up to 50 MB.' : 'That picture is too big: up to 15 MB.';
   if (why === 'storage-full' || why === 'full') return 'Slides storage is full. Delete a slideshow you no longer need, then try again.';
-  if (why === 'type') return what === 'video' ? 'That is not a video this can play (MP4, WebM or MOV).' : 'That is not a picture this can show (JPEG, PNG, WebP or GIF).';
+  if (why === 'type') return what === 'video' ? 'That is not a video this can play (MP4, WebM or MOV).' : what === 'sound' ? 'That is not a sound this can play (MP3, M4A, WAV or OGG).' : 'That is not a picture this can show (JPEG, PNG, WebP or GIF).';
   if (r.status === 429) return 'Too many uploads just now. Wait a minute, then try again.';
   return `The ${what} could not be added. Try again.`;
 }
@@ -146,3 +146,6 @@ export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'
 export const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime'];
 export const IMAGE_MAX = 15 * 1000 * 1000;
 export const VIDEO_MAX = 200 * 1000 * 1000;
+/** Sounds (12.1): MP3, M4A, WAV, OGG up to 50 MB (the file picker's list; logic.js audioTypeOf names each). */
+export const AUDIO_ACCEPT = 'audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/x-wav,audio/ogg,.mp3,.m4a,.wav,.ogg';
+export const AUDIO_MAX = 50 * 1024 * 1024;

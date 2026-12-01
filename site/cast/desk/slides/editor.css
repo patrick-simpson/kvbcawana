@@ -373,3 +373,20 @@ html.mica .sl-ed { background: var(--base); }
   .sl-tog i, .sl-pbar, .sl-storage .bar { border: 1px solid CanvasText; }
   .sl-pbar i, .sl-storage .bar i, .sl-tog[aria-checked="true"] i { background: Highlight; forced-color-adjust: none; }
 }
+
+/* ── Motion and sound (12.1) ── */
+/* A built item's step, at its top-left corner: the Next that brings it in on the TV. */
+.sl-buildno { position: absolute; z-index: 5; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font: 600 12px/1 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; box-shadow: 0 0 0 1.5px #fff; pointer-events: none; }
+/* A thumbnail's note of its transition, builds and sound ("Push · 2 builds"). */
+.sl-ti .motion { position: absolute; left: 4px; bottom: 4px; z-index: 3; max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; border-radius: 3px; background: rgba(0, 0, 0, .66); color: #fff; font-size: 11px; line-height: 16px; pointer-events: none; }
+/* A sound's speaker can be moved like anything else (never drawn on the TV). */
+.sl-stagebox .cs-audio .cs-speaker { position: absolute; left: 0; top: 0; }
+/* Preview: the slide played over the canvas, black around it like the TV; a click stops it. */
+.sl-preview { position: absolute; inset: 0; z-index: 6; overflow: hidden; background: #000; cursor: pointer; }
+.sl-pvhost { position: absolute; inset: 0; overflow: hidden; background: #000; }
+.sl-pvhost > .cs-stage { pointer-events: none; }
+.sl-pvcap { position: absolute; left: 10px; bottom: 10px; z-index: 2; padding: 2px 8px; border-radius: 4px; background: rgba(0, 0, 0, .66); color: #fff; font-size: 12px; line-height: 18px; pointer-events: none; }
+.sl-pvcap:empty { display: none; }
+/* "These words go past the slide": quiet, a note and not an error. */
+.sl-past { margin: 0 0 8px; padding: 6px 8px; border-radius: 4px; background: color-mix(in srgb, var(--text) 6%, transparent); font-size: 12px; }
+.sl-past[hidden] { display: none; }

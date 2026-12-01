@@ -427,7 +427,7 @@ export function itemName(item) {
     if (!w) return 'the text';
     return `“${w.length > 18 ? `${w.slice(0, 17).trimEnd()}…` : w}”`;
   }
-  return { image: 'the picture', shape: item.shape === 'line' || item.shape === 'arrow' ? `the ${item.shape}` : 'the shape', video: 'the video', scripture: 'the verse', countdown: 'the countdown', clock: 'the clock' }[item.kind] || 'the item';
+  return { image: 'the picture', shape: item.shape === 'line' || item.shape === 'arrow' ? `the ${item.shape}` : 'the shape', video: 'the video', scripture: 'the verse', countdown: 'the countdown', clock: 'the clock', audio: 'the sound' }[item.kind] || 'the item';
 }
 
 /** "14 slides · 1 hidden", "1 slide". */
@@ -463,13 +463,88 @@ export function editedWords(iso, now = Date.now()) {
   return `Edited ${MONTHS[d.getMonth()]} ${d.getDate()}${d.getFullYear() === n.getFullYear() ? '' : `, ${d.getFullYear()}`}`;
 }
 
-/** A size in plain words: "340 KB", "1.8 MB", "418 MB", "1 GB". */
+/** A size in plain words: "340 KB", "1.8 MB", "418 MB", "1 GB" (never "1024 MB" or "1024 KB"). */
 export function sizeWords(bytes) {
   const b = Math.max(0, Number(bytes) || 0);
-  if (b >= 1024 ** 3) return `${Math.round((b / 1024 ** 3) * 10) / 10} GB`;
-  if (b >= 1024 ** 2) return `${b >= 100 * 1024 ** 2 ? Math.round(b / 1024 ** 2) : Math.round((b / 1024 ** 2) * 10) / 10} MB`;
+  const mb = b >= 100 * 1024 ** 2 ? Math.round(b / 1024 ** 2) : Math.round((b / 1024 ** 2) * 10) / 10;
+  if (b >= 1024 ** 3 || mb >= 1024) return `${Math.round((b / 1024 ** 3) * 10) / 10} GB`;
+  if (b >= 1024 ** 2 || Math.round(b / 1024) >= 1024) return `${mb} MB`;
   if (b >= 1024) return `${Math.round(b / 1024)} KB`;
   return `${b} bytes`;
+}
+
+/**
+ * The Slides list's storage bar in words, in the cap's own unit so the two sides read
+ * together: "0.5 MB of 1 GB used · 1 GB free" (12.1; it said "503 KB of 1 GB used · 1024 MB
+ * free"). Used is in MB (one decimal under 100 MB, "0 MB" when none, at least "0.1 MB" when
+ * any); the cap and what is free as sizeWords.
+ * @param {number} used @param {number} max
+ */
+export function storageWords(used, max) {
+  const u = Math.max(0, Number(used) || 0);
+  const m = Math.max(0, Number(max) || 0);
+  let usedWords;
+  if (u >= 1024 ** 3 || u >= 100 * 1024 ** 2) usedWords = sizeWords(u);
+  else if (u === 0) usedWords = '0 MB';
+  else usedWords = `${Math.max(0.1, Math.round((u / 1024 ** 2) * 10) / 10)} MB`;
+  return { used: usedWords, max: sizeWords(m), free: sizeWords(Math.max(0, m - u)) };
+}
+
+/* ── Motion and sound (12.1) ── */
+
+/** A sound file's type from its type or its name (Windows names an M4A audio/x-m4a), or ''. @param {{ type?: string, name?: string }} file */
+export function audioTypeOf(file) {
+  const type = String((file && file.type) || '').toLowerCase();
+  const byType = { 'audio/mpeg': 'audio/mpeg', 'audio/mp3': 'audio/mpeg', 'audio/mp4': 'audio/mp4', 'audio/x-m4a': 'audio/mp4', 'audio/m4a': 'audio/mp4', 'audio/aac': '', 'audio/wav': 'audio/wav', 'audio/x-wav': 'audio/wav', 'audio/wave': 'audio/wav', 'audio/vnd.wave': 'audio/wav', 'audio/ogg': 'audio/ogg', 'application/ogg': 'audio/ogg' }[type];
+  if (byType) return byType;
+  const ext = (/\.([a-z0-9]+)$/i.exec(String((file && file.name) || '')) || [])[1];
+  return { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg' }[String(ext || '').toLowerCase()] || '';
+}
+
+const TRANSITION_WORDS = { none: 'No transition', fade: 'Fade', push: 'Push', wipe: 'Wipe' };
+
+/**
+ * The small note a slide's thumbnail wears about its motion and sound: its own transition
+ * (none stored = the standard fade, not named), how many build steps, and a sound. '' when
+ * none. "Push · 3 builds · Sound".
+ * @param {any} slide a cleaned slide @param {(slide: any) => number} buildCount shared castSlides.js's
+ */
+export function motionWords(slide, buildCount) {
+  if (!slide) return '';
+  const parts = [];
+  if (slide.transition && TRANSITION_WORDS[slide.transition.kind]) parts.push(TRANSITION_WORDS[slide.transition.kind]);
+  const n = buildCount(slide);
+  if (n) parts.push(`${n} build${n === 1 ? '' : 's'}`);
+  if ((slide.items || []).some((i) => i.kind === 'audio')) parts.push('Sound');
+  return parts.join(' · ');
+}
+
+/** The build order a newly built item takes: one after the slide's highest (1 when none; at most 60). @param {any} slide */
+export function nextBuildOrder(slide) {
+  const orders = (slide && slide.items ? slide.items : []).map((i) => (i.build ? Number(i.build.order) || 0 : 0));
+  return Math.min(60, Math.max(0, ...orders) + 1);
+}
+
+/** "0.4 s", "1.25 s": a transition's length. @param {number} ms */
+export function secondsWords(ms) {
+  return `${Math.round((Number(ms) || 0) / 10) / 100} s`;
+}
+
+/* ── A text box that grows as it is typed in (12.1, like PowerPoint) ── */
+
+/**
+ * The height a text box needs for its words: its own when they fit, else the words' height
+ * (it only ever grows; the top stays put). `needed` = the words' height as drawn, stage px.
+ * @param {{ h: number }} item @param {number} needed
+ */
+export function grownHeight(item, needed) {
+  const want = Math.ceil(Number(needed) || 0);
+  return want > item.h + 0.5 ? want : item.h;
+}
+
+/** Whether an item's box goes past the foot of the slide (the inspector's quiet note). @param {{ y: number, h: number }} item */
+export function pastTheSlide(item) {
+  return item.y + item.h > STAGE_H + 0.5;
 }
 
 /** "3:30" from 210 seconds (whole seconds; hours as minutes past 59 are fine for a video). */
