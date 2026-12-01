@@ -609,7 +609,7 @@ async function phoneStep(ctx) {
   await phone.snap('f1c-phone-choose');
   await phone.click('#btn-plan');
   await phone.until(`document.getElementById('present').dataset.view === 'plan'`, { what: "tonight's plan on the phone" });
-  check('f: the phone runs the plan but never edits it', await phone.js(`document.querySelectorAll('#plan-list .pl-acts, #plan-list .pl-grip, #plan-edit').length === 0`));
+  check('f: the phone runs the plan but never edits it (simple: no Edit showing)', await phone.js(`[...document.querySelectorAll('#plan-list .pl-acts, #plan-list .pl-grip, #plan-edit, [data-plan]')].filter((e) => e.offsetParent).length === 0`));
   await phone.snap('f2-phone-plan');
   // Next from the phone moves the TV.
   await phone.js(`document.getElementById('plan-next').scrollIntoView()`);
