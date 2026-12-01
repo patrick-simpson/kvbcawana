@@ -1,4 +1,15 @@
-﻿## [11.10.0] - 2026-11-29
+﻿## [12.0.0] - 2026-11-30
+**Cast slides: make and present slideshows in the Cast control window, instead of PowerPoint.** The Cast control window on the lobby computer has a new "Slides" place: your slideshows as cards, a full-window editor (click to select, drag to move with guide lines that snap to the middle and to other things, handles to resize and turn, double-click to type, Undo and Redo, saved by itself), pictures, shapes, videos (YouTube or a file), Scripture, a countdown and the clock on slides, speaker notes that never show on the TV, and the church's look by default with six ready layouts.
+
+**Import a PowerPoint as editable slides.** "Import a PowerPoint" uses this computer's PowerPoint: every text box becomes editable text in place, and everything else on each slide (pictures, shapes, charts, the theme) comes in exactly as PowerPoint draws it, as the slide's background. Notes come along; anything that could not be kept editable is listed slide by slide.
+
+**The plan.** The line-up is now the evening's plan, in sections (Welcome, Store Night, Game time...). Every slide is its own item beside videos, verses and countdowns; drag them anywhere; Next, N, a clicker or the arrow keys walk the whole plan. Present puts a slideshow in the plan as a section. The plan is kept when Cast is turned off.
+
+**The TV draws slides itself,** sharp at any size, and a change to the slide that is up shows on the TV within a couple of seconds without going blank. Between two things the TV now goes through black instead of flashing the church logo.
+
+**Why:** the owner asked for version 12 to "effectively replace PowerPoint", with each slide its own item and rich media, "high quality", "clean and intuitive and not buggy". It was checked end to end on a Windows laptop with the real sync service, the real Cast pages and PowerPoint.
+
+## [11.10.0] - 2026-11-29
 **PowerPoint slides are made on the lobby computer.** With Cast on, a PowerPoint chosen in the Cast control window is turned into slides by PowerPoint on this computer, in a few seconds, with PowerPoint's own fonts and layout. A PowerPoint sent from a phone or laptop is made into slides here too: the sync service hands it to this computer instead of the cloud. PowerPoint runs in the background with no window, with macros switched off, only for .pptx files from phones, and an already-open PowerPoint is never closed. If this computer can't (no PowerPoint, a file it can't open, or it takes too long), the cloud makes the slides as before, by itself.
 
 **Clear progress while slides are made.** The Cast pages now show each step (getting the file ready, sending it with a percentage, making the slides on this computer or in the cloud with the time so far, putting them on the TV), a progress bar and one plain sentence, instead of a single line.
