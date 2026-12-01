@@ -1,0 +1,67 @@
+# Cast slides, end to end (a developer tool)
+
+Every part of KVBC Awana 12's Cast slides has its own tests against stand-in APIs. This
+harness proves the parts work TOGETHER, on the lobby computer's own engine (Electron):
+
+- the **real Worker**: `wrangler dev --local` (workerd, a local Durable Object store in a
+  fresh folder each run), signed in the way every client signs in (passphrase v2, the
+  family's `shared/cloud-crypto.js`); nothing reaches TwoTimTwo, GitHub, Microsoft or a print
+  station (`CLOUD_CHECKIN`, `CLOUD_PRINT`, `SINGLE_PUBLISHER`, `YM_CHECKOUT` off);
+- the **real Cast site**: `site/dist-cast` over HTTPS on its real origin,
+  `https://cast.kvbchurch.org` (Electron's `--host-resolver-rules` maps that one name to this
+  computer; a throwaway self-signed certificate is trusted by the harness's own sessions
+  only), with the site's real `_headers` (the CSP included, joined as Cloudflare Pages joins
+  them) and `/api/*` passed to the Worker as the Pages Function does, the live channel's
+  WebSocket too. Any request to the church's real services is blocked and reported;
+- the **real Cast preload** (`printer/electron-app/static/display/cast-preload.cjs`,
+  unchanged). Its IPC channels are answered in `lib/host.cjs` the way `display.js` answers
+  them, with the real modules doing the work: `screens.js castHostAllowed` checks every
+  caller, `deck-import.js` and `slides-local.js` drive **this computer's own PowerPoint**,
+  `cast-preview.js` rate-limits the desk's TV miniature. (`display.js` itself needs the whole
+  app: tray, config, the lobby window.)
+- three pages driven together: the TV (`/screen/`, 1920 x 1080), the Cast control desk
+  (`/desk/`, 1600 x 900, the same session as the TV, as on the lobby computer) and a phone
+  (`/`, 390 x 844, its own session, joined with the room's code).
+
+Windows are offscreen (never shown); pictures are taken with `capturePage` only (never the
+screen); audio is muted (`--mute-audio` and each page muted).
+
+## Run it
+
+On the Windows laptop (PowerPoint installed, Git for Windows' `openssl` and `ffmpeg` on the
+PATH, `worker/node_modules` installed):
+
+```
+cd site && node build.mjs && cd ..
+C:\Users\User\cast-mockups\node_modules\.bin\electron scripts/cast/e2e/run.cjs --shots C:\Users\User\cast-mockups\v12\shots\e2e
+```
+
+Any Electron 30+ works (`npx electron@44 scripts/cast/e2e/run.cjs`). Options:
+`--shots <dir>` (default: a temp folder), `--only author,import,...` (one or more steps;
+most steps build on the ones before), `--keep` (leave the Worker running). Ports:
+`CAST_E2E_SITE_PORT` (18443), `CAST_E2E_WORKER_PORT` (18787). It ends with every check's
+result, writes `results.json` beside the screenshots, and exits 1 when any check failed.
+
+It is not run in CI: the import step needs Microsoft PowerPoint, and the whole run needs a
+display stack for Electron. On Linux the other steps would run under `xvfb-run` if the
+import step were skipped (it reports PowerPoint missing as a failed check).
+
+## The steps
+
+| step | what it proves |
+| --- | --- |
+| `start` | the TV opens a room with the computer's sign-in; the desk shows its code; the Worker sees the TV online |
+| `author` | New slideshow is stored at once; the title and the slide's words typed with real keys (a real double-click); a picture uploaded in parts and placed; dragged, snapped to the middle, resized by a handle (shape kept), undo / redo; a reload opens it exactly as saved |
+| `import` | `sample.pptx` and the richer `rich.pptx` through the real PowerPoint: every background uploaded as an asset, the text boxes editable, opened in the editor, a word typed and saved with the runs' look kept |
+| `present` | Present puts the deck in the plan as a section and slide 1 on the TV drawn natively; a second deck from the Slides list is a second section; N and → walk the plan across sections; an edit to the slide that is up shows on the TV in about 2 s and the TV never goes blank; Black and Show again; dragging on the desk's miniature moves the TV's dot |
+| `media` | a video file with "When it ends: next", Scripture, a countdown and the clock on slides; presenting again asks Replace (over the editor) and keeps one section; the video plays on the TV and the plan moves on exactly once when it ends; the verse, the running countdown and the clock draw on the TV |
+| `phone` | the phone joins with the code, sees the plan's sections and the slide on the TV in its preview, fits 390 px, and its Next moves the TV |
+| `offon` | a picture added to the plan (a room file); Cast off (the TV window closed, the room closed): the decks all stay, the plan keeps every slide and drops the picture, the phone is let go; Cast on: a new code on the desk by itself, the kept plan's slide goes up |
+| `thumbs` | after a fresh page load, the editor's thumbnails, the Slides list's cover, the plan's thumbnails and the TV wrap every text box exactly as the big slide does |
+| `parity` | the mock-ups' suspect ("Opening · Handbook · Store" at 150 px) in a cold window (nothing cached, fonts still loading): thumbnail and big slide wrap the same |
+| `between` | from one slide to the next the TV fades through black, never through the church logo |
+| `delete` | deleting a deck that is on the TV says so, the TV goes to the house slide, its pictures are deleted, and its slides leave the plan |
+
+The fixtures are made in the temp folder on the first run: a picture (`table.png`), a
+four-second test-card MP4 (ffmpeg), `scripts/cast/test/sample.pptx`, and `rich.pptx` when the
+import work's scratch copy is still on this laptop.
