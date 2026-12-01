@@ -682,7 +682,7 @@ jobs:
         # from the version before (its secrets step then ran AFTER the deploy and
         # made a version of its own from what Cloudflare still listed as current;
         # a hand-run redeploy fixed it). The secrets now go first, and this reads
-        # GET /v1/health/build back: not this commit within 90 s = one more deploy,
+        # GET /v1/health/build back: not this commit within 5 min = one more deploy,
         # still not = the run fails, so a stale Worker is never a silent green.
         # 2026-11-25 (owner, IP-20261125-18): the site no longer waits on it. This
         # step may fail without stopping the publishes below; the last step of the
@@ -698,7 +698,10 @@ jobs:
         run: |
           set -u
           running() { curl -fsS --max-time 15 "${SITE_ORIGIN%/}/api/v1/health/build?r=$RANDOM" 2>/dev/null | jq -r '.commit // empty' 2>/dev/null || true; }
-          wait_for() { for i in $(seq 1 18); do [ "$(running)" = "$GITHUB_SHA" ] && return 0; sleep 5; done; return 1; }
+          # Up to 5 minutes (2026-11-30: three deploys in a row answered from the new commit only
+          # 2-4 minutes after the deploy, as the Durable Object moved over; 90 s made every run
+          # "fail" and redeploy, dropping every screen's connection a second time for nothing).
+          wait_for() { for i in $(seq 1 60); do [ "$(running)" = "$GITHUB_SHA" ] && return 0; sleep 5; done; return 1; }
           if wait_for; then echo "The Worker answers from $GITHUB_SHA."; exit 0; fi
           echo "::warning::The Worker still answers from $(running); deploying it once more."
           npx wrangler deploy --var "BUILD_COMMIT:$GITHUB_SHA"
