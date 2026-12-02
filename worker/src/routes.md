@@ -2336,7 +2336,7 @@ their own keys (NOT the Cast room's: opening, closing and resetting the room cle
 Decks are cleaned by shared `castSlides.js sanitizeDeck` (bad slides and items left out; another format version refused), sized by its `deckTooBig`, and their assets found by `deckAssets`; the Worker gives each its id (`newDeckId`), `rev` and
 `updatedAt`.
 
-Storage: `slides:index {rev, decks: [{id, title, slides, updatedAt, cover?, bytes, esv}], bytes}` (`esv` = the deck's ESV verses, 10.24);
+Storage: `slides:index {rev, decks: [{id, title, slides, updatedAt, cover?, bytes, esv, builds}], bytes}` (`esv` = the deck's ESV verses, 10.24; `builds` = `{slideId: n}` each slide's build steps, so a plan Next onto a slide reads no deck);
 `slides:deck:<id>` = `{id, rev, parts: 0, deck}`, or `{id, rev, parts: n}` with the JSON in
 `slides:deckpart:<id>:<n>` (pieces of `DECK_INLINE_CHARS` 60,000 characters, head and pieces in
 ONE multi-key put) when it is longer; `slides:refs:<id>` = the asset ids the deck names;

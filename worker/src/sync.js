@@ -59,7 +59,7 @@ import { Classroom, mountClassroom } from './classroom.js';
 import { Cast, mountCast, presenterGuard } from './cast.js';
 import { Invites, mountInvites } from './castinvite.js';
 import { Slides, mountSlides } from './slides.js';
-import { buildCount, sanitizeDeck } from '../../shared/castSlides.js';
+import { buildCount } from '../../shared/castSlides.js';
 import { Turn, mountTurn } from './turn.js';
 import { Presentation, mountPresentation } from './presentation.js';
 import { Tally, mountTally } from './tally.js';
@@ -366,11 +366,8 @@ export class SyncCore {
       }),
     });
     // A Cast slide going up: its build steps, from the deck as stored (12.1).
-    this.cast.engine.slideBuilds = async (deckId, slideId) => {
-      const deck = sanitizeDeck(await this.slides.readDeck(deckId));
-      const slide = deck ? deck.slides.find((/** @type {any} */ x) => x.id === slideId) : null;
-      return slide ? buildCount(slide) : 0;
-    };
+    // The counts are kept in the deck's index line on save (slides.js slideBuilds): no deck parse.
+    this.cast.engine.slideBuilds = (deckId, slideId) => this.slides.slideBuilds(deckId, slideId);
     mountSlides(this.registry, this, presenterGuard(this));   // /v1/cast/desk/slides*, /v1/cast/screen/slides/*, /v1/cast/slides/*
     // The screen share's relay (turn.js, routes.md 10.18): STUN always, Cloudflare TURN
     // credentials when its secrets are set, capped inside the free allowance.

@@ -481,6 +481,19 @@ describe('Cast slides: motion and sound (KVBC Awana 12.1)', () => {
   const entry = (n, deck, sl) => ({ id: `bplanent${String(n).padStart(4, '0')}`, item: { id: `bplanent${String(n).padStart(4, '0')}`, kind: 'slide', deck: deck.id, slide: sl, title: `Slide ${n}` } });
   const show = async (s) => (await s.call('GET', '/v1/cast/screen')).body.stage.show;
 
+  it('build counts are kept in the deck\'s index line (a plan Next reads no deck); a line from before them is counted from the deck', async () => {
+    const s = await setup();
+    const deck = await deckWithBuilds(s);
+    const line = s.core.slides.index.data.decks.find((d) => d.id === deck.id);
+    expect(line.builds).toEqual({ [sid(1)]: 2, [sid(3)]: 1 });
+    expect(await s.core.slides.slideBuilds(deck.id, sid(1))).toBe(2);
+    expect(await s.core.slides.slideBuilds(deck.id, sid(2))).toBe(0);
+    expect(await s.core.slides.slideBuilds('dnothere00000', sid(1))).toBe(0);
+    delete line.builds;
+    expect(await s.core.slides.slideBuilds(deck.id, sid(1))).toBe(2);
+    expect(await s.core.slides.slideBuilds(deck.id, sid(3))).toBe(1);
+  });
+
   it('Next reveals a slide\'s build steps one at a time before the plan moves on; Back steps back, and back INTO a slide shows it whole', async () => {
     const s = await setup();
     await s.call('POST', '/v1/cast/open', {});

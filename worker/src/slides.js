@@ -5,7 +5,9 @@
 // nothing here is cleared when Cast turns off, a room opens, closes or is reset.
 //
 // Storage (this Durable Object):
-//   slides:index               {rev, decks: [{id, title, slides, updatedAt, cover?, bytes, esv}], bytes}
+//   slides:index               {rev, decks: [{id, title, slides, updatedAt, cover?, bytes, esv, builds}], bytes}
+//                              `builds` {slideId: n} = each slide's build steps (only n > 0), so a
+//                              Cast plan Next onto a slide reads the index, never the deck
 //                              `bytes` = every deck's JSON plus every asset (reserved at its start)
 //   slides:deck:<id>           {id, rev, parts: 0, deck} (the deck itself), or {id, rev, parts: n}
 //                              when its JSON is over DECK_INLINE_CHARS: the JSON in n pieces,
@@ -36,7 +38,7 @@ import {
   CLASSROOM_CLIP_PART_BYTES, CLASSROOM_FILE_PART_BYTES, ESV_SLIDES_VERSES_MAX, esvVerses, oneLine,
 } from '../../shared/classroomRemote.js';
 import {
-  SLIDES_DECK_MAX_BYTES, SLIDES_MAX, blankDeck, deckAssets, deckBytes, deckTooBig, isId, newAssetId, newDeckId, sanitizeDeck,
+  SLIDES_DECK_MAX_BYTES, SLIDES_MAX, blankDeck, buildCount, isId, newAssetId, newDeckId, sanitizeDeck,
 } from '../../shared/castSlides.js';
 import { sniffType } from './classroom.js';
 import { Doc } from './doc.js';
@@ -113,6 +115,31 @@ export function sniffAudio(b) {
   if (b.length >= 4 && b[0] === 0x4f && b[1] === 0x67 && b[2] === 0x67 && b[3] === 0x53) return 'audio/ogg';
   return '';
 }
+/**
+ * Every asset a CLEANED deck names (backgrounds, pictures, video and sound files), once each:
+ * shared deckAssets without its second sanitize (the deck was just cleaned).
+ * @param {any} deck
+ */
+function assetsOf(deck) {
+  const out = new Set();
+  for (const sl of deck.slides) {
+    if (sl.background?.asset) out.add(sl.background.asset);
+    for (const it of sl.items) if (it.asset) out.add(it.asset);
+  }
+  return out;
+}
+
+/** Each slide's build steps, only those with any ({slideId: n}). @param {any} deck */
+function buildsOf(deck) {
+  /** @type {Record<string, number>} */
+  const out = {};
+  for (const sl of deck.slides) {
+    const n = buildCount(sl);
+    if (n) out[sl.id] = n;
+  }
+  return out;
+}
+
 /** @param {number} bytes */
 const partsFor = (bytes) => Math.max(1, Math.ceil(bytes / SLIDES_ASSET_PART_BYTES));
 
@@ -127,10 +154,10 @@ export function deckEsvVerses(deck) {
   return n;
 }
 
-/** The index line of a deck (`esv` = its ESV verses, so no other deck is read to count them). @param {any} deck @param {number} bytes @param {number} esv */
+/** The index line of a deck (`esv` = its ESV verses, so no other deck is read to count them; `builds` = buildsOf). @param {any} deck @param {number} bytes @param {number} esv */
 function indexLine(deck, bytes, esv) {
   const cover = deck.slides.find((/** @type {any} */ s) => !s.hidden)?.id;
-  return { id: deck.id, title: deck.title, slides: deck.slides.length, updatedAt: deck.updatedAt, ...(cover ? { cover } : {}), bytes, esv };
+  return { id: deck.id, title: deck.title, slides: deck.slides.length, updatedAt: deck.updatedAt, ...(cover ? { cover } : {}), bytes, esv, builds: buildsOf(deck) };
 }
 
 /** A deck with every slide's speaker notes taken off (the TV's and a presenter's copy). @param {any} deck */
@@ -246,6 +273,21 @@ export class Slides {
   }
 
   /**
+   * A slide's build steps (a Cast plan Next onto it): from the deck's index line (`builds`,
+   * written on save), else, for a line from before it was kept, counted from the stored deck as it is
+   * (it was cleaned when saved). 0 when the deck or slide is gone.
+   * @param {string} deckId @param {string} slideId
+   */
+  async slideBuilds(deckId, slideId) {
+    const line = (await this.indexNow()).decks.find((/** @type {any} */ d) => d.id === deckId);
+    if (!line) return 0;
+    if (line.builds && typeof line.builds === 'object') return Number(line.builds[slideId]) || 0;
+    const deck = await this.readDeck(deckId);
+    const slide = Array.isArray(deck?.slides) ? deck.slides.find((/** @type {any} */ x) => x?.id === slideId) : null;
+    return slide ? buildCount(slide) : 0;
+  }
+
+  /**
    * GET .../slides/:id (the desk, the TV, a presenter): the deck. Speaker notes go to the desk
    * alone (docs/CAST-SLIDES-FORMAT.md: "never on the TV"; the editor: "Only on this computer"):
    * the TV and a presenter's token get every slide without its `notes`.
@@ -289,11 +331,12 @@ export class Slides {
     } catch { deck = null; }
     if (!deck) return fail('That is not a slideshow this service can keep.', 400, { reason: 'deck' });
     deck = { ...deck, id, rev, updatedAt: new Date(this.now()).toISOString() };
-    // The shared cleaner never refuses size: the Worker does (deckTooBig, SLIDES_DECK_MAX_BYTES).
-    if (deckTooBig(deck)) return fail('That slideshow is too big to save (2 MB at most).', 413, { reason: 'deck-too-big' });
+    // ONE stringify: the text stored, and its UTF-8 bytes (shared deckBytes' count) for the cap.
     const text = JSON.stringify(deck);
-    const bytes = deckBytes(deck);
-    const refs = new Set(deckAssets(deck));
+    const bytes = utf8Bytes(text);
+    // The shared cleaner never refuses size: the Worker does (SLIDES_DECK_MAX_BYTES, as deckTooBig).
+    if (bytes > SLIDES_DECK_MAX_BYTES) return fail('That slideshow is too big to save (2 MB at most).', 413, { reason: 'deck-too-big' });
+    const refs = assetsOf(deck);
     const missing = [];
     for (const a of refs) {
       const meta = await this.storage.get(ASSET_PREFIX + a);
@@ -411,10 +454,14 @@ export class Slides {
       const refused = this.takeSave();
       if (refused) return refused;
       const head = isDeckId(id) ? await this.storage.get(DECK_PREFIX + id) : null;
-      const current = head ? await this.readDeck(id) : null;
-      if (!current) return fail('There is no slideshow by that name.', 404, { reason: 'no-deck' });
-      if (body.baseRev !== current.rev) return fail('These slides were changed somewhere else.', 409, { reason: 'stale', deck: current });
-      const c = await this.cleanDeck(body.deck, id, '', current.rev + 1);
+      if (!head) return fail('There is no slideshow by that name.', 404, { reason: 'no-deck' });
+      // The head holds the rev: the stored deck is read (and parsed) only to answer a 409.
+      if (body.baseRev !== head.rev) {
+        const current = await this.readDeck(id);
+        if (!current) return fail('There is no slideshow by that name.', 404, { reason: 'no-deck' });
+        return fail('These slides were changed somewhere else.', 409, { reason: 'stale', deck: current });
+      }
+      const c = await this.cleanDeck(body.deck, id, '', head.rev + 1);
       if (c instanceof Response) return c;
       const ix = await this.indexNow();
       const at = ix.decks.findIndex((/** @type {any} */ d) => d.id === id);

@@ -105,8 +105,9 @@ editor, thumbnails) = the whole slide. An `audio` item's box is empty and hidden
 ## 3. Storage (the Worker, persistent: not the Cast room's)
 
 Keys (the sync Worker's Durable Object): `slides:index` `{ rev, decks: [{ id, title, slides,
-updatedAt, cover?: slideId, bytes, esv }] , bytes }` (`esv` = the deck's ESV verses: all decks
-together keep at most `ESV_SLIDES_VERSES_MAX` 50, Crossway's limit, routes.md 10.24); `slides:deck:<id>` (the deck JSON, chunked into
+updatedAt, cover?: slideId, bytes, esv, builds }] , bytes }` (`esv` = the deck's ESV verses: all decks
+together keep at most `ESV_SLIDES_VERSES_MAX` 50, Crossway's limit, routes.md 10.24; `builds` =
+`{slideId: n}`, each slide's build steps, read when a slide goes up); `slides:deck:<id>` (the deck JSON, chunked into
 `slides:deckpart:<id>:<n>` when over the storage value limit); `slides:asset:<id>`
 `{ id, type, bytes, parts, name, at, done }` + `slides:assetpart:<id>:<n>` (96 KiB parts, like
 the room's files). Nothing is cleared when Cast turns off. Total cap `SLIDES_STORAGE_MAX`
