@@ -3169,6 +3169,10 @@ input:focus-visible {
 .score-ticker__clock[data-kind='final'] .score-ticker__clock-value {
   font-size: calc(2.2 * var(--u));
 }
+/* A running game bracket (owner 2026-12-02): "SEMI-FINAL · RED vs BLUE" in the clock slot, smaller to fit. */
+.score-ticker__clock[data-kind='bracket'] .score-ticker__clock-value {
+  font-size: calc(1.7 * var(--u));
+}
 
 /* ── Notice banner (onNotice): church-authored announcements ──────── */
 /* The kit's stepped chip (StepPlate): a Londrina label on the pill, the

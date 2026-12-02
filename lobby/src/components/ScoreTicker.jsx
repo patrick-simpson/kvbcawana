@@ -195,6 +195,9 @@ function ClockSlot({ view, clock, serverNow, index }) {
   if (view.final) {
     label = view.won.length > 1 ? "It's a tie" : view.won.length === 1 ? 'Winner' : 'Final';
     value = view.won.length ? view.won.map((t) => SCORE_TEAM_WORDS[t]).join(' + ') : 'No score';
+  } else if (view.bracket && !running) {
+    label = 'Bracket';
+    value = view.bracket;
   } else if (!running) {
     const words = gameClockWords(schedule, view.club, now);
     label = words.left ? words.label : 'Game time';
@@ -204,7 +207,7 @@ function ClockSlot({ view, clock, serverNow, index }) {
   return (
     <M.div
       className="score-ticker__clock"
-      data-kind={running ? clock.kind : view.final ? 'final' : 'game'}
+      data-kind={running ? clock.kind : view.final ? 'final' : view.bracket ? 'bracket' : 'game'}
       initial={enter.initial}
       animate={enter.animate}
       transition={enter.transition}

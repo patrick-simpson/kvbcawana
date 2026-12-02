@@ -4,7 +4,7 @@
 // src/components/ScoreTicker.jsx; the rules of the game are
 // shared/scoreboard.js, one copy with the Worker, the projector and the phone.
 
-import { SCORE_TEAMS, teamsFor, winnerOf } from '../../../shared/scoreboard.js';
+import { SCORE_TEAMS, bracketView, teamsFor, winnerOf } from '../../../shared/scoreboard.js';
 
 /**
  * What the bar shows: the club that is up and its teams' scores (`final`
@@ -15,16 +15,18 @@ import { SCORE_TEAMS, teamsFor, winnerOf } from '../../../shared/scoreboard.js';
  *
  * @param {any} board  cleanBoard's answer, or null
  * @param {null | {id: number, club: string, teams?: string[], scores: Record<string, number>}} finale
- * @returns {null | {club: string, teams: readonly string[], scores: Record<string, number>, final: boolean, won: string[]}}
+ * @returns {null | {club: string, teams: readonly string[], scores: Record<string, number>, final: boolean, won: string[], bracket: string}}
  */
 export function scoreTickerView(board, finale) {
   if (board && board.active && board.scores && board.scores[board.active]) {
     const club = board.active;
-    return { club, teams: teamsFor(board, club), scores: board.scores[club], final: false, won: [] };
+    // A running game bracket (owner 2026-12-02): its match to play, in words, for the clock slot.
+    const bracket = bracketView(board.brackets?.[club])?.words.status ?? '';
+    return { club, teams: teamsFor(board, club), scores: board.scores[club], final: false, won: [], bracket };
   }
   if (finale && finale.scores) {
     const teams = Array.isArray(finale.teams) && finale.teams.length ? finale.teams : SCORE_TEAMS;
-    return { club: finale.club, teams, scores: finale.scores, final: true, won: winnerOf(finale.scores, teams).teams };
+    return { club: finale.club, teams, scores: finale.scores, final: true, won: winnerOf(finale.scores, teams).teams, bracket: '' };
   }
   return null;
 }

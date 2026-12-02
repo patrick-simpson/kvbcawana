@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { scoreTickerView, scoreTickerWanted } from './scoreTicker.js';
-import { emptyBoard } from '../../../shared/scoreboard.js';
+import { bracketAdvance, emptyBoard, makeBracket } from '../../../shared/scoreboard.js';
 
 describe('the lobby score bar: what it shows', () => {
   it('nothing with no club up and no finale', () => {
@@ -15,6 +15,16 @@ describe('the lobby score bar: what it shows', () => {
     expect(scoreTickerView(b, null)).toMatchObject({ club: 'sparks', teams: ['blue', 'red', 'yellow', 'green'], final: false, won: [] });
     b.setups.sparks = 'boys-girls';
     expect(scoreTickerView(b, null).teams).toEqual(['boys', 'girls']);
+  });
+
+  it('a running game bracket names its match for the clock slot (owner 2026-12-02)', () => {
+    const b = emptyBoard('2026-12-02');
+    b.active = 'tnt';
+    expect(scoreTickerView(b, null).bracket).toBe('');
+    b.brackets.tnt = bracketAdvance(makeBracket({ id: 1, club: 'tnt', teams: ['blue', 'red', 'yellow', 'green'] }), 'r0m0', 'blue').bracket;
+    expect(scoreTickerView(b, null).bracket).toBe('SEMI-FINAL · RED vs YELLOW');
+    b.brackets.tnt = bracketAdvance(bracketAdvance(b.brackets.tnt, 'r0m1', 'red').bracket, 'r1m0', 'red').bracket;
+    expect(scoreTickerView(b, null).bracket).toBe('RED wins the bracket');
   });
 
   it('after an End, the finale\'s final scores with the winner marked', () => {

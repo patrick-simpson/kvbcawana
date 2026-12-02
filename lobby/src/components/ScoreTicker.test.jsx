@@ -82,6 +82,18 @@ describe('ScoreTicker', () => {
     expect(container.querySelector('[data-team="red"]').dataset.won).toBe('1');
   });
 
+  it('a running game bracket says its match in the clock slot, the clock still wins', () => {
+    const v = view(scores(0, 0, 0, 0), { bracket: 'SEMI-FINAL · RED vs BLUE' });
+    const { container } = render(bar(v));
+    const slot = container.querySelector('.score-ticker__clock');
+    expect(slot.dataset.kind).toBe('bracket');
+    expect(slot.textContent).toMatch(/Bracket.*SEMI-FINAL · RED vs BLUE/);
+    cleanup();
+    const clock = { id: 1, kind: 'stopwatch', startedAt: Date.now() - 1000, elapsedMs: 0, durationMs: null };
+    const again = render(bar(v, true, clock));
+    expect(again.container.querySelector('.score-ticker__clock').dataset.kind).toBe('stopwatch');
+  });
+
   it('a running stopwatch takes the clock slot', () => {
     const clock = { id: 1, kind: 'stopwatch', startedAt: Date.now() - 83400, elapsedMs: 0, durationMs: null };
     const { container } = render(bar(view(scores(0, 0, 0, 0)), true, clock));
