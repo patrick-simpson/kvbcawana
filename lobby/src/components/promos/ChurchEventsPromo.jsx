@@ -55,6 +55,25 @@ export const DETAILS = Object.freeze({ default: Object.freeze([]) });
 
 export const CHURCH_EVENTS_LABEL = 'Upcoming events';
 
+/**
+ * The Christmas look's backgrounds (owner 2026-12-02: picked "Snowy pines",
+ * then "can we rotate them", all five): a different one each time the screen
+ * comes up, in this order, round and round. Styles: church-events.css
+ * `.church-events--tex-*`, files src/assets/church-events/.
+ */
+export const CHRISTMAS_TEXTURES = Object.freeze(['pines', 'linen', 'snow', 'plaid', 'giftwrap']);
+let showings = 0;
+
+/** The next texture, once per showing (a new mount). @returns {string} */
+function useNextTexture() {
+  const [tex] = useState(() => {
+    const t = CHRISTMAS_TEXTURES[showings % CHRISTMAS_TEXTURES.length];
+    showings += 1;
+    return t;
+  });
+  return tex;
+}
+
 const LOGO = landsAt(0, 0.6, { opacity: [0, 1] }, EASE_OUT);
 const HEAD = landsAt(0.2, 0.6, { opacity: [0, 1], y: ['0.3em', '0em'] }, EASE_OUT);
 const RULE = landsAt(0.5, 0.5, { opacity: [0, 1], scaleX: [0, 1] }, EASE_OUT);
@@ -64,6 +83,7 @@ const ROW = (i) => landsAt(0.6 + i * 0.1, 0.6, { opacity: [0, 1], y: ['18%', '0%
  * @param {{ promo: { events?: Array<import('../../lib/churchEvents.js').ChurchEvent>, today?: string } }} props
  */
 export default function ChurchEventsPromo({ promo }) {
+  const tex = useNextTexture();
   const events = Array.isArray(promo?.events) ? promo.events : [];
   if (!events.length) return null;
   const today = promo.today || localDateStr(new Date());
@@ -71,10 +91,10 @@ export default function ChurchEventsPromo({ promo }) {
     const t = dateTile(e.date);
     return `${e.title}, ${t.month} ${t.day}`;
   }).join('; ')}`;
-  if (promo.layout === 'one') return <ChurchEventsSlider events={events} today={today} label={label} christmas={!!promo.christmas} />;
-  if (promo.layout !== 'list') return <ChurchEventsSpotlight events={events} today={today} label={label} christmas={!!promo.christmas} />;
+  if (promo.layout === 'one') return <ChurchEventsSlider events={events} today={today} label={label} christmas={!!promo.christmas} tex={tex} />;
+  if (promo.layout !== 'list') return <ChurchEventsSpotlight events={events} today={today} label={label} christmas={!!promo.christmas} tex={tex} />;
   return (
-    <div className={`promo-slide promo-slide--church-events church-events${promo.christmas ? ' church-events--christmas' : ''}`} role="img" aria-label={label}>
+    <div className={`promo-slide promo-slide--church-events church-events${promo.christmas ? ` church-events--christmas church-events--tex-${tex}` : ''}`} role="img" aria-label={label}>
       {promo.christmas && <ChristmasLights />}
       <div className="church-events__stage" aria-hidden="true">
         <div className="church-events__head">
@@ -143,14 +163,14 @@ function useEventStep(events, today) {
 /**
  * One event at a time, sliding to the next.
  *
- * @param {{ events: Array<import('../../lib/churchEvents.js').ChurchEvent>, today: string, label: string, christmas?: boolean }} props
+ * @param {{ events: Array<import('../../lib/churchEvents.js').ChurchEvent>, today: string, label: string, christmas?: boolean, tex?: string }} props
  */
-export function ChurchEventsSlider({ events, today, label, christmas = false }) {
+export function ChurchEventsSlider({ events, today, label, christmas = false, tex = 'pines' }) {
   const at = useEventStep(events, today);
   const e = events[at];
   const tile = dateTile(e.date);
   return (
-    <div className={`promo-slide promo-slide--church-events church-events church-events--one${christmas ? ' church-events--christmas' : ''}`} role="img" aria-label={label}>
+    <div className={`promo-slide promo-slide--church-events church-events church-events--one${christmas ? ` church-events--christmas church-events--tex-${tex}` : ''}`} role="img" aria-label={label}>
       {christmas && <ChristmasLights />}
       <div className="church-events__stage" aria-hidden="true">
         <div className="church-events__head church-events__head--small">
@@ -190,14 +210,14 @@ const PANEL = landsAt(0.3, 0.7, { opacity: [0, 1], x: ['8%', '0%'] }, EASE_OUT);
  * the left, every event listed on the right with that one lit. The light
  * moves down the list on the same clock as the slider (useEventStep).
  *
- * @param {{ events: Array<import('../../lib/churchEvents.js').ChurchEvent>, today: string, label: string, christmas?: boolean }} props
+ * @param {{ events: Array<import('../../lib/churchEvents.js').ChurchEvent>, today: string, label: string, christmas?: boolean, tex?: string }} props
  */
-export function ChurchEventsSpotlight({ events, today, label, christmas = false }) {
+export function ChurchEventsSpotlight({ events, today, label, christmas = false, tex = 'pines' }) {
   const at = useEventStep(events, today);
   const e = events[at];
   const tile = dateTile(e.date);
   return (
-    <div className={`promo-slide promo-slide--church-events church-events church-events--spotlight${christmas ? ' church-events--christmas' : ''}`} role="img" aria-label={label}>
+    <div className={`promo-slide promo-slide--church-events church-events church-events--spotlight${christmas ? ` church-events--christmas church-events--tex-${tex}` : ''}`} role="img" aria-label={label}>
       {christmas && <ChristmasLights />}
       <div className="church-events__stage" aria-hidden="true">
         <div className="church-events__spot-head">

@@ -423,3 +423,20 @@
    just right of it. The list and slider heads are centred, clear of it. */
 .church-events__spot-head { left: calc(var(--u) * 28); top: calc(var(--u) * 8.4); }
 .church-events__spot-head .church-events__title { margin-top: calc(var(--u) * 1.4); }
+
+/* ── The Christmas backgrounds, taking turns (owner 2026-12-02: "Number five
+   is perfect", then "can we rotate them": all five, a different one each
+   showing; ChurchEventsPromo.jsx CHRISTMAS_TEXTURES). Flat marks on the red,
+   faint enough that the words read the same on every one. The tiles repeat
+   at their own size; the pines stand along the bottom corners, behind the
+   foot (the strip, the score bar and the welcome play over them). */
+.church-events--christmas.church-events--tex-linen { background: url('../../assets/church-events/linen.svg') 0 0 / 8px 8px repeat, #8E1F27; }
+.church-events--christmas.church-events--tex-snow { background: url('../../assets/church-events/snow-tile.svg') 0 0 / 400px 400px repeat, #8E1F27; }
+.church-events--christmas.church-events--tex-plaid { background: url('../../assets/church-events/plaid.svg') 0 0 / 120px 120px repeat, #8E1F27; }
+.church-events--christmas.church-events--tex-giftwrap { background: url('../../assets/church-events/giftwrap.svg') 0 0 / 300px 300px repeat, #8E1F27; }
+.church-events--christmas.church-events--tex-pines {
+  background:
+    url('../../assets/church-events/pines.svg') center bottom / 100% auto no-repeat,
+    url('../../assets/church-events/snow-tile.svg') 0 0 / 400px 400px repeat,
+    #8E1F27;
+}

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
-import ChurchEventsPromo from './ChurchEventsPromo.jsx';
+import ChurchEventsPromo, { CHRISTMAS_TEXTURES } from './ChurchEventsPromo.jsx';
 import { LobbyLiveContext } from '../../lib/lobbyLive.jsx';
 import PromoSlide from '../PromoSlide.jsx';
 import { previewPromo } from '../../lib/promos.js';
@@ -25,6 +25,20 @@ describe('ChurchEventsPromo', () => {
     act(() => { vi.advanceTimersByTime(eventSlideSec(promo.events[0], '2026-12-02') * 1000); });
     expect(lit()).toBe(1);
     expect(big()).toContain('Christmas Caroling');
+  });
+
+  it('the Christmas backgrounds take turns, a different one each showing, all five', () => {
+    const promo = previewPromo('churchEvents', [], '2026-12-02');
+    const seen = [];
+    for (let i = 0; i < CHRISTMAS_TEXTURES.length * 2; i += 1) {
+      const { container, unmount } = render(<PromoSlide promo={promo} />);
+      const cls = [...container.querySelector('.church-events').classList].find((c) => c.startsWith('church-events--tex-'));
+      seen.push(cls?.replace('church-events--tex-', ''));
+      unmount();
+    }
+    const first = CHRISTMAS_TEXTURES.indexOf(seen[0]);
+    expect(seen).toEqual(seen.map((_, i) => CHRISTMAS_TEXTURES[(first + i) % CHRISTMAS_TEXTURES.length]));
+    expect(new Set(seen).size).toBe(5);
   });
 
   it('the plain look outside December: no lights', () => {
