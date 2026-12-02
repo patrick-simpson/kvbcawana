@@ -102,6 +102,14 @@ export const FINALE_FILMS = Object.freeze([
 ]);
 
 /**
+ * The game bracket's own champion film (owner 2026-12-02: "an epic bracket animation";
+ * video/score-finale/finale.py `champion`): a glowing bracket whose lights race to the
+ * middle, then the cup and its crown. Not one of the nightly winner films. `head` is when
+ * "<TEAM> CHAMPIONS!" lands (cup and crown meet); `scores` is not shown (a bracket has none).
+ */
+export const BRACKET_FILM = Object.freeze({ id: 'champion', head: 6.5, scores: 9.5 });
+
+/**
  * Tonight's winner film: the films in turn, one a night, counted from the night's date
  * (a club night is a week after the last, and 7 is not a multiple of 3, so Wednesdays
  * walk through all three as well). Every screen picks the same one. Pure.

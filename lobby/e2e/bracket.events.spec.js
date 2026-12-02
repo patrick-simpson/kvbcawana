@@ -9,9 +9,13 @@ import { Scoreboard } from '../../worker/src/scoreboard.js';
 // on its live channel, as the Worker's broadcast does. Phone taps -> the tree on the wall.
 //
 // BRACKET_SHOTS=<dir> saves the review screenshots (phone 390x844, projector 1920x1080).
+// BRACKET_CHANNEL=chrome runs an installed Chrome in place of Playwright's Chromium (which
+// cannot play the films' H.264, so the flat winner screen stands in): the epic test then
+// shoots the real champion film. BRACKET_VIDEO=<dir> records the epic test's wall (the page
+// only) as a .webm.
 // Never any sound on this machine: Chromium runs muted.
 
-test.use({ launchOptions: { args: ['--mute-audio'] } });
+test.use({ launchOptions: { args: ['--mute-audio'] }, ...(process.env.BRACKET_CHANNEL ? { channel: process.env.BRACKET_CHANNEL } : {}) });
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 const SHOTS = process.env.BRACKET_SHOTS || '';
@@ -58,8 +62,12 @@ function worker() {
 }
 
 /** The projector at 6:17:19 pm on a club night (T&T game time). */
-async function projector(browser, w) {
-  const page = await (await browser.newContext({ deviceScaleFactor: SHOTS ? 2 : 1, viewport: { width: 1920, height: 1080 } })).newPage();
+async function projector(browser, w, { scale = SHOTS ? 2 : 1, video = '' } = {}) {
+  const page = await (await browser.newContext({
+    deviceScaleFactor: scale,
+    viewport: { width: 1920, height: 1080 },
+    ...(video ? { recordVideo: { dir: video, size: { width: 1920, height: 1080 } } } : {}),
+  })).newPage();
   const send = await liveChannel(page);
   await w.attach(page);
   w.onRing((payload) => { send.all('changed', payload).catch(() => {}); });
@@ -148,7 +156,7 @@ test.describe('game brackets', () => {
     await expect(ph.locator('.sb-br-champ')).toHaveText('RED wins the bracket!');
     await shot(ph, 'phone-5-champion');
     await expect(wall.locator(WINNER)).toBeVisible({ timeout: 8000 });
-    await expect(wall.locator(WINNER)).toHaveAttribute('aria-label', /RED WINS!/);
+    await expect(wall.locator(WINNER)).toHaveAttribute('aria-label', /RED CHAMPIONS!/);
     await wall.waitForTimeout(7000);
     await shot(wall, 'wall-4-champion');
     await expect(wall.locator('[data-bracket]')).toHaveAttribute('data-phase', 'crowned', { timeout: 40000 });
@@ -268,5 +276,131 @@ test.describe('game brackets', () => {
     await tv.waitForTimeout(1500);
     await shot(tv, 'lobby-1-bracket');
     await tv.context().close();
+  });
+
+  // Owner 2026-12-02: "an epic bracket animation". The beats, in order, on the real pages
+  // (the wins come straight from the Worker module, so each beat can be caught as it plays).
+  test('the epic beats: BRACKET!, a win racing up the tree, FINAL across the wall, the champion film, the crowned tree', async ({ browser }) => {
+    test.setTimeout(150000);
+    const w = worker();
+    const wall = await projector(browser, w, { scale: 1, video: process.env.BRACKET_VIDEO || '' });
+    const root = wall.locator('[data-bracket]');
+    let tap = 0;
+    const win = (match, team) => w.core.bracketWin({ club: 'tnt', match, team, id: `epic-tap-${String(tap += 1).padStart(4, '0')}` });
+    await w.core.club({ club: 'tnt' });
+    await expect(wall.locator('[data-mode="scoring"]')).toBeVisible();
+    await expect(wall.locator('.pj-gameon')).toHaveCount(0, { timeout: 8000 });
+    await wall.waitForTimeout(1200);
+
+    // The bracket starts: BRACKET! with the round's name, then the plates fly in and the lines draw.
+    await w.core.bracketStart({ club: 'tnt', teams: ['blue', 'red', 'yellow', 'green'] });
+    await expect(root).toHaveAttribute('data-intro', '1');
+    await expect(wall.locator('.pj-br__intro .pj-gameon__word')).toHaveText('Bracket!');
+    await expect(wall.locator('.pj-br__stamp')).toHaveText('SEMI-FINAL');
+    await wall.waitForTimeout(1300);
+    await shot(wall, 'epic-1-intro');
+    await expect(root).not.toHaveAttribute('data-intro', '1', { timeout: 6000 });
+    await wall.waitForTimeout(560);
+    await shot(wall, 'epic-2-plates-flying-in');
+    await expect(wall.locator('.pj-br__intro')).toHaveCount(0, { timeout: 3000 });
+    await wall.waitForTimeout(1600);
+    await expect(wall.locator('[data-match="r0m0"] .pj-br__vs')).toBeVisible();
+    await shot(wall, 'epic-3-tree');
+
+    // A win: the loser's plate cracks, the winner's light races up its line, its plate rides and slams.
+    await win('r0m0', 'blue');
+    await expect(wall.locator('.pj-br__light')).toHaveCount(1);
+    await expect(wall.locator('.pj-br__trail')).toHaveCount(1);
+    await expect(wall.locator('[data-match="r0m0"] .pj-br__row[data-state="lost"] .pj-br__crack')).toHaveCount(1);
+    await expect(wall.locator('[data-match="r1m0"] .pj-br__row[data-team="blue"][data-riding="1"]')).toHaveCount(1);
+    await wall.waitForTimeout(430);
+    await shot(wall, 'epic-4-win-mid-flight');
+    await wall.waitForTimeout(450);
+    await shot(wall, 'epic-5-win-landing');
+    // Still the semi-finals: no round name takes the wall.
+    await wall.waitForTimeout(2200);
+    await expect(root).not.toHaveAttribute('data-reveal', /./);
+    await expect(wall.locator('[data-match="r0m1"]')).toHaveAttribute('data-current', '1');
+
+    // The last semi-final: FINAL takes the wall, with the two finalists.
+    await win('r0m1', 'red');
+    await expect(root).toHaveAttribute('data-reveal', 'final', { timeout: 5000 });
+    await expect(wall.locator('.pj-br__word')).toHaveText('FINAL');
+    await expect(wall.locator('.pj-br__side')).toHaveText(['BLUE', 'RED']);
+    await wall.waitForTimeout(160);
+    await shot(wall, 'epic-6-final-reveal-landing');
+    await wall.waitForTimeout(900);
+    await shot(wall, 'epic-7-final-reveal');
+    await expect(root).not.toHaveAttribute('data-reveal', /./, { timeout: 6000 });
+    await expect(wall.locator('.pj-br__reveal')).toHaveCount(0, { timeout: 3000 });
+    await expect(wall.locator('[data-match="r1m0"]')).toHaveAttribute('data-current', '1');
+    await wall.waitForTimeout(500);
+    await shot(wall, 'epic-8-the-final-waits');
+
+    // The final: its hit, then the bracket's own film (the flat screen where the film cannot play).
+    await win('r1m0', 'red');
+    await expect(root).toHaveAttribute('data-phase', 'champion');
+    await wall.waitForTimeout(350);
+    await shot(wall, 'epic-9-final-hit');
+    await expect(wall.locator(WINNER)).toBeVisible({ timeout: 8000 });
+    await expect(wall.locator(WINNER)).toHaveAttribute('aria-label', /T&T final: RED CHAMPIONS!/);
+    // The film punches through its colour cover once it plays (never, where the browser cannot play it).
+    const film = wall.locator('.pj-film');
+    const plays = await wall.locator('.pj-film[data-phase="film"]').waitFor({ timeout: 6000 }).then(() => true, () => false);
+    if (plays) {
+      await expect(film).toHaveAttribute('data-film', 'champion');
+      // The film's own moments: the race, the finalists meeting, the cup and crown, the hold.
+      const video = wall.locator('.pj-film video');
+      const at = async (seconds, name) => {
+        await expect.poll(() => video.evaluate((v) => v.currentTime), { timeout: 30000, intervals: [50] }).toBeGreaterThanOrEqual(seconds);
+        await shot(wall, name);
+      };
+      await at(1.6, 'film-1-round-one-race');
+      await at(3.2, 'film-2-semi-final-sparks');
+      await at(4.75, 'film-3-finalists-meet');
+      await at(5.7, 'film-4-cup-rises');
+      await at(7.4, 'film-5-champions');
+      await expect(wall.locator('.pj-film__head')).toHaveText('REDCHAMPIONS!');
+      await at(10.2, 'film-6-hold');
+      await at(16.9, 'film-7-last-burst');
+    } else {
+      await expect(wall.locator('.pj-finale__head')).toHaveText('REDCHAMPIONS!');
+      await wall.waitForTimeout(1500);
+      await shot(wall, 'epic-10-champion-flat');
+    }
+    await expect(root).toHaveAttribute('data-phase', 'crowned', { timeout: 40000 });
+    await expect(wall.locator(WINNER)).toHaveCount(0, { timeout: 5000 });
+    await expect(wall.locator('.pj-br__crown')).toHaveText('Champion');
+    await expect(wall.locator('.pj-br__glory')).toHaveCount(1);
+    await wall.waitForTimeout(1500);
+    await shot(wall, 'epic-11-crowned');
+    await wall.context().close();
+  });
+
+  test('low power: no BRACKET!, no race, no round name; the finished tree each time', async ({ browser }) => {
+    test.setTimeout(60000);
+    const w = worker();
+    // (the operating system's reduced-motion setting: the projector's low power)
+    const wall = await (await browser.newContext({ viewport: { width: 1920, height: 1080 }, reducedMotion: 'reduce' })).newPage();
+    const send = await liveChannel(wall);
+    await w.attach(wall);
+    w.onRing((payload) => { send.all('changed', payload).catch(() => {}); });
+    await wall.goto('/countdown.html?now=2026-11-04T18:17:19');
+    await w.core.club({ club: 'tnt' });
+    await w.core.bracketStart({ club: 'tnt', teams: ['blue', 'red', 'yellow', 'green'] });
+    const root = wall.locator('[data-bracket]');
+    await expect(root).toHaveAttribute('data-still', '1', { timeout: 15000 });
+    await expect(wall.locator('.pj-br__intro')).toHaveCount(0);
+    await expect(wall.locator('.pj-br__match')).toHaveCount(3);
+    await w.core.bracketWin({ club: 'tnt', match: 'r0m0', team: 'blue', id: 'still-tap-0001' });
+    await expect(wall.locator('[data-match="r1m0"] .pj-br__row[data-team="blue"]')).toBeVisible();
+    await expect(wall.locator('.pj-br__light, .pj-br__trail, .pj-br__burst')).toHaveCount(0);
+    await w.core.bracketWin({ club: 'tnt', match: 'r0m1', team: 'red', id: 'still-tap-0002' });
+    await expect(wall.locator('[data-match="r1m0"]')).toHaveAttribute('data-current', '1');
+    await wall.waitForTimeout(2500);
+    await expect(wall.locator('.pj-br__reveal')).toHaveCount(0);
+    // At rest: the beaten plates sit dropped and dim, the winners where they belong.
+    await expect(wall.locator('[data-match="r0m0"] .pj-br__row[data-state="lost"]')).toHaveCSS('opacity', '0.38');
+    await wall.context().close();
   });
 });

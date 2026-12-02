@@ -82,18 +82,24 @@ const SLANT_OFF = 'polygon(120% 0%, 140% 0%, 140% 100%, 112% 100%)';
  * plays instead, with the same words: out of the colour cover with no seam when the film
  * never started, over the stopped film with its own wipe when it stalled.
  *
- * @param {{ club: string, scores: Record<string, number>, teams?: readonly string[], night: string, still: boolean, sounds?: boolean, kicker?: string, hideScores?: boolean }} props
+ * A game bracket's champion (views/BracketView.jsx) plays its OWN film (`film`: shared
+ * BRACKET_FILM) with its own words (`headline`, lines split by a line break: "RED" over
+ * "CHAMPIONS!"); the nightly winner films are untouched.
+ *
+ * @param {{ club: string, scores: Record<string, number>, teams?: readonly string[], night: string, still: boolean, sounds?: boolean, kicker?: string, hideScores?: boolean, film?: {id: string, head: number, scores: number}, headline?: string }} props
  */
-export const FinaleFilm = ({ club, scores, teams: playing = SCORE_TEAMS, night, still, sounds = false, kicker, hideScores = false }) => {
-  const film = finaleFilmFor(night);
+export const FinaleFilm = ({ club, scores, teams: playing = SCORE_TEAMS, night, still, sounds = false, kicker, hideScores = false, film: ownFilm, headline }) => {
+  const film = ownFilm ?? finaleFilmFor(night);
   const w = winnerOf(scores, playing);
   const winners = w.teams.length ? w.teams : playing.slice(0, 1);
   const film0 = finaleFilmColors(winners);
   const colors = { team: liftInk(film0.team), deep: w.tie ? liftInk(film0.deep) : film0.deep };
   // Backwards Night (owner 2026-11-23): the film runs in reverse, its words spelled backwards.
   const minus = useContext(BackwardsContext);
-  const head0 = w.tie ? "IT'S A TIE!" : `${SCORE_TEAM_WORDS[winners[0]]} WINS!`;
+  const head0 = headline ?? (w.tie ? "IT'S A TIE!" : `${SCORE_TEAM_WORDS[winners[0]]} WINS!`);
   const head = minus ? backwardsText(head0) : head0;
+  const lines = head.split('\n');
+  const said = lines.join(' ');
   const filterId = `pj-ink-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const video = useRef(/** @type {HTMLVideoElement|null} */ (null));
   // 'none', 'early' (never played: the flat screen out of the cover) or 'late' (stalled: over the film).
@@ -158,7 +164,7 @@ export const FinaleFilm = ({ club, scores, teams: playing = SCORE_TEAMS, night, 
   }, [beat, sounds, failed]);
 
   // Never started: the flat winner screen, opening straight out of the same colour (no wipe of its own).
-  if (failed === 'early') return <ScoreFinale club={club} scores={scores} teams={playing} still={still} covered={!still} kicker={kicker} hideScores={hideScores} />;
+  if (failed === 'early') return <ScoreFinale club={club} scores={scores} teams={playing} still={still} covered={!still} kicker={kicker} hideScores={hideScores} headline={headline} />;
 
   const ink = SCORE_TEAM_COLORS[winners[0]]?.ink === '#FFFFFF' || w.tie ? 'white' : 'ink';
   const leaving = phase === 'out';
@@ -169,7 +175,7 @@ export const FinaleFilm = ({ club, scores, teams: playing = SCORE_TEAMS, night, 
       data-phase={phase}
       data-winners={w.teams.join(' ')}
       role="status"
-      aria-label={`${SCORE_CLUB_WORDS[club]} final: ${head}`}
+      aria-label={`${SCORE_CLUB_WORDS[club]} final: ${said}`}
       initial={{ clipPath: IRIS_SHUT }}
       animate={{ clipPath: IRIS_OPEN, transition: { duration: 0.5, ease: EASE.wipe } }}
       exit={{ clipPath: [SLANT_ON, SLANT_OFF], transition: { duration: 0.55, ease: EASE.wipe } }}
@@ -254,6 +260,7 @@ export const FinaleFilm = ({ club, scores, teams: playing = SCORE_TEAMS, night, 
               <motion.p
                 key={`head-${bursts}`}
                 className="pj-finale__head pj-film__head"
+                data-lines={lines.length > 1 ? lines.length : undefined}
                 style={{ '--offset': colors.deep, '--offset2': colors.team }}
                 initial={bursts > 0 ? false : { scale: 3.2, opacity: 0, rotate: -6 }}
                 animate={leaving
@@ -263,7 +270,7 @@ export const FinaleFilm = ({ club, scores, teams: playing = SCORE_TEAMS, night, 
                     ? { scale: [1, 1.16, 0.97, 1], opacity: 1, rotate: [0, -2, 0, 0], transition: { duration: 0.55, times: [0, 0.35, 0.7, 1] } }
                     : { scale: [3.2, 0.88, 1.06, 1], opacity: [0, 1, 1, 1], rotate: [-6, 0, 0, 0], transition: { duration: 0.7, times: [0, 0.45, 0.72, 1] } }}
               >
-                {head}
+                {lines.map((l, i) => <React.Fragment key={i}>{i > 0 && <br />}{l}</React.Fragment>)}
               </motion.p>
             </>
           )}
@@ -301,7 +308,7 @@ export const FinaleFilm = ({ club, scores, teams: playing = SCORE_TEAMS, night, 
         initial={{ scale: 0, opacity: 1 }}
         animate={{ scale: 1, opacity: 0, transition: { duration: 0.7, ease: EASE.wipe } }}
       />
-      {failed === 'late' && <ScoreFinale club={club} scores={scores} teams={playing} still={false} kicker={kicker} hideScores={hideScores} />}
+      {failed === 'late' && <ScoreFinale club={club} scores={scores} teams={playing} still={false} kicker={kicker} hideScores={hideScores} headline={headline} />}
     </motion.div>
   );
 };

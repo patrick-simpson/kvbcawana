@@ -19,15 +19,17 @@ const WIPE_OFF = 'polygon(120% 0%, 140% 0%, 140% 100%, 112% 100%)';
  * (the winner film's cover, when the film could not play), so it starts full, no seam.
  * Out: it sweeps off to the right on a slant onto whatever is next (owner 2026-11-15: transitions "epic and smooth").
  *
- * @param {{ club: string, scores: Record<string, number>, teams?: readonly string[], still: boolean, covered?: boolean, kicker?: string, hideScores?: boolean }} props
+ * @param {{ club: string, scores: Record<string, number>, teams?: readonly string[], still: boolean, covered?: boolean, kicker?: string, hideScores?: boolean, headline?: string }} props
  */
-export const ScoreFinale = ({ club, scores, teams: playing = SCORE_TEAMS, still, covered = false, kicker, hideScores = false }) => {
+export const ScoreFinale = ({ club, scores, teams: playing = SCORE_TEAMS, still, covered = false, kicker, hideScores = false, headline }) => {
   // Backwards Night (owner 2026-11-23): every score shows a minus sign.
   const minus = React.useContext(BackwardsContext);
   const w = winnerOf(scores, playing);
   const teams = w.teams.length ? w.teams : playing.slice(0, 1);
   const ink = !w.tie && SCORE_TEAM_COLORS[teams[0]].ink !== '#FFFFFF' ? 'ink' : 'white';
-  const head = w.tie ? "IT'S A TIE!" : `${SCORE_TEAM_WORDS[teams[0]]} WINS!`;
+  // A bracket's champion brings its own words ("RED" over "CHAMPIONS!").
+  const lines = (headline ?? (w.tie ? "IT'S A TIE!" : `${SCORE_TEAM_WORDS[teams[0]]} WINS!`)).split('\n');
+  const head = lines.join(' ');
   return (
     <motion.div
       className="pj-finale"
@@ -54,11 +56,12 @@ export const ScoreFinale = ({ club, scores, teams: playing = SCORE_TEAMS, still,
         </motion.p>
         <motion.p
           className="pj-finale__head"
+          data-lines={lines.length > 1 ? lines.length : undefined}
           style={{ '--offset': w.tie ? '#231F20' : ink === 'ink' ? '#FFFFFF' : SCORE_TEAM_COLORS[teams[0]].deep }}
           initial={still ? false : { scale: 2.2, opacity: 0 }}
           animate={still ? undefined : { scale: [2.2, 0.92, 1.03, 1], scaleY: [1, 1, 0.92, 1], opacity: [0, 1, 1, 1], transition: { duration: 0.75, times: [0, 0.5, 0.75, 1], delay: 0.45 } }}
         >
-          {head}
+          {lines.map((l, i) => <React.Fragment key={i}>{i > 0 && <br />}{l}</React.Fragment>)}
         </motion.p>
         {!hideScores && <div className="pj-finale__row">
           {playing.map((t, i) => {

@@ -1482,6 +1482,75 @@
 }
 /* 2 or 3 rounds are bigger plates than 4 matches a round (the 8-team tree). */
 .pj-br[data-big='1'] .pj-br__name { font-size: calc(3.4 * var(--u)); }
+
+/* ── The bracket, epic (owner 2026-12-02: "an epic bracket animation"; the beats are in
+      BracketView's header). Still the flat look: a glow is a wide band of the team's colour,
+      never a blur; every transient piece ends invisible. ── */
+/* The match to play: its ring pulses, a second ring pings outward, a VS chip sits on its edge. */
+.pj-br__match[data-current='1']::before {
+  content: ''; position: absolute; inset: calc(-0.7 * var(--u)); border: calc(0.3 * var(--u)) solid #fcb614; border-radius: calc(1.4 * var(--u));
+  pointer-events: none; opacity: 0; animation: pj-br-ping 1.6s ease-out infinite;
+}
+@keyframes pj-br-ping { 0% { transform: scale(1); opacity: 0.9; } 100% { transform: scale(1.12, 1.34); opacity: 0; } }
+[data-still='1'] .pj-br__match[data-current='1']::before { animation: none; opacity: 0; }
+[data-intro='1'] .pj-br__match[data-current='1']::before, [data-intro='1'] .pj-br__match[data-current='1']::after { animation: none; opacity: 0; }
+.pj-br__vs {
+  position: absolute; left: calc(-2 * var(--u)); top: 50%; transform: translateY(-50%); z-index: 2;
+  width: calc(3.4 * var(--u)); height: calc(3.4 * var(--u)); border-radius: 50%; display: grid; place-items: center;
+  background: #fcb614; color: #231f20; font-family: var(--font-condensed); font-size: calc(1.7 * var(--u)); line-height: 1; letter-spacing: 0.04em;
+  box-shadow: calc(0.25 * var(--u)) calc(0.25 * var(--u)) 0 #8a5a00;
+}
+.pj-br__round[data-now='1'] { color: #ffffff; }
+.pj-br__round[data-now='1'][data-final='1'] { color: #fcb614; }
+/* A win: the white flash on a plate, the crack across the loser's, the racing light and its trail, sparks. */
+.pj-br__flash { position: absolute; inset: 0; border-radius: inherit; background: #ffffff; pointer-events: none; }
+.pj-br__crack { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.pj-br__crack path { fill: none; stroke: #000000; stroke-width: 1.5; stroke-linejoin: miter; }
+.pj-br__row[data-state='lost'] { filter: saturate(0.4); }
+.pj-br__row[data-riding='1'] { z-index: 5; }
+.pj-br__trail { fill: none; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.pj-br__light { fill: #ffffff; stroke-width: 0.5; }
+.pj-br__burst { position: absolute; width: 0; height: 0; z-index: 6; pointer-events: none; }
+.pj-br__spark { position: absolute; left: 0; top: 0; margin: calc(-0.5 * var(--u)) 0 0 calc(-0.5 * var(--u)); }
+.pj-br__wallflash { z-index: 44; }
+/* The crowned tree: the champion's rays turn slowly behind the final (bigger than the wall, so no edge shows). */
+.pj-br__glory {
+  position: absolute; width: calc(150 * var(--u)); height: calc(150 * var(--u)); margin: calc(-75 * var(--u)) 0 0 calc(-75 * var(--u)); border-radius: 50%;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--team) 26%, transparent) 0deg 6deg, transparent 6deg 20deg); pointer-events: none;
+}
+/* A round's name across the wall: a slanted band over the dimmed tree. */
+.pj-br__reveal { position: absolute; inset: 0; z-index: 41; background: rgba(0, 0, 0, 0.72); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.pj-br__band {
+  position: relative; width: 100%; height: 54%; transform: rotate(-3deg) scale(1.08); overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: var(--club); color: #ffffff; border-top: calc(1 * var(--u)) solid #ffffff; border-bottom: calc(1 * var(--u)) solid var(--club-deep, #231f20);
+}
+/* (the words ride above the band's rays and sparkles) */
+.pj-br__kick, .pj-br__word, .pj-br__versus { z-index: 1; }
+.pj-br__kick { position: relative; font-family: var(--font-condensed); text-transform: uppercase; letter-spacing: 0.08em; font-size: calc(4 * var(--u)); line-height: 1; }
+.pj-br__word {
+  position: relative; font-family: var(--font-display); text-transform: uppercase; white-space: nowrap; font-size: calc(15 * var(--u)); line-height: 1;
+  text-shadow: calc(0.7 * var(--u)) calc(0.7 * var(--u)) 0 rgba(0, 0, 0, 0.35);
+}
+.pj-br__word[data-long='1'] { font-size: calc(10.5 * var(--u)); }
+.pj-br__reveal[data-kind='final'] .pj-br__band { height: 68%; background: #fcb614; color: #231f20; border-bottom-color: #8a5a00; }
+.pj-br__reveal[data-kind='final'] .pj-br__word { font-size: calc(21 * var(--u)); text-shadow: calc(0.9 * var(--u)) calc(0.9 * var(--u)) 0 #ffffff; }
+.pj-br__versus { position: relative; display: flex; align-items: center; gap: calc(1.8 * var(--u)); margin-top: calc(1.2 * var(--u)); }
+.pj-br__side {
+  font-family: var(--font-condensed); text-transform: uppercase; letter-spacing: 0.04em; font-size: calc(4.8 * var(--u)); line-height: 1;
+  padding: calc(0.7 * var(--u)) calc(2.6 * var(--u)); border-radius: calc(1 * var(--u)); background: var(--team); color: var(--team-ink);
+  border: calc(0.25 * var(--u)) solid #ffffff; box-shadow: calc(0.4 * var(--u)) calc(0.4 * var(--u)) 0 var(--team-deep);
+}
+.pj-br__versus-vs { font-family: var(--font-display); font-size: calc(3.8 * var(--u)); line-height: 1; }
+/* BRACKET! (the scoreboard's GAME ON! field): the first round's name stamped under the word. */
+.pj-br__stamp {
+  position: relative; margin-top: calc(1.4 * var(--u)); font-family: var(--font-display); text-transform: uppercase; font-size: calc(5.4 * var(--u)); line-height: 1;
+  padding: 0.28em 0.7em 0.32em; border-radius: calc(1.2 * var(--u)); background: #ffffff; color: var(--club-deep, #231f20);
+  box-shadow: calc(0.5 * var(--u)) calc(0.5 * var(--u)) 0 rgba(0, 0, 0, 0.35);
+}
+/* The champion's words on its film and its flat stand-in: the team over CHAMPIONS!, two lines. */
+.pj-finale__head[data-lines] { text-align: center; font-size: calc(10 * var(--u)); line-height: 0.98; }
+.pj-film__head[data-lines] { font-size: calc(10.5 * var(--u)); }
 /* ════════════════════════════════════════════════════════════════════
    Phones and tablets (lib/touch.js). Everything below is gated on the
    PRIMARY pointer, never on the window's size: the projector PC (a mouse

@@ -15,7 +15,7 @@ export const BRACKET_AREA = Object.freeze({ x: 3, y: 13, w: 94, h: 36 });
  * @param {{ roundCount: number, rounds: {round: number, label: string, matches: {id: string}[]}[], thirdMatch: {id: string}|null }} view bracketView's answer
  * @returns {{
  *   boxes: Record<string, {id: string, round: number, index: number, x: number, y: number, w: number, h: number, cx: number, cy: number, third: boolean}>,
- *   lines: {id: string, from: string, to: string, d: string}[],
+ *   lines: {id: string, from: string, to: string, d: string, pts: number[][]}[],
  *   heads: {round: number, label: string, x: number, y: number}[],
  *   thirdHead: null | {x: number, y: number},
  *   size: {w: number, h: number, gap: number},
@@ -47,14 +47,15 @@ export function bracketLayout(view) {
     boxes[view.thirdMatch.id] = { id: view.thirdMatch.id, round: R - 1, index: 1, x: fin.x, y, w, h: th, cx: fin.x + w / 2, cy: y + th / 2, third: true };
     thirdHead = { x: fin.x + w / 2, y: y - 1.2 };
   }
-  /** @type {{id: string, from: string, to: string, d: string}[]} */
+  /** @type {{id: string, from: string, to: string, d: string, pts: number[][]}[]} */
   const lines = [];
   for (const round of view.rounds.slice(0, -1)) {
     for (const [i, m] of round.matches.entries()) {
       const a = boxes[m.id];
       const b = boxes[view.rounds[round.round + 1].matches[i >> 1].id];
       const mid = a.x + a.w + gap / 2;
-      lines.push({ id: m.id, from: m.id, to: b.id, d: `M ${a.x + a.w} ${a.cy} H ${mid} V ${b.cy} H ${b.x}` });
+      // `pts`: the same line as corner points (a light can race along them).
+      lines.push({ id: m.id, from: m.id, to: b.id, d: `M ${a.x + a.w} ${a.cy} H ${mid} V ${b.cy} H ${b.x}`, pts: [[a.x + a.w, a.cy], [mid, a.cy], [mid, b.cy], [b.x, b.cy]] });
     }
   }
   const heads = view.rounds.map((r) => ({ round: r.round, label: r.label, x: x0 + r.round * (w + gap) + w / 2, y: BRACKET_AREA.y - 3.4 }));
