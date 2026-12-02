@@ -602,3 +602,42 @@ describe('links outside the file (pptx-notes.js linksOutside)', () => {
     assert.match(src, /if \(\/linked\/\.test\(r\)\) return 'That PowerPoint links to pictures or files outside it/);
   });
 });
+
+/* ── IP-20261202-14: decided on 'close'; a PowerPoint that hung before its PID is stopped ── */
+describe('the end of the import\'s PowerShell run (IP-20261202-14)', () => {
+  /** Writes what the script would, then emits 'exit' BEFORE the last DONE line, then 'close'. */
+  const exitFirst = () => (cmd, args, opts) => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter(); child.stdout.setEncoding = () => {};
+    child.stderr = new EventEmitter();
+    child.kill = () => {};
+    setImmediate(async () => {
+      const raw = rawDeck();
+      fs.writeFileSync(opts.env.AWANA_DECK_JSON, JSON.stringify(raw));
+      for (const s of raw.slides) fs.writeFileSync(path.join(opts.env.AWANA_DECK_DIR, s.png), png());
+      child.stdout.emit('data', 'RUNNING:0\r\nSLIDE:1/1\r\n');
+      child.emit('exit', 0);
+      await new Promise((r) => setTimeout(r, 5));
+      child.stdout.emit('data', 'DONE\r\n');
+      child.emit('close', 0);
+    });
+    return child;
+  };
+  it('"exit" before the last DONE line is read: still imported', async () => {
+    const imp = createDeckImport({ spawn: exitFirst(), tempDir: tmpRoot(), powerPointAvailable: async () => true, closeGraceMs: 5000 });
+    assert.equal((await imp.importDeck(ZIP, 'a.pptx')).ok, true);
+  });
+  it('a time-out before the PID, PowerPoint not running before: the new POWERPNT is stopped; one there before never', async () => {
+    const killed = [];
+    const lists = [[], [901]];
+    const { spawn } = fakeSpawn({ hang: true, lines: ['RUNNING:0'] });
+    const imp = createDeckImport({ spawn, tempDir: tmpRoot(), powerPointAvailable: async () => true, kill: (pid) => killed.push(pid), listPowerPoint: async () => lists.shift() });
+    assert.deepEqual(await imp.importDeck(ZIP, 'a.pptx', { timeoutMs: 30 }), { ok: false, reason: 'timeout' });
+    assert.deepEqual(killed, [901]);
+    const none = [];
+    const lists2 = [[42], [42, 901]];
+    const open = createDeckImport({ spawn: fakeSpawn({ hang: true, lines: ['RUNNING:0'] }).spawn, tempDir: tmpRoot(), powerPointAvailable: async () => true, kill: (pid) => none.push(pid), listPowerPoint: async () => lists2.shift() });
+    assert.deepEqual(await open.importDeck(ZIP, 'a.pptx', { timeoutMs: 30 }), { ok: false, reason: 'timeout' });
+    assert.deepEqual(none, []);
+  });
+});

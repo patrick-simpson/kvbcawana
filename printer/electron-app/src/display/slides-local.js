@@ -41,6 +41,9 @@ const SLIDES_MAX = 40 * 1024 * 1024;
 /** The phone's scrambled upload: the file plus a 12-byte IV and a 16-byte tag. */
 const UPLOAD_MAX = SLIDES_MAX + 28;
 const EXPORT_TIMEOUT_MS = 90000;
+/** After PowerShell's 'exit', how long its output may still be arriving before 'close' (a
+ * grandchild holding the pipes would otherwise keep 'close' away for ever). */
+const CLOSE_GRACE_MS = 250;
 const FETCH_TIMEOUT_MS = 60000;
 /** The Worker's conversion ids (worker/src/cast.js CONV_ID_RE) and per-job keys. */
 const CONV_ID_RE = /^c[a-z0-9]{16}$/;
@@ -90,6 +93,39 @@ const EXPORT_PS = [
   '  [GC]::Collect(); [GC]::WaitForPendingFinalizers()',
   '}',
 ].join('\n');
+
+/**
+ * The ids of the POWERPNT processes running now (Windows' tasklist, arguments as an array);
+ * [] on another system, null when they cannot be listed (then no PowerPoint is ever killed).
+ * @param {typeof realExecFile} execFile @param {string} platform @returns {Promise<number[] | null>}
+ */
+function powerPointPids(execFile, platform) {
+  if (platform !== 'win32') return Promise.resolve([]);
+  return new Promise((resolve) => {
+    try {
+      execFile('tasklist', ['/FI', 'IMAGENAME eq POWERPNT.EXE', '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 10000 }, (err, stdout) => {
+        if (err) { resolve(null); return; }
+        resolve([...String(stdout || '').matchAll(/^"POWERPNT\.EXE","(\d+)"/gim)].map((m) => Number(m[1])));
+      });
+    } catch { resolve(null); }
+  });
+}
+
+/**
+ * On a time-out with no PID: the PowerPoints this run must have started (IP-20261202-14). Only
+ * when the script said none was running (RUNNING:0) AND none was running before it started
+ * (`before` an empty list): then every POWERPNT not in `before` is killed. Anything unknown
+ * (no RUNNING line, a list that failed) kills nothing.
+ * @param {{ running: string, before: number[] | null, list: () => Promise<number[] | null>, kill: (pid: number) => void, log: (...a: any[]) => void, what: string }} o
+ */
+async function killStrays({ running, before, list, kill, log, what }) {
+  if (running !== '0' || !Array.isArray(before) || before.length) return;
+  let now = null;
+  try { now = await list(); } catch { now = null; }
+  const strays = Array.isArray(now) ? now.filter((pid) => !before.includes(pid)) : [];
+  for (const pid of strays) { try { kill(pid); } catch { /* already gone */ } }
+  if (strays.length) log(`${what}: stopped ${strays.length} PowerPoint that hung before it was named`);
+}
 
 class SlidesFailure extends Error {
   /** @param {string} reason @param {string} message */
@@ -162,6 +198,8 @@ function createSlidesLocal(deps = {}) {
   const kill = deps.kill || ((pid) => process.kill(pid));
   const tempDir = deps.tempDir || os.tmpdir();
   const fetchFn = deps.fetch || ((...a) => globalThis.fetch(...a));
+  const listPowerPoint = deps.listPowerPoint || (() => powerPointPids(execFile, platform));
+  const closeGraceMs = deps.closeGraceMs ?? CLOSE_GRACE_MS;
   /** @type {Promise<boolean> | null} */
   let available = null;
   let chain = Promise.resolve();
@@ -185,8 +223,9 @@ function createSlidesLocal(deps = {}) {
     return run;
   }
 
-  /** One PowerShell run: resolves when DONE was printed and the process ended well. */
-  function runExport(env, timeoutMs) {
+  /** One PowerShell run: resolves when DONE was printed and the process ended well.
+   * `before`: the POWERPNT ids running before it started (powerPointPids). */
+  function runExport(env, timeoutMs, before = null) {
     return new Promise((resolve, reject) => {
       const encoded = Buffer.from(EXPORT_PS, 'utf16le').toString('base64');
       let child;
@@ -198,11 +237,15 @@ function createSlidesLocal(deps = {}) {
       let done = false;
       let out = '';
       let err = '';
+      let running = '';
       let timedOut = false;
-      const timer = setTimeout(() => {
+      let settled = false;
+      let graceTimer = null;
+      const timer = setTimeout(async () => {
         timedOut = true;
         // Only a PowerPoint this run started; never one that was already open.
         for (const pid of ours) { try { kill(pid); } catch { /* already gone */ } }
+        if (!ours.size) await killStrays({ running, before, list: listPowerPoint, kill, log, what: 'slides' });
         try { child.kill(); } catch { /* gone */ }
       }, timeoutMs);
       child.stdout?.setEncoding?.('utf8');
@@ -215,18 +258,25 @@ function createSlidesLocal(deps = {}) {
           if (line.startsWith('PID:')) { const pid = Number(line.slice(4)); if (Number.isInteger(pid) && pid > 0) ours.add(pid); }
           else if (line === 'DONE') done = true;
           else if (line.startsWith('ERROR:') && !err) err = line.slice(6);
-          else if (line.startsWith('RUNNING:')) log('slides: PowerPoint was', line === 'RUNNING:1' ? 'already open' : 'not open');
+          else if (line.startsWith('RUNNING:')) { running = line.slice(8); log('slides: PowerPoint was', line === 'RUNNING:1' ? 'already open' : 'not open'); }
         }
       });
       child.stderr?.on('data', () => { /* PowerShell's own noise; the script prints ERROR: */ });
-      child.on('error', (e) => { clearTimeout(timer); reject(new SlidesFailure('convert', `PowerShell failed: ${e && e.message}`)); });
-      child.on('exit', (code) => {
+      child.on('error', (e) => { settled = true; clearTimeout(timer); clearTimeout(graceTimer); reject(new SlidesFailure('convert', `PowerShell failed: ${e && e.message}`)); });
+      // Decided on 'close', once every line of the output is read (IP-20261202-14: 'exit' can
+      // come before the last DONE line); a 'close' that never follows 'exit' waits CLOSE_GRACE_MS.
+      const finish = (code) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
+        clearTimeout(graceTimer);
         if (out.trim() === 'DONE') done = true;
         if (timedOut) reject(new SlidesFailure('convert', 'PowerPoint took too long.'));
         else if (code === 0 && done) resolve();
         else reject(new SlidesFailure('convert', `PowerPoint could not make the PDF (exit ${code}). ${err.replace(/\s+/g, ' ').slice(0, 300)}`));
-      });
+      };
+      child.on('exit', (code) => { if (!settled) graceTimer = setTimeout(() => finish(code), closeGraceMs); });
+      child.on('close', (code) => finish(code));
     });
   }
 
@@ -245,8 +295,9 @@ function createSlidesLocal(deps = {}) {
         const input = path.join(dir, `in.${ext}`);
         const output = path.join(dir, 'out.pdf');
         await fsp.writeFile(input, bytes);
+        const before = await listPowerPoint();
         const started = Date.now();
-        await runExport({ AWANA_SLIDES_IN: input, AWANA_SLIDES_OUT: output }, timeoutMs);
+        await runExport({ AWANA_SLIDES_IN: input, AWANA_SLIDES_OUT: output }, timeoutMs, before);
         const pdf = new Uint8Array(await fsp.readFile(output));
         log(`slides: PowerPoint made ${pdf.length} bytes in ${Date.now() - started} ms`);
         if (!isPdf(pdf)) throw new SlidesFailure('convert', 'PowerPoint made something that is not a PDF.');
@@ -340,6 +391,6 @@ function createSlidesLocal(deps = {}) {
 }
 
 module.exports = {
-  createSlidesLocal, openUpload, kindOf, magic,
-  EXPORT_PS, PDF_MAX, SLIDES_MAX, EXPORT_TIMEOUT_MS, CONV_ID_RE, SlidesFailure,
+  createSlidesLocal, openUpload, kindOf, magic, powerPointPids, killStrays,
+  EXPORT_PS, CLOSE_GRACE_MS, PDF_MAX, SLIDES_MAX, EXPORT_TIMEOUT_MS, CONV_ID_RE, SlidesFailure,
 };

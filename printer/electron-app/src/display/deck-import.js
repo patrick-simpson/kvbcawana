@@ -21,11 +21,11 @@
 // log names counts, sizes and times only: never the file's name or anything in it.
 'use strict';
 
-const { spawn: realSpawn } = require('node:child_process');
+const { spawn: realSpawn, execFile: realExecFile } = require('node:child_process');
 const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { kindOf, magic } = require('./slides-local');
+const { kindOf, magic, powerPointPids, killStrays, CLOSE_GRACE_MS } = require('./slides-local');
 const { linksOutside } = require('./pptx-notes');
 
 /** A PowerPoint the desk may hand over to import, at most. */
@@ -428,6 +428,8 @@ function pngSize(b) {
  *   powerPointAvailable?: () => Promise<boolean>,
  *   queued?: <T>(fn: () => Promise<T>) => Promise<T>,
  *   timeoutMs?: number,
+ *   listPowerPoint?: () => Promise<number[] | null>,
+ *   closeGraceMs?: number,
  * }} [deps]
  */
 function createDeckImport(deps = {}) {
@@ -436,6 +438,8 @@ function createDeckImport(deps = {}) {
   const kill = deps.kill || ((pid) => process.kill(pid));
   const tempDir = deps.tempDir || os.tmpdir();
   const powerPointAvailable = deps.powerPointAvailable || (async () => process.platform === 'win32');
+  const listPowerPoint = deps.listPowerPoint || (() => powerPointPids(realExecFile, process.platform));
+  const closeGraceMs = deps.closeGraceMs ?? CLOSE_GRACE_MS;
   let chain = Promise.resolve();
   const queued = deps.queued || ((fn) => {
     const run = chain.then(fn, fn);
@@ -443,8 +447,9 @@ function createDeckImport(deps = {}) {
     return run;
   });
 
-  /** One PowerShell run: resolves when DONE was printed and the process ended well. */
-  function runScript(env, timeoutMs) {
+  /** One PowerShell run: resolves when DONE was printed and the process ended well.
+   * `before`: the POWERPNT ids running before it started (slides-local.js powerPointPids). */
+  function runScript(env, timeoutMs, before = null) {
     return new Promise((resolve, reject) => {
       const encoded = Buffer.from(IMPORT_PS, 'utf16le').toString('base64');
       let child;
@@ -456,17 +461,21 @@ function createDeckImport(deps = {}) {
       let done = false;
       let out = '';
       let err = '';
+      let running = '';
       let timedOut = false;
-      const timer = setTimeout(() => {
+      let settled = false;
+      let graceTimer = null;
+      const timer = setTimeout(async () => {
         timedOut = true;
         for (const pid of ours) { try { kill(pid); } catch { /* already gone */ } }
+        if (!ours.size) await killStrays({ running, before, list: listPowerPoint, kill, log, what: 'deck import' });
         try { child.kill(); } catch { /* gone */ }
       }, timeoutMs);
       const line = (l) => {
         if (l.startsWith('PID:')) { const pid = Number(l.slice(4)); if (Number.isInteger(pid) && pid > 0) ours.add(pid); }
         else if (l === 'DONE') done = true;
         else if (l.startsWith('ERROR:') && !err) err = l.slice(6);
-        else if (l.startsWith('RUNNING:')) log('deck import: PowerPoint was', l === 'RUNNING:1' ? 'already open' : 'not open');
+        else if (l.startsWith('RUNNING:')) { running = l.slice(8); log('deck import: PowerPoint was', l === 'RUNNING:1' ? 'already open' : 'not open'); }
       };
       child.stdout?.setEncoding?.('utf8');
       child.stdout?.on('data', (chunk) => {
@@ -475,14 +484,20 @@ function createDeckImport(deps = {}) {
         while ((nl = out.indexOf('\n')) >= 0) { line(out.slice(0, nl).trim()); out = out.slice(nl + 1); }
       });
       child.stderr?.on('data', () => { /* PowerShell's own noise; the script prints ERROR: */ });
-      child.on('error', (e) => { clearTimeout(timer); reject(new ImportFailure('convert', `PowerShell failed: ${e && e.message}`)); });
-      child.on('exit', (code) => {
+      child.on('error', (e) => { settled = true; clearTimeout(timer); clearTimeout(graceTimer); reject(new ImportFailure('convert', `PowerShell failed: ${e && e.message}`)); });
+      // Decided on 'close', once every line is read (IP-20261202-14), as slides-local.js does.
+      const finish = (code) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
-        if (out.trim()) line(out.trim());
+        clearTimeout(graceTimer);
+        if (out.trim()) { line(out.trim()); out = ''; }
         if (timedOut) reject(new ImportFailure('timeout', 'PowerPoint took too long.'));
         else if (code === 0 && done) resolve();
         else reject(new ImportFailure('convert', `PowerPoint could not read the slides (exit ${code}). ${err.replace(/\s+/g, ' ').slice(0, 300)}`));
-      });
+      };
+      child.on('exit', (code) => { if (!settled) graceTimer = setTimeout(() => finish(code), closeGraceMs); });
+      child.on('close', (code) => finish(code));
     });
   }
 
@@ -510,8 +525,9 @@ function createDeckImport(deps = {}) {
           const json = path.join(dir, 'deck.json');
           await fsp.mkdir(outDir);
           await fsp.writeFile(input, b);
+          const before = await listPowerPoint();
           const started = Date.now();
-          await runScript({ AWANA_DECK_IN: input, AWANA_DECK_DIR: outDir, AWANA_DECK_JSON: json }, timeoutMs);
+          await runScript({ AWANA_DECK_IN: input, AWANA_DECK_DIR: outDir, AWANA_DECK_JSON: json }, timeoutMs, before);
           const raw = JSON.parse((await fsp.readFile(json, 'utf8')).replace(/^﻿/, ''));
           const { deck, report } = deckFromPowerPoint(raw, { name });
           const backgrounds = [];

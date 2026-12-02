@@ -447,3 +447,77 @@ describe('links outside the file (pptx-notes.js linksOutside)', () => {
     assert.ok(calls.at(-1).url.endsWith('/failed'));
   });
 });
+
+/* ── IP-20261202-14: decided on 'close'; a PowerPoint that hung before its PID is stopped ── */
+describe('the end of a PowerShell run (IP-20261202-14)', () => {
+  const { powerPointPids } = require('../src/display/slides-local');
+  /** A PowerShell whose events come in the order given: ['data', text] | ['exit', code] | ['close', code] | 'hang'. */
+  function ordered(steps) {
+    const runs = [];
+    const spawn = (cmd, args, opts) => {
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter(); child.stdout.setEncoding = () => {};
+      child.stderr = new EventEmitter();
+      child.killed = false;
+      child.kill = () => { child.killed = true; setImmediate(() => { child.emit('exit', null); child.emit('close', null); }); };
+      runs.push({ opts, child });
+      (async () => {
+        for (const step of steps) {
+          await new Promise((r) => setTimeout(r, 2));
+          if (step === 'hang') return;
+          if (step === 'pdf') { fs.writeFileSync(opts.env.AWANA_SLIDES_OUT, PDF); continue; }
+          const [ev, v] = step;
+          if (ev === 'data') child.stdout.emit('data', v); else child.emit(ev, v);
+        }
+      })();
+      return child;
+    };
+    return { spawn, runs };
+  }
+  const local = (steps, more = {}) => {
+    const fake = ordered(steps);
+    const kills = [];
+    const logs = [];
+    const s = createSlidesLocal({ platform: 'win32', tempDir: tempRoot(), spawn: fake.spawn, execFile: yes, kill: (pid) => kills.push(pid), log: (...a) => logs.push(a.join(' ')), closeGraceMs: 5000, ...more });
+    return { s, kills, logs, runs: fake.runs };
+  };
+
+  it('"exit" before the last DONE line is read: still made (decided on "close")', async () => {
+    const { s } = local(['pdf', ['data', 'RUNNING:0\nPID:4242\n'], ['exit', 0], ['data', 'DONE\n'], ['close', 0]]);
+    const pdf = await s.exportPdf(deck(), 'pptx');
+    assert.equal(Buffer.from(pdf).toString('latin1'), PDF.toString('latin1'));
+  });
+  it('a "close" that never follows "exit" is waited for only a moment', async () => {
+    const { s } = local(['pdf', ['data', 'RUNNING:0\nDONE\n'], ['exit', 0]], { closeGraceMs: 20 });
+    assert.ok((await s.exportPdf(deck(), 'pptx')) instanceof Uint8Array);
+  });
+  it('a time-out before the PID, PowerPoint not running before: the new POWERPNT is stopped', async () => {
+    const lists = [[], [555, 556]];
+    const { s, kills, runs } = local([['data', 'RUNNING:0\n'], 'hang'], { timeoutMs: 40, listPowerPoint: async () => lists.shift() });
+    await assert.rejects(s.exportPdf(deck(), 'pptx'), (e) => e.reason === 'convert' && /too long/.test(e.message));
+    assert.deepEqual(kills, [555, 556]);
+    assert.equal(runs[0].child.killed, true);
+  });
+  it('a time-out before the PID never stops a PowerPoint that was there, or when anything is unknown', async () => {
+    for (const [lines, lists] of [
+      ['RUNNING:0\n', [[100], [100, 555]]], // one was running before the script (a race): none killed
+      ['RUNNING:1\n', [[], [555]]], // the script found one running: never killed
+      ['', [[], [555]]], // no RUNNING line at all
+      ['RUNNING:0\n', [null, [555]]], // the list before could not be read
+      ['RUNNING:0\n', [[], null]], // the list after could not be read
+    ]) {
+      const { s, kills } = local([['data', lines], 'hang'], { timeoutMs: 30, listPowerPoint: async () => lists.shift() });
+      await assert.rejects(s.exportPdf(deck(), 'pptx'));
+      assert.deepEqual(kills, [], JSON.stringify([lines, lists]));
+    }
+  });
+  it('the PIDs come from tasklist with its arguments as an array; [] on another system, null when it fails', async () => {
+    const calls = [];
+    const out = '"POWERPNT.EXE","5152","Console","1","312,004 K"\r\n"POWERPNT.EXE","77","Console","1","1,004 K"\r\n';
+    assert.deepEqual(await powerPointPids((cmd, args, o, cb) => { calls.push([cmd, args, o.windowsHide]); cb(null, out, ''); }, 'win32'), [5152, 77]);
+    assert.deepEqual(calls, [['tasklist', ['/FI', 'IMAGENAME eq POWERPNT.EXE', '/FO', 'CSV', '/NH'], true]]);
+    assert.deepEqual(await powerPointPids((c, a, o, cb) => cb(null, 'INFO: No tasks are running which match the specified criteria.\r\n', ''), 'win32'), []);
+    assert.equal(await powerPointPids((c, a, o, cb) => cb(new Error('no')), 'win32'), null);
+    assert.deepEqual(await powerPointPids(() => { throw new Error('asked'); }, 'linux'), []);
+  });
+});
