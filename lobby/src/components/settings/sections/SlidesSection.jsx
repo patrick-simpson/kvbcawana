@@ -1,7 +1,8 @@
-import { useContext } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { PREVIEW_PROMOS, SEASON_PROMOS } from '../../../lib/promos.js';
 import { inSnowSeason } from '../../../lib/snowAlerts.js';
-import { upcomingChurchEvents } from '../../../lib/churchEvents.js';
+import { CHURCH_EVENTS_SEED, upcomingChurchEvents } from '../../../lib/churchEvents.js';
+import { getChurchEvents } from '../../../lib/workerClient.js';
 import {
   PanelCard, PptxUploadField, SettingsPageContext, Toggle, VideoUploadField, RemoteScreenContext,
 } from '../fields.jsx';
@@ -192,12 +193,20 @@ export function CalendarSlidesCard({ form, set, today }) {
   const grandPrixLive = Boolean(GRAND_PRIX) && today <= GRAND_PRIX.eventDate;
   const backwardsLive = Boolean(BACKWARDS) && today <= BACKWARDS.eventDate;
   const snowLive = inSnowSeason(today);
-  const churchLive = upcomingChurchEvents(today).length > 0;
+  // Church events ride the same switch while any is ahead (the saved list,
+  // read once here; the first events until it answers or when signed out).
+  const [churchList, setChurchList] = useState(/** @type {any} */ (CHURCH_EVENTS_SEED));
+  useEffect(() => {
+    let gone = false;
+    getChurchEvents().then((a) => { if (!gone && a.ok && Array.isArray(a.body?.events)) setChurchList(a.body.events); });
+    return () => { gone = true; };
+  }, []);
+  const churchLive = upcomingChurchEvents(churchList, today).length > 0;
   const promoHint = [
     fallLive && 'Poster Contest, BARF Night, Parents’ Night: animated, dated, retire themselves.',
     grandPrixLive && 'The Awana Grand Prix video, January 1 through race day (March 20).',
     backwardsLive && 'The Backwards Night poster, January 6 through Backwards Night (January 13).',
-    churchLive && 'Church events: the next events the church hosts, in turn with the other promos.',
+    churchLive && 'Church events: the next events the church hosts (the Church events card), in turn with the other promos.',
     snowLive && 'The snow-alerts sign-up (QR for kvbchurch.org/alerts), Nov to Mar: about one pass in six, every other pass when snow is forecast for club night.',
   ].filter(Boolean).join(' ');
   return (

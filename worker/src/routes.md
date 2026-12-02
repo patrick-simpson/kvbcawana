@@ -2395,3 +2395,15 @@ starts or a deck is deleted. A deck may name only finished assets (400 `asset-mi
 The stage/plan item that puts a slide up is shared `sanitizeItem` kind `slide {id, kind: 'slide',
 deck, slide, title}` (Cast only, `CAST_ONLY_KINDS`; the classroom room answers 400 `not-here`).
 Tests `worker/test/slides.test.js`, `test/edge.test.js`, `shared/classroomRemote.test.js`.
+
+### 10.26 Church events (BUILT, owner 2026-12-02)
+
+`worker/src/churchevents.js`, rules `shared/churchEvents.js`. The church's upcoming events for the lobby TV's
+"Church events" screen, edited on /settings → Slides & look → Church events. Storage `church:events`
+`{rev, events, at, by}`; until the first save it answers `CHURCH_EVENTS_SEED` (the December 2026 sign).
+Public notices, not private: stored plain.
+
+| Route | Auth | Body | Answer |
+|---|---|---|---|
+| `GET /v1/church-events` | session | | `{rev, events: [{id, date, title, time?, where?, blurb?}], changedAt, changedBy}` |
+| `PUT /v1/church-events` | session | `{events, baseRev?}` | the same answer; the list is cleaned by `sanitizeChurchEvents` (40 events, one-line fields within their limits, real dates, sorted, events more than 14 days past dropped) and rings `changed {what: 'church-events'}`. A `baseRev` that is not the stored `rev` = 409 `{reason: 'stale', ...the stored list}`; no list = 400 `bad-events` |

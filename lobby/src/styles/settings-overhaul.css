@@ -194,3 +194,20 @@
 
 /* Awana store night (StoreNightCard.jsx): Automatic / On / Off in one row. */
 .store-night-modes { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
+
+/* Church events (ChurchEventsCard.jsx): the list and its one-event form. */
+.church-events-list { list-style: none; margin: 0 0 12px; padding: 0; }
+.church-events-list li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+  padding: 8px 0; border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+.church-events-list li.is-past { opacity: 0.55; }
+.church-events-list__when { flex: 0 0 9.5em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.church-events-list__title { flex: 1 1 10em; min-width: 0; }
+.church-events-list__acts { display: flex; gap: 6px; margin-left: auto; }
+.church-events-form { margin-top: 12px; padding-top: 4px; border-top: 1px solid rgba(0, 0, 0, 0.1); }
+.church-events-form__head { margin: 8px 0; font-size: 1rem; }
+.church-events-form__row { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.church-events-form__row > .field { flex: 1 1 10em; }
+.church-events-form textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.church-events-form__acts { display: flex; gap: 8px; }

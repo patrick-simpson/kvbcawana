@@ -53,6 +53,10 @@ export const putStoreNight = (mode) => call('/v1/store-night', { method: 'PUT', 
 export const getTheme = () => call('/v1/theme');
 /** @param {'auto' | 'on' | 'off'} mode */
 export const putTheme = (mode) => call('/v1/theme', { method: 'PUT', body: { mode } });
+// Church events (worker/src/churchevents.js, routes.md 10.26).
+export const getChurchEvents = () => call('/v1/church-events');
+/** @param {any[]} events @param {number} baseRev */
+export const putChurchEvents = (events, baseRev) => call('/v1/church-events', { method: 'PUT', body: { events, baseRev } });
 export const getNotice = () => call('/v1/notice');
 /** @param {{ level: 'info' | 'warn' | 'critical', message: string, durationMin: number }} body */
 export const postNotice = (body) => call('/v1/notice', { method: 'POST', body });

@@ -1,56 +1,40 @@
 /* ── Church events (ChurchEventsPromo.jsx) ──────────────────────────────
-   The next few events the church hosts: a deep red field (the church's
-   December sign), a navy corner tab with the church's logo, cream cards with
-   a red date tile. The lobby's own kit (Paytone One, Figtree), not a
-   poster's faces, so every rule is .church-events* (src/lib/promoFonts.test.js).
-   Flat: hard offsets, no gradient, blur or glow. The component owns the
-   timing; this file owns the look.
+   The church's next events in the CHURCH's look, never Awana's (owner
+   2026-12-02: "the general Church design language, kvbchurch.org"): the kit
+   Cast wears (site/cast/church/church.css, taken from kvbchurch.org): Jost
+   headings, Almarai text, warm charcoal on cream, tan and deep green, the
+   church's own logo. The fonts are Cast's own OFL files (licences beside
+   them), under names of their own so nothing else in the lobby picks them up.
+   Every rule is .church-events* and no Awana kit token is used
+   (src/lib/promoFonts.test.js). Flat: thin rules, no shadow or gradient.
 
-   The field and the tab are full-bleed; the words and cards sit in the
-   widest 16:9 stage that fits, sized in --u (1% of its width). */
+   The field is full-bleed; everything else sits in the widest 16:9 stage that
+   fits, sized in --u (1% of its width). Two columns, read across, like the
+   church's printed "Special Events" sign. */
+
+@font-face { font-family: 'KVBC Church Jost'; font-style: normal; font-weight: 100 900; font-display: block; src: url('../../../../site/cast/church/fonts/Jost-Variable.ttf') format('truetype'); }
+@font-face { font-family: 'KVBC Church Almarai'; font-style: normal; font-weight: 400; font-display: block; src: url('../../../../site/cast/church/fonts/Almarai-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'KVBC Church Almarai'; font-style: normal; font-weight: 700; font-display: block; src: url('../../../../site/cast/church/fonts/Almarai-Bold.ttf') format('truetype'); }
 
 .promo-slide--church-events {
-  background: #9e2028;
+  background: #F6F2EA;
 }
 
 .church-events {
   --u: min(1vw, 1.7778vh);
-  --ce-navy: #26366f;
-  --ce-red: #b82b32;
-  --ce-cream: #fbf6ec;
-  --ce-ink: #231f20;
-  color: #ffffff;
+  --ch-charcoal: #3A332A;
+  --ch-tan: #B9A48E;
+  --ch-tan-ink: #8C7660;
+  --ch-green: #344F3D;
+  --ch-muted: #5E5549;
+  --ch-rule: #DCCFBF;
+  --ch-heading: 'KVBC Church Jost', 'Futura', 'Century Gothic', system-ui, sans-serif;
+  --ch-body: 'KVBC Church Almarai', system-ui, 'Segoe UI', sans-serif;
+  color: var(--ch-charcoal);
 }
 
-/* ── The corner tab ──────────────────────────────────────────────────────── */
-.church-events__tab {
-  position: absolute;
-  z-index: 3;
-  left: 0;
-  top: 0;
-  width: calc(var(--u) * 22);
-  box-sizing: border-box;
-  padding: calc(var(--u) * 1.9) calc(var(--u) * 2.4) calc(var(--u) * 2.2) calc(var(--u) * 2.6);
-  background: var(--ce-navy);
-  border-radius: 0 0 calc(var(--u) * 4) 0;
-  box-shadow: calc(var(--u) * 0.6) calc(var(--u) * 0.6) 0 rgba(0, 0, 0, 0.22);
-  pointer-events: none;
-}
-.church-events__logo {
-  display: block;
-  width: calc(var(--u) * 15.5);
-  height: auto;
-  aspect-ratio: 1910 / 403;
-}
-/* The church's two-line logo is never drawn under 260px wide (the kit's rule). */
-@media (max-width: 1469.98px), (max-height: 826px) {
-  .church-events__tab { display: none; }
-}
-
-/* ── The stage ───────────────────────────────────────────────────────────── */
 .church-events__stage {
   position: absolute;
-  z-index: 2;
   left: 50%;
   top: 50%;
   width: calc(var(--u) * 100);
@@ -58,77 +42,86 @@
   translate: -50% -50%;
   pointer-events: none;
 }
+
+/* ── The head: logo, title, a short tan rule ─────────────────────────────── */
 .church-events__head {
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(var(--u) * 3.2);
-  text-align: center;
+  top: calc(var(--u) * 3);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
-.church-events__kicker {
-  font-family: var(--font-condensed);
-  font-size: calc(var(--u) * 2.4);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #ffd9a8;
+.church-events__logo {
+  display: block;
+  width: calc(var(--u) * 20);
+  min-width: 260px;
+  height: auto;
+  aspect-ratio: 1302 / 277;
 }
 .church-events__title {
-  font-family: var(--font-shout);
-  font-size: calc(var(--u) * 6);
+  margin-top: calc(var(--u) * 1.4);
+  font-family: var(--ch-heading);
+  font-weight: 500;
+  font-size: calc(var(--u) * 4.2);
   line-height: 1;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   white-space: nowrap;
-  text-shadow: calc(var(--u) * 0.4) calc(var(--u) * 0.4) 0 var(--ce-navy);
+}
+.church-events__rule {
+  margin-top: calc(var(--u) * 1.3);
+  width: calc(var(--u) * 7);
+  height: calc(var(--u) * 0.22);
+  background: var(--ch-tan);
 }
 
-/* ── The cards: three across, two down; fewer are centred ────────────────── */
+/* ── The events: two columns, read across ────────────────────────────────── */
 .church-events__grid {
   position: absolute;
-  left: calc(var(--u) * 3.5);
-  right: calc(var(--u) * 3.5);
-  top: calc(var(--u) * 15.5);
-  bottom: calc(var(--u) * 3);
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  left: calc(var(--u) * 6);
+  right: calc(var(--u) * 6);
+  top: calc(var(--u) * 17.2);
+  bottom: calc(var(--u) * 2.4);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: minmax(0, calc(var(--u) * 12.2));
   align-content: center;
-  gap: calc(var(--u) * 2) calc(var(--u) * 2);
+  column-gap: calc(var(--u) * 5);
 }
-.church-events__card {
-  box-sizing: border-box;
-  width: calc(var(--u) * 29.6);
-  height: calc(var(--u) * 17);
+/* One event alone sits in the middle. */
+.church-events__grid[data-count='1'] {
+  grid-template-columns: minmax(0, calc(var(--u) * 44));
+  justify-content: center;
+}
+.church-events__event {
   display: flex;
-  gap: calc(var(--u) * 1.4);
-  padding: calc(var(--u) * 1.4);
-  background: var(--ce-cream);
-  color: var(--ce-ink);
-  border-radius: calc(var(--u) * 1.4);
-  box-shadow: calc(var(--u) * 0.5) calc(var(--u) * 0.5) 0 var(--ce-navy);
+  gap: calc(var(--u) * 2.2);
+  padding: calc(var(--u) * 1.2) 0;
+  border-top: calc(var(--u) * 0.1) solid var(--ch-rule);
+  min-height: 0;
   overflow: hidden;
 }
 .church-events__date {
   flex: none;
-  width: calc(var(--u) * 7);
-  align-self: flex-start;
+  width: calc(var(--u) * 6.2);
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: calc(var(--u) * 0.6) 0 calc(var(--u) * 0.4);
-  background: var(--ce-red);
-  color: #ffffff;
-  border-radius: calc(var(--u) * 0.9);
+  font-family: var(--ch-heading);
 }
 .church-events__month {
-  font-family: var(--font-condensed);
-  font-size: calc(var(--u) * 1.8);
-  letter-spacing: 0.08em;
-  line-height: 1;
+  font-weight: 500;
+  font-size: calc(var(--u) * 1.6);
+  letter-spacing: 0.16em;
+  line-height: 1.2;
+  color: var(--ch-tan-ink);
 }
 .church-events__day {
-  font-family: var(--font-shout);
-  font-size: calc(var(--u) * 4.2);
-  line-height: 1;
+  font-weight: 300;
+  font-size: calc(var(--u) * 5);
+  line-height: 0.95;
 }
 .church-events__copy {
   min-width: 0;
@@ -137,21 +130,22 @@
   gap: calc(var(--u) * 0.45);
 }
 .church-events__name {
-  font-family: var(--font-shout);
-  font-size: calc(var(--u) * 2.05);
-  line-height: 1.08;
-  color: var(--ce-navy);
+  font-family: var(--ch-heading);
+  font-weight: 600;
+  font-size: calc(var(--u) * 2.3);
+  line-height: 1.1;
 }
 .church-events__when {
-  font-family: var(--font-body);
-  font-weight: 800;
-  font-size: calc(var(--u) * 1.45);
-  line-height: 1.2;
-  color: var(--ce-red);
+  font-family: var(--ch-body);
+  font-weight: 700;
+  font-size: calc(var(--u) * 1.5);
+  line-height: 1.25;
+  color: var(--ch-green);
 }
 .church-events__blurb {
-  font-family: var(--font-body);
-  font-weight: 500;
-  font-size: calc(var(--u) * 1.5);
-  line-height: 1.28;
+  font-family: var(--ch-body);
+  font-weight: 400;
+  font-size: calc(var(--u) * 1.55);
+  line-height: 1.35;
+  color: var(--ch-muted);
 }

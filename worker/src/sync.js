@@ -79,6 +79,7 @@ import { StationFeeds, mountStationFeeds } from './stationfeeds.js';
 import { Shares, mountShares } from './shares.js';
 import { TopUp } from './topup.js';
 import { Theme, mountTheme } from './theme.js';
+import { ChurchEvents, mountChurchEvents } from './churchevents.js';
 import { Scripture, mountScripture } from './scripture.js';
 import { Desk } from './desk.js';
 import { mountCheckin } from './checkinRoutes.js';
@@ -303,6 +304,9 @@ export class SyncCore {
     this.desk.theme = this.theme;
     this.adopt.theme = this.theme;
     mountTheme(this.registry, this);   // GET, PUT /v1/theme
+    // Church events (churchevents.js, routes.md 10.26): the lobby's "Church events" screen.
+    this.churchEvents = new ChurchEvents({ storage: this.storage, now: this.now });
+    mountChurchEvents(this.registry, this);   // GET, PUT /v1/church-events
     // The ESV for Scripture by reference (owner 2026-11-29; routes.md 10.24).
     this.scripture = new Scripture({ env: () => this.env, now: this.now, fetchFn: this.fetchFn, note: (ok, status) => { if (this.keys) this.keys.note('esv', ok, status); } });
     mountScripture(this.registry, this);   // GET /v1/scripture/esv

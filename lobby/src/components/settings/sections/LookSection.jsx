@@ -1,6 +1,8 @@
 import { useContext, useState } from 'react';
 import { seasonChoice, seasonLine, seasonOptions, seasonWrites } from '../../../lib/season.js';
 import { useChurch } from '../../../hooks/useChurch.js';
+import { useSync } from '../../../hooks/useSync.js';
+import ChurchEventsCard from '../ChurchEventsCard.jsx';
 import { PanelCard, SettingsPageContext, Toggle } from '../fields.jsx';
 import {
   BackgroundCard, CalendarSlidesCard, IgnoredDeckNotice, PreviewPromosCard, SlidesCard,
@@ -99,9 +101,11 @@ export function SeasonCard({ form, update, today, tonightTitle }) {
 export function LookSection({
   form, set, update, slideCount, onEditSlides, syncedDeck, today, tonightTitle, onPreviewPromo, onForgetSyncedDeck,
 }) {
+  const { signedIn } = useSync();
   return (
     <>
       <IgnoredDeckNotice form={form} update={update} syncedDeck={syncedDeck} />
+      {signedIn && <ChurchEventsCard />}
       <PreviewPromosCard onPreviewPromo={onPreviewPromo} />
       <BackgroundCard form={form} set={set} />
       <SlidesCard form={form} set={set} slideCount={slideCount} onEditSlides={onEditSlides} syncedDeck={syncedDeck} onForgetSyncedDeck={onForgetSyncedDeck} />

@@ -8,8 +8,8 @@ describe('ChurchEventsPromo', () => {
   it('draws a card per event with its date tile', () => {
     const promo = previewPromo('churchEvents', [], '2026-12-02');
     const { container } = render(<PromoSlide promo={promo} />);
-    expect(container.querySelectorAll('.church-events__card')).toHaveLength(6);
-    expect(container.textContent).toContain('Church events');
+    expect(container.querySelectorAll('.church-events__event')).toHaveLength(6);
+    expect(container.textContent).toContain('Upcoming events');
     expect(container.textContent).toContain('Christmas Concert');
     expect(container.textContent).toContain('Sunday · 11 AM');
     expect(screen.getByRole('img').getAttribute('aria-label')).toContain('Children’s Performance, DEC 6');

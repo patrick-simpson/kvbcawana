@@ -1,20 +1,21 @@
 import { describe, it, expect } from 'vitest';
-import { CHURCH_EVENTS, CHURCH_EVENTS_MAX, upcomingChurchEvents, dateTile, whenLine } from './churchEvents.js';
+import {
+  CHURCH_EVENTS_MAX, CHURCH_EVENTS_SEED, churchEventsHoldSec, dateTile, sanitizeChurchEvents,
+  upcomingChurchEvents, whenLine,
+} from './churchEvents.js';
 import { buildPromoSlot, previewPromo } from './promos.js';
+import { READ_MAX_SEC, READ_MIN_SEC } from '../../../shared/churchEvents.js';
 
 const FEED = [{ date: '2026-12-09', kind: 'club', title: 'Awana meeting', isCancelled: false, isSpecial: false }];
+const SEED = CHURCH_EVENTS_SEED;
 
-describe('church events', () => {
-  it('every event has a real date, a title and a blurb', () => {
-    for (const e of CHURCH_EVENTS) {
-      expect(e.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-      expect(e.title.length).toBeGreaterThan(0);
-      expect(e.blurb.length).toBeGreaterThan(0);
-    }
+describe('church events (shared/churchEvents.js)', () => {
+  it('the seed list is clean as it stands', () => {
+    expect(sanitizeChurchEvents(SEED)).toEqual(SEED.map((e) => ({ ...e })));
   });
 
   it('lists the next events from today on, soonest first, at most six', () => {
-    const list = upcomingChurchEvents('2026-12-02');
+    const list = upcomingChurchEvents(SEED, '2026-12-02');
     expect(list).toHaveLength(CHURCH_EVENTS_MAX);
     expect(list.map((e) => e.date)).toEqual(['2026-12-06', '2026-12-06', '2026-12-12', '2026-12-13', '2026-12-20', '2026-12-24']);
     expect(list[0].title).toBe('Children’s Performance');
@@ -22,33 +23,60 @@ describe('church events', () => {
   });
 
   it('keeps an event on its own day and drops it the day after', () => {
-    expect(upcomingChurchEvents('2026-12-31').map((e) => e.title)).toEqual(['Taco New Year’s']);
-    expect(upcomingChurchEvents('2027-01-01')).toEqual([]);
+    expect(upcomingChurchEvents(SEED, '2026-12-31').map((e) => e.title)).toEqual(['Taco New Year’s']);
+    expect(upcomingChurchEvents(SEED, '2027-01-01')).toEqual([]);
   });
 
-  it('gives nothing for an unusable date', () => {
-    expect(upcomingChurchEvents('')).toEqual([]);
-    expect(upcomingChurchEvents(/** @type {any} */ (null))).toEqual([]);
+  it('gives nothing for an unusable date or list', () => {
+    expect(upcomingChurchEvents(SEED, '')).toEqual([]);
+    expect(upcomingChurchEvents(null, '2026-12-02')).toEqual([]);
+  });
+
+  it('cleans a save: real dates, a title, one-line fields, fresh ids, sorted, old ones dropped', () => {
+    const out = sanitizeChurchEvents([
+      { id: 'a', date: '2027-01-10', title: ' Missions\nSunday ', time: '10 AM', where: '', blurb: 'x'.repeat(500) },
+      { id: 'a', date: '2026-12-06', title: 'Caroling' },
+      { date: '2026-02-30', title: 'Not a day' },
+      { date: '2026-12-08', title: '   ' },
+      { date: '2026-11-01', title: 'Long past' },
+      'junk',
+    ], '2026-12-02');
+    expect(out.map((e) => e.title)).toEqual(['Caroling', 'Missions Sunday']);
+    expect(out[0].id).not.toBe('a');
+    expect(out[1].blurb).toHaveLength(120);
+    expect('where' in out[1]).toBe(false);
   });
 
   it('draws the date tile and the when line', () => {
     expect(dateTile('2026-12-06')).toEqual({ month: 'DEC', day: '6', weekday: 'Sunday' });
-    const party = CHURCH_EVENTS.find((e) => e.date === '2026-12-12');
+    const party = SEED.find((e) => e.date === '2026-12-12');
     expect(whenLine(party, '2026-12-02')).toBe('Saturday · 11 AM · Best Western, Waterville');
     expect(whenLine(party, '2026-12-11')).toBe('Tomorrow · 11 AM · Best Western, Waterville');
     expect(whenLine(party, '2026-12-12')).toBe('Today · 11 AM · Best Western, Waterville');
   });
 
-  it('rides the promo slot only when asked, and leaves once every event has passed', () => {
-    expect(buildPromoSlot(FEED, '2026-12-02')).toBeNull();
-    const slot = buildPromoSlot(FEED, '2026-12-02', { churchEvents: true });
-    expect(slot?.promos.map((p) => p?.kind)).toEqual(['churchEvents']);
-    expect(slot?.promos[0]?.events).toHaveLength(6);
-    expect(buildPromoSlot(FEED, '2027-01-01', { churchEvents: true })?.promos.map((p) => p?.kind)).not.toContain('churchEvents');
+  it('holds long enough to read: more words, longer, within its bounds', () => {
+    const six = upcomingChurchEvents(SEED, '2026-12-02');
+    const one = upcomingChurchEvents(SEED, '2026-12-31');
+    expect(churchEventsHoldSec(six, '2026-12-02')).toBeGreaterThanOrEqual(35);
+    expect(churchEventsHoldSec(six, '2026-12-02')).toBeLessThanOrEqual(READ_MAX_SEC);
+    expect(churchEventsHoldSec(one, '2026-12-31')).toBe(READ_MIN_SEC);
   });
 
-  it('can always be previewed', () => {
+  it('rides the promo slot only with a list, and leaves once every event has passed', () => {
+    expect(buildPromoSlot(FEED, '2026-12-02')).toBeNull();
+    const slot = buildPromoSlot(FEED, '2026-12-02', { churchEvents: SEED });
+    expect(slot?.promos.map((p) => p?.kind)).toEqual(['churchEvents']);
+    expect(slot?.promos[0]?.events).toHaveLength(6);
+    expect(slot?.promos[0]?.durationSec).toBe(churchEventsHoldSec(upcomingChurchEvents(SEED, '2026-12-02'), '2026-12-02'));
+    expect(buildPromoSlot(FEED, '2027-01-01', { churchEvents: SEED })?.promos.map((p) => p?.kind)).not.toContain('churchEvents');
+    expect(buildPromoSlot(FEED, '2026-12-02', { churchEvents: [] })).toBeNull();
+  });
+
+  it('can always be previewed, from the saved list or the first events', () => {
     expect(previewPromo('churchEvents', FEED, '2026-12-02')?.events).toHaveLength(6);
     expect(previewPromo('churchEvents', FEED, '2027-06-01')?.events?.length).toBeGreaterThan(0);
+    const mine = [{ id: 'm', date: '2027-02-01', title: 'Valentine Banquet' }];
+    expect(previewPromo('churchEvents', FEED, '2027-01-20', null, mine)?.events?.map((e) => e.title)).toEqual(['Valentine Banquet']);
   });
 });
