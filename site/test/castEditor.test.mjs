@@ -515,6 +515,45 @@ test('a stale save opens the newest copy and says so plainly; a refused save say
   assert.equal(w.decks.get(d.id).rev, 3);
 });
 
+test('leaving while saving is paused (429) asks "Not saved yet"; Leave keeps the library on what the Worker has', async (t) => {
+  if (!browser) { t.skip(why); return; }
+  const w = worker();
+  const d = w.add('Paused', [{ id: 'spause0000001', background: { color: '#f6f2ea' }, items: [{ id: 'ibox000000009', kind: 'shape', shape: 'rect', x: 0, y: 0, w: 100, h: 100 }] }]);
+  const { page } = await desk(t, { w });
+  await openDeck(page, d.id);
+  const puts = () => w.calls.filter((c) => c === `PUT /v1/cast/desk/slides/${d.id}`).length;
+  const busy = () => ({ status: 429, body: '{"error":"slow-down"}', type: 'application/json' });
+  const waitPut = async (count) => {
+    const end = Date.now() + 4000;
+    while (puts() < count && Date.now() < end) await page.waitForTimeout(50);
+    assert.ok(puts() >= count, `${count} PUT(s) (got ${puts()})`);
+  };
+  w.next.push({ when: (m) => m === 'PUT', answer: busy }, { when: (m) => m === 'PUT', answer: busy });
+  const b = await boxOf(page, 'ibox000000009');
+  await page.mouse.click(b.x + 10, b.y + 10);
+  await page.keyboard.press('ArrowRight');
+  await waitPut(1);
+  await page.click('#slides-editor button[aria-label="Back to the slideshows"]');
+  const dlg = page.locator('.sl-dlg').filter({ hasText: 'Not saved yet' });
+  await dlg.waitFor();
+  assert.match(await dlg.innerText(), /Saving is paused for a moment/);
+  assert.equal(await page.locator('#slides-editor').count(), 1, 'the editor is still open');
+  // Stay: the next try goes through.
+  await dlg.getByRole('button', { name: 'Stay and try again' }).click();
+  await page.waitForFunction(() => document.querySelector('#slides-editor .sl-saved').innerText === 'Saved');
+  assert.equal(w.decks.get(d.id).slides[0].items[0].x, 1);
+  // Again, and this time Leave: the change is lost, and the library keeps the Worker's copy.
+  w.next.push({ when: (m) => m === 'PUT', answer: busy }, { when: (m) => m === 'PUT', answer: busy });
+  await page.click('#slides-editor .sl-stagebox .cs-item[data-item="ibox000000009"]');
+  await page.keyboard.press('ArrowDown');
+  await waitPut(puts() + 1);
+  await page.click('#slides-editor button[aria-label="Back to the slideshows"]');
+  await dlg.waitFor();
+  await dlg.getByRole('button', { name: 'Leave' }).click();
+  await page.waitForSelector('#slides-editor', { state: 'detached' });
+  assert.equal(w.decks.get(d.id).slides[0].items[0].y, 0, 'the Worker never had the last change');
+});
+
 test('a picture: chosen, sent as an asset in parts, put on the slide; sent again unseen when the Worker had deleted it', async (t) => {
   if (!browser) { t.skip(why); return; }
   const { page, w } = await desk(t);

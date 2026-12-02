@@ -1831,9 +1831,12 @@ export function openEditor(o) {
   async function leave() {
     if (editing) finishEditing();
     const ok = await flush();
-    if (!ok && state === 'bad') {
+    // Anything but saved asks first: after a 429 the state is 'saving' or 'wait' (a retry is
+    // scheduled), and closing would clear that retry and lose the last change with no word.
+    if (!ok && state !== 'saved') {
       const d = dialog({ title: 'Not saved yet', width: 460 });
-      d.body.append(h('p', { text: `${saveWhy || 'The last changes were not saved.'} Leave anyway, and they are lost?` }));
+      const why = state === 'bad' ? (saveWhy || 'The last changes were not saved.') : 'Saving is paused for a moment, so the last changes are not saved yet.';
+      d.body.append(h('p', { text: `${why} Leave anyway, and they are lost?` }));
       let go2 = false;
       const stay = btn('Stay and try again', { cls: 'primary', onclick: () => { d.close(); save(); } });
       d.foot.append(stay, btn('Leave', { onclick: () => { go2 = true; d.close(); } }));
@@ -1858,7 +1861,8 @@ export function openEditor(o) {
     watcher.disconnect();
     root.remove();
     if (toastEl) toastEl.remove();
-    o.onClose(deck);
+    // The library keeps only what the Worker has: the last saved copy, never unsaved edits.
+    o.onClose({ ...JSON.parse(sentD), rev, updatedAt: deck.updatedAt });
   }
 
   // The window closing with a change waiting: one last try, small enough to go with it.
