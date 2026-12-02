@@ -82,9 +82,9 @@ const SLANT_OFF = 'polygon(120% 0%, 140% 0%, 140% 100%, 112% 100%)';
  * plays instead, with the same words: out of the colour cover with no seam when the film
  * never started, over the stopped film with its own wipe when it stalled.
  *
- * @param {{ club: string, scores: Record<string, number>, teams?: readonly string[], night: string, still: boolean, sounds?: boolean }} props
+ * @param {{ club: string, scores: Record<string, number>, teams?: readonly string[], night: string, still: boolean, sounds?: boolean, kicker?: string, hideScores?: boolean }} props
  */
-export const FinaleFilm = ({ club, scores, teams: playing = SCORE_TEAMS, night, still, sounds = false }) => {
+export const FinaleFilm = ({ club, scores, teams: playing = SCORE_TEAMS, night, still, sounds = false, kicker, hideScores = false }) => {
   const film = finaleFilmFor(night);
   const w = winnerOf(scores, playing);
   const winners = w.teams.length ? w.teams : playing.slice(0, 1);
@@ -158,7 +158,7 @@ export const FinaleFilm = ({ club, scores, teams: playing = SCORE_TEAMS, night, 
   }, [beat, sounds, failed]);
 
   // Never started: the flat winner screen, opening straight out of the same colour (no wipe of its own).
-  if (failed === 'early') return <ScoreFinale club={club} scores={scores} teams={playing} still={still} covered={!still} />;
+  if (failed === 'early') return <ScoreFinale club={club} scores={scores} teams={playing} still={still} covered={!still} kicker={kicker} hideScores={hideScores} />;
 
   const ink = SCORE_TEAM_COLORS[winners[0]]?.ink === '#FFFFFF' || w.tie ? 'white' : 'ink';
   const leaving = phase === 'out';
@@ -249,7 +249,7 @@ export const FinaleFilm = ({ club, scores, teams: playing = SCORE_TEAMS, night, 
                 initial={{ opacity: 0, y: -20 }}
                 animate={leaving ? { opacity: 0, y: -30, transition: { duration: 0.3 } } : { opacity: 1, y: 0, transition: { delay: 0.15, duration: 0.4 } }}
               >
-                {SCORE_CLUB_WORDS[club]} · Final
+                {kicker ?? `${SCORE_CLUB_WORDS[club]} · Final`}
               </motion.p>
               <motion.p
                 key={`head-${bursts}`}
@@ -267,7 +267,7 @@ export const FinaleFilm = ({ club, scores, teams: playing = SCORE_TEAMS, night, 
               </motion.p>
             </>
           )}
-          {beat >= 2 && (
+          {beat >= 2 && !hideScores && (
             <div className="pj-finale__row pj-film__row">
               {playing.map((t, i) => {
                 const c = SCORE_TEAM_COLORS[t];
@@ -301,7 +301,7 @@ export const FinaleFilm = ({ club, scores, teams: playing = SCORE_TEAMS, night, 
         initial={{ scale: 0, opacity: 1 }}
         animate={{ scale: 1, opacity: 0, transition: { duration: 0.7, ease: EASE.wipe } }}
       />
-      {failed === 'late' && <ScoreFinale club={club} scores={scores} teams={playing} still={false} />}
+      {failed === 'late' && <ScoreFinale club={club} scores={scores} teams={playing} still={false} kicker={kicker} hideScores={hideScores} />}
     </motion.div>
   );
 };

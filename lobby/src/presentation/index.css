@@ -1996,3 +1996,57 @@
   .pj-wx { --wx-u: calc(2 * var(--u)); }
 }
 
+
+/* ── The game bracket (owner 2026-12-02, views/BracketView.jsx; the numbers are
+      lib/bracketLayout.js and BRACKET_TIMING). Flat like the scoreboard's plates:
+      the team's colour with a hard offset in its shade, no blur, no gradient. ── */
+.pj-br { color: #ffffff; }
+.pj-br__head {
+  position: absolute; left: calc(3 * var(--u)); right: calc(3 * var(--u)); top: calc(2.2 * var(--u));
+  display: flex; align-items: baseline; justify-content: space-between; gap: calc(2 * var(--u));
+}
+.pj-br__title { font-family: var(--font-display); font-size: calc(3.6 * var(--u)); line-height: 1; text-transform: uppercase; }
+.pj-br__now {
+  font-family: var(--font-condensed); font-size: calc(3 * var(--u)); line-height: 1; letter-spacing: 0.05em; text-transform: uppercase;
+  background: #ffffff; color: #231f20; border-radius: 999px; padding: calc(0.7 * var(--u)) calc(1.8 * var(--u));
+  box-shadow: calc(0.3 * var(--u)) calc(0.3 * var(--u)) 0 #6b6b6b;
+}
+.pj-br__now:empty { display: none; }
+.pj-br__now[data-champion='1'] { background: #fcb614; }
+.pj-br__round {
+  position: absolute; translate: -50% 0; font-family: var(--font-condensed); font-size: calc(2.4 * var(--u)); line-height: 1;
+  letter-spacing: 0.08em; white-space: nowrap; color: #d9d9de;
+}
+.pj-br__round[data-final='1'] { color: #fcb614; }
+.pj-br__lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.pj-br__line { fill: none; stroke: #4a4a52; stroke-width: 0.4; stroke-linejoin: round; stroke-linecap: round; }
+.pj-br__line[data-state='won'] { stroke-width: 0.7; }
+.pj-br__match { position: absolute; display: grid; grid-template-rows: 1fr 1fr; gap: calc(0.35 * var(--u)); }
+.pj-br__match[data-current='1']::after {
+  content: ''; position: absolute; inset: calc(-0.7 * var(--u)); border: calc(0.3 * var(--u)) solid #fcb614; border-radius: calc(1.4 * var(--u));
+  pointer-events: none; animation: pj-br-pulse 1.6s ease-in-out infinite;
+}
+@keyframes pj-br-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+[data-still='1'] .pj-br__match[data-current='1']::after { animation: none; opacity: 1; }
+.pj-br__row {
+  position: relative; display: flex; align-items: center; min-height: 0; padding: 0 calc(1.2 * var(--u));
+  border-radius: calc(1 * var(--u)); background: var(--team, transparent); color: var(--team-ink, #8a90a0);
+  box-shadow: calc(0.3 * var(--u)) calc(0.3 * var(--u)) 0 var(--team-deep, transparent);
+}
+.pj-br__name { font-family: var(--font-condensed); font-size: calc(2.7 * var(--u)); line-height: 1; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
+.pj-br__row[data-state='empty'], .pj-br__row[data-state='bye'] { background: transparent; box-shadow: none; border: calc(0.2 * var(--u)) dashed #4a4a52; }
+.pj-br__row[data-state='bye'] .pj-br__name { color: #6b6b72; font-size: calc(2.2 * var(--u)); }
+.pj-br__row[data-state='lost'] { opacity: 0.38; box-shadow: none; }
+.pj-br__row[data-state='won']::after {
+  content: ''; position: absolute; inset: 0; border: calc(0.22 * var(--u)) solid #ffffff; border-radius: inherit;
+  transform: translate(calc(-0.3 * var(--u)), calc(-0.3 * var(--u))); pointer-events: none;
+}
+.pj-br__match[data-state='wait'] { opacity: 0.8; }
+.pj-br__match[data-champion='1'] .pj-br__row[data-state='won'] .pj-br__name { font-size: calc(3.1 * var(--u)); }
+.pj-br__crown {
+  position: absolute; translate: -50% 0; font-family: var(--font-display); font-size: calc(2.6 * var(--u)); line-height: 1; letter-spacing: 0.04em;
+  text-transform: uppercase; background: #fcb614; color: #231f20; border-radius: 999px; padding: calc(0.7 * var(--u)) calc(2 * var(--u));
+  box-shadow: calc(0.35 * var(--u)) calc(0.35 * var(--u)) 0 var(--team-deep);
+}
+/* 2 or 3 rounds are bigger plates than 4 matches a round (the 8-team tree). */
+.pj-br[data-big='1'] .pj-br__name { font-size: calc(3.4 * var(--u)); }

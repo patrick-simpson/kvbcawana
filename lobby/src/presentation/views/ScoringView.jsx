@@ -75,9 +75,10 @@ export const STREAK_HOLD_MS = 600;
  *   tally: any,
  *   sounds?: boolean,
  *   held?: boolean,
+ *   skipIntro?: boolean,
  * }} props
  */
-export const ScoringView = ({ now, club, scores, teams = SCORE_TEAMS, clock, serverNow, windows, tally, sounds = false, held = false }) => {
+export const ScoringView = ({ now, club, scores, teams = SCORE_TEAMS, clock, serverNow, windows, tally, sounds = false, held = false, skipIntro = false }) => {
   const lowPower = useLowPower();
   const info = CLUBS[club];
   const gameWindow = useMemo(
@@ -154,10 +155,10 @@ export const ScoringView = ({ now, club, scores, teams = SCORE_TEAMS, clock, ser
   // The board arriving (owner 2026-11-15): GAME ON! in the club's colour for a moment, with
   // a sweep, before the plates slam in. Once per club going up (a re-render never replays it).
   // Under a winner still playing (`held`) it waits, silent, and starts as the winner goes.
-  const [intro, setIntro] = useState(!lowPower);
+  const [intro, setIntro] = useState(!lowPower && !skipIntro);
   const introStarted = useRef(false);
   useEffect(() => {
-    if (held || introStarted.current) return undefined;
+    if (held || skipIntro || introStarted.current) return undefined;
     introStarted.current = true;
     gameOnSound(sounds);
     // Low power ends the intro at once (a 0 ms timer, not a set in the effect), so low power

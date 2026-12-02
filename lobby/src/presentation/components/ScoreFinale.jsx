@@ -19,9 +19,9 @@ const WIPE_OFF = 'polygon(120% 0%, 140% 0%, 140% 100%, 112% 100%)';
  * (the winner film's cover, when the film could not play), so it starts full, no seam.
  * Out: it sweeps off to the right on a slant onto whatever is next (owner 2026-11-15: transitions "epic and smooth").
  *
- * @param {{ club: string, scores: Record<string, number>, teams?: readonly string[], still: boolean, covered?: boolean }} props
+ * @param {{ club: string, scores: Record<string, number>, teams?: readonly string[], still: boolean, covered?: boolean, kicker?: string, hideScores?: boolean }} props
  */
-export const ScoreFinale = ({ club, scores, teams: playing = SCORE_TEAMS, still, covered = false }) => {
+export const ScoreFinale = ({ club, scores, teams: playing = SCORE_TEAMS, still, covered = false, kicker, hideScores = false }) => {
   // Backwards Night (owner 2026-11-23): every score shows a minus sign.
   const minus = React.useContext(BackwardsContext);
   const w = winnerOf(scores, playing);
@@ -50,7 +50,7 @@ export const ScoreFinale = ({ club, scores, teams: playing = SCORE_TEAMS, still,
           initial={still ? false : { opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0, transition: { delay: 0.35, duration: 0.4, ease: EASE.settle } }}
         >
-          {SCORE_CLUB_WORDS[club]} · Final
+          {kicker ?? `${SCORE_CLUB_WORDS[club]} · Final`}
         </motion.p>
         <motion.p
           className="pj-finale__head"
@@ -60,7 +60,7 @@ export const ScoreFinale = ({ club, scores, teams: playing = SCORE_TEAMS, still,
         >
           {head}
         </motion.p>
-        <div className="pj-finale__row">
+        {!hideScores && <div className="pj-finale__row">
           {playing.map((t, i) => {
             const c = SCORE_TEAM_COLORS[t];
             const won = w.teams.includes(t);
@@ -78,7 +78,7 @@ export const ScoreFinale = ({ club, scores, teams: playing = SCORE_TEAMS, still,
               </motion.div>
             );
           })}
-        </div>
+        </div>}
       </div>
     </motion.div>
   );

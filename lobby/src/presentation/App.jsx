@@ -26,6 +26,7 @@ import { SetupChecklist } from './components/SetupChecklist.jsx';
 import { CountdownView } from './views/CountdownView.jsx';
 import { GameTimeView } from './views/GameTimeView.jsx';
 import { ScoringView } from './views/ScoringView.jsx';
+import { BracketView } from './views/BracketView.jsx';
 import { FinaleFilm } from './components/FinaleFilm.jsx';
 import { nightOf } from '../../../shared/scoreboard.js';
 import { useScoreboard } from '../hooks/useScoreboard.js';
@@ -122,6 +123,14 @@ export const App = () => {
   // Backwards Night (owner 2026-11-23; hooks/useBackwards.js): the countdown counts UP and shouts "!OG".
   const backwards = useBackwards({ enabled: !CONFIGURE });
   const scoringClub = board?.active ?? null;
+  // A game bracket (owner 2026-12-02): while one runs for the club that is up the wall shows its tree
+  // instead of the plates (points still add up underneath; ending the bracket brings the plates back,
+  // with no second GAME ON!).
+  const bracketNow = scoringClub ? board.brackets?.[scoringClub] ?? null : null;
+  const bracketUp = Boolean(bracketNow);
+  const [bracketClub, setBracketClub] = useState(/** @type {string|null} */ (null));
+  if (bracketUp && bracketClub !== scoringClub) setBracketClub(scoringClub);
+  if (!bracketUp && bracketClub && bracketClub !== scoringClub) setBracketClub(null);
   const lowPowerNow = useLowPower();
   useEffect(() => {
     if (shareGift) {
@@ -363,19 +372,22 @@ export const App = () => {
           at once, the old view let go under it. */}
       <AnimatePresence mode={layOver ? 'sync' : 'wait'} custom={layOver}>
         <motion.div
-          key={scoringClub ? `scoring:${scoringClub}:${board.setups[scoringClub]}` : stateKey(state)}
+          key={bracketUp ? `bracket:${scoringClub}:${bracketNow.id}` : scoringClub ? `scoring:${scoringClub}:${board.setups[scoringClub]}` : stateKey(state)}
           className="absolute inset-0"
           style={scoringClub && !lowPowerNow ? { zIndex: 1 } : undefined}
-          data-mode={scoringClub ? 'scoring' : slugFor(state)}
+          data-mode={bracketUp ? 'bracket' : scoringClub ? 'scoring' : slugFor(state)}
           data-deck={state.mode === AppMode.SLIDESHOW ? state.deck : undefined}
           initial={layOver ? false : { opacity: 0, scale: 0.985 }}
           animate={{ opacity: 1, scale: 1, transition: { duration: DUR.mode, ease: EASE.settle } }}
           variants={VIEW_VARIANTS}
           exit="leave"
         >
-          <ViewErrorBoundary label={scoringClub ? 'scoreboard' : labelFor(state)}>
-            {scoringClub ? (
+          <ViewErrorBoundary label={bracketUp ? 'bracket' : scoringClub ? 'scoreboard' : labelFor(state)}>
+            {bracketUp ? (
+              <BracketView bracket={bracketNow} serverNow={serverNow} night={board.night || nightOf(serverNow())} sounds={board.sounds === true} />
+            ) : scoringClub ? (
               <ScoringView
+                skipIntro={bracketClub === scoringClub}
                 now={now}
                 club={scoringClub}
                 scores={board.scores[scoringClub]}
