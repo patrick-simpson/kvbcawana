@@ -66,6 +66,13 @@ const DECK_FRESH_MS = 60 * 1000;
 const decks = new Map();
 /** Pictures of decks by asset id: an object URL (a promise while it loads). */
 const assets = new Map();
+/**
+ * Pictures that did not load, by asset id: when (IP-20261202-15). Forgotten after
+ * ASSET_AGAIN_MS so a later redraw asks again; never sooner, so a picture that is really gone
+ * is asked for at most once a minute.
+ */
+const assetFailed = new Map();
+const ASSET_AGAIN_MS = Number(window.castDeskTuning && window.castDeskTuning.assetAgainMs) || 60 * 1000;
 /** Thumbnails drawn, by entry: { el, key, deck, slide }. Kept across redraws of the plan. */
 const thumbs = new Map();
 const THUMB_W = 112;
@@ -124,12 +131,28 @@ function deckFor(id) {
 
 /** A picture of a deck, as an object URL (fetched once with the sign-in). @param {string} id */
 function assetUrl(id) {
+  if (assetDue(id)) { assets.delete(id); assetFailed.delete(id); }
   if (!assets.has(id)) {
     assets.set(id, deskFetch(`/v1/cast/desk/slides/assets/${encodeURIComponent(id)}`)
       .then((res) => (res.ok ? res.blob() : null))
-      .then((blob) => (blob ? URL.createObjectURL(blob) : ''), () => ''));
+      .then((blob) => (blob ? URL.createObjectURL(blob) : ''), () => '')
+      .then((url) => { if (!url) assetFailed.set(id, Date.now()); return url; }));
   }
   return assets.get(id);
+}
+
+/** A picture that failed and may be asked for again now. @param {string} id */
+function assetDue(id) {
+  const at = assetFailed.get(id);
+  return at !== undefined && Date.now() - at >= ASSET_AGAIN_MS;
+}
+
+/** Does a slide of a deck hold a picture that failed and may be asked for again? */
+function slideAssetsDue(deck, slideId) {
+  if (!assetFailed.size) return false;
+  const slide = deck && deck.slides.find((x) => x.id === slideId);
+  if (!slide) return false;
+  return [slide.background && slide.background.asset, ...slide.items.map((i) => i.asset)].some((a) => a && assetDue(a));
 }
 
 /** Draw a slide into a thumbnail box (an empty box when its deck or slide is gone). */
@@ -153,7 +176,12 @@ function planThumb(entry) {
   const key = JSON.stringify([item.kind, item.deck, item.slide, item.youtube, item.seconds]);
   const had = thumbs.get(entry.id);
   if (had && had.key === key) {
-    if (item.kind === 'slide') deckFor(item.deck); // a stale deck is asked again (at most a minute)
+    if (item.kind === 'slide') {
+      deckFor(item.deck); // a stale deck is asked again (at most a minute)
+      // A picture that did not load is asked again (at most a minute) as the plan redraws.
+      const cached = decks.get(item.deck);
+      if (cached && cached.deck && slideAssetsDue(cached.deck, item.slide)) drawSlideThumb(had.el, cached.deck, item.slide);
+    }
     return had.el;
   }
   const box = document.createElement('span');

@@ -315,7 +315,7 @@ function serve() {
  * its pictures. `edits` records every PUT.
  */
 function standIn(tvShot) {
-  const w = { plan: structuredClone(PLAN), stage: structuredClone(STAGE), edits: [], shows: [] };
+  const w = { plan: structuredClone(PLAN), stage: structuredClone(STAGE), edits: [], shows: [], assetGets: [], failOnce: new Set() };
   const logo = readFileSync(path.join(CAST, 'church', 'kvbc-logo-white.png'));
   const json = (route, status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
   w.handle = async (route) => {
@@ -349,6 +349,9 @@ function standIn(tvShot) {
     const deck = /^\/v1\/cast\/slides\/(d[a-z0-9]+)$/.exec(p);
     if (m === 'GET' && deck) return deck[1] === SAMPLE.id ? json(route, 200, { ok: true, deck: SAMPLE }) : json(route, 404, { ok: false, error: 'gone' });
     if (m === 'GET' && /^\/v1\/cast\/slides\/assets\/a[a-z0-9]+$/.test(p)) {
+      const asset = p.split('/').pop();
+      w.assetGets.push(asset);
+      if (w.failOnce.delete(asset)) return route.fulfill({ status: 503, body: '' });
       return p.endsWith('alogowhite0001') || p.endsWith('alogoink000001') ? route.fulfill({ status: 200, contentType: 'image/png', body: logo }) : route.fulfill({ status: 404, body: '' });
     }
     return json(route, 404, { ok: false, error: `stand-in: no ${m} ${p}` });
@@ -389,20 +392,21 @@ after(async () => {
 const shots = process.env.CAST_PLAN_SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 
-async function open(t, which, viewport) {
+async function open(t, which, viewport, tuning = {}, setup = null) {
   const page = await browser.newPage({ viewport, deviceScaleFactor: which === 'phone' ? 2 : 1 });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_|i\.ytimg|cdnjs/.test(m.text())) errors.push(m.text()); });
   const w = standIn(tvShot);
+  if (setup) setup(w);
   await page.route(`${origin}/api/**`, w.handle);
   await page.route('https://**', (r) => r.fulfill({ status: 404, body: '' }));
-  await page.addInitScript(({ which: kind, base, shot }) => {
+  await page.addInitScript(({ which: kind, base, shot, tuning: more }) => {
     window.castBase = base;
-    window.castDeskTuning = { pollMs: 400 };
+    window.castDeskTuning = { pollMs: 400, ...more };
     if (kind === 'desk') window.awanaCastHost = { session: async () => `v1.1.1.${'a'.repeat(32)}`, preview: async () => shot };
     else sessionStorage.setItem('awanaCastToken.v1', `t${'a'.repeat(30)}`);
-  }, { which, base: `${origin}/api`, shot: tvShot });
+  }, { which, base: `${origin}/api`, shot: tvShot, tuning });
   await page.goto(`${origin}/${which === 'desk' ? 'desk/' : ''}`);
   await page.waitForSelector('#plan-list .pl-row', { state: 'attached' });
   t.after(async () => {
@@ -515,6 +519,29 @@ test('the desk: Coming up (super simple, mock-up v12-simple 1 and 4), thumbnails
   await page.keyboard.press('n');
   await page.waitForTimeout(400);
   assert.deepEqual(w.shows.slice(before), [{ next: true }]);
+});
+
+test('the desk: a thumbnail picture that failed once is asked again on a later redraw, never in a tight loop', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  // The Worker fails each picture's first read; the desk may ask again after 700 ms (60 s live).
+  const fail = (w0) => { for (const a of ['alogowhite0001', 'alogoink000001']) w0.failOnce.add(a); };
+  const { page, w } = await open(t, 'desk', { width: 1920, height: 1080 }, { assetAgainMs: 700 }, fail);
+  const gets = (a) => w.assetGets.filter((x) => x === a).length;
+  await page.waitForFunction(() => document.querySelectorAll('#plan-list .pl-thumb .cs-stage').length >= 5);
+  await page.waitForTimeout(200);
+  assert.equal(gets('alogowhite0001'), 1, 'asked once, refused');
+  assert.equal(await page.locator('#plan-list .pl-thumb img[src^="blob:"]').count(), 0, 'nothing drawn yet');
+  // A redraw inside the wait asks nothing.
+  await page.click('.pl-row[data-id="bentry00004"]');
+  await page.waitForFunction(() => document.querySelector('.pl-row[data-id="bentry00004"]')?.dataset.state === 'on');
+  assert.equal(gets('alogowhite0001'), 1, 'not asked again within the wait');
+  // After it, the next redraw asks again, and the picture is drawn.
+  await page.waitForTimeout(900);
+  await page.click('.pl-row[data-id="bentry00002"]');
+  await page.waitForFunction(() => document.querySelector('#plan-list .pl-thumb img[src^="blob:"]'));
+  assert.equal(gets('alogowhite0001'), 2, 'asked once more');
+  await page.waitForTimeout(300);
+  assert.equal(gets('alogowhite0001'), 2, 'then left alone (drawn)');
 });
 
 test('the desk: presentDeck adds a section of the deck\'s slides, asks before replacing, and shows its first slide', async (t) => {
