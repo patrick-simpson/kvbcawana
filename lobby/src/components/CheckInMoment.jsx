@@ -2,14 +2,14 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, useIsPresent } from 'framer-motion';
 import { M } from '../lib/motion.jsx';
 import { getClubPalette } from '../lib/clubs.js';
-import { fireBirthday, fireCoins, fireFirstTimer, fireStandard } from '../lib/confetti.js';
+import { fireBirthday, fireBook, fireCoins, fireFirstTimer, fireStandard } from '../lib/confetti.js';
 import { playBirthdayChime, playChime, playCoinClink, playFirstTimerChime } from '../lib/audio.js';
 import { nameAccent } from '../lib/nameAccent.js';
 import { DUR, EASE, inkEm, measureEm, shoutBaseline } from '../lib/brand.js';
 import { holdThenLand, LETTER_FROM, letterEnter } from '../lib/lobbyMotion.js';
 import { squishLand, withSquish } from '../lib/squish.js';
 import {
-  FRONT_WAVE_DELAY, KICKER_TRACKING, KICKER_U, kickerFor, momentFor, NAME_ROOM_U, nameBox, nameRoomU, nameSizeU,
+  bookLineSize, bookWords, FRONT_WAVE_DELAY, KICKER_TRACKING, KICKER_U, kickerFor, momentFor, NAME_ROOM_U, nameBox, nameRoomU, nameSizeU,
   nameUnderKicker, PER_LETTER_MAX, SHARES_SHOWER_AT, sharesWords, stickerFor, sublineFor, WAVE_EXIT,
 } from '../lib/checkInMoment.js';
 import { hostClearancePx, isEmbedded } from '../lib/embed.js';
@@ -139,10 +139,13 @@ function Kicker({ text, delay, club }) {
   );
 }
 
-function Line({ text, delay }) {
+function Line({ text, delay, book = null }) {
+  // The finished book's line (owner 2026-12-02) is the kit's shout type, sized by
+  // measurement to hold the words on one line in the name's column (bookLineSize).
   return (
     <M.p
-      className={useLeaving('checkin__line')}
+      className={useLeaving(book ? 'checkin__line checkin__line--book' : 'checkin__line')}
+      style={book ? { fontSize: u(book.size), whiteSpace: book.wraps ? 'normal' : 'nowrap' } : undefined}
       initial={{ opacity: 0, y: '0.4em' }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, transition: { duration: 0.18, ease: EASE.exit } }}
@@ -177,6 +180,27 @@ function MomentSticker({ moment, at, children }) {
     >
       {children}
     </Sticker>
+  );
+}
+
+/**
+ * The trophy on a finished book's sticker (owner 2026-12-02): flat, the kit's
+ * colours (a sun-gold cup on the hot starburst), drawn in this file because it
+ * is used nowhere else.
+ */
+function TrophyMark() {
+  return (
+    <svg className="checkin__trophy" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <g fill="none" stroke="var(--brand-sun, #FCB614)" strokeWidth="5" strokeLinecap="round">
+        <path d="M17 14H8v5c0 6 4 10 10 11" />
+        <path d="M47 14h9v5c0 6-4 10-10 11" />
+      </g>
+      <g fill="var(--brand-sun, #FCB614)">
+        <path d="M16 6h32v16a16 16 0 0 1-32 0z" />
+        <rect x="28" y="36" width="8" height="12" />
+        <rect x="18" y="48" width="28" height="8" rx="2" />
+      </g>
+    </svg>
   );
 }
 
@@ -302,7 +326,11 @@ export default function CheckInMoment({ event, step = 0, audioEnabled, clubPhras
   const reverse = useContext(BackwardsContext);
   const kicker = bw(kickerFor(event, moment));
   const phrase = clubPhrases?.[String(event.club ?? '').trim().toLowerCase()];
-  const line = bw(sublineFor(moment, { ribbon, phrase }));
+  // A finished book (owner 2026-12-02): its words are the line under the name (and the
+  // only line: one clear moment), in shout type, sized by measurement to the column.
+  const bookText = moment === 'book' ? bw(bookWords(event.bookDone)) : null;
+  const bookLine = bookText ? bookLineSize(bookText, (s) => measureEm(s), nameRoom()) : null;
+  const line = bookText || bw(sublineFor(moment, { ribbon, phrase }));
   const stickerWords = stickerFor(moment);
   const sticker = stickerWords && reverse ? stickerWords.map(bw).reverse() : stickerWords;
   const shares = bw(sharesWords(event.sharesGained));
@@ -335,6 +363,7 @@ export default function CheckInMoment({ event, step = 0, audioEnabled, clubPhras
       const origin = stickerOrigin(rootRef.current);
       if (moment === 'birthday') fireBirthday([primary, tint], origin);
       else if (moment === 'first') fireFirstTimer(origin);
+      else if (moment === 'book') fireBook([primary, tint], origin);
       else fireStandard([primary, tint, '#FFFFFF', '#FCB614']);
     }, burstAt);
     return () => clearTimeout(timer);
@@ -351,10 +380,10 @@ export default function CheckInMoment({ event, step = 0, audioEnabled, clubPhras
   }, [event.id, live, showerAt, audioEnabled]);
   useCelebration(event.id, audioEnabled, celebrationProfile(event.presentation, {
     confetti: NO_CONFETTI,
-    chime: moment === 'birthday' ? playBirthdayChime : moment === 'first' ? playFirstTimerChime : playChime,
+    chime: moment === 'birthday' || moment === 'book' ? playBirthdayChime : moment === 'first' ? playFirstTimerChime : playChime,
   }));
 
-  const modeClass = { birthday: 'birthday', first: 'first-timer', back: 'welcome-back', welcome: 'welcome' }[moment];
+  const modeClass = { birthday: 'birthday', first: 'first-timer', back: 'welcome-back', welcome: 'welcome', book: 'book-done' }[moment];
 
   return (
     <div
@@ -457,7 +486,7 @@ export default function CheckInMoment({ event, step = 0, audioEnabled, clubPhras
         </M.div>
         <div className="checkin__cell checkin__cell--line">
           <AnimatePresence>
-            {line && <Line key={line} text={line} delay={t.line} />}
+            {line && <Line key={line} text={line} delay={t.line} book={bookLine} />}
           </AnimatePresence>
         </div>
       </M.div>
@@ -466,6 +495,7 @@ export default function CheckInMoment({ event, step = 0, audioEnabled, clubPhras
         <AnimatePresence>
           {sticker && (
             <MomentSticker key={event.id} moment={moment} at={t.sticker}>
+              {moment === 'book' && <TrophyMark />}
               {sticker.map((l) => <span key={l}>{l}</span>)}
             </MomentSticker>
           )}

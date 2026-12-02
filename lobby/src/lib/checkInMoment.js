@@ -10,17 +10,25 @@
 
 import { inkOverflow } from './brand.js';
 
-/** @typedef {'birthday' | 'first' | 'back' | 'welcome'} Moment */
+/** @typedef {'birthday' | 'first' | 'back' | 'welcome' | 'book'} Moment */
 
 /**
- * Priority: birthday > first-timer > welcome-back > welcome, the same order
- * the old per-kind banners used (a rostered birthday child can never also be
- * a first-timer, and the printer never sets both first-timer and
- * welcome-back).
- * @param {{ isBirthday?: boolean, isFirstTimer?: boolean, welcomeBack?: boolean }} event
+ * Priority: first-timer > finished book > birthday > welcome-back > welcome.
+ * One clear moment per child (owner 2026-12-02): the kicker and the hot
+ * sticker mark ONE thing. A first-timer's welcome is what the room needs to
+ * give, so it keeps the moment (a brand-new child finishing a book is nearly
+ * impossible anyway). A finished book beats a birthday week: it happens once
+ * per book, on exactly one night, and this moment is the only place the
+ * lobby ever celebrates it, while a birthday is still on the label (the
+ * cake) and on the lobby's birthday slides. (A rostered birthday child is
+ * never a first-timer, and the printer never sets both first-timer and
+ * welcome-back, so the older order is unchanged where those meet.)
+ * The streak and "+N SHARES!" are badges, not moments: they ride on any of them.
+ * @param {{ isBirthday?: boolean, isFirstTimer?: boolean, welcomeBack?: boolean, bookDone?: string | null }} event
  * @returns {Moment}
  */
 export function momentFor(event) {
+  if (event.bookDone && !event.isFirstTimer) return 'book';
   if (event.isBirthday) return 'birthday';
   if (event.isFirstTimer) return 'first';
   if (event.welcomeBack) return 'back';
@@ -32,6 +40,7 @@ const KICKERS = {
   first: 'Welcome to Awana Clubs',
   back: 'Welcome back',
   welcome: 'Welcome',
+  book: 'Congratulations',
 };
 
 /**
@@ -79,8 +88,45 @@ export function sublineFor(_moment, { ribbon = null, phrase = null } = {}) {
 export function stickerFor(moment) {
   if (moment === 'birthday') return ['Birthday', 'week'];
   if (moment === 'first') return ['New!'];
+  // A handbook book finished (owner 2026-12-02): the sticker carries a trophy over
+  // these two words (CheckInMoment.jsx draws it); the book's name is the line under the name.
+  if (moment === 'book') return ['Book', 'done!'];
   return null;
 }
+
+/**
+ * The line under a finished book's name, in the kit's shout type (owner
+ * 2026-12-02: "FINISHED THE HANGGLIDER BOOK!"), or null. `book` is the
+ * station's cleaned title ("Hang Glider", "Sparks Wingrunner", "T&T Ultimate
+ * Adventure Book 2"): a title that already says "book" is not told "book"
+ * twice, and a leading "the" is not said twice either.
+ * @param {unknown} book
+ * @returns {string | null}
+ */
+export function bookWords(book) {
+  if (typeof book !== 'string') return null;
+  const name = book.replace(/\s+/g, ' ').trim().replace(/^the\s+/i, '').toUpperCase();
+  if (!name) return null;
+  return /\bBOOK\b/.test(name) ? `FINISHED ${name}!` : `FINISHED THE ${name} BOOK!`;
+}
+
+/**
+ * The finished book's line size in u: the shout step (BOOK_LINE_U) shrunk just
+ * enough to hold the words on ONE line in the name's column, never below
+ * BOOK_LINE_MIN_U; only past that does it wrap between words.
+ * @param {string} text  as displayed
+ * @param {(text: string) => number} measure  advance width at 1em (shout face)
+ * @param {number} [room]  the column's room in u
+ * @returns {{ size: number, wraps: boolean }}
+ */
+export function bookLineSize(text, measure, room = NAME_ROOM_U) {
+  const em = measure(String(text ?? ''));
+  const fit = em > 0 ? room / em : BOOK_LINE_U;
+  const size = Math.max(BOOK_LINE_MIN_U, Math.min(BOOK_LINE_U, fit));
+  return { size: Math.round(size * 100) / 100, wraps: fit < BOOK_LINE_MIN_U };
+}
+export const BOOK_LINE_U = 3.4;
+export const BOOK_LINE_MIN_U = 2.1;
 
 /* ── The name's size ─────────────────────────────────────────────── */
 

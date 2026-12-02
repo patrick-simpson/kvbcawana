@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import {
   momentFor, kickerFor, sublineFor, stickerFor, nameBox, nameRoomU, nameSizeU, nameUnderKicker, COPY_LEFT_U, COPY_RIGHT_U,
   KICKER_MARGIN_U, KICKER_TRACKING, KICKER_U, NAME_LINE_HEIGHT, NAME_MARK_CLEAR_U, NAME_ROOM_U, NAME_MIN_U, NAME_SHADOW_U,
-  NAME_STEPS, RUN_EXIT_MS, WAVE_EXIT,
+  NAME_STEPS, RUN_EXIT_MS, WAVE_EXIT, bookWords, bookLineSize, BOOK_LINE_U, BOOK_LINE_MIN_U,
 } from './checkInMoment.js';
 import { markExtents } from './brand.js';
 import { hostClearancePx } from './embed.js';
@@ -15,6 +15,41 @@ describe('momentFor', () => {
     expect(momentFor({ isFirstTimer: true, welcomeBack: true })).toBe('first');
     expect(momentFor({ welcomeBack: true })).toBe('back');
     expect(momentFor({})).toBe('welcome');
+  });
+
+  it('a finished book (owner 2026-12-02) beats a birthday, welcome-back and welcome, but not a first-timer', () => {
+    expect(momentFor({ bookDone: 'Hang Glider' })).toBe('book');
+    expect(momentFor({ bookDone: 'Hang Glider', isBirthday: true })).toBe('book');
+    expect(momentFor({ bookDone: 'Hang Glider', welcomeBack: true })).toBe('book');
+    expect(momentFor({ bookDone: 'Hang Glider', isFirstTimer: true })).toBe('first');
+    expect(momentFor({ bookDone: null, isBirthday: true })).toBe('birthday');
+  });
+});
+
+describe('the finished-book moment (owner 2026-12-02)', () => {
+  it('its kicker and sticker carry it; the sticker says BOOK DONE! over a trophy', () => {
+    expect(kickerFor({}, 'book')).toBe('Congratulations');
+    expect(stickerFor('book')).toEqual(['Book', 'done!']);
+  });
+
+  it('the line is FINISHED THE <BOOK> BOOK!, never saying book or the twice', () => {
+    expect(bookWords('Hang Glider')).toBe('FINISHED THE HANG GLIDER BOOK!');
+    expect(bookWords('the Hang Glider')).toBe('FINISHED THE HANG GLIDER BOOK!');
+    expect(bookWords('Sparks Wingrunner')).toBe('FINISHED THE SPARKS WINGRUNNER BOOK!');
+    expect(bookWords('T&T Ultimate Adventure Book 2')).toBe('FINISHED T&T ULTIMATE ADVENTURE BOOK 2!');
+    for (const bad of [null, undefined, '', '   ', 42, {}]) expect(bookWords(bad)).toBeNull();
+  });
+
+  it('the line is fitted by measurement: the shout step, shrunk to one line, never below the floor', () => {
+    const wide = (s) => s.length * 0.6;
+    expect(bookLineSize('FINISHED THE HANG GLIDER BOOK!', wide)).toEqual({ size: BOOK_LINE_U, wraps: false });
+    const long = 'FINISHED THE ' + 'W'.repeat(25) + ' BOOK!';
+    const fit = bookLineSize(long, wide);
+    expect(fit.size).toBeLessThan(BOOK_LINE_U);
+    expect(fit.size).toBeGreaterThanOrEqual(BOOK_LINE_MIN_U);
+    expect(fit.size * wide(long)).toBeLessThanOrEqual(NAME_ROOM_U + 0.05);
+    expect(bookLineSize('X'.repeat(200), wide)).toEqual({ size: BOOK_LINE_MIN_U, wraps: true });
+    expect(bookLineSize('ANY', () => 0).size).toBe(BOOK_LINE_U);
   });
 });
 

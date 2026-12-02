@@ -66,11 +66,12 @@ function startRun(state) {
  * back to DEFAULT_HOLD_MS so a banner never flashes by or sticks forever.
  * Never depends on how many children are waiting.
  *
- * @param {{ isBirthday?: boolean, isFirstTimer?: boolean } | null | undefined} event
+ * @param {{ isBirthday?: boolean, isFirstTimer?: boolean, bookDone?: string | null } | null | undefined} event
  * @param {{ standardDisplayMs?: number, specialDisplayMs?: number }} config
  */
 export function holdMsFor(event, config) {
-  const configured = event?.isBirthday || event?.isFirstTimer
+  // A finished book (owner 2026-12-02) is a special moment too: a longer line to read.
+  const configured = event?.isBirthday || event?.isFirstTimer || event?.bookDone
     ? config?.specialDisplayMs
     : config?.standardDisplayMs;
   return typeof configured === 'number' && Number.isFinite(configured) && configured > 0

@@ -5,6 +5,7 @@ vi.mock('../lib/confetti.js', () => ({
   fireStandard: vi.fn(),
   fireBirthday: vi.fn(),
   fireFirstTimer: vi.fn(),
+  fireBook: vi.fn(),
   fireCoins: vi.fn(),
 }));
 vi.mock('../lib/audio.js', () => ({
@@ -14,8 +15,9 @@ vi.mock('../lib/audio.js', () => ({
   playCoinClink: vi.fn(),
 }));
 
-import { fireBirthday, fireCoins, fireFirstTimer, fireStandard } from '../lib/confetti.js';
-import { playChime, playCoinClink } from '../lib/audio.js';
+import { fireBirthday, fireBook, fireCoins, fireFirstTimer, fireStandard } from '../lib/confetti.js';
+import { playBirthdayChime, playChime, playCoinClink } from '../lib/audio.js';
+import { BackwardsContext } from '../hooks/useBackwards.js';
 import { ZeroAnimationContext } from '../lib/motion.jsx';
 import { getClubPalette } from '../lib/clubs.js';
 import CheckInMoment from './CheckInMoment.jsx';
@@ -296,6 +298,74 @@ describe('CheckInMoment flips', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('CheckInMoment: a handbook book finished (owner 2026-12-02)', () => {
+  const book = (extra = {}) => kid({ firstName: 'Emma', bookDone: 'Hang Glider', ...extra });
+
+  it('names the child and the book: kicker, trophy sticker and a line in shout type', () => {
+    const { container } = render(still(<CheckInMoment event={book()} />));
+    expect(container.querySelector('.checkin').classList.contains('book-done')).toBe(true);
+    expect(container.querySelector('.checkin__name').getAttribute('aria-label')).toBe('EMMA');
+    expect(container.querySelector('.checkin__kicker').textContent).toBe('Congratulations');
+    const line = container.querySelector('.checkin__line--book');
+    expect(line.textContent).toBe('FINISHED THE HANG GLIDER BOOK!');
+    expect(line.style.fontSize).toMatch(/calc\([\d.]+ \* var\(--u\)\)/);
+    const sticker = container.querySelector('.checkin__sticker--book');
+    expect(sticker.querySelector('svg.checkin__trophy')).not.toBe(null);
+    expect(sticker.textContent.toUpperCase()).toBe('BOOKDONE!');
+  });
+
+  it('shows only the first name and the cleaned book: nothing else from the event', () => {
+    const { container } = render(still(<CheckInMoment event={{ ...book(), lastName: 'Smith', report: 'secret' }} />));
+    expect(container.textContent).not.toMatch(/Smith|secret/);
+  });
+
+  it('is one clear moment: a book beats a birthday (its ribbon and sticker give way); a first-timer keeps theirs', () => {
+    const b = render(still(<CheckInMoment event={book({ isBirthday: true })} ribbon="Birthday this Friday!" />));
+    expect(b.container.querySelector('.checkin').classList.contains('book-done')).toBe(true);
+    expect(b.container.querySelector('.checkin__sticker--birthday')).toBe(null);
+    expect(b.container.textContent).not.toMatch(/birthday/i);
+    b.unmount();
+    const f = render(still(<CheckInMoment event={book({ isFirstTimer: true })} />));
+    expect(f.container.querySelector('.checkin__sticker--first')).not.toBe(null);
+    expect(f.container.querySelector('.checkin__sticker--book')).toBe(null);
+    expect(f.container.querySelector('.checkin__line--book')).toBe(null);
+  });
+
+  it('bursts the extra confetti out of the sticker for a LIVE arrival only, never a replay', () => {
+    vi.useFakeTimers();
+    try {
+      render(still(<CheckInMoment event={book()} />));
+      render(still(<CheckInMoment event={book({ presentation: 'replay' })} />));
+      act(() => vi.advanceTimersByTime(899));
+      expect(fireBook).not.toHaveBeenCalled();
+      act(() => vi.advanceTimersByTime(1));
+      expect(fireBook).toHaveBeenCalledTimes(1);
+      const sparks = getClubPalette('Sparks');
+      expect(fireBook.mock.calls[0][0]).toEqual([sparks.primary, sparks.accent]);
+      expect(fireStandard).not.toHaveBeenCalled();
+      expect(fireBirthday).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('plays its chime only when the lobby sound is on', () => {
+    render(still(<CheckInMoment event={book()} />));
+    expect(playBirthdayChime).not.toHaveBeenCalled();
+    cleanup();
+    render(still(<CheckInMoment event={book()} audioEnabled />));
+    expect(playBirthdayChime).toHaveBeenCalledTimes(1);
+  });
+
+  it('spells the words backwards on Backwards Night, trophy kept', () => {
+    const { container } = render(still(
+      <BackwardsContext.Provider value><CheckInMoment event={book()} /></BackwardsContext.Provider>,
+    ));
+    expect(container.querySelector('.checkin__line--book').textContent).toBe('!KOOB REDILG GNAH EHT DEHSINIF');
+    expect(container.querySelector('.checkin__sticker--book svg.checkin__trophy')).not.toBe(null);
   });
 });
 

@@ -1033,6 +1033,29 @@ html, body, #root {
 .checkin__sticker--first .brand-sticker__text {
   font-size: calc(3.6 * var(--u));
 }
+/* A handbook book finished (owner 2026-12-02): the sticker carries a trophy over BOOK DONE!
+   (smaller words than the birthday's, so the cup has room), and the line under the name is
+   the kit's shout type in the club's tint, its size set inline by bookLineSize(). */
+.checkin__sticker--book .brand-sticker__text {
+  font-size: calc(1.9 * var(--u));
+  gap: calc(0.1 * var(--u));
+}
+.checkin__trophy {
+  position: static !important;
+  width: calc(5.8 * var(--u)) !important;
+  height: calc(5.8 * var(--u)) !important;
+  flex: none;
+  margin-bottom: calc(0.1 * var(--u));
+}
+.checkin__line--book {
+  font-family: var(--font-shout);
+  font-weight: 400;
+  line-height: calc(1 / 1.057);
+  color: var(--club-tint);
+  opacity: 1;
+  margin-top: calc(1.1 * var(--u));
+  text-shadow: calc(0.3 * var(--u)) calc(0.3 * var(--u)) 0 var(--club-deep);
+}
 /* "+N SHARES!" (owner 2026-11-21; on the kicker's line since 2026-11-23, owner:
    "inside the same section of the screen as the name"): the kicker and the
    badge share one row over the name, bottoms level, so the name never moves.

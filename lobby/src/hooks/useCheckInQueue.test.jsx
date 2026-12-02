@@ -33,7 +33,7 @@ describe('useCheckInQueue', () => {
     });
     expect(result.current.currentEvent.bookDone).toBe('Hang Glider');
     expect(result.current.currentEvent.streak).toBe(10);
-    act(() => vi.advanceTimersByTime(6000));
+    act(() => vi.advanceTimersByTime(12000));   // a finished book holds the special time
     expect(result.current.currentEvent.bookDone).toBeNull();
     expect(result.current.currentEvent.streak).toBeNull();
   });

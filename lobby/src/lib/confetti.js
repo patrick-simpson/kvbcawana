@@ -129,6 +129,8 @@ const MILESTONE_COLORS = ['#FAA41D', '#FCB614', '#FFFFFF', '#F15A28', '#4C72B8',
 // colours that read on any club's wave.
 const BIRTHDAY_COLORS = ['#FFFFFF', '#FCB614', '#FFE8C2', '#F15A28', '#FAA41D'];
 const FIRST_TIMER_COLORS = ['#FFFFFF', '#FCB614', '#FFE8C2', '#FAA41D'];
+// A finished book: the trophy's golds and white, one hot accent.
+const BOOK_COLORS = ['#FFFFFF', '#FCB614', '#FAA41D', '#FFE8C2', '#FCB614', '#F15A28'];
 
 // Where the check-in moment's sticker sits on a 16:9 stage (6u from the
 // right edge, its centre 28u up a 56.25u-tall stage). The moment passes the
@@ -214,6 +216,44 @@ export function fireFirstTimer(origin) {
       origin: from, colors, shapes, scalar: 1.0,
     });
   }, 500);
+}
+
+/**
+ * A handbook book finished (owner 2026-12-02, "extra confetti"): the biggest
+ * child moment. A gold-and-white pop out of the trophy sticker, a second wider
+ * puff half a second later, and side cannons for two seconds, all in the warm
+ * trophy palette with the child's club colours mixed in. Like every burst it
+ * goes through `off()` and `scaled()`: never under lowPower/reduced motion,
+ * and the rush throttle and the operator's confetti level still win.
+ * @param {string[]} [clubColors]
+ * @param {{ x: number, y: number }} [origin]  the sticker's centre, 0..1 of the viewport
+ */
+export function fireBook(clubColors, origin) {
+  if (off()) return;
+  const colors = skinColors()
+    ?? (Array.isArray(clubColors) && clubColors.length ? [...BOOK_COLORS, ...clubColors] : BOOK_COLORS);
+  const shapes = skinShapes() ?? brandShapes();
+  const from = stickerOrigin(origin);
+  const end = Date.now() + 2000;
+  confetti({
+    ...BASE,
+    particleCount: scaled(150), spread: 120, startVelocity: 38, ticks: 250,
+    origin: from, angle: 110, colors, shapes, scalar: 1.3,
+  });
+  setTimeout(() => {
+    confetti({
+      ...BASE,
+      particleCount: scaled(70), spread: 360, startVelocity: 18, ticks: 220,
+      origin: from, colors, shapes, scalar: 1.1,
+    });
+  }, 500);
+  setTimeout(() => {
+    (function frame() {
+      confetti({ ...BASE, particleCount: scaled(6), angle: 60, spread: 75, origin: { x: 0, y: 0.7 }, colors, shapes, scalar: 1.15 });
+      confetti({ ...BASE, particleCount: scaled(6), angle: 120, spread: 75, origin: { x: 1, y: 0.7 }, colors, shapes, scalar: 1.15 });
+      if (Date.now() < end) requestAnimationFrame(frame);
+    })();
+  }, 250);
 }
 
 // Tally milestone (every Nth check-in): a big room-wide moment in Awana

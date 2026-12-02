@@ -18,6 +18,11 @@ describe('holdMsFor', () => {
     expect(holdMsFor(kid(1, { welcomeBack: true }), config)).toBe(6000);
   });
 
+  it('a finished book (owner 2026-12-02) has the special hold; a streak alone does not shorten or lengthen', () => {
+    expect(holdMsFor(kid(1, { bookDone: 'Hang Glider' }), config)).toBe(8000);
+    expect(holdMsFor(kid(1, { streak: 10 }), config)).toBe(6000);
+  });
+
   it('falls back to the default for any broken setting, so a banner never flashes or sticks', () => {
     for (const bad of [NaN, 0, -1, Infinity, '6000', null, undefined]) {
       expect(holdMsFor(kid(1), { standardDisplayMs: bad })).toBe(DEFAULT_HOLD_MS);
