@@ -416,28 +416,41 @@ describe('the chrome, as wired', () => {
   const tabOf = (c) => rec(c.querySelector('.lobby-tab'));
   const wavesOf = (c) => rec(c.querySelector('.lobby-waves'));
 
-  it('for a poster it stays put until the stinger covers the screen, then goes; and comes back the same way', () => {
-    const { container } = render(<ManualSlideshow slides={[sky[0], promo]} slideshowDelaySec={5} />);
+  // Owner 2026-12-02: the tab is persistent; only the waves go and come back.
+  // An ordinary poster (the snow-alerts slide); the Veterans Day poster draws
+  // its own tab, so the lobby's steps aside for it (the test after this one).
+  const plainPromo = { ...promo, promos: [{ id: 'promo_snow_alerts', kind: 'snowAlerts', eventDate: '', tonight: false, countdown: null, durationSec: 8, snow: null }] };
+  it('for a poster the waves stay put until the stinger covers the screen, then go; and come back the same way; the tab stays', () => {
+    const { container } = render(<ManualSlideshow slides={[sky[0], plainPromo]} slideshowDelaySec={5} />);
     expect(tabOf(container).animate).toEqual({ y: '0%', opacity: 1 });
     act(() => vi.advanceTimersByTime(5000));
-    expect(tabOf(container).animate).toEqual(chromeMove('home', 'hidden', 'wipe', '-112%').animate);
+    expect(tabOf(container).animate).toEqual({ y: '0%', opacity: 1 });
     expect(wavesOf(container).animate).toEqual(chromeMove('home', 'hidden', 'wipe', '112%').animate);
-    expect(landsAt(container.querySelector('.lobby-tab'))).toBeCloseTo(SWAP_AT);
+    expect(landsAt(container.querySelector('.lobby-waves'))).toBeCloseTo(SWAP_AT);
     act(() => vi.advanceTimersByTime(8000));
-    expect(tabOf(container).animate).toEqual(chromeMove('hidden', 'home', 'wipe', '-112%').animate);
+    expect(tabOf(container).animate).toEqual({ y: '0%', opacity: 1 });
     expect(wavesOf(container).animate).toEqual(chromeMove('hidden', 'home', 'wipe', '112%').animate);
     expect(landsAt(container.querySelector('.lobby-waves'))).toBeCloseTo(SWAP_AT);
   });
 
-  it('for a video on an ordinary change it slides aside, and slides home after', async () => {
+  it('a poster with its own corner tab (Veterans Day) sends the lobby tab away while it is up', () => {
+    const { container } = render(<ManualSlideshow slides={[sky[0], promo]} slideshowDelaySec={5} />);
+    expect(tabOf(container).animate).toEqual({ y: '0%', opacity: 1 });
+    act(() => vi.advanceTimersByTime(5000));
+    expect(tabOf(container).animate).toEqual({ y: '0%', opacity: 0 });
+    act(() => vi.advanceTimersByTime(8000));
+    expect(tabOf(container).animate).toEqual({ y: '0%', opacity: 1 });
+  });
+
+  it('for a video on an ordinary change the waves slide aside and home after; the tab stays', async () => {
     const { container } = render(<ManualSlideshow slides={[sky[0], video, sky[1]]} slideshowDelaySec={5} />);
     act(() => vi.advanceTimersByTime(5000));
     await act(async () => {});
-    expect(tabOf(container).animate).toEqual({ y: ['0%', '-112%'], opacity: [1, 1] });
+    expect(tabOf(container).animate).toEqual({ y: '0%', opacity: 1 });
     expect(wavesOf(container).animate).toEqual({ y: ['0%', '112%'], opacity: [1, 1] });
-    expect(tabOf(container).transition).toMatchObject({ duration: HANDOFF.chrome, ease: EASE.wipe });
+    expect(wavesOf(container).transition).toMatchObject({ duration: HANDOFF.chrome, ease: EASE.wipe });
     act(() => vi.advanceTimersByTime(3000));
-    expect(tabOf(container).animate).toEqual({ y: ['-112%', '0%'], opacity: [1, 1] });
+    expect(tabOf(container).animate).toEqual({ y: '0%', opacity: 1 });
     expect(wavesOf(container).animate).toEqual({ y: ['112%', '0%'], opacity: [1, 1] });
   });
 

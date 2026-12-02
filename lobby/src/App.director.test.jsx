@@ -276,25 +276,25 @@ describe('the lobby director, end to end', { timeout: 20_000 }, () => {
     expect(document.querySelector('[data-testid="promo-preview"]')).toBeNull();
   });
 
-  it('the corner steps aside on a held slide without spending an item there', async () => {
+  // Owner 2026-12-02: the time is always up (bottom right), on a held slide
+  // too; the upper right's rotation (here only the tally: no weather in the
+  // test) steps aside on a held slide and is back after it.
+  it('the time stays up on a held slide; the upper right steps aside and comes back', async () => {
     localStorage.setItem('awanaTally.v1', JSON.stringify({ date: todayKey(), count: 7 }));
     configure();
     await mountPastFlagship();
     await settle();
-    // The flagship's load took the clock; Slide A's is the tally.
-    expect(cornerIds()).toEqual(['tally']);
+    expect(cornerIds()).toEqual(['clock', 'tally']);
 
     await tick(5000);
     await settle();
     expect(onScreen('Held poster')).toBe(true);
-    expect(cornerIds()).toEqual([]);
+    expect(cornerIds()).toEqual(['clock']);
 
-    // The first ordinary slide after the poster picks up where the corner
-    // left off: the clock, which the poster's load would otherwise have eaten.
     await tick(10000);
     await settle();
     expect(onScreen('Slide B')).toBe(true);
-    expect(cornerIds()).toEqual(['clock']);
+    expect(cornerIds()).toEqual(['clock', 'tally']);
   });
 
   it('the first-run card steps aside for a held slide, like the corner, and comes back after it', async () => {
@@ -340,8 +340,8 @@ describe('the lobby director, end to end', { timeout: 20_000 }, () => {
     localStorage.setItem('awanaTally.v1', JSON.stringify({ date: todayKey(), count: 80 }));
     configure({ manualSlides: [A, B] });
     await mountPastFlagship();
-    // Loads run flagship (clock), A (tally), B (clock), flagship (tally), A
-    // (clock), B (tally): Slide A is up, showing the tally.
+    // The upper right's rotation is the tally alone here (no weather in the
+    // test): every load shows it, frozen until the next.
     const tallyChip = () => document.querySelector('.corner-chip--tally');
     const value = () => tallyChip()?.querySelector('[role="img"]').getAttribute('aria-label');
     const note = () => tallyChip()?.querySelector('.corner-chip__note')?.textContent ?? null;
@@ -353,14 +353,13 @@ describe('the lobby director, end to end', { timeout: 20_000 }, () => {
     expect(value()).toBe('TONIGHT 80');
     expect(note()).toBeNull();
 
-    // The next time the tally comes round (past any few-second timer), it
-    // shows the corrected number, explained...
-    await tick(10000);
+    // The next load shows the corrected number, explained...
+    await tick(5000);
     expect(value()).toBe('TONIGHT 83');
     expect(note()).toBe('synced with the check-in desk');
 
-    // ...and the time after that it is an ordinary one.
-    await tick(15000);
+    // ...and the load after that it is an ordinary one.
+    await tick(5000);
     expect(value()).toBe('TONIGHT 83');
     expect(note()).toBeNull();
   });

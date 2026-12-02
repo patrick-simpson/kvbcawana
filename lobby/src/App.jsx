@@ -29,6 +29,7 @@ import UpNextChip from './components/UpNextChip.jsx';
 import { useConfig } from './hooks/useConfig.js';
 import { useCheckInQueue, BURST_THRESHOLD } from './hooks/useCheckInQueue.js';
 import { useCornerItem } from './hooks/useCornerItem.js';
+import { clockSnapshot } from './lib/cornerInfo.js';
 import { useLinger } from './hooks/useLinger.js';
 import { DUR, EASE } from './lib/brand.js';
 import { useSocket, simulateEvent, dispatchEvent } from './hooks/useSocket.js';
@@ -44,8 +45,9 @@ import { useSnowForecast } from './hooks/useSnowForecast.js';
 import { LobbyLiveContext } from './lib/lobbyLive.jsx';
 import { CopyRoomContext } from './lib/copyRoom.js';
 import { localDateStr } from './lib/calendarLogic.js';
-import { PREVIEW_PROMOS, previewPromo } from './lib/promos.js';
+import { PREVIEW_PROMOS, previewPromo, promoHasOwnTab } from './lib/promos.js';
 import PromoSlide from './components/PromoSlide.jsx';
+import { LobbyTab } from './components/CatalogScene.jsx';
 import { fireCoins, fireMilestone, setConfettiLevel, setConfettiLoad, setConfettiSkin, setConfettiUpsideDown } from './lib/confetti.js';
 import { resolveSkin, sceneForSkin, SKIN_TABLE } from './lib/skins.js';
 import { BOARD_HIDDEN, BOARD_NAMES, decideBoard, demoCheckout, pickupNow } from './lib/checkoutBoard.js';
@@ -1292,6 +1294,23 @@ export default function App() {
   // room under it: the weather sits out, and one already up leaves now
   // rather than at the next load.
   const cornerItem = visibleCornerItem(corner.item, topTaken);
+  // The time, always up bottom right (owner 2026-12-02: "Time ... should be
+  // persistent, not alternating"), redrawn at each new minute. Hidden only on
+  // an OBS feed and while game time's score bar has the foot (its clock slot
+  // carries the game clock).
+  const clockOn = config.showClock === true && !FLAGS.overlay;
+  const [clockNow, setClockNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!clockOn) return undefined;
+    let t = 0;
+    const tick = () => {
+      setClockNow(Date.now());
+      t = window.setTimeout(tick, 60000 - (Date.now() % 60000) + 50);
+    };
+    tick();
+    return () => window.clearTimeout(t);
+  }, [clockOn]);
+  const clockItem = clockOn ? clockSnapshot(clockNow) : null;
 
   // The sync note is opt-out (#351). Gated at RENDER, not at capture, so
   // turning it off in Settings hides one that is already up rather than
@@ -1633,6 +1652,10 @@ export default function App() {
         <ErrorBoundary label="promo-preview" onError={stopPromoPreview}>
           <div className="lobby-preview" onClick={stopPromoPreview} data-testid="promo-preview">
             <PromoSlide key={promoPreview.at} promo={promoPreview.promo} />
+            {/* The lobby's tab, as the room sees it over a poster (owner
+                2026-12-02); a promo that ends on the lobby (the Grand Prix
+                video) draws its own. */}
+            {promoPreview.promo.exit !== 'seamless' && !promoHasOwnTab(promoPreview.promo) && <LobbyTab />}
             <button type="button" className="lobby-preview__stop" onClick={stopPromoPreview}>
               Preview · click or press Esc to stop
             </button>
@@ -1716,10 +1739,10 @@ export default function App() {
         <ErrorBoundary label="corner-info" eventKey={boardNow} onError={() => recordLayerFault('corner widgets')}>
           <div className="corner-bottom">
             <CornerChip
-              item={cornerItem}
+              item={clockItem}
               corner="bottom"
-              loads={corner.loads}
-              hidden={cornerHidden || scoreView != null}
+              loads={0}
+              hidden={FLAGS.overlay || scoreView != null}
               showNote={syncNote}
               size="calc(3.1 * min(1vw, 1.7778vh))"
             />

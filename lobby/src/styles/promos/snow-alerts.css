@@ -415,12 +415,16 @@
 }
 
 /* ── The words ──────────────────────────────────────────────────────────── */
+/* The lobby's tab stays in the top-left corner over every poster (owner
+   2026-12-02), 24u wide and 15.5u tall: the kicker stands just right of it
+   and the headline starts below it. */
 .snow-alerts__copy {
   position: absolute;
   left: calc(var(--u) * 6);
-  top: calc(var(--u) * 5.5);
+  top: calc(var(--u) * 4.2);
   width: calc(var(--u) * 56);
 }
+.snow-alerts__copy .snow-alerts__kicker { margin-left: calc(var(--u) * 21); }
 .snow-alerts__kicker {
   display: inline-block;
   padding: calc(var(--u) * 0.38) calc(var(--u) * 1.25) calc(var(--u) * 0.25);
@@ -439,13 +443,15 @@
   color: #ffffff;
 }
 .snow-alerts__headline {
-  margin: calc(var(--u) * 1.4) 0 0;
+  margin: calc(var(--u) * 8.4) 0 0;
   font-family: var(--font-shout);
   font-weight: 400;
   /* Three stacked lines, the poster's one statement. CANCELLATION is
      7.41em of Paytone One: 6.8u is 50.4u, clear of the phone, and the block
      ends ~28.6u, 3u above the code. */
-  font-size: calc(var(--u) * 6.8);
+  /* 5.6u (was 6.8u before the tab stayed): CANCELLATION 41.5u, the block
+     from ~11.2u to ~27.2u, under the tab's foot, 4u above the code. */
+  font-size: calc(var(--u) * 5.6);
   line-height: 0.93;
   text-transform: uppercase;
   color: #ffffff;

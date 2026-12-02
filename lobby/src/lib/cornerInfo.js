@@ -9,6 +9,14 @@
 // owns the state; App.jsx decides when a "slide load" happens and when the
 // corner is hidden (a slide that holds check-ins, or the overlay feed).
 //
+// Owner 2026-12-02 ("Time and the item in the upper left should be
+// persistent, not alternating, although the data that shows up in the upper
+// right can alternate"; the whole lobby): the TIME is no longer in the
+// rotation. It stands in the bottom-right corner all the time and ticks
+// (`clockSnapshot`, App). The rotation is the upper right's: tonight's tally
+// (or the pickup count) and the weather, one at a time, a new one per slide
+// load.
+//
 // Problem indicators are NOT corner info: the connection / printer / name
 // fault sticker keeps showing whenever there is a problem, whatever slide is
 // up, because a dead pipe must never be silent.
@@ -71,16 +79,16 @@ export const STILL_HERE_NOTE = 'not checked out yet';
 const counting = (src) => typeof src.stillHere === 'number' && Number.isFinite(src.stillHere);
 
 /**
- * The items that have something to say right now, in rotation order. The
- * tally waits for the night's first check-in, and the weather for a reading:
- * an empty chip is worse than no chip.
+ * The items of the upper right's rotation that have something to say right
+ * now, in rotation order. The tally waits for the night's first check-in, and
+ * the weather for a reading: an empty chip is worse than no chip. The time is
+ * not one of them (it is always up, bottom right: clockSnapshot).
  * @param {CornerSource} src
  * @returns {CornerId[]}
  */
 export function cornerIds(src) {
   /** @type {CornerId[]} */
   const ids = [];
-  if (src.clock) ids.push('clock');
   if (counting(src) || (Number.isFinite(src.tally) && src.tally > 0)) ids.push('tally');
   if (src.weather && Number.isFinite(src.weather.temp)) ids.push('weather');
   return ids;
@@ -100,9 +108,17 @@ export function nextCornerId(ids, current) {
 }
 
 /**
- * The item's value frozen at this moment: the corner does not tick between
- * slide loads. Clock and tally sit bottom-right, the weather top-right,
- * where the catalog pages keep them.
+ * The always-up time chip (bottom right), for `now`; App redraws it each
+ * minute. @param {number} now @returns {CornerSnapshot}
+ */
+export function clockSnapshot(now) {
+  return /** @type {CornerSnapshot} */ (snapshotCorner('clock', { clock: true, tally: 0, weather: null }, now));
+}
+
+/**
+ * The item's value frozen at this moment: the rotation does not tick between
+ * slide loads. The time sits bottom-right (always up); the tally and the
+ * weather take turns top-right.
  * @param {CornerId} id
  * @param {CornerSource} src
  * @param {number} now
@@ -120,7 +136,7 @@ export function snapshotCorner(id, src, now) {
       label: 'Pickup',
       value: String(n),
       spoken: `${n} not checked out yet`,
-      corner: 'bottom',
+      corner: 'top',
       note: STILL_HERE_NOTE,
       correction: null,
     };
@@ -133,7 +149,7 @@ export function snapshotCorner(id, src, now) {
       label: 'Tonight',
       value: String(n),
       spoken: correction ? `${n} checked in tonight, ${TALLY_SYNC_NOTE}` : `${n} checked in tonight`,
-      corner: 'bottom',
+      corner: 'top',
       note: correction ? TALLY_SYNC_NOTE : null,
       correction,
     };

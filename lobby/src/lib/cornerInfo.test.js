@@ -1,18 +1,29 @@
 import { describe, it, expect } from 'vitest';
-import { cornerIds, nextCornerId, snapshotCorner, STILL_HERE_NOTE, TALLY_SYNC_NOTE } from './cornerInfo.js';
+import { clockSnapshot, cornerIds, nextCornerId, snapshotCorner, STILL_HERE_NOTE, TALLY_SYNC_NOTE } from './cornerInfo.js';
 
 const src = (extra = {}) => ({ clock: true, tally: 23, weather: { temp: 58.4, code: 3, isDay: true }, ...extra });
 
+// Owner 2026-12-02: the time is always up (bottom right) and is NOT in the
+// rotation; the upper right takes turns between the tally and the weather.
 describe('cornerIds', () => {
-  it('lists what has something to say, in rotation order', () => {
-    expect(cornerIds(src())).toEqual(['clock', 'tally', 'weather']);
+  it('lists what has something to say, in rotation order: the tally, the weather (never the time)', () => {
+    expect(cornerIds(src())).toEqual(['tally', 'weather']);
   });
 
   it('the tally waits for the first check-in, the weather for a reading', () => {
-    expect(cornerIds(src({ tally: 0 }))).toEqual(['clock', 'weather']);
-    expect(cornerIds(src({ weather: null }))).toEqual(['clock', 'tally']);
-    expect(cornerIds(src({ weather: { temp: NaN, code: 1 } }))).toEqual(['clock', 'tally']);
+    expect(cornerIds(src({ tally: 0 }))).toEqual(['weather']);
+    expect(cornerIds(src({ weather: null }))).toEqual(['tally']);
+    expect(cornerIds(src({ weather: { temp: NaN, code: 1 } }))).toEqual(['tally']);
     expect(cornerIds({ clock: false, tally: 0, weather: null })).toEqual([]);
+  });
+});
+
+describe('clockSnapshot', () => {
+  it('is the always-up time chip, bottom right', () => {
+    const at = new Date(2026, 8, 30, 19, 56, 12).getTime();
+    expect(clockSnapshot(at)).toEqual({
+      id: 'clock', label: 'Right now', value: '7:56', spoken: 'The time is 7:56 PM', corner: 'bottom',
+    });
   });
 });
 
@@ -39,9 +50,9 @@ describe('snapshotCorner', () => {
     });
   });
 
-  it('freezes the tally, bottom corner', () => {
+  it('freezes the tally, top corner (it takes turns with the weather)', () => {
     expect(snapshotCorner('tally', src(), at)).toMatchObject({
-      label: 'Tonight', value: '23', corner: 'bottom', note: null, correction: null,
+      label: 'Tonight', value: '23', corner: 'top', note: null, correction: null,
     });
   });
 
@@ -78,14 +89,14 @@ describe('the pickup count down (stillHere)', () => {
   const src = (stillHere, tally = 80) => ({ clock: true, tally, weather: null, stillHere });
 
   it('takes the tally slot while there is a count, even before any check-in tonight', () => {
-    expect(cornerIds(src(12))).toEqual(['clock', 'tally']);
-    expect(cornerIds(src(12, 0))).toEqual(['clock', 'tally']);
-    expect(cornerIds(src(null, 0))).toEqual(['clock']);
+    expect(cornerIds(src(12))).toEqual(['tally']);
+    expect(cornerIds(src(12, 0))).toEqual(['tally']);
+    expect(cornerIds(src(null, 0))).toEqual([]);
   });
 
   it('reads PICKUP over the number, with what it means underneath — never a headcount', () => {
     const s = snapshotCorner('tally', src(12), Date.now());
-    expect(s).toMatchObject({ label: 'Pickup', value: '12', note: STILL_HERE_NOTE, corner: 'bottom', correction: null });
+    expect(s).toMatchObject({ label: 'Pickup', value: '12', note: STILL_HERE_NOTE, corner: 'top', correction: null });
     expect(s.spoken).toBe('12 not checked out yet');
     expect(`${s.label} ${s.note} ${s.spoken}`).not.toMatch(/building|still here/i);
   });

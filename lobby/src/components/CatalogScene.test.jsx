@@ -129,13 +129,15 @@ describe('CatalogScene as the lobby (rebrand stage 4b)', () => {
     };
     const HOME = { opacity: '1', transform: 'none' };
 
-    it('a poster (under the stinger) hides the tab and the waves where they stand, and brings them back', async () => {
+    // Owner 2026-12-02: the upper-left tab is persistent over every slide;
+    // only the waves step aside for a poster or a video.
+    it('a poster (under the stinger) hides the waves where they stand and brings them back; the tab stays', async () => {
       const { container, rerender } = render(scene(false, 'boot'));
       await settle();
       expect(style(container, '.lobby-tab')).toEqual(HOME);
       rerender(scene(true, 'wipe'));
       await settle();
-      expect(style(container, '.lobby-tab')).toEqual({ opacity: '0', transform: 'none' });
+      expect(style(container, '.lobby-tab')).toEqual(HOME);
       expect(style(container, '.lobby-waves')).toEqual({ opacity: '0', transform: 'none' });
       rerender(scene(false, 'wipe'));
       await settle();
@@ -143,11 +145,11 @@ describe('CatalogScene as the lobby (rebrand stage 4b)', () => {
       expect(style(container, '.lobby-waves')).toEqual(HOME);
     });
 
-    it('a video on an ordinary change sends the tab up and out and the waves down and out, and calls them back', async () => {
+    it('a video on an ordinary change sends the waves down and out and calls them back; the tab stays', async () => {
       const { container, rerender } = render(scene(false, 'boot'));
       rerender(scene(true, 'handoff'));
       await settle();
-      expect(style(container, '.lobby-tab')).toEqual({ opacity: '1', transform: 'translateY(-112%)' });
+      expect(style(container, '.lobby-tab')).toEqual(HOME);
       expect(style(container, '.lobby-waves')).toEqual({ opacity: '1', transform: 'translateY(112%)' });
       rerender(scene(false, 'reveal'));
       await settle();

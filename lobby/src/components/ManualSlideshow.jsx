@@ -12,7 +12,7 @@ import Wave from './brand/Wave.jsx';
 import PromoSlide from './PromoSlide.jsx';
 import FlagshipSlide from './FlagshipSlide.jsx';
 import { flagshipIntroLap, introFits, isFlagshipSlide, showcaseIntro } from '../lib/flagship.js';
-import { SEAMLESS_GRACE_SEC, isPromoSlide, promoForLap } from '../lib/promos.js';
+import { SEAMLESS_GRACE_SEC, isPromoSlide, promoForLap, promoHasOwnTab } from '../lib/promos.js';
 import {
   holdsCheckIns,
   isVideoSlide,
@@ -376,6 +376,8 @@ export default function ManualSlideshow({ slides, slideshowDelaySec, clubTint = 
         // up: the same mark twice on one screen reads as a doubling.
         logoAway={kind === 'flagship'}
         chromeHandedOver={handedOver || promoHandedOver}
+        // A poster with its own corner tab: the lobby's steps aside for it.
+        tabAway={kind === 'promo' && promoHasOwnTab(promo)}
         ambientRest={ambientRest}
         fieldRest={fieldRest}
         chromeVia={promoHome ? 'reveal' : transition.via}

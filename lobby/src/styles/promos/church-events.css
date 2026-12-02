@@ -416,3 +416,10 @@
 .church-events--spotlight .church-events__blurb { font-size: calc(var(--u) * 2.1); }
 /* The lit row in the panel says where the spotlight is: no dots needed. */
 .church-events__dots--left { display: none; }
+
+/* ── The lobby's tab stays (owner 2026-12-02: "the item in the upper left
+   should be persistent"): the orange Awana tab (24u x 15.5u) holds the top-left
+   corner over this screen too, so the spotlight's church logo and title stand
+   just right of it. The list and slider heads are centred, clear of it. */
+.church-events__spot-head { left: calc(var(--u) * 28); top: calc(var(--u) * 8.4); }
+.church-events__spot-head .church-events__title { margin-top: calc(var(--u) * 1.4); }

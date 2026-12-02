@@ -52,29 +52,25 @@ describe('CornerChip', () => {
 });
 
 describe('useCornerItem', () => {
-  const source = (tally) => ({ clock: true, tally, weather: null });
+  // Owner 2026-12-02: the rotation is the upper right's, the tally and the
+  // weather; the time is always up on its own (App, clockSnapshot).
+  const WEATHER = { temp: 40.2, code: 0, isDay: false };
+  const source = (tally) => ({ clock: true, tally, weather: WEATHER });
 
   it('moves one item per slide load and freezes its value until the next', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(2026, 8, 30, 19, 56, 0));
-    try {
-      const { result, rerender } = renderHook(({ s }) => useCornerItem(s), { initialProps: { s: source(5) } });
-      expect(result.current.item).toBeNull();
-      act(() => result.current.advance());
-      expect(result.current.item).toMatchObject({ id: 'clock', value: '7:56' });
-      // Time passes and the count moves, but nothing on the corner changes...
-      act(() => vi.advanceTimersByTime(3 * 60 * 1000));
-      rerender({ s: source(9) });
-      expect(result.current.item).toMatchObject({ id: 'clock', value: '7:56' });
-      // ...until the next slide loads: the tally, as it is now.
-      act(() => result.current.advance());
-      expect(result.current.item).toMatchObject({ id: 'tally', value: '9' });
-      act(() => result.current.advance());
-      expect(result.current.item).toMatchObject({ id: 'clock', value: '7:59' });
-      expect(result.current.loads).toBe(3);
-    } finally {
-      vi.useRealTimers();
-    }
+    const { result, rerender } = renderHook(({ s }) => useCornerItem(s), { initialProps: { s: source(5) } });
+    expect(result.current.item).toBeNull();
+    act(() => result.current.advance());
+    expect(result.current.item).toMatchObject({ id: 'tally', value: '5', corner: 'top' });
+    // The count moves, but nothing on the corner changes...
+    rerender({ s: source(9) });
+    expect(result.current.item).toMatchObject({ id: 'tally', value: '5' });
+    // ...until the next slide loads: the weather, then the tally as it is now.
+    act(() => result.current.advance());
+    expect(result.current.item).toMatchObject({ id: 'weather', value: '40°' });
+    act(() => result.current.advance());
+    expect(result.current.item).toMatchObject({ id: 'tally', value: '9' });
+    expect(result.current.loads).toBe(3);
   });
 
   it('tells onShown about every load, whichever path made it', () => {
@@ -83,9 +79,9 @@ describe('useCornerItem', () => {
       const onShown = vi.fn();
       const { result } = renderHook(() => useCornerItem(source(5), { fallbackMs: 8000, onShown }));
       act(() => vi.advanceTimersByTime(0));
-      expect(onShown).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'clock' }));
-      act(() => result.current.advance());
       expect(onShown).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'tally', value: '5' }));
+      act(() => result.current.advance());
+      expect(onShown).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'weather' }));
       expect(onShown).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
@@ -95,15 +91,14 @@ describe('useCornerItem', () => {
   it('carries a correction into the next tally load only', () => {
     const correction = { from: 80, to: 78 };
     const { result, rerender } = renderHook(({ s }) => useCornerItem(s), {
-      initialProps: { s: { clock: true, tally: 78, weather: null, correction } },
+      initialProps: { s: { clock: true, tally: 78, weather: WEATHER, correction } },
     });
-    act(() => result.current.advance());
-    expect(result.current.item).toMatchObject({ id: 'clock' });
     act(() => result.current.advance());
     expect(result.current.item).toMatchObject({ id: 'tally', value: '78', note: 'synced with the check-in desk' });
     // App spends the latch once the corner has carried it.
-    rerender({ s: { clock: true, tally: 78, weather: null, correction: null } });
+    rerender({ s: { clock: true, tally: 78, weather: WEATHER, correction: null } });
     act(() => result.current.advance());
+    expect(result.current.item).toMatchObject({ id: 'weather' });
     act(() => result.current.advance());
     expect(result.current.item).toMatchObject({ id: 'tally', note: null });
   });
@@ -113,9 +108,9 @@ describe('useCornerItem', () => {
     try {
       const { result } = renderHook(() => useCornerItem(source(5), { fallbackMs: 8000 }));
       act(() => vi.advanceTimersByTime(0));
-      expect(result.current.item?.id).toBe('clock');
-      act(() => vi.advanceTimersByTime(8000));
       expect(result.current.item?.id).toBe('tally');
+      act(() => vi.advanceTimersByTime(8000));
+      expect(result.current.item?.id).toBe('weather');
     } finally {
       vi.useRealTimers();
     }

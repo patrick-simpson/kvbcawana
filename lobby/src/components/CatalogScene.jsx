@@ -168,8 +168,13 @@ function Field({ theme, wipe, animated, rest = false }) {
 }
 
 /**
- * The corner tab and the house waves. `away` (a poster or a video is up)
- * sends them out of the way and they come back after: under the stinger they
+ * The corner tab and the house waves. The TAB never leaves (owner 2026-12-02:
+ * "the item in the upper left should be persistent, not alternating", the
+ * whole lobby): it stays home over every slide, a poster or a video included;
+ * only the flagship intro's hand-over (which draws it itself) and the flagship
+ * slide's own big logo (`logoAway`, the small logo only) touch it. `away` (a
+ * poster or a video is up) sends the WAVES out of the way and they come back
+ * after: under the stinger they
  * go and come back in one frame while it covers the screen, otherwise they
  * slide (see chromeMove in src/lib/lobbyMotion.js for why a wipe moves them
  * by opacity). `swell` counts hand-offs: each new count swells the orange
@@ -186,7 +191,7 @@ const LOGO_HOLD = 0.3;
  */
 export const AMBIENT_REST_MS = 3000;
 
-function Chrome({ away, via, swell, still, logoAway = false, handedOver = false, ambientRest = false }) {
+function Chrome({ away, via, swell, still, logoAway = false, handedOver = false, ambientRest = false, tabAway = false }) {
   // The sunflower wave's roll, brought to rest while asked and let go after
   // (src/lib/ambientRest.js).
   const sun = useRef(/** @type {HTMLDivElement | null} */ (null));
@@ -208,7 +213,9 @@ function Chrome({ away, via, swell, still, logoAway = false, handedOver = false,
     current = { spot, from: state.spot, via };
     setState(current);
   }
-  const tab = chromeMove(current.from, current.spot, current.via, '-112%');
+  // The tab stays home whatever the slide (owner 2026-12-02), except under a
+  // poster that draws its own (`tabAway`, promos.js OWN_TAB_KINDS).
+  const tab = chromeMove(null, tabAway ? 'hidden' : 'home', current.via, '-112%');
   const waves = chromeMove(current.from, current.spot, current.via, '112%');
   // The swell's keyframes stay on the wave for as long as its count stands,
   // away or not: framer-motion replays a target that goes and comes back,
@@ -243,6 +250,22 @@ function Chrome({ away, via, swell, still, logoAway = false, handedOver = false,
 }
 
 /**
+ * The tab alone, at home, for a layer drawn over the scene (Settings' promo
+ * preview): the room keeps the tab over every slide (owner 2026-12-02), so a
+ * preview shows it too.
+ */
+export function LobbyTab() {
+  return (
+    <div className="lobby-chrome" aria-hidden="true">
+      <CornerTab className="lobby-tab" color="var(--brand-orange)" initial={false} animate={{ y: '0%', opacity: 1 }} transition={{ duration: 0 }}>
+        <ChurchLogo variant="two-line" className="lobby-tab__logo lobby-tab__logo--two-line" decorative />
+        <ChurchLogo variant="stacked" className="lobby-tab__logo lobby-tab__logo--stacked" decorative />
+      </CornerTab>
+    </div>
+  );
+}
+
+/**
  * The lobby scene behind everything.
  *
  * `theme` is the slide's (or, for the idle placeholder, the season's: see
@@ -262,6 +285,7 @@ function Chrome({ away, via, swell, still, logoAway = false, handedOver = false,
  *   chromeVia?: string,
  *   logoAway?: boolean,
  *   chromeHandedOver?: boolean,
+ *   tabAway?: boolean,
  *   ambientRest?: boolean,
  *   fieldRest?: boolean,
  *   swell?: number,
@@ -283,7 +307,7 @@ export default function CatalogScene({
   // the scene's own step aside (app.css .lobby-chrome--handed-over), and the
   // rolling wave comes to rest before it takes them (FlagshipIntro.jsx). The
   // Grand Prix coming in over the lobby does the same (GrandPrixPromo.jsx).
-  chromeHandedOver = false, ambientRest = false,
+  chromeHandedOver = false, ambientRest = false, tabAway = false,
   // A promo that ends on this scene at rest (GrandPrixPromo.jsx) is up over
   // it: the field's clouds and doodles come to rest too, so the picture
   // under the video's last frame is that frame.
@@ -332,6 +356,7 @@ export default function CatalogScene({
         still={still}
         logoAway={logoAway}
         handedOver={chromeHandedOver}
+        tabAway={tabAway}
         ambientRest={ambientRest}
       />
     </div>

@@ -108,6 +108,20 @@ export const SEAMLESS_GRACE_SEC = 4;
 export const PROMO_DURATION_SEC = 15;
 
 /**
+ * Posters that draw their own corner tab (the Veterans Day poster's navy one,
+ * Backwards Night's mirrored to the top RIGHT, which is its joke): while one
+ * is up, the lobby's tab steps aside for it, the one exception to "the upper
+ * left is persistent" (owner 2026-12-02) besides the Grand Prix video, which
+ * draws the lobby's own tab in its first and last frames.
+ */
+export const OWN_TAB_KINDS = Object.freeze(['veterans', 'backwards']);
+
+/** @param {any} promo */
+export function promoHasOwnTab(promo) {
+  return Boolean(promo && OWN_TAB_KINDS.includes(promo.kind));
+}
+
+/**
  * @param {any} slide
  * @returns {boolean}
  */
