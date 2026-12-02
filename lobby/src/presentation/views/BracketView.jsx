@@ -619,7 +619,7 @@ export const BracketView = ({ bracket, serverNow, night, sounds = false, onAdvan
                   <motion.span className="pj-br__side" style={colourOf(reveal.b)} initial={{ x: 60 * u, opacity: 0 }} animate={{ x: 0, opacity: 1, transition: { delay: 0.45, type: 'spring', stiffness: 300, damping: 22 } }}>{SCORE_TEAM_WORDS[reveal.b]}</motion.span>
                 </div>
               )}
-              <Sparkles color={reveal.kind === 'final' ? '#231F20' : '#FFFFFF'} more={reveal.kind === 'final'} />
+              <Sparkles color="#FFFFFF" more={reveal.kind === 'final'} />
             </motion.div>
           </motion.div>
         )}
