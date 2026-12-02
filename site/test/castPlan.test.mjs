@@ -17,6 +17,7 @@ import * as R from '../../shared/classroomRemote.js';
 import {
   deckSection, deleteSectionWords, entrySeconds, minutesWords, planAdd, planAddSection, planDeleteSection, planEntryWords, planFold,
   planMove, planMoveSection, planMoveTo, planPresentDeck, planRemove, planRename, planSplit, planView, slideTitle, resultPress,
+  planReadIsOlder,
 } from '../cast/logic.js';
 
 const SITE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -258,6 +259,17 @@ test('the plan rides the state read; an edit is the whole plan with its rev, mad
   // A file chosen for the plan is added, never put up; the section is asked first.
   assert.match(controls, /if \(forPlan\) \{\n\s+setText\(note, ''\);\n\s+await addToPlan\(/);
   assert.match(controls, /const section = forPlan \? await planUi\.chooseSection\(/);
+});
+
+test('a late read never draws an older plan over an edit: an answer with an older rev keeps what is drawn', () => {
+  const drawn = R.sanitizePlan({ rev: 5, sections: [{ id: 'bplansection1', title: 'Plan', entries: [] }] });
+  assert.equal(planReadIsOlder({ rev: 4, sections: [] }, drawn), true, 'sent before the edit, answered after it');
+  assert.equal(planReadIsOlder({ rev: 5, sections: [] }, drawn), false, 'the same rev: the Worker\'s');
+  assert.equal(planReadIsOlder({ rev: 6, sections: [] }, drawn), false, 'newer: the Worker\'s');
+  assert.equal(planReadIsOlder(null, drawn), false);
+  assert.equal(planReadIsOlder({ rev: 4 }, null), false, 'nothing drawn yet');
+  assert.equal(planReadIsOlder({ sections: [] }, drawn), false, 'no rev: the Worker\'s');
+  assert.match(planJs, /if \(planReadIsOlder\(answer, before\)\) return before;/);
 });
 
 test('the desk: N, the command bar and → at a deck\'s end walk the plan; a slide\'s → and ← step it; castDesk.presentDeck for the editor', () => {

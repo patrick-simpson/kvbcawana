@@ -313,6 +313,18 @@ export function itemsWords(n) {
 }
 
 /**
+ * A state read's plan that is OLDER than the one drawn: a read sent before an edit and answered
+ * after it (IP-20261202-11). The page keeps what it has; the next read brings the newer one.
+ * @param {any} answer the plan in the read (raw) @param {any} before the plan drawn now
+ */
+export function planReadIsOlder(answer, before) {
+  if (!answer || !before) return false;
+  const a = Number(answer.rev);
+  const b = Number(before.rev);
+  return Number.isFinite(a) && Number.isFinite(b) && a < b;
+}
+
+/**
  * The plan as the pages draw it: each section's header (title, count, rough minutes, folded)
  * and rows, each row's number in the whole plan and its state ('on' = on the TV now, 'last' =
  * shown last but something else is up, 'next' = what Next puts up, 'done' = already passed,

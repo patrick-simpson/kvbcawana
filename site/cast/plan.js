@@ -35,6 +35,7 @@ import * as R from './shared/classroomRemote.js';
 import {
   deckSection, deleteSectionWords, lineupEntryFrom, planAdd, planAddSection, planDeleteSection, planFind, planFold, planMove,
   planMoveSection, planMoveTo, planPresentDeck, planRemove, planRename, planSplit, planView, rangeWords, splitPoint, entryWords,
+  planReadIsOlder,
 } from './logic.js';
 import { fillSlideStrip, openPdfData } from './preview.js';
 
@@ -137,8 +138,13 @@ export function createPlan(ctx) {
     return s ? s.plan : R.sanitizePlan(null);
   }
 
-  /** The plan from a state read: the Worker's, unless an edit of this page is on its way. @param {any} answer @param {any} before */
+  /**
+   * The plan from a state read: the Worker's, unless an edit of this page is on its way, or the
+   * read is older than what is drawn (sent before an edit, answered after it).
+   * @param {any} answer @param {any} before
+   */
   function fromRead(answer, before) {
+    if (planReadIsOlder(answer, before)) return before;
     return busy && before ? before : R.sanitizePlan(answer);
   }
 
