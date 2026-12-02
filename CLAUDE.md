@@ -198,7 +198,7 @@ This one repo holds three apps for Kennebec Valley Baptist Church's Awana club:
 ## Security audit (2026-11-29)
 
 - Owner 2026-11-29 ("a high quality security audit and pen test ... Fix as many issues as you can"; four reviewers plus read-only probes of the live site, which refused every protected route). What it set, so later work keeps it:
-  - Bot jobs that install or run npm packages check out with `persist-credentials: false`; the push step alone is handed the token (`push-main` input `token`). Never leave a token that can push to main in a checkout that runs third-party code.
+  - Bot jobs that install or run npm packages check out with `persist-credentials: false` and run with a READ-ONLY token; they hand their results on as an artifact to a second job that runs no package and alone holds the write token (push, release upload, dispatch): `lobby-update-calendar.yml`, `journey-update-lesson.yml`, `lobby-update-snapshots.yml` (weekly review IP-20261202-06: a package in the same job could rewrite `push-main`, plant a git hook or put a fake git on PATH through `$GITHUB_PATH`). Never leave a token that can push to main in a job that runs third-party code.
   - `cast-convert.yml` runs LibreOffice sandboxed (`CAST_SANDBOX=1`, `scripts/cast/convert.mjs sandboxed`: `unshare -n`, `setpriv` uid nobody, `env -i`): no network, cannot read the job's token.
   - `letterhead-print.yml` masks the uploaded PDF's key in its log, as cast-convert does.
   - Club email codes (`clubmail.js guessLocked`): counted per network (`netOf`), everyone locked only when wrong codes come from `CODE_FAILS_MIN_NETS` 10 networks; the owner's code has its own count (`ownerFails`), so the public login can never lock the owner out.

@@ -31,9 +31,15 @@ on:
     - cron: '23 8 * * *' # ~4:23 AM Eastern, off-peak minute
   workflow_dispatch:
 
+# Two jobs (weekly review IP-20261202-06): `update` installs and runs npm
+# packages with a read-only token (it only reads the public release) and hands
+# its results on as files; `publish` runs no package and alone holds a token
+# that can replace the release asset and push. A package can then change at
+# most those files' contents, never reach a write token (an npm script could
+# otherwise rewrite the push action, plant a git hook, or put a fake git or gh
+# on PATH through $GITHUB_PATH before the write steps ran).
 permissions:
-  contents: write # commit the refreshed feed, replace the release asset
-  actions: write  # dispatch ci.yml (GITHUB_TOKEN pushes don't self-trigger it)
+  contents: read
 
 concurrency:
   group: journey-update-lesson
@@ -51,8 +57,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           # No saved token: the npm packages this job installs and runs must
-          # never be able to push to main (security audit 2026-11-29). The push
-          # step below is handed the token for its own push alone.
+          # never be able to push to main (security audit 2026-11-29); this
+          # job's token is read-only, and the writes are the publish job's.
           persist-credentials: false
 
       - name: Set up Node.js and install dependencies
@@ -98,6 +104,54 @@ jobs:
         env:
           RELEASE_VIDEO_CHECKED: ${{ steps.release.outputs.checked }}
           RELEASE_VIDEO_SHA256: ${{ steps.release.outputs.sha256 }}
+
+      - name: Hand the results to the publish job
+        uses: actions/upload-artifact@v4
+        with:
+          name: lesson
+          # The two JSON files always; the video only when a new one was made.
+          path: |
+            journey/public/current-lesson.json
+            journey/public/current-lesson-video.json
+            journey/build/current-lesson-video.mp4
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    needs: update
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # commit the refreshed feed, replace the release asset
+      actions: write  # dispatch ci.yml (GITHUB_TOKEN pushes don't self-trigger it)
+    defaults:
+      run:
+        working-directory: journey
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Take the results from the update job
+        uses: actions/download-artifact@v4
+        with:
+          name: lesson
+          path: ${{ runner.temp }}/lesson
+
+      - name: Put the results in place
+        # Only these three files, whatever else the artifact holds. Its layout
+        # depends on whether a video came (the paths' common folder), so each
+        # file is found by name.
+        run: |
+          pick() { find "$RUNNER_TEMP/lesson" -type f -name "$1" | head -n 1; }
+          cp "$(pick current-lesson.json)" public/current-lesson.json
+          cp "$(pick current-lesson-video.json)" public/current-lesson-video.json
+          video="$(pick current-lesson-video.mp4)"
+          if [ -n "$video" ]; then
+            mkdir -p build
+            cp "$video" build/current-lesson-video.mp4
+          fi
 
       - name: Upload the new lesson video to the release
         # Replaces the one asset in place (same name, so the site's URL never

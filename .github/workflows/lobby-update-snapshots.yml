@@ -7,8 +7,12 @@ name: Update lobby visual-regression baselines
 on:
   workflow_dispatch:
 
+# Two jobs (weekly review IP-20261202-06): `update` builds and runs
+# Playwright (third-party packages) with a read-only token and hands the
+# screenshots on as files; `commit` runs no package and alone holds a token
+# that can push.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   update:
@@ -18,7 +22,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           # No saved token: the build and Playwright run third-party packages,
-          # which must never be able to push (security audit 2026-11-29).
+          # which must never be able to push (security audit 2026-11-29); this
+          # job's token is read-only, and the push is the commit job's.
           persist-credentials: false
 
       - name: Set up Node.js and install dependencies
@@ -38,6 +43,41 @@ jobs:
       - name: Regenerate baselines
         working-directory: lobby
         run: npm run e2e:update
+
+      - name: Hand the baselines to the commit job
+        uses: actions/upload-artifact@v4
+        with:
+          name: baselines
+          path: lobby/e2e/__screenshots__
+          retention-days: 1
+          if-no-files-found: error
+
+  commit:
+    needs: update
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Take the baselines from the update job
+        uses: actions/download-artifact@v4
+        with:
+          name: baselines
+          path: ${{ runner.temp }}/baselines
+
+      - name: Put the baselines in place
+        # Pictures only, into the baselines folder alone.
+        run: |
+          cd "$RUNNER_TEMP/baselines"
+          find . -type f -name '*.png' -print0 | while IFS= read -r -d '' f; do
+            mkdir -p "$GITHUB_WORKSPACE/lobby/e2e/__screenshots__/$(dirname "$f")"
+            cp "$f" "$GITHUB_WORKSPACE/lobby/e2e/__screenshots__/$f"
+          done
 
       - name: Commit updated baselines
         env:

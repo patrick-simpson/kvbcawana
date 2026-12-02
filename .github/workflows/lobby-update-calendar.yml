@@ -14,9 +14,14 @@ on:
     - cron: '17 8 * * *' # ~4:17 AM Eastern, off-peak minute
   workflow_dispatch:
 
+# Two jobs (weekly review IP-20261202-06): `update` installs and runs npm
+# packages with a read-only token and hands the feed on as a file; `commit`
+# runs no package and alone holds a token that can push. A package can then
+# change at most the feed's own contents, never reach a push token (an npm
+# script could otherwise rewrite the push action, plant a git hook, or put a
+# fake git on PATH through $GITHUB_PATH before the push step ran).
 permissions:
-  contents: write # commit the refreshed feed
-  actions: write  # dispatch ci.yml (GITHUB_TOKEN pushes don't self-trigger it)
+  contents: read
 
 concurrency:
   group: lobby-update-calendar
@@ -34,8 +39,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           # No saved token: the npm packages this job installs and runs must
-          # never be able to push to main (security audit 2026-11-29). The push
-          # step below is handed the token for its own push alone.
+          # never be able to push to main (security audit 2026-11-29); this
+          # job's token is read-only, and the push is the commit job's.
           persist-credentials: false
 
       - name: Set up Node.js and install dependencies
@@ -48,6 +53,39 @@ jobs:
         # Exits 1 (failing the run, which emails the repo owner) if the
         # page stops parsing — the last good committed feed keeps serving.
         run: node scripts/fetch-calendar.mjs
+
+      - name: Hand the feed to the commit job
+        uses: actions/upload-artifact@v4
+        with:
+          name: calendar-feed
+          path: lobby/public/calendar-feed.json
+          retention-days: 1
+          if-no-files-found: error
+
+  commit:
+    needs: update
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # commit the refreshed feed
+      actions: write  # dispatch ci.yml (GITHUB_TOKEN pushes don't self-trigger it)
+    defaults:
+      run:
+        working-directory: lobby
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Take the feed from the update job
+        uses: actions/download-artifact@v4
+        with:
+          name: calendar-feed
+          path: ${{ runner.temp }}/calendar-feed
+
+      - name: Put the feed in place
+        run: cp "$RUNNER_TEMP/calendar-feed/calendar-feed.json" public/calendar-feed.json
 
       - name: Commit and redeploy if the feed changed
         # Pushes made with the default GITHUB_TOKEN deliberately do NOT
