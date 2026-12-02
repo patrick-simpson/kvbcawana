@@ -1,4 +1,9 @@
-﻿## [12.0.0] - 2026-11-30
+﻿## [12.3.0] - 2026-12-02
+**Clicker mode.** In the Cast control window, More → Clicker mode (or the hint under Next) lets the church's clicker move the slides on even when another window is in front: Page Down and Page Up go forward and back, B or "." makes the TV dark. The control window shows a calm "Clicker mode is on" screen; press Esc or click to stop. While it is on, typing "b" or "." in other programs does nothing, and the keys are always given back when it stops, Cast turns off or the app closes.
+
+**For visiting presenters** (on cast.kvbchurch.org, already live): Invite a presenter (More → Invite a presenter) makes a link a visitor uses at home to send their slides and videos ahead and rehearse them; on the night they are waiting in the plan under the presenter's name. Their phone or laptop also gets a private "My time" timer, a presenter view on a laptop (this slide, the next, big notes, the timer), and a short report after a PowerPoint is chosen (videos inside that won't play, animations, hidden slides, swapped fonts).
+
+## [12.0.0] - 2026-11-30
 **Cast slides: make and present slideshows in the Cast control window, instead of PowerPoint.** The Cast control window on the lobby computer has a new "Slides" place: your slideshows as cards, a full-window editor (click to select, drag to move with guide lines that snap to the middle and to other things, handles to resize and turn, double-click to type, Undo and Redo, saved by itself), pictures, shapes, videos (YouTube or a file), Scripture, a countdown and the clock on slides, speaker notes that never show on the TV, and the church's look by default with six ready layouts.
 
 **Import a PowerPoint as editable slides.** "Import a PowerPoint" uses this computer's PowerPoint: every text box becomes editable text in place, and everything else on each slide (pictures, shapes, charts, the theme) comes in exactly as PowerPoint draws it, as the slide's background. Notes come along; anything that could not be kept editable is listed slide by slide.
