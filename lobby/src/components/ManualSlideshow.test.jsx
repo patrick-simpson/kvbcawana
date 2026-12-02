@@ -353,6 +353,15 @@ describe('ManualSlideshow as the lobby director sees it (rebrand stage 4)', () =
     expect(shows('Second slide')).toBe(true);
   });
 
+  it('the Church events screen does not hold check-ins (names play over it), a poster still does', () => {
+    const onSlide = vi.fn();
+    const church = previewPromo('churchEvents', [], '2026-12-02');
+    const slot = { id: 'season_promo', type: 'promo', durationSec: 15, promos: [church] };
+    render(<ManualSlideshow slides={[deck[0], slot]} slideshowDelaySec={5} onSlide={onSlide} />);
+    act(() => vi.advanceTimersByTime(5000));
+    expect(onSlide).toHaveBeenLastCalledWith(expect.objectContaining({ special: false, poster: true }));
+  });
+
   it('reports every slide, and whether it holds check-ins', () => {
     const onSlide = vi.fn();
     render(<ManualSlideshow slides={[deck[0], held]} slideshowDelaySec={5} onSlide={onSlide} />);

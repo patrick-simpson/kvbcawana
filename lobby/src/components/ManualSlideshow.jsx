@@ -184,7 +184,10 @@ export default function ManualSlideshow({ slides, slideshowDelaySec, clubTint = 
   // at this position is too).
   const slideKey = `${step}:${slide?.id ?? ''}`;
   const canHold = slides.length > 1 && slides.some((s) => !holdsCheckIns(s));
-  const special = Boolean(slide) && canHold && holdsCheckIns(slide);
+  // A promo may say it does NOT hold check-ins (`holdCheckIns: false`, the
+  // Church events screen: up to a minute long, and names must never wait that
+  // long; owner 2026-12-02): names play over it like an ordinary slide.
+  const special = Boolean(slide) && canHold && holdsCheckIns(slide) && promo?.holdCheckIns !== false;
   const kind = !slide ? null : isVideoSlide(slide) ? 'video' : isPromoSlide(slide) ? 'promo' : isFlagshipSlide(slide) ? 'flagship' : 'copy';
   // A promo that ENDS on the lobby itself (src/lib/promos.js `exit:
   // 'seamless'`, the Grand Prix video): the field behind it wears the theme it

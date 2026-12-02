@@ -9,4 +9,7 @@ export const LobbyLiveContext = createContext({
   weather: null,
   /** @type {number|null} tonight's check-ins */
   checkedIn: null,
+  /** A child's name is on screen (the slideshow's clock is paused): the
+   * Church events slider waits too, so no event slides by under a name. */
+  nameUp: false,
 });

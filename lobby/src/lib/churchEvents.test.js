@@ -81,6 +81,7 @@ describe('church events (shared/churchEvents.js)', () => {
     expect(slot?.promos.map((p) => p?.kind)).toEqual(['churchEvents']);
     expect(slot?.promos[0]?.events).toHaveLength(6);
     expect(slot?.promos[0]?.layout).toBe('one');
+    expect(slot?.promos[0]?.holdCheckIns).toBe(false);
     expect(slot?.promos[0]?.durationSec).toBe(churchEventsHoldSec(upcomingChurchEvents(SEED, '2026-12-02'), '2026-12-02', 'one'));
     const list = buildPromoSlot(FEED, '2026-12-02', { churchEvents: SEED, churchLayout: 'list' });
     expect(list?.promos[0]?.layout).toBe('list');

@@ -277,7 +277,10 @@ export default function App() {
     if (CONFIGURE || !isEmbedded() || !backwardsKnown) return;
     try { window.parent.postMessage(hostBackwards(backwards), window.location.origin); } catch { /* no parent to tell */ }
   }, [backwards, backwardsKnown]);
-  const checkInsHeld = checkInsHeldNow({ overlay: FLAGS.overlay, slideSpecial: slideInfo.special, previewUp: coverUp });
+  // A preview of a promo that does not hold names (Church events) shows what
+  // the room will see: names play over it.
+  const previewHolds = mirrorUp || (previewUp && promoPreview?.promo?.holdCheckIns !== false);
+  const checkInsHeld = checkInsHeldNow({ overlay: FLAGS.overlay, slideSpecial: slideInfo.special, previewUp: previewHolds });
   const {
     currentEvent, run: checkInRun, step: checkInStep, enqueue, skipCurrent, pending, gap: checkInGap,
   } = useCheckInQueue(config, { held: checkInsHeld });
@@ -913,7 +916,8 @@ export default function App() {
   // slide can air.
   const snowPhone = snowPhoneAsksWeather(config, todayStr);
   const weather = useWeather(config, (showWeatherChip || weatherTheme || particleAuto || snowPhone) && !FLAGS.overlay);
-  const lobbyLive = useMemo(() => ({ weather, checkedIn: count }), [weather, count]);
+  const nameUp = currentEvent != null;
+  const lobbyLive = useMemo(() => ({ weather, checkedIn: count, nameUp }), [weather, count, nameUp]);
   // 'auto' matches the particles to the sky outside: snowfall when it's
   // snowing, rainfall when it's raining or storming, nothing otherwise
   // (and nothing when the weather is unknown — no location, dead API).
@@ -966,7 +970,7 @@ export default function App() {
   const startPromoPreview = useCallback((key) => {
     const promo = previewPromo(key, calendar.events, todayStr, specialDates, churchEvents, churchLayout);
     if (promo) setPromoPreview({ promo, at: Date.now() });
-  }, [calendar.events, todayStr, specialDates]);
+  }, [calendar.events, todayStr, specialDates, churchEvents, churchLayout]);
   const stopPromoPreview = useCallback(() => setPromoPreview(null), []);
   useEffect(() => {
     if (!promoPreview) return undefined;

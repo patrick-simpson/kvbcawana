@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import ChurchEventsPromo from './ChurchEventsPromo.jsx';
+import { LobbyLiveContext } from '../../lib/lobbyLive.jsx';
 import PromoSlide from '../PromoSlide.jsx';
 import { previewPromo } from '../../lib/promos.js';
 import { eventSlideSec } from '../../lib/churchEvents.js';
@@ -20,6 +21,25 @@ describe('ChurchEventsPromo', () => {
     expect(titles()).toContain('Christmas Caroling');
     expect(container.querySelectorAll('.church-events__dot.is-on')).toHaveLength(1);
     expect(screen.getByRole('img').getAttribute('aria-label')).toContain('Children’s Performance, DEC 6');
+  });
+
+  it('the slider waits while a name is on screen, then carries on where it left off', () => {
+    vi.useFakeTimers();
+    const promo = previewPromo('churchEvents', [], '2026-12-02');
+    const first = eventSlideSec(promo.events[0], '2026-12-02') * 1000;
+    const live = (nameUp) => ({ weather: null, checkedIn: null, nameUp });
+    const { container, rerender } = render(<LobbyLiveContext.Provider value={live(false)}><PromoSlide promo={promo} /></LobbyLiveContext.Provider>);
+    const on = () => container.querySelector('.church-events__dot.is-on');
+    const dots = () => [...container.querySelectorAll('.church-events__dot')];
+    act(() => { vi.advanceTimersByTime(first - 2000); });
+    rerender(<LobbyLiveContext.Provider value={live(true)}><PromoSlide promo={promo} /></LobbyLiveContext.Provider>);
+    act(() => { vi.advanceTimersByTime(30000); });
+    expect(dots().indexOf(on())).toBe(0);
+    rerender(<LobbyLiveContext.Provider value={live(false)}><PromoSlide promo={promo} /></LobbyLiveContext.Provider>);
+    act(() => { vi.advanceTimersByTime(1990); });
+    expect(dots().indexOf(on())).toBe(0);
+    act(() => { vi.advanceTimersByTime(20); });
+    expect(dots().indexOf(on())).toBe(1);
   });
 
   it('all on one screen draws every event', () => {

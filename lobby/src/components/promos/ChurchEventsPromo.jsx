@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { M } from '../../lib/motion.jsx';
+import { LobbyLiveContext } from '../../lib/lobbyLive.jsx';
 import { landsAt, EASE_OUT } from './kit.jsx';
 import { dateTile, eventSlideSec, whenLine } from '../../lib/churchEvents.js';
 import { localDateStr } from '../../lib/calendarLogic.js';
@@ -102,17 +103,28 @@ const SLIDE = {
 
 /**
  * One event at a time. Each stays up for its own `eventSlideSec`, then the
- * next slides in; the last one stays until the hold ends.
+ * next slides in; the last one stays until the hold ends. While a child's
+ * name is on screen the clock stops (the slideshow's does too) and picks up
+ * where it left off, so no event slides by under a name.
  *
  * @param {{ events: Array<import('../../lib/churchEvents.js').ChurchEvent>, today: string, label: string }} props
  */
 export function ChurchEventsSlider({ events, today, label }) {
+  const { nameUp } = useContext(LobbyLiveContext);
   const [at, setAt] = useState(0);
+  // Milliseconds left on the event that is up; reset when a new one comes up.
+  const left = useRef(-1);
+  useEffect(() => { left.current = -1; }, [at]);
   useEffect(() => {
-    if (at >= events.length - 1) return undefined;
-    const t = window.setTimeout(() => setAt((i) => i + 1), eventSlideSec(events[at], today) * 1000);
-    return () => window.clearTimeout(t);
-  }, [at, events, today]);
+    if (at >= events.length - 1 || nameUp) return undefined;
+    if (left.current < 0) left.current = eventSlideSec(events[at], today) * 1000;
+    const start = Date.now();
+    const t = window.setTimeout(() => setAt((i) => i + 1), left.current);
+    return () => {
+      window.clearTimeout(t);
+      left.current = Math.max(0, left.current - (Date.now() - start));
+    };
+  }, [at, events, today, nameUp]);
   const e = events[Math.min(at, events.length - 1)];
   const tile = dateTile(e.date);
   return (

@@ -189,6 +189,7 @@ export function countdownLabel(n, todayStr, eventDate) {
  * @property {import('../../../shared/churchEvents.js').ChurchEvent[]} [events] the church-events slide only
  * @property {string} [today] the church-events slide only: the day it was built for
  * @property {'one'|'list'} [layout] the church-events slide only: one at a time, or all on one screen
+ * @property {false} [holdCheckIns] the promo does NOT hold check-ins: names play over it (Church events)
  */
 
 /**
@@ -460,5 +461,7 @@ function churchEventsPromo(today, list, layoutWanted) {
     events,
     today,
     layout,
+    // Up to a minute on screen: names never wait behind it (owner 2026-12-02).
+    holdCheckIns: false,
   };
 }
