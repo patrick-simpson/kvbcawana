@@ -270,7 +270,7 @@ export const FinaleFilm = ({ club, scores, teams: playing = SCORE_TEAMS, night, 
                     ? { scale: [1, 1.16, 0.97, 1], opacity: 1, rotate: [0, -2, 0, 0], transition: { duration: 0.55, times: [0, 0.35, 0.7, 1] } }
                     : { scale: [3.2, 0.88, 1.06, 1], opacity: [0, 1, 1, 1], rotate: [-6, 0, 0, 0], transition: { duration: 0.7, times: [0, 0.45, 0.72, 1] } }}
               >
-                {lines.map((l, i) => <React.Fragment key={i}>{i > 0 && <br />}{l}</React.Fragment>)}
+                {lines.length > 1 ? lines.map((l, i) => <React.Fragment key={i}>{i > 0 && <br />}<span data-line={i}>{l}</span></React.Fragment>) : head}
               </motion.p>
             </>
           )}

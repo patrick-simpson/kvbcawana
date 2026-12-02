@@ -1550,7 +1550,9 @@
 }
 /* The champion's words on its film and its flat stand-in: the team over CHAMPIONS!, two lines. */
 .pj-finale__head[data-lines] { text-align: center; font-size: calc(10 * var(--u)); line-height: 0.98; }
-.pj-film__head[data-lines] { font-size: calc(10.5 * var(--u)); }
+/* On the film the team's name rides above the cup and CHAMPIONS! lands under it (the cup and its crown show between). */
+.pj-film__head[data-lines] { font-size: calc(10 * var(--u)); }
+.pj-film__head[data-lines] span[data-line='1'] { display: inline-block; margin-top: calc(21 * var(--u)); }
 /* ════════════════════════════════════════════════════════════════════
    Phones and tablets (lib/touch.js). Everything below is gated on the
    PRIMARY pointer, never on the window's size: the projector PC (a mouse

@@ -5,7 +5,7 @@
 #
 #   blender --python finale.py -- <scene> <out dir> [first frame] [last frame] [width]
 #   blender --python finale.py -- <scene> <out dir> 30,150,300 0 640     (a few frames, small, to look at)
-#   scene: trophy | stadium | takeover        600 frames = 20 s at 30 a second
+#   scene: trophy | stadium | takeover | champion (the game bracket's)     1200 frames = 20 s at 60 a second
 #
 # Frames already in <out dir> are skipped, so a stopped render carries on where it left
 # off. Blender runs with its window (the owner watches it); the window is always closed
@@ -602,6 +602,325 @@ def takeover():
     return animate
 
 
+# ── 4. Bracket champion ───────────────────────────────────────────────────────
+# The game bracket's own film (owner 2026-12-02: "Should we use blender to make an epic
+# bracket animation"; the tree itself is drawn live on the wall, this is its champion).
+# A two-sided bracket of glowing bars stands in the dark, eight team plates at its ends.
+# 0.0  the bars flicker on; the camera sits low at the champion's corner
+# 0.9  round one: eight lights race along their bars, the camera riding with the
+#      champion's; each pair meets in a shower of sparks (2.0), the loser's bar dies
+# 2.25 the semi-finals (sparks at 3.3), then the two finalists race for the middle
+# 4.8  they meet: a flash, a ring, and the champion's colour floods back through the
+#      whole tree while the cup rises out of the floor and a crown drops from above
+# 6.5  cup and crown meet (the film's big moment: the projector's words land here):
+#      rays, a ring, sparks, two confetti cannons
+# 7.0  lights keep running up the tree into the cup, rings and sparks at 9.6, 12.8,
+#      16.4 and 18.8, confetti falling, the camera drifting in
+CH_HEAD = 6.5
+def champion():
+    prim('plane', mat('floor', (0.5, 0.0, 0.03), metallic=1.0, rough=0.3), size=120, smooth=False)
+    WY = 2.6                                   # the tree stands this far behind the cup
+    X0, X1, X2, XC, ZC = 10.6, 7.8, 5.0, 0.95, 3.4
+    LEAF = [1.0, 2.5, 4.3, 5.8]
+    P = lambda x, z: Vector((x, WY, z))
+    base_m = emit_mat('bar', B, 0.5)
+    flood_m = emit_mat('flood', R, 4.5)
+    def tube(m, radius):
+        return prim('cylinder', m, vertices=20, radius=radius, depth=1.0)
+    def set_tube(o, a, b, f):
+        if f <= 0.001:
+            o.scale = (0, 0, 0); return
+        b = a.lerp(b, min(1.0, f)); d = b - a
+        o.location = (a + b) / 2; o.scale = (1, 1, d.length)
+        o.rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
+    def set_emit(m, color, strength):
+        for n in m.node_tree.nodes:
+            if n.type == 'EMISSION': n.inputs[0].default_value = (*color, 1); n.inputs[1].default_value = strength
+
+    # Every advance: one team's light running from where it stands to its next match.
+    # The champion is the left side's bottom plate; who wins the other matches is a pattern.
+    T = {0: (0.9, 1.7, 2.0), 1: (2.25, 3.0, 3.3), 2: (3.6, 4.8, 4.8)}
+    mid = lambda i: (LEAF[i // 2 * 2] + LEAF[i // 2 * 2 + 1]) / 2
+    plan = []
+    for side in (-1, 1):
+        win1 = (0, 3) if side < 0 else (1, 2)
+        win2 = 0 if side < 0 else 2
+        for i, z in enumerate(LEAF):
+            plan.append(dict(side=side, rnd=0, z0=z, z1=mid(i), wins=i in win1, leaf=i))
+        for i in win1:
+            plan.append(dict(side=side, rnd=1, z0=mid(i), z1=ZC, wins=i == win2, leaf=i))
+        plan.append(dict(side=side, rnd=2, z0=ZC, z1=ZC, wins=side < 0, leaf=win2))
+    XS = {0: (X0, X1), 1: (X1, X2), 2: (X2, XC)}
+    FLOOD_V = 8.2
+    advances = []
+    for a in plan:
+        s, (xa, xb) = a['side'], XS[a['rnd']]
+        pts = [P(s * xa, a['z0']), P(s * xb, a['z0'])] + ([P(s * xb, a['z1'])] if a['rnd'] < 2 else [])
+        champ = s < 0 and a['leaf'] == 0
+        m = emit_mat('fill', R if champ else B, 0)
+        segs = []
+        # how far the end of this advance is from the middle, along the bars
+        far = 0.0 if a['rnd'] == 2 else (X2 - XC) if a['rnd'] == 1 else (X2 - XC) + abs(ZC - a['z1']) + (X1 - X2)
+        for k in range(len(pts) - 1, 0, -1):
+            p0, p1 = pts[k - 1], pts[k]
+            set_tube(tube(base_m, 0.05), p0, p1, 1.0)
+            segs.insert(0, dict(p0=p0, p1=p1, fill=tube(m, 0.085), flood=tube(flood_m, 0.1), far=far, len=(p1 - p0).length))
+            far += (p1 - p0).length
+        for p in pts[1:]:
+            prim('uv_sphere', base_m, loc=p, radius=0.085, segments=16, ring_count=8)
+        t0, tm, t1 = T[a['rnd']]
+        advances.append(dict(a, pts=pts, segs=segs, m=m, champ=champ, t0=t0, tm=tm, t1=t1, far=far))
+    # the eight team plates at the ends of the bars
+    plates = []
+    for a in advances:
+        if a['rnd'] != 0: continue
+        pm = emit_mat('plate', R if a['champ'] else B, 0)
+        o = prim('cube', pm, loc=P(a['side'] * (X0 + 0.62), a['z0']), scale=(0.6, 0.07, 0.34), smooth=False)
+        # out when its light loses a match
+        out = min([x['t1'] for x in advances if x['side'] == a['side'] and x['leaf'] == a['leaf'] and not x['wins']] or [99])
+        plates.append(dict(m=pm, champ=a['champ'], out=out, far=a['far'] + 0.6, o=o))
+    # the middle: the ring the two finalists race for
+    node_m = emit_mat('node', R, 0)
+    node = prim('torus', node_m, loc=P(0, ZC), rot=(math.pi / 2, 0, 0), major_radius=XC, minor_radius=0.075, major_segments=72, minor_segments=14)
+    prim('torus', base_m, loc=P(0, ZC), rot=(math.pi / 2, 0, 0), major_radius=XC, minor_radius=0.05, major_segments=72, minor_segments=12)
+    RING_AT = [4.8, CH_HEAD, 9.6, 12.8, 16.4, 18.8]
+    rings = []
+    for i in range(len(RING_AT)):
+        ink = R if i % 2 == 0 else G
+        rm = emit_mat(f'ring{i}', ink, 0)
+        rings.append((prim('torus', rm, loc=P(0, ZC) + Vector((0, 0.3, 0)), rot=(math.pi / 2, 0, 0), major_radius=1.0, minor_radius=0.009, major_segments=128, minor_segments=10), rm, ink))
+    rays = []
+    for i in range(20):
+        a = i / 20 * TAU + 0.1
+        m = beam_mat(f'ray{i}', R, 0.5)
+        ray = prim('cone', m, vertices=24, radius1=0.3 + 0.16 * (i % 2), radius2=0.0, depth=11.0, smooth=False)
+        rays.append((ray, m, a))
+
+    # the cup, its podium and the crown
+    chrome = mat('team chrome', R, metallic=1.0, rough=0.2)
+    cup = lathe('cup', [
+        (0.00, 0.00), (0.62, 0.00), (0.62, 0.10), (0.50, 0.14), (0.26, 0.22), (0.13, 0.34), (0.10, 0.62),
+        (0.17, 0.70), (0.17, 0.78), (0.10, 0.86), (0.14, 0.98), (0.40, 1.22), (0.66, 1.62), (0.80, 2.14),
+        (0.86, 2.62), (0.90, 2.70), (0.84, 2.70), (0.76, 2.16), (0.60, 1.66), (0.34, 1.30), (0.00, 1.18)], chrome)
+    for side in (-1, 1):
+        h = prim('torus', chrome, rot=(math.pi / 2, 0, 0), scale=(1, 1.35, 1), major_radius=0.42, minor_radius=0.065, major_segments=64, minor_segments=20)
+        h.parent = cup; h.location = (side * 0.98, 0, 2.0)
+    deep_m, step_m = mat('deep', B, metallic=1.0, rough=0.35), emit_mat('step', G, 1.6)
+    for r, z0, hh in ((1.9, 0.0, 0.22), (1.5, 0.22, 0.22), (1.1, 0.44, 0.42)):     # a stepped podium
+        prim('cylinder', deep_m, loc=(0, 0, z0 + hh / 2), vertices=96, radius=r, depth=hh)
+        prim('torus', step_m, loc=(0, 0, z0 + hh), major_radius=r - 0.02, minor_radius=0.014, major_segments=96, minor_segments=8)
+    PLINTH = 0.86
+    crown_m = mat('crown', R, metallic=1.0, rough=0.16)
+    bm = bmesh.new()
+    NP, CR = 7, 0.66
+    ring_b, ring_t = [], []
+    for k in range(NP * 2):
+        a = k / (NP * 2) * TAU
+        out = 1.16 if k % 2 == 0 else 1.0
+        ring_b.append(bm.verts.new((math.cos(a) * CR, math.sin(a) * CR, 0)))
+        ring_t.append(bm.verts.new((math.cos(a) * CR * out, math.sin(a) * CR * out, 0.62 if k % 2 == 0 else 0.26)))
+    for k in range(NP * 2):
+        n = (k + 1) % (NP * 2)
+        bm.faces.new((ring_b[k], ring_b[n], ring_t[n], ring_t[k]))
+    me = bpy.data.meshes.new('crown'); bm.to_mesh(me); bm.free()
+    crown = link(bpy.data.objects.new('crown', me)); me.materials.append(crown_m)
+    sol = crown.modifiers.new('thick', 'SOLIDIFY'); sol.thickness = 0.05
+    jewel_m = emit_mat('jewel', G, 5)
+    for k in range(NP):
+        a = k / NP * TAU
+        j = prim('uv_sphere', jewel_m, radius=0.07, segments=16, ring_count=8); j.parent = crown
+        j.location = (math.cos(a) * CR * 1.16, math.sin(a) * CR * 1.16, 0.66)
+    band = prim('torus', emit_mat('crown band', G, 2.2), major_radius=CR + 0.02, minor_radius=0.03, major_segments=64, minor_segments=8)
+    band.parent = crown; band.location = (0, 0, 0.06)
+    glints = Quads('glints', 6, [emit_mat('glint', G, 22, soft=True)])
+    g_at = np.array([(-0.52, -0.72, 2.39), (0.3, -0.8, 1.34), (0.86, -0.3, 2.59), (-0.05, -0.2, 0.76), (-0.8, -0.4, 2.2), (0.55, -0.7, 2.5)], dtype=np.float32)
+
+    RIM = 1700
+    key = light('AREA', (-3.5, -6, 4.5), 1500, size=3); aim(key, (0, 0, 2.6))
+    fill = light('AREA', (4, -5, 2.2), 420, size=6); aim(fill, (0, 0, 2.4))
+    rims = [light('AREA', (s * 3.2, 2.0, 4.6), RIM, size=1.4) for s in (-1, 1)]
+    for r in rims: aim(r, (0, 0, 2.6))
+    flash = light('POINT', (0, 0.8, ZC), 0, size=1.5)
+    cam = camera(lens=30)
+
+    soft = [emit_mat('sR', R, 24, soft=True), emit_mat('sG', G, 24, soft=True), emit_mat('sB', B, 24, soft=True)]
+    heads = Quads('heads', len(advances) * 2, soft)
+    # dust hanging in the dark: it slides past as the camera rides the tree
+    ND = 420
+    dust = Quads('dust', ND, [emit_mat('dust', G, 1.6, soft=True), emit_mat('dustB', B, 3.0, soft=True)])
+    d_pos = np.stack([rng.uniform(-14, 14, ND), rng.uniform(-6.5, 6, ND), rng.uniform(0.2, 8.5, ND)], 1)
+    d_size, d_ph, d_ink = rng.uniform(0.012, 0.04, ND), rng.uniform(0, TAU, ND), (rng.random(ND) < 0.4).astype(np.int32)
+    # runners: after the flood, lights keep running up every path into the middle
+    paths = []
+    for side in (-1, 1):
+        for i, z in enumerate(LEAF):
+            pts = np.array([P(side * X0, z)[:], P(side * X1, z)[:], P(side * X1, mid(i))[:], P(side * X2, mid(i))[:], P(side * X2, ZC)[:], P(side * XC, ZC)[:]], dtype=np.float32)
+            paths.append((pts, np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])))
+    NRUN = 5
+    runners = Quads('runners', len(paths) * NRUN, soft)
+    run_ph = rng.uniform(0, 1, (len(paths), NRUN))
+
+    # sparks: (time, centre, reach, ink, how many, gravity)
+    show = []
+    for a in advances:
+        if a['rnd'] < 2 and a['wins']:
+            show.append((a['t1'], a['pts'][-1][:], 2.2 + 1.3 * a['rnd'], 0 if a['champ'] or (a['side'] < 0 and a['rnd'] == 1) else 2, 110 + 110 * a['rnd'], 2.6))
+            show.append((a['t1'], a['pts'][-1][:], 1.6 + a['rnd'], 1, 60, 2.6))
+    show += [(4.8, (0, WY - 0.2, ZC), 6.5, 0, 420, 1.6), (4.8, (0, WY - 0.2, ZC), 4.5, 1, 200, 1.6),
+             (CH_HEAD, (0, 1.4, 3.7), 8.5, 0, 620, 1.3), (CH_HEAD, (0, 1.4, 3.7), 6.0, 1, 220, 1.3), (CH_HEAD, (0, 1.4, 3.7), 7.0, 2, 220, 1.3),
+             (9.6, (-6.4, 0.5, 0.2), 2.6, 0, 120, 3.0), (9.6, (6.4, 0.5, 0.2), 2.6, 0, 120, 3.0), (9.75, (0, WY, ZC), 5.0, 1, 160, 1.5),
+             (12.8, (0, 1.4, 3.9), 7.5, 0, 300, 1.4), (12.8, (-9, 1, 4.5), 4.0, 2, 150, 1.8), (12.9, (9, 1, 4.5), 4.0, 2, 150, 1.8),
+             (16.4, (-6.4, 0.5, 0.2), 3.0, 0, 150, 3.0), (16.4, (6.4, 0.5, 0.2), 3.0, 0, 150, 3.0), (16.4, (0, 1.4, 3.9), 8.0, 1, 200, 1.4),
+             (18.8, (0, 1.4, 3.9), 9.5, 0, 460, 1.3), (18.8, (-8, 1, 5), 4.5, 1, 160, 1.8), (18.85, (8, 1, 5), 4.5, 1, 160, 1.8)]
+    TRAIL, LIFE = 14, 2.3
+    bursts = []
+    for (t0, c, rad, ink, n, grav) in show:
+        d = rng.normal(0, 1, (n, 3)); d /= np.linalg.norm(d, axis=1, keepdims=True)
+        if c[2] < 1.0:                            # a fountain from the floor goes up
+            d[:, 2] = np.abs(d[:, 2]) * 2.2 + 0.8; d[:, :2] *= 0.9
+        bursts.append(dict(t0=t0, c=np.array(c, dtype=np.float32), d=d.astype(np.float32), speed=(rad * 3.2 * rng.uniform(0.45, 1.0, n)).astype(np.float32),
+                           size=rng.uniform(0.05, 0.11, n).astype(np.float32), ink=ink, n=n, grav=grav, die=rng.uniform(0.55, 1.0, n).astype(np.float32),
+                           q=Quads(f'burst{len(bursts)}', n * TRAIL, soft)))
+    # confetti: two cannons from the wings at the big moment, then a steady fall
+    inks = [emit_mat('cR', R, 1.9), emit_mat('cG', G, 2.4), emit_mat('cB', B, 2.0)]
+    NC, NF = 1000, 800
+    cannon, fall = Quads('cannon', NC, inks), Quads('fall', NF, inks)
+    c_ink = rng.choice(3, NC, p=[0.55, 0.12, 0.33]); f_ink = rng.choice(3, NF, p=[0.55, 0.12, 0.33])
+    c_side = rng.choice([-1, 1], NC)
+    c_ang = rng.uniform(math.radians(55), math.radians(86), NC); c_az = rng.normal(0, 0.3, NC); c_v = rng.uniform(8.5, 15.0, NC)
+    c_vel = np.stack([-c_side * np.cos(c_ang) * c_v * np.cos(c_az), np.sin(c_az) * c_v * 0.5 - 0.6, np.sin(c_ang) * c_v], 1)
+    c_org = np.stack([c_side * 5.0, np.full(NC, -1.2), np.full(NC, 0.2)], 1)
+    c_roll = rng.random(NC)
+    c_delay = rng.uniform(0, 0.35, NC) + (c_roll < 0.3) * 3.1 + (c_roll > 0.68) * 9.9
+    c_spin, f_spin = tumble(NC), tumble(NF)
+    f_x, f_y = rng.uniform(-10, 10, NF), rng.uniform(-3.5, 2.2, NF)
+    f_speed, f_phase, f_sway = rng.uniform(0.9, 1.7, NF), rng.uniform(0, 9.5, NF), rng.uniform(0.2, 0.7, NF)
+    # the champion's own way through the tree (the camera rides it)
+    red = lambda a: a['side'] < 0 and a['leaf'] == 0
+    champ_adv = sorted([a for a in advances if red(a)], key=lambda a: a['rnd'])
+
+    def where(a, t):
+        """Where an advance's light is at t, and how far along (0 to 1) each of its bars is."""
+        pts = a['pts']
+        if len(pts) == 2:
+            k = ease(span(t, a['t0'], a['t1'])); return pts[0].lerp(pts[1], k), [k]
+        kh, kv = ease(span(t, a['t0'], a['tm'])), span(t, a['tm'], a['t1'])
+        return (pts[0].lerp(pts[1], kh) if kv <= 0 else pts[1].lerp(pts[2], kv)), [kh, kv]
+
+    def animate(t):
+        on = ease(span(t, 0.0, 0.9))
+        flick = 1.0 if t > 0.9 else (0.35 + 0.65 * (math.sin(t * 41) * math.sin(t * 17 + 1) > -0.3))
+        set_emit(base_m, B, 0.5 * on * flick + 0.25 * ease(span(t, 4.8, 6.3)))
+        hp, hs, hk = [], [], []
+        for a in advances:
+            pos, ks = where(a, t)
+            for seg, k in zip(a['segs'], ks):
+                set_tube(seg['fill'], seg['p0'], seg['p1'], k)
+                fl = span(t, 4.8 + seg['far'] / FLOOD_V, 4.8 + (seg['far'] + seg['len']) / FLOOD_V)
+                set_tube(seg['flood'], seg['p1'], seg['p0'], fl)
+            # a loser's bar flickers out; a winner's stays lit
+            lost = 0.0 if a['wins'] else span(t, a['t1'], a['t1'] + 0.55)
+            dying = (0.4 + 0.6 * (math.sin(t * 70 + a['z0'] * 9) > 0)) if 0 < lost < 1 else 1.0
+            set_emit(a['m'], R if red(a) else B, (4.6 if red(a) else 2.6) * (1 - 0.93 * lost) * dying)
+            racing = 1.0 if a['t0'] < t < a['t1'] + 0.02 else 0.0
+            hp += [pos[:], pos[:]]; hs += [0.42 * racing, 0.2 * racing]; hk += [0 if red(a) else 2, 1]
+        heads.face(np.array(hp, dtype=np.float32), np.array(hs, dtype=np.float32), cam, np.array(hk))
+        for p in plates:
+            lost = span(t, p['out'], p['out'] + 0.5)
+            took = span(t, 4.8 + p['far'] / FLOOD_V, 4.8 + p['far'] / FLOOD_V + 0.25)
+            if took > 0: set_emit(p['m'], R, 1.0 + 3.2 * took + 0.5 * math.sin(t * 3 + p['far']))
+            else: set_emit(p['m'], R if p['champ'] else B, (3.4 if p['champ'] else 2.0) * on * flick * (1 - 0.9 * lost))
+            p['o'].scale = (0.6 * (1 + 0.12 * math.sin(min(1.0, took) * math.pi)), 0.07, 0.34)
+        # the middle ring lights when the final lands
+        set_emit(node_m, R, 6 * span(t, 4.8, 5.0) * (0.8 + 0.2 * math.sin(t * 5)))
+        node.scale = (1 + 0.35 * math.sin(span(t, 4.8, 5.3) * math.pi),) * 3
+        for (ring, rm, ink), t0 in zip(rings, RING_AT):
+            k = span(t, t0, t0 + 1.7)
+            live = 0 < k < 1
+            s = 1 + 15 * ease_out(k)
+            ring.scale = (s, s, s * 0.5) if live else (0, 0, 0)
+            set_emit(rm, ink, 7 * (1 - k) ** 1.5 if live else 0)
+        burst = ease_out(span(t, CH_HEAD - 0.15, CH_HEAD + 0.9))
+        for ray, m, a in rays:
+            ang = a + 0.06 * t
+            ray.scale = (1, 1, max(0.001, burst)); set_beam(m, 0.55 * burst * (0.72 + 0.28 * math.sin(t * 2.2 + a * 3)))
+            ray.location = (math.cos(ang) * 5.4 * burst, WY + 0.9, ZC + math.sin(ang) * 5.4 * burst)
+            ray.rotation_euler = (0, -ang + math.pi / 2, 0)
+        # the cup rises, the crown drops: they meet at the big moment
+        rise = ease_out(span(t, 4.9, CH_HEAD))
+        z = -3.4 + (3.4 + PLINTH) * rise
+        cup.location = (0, 0, z); cup.rotation_euler = (0, 0, 0.35 * t)
+        drop = span(t, 5.5, CH_HEAD) ** 2.4
+        after = max(0.0, t - CH_HEAD)
+        bounce = 0.16 * math.exp(-5 * after) * math.sin(after * 14)
+        crown.location = (0, 0, PLINTH + 2.95 + 7.5 * (1 - drop) + bounce + 0.05 * math.sin(t * 1.4))
+        crown.rotation_euler = (0.05 * math.sin(t * 0.9), 0.05 * math.cos(t * 1.1), -0.5 * t)
+        lit = ease(span(t, 4.9, 6.4))
+        key.data.energy, fill.data.energy = 2600 * lit, 900 * lit
+        for r in rims: r.data.energy = RIM * lit
+        flash.data.energy = 9000 * max([(1 - span(t, t0, t0 + 0.45)) ** 2 * (t >= t0) for t0 in RING_AT])
+        # the camera: riding beside the champion's light, then pulling back to see it all
+        cp = champ_adv[0]['pts'][0]
+        for a in champ_adv:
+            if t >= a['t0']: cp = where(a, t)[0]
+        ride = Vector((cp.x * 0.86 - 0.6, -4.6 - 1.6 * span(t, 0.9, 4.8), 0.9 + cp.z * 0.42))
+        ride_look = Vector((cp.x + 1.6, WY, cp.z + 0.25))
+        push = ease(span(t, 6.0, 20.0))
+        orbit = math.sin((t - 7) * 0.17) * 0.13 if t > 7 else 0.0
+        dist = 13.2 - 3.0 * push
+        wide = Vector((math.sin(orbit) * dist, -math.cos(orbit) * dist, 1.5 + 0.5 * push))
+        k = ease(span(t, 3.7, 6.1))
+        cam.location = ride.lerp(wide, k)
+        aim(cam, ride_look.lerp(Vector((0, 0, 3.3)), k))
+        cam.data.lens = 26 + 6 * k
+        tw = np.clip(np.sin(t * 3.1 + np.arange(6) * 1.9), 0, 1) ** 6 * (1 if t > CH_HEAD else 0)
+        ca, sa = math.cos(0.35 * t), math.sin(0.35 * t)
+        glints.face(np.stack([g_at[:, 0] * ca - g_at[:, 1] * sa, g_at[:, 0] * sa + g_at[:, 1] * ca, g_at[:, 2] + z], 1), 0.05 * tw, cam)
+        dust.face(d_pos + np.stack([np.sin(t * 0.3 + d_ph) * 0.15, np.zeros(ND), np.cos(t * 0.23 + d_ph) * 0.12], 1),
+                  d_size * (0.6 + 0.4 * np.sin(t * 1.7 + d_ph)) * on, cam, d_ink)
+        # runners up the tree, once it is all the champion's
+        rp = []
+        go = ease(span(t, 6.6, 7.6))
+        for (pts, cum), ph in zip(paths, run_ph):
+            s = ((t * 0.3 + ph) % 1.0) * cum[-1]
+            i = np.clip(np.searchsorted(cum, s) - 1, 0, len(cum) - 2)
+            f = ((s - cum[i]) / np.maximum(cum[i + 1] - cum[i], 1e-6))[:, None]
+            rp.append(pts[i] + (pts[i + 1] - pts[i]) * f + np.array([0, -0.12, 0], dtype=np.float32))
+        runners.face(np.concatenate(rp), np.full(len(paths) * NRUN, 0.1 * go), cam, np.full(len(paths) * NRUN, 1))
+        for b in bursts:
+            tb = t - b['t0']
+            NQ = b['n'] * TRAIL
+            if not (0 < tb < LIFE):
+                b['q'].face(np.zeros((NQ, 3), dtype=np.float32), np.zeros(NQ), cam, np.zeros(NQ)); continue
+            cs, ss = [], []
+            for j in range(TRAIL):               # each spark drags a short tail behind it
+                tj = max(0.0, tb - j * 0.007)
+                drag = (1 - math.exp(-2.6 * tj)) / 2.6
+                p = b['c'][None, :] + b['d'] * (b['speed'] * drag)[:, None] + np.array([0, 0, -1.0], dtype=np.float32) * (b['grav'] * tj * tj * 0.5)
+                p[:, 2] = np.maximum(p[:, 2], 0.03)
+                fade = np.clip(1 - tb / (LIFE * b['die']), 0, 1) ** 0.6
+                fk = 0.75 + 0.25 * np.sin(t * 40 + np.arange(b['n']))
+                cs.append(p); ss.append(b['size'] * fade * fk * (1 - j / (TRAIL + 1.5)))
+            b['q'].face(np.concatenate(cs), np.concatenate(ss), cam, np.full(NQ, b['ink']))
+        tc = t - CH_HEAD - c_delay
+        live = tc > 0
+        tt = np.maximum(tc, 0)[:, None]
+        drag = (1 - np.exp(-1.6 * tt)) / 1.6
+        pos = c_org + c_vel * drag + np.array([0, 0, -1.0]) * (2.2 * tt * tt * 0.5)
+        pos[:, 2] = np.maximum(pos[:, 2], 0.02)
+        u, v = c_spin(t, 0.085)
+        hide = (~live)[:, None]
+        cannon.place(np.where(hide, 0, pos).astype(np.float32), np.where(hide, 0, u), np.where(hide, 0, v), c_ink)
+        tf = t - (CH_HEAD + 1.2)
+        h = 9.5 - ((tf * f_speed + f_phase) % 9.5)
+        fpos = np.stack([f_x + np.sin(t * 1.3 + f_phase) * f_sway, f_y + np.cos(t * 0.9 + f_phase) * 0.3, h], 1)
+        started = (tf * f_speed + f_phase) > 9.5
+        u, v = f_spin(t, 0.07)
+        hide = (~started | (tf < 0))[:, None]
+        fall.place(np.where(hide, 0, fpos).astype(np.float32), np.where(hide, 0, u), np.where(hide, 0, v), f_ink)
+    return animate
+
+
 # ── running ───────────────────────────────────────────────────────────────────
 def battery():
     """(percent, plugged in?) on Windows; (100, True) anywhere else."""
@@ -661,7 +980,7 @@ def quit_now():
 try:
     os.makedirs(OUT, exist_ok=True)
     scene = reset()
-    animate = {'trophy': trophy, 'stadium': stadium, 'takeover': takeover}[SCENE]()
+    animate = {'trophy': trophy, 'stadium': stadium, 'takeover': takeover, 'champion': champion}[SCENE]()
 
     def on_frame(sc, *_):
         animate((sc.frame_current + sc.frame_subframe - 1) / FPS)
