@@ -130,7 +130,9 @@ never a presenter token (owner: "Lobby computer only").
 - `POST   /v1/cast/desk/slides/assets/:id/done` -> `{ asset: {id, type, bytes} }`
 Reading (to draw): `GET /v1/cast/desk/slides/assets/:id`; the TV: `GET /v1/cast/screen/slides/:id`,
 `GET /v1/cast/screen/slides/assets/:id` (session); a presenter (the phone's preview, read
-only): `GET /v1/cast/slides/:id`, `GET /v1/cast/slides/assets/:id` (token).
+only): `GET /v1/cast/slides/:id`, `GET /v1/cast/slides/assets/:id` (token). The TV's and the
+presenter's deck come without any slide's `notes` (the Worker takes them off); only the desk's
+route answers them.
 A save rings `changed { what: 'cast', deck: id, rev }` so the TV redraws a slide that is up
 (owner: live edits show at once, the LIVE chip warns).
 

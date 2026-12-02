@@ -2373,8 +2373,8 @@ starts or a deck is deleted. A deck may name only finished assets (400 `asset-mi
 | `PUT /v1/cast/desk/slides/assets/:id/:n` | session | the request's raw bytes, in order (a repeat of the last is taken again); edge cap 960 KiB | `{ok, next}`; 404 `no-upload`, 409 `order {next}`, 400 `size`, 429 `busy` |
 | `POST /v1/cast/desk/slides/assets/:id/done` | session | `{}` | `{ok, asset: {id, type, bytes}}`; 400 `parts {next}`; 400 `type` (its first bytes are not what it said: deleted) |
 | `GET /v1/cast/desk/slides/assets/:id` | session | | the file (its type, `Cache-Control: private, max-age=86400, immutable`), read part by part; 404 `no-asset` |
-| `GET /v1/cast/screen/slides/:id`, `GET /v1/cast/screen/slides/assets/:id` | session (the TV) | | as the desk's (to draw a slide that is up) |
-| `GET /v1/cast/slides/:id`, `GET /v1/cast/slides/assets/:id` | public + token (a presenter, `X-Cast-Token`, cast.js `presenterGuard`) | | as the desk's, READ ONLY (the phone's preview); a presenter has no edit route |
+| `GET /v1/cast/screen/slides/:id`, `GET /v1/cast/screen/slides/assets/:id` | session (the TV) | | as the desk's (to draw a slide that is up), but the deck WITHOUT any slide's `notes` (`slides.js withoutNotes`: speaker notes are the desk's alone) |
+| `GET /v1/cast/slides/:id`, `GET /v1/cast/slides/assets/:id` | public + token (a presenter, `X-Cast-Token`, cast.js `presenterGuard`) | | as the desk's, READ ONLY (the phone's preview), the deck WITHOUT any slide's `notes` (a visiting presenter never reads the church's speaker notes); a presenter has no edit route |
 
 The stage/plan item that puts a slide up is shared `sanitizeItem` kind `slide {id, kind: 'slide',
 deck, slide, title}` (Cast only, `CAST_ONLY_KINDS`; the classroom room answers 400 `not-here`).

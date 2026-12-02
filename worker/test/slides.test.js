@@ -349,6 +349,24 @@ describe('Cast slides: who may do what', () => {
     expect((await s.call('GET', '/v1/cast/slides/dnothere00000', undefined, asPresenter)).status).toBe(404);
   });
 
+  it('speaker notes go to the desk alone: the TV and a presenter read the deck without them', async () => {
+    const s = await setup();
+    const { deck } = (await s.call('POST', '/v1/cast/desk/slides', { title: 'Notes' })).body;
+    const edited = { ...deck, slides: [{ ...slide(sid(1), [text(iid(1))]), notes: 'Ask who brought a friend.' }, slide(sid(2))] };
+    const saved = (await s.call('PUT', `/v1/cast/desk/slides/${deck.id}`, { baseRev: 1, deck: edited })).body.deck;
+    expect(saved.slides[0].notes).toBe('Ask who brought a friend.');
+    expect((await s.call('GET', `/v1/cast/desk/slides/${deck.id}`)).body.deck.slides[0].notes).toBe('Ask who brought a friend.');
+    const token = await s.join();
+    const tv = (await s.call('GET', `/v1/cast/screen/slides/${deck.id}`)).body.deck;
+    const phone = (await s.call('GET', `/v1/cast/slides/${deck.id}`, undefined, { auth: '', cast: token })).body.deck;
+    for (const d of [tv, phone]) {
+      expect(d.slides.some((x) => 'notes' in x)).toBe(false);
+      expect(JSON.stringify(d)).not.toContain('brought a friend');
+      // Everything else of the deck is there as saved.
+      expect(d).toEqual({ ...saved, slides: [{ ...saved.slides[0], notes: undefined }, saved.slides[1]].map((x) => JSON.parse(JSON.stringify(x))) });
+    }
+  });
+
   it('decks outlive the Cast room: open, close and reset clear none of them', async () => {
     const s = await setup();
     const { deck } = (await s.call('POST', '/v1/cast/desk/slides', { title: 'Kept' })).body;

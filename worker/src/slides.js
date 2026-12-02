@@ -122,6 +122,20 @@ function indexLine(deck, bytes) {
   return { id: deck.id, title: deck.title, slides: deck.slides.length, updatedAt: deck.updatedAt, ...(cover ? { cover } : {}), bytes };
 }
 
+/** A deck with every slide's speaker notes taken off (the TV's and a presenter's copy). @param {any} deck */
+export function withoutNotes(deck) {
+  if (!Array.isArray(deck?.slides)) return deck;
+  return {
+    ...deck,
+    slides: deck.slides.map((/** @type {any} */ sl) => {
+      if (!sl || typeof sl !== 'object' || !('notes' in sl)) return sl;
+      const rest = { ...sl };
+      delete rest.notes;
+      return rest;
+    }),
+  };
+}
+
 export class Slides {
   /**
    * @param {{ storage: any, now: () => number, ring: (payload: Record<string, unknown>) => void, onDeleted?: (id: string) => Promise<void>, onSaved?: (deck: any) => Promise<void> }} deps  onDeleted: a deck is gone (the Cast plan drops its slides); onSaved: a deck was saved (a slide of it on the TV follows its builds)
@@ -220,10 +234,16 @@ export class Slides {
     try { return JSON.parse(text); } catch { return null; }
   }
 
-  /** GET .../slides/:id (the desk, the TV, a presenter): the deck. @param {string} id */
-  async get(id) {
+  /**
+   * GET .../slides/:id (the desk, the TV, a presenter): the deck. Speaker notes go to the desk
+   * alone (docs/CAST-SLIDES-FORMAT.md: "never on the TV"; the editor: "Only on this computer"):
+   * the TV and a presenter's token get every slide without its `notes`.
+   * @param {string} id @param {{ notes?: boolean }} [opts]
+   */
+  async get(id, { notes = true } = {}) {
     const deck = await this.readDeck(id);
-    return deck ? json({ ok: true, deck }) : fail('There is no slideshow by that name.', 404, { reason: 'no-deck' });
+    if (!deck) return fail('There is no slideshow by that name.', 404, { reason: 'no-deck' });
+    return json({ ok: true, deck: notes ? deck : withoutNotes(deck) });
   }
 
   /**
@@ -548,8 +568,8 @@ export function mountSlides(registry, core, presenter) {
   registry.add('DELETE', '/v1/cast/desk/slides/:id', 'session', async ({ params }) => s().remove(params.id));
   // The TV (its session): to draw a slide that is up.
   registry.add('GET', '/v1/cast/screen/slides/assets/:id', 'session', async ({ params }) => s().readAsset(params.id));
-  registry.add('GET', '/v1/cast/screen/slides/:id', 'session', async ({ params }) => s().get(params.id));
+  registry.add('GET', '/v1/cast/screen/slides/:id', 'session', async ({ params }) => s().get(params.id, { notes: false }));
   // A presenter (the code's token): the phone's preview, read only.
   registry.add('GET', '/v1/cast/slides/assets/:id', 'public', presenter(async ({ params }) => s().readAsset(params.id)));
-  registry.add('GET', '/v1/cast/slides/:id', 'public', presenter(async ({ params }) => s().get(params.id)));
+  registry.add('GET', '/v1/cast/slides/:id', 'public', presenter(async ({ params }) => s().get(params.id, { notes: false })));
 }
