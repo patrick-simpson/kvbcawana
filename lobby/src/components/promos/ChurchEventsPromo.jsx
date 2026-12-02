@@ -310,7 +310,7 @@ function Sprigs() {
   return (
     <svg className="church-events__sprigs" viewBox="0 0 1920 1080" aria-hidden="true">
       <Sprig x={1210} y={300} r={-30} />
-      <Sprig x={1830} y={1040} r={160} />
+      <Sprig x={1830} y={850} r={160} />
     </svg>
   );
 }

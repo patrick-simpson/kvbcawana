@@ -363,3 +363,56 @@
 .church-events__berry { fill: #B3262F; }
 .church-events__berry--light { fill: #C7323A; }
 .church-events__berry--dark { fill: #9E1E27; }
+
+/* ── The foot is the lobby's ─────────────────────────────────────────────────
+   Like every slide (overlayFit.js OVERLAY.foot: nothing a slide draws comes
+   below 45u of the 56.25u stage), all three layouts end above the foot: the
+   tonight strip, the pickup board, game time's score bar and the check-in
+   wave own the bottom 11.25u, and they play over this screen (it never holds
+   names). Owner 2026-12-02: "Does all of this look fine during game time". */
+.church-events__head { top: calc(var(--u) * 2.4); }
+.church-events__head .church-events__logo { width: calc(var(--u) * 16); }
+.church-events__head .church-events__title { font-size: calc(var(--u) * 3.4); margin-top: calc(var(--u) * 1.1); }
+.church-events__head .church-events__rule { margin-top: calc(var(--u) * 1); }
+.church-events__grid {
+  top: calc(var(--u) * 14.6);
+  bottom: calc(var(--u) * 11.8);
+  grid-auto-rows: minmax(0, calc(var(--u) * 9.8));
+}
+.church-events__event { padding: calc(var(--u) * 0.9) 0; }
+.church-events__name { font-size: calc(var(--u) * 2.1); }
+.church-events__when { font-size: calc(var(--u) * 1.4); }
+.church-events__blurb {
+  font-size: calc(var(--u) * 1.45);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.church-events__slides { top: calc(var(--u) * 14); bottom: calc(var(--u) * 14.6); }
+.church-events--one .church-events__dots { bottom: calc(var(--u) * 12.4); }
+.church-events__date--big .church-events__day { font-size: calc(var(--u) * 12); }
+.church-events--one .church-events__name { font-size: calc(var(--u) * 4.6); }
+.church-events--one .church-events__when { font-size: calc(var(--u) * 2.4); }
+.church-events--one .church-events__blurb { font-size: calc(var(--u) * 2.5); }
+
+.church-events__panel {
+  top: calc(var(--u) * 14.5);
+  bottom: calc(var(--u) * 12.2);
+  padding: calc(var(--u) * 0.8) calc(var(--u) * 1.4);
+}
+.church-events__row { padding: calc(var(--u) * 0.3) calc(var(--u) * 0.9); }
+.church-events__row-date .church-events__day { font-size: calc(var(--u) * 2.5); }
+.church-events__row-name { font-size: calc(var(--u) * 1.5); }
+.church-events__row-when { font-size: calc(var(--u) * 1.1); }
+.church-events__spot { top: calc(var(--u) * 18.6); bottom: calc(var(--u) * 12.2); }
+.church-events--spotlight .church-events__date--big .church-events__month { font-size: calc(var(--u) * 2.6); }
+.church-events--spotlight .church-events__date--big .church-events__day { font-size: calc(var(--u) * 11); }
+.church-events--spotlight .church-events__copy { padding-top: calc(var(--u) * 0.8); gap: calc(var(--u) * 0.8); }
+.church-events--spotlight .church-events__name { font-size: calc(var(--u) * 4.4); }
+.church-events--spotlight .church-events__when { font-size: calc(var(--u) * 2.1); }
+.church-events--spotlight .church-events__blurb { font-size: calc(var(--u) * 2.1); }
+/* The lit row in the panel says where the spotlight is: no dots needed. */
+.church-events__dots--left { display: none; }
