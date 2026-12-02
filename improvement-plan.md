@@ -7,9 +7,9 @@ its record. It lives on `main`; the next review reads its starting point from he
 
 ## State
 
-- Last review date: 2026-11-25
-- Last reviewed commit: 63144340
-- Reviews done: 2
+- Last review date: 2026-12-02
+- Last reviewed commit: 203740c
+- Reviews done: 3
 
 ## Instructions for the reviewer
 
@@ -101,6 +101,134 @@ Keep this file readable: when Closed findings pass 30, delete the oldest (git
 history keeps them).
 
 ## Open findings
+
+### IP-20261202-01: Speaker notes go to the TV and to any visiting presenter
+- Severity: High
+- Where: worker/src/slides.js:551 and :554 (commit c00bc66)
+- What: `GET /v1/cast/screen/slides/:id` (the TV) and `GET /v1/cast/slides/:id` (a presenter's code token) both answer the whole deck with every slide's `notes`. The format doc says notes are "never on the TV", and the editor says "Only on this computer".
+- Why it matters: A one-time visitor who joins with the six-digit code reads the plan's deck ids from `/v1/cast/state` and can then read every saved slideshow's notes. The TV page receives them too.
+- Suggested fix: In `mountSlides`, take `notes` off every slide before answering the screen and presenter routes; only the desk route keeps them. Add a test.
+- Status: Open
+
+### IP-20261202-02: A phone's PowerPoint is opened in the lobby PC's own PowerPoint with no check for outside links
+- Severity: High
+- Where: printer/electron-app/src/display/slides-local.js:75 and `convertRemote` (commit 5a5339f)
+- What: A .pptx uploaded by anyone holding the TV code is opened through PowerPoint's COM object and saved as PDF. Nothing looks for `TargetMode="External"` links first (only pptx-notes.js reads them, to skip them).
+- Why it matters: A picture linked to a `\\server\file` address makes Windows connect out over SMB while drawing the PDF and hand over the lobby user's Windows password hash. That is the same leak KVBC Awana 11.6.1 closed for printer names.
+- Suggested fix: Before `exportPdf` (and the desk's `convertSlides`), read every `*.rels` with the zip reader in pptx-notes.js; any external target = `SlidesFailure('type')`, so the cloud job (sandboxed, no network) makes the slides instead. Add a test.
+- Status: Open
+
+### IP-20261202-03: Quitting or updating the app with Cast on brings up "Turn Cast off?" and stops the app
+- Severity: Medium
+- Where: printer/electron-app/src/display/cast-desk.js:154 (commits 1cdb3c5, d3677c8); display.js:1510 and :1525
+- What: The control window skips its box only on cast-desk.js's own `closingByApp`. `display.beforeQuit()` and `prepareInstall()` set display.js's separate flag and never close the desk first, so an update's `app.quit()` closes the desk window as if by hand.
+- Why it matters: The box is synchronous: the whole main process (print server included, on a computer with both roles) waits for a person at an unattended PC. "Keep Cast on" cancels the quit and the update; "Turn Cast off" saves Cast off.
+- Suggested fix: Close the desk with `castDesk.close()` (or a `quitting()` flag) in `beforeQuit` and `prepareInstall`, or skip the box when `app.isQuitting`. Add a test.
+- Status: Open
+
+### IP-20261202-04: ESV text in slideshows has no limit
+- Severity: Medium
+- Where: shared/castSlides.js:295 `cleanScripture` (commit 7f05af7), worker/src/slides.js (c00bc66)
+- What: A deck's Scripture item may be ESV with up to 40 pages of 900 characters, in each of up to 200 decks, kept for good. routes.md 10.24 shares Crossway's 500 verses between the cache, the Sparks buttons, the Cast plan and the TVs; slideshows are not counted.
+- Why it matters: Crossway's terms (CLAUDE.md: "under 500 verses kept in all", "the owner: Keep in mind that we need to follow these guidelines").
+- Suggested fix: Count ESV verses across stored decks in `Slides.cleanDeck` and refuse past a share given to slideshows in routes.md 10.24, or allow only the KJV in decks.
+- Status: Open
+
+### IP-20261202-05: The deploy job can run past its time limit, and then the site is not published
+- Severity: Medium
+- Where: .github/workflows/ci.yml:680-710 (commit d4b0fff)
+- What: "Is the new Worker the one answering?" runs before "Publish the site". `wait_for` now loops 60 times of up to 15 s curl plus 5 s sleep, twice: up to about 40 minutes against the job's 30 minute limit. Even a plain stale answer holds the site about 11 minutes.
+- Why it matters: A slow or hanging API cancels the job, and neither site publishes. CLAUDE.md says the sites "still publish first".
+- Suggested fix: `timeout-minutes: 12` on that step, or move it after both publish steps.
+- Status: Open
+
+### IP-20261202-06: The local push action can still hand the push token to changed code
+- Severity: Medium
+- Where: .github/actions/push-main/action.yml:56-90, used by lobby-update-calendar.yml, journey-update-lesson.yml, lobby-update-snapshots.yml (commit b53af99)
+- What: `persist-credentials: false` keeps the token out of earlier steps, but `uses: ./.github/actions/push-main` is read from the workspace when the step runs, and its `git commit` and `git rebase` run `.git/hooks` with the token in the environment.
+- Why it matters: An npm install script in an earlier step could rewrite the action or plant a hook and get a token that pushes to main, which the 2026-11-29 audit rule forbids.
+- Suggested fix: `git -c core.hooksPath=/dev/null` on commit, rebase and push, and check the action file is unchanged (or push from a separate job that only gets the changed file).
+- Status: Open
+
+### IP-20261202-07: Slide editor: leaving while saves are held back loses the last change
+- Severity: Medium
+- Where: site/cast/desk/slides/editor.js:1831-1846 `leave`, `save` :357-362 (commit 8faeb5e)
+- What: After a 429 the state is `saving` or `wait`, not `bad`, so `leave()` closes without asking; `close()` clears the scheduled retry, and `onClose(deck)` puts the unsaved deck in the library as if saved.
+- Why it matters: The last edits are lost with no word, and the library shows changes the Worker does not have.
+- Suggested fix: Ask "Not saved yet" whenever `!ok` and the state is not `saved`.
+- Status: Open
+
+### IP-20261202-08: A slideshow save does several full passes over a deck of up to 2 MiB
+- Severity: Medium
+- Where: worker/src/slides.js:262-265 and :353-370 (commit c00bc66); sync.js:360 `slideBuilds`
+- What: Each autosave parses the body, reads and parses the stored deck only to compare `rev` (the head has it), cleans, stringifies three times, and cleans again for `deckAssets`. Every plan Next onto a slide reads and cleans the whole deck to count builds.
+- Why it matters: A large text-heavy deck could pass the free plan's 10 ms CPU and fail saves (error 1102). Not measured.
+- Suggested fix: Compare `head.rev`, parse the stored deck only for a 409, stringify once, take assets from the cleaned deck, and keep build counts per slide in the index.
+- Status: Open
+
+### IP-20261202-09: Journey: things under the Scripture keep running
+- Severity: Low
+- Where: journey/src/schedule/33-scripture.js:121-124 (commit 828e35f)
+- What: Only a video already playing is paused. During the lesson intro the video is still paused, so the intro starts it under the Scripture with sound; teaching-slide auto-advance keeps stepping underneath.
+- Why it matters: CLAUDE.md says nothing under it changes.
+- Suggested fix: Cancel or hold the intro and pause auto-advance while `scriptureUp()`.
+- Status: Open
+
+### IP-20261202-10: Journey: a failed Scripture lookup is reported under the previous press's id
+- Severity: Low
+- Where: journey/src/schedule/33-scripture.js:117, 28-phone-remote.js:330 (commit 828e35f)
+- What: `showScripture` reads `remoteLast.id` before `remoteCommand` sets it for this press, so a failed lookup goes out tagged with the press before. The test checks only `reason`.
+- Why it matters: The phone ties "not found" to the wrong press.
+- Suggested fix: Pass `cmd.id` through to `showScripture`, and assert the id in the test.
+- Status: Open
+
+### IP-20261202-11: Cast plan: a late 2 s read can draw an older plan over an edit
+- Severity: Low
+- Where: site/cast/plan.js:141-143 `fromRead` (commit 072a1bc)
+- What: The page keeps its own plan only while an edit is on its way; a read sent before the edit and answered after it replaces the newer plan for up to 2 s, and the next edit then hits a 409.
+- Why it matters: A row seems to vanish for a moment; CLAUDE.md says this never happens.
+- Suggested fix: Also keep `before` when the answer's `rev` is older. Add a test.
+- Status: Open
+
+### IP-20261202-12: The ESV verse limit is checked after Crossway is asked
+- Severity: Low
+- Where: worker/src/scripture.js:108 and :139 (commit 8507886)
+- What: A long passage within half a book (Psalm 119) is fetched, counted against the 900-an-hour allowance, then refused 400 `too-long`. The presenter route has no per-caller limit.
+- Why it matters: A visitor can use up the church's hourly ESV calls.
+- Suggested fix: Have `overHalf()` return the verse total and refuse over 60 before the fetch.
+- Status: Open
+
+### IP-20261202-13: Slide editor: the last try when the window closes is not kept alive
+- Severity: Low
+- Where: site/cast/desk/slides/editor.js:1864-1872 `onHide`, site/cast/desk/slides/api.js:29-40 (commit 8faeb5e)
+- What: The 60,000 character guard matches keepalive's limit, but `api.call` never sets `keepalive`, so the browser drops the PUT as the page goes.
+- Why it matters: A change made in the last 1.6 s before Cast turns off is lost.
+- Suggested fix: Add a `keepalive` option to `call()` and use it from `onHide`.
+- Status: Open
+
+### IP-20261202-14: PowerPoint on the lobby PC: a good export can count as failed, and a hung start is not stopped
+- Severity: Low
+- Where: printer/electron-app/src/display/slides-local.js:221, deck-import.js:478 (commits 5a5339f, 699c36f)
+- What: Success is decided on the child's `exit`, which can come before stdout's last `DONE` line is read; and a PowerPoint that hangs before the script prints its PID is not killed by the 90 s time-out, so later runs think it was already running.
+- Why it matters: Slides fall back to the cloud for no reason, or an invisible PowerPoint stays open.
+- Suggested fix: Decide on `close`; on time-out with no PID, kill PowerPoint processes that were not running at the start.
+- Status: Open
+
+### IP-20261202-15: Small leftovers in Cast
+- Severity: Low
+- Where: site/cast/desk/desk.js:126-132 `assetUrl`; worker/src/cast.js:627 and :893 (state reads)
+- What: A picture that fails to load once is cached as blank until the desk reloads. Each 2 s state read cleans the whole plan again and sends it twice (`plan` and `lineup`).
+- Why it matters: A blank thumbnail for the week; more CPU and bytes per read for a large plan.
+- Suggested fix: Forget a failed asset (as api.js:107 does); answer the stored plan as is and send `lineup` only when it fits the old shape.
+- Status: Open
+
+### IP-20261202-16: CLAUDE.md names app versions 12.1 and 12.2 that were never released
+- Severity: Low
+- Where: CLAUDE.md "Motion and sound" and "Super simple"; printer/VERSION is 12.0.0 (commits 7ad1ba5, 4c29f17)
+- What: CLAUDE.md credits "KVBC Awana 12.1" and "12.2", but VERSION, the feed and changes.md stop at 12.0.0.
+- Why it matters: Those commits changed only the site and the Worker (no file under printer/), so the names suggest an app release that does not exist; the next reader cannot tell what the installed app holds.
+- Suggested fix: Call them by date in CLAUDE.md (for example "Cast slides, 2026-11-30"), unless the owner means to release them as app versions.
+- Status: Open
 
 ### IP-20261111-08: The home page film is out of date and cannot be rebuilt as it stands
 - Severity: Medium
@@ -360,3 +488,4 @@ history keeps them).
 - 2026-11-11, evening: the three follow-ups fixed (IP-23, IP-24, IP-25). Only IP-08 is open: the film needs the owner's rebuild with his music file.
 - 2026-11-25: second review (no run on 2026-11-18, so this covers two weeks), by Opus with three Opus helpers and one Haiku helper for the checks. 331b5cc..63144340, 114 commits (72 without the bots and the 2026-11-11 fixes, already reviewed then). 18 findings: 3 High, 7 Medium, 8 Low. Fixed 2 (14, 15: a stale doc line and a stale comment). IP-08 still open. Checks: all pass except one classroom remote test that failed once and passed twice on rerun, and the handbook PDF test, which needs a Chromium this session could not install.
 - 2026-11-25, evening: the owner said to fix them all and chose: the game deploy gets its own Cloudflare token (02), On means tonight only (05), the site publishes anyway (18). All 16 fixed on main the same evening (four helpers: one Opus, two Sonnet, one Haiku; each checked and tested before the push: Worker 918, lobby 3150, site 199 tests). Only IP-20261111-08 is open: the film needs the owner's rebuild with his music file. The owner should also check past peek runs made with a sample and delete their logs if a name shows (03), and make the game's own Cloudflare token (02).
+- 2026-12-02: third review, by Opus with three Opus helpers and one Haiku helper for the checks. 63144340..203740c, 130 commits (about 92 after the 2026-11-25 fixes already reviewed; almost all Cast: slides, the plan, the editor, Scripture, super simple). 16 findings: 2 High, 6 Medium, 8 Low. Fixed none (none was a doc-only fix). IP-20261111-08 still open. Checks: mirrors, Worker 969, lobby 3205, printer 48 suites + app 304, Journey 293, classroom 84, Cast convert 16 all pass; the site suite failed once on castEditor.test.mjs ("move with the mouse...", 100px for 160px) and passed 19/19 run alone, so it looks timing-dependent under load.
