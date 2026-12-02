@@ -355,6 +355,7 @@ export function openEditor(o) {
       saveTimer = setTimeout(() => save(), 10000);
       return false;
     }
+    if (r.status === 400 && r.body && r.body.reason === 'esv') { setState('bad', 'Too many ESV verses are saved in slideshows. Use the King James text, or take some out.'); return false; }
     if (r.status === 429) {
       backoff = Math.min(30000, backoff ? backoff * 2 : 2000);
       setState(backoff >= 8000 ? 'wait' : 'saving', backoff >= 8000 ? 'Saving paused for a moment' : '');

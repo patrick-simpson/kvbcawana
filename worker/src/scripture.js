@@ -24,9 +24,10 @@ export const ESV_PER_MINUTE = 50;
 export const ESV_PER_HOUR = 900;
 export const ESV_VERSES_MAX = 60;
 export const ESV_CACHE_MS = 60 * 60 * 1000;
-// Crossway allows 500 verses stored in all; with the saved Sparks buttons and the Cast line-up
-// (shared ESV_SAVED_VERSES_MAX each) and what is up on the two TVs, this keeps the total under it.
-export const ESV_CACHE_VERSES = 150;
+// Crossway allows 500 verses stored in all; with the saved Sparks buttons and the Cast plan
+// (shared ESV_SAVED_VERSES_MAX 120 each), the saved slideshows (ESV_SLIDES_VERSES_MAX 50) and
+// what is up on the two TVs (40 each), this keeps the total under it (routes.md 10.24).
+export const ESV_CACHE_VERSES = 100;
 /** What a query may hold: book names, numbers, : - ; and spaces (the page's parser makes it). */
 const Q_RE = /^[1-3]?\s?[A-Za-z][A-Za-z ]{1,24}\s\d{1,3}:\d{1,3}(-\d{1,3})?(;\s?[1-3]?\s?[A-Za-z][A-Za-z ]{1,24}\s\d{1,3}:\d{1,3}(-\d{1,3})?){0,9}$/;
 

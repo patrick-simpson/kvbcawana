@@ -125,10 +125,13 @@ export const SCRIPTURE_VERSIONS = Object.freeze([
 ]);
 /**
  * Crossway allows at most 500 ESV verses stored (https://api.esv.org/#copyright). The Sparks
- * buttons and the Cast line-up may each keep this many; with the Worker's short cache and what
- * is up on the two TVs the total stays under 500.
+ * buttons and the Cast plan may each keep this many; with the saved slideshows'
+ * ESV_SLIDES_VERSES_MAX, the Worker's short cache (100) and what is up on the two TVs (40
+ * each) the total stays under 500 (routes.md 10.24).
  */
 export const ESV_SAVED_VERSES_MAX = 120;
+/** ESV verses ALL saved Cast slideshows together may keep (Crossway's 500, routes.md 10.24). */
+export const ESV_SLIDES_VERSES_MAX = 50;
 /** How many ESV verses an item holds (its verse numbers); 0 for anything else. @param {any} item */
 export function esvVerses(item) {
   if (!item || item.kind !== 'scripture' || item.version !== 'ESV' || !Array.isArray(item.pages)) return 0;

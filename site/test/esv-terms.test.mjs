@@ -58,7 +58,7 @@ test('verses left out between shown ones get an ellipsis; words are never change
   assert.deepEqual(run, ['[36] a [4:1] b']);
 });
 
-test('ESV verses kept stay under 500: saved Sparks buttons and the Cast line-up each at most 120, the Worker\'s cache 150', () => {
+test('ESV verses kept stay under 500: saved Sparks buttons and the Cast line-up each at most 120, slideshows 50, the Worker\'s cache 100', () => {
   assert.equal(R.ESV_SAVED_VERSES_MAX, 120);
   const esv = (id, n) => ({ id, kind: 'scripture', ref: 'Psalm 119', version: 'ESV', pages: [Array.from({ length: n }, (_, i) => `[${i + 1}] w`).join(' ')] });
   assert.equal(R.esvVerses(esv('besv000001', 40)), 40);
@@ -67,7 +67,8 @@ test('ESV verses kept stay under 500: saved Sparks buttons and the Cast line-up 
   assert.equal(kept.length, 3, 'the fourth ESV button would pass 120');
   assert.equal(R.cleanLineupEntries([1, 2, 3, 4].map((n) => ({ id: `bentry0000${n}`, item: esv(`bentry0000${n}`, 40) }))).problem, 'esv');
   assert.equal(R.cleanLineupEntries([1, 2, 3].map((n) => ({ id: `bentry0000${n}`, item: esv(`bentry0000${n}`, 40) }))).problem, '');
-  assert.match(read('worker', 'src', 'scripture.js'), /export const ESV_CACHE_VERSES = 150;/);
-  // Two TVs at 40 each on top: 120 + 120 + 150 + 80 = 470.
-  assert.ok(120 + 120 + 150 + 2 * 40 < 500);
+  assert.match(read('worker', 'src', 'scripture.js'), /export const ESV_CACHE_VERSES = 100;/);
+  assert.equal(R.ESV_SLIDES_VERSES_MAX, 50);
+  // Saved slideshows (50) and two TVs at 40 each on top: 120 + 120 + 50 + 100 + 80 = 470.
+  assert.ok(120 + 120 + R.ESV_SLIDES_VERSES_MAX + 100 + 2 * 40 < 500);
 });

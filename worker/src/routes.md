@@ -2313,11 +2313,13 @@ api.esv.org with the Worker secret `ESV_API_KEY` (never on a page).
 | `GET /v1/scripture/esv?q=` | a session (the Cast desk, the Sparks remote, a screen) OR a Cast presenter (`X-Cast-Token`) | `q` = one piece per chapter, as the page's parser makes them: `John 3:16-36; John 4:1-2` (book names, `c:v-v`, `; `; at most 10 pieces, 240 characters) | `{ok, passages: [{verses: [{n, t}]}]}` in the order asked, plain text (no headings, footnotes or passage references; the pages add "(ESV)" in the label and show `ESV_NOTICE` with a link to esv.org); 400 `bad-q`, 401 `signed-out`, 404 `none`, 429 `busy` (`ESV_PER_MINUTE` 50, `ESV_PER_HOUR` 900, under Crossway's 60 and 1,000), 400 `half-book` (more than half of one book in a single ask, refused before api.esv.org is asked: Crossway's terms), 502 `esv` / `key` (a refused key notes `keys` id `esv`), 503 `not-configured` |
 
 At most `ESV_VERSES_MAX` 60 verses an answer; answers kept in memory `ESV_CACHE_MS` 1 h, at
-most `ESV_CACHE_VERSES` 150 verses. Crossway's terms (owner 2026-11-29: "Keep in mind that we
+most `ESV_CACHE_VERSES` 100 verses. Crossway's terms (owner 2026-11-29: "Keep in mind that we
 need to follow these guidelines", https://api.esv.org/#copyright) cap ALL ESV text kept at
-500 verses, so it is split: this cache 150, saved Sparks buttons 120, the Cast line-up 120
-(shared `ESV_SAVED_VERSES_MAX`, `esvVerses`; a line-up PUT over it is 400 `esv`), what is up
-on each TV (40 at most). Every page that shows the text carries `ESV_NOTICE` (word for word),
+500 verses, so it is split: this cache 100, saved Sparks buttons 120, the Cast plan 120
+(shared `ESV_SAVED_VERSES_MAX`, `esvVerses`; a plan or line-up PUT over it is 400 `esv`), all
+saved Cast slideshows together 50 (shared `ESV_SLIDES_VERSES_MAX`; each deck's count kept in
+its `slides:index` line; a deck save or create over it is 400 `esv`, 10.25), what is up on
+each TV (40 at most): 470 in all. Every page that shows the text carries `ESV_NOTICE` (word for word),
 `ESV_NOTICE_LIMIT`, a link to www.esv.org and to the copyright page `/copyright/` (both
 sites); the TVs write "esv.org" beside the page count; verses left out between shown ones get
 "…". Scripture items themselves
@@ -2334,7 +2336,7 @@ their own keys (NOT the Cast room's: opening, closing and resetting the room cle
 Decks are cleaned by shared `castSlides.js sanitizeDeck` (bad slides and items left out; another format version refused), sized by its `deckTooBig`, and their assets found by `deckAssets`; the Worker gives each its id (`newDeckId`), `rev` and
 `updatedAt`.
 
-Storage: `slides:index {rev, decks: [{id, title, slides, updatedAt, cover?, bytes}], bytes}`;
+Storage: `slides:index {rev, decks: [{id, title, slides, updatedAt, cover?, bytes, esv}], bytes}` (`esv` = the deck's ESV verses, 10.24);
 `slides:deck:<id>` = `{id, rev, parts: 0, deck}`, or `{id, rev, parts: n}` with the JSON in
 `slides:deckpart:<id>:<n>` (pieces of `DECK_INLINE_CHARS` 60,000 characters, head and pieces in
 ONE multi-key put) when it is longer; `slides:refs:<id>` = the asset ids the deck names;
@@ -2365,7 +2367,7 @@ starts or a deck is deleted. A deck may name only finished assets (400 `asset-mi
 | Route | Auth | Request | Answer |
 | --- | --- | --- | --- |
 | `GET /v1/cast/desk/slides` | session (the lobby computer) | | `{ok, rev, decks: [{id, title, slides, updatedAt, cover?}], bytes, max}` (`cover` = the first slide not hidden) |
-| `POST /v1/cast/desk/slides` | session | `{title, deck?}` (`deck` = an imported one, ids already given; none = shared `blankDeck`, one Title slide); its own edge cap `SLIDES_BODY_MAX` (2 MiB + 64 KiB) | `{ok, deck}` (a new id, `rev` 1); 400 `deck`, `too-many-slides`, `asset-missing`; 413 `deck-too-big`, `storage-full`, `too-many-decks`; 429 `too-many`, `busy` |
+| `POST /v1/cast/desk/slides` | session | `{title, deck?}` (`deck` = an imported one, ids already given; none = shared `blankDeck`, one Title slide); its own edge cap `SLIDES_BODY_MAX` (2 MiB + 64 KiB) | `{ok, deck}` (a new id, `rev` 1); 400 `deck`, `too-many-slides`, `asset-missing`, `esv {max}` (all decks' ESV verses together past `ESV_SLIDES_VERSES_MAX` 50, 10.24; a save keeping no more than the deck already had is never refused); 413 `deck-too-big`, `storage-full`, `too-many-decks`; 429 `too-many`, `busy` |
 | `GET /v1/cast/desk/slides/:id` | session | | `{ok, deck}`; 404 `no-deck` |
 | `PUT /v1/cast/desk/slides/:id` | session | `{baseRev, deck}` (edge cap `SLIDES_BODY_MAX`; the route's id wins over the body's) | `{ok, deck}` (`rev` + 1, `updatedAt` now); 409 `stale` with `deck` as it is now; else as POST; rings `changed {what: 'cast', deck: <id>, rev}` (a TV with that deck's slide up redraws) |
 | `DELETE /v1/cast/desk/slides/:id` | session | | `{ok}`: the deck, its pieces and refs, the assets no other deck names; its slides leave the Cast plan (a section of only them goes; `on` cleared if it was one; `Cast.planWithoutDeck`); rings `changed {what: 'cast', deck: <id>, rev: 0, deleted: true}` (a TV with its slide up shows the house slide); 404 `no-deck` |

@@ -5,6 +5,8 @@ import {
   SLIDES_BODY_MAX, SLIDES_STORAGE_MAX, SLIDES_WRITES_PER_HOUR,
 } from '../src/slides.js';
 import { SLIDES_DECK_MAX_BYTES, SLIDES_MAX, deckAssets } from '../../shared/castSlides.js';
+import { ESV_SAVED_VERSES_MAX, ESV_SLIDES_VERSES_MAX } from '../../shared/classroomRemote.js';
+import { ESV_CACHE_VERSES } from '../src/scripture.js';
 import { memoryStore, signInV2 } from './helpers.js';
 
 // Cast slides (KVBC Awana 12; docs/CAST-SLIDES-FORMAT.md sections 3 and 4, routes.md 10.25):
@@ -181,6 +183,51 @@ describe('Cast slides: decks', () => {
     const up = await s.call('POST', '/v1/cast/desk/slides/assets', { type: 'image/png', bytes: 1000 });
     expect(up.status).toBe(413);
     expect(up.body.reason).toBe('storage-full');
+  });
+
+  it('ESV verses: all slideshows together keep ESV_SLIDES_VERSES_MAX (Crossway\'s 500, routes.md 10.24)', async () => {
+    // The split: the Worker's cache, the Sparks buttons, the Cast plan, slideshows, two TVs (40 each).
+    expect(ESV_CACHE_VERSES + 2 * ESV_SAVED_VERSES_MAX + ESV_SLIDES_VERSES_MAX + 2 * 40).toBeLessThan(500);
+    const verses = (version, from, n) => ({
+      id: iid(from), kind: 'scripture', x: 100, y: 100, w: 1600, h: 800, ref: `Psalm 119:${from}-${from + n - 1}`, version,
+      pages: [Array.from({ length: n }, (_, k) => `[${from + k}] words`).join(' ')],
+    });
+    const s = await setup();
+    const a = (await s.call('POST', '/v1/cast/desk/slides', { title: 'A' })).body.deck;
+    const b = (await s.call('POST', '/v1/cast/desk/slides', { title: 'B' })).body.deck;
+    // 30 ESV verses in A.
+    const a2 = (await s.call('PUT', `/v1/cast/desk/slides/${a.id}`, { baseRev: 1, deck: { ...a, slides: [slide(sid(1), [verses('ESV', 1, 30)])] } })).body.deck;
+    expect(a2.rev).toBe(2);
+    // B may take the 20 left, not 21; the King James text is never counted.
+    const over = await s.call('PUT', `/v1/cast/desk/slides/${b.id}`, { baseRev: 1, deck: { ...b, slides: [slide(sid(2), [verses('ESV', 40, ESV_SLIDES_VERSES_MAX - 29)])] } });
+    expect([over.status, over.body.reason]).toEqual([400, 'esv']);
+    expect((await s.call('GET', `/v1/cast/desk/slides/${b.id}`)).body.deck.rev).toBe(1);
+    const kjv = await s.call('PUT', `/v1/cast/desk/slides/${b.id}`, { baseRev: 1, deck: { ...b, slides: [slide(sid(2), [verses('KJV', 40, 100)])] } });
+    expect(kjv.status).toBe(200);
+    const fits = await s.call('PUT', `/v1/cast/desk/slides/${b.id}`, { baseRev: 2, deck: { ...b, slides: [slide(sid(2), [verses('ESV', 40, ESV_SLIDES_VERSES_MAX - 30)])] } });
+    expect(fits.status).toBe(200);
+    // A new deck (an import too) over the share is refused; the counts live in the index.
+    const imported = await s.call('POST', '/v1/cast/desk/slides', { title: 'C', deck: { v: 1, title: 'C', slides: [slide(sid(3), [verses('ESV', 1, 1)])] } });
+    expect([imported.status, imported.body.reason]).toEqual([400, 'esv']);
+    expect(s.core.slides.index.data.decks.map((d) => d.esv)).toEqual([30, ESV_SLIDES_VERSES_MAX - 30]);
+    // Taking verses out always works, and frees room.
+    expect((await s.call('PUT', `/v1/cast/desk/slides/${a.id}`, { baseRev: 2, deck: { ...a2, slides: [slide(sid(1), [verses('ESV', 1, 10)])] } })).status).toBe(200);
+    expect((await s.call('POST', '/v1/cast/desk/slides', { title: 'C', deck: { v: 1, title: 'C', slides: [slide(sid(3), [verses('ESV', 1, 20)])] } })).status).toBe(200);
+    // A deleted deck's verses are free again.
+    expect((await s.call('DELETE', `/v1/cast/desk/slides/${b.id}`)).status).toBe(200);
+    expect(s.core.slides.index.data.decks.map((d) => d.esv)).toEqual([10, 20]);
+  });
+
+  it('an index line from before the ESV count is counted once from its deck', async () => {
+    const s = await setup();
+    const a = (await s.call('POST', '/v1/cast/desk/slides', { title: 'A' })).body.deck;
+    const esv = { id: iid(1), kind: 'scripture', x: 0, y: 0, w: 800, h: 400, ref: 'John 3:16-45', version: 'ESV', pages: [Array.from({ length: 30 }, (_, k) => `[${k + 1}] w`).join(' ')] };
+    expect((await s.call('PUT', `/v1/cast/desk/slides/${a.id}`, { baseRev: 1, deck: { ...a, slides: [slide(sid(1), [esv])] } })).status).toBe(200);
+    delete s.core.slides.index.data.decks[0].esv;
+    const more = { ...esv, id: iid(2), pages: [Array.from({ length: ESV_SLIDES_VERSES_MAX - 29 }, (_, k) => `[${k + 1}] w`).join(' ')] };
+    const b = await s.call('POST', '/v1/cast/desk/slides', { title: 'B', deck: { v: 1, title: 'B', slides: [slide(sid(2), [more])] } });
+    expect([b.status, b.body.reason]).toEqual([400, 'esv']);
+    expect(s.core.slides.index.data.decks[0].esv).toBe(30);
   });
 
   it('a save rings the doorbell with the deck and its rev (a delete too); reading rings nothing', async () => {

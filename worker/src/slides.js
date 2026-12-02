@@ -5,7 +5,7 @@
 // nothing here is cleared when Cast turns off, a room opens, closes or is reset.
 //
 // Storage (this Durable Object):
-//   slides:index               {rev, decks: [{id, title, slides, updatedAt, cover?, bytes}], bytes}
+//   slides:index               {rev, decks: [{id, title, slides, updatedAt, cover?, bytes, esv}], bytes}
 //                              `bytes` = every deck's JSON plus every asset (reserved at its start)
 //   slides:deck:<id>           {id, rev, parts: 0, deck} (the deck itself), or {id, rev, parts: n}
 //                              when its JSON is over DECK_INLINE_CHARS: the JSON in n pieces,
@@ -33,7 +33,7 @@
 // like Cast's rates: a page hammering the object keeps it awake, so the counts stay.
 
 import {
-  CLASSROOM_CLIP_PART_BYTES, CLASSROOM_FILE_PART_BYTES, oneLine,
+  CLASSROOM_CLIP_PART_BYTES, CLASSROOM_FILE_PART_BYTES, ESV_SLIDES_VERSES_MAX, esvVerses, oneLine,
 } from '../../shared/classroomRemote.js';
 import {
   SLIDES_DECK_MAX_BYTES, SLIDES_MAX, blankDeck, deckAssets, deckBytes, deckTooBig, isId, newAssetId, newDeckId, sanitizeDeck,
@@ -116,10 +116,21 @@ export function sniffAudio(b) {
 /** @param {number} bytes */
 const partsFor = (bytes) => Math.max(1, Math.ceil(bytes / SLIDES_ASSET_PART_BYTES));
 
-/** The index line of a deck. @param {any} deck @param {number} bytes */
-function indexLine(deck, bytes) {
+/**
+ * ESV verses a deck keeps (its Scripture items' verse numbers, hidden slides too: shared
+ * esvVerses). Crossway's 500 (routes.md 10.24): all decks together keep ESV_SLIDES_VERSES_MAX.
+ * @param {any} deck
+ */
+export function deckEsvVerses(deck) {
+  let n = 0;
+  for (const sl of deck?.slides || []) for (const it of sl?.items || []) n += esvVerses(it);
+  return n;
+}
+
+/** The index line of a deck (`esv` = its ESV verses, so no other deck is read to count them). @param {any} deck @param {number} bytes @param {number} esv */
+function indexLine(deck, bytes, esv) {
   const cover = deck.slides.find((/** @type {any} */ s) => !s.hidden)?.id;
-  return { id: deck.id, title: deck.title, slides: deck.slides.length, updatedAt: deck.updatedAt, ...(cover ? { cover } : {}), bytes };
+  return { id: deck.id, title: deck.title, slides: deck.slides.length, updatedAt: deck.updatedAt, ...(cover ? { cover } : {}), bytes, esv };
 }
 
 /** A deck with every slide's speaker notes taken off (the TV's and a presenter's copy). @param {any} deck */
@@ -267,7 +278,7 @@ export class Slides {
    * Cleans a deck as sent (shared castSlides.js sanitizeDeck: unknown fields dropped, bad
  * slides and items left out), gives it its id, rev and time, and checks the caps and assets.
    * @param {unknown} raw @param {string} id @param {string} title @param {number} rev
-   * @returns {Promise<{ deck: any, text: string, bytes: number, refs: Set<string> } | Response>}
+   * @returns {Promise<{ deck: any, text: string, bytes: number, refs: Set<string>, esv: number } | Response>}
    */
   async cleanDeck(raw, id, title, rev) {
     const sent = /** @type {any} */ (raw && typeof raw === 'object' ? raw : {});
@@ -289,7 +300,29 @@ export class Slides {
       if (!meta?.done) missing.push(a);
     }
     if (missing.length) return fail('A picture or video on these slides is missing. Add it again.', 400, { reason: 'asset-missing', missing });
-    return { deck, text, bytes, refs };
+    return { deck, text, bytes, refs, esv: deckEsvVerses(deck) };
+  }
+
+  /**
+   * Whether a deck with `esv` ESV verses fits beside every OTHER deck's (their index lines'
+   * `esv`; a line from before it was kept is counted once from its deck and remembered); a
+   * save keeping no more than the deck's own stored count always fits.
+   * @param {any} ix @param {string} id @param {number} esv
+   */
+  async esvFits(ix, id, esv) {
+    if (!esv) return true;
+    let total = esv;
+    for (const line of ix.decks) {
+      if (!Number.isInteger(line.esv)) line.esv = deckEsvVerses(await this.readDeck(line.id));
+      // A save that keeps no more ESV than the deck already had is never refused (taking some out works).
+      if (line.id === id) { if (esv <= line.esv) return true; continue; }
+      total += line.esv;
+    }
+    return total <= ESV_SLIDES_VERSES_MAX;
+  }
+
+  esvRefused() {
+    return fail(`Too many ESV verses are saved in slideshows (${ESV_SLIDES_VERSES_MAX} at most, Crossway's limit). Use the King James text, or take some out.`, 400, { reason: 'esv', max: ESV_SLIDES_VERSES_MAX });
   }
 
   /**
@@ -359,10 +392,11 @@ export class Slides {
       const raw = body.deck && typeof body.deck === 'object' ? body.deck : blankDeck(title, random);
       const c = await this.cleanDeck(raw, id, title, 1);
       if (c instanceof Response) return c;
+      if (!(await this.esvFits(ix, id, c.esv))) return this.esvRefused();
       if (ix.bytes + c.bytes > SLIDES_STORAGE_MAX) return this.full();
       if (!this.writesFit(Slides.deckWrites(c.text))) return this.writesRefused();
       await this.writeDeck(c, null);
-      ix.decks.push(indexLine(c.deck, c.bytes));
+      ix.decks.push(indexLine(c.deck, c.bytes, c.esv));
       ix.bytes += c.bytes;
       await this.saveIndex();
       return json({ ok: true, deck: c.deck });
@@ -385,11 +419,12 @@ export class Slides {
       const ix = await this.indexNow();
       const at = ix.decks.findIndex((/** @type {any} */ d) => d.id === id);
       const oldBytes = at >= 0 ? Number(ix.decks[at].bytes) || 0 : 0;
+      if (!(await this.esvFits(ix, id, c.esv))) return this.esvRefused();
       if (ix.bytes - oldBytes + c.bytes > SLIDES_STORAGE_MAX) return this.full();
       if (!this.writesFit(Slides.deckWrites(c.text))) return this.writesRefused();
       const dropped = await this.writeDeck(c, head);
       const freed = await this.dropUnreferenced(dropped);
-      const line = indexLine(c.deck, c.bytes);
+      const line = indexLine(c.deck, c.bytes, c.esv);
       if (at >= 0) ix.decks[at] = line; else ix.decks.push(line);
       ix.bytes = Math.max(0, ix.bytes - oldBytes + c.bytes - freed);
       await this.saveIndex();
