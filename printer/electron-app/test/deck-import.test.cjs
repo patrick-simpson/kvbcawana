@@ -560,3 +560,45 @@ describe('for real, with this computer\'s PowerPoint', { skip: REAL ? false : 's
     fs.rmSync(work, { recursive: true, force: true });
   });
 });
+
+/* ── IP-20261202-02: a PowerPoint that links outside itself is never opened ── */
+describe('links outside the file (pptx-notes.js linksOutside)', () => {
+  /** A stored (uncompressed) zip of text parts. */
+  function storedZip(files) {
+    const locals = []; const centrals = []; let offset = 0;
+    for (const [name, text] of Object.entries(files)) {
+      const data = Buffer.from(text, 'utf8'); const n = Buffer.from(name, 'utf8'); const crc = zlib.crc32(data);
+      const l = Buffer.alloc(30); l.writeUInt32LE(0x04034b50, 0); l.writeUInt16LE(20, 4); l.writeUInt32LE(crc, 14); l.writeUInt32LE(data.length, 18); l.writeUInt32LE(data.length, 22); l.writeUInt16LE(n.length, 26);
+      const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt32LE(crc, 16); c.writeUInt32LE(data.length, 20); c.writeUInt32LE(data.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(offset, 42);
+      locals.push(l, n, data); centrals.push(c, n); offset += 30 + n.length + data.length;
+    }
+    const cd = Buffer.concat(centrals); const e = Buffer.alloc(22);
+    e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(centrals.length / 2, 8); e.writeUInt16LE(centrals.length / 2, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(offset, 16);
+    return new Uint8Array(Buffer.concat([...locals, cd, e]));
+  }
+  const rels = (target, mode = 'External') => storedZip({
+    '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+    'ppt/slides/_rels/slide1.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${target}" TargetMode="${mode}"/></Relationships>`,
+  });
+
+  it('a .pptx with a picture linked to \\\\server\\file: { ok: false, reason: "linked" }, PowerShell never started', async () => {
+    const { spawn, calls } = fakeSpawn();
+    const logs = [];
+    const imp = createDeckImport({ spawn, tempDir: tmpRoot(), powerPointAvailable: async () => true, log: (...a) => logs.push(a.join(' ')) });
+    assert.deepEqual(await imp.importDeck(rels('\\\\evil\\share\\a.png'), 'Linked.pptx'), { ok: false, reason: 'linked' });
+    const odp = storedZip({ 'content.xml': '<office:document-content xmlns:draw="d" xmlns:xlink="x"><draw:image xlink:href="file://evil/share/a.png"/></office:document-content>' });
+    assert.deepEqual(await imp.importDeck(odp, 'Linked.odp'), { ok: false, reason: 'linked' });
+    assert.equal(calls.length, 0);
+    assert.ok(logs.every((l) => !l.includes('Linked') && !l.includes('evil')), 'the log never names the file or the link');
+  });
+  it('a .pptx whose parts all stay inside is imported as before', async () => {
+    const { spawn, calls } = fakeSpawn();
+    const imp = createDeckImport({ spawn, tempDir: tmpRoot(), powerPointAvailable: async () => true });
+    assert.equal((await imp.importDeck(rels('../media/image1.png', 'Internal'), 'a.pptx')).ok, true);
+    assert.equal(calls.length, 1);
+  });
+  it('the desk says why in plain words', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'site', 'cast', 'desk', 'slides', 'import.js'), 'utf8');
+    assert.match(src, /if \(\/linked\/\.test\(r\)\) return 'That PowerPoint links to pictures or files outside it/);
+  });
+});

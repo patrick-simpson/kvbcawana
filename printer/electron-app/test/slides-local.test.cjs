@@ -357,3 +357,93 @@ describe('the phone\'s upload (convertRemote)', () => {
     assert.equal(srv.calls.length, 1);
   });
 });
+
+/* ── IP-20261202-02: a file that links outside itself is never opened by this PowerPoint ── */
+describe('links outside the file (pptx-notes.js linksOutside)', () => {
+  const RELS = (body) => `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${body}</Relationships>`;
+  /** A one-slide deck with one more relationship on its slide. */
+  const linked = (rel) => zip({
+    '[Content_Types].xml': '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+    'ppt/presentation.xml': `<?xml version="1.0"?><p:presentation ${NS}><p:sldIdLst><p:sldId id="256" r:id="rId7"/></p:sldIdLst></p:presentation>`,
+    'ppt/_rels/presentation.xml.rels': RELS(`<Relationship Id="rId7" Type="${REL}/slide" Target="/ppt/slides/slide1.xml"/>`),
+    'ppt/slides/slide1.xml': slide(false),
+    'ppt/slides/_rels/slide1.xml.rels': RELS(rel),
+  });
+  const IMAGE = `${REL}/image`;
+
+  it('a picture linked to \\\\server\\file, a file: or web picture, or an odd TargetMode: true', () => {
+    for (const rel of [
+      `<Relationship Id="rId2" Type="${IMAGE}" Target="file:///\\\\evil\\share\\a.png" TargetMode="External"/>`,
+      `<Relationship Id="rId2" Type="${IMAGE}" Target="\\\\evil\\share\\a.png" TargetMode="External"/>`,
+      `<Relationship Id="rId2" Type="${IMAGE}" Target="http://evil.example/a.png" TargetMode="External"/>`,
+      `<Relationship Id="rId2" Type="${IMAGE}" Target='a.png' TargetMode='External'/>`,
+      `<Relationship Id="rId2" Type="${IMAGE}" Target="a.png" TargetMode="&#69;xternal"/>`,
+      `<Relationship Id="rId2" Type="${IMAGE}" Target="a.png" TargetMode="Elsewhere"/>`,
+      `<Relationship Id="rId2" Type="${IMAGE}" Target="\\\\evil\\share\\a.png"/>`,
+      `<Relationship Id="rId2" Type="${IMAGE}" Target="//evil/share/a.png"/>`,
+      `<x:Relationship xmlns:x="urn:x" Id="rId2" Type="${IMAGE}" Target="\\\\evil\\a.png" TargetMode="External"/>`,
+      `<Relationship Id="rId2" Type="${REL}/hyperlink" Target="file://evil/share" TargetMode="External"/>`,
+    ]) assert.equal(notesPort.linksOutside(linked(rel)), true, rel);
+  });
+  it('the package\'s own parts and web or email hyperlinks: false', () => {
+    assert.equal(notesPort.linksOutside(deck()), false);
+    assert.equal(notesPort.linksOutside(linked(`<Relationship Id="rId2" Type="${REL}/hyperlink" Target="https://kvbchurch.org/" TargetMode="External"/>`)), false);
+    assert.equal(notesPort.linksOutside(linked(`<Relationship Id="rId3" Type="${REL}/hyperlink" Target="mailto:awana@kvbchurch.org" TargetMode="External"/>`)), false);
+    assert.equal(notesPort.linksOutside(linked(`<Relationship Id="rId2" Type="${IMAGE}" Target="../media/image1.png"/>`)), false);
+    assert.equal(notesPort.linksOutside(new Uint8Array([0x50, 0x4b, 3, 4, 1, 2, 3, 4])), false, 'no part at all: nothing PowerPoint could open');
+  });
+  it('an SVG or ODF picture linked outside: true; a data: picture or a web hyperlink: false', () => {
+    const svg = (href) => zip({ 'ppt/media/image1.svg': `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="${href}"/></svg>` });
+    assert.equal(notesPort.linksOutside(svg('\\\\evil\\a.png')), true);
+    assert.equal(notesPort.linksOutside(svg('data:image/png;base64,AAAA')), false);
+    const odp = (body) => zip({ 'content.xml': `<office:document-content xmlns:office="o" xmlns:draw="d" xmlns:text="t" xmlns:xlink="x">${body}</office:document-content>` });
+    assert.equal(notesPort.linksOutside(odp('<draw:image xlink:href="file:///%5C%5Cevil/a.png"/>')), true);
+    assert.equal(notesPort.linksOutside(odp('<draw:image xlink:href="../outside.png"/>')), true);
+    assert.equal(notesPort.linksOutside(odp('<draw:image xlink:href="Pictures/1.png"/><text:a xlink:href="https://kvbchurch.org/">site</text:a>')), false);
+  });
+  it('a relationships part that cannot be read (damaged, UTF-16, an entity trick) or hides behind a duplicate name: true', () => {
+    const bad = Buffer.from(deck());
+    const name = bad.indexOf('ppt/slides/_rels/slide2.xml.rels');
+    // The first copy of that name is its local header: spoil its data's method there and in the directory.
+    bad.writeUInt16LE(99, name - 30 + 8);
+    const cd = bad.indexOf('ppt/slides/_rels/slide2.xml.rels', name + 1);
+    bad.writeUInt16LE(99, cd - 46 + 10);
+    assert.equal(notesPort.linksOutside(new Uint8Array(bad)), true);
+    assert.equal(notesPort.linksOutside(zip({ 'ppt/slides/_rels/slide1.xml.rels': `\u0000${RELS('')}` })), true);
+    assert.equal(notesPort.linksOutside(zip({ 'a.rels': `<!DOCTYPE r [<!ENTITY e "External">]>${RELS(`<Relationship Id="r" Type="${IMAGE}" Target="a.png" TargetMode="&e;"/>`)}` })), true);
+    // Two entries of one name: zipEntries' map keeps one, the check reads both.
+    const dup = Buffer.from(zip({
+      'ppt/slides/_rels/slide1.xml.rels': RELS(`<Relationship Id="rId2" Type="${IMAGE}" Target="\\\\evil\\a.png" TargetMode="External"/>`),
+      'ppt/slides/_rels/slide1.xml.relX': RELS(''),
+    }));
+    let at = -1;
+    while ((at = dup.indexOf('slide1.xml.relX', at + 1)) >= 0) dup.write('slide1.xml.rels', at);
+    assert.equal(notesPort.zipEntries(new Uint8Array(dup)).size, 1);
+    assert.equal(notesPort.linksOutside(new Uint8Array(dup)), true);
+  });
+
+  const outside = () => linked(`<Relationship Id="rId2" Type="${IMAGE}" Target="\\\\evil\\share\\a.png" TargetMode="External"/>`);
+  it('the desk: a linked .pptx, a .ppt or an .odp is answered "type" (the cloud makes it), PowerPoint never asked', async () => {
+    const { s, runs } = make();
+    assert.deepEqual(await s.convertSlides(outside(), 'deck.pptx'), { ok: false, reason: 'type' });
+    assert.deepEqual(await s.convertSlides(deck(), 'deck.odp'), { ok: false, reason: 'type' });
+    assert.deepEqual(await s.convertSlides(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0]), 'deck.ppt'), { ok: false, reason: 'type' });
+    assert.equal(runs.length, 0);
+    assert.equal((await s.convertSlides(deck(), 'deck.pptx')).ok, true, 'a .pptx with no outside link is still made here');
+  });
+  it('the phone: a linked .pptx goes back to the cloud, PowerPoint never asked', async () => {
+    const key = newKey();
+    const job = await scramble(outside(), key);
+    const calls = [];
+    const fetch = async (url, init = {}) => {
+      calls.push({ url, method: init.method || 'GET', body: init.body });
+      if (url.endsWith('/job')) return { status: 200, ok: true, headers: { get: (h) => (h.toLowerCase() === 'x-convert-key' ? key : null) }, arrayBuffer: async () => job.buffer.slice(job.byteOffset, job.byteOffset + job.byteLength) };
+      return { status: 204, ok: true };
+    };
+    const { s, runs } = make({ fetch });
+    assert.deepEqual(await s.convertRemote('cabcdefgh01234567', { base: 'https://cast.kvbchurch.org/api', session: 'sess' }), { ok: false, reason: 'type' });
+    assert.equal(runs.length, 0);
+    assert.equal(calls.at(-1).method, 'POST');
+    assert.ok(calls.at(-1).url.endsWith('/failed'));
+  });
+});

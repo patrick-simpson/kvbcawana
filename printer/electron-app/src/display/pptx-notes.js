@@ -54,19 +54,26 @@ function zipEntries(b) {
   return out;
 }
 
+/** One entry's bytes (stored or deflated), or null. @param {Buffer} buf */
+function partBytes(buf, e) {
+  if (!e || e.size > XML_PART_MAX || e.csize > buf.length) return null;
+  if (e.offset + 30 > buf.length || buf.readUInt32LE(e.offset) !== 0x04034b50) return null;
+  const start = e.offset + 30 + buf.readUInt16LE(e.offset + 26) + buf.readUInt16LE(e.offset + 28);
+  if (start + e.csize > buf.length) return null;
+  const data = buf.subarray(start, start + e.csize);
+  try {
+    if (e.method === 0) return data;
+    if (e.method === 8) return inflateRawSync(data, { maxOutputLength: XML_PART_MAX });
+  } catch { /* damaged */ }
+  return null;
+}
+
 /** One entry's text (stored or deflated), or null. */
 function zipText(b, entries, name) {
   const e = entries && entries.get(name);
-  if (!e || e.size > XML_PART_MAX) return null;
-  const buf = Buffer.from(b.buffer, b.byteOffset, b.byteLength);
-  if (e.offset + 30 > buf.length || buf.readUInt32LE(e.offset) !== 0x04034b50) return null;
-  const start = e.offset + 30 + buf.readUInt16LE(e.offset + 26) + buf.readUInt16LE(e.offset + 28);
-  const data = buf.subarray(start, start + e.csize);
-  try {
-    if (e.method === 0) return data.toString('utf8');
-    if (e.method === 8) return inflateRawSync(data, { maxOutputLength: XML_PART_MAX }).toString('utf8');
-  } catch { /* damaged */ }
-  return null;
+  if (!e) return null;
+  const data = partBytes(Buffer.from(b.buffer, b.byteOffset, b.byteLength), e);
+  return data ? data.toString('utf8') : null;
 }
 
 const XML_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -146,6 +153,119 @@ function notesFromPptx(bytes) {
   return notes;
 }
 
+/* ── Links to outside the file (IP-20261202-02) ──
+   A picture or object LINKED to `\\server\file` (a relationship with TargetMode="External",
+   or an ODF xlink:href) makes Windows connect out over SMB while PowerPoint draws it, and hand
+   over the signed-in user's password hash. Before the lobby computer's PowerPoint opens a
+   file, slides-local.js and deck-import.js ask linksOutside(); a file it answers true for is
+   never opened here (the phone's and the desk's slides go to the cloud's sandboxed job). */
+
+/** Every part the zip names: the central directory's entries (duplicates too) and every
+ * local header found in the bytes (what a repairing reader would find). */
+function allParts(buf) {
+  /** @type {{ name: string, method: number, size: number, csize: number, offset: number, unsized?: boolean }[]} */
+  const parts = [];
+  const central = new Map();
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i -= 1) {
+    if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd >= 0) {
+    const count = buf.readUInt16LE(eocd + 10);
+    let at = buf.readUInt32LE(eocd + 16);
+    for (let n = 0; n < count; n += 1) {
+      if (at + 46 > buf.length || buf.readUInt32LE(at) !== 0x02014b50) break;
+      const nameLen = buf.readUInt16LE(at + 28);
+      const e = {
+        name: buf.subarray(at + 46, at + 46 + nameLen).toString('utf8'),
+        method: buf.readUInt16LE(at + 10), csize: buf.readUInt32LE(at + 20), size: buf.readUInt32LE(at + 24), offset: buf.readUInt32LE(at + 42),
+      };
+      parts.push(e);
+      central.set(e.offset, e);
+      at += 46 + nameLen + buf.readUInt16LE(at + 30) + buf.readUInt16LE(at + 32);
+    }
+  }
+  for (let at = buf.indexOf(LOCAL_SIG); at >= 0; at = buf.indexOf(LOCAL_SIG, at + 4)) {
+    if (at + 30 > buf.length) break;
+    const nameLen = buf.readUInt16LE(at + 26);
+    const name = buf.subarray(at + 30, at + 30 + nameLen).toString('utf8');
+    const flags = buf.readUInt16LE(at + 6);
+    const c = central.get(at);
+    // Sizes after the data (flag bit 3): only the central directory knows them.
+    if (c) parts.push({ ...c, name });
+    else if (flags & 8) parts.push({ name, method: -1, size: 0, csize: 0, offset: at, unsized: true });
+    else parts.push({ name, method: buf.readUInt16LE(at + 8), csize: buf.readUInt32LE(at + 18), size: buf.readUInt32LE(at + 22), offset: at });
+  }
+  return parts;
+}
+const LOCAL_SIG = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
+
+/** A link that stays a link: a web page or an email address, never fetched to draw a slide. */
+const PLAIN_LINK = /^\s*(https?|mailto):/i;
+/** A relationship's target outside the package: a scheme (file:, http:, C:) or a UNC path
+ * (a target starting with one / is a part of the package itself). */
+const REL_OUTSIDE = /^\s*([a-z][a-z0-9+.-]*:|[\\/]{2}|\\)/i;
+/** An href outside the file: a scheme, a UNC, root or parent path (ODF's own parts are relative). */
+const HREF_OUTSIDE = /^\s*([a-z][a-z0-9+.-]*:|[\\/]|\.\.)/i;
+
+/** The attributes of one tag: name -> unescaped value. */
+function attrs(tag) {
+  const out = new Map();
+  for (const m of tag.matchAll(/\s([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) out.set(m[1], unescapeXml(m[2] ?? m[3] ?? ''));
+  return out;
+}
+
+/** Does a relationships part point outside the package (a web link excepted)? @param {string} xml */
+function relsOutside(xml) {
+  if (/<!(DOCTYPE|ENTITY)/i.test(xml)) return true;
+  for (const m of xml.matchAll(/<(?:[\w.-]+:)?Relationship\b[^>]*>/g)) {
+    const a = attrs(m[0]);
+    const mode = (a.get('TargetMode') ?? 'Internal').trim().toLowerCase();
+    const target = a.get('Target') ?? '';
+    if (mode === 'internal' && !REL_OUTSIDE.test(target)) continue;
+    if (mode !== 'internal' && mode !== 'external') return true;
+    if (/\/hyperlink$/i.test(a.get('Type') || '') && PLAIN_LINK.test(target)) continue;
+    return true;
+  }
+  return false;
+}
+
+/** Does an XML, SVG or VML part link outside (an ODF xlink:href, an SVG href, a VML src)? */
+function hrefsOutside(xml) {
+  if (/<!(DOCTYPE|ENTITY)/i.test(xml)) return true;
+  for (const m of xml.matchAll(/<([\w.:-]+)\b[^>]*>/g)) {
+    if (!/\b(href|src)\s*=/i.test(m[0])) continue;
+    const local = m[1].slice(m[1].lastIndexOf(':') + 1).toLowerCase();
+    for (const [name, value] of attrs(m[0])) {
+      if (!/(^|:)(href|src)$/i.test(name) || !HREF_OUTSIDE.test(value) || /^\s*data:/i.test(value)) continue;
+      if (local === 'a' && PLAIN_LINK.test(value)) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * True when a .pptx (or an .odp) links to anything outside itself that drawing it could fetch,
+ * or when a part that could carry such a link cannot be read (then it is not opened either).
+ * A web or email hyperlink is fine. False for bytes with no zip part at all (nothing opens them).
+ * @param {Uint8Array} b
+ */
+function linksOutside(b) {
+  const buf = Buffer.from(b.buffer, b.byteOffset, b.byteLength);
+  for (const e of allParts(buf)) {
+    const name = e.name.replace(/\\/g, '/').toLowerCase();
+    const rels = name.endsWith('.rels');
+    if (!rels && !/\.(xml|svg|vml)$/.test(name)) continue;
+    const data = e.unsized ? null : partBytes(buf, e);
+    // A part that cannot be read, or not as UTF-8, could hide a link: refuse.
+    if (!data || data.includes(0)) return true;
+    const xml = data.toString('utf8');
+    if (rels ? relsOutside(xml) : hrefsOutside(xml)) return true;
+  }
+  return false;
+}
+
 /**
  * The notes sealed with the conversion's own key: 12-byte IV + AES-256-GCM of
  * `{"v":1,"notes":[...]}`. Null when there is nothing to send (no notes at all), or it
@@ -169,4 +289,4 @@ async function sealNotes(notes, key) {
   return null;
 }
 
-module.exports = { NOTE_MAX, NOTES_SLIDES_MAX, NOTES_MAX_BYTES, zipEntries, notesText, notesFromPptx, sealNotes };
+module.exports = { NOTE_MAX, NOTES_SLIDES_MAX, NOTES_MAX_BYTES, zipEntries, notesText, notesFromPptx, sealNotes, linksOutside };

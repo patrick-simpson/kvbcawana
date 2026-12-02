@@ -3,13 +3,15 @@
 // PDF, so the slides are PowerPoint's own exact copy, in seconds, with no GitHub job. Two
 // callers (display.js, through the Cast bridge, static/display/cast-preload.cjs):
 //
-// - The desk (convertSlides): a person at the lobby computer picked the file, so it is
-//   trusted: a .pptx, .ppt or .odp up to 40 MB, the PDF handed straight back to the page,
-//   which then sends it exactly as a chosen PDF.
+// - The desk (convertSlides): a person at the lobby computer picked the file: a .pptx up to
+//   40 MB with no link outside itself (pptx-notes.js linksOutside), the PDF handed straight
+//   back to the page, which then sends it exactly as a chosen PDF. A .ppt or .odp (which
+//   cannot be checked for links) or a .pptx that links out answers reason 'type', and the
+//   desk sends the file to the cloud instead.
 // - A phone's PowerPoint (convertRemote): the Worker keeps the presenter's scrambled upload
 //   and rings the TV page, which asks the app to make it. The app reads the upload with its
 //   own sign-in (GET /v1/cast/screen/convert/:id/job, the key in X-Convert-Key, memory only
-//   on the Worker), opens it, accepts ONLY a .pptx, makes the PDF, seals the speaker notes
+//   on the Worker), opens it, accepts ONLY a .pptx with no link outside itself, makes the PDF, seals the speaker notes
 //   with the same key (pptx-notes.js, the cloud job's format) and PUTs notes then PDF back.
 //   Anything wrong: POST .../failed {reason: 'convert'}, and the Worker hands the job to the
 //   cloud (cast-convert.yml), so a phone's slides still come.
@@ -30,7 +32,7 @@ const crypto = require('node:crypto');
 const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { notesFromPptx, sealNotes } = require('./pptx-notes');
+const { notesFromPptx, sealNotes, linksOutside } = require('./pptx-notes');
 
 /** The slides PDF, at most (a Cast room's file, shared CLASSROOM_FILE_MAX_BYTES). */
 const PDF_MAX = 20 * 1024 * 1024;
@@ -266,6 +268,10 @@ function createSlidesLocal(deps = {}) {
     const kind = kindOf(name);
     if (!b || !kind || !looksLike(b, kind)) return { ok: false, reason: 'type' };
     if (b.length > SLIDES_MAX) return { ok: false, reason: 'too-big' };
+    // Only a .pptx can be checked for links outside it (IP-20261202-02): an old .ppt or an
+    // .odp, or a .pptx that links out, is made by the cloud's sandboxed job instead.
+    if (kind !== 'pptx') { log('slides: the desk\'s file is not a .pptx; the cloud makes it'); return { ok: false, reason: 'type' }; }
+    if (linksOutside(b)) { log('slides: the desk\'s PowerPoint links outside itself; the cloud makes it'); return { ok: false, reason: 'type' }; }
     try {
       return { ok: true, pdf: await exportPdf(b, kind) };
     } catch (e) {
@@ -299,6 +305,10 @@ function createSlidesLocal(deps = {}) {
       const file = openUpload(raw, key);
       // Untrusted: a .pptx only (a zip PowerPoint opens; never an old binary .ppt).
       if (magic(file) !== 'zip') throw new SlidesFailure('type', 'Not a .pptx.');
+      // A picture or object linked to \\server\file would make Windows connect out while
+      // PowerPoint draws it (IP-20261202-02): never opened here; the cloud's sandboxed job,
+      // with no network, makes it.
+      if (linksOutside(file)) throw new SlidesFailure('type', 'The PowerPoint links to files outside it.');
       const pdf = await exportPdf(file, 'pptx');
       // The speaker notes, sealed with the same key, BEFORE the slides (the cloud job's
       // order); optional: a notes problem never stops the slides.

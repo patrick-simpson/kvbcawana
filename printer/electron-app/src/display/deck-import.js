@@ -26,6 +26,7 @@ const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { kindOf, magic } = require('./slides-local');
+const { linksOutside } = require('./pptx-notes');
 
 /** A PowerPoint the desk may hand over to import, at most. */
 const DECK_FILE_MAX = 100 * 1024 * 1024;
@@ -495,6 +496,10 @@ function createDeckImport(deps = {}) {
     const kind = kindOf(name);
     if (!b || !kind || magic(b) !== (kind === 'ppt' ? 'ole' : 'zip')) return { ok: false, reason: 'type' };
     if (b.length > DECK_FILE_MAX) return { ok: false, reason: 'too-big' };
+    // A picture or object linked to \\server\file would make Windows connect out while
+    // PowerPoint draws it (IP-20261202-02): a .pptx or .odp that links outside itself is not
+    // opened; the desk says why (reason 'linked', site/cast/desk/slides/import.js importWords).
+    if (kind !== 'ppt' && linksOutside(b)) { log('deck import: the file links outside itself; not opened'); return { ok: false, reason: 'linked' }; }
     try {
       return await queued(async () => {
         if (!(await powerPointAvailable())) throw new ImportFailure('no-powerpoint', 'PowerPoint is not installed here.');

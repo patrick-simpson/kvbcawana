@@ -28,6 +28,7 @@ export function importWords(reason) {
   if (/time/.test(r)) return 'PowerPoint took too long with that file. Try again, or save it again from PowerPoint first.';
   if (/type|format|not-pptx/.test(r)) return 'That is not a PowerPoint (.pptx) file.';
   if (/too-?big|size/.test(r)) return 'That PowerPoint is too big: up to 40 MB.';
+  if (/linked/.test(r)) return 'That PowerPoint links to pictures or files outside it, so it is not opened here. In PowerPoint, choose File, Info, Edit Links to Files, break the links, save it, then import it again.';
   if (/password|protected/.test(r)) return 'That PowerPoint has a password. Save a copy without one, then import it.';
   return 'PowerPoint could not make slides from that file. Try again, or open it in PowerPoint and save it again first.';
 }
