@@ -628,12 +628,12 @@ function drawBracketRun(view) {
   if (undoBar) {
     setText($('br-undo-words'), `${winnerWords(undoBar.team)} ·`);
   }
-  const col = (label, matches) => `<div class="sb-br-col"><div class="sb-br-col__head">${label}</div>${matches.map((m) => {
+  const col = (label, matches) => `<div class="sb-br-col"><div class="sb-br-col__head">${label}</div><div class="sb-br-col__body">${matches.map((m) => {
     const row = (/** @type {string|null} */ t) => (t
       ? `<span class="sb-br-t" data-team="${t}"${m.winner === t ? ' data-won="1"' : m.winner ? ' data-lost="1"' : ''}>${teamName(t)}</span>`
       : `<span class="sb-br-t" data-empty="1">${m.bye ? 'Bye' : '—'}</span>`);
     return `<div class="sb-br-m"${cur && cur.id === m.id ? ' data-current="1"' : ''}>${row(m.a)}${row(m.b)}</div>`;
-  }).join('')}</div>`;
+  }).join('')}</div></div>`;
   const tree = view.rounds.map((r) => col(r.label.replace('-FINAL', ''), r.matches)).join('') + (view.thirdMatch ? col('3RD', [view.thirdMatch]) : '');
   if (brSig.tree !== tree) { brSig.tree = tree; $('br-tree').innerHTML = tree; }
   const end = $('br-end');

@@ -189,7 +189,7 @@ export const BracketView = ({ bracket, serverNow, night, sounds = false, onAdvan
         data-side={side}
         style={t ? colourOf(t) : undefined}
         initial={rides ? { x: (from.x - box.x) * u, y: (from.cy - box.cy) * u, opacity: 0.2, scale: 0.9 } : false}
-        animate={{ x: 0, y: 0, opacity: 1, scale: 1, transition: { duration: BRACKET_TIMING.travelS, ease: EASE.settle } }}
+        animate={{ x: 0, y: 0, opacity: state === 'lost' ? 0.38 : 1, scale: 1, transition: { duration: BRACKET_TIMING.travelS, ease: EASE.settle } }}
       >
         <span className="pj-br__name">{t ? SCORE_TEAM_WORDS[t] : state === 'bye' ? 'BYE' : ''}</span>
       </motion.div>
@@ -236,7 +236,7 @@ export const BracketView = ({ bracket, serverNow, night, sounds = false, onAdvan
                     data-line={l.id}
                     data-state="won"
                     d={l.d}
-                    stroke={inkOf(won).fill}
+                    style={{ stroke: inkOf(won).fill }}
                     initial={fresh ? { pathLength: 0 } : false}
                     animate={{ pathLength: 1, transition: { duration: BRACKET_TIMING.lineS, ease: EASE.wipe } }}
                   />
