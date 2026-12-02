@@ -14,6 +14,8 @@
 //     clock: null | { id, kind: 'stopwatch'|'timer', startedAt: ms|null,
 //                     elapsedMs, durationMs|null },
 //     finale: null | { id, club, teams: [team...], scores: {...}, at },
+//     brackets: { tnt: bracket|null, sparks: ..., cubbies: ... }  (game brackets, "Game brackets" below)
+//     bracketSeq: number (brackets started tonight: the shuffle's counter and each bracket's id),
 //     sounds: boolean (the projector's point chimes and timer buzzer; kept across nights),
 //     rev, at }
 //
@@ -169,6 +171,8 @@ export function emptyBoard(night) {
     scores: { tnt: emptyScores(), sparks: emptyScores(), cubbies: emptyScores() },
     clock: null,
     finale: null,
+    brackets: { tnt: null, sparks: null, cubbies: null },
+    bracketSeq: 0,
     sounds: false,
     rev: 0,
     at: null,
@@ -252,6 +256,8 @@ export function cleanBoard(b) {
   }
   out.clock = cleanClock(b.clock);
   out.finale = cleanFinale(b.finale);
+  for (const club of SCORE_CLUBS) out.brackets[club] = cleanBracket(b.brackets?.[club], club);
+  out.bracketSeq = isInt(b.bracketSeq, 0, 1e6) ? b.bracketSeq : 0;
   out.sounds = b.sounds === true;
   return out;
 }
@@ -443,4 +449,265 @@ export function gameClockWords(schedule, club, now) {
   const start = gameStartMinute(schedule, club);
   if (start !== null && nowS < start * 60) return { label: `Game time ${clock(start)}–${clock(end)}`, left: '' };
   return { label: `Game ends ${clock(end)}`, left: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` };
+}
+
+// ── Game brackets (owner 2026-12-02: "live game brackets") ───────────────────
+//
+// A single-elimination tree for 2-8 of a club's teams. A leader taps the winner
+// of each match on their phone; the projector draws the tree and the champion
+// gets the winner film. Pure: the Worker, the projector and the phone all read
+// these functions, and a screen cleans any bracket it is sent (`cleanBracket`).
+//
+// What is STORED is small (board.brackets[club]):
+//   { id, club, teams: [team...], third: boolean, results: [{match, team}...], at }
+// `teams` is the seeded order (seed 1 first; the Worker shuffles it first when the leader
+// asked, `shuffleTeams`), `results` the winners in the order they were tapped (so undo is
+// dropping the last one), `at` the Worker's time of the last change. Everything else (who
+// plays whom, byes, rounds, the champion) is DERIVED by `bracketView`, so a bracket can
+// never disagree with itself.
+//
+// Matches have ids `r<round>m<index>` (round 0 = the first round), plus `third` for the
+// optional third-place match (the two semi-final losers; only with 4+ teams). With a
+// number of teams that is not a power of two, the top seeds get byes (the missing seeds
+// are empty slots): a bye match has one team, is `bye: true`, and its winner is that team.
+
+export const BRACKET_MIN = 2;
+export const BRACKET_MAX = 8;
+
+/**
+ * Where the seeds sit in the first round, top to bottom, so 1 and 2 can only meet in the
+ * final and the top seeds meet the weakest ones: size 8 gives 1,8,4,5,2,7,3,6. Pairs are
+ * (0,1), (2,3), ... A seed above the team count is a bye. Pure.
+ * @param {number} size a power of two, 2 or more
+ * @returns {number[]}
+ */
+export function seedOrder(size) {
+  let order = [1];
+  for (let n = 1; n < size; n *= 2) order = order.flatMap((s) => [s, n * 2 + 1 - s]);
+  return order;
+}
+
+/** A small seeded random number generator (never Math.random: the Worker must be repeatable). @param {string} seed */
+function seededRandom(seed) {
+  let h = 1779033703 ^ seed.length;
+  for (let i = 0; i < seed.length; i++) {
+    h = Math.imul(h ^ seed.charCodeAt(i), 3432918353);
+    h = (h << 13) | (h >>> 19);
+  }
+  let a = h >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * The teams in a seeded random order (a Fisher-Yates shuffle). The same seed always gives
+ * the same order: the Worker seeds it with the board's night, the club and the night's
+ * bracket counter. Pure.
+ * @param {readonly string[]} teams @param {string} seed
+ */
+export function shuffleTeams(teams, seed) {
+  const out = teams.slice();
+  const rnd = seededRandom(seed);
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/** @param {any} teams @returns {string[]|null} the team list when it is 2-8 different known teams */
+function cleanTeamList(teams) {
+  if (!Array.isArray(teams) || teams.length < BRACKET_MIN || teams.length > BRACKET_MAX) return null;
+  if (!teams.every((t) => SCORE_ALL_TEAMS.includes(t)) || new Set(teams).size !== teams.length) return null;
+  return teams.slice();
+}
+
+/**
+ * A new bracket, or null when the teams are not 2-8 different known teams. `third` (the
+ * third-place match) only counts with 4 or more teams. Pure; the caller says the time.
+ * @param {{ id: number, club: string, teams: readonly string[], third?: boolean, at?: number|null }} o
+ */
+export function makeBracket({ id, club, teams, third = false, at = null }) {
+  const list = cleanTeamList(teams);
+  if (!list || !SCORE_CLUBS.includes(club) || !isInt(id, 1, 1e6)) return null;
+  return { id, club, teams: list, third: third === true && list.length >= 4, results: [], at: isTime(at) ? at : null };
+}
+
+/**
+ * Every match of a bracket as the first `upTo` results stand.
+ * @param {{ teams: string[], third: boolean, results: {match: string, team: string}[] }} b
+ * @param {number} [upTo]
+ * @returns {{id: string, round: number, index: number, a: string|null, b: string|null, winner: string|null, bye: boolean, ready: boolean, third: boolean}[]}
+ */
+function matchesOf(b, upTo = b.results.length) {
+  const n = b.teams.length;
+  let size = 2;
+  while (size < n) size *= 2;
+  const rounds = Math.log2(size);
+  const won = new Map(b.results.slice(0, upTo).map((r) => [r.match, r.team]));
+  /** @type {any[]} */
+  const matches = [];
+  let slots = seedOrder(size).map((s) => b.teams[s - 1] ?? null);
+  for (let r = 0; r < rounds; r++) {
+    /** @type {(string|null)[]} */
+    const next = [];
+    for (let i = 0; i < slots.length / 2; i++) {
+      const a = slots[2 * i];
+      const c = slots[2 * i + 1];
+      const id = `r${r}m${i}`;
+      // Only the first round has byes (a missing seed); later, an empty side just waits for its feeder.
+      const bye = r === 0 && (a === null) !== (c === null);
+      const winner = bye ? (a ?? c) : (won.get(id) ?? null);
+      matches.push({ id, round: r, index: i, a, b: c, winner, bye, ready: a !== null && c !== null && winner === null, third: false });
+      next.push(winner);
+    }
+    slots = next;
+  }
+  if (b.third && rounds >= 2) {
+    const semis = matches.filter((m) => m.round === rounds - 2);
+    const loser = (/** @type {any} */ m) => (m.winner && m.a && m.b ? (m.winner === m.a ? m.b : m.a) : null);
+    const a = loser(semis[0]);
+    const c = loser(semis[1]);
+    const winner = won.get('third') ?? null;
+    matches.push({ id: 'third', round: rounds - 1, index: 1, a, b: c, winner, bye: false, ready: a !== null && c !== null && winner === null, third: true });
+  }
+  return matches;
+}
+
+/** Each stored result was a tap on a match that was ready then, for a team in it. @param {any} b */
+function replays(b) {
+  const seen = new Set();
+  for (let k = 0; k < b.results.length; k++) {
+    const r = b.results[k];
+    if (seen.has(r.match)) return false;
+    seen.add(r.match);
+    const m = matchesOf(b, k).find((x) => x.id === r.match);
+    if (!m || !m.ready || (r.team !== m.a && r.team !== m.b)) return false;
+  }
+  return true;
+}
+
+/**
+ * One club's bracket as anything sent it, cleaned, or null when it is not one (or its
+ * results do not replay). @param {any} b @param {string} [club]
+ */
+export function cleanBracket(b, club) {
+  if (!b || typeof b !== 'object') return null;
+  const teams = cleanTeamList(b.teams);
+  if (!teams || !SCORE_CLUBS.includes(b.club) || (club && b.club !== club) || !isInt(b.id, 1, 1e6)) return null;
+  if (!Array.isArray(b.results) || b.results.length > 16) return null;
+  const results = [];
+  for (const r of b.results) {
+    if (!r || typeof r.match !== 'string' || !SCORE_ALL_TEAMS.includes(r.team) || !/^(r\dm\d|third)$/.test(r.match)) return null;
+    results.push({ match: r.match, team: r.team });
+  }
+  const out = { id: b.id, club: b.club, teams, third: b.third === true && teams.length >= 4, results, at: isTime(b.at) ? b.at : null };
+  return replays(out) ? out : null;
+}
+
+/**
+ * The round's name: FINAL, SEMI-FINAL, QUARTER-FINAL, else ROUND n.
+ * @param {number} round @param {number} rounds
+ */
+export function roundLabel(round, rounds) {
+  const from = rounds - 1 - round;
+  if (from === 0) return 'FINAL';
+  if (from === 1) return 'SEMI-FINAL';
+  if (from === 2) return 'QUARTER-FINAL';
+  return `ROUND ${round + 1}`;
+}
+
+/**
+ * "SEMI-FINAL · RED vs BLUE" for a match (the lobby bar's clock slot, the phone's heading).
+ * @param {{a: string|null, b: string|null, round: number, third: boolean}} m @param {number} rounds
+ */
+export function matchWords(m, rounds) {
+  const label = m.third ? 'THIRD PLACE' : roundLabel(m.round, rounds);
+  const name = (/** @type {string|null} */ t) => (t ? SCORE_TEAM_WORDS[t] : 'BYE');
+  return `${label} · ${name(m.a)} vs ${name(m.b)}`;
+}
+
+/**
+ * Everything a screen needs to draw a bracket, derived. `rounds[r].matches` are in tree
+ * order (matches 2i and 2i+1 of a round feed match i of the next); `thirdMatch` is the
+ * third-place match or null; `current` the match to play next (the first one that is
+ * ready, the third-place match before the final); `champion` the final's winner;
+ * `done` when the champion and any third-place match are decided; `count` how many
+ * matches are decided. `words` are ready to print. Null for no bracket.
+ * @param {any} bracket
+ */
+export function bracketView(bracket) {
+  const b = cleanBracket(bracket);
+  if (!b) return null;
+  const all = matchesOf(b);
+  const roundCount = Math.max(...all.map((m) => m.round)) + 1;
+  const rounds = Array.from({ length: roundCount }, (_, r) => ({
+    round: r,
+    label: roundLabel(r, roundCount),
+    matches: all.filter((m) => m.round === r && !m.third),
+  }));
+  const thirdMatch = all.find((m) => m.third) ?? null;
+  const final = rounds[roundCount - 1].matches[0];
+  const order = [...all.filter((m) => !m.third && m !== final), ...(thirdMatch ? [thirdMatch] : []), final];
+  const current = order.find((m) => m.ready) ?? null;
+  const champion = final.winner;
+  const done = champion !== null && (!thirdMatch || thirdMatch.winner !== null);
+  const words = {
+    now: current ? matchWords(current, roundCount) : '',
+    status: champion ? `${SCORE_TEAM_WORDS[champion]} wins the bracket` : current ? matchWords(current, roundCount) : 'Waiting',
+  };
+  return { id: b.id, club: b.club, teams: b.teams, third: b.third, at: b.at, rounds, roundCount, thirdMatch, current, champion, done, count: b.results.length, words };
+}
+
+/**
+ * A winner tapped: the bracket with that match decided. The same tap twice is no change
+ * (a phone that lost the answer sends it again). Never throws.
+ * @param {any} bracket @param {string} match @param {string} team @param {number|null} [at] the Worker's time
+ * @returns {{ok: true, changed: boolean, bracket: any} | {ok: false, reason: 'no-bracket'|'no-match'|'not-ready'|'not-in-match'|'decided'}}
+ */
+export function bracketAdvance(bracket, match, team, at = null) {
+  const b = cleanBracket(bracket);
+  if (!b) return { ok: false, reason: 'no-bracket' };
+  const m = matchesOf(b).find((x) => x.id === match);
+  if (!m || m.bye) return { ok: false, reason: 'no-match' };
+  if (m.winner !== null) return m.winner === team ? { ok: true, changed: false, bracket: b } : { ok: false, reason: 'decided' };
+  if (!m.ready) return { ok: false, reason: 'not-ready' };
+  if (team !== m.a && team !== m.b) return { ok: false, reason: 'not-in-match' };
+  return { ok: true, changed: true, bracket: { ...b, results: [...b.results, { match, team }], at: isTime(at) ? at : b.at } };
+}
+
+/**
+ * The last tap taken back. With `match`, only when that match is the last one decided (a
+ * phone that sends its undo again after a lost answer undoes nothing more); no results is
+ * no change. @param {any} bracket @param {string|null} [match] @param {number|null} [at]
+ * @returns {{ok: true, changed: boolean, bracket: any} | {ok: false, reason: 'no-bracket'}}
+ */
+export function bracketUndo(bracket, match = null, at = null) {
+  const b = cleanBracket(bracket);
+  if (!b) return { ok: false, reason: 'no-bracket' };
+  const last = b.results[b.results.length - 1];
+  if (!last || (match && last.match !== match)) return { ok: true, changed: false, bracket: b };
+  return { ok: true, changed: true, bracket: { ...b, results: b.results.slice(0, -1), at: isTime(at) ? at : b.at } };
+}
+
+/** The champion team of a bracket, or null. @param {any} bracket */
+export function bracketChampion(bracket) {
+  return bracketView(bracket)?.champion ?? null;
+}
+
+/**
+ * The champion's winner-film input: the shape the winner film takes for a game (`club`,
+ * `teams`, `scores`), with the champion as the only team. Null before a champion.
+ * @param {any} bracket
+ * @returns {null | {club: string, teams: string[], scores: Record<string, number>, champion: string}}
+ */
+export function bracketFinale(bracket) {
+  const v = bracketView(bracket);
+  if (!v || !v.champion) return null;
+  return { club: v.club, teams: [v.champion], scores: { ...emptyScores(), [v.champion]: 1 }, champion: v.champion };
 }
