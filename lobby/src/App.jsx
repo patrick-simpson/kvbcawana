@@ -950,11 +950,11 @@ export default function App() {
   const promosOn = promosAreOn(calendarEnabled, seasonPromos);
   // The church's upcoming events (hooks/useChurchEvents.js): the "Church
   // events" promo, edited on /settings → Slides & look → Church events.
-  const { events: churchEvents, layout: churchLayout } = useChurchEvents({ enabled: !CONFIGURE && !SETTINGS_PAGE && !FLAGS.overlay });
+  const { events: churchEvents, layout: churchLayout, look: churchLook } = useChurchEvents({ enabled: !CONFIGURE && !SETTINGS_PAGE && !FLAGS.overlay });
   const snowForecast = useSnowForecast(config, wantsSnowForecast(promosOn, todayStr, FLAGS.overlay));
   const promoSlot = useMemo(
-    () => promoSlotFor(calendar.events, todayStr, { specialDates, enabled: promosOn, snowForecast, churchEvents, churchLayout }),
-    [calendar.events, todayStr, specialDates, promosOn, snowForecast, churchEvents, churchLayout]
+    () => promoSlotFor(calendar.events, todayStr, { specialDates, enabled: promosOn, snowForecast, churchEvents, churchLayout, churchLook }),
+    [calendar.events, todayStr, specialDates, promosOn, snowForecast, churchEvents, churchLayout, churchLook]
   );
 
   // The "double time" second showing, on a promo's own day only (placed far
@@ -968,9 +968,9 @@ export default function App() {
   // on it does too). Each start is a new `at`, so the poster replays from the
   // top even when the same one is picked twice.
   const startPromoPreview = useCallback((key) => {
-    const promo = previewPromo(key, calendar.events, todayStr, specialDates, churchEvents, churchLayout);
+    const promo = previewPromo(key, calendar.events, todayStr, specialDates, churchEvents, churchLayout, churchLook);
     if (promo) setPromoPreview({ promo, at: Date.now() });
-  }, [calendar.events, todayStr, specialDates, churchEvents, churchLayout]);
+  }, [calendar.events, todayStr, specialDates, churchEvents, churchLayout, churchLook]);
   const stopPromoPreview = useCallback(() => setPromoPreview(null), []);
   useEffect(() => {
     if (!promoPreview) return undefined;

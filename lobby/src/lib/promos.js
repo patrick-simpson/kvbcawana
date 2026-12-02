@@ -33,7 +33,7 @@
 import { clubNights, formatLongDate } from './calendarLogic.js';
 import { showDate, slideInWindow } from './slides.js';
 import { SNOW_ALERT_SEC, SNOW_CADENCE, inSnowSeason, snowOutlook } from './snowAlerts.js';
-import { CHURCH_EVENTS_SEED, churchEventsHoldSec, churchEventsLayout, upcomingChurchEvents } from './churchEvents.js';
+import { CHURCH_EVENTS_SEED, christmasLookOn, churchEventsHoldSec, churchEventsLayout, upcomingChurchEvents } from './churchEvents.js';
 import { dateKey } from './time.js';
 
 /**
@@ -188,7 +188,8 @@ export function countdownLabel(n, todayStr, eventDate) {
  * @property {import('./snowAlerts.js').SnowOutlook|null} [snow] the snow-alerts slide only
  * @property {import('../../../shared/churchEvents.js').ChurchEvent[]} [events] the church-events slide only
  * @property {string} [today] the church-events slide only: the day it was built for
- * @property {'one'|'list'} [layout] the church-events slide only: one at a time, or all on one screen
+ * @property {'spotlight'|'one'|'list'} [layout] the church-events slide only: how the events are laid out
+ * @property {boolean} [christmas] the church-events slide only: dressed for Christmas
  * @property {false} [holdCheckIns] the promo does NOT hold check-ins: names play over it (Church events)
  */
 
@@ -227,11 +228,11 @@ export function countdownLabel(n, todayStr, eventDate) {
  * @param {Array<any>|null|undefined} events
  * @param {string} todayStr
  * @param {{ specialDates?: Record<string, any>|null, enabled?: boolean, snowAlerts?: boolean,
- *   snowForecast?: import('./snowAlerts.js').SnowForecast|null, churchEvents?: Array<any>|null, churchLayout?: string }} [opts]
+ *   snowForecast?: import('./snowAlerts.js').SnowForecast|null, churchEvents?: Array<any>|null, churchLayout?: string, churchLook?: string }} [opts]
  * @returns {PromoSlot|null}
  */
 export function buildPromoSlot(events, todayStr, opts = {}) {
-  const { specialDates = null, enabled = true, snowAlerts = false, snowForecast = null, churchEvents = null, churchLayout = undefined } = opts;
+  const { specialDates = null, enabled = true, snowAlerts = false, snowForecast = null, churchEvents = null, churchLayout = undefined, churchLook = undefined } = opts;
   if (!enabled) return null;
   // The counter is the whole point of these slides, and it needs the feed.
   // (It is also what keeps them out of the hermetic e2e smoke run, which
@@ -257,7 +258,7 @@ export function buildPromoSlot(events, todayStr, opts = {}) {
   // the posters while any church event is ahead. `churchEvents` is the
   // church's list (App passes useChurchEvents()'s; the tests that predate it
   // leave it out, and then there is no such slide).
-  const church = churchEvents ? churchEventsPromo(today, churchEvents, churchLayout) : null;
+  const church = churchEvents ? churchEventsPromo(today, churchEvents, churchLayout, churchLook) : null;
   const promos = /** @type {PromoDescriptor[]} */ (church ? [...seasonal, church] : seasonal);
 
   const lapped = snowAlerts && inSnowSeason(today)
@@ -365,9 +366,10 @@ export const PREVIEW_PROMOS = Object.freeze([
  * @param {Record<string, any>|null} [specialDates]
  * @param {Array<any>|null} [churchList] the church's events (Church events only)
  * @param {string} [churchLayout] how the TV shows them (Church events only)
+ * @param {string} [churchLook] auto, plain or christmas (Church events only)
  * @returns {PromoDescriptor|null}
  */
-export function previewPromo(key, events, todayStr, specialDates = null, churchList = null, churchLayout = undefined) {
+export function previewPromo(key, events, todayStr, specialDates = null, churchList = null, churchLayout = undefined, churchLook = undefined) {
   const today = showDate(todayStr) || todayStr;
   if (key === 'snowAlerts' || key === 'snowAlertsStorm') {
     const storm = key === 'snowAlertsStorm';
@@ -388,8 +390,8 @@ export function previewPromo(key, events, todayStr, specialDates = null, churchL
     // Today's list, or (once every event has passed, or with none saved) the
     // first events ever typed, so the preview always has something to draw.
     const list = Array.isArray(churchList) ? churchList : CHURCH_EVENTS_SEED;
-    return churchEventsPromo(today, list, churchLayout) || churchEventsPromo('2000-01-01', list, churchLayout)
-      || churchEventsPromo('2000-01-01', CHURCH_EVENTS_SEED, churchLayout);
+    return churchEventsPromo(today, list, churchLayout, churchLook) || churchEventsPromo('2000-01-01', list, churchLayout, churchLook, today)
+      || churchEventsPromo('2000-01-01', CHURCH_EVENTS_SEED, churchLayout, churchLook, today);
   }
   const p = SEASON_PROMOS.find((x) => x.kind === key);
   if (!p) return null;
@@ -445,9 +447,11 @@ function nextClubNightOrWednesday(events, today, specialDates) {
  * @param {string} today
  * @param {unknown} list
  * @param {unknown} [layoutWanted]
+ * @param {unknown} [look]
+ * @param {string} [lookDay] the day the look is judged by (a preview of old events still wears today's)
  * @returns {PromoDescriptor|null}
  */
-function churchEventsPromo(today, list, layoutWanted) {
+function churchEventsPromo(today, list, layoutWanted, look, lookDay = today) {
   const events = upcomingChurchEvents(list, today);
   const layout = churchEventsLayout(layoutWanted);
   if (!events.length) return null;
@@ -461,6 +465,7 @@ function churchEventsPromo(today, list, layoutWanted) {
     events,
     today,
     layout,
+    christmas: christmasLookOn(look, lookDay),
     // Up to a minute on screen: names never wait behind it (owner 2026-12-02).
     holdCheckIns: false,
   };

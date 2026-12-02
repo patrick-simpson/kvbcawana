@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  CHURCH_EVENTS_MAX, CHURCH_EVENTS_SEED, churchEventsHoldSec, churchEventsLayout, dateTile, eventSlideSec,
+  CHURCH_EVENTS_MAX, CHURCH_EVENTS_SEED, christmasLookOn, churchEventsHoldSec, churchEventsLayout, churchEventsLook, dateTile, eventSlideSec,
   sanitizeChurchEvents, upcomingChurchEvents, whenLine,
 } from './churchEvents.js';
 import { buildPromoSlot, previewPromo } from './promos.js';
@@ -62,9 +62,22 @@ describe('church events (shared/churchEvents.js)', () => {
       expect(eventSlideSec(e, '2026-12-02')).toBeLessThanOrEqual(12);
     }
     expect(churchEventsHoldSec(six, '2026-12-02', 'one')).toBe(six.reduce((n, e) => n + eventSlideSec(e, '2026-12-02'), 0));
+    expect(churchEventsHoldSec(six, '2026-12-02', 'spotlight')).toBe(churchEventsHoldSec(six, '2026-12-02', 'one'));
     expect(churchEventsLayout('list')).toBe('list');
-    expect(churchEventsLayout('sideways')).toBe('one');
-    expect(churchEventsLayout(undefined)).toBe('one');
+    expect(churchEventsLayout('one')).toBe('one');
+    expect(churchEventsLayout('sideways')).toBe('spotlight');
+    expect(churchEventsLayout(undefined)).toBe('spotlight');
+  });
+
+  it('the look: Automatic is Christmas through December only', () => {
+    expect(churchEventsLook(undefined)).toBe('auto');
+    expect(christmasLookOn('auto', '2026-12-01')).toBe(true);
+    expect(christmasLookOn('auto', '2026-12-31')).toBe(true);
+    expect(christmasLookOn('auto', '2027-01-01')).toBe(false);
+    expect(christmasLookOn('auto', '2026-11-30')).toBe(false);
+    expect(christmasLookOn('plain', '2026-12-20')).toBe(false);
+    expect(christmasLookOn('christmas', '2027-06-01')).toBe(true);
+    expect(christmasLookOn('nonsense', '2026-12-20')).toBe(true);
   });
 
   it('all on one screen: holds long enough to read, within its bounds', () => {
@@ -80,9 +93,11 @@ describe('church events (shared/churchEvents.js)', () => {
     const slot = buildPromoSlot(FEED, '2026-12-02', { churchEvents: SEED });
     expect(slot?.promos.map((p) => p?.kind)).toEqual(['churchEvents']);
     expect(slot?.promos[0]?.events).toHaveLength(6);
-    expect(slot?.promos[0]?.layout).toBe('one');
+    expect(slot?.promos[0]?.layout).toBe('spotlight');
+    expect(slot?.promos[0]?.christmas).toBe(true);
     expect(slot?.promos[0]?.holdCheckIns).toBe(false);
-    expect(slot?.promos[0]?.durationSec).toBe(churchEventsHoldSec(upcomingChurchEvents(SEED, '2026-12-02'), '2026-12-02', 'one'));
+    expect(slot?.promos[0]?.durationSec).toBe(churchEventsHoldSec(upcomingChurchEvents(SEED, '2026-12-02'), '2026-12-02', 'spotlight'));
+    expect(buildPromoSlot(FEED, '2026-12-02', { churchEvents: SEED, churchLook: 'plain' })?.promos[0]?.christmas).toBe(false);
     const list = buildPromoSlot(FEED, '2026-12-02', { churchEvents: SEED, churchLayout: 'list' });
     expect(list?.promos[0]?.layout).toBe('list');
     expect(list?.promos[0]?.durationSec).toBe(churchEventsHoldSec(upcomingChurchEvents(SEED, '2026-12-02'), '2026-12-02', 'list'));

@@ -197,3 +197,169 @@
   box-sizing: border-box;
 }
 .church-events__dot.is-on { background: var(--ch-charcoal); border-color: var(--ch-charcoal); }
+
+/* ── The spotlight (the default layout) ──────────────────────────────────────
+   The event in the light very large on the left, every event listed in a
+   panel on the right with that one lit. The panel starts below the TV's
+   top-right chips (signal, weather), which stand in that corner. */
+.church-events__spot-head {
+  position: absolute;
+  left: calc(var(--u) * 5.2);
+  top: calc(var(--u) * 7.6);
+}
+.church-events__spot-head .church-events__logo { width: calc(var(--u) * 16); min-width: 260px; }
+.church-events__spot-head .church-events__title {
+  margin-top: calc(var(--u) * 2.6);
+  font-size: calc(var(--u) * 1.8);
+  color: var(--ch-accent);
+}
+.church-events__spot-head .church-events__rule {
+  margin-top: calc(var(--u) * 0.9);
+  width: calc(var(--u) * 4.7);
+  background: var(--ch-accent);
+  transform-origin: left center;
+}
+.church-events__spot {
+  position: absolute;
+  left: calc(var(--u) * 5.2);
+  width: calc(var(--u) * 52);
+  top: calc(var(--u) * 19);
+  bottom: calc(var(--u) * 7);
+}
+.church-events--spotlight .church-events__slide { justify-content: flex-start; align-items: flex-start; gap: calc(var(--u) * 2.9); }
+.church-events--spotlight .church-events__date--big {
+  width: auto;
+  min-width: calc(var(--u) * 11);
+  padding-right: calc(var(--u) * 2.5);
+}
+.church-events--spotlight .church-events__date--big .church-events__month { font-size: calc(var(--u) * 3); color: var(--ch-accent); }
+.church-events--spotlight .church-events__date--big .church-events__day { font-size: calc(var(--u) * 13); }
+.church-events--spotlight .church-events__copy { flex: 1 1 auto; gap: calc(var(--u) * 1); padding-top: calc(var(--u) * 1.2); }
+.church-events--spotlight .church-events__name { font-size: calc(var(--u) * 5); line-height: 1.05; }
+.church-events--spotlight .church-events__when { font-size: calc(var(--u) * 2.3); color: var(--ch-when); }
+.church-events--spotlight .church-events__blurb { font-size: calc(var(--u) * 2.3); line-height: 1.3; color: var(--ch-blurb); }
+.church-events__dots--left { left: calc(var(--u) * 5.2); right: auto; bottom: calc(var(--u) * 3.6); justify-content: flex-start; }
+
+.church-events__panel {
+  position: absolute;
+  right: calc(var(--u) * 3.6);
+  top: calc(var(--u) * 14.5);
+  bottom: calc(var(--u) * 3.6);
+  width: calc(var(--u) * 33.3);
+  box-sizing: border-box;
+  padding: calc(var(--u) * 1.2) calc(var(--u) * 1.6);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  background: var(--ch-panel);
+  border-radius: calc(var(--u) * 1.15);
+}
+.church-events__row {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 1.25);
+  padding: calc(var(--u) * 0.55) calc(var(--u) * 0.95);
+  border-radius: calc(var(--u) * 0.7);
+  transition: background-color 0.5s ease, color 0.5s ease;
+}
+.church-events__row.is-on { background: var(--ch-row-on); }
+.church-events__row-date {
+  flex: none;
+  width: calc(var(--u) * 4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-family: var(--ch-heading);
+}
+.church-events__row-date .church-events__month { font-size: calc(var(--u) * 1.05); color: var(--ch-tan-ink); }
+.church-events__row-date .church-events__day { font-size: calc(var(--u) * 2.9); color: var(--ch-charcoal); }
+.church-events__row-name {
+  font-family: var(--ch-heading);
+  font-weight: 600;
+  font-size: calc(var(--u) * 1.6);
+  line-height: 1.1;
+  color: var(--ch-charcoal);
+}
+.church-events__row-when {
+  margin-top: calc(var(--u) * 0.2);
+  font-family: var(--ch-body);
+  font-weight: 700;
+  font-size: calc(var(--u) * 1.15);
+  color: var(--ch-green);
+}
+.church-events__row.is-on .church-events__row-name,
+.church-events__row.is-on .church-events__month,
+.church-events__row.is-on .church-events__row-when { color: var(--ch-row-on-ink); }
+.church-events__row.is-on .church-events__day { color: var(--ch-row-on-ink); }
+
+/* The plain look's colours for the spotlight (the church's own kit). */
+.church-events--spotlight {
+  --ch-accent: var(--ch-tan-ink);
+  --ch-when: var(--ch-green);
+  --ch-blurb: var(--ch-muted);
+  --ch-panel: #EEE3D7;
+  --ch-row-on: var(--ch-green);
+  --ch-row-on-ink: #F6F2EA;
+}
+
+/* ── The Christmas look (Automatic: every day of December) ──────────────────
+   Deep red like the lobby's poinsettias, gold like its stockings, cream
+   cards, a string of lights and pine sprigs. Flat: no glow, no gradient. */
+.church-events--christmas.promo-slide--church-events { background: #8E1F27; }
+.church-events--christmas {
+  --ch-accent: #E9CF8E;
+  --ch-when: #E9CF8E;
+  --ch-blurb: #F3E3DC;
+  --ch-panel: #F6F2EA;
+  --ch-row-on: #D4A84B;
+  --ch-row-on-ink: #6E161D;
+  color: #ffffff;
+}
+.church-events--christmas .church-events__name,
+.church-events--christmas .church-events__date--big .church-events__day,
+.church-events--christmas .church-events__title { color: #ffffff; }
+.church-events--christmas .church-events__month,
+.church-events--christmas .church-events__when { color: #E9CF8E; }
+.church-events--christmas .church-events__blurb { color: #F3E3DC; }
+.church-events--christmas .church-events__rule { background: #D4A84B; }
+.church-events--christmas .church-events__date--big { border-right-color: rgba(255, 255, 255, 0.25); }
+.church-events--christmas .church-events__dot { border-color: #D4A84B; }
+.church-events--christmas .church-events__dot.is-on { background: #D4A84B; border-color: #D4A84B; }
+.church-events--christmas .church-events__event { border-top-color: rgba(255, 255, 255, 0.22); }
+/* The panel's rows stay dark on cream; the lit row is gold with deep red. */
+.church-events--christmas .church-events__row-date .church-events__month { color: #8C7660; }
+.church-events--christmas .church-events__row-date .church-events__day,
+.church-events--christmas .church-events__row-name { color: var(--ch-charcoal); }
+.church-events--christmas .church-events__row-when { color: var(--ch-green); }
+.church-events--christmas .church-events__row.is-on .church-events__month,
+.church-events--christmas .church-events__row.is-on .church-events__day,
+.church-events--christmas .church-events__row.is-on .church-events__row-name,
+.church-events--christmas .church-events__row.is-on .church-events__row-when { color: #6E161D; }
+/* The list and slider layouts under Christmas: the head's logo on red. */
+.church-events--christmas .church-events__head .church-events__logo { filter: brightness(0) invert(1); }
+
+.church-events__lights {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: calc(var(--u) * 7.8);
+  z-index: 1;
+  pointer-events: none;
+}
+.church-events__lights path { fill: none; stroke: #3A2A1C; stroke-width: 3; }
+.church-events__cap { fill: #2B2B2B; }
+.church-events__shine { fill: #ffffff; opacity: 0.55; }
+.church-events__sprigs {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.church-events__twig { stroke: #3B2A1A; stroke-width: 5; }
+.church-events__needle { fill: #2F5B3F; }
+.church-events__needle--dark { fill: #244A33; }
+.church-events__berry { fill: #B3262F; }
+.church-events__berry--light { fill: #C7323A; }
+.church-events__berry--dark { fill: #9E1E27; }

@@ -6,6 +6,7 @@ import { landsAt, EASE_OUT } from './kit.jsx';
 import { dateTile, eventSlideSec, whenLine } from '../../lib/churchEvents.js';
 import { localDateStr } from '../../lib/calendarLogic.js';
 import CHURCH_LOGO from '../../../../site/cast/church/kvbc-logo.png';
+import CHURCH_LOGO_WHITE from '../../../../site/cast/church/kvbc-logo-white.png';
 
 // ─────────────────────────────────────────────────────────────
 // "Church events": the church's next events (owner 2026-12-02). WHICH events
@@ -22,9 +23,17 @@ import CHURCH_LOGO from '../../../../site/cast/church/kvbc-logo.png';
 // Calm, like Cast: opacity and a little travel, eased, never bouncy; nothing
 // loops.
 //
-// Two layouts (owner 2026-12-02: "an option in settings where it shows one
-// event at a time in a slider. By default, it should be one event at a
-// time"; the descriptor's `layout`, chosen on the Church events card):
+// Three layouts (the descriptor's `layout`, chosen on the Church events card):
+//   spotlight  the DEFAULT (owner 2026-12-02: "the default be some hybrid of
+//         them all showing up and one of them being highlighted very large",
+//         then "I like A"): one event very large on the left, every event
+//         listed on the right with that one lit; the light moves down the
+//         list, each event for its `eventSlideSec`, the big one sliding over.
+// And two looks (`christmas`, from the card's Look: Automatic = December):
+// the church's plain look, or Christmas (owner 2026-12-02: "The only thing
+// that needs to be Christmas themed is the upcoming events"): deep red, gold,
+// a string of lights across the top and pine sprigs, matched to the lobby's
+// tree, garland and gold stockings. Still flat: no glow, no gradient.
 //   one   each event fills the screen on its own for its `eventSlideSec`
 //         (its words at reading speed, 6 to 12 s), then slides left to the
 //         next; dots at the foot say where it is. The hold is their sum.
@@ -62,9 +71,11 @@ export default function ChurchEventsPromo({ promo }) {
     const t = dateTile(e.date);
     return `${e.title}, ${t.month} ${t.day}`;
   }).join('; ')}`;
-  if (promo.layout !== 'list') return <ChurchEventsSlider events={events} today={today} label={label} />;
+  if (promo.layout === 'one') return <ChurchEventsSlider events={events} today={today} label={label} christmas={!!promo.christmas} />;
+  if (promo.layout !== 'list') return <ChurchEventsSpotlight events={events} today={today} label={label} christmas={!!promo.christmas} />;
   return (
-    <div className="promo-slide promo-slide--church-events church-events" role="img" aria-label={label}>
+    <div className={`promo-slide promo-slide--church-events church-events${promo.christmas ? ' church-events--christmas' : ''}`} role="img" aria-label={label}>
+      {promo.christmas && <ChristmasLights />}
       <div className="church-events__stage" aria-hidden="true">
         <div className="church-events__head">
           <M.img className="church-events__logo" src={CHURCH_LOGO} alt="" draggable="false" {...LOGO} />
@@ -102,14 +113,15 @@ const SLIDE = {
 };
 
 /**
- * One event at a time. Each stays up for its own `eventSlideSec`, then the
- * next slides in; the last one stays until the hold ends. While a child's
- * name is on screen the clock stops (the slideshow's does too) and picks up
- * where it left off, so no event slides by under a name.
+ * Which event is up: each for its own `eventSlideSec`, then the next; the
+ * last stays until the hold ends. While a child's name is on screen the clock
+ * stops (the slideshow's does too) and picks up where it left off, so no
+ * event goes by under a name.
  *
- * @param {{ events: Array<import('../../lib/churchEvents.js').ChurchEvent>, today: string, label: string }} props
+ * @param {Array<import('../../lib/churchEvents.js').ChurchEvent>} events
+ * @param {string} today
  */
-export function ChurchEventsSlider({ events, today, label }) {
+function useEventStep(events, today) {
   const { nameUp } = useContext(LobbyLiveContext);
   const [at, setAt] = useState(0);
   // Milliseconds left on the event that is up; reset when a new one comes up.
@@ -125,10 +137,21 @@ export function ChurchEventsSlider({ events, today, label }) {
       left.current = Math.max(0, left.current - (Date.now() - start));
     };
   }, [at, events, today, nameUp]);
-  const e = events[Math.min(at, events.length - 1)];
+  return Math.min(at, events.length - 1);
+}
+
+/**
+ * One event at a time, sliding to the next.
+ *
+ * @param {{ events: Array<import('../../lib/churchEvents.js').ChurchEvent>, today: string, label: string, christmas?: boolean }} props
+ */
+export function ChurchEventsSlider({ events, today, label, christmas = false }) {
+  const at = useEventStep(events, today);
+  const e = events[at];
   const tile = dateTile(e.date);
   return (
-    <div className="promo-slide promo-slide--church-events church-events church-events--one" role="img" aria-label={label}>
+    <div className={`promo-slide promo-slide--church-events church-events church-events--one${christmas ? ' church-events--christmas' : ''}`} role="img" aria-label={label}>
+      {christmas && <ChristmasLights />}
       <div className="church-events__stage" aria-hidden="true">
         <div className="church-events__head church-events__head--small">
           <M.img className="church-events__logo" src={CHURCH_LOGO} alt="" draggable="false" {...LOGO} />
@@ -157,5 +180,137 @@ export function ChurchEventsSlider({ events, today, label }) {
         )}
       </div>
     </div>
+  );
+}
+
+const PANEL = landsAt(0.3, 0.7, { opacity: [0, 1], x: ['8%', '0%'] }, EASE_OUT);
+
+/**
+ * The spotlight (the default layout): the event in the light very large on
+ * the left, every event listed on the right with that one lit. The light
+ * moves down the list on the same clock as the slider (useEventStep).
+ *
+ * @param {{ events: Array<import('../../lib/churchEvents.js').ChurchEvent>, today: string, label: string, christmas?: boolean }} props
+ */
+export function ChurchEventsSpotlight({ events, today, label, christmas = false }) {
+  const at = useEventStep(events, today);
+  const e = events[at];
+  const tile = dateTile(e.date);
+  return (
+    <div className={`promo-slide promo-slide--church-events church-events church-events--spotlight${christmas ? ' church-events--christmas' : ''}`} role="img" aria-label={label}>
+      {christmas && <ChristmasLights />}
+      <div className="church-events__stage" aria-hidden="true">
+        <div className="church-events__spot-head">
+          <M.img className="church-events__logo" src={christmas ? CHURCH_LOGO_WHITE : CHURCH_LOGO} alt="" draggable="false" {...LOGO} />
+          <M.div className="church-events__title" {...HEAD}>Upcoming events</M.div>
+          <M.div className="church-events__rule" {...RULE} />
+        </div>
+        <div className="church-events__spot">
+          <AnimatePresence initial={false}>
+            <M.div key={e.id || `${e.date}-${e.title}`} className="church-events__slide" data-at={at} {...SLIDE}>
+              <div className="church-events__date church-events__date--big">
+                <span className="church-events__month">{tile.month}</span>
+                <span className="church-events__day">{tile.day}</span>
+              </div>
+              <div className="church-events__copy">
+                <div className="church-events__name">{e.title}</div>
+                <div className="church-events__when">{whenLine(e, today)}</div>
+                {e.blurb && <div className="church-events__blurb">{e.blurb}</div>}
+              </div>
+            </M.div>
+          </AnimatePresence>
+        </div>
+        {events.length > 1 && (
+          <div className="church-events__dots church-events__dots--left">
+            {events.map((x, i) => <span key={x.id || i} className={`church-events__dot${i === at ? ' is-on' : ''}`} />)}
+          </div>
+        )}
+        <M.div className="church-events__panel" {...PANEL}>
+          {events.map((x, i) => {
+            const t = dateTile(x.date);
+            return (
+              <div key={x.id || i} className={`church-events__row${i === at ? ' is-on' : ''}`}>
+                <div className="church-events__row-date">
+                  <span className="church-events__month">{t.month}</span>
+                  <span className="church-events__day">{t.day}</span>
+                </div>
+                <div className="church-events__row-copy">
+                  <div className="church-events__row-name">{x.title}</div>
+                  <div className="church-events__row-when">{whenLine(x, today).split(' · ').slice(0, 2).join(' · ')}</div>
+                </div>
+              </div>
+            );
+          })}
+        </M.div>
+        {christmas && <Sprigs />}
+      </div>
+    </div>
+  );
+}
+
+// ── The Christmas dressing: flat, drawn once, seeded by nothing (no random). ──
+
+const BULBS = Object.freeze(['#C7323A', '#E9B949', '#F6EBD3', '#2F7A4A', '#C7323A', '#E9B949', '#F6EBD3']);
+
+/** The swags of the string of lights, on a 1920 x 150 grid. */
+function lightsArt() {
+  const W = 1920, swags = 4, per = W / swags, y0 = 18, sag = 46, n = 7;
+  let wire = '';
+  const bulbs = [];
+  for (let s = 0; s < swags; s += 1) {
+    const x0 = s * per, x1 = x0 + per, cx = x0 + per / 2, cy = y0 + sag * 2;
+    wire += `M${x0},${y0} Q${cx},${cy} ${x1},${y0} `;
+    for (let k = 1; k < n; k += 1) {
+      const t = k / n;
+      const x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * cx + t * t * x1;
+      const y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * cy + t * t * y0;
+      bulbs.push({ x, y, tilt: (k - n / 2) * 6, color: BULBS[(s * n + k) % BULBS.length] });
+    }
+  }
+  return { wire, bulbs };
+}
+const LIGHTS = lightsArt();
+
+/** A string of lights across the top of the screen. */
+function ChristmasLights() {
+  return (
+    <M.svg className="church-events__lights" viewBox="0 0 1920 150" preserveAspectRatio="xMidYMin slice" aria-hidden="true" {...LOGO}>
+      <path d={LIGHTS.wire} />
+      {LIGHTS.bulbs.map((b) => (
+        <g key={`${b.x}`} transform={`translate(${b.x},${b.y}) rotate(${b.tilt})`}>
+          <rect x="-6" y="0" width="12" height="11" rx="2" className="church-events__cap" />
+          <ellipse cx="0" cy="25" rx="11" ry="16" fill={b.color} />
+          <ellipse cx="-4" cy="19" rx="3" ry="5" className="church-events__shine" />
+        </g>
+      ))}
+    </M.svg>
+  );
+}
+
+/** One flat pine sprig with berries. @param {{ x: number, y: number, r: number }} p */
+function Sprig({ x, y, r }) {
+  return (
+    <g transform={`translate(${x},${y}) rotate(${r})`}>
+      <path d="M0,0 L120,0" className="church-events__twig" />
+      {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+        <g key={i}>
+          <path d={`M${10 + i * 16},0 l14,-22 l6,4 z`} className="church-events__needle" />
+          <path d={`M${10 + i * 16},0 l14,22 l6,-4 z`} className="church-events__needle church-events__needle--dark" />
+        </g>
+      ))}
+      <circle cx="18" cy="-6" r="8" className="church-events__berry" />
+      <circle cx="30" cy="4" r="8" className="church-events__berry church-events__berry--light" />
+      <circle cx="22" cy="12" r="7" className="church-events__berry church-events__berry--dark" />
+    </g>
+  );
+}
+
+/** Pine sprigs on the panel's corners, on the stage's 1920 x 1080 grid. */
+function Sprigs() {
+  return (
+    <svg className="church-events__sprigs" viewBox="0 0 1920 1080" aria-hidden="true">
+      <Sprig x={1210} y={300} r={-30} />
+      <Sprig x={1830} y={1040} r={160} />
+    </svg>
   );
 }

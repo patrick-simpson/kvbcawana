@@ -14,7 +14,8 @@ describe('church events', () => {
     const v = await c.view();
     expect(v.rev).toBe(0);
     expect(v.events).toHaveLength(CHURCH_EVENTS_SEED.length);
-    expect(v.layout).toBe('one');
+    expect(v.layout).toBe('spotlight');
+    expect(v.look).toBe('auto');
   });
 
   it('changes the layout alone, keeping the list', async () => {
@@ -23,6 +24,9 @@ describe('church events', () => {
     expect(v?.layout).toBe('list');
     expect(v?.events).toHaveLength(CHURCH_EVENTS_SEED.length);
     expect((await c.save(undefined, 1, null, 'sideways'))?.layout).toBe('list');
+    const w = await c.save(undefined, 2, null, undefined, 'plain');
+    expect(w?.look).toBe('plain');
+    expect(w?.layout).toBe('list');
   });
 
   it('saves a cleaned list, moves the rev on, and refuses a stale save', async () => {

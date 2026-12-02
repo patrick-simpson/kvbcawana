@@ -1,15 +1,24 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import { PanelCard } from './fields.jsx';
-import { getChurchEvents, putChurchEvents, putChurchEventsLayout } from '../../lib/workerClient.js';
+import { getChurchEvents, putChurchEvents, putChurchEventsChoice } from '../../lib/workerClient.js';
 import { localDateStr } from '../../lib/calendarLogic.js';
 import {
-  CHURCH_EVENTS_LIMITS, CHURCH_EVENTS_MAX, addDays, churchEventsLayout, dateTile, isDateKey, upcomingChurchEvents,
+  CHURCH_EVENTS_LIMITS, CHURCH_EVENTS_MAX, addDays, christmasLookOn, churchEventsLayout, churchEventsLook, dateTile, isDateKey,
+  upcomingChurchEvents,
 } from '../../../../shared/churchEvents.js';
 
-/** How the TV shows them (owner 2026-12-02; one at a time is the default). */
+/** How the TV shows them (owner 2026-12-02; the spotlight is the default). */
 export const LAYOUT_CHOICES = [
+  { layout: 'spotlight', label: 'Spotlight', hint: 'One event large on the left, every event listed on the right; the spotlight moves down the list.' },
   { layout: 'one', label: 'One at a time', hint: 'Each event fills the screen on its own, then slides to the next.' },
   { layout: 'list', label: 'All on one screen', hint: 'The next events together, in two columns like the printed sign.' },
+];
+
+/** The look (owner 2026-12-02: Christmas by default in December). */
+export const LOOK_CHOICES = [
+  { look: 'auto', label: 'Automatic', hint: 'Christmas colours and lights through December, the church’s plain look the rest of the year.' },
+  { look: 'plain', label: 'Plain', hint: 'The church’s plain look all year.' },
+  { look: 'christmas', label: 'Christmas', hint: 'Christmas colours and lights now, whatever the month.' },
 ];
 
 // Church events (owner 2026-12-02: "an easy place for new events to be
@@ -50,7 +59,7 @@ export function onTvWords(events, today) {
 export default function ChurchEventsCard() {
   const id = useId();
   const today = localDateStr(new Date());
-  const [data, setData] = useState(/** @type {{ rev: number, events: any[], layout?: string }|null} */ (null));
+  const [data, setData] = useState(/** @type {{ rev: number, events: any[], layout?: string, look?: string }|null} */ (null));
   const [problem, setProblem] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -61,11 +70,11 @@ export default function ChurchEventsCard() {
   }), []);
   useEffect(() => { load(); }, [load]);
 
-  /** @param {any[]|null} events @param {string} done @param {'one'|'list'} [layout] */
-  const save = async (events, done, layout) => {
+  /** @param {any[]|null} events @param {string} done @param {{ layout?: string, look?: string }} [choice] */
+  const save = async (events, done, choice) => {
     if (!data) return false;
     setBusy(true);
-    const a = layout ? await putChurchEventsLayout(layout, data.rev) : await putChurchEvents(events || [], data.rev);
+    const a = choice ? await putChurchEventsChoice(choice, data.rev) : await putChurchEvents(events || [], data.rev);
     setBusy(false);
     if (a.ok) { setData(a.body); setProblem(''); setNote(done); return true; }
     if (a.status === 409 && a.body && Array.isArray(a.body.events)) {
@@ -111,12 +120,31 @@ export default function ChurchEventsCard() {
                   <button
                     key={c.layout} type="button" role="radio" aria-checked={on}
                     className={on ? 'primary' : 'secondary'} disabled={busy} title={c.hint}
-                    onClick={() => { if (!on) save(null, `Every TV now shows them ${c.label.toLowerCase()}.`, /** @type {'one'|'list'} */ (c.layout)); }}
+                    onClick={() => { if (!on) save(null, `Every TV now shows them as “${c.label}”.`, { layout: c.layout }); }}
                   >{c.label}</button>
                 );
               })}
             </div>
             <p className="hint">{LAYOUT_CHOICES.find((c) => c.layout === churchEventsLayout(data.layout))?.hint}</p>
+          </div>
+          <div className="field">
+            <span className="field-label" id={`${id}-look`}>Look</span>
+            <div className="store-night-modes" role="radiogroup" aria-labelledby={`${id}-look`}>
+              {LOOK_CHOICES.map((c) => {
+                const on = churchEventsLook(data.look) === c.look;
+                return (
+                  <button
+                    key={c.look} type="button" role="radio" aria-checked={on}
+                    className={on ? 'primary' : 'secondary'} disabled={busy} title={c.hint}
+                    onClick={() => { if (!on) save(null, `Look set to “${c.label}”.`, { look: c.look }); }}
+                  >{c.label}</button>
+                );
+              })}
+            </div>
+            <p className="hint">
+              {LOOK_CHOICES.find((c) => c.look === churchEventsLook(data.look))?.hint}
+              {' '}{christmasLookOn(data.look, today) ? 'Today: Christmas.' : 'Today: plain.'}
+            </p>
           </div>
           {events.length > 0 && (
             <ul className="church-events-list">

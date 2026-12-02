@@ -91,9 +91,9 @@ export function snowPhoneAsksWeather(config, todayStr) {
  * This season's event promos as ONE slot however many are live today, or null.
  * @param {any} events
  * @param {string} todayStr
- * @param {{ specialDates: any, enabled: boolean, snowForecast: any, churchEvents?: Array<any>|null, churchLayout?: string }} o
+ * @param {{ specialDates: any, enabled: boolean, snowForecast: any, churchEvents?: Array<any>|null, churchLayout?: string, churchLook?: string }} o
  */
-export function promoSlotFor(events, todayStr, { specialDates, enabled, snowForecast, churchEvents = null, churchLayout = undefined }) {
+export function promoSlotFor(events, todayStr, { specialDates, enabled, snowForecast, churchEvents = null, churchLayout = undefined, churchLook = undefined }) {
   return buildPromoSlot(events, todayStr, {
     specialDates,
     enabled,
@@ -101,6 +101,7 @@ export function promoSlotFor(events, todayStr, { specialDates, enabled, snowFore
     snowForecast,
     churchEvents,
     churchLayout,
+    churchLook,
   });
 }
 

@@ -1,17 +1,43 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import ChurchEventsPromo from './ChurchEventsPromo.jsx';
 import { LobbyLiveContext } from '../../lib/lobbyLive.jsx';
 import PromoSlide from '../PromoSlide.jsx';
 import { previewPromo } from '../../lib/promos.js';
 import { eventSlideSec } from '../../lib/churchEvents.js';
 
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('ChurchEventsPromo', () => {
-  it('one at a time is the default, and steps through every event', () => {
+  it('the spotlight is the default: one event large, all listed, the light moving down the list', () => {
     vi.useFakeTimers();
     const promo = previewPromo('churchEvents', [], '2026-12-02');
+    expect(promo?.layout).toBe('spotlight');
+    expect(promo?.christmas).toBe(true);
+    const { container } = render(<PromoSlide promo={promo} />);
+    expect(container.querySelector('.church-events--spotlight.church-events--christmas')).not.toBeNull();
+    expect(container.querySelectorAll('.church-events__row')).toHaveLength(6);
+    expect(container.querySelector('.church-events__lights')).not.toBeNull();
+    const lit = () => [...container.querySelectorAll('.church-events__row')].findIndex((n) => n.classList.contains('is-on'));
+    const big = () => [...container.querySelectorAll('.church-events__slide')].map((n) => n.querySelector('.church-events__name')?.textContent);
+    expect(lit()).toBe(0);
+    expect(big()).toContain('Children’s Performance');
+    act(() => { vi.advanceTimersByTime(eventSlideSec(promo.events[0], '2026-12-02') * 1000); });
+    expect(lit()).toBe(1);
+    expect(big()).toContain('Christmas Caroling');
+  });
+
+  it('the plain look outside December: no lights', () => {
+    const promo = previewPromo('churchEvents', [], '2027-01-20', null, null, 'spotlight');
+    expect(promo?.christmas).toBe(false);
+    const { container } = render(<PromoSlide promo={promo} />);
+    expect(container.querySelector('.church-events--christmas')).toBeNull();
+    expect(container.querySelector('.church-events__lights')).toBeNull();
+  });
+
+  it('one at a time steps through every event', () => {
+    vi.useFakeTimers();
+    const promo = previewPromo('churchEvents', [], '2026-12-02', null, null, 'one');
     expect(promo?.layout).toBe('one');
     const { container } = render(<PromoSlide promo={promo} />);
     const titles = () => [...container.querySelectorAll('.church-events__slide')].map((n) => n.querySelector('.church-events__name')?.textContent);
@@ -25,7 +51,7 @@ describe('ChurchEventsPromo', () => {
 
   it('the slider waits while a name is on screen, then carries on where it left off', () => {
     vi.useFakeTimers();
-    const promo = previewPromo('churchEvents', [], '2026-12-02');
+    const promo = previewPromo('churchEvents', [], '2026-12-02', null, null, 'one');
     const first = eventSlideSec(promo.events[0], '2026-12-02') * 1000;
     const live = (nameUp) => ({ weather: null, checkedIn: null, nameUp });
     const { container, rerender } = render(<LobbyLiveContext.Provider value={live(false)}><PromoSlide promo={promo} /></LobbyLiveContext.Provider>);

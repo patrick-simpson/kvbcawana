@@ -33,17 +33,46 @@ export const CHURCH_EVENTS_LIMITS = Object.freeze({
 export const CHURCH_EVENTS_MAX = 6;
 
 /**
- * How the TV shows them (owner 2026-12-02: "an option in settings where it
- * shows one event at a time in a slider. By default, it should be one event
- * at a time"): `one` = one event at a time, sliding to the next; `list` =
- * all of them on one screen.
+ * How the TV shows them. `spotlight` (the DEFAULT, owner 2026-12-02: "could
+ * the default be some hybrid of them all showing up and one of them being
+ * highlighted very large", then "I like A"): one event very large on the
+ * left, every event listed on the right with that one lit, the spotlight
+ * moving down the list; `one` = one event at a time, sliding to the next;
+ * `list` = all of them on one screen.
  */
-export const CHURCH_EVENTS_LAYOUTS = Object.freeze(['one', 'list']);
-export const CHURCH_EVENTS_LAYOUT = 'one';
+export const CHURCH_EVENTS_LAYOUTS = Object.freeze(['spotlight', 'one', 'list']);
+export const CHURCH_EVENTS_LAYOUT = 'spotlight';
 
-/** A known layout, else the default. @param {unknown} v @returns {'one'|'list'} */
+/** @typedef {'spotlight'|'one'|'list'} ChurchEventsLayout */
+
+/** A known layout, else the default. @param {unknown} v @returns {ChurchEventsLayout} */
 export function churchEventsLayout(v) {
-  return v === 'list' ? 'list' : CHURCH_EVENTS_LAYOUT;
+  return typeof v === 'string' && CHURCH_EVENTS_LAYOUTS.includes(v) ? /** @type {ChurchEventsLayout} */ (v) : CHURCH_EVENTS_LAYOUT;
+}
+
+/**
+ * How it looks (owner 2026-12-02: "The only thing that needs to be Christmas
+ * themed is the upcoming events", "Christmas should be the default starting
+ * in December"): `auto` (the DEFAULT) = Christmas through December, the
+ * church's plain look the rest of the year; `plain`; `christmas`.
+ */
+export const CHURCH_EVENTS_LOOKS = Object.freeze(['auto', 'plain', 'christmas']);
+export const CHURCH_EVENTS_LOOK = 'auto';
+
+/** A known look, else the default. @param {unknown} v @returns {'auto'|'plain'|'christmas'} */
+export function churchEventsLook(v) {
+  return v === 'plain' || v === 'christmas' ? v : CHURCH_EVENTS_LOOK;
+}
+
+/**
+ * Is the Christmas look on today? Automatic = every day of December.
+ * @param {unknown} look @param {string} todayStr local 'YYYY-MM-DD'
+ */
+export function christmasLookOn(look, todayStr) {
+  const l = churchEventsLook(look);
+  if (l === 'christmas') return true;
+  if (l === 'plain') return false;
+  return /^\d{4}-12-\d{2}$/.test(String(todayStr ?? ''));
 }
 
 /** A saved event more than this many days past is dropped on the next save. */
@@ -206,14 +235,15 @@ export function eventSlideSec(e, todayStr) {
  * How long the screen holds: long enough to read it (owner 2026-12-02: "long
  * enough so that the events on it can be read"), counted from the words on it.
  * All on one screen: 6 s plus the words at 2.5 a second, 15 to 60 s. One at
- * a time: every event's own `eventSlideSec`, added up.
+ * a time and the spotlight: every event's own `eventSlideSec`, added up (the
+ * spotlight lights each one in turn for that long).
  *
  * @param {ChurchEvent[]} events the events on the screen
  * @param {string} todayStr
- * @param {'one'|'list'} [layout]
+ * @param {ChurchEventsLayout} [layout]
  */
 export function churchEventsHoldSec(events, todayStr, layout = 'list') {
-  if (layout === 'one') return events.reduce((n, e) => n + eventSlideSec(e, todayStr), 0);
+  if (layout === 'one' || layout === 'spotlight') return events.reduce((n, e) => n + eventSlideSec(e, todayStr), 0);
   const words = events.reduce((n, e) => n + wordsOf(e, todayStr), 0);
   const sec = READ_BASE_SEC + words / READ_WORDS_PER_SEC;
   return Math.round(Math.min(READ_MAX_SEC, Math.max(READ_MIN_SEC, sec)));
