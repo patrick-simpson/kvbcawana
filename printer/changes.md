@@ -1,4 +1,13 @@
-﻿## [12.3.0] - 2026-12-02
+﻿## [12.3.1] - 2026-12-02
+**Updates install even with Cast on.** Quitting the app, or an update installing, no longer brings up "Turn Cast off?" on the Cast control window. That box held the whole app (labels included, on a computer that also prints) until someone answered it, and "Keep Cast on" cancelled the update. Cast stays the chosen screen after the restart.
+
+**PowerPoint files that link to other computers are never opened here.** Before this computer's PowerPoint opens a file (a phone's upload, a PowerPoint chosen in the Cast control window, or Import a PowerPoint), the file is checked for pictures or parts linked to another computer or a web address. Such a file is made into slides in the cloud instead (sandboxed, with no network), or Import says to break the links and save it again. Opening one could have made Windows hand this computer's sign-in to whoever made the file. Web links on slides are fine.
+
+**PowerPoint runs end cleanly.** A finished PowerPoint export is no longer sometimes counted as failed, and a PowerPoint that hangs while starting is stopped after 90 seconds instead of staying open in the background.
+
+**Why:** the weekly code review of 2026-12-02 (IP-20261202-02, -03, -14); the owner said to fix them all.
+
+## [12.3.0] - 2026-12-02
 **Clicker mode.** In the Cast control window, More → Clicker mode (or the hint under Next) lets the church's clicker move the slides on even when another window is in front: Page Down and Page Up go forward and back, B or "." makes the TV dark. The control window shows a calm "Clicker mode is on" screen; press Esc or click to stop. While it is on, typing "b" or "." in other programs does nothing, and the keys are always given back when it stops, Cast turns off or the app closes.
 
 **For visiting presenters** (on cast.kvbchurch.org, already live): Invite a presenter (More → Invite a presenter) makes a link a visitor uses at home to send their slides and videos ahead and rehearse them; on the night they are waiting in the plan under the presenter's name. Their phone or laptop also gets a private "My time" timer, a presenter view on a laptop (this slide, the next, big notes, the timer), and a short report after a PowerPoint is chosen (videos inside that won't play, animations, hidden slides, swapped fonts).
