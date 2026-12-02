@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../cast/desk/slides/logic.js';
+import { createSlidesApi } from '../cast/desk/slides/api.js';
 
 /* ── A tiny stand-in for DOM nodes (what readEditable / locateOffset read) ── */
 function el(name, style = {}, ...kids) {
@@ -337,4 +338,14 @@ test('12.1: a thumbnail\'s note of its motion and sound; the next build order; a
   assert.equal(L.grownHeight({ h: 200 }, 333.2), 334);
   assert.equal(L.pastTheSlide({ y: 900, h: 180 }), false);
   assert.equal(L.pastTheSlide({ y: 900, h: 181 }), true);
+});
+
+test('api.call: keepalive goes to fetch only when asked (the last try as the window closes)', async () => {
+  const seen = [];
+  const api = createSlidesApi({ base: '/api', headers: () => ({ Authorization: 'Bearer x' }), fetchFn: async (url, init) => { seen.push(init); return new Response('{}', { status: 200 }); } });
+  await api.call('/v1/cast/desk/slides/d1', { method: 'PUT', body: { baseRev: 1 }, keepalive: true });
+  await api.call('/v1/cast/desk/slides/d1', { method: 'PUT', body: { baseRev: 1 } });
+  assert.equal(seen[0].keepalive, true);
+  assert.equal('keepalive' in seen[1], false);
+  assert.equal(seen[0].body, '{"baseRev":1}');
 });

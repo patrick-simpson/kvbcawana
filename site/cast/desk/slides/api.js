@@ -24,9 +24,10 @@ export function createSlidesApi(conn) {
 
   /**
    * One request: JSON in and out (or bytes in). Never throws: `{ ok, status, body }`, status 0
-   * when the network failed or it took too long.
+   * when the network failed or it took too long. `keepalive` lets the request outlive the page
+   * (the last try as the window closes; the browser caps such a body at 64 KiB).
    */
-  async function call(path, { method = 'GET', body, timeoutMs = 20000, signal } = {}) {
+  async function call(path, { method = 'GET', body, timeoutMs = 20000, signal, keepalive = false } = {}) {
     const headers = { ...conn.headers() };
     const bytes = body instanceof Uint8Array || body instanceof Blob;
     if (body !== undefined) headers['Content-Type'] = bytes ? 'application/octet-stream' : 'application/json';
@@ -34,7 +35,7 @@ export function createSlidesApi(conn) {
     try {
       const timer = AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined;
       res = await fetchFn(conn.base + path, {
-        method, headers, cache: 'no-store',
+        method, headers, cache: 'no-store', ...(keepalive ? { keepalive: true } : {}),
         body: body === undefined ? undefined : (bytes ? body : JSON.stringify(body)),
         signal: signal && timer && AbortSignal.any ? AbortSignal.any([signal, timer]) : (signal || timer),
       });

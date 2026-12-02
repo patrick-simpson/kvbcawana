@@ -1870,7 +1870,7 @@ export function openEditor(o) {
     if (JSON.stringify(plain()) === sentD) return;
     try {
       const b = JSON.stringify({ baseRev: rev, deck });
-      if (b.length < 60000) api.call(`/v1/cast/desk/slides/${deck.id}`, { method: 'PUT', body: { baseRev: rev, deck } });
+      if (b.length < 60000) api.call(`/v1/cast/desk/slides/${deck.id}`, { method: 'PUT', body: { baseRev: rev, deck }, keepalive: true });
     } catch { /* gone */ }
   }
   addEventListener('pagehide', onHide);
