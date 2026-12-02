@@ -218,13 +218,13 @@ function remotePick(data) {
 }
 
 /* One press: null when it was done, else the reason it was skipped. */
-function runRemoteCommand(action, data) {
+function runRemoteCommand(action, data, pressId = null) {
   if (CONFIGURE_MODE) return 'configure';
   // Every press, a pick too, waits for a person at the screen first.
   const blocked = remoteBlockedBy();
   if (blocked) return blocked;
   // Scripture over the screen (33-scripture.js): Back / Next step its pages while it is up.
-  if (action === 'scripture') return showScripture(data);
+  if (action === 'scripture') return showScripture(data, pressId);
   if (action === 'scripture-end') return takeDownScripture();
   if (scriptureUp() && (action === 'slide-next' || action === 'slide-prev')) return stepScripture(action === 'slide-next' ? 1 : -1);
   switch (action) {
@@ -321,14 +321,15 @@ function remoteChanged() {
 function remoteCommand(cmd) {
   if (!cmd || typeof cmd !== 'object' || !REMOTE_COMMANDS.includes(cmd.action)) return false;
   let reason;
+  const id = typeof cmd.id === 'string' ? cmd.id.slice(0, 40) : null;
   try {
-    reason = runRemoteCommand(cmd.action, cmd.data);
+    reason = runRemoteCommand(cmd.action, cmd.data, id);
   } catch (err) {
     console.warn('Journey: a phone remote press failed —', err);
     reason = 'unknown';
   }
   remoteLast = {
-    id: typeof cmd.id === 'string' ? cmd.id.slice(0, 40) : null,
+    id,
     action: cmd.action,
     ok: reason === null,
     reason: reason === null ? null : reason,

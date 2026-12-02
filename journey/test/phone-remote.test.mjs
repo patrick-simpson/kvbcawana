@@ -741,3 +741,28 @@ test('Scripture: over the screen until taken down; a playing video pauses and pl
     k.close();
   }
 });
+
+test('Scripture: a failed lookup is reported under THIS press\'s id, never the press before', async () => {
+  const k = bootKiosk(ROUTES, ANSWERED, KIOSK_PC, (window) => {
+    pinClock(window, NOON);
+    mediaSetup(window);
+    window.journeyScriptureLookup = { look: async () => ({ ok: false, error: 'no' }) };
+  });
+  await ticks(10);
+  const press = (action, data, id) => k.window.journeyRemote.command({ action, data, id });
+  const now = () => JSON.parse(JSON.stringify(sanitizeJourneyNow(k.window.journeyRemote.now())));
+  try {
+    k.window.setView('journey');
+    await ticks();
+    press('slide-next', undefined, 'before1');
+    assert.equal(now().last.id, 'before1');
+    assert.equal(press('scripture', { ref: 'Hezekiah 1:1', version: 'KJV' }, 'look2'), true);
+    await ticks(6);
+    assert.equal(now().last.reason, 'scripture-missing');
+    assert.equal(now().last.id, 'look2', 'tied to the Scripture press');
+    assert.equal(now().last.action, 'scripture');
+  } finally {
+    await sleep(30);
+    k.close();
+  }
+});

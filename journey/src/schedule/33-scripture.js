@@ -108,12 +108,13 @@ function fitScripture(el) {
 
 /* `scripture {ref, version}`: looked up, then up over everything. A failure is
    reported on the press (the phone words it); the screen is left as it was. */
-function showScripture(data) {
+function showScripture(data, pressId = null) {
   const ref = data && typeof data.ref === 'string' ? data.ref : '';
   const version = data && (data.version === 'ESV' || data.version === 'KJV') ? data.version : 'KJV';
   if (!ref) return 'scripture-missing';
+  // The failure is reported under THIS press's id (remoteCommand passes it; remoteLast still
+  // names the press before at this point).
   const ask = ++scriptureState.asked;
-  const pressId = remoteLast && remoteLast.id;
   scriptureLookup().then((lookup) => lookup.look(ref, version)).then((found) => {
     if (ask !== scriptureState.asked) return; // a newer one was asked for
     if (!found || !found.ok || !Array.isArray(found.pages) || !found.pages.length) {
