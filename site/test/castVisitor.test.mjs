@@ -17,7 +17,10 @@ import { fileURLToPath } from 'node:url';
 import * as R from '../../shared/classroomRemote.js';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { BIG_PPTX_BYTES, checkPptx, checkWords, cloudHasFont, slidesWords } from '../cast/pptxcheck.js';
-import { PRESENTER_VIEW_MIN_PX, TALK_KEY, TALK_PICKS, presenterKey, talkFrom, talkMinutes, talkView, talkWarnMs } from '../cast/logic.js';
+import {
+  PRESENTER_VIEW_MIN_PX, TALK_KEY, TALK_PICKS, presenterKey, talkFrom, talkMinutes, talkView, talkWarnMs,
+  INVITE_KEY, dateWords, inviteFromHash, inviteHeadWords, inviteLink, inviteMail, inviteRowWords, inviteSaved, invitesSpaceWords, mbWords, nextSunday, rehearsalSteps,
+} from '../cast/logic.js';
 
 const SITE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = path.resolve(SITE, '..');
@@ -240,7 +243,7 @@ test('the check is local: no request, no package, nothing extra uploaded; .pptx 
   assert.match(controls, /startCheck\(choice\.kind === 'pptx' \? file : null\);/);
   assert.match(controls, /\/\\\.pptx\$\/i\.test\(file\.name \|\| ''\)/);
   for (const html of [page, read('cast', 'desk', 'index.html')]) assert.match(html, /<div class="check" id="pdf-check" role="status" hidden>/);
-  assert.match(read('build.mjs'), /'present\.js', 'pptxcheck\.js'\]\) cpSync/);
+  assert.match(read('build.mjs'), /'present\.js', 'pptxcheck\.js'[,\]]/);
 });
 
 /* ── In the browser: the presenter's page against a stand-in Worker ── */
@@ -691,4 +694,312 @@ test('clicker mode is not offered without the app\'s bridge (an older KVBC Awana
   assert.equal(await pg.isHidden('#clicker-hint'), true);
   await pg.click('#btn-more');
   assert.equal(await pg.isHidden('#more-clicker'), true);
+});
+
+/* ── E. Invite a presenter (and rehearse) ── */
+
+const TOKEN = `i${'k7'.repeat(16)}`;
+
+test('invites: the link, the email (the helper\'s own mail app), the dates and words', () => {
+  assert.equal(inviteLink(TOKEN), `https://cast.kvbchurch.org/#invite=${TOKEN}`);
+  assert.equal(inviteFromHash(`#invite=${TOKEN}`), TOKEN);
+  assert.equal(inviteFromHash('#invite=short'), '');
+  assert.equal(inviteFromHash(`#code=123456&invite=${TOKEN}`), TOKEN);
+  assert.equal(nextSunday('2026-12-02'), '2026-12-06');
+  assert.equal(nextSunday('2026-12-06'), '2026-12-06', 'a Sunday is its own');
+  assert.equal(dateWords('2026-12-06'), 'Sunday, December 6');
+  const mail = inviteMail({ name: 'Mark Jones', date: '2026-12-06', link: inviteLink(TOKEN) });
+  assert.match(mail, /^mailto:\?subject=/);
+  assert.match(decodeURIComponent(mail), /Hi Mark,[\s\S]*Sunday, December 6[\s\S]*#invite=/);
+  assert.deepEqual(inviteRowWords({ name: 'Mark Jones', date: '2026-12-06', items: 3, files: 2, bytes: 34 * 1048576 }, '2026-12-02'), { title: 'Mark Jones', sub: 'Sunday, December 6 · 3 things sent · 34 MB' });
+  assert.equal(inviteRowWords({ name: 'Ruth', date: '2026-12-02', items: 0, files: 0, bytes: 0 }, '2026-12-02').sub, 'Tonight · Nothing sent yet');
+  assert.equal(invitesSpaceWords({ bytes: 34 * 1048576, max: 500 * 1048576, invites: [{}, {}], liveMax: 5 }), '34 MB of 500 MB used by invites · 2 of 5 open');
+  assert.equal(mbWords(800 * 1024), '800 KB');
+  assert.deepEqual(inviteHeadWords({ name: 'Mark Jones', date: '2026-12-06', today: '2026-12-02' }).title, 'Get ready for Sunday, Mark');
+  assert.match(inviteHeadWords({ name: 'Mark Jones', date: '2026-12-06', today: '2026-12-06' }).title, /today, Mark/);
+  // This device's copy: the token and the keys to their own notes, nothing else.
+  assert.equal(INVITE_KEY, 'awanaCastInvite.v1');
+  assert.deepEqual(inviteSaved(JSON.stringify({ token: TOKEN, notes: { fslides00000000001: 'k'.repeat(43), bad: 'x' }, name: 'kept?' })), { token: TOKEN, notes: { fslides00000000001: 'k'.repeat(43) } });
+  assert.equal(inviteSaved('{"token":"nope"}'), null);
+  // The rehearsal's steps: every slide of a PDF, then each other thing.
+  const items = [{ id: 'b1', kind: 'pdf', file: 'f1' }, { id: 'b2', kind: 'clip', file: 'f2' }, { id: 'b3', kind: 'video' }];
+  assert.deepEqual(rehearsalSteps(items, { f1: 3 }), [{ item: 0, page: 1 }, { item: 0, page: 2 }, { item: 0, page: 3 }, { item: 1, page: 1 }, { item: 2, page: 1 }]);
+  assert.equal(rehearsalSteps(items, {}).length, 3, 'a PDF not read yet is one step');
+});
+
+test('invites on the pages: localStorage holds only the invite; the rehearsal is local; the desk makes and cancels', () => {
+  const inviteJs = read('cast', 'invite.js');
+  assert.match(inviteJs, /localStorage\.setItem\(INVITE_KEY, JSON\.stringify\(v\)\)/);
+  assert.doesNotMatch(appJs + read('cast', 'controls.js') + presentJs, /localStorage\./, 'nothing else on the presenter page uses localStorage');
+  assert.match(inviteJs, /history\.replaceState\(null, '', location\.pathname \+ location\.search\)/);
+  assert.doesNotMatch(inviteJs, /console\./);
+  // The rehearsal reads only the invite's own files: it never presses, never sends to the TV.
+  const rehearsal = inviteJs.slice(inviteJs.indexOf('/* ── The rehearsal'), inviteJs.indexOf('/* ── On the night'));
+  assert.doesNotMatch(rehearsal, /\/v1\/cast\/(press|plan|pointer)/);
+  assert.match(rehearsal, /\/v1\/cast\/invite\/files\//);
+  const desk = read('cast', 'desk', 'desk.js');
+  assert.match(desk, /ui\.request\('\/v1\/cast\/invites', \{ method: 'POST', body: \{ name, date \} \}\)/);
+  assert.match(desk, /\$\('inv-mail'\)\.href = inviteMail\(/);
+  assert.match(read('build.mjs'), /'pptxcheck\.js', 'invite\.js'\]\) cpSync/);
+});
+
+/** A stand-in Worker for an invite holder (and, on the night, the presenter's routes). */
+function inviteStandIn(o = {}) {
+  const w = {
+    invite: { name: 'Mark Jones', date: o.date || '2026-12-06', expiresAt: Date.now() + 5 * 86400000, today: o.today || '2026-12-02', section: 'bsecinvite01', items: o.items || [], bytes: 0 },
+    requests: [], key: '', ended: o.ended || '', stage: R.sanitizeStage(null), presses: [], starts: [],
+  };
+  const json = (route, status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+  let n = 0;
+  const view = () => ({ ok: true, invite: w.invite, limits: { files: 6, items: 10, bytes: 250 * 1048576 } });
+  w.handle = async (route) => {
+    const req = route.request();
+    const p = new URL(req.url()).pathname.replace(/^\/api/, '');
+    const m = req.method();
+    const h = req.headers();
+    w.requests.push(`${m} ${p}${h['x-cast-invite'] === TOKEN ? ' [invite]' : ''}${h['x-cast-token'] ? ' [token]' : ''}`);
+    if (p.startsWith('/v1/cast/invite') && w.ended) return json(route, 401, { ok: false, reason: w.ended, error: w.ended === 'revoked' ? 'This invite was cancelled by the church. If you still plan to present, ask them for a new link.' : 'This invite link has ended or is not complete. Ask the church for a new one.' });
+    if (p.startsWith('/v1/cast/invite') && h['x-cast-invite'] !== TOKEN) return json(route, 401, { ok: false, reason: 'invite' });
+    if (m === 'GET' && p === '/v1/cast/invite') return json(route, 200, view());
+    if (m === 'POST' && p === '/v1/cast/invite/files') { n += 1; w.upload = req.postDataJSON(); return json(route, 200, { ok: true, id: `finvite${String(n).padStart(10, '0')}`, parts: 1, partBytes: 1 << 24 }); }
+    if (m === 'PUT' && /^\/v1\/cast\/invite\/files\/f[a-z0-9]+\/\d+$/.test(p)) return json(route, 200, { ok: true });
+    const done = /^\/v1\/cast\/invite\/files\/(f[a-z0-9]+)\/done$/.exec(p);
+    if (m === 'POST' && done) {
+      const kind = /^image/.test(w.upload.type) ? 'image' : /^video/.test(w.upload.type) ? 'clip' : 'pdf';
+      w.invite.items.push({ id: `bitem${String(w.invite.items.length + 1).padStart(6, '0')}`, kind, title: w.upload.name.replace(/\.[a-z0-9]+$/i, ''), file: done[1], type: w.upload.type, bytes: w.upload.bytes });
+      w.invite.bytes += w.upload.bytes;
+      return json(route, 200, view());
+    }
+    if (m === 'POST' && p === '/v1/cast/invite/items') {
+      const item = req.postDataJSON().item;
+      w.invite.items.push({ id: `bitem${String(w.invite.items.length + 1).padStart(6, '0')}`, kind: item.kind, title: item.title, youtube: item.youtube, bytes: 0 });
+      return json(route, 200, view());
+    }
+    const del = /^\/v1\/cast\/invite\/items\/(b[a-z0-9]+)$/.exec(p);
+    if (m === 'DELETE' && del) { w.invite.items = w.invite.items.filter((x) => x.id !== del[1]); return json(route, 200, view()); }
+    if (m === 'POST' && p === '/v1/cast/invite/convert') return json(route, 200, { ok: true, id: 'cinvite000000001x', parts: 1, partBytes: 1 << 24 });
+    if (m === 'PUT' && /^\/v1\/cast\/invite\/convert\/c[a-z0-9]+\/\d+$/.test(p)) return json(route, 200, { ok: true });
+    if (m === 'POST' && /^\/v1\/cast\/invite\/convert\/c[a-z0-9]+\/start$/.test(p)) { w.key = req.postDataJSON().key; return json(route, 200, { ok: true, status: 'converting', where: 'cloud' }); }
+    if (m === 'GET' && /^\/v1\/cast\/invite\/convert\/c[a-z0-9]+$/.test(p)) {
+      if (!w.invite.items.some((x) => x.file === SLIDES_FILE)) { w.invite.items.unshift({ id: 'bitem000000', kind: 'pdf', title: 'Mission trip to Peru', file: SLIDES_FILE, type: 'application/pdf', bytes: 812345 }); w.invite.bytes += 812345; }
+      return json(route, 200, { ok: true, status: 'done', notes: true, file: { id: SLIDES_FILE, kind: 'pdf', type: 'application/pdf', bytes: 812345 } });
+    }
+    const file = /^\/v1\/cast\/(?:invite\/)?files\/(f[a-z0-9]+)(\/notes)?$/.exec(p);
+    if (m === 'GET' && file && file[2]) {
+      if (!w.key) return json(route, 404, { ok: false });
+      const k = await crypto.subtle.importKey('raw', Buffer.from(w.key, 'base64url'), 'AES-GCM', false, ['encrypt']);
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, new TextEncoder().encode(JSON.stringify({ v: 1, notes: TALK_NOTES }))));
+      return route.fulfill({ status: 200, contentType: 'application/octet-stream', body: Buffer.concat([Buffer.from(iv), Buffer.from(ct)]) });
+    }
+    if (m === 'GET' && file) {
+      const it = w.invite.items.find((x) => x.file === file[1]);
+      if (it && it.kind === 'image') return route.fulfill({ status: 200, contentType: 'image/png', body: readFileSync(path.join(CAST, 'church', 'kvbc-logo.png')) });
+      return route.fulfill({ status: 200, contentType: 'application/pdf', body: Buffer.from('%PDF-1.4\n%%EOF\n') });
+    }
+    // On the night: the presenter's routes.
+    if (m === 'GET' && p === '/v1/cast/state') return json(route, 200, { rev: 1, stage: w.stage, now: w.stage.show ? { view: 'pdf', button: w.stage.show.button.id, page: 1, pages: 6 } : null, screenOnline: true, serverNow: Date.now(), plan: R.sanitizePlan(null) });
+    if (m === 'POST' && p === '/v1/cast/invite/start') {
+      w.starts.push([h['x-cast-invite'] === TOKEN, Boolean(h['x-cast-token'])]);
+      w.stage = R.sanitizeStage({ rev: 2, show: { button: { ...pdfItem(), title: 'Mission trip to Peru' }, at: Date.now(), page: 1 } });
+      return json(route, 200, { ok: true, screenOnline: true });
+    }
+    if (m === 'POST' && p === '/v1/cast/press') { w.presses.push(req.postDataJSON()); return json(route, 200, { ok: true }); }
+    return json(route, 404, { ok: false, error: `stand-in: no ${m} ${p}` });
+  };
+  return w;
+}
+
+/** The presenter's page opened from the invite link (or with it on this device, `joined` = the night). */
+async function openInvite(t, o = {}, viewport = { width: 390, height: 844 }) {
+  const pg = await browser.newPage({ viewport, deviceScaleFactor: viewport.width < 600 ? 2 : 1, reducedMotion: 'reduce' });
+  const errors = [];
+  pg.on('pageerror', (e) => errors.push(String(e)));
+  pg.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_|i\.ytimg|cdnjs/.test(m.text())) errors.push(m.text()); });
+  const w = inviteStandIn(o);
+  await pg.route(`${origin}/api/**`, w.handle);
+  await pg.route('https://**', (r) => r.fulfill({ status: 404, body: '' }));
+  await pg.addInitScript(fakePdfLib);
+  await pg.addInitScript(({ base, joined, saved, talk }) => {
+    window.castBase = base;
+    window.castTuning = { pollMs: 300 };
+    if (joined) sessionStorage.setItem('awanaCastToken.v1', `t${'a'.repeat(30)}`);
+    if (saved && !localStorage.getItem('awanaCastInvite.v1')) localStorage.setItem('awanaCastInvite.v1', JSON.stringify(saved));
+    if (talk && !sessionStorage.getItem('awanaCastTalk.v1')) sessionStorage.setItem('awanaCastTalk.v1', JSON.stringify(talk));
+  }, { base: `${origin}/api`, joined: Boolean(o.joined), saved: o.saved || null, talk: o.talk || null });
+  await pg.goto(`${origin}/${o.saved ? '' : `#invite=${TOKEN}`}`);
+  t.after(async () => {
+    await pg.close();
+    assert.deepEqual(errors, [], 'the page logged no errors');
+  });
+  return { page: pg, w };
+}
+
+test('the invite page: the link is kept on this device and leaves the address; send slides (checked), a video, photos and a YouTube link; remove', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const { page: pg, w } = await openInvite(t);
+  await pg.waitForSelector('#invite:not([hidden])');
+  await pg.waitForFunction(() => document.getElementById('iv-title').textContent === 'Get ready for Sunday, Mark');
+  assert.equal(await pg.evaluate(() => location.hash), '', 'the token left the address bar');
+  assert.equal(JSON.parse(await pg.evaluate(() => localStorage.getItem('awanaCastInvite.v1'))).token, TOKEN);
+  assert.equal(await pg.textContent('#iv-when'), 'Sunday, December 6');
+  assert.equal(await pg.isDisabled('#iv-rehearse'), true, 'nothing to rehearse yet');
+  await shot(pg, 'E3-invite-page-empty-390.png', { fullPage: true });
+  // The PowerPoint: made into slides, its report shown.
+  await pg.setInputFiles('#iv-slides-input', { name: 'Mission trip to Peru.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: Buffer.from(TALK_PPTX()) });
+  await pg.waitForSelector('#iv-check:not([hidden])', { timeout: 15000 });
+  assert.equal(await pg.textContent('#iv-check-head'), '6 slides ready');
+  assert.ok(JSON.parse(await pg.evaluate(() => localStorage.getItem('awanaCastInvite.v1'))).notes[SLIDES_FILE], 'the key to their own notes, on this device');
+  // A photo and a YouTube link.
+  await pg.setInputFiles('#iv-pic-input', { name: 'The village school.png', mimeType: 'image/png', buffer: readFileSync(path.join(CAST, 'church', 'kvbc-logo.png')) });
+  await pg.waitForFunction(() => document.querySelectorAll('#iv-list li').length === 2);
+  await pg.fill('#iv-yt-link', 'https://youtu.be/dQw4w9WgXcQ');
+  await pg.click('#iv-yt-form button[type="submit"]');
+  await pg.waitForFunction(() => document.querySelectorAll('#iv-list li').length === 3);
+  assert.deepEqual(await pg.locator('#iv-list li b').allInnerTexts(), ['Mission trip to Peru', 'The village school', 'YouTube video']);
+  assert.equal(await pg.isDisabled('#iv-rehearse'), false);
+  await shot(pg, 'E4-invite-page-sent-390.png', { fullPage: true });
+  await pg.setViewportSize({ width: 1366, height: 768 });
+  await shot(pg, 'E5-invite-page-sent-1366.png', { fullPage: true });
+  // Remove asks a second tap.
+  const rm = pg.locator('#iv-list li', { hasText: 'YouTube video' }).locator('button');
+  await rm.click();
+  assert.equal(w.invite.items.length, 3);
+  await rm.click();
+  await pg.waitForFunction(() => document.querySelectorAll('#iv-list li').length === 2);
+  // Every call carried the invite, never a presenter token; nothing went to the TV.
+  assert.ok(w.requests.every((r) => r.includes('[invite]') && !r.includes('[token]')), w.requests.join('\n'));
+  assert.equal(w.presses.length, 0);
+});
+
+test('the rehearsal: the slides as the TV draws them, the next one, notes, My time, arrow keys into the next thing; nothing on the TV', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const items = [
+    { id: 'bitem000000', kind: 'pdf', title: 'Mission trip to Peru', file: SLIDES_FILE, type: 'application/pdf', bytes: 812345 },
+    { id: 'bitem000001', kind: 'image', title: 'The village school', file: 'fvillage000000001', type: 'image/png', bytes: 40000 },
+  ];
+  const { page: pg, w } = await openInvite(t, { items, saved: { token: TOKEN, notes: { [SLIDES_FILE]: Buffer.from(new Uint8Array(32).fill(9)).toString('base64url') } }, talk: { min: 15, startedAt: 0 } }, { width: 1366, height: 768 });
+  w.key = Buffer.from(new Uint8Array(32).fill(9)).toString('base64url');
+  await pg.waitForSelector('#invite:not([hidden])');
+  await pg.click('#iv-rehearse');
+  await pg.waitForSelector('#rehearse:not([hidden])');
+  await pg.waitForFunction(() => document.getElementById('rh-label').textContent === 'Mission trip to Peru · slide 1 of 6');
+  await pg.waitForFunction(() => document.getElementById('rh-notes-text').textContent.startsWith('Good evening'));
+  await pg.waitForSelector('#rehearse .talk[data-started="true"]');
+  await pg.waitForFunction(() => document.querySelector('#rh-slides .slide-now canvas').width > 700);
+  const room = await pg.evaluate(() => { const r = document.getElementById('rehearse'); return [r.scrollWidth, r.scrollHeight]; });
+  assert.deepEqual(room, [1366, 768], 'one screen');
+  await shot(pg, 'E6-rehearsal-1366.png');
+  for (let i = 0; i < 5; i += 1) await pg.keyboard.press('ArrowRight');
+  await pg.waitForFunction(() => document.getElementById('rh-label').textContent === 'Mission trip to Peru · slide 6 of 6');
+  assert.match(await pg.textContent('#rh-next-words'), /^Next: The village school$/);
+  await pg.keyboard.press('PageDown');
+  await pg.waitForFunction(() => document.getElementById('rh-label').textContent.startsWith('The village school'));
+  await pg.waitForSelector('#rh-media img');
+  assert.equal(await pg.textContent('#rh-next-words'), 'The end');
+  await shot(pg, 'E7-rehearsal-photo-1366.png');
+  await pg.keyboard.press('ArrowLeft');
+  await pg.waitForFunction(() => document.getElementById('rh-label').textContent === 'Mission trip to Peru · slide 6 of 6');
+  await pg.keyboard.press('Escape');
+  await pg.waitForSelector('#rehearse', { state: 'hidden' });
+  assert.equal(JSON.parse(await pg.evaluate(() => sessionStorage.getItem('awanaCastTalk.v1'))).startedAt, 0, 'the timer waits again for the night');
+  // A phone: the same rehearsal, stacked.
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.click('#iv-rehearse');
+  await pg.waitForFunction(() => document.getElementById('rh-label').textContent === 'Mission trip to Peru · slide 1 of 6');
+  await pg.waitForFunction(() => document.getElementById('rh-notes-text').textContent.startsWith('Good evening'));
+  await shot(pg, 'E8-rehearsal-390.png');
+  // Local only: never a press, never the plan, never a presenter token.
+  assert.ok(!w.requests.some((r) => /\/v1\/cast\/(press|plan|state|pointer)/.test(r) || r.includes('[token]')), w.requests.join('\n'));
+});
+
+test('on the night: connected from the same browser, "Start my presentation" puts their first thing up (the invite and the code together)', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const items = [{ id: 'bitem000000', kind: 'pdf', title: 'Mission trip to Peru', file: SLIDES_FILE, type: 'application/pdf', bytes: 812345 }];
+  const { page: pg, w } = await openInvite(t, { items, joined: true, date: '2026-12-06', today: '2026-12-06', saved: { token: TOKEN, notes: {} } });
+  await pg.waitForSelector('#my-talk:not([hidden])');
+  assert.equal(await pg.textContent('#my-talk-name'), 'Mark Jones · 1 thing ready');
+  await shot(pg, 'E9-night-start-390.png');
+  await pg.click('#my-talk-start');
+  await pg.waitForSelector('#present[data-view="up"]');
+  assert.deepEqual(w.starts, [[true, true]]);
+  await pg.setViewportSize({ width: 1366, height: 768 });
+  await shot(pg, 'E10-night-up-1366.png');
+});
+
+test('on the night, not connected yet: the invite page says it is today and leads to the code; a cancelled invite says so calmly', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const { page: pg, w } = await openInvite(t, { date: '2026-12-06', today: '2026-12-06', items: [{ id: 'bitem000001', kind: 'video', title: 'Our song', youtube: 'dQw4w9WgXcQ', bytes: 0 }] });
+  await pg.waitForFunction(() => /today, Mark/.test(document.getElementById('iv-title').textContent));
+  await shot(pg, 'E11-invite-today-390.png', { fullPage: true });
+  await pg.click('#iv-join');
+  await pg.waitForSelector('#join:not([hidden])');
+  assert.match(await pg.textContent('#join-note'), /Your things are waiting there/);
+  assert.equal(await pg.isVisible('#join-invite'), true);
+  await pg.click('#join-invite');
+  await pg.waitForSelector('#invite:not([hidden])');
+  // The church cancelled it: the next read says so, and this device forgets it.
+  w.ended = 'revoked';
+  await pg.reload();
+  await pg.waitForSelector('#join:not([hidden])');
+  await pg.waitForFunction(() => /cancelled by the church/.test(document.getElementById('join-note').textContent));
+  assert.equal(await pg.evaluate(() => localStorage.getItem('awanaCastInvite.v1')), null);
+  assert.equal(await pg.evaluate(() => document.getElementById('join-note').classList.contains('bad')), false, 'calm, never the red of a refusal');
+  await shot(pg, 'E12-invite-cancelled-390.png');
+});
+
+test('the desk: More → Invite a presenter; the link shown once with Copy and Email it; the list; Cancel asks twice; "Ready" in Coming up', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const invites = [{ id: 'vruthlee00001', name: 'Ruth Lee', date: '2026-12-13', expiresAt: 0, items: 2, files: 2, bytes: 34 * 1048576 }];
+  const made = [];
+  const revoked = [];
+  const { page: pg, w } = await openDesk(t, {
+    extra: () => async (route, m, p, json, req) => {
+      if (m === 'GET' && p === '/v1/cast/desk/invites') return json(route, 200, { ok: true, invites, bytes: invites.reduce((n, i) => n + i.bytes, 0), max: 500 * 1048576, liveMax: 5, limits: { files: 6, items: 10, bytes: 250 * 1048576 }, today: '2026-12-02' });
+      if (m === 'POST' && p === '/v1/cast/desk/invites') {
+        const body = req.postDataJSON();
+        made.push(body);
+        const inv = { id: 'vmarkjones001', name: body.name, date: body.date, expiresAt: 0, items: 0, files: 0, bytes: 0 };
+        invites.push(inv);
+        return json(route, 200, { ok: true, token: TOKEN, invite: inv });
+      }
+      const del = /^\/v1\/cast\/desk\/invites\/(v[a-z0-9]+)$/.exec(p);
+      if (m === 'DELETE' && del) { revoked.push(del[1]); invites.splice(invites.findIndex((i) => i.id === del[1]), 1); return json(route, 200, { ok: true }); }
+      return false;
+    },
+  });
+  await pg.click('#btn-more');
+  await pg.click('#more-invite');
+  await pg.waitForSelector('#p-invite:not([hidden])');
+  await pg.waitForFunction(() => document.querySelectorAll('#inv-list .inv-row').length === 1);
+  assert.match(await pg.inputValue('#inv-date'), /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(new Date(`${await pg.inputValue('#inv-date')}T12:00:00Z`).getUTCDay(), 0, 'next Sunday by default');
+  await pg.fill('#inv-name', 'Mark Jones');
+  await pg.fill('#inv-date', '2026-12-06');
+  await pg.click('#inv-make');
+  await pg.waitForSelector('#inv-made:not([hidden])');
+  assert.deepEqual(made, [{ name: 'Mark Jones', date: '2026-12-06' }]);
+  assert.equal(await pg.inputValue('#inv-link'), `https://cast.kvbchurch.org/#invite=${TOKEN}`);
+  assert.match(await pg.getAttribute('#inv-mail', 'href'), /^mailto:\?subject=/);
+  await pg.waitForFunction(() => document.querySelectorAll('#inv-list .inv-row').length === 2);
+  assert.equal(await pg.textContent('#inv-space'), '34 MB of 500 MB used by invites · 2 of 5 open');
+  await shot(pg, 'E1-desk-invite-1920.png');
+  await pg.setViewportSize({ width: 1366, height: 768 });
+  await shot(pg, 'E2-desk-invite-1366.png');
+  // Cancel: twice.
+  const cancel = pg.locator('.inv-row[data-id="vruthlee00001"] button');
+  await cancel.click();
+  assert.deepEqual(revoked, []);
+  await cancel.click();
+  await pg.waitForFunction(() => document.querySelectorAll('#inv-list .inv-row').length === 1);
+  assert.deepEqual(revoked, ['vruthlee00001']);
+  // The night: the state says who is ready.
+  await pg.keyboard.press('Escape');
+  w.ready = [{ name: 'Mark Jones', items: 3, section: 'bsecinvite01' }];
+  await pg.waitForSelector('#plan-ready:not([hidden])');
+  assert.equal(await pg.textContent('#plan-ready'), 'Ready: Mark Jones');
+  await pg.setViewportSize({ width: 1920, height: 1080 });
+  await shot(pg, 'E13-desk-ready-1920.png');
+  // The token went nowhere but the answer that made it: never in a GET the desk made.
+  assert.ok(!w.requests.some((r) => r.includes(TOKEN)));
 });

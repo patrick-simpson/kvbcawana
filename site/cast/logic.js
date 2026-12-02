@@ -1276,3 +1276,118 @@ export function presenterKey(e) {
     default: return null;
   }
 }
+
+/* ── Invite a presenter (owner 2026-12-02): a link sent ahead, things sent and rehearsed at home ── */
+
+/** The invite on THIS device (localStorage, the one thing the presenter page keeps past a visit):
+ *  {token, notes: {fileId: key}}. The link must work days later from the same browser; it holds
+ *  only the presenter's own invite and the keys to their own notes, and goes when the invite ends. */
+export const INVITE_KEY = 'awanaCastInvite.v1';
+export const INVITE_TOKEN_RE = /^i[a-z0-9]{32}$/;
+
+/** The invite token in an address's fragment (#invite=...), or ''. @param {string} hash */
+export function inviteFromHash(hash) {
+  const m = /(?:^#|&)invite=(i[a-z0-9]{32})(?:&|$)/.exec(String(hash || ''));
+  return m ? m[1] : '';
+}
+
+/** The link the helper sends. @param {string} token @param {string} [home] */
+export function inviteLink(token, home = CAST_HOME) {
+  return `${home.replace(/\/?$/, '/')}#invite=${token}`;
+}
+
+/** A saved invite read back (anything odd = none). @param {unknown} raw */
+export function inviteSaved(raw) {
+  try {
+    const v = JSON.parse(String(raw || ''));
+    if (!v || !INVITE_TOKEN_RE.test(v.token)) return null;
+    const notes = {};
+    for (const [k, key] of Object.entries(v.notes && typeof v.notes === 'object' ? v.notes : {})) if (/^f[a-z0-9]{12,24}$/.test(k) && /^[A-Za-z0-9_-]{43}$/.test(String(key))) notes[k] = key;
+    return { token: v.token, notes };
+  } catch { return null; }
+}
+
+/** The next Sunday on or after a date (YYYY-MM-DD): the desk's default. @param {string} today */
+export function nextSunday(today) {
+  const [y, m, d] = String(today).split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  if (Number.isNaN(t.getTime())) return '';
+  t.setUTCDate(t.getUTCDate() + ((7 - t.getUTCDay()) % 7));
+  return t.toISOString().slice(0, 10);
+}
+
+/** Today in the church's zone (YYYY-MM-DD). @param {Date} [now] */
+export function churchToday(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+/** "Sunday, December 6" (written out here, as the clock's words are). @param {string} date YYYY-MM-DD */
+export function dateWords(date) {
+  const [y, m, d] = String(date).split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  if (Number.isNaN(t.getTime())) return '';
+  return `${WEEKDAYS[t.getUTCDay()]}, ${MONTHS[t.getUTCMonth()]} ${t.getUTCDate()}`;
+}
+
+/** Bytes in words: "34 MB", "800 KB". @param {number} n */
+export function mbWords(n) {
+  const b = Math.max(0, Number(n) || 0);
+  if (b >= 1024 * 1024) return `${Math.round(b / (1024 * 1024))} MB`;
+  return `${Math.max(1, Math.round(b / 1024))} KB`;
+}
+
+/**
+ * The helper's email (their own mail app; the Worker sends no mail): a mailto: link.
+ * @param {{ name: string, date: string, link: string }} o
+ */
+export function inviteMail({ name, date, link }) {
+  const first = String(name || '').trim().split(/\s+/)[0] || '';
+  const subject = `Your presentation at Kennebec Valley Baptist Church, ${dateWords(date)}`;
+  const body = [
+    `Hi${first ? ` ${first}` : ''},`,
+    '',
+    `Here is your link to get ready for ${dateWords(date)}:`,
+    link,
+    '',
+    'Open it on the laptop or phone you will bring. You can send your PowerPoint, PDF, videos or photos ahead and practise with them. On the night they will be waiting on our screen, and you can run them from the same device.',
+    '',
+    'See you then!',
+  ].join('\n');
+  return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+/** One invite in the desk's list. @param {{ name: string, date: string, items: number, files: number, bytes: number }} inv @param {string} today */
+export function inviteRowWords(inv, today) {
+  const when = inv.date === today ? 'Tonight' : dateWords(inv.date);
+  const what = inv.items ? `${inv.items} ${inv.items === 1 ? 'thing' : 'things'} sent${inv.bytes ? ` · ${mbWords(inv.bytes)}` : ''}` : 'Nothing sent yet';
+  return { title: inv.name, sub: `${when} · ${what}` };
+}
+
+/** The desk's space line. @param {{ bytes: number, max: number, invites: any[], liveMax: number }} list */
+export function invitesSpaceWords(list) {
+  const open = Array.isArray(list.invites) ? list.invites.length : 0;
+  return `${mbWords(list.bytes)} of ${mbWords(list.max)} used by invites · ${open} of ${list.liveMax} open`;
+}
+
+/** What the invite page says at the top. @param {{ name: string, date: string, today: string }} inv */
+export function inviteHeadWords(inv) {
+  const first = String(inv.name || '').trim().split(/\s+/)[0] || 'there';
+  if (inv.date === inv.today) return { title: `It’s today, ${first}!`, lede: 'When you’re at church, connect to the TV with the numbers on it. Your things are already waiting there.' };
+  if (inv.date < inv.today) return { title: `Thank you, ${first}`, lede: 'Your presentation day has passed. This link stops working soon.' };
+  return { title: `Get ready for ${dateWords(inv.date).split(',')[0]}, ${first}`, lede: `Send your slides and videos ahead, then practise with them. On ${dateWords(inv.date)} they will be waiting on the church’s screen.` };
+}
+
+/**
+ * The rehearsal's steps: every slide of every PDF (pages known once read), then each picture,
+ * video or link as one step. `pages` = file id -> page count.
+ * @param {{ id: string, kind: string, file?: string }[]} items @param {Record<string, number>} pages
+ * @returns {{ item: number, page: number }[]}
+ */
+export function rehearsalSteps(items, pages) {
+  const out = [];
+  items.forEach((it, i) => {
+    const n = it.kind === 'pdf' && it.file ? Math.max(1, Number(pages[it.file]) || 1) : 1;
+    for (let p = 1; p <= n; p += 1) out.push({ item: i, page: p });
+  });
+  return out;
+}

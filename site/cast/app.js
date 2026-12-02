@@ -35,6 +35,7 @@ import { TOKEN_KEY, TOKEN_RE, cleanCode, codeReady, formatCode, joinWords, codeF
 import { $, createControls, replay, setText } from './controls.js';
 import { drawQrCode } from './qr.js';
 import { createPresenterView, createTalkTimer } from './present.js';
+import { createInvite } from './invite.js';
 
 // The token lives in THIS tab only (sessionStorage), never localStorage: a guest's
 // laptop keeps nothing once the tab is closed.
@@ -69,7 +70,7 @@ const ui = createControls({
 });
 
 // My time (owner 2026-12-02): a timer only this device sees, never on the TV (present.js).
-const talk = createTalkTimer({ $, isUp: () => Boolean(upNow()) });
+const talk = createTalkTimer({ $, isUp: () => Boolean(upNow()) || invite.isRehearsing() });
 // The presenter view (owner 2026-12-02): the same page laid out like PowerPoint's presenter view
 // on a laptop or tablet while slides are up (present.js).
 const pv = createPresenterView({
@@ -87,6 +88,29 @@ const pv = createPresenterView({
   onLayout: () => ui.refreshPreview(),
 });
 
+/* ── Invite a presenter (owner 2026-12-02; invite.js): the link the church sent ahead ── */
+
+const invite = createInvite({
+  $, base, setText, talk,
+  presenterToken: () => tokenStore.get(),
+  knowNotes: (fileId, key) => ui.knowNotes(fileId, key),
+  poll: () => ui.poll(),
+  // At church: the code on the TV (then their things are one tap away).
+  onJoin: () => { showJoin('Type the numbers shown on the TV. Your things are waiting there.'); $('code').focus(); },
+  onEnded: (words) => { if (tokenStore.get()) $('my-talk').hidden = true; else showJoin(words); },
+});
+
+/** The "Get ready" page (an invite on this device, not connected to the TV). */
+function showInvite() {
+  ui.stopPolling();
+  $('join').hidden = true;
+  $('present').hidden = true;
+  $('leave').hidden = true;
+  $('invite').hidden = false;
+  replay($('invite'), 'm-enter');
+  invite.load();
+}
+
 /* ── Step 1: the code ── */
 
 const JOIN_TITLE = 'Present on the TV';
@@ -102,8 +126,10 @@ function showJoin(note, bad, passed = false) {
   setText($('join-lede'), passed ? 'Someone else is presenting now. To present again, ask them to pass it back, or type the code on the TV once they disconnect.' : JOIN_LEDE);
   const was = $('join').hidden;
   $('present').hidden = true;
+  $('invite').hidden = true;
   $('leave').hidden = true;
   $('join').hidden = false;
+  $('join-invite').hidden = !invite.saved();
   if (was) replay($('join'), 'm-enter');
   setText($('join-note'), note || '');
   $('join-note').classList.toggle('bad', Boolean(bad));
@@ -114,11 +140,14 @@ function showPresent() {
   seenUp = null;
   $('present').dataset.view = view;
   $('join').hidden = true;
+  $('invite').hidden = true;
   $('present').hidden = false;
   replay($('present'), 'm-enter');
   $('leave').hidden = false;
   ui.touch();
   ui.poll();
+  // Sent ahead with an invite from this device: "Start my presentation".
+  invite.drawNight();
 }
 
 function disconnected(words, body) {
@@ -382,17 +411,22 @@ function start() {
   wireView();
   talk.wire();
   pv.wire();
+  invite.wire();
+  $('join-invite').addEventListener('click', showInvite);
 
   // The TV's QR code: cast.kvbchurch.org/#code=123456 (a pass: #pass=123456, the same
   // field takes it). The code leaves the address bar at once.
   const fromPass = passFromHash(location.hash);
   const fromQr = codeFromHash(location.hash) || fromPass;
+  // The church's invite (#invite=...): kept on this device, the address cleaned at once.
+  const fromInvite = invite.takeFromHash(location.hash);
   if (fromQr) { try { history.replaceState(null, '', location.pathname + location.search); } catch { /* fine */ } }
   // A pass is taken even by a tab that still holds a token (its own spot is moot).
   if (tokenStore.get() && base && !fromPass) showPresent();
   else if (fromQr && base) { showJoin(''); $('code').value = formatCode(fromQr); join(null); }
+  else if ((fromInvite || invite.saved()) && base) showInvite();
   else showJoin('');
-  if (!tokenStore.get() && !fromQr) $('code').focus();
+  if (!tokenStore.get() && !fromQr && $('invite').hidden) $('code').focus();
 }
 
 start();

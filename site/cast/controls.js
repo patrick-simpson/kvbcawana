@@ -1271,5 +1271,5 @@ export function createControls(conn) {
     window.addEventListener('pagehide', () => { if (shareId) endShareHere(); });
   }
 
-  return { request, poll, stopPolling, touch, press, render, wire, letGo, forget, state: () => state, refreshPreview: () => { if (preview) preview.refresh(); }, presentDeck: (deck) => planUi.presentDeck(deck), showPlan: (body, said) => planUi.show(body, said), redrawPlan: () => planUi.redraw(), sendPicked };
+  return { request, poll, stopPolling, touch, press, render, wire, letGo, forget, state: () => state, refreshPreview: () => { if (preview) preview.refresh(); }, knowNotes: (fileId, key) => { if (!notesKeys.has(fileId)) notesKeys.set(fileId, key); }, presentDeck: (deck) => planUi.presentDeck(deck), showPlan: (body, said) => planUi.show(body, said), redrawPlan: () => planUi.redraw(), sendPicked };
 }

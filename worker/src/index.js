@@ -46,7 +46,7 @@ const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
  * @type {{ method: string, path: RegExp, max: number }[]}
  */
 export const BODY_CAPS = [
-  { method: 'PUT', path: /^\/v1\/(classroom|cast|cast\/desk)\/files\/[^/]+\/\d+$/, max: CLASSROOM_CLIP_PART_BYTES },
+  { method: 'PUT', path: /^\/v1\/(classroom|cast|cast\/desk|cast\/invite)\/files\/[^/]+\/\d+$/, max: CLASSROOM_CLIP_PART_BYTES },
   // The job's PDF and its lobby-computer twin (owner 2026-11-29: PowerPoint on the lobby computer).
   { method: 'PUT', path: /^\/v1\/cast\/(screen\/)?convert\/[^/]+\/result$/, max: CLASSROOM_FILE_MAX_BYTES },
   // The sealed speaker notes (cast.js), the job's and the lobby computer's: at most
@@ -220,7 +220,7 @@ export default {
           'Access-Control-Allow-Origin': origin,
           'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
           // X-Device / X-Device-Name: who made a change (routes.md 10.1), sent on every call.
-          'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Station, X-Device, X-Device-Name, X-Cast-Token, X-Mail-Token, X-Mail-Owner',
+          'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Station, X-Device, X-Device-Name, X-Cast-Token, X-Cast-Invite, X-Mail-Token, X-Mail-Owner',
           'Access-Control-Max-Age': '86400',
           Vary: 'Origin',
         } : {},

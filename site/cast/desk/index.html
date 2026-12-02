@@ -683,6 +683,21 @@
     .sp-steps li[data-state="active"] .sp-ic { animation: ring 900ms linear infinite; }
   }
   @media (forced-colors: active) { .sp-bar { border: 1px solid CanvasText; } .sp-bar i { background: Highlight; forced-color-adjust: none; } }
+  /* Invite a presenter (owner 2026-12-02). */
+  .inv-lede { margin: 0 0 12px; }
+  .inv-made { margin-top: 12px; }
+  .inv-made input { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 13px; }
+  .btnlike { display: inline-flex; align-items: center; padding: 0 14px; min-height: 32px; border: 1px solid var(--ctl-stroke); border-radius: 4px; background: var(--ctl); color: var(--text); text-decoration: none; white-space: nowrap; }
+  .inv-h { margin: 20px 0 8px; font-size: 14px; font-weight: 600; }
+  .inv-row { display: flex; align-items: center; gap: 12px; padding: 10px 16px; }
+  .inv-row + .inv-row { border-top: 1px solid var(--stroke); }
+  .inv-row .t { flex: 1; min-width: 0; }
+  .inv-row b { display: block; font-weight: 600; }
+  .inv-row small { color: var(--text-2); }
+  .inv-row button[data-armed="true"] { color: #fff; background: #C42B1C; border-color: #C42B1C; }
+  .inv-empty { padding: 12px 16px; color: var(--text-2); }
+  .pl-ready { margin-left: 8px; padding: 2px 10px; border-radius: 10px; background: var(--accent); color: var(--on-accent, #fff); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+  .pl-ready[hidden] { display: none; }
   /* Clicker mode (owner 2026-12-02): one calm full window over everything. */
   .clicker-view { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: var(--base, #F3F3F3); cursor: pointer; }
   html.mica .clicker-view { background: color-mix(in srgb, var(--base, #F3F3F3) 92%, transparent); }
@@ -831,6 +846,7 @@
         <section class="card plan" id="plan" data-edit="false" aria-labelledby="plan-h">
           <div class="cardhead plan-head" id="plan-head">
             <h2 id="plan-h">Coming up</h2>
+            <span class="pl-ready" id="plan-ready" hidden></span>
             <span class="pl-count" id="plan-count"></span>
             <button class="pl-icon" type="button" id="plan-more" title="More for the list" aria-haspopup="menu" aria-label="More for the list"><svg class="pl-ic" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4.5 10h.01M10 10h.01M15.5 10h.01"/></svg></button>
             <button class="bare" type="button" id="plan-edit" aria-pressed="false">Edit</button>
@@ -868,6 +884,7 @@
       <button class="quiet mend" type="button" role="menuitem" id="house-show" title="Take everything down: the TV shows the house slide">Show now</button>
     </div>
     <button class="mitem" type="button" role="menuitem" id="more-monitors"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="1.5" y="4" width="10" height="7.5" rx="1.5"/><rect x="8.5" y="7.5" width="10" height="7.5" rx="1.5"/><path d="M13.5 15v2M11 17h5"/></svg><span><b>Monitors</b><small>Which screen is the TV</small></span></button>
+    <button class="mitem" type="button" role="menuitem" id="more-invite"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M3 5.5l7 5.5 7-5.5"/></svg><span><b>Invite a presenter</b><small>A link to send their things ahead</small></span></button>
     <button class="mitem" type="button" role="menuitem" id="more-clicker" hidden><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="6.5" y="2.5" width="7" height="15" rx="3.5"/><path d="M10 5.5v3M8.3 11.5h3.4"/></svg><span><b>Clicker mode</b><small>The clicker works with any window in front</small></span></button>
     <div class="msep" role="separator"></div>
     <button class="mitem" type="button" role="menuitem" id="btn-keys" aria-controls="keys-tip" aria-expanded="false"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="2.5" y="5" width="15" height="10" rx="2"/><path d="M5.5 8h1M8.5 8h1M11.5 8h1M14.5 8h0M6.5 12h7"/></svg><span><b>Keyboard shortcuts</b><small>And the clicker, and pointing</small></span></button>
@@ -1122,6 +1139,36 @@
             </form>
             <p class="note" id="house-note" role="status"></p>
             <p class="help">The TV shows the house slide whenever nothing is up. The line stays when Cast is turned off and on again.</p>
+          </section>
+
+          <!-- Invite a presenter (owner 2026-12-02): a link to send their things ahead and rehearse. -->
+          <section class="panel" id="p-invite" hidden>
+            <p class="help inv-lede">The presenter gets a link to send their slides, videos and photos ahead and practise with them at home. On the night their things are waiting here in Coming up, under their name.</p>
+            <form id="inv-form" class="group" autocomplete="off">
+              <div class="setting">
+                <div class="txt"><label for="inv-name">Presenter’s name</label></div>
+                <div class="ctl"><input type="text" id="inv-name" maxlength="60" placeholder="Mark Jones"></div>
+              </div>
+              <div class="setting">
+                <div class="txt"><label for="inv-date">Presenting on</label><small>The link works until the day after.</small></div>
+                <div class="ctl"><input type="date" id="inv-date"></div>
+              </div>
+              <div class="setting"><div class="ctl"><button class="primary" type="submit" id="inv-make">Make the link</button></div></div>
+            </form>
+            <p class="note" id="inv-note" role="status"></p>
+            <div class="group inv-made" id="inv-made" hidden>
+              <div class="setting stack">
+                <div class="txt"><label for="inv-link" id="inv-made-h">The link for the presenter</label><small>Shown once. Lost it? Cancel the invite below and make a new one.</small></div>
+                <div class="ctl"><div class="row">
+                  <input type="text" id="inv-link" readonly>
+                  <button class="primary" type="button" id="inv-copy">Copy</button>
+                  <a class="btnlike" id="inv-mail" href="mailto:">Email it</a>
+                </div></div>
+              </div>
+            </div>
+            <h2 class="inv-h">Invites</h2>
+            <div class="group" id="inv-list"></div>
+            <p class="help" id="inv-space"></p>
           </section>
 
           <section class="panel" id="p-monitors" hidden>

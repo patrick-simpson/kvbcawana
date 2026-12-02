@@ -76,8 +76,7 @@ export function createTalkTimer({ $, isUp, now = () => Date.now(), storage = saf
       if (left && left.textContent !== v.left) left.textContent = v.left;
       if (fill) fill.style.width = `${Math.round(v.fraction * 1000) / 10}%`;
     }
-    const setLink = $('talk-set');
-    if (setLink) setLink.hidden = Boolean(t);
+    for (const id of ['talk-set', 'rh-talk']) if ($(id)) $(id).hidden = Boolean(t);
     const restartBtn = $('talk-restart');
     if (restartBtn) restartBtn.hidden = !t;
     const offBtn = $('talk-off');
@@ -93,7 +92,7 @@ export function createTalkTimer({ $, isUp, now = () => Date.now(), storage = saf
     if (!card) return;
     const show = typeof open === 'boolean' ? open : card.hidden;
     card.hidden = !show;
-    for (const id of ['btn-talk', 'talk-set']) if ($(id)) $(id).setAttribute('aria-expanded', String(show));
+    for (const id of ['btn-talk', 'talk-set', 'rh-talk']) if ($(id)) $(id).setAttribute('aria-expanded', String(show));
     if (show) {
       if (t && $('talk-min')) $('talk-min').value = String(t.min);
       setText($('talk-note'), '');
@@ -105,7 +104,7 @@ export function createTalkTimer({ $, isUp, now = () => Date.now(), storage = saf
 
   function wire() {
     if (!$('talk-pick')) return;
-    for (const id of ['btn-talk', 'talk-set']) if ($(id)) $(id).addEventListener('click', () => openPick());
+    for (const id of ['btn-talk', 'talk-set', 'rh-talk']) if ($(id)) $(id).addEventListener('click', () => openPick());
     for (const b of document.querySelectorAll('[data-talk] .talk-edit')) b.addEventListener('click', () => openPick(true));
     $('talk-picks').addEventListener('click', (e) => {
       const b = e.target.closest('[data-talk-min]');

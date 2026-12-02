@@ -57,6 +57,7 @@ import { Screens } from './screens.js';
 import { JourneyRemote, mountJourneyRemote } from './journeyRemote.js';
 import { Classroom, mountClassroom } from './classroom.js';
 import { Cast, mountCast, presenterGuard } from './cast.js';
+import { Invites, mountInvites } from './castinvite.js';
 import { Slides, mountSlides } from './slides.js';
 import { buildCount, sanitizeDeck } from '../../shared/castSlides.js';
 import { Turn, mountTurn } from './turn.js';
@@ -342,6 +343,14 @@ export class SyncCore {
       ring: (payload) => { this.broadcast(frameText(DOORBELL_EVENT, payload)); },
     });
     mountCast(this.registry, this);   // /v1/cast/* (routes.md 10.18)
+    // Invite a presenter (castinvite.js, routes.md 10.18): things sent ahead, outliving the room.
+    this.invites = new Invites({
+      storage: this.storage,
+      now: this.now,
+      cast: this.cast,
+      ring: (payload) => { this.broadcast(frameText(DOORBELL_EVENT, payload)); },
+    });
+    mountInvites(this.registry, this, presenterGuard(this));   // /v1/cast/invite*, /v1/cast/desk/invites*
     // Cast slides (slides.js, routes.md 10.25; KVBC Awana 12): the lobby computer's decks and
     // their pictures and videos, kept (not the room's). Read by the TV and a presenter too.
     this.slides = new Slides({
@@ -1367,6 +1376,8 @@ export class SyncCore {
     await this.recent.backfill();
     // Club email: a weekly warning in the last month of its Microsoft secret (never throws).
     await this.clubMail.secretCheck();
+    // Cast's invites: past ones (their files, their things in the plan) deleted (castinvite.js).
+    await this.invites.sweep().catch((err) => console.error('[cast] invite sweep failed', err));
     // Club email's "send later": the safety net for its alarm.
     await this.clubMail.arm().catch((err) => console.error('[mail] could not set the alarm', err));
     await this.history.flush().catch((err) => console.error('[history] flush failed', err));

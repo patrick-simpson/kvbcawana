@@ -2035,6 +2035,50 @@ Screen shares in the classroom too (signed in): `POST /v1/classroom/remote {acti
 reading), the picture itself goes laptop to TV over the church network (WebRTC, no TURN server);
 a press of another button, Back, or a new code ends the share.
 
+**Invite a presenter** (owner 2026-12-02, for the one-time visitor; `src/castinvite.js`). The
+helper makes an invite at the desk; the visitor sends their things ahead from
+`https://cast.kvbchurch.org/#invite=<token>` and rehearses; on the night the things are in the
+plan as a section named after them. Storage OUTLIVES the room (open, close, reset never clear it):
+`castinv:<id>` `{id, hash, name, date, createdAt, expiresAt, section, items: [{id, item, bytes}],
+bytes, sent: {day, bytes}}` (a revoked one: a tombstone `{id, hash, revokedAt, expiresAt}`), its
+files `castinvmeta:<fileId>` / `castinvpart:<fileId>:<n>` (the engine's file store under its own
+keys; an upload's meta names its `invite`), a converted PowerPoint's notes `castnotes:<fileId>`.
+The token is `i` + 32 base36 characters (about 165 bits), answered ONCE to the desk, stored only
+as SHA-256 (`invite:` + token), never logged. It ends at the end of its date in America/New_York
+plus `INVITE_GRACE_DAYS` 1; past that the cron (`SyncCore.cron` -> `invites.sweep`) and any read
+delete the invite, its files and its plan entries. Caps (free plan: with the slides' 1 GiB and the
+room's 240 MB, under 2 GB of the account's 5 GB): `INVITES_LIVE_MAX` 5 open, each
+`INVITE_FILES_MAX` 6 files / `INVITE_ITEMS_MAX` 10 things / `INVITE_BYTES_MAX` 250 MB, all
+together `INVITES_BYTES_MAX` 500 MB; an invite sends at most `INVITE_SENT_PER_DAY` 600 MB a day
+(about 6,400 stored parts) and starts `INVITE_UPLOADS_PER_HOUR` 20 uploads an hour; the desk makes
+`INVITES_PER_DAY` 20; a date from today to `INVITE_AHEAD_DAYS` 60 ahead; a name of 60.
+
+Desk (session): `GET /v1/cast/desk/invites` -> `{invites: [{id, name, date, expiresAt, items,
+files, bytes, titles}], bytes, max, liveMax, limits, today}`; `POST /v1/cast/desk/invites {name,
+date}` -> `{ok, token, invite}` (400 `name`/`date`, 409 `full`, 429 `too-many`); `DELETE
+/v1/cast/desk/invites/:id` (revoke: its things and plan section go; its link then answers 401
+`revoked`). `GET /v1/cast/desk/state` adds `ready: [{name, items, section}]` for invites dated
+today with something in them ("Ready: Mark Jones").
+
+Holder (public, header `X-Cast-Invite`; 401 `revoked` "This invite was cancelled by the church..."
+or `invite` "This invite link has ended or is not complete..."; a presenter token is never an
+invite): `GET /v1/cast/invite` -> `{invite: {name, date, expiresAt, today, section, items: [{id,
+kind, title, file?, type?, youtube?, bytes}], bytes}, limits}`; `POST /v1/cast/invite/files {type,
+bytes, name}`, `PUT .../files/:id/:n` (the clip's 960 KiB edge cap), `POST .../files/:id/done`
+(the file becomes a thing AND an entry of its plan section, created at the plan's end when
+missing); `POST /v1/cast/invite/items {item}` (a YouTube or Facebook video only); `DELETE
+/v1/cast/invite/items/:id`; `GET /v1/cast/invite/files/:id` and `.../notes` (their OWN files only,
+for the rehearsal); a PowerPoint: `POST /v1/cast/invite/convert {bytes, name}` (20 MB reserved
+against the caps), `PUT .../convert/:id/:n`, `POST .../convert/:id/start {key}`, `GET
+.../convert/:id`: the room's conversion (cast.js) with `invite` on its record, so its PDF and
+notes become the invite's (`convertResult` -> `inviteResult`), it is never dropped with the room,
+and the room's hourly bytes are not counted; the lobby computer makes it when its rules say so.
+On the night: `POST /v1/cast/invite/start` with BOTH `X-Cast-Invite` and `X-Cast-Token`: the
+invite's entries put back in its section if someone took them out, then the first one up as
+`plan/show {id}` does. An invite's file counts as the room's for `item` presses
+(`engine.fileFound`), `PUT /v1/cast/plan`, the TV's, presenter's and desk's file reads
+(`cast.readFile`), and stays in the plan when the room's files are cleared.
+
 ### 10.19 Club email (BUILT, owner 2026-11-13)
 
 awana.kvbchurch.org/tools/email/: each director writes to the parents of their own club,

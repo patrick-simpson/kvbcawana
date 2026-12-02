@@ -267,6 +267,29 @@ export class Cast {
     this.lineupBuckets = new Map();
     /** Pointer moves per caller this minute, memory only. @type {Map<string, { since: number, n: number }>} */
     this.pointers = new Map();
+    // Invite a presenter (castinvite.js sets these): files an invited presenter sent ahead count as
+    // the room's for the plan, the TV and the previews, and are never cleared with the room.
+    /** @type {((id: string) => Promise<boolean>) | null} */
+    this.inviteFile = null;
+    /** @type {(() => Promise<Set<string>>) | null} */
+    this.inviteFiles = null;
+    /** @type {((id: string) => Promise<Response>) | null} */
+    this.readInviteFile = null;
+    /** @type {((inviteId: string, bytes: Uint8Array, name: string) => Promise<any>) | null} */
+    this.inviteResult = null;
+    /** @type {(() => Promise<any[]>) | null} */
+    this.readyTonight = null;
+  }
+
+  /**
+   * GET .../files/:id (the TV, a presenter, the desk): a file of the room, or one an invited
+   * presenter sent ahead (castinvite.js).
+   * @param {string} id
+   */
+  async readFile(id) {
+    const meta = await this.storage.get(`castmeta:${id}`);
+    if (!meta?.done && this.inviteFile && this.readInviteFile && await this.inviteFile(id)) return this.readInviteFile(id);
+    return this.engine.readFile(id);
   }
 
   /** This token's counts for the hour. @param {string} who */
@@ -384,7 +407,8 @@ export class Cast {
     const metas = await this.storage.list({ prefix: 'castmeta:' });
     for (const [, meta] of metas) if (meta?.id) await this.engine.deleteFile(meta);
     const convs = await this.storage.list({ prefix: CONV_PREFIX });
-    for (const [, conv] of convs) if (conv?.id) await this.dropConvert(conv, true);
+    // An invited presenter's PowerPoint (castinvite.js) is not the room's: it carries on.
+    for (const [, conv] of convs) if (conv?.id && !conv.invite) await this.dropConvert(conv, true);
     this.converts = { n: 0, since: 0 };
     this.roomBytes = { n: 0, since: 0 };
     // The plan stays (the evening is prepared ahead; Cast turns itself off after an hour
@@ -587,12 +611,14 @@ export class Cast {
    */
   async planWithoutRoomFiles() {
     await this.plan.load();
+    // An invited presenter's things (castinvite.js) are not the room's: they stay.
+    const kept = this.inviteFiles ? await this.inviteFiles() : new Set();
     // From here to the assignment: no await.
     const doc = this.plan.data;
-    const sections = doc.sections.map((/** @type {any} */ s) => ({ ...s, entries: s.entries.filter((/** @type {any} */ e) => !e.item.file) }));
+    const sections = doc.sections.map((/** @type {any} */ s) => ({ ...s, entries: s.entries.filter((/** @type {any} */ e) => !e.item.file || kept.has(e.item.file)) }));
     if (planEntries({ sections }).length === planEntries(doc).length) return;
-    const kept = new Set(planEntries({ sections }).map((e) => e.id));
-    const on = doc.on && kept.has(doc.on) ? doc.on : null;
+    const left = new Set(planEntries({ sections }).map((e) => e.id));
+    const on = doc.on && left.has(doc.on) ? doc.on : null;
     this.plan.data = { rev: doc.rev + 1, savedAt: new Date(this.now()).toISOString(), sections, on, button: on ? doc.button : null };
     await this.plan.save();
   }
@@ -643,7 +669,7 @@ export class Cast {
   async planFilesMissing(entries) {
     for (const f of filesOf({ items: entries.map((e) => e.item) })) {
       const meta = await this.storage.get(`castmeta:${f}`);
-      if (!meta?.done) return fail('A picture, video or PDF in it is still uploading, or was removed. Add it again.', 400, { reason: 'file-missing' });
+      if (!meta?.done && !(this.inviteFile && await this.inviteFile(f))) return fail('A picture, video or PDF in it is still uploading, or was removed. Add it again.', 400, { reason: 'file-missing' });
     }
     return null;
   }
@@ -895,7 +921,9 @@ export class Cast {
     const body = await (await this.engine.remoteState()).json();
     const presenter = this.presenterLive(room, this.now());
     const plan = await this.planNow();
-    return json({ ...body, code: room.code, presenter, house: sanitizeHouse(await this.houseDoc()), plan, lineup: lineupFromPlan(plan) });
+    // Invited presenters whose things are ready tonight (castinvite.js): "Ready: Mark Jones".
+    const ready = this.readyTonight ? await this.readyTonight() : [];
+    return json({ ...body, code: room.code, presenter, house: sanitizeHouse(await this.houseDoc()), plan, lineup: lineupFromPlan(plan), ...(ready.length ? { ready } : {}) });
   }
 
   /**
@@ -986,17 +1014,22 @@ export class Cast {
     else await this.storage.put(CONV_PREFIX + conv.id, { ...conv, parts: 0 });
   }
 
-  /** POST /v1/cast/convert {bytes, name}: start sending a scrambled PowerPoint. @param {any} body @param {string} [who] */
-  async convertStart(body, who = '') {
+  /**
+   * POST /v1/cast/convert {bytes, name}: start sending a scrambled PowerPoint. `opts.invite` =
+   * an invited presenter's (castinvite.js, which checked its own caps): kept on the record, its
+   * PDF becomes the invite's file, never the room's, and the room's allowance is not touched.
+   * @param {any} body @param {string} [who] @param {{ invite?: string }} [opts]
+   */
+  async convertStart(body, who = '', opts = {}) {
     if (!this.convertReady()) return fail('PowerPoint is not set up here yet. Save it as a PDF and send that instead.', 503, { reason: 'not-configured' });
     const bytes = Number(body?.bytes);
     if (!Number.isInteger(bytes) || bytes < 29) return fail('That file is empty.', 400, { reason: 'empty' });
     if (bytes > CONVERT_MAX_CT) return fail('That PowerPoint is too big (40 MB at most). Save it as a PDF, or share your screen.', 413, { reason: 'too-big' });
     const rate = this.rateOf(who);
     if (rate.converts >= CAST_CONVERTS_PER_HOUR) return fail('That is a lot of PowerPoints this hour. Save it as a PDF and send that instead.', 429, { reason: 'too-many' });
-    if (bytes > this.roomBytesLeft()) return fail('That is a lot sent to the TV this hour. Wait a while, or share your screen instead.', 429, { reason: 'too-many' });
+    if (!opts.invite && bytes > this.roomBytesLeft()) return fail('That is a lot sent to the TV this hour. Wait a while, or share your screen instead.', 429, { reason: 'too-many' });
     // The slides come back as a file of the room (20 MB at most): room for it first.
-    if (!(await this.makeRoom(CLASSROOM_FILE_MAX_BYTES))) return fail('The TV is holding as much as it can. Take down what is up, then try again.', 413, { reason: 'room-full' });
+    if (!opts.invite && !(await this.makeRoom(CLASSROOM_FILE_MAX_BYTES))) return fail('The TV is holding as much as it can. Take down what is up, then try again.', 413, { reason: 'room-full' });
     const t = this.now();
     let pending = 0;
     for (const [, c] of await this.storage.list({ prefix: CONV_PREFIX })) {
@@ -1008,9 +1041,9 @@ export class Cast {
     const id = newId('c', 16);
     const parts = Math.ceil(bytes / CONVERT_PART_BYTES);
     const name = String(body?.name || '').replace(/\.(pptx?|odp)$/i, '').replace(/\s+/g, ' ').trim().slice(0, 80);
-    await this.storage.put(CONV_PREFIX + id, { id, parts, bytes, next: 0, name, status: 'uploading', at: t });
+    await this.storage.put(CONV_PREFIX + id, { id, parts, bytes, next: 0, name, status: 'uploading', at: t, ...(opts.invite ? { invite: opts.invite } : {}) });
     rate.converts += 1;
-    this.roomBytes.n += bytes;
+    if (!opts.invite) this.roomBytes.n += bytes;
     return json({ ok: true, id, parts, partBytes: CONVERT_PART_BYTES });
   }
 
@@ -1176,7 +1209,10 @@ export class Cast {
     const conv = await this.convertDoc(id);
     if (!conv || conv.status !== 'converting') return fail('There is no upload by that name.', 404, { reason: 'no-upload' });
     const bytes = new Uint8Array(await request.arrayBuffer());
-    const file = await this.engine.storeBytes(bytes, conv.name || 'Slides');
+    // An invited presenter's PowerPoint: the PDF is the invite's file (castinvite.js), not the room's.
+    const file = conv.invite
+      ? (this.inviteResult ? await this.inviteResult(conv.invite, bytes, conv.name || 'Slides') : null)
+      : await this.engine.storeBytes(bytes, conv.name || 'Slides');
     if (!file || file.kind !== 'pdf') {
       await this.dropConvert({ ...conv, status: 'failed', error: bytes.length > 20 * 1024 * 1024 ? 'too-big' : 'convert' });
       return fail('That is not a PDF of 20 MB at most.', 400, { reason: 'type' });
@@ -1255,7 +1291,7 @@ export function mountCast(registry, core) {
   registry.add('POST', '/v1/cast/open', 'session', async ({ body }) => c().open(await body()));
   registry.add('POST', '/v1/cast/close', 'session', async () => c().close());
   registry.add('GET', '/v1/cast/screen', 'session', async () => c().screen());
-  registry.add('GET', '/v1/cast/screen/files/:id', 'session', async ({ params }) => c().engine.readFile(params.id));
+  registry.add('GET', '/v1/cast/screen/files/:id', 'session', async ({ params }) => c().readFile(params.id));
   registry.add('POST', '/v1/cast/screen/now', 'session', async ({ body }) => c().engine.putNow(await body()));
   registry.add('GET', '/v1/cast/screen/signal', 'session', async () => c().engine.readSignal('offer', null));
   registry.add('POST', '/v1/cast/screen/signal', 'session', async ({ body }) => c().engine.putSignal(await body()));
@@ -1298,7 +1334,7 @@ export function mountCast(registry, core) {
   registry.add('POST', '/v1/cast/signal', 'public', presenter(async ({ body }) => c().engine.putSignal(await body())));
   registry.add('GET', '/v1/cast/signal', 'public', presenter(async ({ url }) => c().engine.readSignal('answer', url.searchParams.get('id'))));
   // The phone's preview of the slides on the TV: the room's own file.
-  registry.add('GET', '/v1/cast/files/:id', 'public', presenter(async ({ params }) => c().engine.readFile(params.id)));
+  registry.add('GET', '/v1/cast/files/:id', 'public', presenter(async ({ params }) => c().readFile(params.id)));
   // The slides' speaker notes, sealed: the presenter's page alone holds the key (no desk twin).
   registry.add('GET', '/v1/cast/files/:id/notes', 'public', presenter(async ({ params }) => c().fileNotes(params.id)));
   // PowerPoint into slides: the GitHub job's routes (the machine token: CAST_CONVERT_TOKEN
@@ -1336,7 +1372,7 @@ export function mountCast(registry, core) {
   registry.add('POST', '/v1/cast/desk/files', 'session', async ({ body }) => c().fileStart(DESK, await body()));
   registry.add('PUT', '/v1/cast/desk/files/:id/:n', 'session', async ({ params, request }) => c().engine.putPart(params.id, params.n, request));
   registry.add('POST', '/v1/cast/desk/files/:id/done', 'session', async ({ params }) => c().engine.finishFile(params.id));
-  registry.add('GET', '/v1/cast/desk/files/:id', 'session', async ({ params }) => c().engine.readFile(params.id));
+  registry.add('GET', '/v1/cast/desk/files/:id', 'session', async ({ params }) => c().readFile(params.id));
   registry.add('POST', '/v1/cast/desk/convert', 'session', async ({ body }) => c().convertStart(await body(), DESK));
   registry.add('PUT', '/v1/cast/desk/convert/:id/:n', 'session', async ({ params, request }) => c().convertPart(params.id, params.n, request));
   registry.add('POST', '/v1/cast/desk/convert/:id/start', 'session', async ({ params, body }) => c().convertGo(params.id, await body(), DESK));

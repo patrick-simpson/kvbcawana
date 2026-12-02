@@ -251,7 +251,7 @@ const DESK_SLIDES_FILES = ['library.js', 'editor.js', 'inspector.js', 'dialogs.j
   mkdirSync(path.join(out, 'shared'), { recursive: true });
   mkdirSync(path.join(out, 'screen'), { recursive: true });
   mkdirSync(path.join(out, 'desk'), { recursive: true });
-  for (const f of ['index.html', 'app.js', 'controls.js', 'plan.js', 'logic.js', 'preview.js', 'qr.js', 'present.js', 'pptxcheck.js']) cpSync(path.join(src, f), path.join(out, f));
+  for (const f of ['index.html', 'app.js', 'controls.js', 'plan.js', 'logic.js', 'preview.js', 'qr.js', 'present.js', 'pptxcheck.js', 'invite.js']) cpSync(path.join(src, f), path.join(out, f));
   for (const f of ['index.html', 'screen.js', 'slide.js']) cpSync(path.join(src, 'screen', f), path.join(out, 'screen', f));
   // The lobby computer's Cast control (owner 2026-11-09: KVBC Awana's back-of-house window).
   for (const f of ['index.html', 'desk.js']) cpSync(path.join(src, 'desk', f), path.join(out, 'desk', f));
@@ -528,7 +528,7 @@ writeFileSync(path.join(CAST_OUT, '_headers'), [
 // An old link typed onto the new host (cast.kvbchurch.org/cast/...) lands on the page it meant.
 writeFileSync(path.join(CAST_OUT, '_redirects'), ['/cast / 301', '/cast/* /:splat 301', ''].join('\n'));
 writeFileSync(path.join(CAST_OUT, '_routes.json'), `${JSON.stringify({ version: 1, include: ['/api', '/api/*'], exclude: [] }, null, 2)}\n`);
-for (const must of ['index.html', 'app.js', 'controls.js', 'plan.js', 'logic.js', 'preview.js', 'qr.js', 'present.js', 'pptxcheck.js', 'shared/classroomRemote.js', 'shared/screenShare.js', 'shared/castSlides.js', 'slides/render.js', 'slides/motion.js', 'slides/slides.css', 'slides/demo.html', 'screen/index.html', 'screen/screen.js', 'screen/slide.js', 'desk/index.html', 'desk/desk.js', ...DESK_SLIDES_FILES.map((f) => `desk/slides/${f}`), 'church/church.css', 'church/kvbc-logo.png', 'church/kvbc-logo-white.png', 'church/fonts/Jost-Variable.ttf', 'bible/reference.js', 'bible/lookup.js', 'bible/autocomplete.js', 'bible/kjv/index.json', 'bible/kjv/43-john.json', 'copyright/index.html', '_headers', '_routes.json', '_redirects', 'robots.txt']) {
+for (const must of ['index.html', 'app.js', 'controls.js', 'plan.js', 'logic.js', 'preview.js', 'qr.js', 'present.js', 'pptxcheck.js', 'invite.js', 'shared/classroomRemote.js', 'shared/screenShare.js', 'shared/castSlides.js', 'slides/render.js', 'slides/motion.js', 'slides/slides.css', 'slides/demo.html', 'screen/index.html', 'screen/screen.js', 'screen/slide.js', 'desk/index.html', 'desk/desk.js', ...DESK_SLIDES_FILES.map((f) => `desk/slides/${f}`), 'church/church.css', 'church/kvbc-logo.png', 'church/kvbc-logo-white.png', 'church/fonts/Jost-Variable.ttf', 'bible/reference.js', 'bible/lookup.js', 'bible/autocomplete.js', 'bible/kjv/index.json', 'bible/kjv/43-john.json', 'copyright/index.html', '_headers', '_routes.json', '_redirects', 'robots.txt']) {
   if (!existsSync(path.join(CAST_OUT, must))) throw new Error(`the Cast site build is missing ${must}`);
 }
 

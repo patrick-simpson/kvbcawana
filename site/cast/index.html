@@ -433,7 +433,7 @@
   footer { display: grid; gap: 10px; justify-items: start; }
   footer .link { min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); font: 400 14px/1.2 var(--body); text-decoration: underline; text-underline-offset: 3px; }
   /* My time (owner 2026-12-02): a private timer by the preview; calm, then amber, then red and counting over. */
-  .talk-pick { margin: 10px 0 4px; padding: 16px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; }
+  .talk-pick { position: fixed; z-index: 70; left: 50%; top: max(16px, env(safe-area-inset-top)); width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 32px); overflow: auto; transform: translateX(-50%); padding: 16px; border: 1px solid var(--charcoal); border-radius: 8px; background: #fff; color: var(--charcoal); }
   .talk-lede { margin: 0 0 10px; font-size: 15px; color: var(--muted); }
   .talk-pick label { margin-top: 14px; }
   .talk-pick .note:empty { display: none; }
@@ -469,8 +469,7 @@
   .pv-open span { font: 400 14px/1.2 var(--body); color: var(--muted); }
   html.pv-page, html.pv-page body { overflow: hidden; }
   .pv-on { position: fixed; inset: 0; z-index: 60; margin: 0; padding: 16px 24px 18px; overflow: hidden; background: #1E1A15; color: var(--cream); border: 0; }
-  .pv-on > :not(.up):not(.talk-pick) { display: none !important; }
-  .pv-on .talk-pick { position: fixed; z-index: 70; top: 72px; left: 50%; width: min(520px, 92vw); transform: translateX(-50%); color: var(--charcoal); }
+  .pv-on > :not(.up) { display: none !important; }
   .pv-on .up { display: grid !important; height: 100%; margin: 0; gap: 14px 24px; grid-template-columns: minmax(0, 1.8fr) minmax(300px, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "bar bar" "now timer" "now next" "now notes" "steer steer"; }
   .pv-on .up > :not(.pv-bar):not(.talk):not(.talk-set):not(.slides):not(.steer) { display: none !important; }
   .pv-on .slides, .pv-on .slide-row { display: contents; }
@@ -505,6 +504,74 @@
   .pv-on .steer { grid-area: steer; margin: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
   .pv-on .steer button { min-height: 84px; font-size: 26px; }
   .pv-on .steer .primary { background: #3F6B4D; }
+  /* Invite a presenter (owner 2026-12-02): the page the church's link opens, and the rehearsal. */
+  .iv-when { margin: -16px 0 24px; font: 500 17px/1.3 var(--heading); color: var(--green); }
+  .iv-block { margin-top: 8px; }
+  .iv-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+  .iv-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+  .iv-list b { font: 500 17px/1.3 var(--heading); overflow-wrap: anywhere; }
+  .iv-list small { grid-column: 1; font-size: 14px; color: var(--muted); }
+  .iv-list .quiet { grid-row: 1 / span 2; grid-column: 2; min-height: 44px; font-size: 15px; }
+  .iv-list li[data-pending="true"] b::after { content: ' …'; }
+  .iv-room { margin: 10px 0 0; font-size: 14px; color: var(--muted); }
+  .iv-adds { display: grid; gap: 8px; }
+  .iv-yt { margin-top: 4px; }
+  .iv-progress { margin: 14px 0 0; }
+  .iv-progress .sp-bar { height: 6px; border-radius: 3px; background: var(--sand); overflow: hidden; }
+  .iv-progress .sp-bar i { display: block; height: 100%; width: 0; background: var(--green); }
+  #iv-check { margin-top: 14px; }
+  .iv-go { margin-top: 28px; min-height: 64px; font-size: 20px; }
+  .iv-rh-help { margin-top: 8px; }
+  .iv-night { display: grid; gap: 10px; justify-items: start; margin-top: 36px; padding-top: 20px; border-top: 1px solid var(--rule); }
+  .iv-night .link, .my-talk .link { min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); font: 400 14px/1.2 var(--body); text-decoration: underline; text-underline-offset: 3px; }
+  #invite[data-today="true"] #iv-join { order: -1; min-height: 64px; width: 100%; border-color: var(--green); background: var(--green); color: #fff; font-size: 19px; }
+  .my-talk { margin: 20px 0 0; padding: 18px 18px 14px; border: 2px solid var(--green); border-radius: 10px; background: #fff; }
+  .my-talk-cap { margin: 0; font: 500 12px/1 var(--heading); letter-spacing: .16em; text-transform: uppercase; color: var(--green); }
+  .my-talk-name { margin: 8px 0 14px; font: 500 22px/1.25 var(--heading); }
+  .my-talk .note:empty { display: none; }
+  /* The rehearsal: a dark full window, the 16:9 box drawn as the TV draws it. */
+  .rh { position: fixed; inset: 0; z-index: 60; margin: 0; padding: 16px 20px 18px; overflow: auto; background: #1E1A15; color: var(--cream); border: 0; }
+  .rh .up { display: grid !important; gap: 12px 24px; margin: 0; grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "now" "timer" "notes" "steer"; }
+  .rh .slides, .rh .slide-row { display: contents; }
+  .rh .slide-next, .rh .strip, .rh .slide-buttons { display: none !important; }
+  .rh .pv-bar { grid-area: bar; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .rh .slide-now { grid-area: now; width: 100%; background: #000; border-radius: 6px; }
+  .rh .talk { grid-area: timer; margin: 0; background: #2A251F; border-color: #4A4239; color: var(--cream); font-size: 24px; }
+  .rh .notes { grid-area: notes; margin: 0; background: #2A251F; border-color: #4A4239; border-left-color: var(--tan); }
+  .rh .notes-text { max-height: none; color: var(--cream); font-size: 21px; }
+  .rh .notes-cap { color: #CDBDA9; }
+  .rh .steer { grid-area: steer; margin: 0; }
+  .rh .quiet { color: var(--cream); border-color: #6B6156; }
+  .rh .pv-bar .quiet { min-height: 40px; font-size: 14px; padding: 0 12px; }
+  .rh .steer .primary { background: #3F6B4D; }
+  .rh .talk-used, .rh .talk-cap { color: #BDB2A4; }
+  .rh .talk-edit { color: #CFE3D4; }
+  .rh .talk-bar { background: #3A332A; }
+  .rh .talk-fill { background: #7FA38A; }
+  .rh .talk[data-tone="amber"] { background: #3D3110; border-color: #B8860B; }
+  .rh .talk[data-tone="amber"] .talk-left { color: #FFD36B; }
+  .rh .talk[data-tone="red"] { background: #45180F; border-color: #E0603C; }
+  .rh .talk[data-tone="red"] .talk-left { color: #FF9C80; }
+  #rh-notes-where { font-variant-numeric: tabular-nums; }
+  #rh-notes-where:not(:empty)::before { content: " · "; }
+  .rh-tag { padding: 4px 8px; border: 1px solid #6B6156; border-radius: 4px; font: 500 12px/1 var(--heading); letter-spacing: .08em; text-transform: uppercase; color: #CDBDA9; }
+  .rh-media { position: absolute; inset: 0; display: grid; place-items: center; background: #000; color: var(--cream); text-align: center; }
+  .rh-media img, .rh-media video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .rh-media p { margin: 0; padding: 16px; font: 400 17px/1.4 var(--body); }
+  .rh .slides[data-preview="media"] canvas { visibility: hidden; }
+  @media (min-width: 1000px) {
+    .rh .up { height: 100%; grid-template-columns: minmax(0, 1.8fr) minmax(300px, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "bar bar" "now timer" "now next" "now notes" "steer steer"; }
+    .rh { overflow: hidden; }
+    .rh .slide-now { align-self: start; }
+    .rh .slide-next { grid-area: next; display: block !important; }
+    .rh .slide-next canvas { background: #2A251F; border-radius: 4px; }
+    .rh .slide-cap, .rh .slide-endword { color: #BDB2A4; }
+    .rh .notes { min-height: 0; overflow: auto; }
+    .rh .notes-text { font-size: 26px; }
+    .rh .talk { align-self: start; font-size: 30px; }
+    .rh .steer { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+    .rh .steer button { min-height: 84px; font-size: 26px; }
+  }
   /* A laptop: the same page, wider, the tiles three across. */
   @media (min-width: 900px) {
     .wrap { max-width: 880px; }
@@ -533,6 +600,7 @@
       <p class="note" id="join-note" role="status" aria-live="polite"></p>
     </form>
     <p class="where"><b>On a laptop?</b> Join the KVBC_Guest Wi-Fi first.<br>No numbers on the TV? Ask the church’s tech helper to show them.</p>
+    <button class="back-to" type="button" id="join-invite" hidden>‹ Back to my invite</button>
   </main>
 
   <!-- Step 2 (owner 2026-12-01: "the casting function ... is being used by a visitor on a Sunday
@@ -569,20 +637,6 @@
           <button class="quiet" type="button" id="pass-again" hidden>Make a new one</button>
         </div>
       </div>
-      <!-- My time (owner 2026-12-02): a timer only this device sees; never on the TV, never sent anywhere. -->
-      <form class="talk-pick" id="talk-pick" hidden>
-        <p class="pass-cap">My time</p>
-        <p class="talk-lede">How long is your talk? Only you see this timer: never on the TV.</p>
-        <div class="picks" id="talk-picks" role="group" aria-label="Minutes"><button class="quiet" type="button" data-talk-min="5" aria-pressed="false">5 min</button><button class="quiet" type="button" data-talk-min="10" aria-pressed="false">10 min</button><button class="quiet" type="button" data-talk-min="15" aria-pressed="false">15 min</button><button class="quiet" type="button" data-talk-min="20" aria-pressed="false">20 min</button><button class="quiet" type="button" data-talk-min="30" aria-pressed="false">30 min</button></div>
-        <label for="talk-min">Or type the minutes</label>
-        <div class="row"><input type="text" id="talk-min" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" placeholder="25"><button class="quiet" type="submit" id="talk-go">Set</button></div>
-        <p class="note bad" id="talk-note" role="status"></p>
-        <div class="talk-row">
-          <button class="quiet" type="button" id="talk-restart" hidden>Start again from 0:00</button>
-          <button class="quiet" type="button" id="talk-off" hidden>No timer</button>
-          <button class="quiet" type="button" id="talk-close">Close</button>
-        </div>
-      </form>
       <!-- While something is up: what steers it. -->
       <div class="up" id="up-box">
         <div class="talk" id="talk" data-talk data-tone="calm" role="timer" hidden>
@@ -668,6 +722,13 @@
 
     <!-- What to show: big tiles; each opens its own short form. -->
     <section class="choose" id="choose" aria-labelledby="choose-h">
+      <!-- Sent ahead with an invite (owner 2026-12-02): their own things, one tap away. -->
+      <div class="my-talk" id="my-talk" hidden>
+        <p class="my-talk-cap">Ready for you</p>
+        <p class="my-talk-name" id="my-talk-name"></p>
+        <button class="primary" type="button" id="my-talk-start">Start my presentation</button>
+        <p class="note" id="my-talk-note" role="status"></p>
+      </div>
       <h1 class="ask" id="choose-h">What do you want to show?</h1>
       <button class="back-to" type="button" id="btn-back-up" hidden>‹ Back to what is on the TV</button>
       <ul class="choices">
@@ -837,6 +898,108 @@
 
     <footer><button class="link" type="button" id="adv-link" aria-pressed="false">Advanced controls</button><span>Files you send are cleared when Cast is turned off.</span></footer>
   </main>
+
+  <!-- Invite a presenter (owner 2026-12-02): the link the church sent ahead. Send your things,
+       rehearse with them; on the night they are waiting on the church's screen. -->
+  <main id="invite" hidden>
+    <h1 id="iv-title">Get ready</h1>
+    <p class="lede" id="iv-lede"></p>
+    <p class="iv-when" id="iv-when"></p>
+    <section class="iv-block" aria-labelledby="iv-things-h">
+      <h2 class="eyebrow" id="iv-things-h">What you’re bringing</h2>
+      <ul class="iv-list" id="iv-list" aria-label="What you’re bringing"></ul>
+      <p class="help" id="iv-empty">Nothing yet. Add your slides, a video or photos below.</p>
+      <p class="iv-room" id="iv-room"></p>
+    </section>
+    <section class="iv-block" aria-labelledby="iv-add-h">
+      <h2 class="eyebrow" id="iv-add-h">Add</h2>
+      <div class="iv-adds">
+        <label class="file-pick">My slides (PowerPoint or PDF)<input type="file" id="iv-slides-input"></label>
+        <label class="file-pick">A video file<input type="file" id="iv-clip-input" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm"></label>
+        <label class="file-pick">Photos<input type="file" id="iv-pic-input" accept="image/jpeg,image/png,image/gif,image/webp" multiple></label>
+      </div>
+      <form id="iv-yt-form" class="iv-yt" autocomplete="off">
+        <label for="iv-yt-link">Or a YouTube link</label>
+        <div class="row"><input type="url" id="iv-yt-link" inputmode="url" placeholder="https://youtu.be/…"><button class="quiet" type="submit">Add</button></div>
+      </form>
+      <div class="iv-progress" id="iv-progress" hidden><div class="sp-bar" role="progressbar" aria-label="Sending" aria-valuemin="0" aria-valuemax="100"><i id="iv-bar"></i></div><p class="sp-line" id="iv-progress-line" role="status"></p></div>
+      <p class="note" id="iv-note" role="status"></p>
+      <div class="check" id="iv-check" role="status" hidden>
+        <p class="check-head" id="iv-check-head"></p>
+        <ul class="check-list" id="iv-check-list"></ul>
+        <button class="link check-ok" type="button" id="iv-check-ok">Got it</button>
+      </div>
+      <p class="help">A PowerPoint is turned into slides for the TV in about a minute. Videos inside a PowerPoint don’t play on the TV: add them here as their own video file.</p>
+    </section>
+    <button class="primary iv-go" type="button" id="iv-rehearse" disabled>Rehearse</button>
+    <p class="help iv-rh-help">Practise with your own things, on this device. Nothing goes on the church’s TV.</p>
+    <div class="iv-night">
+      <button class="quiet" type="button" id="iv-join">I’m at church: connect to the TV</button>
+      <button class="link" type="button" id="iv-forget">Forget this invite on this device</button>
+    </div>
+  </main>
+
+  <!-- The rehearsal (owner 2026-12-02): your own things, drawn as the TV draws them, with the
+       presenter view, your timer and notes. Local only: nothing goes on the TV. -->
+  <section class="tv rh" id="rehearse" hidden aria-label="Rehearsal">
+    <div class="up">
+      <div class="pv-bar">
+        <p class="pv-label" id="rh-label" aria-live="polite">Rehearsal</p>
+        <span class="rh-tag">Practice: not on the TV</span>
+        <button class="quiet" type="button" id="rh-talk" aria-expanded="false" aria-controls="talk-pick">Set a timer</button>
+        <button class="quiet" type="button" id="rh-full">Full screen</button>
+        <button class="quiet" type="button" id="rh-exit">Done practising</button>
+      </div>
+      <div class="talk" data-talk data-tone="calm" role="timer" hidden>
+        <span class="talk-cap">My time</span>
+        <span class="talk-used"></span><span class="talk-sep" aria-hidden="true">·</span><span class="talk-left"></span>
+        <button class="talk-edit" type="button">Change</button>
+        <i class="talk-bar" aria-hidden="true"><b class="talk-fill"></b></i>
+      </div>
+      <div class="slides" id="rh-slides" data-preview="none">
+        <div class="slide-now">
+          <canvas data-slide="now" aria-hidden="true"></canvas>
+          <div class="rh-media" id="rh-media" hidden></div>
+        </div>
+        <div class="notes" id="rh-notes" data-empty="true" hidden>
+          <p class="notes-cap"><span>Your notes<span id="rh-notes-where"></span></span><span>Not on the TV</span></p>
+          <p class="notes-text" id="rh-notes-text"></p>
+        </div>
+        <div class="slide-row">
+          <div class="slide-next" data-slide-box="next" data-end="false">
+            <span class="slide-cap">Next</span>
+            <canvas data-slide="next" aria-hidden="true"></canvas>
+            <span class="slide-endword">End of the slides</span>
+          </div>
+          <div class="slide-buttons">
+            <p class="slide-label" data-slide-label aria-live="polite">Slide 1</p>
+            <button class="quiet" type="button" data-step="-1">Back</button>
+            <button class="primary" type="button" data-step="1">Next</button>
+          </div>
+        </div>
+        <div class="strip" data-slide-strip aria-label="Every slide"></div>
+      </div>
+      <div class="steer">
+        <button class="quiet" type="button" id="rh-back"><span aria-hidden="true">‹</span> Back</button>
+        <button class="primary" type="button" id="rh-next"><span id="rh-next-words">Next</span> <span aria-hidden="true">›</span></button>
+      </div>
+    </div>
+  </section>
+
+    <!-- My time (owner 2026-12-02): a timer only this device sees; never on the TV, never sent anywhere. -->
+    <form class="talk-pick" id="talk-pick" hidden>
+      <p class="pass-cap">My time</p>
+      <p class="talk-lede">How long is your talk? Only you see this timer: never on the TV.</p>
+      <div class="picks" id="talk-picks" role="group" aria-label="Minutes"><button class="quiet" type="button" data-talk-min="5" aria-pressed="false">5 min</button><button class="quiet" type="button" data-talk-min="10" aria-pressed="false">10 min</button><button class="quiet" type="button" data-talk-min="15" aria-pressed="false">15 min</button><button class="quiet" type="button" data-talk-min="20" aria-pressed="false">20 min</button><button class="quiet" type="button" data-talk-min="30" aria-pressed="false">30 min</button></div>
+      <label for="talk-min">Or type the minutes</label>
+      <div class="row"><input type="text" id="talk-min" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" placeholder="25"><button class="quiet" type="submit" id="talk-go">Set</button></div>
+      <p class="note bad" id="talk-note" role="status"></p>
+      <div class="talk-row">
+        <button class="quiet" type="button" id="talk-restart" hidden>Start again from 0:00</button>
+        <button class="quiet" type="button" id="talk-off" hidden>No timer</button>
+        <button class="quiet" type="button" id="talk-close">Close</button>
+      </div>
+    </form>
 </div>
 <script type="module" src="app.js"></script>
 </body>

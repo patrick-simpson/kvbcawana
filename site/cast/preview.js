@@ -232,8 +232,9 @@ export function fillSlideStrip(strip, { doc, first, last, onPick, label = (n) =>
  *   `onPage`: told the slide this page shows (at once on a press), for the speaker notes.
  *   `fetchDeck` / `fetchAsset`: a Cast slide's deck and pictures (null = no answer).
  *   `onSlide`: told the Cast slide drawn (its `notes` for the presenter's notes box), or null.
+ *   `onLoaded`: told a PDF's page count once it is read (the rehearsal steps on past its end).
  */
-export function createPreview({ root, fetchPdf, go, point, gapMs = 125, onPage, onSlide, fetchDeck, fetchAsset }) {
+export function createPreview({ root, fetchPdf, go, point, gapMs = 125, onPage, onSlide, onLoaded, fetchDeck, fetchAsset }) {
   const q = (sel) => /** @type {any} */ (root.querySelector(sel));
   const nowCanvas = q('[data-slide="now"]');
   const nextCanvas = q('[data-slide="next"]');
@@ -282,6 +283,7 @@ export function createPreview({ root, fetchPdf, go, point, gapMs = 125, onPage, 
       drawn = { now: 0, next: -1 };
       stripKey = '';
       root.dataset.preview = 'ready';
+      if (onLoaded) onLoaded(file, doc.numPages);
       draw();
     } catch {
       if (loadingFile === file) { failedFile = file; root.dataset.preview = 'none'; }

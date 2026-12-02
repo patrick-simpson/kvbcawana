@@ -28,7 +28,7 @@
 // sign-in after a passphrase change). A plain browser has no bridge: a calm note.
 
 import { $, createControls, setText } from '../controls.js';
-import { addressWords, clock, formatCode, minSec, monitorsView, presenterUrl } from '../logic.js';
+import { addressWords, churchToday, clock, errorWords, formatCode, inviteLink, inviteMail, inviteRowWords, invitesSpaceWords, minSec, monitorsView, nextSunday, presenterUrl } from '../logic.js';
 import { drawQrCode } from '../qr.js';
 import * as R from '../shared/classroomRemote.js';
 import { sanitizeDeck } from '../shared/castSlides.js';
@@ -255,6 +255,7 @@ function drawRoom(body) {
   void refreshShot();
   if (slides) slides.state(body);
   drawHouse(body);
+  drawReady(body);
   const code = typeof body.code === 'string' && /^\d{6}$/.test(body.code) ? body.code : '';
   setText($('desk-code'), code ? formatCode(code) : '— — —');
   $('desk-code').setAttribute('aria-label', code ? `Code ${code.split('').join(' ')}` : 'No code yet');
@@ -572,9 +573,10 @@ function onMoreKey(e) {
 /** More's settings: the house slide's line, or the monitors. */
 function openSetting(panelId, title) {
   openDialog('set-dlg');
-  for (const id of ['p-house', 'p-monitors']) $(id).hidden = id !== panelId;
+  for (const id of ['p-house', 'p-monitors', 'p-invite']) $(id).hidden = id !== panelId;
   setText($('set-title'), title);
   if (panelId === 'p-monitors') loadMonitors();
+  if (panelId === 'p-invite') openInvites();
   const first = $(panelId).querySelector('input, select, button');
   if (first) first.focus({ preventScroll: true });
 }
@@ -791,6 +793,124 @@ function wireClicker() {
   // The page going away gives the keys back (the app does too, when the window closes).
   window.addEventListener('pagehide', () => { if (clickerOn && canClick) clickerHost.clicker(false); });
   drawClicker();
+}
+
+/* ── Invite a presenter (owner 2026-12-02; worker/src/castinvite.js, routes.md 10.18): the
+   helper types the presenter's name and the date; the link (shown ONCE: the Worker keeps only
+   its hash) is copied or put in an email in the helper's own mail app (mailto:; the Worker
+   sends no mail). The list of open invites, each one cancelled with a second click, and the
+   space they use. One read when the page opens, none on a timer. ── */
+
+let invToday = churchToday();
+
+async function openInvites() {
+  if (!$('inv-date').value) $('inv-date').value = nextSunday(invToday);
+  $('inv-date').min = invToday;
+  $('inv-made').hidden = true;
+  setText($('inv-note'), '');
+  await loadInvites();
+}
+
+async function loadInvites() {
+  const r = await ui.request('/v1/cast/invites');
+  if (r.status === 401) return;
+  if (!r.ok || !r.body) { setText($('inv-space'), 'The invites could not be read. Try again in a moment.'); return; }
+  const list = r.body;
+  if (typeof list.today === 'string') invToday = list.today;
+  const box = $('inv-list');
+  const rows = (list.invites || []).map((inv) => {
+    const w = inviteRowWords(inv, invToday);
+    const row = document.createElement('div');
+    row.className = 'inv-row';
+    row.dataset.id = inv.id;
+    const t = document.createElement('div');
+    t.className = 't';
+    const b = document.createElement('b');
+    b.textContent = w.title;
+    const sm = document.createElement('small');
+    sm.textContent = w.sub;
+    t.append(b, sm);
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'quiet';
+    cancel.textContent = 'Cancel invite';
+    cancel.addEventListener('click', () => revokeInvite(inv, cancel));
+    row.append(t, cancel);
+    return row;
+  });
+  if (!rows.length) {
+    const p = document.createElement('p');
+    p.className = 'inv-empty';
+    p.textContent = 'No open invites.';
+    rows.push(p);
+  }
+  box.replaceChildren(...rows);
+  setText($('inv-space'), invitesSpaceWords(list));
+}
+
+/** Cancel asks a second click (its things are deleted, the link stops). */
+async function revokeInvite(inv, btn) {
+  if (btn.dataset.armed !== 'true') {
+    btn.dataset.armed = 'true';
+    btn.textContent = 'Click again to cancel';
+    setTimeout(() => { if (btn.isConnected) { btn.dataset.armed = 'false'; btn.textContent = 'Cancel invite'; } }, 4000);
+    return;
+  }
+  btn.disabled = true;
+  const r = await ui.request(`/v1/cast/invites/${encodeURIComponent(inv.id)}`, { method: 'DELETE' });
+  if (r.status === 401) return;
+  setText($('inv-note'), r.ok ? `${inv.name}’s invite was cancelled. Their link now says so.` : errorWords(r.status, r.body));
+  await loadInvites();
+  ui.poll();
+}
+
+async function makeInvite(e) {
+  e.preventDefault();
+  const note = $('inv-note');
+  note.classList.remove('bad');
+  const name = $('inv-name').value.trim();
+  const date = $('inv-date').value;
+  if (!name) { setText(note, 'Type the presenter’s name.'); note.classList.add('bad'); $('inv-name').focus(); return; }
+  $('inv-make').disabled = true;
+  setText(note, 'Making the link…');
+  const r = await ui.request('/v1/cast/invites', { method: 'POST', body: { name, date } });
+  $('inv-make').disabled = false;
+  if (r.status === 401) return;
+  if (!r.ok || !r.body || !r.body.token) { setText(note, errorWords(r.status, r.body)); note.classList.add('bad'); return; }
+  const link = inviteLink(r.body.token);
+  $('inv-link').value = link;
+  $('inv-mail').href = inviteMail({ name: r.body.invite.name, date: r.body.invite.date, link });
+  setText($('inv-made-h'), `The link for ${r.body.invite.name}`);
+  $('inv-made').hidden = false;
+  setText(note, '');
+  $('inv-name').value = '';
+  await loadInvites();
+  $('inv-copy').focus({ preventScroll: true });
+}
+
+async function copyInvite() {
+  const link = $('inv-link').value;
+  try {
+    await navigator.clipboard.writeText(link);
+    setText($('inv-note'), 'Copied. Paste it into a text or an email to the presenter.');
+  } catch {
+    $('inv-link').select();
+    setText($('inv-note'), 'Press Ctrl+C to copy the selected link.');
+  }
+}
+
+/** "Ready: Mark Jones" in Coming up, while an invited presenter's things are waiting tonight (the state read already has it). */
+function drawReady(body) {
+  const ready = Array.isArray(body && body.ready) ? body.ready : [];
+  const el = $('plan-ready');
+  el.hidden = !ready.length;
+  if (ready.length) setText(el, `Ready: ${ready.map((x) => x.name).join(', ')}`);
+}
+
+function wireInvites() {
+  $('more-invite').addEventListener('click', () => openSetting('p-invite', 'Invite a presenter'));
+  $('inv-form').addEventListener('submit', makeInvite);
+  $('inv-copy').addEventListener('click', copyInvite);
 }
 
 /** The house slide now: whatever is up comes down (and Black lets go). */
@@ -1020,6 +1140,7 @@ async function start() {
   $('house-form').addEventListener('submit', saveHouse);
   wireMonitors();
   wireClicker();
+  wireInvites();
   slides = mountSlides({ base, headers: () => (session ? { Authorization: `Bearer ${session}` } : {}), refused: () => { refused(); }, touch: () => ui.touch(), openSource: (id) => openAdd(id) });
   wireLayout();
   watchNotes();

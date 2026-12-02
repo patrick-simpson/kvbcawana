@@ -156,6 +156,8 @@ export class Classroom {
      * the slides keep); none = 0, the slide shows whole. @type {((deck: string, slide: string) => Promise<number>) | null}
      */
     this.slideBuilds = null;
+    /** Cast: a file not of this room that may still go up (an invited presenter's, castinvite.js). @type {((id: string) => Promise<boolean>) | null} */
+    this.fileFound = null;
     /** @type {{ id: string, offer: any, answer: any, at: number, by?: string } | null} */
     this.share = null;
     /** A link copy is running in this room (memory only; one at a time). */
@@ -423,7 +425,8 @@ export class Classroom {
         if (item.kind === 'timer') item.endsAt = t + item.seconds * 1000;
         if (item.file) {
           const meta = await this.storage.get(this.room.filePrefix + item.file);
-          if (!meta?.done) return fail('That picture or PDF is still uploading, or was removed. Add it again.', 400, { reason: 'file-missing' });
+          // Cast: a file an invited presenter sent ahead (castinvite.js) is one of the room's too.
+          if (!meta?.done && !(this.fileFound && await this.fileFound(item.file))) return fail('That picture or PDF is still uploading, or was removed. Add it again.', 400, { reason: 'file-missing' });
         }
         // Slides (owner 2026-11-29): a range of a deck opens at its first slide, or at the
         // slide the press names (the line-up's strip), held inside the range. The classroom
