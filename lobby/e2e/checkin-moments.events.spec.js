@@ -69,6 +69,74 @@ for (const [width, height] of [[1920, 1080], [1280, 720]]) {
       expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
     });
 
+    // The badges sit on the kicker's line (.checkin__head), never into the name, the sticker or off screen.
+    const expectBadgesClear = async (moment) => {
+      const name = await moment.locator('.checkin__name').boundingBox();
+      for (const sel of ['.checkin__shares', '.checkin__streak']) {
+        const badge = moment.locator(sel);
+        if (await badge.count() === 0) continue;
+        const b = await badge.boundingBox();
+        expect(b.y + b.height).toBeLessThanOrEqual(name.y + 2);
+        expect(b.x + b.width).toBeLessThanOrEqual(width * 0.97 + 1);
+        expect(b.x).toBeGreaterThan(0);
+      }
+      const streak = moment.locator('.checkin__streak');
+      if (await streak.count() && await moment.locator('.checkin__shares').count()) {
+        const a = await moment.locator('.checkin__shares').boundingBox();
+        const s = await streak.boundingBox();
+        const apart = a.x + a.width <= s.x || s.x + s.width <= a.x || a.y + a.height <= s.y || s.y + s.height <= a.y;
+        expect(apart).toBe(true);   // two badges never overlap
+      }
+    };
+
+    test('a streak of 10: a hot plate with a flame on the kicker\'s line, every week', async ({ page }) => {
+      const send = await goLobby(page);
+      await send('checkin', checkin('Jonah', { streak: 10 }));
+      const moment = page.locator('.checkin');
+      await expect(moment.locator('.checkin__streak')).toHaveText('10 WEEKS IN A ROW!');
+      await expect(moment.locator('.checkin__head .checkin__streak svg.checkin__flame')).toBeVisible();
+      await expect(moment.locator('.checkin__kicker')).toHaveText('Welcome');
+      await expectBadgesClear(moment);
+      await shoot(page, 'streak', width);
+    });
+
+    test('a streak under 6, or junk, shows nothing (the sanitizer rejects it)', async ({ page }) => {
+      const send = await goLobby(page);
+      await send('checkin', checkin('Jonah', { streak: 5 }));
+      await expect(page.locator('.checkin__name')).toHaveAttribute('aria-label', 'JONAH');
+      await expect(page.locator('.checkin__streak')).toHaveCount(0);
+    });
+
+    test('a streak with shares: both badges on the kicker\'s line, side by side, clear of each other', async ({ page }) => {
+      const send = await goLobby(page);
+      await send('checkin', checkin('Jonah', { streak: 10, sharesGained: 6, welcomeBack: true }));
+      const moment = page.locator('.checkin');
+      await expect(moment.locator('.checkin__shares')).toHaveText('+6 SHARES!');
+      await expect(moment.locator('.checkin__streak')).toHaveText('10 WEEKS IN A ROW!');
+      await expectBadgesClear(moment);
+      await shoot(page, 'streak-and-shares', width);
+    });
+
+    test('the widest line (long kicker, both badges, a three-digit streak) still holds together', async ({ page }) => {
+      const send = await goLobby(page);
+      await send('checkin', checkin('Bartholomew', { streak: 123, sharesGained: 123, isFirstTimer: true }));
+      const moment = page.locator('.checkin');
+      await expect(moment.locator('.checkin__streak')).toHaveText('123 WEEKS IN A ROW!');
+      await expectBadgesClear(moment);
+      await shoot(page, 'streak-widest', width);
+    });
+
+    test('a finished book with a streak and shares: the book moment carries both badges', async ({ page }) => {
+      const send = await goLobby(page);
+      await send('checkin', checkin('Emma', { bookDone: 'Hang Glider', streak: 12, sharesGained: 4 }));
+      const moment = page.locator('.checkin.book-done');
+      await expect(moment.locator('.checkin__streak')).toHaveText('12 WEEKS IN A ROW!');
+      await expect(moment.locator('.checkin__shares')).toHaveText('+4 SHARES!');
+      await expect(moment.locator('.checkin__line--book')).toHaveText('FINISHED THE HANG GLIDER BOOK!');
+      await expectBadgesClear(moment);
+      await shoot(page, 'book-streak-shares', width);
+    });
+
     test('a finished book on a birthday week is ONE moment: the book (the birthday gives way)', async ({ page }) => {
       const send = await goLobby(page);
       await send('checkin', checkin('Emma', { bookDone: 'Hang Glider', isBirthday: true }));

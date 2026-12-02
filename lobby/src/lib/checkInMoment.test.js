@@ -5,6 +5,7 @@ import {
   momentFor, kickerFor, sublineFor, stickerFor, nameBox, nameRoomU, nameSizeU, nameUnderKicker, COPY_LEFT_U, COPY_RIGHT_U,
   KICKER_MARGIN_U, KICKER_TRACKING, KICKER_U, NAME_LINE_HEIGHT, NAME_MARK_CLEAR_U, NAME_ROOM_U, NAME_MIN_U, NAME_SHADOW_U,
   NAME_STEPS, RUN_EXIT_MS, WAVE_EXIT, bookWords, bookLineSize, BOOK_LINE_U, BOOK_LINE_MIN_U,
+  streakWords, badgeScale, BADGE_U, BADGE_MIN_SCALE, BADGE_PAD_U, BADGE_FLAME_U, HEAD_GAP_U,
 } from './checkInMoment.js';
 import { markExtents } from './brand.js';
 import { hostClearancePx } from './embed.js';
@@ -23,6 +24,36 @@ describe('momentFor', () => {
     expect(momentFor({ bookDone: 'Hang Glider', welcomeBack: true })).toBe('book');
     expect(momentFor({ bookDone: 'Hang Glider', isFirstTimer: true })).toBe('first');
     expect(momentFor({ bookDone: null, isBirthday: true })).toBe('birthday');
+  });
+});
+
+describe('the streak badge (owner 2026-12-02)', () => {
+  it('says N WEEKS IN A ROW! from 6 (the tag flame\'s rule), up to 520, else nothing', () => {
+    expect(streakWords(6)).toBe('6 WEEKS IN A ROW!');
+    expect(streakWords(10)).toBe('10 WEEKS IN A ROW!');
+    expect(streakWords(520)).toBe('520 WEEKS IN A ROW!');
+    for (const bad of [5, 0, -3, 521, 7.5, '10', null, undefined, NaN]) expect(streakWords(bad)).toBeNull();
+  });
+
+  it('is a badge, not a moment: no streak changes which moment it is', () => {
+    expect(momentFor({ isBirthday: true, streak: 10 })).toBe('birthday');
+    expect(momentFor({ streak: 10 })).toBe('welcome');
+  });
+
+  const wide = (s) => s.length * 0.6;
+  it('badges keep full size when the kicker and both plates fit one line', () => {
+    expect(badgeScale({ kickerU: 10, badges: [] }, wide)).toBe(1);
+    expect(badgeScale({ kickerU: 10, badges: [{ text: '+2 SHARES!' }] }, wide)).toBe(1);
+  });
+
+  it('badges shrink together, measured, to hold one line; never below the floor, then the row wraps', () => {
+    const both = [{ text: '+123 SHARES!' }, { text: '123 WEEKS IN A ROW!', flame: true }];
+    const s = badgeScale({ kickerU: 22, badges: both }, wide);
+    expect(s).toBeLessThan(1);
+    expect(s).toBeGreaterThanOrEqual(BADGE_MIN_SCALE);
+    const used = 22 + both.reduce((sum, b) => sum + (wide(b.text) * BADGE_U + (b.flame ? BADGE_FLAME_U : 0)) * s + BADGE_PAD_U + HEAD_GAP_U, 0);
+    expect(used).toBeLessThanOrEqual(NAME_ROOM_U + 0.1);
+    expect(badgeScale({ kickerU: 80, badges: both }, wide)).toBe(BADGE_MIN_SCALE);
   });
 });
 

@@ -369,6 +369,67 @@ describe('CheckInMoment: a handbook book finished (owner 2026-12-02)', () => {
   });
 });
 
+describe('CheckInMoment: "N WEEKS IN A ROW!" (owner 2026-12-02)', () => {
+  it('shows the streak with its flame on the kicker\'s line, and nothing without one', () => {
+    const { container, unmount } = render(still(<CheckInMoment event={kid({ streak: 10 })} />));
+    const head = container.querySelector('.checkin__copy .checkin__head');
+    expect(head.querySelector('.checkin__streak').textContent).toBe('10 WEEKS IN A ROW!');
+    expect(head.querySelector('.checkin__streak svg.checkin__flame')).not.toBe(null);
+    expect(head.querySelector('.checkin__cell--kicker')).not.toBe(null);
+    expect(container.querySelector('.checkin__sticker-slot .checkin__streak')).toBe(null);
+    unmount();
+    const none = render(still(<CheckInMoment event={kid()} />));
+    expect(none.container.querySelector('.checkin__streak')).toBe(null);
+    none.unmount();
+    const five = render(still(<CheckInMoment event={kid({ streak: 5 })} />));
+    expect(five.container.querySelector('.checkin__streak')).toBe(null);   // the tag's flame starts at 6
+  });
+
+  it('sits beside the shares badge and any sticker without replacing either', () => {
+    const { container } = render(still(<CheckInMoment event={kid({ isBirthday: true, sharesGained: 3, streak: 8 })} />));
+    const head = container.querySelector('.checkin__head');
+    expect(head.querySelector('.checkin__shares').textContent).toBe('+3 SHARES!');
+    expect(head.querySelector('.checkin__streak').textContent).toBe('8 WEEKS IN A ROW!');
+    expect(container.querySelector('.checkin__sticker--birthday')).not.toBe(null);
+    // shares first, then the streak, in the row's order
+    const order = [...head.children].map((c) => c.className);
+    expect(order.findIndex((c) => c.includes('shares-slot'))).toBeLessThan(order.findIndex((c) => c.includes('streak-slot')));
+  });
+
+  it('fits by measurement: the badges carry one shared scale, held to 1 when there is room', () => {
+    const { container } = render(still(<CheckInMoment event={kid({ streak: 10 })} />));
+    const scale = parseFloat(container.querySelector('.checkin__head').style.getPropertyValue('--badge-scale'));
+    expect(scale).toBeGreaterThan(0.7);
+    expect(scale).toBeLessThanOrEqual(1);
+  });
+
+  it('is a badge on any moment: a finished book carries it too, one moment still', () => {
+    const { container } = render(still(<CheckInMoment event={kid({ bookDone: 'Hang Glider', streak: 12 })} />));
+    expect(container.querySelector('.checkin').classList.contains('book-done')).toBe(true);
+    expect(container.querySelector('.checkin__streak').textContent).toBe('12 WEEKS IN A ROW!');
+  });
+
+  it('adds no extra confetti or sound of its own (a badge, not a moment)', () => {
+    vi.useFakeTimers();
+    try {
+      render(still(<CheckInMoment event={kid({ streak: 30 })} audioEnabled />));
+      act(() => vi.advanceTimersByTime(3000));
+      expect(fireStandard).toHaveBeenCalledTimes(1);
+      expect(fireCoins).not.toHaveBeenCalled();
+      expect(playCoinClink).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('spells the words backwards on Backwards Night', () => {
+    const { container } = render(still(
+      <BackwardsContext.Provider value><CheckInMoment event={kid({ streak: 10 })} /></BackwardsContext.Provider>,
+    ));
+    expect(container.querySelector('.checkin__streak').textContent).toBe('!WOR A NI SKEEW 01');
+  });
+});
+
 describe('CheckInMoment: "+N SHARES!" (owner 2026-11-21)', () => {
   it('shows the shares earned since last week, and nothing without them', () => {
     const { container, unmount } = render(still(<CheckInMoment event={kid({ sharesGained: 2 })} />));

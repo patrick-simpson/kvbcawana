@@ -299,3 +299,46 @@ export function sharesWords(n) {
 
 /** A week this big gets the coin shower (owner 2026-11-21: "coin shower at 5+"). */
 export const SHARES_SHOWER_AT = 5;
+
+/**
+ * "10 WEEKS IN A ROW!" (owner 2026-12-02): the badge's words, every week once a
+ * child's streak is 6 or more (the same rule as the tag's flame), else null.
+ * @param {unknown} n
+ */
+export function streakWords(n) {
+  return typeof n === 'number' && Number.isInteger(n) && n >= STREAK_MIN && n <= STREAK_MAX ? `${n} WEEKS IN A ROW!` : null;
+}
+export const STREAK_MIN = 6;
+export const STREAK_MAX = 520;
+
+/* ── The badges on the kicker's line ─────────────────────────────── */
+
+// The kicker and its badges ("+N SHARES!" sun plate, "N WEEKS IN A ROW!" hot
+// plate with a flame) share one line over the name, shares first. Each badge is
+// a shout plate at BADGE_U; with both the line can be wider than the name's
+// column, so the badges shrink together, measured, down to BADGE_MIN_SCALE;
+// past that the row wraps (the badges go on the line above the kicker, CSS
+// wrap-reverse), never into the name.
+export const BADGE_U = 2.75;
+export const BADGE_MIN_SCALE = 0.72;
+// One plate's side padding (1.2u each) and the flame mark with its gap, in u at BADGE_U.
+export const BADGE_PAD_U = 2.4;
+export const BADGE_FLAME_U = 3.6;
+export const HEAD_GAP_U = 1.4;
+
+/**
+ * The scale (BADGE_MIN_SCALE..1) that lets the kicker and every badge share one
+ * line in `room` u, or the minimum when even that is not enough.
+ * @param {{ kickerU: number, badges: { text: string, flame?: boolean }[], room?: number }} at
+ * @param {(text: string) => number} measure  advance width at 1em (shout face)
+ */
+export function badgeScale({ kickerU, badges, room = NAME_ROOM_U }, measure) {
+  if (!badges.length) return 1;
+  // The words and the flame scale; each plate's padding and the gap between do not (CSS keeps them in u).
+  const scaling = badges.reduce((sum, b) => sum + measure(b.text) * BADGE_U + (b.flame ? BADGE_FLAME_U : 0), 0);
+  const fixed = badges.length * (BADGE_PAD_U + HEAD_GAP_U);
+  const fit = (room - kickerU - fixed) / scaling;
+  if (!(fit > 0)) return BADGE_MIN_SCALE;
+  // Rounded DOWN, so the rounding can never push the row past the column.
+  return Math.floor(Math.max(BADGE_MIN_SCALE, Math.min(1, fit)) * 100 + 1e-9) / 100;
+}

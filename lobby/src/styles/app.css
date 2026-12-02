@@ -1071,7 +1071,8 @@ html, body, #root {
 .checkin__head > .checkin__cell--kicker {
   width: auto;
 }
-.checkin__shares-slot {
+.checkin__shares-slot,
+.checkin__streak-slot {
   display: grid;
   /* Clear of the name's tall marks: the kicker's own margin, its letters'
      foot (0.1465em of 2.5u) and the plate's offset shadow. */
@@ -1080,7 +1081,7 @@ html, body, #root {
 .checkin .checkin__shares {
   grid-area: 1 / 1;
   font-family: var(--font-shout);
-  font-size: calc(2.6 * 1.057 * var(--u));
+  font-size: calc(2.6 * 1.057 * var(--badge-scale, 1) * var(--u));
   line-height: calc(1 / 1.057);
   color: var(--brand-ink, #231F20);
   background: var(--brand-sun, #FCB614);
@@ -1089,6 +1090,32 @@ html, body, #root {
   box-shadow: calc(0.35 * var(--u)) calc(0.35 * var(--u)) 0 var(--brand-ink, #231F20);
   white-space: nowrap;
   transform-origin: 0% 100%;
+}
+/* "N WEEKS IN A ROW!" (owner 2026-12-02): the shares plate's twin in the kit's hot,
+   white shout words (large type on a TV) and a sun flame, ink hard offset, flat. Beside
+   the shares badge on the kicker's line; BADGE_U, the padding and the flame's room are
+   spelled in src/lib/checkInMoment.js (badgeScale), which shrinks both together. */
+.checkin .checkin__streak {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  gap: calc(0.7 * var(--u));
+  font-family: var(--font-shout);
+  font-size: calc(2.6 * 1.057 * var(--badge-scale, 1) * var(--u));
+  line-height: calc(1 / 1.057);
+  color: #fff;
+  background: var(--brand-hot, #F15A28);
+  padding: calc(0.55 * var(--u)) calc(1.2 * var(--u));
+  border-radius: calc(0.9 * var(--u));
+  box-shadow: calc(0.35 * var(--u)) calc(0.35 * var(--u)) 0 var(--brand-ink, #231F20);
+  white-space: nowrap;
+  transform-origin: 0% 100%;
+}
+.checkin__flame {
+  flex: none;
+  width: calc(2.8 * var(--badge-scale, 1) * var(--u));
+  height: calc(3.5 * var(--badge-scale, 1) * var(--u));
+  margin: calc(-0.8 * var(--u)) 0;
 }
 .checkin__doodles {
   /* The 16:9 box, pinned to the bottom like the name, so the doodles keep

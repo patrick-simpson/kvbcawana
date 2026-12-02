@@ -9,7 +9,7 @@ import { DUR, EASE, inkEm, measureEm, shoutBaseline } from '../lib/brand.js';
 import { holdThenLand, LETTER_FROM, letterEnter } from '../lib/lobbyMotion.js';
 import { squishLand, withSquish } from '../lib/squish.js';
 import {
-  bookLineSize, bookWords, FRONT_WAVE_DELAY, KICKER_TRACKING, KICKER_U, kickerFor, momentFor, NAME_ROOM_U, nameBox, nameRoomU, nameSizeU,
+  badgeScale, bookLineSize, bookWords, streakWords, FRONT_WAVE_DELAY, KICKER_TRACKING, KICKER_U, kickerFor, momentFor, NAME_ROOM_U, nameBox, nameRoomU, nameSizeU,
   nameUnderKicker, PER_LETTER_MAX, SHARES_SHOWER_AT, sharesWords, stickerFor, sublineFor, WAVE_EXIT,
 } from '../lib/checkInMoment.js';
 import { hostClearancePx, isEmbedded } from '../lib/embed.js';
@@ -229,6 +229,36 @@ function SharesBadge({ text, at }) {
   );
 }
 
+/**
+ * "10 WEEKS IN A ROW!" (owner 2026-12-02): every week once a child is on a
+ * streak of six or more, the tag's flame as a badge. A hot plate with an ink
+ * hard offset (the shares plate's twin: flat, no shadow blur), a sun-gold flame
+ * in front of the words, beside the shares badge on the kicker's line, popped
+ * on just after it. Its last keyframe is the plate at rest (the M rule).
+ * Fixed at mount, keyed on the child.
+ */
+function StreakBadge({ text, at }) {
+  const [enter] = useState(() => withSquish(
+    holdThenLand(at, DUR.pop, { opacity: 0, scale: 0.3, rotate: -8 }, { opacity: 1, scale: 1, rotate: 2 }, EASE.pop),
+    squishLand(at, 'sticker', DUR.pop, 'pop'),
+  ));
+  return (
+    <M.div
+      className="checkin__streak"
+      initial={enter.initial}
+      animate={enter.animate}
+      exit={{ opacity: 0, scale: 0.6, transition: { duration: 0.2, ease: EASE.exit } }}
+      transition={enter.transition}
+    >
+      <svg className="checkin__flame" viewBox="0 0 32 40" aria-hidden="true" focusable="false">
+        <path d="M17 1c1 7-3 9-6 14-3 5-2 9 1 11 0-4 2-6 4-8 1 4 5 6 5 11 0 4-3 6-6 6-5 0-9-4-9-10 0-7 5-10 8-16 2-3 3-5 3-8z" fill="var(--brand-sun, #FCB614)" transform="translate(5 0)" />
+        <path d="M19 24c2 3 4 4 4 8 0 3-2 5-5 5s-5-2-5-4c0-3 3-4 4-6 1-1 2-2 2-3z" fill="#fff" transform="translate(2 0)" />
+      </svg>
+      <span className="checkin__streak-words">{text}</span>
+    </M.div>
+  );
+}
+
 const NO_CONFETTI = () => {};
 
 /**
@@ -334,12 +364,20 @@ export default function CheckInMoment({ event, step = 0, audioEnabled, clubPhras
   const stickerWords = stickerFor(moment);
   const sticker = stickerWords && reverse ? stickerWords.map(bw).reverse() : stickerWords;
   const shares = bw(sharesWords(event.sharesGained));
+  const streak = bw(streakWords(event.streak));
   const showerAt = shares && event.sharesGained >= SHARES_SHOWER_AT ? (t.sticker + 0.25) * 1000 : null;
   const display = bw(String(event.firstName).toUpperCase());
   const { size, wraps } = nameSizeU(display, (s) => measureEm(s), nameRoom());
   // Room for a tall mark (JOSÉ, NGUYỄN, ȘTEFAN) clear of the kicker above and
   // the line below: measured, so only a mark that would meet one gets any.
   const kickerU = (measureEm(kicker.toUpperCase(), 'Londrina Solid') + KICKER_TRACKING * [...kicker].length) * KICKER_U;
+  // The badges beside the kicker shrink together, measured, so the kicker, "+N SHARES!"
+  // and "N WEEKS IN A ROW!" share one line where they can (badgeScale); else the row wraps.
+  const badgeFit = badgeScale({
+    kickerU,
+    badges: [shares && { text: shares }, streak && { text: streak, flame: true }].filter(Boolean),
+    room: nameRoom(),
+  }, (s) => measureEm(s));
   const under = nameUnderKicker(display, kickerU, size, (s) => measureEm(s));
   const box = nameBox(
     { under: under ? inkEm(under) : { ascent: 0, descent: 0 }, whole: inkEm(display) },
@@ -467,7 +505,7 @@ export default function CheckInMoment({ event, step = 0, audioEnabled, clubPhras
       <M.div className="checkin__copy" exit={{ opacity: 0, y: u(-1.6), transition: LEAVE }}>
         {/* The kicker's line also holds "+N SHARES!" (owner 2026-11-23: in the
             name's part of the screen, never up in the announcements). */}
-        <div className="checkin__head">
+        <div className="checkin__head" style={{ '--badge-scale': badgeFit }}>
           <M.div className="checkin__cell checkin__cell--kicker" layout="position" transition={GLIDE}>
             <AnimatePresence>
               <Kicker key={kicker} text={kicker} delay={t.kicker} club={club} />
@@ -476,6 +514,11 @@ export default function CheckInMoment({ event, step = 0, audioEnabled, clubPhras
           <div className="checkin__shares-slot">
             <AnimatePresence>
               {shares && <SharesBadge key={event.id} text={shares} at={t.kicker + 0.12} />}
+            </AnimatePresence>
+          </div>
+          <div className="checkin__streak-slot">
+            <AnimatePresence>
+              {streak && <StreakBadge key={event.id} text={streak} at={t.kicker + 0.24} />}
             </AnimatePresence>
           </div>
         </div>
