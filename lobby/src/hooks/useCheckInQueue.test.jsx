@@ -25,6 +25,19 @@ describe('useCheckInQueue', () => {
     expect(result.current.currentEvent.sharesGained).toBeNull();
   });
 
+  it('carries the finished book and the streak through (owner 2026-12-02), junk dropped', () => {
+    const { result } = renderHook(() => useCheckInQueue(config));
+    act(() => {
+      result.current.enqueue({ firstName: 'Emma', club: 'Sparks', bookDone: 'Hang Glider', streak: 10 });
+      result.current.enqueue({ firstName: 'Noah', club: 'Trek', bookDone: { a: 1 }, streak: 5 });
+    });
+    expect(result.current.currentEvent.bookDone).toBe('Hang Glider');
+    expect(result.current.currentEvent.streak).toBe(10);
+    act(() => vi.advanceTimersByTime(6000));
+    expect(result.current.currentEvent.bookDone).toBeNull();
+    expect(result.current.currentEvent.streak).toBeNull();
+  });
+
   it('shows queued events one at a time in FIFO order', () => {
     const { result } = renderHook(() => useCheckInQueue(config));
 

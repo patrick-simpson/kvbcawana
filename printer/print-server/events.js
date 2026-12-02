@@ -38,6 +38,19 @@ function nowIso() {
   return new Date().toISOString();
 }
 
+// A book title for the lobby's "FINISHED THE ... BOOK!": letters, digits, spaces and a few
+// marks of punctuation only (ASCII, so a 40-character title is at most 40 bytes inside the
+// fixed 512-byte checkin pad); anything else is taken out, not rejected. The same rule is
+// lobby/src/lib/eventSanitizers.js cleanBookName: keep the two spelled alike.
+const BOOK_MAX = 40;
+const STREAK_MIN = 6;
+const STREAK_MAX = 520;
+function cleanBookName(v) {
+  if (typeof v !== 'string') return '';
+  const s = sharedPlainText(v, 200).replace(/[^A-Za-z0-9 &'.,:!?+\-()/#]/g, '');
+  return s.replace(/\s+/g, ' ').trim().slice(0, BOOK_MAX).trim();
+}
+
 function cleanName(s) {
   return cleanText(s, NAME_MAX, { coerce: true });
 }
@@ -83,6 +96,15 @@ function buildCheckin(input) {
   // tonight's attendance share included, for the lobby's "+N SHARES!". Only above 0.
   const sg = Number(src.sharesGained);
   if (Number.isInteger(sg) && sg > 0 && sg <= 500) out.sharesGained = sg;
+  // bookDone (owner 2026-12-02, #22): the handbook book a child finished, on the ONE
+  // night the label prints the trophy band (checkin-print.js decides; this only cleans).
+  // A short allowlisted plain string, never the report's other columns.
+  const bd = cleanBookName(src.bookDone);
+  if (bd) out.bookDone = bd;
+  // streak (owner 2026-12-02, #23): consecutive club nights, only from 6 (the tag's flame
+  // rule), for the lobby's "N WEEKS IN A ROW!". A whole number 6..520, else dropped.
+  const st = typeof src.streak === 'number' ? src.streak : NaN;
+  if (Number.isInteger(st) && st >= STREAK_MIN && st <= STREAK_MAX) out.streak = st;
   return out;
 }
 

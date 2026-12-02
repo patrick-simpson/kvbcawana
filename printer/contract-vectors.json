@@ -82,6 +82,25 @@
           "isBirthday": false,
           "isFirstTimer": false,
           "sharesGained": 4
+        },
+        {
+          "id": "6f9619ff-8b86-4011-b42d-00c04fc964e1",
+          "at": "2026-12-02T23:05:00.000Z",
+          "firstName": "Emma",
+          "club": "Sparks",
+          "isBirthday": false,
+          "isFirstTimer": false,
+          "bookDone": "Hang Glider"
+        },
+        {
+          "id": "6f9619ff-8b86-4011-b42d-00c04fc964e2",
+          "at": "2026-12-02T23:06:00.000Z",
+          "firstName": "Jonah",
+          "club": "T&T",
+          "isBirthday": false,
+          "isFirstTimer": false,
+          "sharesGained": 3,
+          "streak": 10
         }
       ],
       "dirty": [
@@ -163,6 +182,24 @@
           "mustNotContain": [
             "Alice Smith"
           ]
+        },
+        {
+          "reason": "bookDone must be a short plain string and streak a small int 6..520 - junk is dropped, never rejected",
+          "payload": {
+            "id": "6f9619ff-8b86-4011-b42d-00c04fc964e3",
+            "at": "2026-12-02T23:07:00.000Z",
+            "firstName": "Emma",
+            "club": "Sparks",
+            "isBirthday": false,
+            "isFirstTimer": false,
+            "bookDone": {
+              "name": "Alice Smith"
+            },
+            "streak": "Alice Smith"
+          },
+          "mustNotContain": [
+            "Alice Smith"
+          ]
         }
       ],
       "reject": [
@@ -187,7 +224,9 @@
         "welcomeBack",
         "milestone",
         "oneOff",
-        "sharesGained"
+        "sharesGained",
+        "bookDone",
+        "streak"
       ]
     },
     "recap": {

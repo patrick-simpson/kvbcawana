@@ -40,7 +40,7 @@ const SANITIZERS = {
 // The exact key set each sanitizer may emit (checkin `at` becomes epoch
 // ms locally, so values differ from the wire shape but keys must not).
 const ALLOWED_KEYS = {
-  checkin: ['id', 'at', 'firstName', 'club', 'isBirthday', 'isFirstTimer', 'welcomeBack', 'milestone', 'oneOff', 'sharesGained'],
+  checkin: ['id', 'at', 'firstName', 'club', 'isBirthday', 'isFirstTimer', 'welcomeBack', 'milestone', 'oneOff', 'sharesGained', 'bookDone', 'streak'],
   recap: ['entries', 'at'],
   checkout: ['entries', 'at', 'printed'],
   tally: ['counts', 'total', 'at', 'season', 'rehearsal'],
@@ -305,7 +305,37 @@ describe('checkin celebration flags (#9/#10)', () => {
     expect(sc({ ...base, milestone: 1000 }).milestone).toBeUndefined();
   });
 
+  it('carries bookDone and streak (owner 2026-12-02) through, and only those', () => {
+    const out = sc({ ...base, bookDone: 'Hang Glider', streak: 10, lastName: 'Smith', report: 'full text' });
+    expect(out.bookDone).toBe('Hang Glider');
+    expect(out.streak).toBe(10);
+    expect(JSON.stringify(out)).not.toMatch(/Smith|full text/);
+    expect(sc({ ...base, streak: 6 }).streak).toBe(6);
+    expect(sc({ ...base, streak: 520 }).streak).toBe(520);
+  });
+
+  it('rejects an out-of-range or non-integer streak without rejecting the checkin', () => {
+    for (const streak of [5, 0, -1, 521, 7.5, '10', null, NaN, Infinity]) {
+      const out = sc({ ...base, streak });
+      expect(out).not.toBeNull();
+      expect(out.streak).toBeUndefined();
+    }
+  });
+
+  it('cleans bookDone to a short allowlisted plain string, or drops it', () => {
+    expect(sc({ ...base, bookDone: '  Sparks   Wingrunner ' }).bookDone).toBe('Sparks Wingrunner');
+    expect(sc({ ...base, bookDone: '<b>Hang</b> Glider\u0007' }).bookDone).toBe('Hang Glider');
+    expect(sc({ ...base, bookDone: 'W'.repeat(80) }).bookDone).toHaveLength(40);
+    for (const bookDone of [42, { name: 'Alice Smith' }, ['Hang Glider'], '', '   ', '<>\u{1F4D6}', null, true]) {
+      const out = sc({ ...base, bookDone });
+      expect(out).not.toBeNull();
+      expect('bookDone' in out).toBe(false);
+    }
+  });
+
   it('a plain checkin stays flag-free (legacy shape)', () => {
+    expect('bookDone' in sc(base)).toBe(false);
+    expect('streak' in sc(base)).toBe(false);
     const out = sc(base);
     expect('welcomeBack' in out).toBe(false);
     expect('milestone' in out).toBe(false);

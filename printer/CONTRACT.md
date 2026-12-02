@@ -40,6 +40,8 @@ Published on every successful label print (canary test prints excluded).
 | `welcomeBack` | OPTIONAL literal `true` — a RETURNING kid's first night of the season (#9). Sealed with the rest of the payload; fits the fixed 512-byte pad with wide headroom. |
 | `milestone` | OPTIONAL int 1–999 — the season night-count on a label-milestone night (5/10/25/50), for the display's milestone wall (#10). Sealed; per-child data never rides plaintext. |
 | `sharesGained` | OPTIONAL int 1–500 — shares the child earned since last club night, tonight's attendance share (and a store-night top-up) included, for the lobby's "+N SHARES!" (11.3.0). Sealed; only ever above 0. |
+| `bookDone` | OPTIONAL string, ≤40 chars of letters, digits, spaces and `& ' . , : ! ? + - ( ) / #` (anything else removed; empty = absent) — the handbook book a child finished, sent on exactly the check-in whose label prints the trophy band (once per book per night; the band's own decision), for the lobby's "FINISHED THE ... BOOK!" (owner 2026-12-02). Sealed; never any other column of the report. |
+| `streak` | OPTIONAL int 6–520 — consecutive club nights, sent every week from 6 (the label flame's rule), for the lobby's "N WEEKS IN A ROW!" (owner 2026-12-02). Sealed. |
 
 ### `recap` — replay buffer (every ~2 min during club hours)
 

@@ -22,6 +22,8 @@
  * @property {true} [oneOff] A one-off name tag (printer 7.18.0): welcomed, never counted.
  * @property {number} [milestone] Season night-count on a label-milestone night (#10).
  * @property {number} [sharesGained] Shares earned since last club night (owner 2026-11-21).
+ * @property {string} [bookDone] The handbook book finished tonight (owner 2026-12-02), plain text, 40 chars at most.
+ * @property {number} [streak] Consecutive club nights, 6..520 (owner 2026-12-02).
  * @property {string} [id] Producer uuid for live-vs-replay dedupe.
  * @property {number} [at] Epoch ms.
  */
@@ -154,6 +156,19 @@ function cleanString(v, max) {
   return cleanText(v, max);
 }
 
+// A book title (owner 2026-12-02): letters, digits, spaces and & ' . , : ! ? + - ( ) / # only,
+// 40 characters at most, plain text via shared/text.js. The producer cleans it the same way
+// (printer/print-server/events.js cleanBookName): keep the two spelled alike.
+export const BOOK_MAX = 40;
+const STREAK_MIN = 6;
+const STREAK_MAX = 520;
+/** @param {unknown} v */
+function cleanBookName(v) {
+  if (typeof v !== 'string') return '';
+  const s = plainText(v, 200).replace(/[^A-Za-z0-9 &'.,:!?+\-()/#]/g, '');
+  return s.replace(/\s+/g, ' ').trim().slice(0, BOOK_MAX).trim();
+}
+
 // plainText (bounded, markup-free copy for the one free-text display field,
 // `notice`) is shared/text.js's, as is the cleaning above.
 
@@ -221,6 +236,15 @@ export function sanitizeCheckin(payload) {
   if (typeof raw.sharesGained === 'number' && Number.isInteger(raw.sharesGained)
       && raw.sharesGained > 0 && raw.sharesGained <= 500) {
     safe.sharesGained = raw.sharesGained;
+  }
+  // A handbook book finished tonight (owner 2026-12-02, #22): the check-in moment's
+  // "FINISHED THE ... BOOK!". A short allowlisted plain string, else dropped.
+  const bookDone = cleanBookName(raw.bookDone);
+  if (bookDone) safe.bookDone = bookDone;
+  // An attendance streak of 6 or more club nights (owner 2026-12-02, #23): "N WEEKS IN A ROW!".
+  if (typeof raw.streak === 'number' && Number.isInteger(raw.streak)
+      && raw.streak >= STREAK_MIN && raw.streak <= STREAK_MAX) {
+    safe.streak = raw.streak;
   }
   return safe;
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { BURST_THRESHOLD } from '../lib/constants.js';
 import { checkInQueueReducer, holdMsFor, INITIAL_QUEUE_STATE } from '../lib/checkInQueue.js';
 import { RUN_EXIT_MS } from '../lib/checkInMoment.js';
+import { BOOK_MAX } from '../lib/eventSanitizers.js';
 
 /**
  * FIFO queue for check-in events: one child on screen at a time, each for
@@ -49,6 +50,11 @@ export function useCheckInQueue(config, { held = false } = {}) {
         // badge and the coin shower never reached a real TV.
         sharesGained: Number.isInteger(payload.sharesGained) && payload.sharesGained > 0 && payload.sharesGained <= 500
           ? payload.sharesGained : null,
+        // The book finished tonight and the streak (owner 2026-12-02): survive this allowlist too.
+        bookDone: typeof payload.bookDone === 'string' && payload.bookDone.trim() !== '' && payload.bookDone.length <= BOOK_MAX
+          ? payload.bookDone : null,
+        streak: Number.isInteger(payload.streak) && payload.streak >= 6 && payload.streak <= 520
+          ? payload.streak : null,
         // 'live' (default) | 'replay' (recap after reconnect) | 'late'
         // (arrived mid-program) — presentation only, never logic.
         presentation: payload.presentation === 'replay' || payload.presentation === 'late'

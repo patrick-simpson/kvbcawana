@@ -410,6 +410,8 @@ async function performCheckinPrint(input) {
       const checkinEvent = events.buildCheckin({
         firstName, club: effectiveClubName, isBirthday: !!birthday, isFirstTimer: isFirstTimerTonight,
         welcomeBack, milestone: milestoneCount, sharesGained,
+        // The trophy band's own decision (once per book per night) and the tag's flame rule.
+        bookDone: trophyBook, streak: streakCount,
       });
       // A station's job: the greeting (birthday, first-timer, milestone: only this computer
       // has the roster and the history) is the ONE the single publisher lets through,

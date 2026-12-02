@@ -202,8 +202,7 @@ async function main() {
 
     // New-kid sparkle (#15): within 14 days of the kid's FIRST-EVER night.
     check('a first-ever check-in is a new kid', recordAttendance('Brand', 'New', null).isNewKid === true);
-    check('a long-timer is not a new kid', s.isNewKid === false, JSON.stringify(s));
-    const daysAgo = (n) => {
+    check('a long-timer is not a new kid', s.isNewKid === false, JSON.stringify(s));    const daysAgo = (n) => {
       const d = new Date(); d.setDate(d.getDate() - n);
       return d.toISOString().slice(0, 10);
     };
@@ -418,6 +417,32 @@ async function main() {
     await post('/print', { firstName: 'Trophy', lastName: 'Kid', clubName: 'Sparks', clubberId: '515151' });
     check('a second print the same night does not band twice', trophyRows().length === 1,
       JSON.stringify(trophyRows()));
+
+    // The lobby moment (owner 2026-12-02, #22): the sealed checkin event carries the book on
+    // exactly the night the label prints the band, first name only, never twice.
+    const sentEvents = () => (readJson(dataDir, 'events-buffer.json') || []).filter(e => e.firstName === 'Trophy');
+    check('the checkin event names the finished book once, on the banded night',
+      sentEvents().filter(e => e.bookDone === 'Sparks Wingrunner').length === 1
+      && sentEvents().length >= 1 && sentEvents().every(e => !('lastName' in e)), JSON.stringify(sentEvents()));
+    check('a plain check-in event carries no bookDone',
+      !(readJson(dataDir, 'events-buffer.json') || []).some(e => e.firstName === 'Nofeed' && 'bookDone' in e));
+
+    // "N WEEKS IN A ROW!" (#23) rides the same number the tag's flame uses: 6 or more only.
+    // A child at every one of the last five club nights on the ledger is on six with tonight;
+    // another who missed the middle one is on three.
+    const ledgerNow = readJson(dataDir, 'attendance.json') || {};
+    const nightsOn = [...new Set(Object.values(ledgerNow).flatMap(r => r.dates || []))]
+      .filter(d => d < today).sort().slice(-5);
+    ledgerNow['fire kid'] = { name: 'Fire Kid', dates: nightsOn.slice() };
+    ledgerNow['ember kid'] = { name: 'Ember Kid', dates: nightsOn.filter((_, i) => i !== 2) };
+    fs.writeFileSync(path.join(dataDir, 'attendance.json'), JSON.stringify(ledgerNow));
+    await post('/print', { firstName: 'Fire', lastName: 'Kid', clubName: 'Sparks' });
+    await post('/print', { firstName: 'Ember', lastName: 'Kid', clubName: 'Sparks' });
+    const evOf = (n) => (readJson(dataDir, 'events-buffer.json') || []).filter(e => e.firstName === n);
+    check('a streak of six or more rides the checkin event',
+      nightsOn.length === 5 && evOf('Fire').length === 1 && evOf('Fire')[0].streak === 6, JSON.stringify(evOf('Fire')));
+    check('a streak under six (the flame rule) sends none',
+      evOf('Ember').length === 1 && !('streak' in evOf('Ember')[0]), JSON.stringify(evOf('Ember')));
 
     // A band is never an award slip: this is the check-in label only.
     const hist = readJson(dataDir, 'print-history.json') || [];

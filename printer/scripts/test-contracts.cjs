@@ -103,7 +103,7 @@ console.log('buildCheckin');
 
   // Celebration flags (#9/#10): optional means optional — the plain call above
   // already proved the legacy shape; here the extended shape and the junk paths.
-  const cf = events.buildCheckin({ firstName: 'Noah', club: 'T&T', welcomeBack: true, milestone: 25, oneOff: true, sharesGained: 4 });
+  const cf = events.buildCheckin({ firstName: 'Noah', club: 'T&T', welcomeBack: true, milestone: 25, oneOff: true, sharesGained: 4, bookDone: 'Hang Glider', streak: 10 });
   check('flags → exact extended field set',
     keysOf(cf).join(',') === [...spec.fields, ...spec.optionalFields].sort().join(','), keysOf(cf).join(','));
   check('oneOff only ever literal true',
@@ -120,6 +120,30 @@ console.log('buildCheckin');
     && !('sharesGained' in events.buildCheckin({ firstName: 'N', sharesGained: 0 }))
     && !('sharesGained' in events.buildCheckin({ firstName: 'N', sharesGained: -3 }))
     && events.buildCheckin({ firstName: 'N', sharesGained: 4 }).sharesGained === 4);
+  // bookDone / streak (owner 2026-12-02, #22/#23): sealed first-name-only celebration fields.
+  check('streak must be a whole number 6..520 (the tag flame rule)',
+    !('streak' in events.buildCheckin({ firstName: 'N', streak: 5 }))
+    && !('streak' in events.buildCheckin({ firstName: 'N', streak: 521 }))
+    && !('streak' in events.buildCheckin({ firstName: 'N', streak: 7.5 }))
+    && !('streak' in events.buildCheckin({ firstName: 'N', streak: '10' }))
+    && !('streak' in events.buildCheckin({ firstName: 'N', streak: null }))
+    && events.buildCheckin({ firstName: 'N', streak: 6 }).streak === 6
+    && events.buildCheckin({ firstName: 'N', streak: 520 }).streak === 520);
+  check('bookDone is a short allowlisted plain string, never another type',
+    !('bookDone' in events.buildCheckin({ firstName: 'N', bookDone: 42 }))
+    && !('bookDone' in events.buildCheckin({ firstName: 'N', bookDone: { name: 'Alice Smith' } }))
+    && !('bookDone' in events.buildCheckin({ firstName: 'N', bookDone: '' }))
+    && !('bookDone' in events.buildCheckin({ firstName: 'N', bookDone: '<>\u{1F4D6}' }))
+    && events.buildCheckin({ firstName: 'N', bookDone: ' Hang  Glider ' }).bookDone === 'Hang Glider'
+    && events.buildCheckin({ firstName: 'N', bookDone: '<b>Sparks</b> Wing\u0007runner' }).bookDone === 'Sparks Wingrunner'
+    && events.buildCheckin({ firstName: 'N', bookDone: 'x'.repeat(100) }).bookDone.length === 40);
+  {
+    // The fixed 512-byte checkin pad must still hold the worst case with the new fields.
+    const worst = events.buildCheckin({ firstName: '\u{1F600}'.repeat(40), club: '\u{1F600}'.repeat(40), isBirthday: true, isFirstTimer: true,
+      welcomeBack: true, oneOff: true, milestone: 999, sharesGained: 500, bookDone: 'W'.repeat(40), streak: 520 });
+    check('the worst checkin with bookDone and streak still fits the 512-byte pad',
+      4 + Buffer.byteLength(JSON.stringify(worst)) <= events.CHECKIN_PAD, String(Buffer.byteLength(JSON.stringify(worst))));
+  }
   check('recap entries carry the flags through',
     events.buildRecap([{ ...cf }]).entries[0].welcomeBack === true
     && events.buildRecap([{ ...cf }]).entries[0].milestone === 25);
