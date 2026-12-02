@@ -47,7 +47,7 @@ test('never more than half of any book at a time, on the page and in the Worker'
   assert.match((await L.look('Jude 1-20', 'ESV')).error, /at most half of Jude at a time \(12 verses\)/);
   assert.equal((await L.look('Jude 1-12', 'ESV')).ok, true);
   assert.equal((await L.look('Jude 1-20', 'KJV')).ok, true, 'the KJV has no such limit');
-  assert.match(read('worker', 'src', 'scripture.js'), /const over = overHalf\(query\);/);
+  assert.match(read('worker', 'src', 'scripture.js'), /const \{ over, total \} = checkAsk\(query\);/);
 });
 
 test('verses left out between shown ones get an ellipsis; words are never changed', async () => {

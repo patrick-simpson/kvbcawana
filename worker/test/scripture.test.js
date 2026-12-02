@@ -1,6 +1,6 @@
 // The ESV for Scripture by reference (owner 2026-11-29; src/scripture.js, routes.md 10.24).
 import { describe, expect, it } from 'vitest';
-import { ESV_CACHE_VERSES, ESV_PER_MINUTE, Scripture, overHalf, versesOf } from '../src/scripture.js';
+import { ESV_CACHE_VERSES, ESV_PER_MINUTE, ESV_VERSES_MAX, Scripture, checkAsk, overHalf, versesOf } from '../src/scripture.js';
 
 const PASSAGE = '\n  [16] For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life. [17] For God did not send his Son into the world to condemn the world, but in order that the world might be saved through him.\n\n';
 
@@ -70,6 +70,20 @@ describe('the ESV through the Worker', () => {
     const a = await r.ask('Jude 1:1-20');
     expect([a.status, a.body.reason]).toEqual([400, 'half-book']);
     expect(r.calls).toHaveLength(0);
+  });
+
+  it('more than ESV_VERSES_MAX verses is refused before api.esv.org is asked (the hour\'s calls stay)', async () => {
+    expect(checkAsk('Psalm 119:1-176')).toEqual({ over: null, total: 176 });
+    expect(checkAsk('John 3:16-36; John 4:1-2')).toEqual({ over: null, total: 23 });
+    const r = rig();
+    const long = await r.ask('Psalm 119:1-176');
+    expect([long.status, long.body.reason]).toEqual([400, 'too-long']);
+    const split = await r.ask(`John 3:1-36; John 4:1-${ESV_VERSES_MAX - 35}`);
+    expect([split.status, split.body.reason]).toEqual([400, 'too-long']);
+    expect(r.calls).toHaveLength(0);
+    // Exactly ESV_VERSES_MAX asked is still asked.
+    expect((await r.ask(`John 3:1-36; John 4:1-${ESV_VERSES_MAX - 36}`)).status).toBe(200);
+    expect(r.calls).toHaveLength(1);
   });
 
   it('keeps fewer verses than Crossway allows (500)', () => {

@@ -49,26 +49,37 @@ export function versesOf(text) {
 
 /**
  * Crossway: no more than half of any book at a time. The books and verse counts a query asks
- * for (the KJV's numbering stands in), and the first book over half, or null.
+ * for (the KJV's numbering stands in): `over` = the first book over half (or a piece that
+ * cannot be read: `most` 0), else null; `total` = every verse asked for, so a passage over
+ * ESV_VERSES_MAX is refused BEFORE api.esv.org is asked (a call counts against the hour).
  * @param {string} query "John 3:16-36; John 4:1-2"
+ * @returns {{ over: { book: string, most: number } | null, total: number }}
  */
-export function overHalf(query) {
+export function checkAsk(query) {
   const per = new Map();
+  let total = 0;
   for (const piece of query.split(/;\s?/)) {
     const m = /^(.+?)\s(\d{1,3}):(\d{1,3})(?:-(\d{1,3}))?$/.exec(piece.trim());
-    if (!m) return { book: piece, most: 0 };
+    if (!m) return { over: { book: piece, most: 0 }, total };
     const book = BOOKS.find((b) => b.name.toLowerCase() === m[1].toLowerCase() || (b.name === 'Psalms' && m[1].toLowerCase() === 'psalm'));
-    if (!book) return { book: m[1], most: 0 };
+    if (!book) return { over: { book: m[1], most: 0 }, total };
     const from = Number(m[3]);
     const to = m[4] ? Number(m[4]) : from;
-    per.set(book.n, (per.get(book.n) || 0) + Math.max(0, to - from + 1));
+    const n = Math.max(0, to - from + 1);
+    total += n;
+    per.set(book.n, (per.get(book.n) || 0) + n);
   }
   for (const [n, count] of per) {
     const entry = KJV_INDEX.find((/** @type {any} */ b) => b.n === n);
     const most = entry ? Math.floor(entry.chapters.reduce((/** @type {number} */ a, /** @type {number} */ b) => a + b, 0) / 2) : 0;
-    if (count > most) return { book: entry ? entry.name : String(n), most };
+    if (count > most) return { over: { book: entry ? entry.name : String(n), most }, total };
   }
-  return null;
+  return { over: null, total };
+}
+
+/** The first book a query asks over half of, or null (checkAsk's `over`). @param {string} query */
+export function overHalf(query) {
+  return checkAsk(query).over;
 }
 
 export class Scripture {
@@ -96,8 +107,10 @@ export class Scripture {
     if (!key) return fail('The ESV is not set up yet. Pick another version for now.', 503, { reason: 'not-configured' });
     const query = String(q || '').replace(/\s+/g, ' ').trim();
     if (!query || query.length > 240 || !Q_RE.test(query)) return fail('That reference could not be read. Try John 3:16.', 400, { reason: 'bad-q' });
-    const over = overHalf(query);
+    const { over, total } = checkAsk(query);
     if (over) return fail(over.most ? `The ESV allows at most half of ${over.book} at a time (${over.most} verses).` : 'That reference could not be read. Try John 3:16.', 400, { reason: over.most ? 'half-book' : 'bad-q' });
+    // More than one screen's verses: refused before Crossway is asked (the hour's calls stay).
+    if (total > ESV_VERSES_MAX) return fail('That is more verses than one screen. Send fewer.', 400, { reason: 'too-long' });
     const t = this.now();
     for (const [k, v] of this.cache) if (t - v.at > ESV_CACHE_MS) this.cache.delete(k);
     const hit = this.cache.get(query.toLowerCase());
