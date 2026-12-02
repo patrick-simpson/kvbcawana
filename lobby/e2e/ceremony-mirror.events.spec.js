@@ -36,6 +36,9 @@ test('the lobby turns over to the projector at 6:00, labelled; names wait and pl
   await expect(mirror).toHaveAttribute('data-up', '1');
   // The copy says what it is (owner 2026-10-22).
   await expect(page.locator('[data-testid="ceremony-label"]')).toHaveText('Opening ceremony in progress');
+  // The lobby's always-up time steps aside over the projector's copy (it has
+  // its own clock; the chip once covered the pledge's last line).
+  await expect(page.locator('.corner-chip--clock')).toHaveCount(0);
 
   // A check-in now waits behind the WAITING chip.
   await send.all('checkin', { id: 'e2e-ceremony', firstName: 'Penelope', club: 'Sparks', at: new Date().toISOString() });

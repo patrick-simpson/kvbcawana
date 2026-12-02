@@ -1296,8 +1296,8 @@ export default function App() {
   const cornerItem = visibleCornerItem(corner.item, topTaken);
   // The time, always up bottom right (owner 2026-12-02: "Time ... should be
   // persistent, not alternating"), redrawn at each new minute. Hidden only on
-  // an OBS feed and while game time's score bar has the foot (its clock slot
-  // carries the game clock).
+  // an OBS feed, while game time's score bar has the foot (its clock slot
+  // carries the game clock) and over the opening ceremony's mirror.
   const clockOn = config.showClock === true && !FLAGS.overlay;
   const [clockNow, setClockNow] = useState(() => Date.now());
   useEffect(() => {
@@ -1742,7 +1742,9 @@ export default function App() {
               item={clockItem}
               corner="bottom"
               loads={0}
-              hidden={FLAGS.overlay || scoreView != null}
+              // Not over the opening ceremony's copy of the projector (it has
+              // its own clock, and the chip covered the pledge's last line).
+              hidden={FLAGS.overlay || scoreView != null || mirrorUp}
               showNote={syncNote}
               size="calc(3.1 * min(1vw, 1.7778vh))"
             />
