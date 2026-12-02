@@ -689,6 +689,11 @@ jobs:
         # job then fails the run, so the owner is still emailed.
         id: answering
         continue-on-error: true
+        # Two 5-minute waits and one redeploy take about 11 minutes; a curl that
+        # hangs (15 s each) could stretch them past the job's 30 (weekly review
+        # IP-20261202-05), and the publishes below would never run. 14 minutes,
+        # then the step counts as failed and the sites still publish.
+        timeout-minutes: 14
         if: steps.ready.outputs.ready == 'true' && steps.worker.outputs.changed == 'true'
         working-directory: worker
         env:
