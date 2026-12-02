@@ -1007,7 +1007,7 @@ test('the desk, super simple: one screen; Add, Connect a phone and More hold the
   assert.match(desk, /if \(!\$\('add-dlg'\)\.hidden && openPanel && !showNow\(\) && openPanel !== 'p-pics'\) closeDialogs\(\);/);
   // More: Slideshows, House slide (Show now beside it), Monitors, Keyboard shortcuts.
   const more = deskPage.slice(deskPage.indexOf('id="more-menu"'), deskPage.indexOf('<div class="smoke"'));
-  assert.deepEqual([...more.matchAll(/<b>([^<]+)<\/b>/g)].map((m) => m[1]), ['Slideshows', 'House slide', 'Monitors', 'Keyboard shortcuts']);
+  assert.deepEqual([...more.matchAll(/<b>([^<]+)<\/b>/g)].map((m) => m[1]), ['Slideshows', 'House slide', 'Monitors', 'Clicker mode', 'Keyboard shortcuts'], 'Clicker mode (owner 2026-12-02) shows only with the KVBC Awana bridge');
   // Keys (a clicker sends PageDown / PageUp / B or .): never while typing; Esc only closes things.
   assert.match(desk, /if \(t && \(t\.isContentEditable \|\| \/\^\(INPUT\|TEXTAREA\|SELECT\)\$\/\.test\(t\.tagName\)\)\) return;/);
   assert.match(desk, /e\.key === 'ArrowRight' \|\| e\.key === 'PageDown' \|\| space/);

@@ -547,7 +547,12 @@ function deskStandIn(o = {}) {
     const m = req.method();
     w.requests.push(`${m} ${p}`);
     if (m === 'GET' && p === '/v1/cast/desk/state') return json(route, 200, { rev: 1, stage: w.stage, now: null, screenOnline: true, serverNow: Date.now(), code: '482913', presenter: false, house: { line: '' }, plan: w.plan, ...(w.ready ? { ready: w.ready } : {}) });
-    if (m === 'POST' && p === '/v1/cast/desk/press') { w.presses.push(req.postDataJSON()); return json(route, 200, { ok: true, screenOnline: true }); }
+    if (m === 'POST' && p === '/v1/cast/desk/press') {
+      const body = req.postDataJSON();
+      w.presses.push(body);
+      if (body.action === 'black') w.stage = R.sanitizeStage({ ...w.stage, rev: (w.stage.rev || 0) + 1, black: body.data.on === true });
+      return json(route, 200, { ok: true, screenOnline: true });
+    }
     if (m === 'PUT' && p === '/v1/cast/desk/plan') {
       const { sections } = R.cleanPlanSections(req.postDataJSON().sections);
       w.plan = R.sanitizePlan({ ...w.plan, rev: w.plan.rev + 1, sections });
@@ -613,4 +618,77 @@ test('the check at the desk: Add → PowerPoint made by this computer\'s own Pow
   await shot(pg, 'D2-check-desk-1920.png');
   await pg.setViewportSize({ width: 1366, height: 768 });
   await shot(pg, 'D3-check-desk-1366.png');
+});
+
+/* ── C. Clicker mode (the desk; the app's side is printer/electron-app/test/cast-clicker.test.cjs) ── */
+
+test('clicker mode at the desk: only with the app\'s bridge; the clicker\'s presses are the page\'s own Next / Back / Black; Esc stops', () => {
+  const desk = read('cast', 'desk', 'desk.js');
+  assert.match(desk, /const canClick = Boolean\(clickerHost && typeof clickerHost\.clicker === 'function' && typeof clickerHost\.onClicker === 'function'\);/);
+  assert.match(desk, /if \(press === 'next'\) step\(1\);\n\s*else if \(press === 'back'\) step\(-1\);\n\s*else if \(press === 'black'\) hit\(\$\('btn-black'\)\);/);
+  assert.match(desk, /window\.addEventListener\('pagehide', \(\) => \{ if \(clickerOn && canClick\) clickerHost\.clicker\(false\); \}\);/);
+  const html = read('cast', 'desk', 'index.html');
+  assert.match(html, /id="more-clicker" hidden>.*<b>Clicker mode<\/b>/);
+  assert.match(html, /<p class="quietline clicker-hint" id="clicker-hint" hidden>/);
+  assert.match(html, /<section class="clicker-view" id="clicker-view"/);
+});
+
+test('clicker mode at the desk: More → Clicker mode, a calm full window; the clicker steps the plan; Esc gives the keys back', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const plan = R.sanitizePlan({ rev: 2, sections: [{ id: R.PLAN_FIRST_SECTION, title: 'Plan', entries: [
+    { id: 'bentry00001', item: { id: 'bentry00001', kind: 'text', text: 'Welcome, everyone!' } },
+    { id: 'bentry00002', item: { id: 'bentry00002', kind: 'timer', seconds: 300, title: 'Mission trip to Peru starts in' } },
+  ] }] });
+  const shows = [];
+  const { page: pg, w } = await openDesk(t, {
+    clicker: true,
+    plan,
+    extra: (w0) => async (route, m, p, json, req) => {
+      if (m === 'POST' && p === '/v1/cast/desk/plan/show') {
+        const body = req.postDataJSON();
+        shows.push(body);
+        const all = R.planEntries(w0.plan);
+        const at = all.findIndex((e) => e.id === w0.plan.on);
+        const i = body.next ? at + 1 : body.prev ? at - 1 : all.findIndex((e) => e.id === body.id);
+        if (i < 0 || i >= all.length) return json(route, 409, { ok: false, error: 'That was the last thing in the plan.', reason: 'end' });
+        w0.stage = R.sanitizeStage({ rev: (w0.stage.rev || 0) + 1, show: { button: { ...all[i].item, id: 'bshown00001' }, at: Date.now(), page: 1 } });
+        w0.plan = R.sanitizePlan({ ...w0.plan, on: all[i].id, button: 'bshown00001' });
+        return json(route, 200, { ok: true, plan: w0.plan, screenOnline: true });
+      }
+      return false;
+    },
+  });
+  await pg.waitForSelector('#clicker-hint:not([hidden])');
+  await pg.click('#btn-more');
+  await pg.click('#more-clicker');
+  await pg.waitForSelector('#clicker-view:not([hidden])');
+  assert.deepEqual(await pg.evaluate(() => window.__clicker.calls), [true]);
+  assert.equal(await pg.textContent('#clicker-next'), 'Next: Welcome, everyone!');
+  await shot(pg, 'C1-clicker-mode-1920.png');
+  // The app hands a press back: the page's own Next.
+  await pg.evaluate(() => window.__clicker.listeners.forEach((fn) => fn('next')));
+  await pg.waitForFunction(() => document.getElementById('clicker-next').textContent === 'Next: Mission trip to Peru starts in');
+  assert.deepEqual(shows, [{ next: true }]);
+  await pg.evaluate(() => window.__clicker.listeners.forEach((fn) => fn('black')));
+  await pg.waitForSelector('#clicker-view[data-black="true"]');
+  assert.deepEqual(w.presses.map((x) => x.action), ['black']);
+  await pg.setViewportSize({ width: 1366, height: 768 });
+  await shot(pg, 'C2-clicker-mode-black-1366.png');
+  // Esc stops it, and the keys go back to the computer.
+  await pg.keyboard.press('Escape');
+  await pg.waitForSelector('#clicker-view', { state: 'hidden' });
+  assert.deepEqual(await pg.evaluate(() => window.__clicker.calls), [true, false]);
+  // Pressed after it stopped: nothing happens.
+  await pg.evaluate(() => window.__clicker.listeners.forEach((fn) => fn('next')));
+  await pg.waitForTimeout(300);
+  assert.equal(shows.length, 1);
+  await shot(pg, 'C3-desk-clicker-hint-1366.png');
+});
+
+test('clicker mode is not offered without the app\'s bridge (an older KVBC Awana, a plain browser)', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const { page: pg } = await openDesk(t);
+  assert.equal(await pg.isHidden('#clicker-hint'), true);
+  await pg.click('#btn-more');
+  assert.equal(await pg.isHidden('#more-clicker'), true);
 });

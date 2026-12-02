@@ -732,6 +732,67 @@ function mirrorNotes() {
   for (const id of ['plan-note', 'press-note']) copy.observe($(id), { childList: true, characterData: true, subtree: true });
 }
 
+/* ── Clicker mode (owner 2026-12-02): the church's USB clicker drives Next / Back / Black even
+   when another window has focus. KVBC Awana takes the clicker's keys for the whole computer
+   while it is on (awanaCastHost.clicker, cast-clicker.js) and hands each press back here
+   (onClicker), where it does exactly what this page's own keys do (step, Black): the plan and
+   slide rules stay in one place. A calm full-window view says it is on; Esc or a click stops
+   it. Shown only when the app's bridge has it. ── */
+
+const clickerHost = window.awanaCastHost;
+const canClick = Boolean(clickerHost && typeof clickerHost.clicker === 'function' && typeof clickerHost.onClicker === 'function');
+let clickerOn = false;
+
+/** Clicker mode on or off (the app says whether it took the keys). @param {boolean} on */
+async function setClicker(on) {
+  if (!canClick) return;
+  closeMore();
+  let r = null;
+  try { r = await clickerHost.clicker(on === true); } catch { r = null; }
+  clickerOn = Boolean(on && r && r.ok && r.on);
+  drawClicker();
+  if (on && !clickerOn) say(r && r.reason === 'taken' ? 'Another program is using the clicker’s keys. Close it, then try Clicker mode again.' : 'Clicker mode could not start. The clicker still works while this window is in front.');
+  else if (clickerOn) $('clicker-stop').focus({ preventScroll: true });
+}
+
+/** The full-window view: what the next press will put up, and how to stop. */
+function drawClicker() {
+  $('clicker-view').hidden = !clickerOn;
+  document.documentElement.classList.toggle('clicker-on', clickerOn);
+  $('more-clicker').hidden = !canClick;
+  $('clicker-hint').hidden = !canClick || clickerOn;
+  if (!clickerOn) return;
+  const sub = $('cmd-next-sub').textContent;
+  setText($('clicker-next'), $('cmd-next').disabled ? 'Nothing coming up' : `Next: ${sub}`);
+  setText($('clicker-now'), $('tv-main').textContent);
+  $('clicker-view').dataset.black = String($('btn-black').getAttribute('aria-pressed') === 'true');
+}
+
+/** A press of the clicker, from the app: this page's own Next, Back or Black. @param {string} press */
+function onClickerPress(press) {
+  if (!clickerOn) return;
+  ui.touch();
+  if (press === 'next') step(1);
+  else if (press === 'back') step(-1);
+  else if (press === 'black') hit($('btn-black'));
+}
+
+function wireClicker() {
+  if (canClick) clickerHost.onClicker(onClickerPress);
+  $('more-clicker').addEventListener('click', () => setClicker(true));
+  $('clicker-hint-on').addEventListener('click', () => setClicker(true));
+  $('clicker-view').addEventListener('click', () => setClicker(false));
+  document.addEventListener('keydown', (e) => { if (clickerOn && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setClicker(false); } }, true);
+  // The view's words follow the page (the next thing, what is up, Black).
+  const watch = new MutationObserver(() => { if (clickerOn) drawClicker(); });
+  for (const id of ['cmd-next-sub', 'tv-main']) watch.observe($(id), { childList: true, characterData: true, subtree: true });
+  watch.observe($('btn-black'), { attributes: true, attributeFilter: ['aria-pressed'] });
+  watch.observe($('cmd-next'), { attributes: true, attributeFilter: ['disabled'] });
+  // The page going away gives the keys back (the app does too, when the window closes).
+  window.addEventListener('pagehide', () => { if (clickerOn && canClick) clickerHost.clicker(false); });
+  drawClicker();
+}
+
 /** The house slide now: whatever is up comes down (and Black lets go). */
 function houseNow() {
   closeMore();
@@ -958,6 +1019,7 @@ async function start() {
   $('btn-copy').addEventListener('click', copyAddress);
   $('house-form').addEventListener('submit', saveHouse);
   wireMonitors();
+  wireClicker();
   slides = mountSlides({ base, headers: () => (session ? { Authorization: `Bearer ${session}` } : {}), refused: () => { refused(); }, touch: () => ui.touch(), openSource: (id) => openAdd(id) });
   wireLayout();
   watchNotes();

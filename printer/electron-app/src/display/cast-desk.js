@@ -93,10 +93,11 @@ function monitorChoices({ displays, primaryId, tvId, chosenDeskId, deskId }) {
  *   tvDisplayId: () => number | null,
  *   chosenDeskId?: () => number | null,
  *   onClosedByHand?: () => void,
+ *   onClosed?: () => void,
  *   platform?: string, release?: string,
  * }} deps
  */
-function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, iconPath, log, tvDisplayId, chosenDeskId = () => null, onClosedByHand = () => {}, platform = process.platform, release = os.release() }) {
+function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, iconPath, log, tvDisplayId, chosenDeskId = () => null, onClosedByHand = () => {}, onClosed = () => {}, platform = process.platform, release = os.release() }) {
   /** @type {any} */
   let win = null;
   let on = false;
@@ -178,7 +179,8 @@ function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, 
       setTimeout(() => { try { onClosedByHand(); } catch { /* best effort */ } }, 0);
     });
     const me = win;
-    win.on('closed', () => { if (win === me) win = null; });
+    // Closed however (by hand or by the app): clicker mode's keys go back (display.js).
+    win.on('closed', () => { if (win === me) win = null; try { onClosed(); } catch { /* best effort */ } });
     win.once('ready-to-show', () => {
       if (!win || win.isDestroyed()) return;
       win.maximize();
@@ -189,6 +191,7 @@ function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, 
   }
 
   function close() {
+    try { onClosed(); } catch { /* best effort */ }
     if (!win || win.isDestroyed()) { win = null; return; }
     closingByApp = true;
     try { win.destroy(); } finally { closingByApp = false; }

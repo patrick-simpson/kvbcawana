@@ -940,6 +940,28 @@ describe('display: Cast on and off (real createDisplay with a stand-in Electron)
     } finally { display.stop(); clock.mock.restore(); }
   });
 
+  // Owner 2026-12-02 (cast-clicker.js): clicker mode is the desk window's alone; anything else
+  // (the TV page, another window, a child frame) is refused and no key is taken.
+  it('clicker mode is refused to the TV page, any other window and a child frame', async () => {
+    const clock = mock.method(Date, 'now', () => at('2026-11-12T17:00:00')); // Thursday: no club
+    windows.length = 0;
+    const { display, logText } = setup({ settings: { screen: 'lobby' } });
+    try {
+      display.start();
+      display.castOn();
+      const clicker = handles.get('cast:clicker');
+      const tv = windows.filter((w) => !w.isDestroyed()).at(-1);
+      const top = (url) => ({ url, parent: null });
+      const refused = { ok: false, on: false, reason: 'refused' };
+      expect(await clicker({ sender: tv.webContents, senderFrame: top('https://cast.kvbchurch.org/screen/') }, true)).toEqual(refused);
+      expect(await clicker({ sender: tv.webContents, senderFrame: top('https://cast.kvbchurch.org/desk/') }, true)).toEqual(refused);
+      expect(await clicker({ sender: {}, senderFrame: top('https://cast.kvbchurch.org/desk/') }, true)).toEqual(refused);
+      expect(await clicker({ sender: {}, senderFrame: { url: 'https://cast.kvbchurch.org/desk/', parent: {} } }, true)).toEqual(refused);
+      expect(/cast clicker: refused/.test(logText())).toBe(true);
+      expect(/cast clicker: on/.test(logText())).toBe(false);
+    } finally { display.stop(); clock.mock.restore(); }
+  });
+
   // Owner 2026-11-29: the tray's "Clear the TV and show the code" takes everything off the
   // TV and lets the presenter go, so it asks first; Cancel (the default) changes nothing.
   it('Clear the TV and show the code asks first, and only "Clear the TV" resets the room', async () => {

@@ -31,6 +31,15 @@ if (window.location.origin === 'https://cast.kvbchurch.org') {
     monitors: () => ipcRenderer.invoke('cast:monitors'),
     setMonitors: (patch) => ipcRenderer.invoke('cast:set-monitors', patch),
     identify: () => ipcRenderer.invoke('cast:identify'),
+    // Clicker mode (owner 2026-12-02, the desk window only; cast-clicker.js): the church's
+    // clicker drives Next / Back / Black whichever window has focus. clicker(true | false) ->
+    // {ok, on} or {ok: false, reason}; onClicker(fn) hears each press ('next' | 'back' | 'black').
+    clicker: (on) => ipcRenderer.invoke('cast:clicker', on === true),
+    onClicker: (fn) => {
+      if (typeof fn !== 'function') return;
+      ipcRenderer.removeAllListeners('cast:clicker-key');
+      ipcRenderer.on('cast:clicker-key', (_event, press) => { if (press === 'next' || press === 'back' || press === 'black') fn(press); });
+    },
     // 'mica' when the desk window has the Mica material, else ''.
     material: (process.argv.find((a) => a.startsWith('--awana-cast-material=')) || '').slice('--awana-cast-material='.length) === 'mica' ? 'mica' : '',
   });

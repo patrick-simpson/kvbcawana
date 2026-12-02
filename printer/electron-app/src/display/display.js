@@ -20,7 +20,7 @@
 // modules beside this file; this file only wires them to Electron.
 'use strict';
 
-const { BrowserWindow, WebContentsView, dialog, ipcMain, net, powerMonitor, powerSaveBlocker, screen, session, shell } = require('electron');
+const { BrowserWindow, WebContentsView, dialog, globalShortcut, ipcMain, net, powerMonitor, powerSaveBlocker, screen, session, shell } = require('electron');
 const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -32,6 +32,7 @@ const { createSlidesLocal, CONV_ID_RE } = require('./slides-local');
 const { createDeckImport } = require('./deck-import');
 const { createCastDesk, monitorChoices } = require('./cast-desk');
 const { createCastPreview } = require('./cast-preview');
+const { createCastClicker } = require('./cast-clicker');
 const { hoursMinutes, moveToFourPm, normalizeSettings, parseTime, settingsForScreen } = require('./settings');
 const { shutdownDeadline, shutdownStep } = require('./shutdown');
 const { createPenWatch } = require('./pen-watch');
@@ -44,7 +45,7 @@ const RETRY_LOAD_MS = 30 * 1000;
 const CURSOR_IDLE_MS = 3000;
 // What the volunteer calls the monitor it goes on, in titles and the tray.
 const WHERE = { lobby: 'the lobby TV', projector: 'the projector', journey: 'the Journey screen', classroom: 'the downstairs classroom screen' };
-const IPC_HANDLES = ['configure:get', 'configure:set', 'cast:session', 'cast:preview', 'cast:idle', 'cast:slides', 'cast:convert-slides', 'cast:convert-remote', 'cast:import-deck', 'cast:monitors', 'cast:set-monitors', 'cast:identify'];
+const IPC_HANDLES = ['configure:get', 'configure:set', 'cast:session', 'cast:preview', 'cast:idle', 'cast:slides', 'cast:convert-slides', 'cast:convert-remote', 'cast:import-deck', 'cast:monitors', 'cast:set-monitors', 'cast:identify', 'cast:clicker'];
 const IPC_EVENTS = ['card:cancel', 'chooser:choose', 'chooser:cancel', 'configure:choose-monitor', 'configure:reload-screen',
   'configure:reload-settings', 'configure:open-log', 'configure:cancel-shutdown'];
 
@@ -145,7 +146,12 @@ function createDisplay(opts) {
       log('cast off: controls window closed');
       castOff();
     },
+    // However it closes, the clicker's keys go back to the computer (owner 2026-12-02).
+    onClosed: () => castClicker.stop('the controls window closed'),
   });
+  // Clicker mode (owner 2026-12-02, cast-clicker.js): the church's clicker drives Cast's Next /
+  // Back / Black whichever window has focus. Never left on: see stop() callers.
+  const castClicker = createCastClicker({ globalShortcut, log });
 
   let running = false;
   // The downstairs classroom's black board: SMART Ink's toolbar coming up (a
@@ -768,6 +774,7 @@ function createDisplay(opts) {
 
   /** Cast off: back to the screen before it; main.js closes the room (no code, nothing kept). */
   function castOff() {
+    castClicker.stop('cast off');
     if (state.settings.screen !== 'cast') return;
     const back = typeof state.castReturn === 'string' && state.castReturn !== 'cast' ? state.castReturn : 'lobby';
     log('cast off, back to', back);
@@ -1121,6 +1128,17 @@ function createDisplay(opts) {
     if (identifyTimer) { clearTimeout(identifyTimer); identifyTimer = null; }
   }
 
+  /**
+   * Clicker mode (owner 2026-12-02): the desk window's page only (fromDesk, while Cast is the
+   * screen) turns it on or off; the key presses go back to that page (cast:clicker-key).
+   * @param {Electron.IpcMainInvokeEvent} event @param {unknown} on
+   */
+  function castClickerFor(event, on) {
+    if (!fromDesk(event)) { log('cast clicker: refused'); return { ok: false, on: false, reason: 'refused' }; }
+    if (on !== true) { castClicker.stop('turned off at the desk'); return { ok: true, on: false }; }
+    return castClicker.start(event.sender);
+  }
+
   /** @param {Electron.IpcMainInvokeEvent} event */
   function castIdentify(event) {
     if (!fromDesk(event)) return false;
@@ -1233,6 +1251,7 @@ function createDisplay(opts) {
     ipcMain.handle('cast:monitors', (event) => castMonitors(event));
     ipcMain.handle('cast:set-monitors', (event, patch) => castSetMonitors(event, patch));
     ipcMain.handle('cast:identify', (event) => castIdentify(event));
+    ipcMain.handle('cast:clicker', (event, on) => castClickerFor(event, on));
     ipcMain.on('chooser:choose', (event) => {
       const picked = choosers.get(event.sender.id);
       if (picked) chooseDisplay(picked.display);
@@ -1483,6 +1502,7 @@ function createDisplay(opts) {
 
   /** Turns the display role off: every window it owns closes, every timer stops. */
   function stop() {
+    castClicker.stop('display stopped');
     if (!running) return;
     log('stop');
     stopWarning('display turned off');
@@ -1524,6 +1544,7 @@ function createDisplay(opts) {
 
   function beforeQuit() {
     closingByApp = true;
+    castClicker.stop('the app is quitting');
     try { if (lobby && !lobby.isDestroyed()) lobby.webContents.session.flushStorageData(); } catch { /* best effort */ }
   }
 

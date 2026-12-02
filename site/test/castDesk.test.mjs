@@ -342,7 +342,7 @@ test('More: Slideshows, House slide (Show now), Monitors, Keyboard shortcuts', a
   const { page } = await open(t);
   await page.click('#btn-more');
   await page.waitForSelector('#more-menu:not([hidden])');
-  assert.deepEqual(await page.locator('#more-menu b').allInnerTexts(), ['Slideshows', 'House slide', 'Monitors', 'Keyboard shortcuts']);
+  assert.deepEqual(await page.locator('#more-menu b:visible').allInnerTexts(), ['Slideshows', 'House slide', 'Monitors', 'Keyboard shortcuts']);
   assert.equal(await page.locator('#house-show').isDisabled(), true, 'nothing up: the house slide is already showing');
   if (shots) await page.screenshot({ path: path.join(shots, 'desk-more.png') });
   await page.click('#more-house');

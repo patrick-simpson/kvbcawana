@@ -189,7 +189,7 @@ describe('cast desk: the chosen monitor (Monitors page)', () => {
     const fs = require('node:fs');
     const path = require('node:path');
     const display = fs.readFileSync(path.join(__dirname, '..', 'src', 'display', 'display.js'), 'utf8');
-    assert.match(display, /const IPC_HANDLES = \[[^\]]*'cast:monitors', 'cast:set-monitors', 'cast:identify'\]/);
+    assert.match(display, /const IPC_HANDLES = \[[^\]]*'cast:monitors', 'cast:set-monitors', 'cast:identify'[,\]]/);
     for (const fn of ['castMonitors', 'castSetMonitors', 'castIdentify']) {
       assert.match(display, new RegExp(`function ${fn}\\(event[^)]*\\) \\{\\n\\s*if \\(!fromDesk\\(event\\)\\) return`), `${fn} checks the desk window first`);
     }

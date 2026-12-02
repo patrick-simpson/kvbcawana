@@ -683,6 +683,21 @@
     .sp-steps li[data-state="active"] .sp-ic { animation: ring 900ms linear infinite; }
   }
   @media (forced-colors: active) { .sp-bar { border: 1px solid CanvasText; } .sp-bar i { background: Highlight; forced-color-adjust: none; } }
+  /* Clicker mode (owner 2026-12-02): one calm full window over everything. */
+  .clicker-view { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: var(--base, #F3F3F3); cursor: pointer; }
+  html.mica .clicker-view { background: color-mix(in srgb, var(--base, #F3F3F3) 92%, transparent); }
+  .clicker-view[hidden] { display: none; }
+  .cv-in { max-width: 920px; padding: 40px; text-align: center; }
+  .cv-cap { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 18px; font-size: 16px; font-weight: 600; color: var(--text-2); }
+  .cv-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .cv-next { margin: 0 0 12px; font: 600 clamp(32px, 4.4vw, 56px)/1.15 var(--font-display, var(--font)); overflow-wrap: anywhere; }
+  .cv-now { margin: 0 0 28px; font-size: 18px; color: var(--text-2); }
+  .cv-keys { margin: 0 auto 28px; max-width: 560px; font-size: 15px; line-height: 22px; color: var(--text-2); }
+  .clicker-view[data-black="true"] .cv-now::before { content: '■ '; }
+  .cv-stop { min-height: 40px; padding: 0 20px; }
+  .clicker-hint { font-size: 14px; }
+  .clicker-hint[hidden] { display: none; }
+  .linkish { padding: 0; color: var(--accent); text-decoration: underline; font: inherit; }
   /* The PowerPoint check (owner 2026-12-02): a short plain card once the slides are ready. */
   .check { margin: 8px 0 0; padding: 12px 16px 8px; border: 1px solid var(--layer-stroke); border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--card); font-size: 14px; line-height: 20px; }
   .check[hidden] { display: none; }
@@ -806,6 +821,7 @@
         </div>
         <!-- One quiet line each, only when there is something to say. -->
         <p class="quietline" id="desk-notes" hidden><svg class="icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><rect x="4" y="2.5" width="12" height="15" rx="2"/><path d="M7 6.5h6M7 9.5h6M7 12.5h3.5"/></svg><span id="desk-notes-text"></span></p>
+        <p class="quietline clicker-hint" id="clicker-hint" hidden>Using the church’s clicker with another window in front? <button class="bare linkish" type="button" id="clicker-hint-on">Turn on Clicker mode</button></p>
         <p class="quietline status"><span class="dot" aria-hidden="true"></span><span id="tv-main" role="status">Connecting…</span><span class="tv-sub" id="tv-sub"></span></p>
         <p class="note" id="press-note" role="status"></p>
       </section>
@@ -852,11 +868,23 @@
       <button class="quiet mend" type="button" role="menuitem" id="house-show" title="Take everything down: the TV shows the house slide">Show now</button>
     </div>
     <button class="mitem" type="button" role="menuitem" id="more-monitors"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="1.5" y="4" width="10" height="7.5" rx="1.5"/><rect x="8.5" y="7.5" width="10" height="7.5" rx="1.5"/><path d="M13.5 15v2M11 17h5"/></svg><span><b>Monitors</b><small>Which screen is the TV</small></span></button>
+    <button class="mitem" type="button" role="menuitem" id="more-clicker" hidden><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="6.5" y="2.5" width="7" height="15" rx="3.5"/><path d="M10 5.5v3M8.3 11.5h3.4"/></svg><span><b>Clicker mode</b><small>The clicker works with any window in front</small></span></button>
     <div class="msep" role="separator"></div>
     <button class="mitem" type="button" role="menuitem" id="btn-keys" aria-controls="keys-tip" aria-expanded="false"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="2.5" y="5" width="15" height="10" rx="2"/><path d="M5.5 8h1M8.5 8h1M11.5 8h1M14.5 8h0M6.5 12h7"/></svg><span><b>Keyboard shortcuts</b><small>And the clicker, and pointing</small></span></button>
   </div>
 
   <div class="smoke" id="smoke" hidden></div>
+
+  <!-- Clicker mode (owner 2026-12-02): calm and full-window, so nobody forgets it is on. -->
+  <section class="clicker-view" id="clicker-view" role="dialog" aria-modal="true" aria-labelledby="clicker-next" data-black="false" hidden>
+    <div class="cv-in">
+      <p class="cv-cap"><span class="cv-dot" aria-hidden="true"></span>Clicker mode is on</p>
+      <h1 class="cv-next" id="clicker-next">Next</h1>
+      <p class="cv-now" id="clicker-now"></p>
+      <p class="cv-keys">Next and Back on the clicker work even with another window in front. Its dark-screen button makes the TV black.</p>
+      <button class="quiet cv-stop" type="button" id="clicker-stop">Stop clicker mode (Esc)</button>
+    </div>
+  </section>
 
   <!-- Add: one question, seven big tiles; each opens its own short form. -->
   <section class="dlg add-dlg" id="add-dlg" role="dialog" aria-modal="true" aria-labelledby="page-title" data-view="tiles" data-now="false" hidden>
