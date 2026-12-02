@@ -47,7 +47,7 @@ async function standalone(page, { config = {}, weather = null, signedIn = true }
   await page.addInitScript((cfg) => {
     localStorage.setItem('awanaSetupCardDismissed.v1', '1');
     localStorage.setItem('awanaConfig.v1', JSON.stringify(cfg));
-  }, { ...config });
+  }, { seasonPromos: false, ...config });
   await page.goto('/index.html?lowPower=1');
   await expect(page.locator('.stage')).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
