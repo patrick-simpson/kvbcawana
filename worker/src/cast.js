@@ -120,7 +120,7 @@ import { fail, json } from './http.js';
 import {
   CAST_LINEUP_CHARS_MAX, CAST_LINEUP_MAX, ESV_SAVED_VERSES_MAX, CAST_NOTES_MAX_BYTES, CAST_PASS_TTL_MS, CAST_POINTER_PER_MIN, CLASSROOM_CLIP_MAX_BYTES, CLASSROOM_FILE_MAX_BYTES, CLASSROOM_FILE_TYPES,
   CAST_PLAN_CHARS_MAX, CAST_PLAN_ENTRIES_MAX, CAST_PLAN_SECTIONS_MAX,
-  cleanLineupEntries, cleanPlanSections, fileLimits, filesOf, isClipType, lineupFromPlan, planEntries, sanitizeHouse, sanitizePlan, sanitizePointer,
+  cleanLineupEntries, cleanPlanSections, fileLimits, filesOf, isClipType, lineupFromPlan, planEntries, sanitizeHouse, sanitizeLineup, sanitizePlan, sanitizePointer,
 } from '../../shared/classroomRemote.js';
 
 const ROOM_KEY = 'cast:room';
@@ -592,10 +592,26 @@ export class Cast {
      item; it was the line-up, owner 2026-11-11: "Load several things before the event (a
      video, the slides, a picture) and tap through them in order") ── */
 
-  /** The plan as the pages read it. */
+  /**
+   * The plan as the pages read it: PlanStore's data as is. It is already clean: load() runs
+   * shared sanitizePlan (or planFromLineup), and every write puts a plan made from clean
+   * sections (cleanPlanSections, cleanLineupEntries, or a filter of the stored ones), so the
+   * 2 s state reads do not clean the whole plan again. Read only: never changed in place.
+   */
   async planNow() {
     await this.plan.load();
-    return sanitizePlan(this.plan.data);
+    return this.plan.data;
+  }
+
+  /**
+   * The plan as an older page's line-up (one release, KVBC Awana 12; CLAUDE.md "The plan": a
+   * page from before 12.0 still reads it flat, Show now and Next work whatever the sections):
+   * shared lineupFromPlan without cleaning the whole plan again first (planNow's is clean);
+   * sanitizeLineup stops at the old list's CAST_LINEUP_MAX, so a big plan costs no more.
+   * @param {any} plan
+   */
+  static oldLineup(plan) {
+    return sanitizeLineup({ rev: plan.rev, savedAt: plan.savedAt, entries: planEntries(plan), on: plan.on, button: plan.button });
   }
 
   /** Every file the plan names (kept by makeRoom). */
@@ -648,12 +664,12 @@ export class Cast {
   /**
    * GET /v1/cast/state (the presenter): the engine's state plus the plan, so the page's 2 s
    * read carries it (no request of its own). `lineup` = the plan as one flat list, for a
-   * phone page from before 12.0 (one release).
+   * phone page from before 12.0 (one release; Cast.oldLineup).
    */
   async state() {
     const body = await (await this.engine.remoteState()).json();
     const plan = await this.planNow();
-    return json({ ...body, plan, lineup: lineupFromPlan(plan) });
+    return json({ ...body, plan, lineup: Cast.oldLineup(plan) });
   }
 
   /** One more plan edit for this caller, or the 429 that says to wait. @param {string} who */
@@ -923,7 +939,7 @@ export class Cast {
     const plan = await this.planNow();
     // Invited presenters whose things are ready tonight (castinvite.js): "Ready: Mark Jones".
     const ready = this.readyTonight ? await this.readyTonight() : [];
-    return json({ ...body, code: room.code, presenter, house: sanitizeHouse(await this.houseDoc()), plan, lineup: lineupFromPlan(plan), ...(ready.length ? { ready } : {}) });
+    return json({ ...body, code: room.code, presenter, house: sanitizeHouse(await this.houseDoc()), plan, lineup: Cast.oldLineup(plan), ...(ready.length ? { ready } : {}) });
   }
 
   /**
