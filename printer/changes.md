@@ -1,4 +1,9 @@
-﻿## [12.3.1] - 2026-12-02
+﻿## [12.4.0] - 2026-12-02
+**A finished book gets its own moment on the lobby screen.** When a child's name tag prints the handbook trophy band, the lobby TV now celebrates them too: "Congratulations, Emma · FINISHED THE HANG GLIDER BOOK!" with a trophy and extra confetti. Once per book, first name only.
+
+**Streaks on the lobby screen.** Every week a child has come 6 weeks or more in a row (the same rule as the flame on their tag), their check-in shows "12 WEEKS IN A ROW!" beside their name.
+
+## [12.3.1] - 2026-12-02
 **Updates install even with Cast on.** Quitting the app, or an update installing, no longer brings up "Turn Cast off?" on the Cast control window. That box held the whole app (labels included, on a computer that also prints) until someone answered it, and "Keep Cast on" cancelled the update. Cast stays the chosen screen after the restart.
 
 **PowerPoint files that link to other computers are never opened here.** Before this computer's PowerPoint opens a file (a phone's upload, a PowerPoint chosen in the Cast control window, or Import a PowerPoint), the file is checked for pictures or parts linked to another computer or a web address. Such a file is made into slides in the cloud instead (sandboxed, with no network), or Import says to break the links and save it again. Opening one could have made Windows hand this computer's sign-in to whoever made the file. Web links on slides are fine.
