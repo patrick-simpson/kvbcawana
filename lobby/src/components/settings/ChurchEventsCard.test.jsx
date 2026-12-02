@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { eventLine, formProblem, onTvWords } from './ChurchEventsCard.jsx';
+import { LAYOUT_CHOICES, eventLine, formProblem, onTvWords } from './ChurchEventsCard.jsx';
 import { CHURCH_EVENTS_SEED } from '../../../../shared/churchEvents.js';
 
 const blank = { id: '', date: '', time: '', title: '', where: '', blurb: '' };
@@ -13,6 +13,9 @@ describe('Church events card words', () => {
     expect(formProblem({ ...blank, title: 'X' })).toBe('Pick the date.');
     expect(formProblem({ ...blank, date: '2026-12-20', title: ' ' })).toBe('Give it a name.');
     expect(formProblem({ ...blank, date: '2026-12-20', title: 'Concert' })).toBe('');
+  });
+  it('offers one at a time first (the default), then all on one screen', () => {
+    expect(LAYOUT_CHOICES.map((c) => c.layout)).toEqual(['one', 'list']);
   });
   it('says what the TV shows', () => {
     expect(onTvWords(CHURCH_EVENTS_SEED, '2026-12-02')).toMatch(/next 6 events/);

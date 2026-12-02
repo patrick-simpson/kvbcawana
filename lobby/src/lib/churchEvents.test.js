@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  CHURCH_EVENTS_MAX, CHURCH_EVENTS_SEED, churchEventsHoldSec, dateTile, sanitizeChurchEvents,
-  upcomingChurchEvents, whenLine,
+  CHURCH_EVENTS_MAX, CHURCH_EVENTS_SEED, churchEventsHoldSec, churchEventsLayout, dateTile, eventSlideSec,
+  sanitizeChurchEvents, upcomingChurchEvents, whenLine,
 } from './churchEvents.js';
 import { buildPromoSlot, previewPromo } from './promos.js';
 import { READ_MAX_SEC, READ_MIN_SEC } from '../../../shared/churchEvents.js';
@@ -55,7 +55,19 @@ describe('church events (shared/churchEvents.js)', () => {
     expect(whenLine(party, '2026-12-12')).toBe('Today · 11 AM · Best Western, Waterville');
   });
 
-  it('holds long enough to read: more words, longer, within its bounds', () => {
+  it('one at a time: each event its own reading time, the hold their sum', () => {
+    const six = upcomingChurchEvents(SEED, '2026-12-02');
+    for (const e of six) {
+      expect(eventSlideSec(e, '2026-12-02')).toBeGreaterThanOrEqual(6);
+      expect(eventSlideSec(e, '2026-12-02')).toBeLessThanOrEqual(12);
+    }
+    expect(churchEventsHoldSec(six, '2026-12-02', 'one')).toBe(six.reduce((n, e) => n + eventSlideSec(e, '2026-12-02'), 0));
+    expect(churchEventsLayout('list')).toBe('list');
+    expect(churchEventsLayout('sideways')).toBe('one');
+    expect(churchEventsLayout(undefined)).toBe('one');
+  });
+
+  it('all on one screen: holds long enough to read, within its bounds', () => {
     const six = upcomingChurchEvents(SEED, '2026-12-02');
     const one = upcomingChurchEvents(SEED, '2026-12-31');
     expect(churchEventsHoldSec(six, '2026-12-02')).toBeGreaterThanOrEqual(35);
@@ -68,7 +80,11 @@ describe('church events (shared/churchEvents.js)', () => {
     const slot = buildPromoSlot(FEED, '2026-12-02', { churchEvents: SEED });
     expect(slot?.promos.map((p) => p?.kind)).toEqual(['churchEvents']);
     expect(slot?.promos[0]?.events).toHaveLength(6);
-    expect(slot?.promos[0]?.durationSec).toBe(churchEventsHoldSec(upcomingChurchEvents(SEED, '2026-12-02'), '2026-12-02'));
+    expect(slot?.promos[0]?.layout).toBe('one');
+    expect(slot?.promos[0]?.durationSec).toBe(churchEventsHoldSec(upcomingChurchEvents(SEED, '2026-12-02'), '2026-12-02', 'one'));
+    const list = buildPromoSlot(FEED, '2026-12-02', { churchEvents: SEED, churchLayout: 'list' });
+    expect(list?.promos[0]?.layout).toBe('list');
+    expect(list?.promos[0]?.durationSec).toBe(churchEventsHoldSec(upcomingChurchEvents(SEED, '2026-12-02'), '2026-12-02', 'list'));
     expect(buildPromoSlot(FEED, '2027-01-01', { churchEvents: SEED })?.promos.map((p) => p?.kind)).not.toContain('churchEvents');
     expect(buildPromoSlot(FEED, '2026-12-02', { churchEvents: [] })).toBeNull();
   });

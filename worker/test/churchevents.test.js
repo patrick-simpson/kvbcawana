@@ -14,6 +14,15 @@ describe('church events', () => {
     const v = await c.view();
     expect(v.rev).toBe(0);
     expect(v.events).toHaveLength(CHURCH_EVENTS_SEED.length);
+    expect(v.layout).toBe('one');
+  });
+
+  it('changes the layout alone, keeping the list', async () => {
+    const c = new ChurchEvents({ storage: memory(), now: () => DEC2_NOON });
+    const v = await c.save(undefined, 0, null, 'list');
+    expect(v?.layout).toBe('list');
+    expect(v?.events).toHaveLength(CHURCH_EVENTS_SEED.length);
+    expect((await c.save(undefined, 1, null, 'sideways'))?.layout).toBe('list');
   });
 
   it('saves a cleaned list, moves the rev on, and refuses a stale save', async () => {

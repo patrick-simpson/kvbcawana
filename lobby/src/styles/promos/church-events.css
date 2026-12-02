@@ -149,3 +149,51 @@
   line-height: 1.35;
   color: var(--ch-muted);
 }
+
+/* ── One at a time: the slider (the default layout) ──────────────────────── */
+.church-events__head--small .church-events__logo { width: calc(var(--u) * 16); }
+.church-events__head--small .church-events__title { font-size: calc(var(--u) * 3); margin-top: calc(var(--u) * 1.1); }
+.church-events__head--small .church-events__rule { margin-top: calc(var(--u) * 1); }
+.church-events__slides {
+  position: absolute;
+  left: calc(var(--u) * 10);
+  right: calc(var(--u) * 10);
+  top: calc(var(--u) * 14);
+  bottom: calc(var(--u) * 10);
+}
+.church-events__slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 5);
+}
+.church-events__date--big {
+  width: calc(var(--u) * 15);
+  padding-right: calc(var(--u) * 4);
+  border-right: calc(var(--u) * 0.12) solid var(--ch-rule);
+}
+.church-events__date--big .church-events__month { font-size: calc(var(--u) * 3.4); }
+.church-events__date--big .church-events__day { font-size: calc(var(--u) * 14); line-height: 0.9; }
+.church-events--one .church-events__copy { flex: 0 1 calc(var(--u) * 52); gap: calc(var(--u) * 1); }
+.church-events--one .church-events__name { font-size: calc(var(--u) * 5.2); line-height: 1.05; }
+.church-events--one .church-events__when { font-size: calc(var(--u) * 2.6); }
+.church-events--one .church-events__blurb { font-size: calc(var(--u) * 2.8); line-height: 1.3; }
+.church-events__dots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--u) * 7.5);
+  display: flex;
+  justify-content: center;
+  gap: calc(var(--u) * 1.2);
+}
+.church-events__dot {
+  width: calc(var(--u) * 0.9);
+  height: calc(var(--u) * 0.9);
+  border-radius: 50%;
+  border: calc(var(--u) * 0.15) solid var(--ch-tan);
+  box-sizing: border-box;
+}
+.church-events__dot.is-on { background: var(--ch-charcoal); border-color: var(--ch-charcoal); }

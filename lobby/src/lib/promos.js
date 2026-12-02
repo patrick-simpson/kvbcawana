@@ -33,7 +33,7 @@
 import { clubNights, formatLongDate } from './calendarLogic.js';
 import { showDate, slideInWindow } from './slides.js';
 import { SNOW_ALERT_SEC, SNOW_CADENCE, inSnowSeason, snowOutlook } from './snowAlerts.js';
-import { CHURCH_EVENTS_SEED, churchEventsHoldSec, upcomingChurchEvents } from './churchEvents.js';
+import { CHURCH_EVENTS_SEED, churchEventsHoldSec, churchEventsLayout, upcomingChurchEvents } from './churchEvents.js';
 import { dateKey } from './time.js';
 
 /**
@@ -188,6 +188,7 @@ export function countdownLabel(n, todayStr, eventDate) {
  * @property {import('./snowAlerts.js').SnowOutlook|null} [snow] the snow-alerts slide only
  * @property {import('../../../shared/churchEvents.js').ChurchEvent[]} [events] the church-events slide only
  * @property {string} [today] the church-events slide only: the day it was built for
+ * @property {'one'|'list'} [layout] the church-events slide only: one at a time, or all on one screen
  */
 
 /**
@@ -225,11 +226,11 @@ export function countdownLabel(n, todayStr, eventDate) {
  * @param {Array<any>|null|undefined} events
  * @param {string} todayStr
  * @param {{ specialDates?: Record<string, any>|null, enabled?: boolean, snowAlerts?: boolean,
- *   snowForecast?: import('./snowAlerts.js').SnowForecast|null, churchEvents?: Array<any>|null }} [opts]
+ *   snowForecast?: import('./snowAlerts.js').SnowForecast|null, churchEvents?: Array<any>|null, churchLayout?: string }} [opts]
  * @returns {PromoSlot|null}
  */
 export function buildPromoSlot(events, todayStr, opts = {}) {
-  const { specialDates = null, enabled = true, snowAlerts = false, snowForecast = null, churchEvents = null } = opts;
+  const { specialDates = null, enabled = true, snowAlerts = false, snowForecast = null, churchEvents = null, churchLayout = undefined } = opts;
   if (!enabled) return null;
   // The counter is the whole point of these slides, and it needs the feed.
   // (It is also what keeps them out of the hermetic e2e smoke run, which
@@ -255,7 +256,7 @@ export function buildPromoSlot(events, todayStr, opts = {}) {
   // the posters while any church event is ahead. `churchEvents` is the
   // church's list (App passes useChurchEvents()'s; the tests that predate it
   // leave it out, and then there is no such slide).
-  const church = churchEvents ? churchEventsPromo(today, churchEvents) : null;
+  const church = churchEvents ? churchEventsPromo(today, churchEvents, churchLayout) : null;
   const promos = /** @type {PromoDescriptor[]} */ (church ? [...seasonal, church] : seasonal);
 
   const lapped = snowAlerts && inSnowSeason(today)
@@ -362,9 +363,10 @@ export const PREVIEW_PROMOS = Object.freeze([
  * @param {string} todayStr
  * @param {Record<string, any>|null} [specialDates]
  * @param {Array<any>|null} [churchList] the church's events (Church events only)
+ * @param {string} [churchLayout] how the TV shows them (Church events only)
  * @returns {PromoDescriptor|null}
  */
-export function previewPromo(key, events, todayStr, specialDates = null, churchList = null) {
+export function previewPromo(key, events, todayStr, specialDates = null, churchList = null, churchLayout = undefined) {
   const today = showDate(todayStr) || todayStr;
   if (key === 'snowAlerts' || key === 'snowAlertsStorm') {
     const storm = key === 'snowAlertsStorm';
@@ -385,7 +387,8 @@ export function previewPromo(key, events, todayStr, specialDates = null, churchL
     // Today's list, or (once every event has passed, or with none saved) the
     // first events ever typed, so the preview always has something to draw.
     const list = Array.isArray(churchList) ? churchList : CHURCH_EVENTS_SEED;
-    return churchEventsPromo(today, list) || churchEventsPromo('2000-01-01', list) || churchEventsPromo('2000-01-01', CHURCH_EVENTS_SEED);
+    return churchEventsPromo(today, list, churchLayout) || churchEventsPromo('2000-01-01', list, churchLayout)
+      || churchEventsPromo('2000-01-01', CHURCH_EVENTS_SEED, churchLayout);
   }
   const p = SEASON_PROMOS.find((x) => x.kind === key);
   if (!p) return null;
@@ -440,10 +443,12 @@ function nextClubNightOrWednesday(events, today, specialDates) {
  * The "Church events" descriptor for a day, or null with nothing ahead.
  * @param {string} today
  * @param {unknown} list
+ * @param {unknown} [layoutWanted]
  * @returns {PromoDescriptor|null}
  */
-function churchEventsPromo(today, list) {
+function churchEventsPromo(today, list, layoutWanted) {
   const events = upcomingChurchEvents(list, today);
+  const layout = churchEventsLayout(layoutWanted);
   if (!events.length) return null;
   return {
     id: 'promo_church_events',
@@ -451,8 +456,9 @@ function churchEventsPromo(today, list) {
     eventDate: events[0].date,
     tonight: false,
     countdown: null,
-    durationSec: churchEventsHoldSec(events, today),
+    durationSec: churchEventsHoldSec(events, today, layout),
     events,
     today,
+    layout,
   };
 }

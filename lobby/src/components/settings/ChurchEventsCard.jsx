@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import { PanelCard } from './fields.jsx';
-import { getChurchEvents, putChurchEvents } from '../../lib/workerClient.js';
+import { getChurchEvents, putChurchEvents, putChurchEventsLayout } from '../../lib/workerClient.js';
 import { localDateStr } from '../../lib/calendarLogic.js';
 import {
-  CHURCH_EVENTS_LIMITS, CHURCH_EVENTS_MAX, addDays, dateTile, isDateKey, upcomingChurchEvents,
+  CHURCH_EVENTS_LIMITS, CHURCH_EVENTS_MAX, addDays, churchEventsLayout, dateTile, isDateKey, upcomingChurchEvents,
 } from '../../../../shared/churchEvents.js';
+
+/** How the TV shows them (owner 2026-12-02; one at a time is the default). */
+export const LAYOUT_CHOICES = [
+  { layout: 'one', label: 'One at a time', hint: 'Each event fills the screen on its own, then slides to the next.' },
+  { layout: 'list', label: 'All on one screen', hint: 'The next events together, in two columns like the printed sign.' },
+];
 
 // Church events (owner 2026-12-02: "an easy place for new events to be
 // added"): the list the lobby TV's "Church events" screen shows, kept by the
@@ -44,7 +50,7 @@ export function onTvWords(events, today) {
 export default function ChurchEventsCard() {
   const id = useId();
   const today = localDateStr(new Date());
-  const [data, setData] = useState(/** @type {{ rev: number, events: any[] }|null} */ (null));
+  const [data, setData] = useState(/** @type {{ rev: number, events: any[], layout?: string }|null} */ (null));
   const [problem, setProblem] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -55,11 +61,11 @@ export default function ChurchEventsCard() {
   }), []);
   useEffect(() => { load(); }, [load]);
 
-  /** @param {any[]} events @param {string} done */
-  const save = async (events, done) => {
+  /** @param {any[]|null} events @param {string} done @param {'one'|'list'} [layout] */
+  const save = async (events, done, layout) => {
     if (!data) return false;
     setBusy(true);
-    const a = await putChurchEvents(events, data.rev);
+    const a = layout ? await putChurchEventsLayout(layout, data.rev) : await putChurchEvents(events || [], data.rev);
     setBusy(false);
     if (a.ok) { setData(a.body); setProblem(''); setNote(done); return true; }
     if (a.status === 409 && a.body && Array.isArray(a.body.events)) {
@@ -96,6 +102,22 @@ export default function ChurchEventsCard() {
       {data && (
         <>
           <p className="hint" role="status" data-church-events-status>{onTvWords(events, today)}</p>
+          <div className="field">
+            <span className="field-label" id={`${id}-layout`}>How the TV shows them</span>
+            <div className="store-night-modes" role="radiogroup" aria-labelledby={`${id}-layout`}>
+              {LAYOUT_CHOICES.map((c) => {
+                const on = churchEventsLayout(data.layout) === c.layout;
+                return (
+                  <button
+                    key={c.layout} type="button" role="radio" aria-checked={on}
+                    className={on ? 'primary' : 'secondary'} disabled={busy} title={c.hint}
+                    onClick={() => { if (!on) save(null, `Every TV now shows them ${c.label.toLowerCase()}.`, /** @type {'one'|'list'} */ (c.layout)); }}
+                  >{c.label}</button>
+                );
+              })}
+            </div>
+            <p className="hint">{LAYOUT_CHOICES.find((c) => c.layout === churchEventsLayout(data.layout))?.hint}</p>
+          </div>
           {events.length > 0 && (
             <ul className="church-events-list">
               {events.map((ev) => (

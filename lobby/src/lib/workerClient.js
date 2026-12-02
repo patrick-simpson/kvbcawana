@@ -57,6 +57,8 @@ export const putTheme = (mode) => call('/v1/theme', { method: 'PUT', body: { mod
 export const getChurchEvents = () => call('/v1/church-events');
 /** @param {any[]} events @param {number} baseRev */
 export const putChurchEvents = (events, baseRev) => call('/v1/church-events', { method: 'PUT', body: { events, baseRev } });
+/** @param {'one' | 'list'} layout @param {number} baseRev */
+export const putChurchEventsLayout = (layout, baseRev) => call('/v1/church-events', { method: 'PUT', body: { layout, baseRev } });
 export const getNotice = () => call('/v1/notice');
 /** @param {{ level: 'info' | 'warn' | 'critical', message: string, durationMin: number }} body */
 export const postNotice = (body) => call('/v1/notice', { method: 'POST', body });

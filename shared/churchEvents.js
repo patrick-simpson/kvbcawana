@@ -29,8 +29,22 @@ export const CHURCH_EVENTS_LIMITS = Object.freeze({
   blurb: 120,
 });
 
-/** At most this many cards on the screen (three across, two down). */
+/** At most this many events on the screen (or in the slider). */
 export const CHURCH_EVENTS_MAX = 6;
+
+/**
+ * How the TV shows them (owner 2026-12-02: "an option in settings where it
+ * shows one event at a time in a slider. By default, it should be one event
+ * at a time"): `one` = one event at a time, sliding to the next; `list` =
+ * all of them on one screen.
+ */
+export const CHURCH_EVENTS_LAYOUTS = Object.freeze(['one', 'list']);
+export const CHURCH_EVENTS_LAYOUT = 'one';
+
+/** A known layout, else the default. @param {unknown} v @returns {'one'|'list'} */
+export function churchEventsLayout(v) {
+  return v === 'list' ? 'list' : CHURCH_EVENTS_LAYOUT;
+}
 
 /** A saved event more than this many days past is dropped on the next save. */
 export const CHURCH_EVENTS_KEEP_PAST_DAYS = 14;
@@ -169,17 +183,38 @@ export const READ_WORDS_PER_SEC = 2.5;
 export const READ_MIN_SEC = 15;
 export const READ_MAX_SEC = 60;
 
+/** The words a viewer reads on one event (the date counts as two). @param {ChurchEvent} e @param {string} todayStr */
+function wordsOf(e, todayStr) {
+  return [e.title, whenLine(e, todayStr), e.blurb || ''].join(' ').split(/\s+/).filter(Boolean).length + 2;
+}
+
+/** One event alone in the slider: its words plus a moment to look up. */
+export const SLIDE_BASE_SEC = 3;
+export const SLIDE_MIN_SEC = 6;
+export const SLIDE_MAX_SEC = 12;
+
 /**
- * How long the screen holds: long enough to read every card (owner
- * 2026-12-02: "long enough so that the events on it can be read"), counted
- * from the words on it.
- *
- * @param {ChurchEvent[]} events the cards on the screen
- * @param {string} todayStr
+ * How long ONE event stays up in the slider, in whole seconds.
+ * @param {ChurchEvent} e @param {string} todayStr
  */
-export function churchEventsHoldSec(events, todayStr) {
-  const words = events.reduce((n, e) => n
-    + [e.title, whenLine(e, todayStr), e.blurb || ''].join(' ').split(/\s+/).filter(Boolean).length + 2, 0);
+export function eventSlideSec(e, todayStr) {
+  const sec = SLIDE_BASE_SEC + wordsOf(e, todayStr) / READ_WORDS_PER_SEC;
+  return Math.round(Math.min(SLIDE_MAX_SEC, Math.max(SLIDE_MIN_SEC, sec)));
+}
+
+/**
+ * How long the screen holds: long enough to read it (owner 2026-12-02: "long
+ * enough so that the events on it can be read"), counted from the words on it.
+ * All on one screen: 6 s plus the words at 2.5 a second, 15 to 60 s. One at
+ * a time: every event's own `eventSlideSec`, added up.
+ *
+ * @param {ChurchEvent[]} events the events on the screen
+ * @param {string} todayStr
+ * @param {'one'|'list'} [layout]
+ */
+export function churchEventsHoldSec(events, todayStr, layout = 'list') {
+  if (layout === 'one') return events.reduce((n, e) => n + eventSlideSec(e, todayStr), 0);
+  const words = events.reduce((n, e) => n + wordsOf(e, todayStr), 0);
   const sec = READ_BASE_SEC + words / READ_WORDS_PER_SEC;
   return Math.round(Math.min(READ_MAX_SEC, Math.max(READ_MIN_SEC, sec)));
 }

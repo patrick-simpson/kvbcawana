@@ -11,17 +11,20 @@
 
 import { useEffect, useState } from 'react';
 import { onSyncDoorbell, syncAuthed, useSync } from './useSync.js';
-import { CHURCH_EVENTS_SEED, sanitizeChurchEvents } from '../../../shared/churchEvents.js';
+import { CHURCH_EVENTS_LAYOUT, CHURCH_EVENTS_SEED, churchEventsLayout, sanitizeChurchEvents } from '../../../shared/churchEvents.js';
 
 export const CHURCH_EVENTS_READ_MS = 30 * 60 * 1000;
 
 /**
+ * The list (null = not heard yet) and how the TV shows it (`one` at a time,
+ * the default, or the whole `list`).
  * @param {{ enabled?: boolean }} [opts]
- * @returns {Array<import('../../../shared/churchEvents.js').ChurchEvent>|null}
+ * @returns {{ events: Array<import('../../../shared/churchEvents.js').ChurchEvent>|null, layout: 'one'|'list' }}
  */
 export function useChurchEvents({ enabled = true } = {}) {
   const { signedIn } = useSync();
   const [events, setEvents] = useState(/** @type {Array<any>|null} */ (null));
+  const [layout, setLayout] = useState(/** @type {'one'|'list'} */ (CHURCH_EVENTS_LAYOUT));
   const live = enabled && signedIn;
 
   useEffect(() => {
@@ -29,7 +32,10 @@ export function useChurchEvents({ enabled = true } = {}) {
     let gone = false;
     const read = async () => {
       const res = await syncAuthed('/v1/church-events');
-      if (!gone && res.ok && res.body && Array.isArray(res.body.events)) setEvents(sanitizeChurchEvents(res.body.events));
+      if (!gone && res.ok && res.body && Array.isArray(res.body.events)) {
+        setEvents(sanitizeChurchEvents(res.body.events));
+        setLayout(churchEventsLayout(res.body.layout));
+      }
     };
     const first = window.setTimeout(read, 0);
     const off = onSyncDoorbell((what) => { if (what === 'church-events') read(); });
@@ -45,7 +51,7 @@ export function useChurchEvents({ enabled = true } = {}) {
     };
   }, [live]);
 
-  if (!enabled) return null;
-  if (!signedIn) return /** @type {Array<any>} */ (CHURCH_EVENTS_SEED);
-  return events;
+  if (!enabled) return { events: null, layout: CHURCH_EVENTS_LAYOUT };
+  if (!signedIn) return { events: /** @type {Array<any>} */ (CHURCH_EVENTS_SEED), layout: CHURCH_EVENTS_LAYOUT };
+  return { events, layout };
 }

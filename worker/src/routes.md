@@ -2405,5 +2405,5 @@ Public notices, not private: stored plain.
 
 | Route | Auth | Body | Answer |
 |---|---|---|---|
-| `GET /v1/church-events` | session | | `{rev, events: [{id, date, title, time?, where?, blurb?}], changedAt, changedBy}` |
-| `PUT /v1/church-events` | session | `{events, baseRev?}` | the same answer; the list is cleaned by `sanitizeChurchEvents` (40 events, one-line fields within their limits, real dates, sorted, events more than 14 days past dropped) and rings `changed {what: 'church-events'}`. A `baseRev` that is not the stored `rev` = 409 `{reason: 'stale', ...the stored list}`; no list = 400 `bad-events` |
+| `GET /v1/church-events` | session | | `{rev, events: [{id, date, title, time?, where?, blurb?}], layout: 'one' \| 'list', changedAt, changedBy}`; `layout` = how the TV shows them: `one` at a time in a slider (the default, owner 2026-12-02) or the whole `list` on one screen |
+| `PUT /v1/church-events` | session | `{events?, layout?, baseRev?}` (at least one of `events`, `layout`; one left out stays as it is) | the same answer; the list is cleaned by `sanitizeChurchEvents` (40 events, one-line fields within their limits, real dates, sorted, events more than 14 days past dropped) and rings `changed {what: 'church-events'}`. A `baseRev` that is not the stored `rev` = 409 `{reason: 'stale', ...the stored list}`; no list = 400 `bad-events` |
