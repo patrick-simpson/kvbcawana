@@ -244,3 +244,128 @@ describe('the sound switch (owner 2026-11-05: "add the sound switch")', () => {
     expect((await s.call('POST', '/v1/scoreboard/sounds', { on: false })).body.board.sounds).toBe(false);
   });
 });
+
+describe('game brackets (owner 2026-12-02: "live game brackets")', () => {
+  const B = '/v1/scoreboard/bracket';
+  const start = (s, body = {}) => s.call('POST', B, { club: 'tnt', teams: ['blue', 'red', 'yellow', 'green'], ...body });
+  const win = (s, match, team, id) => s.call('POST', `${B}/win`, { club: 'tnt', match, team, ...(id ? { id } : {}) });
+  const up = async (s) => { await s.call('POST', '/v1/scoreboard/club', { club: 'tnt' }); };
+
+  it('starts for the club that is up, in the setup\'s order, from 2 or more of its teams', async () => {
+    const s = await setup();
+    expect((await start(s)).body.reason).toBe('not-active');
+    await up(s);
+    const r = await start(s, { teams: ['green', 'blue', 'red'], third: true });
+    expect(r.status).toBe(200);
+    const b = r.body.board.brackets.tnt;
+    expect(b.teams).toEqual(['blue', 'red', 'green']);   // the setup's order, not the phone's
+    expect(b.third).toBe(false);                          // 3 teams: no third-place match
+    expect(r.body.board.bracketSeq).toBe(1);
+    expect(s.rings().at(-1).d.board.brackets.tnt.id).toBe(1);
+    expect((await start(s, { teams: ['red'] })).status).toBe(400);
+    expect((await start(s, { teams: 'red' })).status).toBe(400);
+    expect((await start(s, { teams: ['red', 'boys'] })).body.reason).toBe('not-playing');
+    expect((await s.call('POST', B, { club: 'x', teams: ['red', 'blue'] })).status).toBe(400);
+    expect((await s.call('POST', B, { club: 'tnt', teams: ['red', 'blue'] }, null)).status).toBe(401);
+    expect((await start(s, { third: true })).body.board.brackets.tnt.third).toBe(true);
+  });
+
+  it('a shuffle is seeded by the night, the club and the counter, never random', async () => {
+    const orders = [];
+    for (let run = 0; run < 2; run++) {
+      const s = await setup();
+      await up(s);
+      const seen = [];
+      for (let i = 0; i < 6; i++) seen.push((await start(s, { shuffle: true })).body.board.brackets.tnt.teams.join());
+      orders.push(seen);
+    }
+    expect(orders[0]).toEqual(orders[1]);                 // the same night repeats exactly
+    expect(new Set(orders[0]).size).toBeGreaterThan(1);   // and the counter changes the order
+  });
+
+  it('a winner tap moves the line along, counts once by id, refuses what cannot be', async () => {
+    const s = await setup();
+    await up(s);
+    await start(s);
+    const w = await win(s, 'r0m0', 'green', 'win-aaaa-0001');
+    expect(w.body.board.brackets.tnt.results).toEqual([{ match: 'r0m0', team: 'green' }]);
+    const revBefore = w.body.board.rev;
+    const again = await win(s, 'r0m0', 'green', 'win-aaaa-0001');
+    expect(again.status).toBe(200);
+    expect(again.body.board.rev).toBe(revBefore);          // no second change, no second ring
+    expect((await win(s, 'r0m0', 'green')).body.board.rev).toBe(revBefore);
+    const decided = await win(s, 'r0m0', 'blue');
+    expect(decided.status).toBe(409);
+    expect(decided.body.reason).toBe('decided');
+    expect(decided.body.board.brackets.tnt).not.toBeNull();   // the board rides the refusal
+    expect((await win(s, 'r1m0', 'green')).body.reason).toBe('not-ready');
+    expect((await win(s, 'r0m1', 'blue')).body.reason).toBe('not-in-match');
+    expect((await win(s, 'r5m5', 'blue')).body.reason).toBe('no-match');
+    expect((await s.call('POST', `${B}/win`, { club: 'tnt', match: 3 })).status).toBe(400);
+    expect((await s.call('POST', `${B}/win`, { club: 'sparks', match: 'r0m0', team: 'red' })).body.reason).toBe('no-bracket');
+  });
+
+  it('plays a bracket through to a champion and takes the last tap back', async () => {
+    const s = await setup();
+    await up(s);
+    await start(s);
+    await win(s, 'r0m0', 'blue');
+    await win(s, 'r0m1', 'red');
+    const final = await win(s, 'r1m0', 'red');
+    expect(final.body.board.brackets.tnt.results).toHaveLength(3);
+    const undo = await s.call('POST', `${B}/undo`, { club: 'tnt', match: 'r1m0', id: 'und-aaaa-0001' });
+    expect(undo.body.board.brackets.tnt.results).toHaveLength(2);
+    // the same undo sent again (id, or just the match): nothing more is taken back
+    expect((await s.call('POST', `${B}/undo`, { club: 'tnt', match: 'r1m0', id: 'und-aaaa-0001' })).body.board.brackets.tnt.results).toHaveLength(2);
+    expect((await s.call('POST', `${B}/undo`, { club: 'tnt', match: 'r1m0' })).body.board.brackets.tnt.results).toHaveLength(2);
+    // with no match named the last one goes; with none left it is a quiet no-op
+    expect((await s.call('POST', `${B}/undo`, { club: 'tnt' })).body.board.brackets.tnt.results).toHaveLength(1);
+    expect((await s.call('POST', `${B}/undo`, { club: 'sparks' })).body.reason).toBe('no-bracket');
+    expect((await s.call('POST', `${B}/undo`, { club: 'tnt', match: 7 })).status).toBe(400);
+  });
+
+  it('rings every change and ends on its own, on End, on a switch and on a new setup', async () => {
+    const s = await setup();
+    await up(s);
+    await start(s);
+    await win(s, 'r0m0', 'blue');
+    expect(cleanBoard(s.rings().at(-1).d.board).brackets.tnt.results).toHaveLength(1);
+    expect((await s.call('POST', `${B}/end`, { club: 'tnt' })).body.board.brackets.tnt).toBeNull();
+    expect((await s.call('POST', `${B}/end`, { club: 'x' })).status).toBe(400);
+    // End game takes the club's bracket with it (and no finale when nobody scored)
+    await start(s);
+    const ended = (await s.call('POST', '/v1/scoreboard/end', {})).body.board;
+    expect(ended.brackets.tnt).toBeNull();
+    expect(ended.finale).toBeNull();
+    // a switch to another club
+    await up(s);
+    await start(s);
+    expect((await s.call('POST', '/v1/scoreboard/club', { club: 'sparks' })).body.board.brackets.tnt).toBeNull();
+    // a new setup: the old teams' bracket is over
+    await s.call('POST', '/v1/scoreboard/club', { club: 'tnt' });
+    await start(s);
+    expect((await s.call('POST', '/v1/scoreboard/setup', { club: 'tnt', setup: 'red-green', keep: true })).body.board.brackets.tnt).toBeNull();
+    // two teams are just a final
+    await start(s, { teams: ['red', 'green'] });
+    const two = (await win(s, 'r0m0', 'green')).body.board.brackets.tnt;
+    expect(two.results).toEqual([{ match: 'r0m0', team: 'green' }]);
+  });
+
+  it('starts over the next night with no bracket and the counter at 0', async () => {
+    const s = await setup();
+    await up(s);
+    await start(s);
+    s.setNow('2026-11-06T00:10:00Z');
+    const next = (await s.call('GET', '/v1/scoreboard')).body.board;
+    expect(next.brackets).toEqual({ tnt: null, sparks: null, cubbies: null });
+    expect(next.bracketSeq).toBe(0);
+  });
+
+  it('carries numbers and team ids only', async () => {
+    const s = await setup();
+    await up(s);
+    await start(s);
+    await win(s, 'r0m0', 'blue');
+    expect(JSON.stringify(s.rings().at(-1).d.board.brackets)).toMatch(/^\{"tnt":\{"id":1,"club":"tnt","teams":\["blue","red","yellow","green"\],"third":false,"results":\[\{"match":"r0m0","team":"blue"\}\],"at":\d+\},"sparks":null,"cubbies":null\}$/);
+  });
+});

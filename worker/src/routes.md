@@ -1721,13 +1721,27 @@ with no club up and no clock.
   carries `serverNow`, and the screens time it against their measured offset.
 - Every change rings `changed {what: 'scoreboard', rev, board, now}` CARRYING the board,
   so screens draw it without another request (other screens ignore the word).
+- Game brackets (owner 2026-12-02: "live game brackets"): `board.brackets[club]` is `null` or
+  `{id, club, teams, third, results: [{match, team}], at}` (team ids and match ids only; rules
+  and the derived tree in `shared/scoreboard.js` "Game brackets"). One per club, only while
+  that club is up: End, a switch to another club, a new team setup and a new night all drop it
+  (`bracketSeq`, the night's count of brackets started, starts at 0 each night and is the
+  shuffle's counter). `teams` is the seed order: the club's setup order, or, with `shuffle`,
+  a seeded shuffle of (night, club, counter) (never Math.random). A tap id (`id`, 8-40 of
+  `A-Za-z0-9_-`) counts once like a point's (the same 500-id memory), and a win or undo is
+  harmless to send again anyway: the same winner is no change, and an undo naming `match`
+  only takes back the last tap if that match is the last one decided.
 
 | Route | Auth | Body | Answer |
 |---|---|---|---|
 | `GET /v1/scoreboard` | session | | `{ok, board, serverNow}` |
 | `POST /v1/scoreboard/club` | session | `{club: 'tnt'\|'sparks'\|'cubbies'}` | the state; 400 `bad-club` |
 | `POST /v1/scoreboard/point` | session | `{club, team, delta: 1\|-1, id?}` (`id` 8-40 of `A-Za-z0-9_-`: the phone's tap id; a tap sent again with the same id after a lost answer counts once, the last 500 ids kept in memory; `team` one of the club's setup: blue/red/yellow/green, boys/girls, leaders/kids) | the state (never below 0, at most 999); 409 `not-active` (with the board) when that club is not up, 409 `not-playing` when the team is not in its setup; 400 `bad-point` |
-| `POST /v1/scoreboard/end` | session | `{}` | the state, `active: null` |
+| `POST /v1/scoreboard/bracket` | session | `{club, teams: [team...], shuffle?: boolean, third?: boolean, id?}` (2 or more of the club's setup teams; `third` = a third-place match, off by default, only with 4+ teams) | the state with `brackets[club]` set (a new one replaces the old); 400 `bad-bracket`; 409 `not-active` (that club is not up), 409 `not-playing` (a team not in the club's setup) |
+| `POST /v1/scoreboard/bracket/win` | session | `{club, match: 'r0m0'\|...\|'third', team, id?}` | the state with that match decided; 400 `bad-win`; 409 (each with the board) `no-bracket`, `no-match`, `not-ready`, `not-in-match`, `decided` (that match already has the other winner) |
+| `POST /v1/scoreboard/bracket/undo` | session | `{club, match?, id?}` | the state with the last tap taken back (no change when `match` is not the last one decided, or nothing was tapped); 400 `bad-undo`; 409 `no-bracket` |
+| `POST /v1/scoreboard/bracket/end` | session | `{club}` | the state with that club's bracket gone; 400 `bad-bracket` |
+| `POST /v1/scoreboard/end` | session | `{}` | the state, `active: null` (and that club's bracket dropped with it) |
 | `POST /v1/scoreboard/sounds` | session | `{on: boolean}` | the state; `sounds` = the projector's point chimes and timer buzzer on (or the projector's own Countdown sounds switch); kept across nights; 400 `bad-sounds` |
 | `POST /v1/scoreboard/setup` | session | `{club, setup: 'four'\|'boys-girls'\|'red-green'\|'blue-yellow'\|'leaders-kids', keep: boolean}` | the state; `keep: false` = a new game (the old setup's finale when that club is up and anyone scored, the new teams at 0), `keep: true` = the new teams keep tonight's scores; 400 `bad-setup`. Each club's setup lasts the night |
 | `POST /v1/scoreboard/clock` | session | `{op: 'start', kind: 'stopwatch'}` / `{op: 'start', kind: 'timer', durationMs: 1000..3600000}` / `{op: 'pause'\|'resume'\|'clear'}` | the state; 400 `bad-clock`; 409 `no-clock` |

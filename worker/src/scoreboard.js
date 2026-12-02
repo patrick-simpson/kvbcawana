@@ -28,6 +28,10 @@ import {
   SCORE_SETUP_IDS,
   TIMER_MAX_MS,
   anyPoints,
+  bracketAdvance,
+  bracketUndo,
+  makeBracket,
+  shuffleTeams,
   teamsFor,
   cleanBoard,
   clockReading,
@@ -101,6 +105,7 @@ export class Scoreboard {
   /** The finale for the club leaving the wall. @param {Board} d */
   closeActive(d) {
     this.finale(d, d.active);
+    if (d.active) d.brackets[d.active] = null;   // a bracket lives only while its club is up
     d.active = null;
   }
 
@@ -132,12 +137,7 @@ export class Scoreboard {
     if (!teamsFor(d, club).includes(team)) return fail('That team is not playing now.', 409, { reason: 'not-playing', board: d, serverNow: this.now() });
     // A phone still showing a club another phone has since changed is told so, never scores the wrong game.
     if (d.active !== club) return fail('Another club is on the projector now.', 409, { reason: 'not-active', board: d, serverNow: this.now() });
-    const id = typeof body?.id === 'string' && TAP_ID.test(body.id) ? body.id : null;
-    if (id && this.taps.has(id)) return this.answer(d);
-    if (id) {
-      this.taps.add(id);
-      if (this.taps.size > TAP_IDS_KEPT) this.taps.delete(this.taps.values().next().value);
-    }
+    if (!this.firstTime(body)) return this.answer(d);
     const next = Math.min(SCORE_MAX, Math.max(0, d.scores[club][team] + delta));
     if (next === d.scores[club][team]) return this.answer(d);
     d.scores[club][team] = next;
@@ -176,6 +176,101 @@ export class Scoreboard {
       for (const t of SCORE_SETUPS[setup].teams) d.scores[club][t] = 0;
     }
     d.setups[club] = setup;
+    d.brackets[club] = null;   // the teams changed: a bracket of the old ones is over
+    return this.commit(d);
+  }
+
+  /**
+   * Counts a tap id once (a point, a bracket tap): false when it was already counted.
+   * @param {any} body
+   */
+  firstTime(body) {
+    const id = typeof body?.id === 'string' && TAP_ID.test(body.id) ? body.id : null;
+    if (!id) return true;
+    if (this.taps.has(id)) return false;
+    this.taps.add(id);
+    if (this.taps.size > TAP_IDS_KEPT) this.taps.delete(this.taps.values().next().value);
+    return true;
+  }
+
+  /** A refusal that carries the board, so a stale phone catches up. @param {Board} d @param {string} reason @param {string} words */
+  refuse(d, reason, words) {
+    return fail(words, 409, { reason, board: d, serverNow: this.now() });
+  }
+
+  /**
+   * POST /v1/scoreboard/bracket {club, teams, shuffle?, third?, id?}: start a game bracket
+   * for the club that is up (owner 2026-12-02: "live game brackets"). `teams` are 2 or more
+   * of the club's setup (the leader unticks those not playing). Seeded in the setup's own
+   * order, or shuffled by a seeded random (the board's night, the club and the night's
+   * bracket counter: never Math.random). Replaces any bracket the club had.
+   * @param {any} body
+   */
+  async bracketStart(body) {
+    const club = body?.club;
+    if (!SCORE_CLUBS.includes(club) || !Array.isArray(body?.teams)) return fail('That is not a bracket.', 400, { reason: 'bad-bracket' });
+    const d = await this.doc();
+    if (d.active !== club) return this.refuse(d, 'not-active', 'Another club is on the projector now.');
+    const playing = teamsFor(d, club);
+    if (body.teams.some((/** @type {any} */ t) => !playing.includes(t))) return this.refuse(d, 'not-playing', 'That team is not playing now.');
+    // The setup's own order is the seed order, whatever order the phone listed them in.
+    const teams = playing.filter((t) => body.teams.includes(t));
+    if (teams.length < 2) return fail('A bracket needs at least two teams.', 400, { reason: 'bad-bracket' });
+    if (!this.firstTime(body)) return this.answer(d);
+    const seq = d.bracketSeq + 1;
+    const order = body.shuffle === true ? shuffleTeams(teams, `${d.night}:${club}:${seq}`) : teams;
+    const bracket = makeBracket({ id: seq, club, teams: order, third: body.third === true, at: this.now() });
+    if (!bracket) return fail('That is not a bracket.', 400, { reason: 'bad-bracket' });
+    d.bracketSeq = seq;
+    d.brackets[club] = bracket;
+    return this.commit(d);
+  }
+
+  /**
+   * POST /v1/scoreboard/bracket/win {club, match, team, id?}: the leader tapped a match's
+   * winner. A tap sent again (same id, or the same winner) counts once.
+   * @param {any} body
+   */
+  async bracketWin(body) {
+    const { club, match, team } = body || {};
+    if (!SCORE_CLUBS.includes(club) || typeof match !== 'string' || typeof team !== 'string') return fail('That is not a match or a team.', 400, { reason: 'bad-win' });
+    const d = await this.doc();
+    const b = d.brackets[club];
+    if (!b) return this.refuse(d, 'no-bracket', 'No bracket is running.');
+    if (!this.firstTime(body)) return this.answer(d);
+    const r = bracketAdvance(b, match, team, this.now());
+    if (!r.ok) return this.refuse(d, r.reason, r.reason === 'decided' ? 'That match already has a winner.' : 'That match is not ready.');
+    if (!r.changed) return this.answer(d);
+    d.brackets[club] = r.bracket;
+    return this.commit(d);
+  }
+
+  /**
+   * POST /v1/scoreboard/bracket/undo {club, match?, id?}: take back the last tap. With
+   * `match`, only when that match is the last one decided, so an undo sent again after a
+   * lost answer never takes back a second tap.
+   * @param {any} body
+   */
+  async bracketUndo(body) {
+    const club = body?.club;
+    if (!SCORE_CLUBS.includes(club) || (body?.match !== undefined && typeof body.match !== 'string')) return fail('That is not a bracket.', 400, { reason: 'bad-undo' });
+    const d = await this.doc();
+    const b = d.brackets[club];
+    if (!b) return this.refuse(d, 'no-bracket', 'No bracket is running.');
+    if (!this.firstTime(body)) return this.answer(d);
+    const r = bracketUndo(b, body?.match ?? null, this.now());
+    if (!r.ok || !r.changed) return this.answer(d);
+    d.brackets[club] = r.bracket;
+    return this.commit(d);
+  }
+
+  /** POST /v1/scoreboard/bracket/end {club}: the bracket is over; the wall goes back to the plates. @param {any} body */
+  async bracketEnd(body) {
+    const club = body?.club;
+    if (!SCORE_CLUBS.includes(club)) return fail('That is not a club.', 400, { reason: 'bad-bracket' });
+    const d = await this.doc();
+    if (!d.brackets[club]) return this.answer(d);
+    d.brackets[club] = null;
     return this.commit(d);
   }
 
@@ -243,6 +338,10 @@ export function mountScoreboard(registry, core) {
   registry.add('GET', '/v1/scoreboard', 'session', async () => s().state());
   registry.add('POST', '/v1/scoreboard/club', 'session', async ({ body }) => s().club(await body()));
   registry.add('POST', '/v1/scoreboard/point', 'session', async ({ body }) => s().point(await body()));
+  registry.add('POST', '/v1/scoreboard/bracket', 'session', async ({ body }) => s().bracketStart(await body()));
+  registry.add('POST', '/v1/scoreboard/bracket/win', 'session', async ({ body }) => s().bracketWin(await body()));
+  registry.add('POST', '/v1/scoreboard/bracket/undo', 'session', async ({ body }) => s().bracketUndo(await body()));
+  registry.add('POST', '/v1/scoreboard/bracket/end', 'session', async ({ body }) => s().bracketEnd(await body()));
   registry.add('POST', '/v1/scoreboard/end', 'session', async () => s().end());
   registry.add('POST', '/v1/scoreboard/setup', 'session', async ({ body }) => s().setup(await body()));
   registry.add('POST', '/v1/scoreboard/sounds', 'session', async ({ body }) => s().sounds(await body()));
