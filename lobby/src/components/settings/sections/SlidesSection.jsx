@@ -1,6 +1,7 @@
 import { useContext } from 'react';
 import { PREVIEW_PROMOS, SEASON_PROMOS } from '../../../lib/promos.js';
 import { inSnowSeason } from '../../../lib/snowAlerts.js';
+import { upcomingChurchEvents } from '../../../lib/churchEvents.js';
 import {
   PanelCard, PptxUploadField, SettingsPageContext, Toggle, VideoUploadField, RemoteScreenContext,
 } from '../fields.jsx';
@@ -48,7 +49,8 @@ export function PreviewPromosCard({ onPreviewPromo }) {
         wait and then play in full, as they do for the real thing. Click the screen or press Esc to stop early.
       </p>
       {[
-        { id: 'posters', label: 'Event posters', keys: PREVIEW_PROMOS.filter((p) => !p.key.startsWith('snow') && p.key !== 'grandPrix') },
+        { id: 'church', label: 'Church events (the next events the church hosts)', keys: PREVIEW_PROMOS.filter((p) => p.key === 'churchEvents') },
+        { id: 'posters', label: 'Event posters', keys: PREVIEW_PROMOS.filter((p) => !p.key.startsWith('snow') && p.key !== 'grandPrix' && p.key !== 'churchEvents') },
         { id: 'grand-prix', label: 'Awana Grand Prix (January to race day)', keys: PREVIEW_PROMOS.filter((p) => p.key === 'grandPrix') },
         { id: 'snow', label: 'Snow alerts (November to March)', keys: PREVIEW_PROMOS.filter((p) => p.key.startsWith('snow')) },
       ].filter((g) => g.keys.length).map((g) => (
@@ -190,10 +192,12 @@ export function CalendarSlidesCard({ form, set, today }) {
   const grandPrixLive = Boolean(GRAND_PRIX) && today <= GRAND_PRIX.eventDate;
   const backwardsLive = Boolean(BACKWARDS) && today <= BACKWARDS.eventDate;
   const snowLive = inSnowSeason(today);
+  const churchLive = upcomingChurchEvents(today).length > 0;
   const promoHint = [
     fallLive && 'Poster Contest, BARF Night, Parents’ Night: animated, dated, retire themselves.',
     grandPrixLive && 'The Awana Grand Prix video, January 1 through race day (March 20).',
     backwardsLive && 'The Backwards Night poster, January 6 through Backwards Night (January 13).',
+    churchLive && 'Church events: the next events the church hosts, in turn with the other promos.',
     snowLive && 'The snow-alerts sign-up (QR for kvbchurch.org/alerts), Nov to Mar: about one pass in six, every other pass when snow is forecast for club night.',
   ].filter(Boolean).join(' ');
   return (
@@ -214,7 +218,7 @@ export function CalendarSlidesCard({ form, set, today }) {
             title="Nights-remaining slide" hint="A countdown nudge once fewer than 10 club nights remain." />
         </>
       )}
-      {(fallLive || grandPrixLive || backwardsLive || snowLive) && (
+      {(fallLive || grandPrixLive || backwardsLive || snowLive || churchLive) && (
         <Toggle checked={form.seasonPromos} onChange={set('seasonPromos')}
           title="Season promos" hint={promoHint} />
       )}

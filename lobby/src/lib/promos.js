@@ -33,6 +33,7 @@
 import { clubNights, formatLongDate } from './calendarLogic.js';
 import { showDate, slideInWindow } from './slides.js';
 import { SNOW_ALERT_SEC, SNOW_CADENCE, inSnowSeason, snowOutlook } from './snowAlerts.js';
+import { CHURCH_EVENTS_SEC, upcomingChurchEvents } from './churchEvents.js';
 import { dateKey } from './time.js';
 
 /**
@@ -185,6 +186,8 @@ export function countdownLabel(n, todayStr, eventDate) {
  * @property {'seamless'} [enter] see SeasonPromo
  * @property {string} [theme] see SeasonPromo
  * @property {import('./snowAlerts.js').SnowOutlook|null} [snow] the snow-alerts slide only
+ * @property {import('./churchEvents.js').ChurchEvent[]} [events] the church-events slide only
+ * @property {string} [today] the church-events slide only: the day it was built for
  */
 
 /**
@@ -222,11 +225,11 @@ export function countdownLabel(n, todayStr, eventDate) {
  * @param {Array<any>|null|undefined} events
  * @param {string} todayStr
  * @param {{ specialDates?: Record<string, any>|null, enabled?: boolean, snowAlerts?: boolean,
- *   snowForecast?: import('./snowAlerts.js').SnowForecast|null }} [opts]
+ *   snowForecast?: import('./snowAlerts.js').SnowForecast|null, churchEvents?: boolean }} [opts]
  * @returns {PromoSlot|null}
  */
 export function buildPromoSlot(events, todayStr, opts = {}) {
-  const { specialDates = null, enabled = true, snowAlerts = false, snowForecast = null } = opts;
+  const { specialDates = null, enabled = true, snowAlerts = false, snowForecast = null, churchEvents = false } = opts;
   if (!enabled) return null;
   // The counter is the whole point of these slides, and it needs the feed.
   // (It is also what keeps them out of the hermetic e2e smoke run, which
@@ -235,7 +238,7 @@ export function buildPromoSlot(events, todayStr, opts = {}) {
   const today = showDate(todayStr);
   if (!today) return null;
 
-  const promos = SEASON_PROMOS
+  const seasonal = SEASON_PROMOS
     // Same inclusive window semantics as a typed slide's showFrom/showUntil:
     // the event date still shows, the day after is gone.
     .filter((p) => slideInWindow({ showFrom: p.showFrom, showUntil: p.eventDate }, today))
@@ -248,6 +251,11 @@ export function buildPromoSlot(events, todayStr, opts = {}) {
       durationSec: p.durationSec,
       ...ending(p),
     }));
+  // The "Church events" slide (src/lib/churchEvents.js) takes its turn with
+  // the posters while any church event is ahead. `churchEvents` turns it on
+  // (App always does; the tests that predate it leave it off).
+  const church = churchEvents ? churchEventsPromo(today) : null;
+  const promos = /** @type {PromoDescriptor[]} */ (church ? [...seasonal, church] : seasonal);
 
   const lapped = snowAlerts && inSnowSeason(today)
     ? withSnowAlerts(promos, snowOutlook(events, today, snowForecast, specialDates))
@@ -336,6 +344,7 @@ function withSnowAlerts(fall, outlook) {
  */
 export const PREVIEW_PROMOS = Object.freeze([
   Object.freeze({ key: 'grandPrix', label: 'Grand Prix (video)' }),
+  Object.freeze({ key: 'churchEvents', label: 'Church events' }),
   Object.freeze({ key: 'snowAlerts', label: 'Snow alerts' }),
   Object.freeze({ key: 'snowAlertsStorm', label: 'Snow alerts: snow week' }),
 ]);
@@ -369,6 +378,11 @@ export function previewPromo(key, events, todayStr, specialDates = null) {
         ? { date: night, when: night === today ? 'tonight' : 'later', weekday: weekdayName(night), inches: 3 }
         : null,
     };
+  }
+  if (key === 'churchEvents') {
+    // Today's list, or (once every event has passed) the whole table, so the
+    // preview always has something to draw.
+    return churchEventsPromo(today) || churchEventsPromo('0000-01-01');
   }
   const p = SEASON_PROMOS.find((x) => x.kind === key);
   if (!p) return null;
@@ -417,4 +431,24 @@ function nextClubNightOrWednesday(events, today, specialDates) {
   const date = new Date(y, m - 1, d);
   date.setDate(date.getDate() + ((3 - date.getDay() + 7) % 7));
   return dateKey(date);
+}
+
+/**
+ * The "Church events" descriptor for a day, or null with nothing ahead.
+ * @param {string} today
+ * @returns {PromoDescriptor|null}
+ */
+function churchEventsPromo(today) {
+  const events = upcomingChurchEvents(today);
+  if (!events.length) return null;
+  return {
+    id: 'promo_church_events',
+    kind: 'churchEvents',
+    eventDate: events[0].date,
+    tonight: false,
+    countdown: null,
+    durationSec: CHURCH_EVENTS_SEC,
+    events,
+    today,
+  };
 }

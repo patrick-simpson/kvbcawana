@@ -99,6 +99,7 @@ export function promoSlotFor(events, todayStr, { specialDates, enabled, snowFore
     enabled,
     snowAlerts: true,
     snowForecast,
+    churchEvents: true,
   });
 }
 

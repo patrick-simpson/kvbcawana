@@ -357,7 +357,7 @@ describe('buildPromoSlot with the snow-alerts slide', () => {
 describe('previewPromo: Settings → Slides → Preview the promos', () => {
   withTestPromos();
   it('offers every promo and both snow versions', () => {
-    expect(PREVIEW_PROMOS.map((p) => p.key)).toEqual(['grandPrix', 'snowAlerts', 'snowAlertsStorm']);
+    expect(PREVIEW_PROMOS.map((p) => p.key)).toEqual(['grandPrix', 'churchEvents', 'snowAlerts', 'snowAlertsStorm']);
     for (const p of PREVIEW_PROMOS) expect(previewPromo(p.key, season, '2026-10-01')).not.toBeNull();
     expect(previewPromo('nope', season, '2026-10-01')).toBeNull();
   });

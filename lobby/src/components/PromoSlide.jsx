@@ -2,6 +2,7 @@ import SnowAlertsPromo, { DETAILS as SNOW_ALERTS_DETAILS } from './promos/SnowAl
 import GrandPrixPromo, { DETAILS as GRAND_PRIX_DETAILS } from './promos/GrandPrixPromo.jsx';
 import VeteransPromo, { DETAILS as VETERANS_DETAILS } from './promos/VeteransPromo.jsx';
 import BackwardsPromo, { DETAILS as BACKWARDS_DETAILS } from './promos/BackwardsPromo.jsx';
+import ChurchEventsPromo, { DETAILS as CHURCH_EVENTS_DETAILS } from './promos/ChurchEventsPromo.jsx';
 
 // ─────────────────────────────────────────────────────────────
 // The season promos. Which one shows, when, and what its countdown says is
@@ -27,6 +28,7 @@ export const PROMO_DETAILS = Object.freeze({
   grandPrix: GRAND_PRIX_DETAILS,
   veterans: VETERANS_DETAILS,
   backwards: BACKWARDS_DETAILS,
+  churchEvents: CHURCH_EVENTS_DETAILS,
 });
 
 const NO_DETAILS = Object.freeze([]);
@@ -52,6 +54,7 @@ const SCENES = {
   grandPrix: GrandPrixPromo,
   veterans: VeteransPromo,
   backwards: BackwardsPromo,
+  churchEvents: ChurchEventsPromo,
 };
 
 /**

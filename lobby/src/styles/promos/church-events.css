@@ -1,0 +1,157 @@
+/* ── Church events (ChurchEventsPromo.jsx) ──────────────────────────────
+   The next few events the church hosts: a deep red field (the church's
+   December sign), a navy corner tab with the church's logo, cream cards with
+   a red date tile. The lobby's own kit (Paytone One, Figtree), not a
+   poster's faces, so every rule is .church-events* (src/lib/promoFonts.test.js).
+   Flat: hard offsets, no gradient, blur or glow. The component owns the
+   timing; this file owns the look.
+
+   The field and the tab are full-bleed; the words and cards sit in the
+   widest 16:9 stage that fits, sized in --u (1% of its width). */
+
+.promo-slide--church-events {
+  background: #9e2028;
+}
+
+.church-events {
+  --u: min(1vw, 1.7778vh);
+  --ce-navy: #26366f;
+  --ce-red: #b82b32;
+  --ce-cream: #fbf6ec;
+  --ce-ink: #231f20;
+  color: #ffffff;
+}
+
+/* ── The corner tab ──────────────────────────────────────────────────────── */
+.church-events__tab {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  top: 0;
+  width: calc(var(--u) * 22);
+  box-sizing: border-box;
+  padding: calc(var(--u) * 1.9) calc(var(--u) * 2.4) calc(var(--u) * 2.2) calc(var(--u) * 2.6);
+  background: var(--ce-navy);
+  border-radius: 0 0 calc(var(--u) * 4) 0;
+  box-shadow: calc(var(--u) * 0.6) calc(var(--u) * 0.6) 0 rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+}
+.church-events__logo {
+  display: block;
+  width: calc(var(--u) * 15.5);
+  height: auto;
+  aspect-ratio: 1910 / 403;
+}
+/* The church's two-line logo is never drawn under 260px wide (the kit's rule). */
+@media (max-width: 1469.98px), (max-height: 826px) {
+  .church-events__tab { display: none; }
+}
+
+/* ── The stage ───────────────────────────────────────────────────────────── */
+.church-events__stage {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--u) * 100);
+  height: calc(var(--u) * 56.25);
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.church-events__head {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--u) * 3.2);
+  text-align: center;
+}
+.church-events__kicker {
+  font-family: var(--font-condensed);
+  font-size: calc(var(--u) * 2.4);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffd9a8;
+}
+.church-events__title {
+  font-family: var(--font-shout);
+  font-size: calc(var(--u) * 6);
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-shadow: calc(var(--u) * 0.4) calc(var(--u) * 0.4) 0 var(--ce-navy);
+}
+
+/* ── The cards: three across, two down; fewer are centred ────────────────── */
+.church-events__grid {
+  position: absolute;
+  left: calc(var(--u) * 3.5);
+  right: calc(var(--u) * 3.5);
+  top: calc(var(--u) * 15.5);
+  bottom: calc(var(--u) * 3);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  gap: calc(var(--u) * 2) calc(var(--u) * 2);
+}
+.church-events__card {
+  box-sizing: border-box;
+  width: calc(var(--u) * 29.6);
+  height: calc(var(--u) * 17);
+  display: flex;
+  gap: calc(var(--u) * 1.4);
+  padding: calc(var(--u) * 1.4);
+  background: var(--ce-cream);
+  color: var(--ce-ink);
+  border-radius: calc(var(--u) * 1.4);
+  box-shadow: calc(var(--u) * 0.5) calc(var(--u) * 0.5) 0 var(--ce-navy);
+  overflow: hidden;
+}
+.church-events__date {
+  flex: none;
+  width: calc(var(--u) * 7);
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(var(--u) * 0.6) 0 calc(var(--u) * 0.4);
+  background: var(--ce-red);
+  color: #ffffff;
+  border-radius: calc(var(--u) * 0.9);
+}
+.church-events__month {
+  font-family: var(--font-condensed);
+  font-size: calc(var(--u) * 1.8);
+  letter-spacing: 0.08em;
+  line-height: 1;
+}
+.church-events__day {
+  font-family: var(--font-shout);
+  font-size: calc(var(--u) * 4.2);
+  line-height: 1;
+}
+.church-events__copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 0.45);
+}
+.church-events__name {
+  font-family: var(--font-shout);
+  font-size: calc(var(--u) * 2.05);
+  line-height: 1.08;
+  color: var(--ce-navy);
+}
+.church-events__when {
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: calc(var(--u) * 1.45);
+  line-height: 1.2;
+  color: var(--ce-red);
+}
+.church-events__blurb {
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: calc(var(--u) * 1.5);
+  line-height: 1.28;
+}
