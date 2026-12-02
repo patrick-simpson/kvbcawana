@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as R from '../../shared/classroomRemote.js';
 import { crc32, deflateRawSync } from 'node:zlib';
+import { BIG_PPTX_BYTES, checkPptx, checkWords, cloudHasFont, slidesWords } from '../cast/pptxcheck.js';
 import { PRESENTER_VIEW_MIN_PX, TALK_KEY, TALK_PICKS, presenterKey, talkFrom, talkMinutes, talkView, talkWarnMs } from '../cast/logic.js';
 
 const SITE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -181,6 +182,65 @@ export const TALK_PPTX = () => pptx({
     { hidden: true, notes: 'Hidden backup slide' }, { notes: TALK_NOTES[3] }, { notes: TALK_NOTES[4], anim: true }, { notes: TALK_NOTES[5] },
   ],
   theme: { major: 'Montserrat', minor: 'Calibri' },
+});
+
+/* ── D. The PowerPoint check ── */
+
+test('the check reads a .pptx here: shown slides, a video inside, animations, hidden slides left out, fonts the cloud lacks', async () => {
+  const r = await checkPptx(TALK_PPTX());
+  assert.equal(r.slides, 6, 'the hidden one is not counted');
+  assert.equal(r.hidden, 1);
+  assert.deepEqual(r.videos, [2]);
+  assert.deepEqual(r.audio, []);
+  // Counted as the TV counts them: the hidden fourth slide is left out, so the sixth is slide 5.
+  assert.deepEqual(r.animations, [3, 5]);
+  assert.deepEqual(r.fonts, ['Montserrat'], 'Calibri is fine (Carlito)');
+  const cloud = checkWords(r, { where: 'cloud' });
+  assert.equal(cloud.head, '6 slides ready');
+  assert.deepEqual(cloud.lines.map((l) => l.text), [
+    'Slide 2 has a video inside the PowerPoint: it won’t play on the TV. Send the video on its own (A video → a file).',
+    'Slides 3 and 5 have animations: they show as finished slides.',
+    '1 hidden slide was left out.',
+    'Fonts we don’t have (Montserrat) were replaced with similar ones.',
+  ]);
+  // Made by the lobby computer's own PowerPoint: fonts are almost always fine there, so nothing is said.
+  assert.equal(checkWords(r, { where: 'lobby' }).lines.some((l) => l.kind === 'fonts'), false);
+});
+
+test('the check: sound inside, fonts saved inside, a big file, a plain deck says it all carried over; not a PowerPoint = no check', async () => {
+  const r = await checkPptx(pptx({ slides: [{ audio: true }, {}, { font: 'Aptos' }], theme: { major: 'Aptos Display', minor: 'Arial' }, embedded: true }));
+  assert.deepEqual(r.audio, [1]);
+  assert.deepEqual(r.embedded, ['Montserrat']);
+  assert.deepEqual(r.fonts, ['Aptos', 'Aptos Display']);
+  const words = checkWords({ ...r, bytes: 32 * 1024 * 1024 }, { where: 'cloud' }).lines.map((l) => l.text);
+  assert.deepEqual(words, [
+    'Slide 1 has a sound inside the PowerPoint: it won’t play on the TV. To play it, send it as a video or share your screen.',
+    'Fonts we don’t have (Aptos and Aptos Display) were replaced with similar ones.',
+    'Fonts saved inside the PowerPoint (Montserrat) can’t be used here, so similar ones were used.',
+    'This file is big (32 MB), so it took a while to send. Next time, Compress Pictures in PowerPoint makes it smaller.',
+  ]);
+  const plain = checkWords(await checkPptx(pptx({ slides: [{}, { font: 'Times New Roman' }, { font: 'Liberation Sans' }] })), { where: 'cloud' });
+  assert.deepEqual([plain.head, plain.ok, plain.lines.length], ['3 slides ready', true, 0]);
+  assert.equal(checkWords({ slides: 1, hidden: 0, videos: [], audio: [], animations: [], fonts: [], embedded: [], bytes: 10 }).head, '1 slide ready');
+  // Not a zip, a zip with no presentation: no check (a .ppt, .odp or PDF is never read).
+  assert.equal(await checkPptx(new Uint8Array([1, 2, 3])), null);
+  assert.equal(await checkPptx(zip({ 'a.txt': 'hello' })), null);
+  assert.deepEqual([slidesWords([4]), slidesWords([3, 7]), slidesWords([1, 2, 3, 4, 5, 6, 7, 8])], ['Slide 4', 'Slides 3 and 7', 'Slides 1, 2, 3, 4, 5, 6 and 2 more']);
+  assert.equal(cloudHasFont('Calibri Light'), true);
+  assert.equal(cloudHasFont('DejaVu Sans'), true);
+  assert.equal(cloudHasFont('Comic Sans MS'), false);
+  assert.ok(BIG_PPTX_BYTES < 40 * 1024 * 1024);
+});
+
+test('the check is local: no request, no package, nothing extra uploaded; .pptx only; both control pages show the card', () => {
+  const src = read('cast', 'pptxcheck.js');
+  assert.doesNotMatch(src, /fetch\(|import /, 'no network, no imports');
+  assert.match(src, /new DecompressionStream\('deflate-raw'\)/);
+  const controls = read('cast', 'controls.js');
+  assert.match(controls, /startCheck\(choice\.kind === 'pptx' \? file : null\);/);
+  assert.match(controls, /\/\\\.pptx\$\/i\.test\(file\.name \|\| ''\)/);
+  for (const html of [page, read('cast', 'desk', 'index.html')]) assert.match(html, /<div class="check" id="pdf-check" role="status" hidden>/);
+  assert.match(read('build.mjs'), /'present\.js', 'pptxcheck\.js'\]\) cpSync/);
 });
 
 /* ── In the browser: the presenter's page against a stand-in Worker ── */
@@ -452,4 +512,105 @@ test('the presenter view on a big laptop at 1920 x 1080 and a tablet at 1024 x 7
   await pg.waitForTimeout(300);
   assert.deepEqual(await pg.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]), [1024, 768]);
   await shot(pg, 'B5-presenter-view-1024.png');
+});
+
+test('the check on the phone: the card under the timer once the slides are up (made in the cloud, so fonts are said)', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const { page: pg, w } = await openPhone(t, { notes: TALK_NOTES });
+  await sendTalk(pg);
+  await pg.waitForSelector('#pdf-check:not([hidden])');
+  assert.equal(await pg.textContent('#pdf-check-head'), '6 slides ready');
+  const lines = await pg.locator('#pdf-check-list li').allInnerTexts();
+  assert.equal(lines.length, 4);
+  assert.match(lines[0], /^Slide 2 has a video inside the PowerPoint/);
+  assert.match(lines[3], /Montserrat/);
+  await shot(pg, 'D1-check-phone-390.png');
+  // Only the file itself went up (scrambled): nothing else was sent for the check.
+  assert.deepEqual(w.requests.filter((r) => r.startsWith('POST') || r.startsWith('PUT')).map((r) => r.replace(/c[a-z0-9]{16}/, 'ID')), ['POST /v1/cast/convert', 'PUT /v1/cast/convert/ID/0', 'POST /v1/cast/convert/ID/start', 'POST /v1/cast/press']);
+  await pg.click('#pdf-check-ok');
+  await pg.waitForSelector('#pdf-check', { state: 'hidden' });
+});
+
+/* ── The desk (the lobby computer's Cast control) against a stand-in Worker ── */
+
+const DESK_PLAN = R.sanitizePlan({ rev: 2, sections: [{ id: R.PLAN_FIRST_SECTION, title: 'Plan', entries: [
+  { id: 'bentry00001', item: { id: 'bentry00001', kind: 'text', text: 'Welcome, everyone!' } },
+] }] });
+
+function deskStandIn(o = {}) {
+  const w = { plan: structuredClone(o.plan || DESK_PLAN), stage: R.sanitizeStage(o.stage || null), presses: [], uploads: [], requests: [], invites: o.invites || [] };
+  const json = (route, status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+  let files = 0;
+  w.handle = async (route) => {
+    const req = route.request();
+    const p = new URL(req.url()).pathname.replace(/^\/api/, '');
+    const m = req.method();
+    w.requests.push(`${m} ${p}`);
+    if (m === 'GET' && p === '/v1/cast/desk/state') return json(route, 200, { rev: 1, stage: w.stage, now: null, screenOnline: true, serverNow: Date.now(), code: '482913', presenter: false, house: { line: '' }, plan: w.plan, ...(w.ready ? { ready: w.ready } : {}) });
+    if (m === 'POST' && p === '/v1/cast/desk/press') { w.presses.push(req.postDataJSON()); return json(route, 200, { ok: true, screenOnline: true }); }
+    if (m === 'PUT' && p === '/v1/cast/desk/plan') {
+      const { sections } = R.cleanPlanSections(req.postDataJSON().sections);
+      w.plan = R.sanitizePlan({ ...w.plan, rev: w.plan.rev + 1, sections });
+      return json(route, 200, { ok: true, plan: w.plan });
+    }
+    if (m === 'POST' && p === '/v1/cast/desk/files') { files += 1; w.uploads.push(req.postDataJSON()); return json(route, 200, { ok: true, id: `fupload${String(files).padStart(10, '0')}`, parts: 1, partBytes: 1 << 24 }); }
+    const part = /^\/v1\/cast\/desk\/files\/(f[a-z0-9]+)\/(\d+|done)$/.exec(p);
+    if (part && m === 'PUT') return json(route, 200, { ok: true });
+    if (part && m === 'POST') { const up = w.uploads.at(-1); return json(route, 200, { ok: true, id: part[1], kind: 'pdf', type: up.type, bytes: up.bytes, name: up.name }); }
+    if (m === 'GET' && p === '/v1/cast/desk/slides') return json(route, 200, { ok: true, index: { decks: [], bytes: 0, max: 1e9 } });
+    if (w.extra) { const done = await w.extra(route, m, p, json, req); if (done !== false) return; }
+    return json(route, 404, { ok: false, error: `stand-in: no ${m} ${p}` });
+  };
+  return w;
+}
+
+async function openDesk(t, o = {}, viewport = { width: 1920, height: 1080 }) {
+  const pg = await browser.newPage({ viewport, reducedMotion: 'reduce' });
+  const errors = [];
+  pg.on('pageerror', (e) => errors.push(String(e)));
+  pg.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_|i\.ytimg|cdnjs/.test(m.text())) errors.push(m.text()); });
+  const w = deskStandIn(o);
+  if (o.extra) w.extra = o.extra(w);
+  await pg.route(`${origin}/api/**`, w.handle);
+  await pg.route('https://**', (r) => r.fulfill({ status: 404, body: '' }));
+  await pg.addInitScript(({ base, host }) => {
+    window.castBase = base;
+    window.castDeskTuning = { pollMs: 300 };
+    const pdf = new TextEncoder().encode('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
+    window.__clicker = { on: false, listeners: [], calls: [] };
+    window.awanaCastHost = {
+      session: async () => `v1.1.1.${'a'.repeat(32)}`,
+      ...(host.convert ? { convertSlides: async () => ({ ok: true, pdf }) } : {}),
+      ...(host.clicker ? {
+        clicker: async (on) => { window.__clicker.calls.push(on); window.__clicker.on = on === true; return { ok: true, on: on === true }; },
+        onClicker: (fn) => { window.__clicker.listeners.push(fn); },
+      } : {}),
+    };
+  }, { base: `${origin}/api`, host: { convert: o.convert !== false, clicker: Boolean(o.clicker) } });
+  await pg.goto(`${origin}/desk/`);
+  await pg.waitForSelector('#plan-list .pl-row');
+  t.after(async () => {
+    await pg.close();
+    assert.deepEqual(errors, [], 'the page logged no errors');
+  });
+  return { page: pg, w };
+}
+
+test('the check at the desk: Add → PowerPoint made by this computer\'s own PowerPoint, so fonts are not mentioned', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const { page: pg } = await openDesk(t);
+  await pg.click('#btn-add');
+  await pg.locator('.tiles .tile', { hasText: 'PowerPoint' }).click();
+  await pg.waitForSelector('#add-foot:not([hidden])');
+  const chooser = pg.waitForEvent('filechooser');
+  await pg.click('#add-go');
+  await (await chooser).setFiles({ name: 'Mission trip to Peru.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: Buffer.from(TALK_PPTX()) });
+  await pg.waitForSelector('#pdf-check:not([hidden])', { timeout: 15000 });
+  await pg.waitForSelector('#add-dlg', { state: 'hidden' });
+  const lines = await pg.locator('#pdf-check-list li').allInnerTexts();
+  assert.equal(lines.length, 3);
+  assert.equal(lines.some((l) => /font/i.test(l)), false, 'the lobby computer\'s PowerPoint has the fonts');
+  await shot(pg, 'D2-check-desk-1920.png');
+  await pg.setViewportSize({ width: 1366, height: 768 });
+  await shot(pg, 'D3-check-desk-1366.png');
 });

@@ -85,6 +85,7 @@ import { createLookup } from './bible/lookup.js';
 import { attachAutocomplete } from './bible/autocomplete.js';
 import { attachPointer, createPreview } from './preview.js';
 import { createPlan } from './plan.js';
+import { checkPptx, checkWords } from './pptxcheck.js';
 
 export const $ = (id) => /** @type {any} */ (document.getElementById(id));
 /** Play an element's ease-in again (the page's motion; nothing under "reduce motion"). */
@@ -683,6 +684,9 @@ export function createControls(conn) {
     const choice = slidesChoice(file, R);
     if (!choice.ok) { setText(note, choice.error); note.classList.add('bad'); return; }
     setText(note, '');
+    // The PowerPoint check (owner 2026-12-02): a .pptx is read here while it goes; its report
+    // shows once the slides are ready. Anything else is not checked (and an old report goes).
+    startCheck(choice.kind === 'pptx' ? file : null);
     if (choice.kind === 'pptx') {
       // The desk: the lobby computer's own PowerPoint first (owner 2026-11-29); the phone has
       // no localConvert and goes to the cloud as ever.
@@ -712,7 +716,7 @@ export function createControls(conn) {
     try { result = await conn.localConvert(file); } catch { result = null; }
     const pdf = localPdfBytes(result);
     const made = pdf ? new File([pdf], localPdfName(file.name), { type: 'application/pdf' }) : null;
-    if (made && !fileProblem(made, 'pdf', R)) { slidesSet({ phase: 'send', sent: 0 }); return made; }
+    if (made && !fileProblem(made, 'pdf', R)) { slidesSet({ phase: 'send', sent: 0 }); if (check) check.where = 'lobby'; return made; }
     // The cloud takes over: the card starts again on its steps, and says why.
     slidesStart('cloud', file, dest, LOCAL_FALLBACK_WORDS);
     return null;
@@ -797,6 +801,51 @@ export function createControls(conn) {
     }
   }
 
+  /* ── The PowerPoint check (owner 2026-12-02; pptxcheck.js): read in this browser while the file
+     goes, the report shown once the slides are ready. Nothing extra is ever uploaded for it. ── */
+
+  /** @type {{ report: Promise<any>, where: string } | null} */
+  let check = null;
+
+  /** A .pptx starts its check (anything else: none, and the last report goes). @param {File | null} file */
+  function startCheck(file) {
+    const can = file && /\.pptx$/i.test(file.name || '') && typeof DecompressionStream === 'function';
+    check = can ? { report: file.arrayBuffer().then((b) => checkPptx(new Uint8Array(b))).catch(() => null), where: '' } : null;
+    drawCheck(null);
+  }
+
+  /** The slides are ready: the report, if the file was read. */
+  async function finishCheck() {
+    const c = check;
+    check = null;
+    if (!c) return;
+    const r = await c.report;
+    if (r && r.slides) drawCheck(checkWords(r, { where: c.where }));
+  }
+
+  /** The report card (#pdf-check): the head, then only what matters. @param {ReturnType<typeof checkWords> | null} v */
+  function drawCheck(v) {
+    const box = $('pdf-check');
+    if (!box) return;
+    box.hidden = !v;
+    if (!v) return;
+    box.dataset.ok = String(v.ok);
+    $('pdf-check-head').textContent = v.head;
+    const list = $('pdf-check-list');
+    list.replaceChildren(...v.lines.map((l) => {
+      const li = document.createElement('li');
+      li.dataset.kind = l.kind;
+      li.textContent = l.text;
+      return li;
+    }));
+    if (v.ok) {
+      const li = document.createElement('li');
+      li.dataset.kind = 'ok';
+      li.textContent = 'Everything in it carried over.';
+      list.append(li);
+    }
+  }
+
   /* ── A PowerPoint: scrambled here, made into slides by the GitHub job ── */
 
   /** The file scrambled with a fresh key: 12-byte IV + AES-256-GCM ciphertext, and the key (base64url). @param {File} file */
@@ -852,6 +901,7 @@ export function createControls(conn) {
         if (st.body.status === 'done' && st.body.file) {
           // The notes (if any) were sealed with this very key: kept for this file, memory only.
           if (st.body.file.id) notesKeys.set(st.body.file.id, st.body.notes === true ? key : '');
+          if (check) check.where = st.body.where === 'lobby' || (slides && slides.where === 'lobby') ? 'lobby' : 'cloud';
           pdfReady(st.body.file, titleFromName(file.name), dest);
           return;
         }
@@ -973,6 +1023,7 @@ export function createControls(conn) {
 
   /** A PDF is stored in the room: put it up now (or into the plan), and keep a Show button for later. */
   function pdfReady(file, title, dest = 'tv') {
+    finishCheck();
     if (dest === 'plan') {
       setText($('pdf-note'), '');
       slidesSet({ phase: 'tv' });
@@ -1159,6 +1210,7 @@ export function createControls(conn) {
     $('pdf-input').addEventListener('change', sendPdfFile);
     $('pdf-copy').addEventListener('click', copyPdfLink);
     $('pdf-show').addEventListener('click', showPdf);
+    if ($('pdf-check-ok')) $('pdf-check-ok').addEventListener('click', () => drawCheck(null));
     if ($('btn-share')) $('btn-share').addEventListener('click', shareScreen);
     $('btn-down').addEventListener('click', () => {
       const shown = state && state.stage.show ? state.stage.show.button : null;

@@ -454,6 +454,14 @@
   .talk[data-tone="red"] .talk-fill { background: var(--error); }
   .talk[data-started="false"] .talk-used, .talk[data-started="false"] .talk-sep { display: none; }
   .talk-set { display: inline-block; min-height: 40px; margin: 0 0 6px; padding: 0; border: 0; background: none; color: var(--green); font: 500 15px/1.2 var(--heading); text-decoration: underline; text-underline-offset: 3px; }
+  /* The PowerPoint check (owner 2026-12-02): a short plain card once the slides are ready. */
+  .check { position: relative; margin: 0 0 12px; padding: 14px 16px 10px; border: 1px solid var(--rule); border-left: 3px solid var(--green); border-radius: 0 8px 8px 0; background: #fff; }
+  .check-head { margin: 0 0 6px; font: 500 19px/1.25 var(--heading); }
+  .check-head::before { content: '✓ '; color: var(--green); }
+  .check-list { margin: 0; padding: 0 0 0 18px; display: grid; gap: 6px; font-size: 15px; line-height: 1.45; }
+  .check-list li[data-kind="video"], .check-list li[data-kind="audio"] { color: #6B3A10; }
+  .check-list li[data-kind="ok"] { list-style: none; margin-left: -18px; color: var(--muted); }
+  .check-ok { min-height: 40px; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--green); font: 500 15px/1 var(--heading); text-decoration: underline; text-underline-offset: 3px; }
   /* The presenter view (owner 2026-12-02): a laptop at the front, like PowerPoint's. The same
      page laid out again in one dark window: the slide big, the next one, the notes large, the
      timer, big Back / Next. Flat: rules and space, no shadow or glow. */
@@ -584,6 +592,12 @@
           <i class="talk-bar" aria-hidden="true"><b class="talk-fill"></b></i>
         </div>
         <button class="talk-set" type="button" id="talk-set" aria-expanded="false" aria-controls="talk-pick">Set a timer</button>
+        <!-- The PowerPoint check (owner 2026-12-02): read on this device while it went; only what matters. -->
+        <div class="check" id="pdf-check" role="status" hidden>
+          <p class="check-head" id="pdf-check-head"></p>
+          <ul class="check-list" id="pdf-check-list"></ul>
+          <button class="link check-ok" type="button" id="pdf-check-ok">Got it</button>
+        </div>
         <!-- The presenter view's top bar (owner 2026-12-02): shown only in the presenter view. -->
         <div class="pv-bar" id="pv-bar" hidden>
           <p class="pv-label" id="pv-label" aria-live="polite"></p>
