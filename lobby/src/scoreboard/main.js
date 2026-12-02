@@ -30,6 +30,7 @@ import {
   SCORE_SETUP_IDS,
   SCORE_TEAM_WORDS,
   anyPoints,
+  bracketView,
   cleanBoard,
   clockFace,
   clockReading,
@@ -38,8 +39,9 @@ import {
 } from '../../../shared/scoreboard.js';
 import schedule from '../../../shared/schedule.json';
 import {
-  CLUB_FIELDS, CONFIRM_MS, OUTBOX_MAX, RETRY_MIN_MS, endWords, firstClubWords, gameClockWords, liveWords, mmss, newTapId, nextRetryMs,
-  retryable, sheetButtons, shownScores, stepTimer, waitingWords,
+  CLUB_FIELDS, CONFIRM_MS, OUTBOX_MAX, RETRY_MIN_MS, UNDO_MS, bracketWithTaps, endBracketWords, endWords, firstClubWords, gameClockWords,
+  liveWords, mmss, newTapId, nextRetryMs, retryable, sheetButtons, shownScores, startBracketWords, stepTimer, teamName, waitingWords,
+  winnerWords,
 } from './logic.js';
 
 /** A read while a game or a clock is on: another phone's taps show within this. */
@@ -157,6 +159,15 @@ function render() {
     btn.setAttribute('aria-pressed', String(c === club));
     if (c !== armedSwitch) setText(btn, SCORE_CLUB_WORDS[c]);
   }
+  // Scoring or a bracket (owner 2026-12-02): the switch shows only while a club is up.
+  if (!club) mode = 'score';
+  $('modes').hidden = !club;
+  for (const b of document.querySelectorAll('.sb-modes__btn')) b.setAttribute('aria-selected', String(/** @type {HTMLElement} */ (b).dataset.mode === mode));
+  const inBracket = Boolean(club) && mode === 'bracket';
+  $('teams').hidden = inBracket;
+  $('bracket').hidden = !inBracket;
+  $('end-btn').hidden = inBracket;
+  if (inBracket) drawBracket(club);
   const teams = $('teams');
   teams.dataset.off = club ? '0' : '1';
   const playing = teamsFor(board, club);
@@ -301,7 +312,9 @@ async function point(team, delta) {
 // the same id so the Worker counts it once, 1 s then doubling to 8 s, at once
 // when the phone is back online or a read gets through. The plates already
 // show it (pending). Memory only: a reload loses taps still waiting.
-/** @type {{id: string, club: string, team: string, delta: number}[]} */
+// A point's entry is its own body ({id, club, team, delta}); a bracket tap carries its route
+// (`path`), what it is (`kind`: win | undo) and its `body` (same outbox, same retries, same id rule).
+/** @type {{id: string, club: string, team?: string, delta?: number, path?: string, kind?: string, match?: string, body?: any}[]} */
 const outbox = [];
 let sending = false;
 let retryTimer = 0;
@@ -323,7 +336,7 @@ async function flush() {
   try {
     while (outbox.length) {
       const tap = outbox[0];
-      const res = await authed('/v1/scoreboard/point', { method: 'POST', body: tap });
+      const res = await authed(tap.path || '/v1/scoreboard/point', { method: 'POST', body: tap.body || tap });
       if (res.status === 401) {
         // Signed out: these taps cannot go anywhere now.
         outbox.length = 0;
@@ -338,9 +351,9 @@ async function flush() {
       }
       outbox.shift();
       retryMs = RETRY_MIN_MS;
-      settle(tap);
+      if (!tap.path) settle(tap);
       if (res.body?.board) take(res.body.board);
-      if (!res.ok) flash(res.body?.reason === 'not-active' ? 'Another club is up now.' : 'That point did not go through. Tap again.');
+      if (!res.ok) flash(res.body?.reason === 'not-active' ? 'Another club is up now.' : tap.path ? 'That match changed. Check the bracket.' : 'That point did not go through. Tap again.');
       render();
     }
   } finally {
@@ -535,6 +548,210 @@ async function sendSetup(id, keep) {
   else closeOpts();
 }
 
+// ── Brackets (owner 2026-12-02: "live game brackets") ───────────────────
+//
+// A "Bracket" mode beside the scoring. No bracket: pick the teams (the club's setup,
+// all ticked), Shuffle / Third place, Start bracket. Running: the current match big
+// (tap the winner; a 4 s "Red wins · Undo" bar), the whole tree small, New bracket and
+// End bracket. A winner tap and an undo go through the SAME outbox as points (tap ids,
+// retries, never lost) and show at once: the tree is the board's bracket with this
+// phone's taps still on their way applied (bracketWithTaps). Start and End are direct,
+// like the club toggle, and ask a second tap when they would replace or end a bracket.
+
+let mode = /** @type {'score'|'bracket'} */ ('score');
+/** The team picks for a new bracket, reset when the club or its teams change. */
+let brTicked = new Set();
+let brKey = '';
+let brSetupOpen = false;
+let brStartArmed = 0;
+let brEndArmed = 0;
+let brLockUntil = 0;
+let brSig = { match: '', tree: '', picks: '' };
+/** The last winner tapped, for the undo bar. @type {null | {club: string, match: string, team: string}} */
+let undoBar = null;
+let undoTimer = 0;
+
+/** The club's bracket with this phone's waiting taps in. @param {string} club */
+function shownBracket(club) {
+  const taps = outbox.filter((e) => e.path && e.club === club).map((e) => ({ kind: e.kind || '', match: e.match || '', team: e.team }));
+  return bracketWithTaps(board?.brackets?.[club] ?? null, taps);
+}
+
+function drawBracket(club) {
+  const b = shownBracket(club);
+  const view = bracketView(b);
+  const setupOpen = !view || brSetupOpen;
+  $('br-setup').hidden = !setupOpen;
+  $('br-run').hidden = setupOpen;
+  if (setupOpen) drawBracketSetup(club, Boolean(view));
+  else drawBracketRun(view);
+}
+
+function drawBracketSetup(club, running) {
+  const playing = teamsFor(board, club);
+  const key = `${club}:${playing.join()}`;
+  const box = $('br-teams');
+  if (key !== brKey) {
+    brKey = key;
+    brTicked = new Set(playing);
+    brSig.picks = '';
+  }
+  if (brSig.picks !== key) {
+    brSig.picks = key;
+    box.dataset.count = String(playing.length);
+    box.innerHTML = playing.map((t) => `<button type="button" class="sb-br-pick" data-team="${t}" aria-pressed="true">${teamName(t)}</button>`).join('');
+  }
+  for (const el of box.querySelectorAll('.sb-br-pick')) el.setAttribute('aria-pressed', String(brTicked.has(/** @type {HTMLElement} */ (el).dataset.team || '')));
+  const btn = /** @type {HTMLButtonElement} */ ($('br-start'));
+  btn.disabled = brTicked.size < 2;
+  btn.dataset.armed = brStartArmed ? '1' : '0';
+  setText(btn, startBracketWords(running, Boolean(brStartArmed), brTicked.size));
+  $('br-cancel').hidden = !running;
+}
+
+function drawBracketRun(view) {
+  const champion = view.champion;
+  setText($('br-round'), champion ? 'CHAMPION' : view.current ? (view.current.third ? 'THIRD PLACE' : view.rounds[view.current.round].label) : 'WAITING');
+  const cur = champion ? null : view.current;
+  const matchSig = champion ? `c:${champion}` : cur ? `${cur.id}:${cur.a}:${cur.b}` : 'none';
+  if (brSig.match !== matchSig) {
+    brSig.match = matchSig;
+    $('br-match').innerHTML = champion
+      ? `<div class="sb-br-champ" data-team="${champion}">${teamName(champion).toUpperCase()} wins the bracket!</div>`
+      : cur
+        ? `<button type="button" class="sb-br-plate" data-team="${cur.a}" data-match="${cur.id}" aria-label="${teamName(cur.a)} won"><span>${teamName(cur.a)}</span><small>Tap if won</small></button>`
+          + '<span class="sb-br-vs">VS</span>'
+          + `<button type="button" class="sb-br-plate" data-team="${cur.b}" data-match="${cur.id}" aria-label="${teamName(cur.b)} won"><span>${teamName(cur.b)}</span><small>Tap if won</small></button>`
+        : '';
+  }
+  $('br-undo').hidden = !undoBar;
+  if (undoBar) {
+    setText($('br-undo-words'), `${winnerWords(undoBar.team)} ·`);
+  }
+  const col = (label, matches) => `<div class="sb-br-col"><div class="sb-br-col__head">${label}</div>${matches.map((m) => {
+    const row = (/** @type {string|null} */ t) => (t
+      ? `<span class="sb-br-t" data-team="${t}"${m.winner === t ? ' data-won="1"' : m.winner ? ' data-lost="1"' : ''}>${teamName(t)}</span>`
+      : `<span class="sb-br-t" data-empty="1">${m.bye ? 'Bye' : '—'}</span>`);
+    return `<div class="sb-br-m"${cur && cur.id === m.id ? ' data-current="1"' : ''}>${row(m.a)}${row(m.b)}</div>`;
+  }).join('')}</div>`;
+  const tree = view.rounds.map((r) => col(r.label.replace('-FINAL', ''), r.matches)).join('') + (view.thirdMatch ? col('3RD', [view.thirdMatch]) : '');
+  if (brSig.tree !== tree) { brSig.tree = tree; $('br-tree').innerHTML = tree; }
+  const end = $('br-end');
+  setText(end, endBracketWords(Boolean(brEndArmed)));
+  end.dataset.armed = brEndArmed ? '1' : '0';
+}
+
+function showUndo(club, match, team) {
+  undoBar = { club, match, team };
+  clearTimeout(undoTimer);
+  // The bar's own animation restarts with each new winner.
+  const el = $('br-undo');
+  el.hidden = true;
+  void el.offsetWidth;
+  undoTimer = window.setTimeout(() => { undoBar = null; render(); }, UNDO_MS);
+}
+
+/** A winner tapped on the big match. */
+function bracketWin(team, match) {
+  const club = board?.active;
+  if (!club || Date.now() < brLockUntil) return;
+  if (outbox.length >= OUTBOX_MAX) { flash('Too many taps waiting. Check the Wi-Fi.'); return; }
+  buzz();
+  // The next match comes up at once: a second quick tap must not land on it.
+  brLockUntil = Date.now() + 700;
+  const id = newTapId();
+  outbox.push({ id, club, path: '/v1/scoreboard/bracket/win', kind: 'win', match, team, body: { id, club, match, team } });
+  showUndo(club, match, team);
+  render();
+  flush();
+}
+
+function bracketUndo() {
+  const club = board?.active;
+  if (!club || !undoBar) return;
+  const { match } = undoBar;
+  buzz();
+  clearTimeout(undoTimer);
+  undoBar = null;
+  const id = newTapId();
+  outbox.push({ id, club, path: '/v1/scoreboard/bracket/undo', kind: 'undo', match, body: { id, club, match } });
+  brLockUntil = 0;
+  render();
+  flush();
+}
+
+/** Taps for a bracket that is being replaced or ended are no use any more. @param {string} club */
+function dropBracketTaps(club) {
+  for (let i = outbox.length - 1; i >= 0; i--) if (outbox[i].path && outbox[i].club === club) outbox.splice(i, 1);
+}
+
+async function bracketStart() {
+  const club = board?.active;
+  if (!club || brTicked.size < 2) return;
+  const running = Boolean(bracketView(shownBracket(club)));
+  if (running && !brStartArmed) {
+    brStartArmed = window.setTimeout(() => { brStartArmed = 0; render(); }, CONFIRM_MS);
+    render();
+    return;
+  }
+  clearTimeout(brStartArmed);
+  brStartArmed = 0;
+  buzz();
+  const playing = teamsFor(board, club);
+  const body = {
+    club, teams: playing.filter((t) => brTicked.has(t)), id: newTapId(),
+    shuffle: /** @type {HTMLInputElement} */ ($('br-shuffle')).checked, third: /** @type {HTMLInputElement} */ ($('br-third')).checked,
+  };
+  const res = await authed('/v1/scoreboard/bracket', { method: 'POST', body });
+  if (res.body?.board) take(res.body.board);
+  if (res.ok) {
+    dropBracketTaps(club);
+    undoBar = null;
+    brSetupOpen = false;
+    brSig.match = '';
+  } else if (res.status !== 401) flash(res.status === 0 ? 'Offline: the bracket did not start.' : 'That did not go through. Try again.');
+  render();
+}
+
+async function bracketEnd() {
+  const club = board?.active;
+  if (!club) return;
+  if (!brEndArmed) {
+    brEndArmed = window.setTimeout(() => { brEndArmed = 0; render(); }, CONFIRM_MS);
+    render();
+    return;
+  }
+  clearTimeout(brEndArmed);
+  brEndArmed = 0;
+  buzz();
+  const res = await authed('/v1/scoreboard/bracket/end', { method: 'POST', body: { club } });
+  if (res.body?.board) take(res.body.board);
+  if (res.ok) { dropBracketTaps(club); undoBar = null; brSetupOpen = false; brSig.match = ''; } else if (res.status !== 401) flash(res.status === 0 ? 'Offline: the bracket did not end.' : 'That did not go through. Try again.');
+  render();
+}
+
+function wireBracket() {
+  for (const el of document.querySelectorAll('.sb-modes__btn')) {
+    el.addEventListener('click', () => { mode = /** @type {any} */ (el).dataset.mode; render(); });
+  }
+  $('br-teams').addEventListener('click', (e) => {
+    const btn = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest('.sb-br-pick'));
+    if (!btn) return;
+    const t = btn.dataset.team || '';
+    if (brTicked.has(t)) brTicked.delete(t); else brTicked.add(t);
+    render();
+  });
+  $('br-match').addEventListener('click', (e) => {
+    const btn = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest('.sb-br-plate'));
+    if (btn) bracketWin(btn.dataset.team || '', btn.dataset.match || '');
+  });
+  $('br-undo-btn').addEventListener('click', bracketUndo);
+  $('br-start').addEventListener('click', bracketStart);
+  $('br-new').addEventListener('click', () => { brSetupOpen = true; render(); });
+  $('br-cancel').addEventListener('click', () => { brSetupOpen = false; render(); });
+  $('br-end').addEventListener('click', bracketEnd);
+}
+
 // ── Sign in and out ──────────────────────────────────────────────────────
 
 function showSignedOut(note = '') {
@@ -611,6 +828,7 @@ async function start() {
     if (!btn || /** @type {HTMLButtonElement} */ (btn).disabled) return;
     point(btn.dataset.team || '', btn.classList.contains('sb-plus') ? 1 : -1);
   });
+  wireBracket();
   $('opts-btn').addEventListener('click', openOpts);
   $('sound-btn').addEventListener('click', toggleSounds);
   $('opts-close').addEventListener('click', closeOpts);

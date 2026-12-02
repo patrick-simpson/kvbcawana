@@ -259,9 +259,85 @@ form { display: grid; gap: 10px; margin-top: 14px; }
 .sb-quiet { height: 64px; border: 0; border-radius: 16px; background: #262A33; font: 400 1.4rem/1 var(--sb-shout); }
 .sb-go:active, .sb-quiet:active { translate: 2px 2px; transition: none; }
 
+/* ── Brackets (owner 2026-12-02: "live game brackets") ──
+   A Scoring | Bracket switch under the clock row; the bracket pane takes the plates' place:
+   pick the teams and start, then the current match big (tap the winner), an undo bar for 4 s,
+   and the whole tree small. Same one-screen rule: only the small tree may scroll. */
+.sb-modes { display: grid; grid-template-columns: 1fr 1fr; flex: none; padding: 4px; border-radius: 14px; background: var(--sb-shade); }
+.sb-modes__btn { height: 40px; border: 0; border-radius: 11px; background: transparent; font: 400 1.05rem/1 var(--sb-shout); }
+.sb-modes__btn[aria-selected='true'] { background: #fff; color: var(--sb-field); box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.45); }
+.sb-bracket { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.sb-br-setup, .sb-br-run { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.sb-br-title { margin: 0; font: 400 1.3rem/1.1 var(--sb-label); letter-spacing: 0.05em; text-transform: uppercase; color: #FCB614; }
+.sb-br-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sb-br-teams[data-count='2'] { grid-template-columns: 1fr 1fr; }
+.sb-br-pick {
+  position: relative;
+  min-height: 56px;
+  border: 3px solid #fff;
+  border-radius: 14px;
+  background: var(--c);
+  color: var(--i);
+  box-shadow: 3px 3px 0 var(--d);
+  font: 400 1.25rem/1 var(--sb-shout);
+}
+.sb-br-pick[aria-pressed='false'] { background: transparent; color: #D9D6D2; border-color: #5A5F6C; box-shadow: none; text-decoration: line-through; }
+.sb-br-pick[aria-pressed='true']::after { content: '✓'; position: absolute; right: 10px; top: 50%; translate: 0 -50%; font-size: 1.2rem; }
+.sb-br-opt { display: flex; align-items: center; gap: 12px; min-height: 44px; font: 600 1.05rem/1.2 var(--sb-body); }
+.sb-br-opt input { width: 26px; height: 26px; accent-color: var(--sb-hot); }
+.sb-br-round { margin: 0; text-align: center; font: 400 1.6rem/1 var(--sb-shout); letter-spacing: 0.02em; }
+.sb-br-match { flex: 0 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; gap: 8px; min-height: 0; }
+.sb-br-vs { align-self: center; font: 400 1.1rem/1 var(--sb-label); letter-spacing: 0.06em; color: #D9D6D2; }
+.sb-br-plate {
+  min-height: 132px;
+  border: 3px solid #fff;
+  border-radius: 16px;
+  background: var(--c);
+  color: var(--i);
+  box-shadow: 4px 4px 0 var(--d);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font: 400 clamp(1.5rem, 7.5vw, 2.2rem) / 1 var(--sb-shout);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sb-br-plate small { font: 400 0.95rem/1 var(--sb-label); letter-spacing: 0.06em; text-transform: uppercase; }
+.sb-br-plate:active:not(:disabled) { translate: 2px 2px; box-shadow: 2px 2px 0 var(--d); transition: none; }
+.sb-br-plate[data-team='leaders'] { outline: 2px solid rgba(255, 255, 255, 0.7); outline-offset: -2px; }
+.sb-br-champ { grid-column: 1 / -1; display: grid; place-items: center; min-height: 132px; border-radius: 16px; border: 3px solid #fff; background: var(--c); color: var(--i); box-shadow: 4px 4px 0 var(--d); font: 400 clamp(1.6rem, 8vw, 2.4rem) / 1.05 var(--sb-shout); text-align: center; padding: 8px; }
+.sb-br-undo { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 6px 8px 6px 14px; border-radius: 14px; background: #fff; color: var(--sb-ink); font: 700 1.05rem/1.2 var(--sb-body); }
+.sb-br-undo button { height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--sb-hot); color: #fff; font: 400 1.1rem/1 var(--sb-shout); }
+.sb-br-undo i { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: var(--sb-hot); transform-origin: left; animation: sb-undo 4s linear forwards; }
+@keyframes sb-undo { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.sb-br-tree { flex: 1; min-height: 0; overflow: auto; display: flex; gap: 8px; padding: 8px; border-radius: 14px; background: var(--sb-shade); }
+.sb-br-col { flex: 1 0 74px; display: flex; flex-direction: column; justify-content: space-around; gap: 6px; }
+.sb-br-col__head { font: 400 0.8rem/1 var(--sb-label); letter-spacing: 0.06em; text-transform: uppercase; color: #D9D6D2; text-align: center; }
+.sb-br-m { display: grid; gap: 2px; padding: 3px; border-radius: 8px; background: #14161C; }
+.sb-br-m[data-current='1'] { outline: 2px solid #FCB614; }
+.sb-br-t { padding: 4px 6px; border-radius: 5px; background: var(--c); color: var(--i); font: 400 0.85rem/1 var(--sb-shout); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-br-t[data-empty='1'] { background: #262A33; color: #8A90A0; font-family: var(--sb-label); letter-spacing: 0.05em; }
+.sb-br-t[data-lost='1'] { opacity: 0.38; }
+.sb-br-t[data-won='1'] { box-shadow: inset 0 0 0 2px #fff; }
+.sb-br-t[data-team='blue'], .sb-br-pick[data-team='blue'], .sb-br-plate[data-team='blue'], .sb-br-champ[data-team='blue'] { --c: #4C72B8; --d: #2F4F8A; --i: #fff; }
+.sb-br-t[data-team='red'], .sb-br-pick[data-team='red'], .sb-br-plate[data-team='red'], .sb-br-champ[data-team='red'] { --c: #F04A4B; --d: #B82B32; --i: #fff; }
+.sb-br-t[data-team='yellow'], .sb-br-pick[data-team='yellow'], .sb-br-plate[data-team='yellow'], .sb-br-champ[data-team='yellow'] { --c: #FCB614; --d: #C97A08; --i: #231F20; }
+.sb-br-t[data-team='green'], .sb-br-pick[data-team='green'], .sb-br-plate[data-team='green'], .sb-br-champ[data-team='green'] { --c: #58BD79; --d: #2F8A4E; --i: #231F20; }
+.sb-br-t[data-team='boys'], .sb-br-pick[data-team='boys'], .sb-br-plate[data-team='boys'], .sb-br-champ[data-team='boys'] { --c: #4C72B8; --d: #2F4F8A; --i: #fff; }
+.sb-br-t[data-team='girls'], .sb-br-pick[data-team='girls'], .sb-br-plate[data-team='girls'], .sb-br-champ[data-team='girls'] { --c: #F04A4B; --d: #B82B32; --i: #fff; }
+.sb-br-t[data-team='leaders'], .sb-br-pick[data-team='leaders'], .sb-br-plate[data-team='leaders'], .sb-br-champ[data-team='leaders'] { --c: #231F20; --d: #000; --i: #fff; }
+.sb-br-t[data-team='kids'], .sb-br-pick[data-team='kids'], .sb-br-plate[data-team='kids'], .sb-br-champ[data-team='kids'] { --c: #FAA41D; --d: #C97A08; --i: #231F20; }
+.sb-br-run .sb-quiet, .sb-br-setup .sb-wide { height: 52px; font-size: 1.15rem; }
+
 /* Short phones: tighter, still one screen. */
 @media (max-height: 680px) {
   .sb-board { gap: 7px; }
+  .sb-modes__btn { height: 34px; }
+  .sb-br-plate, .sb-br-champ { min-height: 104px; }
+  .sb-br-pick { min-height: 48px; }
+  .sb-br-run .sb-quiet { height: 44px; }
   .sb-club { height: 42px; }
   .sb-gameclock, .sb-clockbtn, .sb-wide { height: 48px; }
   .sb-minus { height: 38px; }
@@ -271,5 +347,6 @@ form { display: grid; gap: 10px; margin-top: 14px; }
 @media (prefers-reduced-motion: reduce) {
   body { transition: none; }
   .sb-plus.is-bump .sb-plus__num { animation: none; }
-  .sb-plus:active:not(:disabled), .sb-wide:active:not(:disabled), .sb-go:active, .sb-quiet:active { translate: none; }
+  .sb-plus:active:not(:disabled), .sb-wide:active:not(:disabled), .sb-go:active, .sb-quiet:active, .sb-br-plate:active:not(:disabled) { translate: none; }
+  .sb-br-undo i { animation: none; }
 }

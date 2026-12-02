@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CLUB_FIELDS, RETRY_MAX_MS, endWords, firstClubWords, gameClockWords, liveWords, mmss, newTapId, nextRetryMs, retryable, sheetButtons,
-  shownScores, stepTimer, waitingWords,
+  CLUB_FIELDS, RETRY_MAX_MS, UNDO_MS, bracketWithTaps, endBracketWords, endWords, firstClubWords, gameClockWords, liveWords, mmss, newTapId,
+  nextRetryMs, retryable, sheetButtons, shownScores, startBracketWords, stepTimer, teamName, waitingWords, winnerWords,
 } from './logic.js';
-import { emptyBoard } from '../../../shared/scoreboard.js';
+import { bracketView, emptyBoard, makeBracket } from '../../../shared/scoreboard.js';
 import schedule from '../../../shared/schedule.json';
 
 describe('the scoreboard phone page', () => {
@@ -87,5 +87,35 @@ describe('the scoreboard phone page', () => {
     expect(endWords(false, true)).toBe('Tap again to take it down');
     expect(endWords(true, false)).toBe('End game');
     expect(endWords(true, true)).toBe('Tap again to end');
+  });
+});
+
+describe('the phone\'s bracket (owner 2026-12-02)', () => {
+  const four = () => makeBracket({ id: 1, club: 'tnt', teams: ['blue', 'red', 'yellow', 'green'] });
+
+  it('shows this phone\'s taps on the board\'s bracket, in tap order, once', () => {
+    const win = (match, team) => ({ kind: 'win', match, team });
+    const b = bracketWithTaps(four(), [win('r0m0', 'blue'), win('r0m1', 'red')]);
+    expect(bracketView(b).current).toMatchObject({ id: 'r1m0', a: 'blue', b: 'red' });
+    // a tap the board already holds, or one the rules refuse, changes nothing more
+    const again = bracketWithTaps(b, [win('r0m0', 'blue'), win('r1m0', 'green')]);
+    expect(again.results).toHaveLength(2);
+    // win then undo of the same match is back where it was, and an undo sent twice takes back one tap only
+    const undone = bracketWithTaps(four(), [win('r0m0', 'blue'), { kind: 'undo', match: 'r0m0' }, { kind: 'undo', match: 'r0m0' }]);
+    expect(undone.results).toHaveLength(0);
+    expect(bracketWithTaps(null, [win('r0m0', 'blue')])).toBeNull();
+  });
+
+  it('writes the words', () => {
+    expect(teamName('red')).toBe('Red');
+    expect(winnerWords('red')).toBe('Red wins');
+    expect(winnerWords('boys')).toBe('Boys win');
+    expect(endBracketWords(false)).toBe('End bracket');
+    expect(endBracketWords(true)).toBe('Tap again to end');
+    expect(startBracketWords(false, false, 1)).toBe('Pick at least two teams');
+    expect(startBracketWords(false, false, 4)).toBe('Start bracket');
+    expect(startBracketWords(true, false, 4)).toBe('Start bracket');
+    expect(startBracketWords(true, true, 4)).toBe('Tap again to replace it');
+    expect(UNDO_MS).toBe(4000);
   });
 });

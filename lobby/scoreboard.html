@@ -53,9 +53,36 @@
         </button>
       </div>
 
+      <!-- Scoring or a bracket (owner 2026-12-02: "live game brackets"); only while a club is up. -->
+      <div id="modes" class="sb-modes" role="tablist" aria-label="Scoring or bracket" hidden>
+        <button type="button" role="tab" class="sb-modes__btn" data-mode="score" aria-selected="true">Scoring</button>
+        <button type="button" role="tab" class="sb-modes__btn" data-mode="bracket" aria-selected="false">Bracket</button>
+      </div>
+
       <div id="teams" class="sb-teams" data-off="1" data-count="4">
         <p id="pick-note" class="sb-pick">Pick T&amp;T, Sparks or Cubbies above to put their scores on the projector.</p>
       </div>
+
+      <section id="bracket" class="sb-bracket" hidden>
+        <div id="br-setup" class="sb-br-setup" hidden>
+          <p class="sb-br-title">Who is playing?</p>
+          <div id="br-teams" class="sb-br-teams" role="group" aria-label="Teams in the bracket"></div>
+          <label class="sb-br-opt"><input id="br-shuffle" type="checkbox" /> <span>Shuffle the order</span></label>
+          <label class="sb-br-opt"><input id="br-third" type="checkbox" /> <span>Third-place match</span></label>
+          <button id="br-start" type="button" class="sb-wide sb-wide--hot">Start bracket</button>
+          <button id="br-cancel" type="button" class="sb-wide sb-wide--quiet" hidden>Back to the running bracket</button>
+        </div>
+        <div id="br-run" class="sb-br-run" hidden>
+          <p id="br-round" class="sb-br-round">FINAL</p>
+          <div id="br-match" class="sb-br-match"></div>
+          <div id="br-undo" class="sb-br-undo" hidden><span id="br-undo-words"></span><button id="br-undo-btn" type="button">Undo</button><i></i></div>
+          <div id="br-tree" class="sb-br-tree" aria-label="The whole bracket"></div>
+          <div class="sb-row2">
+            <button id="br-new" type="button" class="sb-quiet">New bracket</button>
+            <button id="br-end" type="button" class="sb-quiet">End bracket</button>
+          </div>
+        </div>
+      </section>
 
       <button id="end-btn" type="button" class="sb-wide sb-end" disabled>End game</button>
 

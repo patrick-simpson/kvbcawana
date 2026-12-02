@@ -2,7 +2,9 @@
 // The rules themselves are shared/scoreboard.js, one copy with the Worker and
 // the projector.
 
-import { SCORE_ALL_TEAMS, TIMER_MAX_MS, gameClockWords } from '../../../shared/scoreboard.js';
+import {
+  SCORE_ALL_TEAMS, SCORE_TEAM_WORDS, TIMER_MAX_MS, bracketAdvance, bracketUndo, gameClockWords,
+} from '../../../shared/scoreboard.js';
 
 /** The phone's field behind everything, per club (owner 2026-11-05: "Deep club shade"). */
 export const CLUB_FIELDS = Object.freeze({
@@ -124,4 +126,49 @@ export function newTapId(uuid = () => (globalThis.crypto?.randomUUID ? globalThi
   let out = '';
   while (out.length < 20) out += Math.random().toString(36).slice(2);
   return `t${out.slice(0, 20)}`;
+}
+
+// ── Brackets (owner 2026-12-02: "live game brackets") ────────────────────
+
+/** How long the "Red wins · Undo" bar stays after a winner is tapped. */
+export const UNDO_MS = 4000;
+
+/**
+ * The club's bracket as it will be once this phone's taps still on their way are
+ * in: each is applied in tap order by the shared rules (a tap the rules refuse,
+ * or one the board already holds, changes nothing). `taps` are the outbox entries
+ * for this club: `{kind: 'win', match, team}` / `{kind: 'undo', match}`.
+ * @param {any} bracket @param {{kind: string, match: string, team?: string}[]} taps
+ */
+export function bracketWithTaps(bracket, taps) {
+  let b = bracket;
+  for (const t of taps) {
+    if (!b) break;
+    const r = t.kind === 'win' ? bracketAdvance(b, t.match, t.team || '') : bracketUndo(b, t.match);
+    if (r.ok) b = r.bracket;
+  }
+  return b;
+}
+
+/** A team's name as the phone writes it: "Red". @param {string} team */
+export function teamName(team) {
+  const w = SCORE_TEAM_WORDS[team] || team;
+  return `${w[0]}${w.slice(1).toLowerCase()}`;
+}
+
+/** The undo bar's words, "Red wins" ("Boys win": the halves are plural). @param {string} team */
+export function winnerWords(team) {
+  return `${teamName(team)} ${['boys', 'girls', 'leaders', 'kids'].includes(team) ? 'win' : 'wins'}`;
+}
+
+/** The End bracket button's words. @param {boolean} armed */
+export function endBracketWords(armed) {
+  return armed ? 'Tap again to end' : 'End bracket';
+}
+
+/** Start bracket's words: a second tap when one is running. @param {boolean} running @param {boolean} armed @param {number} ticked */
+export function startBracketWords(running, armed, ticked) {
+  if (ticked < 2) return 'Pick at least two teams';
+  if (running && armed) return 'Tap again to replace it';
+  return 'Start bracket';
 }
