@@ -388,8 +388,23 @@ function showSlide(index) {
   // Fetch and decode the next slide now, so the step lands instantly.
   const next = show.items[index + 1];
   if (next) slidePicture(show, next.url);
+  armSlideAutoAdvance();
+}
+
+/* The auto-advance clock for the slide on screen (Settings; 0 = manual). */
+function armSlideAutoAdvance() {
+  clearTimeout(slideAutoTimer);
+  slideAutoTimer = null;
   const sec = slidesAutoAdvanceSec();
-  if (sec > 0) slideAutoTimer = setTimeout(nextSlide, sec * 1000);
+  if (sec > 0) slideAutoTimer = setTimeout(autoAdvanceSlide, sec * 1000);
+}
+
+/* Nothing under the Scripture changes (33-scripture.js): a tick that comes
+   while it is up waits; the clock starts again when it comes down. */
+function autoAdvanceSlide() {
+  slideAutoTimer = null;
+  if (scriptureUp()) { scriptureState.heldAdvance = true; return; }
+  nextSlide();
 }
 
 /* Three long bullets can outgrow the 4:3 stage on a short screen; step the

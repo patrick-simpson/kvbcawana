@@ -766,3 +766,52 @@ test('Scripture: a failed lookup is reported under THIS press\'s id, never the p
     k.close();
   }
 });
+
+test('Scripture: nothing under it changes: the lesson intro never starts the video under it, and auto-advance waits', async () => {
+  const PAGES = ['[16] For God so loved the world.'];
+  const k = bootKiosk(ROUTES, { ...ANSWERED, 'journey.slides.autoAdvanceSec': '0.15' }, KIOSK_PC, (window) => {
+    pinClock(window, NOON);
+    mediaSetup(window);
+    // The intro's cards take a while here, so Scripture can come up in the middle of them.
+    window.journeyIntroTiming = { cardsAt: [0, 10, 20, 30], minMs: 120, holdMaxMs: 160, pollMs: 10 };
+    window.journeyScriptureLookup = { look: async (ref, version) => ({ ok: true, ref, version, pages: PAGES }) };
+  });
+  await ticks(10);
+  const press = (action, data, id) => k.window.journeyRemote.command({ action, data, id });
+  const now = () => JSON.parse(JSON.stringify(sanitizeJourneyNow(k.window.journeyRemote.now())));
+  try {
+    // The lesson intro is on its cards; Scripture comes up over it.
+    k.window.setView('journey');
+    await ticks();
+    assert.equal(press('begin', undefined, 'go'), true);
+    await ticks(3);
+    assert.equal(k.window.lessonIntroActive(), true, 'the intro is running');
+    assert.equal(press('scripture', { ref: 'John 3:16', version: 'KJV' }, 's1'), true);
+    await ticks(6);
+    assert.ok(now().scripture, 'Scripture is up');
+    await sleep(400);
+    assert.equal(k.video.paused, true, 'the intro never started the video under the Scripture');
+    assert.equal(k.window.lessonIntroActive(), true, 'the intro holds');
+    // Down: the intro goes on and the video plays.
+    assert.equal(press('scripture-end'), true);
+    for (let i = 0; i < 60 && k.video.paused; i += 1) await sleep(10);
+    assert.equal(k.video.paused, false, 'the video starts once the Scripture is down');
+
+    // The teaching slides, auto-advancing every 150 ms: under the Scripture they stay put.
+    assert.equal(press('slides-start'), true);
+    await ticks(3);
+    const slideNo = () => now().slide && now().slide.n;
+    assert.equal(slideNo(), 1);
+    assert.equal(press('scripture', { ref: 'John 3:16', version: 'KJV' }, 's2'), true);
+    await ticks(6);
+    assert.ok(now().scripture, 'Scripture is up');
+    await sleep(300);
+    assert.equal(slideNo(), 1, 'auto-advance waited under the Scripture');
+    assert.equal(press('scripture-end'), true);
+    for (let i = 0; i < 60 && slideNo() === 1; i += 1) await sleep(10);
+    assert.equal(slideNo(), 2, 'and moves on again once it is down');
+  } finally {
+    await sleep(30);
+    k.close();
+  }
+});

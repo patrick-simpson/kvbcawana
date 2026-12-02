@@ -160,6 +160,12 @@ function lessonIntroStep(intro) {
     cancelLessonIntro();
     return;
   }
+  // Scripture over the screen (33-scripture.js): the video never starts under
+  // it. The intro holds and goes on once the Scripture comes down.
+  if (scriptureUp()) {
+    intro.timers.push(setTimeout(() => lessonIntroCheck(intro), intro.timing.pollMs));
+    return;
+  }
   const waited = Date.now() - intro.startedAt - intro.timing.minMs;
   if (lessonIntroVideoReady(intro.timing.aheadS) || waited >= intro.timing.holdMaxMs) {
     intro.ready = true;
@@ -225,7 +231,7 @@ function skipLessonIntro() {
   const intro = lessonIntro;
   if (!intro) return false;
   intro.ready = true;
-  if (intro.attached) finishLessonIntro(intro, { instant: true });
+  if (intro.attached && !scriptureUp()) finishLessonIntro(intro, { instant: true });
   return true;
 }
 

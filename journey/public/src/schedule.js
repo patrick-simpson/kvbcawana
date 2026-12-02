@@ -1037,6 +1037,12 @@ function lessonIntroStep(intro) {
     cancelLessonIntro();
     return;
   }
+  // Scripture over the screen (33-scripture.js): the video never starts under
+  // it. The intro holds and goes on once the Scripture comes down.
+  if (scriptureUp()) {
+    intro.timers.push(setTimeout(() => lessonIntroCheck(intro), intro.timing.pollMs));
+    return;
+  }
   const waited = Date.now() - intro.startedAt - intro.timing.minMs;
   if (lessonIntroVideoReady(intro.timing.aheadS) || waited >= intro.timing.holdMaxMs) {
     intro.ready = true;
@@ -1102,7 +1108,7 @@ function skipLessonIntro() {
   const intro = lessonIntro;
   if (!intro) return false;
   intro.ready = true;
-  if (intro.attached) finishLessonIntro(intro, { instant: true });
+  if (intro.attached && !scriptureUp()) finishLessonIntro(intro, { instant: true });
   return true;
 }
 
@@ -4262,8 +4268,23 @@ function showSlide(index) {
   // Fetch and decode the next slide now, so the step lands instantly.
   const next = show.items[index + 1];
   if (next) slidePicture(show, next.url);
+  armSlideAutoAdvance();
+}
+
+/* The auto-advance clock for the slide on screen (Settings; 0 = manual). */
+function armSlideAutoAdvance() {
+  clearTimeout(slideAutoTimer);
+  slideAutoTimer = null;
   const sec = slidesAutoAdvanceSec();
-  if (sec > 0) slideAutoTimer = setTimeout(nextSlide, sec * 1000);
+  if (sec > 0) slideAutoTimer = setTimeout(autoAdvanceSlide, sec * 1000);
+}
+
+/* Nothing under the Scripture changes (33-scripture.js): a tick that comes
+   while it is up waits; the clock starts again when it comes down. */
+function autoAdvanceSlide() {
+  slideAutoTimer = null;
+  if (scriptureUp()) { scriptureState.heldAdvance = true; return; }
+  nextSlide();
 }
 
 /* Three long bullets can outgrow the 4:3 stage on a short screen; step the
@@ -7463,7 +7484,8 @@ if (!CONFIGURE_MODE) {
    the Worker with this kiosk's own sign-in) and shows it full screen over every
    view, in the Journey look: the reference above, the verses big, "2 of 5"
    below. A lesson video playing under it pauses and plays on when it comes
-   down; nothing under it changes. The phone's Back / Next step its pages; Take
+   down; nothing under it changes (the lesson intro holds before starting the
+   video, 06; a teaching-slide auto-advance waits, 21). The phone's Back / Next step its pages; Take
    it down (`scripture-end`) puts the screen back exactly as it was. The
    report carries {label, n, of}. Configure mode: nothing. Test seam:
    window.journeyScriptureLookup ({ look(ref, version) } -> {ok, ref, version, pages}). */
@@ -7473,7 +7495,7 @@ const SCRIPTURE_LOOKUP_URL = (() => {
   if (own) url.search = new URL(own).search;
   return url.href;
 })();
-const scriptureState = { lookup: null, up: null, box: null, resumeVideo: false, asked: 0 };
+const scriptureState = { lookup: null, up: null, box: null, resumeVideo: false, asked: 0, heldAdvance: false };
 
 function scriptureUp() {
   return Boolean(scriptureState.up);
@@ -7612,6 +7634,9 @@ function takeDownScripture() {
   if (scriptureState.box) { scriptureState.box.hidden = true; scriptureState.box.querySelector('.sc-words').textContent = ''; }
   if (scriptureState.resumeVideo && journeyVideo.hasAttribute('src')) remotePlay();
   scriptureState.resumeVideo = false;
+  // An auto-advance that came due under it: the slide's clock starts again.
+  if (scriptureState.heldAdvance && slideshowActive()) armSlideAutoAdvance();
+  scriptureState.heldAdvance = false;
   remoteChanged();
   return null;
 }

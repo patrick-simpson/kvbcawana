@@ -7,7 +7,8 @@
    the Worker with this kiosk's own sign-in) and shows it full screen over every
    view, in the Journey look: the reference above, the verses big, "2 of 5"
    below. A lesson video playing under it pauses and plays on when it comes
-   down; nothing under it changes. The phone's Back / Next step its pages; Take
+   down; nothing under it changes (the lesson intro holds before starting the
+   video, 06; a teaching-slide auto-advance waits, 21). The phone's Back / Next step its pages; Take
    it down (`scripture-end`) puts the screen back exactly as it was. The
    report carries {label, n, of}. Configure mode: nothing. Test seam:
    window.journeyScriptureLookup ({ look(ref, version) } -> {ok, ref, version, pages}). */
@@ -17,7 +18,7 @@ const SCRIPTURE_LOOKUP_URL = (() => {
   if (own) url.search = new URL(own).search;
   return url.href;
 })();
-const scriptureState = { lookup: null, up: null, box: null, resumeVideo: false, asked: 0 };
+const scriptureState = { lookup: null, up: null, box: null, resumeVideo: false, asked: 0, heldAdvance: false };
 
 function scriptureUp() {
   return Boolean(scriptureState.up);
@@ -156,6 +157,9 @@ function takeDownScripture() {
   if (scriptureState.box) { scriptureState.box.hidden = true; scriptureState.box.querySelector('.sc-words').textContent = ''; }
   if (scriptureState.resumeVideo && journeyVideo.hasAttribute('src')) remotePlay();
   scriptureState.resumeVideo = false;
+  // An auto-advance that came due under it: the slide's clock starts again.
+  if (scriptureState.heldAdvance && slideshowActive()) armSlideAutoAdvance();
+  scriptureState.heldAdvance = false;
   remoteChanged();
   return null;
 }
