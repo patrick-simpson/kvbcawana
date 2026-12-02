@@ -454,6 +454,49 @@
   .talk[data-tone="red"] .talk-fill { background: var(--error); }
   .talk[data-started="false"] .talk-used, .talk[data-started="false"] .talk-sep { display: none; }
   .talk-set { display: inline-block; min-height: 40px; margin: 0 0 6px; padding: 0; border: 0; background: none; color: var(--green); font: 500 15px/1.2 var(--heading); text-decoration: underline; text-underline-offset: 3px; }
+  /* The presenter view (owner 2026-12-02): a laptop at the front, like PowerPoint's. The same
+     page laid out again in one dark window: the slide big, the next one, the notes large, the
+     timer, big Back / Next. Flat: rules and space, no shadow or glow. */
+  .pv-open { display: flex; width: 100%; min-height: 56px; margin-top: 12px; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+  .pv-open span { font: 400 14px/1.2 var(--body); color: var(--muted); }
+  html.pv-page, html.pv-page body { overflow: hidden; }
+  .pv-on { position: fixed; inset: 0; z-index: 60; margin: 0; padding: 16px 24px 18px; overflow: hidden; background: #1E1A15; color: var(--cream); border: 0; }
+  .pv-on > :not(.up):not(.talk-pick) { display: none !important; }
+  .pv-on .talk-pick { position: fixed; z-index: 70; top: 72px; left: 50%; width: min(520px, 92vw); transform: translateX(-50%); color: var(--charcoal); }
+  .pv-on .up { display: grid !important; height: 100%; margin: 0; gap: 14px 24px; grid-template-columns: minmax(0, 1.8fr) minmax(300px, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "bar bar" "now timer" "now next" "now notes" "steer steer"; }
+  .pv-on .up > :not(.pv-bar):not(.talk):not(.talk-set):not(.slides):not(.steer) { display: none !important; }
+  .pv-on .slides, .pv-on .slide-row { display: contents; }
+  .pv-on .slide-hint, .pv-on .strip, .pv-on .slide-buttons { display: none !important; }
+  .pv-on .pv-bar { grid-area: bar; display: flex; align-items: center; gap: 10px; }
+  .pv-label { margin: 0 auto 0 0; font: 500 22px/1.2 var(--heading); font-variant-numeric: tabular-nums; }
+  .pv-on .quiet { color: var(--cream); border-color: #6B6156; }
+  .pv-on .quiet:active { background: #2E2822; }
+  .pv-on .pv-bar .quiet { min-height: 44px; font-size: 15px; }
+  .pv-on #pv-black[aria-pressed="true"] { background: var(--cream); color: var(--charcoal); }
+  .pv-on .slide-now { grid-area: now; align-self: start; width: 100%; max-height: 100%; border-radius: 6px; background: #000; }
+  .pv-on .talk, .pv-on .talk-set { grid-area: timer; align-self: start; margin: 0; }
+  .pv-on .talk { background: #2A251F; border-color: #4A4239; color: var(--cream); font-size: 30px; }
+  .pv-on .talk-used { color: #BDB2A4; }
+  .pv-on .talk-cap { color: #BDB2A4; }
+  .pv-on .talk-edit, .pv-on .talk-set { color: #CFE3D4; }
+  .pv-on .talk-bar { background: #3A332A; }
+  .pv-on .talk-fill { background: #7FA38A; }
+  .pv-on .talk[data-tone="amber"] { background: #3D3110; border-color: #B8860B; }
+  .pv-on .talk[data-tone="amber"] .talk-left { color: #FFD36B; }
+  .pv-on .talk[data-tone="red"] { background: #45180F; border-color: #E0603C; }
+  .pv-on .talk[data-tone="red"] .talk-left { color: #FF9C80; }
+  .pv-on .slide-next { grid-area: next; display: block !important; }
+  .pv-on .slide-next canvas { background: #2A251F; border-radius: 4px; }
+  .pv-on .slide-cap { color: #BDB2A4; }
+  .pv-on .slide-endword { border-color: #4A4239; color: #BDB2A4; }
+  .pv-on .notes { grid-area: notes; margin: 0; min-height: 0; overflow: auto; background: #2A251F; border-color: #4A4239; border-left-color: var(--tan); }
+  .pv-on .notes-cap { color: #CDBDA9; }
+  .pv-on .notes-cap > span + span { color: #BDB2A4; }
+  .pv-on .notes-text { max-height: none; color: var(--cream); font-size: 26px; line-height: 1.45; }
+  .pv-on .notes[data-empty="true"] .notes-text { font-size: 17px; color: #BDB2A4; }
+  .pv-on .steer { grid-area: steer; margin: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  .pv-on .steer button { min-height: 84px; font-size: 26px; }
+  .pv-on .steer .primary { background: #3F6B4D; }
   /* A laptop: the same page, wider, the tiles three across. */
   @media (min-width: 900px) {
     .wrap { max-width: 880px; }
@@ -541,6 +584,13 @@
           <i class="talk-bar" aria-hidden="true"><b class="talk-fill"></b></i>
         </div>
         <button class="talk-set" type="button" id="talk-set" aria-expanded="false" aria-controls="talk-pick">Set a timer</button>
+        <!-- The presenter view's top bar (owner 2026-12-02): shown only in the presenter view. -->
+        <div class="pv-bar" id="pv-bar" hidden>
+          <p class="pv-label" id="pv-label" aria-live="polite"></p>
+          <button class="quiet" type="button" id="pv-black" aria-pressed="false">Make the TV dark</button>
+          <button class="quiet" type="button" id="pv-full">Full screen</button>
+          <button class="quiet" type="button" id="pv-exit">Leave presenter view</button>
+        </div>
         <div class="controls" id="ctl-video" hidden>
           <button class="quiet" type="button" data-op="seek" data-by="-10">Back 10 s</button>
           <button class="primary" type="button" data-op="toggle" id="btn-play">Pause</button>
@@ -592,6 +642,8 @@
           <button class="quiet" type="button" id="steer-back"><span aria-hidden="true">‹</span> <span id="steer-back-words">Back</span></button>
           <button class="primary" type="button" id="steer-next"><span id="steer-next-words">Next</span> <span aria-hidden="true">›</span></button>
         </div>
+        <!-- A laptop or tablet (owner 2026-12-02): this slide, the next, your notes and your time, like PowerPoint's presenter view. -->
+        <button class="quiet pv-open" type="button" id="btn-pv" hidden>Presenter view <span>this slide, the next one, your notes and your time</span></button>
         <div class="up-acts">
           <button class="quiet" type="button" id="btn-else">Show something else</button>
           <button class="quiet" type="button" id="btn-code">Done</button>

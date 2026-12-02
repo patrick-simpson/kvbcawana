@@ -34,7 +34,7 @@
 import { TOKEN_KEY, TOKEN_RE, cleanCode, codeReady, formatCode, joinWords, codeFromHash, errorWords, passFromHash, passUrl, passWords } from './logic.js';
 import { $, createControls, replay, setText } from './controls.js';
 import { drawQrCode } from './qr.js';
-import { createTalkTimer } from './present.js';
+import { createPresenterView, createTalkTimer } from './present.js';
 
 // The token lives in THIS tab only (sessionStorage), never localStorage: a guest's
 // laptop keeps nothing once the tab is closed.
@@ -70,6 +70,22 @@ const ui = createControls({
 
 // My time (owner 2026-12-02): a timer only this device sees, never on the TV (present.js).
 const talk = createTalkTimer({ $, isUp: () => Boolean(upNow()) });
+// The presenter view (owner 2026-12-02): the same page laid out like PowerPoint's presenter view
+// on a laptop or tablet while slides are up (present.js).
+const pv = createPresenterView({
+  $,
+  root: $('tv'),
+  slidesUp: () => { const up = upNow(); return Boolean(up && (up.kind === 'pdf' || up.kind === 'slide')); },
+  step: (dir) => step(dir),
+  black: () => $('btn-black').click(),
+  blackOn: () => Boolean(ui.state() && ui.state().stage.black),
+  label: () => {
+    const up = upNow();
+    const l = $('ctl-pdf').querySelector('[data-slide-label]');
+    return up && up.kind === 'pdf' && l ? l.textContent : (up && up.title) || 'Your slide';
+  },
+  onLayout: () => ui.refreshPreview(),
+});
 
 /* ── Step 1: the code ── */
 
@@ -283,6 +299,7 @@ function steerTarget(dir) {
 }
 
 function drawSteer() {
+  pv.draw();
   const next = steerTarget(1);
   const back = steerTarget(-1);
   const kind = upNow() ? upNow().kind : '';
@@ -364,6 +381,7 @@ function start() {
   ui.wire();
   wireView();
   talk.wire();
+  pv.wire();
 
   // The TV's QR code: cast.kvbchurch.org/#code=123456 (a pass: #pass=123456, the same
   // field takes it). The code leaves the address bar at once.

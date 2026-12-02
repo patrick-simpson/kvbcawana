@@ -1253,3 +1253,26 @@ export function talkView(t, now) {
   const left = leftMs > 0 ? `${minSec(Math.ceil(leftMs / 1000))} left` : `${minSec(Math.floor(-leftMs / 1000))} over`;
   return { started: true, tone, used, left, line: `${used} used · ${left}`, fraction: Math.min(1, usedMs / limit), label: `Your timer: ${used} used, ${left}` };
 }
+
+/* ── The presenter view (owner 2026-12-02): a laptop at the front, like PowerPoint's ── */
+
+/** The window is wide enough for the presenter view (a laptop or a tablet on its side). */
+export const PRESENTER_VIEW_MIN_PX = 1000;
+
+/**
+ * What a key does in the presenter view (and the rehearsal): → / Space / PageDown next,
+ * ← / PageUp back, B or "." the TV dark, Esc leaves. Null for anything else (and for any key
+ * with Ctrl, Alt or the Windows / Cmd key held, so the browser's own shortcuts stay).
+ * @param {{ key: string, ctrlKey?: boolean, altKey?: boolean, metaKey?: boolean }} e
+ * @returns {'next' | 'back' | 'black' | 'leave' | null}
+ */
+export function presenterKey(e) {
+  if (!e || e.ctrlKey || e.altKey || e.metaKey) return null;
+  switch (e.key) {
+    case 'ArrowRight': case ' ': case 'PageDown': case 'ArrowDown': return 'next';
+    case 'ArrowLeft': case 'PageUp': case 'ArrowUp': return 'back';
+    case 'b': case 'B': case '.': return 'black';
+    case 'Escape': return 'leave';
+    default: return null;
+  }
+}

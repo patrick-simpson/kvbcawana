@@ -133,6 +133,8 @@ export function createControls(conn) {
   const notesKeys = new Map();
   /** Opened notes by file id: a list, or 'loading' / 'failed'. */
   const notesOpen = new Map();
+  /** The notes of the Cast slide drawn in the preview ('' = none). */
+  let slideNotesText = '';
 
   /* ── Requests ── */
 
@@ -227,7 +229,7 @@ export function createControls(conn) {
     if (preview) {
       if (kind === 'pdf') preview.show(shown.file, state.stage.show.page, state.now && state.now.button === shown.id ? state.now.pages || 0 : 0, shown);
       // A Cast slide (KVBC Awana 12): drawn by the renderer, read again when the TV reports a newer rev.
-      else if (kind === 'slide') { preview.showSlide(shown, state.now && state.now.button === shown.id ? state.now.rev || 0 : 0, state.stage.show.build || 0); if ($('slide-notes')) $('slide-notes').hidden = true; }
+      else if (kind === 'slide') { preview.showSlide(shown, state.now && state.now.button === shown.id ? state.now.rev || 0 : 0, state.stage.show.build || 0); drawSlideNotes(); }
       else { preview.hide(); if ($('slide-notes')) $('slide-notes').hidden = true; }
     }
     $('btn-down').hidden = !shown;
@@ -885,6 +887,20 @@ export function createControls(conn) {
     }
   }
 
+  /**
+   * A Cast slide's own notes (the deck's `notes`, owner 2026-12-02: the presenter view shows
+   * them as it shows a PowerPoint's): the notes box under the slide, hidden when it has none.
+   */
+  function drawSlideNotes() {
+    const box = $('slide-notes');
+    if (!box) return;
+    box.hidden = !slideNotesText;
+    if (!slideNotesText) return;
+    box.dataset.empty = 'false';
+    if ($('notes-where').textContent !== '') $('notes-where').textContent = '';
+    if ($('notes-text').textContent !== slideNotesText) { $('notes-text').textContent = slideNotesText; $('notes-text').scrollTop = 0; }
+  }
+
   /** The slides' sealed notes from the Worker, opened here with the key. @param {string} id @param {string} key */
   async function loadNotes(id, key) {
     try {
@@ -1176,6 +1192,7 @@ export function createControls(conn) {
       point,
       gapMs: R.CAST_POINTER_GAP_MS,
       onPage: drawNotes,
+      onSlide: (slide) => { slideNotesText = (slide && slide.notes) || ''; drawSlideNotes(); },
       fetchDeck,
       fetchAsset: fetchSlideAsset,
     });
@@ -1202,5 +1219,5 @@ export function createControls(conn) {
     window.addEventListener('pagehide', () => { if (shareId) endShareHere(); });
   }
 
-  return { request, poll, stopPolling, touch, press, render, wire, letGo, forget, state: () => state, presentDeck: (deck) => planUi.presentDeck(deck), showPlan: (body, said) => planUi.show(body, said), redrawPlan: () => planUi.redraw(), sendPicked };
+  return { request, poll, stopPolling, touch, press, render, wire, letGo, forget, state: () => state, refreshPreview: () => { if (preview) preview.refresh(); }, presentDeck: (deck) => planUi.presentDeck(deck), showPlan: (body, said) => planUi.show(body, said), redrawPlan: () => planUi.redraw(), sendPicked };
 }

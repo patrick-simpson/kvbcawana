@@ -231,8 +231,9 @@ export function fillSlideStrip(strip, { doc, first, last, onPick, label = (n) =>
  * }} o
  *   `onPage`: told the slide this page shows (at once on a press), for the speaker notes.
  *   `fetchDeck` / `fetchAsset`: a Cast slide's deck and pictures (null = no answer).
+ *   `onSlide`: told the Cast slide drawn (its `notes` for the presenter's notes box), or null.
  */
-export function createPreview({ root, fetchPdf, go, point, gapMs = 125, onPage, fetchDeck, fetchAsset }) {
+export function createPreview({ root, fetchPdf, go, point, gapMs = 125, onPage, onSlide, fetchDeck, fetchAsset }) {
   const q = (sel) => /** @type {any} */ (root.querySelector(sel));
   const nowCanvas = q('[data-slide="now"]');
   const nextCanvas = q('[data-slide="next"]');
@@ -411,6 +412,7 @@ export function createPreview({ root, fetchPdf, go, point, gapMs = 125, onPage, 
     if (!deckKept || deckKept.id !== want.deckId) return;
     if (deckKept.gone) { slideNote('This slide is no longer there. The TV shows the church logo.'); return; }
     const slide = deckKept.deck.slides.find((s) => s.id === want.slideId);
+    if (onSlide) onSlide(slide || null);
     if (!slide) { slideNote('This slide is no longer there. The TV shows the church logo.'); return; }
     if (picsDeck !== want.deckId) { dropPictures(); picsDeck = want.deckId; }
     const videoIds = new Set(slide.items.filter((i) => i.kind === 'video' && i.asset).map((i) => i.asset));
@@ -511,6 +513,14 @@ export function createPreview({ root, fetchPdf, go, point, gapMs = 125, onPage, 
       root.hidden = true;
       pending = null;
       if (sl) { slideMode(false); root.dataset.preview = cur ? 'ready' : 'none'; }
+    },
+    /**
+     * Draw the slides again at the size their boxes are now (the presenter view makes the big
+     * one bigger, owner 2026-12-02): the kept drawings were made for the old size.
+     */
+    refresh() {
+      if (cur) { cur.big.clear(); drawn = { now: 0, next: -1 }; draw(); }
+      fitSlide();
     },
     /** The slide's shape (width / height) as drawn here; 0 before it is (a Cast slide is 16:9). */
     pageRatio() {

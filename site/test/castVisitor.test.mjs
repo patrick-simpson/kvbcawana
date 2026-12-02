@@ -15,7 +15,8 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as R from '../../shared/classroomRemote.js';
-import { TALK_KEY, TALK_PICKS, talkFrom, talkMinutes, talkView, talkWarnMs } from '../cast/logic.js';
+import { crc32, deflateRawSync } from 'node:zlib';
+import { PRESENTER_VIEW_MIN_PX, TALK_KEY, TALK_PICKS, presenterKey, talkFrom, talkMinutes, talkView, talkWarnMs } from '../cast/logic.js';
 
 const SITE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = path.resolve(SITE, '..');
@@ -75,6 +76,111 @@ test('My time stays on this device: sessionStorage only, never a request, never 
   // It starts when the first thing goes up; Done ends it.
   assert.match(appJs, /if \(id\) talk\.seenUp\(\);/);
   assert.match(appJs, /if \(takeDown\) talk\.set\(0\);/);
+});
+
+/* ── B. The presenter view ── */
+
+test('the presenter view\'s keys: → Space PageDown next, ← PageUp back, B or . dark, Esc leaves; the browser\'s own shortcuts stay', () => {
+  for (const key of ['ArrowRight', ' ', 'PageDown', 'ArrowDown']) assert.equal(presenterKey({ key }), 'next', key);
+  for (const key of ['ArrowLeft', 'PageUp', 'ArrowUp']) assert.equal(presenterKey({ key }), 'back', key);
+  for (const key of ['b', 'B', '.']) assert.equal(presenterKey({ key }), 'black', key);
+  assert.equal(presenterKey({ key: 'Escape' }), 'leave');
+  assert.equal(presenterKey({ key: 'a' }), null);
+  assert.equal(presenterKey({ key: 'ArrowRight', ctrlKey: true }), null);
+  assert.equal(presenterKey({ key: 'b', metaKey: true }), null);
+  assert.equal(PRESENTER_VIEW_MIN_PX, 1000);
+});
+
+test('the presenter view is the same page laid out again: no request of its own, the Fullscreen API, chosen not forced', () => {
+  assert.match(presentJs, /requestFullscreen\(\)/);
+  assert.match(presentJs, /export function createPresenterView/);
+  assert.match(page, /<button class="quiet pv-open" type="button" id="btn-pv" hidden>Presenter view/);
+  assert.match(page, /<div class="pv-bar" id="pv-bar" hidden>/);
+  assert.match(page, /\.pv-on \.up \{ display: grid !important;/);
+  assert.match(appJs, /root: \$\('tv'\),/);
+  assert.match(appJs, /onLayout: \(\) => ui\.refreshPreview\(\),/);
+  // A Cast slide's own notes show in the notes box too (the deck's `notes`).
+  assert.match(read('cast', 'controls.js'), /onSlide: \(slide\) => \{ slideNotesText = \(slide && slide\.notes\) \|\| ''; drawSlideNotes\(\); \},/);
+});
+
+/* ── A PowerPoint built here (a zip written by hand; scripts/cast/test/notes.test.mjs's idea) ── */
+
+/** A zip of { name: text | Uint8Array }; `stored` names are written uncompressed. */
+export function zip(files, stored = []) {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const [name, body] of Object.entries(files)) {
+    const raw = typeof body === 'string' ? Buffer.from(body, 'utf8') : Buffer.from(body);
+    const store = stored.includes(name);
+    const data = store ? raw : deflateRawSync(raw);
+    const nameBuf = Buffer.from(name, 'utf8');
+    const crc = crc32(raw);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(store ? 0 : 8, 8);
+    local.writeUInt32LE(crc, 14); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(raw.length, 22); local.writeUInt16LE(nameBuf.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(store ? 0 : 8, 10);
+    central.writeUInt32LE(crc, 16); central.writeUInt32LE(data.length, 20); central.writeUInt32LE(raw.length, 24); central.writeUInt16LE(nameBuf.length, 28);
+    central.writeUInt32LE(offset, 42);
+    locals.push(local, nameBuf, data);
+    centrals.push(central, nameBuf);
+    offset += 30 + nameBuf.length + data.length;
+  }
+  const cd = Buffer.concat(centrals);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(centrals.length / 2, 8); eocd.writeUInt16LE(centrals.length / 2, 10);
+  eocd.writeUInt32LE(cd.length, 12); eocd.writeUInt32LE(offset, 16);
+  return new Uint8Array(Buffer.concat([...locals, cd, eocd]));
+}
+
+const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
+const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const RELS = 'xmlns="http://schemas.openxmlformats.org/package/2006/relationships"';
+
+/**
+ * A PowerPoint of `slides` [{hidden?, video?, audio?, anim?, font?, notes?}], in order. The theme's
+ * fonts are `theme` {major, minor}; `embedded` adds an embedded font list.
+ */
+export function pptx({ slides, theme = { major: 'Calibri Light', minor: 'Calibri' }, embedded = false, extra = {} }) {
+  const files = {
+    '[Content_Types].xml': '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+    'ppt/presentation.xml': `<?xml version="1.0"?><p:presentation ${NS}><p:sldIdLst>${slides.map((_, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 10}"/>`).join('')}</p:sldIdLst>${embedded ? '<p:embeddedFontLst><p:embeddedFont><p:font typeface="Montserrat"/><p:regular r:id="rId99"/></p:embeddedFont></p:embeddedFontLst>' : ''}</p:presentation>`,
+    'ppt/_rels/presentation.xml.rels': `<?xml version="1.0"?><Relationships ${RELS}>${slides.map((_, i) => `<Relationship Id="rId${i + 10}" Type="${REL}/slide" Target="slides/slide${i + 1}.xml"/>`).join('')}<Relationship Id="rId2" Type="${REL}/theme" Target="theme/theme1.xml"/></Relationships>`,
+    'ppt/theme/theme1.xml': `<?xml version="1.0"?><a:theme ${NS} name="Office"><a:themeElements><a:fontScheme name="x"><a:majorFont><a:latin typeface="${theme.major}"/><a:ea typeface=""/></a:majorFont><a:minorFont><a:latin typeface="${theme.minor}"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>`,
+    ...extra,
+  };
+  slides.forEach((sl, i) => {
+    const n = i + 1;
+    const media = [];
+    if (sl.video) media.push(`<Relationship Id="rId5" Type="http://schemas.microsoft.com/office/2007/relationships/media" Target="../media/media${n}.mp4"/><Relationship Id="rId6" Type="${REL}/video" Target="../media/media${n}.mp4"/>`);
+    if (sl.audio) media.push(`<Relationship Id="rId7" Type="${REL}/audio" Target="../media/media${n}.m4a"/>`);
+    if (sl.notes) media.push(`<Relationship Id="rId8" Type="${REL}/notesSlide" Target="../notesSlides/notesSlide${n}.xml"/>`);
+    const run = sl.font ? `<a:r><a:rPr lang="en-US"><a:latin typeface="${sl.font}"/></a:rPr><a:t>Words</a:t></a:r>` : '<a:r><a:t>Words</a:t></a:r>';
+    files[`ppt/slides/slide${n}.xml`] = `<?xml version="1.0"?><p:sld ${NS}${sl.hidden ? ' show="0"' : ''}><p:cSld><p:spTree><p:sp><p:txBody><a:p>${run}</a:p></p:txBody></p:sp>${sl.video ? '<p:pic><p:nvPicPr><p:nvPr><a:videoFile r:link="rId6"/></p:nvPr></p:nvPicPr></p:pic>' : ''}</p:spTree></p:cSld>${sl.anim ? '<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" nodeType="tmRoot"><p:childTnLst><p:seq><p:cTn id="2"><p:childTnLst><p:par><p:cTn id="3" presetClass="entr" presetID="10"/></p:par></p:childTnLst></p:cTn></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>' : ''}</p:sld>`;
+    files[`ppt/slides/_rels/slide${n}.xml.rels`] = `<?xml version="1.0"?><Relationships ${RELS}><Relationship Id="rId1" Type="${REL}/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>${media.join('')}</Relationships>`;
+    if (sl.video) files[`ppt/media/media${n}.mp4`] = new Uint8Array(64);
+    if (sl.audio) files[`ppt/media/media${n}.m4a`] = new Uint8Array(32);
+    if (sl.notes) files[`ppt/notesSlides/notesSlide${n}.xml`] = `<?xml version="1.0"?><p:notes ${NS}><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>${sl.notes}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>`;
+  });
+  return zip(files, ['ppt/presentation.xml']);
+}
+
+/** The visitor's talk: six slides shown (a hidden seventh), notes on each; a video on 2, animations on 3 and 6, Montserrat. */
+export const TALK_NOTES = [
+  'Good evening! Thank the church for praying for the trip.',
+  'Lima, then eight hours by bus into the mountains.',
+  'Forty children, one room. Mention Señora Rosa by name.',
+  'The new roof went on in four days. Show the before and after.',
+  'Two ways: pray, and the supply drive in March.',
+  'Close with Philippians 1:3.',
+];
+export const TALK_PPTX = () => pptx({
+  slides: [
+    { notes: TALK_NOTES[0] }, { notes: TALK_NOTES[1], video: true }, { notes: TALK_NOTES[2], anim: true, font: 'Montserrat' },
+    { hidden: true, notes: 'Hidden backup slide' }, { notes: TALK_NOTES[3] }, { notes: TALK_NOTES[4], anim: true }, { notes: TALK_NOTES[5] },
+  ],
+  theme: { major: 'Montserrat', minor: 'Calibri' },
 });
 
 /* ── In the browser: the presenter's page against a stand-in Worker ── */
@@ -277,4 +383,73 @@ test('My time waits for the first thing on the TV, then starts by itself (a lapt
   await pg.waitForSelector('#talk[data-started="true"]');
   assert.ok(JSON.parse(await pg.evaluate(() => sessionStorage.getItem('awanaCastTalk.v1'))).startedAt > 0);
   await shot(pg, 'A5-timer-laptop-1366.png');
+});
+
+/** My slides: choose the talk's PowerPoint; the stand-in makes it into slides and the page puts them up. */
+async function sendTalk(pg, bytes = TALK_PPTX()) {
+  await pg.click('#choose .choice[aria-controls="p-pdf"]');
+  await pg.setInputFiles('#pdf-input', { name: 'Mission trip to Peru.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: Buffer.from(bytes) });
+  await pg.waitForSelector('#present[data-view="up"]', { timeout: 15000 });
+}
+
+test('the presenter view on a laptop: the slide big, the next one, the notes large, the timer, big Back / Next, keys; Esc leaves', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const { page: pg, w } = await openPhone(t, { notes: TALK_NOTES, talk: { min: 15, startedAt: 0 } }, { width: 1366, height: 768 });
+  await sendTalk(pg);
+  await pg.waitForSelector('#btn-pv:not([hidden])');
+  await pg.waitForFunction(() => document.getElementById('notes-text').textContent.startsWith('Good evening'));
+  await shot(pg, 'B1-laptop-before-presenter-view-1366.png');
+  await pg.click('#btn-pv');
+  await pg.waitForSelector('#tv.pv-on');
+  await pg.waitForSelector('#pv-bar:not([hidden])');
+  const box = await pg.evaluate(() => {
+    const r = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; };
+    return { now: r('#ctl-pdf .slide-now'), next: r('#ctl-pdf .slide-next'), notes: r('#slide-notes'), steer: r('#steer'), talk: r('#talk'), label: document.getElementById('pv-label').textContent, page: [document.documentElement.scrollWidth, document.documentElement.scrollHeight] };
+  });
+  assert.ok(box.now[2] > 750, `the slide is big (${box.now})`);
+  assert.ok(box.next[0] > box.now[0] + box.now[2], 'the next slide beside it');
+  assert.ok(box.notes[1] > box.next[1], 'the notes under the next slide');
+  assert.ok(box.steer[1] + box.steer[3] <= 768, 'Back / Next on the screen');
+  assert.equal(box.label, 'Slide 1 of 6');
+  assert.deepEqual(box.page, [1366, 768], 'one screen, never a scroll');
+  assert.ok(box.talk[2] > 0, 'the timer shows');
+  await pg.waitForFunction(() => document.querySelector('#ctl-pdf .slide-now canvas').width > 760);
+  await shot(pg, 'B2-presenter-view-1366.png');
+  // Keys: → next, PageDown next, ← back, B dark (and again to show).
+  await pg.keyboard.press('ArrowRight');
+  await pg.waitForFunction(() => document.getElementById('pv-label').textContent === 'Slide 2 of 6');
+  await pg.waitForFunction(() => document.getElementById('notes-text').textContent.startsWith('Lima'));
+  await pg.keyboard.press('PageDown');
+  await pg.waitForFunction(() => document.getElementById('pv-label').textContent === 'Slide 3 of 6');
+  await pg.keyboard.press('ArrowLeft');
+  await pg.waitForFunction(() => document.getElementById('pv-label').textContent === 'Slide 2 of 6');
+  await pg.keyboard.press('b');
+  await pg.waitForSelector('#pv-black[aria-pressed="true"]');
+  await shot(pg, 'B3-presenter-view-dark-1366.png');
+  await pg.keyboard.press('b');
+  await pg.waitForSelector('#pv-black[aria-pressed="false"]');
+  assert.deepEqual(w.presses.filter((x) => x.action === 'page').map((x) => x.data.step), [1, 1, -1]);
+  assert.deepEqual(w.presses.filter((x) => x.action === 'black').map((x) => x.data.on), [true, false]);
+  // Esc leaves; the button is there again.
+  await pg.keyboard.press('Escape');
+  await pg.waitForSelector('#tv:not(.pv-on)');
+  await pg.waitForSelector('#btn-pv:not([hidden])');
+  // Never on a narrow window: a phone has no presenter view.
+  await pg.setViewportSize({ width: 900, height: 768 });
+  await pg.waitForSelector('#btn-pv', { state: 'hidden' });
+});
+
+test('the presenter view on a big laptop at 1920 x 1080 and a tablet at 1024 x 768: one screen each', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const { page: pg } = await openPhone(t, { notes: TALK_NOTES, talk: { min: 10, startedAt: 0 } }, { width: 1920, height: 1080 });
+  await sendTalk(pg);
+  await pg.click('#btn-pv');
+  await pg.waitForSelector('#tv.pv-on');
+  await pg.waitForFunction(() => document.getElementById('notes-text').textContent.startsWith('Good evening'));
+  await pg.waitForFunction(() => document.querySelector('#ctl-pdf .slide-now canvas').width > 1100);
+  await shot(pg, 'B4-presenter-view-1920.png');
+  await pg.setViewportSize({ width: 1024, height: 768 });
+  await pg.waitForTimeout(300);
+  assert.deepEqual(await pg.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]), [1024, 768]);
+  await shot(pg, 'B5-presenter-view-1024.png');
 });

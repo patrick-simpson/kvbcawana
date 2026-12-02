@@ -10,8 +10,20 @@
 // over ("2:10 over"). Kept in sessionStorage (TALK_KEY) for this visit only; a one-second
 // local redraw while it runs. Words pure in logic.js (talkView). Every box marked [data-talk]
 // shows it (the page's, the presenter view's, the rehearsal's).
+//
+// The presenter view (owner 2026-12-02: a laptop or tablet at the front, like PowerPoint's
+// presenter view): while slides (a PDF or a Cast slide) are up on a window at least
+// PRESENTER_VIEW_MIN_PX wide, "Presenter view" turns the page into one dark full-window
+// layout: the slide on the TV big, the NEXT slide, the speaker notes large, My time, "Slide 3
+// of 12", big Back / Next and a Full screen button (the Fullscreen API). Keys (logic.js
+// presenterKey): → / Space / PageDown next, ← / PageUp back, B or "." the TV dark, Esc leaves.
+// It is the SAME page laid out again (the preview, its drawings and notes, the big Back / Next
+// and the timer are the ones already there), so it costs no request beyond the state read the
+// page already makes. Chosen, not the default: a laptop visitor who shares a screen or shows a
+// video keeps the simple page, and slides on a small window never jump into it. It stays on
+// (for this page) until left: slides that come down step it aside, the next slides bring it back.
 
-import { TALK_KEY, talkFrom, talkMinutes, talkView } from './logic.js';
+import { PRESENTER_VIEW_MIN_PX, TALK_KEY, presenterKey, talkFrom, talkMinutes, talkView } from './logic.js';
 
 /**
  * @param {{ $: (id: string) => any, isUp: () => boolean, now?: () => number, storage?: Storage | null }} o
@@ -115,6 +127,77 @@ export function createTalkTimer({ $, isUp, now = () => Date.now(), storage = saf
   }
 
   return { wire, draw, set, restart, seenUp, openPick, current: () => t };
+}
+
+/**
+ * @param {{
+ *   $: (id: string) => any, root: HTMLElement,
+ *   slidesUp: () => boolean, step: (dir: number) => void, black: () => void,
+ *   label: () => string, blackOn: () => boolean, onLayout?: () => void,
+ * }} o  root = the section laid out again; onLayout = after it changes size (the preview redraws)
+ */
+export function createPresenterView({ $, root, slidesUp, step, black, label, blackOn, onLayout = () => {} }) {
+  let wanted = false;
+  const wide = window.matchMedia ? window.matchMedia(`(min-width: ${PRESENTER_VIEW_MIN_PX}px)`) : null;
+  const isWide = () => (wide ? wide.matches : window.innerWidth >= PRESENTER_VIEW_MIN_PX);
+  const on = () => root.classList.contains('pv-on');
+
+  function draw() {
+    const can = slidesUp() && isWide();
+    const was = on();
+    const now = wanted && can;
+    root.classList.toggle('pv-on', now);
+    document.documentElement.classList.toggle('pv-page', now);
+    if ($('btn-pv')) $('btn-pv').hidden = !can || now;
+    if ($('pv-bar')) $('pv-bar').hidden = !now;
+    if (now) {
+      const w = label();
+      if ($('pv-label').textContent !== w) $('pv-label').textContent = w;
+      const dark = blackOn();
+      $('pv-black').setAttribute('aria-pressed', String(dark));
+      const words = dark ? 'Show the TV again' : 'Make the TV dark';
+      if ($('pv-black').textContent !== words) $('pv-black').textContent = words;
+      $('pv-full').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen';
+    }
+    if (now !== was) {
+      if (!now && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      // The boxes changed size: the slides are drawn again for it (after the layout settles).
+      requestAnimationFrame(() => onLayout());
+    }
+  }
+
+  function open() { wanted = true; draw(); if (on()) $('steer-next').focus({ preventScroll: true }); }
+  function leave() { wanted = false; draw(); }
+
+  function onKey(e) {
+    if (!on()) return;
+    const t = /** @type {HTMLElement} */ (e.target);
+    if (t && (t.closest('input, textarea, select, [contenteditable="true"]') || t.closest('.talk-pick'))) return;
+    const k = presenterKey(e);
+    if (!k) return;
+    e.preventDefault();
+    if (k === 'next') step(1);
+    else if (k === 'back') step(-1);
+    else if (k === 'black') black();
+    else if (k === 'leave' && !document.fullscreenElement) leave();
+  }
+
+  function wire() {
+    if (!$('btn-pv')) return;
+    $('btn-pv').addEventListener('click', open);
+    $('pv-exit').addEventListener('click', leave);
+    $('pv-black').addEventListener('click', black);
+    $('pv-full').addEventListener('click', () => {
+      if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+      if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+    });
+    document.addEventListener('fullscreenchange', () => { draw(); requestAnimationFrame(() => onLayout()); });
+    document.addEventListener('keydown', onKey);
+    if (wide && wide.addEventListener) wide.addEventListener('change', draw);
+    draw();
+  }
+
+  return { wire, draw, open, leave, isOn: on };
 }
 
 function safeSession() {
