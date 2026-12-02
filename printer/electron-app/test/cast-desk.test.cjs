@@ -270,3 +270,43 @@ describe('cast desk: closing it by hand asks first', () => {
     assert.equal(t.asked.length, 0);
   });
 });
+
+describe('cast desk: the app quitting or installing an update closes it without asking (IP-20261202-03)', () => {
+  const make = () => {
+    const e = fakeElectron([D(1, 0), D(2, 1920)], 1);
+    const asked = [];
+    let calls = 0;
+    const dialog = { showMessageBoxSync: (win, o) => { asked.push(o); return 1; } };
+    const d = createCastDesk({ BrowserWindow: e.BrowserWindow, screen: e.screen, shell: e.shell, dialog, preload: '/p.cjs', log: () => {}, tvDisplayId: () => 2,
+      onClosedByHand: () => { calls += 1; } });
+    d.set(true);
+    return { e, d, asked, calls: () => calls };
+  };
+  it('quitting: Windows closing the window brings no box and never turns Cast off', async () => {
+    const t = make();
+    t.d.quitting(true);
+    t.e.made[0].close();
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(t.asked.length, 0, 'no "Turn Cast off?" box holding the app');
+    assert.equal(t.d.isOpen(), false, 'the window closes');
+    assert.equal(t.calls(), 0, 'not a close by hand: Cast stays the chosen screen');
+  });
+  it('an install cancelled: closing by hand asks again', async () => {
+    const t = make();
+    t.d.quitting(true);
+    t.d.quitting(false);
+    t.e.made[0].close();
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(t.asked.length, 1);
+    assert.equal(t.d.isOpen(), true);
+  });
+  it('display.js marks it in beforeQuit and prepareInstall, and clears it in cancelInstall', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const display = fs.readFileSync(path.join(__dirname, '..', 'src', 'display', 'display.js'), 'utf8');
+    const body = (name) => display.slice(display.indexOf(`function ${name}()`), display.indexOf('\n  }\n', display.indexOf(`function ${name}()`)));
+    assert.match(body('beforeQuit'), /castDesk\.quitting\(true\);/);
+    assert.match(body('prepareInstall'), /^[^]*?\{\n(\s*\/\/[^\n]*\n)*\s*castDesk\.quitting\(true\);\n\s*if \(!running\) return;/, 'before the running check');
+    assert.match(body('cancelInstall'), /castDesk\.quitting\(false\);/);
+  });
+});

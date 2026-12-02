@@ -104,6 +104,10 @@ function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, 
   // Closed by hand: away until Cast is next switched on.
   let dismissed = false;
   let closingByApp = false;
+  // The app is quitting or installing an update (IP-20261202-03): Windows closes this window
+  // then, never asked (a synchronous box would hold the whole app, print server included, at an
+  // unattended PC) and never as "closed by hand" (Cast stays the chosen screen).
+  let appQuitting = false;
 
   const where = () => deskDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), tvDisplayId(), chosenDeskId());
 
@@ -154,6 +158,7 @@ function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, 
     win.on('page-title-updated', (event) => event.preventDefault());
     win.on('close', (event) => {
       if (closingByApp) return;
+      if (appQuitting) { log('cast desk closed: the app is quitting'); return; }
       // Are you sure? (11.8.0) Windows' own message box, on this window; Keep Cast on is the default.
       if (dialog && typeof dialog.showMessageBoxSync === 'function') {
         const choice = dialog.showMessageBoxSync(win, {
@@ -217,6 +222,8 @@ function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, 
     },
     refresh,
     close,
+    /** The app is quitting or installing an update (true), or the install was cancelled (false). @param {boolean} [flag] */
+    quitting(flag = true) { appQuitting = flag === true; },
     /** Whether an IPC sender is this window's own page. @param {any} sender */
     isWindow: (sender) => Boolean(win && !win.isDestroyed() && sender === win.webContents),
     isOpen: () => Boolean(win && !win.isDestroyed()),

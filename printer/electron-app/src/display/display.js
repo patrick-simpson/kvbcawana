@@ -1528,6 +1528,8 @@ function createDisplay(opts) {
 
   /** The installer's relaunch has no --auto-start: mark it quiet first. */
   function prepareInstall() {
+    // The update's quit closes the Cast control window: no "Turn Cast off?" box (IP-20261202-03).
+    castDesk.quitting(true);
     if (!running) return;
     state.quietRelaunch = true;
     saveState();
@@ -1536,6 +1538,7 @@ function createDisplay(opts) {
 
   /** The install did not happen after all: the next launch is a person's again. */
   function cancelInstall() {
+    castDesk.quitting(false);
     if (!running) return;
     state.quietRelaunch = false;
     saveState();
@@ -1545,6 +1548,7 @@ function createDisplay(opts) {
   function beforeQuit() {
     closingByApp = true;
     castClicker.stop('the app is quitting');
+    castDesk.quitting(true);
     try { if (lobby && !lobby.isDestroyed()) lobby.webContents.session.flushStorageData(); } catch { /* best effort */ }
   }
 
