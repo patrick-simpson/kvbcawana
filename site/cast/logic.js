@@ -1199,3 +1199,57 @@ export function slidesProgress(s) {
   if (s.notice && s.phase !== 'done' && s.phase !== 'failed') line = `${s.notice} ${line}`;
   return { steps, percent, line, tone };
 }
+
+/* ── My time: the presenter's own timer (owner 2026-12-02, for the one-time visitor). PRIVATE:
+   drawn on the presenter's page only, kept in sessionStorage, never on the TV, never sent to
+   the Worker. ── */
+
+/** The visit's timer (sessionStorage): {min, startedAt} (startedAt 0 = waiting for the first thing up). */
+export const TALK_KEY = 'awanaCastTalk.v1';
+/** The quick picks, in minutes. */
+export const TALK_PICKS = Object.freeze([5, 10, 15, 20, 30]);
+/** Typed minutes at most (a three-hour service is the longest anyone means). */
+export const TALK_MAX_MIN = 180;
+/** It turns amber this long before the end (or at the last third of a shorter talk). */
+export const TALK_WARN_MS = 5 * 60 * 1000;
+
+/** Whole minutes typed or picked, 1..TALK_MAX_MIN, else 0. @param {unknown} v */
+export function talkMinutes(v) {
+  const n = typeof v === 'number' ? v : Number(String(v ?? '').trim() || 'x');
+  return Number.isInteger(n) && n >= 1 && n <= TALK_MAX_MIN ? n : 0;
+}
+
+/** A saved timer read back (anything odd = none). @param {unknown} raw the stored string */
+export function talkFrom(raw) {
+  try {
+    const v = JSON.parse(String(raw || ''));
+    const min = talkMinutes(v && v.min);
+    if (!min) return null;
+    const startedAt = Number(v.startedAt);
+    return { min, startedAt: Number.isFinite(startedAt) && startedAt > 0 ? startedAt : 0 };
+  } catch { return null; }
+}
+
+/** When it turns amber: 5 minutes left, or the last third of a talk shorter than 15. @param {number} limitMs */
+export function talkWarnMs(limitMs) {
+  return Math.min(TALK_WARN_MS, limitMs / 3);
+}
+
+/**
+ * The timer's words and tone at `now`. Used counts up from the first thing on the TV; left
+ * counts down to 0:00 and then OVER ("2:10 over"); amber from talkWarnMs, red at 0.
+ * @param {{ min: number, startedAt: number } | null} t @param {number} now ms
+ */
+export function talkView(t, now) {
+  if (!t || !talkMinutes(t.min)) return null;
+  const limit = t.min * 60000;
+  if (!t.startedAt) {
+    return { started: false, tone: 'calm', used: '0:00', left: `${t.min} min`, line: `${t.min} min · starts when your first thing goes up`, fraction: 0, label: `Your timer: ${t.min} minutes, not started yet` };
+  }
+  const usedMs = Math.max(0, now - t.startedAt);
+  const leftMs = limit - usedMs;
+  const tone = leftMs <= 0 ? 'red' : leftMs <= talkWarnMs(limit) ? 'amber' : 'calm';
+  const used = minSec(Math.floor(usedMs / 1000));
+  const left = leftMs > 0 ? `${minSec(Math.ceil(leftMs / 1000))} left` : `${minSec(Math.floor(-leftMs / 1000))} over`;
+  return { started: true, tone, used, left, line: `${used} used · ${left}`, fraction: Math.min(1, usedMs / limit), label: `Your timer: ${used} used, ${left}` };
+}

@@ -34,6 +34,7 @@
 import { TOKEN_KEY, TOKEN_RE, cleanCode, codeReady, formatCode, joinWords, codeFromHash, errorWords, passFromHash, passUrl, passWords } from './logic.js';
 import { $, createControls, replay, setText } from './controls.js';
 import { drawQrCode } from './qr.js';
+import { createTalkTimer } from './present.js';
 
 // The token lives in THIS tab only (sessionStorage), never localStorage: a guest's
 // laptop keeps nothing once the tab is closed.
@@ -66,6 +67,9 @@ const ui = createControls({
   blackWords: ['Make the TV dark', 'Show the TV again'],
   onState: () => { drawView(); },
 });
+
+// My time (owner 2026-12-02): a timer only this device sees, never on the TV (present.js).
+const talk = createTalkTimer({ $, isUp: () => Boolean(upNow()) });
 
 /* ── Step 1: the code ── */
 
@@ -188,6 +192,8 @@ function onCodeInput() {
 /** Free the room (the Worker drops this page's token); takeDown puts the TV back to its code. */
 async function leave(takeDown) {
   await ui.letGo(takeDown);
+  // Done: the talk is over, so is its timer.
+  if (takeDown) talk.set(0);
   if (tokenStore.get()) await ui.request('/v1/cast/leave', { method: 'POST', body: takeDown ? { takeDown: true } : {} });
   tokenStore.set('');
   showJoin(takeDown ? 'The code is back on the TV, ready for the next person. Thanks!' : 'Disconnected. Type the code again to present.');
@@ -251,6 +257,7 @@ function drawView() {
   }
   if (!id && view === 'up') view = 'choose';
   seenUp = id;
+  if (id) talk.seenUp();
   $('present').dataset.view = view;
   $('btn-back-up').hidden = !(id && view === 'choose');
   const s = ui.state();
@@ -356,6 +363,7 @@ function start() {
   $('pass-cancel').addEventListener('click', () => closePass(true));
   ui.wire();
   wireView();
+  talk.wire();
 
   // The TV's QR code: cast.kvbchurch.org/#code=123456 (a pass: #pass=123456, the same
   // field takes it). The code leaves the address bar at once.
