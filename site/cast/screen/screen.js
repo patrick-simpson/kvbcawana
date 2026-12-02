@@ -381,6 +381,8 @@ async function read() {
   if (r.body.code === null && code) { code = null; drawCode(); openRoom(); return; }
   if (typeof r.body.code === 'string' && r.body.code !== code) { code = r.body.code; drawCode(); }
   drawHouseLine(r.body.house);
+  // Nobody connected: the house slide's foot says to ask for the code (owner 2026-12-02).
+  $('house-hint').hidden = r.body.presenter === true;
   // "Show Cast code" (tray) or "Display code" (a presenter): show it, once per ask, if recent.
   const asked = Number(r.body.revealAt) || 0;
   if (asked > revealSeen) {

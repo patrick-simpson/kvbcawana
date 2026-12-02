@@ -317,7 +317,8 @@ test('the QR link carries the code in the fragment; the page connects with it an
 });
 
 test('the TV and the share step say a laptop joins KVBC_Guest first', () => {
-  assert.match(screenPage, /Join the <b>KVBC_Guest<\/b> Wi-Fi first/);
+  assert.match(screenPage, /Join the <b>KVBC_Guest<\/b> Wi-Fi first \(no password\)/);
+  assert.match(screenPage, /<figcaption>Or scan with your phone&rsquo;s camera<\/figcaption>/);
   assert.match(page, /Join the KVBC_Guest Wi-Fi first/);
 });
 
@@ -425,7 +426,10 @@ test('the house slide: the white church logo alone on black, one optional line f
   assert.match(screenPage, /<section class="layer house is-away" id="house">/);
   assert.match(screenPage, /\.house \{ background: #000; color: var\(--cream\);/);
   assert.match(screenPage, /<img class="house-logo" src="\.\.\/church\/kvbc-logo-white\.png" alt="Kennebec Valley Baptist Church"/);
-  assert.doesNotMatch(screenPage, /class="house-hint"/, 'just the logo (owner 2026-11-29): no hint on the TV');
+  // The logo alone (owner 2026-11-29), plus, while nobody is connected, one quiet line at the
+  // foot for a visiting presenter (owner 2026-12-02: "Yes make all the changes").
+  assert.match(screenPage, /<p class="house-hint" id="house-hint" hidden>Presenting tonight\? Ask for the code\.<\/p>/);
+  assert.match(screen, /\$\('house-hint'\)\.hidden = r\.body\.presenter === true;/);
   assert.match(screenPage, /<p class="house-line" id="house-line" hidden><\/p>/);
   // Up exactly while the code is hidden; never over a calm note or in configure mode.
   // ... and only while nothing is up (the e2e click-through: the logo showed through every fade
