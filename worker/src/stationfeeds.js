@@ -404,6 +404,10 @@ export class StationFeeds {
     if (this.shares) {
       try { await this.shares.takeRoster(res.roster, now); } catch (err) { console.error('[shares] taking the balances failed', err); }
     }
+    // The no-photo list (photos.js, routes.md 10.27): from this same read, no read of its own.
+    if (this.photos) {
+      try { await this.photos.takeRoster(res.roster, now); } catch (err) { console.error('[photos] taking the list failed', err); }
+    }
     const { csv, columns } = trimRosterCsv(res.roster);
     r.reads += 1;
     r.rows = rows;

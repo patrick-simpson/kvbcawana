@@ -80,6 +80,7 @@ import { Shares, mountShares } from './shares.js';
 import { TopUp } from './topup.js';
 import { Theme, mountTheme } from './theme.js';
 import { ChurchEvents, mountChurchEvents } from './churchevents.js';
+import { Photos, mountPhotos } from './photos.js';
 import { Scripture, mountScripture } from './scripture.js';
 import { Desk } from './desk.js';
 import { mountCheckin } from './checkinRoutes.js';
@@ -292,6 +293,10 @@ export class SyncCore {
       tttSaysStore: () => { const c = this.desk.cache; return !!c && c.night === churchNight(this.now()) && c.page && c.page.storeNight === true; },
     });
     this.feeds.shares = this.shares;
+    // The no-photo list (photos.js, routes.md 10.27): kept from the feeds' roster reads.
+    this.photos = new Photos({ storage: this.storage, now: this.now, secret: () => this.watcher.creds()?.password });
+    this.feeds.photos = this.photos;
+    mountPhotos(this.registry, this);   // GET /v1/photos/no-photo
     this.desk.shares = this.shares;
     this.adopt.shares = this.shares;
     // Store night: every checked-in child topped up to 10 shares in TwoTimTwo itself (topup.js, routes.md 10.20).

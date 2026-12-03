@@ -2407,3 +2407,25 @@ Public notices, not private: stored plain.
 |---|---|---|---|
 | `GET /v1/church-events` | session | | `{rev, events: [{id, date, title, time?, where?, blurb?}], layout: 'spotlight' \| 'one' \| 'list', look: 'auto' \| 'plain' \| 'christmas', changedAt, changedBy}`; `layout` = how the TV shows them: `spotlight` (the default, owner 2026-12-02: one event large, every event listed beside it), `one` at a time in a slider, or the whole `list` on one screen; `look` = `auto` (the default: Christmas through December, plain otherwise), `plain` or `christmas` |
 | `PUT /v1/church-events` | session | `{events?, layout?, look?, baseRev?}` (at least one of `events`, `layout`, `look`; one left out stays as it is) | the same answer; the list is cleaned by `sanitizeChurchEvents` (40 events, one-line fields within their limits, real dates, sorted, events more than 14 days past dropped) and rings `changed {what: 'church-events'}`. A `baseRev` that is not the stored `rev` = 409 `{reason: 'stale', ...the stored list}`; no list = 400 `bad-events` |
+
+### 10.27 The no-photo list (BUILT, owner 2026-12-02)
+
+`worker/src/photos.js`, rules `shared/photoRelease.js` (the name tags' own: the print server's
+`eligibility.js parseNoPhoto`/`noPhotoFor` and `clubbers.js normalizeHeader`, pinned by
+`worker/test/photos.test.js`, which runs both over the same values and headers). The page
+awana.kvbchurch.org/tools/photos/ (`site/tools/photos/`, on /links, noindex, `toolPagePolicy` CSP).
+Owner's picks: any leader with the church passphrase; everyone enrolled by club, with an "Only here
+tonight" switch.
+
+- No TwoTimTwo read of its own: every roster read the stations get (`stationfeeds.js readRoster`) hands its
+  parsed rows to `Photos.takeRoster` first, which keeps ONLY the active no-photo children's id, first and
+  last name and club (an explicit "no" in either release column; `Inactive` rows left out), SEALED under the
+  state key (`sealState`) in storage `photos:none` `{at, total, columns, kids}`, opened again after a
+  restart. No medical note or other column ever rests here.
+
+| Route | Auth | Body | Answer |
+|---|---|---|---|
+| `GET /v1/photos/no-photo` | session | | `{readAt, total, columns, kids: [{id, first, last, club}]}`; `columns: false` = the roster has no release column (nothing can be said, not "nobody"); before any roster read `{readAt: null, kids: [], waiting: true}` and the feeds are asked for a read (`want('roster')`) |
+
+"Only here tonight" is the page's: it reads `GET /v1/desk/roster` (the check-in page's roster) and keeps the
+children `checkedIn` and not `checkedOut`; a `testDay` answer = no club tonight.

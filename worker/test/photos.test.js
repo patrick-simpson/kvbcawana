@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { createRequire } from 'node:module';
+import { Photos, PHOTOS_KEY } from '../src/photos.js';
+import { columnOf, noPhotoKids, parseNoPhoto } from '../../shared/photoRelease.js';
+
+const require = createRequire(import.meta.url);
+// The name tags' own rule (the print server): the page must never disagree with the tags.
+const tags = require('../../printer/print-server/server/eligibility.js');
+const clubbers = require('../../printer/print-server/server/clubbers.js');
+
+const VALUES = ['', ' ', 'y', 'Y', 'yes', 'Yes - signed', 'n', 'N', 'no', 'No', 'NO', 'No - see mom', 'N (2026-09-01)', 'nope',
+  'Declined', 'denied', 'Not signed', 'not on file', 'opt out', 'Opted-out', 'does not', "don't", 'no photos', 'No pictures',
+  'no media', '?', 'n/a', 'NA', 'unknown', 'pending', 'TBD', 'maybe', 'false', '0', '1', 'true', 'ok', 'Signed', 'none',
+  'none given', 'withheld', 'refused', 'nein', 'nothing', 'notes on file'];
+
+describe('the no-photo rule is the name tags\' rule', () => {
+  it('reads every value the same as the print server', () => {
+    for (const v of VALUES) expect([v, parseNoPhoto(v)]).toEqual([v, tags.parseNoPhoto(v)]);
+  });
+
+  it('finds the release columns the print server finds', () => {
+    const headers = ['Med Release?', 'Photo Release?', 'Media Release', 'Photo/Video Release?', 'Photo Release (Y/N)',
+      'Medical Release Signed?', 'Photo Permission', 'Leader Notes', 'Notes', 'Club'];
+    for (const h of headers) {
+      const theirs = clubbers.normalizeHeader(h);
+      const want = theirs === 'PhotoRelease' ? 'photo' : theirs === 'MedRelease' ? 'med' : null;
+      const ours = columnOf(h);
+      expect([h, ours === 'photo' || ours === 'med' ? ours : null]).toEqual([h, want]);
+    }
+  });
+});
+
+const ROSTER = {
+  header: ['Clubber ID', 'Inactive', 'First Name', 'Last Name', 'Club', 'Med Release?', 'Notes', 'Photo Release?'],
+  rows: [
+    ['11', '', 'Ava', 'Stone', 'Trek', 'no', 'peanuts', ''],
+    ['12', '', 'Ben', 'Adams', 'Trek', 'y', '', 'No photos please'],
+    ['13', '', 'Cal', 'Moss', 'Trek', 'y', '', ''],
+    ['14', 'Yes', 'Dee', 'Hart', 'Trek', 'no', '', ''],
+    ['15', '', 'Eli', 'Fox', 'Sparks', '?', '', 'N'],
+    ['16', '', 'Fay', 'Gray', 'Cubbies', '', '', ''],
+  ],
+};
+
+describe('the no-photo list', () => {
+  it('lists active children with an explicit no in either column, by club then name, nothing else', () => {
+    const r = noPhotoKids(ROSTER);
+    expect(r.columns).toBe(true);
+    expect(r.total).toBe(5);
+    expect(r.kids).toEqual([
+      { id: '15', first: 'Eli', last: 'Fox', club: 'Sparks' },
+      { id: '12', first: 'Ben', last: 'Adams', club: 'Trek' },
+      { id: '11', first: 'Ava', last: 'Stone', club: 'Trek' },
+    ]);
+    expect(JSON.stringify(r)).not.toContain('peanuts');
+  });
+
+  it('says when the roster has no release column at all (not "nobody")', () => {
+    expect(noPhotoKids({ header: ['Clubber ID', 'First Name', 'Last Name', 'Club'], rows: [['1', 'A', 'B', 'Trek']] }).columns).toBe(false);
+  });
+
+  it('keeps it sealed, never in plain text, and opens it again after a restart', async () => {
+    const m = new Map();
+    const storage = { get: async (k) => m.get(k), put: async (k, v) => { m.set(k, v); }, delete: async (k) => m.delete(k) };
+    const p = new Photos({ storage, now: () => 1000, secret: () => 'the-ttt-password' });
+    await p.takeRoster(ROSTER, 1000);
+    expect(JSON.stringify(m.get(PHOTOS_KEY))).not.toMatch(/Stone|Adams|Trek/);
+    const again = new Photos({ storage, now: () => 2000, secret: () => 'the-ttt-password' });
+    expect((await again.read())?.kids.map((k) => k.first)).toEqual(['Eli', 'Ben', 'Ava']);
+    const wrong = new Photos({ storage, now: () => 2000, secret: () => 'another' });
+    expect(await wrong.read()).toBeNull();
+  });
+});

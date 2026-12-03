@@ -23,7 +23,7 @@ test('the email and shares pages: only this site\'s scripts, never an inline one
   assert.ok(!/unsafe-eval/.test(csp));
   assert.ok(!d['script-src'].includes("'unsafe-inline'"));
   assert.throws(() => toolPagePolicy({ origin: 'http://awana.kvbchurch.org' }));
-  for (const page of ['email', 'shares']) {
+  for (const page of ['email', 'shares', 'photos']) {
     assert.match(build, new RegExp(`'/tools/${page}/\\*',\\n  \`  Content-Security-Policy: \\$\\{TOOL_CSP\\}\`,`));
     // The policy only works while the page has no inline script.
     const html = readFileSync(new URL(`../tools/${page}/index.html`, import.meta.url), 'utf8');

@@ -19,6 +19,7 @@ const ALLOWED = [
   '/settings', '/logo/',
   '/tools/email/', // owner 2026-11-13: club email, each director writes to their own club's parents
   '/tools/print/', // owner 2026-10-28: the letterhead maker; renamed the Print tool 2026-11-05
+  '/tools/photos/', // owner 2026-12-02: the no-photo list, by club, for leaders with the passphrase
   '/download/kvbc-awana', '/help', '/capabilities.html', '/release-notes/printer.md',
   '/',
 ];

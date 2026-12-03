@@ -1,0 +1,92 @@
+// @ts-check
+// Who may not be photographed (owner 2026-12-02: "What kids in trek can't have
+// their photo taken?", then a page that lists them). Pure, no imports: the sync
+// Worker (worker/src/photos.js) reads the roster export with it.
+//
+// The SAME rule as the name tags' crossed-out camera, which is the print
+// server's (printer/print-server/server/eligibility.js parseNoPhoto/noPhotoFor,
+// clubbers.js normalizeHeader): an explicit "no" in EITHER release column
+// ("Photo Release?" or "Med Release?": KVB records the media release under
+// "Med Release?"), read generously, because a consent flag must fail toward
+// protection; blank, "?", "unknown", "pending" never flag. A test
+// (worker/test/photos.test.js) runs both copies over the same values, so the
+// page and the tags can never disagree.
+
+const NO_PHOTO_UNKNOWN = /^(\?|n\/?a|na|none given|not asked|not answered|unknown|unk|pending|tbd|not sure|maybe)$/i;
+const NO_PHOTO_NEGATIVE = new RegExp([
+  '^(n|no|nope|none|false|0|f|nein|non|declined?|denied|deny|refused?|withheld|withhold)(?![a-z])',
+  '\\b(not?[ -]?(signed|granted|permitted|allowed|approved|returned|received|on file|consented)|unsigned|opt(ed)?[ -]?out|do(es)? ?not|don\'t|no ?photo\\w*|no ?pic\\w*|no ?media|no ?video|no ?release|no ?consent|no ?permission)',
+].join('|'), 'i');
+
+/** Does one release value read as an explicit "no"? @param {unknown} value */
+export function parseNoPhoto(value) {
+  const v = String(value == null ? '' : value).trim();
+  if (!v || NO_PHOTO_UNKNOWN.test(v)) return false;
+  return NO_PHOTO_NEGATIVE.test(v);
+}
+
+/** A header as the print server compares it. @param {unknown} h */
+const headerKey = (h) => String(h || '').toLowerCase().replace(/[_\s]+/g, ' ').replace(/[?!.:]+$/, '').trim();
+
+/**
+ * Which column a roster header is, for this list: 'photo' / 'med' (the two
+ * release columns, exact names and the print server's shape match), 'id',
+ * 'first', 'last', 'club', 'inactive', or null.
+ * @param {unknown} raw
+ */
+export function columnOf(raw) {
+  const k = headerKey(raw);
+  if (k === 'med release' || k === 'medrelease' || k === 'medical release') return 'med';
+  if (k === 'media release' || k === 'mediarelease' || k === 'photo release' || k === 'photo permission') return 'photo';
+  if (/release|consent|permission|waiver/.test(k)) {
+    if (/photo|picture|pictures|image|video|media/.test(k)) return 'photo';
+    if (/\bmed\b|medical/.test(k)) return 'med';
+  }
+  if (k === 'clubber id' || k === 'clubberid') return 'id';
+  if (k === 'first name') return 'first';
+  if (k === 'last name') return 'last';
+  if (k === 'club') return 'club';
+  if (k === 'inactive') return 'inactive';
+  return null;
+}
+
+/** TwoTimTwo's Inactive column: anything that reads as yes. @param {unknown} v */
+export function isInactive(v) {
+  return /^(y|yes|true|1|x|inactive)$/i.test(String(v == null ? '' : v).trim());
+}
+
+/**
+ * @typedef {{ id: string, first: string, last: string, club: string }} NoPhotoKid
+ */
+
+/**
+ * The active children whose family said no to photos, sorted by club then name.
+ * `total` is how many active children the roster has; `columns` says whether a
+ * release column was found at all (none = nothing can be said, not "nobody").
+ *
+ * @param {{ header: string[], rows: string[][] }} roster
+ * @returns {{ kids: NoPhotoKid[], total: number, columns: boolean }}
+ */
+export function noPhotoKids(roster) {
+  const header = Array.isArray(roster?.header) ? roster.header : [];
+  /** @type {Record<string, number[]>} */
+  const at = {};
+  header.forEach((h, i) => {
+    const c = columnOf(h);
+    if (c) (at[c] ||= []).push(i);
+  });
+  const cell = (row, c) => (at[c] ? String(row[at[c][0]] ?? '').trim() : '');
+  const releases = [...(at.photo || []), ...(at.med || [])];
+  /** @type {NoPhotoKid[]} */
+  const kids = [];
+  let total = 0;
+  for (const row of Array.isArray(roster?.rows) ? roster.rows : []) {
+    if (!Array.isArray(row)) continue;
+    if (at.inactive && isInactive(cell(row, 'inactive'))) continue;
+    total += 1;
+    if (!releases.some((i) => parseNoPhoto(row[i]))) continue;
+    kids.push({ id: cell(row, 'id'), first: cell(row, 'first'), last: cell(row, 'last'), club: cell(row, 'club') });
+  }
+  kids.sort((a, b) => a.club.localeCompare(b.club) || a.last.localeCompare(b.last) || a.first.localeCompare(b.first));
+  return { kids, total, columns: releases.length > 0 };
+}
