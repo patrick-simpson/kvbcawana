@@ -232,3 +232,7 @@
   justify-content: space-between; text-align: left;
 }
 .panel-card .wording button.wording__pick > span:first-child { flex: 1 1 auto; text-align: left; }
+
+/* Church events: Add, and Add from a photo of the sign; the events read from it. */
+.church-events-adds { display: flex; flex-wrap: wrap; gap: 8px; }
+.church-events-found { margin-top: 12px; padding: 10px 12px; border: 1px dashed rgba(0, 0, 0, 0.25); border-radius: 10px; }

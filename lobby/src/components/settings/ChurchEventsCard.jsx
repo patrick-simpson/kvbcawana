@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { PanelCard } from './fields.jsx';
-import { getChurchEvents, putChurchEvents, putChurchEventsChoice, suggestWording } from '../../lib/workerClient.js';
+import { eventsFromPhoto, getChurchEvents, putChurchEvents, putChurchEventsChoice, suggestWording } from '../../lib/workerClient.js';
 import { localDateStr } from '../../lib/calendarLogic.js';
 import {
   CHURCH_EVENTS_LIMITS, CHURCH_EVENTS_MAX, addDays, christmasLookOn, churchEventsLayout, churchEventsLook, dateTile, isDateKey,
@@ -42,6 +42,41 @@ function whenFor(f) {
 export function eventLine(e) {
   const t = dateTile(e.date);
   return `${t.weekday.slice(0, 3)} ${t.month.charAt(0)}${t.month.slice(1).toLowerCase()} ${t.day}${e.time ? `, ${e.time}` : ''}`;
+}
+
+/**
+ * A photo, shrunk in the browser to at most `side` pixels on its long side, as
+ * a JPEG data URL small enough to send (the Worker takes 900 KiB of image).
+ * @param {File} file @param {number} [side]
+ * @returns {Promise<string>}
+ */
+export async function shrinkPhoto(file, side = 1400) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+    let scale = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+    for (let tries = 0; tries < 4; tries += 1) {
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const data = c.toDataURL('image/jpeg', 0.82);
+      if (data.length * 0.75 < 850 * 1024) return data;
+      scale *= 0.75;
+    }
+    throw new Error('too-big');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/**
+ * Whether an event read from a photo can be added as it is: a date, a name,
+ * and everything within its limit. Else the leader checks it in the form.
+ * @param {any} e
+ */
+export function photoEventReady(e) {
+  return formProblem({ ...BLANK, ...e }) === '';
 }
 
 /** The fields the wording helper serves, with the words used about them. */
@@ -132,6 +167,31 @@ export default function ChurchEventsCard() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState(/** @type {typeof BLANK|null} */ (null));
+  // Events read from a photo of the sign, waiting to be added (owner 2026-12-03).
+  const [found, setFound] = useState(/** @type {any[]|null} */ (null));
+  const [reading, setReading] = useState(false);
+  const photoInput = useRef(/** @type {HTMLInputElement|null} */ (null));
+
+  const readPhoto = async (/** @type {File|undefined} */ file) => {
+    if (!file) return;
+    setNote(''); setProblem(''); setReading(true); setFound(null);
+    const image = await shrinkPhoto(file).catch(() => '');
+    if (!image) { setReading(false); setProblem('That photo could not be opened. Try a JPEG or PNG.'); return; }
+    const a = await eventsFromPhoto(image);
+    setReading(false);
+    if (!a.ok) { setProblem(a.message); return; }
+    const list = Array.isArray(a.body?.events) ? a.body.events : [];
+    if (!list.length) { setProblem('No events could be read from that photo. Try a closer, straighter photo of the sign.'); return; }
+    setFound(list.map((e, i) => ({ ...BLANK, ...e, key: `p${i}` })));
+  };
+  /** Add these events from the photo to the list (each saved as typed). @param {any[]} picks */
+  const addFound = async (picks) => {
+    if (!data || !picks.length) return;
+    const next = [...data.events, ...picks.map(({ key: _key, ...e }) => ({ ...e, id: '' }))];
+    if (await save(next, picks.length === 1 ? `Added “${picks[0].title}”.` : `Added ${picks.length} events. Every screen has them now.`)) {
+      setFound((f) => (f ? f.filter((x) => !picks.includes(x)) : f));
+    }
+  };
 
   const load = useCallback(() => getChurchEvents().then((a) => {
     if (a.ok) { setData(a.body); setProblem(''); } else setProblem(a.message);
@@ -229,9 +289,46 @@ export default function ChurchEventsCard() {
             </ul>
           )}
           {!form && (
-            <button type="button" className="primary" disabled={busy} onClick={() => { setNote(''); setProblem(''); setForm({ ...BLANK, date: addDays(today, 7) }); }}>
-              Add an event
-            </button>
+            <div className="church-events-adds">
+              <button type="button" className="primary" disabled={busy} onClick={() => { setNote(''); setProblem(''); setForm({ ...BLANK, date: addDays(today, 7) }); }}>
+                Add an event
+              </button>
+              <button type="button" className="secondary" disabled={busy || reading} onClick={() => photoInput.current?.click()}>
+                {reading ? 'Reading the photo…' : 'Add from a photo of the sign'}
+              </button>
+              <input
+                ref={photoInput} type="file" accept="image/*" hidden
+                onChange={(e) => { readPhoto(e.target.files?.[0]); e.target.value = ''; }}
+              />
+            </div>
+          )}
+          {!form && found && found.length > 0 && (
+            <div className="church-events-found">
+              <p className="hint">Read from the photo. Check each one; nothing is added until you say so.</p>
+              <ul className="church-events-list">
+                {found.map((e) => {
+                  const ready = photoEventReady(e);
+                  return (
+                    <li key={e.key}>
+                      <span className="church-events-list__when">{isDateKey(e.date) ? eventLine(e) : 'No date'}</span>
+                      <span className="church-events-list__title">{e.title}{ready ? '' : ' (check it)'}</span>
+                      <span className="church-events-list__acts">
+                        {ready && <button type="button" className="ghost small" disabled={busy} onClick={() => addFound([e])}>Add</button>}
+                        <button type="button" className="ghost small" disabled={busy} onClick={() => { const { key: _key, ...rest } = e; setFound((f) => (f ? f.filter((x) => x !== e) : f)); setForm({ ...BLANK, ...rest, id: '' }); }}>
+                          {ready ? 'Edit first' : 'Check and add'}
+                        </button>
+                        <button type="button" className="ghost small" disabled={busy} aria-label={`Skip ${e.title}`} onClick={() => setFound((f) => (f ? f.filter((x) => x !== e) : f))}>Skip</button>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+              {found.filter(photoEventReady).length > 1 && (
+                <button type="button" className="primary" disabled={busy} onClick={() => addFound(found.filter(photoEventReady))}>
+                  Add all {found.filter(photoEventReady).length} ready ones
+                </button>
+              )}
+            </div>
           )}
           {form && (
             <form className="church-events-form" onSubmit={submit}>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { LAYOUT_CHOICES, LOOK_CHOICES, countWords, eventLine, formProblem, onTvWords } from './ChurchEventsCard.jsx';
+import { LAYOUT_CHOICES, LOOK_CHOICES, countWords, eventLine, formProblem, onTvWords, photoEventReady } from './ChurchEventsCard.jsx';
 import { CHURCH_EVENTS_SEED } from '../../../../shared/churchEvents.js';
 
 const blank = { id: '', date: '', time: '', title: '', where: '', blurb: '' };
@@ -25,6 +25,11 @@ describe('Church events card words', () => {
   });
   it('offers Automatic first (the default), then Plain and Christmas', () => {
     expect(LOOK_CHOICES.map((c) => c.look)).toEqual(['auto', 'plain', 'christmas']);
+  });
+  it('an event read from a photo is ready only with a date, a name and everything fitting', () => {
+    expect(photoEventReady({ date: '2026-12-20', title: 'Christmas Concert', blurb: 'By The Hyssongs.' })).toBe(true);
+    expect(photoEventReady({ date: '', title: 'Christmas Concert' })).toBe(false);
+    expect(photoEventReady({ date: '2026-12-20', title: 'Concert', blurb: 'x'.repeat(121) })).toBe(false);
   });
   it('says what the TV shows', () => {
     expect(onTvWords(CHURCH_EVENTS_SEED, '2026-12-02')).toMatch(/next 6 events/);

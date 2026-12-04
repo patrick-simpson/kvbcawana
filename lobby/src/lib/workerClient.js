@@ -61,6 +61,10 @@ export const putChurchEvents = (events, baseRev) => call('/v1/church-events', { 
 export const putChurchEventsChoice = (choice, baseRev) => call('/v1/church-events', { method: 'PUT', body: { ...choice, baseRev } });
 /** Wording suggestions (worker/src/wording.js, routes.md 10.28). @param {{ field: 'title'|'blurb'|'where', text: string, context?: { title?: string, when?: string } }} body */
 export const suggestWording = (body) => call('/v1/church-events/suggest', { method: 'POST', body });
+/** The events on a photo of the church's sign (routes.md 10.28). @param {string} image a JPEG data URL */
+export const eventsFromPhoto = (image) => call('/v1/church-events/from-photo', { method: 'POST', body: { image } });
+/** Shorter or better wording for any short text (routes.md 10.28). @param {{ kind: string, text: string, max?: number, context?: { title?: string, when?: string } }} body */
+export const suggestHelper = (body) => call('/v1/helper/suggest', { method: 'POST', body });
 export const getNotice = () => call('/v1/notice');
 /** @param {{ level: 'info' | 'warn' | 'critical', message: string, durationMin: number }} body */
 export const postNotice = (body) => call('/v1/notice', { method: 'POST', body });
