@@ -146,7 +146,8 @@ test('the notice composer sends a notice to every screen, then takes it down', a
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await dialog.getByLabel('How important').selectOption('warn');
   await dialog.getByLabel('Message').fill('Club ends at 7:45 tonight.');
-  await expect(dialog.getByText(/26 of 200/)).toBeVisible();
+  // Owner 2026-12-03: the letter count of the writing helper (WordingHelp.jsx).
+  await expect(dialog.getByText(/26 \/ 200/)).toBeVisible();
   await dialog.getByLabel('How long').selectOption('60');
   await dialog.getByRole('button', { name: 'Send to every screen' }).click();
   await expect(dialog.getByText('Sent to 3 screens.')).toBeVisible();
