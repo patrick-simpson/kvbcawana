@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { onSettingsChanged } from '../../lib/settingsBus.js';
 import { PanelCard } from './fields.jsx';
+import WordingHelp from './WordingHelp.jsx';
 import { untilWords } from '../../lib/missionControl.js';
 import {
   NOTICE_DURATIONS, NOTICE_LEVELS, NOTICE_MESSAGE_MAX, deleteNotice, getNotice, noticeFailure, postNotice,
@@ -45,6 +46,7 @@ export default function NoticeCard({ draft, onDraft, overviewNotice }) {
   const message = draft.message.trim();
   const send = async () => {
     if (!message) { setNote({ warn: true, text: 'Write a message first.' }); return; }
+    if (message.length > NOTICE_MESSAGE_MAX) { setNote({ warn: true, text: `The message is too long (${message.length} of ${NOTICE_MESSAGE_MAX}). Shorten it, or tap Suggest a shorter way.` }); return; }
     if (draft.level === 'critical' && !window.confirm(`Send an URGENT notice to every screen?\n\n“${message}”\n\nIt takes over the middle of every TV until it times out or you take it down.`)) return;
     setBusy(true);
     setNote(null);
@@ -82,11 +84,13 @@ export default function NoticeCard({ draft, onDraft, overviewNotice }) {
       <div className="field">
         <label htmlFor={`${id}-message`}>Message</label>
         <textarea
-          id={`${id}-message`} rows={3} maxLength={NOTICE_MESSAGE_MAX} value={draft.message}
+          id={`${id}-message`} rows={3} maxLength={NOTICE_MESSAGE_MAX * 2} value={draft.message}
           placeholder="Club is cancelled tonight because of the snow."
           onChange={(e) => onDraft({ ...draft, message: e.target.value })}
         />
-        <span className="hint" aria-live="polite">{draft.message.length} of {NOTICE_MESSAGE_MAX}. Plain text; it shows on every TV and projector exactly as you type it.</span>
+        <span className="hint">Plain text; it shows on every TV and projector exactly as you type it.</span>
+        {/* Owner 2026-12-03: suggestions to fit and to read clearly (the writing helper, routes.md 10.28). */}
+        <WordingHelp kind="notice" value={draft.message} max={NOTICE_MESSAGE_MAX} onPick={(s) => onDraft({ ...draft, message: s })} />
       </div>
       <div className="field">
         <label htmlFor={`${id}-dur`}>How long</label>

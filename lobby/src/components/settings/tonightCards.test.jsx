@@ -144,7 +144,8 @@ describe('NoticeCard', () => {
     render(<Harness />);
     fireEvent.change(await screen.findByLabelText('How important'), { target: { value: 'warn' } });
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Club ends early' } });
-    expect(screen.getByText(/15 of 200/)).toBeTruthy();
+    // Owner 2026-12-03: a letter count with the writing helper (WordingHelp.jsx).
+    expect(screen.getByText(/15 \/ 200/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('How long'), { target: { value: '60' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send to every screen' }));
     await waitFor(() => expect(calls.find((c) => c.method === 'POST')).toBeTruthy());
@@ -159,7 +160,8 @@ describe('NoticeCard', () => {
     const dur = [...(await screen.findByLabelText('How long')).options].map((o) => Number(o.value));
     expect(dur).toEqual([15, 30, 60, 120, 240]);
     expect([...screen.getByLabelText('How important').options].map((o) => o.textContent)).toEqual(['Info', 'Heads up', 'Urgent']);
-    expect(screen.getByLabelText('Message').maxLength).toBe(200);
+    // Typing may run past 200 (the count turns red and Send waits; the helper suggests a shorter way).
+    expect(screen.getByLabelText('Message').maxLength).toBe(400);
   });
 
   it('an empty message is not sent; an Urgent one asks first', async () => {
