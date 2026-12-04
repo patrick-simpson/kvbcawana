@@ -75,6 +75,11 @@ new_sqlite_classes = ["SyncStore"]
 # migrations before every Worker deploy (`wrangler d1 migrations apply
 # awana-history --remote`, idempotent). Code still treats a missing
 # env.HISTORY_DB as "history is off", never an error.
+# Cloudflare Workers AI (owner 2026-12-02): wording suggestions for the Church events card
+# (src/wording.js), on the account's free daily allowance; capped well inside it.
+[ai]
+binding = "AI"
+
 [[d1_databases]]
 binding = "HISTORY_DB"
 database_name = "awana-history"

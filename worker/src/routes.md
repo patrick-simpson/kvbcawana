@@ -2429,3 +2429,18 @@ tonight" switch.
 
 "Only here tonight" is the page's: it reads `GET /v1/desk/roster` (the check-in page's roster) and keeps the
 children `checkedIn` and not `checkedOut`; a `testDay` answer = no club tonight.
+
+### 10.28 Wording suggestions for Church events (BUILT, owner 2026-12-02)
+
+`worker/src/wording.js`. The Church events card's "Suggest wording" / "Suggest a shorter way" (owner:
+"use AI to suggest alternative ways to word it to fit within the character limit ... also suggest ways to
+reword it to be better in general"; picked Cloudflare's free AI so everything stays free). Cloudflare
+Workers AI through the Worker's own `AI` binding (`wrangler.toml [ai]`, no key or secret), model
+`WORDING_MODEL` (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`), on the account's free daily allowance.
+
+| Route | Auth | Body | Answer |
+|---|---|---|---|
+| `POST /v1/church-events/suggest` | session | `{field: 'title' \| 'blurb' \| 'where', text (<= 400), context?: {title?, when?}}` | `{suggestions: string[] (0-3), fit, max, left}`; `fit` = the text was over the field's limit (`CHURCH_EVENTS_LIMITS`), so the model was asked for shorter ways, else for better ones; every suggestion is cleaned to one line and one over the limit is DROPPED (never cut), the original never returned. 400 `bad-field` / `no-text`; 429 `daily-limit` past `WORDING_PER_DAY` (60) calls a day church-wide (storage `wording:day`, counted before the call); 503 `not-configured` (no binding); 502 `ai-failed` |
+
+The prompt keeps every fact as given (dates, times, prices, places, names) and adds none; the text sent is a
+public event notice typed by a leader, never anything about a child.

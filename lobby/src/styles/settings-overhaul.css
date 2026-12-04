@@ -211,3 +211,24 @@
 .church-events-form__row > .field { flex: 1 1 10em; }
 .church-events-form textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 .church-events-form__acts { display: flex; gap: 8px; }
+
+/* The wording helper under the Church events fields (ChurchEventsCard.jsx WordingHelp). */
+.wording { margin-top: 6px; }
+.wording__row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wording__count { font-size: 0.85rem; font-variant-numeric: tabular-nums; opacity: 0.75; }
+.wording__count.is-over { color: #b3261e; font-weight: 700; opacity: 1; }
+.wording__list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.wording__pick {
+  width: 100%; display: flex; justify-content: space-between; gap: 12px; text-align: left;
+  padding: 8px 10px; border: 1px solid rgba(0, 0, 0, 0.18); border-radius: 8px; background: #fff; cursor: pointer;
+  font: inherit; text-transform: none; letter-spacing: normal; box-shadow: none; min-height: 0;
+}
+.wording__pick:hover { border-color: #344F3D; }
+.wording__len { flex: none; font-size: 0.8rem; opacity: 0.6; font-variant-numeric: tabular-nums; }
+/* The suggestions are sentences to read, not button labels: the body face, as typed. */
+.panel-card .wording button.wording__pick {
+  font-family: var(--font-body); font-size: 0.95rem; font-weight: 500; line-height: 1.35;
+  text-transform: none; letter-spacing: normal; color: inherit; box-shadow: none;
+  justify-content: space-between; text-align: left;
+}
+.panel-card .wording button.wording__pick > span:first-child { flex: 1 1 auto; text-align: left; }

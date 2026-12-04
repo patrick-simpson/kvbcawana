@@ -59,6 +59,8 @@ export const getChurchEvents = () => call('/v1/church-events');
 export const putChurchEvents = (events, baseRev) => call('/v1/church-events', { method: 'PUT', body: { events, baseRev } });
 /** How the TV shows them. @param {{ layout?: string, look?: string }} choice @param {number} baseRev */
 export const putChurchEventsChoice = (choice, baseRev) => call('/v1/church-events', { method: 'PUT', body: { ...choice, baseRev } });
+/** Wording suggestions (worker/src/wording.js, routes.md 10.28). @param {{ field: 'title'|'blurb'|'where', text: string, context?: { title?: string, when?: string } }} body */
+export const suggestWording = (body) => call('/v1/church-events/suggest', { method: 'POST', body });
 export const getNotice = () => call('/v1/notice');
 /** @param {{ level: 'info' | 'warn' | 'critical', message: string, durationMin: number }} body */
 export const postNotice = (body) => call('/v1/notice', { method: 'POST', body });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { LAYOUT_CHOICES, LOOK_CHOICES, eventLine, formProblem, onTvWords } from './ChurchEventsCard.jsx';
+import { LAYOUT_CHOICES, LOOK_CHOICES, countWords, eventLine, formProblem, onTvWords } from './ChurchEventsCard.jsx';
 import { CHURCH_EVENTS_SEED } from '../../../../shared/churchEvents.js';
 
 const blank = { id: '', date: '', time: '', title: '', where: '', blurb: '' };
@@ -13,6 +13,12 @@ describe('Church events card words', () => {
     expect(formProblem({ ...blank, title: 'X' })).toBe('Pick the date.');
     expect(formProblem({ ...blank, date: '2026-12-20', title: ' ' })).toBe('Give it a name.');
     expect(formProblem({ ...blank, date: '2026-12-20', title: 'Concert' })).toBe('');
+  });
+  it('counts letters, and too long waits for a shorter version (never cut)', () => {
+    expect(countWords('Christmas Concert', 'title')).toEqual({ text: '17 / 50', over: false });
+    expect(countWords('x'.repeat(121), 'blurb')).toEqual({ text: '121 / 120', over: true });
+    expect(formProblem({ ...blank, date: '2026-12-20', title: 'Concert', blurb: 'x'.repeat(121) }))
+      .toBe('The line about it is too long (121 / 120 letters). Shorten it, or tap Suggest wording.');
   });
   it('offers the spotlight first (the default), then one at a time, then all on one screen', () => {
     expect(LAYOUT_CHOICES.map((c) => c.layout)).toEqual(['spotlight', 'one', 'list']);

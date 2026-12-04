@@ -81,6 +81,7 @@ import { TopUp } from './topup.js';
 import { Theme, mountTheme } from './theme.js';
 import { ChurchEvents, mountChurchEvents } from './churchevents.js';
 import { Photos, mountPhotos } from './photos.js';
+import { Wording, mountWording } from './wording.js';
 import { Scripture, mountScripture } from './scripture.js';
 import { Desk } from './desk.js';
 import { mountCheckin } from './checkinRoutes.js';
@@ -312,6 +313,9 @@ export class SyncCore {
     // Church events (churchevents.js, routes.md 10.26): the lobby's "Church events" screen.
     this.churchEvents = new ChurchEvents({ storage: this.storage, now: this.now });
     mountChurchEvents(this.registry, this);   // GET, PUT /v1/church-events
+    // Wording suggestions for the events (wording.js, routes.md 10.28): Cloudflare's free AI.
+    this.wording = new Wording({ storage: this.storage, env: this.env, now: this.now });
+    mountWording(this.registry, this);   // POST /v1/church-events/suggest
     // The ESV for Scripture by reference (owner 2026-11-29; routes.md 10.24).
     this.scripture = new Scripture({ env: () => this.env, now: this.now, fetchFn: this.fetchFn, note: (ok, status) => { if (this.keys) this.keys.note('esv', ok, status); } });
     mountScripture(this.registry, this);   // GET /v1/scripture/esv
