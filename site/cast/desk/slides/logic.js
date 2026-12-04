@@ -411,6 +411,17 @@ export function changeLayout(old, fresh) {
 
 /* ── Words the editor shows ── */
 
+/**
+ * A text box's words replaced with shorter ones (the writing helper's): one
+ * paragraph, its first paragraph's alignment and its first run's look kept.
+ * @param {Array<{ runs?: Array<Record<string, any>>, [k: string]: any }>} paragraphs @param {string} words
+ */
+export function shortenedParagraphs(paragraphs, words) {
+  const p0 = (paragraphs && paragraphs[0]) || { runs: [] };
+  const r0 = (p0.runs && p0.runs[0]) || {};
+  return [{ ...p0, runs: [{ ...r0, text: String(words) }] }];
+}
+
 /** The plain words of a text item (paragraphs on their own lines). */
 export function itemWords(item) {
   if (!item) return '';

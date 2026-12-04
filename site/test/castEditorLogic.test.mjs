@@ -349,3 +349,20 @@ test('api.call: keepalive goes to fetch only when asked (the last try as the win
   assert.equal('keepalive' in seen[1], false);
   assert.equal(seen[0].body, '{"baseRev":1}');
 });
+
+test('shorter words from the writing helper keep the first paragraph\'s alignment and the first run\'s look', () => {
+  const out = L.shortenedParagraphs([
+    { align: 'center', runs: [{ text: 'A long ', bold: true, color: '#fff' }, { text: 'title here' }] },
+    { align: 'left', runs: [{ text: 'and more' }] },
+  ], 'Short title');
+  assert.deepEqual(out, [{ align: 'center', runs: [{ text: 'Short title', bold: true, color: '#fff' }] }]);
+  assert.deepEqual(L.shortenedParagraphs([], 'Hi'), [{ runs: [{ text: 'Hi' }] }]);
+});
+
+test('the slides api asks the writing helper on the desk\'s own sign-in', async () => {
+  const seen = [];
+  const api = createSlidesApi({ base: 'https://x.example/api', headers: () => ({ Authorization: 'Bearer s' }), fetchFn: async (url, init) => { seen.push([url, init.method, JSON.parse(init.body), init.headers.Authorization]); return new Response(JSON.stringify({ suggestions: ['Short'] }), { status: 200 }); } });
+  const r = await api.suggest({ kind: 'cast-words', text: 'A long line', max: 10 });
+  assert.equal(r.ok, true);
+  assert.deepEqual(seen, [['https://x.example/api/v1/helper/suggest', 'POST', { kind: 'cast-words', text: 'A long line', max: 10 }, 'Bearer s']]);
+});

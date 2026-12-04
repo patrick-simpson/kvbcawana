@@ -114,8 +114,15 @@ export function createSlidesApi(conn) {
     return urls.get(id);
   }
 
+  /**
+   * Shorter or better words from the writing helper (Cloudflare's free AI; worker
+   * routes.md 10.28): `{ ok, status, body: { suggestions } }`.
+   * @param {{ kind: string, text: string, max?: number }} q
+   */
+  const suggest = (q) => call('/v1/helper/suggest', { method: 'POST', body: q, timeoutMs: 45000 });
+
   return {
-    call, list, get, create, save, remove, upload, assetUrl, keep,
+    call, list, get, create, save, remove, upload, assetUrl, keep, suggest,
     /** The bytes of an asset seen this session (for sending it again), or null. */
     blobOf: (id) => blobs.get(id) || null,
     infoOf: (id) => info.get(id) || null,

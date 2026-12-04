@@ -417,3 +417,12 @@ html.mica .sl-ed { background: var(--base); }
 .sl-root .sl-slideopts { position: absolute; right: 24px; bottom: 20px; z-index: 4; }
 .sl-slideopts[hidden] { display: none; }
 @media (forced-colors: active) { .sl-floaty { border: 1px solid CanvasText; background: Canvas; } }
+
+/* Shorter words for a box that goes past the slide (owner 2026-12-03; the writing helper). */
+.sl-ideas { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
+.sl-ideas:empty { display: none; }
+.sl-idea {
+  width: 100%; text-align: left; padding: 8px 10px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--stroke, rgba(0, 0, 0, 0.18)); background: var(--card, #fff); color: inherit; font: inherit;
+}
+.sl-idea:hover { border-color: var(--accent, #005FB8); }

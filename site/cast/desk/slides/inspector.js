@@ -18,7 +18,7 @@ import {
 } from '../../shared/castSlides.js';
 import { ESV_NOTICE, ESV_NOTICE_LIMIT } from '../../shared/classroomRemote.js';
 import { lookupPassage, versesInto } from './dialogs.js';
-import { clockWords, hasMark, itemWords, nextBuildOrder, offsetsText, parseClock, pastTheSlide, secondsWords, sizeWords } from './logic.js';
+import { clockWords, hasMark, itemWords, nextBuildOrder, offsetsText, parseClock, pastTheSlide, secondsWords, shortenedParagraphs, sizeWords } from './logic.js';
 import { btn, colourWords, h, icon, numField, seg, select, slider, swatches, toggle } from './ui.js';
 
 const FONTS = ['Jost', 'Almarai', 'Segoe UI', 'Arial', 'Calibri', 'Cambria', 'Georgia', 'Times New Roman', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Bahnschrift', 'Impact', 'Comic Sans MS'];
@@ -263,9 +263,36 @@ export function createInspector(root, ctx) {
     bind(() => ls.set(now(it).letterSpacing));
     // 12.1: words that reach past the foot of the slide say so, quietly (the box grows as words are typed).
     const past = h('p.sl-note.sl-past', { role: 'status', text: 'These words go past the slide.' });
-    bind(() => { past.hidden = !pastTheSlide(now(it)); });
+    // Owner 2026-12-03: and offer shorter words (the writing helper, worker routes.md 10.28).
+    const ideas = h('ul.sl-ideas', { 'aria-label': 'Shorter words: click one to use it' });
+    const ideasNote = h('p.sl-small');
+    const shorten = btn('Suggest shorter words', {
+      onclick: async () => {
+        const words = itemWords(now(it)).replace(/\s+/g, ' ').trim();
+        if (!words) return;
+        shorten.disabled = true;
+        ideas.replaceChildren();
+        ideasNote.textContent = 'Thinking…';
+        const r = await ctx.api.suggest({ kind: 'cast-words', text: words, max: Math.max(10, Math.floor(words.length * 0.7)) });
+        shorten.disabled = false;
+        const list = r.ok && Array.isArray(r.body?.suggestions) ? r.body.suggestions : [];
+        ideasNote.textContent = r.ok ? (list.length ? 'Click one to use it.' : 'No shorter way this time. Try again.') : (r.body?.error || 'That did not work. Try again in a minute.');
+        for (const s of list) {
+          ideas.appendChild(h('li', {}, h('button.sl-idea', {
+            type: 'button', text: s,
+            onclick: () => { ctx.setItems((x) => { x.paragraphs = shortenedParagraphs(x.paragraphs, s); }, ''); ideas.replaceChildren(); ideasNote.textContent = ''; },
+          })));
+        }
+      },
+    });
+    bind(() => {
+      const over = pastTheSlide(now(it));
+      past.hidden = !over;
+      shorten.hidden = !over;
+      if (!over) { ideas.replaceChildren(); ideasNote.textContent = ''; }
+    });
     return [
-      sec('Font', past, font, sizeRow, h('div.sl-rowsb', {}, marks, caps)),
+      sec('Font', past, shorten, ideas, ideasNote, font, sizeRow, h('div.sl-rowsb', {}, marks, caps)),
       sec('Colour', colour, cwords),
       sec('Alignment', h('div.sl-rowsb', {}, al, va)),
       sec('Spacing', lab('Line spacing'), lh, lab('Letter spacing'), ls),
