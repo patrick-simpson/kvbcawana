@@ -1353,6 +1353,29 @@ export function mbWords(n) {
  * @param {{ name: string, date: string, link: string }} o
  */
 export function inviteMail({ name, date, link }) {
+  const { subject, body } = inviteMailParts({ name, date, link });
+  return inviteMailTo(subject, body);
+}
+
+/** A mailto: link from a subject and a body. @param {string} subject @param {string} body */
+export function inviteMailTo(subject, body) {
+  return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+/**
+ * A friendlier invite from the writing helper (owner 2026-12-03) is used only if
+ * it still carries the presenter's link exactly: the AI must never break it.
+ * @param {string} words @param {string} link
+ */
+export function inviteKeepsLink(words, link) {
+  return Boolean(link) && String(words || '').includes(link);
+}
+
+/**
+ * The invite's subject and body (inviteMail's words).
+ * @param {{ name: string, date: string, link: string }} o
+ */
+export function inviteMailParts({ name, date, link }) {
   const first = String(name || '').trim().split(/\s+/)[0] || '';
   const subject = `Your presentation at Kennebec Valley Baptist Church, ${dateWords(date)}`;
   const body = [
@@ -1365,7 +1388,7 @@ export function inviteMail({ name, date, link }) {
     '',
     'See you then!',
   ].join('\n');
-  return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  return { subject, body };
 }
 
 /** One invite in the desk's list. @param {{ name: string, date: string, items: number, files: number, bytes: number }} inv @param {string} today */

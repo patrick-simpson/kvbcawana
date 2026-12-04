@@ -28,7 +28,7 @@
 // sign-in after a passphrase change). A plain browser has no bridge: a calm note.
 
 import { $, createControls, setText } from '../controls.js';
-import { addressWords, churchToday, clock, errorWords, formatCode, inviteLink, inviteMail, inviteRowWords, invitesSpaceWords, minSec, monitorsView, nextSunday, presenterUrl } from '../logic.js';
+import { addressWords, churchToday, clock, errorWords, formatCode, inviteKeepsLink, inviteLink, inviteMail, inviteMailParts, inviteMailTo, inviteRowWords, invitesSpaceWords, minSec, monitorsView, nextSunday, presenterUrl } from '../logic.js';
 import { drawQrCode } from '../qr.js';
 import * as R from '../shared/classroomRemote.js';
 import { sanitizeDeck } from '../shared/castSlides.js';
@@ -908,6 +908,9 @@ async function makeInvite(e) {
   const link = inviteLink(r.body.token);
   $('inv-link').value = link;
   $('inv-mail').href = inviteMail({ name: r.body.invite.name, date: r.body.invite.date, link });
+  invitePlain = inviteMailParts({ name: r.body.invite.name, date: r.body.invite.date, link });
+  invitePlain.link = link;
+  $('inv-ideas').replaceChildren(); setText($('inv-ideas-note'), '');
   setText($('inv-made-h'), `The link for ${r.body.invite.name}`);
   $('inv-made').hidden = false;
   setText(note, '');
@@ -1017,6 +1020,56 @@ function drawHouse(body) {
   houseSeen = line;
   const el = $('house-line');
   if (document.activeElement !== el) el.value = line;
+}
+
+// ── The writing helper (owner 2026-12-03; worker routes.md 10.28) ──────────
+// Ideas from Cloudflare's free AI through the sync service: a welcome line for
+// the house slide, and a friendlier invite email (used only if it keeps the
+// presenter's link exactly).
+
+/** The invite just made: its subject, body and link (memory only). @type {{ subject: string, body: string, link: string }|null} */
+let invitePlain = null;
+
+/**
+ * Ask the helper and draw the ideas as buttons. @param {string} listId @param {string} noteId
+ * @param {{ kind: string, text: string, max?: number }} q @param {(s: string) => void} use
+ * @param {(s: string) => boolean} [keep] only ideas that pass
+ */
+async function helperIdeas(listId, noteId, q, use, keep = () => true) {
+  const list = $(listId), note = $(noteId);
+  list.replaceChildren();
+  setText(note, 'Thinking…');
+  const r = await ui.request('/v1/helper/suggest', { method: 'POST', body: q });
+  if (r.status === 401) { setText(note, ''); return; }
+  if (!r.ok || !r.body) { setText(note, (r.body && r.body.error) || 'That did not work. Try again in a minute.'); return; }
+  const ideas = (Array.isArray(r.body.suggestions) ? r.body.suggestions : []).filter(keep);
+  setText(note, ideas.length ? 'Click one to use it.' : 'No idea fit this time. Try again.');
+  for (const s of ideas) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = s;
+    b.addEventListener('click', () => { use(s); list.replaceChildren(); });
+    li.append(b);
+    list.append(li);
+  }
+}
+
+function suggestHouse() {
+  const text = $('house-line').value.trim() || 'Welcome';
+  helperIdeas('house-ideas', 'house-ideas-note', { kind: 'cast-house', text }, (s) => {
+    $('house-line').value = s;
+    setText($('house-ideas-note'), 'Press Save to put it on the house slide.');
+  });
+}
+
+function suggestInvite() {
+  if (!invitePlain) return;
+  const { subject, body, link } = invitePlain;
+  helperIdeas('inv-ideas', 'inv-ideas-note', { kind: 'invite', text: body }, (s) => {
+    $('inv-mail').href = inviteMailTo(subject, s);
+    setText($('inv-ideas-note'), 'Email it now uses this wording.');
+  }, (s) => inviteKeepsLink(s, link));
 }
 
 async function saveHouse(e) {
@@ -1166,6 +1219,8 @@ async function start() {
   $('btn-kick').addEventListener('click', kick);
   $('btn-copy').addEventListener('click', copyAddress);
   $('house-form').addEventListener('submit', saveHouse);
+  $('house-suggest').addEventListener('click', suggestHouse);
+  $('inv-friendlier').addEventListener('click', suggestInvite);
   wireMonitors();
   wireClicker();
   wireInvites();

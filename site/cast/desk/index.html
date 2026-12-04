@@ -21,6 +21,12 @@
      picture with Back / Next / Black, "Coming up" with Edit and Add; everything else one click
      away in Add's tiles, Connect a phone and More. -->
 <style>
+/* The writing helper (owner 2026-12-03; worker routes.md 10.28): ideas for the house line and the invite email. */
+.assist { margin-top: 8px; display: grid; gap: 6px; justify-items: start; }
+.ideas { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; width: 100%; }
+.ideas:empty, .assist .note:empty { display: none; }
+.ideas button { width: 100%; text-align: left; white-space: normal; height: auto; padding: 8px 10px; line-height: 1.35; }
+
   :root {
     --base: #F3F3F3;
     --wash: radial-gradient(1100px 700px at 0% 0%, rgba(205, 214, 228, .42), transparent 70%), radial-gradient(1000px 640px at 100% 100%, rgba(226, 219, 210, .4), transparent 70%);
@@ -1134,6 +1140,11 @@
                 <div class="ctl"><div class="row">
                   <input type="text" id="house-line" maxlength="60" autocomplete="off" placeholder="Welcome">
                   <button class="primary" type="submit">Save</button>
+                </div>
+                <div class="assist">
+                  <button type="button" id="house-suggest">Suggest wording</button>
+                  <ul class="ideas" id="house-ideas" aria-label="Ideas: click one to use it"></ul>
+                  <p class="note" id="house-ideas-note" role="status"></p>
                 </div></div>
               </div>
             </form>
@@ -1163,6 +1174,11 @@
                   <input type="text" id="inv-link" readonly>
                   <button class="primary" type="button" id="inv-copy">Copy</button>
                   <a class="btnlike" id="inv-mail" href="mailto:">Email it</a>
+                </div>
+                <div class="assist">
+                  <button type="button" id="inv-friendlier">Suggest a friendlier email</button>
+                  <ul class="ideas" id="inv-ideas" aria-label="Email ideas: click one to use it"></ul>
+                  <p class="note" id="inv-ideas-note" role="status"></p>
                 </div></div>
               </div>
             </div>
