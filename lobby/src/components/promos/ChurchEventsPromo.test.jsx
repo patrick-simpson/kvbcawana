@@ -22,7 +22,7 @@ describe('ChurchEventsPromo', () => {
     const big = () => [...container.querySelectorAll('.church-events__slide')].map((n) => n.querySelector('.church-events__name')?.textContent);
     expect(lit()).toBe(0);
     expect(big()).toContain('Children’s Performance');
-    act(() => { vi.advanceTimersByTime(eventSlideSec(promo.events[0], '2026-12-02') * 1000); });
+    act(() => { vi.advanceTimersByTime(eventSlideSec(promo.events[0], '2026-12-02', 'spotlight') * 1000); });
     expect(lit()).toBe(1);
     expect(big()).toContain('Christmas Caroling');
   });

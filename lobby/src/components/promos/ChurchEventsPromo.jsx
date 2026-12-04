@@ -141,7 +141,7 @@ const SLIDE = {
  * @param {Array<import('../../lib/churchEvents.js').ChurchEvent>} events
  * @param {string} today
  */
-function useEventStep(events, today) {
+function useEventStep(events, today, layout = 'one') {
   const { nameUp } = useContext(LobbyLiveContext);
   const [at, setAt] = useState(0);
   // Milliseconds left on the event that is up; reset when a new one comes up.
@@ -149,14 +149,14 @@ function useEventStep(events, today) {
   useEffect(() => { left.current = -1; }, [at]);
   useEffect(() => {
     if (at >= events.length - 1 || nameUp) return undefined;
-    if (left.current < 0) left.current = eventSlideSec(events[at], today) * 1000;
+    if (left.current < 0) left.current = eventSlideSec(events[at], today, layout) * 1000;
     const start = Date.now();
     const t = window.setTimeout(() => setAt((i) => i + 1), left.current);
     return () => {
       window.clearTimeout(t);
       left.current = Math.max(0, left.current - (Date.now() - start));
     };
-  }, [at, events, today, nameUp]);
+  }, [at, events, today, nameUp, layout]);
   return Math.min(at, events.length - 1);
 }
 
@@ -213,7 +213,7 @@ const PANEL = landsAt(0.3, 0.7, { opacity: [0, 1], x: ['8%', '0%'] }, EASE_OUT);
  * @param {{ events: Array<import('../../lib/churchEvents.js').ChurchEvent>, today: string, label: string, christmas?: boolean, tex?: string }} props
  */
 export function ChurchEventsSpotlight({ events, today, label, christmas = false, tex = 'pines' }) {
-  const at = useEventStep(events, today);
+  const at = useEventStep(events, today, 'spotlight');
   const e = events[at];
   const tile = dateTile(e.date);
   return (

@@ -62,7 +62,14 @@ describe('church events (shared/churchEvents.js)', () => {
       expect(eventSlideSec(e, '2026-12-02')).toBeLessThanOrEqual(12);
     }
     expect(churchEventsHoldSec(six, '2026-12-02', 'one')).toBe(six.reduce((n, e) => n + eventSlideSec(e, '2026-12-02'), 0));
-    expect(churchEventsHoldSec(six, '2026-12-02', 'spotlight')).toBe(churchEventsHoldSec(six, '2026-12-02', 'one'));
+    // The spotlight's turns are shorter (owner 2026-12-03): 4 to 7 s each, the hold their sum.
+    for (const e of six) {
+      expect(eventSlideSec(e, '2026-12-02', 'spotlight')).toBeGreaterThanOrEqual(4);
+      expect(eventSlideSec(e, '2026-12-02', 'spotlight')).toBeLessThanOrEqual(7);
+      expect(eventSlideSec(e, '2026-12-02', 'spotlight')).toBeLessThan(eventSlideSec(e, '2026-12-02', 'one'));
+    }
+    expect(churchEventsHoldSec(six, '2026-12-02', 'spotlight')).toBe(six.reduce((n, e) => n + eventSlideSec(e, '2026-12-02', 'spotlight'), 0));
+    expect(churchEventsHoldSec(six, '2026-12-02', 'spotlight')).toBeLessThanOrEqual(36);
     expect(churchEventsLayout('list')).toBe('list');
     expect(churchEventsLayout('one')).toBe('one');
     expect(churchEventsLayout('sideways')).toBe('spotlight');

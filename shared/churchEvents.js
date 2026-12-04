@@ -223,10 +223,27 @@ export const SLIDE_MIN_SEC = 6;
 export const SLIDE_MAX_SEC = 12;
 
 /**
- * How long ONE event stays up in the slider, in whole seconds.
- * @param {ChurchEvent} e @param {string} todayStr
+ * The spotlight's turn per event is shorter (owner 2026-12-03: "each event is
+ * on the screen a little too long though, especially since they can see the
+ * whole batch on the right hand side"): the list beside it already says what
+ * and when, so the big card is a glance, not a read. 2 s plus the words at 4 a
+ * second, 4 to 7 s (about 30 s for six, from about 50).
  */
-export function eventSlideSec(e, todayStr) {
+export const SPOT_BASE_SEC = 2;
+export const SPOT_WORDS_PER_SEC = 4;
+export const SPOT_MIN_SEC = 4;
+export const SPOT_MAX_SEC = 7;
+
+/**
+ * How long ONE event stays up, in whole seconds: in the slider (one at a
+ * time) a full read; in the spotlight a shorter glance.
+ * @param {ChurchEvent} e @param {string} todayStr @param {ChurchEventsLayout} [layout]
+ */
+export function eventSlideSec(e, todayStr, layout = 'one') {
+  if (layout === 'spotlight') {
+    const spot = SPOT_BASE_SEC + wordsOf(e, todayStr) / SPOT_WORDS_PER_SEC;
+    return Math.round(Math.min(SPOT_MAX_SEC, Math.max(SPOT_MIN_SEC, spot)));
+  }
   const sec = SLIDE_BASE_SEC + wordsOf(e, todayStr) / READ_WORDS_PER_SEC;
   return Math.round(Math.min(SLIDE_MAX_SEC, Math.max(SLIDE_MIN_SEC, sec)));
 }
@@ -243,7 +260,7 @@ export function eventSlideSec(e, todayStr) {
  * @param {ChurchEventsLayout} [layout]
  */
 export function churchEventsHoldSec(events, todayStr, layout = 'list') {
-  if (layout === 'one' || layout === 'spotlight') return events.reduce((n, e) => n + eventSlideSec(e, todayStr), 0);
+  if (layout === 'one' || layout === 'spotlight') return events.reduce((n, e) => n + eventSlideSec(e, todayStr, layout), 0);
   const words = events.reduce((n, e) => n + wordsOf(e, todayStr), 0);
   const sec = READ_BASE_SEC + words / READ_WORDS_PER_SEC;
   return Math.round(Math.min(READ_MAX_SEC, Math.max(READ_MIN_SEC, sec)));
