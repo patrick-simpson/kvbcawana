@@ -85,6 +85,13 @@
   .setup { grid-column: 1 / -1; padding: 14px 18px; border-radius: 12px; background: var(--brand-cream); font-weight: 600; }
   @media (max-width: 860px) { #printer { grid-template-columns: 1fr; padding: 16px; } nav.tabs { padding: 12px 16px 0; } }
   [hidden] { display: none !important; }
+  /* The spelling and grammar check (owner 2026-12-03; worker/src/routes.md 10.28). */
+  .assist { margin: 10px 0; display: grid; gap: 8px; justify-items: start; }
+  .assist button { font-size: 14px; padding: 8px 12px; }
+  .proof { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px dashed #999; border-radius: 10px; background: #fff; }
+  .proof ul { margin: 6px 0 10px; padding-left: 20px; }
+  .assist-note { margin: 0; font-size: 14px; color: #4a4a4a; }
+  .assist-note:empty { display: none; }
 </style>
 </head>
 <body>
@@ -126,6 +133,17 @@ Upcoming Events
 Patrick Simpson
 Awana Ministry Director
 awana@kvbchurch.org | 290-0341"></textarea>
+    <div class="assist">
+      <button type="button" id="proofread">Check spelling and grammar</button>
+      <div class="proof" id="proof" hidden>
+        <p id="proof-note"></p>
+        <ul id="proof-changes"></ul>
+        <button type="button" class="hot" id="proof-use">Use the corrected text</button>
+        <button type="button" id="proof-keep">Keep mine</button>
+      </div>
+      <p class="assist-note" id="proof-status" role="status"></p>
+      <p class="assist-note">Checked by Cloudflare's free AI before you print. Text that names a child is never sent to it.</p>
+    </div>
     <details>
       <summary>How the text is laid out</summary>
       <ul>

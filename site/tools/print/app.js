@@ -56,6 +56,40 @@ function request(path, opts = {}) {
   );
 }
 
+// ── The spelling and grammar check (owner 2026-12-03; routes.md 10.28) ──────
+// Spelling, grammar and punctuation only, the text format kept, from
+// Cloudflare's free AI through the sync service. The Worker never sends text
+// that names a child, and says so; the page shows its words.
+let proofText = '';
+async function proofread() {
+  const text = $('text').value;
+  $('proof').hidden = true;
+  if (!text.trim()) { $('proof-status').textContent = 'Write the letter first.'; return; }
+  $('proofread').disabled = true;
+  $('proof-status').textContent = 'Checking… (up to half a minute for a long letter)';
+  const res = await request('/v1/helper/proofread', { method: 'POST', body: { text }, timeoutMs: 90000 });
+  $('proofread').disabled = false;
+  if (res.status === 401) { store.set(SESSION_KEY, null); showSignedOut('The passphrase changed. Sign in again.'); return; }
+  if (!res.ok) { $('proof-status').textContent = res.status === 0 ? 'Could not reach the service. Check the internet.' : (res.body?.error || 'That did not work. Try again in a minute.'); return; }
+  const changes = Array.isArray(res.body?.changes) ? res.body.changes : [];
+  if (res.body?.unchanged || !changes.length) { $('proof-status').textContent = 'No mistakes found.'; return; }
+  proofText = String(res.body.text || '');
+  $('proof-status').textContent = '';
+  $('proof-note').textContent = `${changes.length} ${changes.length === 1 ? 'fix' : 'fixes'}:`;
+  $('proof-changes').replaceChildren(...changes.map((c) => { const li = document.createElement('li'); li.textContent = c; return li; }));
+  $('proof').hidden = false;
+}
+
+function wireProofread() {
+  $('proofread').addEventListener('click', proofread);
+  $('proof-use').addEventListener('click', () => {
+    if (proofText) { $('text').value = proofText; draw(); }
+    $('proof').hidden = true;
+    $('proof-status').textContent = 'Fixed. Look it over before you print.';
+  });
+  $('proof-keep').addEventListener('click', () => { $('proof').hidden = true; $('proof-status').textContent = ''; });
+}
+
 function showSignedOut(note) {
   $('maker').hidden = true;
   $('printer').hidden = true;
@@ -356,6 +390,7 @@ async function start() {
   $('signin').addEventListener('submit', signIn);
   $('signout').addEventListener('click', signOut);
   $('print').addEventListener('click', printLetter);
+  wireProofread();
   $('text').value = store.get(DRAFT_KEY) || '';
   $('text').addEventListener('input', () => { clearTimeout(drawTimer); drawTimer = setTimeout(draw, 350); });
   addEventListener('resize', fitPreview);
