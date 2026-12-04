@@ -21,10 +21,11 @@ export function countWords(text, max) {
  *   context?: { title?: string, when?: string },
  *   onPick: (s: string) => void,
  *   countHint?: string,
+ *   showCount?: boolean,
  *   ask?: (body: any) => Promise<{ ok: boolean, body: any, message: string }>,
  * }} props
  */
-export default function WordingHelp({ kind, value, max, context = {}, onPick, countHint = '', ask = suggestHelper }) {
+export default function WordingHelp({ kind, value, max, context = {}, onPick, countHint = '', showCount = true, ask = suggestHelper }) {
   const [state, setState] = useState(/** @type {{ busy?: boolean, list?: string[], note?: string }} */ ({}));
   const c = countWords(value, max);
   const run = async () => {
@@ -37,9 +38,11 @@ export default function WordingHelp({ kind, value, max, context = {}, onPick, co
   return (
     <div className="wording">
       <div className="wording__row">
-        <span className={`wording__count${c.over ? ' is-over' : ''}`} aria-live="polite">
-          {c.over ? `Too long: ${c.text}` : c.text}{countHint ? ` ${countHint}` : ''}
-        </span>
+        {showCount && (
+          <span className={`wording__count${c.over ? ' is-over' : ''}`} aria-live="polite">
+            {c.over ? `Too long: ${c.text}` : c.text}{countHint ? ` ${countHint}` : ''}
+          </span>
+        )}
         {value.trim() && (
           <button type="button" className="ghost small" disabled={state.busy} onClick={run}>
             {state.busy ? 'Thinking…' : c.over ? 'Suggest a shorter way' : 'Suggest wording'}

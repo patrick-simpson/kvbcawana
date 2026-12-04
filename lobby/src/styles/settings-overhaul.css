@@ -226,12 +226,12 @@
 .wording__pick:hover { border-color: #344F3D; }
 .wording__len { flex: none; font-size: 0.8rem; opacity: 0.6; font-variant-numeric: tabular-nums; }
 /* The suggestions are sentences to read, not button labels: the body face, as typed. */
-.panel-card .wording button.wording__pick {
+.wording .wording__list button.wording__pick {
   font-family: var(--font-body); font-size: 0.95rem; font-weight: 500; line-height: 1.35;
   text-transform: none; letter-spacing: normal; color: inherit; box-shadow: none;
   justify-content: space-between; text-align: left;
 }
-.panel-card .wording button.wording__pick > span:first-child { flex: 1 1 auto; text-align: left; }
+.wording .wording__list button.wording__pick > span:first-child { flex: 1 1 auto; text-align: left; }
 
 /* Church events: Add, and Add from a photo of the sign; the events read from it. */
 .church-events-adds { display: flex; flex-wrap: wrap; gap: 8px; }

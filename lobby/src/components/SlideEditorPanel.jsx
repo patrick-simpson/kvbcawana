@@ -24,6 +24,7 @@ import { publishDeck } from '../lib/publishDeck.js';
 import { loadPublishToken } from '../lib/publishToken.js';
 import { publishViaSync, useSync } from '../hooks/useSync.js';
 import CornerTab from './brand/CornerTab.jsx';
+import WordingHelp from './settings/WordingHelp.jsx';
 import churchLogo from '../../../shared/brand/logos/kvbc-awana-two-line-white.svg';
 
 const THEME_OPTIONS = [
@@ -445,6 +446,8 @@ export default function SlideEditorPanel({ config, syncedDeck, onChange, onClose
                         placeholder="Awana Clubs"
                       />
                       {counter(slide.eyebrow.length, MAX_EYEBROW)}
+                      {/* Owner 2026-12-03: suggestions from the writing helper (routes.md 10.28). */}
+                      <WordingHelp kind="slide-eyebrow" value={slide.eyebrow} max={MAX_EYEBROW} showCount={false} onPick={(s) => patch(slide.id, { eyebrow: s })} />
                     </div>
                     <div className="field">
                       <label htmlFor={`text-${slide.id}`}>Slide text</label>
@@ -457,6 +460,7 @@ export default function SlideEditorPanel({ config, syncedDeck, onChange, onClose
                         placeholder={'Welcome to\nAwana!'}
                       />
                       {counter(slide.text.length, MAX_TEXT)}
+                      <WordingHelp kind="slide-text" value={slide.text} max={MAX_TEXT} showCount={false} context={slide.eyebrow ? { title: slide.eyebrow } : {}} onPick={(s) => patch(slide.id, { text: s })} />
                     </div>
                     <div className="slide-card-row">
                       <div className="field">
