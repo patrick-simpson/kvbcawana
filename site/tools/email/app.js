@@ -410,6 +410,70 @@ function insertPicture(f) {
   $('text').value = domToText(rich);
 }
 
+// ── The writing helper (owner 2026-12-03; worker/src/routes.md 10.28) ─────────
+// Subject ideas from the message, and a spelling and grammar check, from
+// Cloudflare's free AI through the sync service. The Worker refuses a message
+// that names a child (it never reaches the AI) and says so; the page shows it.
+
+async function suggestSubjects() {
+  const text = $('text').value.trim();
+  const list = $('subject-list');
+  list.replaceChildren();
+  if (!text) { $('subject-note').textContent = 'Write the message first; the ideas come from it.'; return; }
+  $('subject-ideas').disabled = true;
+  $('subject-note').textContent = 'Thinking…';
+  const res = await request('/v1/mail/helper/subjects', { method: 'POST', body: { text } });
+  $('subject-ideas').disabled = false;
+  if (!res.ok) { $('subject-note').textContent = helperWords(res); return; }
+  const ideas = Array.isArray(res.body?.suggestions) ? res.body.suggestions : [];
+  $('subject-note').textContent = ideas.length ? 'Tap one to use it.' : 'No ideas this time. Try again.';
+  for (const s of ideas) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = s;
+    b.addEventListener('click', () => { $('subject').value = s; list.replaceChildren(); $('subject-note').textContent = ''; changed(); draw(); });
+    li.appendChild(b);
+    list.appendChild(li);
+  }
+}
+
+let proofText = '';
+async function proofread() {
+  const text = $('text').value;
+  $('proof').hidden = true;
+  if (!text.trim()) { $('proof-status').textContent = 'Write the message first.'; return; }
+  $('proofread').disabled = true;
+  $('proof-status').textContent = 'Checking… (up to half a minute for a long message)';
+  const res = await request('/v1/mail/helper/proofread', { method: 'POST', body: { text }, timeoutMs: 90000 });
+  $('proofread').disabled = false;
+  if (!res.ok) { $('proof-status').textContent = helperWords(res); return; }
+  if (res.body?.unchanged || !Array.isArray(res.body?.changes) || !res.body.changes.length) { $('proof-status').textContent = 'No mistakes found.'; return; }
+  proofText = String(res.body.text || '');
+  $('proof-status').textContent = '';
+  $('proof-note').textContent = `${res.body.changes.length} ${res.body.changes.length === 1 ? 'fix' : 'fixes'}:`;
+  $('proof-changes').replaceChildren(...res.body.changes.map((c) => { const li = document.createElement('li'); li.textContent = c; return li; }));
+  $('proof').hidden = false;
+}
+
+/** A refusal from the helper, in plain words. @param {{ status: number, body: any }} res */
+function helperWords(res) {
+  if (res.status === 0) return 'Could not reach the service. Check the internet.';
+  if (res.status === 401) return 'Signed out: sign in again.';
+  return (res.body && typeof res.body.error === 'string') ? res.body.error : 'That did not work. Try again in a minute.';
+}
+
+function wireHelper() {
+  $('subject-ideas').addEventListener('click', suggestSubjects);
+  $('proofread').addEventListener('click', proofread);
+  $('proof-use').addEventListener('click', () => {
+    if (proofText) { setText(proofText); changed(); draw(); }
+    $('proof').hidden = true;
+    $('proof-status').textContent = 'Fixed. Look it over before you send.';
+  });
+  $('proof-keep').addEventListener('click', () => { $('proof').hidden = true; $('proof-status').textContent = ''; });
+}
+
 function wireRich() {
   const rich = $('rich');
   try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch { /* an old browser keeps its own */ }
@@ -856,6 +920,7 @@ async function start() {
   $('look').addEventListener('change', () => { lookWant = $('look').value; changed(); draw(); });
   $('subject').addEventListener('input', () => { changed(); clearTimeout(drawTimer); drawTimer = setTimeout(draw, 250); });
   wireRich();
+  wireHelper();
   $('starter-use').addEventListener('click', () => useStarter($('starter-use')));
   $('starter-save').addEventListener('click', saveStarter);
   twoTaps($('starter-remove'), 'Tap again to remove', removeStarter);

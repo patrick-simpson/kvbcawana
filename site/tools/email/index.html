@@ -110,6 +110,15 @@
     .send { position: sticky; bottom: 0; z-index: 2; margin: 12px -16px 0; padding: 10px 16px 12px; background: #fff; border-top: 1px solid var(--line); }
     .send button { flex: 1; }
   }
+  /* The writing helper (owner 2026-12-03; worker/src/routes.md 10.28): subject ideas and the
+     spelling and grammar check, from Cloudflare's free AI through the sync service. */
+  .assist { margin-top: 8px; display: grid; gap: 6px; justify-items: start; }
+  .ideas { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; width: 100%; }
+  .ideas:empty { display: none; }
+  .ideas button { width: 100%; text-align: left; text-transform: none; letter-spacing: normal; font: 500 15px/1.35 var(--brand-font-body); box-shadow: none; border: 1px solid #bbb; }
+  .proof { width: 100%; padding: 10px 12px; border: 1px dashed #999; border-radius: 10px; }
+  .proof ul { margin: 6px 0 10px; padding-left: 20px; }
+  .fine:empty { display: none; }
 </style>
 </head>
 <body>
@@ -175,6 +184,11 @@
       <div class="field">
         <label for="subject">Subject</label>
         <input id="subject" type="text" maxlength="150" autocomplete="off">
+        <div class="assist">
+          <button type="button" class="quiet" id="subject-ideas">Suggest a subject</button>
+          <ul class="ideas" id="subject-list" aria-label="Subject ideas: tap one to use it"></ul>
+          <p class="fine" id="subject-note" role="status"></p>
+        </div>
       </div>
       <div class="field">
         <span class="label" id="text-label">Message</span>
@@ -186,6 +200,17 @@
         </div>
         <div id="rich" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="text-label" spellcheck="true" data-empty="Write your message here."></div>
         <textarea id="text" hidden></textarea>
+        <div class="assist">
+          <button type="button" class="quiet" id="proofread">Check spelling and grammar</button>
+          <div class="proof" id="proof" hidden>
+            <p id="proof-note"></p>
+            <ul id="proof-changes"></ul>
+            <button type="button" id="proof-use">Use the corrected version</button>
+            <button type="button" class="quiet" id="proof-keep">Keep mine</button>
+          </div>
+          <p class="fine" id="proof-status" role="status"></p>
+          <p class="fine">The suggestion and the check use Cloudflare's free AI. A message that names a child is never sent to it.</p>
+        </div>
       </div>
       <div class="tools">
         <button type="button" id="add-picture">Add a picture</button>
