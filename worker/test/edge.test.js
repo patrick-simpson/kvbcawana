@@ -7,6 +7,7 @@ import { BODY_MAX } from '../src/sync.js';
 import { CAST_NOTES_MAX_BYTES, CLASSROOM_CLIP_PART_BYTES, CLASSROOM_FILE_MAX_BYTES } from '../../shared/classroomRemote.js';
 import { PLAN_BODY_MAX } from '../src/castplan.js';
 import { IMPORT_BODY_MAX, ROWS_BODY_MAX } from '../src/history.js';
+import { PHOTO_BYTES_MAX } from '../src/wording.js';
 import { SLIDES_BODY_MAX } from '../src/slides.js';
 import { SLIDES_DECK_MAX_BYTES } from '../../shared/castSlides.js';
 
@@ -71,7 +72,12 @@ describe('the edge body caps', () => {
     expect(bodyCapFor('POST', '/v1/cast/desk/slides/assets/aabcdefghij12/done')).toBe(BODY_MAX);
     expect(bodyCapFor('PUT', '/v1/cast/desk/slides/assets')).toBe(BODY_MAX);
     expect(bodyCapFor('DELETE', '/v1/cast/desk/slides/dabcdefghij12')).toBe(BODY_MAX);
-    expect(BODY_CAPS.length).toBe(9);
+    // A photo of the church's events sign (wording.js, owner 2026-12-03): the image as base64 in
+    // JSON, under the photo's own byte cap; the other helper routes stay at BODY_MAX.
+    expect(bodyCapFor('POST', '/v1/church-events/from-photo')).toBeGreaterThan(PHOTO_BYTES_MAX * 4 / 3);
+    expect(bodyCapFor('POST', '/v1/church-events/suggest')).toBe(BODY_MAX);
+    expect(bodyCapFor('POST', '/v1/helper/proofread')).toBe(BODY_MAX);
+    expect(BODY_CAPS.length).toBe(10);
   });
 
   it('lets a video clip part (960 KiB) through to the object', async () => {

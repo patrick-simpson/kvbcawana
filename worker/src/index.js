@@ -54,6 +54,8 @@ export const BODY_CAPS = [
   { method: 'PUT', path: /^\/v1\/cast\/(screen\/)?convert\/[^/]+\/notes$/, max: CAST_NOTES_MAX_BYTES },
   // Cast's plan (KVBC Awana 12): the whole plan in one edit (castplan.js PLAN_BODY_MAX).
   { method: 'PUT', path: /^\/v1\/cast\/(desk\/)?plan$/, max: PLAN_BODY_MAX },
+  // A photo of the church's events sign (wording.js PHOTO_BYTES_MAX, base64 in JSON).
+  { method: 'POST', path: /^\/v1\/church-events\/from-photo$/, max: 1300 * 1024 },
   { method: 'POST', path: /^\/v1\/history\/rows$/, max: ROWS_BODY_MAX },
   { method: 'POST', path: /^\/v1\/history\/import$/, max: IMPORT_BODY_MAX },
   { method: 'POST', path: /^\/v1\/cast\/desk\/slides$/, max: SLIDES_BODY_MAX },

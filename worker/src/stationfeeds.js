@@ -408,6 +408,10 @@ export class StationFeeds {
     if (this.photos) {
       try { await this.photos.takeRoster(res.roster, now); } catch (err) { console.error('[photos] taking the list failed', err); }
     }
+    // The writing helper's children's-name screen (wording.js): fingerprints only, from this same read.
+    if (this.wording) {
+      try { await this.wording.names.takeRoster(res.roster); } catch (err) { console.error('[wording] the name screen failed', err); }
+    }
     const { csv, columns } = trimRosterCsv(res.roster);
     r.reads += 1;
     r.rows = rows;

@@ -2430,17 +2430,27 @@ tonight" switch.
 "Only here tonight" is the page's: it reads `GET /v1/desk/roster` (the check-in page's roster) and keeps the
 children `checkedIn` and not `checkedOut`; a `testDay` answer = no club tonight.
 
-### 10.28 Wording suggestions for Church events (BUILT, owner 2026-12-02)
+### 10.28 The writing helper: Cloudflare's free AI (BUILT, owner 2026-12-02/03)
 
-`worker/src/wording.js`. The Church events card's "Suggest wording" / "Suggest a shorter way" (owner:
-"use AI to suggest alternative ways to word it to fit within the character limit ... also suggest ways to
-reword it to be better in general"; picked Cloudflare's free AI so everything stays free). Cloudflare
-Workers AI through the Worker's own `AI` binding (`wrangler.toml [ai]`, no key or secret), model
-`WORDING_MODEL` (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`), on the account's free daily allowance.
+`worker/src/wording.js`. Owner: "use AI to suggest alternative ways to word it to fit within the character
+limit ... also suggest ways to reword it to be better", then "build all of them" (seven places). Picked
+Cloudflare's free AI so everything stays free: Workers AI through the Worker's own `AI` binding
+(`wrangler.toml [ai]`, no key), `WORDING_MODEL` Llama 3.3 70B for text, `VISION_MODEL` Llama 3.2 11B Vision
+for a photo (its license "agree" is sent once by itself). ONE daily budget for all of it,
+`HELPER_NEURONS_PER_DAY` 7,000 of the free 10,000 neurons (storage `wording:day`), each call charged its
+estimate BEFORE it runs; past it, 429 `daily-limit`.
 
 | Route | Auth | Body | Answer |
 |---|---|---|---|
-| `POST /v1/church-events/suggest` | session | `{field: 'title' \| 'blurb' \| 'where', text (<= 400), context?: {title?, when?}}` | `{suggestions: string[] (0-3), fit, max, left}`; `fit` = the text was over the field's limit (`CHURCH_EVENTS_LIMITS`), so the model was asked for shorter ways, else for better ones; every suggestion is cleaned to one line and one over the limit is DROPPED (never cut), the original never returned. 400 `bad-field` / `no-text`; 429 `daily-limit` past `WORDING_PER_DAY` (60) calls a day church-wide (storage `wording:day`, counted before the call); 503 `not-configured` (no binding); 502 `ai-failed` |
+| `POST /v1/church-events/suggest`, `POST /v1/helper/suggest` | session | `{kind \| field, text, max?, context?: {title?, when?}}`; kinds `event-title`/`event-blurb`/`event-where` (the card's old `field` names map to them), `notice`, `slide-eyebrow`, `slide-text`, `cast-house`, `cast-words` (its `max` from the page, 10-400), `invite` | `{suggestions: string[] (0-3), fit, max, left}`: shorter ways when the text is over its limit, better ones otherwise; one line each, one over the limit DROPPED (never cut), the original never returned |
+| `POST /v1/church-events/from-photo` | session | `{image: "data:image/jpeg;base64,..."}` (<= 900 KiB of image, own edge cap) | `{events: [{date (YYYY-MM-DD today or later, else ""), time, title, where, blurb}], left}`: the events on a photo of the church's sign, NOT cut to the limits (the card shows what is too long) |
+| `POST /v1/helper/proofread` | session | `{text}` (<= 8,000) | `{text, changes: string[], unchanged, left}`: spelling, grammar and punctuation only, the writer's words, line breaks and the text format's markers kept; a "correction" that lost or added more than 15% is refused (the original back, no changes). The Print tool's |
+| `POST /v1/mail/helper/subjects`, `POST /v1/mail/helper/proofread` | a club email sender (`X-Mail-Token` or the owner's pair, as 10.19) | `{text}` | subjects: `{suggestions (<= 80 each), left}`; proofread: as above |
 
-The prompt keeps every fact as given (dates, times, prices, places, names) and adds none; the text sent is a
-public event notice typed by a leader, never anything about a child.
+PRIVACY: nothing from the roster is ever sent; the texts are what a leader typed. The email and newsletter
+routes (subjects, both proofreads) are SCREENED first (`NameScreen`): each roster read leaves only salted
+SHA-256 fingerprints of the active children's first and full names, sealed under the state key
+(`wording:names`); a capitalised word or a pair of words matching one is never sent: 422 `names-a-child`
+("take the name out, or use initials"); before any roster read 409 `names-unknown`. Common words that are
+also names ("Grace") refuse too: it fails toward the child. Other errors: 400 `bad-field` / `no-text` /
+`too-long` / `bad-image`, 503 `not-configured`, 502 `ai-failed`.

@@ -1,20 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { Wording, WORDING_PER_DAY, pickSuggestions, wordingMessages } from '../src/wording.js';
+import {
+  HELPER_NEURONS_PER_DAY, NameScreen, VISION_MODEL, Wording, imageBytes, pickPhotoEvents, pickProof, pickSuggestions,
+  proofMessages, wordingMessages,
+} from '../src/wording.js';
 
 function memory() {
   const m = new Map();
   return { m, get: async (k) => m.get(k), put: async (k, v) => { m.set(k, v); }, delete: async (k) => m.delete(k) };
 }
 const NOON = Date.parse('2026-12-03T17:00:00Z');
+const ROSTER = {
+  header: ['Clubber ID', 'Inactive', 'First Name', 'Last Name', 'Club'],
+  rows: [['1', '', 'Liam', 'Stone', 'Trek'], ['2', '', 'Grace', 'Adams', 'Sparks'], ['3', 'Yes', 'Oldie', 'Gone', 'Trek']],
+};
 
-describe('wording suggestions', () => {
-  it('asks for shorter wording when the text is over its limit, better wording otherwise, keeping the facts', () => {
-    const fit = wordingMessages({ field: 'blurb', text: 'x'.repeat(150), max: 120, fit: true, context: { title: 'Christmas Concert' } });
+describe('short texts', () => {
+  it('asks for shorter wording over the limit, better wording otherwise, keeping the facts', () => {
+    const fit = wordingMessages({ words: 'x', text: 'y'.repeat(150), max: 120, fit: true, context: { title: 'Christmas Concert' } });
     expect(fit[1].content).toMatch(/over the 120-character limit/);
     expect(fit[1].content).toMatch(/The event: Christmas Concert/);
     expect(fit[0].content).toMatch(/Never add a fact/);
-    const better = wordingMessages({ field: 'title', text: 'Concert', max: 50, fit: false, context: {} });
-    expect(better[1].content).toMatch(/better ways/);
+    expect(wordingMessages({ words: 'x', text: 'Concert', max: 50, fit: false, context: {} })[1].content).toMatch(/better ways/);
   });
 
   it('keeps only clean suggestions that fit, never the original, at most three', () => {
@@ -24,27 +30,112 @@ describe('wording suggestions', () => {
     expect(pickSuggestions({ suggestions: ['Parsed already'] }, { max: 50, text: 'x' })).toEqual(['Parsed already']);
   });
 
-  it('calls Cloudflare AI once, returns what fits, and stops at the daily cap', async () => {
-    const calls = [];
-    const env = { AI: { run: async (model, input) => { calls.push({ model, input }); return { response: { suggestions: ['Short and sweet', 'y'.repeat(300)] } }; } } };
+  it('serves every kind, the old event fields too, and a page-given limit for Cast words', async () => {
+    const seen = [];
+    const env = { AI: { run: async (model, input) => { seen.push(input); return { response: { suggestions: ['Short and sweet', 'y'.repeat(300)] } }; } } };
     const w = new Wording({ storage: memory(), env, now: () => NOON });
-    const r = await w.suggest({ field: 'blurb', text: 'x'.repeat(130), context: { title: 'Christmas Eve' } });
-    expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ suggestions: ['Short and sweet'], fit: true, max: 120, left: WORDING_PER_DAY - 1 });
-    expect(calls).toHaveLength(1);
-    expect(calls[0].model).toMatch(/^@cf\//);
-    for (let i = 1; i < WORDING_PER_DAY; i += 1) await w.suggest({ field: 'title', text: 'Concert' });
-    expect((await w.suggest({ field: 'title', text: 'Concert' })).body.reason).toBe('daily-limit');
-    const tomorrow = new Wording({ storage: memory(), env, now: () => NOON + 86400000 });
-    expect((await tomorrow.suggest({ field: 'title', text: 'Concert' })).status).toBe(200);
+    const a = await w.suggest({ field: 'blurb', text: 'x'.repeat(130) });
+    expect(a.body).toMatchObject({ suggestions: ['Short and sweet'], fit: true, max: 120 });
+    expect((await w.suggest({ kind: 'notice', text: 'Pickup at the gym doors tonight' })).body.max).toBe(200);
+    expect((await w.suggest({ kind: 'cast-words', text: 'x'.repeat(90), max: 60 })).body).toMatchObject({ max: 60, fit: true });
+    expect((await w.suggest({ kind: 'nope', text: 'x' })).body.reason).toBe('bad-field');
   });
 
-  it('says plainly when it is not set up, the field is wrong, or the model fails', async () => {
+  it('stops at the day\'s budget, and a new day starts over', async () => {
+    const env = { AI: { run: async () => ({ response: { suggestions: ['ok'] } }) } };
+    const w = new Wording({ storage: memory(), env, now: () => NOON });
+    let n = 0;
+    while ((await w.suggest({ kind: 'notice', text: 'Pickup at the gym doors tonight' })).status === 200) { n += 1; if (n > 1000) break; }
+    expect(n).toBeGreaterThan(40);
+    expect(n).toBeLessThan(1000);
+    expect((await w.suggest({ kind: 'notice', text: 'x' })).body.reason).toBe('daily-limit');
+    const tomorrow = new Wording({ storage: memory(), env, now: () => NOON + 86400000 });
+    expect((await tomorrow.suggest({ kind: 'notice', text: 'x' })).status).toBe(200);
+    expect(HELPER_NEURONS_PER_DAY).toBeLessThan(10000);
+  });
+
+  it('says plainly when it is not set up or the model fails', async () => {
     expect((await new Wording({ storage: memory(), env: {}, now: () => NOON }).suggest({ field: 'title', text: 'x' })).body.reason).toBe('not-configured');
     const ok = new Wording({ storage: memory(), env: { AI: { run: async () => ({}) } }, now: () => NOON });
-    expect((await ok.suggest({ field: 'notes', text: 'x' })).body.reason).toBe('bad-field');
     expect((await ok.suggest({ field: 'title', text: '  ' })).body.reason).toBe('no-text');
     const broken = new Wording({ storage: memory(), env: { AI: { run: async () => { throw new Error('down'); } } }, now: () => NOON });
     expect((await broken.suggest({ field: 'title', text: 'x' })).body.reason).toBe('ai-failed');
+  });
+});
+
+describe('the children\'s-name screen', () => {
+  it('keeps only fingerprints, sealed, and spots a first name or a full name', async () => {
+    const storage = memory();
+    const s = new NameScreen({ storage, secret: () => 'pw' });
+    await s.takeRoster(ROSTER);
+    expect(JSON.stringify(storage.m.get('wording:names'))).not.toMatch(/Liam|Stone|Grace/);
+    expect(await s.mentions('Thanks to Liam for helping.')).toBe(true);
+    expect(await s.mentions('Well done, liam stone!')).toBe(true);
+    expect(await s.mentions('By God’s grace we meet again.')).toBe(false);
+    expect(await s.mentions('Grace before the meal.')).toBe(true);
+    expect(await s.mentions('Oldie came back.')).toBe(false);
+    const again = new NameScreen({ storage, secret: () => 'pw' });
+    expect(await again.ready()).toBe(true);
+    expect(await again.mentions('Liam')).toBe(true);
+  });
+
+  it('never sends an email or newsletter that names a child, nor before the roster is read', async () => {
+    let calls = 0;
+    const env = { AI: { run: async () => { calls += 1; return { response: { text: 'Hello everyone.', changes: [] } }; } } };
+    const w = new Wording({ storage: memory(), env, now: () => NOON, secret: () => 'pw' });
+    expect((await w.proofread({ text: 'Hello everyone.' }, 'email')).body.reason).toBe('names-unknown');
+    await w.names.takeRoster(ROSTER);
+    expect((await w.proofread({ text: 'Liam finished his book!' }, 'email')).body.reason).toBe('names-a-child');
+    expect((await w.subjects({ text: 'Congrats Liam Stone' })).body.reason).toBe('names-a-child');
+    expect(calls).toBe(0);
+    expect((await w.proofread({ text: 'Hello everyone.' }, 'letter')).status).toBe(200);
+    expect(calls).toBe(1);
+  });
+});
+
+describe('proofreading', () => {
+  it('asks for spelling and grammar only, markers kept', () => {
+    const m = proofMessages({ text: '# Hi\n- one', what: 'an email' });
+    expect(m[0].content).toMatch(/Fix spelling, grammar and punctuation ONLY/);
+    expect(m[0].content).toMatch(/\[picture: name\]/);
+  });
+
+  it('takes a correction, but never one that lost or added much', () => {
+    const original = 'Please recieve your childs book at the door.';
+    expect(pickProof({ text: 'Please receive your child’s book at the door.', changes: ['recieve -> receive'] }, original))
+      .toEqual({ text: 'Please receive your child’s book at the door.', changes: ['recieve -> receive'] });
+    expect(pickProof({ text: 'Hi.', changes: ['rewrote'] }, original)).toEqual({ text: original, changes: [] });
+    expect(pickProof('not json at all', original)).toEqual({ text: original, changes: [] });
+  });
+});
+
+describe('a photo of the sign', () => {
+  it('reads the events, real dates only (today or later), nothing cut', () => {
+    const answer = JSON.stringify({ events: [
+      { date: '2026-12-20', time: '11 AM', title: 'Christmas Concert', where: '', blurb: 'Join us Sunday morning for a concert by The Hyssongs.' },
+      { date: '2026-02-30', title: 'Bad date' },
+      { date: '2025-12-06', title: 'Last year' },
+      { title: '' },
+    ] });
+    const events = pickPhotoEvents(answer, '2026-12-03');
+    expect(events.map((e) => [e.title, e.date])).toEqual([['Christmas Concert', '2026-12-20'], ['Bad date', ''], ['Last year', '']]);
+  });
+
+  it('takes a JPEG data URL only, within the size', () => {
+    expect(imageBytes('data:image/jpeg;base64,AAEC')).toEqual(new Uint8Array([0, 1, 2]));
+    expect(imageBytes('data:text/html;base64,AAEC')).toBeNull();
+    expect(imageBytes('nonsense')).toBeNull();
+  });
+
+  it('sends the license "agree" once, then the photo as bytes to the vision model', async () => {
+    const calls = [];
+    const env = { AI: { run: async (model, input) => { calls.push({ model, input }); return input.prompt === 'agree' ? { response: 'ok' } : { response: '{"events":[{"date":"2026-12-24","time":"6 PM","title":"Christmas Eve","where":"","blurb":"Our service."}]}' }; } } };
+    const w = new Wording({ storage: memory(), env, now: () => NOON });
+    const r = await w.fromPhoto({ image: 'data:image/jpeg;base64,AAEC' });
+    expect(r.body.events).toEqual([{ date: '2026-12-24', time: '6 PM', title: 'Christmas Eve', where: '', blurb: 'Our service.' }]);
+    expect(calls.map((c) => [c.model, c.input.prompt === 'agree'])).toEqual([[VISION_MODEL, true], [VISION_MODEL, false]]);
+    expect(calls[1].input.image).toEqual([0, 1, 2]);
+    await w.fromPhoto({ image: 'data:image/jpeg;base64,AAEC' });
+    expect(calls.filter((c) => c.input.prompt === 'agree')).toHaveLength(1);
   });
 });

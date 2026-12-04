@@ -1,32 +1,77 @@
 // @ts-check
-// Wording suggestions for the Church events card (owner 2026-12-02: "use AI to
-// suggest alternative ways to word it to fit within the character limit ...
-// also suggest ways to reword it to be better in general"; picked Cloudflare's
-// free AI so everything stays free). routes.md 10.28.
+// The writing helper (owner 2026-12-02/03): Cloudflare's FREE AI (picked so
+// everything stays free) behind every "Suggest wording" in the project.
+// routes.md 10.28.
+//
+//   short texts   shorter ways when a text is over its limit, better ways
+//                 otherwise: Church events (title, line, where), the Tonight
+//                 notice, typed lobby slides, Cast's house line and slide words,
+//                 the Invite a presenter email.
+//   subjects      subject lines for a club email, from its words.
+//   proofreading  spelling, grammar and punctuation only, the writer's words
+//                 and formatting kept: the club email page, the Print tool.
+//   a photo       the church's events sign read into events (a vision model).
 //
 // Cloudflare Workers AI through the Worker's own `AI` binding (wrangler.toml
 // [ai]): no key, no secret, the account's free daily allowance (10,000
-// neurons). One request = one model call of a few hundred tokens; a daily cap
-// (`WORDING_PER_DAY`, storage `wording:day`) keeps it well inside the free
-// allowance whoever presses the button. The text sent is what a leader typed
-// into a public event notice: no names of children, nothing private.
+// neurons). ONE budget for all of it (`HELPER_NEURONS_PER_DAY`, storage
+// `wording:day`), each call charged its estimated neurons BEFORE it runs, so
+// whoever presses what, the day stays well inside the free allowance.
 //
-// Every suggestion comes back cleaned (one line, the field's limit) and an
-// over-long one is DROPPED, never cut: the point is wording that fits.
+// PRIVACY. Nothing from the roster is ever sent. The texts are what a leader
+// typed: public notices, slides, emails to parents, the newsletter. An email or
+// newsletter could name a child, so those two are SCREENED first (`NameScreen`):
+// each roster read (stationfeeds.js, the one the print stations already get)
+// leaves only salted SHA-256 fingerprints of the active children's first names
+// and full names, sealed under the state key (`wording:names`); a text with a
+// capitalised word or a pair of words whose fingerprint matches is never sent
+// ("names-a-child"). Common words that are also names ("Grace", "Joy") make it
+// refuse too: it fails toward the child's privacy.
+//
+// Every suggestion comes back cleaned (one line, the limit) and an over-long one
+// is DROPPED, never cut: the point is wording that fits.
 
 import { Doc } from './doc.js';
 import { fail, json } from './http.js';
-import { localTime } from './watcher.js';
-import { CHURCH_EVENTS_LIMITS } from '../../shared/churchEvents.js';
+import { localTime, openState, sealState } from './watcher.js';
+import { CHURCH_EVENTS_LIMITS, isDateKey } from '../../shared/churchEvents.js';
 
-/** The model: Meta's Llama 3.3 70B on Cloudflare (the fast build), free within the daily allowance. */
+/** Text: Meta's Llama 3.3 70B on Cloudflare (the fast build). */
 export const WORDING_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
-/** Model calls a day, for the whole church (about 75 neurons each: under half the free allowance). */
-export const WORDING_PER_DAY = 60;
-/** The longest text a request may send. */
+/** Photos: Meta's Llama 3.2 11B Vision (needs a one-time "agree", sent by itself). */
+export const VISION_MODEL = '@cf/meta/llama-3.2-11b-vision-instruct';
+/** The whole project's daily budget, in Cloudflare's neurons (the free allowance is 10,000). */
+export const HELPER_NEURONS_PER_DAY = 7000;
+/** Neurons per million tokens (Cloudflare's published prices at 0.011 USD per 1,000 neurons). */
+const RATES = {
+  [WORDING_MODEL]: { in: 26668, out: 204805 },
+  [VISION_MODEL]: { in: 4410, out: 61454 },
+};
+/** A photo's image, counted as tokens (generous). */
+const IMAGE_TOKENS = 2000;
+/** The longest text each kind of request may send. */
 export const WORDING_TEXT_MAX = 400;
-export const WORDING_FIELDS = Object.freeze(['title', 'blurb', 'where']);
-const FIELD_WORDS = { title: 'the name of the event', blurb: 'one or two short sentences about the event', where: 'where the event is' };
+export const PROOF_TEXT_MAX = 8000;
+/** The largest photo (bytes, after the page has shrunk it). */
+export const PHOTO_BYTES_MAX = 900 * 1024;
+
+/**
+ * What each kind of text is, its limit, and what to ask for. `max: null` = the
+ * page says (Cast's words: the box's own size), at most WORDING_TEXT_MAX.
+ */
+export const KINDS = Object.freeze({
+  'event-title': { max: CHURCH_EVENTS_LIMITS.title, words: 'the name of a church event on the lobby TV' },
+  'event-blurb': { max: CHURCH_EVENTS_LIMITS.blurb, words: 'one or two short sentences about a church event on the lobby TV' },
+  'event-where': { max: CHURCH_EVENTS_LIMITS.where, words: 'where a church event is' },
+  notice: { max: 200, words: 'a short notice shown on every screen in the church tonight (pickup changes, closures, reminders)' },
+  'slide-eyebrow': { max: 60, words: 'the small line above a lobby TV slide' },
+  'slide-text': { max: 500, words: 'the words of a lobby TV slide for children and parents at Awana' },
+  'cast-house': { max: 60, words: 'one short welcome line under the church logo on the TV' },
+  'cast-words': { max: null, words: 'the words in a text box on a presentation slide' },
+  invite: { max: 1000, words: 'an email inviting a guest presenter to show their slides at church on Sunday' },
+});
+/** The old field names of the Church events card. */
+const EVENT_FIELDS = { title: 'event-title', blurb: 'event-blurb', where: 'event-where' };
 
 /** One line, no markup, trimmed. @param {unknown} v @param {number} max */
 function line(v, max) {
@@ -35,22 +80,39 @@ function line(v, max) {
   return v.replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
+/** Many lines, no markup characters, trimmed. @param {unknown} v @param {number} max */
+function lines(v, max) {
+  if (typeof v !== 'string') return '';
+  // eslint-disable-next-line no-control-regex
+  return v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').trim().slice(0, max);
+}
+
+/** Tokens in a text, roughly (4 characters each, generous). @param {string} s */
+const tokensOf = (s) => Math.ceil(String(s || '').length / 3.5);
+
+/** The neurons a call may cost. @param {string} model @param {number} inTokens @param {number} outTokens */
+export function neuronsFor(model, inTokens, outTokens) {
+  const r = RATES[model] || RATES[WORDING_MODEL];
+  return Math.ceil((inTokens * r.in + outTokens * r.out) / 1e6);
+}
+
+const STYLE = 'Write in plain, warm, friendly English for families at a Baptist church. No emoji, no hashtags, at most one exclamation mark. Keep every fact exactly as given: dates, times, prices, places and names. Never add a fact that was not given.';
+
 /**
- * The prompt. `fit` = the text is over its limit; otherwise better wording.
- * @param {{ field: string, text: string, max: number, fit: boolean, context: { title?: string, when?: string } }} q
+ * The prompt for a short text. `fit` = it is over its limit.
+ * @param {{ words: string, text: string, max: number, fit: boolean, context: { title?: string, when?: string } }} q
  */
-export function wordingMessages({ field, text, max, fit, context }) {
+export function wordingMessages({ words, text, max, fit, context }) {
   const system = [
-    'You help a church write short notices for the lobby TV, which lists upcoming church events.',
-    'Write in plain, warm, friendly English for families. No emoji, no hashtags, at most one exclamation mark.',
-    'Keep every fact exactly as given: dates, times, prices, places and names. Never add a fact that was not given.',
+    'You help a church write short texts for its screens, slides and emails.',
+    STYLE,
     `Each suggestion must be ${max} characters or fewer, counting spaces. Count carefully.`,
     'Reply with JSON only, in this shape: {"suggestions": ["...", "...", "..."]} with exactly three different suggestions.',
   ].join(' ');
-  const about = [context.title && field !== 'title' ? `The event: ${context.title}.` : '', context.when ? `When: ${context.when}.` : ''].filter(Boolean).join(' ');
+  const about = [context.title ? `The event: ${context.title}.` : '', context.when ? `When: ${context.when}.` : ''].filter(Boolean).join(' ');
   const ask = fit
-    ? `This is ${FIELD_WORDS[field]}. It is ${text.length} characters, over the ${max}-character limit. Give three shorter ways to say it.`
-    : `This is ${FIELD_WORDS[field]}. Give three better ways to say it: clearer, warmer or more inviting.`;
+    ? `This is ${words}. It is ${text.length} characters, over the ${max}-character limit. Give three shorter ways to say it.`
+    : `This is ${words}. Give three better ways to say it: clearer, warmer or more inviting.`;
   return [
     { role: 'system', content: system },
     { role: 'user', content: `${ask}${about ? ` ${about}` : ''}\n\nText: ${text}` },
@@ -58,9 +120,9 @@ export function wordingMessages({ field, text, max, fit, context }) {
 }
 
 /**
- * The suggestions in a model's answer: the JSON's list (or quoted lines if
- * the model wrote no JSON), cleaned, deduplicated, the original left out, and
- * any over the limit dropped.
+ * The suggestions in a model's answer: the JSON's list (or the numbered or
+ * bulleted lines if there is no JSON), cleaned, deduplicated, the original left
+ * out, and any over the limit dropped.
  * @param {unknown} answer the model's text, or an already-parsed object
  * @param {{ max: number, text: string }} q
  * @returns {string[]}
@@ -68,18 +130,14 @@ export function wordingMessages({ field, text, max, fit, context }) {
 export function pickSuggestions(answer, { max, text }) {
   /** @type {unknown[]} */
   let list = [];
-  let obj = answer;
-  if (typeof answer === 'string') {
-    const m = /\{[\s\S]*\}/.exec(answer);
-    try { obj = m ? JSON.parse(m[0]) : null; } catch { obj = null; }
-    // No JSON: only the numbered or bulleted lines, never the model's own chatter.
-    if (!obj) {
-      list = answer.split('\n')
-        .filter((s) => /^\s*(?:\d+[.)]|[-*•])\s+/.test(s))
-        .map((s) => s.replace(/^\s*(?:\d+[.)]|[-*•])\s+/, '').trim().replace(/^["“]|["”]$/g, ''));
-    }
-  }
+  const obj = typeof answer === 'string' ? parseJson(answer) : answer;
   if (obj && typeof obj === 'object' && Array.isArray(/** @type {any} */ (obj).suggestions)) list = /** @type {any} */ (obj).suggestions;
+  else if (typeof answer === 'string') {
+    // No JSON: only the numbered or bulleted lines, never the model's own chatter.
+    list = answer.split('\n')
+      .filter((s) => /^\s*(?:\d+[.)]|[-*•])\s+/.test(s))
+      .map((s) => s.replace(/^\s*(?:\d+[.)]|[-*•])\s+/, '').trim().replace(/^["“]|["”]$/g, ''));
+  }
   const seen = new Set([line(text, 1000).toLowerCase()]);
   const out = [];
   for (const raw of list) {
@@ -92,41 +150,231 @@ export function pickSuggestions(answer, { max, text }) {
   return out;
 }
 
-export class Wording {
-  /** @param {{ storage: any, env: any, now: () => number }} deps */
-  constructor({ storage, env, now }) {
-    this.env = env;
-    this.now = now;
-    this.day = new Doc(storage, 'wording:day', () => ({ date: '', count: 0 }));
+/** The first JSON object in a text, or null. @param {string} s */
+function parseJson(s) {
+  const m = /\{[\s\S]*\}/.exec(String(s || ''));
+  if (!m) return null;
+  try { return JSON.parse(m[0]); } catch { return null; }
+}
+
+/**
+ * The proofreading prompt: spelling, grammar and punctuation only.
+ * @param {{ text: string, what: string }} q
+ */
+export function proofMessages({ text, what }) {
+  return [
+    {
+      role: 'system',
+      content: [
+        `You proofread ${what} for a church's Awana club.`,
+        'Fix spelling, grammar and punctuation ONLY. Keep the writer\'s own words, tone, order and every line break.',
+        'Do not add, remove or rephrase content. Do not change names, dates, times, prices, places or links.',
+        'Keep these markers exactly as they are: lines starting "# " or "- ", **bold**, [words](link), [picture: name].',
+        'Reply with JSON only: {"text": "<the whole corrected text>", "changes": ["<each change, a few words, e.g. recieve -> receive>"]}.',
+        'If nothing needs fixing, return the text unchanged and an empty changes list.',
+      ].join(' '),
+    },
+    { role: 'user', content: text },
+  ];
+}
+
+/**
+ * The proofread answer, cleaned: the corrected text (or the original when the
+ * model returned none or something far off), and its list of changes.
+ * @param {unknown} answer @param {string} original
+ * @returns {{ text: string, changes: string[] }}
+ */
+export function pickProof(answer, original) {
+  const obj = typeof answer === 'string' ? parseJson(answer) : answer;
+  const text = obj && typeof obj === 'object' && typeof /** @type {any} */ (obj).text === 'string' ? lines(/** @type {any} */ (obj).text, PROOF_TEXT_MAX) : '';
+  const changes = obj && Array.isArray(/** @type {any} */ (obj).changes)
+    // Shown as plain text by the pages, so an arrow ("recieve -> receive") may stay.
+    // eslint-disable-next-line no-control-regex
+    ? /** @type {any[]} */ (/** @type {any} */ (obj).changes).map((c) => (typeof c === 'string' ? c.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) : '')).filter(Boolean).slice(0, 40)
+    : [];
+  // A "correction" that lost or added much is not proofreading: keep the original.
+  const ratio = original.length ? text.length / original.length : 1;
+  if (!text || ratio < 0.85 || ratio > 1.15) return { text: original, changes: [] };
+  if (text === original) return { text: original, changes: [] };
+  return { text, changes };
+}
+
+/**
+ * The photo prompt: every event on a church's events sign.
+ * @param {string} today local 'YYYY-MM-DD'
+ */
+export function photoPrompt(today) {
+  return [
+    `This is a photo of a church sign or flyer listing upcoming events. Today is ${today}.`,
+    'List EVERY event on it. For each give: date as YYYY-MM-DD (choose the year so the date is today or later),',
+    'time like "11 AM" or "" if none, title (the event\'s name), where (only if it is NOT at the church, else ""),',
+    'and blurb (the event\'s description, as written).',
+    'Copy the words as written; fix only obvious typos. Do not invent anything that is not on the sign.',
+    'Reply with JSON only: {"events": [{"date": "...", "time": "...", "title": "...", "where": "...", "blurb": "..."}]}.',
+  ].join(' ');
+}
+
+/**
+ * The events read from a photo, cleaned but NOT cut to the limits (the card
+ * shows what is too long, and the leader shortens it): a real date or "" (the
+ * leader picks it), every field one line.
+ * @param {unknown} answer @param {string} today
+ */
+export function pickPhotoEvents(answer, today) {
+  const obj = typeof answer === 'string' ? parseJson(answer) : answer;
+  const list = obj && Array.isArray(/** @type {any} */ (obj).events) ? /** @type {any[]} */ (/** @type {any} */ (obj).events) : [];
+  const out = [];
+  for (const e of list.slice(0, 30)) {
+    if (!e || typeof e !== 'object') continue;
+    const title = line(e.title, WORDING_TEXT_MAX);
+    if (!title) continue;
+    const date = isDateKey(e.date) && String(e.date) >= today ? String(e.date) : '';
+    out.push({ date, time: line(e.time, 20), title, where: line(e.where, WORDING_TEXT_MAX), blurb: line(e.blurb, WORDING_TEXT_MAX) });
+  }
+  return out;
+}
+
+/** "data:image/jpeg;base64,..." to bytes, or null. @param {unknown} url */
+export function imageBytes(url) {
+  const m = /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(url || ''));
+  if (!m) return null;
+  try {
+    const bin = atob(m[1]);
+    if (bin.length > PHOTO_BYTES_MAX) return null;
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  } catch { return null; }
+}
+
+// ── The children's-name screen ──────────────────────────────────────────────
+
+/** The salted fingerprint of one name. @param {string} salt @param {string} name */
+async function fingerprint(salt, name) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}|${name.toLowerCase()}`));
+  return [...new Uint8Array(d).slice(0, 12)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export class NameScreen {
+  /** @param {{ storage: any, secret: () => (string|undefined|null) }} deps */
+  constructor({ storage, secret }) {
+    this.storage = storage;
+    this.secret = secret;
+    /** @type {{ salt: string, first: Set<string>, full: Set<string> }|null} */
+    this.set = null;
   }
 
   /**
-   * @param {any} b the request body
+   * A fresh roster read: fingerprints of every active child's first name and
+   * full name, nothing readable kept.
+   * @param {{ header: string[], rows: string[][] }} roster
+   */
+  async takeRoster(roster) {
+    const key = (h) => String(h || '').toLowerCase().replace(/[_\s]+/g, ' ').replace(/[?!.:]+$/, '').trim();
+    const keys = (roster?.header || []).map(key);
+    const fi = keys.indexOf('first name');
+    const li = keys.indexOf('last name');
+    const ii = keys.indexOf('inactive');
+    if (fi < 0) return;
+    const salt = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const first = new Set();
+    const full = new Set();
+    for (const row of roster.rows || []) {
+      if (ii >= 0 && /^(y|yes|true|1|x|inactive)$/i.test(String(row[ii] || '').trim())) continue;
+      const f = String(row[fi] || '').trim();
+      const l = li >= 0 ? String(row[li] || '').trim() : '';
+      if (f.length > 1) first.add(await fingerprint(salt, f));
+      if (f && l) full.add(await fingerprint(salt, `${f} ${l}`));
+    }
+    this.set = { salt, first, full };
+    const secret = this.secret();
+    if (!secret) return;
+    try { await this.storage.put('wording:names', await sealState(secret, { salt, first: [...first], full: [...full] })); } catch (err) { console.error('[wording] could not keep the name screen', err); }
+  }
+
+  async ready() {
+    if (this.set) return true;
+    const secret = this.secret();
+    if (!secret) return false;
+    const sealed = await this.storage.get('wording:names').catch(() => null);
+    const open = sealed ? await openState(secret, sealed) : null;
+    if (open && Array.isArray(open.first)) this.set = { salt: open.salt, first: new Set(open.first), full: new Set(open.full || []) };
+    return !!this.set;
+  }
+
+  /**
+   * Does the text (maybe) name an active child? A capitalised word that is a
+   * child's first name, or two words in a row that are a child's full name.
+   * @param {string} text
+   */
+  async mentions(text) {
+    if (!this.set) return false;
+    const words = String(text || '').match(/[\p{L}][\p{L}'’-]*/gu) || [];
+    for (let i = 0; i < words.length; i += 1) {
+      const w = words[i];
+      if (/^\p{Lu}/u.test(w) && this.set.first.has(await fingerprint(this.set.salt, w))) return true;
+      if (i + 1 < words.length && this.set.full.has(await fingerprint(this.set.salt, `${w} ${words[i + 1]}`))) return true;
+    }
+    return false;
+  }
+}
+
+// ── The helper ──────────────────────────────────────────────────────────────
+
+export class Wording {
+  /** @param {{ storage: any, env: any, now: () => number, secret?: () => (string|undefined|null) }} deps */
+  constructor({ storage, env, now, secret = () => null }) {
+    this.env = env;
+    this.now = now;
+    this.day = new Doc(storage, 'wording:day', () => ({ date: '', neurons: 0 }));
+    this.names = new NameScreen({ storage, secret });
+    /** The vision model's license has been accepted (memory; sent again after a restart if needed). */
+    this.agreed = false;
+  }
+
+  get ai() { return this.env && this.env.AI && typeof this.env.AI.run === 'function' ? this.env.AI : null; }
+
+  /**
+   * Charge the day's budget BEFORE a call (a failed call may still have cost).
+   * @param {number} neurons @returns {Promise<{ ok: boolean, left: number }>}
+   */
+  async charge(neurons) {
+    await this.day.load();
+    const today = localTime(this.now()).date;
+    if (this.day.data.date !== today || typeof this.day.data.neurons !== 'number') this.day.data = { date: today, neurons: 0 };
+    if (this.day.data.neurons + neurons > HELPER_NEURONS_PER_DAY) return { ok: false, left: 0 };
+    this.day.data.neurons += neurons;
+    await this.day.save();
+    return { ok: true, left: Math.max(0, HELPER_NEURONS_PER_DAY - this.day.data.neurons) };
+  }
+
+  /** How much of today's budget is left, roughly in "suggestions" (about 80 neurons each). */
+  leftWords(left) { return Math.floor(left / 80); }
+
+  /**
+   * Shorter or better ways to say a short text.
+   * @param {any} b {kind | field, text, max?, context?}
    * @returns {Promise<{ status: number, body: any }>}
    */
   async suggest(b) {
-    const field = b && typeof b.field === 'string' && WORDING_FIELDS.includes(b.field) ? b.field : null;
-    if (!field) return { status: 400, body: { error: 'Say which field: title, blurb or where.', reason: 'bad-field' } };
-    const text = line(b.text, WORDING_TEXT_MAX);
+    const kind = b && typeof b.kind === 'string' ? b.kind : (b && EVENT_FIELDS[b.field]) || null;
+    const spec = kind ? KINDS[kind] : null;
+    if (!spec) return { status: 400, body: { error: 'Say what the text is for.', reason: 'bad-field' } };
+    const text = line(b.text, WORDING_TEXT_MAX * 3);
     if (!text) return { status: 400, body: { error: 'Type some words first.', reason: 'no-text' } };
-    const max = CHURCH_EVENTS_LIMITS[field];
-    const ai = this.env && this.env.AI;
-    if (!ai || typeof ai.run !== 'function') return { status: 503, body: { error: 'Wording suggestions are not set up on the sync service.', reason: 'not-configured' } };
-    // The day's cap: counted BEFORE the call, so a failed call still counts (it may have cost neurons).
-    await this.day.load();
-    const today = localTime(this.now()).date;
-    if (this.day.data.date !== today) this.day.data = { date: today, count: 0 };
-    if (this.day.data.count >= WORDING_PER_DAY) return { status: 429, body: { error: 'That is all the suggestions for today. Try again tomorrow.', reason: 'daily-limit' } };
-    this.day.data.count += 1;
-    await this.day.save();
-    const context = { title: line(b.context?.title, CHURCH_EVENTS_LIMITS.title), when: line(b.context?.when, 60) };
-    const fit = text.length > max;
+    const max = spec.max ?? Math.max(10, Math.min(WORDING_TEXT_MAX, Number.isFinite(Number(b.max)) ? Math.floor(Number(b.max)) : WORDING_TEXT_MAX));
+    if (!this.ai) return { status: 503, body: { error: 'Wording suggestions are not set up on the sync service.', reason: 'not-configured' } };
+    const messages = wordingMessages({
+      words: spec.words, text, max, fit: text.length > max,
+      context: { title: line(b.context?.title, 60), when: line(b.context?.when, 60) },
+    });
+    const outTokens = Math.min(900, 120 + Math.ceil(max / 3) * 3);
+    const c = await this.charge(neuronsFor(WORDING_MODEL, tokensOf(JSON.stringify(messages)), outTokens));
+    if (!c.ok) return { status: 429, body: { error: 'That is all the suggestions for today. Try again tomorrow.', reason: 'daily-limit' } };
     let answer;
     try {
-      const res = await ai.run(WORDING_MODEL, {
-        messages: wordingMessages({ field, text, max, fit, context }),
-        max_tokens: 400,
-        temperature: 0.7,
+      const res = await this.ai.run(WORDING_MODEL, {
+        messages, max_tokens: outTokens, temperature: 0.7,
         response_format: { type: 'json_schema', json_schema: { type: 'object', properties: { suggestions: { type: 'array', items: { type: 'string' } } }, required: ['suggestions'] } },
       });
       answer = res && (res.response ?? res);
@@ -135,14 +383,111 @@ export class Wording {
       return { status: 502, body: { error: 'The suggestion service did not answer. Try again in a minute.', reason: 'ai-failed' } };
     }
     const suggestions = pickSuggestions(answer, { max, text });
-    return { status: 200, body: { suggestions, fit, max, left: Math.max(0, WORDING_PER_DAY - this.day.data.count) } };
+    return { status: 200, body: { suggestions, fit: text.length > max, max, left: this.leftWords(c.left) } };
+  }
+
+  /**
+   * Three subject lines for an email, from its words. Screened for children's names.
+   * @param {any} b {text}
+   */
+  async subjects(b) {
+    const text = lines(b?.text, 4000);
+    if (!text) return { status: 400, body: { error: 'Write the email first.', reason: 'no-text' } };
+    const screen = await this.screen(text);
+    if (screen) return screen;
+    if (!this.ai) return { status: 503, body: { error: 'Suggestions are not set up on the sync service.', reason: 'not-configured' } };
+    const max = 80;
+    const messages = [
+      { role: 'system', content: `You write email subject lines for a church's Awana club, to parents. ${STYLE} Each subject must be ${max} characters or fewer. Reply with JSON only: {"suggestions": ["...", "...", "..."]} with three different subjects.` },
+      { role: 'user', content: `The email:\n${text}` },
+    ];
+    const c = await this.charge(neuronsFor(WORDING_MODEL, tokensOf(text) + 200, 150));
+    if (!c.ok) return { status: 429, body: { error: 'That is all the suggestions for today. Try again tomorrow.', reason: 'daily-limit' } };
+    let answer;
+    try { answer = (await this.ai.run(WORDING_MODEL, { messages, max_tokens: 150, temperature: 0.7 }))?.response; } catch { return { status: 502, body: { error: 'The suggestion service did not answer. Try again in a minute.', reason: 'ai-failed' } }; }
+    return { status: 200, body: { suggestions: pickSuggestions(answer, { max, text: '' }), left: this.leftWords(c.left) } };
+  }
+
+  /**
+   * Proofread an email or the newsletter. Screened for children's names.
+   * @param {any} b {text} @param {'email'|'letter'} what
+   */
+  async proofread(b, what) {
+    const text = lines(b?.text, PROOF_TEXT_MAX + 1);
+    if (!text) return { status: 400, body: { error: 'There is nothing to check yet.', reason: 'no-text' } };
+    if (text.length > PROOF_TEXT_MAX) return { status: 400, body: { error: `That is too long to check at once (${PROOF_TEXT_MAX.toLocaleString('en-US')} letters at most).`, reason: 'too-long' } };
+    const screen = await this.screen(text);
+    if (screen) return screen;
+    if (!this.ai) return { status: 503, body: { error: 'Proofreading is not set up on the sync service.', reason: 'not-configured' } };
+    const outTokens = Math.min(4000, tokensOf(text) + 300);
+    const c = await this.charge(neuronsFor(WORDING_MODEL, tokensOf(text) + 250, outTokens));
+    if (!c.ok) return { status: 429, body: { error: 'That is all the checking for today. Try again tomorrow.', reason: 'daily-limit' } };
+    let answer;
+    try {
+      const res = await this.ai.run(WORDING_MODEL, {
+        messages: proofMessages({ text, what: what === 'email' ? 'an email to parents' : 'a printed newsletter' }),
+        max_tokens: outTokens, temperature: 0.1,
+        response_format: { type: 'json_schema', json_schema: { type: 'object', properties: { text: { type: 'string' }, changes: { type: 'array', items: { type: 'string' } } }, required: ['text', 'changes'] } },
+      });
+      answer = res && (res.response ?? res);
+    } catch (err) {
+      console.error('[wording] proofreading failed', err && /** @type {any} */ (err).message);
+      return { status: 502, body: { error: 'The checking service did not answer. Try again in a minute.', reason: 'ai-failed' } };
+    }
+    const proof = pickProof(answer, text);
+    return { status: 200, body: { ...proof, unchanged: proof.text === text, left: this.leftWords(c.left) } };
+  }
+
+  /** null when the text may be sent; else the refusal. @param {string} text */
+  async screen(text) {
+    if (!(await this.names.ready())) return { status: 409, body: { error: 'Not ready yet: the check needs the roster read first (within the hour on club nights). Try again later.', reason: 'names-unknown' } };
+    if (await this.names.mentions(text)) return { status: 422, body: { error: 'This looks like it names a child, so it is not sent to the AI. Take the name out (or use initials) to check it.', reason: 'names-a-child' } };
+    return null;
+  }
+
+  /**
+   * The events on a photo of the church's sign.
+   * @param {any} b {image: data URL}
+   */
+  async fromPhoto(b) {
+    const bytes = imageBytes(b?.image);
+    if (!bytes) return { status: 400, body: { error: 'Send a photo (JPEG or PNG) of the sign.', reason: 'bad-image' } };
+    if (!this.ai) return { status: 503, body: { error: 'Reading photos is not set up on the sync service.', reason: 'not-configured' } };
+    const today = localTime(this.now()).date;
+    const c = await this.charge(neuronsFor(VISION_MODEL, IMAGE_TOKENS + 300, 1500));
+    if (!c.ok) return { status: 429, body: { error: 'That is all the photo reading for today. Try again tomorrow.', reason: 'daily-limit' } };
+    const run = () => this.ai.run(VISION_MODEL, { prompt: photoPrompt(today), image: Array.from(bytes), max_tokens: 1500, temperature: 0.1 });
+    let answer;
+    try {
+      if (!this.agreed) {
+        // Meta's license for this model is accepted once per account by sending "agree" (Cloudflare's page).
+        try { await this.ai.run(VISION_MODEL, { prompt: 'agree' }); } catch { /* already agreed, or it says so below */ }
+        this.agreed = true;
+      }
+      answer = (await run())?.response;
+    } catch (err) {
+      console.error('[wording] reading the photo failed', err && /** @type {any} */ (err).message);
+      return { status: 502, body: { error: 'The photo could not be read. Try again, or a clearer photo.', reason: 'ai-failed' } };
+    }
+    const events = pickPhotoEvents(answer, today);
+    return { status: 200, body: { events, left: this.leftWords(c.left) } };
   }
 }
 
 /** @param {import('./registry.js').Registry} registry @param {any} core the SyncCore */
 export function mountWording(registry, core) {
-  registry.add('POST', '/v1/church-events/suggest', 'session', async ({ body }) => {
-    const r = await core.wording.suggest(await body());
-    return r.status === 200 ? json(r.body) : fail(r.body.error, r.status, { reason: r.body.reason });
-  });
+  const answer = (/** @type {{ status: number, body: any }} */ r) => (r.status === 200 ? json(r.body) : fail(r.body.error, r.status, { reason: r.body.reason }));
+  const w = () => /** @type {Wording} */ (core.wording);
+  registry.add('POST', '/v1/church-events/suggest', 'session', async ({ body }) => answer(await w().suggest(await body())));
+  registry.add('POST', '/v1/church-events/from-photo', 'session', async ({ body }) => answer(await w().fromPhoto(await body())));
+  registry.add('POST', '/v1/helper/suggest', 'session', async ({ body }) => answer(await w().suggest(await body())));
+  registry.add('POST', '/v1/helper/proofread', 'session', async ({ body }) => answer(await w().proofread(await body(), 'letter')));
+  // The club email page signs in with a director's token, not the church session.
+  const sender = (/** @type {(b: any) => Promise<{ status: number, body: any }>} */ fn) => async (/** @type {any} */ ctx) => {
+    const who = core.clubMail ? await core.clubMail.who(ctx.request, () => core.authorized(ctx.request), ctx.ip) : null;
+    if (!who) return fail('Not signed in.', 401, { reason: 'signed-out' });
+    return answer(await fn(await ctx.body()));
+  };
+  registry.add('POST', '/v1/mail/helper/subjects', 'public', sender((b) => w().subjects(b)));
+  registry.add('POST', '/v1/mail/helper/proofread', 'public', sender((b) => w().proofread(b, 'email')));
 }
