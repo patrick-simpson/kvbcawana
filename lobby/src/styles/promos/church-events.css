@@ -440,3 +440,54 @@
     url('../../assets/church-events/snow-tile.svg') 0 0 / 400px 400px repeat,
     #8E1F27;
 }
+
+/* The sixth, painted in Krita (owner 2026-12-05: "rotate that all in as another
+   background"): a watercolour wash with ink-and-watercolour doodles, set in the
+   open space of each layout (they never cover a word). Painted by script with
+   Krita's own brushes outside the repo; these are its exports. */
+.church-events--christmas.church-events--tex-watercolour {
+  background-color: #8E1F27;
+  background-repeat: no-repeat;
+  /* The list: the star top right, the bell and ornament low, behind the foot like the pines. */
+  background-image:
+    url('../../assets/church-events/doodle-star.webp'),
+    url('../../assets/church-events/doodle-bell.webp'),
+    url('../../assets/church-events/doodle-ornament.webp'),
+    url('../../assets/church-events/watercolour.jpg');
+  background-size: calc(var(--u) * 7) auto, calc(var(--u) * 5.5) auto, calc(var(--u) * 5.5) auto, cover;
+  background-position:
+    calc(var(--u) * 77) calc(var(--u) * 4),
+    calc(var(--u) * 3) calc(var(--u) * 44.5),
+    calc(var(--u) * 60) calc(var(--u) * 44.5),
+    center;
+}
+.church-events--christmas.church-events--one.church-events--tex-watercolour {
+  background-image:
+    url('../../assets/church-events/doodle-star.webp'),
+    url('../../assets/church-events/doodle-holly.webp'),
+    url('../../assets/church-events/doodle-bell.webp'),
+    url('../../assets/church-events/doodle-ornament.webp'),
+    url('../../assets/church-events/watercolour.jpg');
+  background-size: calc(var(--u) * 7) auto, calc(var(--u) * 8) auto, calc(var(--u) * 5.5) auto, calc(var(--u) * 5.5) auto, cover;
+  background-position:
+    calc(var(--u) * 77) calc(var(--u) * 4),
+    calc(var(--u) * 2.5) calc(var(--u) * 17),
+    calc(var(--u) * 4) calc(var(--u) * 40),
+    calc(var(--u) * 86) calc(var(--u) * 20),
+    center;
+}
+.church-events--christmas.church-events--spotlight.church-events--tex-watercolour {
+  background-image:
+    url('../../assets/church-events/doodle-star.webp'),
+    url('../../assets/church-events/doodle-holly.webp'),
+    url('../../assets/church-events/doodle-bell.webp'),
+    url('../../assets/church-events/doodle-ornament.webp'),
+    url('../../assets/church-events/watercolour.jpg');
+  background-size: calc(var(--u) * 7) auto, calc(var(--u) * 8) auto, calc(var(--u) * 5.5) auto, calc(var(--u) * 5.5) auto, cover;
+  background-position:
+    calc(var(--u) * 77) calc(var(--u) * 4),
+    calc(var(--u) * 50) calc(var(--u) * 5.5),
+    calc(var(--u) * 4) calc(var(--u) * 40),
+    calc(var(--u) * 52) calc(var(--u) * 40),
+    center;
+}

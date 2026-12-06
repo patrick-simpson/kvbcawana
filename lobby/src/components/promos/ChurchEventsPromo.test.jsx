@@ -27,7 +27,7 @@ describe('ChurchEventsPromo', () => {
     expect(big()).toContain('Christmas Caroling');
   });
 
-  it('the Christmas backgrounds take turns, a different one each showing, all five', () => {
+  it('the Christmas backgrounds take turns, a different one each showing, all six', () => {
     const promo = previewPromo('churchEvents', [], '2026-12-02');
     const seen = [];
     for (let i = 0; i < CHRISTMAS_TEXTURES.length * 2; i += 1) {
@@ -38,7 +38,7 @@ describe('ChurchEventsPromo', () => {
     }
     const first = CHRISTMAS_TEXTURES.indexOf(seen[0]);
     expect(seen).toEqual(seen.map((_, i) => CHRISTMAS_TEXTURES[(first + i) % CHRISTMAS_TEXTURES.length]));
-    expect(new Set(seen).size).toBe(5);
+    expect(new Set(seen).size).toBe(6);
   });
 
   it('the plain look outside December: no lights', () => {

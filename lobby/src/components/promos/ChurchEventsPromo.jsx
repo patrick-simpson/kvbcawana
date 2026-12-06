@@ -57,11 +57,12 @@ export const CHURCH_EVENTS_LABEL = 'Upcoming events';
 
 /**
  * The Christmas look's backgrounds (owner 2026-12-02: picked "Snowy pines",
- * then "can we rotate them", all five): a different one each time the screen
+ * then "can we rotate them", all five; 2026-12-05 the Krita watercolour with
+ * its doodles joined as the sixth): a different one each time the screen
  * comes up, in this order, round and round. Styles: church-events.css
  * `.church-events--tex-*`, files src/assets/church-events/.
  */
-export const CHRISTMAS_TEXTURES = Object.freeze(['pines', 'linen', 'snow', 'plaid', 'giftwrap']);
+export const CHRISTMAS_TEXTURES = Object.freeze(['pines', 'linen', 'snow', 'plaid', 'giftwrap', 'watercolour']);
 let showings = 0;
 
 /** The next texture, once per showing (a new mount). @returns {string} */
