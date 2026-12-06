@@ -22,6 +22,40 @@ describe('Backwards Night switch', () => {
   });
 });
 
+describe('Christmas tags follow the church events\' Christmas look (owner 2026-12-05)', () => {
+  const DEC9_6PM = Date.parse('2026-12-09T23:00:00Z');
+  const events = (look) => ({ view: async () => ({ look }) });
+
+  it('Automatic is every day of December; Christmas is always; Plain is never', async () => {
+    const dec = new Theme({ storage: memory(), now: () => DEC9_6PM, churchEvents: events('auto') });
+    await dec.prepare();
+    expect(dec.christmasTags()).toBe(true);
+    const jan = new Theme({ storage: memory(), now: () => JAN13_5PM, churchEvents: events('auto') });
+    await jan.prepare();
+    expect(jan.christmasTags()).toBe(false);
+    const forced = new Theme({ storage: memory(), now: () => JAN13_5PM, churchEvents: events('christmas') });
+    await forced.prepare();
+    expect(forced.christmasTags()).toBe(true);
+    const plain = new Theme({ storage: memory(), now: () => DEC9_6PM, churchEvents: events('plain') });
+    await plain.prepare();
+    expect(plain.christmasTags()).toBe(false);
+  });
+
+  it('Backwards Night wins, and a look it cannot read (or no events at all) means no Christmas tags', async () => {
+    const both = new Theme({ storage: memory(), now: () => DEC9_6PM, churchEvents: events('christmas') });
+    await both.prepare();
+    await both.setMode('on', null);
+    expect(both.backwards()).toBe(true);
+    expect(both.christmasTags()).toBe(false);
+    const broken = new Theme({ storage: memory(), now: () => DEC9_6PM, churchEvents: { view: async () => { throw new Error('storage down'); } } });
+    await broken.prepare();
+    expect(broken.christmasTags()).toBe(false);
+    const none = new Theme({ storage: memory(), now: () => DEC9_6PM });
+    await none.prepare();
+    expect(none.christmasTags()).toBe(false);
+  });
+});
+
 describe('Backwards On and Off last for tonight only (IP-20261125-05; Off owner 2026-11-29)', () => {
   it('On from one day is Automatic the next; an old On with no date too', async () => {
     const clock = { t: JAN13_5PM };

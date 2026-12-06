@@ -616,10 +616,15 @@ export class Desk {
         }
       } catch (err) { console.error('[shares] roster lookup failed', err); }
     }
-    // Backwards Night (theme.js, owner 2026-11-23): the page puts awanaBackwards on each label.
+    // Backwards Night (theme.js, owner 2026-11-23): the page puts awanaBackwards on each label;
+    // a Christmas night (owner 2026-12-05) awanaSeason 'christmas' (the tags' ink doodles).
     let theme = {};
     if (this.theme) {
-      try { await this.theme.prepare(); if (this.theme.backwards()) theme = { backwards: true }; } catch (err) { console.error('[theme] roster lookup failed', err); }
+      try {
+        await this.theme.prepare();
+        if (this.theme.backwards()) theme = { backwards: true };
+        else if (this.theme.christmasTags()) theme = { season: 'christmas' };
+      } catch (err) { console.error('[theme] roster lookup failed', err); }
     }
     // Tonight's meeting (owner 2026-10-22): the page's Record keeping button opens TwoTimTwo's record page for it.
     const cal = typeof r.page.calendarId === 'string' && /^\d{1,9}$/.test(r.page.calendarId) ? { calendarId: r.page.calendarId } : {};

@@ -359,11 +359,15 @@ export function createDesk({ cc, fetch: fetchFn, store, base = DESK_API, now = D
 
   /** Backwards Night (worker/src/theme.js): the last roster answer says so; each label then prints backwards. */
   let backwardsNight = false;
+  /** A Christmas night (theme.js, owner 2026-12-05): the last roster answer says so; each tag then wears the ink doodles. */
+  let christmasNight = false;
   const roster = async () => {
     const r = await get('/v1/desk/roster');
-    if (r && typeof r === 'object') backwardsNight = r.backwards === true;
+    if (r && typeof r === 'object') { backwardsNight = r.backwards === true; christmasNight = !backwardsNight && r.season === 'christmas'; }
     return r;
   };
+  /** The night's doodles on a tag's body (Backwards Night brings its own through awanaBackwards). */
+  const seasonBody = () => (christmasNight ? { awanaSeason: 'christmas' } : {});
   const families = () => get('/v1/desk/families');
   const printStatus = () => get('/v1/print/status');
   /** The Worker's own tonight count (routes.md `GET /v1/desk/tonight`, P5): null until that route exists. */
@@ -494,6 +498,8 @@ export function createDesk({ cc, fetch: fetchFn, store, base = DESK_API, now = D
       ...(!isVisitor && Number.isInteger(child.gained) && child.gained > 0 && child.gained <= 500 ? { sharesGained: child.gained } : {}),
       // Backwards Night (owner 2026-11-23): the name and the handbook group print spelled backwards.
       ...(backwardsNight ? { awanaBackwards: true } : {}),
+      // A Christmas night (owner 2026-12-05): the tag's empty corners get Krita's ink doodles.
+      ...seasonBody(),
     };
     const friendClub = friendName ? String(choice.friendClub || '').slice(0, 20) : '';
     const out = await sealedPost('/v1/desk/checkin', async (list) => ({
@@ -548,7 +554,7 @@ export function createDesk({ cc, fetch: fetchFn, store, base = DESK_API, now = D
     if (!first) throw new DeskError('refused', 'Type the child’s first name.', { reason: 'no-name' });
     const club = String(tag.club || '').trim();
     if (!club) throw new DeskError('refused', 'Pick the child’s club.', { reason: 'no-club' });
-    return reprintJob('/print-oneoff', { firstName: first, clubName: club });
+    return reprintJob('/print-oneoff', { firstName: first, clubName: club, ...seasonBody() });
   }
 
   /**
@@ -559,7 +565,7 @@ export function createDesk({ cc, fetch: fetchFn, store, base = DESK_API, now = D
     const name = oneLine(tag.name, 80);
     if (!name) throw new DeskError('refused', 'Type the leader’s name.', { reason: 'no-name' });
     // Backwards Night: the leader's tag prints backwards too (owner 2026-11-23).
-    return reprintJob('/print-leader', { name, clubName: String(tag.club || '').trim(), ...(backwardsNight ? { awanaBackwards: true } : {}) });
+    return reprintJob('/print-leader', { name, clubName: String(tag.club || '').trim(), ...(backwardsNight ? { awanaBackwards: true } : {}), ...seasonBody() });
   }
 
   /**

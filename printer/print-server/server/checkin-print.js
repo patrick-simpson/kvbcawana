@@ -51,6 +51,7 @@ async function performCheckinPrint(input) {
     awanaShares   = null,
     sharesGained  = null,
     backwards     = false,
+    season        = null,
     clubberId     = null,
     suppressConnectCard = false,
     demo          = false,
@@ -285,6 +286,7 @@ async function performCheckinPrint(input) {
         template: $tags.labelTemplateFor(effectiveClubName),
         extras,
         backwards: backwards === true,   // Backwards Night: name and group spelled backwards
+        season: season === 'christmas' ? 'christmas' : null,   // a Christmas night: ink doodles in the empty corners
       });
       pngPath = result.pngPath;
 
@@ -545,6 +547,7 @@ async function checkinRoute(req, res, opts = {}) {
       firstName, lastName,
       clubName: body.clubName, clubImageData: body.clubImageData, printerName: body.printerName,
       visitor: body.visitor, stepUpNight: body.stepUpNight, awanaShares: body.awanaShares, sharesGained: body.sharesGained, backwards: body.awanaBackwards === true,
+      season: body.awanaSeason === 'christmas' ? 'christmas' : null,
       clubberId: body.clubberId, suppressConnectCard: body.suppressConnectCard, demo: body.demo,
       cloudCheckin: body.cloud === true,
       regen: body.regen === true,

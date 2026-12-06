@@ -20,6 +20,7 @@ Object.defineProperties(exports, {
   NAME_LIFT_BRAND: { enumerable: true, get: () => NAME_LIFT_BRAND },
   NAME_LINE_H_BRAND: { enumerable: true, get: () => NAME_LINE_H_BRAND },
   NAME_ROOM_SHRINK_MAX: { enumerable: true, get: () => NAME_ROOM_SHRINK_MAX },
+  NO_PHOTO_BAR_GAP: { enumerable: true, get: () => NO_PHOTO_BAR_GAP },
   NO_PHOTO_BAR_W: { enumerable: true, get: () => NO_PHOTO_BAR_W },
   NO_PHOTO_CUT: { enumerable: true, get: () => NO_PHOTO_CUT },
   PAGE_H: { enumerable: true, get: () => PAGE_H },

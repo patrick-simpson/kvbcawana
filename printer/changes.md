@@ -1,4 +1,11 @@
-﻿## [12.4.0] - 2026-12-02
+﻿## [12.5.0] - 2026-12-05
+**Doodles on the name tags on special nights.** On a Christmas night every name tag gets small ink doodles painted in Krita (a snowflake, a star, a candy cane, an ornament), and on Backwards Night its own (a rewind sign and arrows turning back). Christmas follows the same switch as the lobby's Christmas look (Settings, Church events, Look): Automatic means every club night in December, Plain turns the doodles off.
+
+**They only ever take empty space.** Each doodle goes in a corner of the tag only where nothing else is, checked on the tag itself; it is drawn smaller or left out when a corner is busy. A tag with allergy icons, a birthday cake, a SHARES box, the no-photo camera or a streak flame never gets a doodle along its bottom, so nothing can be mistaken for an allergy icon, and none goes near the no-photo bar. Doodles print in pure black (white on a black first-timer tag), never grey.
+
+**Why:** the owner asked for Krita art on the tags, "high quality".
+
+## [12.4.0] - 2026-12-02
 **A finished book gets its own moment on the lobby screen.** When a child's name tag prints the handbook trophy band, the lobby TV now celebrates them too: "Congratulations, Emma · FINISHED THE HANG GLIDER BOOK!" with a trophy and extra confetti. Once per book, first name only.
 
 **Streaks on the lobby screen.** Every week a child has come 6 weeks or more in a row (the same rule as the flame on their tag), their check-in shows "12 WEEKS IN A ROW!" beside their name.

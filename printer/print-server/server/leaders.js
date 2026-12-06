@@ -67,7 +67,7 @@ Object.defineProperties(exports, {
 // The phone-never-prints-directly rule exists to keep a KID's label from
 // double-printing through the extension's detection paths; a leader has
 // nothing to drive on TwoTimTwo, so there is nothing to double.
-function renderLeaderLabel({ firstName, lastName, clubName, testBanner = false, backwards = false }) {
+function renderLeaderLabel({ firstName, lastName, clubName, testBanner = false, backwards = false, season = null }) {
   const club = String(clubName == null ? '' : clubName).trim();
   const greeting = club ? `${club} Leader` : 'Leader';
   return $labelRender.generateLabel({
@@ -76,6 +76,8 @@ function renderLeaderLabel({ firstName, lastName, clubName, testBanner = false, 
     // Backwards Night (owner 2026-11-23): a leader's tag prints backwards too, the line under it as well.
     greeting: backwards ? $labelRender.backwardsWords(greeting) : greeting,
     backwards,
+    // A Christmas night (owner 2026-12-05): the leader's tag wears the doodles too.
+    season: season === 'christmas' ? 'christmas' : null,
     // The greeting carries the club; the club text line would print it twice.
     template: { showClubLine: false },
     testBanner,
@@ -334,12 +336,14 @@ function oneOffClub(raw) {
   if (!want) return '';
   return $labelType.CLUB_LIST.find((c) => $eligibility.clubKey(c) === want) || '';
 }
-async function renderOneOffLabel(firstName, clubName, testBanner = false) {
+async function renderOneOffLabel(firstName, clubName, testBanner = false, season = null) {
   return $labelRender.generateLabel({
     firstName, lastName: '', clubName,
     footerText: $tags.labelFooterText(),
     template: $tags.labelTemplateFor(clubName),
     testBanner,
+    // A Christmas night (owner 2026-12-05): a walk-in's tag looks like everyone else's.
+    season: season === 'christmas' ? 'christmas' : null,
   });
 }
 async function performOneOffPrint(input) {
@@ -363,7 +367,7 @@ async function performOneOffPrint(input) {
 
   let pngPath = null;
   try {
-    const result = await renderOneOffLabel(firstName, clubName, isDemo);
+    const result = await renderOneOffLabel(firstName, clubName, isDemo, b.awanaSeason === 'christmas' ? 'christmas' : null);
     pngPath = result.pngPath;
     await $tunes.playTuneIfEnabled(effectivePrinter);
     await $printing.printLabel(pngPath, effectivePrinter);
@@ -429,7 +433,7 @@ async function performLeaderPrint(input) {
 
   let pngPath = null;
   try {
-    const result = await renderLeaderLabel({ firstName, lastName, clubName, testBanner: isDemo, backwards: b.awanaBackwards === true });
+    const result = await renderLeaderLabel({ firstName, lastName, clubName, testBanner: isDemo, backwards: b.awanaBackwards === true, season: b.awanaSeason === 'christmas' ? 'christmas' : null });
     pngPath = result.pngPath;
     await $tunes.playTuneIfEnabled(effectivePrinter);
     await $printing.printLabel(pngPath, effectivePrinter);

@@ -2292,7 +2292,17 @@ event titled "backwards" today) / `on` / `off`, storage `theme:backwards`. `on` 
   rings `changed {what: 'theme', backwards}`.
 - The desk roster answers `backwards: true` on such a night; /checkin then puts `awanaBackwards: true` on
   each `/print` body, and adopt.js does the same for a TwoTimTwo-page job: the station prints the name
-  and the handbook group spelled backwards (KVBC Awana's `label-render.js`).
+  and the handbook group spelled backwards (KVBC Awana's `label-render.js`), and since KVBC Awana 12.5.0
+  Backwards Night's ink doodles (a rewind sign, arrows turning back) in the tag's empty corners.
+- Christmas tags (owner 2026-12-05): the name tags follow the church events' Christmas look (10.26,
+  `look`, shared `christmasLookOn`: Automatic = every day of December, `christmas` = on, `plain` = off),
+  so ONE switch dresses the screens and the tags. `Theme.christmasTags()` (after `prepare()`, which reads
+  the look; a failed read = none). The desk roster answers `season: 'christmas'`; /checkin then puts
+  `awanaSeason: 'christmas'` on each `/print`, `/print-oneoff` and `/print-leader` body, and adopt.js on a
+  TwoTimTwo-page job. Backwards Night wins (only `backwards`/`awanaBackwards` that night). The station
+  (12.5.0) draws Krita's Christmas ink doodles in the tag's EMPTY corners only (`drawDoodles`); an older
+  station ignores the field. Tests `worker/test/theme.test.js`, `checkin.test.js`, `adopt.test.js`,
+  `site/test/desk-transport.test.mjs`.
 
 ### 10.23 Hand out shares (BUILT, owner 2026-11-23)
 

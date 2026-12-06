@@ -6,21 +6,33 @@
 // and rings `changed {what: 'theme', backwards}` so screens switch at once.
 // The desk's roster and the TwoTimTwo-page jobs carry it to the name tags
 // (`awanaBackwards` on the /print body). routes.md 10.22.
+//
+// Christmas tags (owner 2026-12-05: Krita ink doodles on the name tags, "Both.
+// Make sure it's high quality"): the tags follow the lobby's Christmas look
+// (churchevents.js `look`, shared christmasLookOn: Automatic = every day of
+// December, Christmas = on, Plain = off), so ONE switch dresses the screens
+// and the tags. The roster answers `season: 'christmas'` and the jobs carry
+// `awanaSeason: 'christmas'`; Backwards Night wins on a night that is both
+// (its own doodles). routes.md 10.22.
 
 import { Doc } from './doc.js';
 import { fail, json } from './http.js';
 import { DOORBELL_EVENT, frameText } from './live.js';
 import { localTime } from './watcher.js';
 import { BACKWARDS_MODES, calendarSaysBackwards } from '../../shared/backwards.js';
+import { christmasLookOn } from '../../shared/churchEvents.js';
 
 export class Theme {
-  /** @param {{ storage: any, now: () => number }} deps */
-  constructor({ storage, now }) {
+  /** @param {{ storage: any, now: () => number, churchEvents?: { view: () => Promise<{ look: string }> } }} deps */
+  constructor({ storage, now, churchEvents }) {
     this.storage = storage;
     this.now = now;
+    this.churchEvents = churchEvents || null;
     this.doc = new Doc(storage, 'theme:backwards', () => ({ mode: 'auto', at: null, by: null, date: null }));
     /** @type {{ date: string, says: boolean, at: number }|null} */
     this.cal = null;
+    /** The Christmas look as last read (prepare()); null = not known, no Christmas tags. @type {string|null} */
+    this.look = null;
   }
 
   get mode() {
@@ -41,6 +53,10 @@ export class Theme {
       try { feed = await this.storage.get('calendar'); } catch { feed = null; }
       this.cal = { date: today, says: calendarSaysBackwards(feed, today), at: this.now() };
     }
+    if (this.churchEvents) {
+      // A failed read means no Christmas tags tonight, never a failed roster or job.
+      try { this.look = (await this.churchEvents.view()).look; } catch (err) { this.look = null; console.error('[theme] the Christmas look could not be read', err); }
+    }
   }
 
   /** Is it Backwards Night (sync; after prepare())? */
@@ -49,6 +65,12 @@ export class Theme {
     if (m === 'on') return true;
     if (m === 'off') return false;
     return !!this.cal && this.cal.date === localTime(this.now()).date && this.cal.says;
+  }
+
+  /** Do tonight's name tags wear the Christmas doodles (sync; after prepare())? Backwards Night wins. */
+  christmasTags() {
+    if (this.look === null || this.backwards()) return false;
+    return christmasLookOn(this.look, localTime(this.now()).date);
   }
 
   view() {

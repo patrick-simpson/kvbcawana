@@ -1,0 +1,18 @@
+{
+  "_": "Name-tag doodles (owner 2026-12-05). Each set lists one doodle per corner of the tag's text area (top corners hold wide, short ones: the room above a name is short). sizes = the longest side in printer pixels, tried largest first; the first that fits an empty corner is drawn, none if none fits. inset and margin are in points. Files: <art>-<size>.png, made by printer/scripts/tag-doodles/prepare.py from the Krita ink in scripts/tag-doodles/ink/. label-render.js drawDoodles reads this file.",
+  "inset": 4,
+  "margin": 5,
+  "sets": {
+    "christmas": [
+      { "corner": "tl", "art": "snowflake", "sizes": [100, 80, 60] },
+      { "corner": "tr", "art": "star", "sizes": [112, 84, 64] },
+      { "corner": "bl", "art": "candy-cane", "sizes": [104, 80] },
+      { "corner": "br", "art": "ornament", "sizes": [104, 84] }
+    ],
+    "backwards": [
+      { "corner": "tl", "art": "loop-arrow-back", "sizes": [116, 92, 72] },
+      { "corner": "tr", "art": "rewind", "sizes": [112, 84, 64] },
+      { "corner": "br", "art": "loop-arrow", "sizes": [132, 100] }
+    ]
+  }
+}

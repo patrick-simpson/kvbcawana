@@ -217,6 +217,12 @@ const CASES = [
   { name: 'step-up',          model: { firstName: 'Testkid', lastName: 'Sample', clubName: 'Sparks', stepUp: true, stepUpNextClub: 'T&T' } },
   { name: 'shares',           model: { firstName: 'Testkid', lastName: 'Sample', clubName: 'Sparks', awanaShares: 12 } },
   { name: 'backwards',        model: { firstName: 'Liam', lastName: 'Sample', clubName: 'Sparks', handbookGroup: 'Red Group', backwards: true } },
+  // A Christmas night (owner 2026-12-05): Krita's ink doodles in the empty corners
+  // (drawDoodles; the safety rules are test-label-doodles.cjs). Backwards Night's own
+  // doodles are in `backwards` and `leader-backwards` above and below.
+  { name: 'doodles-christmas', model: { firstName: 'Testkid', lastName: 'Sample', clubName: 'Cubbies', season: 'christmas' } },
+  { name: 'doodles-christmas-icon-row', model: { firstName: 'Testkid', lastName: 'Sample', clubName: 'Sparks', allergyTokens: ['NUTS'], season: 'christmas' } },
+  { name: 'doodles-christmas-inverted', model: { firstName: 'Testkid', lastName: 'Sample', clubName: 'Sparks', isVisitor: true, extras: { inverted: true }, season: 'christmas' } },
   { name: 'streak-flame',     model: { firstName: 'Testkid', lastName: 'Sample', clubName: 'Sparks', streakCount: 7 } },
   { name: 'new-kid-sparkle',  model: { firstName: 'Testkid', lastName: 'Sample', clubName: 'Sparks', isNewKid: true } },
   // Twin-safe (#13): the birth-month whisper under the name, and the

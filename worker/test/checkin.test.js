@@ -479,6 +479,29 @@ describe('every TwoTimTwo read, of every kind, keeps the 5 s clock', () => {
   });
 });
 
+describe('the roster says when tonight\'s tags wear doodles (theme.js, owner 2026-12-05)', () => {
+  it('a December night says season christmas; the Plain look takes it away; Backwards Night says backwards instead', async () => {
+    const t = await rig({ start: Date.parse('2026-12-09T23:00:00Z') });
+    const dec = await t.call('GET', '/v1/desk/roster');
+    expect(dec.body.season).toBe('christmas');
+    expect(dec.body.backwards).toBeUndefined();
+    expect((await t.call('PUT', '/v1/church-events', { look: 'plain' })).status).toBe(200);
+    expect((await t.call('GET', '/v1/desk/roster')).body.season).toBeUndefined();
+    await t.call('PUT', '/v1/church-events', { look: 'christmas' });
+    await t.call('PUT', '/v1/theme', { mode: 'on' });
+    const both = (await t.call('GET', '/v1/desk/roster')).body;
+    expect(both.backwards).toBe(true);
+    expect(both.season).toBeUndefined();
+  });
+
+  it('an October night says neither', async () => {
+    const t = await rig();
+    const oct = (await t.call('GET', '/v1/desk/roster')).body;
+    expect(oct.season).toBeUndefined();
+    expect(oct.backwards).toBeUndefined();
+  });
+});
+
 describe('the desk page\'s items and families', () => {
   it('the roster says which clubs offer Bible and Brought a friend, from the page it already read', async () => {
     const t = await rig();

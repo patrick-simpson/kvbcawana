@@ -76,6 +76,7 @@ function worker({ stations = [], params = 'v2', history = 'login', legacy = fals
       w.stations = next;
       return json(409, { ok: false, reason: 'stations-changed', what: 'job', stations: asList(next) });
     }
+    if (path === '/v1/desk/roster') return json(200, { readAt: new Date(0).toISOString(), kids: [], ...(w.rosterExtra || {}) });
     if (path === '/v1/desk/barf') return w.barf ? json(200, w.barf) : json(404, { error: 'Not found.' });
     if (path === '/v1/desk/barf-late') {
       (w.barfPosts = w.barfPosts || []).push(body);
@@ -357,6 +358,44 @@ describe('undo, check out and the one-off tag', () => {
     const { bundle, ...rest } = lead.body;
     assert.ok(!JSON.stringify(rest).includes('Pat'), 'the leader\'s name rides only the sealed job');
     assert.ok(!String(bundle).includes('Pat Leader'), 'and never in clear inside it');
+  });
+
+  it('a Christmas night (the roster says so) puts awanaSeason on the check-in, walk-in and leader tags; Backwards Night its own flag', async () => {
+    const a = await station('station-aaaaaaaa');
+    const w = worker({ stations: [a] });
+    const { desk } = make(w);
+    await desk.signIn(PASS);
+    const bodies = async () => {
+      w.calls.length = 0;
+      w.checkins.length = 0;
+      await desk.checkIn(kid);
+      await desk.oneOffTag({ name: 'Ava', club: 'Puggles' });
+      await desk.leaderTag({ name: 'Pat Leader', club: 'Sparks' });
+      const reprints = w.calls.filter((c) => c.path === '/v1/print/reprint');
+      return [
+        (await cc.openAsStation(a.ring, w.checkins[0].job)).body,
+        ...(await Promise.all(reprints.map(async (c) => (await cc.openAsStation(a.ring, c.body.bundle)).body))),
+      ];
+    };
+    // Before any roster: no flag at all.
+    for (const b of await bodies()) assert.ok(!('awanaSeason' in b) && !('awanaBackwards' in b));
+    w.rosterExtra = { season: 'christmas' };
+    await desk.roster();
+    const [checkin, oneOff, leader] = await bodies();
+    assert.deepEqual(checkin, { name: 'Kit Tester', clubName: 'Sparks', clubberId: '662', awanaSeason: 'christmas' });
+    assert.deepEqual(oneOff, { firstName: 'Ava', clubName: 'Puggles', awanaSeason: 'christmas' });
+    assert.deepEqual(leader, { name: 'Pat Leader', clubName: 'Sparks', awanaSeason: 'christmas' });
+    // Backwards Night: its own flag, never both.
+    w.rosterExtra = { backwards: true, season: 'christmas' };
+    await desk.roster();
+    const [bCheckin, bOneOff, bLeader] = await bodies();
+    assert.equal(bCheckin.awanaBackwards, true);
+    assert.equal(bLeader.awanaBackwards, true);
+    for (const b of [bCheckin, bOneOff, bLeader]) assert.ok(!('awanaSeason' in b));
+    // The look switched to Plain: the next roster says nothing, and the doodles stop.
+    w.rosterExtra = {};
+    await desk.roster();
+    for (const b of await bodies()) assert.ok(!('awanaSeason' in b) && !('awanaBackwards' in b));
   });
 
   it('without Brought a friend no friend\'s name is sent', async () => {

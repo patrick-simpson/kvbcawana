@@ -16,6 +16,7 @@ const $labelType = lazy('./label-type');
 // What other modules (and server.js) read from this one; live bindings, so cycles are safe.
 Object.defineProperties(exports, {
   backwardsWords: { enumerable: true, get: () => backwardsWords },
+  drawDoodles: { enumerable: true, get: () => drawDoodles },
   generateLabel: { enumerable: true, get: () => generateLabel },
   prepareLogoForThermal: { enumerable: true, get: () => prepareLogoForThermal },
   PX_H: { enumerable: true, get: () => PX_H },
@@ -252,6 +253,115 @@ function backwardsWords(text) {
     .replace(/(^|[\s\-'’])(\S)/gu, (m, sep, ch) => sep + ch.toLocaleUpperCase());
 }
 
+// ── Doodles on a special night (owner 2026-12-05) ────────────────────────────
+// Ink doodles painted in Krita (printer/scripts/tag-doodles/) in the EMPTY
+// corners of the text area: a Christmas set (snowflake, star, candy cane,
+// holly) when the Worker says the night is a Christmas one (`season`), a
+// Backwards Night set (rewind sign, arrows turning back) with `backwards`.
+// Decoration only, so it can never cost a child a word or a safety mark:
+//   - never in a bottom corner of a label with anything on its icon row
+//     (allergies, birthday, shares, the no-photo camera, streak, new kid): a
+//     doodle beside an allergy icon could be read as one;
+//   - drawn LAST, after the content and the no-photo bar (the TEST band goes
+//     over it), and ONLY where the doodle's box and a margin round it are
+//     still pure label background, read from the pixels themselves: a name,
+//     an allergy icon, the SHARES box, a band or the bar in that corner and
+//     the doodle is tried smaller, then left out;
+//   - every file is pure black, white or see-through at its exact size (never
+//     scaled here: a grey edge would speckle on a 1-bit printer); an inverted
+//     label prints them white;
+//   - fails open: a missing or damaged file, or any error, draws no doodle.
+// Placement, sizes and files: server/doodles/doodles.json.
+const DOODLE_DIR = require('path').join(__dirname, 'doodles');
+let doodleSpec;   // undefined = not read yet, null = unreadable (no doodles)
+const doodleImages = new Map();
+
+function readDoodleSpec() {
+  if (doodleSpec === undefined) {
+    try {
+      const s = JSON.parse(fs.readFileSync(require('path').join(DOODLE_DIR, 'doodles.json'), 'utf8'));
+      doodleSpec = s && typeof s === 'object' && s.sets && typeof s.sets === 'object' ? s : null;
+    } catch { doodleSpec = null; }
+  }
+  return doodleSpec;
+}
+
+/** One doodle file, its ink black or (inverted label) white; null when it cannot be read. */
+async function doodleImage(art, px, white) {
+  const key = `${art}-${px}-${white ? 'w' : 'b'}`;
+  if (doodleImages.has(key)) return doodleImages.get(key);
+  let out = null;
+  try {
+    if (!/^[a-z-]+$/.test(art) || !Number.isInteger(px)) throw new Error('bad doodle name');
+    const img = await loadImage(fs.readFileSync(require('path').join(DOODLE_DIR, `${art}-${px}.png`)));
+    const c = createCanvas(img.width, img.height);
+    const cx = c.getContext('2d');
+    cx.drawImage(img, 0, 0);
+    if (white) {
+      const d = cx.getImageData(0, 0, c.width, c.height);
+      for (let i = 0; i < d.data.length; i += 4) {
+        d.data[i] = 255 - d.data[i]; d.data[i + 1] = 255 - d.data[i + 1]; d.data[i + 2] = 255 - d.data[i + 2];
+      }
+      cx.putImageData(d, 0, 0);
+    }
+    out = c;
+  } catch { out = null; }
+  doodleImages.set(key, out);
+  return out;
+}
+
+/** Is every pixel of the box (device pixels) exactly the label's background? */
+function boxIsEmpty(ctx, x, y, w, h, bg) {
+  const x0 = Math.max(0, Math.floor(x)), y0 = Math.max(0, Math.floor(y));
+  const x1 = Math.min(PX_W, Math.ceil(x + w)), y1 = Math.min(PX_H, Math.ceil(y + h));
+  if (x1 - x0 < w - 1 || y1 - y0 < h - 1) return false;   // the box runs off the label
+  const d = ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i] !== bg[0] || d[i + 1] !== bg[1] || d[i + 2] !== bg[2]) return false;
+  }
+  return true;
+}
+
+/**
+ * Draw a set's doodles into the empty corners of the text area.
+ * @param {*} ctx the label's context (any transform; drawn in device pixels)
+ * @param {string} set 'christmas' | 'backwards'
+ * @param {{ left: number, right: number, top: number, bottom: number }} area the text area, in points
+ * @param {boolean} inverted a black label (doodles print white)
+ * @param {{ topOnly?: boolean }} [opts] topOnly: the label has an icon row, so no bottom corner
+ * @returns {Promise<string[]>} the doodles drawn ("star", ...), for the tests
+ */
+async function drawDoodles(ctx, set, area, inverted, opts = {}) {
+  const spec = readDoodleSpec();
+  const list = spec && Array.isArray(spec.sets[set]) ? spec.sets[set] : [];
+  const drawn = [];
+  if (!list.length) return drawn;
+  const inset = (Number(spec.inset) || 4) * SCALE;
+  const margin = (Number(spec.margin) || 3) * SCALE;
+  const bg = inverted ? [0, 0, 0] : [255, 255, 255];
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  try {
+    for (const d of list) {
+      if (opts.topOnly && (d.corner === 'bl' || d.corner === 'br')) continue;
+      for (const px of Array.isArray(d.sizes) ? d.sizes : []) {
+        const img = await doodleImage(String(d.art), px, inverted);
+        if (!img) break;
+        const left = d.corner === 'tl' || d.corner === 'bl';
+        const top = d.corner === 'tl' || d.corner === 'tr';
+        const x = Math.round(left ? area.left * SCALE + inset : area.right * SCALE - inset - img.width);
+        const y = Math.round(top ? area.top * SCALE + inset : area.bottom * SCALE - inset - img.height);
+        if (!boxIsEmpty(ctx, x - margin, y - margin, img.width + margin * 2, img.height + margin * 2, bg)) continue;
+        ctx.drawImage(img, x, y);
+        drawn.push(String(d.art));
+        break;
+      }
+    }
+  } catch { /* decoration only: a failure draws nothing more */ }
+  ctx.restore();
+  return drawn;
+}
+
 async function generateLabel(input) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     // Loud rather than mysterious: a leftover positional caller would otherwise
@@ -267,11 +377,13 @@ async function generateLabel(input) {
     testBanner = false, footerText = '', greeting = '', template = null,
     streakCount = null, isNewKid = false, middleInitial = '', nameHint = '',
     extras = {}, isLeader = false,
-    customText = '', backwards = false,
+    customText = '', backwards = false, season = null,
   } = input;
-  // (`season` and `collectibleIndex` were inputs until the 2026-27 rebrand took
-  // the seasonal motif and the collectible icon off the label. A stale caller
-  // that still passes them is simply not read.)
+  // `season` is the special night's doodles (owner 2026-12-05, drawDoodles):
+  // 'christmas' only; anything else draws none. (Until the 2026-27 rebrand it
+  // was another seasonal motif; `collectibleIndex`, the collectible icon, is
+  // gone for good and a stale caller's is simply not read.)
+  const doodleSet = backwards === true ? 'backwards' : season === 'christmas' ? 'christmas' : null;
   // Coerce the text inputs before anything calls .trim() on them. A client
   // that posts `clubName: null` (explicit null defeats the default parameter)
   // would otherwise throw deep inside layout and turn a printable label into
@@ -1102,6 +1214,19 @@ async function generateLabel(input) {
     ctx.fillRect($labelLayout.PAGE_W - $labelLayout.NO_PHOTO_BAR_W, 0, $labelLayout.NO_PHOTO_BAR_W, $labelLayout.PAGE_H);
   }
 
+  // ── Doodles on a special night (drawDoodles) ──────────────────────────────
+  // After everything a child needs is on the label, so they only ever take a
+  // corner nothing else wanted; before the TEST band, which must cross them.
+  let doodles = [];
+  if (doodleSet) {
+    doodles = await drawDoodles(ctx, doodleSet, {
+      left: textX,
+      // Inside the no-photo bar and its gap, so a doodle never crowds that mark.
+      right: noPhoto ? $labelLayout.PAGE_W - $labelLayout.NO_PHOTO_BAR_W - $labelLayout.NO_PHOTO_BAR_GAP : $labelLayout.BX + $labelLayout.BW,
+      top: $labelLayout.BY, bottom: $labelLayout.BY + $labelLayout.BH,
+    }, COLOR.bg === '#000000', { topOnly: hasIconRowGlyphs });
+  }
+
   // ── TEST overlay (canary labels) ──────────────────────────────────────────
   // A bold diagonal band so a canary print can never be mistaken for a real
   // check-in label. Solid black band + white text stays crisp on 1-bit
@@ -1125,5 +1250,5 @@ async function generateLabel(input) {
   // Write PNG
   const buffer = canvas.toBuffer('image/png');
   fs.writeFileSync(pngPath, buffer);
-  return { pngPath, buffer };
+  return { pngPath, buffer, doodles };
 }

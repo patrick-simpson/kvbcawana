@@ -220,9 +220,13 @@ export class Adopter {
         if (g !== null) record.body.sharesGained = g;
       } catch (err) { console.error('[shares] a TwoTimTwo-page job got no share number', err); }
     }
-    // Backwards Night (theme.js): the tag's name and group print backwards.
+    // Backwards Night (theme.js): the tag's name and group print backwards; a Christmas night: the tag's doodles.
     if (this.theme) {
-      try { await this.theme.prepare(); if (this.theme.backwards()) record.body.awanaBackwards = true; } catch (err) { console.error('[theme] a TwoTimTwo-page job got no theme', err); }
+      try {
+        await this.theme.prepare();
+        if (this.theme.backwards()) record.body.awanaBackwards = true;
+        else if (this.theme.christmasTags()) record.body.awanaSeason = 'christmas';
+      } catch (err) { console.error('[theme] a TwoTimTwo-page job got no theme', err); }
     }
     // Who brought a friend, for the 6:30 email (the station skips it for a cloud job).
     if (e.friend && this.friends) {

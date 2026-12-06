@@ -266,6 +266,29 @@ describe('a restart in the middle of a burst', () => {
   });
 });
 
+describe('a Christmas night on the TwoTimTwo-page fallback (owner 2026-12-05)', () => {
+  it('the job asks for the doodles (awanaSeason christmas); with the Plain look it does not; Backwards Night asks for its own', async () => {
+    const t = await rig({ kids: [kid(1)], start: Date.parse('2026-12-09T23:00:00Z') });
+    const st = await t.station('station-aaaaaaaa', 'Laptop 1');
+    await t.core.watcher.tick();                 // the baseline: kid 1 is already here
+    const next = async (n) => {
+      t.night.kids.push(kid(n, 'Cubbies', `Ada${n} Uniquename`));
+      await readReport(t);
+      await step(t, SPILL_MS);
+      const jobs = await leased(st);
+      expect(jobs).toHaveLength(1);
+      await st.call('POST', '/v1/print/done', { jobId: jobs[0].jobId });
+      return (await openAsStation(st.ring, jobs[0].bundle)).body;
+    };
+    expect(await next(2)).toEqual({ name: 'Ada2 Uniquename', clubName: 'Cubbies', clubberId: '2', awanaSeason: 'christmas' });
+    await t.call('PUT', '/v1/church-events', { look: 'plain' });
+    expect(await next(3)).toEqual({ name: 'Ada3 Uniquename', clubName: 'Cubbies', clubberId: '3' });
+    await t.call('PUT', '/v1/church-events', { look: 'auto' });
+    await t.call('PUT', '/v1/theme', { mode: 'on' });
+    expect(await next(4)).toEqual({ name: 'Ada4 Uniquename', clubName: 'Cubbies', clubberId: '4', awanaBackwards: true });
+  });
+});
+
 describe('BARF on the TwoTimTwo-page fallback (the report marks Brought a friend)', () => {
   it('the job asks the station for the BARFED tag (friend: true, no friend\'s name), and the child is on the 6:30 list', async () => {
     const { t, sts } = await night({ kids: [kid(1)] });

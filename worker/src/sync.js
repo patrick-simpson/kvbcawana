@@ -305,14 +305,15 @@ export class SyncCore {
     this.watcher.topup = this.topup;
     this.shares.topup = this.topup;
     mountShares(this.registry, this);   // GET, PUT /v1/store-night
-    // Backwards Night (theme.js, routes.md 10.22): the switch, the screens' answer, the name tags' flag.
-    this.theme = new Theme({ storage: this.storage, now: this.now });
-    this.desk.theme = this.theme;
-    this.adopt.theme = this.theme;
-    mountTheme(this.registry, this);   // GET, PUT /v1/theme
     // Church events (churchevents.js, routes.md 10.26): the lobby's "Church events" screen.
     this.churchEvents = new ChurchEvents({ storage: this.storage, now: this.now });
     mountChurchEvents(this.registry, this);   // GET, PUT /v1/church-events
+    // Backwards Night (theme.js, routes.md 10.22): the switch, the screens' answer, the name tags' flag;
+    // and the Christmas tags, which follow the church events' Christmas look.
+    this.theme = new Theme({ storage: this.storage, now: this.now, churchEvents: this.churchEvents });
+    this.desk.theme = this.theme;
+    this.adopt.theme = this.theme;
+    mountTheme(this.registry, this);   // GET, PUT /v1/theme
     // Wording suggestions for the events (wording.js, routes.md 10.28): Cloudflare's free AI.
     this.wording = new Wording({ storage: this.storage, env: this.env, now: this.now, secret: () => this.watcher.creds()?.password });
     this.feeds.wording = this.wording;

@@ -1,7 +1,7 @@
 {
   "name": "check-in-label-generator",
   "private": true,
-  "version": "12.4.0",
+  "version": "12.5.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -17,6 +17,7 @@
     "test:connect": "node scripts/test-connect-card.cjs",
     "test:templates": "node scripts/test-label-templates.cjs",
     "test:golden": "node scripts/test-label-golden.cjs",
+    "test:doodles": "node scripts/test-label-doodles.cjs",
     "test:golden:update": "UPDATE_LABEL_BASELINES=1 node scripts/test-label-golden.cjs",
     "pretest": "node ../scripts/family-assets.mjs printer",
     "test": "node scripts/run-tests.cjs",
