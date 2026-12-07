@@ -44,6 +44,8 @@ export const MAX_COPIES = 100;
 export const MAX_PAGES = 200;
 
 class Fatal extends Error {}
+/** Gmail went quiet after the message body was sent: the print may have gone through. */
+class MaybeSent extends Error {}
 const log = (s) => console.log(s);
 
 /** @param {string|undefined} v */
@@ -92,6 +94,13 @@ export async function letterPdf(browser, text, date = new Date()) {
  * @param {number} copies
  */
 export async function repeatPdf(one, copies) {
+  const made = await buildRepeat(one, copies);
+  if (made.pdf.length > PDF_MAX) throw new Fatal(`${copies} copies make a ${made.pdf.length}-byte PDF; at most ${PDF_MAX} go in one email.`);
+  return made;
+}
+
+/** @param {Uint8Array} one @param {number} copies */
+async function buildRepeat(one, copies) {
   const { PDFDocument } = await import('pdf-lib');
   const src = await PDFDocument.load(one);
   const n = src.getPageCount();
@@ -180,7 +189,7 @@ export async function run(env, deps = {}) {
   const dry = env.DRY_RUN === 'true';
   const copies = dry ? 1 : copiesFrom(env.COPIES);
   const user = String(env.GMAIL_USER || '');
-  const pass = String(env.GMAIL_APP_PASSWORD || '');
+  const pass = String(env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
   if (!ADDRESS_RE.test(user) || !pass) throw new Fatal('GMAIL_USER and GMAIL_APP_PASSWORD are needed (the handbook job\'s secrets).');
   const to = dry ? user : String(env.TO || EPSON);
   if (!ADDRESS_RE.test(to)) throw new Fatal('The "to" address is not a plain email address.');
@@ -203,6 +212,7 @@ export async function run(env, deps = {}) {
     await (deps.send || sendMail)({ user, pass, from: user, to, message });
   } catch (e) {
     const why = String(/** @type {any} */ (e).message || 'smtp');
+    if (/** @type {any} */ (e).afterData) throw new MaybeSent(`Gmail went quiet after the message was sent (${why}). The letter may already have printed, and this job never tries again. Look at the printer before printing by hand.`);
     if (/smtp auth 5\d\d/.test(why)) throw new Fatal(`Gmail refused the sign-in (${why}). Check GMAIL_USER and GMAIL_APP_PASSWORD.`);
     throw new Error(`Gmail did not take the message (${why}).`);
   }
@@ -214,7 +224,7 @@ export async function run(env, deps = {}) {
 function mailSetup(env) {
   const dry = env.DRY_RUN === 'true';
   const user = String(env.GMAIL_USER || '');
-  const pass = String(env.GMAIL_APP_PASSWORD || '');
+  const pass = String(env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
   if (!ADDRESS_RE.test(user) || !pass) throw new Fatal('GMAIL_USER and GMAIL_APP_PASSWORD are needed (the handbook job\'s secrets).');
   const to = dry ? user : String(env.TO || EPSON);
   if (!ADDRESS_RE.test(to)) throw new Fatal('The "to" address is not a plain email address.');
@@ -313,6 +323,7 @@ async function runPdfFrom(env, source, job, deps) {
     await (deps.send || sendMail)({ user, pass, from: user, to, message });
   } catch (e) {
     const why = String(/** @type {any} */ (e).message || 'smtp');
+    if (/** @type {any} */ (e).afterData) throw new MaybeSent(`Gmail went quiet after the message was sent (${why}). The letter may already have printed, and this job never tries again. Look at the printer before printing by hand.`);
     if (/smtp auth 5\d\d/.test(why)) throw new Fatal(`Gmail refused the sign-in (${why}). Check GMAIL_USER and GMAIL_APP_PASSWORD.`);
     throw new Error(`Gmail did not take the message (${why}).`);
   }
@@ -324,7 +335,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   try {
     await run(process.env);
   } catch (e) {
-    console.log(`::error::The letter was NOT printed. ${/** @type {any} */ (e).message || e}`);
+    console.log(e instanceof MaybeSent ? `::error::${e.message}` : `::error::The letter was NOT printed. ${/** @type {any} */ (e).message || e}`);
     process.exitCode = 1;
   }
 }
