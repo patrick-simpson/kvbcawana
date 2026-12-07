@@ -45,9 +45,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          DAYS: ${{ inputs.days || 1 }}
+          # Empty on a scheduled run; an explicit 0 must stay 0 (`||` would turn it into 1).
+          DAYS: ${{ inputs.days }}
         run: |
           set -euo pipefail
+          DAYS="${DAYS:-1}"
           if ! [[ "$DAYS" =~ ^[0-9]+$ ]]; then echo "Older than must be a whole number of days."; exit 1; fi
           cutoff="$(date -u -d "-${DAYS} days" +%Y-%m-%dT%H:%M:%SZ)"
           echo "Deleting artifacts created before $cutoff (older than $DAYS day(s))."
