@@ -23,7 +23,38 @@ test('the lesson is retried soon, not in an hour: 15 s, 30 s, 60 s, then every f
     assert.deepEqual([0, 1, 2, 3, 4, 9].map(lessonRetryWait), [15000, 30000, 60000, 300000, 300000, 300000]);
     // The read itself has a deadline, and a failed first read books a retry.
     assert.match(SRC, /fetchWithTimeout\('current-lesson\.json', \{ cache: 'no-store' \}, 15000\)/);
-    assert.match(SRC, /if \(!currentLesson\) \{[\s\S]*?scheduleLessonRetry\(\);/);
+    assert.match(SRC, /scheduleLessonRetry\(\);/);
+  } finally {
+    kiosk.close();
+  }
+});
+
+test('the retries keep going while only the remembered lesson from a past night is showing, and stop once a read succeeds', async () => {
+  const routes = { 'current-lesson.json': { status: 503 } };
+  const delays = [];
+  const setup = (window) => {
+    const realSetTimeout = window.setTimeout.bind(window);
+    window.setTimeout = (fn, ms, ...rest) => {
+      // Only the retry timer: refreshLesson is a top-level function, so it is on window.
+      if (typeof fn === 'function' && fn.name === 'refreshLesson') { delays.push(ms); return 0; }
+      return realSetTimeout(fn, ms, ...rest);
+    };
+  };
+  const kiosk = bootKiosk(routes, { ...ANSWERED, 'journey.lastLesson': JSON.stringify(CURRENT) }, undefined, setup);
+  try {
+    const settle = async () => { for (let i = 0; i < 6; i++) await tick(); };
+    await settle();
+    assert.deepEqual(delays, [15000]);              // boot read failed: the first retry is booked
+    await kiosk.window.refreshLesson(); await settle();
+    assert.deepEqual(delays, [15000, 30000]);       // remembered lesson showing, yet the backoff goes on
+    await kiosk.window.refreshLesson(); await settle();
+    assert.deepEqual(delays, [15000, 30000, 60000]);
+    routes['current-lesson.json'] = { json: CURRENT };
+    await kiosk.window.refreshLesson(); await settle();
+    assert.equal(delays.length, 3);                 // a successful read stops the retries
+    routes['current-lesson.json'] = { status: 503 };
+    await kiosk.window.refreshLesson(); await settle();
+    assert.equal(delays.length, 3);                 // and a fresh lesson is never treated as a fallback
   } finally {
     kiosk.close();
   }
@@ -46,7 +77,7 @@ test('a lesson once read is remembered, and stands in when the next boot cannot 
   try {
     await tick(); await tick(); await tick();
     assert.equal(JSON.stringify(offline.window.lastKnownLesson()), JSON.stringify(CURRENT));
-    assert.match(SRC, /const last = lastKnownLesson\(\);\s*if \(last\) \{ currentLesson = last; cacheLessonBundle\(last\); \}/);
+    assert.match(SRC, /const last = lastKnownLesson\(\);\s*if \(last\) \{ currentLesson = last; lessonIsCachedFallback = true; cacheLessonBundle\(last\); \}/);
   } finally {
     offline.close();
   }

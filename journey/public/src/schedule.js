@@ -2582,6 +2582,9 @@ const LESSON_RETRY_MS = [15000, 30000, 60000];
 const LESSON_RETRY_MAX_MS = 5 * 60 * 1000;
 let lessonRetryTimer = null;
 let lessonRetries = 0;
+// True while the lesson on screen is only the remembered one from a past
+// night, not something this page read: the retries must keep going then.
+let lessonIsCachedFallback = false;
 /** How long to wait before the n-th retry (0-based). */
 function lessonRetryWait(n) {
   return n < LESSON_RETRY_MS.length ? LESSON_RETRY_MS[n] : LESSON_RETRY_MAX_MS;
@@ -2599,17 +2602,22 @@ async function refreshLesson() {
     // A failed fetch (the exact flaky-network case this refresh exists to be
     // resilient against) must never blank out a lesson we already have —
     // only a genuinely resolved lesson can update or clear currentLesson.
-    if (!currentLesson) {
+    if (!currentLesson || lessonIsCachedFallback) {
       // Nothing yet: the last lesson this kiosk saw, whose bundle is most
       // likely cached, is better than the placeholder while the retries run.
-      const last = lastKnownLesson();
-      if (last) { currentLesson = last; cacheLessonBundle(last); }
+      // The retries go on (15 s, 30 s, 1 min, 5 min) until a read succeeds,
+      // even though the remembered lesson is already showing.
+      if (!currentLesson) {
+        const last = lastKnownLesson();
+        if (last) { currentLesson = last; lessonIsCachedFallback = true; cacheLessonBundle(last); }
+      }
       scheduleLessonRetry();
     }
     return;
   }
   clearTimeout(lessonRetryTimer);
   lessonRetries = 0;
+  lessonIsCachedFallback = false;
   const changed = !sameLesson(currentLesson, lesson);
   currentLesson = lesson;
   cacheLessonBundle(lesson);
