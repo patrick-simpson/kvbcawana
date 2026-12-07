@@ -302,6 +302,16 @@ export function recipientsByClub(roster) {
   return out;
 }
 
+/**
+ * Why a new director cannot be added to this list (the list is full, or the address is on it
+ * already), or null. @param {any[]} list @param {string} replyTo
+ */
+function directorRefusal(list, replyTo) {
+  if (list.length >= MAIL_DIRECTORS_MAX) return fail('That is the most directors this page keeps.', 409, { reason: 'full' });
+  if (list.some((x) => x.replyTo === replyTo)) return fail('A director with that email address is already on the list.', 409, { reason: 'exists' });
+  return null;
+}
+
 export class ClubMail {
   /**
    * @param {{ storage: any, now: () => number, env: () => Record<string, any>, fetchFn: typeof fetch,
@@ -425,13 +435,17 @@ export class ClubMail {
     const name = oneLine(body?.name, 60), replyTo = cleanEmail(body?.replyTo), clubs = cleanClubs(body?.clubs);
     if (!name || !replyTo || !clubs.length) return fail('A director needs a name, an email address and at least one club.', 400, { reason: 'bad-director' });
     const doc = await this.directors();
-    if (doc.list.length >= MAIL_DIRECTORS_MAX) return fail('That is the most directors this page keeps.', 409, { reason: 'full' });
-    if (doc.list.some((x) => x.replyTo === replyTo)) return fail('A director with that email address is already on the list.', 409, { reason: 'exists' });
+    const refused = directorRefusal(doc.list, replyTo);
+    if (refused) return refused;
     const code = newCode();
     const d = { id: newId(), name, replyTo, clubs, code: await sha256Hex(normalCode(code)), at: this.now() };
     const sent = await this.mailCode(d, code);
     if (!sent.ok) return this.graphFailed(sent);
+    // Another add may have taken the place or the address while the code was on its way
+    // (WRK2-BUG-05): check the list as it is now, right before the push.
     const now = await this.directors();
+    const taken = directorRefusal(now.list, replyTo);
+    if (taken) return taken;
     now.list.push(d);
     now.rev += 1;
     await this.storage.put(DIRECTORS_KEY, now);

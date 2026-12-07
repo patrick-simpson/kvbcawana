@@ -151,6 +151,18 @@ describe('club email: directors and signing in', () => {
     expect((await unset.call('GET', '/v1/mail/directors')).body.reason).toBe('owner-not-set');
   });
 
+  it('two adds at once cannot both take one address (WRK2-BUG-05)', async () => {
+    const s = await setup();
+    const body = { name: 'Dana Cole', replyTo: 'dana@example.com', clubs: ['sparks'] };
+    // Both pass the first checks while each one's code mail is on its way.
+    const [a, b] = await Promise.all([s.call('POST', '/v1/mail/directors', body), s.call('POST', '/v1/mail/directors', { ...body, name: 'Dana Two' })]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const refused = a.status === 409 ? a : b;
+    expect(refused.body.reason).toBe('exists');
+    const list = (await s.call('GET', '/v1/mail/directors')).body.directors;
+    expect(list.filter((x) => x.replyTo === 'dana@example.com')).toHaveLength(1);
+  });
+
   it('mails the code to the director and never answers it to the page', async () => {
     const s = await setup();
     const added = await s.call('POST', '/v1/mail/directors', { name: 'Dana Cole', replyTo: 'Dana@Example.com', clubs: ['Sparks', 'bogus'] });
