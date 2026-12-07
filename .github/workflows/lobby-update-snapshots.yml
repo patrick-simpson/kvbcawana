@@ -14,6 +14,11 @@ on:
 permissions:
   contents: read
 
+# One regeneration at a time: two runs would race to push the same pictures.
+concurrency:
+  group: lobby-update-snapshots
+  cancel-in-progress: false
+
 jobs:
   update:
     runs-on: ubuntu-24.04
@@ -71,21 +76,33 @@ jobs:
           path: ${{ runner.temp }}/baselines
 
       - name: Put the baselines in place
-        # Pictures only, into the baselines folder alone.
+        # Pictures only, into the baselines folder alone. A baseline the new
+        # run did not produce (its test was removed or renamed) is deleted,
+        # so stale ones do not pile up.
         run: |
-          cd "$RUNNER_TEMP/baselines"
+          src="$RUNNER_TEMP/baselines"
+          dest="$GITHUB_WORKSPACE/lobby/e2e/__screenshots__"
+          cd "$src"
           find . -type f -name '*.png' -print0 | while IFS= read -r -d '' f; do
-            mkdir -p "$GITHUB_WORKSPACE/lobby/e2e/__screenshots__/$(dirname "$f")"
-            cp "$f" "$GITHUB_WORKSPACE/lobby/e2e/__screenshots__/$f"
+            mkdir -p "$dest/$(dirname "$f")"
+            cp "$f" "$dest/$f"
           done
+          if [ -d "$dest" ]; then
+            cd "$dest"
+            find . -type f -name '*.png' -print0 | while IFS= read -r -d '' f; do
+              if [ ! -f "$src/$f" ]; then echo "Removing stale baseline $f"; rm -- "$f"; fi
+            done
+          fi
 
       - name: Commit updated baselines
-        env:
-          PUSH_TOKEN: ${{ github.token }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add lobby/e2e/__screenshots__
-          git diff --cached --quiet && echo "No baseline changes." && exit 0
-          git commit -m "chore: regenerate visual-regression baselines"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)" push origin "HEAD:${GITHUB_REF_NAME}"
+        # The shared push action: commits, then pulls/rebases and pushes up to
+        # 4 times. The token is the push alone (this job runs no package).
+        uses: ./.github/actions/push-main
+        with:
+          bot-name: github-actions[bot]
+          working-directory: lobby/e2e/__screenshots__
+          paths: .
+          message: 'chore: regenerate visual-regression baselines'
+          only-if-changed: 'true'
+          unchanged-message: No baseline changes.
+          token: ${{ github.token }}
