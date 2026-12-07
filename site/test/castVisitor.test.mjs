@@ -235,6 +235,20 @@ test('the check: sound inside, fonts saved inside, a big file, a plain deck says
   assert.ok(BIG_PPTX_BYTES < 40 * 1024 * 1024);
 });
 
+test('the check stops at a deck that inflates too big: one part past its cap, or the deck past its total, is not checked (CAST-SEC-05)', async () => {
+  // A slide that inflates to 9 MB while every central-directory size says 10 bytes: the inflate
+  // counts what it really makes, so the part stops at its cap and the deck is not checked.
+  const lied = Buffer.from(pptx({ slides: [{ font: 'A'.repeat(9 * 1024 * 1024) }] }));
+  const central = Buffer.from([0x50, 0x4b, 0x01, 0x02]);
+  for (let i = lied.indexOf(central); i >= 0; i = lied.indexOf(central, i + 1)) lied.writeUInt32LE(10, i + 24);
+  assert.equal(await checkPptx(new Uint8Array(lied)), null, 'a part past its cap');
+  // Nine slides of 7.5 MB each: every part is under its cap, but together they pass the deck's budget.
+  const slides = Array.from({ length: 9 }, () => ({ font: 'A'.repeat(Math.floor(7.5 * 1024 * 1024)) }));
+  assert.equal(await checkPptx(pptx({ slides })), null, 'the deck past its total');
+  // A normal deck is still checked (the caps are far above any real slide).
+  assert.equal((await checkPptx(pptx({ slides: [{}, {}, {}] }))).slides, 3);
+});
+
 test('the check is local: no request, no package, nothing extra uploaded; .pptx only; both control pages show the card', () => {
   const src = read('cast', 'pptxcheck.js');
   assert.doesNotMatch(src, /fetch\(|import /, 'no network, no imports');

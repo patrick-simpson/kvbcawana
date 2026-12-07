@@ -14,6 +14,8 @@
 
 /** An XML part read at most this big (a slide is a few KB; a huge one is skipped, not read). */
 export const PART_MAX_BYTES = 8 * 1024 * 1024;
+/** Every part read from one deck, inflated together: past this the deck is too large to check. */
+export const INFLATE_TOTAL_MAX = 64 * 1024 * 1024;
 /** A PowerPoint over this is "big" in the report (the limit is 40 MB). */
 export const BIG_PPTX_BYTES = 25 * 1024 * 1024;
 
@@ -67,24 +69,63 @@ export function zipIndex(b) {
   return out;
 }
 
-/** Bytes inflated with the platform's DecompressionStream (deflate-raw). @param {Uint8Array} data */
-async function inflate(data) {
-  const ds = new DecompressionStream('deflate-raw');
-  const stream = new Blob([data]).stream().pipeThrough(ds);
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+/**
+ * A deck whose parts inflate past the caps. Its check stops here, and checkPptx answers null
+ * (no check), the same as for a file that is not a PowerPoint.
+ */
+class DeckTooLarge extends Error {}
+
+/**
+ * Bytes inflated with the platform's DecompressionStream (deflate-raw), at most `cap`: the
+ * output is counted as it comes, so a zip bomb stops at the cap whatever the zip's own sizes say.
+ * @param {Uint8Array} data @param {number} cap
+ */
+async function inflate(data, cap) {
+  const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > cap) { reader.cancel().catch(() => {}); throw new DeckTooLarge('inflated past the cap'); }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) { out.set(c, at); at += c.byteLength; }
+  return out;
 }
 
-/** One part's text, or null (missing, too big, damaged). @param {Uint8Array} b @param {ReturnType<typeof zipIndex>} index @param {string} name */
-export async function zipText(b, index, name) {
+/**
+ * One part's text, or null (missing, too big to read, damaged). The `budget` is the deck's
+ * remaining inflated bytes, shared by every part read: past it, or past a part's own cap, the
+ * deck is DeckTooLarge. The central directory's size is only a hint and is never trusted.
+ * @param {Uint8Array} b @param {ReturnType<typeof zipIndex>} index @param {string} name
+ * @param {{ left: number }} [budget]
+ */
+export async function zipText(b, index, name, budget = { left: INFLATE_TOTAL_MAX }) {
   const e = index && index.get(name);
   if (!e || e.size > PART_MAX_BYTES || e.offset + 30 > b.length || le32(b, e.offset) !== 0x04034b50) return null;
   const start = e.offset + 30 + le16(b, e.offset + 26) + le16(b, e.offset + 28);
   const data = b.subarray(start, start + e.csize);
+  const cap = Math.min(PART_MAX_BYTES, budget.left);
+  let bytes;
   try {
-    if (e.method === 0) return new TextDecoder().decode(data);
-    if (e.method === 8) return new TextDecoder().decode(await inflate(data));
-  } catch { /* damaged */ }
-  return null;
+    if (e.method === 0) {
+      if (data.length > cap) throw new DeckTooLarge('stored part past the cap');
+      bytes = data;
+    } else if (e.method === 8) {
+      bytes = await inflate(data, cap);
+    } else {
+      return null;
+    }
+  } catch (err) {
+    if (err instanceof DeckTooLarge) throw err;
+    return null; // damaged
+  }
+  budget.left -= bytes.length;
+  return new TextDecoder().decode(bytes);
 }
 
 /** A path joined to a folder, `..` taken out ("ppt/slides" + "../media/a.mp4" = "ppt/media/a.mp4"). */
@@ -134,25 +175,35 @@ function fontsIn(xml) {
  * @returns {Promise<null | { slides: number, hidden: number, videos: number[], audio: number[], animations: number[], fonts: string[], embedded: string[], bytes: number }>}
  */
 export async function checkPptx(bytes) {
+  try {
+    return await readPptx(bytes, { left: INFLATE_TOTAL_MAX });
+  } catch (err) {
+    if (err instanceof DeckTooLarge) return null;
+    throw err;
+  }
+}
+
+/** @param {Uint8Array} bytes @param {{ left: number }} budget */
+async function readPptx(bytes, budget) {
   const index = zipIndex(bytes);
   if (!index) return null;
-  const pres = await zipText(bytes, index, 'ppt/presentation.xml');
+  const pres = await zipText(bytes, index, 'ppt/presentation.xml', budget);
   if (!pres) return null;
-  const presRels = rels(await zipText(bytes, index, 'ppt/_rels/presentation.xml.rels'), 'ppt');
+  const presRels = rels(await zipText(bytes, index, 'ppt/_rels/presentation.xml.rels', budget), 'ppt');
   const byId = new Map(presRels.map((r) => [r.id, r]));
   const order = [...pres.matchAll(/<p:sldId\b[^>]*\br:id="([^"]*)"/g)].map((m) => byId.get(m[1])?.target).filter(Boolean);
   const report = { slides: 0, hidden: 0, videos: /** @type {number[]} */ ([]), audio: /** @type {number[]} */ ([]), animations: /** @type {number[]} */ ([]), fonts: /** @type {string[]} */ ([]), embedded: /** @type {string[]} */ ([]), bytes: bytes.length };
   const faces = new Map();
   const note = (f) => { const k = f.toLowerCase(); if (!faces.has(k)) faces.set(k, f); };
   for (const path of order) {
-    const xml = await zipText(bytes, index, path);
+    const xml = await zipText(bytes, index, path, budget);
     if (xml === null) continue;
     if (/<p:sld\b[^>]*\bshow="(0|false)"/.test(xml)) { report.hidden += 1; continue; }
     report.slides += 1;
     const n = report.slides;
     const dir = path.slice(0, path.lastIndexOf('/'));
     const file = path.slice(path.lastIndexOf('/') + 1);
-    const sr = rels(await zipText(bytes, index, `${dir}/_rels/${file}.rels`), dir);
+    const sr = rels(await zipText(bytes, index, `${dir}/_rels/${file}.rels`, budget), dir);
     let video = /<a:videoFile\b|<p14:media\b/.test(xml) && sr.some((r) => VIDEO_EXT.test(r.target));
     let audio = /<a:audioFile\b|<a:wavAudioFile\b/.test(xml);
     for (const r of sr) {
@@ -169,7 +220,7 @@ export async function checkPptx(bytes) {
   // The theme's two faces (headings and body), which most slides use without naming them.
   const theme = presRels.find((r) => /\/theme$/.test(r.type));
   if (theme) {
-    const tx = await zipText(bytes, index, theme.target);
+    const tx = await zipText(bytes, index, theme.target, budget);
     for (const which of ['majorFont', 'minorFont']) {
       const part = new RegExp(`<a:${which}\\b[\\s\\S]*?</a:${which}>`).exec(tx || '');
       const face = part && /<a:latin\b[^>]*\btypeface="([^"]*)"/.exec(part[0]);
