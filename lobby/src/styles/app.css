@@ -2525,7 +2525,10 @@ input:focus-visible {
   .status-dot.connecting .dot,
   .panel .status-line.connecting .dot,
   .panel--tabbed,
-  .debug {
+  .debug,
+  .particle-layer .particle,
+  .vhs__tag,
+  .vhs__bar {
     animation: none;
   }
   .panel button,
