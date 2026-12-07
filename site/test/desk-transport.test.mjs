@@ -321,6 +321,53 @@ describe('checking in', () => {
     await assert.rejects(down.signIn(PASS), { code: 'unreachable' });
   });
 
+  it('a 401 clears the session AND the opened keys; a late 401 for an OLD session leaves a newer sign-in alone', async () => {
+    // 1. the 401 signs out completely (history, ring), as signOut() does
+    const w = worker({ stations: [] });
+    const a = make(w);
+    await a.desk.signIn(PASS);
+    assert.equal(a.desk.hasHistory, true);
+    assert.equal(a.desk.canReadHistory, true);
+    w.expire = true;
+    await assert.rejects(a.desk.roster(), { code: 'signed-out' });
+    assert.equal(a.desk.signedIn, false);
+    assert.equal(a.desk.hasHistory, false);
+    assert.equal(a.desk.canReadHistory, false);
+
+    // 2. a roster read goes out with the old session and is answered 401 only after a new sign-in
+    const SESSION2 = 'v1.2.1760000001.zyxwvutsrqponmlkjihgfedcba9876';
+    const w2 = worker({ stations: [] });
+    let n = 0;
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const base = w2.fetch;
+    const fetchFn = async (url, init = {}) => {
+      const path = String(url).replace(/^\/api/, '');
+      if (path === '/v1/login') {
+        const res = await base(url, init);
+        const data = await res.json();
+        return new Response(JSON.stringify({ ...data, session: n++ === 0 ? SESSION : SESSION2 }), { status: 200 });
+      }
+      if (path === '/v1/desk/roster' && init.headers.Authorization === `Bearer ${SESSION}`) {
+        await gate;
+        return new Response(JSON.stringify({ error: 'signed out' }), { status: 401 });
+      }
+      return base(url, init);
+    };
+    const store = memoryStore();
+    const desk = createDesk({ cc, fetch: fetchFn, store, now: () => NOW });
+    await desk.signIn(PASS);
+    const late = desk.roster();
+    const lateResult = assert.rejects(late, { code: 'signed-out' });
+    await desk.signIn(PASS);   // a second sign-in (session 2) while the old read is in flight
+    assert.equal(store.m.get(SESSION_STORAGE), SESSION2);
+    release();
+    await lateResult;
+    assert.equal(store.m.get(SESSION_STORAGE), SESSION2, 'the newer session survives an old 401');
+    assert.equal(desk.signedIn, true);
+    assert.equal(desk.hasHistory, true);
+  });
+
   it('words a refusal and an unsure answer', async () => {
     const w = worker({ stations: [], check: (path) => (path === '/v1/desk/checkin' ? new Response(JSON.stringify({ ok: false, reason: 'not-found' }), { status: 409 }) : null) });
     const { desk } = make(w);

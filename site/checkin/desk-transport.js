@@ -206,7 +206,9 @@ export function createDesk({ cc, fetch: fetchFn, store, base = DESK_API, now = D
     /** @type {Record<string, string>} */
     const headers = {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    if (opts.auth !== false && session) headers.Authorization = `Bearer ${session}`;
+    // The token this request goes out with: a late 401 clears the sign-in only if it is still the current one.
+    const sentWith = opts.auth !== false ? session : '';
+    if (sentWith) headers.Authorization = `Bearer ${sentWith}`;
     let res;
     // A read that never answers (a phone's connection can stall without failing)
     // gives up after READ_TIMEOUT_MS so the page asks again. Only reads: a
@@ -228,7 +230,9 @@ export function createDesk({ cc, fetch: fetchFn, store, base = DESK_API, now = D
     let data = null;
     try { data = await res.json(); } catch { /* not JSON */ }
     if (res.status === 401 && opts.auth !== false) {
-      saveSession('');
+      // Only the session this request used is dead (and everything opened with it goes too, as signOut()).
+      // A newer sign-in made while it was in flight is left alone.
+      if (sentWith && sentWith === session) signOut();
       throw new DeskError('signed-out', 'Signed out (the passphrase changed?). Type it again.');
     }
     if (res.status === 429 && opts.auth !== false) {
