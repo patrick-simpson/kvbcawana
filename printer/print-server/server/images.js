@@ -13,6 +13,7 @@ const os    = require('os');
 Object.defineProperties(exports, {
   CLUB_MONOGRAM: { enumerable: true, get: () => CLUB_MONOGRAM },
   resolveImageBuffer: { enumerable: true, get: () => resolveImageBuffer },
+  ORPHAN_TEMP_RE: { enumerable: true, get: () => ORPHAN_TEMP_RE },
   sweepOrphanedTempFiles: { enumerable: true, get: () => sweepOrphanedTempFiles },
   tmpFilePath: { enumerable: true, get: () => tmpFilePath },
 });
@@ -30,13 +31,18 @@ function tmpFilePath(prefix, ext) {
 // the file stays behind forever. Sweep anything matching our prefixes that is
 // older than an hour (never touches files a live request might still need).
 // Runs once at startup; never throws.
+// The prefixes the print paths pass to tmpFilePath (awana-<ms>/awana-print-<ms> labels and
+// helper scripts, awana-tune, awana-barf, awana-barfbag, awana-dropoff), kept tight: a prefix,
+// the ms stamp, 8 hex digits and one of our extensions.
+const ORPHAN_TEMP_RE = /^(?:awana-(?:print-)?\d+.*\.(?:png|ps1)|awana-(?:tune|barf|barfbag|dropoff)-\d+-[0-9a-f]{8}\.(?:png|ps1|bin))$/;
+
 function sweepOrphanedTempFiles() {
   try {
     const dir = os.tmpdir();
     const cutoff = Date.now() - 3600000;
     let removed = 0;
     for (const f of fs.readdirSync(dir)) {
-      if (!/^awana-(print-)?\d+.*\.(png|ps1)$/.test(f)) continue;
+      if (!ORPHAN_TEMP_RE.test(f)) continue;
       const full = path.join(dir, f);
       try {
         if (fs.statSync(full).mtimeMs < cutoff) { fs.unlinkSync(full); removed++; }

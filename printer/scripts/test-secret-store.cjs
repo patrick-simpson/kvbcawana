@@ -107,6 +107,17 @@ async function main() {
     }
   }
 
+  // ── The startup sweep of orphaned temp files (print-server/server/images.js) ──
+  console.log('temp sweep: which leftover files are ours');
+  {
+    const { ORPHAN_TEMP_RE } = require(path.join(root, 'print-server', 'server', 'images.js'));
+    const ours = ['awana-1700000000000-ab12cd34.png', 'awana-print-1700000000000-ab12cd34.ps1', 'awana-tune-1700000000000-ab12cd34.bin', 'awana-tune-1700000000000-ab12cd34.ps1',
+      'awana-barf-1700000000000-ab12cd34.png', 'awana-barfbag-1700000000000-ab12cd34.png', 'awana-dropoff-1700000000000-ab12cd34.png'];
+    const notOurs = ['awana-barf.png', 'awana-tune-x-ab12cd34.bin', 'awana-barf-1700000000000-ab12cd34.exe', 'awana-barf-1700000000000-ab12cd34.png.bak', 'awana-config.json', 'other-awana-barf-1700000000000-ab12cd34.png', 'awana-dropoff-1700000000000-ZZZZZZZZ.png'];
+    check('every prefix the print paths use is swept', ours.every((f) => ORPHAN_TEMP_RE.test(f)));
+    check('anything else in the temp folder is left alone', notOurs.every((f) => !ORPHAN_TEMP_RE.test(f)));
+  }
+
   // ── The server inside the app ─────────────────────────────────────────────
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-secrets-'));
   const cfgPath = path.join(dataDir, 'config.json');
