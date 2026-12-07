@@ -23,6 +23,7 @@
 const fs = require('fs');
 const path = require('path');
 const cc = require('./cloud-crypto');
+const { writeFileAtomicSync } = require('./atomic-file');
 
 const STATION_FILE = 'station-key.bin';
 const HISTORY_FILE = 'history-key.bin';
@@ -58,10 +59,8 @@ function createStationKeys({ dir, safeStorage, request, log = () => {} }) {
 
   function writeSecret(file, value) {
     if (!canEncrypt()) throw new Error('safeStorage is unavailable');
-    const tmp = `${file}.tmp`;
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(tmp, safeStorage.encryptString(JSON.stringify(value)));
-    fs.renameSync(tmp, file);
+    writeFileAtomicSync(file, safeStorage.encryptString(JSON.stringify(value)));
   }
 
   /** A stored pair is only good when its private half is its public half's. */

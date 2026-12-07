@@ -16,6 +16,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { writeFileAtomicSync } = require('./atomic-file');
 
 const SECRETS_FILE = 'config-secrets.bin';
 /** The config keys that are secrets at rest. */
@@ -82,10 +83,7 @@ function createSecretStore({ dir, safeStorage, log = () => {} }) {
         try { fs.unlinkSync(file); } catch { /* none */ }
         return true;
       }
-      const tmp = `${file}.tmp`;
-      const fd = fs.openSync(tmp, 'w');
-      try { fs.writeSync(fd, safeStorage.encryptString(JSON.stringify(value))); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-      fs.renameSync(tmp, file);
+      writeFileAtomicSync(file, safeStorage.encryptString(JSON.stringify(value)));
       return true;
     } catch (e) {
       log(`[secrets] could not save the sign-in (${e && e.code ? e.code : 'error'}); it is kept in memory until the app restarts`);

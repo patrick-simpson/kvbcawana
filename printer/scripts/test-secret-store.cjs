@@ -82,6 +82,31 @@ async function main() {
     check('pick/omit', JSON.stringify(pickSecrets({ syncSession: 'a', x: 1 })) === '{"syncSession":"a"}' && JSON.stringify(omitSecrets({ displayKey: 'k', x: 1 })) === '{"x":1}');
   }
 
+  // ── The retrying atomic write (print-server/atomic-file.js) ───────────────
+  console.log('atomic file: the shared write the journal, the secrets and the station keys use');
+  {
+    const { writeFileAtomicSync } = require(path.join(root, 'print-server', 'atomic-file.js'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-atomic-'));
+    const target = path.join(dir, 'x.json');
+    writeFileAtomicSync(target, '{"a":1}');
+    check('writes the file and leaves no .tmp', fs.readFileSync(target, 'utf8') === '{"a":1}' && !fs.existsSync(`${target}.tmp`));
+    const realRename = fs.renameSync;
+    let busy = 2;
+    fs.renameSync = (a, b) => { if (busy-- > 0) { const e = new Error('busy'); e.code = 'EPERM'; throw e; } return realRename(a, b); };
+    try {
+      writeFileAtomicSync(target, Buffer.from('{"a":2}'));
+      check('an EPERM on the rename is tried again', fs.readFileSync(target, 'utf8') === '{"a":2}' && !fs.existsSync(`${target}.tmp`));
+      fs.renameSync = () => { const e = new Error('locked for good'); e.code = 'EBUSY'; throw e; };
+      let threw = false;
+      try { writeFileAtomicSync(target, '{"a":3}'); } catch (e) { threw = e.code === 'EBUSY'; }
+      check('a rename that keeps failing throws, keeps the old file and removes the .tmp', threw && fs.readFileSync(target, 'utf8') === '{"a":2}' && !fs.existsSync(`${target}.tmp`));
+    } finally { fs.renameSync = realRename; }
+    for (const f of ['job-puller.js', 'secret-store.js', 'station-keys.js']) {
+      const src = fs.readFileSync(path.join(root, 'print-server', f), 'utf8');
+      check(`${f} writes through atomic-file.js, not a bare rename`, src.includes('writeFileAtomicSync(') && !/fs\.renameSync\(tmp/.test(src));
+    }
+  }
+
   // ── The server inside the app ─────────────────────────────────────────────
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-secrets-'));
   const cfgPath = path.join(dataDir, 'config.json');
