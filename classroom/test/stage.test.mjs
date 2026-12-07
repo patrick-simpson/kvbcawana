@@ -66,7 +66,7 @@ before(async () => {
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  browser = await chromium.launch({ executablePath: CHROMIUM });
+  browser = await chromium.launch({ executablePath: CHROMIUM, args: ['--mute-audio'] });
 });
 after(async () => { await browser?.close(); server?.close(); });
 
@@ -114,7 +114,7 @@ async function open(query, { pollMs = 150 } = {}) {
     };
     window.__pdf = { rendered: [] };
     window.classroomPdfLib = {
-      getDocument: () => ({ promise: Promise.resolve({ numPages: 3, getPage: async (n) => ({ getViewport: ({ scale }) => ({ width: 600 * scale, height: 800 * scale }), render: () => { window.__pdf.rendered.push(n); return { promise: Promise.resolve() }; } }) }) }),
+      getDocument: () => ({ promise: (window.__pdf.gate || Promise.resolve()).then(() => ({ numPages: 3, destroy() { window.__pdf.destroyed = (window.__pdf.destroyed || 0) + 1; }, getPage: async (n) => ({ getViewport: ({ scale }) => ({ width: 600 * scale, height: 800 * scale }), render: () => { window.__pdf.rendered.push(n); return { promise: Promise.resolve() }; } }) })) }),
     };
   }, { api: `${base}/api`, session: SESSION, pollMs });
   await page.goto(`${base}/classroom/${query}`);
@@ -244,6 +244,22 @@ describe('the Sparks remote on the classroom screen', { skip: SKIP }, () => {
     await page.waitForFunction(() => true);
     await new Promise((r) => setTimeout(r, 300));
     assert.ok(worker.now.some((n) => n.view === 'pdf' && n.page === 3 && n.pages === 3), JSON.stringify(worker.now.slice(-3)));
+    await page.close();
+  });
+
+  it('a PDF that finishes loading after the show changed is dropped, and the old one is let go', async () => {
+    const page = await open(CLUB_NIGHT);
+    await page.evaluate(() => { window.__pdf.gate = new Promise((r) => { window.__pdf.release = r; }); });
+    show({ id: 'bpdf0002', kind: 'pdf', title: 'Slow', file: 'fabcdefghijkl0003', type: 'application/pdf' });
+    await page.waitForSelector('#show:not([hidden]) .cr-show--pdf, #show.cr-show--pdf');
+    show(TEXT);
+    await page.waitForSelector('#show:not([hidden]) .cr-show-text, #show:not([hidden])');
+    await page.waitForFunction(() => !document.querySelector('#show.cr-show--pdf'));
+    await page.evaluate(() => window.__pdf.release());
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator('canvas.cr-show-pdf').count(), 0);
+    assert.deepEqual(await page.evaluate(() => window.__pdf.rendered), []);
+    assert.equal(await page.evaluate(() => window.__pdf.destroyed || 0), 1);
     await page.close();
   });
 

@@ -71,6 +71,7 @@ export async function createStage(deps) {
   let showKey = ''; // which show is drawn (button id + when it went up)
   let shownPage = 0;
   let pdfDoc = null; // { file, doc }
+  let showGen = 0; // bumped by clear(): a PDF still loading for an earlier show is stale
   let pdfPages = 0;
   let player = null; // the YouTube player
   let playerReady = false;
@@ -200,6 +201,8 @@ export async function createStage(deps) {
     if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = ''; }
     pdfPages = 0;
     shownPage = 0;
+    showGen += 1;
+    if (pdfDoc) { const old = pdfDoc.doc; pdfDoc = null; try { old.destroy(); } catch { /* gone */ } }
   }
 
   async function fetchFile(file) {
@@ -330,19 +333,26 @@ export async function createStage(deps) {
   async function openPdf(file, blob, page) {
     layer.classList.add('cr-show--pdf');
     if (!blob) { missing('The PDF could not be loaded.'); return; }
+    const gen = showGen;
     try {
       const lib = await pdfLib();
-      const doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise;
+      if (gen !== showGen) return;
+      const data = new Uint8Array(await blob.arrayBuffer());
+      if (gen !== showGen) return;
+      const doc = await lib.getDocument({ data, isEvalSupported: false }).promise;
+      if (gen !== showGen) { try { doc.destroy(); } catch { /* gone */ } return; }
       pdfDoc = { file, doc };
       pdfPages = doc.numPages;
       await drawPdfPage(page, false);
-    } catch { missing('The PDF could not be opened.'); }
+    } catch { if (gen === showGen) missing('The PDF could not be opened.'); }
   }
 
   async function drawPdfPage(page, animate) {
     if (!pdfDoc || !pdfPages) return;
+    const gen = showGen;
     const n = Math.min(Math.max(1, page), pdfPages);
     const p = await pdfDoc.doc.getPage(n);
+    if (gen !== showGen) return;
     const ratio = window.devicePixelRatio || 1;
     const v1 = p.getViewport({ scale: 1 });
     const scale = Math.min(window.innerWidth / v1.width, window.innerHeight / v1.height) * ratio;
@@ -352,6 +362,7 @@ export async function createStage(deps) {
     canvas.width = Math.floor(viewport.width);
     canvas.height = Math.floor(viewport.height);
     await p.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+    if (gen !== showGen) return; // the show changed while this page drew: drop the canvas
     const old = layer.querySelector('.cr-show-pdf');
     if (animate && deps.motionOk()) canvas.classList.add('is-turning');
     if (old) old.replaceWith(canvas); else layer.append(canvas);
