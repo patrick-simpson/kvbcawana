@@ -1,6 +1,6 @@
 // Security, 2026-11-09: what a screen may frame, and where ?config= may point.
 import { describe, it, expect } from 'vitest';
-import { isHttpsUrl, isHttpsUrlOrEmpty, sameSiteConfigUrl } from './safeUrl.js';
+import { isHttpsOrSameOriginUrlOrEmpty, isHttpsUrl, isHttpsUrlOrEmpty, sameSiteConfigUrl } from './safeUrl.js';
 import { parseUrlFlags } from './urlFlags.js';
 import { sanitizeOverrides } from '../hooks/useConfig.js';
 
@@ -46,5 +46,27 @@ describe('?config= points only at this site', () => {
   it('is what parseUrlFlags hands back', () => {
     expect(parseUrlFlags('?config=https://evil.example/c.json', page).configUrl).toBe(null);
     expect(parseUrlFlags('?config=/lobby/fleet.json', page).configUrl).toBe('https://awana.kvbchurch.org/lobby/fleet.json');
+  });
+});
+
+describe('the addresses a screen fetches (calendar, shared schedule, shared theme)', () => {
+  it('takes empty, https, and this page own origin; nothing else', () => {
+    for (const ok of ['', 'https://kvbchurch.twotimtwo.com/calendar/index', '/lobby/shared/theme.json', `${location.origin}/shared/schedule.json`]) {
+      expect(isHttpsOrSameOriginUrlOrEmpty(ok), ok).toBe(true);
+    }
+    for (const bad of ['http://evil.example/theme.json', 'javascript:alert(1)', 'data:application/json,{}', 'blob:https://x/y', '//evil.example/x', 'https://u:p@x.com/', 42, null]) {
+      expect(isHttpsOrSameOriginUrlOrEmpty(bad), String(bad)).toBe(false);
+    }
+  });
+
+  it('is enforced on the three settings that hold them', () => {
+    for (const key of ['calendarUrl', 'sharedScheduleUrl', 'sharedThemeUrl']) {
+      expect(sanitizeOverrides({ [key]: 'https://example.org/a.json' })).toEqual({ [key]: 'https://example.org/a.json' });
+      expect(sanitizeOverrides({ [key]: '' })).toEqual({ [key]: '' });
+      expect(sanitizeOverrides({ [key]: '/lobby/shared/a.json' })).toEqual({ [key]: '/lobby/shared/a.json' });
+      for (const bad of ['http://evil.example/a.json', 'javascript:alert(1)', 'data:text/plain,hi']) {
+        expect(sanitizeOverrides({ [key]: bad, showClock: true }), `${key} ${bad}`).toEqual({ showClock: true });
+      }
+    }
   });
 });

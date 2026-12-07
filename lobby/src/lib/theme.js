@@ -26,7 +26,9 @@ function safeArtUrl(baseUrl, rel) {
   if (typeof rel !== 'string' || !rel || rel.includes('..')) return null;
   try {
     const url = new URL(rel, baseUrl);
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null;
+    // https only, except art on this page's own origin (a local preview is http).
+    const sameOrigin = url.protocol === 'http:' && typeof location !== 'undefined' && url.origin === location.origin;
+    return url.protocol === 'https:' || sameOrigin ? url.href : null;
   } catch {
     return null;
   }

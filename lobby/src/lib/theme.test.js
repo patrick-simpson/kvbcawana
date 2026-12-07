@@ -47,6 +47,19 @@ describe('sanitizeTheme', () => {
     expect(t.sparks.logoUrl).toBeUndefined();
   });
 
+  it('refuses art over plain http from another site, keeps art on the page own origin', () => {
+    const t = sanitizeTheme({
+      clubs: {
+        tnt: { color: '#00A651', art: { logo: 'art/tnt.png' } },
+      },
+    }, 'http://evil.example/shared/theme.json');
+    expect(t.tnt.logoUrl).toBeUndefined();
+    const own = sanitizeTheme({
+      clubs: { tnt: { color: '#00A651', art: { logo: 'art/tnt.png' } } },
+    }, `${location.origin}/shared/theme.json`);
+    expect(own.tnt.logoUrl).toBe(`${location.origin}/shared/art/tnt.png`);
+  });
+
   it('uses the catalog deep and tint when theme.json carries them', () => {
     const t = sanitizeTheme({
       clubs: { journey: { color: '#8A649D', deep: '#56467F', tint: '#DED5EA' } },

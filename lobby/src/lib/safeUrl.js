@@ -21,6 +21,30 @@ export function isHttpsUrl(value) {
   return u.protocol === 'https:' && !u.username && !u.password;
 }
 
+/**
+ * '' , an https address, or an address on this page's own origin (an
+ * absolute-path like /lobby/shared/theme.json, or the default `fromSiteRoot`
+ * address, which is http on a local preview). For settings the page FETCHES
+ * (calendar, shared schedule, shared theme): never another site over http,
+ * never javascript:, data: or blob:.
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+export function isHttpsOrSameOriginUrlOrEmpty(value) {
+  if (value === '') return true;
+  if (typeof value !== 'string' || value.length > MAX) return false;
+  // eslint-disable-next-line no-control-regex
+  if (/[\s\x00-\x1f\x7f<>"']/.test(value)) return false;
+  if (isHttpsUrl(value)) return true;
+  try {
+    const page = new URL(globalThis.location.href);
+    const u = new URL(value, page);
+    return (u.protocol === 'http:' || u.protocol === 'https:') && !u.username && !u.password && u.origin === page.origin;
+  } catch {
+    return false;
+  }
+}
+
 /** '' or an https address (a URL setting left empty is fine). @param {unknown} value */
 export const isHttpsUrlOrEmpty = (value) => value === '' || isHttpsUrl(value);
 

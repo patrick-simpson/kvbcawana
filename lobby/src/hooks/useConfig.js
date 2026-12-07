@@ -4,7 +4,7 @@ import { sanitizeSlides } from '../lib/slides.js';
 import { sanitizeMilestoneList } from '../lib/milestones.js';
 import { NIGHT_THEME_VALUES } from '../lib/skins.js';
 import { parseUrlFlags } from '../lib/urlFlags.js';
-import { isHttpsUrlOrEmpty } from '../lib/safeUrl.js';
+import { isHttpsOrSameOriginUrlOrEmpty, isHttpsUrlOrEmpty } from '../lib/safeUrl.js';
 import { matchesRule } from '../lib/settingRules.js';
 import { SHARED_KEYS, sanitizeSettingsPayload, sanitizeSharedValues } from '../lib/sharedSettings.js';
 
@@ -24,6 +24,10 @@ const string = { type: 'string' };
 // A string that goes into an iframe's src: '' or https only (security,
 // 2026-11-09: never javascript:, data: or http:, whoever wrote it).
 const httpsUrl = { type: 'string', https: true };
+// A string the page FETCHES (calendar, shared schedule, shared theme): '', https,
+// or this page's own origin / a relative path (the default resolves against the
+// page, so a local preview is http). Never another site over http.
+const fetchUrl = { type: 'string', fetchUrl: true };
 const array = { type: 'array' };
 const between = (min, max) => ({ type: 'number', min, max });
 const oneOf = (...values) => ({ type: 'enum', values });
@@ -57,9 +61,9 @@ const VALIDATORS = {
   showWeatherChip: bool,
   showBirthdayWeekRibbon: bool,
   calendarEnabled: bool,
-  calendarUrl: string,
-  sharedScheduleUrl: string,
-  sharedThemeUrl: string,
+  calendarUrl: fetchUrl,
+  sharedScheduleUrl: fetchUrl,
+  sharedThemeUrl: fetchUrl,
   recapMaxAgeMin: between(1, 240),
   panicMode: bool,
   clubMilestoneEvery: between(0, 1000),
@@ -125,7 +129,7 @@ export function sanitizeOverrides(raw) {
   const clean = {};
   for (const [key, value] of Object.entries(raw)) {
     const rule = Object.prototype.hasOwnProperty.call(VALIDATORS, key) ? VALIDATORS[key] : null;
-    if (rule && matchesRule(rule, value) && (!rule.https || isHttpsUrlOrEmpty(value))) clean[key] = TRANSFORMS[key] ? TRANSFORMS[key](value) : value;
+    if (rule && matchesRule(rule, value) && (!rule.https || isHttpsUrlOrEmpty(value)) && (!rule.fetchUrl || isHttpsOrSameOriginUrlOrEmpty(value))) clean[key] = TRANSFORMS[key] ? TRANSFORMS[key](value) : value;
   }
   return clean;
 }
