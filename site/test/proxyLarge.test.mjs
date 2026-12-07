@@ -72,3 +72,23 @@ test('HEAD answers headers only; other methods are refused; other paths fall thr
   assert.equal(post.status, 405);
   assert.equal(await proxyLarge(req('/journey/index.html'), FILES, upstream(200), PREFIXES), null);
 });
+
+test('a synthetic answer has no upstream Content-Length, and an unread upstream body is cancelled', async () => {
+  // 416's own body is a few words: the file's length from upstream must not describe it.
+  let res = await proxyLarge(req('/journey/videos/week-3.mp4', { Range: 'bytes=999-' }), FILES, upstream(416, { 'Content-Length': '5000000' }), PREFIXES);
+  assert.equal(res.status, 416);
+  assert.equal(res.headers.get('Content-Length'), null);
+  assert.equal(await res.text(), 'Range not satisfiable');
+  // Each answer we do not return: upstream's stream is cancelled (the test's stream records it).
+  for (const status of [404, 416, 429, 502]) {
+    const seen = { cancelled: false };
+    const body = new ReadableStream({ pull(c) { c.enqueue(new TextEncoder().encode('error page')); }, cancel() { seen.cancelled = true; } });
+    await proxyLarge(req('/journey/videos/week-3.mp4'), FILES, async () => new Response(body, { status }), PREFIXES);
+    assert.equal(seen.cancelled, true, `status ${status} cancels upstream`);
+  }
+  const seen = { cancelled: false };
+  const body = new ReadableStream({ pull(c) { c.enqueue(new TextEncoder().encode('bytes')); }, cancel() { seen.cancelled = true; } });
+  res = await proxyLarge(req('/journey/videos/week-3.mp4', {}, 'HEAD'), FILES, async () => new Response(body, { status: 200 }), PREFIXES);
+  assert.equal(res.status, 200);
+  assert.equal(seen.cancelled, true, 'a HEAD cancels the body it does not send');
+});

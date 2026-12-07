@@ -64,17 +64,28 @@ export async function proxyLarge(request, files, fetchFn = fetch, prefixes = {})
   // Like the HTML and JSON: always asked again, so next week's file is never
   // masked by this week's (the kiosk keys its own cache by transcode time).
   out.set('Cache-Control', 'no-cache');
-  if (upstream.status === 304) return new Response(null, { status: 304, headers: out });
-  if (upstream.status === 416) return new Response('Range not satisfiable', { status: 416, headers: out });
-  if (upstream.status === 404) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  // A synthetic body has its own length, so the upstream's Content-Length (the whole
+  // file's, or the error page's) must not describe it.
+  const synthetic = new Headers(out);
+  synthetic.delete('Content-Length');
+  if (upstream.status === 304) { discard(upstream); return new Response(null, { status: 304, headers: synthetic }); }
+  if (upstream.status === 416) { discard(upstream); return new Response('Range not satisfiable', { status: 416, headers: synthetic }); }
+  if (upstream.status === 404) { discard(upstream); return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } }); }
   if (upstream.status !== 200 && upstream.status !== 206) {
     // GitHub is rate-limiting shared egress, or is down: say so, never
     // "not found", which a kiosk could keep for a week as the file being gone.
+    discard(upstream);
     const status = upstream.status === 429 ? 503 : 502;
     const retry = upstream.headers.get('Retry-After') || '30';
     return new Response('The file could not be fetched right now', { status, headers: { 'Retry-After': retry, 'Cache-Control': 'no-store' } });
   }
   const ext = url.pathname.split('.').pop().toLowerCase();
   out.set('Content-Type', TYPES[ext] || 'application/octet-stream');
-  return new Response(request.method === 'HEAD' ? null : upstream.body, { status: upstream.status, headers: out });
+  if (request.method === 'HEAD') { discard(upstream); return new Response(null, { status: upstream.status, headers: out }); }
+  return new Response(upstream.body, { status: upstream.status, headers: out });
+}
+
+/** Drop a body nobody will read, so GitHub's connection is released now, not when it times out. */
+function discard(upstream) {
+  try { upstream.body?.cancel().catch(() => {}); } catch { /* already locked or closed */ }
 }
