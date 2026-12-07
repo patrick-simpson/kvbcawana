@@ -141,3 +141,31 @@ export function presenterPagePolicy({ origin }) {
     "frame-ancestors 'self'",
   ].join('; ');
 }
+
+/**
+ * A signed-in page of the site that talks only to this origin (security review 2026-12-06,
+ * SITE-SEC-05: /tools/handbook-form/, /tools/print/, /checkin/): this site's own scripts and
+ * each inline script of the built page by its sha256, never 'unsafe-inline' or eval. Pictures
+ * and fonts: this site, data: and blob:. `frames` lets the page frame its own preview
+ * (the print tool's srcdoc letter); no page frames another site.
+ * @param {{ origin: string, scriptHashes?: string[], frames?: boolean }} o origin = the site's https origin
+ */
+export function appPagePolicy({ origin, scriptHashes = [], frames = false }) {
+  const u = new URL(origin);
+  if (u.protocol !== 'https:' || u.origin !== origin) throw new Error(`appPagePolicy: origin must be a bare https origin, got ${origin}`);
+  for (const h of scriptHashes) if (!/^'sha256-[A-Za-z0-9+/]{43}='$/.test(h)) throw new Error(`appPagePolicy: bad script hash ${h}`);
+  return [
+    "default-src 'self'",
+    ['script-src', "'self'", ...scriptHashes].join(' '),
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "media-src 'self' blob:",
+    `connect-src 'self' ${u.origin}`,
+    frames ? "frame-src 'self'" : "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'self'",
+  ].join('; ');
+}

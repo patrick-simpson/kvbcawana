@@ -33,7 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { downloadRedirects } from './lib/downloads.js';
 import { REPO_FOLDERS, RELEASE_FILES, mustStream, releaseBase, releaseFiles, repoPathFor } from './lib/largeFiles.js';
 import { castRedirects, pageRedirects } from './lib/redirects.js';
-import { HTTPS_HEADERS, SITE_HEADERS, inlineScriptHashes, presenterPagePolicy, toolPagePolicy, tvPagePolicy } from './lib/securityHeaders.js';
+import { HTTPS_HEADERS, SITE_HEADERS, appPagePolicy, inlineScriptHashes, presenterPagePolicy, toolPagePolicy, tvPagePolicy } from './lib/securityHeaders.js';
 import { buildCheckinPages, CHECKIN_MODULES } from './checkin/checkin-page.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -372,6 +372,9 @@ const tvPolicy = (dir, facebook) => tvPagePolicy({
 });
 const CLASSROOM_CSP = tvPolicy(path.join(OUT, 'classroom'), false);
 const TOOL_CSP = toolPagePolicy({ origin: ORIGIN });
+// A page's inline scripts, allowed by their fingerprints (SITE-SEC-05).
+const pageHashes = (dir) => [...new Set(builtPages(dir).flatMap((f) => inlineScriptHashes(readFileSync(f, 'utf8'), sha256b64)))];
+const HANDBOOK_FORM_CSP = appPagePolicy({ origin: ORIGIN, scriptHashes: pageHashes(path.join(OUT, 'tools', 'handbook-form')) });
 writeFileSync(path.join(OUT, '_headers'), [
   '/*',
   '  X-Robots-Tag: noindex, nofollow',
@@ -431,6 +434,8 @@ writeFileSync(path.join(OUT, '_headers'), [
   `  Content-Security-Policy: ${TOOL_CSP}`,
   '/tools/photos/*',
   `  Content-Security-Policy: ${TOOL_CSP}`,
+  '/tools/handbook-form/*',
+  `  Content-Security-Policy: ${HANDBOOK_FORM_CSP}`,
   // The old home page, kept unlisted (owner, 2026-10-16): never in a search engine.
   '/classic*',
   '  Cache-Control: no-cache',
