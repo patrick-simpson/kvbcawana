@@ -208,7 +208,7 @@ export async function attempt(env, { send = sendMail, now = () => new Date() } =
 
   const tooLate = `It is past ${env.NOT_AFTER} in New York, so nothing was sent.`;
   if (pastDeadline(env.NOT_AFTER, now())) throw new TooLate(tooLate);
-  const date = easternDate();
+  const date = easternDate(now());
   /** @type {{ name: string, bytes: Uint8Array }[]} */
   const files = [];
   /** @type {any} */
