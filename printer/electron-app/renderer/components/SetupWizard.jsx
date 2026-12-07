@@ -17,7 +17,8 @@ export default function SetupWizard({ onSaved }) {
       setPrinters(list);
       if (list.length > 0) {
         const first = typeof list[0] === 'string' ? list[0] : list[0].name;
-        setPrinterName(first);
+        // Only a first guess: a saved printer (from getConfig, below) must never be replaced by it.
+        setPrinterName((current) => current || first);
       }
     }).catch(() => setPrinters([]));
     // Pre-fill from any existing (partial) config.
