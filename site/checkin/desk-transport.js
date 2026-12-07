@@ -395,8 +395,13 @@ export function createDesk({ cc, fetch: fetchFn, store, base = DESK_API, now = D
    */
   async function sealedPost(path, build, opts = {}) {
     if (!history) throw new DeskError('no-history', 'The history key is not ready, so check-ins are off. Open /settings or ask the owner.');
+    // A job for the label printers needs at least one station, checked again after every
+    // refresh: a job sealed to no station would post bundle: null.
+    const needStation = (list) => {
+      if (opts.needJob && !list.length) throw new DeskError('no-station', 'No print station is registered, so there is nowhere to print a name tag.');
+    };
     let current = await loadStations();
-    if (opts.needJob && !current.length) throw new DeskError('no-station', 'No print station is registered, so there is nowhere to print a name tag.');
+    needStation(current);
     for (let attempt = 0; attempt <= RESEAL_MAX; attempt++) {
       const body = await build(current);
       const r = await request('POST', path, body, { signal: opts.signal || null });
@@ -404,6 +409,7 @@ export function createDesk({ cc, fetch: fetchFn, store, base = DESK_API, now = D
         stations = asStations(r.body.stations);
         if (!stations.length) stations = await loadStations(true);
         current = stations;
+        needStation(current);
         continue;
       }
       if (r.status === 200 && r.body && r.body.ok !== false) return r.body;

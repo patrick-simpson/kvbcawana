@@ -243,6 +243,25 @@ describe('checking in', () => {
     assert.equal((await cc.openAsStation(b.ring, post.job)).body.name, 'Kit Tester');
   });
 
+  it('a job that needs a station is refused when the stations vanish on a 409, never sent with no job', async () => {
+    const a = await station('station-aaaaaaaa');
+    const w = worker({ stations: [a] });
+    let posts = 0;
+    const orig = w.fetch;
+    w.fetch = async (url, init) => {
+      if (String(url) === '/api/v1/print/reprint') {
+        posts += 1;
+        w.stations = [];   // every station is gone by the time the Worker answers
+        return new Response(JSON.stringify({ ok: false, reason: 'stations-changed', what: 'job', stations: [] }), { status: 409, headers: { 'Content-Type': 'application/json' } });
+      }
+      return orig(url, init);
+    };
+    const { desk } = make(w);
+    await desk.signIn(PASS);
+    await assert.rejects(desk.oneOffTag({ name: 'Ava', club: 'Puggles' }), { code: 'no-station' });
+    assert.equal(posts, 1, 'nothing is posted again with a null job');
+  });
+
   it('with no station registered the job is null and the row is still sealed', async () => {
     const w = worker({ stations: [] });
     const { desk } = make(w);
