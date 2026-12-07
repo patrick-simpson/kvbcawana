@@ -76,9 +76,10 @@
   --club-journey: #5a4bb0;
 
   /* type */
-  --font-display: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  --font-body:    "Source Sans 3", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono:    "IBM Plex Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
+  /* The kit's own faces, from /lobby/shared/brand/fonts.css on this site (nothing from another host) */
+  --font-display: "Paytone One", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-body:    "Figtree", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono:    ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
   --display-axes: "SOFT" 100, "WONK" 0;
   --display-axes-italic: "SOFT" 100, "WONK" 1;
 

@@ -82,11 +82,13 @@ test('the two pages load Paytone One, Londrina Solid and Figtree from the kit\'s
   }
 });
 
-test('the capabilities reference asks Google only for its editorial faces, never a brand face', () => {
-  const page = live(read('capabilities.html'));
-  const families = [...page.matchAll(/fonts\.googleapis\.com\/css2\?([^"']+)/g)]
-    .flatMap(([, query]) => [...query.replace(/&amp;/g, '&').matchAll(/family=([^:&@]+)/g)].map((m) => m[1]));
-  assert.deepEqual(families.sort(), ['Fraunces', 'IBM+Plex+Mono', 'Source+Sans+3']);
+test('the capabilities reference and the family reference load the kit\'s own fonts and nothing from Google', () => {
+  for (const rel of ['capabilities.html', 'docs/family-reference.html']) {
+    const page = live(read(rel));
+    assert.match(page, /<link[^>]+rel="stylesheet"[^>]+href="\/lobby\/shared\/brand\/fonts\.css"/, rel);
+    assert.doesNotMatch(page, /fonts\.googleapis|fonts\.gstatic/, rel);
+  }
+  assert.doesNotMatch(read('styles/family.css').replace(/\/\*[\s\S]*?\*\//g, ''), /Fraunces|Source Sans|IBM Plex/);
 });
 
 test('home.css declares no font, imports only the kit\'s tokens and reaches no other host', () => {
