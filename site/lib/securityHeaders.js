@@ -111,3 +111,33 @@ export function toolPagePolicy({ origin }) {
     "frame-ancestors 'self'",
   ].join('; ');
 }
+
+/**
+ * The presenter's page (Cast `/`, which holds the presenter token and the visit's invite) and
+ * the renderer's check page (`/slides/*`; security review 2026-12-06, CAST-SEC-04): this
+ * site's own scripts, pdf.js and qrcode-generator from cdnjs (loaded with their integrity
+ * fingerprints), and never an inline script or eval (pdf.js runs with eval off). No page of
+ * theirs frames anything or plays a remote script: YouTube only shows as a still picture
+ * (i.ytimg.com); pdf.js's worker comes from a blob: URL; pictures, clips and sounds are read
+ * into blob: URLs; the Scripture books and the Worker's /api are this origin's own.
+ * @param {{ origin: string }} o origin = the site's https origin
+ */
+export function presenterPagePolicy({ origin }) {
+  const u = new URL(origin);
+  if (u.protocol !== 'https:' || u.origin !== origin) throw new Error(`presenterPagePolicy: origin must be a bare https origin, got ${origin}`);
+  return [
+    "default-src 'self'",
+    `script-src 'self' ${CDNJS}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https://i.ytimg.com",
+    "font-src 'self' data:",
+    "media-src 'self' blob:",
+    `connect-src 'self' ${u.origin} wss://${u.host} ${CDNJS}`,
+    "worker-src 'self' blob:",
+    "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'self'",
+  ].join('; ');
+}

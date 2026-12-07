@@ -33,7 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { downloadRedirects } from './lib/downloads.js';
 import { REPO_FOLDERS, RELEASE_FILES, mustStream, releaseBase, releaseFiles, repoPathFor } from './lib/largeFiles.js';
 import { castRedirects, pageRedirects } from './lib/redirects.js';
-import { HTTPS_HEADERS, SITE_HEADERS, inlineScriptHashes, toolPagePolicy, tvPagePolicy } from './lib/securityHeaders.js';
+import { HTTPS_HEADERS, SITE_HEADERS, inlineScriptHashes, presenterPagePolicy, toolPagePolicy, tvPagePolicy } from './lib/securityHeaders.js';
 import { buildCheckinPages, CHECKIN_MODULES } from './checkin/checkin-page.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -523,6 +523,9 @@ const CAST_DESK_CSP = tvPagePolicy({
   images: ['https://i.ytimg.com'],
   scriptHashes: [...new Set(builtPages(path.join(CAST_OUT, 'desk')).flatMap((f) => inlineScriptHashes(readFileSync(f, 'utf8'), sha256b64)))],
 });
+// The presenter's page (/) and the renderer's check page (/slides/*): this site's scripts and
+// pdf.js / qrcode from cdnjs only, never inline (CAST-SEC-04; both pages are free of inline script).
+const CAST_PRESENTER_CSP = presenterPagePolicy({ origin: CAST_ORIGIN });
 writeFileSync(path.join(CAST_OUT, '_headers'), [
   '/*',
   '  X-Robots-Tag: noindex, nofollow',
@@ -532,6 +535,9 @@ writeFileSync(path.join(CAST_OUT, '_headers'), [
   '  Cache-Control: no-cache',
   '/',
   '  Cache-Control: no-cache',
+  `  Content-Security-Policy: ${CAST_PRESENTER_CSP}`,
+  '/slides/*',
+  `  Content-Security-Policy: ${CAST_PRESENTER_CSP}`,
   '/screen/*',
   '  Cache-Control: no-cache',
   `  Content-Security-Policy: ${CAST_TV_CSP}`,
