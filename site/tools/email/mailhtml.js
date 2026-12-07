@@ -46,14 +46,19 @@ export const esc = (/** @type {unknown} */ s) => String(s).replace(/&/g, '&amp;'
 export function linked(text, color = '#0B5CAD') {
   const a = (/** @type {string} */ href, /** @type {string} */ words) => `<a href="${href}" style="color:${color}">${words}</a>`;
   const bold = (/** @type {string} */ s) => s.replace(/\*\*([^*\n](?:[^\n]*?[^*\n])?)\*\*/g, '<b>$1</b>');
-  const plain = (/** @type {string} */ s) => bold(s.replace(/\bhttps?:\/\/[^\s<>"]+[^\s<>".,;:!?)*]/g, (u) => a(u, u)));
-  const e = esc(text);
+  // A generated link is held back as a placeholder while bold runs, so a ** inside an
+  // address (https://example.org/a**b) can never bold the link's own markup (SITE-BUG-06).
+  // \u0001 never reaches here: it is taken out of the text first.
+  const held = [];
+  const hold = (/** @type {string} */ html) => { held.push(html); return `\u0001${held.length - 1}\u0001`; };
+  const plain = (/** @type {string} */ s) => bold(s.replace(/\bhttps?:\/\/[^\s<>"]+[^\s<>".,;:!?)*]/g, (u) => hold(a(u, u))));
+  const e = esc(String(text).replace(/\u0001/g, ''));
   let out = '', last = 0;
   for (const m of e.matchAll(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s<>"()]+)\)/g)) {
-    out += plain(e.slice(last, m.index)) + a(m[2], bold(m[1]));
+    out += plain(e.slice(last, m.index)) + hold(a(m[2], bold(m[1])));
     last = (m.index || 0) + m[0].length;
   }
-  return (out + plain(e.slice(last))).replace(/\n/g, '<br>');
+  return (out + plain(e.slice(last))).replace(/\u0001(\d+)\u0001/g, (_, i) => held[Number(i)]).replace(/\n/g, '<br>');
 }
 
 const FONT = "font-family:Figtree,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";

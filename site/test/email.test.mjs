@@ -185,3 +185,15 @@ test('the page keeps no code, passphrase or address where it should not', () => 
   // A send with no answer is never asked for again by the page.
   assert.match(app, /stage === 'unknown'[\s\S]{0,200}running = null/);
 });
+
+test('bold never reaches inside a generated link: a ** in an address stays in its href', () => {
+  // SITE-BUG-06: the bold rule ran over the <a> tag, so the href became ".../a<b>b".
+  assert.equal(
+    linked('see https://example.org/a**b now'),
+    'see <a href="https://example.org/a**b" style="color:#0B5CAD">https://example.org/a**b</a> now',
+  );
+  assert.equal(
+    linked('[**bold** words](https://example.org/x**y) and **https://example.org/z**'),
+    '<a href="https://example.org/x**y" style="color:#0B5CAD"><b>bold</b> words</a> and <b><a href="https://example.org/z" style="color:#0B5CAD">https://example.org/z</a></b>',
+  );
+});
