@@ -45,6 +45,8 @@ function worker() {
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
       // No signal at all (Chrome's offline switch does not reach routed requests).
       if (api.down) return route.abort('internetdisconnected');
+      // The passphrase was changed: the Worker no longer knows this phone's sign-in.
+      if (api.unauthorized) return route.fulfill({ status: 401, headers: CORS, contentType: 'application/json', body: '{"error":"signed out"}' });
       const path = new URL(req.url()).pathname.replace('/api', '');
       const handler = routes[`${req.method()} ${path}`];
       if (!handler) return route.fulfill({ status: 503, headers: CORS, contentType: 'application/json', body: '{}' });
@@ -60,7 +62,7 @@ function worker() {
     for (const [team, n] of Object.entries(points)) for (let i = 0; i < n; i += 1) await core.point({ club, team, delta: 1 });
     quiet = false;
   };
-  const api = { core, attach, seed, onRing: (fn) => rings.push(fn), loseAnswers: 0, down: false };
+  const api = { core, attach, seed, onRing: (fn) => rings.push(fn), loseAnswers: 0, down: false, unauthorized: false };
   return api;
 }
 
@@ -372,6 +374,24 @@ test.describe('the game time scoreboard', () => {
     await wall.waitForTimeout(1300);
     await shot(wall, 'wall-13-lead');
     await wall.context().close();
+    await ph.context().close();
+  });
+
+  test('a 401 while the Teams sheet is open signs the phone out and closes the sheet (fix 5543108)', async ({ browser }) => {
+    test.setTimeout(60000);
+    const w = worker();
+    const ph = await phone(browser, w);
+    await ph.locator('#opts-btn').click();
+    await expect(ph.locator('#opts')).toBeVisible();
+
+    // The service stops knowing this phone: its next read is refused.
+    w.unauthorized = true;
+    await expect(ph.locator('#signin')).toBeVisible({ timeout: 25000 });   // the idle read is every 15 s
+    await expect(ph.locator('#board')).toBeHidden();
+    // Nothing of the board may stay open over the sign-in screen.
+    await expect(ph.locator('#opts')).toBeHidden();
+    await expect(ph.locator('#opts-ask')).toBeHidden();
+    await expect(ph.locator('#sheet-scrim')).toBeHidden();
     await ph.context().close();
   });
 });
