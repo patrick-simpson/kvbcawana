@@ -94,6 +94,16 @@ function syncTree(from, to) {
   return changed;
 }
 
+/* The .js files in an app's gitignored modules folder that the table no longer generates (a master
+   removed or renamed, so its old copy lingers). Only that folder, only .js files, only names the
+   table does not list. */
+function staleModules(app) {
+  const c = COPIES[app];
+  if (!c?.modules || !existsSync(abs(c.modules))) return [];
+  const listed = new Set(c.moduleList || JOURNEY_MODULES);
+  return readdirSync(abs(c.modules)).filter((n) => n.endsWith('.js') && !listed.has(n) && statSync(path.join(abs(c.modules), n)).isFile()).map((n) => `${c.modules}/${n}`);
+}
+
 function pairs(apps) {
   const out = [];
   for (const app of apps) {
@@ -109,6 +119,9 @@ function pairs(apps) {
 export function copyAssets(apps) {
   let changed = 0;
   if (apps.some((app) => COPIES[app]?.committed)) changed += writeSharedCopies();
+  for (const app of apps) {
+    for (const rel of staleModules(app)) { rmSync(abs(rel)); changed += 1; }
+  }
   for (const p of pairs(apps)) {
     if (!existsSync(abs(p.from))) throw new Error(`family-assets: the canonical ${p.from} is missing`);
     if (p.kind === 'dir') {
@@ -128,6 +141,9 @@ export function checkAssets(apps) {
   const problems = [];
   if (apps.some((app) => COPIES[app]?.committed)) {
     for (const d of sharedDrift()) problems.push(`${d.dest} differs from what ${d.src} generates: run node scripts/family-assets.mjs`);
+  }
+  for (const app of apps) {
+    for (const rel of staleModules(app)) problems.push(`${rel} is a stale copy (the table no longer generates it; its master was removed or renamed): run node scripts/family-assets.mjs`);
   }
   for (const p of pairs(apps)) {
     if (p.kind === 'file') {
