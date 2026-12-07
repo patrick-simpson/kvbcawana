@@ -85,6 +85,30 @@ test("the remote's Back to the countdown takes the copy down; the ceremony start
   await expect(mirror).toHaveAttribute('data-up', '1');
 });
 
+// A slide-go with an index past 0 while the mirror still counts down (the gym
+// started early, or a jump from the remote). On a classic week the deck mounts
+// behind AnimatePresence's 'wait', after the go was handed over, so the jump
+// used to be lost and the mirror stayed on the opening slide.
+test('a jump to a later slide while the mirror counts down lands on that slide (classic week)', async ({ page }) => {
+  const send = await liveChannel(page);
+  await page.route(/open-meteo|twotimtwo/, (route) => route.abort());
+  await page.addInitScript(() => {
+    localStorage.setItem('awanaSetupCardDismissed.v1', '1');
+    // 2026-09-16 is a classic week; 17:50 keeps the projector on its countdown.
+    window.awanaMirrorTuning = { wanted: true, query: `&now=${encodeURIComponent('2026-09-16T17:50:00-04:00')}` };
+  });
+  await page.goto('/index.html?lowPower=1');
+  const mirror = page.locator('[data-testid="ceremony-mirror"]');
+  const frame = page.frameLocator('.lobby-mirror__frame');
+  await expect(frame.locator('[data-mode="countdown"]')).toBeAttached({ timeout: 10000 });
+  await expect(mirror).toHaveAttribute('data-up', '0');
+
+  await send.all('changed', { what: 'screen-action', id: GYM, action: 'slide-go', data: { index: 2 } });
+  await expect(frame.locator('[data-mode="slideshow"]')).toBeAttached({ timeout: 10000 });
+  await expect(frame.locator('[data-slide]').first()).toHaveAttribute('data-slide', 'awana-pledge', { timeout: 10000 });
+  await expect(mirror).toHaveAttribute('data-up', '1');
+});
+
 // Owner 2026-10-22: five seconds before the turn-over. Since 2026-11-01, week
 // by week (shared/grandWelcomeWeek.js): on a film week the see-through lead-in
 // film (components/CeremonyLeadIn.jsx), on a classic week the "switching to
