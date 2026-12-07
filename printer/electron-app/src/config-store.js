@@ -155,4 +155,20 @@ function migrateConfigFile(configPath) {
   return true;
 }
 
-module.exports = { loadConfig, saveConfig, wizardPatch, CHECKIN_URL, isOldCheckinUrl, migrateConfig, migrateConfigFile };
+/**
+ * The copy of the config the status window's page may see: everything but the sign-in
+ * secrets (the sync session, the display key and any other secret-looking key). The page
+ * only reads the check-in address, the printer and the start-with-Windows choice.
+ * @param {any} config
+ */
+function rendererView(config) {
+  if (!config || typeof config !== 'object') return config;
+  const out = {};
+  for (const [k, v] of Object.entries(config)) {
+    if (/session|secret|key|token|password|passphrase|^pin$/i.test(k)) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
+module.exports = { rendererView, loadConfig, saveConfig, wizardPatch, CHECKIN_URL, isOldCheckinUrl, migrateConfig, migrateConfigFile };

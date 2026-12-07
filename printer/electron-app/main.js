@@ -971,7 +971,7 @@ statusHandle('get-printers', async () => {
   }
 });
 
-statusHandle('get-config', () => loadConfig());
+statusHandle('get-config', () => configStore.rendererView(loadConfig()));
 
 statusHandle('save-config', (event, rawPatch) => {
   // Only the wizard's own keys, of the right type, ever reach config.json.
@@ -991,7 +991,7 @@ statusHandle('save-config', (event, rawPatch) => {
   }, 600);
   // Hand back the merged config so the renderer's state matches what is on
   // disk rather than the partial patch it sent.
-  return { success: true, config };
+  return { success: true, config: configStore.rendererView(config) };
 });
 
 statusHandle('open-checkin-page', (event, url) => {
@@ -1430,7 +1430,12 @@ function deviceSnapshot() {
     settings: deviceSync ? deviceSync.status() : null,
   };
 }
-const fromOwnPage = (event) => String(event.senderFrame && event.senderFrame.url || event.sender.getURL()).startsWith('file:');
+// The app's own page (a file: page) in its top frame, as fromStatusWindow requires (PRT2-SEC-07).
+const fromOwnPage = (event) => {
+  const frame = event.senderFrame;
+  if (frame && frame.parent) return false;
+  return String(frame && frame.url || event.sender.getURL()).startsWith('file:');
+};
 ipcMain.handle('roles:get', (event) => (fromOwnPage(event) ? deviceSnapshot() : null));
 ipcMain.handle('roles:set', async (event, patch) => {
   if (!fromOwnPage(event)) return { ok: false, error: 'not allowed' };
