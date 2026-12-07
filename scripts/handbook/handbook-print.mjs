@@ -207,8 +207,9 @@ export async function attempt(env, { send = sendMail, now = () => new Date() } =
   if (!recipientAllowed(to, user)) throw new Fatal('The "to" address must be the downstairs Epson or GMAIL_USER; nothing was sent.');
 
   const tooLate = `It is past ${env.NOT_AFTER} in New York, so nothing was sent.`;
-  if (pastDeadline(env.NOT_AFTER, now())) throw new TooLate(tooLate);
-  const date = easternDate(now());
+  const startedAt = now();   // one reading: the deadline and the file date agree
+  if (pastDeadline(env.NOT_AFTER, startedAt)) throw new TooLate(tooLate);
+  const date = easternDate(startedAt);
   /** @type {{ name: string, bytes: Uint8Array }[]} */
   const files = [];
   /** @type {any} */
