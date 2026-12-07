@@ -24,6 +24,7 @@ const { BrowserWindow, WebContentsView, dialog, globalShortcut, ipcMain, net, po
 const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { openExternalIfSafe } = require('../safe-url');
 const { clubNightToday, displayWindow, nextClubNight } = require('./clubNight');
 const { NO_OVERRIDES, decideVisibility, hide, showNow, tidy } = require('./visibility');
 const { findDisplay, rememberDisplay } = require('./displays');
@@ -355,13 +356,13 @@ function createDisplay(opts) {
     });
     const wc = lobby.webContents;
     wc.setWindowOpenHandler(({ url }) => {
-      if (/^https?:/i.test(url)) shell.openExternal(url);
+      openExternalIfSafe(shell, url);
       return { action: 'deny' };
     });
     wc.on('will-navigate', (event, url) => {
       if (isSitePage(url)) return;
       event.preventDefault();
-      if (/^https?:/i.test(url)) shell.openExternal(url);
+      openExternalIfSafe(shell, url);
     });
     if (SMOKE) {
       wc.once('did-finish-load', () => later(() => writeJson(path.join(dir, 'smoke.json'), {
@@ -915,13 +916,13 @@ function createDisplay(opts) {
     config.contentView.addChildView(configView);
     const vc = configView.webContents;
     vc.setWindowOpenHandler(({ url }) => {
-      if (/^https?:/i.test(url)) shell.openExternal(url);
+      openExternalIfSafe(shell, url);
       return { action: 'deny' };
     });
     vc.on('will-navigate', (event, url) => {
       if (isSitePage(url)) return;
       event.preventDefault();
-      if (/^https?:/i.test(url)) shell.openExternal(url);
+      openExternalIfSafe(shell, url);
     });
     vc.on('did-fail-load', (_e, code, _desc, url, isMainFrame) => {
       if (!isMainFrame || code === -3) return;

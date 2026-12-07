@@ -58,22 +58,8 @@ const APP_NAME = 'KVBC Awana';
 // be edited by hand or arrive from an older install. Deliberately implemented
 // locally rather than requiring the server module — these calls can run before
 // the server has loaded (or when it failed to start entirely).
-function isSafeExternalUrl(value) {
-  const s = String(value == null ? '' : value).trim();
-  if (!s || s.length > 2048) return false;
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (c < 0x20 || c === 0x7f) return false;
-  }
-  try {
-    const url = new URL(s);
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
-    if (url.username || url.password) return false;
-    return true;
-  } catch {
-    return false;
-  }
-}
+// (src/safe-url.js: shared with the display and the Cast desk.)
+const { isSafeExternalUrl } = require('./src/safe-url');
 
 function openExternalSafely(value, context) {
   if (!isSafeExternalUrl(value)) {

@@ -27,6 +27,7 @@
 
 const os = require('os');
 const { isScreenPage } = require('./screens');
+const { openExternalIfSafe } = require('../safe-url');
 
 const DESK_URL = 'https://cast.kvbchurch.org/desk/';
 const DESK_TITLE = 'KVBC Awana – Cast control';
@@ -146,13 +147,13 @@ function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, 
     });
     const wc = win.webContents;
     wc.setWindowOpenHandler(({ url }) => {
-      if (/^https?:/i.test(url)) shell.openExternal(url);
+      openExternalIfSafe(shell, url);
       return { action: 'deny' };
     });
     wc.on('will-navigate', (event, url) => {
       if (isScreenPage(url, DESK_URL)) return;
       event.preventDefault();
-      if (/^https?:/i.test(url)) shell.openExternal(url);
+      openExternalIfSafe(shell, url);
     });
     // The window keeps its own name in the taskbar, whatever the page calls itself.
     win.on('page-title-updated', (event) => event.preventDefault());
