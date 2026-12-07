@@ -156,6 +156,19 @@ describe('D1 down, or not there yet', () => {
     expect([...storage.map.keys()].filter((n) => n.startsWith('hout:'))).toEqual([]);
   });
 
+  it('counts only the rows just sent, even when older entries are flushed first', async () => {
+    const { call, db, storage } = await setup();
+    const old = await sealed({ ts: 1 });
+    await call('POST', '/v1/history/rows', { rows: [old] });
+    // 25 older outbox entries (sorted first) whose row is already in D1: duplicates, none of them ours.
+    for (let i = 0; i < 25; i++) await storage.put(`hout:!dup${String(i).padStart(2, '0')}`, { id: `dup${String(i).padStart(2, '0')}`.padEnd(22, 'x'), rows: [old], summary: [] });
+    const fresh = await sealed({ ts: 2 });
+    const res = await call('POST', '/v1/history/rows', { rows: [fresh] });
+    expect(res.body).toEqual({ stored: 1, duplicates: 0, pending: 0 });
+    expect(res.status).toBe(200);
+    expect(db.query('SELECT COUNT(*) AS n FROM history_rows')[0].n).toBe(2);
+  });
+
   it('without HISTORY_DB the outbox just holds the rows, and the routes say so', async () => {
     const { call, storage } = await setup({ db: null });
     const res = await call('POST', '/v1/history/rows', { rows: [await sealed({ ts: 1 })] });

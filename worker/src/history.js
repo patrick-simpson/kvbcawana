@@ -330,8 +330,28 @@ export class History {
     if (!this.db) {
       return out({ stored: rows.length, duplicates: 0, queued: rows.length, pending: await this.pending(), reason: 'history-off', message: 'History storage is not set up yet. These rows are held and will be saved when it is.' }, 202);
     }
-    const res = await this.flush();
-    return out({ stored: rows.length - res.duplicates, duplicates: res.duplicates, pending: res.pending }, res.pending ? 202 : 200);
+    // Count only THIS request's entries. A flush that was already running (or
+    // that took 20 older entries first) may not have reached them, so flush
+    // again, a few times, until each is written or D1 fails.
+    const mine = Object.values(entries).map((e) => e.id);
+    /** @type {Record<string, { written: number, duplicates: number }>} */
+    const done = {};
+    let res = await this.flush();
+    for (let i = 0; ; i++) {
+      for (const id of mine) if (res.entries && res.entries[id]) done[id] = res.entries[id];
+      if (mine.every((id) => done[id]) || res.error || i >= 3) break;
+      res = await this.flush();
+    }
+    let duplicates = 0;
+    let stored = 0;
+    for (const id of mine) {
+      const d = done[id];
+      if (!d) continue;
+      duplicates += d.duplicates;
+      stored += d.written;
+    }
+    const allIn = mine.every((id) => done[id]);
+    return out({ stored, duplicates, pending: res.pending }, res.pending || !allIn ? 202 : 200);
   }
 
   async pending() {
@@ -346,7 +366,8 @@ export class History {
   /**
    * Copy the outbox to D1, oldest key first, each entry in ONE atomic batch.
    * Never throws; one flush at a time. Call it from the cron / alarm too.
-   * @returns {Promise<{ written: number, duplicates: number, pending: number, error?: string }>}
+   * `entries` says what happened to each outbox entry this flush wrote, by id.
+   * @returns {Promise<{ written: number, duplicates: number, pending: number, entries?: Record<string, { written: number, duplicates: number }>, error?: string }>}
    */
   async flush() {
     if (this.flushing) return this.flushing;
@@ -359,6 +380,8 @@ export class History {
     if (!db || !this.storage.list) return { written: 0, duplicates: 0, pending: await this.pending() };
     let written = 0;
     let duplicates = 0;
+    /** @type {Record<string, { written: number, duplicates: number }>} */
+    const byEntry = {};
     /** @type {string|undefined} */
     let error;
     try {
@@ -367,12 +390,13 @@ export class History {
         const res = await withTimeout(this.writeEntry(db, entry));
         written += res.written;
         duplicates += res.duplicates;
+        byEntry[entry.id] = res;
         await this.storage.delete(key);
       }
     } catch (err) {
       error = String(err && /** @type {any} */ (err).message || err);
     }
-    return { written, duplicates, pending: await this.pending(), ...(error ? { error } : {}) };
+    return { written, duplicates, pending: await this.pending(), entries: byEntry, ...(error ? { error } : {}) };
   }
 
   /**
