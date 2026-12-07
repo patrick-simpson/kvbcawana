@@ -79,6 +79,8 @@ export class Friends {
     this.storage = storage;
     this.watcher = watcher;
     this.now = now;
+    /** Records one at a time: read, change and seal are separated by crypto awaits. */
+    this.chain = Promise.resolve();
   }
 
   key() { const c = this.watcher.creds(); return c ? c.password : ''; }
@@ -97,7 +99,14 @@ export class Friends {
    * lacked, and otherwise changes nothing.
    * @param {any} body {name, club, clubberId?, friendName?, friendClub?}
    */
-  async record(body) {
+  record(body) {
+    const p = this.chain.then(() => this.recordNow(body), () => this.recordNow(body));
+    this.chain = p.catch(() => {});
+    return p;
+  }
+
+  /** @param {any} body */
+  async recordNow(body) {
     const k = this.key();
     if (!k) return { ok: false, status: 503, error: 'Cloud check-in is not set up.' };
     const name = clean(body && body.name, 80);

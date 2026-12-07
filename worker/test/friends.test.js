@@ -78,6 +78,14 @@ describe('recording who brought a friend', () => {
     expect(r.body.clubs[0].kids).toEqual([{ name: 'Kit Tester', friend: 'Maya' }]);
   });
 
+  it('two children recorded at the same moment are both kept', async () => {
+    const s = await setup();
+    const kids = ['Ann', 'Bo', 'Cy', 'Di'].map((n, i) => ({ name: `${n} Tester`, club: 'Sparks', clubberId: String(700 + i), friendName: 'Pal' }));
+    await Promise.all(kids.map((b) => s.call('POST', '/v1/cloud/friend', b)));
+    const r = await s.call('GET', '/v1/cloud/friends');
+    expect(r.body.total).toBe(4);
+  });
+
   it('typed text is one clean line', async () => {
     const s = await setup();
     await s.call('POST', '/v1/cloud/friend', { name: 'Kit Tester', club: 'Sparks', friendName: '  <b>Ma\nya</b> ' + 'x'.repeat(40) });
