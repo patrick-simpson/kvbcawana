@@ -123,11 +123,13 @@ jobs:
                 classroom/public/src/app.js) lobby=true ;;  # embed.test.js reads the classroom's side of the check-in hand-up
                 site/checkin/*|printer/print-server/public/phone.html|printer/print-server/sync-protocol.js) lobby=true ;;
                 printer/contract-vectors.json|printer/envelope-vectors.json) lobby=true ;;  # the lobby's sanitizer and envelope tests read the one copy in place  # e2e/checkin.spec.js serves the check-in page (site/checkin/checkin-page.mjs builds it from phone.html)
+                worker/src/scoreboard.js|journey/src/schedule/30-ceremony-mirror.js|journey/src/schedule/31-backwards.js|classroom/public/src/backwards.js|site/presentation/app.js|site/cast/church/*) lobby=true ;;  # read in place by lobby tests: e2e/bracket.events + scoreboard.events (the Worker's scoreboard), embed.test.js (the mirror and Backwards Night hand-ups), forgetPresentationKey.test.js, ChurchEventsPromo.jsx and church-events.css (the church kit's logos and fonts)
                 worker/*|printer/*|journey/*|classroom/*|site/*|.github/workflows/*) ;;
                 *) lobby=true ;;
               esac
               case "$f" in
                 worker/src/*|worker/migrations/*|worker/test/rig.js|worker/test/helpers.js|worker/test/fixtures.js|worker/test/d1stub.js|worker/package.json|worker/package-lock.json|lobby/src/lib/calendarParse.js|lobby/src/lib/envelope.js|lobby/src/lib/settingRules.js|lobby/src/lib/sharedSettings.js|lobby/src/lib/slides.js|lobby/src/lib/syncSpecs.js|shared/journeyRemote.js|shared/text.js|shared/sync-protocol.js|shared/brand/*|shared/cloud-crypto.js|shared/cloud-vectors.json|shared/tonight.js|shared/pickup.js|shared/clubs.js|shared/clubNight.js|shared/schedule.json|shared/churchSettings.js|lobby/src/lib/printServer.js|lobby/src/components/settings/laptop*.jsx|site/build.mjs|site/tools/email/mailhtml.js) printer=true ;;
+                lobby/src/components/settings/ChurchCards.jsx|lobby/src/lib/toolJobs.js) printer=true ;;  # printer/scripts/test-leaders.cjs and test-custom-label.cjs read these two lobby files
                 lobby/*|journey/*|classroom/*|site/updates/*|site/cast-site/*|.github/workflows/*) ;;  # site/cast-site: Cast's own Pages project, read by no printer suite
                 *) printer=true ;;
               esac
