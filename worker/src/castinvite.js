@@ -334,8 +334,13 @@ export class Invites {
     });
   }
 
-  /** Room for `bytes` more in this invite (and all of them); an answer when there is none. @param {any} inv @param {number} bytes @param {boolean} file */
-  async roomFor(inv, bytes, file) {
+  /**
+   * Room for `bytes` more in this invite (and all of them); an answer when there is none.
+   * Says yes without charging when `charge` is false: the caller charges (`charge`) once
+   * the work it guards has not been refused, so a refusal costs no quota.
+   * @param {any} inv @param {number} bytes @param {boolean} file @param {boolean} [charge]
+   */
+  async roomFor(inv, bytes, file, charge = true) {
     const items = inv.items || [];
     if (items.length >= INVITE_ITEMS_MAX) return fail(`An invite holds ${INVITE_ITEMS_MAX} things at most. Remove one first.`, 413, { reason: 'full' });
     if (file && items.filter((/** @type {any} */ x) => x.item?.file).length >= INVITE_FILES_MAX) return fail(`An invite holds ${INVITE_FILES_MAX} files at most. Remove one first.`, 413, { reason: 'full' });
@@ -346,13 +351,23 @@ export class Invites {
     const sent = inv.sent && inv.sent.day === day ? Number(inv.sent.bytes) || 0 : 0;
     if (sent + bytes > INVITE_SENT_PER_DAY) return fail('That is a lot sent today. Try again tomorrow.', 429, { reason: 'too-many' });
     const w = this.uploads.get(inv.id);
+    if ((w && t - w.since <= HOUR_MS ? w.n : 0) >= INVITE_UPLOADS_PER_HOUR) return fail('That is a lot of uploads this hour. Wait a little.', 429, { reason: 'too-many' });
+    if (charge) await this.charge(inv, bytes);
+    return null;
+  }
+
+  /** Count one upload of `bytes` against the invite's hour and day (after `roomFor(..., false)` said yes). @param {any} inv @param {number} bytes */
+  async charge(inv, bytes) {
+    const t = this.now();
+    const day = churchDate(t);
+    const w = this.uploads.get(inv.id);
     const rate = w && t - w.since <= HOUR_MS ? w : { since: t, n: 0 };
-    if (rate.n >= INVITE_UPLOADS_PER_HOUR) return fail('That is a lot of uploads this hour. Wait a little.', 429, { reason: 'too-many' });
     rate.n += 1;
     this.uploads.set(inv.id, rate);
     while (this.uploads.size > 32) this.uploads.delete(/** @type {string} */ (this.uploads.keys().next().value));
-    await this.storage.put(PREFIX + inv.id, { ...inv, sent: { day, bytes: sent + bytes } });
-    return null;
+    const cur = (await this.storage.get(PREFIX + inv.id)) || inv;
+    const sent = cur.sent && cur.sent.day === day ? Number(cur.sent.bytes) || 0 : 0;
+    await this.storage.put(PREFIX + inv.id, { ...cur, sent: { day, bytes: sent + bytes } });
   }
 
   /** POST /v1/cast/invite/files {type, bytes, name}: an upload starts (a picture, a PDF or a video). @param {any} inv @param {any} body */
@@ -529,9 +544,12 @@ export function mountInvites(registry, core, presenter) {
     const b = await body();
     const fresh = await v().storage.get(`castinv:${inv.id}`);
     // Room for the slides that come back (a PDF of 20 MB at most), reserved now.
-    const full = await v().roomFor(fresh, CLASSROOM_FILE_MAX_BYTES, true);
+    const full = await v().roomFor(fresh, CLASSROOM_FILE_MAX_BYTES, true, false);
     if (full) return full;
-    return c().convertStart(b, `inv:${inv.id}`, { invite: inv.id });
+    // Charge the hour and day only once the conversion has started: a refusal costs nothing.
+    const res = await c().convertStart(b, `inv:${inv.id}`, { invite: inv.id });
+    if (res.ok) await v().charge(fresh, CLASSROOM_FILE_MAX_BYTES);
+    return res;
   }));
   const ownConv = (/** @type {(ctx: any, inv: any) => Promise<Response>} */ fn) => holder(async (ctx, inv) => {
     const conv = await c().convertDoc(ctx.params.id);

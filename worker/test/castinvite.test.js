@@ -250,6 +250,21 @@ describe('Cast invites: the holder sends things ahead', () => {
   });
 });
 
+describe('Cast invites: a refused conversion costs no quota (WRK2-BUG-03)', () => {
+  it('converts the cast side refuses (empty file) do not use up the hour or the day; the next real one starts', async () => {
+    const s = await setup();
+    const made = await s.make();
+    for (let i = 0; i < 25; i++) {
+      const bad = await s.call('POST', '/v1/cast/invite/convert', { bytes: 5, name: 'x.pptx' }, s.as(made.token));
+      expect([bad.status, bad.body.reason]).toEqual([400, 'empty']);
+    }
+    const inv = [...(await s.store.list({ prefix: 'castinv:' })).values()][0];
+    expect(inv.sent?.bytes || 0).toBe(0);
+    const ok = await s.call('POST', '/v1/cast/invite/convert', { bytes: 4000, name: 'Real.pptx' }, s.as(made.token));
+    expect(ok.status).toBe(200);
+  });
+});
+
 describe('Cast invites: on the night', () => {
   it('the room opening, closing and resetting keep the invite\'s things; the TV reads them; the desk says Ready', async () => {
     const s = await setup();
