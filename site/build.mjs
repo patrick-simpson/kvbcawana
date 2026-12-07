@@ -66,7 +66,9 @@ function hashTree(dir) {
       // (gitignored); a local copy must not change the kiosk's build id. The
       // pointer committed beside it (current-lesson-video.json) does.
       if (name === 'current-lesson-video.mp4') continue;
-      h.update(path.relative(dir, p)).update('\0').update(readFileSync(p)).update('\0');
+      // Forward slashes on every system: on Windows path.relative gives backslashes, and the
+      // kiosk build id must match the Linux build's (SITE-BUG-09). On Linux nothing changes.
+      h.update(path.relative(dir, p).split(path.sep).join('/')).update('\0').update(readFileSync(p)).update('\0');
     }
   };
   walk(dir);
