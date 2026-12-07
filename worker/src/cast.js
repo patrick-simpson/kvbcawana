@@ -261,6 +261,8 @@ export class Cast {
     this.rates = new Map();
     /** Bytes the room took this hour, whoever sent them. */
     this.roomBytes = { n: 0, since: 0 };
+    /** Conversions whose result is being stored right now (the first result wins). @type {Set<string>} */
+    this.resulting = new Set();
     /** The plan (KVBC Awana 12; was the line-up): one document in parts, an edit's rev check one synchronous step (castplan.js). */
     this.plan = new PlanStore(storage);
     /** Plan edits per caller (the press bucket's pace), memory only. @type {Map<string, any>} */
@@ -1225,6 +1227,21 @@ export class Cast {
     const conv = await this.convertDoc(id);
     if (!conv || conv.status !== 'converting') return fail('There is no upload by that name.', 404, { reason: 'no-upload' });
     const bytes = new Uint8Array(await request.arrayBuffer());
+    // The body took a while: a result from the other side (the lobby's, the cloud's) may have
+    // landed meanwhile. Look again, and claim the conversion (no await between the look and
+    // the claim), so only the first result is stored.
+    const now = await this.convertDoc(id);
+    if (!now || now.status !== 'converting' || this.resulting.has(id)) return fail('There is no upload by that name.', 404, { reason: 'no-upload' });
+    this.resulting.add(id);
+    try {
+      return await this.convertResultOf(id, now, bytes);
+    } finally {
+      this.resulting.delete(id);
+    }
+  }
+
+  /** The first result of a conversion, claimed by `convertResult`. @param {string} id @param {any} conv @param {Uint8Array} bytes */
+  async convertResultOf(id, conv, bytes) {
     // An invited presenter's PowerPoint: the PDF is the invite's file (castinvite.js), not the room's.
     const file = conv.invite
       ? (this.inviteResult ? await this.inviteResult(conv.invite, bytes, conv.name || 'Slides') : null)

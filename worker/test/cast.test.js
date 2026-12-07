@@ -1303,6 +1303,27 @@ describe('Cast: PowerPoint on the lobby computer', () => {
     expect(await status(s, id)).toMatchObject({ status: 'done' });
   });
 
+  it('a lobby result and a cloud result that arrive together make ONE file: the second is refused (CAST-BUG-02)', async () => {
+    const s = await lobbySetup();
+    const id = await started(s);
+    await s.raw('GET', `/v1/cast/screen/convert/${id}/job`);
+    await s.call('POST', `/v1/cast/screen/convert/${id}/failed`, { reason: 'convert' });
+    await s.raw('GET', `/v1/cast/convert/${id}/job`, undefined, s.machine);
+    // The lobby's PDF is slow to arrive (its body trickles in); the cloud's lands meanwhile.
+    const slow = new Request('https://sync.test/x', {
+      method: 'PUT', duplex: 'half',
+      body: new ReadableStream({ start(c) { setTimeout(() => { c.enqueue(PDF); c.close(); }, 30); } }),
+    });
+    const first = s.core.cast.convertResult(id, slow);
+    await new Promise((r) => setTimeout(r, 5));
+    const second = await s.core.cast.convertResult(id, new Request('https://sync.test/x', { method: 'PUT', body: PDF }));
+    const late = await first;
+    expect([late.status, second.status].sort()).toEqual([200, 404]);
+    expect(second.status).toBe(200);
+    expect(await status(s, id)).toMatchObject({ status: 'done' });
+    expect((await s.store.list({ prefix: s.core.cast.engine.room.filePrefix })).size).toBe(1);
+  });
+
   it('a lobby PDF that arrives before the cloud job\'s still wins', async () => {
     const s = await lobbySetup();
     const id = await started(s);
