@@ -26,10 +26,15 @@ function createSetupWizard(deps) {
   /** @type {BrowserWindow | null} */
   let win = null;
   const identifiers = [];
+  let identifyTimer = null;
+  /** The one "closed" callback (a later onClosed replaces it, so opening twice never stacks them). */
+  let closedFn = null;
 
   const fromWizard = (event) => Boolean(win && !win.isDestroyed() && event.sender === win.webContents);
 
   function closeIdentifiers() {
+    clearTimeout(identifyTimer);
+    identifyTimer = null;
     while (identifiers.length) {
       const w = identifiers.pop();
       if (!w.isDestroyed()) w.destroy();
@@ -54,7 +59,8 @@ function createSetupWizard(deps) {
       w.loadFile(path.join(deps.staticDir, 'identify.html'), { query: { n: String(i + 1) } });
       w.once('ready-to-show', () => { w.setAlwaysOnTop(true, 'screen-saver'); w.showInactive(); });
     });
-    setTimeout(closeIdentifiers, 4000).unref?.();
+    identifyTimer = setTimeout(closeIdentifiers, 4000);
+    identifyTimer.unref?.();
   }
 
   function monitors() {
@@ -104,14 +110,20 @@ function createSetupWizard(deps) {
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     win.setMenu(null);
-    win.on('closed', () => { win = null; closeIdentifiers(); });
+    win.on('closed', () => {
+      win = null;
+      closeIdentifiers();
+      const fn = closedFn;
+      closedFn = null;
+      if (fn) fn();
+    });
     win.once('ready-to-show', () => win?.show());
     win.loadFile(path.join(deps.staticDir, 'setup.html'));
   }
 
   const close = () => { if (win && !win.isDestroyed()) win.close(); };
   const isOpen = () => Boolean(win && !win.isDestroyed());
-  const onClosed = (fn) => { if (win) win.once('closed', fn); };
+  const onClosed = (fn) => { if (win) closedFn = fn; };
 
   return { open, close, isOpen, onClosed };
 }
