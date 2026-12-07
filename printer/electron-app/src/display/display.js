@@ -1211,8 +1211,26 @@ function createDisplay(opts) {
      PowerPoint made into a deck of editable text over PowerPoint's own pictures
      (deck-import.js; docs/CAST-SLIDES-FORMAT.md section 6). The desk window only, like
      convertSlides; in slides-local's queue, so one PowerPoint job runs at a time. */
+  // An old binary .ppt cannot be checked for links to outside computers, so the desk is
+  // asked before it is opened (owner 2026-12-07, PRT2-SEC-01). Cancel is the default.
+  const confirmOldPpt = opts.confirmOldPpt || (async () => {
+    if (!dialog || typeof dialog.showMessageBox !== 'function') return false;
+    const parent = castDesk.window();
+    const answer = await dialog.showMessageBox(...(parent ? [parent] : []), {
+      type: 'warning',
+      title: `${APP_NAME}: Cast`,
+      message: 'Open this older PowerPoint file (.ppt) anyway?',
+      detail: 'This older kind of PowerPoint file cannot be checked for links to other computers. It is safest to open it in PowerPoint and save it as a .pptx first, then import that.',
+      buttons: ['Open anyway', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    });
+    return Boolean(answer) && answer.response === 0;
+  });
   const deckImport = opts.deckImport || createDeckImport({
     log,
+    confirmOldPpt,
     powerPointAvailable: () => slides.powerPointAvailable(),
     ...(slides.queued ? { queued: slides.queued } : {}),
   });

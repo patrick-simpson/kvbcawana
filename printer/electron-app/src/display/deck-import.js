@@ -430,6 +430,7 @@ function pngSize(b) {
  *   timeoutMs?: number,
  *   listPowerPoint?: () => Promise<number[] | null>,
  *   closeGraceMs?: number,
+ *   confirmOldPpt?: (name: string) => Promise<boolean> | boolean,
  * }} [deps]
  */
 function createDeckImport(deps = {}) {
@@ -514,6 +515,13 @@ function createDeckImport(deps = {}) {
     // A picture or object linked to \\server\file would make Windows connect out while
     // PowerPoint draws it (IP-20261202-02): a .pptx or .odp that links outside itself is not
     // opened; the desk says why (reason 'linked', site/cast/desk/slides/import.js importWords).
+    // An old binary .ppt cannot be checked for such links, so the person is asked first
+    // (owner 2026-12-07, PRT2-SEC-01): no way to ask, or anything but a yes, means it is not opened.
+    if (kind === 'ppt') {
+      let yes = false;
+      try { yes = typeof deps.confirmOldPpt === 'function' && (await deps.confirmOldPpt(String(name || ''))) === true; } catch { yes = false; }
+      if (!yes) { log('deck import: an old .ppt was not confirmed; not opened'); return { ok: false, reason: 'cancelled' }; }
+    }
     if (kind !== 'ppt' && linksOutside(b)) { log('deck import: the file links outside itself; not opened'); return { ok: false, reason: 'linked' }; }
     try {
       return await queued(async () => {

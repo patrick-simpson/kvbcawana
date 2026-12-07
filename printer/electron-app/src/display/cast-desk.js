@@ -225,6 +225,8 @@ function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, 
     /** The app is quitting or installing an update (true), or the install was cancelled (false). @param {boolean} [flag] */
     quitting(flag = true) { appQuitting = flag === true; },
     /** Whether an IPC sender is this window's own page. @param {any} sender */
+    /** The window itself (to be a dialog's parent), or null. */
+    window: () => (win && !win.isDestroyed() ? win : null),
     isWindow: (sender) => Boolean(win && !win.isDestroyed() && sender === win.webContents),
     isOpen: () => Boolean(win && !win.isDestroyed()),
     /** The monitor the desk is on now (or would be on), or null. */

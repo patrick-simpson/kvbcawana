@@ -278,13 +278,31 @@ describe('importDeck (with a fake PowerShell)', () => {
     assert.equal(calls.length, 0);
     assert.equal(DECK_FILE_MAX, 100 * 1024 * 1024);
   });
-  it('a .ppt (old binary) and an .odp are taken', async () => {
+  it('a .ppt (old binary) and an .odp are taken once the .ppt is confirmed', async () => {
     const { spawn, calls } = fakeSpawn();
-    const imp = createDeckImport({ spawn, tempDir: tmpRoot(), powerPointAvailable: async () => true });
+    const imp = createDeckImport({ spawn, tempDir: tmpRoot(), powerPointAvailable: async () => true, confirmOldPpt: async () => true });
     assert.equal((await imp.importDeck(OLE, 'a.ppt')).ok, true);
     assert.equal((await imp.importDeck(ZIP, 'a.odp')).ok, true);
     assert.match(calls[0].opts.env.AWANA_DECK_IN, /in\.ppt$/);
     assert.match(calls[1].opts.env.AWANA_DECK_IN, /in\.odp$/);
+  });
+  it('an old .ppt asks first: Cancel (or no way to ask) means it is never opened', async () => {
+    const asked = [];
+    const { spawn, calls } = fakeSpawn();
+    const base = { spawn, tempDir: tmpRoot(), powerPointAvailable: async () => true };
+    const no = createDeckImport({ ...base, confirmOldPpt: async (n) => { asked.push(n); return false; } });
+    assert.deepEqual(await no.importDeck(OLE, 'old.ppt'), { ok: false, reason: 'cancelled' });
+    assert.deepEqual(asked, ['old.ppt']);
+    const none = createDeckImport(base);
+    assert.deepEqual(await none.importDeck(OLE, 'old.ppt'), { ok: false, reason: 'cancelled' });
+    const boom = createDeckImport({ ...base, confirmOldPpt: async () => { throw new Error('x'); } });
+    assert.deepEqual(await boom.importDeck(OLE, 'old.ppt'), { ok: false, reason: 'cancelled' });
+    assert.equal(calls.length, 0);
+    const yes = createDeckImport({ ...base, confirmOldPpt: async () => true });
+    assert.equal((await yes.importDeck(OLE, 'old.ppt')).ok, true);
+    assert.equal(calls.length, 1);
+    const never = createDeckImport({ ...base, confirmOldPpt: async () => { throw new Error('asked'); } });
+    assert.equal((await never.importDeck(ZIP, 'a.pptx')).ok, true);
   });
   it('PowerPoint failing, or a picture that is not a PNG: { ok: false }, the folder still deleted', async () => {
     const tempDir = tmpRoot();

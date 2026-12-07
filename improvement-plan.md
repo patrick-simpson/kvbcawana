@@ -126,7 +126,7 @@ history keeps them).
 - What: A .pptx uploaded by anyone holding the TV code is opened through PowerPoint's COM object and saved as PDF. Nothing looks for `TargetMode="External"` links first (only pptx-notes.js reads them, to skip them).
 - Why it matters: A picture linked to a `\\server\file` address makes Windows connect out over SMB while drawing the PDF and hand over the lobby user's Windows password hash. That is the same leak KVBC Awana 11.6.1 closed for printer names.
 - Suggested fix: Before `exportPdf` (and the desk's `convertSlides`), read every `*.rels` with the zip reader in pptx-notes.js; any external target = `SlidesFailure('type')`, so the cloud job (sandboxed, no network) makes the slides instead. Add a test.
-- Status: Fixed in a6e97f0 (KVBC Awana 12.3.1). Web and email hyperlinks are allowed; an old binary .ppt chosen for Import a PowerPoint is still opened unchecked (it cannot be read this way, and import has no cloud fallback): the owner may want Import to refuse .ppt too
+- Status: Fixed in a6e97f0 (KVBC Awana 12.3.1). Web and email hyperlinks are allowed; an old binary .ppt chosen for Import a PowerPoint cannot be read this way and has no cloud fallback, so since 2026-12-07 (owner's decision, PRT2-SEC-01) the desk is asked first, in a Windows box ("Open anyway" / "Cancel", Cancel the default), and Cancel answers `cancelled`; nothing is opened until it says yes
 
 ### IP-20261202-03: Quitting or updating the app with Cast on brings up "Turn Cast off?" and stops the app
 - Severity: Medium

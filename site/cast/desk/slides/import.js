@@ -23,6 +23,7 @@ const STEPS = [
 /** Why an import failed, in plain words. */
 export function importWords(reason) {
   const r = String(reason || '');
+  if (/cancelled/.test(r)) return 'Not imported. That older PowerPoint file was not opened.';
   if (/no-?powerpoint|not-installed|missing/.test(r)) return 'PowerPoint is not on this computer, so it cannot make editable slides here.';
   if (/busy/.test(r)) return 'PowerPoint is busy with another file. Try again in a minute.';
   if (/time/.test(r)) return 'PowerPoint took too long with that file. Try again, or save it again from PowerPoint first.';
