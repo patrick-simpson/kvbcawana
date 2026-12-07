@@ -163,12 +163,13 @@ export function useSocket(handlers) {
   useEffect(() => {
     let cancelled = false;
     failuresRef.current = 0;
-    // Clear the ref synchronously so a frame arriving in the microtask gap
-    // below is never opened with the PREVIOUS key.
-    keyRef.current = null;
-    (displayKey ? importDisplayKey(displayKey) : Promise.resolve(null)).then((imported) => {
+    // The ref keeps the PREVIOUS key until the new one is imported, then swaps.
+    // Clearing it first left a gap in which sealed frames could not be opened
+    // and the anti-downgrade check was skipped (a plaintext frame got through).
+    (displayKey ? importDisplayKey(displayKey) : Promise.resolve(null)).catch(() => null).then((imported) => {
       if (cancelled) return;
-      keyRef.current = imported;
+      // A key that cannot be imported never replaces a working one with null.
+      if (imported || !displayKey) keyRef.current = imported;
       if (displayKey && !imported) {
         console.error('[socket] The display key on this screen is not usable — names will not appear');
         setNameStatus('bad-key');

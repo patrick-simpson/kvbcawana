@@ -348,3 +348,22 @@ describe('slide sync frames', () => {
     expect(onSlides.mock.calls[0][0].deckRev).toBe(3);
   });
 });
+
+describe('swapping the display key', () => {
+  it('keeps refusing plaintext while the new key is being imported (no gap)', async () => {
+    saveDisplayKey(KEY);
+    const onCheckin = vi.fn();
+    const { result } = setup({ onCheckin });
+    await waitFor(() => expect(bound.checkin).toBeTypeOf('function'));
+    // Prove the first key is in use.
+    emit('checkin', await sealForTest(keyBytes(), 'checkin', { firstName: 'Amy', club: 'Sparks' }));
+    await waitFor(() => expect(onCheckin).toHaveBeenCalledTimes(1));
+
+    const replacementKey = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
+    act(() => { saveDisplayKey(replacementKey); });
+    // Straight away, before the async import of the new key has finished.
+    emit('checkin', { firstName: 'Attacker', club: 'Sparks' });
+    expect(onCheckin).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(result.current.nameStatus).toBe('downgraded'));
+  });
+});
