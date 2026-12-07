@@ -36,6 +36,18 @@ describe('the pure rules (the same code the printer and the Worker run)', () => 
     expect(authoritativeTonight(state({ rows, report }), NOW)).toMatchObject({ checkedIn: 1, byClub: { Sparks: 1 } });
   });
 
+  it('an older undo with no id never drops a newer active row of the same child', () => {
+    const t = (ms) => new Date(NOW - ms).toISOString();
+    const report = { at: NOW - 1000, entries: [entry('42', 'Ava Stone', 'Sparks')] };
+    const active = { ...row('Ava', 'Stone', 'Sparks', { clubberId: 42 }), timestamp: t(10000) };
+    const undo = { ...row('Ava', 'Stone', 'Sparks', { undone: true, undoneBy: 'desk' }), timestamp: t(60000) };
+    const here = (entries) => tonightHereNow({ tonight: { date: DATE, entries, active: entries.filter((e) => !e.undone) }, report, checkedOut: { date: DATE, ids: new Set(), names: new Set() }, dayOf }, NOW);
+    expect(here([active, undo]).children).toHaveLength(1);
+    expect(here([active]).children).toHaveLength(1);
+    // The reverse order (the undo is the newer row) still takes her off.
+    expect(here([{ ...undo, timestamp: t(1000) }, { ...active, timestamp: t(60000) }]).children).toHaveLength(0);
+  });
+
   it('adds only children who checked in after the report; two ids are two children; id and name are one', () => {
     const report = { at: NOW - 120000, entries: [entry('1', 'Ada Tester', 'Sparks'), entry('3', 'Sam Same', 'Sparks'), entry('4', 'Sam Same', 'Sparks')] };
     const rows = [

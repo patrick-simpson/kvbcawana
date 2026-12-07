@@ -250,6 +250,9 @@ function tonightHereNow(state, now) {
   const clubByKey = new Map();
   const firstByKey = new Map();
   const seen = new Set();
+  // Identities a NEWER row of tonight still has live: an undo only takes off
+  // rows older than itself, so it must never suppress these.
+  const liveKeys = new Set();
   for (const e of tonight.entries) {
     if (!`${e.firstName || ''} ${e.lastName || ''}`.trim()) continue;
     const canonical = historyIdentityKey(e);
@@ -261,8 +264,9 @@ function tonightHereNow(state, now) {
     keys.forEach((k) => {
       if (club && !clubByKey.has(k)) clubByKey.set(k, club);
       if (first && !firstByKey.has(k)) firstByKey.set(k, first);
-      if (e.undone && e.undoneBy) suppressed.add(k);
+      if (e.undone && e.undoneBy && !liveKeys.has(k)) suppressed.add(k);
     });
+    if (!e.undone) keys.forEach((k) => liveKeys.add(k));
   }
 
   /** @type {Map<string, {keys: Set<string>, club: string, firstName: string}>} */
