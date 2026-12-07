@@ -130,7 +130,7 @@ describe('the display role saves its state durably', () => {
 
 describe('a second launch', () => {
   it('ignores Windows\' own --autostart launch, so it never counts as a manual Show', () => {
-    assert.match(main, /app\.on\('second-instance', \(event, argv\) => \{\n(?:  \/\/.*\n)+  if \(Array\.isArray\(argv\) && argv\.includes\('--autostart'\)\) return;/);
+    assert.match(main, /app\.on\('second-instance', \(event, argv\) => \{\n(?:  \/\/.*\n)+  if \(Array\.isArray\(argv\) && \(argv\.includes\('--auto-start'\) \|\| argv\.includes\('--autostart'\)\)\) return;/);
   });
 });
 
