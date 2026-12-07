@@ -268,6 +268,76 @@ describe('the speaker notes: the cloud job\'s, to the byte (scripts/cast/convert
     assert.equal(await notesPort.sealNotes(['', ''], key), null);
     assert.equal(await notesPort.sealNotes(null, key), null);
   });
+
+  // PRT2-SEC-02: the port reads the notes without the cloud job's regular expressions (their
+  // time grows with a part's size squared, and this runs on the app's main process), yet finds
+  // exactly what they find.
+  it('reads exactly what the cloud job\'s expressions read, on thousands of odd fragments', async () => {
+    const cloud = await import('../../../scripts/cast/convert.mjs');
+    const { shapes, paragraphs, runs, slideList } = notesPort._linear;
+    // The cloud job's expressions, as written there (scripts/cast/convert.mjs notesText, notesFromPptx).
+    const SP = /<p:sp\b[\s\S]*?<\/p:sp>/g;
+    const PARA = /<a:p\b[^>]*?(?:\/>|>[\s\S]*?<\/a:p>)/g;
+    const RUN = /<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>|<a:t\s*\/>|<a:br\b[^>]*\/>/g;
+    const LIST = /<p:sldIdLst\b[^>]*>([\s\S]*?)<\/p:sldIdLst>/;
+    const TOKENS = ['<p:sp>', '<p:sp ', '</p:sp>', '<p:spPr>', '<p:ph type="body"/>', '<p:ph idx="1" type="body">', '<a:p>', '<a:p>', '<a:p/>', '<a:p ', '</a:p>', '</a:p>',
+      '<a:pPr/>', '<a:t>', '<a:t>', '<a:t ', '<a:t xml:space="preserve">', '<a:t/>', '<a:t />', '</a:t>', '</a:t>', '<a:br/>', '<a:br>', '<a:br x="1"/>', '<a:tab/>', '<a:',
+      '<p:sldIdLst>', '<p:sldIdLst x="1">', '</p:sldIdLst>', '<p:sldIdLstX>', '>', '/', '/>', ' ', '\n', 'x', 'Hi', 'Hi', 'words', '&amp;', '&#8212;'];
+    let seed = 20261206;
+    const rand = (n) => { seed = (seed * 48271) % 2147483647; return Math.floor((seed / 2147483647) * n); };
+    let said = 0;
+    for (let round = 0; round < 6000; round += 1) {
+      let s = rand(2) ? '<p:sp><p:ph type="body"/>' : '';
+      const len = rand(48);
+      for (let i = 0; i < len; i += 1) s += TOKENS[rand(TOKENS.length)];
+      if (rand(2)) s += '</p:sp>';
+      const why = JSON.stringify(s);
+      assert.deepEqual(shapes(s), [...s.matchAll(SP)].map((m) => m[0]), why);
+      assert.deepEqual(paragraphs(s), [...s.matchAll(PARA)].map((m) => m[0]), why);
+      assert.deepEqual(runs(s), [...s.matchAll(RUN)].map((m) => (m[0].startsWith('<a:br') ? null : (m[1] ?? ''))), why);
+      assert.equal(slideList(s), LIST.exec(s)?.[1] || '', why);
+      const words = notesPort.notesText(s);
+      assert.equal(words, cloud.notesText(s), why);
+      if (words) said += 1;
+    }
+    assert.ok(said > 50, `only ${said} fragments had words`);
+  });
+  it('a notes part of many starts and no end is read in a moment', () => {
+    const body = '<p:sp><p:ph type="body"/>';
+    for (const s of [
+      '<p:sp>'.repeat(300000),
+      `${body}${'<a:p>'.repeat(300000)}</p:sp>`,
+      `${body}<a:p>${'<a:t>'.repeat(300000)}</a:p></p:sp>`,
+      `${body}<a:p>${'<a:t x="1">'.repeat(200000)}</a:p></p:sp>`,
+      `${body}<a:p>${'<a:br '.repeat(200000)}</a:p></p:sp>`,
+    ]) {
+      const t0 = Date.now();
+      notesPort.notesText(s);
+      assert.ok(Date.now() - t0 < 1000, `${s.slice(0, 40)}: ${Date.now() - t0} ms`);
+    }
+    const t0 = Date.now();
+    const pres = `<?xml version="1.0"?><p:presentation ${NS}>${'<p:sldIdLst>'.repeat(300000)}</p:presentation>`;
+    assert.deepEqual(notesPort.notesFromPptx(zip({ 'ppt/presentation.xml': pres })), []);
+    assert.ok(Date.now() - t0 < 1000, `presentation.xml: ${Date.now() - t0} ms`);
+  });
+  it('one notes part named by every slide is read once', () => {
+    const big = notesSlide(`<a:p><a:r><a:t>${'word '.repeat(1024 * 1024)}</a:t></a:r></a:p>`); // ~5 MiB
+    const files = {
+      'ppt/presentation.xml': `<?xml version="1.0"?><p:presentation ${NS}><p:sldIdLst>${Array.from({ length: 400 }, (_, i) => `<p:sldId id="${256 + i}" r:id="rId${i}"/>`).join('')}</p:sldIdLst></p:presentation>`,
+      'ppt/_rels/presentation.xml.rels': `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${Array.from({ length: 400 }, (_, i) => `<Relationship Id="rId${i}" Type="${REL}/slide" Target="slides/slide${i}.xml"/>`).join('')}</Relationships>`,
+      'ppt/notesSlides/notesSlide1.xml': big,
+    };
+    for (let i = 0; i < 400; i += 1) {
+      files[`ppt/slides/slide${i}.xml`] = slide(false);
+      files[`ppt/slides/_rels/slide${i}.xml.rels`] = slideRels('notesSlide1.xml');
+    }
+    const t0 = Date.now();
+    const notes = notesPort.notesFromPptx(zip(files));
+    assert.ok(Date.now() - t0 < 3000, `${Date.now() - t0} ms`);
+    assert.equal(notes.length, 400);
+    assert.equal(notes[0].length, notesPort.NOTE_MAX);
+    assert.equal(notes[399], notes[0], 'read once, the same words on every slide');
+  });
 });
 
 describe('the phone\'s upload (convertRemote)', () => {
@@ -420,6 +490,79 @@ describe('links outside the file (pptx-notes.js linksOutside)', () => {
     while ((at = dup.indexOf('slide1.xml.relX', at + 1)) >= 0) dup.write('slide1.xml.rels', at);
     assert.equal(notesPort.zipEntries(new Uint8Array(dup)).size, 1);
     assert.equal(notesPort.linksOutside(new Uint8Array(dup)), true);
+  });
+
+  /* ── PRT2-SEC-02 (audit 2026-12-06): read whole, in good time, within limits ── */
+  it('a `>` inside a quoted value no longer hides the link that follows it', () => {
+    const unc = 'Target="\\\\server\\share\\a.png" TargetMode="External"';
+    assert.equal(notesPort.linksOutside(linked(`<Relationship Foo="a>b" Id="r1" Type="${IMAGE}" ${unc}/>`)), true);
+    assert.equal(notesPort.linksOutside(linked(`<Relationship Foo='a>b' Id="r1" Type="${IMAGE}" ${unc}/>`)), true);
+    assert.equal(notesPort.linksOutside(linked(`<Relationship Id="r1" Type="${IMAGE}" Target="a>b.png"/>`)), false, 'a `>` in a value is legal XML');
+    const svg = (img) => zip({ 'ppt/media/image1.svg': `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">${img}</svg>` });
+    assert.equal(notesPort.linksOutside(svg('<image class="a>b" xlink:href="\\\\evil\\a.png"/>')), true);
+    assert.equal(notesPort.linksOutside(svg('<image class="a>b" xlink:href="data:image/png;base64,AAAA"/>')), false);
+  });
+  it('what the reader cannot follow is refused: an unended tag, a `<` in a tag, a repeated attribute, a stray `<!`', () => {
+    for (const rel of [
+      `<Relationship Id="rId2" Type="${IMAGE}" Target="a.png"`,
+      `<Relationship Id="rId2" Type="${IMAGE}" Target="a<b.png"/>`,
+      `<Relationship Id="rId2" <x Type="${IMAGE}" Target="a.png"/>`,
+      `<Relationship Id="rId2" Type="${IMAGE}" Target="a.png" Target="\\\\evil\\a.png"/>`,
+      `<Relationship Id="rId2" Type="${IMAGE}" Target="a.png" TargetMode="External/>`,
+      `<Relationship Id="rId2" Type="${IMAGE}" Target=a.png/>`,
+      `<![IGNORE[ x ]]><Relationship Id="rId2" Type="${IMAGE}" Target="a.png"/>`,
+      `<?xml-stylesheet href="\\\\evil\\a.xsl"?>`,
+      '<!-- never closed',
+    ]) assert.equal(notesPort.linksOutside(linked(rel)), true, rel);
+    assert.equal(notesPort.linksOutside(linked(`<!-- a note --><Relationship Id="rId2" Type="${IMAGE}" Target="../media/a.png"/>`)), false);
+  });
+  it('a part of many starts and no end is answered in well under a second (it took hours)', () => {
+    for (const rels of ['<Relationship '.repeat(40000), '<Relationship Id="a" '.repeat(40000), '<a '.repeat(500000)]) {
+      const file = zip({ 'ppt/slides/_rels/slide1.xml.rels': RELS(rels) });
+      const t0 = Date.now();
+      assert.equal(notesPort.linksOutside(file), true);
+      assert.ok(Date.now() - t0 < 500, `${Date.now() - t0} ms`);
+    }
+    // Long but well formed: read through and answered false, still at once.
+    const many = zip({ 'ppt/slides/_rels/slide1.xml.rels': RELS(`<Relationship Id="r" Type="${IMAGE}" Target="../media/a.png"/>`.repeat(60000)) });
+    const t0 = Date.now();
+    assert.equal(notesPort.linksOutside(many), false);
+    assert.ok(Date.now() - t0 < 1000, `${Date.now() - t0} ms`);
+  });
+
+  /** One stored or deflated part, named by `names` central directory entries that all point at it. */
+  function oneDataManyNames(text, names) {
+    const raw = Buffer.from(text, 'utf8');
+    const data = deflateRawSync(raw);
+    const nameBuf = Buffer.from('a.xml');
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(8, 8);
+    local.writeUInt32LE(data.length, 18); local.writeUInt32LE(raw.length, 22); local.writeUInt16LE(nameBuf.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(8, 10);
+    central.writeUInt32LE(data.length, 20); central.writeUInt32LE(raw.length, 24); central.writeUInt16LE(nameBuf.length, 28);
+    const entry = Buffer.concat([central, nameBuf]);
+    const cd = Buffer.concat(Array.from({ length: names }, () => entry));
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(names, 8); eocd.writeUInt16LE(names, 10);
+    eocd.writeUInt32LE(cd.length, 12); eocd.writeUInt32LE(30 + nameBuf.length + data.length, 16);
+    return new Uint8Array(Buffer.concat([local, nameBuf, data, cd, eocd]));
+  }
+  it('one big part named by thousands of entries is read once, not thousands of times', () => {
+    const big = `<x>${'words '.repeat(1024 * 1024)}</x>`; // 6 MiB
+    const t0 = Date.now();
+    assert.equal(notesPort.linksOutside(oneDataManyNames(big, 5000)), false);
+    assert.ok(Date.now() - t0 < 1500, `${Date.now() - t0} ms`);
+  });
+  it('more zip entries than ZIP_ENTRIES_MAX, or more XML than XML_TOTAL_MAX together: refused', () => {
+    assert.equal(notesPort.linksOutside(oneDataManyNames('<x/>', notesPort.ZIP_ENTRIES_MAX + 1)), true);
+    assert.equal(notesPort.linksOutside(oneDataManyNames('<x/>', 9000)), false);
+    // Parts of 7 MiB each (each under the one-part cap): 9 fit under 64 MiB, 10 do not.
+    const part = `<x>${'a'.repeat(7 * 1024 * 1024 - 8)}</x>`;
+    const files = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`ppt/p${i}.xml`, part]));
+    assert.equal(notesPort.XML_TOTAL_MAX, 64 * 1024 * 1024);
+    assert.equal(notesPort.linksOutside(zip(files(9))), false);
+    assert.equal(notesPort.linksOutside(zip(files(10))), true);
   });
 
   const outside = () => linked(`<Relationship Id="rId2" Type="${IMAGE}" Target="\\\\evil\\share\\a.png" TargetMode="External"/>`);
