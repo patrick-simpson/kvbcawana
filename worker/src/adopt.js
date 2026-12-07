@@ -90,6 +90,8 @@ export class Adopter {
     this.backlogDoc = new Doc(storage, 'adopt:backlog', () => ({ sealed: null }));
     /** In memory, authoritative while the object runs. @type {{ tag: string, id: string, name: string, club: string, night: string, friend?: boolean }[]|null} */
     this.entries = null;
+    /** The drain in flight, joined by any caller that comes meanwhile. @type {Promise<number>|null} */
+    this.draining = null;
     /** @type {Promise<void>|null} */
     this.loading = null;
     /** Children given up on tonight after ADOPT_TRIES (memory only; logged). */
@@ -183,7 +185,16 @@ export class Adopter {
    * tick (or one request) may do. @param {number} [max]
    * @returns {Promise<number>} how many it did
    */
-  async drain(max = SEAL_PER_TICK) {
+  drain(max = SEAL_PER_TICK) {
+    // One drain at a time: sealing awaits crypto, so a second caller (the alarm and
+    // a station's lease) would seal the same raw job again. It joins the one running.
+    if (this.draining) return this.draining;
+    this.draining = this.drainNow(max).finally(() => { this.draining = null; });
+    return this.draining;
+  }
+
+  /** @param {number} max */
+  async drainNow(max) {
     if (!this.on) return 0;
     await this.load();
     const limit = Math.max(1, Math.min(Math.floor(max) || 1, SEAL_PER_TICK));

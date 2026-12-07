@@ -159,6 +159,21 @@ describe('a check-in made on TwoTimTwo\'s own page', () => {
     expect((await leased(sts[0])).map((j) => j.jobId)).toEqual([body.job.id]);
   });
 
+  it('two drains at once seal a waiting job once, not twice', async () => {
+    const { t } = await night({ stations: 0 });
+    t.night.kids.push(kid(2, 'Sparks', 'Zed Uniquename'));
+    await readReport(t);
+    await step(t, SPILL_MS);
+    await t.station();
+    const adopt = t.core.adopt;
+    let sealed = 0;
+    const real = adopt.sealRaw.bind(adopt);
+    adopt.sealRaw = (job) => { sealed += 1; return real(job); };
+    await Promise.all([adopt.drain(), adopt.drain(), adopt.drain()]);
+    expect(sealed).toBe(1);
+    expect((await t.call('GET', '/v1/print/status')).body.waitingToSeal).toBe(0);
+  });
+
   it('a child already queued or printed by the desk is not adopted again', async () => {
     const { t, sts } = await night();
     await t.call('POST', '/v1/desk/checkin', await t.deskBody(sts, { clubberId: '662' }));
