@@ -18,6 +18,7 @@ Object.defineProperties(exports, {
   backwardsWords: { enumerable: true, get: () => backwardsWords },
   drawDoodles: { enumerable: true, get: () => drawDoodles },
   generateLabel: { enumerable: true, get: () => generateLabel },
+  imageDimensions: { enumerable: true, get: () => imageDimensions },
   prepareLogoForThermal: { enumerable: true, get: () => prepareLogoForThermal },
   PX_H: { enumerable: true, get: () => PX_H },
   PX_W: { enumerable: true, get: () => PX_W },
@@ -94,17 +95,51 @@ const LOGO_INK_ALPHA = 64;        // out of 255 — below this a pixel is "air"
 const LOGO_INK_WHITE_DIST = 64;   // max(255-r,255-g,255-b) at or above this is ink
 const LOGO_MAX_DECODE_SIDE = 2048; // bound on the scan canvas (see sniff below for decode)
 
-// PNG dimensions live in the IHDR chunk at a fixed offset, readable without
-// decoding a single pixel. loadImage() decodes at natural size, and PNG
-// compresses flat color at extreme ratios — a small buffer can decode to a
-// bitmap large enough to hurt, and this runs on the check-in path. Non-PNG
-// formats skip the sniff (JPEG can't reach PNG's compression ratios and the
-// buffer itself is already size-capped upstream); the scan canvas below is
-// bounded regardless.
-function pngDimensions(buf) {
-  if (!Buffer.isBuffer(buf) || buf.length < 24) return null;
-  if (buf.readUInt32BE(0) !== 0x89504e47) return null;   // not PNG magic
-  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+// The claimed size of a PNG, JPEG, GIF, WebP or BMP (every format clubImageData accepts,
+// images.js DATA_IMAGE_RE) is in the file's header, readable without decoding a single pixel.
+// loadImage() decodes at natural size, and these formats can compress flat colour at extreme
+// ratios (PNG, GIF and WebP most of all) — a small buffer can decode to a bitmap large enough
+// to hurt, and this runs on the check-in path. null = not recognised or truncated, which
+// leaves the decode to the caller's own bounds (the scan canvas below is bounded regardless).
+function imageDimensions(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 10) return null;
+  // PNG: IHDR at a fixed offset.
+  if (buf.length >= 24 && buf.readUInt32BE(0) === 0x89504e47) return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+  // GIF: logical screen size, little endian, after "GIF8".
+  if (buf.toString('latin1', 0, 4) === 'GIF8') return { width: buf.readUInt16LE(6), height: buf.readUInt16LE(8) };
+  // BMP: "BM", then the DIB header (width and height as signed 32-bit; height < 0 is top-down).
+  if (buf[0] === 0x42 && buf[1] === 0x4d && buf.length >= 26) {
+    const dib = buf.readUInt32LE(14);
+    if (dib === 12) return { width: buf.readUInt16LE(18), height: buf.readUInt16LE(20) };
+    return { width: Math.abs(buf.readInt32LE(18)), height: Math.abs(buf.readInt32LE(22)) };
+  }
+  // JPEG: walk the markers to the first start-of-frame.
+  if (buf[0] === 0xff && buf[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < buf.length) {
+      if (buf[i] !== 0xff) { i += 1; continue; }
+      const marker = buf[i + 1];
+      if (marker === 0xda) return null;                                // scan data begins: no frame header found
+      if (marker === 0xff) { i += 1; continue; }                       // fill byte
+      if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { i += 2; continue; } // no length
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        return { width: buf.readUInt16BE(i + 7), height: buf.readUInt16BE(i + 5) };
+      }
+      i += 2 + buf.readUInt16BE(i + 2);
+    }
+    return null;
+  }
+  // WebP: RIFF....WEBP, then a VP8 (lossy), VP8L (lossless) or VP8X (extended) chunk.
+  if (buf.length >= 30 && buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') {
+    const kind = buf.toString('latin1', 12, 16);
+    if (kind === 'VP8 ') return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
+    if (kind === 'VP8L') {
+      const bits = buf.readUInt32LE(21);
+      return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+    }
+    if (kind === 'VP8X') return { width: buf.readUIntLE(24, 3) + 1, height: buf.readUIntLE(27, 3) + 1 };
+  }
+  return null;
 }
 const LOGO_MAX_SOURCE_SIDE = 8192;  // refuse to DECODE anything bigger
 
@@ -126,7 +161,7 @@ async function prepareLogoForThermal(clubImageBuffer, { ink = [0, 0, 0] } = {}) 
 }
 async function prepareLogoForThermalNow(clubImageBuffer, { ink = [0, 0, 0] } = {}) {
   if (!clubImageBuffer) return null;
-  const sniffed = Buffer.isBuffer(clubImageBuffer) ? pngDimensions(clubImageBuffer) : null;
+  const sniffed = Buffer.isBuffer(clubImageBuffer) ? imageDimensions(clubImageBuffer) : null;
   if (sniffed && Math.max(sniffed.width, sniffed.height) > LOGO_MAX_SOURCE_SIDE) {
     console.log(`[icon] Club image claims ${sniffed.width}x${sniffed.height}px — refusing to decode it`);
     return null;

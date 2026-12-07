@@ -102,6 +102,41 @@ const same = (a, b) => Buffer.compare(a, b) === 0;
   check('inverted label: a known club still takes the kit mark over the image',
     same(await render('Sparks', picture, inv), await render('Sparks', undefined, inv)));
 
+  // ── The size sniff covers every format a club image may arrive in; truncate is not quadratic ──
+  {
+    const { imageDimensions } = require(path.join(__dirname, '..', 'print-server', 'server', 'label-render.js'));
+    const sizes = { width: 1234, height: 567 };
+    const png = Buffer.alloc(33); png.writeUInt32BE(0x89504e47, 0); png.writeUInt32BE(1234, 16); png.writeUInt32BE(567, 20);
+    const gif = Buffer.alloc(13); gif.write('GIF89a', 0, 'latin1'); gif.writeUInt16LE(1234, 6); gif.writeUInt16LE(567, 8);
+    const bmp = Buffer.alloc(40); bmp.write('BM', 0, 'latin1'); bmp.writeUInt32LE(40, 14); bmp.writeInt32LE(1234, 18); bmp.writeInt32LE(-567, 22);
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x02, 0x37, 0x04, 0xd2, 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    const webpL = Buffer.alloc(30); webpL.write('RIFF', 0, 'latin1'); webpL.write('WEBP', 8, 'latin1'); webpL.write('VP8L', 12, 'latin1'); webpL[20] = 0x2f;
+    webpL.writeUInt32LE((1233 & 0x3fff) | ((566 & 0x3fff) << 14), 21);
+    const webpX = Buffer.alloc(30); webpX.write('RIFF', 0, 'latin1'); webpX.write('WEBP', 8, 'latin1'); webpX.write('VP8X', 12, 'latin1'); webpX.writeUIntLE(1233, 24, 3); webpX.writeUIntLE(566, 27, 3);
+    const webp = Buffer.alloc(30); webp.write('RIFF', 0, 'latin1'); webp.write('WEBP', 8, 'latin1'); webp.write('VP8 ', 12, 'latin1'); webp.writeUInt16LE(1234, 26); webp.writeUInt16LE(567, 28);
+    for (const [name, buf] of [['PNG', png], ['GIF', gif], ['BMP', bmp], ['JPEG', jpeg], ['WebP lossless', webpL], ['WebP extended', webpX], ['WebP lossy', webp]]) {
+      const d = imageDimensions(buf);
+      check('the size is read from a ' + name + ' header', d && d.width === sizes.width && d.height === sizes.height);
+    }
+    check('junk and short buffers have no size', imageDimensions(Buffer.from('hello')) === null && imageDimensions(null) === null);
+    check('a real PNG picture is read', (() => { const d = imageDimensions(picture); return d && d.width === 400 && d.height === 400; })());
+
+    const { labelType } = require(path.join(__dirname, '..', 'print-server', 'server', 'label-type.js'));
+    const type = labelType('Cubbies');
+    const c = createCanvas(600, 100), cx = c.getContext('2d');
+    let calls = 0;
+    const realMeasure = cx.measureText.bind(cx);
+    cx.measureText = (t) => { calls += 1; return realMeasure(t); };
+    const longText = 'Bartholomew-Alexander '.repeat(40);
+    const out = type.truncate(cx, 'name', 40, longText, 300);
+    const after = calls;
+    check('truncate ends with an ellipsis and fits', out.endsWith('…') && out.length < longText.length && type.measure(cx, 'name', 40, out) <= 300);
+    check('truncate measures about log2(n) times, not once per dropped letter', after < 40, String(after));
+    const chars = Array.from(out.slice(0, -1));
+    check('and it is the longest prefix that fits', type.measure(cx, 'name', 40, Array.from(longText).slice(0, chars.length + 1).join('') + '…') > 300);
+    check('a short text comes back unchanged, an impossible width just the ellipsis', type.truncate(cx, 'name', 40, 'Liam', 500) === 'Liam' && type.truncate(cx, 'name', 40, longText, 1) === '…');
+  }
+
   console.log(`${passed} passed, ${failures.length} failed`);
   process.exit(failures.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

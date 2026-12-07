@@ -224,9 +224,16 @@ function labelType(clubName, pinned = {}) {
     const s = String(text == null ? '' : text);
     if (measure(ctx, role, size, s) <= maxWidth) return s;
     // By code point, so an emoji in a name is dropped whole, never halved.
+    // Binary search for the longest prefix that fits with the ellipsis: a longer text is
+    // measured about log2(n) times, not once per dropped character.
     const chars = Array.from(s);
-    while (chars.length > 0 && measure(ctx, role, size, chars.join('') + '…') > maxWidth) chars.pop();
-    return chars.join('') + '…';
+    let lo = 0;
+    let hi = chars.length;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (measure(ctx, role, size, chars.slice(0, mid).join('') + '…') <= maxWidth) lo = mid; else hi = mid - 1;
+    }
+    return chars.slice(0, lo).join('') + '…';
   };
   const fit = (ctx, role, text, maxWidth, maxSize, minSize) => {
     for (let size = maxSize; size >= minSize; size -= 2) {
