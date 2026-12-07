@@ -197,3 +197,10 @@ test('bold never reaches inside a generated link: a ** in an address stays in it
     '<a href="https://example.org/x**y" style="color:#0B5CAD"><b>bold</b> words</a> and <b><a href="https://example.org/z" style="color:#0B5CAD">https://example.org/z</a></b>',
   );
 });
+
+test('sign-out stops a send that is counting down and forgets the message (SITE-BUG-10)', () => {
+  const app = readFileSync(new URL('../tools/email/app.js', import.meta.url), 'utf8');
+  const out = app.slice(app.indexOf('async function signOut()'), app.indexOf('/** Signed in: who am I'));
+  assert.match(out, /\n  stopUndo\(\);\n  running = null; uploadedId = '';\n/);
+  assert.match(out, /for \(const f of files\) if \(f\.url\) URL\.revokeObjectURL\(f\.url\);\n  files = \[\];/);
+});

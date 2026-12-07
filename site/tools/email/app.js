@@ -159,6 +159,12 @@ async function ownerSignIn(event) {
 }
 
 async function signOut() {
+  // A send counting down must not fire after signing out, even if someone signs back in
+  // within the countdown (SITE-BUG-10): stop the timer and forget the message's state.
+  stopUndo();
+  running = null; uploadedId = '';
+  for (const f of files) if (f.url) URL.revokeObjectURL(f.url);
+  files = [];
   if (!ownerCode && token()) await request('/v1/mail/logout', { method: 'POST', body: {} });
   store.set(TOKEN_KEY, null);
   ownerCode = ''; ownerSession = '';
