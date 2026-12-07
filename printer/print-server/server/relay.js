@@ -9,6 +9,7 @@ const syncClient = require('../sync-client');
 const $config = lazy('./config');
 const $http = lazy('./http');
 const $configRoutes = lazy('./config-routes');
+const $feedRoutes = lazy('./feed-routes');
 const app = $http.app;
 
 // What other modules (and server.js) read from this one; live bindings, so cycles are safe.
@@ -206,6 +207,7 @@ async function checkSyncSignInNow() {
     try {
       writeConfigPatch((next) => { delete next.syncSession; });
     } catch (e) { console.warn('[sync] Could not clear the session:', e.message); }
+    $feedRoutes.clearSettingsPageSessions();
     syncStatus = { state: 'signed-out', checkedAt: syncStatus.checkedAt, error: 'The passphrase was changed on another screen. Sign this computer in again with the new one.' };
   }
 }
@@ -251,6 +253,8 @@ app.post('/config/sync-login', async (req, res) => {
   } catch (e) {
     return res.status(500).json({ error: `Could not save the sign-in: ${e.message}` });
   }
+  // A new sign-in (possibly a changed passphrase): the settings page's cached checks are void.
+  $feedRoutes.clearSettingsPageSessions();
   syncStatus = { state: 'ok', checkedAt: new Date().toISOString(), error: null };
   console.log(`[sync] Signed in to the sync service (key ${events.getDisplayKeyState().kid}${changedKey ? ', adopted the service\'s key' : ''})`);
   return res.json({ ok: true, kid: events.getDisplayKeyState().kid, changedKey });
@@ -265,6 +269,7 @@ app.post('/config/sync-logout', (req, res) => {
   } catch (e) {
     return res.status(500).json({ error: `Could not save: ${e.message}` });
   }
+  $feedRoutes.clearSettingsPageSessions();
   syncStatus = { state: 'none', checkedAt: null, error: null };
   return res.json({ ok: true });
 });

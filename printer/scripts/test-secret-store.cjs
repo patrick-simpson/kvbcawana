@@ -118,6 +118,16 @@ async function main() {
     check('anything else in the temp folder is left alone', notOurs.every((f) => !ORPHAN_TEMP_RE.test(f)));
   }
 
+  // ── The settings page's remembered sign-in checks (feed-routes.js) ────────
+  console.log('settings page: a sign-out or new sign-in forgets the remembered session checks');
+  {
+    const relay = fs.readFileSync(path.join(root, 'print-server', 'server', 'relay.js'), 'utf8');
+    const feed = fs.readFileSync(path.join(root, 'print-server', 'server', 'feed-routes.js'), 'utf8');
+    check('feed-routes exports a way to clear the cache', /function clearSettingsPageSessions\(\) \{ settingsPageSessions\.clear\(\); \}/.test(feed));
+    check('sync-logout, a new sign-in and a service sign-out all clear it', (relay.match(/\$feedRoutes\.clearSettingsPageSessions\(\);/g) || []).length === 3);
+    check('the ten-minute cache itself is kept', /SETTINGS_SESSION_OK_MS = 10 \* 60 \* 1000/.test(feed));
+  }
+
   // ── The server inside the app ─────────────────────────────────────────────
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-secrets-'));
   const cfgPath = path.join(dataDir, 'config.json');

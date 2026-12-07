@@ -24,6 +24,7 @@ const app = $http.app;
 // What other modules (and server.js) read from this one; live bindings, so cycles are safe.
 Object.defineProperties(exports, {
   distinctChildrenPrintedToday: { enumerable: true, get: () => distinctChildrenPrintedToday },
+  clearSettingsPageSessions: { enumerable: true, get: () => clearSettingsPageSessions },
   settingsPageSessionOk: { enumerable: true, get: () => settingsPageSessionOk },
   slidesTokenOk: { enumerable: true, get: () => slidesTokenOk },
 });
@@ -146,6 +147,8 @@ app.post('/feed/completed-books', (req, res) => {
 // checked against config.syncUrl, never an address the request names.
 const SETTINGS_SESSION_OK_MS = 10 * 60 * 1000;
 const settingsPageSessions = new Map();
+/** Forgets every confirmed page session: a sign-out or a new sign-in means each is asked about again. */
+function clearSettingsPageSessions() { settingsPageSessions.clear(); }
 async function settingsPageSessionOk(req) {
   const m = /^Sync\s+(\S+)$/i.exec(String(req.headers.authorization || ''));
   if (!m || !syncClient.isValidSession(m[1]) || !syncClient.isValidSyncUrl($config.config.syncUrl)) return false;
