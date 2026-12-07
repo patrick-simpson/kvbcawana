@@ -58,6 +58,7 @@
 const fs = require('fs');
 const path = require('path');
 const cc = require('./cloud-crypto');
+const { writeFileAtomicSync } = require('./atomic-file');
 
 // Every print route a job may run: check-in tags, a reprint, BARF bags and tags, custom
 // and one-off labels, leader tags, award slips. Nothing that changes settings.
@@ -150,10 +151,9 @@ function createJournal(file, now = Date.now) {
 
   function save() {
     if (!file) return;
-    const tmp = `${file}.tmp`;
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(tmp, JSON.stringify(data));
-    fs.renameSync(tmp, file);
+    // Tmp + flush + rename, tried again when Windows holds the file (EPERM/EBUSY).
+    writeFileAtomicSync(file, JSON.stringify(data));
   }
 
   return {

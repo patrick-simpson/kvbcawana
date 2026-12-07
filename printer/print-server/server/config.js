@@ -172,15 +172,8 @@ function loadConfigFileRaw() {
   return {};
 }
 
-// Windows: Defender or the indexer can hold the target for a moment.
-function renameWithRetrySync(from, to) {
-  for (let attempt = 1; ; attempt++) {
-    try { fs.renameSync(from, to); return; } catch (e) {
-      if (attempt >= 6 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * attempt);
-    }
-  }
-}
+// Windows: Defender or the indexer can hold the target for a moment (print-server/atomic-file.js).
+const { renameWithRetrySync } = require('../atomic-file');
 
 // Every data file (the history, the attendance ledger, the leaders, the
 // event buffer, the deck, the shared settings, the roster) is written the
