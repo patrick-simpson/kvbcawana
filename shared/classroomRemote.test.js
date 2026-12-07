@@ -110,6 +110,31 @@ describe('the line-up (Cast): entries as an item press takes them, capped', () =
 });
 
 // KVBC Awana 12 (owner 2026-11-29): the line-up becomes "a plan with sections", every slide its own item.
+describe('the shared button list: quotas count only what is kept (KIO-BUG-08)', () => {
+  const clip = (id) => ({ id, kind: 'clip', title: 'Skit', file: 'fabcdefghijkl0003', type: 'video/mp4' });
+  const esv = (id, verses) => ({
+    id, kind: 'scripture', version: 'ESV', ref: 'Psalm 119', title: 'x',
+    pages: [Array.from({ length: verses }, (_, i) => `[${i + 1}] a`).join(' ')],
+  });
+
+  it('a duplicate clip does not use up a clip slot', () => {
+    const out = R.sanitizeButtons({ videos: [], items: [clip('bclip0001'), clip('bclip0001'), clip('bclip0002'), clip('bclip0003'), clip('bclip0004')] });
+    expect(out.items.map((b) => b.id)).toEqual(['bclip0001', 'bclip0002', 'bclip0003']);
+  });
+
+  it('an ESV item refused for its verses does not use up the verses of the items after it', () => {
+    // 100 kept; 30 would make 130 (refused); 20 more makes exactly 120 (kept).
+    const out = R.sanitizeButtons({ videos: [], items: [esv('bverseaaaa1', 100), esv('bversebbbb1', 30), esv('bversecccc1', 20)] });
+    expect(out.items.map((b) => b.id)).toEqual(['bverseaaaa1', 'bversecccc1']);
+  });
+
+  it('a list stops at its item cap, and a kept list reads as before', () => {
+    const out = R.sanitizeButtons({ videos: [], items: Array.from({ length: 12 }, (_, i) => ({ id: `btext${String(i).padStart(5, '0')}`, kind: 'text', text: 'Hi' })) });
+    expect(out.items).toHaveLength(R.CLASSROOM_ITEMS_MAX);
+    expect(out.items[0].id).toBe('btext00000');
+  });
+});
+
 describe('the plan (Cast): sections of entries, capped, and the line-up it replaces', () => {
   const text = (id, words = 'Hello') => ({ id, item: { id, kind: 'text', text: words } });
   const section = (id, entries, extra = {}) => ({ id, title: 'Welcome', entries, ...extra });

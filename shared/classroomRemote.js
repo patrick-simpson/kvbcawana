@@ -489,15 +489,25 @@ export function sanitizeButtons(v) {
   const seen = new Set();
   const keep = (b) => { if (!b || seen.has(b.id)) return false; seen.add(b.id); return true; };
   const videos = (isObj(v) && Array.isArray(v.videos) ? v.videos : []).map(sanitizeVideo).filter(keep).slice(0, CLASSROOM_VIDEOS_MAX);
+  // Quotas count only the items this list keeps (as sanitizePlan does): a duplicate
+  // or a refused item uses no clip and no ESV verse.
   let clips = 0;
   let esv = 0;
-  const items = (isObj(v) && Array.isArray(v.items) ? v.items : []).map(sanitizeItem)
+  const items = [];
+  for (const b of (isObj(v) && Array.isArray(v.items) ? v.items : []).map(sanitizeItem)) {
+    if (items.length >= CLASSROOM_ITEMS_MAX) break;
     // The Sparks list: no Facebook (the classroom TV has no Facebook player), no countdown or
     // clock (Cast only), at most CLIPS_MAX clips. Scripture may be saved (2026-11-29).
-    .filter((b) => b && b.kind !== 'facebook' && !CAST_ONLY_KINDS.includes(b.kind) && (b.kind !== 'clip' || (clips += 1) <= CLASSROOM_CLIPS_MAX))
+    if (!b || b.kind === 'facebook' || CAST_ONLY_KINDS.includes(b.kind)) continue;
+    if (b.kind === 'clip' && clips >= CLASSROOM_CLIPS_MAX) continue;
     // Crossway: at most ESV_SAVED_VERSES_MAX ESV verses kept in the list.
-    .filter((b) => { const n = esvVerses(b); if (!n) return true; esv += n; return esv <= ESV_SAVED_VERSES_MAX; })
-    .filter(keep).slice(0, CLASSROOM_ITEMS_MAX);
+    const n = esvVerses(b);
+    if (esv + n > ESV_SAVED_VERSES_MAX) continue;
+    if (!keep(b)) continue;
+    if (b.kind === 'clip') clips += 1;
+    esv += n;
+    items.push(b);
+  }
   return { videos: /** @type {NonNullable<ReturnType<typeof sanitizeVideo>>[]} */ (videos), items: /** @type {NonNullable<ReturnType<typeof sanitizeItem>>[]} */ (items) };
 }
 
