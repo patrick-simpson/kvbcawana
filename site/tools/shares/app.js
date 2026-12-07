@@ -111,6 +111,8 @@ function draw() {
     all.className = 'quiet';
     const every = g.kids.every((k) => picked.has(k.id));
     all.textContent = every ? 'Clear' : 'All';
+    // A redraw mid-Give would detach the rows' result lines (.out), so no All/Clear then.
+    all.disabled = giving;
     all.addEventListener('click', () => { for (const k of g.kids) (every ? picked.delete(k.id) : picked.add(k.id)); draw(); });
     h.append(title, all);
     sec.append(h);
@@ -143,6 +145,8 @@ function drawBar() {
   $('count').textContent = picked.size ? `${picked.size} picked` : 'Pick children';
   for (const b of document.querySelectorAll('[data-amount]')) b.setAttribute('aria-pressed', String(Number(b.dataset.amount) === amount));
   $('give').disabled = giving || !picked.size;
+  $('reload').disabled = giving;
+  for (const b of document.querySelectorAll('#list .club button')) b.disabled = giving;
   $('give').textContent = giving ? 'Giving…' : `Give ${amount}`;
 }
 
@@ -155,28 +159,32 @@ async function give() {
   drawBar();
   const key = batchKey();
   const ids = [...picked];
-  for (const id of ids) {
-    const row = document.querySelector(`.kid[data-id="${id}"]`);
-    const out = row && row.querySelector('.out');
-    if (out) { out.textContent = 'Giving…'; out.className = 'out'; }
-    let res = null;
-    for (let i = 0; i < TRIES; i++) {
-      res = await request('/v1/shares/give', { method: 'POST', body: { id, shares: amount, why, key } });
-      // Nothing was asked of TwoTimTwo yet (busy, no answer): safe to ask again, same key.
-      if (res.body && res.body.outcome) break;
-      if (res.status !== 429 && res.status !== 0 && res.status !== 502) break;
-      await sleep(4000);
+  try {
+    for (const id of ids) {
+      const row = document.querySelector(`.kid[data-id="${id}"]`);
+      const out = row && row.querySelector('.out');
+      if (out) { out.textContent = 'Giving…'; out.className = 'out'; }
+      let res = null;
+      for (let i = 0; i < TRIES; i++) {
+        res = await request('/v1/shares/give', { method: 'POST', body: { id, shares: amount, why, key } });
+        // Nothing was asked of TwoTimTwo yet (busy, no answer): safe to ask again, same key.
+        if (res.body && res.body.outcome) break;
+        if (res.status !== 429 && res.status !== 0 && res.status !== 502) break;
+        await sleep(4000);
+      }
+      const r = (res && res.body) || {};
+      if (out) {
+        out.textContent = resultWords(r);
+        out.className = `out ${r.outcome === 'given' ? 'good' : r.outcome === 'unknown' || r.outcome === 'posting' ? 'warn' : 'bad'}`;
+      }
+      // Given, not sure, or still going: untick, so a second Give cannot repeat it.
+      if (r.outcome === 'given' || r.outcome === 'unknown' || r.outcome === 'posting') picked.delete(id);
     }
-    const r = (res && res.body) || {};
-    if (out) {
-      out.textContent = resultWords(r);
-      out.className = `out ${r.outcome === 'given' ? 'good' : r.outcome === 'unknown' || r.outcome === 'posting' ? 'warn' : 'bad'}`;
-    }
-    // Given, not sure, or still going: untick, so a second Give cannot repeat it.
-    if (r.outcome === 'given' || r.outcome === 'unknown' || r.outcome === 'posting') picked.delete(id);
+  } finally {
+    // Also when something threw: the page must never be left reading "Giving…" for good.
+    giving = false;
+    drawBar();
   }
-  giving = false;
-  drawBar();
   // The banner on every screen: one announcement for this Give (only the children it reached).
   request('/v1/shares/announce', { method: 'POST', body: { key } }).catch(() => {});
   // Fresh "+N tonight" tags, keeping each row's result line.

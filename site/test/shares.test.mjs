@@ -42,3 +42,12 @@ test('owner only, unlisted, nothing stored: the page keeps the owner\'s code in 
   const links = readFileSync(new URL('../links/index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(links, /tools\/shares/);
 });
+
+test('a Give always ends: finally resets the busy state, and All/Clear/Refresh wait for it', () => {
+  const app = readFileSync(new URL('../tools/shares/app.js', import.meta.url), 'utf8');
+  const give = app.slice(app.indexOf('async function give()'), app.indexOf('async function start()'));
+  assert.match(give, /try \{[\s\S]*\} finally \{[\s\S]*giving = false;[\s\S]*drawBar\(\);[\s\S]*\}/);
+  assert.match(app, /all\.disabled = giving/);
+  assert.match(app, /\$\('reload'\)\.disabled = giving/);
+  assert.match(app, /#list \.club button'\)\) b\.disabled = giving/);
+});
