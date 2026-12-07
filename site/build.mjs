@@ -292,7 +292,7 @@ const DESK_SLIDES_FILES = ['library.js', 'editor.js', 'inspector.js', 'dialogs.j
 // screens' code is the same bundle; only the far end differs. Never linked, noindex.
 {
   const stub = readFileSync(path.join(ROOT, 'site', 'showcase', 'stub.js'), 'utf8');
-  if (stub.includes('</script')) throw new Error('site/showcase/stub.js may not contain </script');
+  if (/<\/script/i.test(stub)) throw new Error('site/showcase/stub.js may not contain </script');
   const TWINS = [
     ['lobby/index.html', 'lobby/showcase.html', 'lobby'],
     ['lobby/countdown.html', 'lobby/countdown-showcase.html', 'projector'],
@@ -306,7 +306,8 @@ const DESK_SLIDES_FILES = ['library.js', 'editor.js', 'inspector.js', 'dialogs.j
     const head = html.match(/<head[^>]*>/i);
     if (!head) throw new Error(`${from} has no <head> for the showcase stand-in`);
     const inject = `\n<meta name="robots" content="noindex, nofollow">\n<script>window.__SHOWCASE__ = ${JSON.stringify({ kind })};</script>\n<script>\n${stub}</script>\n`;
-    html = html.replace(head[0], head[0] + inject);
+    // A function, not a string: a $& or $' in the stub would be read as a replacement pattern.
+    html = html.replace(head[0], () => head[0] + inject);
     // Journey frames the lobby's twin, never the real lobby.
     if (kind === 'journey') {
       if (!/src="\.\.\/lobby\/"/.test(html)) throw new Error('journey/index.html no longer frames ../lobby/');

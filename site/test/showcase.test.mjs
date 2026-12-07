@@ -26,7 +26,8 @@ test('the build puts the stand-in inline at the top of every twin, and Journey f
     ['journey/remote/index.html', 'journey/remote/showcase.html', 'remote'],
     ['checkin/index.html', 'checkin/showcase.html', 'checkin'],
   ]) assert.ok(build.includes(`['${from}', '${to}', '${kind}']`), to);
-  assert.match(build, /html\.replace\(head\[0\], head\[0\] \+ inject\)/, 'right after <head>');
+  assert.match(build, /html\.replace\(head\[0\], \(\) => head\[0\] \+ inject\)/, 'right after <head>, by a function (no $& patterns)');
+  assert.match(build, /if \(\/<\\\/script\/i\.test\(stub\)\)/, 'the </script check ignores case');
   assert.match(build, /<script>\\n\$\{stub\}<\/script>/, 'inline, not a src');
   assert.match(build, /src="\.\.\/lobby\/showcase\.html"/);
   assert.match(build, /'\/\*showcase\.html',\s*'  Cache-Control: no-cache',\s*'  X-Robots-Tag: noindex, nofollow'/);
