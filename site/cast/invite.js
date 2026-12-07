@@ -307,6 +307,13 @@ export function createInvite({ $, base, setText, presenterToken, talk, onJoin, o
   const notes = new Map(); // file id -> opened notes | 'loading' | 'none' | 'failed'
   let at = 0; // the step
   let preview = null;
+  // The object URL of the picture or clip on screen: revoked when its item is replaced and
+  // when the rehearsal ends, so a rehearsal never keeps its files alive (CAST-BUG-05).
+  let mediaUrl = '';
+  function dropMediaUrl() {
+    if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+    mediaUrl = '';
+  }
 
   async function fileBlob(id) {
     if (blobs.has(id)) return blobs.get(id);
@@ -373,6 +380,7 @@ export function createInvite({ $, base, setText, presenterToken, talk, onJoin, o
     if (it.kind === 'pdf') {
       media.hidden = true;
       media.replaceChildren();
+      dropMediaUrl();
       delete media.dataset.item;
       if ($('rh-slides').dataset.preview === 'media') $('rh-slides').dataset.preview = pdfPages[it.file] ? 'ready' : 'loading';
       p.show(it.file, st.page, pdfPages[it.file] || 0, null);
@@ -394,10 +402,13 @@ export function createInvite({ $, base, setText, presenterToken, talk, onJoin, o
           if (it.kind === 'clip') { el.controls = true; el.playsInline = true; }
           el.src = url;
           el.alt = '';
+          dropMediaUrl();
+          mediaUrl = url;
           media.replaceChildren(el);
         } else {
           const words = document.createElement('p');
           words.textContent = it.kind === 'video' ? `YouTube: ${it.title || 'your video'}. It plays from YouTube on the night.` : `${it.title || 'Your video'} plays from Facebook on the night.`;
+          dropMediaUrl();
           media.replaceChildren(words);
         }
       }
@@ -428,6 +439,9 @@ export function createInvite({ $, base, setText, presenterToken, talk, onJoin, o
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
     const media = $('rh-media');
     for (const v of media.querySelectorAll('video')) v.pause();
+    media.replaceChildren();
+    delete media.dataset.item;
+    dropMediaUrl();
     // The timer waits again for the night.
     const t = talk.current();
     if (t) talk.set(t.min);

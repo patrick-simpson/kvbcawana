@@ -881,6 +881,13 @@ test('the rehearsal: the slides as the TV draws them, the next one, notes, My ti
   const { page: pg, w } = await openInvite(t, { items, saved: { token: TOKEN, notes: { [SLIDES_FILE]: Buffer.from(new Uint8Array(32).fill(9)).toString('base64url') } }, talk: { min: 15, startedAt: 0 } }, { width: 1366, height: 768 });
   w.key = Buffer.from(new Uint8Array(32).fill(9)).toString('base64url');
   await pg.waitForSelector('#invite:not([hidden])');
+  // Count the object URLs the rehearsal makes and revokes (CAST-BUG-05).
+  await pg.evaluate(() => {
+    window.__urls = { made: 0, revoked: 0 };
+    const make = URL.createObjectURL.bind(URL), drop = URL.revokeObjectURL.bind(URL);
+    URL.createObjectURL = (b) => { window.__urls.made += 1; return make(b); };
+    URL.revokeObjectURL = (u) => { window.__urls.revoked += 1; return drop(u); };
+  });
   await pg.click('#iv-rehearse');
   await pg.waitForSelector('#rehearse:not([hidden])');
   await pg.waitForFunction(() => document.getElementById('rh-label').textContent === 'Mission trip to Peru · slide 1 of 6');
@@ -893,15 +900,22 @@ test('the rehearsal: the slides as the TV draws them, the next one, notes, My ti
   for (let i = 0; i < 5; i += 1) await pg.keyboard.press('ArrowRight');
   await pg.waitForFunction(() => document.getElementById('rh-label').textContent === 'Mission trip to Peru · slide 6 of 6');
   assert.match(await pg.textContent('#rh-next-words'), /^Next: The village school$/);
+  const beforePhoto = await pg.evaluate(() => ({ ...window.__urls }));
   await pg.keyboard.press('PageDown');
   await pg.waitForFunction(() => document.getElementById('rh-label').textContent.startsWith('The village school'));
   await pg.waitForSelector('#rh-media img');
+  assert.equal((await pg.evaluate(() => window.__urls.made)) - beforePhoto.made, 1, 'the photo is read as one object URL');
   assert.equal(await pg.textContent('#rh-next-words'), 'The end');
   await shot(pg, 'E7-rehearsal-photo-1366.png');
   await pg.keyboard.press('ArrowLeft');
   await pg.waitForFunction(() => document.getElementById('rh-label').textContent === 'Mission trip to Peru · slide 6 of 6');
+  // Leaving the photo for a slide revokes its URL, so nothing made stays unrevoked.
+  assert.deepEqual(await pg.evaluate(() => window.__urls.revoked - window.__urls.made), 0, 'the photo\'s URL is revoked when its item is replaced');
+  await pg.keyboard.press('PageDown');
+  await pg.waitForSelector('#rh-media img');
   await pg.keyboard.press('Escape');
   await pg.waitForSelector('#rehearse', { state: 'hidden' });
+  assert.deepEqual(await pg.evaluate(() => window.__urls.revoked - window.__urls.made), 0, 'leaving the rehearsal revokes the URL still on screen');
   assert.equal(JSON.parse(await pg.evaluate(() => sessionStorage.getItem('awanaCastTalk.v1'))).startedAt, 0, 'the timer waits again for the night');
   // A phone: the same rehearsal, stacked.
   await pg.setViewportSize({ width: 390, height: 844 });
