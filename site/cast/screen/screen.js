@@ -1355,7 +1355,9 @@ function onDeckRing({ deck, rev, deleted }) {
     return;
   }
   const kept = decks.peek(deck);
-  if (kept && kept.rev >= rev && !(upHere && (slideUp.gone || slideUp.failed))) return;
+  // upHere can be true while slideUp is still null (a slide on the stage, not yet drawn):
+  // then there is no drawn slide to be gone or failed (CAST-BUG-01).
+  if (kept && kept.rev >= rev && !(upHere && (slideUp?.gone || slideUp?.failed))) return;
   if (upHere) queueSlideRefresh();
   else decks.forget(deck);
 }

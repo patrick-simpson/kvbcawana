@@ -1303,7 +1303,8 @@ test('Cast slides on the TV: kept by deck id + rev; a save rings a redraw in pla
   for (const bad of [ring({ what: 'cast' }), ring({ what: 'cast', deck: 'nope' }), ring({ what: 'classroom', deck: 'dstorenight2026', rev: 1 }), 'pong', '{', null]) assert.equal(deckRing(bad), null);
   // On the page: a deck ring is handled before any stage read, and reads nothing for a deck not up.
   assert.match(screen, /const deck = deckRing\(e\.data\);\n {4}if \(deck\) \{ onDeckRing\(deck\); return; \}/);
-  assert.match(screen, /if \(kept && kept\.rev >= rev && !\(upHere && \(slideUp\.gone \|\| slideUp\.failed\)\)\) return;\n  if \(upHere\) queueSlideRefresh\(\);\n  else decks\.forget\(deck\);/);
+  assert.match(screen, /if \(kept && kept\.rev >= rev && !\(upHere && \(slideUp\?\.gone \|\| slideUp\?\.failed\)\)\) return;\n  if \(upHere\) queueSlideRefresh\(\);\n  else decks\.forget\(deck\);/);
+  assert.doesNotMatch(screen, /upHere && \(slideUp\.gone/, 'slideUp can be null while the stage shows the slide (CAST-BUG-01)');
   // Deleted: forgotten, and a slide of it that is up gives way to the house slide (no read).
   assert.match(screen, /if \(deleted\) \{\n {4}decks\.forget\(deck\);/);
   assert.match(screen, /if \(!slide\) \{ if \(!up\.gone\) slideGone\(up\); return; \}/);
