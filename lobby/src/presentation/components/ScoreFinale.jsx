@@ -1,5 +1,6 @@
 import React from 'react';
 import { BackwardsContext } from '../../hooks/useBackwards.js';
+import { backwardsText } from '../../../../shared/backwards.js';
 import { motion } from 'framer-motion';
 import { SCORE_CLUB_WORDS, SCORE_TEAMS, SCORE_TEAM_COLORS, SCORE_TEAM_WORDS, winnerOf } from '../../../../shared/scoreboard.js';
 import { EASE } from '../lib/motion-tokens.js';
@@ -28,7 +29,9 @@ export const ScoreFinale = ({ club, scores, teams: playing = SCORE_TEAMS, still,
   const teams = w.teams.length ? w.teams : playing.slice(0, 1);
   const ink = !w.tie && SCORE_TEAM_COLORS[teams[0]].ink !== '#FFFFFF' ? 'ink' : 'white';
   // A bracket's champion brings its own words ("RED" over "CHAMPIONS!").
-  const lines = (headline ?? (w.tie ? "IT'S A TIE!" : `${SCORE_TEAM_WORDS[teams[0]]} WINS!`)).split('\n');
+  // On Backwards Night the words are spelled backwards, as FinaleFilm does.
+  const headText = headline ?? (w.tie ? "IT'S A TIE!" : `${SCORE_TEAM_WORDS[teams[0]]} WINS!`);
+  const lines = (minus ? backwardsText(headText) : headText).split('\n');
   const head = lines.join(' ');
   return (
     <motion.div
