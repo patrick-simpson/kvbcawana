@@ -168,6 +168,25 @@ describe('sign-in, passphrase v2', () => {
     await assert.rejects(make(bad).desk.signIn(PASS), { code: 'history-mismatch' });
   });
 
+  it('a refused sign-in saves no session (not under a mismatched pin, not for a key that will not open)', async () => {
+    const other = await cc.createHistoryKey(PASS);
+    const store = memoryStore();
+    store.set(HISTORY_PIN_STORAGE, JSON.stringify({ pub: other.pub, kid: other.kid }));
+    const { desk } = make(worker(), store);
+    await assert.rejects(desk.signIn(PASS), { code: 'history-mismatch' });
+    assert.equal(store.m.get(SESSION_STORAGE), undefined);
+    assert.equal(desk.signedIn, false);
+    assert.equal(desk.hasHistory, false);
+    assert.equal(JSON.parse(store.m.get(HISTORY_PIN_STORAGE)).pub, other.pub, 'the pin is untouched');
+    assert.equal(desk.restore(), 'need-passphrase');
+    const bad = worker();
+    bad.historyKey = { ...historyKey, wrapped: { ...historyKey.wrapped, ct: historyKey.wrapped.ct.replace(/^./, (c) => (c === 'A' ? 'B' : 'A')) } };
+    const b = make(bad);
+    await assert.rejects(b.desk.signIn(PASS), { code: 'history-mismatch' });
+    assert.equal(b.store.m.get(SESSION_STORAGE), undefined);
+    assert.equal(b.desk.signedIn, false);
+  });
+
   it('restore() takes up a session only with a pinned history key', async () => {
     const store = memoryStore();
     store.set(SESSION_STORAGE, SESSION);

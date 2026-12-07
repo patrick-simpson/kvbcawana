@@ -270,9 +270,18 @@ export function createDesk({ cc, fetch: fetchFn, store, base = DESK_API, now = D
     if (login.status !== 200 || !login.body || !SESSION_RE.test(login.body.session)) {
       throw new DeskError('http', (login.body && login.body.error) || `The check-in service answered HTTP ${login.status}.`);
     }
-    saveSession(login.body.session);
+    // The session is held in memory for the history calls below, and saved to the screens' slot
+    // only once the history key is accepted: a refused sign-in leaves nothing saved.
+    const token = login.body.session;
+    session = token;
     stations = null;
-    await settleHistory(passphrase, login.body.history);
+    try {
+      await settleHistory(passphrase, login.body.history);
+    } catch (e) {
+      if (session === token) { session = ''; history = null; ring = null; stations = null; }
+      throw e;
+    }
+    if (session === token) write(SESSION_STORAGE, token);
     return { history: !!history };
   }
 
