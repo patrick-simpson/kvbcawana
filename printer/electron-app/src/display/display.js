@@ -864,6 +864,17 @@ function createDisplay(opts) {
   const CONFIG_SIDE = 360;
   let configRetry = null;
 
+  /** The Display settings window's own page (configure.html), never the remote settings view inside it. */
+  function fromConfigWindow(event) {
+    const frame = event && event.senderFrame;
+    return Boolean(config && !config.isDestroyed() && event && event.sender === config.webContents && (!frame || !frame.parent));
+  }
+
+  /** The shutdown warning card's own page. */
+  function fromShutdownCard(event) {
+    return Boolean(warning && warning.card && !warning.card.isDestroyed() && event && event.sender === warning.card.webContents);
+  }
+
   function layoutConfig() {
     if (!config || config.isDestroyed() || !configView) return;
     const [width, height] = config.getContentSize();
@@ -919,6 +930,9 @@ function createDisplay(opts) {
       clearTimeout(configRetry);
       configRetry = setTimeout(loadConfigScreen, RETRY_LOAD_MS);
     });
+    // The window's own page (configure.html) never goes anywhere else; a link is the browser's job.
+    config.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    config.webContents.on('will-navigate', (event) => event.preventDefault());
     config.on('resize', layoutConfig);
     const thisWindow = config;
     config.on('closed', () => {
@@ -1263,7 +1277,7 @@ function createDisplay(opts) {
 
   function wireIpc() {
     ipcMain.handle('cast:preview', (event) => castPreviewFor(event));
-    ipcMain.on('card:cancel', cancelShutdown);
+    ipcMain.on('card:cancel', (event) => { if (fromShutdownCard(event)) cancelShutdown(); });
     ipcMain.handle('cast:session', (event) => castSession(event));
     ipcMain.handle('cast:idle', (event) => castIdle(event));
     ipcMain.handle('cast:slides', (event) => castSlides(event));
@@ -1278,18 +1292,19 @@ function createDisplay(opts) {
       const picked = choosers.get(event.sender.id);
       if (picked) chooseDisplay(picked.display);
     });
-    ipcMain.on('chooser:cancel', () => closeChoosers());
-    ipcMain.handle('configure:get', () => configState());
-    ipcMain.handle('configure:set', (_e, patch) => {
+    ipcMain.on('chooser:cancel', (event) => { if (choosers.has(event.sender.id)) closeChoosers(); });
+    ipcMain.handle('configure:get', (event) => (fromConfigWindow(event) ? configState() : null));
+    ipcMain.handle('configure:set', (event, patch) => {
+      if (!fromConfigWindow(event)) return null;
       applyPatch(patch);
       updateTray();
       return configState();
     });
-    ipcMain.on('configure:choose-monitor', () => openChooser());
-    ipcMain.on('configure:reload-screen', () => { if (lobby && !lobby.isDestroyed()) lobby.loadURL(pageUrl()); });
-    ipcMain.on('configure:reload-settings', () => loadConfigScreen());
-    ipcMain.on('configure:open-log', () => shell.openPath(logPath));
-    ipcMain.on('configure:cancel-shutdown', cancelShutdown);
+    ipcMain.on('configure:choose-monitor', (event) => { if (fromConfigWindow(event)) openChooser(); });
+    ipcMain.on('configure:reload-screen', (event) => { if (fromConfigWindow(event) && lobby && !lobby.isDestroyed()) lobby.loadURL(pageUrl()); });
+    ipcMain.on('configure:reload-settings', (event) => { if (fromConfigWindow(event)) loadConfigScreen(); });
+    ipcMain.on('configure:open-log', (event) => { if (fromConfigWindow(event)) shell.openPath(logPath); });
+    ipcMain.on('configure:cancel-shutdown', (event) => { if (fromConfigWindow(event)) cancelShutdown(); });
   }
 
   function unwireIpc() {

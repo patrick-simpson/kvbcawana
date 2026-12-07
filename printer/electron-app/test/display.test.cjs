@@ -722,6 +722,7 @@ describe('display: Cast on and off (real createDisplay with a stand-in Electron)
   // The windows the display made and the IPC handlers it wired, for the bridge's tests.
   const windows = [];
   const handles = new Map();
+  const events = new Map();
   // Windows' message box: each call is kept, and answers the next queued button (Cancel when none).
   const boxes = [];
   const answers = [];
@@ -737,7 +738,7 @@ describe('display: Cast on and off (real createDisplay with a stand-in Electron)
       moveTop() {} loadURL() { return Promise.resolve(); } loadFile() { return Promise.resolve(); } close() {}
     }
     const powerSaveBlocker = { start: () => 1, stop() {}, isStarted: () => true };
-    return { BrowserWindow, WebContentsView: fake(), ipcMain: { handle(ch, fn) { handles.set(ch, fn); }, on() {}, removeHandler(ch) { handles.delete(ch); }, removeListener() {}, removeAllListeners() {} },
+    return { BrowserWindow, WebContentsView: fake(), ipcMain: { handle(ch, fn) { handles.set(ch, fn); }, on(ch, fn) { events.set(ch, fn); }, removeHandler(ch) { handles.delete(ch); }, removeListener() {}, removeAllListeners() {} },
       net: { fetch: () => Promise.reject(new Error('offline in tests')) }, powerMonitor: { on() {}, removeListener() {} },
       powerSaveBlocker, screen, session: fake(), shell: fake(),
       dialog: { showMessageBox: (o) => { boxes.push(o); return Promise.resolve({ response: answers.length ? answers.shift() : 1 }); } } };
@@ -945,6 +946,28 @@ describe('display: Cast on and off (real createDisplay with a stand-in Electron)
       expect(await importDeck({ sender: {}, senderFrame: top('https://cast.kvbchurch.org/desk/') }, new Uint8Array(4), 'a.pptx')).toEqual({ ok: false, reason: 'refused' });
       expect(await importDeck({ sender: {}, senderFrame: { url: 'https://cast.kvbchurch.org/desk/', parent: {} } }, new Uint8Array(4), 'a.pptx')).toEqual({ ok: false, reason: 'refused' });
       expect(asked).toEqual([]);
+    } finally { display.stop(); clock.mock.restore(); }
+  });
+
+  // PRT2-SEC-04: the settings, shutdown-card and monitor-chooser calls answer only their own windows.
+  it('configure:*, card:cancel and chooser:cancel ignore any other sender', async () => {
+    const clock = mock.method(Date, 'now', () => at('2026-11-12T17:00:00')); // Thursday: no club
+    windows.length = 0;
+    const { display } = setup({ settings: { screen: 'lobby' } });
+    try {
+      display.start();
+      const stranger = { sender: { id: 99 }, senderFrame: { url: 'https://evil.example/', parent: null } };
+      expect(await handles.get('configure:get')(stranger)).toBe(null);
+      expect(await handles.get('configure:set')(stranger, { screen: 'cast' })).toBe(null);
+      const before = windows.length;
+      events.get('configure:choose-monitor')(stranger);
+      events.get('configure:open-log')(stranger);
+      events.get('configure:cancel-shutdown')(stranger);
+      events.get('card:cancel')(stranger);
+      events.get('chooser:cancel')(stranger);
+      expect(windows.length).toBe(before);
+      const src = fs.readFileSync(path.join(__dirname, '../src/display/display.js'), 'utf8');
+      expect(src.includes("config.webContents.on('will-navigate', (event) => event.preventDefault());")).toBe(true);
     } finally { display.stop(); clock.mock.restore(); }
   });
 
