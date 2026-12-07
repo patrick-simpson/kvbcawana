@@ -759,6 +759,11 @@ function showSignedOut(note = '') {
   cancelAnimationFrame(frame);
   $('board').hidden = true;
   $('sheet').hidden = true;
+  // The Teams sheet (opts) and its ask card sit over the board too: close them
+  // with it, or they stay open over the sign-in screen after a 401.
+  $('opts').hidden = true;
+  $('opts-ask').hidden = true;
+  askingFor = null;
   $('sheet-scrim').hidden = true;
   $('signin').hidden = false;
   setText($('signin-note'), note);
