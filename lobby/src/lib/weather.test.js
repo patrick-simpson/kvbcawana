@@ -106,6 +106,13 @@ describe('the snow-alerts forecast (fetchSnowForecast)', () => {
     expect(url.searchParams.get('timezone')).toBe('auto');
   });
 
+  it('goes through timedFetch, so a black-holed request gives up', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ daily: { time: [], snowfall_sum: [] } }) });
+    vi.stubGlobal('fetch', fetchMock);
+    await fetchSnowForecast({ lat: 1, lon: 2 });
+    expect(fetchMock.mock.calls[0][1]?.signal).toBeDefined();
+  });
+
   it('returns each day’s snowfall, a blank day as none', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,

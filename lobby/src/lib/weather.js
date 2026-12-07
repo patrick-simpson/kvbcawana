@@ -183,7 +183,7 @@ export function buildSnowForecastUrl({ lat, lon }) {
 export async function fetchSnowForecast({ lat, lon }) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
   try {
-    const res = await fetch(buildSnowForecastUrl({ lat, lon }));
+    const res = await timedFetch(buildSnowForecastUrl({ lat, lon }));
     if (!res.ok) return null;
     const daily = (await res.json())?.daily;
     const time = Array.isArray(daily?.time) ? daily.time : null;
