@@ -334,6 +334,16 @@ export class Invites {
     });
   }
 
+  /** The size caps (things, files, this invite's bytes, all invites' bytes) for `bytes` more; an answer when one is hit. @param {any} inv @param {number} bytes @param {boolean} file */
+  async capsFor(inv, bytes, file) {
+    const items = inv.items || [];
+    if (items.length >= INVITE_ITEMS_MAX) return fail(`An invite holds ${INVITE_ITEMS_MAX} things at most. Remove one first.`, 413, { reason: 'full' });
+    if (file && items.filter((/** @type {any} */ x) => x.item?.file).length >= INVITE_FILES_MAX) return fail(`An invite holds ${INVITE_FILES_MAX} files at most. Remove one first.`, 413, { reason: 'full' });
+    if ((Number(inv.bytes) || 0) + bytes > INVITE_BYTES_MAX) return fail(`An invite holds ${Math.round(INVITE_BYTES_MAX / 1048576)} MB at most. Remove something first, or share your screen on the night.`, 413, { reason: 'too-big' });
+    if ((await this.allBytes()) + bytes > INVITES_BYTES_MAX) return fail('The church’s space for invites is full right now. Ask the church to make room, or bring it on the night.', 413, { reason: 'space' });
+    return null;
+  }
+
   /**
    * Room for `bytes` more in this invite (and all of them); an answer when there is none.
    * Says yes without charging when `charge` is false: the caller charges (`charge`) once
@@ -341,11 +351,8 @@ export class Invites {
    * @param {any} inv @param {number} bytes @param {boolean} file @param {boolean} [charge]
    */
   async roomFor(inv, bytes, file, charge = true) {
-    const items = inv.items || [];
-    if (items.length >= INVITE_ITEMS_MAX) return fail(`An invite holds ${INVITE_ITEMS_MAX} things at most. Remove one first.`, 413, { reason: 'full' });
-    if (file && items.filter((/** @type {any} */ x) => x.item?.file).length >= INVITE_FILES_MAX) return fail(`An invite holds ${INVITE_FILES_MAX} files at most. Remove one first.`, 413, { reason: 'full' });
-    if ((Number(inv.bytes) || 0) + bytes > INVITE_BYTES_MAX) return fail(`An invite holds ${Math.round(INVITE_BYTES_MAX / 1048576)} MB at most. Remove something first, or share your screen on the night.`, 413, { reason: 'too-big' });
-    if ((await this.allBytes()) + bytes > INVITES_BYTES_MAX) return fail('The church’s space for invites is full right now. Ask the church to make room, or bring it on the night.', 413, { reason: 'space' });
+    const full = await this.capsFor(inv, bytes, file);
+    if (full) return full;
     const t = this.now();
     const day = churchDate(t);
     const sent = inv.sent && inv.sent.day === day ? Number(inv.sent.bytes) || 0 : 0;
@@ -419,6 +426,13 @@ export class Invites {
         return fail('This invite was cancelled.', 410, { reason: 'revoked' });
       }
       if ((inv.items || []).some((/** @type {any} */ x) => x.item?.file === f.id)) return this.view(inv);
+      // Uploads started before any finished were each given room alone: the caps are checked again, now, against the invite as it is.
+      const full = await this.capsFor(inv, f.bytes, true);
+      if (full) {
+        const meta = await this.storage.get(`castinvmeta:${f.id}`);
+        if (meta) await this.files.deleteFile(meta);
+        return full;
+      }
       const eid = newId('b', 12);
       const title = oneLine(String(f.name || '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_-]+/g, ' '), 60) || (kindOfType(f.type) === 'clip' ? 'A video' : kindOfType(f.type) === 'pdf' ? 'Slides' : 'A picture');
       const entry = sanitizeLineupEntry({ id: eid, item: { id: eid, kind: kindOfType(f.type), file: f.id, type: f.type, title } });

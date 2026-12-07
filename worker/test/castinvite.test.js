@@ -265,6 +265,30 @@ describe('Cast invites: a refused conversion costs no quota (WRK2-BUG-03)', () =
   });
 });
 
+describe('Cast invites: caps hold at the finish (CAST-SEC-01)', () => {
+  it('uploads all started before any finished cannot go past the file cap; the extra is refused and its file deleted', async () => {
+    const s = await setup();
+    const made = await s.make();
+    const starts = [];
+    for (let i = 0; i < INVITE_FILES_MAX + 1; i += 1) {
+      const st = await s.call('POST', '/v1/cast/invite/files', { type: 'image/png', bytes: PNG.length, name: `p${i}.png` }, s.as(made.token));
+      expect(st.status).toBe(200);
+      starts.push(st.body);
+    }
+    const ends = [];
+    for (const st of starts) {
+      for (let n = 0; n < st.parts; n += 1) await s.call('PUT', `/v1/cast/invite/files/${st.id}/${n}`, PNG.subarray(n * st.partBytes, (n + 1) * st.partBytes), s.as(made.token));
+      ends.push(await s.call('POST', `/v1/cast/invite/files/${st.id}/done`, {}, s.as(made.token)));
+    }
+    expect(ends.slice(0, INVITE_FILES_MAX).map((r) => r.status)).toEqual(Array(INVITE_FILES_MAX).fill(200));
+    const last = ends[INVITE_FILES_MAX];
+    expect([last.status, last.body.reason]).toEqual([413, 'full']);
+    const inv = [...(await s.store.list({ prefix: 'castinv:' })).values()][0];
+    expect(inv.items).toHaveLength(INVITE_FILES_MAX);
+    expect((await s.store.list({ prefix: 'castinvmeta:' })).size).toBe(INVITE_FILES_MAX);
+  });
+});
+
 describe('Cast invites: on the night', () => {
   it('the room opening, closing and resetting keep the invite\'s things; the TV reads them; the desk says Ready', async () => {
     const s = await setup();
