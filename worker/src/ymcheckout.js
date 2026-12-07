@@ -203,7 +203,7 @@ export class YmCheckout {
 
   /** Is the Checkout page wanted at `now` at all: club hours (hand check-outs, any YM_CHECKOUT), or the sweep due? */
   pageWanted() {
-    return this.reading && (inClubHours(this.now()) || this.due());
+    return this.reading && ((inClubHours(this.now()) && !this.watcher.noClubToday()) || this.due());
   }
 
   /** Is a Checkout page read due (wanted, YM_PAGE_MS since the last)? */
@@ -230,7 +230,7 @@ export class YmCheckout {
 
   /** Due now, and on? */
   due() {
-    return this.enabled && ymDue(this.now());
+    return this.enabled && ymDue(this.now()) && !this.watcher.noClubToday();
   }
 
   /**

@@ -56,6 +56,19 @@ describe('when and who', () => {
 });
 
 describe('the sweep', () => {
+  it('a cancelled Wednesday sweeps nothing and never reads the Checkout page (the day is not a club night)', async () => {
+    const events = [];
+    for (let i = 0; i < 30; i++) events.push({ date: new Date(Date.UTC(2026, 8, 2 + 7 * i, 12)).toISOString().slice(0, 10), kind: 'club', title: 'Awana Clubs', ...(i === 6 ? { isCancelled: true } : {}) });
+    const calendar = { version: 2, generatedAt: '2026-10-01T10:00:00Z', checkedAt: '2026-10-01T10:00:00Z', sourceUrl: 'https://example.org/calendar', events };
+    expect(calendar.events[6].date).toBe('2026-10-14');
+    const t = await rig({ env: ON, kids: TREK, start: AT('19:15') });
+    await t.storage.put('calendar', calendar);
+    await drive(t, 3 * 60 * 1000);
+    expect(posted(t)).toEqual([]);
+    expect(pageReads(t)).toEqual([]);
+    expect((await t.call('GET', '/v1/cloud/status')).body.ymCheckout).toMatchObject({ due: false });
+  });
+
   it('posts nothing at 7:14, nor while YM_CHECKOUT is off (the page itself is read all club night for hand check-outs)', async () => {
     const early = await rig({ env: ON, kids: TREK, start: AT('19:13:30') });
     await drive(early, 30 * 1000);

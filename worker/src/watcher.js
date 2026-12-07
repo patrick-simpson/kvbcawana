@@ -285,6 +285,8 @@ export class Watcher {
     this.publisher = null;
     /** The youth check-out (ymcheckout.js): set by SyncCore; the watcher hands it each applied report and a turn of its alarm. @type {import('./ymcheckout.js').YmCheckout|null} */
     this.ym = null;
+    /** The date the last club-day look-up found not to be a real club day (null: it was one, or never asked). @type {string|null} */
+    this.noClubOn = null;
     /** The store night top-up (topup.js), set by SyncCore. @type {import('./topup.js').TopUp|null} */
     this.topup = null;
     /** The desk (desk.js): set by SyncCore; the watcher warms its check-in page and catches its families up. @type {import('./desk.js').Desk|null} */
@@ -357,6 +359,23 @@ export class Watcher {
     const pub = this.publisher;
     if (pub && typeof pub.rehearsing === 'function' && pub.rehearsing()) return { ...day, club: true, rehearsal: true };
     return day;
+  }
+
+  /**
+   * Looks up today's club-day rule and keeps the answer for the sync predicates
+   * (`noClubToday`): the alarm asks once a tick. A rehearsal is not a club night
+   * for the jobs that use it (the youth check-out, the books and meeting reads).
+   */
+  async refreshClubDay() {
+    try {
+      const day = await this.clubToday();
+      this.noClubOn = day.club && !day.rehearsal ? null : day.today;
+    } catch { this.noClubOn = null; }
+  }
+
+  /** Did the last `refreshClubDay` find today NOT a real club day? Unknown or an old answer: false (the Wednesday rule stands). */
+  noClubToday() {
+    return this.noClubOn !== null && this.noClubOn === localTime(this.now()).date;
   }
 
   async loadStatus() {
@@ -459,6 +478,7 @@ export class Watcher {
    */
   async tick() {
     if (this.mode === 'off' || !this.creds()) return { next: null };
+    await this.refreshClubDay();
     const w = watchWindow(this.now());
     let next;
     if (!w.open) {

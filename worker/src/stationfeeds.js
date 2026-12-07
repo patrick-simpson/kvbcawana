@@ -263,11 +263,16 @@ export class StationFeeds {
     return localTime(doc.readAt).date !== localTime(now).date;
   }
 
+  /** Inside a club night's hours, and the day is not known to be cancelled (a no-club or rehearsal day reads nothing). */
+  clubHours() {
+    return inClubHours(this.now()) && !this.watcher.noClubToday();
+  }
+
   /** The completed books want a read (a pass under way, or one due). @param {boolean} urgent only when overdue */
   booksDue(urgent = false) {
     if (!this.on || !this.modern() || (this.pending && this.pending.kind === 'books')) return false;
     const now = this.now();
-    if (!inClubHours(now)) return false;
+    if (!this.clubHours()) return false;
     if (this.pass && this.pass.night === localTime(now).date) return true;
     const age = now - this.st.books.at;
     return age >= (urgent ? 2 * BOOKS_MS : BOOKS_MS) || (!urgent && this.wanted.books);
@@ -277,7 +282,7 @@ export class StationFeeds {
   meetingDue(urgent = false) {
     if (!this.on) return false;
     const now = this.now();
-    if (!inClubHours(now)) return false;
+    if (!this.clubHours()) return false;
     return now - this.st.meeting.at >= (urgent ? 2 * MEETING_MS : MEETING_MS);
   }
 
@@ -315,7 +320,7 @@ export class StationFeeds {
       if (r.errorAt && now - r.errorAt < ROSTER_RETRY_MS) waits.push(r.errorAt + ROSTER_RETRY_MS - now);
       else if (watchWindow(now).open && this.rosterDoc.data.readAt) waits.push(this.rosterDoc.data.readAt + ROSTER_FRESH_MS - now);
     }
-    if (inClubHours(now)) {
+    if (this.clubHours()) {
       waits.push(this.st.meeting.at + MEETING_MS - now);
       if (this.modern()) waits.push(this.st.books.at + BOOKS_MS - now);
     }
@@ -641,7 +646,7 @@ export class StationFeeds {
     if (!me || !versionAtLeast(me.version, FEEDS_FROM_VERSION)) return fail('Not found.', 404, { reason: 'old-app', from: FEEDS_FROM_VERSION });
     const mine = !!(doc.bundle && doc.bundle.to.some((/** @type {any} */ w) => w && w.kid === me.kid));
     const sealing = !!(this.pending && this.pending.kind === kind);
-    if (!sealing && (kind === 'roster' ? this.rosterDue() || !mine : !mine && inClubHours(this.now()))) await this.want(kind);
+    if (!sealing && (kind === 'roster' ? this.rosterDue() || !mine : !mine && this.clubHours())) await this.want(kind);
     if (!mine) return fail(doc.bundle ? 'Not sealed to this station yet: it is being read again.' : 'Nothing read yet.', 404, { reason: doc.bundle ? 'resealing' : 'none' });
     return json({ bundle: doc.bundle, night: doc.night, readAt: new Date(doc.readAt).toISOString(), rows: doc.rows });
   }
