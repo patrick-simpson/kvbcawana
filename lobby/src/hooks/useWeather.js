@@ -43,5 +43,5 @@ export function useWeather({ weatherLat, weatherLon, weatherUnits }, enabled) {
     };
   }, [enabled, weatherLat, weatherLon, weatherUnits]);
 
-  return weather;
+  return enabled ? weather : null;
 }

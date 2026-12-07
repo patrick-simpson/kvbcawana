@@ -23,4 +23,13 @@ describe('useWeather', () => {
     await tick(STALE_MS);
     expect(result.current).toBeNull();
   });
+
+  it('shows nothing once it is switched off, even with a fresh reading', async () => {
+    fetchCurrentWeather.mockResolvedValue({ temp: 60 });
+    const { result, rerender } = renderHook(({ on }) => useWeather(cfg, on), { initialProps: { on: true } });
+    await tick(0);
+    expect(result.current).toEqual({ temp: 60 });
+    rerender({ on: false });
+    expect(result.current).toBeNull();
+  });
 });
