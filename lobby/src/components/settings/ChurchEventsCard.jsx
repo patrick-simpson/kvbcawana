@@ -29,6 +29,9 @@ export const LOOK_CHOICES = [
 // Remove is saved straight away (no separate Save for the list). Past events
 // leave the TV by themselves the day after, and the list two weeks later.
 
+/** Sent on the window after the list is saved, so the other cards that show it (Calendar slides) re-read it. */
+export const CHURCH_EVENTS_CHANGE_EVENT = 'awana-church-events-change';
+
 const BLANK = { id: '', date: '', time: '', title: '', where: '', blurb: '' };
 
 /** Typing may run past a field's limit (the count turns red and Save waits), up to this. */
@@ -158,7 +161,11 @@ export default function ChurchEventsCard() {
     setBusy(true);
     const a = choice ? await putChurchEventsChoice(choice, data.rev) : await putChurchEvents(events || [], data.rev);
     setBusy(false);
-    if (a.ok) { setData(a.body); setProblem(''); setNote(done); return true; }
+    if (a.ok) {
+      setData(a.body); setProblem(''); setNote(done);
+      window.dispatchEvent(new Event(CHURCH_EVENTS_CHANGE_EVENT));
+      return true;
+    }
     if (a.status === 409 && a.body && Array.isArray(a.body.events)) {
       setData(a.body);
       setNote('');

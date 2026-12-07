@@ -3,6 +3,7 @@ import { PREVIEW_PROMOS, SEASON_PROMOS } from '../../../lib/promos.js';
 import { inSnowSeason } from '../../../lib/snowAlerts.js';
 import { CHURCH_EVENTS_SEED, upcomingChurchEvents } from '../../../lib/churchEvents.js';
 import { getChurchEvents } from '../../../lib/workerClient.js';
+import { CHURCH_EVENTS_CHANGE_EVENT } from '../ChurchEventsCard.jsx';
 import {
   PanelCard, PptxUploadField, SettingsPageContext, Toggle, VideoUploadField, RemoteScreenContext,
 } from '../fields.jsx';
@@ -196,10 +197,18 @@ export function CalendarSlidesCard({ form, set, today }) {
   // Church events ride the same switch while any is ahead (the saved list,
   // read once here; the first events until it answers or when signed out).
   const [churchList, setChurchList] = useState(/** @type {any} */ (CHURCH_EVENTS_SEED));
+  // Re-read when the Church events card saves a change (it is a sibling, so no shared state).
   useEffect(() => {
     let gone = false;
-    getChurchEvents().then((a) => { if (!gone && a.ok && Array.isArray(a.body?.events)) setChurchList(a.body.events); });
-    return () => { gone = true; };
+    const load = () => {
+      getChurchEvents().then((a) => { if (!gone && a.ok && Array.isArray(a.body?.events)) setChurchList(a.body.events); });
+    };
+    load();
+    window.addEventListener(CHURCH_EVENTS_CHANGE_EVENT, load);
+    return () => {
+      gone = true;
+      window.removeEventListener(CHURCH_EVENTS_CHANGE_EVENT, load);
+    };
   }, []);
   const churchLive = upcomingChurchEvents(churchList, today).length > 0;
   const promoHint = [
