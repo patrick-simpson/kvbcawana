@@ -52,7 +52,7 @@ form { display: grid; gap: 10px; margin-top: 14px; }
   padding: max(10px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom));
 }
 
-.sb-toggle { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding: 5px; border-radius: 16px; background: var(--sb-shade); flex: none; }
+.sb-toggle { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 5px; border-radius: 16px; background: var(--sb-shade); flex: none; }
 .sb-club {
   height: 50px;
   border: 0;
@@ -60,6 +60,9 @@ form { display: grid; gap: 10px; margin-top: 14px; }
   background: transparent;
   font: 400 calc(1.15rem * 1.057) / 1 var(--sb-shout);
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sb-club[aria-pressed='true'] { background: #fff; color: var(--sb-field); box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.45); }
 .sb-club[data-armed='1'] { background: #FCB614; color: var(--sb-ink); font-family: var(--sb-label); font-size: 1.15rem; letter-spacing: 0.04em; }
