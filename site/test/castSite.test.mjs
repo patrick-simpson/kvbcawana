@@ -82,7 +82,7 @@ test('a built Cast site: the pages at / and /screen/, nothing of the main site',
 
 test('a built Cast site: only /api invokes a Function', { skip: !built && 'site/dist-cast is not built' }, () => {
   assert.deepEqual(JSON.parse(readFileSync(path.join(DIST, '_routes.json'), 'utf8')), { version: 1, include: ['/api', '/api/*'], exclude: [] });
-  assert.equal(readFileSync(path.join(DIST, '_redirects'), 'utf8'), '/cast / 301\n/cast/* /:splat 301\n');
+  assert.equal(readFileSync(path.join(DIST, '_redirects'), 'utf8'), '/cast https://cast.kvbchurch.org/ 301\n/cast/* https://cast.kvbchurch.org/:splat 301\n');
 });
 
 test('a built Cast site: noindex and the security headers everywhere, the TV policy on /screen/*', { skip: !built && 'site/dist-cast is not built' }, () => {

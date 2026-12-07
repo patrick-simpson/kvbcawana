@@ -538,7 +538,9 @@ writeFileSync(path.join(CAST_OUT, '_headers'), [
   '',
 ].join('\n'));
 // An old link typed onto the new host (cast.kvbchurch.org/cast/...) lands on the page it meant.
-writeFileSync(path.join(CAST_OUT, '_redirects'), ['/cast / 301', '/cast/* /:splat 301', ''].join('\n'));
+// Absolute targets (SITE-SEC-01): a relative /:splat would let /cast//evil.example become an
+// open redirect to another host. CAST_ORIGIN is this site's own origin.
+writeFileSync(path.join(CAST_OUT, '_redirects'), [`/cast ${CAST_ORIGIN}/ 301`, `/cast/* ${CAST_ORIGIN}/:splat 301`, ''].join('\n'));
 writeFileSync(path.join(CAST_OUT, '_routes.json'), `${JSON.stringify({ version: 1, include: ['/api', '/api/*'], exclude: [] }, null, 2)}\n`);
 for (const must of ['index.html', 'app.js', 'controls.js', 'plan.js', 'logic.js', 'preview.js', 'qr.js', 'present.js', 'pptxcheck.js', 'invite.js', 'shared/classroomRemote.js', 'shared/screenShare.js', 'shared/castSlides.js', 'slides/render.js', 'slides/motion.js', 'slides/slides.css', 'slides/demo.html', 'screen/index.html', 'screen/screen.js', 'screen/slide.js', 'desk/index.html', 'desk/desk.js', ...DESK_SLIDES_FILES.map((f) => `desk/slides/${f}`), 'church/church.css', 'church/kvbc-logo.png', 'church/kvbc-logo-white.png', 'church/fonts/Jost-Variable.ttf', 'bible/reference.js', 'bible/lookup.js', 'bible/autocomplete.js', 'bible/kjv/index.json', 'bible/kjv/43-john.json', 'copyright/index.html', '_headers', '_routes.json', '_redirects', 'robots.txt']) {
   if (!existsSync(path.join(CAST_OUT, must))) throw new Error(`the Cast site build is missing ${must}`);
