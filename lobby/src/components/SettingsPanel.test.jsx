@@ -624,6 +624,20 @@ describe('Account & app: tools', () => {
     expect(props.onReset).not.toHaveBeenCalled();
   });
 
+  it('Import shows the imported values in the open panel (configure mode never closes it)', async () => {
+    vi.spyOn(window, 'alert').mockImplementation(() => {});
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const props = happyProps();
+    render(<SettingsPanel {...props} />);
+    const box = () => /** @type {HTMLInputElement} */ (screen.getByRole('checkbox', { name: 'First arrival of the night' }));
+    expect(box().checked).toBe(true);
+    const file = new File(['{"firstArrivalMoment":false}'], 'settings.json', { type: 'application/json' });
+    fireEvent.change(screen.getByTestId('import-settings-file'), { target: { files: [file] } });
+    await waitFor(() => expect(props.onChange).toHaveBeenCalledWith({ firstArrivalMoment: false }));
+    // onClose is a mock here, as it is a no-op in configure mode: the panel stays open.
+    await waitFor(() => expect(box().checked).toBe(false));
+  });
+
   it('Export writes what differs from the baked defaults, changes made in the panel included', async () => {
     let captured = null;
     URL.createObjectURL = vi.fn((blob) => { captured = blob; return 'blob:x'; });

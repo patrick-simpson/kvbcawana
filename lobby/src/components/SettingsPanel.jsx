@@ -322,6 +322,13 @@ export default function SettingsPanel({
       }
       if (!window.confirm(`Import ${n} setting${n === 1 ? '' : 's'} from this file now? Matching settings on this display are replaced; anything not in the file is left as it is.`)) return;
       onChange(clean);
+      // Re-seed the form from what was just imported: in configure mode onClose
+      // does nothing, and the panel would go on showing the old values.
+      const seeded = seedForm({ ...stored, ...clean });
+      formRef.current = seeded;
+      appliedRef.current = normalize(seeded);
+      setFormState(seeded);
+      setGeneration((g) => g + 1);
       window.alert(`Imported ${n} setting${n === 1 ? '' : 's'}. Video files and uploaded decks do not travel — re-add those on this device.`);
       onClose();
     };
