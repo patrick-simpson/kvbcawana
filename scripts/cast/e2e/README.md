@@ -33,8 +33,17 @@ PATH, `worker/node_modules` installed):
 
 ```
 cd site && node build.mjs && cd ..
-C:\Users\User\cast-mockups\node_modules\.bin\electron scripts/cast/e2e/run.cjs --shots C:\Users\User\cast-mockups\v12\shots\e2e
+# CAST_MOCKUPS = the cast-mockups folder (it holds node_modules\.bin\electron and v12\shots);
+# set it to wherever yours lives. The repo root is found from the script's own place.
+set CAST_MOCKUPS=<your cast-mockups folder>
+%CAST_MOCKUPS%\node_modules\.bin\electron scripts/cast/e2e/run.cjs --shots %CAST_MOCKUPS%\v12\shots\e2e
 ```
+
+(PowerShell: `$env:CAST_MOCKUPS = '<folder>'`, then `& "$env:CAST_MOCKUPS\node_modules\.bin\electron" ...`.
+With no mock-ups folder, use any Electron 30+ and any `--shots` folder, below.)
+
+Optional: `CAST_E2E_RICH_PPTX` = the path of a richer PowerPoint to import beside `sample.pptx`;
+unset, the import step runs on `sample.pptx` alone and the log says so.
 
 Any Electron 30+ works (`npx electron@44 scripts/cast/e2e/run.cjs`). Options:
 `--shots <dir>` (default: a temp folder), `--only author,import,...` (one or more steps;

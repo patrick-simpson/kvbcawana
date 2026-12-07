@@ -23,8 +23,9 @@ function png(w, h, paint) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]);
 }
 
-const RICH = path.join(REPO, '..', '..', '.claude', 'worktrees', 'agent-aac529e73bbc7c75b', '.scratch', 'real', 'rich.pptx');
-const RICH_ALT = 'C:/Users/User/Documents/GitHub/kvbcawana/.claude/worktrees/agent-aac529e73bbc7c75b/.scratch/real/rich.pptx';
+// An optional richer PowerPoint for the import step. Set CAST_E2E_RICH_PPTX to its path; without it
+// the step uses sample.pptx alone (and says so). The repo root comes from this file's own place.
+const RICH = process.env.CAST_E2E_RICH_PPTX || '';
 
 function makeFixtures(dir, log) {
   fs.mkdirSync(dir, { recursive: true });
@@ -51,9 +52,10 @@ function makeFixtures(dir, log) {
       '-c:a', 'libmp3lame', '-q:a', '7', music]);
   }
   fs.copyFileSync(path.join(REPO, 'scripts', 'cast', 'test', 'sample.pptx'), path.join(dir, 'sample.pptx'));
-  const rich = [RICH, RICH_ALT].find((f) => fs.existsSync(f));
+  if (RICH && !fs.existsSync(RICH)) log(`CAST_E2E_RICH_PPTX points at ${RICH}, which does not exist; running without rich.pptx.`);
+  const rich = RICH && fs.existsSync(RICH) ? RICH : '';
   if (rich) fs.copyFileSync(rich, path.join(dir, 'rich.pptx'));
-  log('fixtures in', dir, rich ? '(rich.pptx too)' : '(no rich.pptx)');
+  log('fixtures in', dir, rich ? '(rich.pptx too)' : '(no rich.pptx: set CAST_E2E_RICH_PPTX to add one)');
 }
 
 /* ── The run ── */
