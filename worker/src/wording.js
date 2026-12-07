@@ -310,10 +310,22 @@ export class NameScreen {
   async mentions(text) {
     if (!this.set) return false;
     const words = String(text || '').match(/[\p{L}][\p{L}'’-]*/gu) || [];
+    // "Liam's", "Liam’s" and "Liam-John" are the child's name too: look at the word with its
+    // possessive off and at each hyphen part. A first name must still be capitalised (the
+    // screen's deliberate rule: a lowercase "grace" or "hope" is a word, not a child).
+    const bases = words.map((w) => w.replace(/['’]s?$/i, '').replace(/^['’-]+|[-'’]+$/g, ''));
     for (let i = 0; i < words.length; i += 1) {
-      const w = words[i];
-      if (/^\p{Lu}/u.test(w) && this.set.first.has(await fingerprint(this.set.salt, w))) return true;
-      if (i + 1 < words.length && this.set.full.has(await fingerprint(this.set.salt, `${w} ${words[i + 1]}`))) return true;
+      const forms = new Set([words[i], bases[i], ...bases[i].split('-')]);
+      for (const f of forms) {
+        if (f && /^\p{Lu}/u.test(f) && this.set.first.has(await fingerprint(this.set.salt, f))) return true;
+      }
+      if (i + 1 < words.length) {
+        for (const w of new Set([words[i], bases[i]])) {
+          for (const n of new Set([words[i + 1], bases[i + 1]])) {
+            if (this.set.full.has(await fingerprint(this.set.salt, `${w} ${n}`))) return true;
+          }
+        }
+      }
     }
     return false;
   }

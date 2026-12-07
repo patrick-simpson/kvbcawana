@@ -2460,7 +2460,7 @@ estimate BEFORE it runs; past it, 429 `daily-limit`.
 PRIVACY: nothing from the roster is ever sent; the texts are what a leader typed. The email and newsletter
 routes (subjects, both proofreads) are SCREENED first (`NameScreen`): each roster read leaves only salted
 SHA-256 fingerprints of the active children's first and full names, sealed under the state key
-(`wording:names`); a capitalised word or a pair of words matching one is never sent: 422 `names-a-child`
+(`wording:names`); a capitalised word (also as a possessive, "Liam's", or either part of a hyphenated "Liam-John") or a pair of words matching one is never sent: 422 `names-a-child`
 ("take the name out, or use initials"); before any roster read 409 `names-unknown`. Common words that are
 also names ("Grace") refuse too: it fails toward the child. Other errors: 400 `bad-field` / `no-text` /
 `too-long` / `bad-image`, 503 `not-configured`, 502 `ai-failed`.

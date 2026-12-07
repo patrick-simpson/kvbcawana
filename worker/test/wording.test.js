@@ -73,6 +73,13 @@ describe('the children\'s-name screen', () => {
     expect(await s.mentions('Well done, liam stone!')).toBe(true);
     expect(await s.mentions('By God’s grace we meet again.')).toBe(false);
     expect(await s.mentions('Grace before the meal.')).toBe(true);
+    // WRK2-SEC-01: a possessive or a hyphenated name is still the child's name.
+    expect(await s.mentions("Liam's bag is here.")).toBe(true);
+    expect(await s.mentions('Liam’s bag is here.')).toBe(true);
+    expect(await s.mentions('Thanks, Liam-John!')).toBe(true);
+    expect(await s.mentions('Stone-Liam')).toBe(true);
+    expect(await s.mentions('Liam Stone’s turn')).toBe(true);
+    expect(await s.mentions('God’s grace; a well-known song')).toBe(false);
     expect(await s.mentions('Oldie came back.')).toBe(false);
     const again = new NameScreen({ storage, secret: () => 'pw' });
     expect(await again.ready()).toBe(true);
