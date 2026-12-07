@@ -239,7 +239,9 @@ export class Scoreboard {
     if (!b) return this.refuse(d, 'no-bracket', 'No bracket is running.');
     if (!this.firstTime(body)) return this.answer(d);
     const r = bracketAdvance(b, match, team, this.now());
-    if (!r.ok) return this.refuse(d, r.reason, r.reason === 'decided' ? 'That match already has a winner.' : 'That match is not ready.');
+    // Only the refusal variant carries `reason`; checking for it narrows the union for tsc
+    // (the same test as `!r.ok`, which tsc does not narrow here).
+    if ('reason' in r) return this.refuse(d, r.reason, r.reason === 'decided' ? 'That match already has a winner.' : 'That match is not ready.');
     if (!r.changed) return this.answer(d);
     d.brackets[club] = r.bracket;
     return this.commit(d);
