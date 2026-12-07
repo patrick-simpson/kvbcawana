@@ -725,6 +725,26 @@ describe('club email: a message', () => {
     expect((await s.call('GET', '/v1/mail/log')).body.sends).toHaveLength(1);
   });
 
+  it('a later message with nobody left to send to is not posted (WRK2-BUG-06)', async () => {
+    const s = await setup();
+    const many = MAIL_RECIPIENTS_MAX + 10;
+    const parents = (n) => ({ ok: true, roster: { header: ROSTER.header, rows: Array.from({ length: n }, (_, i) => [String(i), 'Kid', `N${i}`, 'Sparks', '', `p${String(i).padStart(4, '0')}@example.com`, '']) } });
+    s.setRoster(parents(many));
+    const d = await s.director();
+    const id = (await s.call('POST', '/v1/mail/drafts', { club: 'sparks', subject: 'Shrinking', blocks: WORDS, files: [] }, d.auth)).body.id;
+    await s.call('POST', `/v1/mail/drafts/${id}/send`, {}, d.auth);
+    // The first message goes out in full, then the roster shrinks before the second is drafted.
+    for (let i = 0; i < 200 && s.graph().filter((c) => c.path === '/messages/MSG1/send').length === 0; i += 1) {
+      await s.call('POST', `/v1/mail/drafts/${id}/step`, {}, d.auth);
+    }
+    expect(s.graph().filter((c) => c.path === '/messages')).toHaveLength(1);
+    s.setRoster(parents(5));
+    s.tick(6 * 60 * 1000);   // the parents are kept at most 5 minutes, so the shorter list is read again
+    expect((await run(s, id, d.auth)).body).toMatchObject({ done: true, percent: 100, recipients: MAIL_RECIPIENTS_MAX });
+    expect(s.graph().filter((c) => c.path === '/messages')).toHaveLength(1);   // no second copy to the sender with an empty BCC
+    expect((await s.call('GET', '/v1/mail/log', undefined, d.auth)).body.sends).toHaveLength(1);
+  });
+
   it('a sent message can be started from again, by its sender or the office', async () => {
     const s = await setup();
     const d = await s.director();

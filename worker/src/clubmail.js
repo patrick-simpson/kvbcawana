@@ -843,6 +843,12 @@ export class ClubMail {
         // More than one message takes: this message's share of the list (the list in order).
         run.batches = Math.max(run.batches || 1, (run.batch || 0) + 1, Math.ceil(all.length / MAIL_RECIPIENTS_MAX));
         bcc = all.slice((run.batch || 0) * MAIL_RECIPIENTS_MAX, ((run.batch || 0) + 1) * MAIL_RECIPIENTS_MAX);
+        // The roster shrank between messages, so a later one has nobody left (WRK2-BUG-06): nothing
+        // more to send. The send is finished here; no message is posted with an empty BCC.
+        if (!bcc.length && (run.batch || 0) > 0) {
+          run.count = run.done || 0;
+          return this.finishSend(who, draft, run, save);
+        }
       }
       const m = renderMail({ blocks: draft.blocks, files: draft.files, club: draft.club, label: this.clubLabel(who, draft.club), sender: who.name, replyTo: who.replyTo, test: run.test, style: this.lookStyle(draft.look, draft.club) });
       const person = { emailAddress: { address: who.replyTo, name: who.name } };
@@ -929,6 +935,12 @@ export class ClubMail {
       await save();
       return json(out);
     }
+    return this.finishSend(who, draft, run, save);
+  }
+
+  /** The send is complete: the draft is marked sent, logged, and its file parts deleted. */
+  async finishSend(who, draft, run, save) {
+    run.stage = 'sent';
     draft.sent = this.now();
     await save();
     await this.recordSend(who, draft, draft.sent, run.count);
