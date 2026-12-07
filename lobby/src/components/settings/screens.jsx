@@ -636,6 +636,8 @@ export function useRemoteScreen(screen) {
     chain.current = chain.current.then(async () => {
       const res = await saveScreenSettings(screen.id, kind, snapshot);
       setNote(res.ok ? null : { warn: true, text: `Not saved: ${res.message}` });
+      // What the Worker now holds is what the panel's readings must show.
+      if (res.ok) setLoaded((l) => (l ? { ...l, settings: snapshot } : l));
     });
   }, [screen.id, screen.kind]);
 
