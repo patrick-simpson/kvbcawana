@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bootKiosk, tick, pinClock, DESKTOP, KIOSK_PC } from './kiosk-dom.mjs';
-import { JOURNEY_REMOTE_ACTIONS, sanitizeJourneyNow } from '../../shared/journeyRemote.js';
+import { JOURNEY_REMOTE_ACTIONS, JOURNEY_SCRIPTURE_VERSIONS, JOURNEY_SCRIPTURE_REF_RE, sanitizeJourneyNow } from '../../shared/journeyRemote.js';
 import * as sp from '../../shared/sync-protocol.js';
 import * as cc from '../../shared/cloud-crypto.js';
 
@@ -65,6 +65,13 @@ test('the kiosk takes exactly the phone\'s actions, in both of its files', () =>
   const fromSync = JSON.parse(/var PHONE_ACTIONS = (\[[^\]]*\]);/.exec(SYNC_JS)[1].replace(/'/g, '"'));
   assert.deepEqual(fromPart, [...JOURNEY_REMOTE_ACTIONS]);
   assert.deepEqual(fromSync, [...JOURNEY_REMOTE_ACTIONS]);
+});
+
+test('the doorbell checks a scripture press by the phone\'s own rules (sync.js keeps a copy of them)', () => {
+  const versions = JSON.parse(/var SCRIPTURE_VERSIONS = (\[[^\]]*\]);/.exec(SYNC_JS)[1].replace(/'/g, '"'));
+  assert.deepEqual(versions, [...JOURNEY_SCRIPTURE_VERSIONS]);
+  const re = /var SCRIPTURE_REF_RE = (\/.*\/[a-z]*);/.exec(SYNC_JS)[1];
+  assert.equal(re, String(JOURNEY_SCRIPTURE_REF_RE));
 });
 
 test('Next and Back step the slides through the page\'s own functions, and the report follows', async () => {
@@ -664,6 +671,33 @@ test('the doorbell\'s press is ignored unless well formed; the ring still collec
     bellFor(s, { action: 'remote', press: { id: 'junk', action: 'nope' } });
     for (let i = 0; i < 60 && slide() === start; i += 1) await sleep(10);
     assert.notEqual(slide(), start);
+  } finally {
+    await s.k.close();
+  }
+});
+
+// KIO-BUG-01 (audit 2026-12-06): cleanBellPress dropped a scripture press's data, so the
+// kiosk answered scripture-missing and the id, already seen, was never run again.
+test('a scripture press carried by the doorbell keeps its reference and version, and the verses go up', async () => {
+  const asked = [];
+  const s = await bootSynced({ watch: true });
+  s.k.window.journeyScriptureLookup = { look: async (ref, version) => { asked.push([ref, version]); return { ok: true, ref, version, pages: ['[16] For God so loved the world.'] }; } };
+  try {
+    for (let i = 0; i < 40 && !s.nows().length; i += 1) await sleep(10);
+    // The lobby's hostDoorbell hands it on as the Worker's rules cleaned it.
+    bellFor(s, { action: 'remote', press: { id: 'sc1', action: 'scripture', data: { ref: 'John 3:16', version: 'ESV' } } });
+    for (let i = 0; i < 40 && !asked.length; i += 1) await sleep(10);
+    assert.deepEqual(asked, [['John 3:16', 'ESV']], 'looked up with the press\'s own reference');
+    await ticks(10);
+    assert.equal(s.now().last.id, 'sc1');
+    assert.equal(s.now().last.ok, true);
+    assert.deepEqual(s.now().scripture, { label: 'John 3:16 (ESV)', n: 1, of: 1 });
+    // Malformed scripture data is not run from the doorbell (the collect path still has the press).
+    for (const data of [undefined, { ref: 'John 3:16' }, { ref: 'John 3:16', version: 'NIV' }, { ref: '<b>John</b>', version: 'KJV' }, { ref: 'John '.repeat(20), version: 'KJV' }, { ref: 7, version: 'KJV' }]) {
+      bellFor(s, { action: 'remote', press: { id: 'bad', action: 'scripture', data } });
+      await ticks();
+      assert.equal(asked.length, 1, `not run: ${JSON.stringify(data)}`);
+    }
   } finally {
     await s.k.close();
   }

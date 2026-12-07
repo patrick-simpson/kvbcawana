@@ -123,6 +123,11 @@
   var PHONE_SEEN_MAX = 64;
   var PRESS_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
   var PICK_CHOICES = ['student', 'leader', 'slides', 'handout', 'student-prep', 'leader-prep'];
+  // A scripture press's version and reference: exactly shared/journeyRemote.js
+  // JOURNEY_SCRIPTURE_VERSIONS and JOURNEY_SCRIPTURE_REF_RE (test/phone-remote.test.mjs
+  // reads these lines and fails if they differ).
+  var SCRIPTURE_VERSIONS = ['KJV', 'ESV'];
+  var SCRIPTURE_REF_RE = /^[1-3A-Za-z][A-Za-z0-9 :;,.-]{1,59}$/;
   var STATUS_ERROR_MAX = 120;
   var CONFIGURE = (function () {
     try { return new URLSearchParams(window.location.search).get('configure') === '1'; } catch (e) { return false; }
@@ -456,8 +461,10 @@
      here before anything runs, because it came through postMessage. Only a
      url-safe id, an allowlisted action and the few small data fields the
      actions take (a seek's `by`, a volume `step` of +1/-1, a pick's week,
-     choice and force); anything else is dropped, and a press that is not
-     well formed is not run (the collect path still has it). null = no. */
+     choice and force, a scripture's ref and version, checked as
+     shared/journeyRemote.js sanitizeJourneyRemote checks them); anything else
+     is dropped, and a press that is not well formed is not run (the collect
+     path still has it). null = no. */
   function cleanBellPress(p) {
     if (!p || typeof p !== 'object' || typeof p.id !== 'string' || !PRESS_ID_RE.test(p.id)) return null;
     if (PHONE_ACTIONS.indexOf(p.action) === -1) return null;
@@ -475,6 +482,14 @@
         || typeof d.choice !== 'string' || PICK_CHOICES.indexOf(d.choice) === -1) return null;
       out.data = { week: d.week, choice: d.choice };
       if (d.force === true) out.data.force = true;
+    } else if (p.action === 'scripture') {
+      // Without its ref the kiosk answers scripture-missing and, the id now
+      // seen, the collect path would never run it (KIO-BUG-01).
+      if (!d || typeof d.ref !== 'string' || SCRIPTURE_VERSIONS.indexOf(d.version) === -1) return null;
+      // One line as the shared cleanNowText makes it; refused when too long, never cut.
+      var ref = d.ref.slice(0, 1000).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!ref || ref.length > 60 || !SCRIPTURE_REF_RE.test(ref)) return null;
+      out.data = { ref: ref, version: d.version };
     }
     return out;
   }
