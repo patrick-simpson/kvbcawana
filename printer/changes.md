@@ -1,4 +1,17 @@
-﻿## [12.5.0] - 2026-12-05
+﻿## [12.6.0] - 2026-12-07
+**An old .ppt asks before it opens.** Choosing an older PowerPoint file (.ppt) for Import in the Cast control window now asks first: it cannot be checked for pictures or parts linked to other computers the way a .pptx can. "Open anyway" carries on; Cancel (the default) stops, and the safest path is to open it in PowerPoint and save it as .pptx.
+
+**A crafted PowerPoint can no longer freeze the app.** The link check that runs before PowerPoint opens a deck now reads each file part once, with a limit on the total size and the number of parts, and reads quoted values whole (a `>` inside one no longer hides a link). A hostile deck from a phone upload could make the old check run for hours on the app's main thread.
+
+**Steadier sign-in and settings.** Starting with Windows no longer pops up the status window when the app is already running. The setup wizard keeps the printer you had chosen. The settings window only answers its own pages and cannot be navigated away. Links open in the browser only when they are real web addresses. The sign-in is never handed to the status page. The repair download gives up after a time and size limit instead of hanging.
+
+**The print server keeps its files whole.** The job journal, the secret store and the station keys are written the same safe way as the settings (a brief Windows lock is waited out instead of losing the save), orphaned temp files from a crash are swept at start-up, the settings page forgets its cached sign-in when the computer is signed out, a sealed print job can no longer ask for a reprint by itself, and odd-format logos and very long names are measured quickly.
+
+**Small fixes.** The phone check-in page no longer leaves a held check-out's Undo bar up after switching to check-in. A reconnecting lobby replays a child's SHARES, finished-book and streak badges. The About and family pages use the church fonts instead of loading them from Google.
+
+**Why:** fixes from the 2026-12-06 engineering audit, after it was checked line by line.
+
+## [12.5.0] - 2026-12-05
 **Doodles on the name tags on special nights.** On a Christmas night every name tag gets small ink doodles painted in Krita (a snowflake, a star, a candy cane, an ornament), and on Backwards Night its own (a rewind sign and arrows turning back). Christmas follows the same switch as the lobby's Christmas look (Settings, Church events, Look): Automatic means every club night in December, Plain turns the doodles off.
 
 **They only ever take empty space.** Each doodle goes in a corner of the tag only where nothing else is, checked on the tag itself; it is drawn smaller or left out when a corner is busy. A tag with allergy icons, a birthday cake, a SHARES box, the no-photo camera or a streak flame never gets a doodle along its bottom, so nothing can be mistaken for an allergy icon, and none goes near the no-photo bar. Doodles print in pure black (white on a black first-timer tag), never grey.
