@@ -389,6 +389,7 @@ function createDisplay(opts) {
     // three crashes in ten minutes the offline card takes the screen and its
     // 30 s retry carries on. A page that HANGS is given 20 s and then
     // reloaded the same way.
+    const thisWindow = lobby;
     const crashes = [];
     const reloadAfterCrash = (why, details) => {
       const t = Date.now();
@@ -396,7 +397,7 @@ function createDisplay(opts) {
       crashes.push(t);
       log(why, details, `(${crashes.length} in the last 10 minutes)`);
       if (crashes.length >= 3) { showOffline(wc); return; }
-      later(() => { if (lobby && !lobby.isDestroyed()) lobby.loadURL(pageUrl()); }, 3000 * crashes.length);
+      later(() => { if (lobby === thisWindow && !lobby.isDestroyed()) lobby.loadURL(pageUrl()); }, 3000 * crashes.length);
     };
     wc.on('render-process-gone', (_e, details) => reloadAfterCrash('page crashed', details));
     let hungTimer = null;
@@ -404,7 +405,7 @@ function createDisplay(opts) {
       clearTimeout(hungTimer);
       hungTimer = setTimeout(() => {
         hungTimer = null;
-        if (lobby && !lobby.isDestroyed()) reloadAfterCrash('page hung for 20 s', {});
+        if (lobby === thisWindow && !lobby.isDestroyed()) reloadAfterCrash('page hung for 20 s', {});
       }, 20_000);
     });
     wc.on('responsive', () => { clearTimeout(hungTimer); hungTimer = null; });
@@ -428,11 +429,14 @@ function createDisplay(opts) {
       saveState();
       log('closed by hand: hidden until the next club night');
     });
-    const thisWindow = lobby;
     lobby.on('closed', () => {
+      // This window's own timers go with it, even when a newer window already took its place.
+      clearTimeout(hungTimer);
+      hungTimer = null;
       // A stale 'closed' from a window already replaced (Hide, then Show at
       // once) must not drop the reference to the live one.
       if (lobby !== thisWindow) return;
+      clearTimeout(retryTimer);
       lobby = null;
       placedAs = null;
       penWatch.stop();

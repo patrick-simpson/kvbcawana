@@ -575,6 +575,14 @@ describe('display: downloads and navigation are locked down (10.14.0)', () => {
     expect(src.includes("url.startsWith('file:')")).toBe(false);
     expect((src.match(/if \(isSitePage\(url\)\) return;/g) || []).length).toBe(2);
   });
+  it('a closed window clears its own hung and retry timers, and a hung reload only touches its own window', () => {
+    expect(src.includes('if (lobby === thisWindow && !lobby.isDestroyed()) reloadAfterCrash(')).toBe(true);
+    const closed = src.slice(src.indexOf("lobby.on('closed', () => {"));
+    const body = closed.slice(0, closed.indexOf('lobby.once('));
+    expect(body.includes('clearTimeout(hungTimer);')).toBe(true);
+    expect(body.indexOf('clearTimeout(hungTimer);') < body.indexOf('if (lobby !== thisWindow) return;')).toBe(true);
+    expect(body.indexOf('clearTimeout(retryTimer);') > body.indexOf('if (lobby !== thisWindow) return;')).toBe(true);
+  });
   it('a download is cancelled unless the Display settings window made it in the browser (.json or .csv)', () => {
     expect(src.includes("lobbySession.on('will-download', (_e, item, wc) => {")).toBe(true);
     expect(src.includes('if (!downloadAllowed(item, wc)) {')).toBe(true);
