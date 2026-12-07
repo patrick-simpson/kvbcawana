@@ -23,7 +23,10 @@ const PORT = Number(process.env.AWANA_TEST_PORT || require('./free-port.cjs')())
   const SRC = require('./server-source.cjs')();
   console.log('\nprint path: nothing synchronous is left');
   check('no execSync in the print server', !/\bexecSync\(/.test(SRC));
-  check('the only Atomics.wait left is the config rename retry (a rare error path)', (SRC.match(/Atomics\.wait\(/g) || []).length === 1 && /renameWithRetrySync[\s\S]{0,400}Atomics\.wait/.test(SRC));
+  // The rename retry lives in print-server/atomic-file.js (shared by config, the job journal,
+  // the secret store and the station keys), outside server.js and server/, so it is read too.
+  const WAIT_SRC = SRC + '\n' + require('fs').readFileSync(require('path').join(__dirname, '..', 'print-server', 'atomic-file.js'), 'utf8');
+  check('the only Atomics.wait left is the rename retry (a rare error path)', (WAIT_SRC.match(/Atomics\.wait\(/g) || []).length === 1 && /renameWithRetrySync[\s\S]{0,400}Atomics\.wait/.test(WAIT_SRC));
   check('every PowerShell goes through runPowerShell, with no shell', /execFile\('powershell', \['-NoProfile', '-ExecutionPolicy', 'Bypass', \.\.\.args\]/.test(SRC) && !/powershell -NoProfile/.test(SRC.replace(/\/\/[^\n]*/g, '')));
 
   console.log('\nhealth: the printer probes run from a timer, and /health never waits on a stale cache');
