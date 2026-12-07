@@ -81,6 +81,8 @@ describe('the check-in page', () => {
     // (the button sits in the blue top bar since 2026-10-22, outside #main-screen, so the rule asks through :has)
     assert.match(src, /body:has\(#main-screen\.test-day\) \.mode-btn \{ display: none !important; \}/);
     assert.match(src, /if \(!data\.stale && !data\.restored\) setTestDay\(data\.testDay \|\| null\);/);
+    // a held check-out's Undo shows in check-out mode only; check-in mode shows the last check-in's
+    assert.match(src, /var b = MODE === 'out' \? HELD\[HELD\.length - 1\] : null, bar = \$\('undo-bar'\);/);
     // leaving the page while a household is held asks first
     assert.match(src, /Object\.keys\(WAITING\)\.length \+ HELD\.length > 0;/);
   });

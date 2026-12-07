@@ -2477,7 +2477,9 @@ function dropHeld() {
 // The newest held household's Undo, at the bottom; the strip drains for the time it has left.
 // Otherwise, in check-in, the last check-in tap's Undo (lastIn).
 function showUndo() {
-  var b = HELD[HELD.length - 1], bar = $('undo-bar');
+  // A held check-out's Undo belongs to check-out mode: back in check-in it must not linger
+  // (the held household still goes through; switching back to Check out shows its Undo again).
+  var b = MODE === 'out' ? HELD[HELD.length - 1] : null, bar = $('undo-bar');
   var q = !b && MODE === 'in' && lastIn ? lastIn : null;
   var on = b || q;
   document.body.classList.toggle('has-undo', !!on);
