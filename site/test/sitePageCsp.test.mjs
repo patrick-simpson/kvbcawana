@@ -11,12 +11,14 @@ import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { appPagePolicy } from '../lib/securityHeaders.js';
+import { createHash } from 'node:crypto';
+import { appPagePolicy, inlineScriptHashes } from '../lib/securityHeaders.js';
 
 const SITE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(SITE, 'dist');
 const built = existsSync(path.join(DIST, '_headers'));
 const headers = built ? readFileSync(path.join(DIST, '_headers'), 'utf8') : '';
+const inlineScriptHashesOf = (html) => inlineScriptHashes(html, (t) => createHash('sha256').update(t, 'utf8').digest('base64'));
 const directives = (policy) => Object.fromEntries(policy.split('; ').map((d) => { const [k, ...v] = d.split(' '); return [k, v]; }));
 
 /** The Content-Security-Policy lines of one _headers rule (the page's own rule, not `/*`). */
@@ -58,12 +60,31 @@ const PAGES = [
       }, null, { timeout: 15000 });
     },
   },
+  {
+    name: 'the check-in page', rule: '/checkin/*', url: '/checkin/', ready: '#pin', frames: false,
+    // The sign-in screen: a passphrase typed and sent runs the page's own script and the transport module it imports.
+    act: async (page) => {
+      await page.fill('#pin', 'a wrong passphrase');
+      await page.press('#pin', 'Enter');
+      await page.waitForTimeout(1500);
+    },
+  },
+  {
+    name: 'the check-in page, Trek and Journey (/checkin/ym/)', rule: '/checkin/*', url: '/checkin/ym/', ready: '#pin', frames: false,
+  },
+  {
+    name: 'the check-in page as the home page showcase twin', rule: '/checkin/*', url: '/checkin/showcase.html', ready: '#pin', frames: false,
+    // The twin plays a make-believe club night: let it draw the signed-in screens too.
+    act: async (page) => { await page.waitForTimeout(6000); },
+  },
 ];
 
 test('each page has its own script-limiting policy, with its inline scripts by fingerprint', { skip: !built && 'site/dist is not built' }, () => {
   for (const p of PAGES) {
     const found = cspsOf(p.rule);
     assert.equal(found.length, 1, `${p.name}: one policy on ${p.rule}`);
+    const html = readFileSync(path.join(DIST, p.url.endsWith('/') ? `${p.url}index.html` : p.url), 'utf8');
+    for (const h of inlineScriptHashesOf(html)) assert.ok(found[0].includes(h), `${p.name}: inline script ${h} is allowed`);
     const d = directives(found[0]);
     assert.equal(d['script-src'][0], "'self'", p.name);
     assert.ok(d['script-src'].slice(1).every((s) => /^'sha256-[A-Za-z0-9+/]{43}='$/.test(s)), `${p.name}: only fingerprints beside 'self'`);

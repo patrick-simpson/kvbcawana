@@ -381,6 +381,9 @@ const pageHashes = (dir) => [...new Set(builtPages(dir).flatMap((f) => inlineScr
 const letterFitHashes = inlineScriptHashes(letterHtml(parseLetter('Title' + String.fromCharCode(10, 10) + 'Words'), { kitUrl: '/lobby/shared/brand', svgs: Object.fromEntries(Object.keys(LETTERHEAD_SVGS).map((k) => [k, ''])) }), sha256b64);
 if (letterFitHashes.length !== 1) throw new Error('the letterhead preview must have exactly one inline script');
 const PRINT_CSP = appPagePolicy({ origin: ORIGIN, frames: true, scriptHashes: [...pageHashes(path.join(OUT, 'tools', 'print')), ...letterFitHashes] });
+// The check-in page (/checkin/*, its Trek/Journey twin /checkin/ym/ and the home page's showcase copy):
+// one inline script a page, each allowed by its fingerprint; the page's own modules load from this origin.
+const CHECKIN_CSP = appPagePolicy({ origin: ORIGIN, scriptHashes: pageHashes(path.join(OUT, 'checkin')) });
 const HANDBOOK_FORM_CSP = appPagePolicy({ origin: ORIGIN, scriptHashes: pageHashes(path.join(OUT, 'tools', 'handbook-form')) });
 writeFileSync(path.join(OUT, '_headers'), [
   '/*',
@@ -424,6 +427,7 @@ writeFileSync(path.join(OUT, '_headers'), [
   '  X-Robots-Tag: noindex, nofollow',
   '/checkin/*',
   '  Cache-Control: no-cache',
+  `  Content-Security-Policy: ${CHECKIN_CSP}`,
   '/links*',
   '  Cache-Control: no-cache',
   '  X-Robots-Tag: noindex, nofollow',
