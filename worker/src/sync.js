@@ -1092,6 +1092,14 @@ export class SyncCore {
     return this.guess(who, () => this.loginChecked(request, who));
   }
 
+  /** Is the stored auth still the one a login read before its crypto awaits? @param {any} auth */
+  async authUnchanged(auth) {
+    const cur = await this.storage.get('auth');
+    return !!cur && cur.epoch === auth.epoch
+      && (cur.v2 && cur.v2.verifier) === (auth.v2 && auth.v2.verifier)
+      && (cur.v2 && cur.v2.salt) === (auth.v2 && auth.v2.salt);
+  }
+
   /** The login, inside its guess slot. @param {Request} request @param {string} ip */
   async loginChecked(request, ip) {
     const body = await this.body(request);
@@ -1101,6 +1109,9 @@ export class SyncCore {
       const triesLeft = await this.noteFailure(ip);
       return fail('That is not the passphrase.', 401, { reason: 'wrong', triesLeft });
     };
+    // The passphrase changed while this login was being checked (crypto lets it in):
+    // what it proved is the OLD word, so it is the plain wrong-passphrase answer, uncounted.
+    const stale = () => fail('That is not the passphrase.', 401, { reason: 'wrong' });
     /** @type {Record<string, any>} */
     const extra = {};
     const wantsV2 = body.authKey !== undefined;
@@ -1112,6 +1123,8 @@ export class SyncCore {
       if (auth.v2.verifier) {
         if (!safeEqual(verifier, auth.v2.verifier)) return wrong();
         // A v2 login proves the verifier is current: the bootstrap hash goes now.
+        // (Unless a passphrase change landed during the crypto above: then it proved the old word.)
+        if (!(await this.authUnchanged(auth))) return stale();
         if (auth.hash) {
           const { salt: _salt, hash: _hash, ...rest } = auth;
           await this.storage.put('auth', rest);
@@ -1120,6 +1133,7 @@ export class SyncCore {
         // The upgrade (the bootstrap): the passphrase once, against the bootstrap hash, with its authKey.
         if (typeof body.passphrase !== 'string') return fail('Send the passphrase once with the sign-in key.', 401, { reason: 'upgrade-needed' });
         if ((await this.checkPassphrase(body.passphrase)) !== 'ok') return wrong();
+        if (!(await this.authUnchanged(auth))) return stale();
         await this.storage.put('auth', { ...auth, v2: { ...auth.v2, verifier } });
         extra.upgraded = true;
       }
@@ -1135,9 +1149,8 @@ export class SyncCore {
       const bytes = fromBase64(body.seedKey.trim());
       if (bytes && bytes.length === 32) await this.storage.put('displayKey', body.seedKey.trim());
     }
-    const now = await this.storage.get('auth');
     return json({
-      session: await this.mintSession(now.epoch),
+      session: await this.mintSession(auth.epoch),
       displayKey: await this.displayKey(),
       state: await this.state(),
       ...(wantsV2 ? { history: await this.history.keyForLogin() } : {}),

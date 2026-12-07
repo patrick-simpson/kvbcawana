@@ -221,4 +221,31 @@ describe('changing the passphrase', () => {
     expect(done.status).toBe(200);
     expect((await s.storage.get('auth')).hash).toBeUndefined();
   }, 30000);
+
+  it('a login that proved the OLD word while the change landed is refused (no new-epoch session, no new key, auth not rolled back)', async () => {
+    const s = setup();
+    const p = await s.params();
+    const authKey = await s.keyFor(PASS, p);
+    await s.call('POST', '/v1/login', { passphrase: PASS, authKey });   // the upgrade: a verifier exists now
+    const salt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)));
+    const next = { salt, iter: PBKDF2_ITER, verifier: await authVerifier((await deriveKeys(NEXT, salt, PBKDF2_ITER)).authKey) };
+    const changed = { epoch: 2, changedAt: '2026-10-14T22:00:00.000Z', v2: next };
+    // The change lands right after the login has read auth (during its crypto awaits).
+    const realGet = s.storage.get;
+    let armed = true;
+    s.storage.get = async (k) => {
+      const v = await realGet(k);
+      if (k === 'auth' && armed) {
+        armed = false;
+        await s.storage.put({ auth: changed, displayKey: 'NEWKEY' });
+      }
+      return v;
+    };
+    const res = await s.call('POST', '/v1/login', { authKey });
+    expect(res.status).toBe(401);
+    expect(res.body.reason).toBe('wrong');
+    expect(res.body.session).toBeUndefined();
+    expect(res.body.displayKey).toBeUndefined();
+    expect(await realGet('auth')).toEqual(changed);   // not rolled back
+  }, 30000);
 });
