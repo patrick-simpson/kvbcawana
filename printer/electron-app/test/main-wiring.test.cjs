@@ -74,6 +74,18 @@ describe('the repair installer download', () => {
     assert.match(body, /received !== expected/);
     assert.match(body, /fs\.unlinkSync\(dest\)/);
   });
+  it('the feed and the download have a time limit and a size cap (PRT2-SEC-05)', () => {
+    const feed = main.slice(main.indexOf('function fetchRepairFeed'), main.indexOf('function downloadAndRunRepairInstaller'));
+    assert.match(feed, /REPAIR_FEED_TIMEOUT_MS/);
+    assert.match(feed, /size > REPAIR_FEED_MAX_BYTES/);
+    assert.match(main, /const REPAIR_DOWNLOAD_MAX_BYTES = 300 \* 1024 \* 1024;/);
+    assert.match(body, /received > REPAIR_DOWNLOAD_MAX_BYTES\) \{ fail\(/);
+    assert.match(body, /expected > REPAIR_DOWNLOAD_MAX_BYTES/);
+    assert.match(body, /REPAIR_DOWNLOAD_STALL_MS/);
+    assert.match(body, /REPAIR_DOWNLOAD_TIMEOUT_MS/);
+    // a refused or timed-out download deletes the partial file and its folder
+    assert.match(body, /const fail = [\s\S]*request\.abort\(\)[\s\S]*fs\.unlinkSync\(dest\)[\s\S]*removeRepairDir/);
+  });
   it('checks the installer\'s sha512 against the feed before it is opened', () => {
     const i = main.indexOf('function downloadRepairInstaller');
     const fn = main.slice(i, main.indexOf('function probeServer', i));

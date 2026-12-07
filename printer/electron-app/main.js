@@ -798,17 +798,33 @@ function offerRepairInstall(errMessage) {
 // Before it is run, its sha512 must match the one the update feed names
 // (src/repair-installer.js). The feed is read first, so a feed that cannot be
 // read refuses before 245 MB are downloaded; a mismatch deletes the file.
+// Limits (PRT2-SEC-05): the feed is a small text file and the installer about 245 MB, so
+// a feed that stalls, or either one that runs on past its size, is stopped.
+const REPAIR_FEED_TIMEOUT_MS = 30_000;
+const REPAIR_FEED_MAX_BYTES = 1024 * 1024;
+const REPAIR_DOWNLOAD_STALL_MS = 60_000;      // no bytes at all for a minute
+const REPAIR_DOWNLOAD_TIMEOUT_MS = 20 * 60_000; // the whole download
+const REPAIR_DOWNLOAD_MAX_BYTES = 300 * 1024 * 1024;
+
 function fetchRepairFeed() {
   return new Promise((resolve, reject) => {
     const req = electronNet.request(repairInstaller.FEED_URL);
+    let done = false;
+    const end = (fn, v) => { if (done) return; done = true; clearTimeout(timer); fn(v); };
+    const timer = setTimeout(() => { try { req.abort(); } catch { /* already over */ } end(reject, new Error('the update feed took too long')); }, REPAIR_FEED_TIMEOUT_MS);
     req.on('response', (res) => {
-      if (res.statusCode !== 200) { reject(new Error('HTTP ' + res.statusCode)); return; }
+      if (res.statusCode !== 200) { end(reject, new Error('HTTP ' + res.statusCode)); return; }
       const parts = [];
-      res.on('data', (c) => parts.push(c));
-      res.on('end', () => resolve(Buffer.concat(parts).toString('utf8')));
-      res.on('error', reject);
+      let size = 0;
+      res.on('data', (c) => {
+        size += c.length;
+        if (size > REPAIR_FEED_MAX_BYTES) { try { req.abort(); } catch { /* already over */ } end(reject, new Error('the update feed is too big')); return; }
+        parts.push(c);
+      });
+      res.on('end', () => end(resolve, Buffer.concat(parts).toString('utf8')));
+      res.on('error', (e) => end(reject, e));
     });
-    req.on('error', reject);
+    req.on('error', (e) => end(reject, e));
     req.end();
   });
 }
@@ -838,9 +854,14 @@ function downloadRepairInstaller(feedText) {
   const streamHash = crypto.createHash('sha512');
   const request = electronNet.request(REPAIR_INSTALLER_URL);
   let failed = false;
+  let stallTimer = null;
+  let overallTimer = null;
   const fail = (why) => {
     if (failed) return;
     failed = true;
+    clearTimeout(stallTimer);
+    clearTimeout(overallTimer);
+    try { request.abort(); } catch { /* already over */ }
     try { file.destroy(); } catch { /* ignore */ }
     try { fs.unlinkSync(dest); } catch { /* a half file must never be run */ }
     repairInstaller.removeRepairDir(where.dir);
@@ -856,8 +877,21 @@ function downloadRepairInstaller(feedText) {
     if (response.statusCode !== 200) { fail('HTTP ' + response.statusCode); return; }
     const expected = Number([].concat(response.headers['content-length'] || [])[0]) || 0;
     let received = 0;
-    response.on('data', (chunk) => { received += chunk.length; streamHash.update(chunk); file.write(chunk); });
+    if (expected > REPAIR_DOWNLOAD_MAX_BYTES) { fail('the installer is bigger than expected'); return; }
+    const stalled = () => fail('download stalled');
+    stallTimer = setTimeout(stalled, REPAIR_DOWNLOAD_STALL_MS);
+    response.on('data', (chunk) => {
+      if (failed) return;
+      received += chunk.length;
+      if (received > REPAIR_DOWNLOAD_MAX_BYTES) { fail('the installer is bigger than expected'); return; }
+      clearTimeout(stallTimer);
+      stallTimer = setTimeout(stalled, REPAIR_DOWNLOAD_STALL_MS);
+      streamHash.update(chunk);
+      file.write(chunk);
+    });
     response.on('end', () => {
+      clearTimeout(stallTimer);
+      clearTimeout(overallTimer);
       if (failed) return;
       // A connection cut short can still end cleanly: running half an installer is worse than none.
       if (expected && received !== expected) { fail('download incomplete'); return; }
@@ -884,6 +918,7 @@ function downloadRepairInstaller(feedText) {
     response.on('error', () => fail('download interrupted'));
   });
   request.on('error', (err) => fail(err.message || 'network error'));
+  overallTimer = setTimeout(() => fail('the download took too long'), REPAIR_DOWNLOAD_TIMEOUT_MS);
   request.end();
 }
 
