@@ -29,6 +29,10 @@ describe('the remote\'s words', () => {
     assert.equal(logic.nowWords({ now: null, stage: { show: null }, screenOnline: false }).main, 'The classroom TV is not on');
     assert.equal(logic.clock(3725), '1:02:05');
   });
+  it('names a scripture button Scripture, like the editor does', () => {
+    const stage = { show: { button: { id: 'bscrip001', kind: 'scripture', title: 'John 3:16' }, page: 1 }, preview: null };
+    assert.deepEqual(logic.nowWords({ now: null, stage, screenOnline: true }), { kicker: 'On the classroom TV · Scripture', main: 'John 3:16', sub: 'Showing until you press Take it off the TV.', live: true });
+  });
   it('turns the editor rows into the shared list, and names the first problem', () => {
     const rows = {
       videos: [{ id: 'bvideo01', title: 'Song', link: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m5s' }, { id: 'bvideo02', title: '', link: '' }],

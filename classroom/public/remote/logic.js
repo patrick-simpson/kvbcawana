@@ -20,7 +20,7 @@ const VIEW_WORDS = {
   waiting: 'A shared screen is starting',
   screen: 'A shared screen',
 };
-const KIND_WORDS = { video: 'Video', clip: 'Video', image: 'Picture', pdf: 'PDF', text: 'Text', screen: 'Shared screen' };
+const KIND_WORDS = { video: 'Video', clip: 'Video', image: 'Picture', pdf: 'PDF', text: 'Text', scripture: 'Scripture', screen: 'Shared screen' };
 
 /**
  * What the "On the classroom TV" card says.
