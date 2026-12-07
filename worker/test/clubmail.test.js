@@ -930,4 +930,24 @@ describe('club email: a message', () => {
     expect((await s.call('POST', `/v1/mail/drafts/${id}/send`, {}, d.auth)).body.reason).toBe('daily-limit');
     expect((await s.call('POST', `/v1/mail/drafts/${id}/send`, { test: true }, d.auth)).status).toBe(200);
   });
+
+  it('two steps at once make ONE Graph draft (steps go one at a time per director)', async () => {
+    const s = await setup();
+    const d = await s.director();
+    const id = (await s.call('POST', '/v1/mail/drafts', { club: 'sparks', subject: 'Hello', blocks: WORDS, files: [] }, d.auth)).body.id;
+    await s.call('POST', `/v1/mail/drafts/${id}/send`, {}, d.auth);
+    // Microsoft is slow to answer the draft: the second step arrives while the first waits.
+    const realFetch = s.core.clubMail.fetchFn;
+    s.core.clubMail.fetchFn = async (url, init) => {
+      if (String(url).endsWith('/messages') && init?.method === 'POST') await new Promise((r) => setTimeout(r, 40));
+      return realFetch(url, init);
+    };
+    const first = s.call('POST', `/v1/mail/drafts/${id}/step`, {}, d.auth);
+    await new Promise((r) => setTimeout(r, 10));
+    const [a, b] = await Promise.all([first, s.call('POST', `/v1/mail/drafts/${id}/step`, {}, d.auth)]);
+    expect(a.status).toBe(200);
+    expect(b.status).toBe(200);
+    expect(s.graph().filter((c) => c.path === '/messages')).toHaveLength(1);
+    expect(s.graph().filter((c) => c.path.endsWith('/send'))).toHaveLength(1);   // the second step moved on to the send
+  });
 });

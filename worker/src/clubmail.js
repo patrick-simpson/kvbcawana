@@ -322,6 +322,8 @@ export class ClubMail {
     this.alarms = alarms || (() => undefined);
     /** @type {{ note(id: string, ok: boolean, status?: number): Promise<void> } | null} keys.js: does Microsoft still take the app's secret? */
     this.keys = keys || null;
+    /** Each owner's steps, one after another (`step`). @type {Map<string, Promise<any>>} */
+    this.stepChains = new Map();
     this.storage = storage;
     this.now = now;
     this.env = env;
@@ -835,7 +837,20 @@ export class ClubMail {
    * Stages: draft -> files -> send -> sent; `unknown` when the send had no answer.
    * @param {any} who @param {string} id @param {{ draft: any, save: () => Promise<any> }} [held]
    */
-  async step(who, id, held) {
+  step(who, id, held) {
+    // One step at a time per owner: the draft stage (Graph, before it saves) and the files stage
+    // would each run twice under two calls at once, making a second Graph draft or attachment.
+    // The draft is read inside the turn, so a later step sees what the earlier one saved.
+    const key = String(who.id);
+    const run = (this.stepChains.get(key) || Promise.resolve()).catch(() => {}).then(() => this.stepNow(who, id, held));
+    const tail = run.catch(() => {});
+    this.stepChains.set(key, tail);
+    tail.then(() => { if (this.stepChains.get(key) === tail) this.stepChains.delete(key); });
+    return run;
+  }
+
+  /** @param {any} who @param {string} id @param {{ draft: any, save: () => Promise<any> }} [held] */
+  async stepNow(who, id, held) {
     // `held`: a message waiting for its time (send later), walked by the alarm, kept under its own key.
     const draft = held ? held.draft : await this.draft(who.id, id);
     const run = draft?.run;
