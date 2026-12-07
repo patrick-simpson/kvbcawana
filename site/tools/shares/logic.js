@@ -61,6 +61,12 @@ export function resultWords(r) {
 }
 
 /** A batch key: one Give press. */
+// The sign-in page's note after the Worker refuses the owner's code. sign-in clears the code
+// field, so the caller passes the code it had typed (SITE-BUG-02), not the field.
+export function refusedNote(status, typedCode) {
+  return status === 403 && typedCode ? 'That is not the owner\'s code.' : '';
+}
+
 export function batchKey() {
   const b = new Uint8Array(12);
   crypto.getRandomValues(b);

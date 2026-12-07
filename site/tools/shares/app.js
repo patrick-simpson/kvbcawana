@@ -8,7 +8,7 @@
 // the code kept in memory only; or the owner's kept email sign-in on this
 // device (awanaMailToken.v1, made by the email page's "Stay signed in").
 
-import { batchKey, byClub, confirmWords, defaultWhy, resultWords } from './logic.js';
+import { batchKey, byClub, confirmWords, defaultWhy, refusedNote, resultWords } from './logic.js';
 
 const SYNC_INDEX = new URL('/lobby/shared/sync.json', location.href).href;
 const SESSION_RE = /^v1\.\d+\.\d+\.[A-Za-z0-9_-]{20,}$/;
@@ -80,8 +80,10 @@ async function load() {
   $('list-note').textContent = 'Reading tonight\'s check-ins…';
   const res = await request('/v1/shares/tonight');
   if (res.status === 403 || res.status === 401) {
+    // Capture the typed code before clearing it: sign-in has already emptied the field.
+    const typed = ownerCode || $('owner-code').value.trim();
     ownerSession = ''; ownerCode = '';
-    showSignIn(res.status === 403 && ($('owner-code').value || ownerCode) ? 'That is not the owner\'s code.' : '');
+    showSignIn(refusedNote(res.status, typed));
     return;
   }
   $('signin').hidden = true;

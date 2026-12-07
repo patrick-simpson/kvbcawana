@@ -2,7 +2,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { byClub, confirmWords, defaultWhy, resultWords, batchKey } from '../tools/shares/logic.js';
+import { byClub, confirmWords, defaultWhy, refusedNote, resultWords, batchKey } from '../tools/shares/logic.js';
+
+test('a refused owner code says so, even after sign-in has cleared the field', () => {
+  assert.equal(refusedNote(403, '1234'), 'That is not the owner\'s code.');
+  assert.equal(refusedNote(403, ''), '');
+  assert.equal(refusedNote(401, '1234'), '');
+});
 
 test('children by club, youngest club first, by name', () => {
   const g = byClub([
