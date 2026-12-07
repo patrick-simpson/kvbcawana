@@ -16,17 +16,38 @@ export function onRemoteStep(fn) {
 /** @type {Set<(index: number) => void>} */
 const goers = new Set();
 
-/** Listen for "go to slide N" (a mirror following the gym projector); returns the unsubscribe. @param {(index: number) => void} fn */
+/** How long a "go to slide N" nobody heard is kept for a deck that mounts a moment later. */
+export const PENDING_GO_MS = 5000;
+/** @type {{index: number, at: number} | null} */
+let pendingGo = null;
+
+/**
+ * Listen for "go to slide N" (a mirror following the gym projector); returns
+ * the unsubscribe. A go that arrived while nobody listened (the classic deck
+ * is still mounting behind AnimatePresence's 'wait') is handed to the first
+ * listener once, if it is still fresh.
+ * @param {(index: number) => void} fn
+ */
 export function onRemoteGo(fn) {
   goers.add(fn);
+  if (pendingGo) {
+    const { index, at } = pendingGo;
+    pendingGo = null;
+    if (Date.now() - at <= PENDING_GO_MS) fn(index);
+  }
   return () => { goers.delete(fn); };
 }
 
 /** Send the deck on the wall to slide `index` (past its end = hand off to games). @param {number} index @returns {boolean} heard */
 export function remoteGo(index) {
+  if (goers.size === 0) { pendingGo = { index, at: Date.now() }; return false; }
+  pendingGo = null;
   for (const fn of goers) fn(index);
-  return goers.size > 0;
+  return true;
 }
+
+/** Test hook: forget a buffered go. */
+export function resetRemoteGoForTest() { pendingGo = null; }
 
 /** Send one step to the deck on the wall. @param {1 | -1} dir @returns {boolean} heard */
 export function remoteStep(dir) {
