@@ -111,6 +111,31 @@ export function nextRetryMs(ms) {
   return Math.min(RETRY_MAX_MS, Math.max(RETRY_MIN_MS, ms * 2));
 }
 
+/**
+ * Take a sent tap out of the outbox BY IDENTITY. The outbox can change while a
+ * tap is on its way (dropBracketTaps, a sign-out), so removing "the first one"
+ * could drop a different, unsent tap. Does nothing if it is already gone.
+ * @param {any[]} outbox @param {any} tap @returns {boolean} true when it was there
+ */
+export function removeSent(outbox, tap) {
+  const at = outbox.indexOf(tap);
+  if (at < 0) return false;
+  outbox.splice(at, 1);
+  return true;
+}
+
+/**
+ * Bracket taps for a bracket that is being replaced or ended are no use any
+ * more, but the one already on its way (`inFlight`) stays: it is being sent and
+ * is removed by `removeSent` when it is answered.
+ * @param {{path?: string, club: string}[]} outbox @param {string} club @param {any} [inFlight]
+ */
+export function dropBracketTaps(outbox, club, inFlight) {
+  for (let i = outbox.length - 1; i >= 0; i--) {
+    if (outbox[i] !== inFlight && outbox[i].path && outbox[i].club === club) outbox.splice(i, 1);
+  }
+}
+
 /** The status line while taps wait. @param {number} n */
 export function waitingWords(n) {
   return n === 1 ? '1 tap waiting to send · still trying' : `${n} taps waiting to send · still trying`;

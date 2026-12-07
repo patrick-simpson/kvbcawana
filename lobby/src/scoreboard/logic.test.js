@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CLUB_FIELDS, RETRY_MAX_MS, UNDO_MS, bracketWithTaps, endBracketWords, endWords, firstClubWords, gameClockWords, liveWords, mmss, newTapId,
-  nextRetryMs, retryable, sheetButtons, shownScores, startBracketWords, stepTimer, teamName, waitingWords, winnerWords,
+  dropBracketTaps, nextRetryMs, removeSent, retryable, sheetButtons, shownScores, startBracketWords, stepTimer, teamName, waitingWords, winnerWords,
 } from './logic.js';
 import { bracketView, emptyBoard, makeBracket } from '../../../shared/scoreboard.js';
 import schedule from '../../../shared/schedule.json';
@@ -117,5 +117,35 @@ describe('the phone\'s bracket (owner 2026-12-02)', () => {
     expect(startBracketWords(true, false, 4)).toBe('Start bracket');
     expect(startBracketWords(true, true, 4)).toBe('Tap again to replace it');
     expect(UNDO_MS).toBe(4000);
+  });
+});
+
+describe('the outbox when a bracket start or end lands while a tap is on its way', () => {
+  const point = (id) => ({ id, club: 'tnt', team: 'red', delta: 1 });
+  const win = (id, club = 'tnt') => ({ id, club, path: '/v1/scoreboard/bracket/win', kind: 'win', match: 'm1', team: 'red', body: {} });
+
+  it('removes the answered tap by identity, not the first one in line', () => {
+    const a = win('a');
+    const b = point('b');
+    const c = point('c');
+    const outbox = [a, b, c];
+    // a is on its way; the bracket ends and drops it from the front...
+    dropBracketTaps(outbox, 'tnt');
+    expect(outbox).toEqual([b, c]);
+    // ...then its answer arrives: removing "the first" would drop the unsent b.
+    expect(removeSent(outbox, a)).toBe(false);
+    expect(outbox).toEqual([b, c]);
+    expect(removeSent(outbox, b)).toBe(true);
+    expect(outbox).toEqual([c]);
+  });
+
+  it('never drops the tap that is on its way, and only that club bracket taps', () => {
+    const inFlight = win('a');
+    const later = win('b');
+    const other = win('c', 'sparks');
+    const p = point('d');
+    const outbox = [inFlight, later, other, p];
+    dropBracketTaps(outbox, 'tnt', inFlight);
+    expect(outbox).toEqual([inFlight, other, p]);
   });
 });

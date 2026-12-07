@@ -40,7 +40,7 @@ import {
 import schedule from '../../../shared/schedule.json';
 import {
   CLUB_FIELDS, CONFIRM_MS, OUTBOX_MAX, RETRY_MIN_MS, UNDO_MS, bracketWithTaps, endBracketWords, endWords, firstClubWords, gameClockWords,
-  liveWords, mmss, newTapId, nextRetryMs, retryable, sheetButtons, shownScores, startBracketWords, stepTimer, teamName, waitingWords,
+  dropBracketTaps as dropTaps, liveWords, mmss, newTapId, nextRetryMs, removeSent, retryable, sheetButtons, shownScores, startBracketWords, stepTimer, teamName, waitingWords,
   winnerWords,
 } from './logic.js';
 
@@ -317,6 +317,8 @@ async function point(team, delta) {
 /** @type {{id: string, club: string, team?: string, delta?: number, path?: string, kind?: string, match?: string, body?: any}[]} */
 const outbox = [];
 let sending = false;
+/** The tap whose POST is awaited right now (removed by identity when answered). */
+let inFlight = null;
 let retryTimer = 0;
 let retryMs = RETRY_MIN_MS;
 
@@ -336,6 +338,7 @@ async function flush() {
   try {
     while (outbox.length) {
       const tap = outbox[0];
+      inFlight = tap;
       const res = await authed(tap.path || '/v1/scoreboard/point', { method: 'POST', body: tap.body || tap });
       if (res.status === 401) {
         // Signed out: these taps cannot go anywhere now.
@@ -349,7 +352,7 @@ async function flush() {
         retryMs = nextRetryMs(retryMs);
         return;
       }
-      outbox.shift();
+      removeSent(outbox, tap);
       retryMs = RETRY_MIN_MS;
       if (!tap.path) settle(tap);
       if (res.body?.board) take(res.body.board);
@@ -358,6 +361,7 @@ async function flush() {
     }
   } finally {
     sending = false;
+    inFlight = null;
     drawWaiting();
   }
 }
@@ -682,7 +686,7 @@ function bracketUndo() {
 
 /** Taps for a bracket that is being replaced or ended are no use any more. @param {string} club */
 function dropBracketTaps(club) {
-  for (let i = outbox.length - 1; i >= 0; i--) if (outbox[i].path && outbox[i].club === club) outbox.splice(i, 1);
+  dropTaps(outbox, club, inFlight);
 }
 
 async function bracketStart() {
