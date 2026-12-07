@@ -102,7 +102,13 @@ test('a built Cast site: noindex and the security headers everywhere, the TV pol
   for (const h of inlineScriptHashes(readFileSync(path.join(DIST, 'screen', 'index.html'), 'utf8'), sha)) assert.ok(d['script-src'].includes(h), h);
 });
 
-test('a built Cast site: the desk has the script-limiting policy, YouTube thumbnails, no Facebook', { skip: !built && 'site/dist-cast is not built' }, () => {
+test('a built Cast site: the fonts and the Scripture books are cached a day (their names are not hashed)', { skip: !built && 'site/dist-cast is not built' }, () => {
+  const text = readFileSync(path.join(DIST, '_headers'), 'utf8');
+  assert.deepEqual(ruleLines(text, '/church/fonts/*'), ['Cache-Control: public, max-age=86400']);
+  assert.deepEqual(ruleLines(text, '/bible/kjv/*'), ['Cache-Control: public, max-age=86400']);
+});
+
+test('a built Cast site: the desk has the script-limiting policy, YouTube thumbnails, no Facebook',{ skip: !built && 'site/dist-cast is not built' }, () => {
   const text = readFileSync(path.join(DIST, '_headers'), 'utf8');
   const csp = ruleLines(text, '/desk/*').find((l) => l.startsWith('Content-Security-Policy: ')).slice(25);
   const d = directives(csp);

@@ -538,6 +538,12 @@ writeFileSync(path.join(CAST_OUT, '_headers'), [
   '/desk/*',
   '  Cache-Control: no-cache',
   `  Content-Security-Policy: ${CAST_DESK_CSP}`,
+  // The church fonts and the King James books (CAST-PERF-01): their names never carry a
+  // content hash, so they are not cached for good. A day, then the browser asks again.
+  '/church/fonts/*',
+  '  Cache-Control: public, max-age=86400',
+  '/bible/kjv/*',
+  '  Cache-Control: public, max-age=86400',
   '',
 ].join('\n'));
 // An old link typed onto the new host (cast.kvbchurch.org/cast/...) lands on the page it meant.
