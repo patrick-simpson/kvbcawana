@@ -1,8 +1,10 @@
 // The large-file proxy (site/lib/proxyLarge.js): what a video player and the
 // kiosk's cache see of GitHub's answer. Plain node --test, no dependencies.
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { proxyLarge, upstreamFor } from '../lib/proxyLarge.js';
+import { HTTPS_HEADERS, NOINDEX_HEADERS, SITE_HEADERS } from '../lib/securityHeaders.js';
 
 const FILES = { '/journey/current-lesson-video.mp4': 'https://github.example/releases/download/journey-videos-v2/current-lesson-video.mp4' };
 const PREFIXES = { '/journey/videos/': 'https://github.example/releases/download/journey-videos-v2/' };
@@ -91,4 +93,28 @@ test('a synthetic answer has no upstream Content-Length, and an unread upstream 
   res = await proxyLarge(req('/journey/videos/week-3.mp4', {}, 'HEAD'), FILES, async () => new Response(body, { status: 200 }), PREFIXES);
   assert.equal(res.status, 200);
   assert.equal(seen.cancelled, true, 'a HEAD cancels the body it does not send');
+});
+
+test('every answer carries the site\'s /* headers: noindex, nosniff, referrer, frame and HSTS', async () => {
+  const want = [...NOINDEX_HEADERS, ...SITE_HEADERS, ...HTTPS_HEADERS].map((l) => l.trim());
+  const answers = [
+    await proxyLarge(req('/journey/videos/week-3.mp4'), FILES, upstream(200, { 'Content-Length': '5' }), PREFIXES),
+    await proxyLarge(req('/journey/videos/week-9.mp4'), FILES, upstream(404), PREFIXES),
+    await proxyLarge(req('/journey/videos/week-3.mp4', { Range: 'bytes=999-' }), FILES, upstream(416), PREFIXES),
+    await proxyLarge(req('/journey/videos/week-3.mp4', {}, 'POST'), FILES, upstream(200), PREFIXES),
+  ];
+  for (const res of answers) {
+    for (const line of want) {
+      const colon = line.indexOf(':');
+      assert.equal(res.headers.get(line.slice(0, colon)), line.slice(colon + 1).trim(), `${res.status} ${line.slice(0, colon)}`);
+    }
+    assert.equal(res.headers.get('X-Robots-Tag'), 'noindex, nofollow');
+  }
+  assert.equal(answers[0].headers.get('Content-Type'), 'video/mp4');
+  assert.equal(await answers[0].text(), 'bytes');
+});
+
+test('the noindex header the proxy sends is the one build.mjs writes into _headers', () => {
+  const build = readFileSync(new URL('../build.mjs', import.meta.url), 'utf8');
+  for (const line of NOINDEX_HEADERS) assert.ok(build.includes(`'${line}',`), `build.mjs writes ${line.trim()}`);
 });

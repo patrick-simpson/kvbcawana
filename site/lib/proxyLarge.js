@@ -9,6 +9,8 @@
 // on the site's own origin, so a page's Cache API fetch and its <video> work
 // exactly as they did when the file was a static asset.
 
+import { HTTPS_HEADERS, NOINDEX_HEADERS, SITE_HEADERS } from './securityHeaders.js';
+
 const TYPES = { mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', zip: 'application/zip', pdf: 'application/pdf' };
 // What a video player and a cache need from the upstream answer, and no more.
 const PASS_BACK = ['Content-Length', 'Content-Range', 'Accept-Ranges', 'ETag', 'Last-Modified'];
@@ -31,6 +33,14 @@ export function upstreamFor(pathname, files, prefixes = {}) {
   return null;
 }
 
+// Pages' _headers rules do not reach a Pages Function's answer, so the answers here carry
+// the `/*` rule's headers themselves (the same constants build.mjs writes into _headers).
+const SITE_RESPONSE_HEADERS = [...NOINDEX_HEADERS, ...SITE_HEADERS, ...HTTPS_HEADERS].map((line) => {
+  const text = line.trim();
+  const colon = text.indexOf(':');
+  return [text.slice(0, colon).trim(), text.slice(colon + 1).trim()];
+});
+
 /**
  * @param {Request} request
  * @param {Record<string, string>} files  site path -> upstream URL
@@ -39,6 +49,14 @@ export function upstreamFor(pathname, files, prefixes = {}) {
  * @returns {Promise<Response | null>} null when the path is none of these
  */
 export async function proxyLarge(request, files, fetchFn = fetch, prefixes = {}) {
+  const res = await answer(request, files, fetchFn, prefixes);
+  if (!res) return null;
+  const headers = new Headers(res.headers);
+  for (const [name, value] of SITE_RESPONSE_HEADERS) headers.set(name, value);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
+async function answer(request, files, fetchFn, prefixes) {
   const url = new URL(request.url);
   const target = upstreamFor(url.pathname, files, prefixes);
   if (!target) return null;

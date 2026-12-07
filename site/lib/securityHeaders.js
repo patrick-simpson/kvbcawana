@@ -10,6 +10,9 @@
 //   page. Journey (the lobby), the classroom (the lobby) and the home page's
 //   showcase twins frame only pages of this same origin; nothing else frames us.
 
+/** Every path's noindex (owner, 2026-10-16): the whole site stays out of search engines. */
+export const NOINDEX_HEADERS = Object.freeze(['  X-Robots-Tag: noindex, nofollow']);
+
 /** The `/*` rule's header lines, as _headers wants them (two spaces in). */
 export const SITE_HEADERS = Object.freeze([
   '  X-Content-Type-Options: nosniff',
