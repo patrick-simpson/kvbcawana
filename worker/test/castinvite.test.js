@@ -131,6 +131,35 @@ describe('Cast invites: made, listed and cancelled at the desk only', () => {
   });
 });
 
+describe('Cast invites: a change re-reads the invite (CAST-SEC-02)', () => {
+  // The holder check passed before the change waited its turn; the invite may be gone by then.
+  const holderOf = (s, token) => s.core.invites.holder(new Request('https://sync.test/', { headers: { 'X-Cast-Invite': token } }));
+
+  it('an invite cancelled after the holder check is refused by the change, and nothing is written', async () => {
+    const s = await setup();
+    const made = await s.make();
+    const { inv } = await holderOf(s, made.token);
+    expect((await s.call('DELETE', `/v1/cast/desk/invites/${made.invite.id}`)).status).toBe(200);
+    const file = await s.core.invites.fileStart(inv, { type: 'application/pdf', bytes: PDF.length, name: 'late.pdf' });
+    expect([file.status, (await file.json()).reason]).toEqual([401, 'revoked']);
+    const item = await s.core.invites.removeItem(inv, 'anything');
+    expect([item.status, (await item.json()).reason]).toEqual([401, 'revoked']);
+    const link = await s.core.invites.addLink(inv, { item: { kind: 'video' } });
+    expect([link.status, (await link.json()).reason]).toEqual([401, 'revoked']);
+    expect((await s.store.list({ prefix: 'castinvmeta:' })).size).toBe(0);
+  });
+
+  it('an invite that ended and was deleted after the holder check gets the ended answer, not a crash', async () => {
+    const s = await setup();
+    const made = await s.make();
+    const { inv } = await holderOf(s, made.token);
+    s.tick(60 * 24 * 60 * 60 * 1000);   // well past its date and the day of grace
+    await s.core.invites.sweep();
+    const link = await s.core.invites.addLink(inv, { item: { kind: 'video' } });
+    expect([link.status, (await link.json()).reason]).toEqual([401, 'invite']);
+  });
+});
+
 describe('Cast invites: the holder sends things ahead', () => {
   it('a file becomes one of the invite\'s things and an entry of its plan section, named after the presenter', async () => {
     const s = await setup();

@@ -363,6 +363,8 @@ export class Invites {
       if (!CLASSROOM_FILE_TYPES.includes(type) && !isClipType(type)) return this.files.startFile(body);
       if (!Number.isInteger(bytes) || bytes < 1 || bytes > fileLimits(type).max) return this.files.startFile(body);
       const fresh = await this.storage.get(PREFIX + inv.id);
+      const gone = goneAnswer(fresh);
+      if (gone) return gone;
       const full = await this.roomFor(fresh, bytes, true);
       if (full) return full;
       const res = await this.files.startFile({ type, bytes, name: body?.name });
@@ -431,6 +433,8 @@ export class Invites {
   async addLink(inv, body) {
     return this.serial(async () => {
       const fresh = await this.storage.get(PREFIX + inv.id);
+      const gone = goneAnswer(fresh);
+      if (gone) return gone;
       const eid = newId('b', 12);
       const entry = sanitizeLineupEntry({ id: eid, item: { ...(body?.item || {}), id: eid } });
       if (!entry || (entry.item.kind !== 'video' && entry.item.kind !== 'facebook')) return fail('Only a YouTube or Facebook video can be added by its link.', 400, { reason: 'item' });
@@ -446,6 +450,8 @@ export class Invites {
   async removeItem(inv, id) {
     return this.serial(async () => {
       const fresh = await this.storage.get(PREFIX + inv.id);
+      const gone = goneAnswer(fresh);
+      if (gone) return gone;
       const x = (fresh.items || []).find((/** @type {any} */ y) => y.id === id);
       if (!x) return this.view(fresh);
       await this.dropItems(fresh, [x]);
@@ -477,6 +483,17 @@ export class Invites {
 function holderRefused(reason) {
   if (reason === 'revoked') return fail('This invite was cancelled by the church. If you still plan to present, ask them for a new link.', 401, { reason: 'revoked' });
   return fail('This invite link has ended or is not complete. Ask the church for a new one.', 401, { reason: 'invite' });
+}
+
+/**
+ * The refusal for an invite re-read inside a change (CAST-SEC-02): the holder's check ran
+ * before the change waited its turn, so the invite may have been cancelled or ended since.
+ * @param {any} fresh the stored invite, or null when it is gone
+ */
+function goneAnswer(fresh) {
+  if (!fresh) return holderRefused('invite');
+  if (fresh.revokedAt) return holderRefused('revoked');
+  return null;
 }
 
 /**
