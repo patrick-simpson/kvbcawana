@@ -27,6 +27,7 @@
 // night's before balance, only when above 0.
 
 import { Doc } from './doc.js';
+import { deviceName } from './device.js';
 import { fail, json } from './http.js';
 import { rosterKey } from './twotimtwo.js';
 import { localTime, openState, sealState, watchWindow } from './watcher.js';
@@ -283,7 +284,7 @@ export function mountShares(registry, core) {
   registry.add('PUT', '/v1/store-night', 'session', async ({ body, request }) => {
     const b = await body();
     await core.shares.prepare();
-    const name = request.headers.get('X-Device-Name');
+    const name = deviceName(request.headers.get('X-Device-Name'));
     const v = await core.shares.setMode(b && b.mode, { name: name ? String(name) : null });
     if (!v) return fail('Mode must be auto, on or off.', 400, { reason: 'bad-mode' });
     return json(v);

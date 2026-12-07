@@ -10,6 +10,7 @@
 // the events are public notices. routes.md 10.26.
 
 import { Doc } from './doc.js';
+import { deviceName } from './device.js';
 import { fail, json } from './http.js';
 import { DOORBELL_EVENT, frameText } from './live.js';
 import { localTime } from './watcher.js';
@@ -58,7 +59,7 @@ export function mountChurchEvents(registry, core) {
     const layoutOk = b && typeof b.layout === 'string' && CHURCH_EVENTS_LAYOUTS.includes(b.layout);
     const lookOk = b && typeof b.look === 'string' && CHURCH_EVENTS_LOOKS.includes(b.look);
     if (!b || (!Array.isArray(b.events) && !layoutOk && !lookOk)) return fail('Send the list of events, a layout or a look.', 400, { reason: 'bad-events' });
-    const name = request.headers.get('X-Device-Name');
+    const name = deviceName(request.headers.get('X-Device-Name'));
     const v = await core.churchEvents.save(b.events, b.baseRev, { name: name ? String(name) : null }, b.layout, b.look);
     if (!v) return json({ reason: 'stale', ...(await core.churchEvents.view()) }, 409);
     core.broadcast(frameText(DOORBELL_EVENT, { what: 'church-events' }));

@@ -41,6 +41,21 @@ describe('device identity (10.1)', () => {
   });
 });
 
+describe('a change is recorded under the decoded device name (WRK2-BUG-04)', () => {
+  it('theme, store night and church events store the name the lobby sent, decoded', async () => {
+    const r = await rig();
+    const headers = { 'X-Device-Name': encodeURIComponent('Patrick’s phone') };
+    const by = { name: 'Patrick’s phone' };
+    await r.call('PUT', '/v1/theme', { mode: 'on' }, headers);
+    expect((await r.call('GET', '/v1/theme')).body.changedBy).toEqual(by);
+    await r.call('PUT', '/v1/store-night', { mode: 'on' }, headers);
+    expect((await r.call('GET', '/v1/store-night')).body.changedBy).toEqual(by);
+    const before = await r.call('GET', '/v1/church-events');
+    const saved = await r.call('PUT', '/v1/church-events', { events: before.body.events, baseRev: before.body.rev }, headers);
+    expect(saved.body.changedBy).toEqual(by);
+  });
+});
+
 describe('the ring (10.5 storage)', () => {
   it('numbers entries, keeps the last 200 in 10 buckets of 20, and nothing else', async () => {
     const storage = memoryStore();

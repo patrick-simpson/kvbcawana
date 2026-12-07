@@ -16,6 +16,7 @@
 // (its own doodles). routes.md 10.22.
 
 import { Doc } from './doc.js';
+import { deviceName } from './device.js';
 import { fail, json } from './http.js';
 import { DOORBELL_EVENT, frameText } from './live.js';
 import { localTime } from './watcher.js';
@@ -106,7 +107,7 @@ export function mountTheme(registry, core) {
   registry.add('PUT', '/v1/theme', 'session', async ({ body, request }) => {
     const b = await body();
     await core.theme.prepare();
-    const name = request.headers.get('X-Device-Name');
+    const name = deviceName(request.headers.get('X-Device-Name'));
     const v = await core.theme.setMode(b && b.mode, { name: name ? String(name) : null });
     if (!v) return fail('Mode must be auto, on or off.', 400, { reason: 'bad-mode' });
     core.broadcast(frameText(DOORBELL_EVENT, { what: 'theme', backwards: v.backwards }));
