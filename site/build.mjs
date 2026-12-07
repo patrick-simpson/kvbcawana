@@ -34,6 +34,7 @@ import { downloadRedirects } from './lib/downloads.js';
 import { REPO_FOLDERS, RELEASE_FILES, mustStream, releaseBase, releaseFiles, repoPathFor } from './lib/largeFiles.js';
 import { castRedirects, pageRedirects } from './lib/redirects.js';
 import { HTTPS_HEADERS, SITE_HEADERS, appPagePolicy, inlineScriptHashes, presenterPagePolicy, toolPagePolicy, tvPagePolicy } from './lib/securityHeaders.js';
+import { LETTERHEAD_SVGS, letterHtml, parseLetter } from '../shared/letterhead.js';
 import { buildCheckinPages, CHECKIN_MODULES } from './checkin/checkin-page.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -374,6 +375,12 @@ const CLASSROOM_CSP = tvPolicy(path.join(OUT, 'classroom'), false);
 const TOOL_CSP = toolPagePolicy({ origin: ORIGIN });
 // A page's inline scripts, allowed by their fingerprints (SITE-SEC-05).
 const pageHashes = (dir) => [...new Set(builtPages(dir).flatMap((f) => inlineScriptHashes(readFileSync(f, 'utf8'), sha256b64)))];
+// The print tool draws its preview as an unsandboxed srcdoc frame, which the page's policy
+// governs too: that letter's one fit script is the same text for every letter, so its
+// fingerprint is taken from a sample (a test loads the page and watches it run).
+const letterFitHashes = inlineScriptHashes(letterHtml(parseLetter('Title' + String.fromCharCode(10, 10) + 'Words'), { kitUrl: '/lobby/shared/brand', svgs: Object.fromEntries(Object.keys(LETTERHEAD_SVGS).map((k) => [k, ''])) }), sha256b64);
+if (letterFitHashes.length !== 1) throw new Error('the letterhead preview must have exactly one inline script');
+const PRINT_CSP = appPagePolicy({ origin: ORIGIN, frames: true, scriptHashes: [...pageHashes(path.join(OUT, 'tools', 'print')), ...letterFitHashes] });
 const HANDBOOK_FORM_CSP = appPagePolicy({ origin: ORIGIN, scriptHashes: pageHashes(path.join(OUT, 'tools', 'handbook-form')) });
 writeFileSync(path.join(OUT, '_headers'), [
   '/*',
@@ -434,6 +441,8 @@ writeFileSync(path.join(OUT, '_headers'), [
   `  Content-Security-Policy: ${TOOL_CSP}`,
   '/tools/photos/*',
   `  Content-Security-Policy: ${TOOL_CSP}`,
+  '/tools/print/*',
+  `  Content-Security-Policy: ${PRINT_CSP}`,
   '/tools/handbook-form/*',
   `  Content-Security-Policy: ${HANDBOOK_FORM_CSP}`,
   // The old home page, kept unlisted (owner, 2026-10-16): never in a search engine.

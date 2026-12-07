@@ -47,6 +47,17 @@ const PAGES = [
       await page.waitForFunction(() => /Sign in at awana/.test(document.getElementById('status').textContent));
     },
   },
+  {
+    name: 'the print tool (with its srcdoc letter preview)', rule: '/tools/print/*', url: '/tools/print/', ready: '#text', frames: true, session: true,
+    // A saved session that the (stand-in) Worker accepts; a letter typed in draws the preview frame, whose own script must run.
+    act: async (page) => {
+      await page.fill('#text', ['November Update', '', 'A short note for the families.', '', '## Events', '- Nov 4: Parents night'].join(String.fromCharCode(10)));
+      await page.waitForFunction(() => {
+        const f = document.getElementById('preview');
+        return f && f.contentDocument && f.contentDocument.documentElement.dataset.fit;
+      }, null, { timeout: 15000 });
+    },
+  },
 ];
 
 test('each page has its own script-limiting policy, with its inline scripts by fingerprint', { skip: !built && 'site/dist is not built' }, () => {
@@ -105,12 +116,18 @@ for (const p of PAGES) {
     page.on('console', (m) => { if (/content security policy/i.test(m.text())) consoleCsp.push(m.text()); });
     const pageErrors = [];
     page.on('pageerror', (e) => pageErrors.push(String(e)));
+    if (p.session) {
+      // Signed in from a saved session, against a stand-in service on this same server.
+      await page.route('**/api/v1/journey', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+      const port = server.address().port;
+      await page.addInitScript((b) => { window.letterheadSyncBase = b; localStorage.setItem('awanaSyncSession.v1', 'v1.1.1760000000.abcdefghijklmnopqrstuvwxyz0123'); }, `http://127.0.0.1:${port}/api`);
+    }
     await page.addInitScript(() => {
       window.__csp = [];
       document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
     });
     await page.goto(`http://127.0.0.1:${server.address().port}${p.url}`);
-    await page.waitForSelector(p.ready);
+    await page.waitForSelector(p.ready, { state: p.session ? 'visible' : 'attached' });
     if (p.act) await p.act(page);
     await page.waitForTimeout(300);
     assert.deepEqual(await page.evaluate(() => window.__csp), [], `${p.name}: violations`);
