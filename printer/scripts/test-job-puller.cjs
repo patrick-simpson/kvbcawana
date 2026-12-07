@@ -363,6 +363,10 @@ exit 0
     // The gen on the record is only the fallback: the lease's wins.
     const won = await puller.handle(await makeJob({ ...rec, gen: 99 }, { gen: 5 }));
     check('the lease\'s gen beats the record\'s', won === 'printed' && journal.byKey(`${NIGHT}:16:5`) !== null && journal.byKey(`${NIGHT}:16:99`) === null, won);
+    // A sealed body never carries `regen` through: only the lease's generation sets it.
+    fs.appendFileSync(path.join(dataDir, 'clubbers.csv'), '17,Vic,Hale,Sparks\n');
+    const sneaky = await puller.handle(await makeJob({ route: '/print', body: { firstName: 'Vic', lastName: 'Hale', clubName: 'Sparks', clubberId: '17', regen: true }, clubberId: '17', source: 'desk' }, { gen: 1 }));
+    check('a generation 1 job whose sealed body says regen: true is printed without it', sneaky === 'printed' && printed.at(-1).record.body.regen !== true, sneaky);
   }
 
   console.log('\njob puller: a reprint job (reprint:<uuid>, its bundle keeps its own id)');

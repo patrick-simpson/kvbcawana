@@ -336,6 +336,10 @@ function createJobPuller(o) {
     if (!rec.body || typeof rec.body !== 'object' || Array.isArray(rec.body) || !jobPullAllowed('POST', rec.route)) {
       return failJob(id, 'route-not-allowed');
     }
+    // `regen` is the puller's own mark (below, from the lease's generation), never a sealed
+    // job's: the page and the Worker never send it, so one in a body is dropped, or a first
+    // check-in could skip the print server's duplicate rules.
+    delete rec.body.regen;
     const night = typeof rec.night === 'string' ? rec.night : cc.churchNight(now());
     if (CHECKIN_ROUTES.has(rec.route) && night !== cc.churchNight(now())) return failJob(id, 'stale-night');
     // Every /print this station pulls is a cloud check-in (the print server's own
