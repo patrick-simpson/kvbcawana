@@ -6,9 +6,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { bootKiosk, pinClock, tick, DEFAULT_NOW } from './kiosk-dom.mjs';
 
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = path.dirname(fileURLToPath(import.meta.url));
 const SRC = readFileSync(path.join(here, '..', 'public', 'src', 'schedule.js'), 'utf8');
 const SYNC = readFileSync(path.join(here, '..', 'public', 'src', 'sync.js'), 'utf8');
 const MIN = 60 * 1000;

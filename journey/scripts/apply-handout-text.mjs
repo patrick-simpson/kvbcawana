@@ -31,9 +31,10 @@
 // Then:  node scripts/render-leader-handouts.mjs && python3 scripts/finalize-handout-pdf.py
 import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { LIMITS } from './handout-limits.mjs';
 
-const REPO = path.dirname(path.dirname(new URL(import.meta.url).pathname));
+const REPO = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SUMMARIES_PATH = path.join(REPO, 'data', 'leader-handout-summaries.json');
 const PROSE_PATH = path.join(REPO, 'data', 'leader-transcript-prose.json');
 const pad = (w) => String(w).padStart(2, '0');
@@ -243,6 +244,6 @@ function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   process.exitCode = main(process.argv.slice(2));
 }

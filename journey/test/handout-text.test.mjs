@@ -6,10 +6,11 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { validateWeek } from '../scripts/apply-handout-text.mjs';
 import { LIMITS } from '../scripts/handout-limits.mjs';
 
-const REPO = path.dirname(path.dirname(new URL(import.meta.url).pathname));
+const REPO = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const DATA = JSON.parse(readFileSync(path.join(REPO, 'data', 'leader-handout-summaries.json'), 'utf8'));
 const fileFor = (week) => `week-${String(week).padStart(2, '0')}.json`;
 const check = (d) => validateWeek(d, { file: fileFor(d.week), existing: DATA.weeks });

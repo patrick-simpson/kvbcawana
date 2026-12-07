@@ -8,8 +8,9 @@
 // Usage: node scripts/update-captions-manifest.mjs
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const repoRoot = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
+const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const lessonsPath = path.join(repoRoot, 'public', 'lessons.json');
 const transcriptsDir = path.join(repoRoot, 'public', 'transcripts');
 

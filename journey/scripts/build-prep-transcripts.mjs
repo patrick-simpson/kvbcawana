@@ -33,8 +33,9 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const REPO = path.dirname(path.dirname(new URL(import.meta.url).pathname));
+const REPO = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const OUT_DIR = path.join(REPO, 'public', 'prep-transcripts');
 const ROLES = ['leader', 'student'];
 
@@ -168,7 +169,7 @@ export function writePrepTranscripts(roles = ROLES, options) {
 }
 
 // Run directly (node scripts/build-prep-transcripts.mjs) but stay importable.
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   const asked = process.argv.slice(2).filter((a) => ROLES.includes(a));
   writePrepTranscripts(asked.length ? asked : ROLES);
 }

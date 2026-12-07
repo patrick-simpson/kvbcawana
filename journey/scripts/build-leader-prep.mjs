@@ -24,9 +24,10 @@
 //         the served copy can't drift from the handouts)
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { writePrepTranscripts } from './build-prep-transcripts.mjs';
 
-const REPO = path.dirname(path.dirname(new URL(import.meta.url).pathname));
+const REPO = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SRC = path.join(REPO, 'data', 'leader-handout-summaries.json');
 const OUT = path.join(REPO, 'public', 'leader-prep.json');
 
@@ -93,6 +94,6 @@ export function writeLeaderPrep() {
 }
 
 // Run directly (node scripts/build-leader-prep.mjs) but stay importable.
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   writeLeaderPrep();
 }

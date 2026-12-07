@@ -46,8 +46,9 @@ import { readFileSync, mkdirSync, existsSync, mkdtempSync, rmSync } from 'node:f
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const REPO = path.dirname(path.dirname(new URL(import.meta.url).pathname));
+const REPO = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const KIT = path.join(REPO, '..', 'shared', 'brand');
 const OUT_DIR = path.join(REPO, 'public', 'handouts');
 const SUMMARIES_PATH = path.join(REPO, 'data', 'leader-handout-summaries.json');
@@ -462,6 +463,6 @@ async function main() {
   return failures ? 1 : 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   process.exitCode = await main();
 }

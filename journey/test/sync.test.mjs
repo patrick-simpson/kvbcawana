@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { bootKiosk, tick } from './kiosk-dom.mjs';
 // The family's one sign-in (sync-protocol.js) and derivation (cloud-crypto.js): the page imports them as ES
 // modules from src/shared/ (family-assets copies); jsdom cannot import(), so the harness hands them over.
@@ -14,7 +15,7 @@ import * as cc from '../../shared/cloud-crypto.js';
 // The registry's own allowlist (the Worker applies exactly this to a hello's status).
 import { isScreenId, sanitizeScreenStatus } from '../../lobby/src/lib/syncSpecs.js';
 
-const REPO = path.dirname(new URL(import.meta.url).pathname).replace(/\/test$/, '');
+const REPO = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SYNC_JS = readFileSync(path.join(REPO, 'public', 'src', 'sync.js'), 'utf8');
 const SERVICE = 'https://awana-sync.test.workers.dev';
 const SESSION = 'v1.1.1790839331729.oWr6n92IJW5ldPGmtiyjPHAZpca-QGToNlKGXlKI6vc';

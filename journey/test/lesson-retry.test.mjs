@@ -8,9 +8,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { bootKiosk, installCaches, pinClock, tick } from './kiosk-dom.mjs';
 
-const SRC = readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public', 'src', 'schedule.js'), 'utf8');
+const SRC = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'src', 'schedule.js'), 'utf8');
 const CURRENT = { week: 1, title: 'Lesson 1', downloadUrl: 'https://cdn.example/student-1-original.mp4', transcodedAt: '2026-10-01T00:00:00Z' };
 const ROUTES = { 'current-lesson.json': { json: CURRENT } };
 const ANSWERED = { 'journey.captions': 'off' };

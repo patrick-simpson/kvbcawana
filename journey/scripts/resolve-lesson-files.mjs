@@ -23,8 +23,9 @@
 // (behind a proxy: NODE_USE_ENV_PROXY=1)
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const repoRoot = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
+const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const lessonsPath = path.join(repoRoot, 'public', 'lessons.json');
 const ORIGIN = 'https://awana.kvbchurch.org';
 const DRY = process.argv.includes('--dry-run');
@@ -89,6 +90,6 @@ async function main() {
   if (failed) process.exitCode = 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await main();
 }

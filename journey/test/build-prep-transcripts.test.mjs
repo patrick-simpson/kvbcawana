@@ -6,9 +6,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseCues, exactText, buildPrepTranscript } from '../scripts/build-prep-transcripts.mjs';
 
-const REPO = path.dirname(new URL(import.meta.url).pathname).replace(/\/test$/, '');
+const REPO = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 // Two cues on one line, one cue wrapped over two lines, a NOTE block before
 // them, and an hour in the timestamps: all four shapes the real files have.
