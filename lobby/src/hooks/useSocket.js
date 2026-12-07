@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useDisplayKey } from './useDisplayKey.js';
 import {
   ENCRYPTED_EVENTS,
@@ -8,7 +8,7 @@ import {
 } from '../lib/envelope.js';
 import { SYNC_EVENT, loadSyncSession } from '../lib/syncService.js';
 import { ringSyncDoorbell, syncNow, useSync } from './useSync.js';
-import { liveScreenId } from '../lib/screenSync.js';
+import { liveScreenId, onLiveScreenId } from '../lib/screenSync.js';
 import {
   sanitizeBirthdays,
   sanitizeCanary,
@@ -122,6 +122,14 @@ export function useSocket(handlers) {
   const [retry, setRetry] = useState(null);
   const handlersRef = useRef(handlers);
   useEffect(() => { handlersRef.current = handlers; }, [handlers]);
+  // The screen id is registered AFTER this hook first runs (useScreenSync sits
+  // below useSocket in the apps), and the Worker reads `?screen=` only when a
+  // socket opens. Following the id here makes the socket effect reconnect once
+  // it is known, so the Worker can tell this TV is on the channel.
+  const screenId = useSyncExternalStore(
+    (onChange) => onLiveScreenId(() => onChange()),
+    liveScreenId,
+  );
 
   // ── Name readability ───────────────────────────────────────────────────────
   // A screen that simply stops showing banners is indistinguishable from a quiet
@@ -299,7 +307,7 @@ export function useSocket(handlers) {
       let lastRx = Date.now();
       // A registered screen names itself (useScreenSync), so /settings can
       // tell it is on the channel. The id authorizes nothing; the session does.
-      const screen = liveScreenId();
+      const screen = screenId;
       const sock = new WebSocket(`${base}/v1/live?session=${encodeURIComponent(session)}${screen ? `&screen=${encodeURIComponent(screen)}` : ''}`);
       ws = sock;
       // Our own verdict on a socket the browser still calls open (or still
@@ -366,7 +374,7 @@ export function useSocket(handlers) {
       window.removeEventListener('focus', nudge);
       try { ws?.close(1000, 'bye'); } catch { /* already closed */ }
     };
-  }, [live, sync.url, bindEvents]);
+  }, [live, sync.url, bindEvents, screenId]);
 
   // 'off' (not configured) is distinct from 'disconnected' (configured
   // but the pipe is down) so the UI can warn about the latter without

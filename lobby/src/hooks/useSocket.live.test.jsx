@@ -195,3 +195,23 @@ describe('the live channel is the only transport', () => {
     }
   });
 });
+
+describe('the screen id tag', () => {
+  it('reconnects once with &screen=<id> when the id becomes known after the first connect', async () => {
+    const { setLiveScreenId, newScreenId } = await import('../lib/screenSync.js');
+    setLiveScreenId(null);
+    signedIn();
+    renderHook(() => useSocket({}));
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    expect(sockets[0].url).not.toContain('screen=');
+    const id = newScreenId();
+    act(() => setLiveScreenId(id));
+    await waitFor(() => expect(sockets).toHaveLength(2));
+    expect(sockets[1].url).toContain(`&screen=${encodeURIComponent(id)}`);
+    // Setting the same id again does not reconnect.
+    act(() => setLiveScreenId(id));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sockets).toHaveLength(2);
+    setLiveScreenId(null);
+  });
+});

@@ -193,8 +193,25 @@ export function screenSettingsFrom(kind, raw) {
 /** @type {string | null} */
 let liveId = null;
 /** @param {string | null} id */
-export function setLiveScreenId(id) { liveId = isScreenId(id) ? id : null; }
+export function setLiveScreenId(id) {
+  const next = isScreenId(id) ? id : null;
+  if (next === liveId) return;
+  liveId = next;
+  for (const fn of [...liveIdListeners]) fn(next);
+}
 export function liveScreenId() { return liveId; }
+/** @type {Set<(id: string | null) => void>} */
+const liveIdListeners = new Set();
+/**
+ * Hears every change of the live screen id. The Worker reads `?screen=` only
+ * when the socket opens, so the socket must reconnect once the id is known.
+ * @param {(id: string | null) => void} fn
+ * @returns {() => void} unsubscribe
+ */
+export function onLiveScreenId(fn) {
+  liveIdListeners.add(fn);
+  return () => { liveIdListeners.delete(fn); };
+}
 /** The name this screen goes by (for the change log's X-Device-Name). */
 let liveName = '';
 /** @param {string} name */
