@@ -75,7 +75,13 @@ export class TonightBook {
         const secret = this.secret();
         const stored = secret && this.doc.data.sealed ? await openState(secret, this.doc.data.sealed) : null;
         if (this.mem === null && stored && stored.night && stored.rows) this.mem = stored;
-      })();
+      })().catch((err) => {
+        // A failed load is not kept (WRK1-BUG-02, same as Doc.load): the rejected promise
+        // used to stay cached, so ONE storage hiccup failed every later tonight count until
+        // the object restarted. The next call loads again.
+        this.loading = null;
+        throw err;
+      });
     }
     return this.loading;
   }

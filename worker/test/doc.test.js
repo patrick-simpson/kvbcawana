@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { Doc } from '../src/doc.js';
 import { ReadBudget } from '../src/readbudget.js';
+import { TonightBook } from '../src/tonight.js';
 
 function flakyStorage(failures) {
   const map = new Map();
@@ -37,6 +38,14 @@ describe('a failed storage read is tried again', () => {
     expect([a.status, b.status]).toEqual(['rejected', 'rejected']);
     await Promise.all([doc.load(), doc.load()]);
     expect(doc.data).toEqual({ jobs: [] });
+    expect(storage.gets()).toBe(2);
+  });
+
+  it('TonightBook: the first load rejects, the next load succeeds (WRK1-BUG-02)', async () => {
+    const storage = flakyStorage(1);
+    const book = new TonightBook({ storage, secret: () => null, now: () => 1000 });
+    await expect(book.load()).rejects.toThrow('storage hiccup');
+    await expect(book.load()).resolves.toBeUndefined();
     expect(storage.gets()).toBe(2);
   });
 
