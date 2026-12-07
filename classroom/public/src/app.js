@@ -271,7 +271,11 @@ function drawBoard() {
   root.classList.toggle('cr-board-up', up);
   boardChip.dataset.club = up ? L.boardClubs(board.view)[0] : '';
   undoBtn.hidden = !(up && (PREVIEW || Date.now() - board.at < L.BOARD_UNDO_MS));
-  penBtn.hidden = up || CONFIGURE || !(['cubbies', 'sparks', 'lobby'].includes(phase) || Boolean(stageApi && stageApi.showing()));
+  // Offered only when a board can start now (startBoard's own rule): a gap or
+  // an off hour has no period to start, so the button would do nothing.
+  const at = church(now());
+  const canStart = Boolean(L.boardPeriod(at.minutes, night.ready && at.clubNight));
+  penBtn.hidden = up || CONFIGURE || !canStart || !(['cubbies', 'sparks', 'lobby'].includes(phase) || Boolean(stageApi && stageApi.showing()));
   if (up) sizeInk();
 }
 window.addEventListener(PEN_LIFTED_EVENT, () => startBoard('pen lifted'));
