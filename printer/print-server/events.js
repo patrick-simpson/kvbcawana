@@ -130,6 +130,12 @@ function buildRecap(checkins) {
       // and who hit a milestone.
       if (c.welcomeBack === true) e.welcomeBack = true;
       if (Number.isInteger(c.milestone) && c.milestone > 0) e.milestone = c.milestone;
+      // The same three celebration fields buildCheckin keeps, so a replayed
+      // recap shows the shares, book and streak badges too.
+      if (Number.isInteger(c.sharesGained) && c.sharesGained > 0 && c.sharesGained <= 500) e.sharesGained = c.sharesGained;
+      const bd = cleanBookName(c.bookDone);
+      if (bd) e.bookDone = bd;
+      if (Number.isInteger(c.streak) && c.streak >= STREAK_MIN && c.streak <= STREAK_MAX) e.streak = c.streak;
       return e;
     });
   return { entries, at: nowIso() };
