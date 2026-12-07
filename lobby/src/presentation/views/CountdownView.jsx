@@ -82,8 +82,9 @@ export const CountdownView = ({ now, target, theme, onSkip, onBareChange, backwa
   }, [final, onBareChange]);
   // On a film week (shared/grandWelcomeWeek.js) the grand welcome film comes
   // next: fetch it into memory in the last two minutes, so 6:00 is not a
-  // download (lib/grandWelcomeFilm.js).
-  const soon = seconds <= FILM.preloadSec && welcomeStyle(target) === 'film';
+  // download (lib/grandWelcomeFilm.js). Not in low power: the film is skipped
+  // there, so the 21 MB would be fetched for nothing.
+  const soon = !still && seconds <= FILM.preloadSec && welcomeStyle(target) === 'film';
   useEffect(() => {
     if (soon) preloadFilm();
   }, [soon]);
