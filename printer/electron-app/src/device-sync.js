@@ -51,11 +51,30 @@ const FILE = 'device-sync.json';
 /**
  * The actions this computer takes from afar (lobby/src/lib/syncSpecs.js
  * SCREEN_ACTIONS.computer; worker/src/routes.md 10.8): queued by the Worker and
- * handed over in the next hello's answer, each once. None since 10.13.0: the one
- * there was, show-presentation (owner 2026-11-08), went with the presentation
- * (owner 2026-11-09). The plumbing stays for the next one.
+ * handed over in the next hello's answer, each once. show-presentation (owner
+ * 2026-11-08) went with the presentation in 10.13.0; show-screen {screen} (12.6.0,
+ * owner 2026-12-09, docs/SEND-TO-TV.md): a phone's "Send to a TV" picked this
+ * computer's TV.
  */
-const ACTIONS = Object.freeze([]);
+const ACTIONS = Object.freeze(['show-screen']);
+
+/**
+ * The screens show-screen may put up: shared/sendToTv.js TV_SCREENS' ids (the
+ * package cannot import shared/; device-sync.test.cjs pins the two equal), each
+ * one of the display's choosable screens (src/display/screens.js CHOOSABLE).
+ */
+const SHOW_SCREENS = Object.freeze(['lobby', 'projector', 'classroom', 'journey']);
+
+/**
+ * An action's data, checked again here (the Worker checked it too): show-screen
+ * carries {screen} from SHOW_SCREENS, nothing else; anything off = null (not run).
+ * @param {string} action @param {unknown} data @returns {object | null}
+ */
+function actionData(action, data) {
+  if (action !== 'show-screen') return null;
+  const screen = data && typeof data === 'object' && !Array.isArray(data) ? /** @type {any} */ (data).screen : undefined;
+  return typeof screen === 'string' && SHOW_SCREENS.includes(screen) ? { screen } : null;
+}
 
 /** A hello this often (the Worker calls a screen online for 3 minutes after one). */
 const HELLO_MS = 2 * 60 * 1000;
@@ -172,7 +191,7 @@ function writeStore(userData, store) {
  *   busy: () => boolean,                        the print server is printing or has a label waiting
  *   report?: () => object | null,               this app's {app: {version, update}} for the hello (update-progress.js)
  *   logTail?: () => string[] | null,            the display log's newest lines, scrubbed (log-tail.js)
- *   onAction?: (action: string) => void,        an action from afar, handed over in a hello's answer (ACTIONS)
+ *   onAction?: (action: string, data: object) => void,   an action from afar, handed over in a hello's answer (ACTIONS; data checked by actionData)
  *   now?: () => number,
  *   onStatus?: (status: object) => void,
  *   onSignedOut?: (session: {url: string, session: string}) => void,
@@ -293,8 +312,10 @@ async function createDeviceSync(deps) {
     for (const item of list.slice(0, 5)) {
       const action = item && typeof item.action === 'string' ? item.action : '';
       if (!ACTIONS.includes(action)) continue;
-      log('[device] action from afar:', action);
-      try { deps.onAction(action); } catch (e) { log('[device] action failed:', e && e.message); }
+      const data = actionData(action, item.data);
+      if (!data) { log('[device] action from afar refused (bad data):', action); continue; }
+      log('[device] action from afar:', action, JSON.stringify(data));
+      try { deps.onAction(action, data); } catch (e) { log('[device] action failed:', e && e.message); }
     }
   }
 
@@ -470,6 +491,6 @@ async function createDeviceSync(deps) {
 }
 
 module.exports = {
-  ACTIONS, KIND, FILE, HELLO_MS, QUIET_HELLO_MS, PUSH_DEBOUNCE_MS, IDLE_CHECK_MS, REPORT_GAP_MS, SPEC,
+  ACTIONS, SHOW_SCREENS, actionData, KIND, FILE, HELLO_MS, QUIET_HELLO_MS, PUSH_DEBOUNCE_MS, IDLE_CHECK_MS, REPORT_GAP_MS, SPEC,
   cleanSettings, reconcileComputer, screenName, createDeviceSync,
 };

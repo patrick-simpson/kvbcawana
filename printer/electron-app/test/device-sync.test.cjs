@@ -478,21 +478,45 @@ describe('main.js wiring', () => {
 });
 
 
-describe('actions from afar (none since 10.13.0: show-presentation went with the presentation, owner 2026-11-09)', () => {
-  it('runs none yet: the Worker takes show-screen (Send to a TV, owner 2026-12-09) and queues it; this app takes it in 12.6.0 (lobby/src/lib/syncSpecs.js)', async () => {
+describe('actions from afar (12.6.0: show-screen, Send to a TV, owner 2026-12-09)', () => {
+  it("the allowlist is SCREEN_ACTIONS.computer again, and a computer's actions are queued (lobby/src/lib/syncSpecs.js)", async () => {
     const { SCREEN_ACTIONS, SCREEN_ACTION_QUEUED_KINDS } = await import('../../../lobby/src/lib/syncSpecs.js');
-    // docs/SEND-TO-TV.md step 3 adds show-screen to ACTIONS: then ACTIONS === SCREEN_ACTIONS.computer again.
-    assert.deepEqual([...SCREEN_ACTIONS.computer], ['show-screen']);
-    assert.deepEqual([...ds.ACTIONS], []);
+    assert.deepEqual([...ds.ACTIONS], [...SCREEN_ACTIONS.computer]);
+    assert.deepEqual([...ds.ACTIONS], ['show-screen']);
     assert.ok(SCREEN_ACTION_QUEUED_KINDS.includes('computer'));
   });
 
-  it('a hello\'s answer runs nothing outside the allowlist: an old show-presentation, junk, other kinds\' actions', async () => {
+  it('the screens it may put up are shared/sendToTv.js TV_SCREENS, each a choosable display screen', async () => {
+    const { TV_SCREENS } = await import('../../../shared/sendToTv.js');
+    assert.deepEqual([...ds.SHOW_SCREENS], TV_SCREENS.map((x) => x.id));
+    const { CHOOSABLE } = require('../src/display/screens');
+    for (const id of ds.SHOW_SCREENS) assert.ok(CHOOSABLE.some((x) => x.id === id), id);
+  });
+
+  it('actionData: {screen} from the list only; junk is null', () => {
+    assert.deepEqual(ds.actionData('show-screen', { screen: 'projector' }), { screen: 'projector' });
+    assert.deepEqual(ds.actionData('show-screen', { screen: 'journey', extra: 'x' }), { screen: 'journey' }, 'only screen passes');
+    for (const bad of [undefined, null, 'lobby', ['lobby'], {}, { screen: 'cast' }, { screen: 'presentation' }, { screen: 'LOBBY' }, { screen: 7 }, { screen: '__proto__' }]) {
+      assert.equal(ds.actionData('show-screen', bad), null, JSON.stringify(bad));
+    }
+    assert.equal(ds.actionData('show-presentation', { screen: 'lobby' }), null);
+  });
+
+  it("a hello's answer hands show-screen over with its data, once, in order; junk, bad data and other kinds' actions are not run", async () => {
     const ran = [];
-    const pc = await computer({ display: true, onAction: (a) => ran.push(a) });
-    pc.worker.queue = [{ action: 'show-presentation', at: 'x' }, { action: 'reset-tally' }, { action: 42 }, null];
+    const pc = await computer({ display: true, onAction: (a, d) => ran.push([a, d]) });
+    pc.worker.queue = [
+      { action: 'show-presentation', at: 'x' }, { action: 'reset-tally' }, { action: 42 }, null,
+      { action: 'show-screen', data: { screen: 'cast' } }, { action: 'show-screen' },
+      { action: 'show-screen', data: { screen: 'projector' }, at: 'y' },
+    ];
     await pc.sync.start();
-    assert.deepEqual(ran, []);
+    assert.deepEqual(ran, []);   // more than five: the sixth on is never looked at
+    pc.worker.queue = [{ action: 'show-screen', data: { screen: 'cast' } }, { action: 'show-screen', data: { screen: 'classroom' }, at: 'a' }, { action: 'show-screen', data: { screen: 'lobby' }, at: 'b' }];
+    await pc.sync.start();
+    assert.deepEqual(ran, [['show-screen', { screen: 'classroom' }], ['show-screen', { screen: 'lobby' }]]);
+    await pc.sync.start();
+    assert.equal(ran.length, 2, 'handed over once');
   });
 
   it('wake() (the live channel rang its id) says hello at once; never while signed out', async () => {
@@ -500,9 +524,10 @@ describe('actions from afar (none since 10.13.0: show-presentation went with the
     const pc = await computer({ display: true, onAction: (a) => ran.push(a) });
     await pc.sync.start();
     const before = pc.worker.calls.length;
+    pc.worker.queue = [{ action: 'show-screen', data: { screen: 'journey' }, at: 'y' }];
     await pc.sync.wake();
     assert.ok(pc.worker.calls.length > before, 'a round ran');
-    assert.deepEqual(ran, []);
+    assert.deepEqual(ran, ['show-screen']);
     pc.worker.token = 'other';
     await pc.sync.start();   // 401: signed out
     const n = pc.worker.calls.length;
