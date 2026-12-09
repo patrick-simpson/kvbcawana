@@ -478,7 +478,7 @@ describe('main.js wiring', () => {
 });
 
 
-describe('actions from afar (12.6.0: show-screen, Send to a TV, owner 2026-12-09)', () => {
+describe('actions from afar (12.7.0: show-screen, Send to a TV, owner 2026-12-09)', () => {
   it("the allowlist is SCREEN_ACTIONS.computer again, and a computer's actions are queued (lobby/src/lib/syncSpecs.js)", async () => {
     const { SCREEN_ACTIONS, SCREEN_ACTION_QUEUED_KINDS } = await import('../../../lobby/src/lib/syncSpecs.js');
     assert.deepEqual([...ds.ACTIONS], [...SCREEN_ACTIONS.computer]);

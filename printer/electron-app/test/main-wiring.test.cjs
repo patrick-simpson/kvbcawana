@@ -146,7 +146,7 @@ describe('a second launch', () => {
   });
 });
 
-describe('show-screen from a phone (Send to a TV, owner 2026-12-09; 12.6.0)', () => {
+describe('show-screen from a phone (Send to a TV, owner 2026-12-09; 12.7.0)', () => {
   const fn = main.slice(main.indexOf('onAction: (action, data) => {'), main.indexOf('    log: (...a) => console.log(...a),\n  });\n', main.indexOf('onAction: (action, data) => {')));
 
   it('only show-screen, only with the display role, only a choosable screen', () => {

@@ -52,7 +52,7 @@ const FILE = 'device-sync.json';
  * The actions this computer takes from afar (lobby/src/lib/syncSpecs.js
  * SCREEN_ACTIONS.computer; worker/src/routes.md 10.8): queued by the Worker and
  * handed over in the next hello's answer, each once. show-presentation (owner
- * 2026-11-08) went with the presentation in 10.13.0; show-screen {screen} (12.6.0,
+ * 2026-11-08) went with the presentation in 10.13.0; show-screen {screen} (12.7.0,
  * owner 2026-12-09, docs/SEND-TO-TV.md): a phone's "Send to a TV" picked this
  * computer's TV.
  */

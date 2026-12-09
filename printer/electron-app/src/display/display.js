@@ -741,7 +741,7 @@ function createDisplay(opts) {
   }
 
   /**
-   * Shows a screen now (Cast's tray switch; a phone's Send to a TV, 12.6.0; it was
+   * Shows a screen now (Cast's tray switch; a phone's Send to a TV, 12.7.0; it was
    * first the presentation's "Show on the lobby computer", removed in 10.13.0). Another
    * screen is switched as if chosen by hand; the same screen already up is left
    * alone (its page, and the deck opened in it, are not reloaded); the same screen
