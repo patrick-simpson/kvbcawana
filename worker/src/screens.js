@@ -23,7 +23,7 @@
 //
 // A Journey kiosk has no live channel of its own (CLAUDE.md "room
 // sync"), so ITS actions (the lesson-download buttons, src/routes.md 10.8)
-// also wait here, in `screenq:<id>` {items: [{action, at}]}: at most
+// also wait here, in `screenq:<id>` {items: [{action, data?, at}]}: at most
 // SCREEN_ACTION_QUEUE_MAX, each dropped after SCREEN_ACTION_TTL_MS, and handed
 // over in the kiosk's next hello's answer (`actions`), each one ONCE (the key
 // is deleted as it is read). The doorbell still rings, so the kiosk's embedded
@@ -82,20 +82,21 @@ const queuesActions = (kind) => /** @type {readonly unknown[]} */ (SCREEN_ACTION
 
 /**
  * The actions still worth doing, in the order they were asked: each through
- * the kind's allowlist again (a stored item is not trusted), none older than
- * SCREEN_ACTION_TTL_MS, at most SCREEN_ACTION_QUEUE_MAX. Pure.
+ * the kind's allowlist again, its data too (a stored item is not trusted),
+ * none older than SCREEN_ACTION_TTL_MS, at most SCREEN_ACTION_QUEUE_MAX.
+ * `data` only on an action that carries it (a computer's show-screen). Pure.
  * @param {unknown} items @param {unknown} kind @param {number} now
- * @returns {{action: string, at: string}[]}
+ * @returns {{action: string, data?: object, at: string}[]}
  */
 export function freshActions(items, kind, now) {
   if (!Array.isArray(items)) return [];
-  /** @type {{action: string, at: string}[]} */
+  /** @type {{action: string, data?: object, at: string}[]} */
   const out = [];
   for (const item of items) {
-    const clean = sanitizeScreenAction(kind, item?.action);
+    const clean = sanitizeScreenAction(kind, item?.action, item?.data);
     const t = typeof item?.at === 'string' ? Date.parse(item.at) : NaN;
     if (!clean || !Number.isFinite(t) || now - t > SCREEN_ACTION_TTL_MS || t - now > 60 * 1000) continue;
-    out.push({ action: clean.action, at: new Date(t).toISOString() });
+    out.push({ action: clean.action, ...(clean.data ? { data: clean.data } : {}), at: new Date(t).toISOString() });
   }
   return out.slice(-SCREEN_ACTION_QUEUE_MAX);
 }
@@ -354,7 +355,7 @@ export class Screens {
       if (waiting.length >= SCREEN_ACTION_QUEUE_MAX) {
         return refuse(429, `${r.name} has not picked up the last ${SCREEN_ACTION_QUEUE_MAX} requests yet. Give it a minute, then try again.`);
       }
-      await this.storage.put(screenQueueKey(id), { items: [...waiting, { action: clean.action, at }] });
+      await this.storage.put(screenQueueKey(id), { items: [...waiting, { ...clean, at }] });
       this.waiting.add(id);
       this.ring({ what: 'screen-action', id, action: clean.action, at });
       return { ok: true, body: { ok: true, delivered: false, queued: true } };

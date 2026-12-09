@@ -19,6 +19,7 @@
 // version and update, a TV's or projector's page build).
 
 import { cleanSpec } from './settingRules.js';
+import { isTvScreen } from '../../../shared/sendToTv.js';
 
 /**
  * The rule types these tables use: a subset of settingRules.js's.
@@ -155,10 +156,12 @@ export const SCREEN_ACTIONS = {
   // jump to game time): the countdown, held until the next Next.
   projector: Object.freeze(['select', 'resume', 'slide-next', 'slide-prev', 'backup', 'backup-end', 'slide-go', 'to-countdown']),
   journey: Object.freeze(['start-downloads', 'pause-downloads', 'resume-downloads', 'stop-downloads', 'delete-downloads']),
-  // None since 2026-11-09 (owner: the presentation is over): show-presentation, the
-  // presentation controls' "Show on lobby computer", is gone with it (KVBC Awana
-  // 10.13.0). A computer's actions stay queued (SCREEN_ACTION_QUEUED_KINDS).
-  computer: Object.freeze([]),
+  // show-screen {screen} (owner 2026-12-09, Send to a TV; docs/SEND-TO-TV.md): a
+  // phone puts one of shared/sendToTv.js TV_SCREENS up on a KVBC Awana computer's
+  // display, as if picked by hand. Queued like Journey's (SCREEN_ACTION_QUEUED_KINDS):
+  // the app hears the ring on its own socket and collects it in a hello at once.
+  // (show-presentation, 2026-11-08 to 2026-11-09, went with the presentation.)
+  computer: Object.freeze(['show-screen']),
 };
 
 /** The opening-ceremony remote's backup screens: a flag beside its pledge, or the verse. */
@@ -240,14 +243,18 @@ export function sanitizeScreenSettings(kind, raw) {
  * One action for a screen of this kind, or null. Only the projector's wall
  * pick (checked exactly as the projector checks a relayed one) and its
  * ceremony backup (one of PROJECTOR_BACKUPS) and its slide-go (a slide
- * index 0..49) carry data.
+ * index 0..49), and a computer's show-screen (one of TV_SCREENS) carry data.
  * @param {unknown} kind
  * @param {unknown} action
  * @param {unknown} [data]
- * @returns {{action: string, data?: {type: 'countdown'} | {type: 'window', index: number} | {what: string} | {index: number}} | null}
+ * @returns {{action: string, data?: {type: 'countdown'} | {type: 'window', index: number} | {what: string} | {index: number} | {screen: string}} | null}
  */
 export function sanitizeScreenAction(kind, action, data) {
   if (!isScreenKind(kind) || typeof action !== 'string' || !SCREEN_ACTIONS[kind].includes(action)) return null;
+  if (kind === 'computer' && action === 'show-screen') {
+    const screen = /** @type {any} */ (data)?.screen;
+    return isTvScreen(screen) ? { action, data: { screen } } : null;
+  }
   if (kind === 'projector' && action === 'slide-go') {
     const index = /** @type {any} */ (data)?.index;
     return Number.isInteger(index) && index >= 0 && index < 50 ? { action, data: { index } } : null;

@@ -212,15 +212,51 @@ describe('a screen\'s own settings', () => {
     expect((await s.call('GET', '/v1/screens')).body.screens.map((x) => x.kind)).toEqual(['computer']);
   });
 
-  it('show-presentation is refused since 2026-11-09 (owner: the presentation is over): nothing queued, nothing rung', async () => {
+  it('show-screen (owner 2026-12-09, Send to a TV): the computer\'s one action, with its screen, waits for its next hello and rings its id', async () => {
     const s = setup();
     await s.signIn();
     const PC = 'pc_ffffffffffffffffffff';
     await s.call('POST', '/v1/screens/hello', { id: PC, kind: 'computer', name: 'Lobby computer' });
-    const res = await s.call('POST', `/v1/screens/${PC}/action`, { action: 'show-presentation' });
-    expect(res.status).toBe(400);
+    const res = await s.call('POST', `/v1/screens/${PC}/action`, { action: 'show-screen', data: { screen: 'projector', extra: 1 } });
+    expect(res.body).toEqual({ ok: true, delivered: false, queued: true });
+    expect(s.frames.map((f) => f.d)).toEqual([{ what: 'screen-action', id: PC, action: 'show-screen', at: expect.any(String) }]);
+    const hi = await s.call('POST', '/v1/screens/hello', { id: PC, kind: 'computer' });
+    expect(hi.body.actions).toEqual([{ action: 'show-screen', data: { screen: 'projector' }, at: expect.any(String) }]);
+    expect((await s.call('POST', '/v1/screens/hello', { id: PC, kind: 'computer' })).body.actions).toEqual([]);
+  });
+
+  it('show-screen needs one of TV_SCREENS; show-presentation stays refused (gone 2026-11-09): nothing queued, nothing rung', async () => {
+    const s = setup();
+    await s.signIn();
+    const PC = 'pc_ffffffffffffffffffff';
+    await s.call('POST', '/v1/screens/hello', { id: PC, kind: 'computer', name: 'Lobby computer' });
+    for (const body of [
+      { action: 'show-presentation' },
+      { action: 'show-screen' },
+      { action: 'show-screen', data: { screen: 'presentation' } },
+      { action: 'show-screen', data: { screen: 'cast' } },
+      { action: 'show-screen', data: 'lobby' },
+    ]) expect((await s.call('POST', `/v1/screens/${PC}/action`, body)).status).toBe(400);
     expect(s.frames.map((f) => f.d).filter((d) => d && d.what === 'screen-action')).toEqual([]);
     expect((await s.call('POST', '/v1/screens/hello', { id: PC, kind: 'computer' })).body.actions).toEqual([]);
+    // Only a computer takes it.
+    await s.call('POST', '/v1/screens/hello', { id: TV, kind: 'lobby' });
+    expect((await s.call('POST', `/v1/screens/${TV}/action`, { action: 'show-screen', data: { screen: 'lobby' } })).status).toBe(400);
+  });
+
+  it('a stored show-screen is checked again at hand-over: a screen no longer allowed is dropped', async () => {
+    const s = setup();
+    await s.signIn();
+    const PC = 'pc_ffffffffffffffffffff';
+    await s.call('POST', '/v1/screens/hello', { id: PC, kind: 'computer', name: 'Lobby computer' });
+    const at = new Date(Date.parse('2026-10-11T18:00:00Z')).toISOString();
+    await s.storage.put(screenQueueKey(PC), { items: [
+      { action: 'show-screen', data: { screen: 'presentation' }, at },
+      { action: 'show-screen', at },
+      { action: 'show-screen', data: { screen: 'journey', more: true }, at },
+    ] });
+    const hi = await s.call('POST', '/v1/screens/hello', { id: PC, kind: 'computer' });
+    expect(hi.body.actions).toEqual([{ action: 'show-screen', data: { screen: 'journey' }, at }]);
   });
 
   it('a computer holding a print-off says so in its hello, and the list shows it until a hello without one', async () => {

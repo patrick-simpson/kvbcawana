@@ -1365,14 +1365,15 @@ for its next hello.
 | `POST /v1/screens/<id>/action` (a `journey` screen) | session | `{action}`: `start-downloads` \| `pause-downloads` \| `resume-downloads` \| `stop-downloads` \| `delete-downloads` (`SCREEN_ACTIONS.journey`; `data` dropped) | `{ok, delivered: false, queued: true}`; 400 for anything else; 429 when `SCREEN_ACTION_QUEUE_MAX` (5) already wait |
 | `POST /v1/screens/hello` (a `journey` screen) | session | as 10.7 | as 10.7 plus `actions: [{action, at}]`: everything queued since its last hello, in order, each ONCE (the queue key is deleted as it is read); `[]` when none. Other kinds' answers have no `actions` field |
 | `GET /v1/journey` | session | | `{journey: {savedAt, settings} \| null}` (the room document alone, without the deck `/v1/state` carries) |
-| `POST /v1/screens/<id>/action` (a `computer` screen) | session | none since 2026-11-09 (`SCREEN_ACTIONS.computer` empty: `show-presentation`, the presentation controls' button, went with the presentation, KVBC Awana 10.13.0; any action 400) | as the `journey` row: queued, rung as `screen-action` with its id (the app's own socket hears it and hellos at once), handed over in the computer's next hello `actions` |
+| `POST /v1/screens/<id>/action` (a `computer` screen) | session | `{action: 'show-screen', data: {screen}}` (owner 2026-12-09, Send to a TV, 10.29; `SCREEN_ACTIONS.computer`; `screen` one of shared/sendToTv.js `TV_SCREENS`, anything else 400; `show-presentation` went with the presentation 2026-11-09, 400): a phone puts that screen up on a KVBC Awana computer's display | as the `journey` row: queued WITH its data, rung as `screen-action` with its id (no data on the ring; the app's own socket hears it and hellos at once), handed over in the computer's next hello `actions: [{action, data: {screen}, at}]` |
 
-- Storage: `screenq:<id>` `{items: [{action, at}]}`, at most 5 items, one key
+- Storage: `screenq:<id>` `{items: [{action, data?, at}]}` (`data` only on a
+  computer's `show-screen`), at most 5 items, one key
   per kiosk, written by the action, deleted by the next hello (or when the
   screen is forgotten / makes room). An item older than
   `SCREEN_ACTION_TTL_MS` (10 min) is dropped, both when queuing and when
   handing over (a delete an hour late is worse than none); a stored item is
-  re-checked against the kind's allowlist (`freshActions`). One storage get
+  re-checked against the kind's allowlist, its data too (`freshActions`). One storage get
   per Journey hello, one put per press, one delete per collection: well
   inside the free allowance.
 - The doorbell still rings `changed {what: 'screen-action', id, action, at}`

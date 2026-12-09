@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  APP_UPDATE_STATES, SCREEN_ACTIONS, SCREEN_SPECS, SCREEN_STATUS_ERROR_MAX, SCREEN_STATUS_VERSION_MAX, TEMPLATE_KEYS, cleanScreenName,
+  APP_UPDATE_STATES, SCREEN_ACTIONS, SCREEN_ACTION_QUEUED_KINDS, SCREEN_SPECS, SCREEN_STATUS_ERROR_MAX, SCREEN_STATUS_VERSION_MAX, TEMPLATE_KEYS, cleanScreenName,
   isScreenId, sanitizeScreenAction, sanitizeScreenSettings, sanitizeScreenStatus, screenStatusMoved,
 } from './syncSpecs.js';
 import { sanitizeOverrides } from '../hooks/useConfig.js';
 import { SHARED_KEYS } from './sharedSettings.js';
 import { CORNER_CLUB_IDS } from './clubs.js';
+import { TV_SCREENS } from '../../../shared/sendToTv.js';
 
 // SCREEN_SPECS is the one allowlist for a screen's OWN settings, applied by
 // the Worker (worker/src/screens.js) and by the screen (useScreenSync). The
@@ -71,6 +72,17 @@ describe('the other kinds', () => {
     const sync = readFileSync(resolve(__dirname, '../../../journey/public/src/sync.js'), 'utf8');
     const listed = /var REMOTE_ACTIONS = \[([^\]]*)\]/.exec(sync)?.[1].match(/'[a-z-]+'/g)?.map((x) => x.slice(1, -1));
     expect(listed).toEqual([...SCREEN_ACTIONS.journey]);
+  });
+
+  it("a computer's one action is show-screen {screen}, one of Send to a TV's screens (owner 2026-12-09), queued", () => {
+    expect(SCREEN_ACTIONS.computer).toEqual(['show-screen']);
+    expect(SCREEN_ACTION_QUEUED_KINDS).toContain('computer');
+    for (const { id } of TV_SCREENS) expect(sanitizeScreenAction('computer', 'show-screen', { screen: id, x: 1 })).toEqual({ action: 'show-screen', data: { screen: id } });
+    expect(sanitizeScreenAction('computer', 'show-screen', { screen: 'presentation' })).toBeNull();
+    expect(sanitizeScreenAction('computer', 'show-screen', { screen: 'cast' })).toBeNull();
+    expect(sanitizeScreenAction('computer', 'show-screen')).toBeNull();
+    expect(sanitizeScreenAction('computer', 'show-presentation')).toBeNull();
+    expect(sanitizeScreenAction('lobby', 'show-screen', { screen: 'lobby' })).toBeNull();
   });
 
   it("the projector's actions are the configure relay's, and a wall pick is checked like the projector checks it", () => {

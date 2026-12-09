@@ -479,9 +479,10 @@ describe('main.js wiring', () => {
 
 
 describe('actions from afar (none since 10.13.0: show-presentation went with the presentation, owner 2026-11-09)', () => {
-  it('the allowlist is SCREEN_ACTIONS.computer (now empty), and a computer\'s actions are still queued (lobby/src/lib/syncSpecs.js)', async () => {
+  it('runs none yet: the Worker takes show-screen (Send to a TV, owner 2026-12-09) and queues it; this app takes it in 12.6.0 (lobby/src/lib/syncSpecs.js)', async () => {
     const { SCREEN_ACTIONS, SCREEN_ACTION_QUEUED_KINDS } = await import('../../../lobby/src/lib/syncSpecs.js');
-    assert.deepEqual([...ds.ACTIONS], [...SCREEN_ACTIONS.computer]);
+    // docs/SEND-TO-TV.md step 3 adds show-screen to ACTIONS: then ACTIONS === SCREEN_ACTIONS.computer again.
+    assert.deepEqual([...SCREEN_ACTIONS.computer], ['show-screen']);
     assert.deepEqual([...ds.ACTIONS], []);
     assert.ok(SCREEN_ACTION_QUEUED_KINDS.includes('computer'));
   });
