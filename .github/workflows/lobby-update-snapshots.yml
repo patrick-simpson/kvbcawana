@@ -21,6 +21,10 @@ concurrency:
 
 jobs:
   update:
+    # main only (weekly review IP-20261209-05): the commit job pushes HEAD to
+    # main, so a run started from another branch would put that branch's
+    # unreviewed commits on main with no CI first.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - name: Check out the code
@@ -59,6 +63,7 @@ jobs:
 
   commit:
     needs: update
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
