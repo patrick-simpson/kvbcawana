@@ -32,6 +32,11 @@ a span { display: block; font-size: 13px; color: var(--soft); white-space: nowra
 a:hover b { text-decoration: underline; }
 a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
 a.main b { color: var(--hot); font-weight: 700; }
+/* Send to a TV (owner 2026-12-09): a small link beside each screen, to the phone page with it picked. */
+li.screen { display: flex; align-items: center; gap: 10px; }
+li.screen > a:first-child { flex: 1; min-width: 0; }
+a.tv { flex: none; padding: 6px 10px; font-size: 13px; font-weight: 600; border: 1px solid var(--line); border-radius: 999px; }
+a.tv:hover { text-decoration: underline; }
 footer { margin-top: 12px; font-size: 13px; color: var(--soft); }
 </style>
 </head>
@@ -47,16 +52,17 @@ footer { margin-top: 12px; font-size: 13px; color: var(--soft); }
       </ul>
       <h2>Screens</h2>
       <ul>
-        <li><a href="/classroom/"><b>Downstairs classroom</b><span>Cubbies and Sparks screen</span></a></li>
-        <li><a href="/journey/"><b>Journey</b><span>The youth room's lesson screen</span></a></li>
-        <li><a href="/lobby/"><b>Lobby TV</b><span>Welcomes and check-ins</span></a></li>
-        <li><a href="/lobby/countdown"><b>Projector</b><span>Countdown and game time</span></a></li>
+        <li class="screen"><a href="/classroom/"><b>Downstairs classroom</b><span>Cubbies and Sparks screen</span></a><a class="tv" href="/tv/send/?screen=classroom" aria-label="Send Downstairs classroom to a TV">Send to a TV</a></li>
+        <li class="screen"><a href="/journey/"><b>Journey</b><span>The youth room's lesson screen</span></a><a class="tv" href="/tv/send/?screen=journey" aria-label="Send Journey to a TV">Send to a TV</a></li>
+        <li class="screen"><a href="/lobby/"><b>Lobby TV</b><span>Welcomes and check-ins</span></a><a class="tv" href="/tv/send/?screen=lobby" aria-label="Send Lobby TV to a TV">Send to a TV</a></li>
+        <li class="screen"><a href="/lobby/countdown"><b>Projector</b><span>Countdown and game time</span></a><a class="tv" href="/tv/send/?screen=projector" aria-label="Send Projector to a TV">Send to a TV</a></li>
       </ul>
     </section>
     <section>
       <h2>Remotes</h2>
       <ul>
         <li><a href="https://cast.kvbchurch.org/"><b>Cast</b><span>Present on the lobby TV (type its code)</span></a></li>
+        <li><a href="/tv/send/"><b>Send to a TV</b><span>Put a screen on any TV or Chromecast</span></a></li>
         <li><a href="/lobby/scoreboard.html"><b>Game time scoreboard</b><span>Scores, stopwatch and timer</span></a></li>
         <li><a href="/tools/photos/"><b>No photos</b><span>Who can't be photographed, by club</span></a></li>
         <li><a href="/journey/remote/"><b>Journey remote</b><span>Run the lesson from your phone</span></a></li>

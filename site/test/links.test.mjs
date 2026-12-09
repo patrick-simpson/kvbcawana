@@ -20,6 +20,9 @@ const ALLOWED = [
   '/tools/email/', // owner 2026-11-13: club email, each director writes to their own club's parents
   '/tools/print/', // owner 2026-10-28: the letterhead maker; renamed the Print tool 2026-11-05
   '/tools/photos/', // owner 2026-12-02: the no-photo list, by club, for leaders with the passphrase
+  '/tv/send/', // owner 2026-12-09: Send to a TV, under Remotes
+  // ...and beside each screen, the phone page with that screen picked (the one query string allowed).
+  '/tv/send/?screen=classroom', '/tv/send/?screen=journey', '/tv/send/?screen=lobby', '/tv/send/?screen=projector',
   '/download/kvbc-awana', '/help', '/capabilities.html', '/release-notes/printer.md',
   '/',
 ];
@@ -38,14 +41,14 @@ test('every link is one of the listed pages: no extra links, no passphrase, quer
   for (const href of hrefs) {
     assert.ok(ALLOWED.includes(href), `${href} is not in the allowed list`);
     assert.ok(!href.includes('passphrase'), `${href} names a passphrase`);
-    assert.ok(!href.includes('?'), `${href} has a query string`);
+    if (!href.startsWith('/tv/send/?screen=')) assert.ok(!href.includes('?'), `${href} has a query string`);
     if (href === CAST) continue;
     assert.ok(href.startsWith('/'), `${href} is not a site-relative link`);
     assert.ok(!href.includes('http'), `${href} is absolute`);
   }
 });
 
-test('each of the 18 listed pages is linked exactly once', () => {
+test('each of the 23 listed pages is linked exactly once', () => {
   assert.equal(hrefs.length, ALLOWED.length);
   assert.deepEqual([...hrefs].sort(), [...ALLOWED].sort());
 });
