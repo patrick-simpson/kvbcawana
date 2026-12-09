@@ -1,4 +1,13 @@
-﻿## [12.7.0] - 2026-12-09
+﻿## [12.8.0] - 2026-12-09
+**The app reconnects the Bluetooth label printer by itself.** When Windows says the label printer is offline, labels are stuck in its queue, or a label fails, and there is a label waiting or it is club evening, the app switches the laptop's Bluetooth off and on (the same switch as the Bluetooth tile in Windows), turns off "Use printer offline", and waits up to 30 seconds for the printer to come back. Labels waiting in the queue then print. It tries at most once every 5 minutes. After 3 tries that did not help it stops and says so (a notification and a warning on the settings page): a printer that is switched off or flat cannot be fixed this way. A printer that is not connected by Bluetooth is never switched by itself.
+
+**A button for it.** Tray icon → Printing → "Fix the label printer connection" does the same at once and shows what it did, step by step. Pressing it also lets the automatic tries start again.
+
+**Plainer offline warning.** Windows' "offline" now says to check that the printer is on and charged, and its Bluetooth or USB cable.
+
+**Why:** labels did not print on 2026-12-09, and the owner asked for a tool that repairs the Bluetooth connection by itself. On that night the laptop's app was not heard from at all (the 5:47 and 6:15 pm checks), which no printer repair can fix: the app has to be running and signed in.
+
+## [12.7.0] - 2026-12-09
 **Phones can now send a screen to this computer's TV.** On a phone, open any of the screens (the lobby, the projector, the downstairs classroom or Journey), tap "Send to a TV", sign in with the church passphrase and pick this computer under "A church TV". The TV switches to that screen within a moment, and the phone can be closed right away: the TV keeps showing it.
 
 **It is the same as choosing the screen by hand.** If Cast is on, it is turned off first. If that screen is already up, nothing reloads. A computer that only prints labels is never listed. Each switch is noted in the display's log ("screen from a phone: lobby").

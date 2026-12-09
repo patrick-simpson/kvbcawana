@@ -43,6 +43,7 @@ Object.defineProperties(exports, {
   stopChurchSync: { enumerable: true, get: () => stopChurchSync },
   stopCloud: { enumerable: true, get: () => stopCloud },
   stationQuiet: { enumerable: true, get: () => stationQuiet },
+  inStationWindow: { enumerable: true, get: () => inStationWindow },
 });
 
 // ── Online check-in, P2: this computer as a print STATION ───────────────────

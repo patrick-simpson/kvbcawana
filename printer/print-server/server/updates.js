@@ -26,6 +26,7 @@ const $relay = lazy('./relay');
 const $spooler = lazy('./spooler');
 const $configRoutes = lazy('./config-routes');
 const $station = lazy('./station');
+const $printerRepair = lazy('./printer-repair');
 const app = $http.app;
 
 // What other modules (and server.js) read from this one; live bindings, so cycles are safe.
@@ -138,6 +139,7 @@ app.get('/health', async (req, res) => {
   const brandKit = brand.status();
   warnings.push(...brand.warnings());
   warnings.push(...$printing.printerFallbackWarnings());
+  warnings.push(...$printerRepair.printerRepair.warnings());
   let csvUpdatedAt = null;
   try {
     csvUpdatedAt = fs.statSync($config.CSV_FILE).mtime.toISOString();
@@ -170,6 +172,9 @@ app.get('/health', async (req, res) => {
     // Musical printer observability: the last tune attempt's outcome, with
     // the exact Win32 error when the RAW path fails — "it just prints
     // normal" must be diagnosable from the dashboard.
+    // The label printer's Bluetooth repair: running, its last result (with each step), and
+    // whether the automatic tries have given up (printer-repair.js).
+    printerRepair: $printerRepair.printerRepair.status(),
     musicalTune: { enabled: $config.config.musicalPrinter === true, last: $tunes.lastTune },
     // Windows spooler backlog (#256), as NUMBERS rather than prose, so the
     // Night Status card and any future UI don't have to parse a sentence.

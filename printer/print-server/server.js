@@ -45,6 +45,7 @@ const $relay = require('./server/relay');
 const $station = require('./server/station');
 require('./server/canary');
 const $spooler = require('./server/spooler');
+const $printerRepair = require('./server/printer-repair');
 const $updates = require('./server/updates');
 const $configRoutes = require('./server/config-routes');
 require('./server/diagnostics');
@@ -57,6 +58,8 @@ module.exports = {
   get churchSync() { return $station.churchSync; }, startChurchSync: $station.startChurchSync, stopChurchSync: $station.stopChurchSync,
   singlePublisherSilent: $station.singlePublisherSilent, cloudStatus: $station.cloudStatus, clearCheckThePrinter: $station.clearCheckThePrinter, importLaptopHistory: $station.importLaptopHistory, mergeAttendance: $station.mergeAttendance,
   app, startListening: $lifecycle.startListening, stopListening: $lifecycle.stopListening, isBusy: $http.isBusy, resetRelayForTest: $relay.resetRelayForTest, setLatestVersion: $updates.setLatestVersion, setOpsAlertHandler: $eventBuffer.setOpsAlertHandler,
+  // The tray's "Fix the label printer connection" (printer-repair.js).
+  repairPrinter: () => $printerRepair.printerRepair.repair('manual'), printerRepairStatus: () => $printerRepair.printerRepair.status(),
   // For the Electron shell: this module is require-cached across settings
   // saves, so the shell pushes the freshly merged config.json and printer
   // name into the LIVE module instead of relying on load-time state.

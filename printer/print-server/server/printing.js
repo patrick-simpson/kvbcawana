@@ -13,6 +13,7 @@ const $config = lazy('./config');
 const $images = lazy('./images');
 const $customPdf = lazy('./custom-pdf');
 const $spooler = lazy('./spooler');
+const $printerRepair = lazy('./printer-repair');
 
 // What other modules (and server.js) read from this one; live bindings, so cycles are safe.
 Object.defineProperties(exports, {
@@ -322,6 +323,8 @@ async function printLabel(pngPath, printerName) {
     // It may have printed on the name tag printer: a second copy on the backup is
     // exactly what at most once forbids.
     if (e && e.printOutcomeUnknown) throw e;
+    // A definite failure: the next printer check may reconnect it over Bluetooth.
+    try { $printerRepair.printerRepair.noteFailure(); } catch { /* never in the way */ }
     const backup = backupPrinter();
     const main = String(printerName || $config.PRINTER_NAME || '').trim();
     if (!backup || backup.toLowerCase() === main.toLowerCase()

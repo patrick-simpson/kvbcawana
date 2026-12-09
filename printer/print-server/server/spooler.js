@@ -11,6 +11,8 @@ const $eligibility = lazy('./eligibility');
 const $images = lazy('./images');
 const $printing = lazy('./printing');
 const $customPdf = lazy('./custom-pdf');
+const $printerRepair = lazy('./printer-repair');
+const $station = lazy('./station');
 
 // What other modules (and server.js) read from this one; live bindings, so cycles are safe.
 Object.defineProperties(exports, {
@@ -226,7 +228,7 @@ const SPOOLER_UNKNOWN = Object.freeze(
 // printer is (a PDF writer, or whatever else is installed).
 const PRINTER_STATUS_PROBLEMS = {
   1: 'paused', 2: 'in an error state', 4: 'reporting a paper jam', 5: 'out of labels',
-  7: 'reporting a paper problem', 8: 'offline (check its USB cable and power)',
+  7: 'reporting a paper problem', 8: 'offline (check that it is on and charged, and its Bluetooth or USB cable)',
 };
 function printerSetupWarnings(name, printers) {
   const chosen = String(name || '').trim();
@@ -326,5 +328,13 @@ async function probePrinterWarnings(now) {
   }
 
   cachedPrinterCheck = { warnings, checkedAt: now, spooler };
+  // The Bluetooth repair (printer-repair.js) decides from this look whether to reconnect
+  // the printer by itself. Windows only, never awaited: /health is not held by a repair.
+  if (process.platform === 'win32' && !$config.CUPS_BACKEND) {
+    try {
+      const started = $printerRepair.printerRepair.afterCheck({ warnings, spooler, clubEvening: $station.inStationWindow() });
+      if (started) started.then(() => { cachedPrinterCheck.checkedAt = 0; }, () => {});
+    } catch (e) { /* the repair never breaks the check */ }
+  }
   return warnings;
 }

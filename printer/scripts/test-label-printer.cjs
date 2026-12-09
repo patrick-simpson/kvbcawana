@@ -176,7 +176,7 @@ exit 0
     check('a missing printer is printerNotFound', types(w('Phomemo D450', [{ Name: 'Microsoft Print to PDF', PrinterStatus: 0 }])) === 'printerNotFound');
     check('an offline D450 is printerOffline, worded for a volunteer',
       types(w('Phomemo D450', [{ Name: 'Phomemo D450', PrinterStatus: 8 }])) === 'printerOffline'
-      && /USB cable and power/.test(w('Phomemo D450', [{ Name: 'Phomemo D450', PrinterStatus: 8 }])[0].message));
+      && /on and charged, and its Bluetooth or USB cable/.test(w('Phomemo D450', [{ Name: 'Phomemo D450', PrinterStatus: 8 }])[0].message));
     check('out of labels and paused are printerOffline too',
       [5, 1].every((st) => types(w('D450', [{ Name: 'D450', PrinterStatus: st }])) === 'printerOffline'));
     check('a failed query is printerCheckFailed, never "fine"', types(w('D450', null)) === 'printerCheckFailed');

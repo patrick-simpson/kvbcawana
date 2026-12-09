@@ -512,6 +512,14 @@ function buildTray(config) {
         label: failed ? '▶ Start print server' : 'Restart print server',
         click: () => startServer(currentConfig || loadConfig() || {})
       },
+      {
+        // Owner 2026-12-09: switches the laptop's Bluetooth off and on and waits for the
+        // label printer to come back (print-server/printer-repair.js). The app also does
+        // it by itself when the printer drops; this is the button for "do it now".
+        label: printerRepairRunning ? 'Fixing the label printer connection…' : 'Fix the label printer connection',
+        enabled: !failed && !printerRepairRunning,
+        click: () => fixPrinterConnection()
+      },
     ];
     if (config.checkinUrl) {
       printing.push({
@@ -1370,6 +1378,25 @@ function startStationLoop() {
     }
   }, 30 * 1000);
   if (stationLoop.unref) stationLoop.unref();
+}
+
+// The tray's "Fix the label printer connection" (owner 2026-12-09): the print server's
+// Bluetooth repair, then Windows' own box with what happened, step by step.
+let printerRepairRunning = false;
+async function fixPrinterConnection() {
+  if (printerRepairRunning || !serverModule || typeof serverModule.repairPrinter !== 'function') return;
+  printerRepairRunning = true;
+  refreshTray();
+  let r = null;
+  try { r = await serverModule.repairPrinter(); } catch (e) { r = { outcome: 'error', message: String((e && e.message) || e), steps: [] }; }
+  printerRepairRunning = false;
+  refreshTray();
+  const good = r && (r.outcome === 'fixed' || r.outcome === 'was-fine');
+  dialog.showMessageBox({
+    type: good ? 'info' : 'warning', title: APP_NAME,
+    message: (r && r.message) || 'The repair could not run.',
+    detail: r && r.steps && r.steps.length ? `What the app did:\n${r.steps.map((s) => `• ${s}`).join('\n')}` : undefined,
+  }).catch(() => {});
 }
 
 async function stationClick(action) {

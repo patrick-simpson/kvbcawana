@@ -328,6 +328,15 @@ describe('the tray menu is grouped (owner 2026-11-08: "redesign the context menu
     assert.match(tray, /if \(castNeedsSignIn\) groups\.cast\.unshift\(\{ label: 'Sign this computer in \(needed for Cast\)\.\.\.', click: \(\) => openWizard\(\) \}, \{ type: 'separator' \}\);/);
   });
 
+  it('has "Fix the label printer connection" in the Printing menu (owner 2026-12-09)', () => {
+    const printing = tray.slice(tray.indexOf('const printing = ['), tray.indexOf("label: 'Printing'"));
+    assert.match(printing, /label: printerRepairRunning \? 'Fixing the label printer connection…' : 'Fix the label printer connection',/);
+    assert.match(printing, /enabled: !failed && !printerRepairRunning,\n\s+click: \(\) => fixPrinterConnection\(\)/);
+    const fix = main.slice(main.indexOf('async function fixPrinterConnection()'), main.indexOf('async function stationClick('));
+    assert.match(fix, /r = await serverModule\.repairPrinter\(\);/);
+    assert.match(fix, /dialog\.showMessageBox\(\{/);
+  });
+
   it('the display hands main.js its groups', () => {
     assert.match(display, /function menuGroups\(\)/);
     assert.match(display, /\{ label: 'Screen', submenu: g\.screen \}/);
