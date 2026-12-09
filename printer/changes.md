@@ -1,4 +1,11 @@
-﻿## [12.6.0] - 2026-12-07
+﻿## [12.7.0] - 2026-12-09
+**Phones can now send a screen to this computer's TV.** On a phone, open any of the screens (the lobby, the projector, the downstairs classroom or Journey), tap "Send to a TV", sign in with the church passphrase and pick this computer under "A church TV". The TV switches to that screen within a moment, and the phone can be closed right away: the TV keeps showing it.
+
+**It is the same as choosing the screen by hand.** If Cast is on, it is turned off first. If that screen is already up, nothing reloads. A computer that only prints labels is never listed. Each switch is noted in the display's log ("screen from a phone: lobby").
+
+**Why:** the owner asked for an easy way to put any screen on a TV from a phone without leaving the phone open.
+
+## [12.6.0] - 2026-12-07
 **An old .ppt asks before it opens.** Choosing an older PowerPoint file (.ppt) for Import in the Cast control window now asks first: it cannot be checked for pictures or parts linked to other computers the way a .pptx can. "Open anyway" carries on; Cancel (the default) stops, and the safest path is to open it in PowerPoint and save it as .pptx.
 
 **A crafted PowerPoint can no longer freeze the app.** The link check that runs before PowerPoint opens a deck now reads each file part once, with a limit on the total size and the number of parts, and reads quoted values whole (a `>` inside one no longer hides a link). A hostile deck from a phone upload could make the old check run for hours on the app's main thread.
