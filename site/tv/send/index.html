@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#3A332A">
+<title>Send to a TV · Kennebec Valley Baptist Church</title>
+<link rel="stylesheet" href="../church/church.css">
+<style>
+  /* The phone page (owner 2026-12-09; docs/SEND-TO-TV.md): the church's look (Cast's kit,
+     site/cast/church/): charcoal on cream, Jost headings, Almarai text, deep green for the
+     one thing to press. A phone first (412 px wide), big tap targets, flat, no motion. */
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--cream); color: var(--charcoal); font: 400 17px/1.45 var(--body); }
+  header { padding: 14px 16px; background: var(--charcoal); }
+  header img { display: block; width: 170px; height: auto; }
+  h1 { margin: 4px 0 12px; font: 500 28px/1.1 var(--heading); letter-spacing: .01em; }
+  main { max-width: 34rem; margin: 0 auto; padding: 14px 16px 40px; }
+  h2 { margin: 0 0 4px; font: 500 20px/1.2 var(--heading); }
+  .kicker { margin: 0 0 8px; font: 500 13px/1.2 var(--heading); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  p { margin: 0 0 10px; }
+  .card { margin: 0 0 14px; padding: 16px; background: #fff; border: 1px solid var(--rule); border-radius: 14px; }
+  button { font: 600 17px/1.2 var(--body); color: var(--charcoal); background: var(--sand); border: 2px solid transparent; border-radius: 12px; min-height: 52px; padding: 12px 16px; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+  button:disabled { opacity: .55; cursor: default; }
+  .go { width: 100%; background: var(--green); color: #fff; }
+  .go:active:not(:disabled) { background: var(--green-press); }
+  .quiet { min-height: 40px; padding: 8px 12px; font-size: 15px; background: transparent; border-color: var(--rule); }
+  #screens { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #screens button[aria-pressed="true"] { background: var(--charcoal); color: var(--cream); }
+  ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+  .tv { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; background: var(--cream); border-color: var(--rule); min-height: 60px; }
+  .tv b { font-weight: 700; overflow-wrap: anywhere; }
+  .state { flex: none; font: 500 14px/1 var(--heading); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .state.on { color: var(--green); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .note { min-height: 1.45em; margin: 6px 0 0; font-weight: 700; }
+  .note:empty { display: none; }
+  .note.good { color: var(--green); }
+  .note.bad { color: var(--error); }
+  .addr { font-weight: 700; overflow-wrap: anywhere; }
+  label { display: block; margin: 4px 0 6px; font: 500 14px/1.2 var(--heading); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  input { width: 100%; min-height: 56px; padding: 10px 14px; font: 500 28px/1 var(--heading); letter-spacing: .12em; color: var(--charcoal); background: #fff; border: 2px solid var(--charcoal); border-radius: 12px; }
+  #code { text-align: center; font-variant-numeric: tabular-nums; }
+  #passphrase { font: 400 18px/1.2 var(--body); letter-spacing: 0; }
+  form { display: grid; gap: 10px; }
+  .help { font-size: 15px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <img src="../church/kvbc-logo-white.png" alt="Kennebec Valley Baptist Church">
+</header>
+<main>
+  <h1>Send to a TV</h1>
+  <form class="card" id="signin" hidden>
+    <h2>Sign in</h2>
+    <p>Put a screen on a TV, then put your phone away. Leaders only.</p>
+    <label for="passphrase">Church passphrase</label>
+    <input id="passphrase" type="password" autocomplete="current-password">
+    <button type="submit" class="go" id="signin-btn">Sign in</button>
+    <p class="note bad" id="note" role="status"></p>
+  </form>
+
+  <div id="app" hidden>
+    <section class="card" aria-labelledby="screens-h">
+      <p class="kicker" id="screens-h">The screen</p>
+      <div id="screens" role="group" aria-label="The screen"></div>
+    </section>
+
+    <section class="card" aria-labelledby="church-h">
+      <div class="row">
+        <h2 id="church-h">A church TV</h2>
+        <button type="button" class="quiet" id="refresh">Refresh</button>
+      </div>
+      <p class="help">A TV with the KVBC Awana app. Tap it to show <span data-words></span> there.</p>
+      <ul id="tvs"></ul>
+      <p class="help" id="tvs-note" role="status"></p>
+      <p class="note good" id="tv-sent" role="status"></p>
+    </section>
+
+    <section class="card" id="cast-sec" aria-labelledby="cast-h" hidden>
+      <h2 id="cast-h">A Chromecast</h2>
+      <p class="help">The phone and the Chromecast on the same Wi-Fi. The TV then shows a code: type it below.</p>
+      <button type="button" class="go" id="cast-btn">Cast to a Chromecast</button>
+      <p class="note" id="cast-note" role="status"></p>
+    </section>
+
+    <section class="card" aria-labelledby="any-h">
+      <h2 id="any-h">Any TV with a web browser</h2>
+      <p>On the TV, open <span class="addr">awana.kvbchurch.org/tv</span> and type the code it shows here.</p>
+      <form id="code-form">
+        <label for="code">Type the code the TV shows</label>
+        <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" aria-describedby="code-note">
+        <button type="submit" class="go" id="code-go">Show <span data-words></span> there</button>
+        <p class="note" id="code-note" role="status"></p>
+      </form>
+    </section>
+  </div>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

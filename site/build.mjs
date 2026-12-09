@@ -9,6 +9,7 @@
 //   /settings    a redirect to /lobby/settings.html, one settings page (ROADMAP.md#settings-page)
 //   /journey/    the Journey kiosk (journey/public, build-stamped)
 //   /classroom/  the downstairs classroom screen (classroom/public, build-stamped)
+//   /tv/         Send to a TV: the TV page (a code) and /tv/send/, the phone page (site/tv/)
 //   /checkin     the ONE check-in page (phones, tablets, the desk; owner 2026-10-12), made
 //                from the print app's phone page (site/checkin/checkin-page.mjs) on the
 //                desk's online path: passphrase v2, the Worker's desk routes, every seal
@@ -33,7 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { downloadRedirects } from './lib/downloads.js';
 import { REPO_FOLDERS, RELEASE_FILES, mustStream, releaseBase, releaseFiles, repoPathFor } from './lib/largeFiles.js';
 import { castRedirects, pageRedirects } from './lib/redirects.js';
-import { HTTPS_HEADERS, SITE_HEADERS, appPagePolicy, inlineScriptHashes, presenterPagePolicy, toolPagePolicy, tvPagePolicy } from './lib/securityHeaders.js';
+import { HTTPS_HEADERS, SITE_HEADERS, appPagePolicy, inlineScriptHashes, presenterPagePolicy, toolPagePolicy, tvPagePolicy, tvSendPolicy } from './lib/securityHeaders.js';
 import { LETTERHEAD_SVGS, letterHtml, parseLetter } from '../shared/letterhead.js';
 import { buildCheckinPages, CHECKIN_MODULES } from './checkin/checkin-page.mjs';
 
@@ -169,6 +170,21 @@ copyBible(path.join(classroomOut, 'bible'));
   const logoOut = path.join(OUT, 'logo');
   mkdirSync(logoOut, { recursive: true });
   cpSync(path.join(ROOT, 'site', 'logo', 'index.html'), path.join(logoOut, 'index.html'));
+}
+
+// /tv: Send to a TV (owner 2026-12-09; docs/SEND-TO-TV.md; worker/src/routes.md 10.29). The TV
+// page (/tv/: a code, then the screen the phone picked) and the phone page (/tv/send/), in the
+// church's look: Cast's kit (site/cast/church/) copied beside them, as this site builds no
+// /cast copy. Beside them in /tv/shared/: the screens table and the passphrase sign-in modules.
+// Unlisted; noindex as everything here.
+{
+  const tvOut = path.join(OUT, 'tv');
+  mkdirSync(path.join(tvOut, 'send'), { recursive: true });
+  mkdirSync(path.join(tvOut, 'shared'), { recursive: true });
+  for (const f of ['index.html', 'app.js', 'logic.js']) cpSync(path.join(ROOT, 'site', 'tv', f), path.join(tvOut, f));
+  for (const f of ['index.html', 'app.js', 'logic.js']) cpSync(path.join(ROOT, 'site', 'tv', 'send', f), path.join(tvOut, 'send', f));
+  for (const f of ['sendToTv.js', 'sync-protocol.js', 'cloud-crypto.js']) cpSync(path.join(ROOT, 'shared', f), path.join(tvOut, 'shared', f));
+  cpSync(path.join(ROOT, 'site', 'cast', 'church'), path.join(tvOut, 'church'), { recursive: true });
 }
 
 // /tools/handbook-form: an unlisted setup aid (site/tools/handbook-form/index.html, owner
@@ -385,6 +401,10 @@ const PRINT_CSP = appPagePolicy({ origin: ORIGIN, frames: true, scriptHashes: [.
 // one inline script a page, each allowed by its fingerprint; the page's own modules load from this origin.
 const CHECKIN_CSP = appPagePolicy({ origin: ORIGIN, scriptHashes: pageHashes(path.join(OUT, 'checkin')) });
 const HANDBOOK_FORM_CSP = appPagePolicy({ origin: ORIGIN, scriptHashes: pageHashes(path.join(OUT, 'tools', 'handbook-form')) });
+// Send to a TV (owner 2026-12-09): the TV page runs only this site's scripts (and its inline
+// ones by fingerprint, none today); the phone page may also load Google's Cast sender (gstatic).
+const TV_CSP = appPagePolicy({ origin: ORIGIN, scriptHashes: [...new Set([path.join(OUT, 'tv', 'index.html')].flatMap((f) => inlineScriptHashes(readFileSync(f, 'utf8'), sha256b64)))] });
+const TV_SEND_CSP = tvSendPolicy({ origin: ORIGIN, scriptHashes: pageHashes(path.join(OUT, 'tv', 'send')) });
 writeFileSync(path.join(OUT, '_headers'), [
   '/*',
   '  X-Robots-Tag: noindex, nofollow',
@@ -449,6 +469,21 @@ writeFileSync(path.join(OUT, '_headers'), [
   `  Content-Security-Policy: ${PRINT_CSP}`,
   '/tools/handbook-form/*',
   `  Content-Security-Policy: ${HANDBOOK_FORM_CSP}`,
+  // Send to a TV (owner 2026-12-09): always the newest pages, never in a search engine. The TV
+  // page holds the session it collects: this site's scripts only (appPagePolicy) (no frame-ancestors problem
+  // on a Chromecast: DashCast's force: true opens it as the top page, never in a frame). The
+  // phone page may also load Google's Cast sender. Exact paths, so the two never both apply.
+  '/tv/*',
+  '  Cache-Control: no-cache',
+  '  X-Robots-Tag: noindex, nofollow',
+  '/tv/',
+  `  Content-Security-Policy: ${TV_CSP}`,
+  '/tv/index.html',
+  `  Content-Security-Policy: ${TV_CSP}`,
+  '/tv/send/',
+  `  Content-Security-Policy: ${TV_SEND_CSP}`,
+  '/tv/send/index.html',
+  `  Content-Security-Policy: ${TV_SEND_CSP}`,
   // The old home page, kept unlisted (owner, 2026-10-16): never in a search engine.
   '/classic*',
   '  Cache-Control: no-cache',
@@ -579,7 +614,7 @@ for (const must of ['index.html', 'app.js', 'controls.js', 'plan.js', 'logic.js'
   if (!existsSync(path.join(CAST_OUT, must))) throw new Error(`the Cast site build is missing ${must}`);
 }
 
-for (const must of ['index.html', 'lobby/index.html', 'lobby/countdown.html', 'lobby/settings.html', 'lobby/projector-remote.html', 'lobby/scoreboard.html', 'journey/index.html', 'journey/remote/index.html', 'classroom/index.html', 'classroom/version.json', 'classroom/src/logic.js', 'classroom/src/stage.js', 'classroom/src/shared/classroomRemote.js', 'classroom/src/shared/screenShare.js', 'classroom/remote/index.html', 'classroom/remote/remote.js', 'classroom/bible/lookup.js', 'classroom/bible/kjv/43-john.json', 'journey/remote/remote.js', 'journey/bible/lookup.js', 'journey/bible/kjv/43-john.json', 'journey/src/shared/journeyRemote.js', 'lobby/shared/sync.json', 'checkin/index.html', 'checkin/ym/index.html', 'checkin/desk-transport.js', 'checkin/cloud-crypto.js', 'checkin/clubs.js', 'checkin/brand/fonts.css', 'links/index.html', 'copyright/index.html', 'logo/index.html', 'tools/handbook-form/index.html', 'tools/print/index.html', 'tools/email/index.html', 'tools/email/app.js', 'tools/email/logic.js', 'tools/email/mailhtml.js', 'tools/email/art/awana.png', 'tools/email/art/tnt.png', 'tools/email/shared/sync-protocol.js', 'tools/shares/index.html', 'tools/shares/app.js', 'tools/shares/shared/cloud-crypto.js', 'tools/photos/index.html', 'tools/photos/app.js', 'tools/photos/logic.js', 'tools/photos/shared/sync-protocol.js', 'tools/photos/shared/cloud-crypto.js', 'tools/print/shared/letterhead.js', 'tools/tally/index.html', 'presentation/index.html', 'presentation/app.js', 'presentation/shared/cloud-crypto.js', 'classic.html', 'robots.txt', 'lobby/showcase.html', 'lobby/countdown-showcase.html', 'lobby/settings-showcase.html', 'journey/showcase.html', 'journey/remote/showcase.html', 'checkin/showcase.html']) {
+for (const must of ['index.html', 'lobby/index.html', 'lobby/countdown.html', 'lobby/settings.html', 'lobby/projector-remote.html', 'lobby/scoreboard.html', 'journey/index.html', 'journey/remote/index.html', 'classroom/index.html', 'classroom/version.json', 'classroom/src/logic.js', 'classroom/src/stage.js', 'classroom/src/shared/classroomRemote.js', 'classroom/src/shared/screenShare.js', 'classroom/remote/index.html', 'classroom/remote/remote.js', 'classroom/bible/lookup.js', 'classroom/bible/kjv/43-john.json', 'journey/remote/remote.js', 'journey/bible/lookup.js', 'journey/bible/kjv/43-john.json', 'journey/src/shared/journeyRemote.js', 'lobby/shared/sync.json', 'checkin/index.html', 'checkin/ym/index.html', 'checkin/desk-transport.js', 'checkin/cloud-crypto.js', 'checkin/clubs.js', 'checkin/brand/fonts.css', 'links/index.html', 'tv/index.html', 'tv/app.js', 'tv/logic.js', 'tv/send/index.html', 'tv/send/app.js', 'tv/send/logic.js', 'tv/shared/sendToTv.js', 'tv/shared/sync-protocol.js', 'tv/shared/cloud-crypto.js', 'tv/church/church.css', 'tv/church/kvbc-logo-white.png', 'tv/church/fonts/Jost-Variable.ttf', 'classroom/src/shared/sendToTvButton.js', 'journey/src/shared/sendToTvButton.js', 'copyright/index.html', 'logo/index.html', 'tools/handbook-form/index.html', 'tools/print/index.html', 'tools/email/index.html', 'tools/email/app.js', 'tools/email/logic.js', 'tools/email/mailhtml.js', 'tools/email/art/awana.png', 'tools/email/art/tnt.png', 'tools/email/shared/sync-protocol.js', 'tools/shares/index.html', 'tools/shares/app.js', 'tools/shares/shared/cloud-crypto.js', 'tools/photos/index.html', 'tools/photos/app.js', 'tools/photos/logic.js', 'tools/photos/shared/sync-protocol.js', 'tools/photos/shared/cloud-crypto.js', 'tools/print/shared/letterhead.js', 'tools/tally/index.html', 'presentation/index.html', 'presentation/app.js', 'presentation/shared/cloud-crypto.js', 'classic.html', 'robots.txt', 'lobby/showcase.html', 'lobby/countdown-showcase.html', 'lobby/settings-showcase.html', 'journey/showcase.html', 'journey/remote/showcase.html', 'checkin/showcase.html']) {
   if (!existsSync(path.join(OUT, must))) throw new Error(`site build is missing ${must}`);
 }
 console.log(`\n✓ site/dist built for ${ORIGIN} (build ${BUILD_ID.slice(0, 7)})`);

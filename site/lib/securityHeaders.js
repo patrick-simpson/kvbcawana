@@ -169,3 +169,22 @@ export function appPagePolicy({ origin, scriptHashes = [], frames = false }) {
     "frame-ancestors 'self'",
   ].join('; ');
 }
+
+/**
+ * The phone page that sends a screen to a TV (/tv/send/, owner 2026-12-09; docs/SEND-TO-TV.md):
+ * appPagePolicy (this site's scripts and its inline ones by hash, never 'unsafe-inline' or
+ * eval) plus Google's Cast sender, which loads only from www.gstatic.com (cast_sender.js,
+ * then its cast_framework.js; Chrome's device picker is the browser's own). gstatic is
+ * allowed here ONLY. The TV page itself (/tv/) takes plain appPagePolicy: it holds the
+ * session it collects and runs only this site's scripts.
+ * @param {{ origin: string, scriptHashes?: string[] }} o origin = the site's https origin
+ */
+export function tvSendPolicy({ origin, scriptHashes = [] }) {
+  const GSTATIC = 'https://www.gstatic.com';
+  return appPagePolicy({ origin, scriptHashes }).split('; ').map((d) => {
+    const name = d.split(' ')[0];
+    if (name === 'script-src' || name === 'img-src' || name === 'connect-src') return `${d} ${GSTATIC}`;
+    if (name === 'frame-src') return `frame-src ${GSTATIC}`;
+    return d;
+  }).join('; ');
+}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Send to a TV · Kennebec Valley Baptist Church</title>
+<link rel="stylesheet" href="church/church.css">
+<style>
+  /* The TV page (owner 2026-12-09; docs/SEND-TO-TV.md): the church's look, as the Cast
+     TV's code screen (site/cast/screen/): white on black, the church's white logo, Jost.
+     Sizes in --u, 1% of the largest 16:9 box in the window, so a Chromecast's 720p and a
+     1080p TV draw the same picture; the code is about a ninth of the screen tall, read
+     from across a room. No motion, no shadows: a Chromecast is a weak browser. */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { background: #000; color: #FFFFFF; font-family: var(--body); -webkit-font-smoothing: antialiased; cursor: none; --u: min(1vw, 1.7778vh); }
+  [hidden] { display: none !important; }
+  .page { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; padding: 6.2vh 7vw 6.6vh; }
+  .logo { width: calc(22 * var(--u)); min-width: 200px; height: auto; display: block; }
+  .middle { align-self: center; min-width: 0; }
+  .kicker { margin: 0 0 calc(2 * var(--u)); font: 500 calc(2.4 * var(--u))/1.2 var(--heading); letter-spacing: .16em; text-transform: uppercase; color: var(--tan); }
+  .code { margin: 0; font: 600 calc(15 * var(--u))/1 var(--heading); letter-spacing: .06em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .rule { width: calc(10 * var(--u)); height: max(2px, calc(.35 * var(--u))); margin: calc(3.2 * var(--u)) 0; background: var(--tan); }
+  .how { margin: 0; font: 400 calc(3.2 * var(--u))/1.35 var(--body); color: rgba(255, 255, 255, .85); }
+  .how b { font-weight: 700; color: #FFFFFF; }
+  .note { margin: 0; font: 400 calc(3.4 * var(--u))/1.4 var(--body); max-width: 60ch; }
+  .note:empty { display: none; }
+  .foot { margin: 0; font: 400 calc(1.9 * var(--u))/1.4 var(--body); color: rgba(255, 255, 255, .6); }
+</style>
+</head>
+<body>
+<div class="page">
+  <img class="logo" src="church/kvbc-logo-white.png" alt="Kennebec Valley Baptist Church">
+  <div class="middle">
+    <div id="pair" hidden>
+      <p class="kicker">Send a screen to this TV</p>
+      <p class="code" id="code" role="status"></p>
+      <div class="rule" aria-hidden="true"></div>
+      <p class="how">Type this code on your phone: <b id="where">awana.kvbchurch.org/tv/send</b></p>
+    </div>
+    <p class="note" id="note" role="status">Getting a code&hellip;</p>
+  </div>
+  <p class="foot">A new code every 10 minutes. Once the screen is up, the phone can be put away.</p>
+</div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
