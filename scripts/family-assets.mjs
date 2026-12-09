@@ -16,6 +16,8 @@
 //                   classroomRemote.js, sync-protocol.js and cloud-crypto.js -> classroom/public/src/shared/
 //                   (the downstairs classroom screen, owner 2026-10-17: its schedule asks the rule;
 //                   the Sparks remote, 2026-10-18: its rules and its passphrase sign-in)
+//   send to a TV    canonical shared/sendToTvButton.js -> journey/ and classroom/public/src/shared/
+//                   (the phone-only "Send to a TV" button, owner 2026-12-09)
 //
 //   committed copies  the CommonJS copies of shared/*.js the Windows app ships
 //                     (printer/print-server/*.js and the display's clubNight.js; table in
@@ -51,11 +53,11 @@ export const KIT = 'shared/brand';
 // club-night rule its Trek small group card follows (src/schedule/25-trek.js);
 // and the phone remote's rules (public/remote/, which also signs in with the first two);
 // and the club transition gap (src/schedule/29-transition-gap.js, owner 2026-10-17).
-export const JOURNEY_MODULES = ['sync-protocol.js', 'cloud-crypto.js', 'clubNight.js', 'journeyRemote.js', 'transitionGap.js', 'shareBanner.js'];
+export const JOURNEY_MODULES = ['sync-protocol.js', 'cloud-crypto.js', 'clubNight.js', 'journeyRemote.js', 'transitionGap.js', 'shareBanner.js', 'sendToTvButton.js'];
 // What each app holds a copy of. Paths are repo-relative.
 export const COPIES = {
   journey: { kit: 'journey/public/brand', modules: 'journey/public/src/shared' },
-  classroom: { kit: 'classroom/public/brand', modules: 'classroom/public/src/shared', moduleList: ['clubNight.js', 'transitionGap.js', 'classroomRemote.js', 'sync-protocol.js', 'cloud-crypto.js', 'screenShare.js', 'shareBanner.js'] },
+  classroom: { kit: 'classroom/public/brand', modules: 'classroom/public/src/shared', moduleList: ['clubNight.js', 'transitionGap.js', 'classroomRemote.js', 'sync-protocol.js', 'cloud-crypto.js', 'screenShare.js', 'shareBanner.js', 'sendToTvButton.js'] },
   printer: { kit: 'printer/print-server/public/brand', committed: true },
 };
 

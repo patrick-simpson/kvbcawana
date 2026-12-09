@@ -636,4 +636,10 @@ if (CONFIGURE) {
   setInterval(loadNight, NIGHT_REFRESH_MS);
   setInterval(checkBuild, 3 * 60 * 1000);
   window.addEventListener('online', () => { loadNight(); checkBuild(); });
+  // Send to a TV (owner 2026-12-09; docs/SEND-TO-TV.md): a phone opening this page gets a
+  // small button to the phone page (shared/sendToTvButton.js, a byte copy beside this file,
+  // with this script's ?v=); it decides itself, never on the classroom PC or in the app.
+  import(new URL(`./shared/sendToTvButton.js${own.search}`, own).href)
+    .then((m) => m.mountSendToTvButton('classroom'))
+    .catch(() => { /* no button */ });
 }
