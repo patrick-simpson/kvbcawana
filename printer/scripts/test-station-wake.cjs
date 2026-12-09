@@ -65,12 +65,39 @@ function fakeWs() {
     // A computer's own bell (owner 2026-11-08: the presentation controls' show-presentation).
     check('no station id: no station parameter (a computer\'s bell, not a station)',
       sw.wakeUrl('https://awana.kvbchurch.org/api', 's', '') === 'wss://awana.kvbchurch.org/api/v1/live?session=s');
-    check('a screen ring for THIS id is its ring', sw.isScreenRing('{"e":"changed","d":{"what":"screen-action","id":"pc_1","action":"show-presentation"}}', 'pc_1') === true);
+    // 12.6.0: the same ring for a phone's Send to a TV (show-screen); the ring carries no data.
+    check('a screen ring for THIS id is its ring', sw.isScreenRing('{"e":"changed","d":{"what":"screen-action","id":"pc_1","action":"show-presentation"}}', 'pc_1') === true
+      && sw.isScreenRing('{"e":"changed","d":{"what":"screen-action","id":"pc_1"}}', 'pc_1') === true);
     check('another id, another doorbell, a print ring or junk is not',
       !sw.isScreenRing('{"e":"changed","d":{"what":"screen-action","id":"pc_2"}}', 'pc_1') && !sw.isScreenRing('{"e":"changed","d":{"what":"print"}}', 'pc_1')
       && !sw.isScreenRing('pong', 'pc_1') && !sw.isScreenRing('{', 'pc_1') && !sw.isScreenRing('{"e":"changed","d":{"what":"screen-action","id":""}}', ''));
     check('another doorbell, a frame, pong and junk are not',
       !sw.isWake('{"e":"changed","d":{"what":"calendar"}}') && !sw.isWake('{"e":"tally","d":{}}') && !sw.isWake('pong') && !sw.isWake('{') && !sw.isWake(null));
+  }
+
+  console.log("\na computer's own bell (12.6.0: a phone's Send to a TV): no station id, only its own screen-action ring");
+  {
+    const c = clock();
+    const { FakeWs, made } = fakeWs();
+    let wakes = 0;
+    let wanted = false;   // main.js bellWanted: the display role on and set up
+    const w = sw.startStationWake({
+      signedIn: () => (wanted ? { base: 'https://awana.kvbchurch.org/api', session: 'S' } : null), stationId: () => '',
+      match: (data) => sw.isScreenRing(data, 'pc_1'), onWake: () => { wakes++; }, tag: '[device]',
+      WebSocketImpl: FakeWs, setTimeoutFn: c.setT, clearTimeoutFn: c.clearT, now: c.now,
+    });
+    check('no display role: no socket', made.length === 0);
+    wanted = true;
+    c.run(60 * 1000);
+    check('then ONE socket, with no station parameter', made.length === 1 && /\/v1\/live\?session=S$/.test(made[0].url), made[0] && made[0].url);
+    made[0].onopen();
+    made[0].onmessage({ data: '{"e":"changed","d":{"what":"print"}}' });
+    made[0].onmessage({ data: '{"e":"changed","d":{"what":"screen-action","id":"pc_2"}}' });
+    check("a print ring or another computer's ring does not wake it", wakes === 0, `${wakes}`);
+    made[0].onmessage({ data: '{"e":"changed","d":{"what":"screen-action","id":"pc_1"}}' });
+    check('its own ring wakes it (device-sync says hello at once)', wakes === 1, `${wakes}`);
+    w.stop();
+    check('stopped on quit', made[0].closed === true);
   }
 
   console.log('\na ring kicks the puller; pings keep it alive; a quiet socket is reopened');

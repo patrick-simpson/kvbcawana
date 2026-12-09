@@ -28,7 +28,8 @@ function wakeUrl(base, session, stationId) {
 
 /**
  * Is this socket message the ring for THIS computer's screen (an action waits
- * for it: the presentation controls' show-presentation, owner 2026-11-08)?
+ * for it: a phone's Send to a TV, show-screen, 12.6.0; first the presentation
+ * controls' show-presentation, owner 2026-11-08)?
  * @param {unknown} data @param {string} id this computer's screen id (roles.json deviceId)
  */
 function isScreenRing(data, id) {

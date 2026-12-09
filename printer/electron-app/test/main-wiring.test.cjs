@@ -168,6 +168,16 @@ describe('show-screen from a phone (Send to a TV, owner 2026-12-09; 12.6.0)', ()
     assert.ok(!/showScreen\('presentation'\)/.test(main));
   });
 
+  it('the bell: one live-channel socket, display role only, no station id; its own ring wakes device-sync; stopped on quit', () => {
+    assert.match(main, /const bellWanted = \(\) => roles\.display && roles\.setupDone;/);
+    assert.match(main, /signedIn: \(\) => \{ const s = bellWanted\(\) \? deviceSession\(\) : null;/);
+    assert.match(main, /match: \(data\) => wake\.isScreenRing\(data, roles\.deviceId\)/);
+    assert.match(main, /stationId: \(\) => '',/);
+    assert.match(main, /onWake: \(\) => \{ if \(deviceSync\) deviceSync\.wake\(\); \}/);
+    assert.match(main, /if \(screenBell\) screenBell\.stop\(\);/);
+    assert.equal((main.match(/screenBell = wake\.startStationWake\(/g) || []).length, 1, 'one socket');
+  });
+
   it('showScreen lets a tray Hide go, switches another screen as if chosen, and never reloads the same screen up', () => {
     const fn = display.slice(display.indexOf('function showScreen(id)'), display.indexOf('/** New hours apply at once'));
     assert.match(fn, /state\.overrides = NO_OVERRIDES/);
