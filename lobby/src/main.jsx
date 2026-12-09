@@ -20,6 +20,7 @@ import '@fontsource-variable/nunito';
 import App from './App.jsx';
 import { RootErrorBoundary } from './components/RootErrorBoundary.jsx';
 import { forgetPresentationKey } from './lib/forgetPresentationKey.js';
+import { mountSendToTvButton } from '../../shared/sendToTvButton.js';
 import './styles/app.css';
 
 // Jelly UI web components (<jelly-theme>, <jelly-button>, …), vendored
@@ -41,6 +42,11 @@ forgetPresentationKey();
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
+
+// Send to a TV (owner 2026-12-09; docs/SEND-TO-TV.md): a phone opening the lobby
+// gets a small button to the phone page; never on a TV, in the app, framed, in
+// configure mode or on the settings page (this bundle is settings.html too).
+mountSendToTvButton('lobby');
 
 // <jelly-theme> scopes the Jelly UI design tokens to the app (mode="auto"
 // follows the OS light/dark preference). It renders display:contents —
