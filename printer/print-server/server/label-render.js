@@ -291,7 +291,7 @@ function backwardsWords(text) {
 // ── Doodles on a special night (owner 2026-12-05) ────────────────────────────
 // Ink doodles painted in Krita (printer/scripts/tag-doodles/) in the EMPTY
 // corners of the text area: a Christmas set (snowflake, star, candy cane,
-// holly) when the Worker says the night is a Christmas one (`season`), a
+// ornament) when the Worker says the night is a Christmas one (`season`), a
 // Backwards Night set (rewind sign, arrows turning back) with `backwards`.
 // Decoration only, so it can never cost a child a word or a safety mark:
 //   - never in a bottom corner of a label with anything on its icon row
