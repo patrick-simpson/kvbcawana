@@ -146,12 +146,26 @@ describe('a second launch', () => {
   });
 });
 
-describe('show-presentation is gone (owner 2026-11-09: the presentation is over; 10.13.0)', () => {
-  it('no action handler, no Presentation screen shown from afar, no live-channel bell for it', () => {
+describe('show-screen from a phone (Send to a TV, owner 2026-12-09; 12.6.0)', () => {
+  const fn = main.slice(main.indexOf('onAction: (action, data) => {'), main.indexOf('    log: (...a) => console.log(...a),\n  });\n', main.indexOf('onAction: (action, data) => {')));
+
+  it('only show-screen, only with the display role, only a choosable screen', () => {
+    assert.ok(fn.length > 0, 'onAction is wired');
+    assert.match(fn, /if \(action !== 'show-screen'\) return;\n      if \(!roles\.display \|\| !display\)/);
+    assert.match(fn, /if \(!CHOOSABLE\.some\(\(s\) => s\.id === id\)\) \{/);
+  });
+
+  it('logged in display.log, Cast turned off first, then display.showScreen(id) (the same screen up is left alone)', () => {
+    assert.match(fn, /display\.log\('screen from a phone:', id\);/);
+    const off = fn.indexOf("if (display.info().settings.screen === 'cast') display.castOff();");
+    const show = fn.indexOf('display.showScreen(id)');
+    assert.ok(off > 0 && show > off, 'castOff before showScreen');
+    assert.match(fn, /refreshTray\(\);/);
+  });
+
+  it('no show-presentation and no Presentation screen any more (10.13.0)', () => {
     assert.ok(!/show-presentation/.test(main), 'main.js takes no show-presentation');
     assert.ok(!/showScreen\('presentation'\)/.test(main));
-    assert.ok(!/screenBell/.test(main), 'the bell socket is gone');
-    assert.ok(!/isScreenRing/.test(main));
   });
 
   it('showScreen lets a tray Hide go, switches another screen as if chosen, and never reloads the same screen up', () => {
