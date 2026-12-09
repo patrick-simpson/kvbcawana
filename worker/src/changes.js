@@ -33,7 +33,7 @@ export const LIST_MAX = 50;
 export const LIST_DEFAULT = 20;
 export const WHATS = Object.freeze([
   'shared', 'church', 'switch', 'notice', 'screen', 'screen-name', 'screen-forget',
-  'slides', 'template', 'journey', 'passphrase', 'station',
+  'slides', 'template', 'journey', 'passphrase', 'station', 'tv',
 ]);
 /** The kinds Undo can reverse (a given entry may still say undoable: false, e.g. the church seed). */
 export const UNDOABLE = Object.freeze(['shared', 'church', 'switch', 'notice', 'screen', 'screen-name']);

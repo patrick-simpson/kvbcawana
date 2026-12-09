@@ -1190,7 +1190,7 @@ interface has none).
 ```
 Entry { seq, at, device: {kind: 'page'|'screen'|'station'|'unknown', id?, name},
         what: 'shared'|'church'|'switch'|'notice'|'screen'|'screen-name'|'screen-forget'|
-              'slides'|'template'|'journey'|'passphrase'|'station',
+              'slides'|'template'|'journey'|'passphrase'|'station'|'tv',
         target?: screenId | stationId | switch name,
         keys: [<= 40], before?: {k: v}, after?: {k: v} | null, bigBefore?: true,
         undoable, undoOf?: seq, undoneBy?: seq }
@@ -1199,8 +1199,8 @@ Entry { seq, at, device: {kind: 'page'|'screen'|'station'|'unknown', id?, name},
 - Values only from allowlists (`SHARED_SPEC`, `CHURCH_SPEC`, `SCREEN_SPECS`,
   switches, a notice's level and message): no child data can reach the log.
   `slides`: `{after: {slideCount}}`; `template` / `journey`: keys only;
-  `passphrase`: no values; `station`: register / remove, name only. None of
-  those four is undoable. An entry is at most 2 KB: a larger `before` goes to
+  `passphrase`: no values; `station`: register / remove, name only; `tv`: a TV
+  paired from a phone (10.29), `{after: {screen}}`. None of those five is undoable. An entry is at most 2 KB: a larger `before` goes to
   `logv`, a larger `after` is stored as `null` (undo still works; the page says
   "changed").
 - `undoable`: `shared`, `church` (not the seed), `switch`, `notice`, `screen`,
@@ -2464,3 +2464,34 @@ SHA-256 fingerprints of the active children's first and full names, sealed under
 ("take the name out, or use initials"); before any roster read 409 `names-unknown`. Common words that are
 also names ("Grace") refuse too: it fails toward the child. Other errors: 400 `bad-field` / `no-text` /
 `too-long` / `bad-image`, 503 `not-configured`, 502 `ai-failed`.
+
+### 10.29 Send to a TV (BUILT, owner 2026-12-09)
+
+`worker/src/tv.js`, the screens `shared/sendToTv.js` (`TV_SCREENS`: `lobby`, `projector`, `classroom`,
+`journey`), the design docs/SEND-TO-TV.md. Owner: "a way to cast them easily to a TV and not have to leave
+the phone open". A TV that is not signed in (awana.kvbchurch.org/tv/) asks for a pairing and shows its
+code; a signed-in phone (awana.kvbchurch.org/tv/send/) types the code with the screen it picked; the TV
+collects a session and the display key ONCE and opens that screen. The phone can then be closed.
+
+- Pairings live in MEMORY only (`TvPairing`): a Worker restart forgets them and the TV gets 404 and asks
+  for a new code. `pairId` = 16 random bytes, url-safe base64 (22 characters), known only to the TV; `code`
+  = six digits, unique among live pairings; each lives `TV_PAIR_TTL_MS` 10 min from its pair.
+- Limits (per network = `netOf`, an IPv6 /64): at most `TV_PAIRS_PER_NET` 5 live pairings a network and
+  `TV_PAIRS_MAX` 30 in all (429 `busy`), `TV_PAIRS_PER_HOUR` 60 new ones a network an hour (429
+  `hourly`). Wrong codes count like Cast's join: `TV_WRONG_MAX` 20 within 10 min lock approving for
+  `TV_LOCK_MS` 10 min (429 `locked`, `retryAfterSec`); memory only.
+- The TV's session is minted exactly as a passphrase sign-in mints one (`SyncCore.mintSession` with the
+  stored epoch: rolling, signed out by a passphrase change like any other) and carries the same display
+  key (`SyncCore.displayKey`). The approval waits on the pairing (memory) until the TV collects it or the
+  pairing runs out. A code is taken before anything is awaited: two phones with one code approve once.
+- Nothing rings the live channel (the TV is not signed in; it collects every `TV_COLLECT_EVERY_MS` 3 s).
+- The change log (10.5): `what: 'tv'`, `keys: ['paired']`, `after: {screen}`, not undoable, by the
+  approving device's name. Nothing here ever logs or stores a code, a `pairId` or a session.
+
+| Route | Auth | Body | Answer |
+|---|---|---|---|
+| `POST /v1/tv/pair` | none | | `{pairId, code, expiresAt}`; 429 `busy` / `hourly` |
+| `POST /v1/tv/approve` | session | `{code, screen}` (a typed code's spaces and dashes are dropped, `tvCodeFrom`) | `{ok: true}`; 400 `bad-screen` (not one of `TV_SCREENS`; checked first, counts nothing); 404 `{error: 'no-code'}` (no live pairing with that code, or one already approved; counted wrong); 429 `locked` |
+| `POST /v1/tv/collect` | none | `{pairId}` | `{waiting: true}`; ONCE `{session, displayKey, screen}` (the pairing is then deleted); 404 `expired` (run out, collected, never made) |
+
+The church TVs with KVBC Awana take the other way: the screen action `show-screen {screen}` (10.8).

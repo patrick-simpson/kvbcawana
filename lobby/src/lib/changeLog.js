@@ -11,7 +11,7 @@
 /** The kinds the filter offers (the Worker's `what` words, grouped). */
 export const CHANGE_KINDS = [
   { id: 'all', label: 'Everything', whats: null },
-  { id: 'settings', label: 'Settings', whats: ['shared', 'church', 'screen', 'screen-name', 'screen-forget'] },
+  { id: 'settings', label: 'Settings', whats: ['shared', 'church', 'screen', 'screen-name', 'screen-forget', 'tv'] },
   { id: 'switch', label: 'Switches', whats: ['switch'] },
   { id: 'notice', label: 'Notices', whats: ['notice'] },
   { id: 'content', label: 'Slides and templates', whats: ['slides', 'template', 'journey'] },
@@ -31,6 +31,7 @@ const WHAT_WORDS = /** @type {Record<string, string>} */ ({
   journey: 'the Journey lesson',
   passphrase: 'the passphrase',
   station: 'a printing computer',
+  tv: 'a TV (sent from a phone)',
 });
 
 const SWITCH_WORDS = /** @type {Record<string, string>} */ ({

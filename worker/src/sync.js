@@ -98,6 +98,7 @@ import { mountHealth } from './health.js';
 import { HealthCall } from './healthcall.js';
 import { KeyHealth } from './keys.js';
 import { mountHandbook } from './handbook.js';
+import { TvPairing, mountTv } from './tv.js';
 import { mountPeek } from './peek.js';
 import { netOf } from './netof.js';
 
@@ -453,6 +454,9 @@ export class SyncCore {
     mountBarf(this.registry, this);   // /v1/desk/barf, /v1/desk/barf-late: a late BARF friend (routes.md 5.1)
     mountPeek(this.registry, this);   // GET /v1/twotimtwo/shape: a share page's form, look only (routes.md 10.21)
     mountHandbook(this.registry, this);   // /v1/print/handbook-form: the handbook page's form, a setup aid (routes.md 10.11)
+    // Send to a TV (tv.js, routes.md 10.29): a TV paired with a code a signed-in phone types. Memory only.
+    this.tv = new TvPairing({ now: this.now });
+    mountTv(this.registry, this);   // /v1/tv/pair, /v1/tv/approve, /v1/tv/collect
   }
 
   /**
