@@ -7,9 +7,9 @@ its record. It lives on `main`; the next review reads its starting point from he
 
 ## State
 
-- Last review date: 2026-12-02
-- Last reviewed commit: 203740c
-- Reviews done: 3
+- Last review date: 2026-12-09
+- Last reviewed commit: 81a8512
+- Reviews done: 4
 
 ## Instructions for the reviewer
 
@@ -102,6 +102,78 @@ history keeps them).
 
 ## Open findings
 
+### IP-20261209-01: A game bracket's win or undo can land on the next bracket
+- Severity: Medium
+- Where: worker/src/scoreboard.js:234 (`bracketWin`), :256 (`bracketUndo`); lobby/src/scoreboard/main.js:688 (`dropBracketTaps`) (commits 5a3282e, d352c4e, ae2704e)
+- What: A win or undo tap carries only the club, the match and the team, and the Worker applies it to whatever bracket is running for that club. Match ids are tree positions, so they repeat in every new bracket. The phone keeps the tap that is on its way when a new bracket starts (by design, ae2704e), and a lost answer keeps a tap first in line to be sent again.
+- Why it matters: A win whose answer was lost, or one sent while Start was waiting, can decide the same-named match of the NEW bracket in front of the room, even play the champion film. The leader can undo it, but on the wall.
+- Suggested fix: Send the bracket's `id` with every win and undo; the Worker refuses one whose id is not the running bracket's (409 `stale`, final, not retried). Add a Worker test.
+- Status: Open
+
+### IP-20261209-02: The invite's "Suggest a friendlier email" flattens the email and sends the invite link to the AI
+- Severity: Medium
+- Where: worker/src/wording.js:375 (`line(b.text, ...)`) and :141-144 (`pickSuggestions`); site/cast/desk/desk.js:1066-1072 (commits aad0388, 3ff3138)
+- What: The `invite` kind is a multi-line email, but the Worker squashes the text to one line before it asks the model and squashes every answer the same way. The body sent to the model also holds the whole `#invite=<token>` link.
+- Why it matters: Any wording the director picks becomes one paragraph with the link run into a sentence. And the invite token, which CLAUDE.md says is shown once and never logged, leaves the Worker in an AI prompt.
+- Suggested fix: On the page, swap the link for a placeholder such as `[LINK]` before sending and put it back after (`inviteKeepsLink` checks the placeholder). In the Worker, use `lines()` for the `invite` kind, on the way in and out.
+- Status: Open
+
+### IP-20261209-03: The invite's PowerPoint route runs outside the invite's turn and can wipe a new upload from the record
+- Severity: Medium
+- Where: worker/src/castinvite.js:555-563 (route `POST /v1/cast/invite/convert`) and :368-377 (`charge`) (commits 3b256ed, fbff15d)
+- What: The route is not wrapped in `serial`, unlike the other invite writes. `charge` reads the invite record and writes it back whole after an await, so a file that finished in between is dropped from the record. If the invite is cancelled between the holder check and the read, `fresh` is null and `roomFor(null, ...)` throws, a 500 instead of the calm "cancelled" answer. The hourly count is checked and bumped across awaits too.
+- Why it matters: Narrow (a PowerPoint and another file finishing together), but the lost item's file is later swept as unowned while its plan entry stays, pointing at nothing on the presenter's night.
+- Suggested fix: Run the route body in `v().serial(...)`, answer a missing record with the usual gone answer, and let `charge` change only `sent` on the record it reads inside the turn. Add a test of a convert beside an upload finishing.
+- Status: Open
+
+### IP-20261209-04: The children's-name screen can use more CPU than the free plan gives one request
+- Severity: Medium
+- Where: worker/src/wording.js:310-330 (`NameScreen.mentions`), :253 (`fingerprint`) (commits aad0388, 5923cd0)
+- What: The screen runs a SHA-256 for each word's forms and for each pair of neighbouring words (up to four pairs). A proofread may be 8,000 characters (`PROOF_TEXT_MAX`), about 1,400 words, so several thousand digests. Measured in Node here: 6,000 such digests took about 110 ms of CPU.
+- Why it matters: The free plan allows 10 ms of CPU a request (the rule CLAUDE.md works to elsewhere). A long newsletter's "Check spelling and grammar" on the Print tool or a long club email can fail, and a Durable Object stopped for CPU drops every screen's live connection for a moment.
+- Suggested fix: Hash each distinct word and pair once (collect them in a Set first), and hash a pair only when its first word starts with a capital, as a first name must. Measure a 8,000-character text in the Worker's own test.
+- Status: Open
+
+### IP-20261209-05: The visual-baselines workflow pushes whatever branch it was started on onto main
+- Severity: Medium
+- Where: .github/workflows/lobby-update-snapshots.yml (commit job checkout, `uses: ./.github/actions/push-main`) (commit e21ea3f)
+- What: The workflow used to push back to the branch it ran on (`HEAD:${GITHUB_REF_NAME}`). It now uses the shared push-main action, which pushes `HEAD:main` and rebases onto main on a refusal, while the checkout is still the branch it was started from.
+- Why it matters: Started by hand from any other branch, it puts that branch's unreviewed commits on main, with no CI first. Hand-started only, so narrow.
+- Suggested fix: Add `if: github.ref == 'refs/heads/main'` to the jobs (or `ref: main` to both checkouts). The calendar and lesson bots could take the same guard.
+- Status: Open
+
+### IP-20261209-06: The Church events slide needs the calendar feed to show
+- Severity: Low
+- Where: lobby/src/lib/promos.js:254 (`buildPromoSlot`) (commit 6c3cf68)
+- What: `buildPromoSlot` returns null when the calendar feed is empty before it looks at the church events list, which comes from the Worker and needs no feed.
+- Why it matters: A screen with no calendar feed never shows the Church events slide, though CLAUDE.md says it shows while any event is ahead.
+- Suggested fix: Build the church events descriptor before the feed check, or skip the check when `churchEvents` is given (the check is for the counting posters).
+- Status: Open
+
+### IP-20261209-07: An invite's unfinished uploads do not count against its space
+- Severity: Low
+- Where: worker/src/castinvite.js:337-347 (`capsFor`) (commit 3b256ed)
+- What: The caps count finished items only. An upload that is started and never finished is limited only by 600 MB a day per invite, and the cron that removes quiet ones runs every 6 hours.
+- Why it matters: Across midnight one invite link could hold about 1.2 GB of parts, five links several GB, past the "under 2 GB" routes.md promises, in the same storage the check-in night uses.
+- Suggested fix: Count started-but-unfinished uploads in `capsFor`.
+- Status: Open
+
+### IP-20261209-11: Five name tag pictures are drawn but never compared
+- Severity: Low
+- Where: printer/scripts/test-label-golden.cjs:519; printer/scripts/__label_baselines__/ (commit b30b64a)
+- What: The Backwards Night baselines (`backwards`, `leader-backwards`) were deleted and three `doodles-christmas*` cases were added with none. A missing baseline is written and the case passes, so on every fresh CI checkout these five are never compared.
+- Why it matters: A change in how a Backwards Night or Christmas tag is drawn would pass unnoticed. CLAUDE.md says so, but two comparisons that existed were lost.
+- Suggested fix: Make the five baselines on the Linux font stack CI uses, look at them, and commit them.
+- Status: Open
+
+### IP-20261209-12: The vision model's one-time "agree" call is not charged to the AI budget
+- Severity: Low
+- Where: worker/src/wording.js:487-490 (commit aad0388)
+- What: The license call runs after every restart (`agreed` is memory only) and is never charged to `HELPER_NEURONS_PER_DAY`.
+- Why it matters: A few neurons each time, so only a bookkeeping gap against the free 10,000.
+- Suggested fix: Charge it like any call, or pass a small `max_tokens`.
+- Status: Open
+
 ### IP-20261111-08: The home page film is out of date and cannot be rebuilt as it stands
 - Severity: Medium
 - Where: printer/reel/shots.mjs:157 and :163, printer/reel/film/film.js:507 (after commits 50200cd, 40c79c2)
@@ -111,6 +183,24 @@ history keeps them).
 - Status: Open. The recipe is fixed (2082381). The film itself is still the old one until the owner runs `npm run reel` with his music file.
 
 ## Closed findings
+
+### IP-20261209-08: CLAUDE.md says the writing helper has 60 calls a day
+- Severity: Low
+- Where: CLAUDE.md lobby "Church events" (commit 15e96fd)
+- What: The line said "60 calls a day church-wide"; the code and the root "The writing helper" section use one budget of 7,000 neurons a day.
+- Status: Fixed in d7c2011
+
+### IP-20261209-09: CLAUDE.md says Clicker mode still needs a release
+- Severity: Low
+- Where: CLAUDE.md Cast "Clicker mode" (commit 2c0a554)
+- What: It shipped in KVBC Awana 12.3.0 (f802d90).
+- Status: Fixed in 5920189
+
+### IP-20261209-10: The tag doodles comment names the holly that was dropped
+- Severity: Low
+- Where: printer/print-server/server/label-render.js:294 (commit b30b64a)
+- What: The Christmas set is snowflake, star, candy cane and ornament (`doodles.json`).
+- Status: Fixed in 4f6c929
 
 ### IP-20261202-01: Speaker notes go to the TV and to any visiting presenter
 - Severity: High
@@ -328,30 +418,6 @@ history keeps them).
 - Suggested fix: Use `\bstore\b` in both copies (here and lobby calendarLogic.js `isStoreNight`) with a "Restore" test.
 - Status: Fixed in f6a2c26a
 
-### IP-20261125-12: The reversed winner films are over the 12 MB rule and not tested
-- Severity: Low
-- Where: lobby/public/finale/trophy-reverse.mp4 (about 14.9 MB), stadium-reverse.mp4 (about 13.9 MB), site/test/largeFiles.test.mjs:194 (commit b30e6797)
-- What: 364b0c42 cut the forward films under 12 MB so they start on the church Wi-Fi; the test checks only the three forward films.
-- Why it matters: On Backwards Night the film is more likely to stall and fall back to the flat winner screen (never black).
-- Suggested fix: Re-encode the two reversed films under 12 MB and add the `-reverse` ids to the test.
-- Status: Fixed in 2afc3ddd
-
-### IP-20261125-13: routes.md still says a mail token lasts 30 days and a list is at most 450
-- Severity: Low
-- Where: worker/src/routes.md:1967 and :1979 (after commits 16ef767e, b82461ed)
-- What: The code keeps a token 180 days from its last use (`MAIL_TOKEN_MS`) and splits a longer list into several messages.
-- Why it matters: Drift between the contract and the code. Not fixed here because it is in worker/.
-- Suggested fix: Correct the two lines.
-- Status: Fixed in ea02608f and 66be33b2
-
-### IP-20261125-16: Tools still call the deleted Blender intro folder
-- Severity: Low
-- Where: video/grand-welcome/Make Grand Welcome Stills.bat:4, Watch Grand Welcome Stills.bat:4, video/grand-welcome/grand_welcome.py:615, video/grand-prix/concepts/*/encode.py (after commit fce285ed)
-- What: They call `..\awana-intro\_find_blender.bat` or import `faststart` from `video/awana-intro/tools`, which were removed on 2026-11-14.
-- Why it matters: These tools now stop at once when the owner runs them. Nothing on a club night uses them.
-- Suggested fix: Move `_find_blender.bat` and `faststart.py` to a shared `video/tools/` and point the callers there, or remove the dead tools.
-- Status: Fixed in bcba7e6a
-
 ## Review log
 
 - 2026-11-11: set up. Starting point 58721b9 (2026-11-03), so the first review covers the week before. No review run yet.
@@ -362,3 +428,4 @@ history keeps them).
 - 2026-11-25, evening: the owner said to fix them all and chose: the game deploy gets its own Cloudflare token (02), On means tonight only (05), the site publishes anyway (18). All 16 fixed on main the same evening (four helpers: one Opus, two Sonnet, one Haiku; each checked and tested before the push: Worker 918, lobby 3150, site 199 tests). Only IP-20261111-08 is open: the film needs the owner's rebuild with his music file. The owner should also check past peek runs made with a sample and delete their logs if a name shows (03), and make the game's own Cloudflare token (02).
 - 2026-12-02: third review, by Opus with three Opus helpers and one Haiku helper for the checks. 63144340..203740c, 130 commits (about 92 after the 2026-11-25 fixes already reviewed; almost all Cast: slides, the plan, the editor, Scripture, super simple). 16 findings: 2 High, 6 Medium, 8 Low. Fixed none (none was a doc-only fix). IP-20261111-08 still open. Checks: mirrors, Worker 969, lobby 3205, printer 48 suites + app 304, Journey 293, classroom 84, Cast convert 16 all pass; the site suite failed once on castEditor.test.mjs ("move with the mouse...", 100px for 160px) and passed 19/19 run alone, so it looks timing-dependent under load.
 - 2026-12-02, afternoon: the owner said to fix them all. All 16 fixed on main (three Opus helpers in their own worktrees plus the main session; one finding per commit): KVBC Awana 12.3.1 carries 02, 03 and 14. Checks on the combined result: Worker 987, lobby 3205, printer 48 suites + app 332, Journey 295, classroom 84, site 360 of 362 (the two castEditor drag tests that fail the same way on main without these changes). Only IP-20261111-08 is open (the film needs the owner's rebuild). Owner: decide whether Import a PowerPoint should refuse old .ppt files (02).
+- 2026-12-09: fourth review, by Opus with three Opus helpers and one Haiku helper for the checks. 203740c..81a8512, 170 commits (about 140 without the bots and the 2026-12-02 fixes already reviewed): church events, brackets, the writing helper, no photos, Cast invites and presenter tools, KVBC Awana 12.3.0 to 12.6.0, and a large 2026-12-07 fix batch. 12 findings: 0 High, 5 Medium, 7 Low. Fixed 3 (08, 09, 10: two stale CLAUDE.md lines and a stale comment). IP-20261111-08 still open. Nothing weakened a privacy rule; no paid-plan risk except the CPU question in 04. Checks on 81a8512: mirrors pass, Worker 1035, lobby 3350, printer 49 suites + app 351, Journey 298, classroom 86, Cast convert 16 all pass; site 394 of 395 (cast.test.mjs "Invite a presenter ... Ready in Coming up" failed under load and passed 66/66 alone). The Haiku helper overstepped (it wrote its own review into this file and reset a working edit); nothing of it was pushed and this entry replaces it.
