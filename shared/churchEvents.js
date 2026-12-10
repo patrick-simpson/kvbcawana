@@ -75,6 +75,38 @@ export function christmasLookOn(look, todayStr) {
   return /^\d{4}-12-\d{2}$/.test(String(todayStr ?? ''));
 }
 
+/**
+ * How far ahead the TV looks (owner 2026-12-09: "it should only show events
+ * happening in the next 31 days, with other events queued up. Add that as a
+ * setting to modify"): only events dated today through today + this many days
+ * show; later ones stay stored ("queued") and come on by themselves once they
+ * are inside it. Whole days, 1 to 365, stored with the list (`windowDays`).
+ */
+export const CHURCH_EVENTS_WINDOW_DAYS = 31;
+export const CHURCH_EVENTS_WINDOW_MIN = 1;
+export const CHURCH_EVENTS_WINDOW_MAX = 365;
+
+/** Is this a usable window (a whole number of days, 1 to 365)? @param {unknown} v */
+export function isChurchEventsWindow(v) {
+  return typeof v === 'number' && Number.isInteger(v) && v >= CHURCH_EVENTS_WINDOW_MIN && v <= CHURCH_EVENTS_WINDOW_MAX;
+}
+
+/** A usable window, else the default 31. @param {unknown} v @returns {number} */
+export function churchEventsWindowDays(v) {
+  return isChurchEventsWindow(v) ? /** @type {number} */ (v) : CHURCH_EVENTS_WINDOW_DAYS;
+}
+
+/**
+ * The first day a queued event comes onto the TV (its date less the window),
+ * or '' when it is already inside the window (or past).
+ * @param {{ date: string }} e @param {string} todayStr @param {unknown} [windowDays]
+ */
+export function churchEventOnTvFrom(e, todayStr, windowDays) {
+  if (!isDateKey(e?.date) || !isDateKey(todayStr)) return '';
+  const from = addDays(e.date, -churchEventsWindowDays(windowDays));
+  return from > todayStr ? from : '';
+}
+
 /** A saved event more than this many days past is dropped on the next save. */
 export const CHURCH_EVENTS_KEEP_PAST_DAYS = 14;
 
@@ -167,16 +199,22 @@ export function sanitizeChurchEvents(list, today) {
 
 /**
  * The next events from today on (today's still show; the day after they are
- * gone), soonest first, at most `max`.
+ * gone) up to `windowDays` ahead (today + windowDays included; a bad value =
+ * the default 31; `Infinity` = no window, for a preview of old events),
+ * soonest first, at most `max`.
  *
  * @param {unknown} list
  * @param {string} todayStr
  * @param {number} [max]
+ * @param {unknown} [windowDays]
  * @returns {ChurchEvent[]}
  */
-export function upcomingChurchEvents(list, todayStr, max = CHURCH_EVENTS_MAX) {
+export function upcomingChurchEvents(list, todayStr, max = CHURCH_EVENTS_MAX, windowDays = CHURCH_EVENTS_WINDOW_DAYS) {
   if (!isDateKey(todayStr)) return [];
-  return sanitizeChurchEvents(list).filter((e) => e.date >= todayStr).slice(0, Math.max(0, max));
+  const last = windowDays === Infinity ? '' : addDays(todayStr, churchEventsWindowDays(windowDays));
+  return sanitizeChurchEvents(list)
+    .filter((e) => e.date >= todayStr && (!last || e.date <= last))
+    .slice(0, Math.max(0, max));
 }
 
 /**
