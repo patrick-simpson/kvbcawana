@@ -40,7 +40,7 @@ export default function UpNextChip({ pending, rising = false }) {
       exit={{ opacity: 0, scale: 0.9, transition: { duration: DUR.exit, ease: EASE.exit } }}
       transition={enter.transition}
     >
-      <StepChip label="UP NEXT" value={`+${pending}`} size="calc(2.5 * min(1vw, 1.7778vh))" />
+      <StepChip label="UP NEXT" value={`+${pending}`} size="calc(2.5 * var(--tv-u, min(1vw, 1.7778vh)))" />
     </M.div>
   );
 }

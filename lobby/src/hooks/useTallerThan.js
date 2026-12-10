@@ -2,8 +2,15 @@
 import { useLayoutEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 
-/** The lobby's unit in px: 1% of a 16:9 stage's width (app.css --u). */
+/**
+ * The lobby's unit in px: 1% of a 16:9 stage's width (app.css --u). On a phone
+ * the stage is the 1920x1080 TV scaled down (src/lib/tvFrame.js) and its unit
+ * the TV's, --tv-u on the stage; everywhere else, the window's.
+ */
 export function lobbyUnitPx() {
+  const stage = typeof document === 'undefined' ? null : document.querySelector('.stage');
+  const tv = stage ? Number.parseFloat(window.getComputedStyle(stage).getPropertyValue('--tv-u')) : NaN;
+  if (tv > 0) return tv;
   return Math.min(window.innerWidth / 100, (window.innerHeight * 1.7778) / 100);
 }
 

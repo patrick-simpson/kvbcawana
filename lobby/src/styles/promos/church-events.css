@@ -21,7 +21,7 @@
 }
 
 .church-events {
-  --u: min(1vw, 1.7778vh);
+  --u: var(--tv-u, min(1vw, 1.7778vh));
   --ch-charcoal: #3A332A;
   --ch-tan: #B9A48E;
   --ch-tan-ink: #8C7660;

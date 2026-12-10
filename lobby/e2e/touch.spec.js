@@ -573,3 +573,127 @@ test.describe('Send to a TV on a phone', () => {
     expect(top).toBe('send-to-tv');
   });
 });
+
+/* ── The lobby on a phone is the TV picture (owner 2026-12-09) ──
+   "the real TV picture, fitted cleanly ... exactly like the TV, only smaller": the stage
+   is the 1920x1080 TV scaled down to fit (app.css (pointer: coarse), src/lib/tvFrame.js),
+   letterboxed, with the Send to a TV button in a bar beside or under it. Church events
+   showed its logo and list over its title on a phone, when the stage was the phone's size. */
+
+const PHONES = [
+  ['iPhone 14', device('iPhone 14')],
+  ['iPhone 14 landscape', device('iPhone 14 landscape')],
+  ['Pixel 7', device('Pixel 7')],
+  ['Pixel 7 landscape', device('Pixel 7 landscape')],
+];
+
+/** The lobby, signed out with the first-run card put away, motion off. */
+async function openLobby(page) {
+  await page.addInitScript(() => localStorage.setItem('awanaSetupCardDismissed.v1', '1'));
+  await page.goto('/index.html?lowPower=1');
+  await expect(page.locator('.stage')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+}
+
+/** Settings → Slides & look → Preview the promos → Church events (the /settings preview's path). */
+async function previewChurchEvents(page) {
+  await page.keyboard.press('Control+Shift+S');
+  await page.locator('button', { hasText: 'Slides & look' }).first().click();
+  const go = page.getByRole('button', { name: 'Church events', exact: true });
+  await go.scrollIntoViewIfNeeded();
+  await go.click();
+  await expect(page.locator('.lobby-preview .church-events__panel')).toBeVisible();
+  await expect(page.locator('.panel')).toHaveCount(0);
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(300);
+}
+
+const CHURCH_PARTS = {
+  logo: '.lobby-preview .church-events__logo',
+  heading: '.lobby-preview .church-events__title',
+  title: '.lobby-preview .church-events__spot .church-events__name',
+  list: '.lobby-preview .church-events__panel',
+};
+
+/** Each part's box, in the stage's own 1920x1080 px (undoing the frame's scale). */
+const partsInStage = (page) => page.evaluate((parts) => {
+  const s = document.querySelector('.stage').getBoundingClientRect();
+  const k = s.width / 1920;
+  const out = {};
+  for (const [name, sel] of Object.entries(parts)) {
+    const r = document.querySelector(sel)?.getBoundingClientRect();
+    out[name] = r ? { left: (r.left - s.left) / k, top: (r.top - s.top) / k, right: (r.right - s.left) / k, bottom: (r.bottom - s.top) / k } : null;
+  }
+  return out;
+}, CHURCH_PARTS);
+
+const apart = (a, b) => a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5;
+
+test.describe('The lobby on a phone is the TV picture', () => {
+  for (const [name, use] of PHONES) {
+    test.describe(name, () => {
+      test.use(use);
+
+      test('the stage is a 16:9 box, contained and centred, the button in a bar beside or under it', async ({ page }) => {
+        await openLobby(page);
+        const vp = page.viewportSize();
+        const box = await page.locator('.stage').boundingBox();
+        expect(box.width / box.height).toBeCloseTo(16 / 9, 2);
+        expect(box.x).toBeGreaterThanOrEqual(-0.5);
+        expect(box.y).toBeGreaterThanOrEqual(-0.5);
+        expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 0.5);
+        expect(box.y + box.height).toBeLessThanOrEqual(vp.height + 0.5);
+        // Contained: it touches two opposite edges.
+        expect(Math.max(box.width / vp.width, box.height / vp.height)).toBeGreaterThan(0.8);
+        expect(Math.abs(box.x + box.width / 2 - vp.width / 2)).toBeLessThan(1);
+        expect(Math.abs(box.y + box.height / 2 - vp.height / 2)).toBeLessThan(1);
+        // Laid out as the TV: the stage's own size is 1920x1080 and its unit the TV's.
+        const own = await page.locator('.stage').evaluate((el) => ({ w: el.offsetWidth, h: el.offsetHeight }));
+        expect(own).toEqual({ w: 1920, h: 1080 });
+        // The button is on the phone and off the picture.
+        const tv = page.locator('#send-to-tv');
+        await expect(tv).toBeVisible();
+        await expectTarget(tv, 'Send to a TV');
+        const b = await tv.boundingBox();
+        expect(apart({ left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height },
+          { left: box.x, top: box.y, right: box.x + box.width, bottom: box.y + box.height })).toBe(true);
+      });
+
+      test('Church events: the title, heading, logo and list never overlap, and sit where the TV has them', async ({ page, browser }) => {
+        await openLobby(page);
+        await previewChurchEvents(page);
+        const phone = await partsInStage(page);
+        for (const part of Object.values(phone)) expect(part).not.toBeNull();
+        const names = Object.keys(phone);
+        for (let i = 0; i < names.length; i += 1) {
+          for (let j = i + 1; j < names.length; j += 1) {
+            expect(apart(phone[names[i]], phone[names[j]]), `${names[i]} and ${names[j]}`).toBe(true);
+          }
+        }
+        // Every part inside the picture.
+        for (const [part, r] of Object.entries(phone)) {
+          expect(r.left, part).toBeGreaterThanOrEqual(-1);
+          expect(r.top, part).toBeGreaterThanOrEqual(-1);
+          expect(r.right, part).toBeLessThanOrEqual(1921);
+          expect(r.bottom, part).toBeLessThanOrEqual(1081);
+        }
+        // The same places as on a 1920x1080 TV (a mouse, no touch).
+        const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, serviceWorkers: 'block', timezoneId: 'America/New_York' });
+        try {
+          const tvPage = await ctx.newPage();
+          await tvPage.route(/open-meteo|twotimtwo/, (route) => route.abort());
+          await openLobby(tvPage);
+          await previewChurchEvents(tvPage);
+          const tv = await partsInStage(tvPage);
+          for (const part of ['logo', 'heading', 'list']) {
+            for (const edge of ['left', 'top', 'right', 'bottom']) {
+              expect(Math.abs(phone[part][edge] - tv[part][edge]), `${part} ${edge}`).toBeLessThan(3);
+            }
+          }
+        } finally {
+          await ctx.close();
+        }
+      });
+    });
+  }
+});

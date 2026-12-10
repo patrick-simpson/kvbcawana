@@ -10,7 +10,7 @@
   background: var(--brand-blue, #4C72B8);
 }
 .backwards-promo {
-  --u: min(1vw, 1.7778vh);
+  --u: var(--tv-u, min(1vw, 1.7778vh));
   color: #ffffff;
   overflow: hidden;
 }

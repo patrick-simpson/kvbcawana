@@ -1580,7 +1580,7 @@ export default function App() {
           exit={{ opacity: 0, scale: 0.9, transition: { duration: DUR.exit, ease: EASE.exit } }}
           transition={WAITING_ENTER.transition}
         >
-          <StepChip label="WAITING" value={pending} size="calc(2.5 * min(1vw, 1.7778vh))" />
+          <StepChip label="WAITING" value={pending} size="calc(2.5 * var(--tv-u, min(1vw, 1.7778vh)))" />
         </M.div>
       )}
     </AnimatePresence>
@@ -1746,7 +1746,7 @@ export default function App() {
               // its own clock, and the chip covered the pledge's last line).
               hidden={FLAGS.overlay || scoreView != null || mirrorUp}
               showNote={syncNote}
-              size="calc(3.1 * min(1vw, 1.7778vh))"
+              size="calc(3.1 * var(--tv-u, min(1vw, 1.7778vh)))"
             />
             {topTaken && waitingChip}
           </div>
@@ -1866,7 +1866,7 @@ export default function App() {
                 <StepChip
                   label={getClubPalette(config.cornerClub).name.toUpperCase()}
                   value={cornerClubCount}
-                  size="calc(2.5 * min(1vw, 1.7778vh))"
+                  size="calc(2.5 * var(--tv-u, min(1vw, 1.7778vh)))"
                   plate={getClubPalette(config.cornerClub).plate}
                 />
               </M.div>
@@ -1878,7 +1878,7 @@ export default function App() {
               corner="top"
               loads={corner.loads}
               hidden={cornerHidden}
-              size="calc(2.5 * min(1vw, 1.7778vh))"
+              size="calc(2.5 * var(--tv-u, min(1vw, 1.7778vh)))"
             />
             {!topTaken && waitingChip}
           </div>

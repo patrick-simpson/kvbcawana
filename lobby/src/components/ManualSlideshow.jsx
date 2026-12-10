@@ -466,6 +466,9 @@ function introPlayable() {
   // the intro plays in that frame, scaled down to the phone's width.
   const touch = window.matchMedia?.('(pointer: coarse)')?.matches
     && !document.documentElement.classList.contains('embedded');
+  // A phone's browser (html.tv-frame, src/lib/tvFrame.js) shows the TV's own
+  // 1920x1080 picture scaled down: the intro plays as on that TV.
+  if (touch && document.documentElement.classList.contains('tv-frame')) return introFits(1920, 1080, true);
   if (touch) {
     const width = Math.min(window.innerWidth, window.innerHeight * 16 / 9);
     return introFits(width, (width * 9) / 16, true);

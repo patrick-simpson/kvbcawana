@@ -19,7 +19,7 @@
 }
 
 .snow-alerts {
-  --u: min(1vw, 1.7778vh);
+  --u: var(--tv-u, min(1vw, 1.7778vh));
   --snow-ink: #0b1633;
   --snow-sun: #fcb614;
   color: #ffffff;

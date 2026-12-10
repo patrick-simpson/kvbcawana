@@ -179,15 +179,47 @@ html, body, #root {
    to the 16:9 picture a 1920x1080 TV shows, centred, with black bars where
    the phone is taller or wider, instead of the studio filling the whole
    screen. The TV, the Journey embed and the OBS overlay keep the full stage.
-   --u already equals 1% of this box's width (min(1vw, 1.7778vh)). */
+   Since 2026-12-09 (owner: "the real TV picture ... exactly like the TV, only
+   smaller") the stage IS a 1920x1080 TV, scaled down to fit (--tv-scale,
+   src/lib/tvFrame.js): sizing the box to the phone left every px floor (the
+   church logo's 260px minimum, the status sticker's), viewport unit and
+   container query at the phone's size, and Church events' logo and list ran
+   over its title. Inside it the unit is the TV's (--tv-u, 19.2px) and a vh
+   or vw the TV's (--tv-vh, --tv-vw: every rule inside the stage that uses one
+   writes it as calc(n * var(--tv-vh, 1vh)), the same length on a TV). */
 @media (pointer: coarse) {
   html:not(.embedded):not(.overlay-mode),
   html:not(.embedded):not(.overlay-mode) body {
     background: #000;
   }
-  /* An open operator panel (Settings, the slide editor, the first-run card)
-     keeps the whole phone: its buttons must not fall outside the 16:9 box. */
-  html:not(.embedded):not(.overlay-mode) .stage:not(:has(.panel, .debug)) {
+  /* A phone or tablet's browser (html.tv-frame). An open operator panel
+     (Settings, the slide editor, the debug panel)
+     keeps the whole phone: its buttons must not shrink with the picture. The
+     first-run card is part of the TV picture and stays in it. */
+  html.tv-frame:not(.embedded):not(.overlay-mode):not(.configure-mode) .stage:not(:has(.panel:not(.setup-card), .debug)) {
+    --u: 19.2px;
+    --tv-u: 19.2px;
+    --tv-vh: 10.8px;
+    --tv-vw: 19.2px;
+    --lobby-u: 19.2px;
+    --safe-inset: 27px; /* max(24px, 2.5vmin) on the TV */
+    left: calc(50% - 960px);
+    top: calc(50% - 540px);
+    right: auto;
+    bottom: auto;
+    width: 1920px;
+    height: 1080px;
+    scale: var(--tv-scale, 0.2);
+  }
+  /* The corner chip's seat, spelled in the window's unit below (pinned by
+     overlayFit.test.js): the TV's here. */
+  html.tv-frame:not(.embedded):not(.overlay-mode):not(.configure-mode) .stage:not(:has(.panel:not(.setup-card), .debug)) .corner-bottom {
+    right: calc(2.6 * 19.2px);
+    bottom: calc(1.8 * 19.2px);
+  }
+  /* Without html.tv-frame (src/lib/tvFrame.js: the KVBC Awana app on a touch
+     screen, configure mode, the settings page) the 16:9 box it had. */
+  html:not(.tv-frame):not(.embedded):not(.overlay-mode) .stage:not(:has(.panel, .debug)) {
     margin: auto;
     width: min(100vw, calc(100dvh * 16 / 9));
     height: min(100dvh, calc(100vw * 9 / 16));
@@ -893,14 +925,14 @@ html, body, #root {
    width. Flat colour and hard offsets only, no blur or gradient: the one
    depth cue is the name's offset shadow in the club's deep shade. */
 .checkin {
-  --u: min(1vw, 1.7778vh);
+  --u: var(--tv-u, min(1vw, 1.7778vh));
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
   /* 52% of a 16:9 stage; on a squarer screen at least 46% of its height,
      so the lobby's own bottom wave never peeks over the club's. */
-  height: max(calc(29.25 * var(--u)), 46vh);
+  height: max(calc(29.25 * var(--u)), calc(46 * var(--tv-vh, 1vh)));
   pointer-events: none;
   color: #fff;
 }
@@ -1184,28 +1216,28 @@ html, body, #root {
 }
 .particle { position: absolute; display: block; }
 .particle-snow .particle {
-  top: -3vh;
+  top: calc(-3 * var(--tv-vh, 1vh));
   border-radius: 50%;
   background: #fff;
   animation: particle-snow-fall linear infinite;
 }
 @keyframes particle-snow-fall {
-  0%   { transform: translate3d(0, -4vh, 0); }
-  25%  { transform: translate3d(2.2vw, 24vh, 0); }
-  50%  { transform: translate3d(-1.6vw, 52vh, 0); }
-  75%  { transform: translate3d(1.8vw, 78vh, 0); }
-  100% { transform: translate3d(-0.8vw, 106vh, 0); }
+  0%   { transform: translate3d(0, calc(-4 * var(--tv-vh, 1vh)), 0); }
+  25%  { transform: translate3d(calc(2.2 * var(--tv-vw, 1vw)), calc(24 * var(--tv-vh, 1vh)), 0); }
+  50%  { transform: translate3d(calc(-1.6 * var(--tv-vw, 1vw)), calc(52 * var(--tv-vh, 1vh)), 0); }
+  75%  { transform: translate3d(calc(1.8 * var(--tv-vw, 1vw)), calc(78 * var(--tv-vh, 1vh)), 0); }
+  100% { transform: translate3d(calc(-0.8 * var(--tv-vw, 1vw)), calc(106 * var(--tv-vh, 1vh)), 0); }
 }
 .particle-rain .particle {
-  top: -12vh;
+  top: calc(-12 * var(--tv-vh, 1vh));
   width: max(2px, calc(0.12 * var(--u)));
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.8);
   animation: particle-rain-fall linear infinite;
 }
 @keyframes particle-rain-fall {
-  0%   { transform: translate3d(0, -12vh, 0) rotate(8deg); }
-  100% { transform: translate3d(-6vw, 112vh, 0) rotate(8deg); }
+  0%   { transform: translate3d(0, calc(-12 * var(--tv-vh, 1vh)), 0) rotate(8deg); }
+  100% { transform: translate3d(calc(-6 * var(--tv-vw, 1vw)), calc(112 * var(--tv-vh, 1vh)), 0) rotate(8deg); }
 }
 .particle-sparkle .particle {
   width: 1em;
@@ -2267,7 +2299,7 @@ html, body, #root {
   margin-top: 0.35rem;
   font-family: var(--font-body);
   font-weight: 700;
-  font-size: calc(1.1 * min(1vw, 1.7778vh));
+  font-size: calc(1.1 * var(--tv-u, min(1vw, 1.7778vh)));
   color: #fff;
   text-shadow: 0 1px 0 rgba(3, 4, 4, 0.45);
 }
@@ -4247,7 +4279,7 @@ html.configure-mode .panel-backdrop { background: #F6F4EF; }
   position: absolute;
   z-index: 10;
   left: 50%;
-  bottom: max(1.2vh, 10px);
+  bottom: max(calc(1.2 * var(--tv-vh, 1vh)), 10px);
   translate: -50% 0;
   padding: 0.45em 1.2em;
   border: 0;
@@ -4255,7 +4287,7 @@ html.configure-mode .panel-backdrop { background: #F6F4EF; }
   background: rgba(3, 4, 4, 0.62);
   color: #ffffff;
   font-family: var(--font-condensed);
-  font-size: clamp(14px, min(1.5vw, 2.6vh), 26px);
+  font-size: clamp(14px, min(calc(1.5 * var(--tv-vw, 1vw)), calc(2.6 * var(--tv-vh, 1vh))), 26px);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -4528,13 +4560,13 @@ html.configure-mode .panel-backdrop { background: #F6F4EF; }
   height: calc(0.6 * var(--u));
   background: rgba(255, 255, 255, 0.7);
   animation: vhs-roll 1.1s linear infinite;
-  transform: translateY(-10vh);
+  transform: translateY(calc(-10 * var(--tv-vh, 1vh)));
 }
 .vhs__bar--b { height: calc(1.4 * var(--u)); animation-duration: 1.7s; animation-delay: -0.6s; background: rgba(255, 255, 255, 0.45); }
 .vhs__bar--c { height: calc(0.3 * var(--u)); animation-duration: 0.8s; animation-delay: -0.3s; }
 @keyframes vhs-roll {
-  from { transform: translateY(110vh); }
-  to { transform: translateY(-10vh); }
+  from { transform: translateY(calc(110 * var(--tv-vh, 1vh))); }
+  to { transform: translateY(calc(-10 * var(--tv-vh, 1vh))); }
 }
 @keyframes vhs-blink {
   0%, 100% { opacity: 1; }

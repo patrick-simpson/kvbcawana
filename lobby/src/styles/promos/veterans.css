@@ -14,7 +14,7 @@
 }
 
 .veterans {
-  --u: min(1vw, 1.7778vh);
+  --u: var(--tv-u, min(1vw, 1.7778vh));
   --vet-navy: #26366f;
   --vet-red: #b82b32;
   color: #ffffff;
