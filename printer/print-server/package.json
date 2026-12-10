@@ -1,6 +1,6 @@
 {
   "name": "club-print-server",
-  "version": "12.8.0",
+  "version": "12.9.0",
   "description": "Silent label print server for Awana check-in",
   "main": "server.js",
   "dependencies": {

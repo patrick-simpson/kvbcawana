@@ -521,6 +521,14 @@ function buildTray(config) {
         click: () => fixPrinterConnection()
       },
     ];
+    // The deeper reset needs Windows' permission once (owner 2026-12-09: "One-time setup").
+    if (process.platform === 'win32' && !failed && fullResetState && fullResetState !== 'ready') {
+      printing.push({
+        label: fullResetState === 'old' ? 'Update the full printer reset…' : 'Set up the full printer reset…',
+        enabled: !fullResetSettingUp,
+        click: () => setUpFullPrinterReset()
+      });
+    }
     if (config.checkinUrl) {
       printing.push({
         label: 'Open Check-in Page',
@@ -1132,6 +1140,8 @@ async function startPrintRole({ fromWizard = false } = {}) {
   startServer(config);
   buildTray(config);
   startStationLoop();
+  // The full printer reset's one-time setup (owner 2026-12-09): look, and offer it once.
+  setTimeout(() => { offerFullPrinterReset().catch(() => {}); }, 20 * 1000).unref?.();
 
   // This launch replaced the 9.x extension with the stub (the first 10.x
   // launch): restart Chrome once so the old code stops running, on the
@@ -1390,13 +1400,58 @@ async function fixPrinterConnection() {
   let r = null;
   try { r = await serverModule.repairPrinter(); } catch (e) { r = { outcome: 'error', message: String((e && e.message) || e), steps: [] }; }
   printerRepairRunning = false;
-  refreshTray();
+  await lookFullPrinterReset();
   const good = r && (r.outcome === 'fixed' || r.outcome === 'was-fine');
   dialog.showMessageBox({
     type: good ? 'info' : 'warning', title: APP_NAME,
     message: (r && r.message) || 'The repair could not run.',
     detail: r && r.steps && r.steps.length ? `What the app did:\n${r.steps.map((s) => `• ${s}`).join('\n')}` : undefined,
   }).catch(() => {});
+}
+
+// The full printer reset (print-server/printer-repair.js, step 3): restarts Windows'
+// Bluetooth service, the printer's Bluetooth device and the print queue service. Those
+// need an administrator, so it is set up ONCE (Windows asks), then a scheduled task runs
+// it whenever the repair climbs that far. Offered once per version of the reset; the
+// tray keeps "Set up the full printer reset…" until it is done.
+let fullResetState = null;        // 'ready' | 'not-set-up' | 'old' | null (not looked yet)
+let fullResetSettingUp = false;
+const FULL_RESET_ASKED = path.join(app.getPath('userData'), 'printer-reset-asked.json');
+async function lookFullPrinterReset() {
+  if (process.platform !== 'win32' || !serverModule || typeof serverModule.checkFullPrinterReset !== 'function') return null;
+  try { fullResetState = await serverModule.checkFullPrinterReset(); } catch { fullResetState = null; }
+  refreshTray();
+  return fullResetState;
+}
+async function offerFullPrinterReset() {
+  if (!app.isPackaged || !roles.print) return;
+  const state = await lookFullPrinterReset();
+  if (state !== 'not-set-up' && state !== 'old') return;
+  let asked = null;
+  try { asked = JSON.parse(fs.readFileSync(FULL_RESET_ASKED, 'utf8')); } catch { asked = null; }
+  if (asked && asked.state === state) return;
+  try { fs.writeFileSync(FULL_RESET_ASKED, JSON.stringify({ state, at: new Date().toISOString() })); } catch { /* asked again next time */ }
+  const { response } = await dialog.showMessageBox({
+    type: 'question', title: APP_NAME, buttons: ['Set it up', 'Not now'], defaultId: 0, cancelId: 1,
+    message: 'Let the app fully reset the label printer when it drops?',
+    detail: 'When switching Bluetooth off and on is not enough, the app can restart Windows\' Bluetooth service, the printer\'s Bluetooth device and the print queue. Windows asks for permission once, now; after that it runs by itself. You can also do this later: tray icon → Printing → Set up the full printer reset.',
+  });
+  if (response === 0) await setUpFullPrinterReset();
+}
+async function setUpFullPrinterReset() {
+  if (fullResetSettingUp || !serverModule || typeof serverModule.setupFullPrinterReset !== 'function') return;
+  fullResetSettingUp = true;
+  refreshTray();
+  let r = null;
+  try { r = await serverModule.setupFullPrinterReset(); } catch { r = { ok: false, outcome: 'failed' }; }
+  fullResetSettingUp = false;
+  await lookFullPrinterReset();
+  const words = r && r.ok
+    ? 'The full printer reset is set up. The app will use it by itself when the label printer drops and the quick fixes do not help.'
+    : (r && r.outcome === 'declined'
+      ? 'Windows permission was not given, so the full reset is not set up. The quick fixes still run. Try again any time: tray icon → Printing → Set up the full printer reset.'
+      : 'The full reset could not be set up. The quick fixes still run. Try again from the tray (Printing → Set up the full printer reset) with an administrator account.');
+  dialog.showMessageBox({ type: r && r.ok ? 'info' : 'warning', title: APP_NAME, message: words }).catch(() => {});
 }
 
 async function stationClick(action) {

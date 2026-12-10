@@ -337,6 +337,19 @@ describe('the tray menu is grouped (owner 2026-11-08: "redesign the context menu
     assert.match(fix, /dialog\.showMessageBox\(\{/);
   });
 
+  it('offers the full printer reset\'s one-time setup, and keeps a tray item until it is done (owner 2026-12-09)', () => {
+    assert.match(main, /setTimeout\(\(\) => \{ offerFullPrinterReset\(\)\.catch\(\(\) => \{\}\); \}, 20 \* 1000\)/);
+    const offer = main.slice(main.indexOf('async function offerFullPrinterReset()'), main.indexOf('async function setUpFullPrinterReset()'));
+    assert.match(offer, /if \(!app\.isPackaged \|\| !roles\.print\) return;/);
+    assert.match(offer, /if \(asked && asked\.state === state\) return;/, 'asked once per state');
+    assert.match(offer, /buttons: \['Set it up', 'Not now'\]/);
+    const setup = main.slice(main.indexOf('async function setUpFullPrinterReset()'), main.indexOf('async function stationClick('));
+    assert.match(setup, /r = await serverModule\.setupFullPrinterReset\(\);/);
+    const printing = tray.slice(tray.indexOf('const printing = ['), tray.indexOf("label: 'Printing'"));
+    assert.match(printing, /fullResetState && fullResetState !== 'ready'/);
+    assert.match(printing, /'Set up the full printer reset…'/);
+  });
+
   it('the display hands main.js its groups', () => {
     assert.match(display, /function menuGroups\(\)/);
     assert.match(display, /\{ label: 'Screen', submenu: g\.screen \}/);

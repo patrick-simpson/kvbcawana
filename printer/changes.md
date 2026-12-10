@@ -1,4 +1,11 @@
-﻿## [12.8.0] - 2026-12-09
+﻿## [12.9.0] - 2026-12-09
+**When switching Bluetooth is not enough, the app goes deeper.** The automatic repair now climbs a ladder. Tries 1 and 2 switch Bluetooth off and on, as in 12.8.0. Try 3 also opens the printer's own Bluetooth connection directly (which makes Windows dial the printer), sends labels stuck in the queue with an error again, and restarts the app's print helper. Try 4 also runs a full reset: it restarts Windows' Bluetooth service, switches the printer's Bluetooth device off and on in Device Manager, and restarts Windows' print queue service (labels waiting in it are kept). It still tries at most once every 5 minutes, and it stops after the 4th try that does not help. The tray's "Fix the label printer connection" climbs the whole ladder at once.
+
+**The full reset is set up once.** Those three steps need an administrator, so the app asks once, about 20 seconds after it starts on the check-in laptop: "Let the app fully reset the label printer when it drops?" Choosing "Set it up" makes Windows ask for permission one time. After that a Windows scheduled task does the full reset by itself whenever the app needs it, with no prompt. The tray keeps "Set up the full printer reset…" under Printing until it is done. The reset script is kept where only administrators can change it, and it only ever reads a printer name from the app, checked first.
+
+**Why:** the owner asked that after a couple of tries that do not help, the repair should try something more in depth, and picked the one-time setup so it can run without anyone at the laptop.
+
+## [12.8.0] - 2026-12-09
 **The app reconnects the Bluetooth label printer by itself.** When Windows says the label printer is offline, labels are stuck in its queue, or a label fails, and there is a label waiting or it is club evening, the app switches the laptop's Bluetooth off and on (the same switch as the Bluetooth tile in Windows), turns off "Use printer offline", and waits up to 30 seconds for the printer to come back. Labels waiting in the queue then print. It tries at most once every 5 minutes. After 3 tries that did not help it stops and says so (a notification and a warning on the settings page): a printer that is switched off or flat cannot be fixed this way. A printer that is not connected by Bluetooth is never switched by itself.
 
 **A button for it.** Tray icon → Printing → "Fix the label printer connection" does the same at once and shows what it did, step by step. Pressing it also lets the automatic tries start again.

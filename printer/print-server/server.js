@@ -60,6 +60,7 @@ module.exports = {
   app, startListening: $lifecycle.startListening, stopListening: $lifecycle.stopListening, isBusy: $http.isBusy, resetRelayForTest: $relay.resetRelayForTest, setLatestVersion: $updates.setLatestVersion, setOpsAlertHandler: $eventBuffer.setOpsAlertHandler,
   // The tray's "Fix the label printer connection" (printer-repair.js).
   repairPrinter: () => $printerRepair.printerRepair.repair('manual'), printerRepairStatus: () => $printerRepair.printerRepair.status(),
+  checkFullPrinterReset: () => $printerRepair.printerRepair.checkFullReset(), setupFullPrinterReset: () => $printerRepair.printerRepair.setupFullReset(),
   // For the Electron shell: this module is require-cached across settings
   // saves, so the shell pushes the freshly merged config.json and printer
   // name into the LIVE module instead of relying on load-time state.

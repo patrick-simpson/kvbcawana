@@ -23,4 +23,6 @@ const printerRepair = createPrinterRepair({
   // Never switch Bluetooth under a label being printed: the repair waits its turn on the
   // printer, and the labels after it wait for it (the printer is down anyway).
   guard: (fn) => $printing.withPrinter(fn),
+  // A fresh warm print helper after the deeper steps (it starts again on the next label).
+  restartHelper: () => $printing.printHelper.stop(),
 });
