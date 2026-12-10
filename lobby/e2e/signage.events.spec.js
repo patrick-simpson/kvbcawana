@@ -227,6 +227,8 @@ test('a birthday later this week rides a ribbon instead of claiming today', asyn
 });
 
 test('books finished tonight get their own toast, one at a time', async ({ page }) => {
+  // Not the real clock: Wednesday evening is club itself (the flagship is off the air).
+  await page.clock.install({ time: new Date('2026-10-06T12:00:00-04:00') });
   await goSignage(page);
   await openDebug(page);
 

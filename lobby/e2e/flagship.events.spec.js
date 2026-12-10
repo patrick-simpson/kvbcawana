@@ -23,7 +23,12 @@ const CONFIG = {
   standardDisplayMs: 2000,
 };
 
+// Pinned to a Tuesday noon: the flagship is off the air Wednesdays 6:30-8:30 pm, so the
+// real clock made these specs fail on that evening window (CI, 2026-12-09).
+const CALM_TIME = new Date('2026-10-06T12:00:00-04:00');
+
 async function boot(page, query = '', turn = 0) {
+  await page.clock.install({ time: CALM_TIME });
   const send = await liveChannel(page);
   await page.addInitScript(({ c, turn }) => {
     localStorage.setItem('awanaConfig.v1', JSON.stringify(c));

@@ -22,7 +22,12 @@ const CONFIG = {
   firstArrivalMoment: false,
 };
 
+// Pinned to a Tuesday noon: the flagship is off the air Wednesdays 6:30-8:30 pm, so the
+// real clock made these specs fail on that evening window (CI, 2026-12-09).
+const CALM_TIME = new Date('2026-10-06T12:00:00-04:00');
+
 async function boot(page, query = '') {
+  await page.clock.install({ time: CALM_TIME });
   await liveChannel(page);
   await page.route(/open-meteo/, (r) => r.abort());
   await page.addInitScript((c) => {
