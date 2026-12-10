@@ -34,7 +34,7 @@ A small static page (`site/tv/`, church-wide look like Cast's TV: `site/cast/chu
 - The change log records "A TV was paired" with the approving device's name (10.5), never the code or the session.
 - `show-screen` joins `SCREEN_ACTIONS.computer` (`lobby/src/lib/syncSpecs.js`, `data: {screen}` checked against `TV_SCREENS`) and `SCREEN_ACTION_QUEUED_KINDS`. The Worker rings `screen-action` with the computer's id as it did for the old `show-presentation`.
 
-## The app (KVBC Awana 12.7.0)
+## The app (KVBC Awana 12.7.0; first released in 12.8.0)
 
 - `device-sync.js ACTIONS` gains `show-screen`; main.js's `onAction` runs it (display role only): `display.showScreen(id)` for an id in the display's CHOOSABLE screens (`lobby`, `projector`, `classroom`, `journey`); a Cast that is on is turned off first (`castOff`), the same screen already up is left alone. Logged in display.log ("screen from a phone: lobby").
 - It hears the press AT ONCE: the live-channel bell socket for the display role comes back (`print-server/station-wake.js` with no station id, `isScreenRing` for this computer's id -> `deviceSync.wake()`), as 10.8.0 had it for the old Presentation button. A socket down = the next hello.
