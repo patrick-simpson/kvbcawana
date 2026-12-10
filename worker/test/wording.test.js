@@ -41,6 +41,20 @@ describe('short texts', () => {
     expect((await w.suggest({ kind: 'nope', text: 'x' })).body.reason).toBe('bad-field');
   });
 
+  it('keeps the invite email\'s line breaks, going out and coming back; other kinds stay one line (IP-20261209-02)', async () => {
+    const seen = [];
+    const idea = 'Hi Mark!\n\nHere is your link:\n[LINK]\n\n\n\nSee you <b>Sunday</b>.';
+    const env = { AI: { run: async (model, input) => { seen.push(input); return { response: { suggestions: [idea, 'One line'] } }; } } };
+    const w = new Wording({ storage: memory(), env, now: () => NOON });
+    const body = 'Hi Mark,\n\nHere is your link to get ready:\n[LINK]\n\nSee you then!';
+    const r = await w.suggest({ kind: 'invite', text: body });
+    expect(seen[0].messages[1].content).toContain(body);
+    expect(r.body.suggestions).toEqual(['Hi Mark!\n\nHere is your link:\n[LINK]\n\nSee you b Sunday /b .', 'One line']);
+    expect(pickSuggestions({ suggestions: ['a\nb'] }, { max: 50, text: 'x' })).toEqual(['a b']);
+    await w.suggest({ kind: 'notice', text: 'Pickup\nat the doors' });
+    expect(seen[1].messages[1].content).toMatch(/Text: Pickup at the doors$/);
+  });
+
   it('stops at the day\'s budget, and a new day starts over', async () => {
     const env = { AI: { run: async () => ({ response: { suggestions: ['ok'] } }) } };
     const w = new Wording({ storage: memory(), env, now: () => NOON });

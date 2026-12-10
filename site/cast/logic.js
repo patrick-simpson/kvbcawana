@@ -1362,13 +1362,39 @@ export function inviteMailTo(subject, body) {
   return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
+/** What the writing helper sees in place of the presenter's link (the link is a secret). */
+export const INVITE_LINK_MARK = '[LINK]';
+
+/** How many times `part` is in `s`. @param {string} s @param {string} part */
+function countOf(s, part) {
+  return part ? String(s || '').split(part).length - 1 : 0;
+}
+
+/**
+ * The invite's body as the writing helper may see it: the presenter's link swapped
+ * for INVITE_LINK_MARK, so the invite token never leaves for the AI.
+ * @param {string} body @param {string} link
+ */
+export function inviteForHelper(body, link) {
+  return link ? String(body || '').split(link).join(INVITE_LINK_MARK) : String(body || '');
+}
+
+/**
+ * A helper's wording with the presenter's link put back where INVITE_LINK_MARK is.
+ * @param {string} words @param {string} link
+ */
+export function inviteFromHelper(words, link) {
+  return String(words || '').replace(INVITE_LINK_MARK, () => link);
+}
+
 /**
  * A friendlier invite from the writing helper (owner 2026-12-03) is used only if
- * it still carries the presenter's link exactly: the AI must never break it.
+ * it still carries the presenter's link exactly once: the placeholder the helper
+ * was sent (INVITE_LINK_MARK) or the link itself. The AI must never break it.
  * @param {string} words @param {string} link
  */
 export function inviteKeepsLink(words, link) {
-  return Boolean(link) && String(words || '').includes(link);
+  return Boolean(link) && countOf(words, INVITE_LINK_MARK) + countOf(words, link) === 1;
 }
 
 /**

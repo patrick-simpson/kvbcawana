@@ -28,7 +28,7 @@
 // ("names-a-child"). Common words that are also names ("Grace", "Joy") make it
 // refuse too: it fails toward the child's privacy.
 //
-// Every suggestion comes back cleaned (one line, the limit) and an over-long one
+// Every suggestion comes back cleaned (one line, or its lines for the invite; the limit) and an over-long one
 // is DROPPED, never cut: the point is wording that fits.
 
 import { Doc } from './doc.js';
@@ -68,7 +68,9 @@ export const KINDS = Object.freeze({
   'slide-text': { max: 500, words: 'the words of a lobby TV slide for children and parents at Awana' },
   'cast-house': { max: 60, words: 'one short welcome line under the church logo on the TV' },
   'cast-words': { max: null, words: 'the words in a text box on a presentation slide' },
-  invite: { max: 1000, words: 'an email inviting a guest presenter to show their slides at church on Sunday' },
+  // Several lines (`multiline`): its line breaks go to the model and come back. The page
+  // sends the presenter's link as the placeholder [LINK], never the link itself.
+  invite: { max: 1000, multiline: true, words: 'an email inviting a guest presenter to show their slides at church on Sunday. Keep its line breaks between paragraphs, and keep the placeholder [LINK] exactly once, on its own line' },
 });
 /** The old field names of the Church events card. */
 const EVENT_FIELDS = { title: 'event-title', blurb: 'event-blurb', where: 'event-where' };
@@ -85,6 +87,15 @@ function lines(v, max) {
   if (typeof v !== 'string') return '';
   // eslint-disable-next-line no-control-regex
   return v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').trim().slice(0, max);
+}
+
+/** Many lines, no markup, spaces within each line squashed, at most one blank line in a row. @param {unknown} v @param {number} max */
+function paragraphs(v, max) {
+  if (typeof v !== 'string') return '';
+  return v.replace(/\r\n?/g, '\n').split('\n')
+    // eslint-disable-next-line no-control-regex
+    .map((l) => l.replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim())
+    .join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
 }
 
 /** Tokens in a text, roughly (4 characters each, generous). @param {string} s */
@@ -124,10 +135,11 @@ export function wordingMessages({ words, text, max, fit, context }) {
  * bulleted lines if there is no JSON), cleaned, deduplicated, the original left
  * out, and any over the limit dropped.
  * @param {unknown} answer the model's text, or an already-parsed object
- * @param {{ max: number, text: string }} q
+ * @param {{ max: number, text: string, multiline?: boolean }} q `multiline`: keep line breaks (the invite)
  * @returns {string[]}
  */
-export function pickSuggestions(answer, { max, text }) {
+export function pickSuggestions(answer, { max, text, multiline = false }) {
+  const clean = multiline ? paragraphs : line;
   /** @type {unknown[]} */
   let list = [];
   const obj = typeof answer === 'string' ? parseJson(answer) : answer;
@@ -138,10 +150,10 @@ export function pickSuggestions(answer, { max, text }) {
       .filter((s) => /^\s*(?:\d+[.)]|[-*•])\s+/.test(s))
       .map((s) => s.replace(/^\s*(?:\d+[.)]|[-*•])\s+/, '').trim().replace(/^["“]|["”]$/g, ''));
   }
-  const seen = new Set([line(text, 1000).toLowerCase()]);
+  const seen = new Set([clean(text, 1000).toLowerCase()]);
   const out = [];
   for (const raw of list) {
-    const s = line(typeof raw === 'string' ? raw : (raw && typeof raw === 'object' ? /** @type {any} */ (raw).text : ''), 1000).replace(/^["“]|["”]$/g, '').trim();
+    const s = clean(typeof raw === 'string' ? raw : (raw && typeof raw === 'object' ? /** @type {any} */ (raw).text : ''), 1000).replace(/^["“]|["”]$/g, '').trim();
     if (!s || s.length > max || seen.has(s.toLowerCase())) continue;
     seen.add(s.toLowerCase());
     out.push(s);
@@ -372,7 +384,7 @@ export class Wording {
     const kind = b && typeof b.kind === 'string' ? b.kind : (b && EVENT_FIELDS[b.field]) || null;
     const spec = kind ? KINDS[kind] : null;
     if (!spec) return { status: 400, body: { error: 'Say what the text is for.', reason: 'bad-field' } };
-    const text = line(b.text, WORDING_TEXT_MAX * 3);
+    const text = spec.multiline ? paragraphs(b.text, WORDING_TEXT_MAX * 3) : line(b.text, WORDING_TEXT_MAX * 3);
     if (!text) return { status: 400, body: { error: 'Type some words first.', reason: 'no-text' } };
     const max = spec.max ?? Math.max(10, Math.min(WORDING_TEXT_MAX, Number.isFinite(Number(b.max)) ? Math.floor(Number(b.max)) : WORDING_TEXT_MAX));
     if (!this.ai) return { status: 503, body: { error: 'Wording suggestions are not set up on the sync service.', reason: 'not-configured' } };
@@ -394,7 +406,7 @@ export class Wording {
       console.error('[wording] the model call failed', err && /** @type {any} */ (err).message);
       return { status: 502, body: { error: 'The suggestion service did not answer. Try again in a minute.', reason: 'ai-failed' } };
     }
-    const suggestions = pickSuggestions(answer, { max, text });
+    const suggestions = pickSuggestions(answer, { max, text, multiline: !!spec.multiline });
     return { status: 200, body: { suggestions, fit: text.length > max, max, left: this.leftWords(c.left) } };
   }
 

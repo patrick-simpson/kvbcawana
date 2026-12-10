@@ -28,7 +28,7 @@
 // sign-in after a passphrase change). A plain browser has no bridge: a calm note.
 
 import { $, createControls, setText } from '../controls.js';
-import { addressWords, churchToday, clock, errorWords, formatCode, inviteKeepsLink, inviteLink, inviteMail, inviteMailParts, inviteMailTo, inviteRowWords, invitesSpaceWords, minSec, monitorsView, nextSunday, presenterUrl } from '../logic.js';
+import { addressWords, churchToday, clock, errorWords, formatCode, inviteForHelper, inviteFromHelper, inviteKeepsLink, inviteLink, inviteMail, inviteMailParts, inviteMailTo, inviteRowWords, invitesSpaceWords, minSec, monitorsView, nextSunday, presenterUrl } from '../logic.js';
 import { drawQrCode } from '../qr.js';
 import * as R from '../shared/classroomRemote.js';
 import { sanitizeDeck } from '../shared/castSlides.js';
@@ -1066,8 +1066,9 @@ function suggestHouse() {
 function suggestInvite() {
   if (!invitePlain) return;
   const { subject, body, link } = invitePlain;
-  helperIdeas('inv-ideas', 'inv-ideas-note', { kind: 'invite', text: body }, (s) => {
-    $('inv-mail').href = inviteMailTo(subject, s);
+  // The link is a secret: the helper sees INVITE_LINK_MARK in its place, put back on use.
+  helperIdeas('inv-ideas', 'inv-ideas-note', { kind: 'invite', text: inviteForHelper(body, link) }, (s) => {
+    $('inv-mail').href = inviteMailTo(subject, inviteFromHelper(s, link));
     setText($('inv-ideas-note'), 'Email it now uses this wording.');
   }, (s) => inviteKeepsLink(s, link));
 }
