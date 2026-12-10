@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { SEND_TO_TV_MAX_WIDTH, mountSendToTvButton, sendToTvEnv, sendToTvHref, sendToTvInMenu, sendToTvWanted } from './sendToTvButton.js';
+import { SEND_TO_TV_MAX_WIDTH, SEND_TO_TV_ROOM, TV_FRAME, mountSendToTvButton, sendToTvEnv, sendToTvHref, sendToTvInMenu, sendToTvWanted, tvFrameFit } from './sendToTvButton.js';
 import { TV_SCREENS } from './sendToTv.js';
 
 const PHONE = {
@@ -120,5 +120,64 @@ describe('Send to a TV: the screens\' phone button (docs/SEND-TO-TV.md)', () => 
     expect(sendToTvInMenu('projector', fakeWin({ matchMedia: () => ({ matches: false }) }))).toBe('');
     expect(sendToTvInMenu('projector', fakeWin({ location: { search: '?configure=1' } }))).toBe('');
     expect(sendToTvInMenu('projector', null)).toBe('');
+  });
+});
+
+describe('Send to a TV: the TV picture on a phone, and the button beside it (owner 2026-12-09)', () => {
+  it('fits the 1920x1080 TV inside the window, contained', () => {
+    expect(TV_FRAME).toEqual({ width: 1920, height: 1080 });
+    for (const [w, h] of [[412, 839], [390, 664], [863, 360], [750, 340], [1024, 1366], [1366, 1024]]) {
+      const { scale } = tvFrameFit(w, h);
+      expect(1920 * scale).toBeLessThanOrEqual(w + 1e-9);
+      expect(1080 * scale).toBeLessThanOrEqual(h + 1e-9);
+      expect(Math.max(1920 * scale / w, 1080 * scale / h)).toBeCloseTo(1, 9);
+    }
+    expect(tvFrameFit(0, 0).scale).toBe(1);
+  });
+
+  it('leaves the button a letterbox bar: under the picture when tall, beside it when wide', () => {
+    // A phone upright: the bar under the picture, the picture as wide as the phone.
+    const up = tvFrameFit(412, 839, true);
+    expect(up.bar).toBe('bottom');
+    expect(up.scale).toBeCloseTo(412 / 1920, 9);
+    expect(up.room).toBeGreaterThanOrEqual(SEND_TO_TV_ROOM);
+    // Sideways: the bar beside it, the picture as tall as the phone.
+    for (const [w, h] of [[750, 340], [863, 360]]) {
+      const side = tvFrameFit(w, h, true);
+      expect(side.bar).toBe('side');
+      expect(side.scale).toBeCloseTo(h / 1080, 9);
+      expect(side.room).toBeGreaterThanOrEqual(SEND_TO_TV_ROOM);
+    }
+    // A window close to 16:9: the picture gives up just enough for the bar.
+    const tight = tvFrameFit(640, 360, true);
+    expect(tight.room).toBeCloseTo(SEND_TO_TV_ROOM, 6);
+    expect(1920 * tight.scale).toBeLessThanOrEqual(640);
+  });
+
+  it('a framed page puts the button in that bar, never over the picture', () => {
+    document.body.textContent = '';
+    const listeners = {};
+    const win = {
+      document, innerWidth: 412, innerHeight: 839, navigator: { userAgent: PHONE.userAgent }, location: { search: '' },
+      matchMedia: () => ({ matches: true }), addEventListener: (type, fn) => { listeners[type] = fn; },
+    };
+    win.top = win;
+    const a = mountSendToTvButton('lobby', win, { frame: true });
+    expect(a?.style.left).toBe('50%');
+    expect(a?.style.whiteSpace).toBe('nowrap');
+    win.innerWidth = 750;
+    win.innerHeight = 340;
+    listeners.resize();
+    const room = tvFrameFit(750, 340, true).room;
+    expect(a?.style.left).toBe('auto');
+    const width = Number.parseFloat(a?.style.width || '');
+    const right = Number.parseFloat(a?.style.right || '');
+    expect(width + right).toBeLessThanOrEqual(room);
+    expect(width).toBeGreaterThanOrEqual(44);
+    win.innerWidth = 412;
+    win.innerHeight = 839;
+    listeners.resize();
+    expect(a?.style.left).toBe('50%');
+    document.body.textContent = '';
   });
 });

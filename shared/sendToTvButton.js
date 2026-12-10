@@ -33,6 +33,36 @@ export function sendToTvWanted(env) {
   return true;
 }
 
+/**
+ * The TV picture on a phone (owner 2026-12-09: "the real TV picture, fitted cleanly"):
+ * a page that frames itself draws the 1920x1080 TV at its own size and scales it down
+ * to fit, letterboxed, so the phone shows exactly what the TV shows, only smaller.
+ */
+export const TV_FRAME = Object.freeze({ width: 1920, height: 1080 });
+/** The letterbox room the button needs beside or under a framed picture, px a side. */
+export const SEND_TO_TV_ROOM = 64;
+
+/**
+ * How a 1920x1080 TV picture fits a `width` x `height` window: `scale` (centred), and,
+ * when the button is shown (`button`), which letterbox bar holds it ('bottom' or 'side')
+ * and how deep that bar is (`room`, px). The picture shrinks only when no bar has room
+ * for the button (a window close to 16:9), so the button never covers it. Pure.
+ * @param {number} width
+ * @param {number} height
+ * @param {boolean} [button]
+ * @returns {{ scale: number, bar: 'bottom'|'side'|null, room: number }}
+ */
+export function tvFrameFit(width, height, button = false) {
+  const W = TV_FRAME.width;
+  const H = TV_FRAME.height;
+  if (!(width > 0 && height > 0)) return { scale: 1, bar: null, room: 0 };
+  if (!button) return { scale: Math.min(width / W, height / H), bar: null, room: 0 };
+  const under = Math.max(0, Math.min(width / W, (height - 2 * SEND_TO_TV_ROOM) / H));
+  const beside = Math.max(0, Math.min((width - 2 * SEND_TO_TV_ROOM) / W, height / H));
+  if (under >= beside) return { scale: under, bar: 'bottom', room: (height - H * under) / 2 };
+  return { scale: beside, bar: 'side', room: (width - W * beside) / 2 };
+}
+
 /** The phone page for this screen, or '' for an id that is not a plain word. @param {unknown} screen */
 export function sendToTvHref(screen) {
   return typeof screen === 'string' && /^[a-z]{1,20}$/.test(screen) ? `/tv/send/?screen=${screen}` : '';
@@ -78,9 +108,11 @@ export function sendToTvInMenu(screen, win = typeof window === 'undefined' ? nul
  * panels, cards, menus and toasts), so it never covers or steals a tap from them.
  * @param {string} screen  one of shared/sendToTv.js TV_SCREENS' ids
  * @param {any} [win]
- * @param {{ zIndex?: number }} [opts]
+ * A page that draws the TV picture letterboxed (`frame: true`, tvFrameFit) has the
+ * button in a letterbox bar, under the picture or beside it, never over it.
+ * @param {{ zIndex?: number, frame?: boolean }} [opts]
  */
-export function mountSendToTvButton(screen, win = typeof window === 'undefined' ? null : window, { zIndex = 20 } = {}) {
+export function mountSendToTvButton(screen, win = typeof window === 'undefined' ? null : window, { zIndex = 20, frame = false } = {}) {
   const href = sendToTvHref(screen);
   if (!win || !href || !win.document?.body) return null;
   // Everything but the width is decided once (a TV, the app, a frame, configure mode:
@@ -112,7 +144,35 @@ export function mountSendToTvButton(screen, win = typeof window === 'undefined' 
   s.whiteSpace = 'nowrap';
   s.boxShadow = '2px 2px 0 #3A332A';
   doc.body.appendChild(a);
-  const fit = () => { s.display = sendToTvWanted(sendToTvEnv(win)) ? 'block' : 'none'; };
+  const bottomCentre = () => {
+    s.left = '50%';
+    s.right = 'auto';
+    s.bottom = 'max(12px, env(safe-area-inset-bottom))';
+    s.transform = 'translateX(-50%)';
+    s.width = 'auto';
+    s.padding = '12px 18px';
+    s.font = '600 16px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    s.whiteSpace = 'nowrap';
+    s.textAlign = 'center';
+  };
+  const fit = () => {
+    const wanted = sendToTvWanted(sendToTvEnv(win));
+    s.display = wanted ? 'block' : 'none';
+    if (!frame || !wanted) return;
+    const { bar, room } = tvFrameFit(Number(win.innerWidth) || 0, Number(win.innerHeight) || 0, true);
+    if (bar !== 'side') { bottomCentre(); return; }
+    // Beside the picture: in the right-hand bar, its words on two lines.
+    const w = Math.max(44, Math.floor(room - 8));
+    s.left = 'auto';
+    s.right = `${Math.max(0, Math.floor((room - w) / 2))}px`;
+    s.bottom = '12px';
+    s.transform = 'none';
+    s.width = `${w}px`;
+    s.padding = '6px 4px';
+    s.font = '600 13px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    s.whiteSpace = 'normal';
+    s.textAlign = 'center';
+  };
   fit();
   win.addEventListener('resize', fit);
   return a;
