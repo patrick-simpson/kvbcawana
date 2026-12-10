@@ -363,7 +363,12 @@ export class Invites {
     return null;
   }
 
-  /** Count one upload of `bytes` against the invite's hour and day (after `roomFor(..., false)` said yes). @param {any} inv @param {number} bytes */
+  /**
+   * Count one upload of `bytes` against the invite's hour and day (after `roomFor(..., false)`
+   * said yes). Run inside the invite's turn (`serial`): it changes only `sent` on the record
+   * as stored now, read and written with no await between, so a thing added meanwhile is kept.
+   * @param {any} inv @param {number} bytes
+   */
   async charge(inv, bytes) {
     const t = this.now();
     const day = churchDate(t);
@@ -372,9 +377,31 @@ export class Invites {
     rate.n += 1;
     this.uploads.set(inv.id, rate);
     while (this.uploads.size > 32) this.uploads.delete(/** @type {string} */ (this.uploads.keys().next().value));
-    const cur = (await this.storage.get(PREFIX + inv.id)) || inv;
+    const cur = await this.storage.get(PREFIX + inv.id);
+    if (!cur || cur.revokedAt) return;
     const sent = cur.sent && cur.sent.day === day ? Number(cur.sent.bytes) || 0 : 0;
     await this.storage.put(PREFIX + inv.id, { ...cur, sent: { day, bytes: sent + bytes } });
+  }
+
+  /**
+   * POST /v1/cast/invite/convert {bytes, name}: a PowerPoint, made into slides the usual way
+   * (cast.js's conversion, kept as the invite's file). In the invite's turn like every other
+   * change of it (IP-20261209-03): the record is read again here, and charged on that read.
+   * @param {any} inv @param {any} body
+   */
+  async convertStart(inv, body) {
+    return this.serial(async () => {
+      const fresh = await this.storage.get(PREFIX + inv.id);
+      const gone = goneAnswer(fresh);
+      if (gone) return gone;
+      // Room for the slides that come back (a PDF of 20 MB at most), reserved now.
+      const full = await this.roomFor(fresh, CLASSROOM_FILE_MAX_BYTES, true, false);
+      if (full) return full;
+      // Charge the hour and day only once the conversion has started: a refusal costs nothing.
+      const res = await this.cast.convertStart(body, `inv:${inv.id}`, { invite: inv.id });
+      if (res.ok) await this.charge(fresh, CLASSROOM_FILE_MAX_BYTES);
+      return res;
+    });
   }
 
   /** POST /v1/cast/invite/files {type, bytes, name}: an upload starts (a picture, a PDF or a video). @param {any} inv @param {any} body */
@@ -554,17 +581,7 @@ export function mountInvites(registry, core, presenter) {
   registry.add('POST', '/v1/cast/invite/items', 'public', holder(async ({ body }, inv) => v().addLink(inv, await body())));
   registry.add('DELETE', '/v1/cast/invite/items/:id', 'public', holder(async ({ params }, inv) => v().removeItem(inv, params.id)));
   // A PowerPoint, made into slides the usual way (cast.js's conversion, kept as the invite's file).
-  registry.add('POST', '/v1/cast/invite/convert', 'public', holder(async ({ body }, inv) => {
-    const b = await body();
-    const fresh = await v().storage.get(`castinv:${inv.id}`);
-    // Room for the slides that come back (a PDF of 20 MB at most), reserved now.
-    const full = await v().roomFor(fresh, CLASSROOM_FILE_MAX_BYTES, true, false);
-    if (full) return full;
-    // Charge the hour and day only once the conversion has started: a refusal costs nothing.
-    const res = await c().convertStart(b, `inv:${inv.id}`, { invite: inv.id });
-    if (res.ok) await v().charge(fresh, CLASSROOM_FILE_MAX_BYTES);
-    return res;
-  }));
+  registry.add('POST', '/v1/cast/invite/convert', 'public', holder(async ({ body }, inv) => v().convertStart(inv, await body())));
   const ownConv = (/** @type {(ctx: any, inv: any) => Promise<Response>} */ fn) => holder(async (ctx, inv) => {
     const conv = await c().convertDoc(ctx.params.id);
     if (!conv || conv.invite !== inv.id) return fail('There is no upload by that name.', 404, { reason: 'no-upload' });

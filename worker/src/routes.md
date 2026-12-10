@@ -2088,7 +2088,8 @@ bytes, name}`, `PUT .../files/:id/:n` (the clip's 960 KiB edge cap), `POST .../f
 (the file becomes a thing AND an entry of its plan section, created at the plan's end when
 missing); `POST /v1/cast/invite/items {item}` (a YouTube or Facebook video only); `DELETE
 /v1/cast/invite/items/:id`; `GET /v1/cast/invite/files/:id` and `.../notes` (their OWN files only,
-for the rehearsal); a PowerPoint: `POST /v1/cast/invite/convert {bytes, name}` (20 MB reserved
+for the rehearsal); a PowerPoint: `POST /v1/cast/invite/convert {bytes, name}` (in the invite's turn like
+every change of it, the invite read again there; 20 MB reserved
 against the caps), `PUT .../convert/:id/:n`, `POST .../convert/:id/start {key}`, `GET
 .../convert/:id`: the room's conversion (cast.js) with `invite` on its record, so its PDF and
 notes become the invite's (`convertResult` -> `inviteResult`), it is never dropped with the room,

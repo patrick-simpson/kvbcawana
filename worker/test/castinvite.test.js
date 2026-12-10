@@ -265,6 +265,51 @@ describe('Cast invites: a refused conversion costs no quota (WRK2-BUG-03)', () =
   });
 });
 
+describe('Cast invites: a PowerPoint starts in the invite\'s turn (IP-20261209-03)', () => {
+  const holderOf = (s, token) => s.core.invites.holder(new Request('https://sync.test/', { headers: { 'X-Cast-Invite': token } }));
+
+  it('a convert start beside an upload finishing keeps both: the new thing and the day\'s count', async () => {
+    const s = await setup();
+    const made = await s.make();
+    const st = (await s.call('POST', '/v1/cast/invite/files', { type: 'image/png', bytes: PNG.length, name: 'p.png' }, s.as(made.token))).body;
+    for (let n = 0; n < st.parts; n += 1) await s.call('PUT', `/v1/cast/invite/files/${st.id}/${n}`, PNG.subarray(n * st.partBytes, (n + 1) * st.partBytes), s.as(made.token));
+    // The upload finishes the moment the conversion has started, while the invite's record is
+    // being read for the day's count (a slow read: the record as it was when asked).
+    const get = s.store.get.bind(s.store);
+    let slow = false;
+    s.store.get = async (key) => {
+      const value = await get(key);
+      if (slow && key === `castinv:${made.invite.id}`) { slow = false; await new Promise((r) => setTimeout(r, 100)); }
+      return value;
+    };
+    const convertStart = s.core.cast.convertStart.bind(s.core.cast);
+    let finishing;
+    s.core.cast.convertStart = async (...a) => {
+      const res = await convertStart(...a);
+      finishing = s.call('POST', `/v1/cast/invite/files/${st.id}/done`, {}, s.as(made.token));
+      slow = true;
+      return res;
+    };
+    const conv = await s.call('POST', '/v1/cast/invite/convert', { bytes: 4000, name: 'Talk.pptx' }, s.as(made.token));
+    const done = await finishing;
+    expect([conv.status, done.status]).toEqual([200, 200]);
+    const inv = [...(await s.store.list({ prefix: 'castinv:' })).values()].find((i) => i.id === made.invite.id);
+    expect(inv.items.map((x) => x.item.file)).toEqual([st.id]);
+    expect(inv.bytes).toBe(PNG.length);
+    expect(inv.sent.bytes).toBe(PNG.length + 20 * 1024 * 1024);
+  });
+
+  it('a convert after the invite was cancelled gets the calm cancelled answer, not a 500', async () => {
+    const s = await setup();
+    const made = await s.make();
+    const { inv } = await holderOf(s, made.token);
+    expect((await s.call('DELETE', `/v1/cast/desk/invites/${made.invite.id}`)).status).toBe(200);
+    const res = await s.core.invites.convertStart(inv, { bytes: 4000, name: 'Late.pptx' });
+    expect([res.status, (await res.json()).reason]).toEqual([401, 'revoked']);
+    expect((await s.store.list({ prefix: 'castconv:' })).size).toBe(0);
+  });
+});
+
 describe('Cast invites: caps hold at the finish (CAST-SEC-01)', () => {
   it('uploads all started before any finished cannot go past the file cap; the extra is refused and its file deleted', async () => {
     const s = await setup();
