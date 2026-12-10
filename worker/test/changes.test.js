@@ -109,6 +109,20 @@ describe('the ring (10.5 storage)', () => {
   });
 });
 
+describe('the pickup off switches survive an older publisher (owner 2026-12-09)', () => {
+  it('PUT /v1/settings without them keeps the stored ones', async () => {
+    const r = await rig();
+    expect((await r.call('PUT', '/v1/settings', { settings: { checkoutBoardOn: false, checkoutBanners: false, cornerStillHere: false } }, PAGE)).status).toBe(200);
+    expect((await r.call('PUT', '/v1/settings', { settings: { milestoneEvery: 40 } }, PAGE)).status).toBe(200);
+    let stored = (await r.storage.get('settings')).settings;
+    expect(stored).toEqual({ milestoneEvery: 40, checkoutBoardOn: false, checkoutBanners: false, cornerStillHere: false });
+    expect((await r.call('PUT', '/v1/settings', { settings: { milestoneEvery: 40, checkoutBoardOn: true } }, PAGE)).status).toBe(200);
+    stored = (await r.storage.get('settings')).settings;
+    expect(stored.checkoutBoardOn).toBe(true);
+    expect(stored.checkoutBanners).toBe(false);
+  });
+});
+
 describe('logging the writes', () => {
   it('PUT /v1/settings logs the changed keys with the device; no change, no entry', async () => {
     const r = await rig();

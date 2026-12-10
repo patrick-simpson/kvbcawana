@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import vectors from '../../../printer/contract-vectors.json';
-import { RETIRED_SHARED, SHARED_KEYS, SHARED_SPEC, isSharedKey, pickShared, sanitizeSettingsPayload, sanitizeSharedValues } from './sharedSettings.js';
+import { PICKUP_SWITCHES, keepPickupSwitches, RETIRED_SHARED, SHARED_KEYS, SHARED_SPEC, isSharedKey, pickShared, sanitizeSettingsPayload, sanitizeSharedValues } from './sharedSettings.js';
 import defaults from '../config.js';
 
 describe('the shared settings table', () => {
@@ -82,5 +82,16 @@ describe('the pickup off switches (owner 2026-12-09)', () => {
       expect(pickShared(defaults)[key], key).toBe(true);
     }
     expect(sanitizeSharedValues({ checkoutBoardOn: false, checkoutBanners: 'no' })).toEqual({ checkoutBoardOn: false });
+  });
+});
+
+describe('keepPickupSwitches: an off switch never silently turns back on', () => {
+  it('fills only the missing pickup switches from the last shared values', () => {
+    const prev = { checkoutBoardOn: false, checkoutBanners: false, cornerStillHere: false, milestoneEvery: 5 };
+    expect(keepPickupSwitches({ milestoneEvery: 40 }, prev)).toEqual({ milestoneEvery: 40, checkoutBoardOn: false, checkoutBanners: false, cornerStillHere: false });
+    expect(keepPickupSwitches({ checkoutBoardOn: true }, prev).checkoutBoardOn).toBe(true);
+    expect(keepPickupSwitches({}, { milestoneEvery: 5 })).toEqual({});
+    expect(keepPickupSwitches({ showClock: true }, null)).toEqual({ showClock: true });
+    expect(PICKUP_SWITCHES).toEqual(['checkoutBoardOn', 'checkoutBanners', 'cornerStillHere']);
   });
 });

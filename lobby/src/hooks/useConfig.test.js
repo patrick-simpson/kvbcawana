@@ -279,6 +279,21 @@ describe('the shared settings layer (contract v6)', () => {
     expect(receiveSharedSettings({ ...at('2026-10-02T00:00:00.000Z'), settings: { milestoneEvery: 50 } })).toBe(true);
   });
 
+  it('a pickup switch turned OFF never turns back on from a newer frame that lacks it (an older publisher)', () => {
+    receiveSharedSettings({ ...at('2026-12-09T20:00:00.000Z'), settings: { checkoutBoardOn: false, checkoutBanners: false, cornerStillHere: false } });
+    // An un-updated station or a cached screen build publishes without the keys.
+    expect(receiveSharedSettings({ ...at('2026-12-09T20:05:00.000Z'), settings: { milestoneEvery: 40 } })).toBe(true);
+    const { result } = renderHook(() => useConfig());
+    expect(result.current.config.checkoutBoardOn).toBe(false);
+    expect(result.current.config.checkoutBanners).toBe(false);
+    expect(result.current.config.cornerStillHere).toBe(false);
+    expect(result.current.config.milestoneEvery).toBe(40);
+    // A frame that says ON turns it on.
+    act(() => { receiveSharedSettings({ ...at('2026-12-09T20:10:00.000Z'), settings: { checkoutBoardOn: true } }); });
+    expect(result.current.config.checkoutBoardOn).toBe(true);
+    expect(result.current.config.checkoutBanners).toBe(false);
+  });
+
   it('a screen that stops following keeps its own values', () => {
     receiveSharedSettings({ ...at('2026-10-01T23:35:00.000Z'), settings: { milestoneEvery: 40 } });
     updateConfig({ followSharedSettings: false, milestoneEvery: 7 });

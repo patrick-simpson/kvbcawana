@@ -6,7 +6,7 @@ import { NIGHT_THEME_VALUES } from '../lib/skins.js';
 import { parseUrlFlags } from '../lib/urlFlags.js';
 import { isHttpsOrSameOriginUrlOrEmpty, isHttpsUrlOrEmpty } from '../lib/safeUrl.js';
 import { matchesRule } from '../lib/settingRules.js';
-import { SHARED_KEYS, sanitizeSettingsPayload, sanitizeSharedValues } from '../lib/sharedSettings.js';
+import { SHARED_KEYS, keepPickupSwitches, sanitizeSettingsPayload, sanitizeSharedValues } from '../lib/sharedSettings.js';
 
 const STORAGE_KEY = 'awanaConfig.v1';
 // The shared settings this screen last received or published (contract v6):
@@ -329,7 +329,9 @@ export function receiveSharedSettings(payload) {
   const held = getShared();
   const heldAt = held?.publishedAt ? Date.parse(held.publishedAt) : -Infinity;
   if (!(Date.parse(next.publishedAt) > heldAt)) return false;
-  shared = next;
+  // A frame from a publisher older than the pickup off switches lacks them:
+  // keep the last shared value, so an OFF never silently turns back on.
+  shared = { ...next, settings: keepPickupSwitches(next.settings, held?.settings) };
   saveShared(shared);
   invalidate();
   return true;

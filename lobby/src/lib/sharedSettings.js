@@ -86,6 +86,33 @@ export function sanitizeSharedValues(raw) {
 }
 
 /**
+ * The pickup off switches (owner 2026-12-09). A publisher older than them (an
+ * un-updated station app, a cached screen build) sends frames WITHOUT these
+ * keys; taking such a frame whole would fall back to the default, ON, and an
+ * off switch would silently turn itself back on. So a frame missing one keeps
+ * the last shared value (`keepPickupSwitches`): off can only be undone by a
+ * publish that says on.
+ */
+export const PICKUP_SWITCHES = Object.freeze(['checkoutBoardOn', 'checkoutBanners', 'cornerStillHere']);
+
+/**
+ * `next` with any pickup switch it lacks taken from `prev` (both already
+ * sanitized). Never adds a key `prev` did not have, never overrides `next`.
+ * @param {Record<string, unknown>} next
+ * @param {Record<string, unknown> | null | undefined} prev
+ * @returns {Record<string, unknown>}
+ */
+export function keepPickupSwitches(next, prev) {
+  if (!prev || typeof prev !== 'object') return next;
+  /** @type {Record<string, unknown>} */
+  const out = { ...next };
+  for (const key of PICKUP_SWITCHES) {
+    if (!(key in out) && typeof prev[key] === 'boolean') out[key] = prev[key];
+  }
+  return out;
+}
+
+/**
  * The `settings` event's allowlist sanitizer: {rev, publishedAt, settings}, or
  * null when it cannot be ordered (no valid publishedAt) or carries no object.
  * @param {unknown} raw

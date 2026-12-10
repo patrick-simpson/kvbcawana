@@ -37,7 +37,7 @@
 // on a public channel, where a short word could be guessed offline in
 // seconds; that is the hole this closes.)
 
-import { sanitizeSharedValues } from '../../lobby/src/lib/sharedSettings.js';
+import { keepPickupSwitches, sanitizeSharedValues } from '../../lobby/src/lib/sharedSettings.js';
 import { isVideoSlide, sanitizeSlides } from '../../lobby/src/lib/slides.js';
 import { sanitizeEvents } from '../../lobby/src/lib/calendarParse.js';
 import {
@@ -1170,7 +1170,11 @@ export class SyncCore {
   /** @param {Request} request */
   async putSettings(request) {
     const body = await this.body(request);
-    const r = await this.writeShared(sanitizeSharedValues(body.settings), request, {});
+    // A publisher older than the pickup off switches (owner 2026-12-09) sends
+    // none: keep the stored ones, so an OFF never silently turns back on. Not
+    // on the Undo path, which may mean to remove a key.
+    const prev = await this.storage.get('settings');
+    const r = await this.writeShared(keepPickupSwitches(sanitizeSharedValues(body.settings), prev?.settings), request, {});
     return r.ok ? json(r.body) : fail(r.error, r.status);
   }
 
