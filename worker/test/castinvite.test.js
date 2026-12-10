@@ -310,6 +310,33 @@ describe('Cast invites: a PowerPoint starts in the invite\'s turn (IP-20261209-0
   });
 });
 
+describe('Cast invites: unfinished uploads count against the space (IP-20261209-07)', () => {
+  it('started uploads count toward the invite\'s and all invites\' bytes until finished or quiet an hour', async () => {
+    const s = await setup();
+    const MB = 1024 * 1024;
+    const start = (token, type, bytes, name) => s.call('POST', '/v1/cast/invite/files', { type, bytes, name }, s.as(token));
+    const a = await s.make('Mark Jones');
+    expect((await start(a.token, 'video/mp4', 200 * MB, 'a.mp4')).status).toBe(200);
+    expect((await start(a.token, 'application/pdf', 20 * MB, 'b.pdf')).status).toBe(200);
+    expect((await start(a.token, 'application/pdf', 20 * MB, 'c.pdf')).status).toBe(200);
+    // 240 MB started, none finished: 20 MB more would pass the invite's 250 MB.
+    const over = await start(a.token, 'application/pdf', 20 * MB, 'd.pdf');
+    expect([over.status, over.body.reason]).toEqual([413, 'too-big']);
+    const b = await s.make('Ruth Lee');
+    expect((await start(b.token, 'video/mp4', 200 * MB, 'e.mp4')).status).toBe(200);
+    expect((await start(b.token, 'application/pdf', 20 * MB, 'f.pdf')).status).toBe(200);
+    expect((await start(b.token, 'application/pdf', 20 * MB, 'g.pdf')).status).toBe(200);
+    // 480 MB started across two invites: a third's video would pass the 500 MB for all of them.
+    const c = await s.make('Third');
+    const space = await start(c.token, 'video/mp4', 200 * MB, 'h.mp4');
+    expect([space.status, space.body.reason]).toEqual([413, 'space']);
+    // Quiet an hour, they are left over: deleted, and the space is free again.
+    s.tick(61 * 60 * 1000);
+    expect((await start(c.token, 'video/mp4', 200 * MB, 'h.mp4')).status).toBe(200);
+    expect((await s.store.list({ prefix: 'castinvmeta:' })).size).toBe(1);
+  });
+});
+
 describe('Cast invites: caps hold at the finish (CAST-SEC-01)', () => {
   it('uploads all started before any finished cannot go past the file cap; the extra is refused and its file deleted', async () => {
     const s = await setup();

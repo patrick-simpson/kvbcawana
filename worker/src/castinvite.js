@@ -23,7 +23,8 @@
 //
 // The free plan (CLAUDE.md "Costs"): at most INVITES_LIVE_MAX live invites, each at most
 // INVITE_FILES_MAX files / INVITE_ITEMS_MAX things and INVITE_BYTES_MAX bytes, all of them
-// together INVITES_BYTES_MAX (shown to the helper). With the slides' 1 GiB and the room's
+// together INVITES_BYTES_MAX (shown to the helper; uploads started and not finished count
+// too, `pendingBytes`). With the slides' 1 GiB and the room's
 // 240 MB that stays under 2 GB of the account's 5 GB of Durable Object storage. Writes: an
 // invite may send at most INVITE_SENT_PER_DAY bytes a day (about 6,400 stored parts, well
 // inside the daily allowance), and start INVITE_UPLOADS_PER_HOUR uploads an hour.
@@ -334,13 +335,38 @@ export class Invites {
     });
   }
 
-  /** The size caps (things, files, this invite's bytes, all invites' bytes) for `bytes` more; an answer when one is hit. @param {any} inv @param {number} bytes @param {boolean} file */
-  async capsFor(inv, bytes, file) {
+  /**
+   * Bytes of invite files that are stored but no invite's thing yet (IP-20261209-07): uploads
+   * started and not finished, and finished ones not yet added. They are in storage all the
+   * same, so they count against the caps until finished or swept. A quiet unfinished upload
+   * (no part within the hour) is deleted here, as the cron's sweep would. `except` is the file
+   * being added now (its own bytes are the ones checked).
+   * @param {string} [except] @returns {Promise<{ total: number, byInvite: Map<string, number> }>}
+   */
+  async pendingBytes(except = '') {
+    const named = await this.liveFiles();
+    const t = this.now();
+    let total = 0;
+    /** @type {Map<string, number>} */
+    const byInvite = new Map();
+    for (const [, meta] of await this.storage.list({ prefix: 'castinvmeta:' })) {
+      if (!meta?.id || meta.id === except || named.has(meta.id)) continue;
+      if (!meta.done && t - (Number(meta.lastAt) || Number(meta.at) || 0) >= HOUR_MS) { await this.files.deleteFile(meta); continue; }
+      const n = Number(meta.bytes) || 0;
+      total += n;
+      if (meta.invite) byInvite.set(meta.invite, (byInvite.get(meta.invite) || 0) + n);
+    }
+    return { total, byInvite };
+  }
+
+  /** The size caps (things, files, this invite's bytes, all invites' bytes) for `bytes` more; an answer when one is hit. @param {any} inv @param {number} bytes @param {boolean} file @param {string} [except] */
+  async capsFor(inv, bytes, file, except = '') {
     const items = inv.items || [];
     if (items.length >= INVITE_ITEMS_MAX) return fail(`An invite holds ${INVITE_ITEMS_MAX} things at most. Remove one first.`, 413, { reason: 'full' });
     if (file && items.filter((/** @type {any} */ x) => x.item?.file).length >= INVITE_FILES_MAX) return fail(`An invite holds ${INVITE_FILES_MAX} files at most. Remove one first.`, 413, { reason: 'full' });
-    if ((Number(inv.bytes) || 0) + bytes > INVITE_BYTES_MAX) return fail(`An invite holds ${Math.round(INVITE_BYTES_MAX / 1048576)} MB at most. Remove something first, or share your screen on the night.`, 413, { reason: 'too-big' });
-    if ((await this.allBytes()) + bytes > INVITES_BYTES_MAX) return fail('The church’s space for invites is full right now. Ask the church to make room, or bring it on the night.', 413, { reason: 'space' });
+    const pending = await this.pendingBytes(except);
+    if ((Number(inv.bytes) || 0) + (pending.byInvite.get(inv.id) || 0) + bytes > INVITE_BYTES_MAX) return fail(`An invite holds ${Math.round(INVITE_BYTES_MAX / 1048576)} MB at most. Remove something first, or share your screen on the night.`, 413, { reason: 'too-big' });
+    if ((await this.allBytes()) + pending.total + bytes > INVITES_BYTES_MAX) return fail('The church’s space for invites is full right now. Ask the church to make room, or bring it on the night.', 413, { reason: 'space' });
     return null;
   }
 
@@ -454,7 +480,7 @@ export class Invites {
       }
       if ((inv.items || []).some((/** @type {any} */ x) => x.item?.file === f.id)) return this.view(inv);
       // Uploads started before any finished were each given room alone: the caps are checked again, now, against the invite as it is.
-      const full = await this.capsFor(inv, f.bytes, true);
+      const full = await this.capsFor(inv, f.bytes, true, f.id);
       if (full) {
         const meta = await this.storage.get(`castinvmeta:${f.id}`);
         if (meta) await this.files.deleteFile(meta);

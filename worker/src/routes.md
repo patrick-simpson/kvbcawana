@@ -2069,7 +2069,8 @@ plus `INVITE_GRACE_DAYS` 1; past that the cron (`SyncCore.cron` -> `invites.swee
 delete the invite, its files and its plan entries. Caps (free plan: with the slides' 1 GiB and the
 room's 240 MB, under 2 GB of the account's 5 GB): `INVITES_LIVE_MAX` 5 open, each
 `INVITE_FILES_MAX` 6 files / `INVITE_ITEMS_MAX` 10 things / `INVITE_BYTES_MAX` 250 MB, all
-together `INVITES_BYTES_MAX` 500 MB; an invite sends at most `INVITE_SENT_PER_DAY` 600 MB a day
+together `INVITES_BYTES_MAX` 500 MB (uploads started and not yet finished count too, until
+a quiet one, no part within the hour, is deleted: `pendingBytes`); an invite sends at most `INVITE_SENT_PER_DAY` 600 MB a day
 (about 6,400 stored parts) and starts `INVITE_UPLOADS_PER_HOUR` 20 uploads an hour; the desk makes
 `INVITES_PER_DAY` 20; a date from today to `INVITE_AHEAD_DAYS` 60 ahead; a name of 60.
 
