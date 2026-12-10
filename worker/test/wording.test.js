@@ -176,4 +176,22 @@ describe('a photo of the sign', () => {
     await w.fromPhoto({ image: 'data:image/jpeg;base64,AAEC' });
     expect(calls.filter((c) => c.input.prompt === 'agree')).toHaveLength(1);
   });
+
+  it('charges the license "agree" to the day\'s budget with the photo, once (IP-20261209-12)', async () => {
+    const env = { AI: { run: async (model, input) => (input.prompt === 'agree' ? { response: 'ok' } : { response: '{"events":[]}' }) } };
+    const storage = memory();
+    const w = new Wording({ storage, env, now: () => NOON });
+    const spent = () => storage.m.get('wording:day')?.neurons ?? w.day.data.neurons;
+    await w.fromPhoto({ image: 'data:image/jpeg;base64,AAEC' });
+    const first = spent();
+    await w.fromPhoto({ image: 'data:image/jpeg;base64,AAEC' });
+    const second = spent() - first;
+    expect(first).toBeGreaterThan(second);
+    const agreeCalls = [];
+    const w2 = new Wording({ storage: memory(), env: { AI: { run: async (m, input) => { agreeCalls.push(input); return { response: '{"events":[]}' }; } } }, now: () => NOON });
+    await w2.fromPhoto({ image: 'data:image/jpeg;base64,AAEC' });
+    expect(agreeCalls[0]).toMatchObject({ prompt: 'agree' });
+    expect(agreeCalls[0].max_tokens).toBeGreaterThan(0);
+    expect(agreeCalls[0].max_tokens).toBeLessThanOrEqual(32);
+  });
 });

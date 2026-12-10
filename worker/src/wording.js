@@ -49,6 +49,8 @@ const RATES = {
 };
 /** A photo's image, counted as tokens (generous). */
 const IMAGE_TOKENS = 2000;
+/** The license "agree" call: its prompt and answer, counted as tokens (generous). */
+const AGREE_TOKENS = 16;
 /** The longest text each kind of request may send. */
 export const WORDING_TEXT_MAX = 400;
 export const PROOF_TEXT_MAX = 8000;
@@ -498,14 +500,16 @@ export class Wording {
     if (!bytes) return { status: 400, body: { error: 'Send a photo (JPEG or PNG) of the sign.', reason: 'bad-image' } };
     if (!this.ai) return { status: 503, body: { error: 'Reading photos is not set up on the sync service.', reason: 'not-configured' } };
     const today = localTime(this.now()).date;
-    const c = await this.charge(neuronsFor(VISION_MODEL, IMAGE_TOKENS + 300, 1500));
+    // The license "agree" (once after each restart) is charged with the photo, like any call.
+    const agree = this.agreed ? 0 : neuronsFor(VISION_MODEL, AGREE_TOKENS, AGREE_TOKENS);
+    const c = await this.charge(neuronsFor(VISION_MODEL, IMAGE_TOKENS + 300, 1500) + agree);
     if (!c.ok) return { status: 429, body: { error: 'That is all the photo reading for today. Try again tomorrow.', reason: 'daily-limit' } };
     const run = () => this.ai.run(VISION_MODEL, { prompt: photoPrompt(today), image: Array.from(bytes), max_tokens: 1500, temperature: 0.1 });
     let answer;
     try {
       if (!this.agreed) {
         // Meta's license for this model is accepted once per account by sending "agree" (Cloudflare's page).
-        try { await this.ai.run(VISION_MODEL, { prompt: 'agree' }); } catch { /* already agreed, or it says so below */ }
+        try { await this.ai.run(VISION_MODEL, { prompt: 'agree', max_tokens: AGREE_TOKENS }); } catch { /* already agreed, or it says so below */ }
         this.agreed = true;
       }
       answer = (await run())?.response;

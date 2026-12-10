@@ -2454,7 +2454,7 @@ children `checkedIn` and not `checkedOut`; a `testDay` answer = no club tonight.
 limit ... also suggest ways to reword it to be better", then "build all of them" (seven places). Picked
 Cloudflare's free AI so everything stays free: Workers AI through the Worker's own `AI` binding
 (`wrangler.toml [ai]`, no key), `WORDING_MODEL` Llama 3.3 70B for text, `VISION_MODEL` Llama 3.2 11B Vision
-for a photo (its license "agree" is sent once by itself). ONE daily budget for all of it,
+for a photo (its license "agree" is sent once by itself, after each restart, charged to the budget with that photo). ONE daily budget for all of it,
 `HELPER_NEURONS_PER_DAY` 7,000 of the free 10,000 neurons (storage `wording:day`), each call charged its
 estimate BEFORE it runs; past it, 429 `daily-limit`.
 
