@@ -112,6 +112,18 @@ describe('church events (shared/churchEvents.js)', () => {
     expect(buildPromoSlot(FEED, '2026-12-02', { churchEvents: [] })).toBeNull();
   });
 
+  it('shows with no calendar feed when the list came from the Worker, never the signed-out seed (IP-20261209-06)', () => {
+    const live = SEED.map((e) => ({ ...e }));
+    for (const feed of [[], null, undefined]) {
+      const slot = buildPromoSlot(feed, '2026-12-02', { churchEvents: live });
+      expect(slot?.promos.map((p) => p?.kind)).toEqual(['churchEvents']);
+      expect(buildPromoSlot(feed, '2026-12-02', { churchEvents: SEED })).toBeNull();
+      expect(buildPromoSlot(feed, '2026-12-02')).toBeNull();
+      expect(buildPromoSlot(feed, '2026-12-02', { churchEvents: live, enabled: false })).toBeNull();
+    }
+    expect(buildPromoSlot([], '2027-01-01', { churchEvents: live })).toBeNull();
+  });
+
   it('can always be previewed, from the saved list or the first events', () => {
     expect(previewPromo('churchEvents', FEED, '2026-12-02')?.events).toHaveLength(6);
     expect(previewPromo('churchEvents', FEED, '2027-06-01')?.events?.length).toBeGreaterThan(0);

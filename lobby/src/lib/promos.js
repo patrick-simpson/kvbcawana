@@ -248,11 +248,18 @@ export function countdownLabel(n, todayStr, eventDate) {
 export function buildPromoSlot(events, todayStr, opts = {}) {
   const { specialDates = null, enabled = true, snowAlerts = false, snowForecast = null, churchEvents = null, churchLayout = undefined, churchLook = undefined } = opts;
   if (!enabled) return null;
-  // The counter is the whole point of these slides, and it needs the feed.
-  // (It is also what keeps them out of the hermetic e2e smoke run, which
-  // boots with no calendar at all.)
-  if (!Array.isArray(events) || events.length === 0) return null;
   const today = showDate(todayStr);
+  // The counter is the whole point of the posters, and it needs the feed.
+  // (It is also what keeps them out of the hermetic e2e smoke run, which
+  // boots with no calendar at all.) The Church events slide does not: its
+  // list comes from the Worker, so with no feed it still takes the slot alone
+  // (weekly review IP-20261209-06). Not the signed-out seed, though: a
+  // signed-out screen with no feed shows no promo, as before.
+  if (!Array.isArray(events) || events.length === 0) {
+    if (!today || !Array.isArray(churchEvents) || churchEvents === CHURCH_EVENTS_SEED) return null;
+    const church = churchEventsPromo(today, churchEvents, churchLayout, churchLook);
+    return church ? { id: 'season_promo', type: 'promo', durationSec: PROMO_DURATION_SEC, promos: /** @type {PromoDescriptor[]} */ ([church]) } : null;
+  }
   if (!today) return null;
 
   const seasonal = SEASON_PROMOS
