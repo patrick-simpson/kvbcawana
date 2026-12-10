@@ -70,6 +70,12 @@ describe('promos', () => {
     expect(promoSlotFor([], '2026-10-14', { specialDates: {}, enabled: false, snowForecast: null })).toBeNull();
     expect(promoSlotFor(null, '2026-10-14', { specialDates: {}, enabled: true, snowForecast: null })).toBeNull();
   });
+  it('skip the Church events screen while no event is inside its window (owner 2026-12-09)', () => {
+    const churchEvents = [{ id: 'r', date: '2027-03-01', title: 'Spring Retreat' }];
+    const o = { specialDates: {}, enabled: true, snowForecast: null, churchEvents };
+    expect(promoSlotFor([], '2027-01-15', o)).toBeNull();
+    expect(promoSlotFor([], '2027-01-15', { ...o, churchWindow: 45 })?.promos.map((p) => p?.kind)).toEqual(['churchEvents']);
+  });
 });
 
 describe('autoSlideDeck', () => {

@@ -33,7 +33,7 @@
 import { clubNights, formatLongDate } from './calendarLogic.js';
 import { showDate, slideInWindow } from './slides.js';
 import { SNOW_ALERT_SEC, SNOW_CADENCE, inSnowSeason, snowOutlook } from './snowAlerts.js';
-import { CHURCH_EVENTS_SEED, christmasLookOn, churchEventsHoldSec, churchEventsLayout, upcomingChurchEvents } from './churchEvents.js';
+import { CHURCH_EVENTS_MAX, CHURCH_EVENTS_SEED, christmasLookOn, churchEventsHoldSec, churchEventsLayout, upcomingChurchEvents } from './churchEvents.js';
 import { dateKey } from './time.js';
 
 /**
@@ -242,11 +242,11 @@ export function countdownLabel(n, todayStr, eventDate) {
  * @param {Array<any>|null|undefined} events
  * @param {string} todayStr
  * @param {{ specialDates?: Record<string, any>|null, enabled?: boolean, snowAlerts?: boolean,
- *   snowForecast?: import('./snowAlerts.js').SnowForecast|null, churchEvents?: Array<any>|null, churchLayout?: string, churchLook?: string }} [opts]
+ *   snowForecast?: import('./snowAlerts.js').SnowForecast|null, churchEvents?: Array<any>|null, churchLayout?: string, churchLook?: string, churchWindow?: number }} [opts]
  * @returns {PromoSlot|null}
  */
 export function buildPromoSlot(events, todayStr, opts = {}) {
-  const { specialDates = null, enabled = true, snowAlerts = false, snowForecast = null, churchEvents = null, churchLayout = undefined, churchLook = undefined } = opts;
+  const { specialDates = null, enabled = true, snowAlerts = false, snowForecast = null, churchEvents = null, churchLayout = undefined, churchLook = undefined, churchWindow = undefined } = opts;
   if (!enabled) return null;
   const today = showDate(todayStr);
   // The counter is the whole point of the posters, and it needs the feed.
@@ -257,7 +257,7 @@ export function buildPromoSlot(events, todayStr, opts = {}) {
   // signed-out screen with no feed shows no promo, as before.
   if (!Array.isArray(events) || events.length === 0) {
     if (!today || !Array.isArray(churchEvents) || churchEvents === CHURCH_EVENTS_SEED) return null;
-    const church = churchEventsPromo(today, churchEvents, churchLayout, churchLook);
+    const church = churchEventsPromo(today, churchEvents, churchLayout, churchLook, today, churchWindow);
     return church ? { id: 'season_promo', type: 'promo', durationSec: PROMO_DURATION_SEC, promos: /** @type {PromoDescriptor[]} */ ([church]) } : null;
   }
   if (!today) return null;
@@ -276,10 +276,11 @@ export function buildPromoSlot(events, todayStr, opts = {}) {
       ...ending(p),
     }));
   // The "Church events" slide (src/lib/churchEvents.js) takes its turn with
-  // the posters while any church event is ahead. `churchEvents` is the
+  // the posters while any church event is inside its window (`churchWindow`
+  // days ahead, default 31; none inside = no slide). `churchEvents` is the
   // church's list (App passes useChurchEvents()'s; the tests that predate it
   // leave it out, and then there is no such slide).
-  const church = churchEvents ? churchEventsPromo(today, churchEvents, churchLayout, churchLook) : null;
+  const church = churchEvents ? churchEventsPromo(today, churchEvents, churchLayout, churchLook, today, churchWindow) : null;
   const promos = /** @type {PromoDescriptor[]} */ (church ? [...seasonal, church] : seasonal);
 
   const lapped = snowAlerts && inSnowSeason(today)
@@ -388,9 +389,10 @@ export const PREVIEW_PROMOS = Object.freeze([
  * @param {Array<any>|null} [churchList] the church's events (Church events only)
  * @param {string} [churchLayout] how the TV shows them (Church events only)
  * @param {string} [churchLook] auto, plain or christmas (Church events only)
+ * @param {number} [churchWindow] days ahead the TV shows (Church events only; default 31)
  * @returns {PromoDescriptor|null}
  */
-export function previewPromo(key, events, todayStr, specialDates = null, churchList = null, churchLayout = undefined, churchLook = undefined) {
+export function previewPromo(key, events, todayStr, specialDates = null, churchList = null, churchLayout = undefined, churchLook = undefined, churchWindow = undefined) {
   const today = showDate(todayStr) || todayStr;
   if (key === 'snowAlerts' || key === 'snowAlertsStorm') {
     const storm = key === 'snowAlertsStorm';
@@ -408,11 +410,13 @@ export function previewPromo(key, events, todayStr, specialDates = null, churchL
     };
   }
   if (key === 'churchEvents') {
-    // Today's list, or (once every event has passed, or with none saved) the
-    // first events ever typed, so the preview always has something to draw.
+    // What the TV shows today (inside the window), or (with none inside it,
+    // every event passed, or none saved) the first events ever typed, so the
+    // preview always has something to draw.
     const list = Array.isArray(churchList) ? churchList : CHURCH_EVENTS_SEED;
-    return churchEventsPromo(today, list, churchLayout, churchLook) || churchEventsPromo('2000-01-01', list, churchLayout, churchLook, today)
-      || churchEventsPromo('2000-01-01', CHURCH_EVENTS_SEED, churchLayout, churchLook, today);
+    return churchEventsPromo(today, list, churchLayout, churchLook, today, churchWindow)
+      || churchEventsPromo('2000-01-01', list, churchLayout, churchLook, today, Infinity)
+      || churchEventsPromo('2000-01-01', CHURCH_EVENTS_SEED, churchLayout, churchLook, today, Infinity);
   }
   const p = SEASON_PROMOS.find((x) => x.kind === key);
   if (!p) return null;
@@ -470,10 +474,11 @@ function nextClubNightOrWednesday(events, today, specialDates) {
  * @param {unknown} [layoutWanted]
  * @param {unknown} [look]
  * @param {string} [lookDay] the day the look is judged by (a preview of old events still wears today's)
+ * @param {number} [windowDays] days ahead the TV shows (default 31; Infinity = no window, a preview of old events)
  * @returns {PromoDescriptor|null}
  */
-function churchEventsPromo(today, list, layoutWanted, look, lookDay = today) {
-  const events = upcomingChurchEvents(list, today);
+function churchEventsPromo(today, list, layoutWanted, look, lookDay = today, windowDays = undefined) {
+  const events = upcomingChurchEvents(list, today, CHURCH_EVENTS_MAX, windowDays);
   const layout = churchEventsLayout(layoutWanted);
   if (!events.length) return null;
   return {

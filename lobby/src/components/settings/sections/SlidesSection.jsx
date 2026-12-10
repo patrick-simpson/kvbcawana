@@ -194,14 +194,15 @@ export function CalendarSlidesCard({ form, set, today }) {
   const grandPrixLive = Boolean(GRAND_PRIX) && today <= GRAND_PRIX.eventDate;
   const backwardsLive = Boolean(BACKWARDS) && today <= BACKWARDS.eventDate;
   const snowLive = inSnowSeason(today);
-  // Church events ride the same switch while any is ahead (the saved list,
+  // Church events ride the same switch while any is inside its window (the saved list,
   // read once here; the first events until it answers or when signed out).
   const [churchList, setChurchList] = useState(/** @type {any} */ (CHURCH_EVENTS_SEED));
+  const [churchWindow, setChurchWindow] = useState(/** @type {unknown} */ (undefined));
   // Re-read when the Church events card saves a change (it is a sibling, so no shared state).
   useEffect(() => {
     let gone = false;
     const load = () => {
-      getChurchEvents().then((a) => { if (!gone && a.ok && Array.isArray(a.body?.events)) setChurchList(a.body.events); });
+      getChurchEvents().then((a) => { if (!gone && a.ok && Array.isArray(a.body?.events)) { setChurchList(a.body.events); setChurchWindow(a.body.windowDays); } });
     };
     load();
     window.addEventListener(CHURCH_EVENTS_CHANGE_EVENT, load);
@@ -210,7 +211,7 @@ export function CalendarSlidesCard({ form, set, today }) {
       window.removeEventListener(CHURCH_EVENTS_CHANGE_EVENT, load);
     };
   }, []);
-  const churchLive = upcomingChurchEvents(churchList, today).length > 0;
+  const churchLive = upcomingChurchEvents(churchList, today, undefined, churchWindow).length > 0;
   const promoHint = [
     fallLive && 'Poster Contest, BARF Night, Parents’ Night: animated, dated, retire themselves.',
     grandPrixLive && 'The Awana Grand Prix video, January 1 through race day (March 20).',
