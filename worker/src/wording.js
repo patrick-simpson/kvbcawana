@@ -274,6 +274,8 @@ export class NameScreen {
     this.secret = secret;
     /** @type {{ salt: string, first: Set<string>, full: Set<string> }|null} */
     this.set = null;
+    /** SHA-256 digests `mentions` has made (a count for the tests, nothing else). */
+    this.digests = 0;
   }
 
   /**
@@ -317,28 +319,46 @@ export class NameScreen {
   /**
    * Does the text (maybe) name an active child? A capitalised word that is a
    * child's first name, or two words in a row that are a child's full name.
+   *
+   * CPU (IP-20261209-04: the free plan gives a request 10 ms): every distinct
+   * string is hashed once (`print` keeps them per call; `digests` counts them),
+   * and a pair is hashed only when its first word is a child's first name (any
+   * case: "liam stone" is caught as before) or a single letter (a roster first
+   * name of one letter has no first-name fingerprint). A text of repeated words
+   * costs a handful of digests, a long one about one per distinct word.
    * @param {string} text
    */
   async mentions(text) {
     if (!this.set) return false;
+    const { salt, first, full } = this.set;
     const words = String(text || '').match(/[\p{L}][\p{L}'’-]*/gu) || [];
     // "Liam's", "Liam’s" and "Liam-John" are the child's name too: look at the word with its
     // possessive off and at each hyphen part. A first name must still be capitalised (the
     // screen's deliberate rule: a lowercase "grace" or "hope" is a word, not a child).
     const bases = words.map((w) => w.replace(/['’]s?$/i, '').replace(/^['’-]+|[-'’]+$/g, ''));
+    /** @type {Map<string, Promise<string>>} */
+    const prints = new Map();
+    const print = (/** @type {string} */ s) => {
+      const k = s.toLowerCase();
+      let p = prints.get(k);
+      if (!p) { p = fingerprint(salt, k); prints.set(k, p); this.digests += 1; }
+      return p;
+    };
+    const caps = new Set();
     for (let i = 0; i < words.length; i += 1) {
-      const forms = new Set([words[i], bases[i], ...bases[i].split('-')]);
-      for (const f of forms) {
-        if (f && /^\p{Lu}/u.test(f) && this.set.first.has(await fingerprint(this.set.salt, f))) return true;
-      }
-      if (i + 1 < words.length) {
-        for (const w of new Set([words[i], bases[i]])) {
-          for (const n of new Set([words[i + 1], bases[i + 1]])) {
-            if (this.set.full.has(await fingerprint(this.set.salt, `${w} ${n}`))) return true;
-          }
-        }
+      for (const f of [words[i], bases[i], ...bases[i].split('-')]) {
+        if (f && /^\p{Lu}/u.test(f)) caps.add(f.toLowerCase());
       }
     }
+    for (const f of caps) if (first.has(await print(f))) return true;
+    const pairs = new Set();
+    for (let i = 0; i + 1 < words.length; i += 1) {
+      for (const w of new Set([words[i], bases[i]])) {
+        if (!w || (w.length > 1 && !first.has(await print(w)))) continue;
+        for (const n of new Set([words[i + 1], bases[i + 1]])) pairs.add(`${w} ${n}`.toLowerCase());
+      }
+    }
+    for (const p of pairs) if (full.has(await print(p))) return true;
     return false;
   }
 }

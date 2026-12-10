@@ -100,6 +100,23 @@ describe('the children\'s-name screen', () => {
     expect(await again.mentions('Liam')).toBe(true);
   });
 
+  it('hashes each distinct word once and a pair only after a first name, so a long text stays cheap (IP-20261209-04)', async () => {
+    const s = new NameScreen({ storage: memory(), secret: () => 'pw' });
+    await s.takeRoster({ ...ROSTER, rows: [...ROSTER.rows, ['4', '', 'J', 'Doe', 'Trek']] });
+    const long = 'Please bring Your Bible and a friend to club on Wednesday night. '.repeat(130).slice(0, 8000);
+    expect(long.length).toBe(8000);
+    expect(await s.mentions(long)).toBe(false);
+    expect(s.digests).toBeLessThanOrEqual(15);
+    // About one digest per distinct word, never several per word, even with every word new.
+    const distinct = Array.from({ length: 1000 }, (_, i) => `Word${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26) % 26)}x`).join(' ');
+    s.digests = 0;
+    expect(await s.mentions(distinct)).toBe(false);
+    expect(s.digests).toBeLessThanOrEqual(1000 * 1.5);
+    // A full name still refuses after a long text, and a one-letter first name too.
+    expect(await s.mentions(`${long} Thanks, liam stone.`)).toBe(true);
+    expect(await s.mentions('A note from j doe.')).toBe(true);
+  });
+
   it('never sends an email or newsletter that names a child, nor before the roster is read', async () => {
     let calls = 0;
     const env = { AI: { run: async () => { calls += 1; return { response: { text: 'Hello everyone.', changes: [] } }; } } };
