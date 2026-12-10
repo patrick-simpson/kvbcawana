@@ -205,6 +205,9 @@
 .church-events-list__when { flex: 0 0 9.5em; font-weight: 700; font-variant-numeric: tabular-nums; }
 .church-events-list__title { flex: 1 1 10em; min-width: 0; }
 .church-events-list__acts { display: flex; gap: 6px; margin-left: auto; }
+/* An event still outside the TV's window (owner 2026-12-09): marked quietly under its name. */
+.church-events-list__queued { display: block; font-size: 0.85em; opacity: 0.7; }
+.church-events-window__days { width: 4.5em; display: inline-block; margin: 0 4px; text-align: right; }
 .church-events-form { margin-top: 12px; padding-top: 4px; border-top: 1px solid rgba(0, 0, 0, 0.1); }
 .church-events-form__head { margin: 8px 0; font-size: 1rem; }
 .church-events-form__row { display: flex; flex-wrap: wrap; gap: 0 16px; }

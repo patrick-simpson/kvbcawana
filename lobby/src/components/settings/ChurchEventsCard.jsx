@@ -4,8 +4,8 @@ import { eventsFromPhoto, getChurchEvents, putChurchEvents, putChurchEventsChoic
 import WordingHelp, { countWords as countLetters } from './WordingHelp.jsx';
 import { localDateStr } from '../../lib/calendarLogic.js';
 import {
-  CHURCH_EVENTS_LIMITS, CHURCH_EVENTS_MAX, addDays, christmasLookOn, churchEventsLayout, churchEventsLook, dateTile, isDateKey,
-  upcomingChurchEvents,
+  CHURCH_EVENTS_LIMITS, CHURCH_EVENTS_MAX, CHURCH_EVENTS_WINDOW_MAX, CHURCH_EVENTS_WINDOW_MIN, addDays, christmasLookOn, churchEventOnTvFrom,
+  churchEventsLayout, churchEventsLook, churchEventsWindowDays, dateTile, isChurchEventsWindow, isDateKey, upcomingChurchEvents,
 } from '../../../../shared/churchEvents.js';
 
 /** How the TV shows them (owner 2026-12-02; the spotlight is the default). */
@@ -108,18 +108,47 @@ export function formProblem(f) {
 
 /**
  * What the TV shows now.
- * @param {any[]} events @param {string} today
+ * @param {any[]} events @param {string} today @param {unknown} [windowDays]
  */
-export function onTvWords(events, today) {
-  const n = upcomingChurchEvents(events, today).length;
-  if (!n) return 'Nothing is coming up, so the TV leaves this screen out.';
-  return `The TV shows the next ${n === 1 ? 'event' : `${n} events`} (up to ${CHURCH_EVENTS_MAX}), in turn with the other promos.`;
+export function onTvWords(events, today, windowDays) {
+  const n = upcomingChurchEvents(events, today, CHURCH_EVENTS_MAX, windowDays).length;
+  const days = churchEventsWindowDays(windowDays);
+  const within = `in the next ${days === 1 ? 'day' : `${days} days`}`;
+  if (!n) return `Nothing is happening ${within}, so the TV leaves this screen out.`;
+  return `The TV shows the next ${n === 1 ? 'event' : `${n} events`} (up to ${CHURCH_EVENTS_MAX}) happening ${within}, in turn with the other promos.`;
+}
+
+/**
+ * The quiet mark on an event still outside the window: "Queued · on the TV
+ * from Jan 19" (its date less the window), or '' when it is inside it or past.
+ * @param {any} e @param {string} today @param {unknown} [windowDays]
+ */
+export function queuedWords(e, today, windowDays) {
+  const from = churchEventOnTvFrom(e, today, windowDays);
+  if (!from) return '';
+  const t = dateTile(from);
+  return `Queued · on the TV from ${t.month.charAt(0)}${t.month.slice(1).toLowerCase()} ${t.day}`;
+}
+
+/**
+ * The days box's typed text as a window to save, or null (with the reason)
+ * when it is not a whole number from 1 to 365.
+ * @param {string} text
+ * @returns {{ days: number|null, problem: string }}
+ */
+export function windowFromText(text) {
+  const t = String(text ?? '').trim();
+  const n = /^\d+$/.test(t) ? Number(t) : NaN;
+  if (isChurchEventsWindow(n)) return { days: n, problem: '' };
+  return { days: null, problem: `Days ahead must be a whole number from ${CHURCH_EVENTS_WINDOW_MIN} to ${CHURCH_EVENTS_WINDOW_MAX}.` };
 }
 
 export default function ChurchEventsCard() {
   const id = useId();
   const today = localDateStr(new Date());
-  const [data, setData] = useState(/** @type {{ rev: number, events: any[], layout?: string, look?: string }|null} */ (null));
+  const [data, setData] = useState(/** @type {{ rev: number, events: any[], layout?: string, look?: string, windowDays?: number }|null} */ (null));
+  // The days box's text while it is being typed in (null = show the saved number).
+  const [daysText, setDaysText] = useState(/** @type {string|null} */ (null));
   const [problem, setProblem] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -155,7 +184,7 @@ export default function ChurchEventsCard() {
   }), []);
   useEffect(() => { load(); }, [load]);
 
-  /** @param {any[]|null} events @param {string} done @param {{ layout?: string, look?: string }} [choice] */
+  /** @param {any[]|null} events @param {string} done @param {{ layout?: string, look?: string, windowDays?: number }} [choice] */
   const save = async (events, done, choice) => {
     if (!data) return false;
     setBusy(true);
@@ -191,6 +220,17 @@ export default function ChurchEventsCard() {
 
   const remove = (ev) => save(data.events.filter((x) => x.id !== ev.id), `Removed “${ev.title}”.`);
 
+  // The days box saves when it is left (or Enter), like the card's other
+  // controls save at once: a changed, usable number only.
+  const saveDays = async () => {
+    if (!data || daysText === null) return;
+    const { days, problem: why } = windowFromText(daysText);
+    if (days === null) { setNote(''); setProblem(why); return; }
+    if (days === churchEventsWindowDays(data.windowDays)) { setDaysText(null); return; }
+    if (await save(null, `The TV now shows events happening in the next ${days === 1 ? 'day' : `${days} days`}.`, { windowDays: days })) setDaysText(null);
+  };
+  const windowDays = churchEventsWindowDays(data?.windowDays);
+
   const events = data ? data.events : [];
   return (
     <PanelCard title="Church events" tab="#344F3D">
@@ -199,7 +239,21 @@ export default function ChurchEventsCard() {
       {!data && !problem && <p className="hint" role="status">Reading…</p>}
       {data && (
         <>
-          <p className="hint" role="status" data-church-events-status>{onTvWords(events, today)}</p>
+          <p className="hint" role="status" data-church-events-status>{onTvWords(events, today, windowDays)}</p>
+          <div className="field church-events-window">
+            <label htmlFor={`${id}-days`}>
+              Show events happening in the next{' '}
+              <input
+                id={`${id}-days`} type="number" inputMode="numeric" min={CHURCH_EVENTS_WINDOW_MIN} max={CHURCH_EVENTS_WINDOW_MAX} step={1}
+                className="church-events-window__days" disabled={busy}
+                value={daysText ?? String(windowDays)}
+                onChange={(e) => setDaysText(e.target.value)}
+                onBlur={saveDays}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveDays(); } if (e.key === 'Escape') { setDaysText(null); setProblem(''); } }}
+              />{' '}days
+            </label>
+            <p className="hint">Later events wait in the list and come onto the TV by themselves.</p>
+          </div>
           <div className="field">
             <span className="field-label" id={`${id}-layout`}>How the TV shows them</span>
             <div className="store-night-modes" role="radiogroup" aria-labelledby={`${id}-layout`}>
@@ -237,16 +291,22 @@ export default function ChurchEventsCard() {
           </div>
           {events.length > 0 && (
             <ul className="church-events-list">
-              {events.map((ev) => (
-                <li key={ev.id} className={ev.date < today ? 'is-past' : undefined}>
+              {events.map((ev) => {
+                const queued = queuedWords(ev, today, windowDays);
+                return (
+                <li key={ev.id} className={ev.date < today ? 'is-past' : queued ? 'is-queued' : undefined}>
                   <span className="church-events-list__when">{eventLine(ev)}</span>
-                  <span className="church-events-list__title">{ev.title}{ev.date < today ? ' (past)' : ''}</span>
+                  <span className="church-events-list__title">
+                    {ev.title}{ev.date < today ? ' (past)' : ''}
+                    {queued && <span className="church-events-list__queued" data-queued>{queued}</span>}
+                  </span>
                   <span className="church-events-list__acts">
                     <button type="button" className="ghost small" disabled={busy} onClick={() => { setNote(''); setProblem(''); setForm({ ...BLANK, ...ev }); }}>Edit</button>
                     <button type="button" className="ghost small" disabled={busy} aria-label={`Remove ${ev.title}`} onClick={() => remove(ev)}>Remove</button>
                   </span>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
           {!form && (
