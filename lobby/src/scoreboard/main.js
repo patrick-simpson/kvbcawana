@@ -40,7 +40,7 @@ import {
 import schedule from '../../../shared/schedule.json';
 import {
   CLUB_FIELDS, CONFIRM_MS, OUTBOX_MAX, RETRY_MIN_MS, UNDO_MS, bracketWithTaps, endBracketWords, endWords, firstClubWords, gameClockWords,
-  dropBracketTaps as dropTaps, liveWords, mmss, newTapId, nextRetryMs, removeSent, retryable, sheetButtons, shownScores, startBracketWords, stepTimer, teamName, waitingWords,
+  dropBracketTaps as dropTaps, liveWords, mmss, newTapId, nextRetryMs, refusalWords, removeSent, retryable, sheetButtons, shownScores, startBracketWords, stepTimer, teamName, waitingWords,
   winnerWords,
 } from './logic.js';
 
@@ -313,8 +313,10 @@ async function point(team, delta) {
 // when the phone is back online or a read gets through. The plates already
 // show it (pending). Memory only: a reload loses taps still waiting.
 // A point's entry is its own body ({id, club, team, delta}); a bracket tap carries its route
-// (`path`), what it is (`kind`: win | undo) and its `body` (same outbox, same retries, same id rule).
-/** @type {{id: string, club: string, team?: string, delta?: number, path?: string, kind?: string, match?: string, body?: any}[]} */
+// (`path`), what it is (`kind`: win | undo), the id of the bracket it was made against
+// (`bracket`, also in its body: the Worker refuses it 409 `stale` once another bracket runs,
+// IP-20261209-01) and its `body` (same outbox, same retries, same id rule).
+/** @type {{id: string, club: string, team?: string, delta?: number, path?: string, kind?: string, match?: string, bracket?: number, body?: any}[]} */
 const outbox = [];
 let sending = false;
 /** The tap whose POST is awaited right now (removed by identity when answered). */
@@ -356,7 +358,7 @@ async function flush() {
       retryMs = RETRY_MIN_MS;
       if (!tap.path) settle(tap);
       if (res.body?.board) take(res.body.board);
-      if (!res.ok) flash(res.body?.reason === 'not-active' ? 'Another club is up now.' : tap.path ? 'That match changed. Check the bracket.' : 'That point did not go through. Tap again.');
+      if (!res.ok) { const words = refusalWords(tap, res.body); if (words) flash(words); }
       render();
     }
   } finally {
@@ -571,7 +573,7 @@ let brStartArmed = 0;
 let brEndArmed = 0;
 let brLockUntil = 0;
 let brSig = { match: '', tree: '', picks: '' };
-/** The last winner tapped, for the undo bar. @type {null | {club: string, match: string, team: string}} */
+/** The last winner tapped, for the undo bar (`bracket`: the bracket it was tapped on). @type {null | {club: string, match: string, team: string, bracket?: number}} */
 let undoBar = null;
 let undoTimer = 0;
 
@@ -645,8 +647,8 @@ function drawBracketRun(view) {
   end.dataset.armed = brEndArmed ? '1' : '0';
 }
 
-function showUndo(club, match, team) {
-  undoBar = { club, match, team };
+function showUndo(club, match, team, bracket) {
+  undoBar = { club, match, team, bracket };
   clearTimeout(undoTimer);
   // The bar's own animation restarts with each new winner.
   const el = $('br-undo');
@@ -664,8 +666,10 @@ function bracketWin(team, match) {
   // The next match comes up at once: a second quick tap must not land on it.
   brLockUntil = Date.now() + 700;
   const id = newTapId();
-  outbox.push({ id, club, path: '/v1/scoreboard/bracket/win', kind: 'win', match, team, body: { id, club, match, team } });
-  showUndo(club, match, team);
+  // The bracket this tap was made against: a new bracket's match of the same id must never take it.
+  const bracket = board?.brackets?.[club]?.id;
+  outbox.push({ id, club, path: '/v1/scoreboard/bracket/win', kind: 'win', match, team, bracket, body: { id, club, match, team, bracket } });
+  showUndo(club, match, team, bracket);
   render();
   flush();
 }
@@ -673,12 +677,12 @@ function bracketWin(team, match) {
 function bracketUndo() {
   const club = board?.active;
   if (!club || !undoBar) return;
-  const { match } = undoBar;
+  const { match, bracket } = undoBar;
   buzz();
   clearTimeout(undoTimer);
   undoBar = null;
   const id = newTapId();
-  outbox.push({ id, club, path: '/v1/scoreboard/bracket/undo', kind: 'undo', match, body: { id, club, match } });
+  outbox.push({ id, club, path: '/v1/scoreboard/bracket/undo', kind: 'undo', match, bracket, body: { id, club, match, bracket } });
   brLockUntil = 0;
   render();
   flush();

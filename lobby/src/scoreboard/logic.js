@@ -136,6 +136,20 @@ export function dropBracketTaps(outbox, club, inFlight) {
   }
 }
 
+/**
+ * What the phone says when the Worker refuses a tap for good (a 4xx: never sent
+ * again). A bracket tap made against an EARLIER bracket (409 `stale`,
+ * IP-20261209-01) is simply dropped: the leader already moved on to the new
+ * bracket, and the board that rides the refusal shows it as it is. '' = say nothing.
+ * @param {{path?: string}} tap @param {any} body the refusal's answer
+ */
+export function refusalWords(tap, body) {
+  const reason = body?.reason;
+  if (reason === 'stale' && tap.path) return '';
+  if (reason === 'not-active') return 'Another club is up now.';
+  return tap.path ? 'That match changed. Check the bracket.' : 'That point did not go through. Tap again.';
+}
+
 /** The status line while taps wait. @param {number} n */
 export function waitingWords(n) {
   return n === 1 ? '1 tap waiting to send · still trying' : `${n} taps waiting to send · still trying`;
@@ -162,13 +176,16 @@ export const UNDO_MS = 4000;
  * The club's bracket as it will be once this phone's taps still on their way are
  * in: each is applied in tap order by the shared rules (a tap the rules refuse,
  * or one the board already holds, changes nothing). `taps` are the outbox entries
- * for this club: `{kind: 'win', match, team}` / `{kind: 'undo', match}`.
- * @param {any} bracket @param {{kind: string, match: string, team?: string}[]} taps
+ * for this club: `{kind: 'win', match, team, bracket?}` / `{kind: 'undo', match, bracket?}`
+ * (`bracket` = the id of the bracket the tap was made against).
+ * @param {any} bracket @param {{kind: string, match: string, team?: string, bracket?: number}[]} taps
  */
 export function bracketWithTaps(bracket, taps) {
   let b = bracket;
   for (const t of taps) {
     if (!b) break;
+    // A tap made against another bracket never shows on this one (IP-20261209-01).
+    if (t.bracket !== undefined && t.bracket !== b.id) continue;
     const r = t.kind === 'win' ? bracketAdvance(b, t.match, t.team || '') : bracketUndo(b, t.match);
     if (r.ok) b = r.bracket;
   }

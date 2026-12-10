@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CLUB_FIELDS, RETRY_MAX_MS, UNDO_MS, bracketWithTaps, endBracketWords, endWords, firstClubWords, gameClockWords, liveWords, mmss, newTapId,
-  dropBracketTaps, nextRetryMs, removeSent, retryable, sheetButtons, shownScores, startBracketWords, stepTimer, teamName, waitingWords, winnerWords,
+  dropBracketTaps, nextRetryMs, refusalWords, removeSent, retryable, sheetButtons, shownScores, startBracketWords, stepTimer, teamName, waitingWords, winnerWords,
 } from './logic.js';
 import { bracketView, emptyBoard, makeBracket } from '../../../shared/scoreboard.js';
 import schedule from '../../../shared/schedule.json';
@@ -106,6 +106,18 @@ describe('the phone\'s bracket (owner 2026-12-02)', () => {
     expect(bracketWithTaps(null, [win('r0m0', 'blue')])).toBeNull();
   });
 
+  it('never shows a tap made against an earlier bracket on the new one (IP-20261209-01)', () => {
+    const newer = makeBracket({ id: 2, club: 'tnt', teams: ['blue', 'red', 'yellow', 'green'] });
+    // the old bracket's tap of the same match id is left out; this bracket's tap and an old phone's (no id) go in
+    const b = bracketWithTaps(newer, [
+      { kind: 'win', match: 'r0m0', team: 'yellow', bracket: 1 },
+      { kind: 'win', match: 'r0m0', team: 'blue', bracket: 2 },
+      { kind: 'undo', match: 'r0m0', bracket: 1 },
+      { kind: 'win', match: 'r0m1', team: 'red' },
+    ]);
+    expect(b.results).toEqual([{ match: 'r0m0', team: 'blue' }, { match: 'r0m1', team: 'red' }]);
+  });
+
   it('writes the words', () => {
     expect(teamName('red')).toBe('Red');
     expect(winnerWords('red')).toBe('Red wins');
@@ -137,6 +149,16 @@ describe('the outbox when a bracket start or end lands while a tap is on its way
     expect(outbox).toEqual([b, c]);
     expect(removeSent(outbox, b)).toBe(true);
     expect(outbox).toEqual([c]);
+  });
+
+  it('drops a tap for an earlier bracket quietly: refused for good, never retried (IP-20261209-01)', () => {
+    expect(retryable(409)).toBe(false);
+    const tap = win('a');
+    expect(refusalWords(tap, { reason: 'stale' })).toBe('');
+    expect(refusalWords(tap, { reason: 'decided' })).toBe('That match changed. Check the bracket.');
+    expect(refusalWords(tap, { reason: 'not-active' })).toBe('Another club is up now.');
+    expect(refusalWords(point('b'), { reason: 'not-playing' })).toBe('That point did not go through. Tap again.');
+    expect(refusalWords(point('b'), undefined)).toBe('That point did not go through. Tap again.');
   });
 
   it('never drops the tap that is on its way, and only that club bracket taps', () => {

@@ -324,6 +324,38 @@ describe('game brackets (owner 2026-12-02: "live game brackets")', () => {
     expect((await s.call('POST', `${B}/undo`, { club: 'tnt', match: 7 })).status).toBe(400);
   });
 
+  it('refuses a win or undo made against an earlier bracket (IP-20261209-01)', async () => {
+    const s = await setup();
+    await up(s);
+    const first = (await start(s)).body.board.brackets.tnt.id;
+    // the phone's tap for the first bracket is on its way (or its answer was lost)...
+    const second = (await start(s)).body.board.brackets.tnt.id;
+    expect(second).not.toBe(first);
+    const revBefore = (await s.call('GET', '/v1/scoreboard')).body.board.rev;
+    const ringsBefore = s.rings().length;
+    // ...and lands on the new bracket, whose match has the same id: refused, final
+    const stale = await s.call('POST', `${B}/win`, { club: 'tnt', match: 'r0m0', team: 'blue', id: 'win-old-00001', bracket: first });
+    expect(stale.status).toBe(409);
+    expect(stale.body.reason).toBe('stale');
+    expect(stale.body.board.brackets.tnt.results).toEqual([]);   // the board rides the refusal
+    expect(stale.body.board.rev).toBe(revBefore);
+    expect(s.rings()).toHaveLength(ringsBefore);                  // the wall never hears it
+    // the same tap id is not spent by the refusal, and a tap for the running bracket is taken
+    const ok = await s.call('POST', `${B}/win`, { club: 'tnt', match: 'r0m0', team: 'blue', id: 'win-new-00001', bracket: second });
+    expect(ok.status).toBe(200);
+    expect(ok.body.board.brackets.tnt.results).toEqual([{ match: 'r0m0', team: 'blue' }]);
+    // an undo for the earlier bracket never takes back the new bracket's tap
+    const undo = await s.call('POST', `${B}/undo`, { club: 'tnt', match: 'r0m0', id: 'und-old-00001', bracket: first });
+    expect(undo.status).toBe(409);
+    expect(undo.body.reason).toBe('stale');
+    expect(undo.body.board.brackets.tnt.results).toHaveLength(1);
+    // a bracket id of another type is not the running one either
+    expect((await s.call('POST', `${B}/win`, { club: 'tnt', match: 'r0m1', team: 'red', bracket: String(second) })).body.reason).toBe('stale');
+    // an older phone sends no bracket id: taken as before
+    expect((await s.call('POST', `${B}/undo`, { club: 'tnt', match: 'r0m0' })).body.board.brackets.tnt.results).toHaveLength(0);
+    expect((await win(s, 'r0m1', 'red')).body.board.brackets.tnt.results).toEqual([{ match: 'r0m1', team: 'red' }]);
+  });
+
   it('rings every change and ends on its own, on End, on a switch and on a new setup', async () => {
     const s = await setup();
     await up(s);

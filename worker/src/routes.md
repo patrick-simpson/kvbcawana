@@ -1731,7 +1731,12 @@ with no club up and no clock.
   a seeded shuffle of (night, club, counter) (never Math.random). A tap id (`id`, 8-40 of
   `A-Za-z0-9_-`) counts once like a point's (the same 500-id memory), and a win or undo is
   harmless to send again anyway: the same winner is no change, and an undo naming `match`
-  only takes back the last tap if that match is the last one decided.
+  only takes back the last tap if that match is the last one decided. Match ids repeat in
+  every bracket, so a win or undo also names its bracket (`bracket` = `brackets[club].id`
+  when the tap was made); one for another bracket than the running one is refused 409
+  `stale` (IP-20261209-01: a retried tap, or one on its way when a new bracket started,
+  must never decide the new bracket's match). A tap without `bracket` (an older phone) is
+  taken as before.
 
 | Route | Auth | Body | Answer |
 |---|---|---|---|
@@ -1739,8 +1744,8 @@ with no club up and no clock.
 | `POST /v1/scoreboard/club` | session | `{club: 'tnt'\|'sparks'\|'cubbies'}` | the state; 400 `bad-club` |
 | `POST /v1/scoreboard/point` | session | `{club, team, delta: 1\|-1, id?}` (`id` 8-40 of `A-Za-z0-9_-`: the phone's tap id; a tap sent again with the same id after a lost answer counts once, the last 500 ids kept in memory; `team` one of the club's setup: blue/red/yellow/green, boys/girls, leaders/kids) | the state (never below 0, at most 999); 409 `not-active` (with the board) when that club is not up, 409 `not-playing` when the team is not in its setup; 400 `bad-point` |
 | `POST /v1/scoreboard/bracket` | session | `{club, teams: [team...], shuffle?: boolean, third?: boolean, id?}` (2 or more of the club's setup teams; `third` = a third-place match, off by default, only with 4+ teams) | the state with `brackets[club]` set (a new one replaces the old); 400 `bad-bracket`; 409 `not-active` (that club is not up), 409 `not-playing` (a team not in the club's setup) |
-| `POST /v1/scoreboard/bracket/win` | session | `{club, match: 'r0m0'\|...\|'third', team, id?}` | the state with that match decided; 400 `bad-win`; 409 (each with the board) `no-bracket`, `no-match`, `not-ready`, `not-in-match`, `decided` (that match already has the other winner) |
-| `POST /v1/scoreboard/bracket/undo` | session | `{club, match?, id?}` | the state with the last tap taken back (no change when `match` is not the last one decided, or nothing was tapped); 400 `bad-undo`; 409 `no-bracket` |
+| `POST /v1/scoreboard/bracket/win` | session | `{club, match: 'r0m0'\|...\|'third', team, id?, bracket?}` (`bracket` = the id of the bracket the tap was made against) | the state with that match decided; 400 `bad-win`; 409 (each with the board) `no-bracket`, `stale` (`bracket` is not the running bracket's id: a tap for an earlier bracket, final, the phone does not send it again; IP-20261209-01), `no-match`, `not-ready`, `not-in-match`, `decided` (that match already has the other winner) |
+| `POST /v1/scoreboard/bracket/undo` | session | `{club, match?, id?, bracket?}` | the state with the last tap taken back (no change when `match` is not the last one decided, or nothing was tapped); 400 `bad-undo`; 409 `no-bracket`, `stale` (as for a win) |
 | `POST /v1/scoreboard/bracket/end` | session | `{club}` | the state with that club's bracket gone; 400 `bad-bracket` |
 | `POST /v1/scoreboard/end` | session | `{}` | the state, `active: null` (and that club's bracket dropped with it) |
 | `POST /v1/scoreboard/sounds` | session | `{on: boolean}` | the state; `sounds` = the projector's point chimes and timer buzzer on (or the projector's own Countdown sounds switch); kept across nights; 400 `bad-sounds` |

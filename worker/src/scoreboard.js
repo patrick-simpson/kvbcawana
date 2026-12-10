@@ -227,8 +227,21 @@ export class Scoreboard {
   }
 
   /**
-   * POST /v1/scoreboard/bracket/win {club, match, team, id?}: the leader tapped a match's
-   * winner. A tap sent again (same id, or the same winner) counts once.
+   * A win or undo made against an EARLIER bracket (IP-20261209-01): match ids are tree
+   * positions and repeat in every bracket, so a tap the phone sent again after a lost
+   * answer, or one still on its way when a new bracket started, must never decide the
+   * new bracket's match. `bracket` is the id of the bracket the tap was made against; a
+   * tap without one (an older phone) is taken as before.
+   * @param {any} body @param {any} b the running bracket
+   */
+  staleTap(body, b) {
+    return body?.bracket !== undefined && body.bracket !== b.id;
+  }
+
+  /**
+   * POST /v1/scoreboard/bracket/win {club, match, team, id?, bracket?}: the leader tapped a
+   * match's winner. A tap sent again (same id, or the same winner) counts once. A tap for
+   * another bracket than the running one (`bracket`) is refused 409 `stale`.
    * @param {any} body
    */
   async bracketWin(body) {
@@ -237,6 +250,7 @@ export class Scoreboard {
     const d = await this.doc();
     const b = d.brackets[club];
     if (!b) return this.refuse(d, 'no-bracket', 'No bracket is running.');
+    if (this.staleTap(body, b)) return this.refuse(d, 'stale', 'That tap was for an earlier bracket.');
     if (!this.firstTime(body)) return this.answer(d);
     const r = bracketAdvance(b, match, team, this.now());
     // Only the refusal variant carries `reason`; checking for it narrows the union for tsc
@@ -248,9 +262,10 @@ export class Scoreboard {
   }
 
   /**
-   * POST /v1/scoreboard/bracket/undo {club, match?, id?}: take back the last tap. With
-   * `match`, only when that match is the last one decided, so an undo sent again after a
-   * lost answer never takes back a second tap.
+   * POST /v1/scoreboard/bracket/undo {club, match?, id?, bracket?}: take back the last tap.
+   * With `match`, only when that match is the last one decided, so an undo sent again after
+   * a lost answer never takes back a second tap. An undo for another bracket than the
+   * running one (`bracket`) is refused 409 `stale`.
    * @param {any} body
    */
   async bracketUndo(body) {
@@ -259,6 +274,7 @@ export class Scoreboard {
     const d = await this.doc();
     const b = d.brackets[club];
     if (!b) return this.refuse(d, 'no-bracket', 'No bracket is running.');
+    if (this.staleTap(body, b)) return this.refuse(d, 'stale', 'That tap was for an earlier bracket.');
     if (!this.firstTime(body)) return this.answer(d);
     const r = bracketUndo(b, body?.match ?? null, this.now());
     if (!r.ok || !r.changed) return this.answer(d);
