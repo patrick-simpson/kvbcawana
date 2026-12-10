@@ -342,10 +342,14 @@ export default function App() {
   // never a room full of departures. A check-in moment outranks the banners.
   const { current: leaveNow, add: addLeaves, clear: clearLeaves } = useCheckoutBanners({ held: currentEvent != null });
   const leaveBaselineRef = useRef(/** @type {{ entries: any[], stamp: number } | null} */ (null));
-  const leaveRulesRef = useRef({ staleMin: config.checkoutBoardStaleMin, namesAbove: config.checkoutBoardNamesAbove });
+  // Settings → Pickup board's church-wide switch (owner 2026-12-09): off, no
+  // departure is queued (the baseline still moves, so turning it back on never
+  // replays a backlog) and any waiting banner is dropped.
+  const bannersOn = config.checkoutBanners !== false;
+  const leaveRulesRef = useRef({ staleMin: config.checkoutBoardStaleMin, namesAbove: config.checkoutBoardNamesAbove, bannersOn });
   useEffect(() => {
-    leaveRulesRef.current = { staleMin: config.checkoutBoardStaleMin, namesAbove: config.checkoutBoardNamesAbove };
-  }, [config.checkoutBoardStaleMin, config.checkoutBoardNamesAbove]);
+    leaveRulesRef.current = { staleMin: config.checkoutBoardStaleMin, namesAbove: config.checkoutBoardNamesAbove, bannersOn };
+  }, [config.checkoutBoardStaleMin, config.checkoutBoardNamesAbove, bannersOn]);
   const handleCheckout = useCallback((sanitized) => {
     // ?club=<id>: the pickup board lists only that club's children (the naming
     // rule then counts that club alone, so it anonymises sooner, never later).
@@ -358,8 +362,8 @@ export default function App() {
     setEmptySince((was) => (empty ? (was ?? Date.now()) : null));
     const now = Date.now();
     const after = { entries: Array.isArray(payload?.entries) ? payload.entries : [], stamp: stampOf(stamped) };
-    const { staleMin, namesAbove } = leaveRulesRef.current;
-    if (!FLAGS.overlay) {
+    const { staleMin, namesAbove, bannersOn: saying } = leaveRulesRef.current;
+    if (!FLAGS.overlay && saying) {
       addLeaves(leavesFor({ before: leaveBaselineRef.current, after, now, staleMin, namesAbove, pickup: pickupNow({ now }) }));
     }
     leaveBaselineRef.current = listFresh(after.stamp, staleMin, now) ? after : null;
@@ -387,13 +391,14 @@ export default function App() {
     emptySince,
     demo: boardDemo,
     now: boardNow,
-  }), [boardData, config.checkoutBoardNamesAbove, config.checkoutBoardStaleMin, emptySince, boardDemo, boardNow]);
+    on: config.checkoutBoardOn !== false,
+  }), [boardData, config.checkoutBoardNamesAbove, config.checkoutBoardStaleMin, emptySince, boardDemo, boardNow, config.checkoutBoardOn]);
   // Is the room being picked up: from 7:30 pm by itself, every night
   // (checkoutBoard.js pickupNow). The board, the "has checked out" banners and
   // the corner counter all follow it; outside it, no banner waits.
   const pickup = pickupNow({ now: boardNow, demo: boardDemo });
   const pickupHours = pickupNow({ now: boardNow });
-  useEffect(() => { if (!pickupHours) clearLeaves(); }, [pickupHours, clearLeaves]);
+  useEffect(() => { if (!pickupHours || !bannersOn) clearLeaves(); }, [pickupHours, bannersOn, clearLeaves]);
 
   // Church-authored announcements (#onNotice): latest one wins, same as
   // the tally/ops widgets. NoticeBanner picks its presentation from `level`;

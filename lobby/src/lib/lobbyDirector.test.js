@@ -4,7 +4,7 @@ import {
   nameFaultWords, posterIsHeld, reloadIsBusy, roomFor, shortcutFor, shouldShowStatus, stageClassName,
   statusAriaLabel, tickerIsActive, visibleCornerItem,
 } from './lobbyDirector.js';
-import { BOARD_NAMES } from './checkoutBoard.js';
+import { BOARD_NAMES, decideBoard } from './checkoutBoard.js';
 
 describe('checkInsHeldNow', () => {
   it('holds for a special slide or a preview, never on an overlay feed', () => {
@@ -106,6 +106,13 @@ describe('cornerSources', () => {
   });
   it('shows no weather with the chip off', () => {
     expect(cornerSources({ ...q, showWeatherChip: false }).weather).toBeNull();
+  });
+  it('the list switched off in Settings takes the count with it, even with the corner switch on (owner 2026-12-09)', () => {
+    const now = new Date(2026, 8, 16, 19, 45).getTime();
+    const boardData = { entries: Array.from({ length: 12 }, (_, i) => ({ firstName: `Kid${i}`, club: 'Sparks' })), at: now };
+    const rules = { checkout: boardData, namesAbove: 3, staleMin: 8, now };
+    expect(cornerSources({ ...q, boardData, boardDecision: decideBoard(rules) }).stillHere).toBe(12);
+    expect(cornerSources({ ...q, boardData, boardDecision: decideBoard({ ...rules, on: false }) }).stillHere).toBeNull();
   });
 });
 

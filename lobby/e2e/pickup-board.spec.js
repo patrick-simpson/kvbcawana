@@ -162,6 +162,20 @@ test('Settings previews the board on sample names, and the guard empties it', as
   await expect(preview).toContainText('Almost everyone has been picked up');
 });
 
+test('Settings switches the list off for every screen: the preview empties, the demo goes, the corner count waits on the list', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('Control+Shift+S');
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await dialog.getByRole('tab', { name: 'What screens show' }).click();
+  const preview = dialog.getByRole('img', { name: /preview of the pickup board/ });
+  await expect(preview.locator('.checkout-plate')).toHaveCount(6);
+  await dialog.getByRole('checkbox', { name: 'Show the list of children not picked up yet' }).uncheck();
+  await expect(preview.locator('.checkout-board')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: /Show a demo on this TV/ })).toHaveCount(0);
+  await expect(dialog.getByRole('checkbox', { name: 'Show the pickup count in the corner' })).toBeDisabled();
+  await expect(dialog.getByRole('checkbox', { name: 'Show "Name has checked out" banners' })).toBeChecked();
+});
+
 // The printer sends at most 60 entries. Over a typed slide, through a
 // stand-in socket (only the wire can deliver real first names), at 7:45 pm on
 // a Tuesday: the board comes on by itself from 7:30 (2026-10-08).
@@ -187,6 +201,19 @@ async function lobbyAtPickup(page, extra = {}, query = '?lowPower=1') {
   await expect(page.locator('.stage .manual-slide-copy .lobby-headline')).toBeVisible();
   return send;
 }
+
+pastFlagship('the list switched off in Settings: a real list at pickup time shows no board and no corner count', async ({ page }) => {
+  const send = await lobbyAtPickup(page, { checkoutBoardOn: false });
+  await send('checkout', { entries: SIXTY, printed: 75, at: PICKUP_TIME.toISOString() });
+  await send('checkout', { entries: SIXTY.slice(1), printed: 75, at: PICKUP_TIME.toISOString() });
+  // The lists arrived (the banners, still on, say so), and yet no board and no count.
+  await expect(page.locator('.checkout-leave--name')).toHaveText('Sophia has checked out');
+  // The banner holds the foot for its 3 seconds; after it, still no board.
+  await page.clock.runFor(4_000);
+  await expect(page.locator('.checkout-leave')).toHaveCount(0);
+  await expect(page.locator('.checkout-board')).toHaveCount(0);
+  await expect(page.locator('.stage')).not.toContainText('not checked out yet');
+});
 
 for (const [width, height] of [[1920, 1080], [1280, 720], [640, 480]]) {
   pastFlagship.describe(`sixty names at ${width}x${height}`, () => {

@@ -71,6 +71,8 @@ export function seedForm(c) {
     checkoutBoardNamesAbove: c.checkoutBoardNamesAbove ?? 3,
     checkoutBoardStaleMin: c.checkoutBoardStaleMin ?? 8,
     cornerStillHere: c.cornerStillHere !== false,
+    checkoutBoardOn: c.checkoutBoardOn !== false,
+    checkoutBanners: c.checkoutBanners !== false,
     milestoneEvery: c.milestoneEvery ?? 25,
     // Threshold LISTS (#358) — seeded through the same sanitizer the config
     // validator uses, so an old saved list is repaired, never silently reset.

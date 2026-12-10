@@ -74,3 +74,13 @@ describe('pickShared', () => {
     expect(Object.keys(pickShared(defaults)).sort()).toEqual(SHARED_KEYS.filter((k) => !RETIRED_SHARED.includes(k)).sort());
   });
 });
+
+describe('the pickup off switches (owner 2026-12-09)', () => {
+  it('are shared, on by default, and published', () => {
+    for (const key of ['checkoutBoardOn', 'checkoutBanners', 'cornerStillHere']) {
+      expect(SHARED_KEYS, key).toContain(key);
+      expect(pickShared(defaults)[key], key).toBe(true);
+    }
+    expect(sanitizeSharedValues({ checkoutBoardOn: false, checkoutBanners: 'no' })).toEqual({ checkoutBoardOn: false });
+  });
+});

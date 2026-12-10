@@ -1460,6 +1460,12 @@
         "cornerStillHere": {
           "type": "bool"
         },
+        "checkoutBoardOn": {
+          "type": "bool"
+        },
+        "checkoutBanners": {
+          "type": "bool"
+        },
         "nightTheme": {
           "type": "slug",
           "max": 32

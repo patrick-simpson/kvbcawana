@@ -50,6 +50,8 @@ export const SHARED_SPEC = {
   checkoutBoardFrom: { type: 'time' },
   checkoutBoardUntil: { type: 'time' },
   cornerStillHere: { type: 'bool' },
+  checkoutBoardOn: { type: 'bool' },
+  checkoutBanners: { type: 'bool' },
   nightTheme: { type: 'slug', max: 32 },
   followPrinterTheme: { type: 'bool' },
   particleEffect: { type: 'enum', values: ['auto', 'off', 'snow', 'rain', 'sparkle'] },

@@ -253,6 +253,13 @@ const config = {
   // a public wall singles children out), and never from a stale list.
   cornerStillHere: true,
 
+  // The church-wide off switches for the pickup features (owner 2026-12-09,
+  // Settings → What screens show → Pickup board). Both default on. Off can
+  // only show LESS: the list off also stops the corner's count (it needs a
+  // naming board); the banners keep their own naming rule.
+  checkoutBoardOn: true,     // the list of children not checked out yet, along the foot
+  checkoutBanners: true,     // "<First name> has checked out"
+
   // Themed night skin: 'none' | 'auto' | a skin id. The ids live in ONE
   // place — SKIN_TABLE in src/lib/skins.js — which also carries each
   // skin's accent colors, its scene theme, and the calendar-title

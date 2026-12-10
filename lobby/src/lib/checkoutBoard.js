@@ -106,9 +106,18 @@ export function inPickupHours(now) {
  *   empty (epoch ms), or null while it has names on it.
  * @param {boolean} [input.demo] A sample board shown on purpose (Settings' demo):
  *   on whatever the clock says, but the naming rule still applies.
+ * @param {boolean} [input.on] The church-wide switch (`checkoutBoardOn`, owner
+ *   2026-12-09): false keeps the board away entirely, the demo too. It can only
+ *   hide; true changes nothing.
  * @returns {BoardDecision}
  */
-export function decideBoard({ checkout, namesAbove, staleMin, now, emptySince = null, demo = false }) {
+export function decideBoard({ checkout, namesAbove, staleMin, now, emptySince = null, demo = false, on = true }) {
+  // Switched off in Settings: nothing, whatever the list says. The corner's
+  // count needs a naming board (stillHereCount), so it goes with it.
+  if (on === false) {
+    return { state: BOARD_HIDDEN, reason: 'switched off in Settings' };
+  }
+
   // Nothing has ever arrived. Show NOTHING rather than an empty board: an empty
   // board reads as "everyone has been picked up", and we do not know that.
   if (!checkout || !Number.isFinite(checkout.at)) {
@@ -173,7 +182,7 @@ export function pickupNow({ now, demo = false }) {
  * shows tonight's check-ins instead: only in the pickup window, and only
  * while the board itself is naming children, so the corner never states an
  * exact small number the board withholds, nor a stale or switched-off
- * board's.
+ * board's (with the list switched off in Settings, no count either).
  * @param {BoardDecision} decision
  * @param {{entries: unknown[]} | null} checkout
  * @param {boolean} pickup

@@ -116,7 +116,11 @@ export function Stage({ form, focus, noticeDraft, publishedSlide, today, tonight
     : { eyebrow: 'Tonight', text: 'Welcome to Awana!', subtext: 'A sample slide', textSize: 'auto' }),
   [publishedSlide]);
   const [sample] = useState(() => demoCheckout(getAllClubs(), SAMPLE_BOARD_NAMES, Date.now()));
-  const decision = decideBoard({ checkout: sample, namesAbove: Number(form.checkoutBoardNamesAbove) || 0, staleMin: 120, now: sample.at, demo: true });
+  // Follows the church-wide switch: list off, no board (the TV shows none).
+  const decision = decideBoard({
+    checkout: sample, namesAbove: Number(form.checkoutBoardNamesAbove) || 0, staleMin: 120, now: sample.at, demo: true,
+    on: form.checkoutBoardOn !== false,
+  });
   const items = cornerItemsFor(form);
   const bottom = items.find((i) => i.corner === 'bottom') || null;
   const top = items.find((i) => i.corner === 'top') || null;

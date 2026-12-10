@@ -205,6 +205,28 @@ describe('the room rules, wired up', () => {
     expect(early.container.querySelector('.checkout-leave')).toBeNull();
   });
 
+  it('the list switched off in Settings: no board in pickup time, and banners still follow their own rule', async () => {
+    clockAt(19, 45);
+    setup({ checkoutBoardOn: false });
+    const { container } = await mount();
+    await act(async () => { bound.checkout({ entries: kids(12), printed: 40, at: Date.now() }); });
+    expect(container.querySelector('.checkout-board')).toBeNull();
+    expect(container.querySelectorAll('.checkout-name__chip')).toHaveLength(0);
+    await act(async () => { bound.checkout({ entries: kids(12).slice(1), printed: 40, at: Date.now() }); });
+    expect(container.querySelector('.checkout-leaves .checkout-leave--name').textContent).toBe('Kid0 has checked out');
+  });
+
+  it('the banners switched off in Settings: the list stays, nobody "has checked out"', async () => {
+    clockAt(19, 45);
+    setup({ checkoutBanners: false });
+    const { container } = await mount();
+    await act(async () => { bound.checkout({ entries: kids(9), printed: 40, at: Date.now() }); });
+    await act(async () => { bound.checkout({ entries: kids(9).slice(1), printed: 40, at: Date.now() }); });
+    expect(container.querySelector('.checkout-leave')).toBeNull();
+    expect(container.textContent).not.toMatch(/has checked out/);
+    expect(container.querySelectorAll('.checkout-name__chip')).toHaveLength(8);
+  });
+
   it('a check-in moment outranks a "has checked out" banner', async () => {
     clockAt(19, 45);
     setup();

@@ -711,10 +711,10 @@ describe('Screen & corner: the club count', () => {
 });
 
 describe('Pickup board', () => {
-  const open = (extra = {}) => {
+  const open = ({ config = {}, ...extra } = {}) => {
     const props = { ...happyProps(), initialTab: 'pickup', onBoardDemo: vi.fn(), ...extra };
     // An old screen's saved mode and window ride along, and are ignored.
-    props.config = { ...defaults, audioMuted: true, checkoutBoardMode: 'pickup', checkoutBoardFrom: '19:35' };
+    props.config = { ...defaults, audioMuted: true, checkoutBoardMode: 'pickup', checkoutBoardFrom: '19:35', ...config };
     render(<SettingsPanel {...props} />);
     return props;
   };
@@ -730,10 +730,32 @@ describe('Pickup board', () => {
 
   it('the corner countdown is on by default and a switch away', () => {
     const props = open();
-    const box = screen.getByRole('checkbox', { name: 'Count down in the corner during pickup' });
+    const box = screen.getByRole('checkbox', { name: 'Show the pickup count in the corner' });
     expect(box.checked).toBe(true);
     fireEvent.click(box);
     expect(props.onChange).toHaveBeenCalledWith({ cornerStillHere: false });
+  });
+
+  it('the list and the banners are on by default, each a switch away (owner 2026-12-09)', () => {
+    const props = open();
+    const list = screen.getByRole('checkbox', { name: 'Show the list of children not picked up yet' });
+    const banners = screen.getByRole('checkbox', { name: 'Show "Name has checked out" banners' });
+    expect(list.checked).toBe(true);
+    expect(banners.checked).toBe(true);
+    fireEvent.click(banners);
+    expect(props.onChange).toHaveBeenLastCalledWith({ checkoutBanners: false });
+    fireEvent.click(list);
+    expect(props.onChange).toHaveBeenLastCalledWith({ checkoutBoardOn: false });
+  });
+
+  it('with the list off, the corner count says it needs the list and the preview shows no board', () => {
+    open({ config: { checkoutBoardOn: false } });
+    const corner = screen.getByRole('checkbox', { name: 'Show the pickup count in the corner' });
+    expect(corner.disabled).toBe(true);
+    expect(screen.getByText('Needs the list above. With the list off, there is no count.')).toBeTruthy();
+    const preview = screen.getByRole('img', { name: /preview of the pickup board/ });
+    expect(preview.querySelector('.checkout-board')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Show a demo on this TV/ })).toBeNull();
   });
 
   it('previews the board in the foot on sample names, and follows the naming guard as it changes', () => {

@@ -75,6 +75,8 @@ const VALIDATORS = {
   checkoutBoardNamesAbove: between(0, 200),
   checkoutBoardStaleMin: between(1, 120),
   cornerStillHere: bool,
+  checkoutBoardOn: bool,
+  checkoutBanners: bool,
   // Reads the one skin table rather than repeating its ids — adding a season
   // used to mean editing this list, skins.js, the Settings dropdown and the CSS.
   nightTheme: { type: 'enum', values: NIGHT_THEME_VALUES },

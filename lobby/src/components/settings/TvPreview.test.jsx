@@ -55,6 +55,12 @@ describe('TvPreview (docs/SETTINGS-OVERHAUL.md section 6)', () => {
     expect(container.textContent).not.toMatch(/Sample Sam/);
   });
 
+  it('the pickup focus follows the church-wide list switch: off, no board at all', () => {
+    const { container } = render(<TvPreview form={{ ...form(), checkoutBoardOn: false }} focus="pickup" today="2026-10-14" />);
+    expect(container.querySelector('.checkout-board')).toBeNull();
+    expect(container.textContent).not.toMatch(/Sample Sam/);
+  });
+
   it('the corner focus shows the chips the form turns on', () => {
     expect(cornerItemsFor(form()).map((i) => i.id)).toEqual(['clock', 'tally', 'weather']);
     expect(cornerItemsFor({ ...form(), showClock: false, showTally: false, showWeatherChip: false })).toEqual([]);

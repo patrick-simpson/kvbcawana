@@ -6,11 +6,13 @@ import CheckoutBoard from '../../CheckoutBoard.jsx';
 import { PanelCard, Toggle } from '../fields.jsx';
 
 export function PickupBoardCard({ form, set, goTo, title = <>Who&apos;s still here</> }) {
+  const listOn = form.checkoutBoardOn !== false;
   return (
       <PanelCard title={title} tab="var(--brand-puggles-deep)" scope="shared" preview="pickup">
-        {/* No switch and no times since 2026-10-08 (owner): the pickup
-            features come on by themselves at 7:30 pm (checkoutBoard.js
-            PICKUP_START), and the printer only sends a list on club nights. */}
+        {/* No times since 2026-10-08 (owner): the pickup features come on by
+            themselves at 7:30 pm (checkoutBoard.js PICKUP_START), and the
+            printer only sends a list on club nights. Three church-wide off
+            switches since 2026-12-09 (owner); off only ever shows less. */}
         <p className="hint panel-intro">
           Shows by itself from 7:30 pm on club nights. Which clubs are on the list is set under Printing → Pickup list.
           {goTo && <>{' '}<button type="button" className="ghost small" onClick={() => goTo('printing')}>Which clubs →</button></>}
@@ -24,10 +26,25 @@ export function PickupBoardCard({ form, set, goTo, title = <>Who&apos;s still he
           which during a busy pickup often lags. Treat it as a prompt to go look, never as proof the building is clear.
         </span>
         <Toggle
+          checked={listOn}
+          onChange={set('checkoutBoardOn')}
+          title="Show the list of children not picked up yet"
+          hint="Along the bottom of every lobby screen."
+        />
+        <Toggle
+          checked={form.checkoutBanners !== false}
+          onChange={set('checkoutBanners')}
+          title='Show "Name has checked out" banners'
+          hint="A short line at the bottom as each child leaves the list."
+        />
+        <Toggle
           checked={form.cornerStillHere !== false}
           onChange={set('cornerStillHere')}
-          title="Count down in the corner during pickup"
-          hint="From 7:30 pm the corner's tonight counter becomes PICKUP and counts down as children are checked out. Not while the board hides names (below), and not from a list that has stopped updating."
+          disabled={!listOn}
+          title="Show the pickup count in the corner"
+          hint={listOn
+            ? "The corner's tonight counter becomes PICKUP and counts down. Only while the list shows names."
+            : 'Needs the list above. With the list off, there is no count.'}
         />
         <div className="field">
           <label htmlFor="cbnames">Stop showing names at or below</label>
@@ -59,6 +76,7 @@ export function PickupBoardCard({ form, set, goTo, title = <>Who&apos;s still he
 
 /** The board drawn on sample names, following the form (a TV's own panel; the page has the live TV preview). */
 export function PickupPreviewCard({ form, onBoardDemo }) {
+  const listOn = form.checkoutBoardOn !== false;
   const [sample] = useState(() => demoCheckout(getAllClubs(), SAMPLE_BOARD_NAMES, Date.now()));
   // The preview follows the form: the same rules the TV applies, on sample
   // names, so turning the naming guard up shows what the room would see.
@@ -68,6 +86,7 @@ export function PickupPreviewCard({ form, onBoardDemo }) {
     staleMin: 120,
     now: sample.at,
     demo: true,
+    on: listOn,
   });
   return (
       <PanelCard title="Preview" tab="var(--brand-journey)" preview="pickup">
@@ -75,9 +94,11 @@ export function PickupPreviewCard({ form, onBoardDemo }) {
           <CheckoutBoard decision={previewDecision} checkout={sample} calm preview demo />
         </div>
         <span className="hint panel-intro">
-          Sample names, not real children. It follows the settings above as you change them.
+          {listOn
+            ? 'Sample names, not real children. It follows the settings above as you change them.'
+            : 'The list is switched off, so there is nothing to show.'}
         </span>
-        {onBoardDemo && (
+        {onBoardDemo && listOn && (
           <button type="button" className="secondary section-jump" onClick={onBoardDemo}
             title="Settings closes and this screen shows the board with sample names for about 20 seconds. Only this screen; it marks it ‘demo mode’ until reloaded.">
             Show a demo on this TV (20 s)

@@ -269,3 +269,23 @@ describe('decideBoard ages the data by this screen\'s clock when App stamped it'
     expect(d.state).toBe(BOARD_STALE);
   });
 });
+
+describe('the church-wide off switch (checkoutBoardOn, owner 2026-12-09) only ever hides', () => {
+  const states = [payload(12), payload(2), payload(0), payload(12, 30)];
+  it('off: nothing, whatever the list says, a demo included, and no corner count', () => {
+    for (const checkout of states) {
+      const d = decideBoard({ ...base, checkout, on: false });
+      expect(d.state).toBe(BOARD_HIDDEN);
+      expect(d.reason).toMatch(/switched off/);
+      expect(stillHereCount(d, checkout, true)).toBeNull();
+    }
+    expect(decideBoard({ ...base, checkout: payload(12), demo: true, on: false }).state).toBe(BOARD_HIDDEN);
+  });
+  it('on (or not given) is exactly the board as before', () => {
+    for (const checkout of [...states, null]) {
+      for (const demo of [false, true]) {
+        expect(decideBoard({ ...base, checkout, demo, on: true })).toEqual(decideBoard({ ...base, checkout, demo }));
+      }
+    }
+  });
+});
