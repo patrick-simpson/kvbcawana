@@ -4,7 +4,8 @@
 // linking to the phone page awana.kvbchurch.org/tv/send/?screen=<id>. ONE copy:
 // the lobby bundles it (src/main.jsx, src/presentation/main.jsx); the classroom
 // and Journey load a byte copy beside their scripts (scripts/family-assets.mjs).
-// No imports, so a copy is one file. The screen ids are shared/sendToTv.js's;
+// No imports, so a copy is one file. The projector has its own touch menu, so it
+// lists the link there (sendToTvInMenu) instead of a button over the wall. The screen ids are shared/sendToTv.js's;
 // this file only carries the one its page hands it.
 //
 // It shows ONLY on a phone-like device: a coarse pointer AND a narrow window,
@@ -59,12 +60,27 @@ export function sendToTvEnv(win) {
 }
 
 /**
- * Add the button for `screen` when this page is a phone's; it follows the window's
- * width (a phone turned sideways may pass 900 px). Returns the link, or null.
- * @param {string} screen  one of shared/sendToTv.js TV_SCREENS' ids
+ * The link for a page's own touch menu (the projector's Projector menu): '' unless
+ * the page is a touch device outside the app, a frame and configure mode. Any width:
+ * a menu covers nothing.
+ * @param {string} screen
  * @param {any} [win]
  */
-export function mountSendToTvButton(screen, win = typeof window === 'undefined' ? null : window) {
+export function sendToTvInMenu(screen, win = typeof window === 'undefined' ? null : window) {
+  if (!win) return '';
+  return sendToTvWanted({ ...sendToTvEnv(win), width: SEND_TO_TV_MAX_WIDTH }) ? sendToTvHref(screen) : '';
+}
+
+/**
+ * Add the button for `screen` when this page is a phone's; it follows the window's
+ * width (a phone turned sideways may pass 900 px). Returns the link, or null.
+ * It sits low in the page's stacking order (`zIndex`, each page picks one under its own
+ * panels, cards, menus and toasts), so it never covers or steals a tap from them.
+ * @param {string} screen  one of shared/sendToTv.js TV_SCREENS' ids
+ * @param {any} [win]
+ * @param {{ zIndex?: number }} [opts]
+ */
+export function mountSendToTvButton(screen, win = typeof window === 'undefined' ? null : window, { zIndex = 20 } = {}) {
   const href = sendToTvHref(screen);
   if (!win || !href || !win.document?.body) return null;
   // Everything but the width is decided once (a TV, the app, a frame, configure mode:
@@ -77,13 +93,13 @@ export function mountSendToTvButton(screen, win = typeof window === 'undefined' 
   a.textContent = 'Send to a TV';
   a.setAttribute('aria-label', 'Send this screen to a TV');
   // Inline styles through the style object (allowed by the pages' policies), flat:
-  // charcoal on cream with a hard edge, bottom centre, over everything, no motion.
+  // charcoal on cream with a hard edge, bottom centre, under the page's own controls, no motion.
   const s = a.style;
   s.position = 'fixed';
   s.left = '50%';
   s.bottom = 'max(12px, env(safe-area-inset-bottom))';
   s.transform = 'translateX(-50%)';
-  s.zIndex = '2147483000';
+  s.zIndex = String(Math.max(0, Math.floor(Number(zIndex) || 0)));
   s.padding = '12px 18px';
   s.minHeight = '44px';
   s.boxSizing = 'border-box';

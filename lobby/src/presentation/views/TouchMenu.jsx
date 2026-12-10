@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useClockDrift } from '../hooks/useClockDrift.js';
 import { SetupChecklist, useSetupNeeded } from '../components/SetupChecklist.jsx';
 import { CLOCK_DRIFT_HELP, QuickNavItems } from './QuickNav.jsx';
+import { sendToTvInMenu } from '../../../../shared/sendToTvButton.js';
 
 /**
  * The operator menu on a phone or tablet (lib/touch.js). The projector PC's
@@ -92,6 +93,8 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([di
 
 const MenuSheet = ({ onClose, ...items }) => {
   const sheet = useRef(null);
+  // The phone page's link, only on a touch device outside the app (decided once).
+  const [tvHref] = useState(() => sendToTvInMenu('projector'));
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
@@ -158,6 +161,13 @@ const MenuSheet = ({ onClose, ...items }) => {
         <div className="pj-sheet__column">
           <SetupChecklist touch inSheet />
           <QuickNavItems touch {...items} />
+          {tvHref && (
+            // Send to a TV (owner 2026-12-09; docs/SEND-TO-TV.md): here, not a button over the
+            // wall, so it never covers the wall's own controls.
+            <section className="pj-sheet__group" aria-label="Send to a TV">
+              <a className="pj-sheet__row" href={tvHref}>Send to a TV</a>
+            </section>
+          )}
         </div>
       </div>
     </div>

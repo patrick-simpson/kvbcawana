@@ -526,3 +526,50 @@ test.describe('a phone on its side keeps the wall', () => {
     expect(f.height).toBeGreaterThanOrEqual(vh * 0.97);
   });
 });
+
+/* ── Send to a TV (owner 2026-12-09; docs/SEND-TO-TV.md) ──
+   The projector lists it in its own Projector menu, never as a button over the wall;
+   the lobby (no touch menu) has a small button that sits UNDER every control of its own. */
+
+test.describe('Send to a TV on a phone', () => {
+  test.use(device('Pixel 7'));
+
+  test('the projector: no button over the wall, a finger-sized link in the menu', async ({ page }) => {
+    await page.goto(`/countdown.html?now=${TUESDAY}`);
+    await expect(page.locator('[data-mode="countdown"]')).toBeVisible();
+    await expect(page.locator('#send-to-tv')).toHaveCount(0);
+    await menuButton(page).tap();
+    const link = sheet(page).getByRole('link', { name: 'Send to a TV' });
+    await expect(link).toHaveAttribute('href', '/tv/send/?screen=projector');
+    await link.scrollIntoViewIfNeeded();
+    await expectTarget(link, 'Send to a TV');
+  });
+
+  test('the lobby: the button is reachable, and never over the setup card\'s own buttons', async ({ page }) => {
+    await page.goto('/index.html');
+    const tv = page.locator('#send-to-tv');
+    await expect(tv).toBeVisible();
+    await expect(tv).toHaveAttribute('href', '/tv/send/?screen=lobby');
+    await expectTarget(tv, 'Send to a TV');
+    // Every control of the page answers its own tap where the two might meet.
+    const hits = await page.evaluate(() => {
+      const out = [];
+      for (const el of document.querySelectorAll('button, a[href]')) {
+        if (el.id === 'send-to-tv' || el.offsetParent === null) continue;
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        if (hit && hit.closest('#send-to-tv')) out.push((el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 30));
+      }
+      return out;
+    });
+    expect(hits).toEqual([]);
+    // Lower in the stacking order than the setup card and the panels.
+    const z = await tv.evaluate((el) => Number(getComputedStyle(el).zIndex));
+    expect(z).toBeLessThan(35);
+    // Where nothing of the page's own is, the button takes the tap.
+    const box = await tv.boundingBox();
+    const top = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id || '', [box.x + box.width / 2, box.y + box.height / 2]);
+    expect(top).toBe('send-to-tv');
+  });
+});

@@ -7671,7 +7671,7 @@ if (!CONFIGURE_MODE) {
     const url = new URL('shared/sendToTvButton.js', own || new URL('src/schedule.js', window.location.href).href);
     if (own) url.search = new URL(own).search;
     (window.journeySendToTvModule ? Promise.resolve(window.journeySendToTvModule) : import(url.href))
-      .then((m) => { if (m && typeof m.mountSendToTvButton === 'function') m.mountSendToTvButton('journey'); })
+      .then((m) => { if (m && typeof m.mountSendToTvButton === 'function') m.mountSendToTvButton('journey', window, { zIndex: 8 }); // under the chip and gap (9), the corner buttons and video controls (10), Settings (20) and every view })
       .catch(() => { /* no button */ });
   })();
 }

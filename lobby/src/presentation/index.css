@@ -1660,6 +1660,7 @@
 .pj-sheet__row:active,
 .pj-sheet__toggle:active { background: rgb(255 255 255 / 0.1); }
 .pj-sheet__row.is-on { color: var(--brand-ink); background: #fff; }
+a.pj-sheet__row { text-decoration: none; } /* Send to a TV: a link dressed as a row */
 .pj-sheet__row--quiet { min-height: 44px; font-size: 16px; color: rgb(255 255 255 / 0.6); }
 .pj-sheet__dot { flex: none; width: 12px; height: 12px; border-radius: 50%; }
 .pj-sheet__toggle { min-height: 60px; }

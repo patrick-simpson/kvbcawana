@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { SEND_TO_TV_MAX_WIDTH, mountSendToTvButton, sendToTvEnv, sendToTvHref, sendToTvWanted } from './sendToTvButton.js';
+import { SEND_TO_TV_MAX_WIDTH, mountSendToTvButton, sendToTvEnv, sendToTvHref, sendToTvInMenu, sendToTvWanted } from './sendToTvButton.js';
 import { TV_SCREENS } from './sendToTv.js';
 
 const PHONE = {
@@ -104,5 +104,21 @@ describe('Send to a TV: the screens\' phone button (docs/SEND-TO-TV.md)', () => 
     win.listeners.resize();
     expect(a?.style.display).toBe('block');
     document.body.textContent = '';
+  });
+
+  it('sits as low as its page asks (under the page\'s own panels and menus)', () => {
+    document.body.textContent = '';
+    expect(mountSendToTvButton('lobby', fakeWin(), { zIndex: 20 })?.style.zIndex).toBe('20');
+    document.body.textContent = '';
+    expect(mountSendToTvButton('journey', fakeWin())?.style.zIndex).toBe('20');
+    document.body.textContent = '';
+  });
+
+  it('a touch menu lists the link on any touch device outside the app, never on a TV', () => {
+    expect(sendToTvInMenu('projector', fakeWin({ innerWidth: 1366 }))).toBe('/tv/send/?screen=projector');
+    expect(sendToTvInMenu('projector', fakeWin({ navigator: { userAgent: APP_UA } }))).toBe('');
+    expect(sendToTvInMenu('projector', fakeWin({ matchMedia: () => ({ matches: false }) }))).toBe('');
+    expect(sendToTvInMenu('projector', fakeWin({ location: { search: '?configure=1' } }))).toBe('');
+    expect(sendToTvInMenu('projector', null)).toBe('');
   });
 });

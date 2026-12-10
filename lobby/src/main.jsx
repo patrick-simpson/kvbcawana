@@ -46,7 +46,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 // Send to a TV (owner 2026-12-09; docs/SEND-TO-TV.md): a phone opening the lobby
 // gets a small button to the phone page; never on a TV, in the app, framed, in
 // configure mode or on the settings page (this bundle is settings.html too).
-mountSendToTvButton('lobby');
+mountSendToTvButton('lobby', window, { zIndex: 20 }); // under the toasts (40), notices (35), the setup card (45) and panels (100)
 
 // <jelly-theme> scopes the Jelly UI design tokens to the app (mode="auto"
 // follows the OS light/dark preference). It renders display:contents —
