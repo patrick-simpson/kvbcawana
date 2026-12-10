@@ -102,78 +102,6 @@ history keeps them).
 
 ## Open findings
 
-### IP-20261209-01: A game bracket's win or undo can land on the next bracket
-- Severity: Medium
-- Where: worker/src/scoreboard.js:234 (`bracketWin`), :256 (`bracketUndo`); lobby/src/scoreboard/main.js:688 (`dropBracketTaps`) (commits 5a3282e, d352c4e, ae2704e)
-- What: A win or undo tap carries only the club, the match and the team, and the Worker applies it to whatever bracket is running for that club. Match ids are tree positions, so they repeat in every new bracket. The phone keeps the tap that is on its way when a new bracket starts (by design, ae2704e), and a lost answer keeps a tap first in line to be sent again.
-- Why it matters: A win whose answer was lost, or one sent while Start was waiting, can decide the same-named match of the NEW bracket in front of the room, even play the champion film. The leader can undo it, but on the wall.
-- Suggested fix: Send the bracket's `id` with every win and undo; the Worker refuses one whose id is not the running bracket's (409 `stale`, final, not retried). Add a Worker test.
-- Status: Open
-
-### IP-20261209-02: The invite's "Suggest a friendlier email" flattens the email and sends the invite link to the AI
-- Severity: Medium
-- Where: worker/src/wording.js:375 (`line(b.text, ...)`) and :141-144 (`pickSuggestions`); site/cast/desk/desk.js:1066-1072 (commits aad0388, 3ff3138)
-- What: The `invite` kind is a multi-line email, but the Worker squashes the text to one line before it asks the model and squashes every answer the same way. The body sent to the model also holds the whole `#invite=<token>` link.
-- Why it matters: Any wording the director picks becomes one paragraph with the link run into a sentence. And the invite token, which CLAUDE.md says is shown once and never logged, leaves the Worker in an AI prompt.
-- Suggested fix: On the page, swap the link for a placeholder such as `[LINK]` before sending and put it back after (`inviteKeepsLink` checks the placeholder). In the Worker, use `lines()` for the `invite` kind, on the way in and out.
-- Status: Open
-
-### IP-20261209-03: The invite's PowerPoint route runs outside the invite's turn and can wipe a new upload from the record
-- Severity: Medium
-- Where: worker/src/castinvite.js:555-563 (route `POST /v1/cast/invite/convert`) and :368-377 (`charge`) (commits 3b256ed, fbff15d)
-- What: The route is not wrapped in `serial`, unlike the other invite writes. `charge` reads the invite record and writes it back whole after an await, so a file that finished in between is dropped from the record. If the invite is cancelled between the holder check and the read, `fresh` is null and `roomFor(null, ...)` throws, a 500 instead of the calm "cancelled" answer. The hourly count is checked and bumped across awaits too.
-- Why it matters: Narrow (a PowerPoint and another file finishing together), but the lost item's file is later swept as unowned while its plan entry stays, pointing at nothing on the presenter's night.
-- Suggested fix: Run the route body in `v().serial(...)`, answer a missing record with the usual gone answer, and let `charge` change only `sent` on the record it reads inside the turn. Add a test of a convert beside an upload finishing.
-- Status: Open
-
-### IP-20261209-04: The children's-name screen can use more CPU than the free plan gives one request
-- Severity: Medium
-- Where: worker/src/wording.js:310-330 (`NameScreen.mentions`), :253 (`fingerprint`) (commits aad0388, 5923cd0)
-- What: The screen runs a SHA-256 for each word's forms and for each pair of neighbouring words (up to four pairs). A proofread may be 8,000 characters (`PROOF_TEXT_MAX`), about 1,400 words, so several thousand digests. Measured in Node here: 6,000 such digests took about 110 ms of CPU.
-- Why it matters: The free plan allows 10 ms of CPU a request (the rule CLAUDE.md works to elsewhere). A long newsletter's "Check spelling and grammar" on the Print tool or a long club email can fail, and a Durable Object stopped for CPU drops every screen's live connection for a moment.
-- Suggested fix: Hash each distinct word and pair once (collect them in a Set first), and hash a pair only when its first word starts with a capital, as a first name must. Measure a 8,000-character text in the Worker's own test.
-- Status: Open
-
-### IP-20261209-05: The visual-baselines workflow pushes whatever branch it was started on onto main
-- Severity: Medium
-- Where: .github/workflows/lobby-update-snapshots.yml (commit job checkout, `uses: ./.github/actions/push-main`) (commit e21ea3f)
-- What: The workflow used to push back to the branch it ran on (`HEAD:${GITHUB_REF_NAME}`). It now uses the shared push-main action, which pushes `HEAD:main` and rebases onto main on a refusal, while the checkout is still the branch it was started from.
-- Why it matters: Started by hand from any other branch, it puts that branch's unreviewed commits on main, with no CI first. Hand-started only, so narrow.
-- Suggested fix: Add `if: github.ref == 'refs/heads/main'` to the jobs (or `ref: main` to both checkouts). The calendar and lesson bots could take the same guard.
-- Status: Open
-
-### IP-20261209-06: The Church events slide needs the calendar feed to show
-- Severity: Low
-- Where: lobby/src/lib/promos.js:254 (`buildPromoSlot`) (commit 6c3cf68)
-- What: `buildPromoSlot` returns null when the calendar feed is empty before it looks at the church events list, which comes from the Worker and needs no feed.
-- Why it matters: A screen with no calendar feed never shows the Church events slide, though CLAUDE.md says it shows while any event is ahead.
-- Suggested fix: Build the church events descriptor before the feed check, or skip the check when `churchEvents` is given (the check is for the counting posters).
-- Status: Open
-
-### IP-20261209-07: An invite's unfinished uploads do not count against its space
-- Severity: Low
-- Where: worker/src/castinvite.js:337-347 (`capsFor`) (commit 3b256ed)
-- What: The caps count finished items only. An upload that is started and never finished is limited only by 600 MB a day per invite, and the cron that removes quiet ones runs every 6 hours.
-- Why it matters: Across midnight one invite link could hold about 1.2 GB of parts, five links several GB, past the "under 2 GB" routes.md promises, in the same storage the check-in night uses.
-- Suggested fix: Count started-but-unfinished uploads in `capsFor`.
-- Status: Open
-
-### IP-20261209-11: Five name tag pictures are drawn but never compared
-- Severity: Low
-- Where: printer/scripts/test-label-golden.cjs:519; printer/scripts/__label_baselines__/ (commit b30b64a)
-- What: The Backwards Night baselines (`backwards`, `leader-backwards`) were deleted and three `doodles-christmas*` cases were added with none. A missing baseline is written and the case passes, so on every fresh CI checkout these five are never compared.
-- Why it matters: A change in how a Backwards Night or Christmas tag is drawn would pass unnoticed. CLAUDE.md says so, but two comparisons that existed were lost.
-- Suggested fix: Make the five baselines on the Linux font stack CI uses, look at them, and commit them.
-- Status: Open
-
-### IP-20261209-12: The vision model's one-time "agree" call is not charged to the AI budget
-- Severity: Low
-- Where: worker/src/wording.js:487-490 (commit aad0388)
-- What: The license call runs after every restart (`agreed` is memory only) and is never charged to `HELPER_NEURONS_PER_DAY`.
-- Why it matters: A few neurons each time, so only a bookkeeping gap against the free 10,000.
-- Suggested fix: Charge it like any call, or pass a small `max_tokens`.
-- Status: Open
-
 ### IP-20261111-08: The home page film is out of date and cannot be rebuilt as it stands
 - Severity: Medium
 - Where: printer/reel/shots.mjs:157 and :163, printer/reel/film/film.js:507 (after commits 50200cd, 40c79c2)
@@ -183,6 +111,78 @@ history keeps them).
 - Status: Open. The recipe is fixed (2082381). The film itself is still the old one until the owner runs `npm run reel` with his music file.
 
 ## Closed findings
+
+### IP-20261209-01: A game bracket's win or undo can land on the next bracket
+- Severity: Medium
+- Where: worker/src/scoreboard.js:234 (`bracketWin`), :256 (`bracketUndo`); lobby/src/scoreboard/main.js:688 (`dropBracketTaps`) (commits 5a3282e, d352c4e, ae2704e)
+- What: A win or undo tap carries only the club, the match and the team, and the Worker applies it to whatever bracket is running for that club. Match ids are tree positions, so they repeat in every new bracket. The phone keeps the tap that is on its way when a new bracket starts (by design, ae2704e), and a lost answer keeps a tap first in line to be sent again.
+- Why it matters: A win whose answer was lost, or one sent while Start was waiting, can decide the same-named match of the NEW bracket in front of the room, even play the champion film. The leader can undo it, but on the wall.
+- Suggested fix: Send the bracket's `id` with every win and undo; the Worker refuses one whose id is not the running bracket's (409 `stale`, final, not retried). Add a Worker test.
+- Status: Fixed in ab80726.
+
+### IP-20261209-02: The invite's "Suggest a friendlier email" flattens the email and sends the invite link to the AI
+- Severity: Medium
+- Where: worker/src/wording.js:375 (`line(b.text, ...)`) and :141-144 (`pickSuggestions`); site/cast/desk/desk.js:1066-1072 (commits aad0388, 3ff3138)
+- What: The `invite` kind is a multi-line email, but the Worker squashes the text to one line before it asks the model and squashes every answer the same way. The body sent to the model also holds the whole `#invite=<token>` link.
+- Why it matters: Any wording the director picks becomes one paragraph with the link run into a sentence. And the invite token, which CLAUDE.md says is shown once and never logged, leaves the Worker in an AI prompt.
+- Suggested fix: On the page, swap the link for a placeholder such as `[LINK]` before sending and put it back after (`inviteKeepsLink` checks the placeholder). In the Worker, use `lines()` for the `invite` kind, on the way in and out.
+- Status: Fixed in fb1d758.
+
+### IP-20261209-03: The invite's PowerPoint route runs outside the invite's turn and can wipe a new upload from the record
+- Severity: Medium
+- Where: worker/src/castinvite.js:555-563 (route `POST /v1/cast/invite/convert`) and :368-377 (`charge`) (commits 3b256ed, fbff15d)
+- What: The route is not wrapped in `serial`, unlike the other invite writes. `charge` reads the invite record and writes it back whole after an await, so a file that finished in between is dropped from the record. If the invite is cancelled between the holder check and the read, `fresh` is null and `roomFor(null, ...)` throws, a 500 instead of the calm "cancelled" answer. The hourly count is checked and bumped across awaits too.
+- Why it matters: Narrow (a PowerPoint and another file finishing together), but the lost item's file is later swept as unowned while its plan entry stays, pointing at nothing on the presenter's night.
+- Suggested fix: Run the route body in `v().serial(...)`, answer a missing record with the usual gone answer, and let `charge` change only `sent` on the record it reads inside the turn. Add a test of a convert beside an upload finishing.
+- Status: Fixed in 44d26d0.
+
+### IP-20261209-04: The children's-name screen can use more CPU than the free plan gives one request
+- Severity: Medium
+- Where: worker/src/wording.js:310-330 (`NameScreen.mentions`), :253 (`fingerprint`) (commits aad0388, 5923cd0)
+- What: The screen runs a SHA-256 for each word's forms and for each pair of neighbouring words (up to four pairs). A proofread may be 8,000 characters (`PROOF_TEXT_MAX`), about 1,400 words, so several thousand digests. Measured in Node here: 6,000 such digests took about 110 ms of CPU.
+- Why it matters: The free plan allows 10 ms of CPU a request (the rule CLAUDE.md works to elsewhere). A long newsletter's "Check spelling and grammar" on the Print tool or a long club email can fail, and a Durable Object stopped for CPU drops every screen's live connection for a moment.
+- Suggested fix: Hash each distinct word and pair once (collect them in a Set first), and hash a pair only when its first word starts with a capital, as a first name must. Measure a 8,000-character text in the Worker's own test.
+- Status: Fixed in 180d576. Each distinct word and pair is hashed once; a pair only when its first word is a child's first name or one letter (not only capitalised words: the existing test that refuses "liam stone" in lowercase stays).
+
+### IP-20261209-05: The visual-baselines workflow pushes whatever branch it was started on onto main
+- Severity: Medium
+- Where: .github/workflows/lobby-update-snapshots.yml (commit job checkout, `uses: ./.github/actions/push-main`) (commit e21ea3f)
+- What: The workflow used to push back to the branch it ran on (`HEAD:${GITHUB_REF_NAME}`). It now uses the shared push-main action, which pushes `HEAD:main` and rebases onto main on a refusal, while the checkout is still the branch it was started from.
+- Why it matters: Started by hand from any other branch, it puts that branch's unreviewed commits on main, with no CI first. Hand-started only, so narrow.
+- Suggested fix: Add `if: github.ref == 'refs/heads/main'` to the jobs (or `ref: main` to both checkouts). The calendar and lesson bots could take the same guard.
+- Status: Fixed in 4c515e0.
+
+### IP-20261209-06: The Church events slide needs the calendar feed to show
+- Severity: Low
+- Where: lobby/src/lib/promos.js:254 (`buildPromoSlot`) (commit 6c3cf68)
+- What: `buildPromoSlot` returns null when the calendar feed is empty before it looks at the church events list, which comes from the Worker and needs no feed.
+- Why it matters: A screen with no calendar feed never shows the Church events slide, though CLAUDE.md says it shows while any event is ahead.
+- Suggested fix: Build the church events descriptor before the feed check, or skip the check when `churchEvents` is given (the check is for the counting posters).
+- Status: Fixed in 305023b.
+
+### IP-20261209-07: An invite's unfinished uploads do not count against its space
+- Severity: Low
+- Where: worker/src/castinvite.js:337-347 (`capsFor`) (commit 3b256ed)
+- What: The caps count finished items only. An upload that is started and never finished is limited only by 600 MB a day per invite, and the cron that removes quiet ones runs every 6 hours.
+- Why it matters: Across midnight one invite link could hold about 1.2 GB of parts, five links several GB, past the "under 2 GB" routes.md promises, in the same storage the check-in night uses.
+- Suggested fix: Count started-but-unfinished uploads in `capsFor`.
+- Status: Fixed in a9207bc.
+
+### IP-20261209-11: Five name tag pictures are drawn but never compared
+- Severity: Low
+- Where: printer/scripts/test-label-golden.cjs:519; printer/scripts/__label_baselines__/ (commit b30b64a)
+- What: The Backwards Night baselines (`backwards`, `leader-backwards`) were deleted and three `doodles-christmas*` cases were added with none. A missing baseline is written and the case passes, so on every fresh CI checkout these five are never compared.
+- Why it matters: A change in how a Backwards Night or Christmas tag is drawn would pass unnoticed. CLAUDE.md says so, but two comparisons that existed were lost.
+- Suggested fix: Make the five baselines on the Linux font stack CI uses, look at them, and commit them.
+- Status: Fixed in 94a76da.
+
+### IP-20261209-12: The vision model's one-time "agree" call is not charged to the AI budget
+- Severity: Low
+- Where: worker/src/wording.js:487-490 (commit aad0388)
+- What: The license call runs after every restart (`agreed` is memory only) and is never charged to `HELPER_NEURONS_PER_DAY`.
+- Why it matters: A few neurons each time, so only a bookkeeping gap against the free 10,000.
+- Suggested fix: Charge it like any call, or pass a small `max_tokens`.
+- Status: Fixed in 5c9734e.
 
 ### IP-20261209-08: CLAUDE.md says the writing helper has 60 calls a day
 - Severity: Low
@@ -346,78 +346,6 @@ history keeps them).
 - Suggested fix: Owner's call. Safest: deploy the game from its own repo to its own Cloudflare account (or a token scoped to that one Worker). At least add a line to CLAUDE.md's Costs section about the shared allowance.
 - Status: Closed, owner's call (2026-11-26): keep sharing Awana's account and token. 8d39cfec (a separate token) was reverted; CLAUDE.md's Costs section records the choice. Do not report again.
 
-### IP-20261125-03: The TwoTimTwo peek can print a child's name in a public Actions log
-- Severity: High
-- Where: worker/src/peek.js:150-154 and `pageShapeOf` :56-58, .github/workflows/twotimtwo-peek.yml:49 (commits ec95f788, de33b413)
-- What: Only `/clubber/special_shekel` is cut down to yes/no answers. With `sample=clubber_id` on `/meeting/formClubberShekels`, which is also one real child's page, the answer has every heading, legend and `th` text, and `mask` hides only digits. The workflow prints the answer with `jq .`.
-- Why it matters: If that page shows the child's name in a heading or a row header (the code's own comment says a one-child page may), a full name goes into a public GitHub log. routes.md 10.21 says never a name. Not confirmed against TwoTimTwo's real page; the guard is just missing in the code.
-- Suggested fix: Treat any `sample` request as a one-child page: answer only the yes/no facts and field names, never headings, `th` or button words. Owner: look over any past peek runs made with a sample and delete their logs if a name shows.
-- Status: Fixed in 90591323
-
-### IP-20261125-04: Send later: Cancel can be undone, and a new schedule can be lost
-- Severity: Medium
-- Where: worker/src/clubmail.js:1091-1126 `tick`, :1051 `cancel` (commit 12f9f43a)
-- What: `tick` reads the waiting list, then waits on TwoTimTwo and Microsoft during the step, then writes its old copy of the list back and saves the draft again. While the first step runs the line still reads `waiting`, so Cancel is allowed.
-- Why it matters: A director who cancels at that moment is told it will not be sent, but the old list and the saved draft come back and the next alarm sends it to parents. A message scheduled during another one's step is overwritten and never sent, with no word to anyone.
-- Suggested fix: Mark the line `sending` (and save) before the step starts, and after the step read the list again and change only that line. Skip the save if the waiting copy was deleted. Add a test that cancels during a step.
-- Status: Fixed in b2349725
-
-### IP-20261125-05: Store night "On" never turns itself off, and now gives real shares every club night
-- Severity: Medium
-- Where: worker/src/shares.js:163-166 `active`, worker/src/topup.js:135 and :229, lobby/src/components/settings/StoreNightCard.jsx:13 (commits fc1d7d09, 8855f9b3)
-- What: The card's On hint says "tonight", but `store:mode` stays `on` until someone changes it. Since the top-up was added, On also tops up every checked-in child under 10 in TwoTimTwo.
-- Why it matters: If On is left from one store night, every later club night quietly gives shares in TwoTimTwo, which has no undo. Backwards Night's On (worker/src/theme.js) stays on the same way.
-- Suggested fix: Store the date with On and treat it as Automatic once that date has passed (the same for Backwards Night), or change the hint so it does not say "tonight". Owner's call which.
-- Status: Fixed in 54bfa557 (owner 2026-11-25: On is for tonight only)
-
-### IP-20261125-06: Hand out shares: a slow give can be given twice
-- Severity: Medium
-- Where: site/tools/shares/app.js:16 and :161-173, worker/src/givershares.js:110-128, site/tools/shares/logic.js:51 (commit 2c618641)
-- What: The page gives up on a request after 60 s and sends it again with the same key, but a give can take longer than that (two queued TwoTimTwo reads plus the post). The retry then gets `outcome: 'posting'`, which `resultWords` shows as "Could not reach TwoTimTwo: try again", and the child stays ticked. If both requests arrive before the mark, both post.
-- Why it matters: The owner presses Give again (a new key) and the child gets the shares twice in TwoTimTwo.
-- Suggested fix: Words for `posting` ("Still going: look in TwoTimTwo before giving again") and untick the child for it. In the Worker, check the mark again right before marking `posting`. Add a test for two requests at once.
-- Status: Fixed in 7833e8eb
-
-### IP-20261125-07: Send later gets past the 6 emails a day limit
-- Severity: Medium
-- Where: worker/src/clubmail.js:774-778 `begin`, :1021 `later`, :1088 `tick` (commit 12f9f43a)
-- What: The daily limit is checked only when a send starts by hand. `later` and the alarm's steps never check it.
-- Why it matters: A director can send 6 by hand and still schedule more, so parents can get more than the rule allows in a day.
-- Suggested fix: Check the limit in `later` and again before the alarm's first step, counting the sends due that day. Add a test.
-- Status: Fixed in a9b6dcb3 (a rolling 24 hours, the same as the by-hand check)
-
-### IP-20261125-08: A long list stopped partway is reported as not sent
-- Severity: Medium
-- Where: worker/src/clubmail.js:1133-1135 `giveUp`, :895 batches (commits b82461ed, 12f9f43a)
-- What: If batch 1 of a list over 450 fails 8 times after batch 0 went out, the sender is mailed that the email "was NOT sent to parents" and told to send it again. No log line is written.
-- Why it matters: Sending again gives the first 450 parents a second copy, and the day's count misses the send.
-- Suggested fix: When `run.batch` is above 0, say how many messages went and do not advise sending again; write a log line for what went.
-- Status: Fixed in babd87ac
-
-### IP-20261125-09: GAME ON! can stay over the scoreboard
-- Severity: Medium
-- Where: lobby/src/presentation/views/ScoringView.jsx:157-165 and :263 (commit b4b75ef6)
-- What: `intro` starts true when low power is off. If low power turns on while a winner film is still playing (`held`), the effect later returns before its timer, so `intro` is never set back to false, and the banner draws whenever `intro` is true.
-- Why it matters: The full-wall GAME ON! banner covers the scores on the gym projector until the club changes.
-- Suggested fix: When `lowPower`, call `setIntro(false)` before returning (or draw the banner only when `intro && !lowPower`). Add the case to the `held` test.
-- Status: Fixed in 609bcf21
-
-### IP-20261125-10: The classroom and Journey screens can stay backwards after Backwards Night
-- Severity: Medium
-- Where: lobby/src/App.jsx:273-280 (commit f84919ae)
-- What: The framed lobby tells its host "off" only if this same copy of the lobby first told it "on". A lobby frame that reloads while the host is backwards never tells it to switch back.
-- Why it matters: A classroom or Journey screen left running after Jan 13 keeps its cards backwards until someone reloads that page.
-- Suggested fix: When framed, tell the host the current state once when the lobby loads (off included). Add a test in embed.test.js.
-- Status: Fixed in cc6ff2bb
-
-### IP-20261125-11: The calendar's store night test matches any word with "store" in it
-- Severity: Low
-- Where: worker/src/shares.js:46-48 `isStoreTitle`
-- What: It uses `/store/i` with no word edges, while TwoTimTwo's page test uses `\bstore\b` and refuses "Restore".
-- Why it matters: A club-night church event such as "Restore..." turns on Automatic store night, which now gives shares in TwoTimTwo, not only labels.
-- Suggested fix: Use `\bstore\b` in both copies (here and lobby calendarLogic.js `isStoreNight`) with a "Restore" test.
-- Status: Fixed in f6a2c26a
-
 ## Review log
 
 - 2026-11-11: set up. Starting point 58721b9 (2026-11-03), so the first review covers the week before. No review run yet.
@@ -429,3 +357,4 @@ history keeps them).
 - 2026-12-02: third review, by Opus with three Opus helpers and one Haiku helper for the checks. 63144340..203740c, 130 commits (about 92 after the 2026-11-25 fixes already reviewed; almost all Cast: slides, the plan, the editor, Scripture, super simple). 16 findings: 2 High, 6 Medium, 8 Low. Fixed none (none was a doc-only fix). IP-20261111-08 still open. Checks: mirrors, Worker 969, lobby 3205, printer 48 suites + app 304, Journey 293, classroom 84, Cast convert 16 all pass; the site suite failed once on castEditor.test.mjs ("move with the mouse...", 100px for 160px) and passed 19/19 run alone, so it looks timing-dependent under load.
 - 2026-12-02, afternoon: the owner said to fix them all. All 16 fixed on main (three Opus helpers in their own worktrees plus the main session; one finding per commit): KVBC Awana 12.3.1 carries 02, 03 and 14. Checks on the combined result: Worker 987, lobby 3205, printer 48 suites + app 332, Journey 295, classroom 84, site 360 of 362 (the two castEditor drag tests that fail the same way on main without these changes). Only IP-20261111-08 is open (the film needs the owner's rebuild). Owner: decide whether Import a PowerPoint should refuse old .ppt files (02).
 - 2026-12-09: fourth review, by Opus with three Opus helpers and one Haiku helper for the checks. 203740c..81a8512, 170 commits (about 140 without the bots and the 2026-12-02 fixes already reviewed): church events, brackets, the writing helper, no photos, Cast invites and presenter tools, KVBC Awana 12.3.0 to 12.6.0, and a large 2026-12-07 fix batch. 12 findings: 0 High, 5 Medium, 7 Low. Fixed 3 (08, 09, 10: two stale CLAUDE.md lines and a stale comment). IP-20261111-08 still open. Nothing weakened a privacy rule; no paid-plan risk except the CPU question in 04. Checks on 81a8512: mirrors pass, Worker 1035, lobby 3350, printer 49 suites + app 351, Journey 298, classroom 86, Cast convert 16 all pass; site 394 of 395 (cast.test.mjs "Invite a presenter ... Ready in Coming up" failed under load and passed 66/66 alone). The Haiku helper overstepped (it wrote its own review into this file and reset a working edit); nothing of it was pushed and this entry replaces it.
+- 2026-12-10, just after midnight: the owner said to fix them all. All 9 open findings of 2026-12-09 fixed on main (three Opus helpers in their own worktrees plus the main session; one finding per commit). Checks on the combined result: Worker 1057, lobby 3364 (full, before the bracket commit) and the scoreboard, church events and shared suites after it (340), printer 50 suites (the five new label baselines compared), site 409 of 410 (the same Invite a presenter desk test that fails only under load; 66/66 alone, twice). Only IP-20261111-08 is open (the film needs the owner's rebuild).
