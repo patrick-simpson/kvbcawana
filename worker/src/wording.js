@@ -57,6 +57,9 @@ export const PROOF_TEXT_MAX = 8000;
 /** The largest photo (bytes, after the page has shrunk it). */
 export const PHOTO_BYTES_MAX = 900 * 1024;
 
+/** The photo request's JSON (the image as base64 is 4/3 its size, plus headroom): the edge cap in index.js and the route's own read. */
+export const PHOTO_BODY_MAX = 1300 * 1024;
+
 /**
  * What each kind of text is, its limit, and what to ask for. `max: null` = the
  * page says (Cast's words: the box's own size), at most WORDING_TEXT_MAX.
@@ -527,7 +530,7 @@ export function mountWording(registry, core) {
   const answer = (/** @type {{ status: number, body: any }} */ r) => (r.status === 200 ? json(r.body) : fail(r.body.error, r.status, { reason: r.body.reason }));
   const w = () => /** @type {Wording} */ (core.wording);
   registry.add('POST', '/v1/church-events/suggest', 'session', async ({ body }) => answer(await w().suggest(await body())));
-  registry.add('POST', '/v1/church-events/from-photo', 'session', async ({ body }) => answer(await w().fromPhoto(await body())));
+  registry.add('POST', '/v1/church-events/from-photo', 'session', async ({ body }) => answer(await w().fromPhoto(await body(PHOTO_BODY_MAX))));
   registry.add('POST', '/v1/helper/suggest', 'session', async ({ body }) => answer(await w().suggest(await body())));
   registry.add('POST', '/v1/helper/proofread', 'session', async ({ body }) => answer(await w().proofread(await body(), 'letter')));
   // The club email page signs in with a director's token, not the church session.

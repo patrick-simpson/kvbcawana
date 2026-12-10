@@ -195,3 +195,20 @@ describe('a photo of the sign', () => {
     expect(agreeCalls[0].max_tokens).toBeLessThanOrEqual(32);
   });
 });
+
+describe('the photo route', () => {
+  it('reads a full-size photo, not just BODY_MAX (a real phone photo was refused "too big")', async () => {
+    const { mountWording, PHOTO_BODY_MAX, PHOTO_BYTES_MAX } = await import('../src/wording.js');
+    const { BODY_MAX } = await import('../src/sync.js');
+    const routes = [];
+    mountWording({ add: (method, path, auth, fn) => routes.push({ method, path, fn }) }, { wording: { fromPhoto: async () => ({ status: 200, body: { events: [], left: '' } }) } });
+    const route = routes.find((r) => r.path === '/v1/church-events/from-photo');
+    // The largest photo the page sends, as the JSON it posts.
+    const bodyBytes = JSON.stringify({ image: 'data:image/jpeg;base64,' + 'A'.repeat(Math.ceil(PHOTO_BYTES_MAX / 3) * 4) }).length;
+    expect(bodyBytes).toBeGreaterThan(BODY_MAX);
+    let asked = 0;
+    await route.fn({ body: async (max = BODY_MAX) => { asked = max; return {}; } });
+    expect(asked).toBe(PHOTO_BODY_MAX);
+    expect(PHOTO_BODY_MAX).toBeGreaterThanOrEqual(bodyBytes);
+  });
+});

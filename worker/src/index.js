@@ -10,6 +10,7 @@ import { PLAN_BODY_MAX } from './castplan.js';
 import { IMPORT_BODY_MAX, ROWS_BODY_MAX } from './history.js';
 import { readLimited } from './classroom.js';
 import { SLIDES_ASSET_REQ_BYTES, SLIDES_BODY_MAX } from './slides.js';
+import { PHOTO_BODY_MAX } from './wording.js';
 
 /** A live socket opened by a registered screen carries this tag (screens.js). */
 const SCREEN_TAG = 'screen:';
@@ -55,7 +56,7 @@ export const BODY_CAPS = [
   // Cast's plan (KVBC Awana 12): the whole plan in one edit (castplan.js PLAN_BODY_MAX).
   { method: 'PUT', path: /^\/v1\/cast\/(desk\/)?plan$/, max: PLAN_BODY_MAX },
   // A photo of the church's events sign (wording.js PHOTO_BYTES_MAX, base64 in JSON).
-  { method: 'POST', path: /^\/v1\/church-events\/from-photo$/, max: 1300 * 1024 },
+  { method: 'POST', path: /^\/v1\/church-events\/from-photo$/, max: PHOTO_BODY_MAX },
   { method: 'POST', path: /^\/v1\/history\/rows$/, max: ROWS_BODY_MAX },
   { method: 'POST', path: /^\/v1\/history\/import$/, max: IMPORT_BODY_MAX },
   { method: 'POST', path: /^\/v1\/cast\/desk\/slides$/, max: SLIDES_BODY_MAX },
