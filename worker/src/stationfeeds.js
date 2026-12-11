@@ -417,6 +417,10 @@ export class StationFeeds {
     if (this.wording) {
       try { await this.wording.names.takeRoster(res.roster); } catch (err) { console.error('[wording] the name screen failed', err); }
     }
+    // The Grand Prix sibling suggestions (gplookup.js, routes.md 10.31): the index is replaced from this same read.
+    if (this.gpLookup) {
+      try { await this.gpLookup.takeRoster(res.roster, now); } catch (err) { console.error('[gplookup] the index was not built', err); }
+    }
     const { csv, columns } = trimRosterCsv(res.roster);
     r.reads += 1;
     r.rows = rows;

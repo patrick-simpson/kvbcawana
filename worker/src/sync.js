@@ -100,6 +100,7 @@ import { KeyHealth } from './keys.js';
 import { mountHandbook } from './handbook.js';
 import { TvPairing, mountTv } from './tv.js';
 import { GrandPrix, mountGrandPrix } from './grandprix.js';
+import { GpLookup, mountGpLookup } from './gplookup.js';
 import { mountPeek } from './peek.js';
 import { netOf } from './netof.js';
 
@@ -462,6 +463,11 @@ export class SyncCore {
     // confirmation email goes through the club email's Microsoft app.
     this.grandPrix = new GrandPrix({ storage: this.storage, now: this.now, mail: () => this.clubMail, log: (line) => console.warn(line) });
     mountGrandPrix(this.registry, this);   // /v1/grandprix, /v1/grandprix/signups/*, /v1/grandprix/admin|season|key|clear
+    // The Grand Prix sibling suggestions (gplookup.js, routes.md 10.31): an index built from the
+    // roster reads the feeds already make, sealed by name; masks only in the answer.
+    this.gpLookup = new GpLookup({ storage: this.storage, now: this.now, mail: () => this.clubMail, grandPrix: () => this.grandPrix, log: (line) => console.warn(line) });
+    this.feeds.gpLookup = this.gpLookup;
+    mountGpLookup(this.registry, this);   // POST /v1/grandprix/lookup, /lookup/confirm, GET /lookup/status
   }
 
   /**
@@ -1410,6 +1416,8 @@ export class SyncCore {
     await this.friends.purge();
     // The Grand Prix sign-ups are deleted GP_PURGE_DAYS after race day (grandprix.js).
     await this.grandPrix.purge().catch((err) => console.error('[grandprix] purge failed', err));
+    // The sibling index: deleted once sign-ups close or it goes stale (gplookup.js).
+    await this.gpLookup.purge().catch((err) => console.error('[gplookup] purge failed', err));
     // Test days (desk.js): the check-ins made on a day with no club are undone overnight.
     await this.desk.sweepTestDay();
     // "Not here the last two club nights": a club night with no rows is read from TwoTimTwo once.

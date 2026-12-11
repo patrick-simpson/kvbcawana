@@ -80,7 +80,9 @@ describe('the edge body caps', () => {
     // The Grand Prix sign-up (grandprix.js, owner 2026-12-11): a public route, capped BELOW BODY_MAX.
     expect(bodyCapFor('POST', '/v1/grandprix/signups')).toBeLessThan(BODY_MAX);
     expect(bodyCapFor('PUT', '/v1/grandprix/signups/abc')).toBeLessThan(BODY_MAX);
-    expect(BODY_CAPS.length).toBe(12);
+    // The Grand Prix sibling lookup (gplookup.js): small public bodies, one row for both routes.
+    expect(bodyCapFor('POST', '/v1/grandprix/lookup')).toBeLessThan(BODY_MAX);
+    expect(BODY_CAPS.length).toBe(13);
   });
 
   it('lets a video clip part (960 KiB) through to the object', async () => {

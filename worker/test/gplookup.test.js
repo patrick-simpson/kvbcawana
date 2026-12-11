@@ -1,0 +1,280 @@
+import { describe, expect, it } from 'vitest';
+import { SyncCore } from '../src/sync.js';
+import { everything, memoryStore, plainWords, signInV2 } from './helpers.js';
+import {
+  GP_CONFIRMS_PER_HOUSEHOLD_DAY, GP_HOUSEHOLD_TTL_MS, GP_LOOKUP_ANSWER_MS, GP_LOOKUP_BODY_MAX, GP_LOOKUP_GAP_MS,
+  GP_LOOKUP_STALE_MS, GP_LOOKUPS_PER_DAY, GP_LOOKUPS_PER_NET_HOUR, childrenFrom,
+} from '../src/gplookup.js';
+import { bodyCapFor } from '../src/index.js';
+import { GP_SEASON_DEFAULT, closesAt } from '../../shared/grandPrix.js';
+import { createHistoryKey, keyRing, unwrapPrivateKey } from '../../shared/cloud-crypto.js';
+import { createGrandPrixKey, newSignupSecrets, openGrandPrixKey, tokenHash } from '../../shared/grandPrixCrypto.js';
+import { GP_MASK, openSibling } from '../../shared/gpHousehold.js';
+
+// The Grand Prix sibling suggestions (docs/GRAND-PRIX-HOUSEHOLD-LOOKUP.md, routes.md 10.31): an
+// index built from the roster read, sealed by name; masks only in the answer; the confirmation
+// to the email on file.
+
+const PASS = 'kennebec';
+const MS = { MS_TENANT_ID: 'tenant', MS_CLIENT_ID: 'client', MS_CLIENT_SECRET: 'secret' };
+const HEADER = ['Clubber ID', 'Inactive', 'First Name', 'Last Name', 'Birthdate', 'Club', 'Email', 'Alt Email', 'Primary Phone'];
+// Race day 2027-03-20.
+const ROWS = [
+  ['101', '', 'Madison', 'Quillfeather', '4/2/2019', 'Sparks', 'madqf@gmail.com', 'dad.quill@example-work.org', '207-555-0101'],
+  ['102', '', 'Oliver', 'Quillfeather', '6/30/2016', 'T&T', 'madqf@gmail.com', '', '207-555-0101'],
+  ['103', '', 'Jo', 'Quillfeather', '1/5/2022', 'Cubbies', '', 'Dad.Quill@example-work.org', '207-555-0101'],
+  ['104', 'Yes', 'Zebediah', 'Quillfeather', '1/5/2015', 'Trek', 'madqf@gmail.com', '', ''],
+  ['201', '', 'Elizabeth', 'Thornbury', '9/9/2017', 'Sparks', 'thornfam@yahoo.com', '', ''],
+  ['301', '', 'Samuel', 'Jonesworth', '3/3/2018', 'Sparks', 'sj1@icloud.com', '', ''],
+  ['302', '', 'Samantha', 'Jonesworth', '3/3/2016', 'T&T', 'other@aol.com', '', ''],
+  ['303', '', 'Priya', 'Jonesworth', '3/3/2019', 'Sparks', 'sj1@icloud.com', '', ''],
+];
+const ROSTER = { header: HEADER, rows: ROWS };
+const SECRETS = ['Madison', 'Oliver', 'Zebediah', 'Elizabeth', 'Samuel', 'Samantha', 'Priya', 'Quillfeather', 'Thornbury', 'Jonesworth',
+  'madqf@gmail[.]com', 'dad[.]quill@example-work[.]org', 'thornfam@yahoo[.]com', 'sj1@icloud[.]com', 'other@aol[.]com', '207-555-0101', '4/2/2019'];
+const START = Date.parse('2027-01-10T15:00:00Z');
+
+let historyFixture = null;
+async function history() {
+  if (!historyFixture) {
+    const h = await createHistoryKey(PASS);
+    historyFixture = { h, ring: await keyRing(await unwrapPrivateKey(h.wrapped, PASS, h.pub), h.pub) };
+  }
+  return historyFixture;
+}
+
+async function setup({ env = MS, keyed = true, roster = ROSTER } = {}) {
+  let t = START;
+  const storage = memoryStore();
+  const sent = [];
+  const fetchFn = async (url, init = {}) => {
+    const u = String(url);
+    if (u.startsWith('https://login.microsoftonline.com/')) return Response.json({ access_token: 'app-token', expires_in: 3600 });
+    if (u.startsWith('https://graph.microsoft.com/v1.0/users/')) { sent.push({ url: u, body: JSON.parse(init.body) }); return new Response(null, { status: 202 }); }
+    throw new Error(`unexpected fetch ${u}`);
+  };
+  const core = new SyncCore({ storage, fetchFn, env: { INITIAL_PASSPHRASE: PASS, ...env }, now: () => t, broadcast: () => 1, liveScreens: () => new Set() });
+  const waits = [];
+  core.gpLookup.sleep = async (ms) => { waits.push(ms); };
+  const call = async (method, path, body, { token, gp, ip = '10.0.0.1' } = {}) => {
+    const res = await core.handle(new Request(`https://sync.test${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(gp ? { 'X-GP-Token': gp } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }), ip);
+    return { status: res.status, body: await res.json() };
+  };
+  const { h, ring } = await history();
+  await storage.put('history:pub', { pub: h.pub, kid: h.kid });
+  const session = (await signInV2(core)).body.session;
+  let gpRing = null;
+  if (keyed) {
+    const key = await createGrandPrixKey(h.pub, ring, t);
+    expect((await call('PUT', '/v1/grandprix/key', key, { token: session })).status).toBe(201);
+    gpRing = await openGrandPrixKey(ring, key);
+  }
+  if (roster) await core.gpLookup.takeRoster(roster, t);
+  let n = 0;
+  /** A lookup from a fresh network each time unless one is named (the 2 s gap is per network). */
+  const look = (first, last, ip = `10.1.${Math.floor(n / 250)}.${(n++ % 250) + 1}`, extra = {}) => call('POST', '/v1/grandprix/lookup', { first, last, ...extra }, { ip });
+  /** A sign-up as grandprix.js keeps it (its own tests cover making one through the route). */
+  const signUp = async () => {
+    const s = newSignupSecrets();
+    const doc = await core.grandPrix.list(GP_SEASON_DEFAULT.season);
+    const at = new Date(t).toISOString();
+    doc.data.list.push({ id: s.id, tokenHash: await tokenHash(s.token), cars: [{ n: doc.data.next++, league: 'junior', fee: false }], build: true, at, changedAt: at, mails: 0 });
+    await doc.save();
+    return s;
+  };
+  return { core, storage, sent, waits, call, look, signUp, session, gpRing: () => gpRing, tick: (ms) => { t += ms; }, at: (ms) => { t = ms; } };
+}
+
+const storedText = (storage) => JSON.stringify([...storage.map.entries()]);
+
+describe('the roster as children and siblings (pure)', () => {
+  it('keeps active children, joins siblings by a shared email (either column, any case), and counts households', () => {
+    const { kids, households } = childrenFrom(ROSTER, '2027-03-20');
+    expect(kids.map((k) => k.first)).toEqual(['Madison', 'Oliver', 'Jo', 'Elizabeth', 'Samuel', 'Samantha', 'Priya']);
+    const by = Object.fromEntries(kids.map((k, i) => [k.first, { ...k, i }]));
+    expect(by.Madison.age).toBe(7);
+    expect(by.Oliver.age).toBe(10);
+    expect(by.Madison.sibs.map((j) => kids[j].first)).toEqual(['Jo', 'Oliver']);   // youngest first
+    expect(by.Oliver.sibs.map((j) => kids[j].first)).toEqual(['Madison']);          // shares only madqf@
+    expect(by.Jo.sibs.map((j) => kids[j].first)).toEqual(['Madison']);              // shares only dad's
+    expect(by.Samantha.sibs).toEqual([]);
+    expect(households).toBe(4);   // Quillfeather, Thornbury, Samuel+Priya, Samantha
+  });
+});
+
+describe('Grand Prix lookup: the answer', () => {
+  it('a full name finds the siblings as masks, their leagues, sealed tokens and masked emails, and nothing more', async () => {
+    const s = await setup();
+    const r = await s.look('Madison', 'Quillfeather');
+    expect(r.status).toBe(200);
+    expect(Object.keys(r.body).sort()).toEqual(['emails', 'household', 'last', 'siblings']);
+    expect(r.body.last).toBe('Quillfeather');
+    expect(r.body.siblings.map((x) => [x.name, x.league])).toEqual([[`J${GP_MASK}`, 'junior'], [`O${GP_MASK}r`, 'senior']]);
+    expect(r.body.emails).toEqual([`dad${GP_MASK}@${GP_MASK}`, `mad${GP_MASK}@gmail.com`]);
+    expect(r.body.household).toMatch(/^[A-Za-z0-9_-]{40,}$/);
+    // Never a sibling's full name, an age or a whole email in the answer.
+    const text = JSON.stringify(r.body);
+    for (const x of ['Oliver', 'oliver', 'madqf', 'dad.quill', 'example-work', '"age"', '207-555']) expect(text).not.toContain(x);
+    // Only the leaders' key opens a sibling's token: full name and age.
+    const sib = r.body.siblings[1];
+    expect(await openSibling(s.gpRing(), sib.sealed)).toEqual({ first: 'Oliver', last: 'Quillfeather', age: 10 });
+  });
+
+  it('answers a nickname, any case and punctuation, but never a part of a name', async () => {
+    const s = await setup();
+    expect((await s.look('maddie', 'QUILLFEATHER')).body.siblings).toHaveLength(2);
+    expect((await s.look('Liz', 'Thorn-bury')).body.emails).toEqual([`tho${GP_MASK}@yahoo.com`]);
+    expect((await s.look('Beth', 'Thornbury')).body.household).not.toBe('');
+    for (const [f, l] of [['Mad', 'Quillfeather'], ['Madison', 'Quill'], ['Madiso', 'Quillfeather'], ['Ollie', 'Thornbury']]) {
+      expect((await s.look(f, l)).body).toEqual({ last: '', siblings: [], emails: [], household: '' });
+    }
+    expect((await s.look('M', 'Quillfeather')).body.reason).toBe('bad-name');
+  });
+
+  it('a miss has the same shape and the same wait as a hit', async () => {
+    const s = await setup();
+    const hit = await s.look('Oliver', 'Quillfeather');
+    const miss = await s.look('Nobody', 'Atall');
+    expect(Object.keys(miss.body).sort()).toEqual(Object.keys(hit.body).sort());
+    expect(miss.status).toBe(hit.status);
+    expect(s.waits).toEqual([GP_LOOKUP_ANSWER_MS, GP_LOOKUP_ANSWER_MS]);   // the clock did not move: each waits the whole floor
+  });
+
+  it('a name that could be two children answers nothing, the exact name answers', async () => {
+    const s = await setup();
+    expect((await s.look('Sam', 'Jonesworth')).body.household).toBe('');   // Samuel or Samantha
+    const r = await s.look('Samuel', 'Jonesworth');
+    expect(r.body.siblings.map((x) => x.name)).toEqual([`P${GP_MASK}a`]);
+    expect(r.body.emails).toEqual([`s${GP_MASK}@icloud.com`]);
+  });
+
+  it('the honeypot gets the empty answer; a closed sign-up refuses everyone alike', async () => {
+    const s = await setup();
+    expect((await s.look('Madison', 'Quillfeather', undefined, { website: 'x' })).body.household).toBe('');
+    await s.call('PUT', '/v1/grandprix/season', { open: false }, { token: s.session });
+    expect((await s.look('Madison', 'Quillfeather')).status).toBe(409);
+    expect((await s.look('Nobody', 'Atall')).status).toBe(409);
+  });
+
+  it('before the Grand Prix key exists there is no index', async () => {
+    const s = await setup({ keyed: false });
+    expect(s.storage.map.has('gplookup:meta')).toBe(false);
+  });
+
+  it('caps the request body at the edge', () => {
+    expect(bodyCapFor('POST', '/v1/grandprix/lookup')).toBe(GP_LOOKUP_BODY_MAX);
+    expect(bodyCapFor('POST', '/v1/grandprix/lookup/confirm')).toBe(GP_LOOKUP_BODY_MAX);
+  });
+});
+
+describe('Grand Prix lookup: what is stored', () => {
+  it('holds no name, email, phone or birthdate in plain, and makes its own secret', async () => {
+    const s = await setup();
+    await s.look('Madison', 'Quillfeather');
+    expect(everything(s.storage)).not.toMatch(plainWords(SECRETS));
+    expect(typeof s.storage.map.get('gplookup:secret')).toBe('string');
+    expect(s.storage.map.get('gplookup:meta')).toMatchObject({ children: 7, households: 4 });
+    expect(Object.keys(s.storage.map.get('gplookup:meta')).sort()).toEqual(['at', 'children', 'digest', 'households', 'names']);
+  });
+
+  it('a second read that changed nothing writes only the time; a changed roster replaces the index and purges the gone', async () => {
+    const s = await setup();
+    const before = storedText(s.storage);
+    s.tick(60_000);
+    await s.core.gpLookup.takeRoster(ROSTER, START + 60_000);
+    expect(s.storage.map.get('gplookup:meta').at).toBe(START + 60_000);
+    expect(storedText(s.storage).replace(/"at":\d+/g, '')).toBe(before.replace(/"at":\d+/g, ''));
+    // Thornbury leaves the roster.
+    await s.core.gpLookup.takeRoster({ header: HEADER, rows: ROWS.filter((r) => r[3] !== 'Thornbury') }, START + 60_000);
+    expect((await s.look('Elizabeth', 'Thornbury')).body.household).toBe('');
+    expect((await s.look('Madison', 'Quillfeather')).body.household).not.toBe('');
+  });
+
+  it('a stale index answers nothing and the cron deletes it; past the close it is deleted', async () => {
+    const s = await setup();
+    s.tick(GP_LOOKUP_STALE_MS + 1);
+    expect((await s.look('Madison', 'Quillfeather')).body.household).toBe('');
+    await s.core.gpLookup.purge();
+    expect([...s.storage.map.keys()].filter((k) => k.startsWith('gplookup:') && k !== 'gplookup:secret')).toEqual([]);
+    const t = await setup();
+    t.at(closesAt(GP_SEASON_DEFAULT) + 1);
+    await t.core.gpLookup.takeRoster(ROSTER, closesAt(GP_SEASON_DEFAULT) + 1);
+    expect([...t.storage.map.keys()].filter((k) => k.startsWith('gplookup:hh') || k.startsWith('gplookup:seal') || k === 'gplookup:meta')).toEqual([]);
+  });
+});
+
+describe('Grand Prix lookup: limits', () => {
+  it(`${GP_LOOKUP_GAP_MS} ms between lookups from one network, ${GP_LOOKUPS_PER_NET_HOUR} an hour, misses counted`, async () => {
+    const s = await setup();
+    const ip = '10.9.9.9';
+    expect((await s.look('Nobody', 'Atall', ip)).status).toBe(200);
+    const slow = await s.look('Nobody', 'Atall', ip);
+    expect(slow.status).toBe(429);
+    expect(slow.body.reason).toBe('slow');
+    for (let i = 1; i < GP_LOOKUPS_PER_NET_HOUR; i++) { s.tick(GP_LOOKUP_GAP_MS); expect((await s.look('Nobody', 'Atall', ip)).status).toBe(200); }
+    s.tick(GP_LOOKUP_GAP_MS);
+    expect((await s.look('Madison', 'Quillfeather', ip)).body.reason).toBe('busy');
+    expect((await s.look('Madison', 'Quillfeather', '10.9.9.10')).status).toBe(200);
+    s.tick(60 * 60 * 1000);
+    expect((await s.look('Madison', 'Quillfeather', ip)).status).toBe(200);
+  });
+
+  it(`${GP_LOOKUPS_PER_DAY} lookups a day from everywhere`, async () => {
+    const s = await setup();
+    for (let i = 0; i < GP_LOOKUPS_PER_DAY; i++) expect((await s.look('Nobody', 'Atall')).status).toBe(200);
+    expect((await s.look('Madison', 'Quillfeather')).body.reason).toBe('busy');
+    s.tick(24 * 60 * 60 * 1000);
+    expect((await s.look('Madison', 'Quillfeather')).status).toBe(200);
+  });
+});
+
+describe('Grand Prix lookup: the confirmation to the email on file', () => {
+  it('mails the on-file addresses (not the one the parent typed), the children it names in full, and the link', async () => {
+    const s = await setup();
+    const r = (await s.look('Madison', 'Quillfeather')).body;
+    const su = await s.signUp();
+    const oliver = r.siblings.find((x) => x.name === `O${GP_MASK}r`).pick;
+    const c = await s.call('POST', '/v1/grandprix/lookup/confirm', { id: su.id, household: r.household, picks: [oliver], key: su.key, skip: 'MADQF@gmail.com' }, { gp: su.token });
+    expect(c.body).toEqual({ mailed: 'sent', to: [`dad${GP_MASK}@${GP_MASK}`] });
+    const mail = s.sent.at(-1).body;
+    expect(mail.saveToSentItems).toBe(false);
+    expect(mail.message.toRecipients.map((x) => x.emailAddress.address)).toEqual(['dad.quill@example-work.org']);
+    const html = mail.message.body.content;
+    expect(html).toContain('Signed up: Madison Quillfeather, Oliver Quillfeather.');
+    expect(html).not.toContain('Jo Quillfeather');
+    expect(html).toContain(`#edit=${su.id}.${su.token}.${su.key}`);
+    expect(everything(s.storage)).not.toMatch(plainWords(['Oliver', 'Madison']));
+  });
+
+  it('refuses a wrong sign-up token, an expired or forged household, and keeps to the limits', async () => {
+    const s = await setup();
+    const r = (await s.look('Madison', 'Quillfeather')).body;
+    const su = await s.signUp();
+    const body = { id: su.id, household: r.household, picks: [], key: su.key };
+    expect((await s.call('POST', '/v1/grandprix/lookup/confirm', body, { gp: 'x'.repeat(43) })).status).toBe(404);
+    expect((await s.call('POST', '/v1/grandprix/lookup/confirm', { ...body, household: `${r.household.slice(0, -2)}AA` }, { gp: su.token })).body.reason).toBe('expired');
+    for (let i = 0; i < GP_CONFIRMS_PER_HOUSEHOLD_DAY; i++) {
+      const other = await s.signUp();
+      expect((await s.call('POST', '/v1/grandprix/lookup/confirm', { ...body, id: other.id, key: other.key }, { gp: other.token })).body.mailed).toBe('sent');
+    }
+    expect((await s.call('POST', '/v1/grandprix/lookup/confirm', body, { gp: su.token })).body.mailed).toBe('limit');
+    s.tick(GP_HOUSEHOLD_TTL_MS);
+    expect((await s.call('POST', '/v1/grandprix/lookup/confirm', body, { gp: su.token })).body.reason).toBe('expired');
+  });
+
+  it('without the club email: lookups answer the same, the confirmation says off, the leaders\' card says so', async () => {
+    const s = await setup({ env: {} });
+    const r = await s.look('Madison', 'Quillfeather');
+    expect(r.body.siblings).toHaveLength(2);
+    const su = await s.signUp();
+    expect((await s.call('POST', '/v1/grandprix/lookup/confirm', { id: su.id, household: r.body.household, picks: [], key: su.key }, { gp: su.token })).body.mailed).toBe('off');
+    const st = await s.call('GET', '/v1/grandprix/lookup/status', undefined, { token: s.session });
+    expect(st.body).toMatchObject({ ready: true, mail: false, open: true, index: { children: 7, households: 4 }, today: { lookups: 1, found: 1 } });
+    expect((await s.call('GET', '/v1/grandprix/lookup/status')).status).toBe(401);
+    expect(JSON.stringify(st.body)).not.toMatch(/Madison|madqf/);
+  });
+});

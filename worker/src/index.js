@@ -12,6 +12,7 @@ import { readLimited } from './classroom.js';
 import { SLIDES_ASSET_REQ_BYTES, SLIDES_BODY_MAX } from './slides.js';
 import { PHOTO_BODY_MAX } from './wording.js';
 import { GP_BODY_MAX } from './grandprix.js';
+import { GP_LOOKUP_BODY_MAX } from './gplookup.js';
 
 /** A live socket opened by a registered screen carries this tag (screens.js). */
 const SCREEN_TAG = 'screen:';
@@ -61,6 +62,8 @@ export const BODY_CAPS = [
   // The Grand Prix sign-up (grandprix.js): a public route, so a cap BELOW the default.
   { method: 'POST', path: /^\/v1\/grandprix\/signups$/, max: GP_BODY_MAX },
   { method: 'PUT', path: /^\/v1\/grandprix\/signups\/[^/]+$/, max: GP_BODY_MAX },
+  // The Grand Prix sibling suggestions (gplookup.js): small public bodies.
+  { method: 'POST', path: /^\/v1\/grandprix\/lookup(\/confirm)?$/, max: GP_LOOKUP_BODY_MAX },
   { method: 'POST', path: /^\/v1\/history\/rows$/, max: ROWS_BODY_MAX },
   { method: 'POST', path: /^\/v1\/history\/import$/, max: IMPORT_BODY_MAX },
   { method: 'POST', path: /^\/v1\/cast\/desk\/slides$/, max: SLIDES_BODY_MAX },

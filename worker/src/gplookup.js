@@ -1,0 +1,461 @@
+// @ts-check
+// The Grand Prix sign-up's sibling suggestions (owner 2026-12-11: "Once they type a child's name,
+// or a name that looks like the nickname of their child it should suggest siblings", then the
+// compromise "suggest the first three letters of sibling names, and the last name already
+// provided, then send the confirmation in full to their email", then "first and last letters of
+// their name", then the emails as "the first three letters and domain name"; design
+// docs/GRAND-PRIX-HOUSEHOLD-LOOKUP.md, routes.md 10.31).
+//
+// A parent types a child's FULL first and last name. If that child (or a child whose first name
+// is a nickname of it) is on the TwoTimTwo roster, the answer names the child's brothers and
+// sisters only as masks ("M···n"), with their league, a sealed token per sibling (full name and
+// age sealed to the LEADERS' key, so the browser never reads it) and a household token that lets
+// this Worker mail the confirmation to the email(s) on file, shown only as masks
+// ("mad···@gmail.com"). A miss answers the same shape, empty.
+//
+// NO TwoTimTwo read of its own: every roster read the stations already get
+// (stationfeeds.js readRoster) hands its parsed rows here, so the index refreshes at that same
+// moment and on that same clock (daily while stations are on, hourly on club nights).
+//
+// WHAT IS STORED (and nothing else):
+//   gplookup:secret       32 random bytes, made on first use (the owner sets up nothing)
+//   gplookup:meta         {at, children, names, households, digest, buckets}  counts, a time, an HMAC
+//   gplookup:hh:<n>       {entries: {tag: box}}, n = 0..63. tag = HMAC(K_tag, "x|first|last" or
+//                         "g|<nickname group>|last") hex; box = AES-GCM of the matched child's
+//                         record (names, ages, emails, siblings) keyed by HKDF(ikm = that name
+//                         key, salt = K_box): nothing opens without someone typing a real name.
+//   gplookup:seal:<n>     {entries: {pick: wire}}, n = 0..15: each child's {first, last, age}
+//                         sealed to the Grand Prix public key (leaders only); pick = an HMAC of
+//                         the season and clubber id
+// The whole index is replaced on each roster read (children gone from the roster go with it),
+// deleted once sign-ups close, and treated as missing when older than GP_LOOKUP_STALE_MS.
+// The typed names live in memory for one request; nothing personal is ever logged.
+
+import { json, fail } from './http.js';
+import { netOf } from './netof.js';
+import { hmac, randomBytes, toBase64Url, toHex } from './crypto.js';
+import { GP_MAILS_PER_SIGNUP } from './grandprix.js';
+import { base64ToBytes, bytesToBase64, pad, unpad } from '../../shared/cloud-crypto.js';
+import { GP_PAGE, closesAt, gpMail, icsFor, isSecret, leagueFor } from '../../shared/grandPrix.js';
+import {
+  GP_LOOKUP_SIBLINGS_MAX, ageOn, maskEmail, maskFirst, nameKeys, normalizeEmail, normalizeName, sealSibling,
+} from '../../shared/gpHousehold.js';
+
+/** Lookups from one network (`netOf`) in an hour (misses count too). */
+export const GP_LOOKUPS_PER_NET_HOUR = 30;
+/** Lookups from everywhere in a day. */
+export const GP_LOOKUPS_PER_DAY = 300;
+/** The least time between two lookups from one network. */
+export const GP_LOOKUP_GAP_MS = 2000;
+/** Every lookup is answered no sooner than this after it arrived, found or not. */
+export const GP_LOOKUP_ANSWER_MS = 400;
+/** An index older than this (stations off, a broken read) is treated as missing. */
+export const GP_LOOKUP_STALE_MS = 8 * 24 * 60 * 60 * 1000;
+/** How long a household token works (the parent finishes the form within it). */
+export const GP_HOUSEHOLD_TTL_MS = 2 * 60 * 60 * 1000;
+/** Confirmations one household's on-file address(es) may be sent in a day. */
+export const GP_CONFIRMS_PER_HOUSEHOLD_DAY = 3;
+/** The body the lookup routes take at the edge (index.js BODY_CAPS). */
+export const GP_LOOKUP_BODY_MAX = 4 * 1024;
+/** A box's plain size (one child's record with 8 siblings and their names fits with room). */
+export const GP_LOOKUP_BOX_PAD = 2048;
+/** Buckets the boxes are spread over (each value stays well under 128 KiB). */
+export const GP_LOOKUP_BUCKETS = 64;
+const SEAL_BUCKETS = 16;
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const BOX_INFO = 'kvbc-gp-box-v1';
+const PICK_RE = /^[A-Za-z0-9_-]{22}$/;
+const enc = new TextEncoder();
+/** The answer to a miss (and to the honeypot): the hit's shape, empty. */
+const EMPTY = Object.freeze({ last: '', siblings: [], emails: [], household: '' });
+
+/** @param {number[]} times @param {number} now @param {number} windowMs */
+function prune(times, now, windowMs) {
+  while (times.length && now - times[0] >= windowMs) times.shift();
+  return times;
+}
+
+/** @param {string} tag hex */
+const boxBucket = (tag) => `gplookup:hh:${parseInt(tag.slice(0, 2), 16) % GP_LOOKUP_BUCKETS}`;
+/** @param {string} pick */
+const sealBucket = (pick) => `gplookup:seal:${pick.charCodeAt(0) % SEAL_BUCKETS}`;
+
+/** The roster's column for a header, by its loose name. @param {string[]} header @param {string[]} names */
+function colOf(header, names) {
+  const keys = header.map((h) => String(h || '').toLowerCase().replace(/[_\s]+/g, ' ').replace(/[?!.:]+$/, '').trim());
+  for (const n of names) { const i = keys.indexOf(n); if (i >= 0) return i; }
+  return -1;
+}
+
+/**
+ * The roster's active children, in memory only: names, age on race day, the emails on their
+ * record (Email and Alt Email), and each child's siblings = the other children who share at
+ * least one of those emails (by address, so a grandparent's email on two families joins only
+ * the children it is really on). Pure.
+ * @param {{ header: string[], rows: string[][] }} roster @param {string} raceDate YYYY-MM-DD
+ * @returns {{ kids: { id: string, first: string, last: string, age: number|null, emails: string[], sibs: number[] }[], households: number }}
+ */
+export function childrenFrom(roster, raceDate) {
+  const h = roster?.header || [];
+  const id = colOf(h, ['clubber id', 'id']);
+  const inactive = colOf(h, ['inactive']);
+  const first = colOf(h, ['first name', 'first']);
+  const last = colOf(h, ['last name', 'last']);
+  const birth = colOf(h, ['birthdate', 'birth date', 'birthday', 'date of birth', 'dob']);
+  const mails = [colOf(h, ['email']), colOf(h, ['alt email', 'alternate email'])].filter((i) => i >= 0);
+  /** @type {{ id: string, first: string, last: string, age: number|null, emails: string[], sibs: number[] }[]} */
+  const kids = [];
+  if (id < 0 || first < 0 || last < 0) return { kids, households: 0 };
+  const seen = new Set();
+  for (const row of roster.rows || []) {
+    if (inactive >= 0 && String(row[inactive] || '').trim()) continue;
+    const cid = String(row[id] || '').trim();
+    const f = String(row[first] || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    const l = String(row[last] || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (!cid || seen.has(cid) || normalizeName(f).length < 2 || normalizeName(l).length < 2) continue;
+    seen.add(cid);
+    const emails = new Set();
+    for (const i of mails) for (const raw of String(row[i] || '').split(/[\s,;]+/)) { const e = normalizeEmail(raw); if (e) emails.add(e); }
+    kids.push({ id: cid, first: f, last: l, age: birth >= 0 ? ageOn(row[birth], raceDate) : null, emails: [...emails].sort(), sibs: [] });
+  }
+  /** @type {Map<string, number[]>} */
+  const byEmail = new Map();
+  kids.forEach((k, i) => { for (const e of k.emails) byEmail.set(e, [...(byEmail.get(e) || []), i]); });
+  const parent = kids.map((_, i) => i);
+  const find = (/** @type {number} */ x) => { while (parent[x] !== x) x = parent[x] = parent[parent[x]]; return x; };
+  kids.forEach((k, i) => {
+    const sibs = new Set();
+    for (const e of k.emails) for (const j of byEmail.get(e) || []) if (j !== i) { sibs.add(j); parent[find(j)] = find(i); }
+    k.sibs = [...sibs].sort((a, b) => (kids[a].age ?? 99) - (kids[b].age ?? 99) || kids[a].first.localeCompare(kids[b].first)).slice(0, GP_LOOKUP_SIBLINGS_MAX);
+  });
+  const households = new Set(kids.map((_, i) => find(i))).size;
+  return { kids, households };
+}
+
+export class GpLookup {
+  /**
+   * @param {{ storage: any, now: () => number, mail: () => any, grandPrix: () => any,
+   *   sleep?: (ms: number) => Promise<void>, log?: (line: string) => void }} deps
+   *   mail: the club email (clubmail.js): configured(), from(), graph()
+   *   grandPrix: the sign-up (grandprix.js): season(), key(), publicView(), byToken()
+   */
+  constructor({ storage, now, mail, grandPrix, sleep, log }) {
+    this.storage = storage;
+    this.now = now;
+    this.mail = mail;
+    this.grandPrix = grandPrix;
+    this.sleep = sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+    this.log = log || (() => {});
+    /** @type {Promise<{ tag: Uint8Array, box: Uint8Array, pick: Uint8Array, hh: CryptoKey }>|null} */
+    this.keysP = null;
+    /** @type {Map<string, number[]>} lookups per network (memory) */
+    this.perNet = new Map();
+    /** @type {number[]} */
+    this.all = [];
+    /** @type {Map<string, number[]>} confirmations per household (memory, by an HMAC) */
+    this.confirms = new Map();
+    /** Today's counts for the leaders' card (memory). */
+    this.today = { day: '', lookups: 0, found: 0, confirms: 0, failed: 0 };
+  }
+
+  /** The Worker's own lookup secret, made once, and the keys derived from it. */
+  keys() {
+    if (!this.keysP) {
+      this.keysP = (async () => {
+        let s = await this.storage.get('gplookup:secret');
+        if (typeof s !== 'string') { s = bytesToBase64(randomBytes(32)); await this.storage.put('gplookup:secret', s); }
+        const raw = /** @type {Uint8Array} */ (base64ToBytes(s));
+        const hhRaw = await hmac(raw, 'gp-household');
+        return {
+          tag: await hmac(raw, 'gp-tag'), box: await hmac(raw, 'gp-box'), pick: await hmac(raw, 'gp-pick'),
+          hh: await crypto.subtle.importKey('raw', /** @type {Uint8Array<ArrayBuffer>} */ (hhRaw), 'AES-GCM', false, ['encrypt', 'decrypt']),
+        };
+      })().catch((err) => { this.keysP = null; throw err; });
+    }
+    return this.keysP;
+  }
+
+  /** @param {string} nameKey */
+  async tagOf(nameKey) { return toHex(await hmac((await this.keys()).tag, nameKey)); }
+
+  /** @param {string} season @param {string} clubberId */
+  async pickOf(season, clubberId) { return toBase64Url((await hmac((await this.keys()).pick, `${season}|${clubberId}`)).slice(0, 16)); }
+
+  /** @param {string} nameKey @param {KeyUsage} use */
+  async boxKey(nameKey, use) {
+    const ikm = await crypto.subtle.importKey('raw', enc.encode(nameKey), 'HKDF', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: (await this.keys()).box, info: enc.encode(BOX_INFO) }, ikm,
+      { name: 'AES-GCM', length: 256 }, false, [use]);
+  }
+
+  /** @param {string} nameKey @param {string} tag @param {any} record */
+  async seal(nameKey, tag, record) {
+    const body = enc.encode(JSON.stringify(record));
+    const size = Math.ceil((body.length + 4) / GP_LOOKUP_BOX_PAD) * GP_LOOKUP_BOX_PAD;
+    const iv = randomBytes(12);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(tag) },
+      await this.boxKey(nameKey, 'encrypt'), pad(body, size)));
+    return `${bytesToBase64(iv)}.${bytesToBase64(ct)}`;
+  }
+
+  /** @param {string} nameKey @param {string} tag @param {string} box */
+  async open(nameKey, tag, box) {
+    try {
+      const [ivB, ctB] = String(box).split('.');
+      const iv = base64ToBytes(ivB); const ct = base64ToBytes(ctB);
+      if (!iv || !ct) return null;
+      const pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(tag) }, await this.boxKey(nameKey, 'decrypt'), ct));
+      const body = unpad(pt);
+      return body ? JSON.parse(new TextDecoder().decode(body)) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The household token: the on-file emails and the children's names, readable only here. @param {any} payload */
+  async wrapHousehold(payload) {
+    const iv = randomBytes(12);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode('gph1') }, (await this.keys()).hh, enc.encode(JSON.stringify(payload))));
+    const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+    return toBase64Url(out);
+  }
+
+  /** @param {unknown} token */
+  async unwrapHousehold(token) {
+    try {
+      if (typeof token !== 'string' || token.length > 3000 || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
+      const raw = /** @type {Uint8Array} */ (base64ToBytes(token));
+      const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: enc.encode('gph1') }, (await this.keys()).hh, raw.slice(12));
+      return JSON.parse(new TextDecoder().decode(pt));
+    } catch {
+      return null;
+    }
+  }
+
+  // ── the index ─────────────────────────────────────────────────────────────
+
+  /** Delete the whole index (sign-ups closed, a stale index). */
+  async dropIndex() {
+    for (const prefix of ['gplookup:hh:', 'gplookup:seal:']) {
+      for (const k of (await this.storage.list({ prefix })).keys()) await this.storage.delete(k);
+    }
+    await this.storage.delete('gplookup:meta');
+  }
+
+  /**
+   * A fresh roster read (stationfeeds.js): replace the whole index. Past the close, or before
+   * the Grand Prix key exists, there is no index.
+   * @param {{ header: string[], rows: string[][] }} roster @param {number} now
+   */
+  async takeRoster(roster, now) {
+    const { season } = await this.grandPrix().season();
+    const gpKey = await this.grandPrix().key();
+    if (now >= closesAt(season) || !gpKey) { await this.dropIndex(); return; }
+    const { kids, households } = childrenFrom(roster, season.race.date);
+    const picks = [];
+    for (const k of kids) picks.push(await this.pickOf(season.season, k.id));
+    /** @type {Map<string, any[]>} name key -> the records found under it */
+    const byKey = new Map();
+    kids.forEach((k, i) => {
+      const keys = nameKeys(k.first, k.last);
+      if (!keys) return;
+      const rec = {
+        p: picks[i], f: k.first, l: k.last, e: k.emails,
+        s: k.sibs.map((j) => ({ p: picks[j], f: kids[j].first, l: kids[j].last, a: kids[j].age })),
+      };
+      for (const key of [keys.exact, ...keys.groups]) byKey.set(key, [...(byKey.get(key) || []), rec]);
+    });
+    const plain = [...byKey].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    const digest = toHex(await hmac((await this.keys()).tag, `digest|${season.season}|${gpKey.kid}|${JSON.stringify([plain, kids.map((k) => k.age)])}`));
+    const meta = (await this.storage.get('gplookup:meta')) || null;
+    if (meta && meta.digest === digest) { await this.storage.put('gplookup:meta', { ...meta, at: now }); return; }
+    /** @type {Record<string, { entries: Record<string, any> }>} */
+    const out = {};
+    for (const [key, recs] of plain) {
+      const tag = await this.tagOf(key);
+      (out[boxBucket(tag)] ||= { entries: {} }).entries[tag] = await this.seal(key, tag, { v: 1, r: recs });
+    }
+    for (let i = 0; i < kids.length; i++) {
+      const k = kids[i];
+      const wire = await sealSibling(gpKey.pub, { first: k.first, last: k.last, age: k.age });
+      if (wire) (out[sealBucket(picks[i])] ||= { entries: {} }).entries[picks[i]] = wire;
+    }
+    for (const prefix of ['gplookup:hh:', 'gplookup:seal:']) {
+      for (const k of (await this.storage.list({ prefix })).keys()) if (!out[k]) await this.storage.delete(k);
+    }
+    const keys = Object.keys(out);
+    for (let i = 0; i < keys.length; i += 100) await this.storage.put(Object.fromEntries(keys.slice(i, i + 100).map((k) => [k, out[k]])));
+    await this.storage.put('gplookup:meta', { at: now, children: kids.length, names: plain.length, households, digest });
+  }
+
+  /** The index's meta when it is fresh enough to answer from, else null. */
+  async freshMeta() {
+    const meta = await this.storage.get('gplookup:meta');
+    return meta && typeof meta.at === 'number' && this.now() - meta.at < GP_LOOKUP_STALE_MS ? meta : null;
+  }
+
+  /** The records under one name key ([] when none). @param {string} key */
+  async recordsFor(key) {
+    const tag = await this.tagOf(key);
+    const b = await this.storage.get(boxBucket(tag));
+    const box = b && b.entries ? b.entries[tag] : null;
+    const opened = typeof box === 'string' ? await this.open(key, tag, box) : null;
+    return Array.isArray(opened?.r) ? opened.r : [];
+  }
+
+  // ── counts ────────────────────────────────────────────────────────────────
+
+  /** @param {'lookups'|'found'|'confirms'|'failed'|null} what */
+  count(what) {
+    const day = new Date(this.now()).toISOString().slice(0, 10);
+    if (this.today.day !== day) this.today = { day, lookups: 0, found: 0, confirms: 0, failed: 0 };
+    if (what) this.today[what] += 1;
+  }
+
+  /** The leaders' card (/settings): ready, when built, counts; never an address or a name. */
+  async status() {
+    const meta = await this.freshMeta();
+    const cm = this.mail();
+    const pub = await this.grandPrix().publicView();
+    this.count(null);
+    const { lookups, found, confirms, failed } = this.today;
+    const today = { lookups, found, confirms, failed };
+    return {
+      ready: Boolean(meta) && pub.open,
+      index: meta ? { builtAt: new Date(meta.at).toISOString(), children: meta.children, households: meta.households } : null,
+      mail: Boolean(cm?.configured()), open: pub.open, why: pub.why, today,
+    };
+  }
+
+  // ── the routes ────────────────────────────────────────────────────────────
+
+  /** POST /v1/grandprix/lookup {first, last, website?}. @param {any} b @param {string} ip */
+  async lookup(b, ip) {
+    const t0 = this.now();
+    const answer = async (/** @type {any} */ body) => {
+      const wait = GP_LOOKUP_ANSWER_MS - (this.now() - t0);
+      if (wait > 0) await this.sleep(wait);
+      return json(body);
+    };
+    const keys = nameKeys(b?.first, b?.last);
+    if (!keys) return fail('Type the first and last name.', 400, { reason: 'bad-name' });
+    if (typeof b.website === 'string' && b.website.trim()) return answer(EMPTY);   // the honeypot
+    const pub = await this.grandPrix().publicView();
+    if (!pub.open) return fail('Sign-ups are closed.', 409, { reason: pub.why || 'closed' });
+    // Every limit checked, then every count taken, in one synchronous step. Misses count too.
+    const net = netOf(ip);
+    const t = this.now();
+    const nets = prune(this.perNet.get(net) || [], t, HOUR_MS);
+    prune(this.all, t, DAY_MS);
+    if (nets.length && t - nets[nets.length - 1] < GP_LOOKUP_GAP_MS) return fail('One moment, then try again.', 429, { reason: 'slow', retryAfterMs: GP_LOOKUP_GAP_MS - (t - nets[nets.length - 1]) });
+    if (nets.length >= GP_LOOKUPS_PER_NET_HOUR || this.all.length >= GP_LOOKUPS_PER_DAY) return fail('Type the other kids in yourself for now.', 429, { reason: 'busy' });
+    nets.push(t); this.all.push(t); this.perNet.set(net, nets);
+    for (const [k, v] of this.perNet) if (!prune(v, t, HOUR_MS).length) this.perNet.delete(k);
+    this.count('lookups');
+    if (!(await this.freshMeta())) return answer(EMPTY);
+    // The exact first name first; then its nickname groups. More than one child = no answer.
+    let recs = await this.recordsFor(keys.exact);
+    if (!recs.length) {
+      /** @type {Map<string, any>} */
+      const found = new Map();
+      for (const g of keys.groups) for (const r of await this.recordsFor(g)) found.set(r.p, r);
+      recs = [...found.values()];
+    }
+    if (recs.length !== 1) return answer(EMPTY);
+    const rec = recs[0];
+    const { season } = await this.grandPrix().season();
+    const seals = new Map();
+    for (const s of rec.s) {
+      const bucket = await this.storage.get(sealBucket(s.p));
+      seals.set(s.p, bucket?.entries?.[s.p] || null);
+    }
+    const household = await this.wrapHousehold({
+      s: season.season, x: this.now() + GP_HOUSEHOLD_TTL_MS, e: rec.e,
+      k: [{ p: rec.p, n: `${rec.f} ${rec.l}` }, ...rec.s.map((/** @type {any} */ s) => ({ p: s.p, n: `${s.f} ${s.l}` }))],
+    });
+    this.count('found');
+    return answer({
+      last: rec.l,
+      siblings: rec.s.filter((/** @type {any} */ s) => seals.get(s.p)).map((/** @type {any} */ s) => ({
+        name: maskFirst(s.f),
+        league: Number.isInteger(s.a) ? leagueFor(s.a, season)?.id ?? null : null,
+        pick: s.p,
+        sealed: seals.get(s.p),
+      })),
+      emails: rec.e.map(maskEmail),
+      household,
+    });
+  }
+
+  /**
+   * POST /v1/grandprix/lookup/confirm {id, household, picks, key, skip?} + X-GP-Token: after a
+   * sign-up that used a household token, the confirmation (with the private link) to the
+   * email(s) on file, listing in full the children it names: the typed child and the siblings
+   * in `picks`. `skip`: the address the parent typed (already mailed by the sign-up itself).
+   * @param {any} b @param {string|null} token @param {string} ip
+   */
+  async confirm(b, token, ip) {
+    const picks = Array.isArray(b?.picks) ? b.picks : [];
+    if (picks.length > GP_LOOKUP_SIBLINGS_MAX || !picks.every((/** @type {any} */ p) => typeof p === 'string' && PICK_RE.test(p)) || !isSecret(b?.key)) {
+      return fail('Send it again.', 400, { reason: 'bad' });
+    }
+    const r = await this.grandPrix().byToken(String(b.id || ''), token, ip);
+    if (r.refusal) return r.refusal;
+    const hh = await this.unwrapHousehold(b.household);
+    if (!hh || hh.s !== r.season.season || !(this.now() < hh.x) || !Array.isArray(hh.e) || !Array.isArray(hh.k)) {
+      return fail('That match has run out. Your confirmation went to the email you typed.', 400, { reason: 'expired' });
+    }
+    const skip = normalizeEmail(b.skip);
+    const to = hh.e.filter((/** @type {string} */ e) => e !== skip);
+    if (!to.length) return json({ mailed: 'none', to: [] });
+    const cm = this.mail();
+    if (!cm || !cm.configured()) return json({ mailed: 'off', to: [] });
+    const { entry, doc, season } = r;
+    const t = this.now();
+    const hhId = toHex(await hmac((await this.keys()).tag, `hh|${[...hh.e].sort().join(',')}`));
+    const sent = prune(this.confirms.get(hhId) || [], t, DAY_MS);
+    if ((entry.mails || 0) >= GP_MAILS_PER_SIGNUP || sent.length >= GP_CONFIRMS_PER_HOUSEHOLD_DAY) return json({ mailed: 'limit', to: [] });
+    sent.push(t); this.confirms.set(hhId, sent);
+    entry.mails = (entry.mails || 0) + 1;
+    await doc.save();
+    const names = [hh.k[0], ...hh.k.slice(1).filter((/** @type {any} */ k) => picks.includes(k.p))].map((/** @type {any} */ k) => String(k.n));
+    const link = `${GP_PAGE}#edit=${entry.id}.${token}.${b.key}`;
+    const m = gpMail({ season, cars: entry.cars, build: entry.build, link, changed: false });
+    const esc = (/** @type {string} */ s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const namesLine = `Signed up: ${names.join(', ')}.`;
+    const row = `<tr><td style="padding:16px 20px 0;font-size:16px;font-family:Arial,Helvetica,sans-serif"><b>${esc(namesLine)}</b></td></tr>`;
+    const marker = '<tr><td style="padding:16px">';
+    const html = m.html.includes(marker) ? m.html.replace(marker, `${row}\n${marker}`) : m.html.replace('</body>', `<p>${esc(namesLine)}</p></body>`);
+    const ics = icsFor(season, { build: entry.build, cars: entry.cars.map((/** @type {any} */ c) => c.n), now: t });
+    const res = await cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
+      saveToSentItems: false,   // the private link and the names are not left in the shared mailbox
+      message: {
+        subject: m.subject,
+        body: { contentType: 'html', content: html },
+        toRecipients: to.map((/** @type {string} */ address) => ({ emailAddress: { address } })),
+        attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: `grand-prix-${season.season}.ics`, contentType: 'text/calendar', contentBytes: btoa(ics) }],
+      },
+    });
+    if (!res.ok) { this.count('failed'); this.log(`[gplookup] a confirmation was not sent (${res.status})`); return json({ mailed: 'failed', to: [] }); }
+    this.count('confirms');
+    return json({ mailed: 'sent', to: to.map(maskEmail) });
+  }
+
+  /** The cron: the index deleted once sign-ups close or it goes stale. */
+  async purge() {
+    const { season } = await this.grandPrix().season();
+    if (this.now() >= closesAt(season)) { await this.dropIndex(); return; }
+    const meta = await this.storage.get('gplookup:meta');
+    if (meta && !(this.now() - meta.at < GP_LOOKUP_STALE_MS)) await this.dropIndex();
+  }
+}
+
+/** @param {import('./registry.js').Registry} registry @param {any} core the SyncCore */
+export function mountGpLookup(registry, core) {
+  const g = () => core.gpLookup;
+  registry.add('POST', '/v1/grandprix/lookup', 'public', async ({ body, ip }) => g().lookup(await body(GP_LOOKUP_BODY_MAX), ip));
+  registry.add('POST', '/v1/grandprix/lookup/confirm', 'public', async ({ body, request, ip }) => g().confirm(await body(GP_LOOKUP_BODY_MAX), request.headers.get('X-GP-Token'), ip));
+  registry.add('GET', '/v1/grandprix/lookup/status', 'session', async () => json(await g().status()));
+}
