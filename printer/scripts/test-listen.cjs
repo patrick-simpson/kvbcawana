@@ -3,6 +3,7 @@
 // server is really bound (whichever retry got there) or why it never will be,
 // and stopListening() closes the server that is actually listening.
 'use strict';
+require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const net = require('net');
 const fs = require('fs');
 const os = require('os');

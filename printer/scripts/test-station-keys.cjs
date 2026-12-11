@@ -5,6 +5,7 @@
 // safeStorage cannot encrypt the station role is refused and nothing is written.
 'use strict';
 
+require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

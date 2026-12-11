@@ -11,6 +11,7 @@
 // print. A run that crosses midnight (8 pm Eastern on a UTC runner) would lose
 // its BARF Night mid-test. So the clock starts at a Wednesday, 7 pm local, and
 // runs on from there (timers still advance). Installed before the server loads.
+const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const RealDate = Date;
 const PINNED_AT = new RealDate(2026, 9, 7, 19, 0, 0).getTime();
 const clockShift = PINNED_AT - RealDate.now();
@@ -35,8 +36,7 @@ const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String
 (async () => {
   const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-barfbin-'));
   const jobLog = path.join(binDir, 'jobs.log');
-  fs.writeFileSync(path.join(binDir, 'powershell'), `#!/bin/sh\necho job >> ${jobLog}\nexit 0\n`, { mode: 0o755 });
-  process.env.PATH = `${binDir}:${process.env.PATH}`;
+  fakePowerShell(binDir, { log: jobLog });
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-barf-'));
   // Tonight is a BARF Night here (config.json's own barfNights wins), and no
   // drop-off tags (lateGraceMin a whole day). Signed in to a stand-in service.

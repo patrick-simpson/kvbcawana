@@ -23,6 +23,7 @@
 // runner) the two disagree and the once-a-night trophy check fails. So the
 // clock starts at a Wednesday, 7 pm local, and runs on from there (timers still
 // advance). Installed before the server loads.
+const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const RealDate = Date;
 const PINNED_AT = new RealDate(2026, 9, 7, 19, 0, 0).getTime();
 const clockShift = PINNED_AT - RealDate.now();
@@ -108,9 +109,7 @@ async function main() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-connect-'));
   const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-connect-bin-'));
 
-  const stub = path.join(binDir, 'powershell');
-  fs.writeFileSync(stub, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  process.env.PATH = `${binDir}${path.delimiter}${process.env.PATH}`;
+  const stub = fakePowerShell(binDir);
 
   fs.writeFileSync(path.join(dataDir, 'clubbers.csv'),
     'FirstName,LastName,Birthdate,Allergies,HandbookGroup,MedRelease\n'

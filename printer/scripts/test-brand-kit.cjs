@@ -23,6 +23,7 @@
 
 'use strict';
 
+const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 let __suiteFinished = false;
 process.on('exit', (code) => {
   if (code === 0 && !__suiteFinished) {
@@ -144,8 +145,7 @@ async function main() {
   // ── 3. The loader ──────────────────────────────────────────────────────────
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-brand-'));
   const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-brand-bin-'));
-  fs.writeFileSync(path.join(binDir, 'powershell'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  process.env.PATH = `${binDir}${path.delimiter}${process.env.PATH}`;
+  fakePowerShell(binDir);
   fs.writeFileSync(path.join(dataDir, 'clubbers.csv'), 'FirstName,LastName\nTestkid,Sample\n');
   process.env.AWANA_DATA_DIR = dataDir;
   process.env.AWANA_PORT = String(PORT);

@@ -10,6 +10,7 @@
 // Run: node scripts/test-print-dedup.cjs
 
 'use strict';
+const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -32,8 +33,7 @@ const PORT = Number(process.env.AWANA_TEST_PORT || require('./free-port.cjs')())
   // (Until 10.14.0 the window was a slowly served club image URL; URLs are never
   // fetched now.)
   const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-dedup-bin-'));
-  fs.writeFileSync(path.join(binDir, 'powershell'), `#!/bin/sh\nif [ -f "${binDir}/slow" ]; then sleep 0.8; fi\necho "no printer" >&2\nexit 1\n`, { mode: 0o755 });
-  process.env.PATH = `${binDir}${path.delimiter}${process.env.PATH}`;
+  fakePowerShell(binDir, { sh: `#!/bin/sh\nif [ -f "${binDir}/slow" ]; then sleep 0.8; fi\necho "no printer" >&2\nexit 1\n` });
   const server = require(path.join(root, 'print-server', 'server.js'));
   const listener = server.startListening();
   await new Promise((r) => { if (listener.listening) return r(); listener.once('listening', r); });

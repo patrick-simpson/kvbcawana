@@ -5,6 +5,7 @@
 // this is the real server, the real renderer and the real arguments; only the
 // printer is missing. test-cups.cjs covers cups.js's parsers on their own.
 'use strict';
+const { fakeLp } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -38,13 +39,13 @@ async function main() {
 
   // lp: record its arguments, check the file it was handed is a PNG, answer
   // like CUPS. lpstat: whatever lpstat.txt says right now.
-  fs.writeFileSync(path.join(binDir, 'lp'), [
+  fakeLp(binDir, [
     '#!/bin/sh',
     `printf '%s\\n' "$@" > '${argsLog}'`,
     'for last; do :; done',
     `head -c 8 "$last" | od -An -c | tr -d ' \\n' > '${pngSeen}'`,
     `echo "request id is ${QUEUE}-41 (1 file(s))"`,
-  ].join('\n') + '\n', { mode: 0o755 });
+  ].join('\n') + '\n');
   fs.writeFileSync(path.join(binDir, 'lpstat'), `#!/bin/sh\ncat '${lpstatText}'\n`, { mode: 0o755 });
   // And no powershell: the station must never reach for it.
   process.env.PATH = `${binDir}${path.delimiter}${process.env.PATH}`;

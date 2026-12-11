@@ -96,7 +96,12 @@ const jobs = serial ? 1 : Math.max(1, Number(flag('jobs') || process.env.TEST_JO
 
 function run(task, live) {
   return new Promise((resolve) => {
-    const env = { ...process.env };
+    // Never a real printer (owner 2026-12-11: a run on the demo laptop printed 89+ real
+    // labels): print-server/real-print-guard.js refuses the real PowerShell and lp for
+    // every suite; each suite brings its own stand-in (scripts/test-safety.cjs).
+    const env = { ...process.env, KVBC_NO_REAL_PRINT: '1' };
+    delete env.KVBC_POWERSHELL;
+    delete env.KVBC_LP;
     // One fixed port for every suite is what the parallel run exists to avoid.
     if (!live) delete env.AWANA_TEST_PORT;
     const started = Date.now();

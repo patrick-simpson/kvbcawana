@@ -11,6 +11,7 @@
 // Run: node scripts/test-history-icons.cjs
 
 'use strict';
+const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -25,8 +26,7 @@ const PORT = Number(process.env.AWANA_TEST_PORT || require('./free-port.cjs')())
 
 (async () => {
   const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-psbin-'));
-  fs.writeFileSync(path.join(binDir, 'powershell'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  process.env.PATH = `${binDir}${path.delimiter}${process.env.PATH}`;
+  fakePowerShell(binDir);
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-icons-'));
   fs.writeFileSync(path.join(dataDir, 'config.json'), JSON.stringify({ printerName: 'Fake' }));
   fs.writeFileSync(path.join(dataDir, 'clubbers.csv'), 'First Name,Last Name,Club\nAva,Stone,Sparks\nEli,Stone,Sparks\nMia,Stone,Cubbies\n');

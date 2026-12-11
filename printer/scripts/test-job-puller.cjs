@@ -4,6 +4,7 @@
 // here (a stand-in `powershell` counts the jobs that reach the printer); the
 // Worker is a stand-in that speaks worker/src/routes.md section 6.
 'use strict';
+const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -25,15 +26,14 @@ const PORT = Number(process.env.AWANA_TEST_PORT || require('./free-port.cjs')())
   // With a `slow` file beside it, each print takes 0.4 s and logs when it started and
   // ended and on which printer (the draw-ahead checks below).
   const timeLog = path.join(binDir, 'times.log');
-  fs.writeFileSync(path.join(binDir, 'powershell'), `#!/bin/sh
+  fakePowerShell(binDir, { sh: `#!/bin/sh
 if [ -f "${binDir}/slow" ]; then
   p="$AWANA_LABEL_PRINTER"
   echo "start $(date +%s%N) $p" >> ${timeLog}; sleep 0.4; echo "end $(date +%s%N) $p" >> ${timeLog}
 fi
 echo job >> ${jobLog}
 exit 0
-`, { mode: 0o755 });
-  process.env.PATH = `${binDir}:${process.env.PATH}`;
+` });
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-pull-'));
   fs.writeFileSync(path.join(dataDir, 'config.json'), JSON.stringify({ printerName: 'Fake', lateGraceMin: 24 * 60 }));
   fs.writeFileSync(path.join(dataDir, 'clubbers.csv'), 'Clubber ID,First Name,Last Name,Club\n1,Ava,Stone,Sparks\n2,Eli,Stone,Cubbies\n3,Mia,Lee,T&T\n4,Noah,Park,Sparks\n5,Zoe,Ray,Cubbies\n6,Kai,Moss,Sparks\n');

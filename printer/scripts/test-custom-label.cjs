@@ -27,6 +27,7 @@
 // A crashed suite must FAIL, not pass: server.js's uncaughtException handler
 // (a production never-crash feature) can swallow a test-time crash, letting
 // the event loop drain and the process exit 0 without a summary ever printing.
+const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 let __suiteFinished = false;
 process.on('exit', (code) => {
   if (code === 0 && !__suiteFinished) {
@@ -76,8 +77,7 @@ async function main() {
   // this stub every print throws at the print step and "it printed and recorded
   // nothing" would pass for entirely the wrong reason.
   const spoolLog = path.join(binDir, 'spool.log');
-  fs.writeFileSync(path.join(binDir, 'powershell'), `#!/bin/sh\necho job >> ${spoolLog}\nexit 0\n`, { mode: 0o755 });
-  process.env.PATH = `${binDir}${path.delimiter}${process.env.PATH}`;
+  fakePowerShell(binDir, { log: spoolLog });
 
   fs.writeFileSync(path.join(dataDir, 'config.json'), JSON.stringify({
     printerName: 'Fake',

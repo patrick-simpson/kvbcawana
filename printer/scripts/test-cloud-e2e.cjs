@@ -33,6 +33,7 @@
 // (CI: `npm ci --omit=dev --prefix worker` before the printer's tests).
 'use strict';
 
+const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const fs = require('fs');
 const E2E_PORT = Number(process.env.AWANA_TEST_PORT || require('./free-port.cjs')());
 const os = require('os');
@@ -260,8 +261,7 @@ const fakeSafe = {
     // The real print server, with a stub powershell: the puller's /print goes to it over loopback.
     const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'kvbc-e2e-bin-'));
     const jobLog = path.join(bin, 'jobs.log');
-    fs.writeFileSync(path.join(bin, 'powershell'), `#!/bin/sh\necho job >> ${jobLog}\nexit 0\n`, { mode: 0o755 });
-    process.env.PATH = `${bin}:${process.env.PATH}`;
+    fakePowerShell(bin, { log: jobLog });
     const data = fs.mkdtempSync(path.join(os.tmpdir(), 'kvbc-e2e-data-'));
     const today = new Date();
     fs.writeFileSync(path.join(data, 'config.json'), JSON.stringify({

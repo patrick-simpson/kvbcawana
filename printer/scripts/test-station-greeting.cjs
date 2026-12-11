@@ -20,6 +20,7 @@
 //     off makes it publish the tally and the still-here list again (at once, inside the
 //     window), on makes it silent.
 'use strict';
+const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -43,9 +44,8 @@ const JOB_C = 'C'.repeat(22);
   const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-greetbin-'));
   // Every call to the printer leaves a line here, so a test can see whether paper moved.
   const printLog = path.join(binDir, 'printed.log');
-  fs.writeFileSync(path.join(binDir, 'powershell'), `#!/bin/sh\necho x >> '${printLog}'\nexit 0\n`, { mode: 0o755 });
+  fakePowerShell(binDir, { log: printLog, line: 'x' });
   const printerCalls = () => { try { return fs.readFileSync(printLog, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
-  process.env.PATH = `${binDir}:${process.env.PATH}`;
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-greet-'));
   const today = new Date();
   const bday = `${today.getMonth() + 1}/${today.getDate()}/2016`;

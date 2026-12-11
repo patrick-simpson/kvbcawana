@@ -19,6 +19,7 @@
 
 'use strict';
 
+const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 let __suiteFinished = false;
 process.on('exit', (code) => {
   if (code === 0 && !__suiteFinished) {
@@ -86,8 +87,7 @@ function settingSuite() {
 async function serverSuite() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-pickup-'));
   const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-pickup-bin-'));
-  fs.writeFileSync(path.join(binDir, 'powershell'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  process.env.PATH = `${binDir}${path.delimiter}${process.env.PATH}`;
+  fakePowerShell(binDir);
   fs.writeFileSync(path.join(dataDir, 'clubbers.csv'), 'ClubberID,FirstName,LastName,Club\n4821,Ava,Stone,Sparks\n77,Mia,Reed,T&T\n900,Tom,Trek,Trek\n');
   fs.writeFileSync(path.join(dataDir, 'config.json'), JSON.stringify({
     printerName: 'Fake',  }, null, 2));

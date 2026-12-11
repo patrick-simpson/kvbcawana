@@ -24,6 +24,7 @@
 // Run: node scripts/test-print-helper.cjs
 'use strict';
 
+const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 let __suiteFinished = false;
 process.on('exit', (code) => {
   if (code === 0 && !__suiteFinished) {
@@ -49,7 +50,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // The stand-in: `handshake` says how it starts (ok, exit, none, garble); each line of
 // `modes` says how it answers the next label (ok, err, die, hang, garble, wrongid).
 function writeStub(binDir, D) {
-  fs.writeFileSync(path.join(binDir, 'powershell'), `#!/bin/sh
+  fakePowerShell(binDir, { sh: `#!/bin/sh
 D='${D}'
 case "$*" in
   *-helper-*)
@@ -79,7 +80,7 @@ case "$*" in
   *) echo "spawn $*" >> "$D/log" ;;
 esac
 exit 0
-`, { mode: 0o755 });
+` });
 }
 
 (async () => {
@@ -94,7 +95,6 @@ exit 0
   const count = (prefix) => logLines().filter((l) => l.startsWith(prefix)).length;
   setHandshake('ok'); setModes(); resetLog();
 
-  process.env.PATH = `${binDir}:${process.env.PATH}`;
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-helper-'));
   fs.writeFileSync(path.join(dataDir, 'config.json'), JSON.stringify({ printerName: 'Fake', backupPrinterName: 'Backup', lateGraceMin: 24 * 60 }));
   fs.writeFileSync(path.join(dataDir, 'clubbers.csv'), 'Clubber ID,First Name,Last Name,Club\n1,Ava,Stone,Sparks\n2,Eli,Stone,Cubbies\n');
@@ -118,7 +118,7 @@ exit 0
     check('the printer named per label (none = the default printer, as before)', /if \(\$req\.printer\) \{ \$pd\.PrinterSettings\.PrinterName = \[string\]\$req\.printer \}/.test(ph.HELPER_PS));
     check('a handshake line once System.Drawing is loaded', ph.HELPER_PS.indexOf('Add-Type -AssemblyName System.Drawing') < ph.HELPER_PS.indexOf(ph.READY_LINE));
     const src = fs.readFileSync(path.join(root, 'print-server', 'print-helper.js'), 'utf8');
-    check('started without a shell, hidden, its handles unref\'d', /spawnFn\('powershell', \['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath\]/.test(src)
+    check('started without a shell, hidden, its handles unref\'d', /powerShellCommand\(\['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath\]\);\s*child = spawnFn\(run\.cmd, run\.args, \{/.test(src)
       && !/shell:\s*true/.test(src) && /windowsHide: true/.test(src) && /child\.unref\(\)/.test(src));
     check('requests are ASCII only (a non-ASCII path is \\u-escaped)', ph.asciiJson({ path: 'C:\\Users\\Zoë\\a.png' }) === '{"path":"C:\\\\Users\\\\Zo\\u00eb\\\\a.png"}', ph.asciiJson({ path: 'C:\\Users\\Zoë\\a.png' }));
     check('on by default only on Windows; AWANA_PRINT_HELPER=1 / 0 forces it', /env === '1' \|\| process\.platform === 'win32'/.test(fs.readFileSync(path.join(root, 'print-server', 'server', 'printing.js'), 'utf8')));
@@ -242,13 +242,12 @@ exit 0
     helper.stop(); await sleep(100); fresh();
     const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-plainbin-'));
     const plainLog = path.join(plain, 'jobs.log');
-    fs.writeFileSync(path.join(plain, 'powershell'), `#!/bin/sh\necho job >> ${plainLog}\nexit 0\n`, { mode: 0o755 });
-    const savedPath = process.env.PATH;
-    process.env.PATH = `${plain}:${savedPath}`;
+    const savedStandIn = process.env.KVBC_POWERSHELL;
+    fakePowerShell(plain, { log: plainLog });
     const t0 = Date.now();
     for (let i = 0; i < 4; i++) await printing.printLabel(png(`p${i}`), 'Fake');
     const ms = Date.now() - t0;
-    process.env.PATH = savedPath;
+    process.env.KVBC_POWERSHELL = savedStandIn;
     const jobs = fs.readFileSync(plainLog, 'utf8').trim().split('\n').length;
     check('every label printed (one start attempt, then the old way)', jobs === 5, `${jobs} runs`);
     check('in well under a second', ms < 1000, `${ms} ms`);
@@ -315,7 +314,8 @@ exit 0
   console.log('\nnever keeps Node alive');
   {
     const script = `
-      process.env.PATH = ${JSON.stringify(`${binDir}:${process.env.PATH}`)};
+      process.env.KVBC_NO_REAL_PRINT = '1';   // never the real PowerShell (owner 2026-12-11)
+      process.env.KVBC_POWERSHELL = ${JSON.stringify(process.env.KVBC_POWERSHELL)};
       Object.assign(process.env, { AWANA_DATA_DIR: ${JSON.stringify(dataDir)}, PRINTER_NAME: 'Fake', AWANA_PRINT_HELPER: '1' });
       const printing = require(${JSON.stringify(path.join(root, 'print-server', 'server', 'printing.js'))});
       require(${JSON.stringify(path.join(root, 'print-server', 'server.js'))});

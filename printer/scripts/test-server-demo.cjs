@@ -28,6 +28,7 @@
 // the event loop drain and the process exit 0 without a summary ever printing.
 // If we reach 'exit' with code 0 and the suite never declared itself finished,
 // force red. (Found the hard way: a ReferenceError mid-suite passed CI.)
+const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 let __suiteFinished = false;
 process.on('exit', (code) => {
   if (code === 0 && !__suiteFinished) {
@@ -118,9 +119,7 @@ async function main() {
   // ── Stub `powershell` so printImage() succeeds and the SUCCESS path runs ────
   // Without this, /print always throws at the print step on a non-Windows host
   // and only the catch-block guards would ever be tested.
-  const stub = path.join(binDir, 'powershell');
-  fs.writeFileSync(stub, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  process.env.PATH = `${binDir}${path.delimiter}${process.env.PATH}`;
+  const stub = fakePowerShell(binDir);
 
   // One roster row so enrichment has something to find, including an allergy —
   // a demo label should still render the real enrichment a volunteer will see.

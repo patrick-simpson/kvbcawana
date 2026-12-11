@@ -7,6 +7,7 @@
 // station's job puller, the Electron tray) for up to about a minute, and
 // /health blocked a few seconds every minute probing the spooler.
 'use strict';
+const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -27,7 +28,7 @@ const PORT = Number(process.env.AWANA_TEST_PORT || require('./free-port.cjs')())
   // the secret store and the station keys), outside server.js and server/, so it is read too.
   const WAIT_SRC = SRC + '\n' + require('fs').readFileSync(require('path').join(__dirname, '..', 'print-server', 'atomic-file.js'), 'utf8');
   check('the only Atomics.wait left is the rename retry (a rare error path)', (WAIT_SRC.match(/Atomics\.wait\(/g) || []).length === 1 && /renameWithRetrySync[\s\S]{0,400}Atomics\.wait/.test(WAIT_SRC));
-  check('every PowerShell goes through runPowerShell, with no shell', /execFile\('powershell', \['-NoProfile', '-ExecutionPolicy', 'Bypass', \.\.\.args\]/.test(SRC) && !/powershell -NoProfile/.test(SRC.replace(/\/\/[^\n]*/g, '')));
+  check('every PowerShell goes through runPowerShell, with no shell', /powerShellCommand\(\['-NoProfile', '-ExecutionPolicy', 'Bypass', \.\.\.args\]\);\s*execFile\(run\.cmd, run\.args, \{/.test(SRC) && !/powershell -NoProfile/.test(SRC.replace(/\/\/[^\n]*/g, '')));
 
   console.log('\nhealth: the printer probes run from a timer, and /health never waits on a stale cache');
   check('a timer keeps the probe cache warm', /function startPrinterCheckTimer\(\)[\s\S]*setInterval\(\(\) => \{ checkPrinterWarnings\(\)\.catch/.test(SRC) && /startPrinterCheckTimer\(\);/.test(SRC.slice(SRC.indexOf('function startClubNightTimers'))));
@@ -37,8 +38,7 @@ const PORT = Number(process.env.AWANA_TEST_PORT || require('./free-port.cjs')())
   // A stub powershell that takes half a second per job and logs each one.
   const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-psbin-'));
   const jobLog = path.join(binDir, 'jobs.log');
-  fs.writeFileSync(path.join(binDir, 'powershell'), `#!/bin/sh\necho "start $(date +%s%N)" >> ${jobLog}\nsleep 0.5\necho "end $(date +%s%N)" >> ${jobLog}\nexit 0\n`, { mode: 0o755 });
-  process.env.PATH = `${binDir}:${process.env.PATH}`;
+  fakePowerShell(binDir, { sh: `#!/bin/sh\necho "start $(date +%s%N)" >> ${jobLog}\nsleep 0.5\necho "end $(date +%s%N)" >> ${jobLog}\nexit 0\n` });
 
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-async-'));
   // lateGraceMin a whole day: nobody here is ever late, whatever the clock says.

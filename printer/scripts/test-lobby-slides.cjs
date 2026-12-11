@@ -18,6 +18,7 @@
 // A crashed suite must FAIL, not pass: server.js's uncaughtException handler
 // (a production never-crash feature) can swallow a test-time crash, letting
 // the event loop drain and the process exit 0 without a summary ever printing.
+require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 let __suiteFinished = false;
 process.on('exit', (code) => {
   if (code === 0 && !__suiteFinished) {

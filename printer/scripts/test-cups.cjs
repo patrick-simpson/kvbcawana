@@ -4,6 +4,7 @@
 // `lpstat` programs on PATH, so the arguments a real print would get are
 // exactly the ones checked here. No printer needed.
 'use strict';
+const { fakeLp } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -66,7 +67,7 @@ async function main() {
   {
     const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'cups-bin-'));
     const log = path.join(bin, 'args.log');
-    fs.writeFileSync(path.join(bin, 'lp'), `#!/bin/sh\nprintf '%s\\n' "$@" > '${log}'\necho "request id is DYMO_LabelWriter_450-7 (1 file(s))"\n`, { mode: 0o755 });
+    fakeLp(bin, `#!/bin/sh\nprintf '%s\\n' "$@" > '${log}'\necho "request id is DYMO_LabelWriter_450-7 (1 file(s))"\n`);
     fs.writeFileSync(path.join(bin, 'lpstat'), `#!/bin/sh\ncat <<'EOF'\n${LPSTAT}\nEOF\n`, { mode: 0o755 });
     const oldPath = process.env.PATH;
     process.env.PATH = `${bin}${path.delimiter}${oldPath}`;
@@ -78,7 +79,7 @@ async function main() {
       const listed = await cups.cupsPrinters();
       check('the printer list comes from lpstat', listed && listed.printers.length === 4 && listed.defaultName === 'DYMO_LabelWriter_450');
 
-      fs.writeFileSync(path.join(bin, 'lp'), '#!/bin/sh\necho "lp: The printer or class does not exist." >&2\nexit 1\n', { mode: 0o755 });
+      fakeLp(bin, '#!/bin/sh\necho "lp: The printer or class does not exist." >&2\nexit 1\n');
       let err = null;
       try { await cups.cupsPrint('/tmp/label.png', 'Nope', {}); } catch (e) { err = e; }
       check('a refusal rejects with CUPS\'s own words', err && /does not exist/.test(err.message), err && err.message);

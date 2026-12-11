@@ -14,6 +14,7 @@
 // the event loop drain and the process exit 0 without a summary ever printing.
 // If we reach 'exit' with code 0 and the suite never declared itself finished,
 // force red. (Found the hard way: a ReferenceError mid-suite passed CI.)
+const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 let __suiteFinished = false;
 process.on('exit', (code) => {
   if (code === 0 && !__suiteFinished) {
@@ -85,9 +86,7 @@ async function main() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-templates-'));
   const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-templates-bin-'));
 
-  const stub = path.join(binDir, 'powershell');
-  fs.writeFileSync(stub, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  process.env.PATH = `${binDir}${path.delimiter}${process.env.PATH}`;
+  const stub = fakePowerShell(binDir);
 
   fs.writeFileSync(path.join(dataDir, 'clubbers.csv'),
     'FirstName,LastName,Birthdate,Allergies,HandbookGroup,MedRelease\n'

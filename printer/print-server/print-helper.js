@@ -36,6 +36,7 @@
 // another label's. The child's handles are unref'd: the helper never keeps Node alive.
 
 const { spawn } = require('child_process');
+const { powerShellCommand } = require('./real-print-guard');
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
@@ -179,7 +180,10 @@ function createPrintHelper(o = {}) {
     const unlink = () => fs.unlink(scriptPath, () => {});
     let child;
     try {
-      child = spawnFn('powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath], {
+      // The real-print guard (real-print-guard.js): under KVBC_NO_REAL_PRINT=1 this
+      // throws unless KVBC_POWERSHELL names a stand-in, so nothing is spawned.
+      const run = powerShellCommand(['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath]);
+      child = spawnFn(run.cmd, run.args, {
         windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],   // no shell: nothing in a path is ever interpreted
       });
     } catch (e) { unlink(); rest(`could not start (${e.message})`); return null; }

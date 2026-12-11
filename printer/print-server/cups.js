@@ -9,6 +9,7 @@
 // so a printer name can never become a command.
 
 const { execFile } = require('child_process');
+const { lpCommand } = require('./real-print-guard');
 
 // The DYMO LabelWriter 450's 4 x 2-5/16 in shipping label (30256) as the DYMO
 // CUPS driver names it. config.cupsMedia overrides it for another roll; check
@@ -97,7 +98,10 @@ function parseLpstat(text) {
 /** @returns {Promise<string>} */
 function run(cmd, args, timeout) {
   return new Promise((resolve, reject) => {
-    execFile(cmd, args, { timeout, windowsHide: true }, (err, stdout, stderr) => {
+    // `lp` prints: under KVBC_NO_REAL_PRINT=1 (tests) only a KVBC_LP stand-in runs
+    // (real-print-guard.js). `lpstat` only reads.
+    const c = cmd === 'lp' ? lpCommand(args) : { cmd, args };
+    execFile(c.cmd, c.args, { timeout, windowsHide: true }, (err, stdout, stderr) => {
       if (err) {
         const msg = String(stderr || err.message || err).trim().split('\n')[0];
         reject(new Error(`${cmd}: ${msg}`));

@@ -21,6 +21,7 @@
 
 'use strict';
 
+const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 let __suiteFinished = false;
 process.on('exit', (code) => {
   if (code === 0 && !__suiteFinished) {
@@ -50,7 +51,7 @@ async function main() {
   // A fake Windows: a print script naming the printer "Broken" fails (twice,
   // so printImage's retry fails too); any other print script is one job on
   // the printer it names, logged. Every other PowerShell call succeeds.
-  fs.writeFileSync(path.join(binDir, 'powershell'), `#!/bin/sh
+  fakePowerShell(binDir, { sh: `#!/bin/sh
 if [ -f "${binDir}/slow" ]; then sleep 1; fi
 f=""
 for a in "$@"; do case "$a" in *.ps1) f="$a";; esac; done
@@ -61,8 +62,7 @@ if [ -n "$f" ] && grep -q 'PrintDocument' "$f" 2>/dev/null; then
   echo "job \${AWANA_LABEL_PRINTER:-default}" >> ${spoolLog}
 fi
 exit 0
-`, { mode: 0o755 });
-  process.env.PATH = `${binDir}${path.delimiter}${process.env.PATH}`;
+` });
   const jobs = () => { try { return fs.readFileSync(spoolLog, 'utf8').split('\n').filter(Boolean); } catch { return []; } };
 
   const cfgPath = path.join(dataDir, 'config.json');

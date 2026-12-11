@@ -28,6 +28,7 @@
 // the event loop drain and the process exit 0 without a summary ever printing.
 // If we reach 'exit' with code 0 and the suite never declared itself finished,
 // force red. (Found the hard way: a ReferenceError mid-suite passed CI.)
+const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 let __suiteFinished = false;
 process.on('exit', (code) => {
   if (code === 0 && !__suiteFinished) {
@@ -102,8 +103,7 @@ async function main() {
   // printImage() shells out to `powershell`, absent on a Linux runner. Without
   // this stub every /print throws at the print step, the checkin publish never
   // runs, and this whole file would pass while testing nothing.
-  fs.writeFileSync(path.join(binDir, 'powershell'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  process.env.PATH = `${binDir}${path.delimiter}${process.env.PATH}`;
+  fakePowerShell(binDir);
 
   // Distinct children per phase: the server suppresses a repeat print of the
   // same child inside DUPLICATE_WINDOW_MS, so reusing one name makes later

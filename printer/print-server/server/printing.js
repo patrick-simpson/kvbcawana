@@ -5,6 +5,7 @@
 
 const lazy = require('./lazy');
 const { execFile } = require('child_process');
+const { powerShellCommand } = require('../real-print-guard');
 const cups = require('../cups');
 const { createPrintHelper } = require('../print-helper');
 const { createPrintTurns } = require('../print-turn');
@@ -49,9 +50,13 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // and Settings froze. The arguments go straight to the process (no shell), so
 // nothing in a printer name or a path is ever interpreted.
 // @returns {Promise<string>} stdout; rejects with the error carrying .stdout
+// THE REAL-PRINT GUARD (owner 2026-12-11, real-print-guard.js): under
+// KVBC_NO_REAL_PRINT=1 (every test) the REAL PowerShell is refused before anything is
+// spawned (this rejects); only the suites' stand-in (KVBC_POWERSHELL) runs.
 function runPowerShell(args, { timeout = 15000, env } = {}) {
   return new Promise((resolve, reject) => {
-    execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', ...args], {
+    const run = powerShellCommand(['-NoProfile', '-ExecutionPolicy', 'Bypass', ...args]);
+    execFile(run.cmd, run.args, {
       timeout, windowsHide: true, encoding: 'utf8', env, maxBuffer: 4 * 1024 * 1024,
     }, (err, stdout, stderr) => {
       if (err) {

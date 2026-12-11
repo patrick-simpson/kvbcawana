@@ -5,6 +5,7 @@
 // on its own after three tries that did not help. PowerShell is a stand-in that answers
 // like Windows would.
 
+require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const assert = require('assert');
 const path = require('path');
 const fs = require('fs');

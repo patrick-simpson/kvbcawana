@@ -6,6 +6,7 @@
 // station's job puller relies on. A stub powershell counts the jobs that
 // reach the printer.
 'use strict';
+const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -21,8 +22,7 @@ const PORT = Number(process.env.AWANA_TEST_PORT || require('./free-port.cjs')())
 (async () => {
   const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-cloudbin-'));
   const jobLog = path.join(binDir, 'jobs.log');
-  fs.writeFileSync(path.join(binDir, 'powershell'), `#!/bin/sh\necho job >> ${jobLog}\nexit 0\n`, { mode: 0o755 });
-  process.env.PATH = `${binDir}:${process.env.PATH}`;
+  fakePowerShell(binDir, { log: jobLog });
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-cloud-'));
   // lateGraceMin a whole day: no drop-off tags, whatever the clock says.
   fs.writeFileSync(path.join(dataDir, 'config.json'), JSON.stringify({ printerName: 'Fake', lateGraceMin: 24 * 60 }));
