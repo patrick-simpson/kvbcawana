@@ -99,6 +99,7 @@ import { HealthCall } from './healthcall.js';
 import { KeyHealth } from './keys.js';
 import { mountHandbook } from './handbook.js';
 import { TvPairing, mountTv } from './tv.js';
+import { GrandPrix, mountGrandPrix } from './grandprix.js';
 import { mountPeek } from './peek.js';
 import { netOf } from './netof.js';
 
@@ -457,6 +458,10 @@ export class SyncCore {
     // Send to a TV (tv.js, routes.md 10.29): a TV paired with a code a signed-in phone types. Memory only.
     this.tv = new TvPairing({ now: this.now });
     mountTv(this.registry, this);   // /v1/tv/pair, /v1/tv/approve, /v1/tv/collect
+    // The Grand Prix sign-up (grandprix.js, routes.md 10.30): sealed in the parent's browser; the
+    // confirmation email goes through the club email's Microsoft app.
+    this.grandPrix = new GrandPrix({ storage: this.storage, now: this.now, mail: () => this.clubMail, log: (line) => console.warn(line) });
+    mountGrandPrix(this.registry, this);   // /v1/grandprix, /v1/grandprix/signups/*, /v1/grandprix/admin|season|key|clear
   }
 
   /**
@@ -1403,6 +1408,8 @@ export class SyncCore {
     await this.watcher.arm();
     // Who brought a friend is kept a few nights, then deleted (friends.js).
     await this.friends.purge();
+    // The Grand Prix sign-ups are deleted GP_PURGE_DAYS after race day (grandprix.js).
+    await this.grandPrix.purge().catch((err) => console.error('[grandprix] purge failed', err));
     // Test days (desk.js): the check-ins made on a day with no club are undone overnight.
     await this.desk.sweepTestDay();
     // "Not here the last two club nights": a club night with no rows is read from TwoTimTwo once.

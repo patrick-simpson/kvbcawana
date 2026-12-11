@@ -1,0 +1,415 @@
+// @ts-check
+// The Grand Prix sign-up (owner 2026-12-11; docs/GRAND-PRIX-SIGNUP.md, routes.md 10.30).
+// A public page (awana.kvbchurch.org/grandprix/) where ANY family signs up racers; leaders
+// read the list in /settings.
+//
+// WHAT THIS WORKER SEES. Every sign-up arrives as two copies sealed IN THE PARENT'S BROWSER:
+// the leaders' copy (to the Grand Prix public key, whose private half is sealed to the
+// history key) and the parent's copy (to a key that lives only in the private link's
+// #fragment). In plain it sees only: each racer's league (never a name or an age), the
+// build-day tick, how many adults are interested in the Adult League, and the times. It
+// assigns the car numbers (sequential per season, never reused). The parent's email address
+// and the private link (to put in the confirmation email) arrive in the create and edit
+// requests, are used once in memory and are NEVER stored, logged or answered. The token is
+// kept as SHA-256 only.
+//
+// Storage:
+//   gp:key            {pub, kid, sealed, at, by}  the Grand Prix key (private half sealed to history:pub)
+//   gp:season         {rev, season, open, at, by}  the dates, leagues, deadline; open = the leaders' switch
+//   gp:list:<season>  {next, list: [{id, tokenHash, cars: [{n, league}], build, adults, at, changedAt, mails, cancelled?}]}
+//   gp:s:<id>         {leaders, parent}  the two sealed copies (ciphertext only); deleted on cancel and purge
+//
+// Limits are named below (and in shared/grandPrix.js); per-network counts are memory only,
+// like Send to a TV's (a restart forgets them).
+
+import { Doc } from './doc.js';
+import { deviceName } from './device.js';
+import { fail, json } from './http.js';
+import { netOf } from './netof.js';
+import { safeEqual } from './crypto.js';
+import { kidOf } from '../../shared/cloud-crypto.js';
+import {
+  GP_ADULTS_MAX, GP_RACERS_MAX, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, cleanEmail, closesAt, gpMail, icsFor,
+  isLeadersWire, isParentWire, isSecret, isSignupId, purgeAt, raceAt, sanitizeSeason, signupState,
+} from '../../shared/grandPrix.js';
+
+/** The most a sign-up request may send (bytes): two sealed copies of ~5.5 KB and a few fields. */
+export const GP_BODY_MAX = 24 * 1024;
+/** New sign-ups from one network in an hour, and in a day (a church Wi-Fi fits). */
+export const GP_CREATES_PER_NET_HOUR = 6;
+export const GP_CREATES_PER_NET_DAY = 20;
+/** New sign-ups from everywhere in an hour. */
+export const GP_CREATES_PER_HOUR = 120;
+/** Wrong tokens from one network within GP_WRONG_WINDOW_MS that lock that network out of the link routes. */
+export const GP_WRONG_TOKEN_MAX = 20;
+export const GP_WRONG_WINDOW_MS = 10 * 60 * 1000;
+/** Changes to one sign-up in an hour. */
+export const GP_EDITS_PER_SIGNUP_HOUR = 30;
+/** Confirmation emails one sign-up may cause (the first and three updates). */
+export const GP_MAILS_PER_SIGNUP = 4;
+/** The sealed Grand Prix key's ciphertext: sealDocument pads to 64 KiB. */
+const KEY_CT_MAX = 90000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const LEAGUES = ['junior', 'senior'];
+const B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/** @param {string} s */
+async function sha256Hex(s) {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  return [...d].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Count one event in a sliding list of times; true while under `max` (and counted). @param {number[]} times @param {number} now @param {number} windowMs @param {number} max */
+function take(times, now, windowMs, max) {
+  while (times.length && now - times[0] >= windowMs) times.shift();
+  if (times.length >= max) return false;
+  times.push(now);
+  return true;
+}
+
+export class GrandPrix {
+  /**
+   * @param {{ storage: any, now: () => number, mail: () => any, log?: (line: string) => void }} deps
+   *   mail: the club email (clubmail.js): configured(), from(), graph()
+   */
+  constructor({ storage, now, mail, log }) {
+    this.storage = storage;
+    this.now = now;
+    this.mail = mail;
+    this.log = log || (() => {});
+    this.seasonDoc = new Doc(storage, 'gp:season', () => ({ rev: 0, season: sanitizeSeason(GP_SEASON_DEFAULT), open: true, at: null, by: null }));
+    /** @type {Map<string, Doc>} */
+    this.lists = new Map();
+    /** @type {Map<string, { hour: number[], day: number[] }>} */
+    this.creates = new Map();
+    /** @type {number[]} */
+    this.allCreates = [];
+    /** @type {Map<string, number[]>} */
+    this.wrong = new Map();
+    /** @type {Map<string, number[]>} */
+    this.edits = new Map();
+  }
+
+  async season() {
+    await this.seasonDoc.load();
+    const d = this.seasonDoc.data;
+    return { season: sanitizeSeason(d.season), open: d.open !== false, rev: d.rev, at: d.at, by: d.by };
+  }
+
+  /** @param {string} season */
+  async list(season) {
+    let doc = this.lists.get(season);
+    if (!doc) { doc = new Doc(this.storage, `gp:list:${season}`, () => ({ next: 1, list: [] })); this.lists.set(season, doc); }
+    await doc.load();
+    return doc;
+  }
+
+  async key() { return (await this.storage.get('gp:key')) || null; }
+
+  /** @param {any[]} list */
+  static counts(list) {
+    const live = list.filter((e) => !e.cancelled);
+    const c = { signups: live.length, racers: 0, junior: 0, senior: 0, build: 0, adults: 0, adultFamilies: 0, cancelled: list.length - live.length };
+    for (const e of live) {
+      c.racers += e.cars.length;
+      for (const car of e.cars) if (car.league === 'junior') c.junior += 1; else if (car.league === 'senior') c.senior += 1;
+      if (e.build) c.build += 1;
+      if (e.adults > 0) { c.adults += e.adults; c.adultFamilies += 1; }
+    }
+    return c;
+  }
+
+  /** The public page's facts. */
+  async publicView() {
+    const { season, open } = await this.season();
+    const key = await this.key();
+    const doc = await this.list(season.season);
+    const racers = GrandPrix.counts(doc.data.list).racers;
+    const st = signupState(season, { now: this.now(), open, keyed: Boolean(key), racers });
+    return {
+      season, open: st.open, why: st.why,
+      closesAt: new Date(closesAt(season)).toISOString(), raceAt: new Date(raceAt(season)).toISOString(),
+      pub: key ? key.pub : null, kid: key ? key.kid : null,
+      mail: Boolean(this.mail()?.configured()),
+    };
+  }
+
+  // ── the parent's routes ───────────────────────────────────────────────────
+
+  /** Count a wrong token from this network. @param {string} net */
+  wrongToken(net) {
+    const t = this.now();
+    const list = this.wrong.get(net) || [];
+    take(list, t, GP_WRONG_WINDOW_MS, Infinity);
+    this.wrong.set(net, list);
+  }
+  /** @param {string} net */
+  locked(net) {
+    const list = this.wrong.get(net) || [];
+    const t = this.now();
+    while (list.length && t - list[0] >= GP_WRONG_WINDOW_MS) list.shift();
+    return list.length >= GP_WRONG_TOKEN_MAX;
+  }
+
+  /**
+   * The sign-up a token opens (its entry and season), or a refusal. Wrong id and wrong token
+   * answer alike (404), and both count against the network.
+   * @param {string} id @param {string|null} token @param {string} ip
+   */
+  async byToken(id, token, ip) {
+    const net = netOf(ip);
+    if (this.locked(net)) return { refusal: fail('Too many tries. Wait ten minutes, then open your link again.', 429, { reason: 'locked' }) };
+    const { season, open } = await this.season();
+    const doc = await this.list(season.season);
+    const entry = isSignupId(id) ? doc.data.list.find((/** @type {any} */ e) => e.id === id && !e.cancelled) : null;
+    const ok = entry && isSecret(token) && safeEqual(await sha256Hex(String(token)), entry.tokenHash);
+    if (!ok) { this.wrongToken(net); return { refusal: fail('That link does not open a sign-up. It may have been cancelled.', 404, { reason: 'not-found' }) }; }
+    return { entry, doc, season, open };
+  }
+
+  /** @param {any} b @param {any} key */
+  static shape(b, key) {
+    if (!b || typeof b !== 'object') return 'bad';
+    if (!Array.isArray(b.racers) || !b.racers.length || b.racers.length > GP_RACERS_PER_SIGNUP) return 'racers';
+    if (!b.racers.every((/** @type {any} */ r) => r && LEAGUES.includes(r.league))) return 'racers';
+    if (typeof b.build !== 'boolean') return 'bad';
+    if (!(Number.isInteger(b.adults) && b.adults >= 0 && b.adults <= GP_ADULTS_MAX)) return 'bad';
+    if (!isLeadersWire(b.leaders) || b.leaders.kid !== key.kid || !isParentWire(b.parent)) return 'unsealed';
+    if (b.mail !== undefined && b.mail !== null && (typeof b.mail !== 'object' || !cleanEmail(b.mail.email) || !isSecret(b.mail.key))) return 'bad';
+    return '';
+  }
+
+  /**
+   * Send the confirmation (best effort). The address and link live only in this call.
+   * @param {any} season @param {any} entry @param {{ email: string, key: string } | null | undefined} mail @param {string} token @param {boolean} changed
+   * @returns {Promise<'sent' | 'off' | 'failed' | 'none' | 'limit'>}
+   */
+  async sendMail(season, entry, mail, token, changed) {
+    if (!mail) return 'none';
+    const cm = this.mail();
+    if (!cm || !cm.configured()) return 'off';
+    if ((entry.mails || 0) >= GP_MAILS_PER_SIGNUP) return 'limit';
+    entry.mails = (entry.mails || 0) + 1;
+    const link = `https://awana.kvbchurch.org/grandprix/#edit=${entry.id}.${token}.${mail.key}`;
+    const m = gpMail({ season, cars: entry.cars, build: entry.build, adults: entry.adults, link, changed });
+    const ics = icsFor(season, { build: entry.build, cars: entry.cars.map((/** @type {any} */ c) => c.n), now: this.now() });
+    const r = await cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
+      saveToSentItems: false,   // the private link is not left in the shared mailbox
+      message: {
+        subject: m.subject,
+        body: { contentType: 'html', content: m.html },
+        toRecipients: [{ emailAddress: { address: cleanEmail(mail.email) } }],
+        attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: `grand-prix-${season.season}.ics`, contentType: 'text/calendar', contentBytes: btoa(ics) }],
+      },
+    });
+    if (!r.ok) this.log(`[grandprix] the confirmation email was not sent (${r.status})`);
+    return r.ok ? 'sent' : 'failed';
+  }
+
+  /** POST /v1/grandprix/signups. @param {any} b @param {string} ip */
+  async create(b, ip) {
+    if (b && typeof b.website === 'string' && b.website.trim()) return fail('That sign-up was refused.', 400, { reason: 'refused' });
+    const key = await this.key();
+    const { season, open } = await this.season();
+    const doc = await this.list(season.season);
+    const t = this.now();
+    const st = signupState(season, { now: t, open, keyed: Boolean(key), racers: GrandPrix.counts(doc.data.list).racers });
+    if (!st.open) return fail(st.why === 'full' ? 'Every spot is taken.' : 'Sign-ups are closed.', 409, { reason: st.why });
+    if (!isSignupId(b?.id) || !isSecret(b?.token)) return fail('Send the sign-up again.', 400, { reason: 'bad' });
+    const bad = GrandPrix.shape(b, key);
+    if (bad) return fail('Send the sign-up again.', 400, { reason: bad });
+    // Every check and the numbers taken in ONE synchronous step (the Durable Object runs one at a time).
+    const net = netOf(ip);
+    const mine = this.creates.get(net) || { hour: [], day: [] };
+    this.creates.set(net, mine);
+    while (mine.hour.length && t - mine.hour[0] >= HOUR_MS) mine.hour.shift();
+    while (mine.day.length && t - mine.day[0] >= DAY_MS) mine.day.shift();
+    while (this.allCreates.length && t - this.allCreates[0] >= HOUR_MS) this.allCreates.shift();
+    if (mine.hour.length >= GP_CREATES_PER_NET_HOUR || mine.day.length >= GP_CREATES_PER_NET_DAY || this.allCreates.length >= GP_CREATES_PER_HOUR) {
+      return fail('Too many sign-ups from here just now. Try again in an hour.', 429, { reason: 'busy' });
+    }
+    const racersNow = GrandPrix.counts(doc.data.list).racers;
+    if (racersNow + b.racers.length > GP_RACERS_MAX) {
+      return fail(`Only ${Math.max(0, GP_RACERS_MAX - racersNow)} spots are left.`, 409, { reason: 'full', left: Math.max(0, GP_RACERS_MAX - racersNow) });
+    }
+    if (doc.data.list.some((/** @type {any} */ e) => e.id === b.id)) return fail('Send the sign-up again.', 409, { reason: 'taken' });
+    mine.hour.push(t); mine.day.push(t); this.allCreates.push(t);
+    const cars = b.racers.map((/** @type {any} */ r) => ({ n: doc.data.next++, league: r.league }));
+    const at = new Date(t).toISOString();
+    const entry = { id: b.id, tokenHash: '', cars, build: b.build, adults: b.adults, at, changedAt: at, mails: 0 };
+    doc.data.list.push(entry);
+    entry.tokenHash = await sha256Hex(b.token);
+    await this.storage.put(`gp:s:${b.id}`, { leaders: b.leaders, parent: b.parent });
+    await doc.save();
+    const mailed = await this.sendMail(season, entry, b.mail, b.token, false);
+    await doc.save();
+    return json({ id: b.id, cars, mailed });
+  }
+
+  /** GET /v1/grandprix/signups/:id. @param {string} id @param {string|null} token @param {string} ip */
+  async read(id, token, ip) {
+    const r = await this.byToken(id, token, ip);
+    if (r.refusal) return r.refusal;
+    const sealed = await this.storage.get(`gp:s:${id}`);
+    const st = signupState(r.season, { now: this.now(), open: r.open });
+    return json({ id, cars: r.entry.cars, build: r.entry.build, adults: r.entry.adults || 0, at: r.entry.at, changedAt: r.entry.changedAt, parent: sealed?.parent || null, open: st.open, why: st.why, season: r.season });
+  }
+
+  /** PUT /v1/grandprix/signups/:id. @param {string} id @param {string|null} token @param {any} b @param {string} ip */
+  async change(id, token, b, ip) {
+    const r = await this.byToken(id, token, ip);
+    if (r.refusal) return r.refusal;
+    const key = await this.key();
+    if (!key) return fail('Sign-ups are not set up.', 409, { reason: 'not-set-up' });
+    const bad = GrandPrix.shape(b, key);
+    if (bad) return fail('Send the change again.', 400, { reason: bad });
+    const t = this.now();
+    const times = this.edits.get(id) || [];
+    this.edits.set(id, times);
+    if (!take(times, t, HOUR_MS, GP_EDITS_PER_SIGNUP_HOUR)) return fail('Too many changes. Try again in an hour.', 429, { reason: 'busy' });
+    const { entry, doc, season } = r;
+    const had = new Map(entry.cars.map((/** @type {any} */ c) => [c.n, c]));
+    const kept = new Set();
+    for (const x of b.racers) {
+      if (x.car === null || x.car === undefined) continue;
+      if (!had.has(x.car) || kept.has(x.car)) return fail('Send the change again.', 400, { reason: 'racers' });
+      kept.add(x.car);
+    }
+    const added = b.racers.filter((/** @type {any} */ x) => x.car === null || x.car === undefined).length;
+    if (added) {
+      const st = signupState(season, { now: t, open: r.open });
+      if (!st.open) return fail('Sign-ups are closed, so no racer can be added. You can still change names or cancel.', 409, { reason: st.why });
+      const racersNow = GrandPrix.counts(doc.data.list).racers;
+      if (racersNow - entry.cars.length + b.racers.length > GP_RACERS_MAX) return fail('Every spot is taken.', 409, { reason: 'full' });
+    }
+    entry.cars = b.racers.map((/** @type {any} */ x) => (x.car === null || x.car === undefined ? { n: doc.data.next++, league: x.league } : { n: x.car, league: x.league }));
+    entry.build = b.build;
+    entry.adults = b.adults;
+    entry.changedAt = new Date(t).toISOString();
+    await this.storage.put(`gp:s:${id}`, { leaders: b.leaders, parent: b.parent });
+    await doc.save();
+    const mailed = await this.sendMail(season, entry, b.mail, String(token), true);
+    await doc.save();
+    return json({ id, cars: entry.cars, mailed });
+  }
+
+  /** DELETE /v1/grandprix/signups/:id: both copies deleted, the numbers retired. @param {string} id @param {string|null} token @param {string} ip */
+  async cancel(id, token, ip) {
+    const r = await this.byToken(id, token, ip);
+    if (r.refusal) return r.refusal;
+    const { entry, doc } = r;
+    const i = doc.data.list.indexOf(entry);
+    doc.data.list[i] = { id: entry.id, cars: entry.cars.map((/** @type {any} */ c) => ({ n: c.n, league: c.league })), cancelled: true, at: entry.at, changedAt: new Date(this.now()).toISOString() };
+    await this.storage.delete(`gp:s:${id}`);
+    await doc.save();
+    return json({ ok: true });
+  }
+
+  // ── the leaders' routes ───────────────────────────────────────────────────
+
+  /** GET /v1/grandprix/admin: counts, the key, the sealed leaders' copies. */
+  async admin() {
+    const { season, open, rev, at, by } = await this.season();
+    const key = await this.key();
+    const doc = await this.list(season.season);
+    const live = doc.data.list.filter((/** @type {any} */ e) => !e.cancelled);
+    const signups = [];
+    for (const e of live) {
+      const s = await this.storage.get(`gp:s:${e.id}`);
+      signups.push({ id: e.id, cars: e.cars, build: e.build, adults: e.adults || 0, at: e.at, changedAt: e.changedAt, leaders: s?.leaders || null });
+    }
+    const st = signupState(season, { now: this.now(), open, keyed: Boolean(key), racers: GrandPrix.counts(doc.data.list).racers });
+    return {
+      season, open, rev, changedAt: at, changedBy: by, state: st,
+      key: key ? { pub: key.pub, kid: key.kid, sealed: key.sealed, at: key.at } : null,
+      mail: { ready: Boolean(this.mail()?.configured()), from: this.mail()?.from() || '' },
+      counts: GrandPrix.counts(doc.data.list), next: doc.data.next,
+      purgeAt: new Date(purgeAt(season)).toISOString(), signups,
+    };
+  }
+
+  /** PUT /v1/grandprix/season {season?, open?}. @param {any} b @param {string|null} name */
+  async saveSeason(b, name) {
+    await this.seasonDoc.load();
+    const d = this.seasonDoc.data;
+    if (b.season !== undefined) d.season = sanitizeSeason(b.season, sanitizeSeason(d.season));
+    if (typeof b.open === 'boolean') d.open = b.open;
+    d.rev = (d.rev || 0) + 1;
+    d.at = new Date(this.now()).toISOString();
+    d.by = name ? { name: String(name).slice(0, 60) } : null;
+    await this.seasonDoc.save();
+    return this.admin();
+  }
+
+  /** PUT /v1/grandprix/key {pub, kid, sealed}: the first writer wins. @param {any} b @param {string|null} name */
+  async saveKey(b, name) {
+    const pubOk = typeof b?.pub === 'string' && b.pub.length === 88 && B64_RE.test(b.pub);
+    const s = b?.sealed;
+    const sealedOk = s && s.kind === 'grandprix-key' && typeof s.id === 'string' && /^[A-Za-z0-9_-]{22}$/.test(s.id)
+      && typeof s.night === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.night) && s.v === 1 && typeof s.kid === 'string'
+      && typeof s.epk === 'string' && s.epk.length === 88 && typeof s.iv === 'string' && s.iv.length === 16
+      && typeof s.ct === 'string' && s.ct.length <= KEY_CT_MAX && B64_RE.test(s.ct);
+    if (!pubOk || !sealedOk) return fail('Send the key again.', 400, { reason: 'bad-key' });
+    let kid;
+    try { kid = await kidOf(b.pub); } catch { return fail('Send the key again.', 400, { reason: 'bad-key' }); }
+    if (kid !== b.kid) return fail('Send the key again.', 400, { reason: 'bad-key' });
+    const history = await this.storage.get('history:pub');
+    if (history && history.kid && s.kid !== history.kid) return fail('The key must be sealed to the church history key.', 400, { reason: 'bad-key' });
+    const have = await this.key();
+    if (have) return json({ pub: have.pub, kid: have.kid }, have.pub === b.pub ? 200 : 409);
+    await this.storage.put('gp:key', { pub: b.pub, kid, sealed: s, at: new Date(this.now()).toISOString(), by: name ? { name: String(name).slice(0, 60) } : null });
+    return json({ pub: b.pub, kid }, 201);
+  }
+
+  /**
+   * Delete this season's sign-ups (both sealed copies of every one). The bookkeeping keeps only
+   * the next car number, so a number is never handed out twice. "Clear this season" and the
+   * cron GP_PURGE_DAYS after race day.
+   */
+  async clear() {
+    const { season } = await this.season();
+    const doc = await this.list(season.season);
+    for (const e of doc.data.list) await this.storage.delete(`gp:s:${e.id}`);
+    const n = doc.data.list.length;
+    doc.data.list = [];
+    doc.data.cleared = new Date(this.now()).toISOString();
+    await doc.save();
+    return n;
+  }
+
+  /** The cron: past the purge day, the season's sign-ups are deleted (once). */
+  async purge() {
+    const { season } = await this.season();
+    if (this.now() < purgeAt(season)) return 0;
+    const doc = await this.list(season.season);
+    if (!doc.data.list.length) return 0;
+    const n = await this.clear();
+    this.log(`[grandprix] ${n} sign-ups of ${season.season} deleted (${season.race.date} + purge days)`);
+    return n;
+  }
+}
+
+/** @param {import('./registry.js').Registry} registry @param {any} core the SyncCore */
+export function mountGrandPrix(registry, core) {
+  const gp = () => core.grandPrix;
+  const tokenOf = (/** @type {Request} */ request) => request.headers.get('X-GP-Token');
+  registry.add('GET', '/v1/grandprix', 'public', async () => json(await gp().publicView()));
+  registry.add('POST', '/v1/grandprix/signups', 'public', async ({ body, ip }) => gp().create(await body(GP_BODY_MAX), ip));
+  registry.add('GET', '/v1/grandprix/signups/:id', 'public', async ({ params, request, ip }) => gp().read(params.id, tokenOf(request), ip));
+  registry.add('PUT', '/v1/grandprix/signups/:id', 'public', async ({ params, request, body, ip }) => gp().change(params.id, tokenOf(request), await body(GP_BODY_MAX), ip));
+  registry.add('DELETE', '/v1/grandprix/signups/:id', 'public', async ({ params, request, ip }) => gp().cancel(params.id, tokenOf(request), ip));
+  registry.add('GET', '/v1/grandprix/admin', 'session', async () => json(await gp().admin()));
+  registry.add('PUT', '/v1/grandprix/season', 'session', async ({ body, request }) => {
+    const b = await body();
+    if (b.season === undefined && typeof b.open !== 'boolean') return fail('Send the season or open.', 400, { reason: 'bad-season' });
+    return json(await gp().saveSeason(b, deviceName(request.headers.get('X-Device-Name'))));
+  });
+  registry.add('PUT', '/v1/grandprix/key', 'session', async ({ body, request }) => gp().saveKey(await body(), deviceName(request.headers.get('X-Device-Name'))));
+  registry.add('POST', '/v1/grandprix/clear', 'session', async ({ body }) => {
+    const b = await body();
+    const { season } = await gp().season();
+    if (b.season !== season.season) return fail(`Type ${season.season} to clear this season.`, 400, { reason: 'confirm' });
+    return json({ cleared: await gp().clear() });
+  });
+}

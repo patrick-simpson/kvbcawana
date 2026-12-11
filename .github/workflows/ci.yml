@@ -120,7 +120,8 @@ jobs:
               if [[ "$f" != */* && "$f" == *.md ]]; then continue; fi
               case "$f" in
                 journey/public/src/schedule.js|journey/public/src/sync.js|journey/src/schedule/19-picker-final-step.js|journey/src/schedule/29-transition-gap.js) lobby=true ;;  # screenSpecs.test.js reads both, embed.test.js sync.js and the gap welcomes' hand-up, shared/journeyRemote.test.js the picker's choices
-                classroom/public/src/app.js) lobby=true ;;  # embed.test.js reads the classroom's side of the check-in hand-up
+                classroom/public/src/app.js) lobby=true ;;
+                site/grandprix/*|worker/src/grandprix.js) lobby=true ;;  # e2e/grandprix.spec.js serves the page against the Worker's own GrandPrix class  # embed.test.js reads the classroom's side of the check-in hand-up
                 site/checkin/*|printer/print-server/public/phone.html|printer/print-server/sync-protocol.js) lobby=true ;;
                 printer/contract-vectors.json|printer/envelope-vectors.json) lobby=true ;;  # the lobby's sanitizer and envelope tests read the one copy in place  # e2e/checkin.spec.js serves the check-in page (site/checkin/checkin-page.mjs builds it from phone.html)
                 worker/src/scoreboard.js|journey/src/schedule/30-ceremony-mirror.js|journey/src/schedule/31-backwards.js|classroom/public/src/backwards.js|site/presentation/app.js|site/cast/church/*) lobby=true ;;  # read in place by lobby tests: e2e/bracket.events + scoreboard.events (the Worker's scoreboard), embed.test.js (the mirror and Backwards Night hand-ups), forgetPresentationKey.test.js, ChurchEventsPromo.jsx and church-events.css (the church kit's logos and fonts)
@@ -594,7 +595,7 @@ jobs:
           if [ -z "$BASE" ]; then
             echo "No base commit to compare against; deploying the Worker."
             echo "changed=true" >> "$GITHUB_OUTPUT"
-          elif git diff --quiet "$BASE" HEAD -- worker lobby/src/lib shared/text.js shared/sync-protocol.js shared/cloud-crypto.js shared/tonight.js shared/pickup.js shared/clubs.js shared/churchSettings.js shared/clubNight.js shared/schedule.json shared/journeyRemote.js shared/sendToTv.js shared/classroomRemote.js shared/scoreboard.js shared/backwards.js shared/castSlides.js shared/churchEvents.js shared/photoRelease.js site/cast/bible/reference.js site/cast/bible/kjv/index.json site/tools/email/mailhtml.js .github/workflows/ci.yml; then
+          elif git diff --quiet "$BASE" HEAD -- worker lobby/src/lib shared/text.js shared/sync-protocol.js shared/cloud-crypto.js shared/tonight.js shared/pickup.js shared/clubs.js shared/churchSettings.js shared/clubNight.js shared/schedule.json shared/journeyRemote.js shared/sendToTv.js shared/classroomRemote.js shared/scoreboard.js shared/backwards.js shared/castSlides.js shared/churchEvents.js shared/photoRelease.js shared/grandPrix.js site/cast/bible/reference.js site/cast/bible/kjv/index.json site/tools/email/mailhtml.js .github/workflows/ci.yml; then
             echo "Nothing the Worker is built from changed since $BASE; its deploy is skipped."
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else

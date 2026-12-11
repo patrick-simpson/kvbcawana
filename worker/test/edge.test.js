@@ -77,7 +77,10 @@ describe('the edge body caps', () => {
     expect(bodyCapFor('POST', '/v1/church-events/from-photo')).toBeGreaterThan(PHOTO_BYTES_MAX * 4 / 3);
     expect(bodyCapFor('POST', '/v1/church-events/suggest')).toBe(BODY_MAX);
     expect(bodyCapFor('POST', '/v1/helper/proofread')).toBe(BODY_MAX);
-    expect(BODY_CAPS.length).toBe(10);
+    // The Grand Prix sign-up (grandprix.js, owner 2026-12-11): a public route, capped BELOW BODY_MAX.
+    expect(bodyCapFor('POST', '/v1/grandprix/signups')).toBeLessThan(BODY_MAX);
+    expect(bodyCapFor('PUT', '/v1/grandprix/signups/abc')).toBeLessThan(BODY_MAX);
+    expect(BODY_CAPS.length).toBe(12);
   });
 
   it('lets a video clip part (960 KiB) through to the object', async () => {

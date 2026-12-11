@@ -11,6 +11,7 @@ import { IMPORT_BODY_MAX, ROWS_BODY_MAX } from './history.js';
 import { readLimited } from './classroom.js';
 import { SLIDES_ASSET_REQ_BYTES, SLIDES_BODY_MAX } from './slides.js';
 import { PHOTO_BODY_MAX } from './wording.js';
+import { GP_BODY_MAX } from './grandprix.js';
 
 /** A live socket opened by a registered screen carries this tag (screens.js). */
 const SCREEN_TAG = 'screen:';
@@ -57,6 +58,9 @@ export const BODY_CAPS = [
   { method: 'PUT', path: /^\/v1\/cast\/(desk\/)?plan$/, max: PLAN_BODY_MAX },
   // A photo of the church's events sign (wording.js PHOTO_BYTES_MAX, base64 in JSON).
   { method: 'POST', path: /^\/v1\/church-events\/from-photo$/, max: PHOTO_BODY_MAX },
+  // The Grand Prix sign-up (grandprix.js): a public route, so a cap BELOW the default.
+  { method: 'POST', path: /^\/v1\/grandprix\/signups$/, max: GP_BODY_MAX },
+  { method: 'PUT', path: /^\/v1\/grandprix\/signups\/[^/]+$/, max: GP_BODY_MAX },
   { method: 'POST', path: /^\/v1\/history\/rows$/, max: ROWS_BODY_MAX },
   { method: 'POST', path: /^\/v1\/history\/import$/, max: IMPORT_BODY_MAX },
   { method: 'POST', path: /^\/v1\/cast\/desk\/slides$/, max: SLIDES_BODY_MAX },
@@ -223,7 +227,7 @@ export default {
           'Access-Control-Allow-Origin': origin,
           'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
           // X-Device / X-Device-Name: who made a change (routes.md 10.1), sent on every call.
-          'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Station, X-Device, X-Device-Name, X-Cast-Token, X-Cast-Invite, X-Mail-Token, X-Mail-Owner',
+          'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Station, X-Device, X-Device-Name, X-Cast-Token, X-Cast-Invite, X-Mail-Token, X-Mail-Owner, X-GP-Token',
           'Access-Control-Max-Age': '86400',
           Vary: 'Origin',
         } : {},

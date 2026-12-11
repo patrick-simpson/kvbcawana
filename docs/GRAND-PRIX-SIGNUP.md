@@ -14,7 +14,8 @@ The page: awana.kvbchurch.org/grandprix/ (`site/grandprix/`; `/grand-prix` redir
 | Car check-in | Wed 2027-03-17 during club (pre-qualify: leave the car at club; Mr. Brian makes sure it is good to go; parents may watch about 6:30-7:00 PM), or race day by 1 PM |
 | Race | Sat 2027-03-20, 2 PM sharp; cars checked in 10 minutes before |
 | Leagues | Junior: ages 2-7. Senior: ages 8-13 |
-| Sign-ups close | end of Wed 2027-03-17, Eastern |
+| Sign-ups close | when build day starts: Sat 2027-03-06, 2 PM Eastern (owner 2026-12-11: "Registrations should be open up until build day"); `season.closes {date, at}` |
+| Adult League | optional: "I'd like to race in the Adult League" and how many adults (1-6); $5 each at the check-in desk on race day; sealed like the rest, the Worker counts only the number |
 
 ## Who sees what
 
@@ -23,13 +24,13 @@ The page: awana.kvbchurch.org/grandprix/ (`site/grandprix/`; `/grand-prix` redir
 | Child's first/last name, age | yes (own) | yes | NO | NO | NO |
 | Parent's name, phone | yes (own) | yes | NO | NO | NO |
 | Parent's email | yes (own) | yes | only in the one create/edit request, to send the email; never stored or logged | yes (the recipient) | NO |
-| Car numbers, leagues, build-day tick | yes | yes | yes (it assigns the numbers) | in the email | NO (no list is served without a session) |
+| Car numbers, leagues, build-day tick, adults interested (a number) | yes | yes | yes (it assigns the numbers) | in the email | NO (no list is served without a session) |
 | The private change link (id, token, key) | yes | NO | only in the create/edit request, to put it in the email; stores SHA-256(token) only | the email (not kept in Sent Items) | NO |
 | Counts (racers per league, build-day ticks) | | yes | yes | | the public page shows only open / closed / full |
 
 ## Two sealed copies, both made in the parent's browser
 
-**(a) The leaders' copy.** ECIES to the Grand Prix key's PUBLIC half: a fresh ephemeral P-256 key per seal, ECDH, HKDF-SHA256 (salt = epk || SHA-256(gpPub), info `kvbc-gp-leaders-v1`), AES-256-GCM with a random 96-bit IV, AAD `gpl1:` || signupId || kid || epk. The plaintext `{v, racers: [{first, last, age}], parent: {name, phone, email}, build}` is padded to `GP_PAD` (4096) bytes, so every sign-up is the same size whatever it holds. `grandPrixCrypto.js sealForLeaders` / `openAsLeaders`.
+**(a) The leaders' copy.** ECIES to the Grand Prix key's PUBLIC half: a fresh ephemeral P-256 key per seal, ECDH, HKDF-SHA256 (salt = epk || SHA-256(gpPub), info `kvbc-gp-leaders-v1`), AES-256-GCM with a random 96-bit IV, AAD `gpl1:` || signupId || kid || epk. The plaintext `{v, racers: [{first, last, age}], parent: {name, phone, email}, build, adults}` is padded to `GP_PAD` (4096) bytes, so every sign-up is the same size whatever it holds. `grandPrixCrypto.js sealForLeaders` / `openAsLeaders`.
 
 **The Grand Prix key.** ECDH P-256, made by a signed-in leader in /settings ("Set up Grand Prix sign-ups"), the first time. Its public half is published by the Worker (`GET /v1/grandprix`). Its PRIVATE half is never stored in plain anywhere: it is sealed to the church's HISTORY key (`cloud-crypto.js sealDocument`, the audited `doc1:` suite, kind `grandprix-key`), which is itself wrapped under the passphrase (routes.md section 2). So:
 
@@ -45,8 +46,10 @@ The page: awana.kvbchurch.org/grandprix/ (`site/grandprix/`; `/grand-prix` redir
 
 - `gp:key` `{pub, kid, sealed, at, by}`: the public half and the sealed private half.
 - `gp:season` `{rev, ...season, open, at, by}`: the dates, leagues, deadline, and the leaders' open/close switch.
-- `gp:list:<season>` `{next, racers, list: [{id, tokenHash, cars: [{n, league}], build, at, changedAt, mails, cancelled?}]}`: the plain bookkeeping. `next` only ever goes up: a car number is never reused, a cancelled sign-up keeps its numbers retired.
+- `gp:list:<season>` `{next, list: [{id, tokenHash, cars: [{n, league}], build, adults, at, changedAt, mails, cancelled?}]}`: the plain bookkeeping. `next` only ever goes up: a car number is never reused, a cancelled sign-up keeps its numbers retired.
 - `gp:s:<id>` `{leaders, parent}`: the two sealed copies (ciphertext only). Deleted on cancel.
+
+Deleted for real: a cancel deletes `gp:s:<id>`; "Clear this season" (leaders, `POST /v1/grandprix/clear`, typing the season) and the cron `GP_PURGE_DAYS` (60) days after race day delete every `gp:s:*` and empty the list (only `next` is kept, so a number is never reused).
 
 Nothing else. No name, age, phone or address in any form; no email; no token; no IP. Tests assert that every stored value holds none of the test's names, emails or phone numbers.
 
@@ -55,12 +58,12 @@ Nothing else. No name, age, phone or address in any form; no email; no token; no
 Public (no session; `X-GP-Token: <token>` for one's own sign-up):
 
 - `GET /v1/grandprix`: the season's public facts (dates, leagues, deadline), `open`, `why` (`not-set-up`, `closed`, `deadline`, `full`), the Grand Prix public key and kid. No counts beyond `full`.
-- `POST /v1/grandprix/signups` `{id, token, racers: [{league}], build, leaders, parent, mail: {email, key}, website}` → `{id, cars: [n...], mailed}`.
+- `POST /v1/grandprix/signups` `{id, token, racers: [{league}], build, adults, leaders, parent, mail: {email, key}, website}` → `{id, cars: [n...], mailed}`.
 - `GET /v1/grandprix/signups/:id` (token) → `{cars, build, parent, at, changedAt, open}`.
 - `PUT /v1/grandprix/signups/:id` (token) `{racers: [{car | null, league}], build, leaders, parent, mail?}` → `{cars, mailed}`; a racer kept names its car, a new one is `null` and gets the next number; a racer left out is removed (its number retired).
 - `DELETE /v1/grandprix/signups/:id` (token) → `{ok}`: both sealed copies deleted, the numbers retired.
 
-Leaders (session): `GET /v1/grandprix/admin` (counts, every sign-up's leaders' copy, the key, whether the email is set up), `PUT /v1/grandprix/season`, `PUT /v1/grandprix/key`.
+Leaders (session): `GET /v1/grandprix/admin` (counts, every sign-up's leaders' copy, the key, whether the email is set up), `PUT /v1/grandprix/season`, `PUT /v1/grandprix/key`, `POST /v1/grandprix/clear {season}`.
 
 ## Limits (every one a named constant in `shared/grandPrix.js` or `worker/src/grandprix.js`, each tested)
 
@@ -70,7 +73,7 @@ Leaders (session): `GET /v1/grandprix/admin` (counts, every sign-up's leaders' c
 - `GP_MAILS_PER_SIGNUP` 4 emails per sign-up (create plus three edits): no mail cannon.
 - Body cap `GP_BODY_MAX` 24 KiB at the edge (`worker/src/index.js BODY_CAPS`); every field shape-checked (ids, base64 lengths exactly the padded size).
 - A honeypot field (`website`, hidden, `autocomplete=off`, `tabindex=-1`): filled = refused, nothing stored.
-- Closed after the deadline (end of the close date, America/New_York, computed with `Intl`), or when leaders close it, or before the key exists. After the close a parent may still change names and contact or cancel, but not add a racer.
+- Closed after the deadline (`season.closes` at the church, America/New_York, computed with `Intl`; build day's start by default), or when leaders close it, or before the key exists. After the close a parent may still change names and contact or cancel, but not add a racer.
 - The page: CSP `script-src 'self'` (no inline script, no third party), `connect-src 'self'`, fonts self-hosted from the brand kit, no cookies, `Referrer-Policy: no-referrer`.
 
 ## On the device

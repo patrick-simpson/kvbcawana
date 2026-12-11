@@ -1,0 +1,348 @@
+import { describe, expect, it } from 'vitest';
+import { SyncCore } from '../src/sync.js';
+import { memoryStore, signInV2 } from './helpers.js';
+import {
+  GP_BODY_MAX, GP_CREATES_PER_HOUR, GP_CREATES_PER_NET_DAY, GP_CREATES_PER_NET_HOUR, GP_EDITS_PER_SIGNUP_HOUR, GP_MAILS_PER_SIGNUP,
+  GP_WRONG_TOKEN_MAX,
+} from '../src/grandprix.js';
+import { bodyCapFor } from '../src/index.js';
+import { GP_PURGE_DAYS, GP_RACERS_MAX, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, checkSignup, plainOf } from '../../shared/grandPrix.js';
+import { createHistoryKey, keyRing, unwrapPrivateKey } from '../../shared/cloud-crypto.js';
+import {
+  createGrandPrixKey, newSignupSecrets, openAsLeaders, openAsParent, openGrandPrixKey, parseEditHash, sealForLeaders, sealForParent,
+} from '../../shared/grandPrixCrypto.js';
+
+// The Grand Prix sign-up (docs/GRAND-PRIX-SIGNUP.md, routes.md 10.30): the Worker stores two
+// copies sealed in the parent's browser, assigns car numbers, limits the public routes, and
+// never keeps a name, an age, a phone, an email or the private link.
+
+const PASS = 'kennebec';
+const MS = { MS_TENANT_ID: 'tenant', MS_CLIENT_ID: 'client', MS_CLIENT_SECRET: 'secret' };
+const NAMES = ['Zebulon', 'Quintessa', 'Marigold', 'Oswaldine'];
+const EMAIL = 'pat.parent@example.org';
+const PHONE = '207-555-0199';
+let historyFixture = null;
+
+async function history() {
+  if (!historyFixture) {
+    const h = await createHistoryKey(PASS);
+    const ring = await keyRing(await unwrapPrivateKey(h.wrapped, PASS, h.pub), h.pub);
+    historyFixture = { h, ring };
+  }
+  return historyFixture;
+}
+
+async function setup({ env = MS, start = Date.parse('2027-01-10T15:00:00Z'), keyed = true } = {}) {
+  let t = start;
+  const storage = memoryStore();
+  const sent = [];
+  const fetchFn = async (url, init = {}) => {
+    const u = String(url);
+    if (u.startsWith('https://login.microsoftonline.com/')) return Response.json({ access_token: 'app-token', expires_in: 3600 });
+    if (u.startsWith('https://graph.microsoft.com/v1.0/users/')) { sent.push({ url: u, body: JSON.parse(init.body) }); return new Response(null, { status: 202 }); }
+    throw new Error(`unexpected fetch ${u}`);
+  };
+  const core = new SyncCore({ storage, fetchFn, env: { INITIAL_PASSPHRASE: PASS, ...env }, now: () => t, broadcast: () => 1, liveScreens: () => new Set() });
+  let session = '';
+  const call = async (method, path, body, { token, gp, ip = '10.0.0.1' } = {}) => {
+    const res = await core.handle(new Request(`https://sync.test${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(gp ? { 'X-GP-Token': gp } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }), ip);
+    return { status: res.status, body: await res.json() };
+  };
+  const { h, ring } = await history();
+  await storage.put('history:pub', { pub: h.pub, kid: h.kid });
+  session = (await signInV2(core)).body.session;
+  let gpKey = null;
+  let gpRing = null;
+  if (keyed) {
+    gpKey = await createGrandPrixKey(h.pub, ring, t);
+    const r = await call('PUT', '/v1/grandprix/key', gpKey, { token: session });
+    expect(r.status).toBe(201);
+    gpRing = await openGrandPrixKey(ring, gpKey);
+  }
+  const season = GP_SEASON_DEFAULT;
+  /** A sign-up as the page makes it. */
+  const form = (n = 2, extra = {}) => ({
+    racers: Array.from({ length: n }, (_, i) => ({ first: NAMES[i % NAMES.length], last: 'Tester', age: String(i % 2 ? 9 : 5) })),
+    parent: { name: 'Pat Parent', phone: PHONE, email: EMAIL }, build: true, adults: 0, ...extra,
+  });
+  const sealed = async (secrets, f, cars = null) => {
+    const c = checkSignup(f, season);
+    expect(c.ok).toBe(true);
+    const plain = plainOf(c.record, season);
+    return {
+      racers: plain.racers.map((r, i) => ({ ...r, ...(cars ? { car: cars[i] } : {}) })), build: plain.build, adults: plain.adults,
+      leaders: await sealForLeaders(gpKey.pub, secrets.id, c.record),
+      parent: await sealForParent(secrets.key, secrets.id, c.record),
+      mail: { email: c.record.parent.email, key: secrets.key },
+    };
+  };
+  const signUp = async (n = 2, opts = {}) => {
+    const s = newSignupSecrets();
+    const body = { id: s.id, token: s.token, ...(await sealed(s, form(n, opts.form))), ...(opts.extra || {}) };
+    const r = await call('POST', '/v1/grandprix/signups', body, { ip: opts.ip });
+    return { s, r };
+  };
+  return { core, storage, sent, call, session: () => session, gpKey: () => gpKey, gpRing: () => gpRing, form, sealed, signUp, tick: (ms) => { t += ms; }, at: (ms) => { t = ms; } };
+}
+
+/** Every stored value as one string: none may hold a test name, the email or the phone. */
+function storedText(storage) {
+  return JSON.stringify([...storage.map.entries()]);
+}
+
+describe('Grand Prix: the public page and the key', () => {
+  it('says "not set up" until a leader makes the key, then open with the public key', async () => {
+    const s = await setup({ keyed: false });
+    let r = await s.call('GET', '/v1/grandprix');
+    expect(r.body).toMatchObject({ open: false, why: 'not-set-up', pub: null });
+    const { h, ring } = await history();
+    const key = await createGrandPrixKey(h.pub, ring);
+    expect((await s.call('PUT', '/v1/grandprix/key', key)).status).toBe(401);   // a session is needed
+    expect((await s.call('PUT', '/v1/grandprix/key', key, { token: s.session() })).status).toBe(201);
+    r = await s.call('GET', '/v1/grandprix');
+    expect(r.body).toMatchObject({ open: true, why: '', pub: key.pub, kid: key.kid, mail: true });
+    expect(r.body.season.race.date).toBe('2027-03-20');
+    // First writer wins.
+    const other = await createGrandPrixKey(h.pub, ring);
+    expect((await s.call('PUT', '/v1/grandprix/key', other, { token: s.session() })).status).toBe(409);
+    expect((await s.call('PUT', '/v1/grandprix/key', key, { token: s.session() })).status).toBe(200);
+  });
+
+  it('refuses a key whose kid is not its public key, or not sealed to the history key', async () => {
+    const s = await setup({ keyed: false });
+    const { h, ring } = await history();
+    const key = await createGrandPrixKey(h.pub, ring);
+    expect((await s.call('PUT', '/v1/grandprix/key', { ...key, kid: '0123456789abcdef' }, { token: s.session() })).body.reason).toBe('bad-key');
+    expect((await s.call('PUT', '/v1/grandprix/key', { ...key, sealed: { ...key.sealed, kid: '0123456789abcdef' } }, { token: s.session() })).body.reason).toBe('bad-key');
+  });
+});
+
+describe('Grand Prix: signing up', () => {
+  it('assigns sequential car numbers, mails the parent, and stores no name, age, phone, email or link', async () => {
+    const s = await setup();
+    const a = await s.signUp(2);
+    expect(a.r.status).toBe(200);
+    expect(a.r.body.cars).toEqual([{ n: 1, league: 'junior' }, { n: 2, league: 'senior' }]);
+    expect(a.r.body.mailed).toBe('sent');
+    const b = await s.signUp(1, { ip: '10.0.0.2' });
+    expect(b.r.body.cars.map((c) => c.n)).toEqual([3]);
+    const text = storedText(s.storage);
+    for (const secret of [...NAMES, 'Tester', 'Pat Parent', EMAIL, PHONE, '2075550199', a.s.token, a.s.key]) expect(text).not.toContain(secret);
+    // The email: to the parent, the link and the .ics, no child's name.
+    const mail = s.sent.at(-1).body;
+    expect(s.sent.at(-1).url).toContain('/users/awana%40kvbchurch.org/sendMail');
+    expect(mail.saveToSentItems).toBe(false);
+    expect(mail.message.toRecipients[0].emailAddress.address).toBe(EMAIL);
+    const first = s.sent[0].body.message;
+    expect(first.body.content).toContain(`#edit=${a.s.id}.${a.s.token}.${a.s.key}`);
+    expect(first.body.content).toContain('2 racers');
+    for (const n of [...NAMES, 'Tester', 'Pat Parent']) expect(first.body.content).not.toContain(n);
+    const ics = atob(first.attachments[0].contentBytes);
+    expect(first.attachments[0].contentType).toBe('text/calendar');
+    expect(ics).toContain('Awana Grand Prix race day');
+    expect(ics).toContain('Awana Grand Prix build day');
+    for (const n of NAMES) expect(ics).not.toContain(n);
+  });
+
+  it('without the Microsoft app: the sign-up stands, mailed "off"', async () => {
+    const s = await setup({ env: {} });
+    const a = await s.signUp(1);
+    expect(a.r.status).toBe(200);
+    expect(a.r.body.mailed).toBe('off');
+    expect((await s.call('GET', '/v1/grandprix')).body.mail).toBe(false);
+  });
+
+  it('the honeypot, a bad shape and an unsealed copy are refused and store nothing', async () => {
+    const s = await setup();
+    const before = s.storage.map.size;
+    expect((await s.signUp(1, { extra: { website: 'http://spam' } })).r.body.reason).toBe('refused');
+    expect((await s.signUp(1, { extra: { leaders: { v: 1, ct: 'x' } } })).r.body.reason).toBe('unsealed');
+    expect((await s.signUp(1, { extra: { racers: [{ league: 'pro' }] } })).r.body.reason).toBe('racers');
+    expect((await s.signUp(1, { extra: { adults: 9 } })).r.body.reason).toBe('bad');
+    const six = await s.sealed(newSignupSecrets(), s.form(GP_RACERS_PER_SIGNUP));
+    const tooMany = await s.call('POST', '/v1/grandprix/signups', { ...newSignupSecrets(), ...six, racers: [...six.racers, { league: 'junior' }] });
+    expect(tooMany.body.reason).toBe('racers');
+    expect(s.storage.map.size).toBe(before);
+  });
+
+  it('caps the body at the edge below the default', () => {
+    expect(bodyCapFor('POST', '/v1/grandprix/signups')).toBe(GP_BODY_MAX);
+    expect(bodyCapFor('PUT', '/v1/grandprix/signups/abc')).toBe(GP_BODY_MAX);
+    expect(GP_BODY_MAX).toBeLessThan(32 * 1024);
+  });
+
+  it('limits new sign-ups per network per hour and per day, and from everywhere', async () => {
+    const s = await setup();
+    for (let i = 0; i < GP_CREATES_PER_NET_HOUR; i++) expect((await s.signUp(1)).r.status).toBe(200);
+    expect((await s.signUp(1)).r.body.reason).toBe('busy');
+    expect((await s.signUp(1, { ip: '10.0.0.9' })).r.status).toBe(200);   // another network
+    // IPv6: one /64 is one network.
+    for (let i = 0; i < GP_CREATES_PER_NET_HOUR; i++) expect((await s.signUp(1, { ip: `2001:db8:1:2::${i + 1}` })).r.status).toBe(200);
+    expect((await s.signUp(1, { ip: '2001:db8:1:2::ff' })).r.body.reason).toBe('busy');
+    // The day's cap: over several hours.
+    let ok = GP_CREATES_PER_NET_HOUR;
+    while (ok < GP_CREATES_PER_NET_DAY) { s.tick(60 * 60 * 1000); for (let i = 0; i < GP_CREATES_PER_NET_HOUR && ok < GP_CREATES_PER_NET_DAY; i++, ok++) expect((await s.signUp(1)).r.status).toBe(200); }
+    s.tick(60 * 60 * 1000);
+    expect((await s.signUp(1)).r.body.reason).toBe('busy');
+    expect(GP_CREATES_PER_HOUR).toBeGreaterThan(GP_CREATES_PER_NET_HOUR);
+  });
+
+  it('the global hourly cap holds across networks', async () => {
+    const s = await setup();
+    s.core.grandPrix.allCreates = Array.from({ length: GP_CREATES_PER_HOUR }, () => Date.parse('2027-01-10T15:00:00Z'));
+    expect((await s.signUp(1, { ip: '10.9.9.9' })).r.body.reason).toBe('busy');
+    s.tick(60 * 60 * 1000);
+    expect((await s.signUp(1, { ip: '10.9.9.9' })).r.status).toBe(200);
+  });
+
+  it('closes when build day starts (2 PM Sat Mar 6, Eastern), and when leaders close it', async () => {
+    const s = await setup({ start: Date.parse('2027-03-06T18:59:00Z') });   // 1:59 PM EST
+    expect((await s.signUp(1)).r.status).toBe(200);
+    s.tick(60 * 1000);   // 2 PM Eastern: build day starts
+    const late = await s.signUp(1);
+    expect(late.r.status).toBe(409);
+    expect(late.r.body.reason).toBe('deadline');
+    expect((await s.call('GET', '/v1/grandprix')).body).toMatchObject({ open: false, why: 'deadline' });
+
+    const t = await setup();
+    await t.call('PUT', '/v1/grandprix/season', { open: false }, { token: t.session() });
+    expect((await t.signUp(1)).r.body.reason).toBe('closed');
+    await t.call('PUT', '/v1/grandprix/season', { open: true }, { token: t.session() });
+    expect((await t.signUp(1)).r.status).toBe(200);
+  });
+
+  it('is full at GP_RACERS_MAX racers', async () => {
+    const s = await setup();
+    const doc = await s.core.grandPrix.list('2027');
+    doc.data.list.push({ id: 'x'.repeat(22), tokenHash: 'h', cars: Array.from({ length: GP_RACERS_MAX - 1 }, (_, i) => ({ n: i + 1, league: 'junior' })), build: false, adults: 0 });
+    doc.data.next = GP_RACERS_MAX;
+    expect((await s.signUp(2)).r.body).toMatchObject({ reason: 'full', left: 1 });
+    expect((await s.signUp(1)).r.status).toBe(200);
+    expect((await s.call('GET', '/v1/grandprix')).body.why).toBe('full');
+  });
+});
+
+describe('Grand Prix: change and cancel with the private link', () => {
+  it('reads the parent copy with the token, re-seals on a change, adds and removes racers, never reuses a number', async () => {
+    const s = await setup();
+    const { s: sec, r } = await s.signUp(2);
+    const link = parseEditHash(`#edit=${sec.id}.${sec.token}.${sec.key}`);
+    expect(link).toEqual(sec);
+    const got = await s.call('GET', `/v1/grandprix/signups/${sec.id}`, undefined, { gp: sec.token });
+    expect(got.status).toBe(200);
+    const opened = await openAsParent(sec.key, sec.id, got.body.parent);
+    expect(opened.racers.map((x) => x.first)).toEqual(['Zebulon', 'Quintessa']);
+    // Remove car 1, keep car 2, add one: the new racer gets 3.
+    const f = s.form(2);
+    f.racers = [f.racers[1], { first: 'Marigold', last: 'Tester', age: '6' }];
+    const body = await s.sealed(sec, f, [r.body.cars[1].n, null]);
+    const ch = await s.call('PUT', `/v1/grandprix/signups/${sec.id}`, body, { gp: sec.token });
+    expect(ch.status).toBe(200);
+    expect(ch.body.cars).toEqual([{ n: 2, league: 'senior' }, { n: 3, league: 'junior' }]);
+    expect(s.sent.at(-1).body.message.subject).toMatch(/^Updated/);
+    // The leaders' copy is the new one.
+    const admin = (await s.call('GET', '/v1/grandprix/admin', undefined, { token: s.session() })).body;
+    const lead = await openAsLeaders(s.gpRing(), sec.id, admin.signups[0].leaders);
+    expect(lead.racers.map((x) => x.first)).toEqual(['Quintessa', 'Marigold']);
+    // A number not on this sign-up cannot be claimed.
+    const steal = await s.sealed(sec, s.form(1), [99]);
+    expect((await s.call('PUT', `/v1/grandprix/signups/${sec.id}`, steal, { gp: sec.token })).body.reason).toBe('racers');
+    // Cancel: both copies gone, the numbers retired.
+    expect((await s.call('DELETE', `/v1/grandprix/signups/${sec.id}`, undefined, { gp: sec.token })).body).toEqual({ ok: true });
+    expect(await s.storage.get(`gp:s:${sec.id}`)).toBeUndefined();
+    expect((await s.call('GET', `/v1/grandprix/signups/${sec.id}`, undefined, { gp: sec.token })).status).toBe(404);
+    expect((await s.signUp(1, { ip: '10.0.0.5' })).r.body.cars[0].n).toBe(4);
+    const text = storedText(s.storage);
+    for (const secret of [...NAMES, EMAIL, PHONE, sec.token, sec.key]) expect(text).not.toContain(secret);
+  });
+
+  it('a wrong token is 404 like a wrong id, and GP_WRONG_TOKEN_MAX of them lock the network', async () => {
+    const s = await setup();
+    const { s: sec } = await s.signUp(1);
+    const wrong = newSignupSecrets().token;
+    expect((await s.call('GET', `/v1/grandprix/signups/${sec.id}`, undefined, { gp: wrong })).status).toBe(404);
+    expect((await s.call('GET', `/v1/grandprix/signups/${newSignupSecrets().id}`, undefined, { gp: sec.token })).status).toBe(404);
+    for (let i = 2; i < GP_WRONG_TOKEN_MAX; i++) await s.call('DELETE', `/v1/grandprix/signups/${sec.id}`, undefined, { gp: wrong });
+    expect((await s.call('GET', `/v1/grandprix/signups/${sec.id}`, undefined, { gp: sec.token })).body.reason).toBe('locked');
+    expect((await s.call('GET', `/v1/grandprix/signups/${sec.id}`, undefined, { gp: sec.token, ip: '10.1.1.1' })).status).toBe(200);
+    s.tick(10 * 60 * 1000);
+    expect((await s.call('GET', `/v1/grandprix/signups/${sec.id}`, undefined, { gp: sec.token })).status).toBe(200);
+  });
+
+  it('after the deadline: names may change and a sign-up may be cancelled, no racer added', async () => {
+    const s = await setup({ start: Date.parse('2027-03-05T15:00:00Z') });
+    const { s: sec, r } = await s.signUp(1);
+    s.at(Date.parse('2027-03-07T15:00:00Z'));
+    const add = await s.sealed(sec, s.form(2), [r.body.cars[0].n, null]);
+    expect((await s.call('PUT', `/v1/grandprix/signups/${sec.id}`, add, { gp: sec.token })).body.reason).toBe('deadline');
+    const rename = await s.sealed(sec, s.form(1), [r.body.cars[0].n]);
+    expect((await s.call('PUT', `/v1/grandprix/signups/${sec.id}`, rename, { gp: sec.token })).status).toBe(200);
+    expect((await s.call('DELETE', `/v1/grandprix/signups/${sec.id}`, undefined, { gp: sec.token })).status).toBe(200);
+  });
+
+  it('limits changes per sign-up and confirmation emails per sign-up', async () => {
+    const s = await setup();
+    const { s: sec, r } = await s.signUp(1);
+    const body = await s.sealed(sec, s.form(1), [r.body.cars[0].n]);
+    const mailed = [];
+    for (let i = 0; i < GP_EDITS_PER_SIGNUP_HOUR; i++) mailed.push((await s.call('PUT', `/v1/grandprix/signups/${sec.id}`, body, { gp: sec.token })).body.mailed);
+    expect(mailed.filter((m) => m === 'sent').length).toBe(GP_MAILS_PER_SIGNUP - 1);
+    expect(mailed.at(-1)).toBe('limit');
+    expect((await s.call('PUT', `/v1/grandprix/signups/${sec.id}`, body, { gp: sec.token })).body.reason).toBe('busy');
+  });
+});
+
+describe('Grand Prix: the leaders', () => {
+  it('admin needs a session; counts leagues, build day, adults; the leaders open every copy', async () => {
+    const s = await setup();
+    expect((await s.call('GET', '/v1/grandprix/admin')).status).toBe(401);
+    await s.signUp(2);
+    await s.signUp(1, { ip: '10.0.0.3', form: { build: false, adults: 2 } });
+    await s.signUp(3, { ip: '10.0.0.4', form: { adults: 1 } });
+    const a = (await s.call('GET', '/v1/grandprix/admin', undefined, { token: s.session() })).body;
+    expect(a.counts).toMatchObject({ signups: 3, racers: 6, junior: 4, senior: 2, build: 2, adults: 3, adultFamilies: 2 });
+    expect(a.mail).toEqual({ ready: true, from: 'awana@kvbchurch.org' });
+    expect(a.key.pub).toBe(s.gpKey().pub);
+    for (const one of a.signups) expect((await openAsLeaders(s.gpRing(), one.id, one.leaders)).parent.email).toBe(EMAIL);
+  });
+
+  it('a season edit is cleaned; dates move the deadline; bad ages fall back', async () => {
+    const s = await setup();
+    const r = await s.call('PUT', '/v1/grandprix/season', { season: { closes: { date: '2027-01-09', at: '12:00' }, leagues: [{ id: 'junior', min: 3, max: 9 }, { id: 'senior', min: 8, max: 12 }] } }, { token: s.session() });
+    expect(r.status).toBe(200);
+    expect(r.body.season.closes).toEqual({ date: '2027-01-09', at: '12:00' });
+    expect(r.body.season.leagues).toEqual(GP_SEASON_DEFAULT.leagues);   // overlapping ages refused
+    expect((await s.call('GET', '/v1/grandprix')).body.why).toBe('deadline');
+    expect((await s.call('PUT', '/v1/grandprix/season', {}, { token: s.session() })).status).toBe(400);
+  });
+
+  it('"Clear this season" and the purge after race day delete every sealed copy; numbers still never reused', async () => {
+    const s = await setup();
+    const { s: sec } = await s.signUp(2);
+    expect((await s.call('POST', '/v1/grandprix/clear', { season: '2026' }, { token: s.session() })).body.reason).toBe('confirm');
+    expect((await s.call('POST', '/v1/grandprix/clear', { season: '2027' }, { token: s.session() })).body).toEqual({ cleared: 1 });
+    expect(await s.storage.get(`gp:s:${sec.id}`)).toBeUndefined();
+    expect((await s.signUp(1, { ip: '10.0.0.6' })).r.body.cars[0].n).toBe(3);
+
+    // The cron: nothing before race day + GP_PURGE_DAYS, everything after.
+    s.at(Date.parse('2027-03-21T12:00:00Z'));
+    expect(await s.core.grandPrix.purge()).toBe(0);
+    s.at(Date.parse('2027-03-20T12:00:00Z') + (GP_PURGE_DAYS + 2) * 86400000);
+    await s.core.cron().catch(() => {});
+    expect([...s.storage.map.keys()].filter((k) => k.startsWith('gp:s:'))).toEqual([]);
+    expect((await s.core.grandPrix.list('2027')).data.list).toEqual([]);
+  });
+
+  it('the routes are registered with the auth the design says', async () => {
+    const s = await setup({ keyed: false });
+    expect(s.core.registry.list()).toEqual(expect.arrayContaining([
+      'GET /v1/grandprix public', 'POST /v1/grandprix/signups public', 'GET /v1/grandprix/signups/:id public',
+      'PUT /v1/grandprix/signups/:id public', 'DELETE /v1/grandprix/signups/:id public',
+      'GET /v1/grandprix/admin session', 'PUT /v1/grandprix/season session', 'PUT /v1/grandprix/key session', 'POST /v1/grandprix/clear session',
+    ]));
+  });
+});
