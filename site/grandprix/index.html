@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Grand Prix sign-up · KVBC Awana</title>
+  <meta name="description" content="Sign up for the Awana Grand Prix at Kennebec Valley Baptist Church: build day, check-in and race day.">
+  <meta name="theme-color" content="#1E1E22">
+  <link rel="icon" href="car.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="gp.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body class="gp">
+  <svg width="0" height="0" class="defs" aria-hidden="true" focusable="false">
+    <symbol id="car" viewBox="0 0 220 90">
+        <path d="M8 62 L20 38 Q24 32 32 32 L120 30 Q150 30 176 44 L210 56 Q216 59 214 66 L212 70 L10 70 Q4 70 8 62 Z" fill="#EF494A" stroke="#1E1E22" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M56 32 L74 18 Q78 15 84 15 L108 15 Q114 15 116 20 L122 31 Z" fill="#1E1E22"/>
+        <path d="M78 20 L86 20 L86 29 L70 30 Z" fill="#75A2D6"/>
+        <path d="M92 20 L108 20 L112 29 L92 29 Z" fill="#75A2D6"/>
+        <rect x="128" y="40" width="34" height="20" rx="4" fill="#fff" stroke="#1E1E22" stroke-width="3"/>
+        <path d="M136 44 h6 v6 h-6z M148 44 h6 v6 h-6z M142 50 h6 v6 h-6z M154 50 h4 v6 h-4z M132 50 h4 v6 h-4z" fill="#1E1E22"/>
+        <circle cx="48" cy="70" r="15" fill="#1E1E22"/>
+        <circle cx="48" cy="70" r="6" fill="#d9d9d9"/>
+        <circle cx="176" cy="70" r="15" fill="#1E1E22"/>
+        <circle cx="176" cy="70" r="6" fill="#d9d9d9"/>
+      </symbol>
+  </svg>
+  <a class="skip" href="#signup">Skip to the sign-up</a>
+  <header class="top">
+    <svg class="tear" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><path d="<!--GP:TEAR-->"/></svg>
+    <a class="mark" href="./" aria-label="Awana Grand Prix sign-up">
+      <span class="mark-flag" aria-hidden="true"></span>
+      <span class="mark-awana">AWANA</span>
+      <span class="mark-gp">GRAND PRIX</span>
+    </a>
+    <nav class="top-nav"><a href="faq/">Questions</a></nav>
+  </header>
+
+  <section class="hero" aria-labelledby="hero-title">
+    <svg class="sticker" viewBox="0 0 200 200" aria-hidden="true"><polygon points="<!--GP:STAR-->"/><text x="100" y="92">SIGN-UPS</text><text x="100" y="124">OPEN!</text></svg>
+    <p class="script">Start your engines!</p>
+    <h1 id="hero-title">Kennebec Valley <br>Grand Prix</h1>
+    <p class="hero-date">Race day <strong><span data-gp="raceDayShort"></span></strong> · <span data-gp="raceTime"></span> sharp</p>
+    <div class="countdown" id="countdown" role="timer" aria-label="Time until race day">
+      <div><b id="cd-days">--</b><span>days</span></div>
+      <div><b id="cd-hours">--</b><span>hrs</span></div>
+      <div><b id="cd-minutes">--</b><span>min</span></div>
+      <div><b id="cd-seconds">--</b><span>sec</span></div>
+    </div>
+    <p class="deadline" id="deadline">Sign-ups close <span data-gp="closes"></span><span data-gp="closesWhy"></span>.</p>
+    <a class="btn btn--white" id="hero-cta" href="#signup">Sign up your racers</a>
+  </section>
+
+  <main id="main">
+    <section class="card form-card" id="signup" aria-labelledby="signup-title">
+      <h2 class="h2" id="signup-title"><span class="blue">Sign up</span> <span class="red">your racers</span></h2>
+      <p class="lede" id="signup-lede">Kids ages <span data-gp="minAge"></span> to <span data-gp="maxAge"></span>. Takes about a minute. Free for clubbers, students and friends.</p>
+
+      <div class="notice" id="closed" hidden>
+        <h3 id="closed-title"></h3>
+        <p id="closed-text"></p>
+        <p><a class="btn btn--ink" href="faq/">Questions and answers</a></p>
+      </div>
+      <div class="notice notice--warn" id="nocrypto" hidden>
+        <h3>This browser can’t sign up</h3>
+        <p>The sign-up seals your details on your phone before they’re sent, and this browser can’t do that. Open this page in an up-to-date Chrome, Safari, Edge or Firefox.</p>
+      </div>
+      <noscript><div class="notice notice--warn"><h3>Turn on JavaScript</h3><p>The sign-up seals your details on your phone before they’re sent, which needs JavaScript.</p></div></noscript>
+
+      <form id="form" novalidate hidden>
+        <div class="notice notice--edit" id="edit-banner" hidden>
+          <h3>Change your sign-up</h3>
+          <p>Change names, ages or your contact details, add or remove a racer, then tap Save. Car numbers stay with their racers.</p>
+        </div>
+
+        <ol class="racers" id="racers" aria-label="Racers"></ol>
+
+        <div class="nudge" id="nudge" hidden>
+          <p class="nudge-q">Signing up a brother or sister too?</p>
+          <div class="nudge-row">
+            <button type="button" class="btn btn--ink" id="nudge-add">Add a racer</button>
+            <button type="button" class="btn btn--quiet" id="nudge-no">No thanks</button>
+          </div>
+        </div>
+
+        <button type="button" class="btn btn--add" id="add">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
+          Add another racer
+        </button>
+
+        <fieldset class="group" id="parent">
+          <legend>Parent or guardian</legend>
+          <div class="field">
+            <label for="p-name">Your name</label>
+            <input id="p-name" name="name" autocomplete="name" autocapitalize="words" maxlength="80" required aria-describedby="p-name-err">
+            <p class="err" id="p-name-err"></p>
+          </div>
+          <div class="field">
+            <label for="p-phone">Phone</label>
+            <input id="p-phone" name="tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" required aria-describedby="p-phone-err">
+            <p class="err" id="p-phone-err"></p>
+          </div>
+          <div class="field">
+            <label for="p-email">Email</label>
+            <input id="p-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="120" required aria-describedby="p-email-hint p-email-err">
+            <p class="hint" id="p-email-hint">Your car numbers and private change link go here.</p>
+            <p class="err" id="p-email-err"></p>
+          </div>
+          <!-- Phase 2 (docs/GRAND-PRIX-SIGNUP.md "Phase 2"): a "Find my other kids" step slots in here,
+               after the contact, once the owner approves the design. Nothing here today. -->
+          <div id="phase2-slot"></div>
+        </fieldset>
+
+        <label class="tick" for="build">
+          <input type="checkbox" id="build">
+          <span><b>We’re coming to build day</b><small><span data-gp="buildDayShort"></span>, <span data-gp="buildFrom"></span> to <span data-gp="buildTo"></span>, <span data-gp="buildWhere"></span>. Bring paints.</small></span>
+        </label>
+
+        <details class="adult" id="adult">
+          <summary>Adult League <small>(optional)</small></summary>
+          <label class="tick" for="a-on">
+            <input type="checkbox" id="a-on">
+            <span><b>I’d like to race in the Adult League</b><small>Adults race after the kids. <span data-gp="fee"></span> each, paid at the check-in desk on race day.</small></span>
+          </label>
+          <div class="field field--inline">
+            <label for="a-count">How many adults in your family?</label>
+            <select id="a-count" disabled aria-describedby="a-count-err">
+              <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+              <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+            </select>
+            <p class="err" id="a-count-err"></p>
+          </div>
+          <p class="hint">If enough adults are interested, we’ll order special higher-performance kits for the Adult League. They take longer to arrive, so let us know early.</p>
+        </details>
+
+        <label class="tick tick--quiet" for="keep">
+          <input type="checkbox" id="keep">
+          <span><b>Keep my private link on this phone</b><small>Only the link is saved, in this browser, so you can find it again. Nothing else is stored on your phone. No cookies.</small></span>
+        </label>
+
+        <div class="pot" aria-hidden="true">
+          <label for="website">Leave this empty</label>
+          <input id="website" name="website" tabindex="-1" autocomplete="off">
+        </div>
+
+        <p class="privacy">Your details are sealed on this phone before they’re sent. Only Awana leaders can read them. <a href="faq/#privacy">How we handle them</a></p>
+
+        <div class="dock">
+          <p class="form-error" id="form-error" role="alert"></p>
+          <div class="dock-row">
+            <button type="button" class="btn btn--quiet btn--danger" id="cancel" hidden>Cancel my sign-up</button>
+            <button type="submit" class="btn btn--go" id="submit">Sign up</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <section class="finish" id="done" hidden tabindex="-1" aria-labelledby="done-title">
+      <div class="finish-flag" aria-hidden="true"></div>
+      <svg class="finish-car" viewBox="0 0 220 90" aria-hidden="true"><use href="#car"/></svg>
+      <p class="script" id="done-script">You’re in!</p>
+      <h2 id="done-title">See you at the races</h2>
+      <ul class="cars" id="cars" aria-label="Your car numbers"></ul>
+      <p class="done-mail" id="done-mail"></p>
+      <div class="linkbox">
+        <h3>Your private link</h3>
+        <p class="hint">It opens your sign-up to change or cancel it. Keep it to yourself.</p>
+        <div class="linkbox-row">
+          <input id="link" readonly aria-label="Your private link">
+          <button type="button" class="btn btn--ink" id="copy">Copy</button>
+        </div>
+        <p class="hint" id="kept" role="status"></p>
+        <button type="button" class="btn btn--quiet" id="forget" hidden>Forget it on this phone</button>
+      </div>
+      <p class="finish-more"><a href="faq/">Questions and answers</a> · <a href="#dates">What happens next</a></p>
+    </section>
+
+    <section class="finish finish--plain" id="cancelled" hidden tabindex="-1" aria-labelledby="cancelled-title">
+      <h2 id="cancelled-title">Sign-up cancelled</h2>
+      <p>Your racers are off the list and your details are deleted. Changed your mind? <a href="./">Sign up again</a>.</p>
+    </section>
+
+    <section class="card" id="dates" aria-labelledby="dates-title">
+      <h2 class="h2" id="dates-title"><span class="blue">What happens</span> <span class="red">next</span></h2>
+      <ol class="steps">
+        <li>
+          <h3>Build day</h3>
+          <p><span data-gp="buildDay"></span>, <span data-gp="buildFrom"></span> to <span data-gp="buildTo"></span>, <span data-gp="buildWhere"></span>. Bring paints.</p>
+          <button type="button" class="btn btn--cal" data-cal="build">Add to calendar</button>
+        </li>
+        <li>
+          <h3>Car check-in</h3>
+          <p><span data-gp="checkinDay"></span> during club: leave your car to pre-qualify. Or race day by <span data-gp="raceDayBy"></span>.</p>
+          <button type="button" class="btn btn--cal" data-cal="checkin">Add to calendar</button>
+        </li>
+        <li>
+          <h3>Race day</h3>
+          <p><span data-gp="raceDay"></span>, <span data-gp="raceTime"></span> sharp, <span data-gp="raceWhere"></span>. Cars checked in by <span data-gp="checkInBy"></span>.</p>
+          <button type="button" class="btn btn--cal" data-cal="race">Add to calendar</button>
+        </li>
+      </ol>
+      <details class="rules">
+        <summary>The rules, in plain words</summary>
+        <div class="rules-body">
+<!--GP:RULES-->
+        </div>
+      </details>
+      <p class="more"><a href="faq/">All questions and answers</a></p>
+    </section>
+  </main>
+
+  <template id="racer-tpl">
+    <li class="racer">
+      <div class="racer-head">
+        <h3 class="racer-title">Racer <span class="racer-n">1</span></h3>
+        <span class="chip" aria-live="polite"></span>
+        <span class="car-tag" hidden></span>
+        <button type="button" class="racer-remove" aria-label="Remove this racer">Remove</button>
+      </div>
+      <div class="racer-grid">
+        <div class="field">
+          <label data-for="first">First name</label>
+          <input data-k="first" autocomplete="off" autocapitalize="words" maxlength="40" required>
+          <p class="err"></p>
+        </div>
+        <div class="field">
+          <label data-for="last">Last name</label>
+          <input data-k="last" autocomplete="off" autocapitalize="words" maxlength="40" required>
+          <p class="err"></p>
+        </div>
+        <div class="field field--age">
+          <label data-for="age">Age</label>
+          <input data-k="age" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" required>
+          <p class="err"></p>
+        </div>
+      </div>
+    </li>
+  </template>
+
+  <footer class="foot"><span class="checker" aria-hidden="true"></span><p>Kennebec Valley Baptist Church Awana · <a href="faq/#privacy">Privacy</a></p></footer>
+</body>
+</html>

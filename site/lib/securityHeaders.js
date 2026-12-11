@@ -188,3 +188,30 @@ export function tvSendPolicy({ origin, scriptHashes = [] }) {
     return d;
   }).join('; ');
 }
+
+/**
+ * The Grand Prix sign-up (/grandprix/*, owner 2026-12-11): a PUBLIC page where families type
+ * children's names, sealed in the browser before anything is sent. This site's own scripts
+ * only (never inline, never eval, nothing from another host), its own styles and fonts, calls
+ * to this origin only, blob: for the add-to-calendar download, no frames, no forms posted
+ * anywhere (the page sends by fetch).
+ * @param {{ origin: string }} o origin = the site's https origin
+ */
+export function publicPagePolicy({ origin }) {
+  const u = new URL(origin);
+  if (u.protocol !== 'https:' || u.origin !== origin) throw new Error(`publicPagePolicy: origin must be a bare https origin, got ${origin}`);
+  return [
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    `connect-src 'self' ${u.origin}`,
+    "manifest-src 'self'",
+    "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'self'",
+  ].join('; ');
+}

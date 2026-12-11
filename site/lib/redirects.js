@@ -18,6 +18,9 @@ export const PAGE_REDIRECTS = [
   ['/tools/letterhead', '/tools/print/'],
   ['/tools/letterhead/', '/tools/print/'],
   ['/tools/letterhead/index.html', '/tools/print/'],
+  // The Grand Prix sign-up (owner 2026-12-11): the spelling with a dash lands on the page.
+  ['/grand-prix', '/grandprix/'],
+  ['/grand-prix/', '/grandprix/'],
 ];
 
 export const pageRedirects = () => PAGE_REDIRECTS.map(([from, to]) => `${from} ${to} 301`);

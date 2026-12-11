@@ -15,7 +15,7 @@ test('the two old about pages go permanently to their sections of the home page'
   for (const [from, to] of [['/lobby/about.html', '/#lobby'], ['/lobby/about', '/#lobby'], ['/journey/about.html', '/#journey'], ['/journey/about', '/#journey']]) {
     assert.deepEqual(rules.get(from), { to, code: '301' }, from);
   }
-  assert.equal(PAGE_REDIRECTS.length, 10);   // + the desk's three and the print tool's three
+  assert.equal(PAGE_REDIRECTS.length, 12);   // + the desk's three, the print tool's three and the Grand Prix's two
 });
 
 test('the letterhead maker\'s old address goes permanently to the Print tool (owner 2026-11-05), whose page is built', () => {

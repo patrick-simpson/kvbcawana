@@ -34,9 +34,12 @@ import { fileURLToPath } from 'node:url';
 import { downloadRedirects } from './lib/downloads.js';
 import { REPO_FOLDERS, RELEASE_FILES, mustStream, releaseBase, releaseFiles, repoPathFor } from './lib/largeFiles.js';
 import { castRedirects, pageRedirects } from './lib/redirects.js';
-import { HTTPS_HEADERS, SITE_HEADERS, appPagePolicy, inlineScriptHashes, presenterPagePolicy, toolPagePolicy, tvPagePolicy, tvSendPolicy } from './lib/securityHeaders.js';
+import { HTTPS_HEADERS, SITE_HEADERS, appPagePolicy, publicPagePolicy, inlineScriptHashes, presenterPagePolicy, toolPagePolicy, tvPagePolicy, tvSendPolicy } from './lib/securityHeaders.js';
 import { LETTERHEAD_SVGS, letterHtml, parseLetter } from '../shared/letterhead.js';
 import { buildCheckinPages, CHECKIN_MODULES } from './checkin/checkin-page.mjs';
+import { faqPage, signupPage } from './grandprix/render.mjs';
+import { seasonTokens } from './grandprix/logic.js';
+import * as grandPrix from '../shared/grandPrix.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -249,6 +252,27 @@ copyBible(path.join(classroomOut, 'bible'));
   cpSync(path.join(ROOT, 'site', 'tools', 'tally', 'index.html'), path.join(toolOut, 'index.html'));
 }
 
+// /grandprix: the Grand Prix sign-up (owner 2026-12-11; docs/GRAND-PRIX-SIGNUP.md; routes.md 10.30), a
+// PUBLIC page: anyone signs up racers, everything sealed in the browser. /grandprix/faq/ is its
+// questions, drawn here from site/grandprix/content.mjs (drafts left out). The season's words are
+// filled with the defaults here and again from the Worker on the page. Beside it: the rules and
+// sealing modules in shared/, Figtree from the brand kit and the subset brush accent (OFL).
+// /grand-prix 301s here (site/lib/redirects.js). Its own policy below: this site's scripts only.
+{
+  const out = path.join(OUT, 'grandprix');
+  mkdirSync(path.join(out, 'shared'), { recursive: true });
+  mkdirSync(path.join(out, 'fonts'), { recursive: true });
+  mkdirSync(path.join(out, 'faq'), { recursive: true });
+  const tokens = seasonTokens(grandPrix.GP_SEASON_DEFAULT, grandPrix);
+  writeFileSync(path.join(out, 'index.html'), signupPage(readFileSync(path.join(ROOT, 'site', 'grandprix', 'index.html'), 'utf8'), tokens));
+  writeFileSync(path.join(out, 'faq', 'index.html'), faqPage(tokens));
+  for (const f of ['app.js', 'logic.js', 'faq.js', 'gp.css', 'car.svg']) cpSync(path.join(ROOT, 'site', 'grandprix', f), path.join(out, f));
+  for (const f of ['caveat-brush-accent.woff2', 'OFL-CaveatBrush.txt']) cpSync(path.join(ROOT, 'site', 'grandprix', 'fonts', f), path.join(out, 'fonts', f));
+  cpSync(path.join(ROOT, 'shared', 'brand', 'fonts', 'figtree-latin-wght-normal.woff2'), path.join(out, 'fonts', 'figtree.woff2'));
+  cpSync(path.join(ROOT, 'shared', 'brand', 'fonts', 'OFL-Figtree.txt'), path.join(out, 'fonts', 'OFL-Figtree.txt'));
+  for (const f of ['cloud-crypto.js', 'grandPrix.js', 'grandPrixCrypto.js']) cpSync(path.join(ROOT, 'shared', f), path.join(out, 'shared', f));
+}
+
 // /presentation: the congregation deck (owner 2026-11-01; CLAUDE.md "Presentation",
 // worker/src/routes.md 10.14). The page opens the sealed deck with the passphrase, so it
 // carries the two sign-in modules beside it like the letterhead maker. Unlisted, noindex
@@ -389,6 +413,7 @@ const tvPolicy = (dir, facebook) => tvPagePolicy({
 });
 const CLASSROOM_CSP = tvPolicy(path.join(OUT, 'classroom'), false);
 const TOOL_CSP = toolPagePolicy({ origin: ORIGIN });
+const GRANDPRIX_CSP = publicPagePolicy({ origin: ORIGIN });
 // A page's inline scripts, allowed by their fingerprints (SITE-SEC-05).
 const pageHashes = (dir) => [...new Set(builtPages(dir).flatMap((f) => inlineScriptHashes(readFileSync(f, 'utf8'), sha256b64)))];
 // The print tool draws its preview as an unsandboxed srcdoc frame, which the page's policy
@@ -454,6 +479,14 @@ writeFileSync(path.join(OUT, '_headers'), [
   '/logo*',
   '  Cache-Control: no-cache',
   '  X-Robots-Tag: noindex, nofollow',
+  // The Grand Prix sign-up (owner 2026-12-11): a PUBLIC page that seals names in the browser.
+  // This site's scripts only, no inline script, no outside file; no referrer at all, and the
+  // browser's camera, microphone and location are off.
+  '/grandprix/*',
+  '  Cache-Control: no-cache',
+  `  Content-Security-Policy: ${GRANDPRIX_CSP}`,
+  '  Referrer-Policy: no-referrer',
+  '  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()',
   '/tools/*',
   '  Cache-Control: no-cache',
   '  X-Robots-Tag: noindex, nofollow',
@@ -614,7 +647,7 @@ for (const must of ['index.html', 'app.js', 'controls.js', 'plan.js', 'logic.js'
   if (!existsSync(path.join(CAST_OUT, must))) throw new Error(`the Cast site build is missing ${must}`);
 }
 
-for (const must of ['index.html', 'lobby/index.html', 'lobby/countdown.html', 'lobby/settings.html', 'lobby/projector-remote.html', 'lobby/scoreboard.html', 'journey/index.html', 'journey/remote/index.html', 'classroom/index.html', 'classroom/version.json', 'classroom/src/logic.js', 'classroom/src/stage.js', 'classroom/src/shared/classroomRemote.js', 'classroom/src/shared/screenShare.js', 'classroom/remote/index.html', 'classroom/remote/remote.js', 'classroom/bible/lookup.js', 'classroom/bible/kjv/43-john.json', 'journey/remote/remote.js', 'journey/bible/lookup.js', 'journey/bible/kjv/43-john.json', 'journey/src/shared/journeyRemote.js', 'lobby/shared/sync.json', 'checkin/index.html', 'checkin/ym/index.html', 'checkin/desk-transport.js', 'checkin/cloud-crypto.js', 'checkin/clubs.js', 'checkin/brand/fonts.css', 'links/index.html', 'tv/index.html', 'tv/app.js', 'tv/logic.js', 'tv/send/index.html', 'tv/send/app.js', 'tv/send/logic.js', 'tv/shared/sendToTv.js', 'tv/shared/sync-protocol.js', 'tv/shared/cloud-crypto.js', 'tv/church/church.css', 'tv/church/kvbc-logo-white.png', 'tv/church/fonts/Jost-Variable.ttf', 'classroom/src/shared/sendToTvButton.js', 'journey/src/shared/sendToTvButton.js', 'copyright/index.html', 'logo/index.html', 'tools/handbook-form/index.html', 'tools/print/index.html', 'tools/email/index.html', 'tools/email/app.js', 'tools/email/logic.js', 'tools/email/mailhtml.js', 'tools/email/art/awana.png', 'tools/email/art/tnt.png', 'tools/email/shared/sync-protocol.js', 'tools/shares/index.html', 'tools/shares/app.js', 'tools/shares/shared/cloud-crypto.js', 'tools/photos/index.html', 'tools/photos/app.js', 'tools/photos/logic.js', 'tools/photos/shared/sync-protocol.js', 'tools/photos/shared/cloud-crypto.js', 'tools/print/shared/letterhead.js', 'tools/tally/index.html', 'presentation/index.html', 'presentation/app.js', 'presentation/shared/cloud-crypto.js', 'classic.html', 'robots.txt', 'lobby/showcase.html', 'lobby/countdown-showcase.html', 'lobby/settings-showcase.html', 'journey/showcase.html', 'journey/remote/showcase.html', 'checkin/showcase.html']) {
+for (const must of ['index.html', 'lobby/index.html', 'lobby/countdown.html', 'lobby/settings.html', 'lobby/projector-remote.html', 'lobby/scoreboard.html', 'journey/index.html', 'journey/remote/index.html', 'classroom/index.html', 'classroom/version.json', 'classroom/src/logic.js', 'classroom/src/stage.js', 'classroom/src/shared/classroomRemote.js', 'classroom/src/shared/screenShare.js', 'classroom/remote/index.html', 'classroom/remote/remote.js', 'classroom/bible/lookup.js', 'classroom/bible/kjv/43-john.json', 'journey/remote/remote.js', 'journey/bible/lookup.js', 'journey/bible/kjv/43-john.json', 'journey/src/shared/journeyRemote.js', 'lobby/shared/sync.json', 'checkin/index.html', 'checkin/ym/index.html', 'checkin/desk-transport.js', 'checkin/cloud-crypto.js', 'checkin/clubs.js', 'checkin/brand/fonts.css', 'links/index.html', 'tv/index.html', 'tv/app.js', 'tv/logic.js', 'tv/send/index.html', 'tv/send/app.js', 'tv/send/logic.js', 'tv/shared/sendToTv.js', 'tv/shared/sync-protocol.js', 'tv/shared/cloud-crypto.js', 'tv/church/church.css', 'tv/church/kvbc-logo-white.png', 'tv/church/fonts/Jost-Variable.ttf', 'classroom/src/shared/sendToTvButton.js', 'journey/src/shared/sendToTvButton.js', 'copyright/index.html', 'logo/index.html', 'grandprix/index.html', 'grandprix/app.js', 'grandprix/logic.js', 'grandprix/faq.js', 'grandprix/gp.css', 'grandprix/faq/index.html', 'grandprix/fonts/figtree.woff2', 'grandprix/shared/grandPrix.js', 'grandprix/shared/grandPrixCrypto.js', 'grandprix/shared/cloud-crypto.js', 'tools/handbook-form/index.html', 'tools/print/index.html', 'tools/email/index.html', 'tools/email/app.js', 'tools/email/logic.js', 'tools/email/mailhtml.js', 'tools/email/art/awana.png', 'tools/email/art/tnt.png', 'tools/email/shared/sync-protocol.js', 'tools/shares/index.html', 'tools/shares/app.js', 'tools/shares/shared/cloud-crypto.js', 'tools/photos/index.html', 'tools/photos/app.js', 'tools/photos/logic.js', 'tools/photos/shared/sync-protocol.js', 'tools/photos/shared/cloud-crypto.js', 'tools/print/shared/letterhead.js', 'tools/tally/index.html', 'presentation/index.html', 'presentation/app.js', 'presentation/shared/cloud-crypto.js', 'classic.html', 'robots.txt', 'lobby/showcase.html', 'lobby/countdown-showcase.html', 'lobby/settings-showcase.html', 'journey/showcase.html', 'journey/remote/showcase.html', 'checkin/showcase.html']) {
   if (!existsSync(path.join(OUT, must))) throw new Error(`site build is missing ${must}`);
 }
 console.log(`\n✓ site/dist built for ${ORIGIN} (build ${BUILD_ID.slice(0, 7)})`);

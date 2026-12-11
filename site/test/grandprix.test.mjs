@@ -1,0 +1,146 @@
+// The Grand Prix sign-up page and its questions (owner 2026-12-11; docs/GRAND-PRIX-SIGNUP.md):
+// the page's pure helpers, the FAQ's data (facts only; drafts never published), the built pages
+// (no inline script, nothing from another host, their own strict policy), the redirect and /links.
+// The browser flows (two phones, edit, cancel, 360 px, every question opening) are
+// lobby/e2e/grandprix.spec.js.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as gp from '../../shared/grandPrix.js';
+import {
+  LINK_STORE, carsWords, changeRacers, closedWords, fieldId, leagueChip, mailWords, problemWords, seasonTokens, siblingNudge,
+} from '../grandprix/logic.js';
+import { FAQ, RULES, publishedFaq, wordsHtml } from '../grandprix/content.mjs';
+import { faqPage, signupPage, starburst, tearPath } from '../grandprix/render.mjs';
+import { PAGE_REDIRECTS } from '../lib/redirects.js';
+import { publicPagePolicy } from '../lib/securityHeaders.js';
+
+const SITE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const S = gp.GP_SEASON_DEFAULT;
+const T = seasonTokens(S, gp);
+const read = (p) => readFileSync(path.join(SITE, p), 'utf8');
+
+test('the season words fill every token the pages use', () => {
+  assert.equal(T.raceDay, 'Saturday, March 20');
+  assert.equal(T.closes, 'Sat, Mar 6 at 2 PM');
+  assert.equal(T.closesWhy, ', when build day starts');
+  assert.equal(T.checkInBy, '1:50 PM');
+  assert.equal(T.juniorAges, '2-7');
+  assert.equal(T.seniorAges, '8-13');
+  assert.equal(T.fee, '$5');
+  const html = read('grandprix/index.html');
+  for (const m of html.matchAll(/data-gp="(\w+)"/g)) assert.ok(m[1] in T, `token ${m[1]}`);
+});
+
+test('the league chip follows the age as it is typed', () => {
+  assert.deepEqual(leagueChip('', S, gp), { tone: 'none', text: '', league: '' });
+  assert.deepEqual(leagueChip('5', S, gp), { tone: 'league', text: 'Junior league', league: 'junior' });
+  assert.deepEqual(leagueChip('8', S, gp), { tone: 'league', text: 'Senior league', league: 'senior' });
+  assert.equal(leagueChip('1', S, gp).text, '2 and up');
+  assert.equal(leagueChip('40', S, gp).text, '13 and under');
+  assert.equal(leagueChip('x', S, gp).text, 'Numbers only');
+});
+
+test('the brother-or-sister card: after a first and last name, while there is room, unless waved away', () => {
+  assert.equal(siblingNudge([{ first: 'Ada', last: '' }], 6, false), null);
+  assert.deepEqual(siblingNudge([{ first: 'Ada', last: 'Lovelace' }], 6, false), { last: 'Lovelace' });
+  assert.equal(siblingNudge([{ first: 'Ada', last: 'Lovelace' }], 6, true), null);
+  assert.equal(siblingNudge(Array(6).fill({ first: 'A', last: 'Bee' }), 6, false), null);
+  assert.deepEqual(siblingNudge([{ first: 'Ada', last: 'Lovelace' }, { first: 'Ben', last: 'Lovelace' }], 6, false), { last: 'Lovelace' });
+});
+
+test('closed, problems and the email in plain words', () => {
+  assert.equal(closedWords('not-set-up', T.closes).title, 'Sign-ups open soon');
+  assert.match(closedWords('deadline', T.closes).text, /closed Sat, Mar 6 at 2 PM/);
+  assert.equal(closedWords('full', '').title, 'Every spot is taken');
+  assert.match(problemWords(0, null), /couldn’t reach/);
+  assert.match(problemWords(409, { reason: 'full', left: 1 }), /Only 1 spot is left/);
+  assert.match(problemWords(429, { reason: 'busy' }), /hour/);
+  assert.match(mailWords('sent'), /emailed/);
+  assert.match(mailWords('off'), /save your private link/);
+  assert.equal(carsWords([4]), 'Car #4');
+  assert.equal(carsWords([4, 5, 6]), 'Cars #4, #5 and #6');
+  assert.equal(LINK_STORE, 'awanaGrandPrixLink.v1');
+});
+
+test('a change names each kept racer’s car and leaves a new one null', () => {
+  assert.deepEqual(changeRacers([{ car: 3 }, { car: null }], [{ league: 'junior' }, { league: 'senior' }]), [{ league: 'junior', car: 3 }, { league: 'senior', car: null }]);
+  assert.equal(fieldId('racer.2.age'), 'r2-age');
+  assert.equal(fieldId('parent.email'), 'p-email');
+  assert.equal(fieldId('adults'), 'a-count');
+});
+
+test('the FAQ: one data file, the owner’s cost answer, facts only, drafts never published', () => {
+  const ids = FAQ.map((f) => f.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const id of ['who', 'awana', 'cost', 'leagues', 'build-day', 'check-in', 'car-rules', 'race-day', 'adult-league', 'change', 'privacy', 'deadline']) {
+    assert.ok(publishedFaq().some((f) => f.id === id), `${id} is published`);
+  }
+  const cost = FAQ.find((f) => f.id === 'cost');
+  assert.equal(cost.a[0], 'Racing is free for Awana-aged clubbers and students.');
+  assert.match(cost.a[1], /^Adults race in the Adult League for \{fee\}, paid at the check-in desk on race day\. If enough adults tell us they’re interested, we’ll order specialty higher-performance car kits for the Adult League\. Those take a little longer to arrive than the kids’ kits, so let us know early\.$/);
+  for (const d of FAQ.filter((f) => f.draft)) assert.ok(d.todo && d.todo.length > 10, `${d.id} says what to fill`);
+  const page = faqPage(T);
+  for (const d of FAQ.filter((f) => f.draft)) assert.ok(!page.includes(`id="${d.id}"`), `${d.id} is not published`);
+  for (const f of publishedFaq()) {
+    assert.ok(page.includes(`<details class="faq" id="${f.id}">`), f.id);
+    assert.ok(page.includes(`<a href="#${f.id}">`), `${f.id} in the jump list`);
+  }
+  assert.ok(!/TO FILL|TODO|placeholder/i.test(page));
+  assert.throws(() => wordsHtml('{nope}', T), /unknown token/);
+  // The privacy answer says what is built: the purge after race day.
+  assert.match(FAQ.find((f) => f.id === 'privacy').a.join(' '), /\{purgeDays\} days after race day/);
+  assert.equal(T.purgeDays, String(gp.GP_PURGE_DAYS));
+  assert.ok(RULES.every((g) => g.items.length));
+});
+
+test('the built pages: no inline script, no outside file, the drawings put in', () => {
+  const html = signupPage(read('grandprix/index.html'), T);
+  for (const page of [html, faqPage(T)]) {
+    assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(page), 'no inline script');
+    assert.ok(!/\bon[a-z]+=/i.test(page), 'no inline handler');
+    assert.ok(!/\bstyle=/i.test(page), 'no style attribute (style-src self)');
+    assert.ok(!/https?:\/\/(?!www\.w3\.org)/.test(page.replace(/content="[^"]*"/g, '')), 'no outside URL');
+  }
+  assert.ok(!html.includes('<!--GP:'), 'every placeholder filled');
+  assert.ok(html.includes(`<span data-gp="raceDayShort">Sat, Mar 20</span>`));
+  assert.match(tearPath(), /^M0,0 L400,0/);
+  assert.equal(starburst(16).split(' ').length, 32);
+  for (const f of readdirSync(path.join(SITE, 'grandprix')).filter((x) => x.endsWith('.js'))) {
+    assert.ok(!/https?:\/\//.test(read(`grandprix/${f}`).replace(/\/\/.*$/gm, '')), `${f} names no outside host`);
+  }
+});
+
+test('its policy: this site only, no inline anything', () => {
+  const p = publicPagePolicy({ origin: 'https://awana.kvbchurch.org' });
+  assert.match(p, /default-src 'none'/);
+  assert.match(p, /script-src 'self';/);
+  assert.match(p, /style-src 'self';/);
+  assert.match(p, /connect-src 'self' https:\/\/awana\.kvbchurch\.org;/);
+  assert.match(p, /form-action 'none'/);
+  assert.ok(!/unsafe/.test(p));
+  assert.throws(() => publicPagePolicy({ origin: 'http://x.test' }));
+});
+
+test('/grand-prix lands on the page, and /links lists it', () => {
+  assert.ok(PAGE_REDIRECTS.some(([from, to]) => from === '/grand-prix' && to === '/grandprix/'));
+  const links = read('links/index.html');
+  assert.match(links, /href="\/grandprix\/"><b>Grand Prix sign-up<\/b>/);
+  assert.match(links, /href="\/grandprix\/faq\/"><b>Grand Prix questions<\/b>/);
+});
+
+const DIST = path.join(SITE, 'dist');
+test('the build: the files, the headers', { skip: !existsSync(path.join(DIST, 'grandprix', 'index.html')) && 'site/dist is not built' }, () => {
+  for (const f of ['index.html', 'faq/index.html', 'app.js', 'logic.js', 'faq.js', 'gp.css', 'car.svg', 'fonts/figtree.woff2', 'fonts/caveat-brush-accent.woff2', 'shared/grandPrix.js', 'shared/grandPrixCrypto.js', 'shared/cloud-crypto.js']) {
+    assert.ok(existsSync(path.join(DIST, 'grandprix', f)), f);
+  }
+  const headers = readFileSync(path.join(DIST, '_headers'), 'utf8');
+  const at = headers.indexOf('/grandprix/*');
+  assert.ok(at > 0);
+  const rule = headers.slice(at, headers.indexOf('\n/', at + 1));
+  assert.match(rule, /Content-Security-Policy: default-src 'none'; script-src 'self';/);
+  assert.match(rule, /Referrer-Policy: no-referrer/);
+  assert.match(readFileSync(path.join(DIST, '_redirects'), 'utf8'), /^\/grand-prix \/grandprix\/ 301$/m);
+});

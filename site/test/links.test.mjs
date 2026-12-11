@@ -20,6 +20,7 @@ const ALLOWED = [
   '/tools/email/', // owner 2026-11-13: club email, each director writes to their own club's parents
   '/tools/print/', // owner 2026-10-28: the letterhead maker; renamed the Print tool 2026-11-05
   '/tools/photos/', // owner 2026-12-02: the no-photo list, by club, for leaders with the passphrase
+  '/grandprix/', '/grandprix/faq/', // owner 2026-12-11: the Grand Prix sign-up and its questions, under Events
   '/tv/send/', // owner 2026-12-09: Send to a TV, under Remotes
   // ...and beside each screen, the phone page with that screen picked (the one query string allowed).
   '/tv/send/?screen=classroom', '/tv/send/?screen=journey', '/tv/send/?screen=lobby', '/tv/send/?screen=projector',
