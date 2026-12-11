@@ -135,7 +135,7 @@ test('the church TVs: computers with the display role, On now first', () => {
 test('a church TV\'s tap', () => {
   const on = { name: 'Lobby PC', online: true };
   assert.equal(sentWords({ ok: true, status: 200, body: {} }, on), 'Sent. The TV switches in a few seconds.');
-  assert.match(sentWords({ ok: true, status: 200, body: {} }, { name: 'Sound room', online: false }), /Sound room is off: it switches if it comes on/);
+  assert.match(sentWords({ ok: true, status: 200, body: {} }, { name: 'Sound room', online: false }), /Sound room is off right now\. It switches if it is turned on/);
   assert.match(sentWords({ ok: false, status: 0, body: null }, on), /internet/);
   assert.match(sentWords({ ok: false, status: 429, body: null }, on), /Too many/);
   const app = read('../tv/send/app.js');
@@ -147,7 +147,7 @@ test('the code box: digits only, six, and plain words for every answer', () => {
   assert.deepEqual(typedCode('123-45 6x7'), { digits: '123456', shown: '123 456', ready: true });
   assert.equal(approveWords({ ok: true, status: 200, body: { ok: true } }, 'the Lobby TV').words,
     'Paired. The TV is opening the Lobby TV. You can close this page.');
-  assert.match(approveWords({ ok: false, status: 404, body: { error: 'no-code' } }, 'Lobby TV').words, /not found, or it has run out/);
+  assert.match(approveWords({ ok: false, status: 404, body: { error: 'no-code' } }, 'Lobby TV').words, /did not work or has run out/);
   assert.match(approveWords({ ok: false, status: 429, body: { reason: 'locked', retryAfterSec: 61 } }, 'x').words, /Wait 2 minutes/);
   assert.match(approveWords({ ok: false, status: 429, body: { reason: 'locked', retryAfterSec: 30 } }, 'x').words, /Wait 1 minute,/);
   assert.match(approveWords({ ok: false, status: 0, body: null }, 'x').words, /internet/);

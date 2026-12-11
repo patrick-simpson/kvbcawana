@@ -61,7 +61,7 @@ export function tvStateWords(tv) {
 export function tvListWords(tvs, error = '') {
   if (error) return error;
   if (tvs === null) return 'Looking for the church TVs…';
-  if (tvs.length === 0) return 'No church TV is set up yet. A TV with KVBC Awana shows here once it is signed in with the display turned on.';
+  if (tvs.length === 0) return 'No church TV is set up yet. A TV running KVBC Awana shows up here once it is signed in and its display is turned on.';
   return '';
 }
 
@@ -71,10 +71,10 @@ export function tvListWords(tvs, error = '') {
  * @param {{name: string, online: boolean}} tv
  */
 export function sentWords(res, tv) {
-  if (res.ok) return tv.online ? 'Sent. The TV switches in a few seconds.' : `Sent. ${tv.name} is off: it switches if it comes on within 10 minutes.`;
+  if (res.ok) return tv.online ? 'Sent. The TV switches in a few seconds.' : `Sent. ${tv.name} is off right now. It switches if it is turned on in the next 10 minutes.`;
   if (res.status === 401) return 'Signed out. Sign in again.';
   if (res.status === 429) return 'Too many presses. Wait a moment, then try again.';
-  if (res.status === 0) return 'Could not reach the service. Check the internet.';
+  if (res.status === 0) return 'Could not reach the church’s service. Check your phone’s internet and try again.';
   if (res.status === 404) return 'That TV is no longer set up. Refresh the list.';
   return 'Not sent. Try again in a minute.';
 }
@@ -98,14 +98,14 @@ export function typedCode(raw) {
 export function approveWords(res, phrase) {
   const b = res.body || {};
   if (res.ok) return { ok: true, words: `Paired. The TV is opening ${phrase}. You can close this page.` };
-  if (res.status === 404) return { ok: false, words: 'That code was not found, or it has run out. Check the code on the TV (it changes every 10 minutes) and type it again.' };
+  if (res.status === 404) return { ok: false, words: 'That code did not work or has run out. Type the code the TV shows now (it changes every 10 minutes).' };
   if (res.status === 429) {
     const min = Math.max(1, Math.ceil((Number(b.retryAfterSec) || 600) / 60));
     return { ok: false, words: `Too many wrong codes. Wait ${min} minute${min === 1 ? '' : 's'}, then try again.` };
   }
   if (res.status === 400) return { ok: false, words: 'Pick a screen at the top first.' };
   if (res.status === 401) return { ok: false, words: 'Signed out. Sign in again.' };
-  if (res.status === 0) return { ok: false, words: 'Could not reach the service. Check the internet.' };
+  if (res.status === 0) return { ok: false, words: 'Could not reach the church’s service. Check your phone’s internet and try again.' };
   return { ok: false, words: 'Not paired. Try again in a minute.' };
 }
 

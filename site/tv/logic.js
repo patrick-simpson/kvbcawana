@@ -45,8 +45,8 @@ export function pairResult(res, { isTvCode, isTvPairId, now, ttlMs }) {
   if (res.ok && isTvCode(b.code) && isTvPairId(b.pairId)) return { kind: 'code', pairId: b.pairId, code: b.code, expiresAt: now + ttlMs };
   if (res.status === 429 && b.reason === 'hourly') return { kind: 'wait', words: 'This network asked for too many codes this hour. Try again later.' };
   if (res.status === 429) return { kind: 'wait', words: 'Too many TVs are waiting for a code. This TV tries again in a minute.' };
-  if (res.status === 0) return { kind: 'wait', words: 'Could not reach the service. Check this TV’s internet. Trying again…' };
-  return { kind: 'wait', words: 'The service could not make a code just now. Trying again…' };
+  if (res.status === 0) return { kind: 'wait', words: 'Could not reach the church’s service. Check this TV’s internet; it keeps trying.' };
+  return { kind: 'wait', words: 'The church’s service could not make a code just now. This TV keeps trying.' };
 }
 
 /**

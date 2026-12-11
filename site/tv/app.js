@@ -62,7 +62,7 @@ function later(ms) {
 /** Paired: the session and the display key in the slots every screen reads, then the screen. */
 function open(r) {
   const path = screenPath(r.screen, TV_SCREENS);
-  if (!path) { showNote('That screen is not known here. Send it again from your phone.'); return; }
+  if (!path) { showNote('This TV does not know that screen. Send it again from your phone.'); return; }
   const kept = store.set(SESSION_KEY, r.session) && (!r.displayKey || store.set(DISPLAY_KEY, r.displayKey));
   if (!kept) { showNote('This TV’s browser does not keep a sign-in, so it cannot show the screen. Try another TV or browser.'); return; }
   showNote('Paired. Opening…');
@@ -73,7 +73,7 @@ async function step() {
   const s = nextStep({ startedAt, now: Date.now(), giveUpMs: TV_PAIR_GIVE_UP_MS, expiresAt: pairing ? pairing.expiresAt : 0 });
   if (s === 'stop') {
     pairing = null;
-    showNote('This TV stopped asking for a code after 30 minutes. Refresh the page (or send it again from your phone) to get a new code.');
+    showNote('This TV stopped waiting for a code after 30 minutes. Refresh the page, or send it again from your phone.');
     return;
   }
   if (s === 'pair') {

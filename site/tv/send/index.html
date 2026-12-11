@@ -58,7 +58,7 @@
   <h1>Send to a TV</h1>
   <form class="card" id="signin" hidden>
     <h2>Sign in</h2>
-    <p>Put a screen on a TV, then put your phone away. Leaders only.</p>
+    <p>For leaders: put a screen on a TV, then put your phone away.</p>
     <label for="passphrase">Church passphrase</label>
     <input id="passphrase" type="password" autocomplete="current-password">
     <button type="submit" class="go" id="signin-btn">Sign in</button>
@@ -67,8 +67,8 @@
 
   <div id="app" hidden>
     <section class="card" aria-labelledby="screens-h">
-      <p class="kicker" id="screens-h">The screen</p>
-      <div id="screens" role="group" aria-label="The screen"></div>
+      <p class="kicker" id="screens-h">Pick a screen</p>
+      <div id="screens" role="group" aria-label="Pick a screen"></div>
     </section>
 
     <section class="card" aria-labelledby="church-h">
@@ -76,7 +76,7 @@
         <h2 id="church-h">A church TV</h2>
         <button type="button" class="quiet" id="refresh">Refresh</button>
       </div>
-      <p class="help">A TV with the KVBC Awana app. Tap it to show <span data-words></span> there.</p>
+      <p class="help">These TVs run the KVBC Awana app. Tap one to show <span data-words></span> on it.</p>
       <ul id="tvs"></ul>
       <p class="help" id="tvs-note" role="status"></p>
       <p class="note good" id="tv-sent" role="status"></p>
@@ -84,7 +84,7 @@
 
     <section class="card" id="cast-sec" aria-labelledby="cast-h" hidden>
       <h2 id="cast-h">A Chromecast</h2>
-      <p class="help">The phone and the Chromecast on the same Wi-Fi. The TV then shows a code: type it below.</p>
+      <p class="help">Your phone and the Chromecast need to be on the same Wi-Fi. The TV will then show a code. Type it below.</p>
       <button type="button" class="go" id="cast-btn">Cast to a Chromecast</button>
       <p class="note" id="cast-note" role="status"></p>
     </section>

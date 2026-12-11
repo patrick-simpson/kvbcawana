@@ -53,7 +53,7 @@ function signedOut(res) {
   if (res.status !== 401) return false;
   session = '';
   store.del(SESSION_KEY);
-  showSignIn('Signed out (the passphrase may have changed). Sign in again.');
+  showSignIn('You were signed out, maybe because the passphrase changed. Sign in again.');
   return true;
 }
 
@@ -69,7 +69,7 @@ async function signIn(event) {
   if (!typed.trim()) { $('note').textContent = 'Type the church passphrase.'; return; }
   if (!base) { $('note').textContent = 'The service is not reachable right now. Reload in a minute.'; return; }
   $('signin-btn').disabled = true;
-  $('note').textContent = 'Signing in… (a second or two)';
+  $('note').textContent = 'Signing in…';
   try {
     const plain = (p, o = {}) => fetch(base + p, { method: o.method || 'GET', headers: o.body === undefined ? {} : { 'Content-Type': 'application/json' }, body: o.body === undefined ? undefined : JSON.stringify(o.body), cache: 'no-store' })
       .then((r) => r.json().then((b) => ({ ok: r.ok, status: r.status, body: b }), () => ({ ok: r.ok, status: r.status, body: null })), () => ({ ok: false, status: 0, body: null }));
@@ -83,7 +83,7 @@ async function signIn(event) {
     $('passphrase').value = '';
     showApp();
   } catch {
-    $('note').textContent = 'This browser could not sign in (it may be too old).';
+    $('note').textContent = 'This browser could not sign in. It may be too old, so try another one.';
   } finally {
     $('signin-btn').disabled = false;
   }
@@ -184,7 +184,7 @@ async function castToChromecast() {
     $('cast-note').textContent = 'The TV is opening the page. When it shows a code, type it below.';
     $('code').focus();
   } catch (e) {
-    $('cast-note').textContent = e === 'cancel' || e?.code === 'cancel' ? '' : 'Could not cast. Check the phone and the Chromecast are on the same Wi-Fi, then try again.';
+    $('cast-note').textContent = e === 'cancel' || e?.code === 'cancel' ? '' : 'Could not cast. Make sure the phone and the Chromecast are on the same Wi-Fi, then try again.';
   }
 }
 
