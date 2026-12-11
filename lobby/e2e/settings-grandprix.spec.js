@@ -14,9 +14,9 @@ const SYNC = 'https://sync.test';
 const SESSION = 'v1.1.1790839331729.oWr6n92IJW5ldPGmtiyjPHAZpca-QGToNlKGXlKI6vc';
 const PASS = 'kennebec river';
 const SAMPLE = [
-  { racers: [{ first: 'Sample', last: 'Racer', age: 6 }, { first: 'Example', last: 'Racer', age: 10 }], parent: { name: 'Pat Sample', phone: '(207) 555-0100', email: 'pat@example.org' }, build: true, adults: 2 },
-  { racers: [{ first: 'Demo', last: 'Driver', age: 4 }], parent: { name: 'Jo Demo', phone: '(207) 555-0101', email: 'jo@example.org' }, build: false, adults: 0 },
-  { racers: [{ first: 'Test', last: 'Pilot', age: 12 }], parent: { name: 'Lee Test', phone: '(207) 555-0102', email: 'lee@example.org' }, build: true, adults: 1 },
+  { racers: [{ first: 'Sample', last: 'Racer', age: 6 }, { first: 'Example', last: 'Racer', age: 10 }, { first: 'Pat', last: 'Sample', age: 41 }], parent: { name: 'Pat Sample', phone: '(207) 555-0100', email: 'pat@example.org' }, build: true },
+  { racers: [{ first: 'Demo', last: 'Driver', age: 4 }, { first: 'Dana', last: 'Driver', age: 16 }], parent: { name: 'Jo Demo', phone: '(207) 555-0101', email: 'jo@example.org' }, build: false },
+  { racers: [{ first: 'Test', last: 'Pilot', age: 12 }], parent: { name: 'Lee Test', phone: '(207) 555-0102', email: 'lee@example.org' }, build: true },
 ];
 
 test.use({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -29,13 +29,13 @@ test('the Grand Prix card: counts, adults interested, the list opened with the p
   const signups = [];
   for (const s of SAMPLE) {
     const { id } = newSignupSecrets();
-    const cars = s.racers.map((r) => ({ n: n++, league: r.age <= 7 ? 'junior' : 'senior' }));
-    signups.push({ id, cars, build: s.build, adults: s.adults, at: '2027-01-12T15:00:00.000Z', changedAt: '2027-01-12T15:00:00.000Z', leaders: await sealForLeaders(key.pub, id, { v: 1, ...s }) });
+    const cars = s.racers.map((r) => ({ n: n++, league: r.age <= 7 ? 'junior' : r.age <= 13 ? 'senior' : 'adult', fee: r.age >= 19 }));
+    signups.push({ id, cars, build: s.build, at: '2027-01-12T15:00:00.000Z', changedAt: '2027-01-12T15:00:00.000Z', leaders: await sealForLeaders(key.pub, id, { v: 1, ...s }) });
   }
   const admin = {
     season: GP_SEASON_DEFAULT, open: true, rev: 1, state: { open: true, why: '' }, key: { pub: key.pub, kid: key.kid, sealed: key.sealed },
     mail: { ready: true, from: 'awana@kvbchurch.org' },
-    counts: { signups: 3, racers: 4, junior: 2, senior: 2, build: 2, adults: 3, adultFamilies: 2, cancelled: 0 }, next: 5,
+    counts: { signups: 3, racers: 6, junior: 2, senior: 2, adult: 2, adults: 1, build: 2, cancelled: 0 }, next: 7,
     purgeAt: '2027-05-20T04:00:00.000Z', signups,
   };
   await page.addInitScript((s) => localStorage.setItem('awanaSyncSession.v1', s), SESSION);
@@ -56,8 +56,8 @@ test('the Grand Prix card: counts, adults interested, the list opened with the p
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await dialog.getByRole('button', { name: /History/ }).or(dialog.getByRole('tab', { name: 'History' })).first().click();
   const card = dialog.locator('.panel-card', { has: page.getByRole('heading', { name: 'Grand Prix' }) });
-  await expect(card.getByText('Adults interested: 3 (2 families; $5 each at check-in). Enough of them decides the special Adult League kits.')).toBeVisible();
-  await expect(card.getByText(/^Open\. Sign-ups close Sat, Mar 6 at 2 PM\./)).toBeVisible();
+  await expect(card.getByText(/^Adults interested: 1\./)).toBeVisible();
+  await expect(card.getByText(/^Open\. Sign-ups close Sat, Mar 6 at 4 PM\./)).toBeVisible();
   await card.getByLabel('Passphrase').fill(PASS);
   await card.getByRole('button', { name: 'Open the names' }).click();
   await expect(card.getByRole('cell', { name: 'Sample Racer' })).toBeVisible({ timeout: 20000 });

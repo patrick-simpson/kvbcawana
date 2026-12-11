@@ -36,7 +36,7 @@ const FIELDS = [
   ['Build day', [['buildDate', 'Date', 'date'], ['buildFrom', 'From', 'time'], ['buildTo', 'To', 'time'], ['buildWhere', 'Where', 'text']]],
   ['Car check-in', [['checkinDate', 'Club night', 'date'], ['raceDayBy', 'Or race day by', 'time']]],
   ['Race day', [['raceDate', 'Date', 'date'], ['raceAt', 'Starts', 'time'], ['raceWhere', 'Where', 'text'], ['checkInMinutes', 'Cars checked in, minutes before', 'number']]],
-  ['Leagues (ages)', [['juniorMin', 'Junior from', 'number'], ['juniorMax', 'Junior to', 'number'], ['seniorMin', 'Senior from', 'number'], ['seniorMax', 'Senior to', 'number']]],
+  ['Leagues (ages)', [['juniorMin', 'Junior from', 'number'], ['juniorMax', 'Junior to', 'number'], ['seniorMin', 'Senior from', 'number'], ['seniorMax', 'Senior to', 'number'], ['adultMin', 'Adult League from', 'number'], ['feeAge', 'Pays $5 from age', 'number']]],
   ['Sign-ups close', [['closesDate', 'Date', 'date'], ['closesAt', 'Time', 'time']]],
 ];
 
@@ -50,7 +50,7 @@ function SeasonEditor({ admin, onSaved }) {
     setBusy(false);
     if (!r.ok) { setNote(r.body?.error || 'Not saved. Try again.'); return; }
     setForm(seasonForm(r.body.season));
-    setNote('Saved. A value that did not make sense kept its old one.');
+    setNote('Saved. Anything that didn’t make sense was left as it was.');
     onSaved(r.body);
   };
   return (
@@ -123,7 +123,7 @@ function Names({ admin, url }) {
         <div className="field">
           <label htmlFor="gp-pass">Passphrase</label>
           <input id="gp-pass" type="password" autoComplete="off" value={pass} onChange={(e) => setPass(e.target.value)} />
-          <span className="hint">The names are sealed. The passphrase opens them in this browser only; it is never sent for this, and never saved.</span>
+          <span className="hint">The names are locked. The passphrase opens them in this browser only. It isn’t sent anywhere or saved.</span>
         </div>
         <button type="submit" className="ghost section-jump" disabled={busy || !pass.trim()}>{busy ? 'Opening…' : 'Open the names'}</button>
         {note ? <Hint>{note}</Hint> : null}
@@ -141,10 +141,10 @@ function Names({ admin, url }) {
       <div className="hist-table-wrap">
         <table className="hist-table">
           <caption>{rows.length} racer{rows.length === 1 ? '' : 's'}</caption>
-          <thead><tr>{['Car', 'Racer', 'Age', 'League', 'Parent', 'Phone', 'Email', 'Build day'].map((h) => <th scope="col" key={h}>{h}</th>)}</tr></thead>
+          <thead><tr>{['Car', 'Racer', 'Age', 'League', 'Pays $5', 'Parent', 'Phone', 'Email', 'Build day'].map((h) => <th scope="col" key={h}>{h}</th>)}</tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.car}>
-              <td>#{r.car}</td><td>{r.first} {r.last}</td><td>{r.age}</td><td>{r.league}</td>
+              <td>#{r.car}</td><td>{r.first} {r.last}</td><td>{r.age}</td><td>{r.league}</td><td>{r.fee ? 'Yes' : ''}</td>
               <td>{r.parent}</td><td>{r.phone}</td><td>{r.email}</td><td>{r.build ? 'Yes' : ''}</td>
             </tr>
           ))}</tbody>
@@ -167,7 +167,7 @@ function SetUp({ onDone, url }) {
     }
     setPass('');
     const key = await makeGrandPrixKey().catch(() => null);
-    if (!key) { setBusy(false); setNote('The key could not be made. Try again.'); return; }
+    if (!key) { setBusy(false); setNote('That didn’t work. Try again.'); return; }
     const r = await syncAuthed('/v1/grandprix/key', { method: 'PUT', body: key });
     setBusy(false);
     if (r.status !== 201 && r.status !== 200) { setNote(r.status === 409 ? 'Another leader set it up a moment ago.' : (r.body?.error || 'Not saved. Try again.')); }
@@ -175,7 +175,7 @@ function SetUp({ onDone, url }) {
   };
   return (
     <form className="hist-unlock" onSubmit={(e) => { e.preventDefault(); if ((pass.trim() || historyUnlocked()) && !busy) go(); }}>
-      <p className="hint">Sign-ups are sealed to a key only leaders can open: it is made here, sealed to the church history key, and opened with the passphrase.</p>
+      <p className="hint">Sign-ups are locked with a key that only leaders can open with the church passphrase. Setting up makes that key.</p>
       {historyUnlocked() ? null : (
         <div className="field">
           <label htmlFor="gp-setup-pass">Passphrase</label>
@@ -199,7 +199,7 @@ function Clear({ admin, onDone }) {
   return (
     <details className="gp-clear">
       <summary>Clear this season</summary>
-      <p className="hint">Deletes every {admin.season.season} sign-up for good (they are also deleted by themselves {new Date(admin.purgeAt).toLocaleDateString()}). Car numbers are never handed out twice.</p>
+      <p className="hint">Deletes every {admin.season.season} sign-up for good. They are deleted anyway on {new Date(admin.purgeAt).toLocaleDateString()}. Car numbers are never given out twice.</p>
       <div className="field">
         <label htmlFor="gp-clear">Type {admin.season.season} to clear</label>
         <input id="gp-clear" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
@@ -240,18 +240,18 @@ export function GrandPrixCard() {
   };
   return (
     <PanelCard title="Grand Prix" tab={TAB}>
-      <p className="hint">The public sign-up: <a href="/grandprix/" target="_blank" rel="noreferrer">awana.kvbchurch.org/grandprix</a> · <a href="/grandprix/faq/" target="_blank" rel="noreferrer">questions</a></p>
+      <p className="hint">The sign-up page: <a href="/grandprix/" target="_blank" rel="noreferrer">awana.kvbchurch.org/grandprix</a> · <a href="/grandprix/faq/" target="_blank" rel="noreferrer">FAQs</a></p>
       <p className="gp-state" role="status">{stateWords(admin)}</p>
       <ul className="gp-counts" aria-label="Sign-up counts">
         <li><b>{c.racers}</b><span>racers</span></li>
         <li><b>{c.junior}</b><span>Junior league</span></li>
         <li><b>{c.senior}</b><span>Senior league</span></li>
-        <li><b>{c.build}</b><span>families at build day</span></li>
+        <li><b>{c.adult}</b><span>Adult League</span></li>
         <li><b>{c.signups}</b><span>families</span></li>
-        <li><b>{c.adults}</b><span>adults interested</span></li>
+        <li><b>{c.build}</b><span>families at build day</span></li>
       </ul>
-      <p className="gp-adults">Adults interested: {c.adults}{c.adults ? ` (${c.adultFamilies} ${c.adultFamilies === 1 ? 'family' : 'families'}; $5 each at check-in)` : ''}. Enough of them decides the special Adult League kits.</p>
-      <p className="hint">{admin.mail.ready ? `Confirmation email: set up (sent from ${admin.mail.from}).` : 'Confirmation email: NOT set up. The club email’s Microsoft app secrets (MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET) are missing, so families see their link on the page only.'}</p>
+      <p className="gp-adults">Adults interested: {c.adults}. That’s Adult League racers {admin.season.feeAge} and up, who each pay $5 at the check-in desk on a Wednesday night before the race. Use it to decide on the special Adult League kits.</p>
+      <p className="hint">{admin.mail.ready ? `Confirmation emails are sent from ${admin.mail.from}.` : 'Confirmation emails are not set up: the club email’s Microsoft app settings (MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET) are missing. Families only see their link on the page.'}</p>
       {admin.key ? (
         <>
           <div className="hist-actions">

@@ -4,11 +4,11 @@
 // Grand Prix key, itself opened with the history key the passphrase unwraps
 // (historyCrypto.js). Nothing opened is stored anywhere: React state only.
 
-import { csvCell, dayWords, leagueFor, timeWords } from '../../../shared/grandPrix.js';
+import { csvCell, dayWords, leagueFor, paysFee, timeWords } from '../../../shared/grandPrix.js';
 
 /**
  * @typedef {{ car: number, first: string, last: string, age: number | '', league: string, parent: string, phone: string,
- *   email: string, build: boolean, adults: number, signup: string, at: string }} GpRow
+ *   email: string, build: boolean, fee: boolean, signup: string, at: string }} GpRow
  */
 
 /**
@@ -35,7 +35,7 @@ export function racerRows(admin, opened) {
         phone: rec ? String(rec.parent?.phone || '') : '',
         email: rec ? String(rec.parent?.email || '') : '',
         build: Boolean(s.build),
-        adults: Number(s.adults) || 0,
+        fee: r ? paysFee(r.age, admin.season) : Boolean(c.fee),
         signup: s.id,
         at: s.at,
       });
@@ -46,8 +46,8 @@ export function racerRows(admin, opened) {
 
 /** The list as CSV (a leading = + - @ defused). @param {GpRow[]} rows */
 export function rowsCsv(rows) {
-  const head = ['Car', 'First name', 'Last name', 'Age', 'League', 'Parent', 'Phone', 'Email', 'Build day', 'Adults interested', 'Signed up'];
-  const body = rows.map((r) => [r.car, r.first, r.last, r.age, r.league, r.parent, r.phone, r.email, r.build ? 'yes' : '', r.adults || '', r.at ? r.at.slice(0, 10) : ''].map(csvCell).join(','));
+  const head = ['Car', 'First name', 'Last name', 'Age', 'League', 'Pays $5', 'Parent', 'Phone', 'Email', 'Build day', 'Signed up'];
+  const body = rows.map((r) => [r.car, r.first, r.last, r.age, r.league, r.fee ? 'yes' : '', r.parent, r.phone, r.email, r.build ? 'yes' : '', r.at ? r.at.slice(0, 10) : ''].map(csvCell).join(','));
   return `${[head.join(','), ...body].join('\r\n')}\r\n`;
 }
 
@@ -57,10 +57,10 @@ export function stateWords(admin) {
   const closes = `${dayWords(c.date, { short: true })} at ${timeWords(c.at)}`;
   switch (admin.state?.why) {
     case '': return `Open. Sign-ups close ${closes}.`;
-    case 'not-set-up': return 'Not set up yet: the public page says sign-ups open soon.';
-    case 'closed': return `Paused by a leader. (The deadline is ${closes}.)`;
-    case 'deadline': return `Closed: the deadline (${closes}) has passed. Families can still change names or cancel.`;
-    case 'full': return 'Full: every spot is taken.';
+    case 'not-set-up': return 'Not set up yet. The sign-up page says sign-ups open soon.';
+    case 'closed': return `Paused by a leader. The deadline is ${closes}.`;
+    case 'deadline': return `Closed. The deadline was ${closes}. Families can still change names or cancel.`;
+    case 'full': return 'Full. Every spot is taken.';
     default: return '';
   }
 }
@@ -75,6 +75,7 @@ export function seasonForm(s) {
     checkinDate: s.checkin.date, raceDayBy: s.checkin.raceDayBy,
     raceDate: s.race.date, raceAt: s.race.at, raceWhere: s.race.where, checkInMinutes: String(s.race.checkInMinutes),
     juniorMin: String(s.leagues[0].min), juniorMax: String(s.leagues[0].max), seniorMin: String(s.leagues[1].min), seniorMax: String(s.leagues[1].max),
+    adultMin: String(s.leagues[2].min), feeAge: String(s.feeAge),
     closesDate: s.closes.date, closesAt: s.closes.at,
   };
 }
@@ -86,7 +87,8 @@ export function seasonFromForm(f) {
     build: { date: f.buildDate, from: f.buildFrom, to: f.buildTo, where: f.buildWhere },
     checkin: { date: f.checkinDate, raceDayBy: f.raceDayBy },
     race: { date: f.raceDate, at: f.raceAt, where: f.raceWhere, checkInMinutes: n(f.checkInMinutes) },
-    leagues: [{ id: 'junior', min: n(f.juniorMin), max: n(f.juniorMax) }, { id: 'senior', min: n(f.seniorMin), max: n(f.seniorMax) }],
+    leagues: [{ id: 'junior', min: n(f.juniorMin), max: n(f.juniorMax) }, { id: 'senior', min: n(f.seniorMin), max: n(f.seniorMax) }, { id: 'adult', min: n(f.adultMin) }],
+    feeAge: n(f.feeAge),
     closes: { date: f.closesDate, at: f.closesAt },
   };
 }

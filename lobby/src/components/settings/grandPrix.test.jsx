@@ -27,7 +27,7 @@ let history;
 let gpKey;
 let signups;
 
-const record = (racers, adults = 0) => ({ v: 1, racers, parent: { name: 'Pat Parent', phone: '(207) 555-0142', email: '=pat@example.org' }, build: true, adults });
+const record = (racers) => ({ v: 1, racers, parent: { name: 'Pat Parent', phone: '(207) 555-0142', email: '=pat@example.org' }, build: true });
 
 beforeAll(async () => {
   history = await createHistoryKey(PASS);
@@ -37,8 +37,8 @@ beforeAll(async () => {
   const a = newSignupSecrets();
   const b = newSignupSecrets();
   signups = [
-    { id: a.id, cars: [{ n: 1, league: 'junior' }, { n: 2, league: 'senior' }], build: true, adults: 2, at: '2027-01-10T15:00:00.000Z', changedAt: '2027-01-10T15:00:00.000Z', leaders: await sealForLeaders(gpKey.pub, a.id, record([{ first: 'Ada', last: 'Lovelace', age: 6 }, { first: 'Ben', last: 'Lovelace', age: 9 }], 2)) },
-    { id: b.id, cars: [{ n: 3, league: 'junior' }], build: false, adults: 1, at: '2027-01-11T15:00:00.000Z', changedAt: '2027-01-11T15:00:00.000Z', leaders: await sealForLeaders(gpKey.pub, b.id, record([{ first: 'Cy', last: 'Other', age: 4 }], 1)) },
+    { id: a.id, cars: [{ n: 1, league: 'junior', fee: false }, { n: 2, league: 'senior', fee: false }], build: true, at: '2027-01-10T15:00:00.000Z', changedAt: '2027-01-10T15:00:00.000Z', leaders: await sealForLeaders(gpKey.pub, a.id, record([{ first: 'Ada', last: 'Lovelace', age: 6 }, { first: 'Ben', last: 'Lovelace', age: 9 }])) },
+    { id: b.id, cars: [{ n: 3, league: 'junior', fee: false }, { n: 4, league: 'adult', fee: true }], build: false, at: '2027-01-11T15:00:00.000Z', changedAt: '2027-01-11T15:00:00.000Z', leaders: await sealForLeaders(gpKey.pub, b.id, record([{ first: 'Cy', last: 'Other', age: 4 }, { first: 'Pat', last: 'Other', age: 38 }])) },
   ];
 }, 60000);
 
@@ -49,7 +49,7 @@ function admin({ keyed = true, list = signups } = {}) {
     season: GP_SEASON_DEFAULT, open: true, rev: 1, state: { open: keyed, why: keyed ? '' : 'not-set-up' },
     key: keyed ? { pub: gpKey.pub, kid: gpKey.kid, sealed: gpKey.sealed } : null,
     mail: { ready: true, from: 'awana@kvbchurch.org' },
-    counts: { signups: 2, racers: 3, junior: 2, senior: 1, build: 1, adults: 3, adultFamilies: 2, cancelled: 0 },
+    counts: { signups: 2, racers: 4, junior: 2, senior: 1, adult: 1, adults: 1, build: 1, cancelled: 0 },
     next: 4, purgeAt: '2027-05-20T04:00:00.000Z', signups: list,
   };
 }
@@ -74,16 +74,17 @@ describe('the Grand Prix card', () => {
   it('shows the counts and the adults total without the passphrase, then opens the names with it', async () => {
     stub({ current: admin() });
     render(<GrandPrixCard />);
-    expect(await screen.findByText('Adults interested: 3 (2 families; $5 each at check-in). Enough of them decides the special Adult League kits.')).toBeTruthy();
-    expect(screen.getByText(/^Open\. Sign-ups close Sat, Mar 6 at 2 PM\./)).toBeTruthy();
-    expect(screen.getByText(/Confirmation email: set up/)).toBeTruthy();
+    expect(await screen.findByText(/^Adults interested: 1\. That’s Adult League racers 19 and up, who each pay \$5 at the check-in desk on a Wednesday night before the race\./)).toBeTruthy();
+    expect(screen.getByText(/^Open\. Sign-ups close Sat, Mar 6 at 4 PM\./)).toBeTruthy();
+    expect(screen.getByText(/Confirmation emails are sent from awana@kvbchurch\.org/)).toBeTruthy();
     expect(screen.queryByText('Ada Lovelace')).toBeNull();
     fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: PASS } });
     fireEvent.click(screen.getByRole('button', { name: 'Open the names' }));
     expect(await screen.findByText('Ada Lovelace')).toBeTruthy();
     expect(screen.getByText('Cy Other')).toBeTruthy();
-    expect(screen.getByText('3 racers')).toBeTruthy();
-    expect(screen.getAllByText('(207) 555-0142').length).toBe(3);
+    expect(screen.getByText('4 racers')).toBeTruthy();
+    expect(screen.getAllByText('(207) 555-0142').length).toBe(4);
+    expect(screen.getByText('Pat Other')).toBeTruthy();
   }, 30000);
 
   it('first use: "Set up Grand Prix sign-ups" seals a new key to the history key and sends it', async () => {
@@ -112,19 +113,19 @@ describe('the Grand Prix card', () => {
 describe('the card’s pure part', () => {
   it('one row per racer by car, a sealed copy that did not open still listed, the CSV defused', () => {
     const a = admin();
-    const opened = new Map([[signups[0].id, record([{ first: 'Ada', last: 'Lovelace', age: 6 }, { first: 'Ben', last: 'Lovelace', age: 9 }], 2)]]);
+    const opened = new Map([[signups[0].id, record([{ first: 'Ada', last: 'Lovelace', age: 6 }, { first: 'Ben', last: 'Lovelace', age: 9 }])]]);
     const rows = racerRows(a, opened);
-    expect(rows.map((r) => [r.car, r.first, r.league])).toEqual([[1, 'Ada', 'Junior'], [2, 'Ben', 'Senior'], [3, '(sealed)', 'Junior']]);
+    expect(rows.map((r) => [r.car, r.first, r.league, r.fee])).toEqual([[1, 'Ada', 'Junior', false], [2, 'Ben', 'Senior', false], [3, '(sealed)', 'Junior', false], [4, '(sealed)', 'Adult', true]]);
     const csv = rowsCsv(rows);
-    expect(csv.split('\r\n')[0]).toBe('Car,First name,Last name,Age,League,Parent,Phone,Email,Build day,Adults interested,Signed up');
+    expect(csv.split('\r\n')[0]).toBe('Car,First name,Last name,Age,League,Pays $5,Parent,Phone,Email,Build day,Signed up');
     expect(csv).toContain("'=pat@example.org");
-    expect(csv).toContain('1,Ada,Lovelace,6,Junior,Pat Parent,(207) 555-0142');
+    expect(csv).toContain('1,Ada,Lovelace,6,Junior,,Pat Parent,(207) 555-0142');
   });
 
   it('the season editor round-trips, and the state is in words', () => {
     expect(seasonFromForm(seasonForm(GP_SEASON_DEFAULT))).toEqual({
       build: { ...GP_SEASON_DEFAULT.build }, checkin: { ...GP_SEASON_DEFAULT.checkin }, race: { ...GP_SEASON_DEFAULT.race },
-      leagues: [{ id: 'junior', min: 2, max: 7 }, { id: 'senior', min: 8, max: 13 }], closes: { ...GP_SEASON_DEFAULT.closes },
+      leagues: [{ id: 'junior', min: 2, max: 7 }, { id: 'senior', min: 8, max: 13 }, { id: 'adult', min: 14 }], feeAge: 19, closes: { ...GP_SEASON_DEFAULT.closes },
     });
     expect(stateWords({ season: GP_SEASON_DEFAULT, state: { why: 'deadline' } })).toMatch(/^Closed/);
     expect(stateWords({ season: GP_SEASON_DEFAULT, state: { why: 'not-set-up' } })).toMatch(/open soon/);
