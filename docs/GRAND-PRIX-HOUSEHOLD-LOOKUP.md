@@ -1,189 +1,98 @@
-# Grand Prix sign-up: finding a family's other children (design, 2026-12-11)
+# Grand Prix sign-up: suggesting a family's other children (design, APPROVED 2026-12-11)
 
-Status: DESIGN for the owner to approve. Nothing here is built. It replaces the shorter sketch in `docs/GRAND-PRIX-SIGNUP.md` ("Phase 2: household lookup after proof"); where the two differ, this one is the newer thinking, and the reasons are given.
+Status: APPROVED by the owner 2026-12-11 and BUILT on the Worker side (`worker/src/gplookup.js`, routes.md 10.31, shared helpers `shared/gpHousehold.js` and `shared/nicknames.js`). The page (`site/grandprix/`) is NOT wired yet: section 7 is its contract. This replaces the earlier emailed-code design (proof by a six-digit code), which the owner turned down the same day.
 
 ## In plain words
 
-You asked that the sign-up page suggest a family's other children once the first child is typed, showing the real brothers and sisters, but only after the parent proves who they are. Here is how that can work without the public page ever showing a child's name to a stranger. When a parent has typed their first racer, a card asks "Are your other kids in Awana? We can add them." The parent types their email. If that email is on a child's record in TwoTimTwo, the church's awana@ mailbox sends a six-digit code to it; the page says the same thing whether or not the email was found. The parent types the code, and only then does the page list the children recorded under that email (first name, last name, age), each with an "Add" button. The Worker gets this from the roster read it already does for the print stations (no new TwoTimTwo reads), keeps email addresses only as scrambled fingerprints, and locks the children's names so they can only be opened by someone who types that exact email address.
+The owner's words: "Parents shouldn't need to verify emails. Once they type a child's name, or a name that looks like the nickname of their child it should suggest siblings and auto fill email addresses." After the leak was explained (anyone who types a child's full name would see the brothers' and sisters' names and the parents' emails), the owner chose this compromise: "suggest the first three letters of sibling names, and the last name already provided, then send the confirmation in full to their email", refined to "first and last letters of their name" and, for the emails, "the first three letters and domain name of their email address", with the domain shown only for common mail providers. The owner approved using the parents' emails from TwoTimTwo.
 
-**Recommended:** the emailed six-digit code (option A below), email only, using the roster the Worker already reads. It costs nothing: it sends through the club email the church already has (a text message code would need a paid service). About 30 hours of work across the Worker and the sign-up page; no printer change.
+So: when a parent has typed a child's FULL first and last name, and that child is on the TwoTimTwo roster (a nickname counts: "Maddie" finds "Madison"), the page says something like "Adding M···n and O···r Stone too? We'll send the confirmation to mad···@gmail.com." Tapping a masked sibling adds them; the leaders see the full name, the page never does. The confirmation email, with the private link, goes to the email(s) on that child's record and lists the children in full: that email may carry names because it goes only to the family's own address.
 
-## 1. Data sources
+## 1. Data: no new TwoTimTwo reads
 
-### What the Worker can get today
+The roster export (`GET /clubber/csv`) the print stations already get (`stationfeeds.js readRoster`: daily while stations are on, hourly in the club-night window) is handed to `GpLookup.takeRoster` beside the no-photo list, the share balances and the name screen. The index is rebuilt at that same moment and on that same clock. Fields used, nothing else: Clubber ID, Inactive, First Name, Last Name, Birthdate, Email, Alt Email.
 
-| Source | How it is read today | What it holds | What the Worker keeps today |
-|---|---|---|---|
-| Roster export `GET /clubber/csv` (`twotimtwo.js rosterCsv`) | `stationfeeds.js readRoster`: once a day while print stations are on, every hour in the club-night window (`ROSTER_FRESH_MS`), with `waitMs 0` on the one read clock | 66 columns, one row per active child this year: Clubber ID, First/Last Name, Birthdate, Club, and the household's contact fields copied onto each row: Primary/Alt/3rd phones, Email, Alt Email, parents' names, addresses (`printer/docs/TWOTIMTWO.md` section 3) | The stations' copy with contacts removed (`ROSTER_DROP`); `photos:none` (no-photo kids' ids and names, sealed); `shares:nights` (ids and balances, sealed); `wording:names` (salted name fingerprints, sealed). The club email reads Email/Alt Email from the same export in memory for 5 minutes and never stores them. |
-| Household export `GET /household/csv` (`households()`, `families.js`) | For the check-in page's family search: one read serves 30 minutes, catch-up reads on club nights | Household ID, parents, phones, emails, addresses, and "Active Clubbers" as a list of "First Last" names (no clubber id, no birthdate) | Nothing stored. Only the name lists, in memory (`families.js`); the household id and every contact column are dropped at parse time. |
-| `wording:names` | From each roster read | Salted SHA-256 of first and full names | Not useful here: it holds no family grouping and no contacts. |
-| Check-in page (`site/checkin`) | `GET /v1/desk/families` | Families as name lists, for a signed-in desk only | Nothing new. |
+- A child's SIBLINGS are the other active children who share at least one email (Email or Alt Email, any case) with them. By address, not by a merged household, so one shared address joins only the children it is really on.
+- Age = whole years on race day (`ageOn`); the birthdate is never kept.
+- At most 8 siblings an answer (`GP_LOOKUP_SIBLINGS_MAX`), youngest first.
+- No index before the Grand Prix key exists (the siblings are sealed to it) or once sign-ups close; children gone from the roster go with the next rebuild.
 
-So today no stored value carries a parent's phone, email or a household id. The roster export has the emails and phones (on every child's row) and the household export has the household id; both are dropped on purpose.
+## 2. Keys and storage (nothing plain)
 
-### What this design reads
+The Worker makes its own secret on first use (`gplookup:secret`, 32 random bytes in the Durable Object): the owner sets up nothing. From it, by HMAC with fixed labels: `K_tag`, `K_box`, `K_pick`, `K_household`.
 
-**The roster export, from the read the stations already get. No new TwoTimTwo read.** `readRoster` already hands its parsed rows to `photos.js`, `shares.js` and `wording.js` before trimming; the lookup would be one more taker in that list, exactly like `photos.takeRoster`.
+- Name key: `normalizeName` (accents dropped, lower case, letters only) of first and last; `x|first|last` exactly, and `g|<group>|last` for each nickname group the first name is in (`shared/nicknames.js`, about 200 common English pairs, both directions; "Chris" is in several groups). Every child is filed under each of its keys.
+- `tag = HMAC(K_tag, nameKey)`, hex. `box = AES-256-GCM(HKDF-SHA256(ikm = nameKey, salt = K_box, info "kvbc-gp-box-v1"), AAD = tag)` over the child's record (full names, emails, the siblings' names, picks and ages), padded to 2 KiB steps. Nothing opens without someone typing a real name; a stolen store with the secret still needs a name to try.
+- `pick = HMAC(K_pick, season | clubberId)`, 16 bytes base64url: an opaque per-child mark. The clubber id is never stored.
+- Each child's `{first, last, age}` is sealed ONCE per build to the Grand Prix public key (`sealSibling`: ECIES P-256, HKDF info `kvbc-gp-sibling-v1`, AAD `gps1:` || kid || epk, padded to 256 bytes); only a leader's browser (the GP key ring, `openSibling`) opens it.
 
-Why the roster and not the household export (the earlier sketch used the household export):
+| Key | Holds |
+|---|---|
+| `gplookup:secret` | the Worker's own random secret |
+| `gplookup:meta` | `{at, children, names, households, digest}`: counts, a time, an HMAC (a read that changed nothing rewrites only `at`) |
+| `gplookup:hh:<0-63>` | `{entries: {tag: box}}` |
+| `gplookup:seal:<0-15>` | `{entries: {pick: sealed sibling}}` |
+| memory | the typed name (one request), per-network counts, today's counts for the leaders' card |
+| never | a plain name, email, phone, birthdate or clubber id; any IP address; a log line with any of them |
 
-- The roster has what the answer needs: clubber id (to tell children apart), first and last name, and birthdate (to give an age on race day and pick the league). The household export's "Active Clubbers" column is just "First Last" text, no id and no age.
-- Children of one household carry the same Email and Alt Email on their rows (TwoTimTwo copies the household's fields onto each child), so grouping children by email address is grouping by household for this purpose. A household id is not needed.
-- It costs no read at all. Reading the household export as well would cost one read slot (5 s of the one clock) each time; that is cheap (17,280 slots a day), but it is still a read we do not need.
+Deleted: replaced whole on each roster read; deleted once sign-ups close (on the next read and by the cron) and when older than 8 days (`GP_LOOKUP_STALE_MS`; a stale index answers nothing).
 
-If the owner ever wants the household export instead: one read every few hours on a non-club day with `waitMs 0` is one slot out of 720 an hour. It would not crowd the desk.
+## 3. The answer
 
-### Fields used, and nothing else
-
-From each active roster row: Clubber ID, First Name, Last Name, Birthdate, Inactive, Email, Alt Email. Nothing else is touched. Phones are NOT used (see section 3: proof is email only, so a phone has no use and is not kept in any form).
-
-### How often, stored where, in what form
-
-- Built from every roster read while sign-ups are open (season open, before `closesAt`), so at least daily, hourly on club nights.
-- Stored in the SyncStore Durable Object (where `grandprix.js` already lives) as the index in section 2: keyed fingerprints and locked boxes, never plain.
-- If the last good build is more than 8 days old (stations off, a broken read), the lookup is "not available right now" for everyone, and the page falls back to today's "Signing up a brother or sister too?" card.
-
-## 2. Matching without plaintext
-
-Keys (Worker only, never sent anywhere):
-
-- `K` = HKDF-SHA256 from a new Worker secret `GP_LOOKUP_SECRET` (a random string, pushed by ci.yml from the GitHub secret of the same name, like the others). Without it the feature is simply off. From `K`, with separate `info` strings: `K_tag`, `K_box`, `K_code`, `K_pick`.
-- Why a new secret rather than the TwoTimTwo password (the state key): it can be changed on its own (changing it just empties the index until the next roster read), and a leak of one does not open the other.
-
-Normalizing an email: trim, lower-case, the club email's own `cleanEmail` check. No Gmail dot or plus folding (that would match addresses TwoTimTwo does not have).
-
-For each distinct email address `e` on an active child's row (Email or Alt Email):
-
-- `tag(e)` = HMAC-SHA256(`K_tag`, `"gp1|" + e`), base64url. The lookup key.
-- `box(e)` = AES-256-GCM, key = HKDF(`K_box`, salt = season, info = `"box|" + e`), random IV, AAD = `tag(e)`, over `{kids: [{first, last, age, pick}]}` padded to a fixed 1 KiB (so a box does not tell how many children it holds; more than 8 children under one address keeps the first 8 by age).
-  - `age` = whole years on race day, from Birthdate. The birthdate itself is never kept.
-  - Only children whose race-day age fits a kids' league (2-13 for 2027) are put in. A 15-year-old in Trek is left out: no reason to show them.
-  - `pick` = HMAC-SHA256(`K_pick`, season + `"|"` + clubberId), shortened to 16 bytes. An opaque mark for "this child", used only for section 4's "already signed up". The clubber id itself is never stored.
-
-Stored: `gp:hh:<0-f>`, 16 buckets by the first hex digit of the tag, each `{at, entries: {tag: box}}` (about 300 addresses in all, so each bucket is about 20 KB, under the 128 KiB value limit). Plus `gp:hh:meta {at, digest, addresses}`. `digest` is an HMAC over the whole plain set, so a roster read that changed nothing writes nothing (16 writes at most when it did).
-
-What this gives:
-
-- Someone who copies the storage sees keyed hashes and locked boxes. Without `GP_LOOKUP_SECRET` they cannot test a guess.
-- Even with the secret, a box opens only for the exact email address it was made for. The Worker itself cannot list the children; it can only open the one box for an address a person typed, in that request.
-- The email address typed by the parent is used in memory for that request only, never stored or logged (the same rule as the sign-up's confirmation email).
-- The child's name the parent typed into the form is never sent for the lookup at all. Names are not proof and are not needed.
-
-CPU: one HMAC, one HKDF and one AES-GCM per request is well under the free plan's 10 ms. A full rebuild (about 300 addresses) runs in the alarm, not in a request; WebCrypto's work happens off the metered JavaScript time, but if a build ever comes close, it is split across alarm ticks by bucket.
-
-Rule change to note: routes.md's "Rules every route keeps" says the one kind of seal the Worker makes is to the print stations' keys. This design adds two more Worker-side locks (the boxes, and the answer in section 4). Both have to be written into that rule if approved.
-
-## 3. Proof
-
-Typing a contact is not proof: anyone who knows a parent's email (a coach, a neighbour, an ex-spouse) could type it. Three ways were weighed.
-
-### (a) A one-time six-digit code emailed to the address on file (RECOMMENDED)
-
-- The parent types their email and taps "Send me a code". The page makes a fresh key pair for this visit (ECDH P-256, private half never leaves the page's memory) and sends the email and the public half: `POST /v1/grandprix/lookup/start {email, pub, website}`.
-- The Worker computes `tag(e)`. If it is in the index and every limit allows, it makes a six-digit code (`crypto.getRandomValues`, no bias), stores `gp:code:<tag>` = `{codeMac: HMAC(K_code, tag + "|" + code), pub, tries: 0, until: now + 10 min}` (one live code per address; a new one replaces it), and sends the code from awana@ through the club email's Microsoft Graph app (`clubMail.graph`, `saveToSentItems: false`).
-- The answer is the same in every case: `202 {ok: true}` "If that email is on a child's Awana record, we sent it a code. It can take a minute." It is sent at a fixed 1.5 s after the request arrived, found or not, and the email is sent after the answer, so timing tells nothing.
-- The parent types the code: `POST /v1/grandprix/lookup/finish {email, code, pub}`. The Worker needs the email again because it never kept it (the box opens with it). A missing code, an expired one, a wrong one, and an email that was never on file all get the same "That code didn't work. Check it, or send a new one."
-- The code works only with the visit that asked for it: `pub` must match the one stored at start. So a code read off someone's screen, or forwarded, is useless in another browser.
-- The code email: subject "Your Awana Grand Prix code"; body "Your code is 123456. It works for 10 minutes, on the phone or computer where you asked for it. Never give this code to anyone; the church will never ask you for it. If you didn't ask for it, you can ignore this email: nothing was shared." No child's name, no list, no link.
-- Free: Graph mail from the existing awana@ app. The confirmation email already uses this path.
-
-### (b) A code by text message
-
-Needs a paid SMS service (Twilio and the like charge per message and a monthly number fee). The free-plan rule rules it out. Email-to-text carrier gateways are free but unreliable and being shut down. Not recommended.
-
-### (c) No code, show only first initials
-
-"We found M. and J." to anyone who types a known email. It still tells a stranger how many children a family has and their initials, and the parent still has to type every name, so it barely helps. Not recommended.
-
-### Phones
-
-A parent who types a phone number could be sent a code at the email on file for that household, but the page would then have to say where the code went ("check m\*\*\*@gmail.com"), which leaks part of the address, or say nothing, which confuses. Recommended: email only. Owner question 2.
-
-## 4. What the browser gets back after proof
-
-For the matched address only, the children whose race-day age fits a kids' league:
+`POST /v1/grandprix/lookup {first, last}` (public; `website` is the honeypot). The Worker tries the exact name, then the nickname groups; if exactly ONE child is found it answers:
 
 ```
-{ kids: [ { first: "Mia", last: "Sample", age: 8, league: "senior", pick: "<opaque>", signedUp: false } ] }
+{ last: "Stone",
+  siblings: [ { name: "M···n", league: "junior" | "senior" | "adult" | null, pick: "<22 chars>", sealed: {v, kid, epk, iv, ct} } ],
+  emails: [ "mad···@gmail.com", "dad···@···" ],
+  household: "<opaque token>" }
 ```
 
-- First and last name (the form needs the last name, and in a blended family it may differ from the parent's), age on race day (fills the age field and the league), the opaque `pick`, and `signedUp`.
-- Never sent: birthdate, club, grade, clubber id, allergies or notes, the other parent's name, phones, address, or any other email on the record.
-- `signedUp`: when a parent adds a found child, the sign-up carries that child's `pick` (a new optional field `picks` on the create and edit requests, stored on the sign-up's list entry, deleted with it). A later lookup marks that child "Already signed up" (shown greyed, no Add button), so two parents of the same child do not sign them up twice. It never says by whom or on which sign-up. Owner question 4.
-- The page also hides any found child whose first and last name are already in its own form.
-- How it is returned: sealed to the public key the page made at "Send me a code" (ECDH P-256 to that key with a fresh Worker key, HKDF-SHA256 with info `kvbc-gp-lookup-v1`, AES-256-GCM, padded to 2 KiB), the same suite as the leaders' copy in `shared/grandPrixCrypto.js`, opened in the page. Under HTTPS this mostly guards against the answer being cached or logged on the way, and it is what ties the code to the one visit that asked. The answer is not stored; the code record is deleted the moment the right code is typed.
-- The page keeps the names in memory only. Nothing goes to localStorage. The parent taps "Add Mia" for each child they want; nothing is added on its own.
+- `name`: the first and last letter of the sibling's first name with ALWAYS three dots between (`maskFirst`); a name of one or two letters shows the first letter only ("J···"). Never the length, never more letters.
+- `last`: the matched child's last name as TwoTimTwo has it (the parent typed it already).
+- `league`: from the age on race day and the season's leagues; never the age itself.
+- `sealed`: the sibling's full name and age for the LEADERS (put it in the sign-up's leaders' copy); the page cannot open it.
+- `emails`: each on-file email as `maskEmail`: the first three letters before the @ (one letter when that part is under four), three dots, then the domain only for a common provider (`GP_EMAIL_MASK_DOMAINS`: gmail.com, googlemail.com, yahoo.com, ymail.com, hotmail.com, outlook.com, live.com, msn.com, icloud.com, me.com, mac.com, aol.com, comcast.net, verizon.net, att.net, sbcglobal.net, protonmail.com, proton.me, gmx.com, mail.com, myfairpoint.net, roadrunner.com, charter.net, spectrum.net), else `···`.
+- `household`: AES-GCM under `K_household` of `{season, expiry (2 h), the emails, the children's picks and full names}`; only this Worker reads it.
+- A miss, a name that could be two children ("Sam" for Samuel and Samantha), a stale index and the honeypot all answer `{last: "", siblings: [], emails: [], household: ""}`: the same shape. Every answer waits until at least `GP_LOOKUP_ANSWER_MS` 400 ms after the request arrived.
+- 400 `bad-name` (not a whole name, `nameKeys`), 409 when sign-ups are closed for everyone (`closed`, `deadline`, `full`, `not-set-up`), 429 `slow` (`retryAfterMs`) / `busy`.
 
-## 5. Enumeration and abuse limits
+## 4. The confirmation to the email on file
 
-All named constants, each tested, like the sign-up's. Per-network counts are memory only (as the sign-up's); per-address counts and code tries are stored under the tag, so a restart does not reset them.
+`POST /v1/grandprix/lookup/confirm {id, household, picks, key, skip?}` with `X-GP-Token` (the sign-up's own id, token and parent key, exactly what the sign-up made): after a sign-up that used a match, the Worker opens the household token and mails the confirmation (the same email as `gpMail`, with the private link and the .ics) to the on-file address(es), with one more line naming in full the matched child and the siblings whose `pick` is in `picks`: "Signed up: Madison Stone, Oliver Stone." This overrides the "no child's name in an email" rule for matched families only, because it goes only to the family's own address. `skip` = the address the parent typed (the sign-up itself already mailed it), so nobody gets it twice. `saveToSentItems: false`. Answer `{mailed: 'sent' | 'off' | 'failed' | 'limit' | 'none', to: [masked]}`; 400 `expired` (the token ran out, is from another season or was altered), 404 `not-found` (wrong sign-up token, counted as the sign-up's own routes count it).
+
+## 5. Limits (named constants in `gplookup.js`, each tested)
 
 | What | Limit |
 |---|---|
-| "Send me a code" from one network (`netOf`: IPv4, IPv6 by /64) | 5 an hour, 15 a day |
-| Codes to one address (counted for misses too, by tag in memory) | 3 an hour, 5 a day |
-| Codes sent in all | 60 a day (also caps mail from awana@); then "not available right now, try tomorrow" for everyone |
-| Starts in all | 300 a day |
-| Wrong tries per code | 5, then the code is void |
-| Wrong codes from one network | 20 in 10 minutes, then that network is locked out of the lookup for 30 minutes |
-| Global pause | wrong codes from 10 or more networks adding up to 100 in an hour: the lookup turns itself off for an hour (sign-ups still work; the owner gets one email, as `keys.js` does) |
-| Successful lookups per address | 3 a day |
-| Code life | 10 minutes, one live code per address |
-| Body cap | 2 KiB at the edge for both routes (`BODY_CAPS`) |
-| Honeypot | the sign-up's hidden `website` field; filled = nothing sent |
-| Window | only while sign-ups are open; closed = "not available" for everyone |
+| Lookups from one network (`netOf`, IPv6 by /64) | `GP_LOOKUP_GAP_MS` 2 s apart, `GP_LOOKUPS_PER_NET_HOUR` 30 an hour; misses count |
+| Lookups in all | `GP_LOOKUPS_PER_DAY` 300 a day |
+| Answer floor | `GP_LOOKUP_ANSWER_MS` 400 ms, hit or miss |
+| Household token | `GP_HOUSEHOLD_TTL_MS` 2 hours |
+| Confirmations to one household's addresses | `GP_CONFIRMS_PER_HOUSEHOLD_DAY` 3 a day, and the sign-up's own `GP_MAILS_PER_SIGNUP` |
+| Body | `GP_LOOKUP_BODY_MAX` 4 KiB at the edge (`BODY_CAPS`) |
+| Only while sign-ups are open | closed = 409 for everyone |
 
-What a guesser gets: a six-digit code has a million values; 5 tries a code and 5 codes an address a day is 25 guesses a day, odds of about 1 in 40,000 a day per address, and each code they burn sends the parent an email saying someone asked. Learning whether an email is on file: the answer and its timing are the same either way, so it cannot be learned from the page.
+Per-network and global counts are memory only (a restart forgets them), like the sign-up's.
 
-## 6. Storage and retention
+## 6. Risks, said plainly
 
-| Key | Holds | Lives |
-|---|---|---|
-| `gp:hh:<0-f>`, `gp:hh:meta` | Keyed email fingerprints and locked boxes (section 2) | Rebuilt from each roster read while sign-ups are open; all deleted the day after sign-ups close, and by "Clear this season" |
-| `gp:code:<tag>` | Code MAC, the visit's public key, tries, expiry | Deleted on the right code, after 5 wrong tries, or 10 minutes; the alarm sweeps leftovers |
-| `gp:lim:<tag>` | Codes sent to that address today, successful lookups today | Deleted at the end of the day |
-| `picks` on a sign-up's list entry | Opaque per-child marks | Deleted with the sign-up (cancel, Clear this season, the 60-day purge) |
-| Memory | The typed email (one request), per-network counts | Gone after the request / on restart |
-| Never | Plain emails, phones, birthdates, clubber ids, children's names outside a box, the code itself, any IP address | |
+- Anyone who knows a child's full name learns that the child is on the roster, how many siblings share an address and their initials and last letters, their leagues, and the masked emails. The owner accepted this for the convenience. The masks never give a length.
+- An email on two families' records (a grandparent's) makes each family's children appear as the other's siblings, masked. Their full names still go only to the leaders and in the email to that shared address.
+- A nuisance: someone can make the church send a family's address a confirmation for a sign-up the stranger made, at most 3 a day per household. It names the family's own children to the family's own address only.
+- The Worker opens one box in memory per lookup; anyone who controls the Worker's code could keep what it opens.
+- Microsoft sees the confirmation (as it sees every Grand Prix email).
 
-Nothing is logged except counts (codes sent, lookups found, lookups refused) for the /settings card.
+## 7. Implementation, and how the page uses it
 
-## 7. Remaining risks, said plainly
+Built: `worker/src/gplookup.js` (index, routes, limits, purge; wired in `sync.js`, `stationfeeds.js readRoster`, the cron, `index.js BODY_CAPS`), `shared/gpHousehold.js`, `shared/nicknames.js`, tests `worker/test/gplookup.test.js`, `shared/gpHousehold.test.js`. Leaders' card data: `GET /v1/grandprix/lookup/status` (session) `{ready, index: {builtAt, children, households} | null, mail, open, why, today: {lookups, found, confirms, failed}}`; `mail: false` = confirmations to the email on file need the club email set up (lookups still answer).
 
-- **Someone who can read a parent's inbox** can get the code and see the children's names, ages and last name. They could already read the confirmation emails and club emails in that inbox, so this adds little, but it is real.
-- **Talking a parent into reading out the code.** Someone starts a lookup with the parent's email on their own phone, then calls the parent pretending to be the church. The code works on the caller's phone because they started it. The email says never to give the code to anyone. This is the main way around the design.
-- **Shared email addresses.** If a grandparent's or a family friend's email is on two families' records, a code to that inbox shows every child listed under it. The club chose to list that address for those children, so whoever reads it is someone the families trusted, but they may not expect this.
-- **Split households.** Each parent sees only the children whose record lists their address. A child recorded with only the other parent's email will not show; the parent types that child by hand, as today. Nothing tells either parent about the other.
-- **A wrong address in TwoTimTwo** (a typo that happens to be another family's real address) sends a code to that other family, and if they use it, they see the first family's children. The cause is the record, not the page, but the page would expose it. Rare; the fix is the record.
-- **Stale records.** A child who left but is still active in TwoTimTwo shows up. Harmless; the parent just doesn't add them.
-- **The Worker sees names for a moment.** To answer, it opens one box in memory. Anyone who controls the Worker's code could keep what it opens; the same is true of the check-in routes today.
-- **Microsoft** sees that awana@ sent a code to that address. Never a child's name.
-- **Mail as a nuisance.** Someone who knows a parent's email can make the church send them a code, at most 3 an hour, 5 a day.
-- **TwoTimTwo's terms.** This uses parents' contact data for a new purpose. No new reads, but the owner should be comfortable that TwoTimTwo is fine with it, as with the club email.
-- **Visiting families** (not in TwoTimTwo) get no code and are not told why, because telling them would tell everyone which emails are on file. The page says "If you don't get a code in a few minutes, just type your kids in below."
+The page (for the page agent; nothing here is wired yet):
 
-## 8. Effort, and what it touches
-
-| Part | Hours |
-|---|---|
-| Worker: new `worker/src/gplookup.js` (index build from `readRoster`, the two routes, limits, code mail, sealing the answer, purge in the alarm), `picks` on the sign-up routes, body caps, routes.md 10.30 and the route rule | 11 |
-| Shared: pure helpers in `shared/grandPrix.js` (email normalizing, age on race day, padding, limits as constants); the browser side of the seal in `shared/grandPrixCrypto.js` | 3 |
-| Site: the "Find my other kids" step in `site/grandprix/` (email, code box, found list with Add buttons, greyed "Already signed up", fallback words), `logic.js` tests | 6 |
-| /settings Grand Prix card: "Find my other kids: on / off / not available", when the index was built, counts | 2 |
-| Tests: Worker unit tests (same answer and timing found or not, every limit, nothing plain stored: the test's emails and names never appear in storage), site tests, lobby e2e on Pixel 7, iPhone 14 and 360 px | 7 |
-| CI: the new secret in ci.yml's "Set the Worker's secrets", worker/README.md setup steps, CLAUDE.md | 1 |
-| **Total** | **about 30 hours** (25 to 35) |
-
-Apps touched: the Worker, the sign-up page (site), `shared/`, and the lobby's /settings card. The printer app: no code change. If `site/build.mjs` has to change, CI runs the printer's checks for it (in CI only, never on the laptop).
-
-## 9. Questions for the owner
-
-1. Is it OK for the Worker to use the parents' email addresses from the TwoTimTwo roster for this, kept only as scrambled fingerprints and only while sign-ups are open?
-2. Email only, or should a parent also be able to start with their cell number (the code would still go to the email on file, and the page could not say which address)? I recommend email only.
-3. Once a parent has proven who they are, should the page show each child's first name, last name and age? (Not birthday, club or grade.)
-4. If a brother or sister was already signed up by someone else (for example the other parent), should the page show them greyed as "Already signed up", or leave them out?
-5. Should children older than the kids' leagues (Trek and Journey ages) be left out of the list? I recommend leaving them out.
-6. A visiting family not in TwoTimTwo will simply never get a code, and the page cannot tell them why without telling everyone which emails are on file. Is that OK?
-7. Are you comfortable that TwoTimTwo is fine with us using parents' contact information this way? Do you want to ask them first?
-8. Is it OK to add one new secret (`GP_LOOKUP_SECRET`, a random string you paste once into GitHub) that turns this on?
-9. Should this be built now, before sign-ups open widely, or after the first wave of sign-ups, once the basic page has been used for real?
+1. `site/build.mjs` copies `gpHousehold.js` and `nicknames.js` into `/grandprix/shared/` beside `grandPrix.js` (gpHousehold imports `./cloud-crypto.js` and `./nicknames.js`).
+2. On each racer row, when BOTH first and last fields pass `nameLooksComplete(first, last)` and either field blurs or typing pauses about 800 ms, `POST /api/v1/grandprix/lookup {first, last}` once for that pair (remember the pairs already asked; never while a field is still being typed, never for a prefix). Ask for the FIRST racer only unless the parent adds another typed child.
+3. Empty `household` = nothing to show (no "not found" wording). A 429 or a 409: show nothing.
+4. A match: a card "Adding <name> <last> too?" with one button per sibling (the masked `name`, the league chip from `league`), and "We'll send the confirmation to <emails joined with 'and'>." A tapped sibling becomes a racer row that shows the mask and the league, NOT editable as a name; its row carries `sealed` and `pick`. Hide a sibling whose mask matches a row the parent already typed with the same first and last letters.
+5. The leaders' copy of the sign-up holds, for such a racer, `{sib: sealed, league}` instead of first/last/age (the leaders' card opens it with `openSibling(gpRing, sealed)`); the plain `racers` list sends the league as for any racer.
+6. After the sign-up is created (or edited), if a household token was used: `POST /api/v1/grandprix/lookup/confirm {id, household, picks: [the chosen siblings' picks], key: the parent key, skip: the email the parent typed or omitted}` with `X-GP-Token`. Show "Sent to mad···@gmail.com" from `to`. `expired`: the typed email's confirmation is the one they get.
+7. Keep the household token, masks and seals in memory only (never localStorage), and drop them on a reload.

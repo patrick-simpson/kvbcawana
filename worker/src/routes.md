@@ -21,7 +21,9 @@ here and keep its shape; a change of shape is a change to this file first.
   seal the Worker makes is TO the print stations' public keys, for what only it
   reads from TwoTimTwo (ECDH P-256 in WebCrypto, at most one per alarm tick or
   request): a TwoTimTwo-page check-in's job (`adopt.js`), and the roster, the
-  completed books and the award slips (`stationfeeds.js`, section 4).
+  completed books and the award slips (`stationfeeds.js`, section 4). One more, the Grand Prix
+  sibling index (10.31, built in the roster read's alarm, never a request's): boxes sealed under keys
+  derived from a typed name, and each child's name sealed to the Grand Prix leaders' public key.
 - **Paths.** The site serves the Worker under `/api`, so `GET /v1/x` here is
   `https://awana.kvbchurch.org/api/v1/x`. Bodies are JSON; `BODY_MAX` (128 KB)
   holds unless a route says otherwise. The entry point (`src/index.js`
@@ -2534,3 +2536,25 @@ by "Clear this season".
 | `PUT /v1/grandprix/season` | session | `{season?, open?}` | the admin answer; the season cleaned by `sanitizeSeason` |
 | `PUT /v1/grandprix/key` | session | `{pub, kid, sealed}` | first writer wins: 201, 200 same key, 409 another; 400 `bad-key` (kid not the pub's, not sealed to the history key) |
 | `POST /v1/grandprix/clear` | session | `{season}` (typed, must be this season) | `{cleared: n}` |
+
+### 10.31 Grand Prix sibling suggestions (BUILT, owner 2026-12-11)
+
+`worker/src/gplookup.js`, rules `shared/gpHousehold.js` and `shared/nicknames.js`, the design docs/GRAND-PRIX-HOUSEHOLD-LOOKUP.md
+(its section 7 is the page's contract; the page is not wired yet). A parent who types a child's FULL first and last name (a nickname
+counts) is shown that child's brothers and sisters as masks ("M···n"), their leagues, and the on-file emails masked ("mad···@gmail.com"
+for a common provider, "dad···@···" otherwise); the confirmation goes to the on-file emails with the children in full.
+
+- No TwoTimTwo read of its own: `stationfeeds.js readRoster` hands every roster read to `GpLookup.takeRoster`, which REPLACES the
+  index: `gplookup:hh:<0-63>` (tag = HMAC of the normalized name key, box = AES-GCM under HKDF(that name key, the Worker's
+  secret)), `gplookup:seal:<0-15>` (each child's `{first, last, age}` sealed to the Grand Prix key), `gplookup:meta` (counts, a time,
+  an HMAC). The secret `gplookup:secret` is made by the Worker on first use. No index before the GP key exists or after sign-ups
+  close; one older than `GP_LOOKUP_STALE_MS` 8 days answers nothing and the cron deletes it. Nothing personal is logged.
+- Limits: `GP_LOOKUP_GAP_MS` 2 s between lookups a network, `GP_LOOKUPS_PER_NET_HOUR` 30, `GP_LOOKUPS_PER_DAY` 300 (misses count),
+  every lookup answered no sooner than `GP_LOOKUP_ANSWER_MS` 400 ms, `GP_HOUSEHOLD_TTL_MS` 2 h, `GP_CONFIRMS_PER_HOUSEHOLD_DAY` 3
+  (and the sign-up's `GP_MAILS_PER_SIGNUP`), body `GP_LOOKUP_BODY_MAX` 4 KiB at the edge.
+
+| Route | Auth | Body | Answer |
+|---|---|---|---|
+| `POST /v1/grandprix/lookup` | public | `{first, last, website?}` | `{last, siblings: [{name, league, pick, sealed}], emails: [masked], household}`; a miss, two children for one name, a stale index or the honeypot: the same shape, empty (`household: ''`); 400 `bad-name`; 409 `closed` / `deadline` / `full` / `not-set-up`; 429 `slow` (`retryAfterMs`) / `busy` |
+| `POST /v1/grandprix/lookup/confirm` | public + `X-GP-Token` | `{id, household, picks, key, skip?}` | `{mailed: 'sent' \| 'off' \| 'failed' \| 'limit' \| 'none', to: [masked]}`: the confirmation (`gpMail` + "Signed up: <full names>" + the .ics, `saveToSentItems: false`) to the on-file emails except `skip`; 400 `bad` / `expired`; 404 `not-found` (the sign-up's own token check) |
+| `GET /v1/grandprix/lookup/status` | session | | `{ready, index: {builtAt, children, households} \| null, mail, open, why, today: {lookups, found, confirms, failed}}` |
