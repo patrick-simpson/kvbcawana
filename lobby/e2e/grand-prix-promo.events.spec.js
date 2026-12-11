@@ -3,7 +3,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { PNG } from 'pngjs';
+import jsQR from 'jsqr';
 import { liveChannel } from './liveChannel.js';
+import { GP_SIGNUP_URL } from '../src/lib/grandPrixQr.js';
 
 // The Awana Grand Prix promo (src/components/promos/GrandPrixPromo.jsx), in a
 // real browser playing the committed video (public/promos/grand-prix.mp4) on
@@ -51,13 +53,13 @@ const CONFIG = {
 const FADE_MS = 150;
 const OPEN_PLATE_MS = 1000;
 
-async function boot(page) {
+async function boot(page, { at = '2027-01-06T19:00:00-05:00', query = '' } = {}) {
   await liveChannel(page);
   await page.route(/open-meteo/, (r) => r.abort());
   await page.route('**/calendar-feed.json', (r) => r.fulfill({ body: JSON.stringify(FEED), contentType: 'application/json' }));
-  await page.addInitScript((c) => {
+  await page.addInitScript(({ c, at }) => {
     // Only Date moves: timers, animation frames and the video keep the real clock.
-    const offset = new Date('2027-01-06T19:00:00-05:00').getTime() - Date.now();
+    const offset = new Date(at).getTime() - Date.now();
     const Real = Date;
     class Shifted extends Real {
       constructor(...a) { if (a.length) super(...a); else super(Real.now() + offset); }
@@ -66,8 +68,8 @@ async function boot(page) {
     window.Date = Shifted;
     localStorage.setItem('awanaConfig.v1', JSON.stringify(c));
     localStorage.setItem('awanaSetupCardDismissed.v1', '1');
-  }, CONFIG);
-  await page.goto('/index.html');
+  }, { c: CONFIG, at });
+  await page.goto(`/index.html${query}`);
 }
 
 const video = (page) => page.locator('video.grand-prix-promo__video');
@@ -215,4 +217,60 @@ test('the Grand Prix comes in over the lobby and hands back to it with no stinge
   // about as soon as they have gone (aim ~0.5 s), not after a 3 s settle.
   expect(emptyPlate).toBeLessThan(1000);
   if (process.env.GP_ENTRANCE_SEAM === '1') expect(entrance.mean).toBeLessThan(2);
+});
+
+// The sign-up QR (owner 2026-12-11; GrandPrixPromo.jsx GP_QR_PLATE): on the red end card while
+// it rests, only before the sign-up deadline (shared/grandPrix.js closesAt), and a phone can read
+// it from the TV's own 1080p frame. GP_SHOTS=<folder> keeps that frame for the owner.
+/** The QR read from a 1080p screenshot. @param {Buffer} png */
+function readQr(png) {
+  const img = PNG.sync.read(png);
+  return jsQR(new Uint8ClampedArray(img.data), img.width, img.height)?.data || null;
+}
+
+test('the sign-up QR rests on the red end card, and scans from the 1080p frame', async ({ page }) => {
+  test.setTimeout(180_000);
+  await boot(page);
+  await expect(video(page)).toHaveClass(/is-shown/, { timeout: 120_000 });
+  await expect.poll(() => video(page).evaluate((v) => !v.paused && v.currentTime > 0), { timeout: 5_000 }).toBe(true);
+  const qr = page.locator('.grand-prix-promo__qr');
+  // During the race film it is not on.
+  await expect(qr).toHaveCount(1);
+  await expect(qr).not.toHaveClass(/is-on/);
+  expect(await qr.evaluate((el) => getComputedStyle(el).opacity)).toBe('0');
+  // Over the end card at rest: on, fully, and readable.
+  await video(page).evaluate((v) => { v.currentTime = 26; });
+  await expect(qr).toHaveClass(/is-on/, { timeout: 3_000 });
+  await page.waitForTimeout(600);
+  expect(await qr.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+  await expect(page.locator('.grand-prix-promo__qr-url')).toHaveText('awana.kvbchurch.org/grandprix');
+  await expect(page.locator('.grand-prix-promo__qr-by')).toHaveText('Sign up by Sat, Mar 6 · 2 PM');
+  // The address fits inside its white plate.
+  for (const line of ['.grand-prix-promo__qr-url', '.grand-prix-promo__qr-by']) {
+    expect(await page.locator(line).evaluate((el) => el.scrollWidth <= el.parentElement.clientWidth)).toBe(true);
+  }
+  await video(page).evaluate((v) => v.pause());
+  const shot = await page.screenshot();
+  expect(readQr(shot)).toBe(GP_SIGNUP_URL);
+  if (process.env.GP_SHOTS) {
+    mkdirSync(process.env.GP_SHOTS, { recursive: true });
+    writeFileSync(join(process.env.GP_SHOTS, 'lobby-promo-qr-1080p.png'), shot);
+  }
+  // Its corner stays clear of the card's words: the plate ends right of the longest line.
+  const box = await qr.boundingBox();
+  expect(box.x).toBeGreaterThan(1340);
+  expect(box.y + box.height).toBeLessThan(560);
+});
+
+test('zero animation: the still end card carries the QR; after the deadline neither does', async ({ page }) => {
+  test.setTimeout(150_000);
+  await boot(page, { query: '?lowPower=1' });
+  await expect(page.locator('img.grand-prix-promo__still')).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator('.grand-prix-promo__qr.is-on.is-still')).toBeVisible();
+  expect(readQr(await page.screenshot())).toBe(GP_SIGNUP_URL);
+
+  const late = await page.context().newPage();
+  await boot(late, { at: '2027-03-06T14:00:00-05:00', query: '?lowPower=1' });
+  await expect(late.locator('img.grand-prix-promo__still')).toBeVisible({ timeout: 120_000 });
+  await expect(late.locator('.grand-prix-promo__qr')).toHaveCount(0);
 });

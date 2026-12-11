@@ -38,3 +38,47 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* The promo is the size box its QR plate is measured in (cqw), so the Settings preview's
+   small copy is the same picture. */
+.grand-prix-promo { container-type: size; }
+
+/* The sign-up QR (GrandPrixPromo.jsx GP_QR_PLATE, owner 2026-12-11): a white plate in the red
+   end card's empty top-right corner, the code dark on white with its quiet zone (it scans on
+   the red), the address under it. Placed in percent of the screen like the test that decodes
+   it. Over the video it fades in and out with the end card (opacity only: the M rule keeps
+   transforms out); on the still it is simply there. Flat like the card: no shadow. */
+.grand-prix-promo__qr {
+  position: absolute;
+  right: 6%;
+  top: 8%;
+  width: 17%;
+  box-sizing: border-box;
+  padding: calc(17cqw * 0.06) calc(17cqw * 0.06) calc(17cqw * 0.05);
+  background: #ffffff;
+  border-radius: calc(17cqw * 0.07);
+  text-align: center;
+  color: #1E1E22;
+  font-family: var(--font-read, 'Figtree', system-ui, sans-serif);
+  opacity: 0;
+  transition: opacity 0.3s linear;
+  pointer-events: none;
+}
+.grand-prix-promo__qr.is-on { opacity: 1; }
+.grand-prix-promo__qr.is-still { transition: none; }
+.grand-prix-promo__qr svg { display: block; width: 100%; height: auto; }
+.grand-prix-promo__qr-url {
+  margin: 0.35em 0 0;
+  font-size: calc(17cqw * 0.056);
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.grand-prix-promo__qr-by {
+  margin: 0.25em 0 0;
+  font-size: calc(17cqw * 0.052);
+  font-weight: 700;
+  line-height: 1.1;
+  color: #C8302F;
+  white-space: nowrap;
+}

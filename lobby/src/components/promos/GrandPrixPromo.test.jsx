@@ -252,3 +252,36 @@ describe('the Grand Prix promo (a video that ends on the lobby)', () => {
     expect(still()).not.toBeNull();
   });
 });
+
+describe('the sign-up QR (owner 2026-12-11)', () => {
+  const qr = () => document.querySelector('.grand-prix-promo__qr');
+
+  it('before the deadline: on the still at once; over the video only while the end card rests', async () => {
+    vi.setSystemTime(new Date('2027-01-06T19:00:00-05:00'));
+    mount({}, true);
+    expect(qr().className).toContain('is-on');
+    expect(qr().className).toContain('is-still');
+    expect(qr().querySelector('svg').getAttribute('aria-label')).toBe('QR code for awana.kvbchurch.org/grandprix');
+    expect(qr().textContent).toContain('awana.kvbchurch.org/grandprix');
+    cleanup();
+
+    mount();
+    await at(0.2);
+    media.currentTime = 5;
+    await at(0.2);
+    expect(qr().className).not.toContain('is-on');
+    media.currentTime = GRAND_PRIX.qrFrom + 0.5;
+    await at(0.2);
+    expect(qr().className).toContain('is-on');
+    media.currentTime = GRAND_PRIX.qrUntil + 0.1;
+    await at(0.2);
+    expect(qr().className).not.toContain('is-on');
+  });
+
+  it('from the deadline on (when build day starts): no QR, the promo as before', () => {
+    vi.setSystemTime(new Date('2027-03-06T14:00:00-05:00'));
+    mount({}, true);
+    expect(qr()).toBeNull();
+    expect(still()).not.toBeNull();
+  });
+});
