@@ -278,8 +278,8 @@ describe('the sign-up QR (owner 2026-12-11)', () => {
     expect(qr().className).not.toContain('is-on');
   });
 
-  it('from the deadline on (when build day starts): no QR, the promo as before', () => {
-    vi.setSystemTime(new Date('2027-03-06T14:00:00-05:00'));
+  it('from the deadline on (the end of build day): no QR, the promo as before', () => {
+    vi.setSystemTime(new Date('2027-03-06T16:00:00-05:00'));
     mount({}, true);
     expect(qr()).toBeNull();
     expect(still()).not.toBeNull();

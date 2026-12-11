@@ -52,11 +52,11 @@
   position: absolute;
   right: 6%;
   top: 8%;
-  width: 17%;
+  width: 18%;
   box-sizing: border-box;
-  padding: calc(17cqw * 0.06) calc(17cqw * 0.06) calc(17cqw * 0.05);
+  padding: calc(18cqw * 0.06) calc(18cqw * 0.06) calc(18cqw * 0.05);
   background: #ffffff;
-  border-radius: calc(17cqw * 0.07);
+  border-radius: calc(18cqw * 0.07);
   text-align: center;
   color: #1E1E22;
   font-family: var(--font-read, 'Figtree', system-ui, sans-serif);
@@ -69,14 +69,14 @@
 .grand-prix-promo__qr svg { display: block; width: 100%; height: auto; }
 .grand-prix-promo__qr-url {
   margin: 0.35em 0 0;
-  font-size: calc(17cqw * 0.056);
+  font-size: calc(18cqw * 0.05);
   font-weight: 800;
   line-height: 1.1;
   white-space: nowrap;
 }
 .grand-prix-promo__qr-by {
   margin: 0.25em 0 0;
-  font-size: calc(17cqw * 0.052);
+  font-size: calc(18cqw * 0.046);
   font-weight: 700;
   line-height: 1.1;
   color: #C8302F;

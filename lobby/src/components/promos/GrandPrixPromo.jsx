@@ -93,7 +93,7 @@ export const GRAND_PRIX = Object.freeze({ homeAt: 32.85, openPlate: 1.0, fade: 0
 // decided at mount); after it the promo plays as before. Placement in percent of the screen
 // (`right`, `top`, `width`) and the plate's padding as a share of its width (`pad`):
 // src/lib/grandPrixQr.test.js decodes a 1080p frame drawn from these same numbers.
-export const GP_QR_PLATE = Object.freeze({ right: 6, top: 8, width: 17, pad: 0.06 });
+export const GP_QR_PLATE = Object.freeze({ right: 6, top: 8, width: 18, pad: 0.06 });
 const QR = grandPrixQrPath();
 const QR_BY = `Sign up by ${dayWords(GP_SEASON_DEFAULT.closes.date, { short: true })} · ${timeWords(GP_SEASON_DEFAULT.closes.at)}`;
 
