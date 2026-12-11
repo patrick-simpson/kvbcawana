@@ -11,6 +11,7 @@
 
 import { keyRing, openRow, rewrapPrivateKey, unwrapPrivateKey } from '../../../shared/cloud-crypto.js';
 import { syncRequest } from './syncService.js';
+import { createGrandPrixKey, openGrandPrixKey } from '../../../shared/grandPrixCrypto.js';
 
 /** @typedef {{ privateKey: CryptoKey, publicKey: string, kid: string }} Ring */
 /** @typedef {{ id: string, kind: string, night: string, record: Record<string, any> }} OpenedRow */
@@ -130,4 +131,22 @@ export async function rewrapHistoryKey(base, session, oldPassphrase, newPassphra
 export async function historyWrapLanded(base, session, sent, opts = {}) {
   const res = await syncRequest(base, '/v1/history/key', { session, fetchFn: opts.fetchFn });
   return res.ok && res.body?.wrapped?.ct === sent?.ct;
+}
+
+/**
+ * The Grand Prix key ring (docs/GRAND-PRIX-SIGNUP.md), opened with the history key held
+ * here: null while the history is locked or when it will not open. Memory only, like the
+ * history key itself.
+ * @param {{ pub: string, kid: string, sealed: any }} key
+ */
+export async function grandPrixRing(key) {
+  return held ? openGrandPrixKey(held, key) : null;
+}
+
+/**
+ * A new Grand Prix key (the first "Set up Grand Prix sign-ups"): its private half sealed to
+ * the history key and proved to open again before it is returned. null while locked.
+ */
+export async function makeGrandPrixKey() {
+  return held ? createGrandPrixKey(held.publicKey, held) : null;
 }

@@ -41,8 +41,8 @@ export const GP_ADULT_FEE = '$5';
  *   leagues: League[], closes: { date: string, at: string } }} Season
  */
 
-/** The 2027 season (owner 2026-12-11). Leaders change it in /settings. @type {Season} */
-export const GP_SEASON_DEFAULT = Object.freeze({
+/** The 2027 season (owner 2026-12-11). Leaders change it in /settings. */
+export const GP_SEASON_DEFAULT = /** @type {Season} */ (/** @type {unknown} */ (Object.freeze({
   season: '2027',
   build: Object.freeze({ date: '2027-03-06', from: '14:00', to: '16:00', where: 'Fellowship hall' }),
   checkin: Object.freeze({ date: '2027-03-17', raceDayBy: '13:00' }),
@@ -53,7 +53,7 @@ export const GP_SEASON_DEFAULT = Object.freeze({
   ]),
   // Owner 2026-12-11: "Registrations should be open up until build day": sign-ups close when build day starts.
   closes: Object.freeze({ date: '2027-03-06', at: '14:00' }),
-});
+})));
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;

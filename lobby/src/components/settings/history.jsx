@@ -10,6 +10,7 @@ import { importStatusWords } from '../../lib/trendsClient.js';
 import { useImportStatus } from '../../hooks/useImportStatus.js';
 import { callPrintServer, probePrintServer } from '../../lib/printServer.js';
 import { PanelCard } from './fields.jsx';
+import { GrandPrixCard } from './grandPrix.jsx';
 import { BarChart, LineChart } from './historyCharts.jsx';
 import '../../styles/history.css';
 
@@ -261,6 +262,7 @@ export default function HistorySection() {
         ) : <Hint>Nothing to list yet.</Hint>}
       </PanelCard>
       <ImportLaptopHistoryCard />
+      <GrandPrixCard />
     </>
   );
 }

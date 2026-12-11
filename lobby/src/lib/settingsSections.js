@@ -21,7 +21,7 @@ export const SECTIONS = [
   { id: 'show', label: 'What screens show', blurb: 'Welcomes, celebrations, pickup, corner' },
   { id: 'look', label: 'Slides & look', blurb: 'Slides, calendar, background, season' },
   { id: 'journey', label: 'Journey', blurb: 'Captions, teaching slides, saved lessons' },
-  { id: 'history', label: 'History', blurb: 'Trends, past nights, import' },
+  { id: 'history', label: 'History', blurb: 'Trends, past nights, Grand Prix' },
   { id: 'account', label: 'Account & app', blurb: 'Sign-in, passphrase, the Windows app' },
 ];
 

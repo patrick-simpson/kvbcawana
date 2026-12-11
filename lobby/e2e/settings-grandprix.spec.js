@@ -1,0 +1,71 @@
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { expect, test } from '@playwright/test';
+import { createHistoryKey, keyRing, unwrapPrivateKey } from '../../shared/cloud-crypto.js';
+import { GP_SEASON_DEFAULT } from '../../shared/grandPrix.js';
+import { createGrandPrixKey, newSignupSecrets, sealForLeaders } from '../../shared/grandPrixCrypto.js';
+
+// The settings page's Grand Prix card (History; docs/GRAND-PRIX-SIGNUP.md) on a phone, against a
+// stand-in Worker holding SAMPLE sign-ups sealed to a real Grand Prix key: the counts and the
+// adults total without the passphrase, then the list opened in the browser with it.
+// GP_SHOTS names a folder for a screenshot (deviceScaleFactor 2).
+
+const SYNC = 'https://sync.test';
+const SESSION = 'v1.1.1790839331729.oWr6n92IJW5ldPGmtiyjPHAZpca-QGToNlKGXlKI6vc';
+const PASS = 'kennebec river';
+const SAMPLE = [
+  { racers: [{ first: 'Sample', last: 'Racer', age: 6 }, { first: 'Example', last: 'Racer', age: 10 }], parent: { name: 'Pat Sample', phone: '(207) 555-0100', email: 'pat@example.org' }, build: true, adults: 2 },
+  { racers: [{ first: 'Demo', last: 'Driver', age: 4 }], parent: { name: 'Jo Demo', phone: '(207) 555-0101', email: 'jo@example.org' }, build: false, adults: 0 },
+  { racers: [{ first: 'Test', last: 'Pilot', age: 12 }], parent: { name: 'Lee Test', phone: '(207) 555-0102', email: 'lee@example.org' }, build: true, adults: 1 },
+];
+
+test.use({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+
+test('the Grand Prix card: counts, adults interested, the list opened with the passphrase', async ({ page }) => {
+  const history = await createHistoryKey(PASS);
+  const ring = await keyRing(await unwrapPrivateKey(history.wrapped, PASS, history.pub), history.pub);
+  const key = await createGrandPrixKey(history.pub, ring);
+  let n = 1;
+  const signups = [];
+  for (const s of SAMPLE) {
+    const { id } = newSignupSecrets();
+    const cars = s.racers.map((r) => ({ n: n++, league: r.age <= 7 ? 'junior' : 'senior' }));
+    signups.push({ id, cars, build: s.build, adults: s.adults, at: '2027-01-12T15:00:00.000Z', changedAt: '2027-01-12T15:00:00.000Z', leaders: await sealForLeaders(key.pub, id, { v: 1, ...s }) });
+  }
+  const admin = {
+    season: GP_SEASON_DEFAULT, open: true, rev: 1, state: { open: true, why: '' }, key: { pub: key.pub, kid: key.kid, sealed: key.sealed },
+    mail: { ready: true, from: 'awana@kvbchurch.org' },
+    counts: { signups: 3, racers: 4, junior: 2, senior: 2, build: 2, adults: 3, adultFamilies: 2, cancelled: 0 }, next: 5,
+    purgeAt: '2027-05-20T04:00:00.000Z', signups,
+  };
+  await page.addInitScript((s) => localStorage.setItem('awanaSyncSession.v1', s), SESSION);
+  await page.route(/open-meteo|twotimtwo|kvbchurch\.org/, (route) => route.abort());
+  await page.route('**/shared/sync.json', (route) => route.fulfill({ json: { url: SYNC } }));
+  await page.routeWebSocket(/sync\.test/, () => {});
+  await page.route(`${SYNC}/**`, async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === '/v1/state') return route.fulfill({ json: { settings: null, slides: null, template: null, journey: null, calendar: null, kid: 'abcd1234' } });
+    if (p === '/v1/screens') return route.fulfill({ json: { screens: [], max: 40 } });
+    if (p === '/v1/history/nights' || p === '/v1/history/summary') return route.fulfill({ json: [] });
+    if (p === '/v1/history/key') return route.fulfill({ json: { pub: history.pub, kid: history.kid, wrapped: history.wrapped, prev: null } });
+    if (p === '/v1/grandprix/admin') return route.fulfill({ json: admin });
+    return route.fulfill({ status: 404, json: { error: 'Not found.' } });
+  });
+
+  await page.goto('/settings.html?lowPower=1');
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await dialog.getByRole('button', { name: /History/ }).or(dialog.getByRole('tab', { name: 'History' })).first().click();
+  const card = dialog.locator('.panel-card', { has: page.getByRole('heading', { name: 'Grand Prix' }) });
+  await expect(card.getByText('Adults interested: 3 (2 families; $5 each at check-in). Enough of them decides the special Adult League kits.')).toBeVisible();
+  await expect(card.getByText(/^Open\. Sign-ups close Sat, Mar 6 at 2 PM\./)).toBeVisible();
+  await card.getByLabel('Passphrase').fill(PASS);
+  await card.getByRole('button', { name: 'Open the names' }).click();
+  await expect(card.getByRole('cell', { name: 'Sample Racer' })).toBeVisible({ timeout: 20000 });
+  await expect(card.getByRole('cell', { name: 'Test Pilot' })).toBeVisible();
+  if (process.env.GP_SHOTS) {
+    mkdirSync(process.env.GP_SHOTS, { recursive: true });
+    await card.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(process.env.GP_SHOTS, 'leaders-card-pixel7.png') });
+  }
+});

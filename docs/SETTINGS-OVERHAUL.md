@@ -467,7 +467,7 @@ sections"); no card title is used twice on the page (same test).
 | 4 | `show` | What screens show | Welcomes, celebrations, pickup, corner | |
 | 5 | `look` | Slides & look | Slides, calendar, background, season | |
 | 6 | `journey` | Journey | Captions, teaching slides, saved lessons | NEW (page only) |
-| 7 | `history` | History | Trends, past nights, import | |
+| 7 | `history` | History | Trends, past nights, Grand Prix | |
 | 8 | `account` | Account & app | Sign-in, passphrase, the Windows app | |
 
 ### 11.2 Section → cards (page; TV-only cards in brackets)
