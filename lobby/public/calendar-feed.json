@@ -1,15 +1,8 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-03T10:13:55.186Z",
+  "generatedAt": "2026-12-11T01:32:33.271Z",
   "sourceUrl": "https://kvbchurch.twotimtwo.com/calendar/index",
   "events": [
-    {
-      "date": "2026-12-09",
-      "kind": "club",
-      "title": "Awana meeting",
-      "isCancelled": false,
-      "isSpecial": false
-    },
     {
       "date": "2026-12-16",
       "kind": "club",
