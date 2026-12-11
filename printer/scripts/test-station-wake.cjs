@@ -10,7 +10,7 @@
 //   * signed out: no socket, asked again later; stop() closes it and nothing reopens;
 //   * startJobPuller's kick: an idle puller asks at once; a kick during a round asks again right after it.
 'use strict';
-require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
+require('./print-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const path = require('path');
 
 let passed = 0, failed = 0;

@@ -16,7 +16,7 @@
 //   - no season (or an unknown one) is the plain label byte for byte;
 //   - the files: every one doodles.json names exists at its exact size and
 //     holds only black, white and see-through pixels.
-require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
+require('./print-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

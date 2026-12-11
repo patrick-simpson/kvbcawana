@@ -11,7 +11,7 @@
 // Run: node scripts/test-history-icons.cjs
 
 'use strict';
-const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
+const { fakePowerShell } = require('./print-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

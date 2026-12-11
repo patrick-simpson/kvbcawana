@@ -33,7 +33,7 @@
 // (CI: `npm ci --omit=dev --prefix worker` before the printer's tests).
 'use strict';
 
-const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
+const { fakePowerShell } = require('./print-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const fs = require('fs');
 const E2E_PORT = Number(process.env.AWANA_TEST_PORT || require('./free-port.cjs')());
 const os = require('os');

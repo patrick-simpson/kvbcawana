@@ -14,7 +14,7 @@
 // * The household export keeps the household id and children's names, and
 //   nothing else from a row (addresses and phones never leave the parse).
 'use strict';
-require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
+require('./print-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const fs = require('fs');
 const path = require('path');
 // The block is plain functions inside the page's script: lift it out and run it.

@@ -12,7 +12,7 @@
 // the event loop drain and the process exit 0 without a summary ever printing.
 // If we reach 'exit' with code 0 and the suite never declared itself finished,
 // force red. (Found the hard way: a ReferenceError mid-suite passed CI.)
-require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
+require('./print-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 let __suiteFinished = false;
 process.on('exit', (code) => {
   if (code === 0 && !__suiteFinished) {

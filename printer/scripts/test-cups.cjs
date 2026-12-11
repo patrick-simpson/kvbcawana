@@ -4,7 +4,7 @@
 // `lpstat` programs on PATH, so the arguments a real print would get are
 // exactly the ones checked here. No printer needed.
 'use strict';
-const { fakeLp } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
+const { fakeLp } = require('./print-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

@@ -9,7 +9,7 @@
 // the warm print helper, the spooler, the printer repair's Bluetooth / Restart-Service /
 // elevation scripts; CUPS `lp`) now asks this module for the command first.
 //
-//   KVBC_NO_REAL_PRINT=1   a test run (scripts/test-safety.cjs and scripts/run-tests.cjs
+//   KVBC_NO_REAL_PRINT=1   a test run (scripts/print-safety.cjs and scripts/run-tests.cjs
 //                          set it). The real program is REFUSED: the call throws before
 //                          anything is spawned. Only a stand-in may run:
 //   KVBC_POWERSHELL=<abs>  the suites' stand-in for `powershell` (a .cjs/.js file runs
@@ -31,7 +31,7 @@ function guardOn() {
 
 function refusal(what) {
   const e = new Error(`Refused: KVBC_NO_REAL_PRINT=1 (a test run), and this would run ${what}. `
-    + 'A test must use a stand-in (scripts/test-safety.cjs); nothing was started.');
+    + 'A test must use a stand-in (scripts/print-safety.cjs); nothing was started.');
   e.code = 'KVBC_NO_REAL_PRINT';
   e.realPrintRefused = true;
   return e;

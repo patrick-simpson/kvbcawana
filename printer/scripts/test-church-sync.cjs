@@ -16,7 +16,7 @@
 //   * `paused` (CHURCH_SETTINGS off) and config.json `churchSync: false` stop applying;
 //   * the timing: 5 s after sign-in, on the lease's signal, every 60 s off-station.
 'use strict';
-const { fakePowerShell } = require('./test-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
+const { fakePowerShell } = require('./print-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

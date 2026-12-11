@@ -99,7 +99,7 @@ function run(task, live) {
   return new Promise((resolve) => {
     // Never a real printer (owner 2026-12-11: a run on the demo laptop printed 89+ real
     // labels): print-server/real-print-guard.js refuses the real PowerShell and lp for
-    // every suite; each suite brings its own stand-in (scripts/test-safety.cjs).
+    // every suite; each suite brings its own stand-in (scripts/print-safety.cjs).
     const env = { ...process.env, KVBC_NO_REAL_PRINT: '1' };
     delete env.KVBC_POWERSHELL;
     delete env.KVBC_LP;
