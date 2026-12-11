@@ -67,14 +67,14 @@ async function setup({ env = MS, start = Date.parse('2027-01-10T15:00:00Z'), key
   /** A sign-up as the page makes it. */
   const form = (n = 2, extra = {}) => ({
     racers: Array.from({ length: n }, (_, i) => ({ first: NAMES[i % NAMES.length], last: 'Tester', age: String(i % 2 ? 9 : 5) })),
-    parent: { name: 'Pat Parent', phone: PHONE, email: EMAIL }, build: true, adults: 0, ...extra,
+    parent: { name: 'Pat Parent', phone: PHONE, email: EMAIL }, build: true, ...extra,
   });
   const sealed = async (secrets, f, cars = null) => {
     const c = checkSignup(f, season);
     expect(c.ok).toBe(true);
     const plain = plainOf(c.record, season);
     return {
-      racers: plain.racers.map((r, i) => ({ ...r, ...(cars ? { car: cars[i] } : {}) })), build: plain.build, adults: plain.adults,
+      racers: plain.racers.map((r, i) => ({ ...r, ...(cars ? { car: cars[i] } : {}) })), build: plain.build,
       leaders: await sealForLeaders(gpKey.pub, secrets.id, c.record),
       parent: await sealForParent(secrets.key, secrets.id, c.record),
       mail: { email: c.record.parent.email, key: secrets.key },
@@ -126,7 +126,7 @@ describe('Grand Prix: signing up', () => {
     const s = await setup();
     const a = await s.signUp(2);
     expect(a.r.status).toBe(200);
-    expect(a.r.body.cars).toEqual([{ n: 1, league: 'junior' }, { n: 2, league: 'senior' }]);
+    expect(a.r.body.cars).toEqual([{ n: 1, league: 'junior', fee: false }, { n: 2, league: 'senior', fee: false }]);
     expect(a.r.body.mailed).toBe('sent');
     const b = await s.signUp(1, { ip: '10.0.0.2' });
     expect(b.r.body.cars.map((c) => c.n)).toEqual([3]);
@@ -162,7 +162,9 @@ describe('Grand Prix: signing up', () => {
     expect((await s.signUp(1, { extra: { website: 'http://spam' } })).r.body.reason).toBe('refused');
     expect((await s.signUp(1, { extra: { leaders: { v: 1, ct: 'x' } } })).r.body.reason).toBe('unsealed');
     expect((await s.signUp(1, { extra: { racers: [{ league: 'pro' }] } })).r.body.reason).toBe('racers');
-    expect((await s.signUp(1, { extra: { adults: 9 } })).r.body.reason).toBe('bad');
+    // Only an Adult League racer can pay the adult fee; the fee is a yes or no.
+    expect((await s.signUp(1, { extra: { racers: [{ league: 'junior', fee: true }] } })).r.body.reason).toBe('racers');
+    expect((await s.signUp(1, { extra: { racers: [{ league: 'adult' }] } })).r.body.reason).toBe('racers');
     const six = await s.sealed(newSignupSecrets(), s.form(GP_RACERS_PER_SIGNUP));
     const tooMany = await s.call('POST', '/v1/grandprix/signups', { ...newSignupSecrets(), ...six, racers: [...six.racers, { league: 'junior' }] });
     expect(tooMany.body.reason).toBe('racers');
@@ -199,10 +201,10 @@ describe('Grand Prix: signing up', () => {
     expect((await s.signUp(1, { ip: '10.9.9.9' })).r.status).toBe(200);
   });
 
-  it('closes when build day starts (2 PM Sat Mar 6, Eastern), and when leaders close it', async () => {
-    const s = await setup({ start: Date.parse('2027-03-06T18:59:00Z') });   // 1:59 PM EST
+  it('closes at the end of build day (4 PM Sat Mar 6, Eastern), and when leaders close it', async () => {
+    const s = await setup({ start: Date.parse('2027-03-06T20:59:00Z') });   // 3:59 PM EST
     expect((await s.signUp(1)).r.status).toBe(200);
-    s.tick(60 * 1000);   // 2 PM Eastern: build day starts
+    s.tick(60 * 1000);   // 4 PM Eastern: build day is over
     const late = await s.signUp(1);
     expect(late.r.status).toBe(409);
     expect(late.r.body.reason).toBe('deadline');
@@ -242,8 +244,8 @@ describe('Grand Prix: change and cancel with the private link', () => {
     const body = await s.sealed(sec, f, [r.body.cars[1].n, null]);
     const ch = await s.call('PUT', `/v1/grandprix/signups/${sec.id}`, body, { gp: sec.token });
     expect(ch.status).toBe(200);
-    expect(ch.body.cars).toEqual([{ n: 2, league: 'senior' }, { n: 3, league: 'junior' }]);
-    expect(s.sent.at(-1).body.message.subject).toMatch(/^Updated/);
+    expect(ch.body.cars).toEqual([{ n: 2, league: 'senior', fee: false }, { n: 3, league: 'junior', fee: false }]);
+    expect(s.sent.at(-1).body.message.subject).toBe('Your Grand Prix sign-up was changed');
     // The leaders' copy is the new one.
     const admin = (await s.call('GET', '/v1/grandprix/admin', undefined, { token: s.session() })).body;
     const lead = await openAsLeaders(s.gpRing(), sec.id, admin.signups[0].leaders);
@@ -297,14 +299,16 @@ describe('Grand Prix: change and cancel with the private link', () => {
 });
 
 describe('Grand Prix: the leaders', () => {
-  it('admin needs a session; counts leagues, build day, adults; the leaders open every copy', async () => {
+  it('admin needs a session; counts each league, build day, and the adults who pay; the leaders open every copy', async () => {
     const s = await setup();
     expect((await s.call('GET', '/v1/grandprix/admin')).status).toBe(401);
-    await s.signUp(2);
-    await s.signUp(1, { ip: '10.0.0.3', form: { build: false, adults: 2 } });
-    await s.signUp(3, { ip: '10.0.0.4', form: { adults: 1 } });
+    const r = (first, age) => ({ first, last: 'Tester', age: String(age) });
+    await s.signUp(2);   // 5 and 9
+    await s.signUp(1, { ip: '10.0.0.3', form: { build: false, racers: [r('Oswaldine', 45)] } });
+    await s.signUp(3, { ip: '10.0.0.4', form: { racers: [r('Zebulon', 5), r('Marigold', 16), r('Pat', 30)] } });
     const a = (await s.call('GET', '/v1/grandprix/admin', undefined, { token: s.session() })).body;
-    expect(a.counts).toMatchObject({ signups: 3, racers: 6, junior: 4, senior: 2, build: 2, adults: 3, adultFamilies: 2 });
+    // A Journey student (16) races in the Adult League for free; 45 and 30 pay.
+    expect(a.counts).toMatchObject({ signups: 3, racers: 6, junior: 2, senior: 1, adult: 3, adults: 2, build: 2 });
     expect(a.mail).toEqual({ ready: true, from: 'awana@kvbchurch.org' });
     expect(a.key.pub).toBe(s.gpKey().pub);
     for (const one of a.signups) expect((await openAsLeaders(s.gpRing(), one.id, one.leaders)).parent.email).toBe(EMAIL);

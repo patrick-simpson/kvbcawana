@@ -6,8 +6,8 @@
 // WHAT THIS WORKER SEES. Every sign-up arrives as two copies sealed IN THE PARENT'S BROWSER:
 // the leaders' copy (to the Grand Prix public key, whose private half is sealed to the
 // history key) and the parent's copy (to a key that lives only in the private link's
-// #fragment). In plain it sees only: each racer's league (never a name or an age), the
-// build-day tick, how many adults are interested in the Adult League, and the times. It
+// #fragment). In plain it sees only: each racer's league and whether that racer pays the adult
+// fee (never a name or an age), the build-day tick, and the times. It
 // assigns the car numbers (sequential per season, never reused). The parent's email address
 // and the private link (to put in the confirmation email) arrive in the create and edit
 // requests, are used once in memory and are NEVER stored, logged or answered. The token is
@@ -16,7 +16,7 @@
 // Storage:
 //   gp:key            {pub, kid, sealed, at, by}  the Grand Prix key (private half sealed to history:pub)
 //   gp:season         {rev, season, open, at, by}  the dates, leagues, deadline; open = the leaders' switch
-//   gp:list:<season>  {next, list: [{id, tokenHash, cars: [{n, league}], build, adults, at, changedAt, mails, cancelled?}]}
+//   gp:list:<season>  {next, list: [{id, tokenHash, cars: [{n, league, fee}], build, at, changedAt, mails, cancelled?}]}
 //   gp:s:<id>         {leaders, parent}  the two sealed copies (ciphertext only); deleted on cancel and purge
 //
 // Limits are named below (and in shared/grandPrix.js); per-network counts are memory only,
@@ -29,7 +29,7 @@ import { netOf } from './netof.js';
 import { safeEqual } from './crypto.js';
 import { kidOf } from '../../shared/cloud-crypto.js';
 import {
-  GP_ADULTS_MAX, GP_RACERS_MAX, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, cleanEmail, closesAt, gpMail, icsFor,
+  GP_RACERS_MAX, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, cleanEmail, closesAt, gpMail, icsFor,
   isLeadersWire, isParentWire, isSecret, isSignupId, purgeAt, raceAt, sanitizeSeason, signupState,
 } from '../../shared/grandPrix.js';
 
@@ -51,7 +51,7 @@ export const GP_MAILS_PER_SIGNUP = 4;
 const KEY_CT_MAX = 90000;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
-const LEAGUES = ['junior', 'senior'];
+const LEAGUES = ['junior', 'senior', 'adult'];
 const B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 
 /** @param {string} s */
@@ -110,12 +110,15 @@ export class GrandPrix {
   /** @param {any[]} list */
   static counts(list) {
     const live = list.filter((e) => !e.cancelled);
-    const c = { signups: live.length, racers: 0, junior: 0, senior: 0, build: 0, adults: 0, adultFamilies: 0, cancelled: list.length - live.length };
+    // `adults`: Adult League racers who pay the adult fee (the kit decision needs that number).
+    const c = { signups: live.length, racers: 0, junior: 0, senior: 0, adult: 0, adults: 0, build: 0, cancelled: list.length - live.length };
     for (const e of live) {
       c.racers += e.cars.length;
-      for (const car of e.cars) if (car.league === 'junior') c.junior += 1; else if (car.league === 'senior') c.senior += 1;
+      for (const car of e.cars) {
+        if (car.league === 'junior' || car.league === 'senior' || car.league === 'adult') c[car.league] += 1;
+        if (car.fee) c.adults += 1;
+      }
       if (e.build) c.build += 1;
-      if (e.adults > 0) { c.adults += e.adults; c.adultFamilies += 1; }
     }
     return c;
   }
@@ -172,9 +175,8 @@ export class GrandPrix {
   static shape(b, key) {
     if (!b || typeof b !== 'object') return 'bad';
     if (!Array.isArray(b.racers) || !b.racers.length || b.racers.length > GP_RACERS_PER_SIGNUP) return 'racers';
-    if (!b.racers.every((/** @type {any} */ r) => r && LEAGUES.includes(r.league))) return 'racers';
+    if (!b.racers.every((/** @type {any} */ r) => r && LEAGUES.includes(r.league) && typeof r.fee === 'boolean' && (!r.fee || r.league === 'adult'))) return 'racers';
     if (typeof b.build !== 'boolean') return 'bad';
-    if (!(Number.isInteger(b.adults) && b.adults >= 0 && b.adults <= GP_ADULTS_MAX)) return 'bad';
     if (!isLeadersWire(b.leaders) || b.leaders.kid !== key.kid || !isParentWire(b.parent)) return 'unsealed';
     if (b.mail !== undefined && b.mail !== null && (typeof b.mail !== 'object' || !cleanEmail(b.mail.email) || !isSecret(b.mail.key))) return 'bad';
     return '';
@@ -192,7 +194,7 @@ export class GrandPrix {
     if ((entry.mails || 0) >= GP_MAILS_PER_SIGNUP) return 'limit';
     entry.mails = (entry.mails || 0) + 1;
     const link = `https://awana.kvbchurch.org/grandprix/#edit=${entry.id}.${token}.${mail.key}`;
-    const m = gpMail({ season, cars: entry.cars, build: entry.build, adults: entry.adults, link, changed });
+    const m = gpMail({ season, cars: entry.cars, build: entry.build, link, changed });
     const ics = icsFor(season, { build: entry.build, cars: entry.cars.map((/** @type {any} */ c) => c.n), now: this.now() });
     const r = await cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
       saveToSentItems: false,   // the private link is not left in the shared mailbox
@@ -235,9 +237,9 @@ export class GrandPrix {
     }
     if (doc.data.list.some((/** @type {any} */ e) => e.id === b.id)) return fail('Send the sign-up again.', 409, { reason: 'taken' });
     mine.hour.push(t); mine.day.push(t); this.allCreates.push(t);
-    const cars = b.racers.map((/** @type {any} */ r) => ({ n: doc.data.next++, league: r.league }));
+    const cars = b.racers.map((/** @type {any} */ r) => ({ n: doc.data.next++, league: r.league, fee: r.fee }));
     const at = new Date(t).toISOString();
-    const entry = { id: b.id, tokenHash: '', cars, build: b.build, adults: b.adults, at, changedAt: at, mails: 0 };
+    const entry = { id: b.id, tokenHash: '', cars, build: b.build, at, changedAt: at, mails: 0 };
     doc.data.list.push(entry);
     entry.tokenHash = await sha256Hex(b.token);
     await this.storage.put(`gp:s:${b.id}`, { leaders: b.leaders, parent: b.parent });
@@ -253,7 +255,7 @@ export class GrandPrix {
     if (r.refusal) return r.refusal;
     const sealed = await this.storage.get(`gp:s:${id}`);
     const st = signupState(r.season, { now: this.now(), open: r.open });
-    return json({ id, cars: r.entry.cars, build: r.entry.build, adults: r.entry.adults || 0, at: r.entry.at, changedAt: r.entry.changedAt, parent: sealed?.parent || null, open: st.open, why: st.why, season: r.season });
+    return json({ id, cars: r.entry.cars, build: r.entry.build, at: r.entry.at, changedAt: r.entry.changedAt, parent: sealed?.parent || null, open: st.open, why: st.why, season: r.season });
   }
 
   /** PUT /v1/grandprix/signups/:id. @param {string} id @param {string|null} token @param {any} b @param {string} ip */
@@ -283,9 +285,8 @@ export class GrandPrix {
       const racersNow = GrandPrix.counts(doc.data.list).racers;
       if (racersNow - entry.cars.length + b.racers.length > GP_RACERS_MAX) return fail('Every spot is taken.', 409, { reason: 'full' });
     }
-    entry.cars = b.racers.map((/** @type {any} */ x) => (x.car === null || x.car === undefined ? { n: doc.data.next++, league: x.league } : { n: x.car, league: x.league }));
+    entry.cars = b.racers.map((/** @type {any} */ x) => ({ n: x.car === null || x.car === undefined ? doc.data.next++ : x.car, league: x.league, fee: x.fee }));
     entry.build = b.build;
-    entry.adults = b.adults;
     entry.changedAt = new Date(t).toISOString();
     await this.storage.put(`gp:s:${id}`, { leaders: b.leaders, parent: b.parent });
     await doc.save();
@@ -317,7 +318,7 @@ export class GrandPrix {
     const signups = [];
     for (const e of live) {
       const s = await this.storage.get(`gp:s:${e.id}`);
-      signups.push({ id: e.id, cars: e.cars, build: e.build, adults: e.adults || 0, at: e.at, changedAt: e.changedAt, leaders: s?.leaders || null });
+      signups.push({ id: e.id, cars: e.cars, build: e.build, at: e.at, changedAt: e.changedAt, leaders: s?.leaders || null });
     }
     const st = signupState(season, { now: this.now(), open, keyed: Boolean(key), racers: GrandPrix.counts(doc.data.list).racers });
     return {

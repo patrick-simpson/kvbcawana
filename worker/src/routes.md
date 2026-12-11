@@ -2510,7 +2510,7 @@ The church TVs with KVBC Awana take the other way: the screen action `show-scree
 docs/GRAND-PRIX-SIGNUP.md. A PUBLIC page (awana.kvbchurch.org/grandprix/) where any family signs up racers. Each sign-up is two
 copies sealed in the parent's browser: the leaders' copy (ECIES to the Grand Prix public key, whose private half is sealed to
 `history:pub` with `sealDocument`, kind `grandprix-key`) and the parent's copy (AES-GCM, key only in the link's fragment). In
-plain the Worker sees each racer's league, the build-day tick, the adults-interested number and the times; it assigns car
+plain the Worker sees each racer's league and whether that racer pays the adult fee, the build-day tick and the times; it assigns car
 numbers (sequential per season, never reused). The parent's email and the private link arrive in the create/edit request
 for the confirmation email (Graph `sendMail` through the club email's app, `saveToSentItems: false`) and are never stored,
 logged or answered; the token is kept as SHA-256 hex.
@@ -2518,7 +2518,7 @@ logged or answered; the token is kept as SHA-256 hex.
 Storage `gp:key`, `gp:season`, `gp:list:<season>`, `gp:s:<id>` (grandprix.js header). Limits: `GP_RACERS_PER_SIGNUP` 6,
 `GP_RACERS_MAX` 400, `GP_CREATES_PER_NET_HOUR` 6, `GP_CREATES_PER_NET_DAY` 20, `GP_CREATES_PER_HOUR` 120, `GP_WRONG_TOKEN_MAX`
 20 per network in 10 min (429 `locked`), `GP_EDITS_PER_SIGNUP_HOUR` 30, `GP_MAILS_PER_SIGNUP` 4, body `GP_BODY_MAX` 24 KiB at
-the edge (`BODY_CAPS`), honeypot `website`. Closed (409) after `season.closes` (default when build day starts, 2 PM Sat
+the edge (`BODY_CAPS`), honeypot `website`. Closed (409) after `season.closes` (default the end of build day, 4 PM Sat
 2027-03-06 Eastern), when leaders close it, before the key exists, or at 400 racers; after the close a racer can be renamed or
 removed and a sign-up cancelled, never added. The sign-ups are deleted `GP_PURGE_DAYS` 60 days after race day (the cron) or
 by "Clear this season".
@@ -2526,11 +2526,11 @@ by "Clear this season".
 | Route | Auth | Body | Answer |
 |---|---|---|---|
 | `GET /v1/grandprix` | public | | `{season, open, why: '' \| 'not-set-up' \| 'closed' \| 'deadline' \| 'full', closesAt, raceAt, pub, kid, mail}` |
-| `POST /v1/grandprix/signups` | public | `{id, token, racers: [{league}], build, adults, leaders, parent, mail?: {email, key}, website}` | `{id, cars: [{n, league}], mailed: 'sent' \| 'off' \| 'failed' \| 'none' \| 'limit'}`; 400 `refused` / `bad` / `racers` / `unsealed`; 409 `deadline` / `closed` / `full` (`left`) / `not-set-up` / `taken`; 429 `busy` |
-| `GET /v1/grandprix/signups/:id` | public + `X-GP-Token` | | `{id, cars, build, adults, at, changedAt, parent, open, why, season}`; 404 `not-found` (wrong id or token alike, counted); 429 `locked` |
-| `PUT /v1/grandprix/signups/:id` | public + `X-GP-Token` | `{racers: [{car \| null, league}], build, adults, leaders, parent, mail?}` | `{id, cars, mailed}`; a kept racer names its own car, `null` gets the next number, one left out is removed |
+| `POST /v1/grandprix/signups` | public | `{id, token, racers: [{league, fee}], build, leaders, parent, mail?: {email, key}, website}` | `{id, cars: [{n, league, fee}], mailed: 'sent' \| 'off' \| 'failed' \| 'none' \| 'limit'}`; 400 `refused` / `bad` / `racers` / `unsealed`; 409 `deadline` / `closed` / `full` (`left`) / `not-set-up` / `taken`; 429 `busy` |
+| `GET /v1/grandprix/signups/:id` | public + `X-GP-Token` | | `{id, cars, build, at, changedAt, parent, open, why, season}`; 404 `not-found` (wrong id or token alike, counted); 429 `locked` |
+| `PUT /v1/grandprix/signups/:id` | public + `X-GP-Token` | `{racers: [{car \| null, league, fee}], build, leaders, parent, mail?}` | `{id, cars, mailed}`; a kept racer names its own car, `null` gets the next number, one left out is removed |
 | `DELETE /v1/grandprix/signups/:id` | public + `X-GP-Token` | | `{ok: true}`: both sealed copies deleted, the numbers retired |
-| `GET /v1/grandprix/admin` | session | | `{season, open, state, key, mail: {ready, from}, counts: {signups, racers, junior, senior, build, adults, adultFamilies, cancelled}, next, purgeAt, signups: [{id, cars, build, adults, at, changedAt, leaders}]}` |
+| `GET /v1/grandprix/admin` | session | | `{season, open, state, key, mail: {ready, from}, counts: {signups, racers, junior, senior, adult, adults, build, cancelled}, next, purgeAt, signups: [{id, cars, build, at, changedAt, leaders}]}` (`adults`: racers who pay the adult fee) |
 | `PUT /v1/grandprix/season` | session | `{season?, open?}` | the admin answer; the season cleaned by `sanitizeSeason` |
 | `PUT /v1/grandprix/key` | session | `{pub, kid, sealed}` | first writer wins: 201, 200 same key, 409 another; 400 `bad-key` (kid not the pub's, not sealed to the history key) |
 | `POST /v1/grandprix/clear` | session | `{season}` (typed, must be this season) | `{cleared: n}` |

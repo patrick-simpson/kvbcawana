@@ -13,8 +13,6 @@
 export const GP_RACERS_PER_SIGNUP = 6;
 /** Racers in one season, every sign-up together: then the page says it is full. */
 export const GP_RACERS_MAX = 400;
-/** Adults one family may say are interested in the Adult League. */
-export const GP_ADULTS_MAX = 6;
 /** A first or last name, a parent's name (characters). */
 export const GP_NAME_MAX = 40;
 /** A phone number as typed (characters). */
@@ -31,14 +29,15 @@ export const GP_TIME_ZONE = 'America/New_York';
 export const GP_PAGE = 'https://awana.kvbchurch.org/grandprix/';
 /** The sign-ups are deleted this many days after race day (the cron, and "Clear this season"). */
 export const GP_PURGE_DAYS = 60;
-/** The Adult League's fee, paid at the check-in desk on race day (owner 2026-12-11). */
+/** The fee for an adult racer (owner 2026-12-11), and when it is paid (no payments on race day). */
 export const GP_ADULT_FEE = '$5';
+export const GP_FEE_WORDS = '$5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on race day.';
 
 /**
- * @typedef {{ id: 'junior' | 'senior', name: string, min: number, max: number }} League
+ * @typedef {{ id: 'junior' | 'senior' | 'adult', name: string, clubs: string, min: number, max: number }} League
  * @typedef {{ season: string, build: { date: string, from: string, to: string, where: string },
  *   checkin: { date: string, raceDayBy: string }, race: { date: string, at: string, where: string, checkInMinutes: number },
- *   leagues: League[], closes: { date: string, at: string } }} Season
+ *   leagues: League[], feeAge: number, closes: { date: string, at: string } }} Season
  */
 
 /** The 2027 season (owner 2026-12-11). Leaders change it in /settings. */
@@ -47,12 +46,17 @@ export const GP_SEASON_DEFAULT = /** @type {Season} */ (/** @type {unknown} */ (
   build: Object.freeze({ date: '2027-03-06', from: '14:00', to: '16:00', where: 'Fellowship hall' }),
   checkin: Object.freeze({ date: '2027-03-17', raceDayBy: '13:00' }),
   race: Object.freeze({ date: '2027-03-20', at: '14:00', where: 'Sanctuary', checkInMinutes: 10 }),
+  // Owner 2026-12-11: one form for everyone, the league from the age. Puggles through Sparks
+  // race Junior, T&T and Trek Senior, Journey (high school) and anyone older the Adult League.
   leagues: Object.freeze([
-    Object.freeze({ id: 'junior', name: 'Junior', min: 2, max: 7 }),
-    Object.freeze({ id: 'senior', name: 'Senior', min: 8, max: 13 }),
+    Object.freeze({ id: 'junior', name: 'Junior', clubs: 'Puggles to Sparks', min: 2, max: 7 }),
+    Object.freeze({ id: 'senior', name: 'Senior', clubs: 'T&T and Trek', min: 8, max: 13 }),
+    Object.freeze({ id: 'adult', name: 'Adult', clubs: 'Journey and adults', min: 14, max: 99 }),
   ]),
-  // Owner 2026-12-11: "Registrations should be open up until build day": sign-ups close when build day starts.
-  closes: Object.freeze({ date: '2027-03-06', at: '14:00' }),
+  // Racers this age and older pay GP_ADULT_FEE (kids and students, Journey included, race free).
+  feeAge: 19,
+  // Owner 2026-12-11: sign-ups close at the END of build day.
+  closes: Object.freeze({ date: '2027-03-06', at: '16:00' }),
 })));
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -83,7 +87,7 @@ export function oneLine(v, max) {
 
 /**
  * A season as leaders sent it, cleaned; anything missing or wrong keeps `base`'s value.
- * The two leagues stay junior and senior; their ages must not overlap.
+ * The three leagues stay junior, senior and adult, in that order; their ages must not overlap.
  * @param {any} v @param {Season} [base]
  * @returns {Season}
  */
@@ -99,22 +103,21 @@ export function sanitizeSeason(v, base = GP_SEASON_DEFAULT) {
   const build = { date: pick(b.date, base.build.date, isDate), from: pick(b.from, base.build.from, isTime), to: pick(b.to, base.build.to, isTime), where: where(b.where, base.build.where) };
   if (build.to <= build.from) { build.from = base.build.from; build.to = base.build.to; }
   const checkin = { date: pick(c.date, base.checkin.date, isDate), raceDayBy: pick(c.raceDayBy, base.checkin.raceDayBy, isTime) };
-  const age = (/** @type {any} */ x) => Number.isInteger(x) && x >= 1 && x <= 18;
+  const age = (/** @type {any} */ x) => Number.isInteger(x) && x >= 1 && x <= 99;
   const inL = Array.isArray(s.leagues) ? s.leagues : [];
-  const j = inL.find((/** @type {any} */ l) => l && l.id === 'junior') || {};
-  const sn = inL.find((/** @type {any} */ l) => l && l.id === 'senior') || {};
-  const bj = base.leagues[0]; const bs = base.leagues[1];
   /** @type {League[]} */
-  let leagues = [
-    { id: 'junior', name: bj.name, min: pick(j.min, bj.min, age), max: pick(j.max, bj.max, age) },
-    { id: 'senior', name: bs.name, min: pick(sn.min, bs.min, age), max: pick(sn.max, bs.max, age) },
-  ];
-  if (!(leagues[0].min <= leagues[0].max && leagues[0].max < leagues[1].min && leagues[1].min <= leagues[1].max)) {
+  let leagues = base.leagues.map((b) => {
+    const l = inL.find((/** @type {any} */ x) => x && x.id === b.id) || {};
+    return { id: b.id, name: b.name, clubs: b.clubs, min: pick(l.min, b.min, age), max: b.id === 'adult' ? b.max : pick(l.max, b.max, age) };
+  });
+  const [j, sn, ad] = leagues;
+  if (!(j.min <= j.max && j.max < sn.min && sn.min <= sn.max && sn.max < ad.min && ad.min <= ad.max)) {
     leagues = base.leagues.map((l) => ({ ...l }));
   }
+  const feeAge = pick(s.feeAge, base.feeAge, (x) => Number.isInteger(x) && x >= leagues[2].min && x <= 99);
   return {
     season: race.date.slice(0, 4),
-    build, checkin, race, leagues,
+    build, checkin, race, leagues, feeAge,
     closes: {
       date: pick(s.closes?.date, base.closes.date, isDate),
       at: pick(s.closes?.at, base.closes.at, isTime),
@@ -127,6 +130,12 @@ export function leagueFor(age, season) {
   const n = typeof age === 'string' ? (/^\d{1,2}$/.test(age.trim()) ? Number(age.trim()) : NaN) : Number(age);
   if (!Number.isInteger(n)) return null;
   return season.leagues.find((l) => n >= l.min && n <= l.max) || null;
+}
+
+/** Does a racer this age pay the adult fee? @param {unknown} age @param {Season} season */
+export function paysFee(age, season) {
+  const n = Number(age);
+  return Number.isInteger(n) && n >= season.feeAge;
 }
 
 /** The youngest and oldest age that races. @param {Season} season */
@@ -168,10 +177,12 @@ export function addDays(date, n = 1) {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
-/** When sign-ups close (owner 2026-12-11: when build day starts). @param {Season} season */
+/** When sign-ups close (owner 2026-12-11: the end of build day). @param {Season} season */
 export const closesAt = (season) => churchMs(season.closes.date, season.closes.at);
-/** Do sign-ups close exactly when build day starts? @param {Season} season */
-export const closesAtBuild = (season) => season.closes.date === season.build.date && season.closes.at === season.build.from;
+/** Do sign-ups close exactly when build day ends? @param {Season} season */
+export const closesAtBuildEnd = (season) => season.closes.date === season.build.date && season.closes.at === season.build.to;
+/** ", at the end of build day" when that is when they close. @param {Season} season */
+export const closesWhy = (season) => (closesAtBuildEnd(season) ? ', at the end of build day' : '');
 /** When the race starts. @param {Season} season */
 export const raceAt = (season) => churchMs(season.race.date, season.race.at);
 /** When the season's sign-ups are deleted by themselves. @param {Season} season */
@@ -221,7 +232,7 @@ export function deadlineWords(season, now) {
   const today = churchDate(now);
   const { date, at } = season.closes;
   const when = today === date ? 'today' : addDays(today) === date ? 'tomorrow' : dayWords(date, { short: true });
-  return `Sign-ups close ${when} at ${timeWords(at)}${closesAtBuild(season) ? ', when build day starts' : ''}.`;
+  return `Sign-ups close ${when} at ${timeWords(at)}${closesWhy(season)}.`;
 }
 
 /** Days, hours, minutes, seconds to an instant (all 0 once it has passed). @param {number} now @param {number} at */
@@ -252,13 +263,13 @@ export function cleanEmail(v) {
 /**
  * @typedef {{ first: string, last: string, age: number }} Racer
  * @typedef {{ name: string, phone: string, email: string }} Parent
- * @typedef {{ v: 1, racers: Racer[], parent: Parent, build: boolean, adults: number }} SignupRecord
+ * @typedef {{ v: 1, racers: Racer[], parent: Parent, build: boolean }} SignupRecord
  */
 
 /**
- * Check what the parent typed. `errors` maps a field's key ("racer.0.first", "parent.phone",
- * "adults") to plain words; `record` is the cleaned sign-up when there are none.
- * @param {{ racers?: any[], parent?: any, build?: any, adults?: any }} form @param {Season} season
+ * Check what the parent typed. `errors` maps a field's key ("racer.0.first", "parent.phone")
+ * to plain words; `record` is the cleaned sign-up when there are none.
+ * @param {{ racers?: any[], parent?: any, build?: any }} form @param {Season} season
  * @returns {{ ok: boolean, errors: Record<string, string>, record: SignupRecord | null }}
  */
 export function checkSignup(form, season) {
@@ -279,7 +290,7 @@ export function checkSignup(form, season) {
     else if (!/^\d{1,2}$/.test(ageText)) errors[`racer.${i}.age`] = 'Type the age as a number.';
     else {
       age = Number(ageText);
-      if (!leagueFor(age, season)) errors[`racer.${i}.age`] = age < min ? `Racers are ${min} and up.` : `Racers are ${max} and under. Adults: see the Adult League below.`;
+      if (!leagueFor(age, season)) errors[`racer.${i}.age`] = age < min ? `Racers are ${min} and up.` : `Type an age from ${min} to ${max}.`;
     }
     return { first, last, age };
   });
@@ -291,24 +302,20 @@ export function checkSignup(form, season) {
   else if (digits.length < 10 || digits.length > 15) errors['parent.phone'] = 'That phone number looks short. Include the area code.';
   if (!String(p.email ?? '').trim()) errors['parent.email'] = 'Type your email. Your car numbers and private link go there.';
   else if (!parent.email) errors['parent.email'] = 'That email doesn’t look right.';
-  const adultsText = String(form.adults ?? '0').trim() || '0';
-  const adults = /^\d$/.test(adultsText) ? Number(adultsText) : NaN;
-  if (!Number.isInteger(adults) || adults < 0 || adults > GP_ADULTS_MAX) errors.adults = `Pick 1 to ${GP_ADULTS_MAX} adults.`;
   if (Object.keys(errors).length) return { ok: false, errors, record: null };
   parent.phone = phoneWords(parent.phone);
-  return { ok: true, errors, record: { v: 1, racers, parent, build: form.build === true, adults } };
+  return { ok: true, errors, record: { v: 1, racers, parent, build: form.build === true } };
 }
 
 /**
- * The plain part of a sign-up the Worker sees: each racer's league in order (no name, no
- * age), the build-day tick and how many adults are interested.
+ * The plain part of a sign-up the Worker sees: each racer's league in order and whether that
+ * racer pays the adult fee (no name, no age), and the build-day tick.
  * @param {SignupRecord} record @param {Season} season
  */
 export function plainOf(record, season) {
   return {
-    racers: record.racers.map((r) => ({ league: /** @type {League} */ (leagueFor(r.age, season)).id })),
+    racers: record.racers.map((r) => ({ league: /** @type {League} */ (leagueFor(r.age, season)).id, fee: paysFee(r.age, season) })),
     build: record.build,
-    adults: record.adults,
   };
 }
 
@@ -385,42 +392,43 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 /**
  * The confirmation email: subject, plain text and HTML. It takes NO names: the car numbers
- * with their leagues, the build-day tick, the adults count, the season and the private link.
- * @param {{ season: Season, cars: { n: number, league: string }[], build: boolean, adults?: number, link: string, changed?: boolean }} m
+ * with their leagues (and which pay the adult fee), the build-day tick, the season and the link.
+ * @param {{ season: Season, cars: { n: number, league: string, fee?: boolean }[], build: boolean, link: string, changed?: boolean }} m
  */
-export function gpMail({ season, cars, build, adults = 0, link, changed = false }) {
+export function gpMail({ season, cars, build, link, changed = false }) {
   const league = (/** @type {string} */ id) => season.leagues.find((l) => l.id === id)?.name || '';
   const count = `${cars.length} racer${cars.length === 1 ? '' : 's'}`;
-  const carLines = cars.map((c) => `Car #${c.n} (${league(c.league)} league)`);
+  const carLines = cars.map((c) => `Car #${c.n}: ${league(c.league)} league${c.fee ? `, ${GP_ADULT_FEE}` : ''}`);
+  const fees = cars.filter((c) => c.fee).length;
   const checkInBy = timeWords(minutesBefore(season.race.at, season.race.checkInMinutes));
   const dates = [
     ...(build ? [`Build day: ${dayWords(season.build.date)}, ${timeWords(season.build.from)} to ${timeWords(season.build.to)}, ${season.build.where}. Bring paints.`] : []),
     `Car check-in: ${dayWords(season.checkin.date)} during club (leave your car to pre-qualify), or race day by ${timeWords(season.checkin.raceDayBy)}.`,
     `Race day: ${dayWords(season.race.date)}, ${timeWords(season.race.at)} sharp, ${season.race.where}. Cars checked in by ${checkInBy}.`,
   ];
-  const closeLine = `You can add racers until ${dayWords(season.closes.date, { short: true })} at ${timeWords(season.closes.at)}${closesAtBuild(season) ? ', when build day starts' : ''}.`;
-  const adultLine = adults > 0 ? `Adult League: ${adults} interested, ${GP_ADULT_FEE} each at check-in.` : '';
-  const subject = changed ? `Updated: your Awana Grand Prix ${season.season} sign-up` : `You're in! Awana Grand Prix ${season.season}`;
-  const lead = changed ? `Your sign-up is updated: ${count}.` : `You're signed up for the Awana Grand Prix: ${count}.`;
+  const closeLine = `You can add racers until ${dayWords(season.closes.date, { short: true })} at ${timeWords(season.closes.at)}${closesWhy(season)}.`;
+  const adultLine = fees ? `Adult racers (${season.feeAge} and up): ${GP_FEE_WORDS}` : '';
+  const subject = changed ? 'Your Grand Prix sign-up was changed' : "You're signed up for the Awana Grand Prix";
+  const lead = changed ? `Your sign-up now has ${count}.` : `You signed up ${count} for the Awana Grand Prix ${season.season}.`;
   const text = [
     lead, '', ...carLines, ...(adultLine ? ['', adultLine] : []), '', ...dates, '',
     'Change or cancel your sign-up with your private link:', link, closeLine, '',
-    'This link is yours alone: please don’t forward this email.', 'A calendar file is attached.', '',
+    'Please don’t forward this email: anyone with the link can change your sign-up.', 'The dates are attached as a calendar file.', '',
     'Kennebec Valley Baptist Church Awana', GP_PAGE, '',
   ].join('\n');
   const RED = '#EF494A'; const INK = '#1E1E22';
-  const chips = cars.map((c) => `<td style="padding:4px"><div style="background:${INK};color:#fff;border-radius:12px;padding:10px 14px;text-align:center;font-family:Arial,Helvetica,sans-serif"><div style="font-size:12px;letter-spacing:1px">CAR</div><div style="font-size:32px;font-weight:bold;line-height:1">#${esc(c.n)}</div><div style="font-size:12px">${esc(league(c.league))}</div></div></td>`).join('');
+  const chips = cars.map((c) => `<td style="padding:4px"><div style="background:${INK};color:#fff;border-radius:12px;padding:10px 14px;text-align:center;font-family:Arial,Helvetica,sans-serif"><div style="font-size:12px;letter-spacing:1px">CAR</div><div style="font-size:32px;font-weight:bold;line-height:1">#${esc(c.n)}</div><div style="font-size:12px">${esc(league(c.league))}${c.fee ? ` · ${GP_ADULT_FEE}` : ''}</div></div></td>`).join('');
   const html = `<!doctype html><html><body style="margin:0;background:#f4f4f4">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4"><tr><td align="center" style="padding:16px">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#fff;border-radius:16px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:${INK}">
 <tr><td style="background:${INK};color:#fff;padding:14px 20px;font-weight:bold;font-style:italic;letter-spacing:2px;font-size:14px">AWANA GRAND PRIX ${esc(season.season)}</td></tr>
-<tr><td style="background:${RED};color:#fff;padding:22px 20px"><div style="font-size:30px;font-weight:bold;line-height:1.1">${changed ? 'Sign-up updated' : 'You&#39;re in!'}</div><div style="font-size:16px;margin-top:6px">${esc(lead)}</div></td></tr>
+<tr><td style="background:${RED};color:#fff;padding:22px 20px"><div style="font-size:30px;font-weight:bold;line-height:1.1">${changed ? 'Sign-up changed' : 'You&#39;re signed up'}</div><div style="font-size:16px;margin-top:6px">${esc(lead)}</div></td></tr>
 <tr><td style="padding:16px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${chips}</tr></table></td></tr>
 ${adultLine ? `<tr><td style="padding:0 20px 8px;font-size:15px">${esc(adultLine)}</td></tr>` : ''}
 <tr><td style="padding:4px 20px 8px;font-size:15px;line-height:1.5">${dates.map((d) => `<p style="margin:0 0 8px">${esc(d)}</p>`).join('')}</td></tr>
 <tr><td style="padding:8px 20px 4px"><a href="${esc(link)}" style="display:inline-block;background:${INK};color:#fff;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:10px">Change or cancel my sign-up</a></td></tr>
 <tr><td style="padding:8px 20px 0;font-size:13px;color:#555">${esc(closeLine)}</td></tr>
-<tr><td style="padding:8px 20px 20px;font-size:13px;color:#555">This link is yours alone: please don&#39;t forward this email. A calendar file is attached.<br>Kennebec Valley Baptist Church Awana &middot; <a href="${GP_PAGE}" style="color:#555">${GP_PAGE}</a></td></tr>
+<tr><td style="padding:8px 20px 20px;font-size:13px;color:#555">Please don&#39;t forward this email: anyone with the link can change your sign-up. The dates are attached as a calendar file.<br>Kennebec Valley Baptist Church Awana &middot; <a href="${GP_PAGE}" style="color:#555">${GP_PAGE}</a></td></tr>
 </table></td></tr></table></body></html>`;
   return { subject, text, html };
 }
