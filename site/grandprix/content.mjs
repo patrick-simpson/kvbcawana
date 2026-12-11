@@ -17,31 +17,36 @@
 export const FAQ = [
   {
     id: 'who', q: 'Who can race?',
-    a: ['Any child ages {minAge} to {maxAge}: Awana clubbers and their friends. Adults can race too, in the Adult League.'],
+    a: ['Anyone {minAge} or older: Awana clubbers, their friends, brothers and sisters, students and adults. Parents can race too. Just add yourself as a racer.'],
   },
   {
     id: 'awana', q: 'Do I have to be in Awana?',
-    a: ['No. Visiting friends and families are welcome. Sign up here like everyone else.'],
+    a: ['No. Friends and visiting families are welcome. Everyone signs up on the same page.'],
   },
   {
     id: 'cost', q: 'What does it cost?',
     a: [
-      'Racing is free for Awana-aged clubbers and students.',
-      'Adults race in the Adult League for {fee}, paid at the check-in desk on race day. If enough adults tell us they’re interested, we’ll order specialty higher-performance car kits for the Adult League. Those take a little longer to arrive than the kids’ kits, so let us know early.',
+      'Racing is free for Awana-aged clubbers and students, Journey included.',
+      'Adults {feeAge} and up race in the Adult League for {fee}. Pay it at the check-in desk any Wednesday night before the race. We can’t take payments on race day.',
+      'If enough adults sign up, we’ll order specialty higher-performance car kits for the Adult League. Those take a little longer to arrive than the kids’ kits, so sign up early.',
     ],
   },
   {
     id: 'leagues', q: 'What are the leagues?',
-    a: ['Your racer’s age sets the league:'],
-    list: ['*Junior league:* ages {juniorAges}', '*Senior league:* ages {seniorAges}', '*Adult League:* adults, {fee} each at check-in'],
+    a: ['The league is set by the age you type:'],
+    list: [
+      '*Junior league:* ages {juniorAges} ({juniorClubs})',
+      '*Senior league:* ages {seniorAges} ({seniorClubs})',
+      '*Adult League:* ages {adultAges} ({adultClubs})',
+    ],
   },
   {
-    id: 'how-many', q: 'Can I sign up more than one child?',
-    a: ['Yes. Add up to {perSignup} racers on one sign-up, each with their own car number. Each racer races their own car.'],
+    id: 'how-many', q: 'Can I sign up more than one racer?',
+    a: ['Yes. Add up to {perSignup} racers on one sign-up. Each racer gets their own car number and races their own car.'],
   },
   {
     id: 'deadline', q: 'When do sign-ups close?',
-    a: ['{closes}{closesWhy}. After that the page stops taking new racers, but you can still change names or cancel with your private link.'],
+    a: ['{closes}{closesWhy}. After that you can still change names or cancel with your private link, but you can’t add a racer.'],
   },
   {
     id: 'kit', q: 'Where do we get a car kit?',
@@ -50,7 +55,7 @@ export const FAQ = [
   },
   {
     id: 'build-day', q: 'When and where is build day?',
-    a: ['{buildDay}, {buildFrom} to {buildTo}, in the {buildWhere}. Bring paints. Tick “Coming to build day” when you sign up so we know how many to expect.'],
+    a: ['{buildDay}, {buildFrom} to {buildTo}, in the {buildWhere}. Bring paints. Tick “We’re coming to build day” when you sign up so we know how many to expect.'],
   },
   {
     id: 'no-build-day', q: 'What if we can’t come to build day?',
@@ -60,7 +65,7 @@ export const FAQ = [
   {
     id: 'check-in', q: 'How does car check-in work?',
     a: [
-      'Pre-qualify on {checkinDay}: leave your car at club that night and Mr. Brian makes sure it’s good to go. Parents can watch from about 6:30 to 7:00 PM.',
+      'On {checkinDay}, leave your car at club and Mr. Brian will make sure it’s good to go. Parents can watch from about 6:30 to 7:00 PM.',
       'Or check your car in on race day by {raceDayBy}.',
     ],
   },
@@ -82,19 +87,19 @@ export const FAQ = [
     list: [
       'Only the driver, the pit crew (parents) and the officials touch a car, and only their own.',
       'No running in the sanctuary.',
-      'When your number is called, place your car at the gate, then WALK to the finish.',
+      'When your number is called, place your car at the gate, then walk to the finish.',
       'Every car runs four heats.',
     ],
   },
   {
-    id: 'adult-league', q: 'What does the Adult League involve?',
-    a: ['Adults race after the kids, for {fee} each, paid at the check-in desk on race day. Tick “I’d like to race in the Adult League” when you sign up. The Adult League’s rules:'],
+    id: 'adult-league', q: 'How does the Adult League work?',
+    a: ['Adults race after the kids. Journey students race in the Adult League for free; adults {feeAge} and up pay {fee}. The Adult League’s rules:'],
     list: [
       'No fire and no liquid.',
       'The car must fit the track and can’t affect other cars.',
       'It must not hurt the officials, the track or the building.',
-      'The officials won’t launch or trigger anything for you: anything extra must work by itself or remotely, with no wires.',
-      'Four runs, the slowest one thrown out; the fastest average wins.',
+      'The officials won’t launch or trigger anything for you. Anything extra must work by itself or by remote, with no wires.',
+      'Four runs. The slowest one is thrown out, and the fastest average wins.',
     ],
   },
   {
@@ -105,17 +110,17 @@ export const FAQ = [
   {
     id: 'change', q: 'How do I change or cancel my sign-up?',
     a: [
-      'Use the private link in your confirmation email (or the one shown when you signed up). It opens your sign-up so you can change names, ages and your contact details, add or remove a racer, or cancel. New racers can be added until {closes}.',
-      'Lost the link? On the phone you signed up on, it’s there if you ticked “Keep my link on this phone”.',
+      'Open the private link from your confirmation email, or the one shown when you signed up. You can change names, ages and your contact details, add or remove a racer, or cancel. New racers can be added until {closes}.',
+      'If you ticked “Keep my private link on this phone”, the sign-up page shows it on that phone.',
     ],
   },
   {
     id: 'privacy', q: 'What do you do with my information?',
     a: [
-      'Your children’s names and ages and your contact details are sealed in your own browser before they leave your phone. Only Awana leaders, signed in with the church’s passphrase, can open them. The church’s server stores only the sealed copies, the car numbers, the leagues and counts.',
-      'Your email address is used once, to send your confirmation. It is never shared or sold, and we never put a child’s name in an email.',
-      'Every sign-up is deleted {purgeDays} days after race day. Cancelling deletes yours at once.',
-      'Nothing is saved on your phone unless you tick “Keep my link on this phone”, and then only your private link. No cookies.',
+      'Names, ages and your contact details are locked on your phone before they’re sent. Only Awana leaders, signed in with the church’s passphrase, can open them. The church’s server keeps the locked copy, the car numbers, the leagues and the counts.',
+      'We use your email address once, to send your confirmation. We never share or sell it, and we never put a child’s name in an email.',
+      'Every sign-up is deleted {purgeDays} days after race day. If you cancel, yours is deleted right away.',
+      'Nothing is saved on your phone unless you tick “Keep my private link on this phone”, and then only the link. We don’t use cookies.',
     ],
   },
   {
@@ -128,7 +133,7 @@ export const FAQ = [
 /** The rules on the sign-up page (behind a disclosure): the same facts, grouped. */
 export const RULES = [
   { title: 'Build day', items: ['{buildDay}, {buildFrom} to {buildTo}, {buildWhere}.', 'Bring paints.'] },
-  { title: 'Car check-in', items: ['Pre-qualify on {checkinDay}: leave your car at club and Mr. Brian makes sure it’s good to go (parents can watch about 6:30 to 7:00 PM).', 'Or check in on race day by {raceDayBy}.'] },
+  { title: 'Car check-in', items: ['On {checkinDay}, leave your car at club and Mr. Brian will make sure it’s good to go (parents can watch from about 6:30 to 7:00 PM).', 'Or check in on race day by {raceDayBy}.'] },
   { title: 'Car rules', items: FAQ.find((f) => f.id === 'car-rules')?.list || [] },
   { title: 'Race day', items: ['{raceDay}, {raceTime} sharp. Cars checked in {checkInMinutes} minutes before.', ...(FAQ.find((f) => f.id === 'race-day')?.list || [])] },
 ];

@@ -34,12 +34,12 @@
       <span class="mark-awana">AWANA</span>
       <span class="mark-gp">GRAND PRIX</span>
     </a>
-    <nav class="top-nav"><a href="faq/">Questions</a></nav>
+    <nav class="top-nav"><a href="faq/">FAQs</a></nav>
   </header>
 
   <section class="hero" aria-labelledby="hero-title">
-    <svg class="sticker" viewBox="0 0 200 200" aria-hidden="true"><polygon points="<!--GP:STAR-->"/><text x="100" y="92">SIGN-UPS</text><text x="100" y="124">OPEN!</text></svg>
-    <p class="script">Start your engines!</p>
+    <svg class="sticker" viewBox="0 0 200 200" aria-hidden="true"><polygon points="<!--GP:STAR-->"/><text x="100" y="92">SIGN-UPS</text><text x="100" y="124">OPEN</text></svg>
+    <p class="script">Awana at KVBC</p>
     <h1 id="hero-title">Kennebec Valley <br>Grand Prix</h1>
     <p class="hero-date">Race day <strong><span data-gp="raceDayShort"></span></strong> · <span data-gp="raceTime"></span> sharp</p>
     <div class="countdown" id="countdown" role="timer" aria-label="Time until race day">
@@ -49,18 +49,17 @@
       <div><b id="cd-seconds">--</b><span>sec</span></div>
     </div>
     <p class="deadline" id="deadline">Sign-ups close <span data-gp="closes"></span><span data-gp="closesWhy"></span>.</p>
-    <a class="btn btn--white" id="hero-cta" href="#signup">Sign up your racers</a>
   </section>
 
   <main id="main">
     <section class="card form-card" id="signup" aria-labelledby="signup-title">
-      <h2 class="h2" id="signup-title"><span class="blue">Sign up</span> <span class="red">your racers</span></h2>
-      <p class="lede" id="signup-lede">Kids ages <span data-gp="minAge"></span> to <span data-gp="maxAge"></span>. Takes about a minute. Free for clubbers, students and friends.</p>
+      <h2 class="sr-only" id="signup-title">Sign up</h2>
+      <p class="sr-only" id="signup-lede"></p>
 
       <div class="notice" id="closed" hidden>
         <h3 id="closed-title"></h3>
         <p id="closed-text"></p>
-        <p><a class="btn btn--ink" href="faq/">Questions and answers</a></p>
+        <p><a class="btn btn--ink" href="faq/">FAQs</a></p>
       </div>
       <div class="notice notice--warn" id="nocrypto" hidden>
         <h3>This browser can’t sign up</h3>
@@ -70,8 +69,8 @@
 
       <form id="form" novalidate hidden>
         <div class="notice notice--edit" id="edit-banner" hidden>
-          <h3>Change your sign-up</h3>
-          <p>Change names, ages or your contact details, add or remove a racer, then tap Save. Car numbers stay with their racers.</p>
+          <h3>Your sign-up</h3>
+          <p>Change what you need, then tap Save. Each racer keeps their car number.</p>
         </div>
 
         <ol class="racers" id="racers" aria-label="Racers"></ol>
@@ -88,6 +87,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
           Add another racer
         </button>
+        <p class="hint add-hint">Racing yourself? Add yourself as a racer.</p>
 
         <fieldset class="group" id="parent">
           <legend>Parent or guardian</legend>
@@ -117,26 +117,10 @@
           <span><b>We’re coming to build day</b><small><span data-gp="buildDayShort"></span>, <span data-gp="buildFrom"></span> to <span data-gp="buildTo"></span>, <span data-gp="buildWhere"></span>. Bring paints.</small></span>
         </label>
 
-        <details class="adult" id="adult">
-          <summary>Adult League <small>(optional)</small></summary>
-          <label class="tick" for="a-on">
-            <input type="checkbox" id="a-on">
-            <span><b>I’d like to race in the Adult League</b><small>Adults race after the kids. <span data-gp="fee"></span> each, paid at the check-in desk on race day.</small></span>
-          </label>
-          <div class="field field--inline">
-            <label for="a-count">How many adults in your family?</label>
-            <select id="a-count" disabled aria-describedby="a-count-err">
-              <option value="1">1</option><option value="2">2</option><option value="3">3</option>
-              <option value="4">4</option><option value="5">5</option><option value="6">6</option>
-            </select>
-            <p class="err" id="a-count-err"></p>
-          </div>
-          <p class="hint">If enough adults are interested, we’ll order special higher-performance kits for the Adult League. They take longer to arrive, so let us know early.</p>
-        </details>
 
         <label class="tick tick--quiet" for="keep">
           <input type="checkbox" id="keep">
-          <span><b>Keep my private link on this phone</b><small>Only the link is saved, in this browser, so you can find it again. Nothing else is stored on your phone. No cookies.</small></span>
+          <span><b>Keep my private link on this phone</b><small>So you can find your sign-up again. Only the link is saved, in this browser.</small></span>
         </label>
 
         <div class="pot" aria-hidden="true">
@@ -144,7 +128,7 @@
           <input id="website" name="website" tabindex="-1" autocomplete="off">
         </div>
 
-        <p class="privacy">Your details are sealed on this phone before they’re sent. Only Awana leaders can read them. <a href="faq/#privacy">How we handle them</a></p>
+        <p class="privacy">Your details are locked on this phone before they’re sent, and only Awana leaders can open them. <a href="faq/#privacy">More about this</a></p>
 
         <div class="dock">
           <p class="form-error" id="form-error" role="alert"></p>
@@ -160,12 +144,12 @@
       <div class="finish-flag" aria-hidden="true"></div>
       <svg class="finish-car" viewBox="0 0 220 90" aria-hidden="true"><use href="#car"/></svg>
       <p class="script" id="done-script">You’re in!</p>
-      <h2 id="done-title">See you at the races</h2>
+      <h2 id="done-title">See you on race day</h2>
       <ul class="cars" id="cars" aria-label="Your car numbers"></ul>
       <p class="done-mail" id="done-mail"></p>
       <div class="linkbox">
         <h3>Your private link</h3>
-        <p class="hint">It opens your sign-up to change or cancel it. Keep it to yourself.</p>
+        <p class="hint">Use it to change or cancel your sign-up. Anyone with it can do the same, so keep it to yourself.</p>
         <div class="linkbox-row">
           <input id="link" readonly aria-label="Your private link">
           <button type="button" class="btn btn--ink" id="copy">Copy</button>
@@ -173,15 +157,16 @@
         <p class="hint" id="kept" role="status"></p>
         <button type="button" class="btn btn--quiet" id="forget" hidden>Forget it on this phone</button>
       </div>
-      <p class="finish-more"><a href="faq/">Questions and answers</a> · <a href="#dates">What happens next</a></p>
+      <p class="done-fee" id="done-fee" hidden></p>
+      <p class="finish-more"><a href="faq/">FAQs</a></p>
     </section>
 
     <section class="finish finish--plain" id="cancelled" hidden tabindex="-1" aria-labelledby="cancelled-title">
       <h2 id="cancelled-title">Sign-up cancelled</h2>
-      <p>Your racers are off the list and your details are deleted. Changed your mind? <a href="./">Sign up again</a>.</p>
+      <p>Your racers are off the list and your details are deleted. If you change your mind, you can <a href="./">sign up again</a>.</p>
     </section>
 
-    <section class="card" id="dates" aria-labelledby="dates-title">
+    <section class="card" id="dates" aria-labelledby="dates-title" hidden>
       <h2 class="h2" id="dates-title"><span class="blue">What happens</span> <span class="red">next</span></h2>
       <ol class="steps">
         <li>
@@ -206,7 +191,7 @@
 <!--GP:RULES-->
         </div>
       </details>
-      <p class="more"><a href="faq/">All questions and answers</a></p>
+      <p class="more"><a href="faq/">FAQs</a></p>
     </section>
   </main>
 
@@ -235,6 +220,7 @@
           <p class="err"></p>
         </div>
       </div>
+      <p class="fee" hidden><span data-gp="feeWords"></span></p>
     </li>
   </template>
 

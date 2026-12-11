@@ -73,7 +73,7 @@ export function faqPage(tokens) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Grand Prix questions · KVBC Awana</title>
+  <title>Grand Prix FAQs · KVBC Awana</title>
   <meta name="description" content="Questions and answers about the Awana Grand Prix at Kennebec Valley Baptist Church.">
   <meta name="theme-color" content="#1E1E22">
   <link rel="icon" href="../car.svg" type="image/svg+xml">
@@ -91,9 +91,9 @@ export function faqPage(tokens) {
     <nav class="top-nav"><a href="../">Sign up</a></nav>
   </header>
   <main class="faq-main">
-    <h1 class="h2"><span class="blue">Grand Prix</span> <span class="red">questions</span></h1>
+    <h1 class="h2"><span class="blue">Grand Prix</span> <span class="red">FAQs</span></h1>
     <p class="lede">Race day is <strong><span data-gp="raceDay">${tokens.raceDay}</span></strong> at <span data-gp="raceTime">${tokens.raceTime}</span>. Tap a question to open it.</p>
-    <nav class="jump" aria-label="Questions">
+    <nav class="jump" aria-label="FAQs">
       <ul>
       ${jump}
       </ul>

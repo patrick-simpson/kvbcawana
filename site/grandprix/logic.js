@@ -13,7 +13,7 @@ export const LINK_STORE = 'awanaGrandPrixLink.v1';
  * @returns {Record<string, string>}
  */
 export function seasonTokens(season, gp) {
-  const [j, s] = season.leagues;
+  const [j, s, a] = season.leagues;
   return {
     raceDay: gp.dayWords(season.race.date),
     raceDayShort: gp.dayWords(season.race.date, { short: true }),
@@ -30,12 +30,18 @@ export function seasonTokens(season, gp) {
     checkinDayShort: gp.dayWords(season.checkin.date, { short: true }),
     raceDayBy: gp.timeWords(season.checkin.raceDayBy),
     closes: `${gp.dayWords(season.closes.date, { short: true })} at ${gp.timeWords(season.closes.at)}`,
-    closesWhy: gp.closesAtBuild(season) ? ', when build day starts' : '',
+    closesWhy: gp.closesWhy(season),
     juniorAges: `${j.min}-${j.max}`,
     seniorAges: `${s.min}-${s.max}`,
+    adultAges: `${a.min} and up`,
+    juniorClubs: j.clubs,
+    seniorClubs: s.clubs,
+    adultClubs: a.clubs,
     minAge: String(j.min),
-    maxAge: String(s.max),
+    adultMin: String(a.min),
+    feeAge: String(season.feeAge),
     fee: gp.GP_ADULT_FEE,
+    feeWords: gp.GP_FEE_WORDS,
     perSignup: String(gp.GP_RACERS_PER_SIGNUP),
     purgeDays: String(gp.GP_PURGE_DAYS),
     season: season.season,
@@ -43,18 +49,19 @@ export function seasonTokens(season, gp) {
 }
 
 /**
- * The league chip beside an age as it is typed: the league's words, or a hint.
+ * The league chip beside an age as it is typed ("Senior league · T&T and Trek"), or a hint;
+ * `fee` when this racer pays the adult fee.
  * @param {string} ageText @param {any} season @param {any} gp
- * @returns {{ tone: 'league' | 'hint' | 'warn' | 'none', text: string, league: string }}
+ * @returns {{ tone: 'league' | 'hint' | 'warn' | 'none', text: string, league: string, fee: boolean }}
  */
 export function leagueChip(ageText, season, gp) {
   const t = String(ageText || '').trim();
-  if (!t) return { tone: 'none', text: '', league: '' };
-  if (!/^\d{1,2}$/.test(t)) return { tone: 'warn', text: 'Numbers only', league: '' };
+  if (!t) return { tone: 'none', text: '', league: '', fee: false };
+  if (!/^\d{1,2}$/.test(t)) return { tone: 'warn', text: 'Numbers only', league: '', fee: false };
   const l = gp.leagueFor(Number(t), season);
-  if (l) return { tone: 'league', text: `${l.name} league`, league: l.id };
-  const { min, max } = gp.ageRange(season);
-  return Number(t) < min ? { tone: 'warn', text: `${min} and up`, league: '' } : { tone: 'warn', text: `${max} and under`, league: '' };
+  if (l) return { tone: 'league', text: `${l.name} league · ${l.clubs}`, league: l.id, fee: gp.paysFee(Number(t), season) };
+  const { min } = gp.ageRange(season);
+  return { tone: 'warn', text: `${min} and up`, league: '', fee: false };
 }
 
 /**
@@ -73,11 +80,11 @@ export function siblingNudge(racers, max, dismissed) {
 /** What the page says when it is not taking sign-ups. @param {string} why @param {string} closes words like "Sat, Mar 6 at 2 PM" */
 export function closedWords(why, closes) {
   switch (why) {
-    case 'not-set-up': return { title: 'Sign-ups open soon', text: 'Check back in a few days. The dates and rules are below.' };
-    case 'deadline': return { title: 'Sign-ups are closed', text: `Sign-ups closed ${closes}. See you at the races! Race-day details and questions are below.` };
-    case 'full': return { title: 'Every spot is taken', text: 'Sign-ups are full this year. Race-day details and questions are below.' };
-    case 'closed': return { title: 'Sign-ups are paused', text: 'Leaders have paused sign-ups for now. Check back soon.' };
-    default: return { title: 'Sign-ups are unavailable', text: 'Try again in a few minutes.' };
+    case 'not-set-up': return { title: 'Sign-ups open soon', text: 'Check back in a few days.' };
+    case 'deadline': return { title: 'Sign-ups are closed', text: `Sign-ups closed ${closes}. The FAQs have the race-day times and rules.` };
+    case 'full': return { title: 'Sign-ups are full', text: 'Every spot is taken this year. The FAQs have the race-day times and rules.' };
+    case 'closed': return { title: 'Sign-ups are paused', text: 'Leaders have paused sign-ups for now. Check back later.' };
+    default: return { title: 'We can’t reach the sign-up right now', text: 'Try again in a few minutes.' };
   }
 }
 
@@ -85,22 +92,22 @@ export function closedWords(why, closes) {
 export function problemWords(status, body) {
   const reason = body && typeof body.reason === 'string' ? body.reason : '';
   if (status === 0) return 'We couldn’t reach the church’s server. Check your connection and try again.';
-  if (reason === 'busy') return 'Lots of sign-ups from your network just now. Try again in an hour.';
+  if (reason === 'busy') return 'There have been a lot of sign-ups from your network. Try again in an hour.';
   if (reason === 'locked') return 'Too many tries. Wait ten minutes, then open your link again.';
   if (reason === 'deadline') return 'Sign-ups have closed, so no racer can be added. You can still change names or cancel.';
-  if (reason === 'full') return typeof body.left === 'number' && body.left > 0 ? `Only ${body.left} spot${body.left === 1 ? ' is' : 's are'} left. Remove a racer and try again.` : 'Every spot is taken.';
+  if (reason === 'full') return typeof body.left === 'number' && body.left > 0 ? `Only ${body.left} spot${body.left === 1 ? ' is' : 's are'} left. Remove a racer and try again.` : 'Sign-ups are full.';
   if (reason === 'closed') return 'Sign-ups are paused right now.';
   if (reason === 'not-found') return 'That link doesn’t open a sign-up. It may have been cancelled.';
   if (body && typeof body.error === 'string') return body.error;
-  return 'Something went wrong. Try again.';
+  return 'That didn’t go through. Try again.';
 }
 
 /** The words for how the email went. @param {string} mailed */
 export function mailWords(mailed) {
-  if (mailed === 'sent') return 'We emailed your car numbers, your private link and a calendar file.';
-  if (mailed === 'off') return 'The confirmation email isn’t set up yet, so save your private link below.';
-  if (mailed === 'limit') return 'Saved. (We’ve already emailed this sign-up a few times, so no new email.)';
-  return 'We couldn’t send the email just now, so save your private link below.';
+  if (mailed === 'sent') return 'We emailed you your car numbers, the dates and your private link.';
+  if (mailed === 'off') return 'We can’t send emails yet, so save your private link below.';
+  if (mailed === 'limit') return 'Saved. We didn’t send another email, since this sign-up has had a few already.';
+  return 'The email didn’t go out, so save your private link below.';
 }
 
 /** "Car #4", "Cars #4 and #5", "Cars #4, #5 and #6". @param {number[]} ns */
@@ -113,15 +120,15 @@ export function carsWords(ns) {
 /**
  * The racers a change sends: each kept racer names its car, a new one null (the Worker
  * gives it the next number).
- * @param {{ car?: number | null }[]} rows @param {{ league: string }[]} plain
+ * @param {{ car?: number | null }[]} rows @param {{ league: string, fee: boolean }[]} plain
  */
 export function changeRacers(rows, plain) {
-  return plain.map((p, i) => ({ league: p.league, car: typeof rows[i]?.car === 'number' ? rows[i].car : null }));
+  return plain.map((p, i) => ({ league: p.league, fee: p.fee, car: typeof rows[i]?.car === 'number' ? rows[i].car : null }));
 }
 
 /** The form's field ids for an error key ("racer.0.first" -> "r0-first"). @param {string} key */
 export function fieldId(key) {
   const m = /^racer\.(\d+)\.(first|last|age)$/.exec(key);
   if (m) return `r${m[1]}-${m[2]}`;
-  return { 'parent.name': 'p-name', 'parent.phone': 'p-phone', 'parent.email': 'p-email', adults: 'a-count', racers: 'racers' }[key] || '';
+  return { 'parent.name': 'p-name', 'parent.phone': 'p-phone', 'parent.email': 'p-email', racers: 'racers' }[key] || '';
 }

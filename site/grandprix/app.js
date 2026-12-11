@@ -2,7 +2,7 @@
 // Every name, age and contact is sealed HERE, in the parent's browser, before anything is
 // sent: the leaders' copy to the Grand Prix public key, the parent's copy to a fresh key that
 // lives only in the private link's #fragment. The Worker gets the sealed copies, the leagues,
-// the build-day tick, the adults count, and (for the confirmation email only) the address and
+// the build-day tick, which racers pay the adult fee, and (for the confirmation email only) the address and
 // the link. Nothing is stored on the device except, if the parent ticks it, their own link.
 
 import * as gp from './shared/grandPrix.js';
@@ -51,7 +51,7 @@ function fillTokens() {
 function tickCountdown() {
   const c = gp.countdown(Date.now(), gp.raceAt(season));
   if (c.done) {
-    $('countdown').replaceChildren(Object.assign(document.createElement('p'), { className: 'race-now', textContent: 'Race day is here!' }));
+    $('countdown').replaceChildren(Object.assign(document.createElement('p'), { className: 'race-now', textContent: 'It’s race day.' }));
     return false;
   }
   $('cd-days').textContent = String(c.days);
@@ -89,6 +89,7 @@ function renumber() {
 
 function chip(row, animate) {
   const c = leagueChip(values(row).age, season, gp);
+  row.el.querySelector('.fee').hidden = !c.fee;
   const el = row.el.querySelector('.chip');
   const was = el.dataset.league || '';
   el.textContent = c.text;
@@ -128,7 +129,7 @@ function addRacer(data = {}, { focus = false, animate = false, car = null } = {}
 
 function removeRacer(row) {
   if (rows.length === 1) {
-    if (edit) { $('form-error').textContent = 'To remove the last racer, cancel the whole sign-up below.'; return; }
+    if (edit) { $('form-error').textContent = 'To remove your last racer, cancel the sign-up below.'; return; }
     return;
   }
   const i = rows.indexOf(row);
@@ -160,6 +161,7 @@ function submitLabel() {
 
 function clearError(input) {
   input.removeAttribute('aria-invalid');
+  if (!document.querySelector('#form [aria-invalid="true"]')) $('form-error').textContent = '';
   const err = document.getElementById(`${input.id}-err`);
   if (err) err.textContent = '';
 }
@@ -190,7 +192,6 @@ function readForm() {
     racers: rows.map(values),
     parent: { name: $('p-name').value, phone: $('p-phone').value, email: $('p-email').value },
     build: $('build').checked,
-    adults: $('a-on').checked ? $('a-count').value : '0',
   };
 }
 
@@ -209,9 +210,9 @@ async function submit(e) {
     const secrets = edit || newSignupSecrets();
     const leaders = await sealForLeaders(info.pub, secrets.id, c.record);
     const parent = await sealForParent(secrets.key, secrets.id, c.record);
-    if (!leaders || !parent) { $('form-error').textContent = 'Those names are too long to send. Shorten them and try again.'; return; }
+    if (!leaders || !parent) { $('form-error').textContent = 'Some names are too long. Shorten them and try again.'; return; }
     const plain = gp.plainOf(c.record, season);
-    const common = { build: plain.build, adults: plain.adults, leaders, parent, mail: { email: c.record.parent.email, key: secrets.key } };
+    const common = { build: plain.build, leaders, parent, mail: { email: c.record.parent.email, key: secrets.key } };
     const res = edit
       ? await api('PUT', `/v1/grandprix/signups/${secrets.id}`, { ...common, racers: changeRacers(rows, plain.racers) }, secrets.token)
       : await api('POST', '/v1/grandprix/signups', { id: secrets.id, token: secrets.token, website: $('website').value, ...common, racers: plain.racers });
@@ -235,14 +236,17 @@ function finish(answer, secrets, record, changed) {
     const small = Object.assign(document.createElement('small'), { textContent: 'CAR' });
     const b = Object.assign(document.createElement('b'), { textContent: `#${car.n}` });
     const league = season.leagues.find((l) => l.id === car.league);
-    const span = Object.assign(document.createElement('span'), { textContent: `${record.racers[i]?.first || ''} · ${league ? league.name : ''}` });
+    const span = Object.assign(document.createElement('span'), { textContent: `${record.racers[i]?.first || ''} · ${league ? league.name : ''}${car.fee ? ` · ${gp.GP_ADULT_FEE}` : ''}` });
     li.append(small, b, span);
     return li;
   }));
   list.setAttribute('aria-label', carsWords(lastCars));
-  $('done-script').textContent = changed ? 'Saved!' : 'You’re in!';
-  $('done-title').textContent = changed ? 'Your sign-up is updated' : 'See you at the races';
+  $('done-script').textContent = changed ? 'Saved' : 'You’re in!';
+  $('done-title').textContent = changed ? 'Your changes are saved' : 'See you on race day';
   $('done-mail').textContent = mailWords(answer.mailed);
+  const fees = cars.filter((x) => x.fee).length;
+  $('done-fee').hidden = !fees;
+  $('done-fee').textContent = fees ? `${fees === 1 ? 'One racer is' : `${fees} racers are`} ${season.feeAge} or older: ${gp.GP_FEE_WORDS}` : '';
   const link = editLink(secrets, `${location.origin}${location.pathname}`);
   $('link').value = link;
   if ($('keep').checked) {
@@ -251,6 +255,7 @@ function finish(answer, secrets, record, changed) {
   showKept();
   $('signup').hidden = true;
   $('done').hidden = false;
+  $('dates').hidden = false;
   if (!reduced() && typeof navigator.vibrate === 'function') { try { navigator.vibrate([25, 40, 60]); } catch { /* not allowed */ } }
   $('done').focus({ preventScroll: true });
   $('done').scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
@@ -265,7 +270,7 @@ function storedLink() {
 
 function showKept() {
   const kept = storedLink() === $('link').value;
-  $('kept').textContent = kept ? 'Kept on this phone. Only this link is saved, nothing else.' : '';
+  $('kept').textContent = kept ? 'Saved on this phone. Nothing else is saved.' : '';
   $('forget').hidden = !kept;
 }
 
@@ -275,7 +280,8 @@ async function openEdit(secrets) {
   edit = secrets;
   $('edit-banner').hidden = false;
   $('cancel').hidden = false;
-  $('signup-title').replaceChildren(Object.assign(document.createElement('span'), { className: 'blue', textContent: 'Your' }), ' ', Object.assign(document.createElement('span'), { className: 'red', textContent: 'sign-up' }));
+  $('signup-title').textContent = 'Your sign-up';
+  $('signup-lede').className = 'lede';
   $('signup-lede').textContent = 'Opening your sign-up…';
   const res = await api('GET', `/v1/grandprix/signups/${secrets.id}`, null, secrets.token);
   const record = res.status === 200 && res.body ? await openAsParent(secrets.key, secrets.id, res.body.parent) : null;
@@ -286,7 +292,8 @@ async function openEdit(secrets) {
   }
   if (res.body.season) season = gp.sanitizeSeason(res.body.season);
   fillTokens();
-  $('signup-lede').textContent = `${carsWords(res.body.cars.map((x) => x.n))}. ${res.body.open ? '' : 'Sign-ups have closed: you can change names or cancel, but not add a racer.'}`.trim();
+  $('signup-lede').textContent = `${carsWords(res.body.cars.map((x) => x.n))}. ${res.body.open ? '' : 'Sign-ups have closed, so you can change names or cancel but not add a racer.'}`.trim();
+  $('dates').hidden = false;
   $('racers').replaceChildren();
   rows = [];
   record.racers.forEach((r, i) => addRacer({ first: r.first, last: r.last, age: r.age }, { car: res.body.cars[i]?.n ?? null }));
@@ -294,7 +301,6 @@ async function openEdit(secrets) {
   $('p-phone').value = record.parent.phone;
   $('p-email').value = record.parent.email;
   $('build').checked = Boolean(record.build);
-  if (record.adults > 0) { $('a-on').checked = true; $('a-count').disabled = false; $('a-count').value = String(record.adults); $('adult').open = true; }
   $('keep').checked = Boolean(storedLink());
   if (!res.body.open) $('add').hidden = true;
   $('form').hidden = false;
@@ -305,7 +311,7 @@ async function cancelSignup() {
   if (!edit || busy) return;
   if (Date.now() - cancelArmed > 4000) {
     cancelArmed = Date.now();
-    $('cancel').textContent = 'Tap again to cancel everything';
+    $('cancel').textContent = 'Tap again to cancel the sign-up';
     setTimeout(() => { if (Date.now() - cancelArmed >= 4000) $('cancel').textContent = 'Cancel my sign-up'; }, 4100);
     return;
   }
@@ -340,11 +346,8 @@ function closed(why) {
   $('closed-text').textContent = w.text;
   $('closed').hidden = false;
   $('form').hidden = true;
-  const cta = $('hero-cta');
-  cta.textContent = 'Race-day details';
-  cta.setAttribute('href', '#dates');
   const t = document.querySelectorAll('.sticker text');
-  if (t.length === 2) { t[0].textContent = why === 'not-set-up' ? 'OPENING' : 'SEE YOU'; t[1].textContent = why === 'not-set-up' ? 'SOON!' : 'THERE!'; }
+  if (t.length === 2) { t[0].textContent = why === 'not-set-up' ? 'OPENING' : 'SEE YOU'; t[1].textContent = why === 'not-set-up' ? 'SOON' : 'THERE'; }
 }
 
 function storedNotice() {
@@ -354,7 +357,7 @@ function storedNotice() {
   p.className = 'notice';
   const a = Object.assign(document.createElement('a'), { href: link, textContent: 'Open my sign-up' });
   p.append('You signed up on this phone. ', a);
-  $('signup-lede').after(p);
+  $('form').prepend(p);
 }
 
 async function start() {
@@ -364,7 +367,6 @@ async function start() {
   if (tickCountdown()) {
     const timer = setInterval(() => { if (!tickCountdown()) clearInterval(timer); }, 1000);
   }
-  $('a-on').addEventListener('change', () => { $('a-count').disabled = !$('a-on').checked; clearError($('a-count')); });
   $('add').addEventListener('click', () => addRacer({}, { focus: true, animate: true }));
   $('nudge-add').addEventListener('click', () => addRacer({ last: $('nudge-add').dataset.last || '' }, { focus: true, animate: true }));
   $('nudge-no').addEventListener('click', () => { nudgeDismissed = true; updateNudge(); });

@@ -113,13 +113,15 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await serve(page, w);
       await page.goto(`${ORIGIN}/grandprix/`);
       await expect(page.locator('#form')).toBeVisible();
-      await expect(page.locator('#deadline')).toHaveText('Sign-ups close Sat, Mar 6 at 2 PM, when build day starts.');
+      await expect(page.locator('#deadline')).toHaveText('Sign-ups close Sat, Mar 6 at 4 PM, at the end of build day.');
+      // "What happens next" waits for a sign-up.
+      await expect(page.locator('#dates')).toBeHidden();
       await expect(page.locator('#cd-days')).not.toHaveText('--');
       if (phone === 'Pixel 7') await shot(page, 'hero-pixel7.png');
       await page.fill('#r0-first', 'Zebulon');
       await page.fill('#r0-last', 'Racewell');
       await page.fill('#r0-age', '6');
-      await expect(page.locator('.racer').first().locator('.chip')).toHaveText('Junior league');
+      await expect(page.locator('.racer').first().locator('.chip')).toHaveText('Junior league · Puggles to Sparks');
       // The brother-or-sister card, one tap: a racer with the last name filled in.
       await expect(page.locator('#nudge')).toBeVisible();
       await expect(page.locator('#nudge-add')).toHaveText('Add another Racewell');
@@ -129,7 +131,19 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await expect(page.locator('#r1-first')).toBeFocused();
       await page.fill('#r1-first', 'Quintessa');
       await page.fill('#r1-age', '10');
-      await expect(page.locator('.racer').nth(1).locator('.chip')).toHaveText('Senior league');
+      await expect(page.locator('.racer').nth(1).locator('.chip')).toHaveText('Senior league · T&T and Trek');
+      await expect(page.locator('.racer').nth(1).locator('.fee')).toBeHidden();
+      // The parent races too: the Adult League, and the $5 note on that racer only.
+      await page.click('#add');
+      await page.fill('#r2-first', 'Pat');
+      await page.fill('#r2-last', 'Racewell');
+      await page.fill('#r2-age', '41');
+      await expect(page.locator('.racer').nth(2).locator('.chip')).toHaveText('Adult league · Journey and adults');
+      if (phone === 'iPhone 14') {
+        await page.locator('.racer').nth(2).scrollIntoViewIfNeeded();
+        await shot(page, 'form-racers-iphone14.png');
+      }
+      await expect(page.locator('.racer').nth(2).locator('.fee')).toHaveText('$5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on race day.');
       // A mistake first: the errors sit beside their fields.
       await page.click('#submit');
       await expect(page.locator('#p-name-err')).toHaveText('Type your name.');
@@ -138,17 +152,16 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.fill('#p-phone', '207 555 0142');
       await page.fill('#p-email', 'pat.racewell@example.org');
       await page.check('#build');
-      await page.locator('#adult summary').click();
-      await page.check('#a-on');
-      await page.selectOption('#a-count', '2');
       await page.check('#keep');
       await noOverflow(page);
       if (phone === 'iPhone 14') await shot(page, 'form-filled-iphone14.png');
-      await expect(page.locator('#submit')).toHaveText('Sign up 2 racers');
+      await expect(page.locator('#submit')).toHaveText('Sign up 3 racers');
       await page.click('#submit');
       await expect(page.locator('#done')).toBeVisible();
-      await expect(page.locator('#cars li b')).toHaveText(['#1', '#2']);
-      await expect(page.locator('#done-mail')).toContainText('We emailed your car numbers');
+      await expect(page.locator('#cars li b')).toHaveText(['#1', '#2', '#3']);
+      await expect(page.locator('#done-fee')).toContainText('any Wednesday night before the race');
+      await expect(page.locator('#dates')).toBeVisible();
+      await expect(page.locator('#done-mail')).toContainText('We emailed you your car numbers');
       await noOverflow(page);
       await shot(page, `finish-${phone === 'Pixel 7' ? 'pixel7' : 'iphone14'}.png`);
 
@@ -156,10 +169,10 @@ for (const [phone, device] of Object.entries(PHONES)) {
       const stored = JSON.stringify([...w.storage.map.entries()]);
       for (const secret of ['Zebulon', 'Quintessa', 'Racewell', '0142', 'pat.racewell']) expect(stored).not.toContain(secret);
       const list = (await w.storage.get('gp:list:2027')).list;
-      expect(list[0]).toMatchObject({ cars: [{ n: 1, league: 'junior' }, { n: 2, league: 'senior' }], build: true, adults: 2 });
+      expect(list[0]).toMatchObject({ cars: [{ n: 1, league: 'junior', fee: false }, { n: 2, league: 'senior', fee: false }, { n: 3, league: 'adult', fee: true }], build: true });
       const sealed = await w.storage.get(`gp:s:${list[0].id}`);
       const lead = await openAsLeaders(w.gpRing, list[0].id, sealed.leaders);
-      expect(lead.racers.map((r) => r.first)).toEqual(['Zebulon', 'Quintessa']);
+      expect(lead.racers.map((r) => r.first)).toEqual(['Zebulon', 'Quintessa', 'Pat']);
       expect(lead.parent).toEqual({ name: 'Pat Racewell', phone: '(207) 555-0142', email: 'pat.racewell@example.org' });
       // The email: no child's name.
       expect(w.sent[0].message.body.content).not.toContain('Zebulon');
@@ -171,28 +184,29 @@ for (const [phone, device] of Object.entries(PHONES)) {
       expect(await page.evaluate(() => Object.keys(localStorage))).toEqual(['awanaGrandPrixLink.v1']);
       expect(await page.evaluate(() => document.cookie)).toBe('');
 
-      // Change with the link: rename racer 2, add a third.
+      // Change with the link: rename racer 2, add a fourth.
       await page.goto(link);
       await expect(page.locator('#edit-banner')).toBeVisible();
       await expect(page).toHaveURL(`${ORIGIN}/grandprix/`);   // the secrets left the address bar
       await expect(page.locator('#r1-first')).toHaveValue('Quintessa');
-      await expect(page.locator('.racer .car-tag')).toHaveText(['Car #1', 'Car #2']);
+      await expect(page.locator('.racer .car-tag')).toHaveText(['Car #1', 'Car #2', 'Car #3']);
+      await expect(page.locator('#dates')).toBeVisible();
       await page.fill('#r1-first', 'Quinn');
       await page.click('#add');
-      await page.fill('#r2-first', 'Marigold');
-      await page.fill('#r2-last', 'Racewell');
-      await page.fill('#r2-age', '4');
+      await page.fill('#r3-first', 'Marigold');
+      await page.fill('#r3-last', 'Racewell');
+      await page.fill('#r3-age', '4');
       await page.click('#submit');
-      await expect(page.locator('#done-script')).toHaveText('Saved!');
-      await expect(page.locator('#cars li b')).toHaveText(['#1', '#2', '#3']);
+      await expect(page.locator('#done-script')).toHaveText('Saved');
+      await expect(page.locator('#cars li b')).toHaveText(['#1', '#2', '#3', '#4']);
       const after = await w.storage.get(`gp:s:${list[0].id}`);
-      expect((await openAsLeaders(w.gpRing, list[0].id, after.leaders)).racers.map((r) => r.first)).toEqual(['Zebulon', 'Quinn', 'Marigold']);
+      expect((await openAsLeaders(w.gpRing, list[0].id, after.leaders)).racers.map((r) => r.first)).toEqual(['Zebulon', 'Quinn', 'Pat', 'Marigold']);
 
       // Cancel: two taps.
       await page.goto(link);
       await expect(page.locator('#cancel')).toBeVisible();
       await page.click('#cancel');
-      await expect(page.locator('#cancel')).toHaveText('Tap again to cancel everything');
+      await expect(page.locator('#cancel')).toHaveText('Tap again to cancel the sign-up');
       await page.click('#cancel');
       await expect(page.locator('#cancelled')).toBeVisible();
       expect(await w.storage.get(`gp:s:${list[0].id}`)).toBeUndefined();
@@ -224,14 +238,15 @@ test.describe('Grand Prix pages at 360 px', () => {
     expect(await page.evaluate(() => window.__csp)).toEqual([]);
   });
 
-  test('closed after the deadline: says so and points at the FAQ and race-day details', async ({ page }) => {
-    const w = await world({ now: Date.parse('2027-03-06T19:00:00Z') });
+  test('closed after the deadline: says so and points at the FAQs', async ({ page }) => {
+    const w = await world({ now: Date.parse('2027-03-06T21:00:00Z') });
     await serve(page, w);
     await page.goto(`${ORIGIN}/grandprix/`);
     await expect(page.locator('#closed-title')).toHaveText('Sign-ups are closed');
     await expect(page.locator('#form')).toBeHidden();
-    await expect(page.locator('#closed a[href="faq/"]')).toBeVisible();
-    await expect(page.locator('#hero-cta')).toHaveAttribute('href', '#dates');
+    await expect(page.locator('#closed a[href="faq/"]')).toHaveText('FAQs');
+    await expect(page.locator('#dates')).toBeHidden();
+    await expect(page.locator('.top-nav a')).toHaveText('FAQs');
     await noOverflow(page);
   });
 
@@ -243,7 +258,7 @@ test.describe('Grand Prix pages at 360 px', () => {
   });
 });
 
-test.describe('Grand Prix questions', () => {
+test.describe('Grand Prix FAQs', () => {
   test.use({ ...PHONES['iPhone 14'], timezoneId: 'America/New_York' });
 
   test('every question opens, deep links open theirs, drafts are never published', async ({ page }) => {
@@ -264,13 +279,13 @@ test.describe('Grand Prix questions', () => {
     await page.goto('about:blank');
     await page.goto(`${ORIGIN}/grandprix/faq/#cost`);
     await expect(page.locator('#cost')).toHaveAttribute('open', '');
-    await expect(page.locator('#cost')).toContainText('Racing is free for Awana-aged clubbers and students.');
-    await expect(page.locator('#cost')).toContainText('$5, paid at the check-in desk on race day');
+    await expect(page.locator('#cost')).toContainText('Racing is free for Awana-aged clubbers and students, Journey included.');
+    await expect(page.locator('#cost')).toContainText('Pay it at the check-in desk any Wednesday night before the race. We can’t take payments on race day.');
     await expect(page.locator('#privacy')).not.toHaveAttribute('open', '');
     await page.goto('about:blank');
     await page.goto(`${ORIGIN}/grandprix/faq/#privacy`);
     await expect(page.locator('#privacy')).toHaveAttribute('open', '');
-    await expect(page.locator('#deadline [data-gp="closes"]')).toHaveText('Sat, Mar 6 at 2 PM');
+    await expect(page.locator('#deadline [data-gp="closes"]')).toHaveText('Sat, Mar 6 at 4 PM');
     expect(await page.evaluate(() => window.__csp)).toEqual([]);
   });
 });

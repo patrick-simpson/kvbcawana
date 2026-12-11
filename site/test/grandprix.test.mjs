@@ -24,8 +24,11 @@ const read = (p) => readFileSync(path.join(SITE, p), 'utf8');
 
 test('the season words fill every token the pages use', () => {
   assert.equal(T.raceDay, 'Saturday, March 20');
-  assert.equal(T.closes, 'Sat, Mar 6 at 2 PM');
-  assert.equal(T.closesWhy, ', when build day starts');
+  assert.equal(T.closes, 'Sat, Mar 6 at 4 PM');
+  assert.equal(T.closesWhy, ', at the end of build day');
+  assert.equal(T.adultAges, '14 and up');
+  assert.equal(T.feeAge, '19');
+  assert.equal(T.feeWords, '$5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on race day.');
   assert.equal(T.checkInBy, '1:50 PM');
   assert.equal(T.juniorAges, '2-7');
   assert.equal(T.seniorAges, '8-13');
@@ -35,11 +38,14 @@ test('the season words fill every token the pages use', () => {
 });
 
 test('the league chip follows the age as it is typed', () => {
-  assert.deepEqual(leagueChip('', S, gp), { tone: 'none', text: '', league: '' });
-  assert.deepEqual(leagueChip('5', S, gp), { tone: 'league', text: 'Junior league', league: 'junior' });
-  assert.deepEqual(leagueChip('8', S, gp), { tone: 'league', text: 'Senior league', league: 'senior' });
+  assert.deepEqual(leagueChip('', S, gp), { tone: 'none', text: '', league: '', fee: false });
+  assert.deepEqual(leagueChip('5', S, gp), { tone: 'league', text: 'Junior league · Puggles to Sparks', league: 'junior', fee: false });
+  assert.deepEqual(leagueChip('8', S, gp), { tone: 'league', text: 'Senior league · T&T and Trek', league: 'senior', fee: false });
+  // Journey (high school) races in the Adult League for free; 19 and up pay.
+  assert.deepEqual(leagueChip('16', S, gp), { tone: 'league', text: 'Adult league · Journey and adults', league: 'adult', fee: false });
+  assert.equal(leagueChip('19', S, gp).fee, true);
+  assert.equal(leagueChip('40', S, gp).league, 'adult');
   assert.equal(leagueChip('1', S, gp).text, '2 and up');
-  assert.equal(leagueChip('40', S, gp).text, '13 and under');
   assert.equal(leagueChip('x', S, gp).text, 'Numbers only');
 });
 
@@ -53,8 +59,8 @@ test('the brother-or-sister card: after a first and last name, while there is ro
 
 test('closed, problems and the email in plain words', () => {
   assert.equal(closedWords('not-set-up', T.closes).title, 'Sign-ups open soon');
-  assert.match(closedWords('deadline', T.closes).text, /closed Sat, Mar 6 at 2 PM/);
-  assert.equal(closedWords('full', '').title, 'Every spot is taken');
+  assert.match(closedWords('deadline', T.closes).text, /closed Sat, Mar 6 at 4 PM/);
+  assert.equal(closedWords('full', '').title, 'Sign-ups are full');
   assert.match(problemWords(0, null), /couldn’t reach/);
   assert.match(problemWords(409, { reason: 'full', left: 1 }), /Only 1 spot is left/);
   assert.match(problemWords(429, { reason: 'busy' }), /hour/);
@@ -66,10 +72,9 @@ test('closed, problems and the email in plain words', () => {
 });
 
 test('a change names each kept racer’s car and leaves a new one null', () => {
-  assert.deepEqual(changeRacers([{ car: 3 }, { car: null }], [{ league: 'junior' }, { league: 'senior' }]), [{ league: 'junior', car: 3 }, { league: 'senior', car: null }]);
+  assert.deepEqual(changeRacers([{ car: 3 }, { car: null }], [{ league: 'junior', fee: false }, { league: 'adult', fee: true }]), [{ league: 'junior', fee: false, car: 3 }, { league: 'adult', fee: true, car: null }]);
   assert.equal(fieldId('racer.2.age'), 'r2-age');
   assert.equal(fieldId('parent.email'), 'p-email');
-  assert.equal(fieldId('adults'), 'a-count');
 });
 
 test('the FAQ: one data file, the owner’s cost answer, facts only, drafts never published', () => {
@@ -79,8 +84,11 @@ test('the FAQ: one data file, the owner’s cost answer, facts only, drafts neve
     assert.ok(publishedFaq().some((f) => f.id === id), `${id} is published`);
   }
   const cost = FAQ.find((f) => f.id === 'cost');
-  assert.equal(cost.a[0], 'Racing is free for Awana-aged clubbers and students.');
-  assert.match(cost.a[1], /^Adults race in the Adult League for \{fee\}, paid at the check-in desk on race day\. If enough adults tell us they’re interested, we’ll order specialty higher-performance car kits for the Adult League\. Those take a little longer to arrive than the kids’ kits, so let us know early\.$/);
+  assert.equal(cost.a[0], 'Racing is free for Awana-aged clubbers and students, Journey included.');
+  assert.equal(cost.a[1], 'Adults {feeAge} and up race in the Adult League for {fee}. Pay it at the check-in desk any Wednesday night before the race. We can’t take payments on race day.');
+  assert.match(cost.a[2], /specialty higher-performance car kits for the Adult League\. Those take a little longer to arrive than the kids’ kits/);
+  // Never "on race day" as a time to pay.
+  assert.ok(!FAQ.some((f) => [...f.a, ...(f.list || [])].some((t) => /(?:paid|pay)[^.]*on race day/.test(t) && !/can’t take payments on race day/.test(t))));
   for (const d of FAQ.filter((f) => f.draft)) assert.ok(d.todo && d.todo.length > 10, `${d.id} says what to fill`);
   const page = faqPage(T);
   for (const d of FAQ.filter((f) => f.draft)) assert.ok(!page.includes(`id="${d.id}"`), `${d.id} is not published`);
@@ -89,6 +97,9 @@ test('the FAQ: one data file, the owner’s cost answer, facts only, drafts neve
     assert.ok(page.includes(`<a href="#${f.id}">`), `${f.id} in the jump list`);
   }
   assert.ok(!/TO FILL|TODO|placeholder/i.test(page));
+  // Plain words: no slogans, at most no exclamation marks on the FAQ.
+  assert.ok(!/seamless|effortless|dive in|thrilled|exciting journey|Don’t worry/i.test(page));
+  assert.equal((page.replace(/<[^>]+>/g, '').match(/!/g) || []).length, 0);
   assert.throws(() => wordsHtml('{nope}', T), /unknown token/);
   // The privacy answer says what is built: the purge after race day.
   assert.match(FAQ.find((f) => f.id === 'privacy').a.join(' '), /\{purgeDays\} days after race day/);
@@ -128,7 +139,7 @@ test('/grand-prix lands on the page, and /links lists it', () => {
   assert.ok(PAGE_REDIRECTS.some(([from, to]) => from === '/grand-prix' && to === '/grandprix/'));
   const links = read('links/index.html');
   assert.match(links, /href="\/grandprix\/"><b>Grand Prix sign-up<\/b>/);
-  assert.match(links, /href="\/grandprix\/faq\/"><b>Grand Prix questions<\/b>/);
+  assert.match(links, /href="\/grandprix\/faq\/"><b>Grand Prix FAQs<\/b>/);
 });
 
 const DIST = path.join(SITE, 'dist');
