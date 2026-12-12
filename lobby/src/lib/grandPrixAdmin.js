@@ -7,7 +7,7 @@
 import { csvCell, dayWords, timeWords } from '../../../shared/grandPrix.js';
 
 /**
- * @typedef {{ car: number | null, first: string, last: string, age: number | '', league: string, parent: string, phone: string,
+ * @typedef {{ car: number | null, first: string, last: string, age: number | '', league: string, parent: string,
  *   email: string, build: boolean, fee: boolean, signup: string, at: string, leagueId: string }} GpRow
  */
 
@@ -34,7 +34,6 @@ export function racerRows(admin, opened) {
         league: leagueName(c.league),
         leagueId: c.league,
         parent: rec ? String(rec.parent?.name || '') : '',
-        phone: rec ? String(rec.parent?.phone || '') : '',
         email: rec ? String(rec.parent?.email || '') : '',
         build: Boolean(s.build),
         fee: Boolean(c.fee),
@@ -49,8 +48,8 @@ export function racerRows(admin, opened) {
 
 /** The list as CSV (a leading = + - @ defused). @param {GpRow[]} rows */
 export function rowsCsv(rows) {
-  const head = ['Car', 'First name', 'Last name', 'Age', 'League', 'Pays $5', 'Parent', 'Phone', 'Email', 'Build day', 'Signed up'];
-  const body = rows.map((r) => [r.car ?? 'at check-in', r.first, r.last, r.age, r.league, r.fee ? 'yes' : '', r.parent, r.phone, r.email, r.build ? 'yes' : '', r.at ? r.at.slice(0, 10) : ''].map(csvCell).join(','));
+  const head = ['Car', 'First name', 'Last name', 'Age', 'League', 'Pays $5', 'Parent', 'Email', 'Build day', 'Signed up'];
+  const body = rows.map((r) => [r.car ?? 'at check-in', r.first, r.last, r.age, r.league, r.fee ? 'yes' : '', r.parent, r.email, r.build ? 'yes' : '', r.at ? r.at.slice(0, 10) : ''].map(csvCell).join(','));
   return `${[head.join(','), ...body].join('\r\n')}\r\n`;
 }
 

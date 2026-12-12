@@ -15,8 +15,6 @@ export const GP_RACERS_PER_SIGNUP = 6;
 export const GP_RACERS_MAX = 400;
 /** A first or last name, a parent's name (characters). */
 export const GP_NAME_MAX = 40;
-/** A phone number as typed (characters). */
-export const GP_PHONE_MAX = 24;
 /** An email address (characters). */
 export const GP_EMAIL_MAX = 120;
 /** Every sealed copy is exactly this many bytes before encryption, whatever it holds. */
@@ -273,16 +271,6 @@ export function countdown(now, at) {
 
 // ── the form ────────────────────────────────────────────────────────────────
 
-/** Digits of a phone; a US number keeps 10 (a leading 1 dropped). @param {unknown} v */
-export function phoneDigits(v) {
-  const d = String(v ?? '').replace(/\D/g, '');
-  return d.length === 11 && d.startsWith('1') ? d.slice(1) : d;
-}
-/** (207) 555-0123 for ten digits, else as typed. @param {unknown} v */
-export function phoneWords(v) {
-  const d = phoneDigits(v);
-  return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : oneLine(v, GP_PHONE_MAX);
-}
 const EMAIL_RE = /^[^\s@<>,;:"()[\]\\]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$/;
 /** A plausible address, lower-cased, or ''. @param {unknown} v */
 export function cleanEmail(v) {
@@ -292,13 +280,14 @@ export function cleanEmail(v) {
 
 /**
  * @typedef {{ first: string, last: string, league: 'junior' | 'senior' | 'adult', pays: boolean }} Racer
- * @typedef {{ name: string, phone: string, email: string }} Parent
+ * @typedef {{ name: string, email: string }} Parent   (owner 2026-12-11: no phone number; an older record may still hold one)
  * @typedef {{ v: 1, racers: Racer[], parent: Parent, build: boolean }} SignupRecord
  */
 
 /**
- * Check what the parent typed. `errors` maps a field's key ("racer.0.first", "parent.phone")
- * to plain words; `record` is the cleaned sign-up when there are none.
+ * Check what the parent typed. `errors` maps a field's key ("racer.0.first", "parent.email")
+ * to plain words; `record` is the cleaned sign-up when there are none. No phone (owner 2026-12-11:
+ * "we shouldn't collect phone numbers. That's not needed"): a phone sent anyway is dropped.
  * `others`: racers on the sign-up besides these typed ones (brothers and sisters picked from the
  * family on file, docs/GRAND-PRIX-HOUSEHOLD-LOOKUP.md); `emailOptional`: the family's email on file
  * gets the confirmation, so the typed one may be left empty.
@@ -322,15 +311,11 @@ export function checkSignup(form, season, { others = 0, emailOptional = false } 
     return { first, last, league: choice ? choice.league : 'junior', pays: choice ? choice.pays : false };
   });
   const p = form.parent || {};
-  const parent = { name: oneLine(p.name, GP_NAME_MAX * 2), phone: oneLine(p.phone, GP_PHONE_MAX), email: cleanEmail(p.email) };
+  const parent = { name: oneLine(p.name, GP_NAME_MAX * 2), email: cleanEmail(p.email) };
   if (!parent.name) errors['parent.name'] = 'Type your name.';
-  const digits = phoneDigits(p.phone);
-  if (!digits) errors['parent.phone'] = 'Type a phone number.';
-  else if (digits.length < 10 || digits.length > 15) errors['parent.phone'] = 'That phone number looks short. Include the area code.';
   if (!String(p.email ?? '').trim()) { if (!emailOptional) errors['parent.email'] = 'Type your email. Your car numbers and private link go there.'; }
   else if (!parent.email) errors['parent.email'] = 'That email doesn’t look right.';
   if (Object.keys(errors).length) return { ok: false, errors, record: null };
-  parent.phone = phoneWords(parent.phone);
   return { ok: true, errors, record: { v: 1, racers, parent, build: form.build === true } };
 }
 

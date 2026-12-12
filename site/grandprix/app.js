@@ -424,7 +424,7 @@ function readForm() {
   const others = rows.length - typed.length;
   const c = gp.checkSignup({
     racers: typed.map(values),
-    parent: { name: $('p-name').value, phone: $('p-phone').value, email: $('p-email').value },
+    parent: { name: $('p-name').value, email: $('p-email').value },
     build: $('build').checked,
   }, season, { others, emailOptional: !emailNeeded(match, rows.filter((r) => r.sib && r.sib.parent).map((r) => r.sib)) });
   /** @type {Record<string, string>} */
@@ -633,7 +633,6 @@ async function openEdit(secrets) {
     else addRacer({ first: r.first, last: r.last, league: gp.choiceOf(r.league, Boolean(r.pays)) }, { car });
   });
   $('p-name').value = record.parent.name;
-  $('p-phone').value = record.parent.phone;
   $('p-email').value = record.parent.email;
   $('build').checked = Boolean(record.build);
   $('link').value = editLink(secrets, `${location.origin}${location.pathname}`);
@@ -707,7 +706,7 @@ async function start() {
   $('add').addEventListener('click', () => addRacer({}, { focus: true, animate: true }));
   $('add-parent').addEventListener('click', openParents);
   $('p-email-show').addEventListener('click', () => { $('p-email-show').dataset.shown = '1'; drawEmail(); $('p-email').focus(); });
-  for (const id of ['p-name', 'p-phone', 'p-email']) $(id).addEventListener('input', () => clearError($(id)));
+  for (const id of ['p-name', 'p-email']) $(id).addEventListener('input', () => clearError($(id)));
   $('form').addEventListener('submit', submit);
   $('cancel').addEventListener('click', cancelSignup);
   $('copy').addEventListener('click', async () => {

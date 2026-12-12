@@ -18,7 +18,7 @@ import { publicPagePolicy } from '../../site/lib/securityHeaders.js';
 // phone sizes, against the Worker's OWN GrandPrix class (worker/src/grandprix.js) over a
 // memory store: sign up two racers (the brother-or-sister card adds the second), see the car
 // numbers, edit with the private link, cancel. The leaders' key opens what was stored; nothing
-// stored holds a name, the phone or the email. Served from a made-up https origin with the
+// stored holds a name or the email. Served from a made-up https origin with the
 // page's real Content-Security-Policy; no violation is allowed. GP_SHOTS names a folder for
 // phone screenshots (deviceScaleFactor 2).
 
@@ -177,7 +177,6 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await expect(page.locator('#p-name-err')).toHaveText('Type your name.');
       await expect(page.locator('#p-name')).toBeFocused();
       await page.fill('#p-name', 'Pat Racewell');
-      await page.fill('#p-phone', '207 555 0142');
       await page.fill('#p-email', 'pat.racewell@example.org');
       await page.check('#build');
       await noOverflow(page);
@@ -193,7 +192,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await noOverflow(page);
       await shot(page, `finish-${phone === 'Pixel 7' ? 'pixel7' : 'iphone14'}.png`);
 
-      // What was stored: no name, no phone, no email; the leaders' key opens it.
+      // What was stored: no name, no email; the leaders' key opens it.
       const stored = JSON.stringify([...w.storage.map.entries()]);
       for (const secret of ['Zebulon', 'Quintessa', 'Racewell', '0142', 'pat.racewell']) expect(stored).not.toContain(secret);
       const list = (await w.storage.get('gp:list:2027')).list;
@@ -201,7 +200,8 @@ for (const [phone, device] of Object.entries(PHONES)) {
       const sealed = await w.storage.get(`gp:s:${list[0].id}`);
       const lead = await openAsLeaders(w.gpRing, list[0].id, sealed.leaders);
       expect(lead.racers.map((r) => r.first)).toEqual(['Zebulon', 'Quintessa', 'Pat']);
-      expect(lead.parent).toEqual({ name: 'Pat Racewell', phone: '(207) 555-0142', email: 'pat.racewell@example.org' });
+      expect(lead.parent).toEqual({ name: 'Pat Racewell', email: 'pat.racewell@example.org' });   // no phone (owner 2026-12-11)
+      await expect(page.locator('#p-phone')).toHaveCount(0);
       // The email: no child's name.
       expect(w.sent[0].message.body.content).not.toContain('Zebulon');
       expect(w.sent[0].message.toRecipients[0].emailAddress.address).toBe('pat.racewell@example.org');
@@ -382,7 +382,6 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await expect(page.locator('.sib-chip')).toHaveText(['+ J··· Stonebridge · Junior']);
       await page.locator('.sib-chip').click();
       await page.fill('#p-name', 'Pat Stonebridge');
-      await page.fill('#p-phone', '207 555 0177');
       // No typed email: the family's email on file gets it.
       await expect(page.locator('#submit')).toHaveText('Sign up 3 racers');
       await page.click('#submit');
@@ -536,7 +535,6 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await expect(page.locator('#p-email-field')).toBeHidden();
       await expect(page.locator('#p-email-onfile')).toBeVisible();
       await page.fill('#p-name', 'Sarah Stonebridge');
-      await page.fill('#p-phone', '207 555 0188');
       await page.click('#submit');
       await expect(page.locator('#done')).toBeVisible();
       await expect(page.locator('#cars li span')).toHaveText(['Madison · Junior', 'S···h Stonebridge · Adult · $5', 'Grandpa · Adult · $5']);
@@ -599,7 +597,6 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.fill('#r1-last', 'Featherstonehaugh-Smythe');
       await page.selectOption('#r1-league', 'adult-pay');
       await page.fill('#p-name', 'Pat Racewell');
-      await page.fill('#p-phone', '207 555 0142');
       await page.fill('#p-email', 'pat.racewell@example.org');
       await page.click('#submit');
       await expect(page.locator('#done-sheets .btn')).toHaveText(['Race sheet for Zebulon (PDF)', 'Race sheet for Maximiliana (PDF)', 'All race sheets (PDF)']);

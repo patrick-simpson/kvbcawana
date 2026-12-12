@@ -2,7 +2,7 @@
 
 Owner: "a production quality public facing web page that would let parents sign up for the Grand Prix ... mobile first optimized, super satisfying and quick and easy to use while being secure and not releasing any private information to people who shouldn't have it."
 
-Owner's answers: anyone may sign up (clubbers, visiting friends, students and adults; a parent can add themselves as a racer). No public list of names, ever. Per family: one or more racers (first name, last name, age; the age sets the league), one parent (name, phone, email), and a "Coming to build day" tick. Afterwards the page shows "You're in!" with each racer's car number, and the church's awana@ mailbox (the club email's Microsoft Graph app) sends an email with the private change link and a calendar file. The email never names a child.
+Owner's answers: anyone may sign up (clubbers, visiting friends, students and adults; a parent can add themselves as a racer). No public list of names, ever. Per family: one or more racers (first name, last name, age; the age sets the league), one parent (name and email; no phone number, owner 2026-12-11: "we shouldn't collect phone numbers. That's not needed."; the email may be left empty when a matched family's email on file gets the confirmation), and a "Coming to build day" tick. Afterwards the page shows "You're in!" with each racer's car number, and the church's awana@ mailbox (the club email's Microsoft Graph app) sends an email with the private change link and a calendar file. The email never names a child.
 
 The page: awana.kvbchurch.org/grandprix/ (`site/grandprix/`; `/grand-prix` redirects there; on /links). Leaders: /settings → History → "Grand Prix". Worker: `worker/src/grandprix.js`, routes.md 10.30. Rules: `shared/grandPrix.js` (pure, no imports: the season, leagues, deadline, limits, the calendar file, the email). Crypto: `shared/grandPrixCrypto.js` (on `shared/cloud-crypto.js`).
 
@@ -22,7 +22,7 @@ The page: awana.kvbchurch.org/grandprix/ (`site/grandprix/`; `/grand-prix` redir
 | | Parent's browser | Leaders (/settings, passphrase typed) | The Worker | Microsoft (awana@) | Anyone else |
 |---|---|---|---|---|---|
 | Child's first/last name, age | yes (own) | yes | NO | NO | NO |
-| Parent's name, phone | yes (own) | yes | NO | NO | NO |
+| Parent's name | yes (own) | yes | NO | NO | NO |
 | Parent's email | yes (own) | yes | only in the one create/edit request, to send the email; never logged. The one exception: with build day ticked it is kept SEALED until the build-day reminder goes (below) | yes (the recipient) | NO |
 | Car numbers, leagues, build-day tick, which racers pay the $5 (yes or no each) | yes | yes | yes (it assigns the numbers) | in the email | NO (no list is served without a session) |
 | The private change link (id, token, key) | yes | NO | only in the create/edit request, to put it in the email; stores SHA-256(token) only | the email (not kept in Sent Items) | NO |
@@ -30,7 +30,7 @@ The page: awana.kvbchurch.org/grandprix/ (`site/grandprix/`; `/grand-prix` redir
 
 ## Two sealed copies, both made in the parent's browser
 
-**(a) The leaders' copy.** ECIES to the Grand Prix key's PUBLIC half: a fresh ephemeral P-256 key per seal, ECDH, HKDF-SHA256 (salt = epk || SHA-256(gpPub), info `kvbc-gp-leaders-v1`), AES-256-GCM with a random 96-bit IV, AAD `gpl1:` || signupId || kid || epk. The plaintext `{v, racers: [{first, last, age}], parent: {name, phone, email}, build}` is padded to `GP_PAD` (4096) bytes, so every sign-up is the same size whatever it holds. `grandPrixCrypto.js sealForLeaders` / `openAsLeaders`.
+**(a) The leaders' copy.** ECIES to the Grand Prix key's PUBLIC half: a fresh ephemeral P-256 key per seal, ECDH, HKDF-SHA256 (salt = epk || SHA-256(gpPub), info `kvbc-gp-leaders-v1`), AES-256-GCM with a random 96-bit IV, AAD `gpl1:` || signupId || kid || epk. The plaintext `{v, racers: [{first, last, age}], parent: {name, email}, build}` (a record made before 2026-12-11 may also hold `parent.phone`; the leaders' card no longer shows it) is padded to `GP_PAD` (4096) bytes, so every sign-up is the same size whatever it holds. `grandPrixCrypto.js sealForLeaders` / `openAsLeaders`.
 
 **The Grand Prix key.** ECDH P-256, made by a signed-in leader in /settings ("Set up Grand Prix sign-ups"), the first time. Its public half is published by the Worker (`GET /v1/grandprix`). Its PRIVATE half is never stored in plain anywhere: it is sealed to the church's HISTORY key (`cloud-crypto.js sealDocument`, the audited `doc1:` suite, kind `grandprix-key`), which is itself wrapped under the passphrase (routes.md section 2). So:
 
@@ -97,7 +97,7 @@ Owner: "if they said they are going to build day, send them a reminder email the
 
 ## Leaders (/settings → History → Grand Prix)
 
-Signed in with the passphrase session, plus the passphrase typed once to open the names (the history's own unlock, memory only). Counts per league, build-day ticks and "Adults interested" (Adult League racers 19 and up, the number the kit order needs) are shown without the passphrase. Then: the list opened in the browser (car #, racer, age, league, parent, phone, email, build day), CSV download (`= + - @` defused like History's CSV), the dates/ages/deadline to edit, open/close sign-ups, and whether the email is set up. First use: "Set up Grand Prix sign-ups" makes the key. Until then the public page says sign-ups open soon.
+Signed in with the passphrase session, plus the passphrase typed once to open the names (the history's own unlock, memory only). Counts per league, build-day ticks and "Adults interested" (Adult League racers 19 and up, the number the kit order needs) are shown without the passphrase. Then: the list opened in the browser (car #, racer, age, league, parent, email, build day), CSV download (`= + - @` defused like History's CSV), the dates/ages/deadline to edit, open/close sign-ups, and whether the email is set up. First use: "Set up Grand Prix sign-ups" makes the key. Until then the public page says sign-ups open soon.
 
 ## Phase 2: household lookup
 

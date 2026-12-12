@@ -197,11 +197,11 @@ function Names({ admin, url }) {
       <div className="hist-table-wrap">
         <table className="hist-table">
           <caption>{rows.length} racer{rows.length === 1 ? '' : 's'}</caption>
-          <thead><tr>{['Car', 'Racer', 'Age', 'League', 'Pays $5', 'Parent', 'Phone', 'Email', 'Build day'].map((h) => <th scope="col" key={h}>{h}</th>)}</tr></thead>
+          <thead><tr>{['Car', 'Racer', 'Age', 'League', 'Pays $5', 'Parent', 'Email', 'Build day'].map((h) => <th scope="col" key={h}>{h}</th>)}</tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.car}>
               <td>{r.car === null ? 'At check-in' : `#${r.car}`}</td><td>{r.first} {r.last}</td><td>{r.age}</td><td>{r.league}</td><td>{r.fee ? 'Yes' : ''}</td>
-              <td>{r.parent}</td><td>{r.phone}</td><td>{r.email}</td><td>{r.build ? 'Yes' : ''}</td>
+              <td>{r.parent}</td><td>{r.email}</td><td>{r.build ? 'Yes' : ''}</td>
             </tr>
           ))}</tbody>
         </table>

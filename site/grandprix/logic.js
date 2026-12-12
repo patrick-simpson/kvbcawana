@@ -105,7 +105,7 @@ export function changeRacers(rows, plain) {
 export function fieldId(key) {
   const m = /^racer\.(\d+)\.(first|last|league)$/.exec(key);
   if (m) return `r${m[1]}-${m[2]}`;
-  return { 'parent.name': 'p-name', 'parent.phone': 'p-phone', 'parent.email': 'p-email', racers: 'racers' }[key] || '';
+  return { 'parent.name': 'p-name', 'parent.email': 'p-email', racers: 'racers' }[key] || '';
 }
 
 // ── brothers and sisters on file (docs/GRAND-PRIX-HOUSEHOLD-LOOKUP.md section 7) ──

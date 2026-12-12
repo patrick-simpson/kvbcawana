@@ -28,6 +28,7 @@ let history;
 let gpKey;
 let signups;
 
+// An older record may hold a phone (owner 2026-12-11: no longer asked); the leaders' view never shows it.
 const record = (racers) => ({ v: 1, racers, parent: { name: 'Pat Parent', phone: '(207) 555-0142', email: '=pat@example.org' }, build: true });
 
 beforeAll(async () => {
@@ -97,7 +98,8 @@ describe('the Grand Prix card', () => {
     expect(await screen.findByText('Ada Lovelace')).toBeTruthy();
     expect(screen.getByText('Cy Other')).toBeTruthy();
     expect(screen.getByText('5 racers')).toBeTruthy();
-    expect(screen.getAllByText('(207) 555-0142').length).toBe(5);
+    expect(screen.queryByText('(207) 555-0142')).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Phone' })).toBeNull();
     // A brother picked from the family on file: the leaders see his full name and age.
     expect(screen.getByText('Oliver Other')).toBeTruthy();
     expect(screen.getByText('Pat Other')).toBeTruthy();
@@ -133,9 +135,10 @@ describe('the card’s pure part', () => {
     const rows = racerRows(a, opened);
     expect(rows.map((r) => [r.car, r.first, r.league, r.fee])).toEqual([[1, 'Ada', 'Junior', false], [2, 'Ben', 'Senior', false], [3, '(sealed)', 'Junior', false], [4, '(sealed)', 'Adult', true], [5, '(sealed)', 'Senior', false]]);
     const csv = rowsCsv(rows);
-    expect(csv.split('\r\n')[0]).toBe('Car,First name,Last name,Age,League,Pays $5,Parent,Phone,Email,Build day,Signed up');
+    expect(csv.split('\r\n')[0]).toBe('Car,First name,Last name,Age,League,Pays $5,Parent,Email,Build day,Signed up');
     expect(csv).toContain("'=pat@example.org");
-    expect(csv).toContain('1,Ada,Lovelace,,Junior,,Pat Parent,(207) 555-0142');
+    expect(csv).toContain("1,Ada,Lovelace,,Junior,,Pat Parent,'=pat@example.org");
+    expect(csv).not.toContain('555-0142');
   });
 
   it('the season editor round-trips, and the state is in words', () => {
