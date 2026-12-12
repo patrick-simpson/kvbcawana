@@ -38,6 +38,7 @@ import { HTTPS_HEADERS, SITE_HEADERS, appPagePolicy, publicPagePolicy, inlineScr
 import { LETTERHEAD_SVGS, letterHtml, parseLetter } from '../shared/letterhead.js';
 import { buildCheckinPages, CHECKIN_MODULES } from './checkin/checkin-page.mjs';
 import { faqPage, signupPage } from './grandprix/render.mjs';
+import { withShareMeta } from './grandprix/share.mjs';
 import { seasonTokens } from './grandprix/logic.js';
 import * as grandPrix from '../shared/grandPrix.js';
 
@@ -273,8 +274,10 @@ copyBible(path.join(classroomOut, 'bible'));
   mkdirSync(path.join(out, 'fonts'), { recursive: true });
   mkdirSync(path.join(out, 'faq'), { recursive: true });
   const tokens = seasonTokens(grandPrix.GP_SEASON_DEFAULT, grandPrix);
-  writeFileSync(path.join(out, 'index.html'), signupPage(readFileSync(path.join(ROOT, 'site', 'grandprix', 'index.html'), 'utf8'), tokens));
-  writeFileSync(path.join(out, 'faq', 'index.html'), faqPage(tokens));
+  // The share preview (Open Graph, Twitter card) on both pages, and its pictures (site/grandprix/share.mjs).
+  writeFileSync(path.join(out, 'index.html'), withShareMeta(signupPage(readFileSync(path.join(ROOT, 'site', 'grandprix', 'index.html'), 'utf8'), tokens), '/grandprix/'));
+  writeFileSync(path.join(out, 'faq', 'index.html'), withShareMeta(faqPage(tokens), '/grandprix/faq/'));
+  cpSync(path.join(ROOT, 'site', 'grandprix', 'share'), path.join(out, 'share'), { recursive: true });
   for (const f of ['app.js', 'logic.js', 'motion.js', 'faq.js', 'gp.css', 'car.svg']) cpSync(path.join(ROOT, 'site', 'grandprix', f), path.join(out, f));
   for (const f of ['caveat-brush-accent.woff2', 'OFL-CaveatBrush.txt']) cpSync(path.join(ROOT, 'site', 'grandprix', 'fonts', f), path.join(out, 'fonts', f));
   cpSync(path.join(ROOT, 'shared', 'brand', 'fonts', 'figtree-latin-wght-normal.woff2'), path.join(out, 'fonts', 'figtree.woff2'));
@@ -499,11 +502,17 @@ writeFileSync(path.join(OUT, '_headers'), [
   // The Grand Prix sign-up (owner 2026-12-11): a PUBLIC page that seals names in the browser.
   // This site's scripts only, no inline script, no outside file; no referrer at all, and the
   // browser's camera, microphone and location are off.
+  // Its files are no-cache one by one (not '/grandprix/*'), so the share pictures below can be
+  // kept for good: Pages JOINS a header two rules set, and "no-cache, max-age=..." means no-cache.
   '/grandprix/*',
-  '  Cache-Control: no-cache',
   `  Content-Security-Policy: ${GRANDPRIX_CSP}`,
   '  Referrer-Policy: no-referrer',
   '  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  ...['/grandprix/', '/grandprix/faq/', '/grandprix/*.js', '/grandprix/*.css', '/grandprix/*.svg', '/grandprix/fonts/*', '/grandprix/sheet/*']
+    .flatMap((p) => [p, '  Cache-Control: no-cache']),
+  // The share pictures (site/grandprix/share.mjs): a changed picture gets a new file name.
+  '/grandprix/share/*',
+  '  Cache-Control: public, max-age=31536000, immutable',
   '/privacy/*',
   '  Cache-Control: no-cache',
   `  Content-Security-Policy: ${PRIVACY_CSP}`,
@@ -670,7 +679,7 @@ for (const must of ['index.html', 'app.js', 'controls.js', 'plan.js', 'logic.js'
   if (!existsSync(path.join(CAST_OUT, must))) throw new Error(`the Cast site build is missing ${must}`);
 }
 
-for (const must of ['index.html', 'lobby/index.html', 'lobby/countdown.html', 'lobby/settings.html', 'lobby/projector-remote.html', 'lobby/scoreboard.html', 'journey/index.html', 'journey/remote/index.html', 'classroom/index.html', 'classroom/version.json', 'classroom/src/logic.js', 'classroom/src/stage.js', 'classroom/src/shared/classroomRemote.js', 'classroom/src/shared/screenShare.js', 'classroom/remote/index.html', 'classroom/remote/remote.js', 'classroom/bible/lookup.js', 'classroom/bible/kjv/43-john.json', 'journey/remote/remote.js', 'journey/bible/lookup.js', 'journey/bible/kjv/43-john.json', 'journey/src/shared/journeyRemote.js', 'lobby/shared/sync.json', 'checkin/index.html', 'checkin/ym/index.html', 'checkin/desk-transport.js', 'checkin/cloud-crypto.js', 'checkin/clubs.js', 'checkin/brand/fonts.css', 'links/index.html', 'tv/index.html', 'tv/app.js', 'tv/logic.js', 'tv/send/index.html', 'tv/send/app.js', 'tv/send/logic.js', 'tv/shared/sendToTv.js', 'tv/shared/sync-protocol.js', 'tv/shared/cloud-crypto.js', 'tv/church/church.css', 'tv/church/kvbc-logo-white.png', 'tv/church/fonts/Jost-Variable.ttf', 'classroom/src/shared/sendToTvButton.js', 'journey/src/shared/sendToTvButton.js', 'copyright/index.html', 'privacy/index.html', 'logo/index.html', 'grandprix/index.html', 'grandprix/app.js', 'grandprix/logic.js', 'grandprix/motion.js', 'grandprix/faq.js', 'grandprix/gp.css', 'grandprix/faq/index.html', 'grandprix/fonts/figtree.woff2', 'grandprix/shared/grandPrix.js', 'grandprix/shared/grandPrixCrypto.js', 'grandprix/shared/cloud-crypto.js', 'grandprix/shared/gpHousehold.js', 'grandprix/shared/nicknames.js', 'grandprix/shared/raceSheet.js', 'grandprix/sheet/pdf-lib.min.js', 'grandprix/sheet/fontkit.umd.min.js', 'grandprix/sheet/qrcode.js', 'grandprix/sheet/Figtree-Black.ttf', 'tools/handbook-form/index.html', 'tools/print/index.html', 'tools/email/index.html', 'tools/email/app.js', 'tools/email/logic.js', 'tools/email/mailhtml.js', 'tools/email/art/awana.png', 'tools/email/art/tnt.png', 'tools/email/shared/sync-protocol.js', 'tools/shares/index.html', 'tools/shares/app.js', 'tools/shares/shared/cloud-crypto.js', 'tools/photos/index.html', 'tools/photos/app.js', 'tools/photos/logic.js', 'tools/photos/shared/sync-protocol.js', 'tools/photos/shared/cloud-crypto.js', 'tools/print/shared/letterhead.js', 'tools/tally/index.html', 'presentation/index.html', 'presentation/app.js', 'presentation/shared/cloud-crypto.js', 'classic.html', 'robots.txt', 'lobby/showcase.html', 'lobby/countdown-showcase.html', 'lobby/settings-showcase.html', 'journey/showcase.html', 'journey/remote/showcase.html', 'checkin/showcase.html']) {
+for (const must of ['index.html', 'lobby/index.html', 'lobby/countdown.html', 'lobby/settings.html', 'lobby/projector-remote.html', 'lobby/scoreboard.html', 'journey/index.html', 'journey/remote/index.html', 'classroom/index.html', 'classroom/version.json', 'classroom/src/logic.js', 'classroom/src/stage.js', 'classroom/src/shared/classroomRemote.js', 'classroom/src/shared/screenShare.js', 'classroom/remote/index.html', 'classroom/remote/remote.js', 'classroom/bible/lookup.js', 'classroom/bible/kjv/43-john.json', 'journey/remote/remote.js', 'journey/bible/lookup.js', 'journey/bible/kjv/43-john.json', 'journey/src/shared/journeyRemote.js', 'lobby/shared/sync.json', 'checkin/index.html', 'checkin/ym/index.html', 'checkin/desk-transport.js', 'checkin/cloud-crypto.js', 'checkin/clubs.js', 'checkin/brand/fonts.css', 'links/index.html', 'tv/index.html', 'tv/app.js', 'tv/logic.js', 'tv/send/index.html', 'tv/send/app.js', 'tv/send/logic.js', 'tv/shared/sendToTv.js', 'tv/shared/sync-protocol.js', 'tv/shared/cloud-crypto.js', 'tv/church/church.css', 'tv/church/kvbc-logo-white.png', 'tv/church/fonts/Jost-Variable.ttf', 'classroom/src/shared/sendToTvButton.js', 'journey/src/shared/sendToTvButton.js', 'copyright/index.html', 'privacy/index.html', 'logo/index.html', 'grandprix/index.html', 'grandprix/app.js', 'grandprix/logic.js', 'grandprix/motion.js', 'grandprix/faq.js', 'grandprix/gp.css', 'grandprix/faq/index.html', 'grandprix/share/grand-prix-2027-1200x630.jpg', 'grandprix/share/grand-prix-2027-1200x1200.jpg', 'grandprix/fonts/figtree.woff2', 'grandprix/shared/grandPrix.js', 'grandprix/shared/grandPrixCrypto.js', 'grandprix/shared/cloud-crypto.js', 'grandprix/shared/gpHousehold.js', 'grandprix/shared/nicknames.js', 'grandprix/shared/raceSheet.js', 'grandprix/sheet/pdf-lib.min.js', 'grandprix/sheet/fontkit.umd.min.js', 'grandprix/sheet/qrcode.js', 'grandprix/sheet/Figtree-Black.ttf', 'tools/handbook-form/index.html', 'tools/print/index.html', 'tools/email/index.html', 'tools/email/app.js', 'tools/email/logic.js', 'tools/email/mailhtml.js', 'tools/email/art/awana.png', 'tools/email/art/tnt.png', 'tools/email/shared/sync-protocol.js', 'tools/shares/index.html', 'tools/shares/app.js', 'tools/shares/shared/cloud-crypto.js', 'tools/photos/index.html', 'tools/photos/app.js', 'tools/photos/logic.js', 'tools/photos/shared/sync-protocol.js', 'tools/photos/shared/cloud-crypto.js', 'tools/print/shared/letterhead.js', 'tools/tally/index.html', 'presentation/index.html', 'presentation/app.js', 'presentation/shared/cloud-crypto.js', 'classic.html', 'robots.txt', 'lobby/showcase.html', 'lobby/countdown-showcase.html', 'lobby/settings-showcase.html', 'journey/showcase.html', 'journey/remote/showcase.html', 'checkin/showcase.html']) {
   if (!existsSync(path.join(OUT, must))) throw new Error(`site build is missing ${must}`);
 }
 console.log(`\n✓ site/dist built for ${ORIGIN} (build ${BUILD_ID.slice(0, 7)})`);
