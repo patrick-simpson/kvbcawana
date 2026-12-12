@@ -43,40 +43,57 @@
    small copy is the same picture. */
 .grand-prix-promo { container-type: size; }
 
-/* The sign-up QR (GrandPrixPromo.jsx GP_QR_PLATE, owner 2026-12-11): a white plate in the red
-   end card's empty top-right corner, the code dark on white with its quiet zone (it scans on
-   the red), the address under it. Placed in percent of the screen like the test that decodes
-   it. Over the video it fades in and out with the end card (opacity only: the M rule keeps
-   transforms out); on the still it is simply there. Flat like the card: no shadow. */
+/* The sign-up QR (GrandPrixPromo.jsx GP_QR_CORNER and GP_QR_PLATE, owner 2026-12-11): a white
+   plate, the code dark on white with its quiet zone (it scans on any colour), the address and the
+   deadline under it. During the film the SMALL plate in the top-right corner (below the opening
+   logo's checker run, above the cars and the words); from the end card (`is-big`) the end card's
+   plate in its empty top-right corner. Placed in percent of the screen like the test that decodes
+   it. Over the video it fades in and out and grows (opacity and layout only: the M rule keeps
+   transforms out; zero animation's blanket rule simply places it); on the still it is simply
+   there, big. Flat like the card: no shadow. The words are sized off the plate itself
+   (`container-type`), so they grow with it. */
 .grand-prix-promo__qr {
   position: absolute;
-  right: 6%;
-  top: 8%;
-  width: 18%;
+  right: 2%;
+  top: 17%;
+  width: 13%;
   box-sizing: border-box;
-  padding: calc(18cqw * 0.06) calc(18cqw * 0.06) calc(18cqw * 0.05);
+  padding: calc(13cqw * 0.06) calc(13cqw * 0.06) calc(13cqw * 0.05);
   background: #ffffff;
-  border-radius: calc(18cqw * 0.07);
+  border-radius: calc(13cqw * 0.07);
+  container-type: inline-size;
   text-align: center;
   color: #1E1E22;
   font-family: var(--font-read, 'Figtree', system-ui, sans-serif);
   opacity: 0;
-  transition: opacity 0.3s linear;
+  transition: opacity 0.3s linear,
+    right 0.7s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.7s cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 0.7s cubic-bezier(0.2, 0.8, 0.2, 1), padding 0.7s cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-radius 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
   pointer-events: none;
+}
+.grand-prix-promo__qr.is-big {
+  right: 6%;
+  top: 8%;
+  width: 18%;
+  padding: calc(18cqw * 0.06) calc(18cqw * 0.06) calc(18cqw * 0.05);
+  border-radius: calc(18cqw * 0.07);
 }
 .grand-prix-promo__qr.is-on { opacity: 1; }
 .grand-prix-promo__qr.is-still { transition: none; }
 .grand-prix-promo__qr svg { display: block; width: 100%; height: auto; }
+/* Inside the plate 1cqw is 1% of its content box (the plate less 12% padding): the address is
+   5% of the plate's width, the deadline 4.6%, as before. */
 .grand-prix-promo__qr-url {
   margin: 0.35em 0 0;
-  font-size: calc(18cqw * 0.05);
+  font-size: calc(5cqw / 0.88);
   font-weight: 800;
   line-height: 1.1;
   white-space: nowrap;
 }
 .grand-prix-promo__qr-by {
   margin: 0.25em 0 0;
-  font-size: calc(18cqw * 0.046);
+  font-size: calc(4.6cqw / 0.88);
   font-weight: 700;
   line-height: 1.1;
   color: #C8302F;

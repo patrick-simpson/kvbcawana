@@ -244,7 +244,6 @@ describe('the Grand Prix promo (a video that ends on the lobby)', () => {
       'Race day is Saturday, March 20th, at 2:00 p.m.',
       'Build day is Saturday, March 6th, from 2 to 4 p.m.',
       'Sign up by March 6th at awana.kvbchurch.org/grandprix',
-      'Free for kids',
       'Adults race too',
     ]);
     expect(detailsFor(descriptor())).toBe(DETAILS.default);
@@ -255,7 +254,7 @@ describe('the Grand Prix promo (a video that ends on the lobby)', () => {
     );
     const root = document.querySelector('.promo-slide--grand-prix');
     expect(root.getAttribute('role')).toBe('img');
-    expect(root.getAttribute('aria-label')).toMatch(/^Awana Grand Prix\. Race day is Saturday, March 20th, at 2:00 p\.m\. Build day .*4 p\.m\. Sign up by March 6th at awana\.kvbchurch\.org\/grandprix\. Free for kids\. Adults race too\.$/);
+    expect(root.getAttribute('aria-label')).toMatch(/^Awana Grand Prix\. Race day is Saturday, March 20th, at 2:00 p\.m\. Build day .*4 p\.m\. Sign up by March 6th at awana\.kvbchurch\.org\/grandprix\. Adults race too\.$/);
     expect(still()).not.toBeNull();
   });
 });
@@ -263,11 +262,12 @@ describe('the Grand Prix promo (a video that ends on the lobby)', () => {
 describe('the sign-up QR (owner 2026-12-11)', () => {
   const qr = () => document.querySelector('.grand-prix-promo__qr');
 
-  it('before the deadline: on the still at once; over the video only while the end card rests', async () => {
+  it('before the deadline: big on the still at once; over the video small in the corner through the film, big on the end card', async () => {
     vi.setSystemTime(new Date('2027-01-06T19:00:00-05:00'));
     mount({}, true);
     expect(qr().className).toContain('is-on');
     expect(qr().className).toContain('is-still');
+    expect(qr().className).toContain('is-big');
     expect(qr().querySelector('svg').getAttribute('aria-label')).toBe('QR code for awana.kvbchurch.org/grandprix');
     expect(qr().textContent).toContain('awana.kvbchurch.org/grandprix');
     expect(qr().querySelector('.grand-prix-promo__qr-by').textContent).toBe('Sign up by March 6th');
@@ -275,12 +275,22 @@ describe('the sign-up QR (owner 2026-12-11)', () => {
 
     mount();
     await at(0.2);
-    media.currentTime = 5;
+    media.currentTime = 1;
     await at(0.2);
     expect(qr().className).not.toContain('is-on');
+    expect(GRAND_PRIX.qrFrom).toBeLessThan(3);
     media.currentTime = GRAND_PRIX.qrFrom + 0.5;
     await at(0.2);
     expect(qr().className).toContain('is-on');
+    expect(qr().className).not.toContain('is-big');
+    media.currentTime = 15;
+    await at(0.2);
+    expect(qr().className).toContain('is-on');
+    expect(qr().className).not.toContain('is-big');
+    media.currentTime = GRAND_PRIX.qrBig + 0.5;
+    await at(0.2);
+    expect(qr().className).toContain('is-on');
+    expect(qr().className).toContain('is-big');
     media.currentTime = GRAND_PRIX.qrUntil + 0.1;
     await at(0.2);
     expect(qr().className).not.toContain('is-on');

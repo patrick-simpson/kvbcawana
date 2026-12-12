@@ -228,20 +228,42 @@ function readQr(png) {
   return jsQR(new Uint8ClampedArray(img.data), img.width, img.height)?.data || null;
 }
 
-test('the sign-up QR rests on the red end card, and scans from the 1080p frame', async ({ page }) => {
+test('the sign-up QR rides the film in its corner, grows on the red end card, and scans from the 1080p frame', async ({ page }) => {
   test.setTimeout(180_000);
   await boot(page);
   await expect(video(page)).toHaveClass(/is-shown/, { timeout: 120_000 });
   await expect.poll(() => video(page).evaluate((v) => !v.paused && v.currentTime > 0), { timeout: 5_000 }).toBe(true);
   const qr = page.locator('.grand-prix-promo__qr');
-  // During the race film it is not on.
+  // Over the opening plate (before the tear has landed) it is not on.
   await expect(qr).toHaveCount(1);
-  await expect(qr).not.toHaveClass(/is-on/);
-  expect(await qr.evaluate((el) => getComputedStyle(el).opacity)).toBe('0');
-  // Over the end card at rest: on, fully, and readable.
-  await video(page).evaluate((v) => { v.currentTime = 26; });
-  await expect(qr).toHaveClass(/is-on/, { timeout: 3_000 });
+  await video(page).evaluate((v) => { v.pause(); v.currentTime = 1; });
+  await expect(qr).not.toHaveClass(/is-on/, { timeout: 3_000 });
   await page.waitForTimeout(600);
+  expect(await qr.evaluate((el) => getComputedStyle(el).opacity)).toBe('0');
+  // Through the film: the small plate in the top-right corner, and it scans.
+  await video(page).evaluate((v) => { v.currentTime = 10; return v.play(); });
+  await expect(qr).toHaveClass(/is-on/, { timeout: 3_000 });
+  await expect(qr).not.toHaveClass(/is-big/);
+  await page.waitForTimeout(900);
+  await video(page).evaluate((v) => v.pause());
+  await page.waitForTimeout(300);
+  expect(await qr.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+  const small = await qr.boundingBox();
+  // Right of the cards' words and the opening logo, below its checker run, above the cars.
+  expect(small.x).toBeGreaterThan(1600);
+  expect(small.y).toBeGreaterThan(170);
+  expect(small.y + small.height).toBeLessThan(500);
+  const filmShot = await page.screenshot();
+  expect(readQr(filmShot)).toBe(GP_SIGNUP_URL);
+  if (process.env.GP_SHOTS) {
+    mkdirSync(process.env.GP_SHOTS, { recursive: true });
+    writeFileSync(join(process.env.GP_SHOTS, 'lobby-promo-qr-film-1080p.png'), filmShot);
+  }
+  // Over the end card at rest: grown into the end card's plate, fully on, and readable.
+  await video(page).evaluate((v) => { v.currentTime = 26; return v.play(); });
+  await expect(qr).toHaveClass(/is-big/, { timeout: 3_000 });
+  await expect(qr).toHaveClass(/is-on/);
+  await page.waitForTimeout(1000);
   expect(await qr.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
   await expect(page.locator('.grand-prix-promo__qr-url')).toHaveText('awana.kvbchurch.org/grandprix');
   await expect(page.locator('.grand-prix-promo__qr-by')).toHaveText('Sign up by March 6th');
@@ -270,7 +292,7 @@ test('zero animation: the still end card carries the QR; after the deadline neit
   test.setTimeout(150_000);
   await boot(page, { query: '?lowPower=1' });
   await expect(page.locator('img.grand-prix-promo__still')).toBeVisible({ timeout: 120_000 });
-  await expect(page.locator('.grand-prix-promo__qr.is-on.is-still')).toBeVisible();
+  await expect(page.locator('.grand-prix-promo__qr.is-on.is-big.is-still')).toBeVisible();
   expect(readQr(await page.screenshot())).toBe(GP_SIGNUP_URL);
 
   const late = await page.context().newPage();

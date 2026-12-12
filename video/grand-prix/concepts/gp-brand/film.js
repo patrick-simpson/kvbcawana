@@ -21,8 +21,8 @@
 //                         GO (18.5): the kid's truck nips ahead; cruise
 //  20.50-21.15  the black terrain surges over everything and rips away diagonally
 //  21.15-22.90  END CARD  logo lands (21.25), race day / build day / sign up (21.5-21.95),
-//                         the two starbursts stamp (22.15 FREE FOR KIDS, 22.4 ADULTS
-//                         RACE TOO), the church's logo (22.6)
+//                         the ADULTS RACE TOO starburst stamps (22.2), the church's
+//                         logo (22.6)
 //  22.90-28.45  at rest
 //  28.45-29.00  the lobby's sun/orange waves sweep the card away into the lobby plate
 //  29.00-30.00  the lobby plate, untouched (the video's last second IS the lobby)
@@ -115,7 +115,6 @@ async function loadAll() {
     loadImg('grain', 'assets/grain-tile.png'),
     loadImg('church', '../../../../shared/brand/logos/kvbc-awana-two-line-white.svg'),
     loadImg('starWhite', stampSvg('#FFFFFF', 4)),
-    loadImg('starBlue', stampSvg(BLUE, 9)),
     CFG.plate ? loadImg('plate', CFG.plate) : null,
   ]);
   for (const w of [600, 700, 800, 900]) await document.fonts.load(`${w} 40px Figtree`);
@@ -654,21 +653,20 @@ function news(c, T) {
   }
   // sub-line: two lines rising on the beat (owner 2026-12-11: no race order, the leagues changed)
   const size = 64, top = 836;
-  riseLine(c, [['Kids race free.', WHITE]], 120, baseline(c, TYPE.read, size, top, 0), size, TYPE.read, seg(T, 14.0, 0.5));
-  riseLine(c, [['Adults have their own league.', WHITE]], 120, baseline(c, TYPE.read, size, top, 1), size, TYPE.read, seg(T, 14.25, 0.5));
+  riseLine(c, [['Adults have their own league.', WHITE]], 120, baseline(c, TYPE.read, size, top, 1), size, TYPE.read, seg(T, 14.0, 0.5));
 }
 news.exitDx = (T) => (T < 20.3 ? 0 : 2600 * E.in(seg(T, 20.3, 0.45)));
 
 // ============================================================== END CARD ======
 // Owner 2026-12-11 (the 2027 sign-up): the logo, then race day, build day and where to sign
-// up, in the owner's words (no dot separators, "2:00 p.m.", "March 6th"); the two starbursts
-// of the new graphics between the logo and the lobby's QR plate (GrandPrixPromo.jsx
+// up, in the owner's words (no dot separators, "2:00 p.m.", "March 6th"); the new graphics'
+// ADULTS RACE TOO starburst between the logo and the lobby's QR plate (owner: "free for kids"
+// is left to the sign-up page) (GrandPrixPromo.jsx
 // GP_QR_PLATE: right 6%, top 8%, width 18% = x 1459-1805, y 86-~480, kept clear: every word
 // sits below it or left of it). The black field sits lower than it did, clear of the words.
 const L4 = { ox: 1560, oy: 1620 - 0.505 * 1560 - 90 + 136, a: -26.8, s: 4.4, rot: 180, fy: 1, side: 1, fill: true };
 const STAMPS = [
-  { img: 'starBlue', at: 22.15, x: 880, y: 212, d: 300, rot: -9, lines: [['FREE', 40, WHITE, 92], ['FOR KIDS', 29, WHITE, 128]] },
-  { img: 'starWhite', at: 22.4, x: 1236, y: 226, d: 320, rot: 8, lines: [['ADULTS', 35, BLACK, 94], ['RACE TOO', 28, RED, 130]] },
+  { img: 'starWhite', at: 22.2, x: 1050, y: 224, d: 340, rot: 8, lines: [['ADULTS', 35, BLACK, 94], ['RACE TOO', 28, RED, 130]] },
 ];
 function stamp(c, T, S) {
   const p = (t) => punch(t, S.at, 2.4, 0.16, 0.5, 0.06);
@@ -765,7 +763,7 @@ function scene(c, T) {
 window.renderFrame = async (T) => {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
-  const [kx, ky] = kick(T, [[2.5, 9], [3.0, 6], [12.0, 5], [13.5, 10], [18.0, 8], [21.25, 5], [22.15, 4], [22.4, 4]]);
+  const [kx, ky] = kick(T, [[2.5, 9], [3.0, 6], [12.0, 5], [13.5, 10], [18.0, 8], [21.25, 5], [22.2, 4]]);
   ctx.setTransform(SC, 0, 0, SC, 0, 0);
   if (kx === 0 && ky === 0) { if (T >= SWEEP_AT) handBack(ctx, T, (c) => scene(c, T)); else scene(ctx, T); return; }
   const F = layer(ctx), fx = F.getContext('2d'); scene(fx, T);

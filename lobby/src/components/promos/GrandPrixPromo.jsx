@@ -25,9 +25,9 @@ import { GP_SEASON_DEFAULT } from '../../../../shared/grandPrix.js';
 //          Awana Grand Prix", the race film;
 //   ~24    the RED end card (owner 2026-12-11, the 2027 sign-up's words and
 //          graphics): the logo, race day, build day, sign up by March 6th at
-//          awana.kvbchurch.org/grandprix, the FREE FOR KIDS and ADULTS RACE TOO
-//          starbursts (the top-right corner kept clear for the QR plate), the
-//          church's two-line logo; still to 30.5;
+//          awana.kvbchurch.org/grandprix, the ADULTS RACE TOO starburst (the
+//          top-right corner kept clear for the QR plate), the church's
+//          two-line logo; still to 30.5;
 //   30.5   the torn halves fly back over it, 31.8 the gap closes, 32.3 the
 //          tear heals; from 32.75 the picture IS the plate again, to the end.
 //
@@ -85,17 +85,24 @@ export const GRAND_PRIX_STILL = './promos/grand-prix-end.jpg';
  * `enter`, from mount: the scene's rest included). `stall`: how long its
  * clock may stand still while playing.
  */
-export const GRAND_PRIX = Object.freeze({ homeAt: 32.85, openPlate: 1.0, fade: 0.15, waitMax: 6, stall: 4, qrFrom: 24.6, qrUntil: 30.3 });
+export const GRAND_PRIX = Object.freeze({ homeAt: 32.85, openPlate: 1.0, fade: 0.15, waitMax: 6, stall: 4, qrFrom: 2.6, qrBig: 22.0, qrUntil: 30.3 });
 
 // The sign-up QR (owner 2026-12-11: "The promos that we have on the slideshow should also have a
-// QR code and below the QR the URL for registration"): a white plate in the red end card's empty
-// top-right corner, over the video while the end card rests (`qrFrom` to `qrUntil`, video time;
-// it fades in and out with motion on) and on the still (zero animation and the fallback), the
-// whole time. Only while sign-ups are open (shared/grandPrix.js closesAt, the ONE deadline,
-// decided at mount); after it the promo plays as before. Placement in percent of the screen
-// (`right`, `top`, `width`) and the plate's padding as a share of its width (`pad`):
-// src/lib/grandPrixQr.test.js decodes a 1080p frame drawn from these same numbers.
+// QR code and below the QR the URL for registration", then "it'd be cool if the QR code could be
+// visible for most or all of the video"): a white plate over the video from `qrFrom` (the opening
+// tear has landed) to `qrUntil` (the torn halves fly back), video time. During the film it is the
+// SMALL corner plate (`GP_QR_CORNER`: top right, below the opening logo's checker run and above
+// the cars and the cards' words, the one corner where nothing important happens); from `qrBig`
+// (the end card has wiped in) it grows into the end card's plate (`GP_QR_PLATE`, the card's
+// empty top-right corner). It fades in and out and grows with motion on (opacity and layout
+// only; zero animation simply places it); on the still (zero animation and the fallback) it is
+// the big plate the whole time. Only while sign-ups are open (shared/grandPrix.js closesAt, the
+// ONE deadline, decided at mount); after it the promo plays as before. Placement in percent of
+// the screen (`right`, `top`, `width`) and the plate's padding as a share of its width (`pad`),
+// written again in styles/promos/grand-prix.css: src/lib/grandPrixQr.test.js decodes a 1080p
+// frame drawn from these same numbers, both sizes.
 export const GP_QR_PLATE = Object.freeze({ right: 6, top: 8, width: 18, pad: 0.06 });
+export const GP_QR_CORNER = Object.freeze({ right: 2, top: 17, width: 13, pad: 0.06 });
 const QR = grandPrixQrPath();
 /** "March 6th" from "2027-03-06": the owner's way of writing a date (2026-12-11). @param {string} date */
 export function monthDayth(date) {
@@ -107,10 +114,10 @@ export function monthDayth(date) {
 // Owner 2026-12-11: "Sign up by March 6th" (no time, no dot); the date is the ONE deadline's.
 export const QR_BY = `Sign up by ${monthDayth(GP_SEASON_DEFAULT.closes.date)}`;
 
-/** The plate: dark modules on white with a two-module quiet zone, the address under it. @param {{ on: boolean, still: boolean }} p */
-function SignupQr({ on, still }) {
+/** The plate: dark modules on white with a two-module quiet zone, the address under it. @param {{ on: boolean, big: boolean, still: boolean }} p */
+function SignupQr({ on, big, still }) {
   return (
-    <div className={`grand-prix-promo__qr${on ? ' is-on' : ''}${still ? ' is-still' : ''}`}>
+    <div className={`grand-prix-promo__qr${on ? ' is-on' : ''}${big ? ' is-big' : ''}${still ? ' is-still' : ''}`}>
       <svg viewBox={`-2 -2 ${QR.size + 4} ${QR.size + 4}`} shapeRendering="crispEdges" role="img" aria-label={`QR code for ${GP_SIGNUP_SHORT}`}>
         <rect x="-2" y="-2" width={QR.size + 4} height={QR.size + 4} fill="#fff" />
         <path d={QR.d} fill="#1E1E22" />
@@ -129,7 +136,6 @@ export const DETAILS = Object.freeze({
     'Race day is Saturday, March 20th, at 2:00 p.m.',
     'Build day is Saturday, March 6th, from 2 to 4 p.m.',
     'Sign up by March 6th at awana.kvbchurch.org/grandprix',
-    'Free for kids',
     'Adults race too',
   ]),
 });
@@ -200,6 +206,7 @@ export default function GrandPrixPromo({
   // The sign-up QR: decided once, at mount (a showing never changes its mind mid-way).
   const [qrWanted] = useState(() => grandPrixSignupOpen(Date.now()));
   const [qrOn, setQrOn] = useState(false);
+  const [qrBig, setQrBig] = useState(false);
 
   // The picture is the red end card at rest, not the lobby: the scene rests
   // under it and its chrome stays away. Before the frame is painted, so the
@@ -229,6 +236,7 @@ export default function GrandPrixPromo({
     let clock = 0;
     let seen = false;
     let qr = false;
+    let big = false;
     const stop = () => {
       phase = 'done';
       clearInterval(clock);
@@ -303,6 +311,8 @@ export default function GrandPrixPromo({
         }
         const wantQr = v.currentTime >= (timing.qrFrom ?? Infinity) && v.currentTime < (timing.qrUntil ?? 0);
         if (wantQr !== qr) { qr = wantQr; setQrOn(wantQr); }
+        const wantBig = v.currentTime >= (timing.qrBig ?? 0);
+        if (wantBig !== big) { big = wantBig; setQrBig(wantBig); }
         if (phase === 'playing' && v.currentTime >= Math.min(timing.homeAt, (v.duration || Infinity) - 0.5)) {
           phase = 'home';
           scene({ home: true });
@@ -353,7 +363,7 @@ export default function GrandPrixPromo({
           aria-hidden="true"
         />
       )}
-      {qrWanted ? <SignupQr on={showStill || qrOn} still={showStill} /> : null}
+      {qrWanted ? <SignupQr on={showStill || qrOn} big={showStill || qrBig} still={showStill} /> : null}
     </div>
   );
 }
