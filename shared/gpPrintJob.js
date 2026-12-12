@@ -101,7 +101,9 @@ async function upload(call, startPath, start, payload, sendExtra = {}) {
  * @param {any[]} racers the record's racers, in the sign-up's order @param {any[]} cars the Worker's answer's cars, same order
  */
 export function splitRacers(racers, cars) {
+  /** @type {{ i: number, first: string, last: string, league: string, pays: boolean, car: number | null }[]} */
   const typed = [];
+  /** @type {{ pick: string, i: number }[]} */
   const sibs = [];
   racers.forEach((r, i) => {
     const car = cars[i];
