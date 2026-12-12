@@ -63,7 +63,7 @@ test('the Grand Prix card: counts, adults interested, the list opened with the p
   const card = dialog.locator('.panel-card', { has: page.getByRole('heading', { name: 'Grand Prix' }) });
   await expect(card.getByText(/^Adults interested: 1\./)).toBeVisible();
   await expect(card.getByText(/^Open\. Sign-ups close Sat, Mar 6 at 4 PM\./)).toBeVisible();
-  await card.getByLabel('Passphrase').fill(PASS);
+  await card.locator('#gp-pass').fill(PASS);
   await card.getByRole('button', { name: 'Open the names' }).click();
   await expect(card.getByRole('cell', { name: 'Sample Racer' })).toBeVisible({ timeout: 20000 });
   await expect(card.getByRole('cell', { name: 'Test Pilot' })).toBeVisible();
