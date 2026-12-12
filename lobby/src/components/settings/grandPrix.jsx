@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSync, syncAuthed } from '../../hooks/useSync.js';
 import { grandPrixRing, historyUnlocked, lockHistory, makeGrandPrixKey, unlockHistory } from '../../lib/historyCrypto.js';
 import { loadSyncSession } from '../../lib/syncService.js';
-import { racerRows, rowsCsv, seasonForm, seasonFromForm, stateWords } from '../../lib/grandPrixAdmin.js';
+import { lookupWords, racerRows, rowsCsv, seasonForm, seasonFromForm, stateWords } from '../../lib/grandPrixAdmin.js';
 import { openAsLeaders } from '../../../../shared/grandPrixCrypto.js';
+import { openSibling } from '../../../../shared/gpHousehold.js';
 import { PanelCard } from './fields.jsx';
 import '../../styles/history.css';
 
@@ -81,7 +82,15 @@ async function openAll(admin) {
   let bad = 0;
   for (const s of admin.signups) {
     const rec = s.leaders ? await openAsLeaders(ring, s.id, s.leaders) : null;
-    if (rec) opened.set(s.id, rec); else bad += 1;
+    if (!rec) { bad += 1; continue; }
+    // A brother or sister picked from the family on file is sealed to this key by the Worker.
+    const racers = [];
+    for (const r of rec.racers || []) {
+      if (!r || !r.sib) { racers.push(r); continue; }
+      const sib = await openSibling(ring, r.sib);
+      racers.push(sib ? { first: sib.first, last: sib.last, age: sib.age ?? '' } : { first: r.mask || '(sealed)', last: '', age: '' });
+    }
+    opened.set(s.id, { ...rec, racers });
   }
   return { note: '', rows: racerRows(admin, opened), bad };
 }
@@ -216,14 +225,16 @@ export function GrandPrixCard() {
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const [lookup, setLookup] = useState(/** @type {any} */ (null));
   const [tick, setTick] = useState(0);
   const load = useCallback(() => setTick((n) => n + 1), []);
   useEffect(() => {
     if (!signedIn || !url) return undefined;
     let live = true;
     (async () => {
-      const r = await syncAuthed('/v1/grandprix/admin');
+      const [r, l] = await Promise.all([syncAuthed('/v1/grandprix/admin'), syncAuthed('/v1/grandprix/lookup/status')]);
       if (!live) return;
+      setLookup(l.ok && l.body ? l.body : null);
       if (r.ok && r.body) { setAdmin(r.body); setProblem(''); } else setProblem(r.status === 0 ? 'Could not reach the sync service.' : (r.body?.error || 'The sign-ups could not be read.'));
     })();
     return () => { live = false; };
@@ -252,6 +263,8 @@ export function GrandPrixCard() {
       </ul>
       <p className="gp-adults">Adults interested: {c.adults}. That’s Adult League racers {admin.season.feeAge} and up, who each pay $5 at the check-in desk on a Wednesday night before the race. Use it to decide on the special Adult League kits.</p>
       <p className="hint">{admin.mail.ready ? `Confirmation emails are sent from ${admin.mail.from}.` : 'Confirmation emails are not set up: the club email’s Microsoft app settings (MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET) are missing. Families only see their link on the page.'}</p>
+      {lookup ? <p className="hint gp-lookup" role="status">{lookupWords(lookup)}</p> : null}
+      {lookup && lookup.mail === false ? <Hint warn>Brothers and sisters can be suggested, but their family’s email on file won’t get the confirmation until the club email is set up.</Hint> : null}
       {admin.key ? (
         <>
           <div className="hist-actions">
