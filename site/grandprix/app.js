@@ -11,7 +11,7 @@ import { lookupReady, nameLooksComplete, normalizeName } from './shared/gpHouseh
 import { raceSheetsPdf, sheetFileName } from './shared/raceSheet.js';
 import {
   LINK_STORE, andWords, carsWords, changeRacers, closedWords, fieldId, mailWords, problemWords, seasonTokens,
-  siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer, emailNeeded,
+  siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer, emailNeeded, feeTotalWords,
 } from './logic.js';
 
 const API = typeof window.gpApiBase === 'string' ? window.gpApiBase : '/api';
@@ -105,10 +105,18 @@ function fillLeagues(sel, value = sel.value) {
   sel.value = value || '';
 }
 
-/** The $5 note under a racer: only for an adult who pays. @param {any} row */
-function drawFee(row) {
-  const fee = row.el.querySelector('.fee');
-  if (fee) fee.hidden = values(row).league !== 'adult-pay';
+/**
+ * The ONE $5 note on the form, above the sign-up button (owner 2026-12-11: "The adult league
+ * mentions the cost way too much. It should say it once"): only while a racer is an adult who pays.
+ * @param {any} [_row]
+ */
+function drawFee(_row) {
+  const n = rows.filter((r) => values(r).league === 'adult-pay').length;
+  $('fee-total').hidden = !n;
+  $('fee-total').textContent = feeTotalWords(n, season, gp);
+  // The sticky dock grows with the note: what a parent scrolls to stays clear of it.
+  const dock = document.querySelector('.dock');
+  if (dock) document.documentElement.style.scrollPaddingBottom = `${Math.max(132, dock.getBoundingClientRect().height + 40)}px`;
 }
 
 function renumber() {
@@ -128,6 +136,7 @@ function renumber() {
       input.parentElement.querySelector('.err').id = `${id}-err`;
     }
   });
+  drawFee();
   $('add').hidden = rows.length >= gp.GP_RACERS_PER_SIGNUP || (Boolean(edit) && info && !info.open);
   $('add-parent').hidden = $('add').hidden;
   drawEmail();
@@ -178,7 +187,6 @@ function addSibling(sib, { animate = false, car = null } = {}) {
   const sel = el.querySelector('[data-k="league"]');
   fillLeagues(sel, sib.choice || gp.choiceOf(sib.league, Boolean(sib.parent)));
   sel.addEventListener('change', () => { clearError(sel); drawFee(row); });
-  el.querySelector('.fee span').textContent = gp.GP_FEE_WORDS;
   drawFee(row);
   el.querySelector('.sib-name').textContent = sib.mask;
   if (sib.parent) {
@@ -518,7 +526,7 @@ function finish(answer, secrets, record, changed, onFile = null) {
     const b = Object.assign(document.createElement('b'), { textContent: typeof car.n === 'number' ? `#${car.n}` : 'At check-in', className: typeof car.n === 'number' ? '' : 'later' });
     const league = season.leagues.find((l) => l.id === car.league);
     const r = record.racers[i] || {};
-    const span = Object.assign(document.createElement('span'), { textContent: `${r.mask || r.first || ''} · ${league ? league.name : ''}${car.fee ? ` · ${gp.GP_ADULT_FEE}` : ''}` });
+    const span = Object.assign(document.createElement('span'), { textContent: `${r.mask || r.first || ''} · ${league ? league.name : ''}` });
     li.append(small, b, span);
     return li;
   }));

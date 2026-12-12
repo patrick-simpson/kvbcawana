@@ -148,7 +148,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.fill('#r0-first', 'Zebulon');
       await page.fill('#r0-last', 'Racewell');
       // The league is picked, not an age (owner 2026-12-11): four choices, none chosen to start.
-      await expect(page.locator('#r0-league option')).toHaveText(['Choose a league', 'Junior · Puggles, Cubbies, Sparks (ages 2–7)', 'Senior · T&T and Trek (ages 8–13)', 'Adult League · Journey students (free)', 'Adult League · Adults 19 and up ($5)']);
+      await expect(page.locator('#r0-league option')).toHaveText(['Choose a league', 'Junior · Puggles, Cubbies, Sparks (ages 2–7)', 'Senior · T&T and Trek (ages 8–13)', 'Adult League · Journey students (free)', 'Adult League · Adults 19 and up']);   // the $5 is said once, above the button
       await expect(page.locator('#r0-league')).toHaveValue('');
       await page.selectOption('#r0-league', 'junior');
       // Not on file: nothing is shown (no "not found").
@@ -161,19 +161,21 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.fill('#r1-first', 'Quintessa');
       await page.fill('#r1-last', 'Racewell');
       await page.selectOption('#r1-league', 'senior');
-      await expect(page.locator('.racer').nth(1).locator('.fee')).toBeHidden();
-      // The parent races too: the Adult League, and the $5 note on that racer only.
+      await expect(page.locator('#fee-total')).toBeHidden();
+      // The parent races too: the Adult League, and ONE $5 note above the button (owner: "It should say it once").
       await page.click('#add');
       await page.fill('#r2-first', 'Pat');
       await page.fill('#r2-last', 'Racewell');
       await page.selectOption('#r2-league', 'adult');
-      await expect(page.locator('.racer').nth(2).locator('.fee')).toBeHidden();   // a Journey student races free
+      await expect(page.locator('#fee-total')).toBeHidden();   // a Journey student races free
       await page.selectOption('#r2-league', 'adult-pay');
       if (phone === 'iPhone 14') {
         await page.locator('.racer').nth(2).scrollIntoViewIfNeeded();
         await shot(page, 'form-racers-iphone14.png');
       }
-      await expect(page.locator('.racer').nth(2).locator('.fee')).toHaveText('$5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on race day.');
+      await expect(page.locator('#fee-total')).toHaveText('Adults 19 and up are $5 each, paid at the check-in desk any Wednesday night before the race.');
+      // Said once on the whole form.
+      expect(await page.locator('#signup').evaluate((n) => (n.innerText.match(/\$5/g) || []).length)).toBe(1);
       // A mistake first: the errors sit beside their fields.
       await page.click('#submit');
       await expect(page.locator('#p-name-err')).toHaveText('Type your name.');
@@ -504,7 +506,7 @@ for (const [name, device] of [['360x740', { viewport: { width: 360, height: 740 
         });
         expect(ok, `${sel} is not covered`).toBe(true);
       };
-      for (const sel of ['#add', '#add-parent', '.racer .fee', '#build']) await open(sel);
+      for (const sel of ['#add', '#add-parent', '#build']) await open(sel);
       // Remove is on the same line as "Racer 2", at the right.
       const title = await page.locator('.racer').nth(1).locator('.racer-title').boundingBox();
       const remove = await page.locator('.racer').nth(1).locator('.racer-remove').boundingBox();
@@ -535,7 +537,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.locator('#parents .sib-chip', { hasText: 'S···h' }).click();
       const row = page.locator('.racer--sib', { hasText: 'S···h Stonebridge' });
       await expect(row.locator('select')).toHaveValue('adult-pay');
-      await expect(row.locator('.fee')).toBeVisible();
+      await expect(page.locator('#fee-total')).toHaveText('Adults 19 and up are $5 each, paid at the check-in desk any Wednesday night before the race.');
       await expect(row.locator('.sib-mail')).toHaveText("We'll send the confirmation to mad···@gmail.com.");
       // Someone else: a typed racer like any other.
       await page.click('#add-parent');
@@ -545,13 +547,15 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.fill('#r2-first', 'Grandpa');
       await page.fill('#r2-last', 'Stonebridge');
       await page.selectOption('#r2-league', 'adult-pay');
+      await expect(page.locator('#fee-total')).toHaveText('2 adults: $10, paid at the check-in desk any Wednesday night before the race.');
       // The email on file gets it: the contact email is hidden and optional.
       await expect(page.locator('#p-email-field')).toBeHidden();
       await expect(page.locator('#p-email-onfile')).toBeVisible();
       await page.fill('#p-name', 'Sarah Stonebridge');
       await page.click('#submit');
       await expect(page.locator('#done')).toBeVisible();
-      await expect(page.locator('#cars li span')).toHaveText(['Madison · Junior', 'S···h Stonebridge · Adult · $5', 'Grandpa · Adult · $5']);
+      await expect(page.locator('#cars li span')).toHaveText(['Madison · Junior', 'S···h Stonebridge · Adult', 'Grandpa · Adult']);
+      await expect(page.locator('#done-fee')).toContainText('$5');   // once on the finish screen
       await expect(page.locator('#cars li b')).toHaveText(['#1', '#100', '#101']);
       await shot(page, `parent-finish-${tag}.png`);
       const list = (await w.storage.get('gp:list:2027')).list;
@@ -577,7 +581,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.waitForTimeout(1200);
       expect(w.lookups || 0).toBe(0);
       await expect(page.locator('#sibs')).toBeHidden();
-      await expect(page.locator('.racer').first().locator('.fee')).toBeVisible();
+      await expect(page.locator('#fee-total')).toBeVisible();
       // Off again: the dropdown is back and the name is looked up.
       await page.click('.racer .adult-toggle');
       await expect(page.locator('#r0-league')).toBeVisible();

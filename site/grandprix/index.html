@@ -128,6 +128,8 @@
 
 
         <div class="dock">
+          <!-- The $5, said ONCE on the form (owner 2026-12-11: "It should say it once"), only with an adult 19+. -->
+          <p class="fee" id="fee-total" role="status" hidden></p>
           <p class="form-error" id="form-error" role="alert"></p>
           <div class="dock-row">
             <button type="button" class="btn btn--quiet btn--danger" id="cancel" hidden>Cancel my sign-up</button>
@@ -216,7 +218,6 @@
           <select data-k="league" required><option value="">Choose a league</option></select>
           <p class="err"></p>
         </div>
-      <p class="fee" hidden><span data-gp="feeWords"></span></p>
     </li>
   </template>
 
@@ -247,8 +248,7 @@
           <p class="err"></p>
         </div>
       </div>
-      <p class="hint adult-note" hidden>Adult League, $5.</p>
-      <p class="fee" hidden><span data-gp="feeWords"></span></p>
+      <p class="hint adult-note" hidden>Racing in the Adult League.</p>
     </li>
   </template>
 

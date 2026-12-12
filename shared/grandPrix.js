@@ -154,7 +154,7 @@ export function leagueChoices(season) {
     { value: 'junior', league: 'junior', pays: false, label: `Junior · ${j.clubs} (ages ${j.min}–${j.max})` },
     { value: 'senior', league: 'senior', pays: false, label: `Senior · ${sn.clubs} (ages ${sn.min}–${sn.max})` },
     { value: 'adult', league: 'adult', pays: false, label: 'Adult League · Journey students (free)' },
-    { value: 'adult-pay', league: 'adult', pays: true, label: `Adult League · Adults ${season.feeAge} and up (${GP_ADULT_FEE})` },
+    { value: 'adult-pay', league: 'adult', pays: true, label: `Adult League · Adults ${season.feeAge} and up` },
   ];
 }
 
@@ -448,7 +448,7 @@ export function gpMail({ season, cars, build, link, changed = false, sheets = nu
   const league = (/** @type {string} */ id) => season.leagues.find((l) => l.id === id)?.name || '';
   const count = `${cars.length} racer${cars.length === 1 ? '' : 's'}`;
   const carNo = (/** @type {number | null} */ n) => (typeof n === 'number' ? `Car #${n}` : 'Car number given at check-in');
-  const carLines = cars.map((c) => `${carNo(c.n)}: ${league(c.league)} league${c.fee ? `, ${GP_ADULT_FEE}` : ''}`);
+  const carLines = cars.map((c) => `${carNo(c.n)}: ${league(c.league)} league`);
   const fees = cars.filter((c) => c.fee).length;
   const checkInBy = timeWords(minutesBefore(season.race.at, season.race.checkInMinutes));
   const dates = [
@@ -468,7 +468,7 @@ export function gpMail({ season, cars, build, link, changed = false, sheets = nu
     'Kennebec Valley Baptist Church Awana', GP_PAGE, '',
   ].join('\n');
   const RED = '#EF494A'; const INK = '#1E1E22';
-  const chips = cars.map((c) => `<td style="padding:4px"><div style="background:${INK};color:#fff;border-radius:12px;padding:10px 14px;text-align:center;font-family:Arial,Helvetica,sans-serif"><div style="font-size:12px;letter-spacing:1px">CAR</div><div style="font-size:${typeof c.n === 'number' ? '32px' : '13px'};font-weight:bold;line-height:1">${typeof c.n === 'number' ? `#${esc(c.n)}` : 'Given at check-in'}</div><div style="font-size:12px">${esc(league(c.league))}${c.fee ? ` · ${GP_ADULT_FEE}` : ''}</div></div></td>`).join('');
+  const chips = cars.map((c) => `<td style="padding:4px"><div style="background:${INK};color:#fff;border-radius:12px;padding:10px 14px;text-align:center;font-family:Arial,Helvetica,sans-serif"><div style="font-size:12px;letter-spacing:1px">CAR</div><div style="font-size:${typeof c.n === 'number' ? '32px' : '13px'};font-weight:bold;line-height:1">${typeof c.n === 'number' ? `#${esc(c.n)}` : 'Given at check-in'}</div><div style="font-size:12px">${esc(league(c.league))}</div></div></td>`).join('');
   const html = `<!doctype html><html><body style="margin:0;background:#f4f4f4">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4"><tr><td align="center" style="padding:16px">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#fff;border-radius:16px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:${INK}">

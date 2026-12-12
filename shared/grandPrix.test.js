@@ -97,7 +97,7 @@ describe('Grand Prix: the form', () => {
       'Junior · Puggles, Cubbies, Sparks (ages 2–7)',
       'Senior · T&T and Trek (ages 8–13)',
       'Adult League · Journey students (free)',
-      'Adult League · Adults 19 and up ($5)',
+      'Adult League · Adults 19 and up',
     ]);
     expect(choiceOf('adult', true)).toBe('adult-pay');
     expect(choiceOf('adult', false)).toBe('adult');
@@ -105,7 +105,7 @@ describe('Grand Prix: the form', () => {
     expect(choiceFrom('nope', S)).toBeNull();
     const t = sanitizeSeason({ ...S, feeAge: 21, leagues: [{ id: 'junior', min: 3, max: 8 }, { id: 'senior', min: 9, max: 13 }, { id: 'adult', min: 14 }] });
     expect(leagueChoices(t).map((c) => c.label)[0]).toBe('Junior · Puggles, Cubbies, Sparks (ages 3–8)');
-    expect(leagueChoices(t).map((c) => c.label)[3]).toBe('Adult League · Adults 21 and up ($5)');
+    expect(leagueChoices(t).map((c) => c.label)[3]).toBe('Adult League · Adults 21 and up');
   });
 
   it('a good sign-up is cleaned: the league and whether they pay, no age', () => {
@@ -164,7 +164,9 @@ describe('Grand Prix: the calendar file and the email', () => {
     const m = gpMail({ season: S, cars: [{ n: 7, league: 'junior' }, { n: 8, league: 'adult', fee: true }], build: true, link });
     expect(m.subject).toBe("You're signed up for the Awana Grand Prix");
     expect(m.text).toContain('You signed up 2 racers for the Awana Grand Prix 2027.');
-    expect(m.text).toContain('Car #7: Junior league\nCar #8: Adult league, $5');
+    expect(m.text).toContain('Car #7: Junior league\nCar #8: Adult league\n');
+    expect((m.text.match(/\$5/g) || []).length).toBe(1);   // the fee once (owner 2026-12-11)
+    expect((m.html.match(/\$5/g) || []).length).toBe(1);
     expect(m.text).toContain('Build day: Saturday, March 6, 2 PM to 4 PM');
     expect(m.text).toContain('Build day is led by parents. For everyone’s safety, please stay with your children the whole time, keep them from running, and watch them closely around the tools.');
     expect(m.text).toContain('Race day: Saturday, March 20, 2 PM sharp');

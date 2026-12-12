@@ -44,7 +44,7 @@ test('the league dropdown and the FAQ list the same four choices', () => {
   assert.equal(T.choice_junior, 'Junior · Puggles, Cubbies, Sparks (ages 2–7)');
   assert.equal(T.choice_senior, 'Senior · T&T and Trek (ages 8–13)');
   assert.equal(T.choice_adult, 'Adult League · Journey students (free)');
-  assert.equal(T.choice_adult_pay, 'Adult League · Adults 19 and up ($5)');
+  assert.equal(T.choice_adult_pay, 'Adult League · Adults 19 and up');
   assert.deepEqual(FAQ.find((f) => f.id === 'leagues').list, ['{choice_junior}', '{choice_senior}', '{choice_adult}', '{choice_adult_pay}']);
   assert.ok(!/data-k="age"/.test(read('grandprix/index.html')), 'no age field');
 });
@@ -176,4 +176,11 @@ test('the build: the files, the headers', { skip: !existsSync(path.join(DIST, 'g
   assert.match(rule, /Content-Security-Policy: default-src 'none'; script-src 'self';/);
   assert.match(rule, /Referrer-Policy: no-referrer/);
   assert.match(readFileSync(path.join(DIST, '_redirects'), 'utf8'), /^\/grand-prix \/grandprix\/ 301$/m);
+});
+
+test('the $5 is said once on the form, above the button (owner 2026-12-11: "It should say it once")', async () => {
+  const { feeTotalWords } = await import('../grandprix/logic.js');
+  assert.equal(feeTotalWords(0, gp.GP_SEASON_DEFAULT, gp), '');
+  assert.equal(feeTotalWords(1, gp.GP_SEASON_DEFAULT, gp), 'Adults 19 and up are $5 each, paid at the check-in desk any Wednesday night before the race.');
+  assert.equal(feeTotalWords(2, gp.GP_SEASON_DEFAULT, gp), '2 adults: $10, paid at the check-in desk any Wednesday night before the race.');
 });

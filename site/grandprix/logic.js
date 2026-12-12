@@ -85,6 +85,18 @@ export function mailWords(mailed) {
   return 'The email didn’t go out, so save your private link below.';
 }
 
+/**
+ * The form's one note about the fee: "Adults 19 and up are $5 each, paid at the check-in desk any
+ * Wednesday night before the race." or, for two or more, "2 adults: $10, paid at ...". '' for none.
+ * @param {number} n racers who pay @param {any} season @param {any} gp shared/grandPrix.js
+ */
+export function feeTotalWords(n, season, gp) {
+  if (!n) return '';
+  const paid = 'paid at the check-in desk any Wednesday night before the race.';
+  const each = Number(String(gp.GP_ADULT_FEE).replace(/[^0-9.]/g, '')) || 0;
+  return n === 1 ? `Adults ${season.feeAge} and up are ${gp.GP_ADULT_FEE} each, ${paid}` : `${n} adults: $${each * n}, ${paid}`;
+}
+
 /** "Car #4", "Cars #4 and #5", "Cars #4, #5 and #6". @param {number[]} ns */
 export function carsWords(ns) {
   const tags = ns.map((n) => `#${n}`);

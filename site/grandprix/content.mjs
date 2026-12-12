@@ -88,7 +88,7 @@ export const FAQ = [
   },
   {
     id: 'adult-league', q: 'How does the Adult League work?',
-    a: ['Adults race after the kids. Journey students race in the Adult League for free; adults {feeAge} and up pay {fee}. The Adult League’s rules:'],
+    a: ['Adults race after the kids. Journey students and grown-ups race together in the Adult League. Its rules:'],
     list: [
       'No fire and no liquid.',
       'The car must fit the track and can’t affect other cars.',
