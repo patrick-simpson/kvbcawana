@@ -2605,8 +2605,12 @@ downstairs Epson: a full-colour COVER in the race sheet's look ("PLEASE PUT THIS
 OFFICE", "Grand Prix race sheets for the leaders. Thank you!", the print date and time, the sheet count; NO names), then a
 leaders' race sheet per racer (QR to the plain sign-up page). Each racer's sheet is saved to the leaders' Drive folder as
 "<car # 3 digits> <Last>, <First>.pdf" (`sheetFileName`), and one row per racer goes in their spreadsheet (tab "Racers": Car # |
-First name | Last name | League | Pays $5 | Build day | Signed up | Status | Parent email, hidden J = sign-up id). Ids in
-`scripts/grandprix/config.json`.
+First name | Last name | League | Pays $5 | Build day | Signed up | Status | Parent email, hidden J = sign-up id). Google AS THE OWNER
+(`scripts/grandprix/google.mjs`): an OAuth client (Desktop app) of the owner's own Cloud project and a refresh token
+(`scripts/grandprix/google-auth.mjs`, run once on the laptop), scope `drive.file` only, so the job sees ONLY the files it made:
+it makes the season's folder and spreadsheet on its first run in the owner's Awana folder (`scripts/grandprix/config.json`;
+My Drive if it may not add there) and finds them again by a private app property. Not a service account: one has no storage
+of its own and cannot put files in a personal Gmail Drive.
 
 - The browser (`gpPrintJob`) makes the cover and the typed racers' sheets, seals `{v, kind, racers: [{i, first, last}], email,
   pdf}` with a fresh AES-256-GCM key (base64 of IV + ciphertext) and uploads it in 96 KiB pieces; `send` carries the key, used in
@@ -2627,7 +2631,7 @@ First name | Last name | League | Pays $5 | Build day | Signed up | Status | Par
   the leaders print from the card); 2-8 pages (`GP_STACK_PAGES_MAX`, the job checks the real count); `GP_PRINTS_PER_NET_DAY` 6,
   `GP_PRINTS_PER_DAY` 40, `GP_LEADER_PRINTS_PER_DAY` 10 (41 pages), `GP_UPDATES_PER_SIGNUP_DAY` 6; copies 1; uploads deleted after
   `GP_JOB_TTL_MS` 1 h; at most `GP_JOBS_OPEN_MAX` 20 at once. Without `PRINT_DISPATCH_TOKEN`: 503 `not-configured`, the browser
-  says nothing, the sign-up is untouched. Without `GOOGLE_SERVICE_ACCOUNT_JSON` the job skips Drive and the sheet (one line);
+  says nothing, the sign-up is untouched. Without the owner's Google secrets (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`) the job skips Drive and the sheet (one line);
   without the Gmail secrets it skips the print.
 - Storage: `gpjobs:state` `{printed, status: {signup: {print, drive, sheet, mail, at}}, updates, day, prints, leader,
   leaderLast}`, `gpjob:j:<id>`, `gpjob:p:<id>:<n>`: no name, no address, no key in plain. Logs: statuses and counts only.

@@ -200,41 +200,56 @@ print or PowerPoint job: until the Worker has it, that job is refused 401.
 ## Grand Prix race sheets: the printer, Drive and the spreadsheet (`src/gpjobs.js`, `src/routes.md` 10.33)
 
 After each new Grand Prix sign-up, one stack prints downstairs (a cover, then a race
-sheet per racer), each racer's sheet is saved in the "Grand Prix 2027 race sheets"
-Drive folder, and each racer gets a row in the "Grand Prix 2027 car numbers"
-spreadsheet (tab "Racers"). The folder and sheet ids are in
-`scripts/grandprix/config.json`. Owner setup, once:
+sheet per racer), each racer's sheet is saved in a "Grand Prix 2027 race sheets"
+Drive folder, and each racer gets a row in a "Grand Prix 2027 car numbers"
+spreadsheet (tab "Racers"). The job saves them AS YOU (your Google account), with one
+narrow permission: it can only see and change the files it made itself, never the
+rest of your Drive. It makes the folder and the spreadsheet on its first run, in your
+"Awana" folder (`scripts/grandprix/config.json`). Owner setup, once (about 15 minutes):
 
 1. **Check the print token.** It is the same `PRINT_DISPATCH_TOKEN` as the print
    buttons above. If the Print tool prints, it is set. Without it, sign-ups still work;
    nothing prints and the leaders' card says "Print: not set up".
-2. **Make a Google service account** (a robot Google account that only edits what you
-   share with it; free):
-   - Go to console.cloud.google.com, sign in, and make a project (any name, e.g.
-     "KVBC Grand Prix").
-   - APIs & Services → Library: turn on **Google Drive API** and **Google Sheets API**.
-   - IAM & Admin → Service accounts → Create service account. Name it "Grand Prix
-     sheets". Skip the optional roles. Done.
-   - Open it → Keys → Add key → Create new key → **JSON**. A file downloads. Keep it
-     private; delete it from your computer after step 3.
-3. **Add the secret.** In this repo: Settings → Secrets and variables → Actions → New
-   repository secret, name `GOOGLE_SERVICE_ACCOUNT_JSON`, paste the WHOLE file's text,
-   save. (It is used by the GitHub job only; the Worker never sees it.)
-4. **Share the folder and the spreadsheet** with the service account's email (it looks
-   like `grand-prix-sheets@your-project.iam.gserviceaccount.com`, shown on its page),
-   each as **Editor**. Untick "Notify people".
-5. **Watch the first run's Drive line.** Google may refuse to let a service account own
-   new files in a personal "My Drive" folder ("storageQuotaExceeded" in the job log;
-   the card shows "Drive failed"). The spreadsheet rows still work either way. If it
-   happens, the PDFs need a folder on a shared drive (Google Workspace) shared with the
-   service account as Content manager, and its id in `driveFolderId` in
-   `scripts/grandprix/config.json`. Ask before paying for anything: everything here
-   stays on free plans.
+2. **Make a Google Cloud project** (free): go to console.cloud.google.com, signed in
+   with the Google account that owns the Awana folder, and make a project named
+   "KVBC Grand Prix".
+3. **Turn on two APIs:** APIs & Services → Library: **Google Drive API** → Enable,
+   then **Google Sheets API** → Enable.
+4. **Set up the sign-in screen** (APIs & Services → OAuth consent screen, also called
+   Google Auth Platform):
+   - App name "KVBC Grand Prix sheets", your email as the support and contact email.
+   - Audience: **External**.
+   - Data access → Add or remove scopes → tick `.../auth/drive.file` ("See, edit,
+     create, and delete only the specific Google Drive files you use with this app").
+     Save. Nothing else.
+   - Audience → **Publish app** (status "In production"). Do not skip this: while it
+     says "Testing", Google stops the token after 7 days. This permission needs no
+     review by Google.
+5. **Make the client:** Clients (or Credentials → Create credentials → OAuth client
+   ID) → Application type **Desktop app**, name "Grand Prix job" → Create →
+   **Download JSON**.
+6. **Get the token on the laptop:** open a terminal in this repo's folder and run
+   `node scripts/grandprix/google-auth.mjs "C:\Users\User\Downloads\client_secret_XXXX.json"`
+   (the file you just downloaded). Your browser opens Google's page. Sign in with the
+   same account. Google may say it "hasn't verified this app": it is your own app, so
+   choose Advanced → Go to KVBC Grand Prix sheets. Allow it. The terminal then prints
+   three lines. Nothing is saved on the computer.
+7. **Add the three secrets.** In this repo: Settings → Secrets and variables → Actions
+   → New repository secret, three times: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+   `GOOGLE_REFRESH_TOKEN`, each with the value printed beside its name. Then delete
+   the downloaded JSON file and close the terminal.
+8. **After the first sign-up**, look in the Awana folder for "Grand Prix 2027 race
+   sheets" and "Grand Prix 2027 car numbers". If Google would not let the app add to the
+   Awana folder they are in My Drive instead: drag them into Awana; they keep working
+   there. A folder or sheet with the same name made by hand earlier is not used.
 
-Without `GOOGLE_SERVICE_ACCOUNT_JSON` the job prints and skips Drive and the
-spreadsheet with one line in its log. The print uses the handbook's Gmail secrets.
-Racers picked from the family on file have their sheets emailed by the Worker (the club
-email's Microsoft app) to the family's address on file only.
+If the token stops working (you removed the app at myaccount.google.com → Security →
+Third-party access, or it went unused for 6 months), the job's log says so and the card
+shows "Drive failed": run step 6 again and replace `GOOGLE_REFRESH_TOKEN`. Without the
+three secrets the job prints and skips Drive and the spreadsheet with one line in its
+log. The print uses the handbook's Gmail secrets. Racers picked from the family on file
+have their sheets emailed by the Worker (the club email's Microsoft app) to the
+family's address on file only.
 
 ## Club email (`src/clubmail.js`, `src/routes.md` 10.19)
 
