@@ -15,7 +15,7 @@ export const CHANGE_KINDS = [
   { id: 'switch', label: 'Switches', whats: ['switch'] },
   { id: 'notice', label: 'Notices', whats: ['notice'] },
   { id: 'content', label: 'Slides and templates', whats: ['slides', 'template', 'journey'] },
-  { id: 'account', label: 'Account and printing computers', whats: ['passphrase', 'station'] },
+  { id: 'account', label: 'Account and printing computers', whats: ['passphrase', 'station', 'family-email'] },
 ];
 
 const WHAT_WORDS = /** @type {Record<string, string>} */ ({
@@ -32,6 +32,7 @@ const WHAT_WORDS = /** @type {Record<string, string>} */ ({
   passphrase: 'the passphrase',
   station: 'a printing computer',
   tv: 'a TV (sent from a phone)',
+  'family-email': 'a new family email (Grand Prix)',
 });
 
 const SWITCH_WORDS = /** @type {Record<string, string>} */ ({
