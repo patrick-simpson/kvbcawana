@@ -66,8 +66,12 @@ async function fetchSynced(base) {
   }
 }
 
+// TwoTimTwo asked that all access end (owner 2026-12-12): a screen never
+// reads a twotimtwo.com page itself.
+const isTwoTimTwo = (url) => { try { return /(^|\.)twotimtwo\.com$/i.test(new URL(url).hostname); } catch { return false; } };
+
 async function fetchDirect(calendarUrl) {
-  if (!calendarUrl) return null;
+  if (!calendarUrl || isTwoTimTwo(calendarUrl)) return null;
   try {
     const res = await timedFetch(calendarUrl);
     if (!res.ok) return null;

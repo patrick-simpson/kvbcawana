@@ -114,7 +114,8 @@ async function fetchCalendarEvents(signal) {
   } catch (err) {
     if (signal.aborted) throw err;
   }
-  // …secondary: scrape the calendar HTML directly.
+  // …secondary: scrape the calendar HTML directly (none configured: TwoTimTwo is off).
+  if (!CHURCH.calendar.scrapeUrl) return [];
   try {
     const res = await fetch(CHURCH.calendar.scrapeUrl, { signal });
     return parseCalendarHTML(await res.text());

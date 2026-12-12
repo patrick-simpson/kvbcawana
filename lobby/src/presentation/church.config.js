@@ -27,8 +27,11 @@ export const CHURCH = {
      * ({version, generatedAt, events: [{date, kind, title, isCancelled, isSpecial}]}).
      */
     feedUrl: `${import.meta.env.BASE_URL}calendar-feed.json`,
-    /** Secondary: scrape the church calendar HTML directly (CORS-permitting). */
-    scrapeUrl: 'https://kvbchurch.twotimtwo.com/site/index',
+    /**
+     * Secondary: scrape a calendar page directly. Empty since 2026-12-12:
+     * TwoTimTwo asked that all access end, so the projector never reads it.
+     */
+    scrapeUrl: '',
   },
 
   watchdog: {
