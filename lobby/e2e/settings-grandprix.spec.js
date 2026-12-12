@@ -1,4 +1,6 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { createHistoryKey, keyRing, unwrapPrivateKey } from '../../shared/cloud-crypto.js';
@@ -40,6 +42,9 @@ test('the Grand Prix card: counts, adults interested, the list opened with the p
   };
   await page.addInitScript((s) => localStorage.setItem('awanaSyncSession.v1', s), SESSION);
   await page.route(/open-meteo|twotimtwo|kvbchurch\.org/, (route) => route.abort());
+  // The race sheet files, as the site serves them at /grandprix/sheet/.
+  const SHEET = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../site/grandprix/sheet');
+  await page.route('**/grandprix/sheet/*', (route) => route.fulfill({ body: readFileSync(path.join(SHEET, path.basename(new URL(route.request().url()).pathname))), contentType: route.request().url().endsWith('.js') ? 'text/javascript' : 'font/ttf' }));
   await page.route('**/shared/sync.json', (route) => route.fulfill({ json: { url: SYNC } }));
   await page.routeWebSocket(/sync\.test/, () => {});
   await page.route(`${SYNC}/**`, async (route) => {
@@ -62,6 +67,12 @@ test('the Grand Prix card: counts, adults interested, the list opened with the p
   await card.getByRole('button', { name: 'Open the names' }).click();
   await expect(card.getByRole('cell', { name: 'Sample Racer' })).toBeVisible({ timeout: 20000 });
   await expect(card.getByRole('cell', { name: 'Test Pilot' })).toBeVisible();
+  // Race sheets for every racer, made in this browser.
+  const dl = page.waitForEvent('download');
+  await card.getByRole('button', { name: 'Race sheets (PDF)' }).click();
+  const pdf = readFileSync(await (await dl).path());
+  const PDFLib = createRequire(import.meta.url)(path.join(SHEET, 'pdf-lib.min.js'));
+  expect((await PDFLib.PDFDocument.load(pdf)).getPageCount()).toBe(6);
   if (process.env.GP_SHOTS) {
     mkdirSync(process.env.GP_SHOTS, { recursive: true });
     await card.evaluate((el) => el.scrollIntoView({ block: 'start' }));

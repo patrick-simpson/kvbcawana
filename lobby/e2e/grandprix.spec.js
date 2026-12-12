@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
@@ -518,6 +519,55 @@ for (const [phone, device] of Object.entries(PHONES)) {
       // Only racer 1 has the switch.
       await page.click('#add');
       await expect(page.locator('.racer').nth(1).locator('.adult-toggle')).toBeHidden();
+    });
+  });
+}
+
+// The race sheets (owner 2026-12-11): made on the phone, one page per racer, downloaded; nothing
+// but the sheet's own files is asked for while making them.
+const PDFLib = createRequire(import.meta.url)(path.join(ROOT, 'site', 'grandprix', 'sheet', 'pdf-lib.min.js'));
+for (const [phone, device] of Object.entries(PHONES)) {
+  test.describe(`Grand Prix race sheets on ${phone}`, () => {
+    test.use({ ...device, timezoneId: 'America/New_York', acceptDownloads: true });
+
+    test('one PDF per racer and one for all, made on the phone; the private link view has them too', async ({ page }) => {
+      const w = await world();
+      await serve(page, w);
+      await page.goto(`${ORIGIN}/grandprix/`);
+      await page.fill('#r0-first', 'Zebulon');
+      await page.fill('#r0-last', 'Racewell');
+      await page.selectOption('#r0-league', 'junior');
+      await page.click('#add');
+      await page.fill('#r1-first', 'Maximiliana');
+      await page.fill('#r1-last', 'Featherstonehaugh-Smythe');
+      await page.selectOption('#r1-league', 'adult-pay');
+      await page.fill('#p-name', 'Pat Racewell');
+      await page.fill('#p-phone', '207 555 0142');
+      await page.fill('#p-email', 'pat.racewell@example.org');
+      await page.click('#submit');
+      await expect(page.locator('#done-sheets .btn')).toHaveText(['Race sheet for Zebulon (PDF)', 'Race sheet for Maximiliana (PDF)', 'All race sheets (PDF)']);
+      const asked = [];
+      page.on('request', (r) => asked.push(`${r.method()} ${new URL(r.url()).pathname}`));
+      const one = page.waitForEvent('download');
+      await page.locator('#done-sheets .btn', { hasText: 'Zebulon' }).click();
+      const d1 = await one;
+      expect(d1.suggestedFilename()).toBe('001 Racewell, Zebulon.pdf');
+      const b1 = readFileSync(await d1.path());
+      expect(b1.subarray(0, 5).toString()).toBe('%PDF-');
+      expect((await PDFLib.PDFDocument.load(b1)).getPageCount()).toBe(1);
+      const all = page.waitForEvent('download');
+      await page.locator('#done-sheets .btn', { hasText: 'All race sheets' }).click();
+      const d2 = await all;
+      expect((await PDFLib.PDFDocument.load(readFileSync(await d2.path()))).getPageCount()).toBe(2);
+      // Only the sheet's own files were fetched: no call to the server, nothing sent.
+      expect(asked.every((a) => a.startsWith('GET /grandprix/sheet/'))).toBe(true);
+      if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); writeFileSync(path.join(SHOTS, `race-sheets-${phone === 'Pixel 7' ? 'pixel7' : 'iphone14'}.pdf`), readFileSync(await d2.path())); }
+      await page.locator('#done-sheets').scrollIntoViewIfNeeded();
+      await shot(page, `sheets-finish-${phone === 'Pixel 7' ? 'pixel7' : 'iphone14'}.png`);
+      // The private link's view has the same buttons.
+      await page.goto(await page.locator('#link').inputValue());
+      await expect(page.locator('#edit-sheets .btn')).toHaveText(['Race sheet for Zebulon (PDF)', 'Race sheet for Maximiliana (PDF)', 'All race sheets (PDF)']);
+      expect(await page.evaluate(() => window.__csp)).toEqual([]);
     });
   });
 }

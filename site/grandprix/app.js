@@ -8,6 +8,7 @@
 import * as gp from './shared/grandPrix.js';
 import { editLink, newSignupSecrets, openAsParent, parseEditHash, sealForLeaders, sealForParent } from './shared/grandPrixCrypto.js';
 import { nameLooksComplete } from './shared/gpHousehold.js';
+import { raceSheetsPdf, sheetFileName } from './shared/raceSheet.js';
 import {
   LINK_STORE, andWords, carsWords, changeRacers, closedWords, fieldId, mailWords, problemWords, seasonTokens,
   siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer, emailNeeded,
@@ -441,6 +442,7 @@ function finish(answer, secrets, record, changed, onFile = null) {
   // Always kept on this phone (owner 2026-12-11), so the parent finds the sign-up again here.
   try { localStorage.setItem(LINK_STORE, link); } catch { /* private mode: nothing kept */ }
   showKept();
+  drawSheets($('done-sheets'), record, cars, link);
   $('signup').hidden = true;
   $('done').hidden = false;
   $('dates').hidden = false;
@@ -460,6 +462,74 @@ function showKept() {
   const kept = storedLink() === $('link').value;
   $('kept').textContent = kept ? 'Saved on this phone so you can find your sign-up again.' : 'Not saved on this phone.';
   $('forget').hidden = !kept;
+}
+
+// ── race sheets (made on this phone: a child's name never leaves it for this) ─────
+
+/** The sheet files, loaded once and only when a sheet is asked for (this site's own copies). */
+let sheetKit = null;
+function loadSheetKit() {
+  if (sheetKit) return sheetKit;
+  const script = (src) => new Promise((ok, no) => {
+    const s = Object.assign(document.createElement('script'), { src, async: true });
+    s.onload = ok;
+    s.onerror = () => no(new Error(src));
+    document.head.append(s);
+  });
+  const font = (f) => fetch(`sheet/${f}`, { credentials: 'omit' }).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(f)))).then((b) => new Uint8Array(b));
+  sheetKit = Promise.all([
+    script('sheet/pdf-lib.min.js'), script('sheet/fontkit.umd.min.js'), script('sheet/qrcode.js'),
+    font('Figtree-Regular.ttf'), font('Figtree-Bold.ttf'), font('Figtree-Black.ttf'), font('CaveatBrush.ttf'),
+  ]).then(([, , , regular, bold, black, brush]) => ({ PDFLib: window.PDFLib, fontkit: window.fontkit, qrcode: window.qrcode, fonts: { regular, bold, black, brush } }))
+    .catch((err) => { sheetKit = null; throw err; });
+  return sheetKit;
+}
+
+/** Hand a PDF to the phone: a download (iPhone Safari opens it to share or print). */
+function savePdf(bytes, name) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+/**
+ * The race sheet buttons: one per racer typed on this phone, and one for all of them. A brother,
+ * sister or parent picked from the family on file is only a mask here, so their sheet is the
+ * leaders' to print. @param {HTMLElement} box @param {any} record @param {any[]} cars @param {string} link
+ */
+function drawSheets(box, record, cars, link) {
+  const row = box.querySelector('.sheets-row');
+  const typed = record.racers.map((r, i) => ({ r, car: cars[i] })).filter((x) => !x.r.sib && x.car);
+  const racers = typed.map(({ r, car }) => ({ first: r.first, last: r.last, league: r.league, pays: Boolean(r.pays), car: typeof car.n === 'number' ? car.n : null }));
+  const make = async (list, name, btn) => {
+    const was = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Making the PDF…';
+    try {
+      const kit = await loadSheetKit();
+      const bytes = await raceSheetsPdf({ ...kit, season, racers: list, link });
+      savePdf(bytes, name);
+      btn.textContent = was;
+    } catch {
+      btn.textContent = 'That didn’t work. Try again.';
+    } finally { btn.disabled = false; }
+  };
+  const buttons = racers.map((r) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn--ink', textContent: `Race sheet for ${r.first} (PDF)` });
+    b.addEventListener('click', () => make([r], sheetFileName(r), b));
+    return b;
+  });
+  if (racers.length > 1) {
+    const all = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn--cal', textContent: 'All race sheets (PDF)' });
+    all.addEventListener('click', () => make(racers, `Grand Prix ${season.season} race sheets.pdf`, all));
+    buttons.push(all);
+  }
+  const masked = record.racers.filter((r) => r.sib).map((r) => Object.assign(document.createElement('p'), { className: 'note', textContent: `${r.mask}: the leaders print this race sheet.` }));
+  row.replaceChildren(...buttons, ...masked);
+  box.hidden = !buttons.length && !masked.length;
 }
 
 // ── changing a sign-up ──────────────────────────────────────────────────────
@@ -494,6 +564,7 @@ async function openEdit(secrets) {
   $('p-email').value = record.parent.email;
   $('build').checked = Boolean(record.build);
   $('link').value = editLink(secrets, `${location.origin}${location.pathname}`);
+  drawSheets($('edit-sheets'), record, res.body.cars, $('link').value);
   $('forget-edit').hidden = !storedLink();
   if (!res.body.open) $('add').hidden = true;
   $('form').hidden = false;

@@ -8,7 +8,7 @@ import { csvCell, dayWords, timeWords } from '../../../shared/grandPrix.js';
 
 /**
  * @typedef {{ car: number | null, first: string, last: string, age: number | '', league: string, parent: string, phone: string,
- *   email: string, build: boolean, fee: boolean, signup: string, at: string }} GpRow
+ *   email: string, build: boolean, fee: boolean, signup: string, at: string, leagueId: string }} GpRow
  */
 
 /**
@@ -32,6 +32,7 @@ export function racerRows(admin, opened) {
         // The parent picks the league now; only a brother, sister or parent on file has an age (from the roster).
         age: r && Number.isInteger(r.age) ? r.age : '',
         league: leagueName(c.league),
+        leagueId: c.league,
         parent: rec ? String(rec.parent?.name || '') : '',
         phone: rec ? String(rec.parent?.phone || '') : '',
         email: rec ? String(rec.parent?.email || '') : '',

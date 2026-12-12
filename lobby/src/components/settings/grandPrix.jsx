@@ -5,6 +5,7 @@ import { loadSyncSession } from '../../lib/syncService.js';
 import { lookupWords, racerRows, rowsCsv, seasonForm, seasonFromForm, stateWords } from '../../lib/grandPrixAdmin.js';
 import { openAsLeaders } from '../../../../shared/grandPrixCrypto.js';
 import { openSibling } from '../../../../shared/gpHousehold.js';
+import { raceSheetsPdf } from '../../../../shared/raceSheet.js';
 import { PanelCard } from './fields.jsx';
 import '../../styles/history.css';
 
@@ -19,6 +20,31 @@ const TAB = '#EF494A';
 /** @param {{ children?: any, warn?: boolean }} p */
 function Hint({ children, warn = false }) {
   return <p className={`hint${warn ? ' hint--warn' : ''}`} role="status">{children}</p>;
+}
+
+/**
+ * The race sheet files, from the sign-up page's own folder on this site (/grandprix/sheet/), loaded
+ * only when a leader asks for sheets.
+ */
+let sheetKit = null;
+function loadSheetKit() {
+  if (sheetKit) return sheetKit;
+  const base = '/grandprix/sheet/';
+  const script = (/** @type {string} */ f) => new Promise((ok, no) => {
+    const s = Object.assign(document.createElement('script'), { src: base + f, async: true });
+    s.onload = ok;
+    s.onerror = () => no(new Error(f));
+    document.head.append(s);
+  });
+  const font = (/** @type {string} */ f) => fetch(base + f, { credentials: 'omit' }).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(f)))).then((b) => new Uint8Array(b));
+  sheetKit = Promise.all([script('pdf-lib.min.js'), script('fontkit.umd.min.js'), script('qrcode.js'),
+    font('Figtree-Regular.ttf'), font('Figtree-Bold.ttf'), font('Figtree-Black.ttf'), font('CaveatBrush.ttf')])
+    .then(([, , , regular, bold, black, brush]) => {
+      const w = /** @type {any} */ (window);
+      return { PDFLib: w.PDFLib, fontkit: w.fontkit, qrcode: w.qrcode, fonts: { regular, bold, black, brush } };
+    })
+    .catch((err) => { sheetKit = null; throw err; });
+  return sheetKit;
 }
 
 /** A client-side download: nothing leaves the browser. @param {string} text @param {string} name */
@@ -101,6 +127,26 @@ function Names({ admin, url }) {
   const [note, setNote] = useState('');
   const [rows, setRows] = useState(/** @type {any[] | null} */ (null));
   const [unread, setUnread] = useState(0);
+  const [sheetBusy, setSheetBusy] = useState(false);
+  // Every racer's sheet, made in this browser. Leaders do not hold families' private links, so the QR goes to the sign-up page.
+  const sheets = async () => {
+    if (!rows) return;
+    setSheetBusy(true);
+    try {
+      const kit = await loadSheetKit();
+      const racers = rows.filter((r) => r.first !== '(sealed)').map((r) => ({ first: r.first, last: r.last, league: r.leagueId, pays: r.fee, car: r.car }));
+      const bytes = await raceSheetsPdf({ ...kit, season: admin.season, racers, link: 'https://awana.kvbchurch.org/grandprix/', leader: true });
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      const a = Object.assign(document.createElement('a'), { href: url, download: `Grand Prix ${admin.season.season} race sheets.pdf` });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setNote('');
+    } catch {
+      setNote('The race sheets could not be made. Try again.');
+    } finally { setSheetBusy(false); }
+  };
 
   useEffect(() => {
     if (!historyUnlocked()) return undefined;
@@ -144,6 +190,7 @@ function Names({ admin, url }) {
       <div className="hist-actions">
         <button type="button" className="ghost section-jump" disabled={!rows.length}
           onClick={() => downloadText(rowsCsv(rows), `grand-prix-${admin.season.season}.csv`)}>Download CSV</button>
+        <button type="button" className="ghost section-jump" disabled={!rows.length || sheetBusy} onClick={sheets}>{sheetBusy ? 'Making the PDF…' : 'Race sheets (PDF)'}</button>
         <button type="button" className="ghost section-jump" onClick={() => { lockHistory(); setRows(null); }}>Lock the names</button>
       </div>
       {unread ? <Hint warn>{unread} sign-up{unread === 1 ? '' : 's'} could not be opened.</Hint> : null}

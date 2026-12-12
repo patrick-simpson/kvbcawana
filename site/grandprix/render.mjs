@@ -2,37 +2,9 @@
 // filled with the season's defaults, its rules, the torn band's edge, and the whole FAQ page.
 // Static HTML out: the pages need no script to read (the sign-up form itself does).
 import { FAQ, RULES, publishedFaq, wordsHtml } from './content.mjs';
+import { starburst, tearPath } from '../../shared/raceSheet.js';
 
-/**
- * The torn paper edge of the black band (a diagonal from the left side to the top, ragged),
- * as an SVG path in a 0 0 400 300 box. Seeded, so every build draws the same edge.
- */
-export function tearPath(seed = 7) {
-  let s = seed;
-  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-  const pts = [];
-  // From (0, 230) up to (400, 40): a line with small ragged bites.
-  const n = 46;
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    const x = t * 400;
-    const y = 230 - t * 190;
-    const jag = (rnd() - 0.5) * 16 + (i % 2 ? 5 : -5);
-    pts.push(`${x.toFixed(1)},${(y + jag).toFixed(1)}`);
-  }
-  return `M0,0 L400,0 L400,40 L${pts.reverse().join(' L')} L0,230 Z`;
-}
-
-/** A starburst's points (an SVG polygon in a 0 0 200 200 box). @param {number} spikes */
-export function starburst(spikes = 16) {
-  const out = [];
-  for (let i = 0; i < spikes * 2; i++) {
-    const r = i % 2 ? 80 : 98;
-    const a = (Math.PI * i) / spikes - Math.PI / 2;
-    out.push(`${(100 + r * Math.cos(a)).toFixed(1)},${(100 + r * Math.sin(a)).toFixed(1)}`);
-  }
-  return out.join(' ');
-}
+export { starburst, tearPath };
 
 /** The rules disclosure's body. @param {Record<string, string>} tokens */
 export function rulesHtml(tokens) {
