@@ -1,0 +1,75 @@
+// The privacy policy (owner 2026-12-11): one static page at /privacy/ on both sites, also the
+// privacy link of the church's Google OAuth app "KVBC Grand Prix". Pinned: it is built and
+// served on both sites with a no-script policy, it carries Google's Limited Use sentence, its
+// words have no " · " separators, and the quiet footer links reach it.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { inlineStyleHashes, staticPagePolicy } from '../lib/securityHeaders.js';
+import { faqPage } from '../grandprix/render.mjs';
+import { seasonTokens } from '../grandprix/logic.js';
+import * as grandPrix from '../../shared/grandPrix.js';
+
+const ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
+const read = (...p) => readFileSync(path.join(ROOT, ...p), 'utf8');
+const page = read('site', 'privacy', 'index.html');
+const words = page.replace(/<style[\s\S]*?<\/style>/, '').replace(/<!--[\s\S]*?-->/g, '');
+const DIST = path.join(ROOT, 'site', 'dist');
+const DIST_CAST = path.join(ROOT, 'site', 'dist-cast');
+const built = existsSync(path.join(DIST, '_headers')) && existsSync(path.join(DIST_CAST, '_headers'));
+
+const LIMITED_USE = "KVBC Grand Prix's use and transfer to any other app of information received from Google APIs will adhere to the <a href=\"https://developers.google.com/terms/api-services-user-data-policy\">Google API Services User Data Policy</a>, including the Limited Use requirements.";
+
+test('it carries Google\'s Limited Use sentence and says what the Grand Prix app reaches', () => {
+  assert.ok(page.includes(LIMITED_USE));
+  assert.match(page, /drive\.file/);
+  assert.match(words, /not used to train AI/);
+  assert.match(words, /Effective December 11, 2026/);
+});
+
+test('plain words: no " · " separators, no em dashes, and no script of any kind', () => {
+  assert.ok(!page.includes(' · '), 'no middle-dot separators');
+  assert.ok(!page.includes('—'), 'no em dashes');
+  assert.ok(!/<script\b/i.test(page), 'no script');
+  assert.ok(!/https?:\/\/(?!developers\.google\.com\/terms\/)[^"]*"/.test(page.replace(/<a href="mailto:[^"]+"/g, '')), 'no link or file from another host but Google\'s policy');
+});
+
+test('the facts it states match the code it describes', () => {
+  assert.match(words, /60 days after race day/);
+  assert.equal(grandPrix.GP_PURGE_DAYS, 60);
+  assert.match(words, /awana@kvbchurch\.org/);
+  assert.match(read('worker', 'src', 'clubmail.js'), /MAIL_FROM_DEFAULT = 'awana@kvbchurch\.org'/);
+  assert.match(read('scripts', 'grandprix', 'google.mjs'), /SCOPE = 'https:\/\/www\.googleapis\.com\/auth\/drive\.file'/);
+});
+
+test('its policy allows its one stylesheet and nothing else', () => {
+  const sha = (t) => createHash('sha256').update(t, 'utf8').digest('base64');
+  const hashes = inlineStyleHashes(page, sha);
+  assert.equal(hashes.length, 1);
+  const csp = staticPagePolicy({ styleHashes: hashes });
+  assert.match(csp, /script-src 'none'/);
+  assert.match(csp, /default-src 'none'/);
+  assert.ok(!csp.includes('unsafe'));
+});
+
+test('the build puts it on both sites with that policy', { skip: !built && 'site not built' }, () => {
+  for (const dist of [DIST, DIST_CAST]) {
+    assert.equal(readFileSync(path.join(dist, 'privacy', 'index.html'), 'utf8'), page, dist);
+    const headers = readFileSync(path.join(dist, '_headers'), 'utf8');
+    const at = headers.indexOf('\n/privacy/*\n');
+    assert.ok(at >= 0, `${dist}: a /privacy/* rule`);
+    const rule = headers.slice(at + 1).split('\n').slice(1).filter((l, i, all) => all.slice(0, i + 1).every((x) => x.startsWith('  '))).join('\n');
+    assert.match(rule, /Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'sha256-/);
+    assert.ok(!/^\/privacy\S* /m.test(readFileSync(path.join(dist, '_redirects'), 'utf8')), 'no redirect takes it over');
+  }
+});
+
+test('a quiet "Privacy" link in the /links footer and the Grand Prix FAQ footer, none on the sign-up form', () => {
+  assert.match(read('site', 'links', 'index.html'), /<footer>[^<]*<a href="\/privacy\/">Privacy<\/a><\/footer>/);
+  const faq = faqPage(seasonTokens(grandPrix.GP_SEASON_DEFAULT, grandPrix));
+  assert.match(faq, /<footer class="foot">[\s\S]*<a href="\/privacy\/">Privacy<\/a>[\s\S]*<\/footer>/);
+  assert.ok(!read('site', 'grandprix', 'index.html').includes('/privacy/'), 'the sign-up page stays as the owner left it');
+});

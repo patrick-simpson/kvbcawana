@@ -265,6 +265,10 @@ This one repo holds three apps for Kennebec Valley Baptist Church's Awana club:
 - If a check fails, stop and report it. Do not change a test to make it pass.
 
 
+## Privacy policy
+
+- Owner 2026-12-11: ONE policy for the whole project at awana.kvbchurch.org/privacy/ (also cast.kvbchurch.org/privacy/), and the privacy link of the church's Google OAuth app "KVBC Grand Prix" (scope `drive.file`, the Grand Prix race sheets and car-number sheet). `site/privacy/index.html`, one static page with no script, copied by `site/build.mjs` like /copyright; `/privacy/*` gets `staticPagePolicy` (its one inline stylesheet by sha256). Quiet "Privacy" links: the /links footer and the Grand Prix FAQ footer only (never the sign-up form, owner). Every sentence must stay true of the code: a change to a data flow it describes (what is collected, who handles it, how long it is kept) updates the page in the same commit. Plain words, no " · " separators; Google's Limited Use sentence stays word for word. Tests `site/test/privacy.test.mjs`.
+
 ## App: lobby/ — signage, projector, sync Worker
 
 Rules for `lobby/` only. Section names are unchanged where they are unique; where two apps share a name, the app name comes first.

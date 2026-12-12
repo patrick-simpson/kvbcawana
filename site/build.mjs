@@ -34,7 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { downloadRedirects } from './lib/downloads.js';
 import { REPO_FOLDERS, RELEASE_FILES, mustStream, releaseBase, releaseFiles, repoPathFor } from './lib/largeFiles.js';
 import { castRedirects, pageRedirects } from './lib/redirects.js';
-import { HTTPS_HEADERS, SITE_HEADERS, appPagePolicy, publicPagePolicy, inlineScriptHashes, presenterPagePolicy, toolPagePolicy, tvPagePolicy, tvSendPolicy } from './lib/securityHeaders.js';
+import { HTTPS_HEADERS, SITE_HEADERS, appPagePolicy, publicPagePolicy, inlineScriptHashes, inlineStyleHashes, presenterPagePolicy, staticPagePolicy, toolPagePolicy, tvPagePolicy, tvSendPolicy } from './lib/securityHeaders.js';
 import { LETTERHEAD_SVGS, letterHtml, parseLetter } from '../shared/letterhead.js';
 import { buildCheckinPages, CHECKIN_MODULES } from './checkin/checkin-page.mjs';
 import { faqPage, signupPage } from './grandprix/render.mjs';
@@ -154,6 +154,15 @@ copyBible(path.join(classroomOut, 'bible'));
 {
   mkdirSync(path.join(OUT, 'copyright'), { recursive: true });
   cpSync(path.join(ROOT, 'site', 'copyright', 'index.html'), path.join(OUT, 'copyright', 'index.html'));
+}
+
+// /privacy: the privacy policy for every part of this repo (owner 2026-12-11; also the privacy
+// link of the church's Google OAuth app "KVBC Grand Prix"). One static file with no script,
+// on both sites like /copyright (the Cast site gets it in its own block below). Pages answers
+// /privacy with a redirect to /privacy/.
+{
+  mkdirSync(path.join(OUT, 'privacy'), { recursive: true });
+  cpSync(path.join(ROOT, 'site', 'privacy', 'index.html'), path.join(OUT, 'privacy', 'index.html'));
 }
 
 // /links: the unlisted volunteer page (site/links/index.html, one static file with no
@@ -330,6 +339,8 @@ const DESK_SLIDES_FILES = ['library.js', 'editor.js', 'inspector.js', 'dialogs.j
   copyBible(path.join(out, 'bible'));
   mkdirSync(path.join(out, 'copyright'), { recursive: true });
   cpSync(path.join(ROOT, 'site', 'copyright', 'index.html'), path.join(out, 'copyright', 'index.html'));
+  mkdirSync(path.join(out, 'privacy'), { recursive: true });
+  cpSync(path.join(ROOT, 'site', 'privacy', 'index.html'), path.join(out, 'privacy', 'index.html'));
 }
 
 // The showcase twins (owner, 2026-10-16: the home page plays a club night on the REAL
@@ -418,6 +429,8 @@ const tvPolicy = (dir, facebook) => tvPagePolicy({
 const CLASSROOM_CSP = tvPolicy(path.join(OUT, 'classroom'), false);
 const TOOL_CSP = toolPagePolicy({ origin: ORIGIN });
 const GRANDPRIX_CSP = publicPagePolicy({ origin: ORIGIN });
+// The privacy policy: no script at all, its one stylesheet by fingerprint (both sites).
+const PRIVACY_CSP = staticPagePolicy({ styleHashes: inlineStyleHashes(readFileSync(path.join(ROOT, 'site', 'privacy', 'index.html'), 'utf8'), sha256b64) });
 // A page's inline scripts, allowed by their fingerprints (SITE-SEC-05).
 const pageHashes = (dir) => [...new Set(builtPages(dir).flatMap((f) => inlineScriptHashes(readFileSync(f, 'utf8'), sha256b64)))];
 // The print tool draws its preview as an unsandboxed srcdoc frame, which the page's policy
@@ -491,6 +504,9 @@ writeFileSync(path.join(OUT, '_headers'), [
   `  Content-Security-Policy: ${GRANDPRIX_CSP}`,
   '  Referrer-Policy: no-referrer',
   '  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  '/privacy/*',
+  '  Cache-Control: no-cache',
+  `  Content-Security-Policy: ${PRIVACY_CSP}`,
   '/tools/*',
   '  Cache-Control: no-cache',
   '  X-Robots-Tag: noindex, nofollow',
@@ -634,6 +650,9 @@ writeFileSync(path.join(CAST_OUT, '_headers'), [
   '/desk/*',
   '  Cache-Control: no-cache',
   `  Content-Security-Policy: ${CAST_DESK_CSP}`,
+  '/privacy/*',
+  '  Cache-Control: no-cache',
+  `  Content-Security-Policy: ${PRIVACY_CSP}`,
   // The church fonts and the King James books (CAST-PERF-01): their names never carry a
   // content hash, so they are not cached for good. A day, then the browser asks again.
   '/church/fonts/*',
@@ -647,11 +666,11 @@ writeFileSync(path.join(CAST_OUT, '_headers'), [
 // open redirect to another host. CAST_ORIGIN is this site's own origin.
 writeFileSync(path.join(CAST_OUT, '_redirects'), [`/cast ${CAST_ORIGIN}/ 301`, `/cast/* ${CAST_ORIGIN}/:splat 301`, ''].join('\n'));
 writeFileSync(path.join(CAST_OUT, '_routes.json'), `${JSON.stringify({ version: 1, include: ['/api', '/api/*'], exclude: [] }, null, 2)}\n`);
-for (const must of ['index.html', 'app.js', 'controls.js', 'plan.js', 'logic.js', 'preview.js', 'qr.js', 'present.js', 'pptxcheck.js', 'invite.js', 'shared/classroomRemote.js', 'shared/screenShare.js', 'shared/castSlides.js', 'slides/render.js', 'slides/motion.js', 'slides/slides.css', 'slides/demo.html', 'screen/index.html', 'screen/screen.js', 'screen/slide.js', 'desk/index.html', 'desk/desk.js', ...DESK_SLIDES_FILES.map((f) => `desk/slides/${f}`), 'church/church.css', 'church/kvbc-logo.png', 'church/kvbc-logo-white.png', 'church/fonts/Jost-Variable.ttf', 'bible/reference.js', 'bible/lookup.js', 'bible/autocomplete.js', 'bible/kjv/index.json', 'bible/kjv/43-john.json', 'copyright/index.html', '_headers', '_routes.json', '_redirects', 'robots.txt']) {
+for (const must of ['index.html', 'app.js', 'controls.js', 'plan.js', 'logic.js', 'preview.js', 'qr.js', 'present.js', 'pptxcheck.js', 'invite.js', 'shared/classroomRemote.js', 'shared/screenShare.js', 'shared/castSlides.js', 'slides/render.js', 'slides/motion.js', 'slides/slides.css', 'slides/demo.html', 'screen/index.html', 'screen/screen.js', 'screen/slide.js', 'desk/index.html', 'desk/desk.js', ...DESK_SLIDES_FILES.map((f) => `desk/slides/${f}`), 'church/church.css', 'church/kvbc-logo.png', 'church/kvbc-logo-white.png', 'church/fonts/Jost-Variable.ttf', 'bible/reference.js', 'bible/lookup.js', 'bible/autocomplete.js', 'bible/kjv/index.json', 'bible/kjv/43-john.json', 'copyright/index.html', 'privacy/index.html', '_headers', '_routes.json', '_redirects', 'robots.txt']) {
   if (!existsSync(path.join(CAST_OUT, must))) throw new Error(`the Cast site build is missing ${must}`);
 }
 
-for (const must of ['index.html', 'lobby/index.html', 'lobby/countdown.html', 'lobby/settings.html', 'lobby/projector-remote.html', 'lobby/scoreboard.html', 'journey/index.html', 'journey/remote/index.html', 'classroom/index.html', 'classroom/version.json', 'classroom/src/logic.js', 'classroom/src/stage.js', 'classroom/src/shared/classroomRemote.js', 'classroom/src/shared/screenShare.js', 'classroom/remote/index.html', 'classroom/remote/remote.js', 'classroom/bible/lookup.js', 'classroom/bible/kjv/43-john.json', 'journey/remote/remote.js', 'journey/bible/lookup.js', 'journey/bible/kjv/43-john.json', 'journey/src/shared/journeyRemote.js', 'lobby/shared/sync.json', 'checkin/index.html', 'checkin/ym/index.html', 'checkin/desk-transport.js', 'checkin/cloud-crypto.js', 'checkin/clubs.js', 'checkin/brand/fonts.css', 'links/index.html', 'tv/index.html', 'tv/app.js', 'tv/logic.js', 'tv/send/index.html', 'tv/send/app.js', 'tv/send/logic.js', 'tv/shared/sendToTv.js', 'tv/shared/sync-protocol.js', 'tv/shared/cloud-crypto.js', 'tv/church/church.css', 'tv/church/kvbc-logo-white.png', 'tv/church/fonts/Jost-Variable.ttf', 'classroom/src/shared/sendToTvButton.js', 'journey/src/shared/sendToTvButton.js', 'copyright/index.html', 'logo/index.html', 'grandprix/index.html', 'grandprix/app.js', 'grandprix/logic.js', 'grandprix/faq.js', 'grandprix/gp.css', 'grandprix/faq/index.html', 'grandprix/fonts/figtree.woff2', 'grandprix/shared/grandPrix.js', 'grandprix/shared/grandPrixCrypto.js', 'grandprix/shared/cloud-crypto.js', 'grandprix/shared/gpHousehold.js', 'grandprix/shared/nicknames.js', 'grandprix/shared/raceSheet.js', 'grandprix/sheet/pdf-lib.min.js', 'grandprix/sheet/fontkit.umd.min.js', 'grandprix/sheet/qrcode.js', 'grandprix/sheet/Figtree-Black.ttf', 'tools/handbook-form/index.html', 'tools/print/index.html', 'tools/email/index.html', 'tools/email/app.js', 'tools/email/logic.js', 'tools/email/mailhtml.js', 'tools/email/art/awana.png', 'tools/email/art/tnt.png', 'tools/email/shared/sync-protocol.js', 'tools/shares/index.html', 'tools/shares/app.js', 'tools/shares/shared/cloud-crypto.js', 'tools/photos/index.html', 'tools/photos/app.js', 'tools/photos/logic.js', 'tools/photos/shared/sync-protocol.js', 'tools/photos/shared/cloud-crypto.js', 'tools/print/shared/letterhead.js', 'tools/tally/index.html', 'presentation/index.html', 'presentation/app.js', 'presentation/shared/cloud-crypto.js', 'classic.html', 'robots.txt', 'lobby/showcase.html', 'lobby/countdown-showcase.html', 'lobby/settings-showcase.html', 'journey/showcase.html', 'journey/remote/showcase.html', 'checkin/showcase.html']) {
+for (const must of ['index.html', 'lobby/index.html', 'lobby/countdown.html', 'lobby/settings.html', 'lobby/projector-remote.html', 'lobby/scoreboard.html', 'journey/index.html', 'journey/remote/index.html', 'classroom/index.html', 'classroom/version.json', 'classroom/src/logic.js', 'classroom/src/stage.js', 'classroom/src/shared/classroomRemote.js', 'classroom/src/shared/screenShare.js', 'classroom/remote/index.html', 'classroom/remote/remote.js', 'classroom/bible/lookup.js', 'classroom/bible/kjv/43-john.json', 'journey/remote/remote.js', 'journey/bible/lookup.js', 'journey/bible/kjv/43-john.json', 'journey/src/shared/journeyRemote.js', 'lobby/shared/sync.json', 'checkin/index.html', 'checkin/ym/index.html', 'checkin/desk-transport.js', 'checkin/cloud-crypto.js', 'checkin/clubs.js', 'checkin/brand/fonts.css', 'links/index.html', 'tv/index.html', 'tv/app.js', 'tv/logic.js', 'tv/send/index.html', 'tv/send/app.js', 'tv/send/logic.js', 'tv/shared/sendToTv.js', 'tv/shared/sync-protocol.js', 'tv/shared/cloud-crypto.js', 'tv/church/church.css', 'tv/church/kvbc-logo-white.png', 'tv/church/fonts/Jost-Variable.ttf', 'classroom/src/shared/sendToTvButton.js', 'journey/src/shared/sendToTvButton.js', 'copyright/index.html', 'privacy/index.html', 'logo/index.html', 'grandprix/index.html', 'grandprix/app.js', 'grandprix/logic.js', 'grandprix/faq.js', 'grandprix/gp.css', 'grandprix/faq/index.html', 'grandprix/fonts/figtree.woff2', 'grandprix/shared/grandPrix.js', 'grandprix/shared/grandPrixCrypto.js', 'grandprix/shared/cloud-crypto.js', 'grandprix/shared/gpHousehold.js', 'grandprix/shared/nicknames.js', 'grandprix/shared/raceSheet.js', 'grandprix/sheet/pdf-lib.min.js', 'grandprix/sheet/fontkit.umd.min.js', 'grandprix/sheet/qrcode.js', 'grandprix/sheet/Figtree-Black.ttf', 'tools/handbook-form/index.html', 'tools/print/index.html', 'tools/email/index.html', 'tools/email/app.js', 'tools/email/logic.js', 'tools/email/mailhtml.js', 'tools/email/art/awana.png', 'tools/email/art/tnt.png', 'tools/email/shared/sync-protocol.js', 'tools/shares/index.html', 'tools/shares/app.js', 'tools/shares/shared/cloud-crypto.js', 'tools/photos/index.html', 'tools/photos/app.js', 'tools/photos/logic.js', 'tools/photos/shared/sync-protocol.js', 'tools/photos/shared/cloud-crypto.js', 'tools/print/shared/letterhead.js', 'tools/tally/index.html', 'presentation/index.html', 'presentation/app.js', 'presentation/shared/cloud-crypto.js', 'classic.html', 'robots.txt', 'lobby/showcase.html', 'lobby/countdown-showcase.html', 'lobby/settings-showcase.html', 'journey/showcase.html', 'journey/remote/showcase.html', 'checkin/showcase.html']) {
   if (!existsSync(path.join(OUT, must))) throw new Error(`site build is missing ${must}`);
 }
 console.log(`\n✓ site/dist built for ${ORIGIN} (build ${BUILD_ID.slice(0, 7)})`);

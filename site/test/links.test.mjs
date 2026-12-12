@@ -25,6 +25,7 @@ const ALLOWED = [
   // ...and beside each screen, the phone page with that screen picked (the one query string allowed).
   '/tv/send/?screen=classroom', '/tv/send/?screen=journey', '/tv/send/?screen=lobby', '/tv/send/?screen=projector',
   '/download/kvbc-awana', '/help', '/capabilities.html', '/release-notes/printer.md',
+  '/privacy/', // owner 2026-12-11: the privacy policy, a quiet link in the footer
   '/',
 ];
 

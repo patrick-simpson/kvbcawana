@@ -215,3 +215,33 @@ export function publicPagePolicy({ origin }) {
     "frame-ancestors 'self'",
   ].join('; ');
 }
+
+/** The sha256 source of every inline <style> in a page, as CSP wants it. @param {string} html @param {(text: string) => string} sha256b64 */
+export function inlineStyleHashes(html, sha256b64) {
+  const out = [];
+  for (const m of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
+    const h = `'sha256-${sha256b64(m[1])}'`;
+    if (!out.includes(h)) out.push(h);
+  }
+  return out;
+}
+
+/**
+ * A plain page with no script at all (the privacy policy, owner 2026-12-11): nothing runs,
+ * nothing loads from another host, its one inline stylesheet allowed by its fingerprint.
+ * @param {{ styleHashes: string[] }} o
+ */
+export function staticPagePolicy({ styleHashes }) {
+  if (!styleHashes.length) throw new Error('staticPagePolicy: the page has no stylesheet to allow');
+  return [
+    "default-src 'none'",
+    "script-src 'none'",
+    `style-src ${styleHashes.join(' ')}`,
+    "img-src 'self'",
+    "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'self'",
+  ].join('; ');
+}

@@ -67,7 +67,7 @@ export function faqPage(tokens) {
     ${body}
     <p class="faq-cta"><a class="btn btn--ink" href="../#signup">Sign up for the Grand Prix</a></p>
   </main>
-  <footer class="foot"><span class="checker" aria-hidden="true"></span><p>Kennebec Valley Baptist Church Awana</p></footer>
+  <footer class="foot"><span class="checker" aria-hidden="true"></span><p>Kennebec Valley Baptist Church Awana</p><p><a href="/privacy/">Privacy</a></p></footer>
 </body>
 </html>
 `;
