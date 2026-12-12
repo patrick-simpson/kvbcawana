@@ -1,0 +1,209 @@
+// The Awana store (owner 2026-12-12: "design a store share redemption page. The
+// Tuesday before it should pull share counts, then the store leaders can use
+// that page to deduct shares from each clubber. That page can just show each kid
+// at a minimum of 10. Then on Thursday, it can write the share balance changes").
+// awana.kvbchurch.org/tools/store/. The numbers live in the Worker (batch.js,
+// routes.md 10.36); this page only shows them and sends each tap.
+//
+// Sign-in: the church passphrase, kept as the shared sync session
+// (awanaSyncSession.v1) like the other tools. Names are held in memory only;
+// nothing about a child is stored on the device.
+
+import { amountOk, leftWords, matching } from './logic.js';
+
+const SYNC_INDEX = new URL('/lobby/shared/sync.json', location.href).href;
+const SESSION_KEY = 'awanaSyncSession.v1';
+const SESSION_RE = /^v1\.\d+\.\d+\.[A-Za-z0-9_-]{20,}$/;
+const TIMEOUT_MS = 30000;
+
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode: memory only */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* nothing kept */ } },
+};
+
+let base = '';
+let session = '';
+let night = '';
+/** @type {{ id: string, first: string, last: string, club: string, start: number, spent: number, left: number, here: boolean }[]} */
+let kids = [];
+/** The child the sheet is open for. @type {string|null} */
+let open = null;
+let busy = false;
+
+function call(path, body) {
+  return fetch(base + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { ...(session ? { Authorization: `Bearer ${session}` } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    cache: 'no-store',
+    signal: AbortSignal.timeout ? AbortSignal.timeout(TIMEOUT_MS) : undefined,
+  }).then(
+    (res) => res.json().then((b) => ({ ok: res.ok, status: res.status, body: b }), () => ({ ok: res.ok, status: res.status, body: null })),
+    () => ({ ok: false, status: 0, body: null }),
+  );
+}
+
+function showSignIn(note = '') {
+  $('signin').hidden = false;
+  $('app').hidden = true;
+  $('search').hidden = true;
+  $('note').textContent = note;
+}
+
+async function signIn(event) {
+  event.preventDefault();
+  const typed = $('passphrase').value;
+  if (!typed.trim()) { $('note').textContent = 'Type the church passphrase.'; return; }
+  if (!base) { $('note').textContent = 'The service is not reachable right now. Reload in a minute.'; return; }
+  $('signin-btn').disabled = true;
+  $('note').textContent = 'Signing in… (a second or two)';
+  try {
+    const plain = (p, o = {}) => fetch(base + p, { method: o.method || 'GET', headers: o.body === undefined ? {} : { 'Content-Type': 'application/json' }, body: o.body === undefined ? undefined : JSON.stringify(o.body), cache: 'no-store' })
+      .then((r) => r.json().then((b) => ({ ok: r.ok, status: r.status, body: b }), () => ({ ok: r.ok, status: r.status, body: null })), () => ({ ok: false, status: 0, body: null }));
+    const [sp, cc] = await Promise.all([import('./shared/sync-protocol.js'), import('./shared/cloud-crypto.js')]);
+    const { res } = await sp.signInWithPassphrase({ request: plain, derive: cc.deriveAuthKey, passphrase: typed });
+    const b = res.body || {};
+    if (res.status === 401) { $('note').textContent = 'That is not the passphrase.'; return; }
+    if (!res.ok || !SESSION_RE.test(b.session || '')) { $('note').textContent = res.status === 0 ? 'Could not reach the service. Check the internet.' : (b.error || 'Sign-in failed.'); return; }
+    session = b.session;
+    store.set(SESSION_KEY, session);
+    $('passphrase').value = '';
+    await load();
+  } catch {
+    $('note').textContent = 'This browser could not sign in (it may be too old).';
+  } finally {
+    $('signin-btn').disabled = false;
+  }
+}
+
+async function load() {
+  $('status').textContent = 'Reading the list…';
+  const res = await call('/v1/store/kids');
+  if (res.status === 401) { session = ''; store.del(SESSION_KEY); showSignIn(); return; }
+  $('signin').hidden = true;
+  $('app').hidden = false;
+  if (!res.ok || !res.body || !Array.isArray(res.body.kids)) {
+    const reason = res.body && res.body.reason;
+    $('status').textContent = reason === 'no-batch' ? 'The list is not ready yet. It comes with Tuesday\'s update.'
+      : reason === 'not-batch' ? 'The store page is not switched on yet.'
+        : res.status === 0 ? 'Could not reach the service. Check the internet.' : 'The list could not be read. Try Refresh.';
+    return;
+  }
+  night = res.body.night;
+  kids = res.body.kids;
+  $('search').hidden = false;
+  draw();
+}
+
+function draw() {
+  const shown = matching(kids, $('search').value);
+  const here = kids.filter((k) => k.here).length;
+  $('status').textContent = shown.length === kids.length
+    ? `${kids.length} children${here ? `, ${here} here tonight` : ''}. Tap a child to take off shares.`
+    : `${shown.length} of ${kids.length}`;
+  const list = $('list');
+  list.replaceChildren(...shown.slice(0, 200).map((k) => {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'kid';
+    b.dataset.id = k.id;
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = `${k.first} ${k.last}`;
+    const sub = document.createElement('span');
+    sub.className = 'sub';
+    sub.textContent = k.club;
+    if (k.here) {
+      const h = document.createElement('span');
+      h.className = 'here';
+      h.textContent = ' · Here';
+      sub.append(h);
+    }
+    const left = document.createElement('span');
+    left.className = `left${k.left ? '' : ' none'}`;
+    left.textContent = leftWords(k.left);
+    b.append(name, sub, left);
+    b.addEventListener('click', () => openSheet(k.id));
+    li.append(b);
+    return li;
+  }));
+}
+
+function openSheet(id) {
+  open = id;
+  $('sheet-amount').value = '1';
+  $('sheet-note').textContent = '';
+  $('sheet-note').className = '';
+  drawSheet();
+  $('sheet').hidden = false;
+  document.body.classList.add('sheet-open');
+  $('sheet-take').focus();
+}
+
+function drawSheet() {
+  const k = kids.find((x) => x.id === open);
+  if (!k) { $('sheet').hidden = true; return; }
+  $('sheet-name').textContent = `${k.first} ${k.last}`;
+  $('sheet-club').textContent = k.club;
+  $('sheet-left').textContent = leftWords(k.left);
+  const n = amountOk($('sheet-amount').value, k.left);
+  $('sheet-take').textContent = n ? `Take off ${n}` : 'Take off';
+  $('sheet-take').disabled = busy || !n;
+  $('sheet-back').disabled = busy || k.spent < 1;
+  for (const b of document.querySelectorAll('[data-n]')) b.disabled = busy || Number(b.dataset.n) > k.left;
+}
+
+async function spend(amount) {
+  const k = kids.find((x) => x.id === open);
+  if (!k || busy) return;
+  busy = true;
+  drawSheet();
+  const res = await call('/v1/store/spend', { night, id: k.id, amount });
+  busy = false;
+  const note = $('sheet-note');
+  if (res.ok && res.body) {
+    k.spent = res.body.spent;
+    k.left = res.body.left;
+    note.className = 'good';
+    note.textContent = amount > 0 ? `Took off ${amount}. ${leftWords(k.left)}.` : `Gave ${-amount} back. ${leftWords(k.left)}.`;
+    $('sheet-amount').value = String(Math.min(1, k.left) || 1);
+  } else {
+    const b = res.body || {};
+    if (res.status === 401) { session = ''; store.del(SESSION_KEY); $('sheet').hidden = true; showSignIn(); return; }
+    if (b.reason === 'wrong-night') { $('sheet').hidden = true; await load(); return; }
+    if (typeof b.left === 'number') { k.left = b.left; k.spent = b.spent; }
+    note.className = 'bad';
+    note.textContent = res.status === 0 ? 'Not sent: no internet. Try again.' : (b.error || 'That did not go through.');
+  }
+  drawSheet();
+  draw();
+}
+
+async function boot() {
+  $('signin').addEventListener('submit', signIn);
+  $('reload').addEventListener('click', () => load());
+  $('search').addEventListener('input', draw);
+  for (const b of document.querySelectorAll('[data-n]')) b.addEventListener('click', () => { $('sheet-amount').value = b.dataset.n; drawSheet(); });
+  $('sheet-amount').addEventListener('input', drawSheet);
+  $('sheet-take').addEventListener('click', () => {
+    const k = kids.find((x) => x.id === open);
+    const n = k && amountOk($('sheet-amount').value, k.left);
+    if (n) spend(n);
+  });
+  $('sheet-back').addEventListener('click', () => spend(-1));
+  $('sheet-close').addEventListener('click', () => { $('sheet').hidden = true; document.body.classList.remove('sheet-open'); open = null; $('search').focus(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('sheet').hidden) $('sheet-close').click(); });
+  try {
+    const res = await fetch(SYNC_INDEX, { cache: 'no-store' });
+    const d = res.ok ? await res.json() : null;
+    const url = d && typeof d.url === 'string' ? d.url.trim().replace(/\/+$/, '') : '';
+    if (/^https:\/\/[^\s?#]+$/.test(url)) base = url;
+  } catch { /* no service: the sign-in says so */ }
+  const saved = store.get(SESSION_KEY);
+  if (saved && SESSION_RE.test(saved.trim())) { session = saved.trim(); await load(); } else showSignIn();
+}
+
+boot();

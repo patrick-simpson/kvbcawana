@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Awana store · KVBC Awana</title>
+<link rel="stylesheet" href="/lobby/shared/brand/tokens.css">
+<link rel="stylesheet" href="/lobby/shared/brand/fonts.css">
+<style>
+  /* The Awana store (owner 2026-12-12): every child starts at the name tag's number (never
+     under 10); a helper taps a child and takes off what they spend. Kept by the Worker
+     (batch.js); written to TwoTimTwo in Thursday's batch. Flat, the kit's hard offsets. */
+  @font-face { font-family: 'Figtree'; font-weight: 300 900; src: url('/lobby/shared/brand/fonts/figtree-latin-wght-normal.woff2') format('woff2'); }
+  :root { --ink: var(--brand-ink, #231F20); --paper: #f6f4ef; --hot: #CF4518; --muted: #4a4a4a; --line: #e6e1d7; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.5 var(--brand-font-body); }
+  header { position: sticky; top: 0; z-index: 2; display: grid; gap: 10px; padding: 12px 16px; background: var(--brand-blue); color: #fff; }
+  header .top { display: flex; align-items: center; gap: 12px; }
+  header h1 { margin: 0; font: 400 24px/1 var(--brand-font-display); }
+  header .top button { margin-left: auto; }
+  #search { width: 100%; min-height: 48px; font: inherit; font-size: 18px; padding: 10px 14px; border: 2px solid var(--ink); border-radius: 10px; }
+  button { font: 400 16px/1 var(--brand-font-label); letter-spacing: .05em; text-transform: uppercase; border: 0; border-radius: 10px; padding: 10px 14px; min-height: 44px; cursor: pointer; color: var(--ink); background: #fff; box-shadow: 3px 3px 0 var(--ink); }
+  button:active { translate: 2px 2px; box-shadow: 1px 1px 0 var(--ink); }
+  button.hot { background: var(--hot); color: #fff; }
+  button.quiet { box-shadow: none; border: 2px solid currentColor; background: transparent; color: inherit; min-height: 34px; padding: 6px 10px; font-size: 13px; }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--brand-blue); outline-offset: 2px; }
+  .signin { display: grid; gap: 10px; width: calc(100% - 32px); max-width: 26rem; margin: 40px auto; padding: 24px 20px; background: #fff; border-radius: 16px; box-shadow: 4px 4px 0 var(--ink); }
+  .signin h2 { margin: 0; font: 400 26px/1.1 var(--brand-font-display); }
+  .signin p { margin: 0; }
+  .signin label { font: 400 17px/1.1 var(--brand-font-label); letter-spacing: .06em; text-transform: uppercase; color: var(--brand-blue); margin-top: 6px; }
+  .signin input { width: 100%; min-height: 48px; font: inherit; font-size: 17px; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 10px; }
+  .signin button { width: 100%; min-height: 48px; }
+  #note { min-height: 1.5em; font-weight: 600; color: var(--brand-sparks-deep, #8c1d23); }
+  main { max-width: 760px; margin: 0 auto; padding: 8px 16px 40px; }
+  #status { font-weight: 600; color: var(--muted); margin: 6px 0; }
+  ul { list-style: none; margin: 0; padding: 0; background: #fff; border-radius: 14px; box-shadow: 3px 3px 0 var(--ink); overflow: hidden; }
+  li + li { border-top: 1px solid var(--line); }
+  .kid { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; width: 100%; padding: 12px 14px; text-align: left; background: none; box-shadow: none; border-radius: 0; text-transform: none; letter-spacing: 0; font: inherit; }
+  .kid:active { translate: none; background: var(--paper); }
+  .kid .name { font-weight: 700; font-size: 18px; }
+  .kid .sub { grid-column: 1; font-size: 14px; color: var(--muted); }
+  .kid .left { grid-row: 1 / 3; grid-column: 2; font: 400 22px/1 var(--brand-font-display); }
+  .kid .left.none { color: var(--muted); font-size: 16px; }
+  .here { font-weight: 700; color: var(--brand-trek-plate, #0d6b6e); }
+  /* The spend sheet: one child at a time, the big number first. */
+  .sheet { position: fixed; inset: auto 0 0 0; z-index: 3; background: #fff; border-top: 3px solid var(--ink); padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .sheet .inner { max-width: 760px; margin: 0 auto; display: grid; gap: 12px; }
+  .sheet .who { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .sheet .who b { font-size: 20px; }
+  .sheet .big { margin-left: auto; font: 400 34px/1 var(--brand-font-display); }
+  .sheet .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sheet .row button[data-n] { min-width: 3.4rem; font-size: 18px; }
+  .sheet input { width: 6rem; min-height: 44px; font: inherit; font-size: 18px; padding: 8px 10px; border: 2px solid var(--ink); border-radius: 10px; }
+  .sheet .take { margin-left: auto; min-width: 9rem; }
+  #sheet-note { min-height: 1.4em; font-weight: 600; }
+  body.sheet-open main { padding-bottom: 280px; }
+  #sheet-note.bad { color: #8c1d23; } #sheet-note.good { color: #1f6b33; }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>Awana store</h1>
+    <button type="button" class="quiet" id="reload">Refresh</button>
+  </div>
+  <input id="search" type="search" placeholder="Find a child" autocomplete="off" aria-label="Find a child" hidden>
+</header>
+
+<form class="signin" id="signin" hidden>
+  <h2>Sign in</h2>
+  <p>For store helpers. Tap a child, then take off what they spend.</p>
+  <label for="passphrase">Church passphrase</label>
+  <input id="passphrase" type="password" autocomplete="current-password">
+  <button type="submit" class="hot" id="signin-btn">Sign in</button>
+  <p id="note" role="status"></p>
+</form>
+
+<main id="app" hidden>
+  <p id="status" role="status"></p>
+  <ul id="list"></ul>
+</main>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="false" aria-labelledby="sheet-name" hidden>
+  <div class="inner">
+    <div class="who"><b id="sheet-name"></b><span id="sheet-club"></span><span class="big" id="sheet-left"></span></div>
+    <div class="row">
+      <button type="button" data-n="1">1</button>
+      <button type="button" data-n="2">2</button>
+      <button type="button" data-n="3">3</button>
+      <button type="button" data-n="5">5</button>
+      <input id="sheet-amount" inputmode="numeric" pattern="[0-9]*" value="1" aria-label="Shares to take off">
+      <button type="button" class="hot take" id="sheet-take">Take off 1</button>
+    </div>
+    <div class="row">
+      <button type="button" class="quiet" id="sheet-back">Give 1 back</button>
+      <button type="button" class="quiet" id="sheet-close">Done</button>
+    </div>
+    <p id="sheet-note" role="status"></p>
+  </div>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
