@@ -327,7 +327,7 @@ export function GrandPrixCard() {
         <li><b>{c.build}</b><span>families at build day</span></li>
       </ul>
       {(admin.full || []).map((l) => <Hint warn key={l}>{`${admin.season.leagues.find((x) => x.id === l)?.name || l} numbers are full. New ${admin.season.leagues.find((x) => x.id === l)?.name || l} racers get their number at check-in.`}</Hint>)}
-      {admin.cars ? <p className="hint">Car numbers: Junior {admin.cars.ranges.junior[0]}-{admin.cars.ranges.junior[1]}, Senior {admin.cars.ranges.senior[0]}-{admin.cars.ranges.senior[1]}, Adult League {admin.cars.ranges.adult[0]} and up. Never a number with {admin.cars.skip.join(' or ')} in it.</p> : null}
+      {admin.cars ? <p className="hint">Car numbers: Junior {admin.cars.ranges.junior[0]}-{admin.cars.ranges.junior[1]}, Senior {admin.cars.ranges.senior[0]}-{admin.cars.ranges.senior[1]}, Adult League {admin.cars.ranges.adult[0]} and up.</p> : null}
       <p className="gp-adults">Adults interested: {c.adults}. That’s Adult League racers {admin.season.feeAge} and up, who each pay $5 at the check-in desk on a Wednesday night before the race. Use it to decide on the special Adult League kits.</p>
       <p className="hint">{admin.mail.ready ? `Confirmation emails are sent from ${admin.mail.from}.` : 'Confirmation emails are not set up: the club email’s Microsoft app settings (MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET) are missing. Families only see their link on the page.'}</p>
       {lookup ? <p className="hint gp-lookup" role="status">{lookupWords(lookup)}</p> : null}
