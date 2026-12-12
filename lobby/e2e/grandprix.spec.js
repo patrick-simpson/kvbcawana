@@ -96,7 +96,8 @@ async function serve(page, w) {
       else {
         const m = /^\/v1\/grandprix\/signups\/([^/]+)$/.exec(api);
         const mm = /^\/v1\/grandprix\/signups\/([^/]+)\/mail$/.exec(api);
-        if (mm && req.method() === 'POST') { w.mailed = [...(w.mailed || []), body]; res = await w.g.mailAfter(mm[1], tok, body, ip); }
+        if (api.startsWith('/v1/grandprix/jobs')) { w.jobs = [...(w.jobs || []), `${req.method()} ${api}`]; res = Response.json({ error: 'not here' }, { status: 404 }); }
+        else if (mm && req.method() === 'POST') { w.mailed = [...(w.mailed || []), body]; res = await w.g.mailAfter(mm[1], tok, body, ip); }
         else if (m && req.method() === 'GET') res = await w.g.read(m[1], tok, ip);
         else if (m && req.method() === 'PUT') res = await w.g.change(m[1], tok, body, ip);
         else if (m && req.method() === 'DELETE') res = await w.g.cancel(m[1], tok, ip);
@@ -618,6 +619,9 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.fill('#p-email', 'pat.racewell@example.org');
       await page.click('#submit');
       await expect(page.locator('#done-sheets .btn')).toHaveText(['Race sheet for Zebulon (PDF)', 'Race sheet for Maximiliana (PDF)', 'All race sheets (PDF)']);
+      // The leaders' print job starts by itself after a sign-up (gpPrintJob.js); it is not the sheets' doing.
+      await expect.poll(() => (w.jobs || []).length).toBeGreaterThan(0);
+      expect(w.jobs[0]).toMatch(/^POST \/v1\/grandprix\/jobs/);
       const asked = [];
       page.on('request', (r) => asked.push(`${r.method()} ${new URL(r.url()).pathname}`));
       const one = page.waitForEvent('download');

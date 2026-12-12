@@ -9,6 +9,7 @@ import * as gp from './shared/grandPrix.js';
 import { editLink, newSignupSecrets, openAsParent, parseEditHash, sealForLeaders, sealForParent } from './shared/grandPrixCrypto.js';
 import { lookupReady, nameLooksComplete, normalizeName } from './shared/gpHousehold.js';
 import { raceSheetsPdf, sheetFileName } from './shared/raceSheet.js';
+import { gpCall, gpPrintJob, gpUpdateJob } from './shared/gpPrintJob.js';
 import {
   LINK_STORE, andWords, carsWords, changeRacers, closedWords, fieldId, mailWords, problemWords, seasonTokens,
   siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer, emailNeeded, feeTotalWords,
@@ -503,6 +504,11 @@ async function submit(e) {
       }, secrets.token);
       onFile = r.status === 200 && r.body ? r.body : null;
     }
+    // The leaders' print job (gpPrintJob.js, routes.md 10.33): the downstairs copier stack and the
+    // Drive sheet for a new sign-up, the names again for a change. Not waited for.
+    const job = { call: gpCall(API, secrets.token), id: secrets.id, racers: c.record.racers, cars: res.body.cars || [], email };
+    if (before) gpUpdateJob({ ...job, prev: editCars }).catch(() => {});
+    else loadSheetKit().then((kit) => gpPrintJob({ ...job, season, kit, household: match ? match.household : '' })).catch(() => {});
     finish(answer, secrets, c.record, Boolean(edit), onFile);
   } finally {
     busy = false;
