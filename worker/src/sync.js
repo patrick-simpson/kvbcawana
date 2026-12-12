@@ -438,7 +438,9 @@ export class SyncCore {
     // The Wednesday health check, started on time from the alarm (healthcall.js).
     this.healthCall = new HealthCall({
       storage: this.storage, now: this.now, clubToday: () => this.watcher.clubToday(),
-      configured: () => this.prints.configured(), dispatch: (wf, inputs, opts) => this.prints.dispatch(wf, inputs, opts),
+      // Batch mode (owner 2026-12-12): no live TwoTimTwo reading to check, so no health check job.
+      configured: () => this.prints.configured() && !(this.batch && this.batch.on()),
+      dispatch: (wf, inputs, opts) => this.prints.dispatch(wf, inputs, opts),
     });
     mountPrints(this.registry, this);   // /v1/prints/* (routes.md 10.16)
     // Club email (clubmail.js, routes.md 10.19): a director emails their club's parents

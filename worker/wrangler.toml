@@ -14,10 +14,10 @@ workers_dev = true
 # publishes nothing; it stays
 # idle until the TWOTIMTWO_* secrets exist. "off" stops it.
 [vars]
-# The WHOLE service paused for maintenance (owner 2026-12-12). "on" = every request but
-# GET /v1/health/build answers 503, no live socket, no cron or alarm work (src/index.js
-# servicePaused). To restore: "off" (and site/maintenance/ON removed for the website).
-PAUSED = "on"
+# The WHOLE service paused for maintenance (owner 2026-12-12; reopened the same night in
+# batch mode). "on" = every request but GET /v1/health/build answers 503, no live socket,
+# no cron or alarm work (src/index.js servicePaused), with site/maintenance/ON for the website.
+PAUSED = "off"
 CLOUD_CHECKIN = "off"
 # ALL TwoTimTwo access is OFF (owner 2026-12-12: TwoTimTwo asked that all access end
 # immediately). "off" = no sign-in, read or post, and the TwoTimTwo calendar page is not
@@ -25,8 +25,10 @@ CLOUD_CHECKIN = "off"
 # "batch" (owner 2026-12-12, the low-request plan, src/batch.js): TwoTimTwo only on
 # Tuesday and Thursday at 2 AM Eastern; Wednesday checks in from Tuesday's copy and
 # writes nothing; the 6:15 PM and Thursday files are mailed to the owner to upload by
-# hand. Only the owner flips this, once TwoTimTwo agrees.
-TWOTIMTWO_ACCESS = "off"
+# hand. Owner 2026-12-12, after the TwoTimTwo developer's emails: ON, trimmed ("only
+# sniff what you need": the roster every other week, the page and households monthly,
+# the books Thursday only, never a request on a Wednesday or a Sunday).
+TWOTIMTWO_ACCESS = "batch"
 # Batch mode's store page: write each child's share change to TwoTimTwo in the
 # Thursday batch ("on"), or only mail the list to the owner ("off"). Not tried on
 # TwoTimTwo yet (whether its share form takes a negative number): leave "off".

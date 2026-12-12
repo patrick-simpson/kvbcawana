@@ -23,7 +23,7 @@ const KIDS = [
   { id: '663', first: 'Lu', last: 'Tester', club: 'T&T' },
   { id: '664', first: 'Mo', last: "O'Neil, Jr", club: 'Cubbies' },
 ];
-const ENV = { TWOTIMTWO_ACCESS: 'batch', CLOUD_CHECKIN: 'shadow', GP_ALERT_TO: 'owner@example.org' };
+const ENV = { TWOTIMTWO_ACCESS: 'batch', CLOUD_CHECKIN: 'off', GP_ALERT_TO: 'owner@example.org' };
 
 /** Share balances in the stand-in roster: Kit 4, Lu 15, Mo none. */
 function roster() {
@@ -82,6 +82,11 @@ describe('batch mode: the switch and the gate', () => {
     await t.core.feeds.readRoster();
     await t.core.recent.backfill();
     expect(ttCalls(t)).toBe(0);
+  });
+
+  it('no Wednesday health check job is started in batch mode', async () => {
+    const t = await rig({ env: { ...ENV, PRINT_DISPATCH_TOKEN: 'gh-token' }, start: Date.parse('2026-10-14T21:13:00Z') });
+    expect(await t.core.healthCall.tick()).toEqual([]);
   });
 
   it('the cron reads no TwoTimTwo calendar outside a batch', async () => {
@@ -329,9 +334,11 @@ describe('batch mode: the pure parts', () => {
     expect(kidsFromRoster(r)).toEqual({ 1: { first: 'Ann', last: 'Lee', club: 'Sparks', balance: 3 } });
   });
 
-  it('the deployed config stays off until the owner flips it, store writes off', () => {
+  it('the deployed config: batch mode (owner 2026-12-12), the old live reading off, store writes off', () => {
     const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-    expect(toml).toMatch(/^TWOTIMTWO_ACCESS = "off"$/m);
+    expect(toml).toMatch(/^TWOTIMTWO_ACCESS = "batch"$/m);
+    expect(toml).toMatch(/^CLOUD_CHECKIN = "off"$/m);
+    expect(toml).toMatch(/^TWOTIMTWO_WRITES = "off"$/m);
     expect(toml).toMatch(/^STORE_WRITES = "off"$/m);
   });
 });

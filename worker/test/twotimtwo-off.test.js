@@ -31,9 +31,9 @@ describe('TwoTimTwo access off', () => {
     expect(isTwoTimTwoUrl('https://example.org/calendar')).toBe(false);
   });
 
-  it('is off in the deployed config', () => {
+  it('the deployed config is never the old always-on reading: off, or batch (owner 2026-12-12)', () => {
     const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-    expect(toml).toMatch(/^TWOTIMTWO_ACCESS = "off"$/m);
+    expect(toml).toMatch(/^TWOTIMTWO_ACCESS = "(off|batch)"$/m);
     expect(toml).toMatch(/^CLOUD_CHECKIN = "off"$/m);
   });
 

@@ -33,8 +33,8 @@ describe('the service paused', () => {
     await worker.scheduled({}, { ...PAUSED, ...neverStore });
   });
 
-  it('is on in the deployed config', () => {
+  it('is off in the deployed config (reopened 2026-12-12 in batch mode)', () => {
     const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-    expect(toml).toMatch(/^PAUSED = "on"$/m);
+    expect(toml).toMatch(/^PAUSED = "off"$/m);
   });
 });
