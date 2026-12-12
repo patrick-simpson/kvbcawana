@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as gp from '../../shared/grandPrix.js';
 import {
-  LINK_STORE, carsWords, changeRacers, closedWords, fieldId, leagueChip, mailWords, problemWords, seasonTokens, andWords, siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer,
+  LINK_STORE, carsWords, changeRacers, closedWords, fieldId, mailWords, problemWords, seasonTokens, andWords, siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer,
 } from '../grandprix/logic.js';
 import { FAQ, RULES, publishedFaq, wordsHtml } from '../grandprix/content.mjs';
 import { faqPage, signupPage, starburst, tearPath } from '../grandprix/render.mjs';
@@ -37,16 +37,13 @@ test('the season words fill every token the pages use', () => {
   for (const m of html.matchAll(/data-gp="(\w+)"/g)) assert.ok(m[1] in T, `token ${m[1]}`);
 });
 
-test('the league chip follows the age as it is typed', () => {
-  assert.deepEqual(leagueChip('', S, gp), { tone: 'none', text: '', league: '', fee: false });
-  assert.deepEqual(leagueChip('5', S, gp), { tone: 'league', text: 'Junior league · Puggles to Sparks', league: 'junior', fee: false });
-  assert.deepEqual(leagueChip('8', S, gp), { tone: 'league', text: 'Senior league · T&T and Trek', league: 'senior', fee: false });
-  // Journey (high school) races in the Adult League for free; 19 and up pay.
-  assert.deepEqual(leagueChip('16', S, gp), { tone: 'league', text: 'Adult league · Journey and adults', league: 'adult', fee: false });
-  assert.equal(leagueChip('19', S, gp).fee, true);
-  assert.equal(leagueChip('40', S, gp).league, 'adult');
-  assert.equal(leagueChip('1', S, gp).text, '2 and up');
-  assert.equal(leagueChip('x', S, gp).text, 'Numbers only');
+test('the league dropdown and the FAQ list the same four choices', () => {
+  assert.equal(T.choice_junior, 'Junior · Puggles, Cubbies, Sparks (ages 2–7)');
+  assert.equal(T.choice_senior, 'Senior · T&T and Trek (ages 8–13)');
+  assert.equal(T.choice_adult, 'Adult League · Journey students (free)');
+  assert.equal(T.choice_adult_pay, 'Adult League · Adults 19 and up ($5)');
+  assert.deepEqual(FAQ.find((f) => f.id === 'leagues').list, ['{choice_junior}', '{choice_senior}', '{choice_adult}', '{choice_adult_pay}']);
+  assert.ok(!/data-k="age"/.test(read('grandprix/index.html')), 'no age field');
 });
 
 test('brothers and sisters on file: masks only, nothing typed twice, plain words', () => {
@@ -83,7 +80,7 @@ test('closed, problems and the email in plain words', () => {
 
 test('a change names each kept racer’s car and leaves a new one null', () => {
   assert.deepEqual(changeRacers([{ car: 3 }, { car: null }], [{ league: 'junior', fee: false }, { league: 'adult', fee: true }]), [{ league: 'junior', fee: false, car: 3 }, { league: 'adult', fee: true, car: null }]);
-  assert.equal(fieldId('racer.2.age'), 'r2-age');
+  assert.equal(fieldId('racer.2.league'), 'r2-league');
   assert.equal(fieldId('parent.email'), 'p-email');
 });
 

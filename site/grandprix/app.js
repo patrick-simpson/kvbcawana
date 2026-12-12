@@ -9,8 +9,8 @@ import * as gp from './shared/grandPrix.js';
 import { editLink, newSignupSecrets, openAsParent, parseEditHash, sealForLeaders, sealForParent } from './shared/grandPrixCrypto.js';
 import { nameLooksComplete } from './shared/gpHousehold.js';
 import {
-  LINK_STORE, andWords, carsWords, changeRacers, closedWords, fieldId, leagueChip, mailWords, problemWords, seasonTokens,
-  siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer,
+  LINK_STORE, andWords, carsWords, changeRacers, closedWords, fieldId, mailWords, problemWords, seasonTokens,
+  siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer, emailNeeded,
 } from './logic.js';
 
 const API = typeof window.gpApiBase === 'string' ? window.gpApiBase : '/api';
@@ -23,13 +23,13 @@ let season = gp.GP_SEASON_DEFAULT;
 /**
  * The racers, in order: typed ones, and brothers or sisters picked from the family on file
  * (`sib`: the mask, the league, the pick and the sealed full name for the leaders).
- * @type {{ el: HTMLLIElement, car: number | null, sib?: { mask: string, league: string, pick?: string, sealed: any } }[]}
+ * @type {{ el: HTMLLIElement, car: number | null, adult?: boolean, sib?: { mask: string, league: string, pick?: string, sealed: any, parent?: boolean, email?: string } }[]}
  */
 let rows = [];
 /**
  * The family on file for a typed name (docs/GRAND-PRIX-HOUSEHOLD-LOOKUP.md section 7): masks,
  * leagues, sealed names and a household token. Memory only, never stored.
- * @type {{ last: string, siblings: any[], emails: string[], household: string } | null}
+ * @type {{ last: string, siblings: any[], parents: any[], emails: string[], household: string, row: any } | null}
  */
 let match = null;
 /** The name pairs already asked about (asked once each). */
@@ -64,6 +64,7 @@ function fillTokens() {
     if (k && k in t) el.textContent = t[k];
   }
   $('deadline').textContent = gp.deadlineWords(season, Date.now());
+  for (const sel of document.querySelectorAll('select[data-k="league"]')) fillLeagues(sel);
 }
 
 function tickCountdown() {
@@ -83,9 +84,21 @@ function tickCountdown() {
 
 const typedRows = () => rows.filter((r) => !r.sib);
 const values = (row) => {
-  const v = (k) => row.el.querySelector(`[data-k="${k}"]`).value;
-  return { first: v('first'), last: v('last'), age: v('age') };
+  const v = (k) => row.el.querySelector(`[data-k="${k}"]`)?.value || '';
+  return { first: v('first'), last: v('last'), league: v('league') };
 };
+
+/** The league dropdown's choices (the season's words), the chosen one kept. @param {HTMLSelectElement} sel @param {string} [value] */
+function fillLeagues(sel, value = sel.value) {
+  sel.replaceChildren(new Option('Choose a league', ''), ...gp.leagueChoices(season).map((c) => new Option(c.label, c.value)));
+  sel.value = value || '';
+}
+
+/** The $5 note under a racer: only for an adult who pays. @param {any} row */
+function drawFee(row) {
+  const fee = row.el.querySelector('.fee');
+  if (fee) fee.hidden = values(row).league !== 'adult-pay';
+}
 
 function renumber() {
   rows.forEach((row, i) => {
@@ -93,8 +106,9 @@ function renumber() {
     const remove = row.el.querySelector('.racer-remove');
     remove.setAttribute('aria-label', row.sib ? `Remove ${row.sib.mask}` : `Remove racer ${i + 1}`);
     remove.hidden = rows.length === 1 && !edit;
-    if (row.sib) return;
-    for (const k of ['first', 'last', 'age']) {
+    const toggle = row.el.querySelector('.adult-toggle');
+    if (toggle) toggle.hidden = i !== 0 || Boolean(edit);
+    for (const k of row.sib ? ['league'] : ['first', 'last', 'league']) {
       const input = row.el.querySelector(`[data-k="${k}"]`);
       const id = `r${i}-${k}`;
       input.id = id;
@@ -104,19 +118,10 @@ function renumber() {
     }
   });
   $('add').hidden = rows.length >= gp.GP_RACERS_PER_SIGNUP || (Boolean(edit) && info && !info.open);
+  $('add-parent').hidden = $('add').hidden;
+  drawEmail();
   submitLabel();
   drawSiblings();
-}
-
-function chip(row, animate) {
-  const c = leagueChip(values(row).age, season, gp);
-  row.el.querySelector('.fee').hidden = !c.fee;
-  const el = row.el.querySelector('.chip');
-  const was = el.dataset.league || '';
-  el.textContent = c.text;
-  el.className = `chip${c.tone === 'league' ? ' chip--league' : c.tone === 'warn' ? ' chip--warn' : ''}`;
-  el.dataset.league = c.league;
-  if (animate && c.league && c.league !== was && !reduced()) { void el.offsetWidth; el.classList.add('pop'); }
 }
 
 function carTag(el, car) {
@@ -129,17 +134,18 @@ function carTag(el, car) {
 function addRacer(data = {}, { focus = false, animate = false, car = null } = {}) {
   const el = /** @type {HTMLLIElement} */ ($('racer-tpl').content.firstElementChild.cloneNode(true));
   const row = { el, car };
-  for (const k of ['first', 'last', 'age']) {
+  for (const k of ['first', 'last']) {
     const input = el.querySelector(`[data-k="${k}"]`);
     if (data[k] !== undefined) input.value = String(data[k]);
-    input.addEventListener('input', () => {
-      clearError(input);
-      if (k === 'age') chip(row, true);
-      else { lookupSoon(row); drawSiblings(); }
-    });
+    input.addEventListener('input', () => { clearError(input); lookupSoon(row); drawSiblings(); });
     // Asked when a name field is left (never while a name is half typed).
-    if (k !== 'age') input.addEventListener('blur', () => lookupNow(row));
+    input.addEventListener('blur', () => lookupNow(row));
   }
+  const sel = el.querySelector('[data-k="league"]');
+  fillLeagues(sel, data.league);
+  sel.addEventListener('change', () => { clearError(sel); drawFee(row); });
+  // Racer 1's "Adult": a grown-up signing themselves up first. No family lookup for that name.
+  el.querySelector('.adult-toggle').addEventListener('click', () => setAdult(row, !row.adult));
   // A child's last name can fill from the family's; never the parent's own first name.
   el.querySelector('[data-k="last"]').setAttribute('autocomplete', 'family-name');
   carTag(el, car);
@@ -147,9 +153,9 @@ function addRacer(data = {}, { focus = false, animate = false, car = null } = {}
   if (animate && !reduced()) el.classList.add('is-new');
   rows.push(row);
   $('racers').append(el);
-  chip(row, false);
+  drawFee(row);
   renumber();
-  if (focus) el.querySelector(data.first ? '[data-k="age"]' : '[data-k="first"]').focus();
+  if (focus) el.querySelector(data.first ? '[data-k="league"]' : '[data-k="first"]').focus();
   return row;
 }
 
@@ -157,10 +163,18 @@ function addRacer(data = {}, { focus = false, animate = false, car = null } = {}
 function addSibling(sib, { animate = false, car = null } = {}) {
   const el = /** @type {HTMLLIElement} */ ($('sib-tpl').content.firstElementChild.cloneNode(true));
   const row = { el, car, sib };
-  const l = season.leagues.find((x) => x.id === sib.league);
-  el.querySelector('.chip').textContent = l ? `${l.name} league · ${l.clubs}` : '';
-  el.querySelector('.chip').dataset.league = sib.league;
+  // Preselected (a brother or sister from the roster's age, a parent the $5 Adult League), changeable.
+  const sel = el.querySelector('[data-k="league"]');
+  fillLeagues(sel, sib.choice || gp.choiceOf(sib.league, Boolean(sib.parent)));
+  sel.addEventListener('change', () => { clearError(sel); drawFee(row); });
+  el.querySelector('.fee span').textContent = gp.GP_FEE_WORDS;
+  drawFee(row);
   el.querySelector('.sib-name').textContent = sib.mask;
+  if (sib.parent) {
+    const mail = el.querySelector('.sib-mail');
+    mail.hidden = !sib.email;
+    mail.textContent = sib.email ? `We'll send the confirmation to ${sib.email}.` : '';
+  }
   carTag(el, car);
   el.querySelector('.racer-remove').addEventListener('click', () => removeRacer(row));
   if (animate && !reduced()) el.classList.add('is-new');
@@ -192,7 +206,7 @@ function lookupSoon(row) {
 }
 
 async function lookupNow(row) {
-  if (match || edit || lookupBusy || !info || !info.open || !rows.includes(row)) return;
+  if (match || edit || lookupBusy || row.adult || !info || !info.open || !rows.includes(row)) return;
   const { first, last } = values(row);
   if (!nameLooksComplete(first, last)) return;
   const pair = `${first.trim().toLowerCase()}|${last.trim().toLowerCase()}`;
@@ -203,9 +217,13 @@ async function lookupNow(row) {
   lookupBusy = false;
   // A miss, a refusal, a busy network: nothing is shown, the form works as before.
   if (res.status !== 200 || !res.body || !res.body.household || !Array.isArray(res.body.siblings)) return;
-  match = { last: String(res.body.last || last.trim()), siblings: res.body.siblings, emails: res.body.emails || [], household: res.body.household };
-  $('p-email-opt').hidden = !match.emails.length;
-  $('p-email-hint').textContent = match.emails.length ? siblingMailWords(match.emails) : 'Your car numbers and private change link go here.';
+  match = {
+    last: String(res.body.last || last.trim()), siblings: res.body.siblings,
+    parents: Array.isArray(res.body.parents) ? res.body.parents : [], emails: res.body.emails || [], household: res.body.household, row,
+  };
+  // The answer is for a name that is still there, and not one turned Adult meanwhile.
+  if (row.adult || !rows.includes(row)) { match = null; return; }
+  drawEmail();
   drawSiblings(true);
 }
 
@@ -218,7 +236,7 @@ function drawSiblings(fresh = false) {
   $('sibs-row').replaceChildren(...offer.map((sib) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', className: 'sib-chip', textContent: `+ ${siblingWords(sib, match.last, season)}` });
     b.addEventListener('click', () => {
-      addSibling({ mask: `${sib.name} ${match.last}`, league: sib.league, pick: sib.pick, sealed: sib.sealed }, { animate: true });
+      addSibling({ mask: `${sib.name} ${match.last}`, league: sib.league, pick: sib.pick, sealed: sib.sealed, choice: gp.choiceOf(sib.league, false) }, { animate: true });
       const next = $('sibs-row').querySelector('button') || $('add');
       next.focus();
     });
@@ -229,6 +247,62 @@ function drawSiblings(fresh = false) {
     box.hidden = false;
     if (fresh && !reduced()) { box.classList.remove('is-new'); void box.offsetWidth; box.classList.add('is-new'); }
   }
+}
+
+/** Racer 1's Adult switch: the $5 Adult League, no dropdown, no family lookup for that name. */
+function setAdult(row, on) {
+  row.adult = on;
+  const toggle = row.el.querySelector('.adult-toggle');
+  toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+  const sel = row.el.querySelector('[data-k="league"]');
+  sel.value = on ? 'adult-pay' : '';
+  sel.closest('.field').hidden = on;
+  row.el.querySelector('.adult-note').hidden = !on;
+  drawFee(row);
+  clearTimeout(lookupTimer);
+  if (on && match && match.row === row) {
+    // Suggestions already shown from this name go; picked brothers and sisters stay as rows.
+    match = null;
+    drawSiblings();
+    $('parents').hidden = true;
+    drawEmail();
+  }
+  if (!on) lookupNow(row);
+}
+
+// ── a parent to race (the Adult League) ──────────────────────────────────────
+
+function openParents() {
+  const picked = rows.filter((r) => r.sib && r.sib.parent).map((r) => r.sib.pick);
+  const offer = match ? match.parents.filter((g) => g.sealed && !picked.includes(g.pick)) : [];
+  // Nobody on file to offer: straight to a typed racer.
+  if (!offer.length) { $('parents').hidden = true; addRacer({}, { focus: true, animate: true }); return; }
+  const pickParent = (g) => {
+    addSibling({ mask: g.name, league: 'adult', pick: g.pick, sealed: g.sealed, parent: true, email: g.email || '', choice: 'adult-pay' }, { animate: true });
+    $('parents').hidden = true;
+    $('add-parent').focus();
+  };
+  $('parents-row').replaceChildren(
+    ...offer.map((g) => Object.assign(document.createElement('button'), { type: 'button', className: 'sib-chip', textContent: `+ ${g.name}`, onclick: () => pickParent(g) })),
+    Object.assign(document.createElement('button'), {
+      type: 'button', className: 'sib-chip', textContent: 'Someone else',
+      onclick: () => { $('parents').hidden = true; addRacer({}, { focus: true, animate: true }); },
+    }),
+  );
+  $('parents').hidden = false;
+  $('parents-row').querySelector('button').focus();
+}
+
+/** The contact email: hidden and optional when the family's email on file gets the confirmation. */
+function drawEmail() {
+  const need = emailNeeded(match, rows.filter((r) => r.sib && r.sib.parent).map((r) => r.sib));
+  const shown = need || $('p-email-show').dataset.shown === '1';
+  $('p-email-field').hidden = !shown;
+  $('p-email-opt').hidden = need;
+  $('p-email-onfile').hidden = need || !match;
+  $('p-email-onfile-words').textContent = !need && match ? siblingMailWords(match.emails).split('. ')[0] + '.' : '';
+  $('p-email-hint').textContent = need ? 'Your car numbers and private change link go here.' : 'We’ll send it here too.';
+  if (need) $('p-email').setAttribute('required', ''); else $('p-email').removeAttribute('required');
 }
 
 function submitLabel() {
@@ -278,19 +352,22 @@ function readForm() {
     racers: typed.map(values),
     parent: { name: $('p-name').value, phone: $('p-phone').value, email: $('p-email').value },
     build: $('build').checked,
-  }, season, { others, emailOptional: Boolean(match && match.emails.length) });
+  }, season, { others, emailOptional: !emailNeeded(match, rows.filter((r) => r.sib && r.sib.parent).map((r) => r.sib)) });
   /** @type {Record<string, string>} */
   const errors = {};
   for (const [k, v] of Object.entries(c.errors)) {
     const m = /^racer\.(\d+)\.(.+)$/.exec(k);
     errors[m ? `racer.${rows.indexOf(typed[Number(m[1])])}.${m[2]}` : k] = v;
   }
-  if (!c.ok || !c.record) return { ok: false, errors };
+  rows.forEach((r, i) => { if (r.sib && !gp.choiceFrom(values(r).league, season)) errors[`racer.${i}.league`] = 'Pick a league.'; });
+  if (!c.ok || !c.record || Object.keys(errors).length) return { ok: false, errors };
   let t = 0;
-  const racers = rows.map((r) => (r.sib ? { sib: r.sib.sealed, league: r.sib.league, mask: r.sib.mask } : c.record.racers[t++]));
-  const plain = rows.map((r, i) => (r.sib
-    ? { league: r.sib.league, fee: false }
-    : { league: gp.leagueFor(racers[i].age, season).id, fee: gp.paysFee(racers[i].age, season) }));
+  const racers = rows.map((r) => {
+    if (!r.sib) return c.record.racers[t++];
+    const choice = /** @type {any} */ (gp.choiceFrom(values(r).league, season));
+    return { sib: r.sib.sealed, league: choice.league, pays: choice.pays, mask: r.sib.mask, ...(r.sib.parent ? { parent: true } : {}) };
+  });
+  const plain = gp.plainOf({ ...c.record, racers }).racers;
   return { ok: true, errors, record: { ...c.record, racers }, plain };
 }
 
@@ -335,14 +412,15 @@ async function submit(e) {
 
 function finish(answer, secrets, record, changed, onFile = null) {
   const cars = answer.cars || [];
-  lastCars = cars.map((x) => x.n);
+  lastCars = cars.map((x) => x.n).filter((n) => typeof n === 'number');
   rows.forEach((row, i) => { row.car = cars[i] ? cars[i].n : null; });
   edit = secrets;
   const list = $('cars');
   list.replaceChildren(...cars.map((car, i) => {
     const li = document.createElement('li');
     const small = Object.assign(document.createElement('small'), { textContent: 'CAR' });
-    const b = Object.assign(document.createElement('b'), { textContent: `#${car.n}` });
+    // A full league's racer gets the number at check-in (owner 2026-12-11).
+    const b = Object.assign(document.createElement('b'), { textContent: typeof car.n === 'number' ? `#${car.n}` : 'At check-in', className: typeof car.n === 'number' ? '' : 'later' });
     const league = season.leagues.find((l) => l.id === car.league);
     const r = record.racers[i] || {};
     const span = Object.assign(document.createElement('span'), { textContent: `${r.mask || r.first || ''} · ${league ? league.name : ''}${car.fee ? ` · ${gp.GP_ADULT_FEE}` : ''}` });
@@ -402,14 +480,14 @@ async function openEdit(secrets) {
   }
   if (res.body.season) season = gp.sanitizeSeason(res.body.season);
   fillTokens();
-  $('signup-lede').textContent = `${carsWords(res.body.cars.map((x) => x.n))}. ${res.body.open ? '' : 'Sign-ups have closed, so you can change names or cancel but not add a racer.'}`.trim();
+  $('signup-lede').textContent = `${carsWords(res.body.cars.map((x) => x.n).filter((n) => typeof n === 'number'))}. ${res.body.open ? '' : 'Sign-ups have closed, so you can change names or cancel but not add a racer.'}`.trim();
   $('dates').hidden = false;
   $('racers').replaceChildren();
   rows = [];
   record.racers.forEach((r, i) => {
     const car = res.body.cars[i]?.n ?? null;
-    if (r.sib) addSibling({ mask: r.mask, league: r.league, sealed: r.sib }, { car });
-    else addRacer({ first: r.first, last: r.last, age: r.age }, { car });
+    if (r.sib) addSibling({ mask: r.mask, league: r.league, sealed: r.sib, parent: Boolean(r.parent), choice: gp.choiceOf(r.league, Boolean(r.pays)) }, { car });
+    else addRacer({ first: r.first, last: r.last, league: gp.choiceOf(r.league, Boolean(r.pays)) }, { car });
   });
   $('p-name').value = record.parent.name;
   $('p-phone').value = record.parent.phone;
@@ -483,6 +561,8 @@ async function start() {
     const timer = setInterval(() => { if (!tickCountdown()) clearInterval(timer); }, 1000);
   }
   $('add').addEventListener('click', () => addRacer({}, { focus: true, animate: true }));
+  $('add-parent').addEventListener('click', openParents);
+  $('p-email-show').addEventListener('click', () => { $('p-email-show').dataset.shown = '1'; drawEmail(); $('p-email').focus(); });
   for (const id of ['p-name', 'p-phone', 'p-email']) $(id).addEventListener('input', () => clearError($(id)));
   $('form').addEventListener('submit', submit);
   $('cancel').addEventListener('click', cancelSignup);

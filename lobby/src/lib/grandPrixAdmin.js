@@ -4,10 +4,10 @@
 // Grand Prix key, itself opened with the history key the passphrase unwraps
 // (historyCrypto.js). Nothing opened is stored anywhere: React state only.
 
-import { csvCell, dayWords, leagueFor, paysFee, timeWords } from '../../../shared/grandPrix.js';
+import { csvCell, dayWords, timeWords } from '../../../shared/grandPrix.js';
 
 /**
- * @typedef {{ car: number, first: string, last: string, age: number | '', league: string, parent: string, phone: string,
+ * @typedef {{ car: number | null, first: string, last: string, age: number | '', league: string, parent: string, phone: string,
  *   email: string, build: boolean, fee: boolean, signup: string, at: string }} GpRow
  */
 
@@ -29,25 +29,27 @@ export function racerRows(admin, opened) {
         car: c.n,
         first: r ? String(r.first) : '(sealed)',
         last: r ? String(r.last) : '',
-        age: r ? Number(r.age) : '',
-        league: leagueName(r ? (leagueFor(r.age, admin.season)?.id || c.league) : c.league),
+        // The parent picks the league now; only a brother, sister or parent on file has an age (from the roster).
+        age: r && Number.isInteger(r.age) ? r.age : '',
+        league: leagueName(c.league),
         parent: rec ? String(rec.parent?.name || '') : '',
         phone: rec ? String(rec.parent?.phone || '') : '',
         email: rec ? String(rec.parent?.email || '') : '',
         build: Boolean(s.build),
-        fee: r ? paysFee(r.age, admin.season) : Boolean(c.fee),
+        fee: Boolean(c.fee),
         signup: s.id,
         at: s.at,
       });
     });
   }
-  return out.sort((a, b) => a.car - b.car);
+  // A racer with no number yet (a full league) sorts last.
+  return out.sort((a, b) => (a.car ?? Infinity) - (b.car ?? Infinity));
 }
 
 /** The list as CSV (a leading = + - @ defused). @param {GpRow[]} rows */
 export function rowsCsv(rows) {
   const head = ['Car', 'First name', 'Last name', 'Age', 'League', 'Pays $5', 'Parent', 'Phone', 'Email', 'Build day', 'Signed up'];
-  const body = rows.map((r) => [r.car, r.first, r.last, r.age, r.league, r.fee ? 'yes' : '', r.parent, r.phone, r.email, r.build ? 'yes' : '', r.at ? r.at.slice(0, 10) : ''].map(csvCell).join(','));
+  const body = rows.map((r) => [r.car ?? 'at check-in', r.first, r.last, r.age, r.league, r.fee ? 'yes' : '', r.parent, r.phone, r.email, r.build ? 'yes' : '', r.at ? r.at.slice(0, 10) : ''].map(csvCell).join(','));
   return `${[head.join(','), ...body].join('\r\n')}\r\n`;
 }
 

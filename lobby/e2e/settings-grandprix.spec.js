@@ -14,9 +14,9 @@ const SYNC = 'https://sync.test';
 const SESSION = 'v1.1.1790839331729.oWr6n92IJW5ldPGmtiyjPHAZpca-QGToNlKGXlKI6vc';
 const PASS = 'kennebec river';
 const SAMPLE = [
-  { racers: [{ first: 'Sample', last: 'Racer', age: 6 }, { first: 'Example', last: 'Racer', age: 10 }, { first: 'Pat', last: 'Sample', age: 41 }], parent: { name: 'Pat Sample', phone: '(207) 555-0100', email: 'pat@example.org' }, build: true },
-  { racers: [{ first: 'Demo', last: 'Driver', age: 4 }, { first: 'Dana', last: 'Driver', age: 16 }], parent: { name: 'Jo Demo', phone: '(207) 555-0101', email: 'jo@example.org' }, build: false },
-  { racers: [{ first: 'Test', last: 'Pilot', age: 12 }], parent: { name: 'Lee Test', phone: '(207) 555-0102', email: 'lee@example.org' }, build: true },
+  { racers: [{ first: 'Sample', last: 'Racer', league: 'junior', pays: false }, { first: 'Example', last: 'Racer', league: 'senior', pays: false }, { first: 'Pat', last: 'Sample', league: 'adult', pays: true }], parent: { name: 'Pat Sample', phone: '(207) 555-0100', email: 'pat@example.org' }, build: true },
+  { racers: [{ first: 'Demo', last: 'Driver', league: 'junior', pays: false }, { first: 'Dana', last: 'Driver', league: 'adult', pays: false }], parent: { name: 'Jo Demo', phone: '(207) 555-0101', email: 'jo@example.org' }, build: false },
+  { racers: [{ first: 'Test', last: 'Pilot', league: 'senior', pays: false }], parent: { name: 'Lee Test', phone: '(207) 555-0102', email: 'lee@example.org' }, build: true },
 ];
 
 test.use({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -25,11 +25,11 @@ test('the Grand Prix card: counts, adults interested, the list opened with the p
   const history = await createHistoryKey(PASS);
   const ring = await keyRing(await unwrapPrivateKey(history.wrapped, PASS, history.pub), history.pub);
   const key = await createGrandPrixKey(history.pub, ring);
-  let n = 1;
   const signups = [];
   for (const s of SAMPLE) {
     const { id } = newSignupSecrets();
-    const cars = s.racers.map((r) => ({ n: n++, league: r.age <= 7 ? 'junior' : r.age <= 13 ? 'senior' : 'adult', fee: r.age >= 19 }));
+    const next = { junior: 1, senior: 50, adult: 100 };
+    const cars = s.racers.map((r) => ({ n: next[r.league]++, league: r.league, fee: r.pays }));
     signups.push({ id, cars, build: s.build, at: '2027-01-12T15:00:00.000Z', changedAt: '2027-01-12T15:00:00.000Z', leaders: await sealForLeaders(key.pub, id, { v: 1, ...s }) });
   }
   const admin = {

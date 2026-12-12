@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   GP_CT_B64, GP_FEE_WORDS, GP_PAD, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, addDays, checkSignup, churchDate, churchMs, closesAt, countdown,
   csvCell, dayWords, deadlineWords, gpMail, icsFor, isDate, leagueFor, minutesBefore, phoneWords, plainOf, purgeAt, raceAt,
-  paysFee, sanitizeSeason, signupState, timeWords,
+  choiceFrom, choiceOf, leagueChoices, paysFee, sanitizeSeason, signupState, timeWords,
 } from './grandPrix.js';
 
 // The Grand Prix sign-up's rules (docs/GRAND-PRIX-SIGNUP.md).
@@ -12,7 +12,7 @@ describe('Grand Prix: the season', () => {
   it('is the owner’s 2027 season', () => {
     expect(S).toMatchObject({ season: '2027', feeAge: 19, closes: { date: '2027-03-06', at: '16:00' }, build: { date: '2027-03-06', from: '14:00', to: '16:00' }, race: { date: '2027-03-20', at: '14:00', checkInMinutes: 10 } });
     expect(S.leagues).toEqual([
-      { id: 'junior', name: 'Junior', clubs: 'Puggles to Sparks', min: 2, max: 7 },
+      { id: 'junior', name: 'Junior', clubs: 'Puggles, Cubbies, Sparks', min: 2, max: 7 },
       { id: 'senior', name: 'Senior', clubs: 'T&T and Trek', min: 8, max: 13 },
       { id: 'adult', name: 'Adult', clubs: 'Journey and adults', min: 14, max: 99 },
     ]);
@@ -90,33 +90,54 @@ describe('Grand Prix: time at the church', () => {
 });
 
 describe('Grand Prix: the form', () => {
-  const good = () => ({ racers: [{ first: ' Ada ', last: 'Lovelace', age: '6' }, { first: 'Ben', last: 'Lovelace', age: 9 }, { first: 'Pat', last: 'Lovelace', age: '41' }], parent: { name: 'Pat', phone: '207 555 0123', email: ' Pat@Example.org ' }, build: true });
+  const good = () => ({ racers: [{ first: ' Ada ', last: 'Lovelace', league: 'junior' }, { first: 'Ben', last: 'Lovelace', league: 'senior' }, { first: 'Pat', last: 'Lovelace', league: 'adult-pay' }, { first: 'Jo', last: 'Lovelace', league: 'adult' }], parent: { name: 'Pat', phone: '207 555 0123', email: ' Pat@Example.org ' }, build: true });
 
-  it('a good sign-up is cleaned', () => {
+  it('the league dropdown: four choices in plain words, from the season', () => {
+    expect(leagueChoices(S).map((c) => c.label)).toEqual([
+      'Junior · Puggles, Cubbies, Sparks (ages 2–7)',
+      'Senior · T&T and Trek (ages 8–13)',
+      'Adult League · Journey students (free)',
+      'Adult League · Adults 19 and up ($5)',
+    ]);
+    expect(choiceOf('adult', true)).toBe('adult-pay');
+    expect(choiceOf('adult', false)).toBe('adult');
+    expect(choiceOf('senior', true)).toBe('senior');
+    expect(choiceFrom('nope', S)).toBeNull();
+    const t = sanitizeSeason({ ...S, feeAge: 21, leagues: [{ id: 'junior', min: 3, max: 8 }, { id: 'senior', min: 9, max: 13 }, { id: 'adult', min: 14 }] });
+    expect(leagueChoices(t).map((c) => c.label)[0]).toBe('Junior · Puggles, Cubbies, Sparks (ages 3–8)');
+    expect(leagueChoices(t).map((c) => c.label)[3]).toBe('Adult League · Adults 21 and up ($5)');
+  });
+
+  it('a good sign-up is cleaned: the league and whether they pay, no age', () => {
     const r = checkSignup(good(), S);
     expect(r.ok).toBe(true);
-    expect(r.record).toEqual({ v: 1, racers: [{ first: 'Ada', last: 'Lovelace', age: 6 }, { first: 'Ben', last: 'Lovelace', age: 9 }, { first: 'Pat', last: 'Lovelace', age: 41 }], parent: { name: 'Pat', phone: '(207) 555-0123', email: 'pat@example.org' }, build: true });
-    // The parent races too: the Adult League, and the adult fee.
-    expect(plainOf(/** @type {any} */ (r.record), S)).toEqual({ racers: [{ league: 'junior', fee: false }, { league: 'senior', fee: false }, { league: 'adult', fee: true }], build: true });
+    expect(r.record).toEqual({ v: 1, racers: [
+      { first: 'Ada', last: 'Lovelace', league: 'junior', pays: false }, { first: 'Ben', last: 'Lovelace', league: 'senior', pays: false },
+      { first: 'Pat', last: 'Lovelace', league: 'adult', pays: true }, { first: 'Jo', last: 'Lovelace', league: 'adult', pays: false },
+    ], parent: { name: 'Pat', phone: '(207) 555-0123', email: 'pat@example.org' }, build: true });
+    // The parent races too, paying; a Journey student races free.
+    expect(plainOf(/** @type {any} */ (r.record))).toEqual({ racers: [{ league: 'junior', fee: false }, { league: 'senior', fee: false }, { league: 'adult', fee: true }, { league: 'adult', fee: false }], build: true });
   });
 
   it('names each problem beside its field', () => {
     const f = good();
-    f.racers[0] = { first: '', last: '', age: '1' };
-    f.racers[1].age = 'six';
+    f.racers[0] = { first: '', last: '', league: '' };
+    f.racers[1].league = 'pro';
     f.parent = { name: '', phone: '555', email: 'nope' };
     const r = checkSignup(f, S);
     expect(r.ok).toBe(false);
-    expect(Object.keys(r.errors).sort()).toEqual(['parent.email', 'parent.name', 'parent.phone', 'racer.0.age', 'racer.0.first', 'racer.0.last', 'racer.1.age']);
-    expect(r.errors['racer.0.age']).toBe('Racers are 2 and up.');
+    expect(Object.keys(r.errors).sort()).toEqual(['parent.email', 'parent.name', 'parent.phone', 'racer.0.first', 'racer.0.last', 'racer.0.league', 'racer.1.league']);
+    expect(r.errors['racer.0.league']).toBe('Pick a league.');
     expect(checkSignup({ ...good(), racers: [] }, S).errors.racers).toBeTruthy();
+    expect(checkSignup({ ...good(), racers: [] }, S, { others: 1 }).errors.racers).toBeUndefined();
     expect(checkSignup({ ...good(), racers: Array(GP_RACERS_PER_SIGNUP + 1).fill(good().racers[0]) }, S).errors.racers).toBeTruthy();
+    expect(checkSignup({ ...good(), parent: { name: 'Pat', phone: '207 555 0123', email: '' } }, S, { emailOptional: true }).ok).toBe(true);
     expect(phoneWords('+1 (207) 555-0123')).toBe('(207) 555-0123');
   });
 
   it('the longest sign-up still fits the sealed size', () => {
     const long = 'Ŵ'.repeat(40);
-    const r = checkSignup({ racers: Array(GP_RACERS_PER_SIGNUP).fill({ first: long, last: long, age: '9' }), parent: { name: long + long, phone: '207-555-0123 ext 99', email: `${'a'.repeat(100)}@example.org` }, build: true }, S);
+    const r = checkSignup({ racers: Array(GP_RACERS_PER_SIGNUP).fill({ first: long, last: long, league: 'adult-pay' }), parent: { name: long + long, phone: '207-555-0123 ext 99', email: `${'a'.repeat(100)}@example.org` }, build: true }, S);
     expect(r.ok).toBe(true);
     expect(new TextEncoder().encode(JSON.stringify(r.record)).length).toBeLessThan(GP_PAD - 4);
     expect(GP_CT_B64).toBe(Math.ceil((GP_PAD + 16) / 3) * 4);

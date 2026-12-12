@@ -33,12 +33,8 @@ export const FAQ = [
   },
   {
     id: 'leagues', q: 'What are the leagues?',
-    a: ['The league is set by the age you type:'],
-    list: [
-      '*Junior league:* ages {juniorAges} ({juniorClubs})',
-      '*Senior league:* ages {seniorAges} ({seniorClubs})',
-      '*Adult League:* ages {adultAges} ({adultClubs})',
-    ],
+    a: ['Pick one for each racer when you sign up:'],
+    list: ['{choice_junior}', '{choice_senior}', '{choice_adult}', '{choice_adult_pay}'],
   },
   {
     id: 'how-many', q: 'Can I sign up more than one racer?',
@@ -54,7 +50,7 @@ export const FAQ = [
   },
   {
     id: 'build-day', q: 'When and where is build day?',
-    a: ['{buildDay}, {buildFrom} to {buildTo}, in the {buildWhere}. Bring paints. Tick “We’re coming to build day” when you sign up so we know how many to expect.'],
+    a: ['{buildDay}, {buildFrom} to {buildTo}, in the {buildWhere}. Tick “We’re coming to build day” when you sign up so we know how many to expect.'],
   },
   {
     id: 'no-build-day', q: 'What if we can’t come to build day?',
@@ -119,7 +115,7 @@ export const FAQ = [
 
 /** The rules on the sign-up page (behind a disclosure): the same facts, grouped. */
 export const RULES = [
-  { title: 'Build day', items: ['{buildDay}, {buildFrom} to {buildTo}, {buildWhere}.', 'Bring paints.'] },
+  { title: 'Build day', items: ['{buildDay}, {buildFrom} to {buildTo}, {buildWhere}.'] },
   { title: 'Car check-in', items: ['On {checkinDay}, leave your car at club and Mr. Brian will make sure it’s good to go (parents can watch from about 6:30 to 7:00 PM).', 'Or check in on race day by {raceDayBy}.'] },
   { title: 'Car rules', items: FAQ.find((f) => f.id === 'car-rules')?.list || [] },
   { title: 'Race day', items: ['{raceDay}, {raceTime} sharp. Cars checked in {checkInMinutes} minutes before.', ...(FAQ.find((f) => f.id === 'race-day')?.list || [])] },

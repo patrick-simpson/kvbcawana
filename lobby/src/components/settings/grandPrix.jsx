@@ -88,7 +88,7 @@ async function openAll(admin) {
     for (const r of rec.racers || []) {
       if (!r || !r.sib) { racers.push(r); continue; }
       const sib = await openSibling(ring, r.sib);
-      racers.push(sib ? { first: sib.first, last: sib.last, age: sib.age ?? '' } : { first: r.mask || '(sealed)', last: '', age: '' });
+      racers.push(sib ? { first: sib.first, last: sib.last, age: sib.age } : { first: r.mask || '(sealed)', last: '' });
     }
     opened.set(s.id, { ...rec, racers });
   }
@@ -153,7 +153,7 @@ function Names({ admin, url }) {
           <thead><tr>{['Car', 'Racer', 'Age', 'League', 'Pays $5', 'Parent', 'Phone', 'Email', 'Build day'].map((h) => <th scope="col" key={h}>{h}</th>)}</tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.car}>
-              <td>#{r.car}</td><td>{r.first} {r.last}</td><td>{r.age}</td><td>{r.league}</td><td>{r.fee ? 'Yes' : ''}</td>
+              <td>{r.car === null ? 'At check-in' : `#${r.car}`}</td><td>{r.first} {r.last}</td><td>{r.age}</td><td>{r.league}</td><td>{r.fee ? 'Yes' : ''}</td>
               <td>{r.parent}</td><td>{r.phone}</td><td>{r.email}</td><td>{r.build ? 'Yes' : ''}</td>
             </tr>
           ))}</tbody>
@@ -261,6 +261,8 @@ export function GrandPrixCard() {
         <li><b>{c.signups}</b><span>families</span></li>
         <li><b>{c.build}</b><span>families at build day</span></li>
       </ul>
+      {(admin.full || []).map((l) => <Hint warn key={l}>{`${admin.season.leagues.find((x) => x.id === l)?.name || l} numbers are full. New ${admin.season.leagues.find((x) => x.id === l)?.name || l} racers get their number at check-in.`}</Hint>)}
+      {admin.cars ? <p className="hint">Car numbers: Junior {admin.cars.ranges.junior[0]}-{admin.cars.ranges.junior[1]}, Senior {admin.cars.ranges.senior[0]}-{admin.cars.ranges.senior[1]}, Adult League {admin.cars.ranges.adult[0]} and up. Never a number with {admin.cars.skip.join(' or ')} in it.</p> : null}
       <p className="gp-adults">Adults interested: {c.adults}. That’s Adult League racers {admin.season.feeAge} and up, who each pay $5 at the check-in desk on a Wednesday night before the race. Use it to decide on the special Adult League kits.</p>
       <p className="hint">{admin.mail.ready ? `Confirmation emails are sent from ${admin.mail.from}.` : 'Confirmation emails are not set up: the club email’s Microsoft app settings (MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET) are missing. Families only see their link on the page.'}</p>
       {lookup ? <p className="hint gp-lookup" role="status">{lookupWords(lookup)}</p> : null}

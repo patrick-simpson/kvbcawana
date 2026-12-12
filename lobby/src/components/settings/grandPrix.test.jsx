@@ -38,8 +38,8 @@ beforeAll(async () => {
   const a = newSignupSecrets();
   const b = newSignupSecrets();
   signups = [
-    { id: a.id, cars: [{ n: 1, league: 'junior', fee: false }, { n: 2, league: 'senior', fee: false }], build: true, at: '2027-01-10T15:00:00.000Z', changedAt: '2027-01-10T15:00:00.000Z', leaders: await sealForLeaders(gpKey.pub, a.id, record([{ first: 'Ada', last: 'Lovelace', age: 6 }, { first: 'Ben', last: 'Lovelace', age: 9 }])) },
-    { id: b.id, cars: [{ n: 3, league: 'junior', fee: false }, { n: 4, league: 'adult', fee: true }, { n: 5, league: 'senior', fee: false }], build: false, at: '2027-01-11T15:00:00.000Z', changedAt: '2027-01-11T15:00:00.000Z', leaders: await sealForLeaders(gpKey.pub, b.id, record([{ first: 'Cy', last: 'Other', age: 4 }, { first: 'Pat', last: 'Other', age: 38 }, { sib: await sealSibling(gpKey.pub, { first: 'Oliver', last: 'Other', age: 11 }), league: 'senior', mask: 'O···r Other' }])) },
+    { id: a.id, cars: [{ n: 1, league: 'junior', fee: false }, { n: 2, league: 'senior', fee: false }], build: true, at: '2027-01-10T15:00:00.000Z', changedAt: '2027-01-10T15:00:00.000Z', leaders: await sealForLeaders(gpKey.pub, a.id, record([{ first: 'Ada', last: 'Lovelace', league: 'junior', pays: false }, { first: 'Ben', last: 'Lovelace', league: 'senior', pays: false }])) },
+    { id: b.id, cars: [{ n: 3, league: 'junior', fee: false }, { n: 4, league: 'adult', fee: true }, { n: 5, league: 'senior', fee: false }], build: false, at: '2027-01-11T15:00:00.000Z', changedAt: '2027-01-11T15:00:00.000Z', leaders: await sealForLeaders(gpKey.pub, b.id, record([{ first: 'Cy', last: 'Other', league: 'junior', pays: false }, { first: 'Pat', last: 'Other', league: 'adult', pays: true }, { sib: await sealSibling(gpKey.pub, { first: 'Oliver', last: 'Other', age: 11 }), league: 'senior', pays: false, mask: 'O···r Other' }])) },
   ];
 }, 60000);
 
@@ -119,13 +119,13 @@ describe('the Grand Prix card', () => {
 describe('the card’s pure part', () => {
   it('one row per racer by car, a sealed copy that did not open still listed, the CSV defused', () => {
     const a = admin();
-    const opened = new Map([[signups[0].id, record([{ first: 'Ada', last: 'Lovelace', age: 6 }, { first: 'Ben', last: 'Lovelace', age: 9 }])]]);
+    const opened = new Map([[signups[0].id, record([{ first: 'Ada', last: 'Lovelace', league: 'junior', pays: false }, { first: 'Ben', last: 'Lovelace', league: 'senior', pays: false }])]]);
     const rows = racerRows(a, opened);
     expect(rows.map((r) => [r.car, r.first, r.league, r.fee])).toEqual([[1, 'Ada', 'Junior', false], [2, 'Ben', 'Senior', false], [3, '(sealed)', 'Junior', false], [4, '(sealed)', 'Adult', true], [5, '(sealed)', 'Senior', false]]);
     const csv = rowsCsv(rows);
     expect(csv.split('\r\n')[0]).toBe('Car,First name,Last name,Age,League,Pays $5,Parent,Phone,Email,Build day,Signed up');
     expect(csv).toContain("'=pat@example.org");
-    expect(csv).toContain('1,Ada,Lovelace,6,Junior,,Pat Parent,(207) 555-0142');
+    expect(csv).toContain('1,Ada,Lovelace,,Junior,,Pat Parent,(207) 555-0142');
   });
 
   it('the season editor round-trips, and the state is in words', () => {

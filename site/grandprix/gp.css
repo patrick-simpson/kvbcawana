@@ -115,6 +115,9 @@ main { padding: 0 10px 24px; }
 .sibs-q { margin: 0 0 8px; font-weight: 800; font-size: 17px; }
 .sibs-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .sib-chip { min-height: 48px; padding: 0 16px; border-radius: 999px; border: 2px solid var(--ink); background: #fff; font-weight: 800; font-size: 16px; cursor: pointer; }
+.onfile { margin: 0 0 10px; font-size: 15px; }
+.onfile .btn--quiet { min-height: 44px; padding: 0 4px; font-size: 15px; }
+#add-parent { margin-top: -8px; }
 .sib-chip small { font-weight: 600; color: #4a4a50; }
 /* The sticky dock never covers the controls a parent scrolls to (owner's review 2026-12-11). */
 html { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
@@ -132,12 +135,17 @@ html { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
 @media (prefers-reduced-motion: reduce) { .chip.pop { animation: none; } }
 .car-tag { font-weight: 800; font-size: 14px; background: var(--mist); border-radius: 999px; padding: 4px 10px; }
 .racer-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
-.racer-grid .field--age { grid-column: 1 / -1; max-width: 140px; }
+.racer-grid .field--league { grid-column: 1 / -1; }
+.adult-toggle { margin-left: auto; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 2px solid var(--ink); background: #fff; font-weight: 800; cursor: pointer; }
+.adult-toggle[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.adult-toggle:not([hidden]) + .racer-remove { margin-left: 0; }
+.racer--sib .field--league { margin-top: 8px; }
 
 /* ── fields ── */
 .field { margin: 0 0 10px; min-width: 0; }
 .field label, .field > label { display: block; font-weight: 700; font-size: 15px; margin: 0 0 4px; }
 .field input, .field select { display: block; width: 100%; min-height: 52px; padding: 10px 14px; border: 2px solid #b9b1a7; border-radius: 12px; background: #fff; font-size: 18px; }
+.field select { font-size: 16px; padding-right: 8px; }
 .field input:focus, .field select:focus { border-color: var(--ink); outline: none; box-shadow: 0 0 0 3px rgba(30, 30, 34, .18); }
 .field input[aria-invalid="true"] { border-color: var(--red-deep); background: #FFF6F6; }
 .field select:disabled { opacity: .55; }
@@ -199,6 +207,7 @@ html { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
 .cars li { background: var(--red); color: #fff; border-radius: 18px; min-width: 118px; padding: 10px 12px; border: 3px solid #fff; }
 .cars small { display: block; font-size: 13px; letter-spacing: .14em; font-weight: 800; }
 .cars b { display: block; font-size: 52px; line-height: 1; font-weight: 900; }
+.cars b.later { font-size: 22px; padding: 12px 0; }
 .cars span { display: block; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
 .done-mail { margin: 0 0 14px; }
 .linkbox { background: #fff; color: var(--ink); border-radius: 16px; padding: 14px; text-align: left; }
@@ -249,8 +258,7 @@ html { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
   .tear { height: 260px; }
   .sticker { width: 150px; height: 150px; top: -60px; right: 8%; }
   .hero { max-width: 900px; margin: 0 auto; padding-bottom: 48px; }
-  .racer-grid { grid-template-columns: 1fr 1fr 110px; }
-  .racer-grid .field--age { grid-column: auto; }
+  .racer-grid { grid-template-columns: 1fr 1fr; }
   main { padding-bottom: 40px; }
 }
 .defs { position: absolute; width: 0; height: 0; overflow: hidden; }

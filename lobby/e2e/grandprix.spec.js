@@ -48,11 +48,11 @@ function memoryStore() {
 
 // A SAMPLE roster for the sibling suggestions (made-up names; race day 2027-03-20).
 const ROSTER = {
-  header: ['Clubber ID', 'Inactive', 'First Name', 'Last Name', 'Birthdate', 'Club', 'Email', 'Alt Email'],
+  header: ['Clubber ID', 'Inactive', 'First Name', 'Last Name', 'Birthdate', 'Club', 'Email', 'Alt Email', 'Parent/Guardian#1', 'Parent/Guardian#2'],
   rows: [
-    ['901', '', 'Madison', 'Stonebridge', '4/2/2019', 'Sparks', 'madstone@gmail.com', 'dad.stone@example-work.org'],
-    ['902', '', 'Oliver', 'Stonebridge', '6/30/2015', 'T&T', 'madstone@gmail.com', ''],
-    ['903', '', 'Jo', 'Stonebridge', '1/5/2022', 'Cubbies', '', 'dad.stone@example-work.org'],
+    ['901', '', 'Madison', 'Stonebridge', '4/2/2019', 'Sparks', 'madstone@gmail.com', 'dad.stone@example-work.org', 'Sarah Stonebridge', 'Daniel Stonebridge'],
+    ['902', '', 'Oliver', 'Stonebridge', '6/30/2015', 'T&T', 'madstone@gmail.com', '', 'Sarah Stonebridge', ''],
+    ['903', '', 'Jo', 'Stonebridge', '1/5/2022', 'Cubbies', '', 'dad.stone@example-work.org', '', 'Daniel Stonebridge'],
   ],
 };
 
@@ -144,10 +144,12 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await expect(page.locator('.hero .script, .hero h1:not(.sr-only)')).toHaveCount(0);
       await page.fill('#r0-first', 'Zebulon');
       await page.fill('#r0-last', 'Racewell');
-      await page.fill('#r0-age', '6');
-      await expect(page.locator('.racer').first().locator('.chip')).toHaveText('Junior league · Puggles to Sparks');
+      // The league is picked, not an age (owner 2026-12-11): four choices, none chosen to start.
+      await expect(page.locator('#r0-league option')).toHaveText(['Choose a league', 'Junior · Puggles, Cubbies, Sparks (ages 2–7)', 'Senior · T&T and Trek (ages 8–13)', 'Adult League · Journey students (free)', 'Adult League · Adults 19 and up ($5)']);
+      await expect(page.locator('#r0-league')).toHaveValue('');
+      await page.selectOption('#r0-league', 'junior');
       // Not on file: nothing is shown (no "not found").
-      await page.locator('#r0-age').focus();
+      await page.locator('#r0-league').focus();
       await page.waitForTimeout(1000);
       await expect(page.locator('#sibs')).toBeHidden();
       if (phone === 'Pixel 7') await shot(page, 'form-pixel7.png');
@@ -155,15 +157,15 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await expect(page.locator('#r1-first')).toBeFocused();
       await page.fill('#r1-first', 'Quintessa');
       await page.fill('#r1-last', 'Racewell');
-      await page.fill('#r1-age', '10');
-      await expect(page.locator('.racer').nth(1).locator('.chip')).toHaveText('Senior league · T&T and Trek');
+      await page.selectOption('#r1-league', 'senior');
       await expect(page.locator('.racer').nth(1).locator('.fee')).toBeHidden();
       // The parent races too: the Adult League, and the $5 note on that racer only.
       await page.click('#add');
       await page.fill('#r2-first', 'Pat');
       await page.fill('#r2-last', 'Racewell');
-      await page.fill('#r2-age', '41');
-      await expect(page.locator('.racer').nth(2).locator('.chip')).toHaveText('Adult league · Journey and adults');
+      await page.selectOption('#r2-league', 'adult');
+      await expect(page.locator('.racer').nth(2).locator('.fee')).toBeHidden();   // a Journey student races free
+      await page.selectOption('#r2-league', 'adult-pay');
       if (phone === 'iPhone 14') {
         await page.locator('.racer').nth(2).scrollIntoViewIfNeeded();
         await shot(page, 'form-racers-iphone14.png');
@@ -182,7 +184,8 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await expect(page.locator('#submit')).toHaveText('Sign up 3 racers');
       await page.click('#submit');
       await expect(page.locator('#done')).toBeVisible();
-      await expect(page.locator('#cars li b')).toHaveText(['#1', '#2', '#3']);
+      // Numbers by league: Junior from 1, Senior from 50, the Adult League from 100.
+      await expect(page.locator('#cars li b')).toHaveText(['#1', '#50', '#100']);
       await expect(page.locator('#done-fee')).toContainText('any Wednesday night before the race');
       await expect(page.locator('#dates')).toBeVisible();
       await expect(page.locator('#done-mail')).toContainText('We emailed you your car numbers');
@@ -193,7 +196,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       const stored = JSON.stringify([...w.storage.map.entries()]);
       for (const secret of ['Zebulon', 'Quintessa', 'Racewell', '0142', 'pat.racewell']) expect(stored).not.toContain(secret);
       const list = (await w.storage.get('gp:list:2027')).list;
-      expect(list[0]).toMatchObject({ cars: [{ n: 1, league: 'junior', fee: false }, { n: 2, league: 'senior', fee: false }, { n: 3, league: 'adult', fee: true }], build: true });
+      expect(list[0]).toMatchObject({ cars: [{ n: 1, league: 'junior', fee: false }, { n: 50, league: 'senior', fee: false }, { n: 100, league: 'adult', fee: true }], build: true });
       const sealed = await w.storage.get(`gp:s:${list[0].id}`);
       const lead = await openAsLeaders(w.gpRing, list[0].id, sealed.leaders);
       expect(lead.racers.map((r) => r.first)).toEqual(['Zebulon', 'Quintessa', 'Pat']);
@@ -219,16 +222,17 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await expect(page.locator('#edit-banner')).toBeVisible();
       await expect(page).toHaveURL(`${ORIGIN}/grandprix/`);   // the secrets left the address bar
       await expect(page.locator('#r1-first')).toHaveValue('Quintessa');
-      await expect(page.locator('.racer .car-tag')).toHaveText(['Car #1', 'Car #2', 'Car #3']);
+      await expect(page.locator('.racer .car-tag')).toHaveText(['Car #1', 'Car #50', 'Car #100']);
+      await expect(page.locator('#r2-league')).toHaveValue('adult-pay');
       await expect(page.locator('#dates')).toBeVisible();
       await page.fill('#r1-first', 'Quinn');
       await page.click('#add');
       await page.fill('#r3-first', 'Marigold');
       await page.fill('#r3-last', 'Racewell');
-      await page.fill('#r3-age', '4');
+      await page.selectOption('#r3-league', 'junior');
       await page.click('#submit');
       await expect(page.locator('#done-script')).toHaveText('Saved');
-      await expect(page.locator('#cars li b')).toHaveText(['#1', '#2', '#3', '#4']);
+      await expect(page.locator('#cars li b')).toHaveText(['#1', '#50', '#100', '#2']);
       const after = await w.storage.get(`gp:s:${list[0].id}`);
       expect((await openAsLeaders(w.gpRing, list[0].id, after.leaders)).racers.map((r) => r.first)).toEqual(['Zebulon', 'Quinn', 'Pat', 'Marigold']);
 
@@ -255,7 +259,7 @@ test.describe('Grand Prix pages at 360 px', () => {
     await page.goto(`${ORIGIN}/grandprix/`);
     await page.fill('#r0-first', 'Bartholomew-Alexander');
     await page.fill('#r0-last', 'Featherstonehaugh');
-    await page.fill('#r0-age', '12');
+    await page.selectOption('#r0-league', 'senior');
     for (let i = 1; i < gp.GP_RACERS_PER_SIGNUP; i++) await page.click('#add');
     await expect(page.locator('#add')).toBeHidden();
     await noOverflow(page);
@@ -343,19 +347,22 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.fill('#r0-last', 'Stonebridge');
       // Never asked while a name is half typed.
       expect(w.lookups || 0).toBeLessThanOrEqual(1);
-      await page.fill('#r0-age', '7');
+      await page.selectOption('#r0-league', 'junior');
       await expect(page.locator('#sibs')).toBeVisible();
       await expect(page.locator('#sibs-q')).toHaveText('Signing up more of the Stonebridge family?');
       await expect(page.locator('.sib-chip')).toHaveText(['+ J··· Stonebridge · Junior', '+ O···r Stonebridge · Senior']);
       await expect(page.locator('#sibs-mail')).toHaveText("We'll send the confirmation to dad···@··· and mad···@gmail.com.");
-      await expect(page.locator('#p-email-opt')).toBeVisible();
+      // The family's email on file gets it: the contact email is hidden until asked for.
+      await expect(page.locator('#p-email-field')).toBeHidden();
+      await expect(page.locator('#p-email-onfile')).toBeVisible();
       expect(w.asked.map((a) => `${a.first} ${a.last}`)).toEqual(['Maddie Stonebridge']);
       const tag = phone === 'Pixel 7' ? 'pixel7' : 'iphone14';
       await page.locator('#sibs').scrollIntoViewIfNeeded();
       await shot(page, `chips-${tag}.png`);
       await page.locator('.sib-chip', { hasText: 'O···r' }).click();
       await expect(page.locator('.racer--sib .sib-name')).toHaveText(['O···r Stonebridge']);
-      await expect(page.locator('.racer--sib input')).toHaveCount(0);   // never editable
+      await expect(page.locator('.racer--sib input')).toHaveCount(0);   // the name is never editable
+      await expect(page.locator('.racer--sib select')).toHaveValue('senior');   // the league is preselected, and can change
       await expect(page.locator('.sib-chip')).toHaveText(['+ J··· Stonebridge · Junior']);
       await page.locator('.sib-chip').click();
       await expect(page.locator('#sibs')).toBeHidden();
@@ -407,7 +414,7 @@ for (const [name, device] of [['360x740', { viewport: { width: 360, height: 740 
       await serve(page, w);
       await page.goto(`${ORIGIN}/grandprix/`);
       await page.click('#add');
-      await page.fill('#r1-age', '41');
+      await page.selectOption('#r1-league', 'adult-pay');
       const open = async (sel) => {
         const el = page.locator(sel).last();
         await el.scrollIntoViewIfNeeded();
@@ -419,12 +426,91 @@ for (const [name, device] of [['360x740', { viewport: { width: 360, height: 740 
         });
         expect(ok, `${sel} is not covered`).toBe(true);
       };
-      for (const sel of ['#add', '.racer .fee', '#build', '.add-hint']) await open(sel);
+      for (const sel of ['#add', '#add-parent', '.racer .fee', '#build']) await open(sel);
       // Remove is on the same line as "Racer 2", at the right.
       const title = await page.locator('.racer').nth(1).locator('.racer-title').boundingBox();
       const remove = await page.locator('.racer').nth(1).locator('.racer-remove').boundingBox();
       expect(Math.abs((remove.y + remove.height / 2) - (title.y + title.height / 2))).toBeLessThan(8);
       expect(remove.x).toBeGreaterThan(title.x + title.width);
+    });
+  });
+}
+
+// A parent to race, and racer 1's Adult switch (owner 2026-12-11).
+for (const [phone, device] of Object.entries(PHONES)) {
+  test.describe(`Grand Prix grown-ups on ${phone}`, () => {
+    test.use({ ...device, timezoneId: 'America/New_York' });
+
+    test('"Add a parent to race" offers the family\'s parents masked, or someone else; a picked parent is the $5 Adult League', async ({ page }) => {
+      const w = await world();
+      await serve(page, w);
+      await page.goto(`${ORIGIN}/grandprix/`);
+      await page.fill('#r0-first', 'Madison');
+      await page.fill('#r0-last', 'Stonebridge');
+      await page.selectOption('#r0-league', 'junior');
+      await expect(page.locator('#sibs')).toBeVisible();
+      await page.click('#add-parent');
+      await expect(page.locator('#parents .sib-chip')).toHaveText(['+ S···h Stonebridge', '+ D···l Stonebridge', 'Someone else']);
+      const tag = phone === 'Pixel 7' ? 'pixel7' : 'iphone14';
+      await page.locator('#parents').scrollIntoViewIfNeeded();
+      await shot(page, `parent-chooser-${tag}.png`);
+      await page.locator('#parents .sib-chip', { hasText: 'S···h' }).click();
+      const row = page.locator('.racer--sib', { hasText: 'S···h Stonebridge' });
+      await expect(row.locator('select')).toHaveValue('adult-pay');
+      await expect(row.locator('.fee')).toBeVisible();
+      await expect(row.locator('.sib-mail')).toHaveText("We'll send the confirmation to mad···@gmail.com.");
+      // Someone else: a typed racer like any other.
+      await page.click('#add-parent');
+      await expect(page.locator('#parents .sib-chip')).toHaveText(['+ D···l Stonebridge', 'Someone else']);
+      await page.locator('#parents .sib-chip', { hasText: 'Someone else' }).click();
+      await expect(page.locator('#r2-first')).toBeFocused();
+      await page.fill('#r2-first', 'Grandpa');
+      await page.fill('#r2-last', 'Stonebridge');
+      await page.selectOption('#r2-league', 'adult-pay');
+      // The email on file gets it: the contact email is hidden and optional.
+      await expect(page.locator('#p-email-field')).toBeHidden();
+      await expect(page.locator('#p-email-onfile')).toBeVisible();
+      await page.fill('#p-name', 'Sarah Stonebridge');
+      await page.fill('#p-phone', '207 555 0188');
+      await page.click('#submit');
+      await expect(page.locator('#done')).toBeVisible();
+      await expect(page.locator('#cars li span')).toHaveText(['Madison · Junior', 'S···h Stonebridge · Adult · $5', 'Grandpa · Adult · $5']);
+      await expect(page.locator('#cars li b')).toHaveText(['#1', '#100', '#101']);
+      await shot(page, `parent-finish-${tag}.png`);
+      const list = (await w.storage.get('gp:list:2027')).list;
+      expect(list[0].cars).toEqual([{ n: 1, league: 'junior', fee: false }, { n: 100, league: 'adult', fee: true }, { n: 101, league: 'adult', fee: true }]);
+      const lead = await openAsLeaders(w.gpRing, list[0].id, (await w.storage.get(`gp:s:${list[0].id}`)).leaders);
+      expect(await openSibling(w.gpRing, lead.racers[1].sib)).toEqual({ first: 'Sarah', last: 'Stonebridge', age: null });
+      expect(w.sent.at(-1).message.body.content).toContain('Signed up: Madison Stonebridge, Sarah Stonebridge.');
+      const stored = JSON.stringify([...w.storage.map.entries()].filter(([k]) => k.startsWith('gp:')));
+      for (const secret of ['Sarah', 'Daniel', 'Grandpa', '0188']) expect(stored).not.toContain(secret);
+      expect(await page.evaluate(() => window.__csp)).toEqual([]);
+    });
+
+    test('racer 1\'s Adult switch: the $5 Adult League, no dropdown, and no family lookup for that name', async ({ page }) => {
+      const w = await world();
+      await serve(page, w);
+      await page.goto(`${ORIGIN}/grandprix/`);
+      await page.click('.racer .adult-toggle');
+      await expect(page.locator('.racer .adult-toggle')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('#r0-league')).toBeHidden();
+      await page.fill('#r0-first', 'Madison');
+      await page.fill('#r0-last', 'Stonebridge');
+      await page.locator('#r0-first').focus();
+      await page.waitForTimeout(1200);
+      expect(w.lookups || 0).toBe(0);
+      await expect(page.locator('#sibs')).toBeHidden();
+      await expect(page.locator('.racer').first().locator('.fee')).toBeVisible();
+      // Off again: the dropdown is back and the name is looked up.
+      await page.click('.racer .adult-toggle');
+      await expect(page.locator('#r0-league')).toBeVisible();
+      await expect(page.locator('#sibs')).toBeVisible();
+      // On once more: the suggestions from that name go away.
+      await page.click('.racer .adult-toggle');
+      await expect(page.locator('#sibs')).toBeHidden();
+      // Only racer 1 has the switch.
+      await page.click('#add');
+      await expect(page.locator('.racer').nth(1).locator('.adult-toggle')).toBeHidden();
     });
   });
 }

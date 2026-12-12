@@ -7,7 +7,7 @@ import {
 } from './grandPrixCrypto.js';
 
 // The Grand Prix sign-up's two sealed copies (docs/GRAND-PRIX-SIGNUP.md).
-const RECORD = { v: 1, racers: [{ first: 'Ada', last: 'Lovelace', age: 6 }], parent: { name: 'Pat', phone: '(207) 555-0123', email: 'pat@example.org' }, build: true };
+const RECORD = { v: 1, racers: [{ first: 'Ada', last: 'Lovelace', league: 'junior', pays: false }], parent: { name: 'Pat', phone: '(207) 555-0123', email: 'pat@example.org' }, build: true };
 
 async function historyWith(pass) {
   const h = await createHistoryKey(pass);

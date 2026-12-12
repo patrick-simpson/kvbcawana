@@ -41,6 +41,7 @@ export function seasonTokens(season, gp) {
     adultMin: String(a.min),
     feeAge: String(season.feeAge),
     fee: gp.GP_ADULT_FEE,
+    ...Object.fromEntries(gp.leagueChoices(season).map((c) => [`choice_${c.value.replace('-', '_')}`, c.label])),
     feeWords: gp.GP_FEE_WORDS,
     perSignup: String(gp.GP_RACERS_PER_SIGNUP),
     purgeDays: String(gp.GP_PURGE_DAYS),
@@ -48,21 +49,6 @@ export function seasonTokens(season, gp) {
   };
 }
 
-/**
- * The league chip beside an age as it is typed ("Senior league · T&T and Trek"), or a hint;
- * `fee` when this racer pays the adult fee.
- * @param {string} ageText @param {any} season @param {any} gp
- * @returns {{ tone: 'league' | 'hint' | 'warn' | 'none', text: string, league: string, fee: boolean }}
- */
-export function leagueChip(ageText, season, gp) {
-  const t = String(ageText || '').trim();
-  if (!t) return { tone: 'none', text: '', league: '', fee: false };
-  if (!/^\d{1,2}$/.test(t)) return { tone: 'warn', text: 'Numbers only', league: '', fee: false };
-  const l = gp.leagueFor(Number(t), season);
-  if (l) return { tone: 'league', text: `${l.name} league · ${l.clubs}`, league: l.id, fee: gp.paysFee(Number(t), season) };
-  const { min } = gp.ageRange(season);
-  return { tone: 'warn', text: `${min} and up`, league: '', fee: false };
-}
 
 
 /** What the page says when it is not taking sign-ups. @param {string} why @param {string} closes words like "Sat, Mar 6 at 2 PM" */
@@ -116,7 +102,7 @@ export function changeRacers(rows, plain) {
 
 /** The form's field ids for an error key ("racer.0.first" -> "r0-first"). @param {string} key */
 export function fieldId(key) {
-  const m = /^racer\.(\d+)\.(first|last|age)$/.exec(key);
+  const m = /^racer\.(\d+)\.(first|last|league)$/.exec(key);
   if (m) return `r${m[1]}-${m[2]}`;
   return { 'parent.name': 'p-name', 'parent.phone': 'p-phone', 'parent.email': 'p-email', racers: 'racers' }[key] || '';
 }
@@ -164,4 +150,14 @@ export const siblingQuestion = (last) => `Signing up more of the ${last} family?
 /** Where the confirmation goes, for a match. @param {string[]} emails */
 export function siblingMailWords(emails) {
   return emails.length ? `We'll send the confirmation to ${andWords(emails)}. Type an email below too if you want it there as well.` : '';
+}
+
+/**
+ * Must the parent type an email? Not when the family's email on file gets the confirmation,
+ * unless a parent picked to race has no email on file (owner 2026-12-11: then ask).
+ * @param {{ emails: string[] } | null} match @param {{ email?: string }[]} pickedParents
+ */
+export function emailNeeded(match, pickedParents) {
+  if (!match || !match.emails || !match.emails.length) return true;
+  return pickedParents.some((g) => !g.email);
 }

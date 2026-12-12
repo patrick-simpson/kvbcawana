@@ -10,7 +10,7 @@ The page: awana.kvbchurch.org/grandprix/ (`site/grandprix/`; `/grand-prix` redir
 
 | | |
 |---|---|
-| Build day | Sat 2027-03-06, 2-4 PM, fellowship hall. Bring paints. |
+| Build day | Sat 2027-03-06, 2-4 PM, fellowship hall. |
 | Car check-in | Wed 2027-03-17 during club (pre-qualify: leave the car at club; Mr. Brian makes sure it is good to go; parents may watch about 6:30-7:00 PM), or race day by 1 PM |
 | Race | Sat 2027-03-20, 2 PM sharp; cars checked in 10 minutes before |
 | Leagues | One form, the league from the age (owner 2026-12-11): Junior 2-7 (Puggles to Sparks), Senior 8-13 (T&T and Trek), Adult League 14 and up (Journey and adults). The cut-offs are settings leaders can change. |

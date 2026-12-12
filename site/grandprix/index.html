@@ -87,7 +87,15 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
           Add another racer
         </button>
-        <p class="hint add-hint">Racing yourself? Add yourself as a racer.</p>
+        <button type="button" class="btn btn--add" id="add-parent">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
+          Add a parent to race · Adult League
+        </button>
+        <!-- Who races for the grown-ups: the family's parents on file (masked) or someone else. -->
+        <div class="sibs" id="parents" hidden>
+          <p class="sibs-q">Who’s racing?</p>
+          <div class="sibs-row" id="parents-row"></div>
+        </div>
 
         <fieldset class="group" id="parent">
           <legend>Parent or guardian</legend>
@@ -101,7 +109,8 @@
             <input id="p-phone" name="tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" required aria-describedby="p-phone-err">
             <p class="err" id="p-phone-err"></p>
           </div>
-          <div class="field">
+          <p class="onfile" id="p-email-onfile" hidden><span id="p-email-onfile-words"></span> <button type="button" class="btn btn--quiet" id="p-email-show">Use a different email</button></p>
+          <div class="field" id="p-email-field">
             <label for="p-email">Email <span id="p-email-opt" hidden>(optional)</span></label>
             <input id="p-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="120" required aria-describedby="p-email-hint p-email-err">
             <p class="hint" id="p-email-hint">Your car numbers and private change link go here.</p>
@@ -111,7 +120,7 @@
 
         <label class="tick" for="build">
           <input type="checkbox" id="build">
-          <span><b>We’re coming to build day</b><small><span data-gp="buildDayShort"></span>, <span data-gp="buildFrom"></span> to <span data-gp="buildTo"></span>, <span data-gp="buildWhere"></span>. Bring paints.</small></span>
+          <span><b>We’re coming to build day</b><small><span data-gp="buildDayShort"></span>, <span data-gp="buildFrom"></span> to <span data-gp="buildTo"></span>, <span data-gp="buildWhere"></span>.</small></span>
         </label>
 
 
@@ -163,7 +172,7 @@
       <ol class="steps">
         <li>
           <h3>Build day</h3>
-          <p><span data-gp="buildDay"></span>, <span data-gp="buildFrom"></span> to <span data-gp="buildTo"></span>, <span data-gp="buildWhere"></span>. Bring paints.</p>
+          <p><span data-gp="buildDay"></span>, <span data-gp="buildFrom"></span> to <span data-gp="buildTo"></span>, <span data-gp="buildWhere"></span>.</p>
           <button type="button" class="btn btn--cal" data-cal="build">Add to calendar</button>
         </li>
         <li>
@@ -194,11 +203,17 @@
         <button type="button" class="racer-remove" aria-label="Remove this racer">Remove</button>
       </div>
       <div class="racer-tags">
-        <span class="chip chip--league"></span>
         <span class="car-tag" hidden></span>
       </div>
       <p class="sib-name"></p>
       <p class="hint">On file with the church. Leaders see the full name.</p>
+      <p class="hint sib-mail" hidden></p>
+        <div class="field field--league">
+          <label data-for="league">League</label>
+          <select data-k="league" required><option value="">Choose a league</option></select>
+          <p class="err"></p>
+        </div>
+      <p class="fee" hidden><span data-gp="feeWords"></span></p>
     </li>
   </template>
 
@@ -206,10 +221,10 @@
     <li class="racer">
       <div class="racer-head">
         <h3 class="racer-title">Racer <span class="racer-n">1</span></h3>
+        <button type="button" class="adult-toggle" aria-pressed="false" hidden>Adult</button>
         <button type="button" class="racer-remove" aria-label="Remove this racer">Remove</button>
       </div>
       <div class="racer-tags">
-        <span class="chip" aria-live="polite"></span>
         <span class="car-tag" hidden></span>
       </div>
       <div class="racer-grid">
@@ -223,12 +238,13 @@
           <input data-k="last" autocomplete="off" autocapitalize="words" maxlength="40" required>
           <p class="err"></p>
         </div>
-        <div class="field field--age">
-          <label data-for="age">Age</label>
-          <input data-k="age" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" required>
+        <div class="field field--league">
+          <label data-for="league">League</label>
+          <select data-k="league" required><option value="">Choose a league</option></select>
           <p class="err"></p>
         </div>
       </div>
+      <p class="hint adult-note" hidden>Adult League, $5.</p>
       <p class="fee" hidden><span data-gp="feeWords"></span></p>
     </li>
   </template>
