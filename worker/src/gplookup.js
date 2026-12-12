@@ -671,7 +671,7 @@ export class GpLookup {
     if (!hh || hh.s !== r.season.season || !(this.now() < hh.x) || !Array.isArray(hh.e) || !Array.isArray(hh.k)) {
       return fail('That match has run out. Your confirmation went to the email you typed.', 400, { reason: 'expired' });
     }
-    await this.grandPrix().reminders?.onFile(r.entry, hh, picks);   // build day: the on-file addresses kept sealed for the reminder (gpreminder.js)
+    await this.grandPrix().reminders?.onFile(r.entry, hh, picks);   // the on-file addresses kept sealed for the reminders (gpreminder.js)
     // A typed email not on the family's record waits for a leader (gpemails.js, routes.md 10.34).
     await /** @type {any} */ (this).onSignup?.({ signup: r.entry.id, typed: b.skip, onFile: hh.e, child: String(hh.k[0]?.n || '') });
     const skip = normalizeEmail(b.skip);

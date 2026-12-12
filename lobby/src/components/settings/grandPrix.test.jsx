@@ -144,7 +144,7 @@ describe('the card’s pure part', () => {
   it('the season editor round-trips, and the state is in words', () => {
     expect(seasonFromForm(seasonForm(GP_SEASON_DEFAULT))).toEqual({
       build: { ...GP_SEASON_DEFAULT.build }, checkin: { ...GP_SEASON_DEFAULT.checkin }, race: { ...GP_SEASON_DEFAULT.race },
-      leagues: [{ id: 'junior', min: 2, max: 7 }, { id: 'senior', min: 8, max: 13 }, { id: 'adult', min: 14 }], feeAge: 19, closes: { ...GP_SEASON_DEFAULT.closes }, reminderDaysBefore: 7,
+      leagues: [{ id: 'junior', min: 2, max: 7 }, { id: 'senior', min: 8, max: 13 }, { id: 'adult', min: 14 }], feeAge: 19, closes: { ...GP_SEASON_DEFAULT.closes }, reminderDaysBefore: 7, raceReminderDaysBefore: 7,
     });
     expect(stateWords({ season: GP_SEASON_DEFAULT, state: { why: 'deadline' } })).toMatch(/^Closed/);
     expect(stateWords({ season: GP_SEASON_DEFAULT, state: { why: 'not-set-up' } })).toMatch(/open soon/);

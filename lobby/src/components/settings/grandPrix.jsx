@@ -69,7 +69,7 @@ const FIELDS = [
   ['Race day', [['raceDate', 'Date', 'date'], ['raceAt', 'Starts', 'time'], ['raceWhere', 'Where', 'text'], ['checkInMinutes', 'Cars checked in, minutes before', 'number']]],
   ['Leagues (ages)', [['juniorMin', 'Junior from', 'number'], ['juniorMax', 'Junior to', 'number'], ['seniorMin', 'Senior from', 'number'], ['seniorMax', 'Senior to', 'number'], ['adultMin', 'Adult League from', 'number'], ['feeAge', 'Pays $5 from age', 'number']]],
   ['Sign-ups close', [['closesDate', 'Date', 'date'], ['closesAt', 'Time', 'time']]],
-  ['Build-day reminder email', [['reminderDaysBefore', 'Days before build day', 'number']]],
+  ['Reminder emails (10 a.m.)', [['reminderDaysBefore', 'Build day: days before', 'number'], ['raceReminderDaysBefore', 'Race day: days before', 'number']]],
 ];
 
 function SeasonEditor({ admin, onSaved }) {

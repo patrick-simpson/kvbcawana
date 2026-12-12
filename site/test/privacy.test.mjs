@@ -49,6 +49,15 @@ test('the facts it states match the code it describes', () => {
   assert.match(words, /awana@kvbchurch\.org/);
   assert.match(read('worker', 'src', 'clubmail.js'), /MAIL_FROM_DEFAULT = 'awana@kvbchurch\.org'/);
   assert.match(read('scripts', 'grandprix', 'google.mjs'), /SCOPE = 'https:\/\/www\.googleapis\.com\/auth\/drive\.file'/);
+  // The reminders (owner 2026-12-12): every sign-up's address kept scrambled until the race-week
+  // reminder (gpreminder.js), deleted on cancel, at race day's start and with the season's sign-ups.
+  assert.match(words, /one the week before race day/);
+  assert.match(words, /deleted once the race-week reminder is sent/);
+  assert.doesNotMatch(words, /if you are coming to build day, it keeps your address/);
+  const reminder = read('worker', 'src', 'gpreminder.js');
+  assert.match(reminder, /if \(t >= raceStartsAt\(season\)\) \{ await this\.forgetAll\(\); return 0; \}/);
+  assert.match(read('worker', 'src', 'grandprix.js'), /this\.reminders\?\.forgetAll\(\)/);
+  assert.match(read('worker', 'src', 'grandprix.js'), /this\.reminders\?\.forget\(id\)/);
 });
 
 test('its policy allows its one stylesheet and nothing else', () => {

@@ -346,7 +346,7 @@ export class GrandPrix {
     // A page that makes race sheets asks for the email after (mailAfter), once it has the numbers.
     if (b.mailLater && b.mail) entry.mailDue = 'new';
     const mailed = entry.mailDue ? 'later' : await this.sendMail(season, entry, b.mail, b.token, false);
-    await this.reminders?.signedUp(entry, b.mail);   // build day ticked: the address kept sealed for the reminder (gpreminder.js)
+    await this.reminders?.signedUp(entry, b.mail);   // the address kept sealed for the reminders (gpreminder.js)
     await doc.save();
     return json({ id: b.id, cars, mailed });
   }
@@ -401,7 +401,7 @@ export class GrandPrix {
     if (b.mailLater && b.mail) entry.mailDue = 'changed';
     else delete entry.mailDue;
     const mailed = entry.mailDue ? 'later' : await this.sendMail(season, entry, b.mail, String(token), true);
-    await this.reminders?.signedUp(entry, b.mail);   // build day unticked: its sealed addresses deleted (gpreminder.js)
+    await this.reminders?.signedUp(entry, b.mail);   // build day unticked: no build-day reminder (gpreminder.js)
     await doc.save();
     return json({ id, cars: entry.cars, mailed });
   }
@@ -415,7 +415,7 @@ export class GrandPrix {
     doc.data.list[i] = { id: entry.id, cars: entry.cars.map((/** @type {any} */ c) => ({ n: c.n, league: c.league })), cancelled: true, at: entry.at, changedAt: new Date(this.now()).toISOString() };
     await this.storage.delete(`gp:s:${id}`);
     await this.jobs?.cancelled(id, entry.cars);   // the spreadsheet's rows marked Cancelled, struck through (gpjobs.js)
-    await this.reminders?.forget(id);   // the build-day reminder's sealed addresses deleted (gpreminder.js)
+    await this.reminders?.forget(id);   // the reminders' sealed addresses deleted (gpreminder.js)
     await doc.save();
     return json({ ok: true });
   }
@@ -491,6 +491,7 @@ export class GrandPrix {
     doc.data.cleared = new Date(this.now()).toISOString();
     await doc.save();
     await this.jobs?.purged(season.season);   // the season's Drive copies moved to the trash too (gpjobs.js)
+    await this.reminders?.forgetAll();   // the reminders' sealed addresses deleted with them (gpreminder.js)
     return n;
   }
 

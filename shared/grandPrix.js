@@ -39,7 +39,7 @@ export const GP_FEE_WORDS = '$5, paid at the check-in desk any Wednesday night b
  * @typedef {{ id: 'junior' | 'senior' | 'adult', name: string, clubs: string, min: number, max: number }} League
  * @typedef {{ season: string, build: { date: string, from: string, to: string, where: string },
  *   checkin: { date: string, raceDayBy: string }, race: { date: string, at: string, where: string, checkInMinutes: number },
- *   leagues: League[], feeAge: number, closes: { date: string, at: string }, reminderDaysBefore: number }} Season
+ *   leagues: League[], feeAge: number, closes: { date: string, at: string }, reminderDaysBefore: number, raceReminderDaysBefore: number }} Season
  */
 
 /** The 2027 season (owner 2026-12-11). Leaders change it in /settings. */
@@ -61,6 +61,8 @@ export const GP_SEASON_DEFAULT = /** @type {Season} */ (/** @type {unknown} */ (
   closes: Object.freeze({ date: '2027-03-06', at: '16:00' }),
   // The build-day reminder email goes this many days before build day, 10 AM (worker/src/gpreminder.js).
   reminderDaysBefore: 7,
+  // The race-week reminder email goes to every family this many days before race day, 10 AM (owner 2026-12-12).
+  raceReminderDaysBefore: 7,
 })));
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -127,6 +129,7 @@ export function sanitizeSeason(v, base = GP_SEASON_DEFAULT) {
       at: pick(s.closes?.at, base.closes.at, isTime),
     },
     reminderDaysBefore: pick(s.reminderDaysBefore, base.reminderDaysBefore ?? 7, (x) => Number.isInteger(x) && x >= 1 && x <= 21),
+    raceReminderDaysBefore: pick(s.raceReminderDaysBefore, base.raceReminderDaysBefore ?? 7, (x) => Number.isInteger(x) && x >= 1 && x <= 21),
   };
 }
 
