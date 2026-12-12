@@ -23,7 +23,7 @@ The page: awana.kvbchurch.org/grandprix/ (`site/grandprix/`; `/grand-prix` redir
 |---|---|---|---|---|---|
 | Child's first/last name, age | yes (own) | yes | NO | NO | NO |
 | Parent's name, phone | yes (own) | yes | NO | NO | NO |
-| Parent's email | yes (own) | yes | only in the one create/edit request, to send the email; never stored or logged | yes (the recipient) | NO |
+| Parent's email | yes (own) | yes | only in the one create/edit request, to send the email; never logged. The one exception: with build day ticked it is kept SEALED until the build-day reminder goes (below) | yes (the recipient) | NO |
 | Car numbers, leagues, build-day tick, which racers pay the $5 (yes or no each) | yes | yes | yes (it assigns the numbers) | in the email | NO (no list is served without a session) |
 | The private change link (id, token, key) | yes | NO | only in the create/edit request, to put it in the email; stores SHA-256(token) only | the email (not kept in Sent Items) | NO |
 | Counts (racers per league, build-day ticks) | | yes | yes | | the public page shows only open / closed / full |
@@ -51,7 +51,9 @@ The page: awana.kvbchurch.org/grandprix/ (`site/grandprix/`; `/grand-prix` redir
 
 Deleted for real: a cancel deletes `gp:s:<id>`; "Clear this season" (leaders, `POST /v1/grandprix/clear`, typing the season) and the cron `GP_PURGE_DAYS` (60) days after race day delete every `gp:s:*` and empty the list (only `next` is kept, so a number is never reused).
 
-Nothing else. No name, age, phone or address in any form; no email; no token; no IP. Tests assert that every stored value holds none of the test's names, emails or phone numbers.
+- `gpreminder:*`: the build-day reminder's addresses, SEALED under a Worker-only key, for build-day sign-ups only, until the reminder goes (the one exception, below).
+
+Nothing else. No name, age, phone or address in plain in any form; no email in plain; no token; no IP. Tests assert that every stored value holds none of the test's names, emails or phone numbers.
 
 ## Routes (routes.md 10.30)
 
@@ -83,6 +85,15 @@ After a sign-up the private link is saved on that phone (localStorage `awanaGran
 ## The email
 
 From awana@ (`clubMail.from()`), through `clubMail.graph` (the club email's app and secret; `clubMail.configured()` false = no email, the page shows the link to save and says the email is not set up). Subject "You're signed up for the Awana Grand Prix". Body: how many racers, the car numbers and leagues (and "$5" on a racer who pays, with when to pay), the dates, the private link, and "please don't forward this email". Never a child's name (the Worker never has one) and never the parent's name. Attached: `grand-prix-2027.ics` (race day; build day too if ticked; `shared/grandPrix.js icsFor`).
+
+## The build-day reminder (owner 2026-12-11)
+
+Owner: "if they said they are going to build day, send them a reminder email the week before about build day. Also mention that build day is parent-led, for safety purposes. Please make sure that children are not running, and are highly supervised."
+
+- When: `season.reminderDaysBefore` (a season setting, default 7) days before build day at 10:00 AM Eastern: Sat 2027-02-27 10 AM for the 2027-03-06 build day. Started by the Worker's own alarm (DST-correct), never a GitHub schedule. Once per sign-up with build day ticked.
+- **The one exception, said plainly.** Everywhere else the Worker never keeps a parent's email. For a build-day sign-up only, the address the parent typed (and, for a family matched by the sibling suggestions, the emails on file, as `/lookup/confirm` uses them) is kept SEALED (AES-256-GCM) under a key the Worker made and keeps in its own storage, until the reminder is sent. It is deleted when the reminder goes, when build day is unticked in an edit, on cancel, and at the start of build day, whichever comes first. Never logged or answered.
+- What it says (subject "Build day is next Saturday"): the date, time and place; the car numbers; the safety note in a box ("Build day is led by parents. For everyone’s safety, please stay with your children the whole time, keep them from running, and watch them closely around the tools.", `GP_BUILD_SAFETY`, the same words as the confirmation); "Open the link in your confirmation email to see or change your sign-up" (the private link cannot be rebuilt: the Worker keeps no token or key); "Can’t make it? You can build at home and check your car in on Wed, Mar 17 or race day by 1 PM." Children's names only to the on-file addresses (the confirmation's rule), never to a typed address.
+- Leaders: the card shows "Build-day reminders: N waiting · sends Sat, Feb 27 at 10 AM" and "Send a test to me" (to the Awana mailbox). `worker/src/gpreminder.js`, routes.md 10.32.
 
 ## Leaders (/settings → History → Grand Prix)
 

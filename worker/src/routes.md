@@ -24,6 +24,7 @@ here and keep its shape; a change of shape is a change to this file first.
   completed books and the award slips (`stationfeeds.js`, section 4). One more, the Grand Prix
   sibling index (10.31, built in the roster read's alarm, never a request's): boxes sealed under keys
   derived from a typed name, and each child's name sealed to the Grand Prix leaders' public key.
+  And the Grand Prix build-day reminder's addresses (10.32), sealed under a Worker-only key until the reminder goes.
 - **Paths.** The site serves the Worker under `/api`, so `GET /v1/x` here is
   `https://awana.kvbchurch.org/api/v1/x`. Bodies are JSON; `BODY_MAX` (128 KB)
   holds unless a route says otherwise. The entry point (`src/index.js`
@@ -2558,3 +2559,33 @@ for a common provider, "dad···@···" otherwise); the confirmation goes to t
 | `POST /v1/grandprix/lookup` | public | `{first, last, website?}` | `{last, siblings: [{name, league, pick, sealed}], emails: [masked], household}`; a miss, two children for one name, a stale index or the honeypot: the same shape, empty (`household: ''`); 400 `bad-name`; 409 `closed` / `deadline` / `full` / `not-set-up`; 429 `slow` (`retryAfterMs`) / `busy` |
 | `POST /v1/grandprix/lookup/confirm` | public + `X-GP-Token` | `{id, household, picks, key, skip?}` | `{mailed: 'sent' \| 'off' \| 'failed' \| 'limit' \| 'none', to: [masked]}`: the confirmation (`gpMail` + "Signed up: <full names>" + the .ics, `saveToSentItems: false`) to the on-file emails except `skip`; 400 `bad` / `expired`; 404 `not-found` (the sign-up's own token check) |
 | `GET /v1/grandprix/lookup/status` | session | | `{ready, index: {builtAt, children, households} \| null, mail, open, why, today: {lookups, found, confirms, failed}}` |
+
+### 10.32 Grand Prix build-day reminder (BUILT, owner 2026-12-11)
+
+`worker/src/gpreminder.js`. Owner: "if they said they are going to build day, send them a reminder email the week before about build
+day. Also mention that build day is parent-led, for safety purposes." One email per sign-up with build day ticked, at 10:00 AM
+Eastern `season.reminderDaysBefore` (default 7, 1-21, `sanitizeSeason`) days before build day: Sat 2027-02-27 10 AM for the
+2027-03-06 build day (`reminderAt`, DST-correct through `churchMs`). Started by the Durable Object's OWN alarm (`alarm()` runs
+`gpReminder.tick()` then `arm()`, which only pulls the alarm earlier; the cron arms it again), never a GitHub schedule.
+
+- THE ONE EXCEPTION to "the Worker never keeps a parent's email": for a build-day sign-up only, the address(es) are kept SEALED
+  (AES-256-GCM, AAD `gpr1|<part>`) under a Worker-only key `gpreminder:secret` (made on first use, like `gplookup:secret`) in
+  `gpreminder:p:<id>|typed` (the address typed in the create/edit request: the mail names NO child) and `gpreminder:p:<id>|home`
+  (the on-file emails from `/lookup/confirm`'s household box, with the names that confirmation listed; the names are dropped if
+  the car numbers changed since). A typed address also on file goes only with `home`. `gpreminder:index` holds tries and counts,
+  no address. Never logged, never answered.
+- Deleted when the reminder is sent (or given up), when build day is unticked in an edit, on cancel, at the start of build day
+  (the alarm and the cron), and when the sign-up leaves the list. Hooks: one line each in `grandprix.js` create/change/cancel
+  (`reminders.signedUp`, `reminders.forget`) and `gplookup.js confirm` (`reminders.onFile`).
+- Once only: marked `sending` (try counted) BEFORE Microsoft is asked; no network (status 0) or a restart mid-send = unknown,
+  never sent again; a refusal is tried again `GP_REMINDER_RETRY_MS` 15 min later, at most `GP_REMINDER_TRIES` 3; at most
+  `GP_REMINDERS_PER_TICK` 5 a tick and `GP_REMINDERS_PER_DAY` 300 a church day. `saveToSentItems: false`.
+- The mail (`reminderMail`, gpMail's look): subject "Build day is next Saturday"; the date, time and place; the car numbers;
+  the safety note `GP_BUILD_SAFETY` in a box; "Open the link in your confirmation email to see or change your sign-up." (the
+  private link cannot be rebuilt: no token or key is kept); "Can't make it? You can build at home and check your car in on Wed,
+  Mar 17 or race day by 1 PM." Names only to on-file addresses.
+
+| Route | Auth | Body | Answer |
+|---|---|---|---|
+| `GET /v1/grandprix/reminders` | session | | `{waiting, sent, failed, state: 'waiting' \| 'sending' \| 'done' \| 'past', words, at, when, days, zone, mail, to}`; `words` = "Build-day reminders: N waiting · sends Sat, Feb 27 at 10 AM" |
+| `POST /v1/grandprix/reminders/test` | session | `{}` | `{ok, to}`: the reminder with made-up cars, no names, subject "Test: ...", to the Awana mailbox (`MAIL_FROM`); 503 `not-configured`; 429 `busy` (`GP_REMINDER_TESTS_PER_HOUR` 5); 502 `graph` |
