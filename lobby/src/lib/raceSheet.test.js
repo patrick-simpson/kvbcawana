@@ -52,6 +52,24 @@ describe('the race sheet', () => {
     expect(sheetLeagueWords(S, 'adult', false)).toBe('Adult League · Journey students');
   });
 
+  it('embeds the real Figtree and Caveat Brush (never a fallback font)', async () => {
+    const bytes = await raceSheetsPdf({ PDFLib, fontkit, qrcode, fonts, season: S, racers: [{ first: 'A', last: 'B', league: 'junior', pays: false, car: 1 }], link: LINK });
+    const doc = await PDFLib.PDFDocument.load(bytes);
+    // Each embedded font: its name and the size of its font file. The three Figtree weights were
+    // instanced from the kit's variable font and keep its one name, so they differ by file.
+    const fontsIn = [];
+    for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+      if (!(obj instanceof PDFLib.PDFDict) || String(obj.get(PDFLib.PDFName.of('Type'))) !== '/FontDescriptor') continue;
+      const file = doc.context.lookup(obj.get(PDFLib.PDFName.of('FontFile2')));
+      fontsIn.push({ name: String(obj.get(PDFLib.PDFName.of('FontName'))).replace(/^\/([A-Z]{6}\+)?/, '').replace(/-\d+$/, ''), size: file ? file.getContents().length : 0 });
+    }
+    expect(fontsIn.map((f) => f.name).sort()).toEqual(['CaveatBrush-Regular', 'Figtree-Light', 'Figtree-Light', 'Figtree-Light']);
+    expect(fontsIn.every((f) => f.size > 1000)).toBe(true);   // the font files are really in the PDF
+    expect(new Set(fontsIn.map((f) => f.size)).size).toBe(4);   // four different files: Regular, Bold, Black and the brush
+    // A missing font file is an error, never a silent fallback.
+    await expect(raceSheetsPdf({ PDFLib, fontkit, qrcode, fonts: { ...fonts, black: undefined }, season: S, racers: [], link: LINK })).rejects.toThrow();
+  });
+
   it("a leader's sheet points at the sign-up page, not a family's link", async () => {
     const trace = [];
     await raceSheetsPdf({ PDFLib, fontkit, qrcode, fonts, season: S, racers: [{ first: 'A', last: 'B', league: 'senior', pays: false, car: 50 }], link: 'https://awana.kvbchurch.org/grandprix/', leader: true, trace });
