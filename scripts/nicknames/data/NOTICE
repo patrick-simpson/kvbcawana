@@ -6,6 +6,6 @@ https://github.com/carltonnorthern/nickname-and-diminutive-names-lookup
 created by Old Dominion University, Web Science and Digital Libraries Research Group,
 and licensed under the Apache License, Version 2.0 (LICENSE in this folder).
 
-Changes made here: none to names.csv. scripts/nicknames/build.mjs reads it together with our
+Changes made here: none to names.csv's content (line endings stored as LF). scripts/nicknames/build.mjs reads it together with our
 own additions (local.csv) and writes the grouped table in shared/nicknames.js, with names
 lower-cased and reduced to letters (so "k.c." becomes "kc").
