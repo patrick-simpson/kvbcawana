@@ -44,8 +44,10 @@ import { GP_MAILS_PER_SIGNUP } from './grandprix.js';
 import { base64ToBytes, bytesToBase64, pad, unpad } from '../../shared/cloud-crypto.js';
 import { GP_PAGE, closesAt, gpMail, icsFor, isSecret, leagueFor } from '../../shared/grandPrix.js';
 import {
-  GP_LOOKUP_SIBLINGS_MAX, ageOn, firstForms, lookupKey, maskEmail, maskFirst, normalizeEmail, normalizeName, sealSibling,
+  GP_LAST_PREFIX, GP_LOOKUP_SIBLINGS_MAX, ageOn, lookupKey, maskEmail, maskFirst, normalizeEmail, normalizeName, sealSibling,
 } from '../../shared/gpHousehold.js';
+import { rosterFirstForms } from '../../shared/nicknames.js';
+import { GpNicknames, mountGpNicknames } from './gpnicknames.js';
 
 /** Lookups from one network (`netOf`) in an hour (misses count too). */
 export const GP_LOOKUPS_PER_NET_HOUR = 30;
@@ -206,6 +208,11 @@ export class GpLookup {
     this.wantRoster = wantRoster || (async () => {});
     /** When a roster read was last asked for (memory). */
     this.askedAt = 0;
+    /** A family's own nicknames, sealed, applied at each build (gpnicknames.js). */
+    this.nicknames = new GpNicknames({
+      storage, secret: async () => (await this.keys()).tag, season: async () => (await this.grandPrix().season()).season.season,
+      sealOf: async (p) => (await this.storage.get(sealBucket(p)))?.entries?.[p] ?? null, rebuild: () => this.askForRoster(true),
+    });
     /** @type {Promise<{ tag: Uint8Array, box: Uint8Array, pick: Uint8Array, hh: CryptoKey }>|null} */
     this.keysP = null;
     /** @type {Map<string, number[]>} lookups per network (memory) */
@@ -328,7 +335,7 @@ export class GpLookup {
    *
    * Two layers, so a child is stored once however many names find them: each child's record
    * (names, ages, emails, siblings, parents) is sealed under a random key of its own
-   * (`gplookup:rec:`); each name a child is found under (firstForms x the first GP_LAST_PREFIX
+   * (`gplookup:rec:`); each name a child is found under (rosterFirstForms x the first GP_LAST_PREFIX
    * letters of the last name, lookupKey) holds a box, sealed under a key derived from that name,
    * listing who it finds: their record's id and key, whether it is their real first name, and
    * their last name (normalized) to check the rest of what was typed.
@@ -361,8 +368,14 @@ export class GpLookup {
     }));
     /** @type {Map<string, { i: number, x: boolean }[]>} name key -> the children found under it */
     const byKey = new Map();
+    // Each child under the real first name, the dataset's nicknames, the diminutive rules and the
+    // family's own (shared/nicknames.js rosterFirstForms: never another child's real first name
+    // with the same last-name prefix).
+    const custom = await this.nicknames.custom();
+    const forms = rosterFirstForms(kids.map((k, i) => ({ first: k.first, last: k.last, custom: custom[picks[i]] })), { prefix: GP_LAST_PREFIX });
+    await this.nicknames.keepChildren(picks);
     kids.forEach((k, i) => {
-      for (const [form, exact] of firstForms(k.first)) {
+      for (const [form, exact] of forms[i]) {
         const key = lookupKey(form, k.last);
         if (key) byKey.set(key, [...(byKey.get(key) || []), { i, x: exact }]);
       }
@@ -588,7 +601,7 @@ export class GpLookup {
   /** The cron: the index deleted once sign-ups close or it goes stale. */
   async purge() {
     const { season } = await this.grandPrix().season();
-    if (this.now() >= closesAt(season)) { await this.dropIndex(); return; }
+    if (this.now() >= closesAt(season)) { await this.dropIndex(); await this.nicknames.drop(); return; }
     const meta = await this.storage.get('gplookup:meta');
     if (meta && !(this.now() - meta.at < GP_LOOKUP_STALE_MS)) await this.dropIndex();
     if (await this.needsIndex()) await this.askForRoster();
@@ -603,4 +616,5 @@ export function mountGpLookup(registry, core) {
   registry.add('GET', '/v1/grandprix/lookup/status', 'session', async () => json(await g().status()));
   // The leaders' "Refresh the family list": one roster read soon, through the stations' read clock.
   registry.add('POST', '/v1/grandprix/lookup/refresh', 'session', async () => json({ asked: await g().askForRoster(true) }));
+  mountGpNicknames(registry, () => g().nicknames);   // GET/PUT /v1/grandprix/nicknames: a family's own, sealed
 }
