@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { generateKeyPair, importPrivateKey, keyRing } from './cloud-crypto.js';
 import {
-  GP_EMAIL_MASK_DOMAINS, GP_MASK, ageOn, isSiblingWire, firstForms, lookupKey, lookupReady, maskEmail, maskFirst, nameLooksComplete, normalizeEmail, normalizeName,
-  openSibling, sealSibling,
+  GP_EMAIL_MASK_DOMAINS, GP_MASK, ageOn, isSiblingWire, firstForms, lookupKey, lookupReady, maskEmail, maskFirst, maskLast, nameLooksComplete, normalizeEmail, normalizeName,
+  openSibling, sealSibling, surnameParts, surnamesMatch,
 } from './gpHousehold.js';
 import { NICKNAME_GROUPS, nicknameGroups, nicknameVariants } from './nicknames.js';
 
@@ -69,6 +69,24 @@ describe('nicknames', () => {
 });
 
 describe('masks', () => {
+  it('a last name shows in full only when it is the family name typed; any other is masked like a first name', () => {
+    expect(maskLast('Simpson', 'simpson')).toBe('Simpson');
+    expect(maskLast('Davis', 'Simpson')).toBe(`D${GP_MASK}s`);
+    expect(maskLast('Smith-Jones', 'Smith')).toBe(`S${GP_MASK}s`);
+    expect(maskLast("O'Brien", 'OBrien')).toBe("O'Brien");
+    expect(maskLast('', 'Simpson')).toBe('');
+  });
+
+  it('last names of one family: the same name or a part of a hyphenated or two-word name in common', () => {
+    expect([...surnameParts('Smith-Jones')].sort()).toEqual(['jones', 'smith', 'smithjones']);
+    expect(surnamesMatch('Smith-Jones', 'Smith')).toBe(true);
+    expect(surnamesMatch('Jones', 'Smith-Jones')).toBe(true);
+    expect(surnamesMatch('Van Dyke', 'van dyke')).toBe(true);
+    expect(surnamesMatch('Smith', 'Smithers')).toBe(false);
+    expect(surnamesMatch('Smith', 'Jones')).toBe(false);
+    expect(surnamesMatch('', '')).toBe(false);
+  });
+
   it('a first name is its first and last letter with three dots, whatever its length', () => {
     expect(maskFirst('Madison')).toBe(`M${GP_MASK}n`);
     expect(maskFirst('Max')).toBe(`M${GP_MASK}x`);

@@ -705,6 +705,23 @@ export function parseHouseholdCsv(text) {
  * @returns {string[][] | null}
  */
 export function householdLists(text) {
+  const t = householdTable(text);
+  if (!t) return null;
+  /** @type {string[][]} */
+  const out = [];
+  for (const g of t.groups) if (g.kids.length) out.push(g.kids);
+  return out;
+}
+
+/**
+ * /household/csv as rows: the header (lower case, spaces squashed) and the data rows, or
+ * null when it is not that CSV (the login form, a page, no Household ID / Active Clubbers).
+ * Only Household ID, Active Clubbers, Email and Alt Email are read from it; the addresses,
+ * phones and notes never leave this function.
+ * @param {string} text
+ * @returns {{ groups: { kids: string[], emails: string[] }[] } | null}
+ */
+function householdTable(text) {
   const t = String(text || '').replace(/^\uFEFF/, '');
   if (!t || isLoginPage(t) || /^\s*</.test(t)) return null;
   /** @type {string[][]} */
@@ -728,14 +745,30 @@ export function householdLists(text) {
   const idCol = head.indexOf('household id');
   const kidsCol = head.indexOf('active clubbers');
   if (idCol < 0 || kidsCol < 0) return null;
-  /** @type {string[][]} */
-  const out = [];
+  const mailCols = [head.indexOf('email'), head.indexOf('alt email')].filter((i) => i >= 0);
+  /** @type {{ kids: string[], emails: string[] }[]} */
+  const groups = [];
   for (const r of rows.slice(1)) {
     if (!String(r[idCol] || '').trim()) continue;
     const kids = String(r[kidsCol] || '').split(',').map((k) => squash(k).slice(0, 80)).filter(Boolean);
-    if (kids.length) out.push(kids);
+    const emails = [];
+    for (const i of mailCols) for (const e of String(r[i] || '').split(/[\s,;]+/)) { const m = e.trim().toLowerCase(); if (m.includes('@') && m.length <= 254) emails.push(m); }
+    groups.push({ kids, emails });
   }
-  return out;
+  return { groups };
+}
+
+/**
+ * TwoTimTwo's OWN households for the Grand Prix sibling suggestions (gplookup.js): each
+ * household with active children, as its children's "First Last" names and the household's
+ * Email / Alt Email (lower case), in memory only, for one index build. No household id, no
+ * address, no phone survives. null when it is not that CSV.
+ * @param {string} text
+ * @returns {{ kids: string[], emails: string[] }[] | null}
+ */
+export function householdGroups(text) {
+  const t = householdTable(text);
+  return t ? t.groups.filter((g) => g.kids.length) : null;
 }
 
 /** @param {string} html */
@@ -1167,6 +1200,17 @@ export class TwoTimTwoClient {
     return all
       ? { ok: /** @type {const} */ (true), households: all.filter((kids) => kids.length >= 2), names: all.flat() }
       : { ok: /** @type {const} */ (false), error: 'households-unreadable' };
+  }
+
+  /**
+   * TwoTimTwo's households for the Grand Prix sibling suggestions (householdGroups): names and
+   * the household's emails, in memory for one index build. @param {{ waitMs?: number, kind?: string }} [opts]
+   */
+  async householdGroups(opts = {}) {
+    const page = await this.page('/household/csv', { kind: 'gp-households', ...opts });
+    if (!page.ok) return page;
+    const groups = householdGroups(page.html);
+    return groups ? { ok: /** @type {const} */ (true), groups } : { ok: /** @type {const} */ (false), error: 'households-unreadable' };
   }
 
   /**

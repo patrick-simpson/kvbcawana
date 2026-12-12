@@ -117,6 +117,41 @@ export function maskFirst(name) {
 }
 
 /**
+ * A brother's, sister's or parent's last name as the page may show it (owner 2026-12-11, after
+ * "Micah Simpson" offered other families' children as "… Simpson"): in full only when it is the
+ * family name the parent typed (the matched child's own last name); any other last name is
+ * masked like a first name ("Davis" -> "D···s"), so no other family's surname is shown.
+ * @param {unknown} last @param {unknown} familyLast
+ */
+export function maskLast(last, familyLast) {
+  const l = String(last ?? '').trim();
+  return normalizeName(l) && normalizeName(l) === normalizeName(familyLast) ? l : maskFirst(l);
+}
+
+/**
+ * A last name's parts, normalized: the whole name and each hyphen- or space-separated part of
+ * at least GP_NAME_MIN letters ("Smith-Jones" -> smithjones, smith, jones). @param {unknown} last
+ */
+export function surnameParts(last) {
+  const out = new Set();
+  const whole = normalizeName(last);
+  if (whole) out.add(whole);
+  for (const p of String(last ?? '').split(/[-\s\u2010-\u2015]+/)) { const n = normalizeName(p); if (n.length >= GP_NAME_MIN) out.add(n); }
+  return out;
+}
+
+/**
+ * Could two last names be one family's (the fallback sibling rule, without TwoTimTwo's
+ * household)? The same name, or one part in common, so "Smith-Jones" goes with "Smith" or
+ * "Jones" and never with "Davis". @param {unknown} a @param {unknown} b
+ */
+export function surnamesMatch(a, b) {
+  const pa = surnameParts(a);
+  for (const p of surnameParts(b)) if (pa.has(p)) return true;
+  return false;
+}
+
+/**
  * An email as the page may show it: the first three letters of the part before the @ (one
  * letter when that part is under four), three dots, then the domain for a common provider
  * ("mad···@gmail.com") or three dots for any other ("mad···@···"). '' when it is not an email.

@@ -2546,7 +2546,15 @@ by "Clear this season".
 the first three letters of the last name, when exactly ONE child fits, gets that child's whole last name and league and is shown that child's brothers and sisters as masks ("M···n"), their leagues, and the on-file emails masked ("mad···@gmail.com"
 for a common provider, "dad···@···" otherwise); the confirmation goes to the on-file emails with the children in full.
 
-- No TwoTimTwo read of its own: `stationfeeds.js readRoster` hands every roster read to `GpLookup.takeRoster`, which REPLACES the
+- Siblings (owner 2026-12-11, after one adult email pooled other families' children into one family): TwoTimTwo's OWN household. While
+  sign-ups are open and the GP key exists, each roster read brings ONE read of the household export (`client.householdGroups`, kind
+  `gp-households`, on the read clock, queued up to `GP_HOUSEHOLDS_WAIT_MS` 15 s; only Household ID, Active Clubbers, Email and Alt
+  Email are read, held in memory for that build only). A child is in a household when its normalized first + last name is listed
+  there and, where both sides have emails, they share one; a name that fits two households or none is not matched. Not matched, or
+  no export: children sharing an email AND a last name (`surnamesMatch`: "Smith-Jones" goes with "Smith" or "Jones"), never by email
+  alone, and an email on children of `GP_SHARED_EMAIL_SURNAMES` 3 or more families' last names joins nobody. The index format is 3
+  (an older one is rebuilt, never read). Parents come only from the child's own row. Design doc section 11.
+- `stationfeeds.js readRoster` hands every roster read to `GpLookup.takeRoster`, which REPLACES the
   index: `gplookup:hh:<0-127>` (tag = HMAC of the name key `n|<first>|<3 letters of the last>`, box = AES-GCM under HKDF(that name
   key, the Worker's secret) of who it finds: record id, record key, exact or nickname, last name), `gplookup:rec:<0-31>` (each child's
   record under a random key of its own), `gplookup:seal:<0-15>` (each child's `{first, last, age}` sealed to the Grand Prix key), `gplookup:meta` (counts, a time,
@@ -2560,9 +2568,9 @@ for a common provider, "dad···@···" otherwise); the confirmation goes to t
 
 | Route | Auth | Body | Answer |
 |---|---|---|---|
-| `POST /v1/grandprix/lookup` | public | `{first, last, website?}` (`last` may be its first 3 letters) | `{last, league, siblings: [{name, league, pick, sealed}], parents: [{name, pick, sealed, email}], emails: [masked], household}`; a miss, two children for what was typed, a stale index or the honeypot: the same shape, empty (`household: ''`); 400 `bad-name`; 409 `closed` / `deadline` / `full` / `not-set-up`; 429 `slow` (`retryAfterMs`) / `busy` |
+| `POST /v1/grandprix/lookup` | public | `{first, last, website?}` (`last` may be its first 3 letters) | `{last, league, siblings: [{name, last, league, pick, sealed}] (`last`: the sibling's own last name, whole only when it is the family name typed, else masked like a first name; at most 8, nothing said about more), parents: [{name, pick, sealed, email}], emails: [masked], household}`; a miss, two children for what was typed, a stale index or the honeypot: the same shape, empty (`household: ''`); 400 `bad-name`; 409 `closed` / `deadline` / `full` / `not-set-up`; 429 `slow` (`retryAfterMs`) / `busy` |
 | `POST /v1/grandprix/lookup/confirm` | public + `X-GP-Token` | `{id, household, picks, key, skip?}` | `{mailed: 'sent' \| 'off' \| 'failed' \| 'limit' \| 'none', to: [masked]}`: the confirmation (`gpMail` + "Signed up: <full names>" + the .ics, `saveToSentItems: false`) to the on-file emails except `skip`; 400 `bad` / `expired`; 404 `not-found` (the sign-up's own token check) |
-| `GET /v1/grandprix/lookup/status` | session | | `{ready, index: {builtAt, children, households} \| null, asked, mail, open, why, today: {lookups, found, confirms, failed}}` (`asked`: when a roster read was last asked for) |
+| `GET /v1/grandprix/lookup/status` | session | | `{ready, index: {builtAt, children, households, matched} \| null, asked, mail, open, why, today: {lookups, found, confirms, failed}}` (`asked`: when a roster read was last asked for) |
 | `POST /v1/grandprix/lookup/refresh` | session | `{}` | `{asked: true}`: the leaders' "Refresh the family list", one roster read soon through the stations' read clock |
 | `GET /v1/grandprix/nicknames` | session | | `{children: [{pick, sealed, custom: [nickname]}], max, longest}`: the last build's children, each name sealed to the GP key (the leaders' browser opens it), and the family's own nicknames (design section 10) |
 | `PUT /v1/grandprix/nicknames` | session | `{pick, names}` | `{pick, names}` cleaned (letters only, 2-20, at most 6; `[]` removes): stored sealed in `gpnick:custom` (AES-GCM, a key derived from `gplookup:secret`, keyed by pick), applied at the next index build, which it asks for; 400 `bad`, 404 `not-found` (not in the last build) |

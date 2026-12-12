@@ -3,14 +3,14 @@ import { SyncCore } from '../src/sync.js';
 import { everything, memoryStore, plainWords, signInV2 } from './helpers.js';
 import {
   GP_CONFIRMS_PER_HOUSEHOLD_DAY, GP_HOUSEHOLD_TTL_MS, GP_LOOKUP_ANSWER_MS, GP_LOOKUP_BODY_MAX, GP_LOOKUP_GAP_MS,
-  GP_LOOKUP_STALE_MS, GP_LOOKUPS_PER_DAY, GP_LOOKUPS_PER_NET_HOUR, childrenFrom,
+  GP_LOOKUP_STALE_MS, GP_LOOKUPS_PER_DAY, GP_LOOKUPS_PER_NET_HOUR, GP_SHARED_EMAIL_SURNAMES, childrenFrom,
 } from '../src/gplookup.js';
 import { bodyCapFor } from '../src/index.js';
 import { GP_SHEETS_BODY_MAX, GrandPrix } from '../src/grandprix.js';
 import { GP_SEASON_DEFAULT, closesAt } from '../../shared/grandPrix.js';
 import { createHistoryKey, keyRing, unwrapPrivateKey } from '../../shared/cloud-crypto.js';
 import { createGrandPrixKey, newSignupSecrets, openGrandPrixKey, tokenHash } from '../../shared/grandPrixCrypto.js';
-import { GP_MASK, openSibling } from '../../shared/gpHousehold.js';
+import { GP_LOOKUP_SIBLINGS_MAX, GP_MASK, openSibling } from '../../shared/gpHousehold.js';
 
 // The Grand Prix sibling suggestions (docs/GRAND-PRIX-HOUSEHOLD-LOOKUP.md, routes.md 10.31): an
 // index built from the roster read, sealed by name; masks only in the answer; the confirmation
@@ -107,6 +107,85 @@ describe('the roster as children and siblings (pure)', () => {
   });
 });
 
+describe('siblings: one family, never pooled by a shared contact (owner 2026-12-11)', () => {
+  const H = ['Clubber ID', 'Inactive', 'First Name', 'Last Name', 'Birthdate', 'Email', 'Alt Email'];
+  const row = (id, first, last, email = '', alt = '', born = '1/1/2018') => [String(id), '', first, last, born, email, alt];
+  const sibsOf = (r, first, groups = null) => {
+    const { kids } = childrenFrom(r, '2027-03-20', groups);
+    const k = kids.find((x) => x.first === first);
+    return k.sibs.map((j) => `${kids[j].first} ${kids[j].last}`).sort();
+  };
+
+  it('two families sharing a grandparent’s email stay two families', () => {
+    const r = { header: H, rows: [
+      row(1, 'Micah', 'Simpsonfake', 'simpfam@gmail.com', 'grandma@aol.com'), row(2, 'Ruth', 'Simpsonfake', 'simpfam@gmail.com'),
+      row(3, 'Abel', 'Davisfake', 'davisfam@gmail.com', 'grandma@aol.com'), row(4, 'Cora', 'Davisfake', 'davisfam@gmail.com', 'grandma@aol.com'),
+    ] };
+    expect(sibsOf(r, 'Micah')).toEqual(['Ruth Simpsonfake']);
+    expect(sibsOf(r, 'Abel')).toEqual(['Cora Davisfake']);
+    expect(childrenFrom(r, '2027-03-20').households).toBe(2);
+  });
+
+  it('an email on children of three or more families (a leader, a driver) joins nobody, not even two of one name', () => {
+    const r = { header: H, rows: [
+      row(1, 'Micah', 'Simpsonfake', 'leader@church.org'), row(2, 'Ruth', 'Simpsonfake', 'leader@church.org'),
+      row(3, 'Abel', 'Davisfake', 'leader@church.org'), row(4, 'Lena', 'Ortizfake', 'leader@church.org'),
+    ] };
+    for (const f of ['Micah', 'Ruth', 'Abel', 'Lena']) expect(sibsOf(r, f)).toEqual([]);
+    expect(GP_SHARED_EMAIL_SURNAMES).toBe(3);
+  });
+
+  it('never by email alone: two last names on one email are not siblings; the same name is', () => {
+    const r = { header: H, rows: [row(1, 'Micah', 'Simpsonfake', 'x@gmail.com'), row(2, 'Abel', 'Davisfake', 'x@gmail.com'), row(3, 'Ruth', 'Simpsonfake', 'x@gmail.com')] };
+    expect(sibsOf(r, 'Micah')).toEqual(['Ruth Simpsonfake']);
+    expect(sibsOf(r, 'Abel')).toEqual([]);
+  });
+
+  it('a hyphenated last name goes with either part, and not with a third name', () => {
+    const r = { header: H, rows: [
+      row(1, 'Ana', 'Smithe-Jonesy', 'fam@gmail.com'), row(2, 'Ben', 'Smithe', 'fam@gmail.com'), row(3, 'Cal', 'Jonesy', 'fam@gmail.com'),
+    ] };
+    expect(sibsOf(r, 'Ana')).toEqual(['Ben Smithe', 'Cal Jonesy']);
+    expect(sibsOf(r, 'Ben')).toEqual(['Ana Smithe-Jonesy']);   // Ben and Cal share no part of a name
+    // One family's three spellings count as ONE last name for the shared-contact rule.
+    expect(sibsOf({ header: H, rows: [...r.rows, row(4, 'Dee', 'Davisfake', 'fam@gmail.com')] }, 'Ana')).toEqual(['Ben Smithe', 'Cal Jonesy']);
+  });
+
+  it('TwoTimTwo’s own household wins: a blended family with two last names is one, and a shared email outside it joins nothing', () => {
+    const r = { header: H, rows: [
+      row(1, 'Micah', 'Simpsonfake', 'mom@gmail.com', 'grandma@aol.com'), row(2, 'Tess', 'Brownfake', 'mom@gmail.com'),
+      row(3, 'Ruth', 'Simpsonfake', 'cousins@gmail.com', 'grandma@aol.com'),
+      row(4, 'Lone', 'Kidfake', 'lone@gmail.com'), row(5, 'Lone', 'Kidfake', 'other@gmail.com'),
+    ] };
+    const groups = [
+      { kids: ['Micah Simpsonfake', 'Tess Brownfake'], emails: ['mom@gmail.com'] },
+      { kids: ['Ruth Simpsonfake'], emails: ['cousins@gmail.com'] },
+      { kids: ['Lone Kidfake'], emails: ['nobody@else.com'] },
+    ];
+    expect(sibsOf(r, 'Micah', groups)).toEqual(['Tess Brownfake']);   // not Ruth, though same name and grandma's email
+    expect(sibsOf(r, 'Ruth', groups)).toEqual([]);
+    const { matched, households } = childrenFrom(r, '2027-03-20', groups);
+    expect(matched).toBe(3);   // the two "Lone Kidfake": the emails do not fit, so neither is matched
+    expect(households).toBe(4);
+    // No household export: the fallback (same email AND last name) would join Micah and Ruth by grandma's address.
+    expect(sibsOf(r, 'Micah')).toEqual(['Ruth Simpsonfake']);
+  });
+
+  it('a name in two households (or none) is not matched, and falls back among the unmatched only', () => {
+    const r = { header: H, rows: [row(1, 'Sam', 'Leefake', 'a@gmail.com'), row(2, 'Jo', 'Leefake', 'a@gmail.com')] };
+    const groups = [{ kids: ['Sam Leefake'], emails: [] }, { kids: ['Sam Leefake'], emails: [] }];
+    expect(childrenFrom(r, '2027-03-20', groups).matched).toBe(0);
+    expect(sibsOf(r, 'Sam', groups)).toEqual(['Jo Leefake']);
+  });
+
+  it('a family larger than the cap answers the first eight, youngest first, and nothing about the rest', () => {
+    const rows = Array.from({ length: 11 }, (_, i) => row(i + 1, `Kidname${String.fromCharCode(97 + i)}`, 'Bigfamfake', 'big@gmail.com', '', `1/1/${2010 + i}`));
+    const { kids } = childrenFrom({ header: H, rows }, '2027-03-20', [{ kids: rows.map((x) => `${x[2]} ${x[3]}`), emails: ['big@gmail.com'] }]);
+    expect(kids[0].sibs).toHaveLength(GP_LOOKUP_SIBLINGS_MAX);
+    expect(kids[0].sibs[0]).toBe(10);   // the youngest
+  });
+});
+
 describe('Grand Prix lookup: the answer', () => {
   it('a full name finds the siblings as masks, their leagues, sealed tokens and masked emails, and nothing more', async () => {
     const s = await setup();
@@ -125,6 +204,27 @@ describe('Grand Prix lookup: the answer', () => {
     // Only the leaders' key opens a sibling's token: full name and age.
     const sib = r.body.siblings[1];
     expect(await openSibling(s.gpRing(), sib.sealed)).toEqual({ first: 'Oliver', last: 'Quillfeather', age: 10 });
+  });
+
+  it('each chip carries the sibling’s OWN last name: in full when it is the family name typed, masked when it is another', async () => {
+    const H = ['Clubber ID', 'Inactive', 'First Name', 'Last Name', 'Birthdate', 'Email', 'Alt Email'];
+    const rows = [
+      ['501', '', 'Micah', 'Simpsonfake', '5/5/2017', 'mom@gmail.com', ''],
+      ['502', '', 'Tessa', 'Brownfake', '5/5/2019', 'mom@gmail.com', ''],
+      ['503', '', 'Ruth', 'Simpsonfake', '5/5/2020', 'mom@gmail.com', ''],
+      ['504', '', 'Abel', 'Davisfake', '5/5/2018', 'grandpa@aol.com', ''],
+    ];
+    const s = await setup({ roster: null });
+    await s.core.gpLookup.takeRoster({ header: H, rows }, START, [
+      { kids: ['Micah Simpsonfake', 'Tessa Brownfake', 'Ruth Simpsonfake'], emails: ['mom@gmail.com'] },
+      { kids: ['Abel Davisfake'], emails: ['grandpa@aol.com'] },
+    ]);
+    const r = await s.look('Micah', 'Simpsonfake');
+    expect(r.body.siblings.map((x) => [x.name, x.last])).toEqual([[`R${GP_MASK}h`, 'Simpsonfake'], [`T${GP_MASK}a`, `B${GP_MASK}e`]]);   // youngest first
+    expect(JSON.stringify(r.body)).not.toContain('Brownfake');
+    expect(JSON.stringify(r.body)).not.toContain('Davisfake');
+    expect((await s.call('GET', '/v1/grandprix/lookup/status', undefined, { token: s.session })).body.index).toMatchObject({ children: 4, households: 2, matched: 4 });
+    expect(everything(s.storage)).not.toMatch(plainWords(['Micah', 'Tessa', 'Brownfake', 'Simpsonfake', 'Davisfake', 'mom@gmail[.]com', 'grandpa@aol[.]com']));
   });
 
   it('answers a nickname, any case and punctuation, but never a part of a first name', async () => {
@@ -234,7 +334,7 @@ describe('Grand Prix lookup: what is stored', () => {
     expect(everything(s.storage)).not.toMatch(plainWords(SECRETS));
     expect(typeof s.storage.map.get('gplookup:secret')).toBe('string');
     expect(s.storage.map.get('gplookup:meta')).toMatchObject({ children: 7, households: 4 });
-    expect(Object.keys(s.storage.map.get('gplookup:meta')).sort()).toEqual(['at', 'children', 'digest', 'households', 'names', 'v']);
+    expect(Object.keys(s.storage.map.get('gplookup:meta')).sort()).toEqual(['at', 'children', 'digest', 'households', 'matched', 'names', 'v']);
     // Every stored value stays well under the storage's 128 KiB.
     for (const [k, v] of s.storage.map) if (k.startsWith('gplookup:')) expect(JSON.stringify(v).length).toBeLessThan(64 * 1024);
   });

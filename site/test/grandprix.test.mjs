@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as gp from '../../shared/grandPrix.js';
 import {
-  LINK_STORE, carsWords, changeRacers, closedWords, fieldId, mailWords, problemWords, seasonTokens, andWords, siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer,
+  LINK_STORE, carsWords, changeRacers, closedWords, fieldId, mailWords, problemWords, seasonTokens, andWords, siblingLast, siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer,
 } from '../grandprix/logic.js';
 import { FAQ, RULES, publishedFaq, wordsHtml } from '../grandprix/content.mjs';
 import { faqPage, signupPage, starburst, tearPath } from '../grandprix/render.mjs';
@@ -61,6 +61,14 @@ test('brothers and sisters on file: masks only, nothing typed twice, plain words
   assert.deepEqual(siblingsToOffer(match, [{ first: 'Madison', last: 'stone' }], []).map((x) => x.name), ['O···r']);
   assert.deepEqual(siblingsToOffer(match, [{ first: 'Madison', last: 'Other' }], []).map((x) => x.name), ['M···n', 'O···r']);
   assert.equal(siblingWords(match.siblings[0], 'Stone', S), 'M···n Stone · Junior');
+  // Owner 2026-12-11: each chip wears the sibling's OWN last name; another family name comes masked.
+  const blended = { last: 'Stone', siblings: [{ name: 'T···a', last: 'B···n', league: 'junior', pick: 'd'.repeat(22) }, { name: 'R···h', last: 'Stone', league: 'junior', pick: 'e'.repeat(22) }] };
+  assert.equal(siblingWords(blended.siblings[0], 'Stone', S), 'T···a B···n · Junior');
+  assert.equal(siblingWords(blended.siblings[1], 'Stone', S), 'R···h Stone · Junior');
+  assert.equal(siblingLast(blended.siblings[0], 'Stone'), 'B···n');
+  assert.equal(siblingLast({ name: 'M···n' }, 'Stone'), 'Stone');   // an older answer: the family's
+  assert.deepEqual(siblingsToOffer(blended, [{ first: 'Tessa', last: 'Brown' }], []).map((x) => x.name), ['R···h']);
+  assert.deepEqual(siblingsToOffer(blended, [{ first: 'Tessa', last: 'Stone' }], []).map((x) => x.name), ['T···a', 'R···h']);
   assert.equal(siblingQuestion('Stone'), 'Signing up more of the Stone family?');
   assert.equal(andWords(['a', 'b', 'c']), 'a, b and c');
   assert.match(siblingMailWords(['mad···@gmail.com']), /^We'll send the confirmation to mad···@gmail\.com\./);

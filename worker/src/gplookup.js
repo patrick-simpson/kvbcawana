@@ -14,9 +14,12 @@
 // this Worker mail the confirmation to the email(s) on file, shown only as masks
 // ("mad···@gmail.com"). A miss answers the same shape, empty.
 //
-// NO TwoTimTwo read of its own: every roster read the stations already get
-// (stationfeeds.js readRoster) hands its parsed rows here, so the index refreshes at that same
-// moment and on that same clock (daily while stations are on, hourly on club nights).
+// Every roster read the stations already get (stationfeeds.js readRoster) hands its parsed rows
+// here, so the index refreshes at that same moment and on that same clock (daily while stations
+// are on, hourly on club nights). While there is an index to build, that read brings ONE read of
+// TwoTimTwo's household export with it, on the read clock (owner 2026-12-11): brothers and
+// sisters are TwoTimTwo's own household; without it, children sharing an email AND a last name
+// (childrenFrom). The export is held in memory for that build only.
 //
 // WHAT IS STORED (and nothing else):
 //   gplookup:secret       32 random bytes, made on first use (the owner sets up nothing)
@@ -44,7 +47,8 @@ import { GP_MAILS_PER_SIGNUP, GP_SHEETS_BODY_MAX, sheetAttachments } from './gra
 import { base64ToBytes, bytesToBase64, pad, unpad } from '../../shared/cloud-crypto.js';
 import { GP_PAGE, cleanSheets, closesAt, gpMail, icsFor, isSecret, leagueFor } from '../../shared/grandPrix.js';
 import {
-  GP_LAST_PREFIX, GP_LOOKUP_SIBLINGS_MAX, ageOn, lookupKey, maskEmail, maskFirst, normalizeEmail, normalizeName, sealSibling,
+  GP_LAST_PREFIX, GP_LOOKUP_SIBLINGS_MAX, ageOn, lookupKey, maskEmail, maskFirst, maskLast, normalizeEmail, normalizeName, sealSibling,
+  surnamesMatch,
 } from '../../shared/gpHousehold.js';
 import { rosterFirstForms } from '../../shared/nicknames.js';
 import { GpNicknames, mountGpNicknames } from './gpnicknames.js';
@@ -83,7 +87,7 @@ const enc = new TextEncoder();
 /** The answer to a miss (and to the honeypot): the hit's shape, empty. */
 const EMPTY = Object.freeze({ last: '', league: null, siblings: [], parents: [], emails: [], household: '' });
 /** The index's format: an index of another (an older deploy's) is rebuilt, never read. */
-const INDEX_VERSION = 2;
+const INDEX_VERSION = 3;   // 3 (2026-12-11): siblings by TwoTimTwo's household, else email AND last name
 const INDEX_PREFIXES = ['gplookup:hh:', 'gplookup:rec:', 'gplookup:seal:'];
 const REC_BUCKETS = 32;
 
@@ -131,14 +135,35 @@ function colOf(header, names) {
 }
 
 /**
- * The roster's active children, in memory only: names, age on race day, the emails on their
- * record (Email and Alt Email), and each child's siblings = the other children who share at
- * least one of those emails (by address, so a grandparent's email on two families joins only
- * the children it is really on). Pure.
- * @param {{ header: string[], rows: string[][] }} roster @param {string} raceDate YYYY-MM-DD
- * @returns {{ kids: { id: string, first: string, last: string, age: number|null, emails: string[], sibs: number[] }[], households: number }}
+ * An email on children of this many different families' last names (or more) is a shared
+ * contact (a leader, a grandparent, a driver), not a parent's: it joins nobody (owner
+ * 2026-12-11, after one adult email pooled other families' children into one family of eight).
  */
-export function childrenFrom(roster, raceDate) {
+export const GP_SHARED_EMAIL_SURNAMES = 3;
+/** How long the household export read (one per index build) queues for a slot on the read clock. */
+export const GP_HOUSEHOLDS_WAIT_MS = 15 * 1000;
+
+/**
+ * The roster's active children, in memory only: names, age on race day, the emails on their
+ * record (Email and Alt Email), their parents, and each child's SIBLINGS (owner 2026-12-11):
+ *
+ * 1. TwoTimTwo's OWN household, when the household export was read with this build
+ *    (`groups`, twotimtwo.js householdGroups: each household's "First Last" children and its
+ *    emails). A roster child belongs to a household when its normalized first + last name is
+ *    one of that household's children AND, where both sides have emails, they share one; a name
+ *    that fits two households (or none) is not matched. A matched child's siblings are the other
+ *    roster children matched to the same household, and nobody else.
+ * 2. Without a household (no export, or the child not matched): the other unmatched children
+ *    who share an email AND a last name (surnamesMatch: "Smith-Jones" goes with "Smith" or
+ *    "Jones"). Never by email alone, and an email on children of GP_SHARED_EMAIL_SURNAMES or
+ *    more families' last names is a shared contact that joins nobody.
+ *
+ * At most GP_LOOKUP_SIBLINGS_MAX siblings, youngest first. Pure.
+ * @param {{ header: string[], rows: string[][] }} roster @param {string} raceDate YYYY-MM-DD
+ * @param {{ kids: string[], emails?: string[] }[] | null} [groups] TwoTimTwo's households, or null
+ * @returns {{ kids: { id: string, first: string, last: string, age: number|null, emails: string[], sibs: number[], parents: { first: string, last: string, email: string }[] }[], households: number, matched: number }}
+ */
+export function childrenFrom(roster, raceDate, groups = null) {
   const h = roster?.header || [];
   const id = colOf(h, ['clubber id', 'id']);
   const inactive = colOf(h, ['inactive']);
@@ -149,14 +174,15 @@ export function childrenFrom(roster, raceDate) {
   const altCol = colOf(h, ['alt email', 'alternate email']);
   const mails = [mailCol, altCol].filter((i) => i >= 0);
   // The parents (owner 2026-12-11: "add a parent to race"): Parent/Guardian#1 and #2 as the roster
-  // lists them, each with the email on the same line of the export (#1 Email, #2 Alt Email).
+  // lists them on the child's OWN row (its own household), each with the email on the same line
+  // of the export (#1 Email, #2 Alt Email). Never another child's parents.
   const parentCols = [
     { name: colOf(h, ['parent/guardian#1', 'parent/guardian #1', 'parent 1']), mail: mailCol },
     { name: colOf(h, ['parent/guardian#2', 'parent/guardian #2', 'parent 2']), mail: altCol },
   ].filter((c) => c.name >= 0);
   /** @type {{ id: string, first: string, last: string, age: number|null, emails: string[], sibs: number[], parents: { first: string, last: string, email: string }[] }[]} */
   const kids = [];
-  if (id < 0 || first < 0 || last < 0) return { kids, households: 0 };
+  if (id < 0 || first < 0 || last < 0) return { kids, households: 0, matched: 0 };
   const seen = new Set();
   for (const row of roster.rows || []) {
     if (inactive >= 0 && String(row[inactive] || '').trim()) continue;
@@ -176,18 +202,57 @@ export function childrenFrom(roster, raceDate) {
     }
     kids.push({ id: cid, first: f, last: l, age: birth >= 0 ? ageOn(row[birth], raceDate) : null, emails: [...emails].sort(), sibs: [], parents });
   }
+
+  // 1. TwoTimTwo's own households: each child matched to at most one.
+  const hhOf = kids.map(() => -1);
+  if (Array.isArray(groups)) {
+    /** @type {Map<string, Set<number>>} normalized "first last" -> the households listing it */
+    const byName = new Map();
+    const groupMails = groups.map((g) => new Set((Array.isArray(g?.emails) ? g.emails : []).map(normalizeEmail).filter(Boolean)));
+    groups.forEach((g, gi) => {
+      for (const n of Array.isArray(g?.kids) ? g.kids : []) {
+        const k = normalizeName(n);
+        if (k) byName.set(k, (byName.get(k) || new Set()).add(gi));
+      }
+    });
+    kids.forEach((k, i) => {
+      const fits = [...(byName.get(normalizeName(k.first) + normalizeName(k.last)) || [])]
+        .filter((gi) => !k.emails.length || !groupMails[gi].size || k.emails.some((e) => groupMails[gi].has(e)));
+      if (fits.length === 1) hhOf[i] = fits[0];
+    });
+  }
+
+  // 2. The fallback's shared contacts: an email on children of GP_SHARED_EMAIL_SURNAMES or more
+  // families' last names (last names sharing a part, "Smith-Jones" and "Smith", count as one).
   /** @type {Map<string, number[]>} */
   const byEmail = new Map();
   kids.forEach((k, i) => { for (const e of k.emails) byEmail.set(e, [...(byEmail.get(e) || []), i]); });
+  const shared = new Set();
+  for (const [e, list] of byEmail) {
+    const names = [...new Set(list.map((i) => kids[i].last))];
+    const up = names.map((_, n) => n);
+    const top = (/** @type {number} */ x) => { while (up[x] !== x) x = up[x] = up[up[x]]; return x; };
+    for (let a = 0; a < names.length; a++) for (let b = a + 1; b < names.length; b++) if (surnamesMatch(names[a], names[b])) up[top(b)] = top(a);
+    if (new Set(names.map((_, n) => top(n))).size >= GP_SHARED_EMAIL_SURNAMES) shared.add(e);
+  }
+
   const parent = kids.map((_, i) => i);
   const find = (/** @type {number} */ x) => { while (parent[x] !== x) x = parent[x] = parent[parent[x]]; return x; };
   kids.forEach((k, i) => {
     const sibs = new Set();
-    for (const e of k.emails) for (const j of byEmail.get(e) || []) if (j !== i) { sibs.add(j); parent[find(j)] = find(i); }
+    if (hhOf[i] >= 0) {
+      kids.forEach((_, j) => { if (j !== i && hhOf[j] === hhOf[i]) sibs.add(j); });
+    } else {
+      for (const e of k.emails) {
+        if (shared.has(e)) continue;
+        for (const j of byEmail.get(e) || []) if (j !== i && hhOf[j] < 0 && surnamesMatch(k.last, kids[j].last)) sibs.add(j);
+      }
+    }
+    for (const j of sibs) parent[find(j)] = find(i);
     k.sibs = [...sibs].sort((a, b) => (kids[a].age ?? 99) - (kids[b].age ?? 99) || kids[a].first.localeCompare(kids[b].first)).slice(0, GP_LOOKUP_SIBLINGS_MAX);
   });
   const households = new Set(kids.map((_, i) => find(i))).size;
-  return { kids, households };
+  return { kids, households, matched: hhOf.filter((x) => x >= 0).length };
 }
 
 export class GpLookup {
@@ -330,6 +395,16 @@ export class GpLookup {
   }
 
   /**
+   * Should this roster read bring TwoTimTwo's household export with it (stationfeeds.js
+   * readRoster: one read, on the read clock, per index build)? Only while there is an index to
+   * build: sign-ups open and the Grand Prix key made. @param {number} now
+   */
+  async wantsHouseholds(now) {
+    const { season } = await this.grandPrix().season();
+    return now < closesAt(season) && Boolean(await this.grandPrix().key());
+  }
+
+  /**
    * A fresh roster read (stationfeeds.js): replace the whole index. Past the close, or before
    * the Grand Prix key exists, there is no index.
    *
@@ -339,13 +414,17 @@ export class GpLookup {
    * letters of the last name, lookupKey) holds a box, sealed under a key derived from that name,
    * listing who it finds: their record's id and key, whether it is their real first name, and
    * their last name (normalized) to check the rest of what was typed.
+   *
+   * Siblings: TwoTimTwo's own households when `groups` came with this read (the household
+   * export, read once per build by stationfeeds.js), else the fallback rule (childrenFrom).
    * @param {{ header: string[], rows: string[][] }} roster @param {number} now
+   * @param {{ kids: string[], emails?: string[] }[] | null} [groups] held in memory for this build only
    */
-  async takeRoster(roster, now) {
+  async takeRoster(roster, now, groups = null) {
     const { season } = await this.grandPrix().season();
     const gpKey = await this.grandPrix().key();
     if (now >= closesAt(season) || !gpKey) { await this.dropIndex(); return; }
-    const { kids, households } = childrenFrom(roster, season.race.date);
+    const { kids, households, matched } = childrenFrom(roster, season.race.date, groups);
     const picks = [];
     for (const k of kids) picks.push(await this.pickOf(season.season, k.id));
     // Each parent once, by name: a pick, and the full name sealed to the leaders' key like a child's.
@@ -411,7 +490,7 @@ export class GpLookup {
     }
     const keys = Object.keys(out);
     for (let i = 0; i < keys.length; i += 100) await this.storage.put(Object.fromEntries(keys.slice(i, i + 100).map((k) => [k, out[k]])));
-    await this.storage.put('gplookup:meta', { v: INDEX_VERSION, at: now, children: kids.length, names: plain.length, households, digest });
+    await this.storage.put('gplookup:meta', { v: INDEX_VERSION, at: now, children: kids.length, names: plain.length, households, matched, digest });
   }
 
   /** The index's meta when it is fresh enough (and of this format) to answer from, else null. */
@@ -456,7 +535,7 @@ export class GpLookup {
     const today = { lookups, found, confirms, failed };
     return {
       ready: Boolean(meta) && pub.open,
-      index: meta ? { builtAt: new Date(meta.at).toISOString(), children: meta.children, households: meta.households } : null,
+      index: meta ? { builtAt: new Date(meta.at).toISOString(), children: meta.children, households: meta.households, matched: meta.matched ?? 0 } : null,
       asked: this.askedAt ? new Date(this.askedAt).toISOString() : null,
       mail: Boolean(cm?.configured()), open: pub.open, why: pub.why, today,
     };
@@ -524,13 +603,15 @@ export class GpLookup {
       league: leagueOf(rec.a),
       siblings: rec.s.filter((/** @type {any} */ s) => seals.get(s.p)).map((/** @type {any} */ s) => ({
         name: maskFirst(s.f),
+        // The sibling's OWN last name: in full only when it is the family name typed, else masked.
+        last: maskLast(s.l, rec.l),
         league: leagueOf(s.a),
         pick: s.p,
         sealed: seals.get(s.p),
       })),
       // A parent's last name shows only when it is the family name the parent typed; else masked too.
       parents: parents.filter((/** @type {any} */ g) => seals.get(g.p)).map((/** @type {any} */ g) => ({
-        name: `${maskFirst(g.f)} ${normalizeName(g.l) === normalizeName(rec.l) ? rec.l : maskFirst(g.l)}`,
+        name: `${maskFirst(g.f)} ${maskLast(g.l, rec.l)}`,
         pick: g.p,
         sealed: seals.get(g.p),
         email: g.e ? maskEmail(g.e) : '',
@@ -559,7 +640,6 @@ export class GpLookup {
       return fail('That match has run out. Your confirmation went to the email you typed.', 400, { reason: 'expired' });
     }
     await this.grandPrix().reminders?.onFile(r.entry, hh, picks);   // build day: the on-file addresses kept sealed for the reminder (gpreminder.js)
-    // A typed email not on the family's record waits for a leader (gpemails.js, routes.md 10.33).
     // A typed email not on the family's record waits for a leader (gpemails.js, routes.md 10.34).
     await /** @type {any} */ (this).onSignup?.({ signup: r.entry.id, typed: b.skip, onFile: hh.e, child: String(hh.k[0]?.n || '') });
     const skip = normalizeEmail(b.skip);

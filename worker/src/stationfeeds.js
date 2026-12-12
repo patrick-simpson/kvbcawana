@@ -54,6 +54,7 @@ import { Doc } from './doc.js';
 import { fail, json } from './http.js';
 import { trimRosterCsv } from './twotimtwo.js';
 import { CLUB_NIGHTS, localTime, openState, sealState, watchWindow } from './watcher.js';
+import { GP_HOUSEHOLDS_WAIT_MS } from './gplookup.js';
 
 /** In the watch window, a roster older than this is read again. */
 export const ROSTER_FRESH_MS = 60 * 60 * 1000;
@@ -417,10 +418,6 @@ export class StationFeeds {
     if (this.wording) {
       try { await this.wording.names.takeRoster(res.roster); } catch (err) { console.error('[wording] the name screen failed', err); }
     }
-    // The Grand Prix sibling suggestions (gplookup.js, routes.md 10.31): the index is replaced from this same read.
-    if (this.gpLookup) {
-      try { await this.gpLookup.takeRoster(res.roster, now); } catch (err) { console.error('[gplookup] the index was not built', err); }
-    }
     const { csv, columns } = trimRosterCsv(res.roster);
     r.reads += 1;
     r.rows = rows;
@@ -432,6 +429,22 @@ export class StationFeeds {
     this.wanted.roster = false;
     await this.queueSeal('roster', { csv }, rows, now, this.rosterDoc);
     await this.statusDoc.save();
+    // The Grand Prix sibling suggestions (gplookup.js, routes.md 10.31): the index is replaced from
+    // this same read, after the stations' copy is queued. While there is an index to build, ONE read
+    // of TwoTimTwo's household export comes with it (its own households group the brothers and
+    // sisters), on the read clock like every read; it is held in memory for this build only. Not
+    // read: the fallback rule (email AND last name).
+    if (this.gpLookup) {
+      let groups = null;
+      try {
+        if (await this.gpLookup.wantsHouseholds(now)) {
+          const h = await client.householdGroups({ waitMs: GP_HOUSEHOLDS_WAIT_MS, kind: 'gp-households' });
+          if (h.ok) groups = h.groups;
+          else this.log(`[feeds] the household export was not read (${h.error}); Grand Prix siblings by email and last name`);
+        }
+      } catch (err) { console.error('[gplookup] the household export failed', err); }
+      try { await this.gpLookup.takeRoster(res.roster, now, groups); } catch (err) { console.error('[gplookup] the index was not built', err); }
+    }
     return true;
   }
 

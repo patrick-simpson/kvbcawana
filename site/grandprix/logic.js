@@ -136,25 +136,36 @@ const ends = (name) => {
 };
 
 /**
+ * A sibling's own last name as the Worker sent it (owner 2026-12-11): the family name in full,
+ * or a mask ("D···s") when it is another last name. An older answer without one: the family's.
+ * @param {{ last?: string }} s @param {string} familyLast
+ */
+export const siblingLast = (s, familyLast) => (typeof s.last === 'string' && s.last.trim() ? s.last.trim() : String(familyLast || '').trim());
+
+/** Does a typed name fit a mask or a whole name ("M···n" fits Madison)? @param {string} typed @param {string} shown */
+const fits = (typed, shown) => (String(shown).includes('·')
+  ? ends(typed) === String(shown).replace(/·/g, '').toLowerCase()
+  : String(typed || '').trim().toLowerCase() === String(shown).trim().toLowerCase());
+
+/**
  * The siblings to offer: each with a league (one without cannot race), not picked yet, and
- * not one the parent already typed (a typed row with the same last name whose first name has
- * the mask's first and last letters).
- * @param {{ last: string, siblings: { name: string, league: string | null, pick: string }[] }} match
+ * not one the parent already typed (a typed row whose first name has the mask's first and last
+ * letters and whose last name is the sibling's own, whole or masked).
+ * @param {{ last: string, siblings: { name: string, last?: string, league: string | null, pick: string }[] }} match
  * @param {{ first: string, last: string }[]} typed @param {string[]} picked
  */
 export function siblingsToOffer(match, typed, picked) {
-  const last = String(match.last || '').trim().toLowerCase();
   return (match.siblings || []).filter((s) => {
     if (!s.league || picked.includes(s.pick)) return false;
-    const mask = String(s.name || '').replace(/·/g, '');
-    return !typed.some((t) => String(t.last || '').trim().toLowerCase() === last && ends(t.first) === mask.toLowerCase());
+    const last = siblingLast(s, match.last);
+    return !typed.some((t) => fits(t.last, last) && fits(t.first, s.name));
   });
 }
 
-/** A sibling's chip: "M···n Stone · Junior". @param {{ name: string, league: string | null }} s @param {string} last @param {any} season */
+/** A sibling's chip: "M···n Stone · Junior", or "M···n D···s · Junior" for another last name. @param {{ name: string, last?: string, league: string | null }} s @param {string} last @param {any} season */
 export function siblingWords(s, last, season) {
   const l = season.leagues.find((/** @type {any} */ x) => x.id === s.league);
-  return `${s.name} ${last}${l ? ` · ${l.name}` : ''}`;
+  return `${s.name} ${siblingLast(s, last)}${l ? ` · ${l.name}` : ''}`;
 }
 
 /** The question over the chips. @param {string} last */

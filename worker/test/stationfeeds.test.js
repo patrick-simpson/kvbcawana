@@ -236,6 +236,37 @@ describe('the roster, read by the Worker and sealed to the stations', () => {
     expect(readsOf(t, '/clubber/csv')).toHaveLength(2);
   });
 
+  it('the Grand Prix index: one household export read with the roster read while it is wanted, handed to the index; none otherwise', async () => {
+    const t = await make({ households: () => '"Household ID","Email","Active Clubbers"\r\n"9","fam@example.org","Kit Zyxelquill"\r\n' });
+    const got = [];
+    t.core.gpLookup.takeRoster = async (roster, now, groups) => { got.push(groups); };
+    t.core.gpLookup.wantsHouseholds = async () => true;
+    await modern(t);
+    await drive(t, 3 * 60 * 1000);
+    expect(readsOf(t, '/clubber/csv')).toHaveLength(1);
+    expect(readsOf(t, '/household/csv')).toHaveLength(1);
+    expect(got).toEqual([[{ kids: ['Kit Zyxelquill'], emails: ['fam@example.org'] }]]);
+    // Sign-ups closed (or no Grand Prix key): the roster read brings no household read.
+    const u = await make({ households: () => 'x' });
+    const got2 = [];
+    u.core.gpLookup.takeRoster = async (roster, now, groups) => { got2.push(groups); };
+    u.core.gpLookup.wantsHouseholds = async () => false;
+    await modern(u);
+    await drive(u, 3 * 60 * 1000);
+    expect(readsOf(u, '/household/csv')).toHaveLength(0);
+    expect(got2).toEqual([null]);
+  });
+
+  it('the Grand Prix index: a refused household export leaves the fallback rule (groups null)', async () => {
+    const t = await make({ households: () => new Response('no', { status: 403 }) });
+    const got = [];
+    t.core.gpLookup.takeRoster = async (roster, now, groups) => { got.push(groups); };
+    t.core.gpLookup.wantsHouseholds = async () => true;
+    await modern(t);
+    await drive(t, 3 * 60 * 1000);
+    expect(got).toEqual([null]);
+  });
+
   it('reads nothing without a station (no one could open it)', async () => {
     const t = await make();
     await drive(t, 2 * 60 * 1000);

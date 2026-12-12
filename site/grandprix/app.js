@@ -12,7 +12,7 @@ import { raceSheetsPdf, sheetFileName } from './shared/raceSheet.js';
 import { gpCall, gpPrintJob, gpUpdateJob } from './shared/gpPrintJob.js';
 import {
   LINK_STORE, andWords, carsWords, changeRacers, closedWords, fieldId, mailWords, problemWords, seasonTokens,
-  siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer, emailNeeded, feeTotalWords,
+  siblingLast, siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer, emailNeeded, feeTotalWords,
 } from './logic.js';
 
 const API = typeof window.gpApiBase === 'string' ? window.gpApiBase : '/api';
@@ -329,7 +329,7 @@ function drawSiblings(fresh = false) {
   $('sibs-row').replaceChildren(...offer.map((sib) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', className: 'sib-chip', textContent: `+ ${siblingWords(sib, match.last, season)}` });
     b.addEventListener('click', () => {
-      addSibling({ mask: `${sib.name} ${match.last}`, league: sib.league, pick: sib.pick, sealed: sib.sealed, choice: gp.choiceOf(sib.league, false) }, { animate: true });
+      addSibling({ mask: `${sib.name} ${siblingLast(sib, match.last)}`, league: sib.league, pick: sib.pick, sealed: sib.sealed, choice: gp.choiceOf(sib.league, false) }, { animate: true });
       const next = $('sibs-row').querySelector('button') || $('add');
       next.focus();
     });

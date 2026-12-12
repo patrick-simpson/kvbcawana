@@ -14,6 +14,7 @@ import {
   checkinReplyOk,
   parseCheckinReport,
   parseHouseholdCsv,
+  householdGroups,
   reportColumns,
   rowShape,
   twoTimTwoHost,
@@ -164,6 +165,21 @@ describe('the household export', () => {
     const families = parseHouseholdCsv(HOUSEHOLD_CSV);
     expect(families).toEqual([['Sophie Tester', 'Cal Tester'], ['Ann Smith', 'Ben Smith', 'Cy Smith']]);
     expect(JSON.stringify(families)).not.toMatch(/Elm|Oak|Pine|555|Pat|Kim|note/);
+  });
+
+  it('for the Grand Prix siblings: every household with children, their names and the household emails only (householdGroups)', () => {
+    const csv = '"Household ID","Parent/Guardian#1","Address1","Email","Alt Email","Active Clubbers"\r\n'
+      + '"21","Pat Tester","1 Elm St","Pat@Example.org","","Sophie Tester, Cal Tester"\r\n'
+      + '"22","Lee Other","2 Oak Ave","","lee@example.org","Only Child"\r\n'
+      + '"23","No Kids","4 Ash Ln","none@example.org","",""\r\n';
+    const groups = householdGroups(csv);
+    expect(groups).toEqual([
+      { kids: ['Sophie Tester', 'Cal Tester'], emails: ['pat@example.org'] },
+      { kids: ['Only Child'], emails: ['lee@example.org'] },
+    ]);
+    expect(JSON.stringify(groups)).not.toMatch(/Elm|Oak|Pat Tester|"2[123]"/);
+    expect(householdGroups(LOGIN_PAGE)).toBeNull();
+    expect(householdGroups(HOUSEHOLD_CSV)).toHaveLength(3);   // no email columns: names only
   });
 
   it('is not the export: the login form, a page, or another header', () => {
