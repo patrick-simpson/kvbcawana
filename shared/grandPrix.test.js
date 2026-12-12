@@ -94,18 +94,18 @@ describe('Grand Prix: the form', () => {
 
   it('the league dropdown: four choices in plain words, from the season', () => {
     expect(leagueChoices(S).map((c) => c.label)).toEqual([
-      'Junior · Puggles, Cubbies, Sparks (ages 2–7)',
-      'Senior · T&T and Trek (ages 8–13)',
-      'Adult League · Journey students (free)',
-      'Adult League · Adults 19 and up',
+      'Junior league: Puggles, Cubbies, Sparks (ages 2 to 7)',
+      'Senior league: T&T and Trek (ages 8 to 13)',
+      'Adult League: Journey students (free)',
+      'Adult League: adults 19 and up',
     ]);
     expect(choiceOf('adult', true)).toBe('adult-pay');
     expect(choiceOf('adult', false)).toBe('adult');
     expect(choiceOf('senior', true)).toBe('senior');
     expect(choiceFrom('nope', S)).toBeNull();
     const t = sanitizeSeason({ ...S, feeAge: 21, leagues: [{ id: 'junior', min: 3, max: 8 }, { id: 'senior', min: 9, max: 13 }, { id: 'adult', min: 14 }] });
-    expect(leagueChoices(t).map((c) => c.label)[0]).toBe('Junior · Puggles, Cubbies, Sparks (ages 3–8)');
-    expect(leagueChoices(t).map((c) => c.label)[3]).toBe('Adult League · Adults 21 and up');
+    expect(leagueChoices(t).map((c) => c.label)[0]).toBe('Junior league: Puggles, Cubbies, Sparks (ages 3 to 8)');
+    expect(leagueChoices(t).map((c) => c.label)[3]).toBe('Adult League: adults 21 and up');
   });
 
   it('a good sign-up is cleaned: the league and whether they pay, no age', () => {

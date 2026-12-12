@@ -614,7 +614,7 @@ function finish(answer, secrets, record, changed, onFile = null) {
     const b = Object.assign(document.createElement('b'), { textContent: typeof car.n === 'number' ? `#${car.n}` : 'At check-in', className: typeof car.n === 'number' ? '' : 'later' });
     const league = season.leagues.find((l) => l.id === car.league);
     const r = record.racers[i] || {};
-    const span = Object.assign(document.createElement('span'), { textContent: `${r.mask || r.first || ''} · ${league ? league.name : ''}` });
+    const span = Object.assign(document.createElement('span'), { textContent: `${r.mask || r.first || ''}, ${league ? league.name + ' league' : ''}` });
     li.append(small, b, span);
     return li;
   }));

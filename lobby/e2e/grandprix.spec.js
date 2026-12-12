@@ -149,7 +149,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.fill('#r0-first', 'Zebulon');
       await page.fill('#r0-last', 'Racewell');
       // The league is picked, not an age (owner 2026-12-11): four choices, none chosen to start.
-      await expect(page.locator('#r0-league option')).toHaveText(['Choose a league', 'Junior · Puggles, Cubbies, Sparks (ages 2–7)', 'Senior · T&T and Trek (ages 8–13)', 'Adult League · Journey students (free)', 'Adult League · Adults 19 and up']);   // the $5 is said once, above the button
+      await expect(page.locator('#r0-league option')).toHaveText(['Choose a league', 'Junior league: Puggles, Cubbies, Sparks (ages 2 to 7)', 'Senior league: T&T and Trek (ages 8 to 13)', 'Adult League: Journey students (free)', 'Adult League: adults 19 and up']);   // the $5 is said once, above the button
       await expect(page.locator('#r0-league')).toHaveValue('');
       await page.selectOption('#r0-league', 'junior');
       // Not on file: nothing is shown (no "not found").
@@ -374,7 +374,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.selectOption('#r0-league', 'junior');
       await expect(page.locator('#sibs')).toBeVisible();
       await expect(page.locator('#sibs-q')).toHaveText('Signing up more of the Stonebridge family?');
-      await expect(page.locator('.sib-chip')).toHaveText(['+ J··· Stonebridge · Junior', '+ O···r Stonebridge · Senior']);
+      await expect(page.locator('.sib-chip')).toHaveText(['+ J··· Stonebridge, Junior league', '+ O···r Stonebridge, Senior league']);
       await expect(page.locator('#sibs-mail')).toHaveText("We'll send the confirmation to dad···@··· and mad···@gmail.com.");
       // The family's email on file gets it: the contact email is hidden until asked for.
       await expect(page.locator('#p-email-field')).toBeHidden();
@@ -387,7 +387,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await expect(page.locator('.racer--sib .sib-name')).toHaveText(['O···r Stonebridge']);
       await expect(page.locator('.racer--sib input')).toHaveCount(0);   // the name is never editable
       await expect(page.locator('.racer--sib select')).toHaveValue('senior');   // the league is preselected, and can change
-      await expect(page.locator('.sib-chip')).toHaveText(['+ J··· Stonebridge · Junior']);
+      await expect(page.locator('.sib-chip')).toHaveText(['+ J··· Stonebridge, Junior league']);
       await page.locator('.sib-chip').click();
       await expect(page.locator('#sibs')).toBeHidden();
       await expect(page.locator('.racer--sib')).toHaveCount(2);
@@ -395,14 +395,14 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await shot(page, `sib-rows-${tag}.png`);
       // Remove one with its own button, add it back.
       await page.getByRole('button', { name: 'Remove J··· Stonebridge' }).click();
-      await expect(page.locator('.sib-chip')).toHaveText(['+ J··· Stonebridge · Junior']);
+      await expect(page.locator('.sib-chip')).toHaveText(['+ J··· Stonebridge, Junior league']);
       await page.locator('.sib-chip').click();
       await page.fill('#p-name', 'Pat Stonebridge');
       // No typed email: the family's email on file gets it.
       await expect(page.locator('#submit')).toHaveText('Sign up 3 racers');
       await page.click('#submit');
       await expect(page.locator('#done')).toBeVisible();
-      await expect(page.locator('#cars li span')).toHaveText(['Maddie · Junior', 'O···r Stonebridge · Senior', 'J··· Stonebridge · Junior']);
+      await expect(page.locator('#cars li span')).toHaveText(['Maddie, Junior league', 'O···r Stonebridge, Senior league', 'J··· Stonebridge, Junior league']);
       await expect(page.locator('#done-mail')).toHaveText('We emailed your car numbers, the dates and your private link to dad···@··· and mad···@gmail.com. Your race sheets are in that email too.');
       // Maddie's sheet (typed here, no email typed) went to the family's address; her brother's and sister's come from the leaders' print job.
       expect(w.sent.at(-1).message.attachments.filter((a) => a.contentType === 'application/pdf').map((a) => a.name)).toEqual(['001 Stonebridge, Maddie.pdf']);
@@ -452,7 +452,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.locator('#r0-last').pressSequentially('Sim', { delay: 40 });
       await expect(page.locator('#r0-last')).toHaveValue('Simpson');
       await expect(page.locator('#r0-league')).toHaveValue('senior');
-      await expect(page.locator('.sib-chip')).toHaveText(['+ N···h Simpson · Junior']);
+      await expect(page.locator('.sib-chip')).toHaveText(['+ N···h Simpson, Junior league']);
       expect(w.asked.map((a) => `${a.first} ${a.last}`)).toEqual(['Sophia Sim']);
       const tag = phone === 'Pixel 7' ? 'pixel7' : 'iphone14';
       await shot(page, `sophia-sim-${tag}.png`);
@@ -467,7 +467,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       // The league stays changeable: a match never overrides a league the parent picked.
       await page.selectOption('#r0-league', 'junior');
       await page.fill('#r0-last', 'Simpson');
-      await expect(page.locator('.sib-chip')).toHaveText(['+ N···h Simpson · Junior']);
+      await expect(page.locator('.sib-chip')).toHaveText(['+ N···h Simpson, Junior league']);
       await expect(page.locator('#r0-league')).toHaveValue('junior');
       expect(await page.evaluate(() => window.__csp)).toEqual([]);
     });
@@ -557,7 +557,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.fill('#p-name', 'Sarah Stonebridge');
       await page.click('#submit');
       await expect(page.locator('#done')).toBeVisible();
-      await expect(page.locator('#cars li span')).toHaveText(['Madison · Junior', 'S···h Stonebridge · Adult', 'Grandpa · Adult']);
+      await expect(page.locator('#cars li span')).toHaveText(['Madison, Junior league', 'S···h Stonebridge, Adult league', 'Grandpa, Adult league']);
       await expect(page.locator('#done-fee')).toContainText('$5');   // once on the finish screen
       await expect(page.locator('#cars li b')).toHaveText(['#1', '#100', '#101']);
       await shot(page, `parent-finish-${tag}.png`);

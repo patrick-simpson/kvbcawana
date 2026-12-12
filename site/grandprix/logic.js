@@ -162,10 +162,10 @@ export function siblingsToOffer(match, typed, picked) {
   });
 }
 
-/** A sibling's chip: "M···n Stone · Junior", or "M···n D···s · Junior" for another last name. @param {{ name: string, last?: string, league: string | null }} s @param {string} last @param {any} season */
+/** A sibling's chip: "M···n Stone, Junior league", or "M···n D···s, Junior league" for another last name. @param {{ name: string, last?: string, league: string | null }} s @param {string} last @param {any} season */
 export function siblingWords(s, last, season) {
   const l = season.leagues.find((/** @type {any} */ x) => x.id === s.league);
-  return `${s.name} ${siblingLast(s, last)}${l ? ` · ${l.name}` : ''}`;
+  return `${s.name} ${siblingLast(s, last)}${l ? `, ${l.name} league` : ''}`;
 }
 
 /** The question over the chips. @param {string} last */

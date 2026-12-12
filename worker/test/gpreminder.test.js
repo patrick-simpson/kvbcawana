@@ -284,7 +284,7 @@ describe('Grand Prix reminder: the leaders\' card', () => {
     await s.signUp();
     await s.signUp({ build: false });
     const r = await s.call('GET', '/v1/grandprix/reminders', undefined, { token: s.session });
-    expect(r.body).toMatchObject({ waiting: 2, state: 'waiting', words: 'Build-day reminders: 2 waiting · sends Sat, Feb 27 at 10 AM' });
+    expect(r.body).toMatchObject({ waiting: 2, state: 'waiting', words: 'Build-day reminders: 2 waiting, sends Sat, Feb 27 at 10 AM' });
     expect(JSON.stringify(r.body)).not.toContain(EMAIL);
     expect((await s.call('GET', '/v1/grandprix/reminders')).status).toBe(401);
   });

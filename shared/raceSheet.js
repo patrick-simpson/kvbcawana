@@ -50,11 +50,11 @@ export function starburst(spikes = 16) {
   return out.join(' ');
 }
 
-/** "Junior League · Puggles, Cubbies, Sparks" for a racer. @param {any} season @param {string} league @param {boolean} pays */
+/** "Junior league: Puggles, Cubbies, Sparks" for a racer. @param {any} season @param {string} league @param {boolean} pays */
 export function sheetLeagueWords(season, league, pays) {
   const l = season.leagues.find((/** @type {any} */ x) => x.id === league);
-  if (league === 'adult') return pays ? `Adult League · Adults ${season.feeAge} and up` : 'Adult League · Journey students';
-  return l ? `${l.name} League · ${l.clubs}` : '';
+  if (league === 'adult') return pays ? `Adult League: adults ${season.feeAge} and up` : 'Adult League: Journey students';
+  return l ? `${l.name} league: ${l.clubs}` : '';
 }
 
 /** The sheet's file name: "012 Racewell, Zebulon.pdf" (sorts by car number). @param {{ first: string, last: string, car: number | null }} r */

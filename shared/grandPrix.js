@@ -153,10 +153,10 @@ export function paysFee(age, season) {
 export function leagueChoices(season) {
   const [j, sn] = season.leagues;
   return [
-    { value: 'junior', league: 'junior', pays: false, label: `Junior · ${j.clubs} (ages ${j.min}–${j.max})` },
-    { value: 'senior', league: 'senior', pays: false, label: `Senior · ${sn.clubs} (ages ${sn.min}–${sn.max})` },
-    { value: 'adult', league: 'adult', pays: false, label: 'Adult League · Journey students (free)' },
-    { value: 'adult-pay', league: 'adult', pays: true, label: `Adult League · Adults ${season.feeAge} and up` },
+    { value: 'junior', league: 'junior', pays: false, label: `Junior league: ${j.clubs} (ages ${j.min} to ${j.max})` },
+    { value: 'senior', league: 'senior', pays: false, label: `Senior league: ${sn.clubs} (ages ${sn.min} to ${sn.max})` },
+    { value: 'adult', league: 'adult', pays: false, label: 'Adult League: Journey students (free)' },
+    { value: 'adult-pay', league: 'adult', pays: true, label: `Adult League: adults ${season.feeAge} and up` },
   ];
 }
 
@@ -501,7 +501,7 @@ ${adultLine ? `<tr><td style="padding:0 20px 8px;font-size:15px">${esc(adultLine
 ${sheetLine ? `<tr><td style="padding:0 20px 8px;font-size:15px;font-weight:bold">${esc(sheetLine)}</td></tr>` : ''}
 <tr><td style="padding:8px 20px 4px"><a href="${esc(link)}" style="display:inline-block;background:${INK};color:#fff;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:10px">Change or cancel my sign-up</a></td></tr>
 <tr><td style="padding:8px 20px 0;font-size:13px;color:#555">${esc(closeLine)}</td></tr>
-<tr><td style="padding:8px 20px 20px;font-size:13px;color:#555">Please don&#39;t forward this email: anyone with the link can change your sign-up. The dates are attached as a calendar file.<br>Kennebec Valley Baptist Church Awana &middot; <a href="${GP_PAGE}" style="color:#555">${GP_PAGE}</a></td></tr>
+<tr><td style="padding:8px 20px 20px;font-size:13px;color:#555">Please don&#39;t forward this email: anyone with the link can change your sign-up. The dates are attached as a calendar file.<br>Kennebec Valley Baptist Church Awana<br><a href="${GP_PAGE}" style="color:#555">${GP_PAGE}</a></td></tr>
 </table></td></tr></table></body></html>`;
   return { subject, text, html };
 }

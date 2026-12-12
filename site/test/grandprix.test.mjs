@@ -41,10 +41,10 @@ test('the season words fill every token the pages use', () => {
 });
 
 test('the league dropdown and the FAQ list the same four choices', () => {
-  assert.equal(T.choice_junior, 'Junior · Puggles, Cubbies, Sparks (ages 2–7)');
-  assert.equal(T.choice_senior, 'Senior · T&T and Trek (ages 8–13)');
-  assert.equal(T.choice_adult, 'Adult League · Journey students (free)');
-  assert.equal(T.choice_adult_pay, 'Adult League · Adults 19 and up');
+  assert.equal(T.choice_junior, 'Junior league: Puggles, Cubbies, Sparks (ages 2 to 7)');
+  assert.equal(T.choice_senior, 'Senior league: T&T and Trek (ages 8 to 13)');
+  assert.equal(T.choice_adult, 'Adult League: Journey students (free)');
+  assert.equal(T.choice_adult_pay, 'Adult League: adults 19 and up');
   assert.deepEqual(FAQ.find((f) => f.id === 'leagues').list, ['{choice_junior}', '{choice_senior}', '{choice_adult}', '{choice_adult_pay}']);
   assert.ok(!/data-k="age"/.test(read('grandprix/index.html')), 'no age field');
 });
@@ -60,11 +60,11 @@ test('brothers and sisters on file: masks only, nothing typed twice, plain words
   assert.deepEqual(siblingsToOffer(match, [], ['a'.repeat(22)]).map((x) => x.name), ['O···r']);
   assert.deepEqual(siblingsToOffer(match, [{ first: 'Madison', last: 'stone' }], []).map((x) => x.name), ['O···r']);
   assert.deepEqual(siblingsToOffer(match, [{ first: 'Madison', last: 'Other' }], []).map((x) => x.name), ['M···n', 'O···r']);
-  assert.equal(siblingWords(match.siblings[0], 'Stone', S), 'M···n Stone · Junior');
+  assert.equal(siblingWords(match.siblings[0], 'Stone', S), 'M···n Stone, Junior league');
   // Owner 2026-12-11: each chip wears the sibling's OWN last name; another family name comes masked.
   const blended = { last: 'Stone', siblings: [{ name: 'T···a', last: 'B···n', league: 'junior', pick: 'd'.repeat(22) }, { name: 'R···h', last: 'Stone', league: 'junior', pick: 'e'.repeat(22) }] };
-  assert.equal(siblingWords(blended.siblings[0], 'Stone', S), 'T···a B···n · Junior');
-  assert.equal(siblingWords(blended.siblings[1], 'Stone', S), 'R···h Stone · Junior');
+  assert.equal(siblingWords(blended.siblings[0], 'Stone', S), 'T···a B···n, Junior league');
+  assert.equal(siblingWords(blended.siblings[1], 'Stone', S), 'R···h Stone, Junior league');
   assert.equal(siblingLast(blended.siblings[0], 'Stone'), 'B···n');
   assert.equal(siblingLast({ name: 'M···n' }, 'Stone'), 'Stone');   // an older answer: the family's
   assert.deepEqual(siblingsToOffer(blended, [{ first: 'Tessa', last: 'Brown' }], []).map((x) => x.name), ['R···h']);

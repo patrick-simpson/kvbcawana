@@ -126,7 +126,7 @@ export function reminderMail({ season, cars, names = [] }) {
 ${namesLine ? `<tr><td style="padding:16px 20px 0;font-size:16px"><b>${esc(namesLine)}</b></td></tr>` : ''}
 <tr><td style="padding:16px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${chips}</tr></table></td></tr>
 <tr><td style="padding:0 20px 8px;font-size:15px;line-height:1.5"><p style="margin:0 0 8px">${esc(linkLine)}</p><p style="margin:0 0 8px">${esc(awayLine)}</p></td></tr>
-<tr><td style="padding:8px 20px 20px;font-size:13px;color:#555">Kennebec Valley Baptist Church Awana &middot; <a href="${GP_PAGE}" style="color:#555">${GP_PAGE}</a></td></tr>
+<tr><td style="padding:8px 20px 20px;font-size:13px;color:#555">Kennebec Valley Baptist Church Awana<br><a href="${GP_PAGE}" style="color:#555">${GP_PAGE}</a></td></tr>
 </table></td></tr></table></body></html>`;
   return { subject, text, html };
 }
@@ -392,7 +392,7 @@ export class GpReminder {
     const t = this.now();
     const when = reminderWhenWords(season);
     const state = t >= buildStartsAt(season) ? 'past' : t >= at ? (waiting ? 'sending' : 'done') : 'waiting';
-    const words = state === 'waiting' ? `Build-day reminders: ${waiting} waiting · sends ${when}`
+    const words = state === 'waiting' ? `Build-day reminders: ${waiting} waiting, sends ${when}`
       : state === 'sending' ? `Build-day reminders: ${ix.sent} sent, ${waiting} still to go`
         : `Build-day reminders: ${ix.sent} sent ${dayWords(addDays(season.build.date, -reminderDays(season)), { short: true })}`;
     return {

@@ -44,7 +44,7 @@ export function faqPage(tokens) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Grand Prix FAQs · KVBC Awana</title>
+  <title>KVBC Awana Grand Prix FAQs</title>
   <meta name="description" content="Questions and answers about the Awana Grand Prix at Kennebec Valley Baptist Church.">
   <meta name="theme-color" content="#1E1E22">
   <link rel="icon" href="../car.svg" type="image/svg+xml">

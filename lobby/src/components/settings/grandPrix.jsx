@@ -322,7 +322,7 @@ export function GrandPrixCard() {
   };
   return (
     <PanelCard title="Grand Prix" tab={TAB}>
-      <p className="hint">The sign-up page: <a href="/grandprix/" target="_blank" rel="noreferrer">awana.kvbchurch.org/grandprix</a> · <a href="/grandprix/faq/" target="_blank" rel="noreferrer">FAQs</a></p>
+      <p className="hint">The sign-up page: <a href="/grandprix/" target="_blank" rel="noreferrer">awana.kvbchurch.org/grandprix</a>, <a href="/grandprix/faq/" target="_blank" rel="noreferrer">FAQs</a></p>
       <p className="gp-state" role="status">{stateWords(admin)}</p>
       <ul className="gp-counts" aria-label="Sign-up counts">
         <li><b>{c.racers}</b><span>racers</span></li>

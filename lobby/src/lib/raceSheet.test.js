@@ -37,7 +37,7 @@ describe('the race sheet', () => {
     const texts = trace.filter((t) => t.text).map((t) => t.text);
     expect(texts).toContain('Zebulon Racewell');
     expect(texts).toContain('#12');
-    expect(texts).toContain('Junior League · Puggles, Cubbies, Sparks');
+    expect(texts).toContain('Junior league: Puggles, Cubbies, Sparks');
     expect(texts).toContain('You’re signed up for the');
     expect(texts).toContain('2027 Awana Grand Prix');
     expect(texts).toContain('Your sign-up');
@@ -49,7 +49,7 @@ describe('the race sheet', () => {
     expect(long.size).toBeLessThan(21);
     expect(long.width).toBeLessThanOrEqual(box.nameBox);
     expect(trace.filter((t) => t.rules).length).toBe(2);   // the rules fit above the foot on every page
-    expect(sheetLeagueWords(S, 'adult', false)).toBe('Adult League · Journey students');
+    expect(sheetLeagueWords(S, 'adult', false)).toBe('Adult League: Journey students');
   });
 
   it('embeds the real Figtree and Caveat Brush (never a fallback font)', async () => {

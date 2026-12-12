@@ -67,7 +67,7 @@ export function GrandPrixPrints({ admin, rows, loadKit }) {
       {driveCopiesWords(status?.drive) ? <p className="hint">{driveCopiesWords(status?.drive)}</p> : null}
       {lines.length ? (
         <ul className="gp-print-list">
-          {lines.map((l) => <li key={l.id}><b>{l.cars || 'No cars'}</b>{l.print ? ` · ${l.print}` : ''}{l.drive ? ` · ${l.drive}` : ''}</li>)}
+          {lines.map((l) => <li key={l.id}><b>{l.cars || 'No cars'}</b>{l.print ? `, ${l.print}` : ''}{l.drive ? `, ${l.drive}` : ''}</li>)}
         </ul>
       ) : <p className="hint">No sign-ups yet.</p>}
       {racers.length ? (
