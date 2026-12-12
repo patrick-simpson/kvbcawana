@@ -40,6 +40,12 @@ test('plain words: no " · " separators, no em dashes, and no script of any kind
 test('the facts it states match the code it describes', () => {
   assert.match(words, /60 days after race day/);
   assert.equal(grandPrix.GP_PURGE_DAYS, 60);
+  // The Drive copies go with the sign-ups (owner 2026-12-11): the purge job trashes them (gpjobs.js, google.mjs purgeSeason).
+  assert.match(words, /and their copies in the church's Google Drive/);
+  assert.match(words, /go to the Drive trash/);
+  assert.doesNotMatch(words, /until the leaders remove them/);
+  assert.match(read('scripts', 'grandprix', 'google.mjs'), /export async function purgeSeason/);
+  assert.match(read('worker', 'src', 'grandprix.js'), /this\.jobs\?\.purged\(season\.season\)/);
   assert.match(words, /awana@kvbchurch\.org/);
   assert.match(read('worker', 'src', 'clubmail.js'), /MAIL_FROM_DEFAULT = 'awana@kvbchurch\.org'/);
   assert.match(read('scripts', 'grandprix', 'google.mjs'), /SCOPE = 'https:\/\/www\.googleapis\.com\/auth\/drive\.file'/);
