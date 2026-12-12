@@ -411,7 +411,7 @@ export const GP_SHEETS_TOTAL_BYTES = 2.5 * 1024 * 1024;
 /** The email's line when the sheets are attached, and when they could not be. */
 export const GP_SHEETS_ATTACHED = 'Your race sheets are attached. Print them and bring them to check-in.';
 export const GP_SHEETS_DOWNLOAD = 'Download your race sheets from your private link.';
-const SHEET_NAME_RE = /^(?:\d{3}|TBD) [^\\/:*?"<>|\u0000-\u001f]{1,100}\.pdf$/;
+const SHEET_NAME_RE = /^(?:\d{3}|TBD) [\p{L}\p{M}\p{N} ,.'’()&-]{1,100}\.pdf$/u;
 
 /**
  * The race sheets a page sent, checked for an email: at most GP_SHEETS_MAX, each a named PDF
