@@ -692,6 +692,98 @@ for (const [phone, device] of Object.entries(PHONES)) {
   });
 }
 
+// "Not my family" (owner 2026-12-12): under the family's chips and the parent choices. The
+// suggestions and the masked email go with the household token, chip-added racers after one
+// question, the typed email is needed again; the same name is not asked again, a changed one is.
+for (const [phone, device] of Object.entries(PHONES)) {
+  test.describe(`Grand Prix "Not my family" on ${phone}`, () => {
+    test.use({ ...device, timezoneId: 'America/New_York' });
+
+    test('drops the suggestions, the household and the chip-added racers after one question; the typed email gets the confirmation', async ({ page }) => {
+      const w = await world();
+      await serve(page, w);
+      await page.goto(`${ORIGIN}/grandprix/`);
+      await page.fill('#r0-first', 'Madison');
+      await page.fill('#r0-last', 'Stonebridge');
+      await page.selectOption('#r0-league', 'junior');
+      await expect(page.locator('#sibs')).toBeVisible();
+      await expect(page.locator('#sibs [data-not-mine]')).toHaveText('Not my family');
+      await page.locator('.sib-chip', { hasText: 'O···r' }).click();
+      await page.click('#add-parent');
+      await page.locator('#parents .sib-chip', { hasText: 'S···h' }).click();
+      await expect(page.locator('.racer--sib')).toHaveCount(2);
+      await expect(page.locator('#p-email-field')).toBeHidden();
+      const tag = phone === 'Pixel 7' ? 'pixel7' : 'iphone14';
+      await page.locator('#sibs').scrollIntoViewIfNeeded();
+      await shot(page, `not-mine-${tag}.png`);
+      // No: everything stays.
+      const questions = [];
+      page.once('dialog', (d) => { questions.push(d.message()); d.dismiss(); });
+      await page.locator('#sibs [data-not-mine]').click();
+      await expect.poll(() => questions).toEqual(['Remove the 2 racers added from these suggestions?']);
+      await expect(page.locator('.racer--sib')).toHaveCount(2);
+      await expect(page.locator('#sibs')).toBeVisible();
+      // Yes: the chips, the masked email, the parent choices and the two racers go.
+      page.once('dialog', (d) => { questions.push(d.message()); d.accept(); });
+      await page.locator('#sibs [data-not-mine]').click();
+      await expect(page.locator('.racer--sib')).toHaveCount(0);
+      await expect(page.locator('#sibs')).toBeHidden();
+      await expect(page.locator('#contacts')).toBeHidden();
+      await expect(page.locator('#p-email-onfile')).toBeHidden();
+      await expect(page.locator('#p-email-field')).toBeVisible();
+      await expect(page.locator('#p-email')).toHaveAttribute('required', '');
+      await expect(page.locator('#r0-last')).toBeFocused();
+      expect(questions).toHaveLength(2);
+      // The same name is not asked again.
+      const lookups = w.lookups;
+      await page.locator('#r0-first').focus();
+      await page.locator('#r0-last').focus();
+      await page.waitForTimeout(2600);
+      expect(w.lookups).toBe(lookups);
+      await expect(page.locator('#sibs')).toBeHidden();
+      await page.fill('#p-name', 'Pat Parent');
+      await page.fill('#p-email', 'typed.parent@example.org');
+      await page.click('#submit');
+      await expect(page.locator('#done')).toBeVisible();
+      await expect(page.locator('#cars li span')).toHaveText(['Madison, Junior league']);
+      expect(w.confirmed).toBeUndefined();   // no household token was sent
+      expect(w.sent.at(-1).message.toRecipients).toEqual([{ emailAddress: { address: 'typed.parent@example.org' } }]);
+      expect(w.sent.at(-1).message.body.content).not.toContain('Signed up:');
+      const list = (await w.storage.get('gp:list:2027')).list;
+      expect(list[0].cars.map((c) => c.league)).toEqual(['junior']);
+      expect(await page.evaluate(() => window.__csp)).toEqual([]);
+    });
+
+    test('no chip-added racers: no question; the parent choices have it too; a changed name is asked about again', async ({ page }) => {
+      const w = await world();
+      await serve(page, w);
+      await page.goto(`${ORIGIN}/grandprix/`);
+      await page.fill('#r0-first', 'Madison');
+      await page.fill('#r0-last', 'Stonebridge');
+      await page.selectOption('#r0-league', 'junior');
+      await expect(page.locator('#contacts .contact-chip')).toHaveText(['S···h Stonebridge', 'D···l Stonebridge', 'Someone else']);
+      await page.locator('#contacts .contact-chip', { hasText: 'D···l' }).click();
+      await expect(page.locator('#p-name')).toBeDisabled();
+      let asked = 0;
+      page.on('dialog', (d) => { asked += 1; d.accept(); });
+      await page.locator('#contacts [data-not-mine]').click();
+      await expect(page.locator('#contacts')).toBeHidden();
+      await expect(page.locator('#sibs')).toBeHidden();
+      await expect(page.locator('#p-name')).toBeEnabled();
+      await expect(page.locator('#p-email')).toHaveAttribute('required', '');
+      expect(asked).toBe(0);
+      // A different name: looked up again (Maddie is Madison's nickname), and offered again.
+      const before = w.lookups;
+      await page.fill('#r0-first', 'Maddie');
+      await page.locator('#r0-last').focus();
+      await expect(page.locator('#sibs')).toBeVisible({ timeout: 6000 });
+      expect(w.lookups).toBe(before + 1);
+      expect(w.asked.at(-1)).toMatchObject({ first: 'Maddie', last: 'Stonebridge' });
+      expect(await page.evaluate(() => window.__csp)).toEqual([]);
+    });
+  });
+}
+
 // The race sheets (owner 2026-12-11): made on the phone, one page per racer, downloaded; nothing
 // but the sheet's own files is asked for while making them.
 const PDFLib = createRequire(import.meta.url)(path.join(ROOT, 'site', 'grandprix', 'sheet', 'pdf-lib.min.js'));

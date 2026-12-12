@@ -12,7 +12,7 @@ import { raceSheetsPdf, sheetFileName } from './shared/raceSheet.js';
 import { gpCall, gpPrintJob, gpUpdateJob } from './shared/gpPrintJob.js';
 import {
   LINK_STORE, andWords, carsWords, changeRacers, closedWords, fieldId, mailWords, problemWords, seasonTokens,
-  siblingLast, siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer, emailNeeded, feeTotalWords,
+  siblingLast, siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer, emailNeeded, feeTotalWords, notMineQuestion,
 } from './logic.js';
 
 const API = typeof window.gpApiBase === 'string' ? window.gpApiBase : '/api';
@@ -273,6 +273,27 @@ function dropMatch() {
   drawParent();
   drawEmail();
   drawSiblings();
+}
+
+/**
+ * "Not my family" (owner 2026-12-12), under the brothers-and-sisters chips and the parent choices:
+ * the suggestions and the masked email for this typed name go, and the household token with them
+ * (the confirmation then goes only to the email typed, which is needed again). Racers added from
+ * the chips go too, after one question; No keeps everything. The name is not asked about again
+ * (`asked`); a changed name is.
+ */
+function notMyFamily() {
+  if (!match) return;
+  const added = rows.filter((r) => r.sib);
+  const question = notMineQuestion(added.length);
+  if (question && !window.confirm(question)) return;
+  const row = match.row;
+  for (const r of added) { rows.splice(rows.indexOf(r), 1); r.el.remove(); }
+  dropMatch();
+  $('parents').hidden = true;
+  renumber();
+  const last = rows.includes(row) && row.el.querySelector('[data-k="last"]');
+  (last || $('add')).focus();
 }
 
 /** Ask about a typed name after a short pause in typing. */
@@ -859,6 +880,7 @@ async function start() {
   }
   $('add').addEventListener('click', () => addRacer({}, { focus: true, animate: true }));
   $('add-parent').addEventListener('click', openParents);
+  for (const b of document.querySelectorAll('[data-not-mine]')) b.addEventListener('click', notMyFamily);
   $('p-email-show').addEventListener('click', () => { $('p-email-show').dataset.shown = '1'; drawEmail(); $('p-email').focus(); });
   for (const id of ['p-name', 'p-email']) $(id).addEventListener('input', () => clearError($(id)));
   // What the parent types in the name box is theirs: never filled over (owner 2026-12-11).

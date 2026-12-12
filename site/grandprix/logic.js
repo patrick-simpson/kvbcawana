@@ -185,3 +185,15 @@ export function emailNeeded(match, pickedParents) {
   if (!match || !match.emails || !match.emails.length) return true;
   return pickedParents.some((g) => !g.email);
 }
+
+/** "Not my family" (owner 2026-12-12): the link's words under the family's suggestions. */
+export const NOT_MINE = 'Not my family';
+
+/**
+ * "Not my family": the one question asked before the racers added from the suggestions are
+ * removed with them; none added = nothing to ask (''). @param {number} n racers added from the chips
+ */
+export function notMineQuestion(n) {
+  if (!n) return '';
+  return n === 1 ? 'Remove the racer added from these suggestions?' : `Remove the ${n} racers added from these suggestions?`;
+}

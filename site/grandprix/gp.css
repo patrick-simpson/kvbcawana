@@ -117,6 +117,8 @@ main { padding: 0 10px 24px; }
 .onfile .btn--quiet { min-height: 44px; padding: 0 4px; font-size: 15px; }
 #add-parent { margin-top: -8px; }
 .sib-chip small { font-weight: 600; color: #4a4a50; }
+/* "Not my family" (owner 2026-12-12): small and quiet under the chips, still a 44 px target. */
+.not-mine { display: inline-block; min-height: 44px; margin: 6px 0 -6px; padding: 0 2px; border: 0; background: none; color: #4a4a50; font: inherit; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 /* The sticky dock never covers the controls a parent scrolls to (owner's review 2026-12-11). */
 html { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
 #form { padding-bottom: 4px; }
