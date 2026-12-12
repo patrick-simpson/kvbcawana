@@ -21,7 +21,7 @@ describe('store night words', () => {
   });
   it('names which calendar turned it on, counts balances, never names one', () => {
     const w = storeNightWords({ mode: 'auto', active: true, twotimtwoSaysStore: true, readAt: new Date().toISOString(), balances: 84, minimum: 10 });
-    expect(w).toMatch(/^TwoTimTwo says store night\. 84 balances read from TwoTimTwo just now\./);
+    expect(w).toMatch(/^The registration system says store night\. 84 balances read from the registration system just now\./);
     expect(w).toMatch(/never under 10/);
   });
 });
@@ -29,7 +29,7 @@ describe('store night words', () => {
 describe('top-up words', () => {
   it('counts children and shares, never a name', () => {
     expect(topUpWords({ given: 3, shares: 12, full: 40, waiting: 2, unknown: 0, refused: 0 }))
-      .toBe('TwoTimTwo top-up: 3 children topped up to 10 (12 shares) · 40 already at 10 · 2 still to check.');
+      .toBe('The registration system top-up: 3 children topped up to 10 (12 shares) · 40 already at 10 · 2 still to check.');
     expect(topUpWords({ given: 0, unknown: 1 })).toMatch(/never tried twice/);
     expect(topUpWords({ error: 'no-permission' })).toMatch(/permission/);
     expect(topUpWords({})).toMatch(/after they check in/);

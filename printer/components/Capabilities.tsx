@@ -38,17 +38,17 @@ const CATALOG: Group[] = [
       { name: 'Last-check-in banner + undo', use: 'used', where: '#lastCheckin',
         body: 'A live “Last checked in: …” banner with an undo link. Nothing watches it: the check-in service finds a check-in made here on the check-in report and prints it.' },
       { name: 'Clubber id + club id on every row', use: 'used', where: 'recid / club_id',
-        body: 'Each roster row carries TwoTimTwo’s own clubber id and club id. Since v5.1 KVBC Awana matches children on these, so two children with the same name never get each other’s allergy or photo details.' },
+        body: 'Each roster row carries the registration system’s own clubber id and club id. Since v5.1 KVBC Awana matches children on these, so two children with the same name never get each other’s allergy or photo details.' },
       { name: 'Check-in Report (who’s in tonight)', use: 'used', where: '/clubber/checkin_report',
-        body: 'The per-club table of who is checked in tonight, with counts and per-row undo. During club the check-in service reads it: it is tonight’s count, a check-in made on TwoTimTwo’s own page gets its label from it, and an undo there is noticed.' },
+        body: 'The per-club table of who is checked in tonight, with counts and per-row undo. During club the check-in service reads it: it is tonight’s count, a check-in made on the registration system’s own page gets its label from it, and an undo there is noticed.' },
       { name: 'Five documented check-in modes', use: 'partial',
-        body: 'TwoTimTwo documents five ways to check in: a central station, per-group leader phones, a hybrid, paper forms keyed in later, and CSV import (including from KidCheck). KVBC Awana uses the central-station style: the desk and the check-in page on phones check children in, and the app prints the labels. TwoTimTwo allows third-party label printing at check-in, which is what this app does.' },
+        body: 'The registration system documents five ways to check in: a central station, per-group leader phones, a hybrid, paper forms keyed in later, and CSV import (including from KidCheck). KVBC Awana uses the central-station style: the desk and the check-in page on phones check children in, and the app prints the labels. TwoTimTwo allows third-party label printing at check-in, which is what this app does.' },
       { name: 'CSV check-in import (official write-path)', use: 'unused', where: '/clubber/checkin_csv',
-        body: 'Upload a check-in CSV and TwoTimTwo records attendance, matching names loosely. KVBC Awana no longer exports one (its /checkin-csv-export went in 10.0.0): a night without internet is TwoTimTwo’s paper sign-in sheet, keyed in afterwards.' },
+        body: 'Upload a check-in CSV and the registration system records attendance, matching names loosely. KVBC Awana no longer exports one (its /checkin-csv-export went in 10.0.0): a night without internet is the registration system’s paper sign-in sheet, keyed in afterwards.' },
       { name: 'Checkout with pickup security', use: 'partial', where: '/clubber/checkout',
         body: 'Lists checked-in children with guardians, authorized pickup names, a security code entered at check-in, and a photo. KVBC Awana uses only its check-out call: the sync service checks Trek and Journey children out on their own from 7:15 pm on club nights, and a phone’s Check out does one child. The pickup-security details are not used.' },
       { name: 'Walk-in visitor registration', use: 'partial', where: '/clubber/register',
-        body: 'A walk-in gets a name tag at the desk. The child is listed in Tonight as “not registered yet” and is never counted. Registering the visitor on TwoTimTwo is done there, by hand.' },
+        body: 'A walk-in gets a name tag at the desk. The child is listed in Tonight as “not registered yet” and is never counted. Registering the visitor on the registration system is done there, by hand.' },
     ],
   },
   {
@@ -98,13 +98,13 @@ const CATALOG: Group[] = [
       { name: 'iCal subscription feed', use: 'used', where: '/calendar/iCal',
         body: 'A standard calendar feed of all meetings. The projector’s countdown takes the next meeting date and theme from it as a correction to its own schedule. Only the date and title are read, never attendee data.' },
       { name: 'Announcement / cancellation messages', use: 'used', where: '/msg/admin',
-        body: 'Church notices written in TwoTimTwo are sent to the lobby screens. A cancellation shows as a full-width alert on them.' },
+        body: 'Church notices written in the registration system are sent to the lobby screens. A cancellation shows as a full-width alert on them.' },
       { name: 'CSV report suite', use: 'partial', where: '/report/*?output=csv',
         body: 'Attendance grid, club counts, completed books, quarter points, distributed awards, unpaid — nearly every report exports CSV. KVBC Awana reads the attendance grid for the attendance audit and the completed books for the lobby’s trophy band.' },
       { name: 'Payments, inventory, mass email, profiles/roles', use: 'unused',
         body: 'Registration rates & ledgers, prize inventory with POs, mass email to staff/leaders/parents, and role-based leader logins. Out of scope for label printing but documented for completeness.' },
       { name: 'Built-in label settings & vendor docs', use: 'unused', where: '/setting?tab=Labels',
-        body: 'TwoTimTwo has its own label layout settings and an extensive doc/FAQ/guide corpus (250+ entries) — a reference for expected behavior. KVBC Awana uses its own label layouts.' },
+        body: 'The registration system has its own label layout settings and an extensive doc/FAQ/guide corpus (250+ entries) — a reference for expected behavior. KVBC Awana uses its own label layouts.' },
     ],
   },
 ];
@@ -156,25 +156,25 @@ const ROADMAP: Idea[] = [
     body: 'Subscribe to /calendar/iCal so the countdown/signage app always knows the next real meeting date (and can show “No Awana this week”) without any hard-coded schedule.',
     retired: 'Retired in 10.0.0 with the Chrome extension that read the iCal feed; screens use the church calendar the sync service reads.' },
   { id: 'F-2', title: 'Direct check-in API for driven flows', benefits: 'Printer', effort: 'M', impact: 'Med', status: 'shipped', shippedIn: '5.2.0',
-    body: 'Sibling / phone / Quick-Mode check-ins currently click the row and poll for the modal button — fragile if TwoTimTwo restyles the modal. The documented POST /clubber/checkinclubber (clubber_id + calendar_id + events[]) would let those flows check in directly and reliably, keeping the click path only as a fallback.',
-    retired: 'Sibling check-in was removed in v6.1.0; since 10.0.0 the check-in service posts every check-in to TwoTimTwo itself.' },
+    body: 'Sibling / phone / Quick-Mode check-ins currently click the row and poll for the modal button — fragile if the registration system restyles the modal. The documented POST /clubber/checkinclubber (clubber_id + calendar_id + events[]) would let those flows check in directly and reliably, keeping the click path only as a fallback.',
+    retired: 'Sibling check-in was removed in v6.1.0; since 10.0.0 the check-in service posts every check-in to the registration system itself.' },
   { id: 'R-2', title: 'CSV write-back as a safety net', benefits: 'Both', effort: 'M', impact: 'Med', status: 'shipped', shippedIn: '5.2.0',
-    body: 'If a station is offline from TwoTimTwo mid-event, queue the night’s check-ins and reconcile later via the official /clubber/checkin_csv import instead of hand-entry — no attendance ever lost.',
-    retired: 'Retired in 10.0.0: with no internet the desk uses TwoTimTwo’s paper sign-in sheet, keyed in afterwards.' },
+    body: 'If a station is offline from the registration system mid-event, queue the night’s check-ins and reconcile later via the official /clubber/checkin_csv import instead of hand-entry — no attendance ever lost.',
+    retired: 'Retired in 10.0.0: with no internet the desk uses the registration system’s paper sign-in sheet, keyed in afterwards.' },
   { id: 'F-3', title: 'One-step walk-in that also registers', benefits: 'Printer', effort: 'M', impact: 'Low', status: 'shipped', shippedIn: '5.2.0',
-    body: 'The walk-in widget prints a guest label now; it could also submit /clubber/register so the visitor exists in TwoTimTwo immediately (with the required phone/birthdate prompted inline).',
+    body: 'The walk-in widget prints a guest label now; it could also submit /clubber/register so the visitor exists in the registration system immediately (with the required phone/birthdate prompted inline).',
     retired: 'The check-in page’s walk-in is a name tag only now (never counted); see the walk-in card above.' },
   { id: 'F-4', title: 'Auto-print leader worksheets at meeting start', benefits: 'Printer', effort: 'S', impact: 'Low', status: 'shipped', shippedIn: '5.2.0',
     body: 'Fetch the per-group handbook agenda PDF (/meeting/handbook) and print it for each leader when club night begins.',
     retired: 'Retired in 10.0.0 with the Chrome extension.' },
   { id: 'R-4', title: 'Full clubber-id identity through detection & siblings', benefits: 'Printer', effort: 'M', impact: 'Med', status: 'shipped', shippedIn: '5.2.0',
-    body: 'v5.1 anchors the print/enrichment path to TwoTimTwo’s clubber id, but the extension’s roster cache, print-dedup, and GET /siblings are still keyed by lowercased name. Two children with an identical first+last name therefore still can’t be told apart for detection/dedup or sibling lookup. Key ROSTER_CACHE and the dedup sets by recid, and let /siblings accept a clubberId, to close the last gap.',
+    body: 'v5.1 anchors the print/enrichment path to the registration system’s clubber id, but the extension’s roster cache, print-dedup, and GET /siblings are still keyed by lowercased name. Two children with an identical first+last name therefore still can’t be told apart for detection/dedup or sibling lookup. Key ROSTER_CACHE and the dedup sets by recid, and let /siblings accept a clubberId, to close the last gap.',
     retired: 'The sibling lookup was removed in v6.1.0; the clubber-id identity itself stays.' },
   { id: 'D-4', title: 'Trek & Journey included in the projector celebrations', benefits: 'Display', effort: 'S', impact: 'Med', status: 'shipped', shippedIn: '5.2.0',
     body: 'The presentation tool was scoped to four clubs in code, so a Trek or Journey child’s birthday was silently dropped and never celebrated. All six clubs are now recognised. The game-time roster stays schedule-driven, so teen clubs are not forced into a game window a church has not configured.' },
   { id: 'D-5', title: 'Cancellation / announcement alert on every screen', benefits: 'Display', effort: 'S', impact: 'High', status: 'shipped', shippedIn: '5.2.0',
-    body: 'A church announcement written in TwoTimTwo is mirrored to the lobby TV. A cancellation renders as an unmissable full-width bar above every other layer, so “CLUB CANCELLED TONIGHT” reaches families walking in — and reaches an OBS/ProPresenter feed too.',
-    retired: 'The TwoTimTwo announcement mirror went with the Chrome extension in 10.0.0; a notice to every screen is sent from awana.kvbchurch.org/settings.' },
+    body: 'A church announcement written in the registration system is mirrored to the lobby TV. A cancellation renders as an unmissable full-width bar above every other layer, so “CLUB CANCELLED TONIGHT” reaches families walking in — and reaches an OBS/ProPresenter feed too.',
+    retired: 'The registration system announcement mirror went with the Chrome extension in 10.0.0; a notice to every screen is sent from awana.kvbchurch.org/settings.' },
   { id: 'R-5', title: 'Smarter allergy extraction from free-text Notes', benefits: 'Printer', effort: 'M', impact: 'Low', status: 'shipped', shippedIn: '5.2.0',
     body: 'The real export has no dedicated allergy column, so allergies are parsed from the free-text Notes field. Parsing stays deliberately permissive (an extra icon is safer than a missed allergy), which can surface false-positive icons (e.g. “loves coloring” → dye). A negation-aware parse, or asking the church for a dedicated allergy field/custom view, would cut the noise without risking a missed allergy.' },
 ];
@@ -186,7 +186,7 @@ const SUB_LINKS: SubLink[] = [
   { href: './#features', label: 'What it does' },
   { href: './help#install', label: 'Install' },
   { href: './help#faq', label: 'FAQ' },
-  { href: './capabilities.html', label: 'TwoTimTwo reference', current: true },
+  { href: './capabilities.html', label: 'Registration system reference', current: true },
 ];
 
 // The family header, with this app's name. (components/family/Family.tsx still
@@ -246,7 +246,7 @@ const CapFooter: React.FC = () => (
       </div>
       <div className="fam-footer__legal">
         <p><strong>NOT AFFILIATED WITH OR ENDORSED BY AWANA CLUBS INTERNATIONAL.</strong></p>
-        <p>Awana® and the names of its clubs and curricula are trademarks of Awana Clubs International, used here only to describe what these tools work alongside. KVBC Awana, Check-in Display and Journey Display are independent projects made by volunteers at Kennebec Valley Baptist Church; they are not sponsored, reviewed or approved by Awana Clubs International. No Awana logos or artwork appear on this page. TwoTimTwo is a separate service, named here only to describe compatibility.</p>
+        <p>Awana® and the names of its clubs and curricula are trademarks of Awana Clubs International, used here only to describe what these tools work alongside. KVBC Awana, Check-in Display and Journey Display are independent projects made by volunteers at Kennebec Valley Baptist Church; they are not sponsored, reviewed or approved by Awana Clubs International. No Awana logos or artwork appear on this page. The registration system is a separate service, named here only to describe compatibility.</p>
         <p>Screens and labels on this page are hand-drawn recreations. Children’s names are examples.</p>
       </div>
     </div>
@@ -263,26 +263,22 @@ export const Capabilities: React.FC = () => (
       {/* Hero */}
       <section className="lbl-ref-hero" aria-labelledby="ref-title">
         <div className="fam-wrap">
-          <p className="fam-kicker">TwoTimTwo reference</p>
-          <h1 className="lbl-ref-hero__title" id="ref-title">What TwoTimTwo can do, <em>and what KVBC Awana uses</em></h1>
+          <p className="fam-kicker">Registration system reference</p>
+          <h1 className="lbl-ref-hero__title" id="ref-title">What the registration system can do, <em>and what KVBC Awana uses</em></h1>
           <p className="lbl-ref-hero__lede">
-            A map of what the TwoTimTwo check-in system offers, and which parts KVBC Awana uses today.
+            A map of what the club's registration system offers, and which parts KVBC Awana uses today.
             Last reviewed on 2026-10-13, for KVBC Awana 9.4.0.
           </p>
           <div className="lbl-note lbl-ref-note">
             <Icon name="ledger" className="lbl-note__icon" />
             <span>
-              <strong>A reference, kept current.</strong> This page lists what TwoTimTwo offers and marks what the app
+              <strong>A reference, kept current.</strong> This page lists what the registration system offers and marks what the app
               uses. It is not a full list of the app’s features (for those, see the{' '}
               <a href="./#features">showcase on the home page</a>). The roadmap at the end is a record of the fourteen
               items that shipped in v5.2.0, with notes where something changed later.
             </span>
           </div>
-          <p className="lbl-small mt-4">
-            The developer-level contract (selectors, CSV columns, endpoints) lives in{' '}
-            <code className="lbl-code">docs/TWOTIMTWO.md</code>.
-          </p>
-          <div className="mt-6 flex flex-wrap items-center gap-3 text-step--1 text-ink-2">
+                    <div className="mt-6 flex flex-wrap items-center gap-3 text-step--1 text-ink-2">
             <span>Legend:</span>
             {(Object.keys(USE_BADGE) as Use[]).map(u => (
               <span key={u} className={USE_BADGE[u].cls}>{USE_BADGE[u].label}</span>
@@ -316,7 +312,7 @@ export const Capabilities: React.FC = () => (
       {/* Catalog */}
       <section className="lbl-refband mt-0!" aria-labelledby="catalog-title">
         <div className="fam-wrap">
-          <h2 className="text-step-3" id="catalog-title">Everything TwoTimTwo.com does</h2>
+          <h2 className="text-step-3" id="catalog-title">Everything our registration system does</h2>
           <p className="lbl-catalog-lede text-ink-2 text-step--1">Grouped by area. The badge shows how much of each capability KVBC Awana uses.</p>
           <div className="mt-10 space-y-12">
             {CATALOG.map(group => (

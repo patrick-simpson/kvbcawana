@@ -150,7 +150,7 @@ test('the message box is read back as the same text the Worker has always taken'
 test('the words for who it goes to, sizes and problems', () => {
   assert.equal(recipientWords({ name: 'Sparks', addresses: 41, kids: 46, kidsWithoutEmail: 3 }), 'Goes to 41 parent addresses for 46 Sparks children. 3 children have no email on file, so their family will not get it.');
   assert.equal(recipientWords({ name: 'Trek', addresses: 1, kids: 1, kidsWithoutEmail: 0 }), 'Goes to 1 parent address for 1 Trek child.');
-  assert.equal(recipientWords({ name: 'Puggles', addresses: 0, kids: 2, kidsWithoutEmail: 2 }), 'TwoTimTwo has no parent email address for Puggles.');
+  assert.equal(recipientWords({ name: 'Puggles', addresses: 0, kids: 2, kidsWithoutEmail: 2 }), 'The registration system has no parent email address for Puggles.');
   assert.equal(recipientWords({ club: 'all', name: 'all clubs', addresses: 120, kids: 140, kidsWithoutEmail: 0 }), 'Goes to 120 parent addresses for 140 children in all clubs.');
   assert.equal(sizeWords(300 * 1024), '300 KB');
   assert.equal(sizeWords(1.5 * 1048576), '1.5 MB');

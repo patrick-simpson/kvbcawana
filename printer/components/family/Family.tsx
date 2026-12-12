@@ -80,7 +80,7 @@ export const FamilyFooter: React.FC = () => (
       </div>
       <div className="fam-footer__legal">
         <p><strong>NOT AFFILIATED WITH OR ENDORSED BY AWANA CLUBS INTERNATIONAL.</strong></p>
-        <p>Awana® and the names of its clubs and curricula are trademarks of Awana Clubs International, used here only to describe what these tools work alongside. Club Label Printer, Check-in Display and Journey Display are independent projects made by volunteers at Kennebec Valley Baptist Church; they are not sponsored, reviewed or approved by Awana Clubs International. No Awana logos or artwork appear on this page. TwoTimTwo is a separate service, named here only to describe compatibility.</p>
+        <p>Awana® and the names of its clubs and curricula are trademarks of Awana Clubs International, used here only to describe what these tools work alongside. Club Label Printer, Check-in Display and Journey Display are independent projects made by volunteers at Kennebec Valley Baptist Church; they are not sponsored, reviewed or approved by Awana Clubs International. No Awana logos or artwork appear on this page.</p>
         <p>Screens and labels on this page are hand-drawn recreations. Children’s names are examples.</p>
       </div>
     </div>

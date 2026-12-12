@@ -134,15 +134,14 @@ export const Footer: React.FC = () => (
         <li><a href="/help#faq">Questions</a></li>
         <li><a href={LINKS.download}>Download for Windows</a></li>
         <li><a href={LINKS.repo}>Source on GitHub</a></li>
-        <li><a href={LINKS.reference}>TwoTimTwo reference</a></li>
+        <li><a href={LINKS.reference}>Registration system reference</a></li>
       </ul>
     </div>
     <div className="kv-wrap kv-footer__legal">
       <p><strong>{TRADEMARK}</strong></p>
       <p>
         KVBC Awana is an independent project made by volunteers at Kennebec Valley Baptist Church; it is not sponsored,
-        reviewed or approved by Awana Clubs International. TwoTimTwo is a separate service, named here only to describe
-        what these tools work alongside. The screens on the home page are the real software playing a made-up night:
+        reviewed or approved by Awana Clubs International. The screens on the home page are the real software playing a made-up night:
         every child’s name on them is made up.
       </p>
     </div>

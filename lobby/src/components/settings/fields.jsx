@@ -426,12 +426,12 @@ export function CloudCheckinTestField() {
   return (
     <div className="field">
       <button type="button" className="ghost section-jump" disabled={busy} onClick={run}>
-        {busy ? 'Signing in to TwoTimTwo…' : 'Test TwoTimTwo sign-in'}
+        {busy ? 'Signing in to the registration system…' : 'Test the roster sign-in'}
       </button>
       <span className="hint" role="status">
         {note ? <strong className={note.ok ? undefined : 'hint--warn'}>{note.text}</strong> : null}{' '}
         The service signs in as the church&rsquo;s check-in user and reads the last club night&rsquo;s
-        check-in report once. It changes nothing on TwoTimTwo and shows only a count.
+        check-in report once. It changes nothing on the registration system and shows only a count.
       </span>
     </div>
   );

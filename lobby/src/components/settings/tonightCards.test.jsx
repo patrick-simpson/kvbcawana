@@ -44,7 +44,7 @@ describe('SwitchesCard', () => {
   it('shows the three online switches with their default and who changed them', async () => {
     world.answer = (p) => (p === '/v1/switches' ? SWITCHES() : bad(404));
     render(<SwitchesCard overview={{ window: { open: false } }} />);
-    expect(await screen.findByRole('checkbox', { name: 'Print TwoTimTwo-page check-ins' })).toBeTruthy();
+    expect(await screen.findByRole('checkbox', { name: 'Print registration-page check-ins' })).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: 'The service runs the screens’ count and pickup list' }).checked).toBe(false);
     expect(screen.getByRole('checkbox', { name: 'Check out Trek and Journey automatically (7:15 pm)' })).toBeTruthy();
     const row = document.querySelector('[data-switch="SINGLE_PUBLISHER"]');
@@ -52,10 +52,10 @@ describe('SwitchesCard', () => {
     expect(row.textContent).toMatch(/Changed by Chrome on Android/);
     expect(within(row).getByRole('button', { name: 'Back to default' })).toBeTruthy();
     expect(document.querySelector('[data-switch="CLOUD_PRINT"] button')).toBeNull();
-    // the safety switches and the TwoTimTwo test live in the Advanced fold
+    // the safety switches and the the registration system test live in the Advanced fold
     const adv = document.querySelector('details.advanced-fields');
     expect(within(adv).getByText('Printing settings from this page')).toBeTruthy();
-    expect(within(adv).getByRole('button', { name: 'Test TwoTimTwo sign-in' })).toBeTruthy();
+    expect(within(adv).getByRole('button', { name: 'Test the roster sign-in' })).toBeTruthy();
   });
 
   it('asks the Worker first (dryRun), names its warnings and older stations, then writes ONE switch against the revision shown', async () => {
@@ -105,7 +105,7 @@ describe('SwitchesCard', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     const confirm = vi.mocked(window.confirm);
     render(<SwitchesCard />);
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Print TwoTimTwo-page check-ins' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Print registration-page check-ins' }));
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     // only the dry run went out: it writes nothing
     expect(calls.filter((c) => c.method === 'PUT').every((c) => c.body.dryRun === true)).toBe(true);
@@ -124,7 +124,7 @@ describe('SwitchesCard', () => {
     world.answer = (p, o) => (p === '/v1/switches' ? (o.method === 'PUT' ? bad(409, { reason: 'stale', rev: 5 }) : SWITCHES()) : bad(404));
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const { unmount } = render(<SwitchesCard />);
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Print TwoTimTwo-page check-ins' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Print registration-page check-ins' }));
     expect(await screen.findByText(/Someone else changed a switch a moment ago/)).toBeTruthy();
     unmount();
     world.answer = () => bad(404);

@@ -265,7 +265,7 @@ export function sizeWords(n) {
  */
 export function recipientWords(r) {
   if (!r) return '';
-  if (!r.addresses) return `TwoTimTwo has no parent email address for ${r.name}.`;
+  if (!r.addresses) return `The registration system has no parent email address for ${r.name}.`;
   const kids = r.club === 'all' ? `${r.kids} ${r.kids === 1 ? 'child' : 'children'} in ${r.name}` : `${r.kids} ${r.name} ${r.kids === 1 ? 'child' : 'children'}`;
   const none = r.kidsWithoutEmail ? ` ${r.kidsWithoutEmail} ${r.kidsWithoutEmail === 1 ? 'child has' : 'children have'} no email on file, so their family will not get it.` : '';
   return `Goes to ${r.addresses} parent ${r.addresses === 1 ? 'address' : 'addresses'} for ${kids}.${none}`;

@@ -94,7 +94,7 @@ export function LineChart({ title, summary, nights, series, nightNotes }) {
                 <circle key={nights[i]} cx={xAt(i, nights.length)} cy={y(v)} r={from ? 3.5 : 4}
                   fill={from ? 'var(--panel-paper, #fff)' : s.color} stroke={from ? s.color : 'var(--panel-paper, #fff)'} strokeWidth="2"
                   data-from={from ? 'twotimtwo' : undefined}>
-                  <title>{`${nightWords(nights[i])}, ${s.label}: ${v}${from ? ' (from TwoTimTwo)' : ''}`}</title>
+                  <title>{`${nightWords(nights[i])}, ${s.label}: ${v}${from ? ' (from the registration system)' : ''}`}</title>
                 </circle>
               );
             })}
@@ -103,7 +103,7 @@ export function LineChart({ title, summary, nights, series, nightNotes }) {
       </svg>
       <ul className="hist-legend" aria-label="Clubs">
         {series.map((s) => <li key={s.label}><span className="hist-swatch" style={{ background: s.color }} aria-hidden="true" />{s.label}</li>)}
-        {anyFrom ? <li className="hist-legend-note"><span className="hist-swatch hist-swatch--hollow" aria-hidden="true" />Hollow dots: from TwoTimTwo</li> : null}
+        {anyFrom ? <li className="hist-legend-note"><span className="hist-swatch hist-swatch--hollow" aria-hidden="true" />Hollow dots: from the registration system</li> : null}
       </ul>
       <Table caption={title} nights={nights} nightNotes={nightNotes} columns={series.map((s) => ({ label: s.label, values: s.values }))} />
     </figure>

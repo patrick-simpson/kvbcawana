@@ -264,7 +264,7 @@ async function loadCount() {
   toCount = null;
   const line = $('to-line');
   line.className = '';
-  line.textContent = 'Counting the parents on TwoTimTwo…';
+  line.textContent = 'Counting the parents on the registration system…';
   refreshButtons();
   const club = $('club').value;
   const res = await request(`/v1/mail/recipients?club=${encodeURIComponent(club)}`, { timeoutMs: 70000 });

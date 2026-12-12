@@ -30,7 +30,7 @@ const PARTS: Part[] = [
   {
     id: 'labels', club: 'puggles', num: '01', kicker: 'At the check-in table', icon: 'label',
     title: 'Labels print themselves',
-    body: <>Check a child in on TwoTimTwo and a 4×2 name label prints by itself, with the allergy, the birthday and the photo wishes a leader needs to see at a glance.</>,
+    body: <>Check a child in on the registration system and a 4×2 name label prints by itself, with the allergy, the birthday and the photo wishes a leader needs to see at a glance.</>,
     facts: ['Each club’s own mark on its labels', 'One label per child, even on a double tap'],
     art: (on) => <LabelsArt on={on} />,
     doodles: ['sparkle-4pt', 'dot', 'squiggle-s'],

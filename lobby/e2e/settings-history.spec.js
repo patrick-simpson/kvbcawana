@@ -5,7 +5,7 @@ import { createHistoryKey, newRowId, sealRow } from '../../shared/cloud-crypto.j
 // stand-in sync Worker holding a real sealed history: the trends are drawn from
 // plaintext counts, a night's names are opened IN THE BROWSER with the
 // passphrase, and a wrong passphrase opens nothing. Earlier seasons from
-// TwoTimTwo (the trends back-fill) are named at the top of the trends, and an
+// The registration system (the trends back-fill) are named at the top of the trends, and an
 // imported night is left out of the check-out chart (it has no check-outs).
 
 const IMPORT_STATUS = {
@@ -56,9 +56,9 @@ test('trends, a night opened with the passphrase, and the CSV', async ({ page })
   await dialog.getByRole('tab', { name: 'History' }).click();
   await expect(dialog.getByRole('img', { name: /Attendance by club/ })).toBeVisible();
   await expect(dialog.getByRole('img', { name: /Checked out/ })).toBeVisible();
-  await expect(dialog.getByText('Earlier seasons from TwoTimTwo: back to 2019-20 (2 seasons), last updated just now.')).toBeVisible();
+  await expect(dialog.getByText('Earlier seasons from the registration system: back to 2019-20 (2 seasons), last updated just now.')).toBeVisible();
   await expect(dialog.getByText('Checked against the check-in desk on 1 night: it agrees.')).toBeVisible();
-  await expect(dialog.getByText(/Visitors and check-outs leave out the night from TwoTimTwo/)).toBeVisible();
+  await expect(dialog.getByText(/Visitors and check-outs leave out the night from the registration system/)).toBeVisible();
   await expect(dialog.getByRole('img', { name: /Checked out/ }).locator('rect')).toHaveCount(1);
   await expect(dialog.getByRole('img', { name: /Attendance by club/ }).locator('circle[data-from="twotimtwo"]')).toHaveCount(1);
 

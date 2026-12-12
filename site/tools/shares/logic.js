@@ -44,20 +44,20 @@ export function defaultWhy(night) {
 /** The confirm line. @param {number} kids @param {number} shares */
 export function confirmWords(kids, shares) {
   const each = `${shares} share${shares === 1 ? '' : 's'}`;
-  return `Give ${each} to ${kids} child${kids === 1 ? '' : 'ren'}? TwoTimTwo has no undo.`;
+  return `Give ${each} to ${kids} child${kids === 1 ? '' : 'ren'}? The registration system has no undo.`;
 }
 
 /** One child's result line. @param {any} r */
 export function resultWords(r) {
   if (!r) return '';
   if (r.outcome === 'given') return r.repeat ? 'Already given' : `+${r.shares} given${Number.isInteger(r.balance) ? ` · now ${r.balance}` : ''}`;
-  if (r.outcome === 'posting') return 'Still going: look in TwoTimTwo before giving again';
-  if (r.outcome === 'unknown') return 'Not sure it went in: look in TwoTimTwo (never tried twice)';
-  if (r.outcome === 'refused') return 'TwoTimTwo would not take it';
-  if (r.reason === 'no-meeting-tonight') return 'TwoTimTwo has no meeting tonight';
-  if (r.reason === 'no-permission') return 'The service\'s TwoTimTwo login may not give shares';
-  if (r.reason === 'read-busy') return 'TwoTimTwo is busy: try again in a moment';
-  return 'Could not reach TwoTimTwo: try again';
+  if (r.outcome === 'posting') return 'Still going: look in the registration system before giving again';
+  if (r.outcome === 'unknown') return 'Not sure it went in: look in the registration system (never tried twice)';
+  if (r.outcome === 'refused') return 'The registration system would not take it';
+  if (r.reason === 'no-meeting-tonight') return 'The registration system has no meeting tonight';
+  if (r.reason === 'no-permission') return 'The service’s registration system login may not give shares';
+  if (r.reason === 'read-busy') return 'The registration system is busy: try again in a moment';
+  return 'Could not reach the registration system: try again';
 }
 
 /** A batch key: one Give press. */

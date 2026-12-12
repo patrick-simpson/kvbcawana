@@ -84,7 +84,7 @@ export default function MissionControl({ overview, mission, error, stopped, onRe
       )}
       {count && (
         <p className="hint">
-          {count.source ? `From ${count.source === 'report' ? 'the TwoTimTwo report' : count.source}` : 'Live count'}
+          {count.source ? `From ${count.source === 'report' ? 'the registration system report' : count.source}` : 'Live count'}
           {count.reportAgeMs != null ? `, ${agoWords(now - count.reportAgeMs, now)}` : ''}.
         </p>
       )}
@@ -125,7 +125,7 @@ export default function MissionControl({ overview, mission, error, stopped, onRe
 
       {read && (
         <p className={`hint mission-line${read.tone === 'ok' ? '' : ' hint--warn'}`}>
-          <strong>TwoTimTwo:</strong> {read.text}
+          <strong>Club roster:</strong> {read.text}
         </p>
       )}
       {ym && <p className="hint mission-line"><strong>Trek and Journey check-out:</strong> {ym}</p>}

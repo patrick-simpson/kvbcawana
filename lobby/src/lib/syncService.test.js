@@ -220,7 +220,7 @@ describe('the cloud check-in test button\'s words', () => {
   it('a working sign-in says so, with today\'s count and the check-in page', () => {
     const r = ok({ ok: true, verdict: 'baseline', status: { checkedIn: 0, checkinPage: page } });
     expect(r.ok).toBe(true);
-    expect(r.text).toBe('Signed in to TwoTimTwo and read today’s report: 0 children checked in today. The check-in page read too (meeting 368, 3 check-in items).');
+    expect(r.text).toBe('Signed in to the registration system and read today’s report: 0 children checked in today. The check-in page read too (meeting 368, 3 check-in items).');
     expect(ok({ ok: true, status: { checkedIn: 1, checkinPage: page } }).text).toContain('1 child checked in');
   });
 
@@ -235,7 +235,7 @@ describe('the cloud check-in test button\'s words', () => {
     expect(describeCloudTest({ ok: false, status: 0, body: null }).text).toContain('Could not reach the sync service');
     expect(describeCloudTest({ ok: false, status: 401, body: {} }).text).toContain('signed out');
     expect(describeCloudTest({ ok: false, status: 404, body: {} }).text).toContain('next deploy');
-    expect(ok({ ok: false, error: 'not-configured', status: {} }).text).toContain('TWOTIMTWO_USERNAME');
+    expect(ok({ ok: false, error: 'not-configured', status: {} }).text).toContain('user name and password secrets');
     expect(ok({ ok: false, error: 'off', status: {} }).text).toContain('switched off');
     expect(ok({ ok: false, error: 'login-refused', status: {} }).text).toContain('refused the user name or password');
     expect(ok({ ok: false, error: 'login-backoff', status: { loginBlockedForSec: 290 } }).text).toContain('waiting 5 minutes');
@@ -248,8 +248,8 @@ describe('the cloud check-in test button\'s words', () => {
     expect(ok({ ok: false, error: 'something-new', status: {} }).text).toContain('(something-new)');
   });
 
-  it('a press inside TwoTimTwo\'s 5 seconds reports the read just made', () => {
-    expect(ok({ ok: true, throttled: true, status: { checkedIn: 2, checkinPage: page } }).text).toMatch(/^Read a moment ago \(the check-in service reads TwoTimTwo at most once every 15 s\): .*2 children checked in/);
+  it('a press inside the registration system\'s 5 seconds reports the read just made', () => {
+    expect(ok({ ok: true, throttled: true, status: { checkedIn: 2, checkinPage: page } }).text).toMatch(/^Read a moment ago \(the check-in service reads the registration system at most once every 15 s\): .*2 children checked in/);
     expect(ok({ ok: true, throttled: true, status: { lastError: 'login-refused' } })).toMatchObject({ ok: false });
   });
 });
@@ -261,7 +261,7 @@ describe('the club-night test\'s words (the button\'s own read)', () => {
   it('a pass names the night and its count, to hold against the laptop', () => {
     const r = ok({ ok: true, date: '2026-10-07', checkedIn: 11, partial: false, checkinPage: page });
     expect(r.ok).toBe(true);
-    expect(r.text).toBe('Signed in to TwoTimTwo and read the report for Wednesday, Oct 7: 11 children checked in. ' +
+    expect(r.text).toBe('Signed in to the registration system and read the report for Wednesday, Oct 7: 11 children checked in. ' +
       'The check-in page read too (meeting 368, 3 check-in items). It should match the laptop’s count for that night.');
   });
 
@@ -287,7 +287,7 @@ describe('the club-night test\'s words (the button\'s own read)', () => {
 describe('the BARF Bag button\'s words', () => {
   const ans = (body) => describeBarfBags({ ok: true, status: 200, body });
   it('names what went, and what could not', () => {
-    expect(ans({ ok: true, labels: 1, kids: 1, friends: 0, unnamed: 1 }).text).toBe('Sent 1 BARF Bag label to the label printer as one job: 1 child and 0 friends. 1 friend was checked in at TwoTimTwo’s desk box with no name, so no label for them.');
+    expect(ans({ ok: true, labels: 1, kids: 1, friends: 0, unnamed: 1 }).text).toBe('Sent 1 BARF Bag label to the label printer as one job: 1 child and 0 friends. 1 friend was checked in at the registration system’s desk box with no name, so no label for them.');
     expect(ans({ ok: false, reason: 'none' }).text).toContain('Nobody has been checked in with Brought a friend');
     expect(ans({ ok: false, reason: 'busy' })).toMatchObject({ ok: false, text: expect.stringContaining('could not list') });
     expect(describeBarfBags({ ok: false, status: 404, body: {} }).text).toContain('next deploy');

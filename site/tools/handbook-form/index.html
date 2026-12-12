@@ -30,7 +30,7 @@ pre { margin: 0; padding: 16px; background: var(--paper); border: 1px solid var(
 <body>
 <main>
   <h1>Handbook form</h1>
-  <p>This reads the form on TwoTimTwo's handbook report page once (no children's names, just the boxes and choices) so the report can be printed by itself later. Copy what shows below and paste it back to Claude.</p>
+  <p>This reads the form on the registration system’s handbook report page once (no children's names, just the boxes and choices) so the report can be printed by itself later. Copy what shows below and paste it back to Claude.</p>
   <div class="row">
     <button id="read" class="primary" type="button">Read again</button>
     <button id="copy" type="button" disabled>Copy</button>
@@ -60,7 +60,7 @@ pre { margin: 0; padding: 16px; background: var(--paper); border: 1px solid var(
     }
     readBtn.disabled = true;
     copyBtn.disabled = true;
-    status.textContent = 'Reading TwoTimTwo… this can take up to a minute.';
+    status.textContent = 'Reading the registration system… this can take up to a minute.';
     try {
       const res = await fetch('/api/v1/print/handbook-form', { headers: { Authorization: 'Bearer ' + s }, cache: 'no-store' });
       let body = null;
@@ -70,7 +70,7 @@ pre { margin: 0; padding: 16px; background: var(--paper); border: 1px solid var(
       copyBtn.disabled = false;
       status.textContent = res.status === 401
         ? 'Sign in at awana.kvbchurch.org/settings first, then reload this page.'
-        : res.ok ? 'Done. Press Copy.' : 'TwoTimTwo did not answer as hoped. Copy this anyway.';
+        : res.ok ? 'Done. Press Copy.' : 'The registration system did not answer as hoped. Copy this anyway.';
     } catch {
       status.textContent = 'Could not reach the service. Check the internet and press Read again.';
     } finally {

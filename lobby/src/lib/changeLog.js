@@ -36,7 +36,7 @@ const WHAT_WORDS = /** @type {Record<string, string>} */ ({
 });
 
 const SWITCH_WORDS = /** @type {Record<string, string>} */ ({
-  CLOUD_PRINT: 'Print TwoTimTwo-page check-ins',
+  CLOUD_PRINT: 'Print registration-page check-ins',
   SINGLE_PUBLISHER: 'The service runs the count and pickup list',
   YM_CHECKOUT: 'Automatic Trek and Journey check-out',
   CHURCH_SETTINGS: 'Printing settings from the settings page',

@@ -25,11 +25,11 @@ test('children by club, youngest club first, by name', () => {
 test('the words: tonight\'s theme as the reason, a plain confirm, each result', () => {
   assert.equal(defaultWhy({ backwards: true }), 'Backwards Night');
   assert.equal(defaultWhy({}), 'Awana club night');
-  assert.equal(confirmWords(1, 1), 'Give 1 share to 1 child? TwoTimTwo has no undo.');
-  assert.equal(confirmWords(5, 3), 'Give 3 shares to 5 children? TwoTimTwo has no undo.');
+  assert.equal(confirmWords(1, 1), 'Give 1 share to 1 child? The registration system has no undo.');
+  assert.equal(confirmWords(5, 3), 'Give 3 shares to 5 children? The registration system has no undo.');
   assert.equal(resultWords({ outcome: 'given', shares: 3, balance: 12 }), '+3 given · now 12');
   assert.match(resultWords({ outcome: 'unknown' }), /never tried twice/);
-  assert.equal(resultWords({ outcome: 'posting' }), 'Still going: look in TwoTimTwo before giving again');
+  assert.equal(resultWords({ outcome: 'posting' }), 'Still going: look in the registration system before giving again');
   assert.match(batchKey(), /^[0-9a-f]{24}$/);
 });
 

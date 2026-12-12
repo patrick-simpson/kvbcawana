@@ -76,12 +76,12 @@ function stub(answer) {
 }
 
 describe('the Grand Prix card', () => {
-  it('with no family list yet, says so and reads it from TwoTimTwo on a tap (the Sophia Simpson fix)', async () => {
+  it('with no family list yet, says so and reads it from the registration system on a tap (the Sophia Simpson fix)', async () => {
     const sent = stub({ current: admin(), lookup: { ready: false, index: null, mail: true, open: true, why: '', today: {} } });
     render(<GrandPrixCard />);
-    expect(await screen.findByText('Sibling suggestions: off until the family list is read from TwoTimTwo. Tap Refresh the family list to read it now.')).toBeTruthy();
+    expect(await screen.findByText('Sibling suggestions: off until the family list is read from the registration system. Tap Refresh the family list to read it now.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh the family list' }));
-    expect(await screen.findByText('Asked for a fresh list from TwoTimTwo. Check back in a minute.')).toBeTruthy();
+    expect(await screen.findByText('Asked for a fresh list from the registration system. Check back in a minute.')).toBeTruthy();
     expect(sent.some((r) => r.path === '/v1/grandprix/lookup/refresh' && r.method === 'POST')).toBe(true);
   }, 30000);
 

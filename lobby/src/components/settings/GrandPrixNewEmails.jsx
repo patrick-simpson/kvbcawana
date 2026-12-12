@@ -16,17 +16,17 @@ import { openSibling } from '../../../../shared/gpHousehold.js';
 
 /** The words for a row's state and the last answer. Pure. @param {any} item @param {any} answer */
 export function rowWords(item, answer) {
-  if (answer?.mode === 'on' && answer.outcome === 'added') return answer.warn ? 'Added. Check the family in TwoTimTwo: something else on it changed.' : 'Added in TwoTimTwo.';
+  if (answer?.mode === 'on' && answer.outcome === 'added') return answer.warn ? 'Added. Check the family in the registration system: something else on it changed.' : 'Added in the registration system.';
   if (answer?.mode === 'on' && answer.outcome === 'already') return 'It was already on the family.';
   if (answer?.mode === 'on' && answer.outcome === 'refused') {
-    if (answer.error === 'no-room') return 'Both email boxes on the family are full. Add it in TwoTimTwo by hand if it should replace one.';
-    return 'TwoTimTwo did not take it. Add it there by hand.';
+    if (answer.error === 'no-room') return 'Both email boxes on the family are full. Add it in the registration system by hand if it should replace one.';
+    return 'The registration system did not take it. Add it there by hand.';
   }
   if (answer?.mode === 'look') return answer.shape?.found ? 'Test look: the form was found. Nothing was changed.' : 'Test look: no family form found. Nothing was changed.';
   if (answer?.mode === 'manual' || item.state === 'manual' || item.state === 'unsure') {
     const why = answer?.why === 'club-night' ? ' (not during club night)' : '';
-    if (item.state === 'unsure' || answer?.why === 'unsure') return 'Not sure it went in. Look at the family in TwoTimTwo, then tap Done.';
-    return `Add it in TwoTimTwo${why}, then tap Done.`;
+    if (item.state === 'unsure' || answer?.why === 'unsure') return 'Not sure it went in. Look at the family in the registration system, then tap Done.';
+    return `Add it in the registration system${why}, then tap Done.`;
   }
   return '';
 }
@@ -59,10 +59,10 @@ function Row({ item, family, onDone }) {
       <div className="gp-email__who"><b>{family || item.familyMask}</b>: <span className="gp-email__address">{item.email}</span></div>
       <div className="gp-email__on-file hint">On file: {item.onFile.join(', ') || 'none'}</div>
       {words ? <p className="hint" role="status">{words}</p> : null}
-      {link ? <p className="hint"><a href={link} target="_blank" rel="noopener noreferrer">{answer?.exact ? 'Open the family in TwoTimTwo' : 'Open the families list in TwoTimTwo'}</a></p> : null}
+      {link ? <p className="hint"><a href={link} target="_blank" rel="noopener noreferrer">{answer?.exact ? 'Open the family in the registration system' : 'Open the families list in the registration system'}</a></p> : null}
       {note ? <p className="hint hint--warn" role="status">{note}</p> : null}
       <div className="gp-email__buttons">
-        <button type="button" className="ghost section-jump" disabled={busy} onClick={add}>{busy ? 'Working…' : 'Add to TwoTimTwo'}</button>
+        <button type="button" className="ghost section-jump" disabled={busy} onClick={add}>{busy ? 'Working…' : 'Add to the registration system'}</button>
         {manual ? <button type="button" className="ghost section-jump" disabled={busy} onClick={() => finish('done')}>Done</button> : null}
         <button type="button" className="ghost section-jump" disabled={busy} onClick={() => finish('dismiss')}>Not now</button>
       </div>
@@ -110,7 +110,7 @@ export default function GrandPrixNewEmails({ admin }) {
     <section className="gp-emails" aria-label="New emails to add">
       <h4>New emails to add</h4>
       {items.length
-        ? <p className="hint">A parent who signed up typed an email that is not on the family in TwoTimTwo. Add it only if it looks right.</p>
+        ? <p className="hint">A parent who signed up typed an email that is not on the family in the registration system. Add it only if it looks right.</p>
         : <p className="hint">None waiting.</p>}
       {note ? <p className="hint hint--warn" role="status">{note}</p> : null}
       <ul className="gp-emails__list">

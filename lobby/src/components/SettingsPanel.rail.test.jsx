@@ -116,10 +116,10 @@ describe('the new rail on the settings page', () => {
     // system switches on Tonight (owner 2026-11-29).
     expect(cardTitles(container).filter((t) => t !== 'Needs a look'))
       .toEqual(['Tonight at a glance', 'Awana store night', 'Backwards Night', 'Notice to every screen', 'Schedule and calendar', 'Recent changes']);
-    expect(screen.queryByRole('checkbox', { name: 'Print TwoTimTwo-page check-ins' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Print registration-page check-ins' })).toBeNull();
     // They sit at the bottom of Account & app, under a plain warning.
     tab('Account & app');
-    expect(await screen.findByRole('checkbox', { name: 'Print TwoTimTwo-page check-ins' })).toBeTruthy();
+    expect(await screen.findByRole('checkbox', { name: 'Print registration-page check-ins' })).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: 'The service runs the screens’ count and pickup list' })).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: 'Check out Trek and Journey automatically (7:15 pm)' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'System (for the owner)' })).toBeTruthy();

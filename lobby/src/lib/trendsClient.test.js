@@ -51,23 +51,23 @@ describe('importStatusWords: plain words for the Trends card', () => {
   const words = (raw) => importStatusWords(importStatusFrom(raw), NOW);
 
   it('done: how far back, how many seasons, when last updated', () => {
-    expect(words(done()).line).toBe('Earlier seasons from TwoTimTwo: back to 2016-17 (11 seasons), last updated 3 h ago.');
+    expect(words(done()).line).toBe('Earlier seasons from the registration system: back to 2016-17 (11 seasons), last updated 3 h ago.');
     expect(words(done()).tone).toBe('ok');
   });
 
-  it('done with nothing in TwoTimTwo', () => {
-    expect(words(done({ seasons: [{ season: '2026-27', nights: 0, importedAt: iso(NOW) }], oldestSeason: null })).line).toBe('TwoTimTwo has no earlier seasons to bring in.');
+  it('done with nothing in the registration system', () => {
+    expect(words(done({ seasons: [{ season: '2026-27', nights: 0, importedAt: iso(NOW) }], oldestSeason: null })).line).toBe('The registration system has no earlier seasons to bring in.');
   });
 
   it('running, idle', () => {
-    expect(words({ state: 'running', seasons: [] }).line).toBe('Bringing in earlier seasons from TwoTimTwo…');
-    expect(words({ state: 'running', seasons: done().seasons.slice(0, 3) }).line).toBe('Bringing in earlier seasons from TwoTimTwo… 3 seasons in so far.');
+    expect(words({ state: 'running', seasons: [] }).line).toBe('Bringing in earlier seasons from the registration system…');
+    expect(words({ state: 'running', seasons: done().seasons.slice(0, 3) }).line).toBe('Bringing in earlier seasons from the registration system… 3 seasons in so far.');
     expect(words({ state: 'idle', seasons: [] }).line).toBe('Earlier seasons will come in by themselves after the next sync.');
   });
 
   it('unreadable: nothing imported, when it tries again, and what is still shown', () => {
     expect(words({ state: 'unreadable', seasons: [], nextDueAt: iso(NOW + 24 * H) })).toMatchObject({
-      tone: 'warn', line: 'TwoTimTwo’s attendance report did not read as expected, so nothing was imported. It will try again tomorrow.',
+      tone: 'warn', line: 'The registration system’s attendance report did not read as expected, so nothing was imported. It will try again tomorrow.',
     });
     expect(words({ state: 'unreadable', seasons: [], nextDueAt: null }).line).toMatch(/after the next club night\.$/);
     expect(words(done({ state: 'unreadable', nextDueAt: iso(NOW + 24 * H) })).line).toMatch(/The seasons already in \(back to 2016-17 \(11 seasons\)\) are still shown\.$/);
@@ -78,18 +78,18 @@ describe('importStatusWords: plain words for the Trends card', () => {
       const tone = reason === 'sign-in-refused' || reason === 'no-permission' ? 'warn' : 'ok';
       expect(words({ state: 'not-configured', reason, seasons: [] })).toMatchObject({ line: text, tone });
     }
-    expect(WAITING_WORDS['no-secrets']).toBe('Waiting for TwoTimTwo to be connected in Settings.');
-    expect(words({ state: 'not-configured', reason: 'something-new', seasons: [] }).line).toBe('Waiting for TwoTimTwo to be connected.');
+    expect(WAITING_WORDS['no-secrets']).toBe('Waiting for the registration system to be connected in Settings.');
+    expect(words({ state: 'not-configured', reason: 'something-new', seasons: [] }).line).toBe('Waiting for the registration system to be connected.');
   });
 
   it('the self-check: agree, differ kindly, nothing yet, none before the first import', () => {
     expect(words(done()).check).toBe('Checked against the check-in desk on 4 nights: all 4 agree.');
     expect(words(done({ crosscheck: { compared: 1, matching: 1, differing: 0, deskHigher: 0, examples: [], at: null } })).check).toBe('Checked against the check-in desk on 1 night: it agrees.');
     const differ = words(done({ crosscheck: { compared: 5, matching: 4, differing: 1, deskHigher: 0, examples: [{ night: '2026-09-30', club: 'Sparks', desk: 18, twotimtwo: 20 }], at: null } }));
-    expect(differ.check).toBe('Checked against the check-in desk on 5 nights: 4 agree, 1 differs (the desk may have counted only some children). For example Wed, Sep 30, Sparks: 18 at the desk, 20 in TwoTimTwo.');
+    expect(differ.check).toBe('Checked against the check-in desk on 5 nights: 4 agree, 1 differs (the desk may have counted only some children). For example Wed, Sep 30, Sparks: 18 at the desk, 20 in the registration system.');
     expect(differ.checkTone).toBe('ok');
     const higher = words(done({ crosscheck: { compared: 3, matching: 1, differing: 2, deskHigher: 1, examples: [{ night: '2026-09-23', club: 'Trek', desk: 11, twotimtwo: 10 }], at: null } }));
-    expect(higher.check).toMatch(/^Checked against the check-in desk on 3 nights: 1 agrees, 2 differ\. On 1 night the desk counted more than TwoTimTwo, which is worth a look\./);
+    expect(higher.check).toMatch(/^Checked against the check-in desk on 3 nights: 1 agrees, 2 differ\. On 1 night the desk counted more than the registration system, which is worth a look\./);
     expect(higher.checkTone).toBe('warn');
     expect(words(done({ crosscheck: { compared: 0, matching: 0, differing: 0, deskHigher: 0, examples: [], at: null } })).check).toBe('Nothing to compare with the desk yet.');
     expect(words(done({ crosscheck: null })).check).toBeNull();

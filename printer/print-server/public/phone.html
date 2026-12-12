@@ -98,7 +98,7 @@
   .top.no-logo .brand { display: none; }
   .top.no-title h1 { display: none; }
   /* A phone keeps its one header row: Record keeping is for the desk laptop. */
-  @media (max-width: 639px) { #record-btn { display: none; } .hdr-btn .wide { display: none; } .hdr-btn.exit, .mode-btn { padding: 0 12px; font-size: 18px; } }
+  @media (max-width: 639px) { .hdr-btn .wide { display: none; } .hdr-btn.exit, .mode-btn { padding: 0 12px; font-size: 18px; } }
   /* The "+" menu keeps its size in the header row (at 360 px it was squeezed to ~18 px). */
   #menu-btn { flex: none; min-width: 38px; }
   @media (max-width: 380px) { .mode-btn { padding: 0 9px; font-size: 17px; } }
@@ -399,7 +399,6 @@
   <h1>Check in</h1>
   <div class="hdr-news" id="hdr-news" aria-live="polite"></div>
   <button class="mode-btn" id="mode-btn" type="button" hidden>Check out</button>
-  <a class="hdr-btn" id="record-btn" target="_blank" rel="noopener" data-nofs hidden>Record keeping</a>
   <button class="hdr-btn exit" id="fs-exit" type="button" data-nofs aria-label="Exit full screen" hidden>Exit<span class="wide"> full screen</span></button>
   <button class="pill" id="count-pill" type="button" hidden>0 in</button>
   <button class="round" id="menu-btn" type="button" aria-label="More: reprint a name tag, walk-in name tag, leader tag, custom label" hidden>+</button>
@@ -426,11 +425,11 @@
       <button class="clear" id="search-clear" type="button" aria-label="Clear" hidden>✕</button>
     </div>
     <p class="down-note" id="busy" role="status" hidden></p>
-    <p class="down-note bad" id="offline-note" role="status" hidden>No internet connection to the check-in service. Check children in on the paper sheet at the desk; they are keyed into TwoTimTwo when the internet is back. Trying again.</p>
+    <p class="down-note bad" id="offline-note" role="status" hidden>No internet connection to the check-in service. Check children in on the paper sheet at the desk; they are keyed into the registration system when the internet is back. Trying again.</p>
     <p class="down-note test-note" id="test-note" role="status" hidden></p>
     <p class="down-note" id="cached-note" role="status" hidden></p>
-    <p class="down-note" id="down-note" role="status" hidden>This list is from a little while ago (TwoTimTwo could not be read just now). Trying again.</p>
-    <p class="down-note bad" id="nohistory" role="status" hidden>Check-ins are paused: the service has no history key yet, so nothing could be recorded. Check children in on TwoTimTwo itself; the print station still prints them.</p>
+    <p class="down-note" id="down-note" role="status" hidden>This list is from a little while ago (the registration system could not be read just now). Trying again.</p>
+    <p class="down-note bad" id="nohistory" role="status" hidden>Check-ins are paused: the service has no history key yet, so nothing could be recorded. Check children in on the registration system itself; the print station still prints them.</p>
     <div class="statusline"><span class="led" id="print-led" role="status">Printer status unknown</span></div>
   </div>
   <div class="list" id="list" aria-live="polite"></div>
@@ -482,7 +481,7 @@
       <div class="cpick" id="oneoff-clubs" role="radiogroup" aria-label="Child’s club"></div>
       <button class="btn go" id="oneoff-print" type="button" disabled>Print tag</button>
     </div>
-    <p class="quiet">Not on the list yet? Prints a name tag and welcomes them on the screens. It doesn’t count tonight: register them on TwoTimTwo and check them in properly later.</p>
+    <p class="quiet">Not on the list yet? Prints a name tag and welcomes them on the screens. It doesn’t count tonight: register them on the registration system and check them in properly later.</p>
     <p class="err" id="oneoff-status" role="alert"></p>
   </div>
   <div class="menu-sec" id="leader-panel">
@@ -967,7 +966,7 @@ function showCachedList() {
     if (c.families) applyFamilies(c.families);
     showingCached = true;
     var at = new Date(c.at || Date.now()).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    $('cached-note').textContent = 'Showing the list from ' + at + ' while TwoTimTwo signs in. It updates by itself.';
+    $('cached-note').textContent = 'Showing the list from ' + at + ' while the registration system signs in. It updates by itself.';
     $('cached-note').hidden = false;
     paint();
     resumePending();
@@ -1079,7 +1078,6 @@ function showMainScreen() {
   // The youth page too (owner 2026-10-12): its Tonight lists its own clubs, with Undo check-in.
   $('count-pill').hidden = false;
   $('menu-btn').hidden = false;
-  $('record-btn').hidden = false;
   // The youth page's + menu is the walk-in tag alone (its own clubs).
   $('leader-panel').hidden = SIMPLE;
   $('custom-panel').hidden = SIMPLE;
@@ -1093,7 +1091,6 @@ function showPinScreen(message) {
   $('pin-screen').hidden = false;
   $('count-pill').hidden = true;
   $('menu-btn').hidden = true;
-  $('record-btn').hidden = true;
   $('mode-btn').hidden = true;
   clearNews();
   $('pin').value = '';
@@ -1131,7 +1128,7 @@ function signOut(message) {
 function commonError(e, prefix) {
   if (!e || !e.code) return false;
   if (e.code === 'signed-out') { signOut(e.message); return true; }
-  if (e.code === 'busy') { setBusy(e.retryAfterMs); toast((prefix || '') + 'TwoTimTwo is busy for a moment. Try again shortly.', 5000, null, null, 'bad'); return true; }
+  if (e.code === 'busy') { setBusy(e.retryAfterMs); toast((prefix || '') + 'The registration system is busy for a moment. Try again shortly.', 5000, null, null, 'bad'); return true; }
   if (e.code === 'unreachable') { showOffline(true); toast((prefix || '') + 'no internet connection. Use the paper sheet at the desk.', 6000, null, null, 'bad'); return true; }
   return false;
 }
@@ -1196,7 +1193,6 @@ function kidKey(k) { return 'id:' + k.clubberId; }
 function applyRoster(data) {
   var hadRoster = rosterLoaded;
   rosterLoaded = true;
-  if (typeof data.calendarId === 'string' && /^\d{1,9}$/.test(data.calendarId)) setRecordLink(data.calendarId);
   var old = {};
   KIDS.forEach(function(k) { old[kidKey(k)] = k; });
   var news = [];
@@ -1246,7 +1242,7 @@ function setTestDay(td) {
   if (TEST_DAY.next && /^\d{4}-\d{2}-\d{2}$/.test(TEST_DAY.next)) {
     when = ' (' + new Date(TEST_DAY.next + 'T12:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + ')';
   }
-  note.textContent = 'Test day: check-ins go on TwoTimTwo’s next meeting' + when + '. They’re undone by themselves overnight.';
+  note.textContent = 'Test day: check-ins go on the registration system’s next meeting' + when + '. They’re undone by themselves overnight.';
   if (MODE === 'out') setMode('in');
 }
 function setNoClub(data) {
@@ -1301,8 +1297,8 @@ function waitingPeople() {
 // The words while a job waits or runs long (runJob, waitJob): plain, and they say it goes again by itself.
 function waitText(st) {
   if (st.why === 'hiccup') return 'Connection hiccup. Trying again in ' + st.left + 's…';
-  if (st.why === 'checking') return 'Still checking with TwoTimTwo… ' + st.left + 's';
-  return 'Waiting for TwoTimTwo… ' + st.left + 's';
+  if (st.why === 'checking') return 'Still checking with the registration system… ' + st.left + 's';
+  return 'Waiting for the registration system… ' + st.left + 's';
 }
 function stateText(st) {
   if (!st) return '';
@@ -1501,7 +1497,7 @@ function kidCard(p) {
 
 // The waiting Cubbies (owner 2026-10-15): the sign's line steps every WAIT_LINE_MS from
 // when the wait began; past the first four it alternates the last two.
-var WAIT_LINES = ['TwoTimTwo is stretching…', 'Finding everyone’s name tags…', 'Counting crayons…',
+var WAIT_LINES = ['The registration system is stretching…', 'Finding everyone’s name tags…', 'Counting crayons…',
   'Waking up the hamsters…', 'Almost there, keep smiling!', 'One more big stretch…'];
 var WAIT_LINE_MS = 5000;
 var waitSince = 0, waitTimer = null;
@@ -1522,7 +1518,7 @@ function waitingCub() {
   line.id = 'wait-line';
   sign.appendChild(line);
   box.appendChild(sign);
-  box.appendChild(el('p', 'wait-small', 'Signing in to TwoTimTwo… this can take up to a minute.'));
+  box.appendChild(el('p', 'wait-small', 'Signing in to the registration system… this can take up to a minute.'));
   if (!waitTimer) waitTimer = setInterval(function() {
     var now = document.querySelector('#list .wait-line');
     if (!now || rosterLoaded) { clearInterval(waitTimer); waitTimer = null; waitSince = 0; return; }
@@ -1557,7 +1553,7 @@ function renderList() {
   if (NO_CLUB) list.appendChild(noClubNote());
   else if (!rosterLoaded) list.appendChild(rosterSlow && !rosterTries ? waitingCub()
     : el('div', 'note', rosterTries ? 'Still counting crayons… trying again.' : 'Reading the roster…'));
-  else if (!KIDS.length) list.appendChild(el('div', 'note', 'TwoTimTwo has nobody on tonight’s check-in page yet. Is the meeting set up?'));
+  else if (!KIDS.length) list.appendChild(el('div', 'note', 'The registration system has nobody on tonight’s check-in page yet. Is the meeting set up?'));
   else if (MODE === 'out') renderCheckout(list, q);
   else if (!q.trim()) renderFamilies(list);
   else renderSearch(list, q);
@@ -1674,18 +1670,11 @@ $('search').addEventListener('keydown', function(e) {
 $('search-clear').addEventListener('click', function() { $('search').value = ''; render(); $('search').focus(); });
 window.addEventListener('resize', function() { if (!$('search').value.trim()) render(); });
 
-// ── Full screen and Record keeping (owner 2026-10-22) ──────────────────────
+// ── Full screen (owner 2026-10-22) ──────────────────────
 // On the desk laptop (a mouse or trackpad, not a phone) any click on the page puts it
 // full screen; the big Exit full screen button takes it out, and the next click puts it
-// back. Record keeping leaves full screen and opens TwoTimTwo's record page for
-// tonight's meeting (the roster's calendarId, else the one the owner gave) in a new tab.
+// back.
 // (A function declaration with its own strings: a roster restored before this line runs still sets it.)
-var recordCal = recordCal || '';
-function setRecordLink(cal) {
-  recordCal = cal;
-  $('record-btn').href = 'https://kvbchurch.twotimtwo.com/meeting/record?calendar_id=' + encodeURIComponent(cal) + '&club_id=3';
-}
-if (!recordCal) setRecordLink('375');   // the meeting the owner gave, until the roster names tonight's
 function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
 function fsWanted() {
   var root = document.documentElement;
@@ -1771,7 +1760,6 @@ function fitHeader() {
 }
 window.addEventListener('resize', fitHeader);
 document.addEventListener('fullscreenchange', fitHeader);
-$('record-btn').addEventListener('click', leaveFull);
 
 // ── Sheets ─────────────────────────────────────────────────────────────────
 var openSheet = null;
@@ -2001,7 +1989,7 @@ function queueBusy() { return QUEUE.length + RUNNING + Object.keys(WAITING).leng
 var PRINTED_RETRIES = 6;
 var PRINTED_RETRY_MS = 5000;
 var PRINTED_FLAT = /^(refused|no-club|wrong-night|unsealed)$/;
-var PRINTED_NOT_TAKEN = 'Label printed, but TwoTimTwo didn’t take it. Tap to try again.';
+var PRINTED_NOT_TAKEN = 'Label printed, but the registration system didn’t take it. Tap to try again.';
 // A brief connection hiccup (owner request 2026-10-17): a check-in that could not reach the
 // service, or met a 5xx that is not the Worker's own refusal (a restart), is sent again by
 // itself after 2 s, 5 s and 10 s (four tries in all) before its tile goes red. Safe: the
@@ -2022,7 +2010,7 @@ var NO_ANSWER_MS = 60000;
 // Asked again every 5 s, for longer than the Worker's 60 s checking time (ledger.js).
 var CHECKING_RETRY_MS = 5000;
 var CHECKING_RETRIES = 18;
-var NO_ANSWER_WORDS = 'the check-in service did not answer for a minute. Look at Tonight (or TwoTimTwo) before trying again.';
+var NO_ANSWER_WORDS = 'the check-in service did not answer for a minute. Look at Tonight (or the registration system) before trying again.';
 function hiccupError(e) { return !!e && (e.code === 'unreachable' || e.code === 'hiccup'); }
 var RUNNING_JOBS = {};        // job id -> job, while its request is out
 function enqueue(job) {
@@ -2183,7 +2171,7 @@ function askStop(c) {
   pendingConfirm = { mode: 'stop', job: job, back: null };
   $('confirm-title').textContent = 'Stop checking in ' + c.name + '?';
   var st = STATE[c.recid];
-  $('confirm-body').textContent = (st && st.why === 'hiccup' ? 'The connection dropped for a moment' : st && st.why === 'checking' ? 'TwoTimTwo is still answering an earlier try' : 'TwoTimTwo is busy for a moment')
+  $('confirm-body').textContent = (st && st.why === 'hiccup' ? 'The connection dropped for a moment' : st && st.why === 'checking' ? 'The registration system is still answering an earlier try' : 'The registration system is busy for a moment')
     + ', so this page is waiting to try again by itself. Stop, and ' + c.name.split(' ')[0] + ' goes back on the list, not checked in.';
   $('confirm-ok').textContent = 'Stop trying';
   showSheet('confirm-sheet');
@@ -2562,7 +2550,7 @@ function setBusy(retryAfterMs) {
     var b = $('busy');
     if (left <= 0) { clearInterval(busyTimer); busyTimer = null; b.hidden = true; return; }
     b.hidden = false;
-    b.textContent = 'Waiting for TwoTimTwo… ' + left + 's';
+    b.textContent = 'Waiting for the registration system… ' + left + 's';
   }
   tick();
   busyTimer = setInterval(tick, 500);
@@ -2733,7 +2721,7 @@ function renderTonight() {
   var check = $('tonight-check');
   check.hidden = false;
   check.style.color = '';
-  check.textContent = NO_CLUB ? 'No club tonight.' : t.server ? 'Counted by the check-in service, from TwoTimTwo.' : 'From TwoTimTwo’s check-in page, via the check-in service.';
+  check.textContent = NO_CLUB ? 'No club tonight.' : t.server ? 'Counted by the check-in service, from the registration system.' : 'From the registration system’s check-in page, via the check-in service.';
   var list = $('tonight-list');
   list.textContent = '';
   var entries = tonightRows();
@@ -2759,7 +2747,7 @@ function renderTonight() {
       if (!e.checkedOut && !e.walkin) {
         var opText = function(kind, idle, going) {
           if (!op || op.kind !== kind) return idle;
-          return op.status === 'waiting' ? 'Waiting for TwoTimTwo… ' + op.left + 's' : going;
+          return op.status === 'waiting' ? 'Waiting for the registration system… ' + op.left + 's' : going;
         };
         // The youth page has no Check out: the Worker checks Trek and Journey out by itself (YM_CHECKOUT).
         if (!SIMPLE) {
@@ -2789,9 +2777,9 @@ var pendingConfirm = null;     // { entry, mode: 'undo' | 'checkout' }
 function askUndo(entry) {
   var name = displayName(entry);
   pendingConfirm = { entry: entry, mode: 'undo' };
-  $('confirm-title').textContent = 'Undo ' + name + '’s check-in on TwoTimTwo?';
-  $('confirm-body').textContent = 'TwoTimTwo undoes it, and then ' + entry.firstName +
-    ' comes off tonight’s count and the lobby screens, and a label that has not printed yet is dropped. If TwoTimTwo does not confirm it, nothing changes and this page says why.';
+  $('confirm-title').textContent = 'Undo ' + name + '’s check-in on the registration system?';
+  $('confirm-body').textContent = 'The registration system undoes it, and then ' + entry.firstName +
+    ' comes off tonight’s count and the lobby screens, and a label that has not printed yet is dropped. If the registration system does not confirm it, nothing changes and this page says why.';
   $('confirm-ok').textContent = 'Undo check-in';
   showSheet('confirm-sheet');
 }
@@ -2799,7 +2787,7 @@ function askCheckout(entry) {
   var name = displayName(entry);
   pendingConfirm = { entry: entry, mode: 'checkout' };
   $('confirm-title').textContent = 'Check out ' + name + '?';
-  $('confirm-body').textContent = 'TwoTimTwo checks ' + entry.firstName + ' out, and then they come off tonight’s count and the lobby’s still-here list. If TwoTimTwo does not answer OK, nothing changes and this page says why.';
+  $('confirm-body').textContent = 'The registration system checks ' + entry.firstName + ' out, and then they come off tonight’s count and the lobby’s still-here list. If the registration system does not answer OK, nothing changes and this page says why.';
   $('confirm-ok').textContent = 'Check out';
   showSheet('confirm-sheet');
 }
@@ -2846,7 +2834,7 @@ function undoEntry(entry) {
     render(); renderTonight();
     setTimeout(refreshStatus, 800);
     scheduleRosterPoll(6000);
-  }, 'Not undone in TwoTimTwo: ');
+  }, 'Not undone in the registration system: ');
 }
 function checkoutEntry(entry) {
   var name = displayName(entry);
@@ -3146,7 +3134,7 @@ function applyBarf(info, askedAt) {
       var k = KIDS.filter(function(x) { return String(x.clubberId) === w.clubberId; })[0];
       if (!k) return;
       BARF_LINES[w.clubberId] = { kind: 'bad', child: { clubberId: k.clubberId, name: k.name, club: k.club }, items: w.items, at: Date.now(),
-        text: k.name + ' is NOT checked in on TwoTimTwo — check them in again.' };
+        text: k.name + ' is NOT checked in on the registration system — check them in again.' };
       changed = true;
     });
     Object.keys(BARF_LINES).forEach(function(id) {
@@ -3275,7 +3263,7 @@ function barfConfirm(k, friend, club) {
   $('barf-title').textContent = k.name + ' brought ' + friend;
   barfStep(function(body) {
     body.appendChild(el('p', 'check', k.checkedIn
-      ? 'TwoTimTwo’s check-in for ' + first + ' gets Brought a friend, ' + first + '’s BARF tag prints, and ' + friend +
+      ? 'The registration system’s check-in for ' + first + ' gets Brought a friend, ' + first + '’s BARF tag prints, and ' + friend +
         ' goes on tonight’s BARF list. ' + first + '’s name tag does not print again. ' + friend + ' is not checked in.'
       : first + ' is not checked in yet. Confirming checks ' + first + ' in with Brought a friend: ' + first + '’s name tag and BARF tag print, and ' + friend +
         ' goes on tonight’s BARF list. ' + friend + ' is not checked in.'));
@@ -3287,7 +3275,7 @@ function barfConfirm(k, friend, club) {
       hideSheet();
       if (k.checkedIn) { barfLate(k, friend, club); return; }
       // Not checked in yet: an ordinary check-in with Brought a friend (the BARF tag prints after the name tag).
-      if (!itemsFor(k.club).friend) { toast(first + '’s club has no Brought a friend box on TwoTimTwo, so check ' + first + ' in on TwoTimTwo.', 7000, null, null, 'bad'); return; }
+      if (!itemsFor(k.club).friend) { toast(first + '’s club has no Brought a friend box on the registration system, so check ' + first + ' in on the registration system.', 7000, null, null, 'bad'); return; }
       var items = itemsFor(k.club);
       checkInMany([{ p: person(k), choice: { bible: items.bible, friend: true, friendName: friend, friendClub: club || '' } }], null);
     });
@@ -3302,7 +3290,7 @@ function barfLate(k, friend, club) {
     id: 'b:' + id,
     go: function() { return desk.barfLate(child, friend, BARF.tagRoute, club); },
     onState: function(status, left) {
-      barfLine(id, { kind: 'pending', child: child, text: status === 'waiting' ? 'Waiting for TwoTimTwo… ' + left + 's (' + first + '’s friend ' + friend + ')' : 'Adding ' + friend + ' as ' + first + '’s friend…' });
+      barfLine(id, { kind: 'pending', child: child, text: status === 'waiting' ? 'Waiting for the registration system… ' + left + 's (' + first + '’s friend ' + friend + ')' : 'Adding ' + friend + ' as ' + first + '’s friend…' });
     },
     onDone: function(r) {
       BARF_DONE[id] = true;
@@ -3316,7 +3304,7 @@ function barfLate(k, friend, club) {
       // TwoTimTwo did not take the redo: the child is NOT checked in there.
       k.checkedIn = false;
       rosterEpoch += 1;
-      barfLine(id, { kind: 'bad', child: child, items: r.items, text: k.name + ' is NOT checked in on TwoTimTwo — check them in again.' });
+      barfLine(id, { kind: 'bad', child: child, items: r.items, text: k.name + ' is NOT checked in on the registration system — check them in again.' });
       paint();
     },
     onFail: function(e) {
@@ -3334,21 +3322,21 @@ function barfRecheck(child, items) {
     id: 'r:' + id,
     go: function() { return desk.barfRecheck(child, items); },
     onState: function(status, left) {
-      barfLine(id, { kind: 'pending', child: child, text: status === 'waiting' ? 'Waiting for TwoTimTwo… ' + left + 's (' + first + ')' : 'Checking ' + first + ' in again…' });
+      barfLine(id, { kind: 'pending', child: child, text: status === 'waiting' ? 'Waiting for the registration system… ' + left + 's (' + first + ')' : 'Checking ' + first + ' in again…' });
     },
     onDone: function(r) {
-      if (!r.checkedIn) { bad(child.name + ' is still NOT checked in on TwoTimTwo — try again, or check them in on TwoTimTwo itself.'); return; }
+      if (!r.checkedIn) { bad(child.name + ' is still NOT checked in on the registration system — try again, or check them in on the registration system itself.'); return; }
       barfLine(id, null);
       KIDS.forEach(function(k) { if (k.clubberId === id) k.checkedIn = true; });
       rosterEpoch += 1;
       paint();
-      toast(child.name + ' is checked in on TwoTimTwo again.', 4000, null, null, 'good');
+      toast(child.name + ' is checked in on the registration system again.', 4000, null, null, 'good');
     },
     onFail: function(e) {
       if (e && e.code === 'signed-out') return;
-      bad(child.name + ' is NOT checked in on TwoTimTwo — ' + (e && e.message ? e.message : 'try again.'));
+      bad(child.name + ' is NOT checked in on the registration system — ' + (e && e.message ? e.message : 'try again.'));
     },
-    onCancel: function() { bad(child.name + ' is NOT checked in on TwoTimTwo — check them in again.'); },
+    onCancel: function() { bad(child.name + ' is NOT checked in on the registration system — check them in again.'); },
   });
 }
 $('barf-btn').addEventListener('click', openBarf);

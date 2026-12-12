@@ -252,20 +252,20 @@ export async function syncPublish(base, session, kind, payload, opts = {}) {
 
 /** The words for the Worker's fixed error codes (cloud check-in). */
 const CLOUD_ERRORS = {
-  'login-refused': 'TwoTimTwo refused the user name or password. Check the two secrets in GitHub (and that the user can sign in on TwoTimTwo), then redeploy the Worker.',
-  'twotimtwo-down': 'TwoTimTwo is not answering properly right now. Try again in a few minutes.',
-  timeout: 'TwoTimTwo took too long to answer. Try again in a few minutes.',
-  network: 'The sync service could not reach TwoTimTwo. Try again in a few minutes.',
-  'signed-out': 'TwoTimTwo signed the user in but then would not show the report. Check the user has the Record Checkin role.',
-  'report-unreadable': 'Signed in, but the check-in report did not look like the report. TwoTimTwo may have changed the page.',
-  'off-site-redirect': 'TwoTimTwo sent the service to another website, so it stopped. Check TWOTIMTWO_HOST is kvbchurch.twotimtwo.com.',
+  'login-refused': 'The registration system refused the user name or password. Check the two secrets in GitHub (and that the user can sign in on the registration system), then redeploy the Worker.',
+  'twotimtwo-down': 'The registration system is not answering properly right now. Try again in a few minutes.',
+  timeout: 'The registration system took too long to answer. Try again in a few minutes.',
+  network: 'The sync service could not reach the registration system. Try again in a few minutes.',
+  'signed-out': 'The registration system signed the user in but then would not show the report. Check the user has the Record Checkin role.',
+  'report-unreadable': 'Signed in, but the check-in report did not look like the report. The registration system may have changed the page.',
+  'off-site-redirect': 'The registration system sent the service to another website, so it stopped.',
 };
 
 /** @param {unknown} error @param {any} st */
 function cloudErrorWords(error, st) {
   if (error === 'login-backoff') {
     const wait = Math.max(1, Math.ceil((Number(st?.loginBlockedForSec) || 0) / 60));
-    return `TwoTimTwo refused the last sign-in, so the service is waiting ${wait} minute${wait === 1 ? '' : 's'} before trying again (it never hammers their login).`;
+    return `The registration system refused the last sign-in, so the service is waiting ${wait} minute${wait === 1 ? '' : 's'} before trying again (it never hammers their login).`;
   }
   return CLOUD_ERRORS[/** @type {keyof typeof CLOUD_ERRORS} */ (String(error))] || `It did not work (${String(error).slice(0, 40)}).`;
 }
@@ -295,7 +295,7 @@ const childrenWords = (n) => `${n} child${n === 1 ? '' : 'ren'} checked in`;
  * @returns {{ok: boolean, text: string}}
  */
 function describeClubNightTest(test, throttled, st) {
-  const lead = throttled ? 'Read a moment ago (the check-in service reads TwoTimTwo at most once every 15 s): ' : '';
+  const lead = throttled ? 'Read a moment ago (the check-in service reads the registration system at most once every 15 s): ' : '';
   const day = clubNightWords(test.date);
   if (!test.ok) {
     const shape = test.shape && typeof test.shape === 'object' ? test.shape : null;
@@ -303,19 +303,19 @@ function describeClubNightTest(test, throttled, st) {
       const title = String(shape.title || '').slice(0, 80) || 'no title';
       return {
         ok: false,
-        text: `${lead}Signed in to TwoTimTwo, but the report for ${day} did not look like the report (page “${title}”, ` +
+        text: `${lead}Signed in to the registration system, but the report for ${day} did not look like the report (page “${title}”, ` +
           `${Number(shape.tables) || 0} tables, ${Number(shape.clubTables) || 0} with a club). If club met that night, ` +
-          'TwoTimTwo has changed the page: send this line to whoever looks after the screens.',
+          'The registration system has changed the page: send this line to whoever looks after the screens.',
       };
     }
     return { ok: false, text: lead + cloudErrorWords(test.error, st) };
   }
   const n = Number.isInteger(test.checkedIn) ? test.checkedIn : 0;
-  const partial = test.partial ? ' (TwoTimTwo listed more than could be read, so this is short)' : '';
+  const partial = test.partial ? ' (the registration system listed more than could be read, so this is short)' : '';
   const page = checkinPageWords(test.checkinPage);
   return {
     ok: !test.partial && (!test.checkinPage || test.checkinPage.ok === true),
-    text: `${lead}Signed in to TwoTimTwo and read the report for ${day}: ${childrenWords(n)}${partial}.${page} ` +
+    text: `${lead}Signed in to the registration system and read the report for ${day}: ${childrenWords(n)}${partial}.${page} ` +
       'It should match the laptop’s count for that night.',
   };
 }
@@ -336,17 +336,17 @@ export function describeCloudTest(res) {
   if (!res.ok) return { ok: false, text: typeof body.error === 'string' ? body.error : `The sync service answered HTTP ${res.status}.` };
   if (body.error === 'off') return { ok: false, text: 'Cloud check-in is switched off on the sync service (CLOUD_CHECKIN in wrangler.toml).' };
   if (body.error === 'not-configured') {
-    return { ok: false, text: 'The sync service has no TwoTimTwo user yet. Add the TWOTIMTWO_USERNAME and TWOTIMTWO_PASSWORD secrets in GitHub, then run CI with "Redeploy the sync Worker" ticked.' };
+    return { ok: false, text: 'The sync service has no registration system user yet. Add its user name and password secrets in GitHub, then run CI with "Redeploy the sync Worker" ticked.' };
   }
   if (body.test && typeof body.test === 'object') return describeClubNightTest(body.test, Boolean(body.throttled), st);
   // A read in the last 15 s (the Worker's read clock, all reads combined) is not repeated: report that one.
   const error = body.throttled ? st.lastError : body.error;
-  const lead = body.throttled ? 'Read a moment ago (the check-in service reads TwoTimTwo at most once every 15 s): ' : '';
+  const lead = body.throttled ? 'Read a moment ago (the check-in service reads the registration system at most once every 15 s): ' : '';
   if (error) return { ok: false, text: lead + cloudErrorWords(error, st) };
   const n = Number.isInteger(st.checkedIn) ? st.checkedIn : null;
   const count = n === null ? 'the report was only partly readable, so no count yet' : `${childrenWords(n)} today`;
   const page = st.checkinPage;
-  return { ok: !page || page.ok, text: `${lead}Signed in to TwoTimTwo and read today’s report: ${count}.${checkinPageWords(page)}` };
+  return { ok: !page || page.ok, text: `${lead}Signed in to the registration system and read today’s report: ${count}.${checkinPageWords(page)}` };
 }
 
 /**
@@ -362,7 +362,7 @@ export function describeBarfBags(res) {
   const b = res.body && typeof res.body === 'object' ? res.body : {};
   if (!res.ok) return { ok: false, text: typeof b.error === 'string' ? b.error : `The sync service answered HTTP ${res.status}.` };
   const n = (/** @type {unknown} */ x) => (Number.isInteger(x) ? /** @type {number} */ (x) : 0);
-  const unnamed = n(b.unnamed) ? ` ${n(b.unnamed)} friend${n(b.unnamed) === 1 ? ' was' : 's were'} checked in at TwoTimTwo’s desk box with no name, so no label for ${n(b.unnamed) === 1 ? 'them' : 'those'}.` : '';
+  const unnamed = n(b.unnamed) ? ` ${n(b.unnamed)} friend${n(b.unnamed) === 1 ? ' was' : 's were'} checked in at the registration system’s desk box with no name, so no label for ${n(b.unnamed) === 1 ? 'them' : 'those'}.` : '';
   if (b.ok) {
     return { ok: true, text: `Sent ${n(b.labels)} BARF Bag label${n(b.labels) === 1 ? '' : 's'} to the label printer as one job: ${n(b.kids)} child${n(b.kids) === 1 ? '' : 'ren'} and ${n(b.friends)} friend${n(b.friends) === 1 ? '' : 's'}.${unnamed}` };
   }

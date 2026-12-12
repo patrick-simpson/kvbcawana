@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import GrandPrixNewEmails, { rowWords } from './GrandPrixNewEmails.jsx';
 
 // "New emails to add" (worker/src/gpemails.js, routes.md 10.34): the list, Add with the switch
-// off (a link to TwoTimTwo, then Done), Not now.
+// off (a link to the registration system, then Done), Not now.
 
 const calls = [];
 let answers = {};
@@ -20,15 +20,15 @@ const ITEM = { id: 'aaaaaaaaaaaaaaaa', at: '2027-01-09T18:00:00.000Z', signup: '
 afterEach(() => { cleanup(); calls.length = 0; answers = {}; });
 
 describe('GrandPrixNewEmails', () => {
-  it('lists the email and, switch off, Add gives the TwoTimTwo link and then Done', async () => {
+  it('lists the email and, switch off, Add gives the the registration system link and then Done', async () => {
     answers['GET /v1/grandprix/new-emails'] = { writes: 'off', max: 200, items: [ITEM] };
     answers[`POST /v1/grandprix/new-emails/${ITEM.id}/add`] = { mode: 'manual', why: 'off', email: ITEM.email, link: 'https://kvbchurch.twotimtwo.com/household/update/555', exact: true };
     answers[`POST /v1/grandprix/new-emails/${ITEM.id}/done`] = { ok: true };
     render(<GrandPrixNewEmails />);
     expect(await screen.findByText('newdad@example.org')).toBeTruthy();
     expect(screen.getByText('M···n Q···r')).toBeTruthy();
-    fireEvent.click(screen.getByText('Add to TwoTimTwo'));
-    const a = await screen.findByText('Open the family in TwoTimTwo');
+    fireEvent.click(screen.getByText('Add to the registration system'));
+    const a = await screen.findByText('Open the family in the registration system');
     expect(a.getAttribute('href')).toBe('https://kvbchurch.twotimtwo.com/household/update/555');
     fireEvent.click(screen.getByText('Done'));
     await waitFor(() => expect(screen.queryByText('newdad@example.org')).toBeNull());
@@ -44,7 +44,7 @@ describe('GrandPrixNewEmails', () => {
   });
 
   it('says what each answer means', () => {
-    expect(rowWords(ITEM, { mode: 'on', outcome: 'added' })).toBe('Added in TwoTimTwo.');
+    expect(rowWords(ITEM, { mode: 'on', outcome: 'added' })).toBe('Added in the registration system.');
     expect(rowWords(ITEM, { mode: 'on', outcome: 'refused', error: 'no-room' })).toMatch(/full/);
     expect(rowWords({ ...ITEM, state: 'unsure' }, null)).toMatch(/Not sure/);
     expect(rowWords(ITEM, { mode: 'manual', why: 'club-night' })).toMatch(/club night/);

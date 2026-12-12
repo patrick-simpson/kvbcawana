@@ -55,7 +55,7 @@ async function stubSite(page, { kids, barf = true, simple = false } = {}) {
     ],
     posts: [], tags: [], logins: [], rosterCalls: 0, busyFirst: true, queued: 0, printed: 0, refuse: null, signedOut: false,
     history: null, historyCalls: [], church: null, churchPuts: [],
-    /** A promise the desk routes wait on (a slow TwoTimTwo), per-child 429s, per-child refusals. */
+    /** A promise the desk routes wait on (a slow the registration system), per-child 429s, per-child refusals. */
     gate: null, busyFor: {}, refuseFor: {},
     /** GET /v1/desk/barf's answer (null: no route), and how the late-BARF redo goes ('ok' | 'fail'). */
     barf: null, barfRedo: 'ok', barfPosts: [],
@@ -63,7 +63,7 @@ async function stubSite(page, { kids, barf = true, simple = false } = {}) {
     households: [['Ada Tester', 'Ben Tester']], familiesAt: null, familiesCalls: 0,
     /** A day with no club: the roster's `{noClub: true, today, next}` (routes.md 5); null = a club day. */
     noClub: null, tonightCalls: 0,
-    /** A promise the roster answer waits on (a cold Worker signing in to TwoTimTwo). */
+    /** A promise the roster answer waits on (a cold Worker signing in to the registration system). */
     rosterGate: null,
   };
   const api = async (route, req) => {
@@ -185,7 +185,7 @@ test('sign in, search, check two siblings in with Bible and a friend, undo one, 
   await signIn(page);
 
   // The Worker's read clock: the first roster read is a 429, and the page says so and waits.
-  await expect(page.locator('#busy')).toContainText(/Waiting for TwoTimTwo… \d+s/);
+  await expect(page.locator('#busy')).toContainText(/Waiting for the registration system… \d+s/);
   await expect(page.locator('#list')).toContainText('families still to come', { timeout: 10_000 });
   await expect(page.locator('#print-led')).toHaveText('Printer ready');
   expect(world.logins).toHaveLength(1);
@@ -245,11 +245,11 @@ test('sign in, search, check two siblings in with Bible and a friend, undo one, 
   await page.locator('#kid-sheet').getByRole('button', { name: 'Check in' }).click();
   await expect(page.locator('#toast')).toContainText('Already checked in');
 
-  // Tonight: undo Ben (TwoTimTwo's undo), then check Ada out.
+  // Tonight: undo Ben (The registration system’s undo), then check Ada out.
   await page.locator('#count-pill').click();
   await expect(page.locator('#tonight-list .row')).toHaveCount(3);
   await page.locator('.row', { hasText: 'Ben Tester' }).getByRole('button', { name: 'Undo check-in' }).click();
-  await expect(page.locator('#confirm-title')).toHaveText('Undo Ben Tester’s check-in on TwoTimTwo?');
+  await expect(page.locator('#confirm-title')).toHaveText('Undo Ben Tester’s check-in on the registration system?');
   await page.locator('#confirm-ok').click();
   await expect(page.locator('#toast')).toContainText('Ben Tester’s check-in is undone');
   const undo = world.posts.find((p) => p.path === '/v1/desk/undo');
@@ -351,7 +351,7 @@ test('error states: a refusal puts the child back, no internet points to the pap
   await search(page).fill('Cy');
   await page.locator('.fcard').click();
   await page.locator('#kid-sheet').getByRole('button', { name: 'Check in' }).click();
-  await expect(page.locator('#toast')).toContainText('Couldn’t check in Cy Other: TwoTimTwo has no attendance item for that club tonight.');
+  await expect(page.locator('#toast')).toContainText('Couldn’t check in Cy Other: The registration system has no attendance item for that club tonight.');
   await search(page).fill('');
   await expect(page.locator('.fam', { hasText: 'Cy Other' })).toHaveCount(1);
   await expect(page.locator('#count-pill')).toHaveText('0 in');
@@ -374,7 +374,7 @@ test('error states: a refusal puts the child back, no internet points to the pap
 
 // No club tonight (owner 2026-10-13: a Monday evening sat on "Reading the roster..."):
 // the Worker answers the roster at once with `noClub`, and the page shows one note.
-test('a slow first roster read (a cold sign-in to TwoTimTwo) says so after a few seconds, then the list comes', async ({ page }) => {
+test('a slow first roster read (a cold sign-in to the registration system) says so after a few seconds, then the list comes', async ({ page }) => {
   test.setTimeout(60_000);
   const { world } = await stubSite(page);
   world.busyFirst = false;
@@ -383,15 +383,15 @@ test('a slow first roster read (a cold sign-in to TwoTimTwo) says so after a few
   await signIn(page);
   const list = page.locator('#list');
   await expect(list).toContainText('Reading the roster', { timeout: 10_000 });
-  await expect(list).toContainText('Signing in to TwoTimTwo… this can take up to a minute.', { timeout: 10_000 });
+  await expect(list).toContainText('Signing in to the registration system… this can take up to a minute.', { timeout: 10_000 });
   // The waiting Cubbies (owner 2026-10-15): the kit's mark over a sign whose line moves on.
   await expect(list.locator('.wait-cub')).toHaveAttribute('src', /\/brand\/logos\/cubbies-color\.svg$/);
-  await expect(page.locator('#wait-line')).toHaveText('TwoTimTwo is stretching…');
+  await expect(page.locator('#wait-line')).toHaveText('The registration system is stretching…');
   await expect(page.locator('#wait-line')).toHaveText('Finding everyone’s name tags…', { timeout: 8_000 });
   open();
   await search(page).fill('Ada');
   await expect(list).toContainText('Ada', { timeout: 10_000 });
-  await expect(list).not.toContainText('Signing in to TwoTimTwo');
+  await expect(list).not.toContainText('Signing in to the registration system');
 });
 
 test('a slow read after the first: tonight\'s last list on this device shows at once, marked, then the live one replaces it (owner 2026-10-15)', async ({ page }) => {
@@ -404,14 +404,14 @@ test('a slow read after the first: tonight\'s last list on this device shows at 
   // Saved sealed: no name readable in the browser's storage.
   await expect.poll(() => page.evaluate(() => localStorage.getItem('awanaCheckinRoster.v1'))).toContain('"ct"');
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toMatch(/Ada|Tester/);
-  // The service restarts (a cold sign-in to TwoTimTwo): the next read hangs.
+  // The service restarts (a cold sign-in to the registration system): the next read hangs.
   let open;
   world.rosterGate = new Promise((resolve) => { open = resolve; });
   await page.reload();
   await expect(page.locator('#cached-note')).toContainText('Showing the list from', { timeout: 10_000 });
   await search(page).fill('Ada');
   await expect(page.locator('#list')).toContainText('Ada');
-  await expect(page.locator('#list')).not.toContainText('Signing in to TwoTimTwo');
+  await expect(page.locator('#list')).not.toContainText('Signing in to the registration system');
   open();
   await expect(page.locator('#cached-note')).toBeHidden({ timeout: 15_000 });
   // Sign out forgets it.
@@ -506,14 +506,14 @@ test('the youth leaders\' page shows Trek and Journey only, on the same path', a
   expect((await cc.openAsStation(stationRing, world.posts[0].body.job)).route).toBe('/print-welcome');
 });
 
-test('an early label (printed before TwoTimTwo answered): a hiccup is retried by itself, a refusal stays red until a tap', async ({ page }) => {
+test('an early label (printed before the registration system answered): a hiccup is retried by itself, a refusal stays red until a tap', async ({ page }) => {
   test.setTimeout(60_000);
   const { world } = await stubSite(page);
   world.busyFirst = false;
   world.kids.push({ clubberId: '20', first: 'Zed', last: 'Solo', club: 'T&T', clubId: '3', checkedIn: false });
   await signIn(page);
   await expect(page.locator('#list')).toContainText('families still to come', { timeout: 10_000 });
-  // TwoTimTwo timed out after Cy's label printed: the page tries again on its own.
+  // The registration system timed out after Cy's label printed: the page tries again on its own.
   world.answersFor = { '13': [json(504, { ok: false, reason: 'unsure', retry: true, printed: true })] };
   await search(page).fill('Cy');
   await page.locator('.fcard').click();
@@ -526,9 +526,9 @@ test('an early label (printed before TwoTimTwo answered): a hiccup is retried by
   await search(page).fill('Zed');
   await page.locator('.fcard').click();
   await page.locator('#kid-sheet').getByRole('button', { name: 'Check in' }).click();
-  await expect(page.locator('#toast')).toContainText('Label printed, but TwoTimTwo didn’t take it. Tap to try again.');
+  await expect(page.locator('#toast')).toContainText('Label printed, but the registration system didn’t take it. Tap to try again.');
   await page.waitForTimeout(10_000);   // past FAILED_SHOW_MS (9 s), when an ordinary refusal clears
-  await expect(page.locator('.fam', { hasText: 'Zed Solo' })).toContainText('Label printed, but TwoTimTwo didn’t take it');
+  await expect(page.locator('.fam', { hasText: 'Zed Solo' })).toContainText('Label printed, but the registration system didn’t take it');
   expect(world.posts.filter((p) => p.body.clubberId === '20')).toHaveLength(1);
   await page.locator('.fam', { hasText: 'Zed Solo' }).click();
   await page.locator('#kid-sheet').getByRole('button', { name: 'Check in' }).click();
@@ -558,12 +558,12 @@ test('a connection hiccup is sent again by itself; `unsure` and refusals are not
   await expect(page.locator('#toast')).toContainText('Cy Other is checked in', { timeout: 15_000 });
   expect(dropped).toBe(2);
   expect(world.posts.filter((p) => p.body.clubberId === '13')).toHaveLength(2);   // the 503, then the one that took
-  // TwoTimTwo timed out (`unsure`): ambiguous by design, so it is NOT sent again by itself.
+  // The registration system timed out (`unsure`): ambiguous by design, so it is NOT sent again by itself.
   world.answersFor = { '20': [json(504, { ok: false, reason: 'unsure', retry: true })] };
   await search(page).fill('Zed');
   await page.locator('.fcard').click();
   await page.locator('#kid-sheet').getByRole('button', { name: 'Check in' }).click();
-  await expect(page.locator('#toast')).toContainText('Couldn’t check in Zed Solo: TwoTimTwo did not answer in time.');
+  await expect(page.locator('#toast')).toContainText('Couldn’t check in Zed Solo: The registration system did not answer in time.');
   await page.waitForTimeout(2500);
   expect(world.posts.filter((p) => p.body.clubberId === '20')).toHaveLength(1);
 });
@@ -575,7 +575,7 @@ test('a check-in nobody answers: after half a minute the roster says whether it 
   await page.addInitScript(() => { window.AWANA_CHECKIN_TUNING = { slowMs: 1500, noAnswerMs: 5000, hiccupMs: [1000, 1000, 1000] }; });
   await signIn(page);
   await expect(page.locator('#list')).toContainText('families still to come', { timeout: 10_000 });
-  // Cy's check-in reaches the Worker and TwoTimTwo takes it, but the answer never comes back.
+  // Cy's check-in reaches the Worker and the registration system takes it, but the answer never comes back.
   let hung = 0;
   await page.route(`${ORIGIN}/api/v1/desk/checkin`, (route) => {
     const body = route.request().postDataJSON();
@@ -612,7 +612,7 @@ test('a reload sends the check-ins it had not confirmed yet, sealed in storage f
   await search(page).fill('Cy');
   await page.locator('.fcard').click();
   await page.locator('#kid-sheet').getByRole('button', { name: 'Check in' }).click();
-  await expect(page.locator('.fam', { hasText: 'Cy Other' })).toContainText(/Waiting for TwoTimTwo… \d+s/);
+  await expect(page.locator('.fam', { hasText: 'Cy Other' })).toContainText(/Waiting for the registration system… \d+s/);
   // Kept sealed: no name readable in the browser's storage.
   await expect.poll(() => page.evaluate(() => localStorage.getItem('awanaCheckinPending.v1'))).toContain('"ct"');
   const stored = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
@@ -620,7 +620,7 @@ test('a reload sends the check-ins it had not confirmed yet, sealed in storage f
   expect(stored).not.toMatch(/clubberId|"choice"|"name"/);
   expect(Object.keys(JSON.parse(await page.evaluate(() => localStorage.getItem('awanaCheckinPending.v1')))).sort()).toEqual(['ct', 'iv', 'night']);
   await page.reload();
-  // After the reload it goes again by itself, and TwoTimTwo takes it.
+  // After the reload it goes again by itself, and the registration system takes it.
   await expect(page.locator('#toast')).toContainText(/Cy Other is checked in|from before the page reloaded/, { timeout: 15_000 });
   await expect(page.locator('#toast')).toContainText('Cy Other is checked in', { timeout: 15_000 });
   expect(world.posts.filter((p) => p.body.clubberId === '13')).toHaveLength(2);
@@ -642,7 +642,7 @@ test('a test day (no club today, owner 2026-10-15): the real list, a yellow stri
   world.testDay = { today: '2026-10-15', next: '2026-10-21', meeting: null };
   await signIn(page);
   await expect(page.locator('#test-note')).toBeVisible({ timeout: 10_000 });
-  await expect(page.locator('#test-note')).toHaveText(/^Test day: check-ins go on TwoTimTwo’s next meeting \(Wed, Oct 21\)\. They’re undone by themselves overnight\.$/);
+  await expect(page.locator('#test-note')).toHaveText(/^Test day: check-ins go on the registration system’s next meeting \(Wed, Oct 21\)\. They’re undone by themselves overnight\.$/);
   await expect(page.locator('#list')).not.toContainText('No club tonight');
   await expect(page.locator('#mode-btn')).toBeHidden();
   await expect(search(page)).toBeVisible();
@@ -777,7 +777,7 @@ test('the youth page has the big Undo, and families by last name', async ({ page
   await signIn(page, '/checkin/ym/');
   await expect(page.locator('#list .lead', { hasText: 'still to come' })).toHaveText(/^2 families still to come$/, { timeout: 10_000 });
   await expect(page.locator('#list .fams .fam').first()).toHaveText(/Max Early/);
-  // One tap, then the big Undo, which undoes it on TwoTimTwo.
+  // One tap, then the big Undo, which undoes it on the registration system.
   await page.locator('.fam', { hasText: 'Max Early' }).click();
   await expect(page.locator('#undo-msg')).toHaveText('Checked in: Max Early', { timeout: 10_000 });
   await page.locator('#undo-btn').click();
@@ -902,7 +902,7 @@ const kidState = (page, name) => page.locator(`#list .kid[data-name="${name}"]`)
 
 for (const where of ['/checkin/', '/checkin/ym/']) {
   const ym = where === '/checkin/ym/';
-  test(`the queue on ${where}: taps at once, each pending until TwoTimTwo confirms; a refusal reverts one; busy retries by itself`, async ({ page }) => {
+  test(`the queue on ${where}: taps at once, each pending until the registration system confirms; a refusal reverts one; busy retries by itself`, async ({ page }) => {
     test.setTimeout(60_000);
     const kids = ym ? [
       { clubberId: '21', first: 'Tia', last: 'Youth', club: 'Trek', clubId: '6', checkedIn: false },
@@ -931,7 +931,7 @@ for (const where of ['/checkin/', '/checkin/ym/']) {
       await page.locator('.fam', { hasText: 'Tester' }).click();
       await page.getByRole('button', { name: 'Both of them' }).click();
     }
-    // Every tapped child shows "Checking in…"; none says checked in before TwoTimTwo does.
+    // Every tapped child shows "Checking in…"; none says checked in before the registration system does.
     for (const name of [refused[1], busy[1], third[1]]) await expect(kidState(page, name)).toHaveAttribute('data-state', 'pending');
     await expect(kidState(page, refused[1])).toHaveText('Checking in…');
     await expect(page.locator('#list')).not.toContainText('Checked in ✓');
@@ -945,10 +945,10 @@ for (const where of ['/checkin/', '/checkin/ym/']) {
     world.gate = null;
     // The refused child alone reverts, with the reason.
     await expect(kidState(page, refused[1])).toHaveAttribute('data-state', 'failed');
-    await expect(kidState(page, refused[1])).toHaveText('Not checked in: TwoTimTwo has no attendance item for that club tonight.');
-    await expect(page.locator('#toast')).toContainText(`Couldn’t check in ${refused[1]}: TwoTimTwo has no attendance item for that club tonight.`);
+    await expect(kidState(page, refused[1])).toHaveText('Not checked in: The registration system has no attendance item for that club tonight.');
+    await expect(page.locator('#toast')).toContainText(`Couldn’t check in ${refused[1]}: The registration system has no attendance item for that club tonight.`);
     // The busy one: a calm countdown, then the page tries again by itself.
-    await expect(kidState(page, busy[1])).toContainText(/Waiting for TwoTimTwo… \d+s/);
+    await expect(kidState(page, busy[1])).toContainText(/Waiting for the registration system… \d+s/);
     await snap(page, `${ym ? 'ym-' : ''}queue-waiting.png`);
     await expect(kidState(page, busy[1])).toHaveText('Checked in ✓', { timeout: 8000 });
     await expect(page.locator('#count-pill')).toHaveText(ym ? '2 in' : '3 in', { timeout: 8000 });
@@ -964,7 +964,7 @@ for (const where of ['/checkin/', '/checkin/ym/']) {
     if (ym) await expect(row.getByRole('button', { name: 'Check out' })).toHaveCount(0);   // the Worker checks Trek and Journey out
     await row.getByRole('button', { name: 'Undo check-in' }).click();
     await page.locator('#confirm-ok').click();
-    await expect(row).toContainText(/Waiting for TwoTimTwo… \d+s/);
+    await expect(row).toContainText(/Waiting for the registration system… \d+s/);
     await expect(page.locator('#toast')).toContainText(`${third[1]}’s check-in is undone`, { timeout: 8000 });
     expect(world.posts.filter((p) => p.path === '/v1/desk/undo')).toHaveLength(2);
   });
@@ -1049,13 +1049,13 @@ for (const where of ['/checkin/', '/checkin/ym/']) {
     await page.locator('#barf-body').getByRole('button', { name: 'Next' }).click();
     await page.locator('#barf-body').getByRole('button', { name: 'Confirm' }).click();
     const red = page.locator('#barf-alert .ba.bad');
-    await expect(red).toContainText(`${failing[1]} is NOT checked in on TwoTimTwo — check them in again.`);
+    await expect(red).toContainText(`${failing[1]} is NOT checked in on the registration system — check them in again.`);
     await snap(page, `${tag}barf-not-checked-in.png`);
     // A reload keeps the red line: the Worker says who still waits to be checked in again.
     await page.reload();
-    await expect(red).toContainText(`${failing[1]} is NOT checked in on TwoTimTwo — check them in again.`, { timeout: 15_000 });
+    await expect(red).toContainText(`${failing[1]} is NOT checked in on the registration system — check them in again.`, { timeout: 15_000 });
     await red.getByRole('button', { name: `Check ${failing[1].split(' ')[0]} in again` }).click();
-    await expect(page.locator('#toast')).toContainText(`${failing[1]} is checked in on TwoTimTwo again.`);
+    await expect(page.locator('#toast')).toContainText(`${failing[1]} is checked in on the registration system again.`);
     await expect(page.locator('#barf-alert')).toBeHidden();
     expect(world.barfPosts.at(-1)).toMatchObject({ clubberId: failing[0], recheck: true, items: { Bible: true, Friend: true } });
     expect(world.barfPosts.at(-1).tagJob).toBeUndefined();
@@ -1110,7 +1110,7 @@ test('BARF switched off (owner 2026-10-15): no green button, no friend name or c
 // Check out (owner 2026-10-15): a mode of /checkin. The big button at the top switches; the
 // grid is the check-in's family tiles holding only children checked in and not checked out yet,
 // Puggles to T&T (the Worker checks Trek and Journey out); one tap checks out the whole household
-// (one desk check-out per child, after the Undo time: TwoTimTwo's check-out cannot be taken back);
+// (one desk check-out per child, after the Undo time: The registration system’s check-out cannot be taken back);
 // the tiles grow as families leave.
 test('check out: the big button switches modes; one tap checks out a whole household after an Undo window; tiles grow as families leave', async ({ page }) => {
   test.setTimeout(90_000);
@@ -1160,7 +1160,7 @@ test('check out: the big button switches modes; one tap checks out a whole house
   await search(page).fill('');
   await expect(tiles).toHaveCount(5);
 
-  // One tap: the household is held for the Undo time; nothing reaches TwoTimTwo yet.
+  // One tap: the household is held for the Undo time; nothing reaches the registration system yet.
   await tester.click();
   const undoBar = page.locator('#undo-bar');
   await expect(undoBar).toBeVisible();
@@ -1201,7 +1201,7 @@ test('check out: the big button switches modes; one tap checks out a whole house
   await tiles.filter({ hasText: 'Cy Other' }).click();
   await page.clock.fastForward(10_500);
   await expect(kidState(page, 'Cy Other')).toHaveAttribute('data-state', 'failed');
-  await expect(kidState(page, 'Cy Other')).toHaveText('Not checked out: TwoTimTwo has no attendance item for that club tonight.');
+  await expect(kidState(page, 'Cy Other')).toHaveText('Not checked out: The registration system has no attendance item for that club tonight.');
   await expect(page.locator('#toast')).toContainText('Couldn’t check out Cy Other');
   delete world.refuseFor['13'];
 
@@ -1238,7 +1238,7 @@ test('check out: the big button switches modes; one tap checks out a whole house
   await expect(list.locator('.fams.out')).toHaveCount(0);
 });
 
-test('the desk laptop (owner 2026-10-22): a click goes full screen, the big Exit button leaves it; Record keeping opens tonight\'s meeting; check-out tiles fill the screen', async ({ page }) => {
+test('the desk laptop (owner 2026-10-22): a click goes full screen, the big Exit button leaves it; check-out tiles fill the screen', async ({ page }) => {
   const kids = [
     { clubberId: '11', first: 'Ada', last: 'Tester', club: 'Cubbies', clubId: '1', checkedIn: true },
     { clubberId: '13', first: 'Cy', last: 'Other', club: 'T&T', clubId: '3', checkedIn: true },
@@ -1252,13 +1252,6 @@ test('the desk laptop (owner 2026-10-22): a click goes full screen, the big Exit
   const list = page.locator('#list');
   await expect(list).toContainText('1 family still to come', { timeout: 10_000 });
 
-  // Record keeping: tonight's meeting from the roster, in a new tab, never re-entering full screen.
-  const record = page.locator('#record-btn');
-  await expect(record).toBeVisible();
-  await expect(record).toHaveText('Record keeping');
-  await expect(record).toHaveAttribute('href', 'https://kvbchurch.twotimtwo.com/meeting/record?calendar_id=412&club_id=3');
-  await expect(record).toHaveAttribute('target', '_blank');
-
   // A click anywhere puts the page full screen; the big button takes it out; the next click puts it back.
   // (Unlock was the first click: the page is already full screen.)
   const exit = page.locator('#fs-exit');
@@ -1270,12 +1263,6 @@ test('the desk laptop (owner 2026-10-22): a click goes full screen, the big Exit
   await expect(exit).toBeHidden();
   await page.locator('#search').click();
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
-  // Record keeping leaves full screen (the link opens its tab; the stub keeps it from going anywhere).
-  await page.route('https://kvbchurch.twotimtwo.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>record</p>' }));
-  const popup = page.waitForEvent('popup');
-  await record.click();
-  await (await popup).close();
-  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
 
   // Check out: two families fill the room under the list's header.
   await page.locator('#mode-btn').click();
@@ -1321,7 +1308,7 @@ test('the top bar (owner 2026-10-22): Check out lives there, another device\'s c
   // (A full screen window cannot be resized in every Chromium, CI's included: leave it first.)
   await page.locator('#fs-exit').click();
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
-  await page.setViewportSize({ width: 900, height: 1000 });
+  await page.setViewportSize({ width: 700, height: 1000 });
   await expect(page.locator('.top .brand')).toBeHidden();
   await expect(page.locator('.top h1')).toBeVisible();
   await page.setViewportSize({ width: 1500, height: 1000 });
@@ -1401,7 +1388,7 @@ test('a new familiesAt on the roster answer reads the families again, so a newly
   await page.locator('#kid-sheet').getByRole('button', { name: 'Check in' }).click();   // the page re-reads the roster 6 s later
   await expect.poll(() => world.rosterCalls, { timeout: 15_000 }).toBeGreaterThan(before);
   expect(world.familiesCalls).toBe(1);
-  // Dee is registered on TwoTimTwo: the Worker's households change, and its roster says so.
+  // Dee is registered on the registration system: the Worker's households change, and its roster says so.
   world.kids.push({ clubberId: '15', first: 'Dee', last: 'Tester', club: 'Puggles', clubId: '4', checkedIn: false });
   world.households = [['Ada Tester', 'Ben Tester', 'Dee Tester']];
   world.familiesAt = '2026-10-14T22:05:00.000Z';

@@ -248,10 +248,10 @@ export function CalendarSlidesCard({ form, set, today }) {
           <input
             id="calurl" type="url" value={form.calendarUrl}
             onChange={set('calendarUrl')}
-            placeholder="https://yourchurch.twotimtwo.com/calendar/index"
+            placeholder="https://yourchurch.example/calendar"
           />
           <span className="hint">
-            The public club calendar (twotimtwo format). A nightly job turns it into a data file the display reads;
+            The public club calendar (the church calendar page). A nightly job turns it into a data file the display reads;
             if that goes stale the display tries this URL directly, then its last good copy.
           </span>
         </div>

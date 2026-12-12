@@ -127,8 +127,8 @@ export function alertsFrom(overview, now = Date.now()) {
     out.push({ id: 'no-station', tone: 'bad', text: 'No printing computer has been heard from in 2 minutes, and check-in is open. Is the check-in laptop on, with KVBC Awana running?' });
   }
   const read = overview.read || {};
-  if (read.loginBlockedForSec > 0) out.push({ id: 'ttt-blocked', tone: 'bad', text: `TwoTimTwo refused the sign-in, so the service is waiting ${Math.max(1, Math.ceil(read.loginBlockedForSec / 60))} min before it tries again.` });
-  else if (read.lastError && !oldReadError(read, now)) out.push({ id: 'ttt-error', tone: 'warn', text: `The last read of TwoTimTwo failed: ${readErrorWords(read.lastError)}.` });
+  if (read.loginBlockedForSec > 0) out.push({ id: 'ttt-blocked', tone: 'bad', text: `The registration system refused the sign-in, so the service is waiting ${Math.max(1, Math.ceil(read.loginBlockedForSec / 60))} min before it tries again.` });
+  else if (read.lastError && !oldReadError(read, now)) out.push({ id: 'ttt-error', tone: 'warn', text: `The last read of the registration system failed: ${readErrorWords(read.lastError)}.` });
   if (print.dead > 0) out.push({ id: 'dead-jobs', tone: 'bad', text: `${print.dead} label${print.dead === 1 ? '' : 's'} could not be printed after several tries.` });
   const ym = overview.ym;
   if (ym && (ym.failed > 0 || ym.gaveUp > 0)) out.push({ id: 'ym', tone: 'warn', text: `Trek and Journey check-out: ${(ym.failed || 0) + (ym.gaveUp || 0)} did not go through.` });
@@ -141,7 +141,7 @@ export function alertsFrom(overview, now = Date.now()) {
   }
   // A child checked in on TwoTimTwo's own page whose label could not be made (a number only).
   const lost = Number(print.labelsLost) || 0;
-  if (lost > 0) out.push({ id: 'labels-lost', tone: 'warn', text: `${lost} name tag${lost === 1 ? '' : 's'} could not be made tonight for ${lost === 1 ? 'a child' : 'children'} checked in on TwoTimTwo's own page. Reprint ${lost === 1 ? 'it' : 'them'} from the check-in page's + menu.` });
+  if (lost > 0) out.push({ id: 'labels-lost', tone: 'warn', text: `${lost} name tag${lost === 1 ? '' : 's'} could not be made tonight for ${lost === 1 ? 'a child' : 'children'} checked in on the registration system’s own page. Reprint ${lost === 1 ? 'it' : 'them'} from the check-in page's + menu.` });
   if (overview.history?.pending > 0) out.push({ id: 'history', tone: 'warn', text: `${overview.history.pending} saved-history batch${overview.history.pending === 1 ? ' is' : 'es are'} still waiting to be stored.` });
   const church = overview.church;
   const savedAt = atMs(church?.savedAt);
@@ -191,12 +191,12 @@ export const READ_ERROR_OLD_MS = 12 * 60 * 60 * 1000;
 /** The Worker's read error codes in a few plain words (the full sentences: syncService.js). */
 const READ_ERROR_WORDS = {
   'report-unreadable': 'the report page did not look like the report',
-  'signed-out': 'TwoTimTwo would not show the report',
-  'login-refused': 'TwoTimTwo refused the sign-in',
-  'twotimtwo-down': 'TwoTimTwo was not answering properly',
-  timeout: 'TwoTimTwo took too long to answer',
-  network: 'TwoTimTwo could not be reached',
-  'off-site-redirect': 'TwoTimTwo sent the service to another website',
+  'signed-out': 'The registration system would not show the report',
+  'login-refused': 'The registration system refused the sign-in',
+  'twotimtwo-down': 'The registration system was not answering properly',
+  timeout: 'The registration system took too long to answer',
+  network: 'The registration system could not be reached',
+  'off-site-redirect': 'The registration system sent the service to another website',
 };
 
 /** @param {unknown} code */
@@ -212,13 +212,13 @@ function oldReadError(read, now) {
 
 /** The TwoTimTwo read as one word and a line. @param {any} read @param {number} [now] */
 export function readWords(read, now = Date.now()) {
-  if (!read || !read.configured) return { tone: 'warn', text: 'Not set up: the service has no TwoTimTwo user yet.' };
-  if (read.loginBlockedForSec > 0) return { tone: 'bad', text: 'Blocked: TwoTimTwo refused the sign-in.' };
+  if (!read || !read.configured) return { tone: 'warn', text: 'Not set up: the service has no registration system user yet.' };
+  if (read.loginBlockedForSec > 0) return { tone: 'bad', text: 'Blocked: the registration system refused the sign-in.' };
   if (read.lastError && oldReadError(read, now)) {
     return { tone: 'ok', text: `No read since ${agoWords(read.lastReadAt, now)} (that one failed: ${readErrorWords(read.lastError)}). It reads again on the next club night.` };
   }
   if (read.lastError) return { tone: 'warn', text: `The read ${agoWords(read.lastReadAt, now)} failed: ${readErrorWords(read.lastError)}.` };
-  if (!read.signedIn) return { tone: 'warn', text: 'Signed out of TwoTimTwo.' };
+  if (!read.signedIn) return { tone: 'warn', text: 'Signed out of the registration system.' };
   return { tone: 'ok', text: read.lastOkAt ? `OK, read ${agoWords(read.lastOkAt)}` : 'Signed in, no read yet.' };
 }
 

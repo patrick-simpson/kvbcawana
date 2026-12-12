@@ -19,13 +19,13 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/settings.html?lowPower=1');
 });
 
-test('the running count, the clubs, the stations and the TwoTimTwo read come from the overview', async ({ page }) => {
+test('the running count, the clubs, the stations and the registration system read come from the overview', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await expect(dialog.getByTestId('mission-total')).toHaveText('42');
   await expect(dialog.getByRole('list', { name: 'Checked in by club' })).toContainText('Sparks');
   await expect(dialog.getByRole('list', { name: 'Checked in by club' })).toContainText('18');
   await expect(dialog.getByText('Check-in laptop').first()).toBeVisible();
-  await expect(dialog.locator('.mission-line', { hasText: 'TwoTimTwo:' })).toContainText('OK');
+  await expect(dialog.locator('.mission-line', { hasText: 'Club roster:' })).toContainText('OK');
   await expect(dialog.locator('.mission-line', { hasText: 'Trek and Journey check-out:' })).toContainText('4 checked out, 1 pending');
   await expect(dialog.getByRole('link', { name: 'Open the desk' })).toHaveAttribute('href', '/desk');
   // the poll is on: it reads again by itself
@@ -92,13 +92,13 @@ test('a switch asks first, listing the Worker\'s warnings, writes one switch, an
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   // The switches live under Account & app since 2026-11-29 (owner: system switches out of Tonight).
   await dialog.getByRole('tab', { name: 'Account & app' }).click();
-  const box = dialog.getByRole('checkbox', { name: 'Print TwoTimTwo-page check-ins' });
+  const box = dialog.getByRole('checkbox', { name: 'Print registration-page check-ins' });
   await expect(box).not.toBeChecked();
   let asked = '';
   page.once('dialog', (d) => { asked = d.message(); d.accept(); });
   await box.click();   // controlled: it changes when the Worker has said yes
   await expect(dialog.getByText('Turned on.')).toBeVisible();
-  expect(asked).toMatch(/Turn on: Print TwoTimTwo-page check-ins\?/);
+  expect(asked).toMatch(/Turn on: Print registration-page check-ins\?/);
   expect(asked).toMatch(/older KVBC Awana/);
   expect(asked).toMatch(/Check-in is open right now/);
   // the Worker was asked first (a dry run writes nothing), then ONE write
@@ -131,7 +131,7 @@ test('a "no" at the confirm changes nothing', async ({ page }) => {
   expect(page.w.calls.filter((c) => c.method === 'PUT' && c.path === '/v1/switches').every((c) => c.body.dryRun === true)).toBe(true);
 });
 
-test('the Advanced fold holds the safety switches and the TwoTimTwo test', async ({ page }) => {
+test('the Advanced fold holds the safety switches and the registration system test', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   // The switches live under Account & app since 2026-11-29 (owner: system switches out of Tonight).
   await dialog.getByRole('tab', { name: 'Account & app' }).click();
@@ -139,7 +139,7 @@ test('the Advanced fold holds the safety switches and the TwoTimTwo test', async
   await fold.locator('summary').click();
   await expect(fold.getByRole('checkbox', { name: 'Notices to every screen' })).toBeVisible();
   await expect(fold.getByRole('checkbox', { name: 'Write the change log' })).toBeVisible();
-  await expect(fold.getByRole('button', { name: 'Test TwoTimTwo sign-in' })).toBeVisible();
+  await expect(fold.getByRole('button', { name: 'Test the roster sign-in' })).toBeVisible();
 });
 
 test('the notice composer sends a notice to every screen, then takes it down', async ({ page }) => {

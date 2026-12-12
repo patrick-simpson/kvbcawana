@@ -12,7 +12,7 @@ const QA: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'What happens if the Wi-Fi goes down mid-event?',
-    a: 'Check-in needs the internet: /checkin, TwoTimTwo and the print jobs all go through it. If it drops, the desk uses TwoTimTwo’s paper sign-in sheet and hand-written name tags, and the sheet is keyed into TwoTimTwo once the connection is back. Labels already sent to the laptop still print.',
+    a: 'Check-in needs the internet: /checkin, the club roster and the print jobs all go through it. If it drops, the desk uses the registration system’s paper sign-in sheet and hand-written name tags, and the sheet is keyed into the registration system once the connection is back. Labels already sent to the laptop still print.',
   },
   {
     q: 'How do updates work?',
@@ -20,11 +20,11 @@ const QA: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'Where does the allergy and birthday data come from, and where does it go?',
-    a: 'From your own TwoTimTwo roster: the church’s check-in service reads it and seals it to the print server on your laptop, so only that computer can open it. Allergies, birthdates and photo answers stay there. Lobby screens receive only what they need to greet a child by first name, sealed.',
+    a: 'From your own club roster: the church’s check-in service reads it and seals it to the print server on your laptop, so only that computer can open it. Allergies, birthdates and photo answers stay there. Lobby screens receive only what they need to greet a child by first name, sealed.',
   },
   {
-    q: 'Is this an official Awana or TwoTimTwo product?',
-    a: 'No. KVBC Awana is an independent project made at Kennebec Valley Baptist Church, a member church that uses the Awana marks to describe what it works alongside. It is not affiliated with or endorsed by Awana Clubs International or TwoTimTwo.com; it simply works alongside TwoTimTwo’s check-in page.',
+    q: 'Is this an official Awana product?',
+    a: 'No. KVBC Awana is an independent project made at Kennebec Valley Baptist Church, a member church that uses the Awana marks to describe what it works alongside. It is not affiliated with or endorsed by Awana Clubs International; it works alongside the club’s own registration system.',
   },
   {
     q: 'Something isn’t printing. Help?',

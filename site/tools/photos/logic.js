@@ -67,7 +67,7 @@ export function shown(kids, { club, here }) {
  */
 export function summaryWords(list, count, view) {
   if (list.waiting || !list.readAt) return 'The roster has not been read yet. Try again in a few minutes.';
-  if (list.columns === false) return 'The roster has no photo release column, so nobody can be marked. Check the export in TwoTimTwo.';
+  if (list.columns === false) return 'The roster has no photo release column, so nobody can be marked. Check the export in the registration system.';
   const who = view.tonight ? 'here tonight' : 'enrolled';
   if (!count) return view.club ? `No one in this club ${who} is marked no photos.` : `No one ${who} is marked no photos.`;
   return `${count} ${count === 1 ? 'child' : 'children'} ${who} ${count === 1 ? 'is' : 'are'} marked no photos.`;

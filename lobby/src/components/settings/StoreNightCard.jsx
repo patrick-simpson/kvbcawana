@@ -10,7 +10,7 @@ import { getStoreNight, putStoreNight } from '../../lib/workerClient.js';
 // box on every later store night; worker/src/shares.js, routes.md 10.20). Counts only: the page never sees a name or a balance.
 
 export const STORE_MODES = [
-  { mode: 'auto', label: 'Automatic', hint: 'Follows the calendar: on when tonight’s church calendar or TwoTimTwo’s own meeting says “store”.' },
+  { mode: 'auto', label: 'Automatic', hint: 'Follows the calendar: on when tonight’s church calendar or the registration system’s own meeting says “store”.' },
   { mode: 'on', label: 'On', hint: 'On for tonight only. Share balances show on the labels whatever the calendars say, then it goes back to Automatic.' },
   { mode: 'off', label: 'Off', hint: 'Off for tonight only. No share balances on the labels whatever the calendars say, then it goes back to Automatic.' },
 ];
@@ -18,29 +18,29 @@ export const STORE_MODES = [
 /** The TwoTimTwo top-up line (worker/src/topup.js): counts only. @param {any} t */
 export function topUpWords(t) {
   if (!t) return '';
-  if (t.error === 'no-permission') return 'TwoTimTwo top-up: the service’s TwoTimTwo login may not open Special Share Awards. Give it that permission in TwoTimTwo.';
+  if (t.error === 'no-permission') return 'The registration system top-up: the service’s registration system login may not open Special Share Awards. Give it that permission in the registration system.';
   const parts = [];
   if (t.given) parts.push(`${t.given} ${t.given === 1 ? 'child' : 'children'} topped up to 10 (${t.shares} shares)`);
   if (t.full) parts.push(`${t.full} already at 10`);
   if (t.waiting) parts.push(`${t.waiting} still to check`);
-  if (t.unknown) parts.push(`${t.unknown} not sure it went in: look in TwoTimTwo, it is never tried twice`);
-  if (t.refused) parts.push(`${t.refused} TwoTimTwo would not take`);
-  if (!parts.length) return 'TwoTimTwo top-up: children under 10 are topped up after they check in.';
-  const tail = t.error === 'no-meeting-tonight' ? ' TwoTimTwo’s Special Share form does not list tonight’s meeting.' : '';
-  return `TwoTimTwo top-up: ${parts.join(' · ')}.${tail}`;
+  if (t.unknown) parts.push(`${t.unknown} not sure it went in: look in the registration system, it is never tried twice`);
+  if (t.refused) parts.push(`${t.refused} the registration system would not take`);
+  if (!parts.length) return 'The registration system top-up: children under 10 are topped up after they check in.';
+  const tail = t.error === 'no-meeting-tonight' ? ' The registration system’s Special Share form does not list tonight’s meeting.' : '';
+  return `The registration system top-up: ${parts.join(' · ')}.${tail}`;
 }
 
 /** The status line under the buttons. @param {any} v */
 export function storeNightWords(v) {
   if (!v) return '';
   const balances = v.readAt
-    ? `${v.balances} balances read from TwoTimTwo ${agoWords(v.readAt)}.`
-    : 'Balances are read from TwoTimTwo when club opens (about 4:30 pm).';
+    ? `${v.balances} balances read from the registration system ${agoWords(v.readAt)}.`
+    : 'Balances are read from the registration system when club opens (about 4:30 pm).';
   if (!v.active) {
     if (v.mode === 'off') return `Off for tonight: labels show no share balances. ${balances}`;
     return `Tonight is not store night. ${balances}`;
   }
-  const why = v.mode === 'on' ? 'Switched on for tonight' : v.twotimtwoSaysStore ? 'TwoTimTwo says store night' : 'The church calendar says store night';
+  const why = v.mode === 'on' ? 'Switched on for tonight' : v.twotimtwoSaysStore ? 'The registration system says store night' : 'The church calendar says store night';
   return `${why}. ${balances} Each label shows SHARES: the balance plus tonight’s share, never under ${v.minimum || 10}.`;
 }
 
@@ -68,7 +68,7 @@ export default function StoreNightCard() {
 
   return (
     <PanelCard title="Awana store night" tab="var(--brand-sun, #F7B917)">
-      <p className="hint">On store nights each name tag shows the child’s shares in a box, and any child under 10 is topped up to 10 in TwoTimTwo after checking in. Every club night the lobby TV shows “+N SHARES!” for shares earned since last week.</p>
+      <p className="hint">On store nights each name tag shows the child’s shares in a box, and any child under 10 is topped up to 10 in the registration system after checking in. Every club night the lobby TV shows “+N SHARES!” for shares earned since last week.</p>
       {problem && <p className="hint hint--warn" role="status">{problem}</p>}
       {!data && !problem && <p className="hint" role="status">Reading…</p>}
       {data && (

@@ -33,11 +33,11 @@ describe('trends', () => {
     expect(nightSourceNote(t.perNight[0])).toBe('');
   });
 
-  it('a night counted wholly from TwoTimTwo has NO check-out rate and NO visitor count (null, never 0)', () => {
+  it('a night counted wholly from the registration system has NO check-out rate and NO visitor count (null, never 0)', () => {
     const t = buildTrends([I('2019-10-02', 'Sparks', 21), I('2019-10-02', 'T&T', 30)], []);
     expect(t.perNight[0]).toMatchObject({ night: '2019-10-02', checkedIn: 51, byClub: { Sparks: 21, 'T&T': 30 }, checkedOut: null, visitors: null, imported: true });
     expect(nightCheckoutRate(t.perNight[0])).toBeNull();
-    expect(nightSourceNote(t.perNight[0])).toBe(' (from TwoTimTwo)');
+    expect(nightSourceNote(t.perNight[0])).toBe(' (from the registration system)');
   });
 
   it('an imported-only season: attendance and averages count every night; nothing invents check-outs or visitors', () => {
@@ -57,12 +57,12 @@ describe('trends', () => {
   });
 
   it('a mixed night uses only its desk clubs for check-outs; attendance counts every club', () => {
-    // The desk counted Sparks (10 in, 9 out); T&T came from TwoTimTwo (20, no check-outs known).
+    // The desk counted Sparks (10 in, 9 out); T&T came from the registration system (20, no check-outs known).
     const t = buildTrends([L('2026-10-07', 'Sparks', 10, 9), I('2026-10-07', 'T&T', 20)], [{ night: '2026-10-07', kinds: { visitor: 2 } }]);
     const p = t.perNight[0];
     expect(p).toMatchObject({ checkedIn: 30, deskCheckedIn: 10, checkedOut: 9, visitors: 2, imported: false, importedClubs: ['T&T'] });
     expect(nightCheckoutRate(p)).toBe(90);                 // 9 of the desk's 10, not 9 of 30
-    expect(nightSourceNote(p)).toBe(' (some clubs from TwoTimTwo)');
+    expect(nightSourceNote(p)).toBe(' (some clubs from the registration system)');
   });
 
   it('the check-out rate is a whole percent, null with no check-ins', () => {

@@ -48,7 +48,7 @@ export const InstallGuide: React.FC = () => {
           <p className="kv-note">
             <Ico name="shield" />
             <span><strong>An independent tool.</strong> KVBC Awana is not affiliated with or endorsed by
-            TwoTimTwo.com. It is a companion made by a church that works alongside their check-in system.</span>
+            our registration system. It is a companion made by a church that works alongside their check-in system.</span>
           </p>
         </div>
 
@@ -92,8 +92,8 @@ export const InstallGuide: React.FC = () => {
           <Step n={2} title="Check children in at /checkin" club="sparks">
             <p>
               Check-in happens at <strong>awana.kvbchurch.org/checkin</strong>, in any browser at the desk
-              (or on a phone), signed in with the church passphrase. Each check-in is made on TwoTimTwo
-              and its label prints on this computer within seconds. A child checked in on TwoTimTwo’s own
+              (or on a phone), signed in with the church passphrase. Each check-in is made on the registration system
+              and its label prints on this computer within seconds. A child checked in on the registration system’s own
               page gets a label too.
             </p>
             <div className="kv-callout kv-callout--tint">
@@ -105,19 +105,19 @@ export const InstallGuide: React.FC = () => {
               </p>
             </div>
             <p className="kv-small">
-              With no internet, nothing checks in or prints: use TwoTimTwo’s paper sign-in sheet and
-              hand-written tags, and key the sheet into TwoTimTwo when the connection is back.
+              With no internet, nothing checks in or prints: use the registration system’s paper sign-in sheet and
+              hand-written tags, and key the sheet into the registration system when the connection is back.
             </p>
           </Step>
 
           <Step n={3} title="Labels know your roster (automatic)" club="tnt">
             <p>
-              The church’s check-in service reads your TwoTimTwo roster and completed books and seals them
+              The church’s check-in service reads your club roster and completed books and seals them
               to this computer, which unlocks allergy icons, birthday cakes, handbook groups, trophy bands
               and the no-photo flag. Only the printing computers can open them.
             </p>
             <p className="kv-small">
-              A “no” in TwoTimTwo’s photo-release column prints a crossed-out camera on that child’s label,
+              A “no” in the registration system’s photo-release column prints a crossed-out camera on that child’s label,
               so volunteers know not to photograph them. Unknown children still get a basic label; nothing
               ever crashes.
             </p>

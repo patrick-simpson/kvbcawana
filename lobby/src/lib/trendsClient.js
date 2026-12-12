@@ -81,11 +81,11 @@ export async function fetchImportStatus() {
 
 /** The words for each reason it is waiting (routes.md section 3, "Not configured"). */
 export const WAITING_WORDS = Object.freeze({
-  'no-secrets': 'Waiting for TwoTimTwo to be connected in Settings.',
-  'cloud-off': 'Waiting: online check-in is switched off, so the service does not read TwoTimTwo.',
+  'no-secrets': 'Waiting for the registration system to be connected in Settings.',
+  'cloud-off': 'Waiting: online check-in is switched off, so the service does not read the registration system.',
   'history-off': 'Waiting for history storage to be set up.',
-  'sign-in-refused': 'Waiting: TwoTimTwo did not accept the church’s check-in sign-in. It will try again later.',
-  'no-permission': 'Waiting: the church’s TwoTimTwo user is not allowed to open the attendance report.',
+  'sign-in-refused': 'Waiting: the registration system did not accept the church’s check-in sign-in. It will try again later.',
+  'no-permission': 'Waiting: the church’s registration system user is not allowed to open the attendance report.',
 });
 
 /** @param {number} n @param {string} one @param {string} many */
@@ -113,21 +113,21 @@ export function importStatusWords(st, now = Date.now()) {
   /** @type {'ok'|'warn'} */
   let tone = 'ok';
   if (st.state === 'running') {
-    line = `Bringing in earlier seasons from TwoTimTwo…${n ? ` ${plural(n, 'season', 'seasons')} in so far.` : ''}`;
+    line = `Bringing in earlier seasons from the registration system…${n ? ` ${plural(n, 'season', 'seasons')} in so far.` : ''}`;
   } else if (st.state === 'done') {
     line = backTo
-      ? `Earlier seasons from TwoTimTwo: ${backTo}, last updated ${agoWords(last, now)}.`
-      : 'TwoTimTwo has no earlier seasons to bring in.';
+      ? `Earlier seasons from the registration system: ${backTo}, last updated ${agoWords(last, now)}.`
+      : 'The registration system has no earlier seasons to bring in.';
   } else if (st.state === 'unreadable') {
     tone = 'warn';
     const next = atMs(st.nextDueAt);
     const when = next !== null && next - now <= 36 * 3600 * 1000 ? 'It will try again tomorrow.' : 'It will try again after the next club night.';
-    line = `TwoTimTwo’s attendance report did not read as expected, so nothing was imported. ${when}`;
+    line = `The registration system’s attendance report did not read as expected, so nothing was imported. ${when}`;
     if (backTo) line += ` The seasons already in (${backTo}) are still shown.`;
   } else if (st.state === 'not-configured') {
     // Not connected yet is a wait, not a fault; a refused sign-in or report is worth a look.
     if (st.reason === 'sign-in-refused' || st.reason === 'no-permission') tone = 'warn';
-    line = /** @type {Record<string, string>} */ (WAITING_WORDS)[st.reason || ''] || 'Waiting for TwoTimTwo to be connected.';
+    line = /** @type {Record<string, string>} */ (WAITING_WORDS)[st.reason || ''] || 'Waiting for the registration system to be connected.';
   } else {
     line = 'Earlier seasons will come in by themselves after the next sync.';
   }
@@ -145,12 +145,12 @@ export function importStatusWords(st, now = Date.now()) {
       check = `Checked against the check-in desk on ${plural(c.compared, 'night', 'nights')}: ${agree}, ${differ}`;
       if (c.deskHigher) {
         checkTone = 'warn';
-        check += `. On ${plural(c.deskHigher, 'night', 'nights')} the desk counted more than TwoTimTwo, which is worth a look.`;
+        check += `. On ${plural(c.deskHigher, 'night', 'nights')} the desk counted more than the registration system, which is worth a look.`;
       } else {
         check += ' (the desk may have counted only some children).';
       }
       const e = c.examples[0];
-      if (e) check += ` For example ${nightWords(e.night)}, ${e.club}: ${e.desk} at the desk, ${e.twotimtwo} in TwoTimTwo.`;
+      if (e) check += ` For example ${nightWords(e.night)}, ${e.club}: ${e.desk} at the desk, ${e.twotimtwo} in the registration system.`;
     }
   }
   return { line, tone, check, checkTone };

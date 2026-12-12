@@ -208,7 +208,7 @@ describe('the calendar from the sync service', () => {
   });
 });
 
-describe('Setup: Test TwoTimTwo sign-in', () => {
+describe('Setup: Test the roster sign-in', () => {
   it('is only offered on a signed-in screen', () => {
     fakeService();
     const { container } = render(<CloudCheckinTestField />);
@@ -224,7 +224,7 @@ describe('Setup: Test TwoTimTwo sign-in', () => {
     saveSyncSession(SESSION);
     _resetSyncForTest();
     const view = within(render(<CloudCheckinTestField />).container);
-    fireEvent.click(view.getByRole('button', { name: 'Test TwoTimTwo sign-in' }));
+    fireEvent.click(view.getByRole('button', { name: 'Test the roster sign-in' }));
     await waitFor(() => expect(view.getByRole('status').textContent).toContain('read the report for Wednesday, Oct 7: 3 children checked in'));
     const call = calls.find((c) => c.url.endsWith('/v1/cloud/read-now'));
     expect(call.init.method).toBe('POST');
@@ -236,7 +236,7 @@ describe('Setup: Test TwoTimTwo sign-in', () => {
     saveSyncSession(SESSION);
     _resetSyncForTest();
     const view = within(render(<CloudCheckinTestField />).container);
-    fireEvent.click(view.getByRole('button', { name: 'Test TwoTimTwo sign-in' }));
+    fireEvent.click(view.getByRole('button', { name: 'Test the roster sign-in' }));
     await waitFor(() => expect(view.getByRole('status').querySelector('.hint--warn')?.textContent).toContain('refused the user name or password'));
   });
 });
@@ -273,7 +273,7 @@ describe('Setup: BARF Night', () => {
     confirm.mockReturnValueOnce(true);
     fireEvent.click(view.getByRole('button', { name: 'Print BARF Bag labels' }));
     await waitFor(() => expect(view.getByRole('status').textContent).toContain('Sent 2 BARF Bag labels to the label printer as one job: 1 child and 1 friend.'));
-    expect(view.getByRole('status').textContent).toContain('1 friend was checked in at TwoTimTwo’s desk box with no name');
+    expect(view.getByRole('status').textContent).toContain('1 friend was checked in at the registration system’s desk box with no name');
     const asked = calls.filter((c) => c.url.endsWith('/v1/cloud/barf-bags'));
     expect(asked.map((c) => JSON.parse(c.init.body))).toEqual([{ list: true }]);
     const job = calls.find((c) => c.url.endsWith('/v1/print/reprint'));

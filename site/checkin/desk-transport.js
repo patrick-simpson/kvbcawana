@@ -73,20 +73,20 @@ export class DeskError extends Error {
 /** The Worker's reasons for a refusal, in words a volunteer can act on. @param {string} reason */
 export function refusalWords(reason) {
   switch (reason) {
-    case 'not-found': return 'TwoTimTwo does not list that child tonight.';
-    case 'no-attendance-item': return 'TwoTimTwo has no attendance item for that club tonight.';
+    case 'not-found': return 'The registration system does not list that child tonight.';
+    case 'no-attendance-item': return 'The registration system has no attendance item for that club tonight.';
     case 'superseded': return 'Someone else checked that child in a moment ago.';
-    case 'not-configured': return 'The check-in service is not set up to read TwoTimTwo yet.';
-    case 'twotimtwo-unreadable': return 'TwoTimTwo could not be read. Try again, or check in on TwoTimTwo itself.';
+    case 'not-configured': return 'The check-in service is not set up to read the registration system yet.';
+    case 'twotimtwo-unreadable': return 'The registration system could not be read. Try again, or check in on the registration system itself.';
     case 'unsealed': return 'The label or the record could not be sealed, so nothing was sent.';
     case 'already-friend': return 'That child already has a friend recorded tonight.';
     case 'not-barf-night': return 'Tonight is not a BARF night.';
-    case 'not-on-report': return 'TwoTimTwo does not show that child checked in yet. Try again in a moment.';
-    case 'no-friend-item': return 'TwoTimTwo has no Brought a friend item for that club tonight.';
+    case 'not-on-report': return 'The registration system does not show that child checked in yet. Try again in a moment.';
+    case 'no-friend-item': return 'The registration system has no Brought a friend item for that club tonight.';
     case 'busy': return 'That child is being checked in right now. Try again in a moment.';
-    case 'not-checked-in-again': return 'TwoTimTwo did not take the check-in again (after their BARF friend). Try again, or check them in on TwoTimTwo itself.';
+    case 'not-checked-in-again': return 'The registration system did not take the check-in again (after their BARF friend). Try again, or check them in on the registration system itself.';
     case 'no-club': return 'There is no club tonight.';
-    default: return `TwoTimTwo or the service refused it (${reason}).`;
+    default: return `The registration system or the service refused it (${reason}).`;
   }
 }
 
@@ -238,7 +238,7 @@ export function createDesk({ cc, fetch: fetchFn, store, base = DESK_API, now = D
     if (res.status === 429 && opts.auth !== false) {
       const header = Number(res.headers && res.headers.get && res.headers.get('Retry-After'));
       const retryAfterMs = Number(data && data.retryAfterMs) || (Number.isFinite(header) && header > 0 ? header * 1000 : 15000);
-      throw new DeskError('busy', `TwoTimTwo was just read. Try again in ${Math.max(1, Math.ceil(retryAfterMs / 1000))}s.`, { retryAfterMs });
+      throw new DeskError('busy', `The registration system was just read. Try again in ${Math.max(1, Math.ceil(retryAfterMs / 1000))}s.`, { retryAfterMs });
     }
     return { status: res.status, body: data };
   }
@@ -351,7 +351,7 @@ export function createDesk({ cc, fetch: fetchFn, store, base = DESK_API, now = D
   /** @param {{ status: number, body: any }} r */
   function httpErrorOf(r) {
     const reason = r.body && typeof r.body.reason === 'string' ? r.body.reason : '';
-    if (r.status === 504 || reason === 'unsure') return new DeskError('unsure', 'TwoTimTwo did not answer in time. Check TwoTimTwo before trying again.');
+    if (r.status === 504 || reason === 'unsure') return new DeskError('unsure', 'The registration system did not answer in time. Check the registration system before trying again.');
     if (reason === 'wrong-night') return new DeskError('wrong-night', 'The service says it is a different club night than this computer thinks.', { night: r.body.night });
     // A day with no club (routes.md 5, "No club tonight"): nothing was read, claimed or posted.
     if (reason === 'no-club') return new DeskError('no-club', refusalWords('no-club'), { today: r.body.today ?? null, next: r.body.next ?? null });

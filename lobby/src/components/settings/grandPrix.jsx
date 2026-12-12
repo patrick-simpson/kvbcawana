@@ -318,7 +318,7 @@ export function GrandPrixCard() {
     setBusy(true);
     const r = await syncAuthed('/v1/grandprix/lookup/refresh', { method: 'POST', body: {} });
     setBusy(false);
-    setRefreshed(r.ok ? 'Asked for a fresh list from TwoTimTwo. Check back in a minute.' : 'That didn’t work. Try again.');
+    setRefreshed(r.ok ? 'Asked for a fresh list from the registration system. Check back in a minute.' : 'That didn’t work. Try again.');
     if (r.ok) setTimeout(load, 60000);
   };
   return (

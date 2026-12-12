@@ -13,9 +13,9 @@ import { getSwitches, oldStationWords, predictWarnings, putSwitch, warningWords 
 
 /** What each of the three online switches is called here (the owner's words). */
 export const ONLINE_SWITCHES = [
-  { name: 'CLOUD_PRINT', title: 'Print TwoTimTwo-page check-ins', hint: 'A child checked in on TwoTimTwo’s own page gets a label from the service, with no laptop clicks.' },
+  { name: 'CLOUD_PRINT', title: 'Print registration-page check-ins', hint: 'A child checked in on the registration system’s own page gets a label from the service, with no laptop clicks.' },
   { name: 'SINGLE_PUBLISHER', title: 'The service runs the screens’ count and pickup list', hint: 'Turn off to hand the count and the pickup list back to the check-in laptop within about 5 seconds.' },
-  { name: 'YM_CHECKOUT', title: 'Check out Trek and Journey automatically (7:15 pm)', hint: 'The service checks the older children out of TwoTimTwo for you at 7:15 pm on club nights.' },
+  { name: 'YM_CHECKOUT', title: 'Check out Trek and Journey automatically (7:15 pm)', hint: 'The service checks the older children out of the registration system for you at 7:15 pm on club nights.' },
 ];
 const ADVANCED = [
   { name: 'CHURCH_SETTINGS', title: 'Printing settings from this page', hint: 'Off: the Printing section is read-only and the laptop uses what it has.' },

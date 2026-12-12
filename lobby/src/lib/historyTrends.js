@@ -79,8 +79,8 @@ export function nightCheckoutRate(p) {
  * @param {NightTrend} p
  */
 export function nightSourceNote(p) {
-  if (p.imported) return ' (from TwoTimTwo)';
-  return p.importedClubs.length ? ' (some clubs from TwoTimTwo)' : '';
+  if (p.imported) return ' (from the registration system)';
+  return p.importedClubs.length ? ' (some clubs from the registration system)' : '';
 }
 
 /**

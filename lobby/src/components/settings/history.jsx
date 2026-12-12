@@ -82,14 +82,14 @@ function Trends({ trends }) {
       </div>
       <LineChart
         title="Attendance by club"
-        summary={`Children checked in per club on each of ${nights.length} nights, ${total} check-ins in all.${fromTtt ? ` ${fromTtt} of these nights are from TwoTimTwo's attendance report.` : ''}`}
+        summary={`Children checked in per club on each of ${nights.length} nights, ${total} check-ins in all.${fromTtt ? ` ${fromTtt} of these nights are from the registration system’s attendance report.` : ''}`}
         nights={nights} series={series} nightNotes={shown.map(nightSourceNote)}
       />
       {fromTtt ? (
         <p className="hint">
           {desk.length
-            ? `Visitors and check-outs leave out the ${fromTtt === 1 ? 'night' : `${fromTtt} nights`} from TwoTimTwo: its attendance report only says how many came.`
-            : 'No visitor or check-out numbers for these nights: TwoTimTwo’s attendance report only says how many came.'}
+            ? `Visitors and check-outs leave out the ${fromTtt === 1 ? 'night' : `${fromTtt} nights`} from the registration system: its attendance report only says how many came.`
+            : 'No visitor or check-out numbers for these nights: the registration system’s attendance report only says how many came.'}
         </p>
       ) : null}
       <BarChart
