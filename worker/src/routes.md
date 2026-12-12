@@ -2563,6 +2563,8 @@ for a common provider, "dad···@···" otherwise); the confirmation goes to t
 | `POST /v1/grandprix/lookup/confirm` | public + `X-GP-Token` | `{id, household, picks, key, skip?}` | `{mailed: 'sent' \| 'off' \| 'failed' \| 'limit' \| 'none', to: [masked]}`: the confirmation (`gpMail` + "Signed up: <full names>" + the .ics, `saveToSentItems: false`) to the on-file emails except `skip`; 400 `bad` / `expired`; 404 `not-found` (the sign-up's own token check) |
 | `GET /v1/grandprix/lookup/status` | session | | `{ready, index: {builtAt, children, households} \| null, asked, mail, open, why, today: {lookups, found, confirms, failed}}` (`asked`: when a roster read was last asked for) |
 | `POST /v1/grandprix/lookup/refresh` | session | `{}` | `{asked: true}`: the leaders' "Refresh the family list", one roster read soon through the stations' read clock |
+| `GET /v1/grandprix/nicknames` | session | | `{children: [{pick, sealed, custom: [nickname]}], max, longest}`: the last build's children, each name sealed to the GP key (the leaders' browser opens it), and the family's own nicknames (design section 10) |
+| `PUT /v1/grandprix/nicknames` | session | `{pick, names}` | `{pick, names}` cleaned (letters only, 2-20, at most 6; `[]` removes): stored sealed in `gpnick:custom` (AES-GCM, a key derived from `gplookup:secret`, keyed by pick), applied at the next index build, which it asks for; 400 `bad`, 404 `not-found` (not in the last build) |
 
 ### 10.32 Grand Prix build-day reminder (BUILT, owner 2026-12-11)
 
