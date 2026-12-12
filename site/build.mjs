@@ -270,8 +270,9 @@ copyBible(path.join(classroomOut, 'bible'));
   for (const f of ['caveat-brush-accent.woff2', 'OFL-CaveatBrush.txt']) cpSync(path.join(ROOT, 'site', 'grandprix', 'fonts', f), path.join(out, 'fonts', f));
   cpSync(path.join(ROOT, 'shared', 'brand', 'fonts', 'figtree-latin-wght-normal.woff2'), path.join(out, 'fonts', 'figtree.woff2'));
   cpSync(path.join(ROOT, 'shared', 'brand', 'fonts', 'OFL-Figtree.txt'), path.join(out, 'fonts', 'OFL-Figtree.txt'));
-  // gpHousehold.js (the sibling suggestions' rules) imports cloud-crypto.js and nicknames.js beside it.
-  for (const f of ['cloud-crypto.js', 'grandPrix.js', 'grandPrixCrypto.js', 'gpHousehold.js', 'nicknames.js', 'raceSheet.js']) cpSync(path.join(ROOT, 'shared', f), path.join(out, 'shared', f));
+  // gpHousehold.js (the sibling suggestions' rules) imports cloud-crypto.js and nicknames.js beside it;
+  // gpPrintJob.js (the copier stack after a sign-up, routes.md 10.33) imports gpStack.js.
+  for (const f of ['cloud-crypto.js', 'grandPrix.js', 'grandPrixCrypto.js', 'gpHousehold.js', 'nicknames.js', 'raceSheet.js', 'gpStack.js', 'gpPrintJob.js']) cpSync(path.join(ROOT, 'shared', f), path.join(out, 'shared', f));
   // The race sheet's own files (pdf-lib, fontkit, the QR encoder, the fonts; README there), loaded only when a sheet is made.
   cpSync(path.join(ROOT, 'site', 'grandprix', 'sheet'), path.join(out, 'sheet'), { recursive: true });
 }
