@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { run, parseJob, sheetKit, racersOf } from '../gp-jobs.mjs';
 import { sealJob } from '../../../shared/gpPrintJob.js';
-import { stackPdf, leaderSheets, coverWords } from '../../../shared/gpStack.js';
+import { stackPdf, leaderSheets, coverWords, cancelSheetPdf, cancelWords } from '../../../shared/gpStack.js';
 import { GP_SEASON_DEFAULT as season } from '../../../shared/grandPrix.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -145,6 +145,34 @@ test('a cancel: no key, no print, the rows struck through', async () => {
   assert.equal(out.print, 'none');
   assert.deepEqual(google.writes.find((x) => x.range === 'Racers!A2:J2').values[0].slice(7, 8), ['Cancelled']);
   assert.ok(google.batches.some((r) => r.repeatCell?.cell.userEnteredFormat.textFormat.strikethrough === true && r.repeatCell.range.startRowIndex === 1));
+});
+
+test('a "This wasn\'t me" cancel: ONE page, CANCEL CAR in big letters, to the Epson, no name; the rows struck through too', async () => {
+  const cars = [{ n: 12, league: 'junior' }, { n: 57, league: 'senior' }];
+  const w = stand({ job: { kind: 'cancel', notMe: true, signup: ID, pages: 0, season, entry: { cars }, ct: null, extra: null } });
+  const google = fakeGoogle([[], [12, 'Zebulon', 'Racewell', 'Junior', 'No', 'Yes', 'x', 'Signed up', 'a@b.co', ID]]);
+  const mails = [];
+  const { out } = await quiet(() => run({ ...ENV, GP_JOB: JOB }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google.client, now: () => NOW }));
+  assert.equal(out.print, 'sent');
+  assert.equal(mails.length, 1);
+  assert.equal(mails[0].to, 'kvbcdownstairs@print.epsonconnect.com');
+  const done = w.calls.find((c) => c.url.endsWith('/done'));
+  assert.equal(done.body.print, 'sent');
+  assert.deepEqual(google.writes.find((x) => x.range === 'Racers!A2:J2').values[0].slice(7, 8), ['Cancelled']);
+  // The page itself: one page, the car lines big, no name anywhere.
+  const trace = [];
+  const pdf = await cancelSheetPdf({ ...kit, season, cars, now: NOW, trace });
+  const doc = await kit.PDFLib.PDFDocument.load(pdf);
+  assert.equal(doc.getPageCount(), 1);
+  assert.ok(trace.some((t) => t.text === 'CANCEL CAR #12' && t.size >= 60));
+  assert.ok(trace.some((t) => t.text === 'CANCEL CAR #57'));
+  assert.ok(!SECRETS.test(trace.map((t) => t.text || '').join(' ')));
+  // Forty cars still fit on the page, inside its frame.
+  const many = Array.from({ length: 40 }, (_, i) => ({ n: i + 100, league: 'adult' }));
+  const t40 = [];
+  await cancelSheetPdf({ ...kit, season, cars: many, now: NOW, trace: t40 });
+  for (const t of t40.filter((x) => x.text)) assert.ok(t.x >= 24 && t.x + t.width <= 612 - 24, `${t.text} inside the page`);
+  assert.deepEqual(cancelWords({ cars: [{ n: null, league: 'adult' }], season, now: NOW }).cars, [{ big: 'CANCEL A CAR', small: 'Adult league, number not given yet' }]);
 });
 
 test('the job input: an id and a key, or a cancel id alone', () => {

@@ -9,7 +9,9 @@
 //           by the Worker to the family's on-file address(es) only.
 //   update  the rows follow a change ("Changed"; a removed racer "Removed", struck through), and a
 //           new PDF when a racer's league, number or name changed. No print.
-//   cancel  the rows marked "Cancelled", struck through. Never deleted. No print.
+//   cancel  the rows marked "Cancelled", struck through. Never deleted. No print, except a
+//           "This wasn't me" cancel (`notMe`, worker/src/gpnotme.js): ONE page, CANCEL CAR #n in
+//           big letters (car numbers and leagues only), mailed to the downstairs Epson.
 //   leader  a leader's stack: print only.
 // The sheets are drawn with the SAME module and files the browser uses (shared/raceSheet.js,
 // shared/gpStack.js, site/grandprix/sheet/). Without the owner's Google secrets (GOOGLE_CLIENT_ID,
@@ -27,7 +29,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { ADDRESS_RE, EPSON_ADDRESS, buildMessage, recipientAllowed, sendMail } from '../handbook/smtp.mjs';
-import { GP_LEADER_PAGES_MAX, GP_STACK_PAGES_MAX, appendPages, leaderSheets } from '../../shared/gpStack.js';
+import { GP_LEADER_PAGES_MAX, GP_STACK_PAGES_MAX, appendPages, cancelSheetPdf, leaderSheets } from '../../shared/gpStack.js';
 import { sheetFileName } from '../../shared/raceSheet.js';
 import { ensureHome, googleClient, hideIdColumn, oauthCreds, purgeSeason, strikeRequest } from './google.mjs';
 import { HEADERS, planRows } from './rows.mjs';
@@ -96,15 +98,15 @@ function worker(env, get) {
 }
 
 /** Mail the stack to the Epson (or GMAIL_USER on a dry run). Never retried. @param {NodeJS.ProcessEnv} env @param {Uint8Array} pdf @param {string} season @param {any} send */
-async function printStack(env, pdf, season, send) {
+async function printStack(env, pdf, season, send, { name: what = 'race sheets', subject: about = 'Grand Prix race sheets' } = {}) {
   const dry = env.DRY_RUN === 'true';
   const user = String(env.GMAIL_USER || '');
   const pass = String(env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
   if (!ADDRESS_RE.test(user) || !pass) { log('Print: skipped (the Gmail secrets are not set).'); return 'skipped'; }
   const to = dry ? user : EPSON_ADDRESS;
   if (!recipientAllowed(to, user)) throw new Fatal('The print address is not allowed.');
-  const name = `Grand Prix ${season} race sheets.pdf`;
-  const message = buildMessage({ from: user, to, subject: `${dry ? '[Dry run] ' : ''}Grand Prix race sheets`, attachments: [{ name, bytes: pdf }] });
+  const name = `Grand Prix ${season} ${what}.pdf`;
+  const message = buildMessage({ from: user, to, subject: `${dry ? '[Dry run] ' : ''}${about}`, attachments: [{ name, bytes: pdf }] });
   try {
     await send({ user, pass, from: user, to, message });
   } catch (e) {
@@ -207,6 +209,15 @@ export async function run(env, deps = {}) {
       out.print = await printStack(env, await doc.save(), job.season?.season || '', deps.send || sendMail);
     }
 
+    // "This wasn't me": the CANCEL CAR sheet (no names: the job holds car numbers only).
+    if (job.kind === 'cancel' && job.notMe) {
+      const cars = Array.isArray(job.entry?.cars) ? job.entry.cars : [];
+      if (!cars.length) throw new Fatal('The cancel job has no cars.');
+      const pdf = await cancelSheetPdf({ ...kit, season: job.season, cars, now });
+      log(`Cancel sheet: ${cars.length} car${cars.length === 1 ? '' : 's'}.`);
+      out.print = await printStack(env, pdf, job.season?.season || '', deps.send || sendMail, { name: 'cancel cars', subject: 'Grand Prix: cancel cars' });
+    }
+
     // Drive and the spreadsheet.
     if (job.kind !== 'leader') {
       const creds = oauthCreds(env);
@@ -240,7 +251,7 @@ export async function run(env, deps = {}) {
     }
     return out;
   } catch (e) {
-    if ((job.kind === 'print' || job.kind === 'leader') && out.print === 'none') out.print = 'failed';
+    if ((job.kind === 'print' || job.kind === 'leader' || (job.kind === 'cancel' && job.notMe)) && out.print === 'none') out.print = 'failed';
     throw e;
   } finally {
     const d = await w('POST', `/${id}/done`, out).catch(() => ({ status: 0 }));

@@ -172,3 +172,95 @@ export async function appendPages(PDFLib, doc, bytes) {
   for (const p of await doc.copyPages(src, src.getPageIndices())) doc.addPage(p);
   return doc;
 }
+
+// ── the CANCEL CAR sheet ────────────────────────────────────────────────────
+// "This wasn't me" (owner 2026-12-12; worker/src/gpnotme.js): ONE page printed downstairs when a
+// family says they did not make a sign-up, so the race sheets come out of the stack. Car numbers
+// and leagues only, NEVER a name ("Car numbers + league only", the owner's pick).
+
+/** The cancel sheet's words. @param {{ cars: { n: number|null, league: string }[], season: any, now: Date }} o */
+export function cancelWords({ cars, season, now }) {
+  const league = (/** @type {string} */ id) => String(season?.leagues?.find((/** @type {any} */ l) => l.id === id)?.name || id);
+  return {
+    kicker: 'PLEASE PULL FROM THE STACK',
+    cars: cars.map((c) => ({ big: typeof c.n === 'number' ? `CANCEL CAR #${c.n}` : 'CANCEL A CAR', small: `${league(c.league)} league${typeof c.n === 'number' ? '' : ', number not given yet'}` })),
+    why: 'The family says they did not make this sign-up, so it was cancelled. Take these race sheets out of the stack and shred them.',
+    printed: `Printed ${printedWords(now)}`,
+    count: `${cars.length} car${cars.length === 1 ? '' : 's'} cancelled`,
+  };
+}
+
+/**
+ * Draw the cancel sheet on a new page of `doc`: a white page with a thick red frame, the torn
+ * black band, then the car lines as big as fit.
+ * @param {any} doc @param {{ PDFLib: any, F: { regular: any, bold: any, black: any, brush: any }, cars: { n: number|null, league: string }[], season: any, now: Date, trace?: any[] | null }} o
+ */
+export function drawCancelSheet(doc, { PDFLib, F, cars, season, now, trace = null }) {
+  const { rgb, degrees } = PDFLib;
+  const c = (/** @type {number[]} */ a) => rgb(a[0], a[1], a[2]);
+  const page = doc.addPage([SHEET_W, SHEET_H]);
+  const Y = (/** @type {number} */ t) => SHEET_H - t;
+  const text = (/** @type {string} */ s, /** @type {number} */ x, /** @type {number} */ baseline, /** @type {any} */ o) => {
+    if (trace) trace.push({ text: s, size: o.size, x, width: o.font.widthOfTextAtSize(s, o.size) });
+    page.drawText(s, { x, y: Y(baseline), ...o });
+  };
+  const words = cancelWords({ cars, season, now });
+
+  // White page, a thick red frame, the torn black band (the cover's, shorter).
+  page.drawRectangle({ x: 0, y: 0, width: SHEET_W, height: SHEET_H, color: c(WHITE) });
+  page.drawRectangle({ x: 10, y: 10, width: SHEET_W - 20, height: SHEET_H - 20, borderColor: c(RED), borderWidth: 14 });
+  const sx = SHEET_W / 400; const sy = 120 / 300;
+  page.drawSvgPath(tearPath().replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (_m, a, b) => `${(Number(a) * sx).toFixed(2)},${(Number(b) * sy).toFixed(2)}`), { x: 0, y: SHEET_H, color: c(INK) });
+  const mx = 36;
+  text('GRAND PRIX', mx, 58, { font: F.black, size: 30, color: c(WHITE), ySkew: degrees(12) });
+  const kw = F.black.widthOfTextAtSize(words.kicker, 14);
+  page.drawRectangle({ x: SHEET_W - mx - kw - 24, y: Y(66), width: kw + 24, height: 30, color: c(RED) });
+  text(words.kicker, SHEET_W - mx - kw - 12, 56, { font: F.black, size: 14, color: c(WHITE) });
+
+  // The car lines: as big as fit (one car = huge; forty still readable, in two columns).
+  const top = 150; const bottom = 610; const left = 44; const width = SHEET_W - 88;
+  const cols = cars.length > 8 ? 2 : 1;
+  const colW = (width - (cols - 1) * 20) / cols;
+  const rows = Math.ceil(cars.length / cols) || 1;
+  const widest = words.cars.reduce((m, x) => Math.max(m, F.black.widthOfTextAtSize(x.big, 10) / 10), 0) || 1;
+  const size = Math.max(9, Math.min(84, colW / widest, (bottom - top) / rows / 1.75));
+  // Each car's block (the big line, the league under it) and the gap between blocks; the whole
+  // run centred in the room, so one car does not leave the middle of the page empty.
+  const block = size * 1.42; const gap = size * 0.33;
+  const run = rows * block + (rows - 1) * gap;
+  const start = top + Math.max(0, (bottom - top - run) / 2);
+  if (trace) trace.push({ carSize: size, cols });
+  words.cars.forEach((line, i) => {
+    const x = left + Math.floor(i / rows) * (colW + 20);
+    const y = start + (i % rows) * (block + gap);
+    text(line.big, x, y + size * 0.9, { font: F.black, size, color: c(RED) });
+    text(line.small, x + 2, y + size * 1.36, { font: F.bold, size: Math.max(7, size * 0.3), color: c(INK) });
+  });
+
+  // Why, and the card: when it printed and how many.
+  let y = 632;
+  for (const line of wrap(F.bold, words.why, 15, width)) { text(line, left, y, { font: F.bold, size: 15, color: c(INK) }); y += 20; }
+  const cardY = Math.max(y + 6, 690); const cardH = 64;
+  page.drawRectangle({ x: 30, y: Y(cardY + cardH), width: SHEET_W - 60, height: cardH, color: c(WHITE), borderColor: c(INK), borderWidth: 2 });
+  text(words.printed, 48, cardY + 26, { font: F.black, size: 15, color: c(INK) });
+  text(words.count, 48, cardY + 48, { font: F.bold, size: 13, color: c(INK) });
+  return page;
+}
+
+/**
+ * The cancel sheet as a one-page PDF (the print job, scripts/grandprix/gp-jobs.mjs).
+ * @param {{ PDFLib: any, fontkit: any, fonts: { regular: Uint8Array, bold: Uint8Array, black: Uint8Array, brush: Uint8Array },
+ *   season: any, cars: { n: number|null, league: string }[], now: Date, trace?: any[] }} o
+ * @returns {Promise<Uint8Array>}
+ */
+export async function cancelSheetPdf({ PDFLib, fontkit, fonts, season, cars, now, trace }) {
+  const doc = await PDFLib.PDFDocument.create();
+  doc.setTitle(`Awana Grand Prix ${season?.season || ''}: cancel car${cars.length === 1 ? '' : 's'}`);
+  doc.setAuthor('Kennebec Valley Baptist Church Awana');
+  doc.setCreator('awana.kvbchurch.org/grandprix');
+  doc.setProducer('awana.kvbchurch.org');
+  doc.setCreationDate(now); doc.setModificationDate(now);
+  const F = await embedFonts(doc, fontkit, fonts);
+  drawCancelSheet(doc, { PDFLib, F, cars, season, now, trace: trace || null });
+  return doc.save({ useObjectStreams: false });
+}
