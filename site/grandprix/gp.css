@@ -147,6 +147,11 @@ html { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
 .field input:focus, .field select:focus { border-color: var(--ink); outline: none; box-shadow: 0 0 0 3px rgba(30, 30, 34, .18); }
 .field input[aria-invalid="true"] { border-color: var(--red-deep); background: #FFF6F6; }
 .field select:disabled { opacity: .55; }
+/* The parent name filled from the racers or the family on file (owner 2026-12-11): grayed out. */
+.field input:disabled { background: #EFEDEA; color: #5E5A55; border-color: #D3CEC7; -webkit-text-fill-color: #5E5A55; }
+/* The parents on file in the parent section: chips like the brothers and sisters, the picked one filled. */
+.contact-chip { min-height: 48px; padding: 0 16px; border-radius: 999px; border: 2px solid var(--ink); background: #fff; font-weight: 800; font-size: 16px; cursor: pointer; }
+.contact-chip[aria-pressed="true"] { background: var(--ink); color: #fff; }
 .field--inline select { max-width: 120px; }
 .err { color: #A6201F; font-weight: 700; font-size: 14px; margin: 4px 0 0; min-height: 0; }
 .err:empty { display: none; }

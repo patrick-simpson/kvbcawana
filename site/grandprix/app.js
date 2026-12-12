@@ -34,6 +34,13 @@ let rows = [];
  * @type {{ first: string, last: string, league: string | null, siblings: any[], parents: any[], emails: string[], household: string, row: any } | null}
  */
 let match = null;
+/**
+ * The parent or guardian picked from the family on file in the parent section (owner 2026-12-11:
+ * "If a parent name is known it should also be selectable"): its mask, sealed name, pick and
+ * masked email. Memory only.
+ * @type {{ name: string, pick: string, sealed: any, email: string } | null}
+ */
+let contact = null;
 /** The questions already asked (normalized first|last), each asked once. */
 const asked = new Set();
 let lookupTimer = 0;
@@ -140,6 +147,7 @@ function renumber() {
   drawFee();
   $('add').hidden = rows.length >= gp.GP_RACERS_PER_SIGNUP || (Boolean(edit) && info && !info.open);
   $('add-parent').hidden = $('add').hidden;
+  drawParent();
   drawEmail();
   submitLabel();
   drawSiblings();
@@ -164,7 +172,7 @@ function addRacer(data = {}, { focus = false, animate = false, car = null } = {}
   }
   const sel = el.querySelector('[data-k="league"]');
   fillLeagues(sel, data.league);
-  sel.addEventListener('change', () => { clearError(sel); delete sel.dataset.auto; drawFee(row); });
+  sel.addEventListener('change', () => { clearError(sel); delete sel.dataset.auto; drawFee(row); leagueChanged(row); });
   // Racer 1's "Adult": a grown-up signing themselves up first. No family lookup for that name.
   el.querySelector('.adult-toggle').addEventListener('click', () => setAdult(row, !row.adult));
   // A child's last name can fill from the family's; never the parent's own first name.
@@ -235,6 +243,7 @@ function typedName(row, k, e) {
     else if (k === 'last' && e && String(e.inputType || '').startsWith('insert')) completeLast(row, true);
   }
   drawSiblings();
+  drawParent();
   lookupSoon(row);
 }
 
@@ -259,7 +268,9 @@ function dropMatch() {
   const sel = match.row.el.querySelector('[data-k="league"]');
   if (sel && sel.dataset.auto) { sel.value = ''; delete sel.dataset.auto; drawFee(match.row); }
   match = null;
+  contact = null;
   $('parents').hidden = true;
+  drawParent();
   drawEmail();
   drawSiblings();
 }
@@ -276,10 +287,13 @@ function lookupSoon(row) {
  * never sooner than the Worker's gap. No other field is needed.
  */
 async function lookupNow(row, leaving = false) {
-  if (match || edit || row.adult || !info || !info.open || !rows.includes(row) || row.sib) return;
+  if (match || edit || !info || !info.open || !rows.includes(row) || row.sib) return;
   const { first, last } = values(row);
   if (!(leaving ? nameLooksComplete(first, last) : lookupReady(first, last))) return;
-  const q = `${normalizeName(first)}|${normalizeName(last)}`;
+  // An adult racer's name is asked about among the grown-ups on file (owner 2026-12-11): a match
+  // gives only their email, masked; never their children.
+  const adult = isAdultRow(row);
+  const q = `${adult ? 'a' : 'c'}|${normalizeName(first)}|${normalizeName(last)}`;
   if (asked.has(q)) return;
   if (lookupBusy) return;   // asked again once the answer is in
   const wait = lookupSentAt + LOOKUP_GAP_MS - Date.now();
@@ -287,7 +301,7 @@ async function lookupNow(row, leaving = false) {
   asked.add(q);
   lookupBusy = true;
   lookupSentAt = Date.now();
-  const res = await api('POST', '/v1/grandprix/lookup', { first: first.trim(), last: last.trim(), website: $('website').value });
+  const res = await api('POST', '/v1/grandprix/lookup', { first: first.trim(), last: last.trim(), website: $('website').value, ...(adult ? { adult: true } : {}) });
   lookupBusy = false;
   if (res.status === 429 && res.body && res.body.reason === 'slow') {
     asked.delete(q);
@@ -298,12 +312,12 @@ async function lookupNow(row, leaving = false) {
   const now = values(row);
   const fits = res.status === 200 && res.body && res.body.household && Array.isArray(res.body.siblings)
     && normalizeName(now.first) === normalizeName(first) && normalizeName(String(res.body.last || '')).startsWith(normalizeName(now.last))
-    && !row.adult && rows.includes(row) && !match;
+    && isAdultRow(row) === adult && rows.includes(row) && !match;
   // A miss, a refusal, a busy network, a name changed meanwhile: nothing is shown; the newest typing is asked about.
   if (!fits) { lookupSoon(row); return; }
   match = {
     first: normalizeName(first), last: String(res.body.last), league: res.body.league || null, siblings: res.body.siblings,
-    parents: Array.isArray(res.body.parents) ? res.body.parents : [], emails: res.body.emails || [], household: res.body.household, row,
+    parents: Array.isArray(res.body.parents) ? res.body.parents : [], emails: res.body.emails || [], household: res.body.household, row, adult,
   };
   // The child's whole last name, and the league the roster says (still changeable).
   completeLast(row, true);
@@ -316,6 +330,7 @@ async function lookupNow(row, leaving = false) {
     clearError(sel);
     drawFee(row);
   }
+  drawParent();
   drawEmail();
   drawSiblings(true);
 }
@@ -354,8 +369,14 @@ function setAdult(row, on) {
   row.el.querySelector('.adult-note').hidden = !on;
   drawFee(row);
   clearTimeout(lookupTimer);
-  if (on && match && match.row === row) dropMatch();
-  if (!on) lookupNow(row, true);
+  leagueChanged(row);
+}
+
+/** A racer turned adult or child: a match of the other kind goes, and the name is asked again. */
+function leagueChanged(row) {
+  if (match && match.row === row && match.adult !== isAdultRow(row)) dropMatch();
+  drawParent();
+  if (!match) lookupNow(row, true);
 }
 
 // ── a parent to race (the Adult League) ──────────────────────────────────────
@@ -381,14 +402,71 @@ function openParents() {
   $('parents-row').querySelector('button').focus();
 }
 
+// ── the parent or guardian ─────────────────────────────────────────────────
+
+/** Is this racer row a grown-up (racer 1's Adult switch, or the "Adults 19 and up" league)? */
+function isAdultRow(row) {
+  return !row.sib && (Boolean(row.adult) || values(row).league === 'adult-pay');
+}
+
+/**
+ * The parent section from the racers (owner 2026-12-11: "If an adult is selected in the adult
+ * league, you should auto fill their name in the parent section. If only an adult is listed,
+ * gray out the parent name"). An adult racer's name fills the name field while it is empty or
+ * still holds an earlier fill, never over what was typed. Only grown-ups racing: racer 1's name,
+ * grayed out. A family matched: its parents on file as masked one-tap choices.
+ */
+function drawParent() {
+  const input = $('p-name');
+  const note = $('p-name-note');
+  if (edit) { input.disabled = false; note.hidden = true; $('contacts').hidden = true; return; }
+  const only = rows.length > 0 && !rows[0].sib && rows.every((r) => (r.sib ? Boolean(r.sib.parent) : isAdultRow(r)));
+  if (only) contact = null;
+  const source = only ? rows[0] : typedRows().find(isAdultRow);
+  const name = source ? `${values(source).first.trim()} ${values(source).last.trim()}`.trim() : '';
+  if (contact) {
+    input.value = contact.name;
+    delete input.dataset.auto;
+  } else if (only || !input.value || input.value === input.dataset.auto) {
+    input.value = name;
+    if (name) input.dataset.auto = name; else delete input.dataset.auto;
+  }
+  input.disabled = only || Boolean(contact);
+  if (input.disabled) clearError(input);
+  note.hidden = !(only || contact);
+  note.textContent = only ? 'You’re signing yourself up.' : contact ? 'From your family’s record.' : '';
+  drawContacts(only);
+}
+
+/** The family's parents on file in the parent section, and "Someone else". @param {boolean} only */
+function drawContacts(only) {
+  const box = $('contacts');
+  const list = !only && match && !match.adult ? match.parents.filter((g) => g.sealed && g.pick) : [];
+  if (!list.length) { box.hidden = true; return; }
+  const pick = (g) => { contact = g; drawParent(); drawEmail(); };
+  const other = () => {
+    if (contact) { contact = null; $('p-name').value = ''; }
+    drawParent(); drawEmail();
+    $('p-name').focus();
+  };
+  $('contacts-row').replaceChildren(
+    ...list.map((g) => Object.assign(document.createElement('button'), {
+      type: 'button', className: 'contact-chip', textContent: g.name, onclick: () => pick(g),
+      ariaPressed: contact && contact.pick === g.pick ? 'true' : 'false',
+    })),
+    Object.assign(document.createElement('button'), { type: 'button', className: 'contact-chip', textContent: 'Someone else', onclick: other }),
+  );
+  box.hidden = false;
+}
+
 /** The contact email: hidden and optional when the family's email on file gets the confirmation. */
 function drawEmail() {
-  const need = emailNeeded(match, rows.filter((r) => r.sib && r.sib.parent).map((r) => r.sib));
+  const need = emailNeeded(match, [...rows.filter((r) => r.sib && r.sib.parent).map((r) => r.sib), ...(contact ? [contact] : [])]);
   const shown = need || $('p-email-show').dataset.shown === '1';
   $('p-email-field').hidden = !shown;
   $('p-email-opt').hidden = need;
   $('p-email-onfile').hidden = need || !match;
-  $('p-email-onfile-words').textContent = !need && match ? siblingMailWords(match.emails).split('. ')[0] + '.' : '';
+  $('p-email-onfile-words').textContent = !need && match ? siblingMailWords(contact && contact.email ? [contact.email] : match.emails).split('. ')[0] + '.' : '';
   $('p-email-hint').textContent = need ? 'Your car numbers and private change link go here.' : 'We’ll send it here too.';
   if (need) $('p-email').setAttribute('required', ''); else $('p-email').removeAttribute('required');
 }
@@ -440,7 +518,7 @@ function readForm() {
     racers: typed.map(values),
     parent: { name: $('p-name').value, email: $('p-email').value },
     build: $('build').checked,
-  }, season, { others, emailOptional: !emailNeeded(match, rows.filter((r) => r.sib && r.sib.parent).map((r) => r.sib)) });
+  }, season, { others, emailOptional: !emailNeeded(match, [...rows.filter((r) => r.sib && r.sib.parent).map((r) => r.sib), ...(contact ? [contact] : [])]) });
   /** @type {Record<string, string>} */
   const errors = {};
   for (const [k, v] of Object.entries(c.errors)) {
@@ -456,7 +534,11 @@ function readForm() {
     return { sib: r.sib.sealed, league: choice.league, pays: choice.pays, mask: r.sib.mask, ...(r.sib.parent ? { parent: true } : {}) };
   });
   const plain = gp.plainOf({ ...c.record, racers }).racers;
-  return { ok: true, errors, record: { ...c.record, racers }, plain };
+  // A parent picked from the family on file: the page has only the mask; the leaders open `sib`.
+  const kept = contact ? { sib: contact.sealed, mask: contact.name }
+    : edit && editRecord && editRecord.parent && editRecord.parent.sib && c.record.parent.name === editRecord.parent.name ? { sib: editRecord.parent.sib, mask: editRecord.parent.mask } : null;
+  const parent = kept ? { ...c.record.parent, ...kept } : c.record.parent;
+  return { ok: true, errors, record: { ...c.record, racers, parent }, plain };
 }
 
 async function submit(e) {
@@ -500,7 +582,7 @@ async function submit(e) {
     if (match && match.household) {
       const r = await api('POST', '/v1/grandprix/lookup/confirm', {
         id: secrets.id, household: match.household, key: secrets.key,
-        picks: rows.filter((x) => x.sib && x.sib.pick).map((x) => x.sib.pick), ...(email ? { skip: email } : { sheets }),
+        picks: rows.filter((x) => x.sib && x.sib.pick).map((x) => x.sib.pick), ...(email ? { skip: email } : { sheets }), ...(contact ? { contact: contact.pick } : {}),
       }, secrets.token);
       onFile = r.status === 200 && r.body ? r.body : null;
     }
@@ -779,6 +861,8 @@ async function start() {
   $('add-parent').addEventListener('click', openParents);
   $('p-email-show').addEventListener('click', () => { $('p-email-show').dataset.shown = '1'; drawEmail(); $('p-email').focus(); });
   for (const id of ['p-name', 'p-email']) $(id).addEventListener('input', () => clearError($(id)));
+  // What the parent types in the name box is theirs: never filled over (owner 2026-12-11).
+  $('p-name').addEventListener('input', () => { delete $('p-name').dataset.auto; });
   $('form').addEventListener('submit', submit);
   $('cancel').addEventListener('click', cancelSignup);
   $('copy').addEventListener('click', async () => {

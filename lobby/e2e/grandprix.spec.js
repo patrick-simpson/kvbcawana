@@ -179,9 +179,11 @@ for (const [phone, device] of Object.entries(PHONES)) {
       expect(await page.locator('#signup').evaluate((n) => (n.innerText.match(/\$5/g) || []).length)).toBe(1);
       // A mistake first: the errors sit beside their fields.
       await page.click('#submit');
-      await expect(page.locator('#p-name-err')).toHaveText('Type your name.');
-      await expect(page.locator('#p-name')).toBeFocused();
-      await page.fill('#p-name', 'Pat Racewell');
+      // The adult racer's name is the parent's (owner 2026-12-11: filled in, still changeable with a child racing).
+      await expect(page.locator('#p-name')).toHaveValue('Pat Racewell');
+      await expect(page.locator('#p-name')).toBeEnabled();
+      await expect(page.locator('#p-email-err')).not.toHaveText('');
+      await expect(page.locator('#p-email')).toBeFocused();
       await page.fill('#p-email', 'pat.racewell@example.org');
       await page.check('#build');
       await noOverflow(page);
@@ -569,7 +571,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       expect(await page.evaluate(() => window.__csp)).toEqual([]);
     });
 
-    test('racer 1\'s Adult switch: the $5 Adult League, no dropdown, and no family lookup for that name', async ({ page }) => {
+    test('racer 1\'s Adult switch: the $5 Adult League, no dropdown, and no child lookup for that name', async ({ page }) => {
       const w = await world();
       await serve(page, w);
       await page.goto(`${ORIGIN}/grandprix/`);
@@ -580,7 +582,8 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.fill('#r0-last', 'Stonebridge');
       await page.locator('#r0-first').focus();
       await page.waitForTimeout(1200);
-      expect(w.lookups || 0).toBe(0);
+      // Asked only among the grown-ups on file (Madison is a child: nothing).
+      expect((w.asked || []).every((a) => a.adult === true)).toBe(true);
       await expect(page.locator('#sibs')).toBeHidden();
       await expect(page.locator('#fee-total')).toBeVisible();
       // Off again: the dropdown is back and the name is looked up.
@@ -593,6 +596,98 @@ for (const [phone, device] of Object.entries(PHONES)) {
       // Only racer 1 has the switch.
       await page.click('#add');
       await expect(page.locator('.racer').nth(1).locator('.adult-toggle')).toBeHidden();
+    });
+  });
+}
+
+// The parent or guardian section (owner 2026-12-11): an adult racer's name fills it (never over
+// what was typed), only grown-ups racing grays it out, an adult's name on file gets the
+// confirmation at their own address (masked on the page), and a matched family's parents are
+// one-tap choices with "Someone else" beside them.
+for (const [phone, device] of Object.entries(PHONES)) {
+  test.describe(`Grand Prix parent section on ${phone}`, () => {
+    test.use({ ...device, timezoneId: 'America/New_York' });
+
+    test('an adult racer fills the parent name; only adults grays it out; a kid makes it editable; typing is never filled over', async ({ page }) => {
+      const w = await world();
+      await serve(page, w);
+      await page.goto(`${ORIGIN}/grandprix/`);
+      await page.click('.racer .adult-toggle');
+      await page.fill('#r0-first', 'Pat');
+      await page.fill('#r0-last', 'Racerton');
+      await expect(page.locator('#p-name')).toHaveValue('Pat Racerton');
+      await expect(page.locator('#p-name')).toBeDisabled();
+      await expect(page.locator('#p-name-note')).toHaveText('You’re signing yourself up.');
+      // A miss among the grown-ups on file shows nothing: the email is still asked for.
+      await page.waitForTimeout(1200);
+      await expect(page.locator('#p-email-onfile')).toBeHidden();
+      await expect(page.locator('#p-email-field')).toBeVisible();
+      // A child racing too: the name stays, and can be changed.
+      await page.click('#add');
+      await page.fill('#r1-first', 'Kiddo');
+      await page.fill('#r1-last', 'Racerton');
+      await expect(page.locator('#p-name')).toBeEnabled();
+      await expect(page.locator('#p-name')).toHaveValue('Pat Racerton');
+      await expect(page.locator('#p-name-note')).toBeHidden();
+      // Typed by the parent: never filled over.
+      await page.fill('#p-name', 'Robin Racerton');
+      await page.fill('#r0-first', 'Patricia');
+      await expect(page.locator('#p-name')).toHaveValue('Robin Racerton');
+      // The Adults 19 and up league fills it as well, on a fresh form.
+      await page.goto(`${ORIGIN}/grandprix/`);
+      await page.fill('#r0-first', 'Lee');
+      await page.fill('#r0-last', 'Grownup');
+      await page.selectOption('#r0-league', 'adult-pay');
+      await expect(page.locator('#p-name')).toHaveValue('Lee Grownup');
+      await expect(page.locator('#p-name')).toBeDisabled();
+    });
+
+    test('an adult whose name is a parent on file: the masked address, the email optional, the confirmation to that address', async ({ page }) => {
+      const w = await world();
+      await serve(page, w);
+      await page.goto(`${ORIGIN}/grandprix/`);
+      await page.click('.racer .adult-toggle');
+      await page.fill('#r0-first', 'Sarah');
+      await page.fill('#r0-last', 'Stonebridge');
+      await expect(page.locator('#p-email-onfile-words')).toHaveText("We'll send the confirmation to mad···@gmail.com.");
+      await expect(page.locator('#p-email-field')).toBeHidden();
+      await expect(page.locator('#sibs')).toBeHidden();   // a parent's name never shows the children
+      expect(w.asked.at(-1)).toMatchObject({ first: 'Sarah', last: 'Stonebridge', adult: true });
+      await page.click('#submit');
+      await expect(page.locator('#done')).toBeVisible();
+      expect(w.confirmed.household).toBeTruthy();
+      const m = w.sent.at(-1).message;
+      expect(m.toRecipients).toEqual([{ emailAddress: { address: 'madstone@gmail.com' } }]);
+      expect(m.body.content).toContain('Signed up: Sarah Stonebridge.');
+      expect(await page.evaluate(() => window.__csp)).toEqual([]);
+    });
+
+    test('a matched family\'s parents are one-tap choices for the parent section; Someone else types a name', async ({ page }) => {
+      const w = await world();
+      await serve(page, w);
+      await page.goto(`${ORIGIN}/grandprix/`);
+      await page.fill('#r0-first', 'Madison');
+      await page.fill('#r0-last', 'Stonebridge');
+      await page.selectOption('#r0-league', 'junior');
+      await expect(page.locator('#contacts .contact-chip')).toHaveText(['S···h Stonebridge', 'D···l Stonebridge', 'Someone else']);
+      await page.locator('#contacts .contact-chip', { hasText: 'Someone else' }).click();
+      await expect(page.locator('#p-name')).toBeFocused();
+      await expect(page.locator('#p-name')).toBeEnabled();
+      await page.locator('#contacts .contact-chip', { hasText: 'D···l' }).click();
+      await expect(page.locator('#p-name')).toHaveValue('D···l Stonebridge');
+      await expect(page.locator('#p-name')).toBeDisabled();
+      await expect(page.locator('#p-name-note')).toHaveText('From your family’s record.');
+      await expect(page.locator('#p-email-onfile-words')).toHaveText("We'll send the confirmation to dad···@···.");
+      await page.click('#submit');
+      await expect(page.locator('#done')).toBeVisible();
+      expect(w.confirmed.contact).toBeTruthy();
+      expect(w.sent.at(-1).message.toRecipients).toEqual([{ emailAddress: { address: 'dad.stone@example-work.org' } }]);
+      const list = (await w.storage.get('gp:list:2027')).list;
+      const lead = await openAsLeaders(w.gpRing, list[0].id, (await w.storage.get(`gp:s:${list[0].id}`)).leaders);
+      expect(lead.parent.name).toBe('D···l Stonebridge');
+      expect(await openSibling(w.gpRing, lead.parent.sib)).toEqual({ first: 'Daniel', last: 'Stonebridge', age: null });
+      const stored = JSON.stringify([...w.storage.map.entries()].filter(([k]) => k.startsWith('gp:')));
+      expect(stored).not.toContain('Daniel');
     });
   });
 }

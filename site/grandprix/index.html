@@ -101,9 +101,15 @@
 
         <fieldset class="group" id="parent">
           <legend>Parent or guardian</legend>
+          <!-- The family's parents on file (masked), when a name matched; typing a name stays the other way. -->
+          <div class="sibs" id="contacts" hidden>
+            <p class="sibs-q">Are you one of these?</p>
+            <div class="sibs-row" id="contacts-row"></div>
+          </div>
           <div class="field">
             <label for="p-name">Your name</label>
-            <input id="p-name" name="name" autocomplete="name" autocapitalize="words" maxlength="80" required aria-describedby="p-name-err">
+            <input id="p-name" name="name" autocomplete="name" autocapitalize="words" maxlength="80" required aria-describedby="p-name-note p-name-err">
+            <p class="hint" id="p-name-note" hidden></p>
             <p class="err" id="p-name-err"></p>
           </div>
           <p class="onfile" id="p-email-onfile" hidden><span id="p-email-onfile-words"></span> <button type="button" class="btn btn--quiet" id="p-email-show">Use a different email</button></p>

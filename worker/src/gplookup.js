@@ -48,7 +48,7 @@ import { base64ToBytes, bytesToBase64, pad, unpad } from '../../shared/cloud-cry
 import { GP_PAGE, cleanSheets, closesAt, gpMail, icsFor, isSecret, leagueFor } from '../../shared/grandPrix.js';
 import {
   GP_LAST_PREFIX, GP_LOOKUP_SIBLINGS_MAX, ageOn, lookupKey, maskEmail, maskFirst, maskLast, normalizeEmail, normalizeName, sealSibling,
-  surnamesMatch,
+  firstForms, surnamesMatch,
 } from '../../shared/gpHousehold.js';
 import { rosterFirstForms } from '../../shared/nicknames.js';
 import { GpNicknames, mountGpNicknames } from './gpnicknames.js';
@@ -87,7 +87,7 @@ const enc = new TextEncoder();
 /** The answer to a miss (and to the honeypot): the hit's shape, empty. */
 const EMPTY = Object.freeze({ last: '', league: null, siblings: [], parents: [], emails: [], household: '' });
 /** The index's format: an index of another (an older deploy's) is rebuilt, never read. */
-const INDEX_VERSION = 3;   // 3 (2026-12-11): siblings by TwoTimTwo's household, else email AND last name
+const INDEX_VERSION = 4;   // 3 (2026-12-11): siblings by TwoTimTwo's household, else email AND last name; 4: grown-ups too
 const INDEX_PREFIXES = ['gplookup:hh:', 'gplookup:rec:', 'gplookup:seal:'];
 const REC_BUCKETS = 32;
 
@@ -445,7 +445,7 @@ export class GpLookup {
       s: k.sibs.map((j) => ({ p: picks[j], f: kids[j].first, l: kids[j].last, a: kids[j].age })),
       g: k.parents.map((g, n) => ({ p: parentPicks[i][n], f: g.first, l: g.last, e: g.email })),
     }));
-    /** @type {Map<string, { i: number, x: boolean }[]>} name key -> the children found under it */
+    /** @type {Map<string, { i: number, x: boolean, g?: boolean }[]>} name key -> the children (and grown-ups, `g`) found under it */
     const byKey = new Map();
     // Each child under the real first name, the dataset's nicknames, the diminutive rules and the
     // family's own (shared/nicknames.js rosterFirstForms: never another child's real first name
@@ -459,21 +459,43 @@ export class GpLookup {
         if (key) byKey.set(key, [...(byKey.get(key) || []), { i, x: exact }]);
       }
     });
+    // The grown-ups (owner 2026-12-11: an adult racer whose name is a parent's on file gets the
+    // confirmation at that parent's email, masked on the page): each parent with ONE email on file
+    // (two people of one name with different emails are filed under neither), found under their
+    // first name and its nicknames and their last name, in the same boxes, marked `g`. Their record
+    // holds their own name and email only: never the children.
+    /** @type {Map<string, { first: string, last: string, emails: Set<string> }>} */
+    const grown = new Map();
+    kids.forEach((k, i) => k.parents.forEach((g, n) => {
+      const pick = parentPicks[i][n];
+      const one = grown.get(pick) || { first: g.first, last: g.last, emails: new Set() };
+      if (g.email) one.emails.add(g.email);
+      grown.set(pick, one);
+    }));
+    const adults = [...grown].filter(([, g]) => g.emails.size === 1).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    const all = [...kids.map((k, i) => ({ p: picks[i], last: k.last, rec: records[i] })),
+      ...adults.map(([p, g]) => ({ p, last: g.last, rec: { t: 'g', p, f: g.first, l: g.last, e: [...g.emails], s: [], g: [] } }))];
+    adults.forEach(([, g], n) => {
+      for (const [form, exact] of firstForms(g.first)) {
+        const key = lookupKey(form, g.last);
+        if (key) byKey.set(key, [...(byKey.get(key) || []), { i: kids.length + n, x: exact, g: true }]);
+      }
+    });
     const plain = [...byKey].sort((a, b) => (a[0] < b[0] ? -1 : 1));
-    const digest = toHex(await hmac((await this.keys()).tag, `digest|${INDEX_VERSION}|${season.season}|${gpKey.kid}|${JSON.stringify([plain, records])}`));
+    const digest = toHex(await hmac((await this.keys()).tag, `digest|${INDEX_VERSION}|${season.season}|${gpKey.kid}|${JSON.stringify([plain, all.map((a) => a.rec)])}`));
     const meta = (await this.storage.get('gplookup:meta')) || null;
     if (meta && meta.digest === digest) { await this.storage.put('gplookup:meta', { ...meta, at: now }); return; }
     /** @type {Record<string, { entries: Record<string, any> }>} */
     const out = {};
     const recKeys = [];
-    for (let i = 0; i < kids.length; i++) {
+    for (const a of all) {
       const raw = randomBytes(32);
       recKeys.push(bytesToBase64(raw));
-      (out[recBucket(picks[i])] ||= { entries: {} }).entries[picks[i]] = await sealWith(raw, `rec|${picks[i]}`, records[i], GP_LOOKUP_BOX_PAD);
+      (out[recBucket(a.p)] ||= { entries: {} }).entries[a.p] = await sealWith(raw, `rec|${a.p}`, a.rec, GP_LOOKUP_BOX_PAD);
     }
     for (const [key, found] of plain) {
       const tag = await this.tagOf(key);
-      const list = found.map(({ i, x }) => ({ p: picks[i], k: recKeys[i], x, l: normalizeName(kids[i].last) }));
+      const list = found.map(({ i, x, g }) => ({ p: all[i].p, k: recKeys[i], x, l: normalizeName(all[i].last), ...(g ? { g: 1 } : {}) }));
       (out[boxBucket(tag)] ||= { entries: {} }).entries[tag] = await this.seal(key, tag, { v: INDEX_VERSION, r: list });
     }
     for (let i = 0; i < kids.length; i++) {
@@ -578,13 +600,22 @@ export class GpLookup {
     }
     // The children whose last name starts with all that was typed; the real first name wins
     // over a nickname. More than one child = no answer.
+    // `adult: true` (an adult racer's name) looks among the grown-ups on file only, a child's name
+    // among the children only.
+    const adult = b.adult === true;
     const typed = normalizeName(b.last);
-    let found = (await this.entriesFor(key)).filter((/** @type {any} */ e) => typeof e.l === 'string' && e.l.startsWith(typed));
+    let found = (await this.entriesFor(key)).filter((/** @type {any} */ e) => typeof e.l === 'string' && e.l.startsWith(typed) && Boolean(e.g) === adult);
     if (found.some((/** @type {any} */ e) => e.x)) found = found.filter((/** @type {any} */ e) => e.x);
     if (new Set(found.map((/** @type {any} */ e) => e.p)).size !== 1) return answer(EMPTY);
     const rec = await this.recordOf(found[0]);
-    if (!rec || !Array.isArray(rec.s)) return answer(EMPTY);
+    if (!rec || !Array.isArray(rec.s) || (rec.t === 'g') !== adult || !Array.isArray(rec.e)) return answer(EMPTY);
     const { season } = await this.grandPrix().season();
+    if (adult) {
+      // A grown-up on file: their own last name and their email, masked. Never their children.
+      const household = await this.wrapHousehold({ s: season.season, x: this.now() + GP_HOUSEHOLD_TTL_MS, e: rec.e, k: [{ p: rec.p, n: `${rec.f} ${rec.l}`, e: rec.e[0] }] });
+      this.count('found');
+      return answer({ last: rec.l, league: null, siblings: [], parents: [], emails: rec.e.map(maskEmail), household });
+    }
     const seals = new Map();
     const parents = Array.isArray(rec.g) ? rec.g : [];
     for (const s of [...rec.s, ...parents]) {
@@ -593,7 +624,8 @@ export class GpLookup {
     }
     const household = await this.wrapHousehold({
       s: season.season, x: this.now() + GP_HOUSEHOLD_TTL_MS, e: rec.e,
-      k: [{ p: rec.p, n: `${rec.f} ${rec.l}` }, ...[...rec.s, ...parents].map((/** @type {any} */ s) => ({ p: s.p, n: `${s.f} ${s.l}` }))],
+      // A parent carries their own on-file email: picked as the contact, the confirmation goes there.
+      k: [{ p: rec.p, n: `${rec.f} ${rec.l}` }, ...[...rec.s, ...parents].map((/** @type {any} */ s) => ({ p: s.p, n: `${s.f} ${s.l}`, ...(s.e ? { e: s.e } : {}) }))],
     });
     this.count('found');
     const leagueOf = (/** @type {any} */ a) => (Number.isInteger(a) ? leagueFor(a, season)?.id ?? null : null);
@@ -643,7 +675,10 @@ export class GpLookup {
     // A typed email not on the family's record waits for a leader (gpemails.js, routes.md 10.34).
     await /** @type {any} */ (this).onSignup?.({ signup: r.entry.id, typed: b.skip, onFile: hh.e, child: String(hh.k[0]?.n || '') });
     const skip = normalizeEmail(b.skip);
-    const to = hh.e.filter((/** @type {string} */ e) => e !== skip);
+    // `contact`: the parent picked in the parent section (owner 2026-12-11): the confirmation goes
+    // to that parent's own on-file email, else to every email on the family's record.
+    const contact = typeof b.contact === 'string' ? hh.k.find((/** @type {any} */ k) => k.p === b.contact && typeof k.e === 'string' && k.e) : null;
+    const to = (contact ? [contact.e] : hh.e).filter((/** @type {string} */ e) => e !== skip);
     if (!to.length) return json({ mailed: 'none', to: [] });
     const cm = this.mail();
     if (!cm || !cm.configured()) return json({ mailed: 'off', to: [] });

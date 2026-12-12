@@ -427,6 +427,65 @@ describe('Grand Prix lookup: a parent to race (owner 2026-12-11)', () => {
   });
 });
 
+describe('Grand Prix lookup: an adult racer whose name is a parent on file (owner 2026-12-11)', () => {
+  const PH = [...HEADER, 'Parent/Guardian#1', 'Parent/Guardian#2'];
+  const PROWS = ROWS.map((r) => (r[3] === 'Quillfeather' ? [...r, 'Sarah Quillfeather', 'Daniel Brightwater'] : [...r, '', '']));
+  const PROSTER = { header: PH, rows: PROWS };
+  const adult = (s, first, last) => s.look(first, last, undefined, { adult: true });
+
+  it('answers the masked email on file and a household token, never the children, the whole email or another family', async () => {
+    const s = await setup({ roster: PROSTER });
+    const r = (await adult(s, 'Sarah', 'Quillfeather')).body;
+    expect(r).toMatchObject({ last: 'Quillfeather', league: null, siblings: [], parents: [], emails: [`mad${GP_MASK}@gmail.com`] });
+    expect(r.household).toMatch(/^[A-Za-z0-9_-]{40,}$/);
+    const text = JSON.stringify(r);
+    for (const secret of ['madqf@', 'Madison', 'Oliver', 'Daniel', 'Brightwater']) expect(text).not.toContain(secret);
+    // Nicknames as for the children; the other parent under their own last name.
+    expect((await adult(s, 'Danny', 'Brightwater')).body.emails).toEqual([`dad${GP_MASK}@${GP_MASK}`]);
+    // A miss, a child's name asked as an adult, and a parent's name asked as a child: the empty shape.
+    const empty = { last: '', league: null, siblings: [], parents: [], emails: [], household: '' };
+    expect((await adult(s, 'Nobody', 'Quillfeather')).body).toEqual(empty);
+    expect((await adult(s, 'Madison', 'Quillfeather')).body).toEqual(empty);
+    expect((await s.look('Sarah', 'Quillfeather')).body).toEqual(empty);
+    // Nothing plain at rest.
+    for (const secret of ['Sarah', 'Daniel', 'Brightwater']) expect(storedText(s.storage)).not.toContain(secret);
+  });
+
+  it('the confirmation goes to that parent’s address on file, naming only them', async () => {
+    const s = await setup({ roster: PROSTER });
+    const r = (await adult(s, 'Daniel', 'Brightwater')).body;
+    const su = await s.signUp();
+    const c = await s.call('POST', '/v1/grandprix/lookup/confirm', { id: su.id, household: r.household, picks: [], key: su.key }, { gp: su.token });
+    expect(c.body).toMatchObject({ mailed: 'sent', to: [`dad${GP_MASK}@${GP_MASK}`] });
+    const m = s.sent.at(-1).body.message;
+    expect(m.toRecipients).toEqual([{ emailAddress: { address: 'dad.quill@example-work.org' } }]);
+    expect(m.body.content).toContain('Signed up: Daniel Brightwater.');
+  });
+
+  it('two grown-ups of one name with different emails on file answer nothing', async () => {
+    const rows = [
+      ['601', '', 'Ava', 'Pennyworthy', '1/1/2018', 'Sparks', 'a@gmail.com', '', '', 'Chris Pennyworthy', ''],
+      ['602', '', 'Ben', 'Pennyworthy', '1/1/2016', 'T&T', 'b@gmail.com', '', '', 'Chris Pennyworthy', ''],
+    ];
+    const s = await setup({ roster: { header: PH, rows } });
+    expect((await adult(s, 'Chris', 'Pennyworthy')).body.household).toBe('');
+  });
+
+  it('a parent picked as the contact gets the confirmation at their own address', async () => {
+    const s = await setup({ roster: PROSTER });
+    const r = (await s.look('Madison', 'Quillfeather')).body;
+    const su = await s.signUp();
+    const daniel = r.parents.find((g) => g.name.startsWith('D')).pick;
+    const c = await s.call('POST', '/v1/grandprix/lookup/confirm', { id: su.id, household: r.household, picks: [], key: su.key, contact: daniel }, { gp: su.token });
+    expect(c.body.to).toEqual([`dad${GP_MASK}@${GP_MASK}`]);
+    expect(s.sent.at(-1).body.message.toRecipients).toEqual([{ emailAddress: { address: 'dad.quill@example-work.org' } }]);
+    // An unknown contact: the whole family's addresses, as before.
+    const su2 = await s.signUp();
+    const c2 = await s.call('POST', '/v1/grandprix/lookup/confirm', { id: su2.id, household: r.household, picks: [], key: su2.key, contact: 'x'.repeat(22) }, { gp: su2.token });
+    expect(c2.body.to).toHaveLength(2);
+  });
+});
+
 describe('Grand Prix lookup: the confirmation to the email on file', () => {
   it('mails the on-file addresses (not the one the parent typed), the children it names in full, and the link', async () => {
     const s = await setup();

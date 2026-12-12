@@ -121,7 +121,13 @@ async function openAll(admin) {
       const sib = await openSibling(ring, r.sib);
       racers.push(sib ? { first: sib.first, last: sib.last, age: sib.age } : { first: r.mask || '(sealed)', last: '' });
     }
-    opened.set(s.id, { ...rec, racers });
+    // A parent or guardian picked from the family on file: the page kept only the mask.
+    let parent = rec.parent;
+    if (parent && parent.sib) {
+      const g = await openSibling(ring, parent.sib);
+      parent = { ...parent, name: g ? `${g.first} ${g.last}` : parent.mask || parent.name, email: parent.email || (g ? 'on file' : '') };
+    }
+    opened.set(s.id, { ...rec, racers, parent });
   }
   return { note: '', rows: racerRows(admin, opened), bad };
 }
