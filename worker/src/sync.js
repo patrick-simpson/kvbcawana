@@ -1449,6 +1449,16 @@ export class SyncCore {
     if (ownerNotice) return json(ownerNotice);
     const dropped = await this.publisher.gate(request, res.event, res.payload, res.meta);
     if (dropped) return json(dropped);
+    // Batch mode: a station's greeting that names the child it printed with no
+    // print job is a check-in made on TwoTimTwo's own page (the Chrome extension
+    // sent it to the station). Kept for tonight, marked `ttt`: never in a file.
+    if (res.event === 'checkin' && this.batch && this.batch.on() && request.headers.get('X-Station') && !request.headers.get('X-Job')) {
+      const id = res.meta && res.meta.greet && typeof res.meta.greet === 'object' ? String(res.meta.greet.clubberId ?? '').trim() : '';
+      if (/^\d{1,12}$/.test(id)) {
+        await this.stations.load();
+        if (this.stations.get(request.headers.get('X-Station'))) await this.batch.recordCheckIn(id, { ttt: true });
+      }
+    }
     const screens = await this.relay(res.event, res.payload);
     return json({ ok: true, screens });
   }

@@ -7,32 +7,34 @@
 // built with a gate that refuses every request before it is made
 // (twotimtwo.js `batch-only`). The owner's plan:
 //
-//   TUESDAY 2 AM Eastern (catch-up until Wednesday 5 PM): sign in; the roster
-//     export (names, allergies, share balances, parents' addresses), the
-//     check-in page (the meeting, its items, each child's club id), the
-//     household export, the completed books (5 clubs), the handbook sheets
-//     (the form and 3 clubs, only when the coming Wednesday is a club night)
-//     and the church calendar. About 14 requests. Everything is kept SEALED
-//     under the Worker's state key until the next Tuesday's batch replaces it.
-//   WEDNESDAY: nothing is read or written. /checkin checks children in from
-//     Tuesday's copy (desk.js asks `deskPage`, `recordCheckIn`, `recordUndo`):
-//     labels print as ever, the check-ins are kept here, sealed. Check-out,
-//     Bible and Brought a friend stay on our side only. A child registered
-//     since Tuesday is not on the list (no label until next week: the owner's
-//     call).
+//   TUESDAY 2 AM Eastern (catch-up until 11 PM that Tuesday, never later):
+//     the church calendar; the roster export (names, allergies, share
+//     balances, parents' addresses: ONE request) every other week, or before a
+//     store night; the check-in page and the household export monthly; the
+//     handbook sheets (the form and 3 clubs, only when the coming Wednesday is a
+//     club night). About 5 to 10 requests. Owner 2026-12-12, after the
+//     TwoTimTwo developer's emails: "only sniff what you need".
+//   WEDNESDAY (and SUNDAY): no request, ever (NO_REQUEST_DAYS: the client's
+//     gate refuses them whatever else asks). /checkin checks children in from
+//     the kept copy (desk.js asks `deskPage`, `recordCheckIn`, `recordUndo`):
+//     labels print as ever, the check-ins are kept here, sealed. A check-in made
+//     on TwoTimTwo's own page reaches us through the Chrome extension (it
+//     watches that page in the desk's browser and prints the label: no request
+//     of ours) and is kept marked `ttt`, never put in a file. Check-out, Bible
+//     and Brought a friend stay on our side only. A child registered since the
+//     last roster is not on the list (owner's call).
 //   WEDNESDAY 6:15 PM: the check-ins so far become ONE file in TwoTimTwo's
 //     check-in import format (Meeting Date, First Name, Last Name, Club Name;
 //     no header; /clubber/checkin_csv), MAILED to the owner, who uploads it by
 //     hand (owner 2026-12-12: "Manual for a while"). No request.
-//   THURSDAY 2 AM (catch-up until Saturday): sign in; Wednesday's check-in
-//     report (who was checked in on TwoTimTwo's own page: counted into "not
-//     here lately"), the completed books, and on a store night the roster once
-//     more (the balances after the import). Then the late file (everyone after
-//     the 6:15 file) and the store's share changes are mailed to the owner. The
-//     store's changes are WRITTEN to TwoTimTwo only when STORE_WRITES = "on"
-//     (a deploy-only switch, off): one Special Share Awards post per child who
-//     spent, never below zero (owner 2026-12-12: "We'll just pop her down to
-//     zero instead of making it negative two").
+//   THURSDAY 2 AM (catch-up until Saturday): Wednesday's attendance into "not
+//     here lately" (no request), the completed books (5 clubs), and on a store
+//     night with spending the roster once more (the balances after the
+//     import). Then the late file and the store's share changes are mailed to
+//     the owner. The store's changes are WRITTEN to TwoTimTwo only when
+//     STORE_WRITES = "on" (a deploy-only switch, off): one Special Share Awards
+//     post per child who spent, never below zero (owner 2026-12-12: "We'll just
+//     pop her down to zero instead of making it negative two").
 //
 // Every batch makes at most BATCH_REQUESTS_MAX requests (the client's gate
 // counts them), ONE step per alarm turn (the free plan's CPU), on the one read
@@ -59,7 +61,7 @@ import { fail, json } from './http.js';
 import { READ_INTERVAL_MS } from './readbudget.js';
 import { rosterKey } from './twotimtwo.js';
 import { localTime, openState, sealState } from './watcher.js';
-import { STORE_MIN, balancesFromRoster, storeTagNumber } from './shares.js';
+import { STORE_MIN, balancesFromRoster, calendarSaysStore, storeTagNumber } from './shares.js';
 import { recipientsByClub } from './clubmail.js';
 import { HANDBOOK_CLUBS, HANDBOOK_PATH, calIdOf } from './handbook.js';
 import { isLoginPage } from './twotimtwo.js';
@@ -71,10 +73,16 @@ import { churchNight } from '../../shared/cloud-crypto.js';
 export const BATCH_MINUTE = 2 * 60;
 /** The 6:15 PM file. */
 export const UPLOAD_MINUTE = 18 * 60 + 15;
-/** A missed Tuesday batch still runs until Wednesday this late (the roster is needed that night). */
-export const TUE_CATCHUP_UNTIL = 17 * 60;
-/** The most requests one batch may make (the client's gate refuses the rest). */
-export const BATCH_REQUESTS_MAX = 40;
+/** A missed Tuesday batch still runs on Tuesday until this late, never on Wednesday (owner 2026-12-12, TwoTimTwo: nothing on club nights). */
+export const TUE_CATCHUP_UNTIL = 23 * 60;
+/** The most requests one batch may make (the client's gate refuses the rest). Owner 2026-12-12: trimmed, about 18 a week. */
+export const BATCH_REQUESTS_MAX = 25;
+/** The roster export is read every other Tuesday (owner 2026-12-12: "Roster every other week"), sooner before a store night or with none kept. */
+export const ROSTER_EVERY_DAYS = 14;
+/** The check-in page and the households change rarely: read the first Tuesday of a month, or with none kept, or one this old. */
+export const MONTHLY_MAX_DAYS = 35;
+/** Days no batch request is ever made, whatever else says (TwoTimTwo's busy nights: Sunday 0 and Wednesday 3). */
+export const NO_REQUEST_DAYS = Object.freeze([0, 3]);
 /** Between two steps of a batch (the one read clock's pace). */
 export const STEP_GAP_MS = READ_INTERVAL_MS;
 /** A failed step waits this long before its one more try. */
@@ -90,9 +98,14 @@ const PART_CHARS = 96 * 1024;
 /** Kept nights of check-ins and store spending. */
 export const NIGHTS_KEPT_DAYS = 9;
 const ID_RE = /^\d{1,20}$/;
-export const TUESDAY_STEPS = Object.freeze(['roster', 'page', 'families', 'books', 'books', 'books', 'books', 'books',
-  'hb-form', 'hb-cubbies', 'hb-sparks', 'hb-tnt', 'calendar']);
-export const THURSDAY_STEPS = Object.freeze(['report', 'books', 'books', 'books', 'books', 'books', 'store-roster', 'store-write', 'late-file']);
+// Owner 2026-12-12 ("only sniff what you need"): the calendar first (it says
+// whether Wednesday is a store night, which brings the roster forward), the
+// roster every other week, the check-in page and households monthly, the books
+// on Thursday only (they are finished on Wednesday), and no check-in report
+// (the Chrome extension tells us about check-ins made on TwoTimTwo's own page;
+// one it misses is missed: owner's call).
+export const TUESDAY_STEPS = Object.freeze(['calendar', 'roster', 'page', 'families', 'hb-form', 'hb-cubbies', 'hb-sparks', 'hb-tnt']);
+export const THURSDAY_STEPS = Object.freeze(['attendance', 'books', 'books', 'books', 'books', 'books', 'store-roster', 'store-write', 'late-file']);
 export const UPLOAD_STEPS = Object.freeze(['early-file']);
 
 /** Bytes as base64, in pieces (no stack overflow on a big sheet). @param {Uint8Array} bytes */
@@ -111,10 +124,37 @@ export function addDays(date, days) {
   return d.toISOString().slice(0, 10);
 }
 
+/** Whole days from `a` to `b` (YYYY-MM-DD). @param {string} a @param {string} b */
+export function daysBetween(a, b) {
+  return Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
+}
+
+/**
+ * Is the roster export due on this Tuesday? None kept, a store night coming,
+ * or the kept one read ROSTER_EVERY_DAYS ago or more (a day's slack: a batch
+ * that ran at 2:05 one week and 2:01 two weeks later is still due).
+ * @param {string} tuesday @param {string|null} lastDate the kept roster's read date @param {boolean} storeAhead
+ */
+export function rosterDue(tuesday, lastDate, storeAhead) {
+  if (!lastDate || storeAhead) return true;
+  return daysBetween(lastDate, tuesday) >= ROSTER_EVERY_DAYS - 1;
+}
+
+/**
+ * A monthly read (the check-in page, the households): none kept, the first
+ * Tuesday of a month, or the kept one MONTHLY_MAX_DAYS old.
+ * @param {string} tuesday @param {string|null} lastDate
+ */
+export function monthlyDue(tuesday, lastDate) {
+  if (!lastDate) return true;
+  if (Number(tuesday.slice(8, 10)) <= 7) return true;
+  return daysBetween(lastDate, tuesday) >= MONTHLY_MAX_DAYS;
+}
+
 /**
  * The batch runs due now, oldest first, given what has run (`done` holds run
  * ids). Pure: the caller hands it the local time.
- * Tuesday's: Tuesday from 2:00 AM, and Wednesday until 5 PM if it was missed.
+ * Tuesday's: Tuesday from 2:00 AM until 11 PM (never Wednesday: missed is missed).
  * Thursday's: Thursday from 2:00 AM through Saturday. The 6:15 file: a club
  * day from 6:15 PM to midnight (`clubToday`).
  * @param {{ date: string, dow: number, minutes: number }} t
@@ -125,8 +165,7 @@ export function dueRuns(t, done, clubToday) {
   /** @type {string[]} */
   const out = [];
   // Tuesday's batch is named by its Tuesday.
-  if (t.dow === 2 && t.minutes >= BATCH_MINUTE) out.push(`tue:${t.date}`);
-  if (t.dow === 3 && t.minutes < TUE_CATCHUP_UNTIL) out.push(`tue:${addDays(t.date, -1)}`);
+  if (t.dow === 2 && t.minutes >= BATCH_MINUTE && t.minutes < TUE_CATCHUP_UNTIL) out.push(`tue:${t.date}`);
   if (clubToday && t.minutes >= UPLOAD_MINUTE) out.push(`upload:${t.date}`);
   // Thursday's is named by its Thursday.
   if (t.dow === 4 && t.minutes >= BATCH_MINUTE) out.push(`thu:${t.date}`);
@@ -414,6 +453,7 @@ export class Batch {
     this.client = typeof this.watcher.batchClient === 'function'
       ? this.watcher.batchClient(() => {
         if (this.requests >= BATCH_REQUESTS_MAX) return false;
+        if (NO_REQUEST_DAYS.includes(localTime(this.now()).dow)) return false;
         this.requests += 1;
         return true;
       })
@@ -482,6 +522,10 @@ export class Batch {
   async runStep(run, name) {
     if (name === 'early-file') return this.mailFile(run.date, 'early');
     if (name === 'late-file') return this.mailFile(addDays(run.date, -1), 'late');
+    if (name === 'attendance') return this.recordAttendance(addDays(run.date, -1));
+    // Steps that may make no request decide first, so a skipped one never signs in.
+    if (name === 'roster' && !(await this.rosterWanted(run))) return { ok: true, skip: true };
+    if ((name === 'page' || name === 'families') && !(await this.monthlyWanted(run, name === 'page' ? 'batch:page' : 'batch:families'))) return { ok: true, skip: true };
     const needsRequests = name !== 'store-write' || this.storeWrites();
     const client = needsRequests ? this.clientFor(run) : null;
     if (needsRequests && !client) return { ok: false, skip: true, error: 'not-configured' };
@@ -493,7 +537,7 @@ export class Batch {
       case 'hb-form': return this.readHandbookForm(client, run);
       case 'hb-cubbies': case 'hb-sparks': case 'hb-tnt': return this.readHandbook(client, run, name.slice(3));
       case 'calendar': return this.readCalendar();
-      case 'report': return this.readReport(client, addDays(run.date, -1));
+      case 'attendance': return this.recordAttendance(addDays(run.date, -1));
       case 'store-roster': return this.readStoreBalances(client, addDays(run.date, -1), run);
       case 'store-write': return this.writeStore(client, addDays(run.date, -1), run);
       default: return { ok: false, skip: true, error: 'unknown-step' };
@@ -501,6 +545,25 @@ export class Batch {
   }
 
   // ── Tuesday's steps ────────────────────────────────────────────────────────
+
+  /** Is the roster due this Tuesday (every other week, or before a store night)? @param {any} run */
+  async rosterWanted(run) {
+    const r = await this.roster();
+    const last = r ? localTime(r.at).date : null;
+    return rosterDue(run.date, last, await this.storeNightAhead(run));
+  }
+
+  /** Does the church calendar say the coming Wednesday is a store night? @param {any} run */
+  async storeNightAhead(run) {
+    try { return calendarSaysStore(await this.storage.get('calendar'), addDays(run.date, 1)); } catch { return false; }
+  }
+
+  /** A monthly read due? @param {any} run @param {string} key */
+  async monthlyWanted(run, key) {
+    const head = await this.storage.get(key);
+    const last = head && typeof head.at === 'number' ? localTime(head.at).date : null;
+    return monthlyDue(run.date, last);
+  }
 
   /** The roster export, through the stations' own reader (it seals their copy). @param {any} client @param {any} run */
   async readRoster(client, run) {
@@ -528,7 +591,7 @@ export class Batch {
     this.log(`[batch] the roster was kept for ${night}: ${Object.keys(kids).length} children`);
   }
 
-  /** The check-in page: the meeting, its items and each child's club id. @param {any} client */
+  /** The check-in page (monthly): its items (Bible, Brought a friend) and each child's club id. @param {any} client */
   async readPage(client) {
     const r = await client.checkinPage({ waitMs: STEP_GAP_MS * 4, kind: 'batch-checkin-page' });
     if (!r.ok) return { ok: false, error: r.error };
@@ -542,7 +605,7 @@ export class Batch {
     return { ok: true };
   }
 
-  /** The household export: families of two or more (names only). @param {any} client */
+  /** The household export (monthly): families of two or more (names only). @param {any} client */
   async readFamilies(client) {
     const r = await client.households({ waitMs: STEP_GAP_MS * 4, kind: 'batch-households' });
     if (!r.ok) return { ok: false, error: r.error };
@@ -640,7 +703,7 @@ export class Batch {
   /** Does Tuesday's check-in page say store night? (sync; after deskPage or a store call opened it) */
   storeNightOnPage() {
     const p = this.cache.get('batch:page');
-    return !!(p && p.page && p.page.storeNight);
+    return !!(p && p.page && p.page.storeNight && p.page.meetingDate === churchNight(this.now()));
   }
 
   /** @param {string} night */
@@ -660,15 +723,17 @@ export class Batch {
    * A child checked in at the desk (no TwoTimTwo post). Bible and Brought a
    * friend are noted for our own use only (owner 2026-12-12). A test day's
    * check-in is never put in a file.
-   * @param {string} clubberId @param {{ bible?: boolean, friend?: boolean, testDay?: boolean }} [opts]
+   * `ttt`: checked in on TwoTimTwo's own page (the Chrome extension saw it):
+   * TwoTimTwo has it already, so it is never put in a file.
+   * @param {string} clubberId @param {{ bible?: boolean, friend?: boolean, testDay?: boolean, ttt?: boolean }} [opts]
    */
   recordCheckIn(clubberId, opts = {}) {
     const id = String(clubberId);
     if (!ID_RE.test(id) || opts.testDay) return Promise.resolve(true);
     return this.change(async (data) => {
       const had = data.list.find((/** @type {any} */ e) => e.id === id && !e.undoneAt);
-      if (had) return false;
-      data.list.push({ id, at: this.now(), ...(opts.bible ? { bible: true } : {}), ...(opts.friend ? { friend: true } : {}) });
+      if (had) { if (opts.ttt && !had.ttt) { had.ttt = true; return true; } return false; }
+      data.list.push({ id, at: this.now(), ...(opts.bible ? { bible: true } : {}), ...(opts.friend ? { friend: true } : {}), ...(opts.ttt ? { ttt: true } : {}) });
       return true;
     });
   }
@@ -730,7 +795,10 @@ export class Batch {
     const data = await this.openNight(night);
     const earlySent = new Set(data.sent?.early || []);
     const here = this.hereIds(data);
-    const ids = part === 'late' ? here.filter((id) => !earlySent.has(id)) : here;
+    // A child TwoTimTwo already has (checked in on its own page) is never in a file.
+    const ttt = new Set(data.list.filter((/** @type {any} */ e) => e.ttt && !e.undoneAt).map((/** @type {any} */ e) => e.id));
+    const mine = here.filter((id) => !ttt.has(id));
+    const ids = part === 'late' ? mine.filter((id) => !earlySent.has(id)) : mine;
     const undoneAfter = part === 'late' ? [...earlySent].filter((id) => !here.includes(id)) : [];
     const fmt = String(this.env().IMPORT_DATE_FORMAT || 'ymd');
     const file = importFile(ids, r ? r.kids : {}, night, fmt);
@@ -792,23 +860,16 @@ export class Batch {
   // ── Thursday's steps ───────────────────────────────────────────────────────
 
   /**
-   * Wednesday's check-in report: who TwoTimTwo has (checked in on its own
-   * page, or the 6:15 file already uploaded). Their attendance goes into "not
-   * here lately" (recent.js) with ours; nothing else is changed.
-   * @param {any} client @param {string} night
+   * Wednesday's attendance into "not here lately" (recent.js): everyone kept
+   * here (the desk's and the extension's). No request: TwoTimTwo's report is
+   * not read (owner 2026-12-12).
+   * @param {string} night
    */
-  async readReport(client, night) {
-    const r = await client.report(night, { waitMs: STEP_GAP_MS * 4, kind: 'batch-report' });
+  async recordAttendance(night) {
     const data = await this.openNight(night);
-    const ours = this.hereIds(data);
-    /** @type {{ clubberId: string }[]} */
-    const entries = ours.map((id) => ({ clubberId: id }));
-    if (r.ok) for (const e of r.report.entries) if (!ours.includes(e.clubberId)) entries.push({ clubberId: e.clubberId });
+    const entries = this.hereIds(data).map((id) => ({ clubberId: id }));
     try { if (this.core.recent && entries.length) await this.core.recent.record(night, entries); } catch (err) { console.error('[batch] attendance not recorded', err); }
-    if (!r.ok) return { ok: false, error: r.error };
-    const onlyTtt = r.report.entries.filter((/** @type {any} */ e) => !ours.includes(e.clubberId)).length;
-    const st = this.statusDoc.data;
-    st.lastReport = { night, ours: ours.length, twoTimTwo: r.report.entries.length, onlyOnTwoTimTwo: onlyTtt };
+    this.statusDoc.data.lastReport = { night, ours: entries.length };
     return { ok: true };
   }
 

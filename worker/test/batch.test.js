@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
-  BATCH_REQUESTS_MAX, addDays, dueRuns, importDate, importFile, kidsFromRoster, msUntilNext, storeEnding, storeStart,
+  BATCH_REQUESTS_MAX, addDays, dueRuns, importDate, importFile, kidsFromRoster, monthlyDue, msUntilNext, rosterDue, storeEnding, storeStart,
 } from '../src/batch.js';
 import { TwoTimTwoClient, twoTimTwoBatchOnly } from '../src/twotimtwo.js';
 import { rosterCsv } from './fixtures.js';
@@ -162,12 +162,13 @@ describe('batch mode: the week', () => {
     expect((await t.call('POST', '/v1/desk/checkin', { night: WED, clubberId: '664', items: {}, historyRow: row('checkin', WED), job: b4 })).status).toBe(200);
     expect(ttCalls(t)).toBe(before);
 
-    // Thursday 2 am: the report, the books, and the late file.
+    // Thursday 2 am: the books and the late file. TwoTimTwo's report is never read (owner 2026-12-12).
     t.clock.t = Date.parse('2026-10-15T06:00:30Z');
     await runAlarms(t, Date.parse('2026-10-15T08:00:00Z'));
     const status = (await t.call('GET', '/v1/batch/status')).body;
     expect(status.runs.map((r) => r.id)).toEqual(expect.arrayContaining([`tue:${TUE}`, `upload:${WED}`, `thu:${THU}`]));
-    expect(t.tt.calls.some((c) => c.path.startsWith(`/clubber/checkin_report?date=${WED}`))).toBe(true);
+    expect(t.tt.calls.some((c) => c.path.startsWith('/clubber/checkin_report'))).toBe(false);
+    expect(t.tt.calls.some((c) => c.path.startsWith('/report/completed_books'))).toBe(true);
     expect(t.tt.calls.filter((c) => c.method === 'POST' && c.path !== '/site/login')).toEqual([]);
     expect(ttCalls(t) - before).toBeLessThanOrEqual(BATCH_REQUESTS_MAX);
     const late = t.mails.at(-1).body.message;
@@ -211,6 +212,59 @@ describe('batch mode: the week', () => {
     expect(ttCalls(t)).toBe(before);
   });
 
+  it('the next Tuesday reads no roster, no page and no households (every other week, monthly); the one after reads the roster', async () => {
+    const t = await batchRig();
+    t.clock.t = Date.parse('2026-10-13T06:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-13T08:00:00Z'));
+    const first = t.tt.calls.map((c) => c.path);
+    expect(first.some((p) => p.startsWith('/clubber/csv'))).toBe(true);
+    expect(first.some((p) => p.startsWith('/report/completed_books'))).toBe(false);   // books are Thursday's
+    const mark = t.tt.calls.length;
+    t.clock.t = Date.parse('2026-10-20T06:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-20T08:00:00Z'));
+    const second = t.tt.calls.slice(mark).map((c) => c.path);
+    expect(second.some((p) => p.startsWith('/clubber/csv'))).toBe(false);
+    expect(second.some((p) => p.startsWith('/household/csv'))).toBe(false);
+    expect(second.some((p) => p.startsWith('/clubber/checkin'))).toBe(false);
+    expect(second.length).toBeLessThan(10);
+    const mark2 = t.tt.calls.length;
+    t.clock.t = Date.parse('2026-10-27T06:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-27T08:00:00Z'));
+    expect(t.tt.calls.slice(mark2).some((c) => c.path.startsWith('/clubber/csv'))).toBe(true);
+  });
+
+  it('never a request on a Wednesday or a Sunday, even from a batch\'s own client', async () => {
+    for (const when of ['2026-10-14T06:00:30Z', '2026-10-18T06:00:30Z']) {
+      const t = await batchRig(Date.parse(when));
+      const run = t.core.batch.newRun(`tue:${TUE}`);
+      const c = t.core.batch.clientFor(run);
+      expect(await c.page('/clubber/csv')).toMatchObject({ ok: false, error: 'batch-only' });
+      expect(ttCalls(t)).toBe(0);
+    }
+  });
+
+  it('a check-in made on TwoTimTwo\'s own page (the extension, through the station) is kept and never put in a file', async () => {
+    const t = await batchRig();
+    t.clock.t = Date.parse('2026-10-13T06:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-13T08:00:00Z'));
+    const before = ttCalls(t);
+    t.clock.t = Date.parse('2026-10-14T22:00:00Z');
+    const st = await t.station();
+    const ENVELOPE = { v: 1, kid: 'abcd1234', iv: 'AAAAAAAAAAAAAAAA', ct: 'Zm9vYmFyYmF6cXV4cXV1eA==' };
+    const r = await st.call('POST', '/v1/publish', { event: 'checkin', payload: ENVELOPE, greet: { clubberId: '663' } });
+    expect(r.status).toBe(200);
+    expect((await t.call('GET', '/v1/desk/roster')).body.kids.find((k) => k.clubberId === '663').checkedIn).toBe(true);
+    // Not a station: nothing is kept.
+    await t.call('POST', '/v1/publish', { event: 'checkin', payload: ENVELOPE, greet: { clubberId: '664' } });
+    expect((await t.call('GET', '/v1/desk/roster')).body.kids.find((k) => k.clubberId === '664').checkedIn).toBe(false);
+    const { bundle } = await sealJob([st], { name: 'sealed' }, { night: WED });
+    expect((await t.call('POST', '/v1/desk/checkin', { night: WED, clubberId: '662', items: {}, historyRow: row('checkin', WED), job: bundle })).status).toBe(200);
+    t.clock.t = Date.parse('2026-10-14T22:15:30Z');
+    await runAlarms(t, Date.parse('2026-10-14T22:30:00Z'));
+    expect(atob(t.mails[0].body.message.attachments[0].contentBytes)).toBe(`${WED},Kit,Tester,Sparks\r\n`);
+    expect(ttCalls(t)).toBe(before);
+  });
+
   it('with no Tuesday batch the desk says so, never reads', async () => {
     const t = await batchRig(Date.parse('2026-10-14T22:00:00Z'));
     const r = await t.call('GET', '/v1/desk/roster');
@@ -222,16 +276,30 @@ describe('batch mode: the week', () => {
 
 describe('batch mode: the pure parts', () => {
   const at = (date, dow, minutes) => ({ date, dow, minutes });
-  it('dueRuns: Tuesday from 2 am, caught up Wednesday until 5 pm; Thursday through Saturday; the file on a club day from 6:15', () => {
+  it('dueRuns: Tuesday from 2 am until 11 pm, never caught up on Wednesday; Thursday through Saturday; the file on a club day from 6:15', () => {
     const none = () => false;
     expect(dueRuns(at(TUE, 2, 119), none, false)).toEqual([]);
     expect(dueRuns(at(TUE, 2, 120), none, false)).toEqual([`tue:${TUE}`]);
-    expect(dueRuns(at(WED, 3, 16 * 60), none, true)).toEqual([`tue:${TUE}`]);
+    expect(dueRuns(at(TUE, 2, 23 * 60 - 1), none, false)).toEqual([`tue:${TUE}`]);
+    expect(dueRuns(at(TUE, 2, 23 * 60), none, false)).toEqual([]);
+    expect(dueRuns(at(WED, 3, 60), none, true)).toEqual([]);
+    expect(dueRuns(at(WED, 3, 16 * 60), none, true)).toEqual([]);
     expect(dueRuns(at(WED, 3, 18 * 60 + 15), none, true)).toEqual([`upload:${WED}`]);
     expect(dueRuns(at(WED, 3, 18 * 60 + 15), none, false)).toEqual([]);
     expect(dueRuns(at(THU, 4, 121), none, false)).toEqual([`thu:${THU}`]);
     expect(dueRuns(at('2026-10-17', 6, 600), none, false)).toEqual([`thu:${THU}`]);
     expect(dueRuns(at(THU, 4, 121), (id) => id === `thu:${THU}`, false)).toEqual([]);
+  });
+
+  it('the roster every other week (sooner before a store night), the page and households monthly', () => {
+    expect(rosterDue(TUE, null, false)).toBe(true);
+    expect(rosterDue('2026-10-20', TUE, false)).toBe(false);
+    expect(rosterDue('2026-10-20', TUE, true)).toBe(true);
+    expect(rosterDue('2026-10-27', TUE, false)).toBe(true);
+    expect(monthlyDue('2026-10-20', null)).toBe(true);
+    expect(monthlyDue('2026-10-20', TUE)).toBe(false);
+    expect(monthlyDue('2026-11-03', '2026-10-27')).toBe(true);   // the first Tuesday of a month
+    expect(monthlyDue('2026-11-24', '2026-10-13')).toBe(true);   // too old
   });
 
   it('msUntilNext finds the next batch moment', () => {
