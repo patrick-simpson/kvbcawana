@@ -1,6 +1,7 @@
 {
-  "comment": "The leaders' Google Drive folder and spreadsheet for the Grand Prix race sheets (owner 2026-12-11; gp-jobs.mjs). Share both with the service account's email as Editor (worker/README.md).",
-  "driveFolderId": "1RY2BmB3XCKIuJc0JmtZX5osFGqVvuSBU",
-  "spreadsheetId": "12AxoXbl1kJxrQ81xIV2jkSnovvq2VBLYGbaFnu4eHmU",
+  "comment": "Where the Grand Prix job keeps its Drive folder and spreadsheet (gp-jobs.mjs, google.mjs ensureHome). The job MAKES both on its first run, as the owner (OAuth, scope drive.file), in parentFolderId (the owner's Awana folder) when it may, else in My Drive; it finds them again by a private app property, so no id is kept here.",
+  "parentFolderId": "0B4BNq5CdkLgGbVc2bWFibFNvbnc",
+  "folderName": "Grand Prix {season} race sheets",
+  "sheetName": "Grand Prix {season} car numbers",
   "tab": "Racers"
 }

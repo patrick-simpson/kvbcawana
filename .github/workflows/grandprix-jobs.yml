@@ -15,7 +15,9 @@ name: Grand Prix race sheets
 #
 # Never retried: a print that failed after Gmail took it would print twice.
 # Secrets: GMAIL_USER, GMAIL_APP_PASSWORD (the print), PRINT_FETCH_TOKEN or HANDBOOK_TOKEN (the
-# Worker), GOOGLE_SERVICE_ACCOUNT_JSON (Drive and the spreadsheet; without it they are skipped).
+# Worker), GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN (Drive and the spreadsheet,
+# as the owner, scope drive.file; made once with scripts/grandprix/google-auth.mjs; without them
+# they are skipped). The job makes its own folder and spreadsheet on its first run of a season.
 
 on:
   workflow_dispatch:
@@ -62,5 +64,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
         run: node gp-jobs.mjs

@@ -12,14 +12,15 @@
 //   cancel  the rows marked "Cancelled", struck through. Never deleted. No print.
 //   leader  a leader's stack: print only.
 // The sheets are drawn with the SAME module and files the browser uses (shared/raceSheet.js,
-// shared/gpStack.js, site/grandprix/sheet/). Without GOOGLE_SERVICE_ACCOUNT_JSON the Drive and
+// shared/gpStack.js, site/grandprix/sheet/). Without the owner's Google secrets (GOOGLE_CLIENT_ID,
+// GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN; google.mjs) the Drive and
 // spreadsheet steps are skipped with one status line; without the Gmail secrets the print is.
 // The outcome goes back to the Worker (`/done`), which deletes the job whatever happened.
 //
 // THE LOG: counts and statuses only, never a name, an email or the key (masked by the workflow).
 //
 // Env: GP_JOB, SITE_ORIGIN, PRINT_FETCH_TOKEN, DRY_RUN ('true': the stack mailed to GMAIL_USER,
-// and no Drive, spreadsheet or family email), GMAIL_USER, GMAIL_APP_PASSWORD, GOOGLE_SERVICE_ACCOUNT_JSON.
+// and no Drive, spreadsheet or family email), GMAIL_USER, GMAIL_APP_PASSWORD, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,7 +29,7 @@ import { fileURLToPath } from 'node:url';
 import { ADDRESS_RE, EPSON_ADDRESS, buildMessage, recipientAllowed, sendMail } from '../handbook/smtp.mjs';
 import { GP_LEADER_PAGES_MAX, GP_STACK_PAGES_MAX, appendPages, leaderSheets } from '../../shared/gpStack.js';
 import { sheetFileName } from '../../shared/raceSheet.js';
-import { googleClient, hideIdColumn, serviceAccount, strikeRequest } from './google.mjs';
+import { ensureHome, googleClient, hideIdColumn, oauthCreds, strikeRequest } from './google.mjs';
 import { HEADERS, planRows } from './rows.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -122,9 +123,12 @@ async function printStack(env, pdf, season, send) {
  * @param {{ racers: any[], emails: string[] }} who @returns {Promise<{ drive: string, sheet: string, files: Map<string, Uint8Array> }>}
  */
 export async function saveToGoogle(google, job, kit, now, who, config = CONFIG) {
-  const { spreadsheetId: sheet, driveFolderId: folder, tab } = config;
+  const { tab } = config;
   const files = new Map();
-  const tabId = await google.tabId(sheet, tab);
+  const home = await ensureHome(google, String(job.season?.season || ''), config);
+  if (home.made.length) log(`Made the ${home.made.join(' and the ')} in Drive (first run of the season).`);
+  const { folder, sheet } = home;
+  const tabId = (await google.tabs(sheet)).find((/** @type {any} */ t) => t.title === tab)?.sheetId ?? null;
   if (tabId === null) throw new Fatal(`The spreadsheet has no "${tab}" tab.`);
   const all = await google.values(sheet, `${tab}!A1:J`);
   const header = all[0] || [];
@@ -147,7 +151,7 @@ export async function saveToGoogle(google, job, kit, now, who, config = CONFIG) 
       } catch (e) {
         drive = 'failed';
         const reason = /** @type {any} */ (e).reason || '';
-        log(`::warning::Drive did not take a sheet (${/** @type {any} */ (e).status || '?'}${reason ? ` ${reason}` : ''}).${reason === 'storageQuotaExceeded' ? ' A service account cannot own files in a personal My Drive folder: use a shared drive (worker/README.md).' : ''}`);
+        log(`::warning::Drive did not take a sheet (${/** @type {any} */ (e).status || '?'}${reason ? ` ${reason}` : ''}).`);
       }
     }
   }
@@ -161,7 +165,7 @@ export async function saveToGoogle(google, job, kit, now, who, config = CONFIG) 
 
 /**
  * The whole job. @param {NodeJS.ProcessEnv} env
- * @param {{ get?: typeof fetch, send?: typeof sendMail, google?: (sa: any) => Promise<any>, now?: () => Date, config?: any }} [deps]
+ * @param {{ get?: typeof fetch, send?: typeof sendMail, google?: (creds: any) => Promise<any>, now?: () => Date, config?: any }} [deps]
  */
 export async function run(env, deps = {}) {
   const get = deps.get || fetch;
@@ -201,21 +205,22 @@ export async function run(env, deps = {}) {
 
     // Drive and the spreadsheet.
     if (job.kind !== 'leader') {
-      const sa = serviceAccount(env.GOOGLE_SERVICE_ACCOUNT_JSON);
-      if (!sa) log('Drive and spreadsheet: skipped (GOOGLE_SERVICE_ACCOUNT_JSON is not set).');
+      const creds = oauthCreds(env);
+      if (!creds) log('Drive and spreadsheet: skipped (the Google secrets are not set).');
       else if (dry) log('Drive and spreadsheet: skipped (dry run).');
       else {
         const racers = racersOf(job, mine, fam);
         const emails = [mine?.email, ...(fam?.emails || [])].filter(Boolean);
         try {
-          const google = await (deps.google || ((s) => googleClient(s, { fetchFn: get })))(sa);
+          const google = await (deps.google || ((c) => googleClient(c, { fetchFn: get })))(creds);
           const r = await saveToGoogle(google, job, kit, now, { racers, emails }, deps.config || CONFIG);
           out.drive = r.drive;
           out.sheet = r.sheet;
         } catch (e) {
           out.sheet = 'failed';
           if (out.drive === 'none') out.drive = 'failed';
-          log(`::warning::Google did not take the rows (${/** @type {any} */ (e).message || e}).`);
+          const why = /** @type {any} */ (e).reason === 'invalid_grant' ? ' The refresh token was refused: run scripts/grandprix/google-auth.mjs again (worker/README.md).' : '';
+          log(`::warning::Google did not take the rows (${/** @type {any} */ (e).message || e}).${why}`);
         }
       }
     }

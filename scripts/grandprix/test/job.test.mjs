@@ -51,7 +51,9 @@ function stand({ job }) {
 function fakeGoogle(rows = [['Car #']]) {
   const g = { saved: [], writes: [], appends: [], batches: [] };
   g.client = {
-    tabId: async () => 0,
+    findMine: async (v) => (v.startsWith('folder') ? 'FOLDER1' : 'SHEET1'),
+    create: async () => { throw new Error('nothing to make'); },
+    tabs: async () => [{ sheetId: 0, title: 'Racers' }],
     values: async () => rows,
     write: async (_s, data) => { g.writes.push(...data); },
     append: async (_s, _r, values) => { g.appends.push(...values); },
@@ -69,7 +71,7 @@ async function quiet(fn) {
   try { return { out: await fn(), lines }; } finally { console.log = was; }
 }
 
-const ENV = { GP_JOB: '', SITE_ORIGIN: 'https://awana.example', PRINT_FETCH_TOKEN: 'machine', GMAIL_USER: 'owner@gmail.com', GMAIL_APP_PASSWORD: 'app pass', GOOGLE_SERVICE_ACCOUNT_JSON: '{"client_email":"sa@x.iam.gserviceaccount.com","private_key":"-----BEGIN PRIVATE KEY-----"}' };
+const ENV = { GP_JOB: '', SITE_ORIGIN: 'https://awana.example', PRINT_FETCH_TOKEN: 'machine', GMAIL_USER: 'owner@gmail.com', GMAIL_APP_PASSWORD: 'app pass', GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'cs', GOOGLE_REFRESH_TOKEN: 'rt' };
 
 test('a new sign-up: one stack printed (cover, the typed racer, the family racer), Drive, rows, the family email through the Worker', async () => {
   const { body, key } = await printJob();
@@ -84,7 +86,7 @@ test('a new sign-up: one stack printed (cover, the typed racer, the family racer
   assert.equal(attached, 'Grand Prix 2027 race sheets.pdf');
   assert.match(lines.join('\n'), /Stack: 3 pages \(the cover and 2 race sheets\)/);
   // Drive: each racer's own sheet, named by car number.
-  assert.deepEqual(google.saved.map((s) => [s.folder, s.name, s.pages]), [['1RY2BmB3XCKIuJc0JmtZX5osFGqVvuSBU', '012 Racewell, Zebulon.pdf', 1], ['1RY2BmB3XCKIuJc0JmtZX5osFGqVvuSBU', '050 Quillfeather, Oliver.pdf', 1]]);
+  assert.deepEqual(google.saved.map((s) => [s.folder, s.name, s.pages]), [['FOLDER1', '012 Racewell, Zebulon.pdf', 1], ['FOLDER1', '050 Quillfeather, Oliver.pdf', 1]]);
   // The headers were written (the tab was empty), the id column hidden, two rows added with both emails.
   assert.equal(google.writes[0].range, 'Racers!A1:J1');
   assert.ok(google.batches.some((r) => r.updateDimensionProperties));
@@ -107,7 +109,7 @@ test('no secrets: the print skipped without Gmail, Drive and the sheet skipped w
   const w = stand({ job: body });
   const { out, lines } = await quiet(() => run({ GP_JOB: `${JOB}.${key}`, SITE_ORIGIN: 'https://awana.example', PRINT_FETCH_TOKEN: 'machine' }, { get: w.get, now: () => NOW }));
   assert.deepEqual(out, { print: 'skipped', drive: 'none', sheet: 'none', mail: 'none' });
-  assert.match(lines.join('\n'), /Drive and spreadsheet: skipped \(GOOGLE_SERVICE_ACCOUNT_JSON is not set\)/);
+  assert.match(lines.join('\n'), /Drive and spreadsheet: skipped \(the Google secrets are not set\)/);
   assert.ok(w.calls.some((c) => c.url.endsWith('/done')));
 });
 
@@ -129,7 +131,7 @@ test('a stack over 8 pages is never printed, and the failure is reported', async
   const { wire, key } = await sealJob({ v: 1, kind: 'print', racers: [], email: '', pdf: Buffer.from(pdf).toString('base64') });
   const w = stand({ job: { kind: 'print', signup: ID, pages: 9, season, entry: { at: NOW.toISOString(), build: false, cars: [] }, ct: wire, extra: null } });
   const mails = [];
-  await assert.rejects(quiet(() => run({ ...ENV, GOOGLE_SERVICE_ACCOUNT_JSON: '', GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async (m) => { mails.push(m); }, now: () => NOW })), /at most 8/);
+  await assert.rejects(quiet(() => run({ ...ENV, GOOGLE_REFRESH_TOKEN: '', GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async (m) => { mails.push(m); }, now: () => NOW })), /at most 8/);
   assert.equal(mails.length, 0);
   assert.equal(w.calls.find((c) => c.url.endsWith('/done')).body.print, 'failed');
 });

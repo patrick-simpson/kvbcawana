@@ -368,7 +368,7 @@ jobs:
 
   grandprix-jobs:
     # The Grand Prix print and sheet job's script (scripts/grandprix/, run by
-    # grandprix-jobs.yml): the stack, the rows, the hand-rolled Google JWT, a stand-in
+    # grandprix-jobs.yml): the stack, the rows, Google as the owner and the token helper, a stand-in
     # Worker, Gmail and Google; and the browser's and Node's sheets byte for byte. No package.
     name: Grand Prix jobs script
     runs-on: ubuntu-24.04
@@ -381,7 +381,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check gp-jobs.mjs && node --check google.mjs && node --check rows.mjs
+      - run: node --check gp-jobs.mjs && node --check google.mjs && node --check google-auth.mjs && node --check rows.mjs
       - run: node --test test/*.test.mjs
 
   printer:
