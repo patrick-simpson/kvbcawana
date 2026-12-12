@@ -623,15 +623,15 @@ def ribbed_alu(name):
     tc = N.new("ShaderNodeTexCoord")
     sep = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Object"], sep.inputs[0])
     w = math_node(nt, "SINE", math_node(nt, "MULTIPLY", sep.outputs["Y"], 2 * math.pi / 0.016))
-    bump = N.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = float(arg("--tb", 0.5))
+    bump = N.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = float(arg("--tb", 0.05))
     bump.inputs["Distance"].default_value = 0.0008
-    L.new(w, bump.inputs["Height"])
     L.new(bump.outputs["Normal"], b.inputs["Normal"])
     # faint brushed streaks so it is not a perfect mirror
     nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 3.0
-    mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (0.3, 60.0, 60.0)
+    mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (0.02, 260.0, 260.0)
     L.new(tc.outputs["Object"], mp.inputs["Vector"]); L.new(mp.outputs["Vector"], nz.inputs["Vector"])
-    L.new(math_node(nt, "MULTIPLY_ADD", nz.outputs["Fac"], 0.02, float(arg("--tr", 0.09))), b.inputs["Roughness"])
+    L.new(math_node(nt, "MULTIPLY_ADD", nz.outputs["Fac"], 0.10, float(arg("--tr", 0.07))), b.inputs["Roughness"])
+    L.new(w, bump.inputs["Height"])
     m.diffuse_color = lin("#D4D8DC")
     return m
 
