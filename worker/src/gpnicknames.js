@@ -8,8 +8,8 @@
 // Each child is named only by its PICK, the HMAC of the season and clubber id the index already
 // uses (gplookup.js pickOf): never a name. The whole store is ONE value sealed under a key
 // derived from the lookup's own secret (AES-256-GCM), so nothing is plain at rest:
-//   gplookup:nicknames    {v, box}  box = AES-GCM of {season, custom: {pick: [nickname]}}
-//   gplookup:nickkids     {season, picks}  the children of the last index build (opaque picks),
+//   gpnick:custom         {v, box}  box = AES-GCM of {season, custom: {pick: [nickname]}}
+//   gpnick:kids           {season, picks}  the children of the last index build (opaque picks),
 //                         so a leader can only name a child who is on the roster
 // The index applies the nicknames at its next build (gplookup.js takeRoster, rosterFirstForms);
 // a save asks the stations' feed for a roster read so that comes soon. Another season's store
@@ -20,8 +20,8 @@ import { hmac, randomBytes } from './crypto.js';
 import { base64ToBytes, bytesToBase64 } from '../../shared/cloud-crypto.js';
 import { CUSTOM_NICKNAMES_MAX, NICKNAME_MAX, cleanNicknames } from '../../shared/nicknames.js';
 
-export const GP_NICKNAMES_KEY = 'gplookup:nicknames';
-export const GP_NICKKIDS_KEY = 'gplookup:nickkids';
+export const GP_NICKNAMES_KEY = 'gpnick:custom';
+export const GP_NICKKIDS_KEY = 'gpnick:kids';
 /** The body a save takes. */
 export const GP_NICKNAMES_BODY_MAX = 2 * 1024;
 const AAD = new TextEncoder().encode('gpnick1');

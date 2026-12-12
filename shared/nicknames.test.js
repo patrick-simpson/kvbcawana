@@ -50,6 +50,7 @@ describe('the diminutive rules', () => {
     expect(diminutives('Kaitlyn')).toContain('katie');
     expect(diminutives('Abigail')).toContain('abby');
     expect(diminutives('Thomas')).toEqual(expect.arrayContaining(['tom', 'tommy']));
+    expect(diminutives('Kendrick')).toContain('ken');
     expect(diminutives('Daniel')).toContain('danny');
   });
 
@@ -67,6 +68,8 @@ describe('the diminutive rules', () => {
     expect(diminutives('Grace')).toEqual([]);
     expect(diminutives('Abigail')).not.toContain('big');
     expect(diminutives('Isabella')).not.toContain('sab');
+    expect(diminutives('Madison')).not.toContain('mad');   // a bare part of the name the dataset does not know
+    expect(diminutives('Madison')).not.toContain('madiso');
   });
 });
 

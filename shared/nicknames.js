@@ -1366,10 +1366,12 @@ const STEM_ENDS = ['d', 'k', 'l', 'm', 'n', 'r', 's', 't', 'v', 'x', 'ch', 'ck',
  * itself, and never another given name of the dataset that is not already one of this name's
  * own nicknames there (Harper is not Harry). Pure.
  *   -ia/-ya -> -ie:         Sophia -> Sophie, Julia -> Julie (one syllable before the -ia)
- *   first syllable (5+):    Benjamin -> Ben, Madison -> Mad, Sophia -> Soph, Thomas -> Thom/Tom;
+ *   first syllable (5+):    Benjamin -> Ben, Sophia -> Soph, Thomas -> Tom, Kendrick -> Ken;
  *                           a name starting with one vowel also the syllable after it when that
  *                           starts with l, m, n or r (Olivia -> Liv, Alexander -> Lex), and its
- *                           first two syllables when they close on x (Alexander -> Alex)
+ *                           first two syllables when they close on x (Alexander -> Alex). A bare
+ *                           shortened syllable counts only when the dataset knows it as a name
+ *                           or nickname (never "Mad" for Madison: a part of a name finds nobody)
  *   -y / -ie on those:      Maddie, Maddy, Benny, Tommy, Danny, Abby, Izzy, Livvy, Ollie, Katie,
  *                           Millie; on a three-letter name itself too (Kim -> Kimmy)
  *   the last two syllables: Isabella -> Bella, Victoria -> Toria (6+ letters ending in a vowel)
@@ -1393,11 +1395,11 @@ export function diminutives(name) {
     if (stem1.startsWith('th')) stems.push({ s: `t${stem1.slice(2)}`, y: true });
     if (v0 === 0 && u[0].s.length === 1 && u[2]?.v && u[3] && !u[3].v) {
       if ('lmnr'.includes(u[1].s)) stems.push({ s: join(u, 1, 4), y: true });   // olivia -> liv
-      if (u[3].s === 'x') out.add(join(u, 0, 4));                                 // alexander -> alex
+      if (u[3].s === 'x' && INDEX.has(join(u, 0, 4))) out.add(join(u, 0, 4));     // alexander -> alex
     }
   }
   for (const { s, y } of stems) {
-    if (n.length >= 5 && s.length <= n.length - 2 && STEM_ENDS.some((e) => s.endsWith(e))) out.add(s);
+    if (n.length >= 5 && s.length <= n.length - 2 && STEM_ENDS.some((e) => s.endsWith(e)) && INDEX.has(s)) out.add(s);
     if (y && (s.length < n.length || (n.length === 3 && vi.length === 1 && u[v0].s.length === 1))) for (const f of yForms(s)) out.add(f);
   }
   if (n.length >= 6 && vi.length >= 3 && u[u.length - 1].v) {

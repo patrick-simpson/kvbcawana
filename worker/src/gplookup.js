@@ -547,6 +547,8 @@ export class GpLookup {
     }
     await this.grandPrix().reminders?.onFile(r.entry, hh, picks);   // build day: the on-file addresses kept sealed for the reminder (gpreminder.js)
     // A typed email not on the family's record waits for a leader (gpemails.js, routes.md 10.33).
+    // A typed email not on the family's record waits for a leader (gpemails.js, routes.md 10.34).
+    await /** @type {any} */ (this).onSignup?.({ signup: r.entry.id, typed: b.skip, onFile: hh.e, child: String(hh.k[0]?.n || '') });
     const skip = normalizeEmail(b.skip);
     const to = hh.e.filter((/** @type {string} */ e) => e !== skip);
     if (!to.length) return json({ mailed: 'none', to: [] });

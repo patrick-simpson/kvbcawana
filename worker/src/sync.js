@@ -101,6 +101,7 @@ import { mountHandbook } from './handbook.js';
 import { TvPairing, mountTv } from './tv.js';
 import { GrandPrix, mountGrandPrix } from './grandprix.js';
 import { GpLookup, mountGpLookup } from './gplookup.js';
+import { GpEmails, mountGpEmails } from './gpemails.js';
 import { GpReminder, mountGpReminder } from './gpreminder.js';
 import { mountPeek } from './peek.js';
 import { netOf } from './netof.js';
@@ -470,6 +471,12 @@ export class SyncCore {
       wantRoster: () => this.feeds.want('roster') });
     this.feeds.gpLookup = this.gpLookup;
     mountGpLookup(this.registry, this);   // POST /v1/grandprix/lookup, /lookup/confirm, GET /lookup/status
+    // New family emails (gpemails.js, routes.md 10.34): a typed email not on the matched family's
+    // record waits for a leader's OK; only then (TWOTIMTWO_WRITES) is it added in TwoTimTwo.
+    this.gpEmails = new GpEmails({ storage: this.storage, now: this.now, env: () => this.rawEnv || {}, grandPrix: () => this.grandPrix,
+      client: () => this.watcher.clientFor(), logChange: (fields, request) => this.logChange(request, {}, fields), log: (line) => console.warn(line) });
+    this.gpLookup.onSignup = (s) => this.gpEmails.note(s);
+    mountGpEmails(this.registry, this);   // /v1/grandprix/new-emails, /new-emails/:id/add|done|dismiss
     // The build-day reminder (gpreminder.js, routes.md 10.32): addresses sealed until it goes, from the alarm.
     this.gpReminder = new GpReminder({ storage: this.storage, now: this.now, mail: () => this.clubMail, grandPrix: () => this.grandPrix, alarms: () => this.watcher.alarms, log: (line) => console.warn(line) });
     this.grandPrix.reminders = this.gpReminder;
@@ -1426,6 +1433,8 @@ export class SyncCore {
     await this.grandPrix.purge().catch((err) => console.error('[grandprix] purge failed', err));
     // The sibling index: deleted once sign-ups close or it goes stale (gplookup.js).
     await this.gpLookup.purge().catch((err) => console.error('[gplookup] purge failed', err));
+    // New family emails waiting for a leader: deleted after 60 days (gpemails.js).
+    await this.gpEmails.purge().catch((err) => console.error('[gpemails] purge failed', err));
     // The build-day reminders' sealed addresses: gone at build day's start; the alarm armed (gpreminder.js).
     await this.gpReminder.purge().catch((err) => console.error('[gpreminder] purge failed', err));
     // Test days (desk.js): the check-ins made on a day with no club are undone overnight.

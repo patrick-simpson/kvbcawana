@@ -48,6 +48,12 @@ YM_CHECKOUT = "on"
 # value here. SWITCHES_STORED = "off" is the deploy kill: stored values are ignored
 # (these defaults only) and the settings page cannot flip anything.
 SWITCHES_STORED = "on"
+# New family emails from the Grand Prix sign-up (src/gpemails.js, routes.md 10.34): a leader's
+# "Add to TwoTimTwo" is "off" = the leader adds it on TwoTimTwo by hand (a link to the family);
+# "look" = the Worker reads the family's edit form and answers its shape only, posting nothing;
+# "on" = the Worker adds it itself, confirmed by a read-back. Only a deploy changes this (never
+# the settings page). The owner turns it on after ONE supervised live test (routes.md 10.34).
+TWOTIMTWO_WRITES = "off"
 # Club email (src/clubmail.js): a club with a mailbox of its own sends from it
 # instead of awana@ ("club=address, club=address"). The Microsoft app must be
 # allowed each one: the mailbox is a member of the AwanaMailApp group (README).
