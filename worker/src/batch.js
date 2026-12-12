@@ -27,7 +27,7 @@
 //     check-in import format (Meeting Date, First Name, Last Name, Club Name;
 //     no header; /clubber/checkin_csv), MAILED to the owner, who uploads it by
 //     hand (owner 2026-12-12: "Manual for a while"). No request.
-//   THURSDAY 2 AM (catch-up until Saturday): Wednesday's attendance into "not
+//   THURSDAY 2 AM (catch-up that Thursday only): Wednesday's attendance into "not
 //     here lately" (no request), the completed books (5 clubs), and on a store
 //     night with spending the roster once more (the balances after the
 //     import). Then the late file and the store's share changes are mailed to
@@ -155,7 +155,7 @@ export function monthlyDue(tuesday, lastDate) {
  * The batch runs due now, oldest first, given what has run (`done` holds run
  * ids). Pure: the caller hands it the local time.
  * Tuesday's: Tuesday from 2:00 AM until 11 PM (never Wednesday: missed is missed).
- * Thursday's: Thursday from 2:00 AM through Saturday. The 6:15 file: a club
+ * Thursday's: Thursday from 2:00 AM until 11 PM (missed is missed, as Tuesday's). The 6:15 file: a club
  * day from 6:15 PM to midnight (`clubToday`).
  * @param {{ date: string, dow: number, minutes: number }} t
  * @param {(id: string) => boolean} done @param {boolean} clubToday
@@ -168,8 +168,7 @@ export function dueRuns(t, done, clubToday) {
   if (t.dow === 2 && t.minutes >= BATCH_MINUTE && t.minutes < TUE_CATCHUP_UNTIL) out.push(`tue:${t.date}`);
   if (clubToday && t.minutes >= UPLOAD_MINUTE) out.push(`upload:${t.date}`);
   // Thursday's is named by its Thursday.
-  if (t.dow === 4 && t.minutes >= BATCH_MINUTE) out.push(`thu:${t.date}`);
-  if (t.dow === 5 || t.dow === 6) out.push(`thu:${addDays(t.date, -(t.dow - 4))}`);
+  if (t.dow === 4 && t.minutes >= BATCH_MINUTE && t.minutes < TUE_CATCHUP_UNTIL) out.push(`thu:${t.date}`);
   return out.filter((id) => !done(id));
 }
 

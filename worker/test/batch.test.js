@@ -281,7 +281,7 @@ describe('batch mode: the week', () => {
 
 describe('batch mode: the pure parts', () => {
   const at = (date, dow, minutes) => ({ date, dow, minutes });
-  it('dueRuns: Tuesday from 2 am until 11 pm, never caught up on Wednesday; Thursday through Saturday; the file on a club day from 6:15', () => {
+  it('dueRuns: Tuesday from 2 am until 11 pm, never caught up on Wednesday; Thursday the same day only; the file on a club day from 6:15', () => {
     const none = () => false;
     expect(dueRuns(at(TUE, 2, 119), none, false)).toEqual([]);
     expect(dueRuns(at(TUE, 2, 120), none, false)).toEqual([`tue:${TUE}`]);
@@ -292,7 +292,9 @@ describe('batch mode: the pure parts', () => {
     expect(dueRuns(at(WED, 3, 18 * 60 + 15), none, true)).toEqual([`upload:${WED}`]);
     expect(dueRuns(at(WED, 3, 18 * 60 + 15), none, false)).toEqual([]);
     expect(dueRuns(at(THU, 4, 121), none, false)).toEqual([`thu:${THU}`]);
-    expect(dueRuns(at('2026-10-17', 6, 600), none, false)).toEqual([`thu:${THU}`]);
+    expect(dueRuns(at(THU, 4, 23 * 60), none, false)).toEqual([]);
+    expect(dueRuns(at('2026-10-16', 5, 600), none, false)).toEqual([]);
+    expect(dueRuns(at('2026-10-17', 6, 600), none, false)).toEqual([]);
     expect(dueRuns(at(THU, 4, 121), (id) => id === `thu:${THU}`, false)).toEqual([]);
   });
 

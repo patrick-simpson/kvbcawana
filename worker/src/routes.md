@@ -2713,23 +2713,34 @@ Owner 2026-12-12: "In the confirmation email that parents get, there should be a
 `src/batch.js` holds the whole plan; every other TwoTimTwo client refuses every request before it is
 made (`twotimtwo.js` client `gate`, error `batch-only`), and the watcher's mode reads `off`.
 
-- **Tuesday 2:00 AM Eastern** (caught up until Wednesday 5 PM): one sign-in, the roster export, the
-  check-in page, the household export, the completed books (5 clubs), the handbook form and the three
-  clubs' sheets (only when the coming Wednesday is a club night), the church calendar. About 15
-  requests; at most `BATCH_REQUESTS_MAX` 40 a batch. One step per alarm turn, `STEP_GAP_MS` apart; a
-  failed step is tried once more after `RETRY_GAP_MS`, then skipped and named in the status.
+Trimmed the same day (owner 2026-12-12, after the TwoTimTwo developer's emails: "only sniff what
+you need"). NO request on a Wednesday or a Sunday, ever (`NO_REQUEST_DAYS`, the batch client's own
+gate), and a missed batch is caught up the same day only.
+
+- **Tuesday 2:00 AM Eastern** (until 11 PM): one sign-in, the church calendar, the roster export
+  every other week (`rosterDue`, `ROSTER_EVERY_DAYS` 14; sooner when the calendar names a store night
+  that Wednesday, or with none kept), the check-in page and the household export monthly
+  (`monthlyDue`: the first Tuesday of a month, none kept, or 35 days old), the handbook form and the
+  three clubs' sheets (only when the coming Wednesday is a club night). About 5 to 15 requests; at most
+  `BATCH_REQUESTS_MAX` 25 a batch. One step per alarm turn, `STEP_GAP_MS` apart; a failed step is
+  tried once more after `RETRY_GAP_MS`, then skipped and named in the status. A step that is not due
+  makes no request (and never signs in).
 - **Wednesday**: no request. `/v1/desk/roster`, `/checkin`, `/undo`, `/checkout`, `/families` answer
-  from Tuesday's copy (`batch.deskPage`); a check-in is kept (`batch:night:<date>`, sealed), labels
-  print as ever. No copy yet: 503 `no-batch`. Bible and Brought a friend stay on our side.
-- **Wednesday 6:15 PM** (a club day): the check-ins so far, as TwoTimTwo's check-in import file
-  (Meeting Date, First Name, Last Name, Club Name; no header; `IMPORT_DATE_FORMAT` ymd|mdy), mailed
-  to `IMPORT_MAIL_TO`, else `GP_ALERT_TO`, else the Awana mailbox (Graph, `saveToSentItems: false`).
-  No request. The owner uploads it by hand.
-- **Thursday 2:00 AM** (caught up through Saturday): Wednesday's check-in report (attendance into
-  `recent.js`, counts in the status), the books, and on a store night with spending the roster once
-  more (balances after the import). Then the late file (everyone after the 6:15 file, plus anyone
+  from the kept copy (`batch.deskPage`); a check-in is kept (`batch:night:<date>`, sealed), labels
+  print as ever. No copy yet: 503 `no-batch`. Bible and Brought a friend stay on our side. A check-in
+  made on TwoTimTwo's own page reaches us through the Chrome extension: the station's job-less
+  greeting (`POST /v1/publish` with `X-Station`, no `X-Job`, `greet {clubberId}`) is kept for the
+  night marked `ttt` (`SyncCore.livePublish`), never in a file.
+- **Wednesday 6:15 PM** (a club day): the check-ins so far (not `ttt`), as TwoTimTwo's check-in
+  import file (Meeting Date, First Name, Last Name, Club Name; no header; `IMPORT_DATE_FORMAT`
+  ymd|mdy), mailed to `IMPORT_MAIL_TO`, else `GP_ALERT_TO`, else the Awana mailbox (Graph,
+  `saveToSentItems: false`). No request. The owner uploads it by hand.
+- **Thursday 2:00 AM** (until 11 PM): Wednesday's attendance into `recent.js` (no request: TwoTimTwo's
+  check-in report is never read), the books (5 clubs), and on a store night with spending the roster
+  once more (balances after the import). Then the late file (everyone after the 6:15 file, plus anyone
   undone after it) and the store's changes are mailed. `STORE_WRITES = "on"` (off): each change is
   posted to Special Share Awards (`-min(spent, balance)`, marked before the post, at most 15).
+- No Wednesday health check job is started in batch mode (`HealthCall configured`).
 - The stations are told `SINGLE_PUBLISHER` is `off` (`SyncCore.stationSwitches`, rev + 1000000):
   the Worker publishes no tally in batch mode, each station counts from its own history.
 
