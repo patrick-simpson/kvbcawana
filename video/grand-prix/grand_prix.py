@@ -1060,12 +1060,15 @@ def build_props(coll):
                 u, v = i / nu, j / nv
                 # hanging limp: the hoist along the pole, the rest gathered
                 # into deep vertical folds a hand's width or two to its side
-                width = 0.26 + 0.08 * v
-                fold = ((0.04 + 0.03 * v) * math.sin(u * 2 * math.pi * 2.2 + 0.9 * v)
-                        + 0.018 * math.sin(u * 2 * math.pi * 4.7 + 2.6 * v + 1.0)) * min(1.0, u * 5)
-                verts.append((x + 0.012 + fold + 0.05 * v * u,
+                # soft, rounded folds that open toward the fly and the foot,
+                # the fly corner sagging: the canton stays in view at the top
+                width = 0.46 + 0.10 * v
+                amp = (0.018 + 0.05 * v) * smooth(min(1.0, u * 3.0))
+                fold = (amp * math.sin(u * 2 * math.pi * 1.55 + 1.1 * v + 0.4)
+                        + 0.35 * amp * math.sin(u * 2 * math.pi * 3.1 + 2.2 * v + 1.3))
+                verts.append((x + 0.012 + fold + 0.06 * v * u,
                               y - 0.018 - u * width,
-                              top - v * Hh - 0.12 * u * v))
+                              top - v * Hh - 0.22 * u * u * (1 - 0.5 * v)))
         for j in range(nv):
             for i in range(nu):
                 a = j * (nu + 1) + i
@@ -1077,20 +1080,42 @@ def build_props(coll):
             for li in poly.loop_indices:
                 vi = me.loops[li].vertex_index
                 uv.data[li].uv = ((vi % (nu + 1)) / nu, 1 - (vi // (nu + 1)) / nv)
-        o.modifiers.new("Smooth", "SUBSURF").levels = 1
+        sub = o.modifiers.new("Smooth", "SUBSURF"); sub.levels = 2; sub.render_levels = 2
+        o.data.shade_smooth()
         sol = o.modifiers.new("Thick", "SOLIDIFY"); sol.thickness = 0.003
 
     def us_flag():
+        """The US flag in its true proportions: 13 stripes (red at top and
+        bottom), the blue canton over the top seven at the hoist (0.76 of
+        the hoist's 1.9 along the fly), its 50 white stars in nine rows."""
         m, nt, b = _bsdf_mat("US flag")
         N, L = nt.nodes, nt.links
         tc = N.new("ShaderNodeTexCoord")
         sep = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["UV"], sep.inputs[0])
-        stripes = math_node(nt, "LESS_THAN", math_node(nt, "FRACT", math_node(nt, "MULTIPLY", math_node(
-            nt, "ADD", sep.outputs["Y"], math_node(nt, "MULTIPLY", sep.outputs["X"], 0.25)), 6.5)), 0.5)
-        col = mixc(nt, stripes, lin("#F4F2EE"), lin("#B22234"))
-        canton = math_node(nt, "MULTIPLY", math_node(nt, "LESS_THAN", sep.outputs["X"], 0.4),
-                           math_node(nt, "GREATER_THAN", sep.outputs["Y"], 0.46))
-        L.new(mixc(nt, canton, col, lin("#3C3B6E")), b.inputs["Base Color"])
+        fx = sep.outputs["X"]                                # 0 at the hoist
+        fy = math_node(nt, "SUBTRACT", 1.0, sep.outputs["Y"])  # 0 at the top
+        k = math_node(nt, "FLOOR", math_node(nt, "MULTIPLY", fy, 13.0))
+        red = math_node(nt, "LESS_THAN", math_node(nt, "FRACT", math_node(nt, "MULTIPLY", k, 0.5)), 0.25)
+        col = mixc(nt, red, lin("#F4F2EE"), lin("#B22234"))
+        canton = math_node(nt, "MULTIPLY", math_node(nt, "LESS_THAN", fx, 0.40),
+                           math_node(nt, "LESS_THAN", fy, 7 / 13))
+        col = mixc(nt, canton, col, lin("#3C3B6E"))
+        gx = math_node(nt, "MULTIPLY", fx, 12 / 0.40)
+        gy = math_node(nt, "MULTIPLY", fy, 10 / (7 / 13))
+        rx, ry = math_node(nt, "ROUND", gx), math_node(nt, "ROUND", gy)
+        even = math_node(nt, "LESS_THAN", math_node(nt, "FRACT", math_node(nt, "MULTIPLY",
+                         math_node(nt, "ADD", rx, ry), 0.5)), 0.25)
+        inb = math_node(nt, "MULTIPLY", math_node(nt, "MULTIPLY", math_node(nt, "GREATER_THAN", rx, 0.5),
+                                                  math_node(nt, "LESS_THAN", rx, 11.5)),
+                        math_node(nt, "MULTIPLY", math_node(nt, "GREATER_THAN", ry, 0.5),
+                                  math_node(nt, "LESS_THAN", ry, 9.5)))
+        dx = math_node(nt, "SUBTRACT", gx, rx)
+        dy = math_node(nt, "MULTIPLY", math_node(nt, "SUBTRACT", gy, ry), 0.75)
+        dot = math_node(nt, "LESS_THAN", math_node(nt, "ADD", math_node(nt, "MULTIPLY", dx, dx),
+                                                   math_node(nt, "MULTIPLY", dy, dy)), 0.11)
+        star = math_node(nt, "MULTIPLY", math_node(nt, "MULTIPLY", dot, even), math_node(nt, "MULTIPLY", inb, canton))
+        col = mixc(nt, star, col, lin("#F4F2EE"))
+        L.new(col, b.inputs["Base Color"])
         b.inputs["Roughness"].default_value = 0.75
         b.inputs["Sheen Weight"].default_value = 0.4
         return m
