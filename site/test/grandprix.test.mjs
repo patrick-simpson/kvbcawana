@@ -107,10 +107,17 @@ test('the FAQ: one data file, the owner’s cost answer, facts only, drafts neve
     assert.equal(page.split(`>${wordsHtml(f.q, T)}<`).length - 1, 1, `${f.id} is listed once`);
   }
   assert.ok(!/TO FILL|TODO|placeholder/i.test(page));
-  // Plain words: no slogans, at most no exclamation marks on the FAQ.
+  // Plain words: no slogans, one exclamation mark at most on the FAQ (the help answer's thank-you).
   assert.ok(!/seamless|effortless|dive in|thrilled|exciting journey|Don’t worry/i.test(page));
-  assert.equal((page.replace(/<[^>]+>/g, '').match(/!/g) || []).length, 0);
+  assert.ok((page.replace(/<[^>]+>/g, '').match(/!/g) || []).length <= 1, 'one exclamation mark at most');
   assert.throws(() => wordsHtml('{nope}', T), /unknown token/);
+  // The one place with the car-weights link (owner 2026-12-11): the FAQ's "How can I help?".
+  const help = FAQ.find((f) => f.id === 'help');
+  assert.ok(help && !help.draft);
+  assert.ok(page.includes('<a href="https://www.amazon.com/dp/B0CB2YD5Y1" target="_blank" rel="noopener noreferrer">Car weights on Amazon</a>'));
+  assert.equal(FAQ.filter((f) => JSON.stringify(f).includes('amazon.com')).length, 1);
+  for (const f of ['grandprix/index.html', 'grandprix/app.js', 'grandprix/logic.js']) assert.ok(!read(f).includes('amazon'), `${f} has no Amazon link`);
+  assert.ok(read('grandprix/index.html').includes('<a href="faq/#help">Want to help? You can donate car weights for build day.</a>'));
   // Owner 2026-12-11: no privacy question (the sealing and the purge stay as built), no jump list.
   assert.ok(!FAQ.some((f) => f.id === 'privacy'));
   assert.ok(!/class="jump"/.test(page));
@@ -124,7 +131,8 @@ test('the built pages: no inline script, no outside file, the drawings put in', 
     assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(page), 'no inline script');
     assert.ok(!/\bon[a-z]+=/i.test(page), 'no inline handler');
     assert.ok(!/\bstyle=/i.test(page), 'no style attribute (style-src self)');
-    assert.ok(!/https?:\/\/(?!www\.w3\.org)/.test(page.replace(/content="[^"]*"/g, '')), 'no outside URL');
+    // The one outside link: the FAQ's car weights (a link, never a file the page loads).
+    assert.ok(!/https?:\/\/(?!www\.w3\.org)/.test(page.replace(/content="[^"]*"/g, '').replace('href="https://www.amazon.com/dp/B0CB2YD5Y1"', '')), 'no outside URL');
   }
   assert.ok(!html.includes('<!--GP:'), 'every placeholder filled');
   assert.ok(html.includes(`<span data-gp="raceDayShort">Sat, Mar 20</span>`));

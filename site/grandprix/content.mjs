@@ -7,6 +7,7 @@
 // `draft: true` with `todo` saying what the owner must fill in: drafts are NEVER published (the
 // build leaves them out; site/test/grandprix.test.mjs pins it). Fill the answer, drop `draft`.
 //
+// `[words](https://...)` = a link (https only), opened in a new tab.
 // `{token}` = a live season value (site/grandprix/logic.js seasonTokens): rendered as
 // <span data-gp="token">, which the page fills again from the Worker's season, so a date a
 // leader changes in /settings is right on the page without a rebuild. `*words*` = bold.
@@ -108,6 +109,10 @@ export const FAQ = [
     ],
   },
   {
+    id: 'help', q: 'How can I help?',
+    a: ['We use car weights at build day so every racer can reach the 5-ounce limit. If you’d like to donate a pack, this is the one we use: [Car weights on Amazon](https://www.amazon.com/dp/B0CB2YD5Y1). Drop them off at the check-in desk on a Wednesday night. It’s completely optional. Thank you!'],
+  },
+  {
     id: 'contact', q: 'Who do I ask if I have a question?',
     a: ['Ask Brian Smith or Patrick Simpson, or reply to your confirmation email.'],
   },
@@ -133,6 +138,7 @@ const esc = (/** @type {string} */ s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&
 export function wordsHtml(text, tokens) {
   return esc(text)
     .replace(/\*([^*]+)\*/g, '<strong>$1</strong>')
+    .replace(/\[([^\]]+)\]\((https:\/\/[^)\s"<>]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
     .replace(/\{(\w+)\}/g, (m, k) => {
       if (!(k in tokens)) throw new Error(`grandprix content: unknown token {${k}}`);
       return `<span data-gp="${k}">${esc(tokens[k])}</span>`;

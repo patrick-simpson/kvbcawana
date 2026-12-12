@@ -327,6 +327,13 @@ test.describe('Grand Prix FAQs', () => {
     await page.goto(`${ORIGIN}/grandprix/faq/#kit`);
     await expect(page.locator('#kit')).toHaveAttribute('open', '');
     await expect(page.locator('#kit')).toContainText('Kids’ car kits are free.');
+    await page.goto('about:blank');
+    await page.goto(`${ORIGIN}/grandprix/faq/#help`);
+    await expect(page.locator('#help')).toHaveAttribute('open', '');
+    const weights = page.locator('#help a', { hasText: 'Car weights on Amazon' });
+    await expect(weights).toHaveAttribute('href', 'https://www.amazon.com/dp/B0CB2YD5Y1');
+    await expect(weights).toHaveAttribute('target', '_blank');
+    await expect(weights).toHaveAttribute('rel', 'noopener noreferrer');
     await expect(page.locator('#deadline [data-gp="closes"]')).toHaveText('Sat, Mar 6 at 4 PM');
     expect(await page.evaluate(() => window.__csp)).toEqual([]);
   });
