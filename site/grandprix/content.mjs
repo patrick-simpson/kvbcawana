@@ -51,7 +51,7 @@ export const FAQ = [
   },
   {
     id: 'build-day', q: 'When and where is build day?',
-    a: ['{buildDay}, {buildFrom} to {buildTo}, in the {buildWhere}. Tick “We’re coming to build day” when you sign up so we know how many to expect.'],
+    a: ['{buildDay}, {buildFrom} to {buildTo}, in the {buildWhere}. Tick “We’re coming to build day” when you sign up so we know how many to expect.', '{buildSafety}'],
   },
   {
     id: 'no-build-day', q: 'What if we can’t come to build day?',

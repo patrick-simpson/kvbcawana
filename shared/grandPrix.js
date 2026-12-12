@@ -31,6 +31,8 @@ export const GP_PAGE = 'https://awana.kvbchurch.org/grandprix/';
 export const GP_PURGE_DAYS = 60;
 /** The fee for an adult racer (owner 2026-12-11), and when it is paid (no payments on race day). */
 export const GP_ADULT_FEE = '$5';
+/** The build-day safety note (owner 2026-12-11: build day is parent-led). */
+export const GP_BUILD_SAFETY = 'Build day is led by parents. For everyone’s safety, please stay with your children the whole time, keep them from running, and watch them closely around the tools.';
 export const GP_FEE_WORDS = '$5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on race day.';
 
 /**
@@ -425,7 +427,7 @@ export function gpMail({ season, cars, build, link, changed = false }) {
   const fees = cars.filter((c) => c.fee).length;
   const checkInBy = timeWords(minutesBefore(season.race.at, season.race.checkInMinutes));
   const dates = [
-    ...(build ? [`Build day: ${dayWords(season.build.date)}, ${timeWords(season.build.from)} to ${timeWords(season.build.to)}, ${season.build.where}.`] : []),
+    ...(build ? [`Build day: ${dayWords(season.build.date)}, ${timeWords(season.build.from)} to ${timeWords(season.build.to)}, ${season.build.where}. ${GP_BUILD_SAFETY}`] : []),
     `Car check-in: ${dayWords(season.checkin.date)} during club (leave your car to pre-qualify), or race day by ${timeWords(season.checkin.raceDayBy)}.`,
     `Race day: ${dayWords(season.race.date)}, ${timeWords(season.race.at)} sharp, ${season.race.where}. Cars checked in by ${checkInBy}.`,
   ];

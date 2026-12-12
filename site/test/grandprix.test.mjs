@@ -33,6 +33,9 @@ test('the season words fill every token the pages use', () => {
   assert.equal(T.juniorAges, '2-7');
   assert.equal(T.seniorAges, '8-13');
   assert.equal(T.fee, '$5');
+  assert.match(T.buildSafety, /^Build day is led by parents\./);
+  assert.ok(read('grandprix/index.html').includes('data-gp="buildSafety"'));
+  assert.ok(FAQ.find((f) => f.id === 'build-day').a.includes('{buildSafety}'));
   const html = read('grandprix/index.html');
   for (const m of html.matchAll(/data-gp="(\w+)"/g)) assert.ok(m[1] in T, `token ${m[1]}`);
 });

@@ -43,6 +43,7 @@ export function seasonTokens(season, gp) {
     fee: gp.GP_ADULT_FEE,
     ...Object.fromEntries(gp.leagueChoices(season).map((c) => [`choice_${c.value.replace('-', '_')}`, c.label])),
     feeWords: gp.GP_FEE_WORDS,
+    buildSafety: gp.GP_BUILD_SAFETY,
     perSignup: String(gp.GP_RACERS_PER_SIGNUP),
     purgeDays: String(gp.GP_PURGE_DAYS),
     season: season.season,

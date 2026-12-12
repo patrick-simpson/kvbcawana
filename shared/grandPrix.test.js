@@ -165,6 +165,7 @@ describe('Grand Prix: the calendar file and the email', () => {
     expect(m.text).toContain('You signed up 2 racers for the Awana Grand Prix 2027.');
     expect(m.text).toContain('Car #7: Junior league\nCar #8: Adult league, $5');
     expect(m.text).toContain('Build day: Saturday, March 6, 2 PM to 4 PM');
+    expect(m.text).toContain('Build day is led by parents. For everyone’s safety, please stay with your children the whole time, keep them from running, and watch them closely around the tools.');
     expect(m.text).toContain('Race day: Saturday, March 20, 2 PM sharp');
     expect(m.text).toContain('Adult racers (19 and up): $5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on race day.');
     expect(m.text).toContain(link);
