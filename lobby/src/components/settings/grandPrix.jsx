@@ -10,6 +10,7 @@ import { PanelCard } from './fields.jsx';
 import { GpReminders } from './GpReminders.jsx';
 import { GrandPrixPrints } from './grandPrixPrints.jsx';
 import GrandPrixNewEmails from './GrandPrixNewEmails.jsx';
+import GrandPrixBlocked from './GrandPrixBlocked.jsx';
 import { GrandPrixNicknames } from './GrandPrixNicknames.jsx';
 import '../../styles/history.css';
 
@@ -353,6 +354,7 @@ export function GrandPrixCard() {
           {admin.signups.length ? <Names admin={admin} url={url} /> : <Hint>No sign-ups yet.</Hint>}
           <GpReminders tick={tick} />
           <GrandPrixNewEmails admin={admin} />
+          <GrandPrixBlocked />
           <GrandPrixNicknames admin={admin} url={url} />
           <SeasonEditor key={admin.rev} admin={admin} onSaved={setAdmin} />
           <Clear admin={admin} onDone={load} />

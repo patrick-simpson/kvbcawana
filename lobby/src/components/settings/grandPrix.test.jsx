@@ -65,6 +65,7 @@ function stub(answer) {
     if (u.pathname === '/v1/grandprix/admin') return json(answer.current);
     if (u.pathname === '/v1/grandprix/lookup/status') return answer.lookup ? json(answer.lookup) : json({}, 404);
     if (u.pathname === '/v1/history/key') return json({ pub: history.pub, kid: history.kid, wrapped: history.wrapped, prev: null });
+    if (u.pathname === '/v1/grandprix/blocked') return answer.blocked ? json({ blocked: answer.blocked }) : json({}, 404);
     if (u.pathname === '/v1/grandprix/lookup/refresh') return json({ asked: true });
     if (u.pathname === '/v1/grandprix/key') { answer.current = admin(); return json({ pub: 'x', kid: 'y' }, 201); }
     if (u.pathname === '/v1/grandprix/season') { answer.current = { ...answer.current, open: false, state: { open: false, why: 'closed' } }; return json(answer.current); }
@@ -148,5 +149,12 @@ describe('the card’s pure part', () => {
     });
     expect(stateWords({ season: GP_SEASON_DEFAULT, state: { why: 'deadline' } })).toMatch(/^Closed/);
     expect(stateWords({ season: GP_SEASON_DEFAULT, state: { why: 'not-set-up' } })).toMatch(/open soon/);
+  });
+
+  it('mounts the list of families who said This wasn\'t me', async () => {
+    stub({ current: admin(), lookup: { ready: true, index: 3, mail: true, open: true, why: '', today: {} }, blocked: [{ id: 'aaaaaaaaaaaaaaaa', label: 'Q···r family', cars: [12], at: '2027-01-09T18:00:00.000Z' }] });
+    render(<GrandPrixCard />);
+    expect(await screen.findByText('Q···r family')).toBeTruthy();
+    expect(screen.getByText('Unblock')).toBeTruthy();
   });
 });
