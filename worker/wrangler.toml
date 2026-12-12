@@ -14,6 +14,10 @@ workers_dev = true
 # publishes nothing; it stays
 # idle until the TWOTIMTWO_* secrets exist. "off" stops it.
 [vars]
+# The WHOLE service paused for maintenance (owner 2026-12-12). "on" = every request but
+# GET /v1/health/build answers 503, no live socket, no cron or alarm work (src/index.js
+# servicePaused). To restore: "off" (and site/maintenance/ON removed for the website).
+PAUSED = "on"
 CLOUD_CHECKIN = "off"
 # ALL TwoTimTwo access is OFF (owner 2026-12-12: TwoTimTwo asked that all access end
 # immediately). "off" = no sign-in, read or post, and the TwoTimTwo calendar page is not

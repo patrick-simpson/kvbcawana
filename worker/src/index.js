@@ -102,10 +102,28 @@ function withCors(res, origin) {
   return out;
 }
 
+/**
+ * The whole service paused for maintenance (owner 2026-12-12: "The entire
+ * project and website should be temporarily paused"). `PAUSED = "on"` in
+ * wrangler.toml: every request but GET /v1/health/build (the deploy's own
+ * check) answers 503 `paused`, no socket opens, and neither the cron nor the
+ * Durable Object's alarm runs anything. Only a deploy changes it.
+ * @param {Record<string, any>} env
+ */
+export function servicePaused(env) {
+  return String((env && env.PAUSED) || '').trim().toLowerCase() === 'on';
+}
+
+/** @param {string} pathname */
+const pauseExempt = (pathname) => pathname === '/v1/health/build';
+
+const pausedAnswer = () => json({ error: 'This service is paused for maintenance.', reason: 'paused' }, 503);
+
 export class SyncStore {
   /** @param {DurableObjectState} state @param {Record<string, any>} env */
   constructor(state, env) {
     this.state = state;
+    this.env = env || {};
     this.core = new SyncCore({
       storage: state.storage,
       env,
@@ -153,6 +171,7 @@ export class SyncStore {
   /** @param {Request} request */
   async fetch(request) {
     const url = new URL(request.url);
+    if (servicePaused(this.env) && !pauseExempt(url.pathname)) return pausedAnswer();
     if (url.pathname === '/internal/cron') return json({ status: await this.core.cron() });
     if (url.pathname === '/v1/live') return this.live(request, url);
     return this.core.handle(request, request.headers.get('x-client-ip') || 'unknown');
@@ -200,6 +219,8 @@ export class SyncStore {
 
   /** The cloud check-in watcher's alarm. It never throws, so Cloudflare never retries it. */
   async alarm() {
+    // Paused: nothing runs and no next alarm is set (the cron arms it again once unpaused).
+    if (servicePaused(this.env)) return;
     try {
       await this.core.alarm();
     } catch (err) {
@@ -247,6 +268,7 @@ export default {
     }
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/v1/')) return withCors(json({ error: 'Not found.' }, 404), origin);
+    if (servicePaused(env) && !pauseExempt(url.pathname)) return withCors(pausedAnswer(), origin);
     // A socket upgrade goes straight through: its 101 cannot be re-wrapped,
     // and it carries no CORS (the session in its query string is the lock).
     if (url.pathname === '/v1/live') return store(env).fetch(request);
@@ -271,6 +293,7 @@ export default {
 
   /** @param {unknown} _event @param {Record<string, any>} env */
   async scheduled(_event, env) {
+    if (servicePaused(env)) return;
     await store(env).fetch('https://sync.internal/internal/cron');
   },
 };
