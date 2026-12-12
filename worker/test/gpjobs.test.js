@@ -1,0 +1,238 @@
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { SyncCore } from '../src/sync.js';
+import { everything, memoryStore, plainWords, signInV2 } from './helpers.js';
+import { bodyCapFor } from '../src/index.js';
+import { GrandPrix } from '../src/grandprix.js';
+import {
+  GP_JOBS_WORKFLOW, GP_MAIL_BODY_MAX, GP_MAIL_SUBJECT, GP_PRINTS_PER_NET_DAY, GP_UPDATES_PER_SIGNUP_DAY, openWithKey, sealWithKey, splitName,
+} from '../src/gpjobs.js';
+import { GP_SEASON_DEFAULT } from '../../shared/grandPrix.js';
+import { newSignupSecrets, tokenHash } from '../../shared/grandPrixCrypto.js';
+import { gpLeaderPrint, gpPrintJob, gpUpdateJob, sealJob } from '../../shared/gpPrintJob.js';
+
+// The Grand Prix print and sheet jobs (routes.md 10.33): the browser's sealed stack, one print per
+// sign-up ever, the family-on-file racers added from the household token and sealed with the
+// job's key, their email to the on-file address only, the cancel job, the leaders' status.
+
+const PASS = 'kennebec';
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const SHEET = path.join(ROOT, 'site', 'grandprix', 'sheet');
+const require = createRequire(import.meta.url);
+const kit = {
+  PDFLib: require(path.join(SHEET, 'pdf-lib.min.js')),
+  fontkit: require(path.join(SHEET, 'fontkit.umd.min.js')),
+  qrcode: require(path.join(SHEET, 'qrcode.js')),
+  fonts: Object.fromEntries([['regular', 'Figtree-Regular.ttf'], ['bold', 'Figtree-Bold.ttf'], ['black', 'Figtree-Black.ttf'], ['brush', 'CaveatBrush.ttf']].map(([k, f]) => [k, readFileSync(path.join(SHEET, f))])),
+};
+const MACHINE = 'machine-token-123';
+const READY = { PRINT_DISPATCH_TOKEN: 'gh-token', HANDBOOK_TOKEN: MACHINE, MS_TENANT_ID: 't', MS_CLIENT_ID: 'c', MS_CLIENT_SECRET: 's' };
+const START = Date.parse('2027-01-10T15:00:00Z');
+const NAMES = ['Zebulon', 'Racewell', 'Oliver', 'Quillfeather', 'madqf@gmail[.]com', 'typed@example[.]org'];
+
+async function setup({ env = READY, dispatchStatus = 204 } = {}) {
+  let t = START;
+  const storage = memoryStore();
+  const dispatches = [];
+  const mails = [];
+  const fetchFn = async (url, init = {}) => {
+    const u = String(url);
+    if (u.startsWith('https://api.github.com/')) { dispatches.push({ url: u, body: JSON.parse(init.body) }); return new Response(null, { status: dispatchStatus }); }
+    if (u.startsWith('https://login.microsoftonline.com/')) return Response.json({ access_token: 'app-token', expires_in: 3600 });
+    if (u.startsWith('https://graph.microsoft.com/v1.0/users/')) { mails.push({ url: u, body: JSON.parse(init.body) }); return new Response(null, { status: 202 }); }
+    throw new Error(`unexpected fetch ${u}`);
+  };
+  const core = new SyncCore({ storage, fetchFn, env: { INITIAL_PASSPHRASE: PASS, ...env }, now: () => t, broadcast: () => 1, liveScreens: () => new Set() });
+  const raw = async (method, p, body, headers = {}, ip = '10.0.0.1') => {
+    const res = await core.handle(new Request(`https://sync.test${p}`, {
+      method, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body),
+    }), ip);
+    let parsed = null;
+    try { parsed = await res.json(); } catch { /* none */ }
+    return { status: res.status, body: parsed };
+  };
+  /** The page's `call` (shared/gpPrintJob.js gpCall) against this Worker. */
+  const callAs = (token, ip = '10.0.0.1') => (method, p, body) => raw(method, p, body, token ? { 'X-GP-Token': token } : {}, ip);
+  const machine = (method, p, body, token = MACHINE) => raw(method, p, body, { Authorization: `Bearer ${token}` });
+  const session = (await signInV2(core)).body.session;
+  const signUp = async (cars = [['junior', false], ['senior', false]]) => {
+    const s = newSignupSecrets();
+    const doc = await core.grandPrix.list(GP_SEASON_DEFAULT.season);
+    const at = new Date(t).toISOString();
+    doc.data.list.push({ id: s.id, tokenHash: await tokenHash(s.token), cars: cars.map(([l, fee]) => ({ n: GrandPrix.takeCar(doc.data, l), league: l, fee })), build: true, at, changedAt: at, mails: 0 });
+    await doc.save();
+    return s;
+  };
+  return { core, storage, dispatches, mails, raw, callAs, machine, session, signUp, tick: (ms) => { t += ms; }, now: () => t };
+}
+
+const record = () => [{ first: 'Zebulon', last: 'Racewell', league: 'junior', pays: false }, { sib: { pick: 'P'.repeat(22) }, mask: 'O···r', league: 'senior' }];
+const carsOf = async (s, id) => (await s.core.grandPrix.list(GP_SEASON_DEFAULT.season)).data.list.find((e) => e.id === id).cars;
+const jobOf = (d) => { const [id, key] = d.body.inputs.gp_job.split('.'); return { id, key }; };
+
+describe('the Grand Prix print job', () => {
+  it('a new sign-up: the stack sealed in the browser, sent once, the key never stored, no names in plain', async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false]]);
+    const cars = await carsOf(s, su.id);
+    const out = await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: [record()[0]], cars, email: 'typed@example.org', now: new Date(START) });
+    expect(out).toBe('sent');
+    expect(s.dispatches).toHaveLength(1);
+    expect(s.dispatches[0].url).toContain(`/actions/workflows/${GP_JOBS_WORKFLOW}/dispatches`);
+    const { id, key } = jobOf(s.dispatches[0]);
+    expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const stored = everything(s.storage);
+    expect(stored).not.toContain(key);
+    expect(stored).not.toMatch(plainWords(NAMES));
+    // The job reads it with the machine token only, and opens it with the key.
+    expect((await s.machine('GET', `/v1/grandprix/jobs/${id}`, undefined, 'wrong')).status).toBe(401);
+    const got = await s.machine('GET', `/v1/grandprix/jobs/${id}`);
+    expect(got.status).toBe(200);
+    expect(got.body).toMatchObject({ kind: 'print', signup: su.id, pages: 2, extra: null, entry: { build: true, cars: [{ n: 1, league: 'junior', fee: false }] } });
+    const opened = await openWithKey(key, got.body.ct);
+    expect(opened).toMatchObject({ v: 1, kind: 'print', email: 'typed@example.org', racers: [{ i: 0, first: 'Zebulon', last: 'Racewell' }] });
+    const pdf = await kit.PDFLib.PDFDocument.load(Uint8Array.from(Buffer.from(opened.pdf, 'base64')));
+    expect(pdf.getPageCount()).toBe(2);   // the cover and one race sheet
+    // ONE print per sign-up, ever: a second try is refused before anything is uploaded.
+    expect(await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: [record()[0]], cars })).toBe('printed');
+    expect(s.dispatches).toHaveLength(1);
+    // The outcome: the leaders' status (no names), the job deleted.
+    expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/done`, { print: 'sent', drive: 'saved', sheet: 'saved', mail: 'none' })).status).toBe(200);
+    expect([...s.storage.map.keys()].some((k) => k.startsWith('gpjob:'))).toBe(false);
+    const st = await s.raw('GET', '/v1/grandprix/jobs/status', undefined, { Authorization: `Bearer ${s.session}` });
+    expect(st.body.ready).toBe(true);
+    expect(st.body.signups[su.id]).toMatchObject({ print: 'sent', drive: 'saved', sheet: 'saved' });
+    expect(JSON.stringify(st.body)).not.toMatch(plainWords(NAMES));
+    expect((await s.raw('GET', '/v1/grandprix/jobs/status')).status).toBe(401);
+  });
+
+  it('without PRINT_DISPATCH_TOKEN nothing is sent and the browser hears "off"', async () => {
+    const s = await setup({ env: { HANDBOOK_TOKEN: MACHINE } });
+    const su = await s.signUp([['junior', false]]);
+    const cars = await carsOf(s, su.id);
+    expect(await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: [record()[0]], cars })).toBe('off');
+    expect(await gpUpdateJob({ call: s.callAs(su.token), id: su.id, racers: [record()[0]], cars })).toBe('off');
+    await s.core.gpJobs.cancelled(su.id, cars);
+    expect(s.dispatches).toHaveLength(0);
+    expect((await s.raw('GET', '/v1/grandprix/jobs/status', undefined, { Authorization: `Bearer ${s.session}` })).body.ready).toBe(false);
+  });
+
+  it('a wrong token, too many pages, too large, and the per-network day cap are refused', async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false]]);
+    const start = (b, token = su.token, ip) => s.callAs(token, ip)('POST', '/v1/grandprix/jobs', { signup: su.id, kind: 'print', ...b });
+    expect((await start({ chars: 400, pages: 2 }, 'x'.repeat(43))).status).toBe(404);
+    expect((await start({ chars: 400, pages: 9 })).body.reason).toBe('pages');
+    expect((await start({ chars: 400, pages: 1 })).body.reason).toBe('pages');
+    expect((await start({ chars: 7 * 1024 * 1024, pages: 2 })).body.reason).toBe('size');
+    // Six prints from one network in a day; the seventh is refused.
+    for (let i = 0; i < GP_PRINTS_PER_NET_DAY; i += 1) {
+      const x = await s.signUp([['junior', false]]);
+      expect(await gpPrintJob({ call: s.callAs(x.token, '10.9.9.9'), id: x.id, season: GP_SEASON_DEFAULT, kit, racers: [record()[0]], cars: await carsOf(s, x.id) })).toBe('sent');
+    }
+    const late = await s.signUp([['junior', false]]);
+    expect(await gpPrintJob({ call: s.callAs(late.token, '10.9.9.9'), id: late.id, season: GP_SEASON_DEFAULT, kit, racers: [record()[0]], cars: await carsOf(s, late.id) })).toBe('busy');
+  });
+
+  it('a dispatch GitHub refuses: marked failed, and still never printed twice', async () => {
+    const s = await setup({ dispatchStatus: 401 });
+    const su = await s.signUp([['junior', false]]);
+    const cars = await carsOf(s, su.id);
+    expect(await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: [record()[0]], cars })).toBe('failed');
+    const st = (await s.raw('GET', '/v1/grandprix/jobs/status', undefined, { Authorization: `Bearer ${s.session}` })).body;
+    expect(st.signups[su.id].print).toBe('failed');
+    expect(await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: [record()[0]], cars })).toBe('printed');
+  });
+
+  it('racers from the family on file: named from the household token, sealed with the job key, mailed to the on-file address only', async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false], ['senior', false]]);
+    const cars = await carsOf(s, su.id);
+    const household = await s.core.gpLookup.wrapHousehold({
+      s: GP_SEASON_DEFAULT.season, x: s.now() + 3600_000, e: ['madqf@gmail.com'],
+      k: [{ p: 'A'.repeat(22), n: 'Zebulon Racewell' }, { p: 'P'.repeat(22), n: 'Oliver Quillfeather' }],
+    });
+    expect(await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: record(), cars, household, now: new Date(START) })).toBe('sent');
+    const { id, key } = jobOf(s.dispatches[0]);
+    expect(everything(s.storage)).not.toMatch(plainWords(NAMES));
+    const got = (await s.machine('GET', `/v1/grandprix/jobs/${id}`)).body;
+    expect(got.pages).toBe(3);   // the cover, Zebulon's sheet here, Oliver's added by the job
+    const fam = await openWithKey(key, got.extra);
+    expect(fam).toEqual({ racers: [{ i: 1, first: 'Oliver', last: 'Quillfeather', league: 'senior', pays: false, car: 50 }], emails: ['madqf@gmail.com'] });
+    // The email: only to the address on file, whatever the request says; once.
+    const pdf = Buffer.from(await kit.PDFLib.PDFDocument.create().then((d) => { d.addPage(); return d.save(); })).toString('base64');
+    expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/mail`, { key, files: [] })).body.reason).toBe('files');
+    expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/mail`, { key: 'k'.repeat(43), files: [pdf] })).body.reason).toBe('bad-key');
+    expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/mail`, { key, files: [pdf] }, 'wrong')).status).toBe(401);
+    const m = await s.machine('POST', `/v1/grandprix/jobs/${id}/mail`, { key, files: [pdf], to: ['attacker@example.com'] });
+    expect(m.body).toMatchObject({ mailed: 'sent' });
+    expect(s.mails).toHaveLength(1);
+    const msg = s.mails[0].body;
+    expect(msg.saveToSentItems).toBe(false);
+    expect(msg.message.subject).toBe(GP_MAIL_SUBJECT);
+    expect(msg.message.toRecipients).toEqual([{ emailAddress: { address: 'madqf@gmail.com' } }]);
+    expect(msg.message.attachments.map((a) => a.name)).toEqual(['050 Quillfeather, Oliver.pdf']);
+    expect(msg.message.body.content).toContain('Oliver Quillfeather: car #50');
+    expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/mail`, { key, files: [pdf] })).body.reason).toBe('mailed');
+    expect(s.mails).toHaveLength(1);
+    await s.machine('POST', `/v1/grandprix/jobs/${id}/done`, { print: 'sent', drive: 'saved', mail: 'sent' });
+    expect(s.storage.map.has(`gpjob:j:${id}`)).toBe(false);   // the sealed family part goes with the job
+  });
+
+  it('an expired or foreign household adds nobody', async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false], ['senior', false]]);
+    const cars = await carsOf(s, su.id);
+    const household = await s.core.gpLookup.wrapHousehold({ s: GP_SEASON_DEFAULT.season, x: s.now() - 1, e: ['madqf@gmail.com'], k: [{ p: 'P'.repeat(22), n: 'Oliver Quillfeather' }] });
+    expect(await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: record(), cars, household })).toBe('sent');
+    const { id } = jobOf(s.dispatches[0]);
+    expect((await s.machine('GET', `/v1/grandprix/jobs/${id}`)).body.extra).toBe(null);
+    expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/mail`, { key: 'k'.repeat(43), files: [] })).status).toBe(404);
+  });
+
+  it('a change sends an update job (no print, no PDF), capped per day; a cancel sends the car numbers only', async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false]]);
+    const cars = await carsOf(s, su.id);
+    expect(await gpUpdateJob({ call: s.callAs(su.token), id: su.id, racers: [record()[0]], cars, prev: [1], email: 'typed@example.org' })).toBe('sent');
+    const { id, key } = jobOf(s.dispatches[0]);
+    const got = (await s.machine('GET', `/v1/grandprix/jobs/${id}`)).body;
+    expect(got.kind).toBe('update');
+    expect(await openWithKey(key, got.ct)).toEqual({ v: 1, kind: 'update', racers: [{ i: 0, prev: 1, first: 'Zebulon', last: 'Racewell' }], email: 'typed@example.org' });
+    for (let i = 1; i < GP_UPDATES_PER_SIGNUP_DAY; i += 1) expect(await gpUpdateJob({ call: s.callAs(su.token), id: su.id, racers: [record()[0]], cars })).toBe('sent');
+    expect(await gpUpdateJob({ call: s.callAs(su.token), id: su.id, racers: [record()[0]], cars })).toBe('busy');
+    s.tick(24 * 3600_000 + 1);
+    // Cancel (through the sign-up's own route): the cancel job, no key, no names.
+    const before = s.dispatches.length;
+    expect((await s.raw('DELETE', `/v1/grandprix/signups/${su.id}`, undefined, { 'X-GP-Token': su.token })).status).toBe(200);
+    expect(s.dispatches).toHaveLength(before + 1);
+    const c = s.dispatches[before].body.inputs.gp_job;
+    expect(c).toMatch(/^[a-f0-9]{16}$/);
+    const cj = (await s.machine('GET', `/v1/grandprix/jobs/${c}`)).body;
+    expect(cj).toMatchObject({ kind: 'cancel', signup: su.id, ct: null, entry: { cars: [{ n: 1, league: 'junior' }] } });
+  });
+
+  it("a leader's stack: signed in only, the same cover, capped per day", async () => {
+    const s = await setup();
+    const call = (method, p, body) => s.raw(method, p, body, { Authorization: `Bearer ${s.session}` });
+    expect((await s.raw('POST', '/v1/grandprix/jobs/leader', { kind: 'leader', chars: 400, pages: 2 })).status).toBe(401);
+    const racers = [{ first: 'Zebulon', last: 'Racewell', league: 'junior', pays: false, car: 12 }];
+    expect(await gpLeaderPrint({ call, season: GP_SEASON_DEFAULT, kit, racers, now: new Date(START) })).toBe('sent');
+    const { id, key } = jobOf(s.dispatches[0]);
+    const got = (await s.machine('GET', `/v1/grandprix/jobs/${id}`)).body;
+    expect(got).toMatchObject({ kind: 'leader', signup: null, pages: 2 });
+    expect((await openWithKey(key, got.ct)).kind).toBe('leader');
+  });
+
+  it('the sealing round-trips between the browser and the Worker; names split; the mail cap', async () => {
+    const { wire, key } = await sealJob({ a: 1 });
+    expect(await openWithKey(key, wire)).toEqual({ a: 1 });
+    expect(await openWithKey(key, await sealWithKey(key, { b: 2 }))).toEqual({ b: 2 });
+    expect(await openWithKey('A'.repeat(43), wire)).toBe(null);
+    expect(splitName('Mary Ann Quill')).toEqual({ first: 'Mary Ann', last: 'Quill' });
+    expect(bodyCapFor('POST', '/v1/grandprix/jobs/0123456789abcdef/mail')).toBe(GP_MAIL_BODY_MAX);
+  });
+});

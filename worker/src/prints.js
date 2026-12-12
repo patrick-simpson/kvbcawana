@@ -41,10 +41,11 @@ export const PDF_WORKFLOW = 'letterhead-print.yml';
 export const HANDBOOK_WORKFLOW = 'handbook-print.yml';
 /**
  * The ONLY workflows the Worker may start with PRINT_DISPATCH_TOKEN: the print job,
- * the handbook sheets and Cast's PowerPoint converter (cast.js CONVERT_WORKFLOW).
+ * the handbook sheets, Cast's PowerPoint converter (cast.js CONVERT_WORKFLOW), the check-in
+ * health check and the Grand Prix print and sheet jobs (gpjobs.js GP_JOBS_WORKFLOW).
  * Anything else (a release, a delete job) is refused before GitHub is asked.
  */
-export const DISPATCH_WORKFLOWS = Object.freeze([PDF_WORKFLOW, HANDBOOK_WORKFLOW, 'cast-convert.yml', 'checkin-health.yml']);
+export const DISPATCH_WORKFLOWS = Object.freeze([PDF_WORKFLOW, HANDBOOK_WORKFLOW, 'cast-convert.yml', 'checkin-health.yml', 'grandprix-jobs.yml']);
 
 const UP_KEY = 'prints:up';
 const partKey = (/** @type {string} */ id, /** @type {number} */ n) => `prints:part:${id}:${n}`;

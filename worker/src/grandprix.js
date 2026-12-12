@@ -353,6 +353,7 @@ export class GrandPrix {
     const i = doc.data.list.indexOf(entry);
     doc.data.list[i] = { id: entry.id, cars: entry.cars.map((/** @type {any} */ c) => ({ n: c.n, league: c.league })), cancelled: true, at: entry.at, changedAt: new Date(this.now()).toISOString() };
     await this.storage.delete(`gp:s:${id}`);
+    await this.jobs?.cancelled(id, entry.cars);   // the spreadsheet's rows marked Cancelled, struck through (gpjobs.js)
     await this.reminders?.forget(id);   // the build-day reminder's sealed addresses deleted (gpreminder.js)
     await doc.save();
     return json({ ok: true });
