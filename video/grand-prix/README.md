@@ -4,8 +4,9 @@ A short, calm, silent announcement for the Awana Grand Prix, built in
 Blender 5.2 LTS. It shows OUR race in OUR sanctuary, built to match the
 owner's photo of the real room on race day 2025 (owner 2026-10-29: the first
 preview "doesn't look like my church"): a bright, airy room with a peaked
-white ceiling and rows of round can lights following its slope, warm tan
-walls, the projector screen hung high under the ridge (a plain light picture
+white ceiling and rows of round can lights following its slope, cream side
+walls and the 2026 slate blue-gray front wall behind the screen
+(`FRONT_WALL_RGB`, one number near the top of `grand_prix.py`), the projector screen hung high under the ridge (a plain light picture
 with a red-and-white stripe block, no words), the dark-carpeted stage with
 its wide honey-oak steps, and the long, shiny ribbed aluminium 4-lane track
 running from the start gate up on its stand at the back of the stage down

@@ -78,6 +78,18 @@ assert RATE % FPS == 0, "--fps must be a multiple of 30"
 KR = RATE // FPS
 PRE = "[grand-prix]"
 
+# ------------------------------------------------------------- the walls ---
+# The church's FRONT wall (the one behind the stage, the projection screen
+# and the track's start gate; BACK_WALL in the room's own coordinates below)
+# is painted slate blue-gray since 2026. ONE number to adjust after a photo:
+# linear RGB, as in the owner's kvbc3d model (its wall_slate); about #8B9BAA.
+FRONT_WALL_RGB = (0.26, 0.33, 0.40)
+# The side walls (and the wall behind the camera): cream (kvbc3d wall_cream).
+SIDE_WALL_RGB = (0.80, 0.74, 0.60)
+# Poly Haven's CC0 painted_plaster_wall texture, from the kvbc3d model's
+# folder; without it the walls get a faint procedural mottle instead.
+TEX_DIR = arg("--tex", os.path.join(os.path.expanduser("~"), "kvbc3d", "tex"))
+
 # ------------------------------------------------------------- the timeline --
 # frame numbers at 30 fps (frame 1 = 0.00 s, frame 31 = 1.00 s)
 T = dict(
@@ -561,6 +573,44 @@ def paint_mat(name, base, stripe=None, stripe_w=0.004, rough=0.4, coat=0.0):
     return m
 
 
+def plaster_mat(name, tint, rough=0.88, scale=0.4):
+    """Painted plaster in the given colour (linear RGB), as in the owner's
+    kvbc3d model: Poly Haven's CC0 painted_plaster_wall photo (box-projected,
+    its light and dark only, at +-4 %) when TEX_DIR has it, else a faint
+    procedural mottle."""
+    m, nt, b = _bsdf_mat(name)
+    N, L = nt.nodes, nt.links
+    tc = N.new("ShaderNodeTexCoord")
+    mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (scale, scale, scale)
+    L.new(tc.outputs["Object"], mp.inputs["Vector"])
+    diff = os.path.join(TEX_DIR, "painted_plaster_wall-diff.jpg")
+    if os.path.exists(diff):
+        im = N.new("ShaderNodeTexImage"); im.image = bpy.data.images.load(diff, check_existing=True)
+        im.projection = "BOX"; im.projection_blend = 0.3
+        L.new(mp.outputs["Vector"], im.inputs["Vector"])
+        val = N.new("ShaderNodeRGBToBW"); L.new(im.outputs["Color"], val.inputs["Color"])
+        v = val.outputs["Val"]
+    else:
+        nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 18.0; nz.inputs["Detail"].default_value = 8.0
+        L.new(mp.outputs["Vector"], nz.inputs["Vector"])
+        v = nz.outputs["Fac"]
+    mr = N.new("ShaderNodeMapRange")
+    mr.inputs["From Min"].default_value = 0.2; mr.inputs["From Max"].default_value = 0.8
+    mr.inputs["To Min"].default_value = 0.96; mr.inputs["To Max"].default_value = 1.04
+    L.new(v, mr.inputs["Value"])
+    mul = N.new("ShaderNodeMix"); mul.data_type = "RGBA"; mul.blend_type = "MULTIPLY"
+    mul.inputs["Factor"].default_value = 1.0
+    ins = [s for s in mul.inputs if s.type == "RGBA"]
+    ins[0].default_value = (*tint, 1.0)
+    L.new(mr.outputs["Result"], ins[1])
+    L.new([o for o in mul.outputs if o.type == "RGBA"][0], b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = rough
+    bp = N.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.04; bp.inputs["Distance"].default_value = 0.003
+    L.new(v, bp.inputs["Height"]); L.new(bp.outputs["Normal"], b.inputs["Normal"])
+    m.diffuse_color = (*tint, 1.0)
+    return m
+
+
 def ribbed_alu(name):
     """The track: bright, shiny extruded aluminium with fine ribs along its
     length. Fully metallic and nearly polished, so the ceiling cans show in it
@@ -878,7 +928,8 @@ def build_room(coll):
                    stretch=(6.0, 0.25, 6.0))
     oak_riser = wood_mat("Riser oak", "#C4823A", "#9C5E22", rough=0.45, coat=0.1, scale=3.0,
                          stretch=(6.0, 0.25, 6.0))
-    wall = mat("Wall", "#D8B884", 0.85)
+    wall = plaster_mat("Wall (cream)", SIDE_WALL_RGB, rough=0.9)
+    slate = plaster_mat("Front wall (slate)", FRONT_WALL_RGB, rough=0.85)
     trim = mat("Trim", "#F1EEE7", 0.6)
     ceil = mat("Ceiling", "#EDEBE6", 0.9)
     HW = ROOM_HW
@@ -903,8 +954,8 @@ def build_room(coll):
     bv = gable(BACK_WALL); fv = gable(FRONT_WALL)
     sv = [(BACK_WALL, -HW, 0), (FRONT_WALL, -HW, 0), (FRONT_WALL, -HW, EAVE_Z), (BACK_WALL, -HW, EAVE_Z),
           (BACK_WALL, HW, 0), (FRONT_WALL, HW, 0), (FRONT_WALL, HW, EAVE_Z), (BACK_WALL, HW, EAVE_Z)]
-    mesh_obj("Walls", bv + fv + sv, [(0, 1, 2, 3, 4), (9, 8, 7, 6, 5), (10, 11, 12, 13), (17, 16, 15, 14)],
-             coll, [wall])
+    mesh_obj("Front wall", bv, [(0, 1, 2, 3, 4)], coll, [slate])
+    mesh_obj("Walls", fv + sv, [(4, 3, 2, 1, 0), (5, 6, 7, 8), (12, 11, 10, 9)], coll, [wall])
     mesh_obj("Ceiling", [(BACK_WALL, -HW, EAVE_Z), (FRONT_WALL, -HW, EAVE_Z), (FRONT_WALL, 0, RIDGE_Z),
                          (BACK_WALL, 0, RIDGE_Z), (FRONT_WALL, HW, EAVE_Z), (BACK_WALL, HW, EAVE_Z)],
              [(0, 1, 2, 3), (3, 2, 4, 5)], coll, [ceil])
