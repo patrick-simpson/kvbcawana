@@ -6,6 +6,7 @@ import {
   GP_LOOKUP_STALE_MS, GP_LOOKUPS_PER_DAY, GP_LOOKUPS_PER_NET_HOUR, childrenFrom,
 } from '../src/gplookup.js';
 import { bodyCapFor } from '../src/index.js';
+import { GrandPrix } from '../src/grandprix.js';
 import { GP_SEASON_DEFAULT, closesAt } from '../../shared/grandPrix.js';
 import { createHistoryKey, keyRing, unwrapPrivateKey } from '../../shared/cloud-crypto.js';
 import { createGrandPrixKey, newSignupSecrets, openGrandPrixKey, tokenHash } from '../../shared/grandPrixCrypto.js';
@@ -82,7 +83,7 @@ async function setup({ env = MS, keyed = true, roster = ROSTER } = {}) {
     const s = newSignupSecrets();
     const doc = await core.grandPrix.list(GP_SEASON_DEFAULT.season);
     const at = new Date(t).toISOString();
-    doc.data.list.push({ id: s.id, tokenHash: await tokenHash(s.token), cars: [{ n: doc.data.next++, league: 'junior', fee: false }], build: true, at, changedAt: at, mails: 0 });
+    doc.data.list.push({ id: s.id, tokenHash: await tokenHash(s.token), cars: [{ n: GrandPrix.takeCar(doc.data, 'junior'), league: 'junior', fee: false }], build: true, at, changedAt: at, mails: 0 });
     await doc.save();
     return s;
   };
@@ -111,7 +112,8 @@ describe('Grand Prix lookup: the answer', () => {
     const s = await setup();
     const r = await s.look('Madison', 'Quillfeather');
     expect(r.status).toBe(200);
-    expect(Object.keys(r.body).sort()).toEqual(['emails', 'household', 'last', 'siblings']);
+    expect(Object.keys(r.body).sort()).toEqual(['emails', 'household', 'last', 'parents', 'siblings']);
+    expect(r.body.parents).toEqual([]);   // this roster has no parent columns
     expect(r.body.last).toBe('Quillfeather');
     expect(r.body.siblings.map((x) => [x.name, x.league])).toEqual([[`J${GP_MASK}`, 'junior'], [`O${GP_MASK}r`, 'senior']]);
     expect(r.body.emails).toEqual([`dad${GP_MASK}@${GP_MASK}`, `mad${GP_MASK}@gmail.com`]);
@@ -130,7 +132,7 @@ describe('Grand Prix lookup: the answer', () => {
     expect((await s.look('Liz', 'Thorn-bury')).body.emails).toEqual([`tho${GP_MASK}@yahoo.com`]);
     expect((await s.look('Beth', 'Thornbury')).body.household).not.toBe('');
     for (const [f, l] of [['Mad', 'Quillfeather'], ['Madison', 'Quill'], ['Madiso', 'Quillfeather'], ['Ollie', 'Thornbury']]) {
-      expect((await s.look(f, l)).body).toEqual({ last: '', siblings: [], emails: [], household: '' });
+      expect((await s.look(f, l)).body).toEqual({ last: '', siblings: [], parents: [], emails: [], household: '' });
     }
     expect((await s.look('M', 'Quillfeather')).body.reason).toBe('bad-name');
   });
@@ -229,6 +231,43 @@ describe('Grand Prix lookup: limits', () => {
     expect((await s.look('Madison', 'Quillfeather')).body.reason).toBe('busy');
     s.tick(24 * 60 * 60 * 1000);
     expect((await s.look('Madison', 'Quillfeather')).status).toBe(200);
+  });
+});
+
+describe('Grand Prix lookup: a parent to race (owner 2026-12-11)', () => {
+  const PH = [...HEADER, 'Parent/Guardian#1', 'Parent/Guardian#2'];
+  const PROWS = ROWS.map((r) => (r[3] === 'Quillfeather' ? [...r, 'Sarah Quillfeather', 'Daniel Brightwater'] : [...r, '', '']));
+  const PROSTER = { header: PH, rows: PROWS };
+
+  it('the roster gives each child its parents, each with the email on the same line', () => {
+    const { kids } = childrenFrom(PROSTER, '2027-03-20');
+    expect(kids[0].parents).toEqual([
+      { first: 'Sarah', last: 'Quillfeather', email: 'madqf@gmail.com' },
+      { first: 'Daniel', last: 'Brightwater', email: 'dad.quill@example-work.org' },
+    ]);
+    expect(kids.find((k) => k.first === 'Elizabeth').parents).toEqual([]);
+  });
+
+  it('a match names the parents only as masks (a different last name masked too), with their emails masked, and seals the full names to the leaders', async () => {
+    const s = await setup({ roster: PROSTER });
+    const r = (await s.look('Madison', 'Quillfeather')).body;
+    expect(r.parents.map((g) => [g.name, g.email])).toEqual([
+      [`S${GP_MASK}h Quillfeather`, `mad${GP_MASK}@gmail.com`],
+      [`D${GP_MASK}l B${GP_MASK}r`, `dad${GP_MASK}@${GP_MASK}`],
+    ]);
+    for (const g of r.parents) expect(Object.keys(g).sort()).toEqual(['email', 'name', 'pick', 'sealed']);
+    expect(await openSibling(s.gpRing(), r.parents[1].sealed)).toEqual({ first: 'Daniel', last: 'Brightwater', age: null });
+    const text = JSON.stringify(r);
+    for (const secret of ['Sarah', 'Daniel', 'Brightwater', 'madqf@', 'dad.quill']) expect(text).not.toContain(secret);
+    const stored = storedText(s.storage);
+    for (const secret of ['Sarah', 'Daniel', 'Brightwater']) expect(stored).not.toContain(secret);
+    // A picked parent is named in the family's own confirmation.
+    const su = await s.signUp();
+    const c = await s.call('POST', '/v1/grandprix/lookup/confirm', { id: su.id, household: r.household, picks: [r.parents[0].pick], key: su.key }, { gp: su.token });
+    expect(c.body.mailed).toBe('sent');
+    expect(s.sent.at(-1).body.message.body.content).toContain('Signed up: Madison Quillfeather, Sarah Quillfeather.');
+    // A miss still answers the same empty shape.
+    expect((await s.look('Nobody', 'Quillfeather')).body).toEqual({ last: '', siblings: [], parents: [], emails: [], household: '' });
   });
 });
 

@@ -10,7 +10,7 @@ So: when a parent has typed a child's FULL first and last name, and that child i
 
 ## 1. Data: no new TwoTimTwo reads
 
-The roster export (`GET /clubber/csv`) the print stations already get (`stationfeeds.js readRoster`: daily while stations are on, hourly in the club-night window) is handed to `GpLookup.takeRoster` beside the no-photo list, the share balances and the name screen. The index is rebuilt at that same moment and on that same clock. Fields used, nothing else: Clubber ID, Inactive, First Name, Last Name, Birthdate, Email, Alt Email.
+The roster export (`GET /clubber/csv`) the print stations already get (`stationfeeds.js readRoster`: daily while stations are on, hourly in the club-night window) is handed to `GpLookup.takeRoster` beside the no-photo list, the share balances and the name screen. The index is rebuilt at that same moment and on that same clock. Fields used, nothing else: Clubber ID, Inactive, First Name, Last Name, Birthdate, Email, Alt Email, Parent/Guardian#1, Parent/Guardian#2 (owner 2026-12-11, "add a parent to race"; #1 is taken to go with Email and #2 with Alt Email, as the export lists them on one line).
 
 - A child's SIBLINGS are the other active children who share at least one email (Email or Alt Email, any case) with them. By address, not by a merged household, so one shared address joins only the children it is really on.
 - Age = whole years on race day (`ageOn`); the birthdate is never kept.
@@ -44,6 +44,7 @@ Deleted: replaced whole on each roster read; deleted once sign-ups close (on the
 ```
 { last: "Stone",
   siblings: [ { name: "M···n", league: "junior" | "senior" | "adult" | null, pick: "<22 chars>", sealed: {v, kid, epk, iv, ct} } ],
+  parents: [ { name: "S···h Stone", pick: "<22 chars>", sealed: {v, kid, epk, iv, ct}, email: "mad···@gmail.com" | "" } ],
   emails: [ "mad···@gmail.com", "dad···@···" ],
   household: "<opaque token>" }
 ```
@@ -96,3 +97,7 @@ The page (for the page agent; nothing here is wired yet):
 5. The leaders' copy of the sign-up holds, for such a racer, `{sib: sealed, league}` instead of first/last/age (the leaders' card opens it with `openSibling(gpRing, sealed)`); the plain `racers` list sends the league as for any racer.
 6. After the sign-up is created (or edited), if a household token was used: `POST /api/v1/grandprix/lookup/confirm {id, household, picks: [the chosen siblings' picks], key: the parent key, skip: the email the parent typed or omitted}` with `X-GP-Token`. Show "Sent to mad···@gmail.com" from `to`. `expired`: the typed email's confirmation is the one they get.
 7. Keep the household token, masks and seals in memory only (never localStorage), and drop them on a reload.
+
+## 8. A parent to race (owner 2026-12-11)
+
+"Add a parent to race · Adult League" under the racers: on a match the family's Parent/Guardian #1 and #2 from the roster as one-tap buttons, masked like siblings (first and last letter, three dots; the last name shows only when it is the family name the parent typed, else it is masked too), each with its own email masked; always "Someone else", a typed racer. A picked parent is an Adult League racer row ("Adults 19 and up ($5)" preselected, changeable), its full name sealed to the leaders' key by the Worker at index time (`sealSibling`, `age: null`), and is named in the family's own confirmation. With the family's email on file, the contact email is hidden and optional; it is asked for when there is no match, or a picked parent has no email on file. Racer 1 has an "Adult" switch: a grown-up signing up first; it sets the $5 Adult League, hides the dropdown and never looks that name up (and drops suggestions already shown from it).

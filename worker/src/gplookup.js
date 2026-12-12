@@ -69,7 +69,7 @@ const BOX_INFO = 'kvbc-gp-box-v1';
 const PICK_RE = /^[A-Za-z0-9_-]{22}$/;
 const enc = new TextEncoder();
 /** The answer to a miss (and to the honeypot): the hit's shape, empty. */
-const EMPTY = Object.freeze({ last: '', siblings: [], emails: [], household: '' });
+const EMPTY = Object.freeze({ last: '', siblings: [], parents: [], emails: [], household: '' });
 
 /** @param {number[]} times @param {number} now @param {number} windowMs */
 function prune(times, now, windowMs) {
@@ -104,8 +104,16 @@ export function childrenFrom(roster, raceDate) {
   const first = colOf(h, ['first name', 'first']);
   const last = colOf(h, ['last name', 'last']);
   const birth = colOf(h, ['birthdate', 'birth date', 'birthday', 'date of birth', 'dob']);
-  const mails = [colOf(h, ['email']), colOf(h, ['alt email', 'alternate email'])].filter((i) => i >= 0);
-  /** @type {{ id: string, first: string, last: string, age: number|null, emails: string[], sibs: number[] }[]} */
+  const mailCol = colOf(h, ['email']);
+  const altCol = colOf(h, ['alt email', 'alternate email']);
+  const mails = [mailCol, altCol].filter((i) => i >= 0);
+  // The parents (owner 2026-12-11: "add a parent to race"): Parent/Guardian#1 and #2 as the roster
+  // lists them, each with the email on the same line of the export (#1 Email, #2 Alt Email).
+  const parentCols = [
+    { name: colOf(h, ['parent/guardian#1', 'parent/guardian #1', 'parent 1']), mail: mailCol },
+    { name: colOf(h, ['parent/guardian#2', 'parent/guardian #2', 'parent 2']), mail: altCol },
+  ].filter((c) => c.name >= 0);
+  /** @type {{ id: string, first: string, last: string, age: number|null, emails: string[], sibs: number[], parents: { first: string, last: string, email: string }[] }[]} */
   const kids = [];
   if (id < 0 || first < 0 || last < 0) return { kids, households: 0 };
   const seen = new Set();
@@ -118,7 +126,14 @@ export function childrenFrom(roster, raceDate) {
     seen.add(cid);
     const emails = new Set();
     for (const i of mails) for (const raw of String(row[i] || '').split(/[\s,;]+/)) { const e = normalizeEmail(raw); if (e) emails.add(e); }
-    kids.push({ id: cid, first: f, last: l, age: birth >= 0 ? ageOn(row[birth], raceDate) : null, emails: [...emails].sort(), sibs: [] });
+    const parents = [];
+    for (const c of parentCols) {
+      const words = String(row[c.name] || '').trim().replace(/\s+/g, ' ').slice(0, 60).split(' ').filter(Boolean);
+      if (!words.length || normalizeName(words[0]).length < 2) continue;
+      const email = c.mail >= 0 ? normalizeEmail(String(row[c.mail] || '').split(/[\s,;]+/)[0]) : '';
+      parents.push({ first: words[0], last: words.slice(1).join(' ') || l, email });
+    }
+    kids.push({ id: cid, first: f, last: l, age: birth >= 0 ? ageOn(row[birth], raceDate) : null, emails: [...emails].sort(), sibs: [], parents });
   }
   /** @type {Map<string, number[]>} */
   const byEmail = new Map();
@@ -256,6 +271,19 @@ export class GpLookup {
     const { kids, households } = childrenFrom(roster, season.race.date);
     const picks = [];
     for (const k of kids) picks.push(await this.pickOf(season.season, k.id));
+    // Each parent once, by name: a pick, and the full name sealed to the leaders' key like a child's.
+    /** @type {Map<string, { first: string, last: string }>} */
+    const parentSeals = new Map();
+    const parentPicks = [];
+    for (const k of kids) {
+      const list = [];
+      for (const g of k.parents) {
+        const pick = await this.pickOf(season.season, `parent|${normalizeName(g.first)}|${normalizeName(g.last)}`);
+        parentSeals.set(pick, { first: g.first, last: g.last });
+        list.push(pick);
+      }
+      parentPicks.push(list);
+    }
     /** @type {Map<string, any[]>} name key -> the records found under it */
     const byKey = new Map();
     kids.forEach((k, i) => {
@@ -264,6 +292,7 @@ export class GpLookup {
       const rec = {
         p: picks[i], f: k.first, l: k.last, e: k.emails,
         s: k.sibs.map((j) => ({ p: picks[j], f: kids[j].first, l: kids[j].last, a: kids[j].age })),
+        g: k.parents.map((g, n) => ({ p: parentPicks[i][n], f: g.first, l: g.last, e: g.email })),
       };
       for (const key of [keys.exact, ...keys.groups]) byKey.set(key, [...(byKey.get(key) || []), rec]);
     });
@@ -281,6 +310,10 @@ export class GpLookup {
       const k = kids[i];
       const wire = await sealSibling(gpKey.pub, { first: k.first, last: k.last, age: k.age });
       if (wire) (out[sealBucket(picks[i])] ||= { entries: {} }).entries[picks[i]] = wire;
+    }
+    for (const [pick, g] of parentSeals) {
+      const wire = await sealSibling(gpKey.pub, { first: g.first, last: g.last, age: null });
+      if (wire) (out[sealBucket(pick)] ||= { entries: {} }).entries[pick] = wire;
     }
     for (const prefix of ['gplookup:hh:', 'gplookup:seal:']) {
       for (const k of (await this.storage.list({ prefix })).keys()) if (!out[k]) await this.storage.delete(k);
@@ -367,13 +400,14 @@ export class GpLookup {
     const rec = recs[0];
     const { season } = await this.grandPrix().season();
     const seals = new Map();
-    for (const s of rec.s) {
+    const parents = Array.isArray(rec.g) ? rec.g : [];
+    for (const s of [...rec.s, ...parents]) {
       const bucket = await this.storage.get(sealBucket(s.p));
       seals.set(s.p, bucket?.entries?.[s.p] || null);
     }
     const household = await this.wrapHousehold({
       s: season.season, x: this.now() + GP_HOUSEHOLD_TTL_MS, e: rec.e,
-      k: [{ p: rec.p, n: `${rec.f} ${rec.l}` }, ...rec.s.map((/** @type {any} */ s) => ({ p: s.p, n: `${s.f} ${s.l}` }))],
+      k: [{ p: rec.p, n: `${rec.f} ${rec.l}` }, ...[...rec.s, ...parents].map((/** @type {any} */ s) => ({ p: s.p, n: `${s.f} ${s.l}` }))],
     });
     this.count('found');
     return answer({
@@ -383,6 +417,13 @@ export class GpLookup {
         league: Number.isInteger(s.a) ? leagueFor(s.a, season)?.id ?? null : null,
         pick: s.p,
         sealed: seals.get(s.p),
+      })),
+      // A parent's last name shows only when it is the family name the parent typed; else masked too.
+      parents: parents.filter((/** @type {any} */ g) => seals.get(g.p)).map((/** @type {any} */ g) => ({
+        name: `${maskFirst(g.f)} ${normalizeName(g.l) === normalizeName(rec.l) ? rec.l : maskFirst(g.l)}`,
+        pick: g.p,
+        sealed: seals.get(g.p),
+        email: g.e ? maskEmail(g.e) : '',
       })),
       emails: rec.e.map(maskEmail),
       household,
