@@ -448,6 +448,7 @@ export class GpLookup {
     if (!hh || hh.s !== r.season.season || !(this.now() < hh.x) || !Array.isArray(hh.e) || !Array.isArray(hh.k)) {
       return fail('That match has run out. Your confirmation went to the email you typed.', 400, { reason: 'expired' });
     }
+    await this.grandPrix().reminders?.onFile(r.entry, hh, picks);   // build day: the on-file addresses kept sealed for the reminder (gpreminder.js)
     const skip = normalizeEmail(b.skip);
     const to = hh.e.filter((/** @type {string} */ e) => e !== skip);
     if (!to.length) return json({ mailed: 'none', to: [] });

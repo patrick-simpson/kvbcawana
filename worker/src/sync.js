@@ -101,6 +101,7 @@ import { mountHandbook } from './handbook.js';
 import { TvPairing, mountTv } from './tv.js';
 import { GrandPrix, mountGrandPrix } from './grandprix.js';
 import { GpLookup, mountGpLookup } from './gplookup.js';
+import { GpReminder, mountGpReminder } from './gpreminder.js';
 import { mountPeek } from './peek.js';
 import { netOf } from './netof.js';
 
@@ -468,6 +469,10 @@ export class SyncCore {
     this.gpLookup = new GpLookup({ storage: this.storage, now: this.now, mail: () => this.clubMail, grandPrix: () => this.grandPrix, log: (line) => console.warn(line) });
     this.feeds.gpLookup = this.gpLookup;
     mountGpLookup(this.registry, this);   // POST /v1/grandprix/lookup, /lookup/confirm, GET /lookup/status
+    // The build-day reminder (gpreminder.js, routes.md 10.32): addresses sealed until it goes, from the alarm.
+    this.gpReminder = new GpReminder({ storage: this.storage, now: this.now, mail: () => this.clubMail, grandPrix: () => this.grandPrix, alarms: () => this.watcher.alarms, log: (line) => console.warn(line) });
+    this.grandPrix.reminders = this.gpReminder;
+    mountGpReminder(this.registry, this);   // GET /v1/grandprix/reminders, POST /v1/grandprix/reminders/test
   }
 
   /**
@@ -514,6 +519,8 @@ export class SyncCore {
     // then the alarm pulled earlier if one is still waiting (after the watcher set its own).
     await this.clubMail.tick();
     await this.clubMail.arm().catch((err) => console.error('[mail] could not set the alarm', err));
+    await this.gpReminder.tick();   // the Grand Prix build-day reminders, from their time (never throws)
+    await this.gpReminder.arm();
     return r;
   }
 
@@ -1418,6 +1425,8 @@ export class SyncCore {
     await this.grandPrix.purge().catch((err) => console.error('[grandprix] purge failed', err));
     // The sibling index: deleted once sign-ups close or it goes stale (gplookup.js).
     await this.gpLookup.purge().catch((err) => console.error('[gplookup] purge failed', err));
+    // The build-day reminders' sealed addresses: gone at build day's start; the alarm armed (gpreminder.js).
+    await this.gpReminder.purge().catch((err) => console.error('[gpreminder] purge failed', err));
     // Test days (desk.js): the check-ins made on a day with no club are undone overnight.
     await this.desk.sweepTestDay();
     // "Not here the last two club nights": a club night with no rows is read from TwoTimTwo once.
