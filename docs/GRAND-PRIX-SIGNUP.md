@@ -78,7 +78,7 @@ Leaders (session): `GET /v1/grandprix/admin` (counts, every sign-up's leaders' c
 
 ## On the device
 
-Nothing, unless the parent ticks "Keep my link on this phone": then the private link alone is kept in localStorage (`awanaGrandPrixLink.v1`) so they can find it again on that phone. The page says so plainly, and "Forget it" removes it.
+After a sign-up the private link is saved on that phone (localStorage `awanaGrandPrixLink.v1`, owner 2026-12-11: no choice to tick), so the page can show "See or change your sign-up" there next time. "Forget it on this phone" (the finish screen and the edit view) removes it. Nothing else is kept, and no cookie is set.
 
 ## The email
 
