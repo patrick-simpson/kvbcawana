@@ -103,7 +103,21 @@ main { padding: 0 10px 24px; }
 .racer.is-new { animation: racer-in .32s cubic-bezier(.2, .8, .2, 1.2) both; }
 @keyframes racer-in { from { opacity: 0; transform: translateY(-8px) scale(.97); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .racer.is-new { animation: none; } }
-.racer-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.racer-head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.racer-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+.racer-tags:not(:has(.chip:not(:empty), .car-tag:not([hidden]))) { display: none; }
+.sib-name { margin: 0 0 2px; font-size: 20px; font-weight: 800; }
+.racer--sib { padding-bottom: 12px; background: var(--mist); }
+.sibs { background: #EAF2FB; border-radius: 16px; padding: 12px 14px; margin: 0 0 12px; }
+.sibs.is-new { animation: racer-in .32s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .sibs.is-new { animation: none; } }
+.sibs-q { margin: 0 0 8px; font-weight: 800; font-size: 17px; }
+.sibs-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.sib-chip { min-height: 48px; padding: 0 16px; border-radius: 999px; border: 2px solid var(--ink); background: #fff; font-weight: 800; font-size: 16px; cursor: pointer; }
+.sib-chip small { font-weight: 600; color: #4a4a50; }
+/* The sticky dock never covers the controls a parent scrolls to (owner's review 2026-12-11). */
+html { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
+#form { padding-bottom: 4px; }
 .racer-title { margin: 0; font-size: 18px; font-weight: 800; }
 .racer-remove { margin-left: auto; min-height: 44px; min-width: 44px; padding: 0 8px; border: 0; background: none; color: var(--red-deep); font-weight: 700; text-decoration: underline; cursor: pointer; }
 .chip { display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px; border-radius: 999px; font-size: 14px; font-weight: 800; letter-spacing: .02em; }
@@ -210,8 +224,6 @@ main { padding: 0 10px 24px; }
 
 /* ── FAQ ── */
 .faq-main { max-width: 680px; margin: 0 auto; background: #fff; border-radius: var(--radius); padding: 22px var(--pad) 18px; }
-.jump ul { list-style: none; padding: 0; margin: 0 0 18px; display: grid; gap: 6px; }
-.jump a { display: flex; align-items: center; min-height: 44px; padding: 6px 12px; border-radius: 12px; background: var(--mist); font-weight: 700; text-decoration: none; }
 .faq { border-top: 2px solid var(--line); scroll-margin-top: 12px; }
 .faq summary { display: flex; align-items: center; gap: 10px; min-height: 56px; cursor: pointer; list-style: none; }
 .faq summary::-webkit-details-marker { display: none; }

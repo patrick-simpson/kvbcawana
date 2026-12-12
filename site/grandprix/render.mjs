@@ -58,7 +58,6 @@ export function signupPage(html, tokens) {
 /** The FAQ page (awana.kvbchurch.org/grandprix/faq/). @param {Record<string, string>} tokens */
 export function faqPage(tokens) {
   const items = publishedFaq();
-  const jump = items.map((f) => `<li><a href="#${f.id}">${wordsHtml(f.q, tokens)}</a></li>`).join('\n      ');
   const body = items.map((f) => `
     <details class="faq" id="${f.id}">
       <summary><h2>${wordsHtml(f.q, tokens)}</h2></summary>
@@ -93,11 +92,6 @@ export function faqPage(tokens) {
   <main class="faq-main">
     <h1 class="h2"><span class="blue">Grand Prix</span> <span class="red">FAQs</span></h1>
     <p class="lede">Race day is <strong><span data-gp="raceDay">${tokens.raceDay}</span></strong> at <span data-gp="raceTime">${tokens.raceTime}</span>. Tap a question to open it.</p>
-    <nav class="jump" aria-label="FAQs">
-      <ul>
-      ${jump}
-      </ul>
-    </nav>
     ${body}
     <p class="faq-cta"><a class="btn btn--ink" href="../#signup">Sign up for the Grand Prix</a></p>
   </main>

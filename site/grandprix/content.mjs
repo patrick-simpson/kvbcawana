@@ -50,8 +50,7 @@ export const FAQ = [
   },
   {
     id: 'kit', q: 'Where do we get a car kit?',
-    a: ['Cars are built from the church’s kit.'],
-    draft: true, todo: 'How and when families get the kit (at club? at build day?), and whether the kids’ kits cost anything.',
+    a: ['Kids’ car kits are free. Pick one up at the check-in desk on a Wednesday night. Every car is built from the church’s kit.'],
   },
   {
     id: 'build-day', q: 'When and where is build day?',
@@ -59,8 +58,7 @@ export const FAQ = [
   },
   {
     id: 'no-build-day', q: 'What if we can’t come to build day?',
-    a: [''],
-    draft: true, todo: 'Can families build at home? Do they need to pick up a kit first? Any help offered on another day?',
+    a: ['Build day is optional. Build your car at home with the kit and the car rules, then check it in on {checkinDay} during club or on race day by {raceDayBy}. Mr. Brian can look it over when you check it in.'],
   },
   {
     id: 'check-in', q: 'How does car check-in work?',
@@ -104,29 +102,18 @@ export const FAQ = [
   },
   {
     id: 'awards', q: 'Are there prizes or awards?',
-    a: [''],
-    draft: true, todo: 'What awards are given (fastest, best design...?) and to which leagues.',
+    a: ['Yes. We give trophies for 1st, 2nd and 3rd place in speed, and 1st, 2nd and 3rd for design.'],
   },
   {
     id: 'change', q: 'How do I change or cancel my sign-up?',
     a: [
       'Open the private link from your confirmation email, or the one shown when you signed up. You can change names, ages and your contact details, add or remove a racer, or cancel. New racers can be added until {closes}.',
-      'If you ticked “Keep my private link on this phone”, the sign-up page shows it on that phone.',
-    ],
-  },
-  {
-    id: 'privacy', q: 'What do you do with my information?',
-    a: [
-      'Names, ages and your contact details are locked on your phone before they’re sent. Only Awana leaders, signed in with the church’s passphrase, can open them. The church’s server keeps the locked copy, the car numbers, the leagues and the counts.',
-      'We use your email address once, to send your confirmation. We never share or sell it, and we never put a child’s name in an email.',
-      'Every sign-up is deleted {purgeDays} days after race day. If you cancel, yours is deleted right away.',
-      'Nothing is saved on your phone unless you tick “Keep my private link on this phone”, and then only the link. We don’t use cookies.',
+      'Your link is saved on the phone you signed up on, so the sign-up page can find your sign-up again there.',
     ],
   },
   {
     id: 'contact', q: 'Who do I ask if I have a question?',
-    a: [''],
-    draft: true, todo: 'A contact person and how to reach them (a name, an email or a phone, or “ask at the check-in desk”).',
+    a: ['Ask Brian Smith or Patrick Simpson, or reply to your confirmation email.'],
   },
 ];
 

@@ -269,16 +269,20 @@ export function cleanEmail(v) {
 /**
  * Check what the parent typed. `errors` maps a field's key ("racer.0.first", "parent.phone")
  * to plain words; `record` is the cleaned sign-up when there are none.
+ * `others`: racers on the sign-up besides these typed ones (brothers and sisters picked from the
+ * family on file, docs/GRAND-PRIX-HOUSEHOLD-LOOKUP.md); `emailOptional`: the family's email on file
+ * gets the confirmation, so the typed one may be left empty.
  * @param {{ racers?: any[], parent?: any, build?: any }} form @param {Season} season
+ * @param {{ others?: number, emailOptional?: boolean }} [opts]
  * @returns {{ ok: boolean, errors: Record<string, string>, record: SignupRecord | null }}
  */
-export function checkSignup(form, season) {
+export function checkSignup(form, season, { others = 0, emailOptional = false } = {}) {
   /** @type {Record<string, string>} */
   const errors = {};
   const racersIn = Array.isArray(form.racers) ? form.racers : [];
   const { min, max } = ageRange(season);
-  if (!racersIn.length) errors.racers = 'Add at least one racer.';
-  if (racersIn.length > GP_RACERS_PER_SIGNUP) errors.racers = `At most ${GP_RACERS_PER_SIGNUP} racers on one sign-up.`;
+  if (!racersIn.length && !others) errors.racers = 'Add at least one racer.';
+  if (racersIn.length + others > GP_RACERS_PER_SIGNUP) errors.racers = `At most ${GP_RACERS_PER_SIGNUP} racers on one sign-up.`;
   const racers = racersIn.slice(0, GP_RACERS_PER_SIGNUP).map((r, i) => {
     const first = oneLine(r?.first, GP_NAME_MAX);
     const last = oneLine(r?.last, GP_NAME_MAX);
@@ -300,7 +304,7 @@ export function checkSignup(form, season) {
   const digits = phoneDigits(p.phone);
   if (!digits) errors['parent.phone'] = 'Type a phone number.';
   else if (digits.length < 10 || digits.length > 15) errors['parent.phone'] = 'That phone number looks short. Include the area code.';
-  if (!String(p.email ?? '').trim()) errors['parent.email'] = 'Type your email. Your car numbers and private link go there.';
+  if (!String(p.email ?? '').trim()) { if (!emailOptional) errors['parent.email'] = 'Type your email. Your car numbers and private link go there.'; }
   else if (!parent.email) errors['parent.email'] = 'That email doesn’t look right.';
   if (Object.keys(errors).length) return { ok: false, errors, record: null };
   parent.phone = phoneWords(parent.phone);

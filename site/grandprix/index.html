@@ -71,16 +71,17 @@
         <div class="notice notice--edit" id="edit-banner" hidden>
           <h3>Your sign-up</h3>
           <p>Change what you need, then tap Save. Each racer keeps their car number.</p>
+          <p><button type="button" class="btn btn--quiet" id="forget-edit" hidden>Forget it on this phone</button></p>
         </div>
 
         <ol class="racers" id="racers" aria-label="Racers"></ol>
 
-        <div class="nudge" id="nudge" hidden>
-          <p class="nudge-q">Signing up a brother or sister too?</p>
-          <div class="nudge-row">
-            <button type="button" class="btn btn--ink" id="nudge-add">Add a racer</button>
-            <button type="button" class="btn btn--quiet" id="nudge-no">No thanks</button>
-          </div>
+        <!-- Brothers and sisters on file (docs/GRAND-PRIX-HOUSEHOLD-LOOKUP.md section 7): filled only
+             when a typed name matches one child; a miss shows nothing. -->
+        <div class="sibs" id="sibs" hidden>
+          <p class="sibs-q" id="sibs-q"></p>
+          <div class="sibs-row" id="sibs-row"></div>
+          <p class="hint" id="sibs-mail"></p>
         </div>
 
         <button type="button" class="btn btn--add" id="add">
@@ -102,14 +103,11 @@
             <p class="err" id="p-phone-err"></p>
           </div>
           <div class="field">
-            <label for="p-email">Email</label>
+            <label for="p-email">Email <span id="p-email-opt" hidden>(optional)</span></label>
             <input id="p-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="120" required aria-describedby="p-email-hint p-email-err">
             <p class="hint" id="p-email-hint">Your car numbers and private change link go here.</p>
             <p class="err" id="p-email-err"></p>
           </div>
-          <!-- Phase 2 (docs/GRAND-PRIX-SIGNUP.md "Phase 2"): a "Find my other kids" step slots in here,
-               after the contact, once the owner approves the design. Nothing here today. -->
-          <div id="phase2-slot"></div>
         </fieldset>
 
         <label class="tick" for="build">
@@ -118,17 +116,12 @@
         </label>
 
 
-        <label class="tick tick--quiet" for="keep">
-          <input type="checkbox" id="keep">
-          <span><b>Keep my private link on this phone</b><small>So you can find your sign-up again. Only the link is saved, in this browser.</small></span>
-        </label>
 
         <div class="pot" aria-hidden="true">
           <label for="website">Leave this empty</label>
           <input id="website" name="website" tabindex="-1" autocomplete="off">
         </div>
 
-        <p class="privacy">Your details are locked on this phone before they’re sent, and only Awana leaders can open them. <a href="faq/#privacy">More about this</a></p>
 
         <div class="dock">
           <p class="form-error" id="form-error" role="alert"></p>
@@ -154,7 +147,7 @@
           <input id="link" readonly aria-label="Your private link">
           <button type="button" class="btn btn--ink" id="copy">Copy</button>
         </div>
-        <p class="hint" id="kept" role="status"></p>
+        <p class="hint" id="kept" role="status">Saved on this phone so you can find your sign-up again.</p>
         <button type="button" class="btn btn--quiet" id="forget" hidden>Forget it on this phone</button>
       </div>
       <p class="done-fee" id="done-fee" hidden></p>
@@ -195,13 +188,30 @@
     </section>
   </main>
 
+  <template id="sib-tpl">
+    <li class="racer racer--sib">
+      <div class="racer-head">
+        <h3 class="racer-title">Racer <span class="racer-n">1</span></h3>
+        <button type="button" class="racer-remove" aria-label="Remove this racer">Remove</button>
+      </div>
+      <div class="racer-tags">
+        <span class="chip chip--league"></span>
+        <span class="car-tag" hidden></span>
+      </div>
+      <p class="sib-name"></p>
+      <p class="hint">On file with the church. Leaders see the full name.</p>
+    </li>
+  </template>
+
   <template id="racer-tpl">
     <li class="racer">
       <div class="racer-head">
         <h3 class="racer-title">Racer <span class="racer-n">1</span></h3>
+        <button type="button" class="racer-remove" aria-label="Remove this racer">Remove</button>
+      </div>
+      <div class="racer-tags">
         <span class="chip" aria-live="polite"></span>
         <span class="car-tag" hidden></span>
-        <button type="button" class="racer-remove" aria-label="Remove this racer">Remove</button>
       </div>
       <div class="racer-grid">
         <div class="field">
@@ -224,6 +234,6 @@
     </li>
   </template>
 
-  <footer class="foot"><span class="checker" aria-hidden="true"></span><p>Kennebec Valley Baptist Church Awana · <a href="faq/#privacy">Privacy</a></p></footer>
+  <footer class="foot"><span class="checker" aria-hidden="true"></span><p><a href="faq/">FAQs</a></p></footer>
 </body>
 </html>

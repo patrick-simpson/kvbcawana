@@ -3,6 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { GrandPrix } from '../../worker/src/grandprix.js';
+import { GpLookup } from '../../worker/src/gplookup.js';
+import { openSibling } from '../../shared/gpHousehold.js';
 import * as gp from '../../shared/grandPrix.js';
 import { createHistoryKey, keyRing, unwrapPrivateKey } from '../../shared/cloud-crypto.js';
 import { createGrandPrixKey, openAsLeaders, openGrandPrixKey } from '../../shared/grandPrixCrypto.js';
@@ -34,14 +36,32 @@ const PHONES = {
 
 function memoryStore() {
   const map = new Map();
-  return { map, get: async (k) => structuredClone(map.get(k)), put: async (k, v) => { map.set(k, structuredClone(v)); }, delete: async (k) => map.delete(k) };
+  return {
+    map,
+    get: async (k) => structuredClone(map.get(k)),
+    // One key, or many in one put as the Durable Object takes them.
+    put: async (k, v) => { if (typeof k === 'object') for (const [kk, vv] of Object.entries(k)) map.set(kk, structuredClone(vv)); else map.set(k, structuredClone(v)); },
+    delete: async (k) => map.delete(k),
+    list: async ({ prefix = '' } = {}) => new Map([...map].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k, structuredClone(v)])),
+  };
 }
+
+// A SAMPLE roster for the sibling suggestions (made-up names; race day 2027-03-20).
+const ROSTER = {
+  header: ['Clubber ID', 'Inactive', 'First Name', 'Last Name', 'Birthdate', 'Club', 'Email', 'Alt Email'],
+  rows: [
+    ['901', '', 'Madison', 'Stonebridge', '4/2/2019', 'Sparks', 'madstone@gmail.com', 'dad.stone@example-work.org'],
+    ['902', '', 'Oliver', 'Stonebridge', '6/30/2015', 'T&T', 'madstone@gmail.com', ''],
+    ['903', '', 'Jo', 'Stonebridge', '1/5/2022', 'Cubbies', '', 'dad.stone@example-work.org'],
+  ],
+};
 
 async function world({ now = Date.parse('2027-01-10T15:00:00Z'), keyed = true } = {}) {
   const storage = memoryStore();
   const sent = [];
   const mail = { configured: () => true, from: () => 'awana@kvbchurch.org', graph: async (_m, _p, body) => { sent.push(body); return { ok: true, status: 202, body: null }; } };
   const g = new GrandPrix({ storage, now: () => now, mail: () => mail });
+  const lookup = new GpLookup({ storage, now: () => now, mail: () => mail, grandPrix: () => g, sleep: async () => {} });
   const h = await createHistoryKey('kennebec');
   const ring = await keyRing(await unwrapPrivateKey(h.wrapped, 'kennebec', h.pub), h.pub);
   let gpRing = null;
@@ -49,8 +69,9 @@ async function world({ now = Date.parse('2027-01-10T15:00:00Z'), keyed = true } 
     const key = await createGrandPrixKey(h.pub, ring);
     await storage.put('gp:key', { ...key, at: new Date(now).toISOString() });
     gpRing = await openGrandPrixKey(ring, key);
+    await lookup.takeRoster(ROSTER, now);
   }
-  return { g, storage, sent, gpRing };
+  return { g, lookup, storage, sent, gpRing };
 }
 
 const file = (rel) => readFileSync(path.join(ROOT, rel));
@@ -69,6 +90,8 @@ async function serve(page, w) {
       let res;
       if (api === '/v1/grandprix' && req.method() === 'GET') res = Response.json(await w.g.publicView());
       else if (api === '/v1/grandprix/signups' && req.method() === 'POST') res = await w.g.create(body, ip);
+      else if (api === '/v1/grandprix/lookup' && req.method() === 'POST') { w.lookups = (w.lookups || 0) + 1; w.asked = [...(w.asked || []), body]; res = await w.lookup.lookup(body, `203.0.113.${w.lookups}`); }
+      else if (api === '/v1/grandprix/lookup/confirm' && req.method() === 'POST') { w.confirmed = body; res = await w.lookup.confirm(body, tok, ip); }
       else {
         const m = /^\/v1\/grandprix\/signups\/([^/]+)$/.exec(api);
         if (m && req.method() === 'GET') res = await w.g.read(m[1], tok, ip);
@@ -122,14 +145,15 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.fill('#r0-last', 'Racewell');
       await page.fill('#r0-age', '6');
       await expect(page.locator('.racer').first().locator('.chip')).toHaveText('Junior league · Puggles to Sparks');
-      // The brother-or-sister card, one tap: a racer with the last name filled in.
-      await expect(page.locator('#nudge')).toBeVisible();
-      await expect(page.locator('#nudge-add')).toHaveText('Add another Racewell');
+      // Not on file: nothing is shown (no "not found").
+      await page.locator('#r0-age').focus();
+      await page.waitForTimeout(1000);
+      await expect(page.locator('#sibs')).toBeHidden();
       if (phone === 'Pixel 7') await shot(page, 'form-pixel7.png');
-      await page.click('#nudge-add');
-      await expect(page.locator('#r1-last')).toHaveValue('Racewell');
+      await page.click('#add');
       await expect(page.locator('#r1-first')).toBeFocused();
       await page.fill('#r1-first', 'Quintessa');
+      await page.fill('#r1-last', 'Racewell');
       await page.fill('#r1-age', '10');
       await expect(page.locator('.racer').nth(1).locator('.chip')).toHaveText('Senior league · T&T and Trek');
       await expect(page.locator('.racer').nth(1).locator('.fee')).toBeHidden();
@@ -152,7 +176,6 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.fill('#p-phone', '207 555 0142');
       await page.fill('#p-email', 'pat.racewell@example.org');
       await page.check('#build');
-      await page.check('#keep');
       await noOverflow(page);
       if (phone === 'iPhone 14') await shot(page, 'form-filled-iphone14.png');
       await expect(page.locator('#submit')).toHaveText('Sign up 3 racers');
@@ -178,12 +201,18 @@ for (const [phone, device] of Object.entries(PHONES)) {
       expect(w.sent[0].message.body.content).not.toContain('Zebulon');
       expect(w.sent[0].message.toRecipients[0].emailAddress.address).toBe('pat.racewell@example.org');
 
-      // Kept on this phone: only the link.
+      // Kept on this phone by itself (owner 2026-12-11): only the link, no cookie.
+      await expect(page.locator('#kept')).toHaveText('Saved on this phone so you can find your sign-up again.');
       const link = await page.locator('#link').inputValue();
       expect(link).toMatch(/^https:\/\/gp\.test\/grandprix\/#edit=/);
       expect(await page.evaluate(() => Object.keys(localStorage))).toEqual(['awanaGrandPrixLink.v1']);
       expect(await page.evaluate(() => document.cookie)).toBe('');
 
+      await page.goto('about:blank');
+      await page.goto(`${ORIGIN}/grandprix/`);
+      await expect(page.getByRole('link', { name: 'See or change your sign-up' })).toBeVisible();
+      await expect(page.locator('.privacy')).toHaveCount(0);
+      await expect(page.locator('.foot a')).toHaveText(['FAQs']);
       // Change with the link: rename racer 2, add a fourth.
       await page.goto(link);
       await expect(page.locator('#edit-banner')).toBeVisible();
@@ -268,7 +297,10 @@ test.describe('Grand Prix FAQs', () => {
     const ids = publishedFaq().map((f) => f.id);
     await expect(page.locator('details.faq')).toHaveCount(ids.length);
     for (const d of FAQ.filter((f) => f.draft)) await expect(page.locator(`#${d.id}`)).toHaveCount(0);
-    await expect(page.locator('.jump a')).toHaveCount(ids.length);
+    // Each question once (owner: the jump list made them look listed twice): no jump list.
+    await expect(page.locator('nav.jump, .jump a')).toHaveCount(0);
+    for (const f of publishedFaq()) await expect(page.getByText(f.q, { exact: true })).toHaveCount(1);
+    await expect(page.locator('#privacy')).toHaveCount(0);
     await shot(page, 'faq-iphone14.png');
     for (const id of ids) {
       const d = page.locator(`#${id}`);
@@ -281,11 +313,117 @@ test.describe('Grand Prix FAQs', () => {
     await expect(page.locator('#cost')).toHaveAttribute('open', '');
     await expect(page.locator('#cost')).toContainText('Racing is free for Awana-aged clubbers and students, Journey included.');
     await expect(page.locator('#cost')).toContainText('Pay it at the check-in desk any Wednesday night before the race. We can’t take payments on race day.');
-    await expect(page.locator('#privacy')).not.toHaveAttribute('open', '');
+    await expect(page.locator('#awards')).not.toHaveAttribute('open', '');
+    // A link to another question on the same page opens it too (hashchange).
+    await page.evaluate(() => { location.hash = '#awards'; });
+    await expect(page.locator('#awards')).toHaveAttribute('open', '');
+    await expect(page.locator('#awards')).toBeInViewport();
     await page.goto('about:blank');
-    await page.goto(`${ORIGIN}/grandprix/faq/#privacy`);
-    await expect(page.locator('#privacy')).toHaveAttribute('open', '');
+    await page.goto(`${ORIGIN}/grandprix/faq/#kit`);
+    await expect(page.locator('#kit')).toHaveAttribute('open', '');
+    await expect(page.locator('#kit')).toContainText('Kids’ car kits are free.');
     await expect(page.locator('#deadline [data-gp="closes"]')).toHaveText('Sat, Mar 6 at 4 PM');
     expect(await page.evaluate(() => window.__csp)).toEqual([]);
   });
 });
+
+// Brothers and sisters on file (docs/GRAND-PRIX-HOUSEHOLD-LOOKUP.md section 7): a whole typed
+// name that is on the roster offers the others as masks; a tap adds one as a row that shows only
+// the mask and league; the leaders open the full name; the family's email gets the confirmation.
+for (const [phone, device] of Object.entries(PHONES)) {
+  test.describe(`Grand Prix brothers and sisters on ${phone}`, () => {
+    test.use({ ...device, timezoneId: 'America/New_York' });
+
+    test('a typed name on file offers its siblings as masks; a tap adds them; the family email gets the confirmation', async ({ page }) => {
+      const w = await world();
+      await serve(page, w);
+      await page.goto(`${ORIGIN}/grandprix/`);
+      await page.fill('#r0-first', 'Maddie');   // a nickname finds Madison
+      await page.fill('#r0-last', 'Stonebridge');
+      // Never asked while a name is half typed.
+      expect(w.lookups || 0).toBeLessThanOrEqual(1);
+      await page.fill('#r0-age', '7');
+      await expect(page.locator('#sibs')).toBeVisible();
+      await expect(page.locator('#sibs-q')).toHaveText('Signing up more of the Stonebridge family?');
+      await expect(page.locator('.sib-chip')).toHaveText(['+ J··· Stonebridge · Junior', '+ O···r Stonebridge · Senior']);
+      await expect(page.locator('#sibs-mail')).toHaveText("We'll send the confirmation to dad···@··· and mad···@gmail.com.");
+      await expect(page.locator('#p-email-opt')).toBeVisible();
+      expect(w.asked.map((a) => `${a.first} ${a.last}`)).toEqual(['Maddie Stonebridge']);
+      const tag = phone === 'Pixel 7' ? 'pixel7' : 'iphone14';
+      await page.locator('#sibs').scrollIntoViewIfNeeded();
+      await shot(page, `chips-${tag}.png`);
+      await page.locator('.sib-chip', { hasText: 'O···r' }).click();
+      await expect(page.locator('.racer--sib .sib-name')).toHaveText(['O···r Stonebridge']);
+      await expect(page.locator('.racer--sib input')).toHaveCount(0);   // never editable
+      await expect(page.locator('.sib-chip')).toHaveText(['+ J··· Stonebridge · Junior']);
+      await page.locator('.sib-chip').click();
+      await expect(page.locator('#sibs')).toBeHidden();
+      await expect(page.locator('.racer--sib')).toHaveCount(2);
+      await page.locator('.racer--sib').first().scrollIntoViewIfNeeded();
+      await shot(page, `sib-rows-${tag}.png`);
+      // Remove one with its own button, add it back.
+      await page.getByRole('button', { name: 'Remove J··· Stonebridge' }).click();
+      await expect(page.locator('.sib-chip')).toHaveText(['+ J··· Stonebridge · Junior']);
+      await page.locator('.sib-chip').click();
+      await page.fill('#p-name', 'Pat Stonebridge');
+      await page.fill('#p-phone', '207 555 0177');
+      // No typed email: the family's email on file gets it.
+      await expect(page.locator('#submit')).toHaveText('Sign up 3 racers');
+      await page.click('#submit');
+      await expect(page.locator('#done')).toBeVisible();
+      await expect(page.locator('#cars li span')).toHaveText(['Maddie · Junior', 'O···r Stonebridge · Senior', 'J··· Stonebridge · Junior']);
+      await expect(page.locator('#done-mail')).toHaveText('We emailed your car numbers, the dates and your private link to dad···@··· and mad···@gmail.com.');
+      expect(w.confirmed.picks).toHaveLength(2);
+      expect(w.confirmed.skip).toBeUndefined();
+      const mailTo = w.sent.at(-1).message.toRecipients.map((r) => r.emailAddress.address).sort();
+      expect(mailTo).toEqual(['dad.stone@example-work.org', 'madstone@gmail.com']);
+      // The family's own address: the children by full name (the one email that may carry them).
+      expect(w.sent.at(-1).message.body.content).toMatch(/Signed up: Madison Stonebridge, (Oliver Stonebridge, Jo Stonebridge|Jo Stonebridge, Oliver Stonebridge)\./);
+      await shot(page, `chips-finish-${tag}.png`);
+      // The leaders open the full names; the stored values hold none of them.
+      const list = (await w.storage.get('gp:list:2027')).list;
+      expect(list[0].cars.map((c) => c.league)).toEqual(['junior', 'senior', 'junior']);
+      const lead = await openAsLeaders(w.gpRing, list[0].id, (await w.storage.get(`gp:s:${list[0].id}`)).leaders);
+      expect(lead.racers[0].first).toBe('Maddie');
+      expect(await openSibling(w.gpRing, lead.racers[1].sib)).toMatchObject({ first: 'Oliver', last: 'Stonebridge' });
+      const stored = JSON.stringify([...w.storage.map.entries()].filter(([k]) => k.startsWith('gp:')));
+      for (const secret of ['Oliver', 'Madison', 'madstone', '0177']) expect(stored).not.toContain(secret);
+      // Open the private link: the picked ones come back as their masks.
+      await page.goto(await page.locator('#link').inputValue());
+      await expect(page.locator('.racer--sib .sib-name')).toHaveText(['O···r Stonebridge', 'J··· Stonebridge']);
+      expect(await page.evaluate(() => window.__csp)).toEqual([]);
+    });
+  });
+}
+
+// The sticky bar never covers what a parent scrolls to (owner's review 2026-12-11).
+for (const [name, device] of [['360x740', { viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }], ...Object.entries(PHONES)]) {
+  test.describe(`Grand Prix sticky bar at ${name}`, () => {
+    test.use({ ...device, timezoneId: 'America/New_York' });
+
+    test('"Add another racer" and the last controls are tappable, never under the bar; Remove sits in the racer header', async ({ page }) => {
+      const w = await world();
+      await serve(page, w);
+      await page.goto(`${ORIGIN}/grandprix/`);
+      await page.click('#add');
+      await page.fill('#r1-age', '41');
+      const open = async (sel) => {
+        const el = page.locator(sel).last();
+        await el.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(150);
+        const ok = await el.evaluate((n) => {
+          const r = n.getClientRects()[0];   // a link that wraps: its first line
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return Boolean(hit && (hit === n || n.contains(hit)));
+        });
+        expect(ok, `${sel} is not covered`).toBe(true);
+      };
+      for (const sel of ['#add', '.racer .fee', '#build', '.add-hint']) await open(sel);
+      // Remove is on the same line as "Racer 2", at the right.
+      const title = await page.locator('.racer').nth(1).locator('.racer-title').boundingBox();
+      const remove = await page.locator('.racer').nth(1).locator('.racer-remove').boundingBox();
+      expect(Math.abs((remove.y + remove.height / 2) - (title.y + title.height / 2))).toBeLessThan(8);
+      expect(remove.x).toBeGreaterThan(title.x + title.width);
+    });
+  });
+}

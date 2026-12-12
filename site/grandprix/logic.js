@@ -64,18 +64,6 @@ export function leagueChip(ageText, season, gp) {
   return { tone: 'warn', text: `${min} and up`, league: '', fee: false };
 }
 
-/**
- * Should the "brother or sister too?" card show: the LAST racer has a first and last name,
- * there is room for another, and the parent has not waved it away.
- * @param {{ first: string, last: string }[]} racers @param {number} max @param {boolean} dismissed
- */
-export function siblingNudge(racers, max, dismissed) {
-  if (dismissed || racers.length >= max || !racers.length) return null;
-  const last = racers[racers.length - 1];
-  const surname = String(last.last || '').trim();
-  if (!String(last.first || '').trim() || surname.length < 2) return null;
-  return { last: surname };
-}
 
 /** What the page says when it is not taking sign-ups. @param {string} why @param {string} closes words like "Sat, Mar 6 at 2 PM" */
 export function closedWords(why, closes) {
@@ -131,4 +119,49 @@ export function fieldId(key) {
   const m = /^racer\.(\d+)\.(first|last|age)$/.exec(key);
   if (m) return `r${m[1]}-${m[2]}`;
   return { 'parent.name': 'p-name', 'parent.phone': 'p-phone', 'parent.email': 'p-email', racers: 'racers' }[key] || '';
+}
+
+// ── brothers and sisters on file (docs/GRAND-PRIX-HOUSEHOLD-LOOKUP.md section 7) ──
+
+/** "a", "a and b", "a, b and c". @param {string[]} list */
+export function andWords(list) {
+  if (list.length <= 1) return list[0] || '';
+  return `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`;
+}
+
+/** The first and last letters a mask shows, to compare with a typed name. @param {string} name */
+const ends = (name) => {
+  const letters = Array.from(String(name || '').trim());
+  if (!letters.length) return '';
+  return letters.length <= 2 ? letters[0].toLowerCase() : `${letters[0]}${letters.at(-1)}`.toLowerCase();
+};
+
+/**
+ * The siblings to offer: each with a league (one without cannot race), not picked yet, and
+ * not one the parent already typed (a typed row with the same last name whose first name has
+ * the mask's first and last letters).
+ * @param {{ last: string, siblings: { name: string, league: string | null, pick: string }[] }} match
+ * @param {{ first: string, last: string }[]} typed @param {string[]} picked
+ */
+export function siblingsToOffer(match, typed, picked) {
+  const last = String(match.last || '').trim().toLowerCase();
+  return (match.siblings || []).filter((s) => {
+    if (!s.league || picked.includes(s.pick)) return false;
+    const mask = String(s.name || '').replace(/·/g, '');
+    return !typed.some((t) => String(t.last || '').trim().toLowerCase() === last && ends(t.first) === mask.toLowerCase());
+  });
+}
+
+/** A sibling's chip: "M···n Stone · Junior". @param {{ name: string, league: string | null }} s @param {string} last @param {any} season */
+export function siblingWords(s, last, season) {
+  const l = season.leagues.find((/** @type {any} */ x) => x.id === s.league);
+  return `${s.name} ${last}${l ? ` · ${l.name}` : ''}`;
+}
+
+/** The question over the chips. @param {string} last */
+export const siblingQuestion = (last) => `Signing up more of the ${last} family?`;
+
+/** Where the confirmation goes, for a match. @param {string[]} emails */
+export function siblingMailWords(emails) {
+  return emails.length ? `We'll send the confirmation to ${andWords(emails)}. Type an email below too if you want it there as well.` : '';
 }

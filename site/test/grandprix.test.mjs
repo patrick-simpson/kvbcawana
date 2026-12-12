@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as gp from '../../shared/grandPrix.js';
 import {
-  LINK_STORE, carsWords, changeRacers, closedWords, fieldId, leagueChip, mailWords, problemWords, seasonTokens, siblingNudge,
+  LINK_STORE, carsWords, changeRacers, closedWords, fieldId, leagueChip, mailWords, problemWords, seasonTokens, andWords, siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer,
 } from '../grandprix/logic.js';
 import { FAQ, RULES, publishedFaq, wordsHtml } from '../grandprix/content.mjs';
 import { faqPage, signupPage, starburst, tearPath } from '../grandprix/render.mjs';
@@ -49,12 +49,22 @@ test('the league chip follows the age as it is typed', () => {
   assert.equal(leagueChip('x', S, gp).text, 'Numbers only');
 });
 
-test('the brother-or-sister card: after a first and last name, while there is room, unless waved away', () => {
-  assert.equal(siblingNudge([{ first: 'Ada', last: '' }], 6, false), null);
-  assert.deepEqual(siblingNudge([{ first: 'Ada', last: 'Lovelace' }], 6, false), { last: 'Lovelace' });
-  assert.equal(siblingNudge([{ first: 'Ada', last: 'Lovelace' }], 6, true), null);
-  assert.equal(siblingNudge(Array(6).fill({ first: 'A', last: 'Bee' }), 6, false), null);
-  assert.deepEqual(siblingNudge([{ first: 'Ada', last: 'Lovelace' }, { first: 'Ben', last: 'Lovelace' }], 6, false), { last: 'Lovelace' });
+test('brothers and sisters on file: masks only, nothing typed twice, plain words', () => {
+  const match = { last: 'Stone', siblings: [
+    { name: 'M···n', league: 'junior', pick: 'a'.repeat(22) },
+    { name: 'O···r', league: 'senior', pick: 'b'.repeat(22) },
+    { name: 'J···', league: null, pick: 'c'.repeat(22) },
+  ] };
+  // One without a league cannot race; one picked is not offered again; one already typed is hidden.
+  assert.deepEqual(siblingsToOffer(match, [], []).map((x) => x.name), ['M···n', 'O···r']);
+  assert.deepEqual(siblingsToOffer(match, [], ['a'.repeat(22)]).map((x) => x.name), ['O···r']);
+  assert.deepEqual(siblingsToOffer(match, [{ first: 'Madison', last: 'stone' }], []).map((x) => x.name), ['O···r']);
+  assert.deepEqual(siblingsToOffer(match, [{ first: 'Madison', last: 'Other' }], []).map((x) => x.name), ['M···n', 'O···r']);
+  assert.equal(siblingWords(match.siblings[0], 'Stone', S), 'M···n Stone · Junior');
+  assert.equal(siblingQuestion('Stone'), 'Signing up more of the Stone family?');
+  assert.equal(andWords(['a', 'b', 'c']), 'a, b and c');
+  assert.match(siblingMailWords(['mad···@gmail.com']), /^We'll send the confirmation to mad···@gmail\.com\./);
+  assert.equal(siblingMailWords([]), '');
 });
 
 test('closed, problems and the email in plain words', () => {
@@ -80,9 +90,12 @@ test('a change names each kept racer’s car and leaves a new one null', () => {
 test('the FAQ: one data file, the owner’s cost answer, facts only, drafts never published', () => {
   const ids = FAQ.map((f) => f.id);
   assert.equal(new Set(ids).size, ids.length);
-  for (const id of ['who', 'awana', 'cost', 'leagues', 'build-day', 'check-in', 'car-rules', 'race-day', 'adult-league', 'change', 'privacy', 'deadline']) {
+  for (const id of ['who', 'awana', 'cost', 'leagues', 'build-day', 'check-in', 'car-rules', 'race-day', 'adult-league', 'change', 'deadline', 'kit', 'no-build-day', 'contact', 'awards']) {
     assert.ok(publishedFaq().some((f) => f.id === id), `${id} is published`);
   }
+  assert.equal(FAQ.find((f) => f.id === 'awards').a[0], 'Yes. We give trophies for 1st, 2nd and 3rd place in speed, and 1st, 2nd and 3rd for design.');
+  assert.equal(FAQ.find((f) => f.id === 'kit').a[0].startsWith('Kids’ car kits are free. Pick one up at the check-in desk on a Wednesday night.'), true);
+  assert.ok(!/@|\(\d{3}\)|\d{3}-\d{4}/.test(FAQ.find((f) => f.id === 'contact').a.join(' ')), 'names only on the page');
   const cost = FAQ.find((f) => f.id === 'cost');
   assert.equal(cost.a[0], 'Racing is free for Awana-aged clubbers and students, Journey included.');
   assert.equal(cost.a[1], 'Adults {feeAge} and up race in the Adult League for {fee}. Pay it at the check-in desk any Wednesday night before the race. We can’t take payments on race day.');
@@ -94,15 +107,16 @@ test('the FAQ: one data file, the owner’s cost answer, facts only, drafts neve
   for (const d of FAQ.filter((f) => f.draft)) assert.ok(!page.includes(`id="${d.id}"`), `${d.id} is not published`);
   for (const f of publishedFaq()) {
     assert.ok(page.includes(`<details class="faq" id="${f.id}">`), f.id);
-    assert.ok(page.includes(`<a href="#${f.id}">`), `${f.id} in the jump list`);
+    assert.equal(page.split(`>${wordsHtml(f.q, T)}<`).length - 1, 1, `${f.id} is listed once`);
   }
   assert.ok(!/TO FILL|TODO|placeholder/i.test(page));
   // Plain words: no slogans, at most no exclamation marks on the FAQ.
   assert.ok(!/seamless|effortless|dive in|thrilled|exciting journey|Don’t worry/i.test(page));
   assert.equal((page.replace(/<[^>]+>/g, '').match(/!/g) || []).length, 0);
   assert.throws(() => wordsHtml('{nope}', T), /unknown token/);
-  // The privacy answer says what is built: the purge after race day.
-  assert.match(FAQ.find((f) => f.id === 'privacy').a.join(' '), /\{purgeDays\} days after race day/);
+  // Owner 2026-12-11: no privacy question (the sealing and the purge stay as built), no jump list.
+  assert.ok(!FAQ.some((f) => f.id === 'privacy'));
+  assert.ok(!/class="jump"/.test(page));
   assert.equal(T.purgeDays, String(gp.GP_PURGE_DAYS));
   assert.ok(RULES.every((g) => g.items.length));
 });
