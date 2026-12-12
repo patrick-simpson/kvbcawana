@@ -42,6 +42,11 @@ let lookupSentAt = -Infinity;
 /** The pause in typing before asking (owner 2026-12-11: "after I typed in Sophia sim it should have done that"). */
 const LOOKUP_PAUSE_MS = 400;
 const LOOKUP_GAP_MS = 2000;
+/** How long the sign-up waits for the race sheet files before sending the email without them. */
+const SHEETS_WAIT_MS = 15000;
+/** A changed sign-up: the record and car numbers as they were opened, to send only changed racers' sheets. */
+let editRecord = null;
+/** @type {(number | null)[]} */ let editCars = [];
 let busy = false;
 /** @type {number[]} */ let lastCars = [];
 
@@ -462,21 +467,35 @@ async function submit(e) {
     const parent = await sealForParent(secrets.key, secrets.id, c.record);
     if (!leaders || !parent) { $('form-error').textContent = 'Some names are too long. Shorten them and try again.'; return; }
     const email = c.record.parent.email;
-    const common = { build: c.record.build, leaders, parent, ...(email ? { mail: { email, key: secrets.key } } : {}) };
+    // The confirmation waits until the car numbers are back and the race sheets are made (mailLater, then /mail).
+    const common = { build: c.record.build, leaders, parent, ...(email ? { mail: { email, key: secrets.key }, mailLater: true } : {}) };
+    const before = edit ? editRecord : null;
     const res = edit
       ? await api('PUT', `/v1/grandprix/signups/${secrets.id}`, { ...common, racers: changeRacers(rows, c.plain) }, secrets.token)
       : await api('POST', '/v1/grandprix/signups', { id: secrets.id, token: secrets.token, website: $('website').value, ...common, racers: c.plain });
     if (res.status !== 200 || !res.body) { $('form-error').textContent = problemWords(res.status, res.body); return; }
+    // The race sheets of the racers typed here (a changed sign-up: only those new or changed), made on
+    // this phone, go with the confirmation: to the email typed, else to the family's email on file.
+    const link = editLink(secrets, `${location.origin}${location.pathname}`);
+    const wantSheets = Boolean(email) || Boolean(match && match.household);
+    btn.textContent = 'Sending your email…';
+    const sheets = wantSheets ? await sheetsForMail(c.record, res.body.cars || [], link, before) : [];
+    const answer = { ...res.body };
+    if (res.body.mailed === 'later') {
+      const m = await api('POST', `/v1/grandprix/signups/${secrets.id}/mail`, { mail: { email, key: secrets.key }, sheets }, secrets.token);
+      answer.mailed = m.status === 200 && m.body ? m.body.mailed : 'failed';
+      answer.sheets = m.status === 200 && m.body ? m.body.sheets : 'none';
+    }
     // The family on file gets the confirmation too (with the children's full names: their own address).
     let onFile = null;
     if (match && match.household) {
       const r = await api('POST', '/v1/grandprix/lookup/confirm', {
         id: secrets.id, household: match.household, key: secrets.key,
-        picks: rows.filter((x) => x.sib && x.sib.pick).map((x) => x.sib.pick), ...(email ? { skip: email } : {}),
+        picks: rows.filter((x) => x.sib && x.sib.pick).map((x) => x.sib.pick), ...(email ? { skip: email } : { sheets }),
       }, secrets.token);
       onFile = r.status === 200 && r.body ? r.body : null;
     }
-    finish(res.body, secrets, c.record, Boolean(edit), onFile);
+    finish(answer, secrets, c.record, Boolean(edit), onFile);
   } finally {
     busy = false;
     btn.disabled = false;
@@ -489,6 +508,8 @@ function finish(answer, secrets, record, changed, onFile = null) {
   lastCars = cars.map((x) => x.n).filter((n) => typeof n === 'number');
   rows.forEach((row, i) => { row.car = cars[i] ? cars[i].n : null; });
   edit = secrets;
+  editRecord = record;
+  editCars = cars.map((x) => x.n ?? null);
   const list = $('cars');
   list.replaceChildren(...cars.map((car, i) => {
     const li = document.createElement('li');
@@ -506,7 +527,8 @@ function finish(answer, secrets, record, changed, onFile = null) {
   $('done-title').textContent = changed ? 'Your changes are saved' : 'See you on race day';
   const typedMail = answer.mailed && answer.mailed !== 'none' ? mailWords(answer.mailed) : '';
   const fileMail = onFile && onFile.mailed === 'sent' && onFile.to?.length ? `We emailed your car numbers, the dates and your private link to ${andWords(onFile.to)}.` : '';
-  $('done-mail').textContent = [fileMail, answer.mailed === 'sent' && fileMail ? 'Also sent to the email you typed.' : typedMail].filter(Boolean).join(' ') || mailWords('failed');
+  const sheetsMail = answer.sheets === 'attached' || onFile?.sheets === 'attached' ? 'Your race sheets are in that email too.' : '';
+  $('done-mail').textContent = [fileMail, answer.mailed === 'sent' && fileMail ? 'Also sent to the email you typed.' : typedMail, sheetsMail].filter(Boolean).join(' ') || mailWords('failed');
   const fees = cars.filter((x) => x.fee).length;
   $('done-fee').hidden = !fees;
   $('done-fee').textContent = fees ? `${fees === 1 ? 'One racer is' : `${fees} racers are`} ${season.feeAge} or older: ${gp.GP_FEE_WORDS}` : '';
@@ -515,7 +537,7 @@ function finish(answer, secrets, record, changed, onFile = null) {
   // Always kept on this phone (owner 2026-12-11), so the parent finds the sign-up again here.
   try { localStorage.setItem(LINK_STORE, link); } catch { /* private mode: nothing kept */ }
   showKept();
-  drawSheets($('done-sheets'), record, cars, link);
+  drawSheets($('done-sheets'), record, cars, link, onFile && onFile.mailed === 'sent' ? onFile.to || [] : []);
   $('signup').hidden = true;
   $('done').hidden = false;
   $('dates').hidden = false;
@@ -573,7 +595,7 @@ function savePdf(bytes, name) {
  * sister or parent picked from the family on file is only a mask here, so their sheet is the
  * leaders' to print. @param {HTMLElement} box @param {any} record @param {any[]} cars @param {string} link
  */
-function drawSheets(box, record, cars, link) {
+function drawSheets(box, record, cars, link, onFileTo = []) {
   const row = box.querySelector('.sheets-row');
   const typed = record.racers.map((r, i) => ({ r, car: cars[i] })).filter((x) => !x.r.sib && x.car);
   const racers = typed.map(({ r, car }) => ({ first: r.first, last: r.last, league: r.league, pays: Boolean(r.pays), car: typeof car.n === 'number' ? car.n : null }));
@@ -600,9 +622,43 @@ function drawSheets(box, record, cars, link) {
     all.addEventListener('click', () => make(racers, `Grand Prix ${season.season} race sheets.pdf`, all));
     buttons.push(all);
   }
-  const masked = record.racers.filter((r) => r.sib).map((r) => Object.assign(document.createElement('p'), { className: 'note', textContent: `${r.mask}: the leaders print this race sheet.` }));
+  // A brother, sister or parent picked from the family on file: their sheet is made by the leaders' print job
+  // and emailed to the family's address on file.
+  const masked = record.racers.filter((r) => r.sib).map((r) => Object.assign(document.createElement('p'), {
+    className: 'note', textContent: onFileTo.length ? `${r.mask}: race sheet coming by email to ${andWords(onFileTo)}.` : `${r.mask}: the leaders print this race sheet.`,
+  }));
   row.replaceChildren(...buttons, ...masked);
   box.hidden = !buttons.length && !masked.length;
+}
+
+/** Bytes as base64, in pieces (a sheet is about 50 KB). @param {Uint8Array} bytes */
+function toBase64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/**
+ * The race sheets for the confirmation email: one PDF per racer typed on this phone (a changed
+ * sign-up: only the racers new or changed since `before`), as the Worker takes them. [] when they
+ * could not be made in time; the email then says to download them from the link.
+ * @param {any} record @param {any[]} cars @param {string} link @param {any} before
+ */
+async function sheetsForMail(record, cars, link, before) {
+  const same = (a, b) => a && b && a.first === b.first && a.last === b.last && a.league === b.league && Boolean(a.pays) === Boolean(b.pays);
+  const racers = record.racers.map((r, i) => ({ r, car: cars[i] })).filter((x) => !x.r.sib && x.car)
+    .filter(({ r, car }) => !before || !before.racers.some((o, j) => same(o, r) && editCars[j] === car.n))
+    .map(({ r, car }) => ({ first: r.first, last: r.last, league: r.league, pays: Boolean(r.pays), car: typeof car.n === 'number' ? car.n : null }))
+    .slice(0, gp.GP_SHEETS_MAX);
+  if (!racers.length) return [];
+  try {
+    const kit = await Promise.race([loadSheetKit(), new Promise((_, no) => setTimeout(() => no(new Error('slow')), SHEETS_WAIT_MS))]);
+    const out = [];
+    for (const r of racers) out.push({ name: sheetFileName(r), pdf: toBase64(await raceSheetsPdf({ ...kit, season, racers: [r], link })) });
+    return out;
+  } catch {
+    return [];
+  }
 }
 
 // ── changing a sign-up ──────────────────────────────────────────────────────
@@ -632,6 +688,8 @@ async function openEdit(secrets) {
     if (r.sib) addSibling({ mask: r.mask, league: r.league, sealed: r.sib, parent: Boolean(r.parent), choice: gp.choiceOf(r.league, Boolean(r.pays)) }, { car });
     else addRacer({ first: r.first, last: r.last, league: gp.choiceOf(r.league, Boolean(r.pays)) }, { car });
   });
+  editRecord = record;
+  editCars = res.body.cars.map((x) => x.n ?? null);
   $('p-name').value = record.parent.name;
   $('p-email').value = record.parent.email;
   $('build').checked = Boolean(record.build);

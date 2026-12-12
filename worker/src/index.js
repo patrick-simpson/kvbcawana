@@ -11,7 +11,7 @@ import { IMPORT_BODY_MAX, ROWS_BODY_MAX } from './history.js';
 import { readLimited } from './classroom.js';
 import { SLIDES_ASSET_REQ_BYTES, SLIDES_BODY_MAX } from './slides.js';
 import { PHOTO_BODY_MAX } from './wording.js';
-import { GP_BODY_MAX } from './grandprix.js';
+import { GP_BODY_MAX, GP_SHEETS_BODY_MAX } from './grandprix.js';
 import { GP_LOOKUP_BODY_MAX } from './gplookup.js';
 import { GP_MAIL_BODY_MAX } from './gpjobs.js';
 
@@ -64,7 +64,10 @@ export const BODY_CAPS = [
   { method: 'POST', path: /^\/v1\/grandprix\/signups$/, max: GP_BODY_MAX },
   { method: 'PUT', path: /^\/v1\/grandprix\/signups\/[^/]+$/, max: GP_BODY_MAX },
   // The Grand Prix sibling suggestions (gplookup.js): small public bodies.
-  { method: 'POST', path: /^\/v1\/grandprix\/lookup(\/confirm)?$/, max: GP_LOOKUP_BODY_MAX },
+  { method: 'POST', path: /^\/v1\/grandprix\/lookup$/, max: GP_LOOKUP_BODY_MAX },
+  // The confirmation with the race sheets the page made (grandprix.js GP_SHEETS_BODY_MAX).
+  { method: 'POST', path: /^\/v1\/grandprix\/lookup\/confirm$/, max: GP_SHEETS_BODY_MAX },
+  { method: 'POST', path: /^\/v1\/grandprix\/signups\/[^/]+\/mail$/, max: GP_SHEETS_BODY_MAX },
   // The Grand Prix print job's family email (gpjobs.js): the race sheets as base64 (machine token).
   { method: 'POST', path: /^\/v1\/grandprix\/jobs\/[a-f0-9]{16}\/mail$/, max: GP_MAIL_BODY_MAX },
   { method: 'POST', path: /^\/v1\/history\/rows$/, max: ROWS_BODY_MAX },

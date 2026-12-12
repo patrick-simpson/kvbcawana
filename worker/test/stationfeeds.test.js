@@ -168,7 +168,7 @@ describe('the roster, read by the Worker and sealed to the stations', () => {
     const next = (await st.call('GET', '/v1/station/roster')).body;
     expect(next.bundle.id).not.toBe(first);
     expect(next.rows).toBe(4);
-  });
+  }, 20000);   // several roster reads with sealing: over 5 s on a loaded Windows runner (CI 2026-12-12)
 
   it('a cut download, a page or a sign-in form keeps the last good copy, and tries again after 10 minutes', async () => {
     const t = await make();

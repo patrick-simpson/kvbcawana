@@ -7,7 +7,7 @@ import {
   GP_WRONG_TOKEN_MAX,
 } from '../src/grandprix.js';
 import { bodyCapFor } from '../src/index.js';
-import { GP_PURGE_DAYS, GP_RACERS_MAX, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, checkSignup, plainOf } from '../../shared/grandPrix.js';
+import { GP_PURGE_DAYS, GP_RACERS_MAX, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, GP_SHEETS_MAX, GP_SHEET_MAX_BYTES, checkSignup, plainOf } from '../../shared/grandPrix.js';
 import { createHistoryKey, keyRing, unwrapPrivateKey } from '../../shared/cloud-crypto.js';
 import {
   createGrandPrixKey, newSignupSecrets, openAsLeaders, openAsParent, openGrandPrixKey, parseEditHash, sealForLeaders, sealForParent,
@@ -37,10 +37,12 @@ async function setup({ env = MS, start = Date.parse('2027-01-10T15:00:00Z'), key
   let t = start;
   const storage = memoryStore();
   const sent = [];
+  /** Microsoft's answer to a send (a test may refuse one with attachments). */
+  let graphAnswer = (/** @type {any} */ _body) => 202;
   const fetchFn = async (url, init = {}) => {
     const u = String(url);
     if (u.startsWith('https://login.microsoftonline.com/')) return Response.json({ access_token: 'app-token', expires_in: 3600 });
-    if (u.startsWith('https://graph.microsoft.com/v1.0/users/')) { sent.push({ url: u, body: JSON.parse(init.body) }); return new Response(null, { status: 202 }); }
+    if (u.startsWith('https://graph.microsoft.com/v1.0/users/')) { const body = JSON.parse(init.body); sent.push({ url: u, body }); return new Response(null, { status: graphAnswer(body) }); }
     throw new Error(`unexpected fetch ${u}`);
   };
   const core = new SyncCore({ storage, fetchFn, env: { INITIAL_PASSPHRASE: PASS, ...env }, now: () => t, broadcast: () => 1, liveScreens: () => new Set() });
@@ -87,7 +89,7 @@ async function setup({ env = MS, start = Date.parse('2027-01-10T15:00:00Z'), key
     const r = await call('POST', '/v1/grandprix/signups', body, { ip: opts.ip });
     return { s, r };
   };
-  return { core, storage, sent, call, session: () => session, gpKey: () => gpKey, gpRing: () => gpRing, form, sealed, signUp, tick: (ms) => { t += ms; }, at: (ms) => { t = ms; } };
+  return { core, storage, sent, graph: (fn) => { graphAnswer = fn; }, call, session: () => session, gpKey: () => gpKey, gpRing: () => gpRing, form, sealed, signUp, tick: (ms) => { t += ms; }, at: (ms) => { t = ms; } };
 }
 
 /** Every stored value as one string: none may hold a test name, the email or the phone. */
@@ -397,5 +399,79 @@ describe('Grand Prix: car numbers by league (owner 2026-12-11)', () => {
     const ch = await s.call('PUT', `/v1/grandprix/signups/${sec.id}`, await s.sealed(sec, f, [1]), { gp: sec.token });
     expect(ch.body.cars).toEqual([{ n: 50, league: 'senior', fee: false }]);
     expect((await s.signUp(1, { ip: '10.0.0.8' })).r.body.cars[0].n).toBe(2);   // 1 is never given again
+  });
+});
+
+// The race sheets in the confirmation (owner 2026-12-11): made in the parent's browser once the
+// car numbers are known, so the page asks for the email after (mailLater, then /mail). Attached
+// and forgotten: never stored, never logged; bad sheets or a refused send = the email without
+// them, saying to download them from the private link.
+const pdfB64 = (text = 'race sheet') => Buffer.from(`%PDF-1.7\n${text}\n%%EOF`).toString('base64');
+describe('Grand Prix: race sheets in the confirmation', () => {
+  it('a sign-up with mailLater sends nothing until the page asks once, with its sheets attached', async () => {
+    const s = await setup();
+    const { s: sec, r } = await s.signUp(2, { extra: { mailLater: true } });
+    expect(r.status).toBe(200);
+    expect(r.body.mailed).toBe('later');
+    expect(s.sent).toHaveLength(0);
+    const mail = { email: EMAIL, key: sec.key };
+    const sheets = [{ name: `${String(r.body.cars[0].n).padStart(3, '0')} Tester, Zebulon.pdf`, pdf: pdfB64('Zebulon Tester') }, { name: 'TBD Tester, Quintessa.pdf', pdf: pdfB64() }];
+    expect((await s.call('POST', `/v1/grandprix/signups/${sec.id}/mail`, { mail, sheets }, { gp: 'x'.repeat(43) })).status).toBe(404);
+    const m = await s.call('POST', `/v1/grandprix/signups/${sec.id}/mail`, { mail, sheets }, { gp: sec.token });
+    expect(m.body).toEqual({ mailed: 'sent', sheets: 'attached' });
+    const sent = s.sent.at(-1).body.message;
+    expect(sent.toRecipients[0].emailAddress.address).toBe(EMAIL);
+    expect(sent.attachments.map((a) => [a.name, a.contentType])).toEqual([
+      ['grand-prix-2027.ics', 'text/calendar'], [sheets[0].name, 'application/pdf'], ['TBD Tester, Quintessa.pdf', 'application/pdf'],
+    ]);
+    expect(sent.body.content).toContain('Your race sheets are attached. Print them and bring them to check-in.');
+    // Once: a second ask is refused, and nothing of the sheets is kept.
+    expect((await s.call('POST', `/v1/grandprix/signups/${sec.id}/mail`, { mail, sheets }, { gp: sec.token })).body.reason).toBe('not-due');
+    const text = storedText(s.storage);
+    for (const x of ['Zebulon', 'Quintessa', sheets[0].pdf, EMAIL]) expect(text).not.toContain(x);
+  });
+
+  it('sheets that are not PDFs, too many or too big: the email goes without them and says to download them', async () => {
+    const s = await setup();
+    const mail = (sec) => ({ email: EMAIL, key: sec.key });
+    for (const sheets of [
+      [{ name: '001 Tester, Zebulon.pdf', pdf: Buffer.from('<html>not a pdf</html>').toString('base64') }],
+      [{ name: '../../etc.pdf', pdf: pdfB64() }],
+      Array.from({ length: GP_SHEETS_MAX + 1 }, (_, i) => ({ name: `${String(i + 1).padStart(3, '0')} A, B.pdf`, pdf: pdfB64() })),
+      [{ name: '001 A, B.pdf', pdf: Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(GP_SHEET_MAX_BYTES)]).toString('base64') }],
+    ]) {
+      const { s: sec } = await s.signUp(1, { extra: { mailLater: true }, ip: `10.2.0.${s.sent.length + 1}` });
+      const m = await s.call('POST', `/v1/grandprix/signups/${sec.id}/mail`, { mail: mail(sec), sheets }, { gp: sec.token });
+      expect(m.body).toEqual({ mailed: 'sent', sheets: 'download' });
+      const sent = s.sent.at(-1).body.message;
+      expect(sent.attachments.map((a) => a.contentType)).toEqual(['text/calendar']);
+      expect(sent.body.content).toContain('Download your race sheets from your private link.');
+    }
+  });
+
+  it('a send Microsoft refuses with the sheets goes again without them', async () => {
+    const s = await setup();
+    s.graph((body) => (body.message.attachments.length > 1 ? 413 : 202));
+    const { s: sec } = await s.signUp(1, { extra: { mailLater: true } });
+    const m = await s.call('POST', `/v1/grandprix/signups/${sec.id}/mail`, { mail: { email: EMAIL, key: sec.key }, sheets: [{ name: '001 Tester, Zebulon.pdf', pdf: pdfB64() }] }, { gp: sec.token });
+    expect(m.body).toEqual({ mailed: 'sent', sheets: 'download' });
+    expect(s.sent).toHaveLength(2);
+    expect(s.sent[1].body.message.body.content).toContain('Download your race sheets from your private link.');
+  });
+
+  it('a change with mailLater: the changed email after, once; a sign-up without it mails at once as before', async () => {
+    const s = await setup();
+    const { s: sec, r } = await s.signUp(1);
+    expect(r.body.mailed).toBe('sent');
+    expect(s.sent).toHaveLength(1);
+    const body = { ...(await s.sealed(sec, s.form(2), [r.body.cars[0].n, null])), mailLater: true };
+    const c = await s.call('PUT', `/v1/grandprix/signups/${sec.id}`, body, { gp: sec.token });
+    expect(c.body.mailed).toBe('later');
+    expect(s.sent).toHaveLength(1);
+    const m = await s.call('POST', `/v1/grandprix/signups/${sec.id}/mail`, { mail: { email: EMAIL, key: sec.key }, sheets: [{ name: 'TBD Tester, Quintessa.pdf', pdf: pdfB64() }] }, { gp: sec.token });
+    expect(m.body.sheets).toBe('attached');
+    expect(s.sent.at(-1).body.message.subject).toBe('Your Grand Prix sign-up was changed');
+    expect((await s.call('POST', `/v1/grandprix/signups/${sec.id}/mail`, { mail: { email: EMAIL, key: sec.key } }, { gp: sec.token })).body.reason).toBe('not-due');
+    expect((await s.call('POST', '/v1/grandprix/signups', { mailLater: 'yes' })).status).toBe(400);
   });
 });

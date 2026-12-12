@@ -95,7 +95,9 @@ async function serve(page, w) {
       else if (api === '/v1/grandprix/lookup/confirm' && req.method() === 'POST') { w.confirmed = body; res = await w.lookup.confirm(body, tok, ip); }
       else {
         const m = /^\/v1\/grandprix\/signups\/([^/]+)$/.exec(api);
-        if (m && req.method() === 'GET') res = await w.g.read(m[1], tok, ip);
+        const mm = /^\/v1\/grandprix\/signups\/([^/]+)\/mail$/.exec(api);
+        if (mm && req.method() === 'POST') { w.mailed = [...(w.mailed || []), body]; res = await w.g.mailAfter(mm[1], tok, body, ip); }
+        else if (m && req.method() === 'GET') res = await w.g.read(m[1], tok, ip);
         else if (m && req.method() === 'PUT') res = await w.g.change(m[1], tok, body, ip);
         else if (m && req.method() === 'DELETE') res = await w.g.cancel(m[1], tok, ip);
         else res = Response.json({ error: 'no' }, { status: 404 });
@@ -202,8 +204,14 @@ for (const [phone, device] of Object.entries(PHONES)) {
       expect(lead.racers.map((r) => r.first)).toEqual(['Zebulon', 'Quintessa', 'Pat']);
       expect(lead.parent).toEqual({ name: 'Pat Racewell', email: 'pat.racewell@example.org' });   // no phone (owner 2026-12-11)
       await expect(page.locator('#p-phone')).toHaveCount(0);
-      // The email: no child's name.
+      // The email: no child's name in its words; each typed racer's race sheet attached (made on the phone, owner 2026-12-11).
       expect(w.sent[0].message.body.content).not.toContain('Zebulon');
+      expect(w.sent[0].message.body.content).toContain('Your race sheets are attached.');
+      const pdfs = (m) => m.message.attachments.filter((a) => a.contentType === 'application/pdf').map((a) => a.name);
+      expect(pdfs(w.sent[0])).toHaveLength(3);
+      expect(pdfs(w.sent[0])[0]).toMatch(/^001 .*Zebulon\.pdf$/);
+      await expect(page.locator('#done-mail')).toContainText('Your race sheets are in that email too.');
+      expect(JSON.stringify([...w.storage.map.entries()])).not.toContain('JVBERi0');   // no PDF kept
       expect(w.sent[0].message.toRecipients[0].emailAddress.address).toBe('pat.racewell@example.org');
 
       // Kept on this phone by itself (owner 2026-12-11): only the link, no cookie.
@@ -234,6 +242,9 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.click('#submit');
       await expect(page.locator('#done-script')).toHaveText('Saved');
       await expect(page.locator('#cars li b')).toHaveText(['#1', '#50', '#100', '#2']);
+      // The changed email carries only the changed racers' sheets: Quinn (renamed) and Marigold (new).
+      expect(w.sent.at(-1).message.subject).toBe('Your Grand Prix sign-up was changed');
+      expect(pdfs(w.sent.at(-1)).map((n) => n.replace(/^\d{3} /, ''))).toEqual([expect.stringContaining('Quinn'), expect.stringContaining('Marigold')]);
       const after = await w.storage.get(`gp:s:${list[0].id}`);
       expect((await openAsLeaders(w.gpRing, list[0].id, after.leaders)).racers.map((r) => r.first)).toEqual(['Zebulon', 'Quinn', 'Pat', 'Marigold']);
 
@@ -387,7 +398,10 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.click('#submit');
       await expect(page.locator('#done')).toBeVisible();
       await expect(page.locator('#cars li span')).toHaveText(['Maddie · Junior', 'O···r Stonebridge · Senior', 'J··· Stonebridge · Junior']);
-      await expect(page.locator('#done-mail')).toHaveText('We emailed your car numbers, the dates and your private link to dad···@··· and mad···@gmail.com.');
+      await expect(page.locator('#done-mail')).toHaveText('We emailed your car numbers, the dates and your private link to dad···@··· and mad···@gmail.com. Your race sheets are in that email too.');
+      // Maddie's sheet (typed here, no email typed) went to the family's address; her brother's and sister's come from the leaders' print job.
+      expect(w.sent.at(-1).message.attachments.filter((a) => a.contentType === 'application/pdf').map((a) => a.name)).toEqual(['001 Stonebridge, Maddie.pdf']);
+      await expect(page.locator('#done-sheets .note')).toHaveText(['O···r Stonebridge: race sheet coming by email to dad···@··· and mad···@gmail.com.', 'J··· Stonebridge: race sheet coming by email to dad···@··· and mad···@gmail.com.']);
       expect(w.confirmed.picks).toHaveLength(2);
       expect(w.confirmed.skip).toBeUndefined();
       const mailTo = w.sent.at(-1).message.toRecipients.map((r) => r.emailAddress.address).sort();

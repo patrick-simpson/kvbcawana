@@ -6,7 +6,7 @@ import {
   GP_LOOKUP_STALE_MS, GP_LOOKUPS_PER_DAY, GP_LOOKUPS_PER_NET_HOUR, childrenFrom,
 } from '../src/gplookup.js';
 import { bodyCapFor } from '../src/index.js';
-import { GrandPrix } from '../src/grandprix.js';
+import { GP_SHEETS_BODY_MAX, GrandPrix } from '../src/grandprix.js';
 import { GP_SEASON_DEFAULT, closesAt } from '../../shared/grandPrix.js';
 import { createHistoryKey, keyRing, unwrapPrivateKey } from '../../shared/cloud-crypto.js';
 import { createGrandPrixKey, newSignupSecrets, openGrandPrixKey, tokenHash } from '../../shared/grandPrixCrypto.js';
@@ -223,7 +223,7 @@ describe('Grand Prix lookup: the answer', () => {
 
   it('caps the request body at the edge', () => {
     expect(bodyCapFor('POST', '/v1/grandprix/lookup')).toBe(GP_LOOKUP_BODY_MAX);
-    expect(bodyCapFor('POST', '/v1/grandprix/lookup/confirm')).toBe(GP_LOOKUP_BODY_MAX);
+    expect(bodyCapFor('POST', '/v1/grandprix/lookup/confirm')).toBe(GP_SHEETS_BODY_MAX);   // it may carry race sheets
   });
 });
 
@@ -334,7 +334,7 @@ describe('Grand Prix lookup: the confirmation to the email on file', () => {
     const su = await s.signUp();
     const oliver = r.siblings.find((x) => x.name === `O${GP_MASK}r`).pick;
     const c = await s.call('POST', '/v1/grandprix/lookup/confirm', { id: su.id, household: r.household, picks: [oliver], key: su.key, skip: 'MADQF@gmail.com' }, { gp: su.token });
-    expect(c.body).toEqual({ mailed: 'sent', to: [`dad${GP_MASK}@${GP_MASK}`] });
+    expect(c.body).toEqual({ mailed: 'sent', to: [`dad${GP_MASK}@${GP_MASK}`], sheets: 'none' });
     const mail = s.sent.at(-1).body;
     expect(mail.saveToSentItems).toBe(false);
     expect(mail.message.toRecipients.map((x) => x.emailAddress.address)).toEqual(['dad.quill@example-work.org']);
@@ -343,6 +343,25 @@ describe('Grand Prix lookup: the confirmation to the email on file', () => {
     expect(html).not.toContain('Jo Quillfeather');
     expect(html).toContain(`#edit=${su.id}.${su.token}.${su.key}`);
     expect(everything(s.storage)).not.toMatch(plainWords(['Oliver', 'Madison']));
+  });
+
+  it('with no typed email, the typed racers’ race sheets go to the family’s address; with one, they went with that email instead', async () => {
+    const s = await setup();
+    const r = (await s.look('Madison', 'Quillfeather')).body;
+    const su = await s.signUp();
+    const sheets = [{ name: '001 Quillfeather, Madison.pdf', pdf: Buffer.from('%PDF-1.7 sheet').toString('base64') }];
+    const c = await s.call('POST', '/v1/grandprix/lookup/confirm', { id: su.id, household: r.household, picks: [], key: su.key, sheets }, { gp: su.token });
+    expect(c.body.sheets).toBe('attached');
+    const mail = s.sent.at(-1).body.message;
+    expect(mail.attachments.map((x) => x.name)).toEqual(['grand-prix-2027.ics', '001 Quillfeather, Madison.pdf']);
+    expect(mail.body.content).toContain('Your race sheets are attached.');
+    expect(everything(s.storage)).not.toContain(sheets[0].pdf);
+    const t = await setup();
+    const r2 = (await t.look('Madison', 'Quillfeather')).body;
+    const su2 = await t.signUp();
+    const c2 = await t.call('POST', '/v1/grandprix/lookup/confirm', { id: su2.id, household: r2.household, picks: [], key: su2.key, skip: 'someone@example.org', sheets }, { gp: su2.token });
+    expect(c2.body.sheets).toBe('none');
+    expect(t.sent.at(-1).body.message.attachments).toHaveLength(1);
   });
 
   it('refuses a wrong sign-up token, an expired or forged household, and keeps to the limits', async () => {

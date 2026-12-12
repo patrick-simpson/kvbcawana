@@ -29,12 +29,18 @@ import { netOf } from './netof.js';
 import { safeEqual } from './crypto.js';
 import { kidOf } from '../../shared/cloud-crypto.js';
 import {
-  GP_RACERS_MAX, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, cleanEmail, closesAt, gpMail, icsFor,
+  GP_RACERS_MAX, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, cleanEmail, cleanSheets, closesAt, gpMail, icsFor,
   isLeadersWire, isParentWire, isSecret, isSignupId, purgeAt, raceAt, sanitizeSeason, signupState,
 } from '../../shared/grandPrix.js';
 
 /** The most a sign-up request may send (bytes): two sealed copies of ~5.5 KB and a few fields. */
 export const GP_BODY_MAX = 24 * 1024;
+/**
+ * The most a request carrying race sheets may send (the confirmation's /mail, /lookup/confirm):
+ * GP_SHEETS_TOTAL_BYTES as base64 and a few fields. The PDFs are attached and forgotten: never
+ * stored, never logged.
+ */
+export const GP_SHEETS_BODY_MAX = 4 * 1024 * 1024;
 /** New sign-ups from one network in an hour, and in a day (a church Wi-Fi fits). */
 export const GP_CREATES_PER_NET_HOUR = 6;
 export const GP_CREATES_PER_NET_DAY = 20;
@@ -221,6 +227,7 @@ export class GrandPrix {
     if (typeof b.build !== 'boolean') return 'bad';
     if (!isLeadersWire(b.leaders) || b.leaders.kid !== key.kid || !isParentWire(b.parent)) return 'unsealed';
     if (b.mail !== undefined && b.mail !== null && (typeof b.mail !== 'object' || !cleanEmail(b.mail.email) || !isSecret(b.mail.key))) return 'bad';
+    if (b.mailLater !== undefined && typeof b.mailLater !== 'boolean') return 'bad';
     return '';
   }
 
@@ -230,25 +237,72 @@ export class GrandPrix {
    * @returns {Promise<'sent' | 'off' | 'failed' | 'none' | 'limit'>}
    */
   async sendMail(season, entry, mail, token, changed) {
-    if (!mail) return 'none';
+    return (await this.mailNow(season, entry, mail, token, changed, undefined)).mailed;
+  }
+
+  /**
+   * The confirmation, with the race sheets the page made when it sent them (`sheets`: the page's
+   * list, checked by cleanSheets; undefined = a page that sends none). Sheets that do not pass, or
+   * a send Microsoft refused with them, go out as the same email without them, saying to download
+   * them from the link. @param {any} season @param {any} entry
+   * @param {{ email: string, key: string } | null | undefined} mail @param {string} token @param {boolean} changed @param {unknown} sheets
+   * @returns {Promise<{ mailed: 'sent' | 'off' | 'failed' | 'none' | 'limit', sheets: 'attached' | 'download' | 'none' }>}
+   */
+  async mailNow(season, entry, mail, token, changed, sheets) {
+    const files = sheets === undefined ? null : cleanSheets(sheets);
+    const out = (/** @type {any} */ mailed, /** @type {any} */ how = 'none') => ({ mailed, sheets: how });
+    if (!mail) return out('none');
     const cm = this.mail();
-    if (!cm || !cm.configured()) return 'off';
-    if ((entry.mails || 0) >= GP_MAILS_PER_SIGNUP) return 'limit';
+    if (!cm || !cm.configured()) return out('off');
+    if ((entry.mails || 0) >= GP_MAILS_PER_SIGNUP) return out('limit');
     entry.mails = (entry.mails || 0) + 1;
     const link = `https://awana.kvbchurch.org/grandprix/#edit=${entry.id}.${token}.${mail.key}`;
-    const m = gpMail({ season, cars: entry.cars, build: entry.build, link, changed });
     const ics = icsFor(season, { build: entry.build, cars: entry.cars.map((/** @type {any} */ c) => c.n), now: this.now() });
-    const r = await cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
-      saveToSentItems: false,   // the private link is not left in the shared mailbox
-      message: {
-        subject: m.subject,
-        body: { contentType: 'html', content: m.html },
-        toRecipients: [{ emailAddress: { address: cleanEmail(mail.email) } }],
-        attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: `grand-prix-${season.season}.ics`, contentType: 'text/calendar', contentBytes: btoa(ics) }],
-      },
-    });
+    const send = (/** @type {boolean} */ attach) => {
+      const m = gpMail({ season, cars: entry.cars, build: entry.build, link, changed, sheets: sheets === undefined ? null : attach ? 'attached' : 'download' });
+      return cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
+        saveToSentItems: false,   // the private link (and the sheets' names) are not left in the shared mailbox
+        message: {
+          subject: m.subject,
+          body: { contentType: 'html', content: m.html },
+          toRecipients: [{ emailAddress: { address: cleanEmail(mail.email) } }],
+          attachments: [
+            { '@odata.type': '#microsoft.graph.fileAttachment', name: `grand-prix-${season.season}.ics`, contentType: 'text/calendar', contentBytes: btoa(ics) },
+            ...(attach && files ? sheetAttachments(files) : []),
+          ],
+        },
+      });
+    };
+    let r = await send(Boolean(files));
+    let how = files ? 'attached' : sheets === undefined ? 'none' : 'download';
+    if (!r.ok && files) {
+      // Refused with the sheets (too big for Microsoft, a bad file): the same email without them.
+      this.log(`[grandprix] the confirmation with its race sheets was refused (${r.status}); sending it without them`);
+      r = await send(false);
+      how = 'download';
+    }
     if (!r.ok) this.log(`[grandprix] the confirmation email was not sent (${r.status})`);
-    return r.ok ? 'sent' : 'failed';
+    return out(r.ok ? 'sent' : 'failed', r.ok ? how : 'none');
+  }
+
+  /**
+   * POST /v1/grandprix/signups/:id/mail {mail: {email, key}, sheets?} + X-GP-Token: the
+   * confirmation of a sign-up made (or changed) with `mailLater`, once the page has the car
+   * numbers and has made the race sheets. Once per sign-up or change (`mailDue`, marked before
+   * the send). @param {string} id @param {string|null} token @param {any} b @param {string} ip
+   */
+  async mailAfter(id, token, b, ip) {
+    const r = await this.byToken(id, token, ip);
+    if (r.refusal) return r.refusal;
+    const { entry, doc, season } = r;
+    if (!b || typeof b.mail !== 'object' || !b.mail || !cleanEmail(b.mail.email) || !isSecret(b.mail.key)) return fail('Send it again.', 400, { reason: 'bad' });
+    if (!entry.mailDue) return fail('That email was sent already.', 409, { reason: 'not-due' });
+    const changed = entry.mailDue === 'changed';
+    delete entry.mailDue;
+    await doc.save();
+    const res = await this.mailNow(season, entry, b.mail, String(token), changed, b.sheets ?? null);
+    await doc.save();
+    return json(res);
   }
 
   /** POST /v1/grandprix/signups. @param {any} b @param {string} ip */
@@ -286,7 +340,9 @@ export class GrandPrix {
     entry.tokenHash = await sha256Hex(b.token);
     await this.storage.put(`gp:s:${b.id}`, { leaders: b.leaders, parent: b.parent });
     await doc.save();
-    const mailed = await this.sendMail(season, entry, b.mail, b.token, false);
+    // A page that makes race sheets asks for the email after (mailAfter), once it has the numbers.
+    if (b.mailLater && b.mail) entry.mailDue = 'new';
+    const mailed = entry.mailDue ? 'later' : await this.sendMail(season, entry, b.mail, b.token, false);
     await this.reminders?.signedUp(entry, b.mail);   // build day ticked: the address kept sealed for the reminder (gpreminder.js)
     await doc.save();
     return json({ id: b.id, cars, mailed });
@@ -339,7 +395,9 @@ export class GrandPrix {
     entry.changedAt = new Date(t).toISOString();
     await this.storage.put(`gp:s:${id}`, { leaders: b.leaders, parent: b.parent });
     await doc.save();
-    const mailed = await this.sendMail(season, entry, b.mail, String(token), true);
+    if (b.mailLater && b.mail) entry.mailDue = 'changed';
+    else delete entry.mailDue;
+    const mailed = entry.mailDue ? 'later' : await this.sendMail(season, entry, b.mail, String(token), true);
     await this.reminders?.signedUp(entry, b.mail);   // build day unticked: its sealed addresses deleted (gpreminder.js)
     await doc.save();
     return json({ id, cars: entry.cars, mailed });
@@ -444,6 +502,11 @@ export class GrandPrix {
   }
 }
 
+/** The race sheets as Graph file attachments. @param {{ name: string, contentBytes: string }[]} files */
+export function sheetAttachments(files) {
+  return files.map((f) => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: f.name, contentType: 'application/pdf', contentBytes: f.contentBytes }));
+}
+
 /** @param {import('./registry.js').Registry} registry @param {any} core the SyncCore */
 export function mountGrandPrix(registry, core) {
   const gp = () => core.grandPrix;
@@ -452,6 +515,7 @@ export function mountGrandPrix(registry, core) {
   registry.add('POST', '/v1/grandprix/signups', 'public', async ({ body, ip }) => gp().create(await body(GP_BODY_MAX), ip));
   registry.add('GET', '/v1/grandprix/signups/:id', 'public', async ({ params, request, ip }) => gp().read(params.id, tokenOf(request), ip));
   registry.add('PUT', '/v1/grandprix/signups/:id', 'public', async ({ params, request, body, ip }) => gp().change(params.id, tokenOf(request), await body(GP_BODY_MAX), ip));
+  registry.add('POST', '/v1/grandprix/signups/:id/mail', 'public', async ({ params, request, body, ip }) => gp().mailAfter(params.id, tokenOf(request), await body(GP_SHEETS_BODY_MAX), ip));
   registry.add('DELETE', '/v1/grandprix/signups/:id', 'public', async ({ params, request, ip }) => gp().cancel(params.id, tokenOf(request), ip));
   registry.add('GET', '/v1/grandprix/admin', 'session', async () => json(await gp().admin()));
   registry.add('PUT', '/v1/grandprix/season', 'session', async ({ body, request }) => {

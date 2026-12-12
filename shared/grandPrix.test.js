@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   GP_CT_B64, GP_FEE_WORDS, GP_PAD, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, addDays, checkSignup, churchDate, churchMs, closesAt, countdown,
-  csvCell, dayWords, deadlineWords, gpMail, icsFor, isDate, leagueFor, minutesBefore, plainOf, purgeAt, raceAt,
+  GP_SHEETS_ATTACHED, GP_SHEETS_DOWNLOAD, GP_SHEETS_MAX, GP_SHEET_MAX_BYTES, cleanSheets, csvCell, dayWords, deadlineWords, gpMail, icsFor, isDate, leagueFor, minutesBefore, plainOf, purgeAt, raceAt,
   choiceFrom, choiceOf, leagueChoices, paysFee, sanitizeSeason, signupState, timeWords,
 } from './grandPrix.js';
 
@@ -186,5 +186,29 @@ describe('Grand Prix: the calendar file and the email', () => {
     expect(csvCell('-3')).toBe("'-3");
     expect(csvCell('@x')).toBe("'@x");
     expect(csvCell('a,"b"')).toBe('"a,""b"""');
+  });
+});
+
+describe('Grand Prix: race sheets in the email', () => {
+  const pdf = (n = 10) => btoa(`%PDF-1.7${' '.repeat(n)}`);
+  it('takes named PDFs within the caps, all or nothing', () => {
+    expect(cleanSheets([{ name: '012 Racewell, Zebulon.pdf', pdf: pdf() }, { name: 'TBD Racewell, Max.pdf', pdf: pdf(1) }])?.map((x) => x.name)).toEqual(['012 Racewell, Zebulon.pdf', 'TBD Racewell, Max.pdf']);
+    for (const bad of [
+      [], 'x', [{ name: 'Racewell.pdf', pdf: pdf() }], [{ name: '012 a/b.pdf', pdf: pdf() }], [{ name: '012 A, B.exe', pdf: pdf() }],
+      [{ name: '012 A, B.pdf', pdf: btoa('<html>') }], [{ name: '012 A, B.pdf', pdf: 'not base64!' }],
+      Array.from({ length: GP_SHEETS_MAX + 1 }, () => ({ name: '001 A, B.pdf', pdf: pdf() })),
+    ]) expect(cleanSheets(bad)).toBeNull();
+    const big = btoa(`%PDF-${'x'.repeat(GP_SHEET_MAX_BYTES)}`);
+    expect(cleanSheets([{ name: '001 A, B.pdf', pdf: big }])).toBeNull();
+    const fair = btoa(`%PDF-${'x'.repeat(GP_SHEET_MAX_BYTES - 100)}`);
+    expect(cleanSheets(Array.from({ length: 4 }, () => ({ name: '001 A, B.pdf', pdf: fair })))).not.toBeNull();
+    expect(cleanSheets(Array.from({ length: 6 }, () => ({ name: '001 A, B.pdf', pdf: fair })))).toBeNull();   // over GP_SHEETS_TOTAL_BYTES together
+  });
+
+  it('the email says the sheets are attached, or to download them, and nothing when none were made', () => {
+    const base = { season: S, cars: [{ n: 1, league: 'junior' }], build: false, link: 'https://x/#edit=a' };
+    expect(gpMail({ ...base, sheets: 'attached' }).text).toContain(GP_SHEETS_ATTACHED);
+    expect(gpMail({ ...base, sheets: 'download' }).html).toContain(GP_SHEETS_DOWNLOAD);
+    expect(gpMail(base).text).not.toContain('race sheets');
   });
 });

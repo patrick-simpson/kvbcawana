@@ -402,12 +402,49 @@ export function icsFor(season, o = {}) {
 /** @param {unknown} s */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] || c);
 
+/** The race sheets a confirmation may carry (made in the parent's browser; shared/raceSheet.js). */
+export const GP_SHEETS_MAX = 8;
+/** One sheet's PDF at most (a one-racer sheet is about 50 KB). */
+export const GP_SHEET_MAX_BYTES = 512 * 1024;
+/** All of one email's sheets together (Microsoft takes a 4 MB message; base64 adds a third). */
+export const GP_SHEETS_TOTAL_BYTES = 2.5 * 1024 * 1024;
+/** The email's line when the sheets are attached, and when they could not be. */
+export const GP_SHEETS_ATTACHED = 'Your race sheets are attached. Print them and bring them to check-in.';
+export const GP_SHEETS_DOWNLOAD = 'Download your race sheets from your private link.';
+const SHEET_NAME_RE = /^(?:\d{3}|TBD) [^\\/:*?"<>|\u0000-\u001f]{1,100}\.pdf$/;
+
+/**
+ * The race sheets a page sent, checked for an email: at most GP_SHEETS_MAX, each a named PDF
+ * (sheetFileName's form, "012 Racewell, Zebulon.pdf") whose bytes start "%PDF-", within the
+ * size caps. Either all of them, cleaned to Graph's file attachments, or null (then the email
+ * says to download them). Nothing here keeps or logs a name. @param {unknown} list
+ * @returns {{ name: string, contentBytes: string }[] | null}
+ */
+export function cleanSheets(list) {
+  if (!Array.isArray(list) || !list.length || list.length > GP_SHEETS_MAX) return null;
+  let total = 0;
+  const out = [];
+  for (const s of list) {
+    const name = String(s?.name ?? '');
+    const pdf = String(s?.pdf ?? '');
+    if (!SHEET_NAME_RE.test(name) || !/^[A-Za-z0-9+/]+={0,2}$/.test(pdf) || pdf.length % 4) return null;
+    const bytes = (pdf.length / 4) * 3 - (pdf.endsWith('==') ? 2 : pdf.endsWith('=') ? 1 : 0);
+    total += bytes;
+    if (bytes > GP_SHEET_MAX_BYTES || total > GP_SHEETS_TOTAL_BYTES) return null;
+    if (atob(pdf.slice(0, 8)).slice(0, 5) !== '%PDF-') return null;
+    out.push({ name, contentBytes: pdf });
+  }
+  return out;
+}
+
 /**
  * The confirmation email: subject, plain text and HTML. It takes NO names: the car numbers
- * with their leagues (and which pay the adult fee), the build-day tick, the season and the link.
- * @param {{ season: Season, cars: { n: number | null, league: string, fee?: boolean }[], build: boolean, link: string, changed?: boolean }} m
+ * with their leagues (and which pay the adult fee), the build-day tick, the season and the link;
+ * `sheets` adds the race sheets' line (attached, or download them from the link).
+ * @param {{ season: Season, cars: { n: number | null, league: string, fee?: boolean }[], build: boolean, link: string,
+ *   changed?: boolean, sheets?: 'attached' | 'download' | null }} m
  */
-export function gpMail({ season, cars, build, link, changed = false }) {
+export function gpMail({ season, cars, build, link, changed = false, sheets = null }) {
   const league = (/** @type {string} */ id) => season.leagues.find((l) => l.id === id)?.name || '';
   const count = `${cars.length} racer${cars.length === 1 ? '' : 's'}`;
   const carNo = (/** @type {number | null} */ n) => (typeof n === 'number' ? `Car #${n}` : 'Car number given at check-in');
@@ -421,10 +458,11 @@ export function gpMail({ season, cars, build, link, changed = false }) {
   ];
   const closeLine = `You can add racers until ${dayWords(season.closes.date, { short: true })} at ${timeWords(season.closes.at)}${closesWhy(season)}.`;
   const adultLine = fees ? `Adult racers (${season.feeAge} and up): ${GP_FEE_WORDS}` : '';
+  const sheetLine = sheets === 'attached' ? GP_SHEETS_ATTACHED : sheets === 'download' ? GP_SHEETS_DOWNLOAD : '';
   const subject = changed ? 'Your Grand Prix sign-up was changed' : "You're signed up for the Awana Grand Prix";
   const lead = changed ? `Your sign-up now has ${count}.` : `You signed up ${count} for the Awana Grand Prix ${season.season}.`;
   const text = [
-    lead, '', ...carLines, ...(adultLine ? ['', adultLine] : []), '', ...dates, '',
+    lead, '', ...carLines, ...(adultLine ? ['', adultLine] : []), '', ...dates, '', ...(sheetLine ? [sheetLine, ''] : []),
     'Change or cancel your sign-up with your private link:', link, closeLine, '',
     'Please don’t forward this email: anyone with the link can change your sign-up.', 'The dates are attached as a calendar file.', '',
     'Kennebec Valley Baptist Church Awana', GP_PAGE, '',
@@ -439,6 +477,7 @@ export function gpMail({ season, cars, build, link, changed = false }) {
 <tr><td style="padding:16px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${chips}</tr></table></td></tr>
 ${adultLine ? `<tr><td style="padding:0 20px 8px;font-size:15px">${esc(adultLine)}</td></tr>` : ''}
 <tr><td style="padding:4px 20px 8px;font-size:15px;line-height:1.5">${dates.map((d) => `<p style="margin:0 0 8px">${esc(d)}</p>`).join('')}</td></tr>
+${sheetLine ? `<tr><td style="padding:0 20px 8px;font-size:15px;font-weight:bold">${esc(sheetLine)}</td></tr>` : ''}
 <tr><td style="padding:8px 20px 4px"><a href="${esc(link)}" style="display:inline-block;background:${INK};color:#fff;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:10px">Change or cancel my sign-up</a></td></tr>
 <tr><td style="padding:8px 20px 0;font-size:13px;color:#555">${esc(closeLine)}</td></tr>
 <tr><td style="padding:8px 20px 20px;font-size:13px;color:#555">Please don&#39;t forward this email: anyone with the link can change your sign-up. The dates are attached as a calendar file.<br>Kennebec Valley Baptist Church Awana &middot; <a href="${GP_PAGE}" style="color:#555">${GP_PAGE}</a></td></tr>
