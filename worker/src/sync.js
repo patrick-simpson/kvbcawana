@@ -48,6 +48,7 @@ import {
 import { PBKDF2_ITER, PBKDF2_ITER_MAX, PBKDF2_ITER_MIN, authVerifier, churchNight } from '../../shared/cloud-crypto.js';
 import { fromBase64, hmac, kidFor, newDisplayKey, randomBytes, safeEqual, seal, toBase64, toBase64Url } from './crypto.js';
 import { DEFAULT_CALENDAR_URL, scrapeCalendar } from './calendar.js';
+import { twoTimTwoOff, isTwoTimTwoUrl } from './twotimtwo.js';
 import { DOORBELL_EVENT, REPLAYED, checkPublish, frameText, replayKey } from './live.js';
 import { Recent } from './recent.js';
 import { Watcher } from './watcher.js';
@@ -1302,6 +1303,10 @@ export class SyncCore {
       return json({ changed: false, throttled: true, generatedAt: prev.generatedAt, checkedAt: prev.checkedAt, eventCount: prev.events?.length ?? 0 });
     }
     const checkedAt = new Date(this.now()).toISOString();
+    // The kill switch (twotimtwo.js twoTimTwoOff): the church's TwoTimTwo calendar is not read.
+    if (twoTimTwoOff(this.rawEnv) && isTwoTimTwoUrl(url)) {
+      return json({ changed: false, off: true, generatedAt: prev?.generatedAt, checkedAt: prev?.checkedAt, eventCount: prev?.events?.length ?? 0 });
+    }
     const res = await scrapeCalendar(url, { fetchFn: this.fetchFn, now: this.now });
     if (!res.ok) {
       // The read took a while: another refresh may have stored a newer calendar

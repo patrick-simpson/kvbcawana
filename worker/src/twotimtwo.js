@@ -70,11 +70,28 @@ export function twoTimTwoHost(raw) {
 
 /** @param {Record<string, any>} env */
 export function credentialsFrom(env) {
+  if (twoTimTwoOff(env)) return null;
   const host = twoTimTwoHost(env.TWOTIMTWO_HOST);
   const username = String(env.TWOTIMTWO_USERNAME || '').trim();
   const password = String(env.TWOTIMTWO_PASSWORD || '');
   if (!host || !username || !password) return null;
   return { host, username, password };
+}
+
+/**
+ * The kill switch (owner 2026-12-12: TwoTimTwo asked that all access end at
+ * once). `TWOTIMTWO_ACCESS = "off"` in wrangler.toml: no credentials, so no
+ * sign-in, read or post of any kind, and the calendar page is not fetched
+ * (sync.js refreshCalendar). Only a deploy changes it.
+ * @param {Record<string, any>} env
+ */
+export function twoTimTwoOff(env) {
+  return String((env && env.TWOTIMTWO_ACCESS) || '').trim().toLowerCase() === 'off';
+}
+
+/** @param {string} url */
+export function isTwoTimTwoUrl(url) {
+  try { return /(^|\.)twotimtwo\.com$/i.test(new URL(String(url)).hostname); } catch { return false; }
 }
 
 /** @param {string} html */

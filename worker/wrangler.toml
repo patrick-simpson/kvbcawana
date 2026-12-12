@@ -14,7 +14,11 @@ workers_dev = true
 # publishes nothing; it stays
 # idle until the TWOTIMTWO_* secrets exist. "off" stops it.
 [vars]
-CLOUD_CHECKIN = "shadow"
+CLOUD_CHECKIN = "off"
+# ALL TwoTimTwo access is OFF (owner 2026-12-12: TwoTimTwo asked that all access end
+# immediately). "off" = no sign-in, read or post, and the TwoTimTwo calendar page is not
+# fetched (src/twotimtwo.js twoTimTwoOff). To restore: "on" and CLOUD_CHECKIN = "shadow".
+TWOTIMTWO_ACCESS = "off"
 # Online check-in (ROADMAP.md#online-check-in). Both ON since 2026-10-12 (owner:
 # first live night Wednesday 10/14, the laptop on KVBC Awana 9.2.0 as the one
 # print station, the extension tab open as the backup; the station's
