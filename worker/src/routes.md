@@ -2541,14 +2541,17 @@ by "Clear this season".
 ### 10.31 Grand Prix sibling suggestions (BUILT, owner 2026-12-11)
 
 `worker/src/gplookup.js`, rules `shared/gpHousehold.js` and `shared/nicknames.js`, the design docs/GRAND-PRIX-HOUSEHOLD-LOOKUP.md
-(its section 7 is the page's contract; the page is not wired yet). A parent who types a child's FULL first and last name (a nickname
-counts) is shown that child's brothers and sisters as masks ("M···n"), their leagues, and the on-file emails masked ("mad···@gmail.com"
+(its section 7 is the page's contract, section 9 the partial last name). A parent who types a child's first name (a nickname counts) and
+the first three letters of the last name, when exactly ONE child fits, gets that child's whole last name and league and is shown that child's brothers and sisters as masks ("M···n"), their leagues, and the on-file emails masked ("mad···@gmail.com"
 for a common provider, "dad···@···" otherwise); the confirmation goes to the on-file emails with the children in full.
 
 - No TwoTimTwo read of its own: `stationfeeds.js readRoster` hands every roster read to `GpLookup.takeRoster`, which REPLACES the
-  index: `gplookup:hh:<0-63>` (tag = HMAC of the normalized name key, box = AES-GCM under HKDF(that name key, the Worker's
-  secret)), `gplookup:seal:<0-15>` (each child's `{first, last, age}` sealed to the Grand Prix key), `gplookup:meta` (counts, a time,
-  an HMAC). The secret `gplookup:secret` is made by the Worker on first use. No index before the GP key exists or after sign-ups
+  index: `gplookup:hh:<0-127>` (tag = HMAC of the name key `n|<first>|<3 letters of the last>`, box = AES-GCM under HKDF(that name
+  key, the Worker's secret) of who it finds: record id, record key, exact or nickname, last name), `gplookup:rec:<0-31>` (each child's
+  record under a random key of its own), `gplookup:seal:<0-15>` (each child's `{first, last, age}` sealed to the Grand Prix key), `gplookup:meta` (counts, a time,
+  an HMAC, the format `v`). The secret `gplookup:secret` is made by the Worker on first use. With no index (or an older format) while
+  sign-ups are open, a lookup, the cron, making the GP key and the leaders' refresh ask the feed for a roster read at once
+  (`askForRoster` -> `stationfeeds.js want('roster')`, at most every `GP_LOOKUP_WANT_MS` 10 min unless the leaders ask). No index before the GP key exists or after sign-ups
   close; one older than `GP_LOOKUP_STALE_MS` 8 days answers nothing and the cron deletes it. Nothing personal is logged.
 - Limits: `GP_LOOKUP_GAP_MS` 2 s between lookups a network, `GP_LOOKUPS_PER_NET_HOUR` 30, `GP_LOOKUPS_PER_DAY` 300 (misses count),
   every lookup answered no sooner than `GP_LOOKUP_ANSWER_MS` 400 ms, `GP_HOUSEHOLD_TTL_MS` 2 h, `GP_CONFIRMS_PER_HOUSEHOLD_DAY` 3
@@ -2556,9 +2559,10 @@ for a common provider, "dad···@···" otherwise); the confirmation goes to t
 
 | Route | Auth | Body | Answer |
 |---|---|---|---|
-| `POST /v1/grandprix/lookup` | public | `{first, last, website?}` | `{last, siblings: [{name, league, pick, sealed}], emails: [masked], household}`; a miss, two children for one name, a stale index or the honeypot: the same shape, empty (`household: ''`); 400 `bad-name`; 409 `closed` / `deadline` / `full` / `not-set-up`; 429 `slow` (`retryAfterMs`) / `busy` |
+| `POST /v1/grandprix/lookup` | public | `{first, last, website?}` (`last` may be its first 3 letters) | `{last, league, siblings: [{name, league, pick, sealed}], parents: [{name, pick, sealed, email}], emails: [masked], household}`; a miss, two children for what was typed, a stale index or the honeypot: the same shape, empty (`household: ''`); 400 `bad-name`; 409 `closed` / `deadline` / `full` / `not-set-up`; 429 `slow` (`retryAfterMs`) / `busy` |
 | `POST /v1/grandprix/lookup/confirm` | public + `X-GP-Token` | `{id, household, picks, key, skip?}` | `{mailed: 'sent' \| 'off' \| 'failed' \| 'limit' \| 'none', to: [masked]}`: the confirmation (`gpMail` + "Signed up: <full names>" + the .ics, `saveToSentItems: false`) to the on-file emails except `skip`; 400 `bad` / `expired`; 404 `not-found` (the sign-up's own token check) |
-| `GET /v1/grandprix/lookup/status` | session | | `{ready, index: {builtAt, children, households} \| null, mail, open, why, today: {lookups, found, confirms, failed}}` |
+| `GET /v1/grandprix/lookup/status` | session | | `{ready, index: {builtAt, children, households} \| null, asked, mail, open, why, today: {lookups, found, confirms, failed}}` (`asked`: when a roster read was last asked for) |
+| `POST /v1/grandprix/lookup/refresh` | session | `{}` | `{asked: true}`: the leaders' "Refresh the family list", one roster read soon through the stations' read clock |
 
 ### 10.32 Grand Prix build-day reminder (BUILT, owner 2026-12-11)
 

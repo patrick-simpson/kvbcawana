@@ -1,12 +1,14 @@
 # Grand Prix sign-up: suggesting a family's other children (design, APPROVED 2026-12-11)
 
-Status: APPROVED by the owner 2026-12-11 and BUILT on the Worker side (`worker/src/gplookup.js`, routes.md 10.31, shared helpers `shared/gpHousehold.js` and `shared/nicknames.js`). The page (`site/grandprix/`) is NOT wired yet: section 7 is its contract. This replaces the earlier emailed-code design (proof by a six-digit code), which the owner turned down the same day.
+Status: APPROVED by the owner 2026-12-11 and BUILT (`worker/src/gplookup.js`, routes.md 10.31, shared helpers `shared/gpHousehold.js` and `shared/nicknames.js`, the page `site/grandprix/app.js`). Section 9 (the partial last name) is the owner's change after testing the live page. This replaces the earlier emailed-code design (proof by a six-digit code), which the owner turned down the same day.
 
 ## In plain words
 
 The owner's words: "Parents shouldn't need to verify emails. Once they type a child's name, or a name that looks like the nickname of their child it should suggest siblings and auto fill email addresses." After the leak was explained (anyone who types a child's full name would see the brothers' and sisters' names and the parents' emails), the owner chose this compromise: "suggest the first three letters of sibling names, and the last name already provided, then send the confirmation in full to their email", refined to "first and last letters of their name" and, for the emails, "the first three letters and domain name of their email address", with the domain shown only for common mail providers. The owner approved using the parents' emails from TwoTimTwo.
 
-So: when a parent has typed a child's FULL first and last name, and that child is on the TwoTimTwo roster (a nickname counts: "Maddie" finds "Madison"), the page says something like "Adding M···n and O···r Stone too? We'll send the confirmation to mad···@gmail.com." Tapping a masked sibling adds them; the leaders see the full name, the page never does. The confirmation email, with the private link, goes to the email(s) on that child's record and lists the children in full: that email may carry names because it goes only to the family's own address.
+Owner 2026-12-11, after testing the live page: "when I typed in Sophia Simpson, without any other data entered in, it should have defaulted her to the senior League and suggested her brother. Honestly, after I typed in Sophia sim it should have done that." So the lookup now takes a whole first name and the FIRST THREE LETTERS of the last name (section 9), answers only when exactly one child fits, and also gives that child's whole last name and league.
+
+So: when a parent has typed a child's first name and the start of the last name, and that child is on the TwoTimTwo roster (a nickname counts: "Maddie" finds "Madison"), the page says something like "Adding M···n and O···r Stone too? We'll send the confirmation to mad···@gmail.com." Tapping a masked sibling adds them; the leaders see the full name, the page never does. The confirmation email, with the private link, goes to the email(s) on that child's record and lists the children in full: that email may carry names because it goes only to the family's own address.
 
 ## 1. Data: no new TwoTimTwo reads
 
@@ -21,16 +23,17 @@ The roster export (`GET /clubber/csv`) the print stations already get (`stationf
 
 The Worker makes its own secret on first use (`gplookup:secret`, 32 random bytes in the Durable Object): the owner sets up nothing. From it, by HMAC with fixed labels: `K_tag`, `K_box`, `K_pick`, `K_household`.
 
-- Name key: `normalizeName` (accents dropped, lower case, letters only) of first and last; `x|first|last` exactly, and `g|<group>|last` for each nickname group the first name is in (`shared/nicknames.js`, about 200 common English pairs, both directions; "Chris" is in several groups). Every child is filed under each of its keys.
-- `tag = HMAC(K_tag, nameKey)`, hex. `box = AES-256-GCM(HKDF-SHA256(ikm = nameKey, salt = K_box, info "kvbc-gp-box-v1"), AAD = tag)` over the child's record (full names, emails, the siblings' names, picks and ages), padded to 2 KiB steps. Nothing opens without someone typing a real name; a stolen store with the secret still needs a name to try.
+- Name key (since section 9): `n|<first>|<first 3 letters of the last name>` (`lookupKey`; `normalizeName`: accents dropped, lower case, letters only), for the child's real first name and every common nickname of it (`firstForms`, `shared/nicknames.js`, both directions). Every child is filed under each of its keys.
+- `tag = HMAC(K_tag, nameKey)`, hex. `box = AES-256-GCM(HKDF-SHA256(ikm = nameKey, salt = K_box, info "kvbc-gp-box-v1"), AAD = tag)` over WHO the name finds: for each child, its record id (`pick`), its record key, whether this is its real first name, and its last name normalized (to check the rest of what was typed), padded to 512-byte steps. Each child's record (full names, age, emails, the siblings' and parents' names, picks and ages) is sealed ONCE under a random key of its own (`gplookup:rec:`), which only its name boxes hold. Nothing opens without someone typing a real first name and the start of the real last name; a stolen store with the secret still needs those to try.
 - `pick = HMAC(K_pick, season | clubberId)`, 16 bytes base64url: an opaque per-child mark. The clubber id is never stored.
 - Each child's `{first, last, age}` is sealed ONCE per build to the Grand Prix public key (`sealSibling`: ECIES P-256, HKDF info `kvbc-gp-sibling-v1`, AAD `gps1:` || kid || epk, padded to 256 bytes); only a leader's browser (the GP key ring, `openSibling`) opens it.
 
 | Key | Holds |
 |---|---|
 | `gplookup:secret` | the Worker's own random secret |
-| `gplookup:meta` | `{at, children, names, households, digest}`: counts, a time, an HMAC (a read that changed nothing rewrites only `at`) |
-| `gplookup:hh:<0-63>` | `{entries: {tag: box}}` |
+| `gplookup:meta` | `{v, at, children, names, households, digest}`: the format, counts, a time, an HMAC (a read that changed nothing rewrites only `at`; an index of an older format is rebuilt, never read) |
+| `gplookup:hh:<0-127>` | `{entries: {tag: box}}`: the name boxes |
+| `gplookup:rec:<0-31>` | `{entries: {pick: record box}}`: each child's record under its own key |
 | `gplookup:seal:<0-15>` | `{entries: {pick: sealed sibling}}` |
 | memory | the typed name (one request), per-network counts, today's counts for the leaders' card |
 | never | a plain name, email, phone, birthdate or clubber id; any IP address; a log line with any of them |
@@ -39,10 +42,11 @@ Deleted: replaced whole on each roster read; deleted once sign-ups close (on the
 
 ## 3. The answer
 
-`POST /v1/grandprix/lookup {first, last}` (public; `website` is the honeypot). The Worker tries the exact name, then the nickname groups; if exactly ONE child is found it answers:
+`POST /v1/grandprix/lookup {first, last}` (public; `website` is the honeypot). `last` may be just its first three letters. The Worker opens the box for the first name and those three letters, keeps the children whose last name starts with ALL that was typed, prefers a real first name over a nickname, and if exactly ONE child is left it answers:
 
 ```
 { last: "Stone",
+  league: "junior" | "senior" | "adult" | null,
   siblings: [ { name: "M···n", league: "junior" | "senior" | "adult" | null, pick: "<22 chars>", sealed: {v, kid, epk, iv, ct} } ],
   parents: [ { name: "S···h Stone", pick: "<22 chars>", sealed: {v, kid, epk, iv, ct}, email: "mad···@gmail.com" | "" } ],
   emails: [ "mad···@gmail.com", "dad···@···" ],
@@ -50,13 +54,14 @@ Deleted: replaced whole on each roster read; deleted once sign-ups close (on the
 ```
 
 - `name`: the first and last letter of the sibling's first name with ALWAYS three dots between (`maskFirst`); a name of one or two letters shows the first letter only ("J···"). Never the length, never more letters.
-- `last`: the matched child's last name as TwoTimTwo has it (the parent typed it already).
+- `last`: the matched child's whole last name as TwoTimTwo has it (the page completes the field with it).
+- `league` (top level): the matched child's own league from the roster's age (the page picks it in her dropdown; the parent can change it).
 - `league`: from the age on race day and the season's leagues; never the age itself.
 - `sealed`: the sibling's full name and age for the LEADERS (put it in the sign-up's leaders' copy); the page cannot open it.
 - `emails`: each on-file email as `maskEmail`: the first three letters before the @ (one letter when that part is under four), three dots, then the domain only for a common provider (`GP_EMAIL_MASK_DOMAINS`: gmail.com, googlemail.com, yahoo.com, ymail.com, hotmail.com, outlook.com, live.com, msn.com, icloud.com, me.com, mac.com, aol.com, comcast.net, verizon.net, att.net, sbcglobal.net, protonmail.com, proton.me, gmx.com, mail.com, myfairpoint.net, roadrunner.com, charter.net, spectrum.net), else `···`.
 - `household`: AES-GCM under `K_household` of `{season, expiry (2 h), the emails, the children's picks and full names}`; only this Worker reads it.
-- A miss, a name that could be two children ("Sam" for Samuel and Samantha), a stale index and the honeypot all answer `{last: "", siblings: [], emails: [], household: ""}`: the same shape. Every answer waits until at least `GP_LOOKUP_ANSWER_MS` 400 ms after the request arrived.
-- 400 `bad-name` (not a whole name, `nameKeys`), 409 when sign-ups are closed for everyone (`closed`, `deadline`, `full`, `not-set-up`), 429 `slow` (`retryAfterMs`) / `busy`.
+- A miss, a name that could be two children ("Sam" for Samuel and Samantha; "Sophia Sim" for Sophia Simpson and Sophia Simms), a stale index and the honeypot all answer `{last: "", league: null, siblings: [], parents: [], emails: [], household: ""}`: the same shape. Every answer waits until at least `GP_LOOKUP_ANSWER_MS` 400 ms after the request arrived.
+- 400 `bad-name` (under two letters either side, `lookupKey`), 409 when sign-ups are closed for everyone (`closed`, `deadline`, `full`, `not-set-up`), 429 `slow` (`retryAfterMs`) / `busy`.
 
 ## 4. The confirmation to the email on file
 
@@ -78,6 +83,7 @@ Per-network and global counts are memory only (a restart forgets them), like the
 
 ## 6. Risks, said plainly
 
+- Partial matching (section 9) makes fishing easier: a first name and three letters are easier to guess than a whole name, and a match returns the child's whole last name and league. Mitigated by: an answer only when exactly ONE child fits what was typed (a common first name with a common start of a last name answers nothing), the same limits (2 s apart, 30 an hour a network, 300 a day in all, misses counted), the same 400 ms floor and empty shape for a miss, and nothing but masks for the brothers, sisters, parents and emails. The owner asked for it after trying the page.
 - Anyone who knows a child's full name learns that the child is on the roster, how many siblings share an address and their initials and last letters, their leagues, and the masked emails. The owner accepted this for the convenience. The masks never give a length.
 - An email on two families' records (a grandparent's) makes each family's children appear as the other's siblings, masked. Their full names still go only to the leaders and in the email to that shared address.
 - A nuisance: someone can make the church send a family's address a confirmation for a sign-up the stranger made, at most 3 a day per household. It names the family's own children to the family's own address only.
@@ -91,7 +97,7 @@ Built: `worker/src/gplookup.js` (index, routes, limits, purge; wired in `sync.js
 The page (for the page agent; nothing here is wired yet):
 
 1. `site/build.mjs` copies `gpHousehold.js` and `nicknames.js` into `/grandprix/shared/` beside `grandPrix.js` (gpHousehold imports `./cloud-crypto.js` and `./nicknames.js`).
-2. On each racer row, when BOTH first and last fields pass `nameLooksComplete(first, last)` and either field blurs or typing pauses about 800 ms, `POST /api/v1/grandprix/lookup {first, last}` once for that pair (remember the pairs already asked; never while a field is still being typed, never for a prefix). Ask for the FIRST racer only unless the parent adds another typed child.
+2. (Since section 9.) On each typed racer row, when `lookupReady(first, last)` (a whole-looking first name, three letters of the last) and typing pauses `LOOKUP_PAUSE_MS` 400 ms, or a name field is left with `nameLooksComplete` (two letters will do there), `POST /api/v1/grandprix/lookup {first, last}`. No other field is needed. Each question (normalized first|last) once; never a second while one is in flight; never sooner than 2 s after the last (the Worker's gap); a 429 `slow` is asked again after the gap.
 3. Empty `household` = nothing to show (no "not found" wording). A 429 or a 409: show nothing.
 4. A match: a card "Adding <name> <last> too?" with one button per sibling (the masked `name`, the league chip from `league`), and "We'll send the confirmation to <emails joined with 'and'>." A tapped sibling becomes a racer row that shows the mask and the league, NOT editable as a name; its row carries `sealed` and `pick`. Hide a sibling whose mask matches a row the parent already typed with the same first and last letters.
 5. The leaders' copy of the sign-up holds, for such a racer, `{sib: sealed, league}` instead of first/last/age (the leaders' card opens it with `openSibling(gpRing, sealed)`); the plain `racers` list sends the league as for any racer.
@@ -101,3 +107,19 @@ The page (for the page agent; nothing here is wired yet):
 ## 8. A parent to race (owner 2026-12-11)
 
 "Add a parent to race · Adult League" under the racers: on a match the family's Parent/Guardian #1 and #2 from the roster as one-tap buttons, masked like siblings (first and last letter, three dots; the last name shows only when it is the family name the parent typed, else it is masked too), each with its own email masked; always "Someone else", a typed racer. A picked parent is an Adult League racer row ("Adults 19 and up ($5)" preselected, changeable), its full name sealed to the leaders' key by the Worker at index time (`sealSibling`, `age: null`), and is named in the family's own confirmation. With the family's email on file, the contact email is hidden and optional; it is asked for when there is no match, or a picked parent has no email on file. Racer 1 has an "Adult" switch: a grown-up signing up first; it sets the $5 Adult League, hides the dropdown and never looks that name up (and drops suggestions already shown from it).
+
+## 9. The start of the last name is enough (owner 2026-12-11)
+
+The owner, after testing the live page: "when I typed in Sophia Simpson, without any other data entered in, it should have defaulted her to the senior League and suggested her brother. Honestly, after I typed in Sophia sim it should have done that."
+
+Why "Sophia Simpson" found nothing on the live page (2026-12-11):
+
+1. NO INDEX. The index is built only from a roster read, and outside club nights the stations' feed reads the roster once a calendar day. The day's read came before the lookup was deployed and before the Grand Prix key was made (`takeRoster` builds nothing without the key), so there was no index until the next day's read: every lookup answered the empty shape. Fixed: a lookup that finds no index (or one of an older format) asks the feed for a roster read at once (`GpLookup.askForRoster` -> `stationfeeds.js want('roster')`, through the stations' read clock, at most every `GP_LOOKUP_WANT_MS` 10 min), and so do making the Grand Prix key, the cron, and the leaders' new "Refresh the family list" button (`POST /v1/grandprix/lookup/refresh`, session). The card says "Sibling suggestions: off until the family list is read from TwoTimTwo" until it is built.
+2. THE PAGE LOST THE QUESTION. The page asked about every pause in typing ("Sophia Sim", "Sophia Simps"...), each a miss that also used up the Worker's 2 s gap; the whole name then came back 429 `slow` and, already marked as asked, was never asked again. Fixed: one question in flight at a time, never sooner than the gap, and a `slow` answer is asked again.
+
+What changed:
+
+- The index key is the first name (real or a common nickname) and the first `GP_LAST_PREFIX` 3 letters of the last name (`lookupKey`); the box lists who that finds with their last names, the Worker keeps those whose last name starts with all that was typed, and answers only when exactly ONE child is left. "Sophia Simms" after a "Sophia Simpson" match: the page drops the match.
+- The answer adds the child's own `league` (from the roster age, mapped by the Worker) and its whole `last`. The page completes the last name (the rest selected while typing, so typing on replaces it), picks the league in her dropdown (marked as picked by the page: a league the parent chose is never changed, and a dropped match clears only the page's pick), and shows the chips and masked emails as before.
+- Limits unchanged (2 s apart, 30 an hour, 300 a day). The page dedupes identical questions and never asks while one is in flight.
+- Risk: section 6, first point.

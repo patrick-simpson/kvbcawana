@@ -57,7 +57,7 @@ const ROSTER = {
   ],
 };
 
-async function world({ now = Date.parse('2027-01-10T15:00:00Z'), keyed = true } = {}) {
+async function world({ now = Date.parse('2027-01-10T15:00:00Z'), keyed = true, roster = ROSTER } = {}) {
   const storage = memoryStore();
   const sent = [];
   const mail = { configured: () => true, from: () => 'awana@kvbchurch.org', graph: async (_m, _p, body) => { sent.push(body); return { ok: true, status: 202, body: null }; } };
@@ -70,7 +70,7 @@ async function world({ now = Date.parse('2027-01-10T15:00:00Z'), keyed = true } 
     const key = await createGrandPrixKey(h.pub, ring);
     await storage.put('gp:key', { ...key, at: new Date(now).toISOString() });
     gpRing = await openGrandPrixKey(ring, key);
-    await lookup.takeRoster(ROSTER, now);
+    await lookup.takeRoster(roster, now);
   }
   return { g, lookup, storage, sent, gpRing };
 }
@@ -408,6 +408,63 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.goto(await page.locator('#link').inputValue());
       await expect(page.locator('.racer--sib .sib-name')).toHaveText(['O···r Stonebridge', 'J··· Stonebridge']);
       expect(await page.evaluate(() => window.__csp)).toEqual([]);
+    });
+  });
+}
+
+// The first name and three letters of the last are enough (owner 2026-12-11: "when I typed in
+// Sophia Simpson, without any other data entered in, it should have defaulted her to the senior
+// League and suggested her brother. Honestly, after I typed in Sophia sim it should have done that").
+const SIMPSONS = {
+  header: ROSTER.header,
+  rows: [
+    ['911', '', 'Sophia', 'Simpson', '5/5/2016', 'T&T', 'simpsonfam@gmail.com', '', 'Pat Simpson', ''],
+    ['912', '', 'Noah', 'Simpson', '5/5/2020', 'Cubbies', 'simpsonfam@gmail.com', '', 'Pat Simpson', ''],
+  ],
+};
+for (const [phone, device] of Object.entries(PHONES)) {
+  test.describe(`Grand Prix "Sophia Sim" on ${phone}`, () => {
+    test.use({ ...device, timezoneId: 'America/New_York' });
+
+    test('"Sophia" + "Sim" completes the last name, picks her league and offers her brother; nothing else typed', async ({ page }) => {
+      const w = await world({ roster: SIMPSONS });
+      await serve(page, w);
+      await page.goto(`${ORIGIN}/grandprix/`);
+      await page.locator('#r0-first').pressSequentially('Sophia', { delay: 40 });
+      await page.locator('#r0-last').pressSequentially('Sim', { delay: 40 });
+      await expect(page.locator('#r0-last')).toHaveValue('Simpson');
+      await expect(page.locator('#r0-league')).toHaveValue('senior');
+      await expect(page.locator('.sib-chip')).toHaveText(['+ N···h Simpson · Junior']);
+      expect(w.asked.map((a) => `${a.first} ${a.last}`)).toEqual(['Sophia Sim']);
+      const tag = phone === 'Pixel 7' ? 'pixel7' : 'iphone14';
+      await shot(page, `sophia-sim-${tag}.png`);
+      // Typing on over the completed letters keeps the match while it still fits...
+      await page.keyboard.type('p');
+      await expect(page.locator('#r0-last')).toHaveValue('Simpson');
+      await expect(page.locator('.sib-chip')).toHaveCount(1);
+      // ...and a name that no longer fits drops it, and the league picked for her.
+      await page.fill('#r0-last', 'Simms');
+      await expect(page.locator('#sibs')).toBeHidden();
+      await expect(page.locator('#r0-league')).toHaveValue('');
+      // The league stays changeable: a match never overrides a league the parent picked.
+      await page.selectOption('#r0-league', 'junior');
+      await page.fill('#r0-last', 'Simpson');
+      await expect(page.locator('.sib-chip')).toHaveText(['+ N···h Simpson · Junior']);
+      await expect(page.locator('#r0-league')).toHaveValue('junior');
+      expect(await page.evaluate(() => window.__csp)).toEqual([]);
+    });
+
+    test('two children who fit "Sophia Sim" suggest nothing', async ({ page }) => {
+      const w = await world({ roster: { header: SIMPSONS.header, rows: [...SIMPSONS.rows, ['913', '', 'Sophia', 'Simms', '5/5/2017', 'T&T', 'simms@gmail.com', '', '', '']] } });
+      await serve(page, w);
+      await page.goto(`${ORIGIN}/grandprix/`);
+      await page.locator('#r0-first').pressSequentially('Sophia', { delay: 40 });
+      await page.locator('#r0-last').pressSequentially('Sim', { delay: 40 });
+      await expect.poll(() => w.lookups || 0).toBe(1);
+      await page.waitForTimeout(800);
+      await expect(page.locator('#sibs')).toBeHidden();
+      await expect(page.locator('#r0-last')).toHaveValue('Sim');
+      await expect(page.locator('#r0-league')).toHaveValue('');
     });
   });
 }

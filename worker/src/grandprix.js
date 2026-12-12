@@ -458,7 +458,12 @@ export function mountGrandPrix(registry, core) {
     if (b.season === undefined && typeof b.open !== 'boolean') return fail('Send the season or open.', 400, { reason: 'bad-season' });
     return json(await gp().saveSeason(b, deviceName(request.headers.get('X-Device-Name'))));
   });
-  registry.add('PUT', '/v1/grandprix/key', 'session', async ({ body, request }) => gp().saveKey(await body(), deviceName(request.headers.get('X-Device-Name'))));
+  registry.add('PUT', '/v1/grandprix/key', 'session', async ({ body, request }) => {
+    const res = await gp().saveKey(await body(), deviceName(request.headers.get('X-Device-Name')));
+    // The key just made: the sibling index can be built now, not at the next daily roster read.
+    if (res.status === 201) await core.gpLookup?.askForRoster(true);
+    return res;
+  });
   registry.add('POST', '/v1/grandprix/clear', 'session', async ({ body }) => {
     const b = await body();
     const { season } = await gp().season();

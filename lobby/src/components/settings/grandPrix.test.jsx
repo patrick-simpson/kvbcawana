@@ -64,6 +64,7 @@ function stub(answer) {
     if (u.pathname === '/v1/grandprix/admin') return json(answer.current);
     if (u.pathname === '/v1/grandprix/lookup/status') return answer.lookup ? json(answer.lookup) : json({}, 404);
     if (u.pathname === '/v1/history/key') return json({ pub: history.pub, kid: history.kid, wrapped: history.wrapped, prev: null });
+    if (u.pathname === '/v1/grandprix/lookup/refresh') return json({ asked: true });
     if (u.pathname === '/v1/grandprix/key') { answer.current = admin(); return json({ pub: 'x', kid: 'y' }, 201); }
     if (u.pathname === '/v1/grandprix/season') { answer.current = { ...answer.current, open: false, state: { open: false, why: 'closed' } }; return json(answer.current); }
     return json({}, 404);
@@ -73,6 +74,15 @@ function stub(answer) {
 }
 
 describe('the Grand Prix card', () => {
+  it('with no family list yet, says so and reads it from TwoTimTwo on a tap (the Sophia Simpson fix)', async () => {
+    const sent = stub({ current: admin(), lookup: { ready: false, index: null, mail: true, open: true, why: '', today: {} } });
+    render(<GrandPrixCard />);
+    expect(await screen.findByText('Sibling suggestions: off until the family list is read from TwoTimTwo. Tap Refresh the family list to read it now.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh the family list' }));
+    expect(await screen.findByText('Asked for a fresh list from TwoTimTwo. Check back in a minute.')).toBeTruthy();
+    expect(sent.some((r) => r.path === '/v1/grandprix/lookup/refresh' && r.method === 'POST')).toBe(true);
+  }, 30000);
+
   it('shows the counts and the adults total without the passphrase, then opens the names with it', async () => {
     stub({ current: admin(), lookup: { ready: true, index: { builtAt: '2027-01-10T15:00:00.000Z', children: 42, households: 30 }, mail: false, open: true, why: '', today: { lookups: 3, found: 1, confirms: 1, failed: 0 } } });
     render(<GrandPrixCard />);

@@ -273,6 +273,7 @@ export function GrandPrixCard() {
   const [busy, setBusy] = useState(false);
 
   const [lookup, setLookup] = useState(/** @type {any} */ (null));
+  const [refreshed, setRefreshed] = useState('');
   const [tick, setTick] = useState(0);
   const load = useCallback(() => setTick((n) => n + 1), []);
   useEffect(() => {
@@ -296,6 +297,14 @@ export function GrandPrixCard() {
     setBusy(false);
     if (r.ok) setAdmin(r.body);
   };
+  // One roster read soon, through the stations' read clock (gplookup.js askForRoster).
+  const refresh = async () => {
+    setBusy(true);
+    const r = await syncAuthed('/v1/grandprix/lookup/refresh', { method: 'POST', body: {} });
+    setBusy(false);
+    setRefreshed(r.ok ? 'Asked for a fresh list from TwoTimTwo. Check back in a minute.' : 'That didn’t work. Try again.');
+    if (r.ok) setTimeout(load, 60000);
+  };
   return (
     <PanelCard title="Grand Prix" tab={TAB}>
       <p className="hint">The sign-up page: <a href="/grandprix/" target="_blank" rel="noreferrer">awana.kvbchurch.org/grandprix</a> · <a href="/grandprix/faq/" target="_blank" rel="noreferrer">FAQs</a></p>
@@ -313,6 +322,12 @@ export function GrandPrixCard() {
       <p className="gp-adults">Adults interested: {c.adults}. That’s Adult League racers {admin.season.feeAge} and up, who each pay $5 at the check-in desk on a Wednesday night before the race. Use it to decide on the special Adult League kits.</p>
       <p className="hint">{admin.mail.ready ? `Confirmation emails are sent from ${admin.mail.from}.` : 'Confirmation emails are not set up: the club email’s Microsoft app settings (MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET) are missing. Families only see their link on the page.'}</p>
       {lookup ? <p className="hint gp-lookup" role="status">{lookupWords(lookup)}</p> : null}
+      {lookup && admin.key ? (
+        <div className="hist-actions">
+          <button type="button" className="ghost section-jump" disabled={busy} onClick={refresh}>Refresh the family list</button>
+          {refreshed ? <span className="hint" role="status">{refreshed}</span> : null}
+        </div>
+      ) : null}
       {lookup && lookup.mail === false ? <Hint warn>Brothers and sisters can be suggested, but their family’s email on file won’t get the confirmation until the club email is set up.</Hint> : null}
       {admin.key ? (
         <>

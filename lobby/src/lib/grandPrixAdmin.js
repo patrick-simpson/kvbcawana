@@ -98,7 +98,8 @@ export function seasonFromForm(f) {
 
 /** "Sibling suggestions: on", with what the index holds. @param {any} l GET /v1/grandprix/lookup/status */
 export function lookupWords(l) {
-  if (!l.ready || !l.index) return 'Sibling suggestions: off. They come on after the next roster read while sign-ups are open.';
+  if (!l.open) return 'Sibling suggestions: off while sign-ups are closed.';
+  if (!l.ready || !l.index) return 'Sibling suggestions: off until the family list is read from TwoTimTwo. Tap Refresh the family list to read it now.';
   const t = l.today || {};
   return `Sibling suggestions: on. ${l.index.children} children on file. Today: ${t.lookups || 0} looked up, ${t.found || 0} found, ${t.confirms || 0} emails to families.`;
 }

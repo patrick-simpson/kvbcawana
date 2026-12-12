@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateKeyPair, importPrivateKey, keyRing } from './cloud-crypto.js';
 import {
-  GP_EMAIL_MASK_DOMAINS, GP_MASK, ageOn, isSiblingWire, maskEmail, maskFirst, nameKeys, nameLooksComplete, normalizeEmail, normalizeName,
+  GP_EMAIL_MASK_DOMAINS, GP_MASK, ageOn, isSiblingWire, firstForms, lookupKey, lookupReady, maskEmail, maskFirst, nameLooksComplete, normalizeEmail, normalizeName,
   openSibling, sealSibling,
 } from './gpHousehold.js';
 import { NICKNAME_GROUPS, nicknameGroups, nicknameVariants } from './nicknames.js';
@@ -25,12 +25,27 @@ describe('names', () => {
     expect(nameLooksComplete('Mad1son', 'Stone')).toBe(false);
   });
 
-  it('keys a name exactly and under each nickname group, with the last name', () => {
-    expect(nameKeys('Liz', 'Stone')).toEqual({ exact: 'x|liz|stone', groups: ['g|elizabeth|stone'] });
-    expect(nameKeys('Elizabeth', 'Stone').groups).toEqual(['g|elizabeth|stone']);
-    expect(nameKeys('Chris', 'Stone').groups).toEqual(['g|christian|stone', 'g|christina|stone', 'g|christine|stone', 'g|christopher|stone', 'g|kristopher|stone']);
-    expect(nameKeys('Zebulon', 'Stone').groups).toEqual([]);
-    expect(nameKeys('Madison', 'S')).toBeNull();
+  it('asks once a whole first name and three letters of the last are typed (owner: "after I typed in Sophia sim")', () => {
+    expect(lookupReady('Sophia', 'Sim')).toBe(true);
+    expect(lookupReady('Sophia', 'Si')).toBe(false);
+    expect(lookupReady('S', 'Simpson')).toBe(false);
+    expect(lookupReady('Sophia', "O'B")).toBe(false);   // two letters
+    expect(lookupReady('Sophia', "O'Br")).toBe(true);
+  });
+
+  it('keys a name by its first name and the first three letters of the last', () => {
+    expect(lookupKey('Sophia', 'Simpson')).toBe('n|sophia|sim');
+    expect(lookupKey('SOPHIA', 'sim')).toBe('n|sophia|sim');
+    expect(lookupKey('Jo', 'Ng')).toBe('n|jo|ng');
+    expect(lookupKey('Madison', 'S')).toBeNull();
+  });
+
+  it('finds a roster child under the real first name and each common nickname of it', () => {
+    const forms = firstForms('Elizabeth');
+    expect(forms.get('elizabeth')).toBe(true);
+    for (const n of ['liz', 'beth']) expect(forms.get(n)).toBe(false);
+    expect([...firstForms('Zebulon')]).toEqual([['zebulon', true]]);
+    expect(firstForms('J').size).toBe(0);
   });
 });
 

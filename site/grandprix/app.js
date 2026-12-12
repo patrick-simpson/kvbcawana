@@ -7,7 +7,7 @@
 
 import * as gp from './shared/grandPrix.js';
 import { editLink, newSignupSecrets, openAsParent, parseEditHash, sealForLeaders, sealForParent } from './shared/grandPrixCrypto.js';
-import { nameLooksComplete } from './shared/gpHousehold.js';
+import { lookupReady, nameLooksComplete, normalizeName } from './shared/gpHousehold.js';
 import { raceSheetsPdf, sheetFileName } from './shared/raceSheet.js';
 import {
   LINK_STORE, andWords, carsWords, changeRacers, closedWords, fieldId, mailWords, problemWords, seasonTokens,
@@ -30,13 +30,18 @@ let rows = [];
 /**
  * The family on file for a typed name (docs/GRAND-PRIX-HOUSEHOLD-LOOKUP.md section 7): masks,
  * leagues, sealed names and a household token. Memory only, never stored.
- * @type {{ last: string, siblings: any[], parents: any[], emails: string[], household: string, row: any } | null}
+ * @type {{ first: string, last: string, league: string | null, siblings: any[], parents: any[], emails: string[], household: string, row: any } | null}
  */
 let match = null;
-/** The name pairs already asked about (asked once each). */
+/** The questions already asked (normalized first|last), each asked once. */
 const asked = new Set();
 let lookupTimer = 0;
 let lookupBusy = false;
+/** When the last lookup went out: the Worker takes one every LOOKUP_GAP_MS from a network. */
+let lookupSentAt = -Infinity;
+/** The pause in typing before asking (owner 2026-12-11: "after I typed in Sophia sim it should have done that"). */
+const LOOKUP_PAUSE_MS = 400;
+const LOOKUP_GAP_MS = 2000;
 let busy = false;
 /** @type {number[]} */ let lastCars = [];
 
@@ -138,13 +143,13 @@ function addRacer(data = {}, { focus = false, animate = false, car = null } = {}
   for (const k of ['first', 'last']) {
     const input = el.querySelector(`[data-k="${k}"]`);
     if (data[k] !== undefined) input.value = String(data[k]);
-    input.addEventListener('input', () => { clearError(input); lookupSoon(row); drawSiblings(); });
-    // Asked when a name field is left (never while a name is half typed).
-    input.addEventListener('blur', () => lookupNow(row));
+    input.addEventListener('input', (e) => { clearError(input); typedName(row, k, /** @type {InputEvent} */ (e)); });
+    // Asked after a pause in typing, and when a name field is left.
+    input.addEventListener('blur', () => { if (k === 'last') completeLast(row); lookupNow(row, true); });
   }
   const sel = el.querySelector('[data-k="league"]');
   fillLeagues(sel, data.league);
-  sel.addEventListener('change', () => { clearError(sel); drawFee(row); });
+  sel.addEventListener('change', () => { clearError(sel); delete sel.dataset.auto; drawFee(row); });
   // Racer 1's "Adult": a grown-up signing themselves up first. No family lookup for that name.
   el.querySelector('.adult-toggle').addEventListener('click', () => setAdult(row, !row.adult));
   // A child's last name can fill from the family's; never the parent's own first name.
@@ -190,6 +195,7 @@ function removeRacer(row) {
     if (edit) $('form-error').textContent = 'To remove your last racer, cancel the sign-up below.';
     return;
   }
+  if (match && match.row === row) dropMatch();
   const i = rows.indexOf(row);
   rows.splice(i, 1);
   row.el.remove();
@@ -200,30 +206,102 @@ function removeRacer(row) {
 
 // ── brothers and sisters on file ────────────────────────────────────────────
 
-/** Ask about a typed name after a pause in typing (about 800 ms), once per name. */
-function lookupSoon(row) {
-  clearTimeout(lookupTimer);
-  lookupTimer = setTimeout(() => lookupNow(row), 800);
+/** Does what is typed in the matched row still fit the match (the same first name, the start of its last name)? */
+function stillFits(row) {
+  if (!match || match.row !== row) return false;
+  const { first, last } = values(row);
+  const l = normalizeName(last);
+  return normalizeName(first) === match.first && l.length >= 2 && normalizeName(match.last).startsWith(l);
 }
 
-async function lookupNow(row) {
-  if (match || edit || lookupBusy || row.adult || !info || !info.open || !rows.includes(row)) return;
+/** A name typed into a racer row: keep, complete or drop the match, then ask after a pause. */
+function typedName(row, k, e) {
+  if (match && match.row === row) {
+    if (!stillFits(row)) dropMatch();
+    else if (k === 'last' && e && String(e.inputType || '').startsWith('insert')) completeLast(row, true);
+  }
+  drawSiblings();
+  lookupSoon(row);
+}
+
+/**
+ * The match's whole last name in the row: while typing, the rest is put in SELECTED (typing on
+ * replaces it, as a phone's own suggestions do); on leaving the field, put in plain.
+ */
+function completeLast(row, selectRest = false) {
+  if (!stillFits(row)) return;
+  const input = row.el.querySelector('[data-k="last"]');
+  const typed = input.value;
+  if (typed === match.last) return;
+  const caretAtEnd = input.selectionStart === typed.length && input.selectionEnd === typed.length;
+  if (selectRest && (document.activeElement !== input || !caretAtEnd)) return;
+  input.value = match.last;
+  if (selectRest) input.setSelectionRange(typed.length, match.last.length);
+}
+
+/** Suggestions for a name no longer typed go; brothers and sisters already picked stay as rows. */
+function dropMatch() {
+  if (!match) return;
+  const sel = match.row.el.querySelector('[data-k="league"]');
+  if (sel && sel.dataset.auto) { sel.value = ''; delete sel.dataset.auto; drawFee(match.row); }
+  match = null;
+  $('parents').hidden = true;
+  drawEmail();
+  drawSiblings();
+}
+
+/** Ask about a typed name after a short pause in typing. */
+function lookupSoon(row) {
+  clearTimeout(lookupTimer);
+  lookupTimer = setTimeout(() => lookupNow(row), LOOKUP_PAUSE_MS);
+}
+
+/**
+ * Ask the family on file about a name: a whole first name and at least three letters of the
+ * last (two on leaving the field, for a two-letter one), each question once, one at a time,
+ * never sooner than the Worker's gap. No other field is needed.
+ */
+async function lookupNow(row, leaving = false) {
+  if (match || edit || row.adult || !info || !info.open || !rows.includes(row) || row.sib) return;
   const { first, last } = values(row);
-  if (!nameLooksComplete(first, last)) return;
-  const pair = `${first.trim().toLowerCase()}|${last.trim().toLowerCase()}`;
-  if (asked.has(pair)) return;
-  asked.add(pair);
+  if (!(leaving ? nameLooksComplete(first, last) : lookupReady(first, last))) return;
+  const q = `${normalizeName(first)}|${normalizeName(last)}`;
+  if (asked.has(q)) return;
+  if (lookupBusy) return;   // asked again once the answer is in
+  const wait = lookupSentAt + LOOKUP_GAP_MS - Date.now();
+  if (wait > 0) { clearTimeout(lookupTimer); lookupTimer = setTimeout(() => lookupNow(row, leaving), wait); return; }
+  asked.add(q);
   lookupBusy = true;
+  lookupSentAt = Date.now();
   const res = await api('POST', '/v1/grandprix/lookup', { first: first.trim(), last: last.trim(), website: $('website').value });
   lookupBusy = false;
-  // A miss, a refusal, a busy network: nothing is shown, the form works as before.
-  if (res.status !== 200 || !res.body || !res.body.household || !Array.isArray(res.body.siblings)) return;
+  if (res.status === 429 && res.body && res.body.reason === 'slow') {
+    asked.delete(q);
+    lookupSentAt = Date.now();
+    lookupSoon(row);
+    return;
+  }
+  const now = values(row);
+  const fits = res.status === 200 && res.body && res.body.household && Array.isArray(res.body.siblings)
+    && normalizeName(now.first) === normalizeName(first) && normalizeName(String(res.body.last || '')).startsWith(normalizeName(now.last))
+    && !row.adult && rows.includes(row) && !match;
+  // A miss, a refusal, a busy network, a name changed meanwhile: nothing is shown; the newest typing is asked about.
+  if (!fits) { lookupSoon(row); return; }
   match = {
-    last: String(res.body.last || last.trim()), siblings: res.body.siblings,
+    first: normalizeName(first), last: String(res.body.last), league: res.body.league || null, siblings: res.body.siblings,
     parents: Array.isArray(res.body.parents) ? res.body.parents : [], emails: res.body.emails || [], household: res.body.household, row,
   };
-  // The answer is for a name that is still there, and not one turned Adult meanwhile.
-  if (row.adult || !rows.includes(row)) { match = null; return; }
+  // The child's whole last name, and the league the roster says (still changeable).
+  completeLast(row, true);
+  const lastInput = row.el.querySelector('[data-k="last"]');
+  if (document.activeElement !== lastInput) lastInput.value = match.last;
+  const sel = row.el.querySelector('[data-k="league"]');
+  if (match.league && (!sel.value || sel.dataset.auto)) {
+    sel.value = gp.choiceOf(match.league, false);
+    sel.dataset.auto = '1';
+    clearError(sel);
+    drawFee(row);
+  }
   drawEmail();
   drawSiblings(true);
 }
@@ -257,18 +335,13 @@ function setAdult(row, on) {
   toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
   const sel = row.el.querySelector('[data-k="league"]');
   sel.value = on ? 'adult-pay' : '';
+  delete sel.dataset.auto;
   sel.closest('.field').hidden = on;
   row.el.querySelector('.adult-note').hidden = !on;
   drawFee(row);
   clearTimeout(lookupTimer);
-  if (on && match && match.row === row) {
-    // Suggestions already shown from this name go; picked brothers and sisters stay as rows.
-    match = null;
-    drawSiblings();
-    $('parents').hidden = true;
-    drawEmail();
-  }
-  if (!on) lookupNow(row);
+  if (on && match && match.row === row) dropMatch();
+  if (!on) lookupNow(row, true);
 }
 
 // ── a parent to race (the Adult League) ──────────────────────────────────────

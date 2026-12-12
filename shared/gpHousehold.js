@@ -3,9 +3,11 @@
 // routes.md 10.31): the pure rules the page and the Worker share, and the seal a sibling's
 // full name travels in.
 //
-//   the page    asks only once a FULL first and last name is typed (nameLooksComplete), and
-//               shows what the Worker sends: masked first names ("M···n"), the last name the
-//               parent typed, masked emails ("mad···@gmail.com"). It never sees more.
+//   the page    asks once a whole first name and the first GP_LAST_PREFIX letters of the last
+//               name are typed (lookupReady; owner 2026-12-11: "after I typed in Sophia sim it
+//               should have done that"), and shows what the Worker sends: the child's own last
+//               name and league (only when exactly one child matches), masked first names
+//               ("M···n"), masked emails ("mad···@gmail.com"). It never sees more.
 //   the Worker  builds every mask itself (maskFirst, maskEmail) and seals each sibling's full
 //               name and age to the Grand Prix leaders' key (sealSibling) when it builds the
 //               index, so only a leader's browser (openSibling, the GP key ring) reads them.
@@ -15,7 +17,7 @@
 // random 96-bit IV, AAD GP_SIB_AAD || kid || epk, the JSON padded to GP_SIB_PAD bytes.
 
 import { base64ToBytes, bytesToBase64, concatBytes, fingerprint, kidOf, pad, randomBytes, unpad, utf8 } from './cloud-crypto.js';
-import { nicknameGroups } from './nicknames.js';
+import { nicknameVariants } from './nicknames.js';
 
 export const GP_SIB_INFO = 'kvbc-gp-sibling-v1';
 export const GP_SIB_AAD = 'gps1:';
@@ -25,6 +27,8 @@ export const GP_SIB_PAD = 256;
 export const GP_LOOKUP_SIBLINGS_MAX = 8;
 /** The shortest first and last name (letters) the lookup takes. */
 export const GP_NAME_MIN = 2;
+/** The letters of the last name a lookup is keyed by: the page asks once this many are typed. */
+export const GP_LAST_PREFIX = 3;
 /** The longest email address taken (RFC 5321's path limit). */
 export const GP_LOOKUP_EMAIL_MAX = 254;
 /** The mask's fixed middle: always three dots, whatever the length hidden. */
@@ -66,15 +70,39 @@ export function nameLooksComplete(first, last) {
 }
 
 /**
- * The names a child is found under: their own first name and each nickname group it is in,
- * each with the last name. `exact` is tried first, then `groups`.
- * @param {unknown} first @param {unknown} last
- * @returns {{ exact: string, groups: string[] } | null}
+ * Is there enough to ask (the page, after a pause in typing)? A whole-looking first name and at
+ * least GP_LAST_PREFIX letters of the last name. @param {unknown} first @param {unknown} last
  */
-export function nameKeys(first, last) {
+export function lookupReady(first, last) {
+  return nameLooksComplete(first, last) && normalizeName(last).length >= GP_LAST_PREFIX;
+}
+
+/**
+ * The first names a roster child is found under (the Worker, at index time): the real name
+ * (exact: true) and every common nickname of it, both ways (exact: false).
+ * @param {unknown} first @returns {Map<string, boolean>} name -> exact
+ */
+export function firstForms(first) {
+  const f = normalizeName(first);
+  /** @type {Map<string, boolean>} */
+  const out = new Map();
+  if (f.length < GP_NAME_MIN) return out;
+  out.set(f, true);
+  for (const v of nicknameVariants(f)) if (!out.has(v)) out.set(v, false);
+  return out;
+}
+
+/**
+ * The index key for a first name (as typed, or one of firstForms) and a last name: the first
+ * GP_LAST_PREFIX letters of the last name only, so "Sophia Sim" and "Sophia Simpson" ask the
+ * same box (the Worker then keeps only the children whose last name starts with what was
+ * typed). null when either is too short.
+ * @param {unknown} first @param {unknown} last
+ */
+export function lookupKey(first, last) {
   const f = normalizeName(first); const l = normalizeName(last);
   if (f.length < GP_NAME_MIN || l.length < GP_NAME_MIN) return null;
-  return { exact: `x|${f}|${l}`, groups: nicknameGroups(f).map((g) => `g|${g}|${l}`) };
+  return `n|${f}|${l.slice(0, GP_LAST_PREFIX)}`;
 }
 
 /**

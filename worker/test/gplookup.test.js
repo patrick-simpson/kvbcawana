@@ -112,7 +112,8 @@ describe('Grand Prix lookup: the answer', () => {
     const s = await setup();
     const r = await s.look('Madison', 'Quillfeather');
     expect(r.status).toBe(200);
-    expect(Object.keys(r.body).sort()).toEqual(['emails', 'household', 'last', 'parents', 'siblings']);
+    expect(Object.keys(r.body).sort()).toEqual(['emails', 'household', 'last', 'league', 'parents', 'siblings']);
+    expect(r.body.league).toBe('junior');   // Madison is 7 on race day
     expect(r.body.parents).toEqual([]);   // this roster has no parent columns
     expect(r.body.last).toBe('Quillfeather');
     expect(r.body.siblings.map((x) => [x.name, x.league])).toEqual([[`J${GP_MASK}`, 'junior'], [`O${GP_MASK}r`, 'senior']]);
@@ -126,15 +127,63 @@ describe('Grand Prix lookup: the answer', () => {
     expect(await openSibling(s.gpRing(), sib.sealed)).toEqual({ first: 'Oliver', last: 'Quillfeather', age: 10 });
   });
 
-  it('answers a nickname, any case and punctuation, but never a part of a name', async () => {
+  it('answers a nickname, any case and punctuation, but never a part of a first name', async () => {
     const s = await setup();
     expect((await s.look('maddie', 'QUILLFEATHER')).body.siblings).toHaveLength(2);
     expect((await s.look('Liz', 'Thorn-bury')).body.emails).toEqual([`tho${GP_MASK}@yahoo.com`]);
     expect((await s.look('Beth', 'Thornbury')).body.household).not.toBe('');
-    for (const [f, l] of [['Mad', 'Quillfeather'], ['Madison', 'Quill'], ['Madiso', 'Quillfeather'], ['Ollie', 'Thornbury']]) {
-      expect((await s.look(f, l)).body).toEqual({ last: '', siblings: [], parents: [], emails: [], household: '' });
+    for (const [f, l] of [['Mad', 'Quillfeather'], ['Madiso', 'Quillfeather'], ['Ollie', 'Thornbury'], ['Madison', 'Quilt'], ['Madison', 'Quillfeathers']]) {
+      expect((await s.look(f, l)).body).toEqual({ last: '', league: null, siblings: [], parents: [], emails: [], household: '' });
     }
     expect((await s.look('M', 'Quillfeather')).body.reason).toBe('bad-name');
+  });
+
+  it('the start of the last name is enough (owner: "after I typed in Sophia sim"): the whole last name and the child’s league come back', async () => {
+    const s = await setup();
+    const r = await s.look('Oliver', 'Qui');
+    expect(r.body.last).toBe('Quillfeather');
+    expect(r.body.league).toBe('senior');
+    expect(r.body.siblings.map((x) => x.name)).toEqual([`M${GP_MASK}n`]);
+    expect((await s.look('Oliver', 'quillf')).body.last).toBe('Quillfeather');
+    expect((await s.look('Oliver', 'Qu')).body.household).toBe('');   // under three letters: a different (two-letter) name
+  });
+
+  it('two children who fit the first name and the letters typed answer nothing; more letters that tell them apart answer', async () => {
+    const rows = [
+      ['401', '', 'Sophia', 'Simpson', '5/5/2016', 'T&T', 'simpsonfam@gmail.com', '', ''],
+      ['402', '', 'Noah', 'Simpson', '5/5/2020', 'Sparks', 'simpsonfam@gmail.com', '', ''],
+      ['403', '', 'Sophia', 'Simms', '5/5/2017', 'T&T', 'simms@gmail.com', '', ''],
+    ];
+    const s = await setup({ roster: { header: HEADER, rows } });
+    expect((await s.look('Sophia', 'Sim')).body.household).toBe('');
+    expect((await s.look('Sophie', 'Simm')).body.last).toBe('Simms');   // a nickname, and letters that pick one child
+    const r = await s.look('Sophia', 'Simp');
+    expect(r.body.last).toBe('Simpson');
+    expect(r.body.league).toBe('senior');
+    expect(r.body.siblings.map((x) => [x.name, x.league])).toEqual([[`N${GP_MASK}h`, 'junior']]);
+    expect((await s.look('Sophia', 'Simms')).body.last).toBe('Simms');
+  });
+
+  it('with no index yet (a fresh deploy, the key just made) a lookup asks the stations for a roster read, at most every 10 minutes', async () => {
+    const s = await setup({ roster: null });
+    let asked = 0;
+    s.core.gpLookup.wantRoster = async () => { asked += 1; };
+    s.core.gpLookup.askedAt = 0;   // making the key asked already (its own test below)
+    await s.look('Madison', 'Quillfeather');
+    await s.look('Madison', 'Quillfeather');
+    expect(asked).toBe(1);
+    s.tick(10 * 60 * 1000);
+    await s.core.gpLookup.purge();
+    expect(asked).toBe(2);
+    // The leaders' "Refresh the family list" asks at once, whatever the time.
+    expect((await s.call('POST', '/v1/grandprix/lookup/refresh', {}, { token: s.session })).body).toEqual({ asked: true });
+    expect(asked).toBe(3);
+    expect((await s.call('POST', '/v1/grandprix/lookup/refresh', {})).status).toBe(401);
+    // Built: no more asking.
+    await s.core.gpLookup.takeRoster(ROSTER, START + 10 * 60 * 1000);
+    s.tick(60 * 60 * 1000);
+    await s.core.gpLookup.purge();
+    expect(asked).toBe(3);
   });
 
   it('a miss has the same shape and the same wait as a hit', async () => {
@@ -162,9 +211,14 @@ describe('Grand Prix lookup: the answer', () => {
     expect((await s.look('Nobody', 'Atall')).status).toBe(409);
   });
 
-  it('before the Grand Prix key exists there is no index', async () => {
+  it('before the Grand Prix key exists there is no index; making the key asks for a roster read at once', async () => {
     const s = await setup({ keyed: false });
     expect(s.storage.map.has('gplookup:meta')).toBe(false);
+    let asked = 0;
+    s.core.gpLookup.wantRoster = async () => { asked += 1; };
+    const { h, ring } = await history();
+    expect((await s.call('PUT', '/v1/grandprix/key', await createGrandPrixKey(h.pub, ring, START), { token: s.session })).status).toBe(201);
+    expect(asked).toBe(1);
   });
 
   it('caps the request body at the edge', () => {
@@ -180,7 +234,9 @@ describe('Grand Prix lookup: what is stored', () => {
     expect(everything(s.storage)).not.toMatch(plainWords(SECRETS));
     expect(typeof s.storage.map.get('gplookup:secret')).toBe('string');
     expect(s.storage.map.get('gplookup:meta')).toMatchObject({ children: 7, households: 4 });
-    expect(Object.keys(s.storage.map.get('gplookup:meta')).sort()).toEqual(['at', 'children', 'digest', 'households', 'names']);
+    expect(Object.keys(s.storage.map.get('gplookup:meta')).sort()).toEqual(['at', 'children', 'digest', 'households', 'names', 'v']);
+    // Every stored value stays well under the storage's 128 KiB.
+    for (const [k, v] of s.storage.map) if (k.startsWith('gplookup:')) expect(JSON.stringify(v).length).toBeLessThan(64 * 1024);
   });
 
   it('a second read that changed nothing writes only the time; a changed roster replaces the index and purges the gone', async () => {
@@ -205,7 +261,7 @@ describe('Grand Prix lookup: what is stored', () => {
     const t = await setup();
     t.at(closesAt(GP_SEASON_DEFAULT) + 1);
     await t.core.gpLookup.takeRoster(ROSTER, closesAt(GP_SEASON_DEFAULT) + 1);
-    expect([...t.storage.map.keys()].filter((k) => k.startsWith('gplookup:hh') || k.startsWith('gplookup:seal') || k === 'gplookup:meta')).toEqual([]);
+    expect([...t.storage.map.keys()].filter((k) => k.startsWith('gplookup:hh') || k.startsWith('gplookup:rec') || k.startsWith('gplookup:seal') || k === 'gplookup:meta')).toEqual([]);
   });
 });
 
@@ -267,7 +323,7 @@ describe('Grand Prix lookup: a parent to race (owner 2026-12-11)', () => {
     expect(c.body.mailed).toBe('sent');
     expect(s.sent.at(-1).body.message.body.content).toContain('Signed up: Madison Quillfeather, Sarah Quillfeather.');
     // A miss still answers the same empty shape.
-    expect((await s.look('Nobody', 'Quillfeather')).body).toEqual({ last: '', siblings: [], parents: [], emails: [], household: '' });
+    expect((await s.look('Nobody', 'Quillfeather')).body).toEqual({ last: '', league: null, siblings: [], parents: [], emails: [], household: '' });
   });
 });
 
