@@ -2596,6 +2596,55 @@ Eastern `season.reminderDaysBefore` (default 7, 1-21, `sanitizeSeason`) days bef
 | `GET /v1/grandprix/reminders` | session | | `{waiting, sent, failed, state: 'waiting' \| 'sending' \| 'done' \| 'past', words, at, when, days, zone, mail, to}`; `words` = "Build-day reminders: N waiting · sends Sat, Feb 27 at 10 AM" |
 | `POST /v1/grandprix/reminders/test` | session | `{}` | `{ok, to}`: the reminder with made-up cars, no names, subject "Test: ...", to the Awana mailbox (`MAIL_FROM`); 503 `not-configured`; 429 `busy` (`GP_REMINDER_TESTS_PER_HOUR` 5); 502 `graph` |
 
+### 10.33 Grand Prix copier stack, Drive and the spreadsheet (BUILT, owner 2026-12-11)
+
+`worker/src/gpjobs.js`, `shared/gpStack.js` (the drawing), `shared/gpPrintJob.js` (the browser's side),
+`.github/workflows/grandprix-jobs.yml` running `scripts/grandprix/gp-jobs.mjs`. After each NEW sign-up ONE stack prints on the
+downstairs Epson: a full-colour COVER in the race sheet's look ("PLEASE PUT THIS STACK ON THE DESK IN THE CHILDREN'S MINISTRY
+OFFICE", "Grand Prix race sheets for the leaders. Thank you!", the print date and time, the sheet count; NO names), then a
+leaders' race sheet per racer (QR to the plain sign-up page). Each racer's sheet is saved to the leaders' Drive folder as
+"<car # 3 digits> <Last>, <First>.pdf" (`sheetFileName`), and one row per racer goes in their spreadsheet (tab "Racers": Car # |
+First name | Last name | League | Pays $5 | Build day | Signed up | Status | Parent email, hidden J = sign-up id). Ids in
+`scripts/grandprix/config.json`.
+
+- The browser (`gpPrintJob`) makes the cover and the typed racers' sheets, seals `{v, kind, racers: [{i, first, last}], email,
+  pdf}` with a fresh AES-256-GCM key (base64 of IV + ciphertext) and uploads it in 96 KiB pieces; `send` carries the key, used in
+  memory on its way to GitHub as `gp_job` = `<id>.<key>`, never stored. ACCEPTED, as for the Print tool (10.16): a dispatch input
+  shows in the run's public inputs; the job masks it in the log; the ciphertext needs the machine token and is deleted after the job.
+- Racers picked from the family on file (masks in the browser): `send` takes the lookup's `household` token and `sibs: [{pick,
+  i}]`; the Worker opens the household (gplookup.js `unwrapHousehold`; same season, not expired, each pick in it, `i` one of THIS
+  sign-up's cars) and seals `{racers: [{i, first, last, league, pays, car}], emails}` (the on-file addresses) WITH THE JOB'S KEY as
+  the job's `extra`, deleted with the job. The job adds their sheets to the stack, saves them, and posts them to `/mail`; the
+  Worker mails them (Microsoft Graph, clubmail.js; subject "Race sheets for the rest of your family", the racers and car numbers
+  listed, `saveToSentItems: false`) ONLY to the on-file addresses in `extra`: an address in the request is ignored. Once (marked
+  before Graph). Chosen over Graph secrets in GitHub: the addresses never leave the Worker, the mail app's secret stays in one place.
+- A change: `gpUpdateJob` (no PDF, no print): `{racers: [{i, prev, first, last} | {i, prev, sib: true}], email}`; the rows go to
+  "Changed" (a racer whose league, name or number changed gets a new PDF), a racer gone "Removed", struck through. A cancel: the
+  cancel route's one-line hook (`grandprix.js` `jobs.cancelled`) sends a job with the car numbers only; the rows go "Cancelled",
+  struck through. A row is never deleted.
+- Limits: ONE print per sign-up EVER (`gpjobs:state.printed`, marked BEFORE the dispatch; a failed dispatch is not tried again:
+  the leaders print from the card); 2-8 pages (`GP_STACK_PAGES_MAX`, the job checks the real count); `GP_PRINTS_PER_NET_DAY` 6,
+  `GP_PRINTS_PER_DAY` 40, `GP_LEADER_PRINTS_PER_DAY` 10 (41 pages), `GP_UPDATES_PER_SIGNUP_DAY` 6; copies 1; uploads deleted after
+  `GP_JOB_TTL_MS` 1 h; at most `GP_JOBS_OPEN_MAX` 20 at once. Without `PRINT_DISPATCH_TOKEN`: 503 `not-configured`, the browser
+  says nothing, the sign-up is untouched. Without `GOOGLE_SERVICE_ACCOUNT_JSON` the job skips Drive and the sheet (one line);
+  without the Gmail secrets it skips the print.
+- Storage: `gpjobs:state` `{printed, status: {signup: {print, drive, sheet, mail, at}}, updates, day, prints, leader,
+  leaderLast}`, `gpjob:j:<id>`, `gpjob:p:<id>:<n>`: no name, no address, no key in plain. Logs: statuses and counts only.
+
+| Route | Auth | Body | Answer |
+|---|---|---|---|
+| `POST /v1/grandprix/jobs` | public + `X-GP-Token` | `{signup, kind: 'print'\|'update', chars, pages}` | `{id, upload, parts, partChars}`; 409 `printed`; 400 `pages`/`size`; 429 `busy`; 503 `not-configured` |
+| `POST /v1/grandprix/jobs/leader` | session | `{kind: 'leader', chars, pages}` | as above |
+| `PUT /v1/grandprix/jobs/:id/:n` | public (the upload's secret) | `{upload, d}` | `{next}` |
+| `POST /v1/grandprix/jobs/:id/send` | public (the upload's secret) | `{upload, key, household?, sibs?}` | `{ok, family: 'added'\|'none'}`; 502 dispatch |
+| `GET /v1/grandprix/jobs/status` | session | | `{ready, signups: {id: {print, drive, sheet, mail, at}}, leader, today, limits}`: no names |
+| `GET /v1/grandprix/jobs/:id` | machine (`PRINT_FETCH_TOKEN`/`HANDBOOK_TOKEN`) | | `{kind, signup, pages, season, entry: {at, build, cars}, ct, extra}` |
+| `POST /v1/grandprix/jobs/:id/mail` | machine | `{key, files: [base64 PDF]}` (cap `GP_MAIL_BODY_MAX`) | `{mailed: 'sent'\|'off'\|'none'\|'failed'}`; 409 `mailed` |
+| `POST /v1/grandprix/jobs/:id/done` | machine | `{print, drive, sheet, mail}` | `{ok}`; the job is deleted |
+
+Tests `worker/test/gpjobs.test.js`, `scripts/grandprix/test/` (ci job `grandprix-jobs`: the stack, the rows, the JWT, a stand-in
+Worker/Gmail/Google, the browser's and Node's bytes equal), `lobby/src/lib/grandPrixPrints.test.js`.
+
 ### 10.34 New family emails from the Grand Prix sign-up (BUILT, owner 2026-12-11)
 
 Owner 2026-12-11: "if we find a clubber match, but the email provided is not on file. It should be added to their profile in TwoTimTwo." The owner chose LEADER APPROVES, THEN AUTO-ADD: nothing reaches TwoTimTwo without a leader's tap (a stranger who knows a child's full name could otherwise attach their own address to any family). `worker/src/gpemails.js`, tests `worker/test/gpemails.test.js`.

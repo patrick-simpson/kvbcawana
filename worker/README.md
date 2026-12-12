@@ -180,9 +180,10 @@ so the Worker needs a GitHub token that may start this repo's jobs and nothing e
 
 When it expires, the page says GitHub refused the token: make a new one the same way.
 
-The Worker starts only four workflow files with it (`letterhead-print.yml`,
-`handbook-print.yml`, `cast-convert.yml`, and `checkin-health.yml`, the Wednesday
-health check it starts on time); any other is refused.
+The Worker starts only five workflow files with it (`letterhead-print.yml`,
+`handbook-print.yml`, `cast-convert.yml`, `checkin-health.yml`, the Wednesday
+health check it starts on time, and `grandprix-jobs.yml`, the Grand Prix race
+sheets below); any other is refused.
 
 Optional, separate machine tokens: the print job reads and deletes the uploaded PDF,
 and Cast's PowerPoint job reads its upload and sends the slides back, with
@@ -195,6 +196,45 @@ it to the Worker, and its workflow (`letterhead-print.yml` for `PRINT_FETCH_TOKE
 from then on. ci.yml pushes secrets only on a run that deploys the Worker (its
 files changed, or "Redeploy the sync Worker" ticked), so run that before the next
 print or PowerPoint job: until the Worker has it, that job is refused 401.
+
+## Grand Prix race sheets: the printer, Drive and the spreadsheet (`src/gpjobs.js`, `src/routes.md` 10.33)
+
+After each new Grand Prix sign-up, one stack prints downstairs (a cover, then a race
+sheet per racer), each racer's sheet is saved in the "Grand Prix 2027 race sheets"
+Drive folder, and each racer gets a row in the "Grand Prix 2027 car numbers"
+spreadsheet (tab "Racers"). The folder and sheet ids are in
+`scripts/grandprix/config.json`. Owner setup, once:
+
+1. **Check the print token.** It is the same `PRINT_DISPATCH_TOKEN` as the print
+   buttons above. If the Print tool prints, it is set. Without it, sign-ups still work;
+   nothing prints and the leaders' card says "Print: not set up".
+2. **Make a Google service account** (a robot Google account that only edits what you
+   share with it; free):
+   - Go to console.cloud.google.com, sign in, and make a project (any name, e.g.
+     "KVBC Grand Prix").
+   - APIs & Services → Library: turn on **Google Drive API** and **Google Sheets API**.
+   - IAM & Admin → Service accounts → Create service account. Name it "Grand Prix
+     sheets". Skip the optional roles. Done.
+   - Open it → Keys → Add key → Create new key → **JSON**. A file downloads. Keep it
+     private; delete it from your computer after step 3.
+3. **Add the secret.** In this repo: Settings → Secrets and variables → Actions → New
+   repository secret, name `GOOGLE_SERVICE_ACCOUNT_JSON`, paste the WHOLE file's text,
+   save. (It is used by the GitHub job only; the Worker never sees it.)
+4. **Share the folder and the spreadsheet** with the service account's email (it looks
+   like `grand-prix-sheets@your-project.iam.gserviceaccount.com`, shown on its page),
+   each as **Editor**. Untick "Notify people".
+5. **Watch the first run's Drive line.** Google may refuse to let a service account own
+   new files in a personal "My Drive" folder ("storageQuotaExceeded" in the job log;
+   the card shows "Drive failed"). The spreadsheet rows still work either way. If it
+   happens, the PDFs need a folder on a shared drive (Google Workspace) shared with the
+   service account as Content manager, and its id in `driveFolderId` in
+   `scripts/grandprix/config.json`. Ask before paying for anything: everything here
+   stays on free plans.
+
+Without `GOOGLE_SERVICE_ACCOUNT_JSON` the job prints and skips Drive and the
+spreadsheet with one line in its log. The print uses the handbook's Gmail secrets.
+Racers picked from the family on file have their sheets emailed by the Worker (the club
+email's Microsoft app) to the family's address on file only.
 
 ## Club email (`src/clubmail.js`, `src/routes.md` 10.19)
 
