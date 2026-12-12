@@ -268,7 +268,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
 test.describe('Grand Prix pages at 360 px', () => {
   test.use({ viewport: { width: 360, height: 760 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'America/New_York' });
 
-  test('nothing overflows: the form with six racers, the closed page and the FAQ', async ({ page }) => {
+  test('nothing overflows: the form with 40 racers, the closed page and the FAQ', async ({ page }) => {
     const w = await world();
     await serve(page, w);
     await page.goto(`${ORIGIN}/grandprix/`);

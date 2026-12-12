@@ -17,7 +17,10 @@ import {
   base64ToBytes, bytesToBase64, bytesToBase64Url, canonicalJwk, churchNight, concatBytes, fingerprint, generateKeyPair,
   importPrivateKey, keyMatches, keyRing, kidOf, newRowId, openDocument, pad, randomBytes, sealDocument, unpad, utf8,
 } from './cloud-crypto.js';
-import { GP_PAD, GP_PAGE, isSecret, isSignupId } from './grandPrix.js';
+import { GP_PAD, GP_PAD_LEGACY, GP_PAGE, isSecret, isSignupId } from './grandPrix.js';
+
+/** A copy opens at GP_PAD (what is written now) or at the older GP_PAD_LEGACY (sign-ups made before it grew). */
+const padOk = (/** @type {number} */ n) => n === GP_PAD || n === GP_PAD_LEGACY;
 
 export const INFO_GP_LEADERS = 'kvbc-gp-leaders-v1';
 export const AAD_GP_LEADERS = 'gpl1:';
@@ -106,7 +109,7 @@ export async function openAsLeaders(ring, id, wire) {
     const shared = await crypto.subtle.deriveBits({ name: 'ECDH', public: await importPublic(epk) }, ring.privateKey, 256);
     const key = await leadersKey(shared, epk, await fingerprint(ring.publicKey), 'decrypt');
     const pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: leadersAad(id, ring.kid, epk) }, key, ct));
-    if (pt.length !== GP_PAD) return null;
+    if (!padOk(pt.length)) return null;
     const json = unpad(pt);
     return json ? JSON.parse(new TextDecoder().decode(json)) : null;
   } catch {
@@ -145,7 +148,7 @@ export async function openAsParent(keyB64u, id, wire) {
     const iv = base64ToBytes(wire.iv); const ct = base64ToBytes(wire.ct);
     if (!iv || iv.length !== 12 || !ct) return null;
     const pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: utf8(AAD_GP_PARENT + id) }, await parentKey(keyB64u, 'decrypt'), ct));
-    if (pt.length !== GP_PAD) return null;
+    if (!padOk(pt.length)) return null;
     const json = unpad(pt);
     return json ? JSON.parse(new TextDecoder().decode(json)) : null;
   } catch {

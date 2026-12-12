@@ -13,8 +13,8 @@
 import { SHEET_H, SHEET_W, raceSheetsPdf, starburst, tearPath } from './raceSheet.js';
 import { GP_PAGE } from './grandPrix.js';
 
-/** The most pages a family's stack may have: the cover and six racers' sheets fit with room. */
-export const GP_STACK_PAGES_MAX = 8;
+/** The most pages a family's stack may have: the cover and one sheet for each of 40 racers. */
+export const GP_STACK_PAGES_MAX = 41;
 /** The most pages a leader's stack may have (the cover and 40 sheets). */
 export const GP_LEADER_PAGES_MAX = 41;
 /** The cover's big words (owner 2026-12-11). */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   GP_CT_B64, GP_FEE_WORDS, GP_PAD, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, addDays, checkSignup, churchDate, churchMs, closesAt, countdown,
-  GP_SHEETS_ATTACHED, GP_SHEETS_DOWNLOAD, GP_SHEETS_MAX, GP_SHEET_MAX_BYTES, cleanSheets, csvCell, dayWords, deadlineWords, gpMail, icsFor, isDate, leagueFor, minutesBefore, plainOf, purgeAt, raceAt,
+  GP_SHEETS_ATTACHED, GP_SHEETS_DOWNLOAD, GP_SHEETS_MAX, GP_SHEETS_REST, GP_SHEET_MAX_BYTES, cleanSheets, csvCell, dayWords, deadlineWords, fitSheets, gpMail, icsFor, isDate, leagueFor, minutesBefore, plainOf, purgeAt, raceAt,
   choiceFrom, choiceOf, leagueChoices, paysFee, sanitizeSeason, signupState, timeWords,
 } from './grandPrix.js';
 
@@ -132,7 +132,10 @@ describe('Grand Prix: the form', () => {
     expect(r.errors['racer.0.league']).toBe('Pick a league.');
     expect(checkSignup({ ...good(), racers: [] }, S).errors.racers).toBeTruthy();
     expect(checkSignup({ ...good(), racers: [] }, S, { others: 1 }).errors.racers).toBeUndefined();
-    expect(checkSignup({ ...good(), racers: Array(GP_RACERS_PER_SIGNUP + 1).fill(good().racers[0]) }, S).errors.racers).toBeTruthy();
+    // The 41st racer is refused with plain words (owner 2026-12-11: 40 on one sign-up).
+    expect(GP_RACERS_PER_SIGNUP).toBe(40);
+    expect(checkSignup({ ...good(), racers: Array(GP_RACERS_PER_SIGNUP).fill(good().racers[0]) }, S).ok).toBe(true);
+    expect(checkSignup({ ...good(), racers: Array(GP_RACERS_PER_SIGNUP + 1).fill(good().racers[0]) }, S).errors.racers).toBe('At most 40 racers on one sign-up.');
     expect(checkSignup({ ...good(), parent: { name: 'Pat', email: '' } }, S, { emailOptional: true }).ok).toBe(true);
   });
 
@@ -207,10 +210,22 @@ describe('Grand Prix: race sheets in the email', () => {
     expect(cleanSheets(Array.from({ length: 6 }, () => ({ name: '001 A, B.pdf', pdf: fair })))).toBeNull();   // over GP_SHEETS_TOTAL_BYTES together
   });
 
+  it('forty one-racer sheets (about 50 KB each) all go in one email; the ones that do not fit are named', () => {
+    const small = btoa(`%PDF-1.7${' '.repeat(50 * 1024)}`);
+    const forty = Array.from({ length: GP_SHEETS_MAX }, (_, i) => ({ name: `${String(i + 1).padStart(3, '0')} Racewell, Zebulon.pdf`, pdf: small }));
+    expect(cleanSheets(forty)?.length).toBe(40);
+    const got = fitSheets(Array.from({ length: 6 }, () => ({ name: '001 A, B.pdf', pdf: btoa(`%PDF-${'x'.repeat(GP_SHEET_MAX_BYTES - 100)}`) })));
+    expect(got?.files.length).toBe(5);   // five of 512 KB fill GP_SHEETS_TOTAL_BYTES; the other one is named in the email
+    expect(got?.rest).toBe(true);
+    expect(fitSheets(forty)?.rest).toBe(false);
+  });
+
   it('the email says the sheets are attached, or to download them, and nothing when none were made', () => {
     const base = { season: S, cars: [{ n: 1, league: 'junior' }], build: false, link: 'https://x/#edit=a' };
     expect(gpMail({ ...base, sheets: 'attached' }).text).toContain(GP_SHEETS_ATTACHED);
     expect(gpMail({ ...base, sheets: 'download' }).html).toContain(GP_SHEETS_DOWNLOAD);
+    expect(gpMail({ ...base, sheets: 'partial' }).text).toContain(GP_SHEETS_REST);
+    expect(gpMail({ ...base, sheets: 'partial' }).text).toContain(GP_SHEETS_ATTACHED);
     expect(gpMail(base).text).not.toContain('race sheets');
   });
 });

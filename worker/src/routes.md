@@ -2520,7 +2520,7 @@ logged or answered; the token is kept as SHA-256 hex.
 
 Storage `gp:key`, `gp:season`, `gp:list:<season>`, `gp:s:<id>` (grandprix.js header). Car numbers by league (owner 2026-12-11, `GP_CAR_RANGES`): Junior 1-49, Senior 50-99, Adult League 100 and up, lowest never-given first; never a number containing 66 or 69 (`GP_CAR_SKIP`, `carAllowed`); never reused (cancel, league change); a full range gives `n: null` ("given at check-in") and the admin answer's `full` names it. Limits: `GP_RACERS_PER_SIGNUP` 6,
 `GP_RACERS_MAX` 400, `GP_CREATES_PER_NET_HOUR` 6, `GP_CREATES_PER_NET_DAY` 20, `GP_CREATES_PER_HOUR` 120, `GP_WRONG_TOKEN_MAX`
-20 per network in 10 min (429 `locked`), `GP_EDITS_PER_SIGNUP_HOUR` 30, `GP_MAILS_PER_SIGNUP` 4, body `GP_BODY_MAX` 24 KiB at
+20 per network in 10 min (429 `locked`), `GP_EDITS_PER_SIGNUP_HOUR` 30, `GP_MAILS_PER_SIGNUP` 4, body `GP_BODY_MAX` 96 KiB at
 the edge (`BODY_CAPS`), honeypot `website`. Closed (409) after `season.closes` (default the end of build day, 4 PM Sat
 2027-03-06 Eastern), when leaders close it, before the key exists, or at 400 racers; after the close a racer can be renamed or
 removed and a sign-up cancelled, never added. The sign-ups are deleted `GP_PURGE_DAYS` 60 days after race day (the cron) or
@@ -2628,7 +2628,7 @@ of its own and cannot put files in a personal Gmail Drive.
   cancel route's one-line hook (`grandprix.js` `jobs.cancelled`) sends a job with the car numbers only; the rows go "Cancelled",
   struck through. A row is never deleted.
 - Limits: ONE print per sign-up EVER (`gpjobs:state.printed`, marked BEFORE the dispatch; a failed dispatch is not tried again:
-  the leaders print from the card); 2-8 pages (`GP_STACK_PAGES_MAX`, the job checks the real count); `GP_PRINTS_PER_NET_DAY` 6,
+  the leaders print from the card); 2-41 pages (`GP_STACK_PAGES_MAX`, the job checks the real count); `GP_PRINTS_PER_NET_DAY` 6,
   `GP_PRINTS_PER_DAY` 40, `GP_LEADER_PRINTS_PER_DAY` 10 (41 pages), `GP_UPDATES_PER_SIGNUP_DAY` 6; copies 1; uploads deleted after
   `GP_JOB_TTL_MS` 1 h; at most `GP_JOBS_OPEN_MAX` 20 at once. Without `PRINT_DISPATCH_TOKEN`: 503 `not-configured`, the browser
   says nothing, the sign-up is untouched. Without the owner's Google secrets (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`) the job skips Drive and the sheet (one line);

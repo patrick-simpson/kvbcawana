@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHistoryKey, keyRing, rewrapPrivateKey, unwrapPrivateKey } from './cloud-crypto.js';
-import { GP_CT_B64, isLeadersWire, isParentWire } from './grandPrix.js';
+import { GP_CT_B64, GP_PAD, isLeadersWire, isParentWire } from './grandPrix.js';
 import {
   createGrandPrixKey, editLink, newSignupSecrets, openAsLeaders, openAsParent, openGrandPrixKey, parseEditHash, sealForLeaders,
   sealForParent, tokenHash,
@@ -35,7 +35,7 @@ describe('Grand Prix crypto', () => {
     expect(await openAsParent(s.key, s.id, w)).toEqual(RECORD);
     expect(await openAsParent(newSignupSecrets().key, s.id, w)).toBeNull();
     expect(await openAsParent(s.key, newSignupSecrets().id, w)).toBeNull();
-    expect(await sealForParent(s.key, s.id, { big: 'x'.repeat(5000) })).toBeNull();
+    expect(await sealForParent(s.key, s.id, { big: 'x'.repeat(GP_PAD) })).toBeNull();   // over the pad: refused, not cut
   });
 
   it('the leaders’ copy opens only with the Grand Prix key, itself opened with the history key', async () => {

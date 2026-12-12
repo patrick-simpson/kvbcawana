@@ -9,16 +9,18 @@
 // the email or the calendar file. `gpMail` and `icsFor` take only car numbers, leagues,
 // counts, the season and the private link.
 
-/** Racers on one sign-up. */
-export const GP_RACERS_PER_SIGNUP = 6;
+/** Racers on one sign-up (owner 2026-12-11: a family with many racers signs up in one go). */
+export const GP_RACERS_PER_SIGNUP = 40;
 /** Racers in one season, every sign-up together: then the page says it is full. */
 export const GP_RACERS_MAX = 400;
 /** A first or last name, a parent's name (characters). */
 export const GP_NAME_MAX = 40;
 /** An email address (characters). */
 export const GP_EMAIL_MAX = 120;
-/** Every sealed copy is exactly this many bytes before encryption, whatever it holds. */
-export const GP_PAD = 4096;
+/** Every sealed copy is exactly this many bytes before encryption, whatever it holds: room for 40 racers with long names. */
+export const GP_PAD = 24 * 1024;
+/** The pad sign-ups sealed before GP_PAD grew used (still opened, never written). */
+export const GP_PAD_LEGACY = 4096;
 /** A sealed copy's ct: GP_PAD plus the 16-byte tag, base64. */
 export const GP_CT_B64 = Math.ceil((GP_PAD + 16) / 3) * 4;
 /** The church's time zone: every date here is a wall date there. */
@@ -403,14 +405,17 @@ export function icsFor(season, o = {}) {
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] || c);
 
 /** The race sheets a confirmation may carry (made in the parent's browser; shared/raceSheet.js). */
-export const GP_SHEETS_MAX = 8;
+export const GP_SHEETS_MAX = 40;
 /** One sheet's PDF at most (a one-racer sheet is about 50 KB). */
 export const GP_SHEET_MAX_BYTES = 512 * 1024;
-/** All of one email's sheets together (Microsoft takes a 4 MB message; base64 adds a third). */
+/** The sheets attached to one email, together: a sendMail request takes 4 MB in all (base64 adds a third),
+ * so the most that goes inline is 2.5 MB of PDF. The rest are named in the email, to download from the link. */
 export const GP_SHEETS_TOTAL_BYTES = 2.5 * 1024 * 1024;
 /** The email's line when the sheets are attached, and when they could not be. */
 export const GP_SHEETS_ATTACHED = 'Your race sheets are attached. Print them and bring them to check-in.';
 export const GP_SHEETS_DOWNLOAD = 'Download your race sheets from your private link.';
+/** The line after the attached sheets when some did not fit in the email. */
+export const GP_SHEETS_REST = 'Download the rest of your race sheets from your private link.';
 const SHEET_NAME_RE = /^(?:\d{3}|TBD) [\p{L}\p{M}\p{N} ,.'’()&-]{1,100}\.pdf$/u;
 
 /**
@@ -421,6 +426,17 @@ const SHEET_NAME_RE = /^(?:\d{3}|TBD) [\p{L}\p{M}\p{N} ,.'’()&-]{1,100}\.pdf$/
  * @returns {{ name: string, contentBytes: string }[] | null}
  */
 export function cleanSheets(list) {
+  const got = fitSheets(list);
+  return got && !got.rest ? got.files : null;
+}
+
+/**
+ * The sheets that fit one email: the same checks as cleanSheets, but the first sheets that fit
+ * under GP_SHEETS_TOTAL_BYTES are kept and `rest` says some were left out (the email names them,
+ * to download from the link). Null when the list is not usable at all. @param {unknown} list
+ * @returns {{ files: { name: string, contentBytes: string }[], rest: boolean } | null}
+ */
+export function fitSheets(list) {
   if (!Array.isArray(list) || !list.length || list.length > GP_SHEETS_MAX) return null;
   let total = 0;
   const out = [];
@@ -429,20 +445,23 @@ export function cleanSheets(list) {
     const pdf = String(s?.pdf ?? '');
     if (!SHEET_NAME_RE.test(name) || !/^[A-Za-z0-9+/]+={0,2}$/.test(pdf) || pdf.length % 4) return null;
     const bytes = (pdf.length / 4) * 3 - (pdf.endsWith('==') ? 2 : pdf.endsWith('=') ? 1 : 0);
-    total += bytes;
-    if (bytes > GP_SHEET_MAX_BYTES || total > GP_SHEETS_TOTAL_BYTES) return null;
+    if (bytes > GP_SHEET_MAX_BYTES) return null;
     if (atob(pdf.slice(0, 8)).slice(0, 5) !== '%PDF-') return null;
+    if (total + bytes > GP_SHEETS_TOTAL_BYTES) break;
+    total += bytes;
     out.push({ name, contentBytes: pdf });
   }
-  return out;
+  if (!out.length) return null;
+  return { files: out, rest: out.length < list.length };
 }
 
 /**
  * The confirmation email: subject, plain text and HTML. It takes NO names: the car numbers
  * with their leagues (and which pay the adult fee), the build-day tick, the season and the link;
- * `sheets` adds the race sheets' line (attached, or download them from the link).
+ * `sheets` adds the race sheets' line: attached, attached with some named to download (`partial`),
+ * or download them from the link.
  * @param {{ season: Season, cars: { n: number | null, league: string, fee?: boolean }[], build: boolean, link: string,
- *   changed?: boolean, sheets?: 'attached' | 'download' | null }} m
+ *   changed?: boolean, sheets?: 'attached' | 'partial' | 'download' | null }} m
  */
 export function gpMail({ season, cars, build, link, changed = false, sheets = null }) {
   const league = (/** @type {string} */ id) => season.leagues.find((l) => l.id === id)?.name || '';
@@ -458,7 +477,9 @@ export function gpMail({ season, cars, build, link, changed = false, sheets = nu
   ];
   const closeLine = `You can add racers until ${dayWords(season.closes.date, { short: true })} at ${timeWords(season.closes.at)}${closesWhy(season)}.`;
   const adultLine = fees ? `Adult racers (${season.feeAge} and up): ${GP_FEE_WORDS}` : '';
-  const sheetLine = sheets === 'attached' ? GP_SHEETS_ATTACHED : sheets === 'download' ? GP_SHEETS_DOWNLOAD : '';
+  const sheetLine = sheets === 'attached' ? GP_SHEETS_ATTACHED
+    : sheets === 'partial' ? `${GP_SHEETS_ATTACHED} ${GP_SHEETS_REST}`
+      : sheets === 'download' ? GP_SHEETS_DOWNLOAD : '';
   const subject = changed ? 'Your Grand Prix sign-up was changed' : "You're signed up for the Awana Grand Prix";
   const lead = changed ? `Your sign-up now has ${count}.` : `You signed up ${count} for the Awana Grand Prix ${season.season}.`;
   const text = [

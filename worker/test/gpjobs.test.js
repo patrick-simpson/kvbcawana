@@ -126,9 +126,9 @@ describe('the Grand Prix print job', () => {
     const su = await s.signUp([['junior', false]]);
     const start = (b, token = su.token, ip) => s.callAs(token, ip)('POST', '/v1/grandprix/jobs', { signup: su.id, kind: 'print', ...b });
     expect((await start({ chars: 400, pages: 2 }, 'x'.repeat(43))).status).toBe(404);
-    expect((await start({ chars: 400, pages: 9 })).body.reason).toBe('pages');
+    expect((await start({ chars: 400, pages: 42 })).body.reason).toBe('pages');   // the cover and 40 racers' sheets: 41 at most
     expect((await start({ chars: 400, pages: 1 })).body.reason).toBe('pages');
-    expect((await start({ chars: 7 * 1024 * 1024, pages: 2 })).body.reason).toBe('size');
+    expect((await start({ chars: 9 * 1024 * 1024, pages: 2 })).body.reason).toBe('size');
     // Six prints from one network in a day; the seventh is refused.
     for (let i = 0; i < GP_PRINTS_PER_NET_DAY; i += 1) {
       const x = await s.signUp([['junior', false]]);

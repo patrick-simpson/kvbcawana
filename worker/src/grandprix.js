@@ -29,12 +29,12 @@ import { netOf } from './netof.js';
 import { safeEqual } from './crypto.js';
 import { kidOf } from '../../shared/cloud-crypto.js';
 import {
-  GP_RACERS_MAX, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, cleanEmail, cleanSheets, closesAt, gpMail, icsFor,
+  GP_RACERS_MAX, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, cleanEmail, closesAt, fitSheets, gpMail, icsFor,
   isLeadersWire, isParentWire, isSecret, isSignupId, purgeAt, raceAt, sanitizeSeason, signupState,
 } from '../../shared/grandPrix.js';
 
-/** The most a sign-up request may send (bytes): two sealed copies of ~5.5 KB and a few fields. */
-export const GP_BODY_MAX = 24 * 1024;
+/** The most a sign-up request may send (bytes): two sealed copies of GP_PAD (24 KiB, base64 about 33 KB each) and a few fields. */
+export const GP_BODY_MAX = 96 * 1024;
 /**
  * The most a request carrying race sheets may send (the confirmation's /mail, /lookup/confirm):
  * GP_SHEETS_TOTAL_BYTES as base64 and a few fields. The PDFs are attached and forgotten: never
@@ -242,14 +242,16 @@ export class GrandPrix {
 
   /**
    * The confirmation, with the race sheets the page made when it sent them (`sheets`: the page's
-   * list, checked by cleanSheets; undefined = a page that sends none). Sheets that do not pass, or
+   * list, checked by fitSheets; undefined = a page that sends none). Sheets that do not pass, or
    * a send Microsoft refused with them, go out as the same email without them, saying to download
    * them from the link. @param {any} season @param {any} entry
    * @param {{ email: string, key: string } | null | undefined} mail @param {string} token @param {boolean} changed @param {unknown} sheets
-   * @returns {Promise<{ mailed: 'sent' | 'off' | 'failed' | 'none' | 'limit', sheets: 'attached' | 'download' | 'none' }>}
+   * @returns {Promise<{ mailed: 'sent' | 'off' | 'failed' | 'none' | 'limit', sheets: 'attached' | 'partial' | 'download' | 'none' }>}
    */
   async mailNow(season, entry, mail, token, changed, sheets) {
-    const files = sheets === undefined ? null : cleanSheets(sheets);
+    const got = sheets === undefined ? null : fitSheets(sheets);
+    const files = got?.files ?? null;
+    const attached = got?.rest ? 'partial' : 'attached';
     const out = (/** @type {any} */ mailed, /** @type {any} */ how = 'none') => ({ mailed, sheets: how });
     if (!mail) return out('none');
     const cm = this.mail();
@@ -259,7 +261,7 @@ export class GrandPrix {
     const link = `https://awana.kvbchurch.org/grandprix/#edit=${entry.id}.${token}.${mail.key}`;
     const ics = icsFor(season, { build: entry.build, cars: entry.cars.map((/** @type {any} */ c) => c.n), now: this.now() });
     const send = (/** @type {boolean} */ attach) => {
-      const m = gpMail({ season, cars: entry.cars, build: entry.build, link, changed, sheets: sheets === undefined ? null : attach ? 'attached' : 'download' });
+      const m = gpMail({ season, cars: entry.cars, build: entry.build, link, changed, sheets: sheets === undefined ? null : attach ? attached : 'download' });
       return cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
         saveToSentItems: false,   // the private link (and the sheets' names) are not left in the shared mailbox
         message: {
@@ -274,7 +276,7 @@ export class GrandPrix {
       });
     };
     let r = await send(Boolean(files));
-    let how = files ? 'attached' : sheets === undefined ? 'none' : 'download';
+    let how = files ? attached : sheets === undefined ? 'none' : 'download';
     if (!r.ok && files) {
       // Refused with the sheets (too big for Microsoft, a bad file): the same email without them.
       this.log(`[grandprix] the confirmation with its race sheets was refused (${r.status}); sending it without them`);
@@ -316,6 +318,7 @@ export class GrandPrix {
     if (!st.open) return fail(st.why === 'full' ? 'Every spot is taken.' : 'Sign-ups are closed.', 409, { reason: st.why });
     if (!isSignupId(b?.id) || !isSecret(b?.token)) return fail('Send the sign-up again.', 400, { reason: 'bad' });
     const bad = GrandPrix.shape(b, key);
+    if (bad === 'racers' && Array.isArray(b.racers) && b.racers.length > GP_RACERS_PER_SIGNUP) return fail(`At most ${GP_RACERS_PER_SIGNUP} racers on one sign-up.`, 400, { reason: bad });
     if (bad) return fail('Send the sign-up again.', 400, { reason: bad });
     // Every check and the numbers taken in ONE synchronous step (the Durable Object runs one at a time).
     const net = netOf(ip);

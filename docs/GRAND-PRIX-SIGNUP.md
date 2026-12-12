@@ -69,11 +69,11 @@ Leaders (session): `GET /v1/grandprix/admin` (counts, every sign-up's leaders' c
 
 ## Limits (every one a named constant in `shared/grandPrix.js` or `worker/src/grandprix.js`, each tested)
 
-- `GP_RACERS_PER_SIGNUP` 6 racers a sign-up; `GP_RACERS_MAX` 400 racers a season (then `full`).
+- `GP_RACERS_PER_SIGNUP` 40 racers a sign-up (owner 2026-12-11; was 6); `GP_RACERS_MAX` 400 racers a season (then `full`).
 - `GP_CREATES_PER_NET_HOUR` 6 and `GP_CREATES_PER_NET_DAY` 20 new sign-ups a network (`netOf`: IPv4 as is, IPv6 by /64; a church Wi-Fi with many families fits); `GP_CREATES_PER_HOUR` 120 from everywhere.
 - `GP_WRONG_TOKEN_MAX` 20 wrong tokens a network in `GP_WRONG_WINDOW_MS` 10 min → 429 for that network; `GP_EDITS_PER_SIGNUP_HOUR` 30 edits.
 - `GP_MAILS_PER_SIGNUP` 4 emails per sign-up (create plus three edits): no mail cannon.
-- Body cap `GP_BODY_MAX` 24 KiB at the edge (`worker/src/index.js BODY_CAPS`); every field shape-checked (ids, base64 lengths exactly the padded size).
+- Body cap `GP_BODY_MAX` 96 KiB at the edge (two copies of `GP_PAD` 24 KiB each, base64) (`worker/src/index.js BODY_CAPS`); every field shape-checked (ids, base64 lengths exactly the padded size).
 - A honeypot field (`website`, hidden, `autocomplete=off`, `tabindex=-1`): filled = refused, nothing stored.
 - Closed after the deadline (`season.closes` at the church, America/New_York, computed with `Intl`; the end of build day by default), or when leaders close it, or before the key exists. After the close a parent may still change names and contact or cancel, but not add a racer.
 - The page: CSP `script-src 'self'` (no inline script, no third party), `connect-src 'self'`, fonts self-hosted from the brand kit, no cookies, `Referrer-Policy: no-referrer`.

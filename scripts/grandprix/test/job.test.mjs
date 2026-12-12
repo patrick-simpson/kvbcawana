@@ -125,13 +125,13 @@ test('a dry run: the stack to GMAIL_USER, nothing to Drive, the sheet or the fam
   assert.ok(!w.calls.some((c) => c.url.endsWith('/mail')));
 });
 
-test('a stack over 8 pages is never printed, and the failure is reported', async () => {
-  const racers = Array.from({ length: 8 }, (_, i) => ({ first: 'Zebulon', last: `Racewell${i}`, league: 'junior', pays: false, car: i + 1 }));
+test('a stack over 41 pages (the cover and 40 racers) is never printed, and the failure is reported', async () => {
+  const racers = Array.from({ length: 41 }, (_, i) => ({ first: 'Zebulon', last: `Racewell${i}`, league: 'junior', pays: false, car: i + 1 }));
   const pdf = await stackPdf({ ...kit, season, racers, now: NOW });
   const { wire, key } = await sealJob({ v: 1, kind: 'print', racers: [], email: '', pdf: Buffer.from(pdf).toString('base64') });
-  const w = stand({ job: { kind: 'print', signup: ID, pages: 9, season, entry: { at: NOW.toISOString(), build: false, cars: [] }, ct: wire, extra: null } });
+  const w = stand({ job: { kind: 'print', signup: ID, pages: 42, season, entry: { at: NOW.toISOString(), build: false, cars: [] }, ct: wire, extra: null } });
   const mails = [];
-  await assert.rejects(quiet(() => run({ ...ENV, GOOGLE_REFRESH_TOKEN: '', GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async (m) => { mails.push(m); }, now: () => NOW })), /at most 8/);
+  await assert.rejects(quiet(() => run({ ...ENV, GOOGLE_REFRESH_TOKEN: '', GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async (m) => { mails.push(m); }, now: () => NOW })), /at most 41/);
   assert.equal(mails.length, 0);
   assert.equal(w.calls.find((c) => c.url.endsWith('/done')).body.print, 'failed');
 });

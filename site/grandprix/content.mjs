@@ -39,7 +39,7 @@ export const FAQ = [
   },
   {
     id: 'how-many', q: 'Can I sign up more than one racer?',
-    a: ['Yes. Add up to {perSignup} racers on one sign-up. Each racer gets their own car number and races their own car.'],
+    a: ['Yes. A family can sign up all its racers in one sign-up. Each racer gets their own car number and races their own car.'],
   },
   {
     id: 'deadline', q: 'When do sign-ups close?',
@@ -88,14 +88,7 @@ export const FAQ = [
   },
   {
     id: 'adult-league', q: 'How does the Adult League work?',
-    a: ['Adults race after the kids. Journey students and grown-ups race together in the Adult League. Its rules:'],
-    list: [
-      'No fire and no liquid.',
-      'The car must fit the track and can’t affect other cars.',
-      'It must not hurt the officials, the track or the building.',
-      'The officials won’t launch or trigger anything for you. Anything extra must work by itself or by remote, with no wires.',
-      'Four runs. The slowest one is thrown out, and the fastest average wins.',
-    ],
+    a: ['Adults race in their own league with the same rules as the kids: a car built from the kit, no more than 5 ounces, the kit’s wheels and axles. Journey students race in the Adult League for free.'],
   },
   {
     id: 'awards', q: 'Are there prizes or awards?',

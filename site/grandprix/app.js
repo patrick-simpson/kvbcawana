@@ -541,7 +541,7 @@ function finish(answer, secrets, record, changed, onFile = null) {
   $('done-title').textContent = changed ? 'Your changes are saved' : 'See you on race day';
   const typedMail = answer.mailed && answer.mailed !== 'none' ? mailWords(answer.mailed) : '';
   const fileMail = onFile && onFile.mailed === 'sent' && onFile.to?.length ? `We emailed your car numbers, the dates and your private link to ${andWords(onFile.to)}.` : '';
-  const sheetsMail = answer.sheets === 'attached' || onFile?.sheets === 'attached' ? 'Your race sheets are in that email too.' : '';
+  const sheetsMail = ['attached', 'partial'].includes(answer.sheets) || ['attached', 'partial'].includes(onFile?.sheets) ? 'Your race sheets are in that email too.' : '';
   $('done-mail').textContent = [fileMail, answer.mailed === 'sent' && fileMail ? 'Also sent to the email you typed.' : typedMail, sheetsMail].filter(Boolean).join(' ') || mailWords('failed');
   const fees = cars.filter((x) => x.fee).length;
   $('done-fee').hidden = !fees;

@@ -39,8 +39,9 @@ import { GP_LEADER_PAGES_MAX, GP_STACK_PAGES_MAX } from '../../shared/gpStack.js
 
 export const GP_JOBS_WORKFLOW = 'grandprix-jobs.yml';
 export const GP_JOB_PART_CHARS = 96 * 1024;
-/** The sealed upload's size in base64 characters: a stack (a family's or a leader's) / an update's names. */
-export const GP_JOB_MAX_CHARS = 6 * 1024 * 1024;
+/** The sealed upload's size in base64 characters: a stack (a family's or a leader's) / an update's names.
+ * 41 one-racer sheets are about 2 MB of PDF (about 2.8 M base64 characters); 8 M leaves room. */
+export const GP_JOB_MAX_CHARS = 8 * 1024 * 1024;
 export const GP_UPDATE_MAX_CHARS = 16 * 1024;
 /** An upload not sent (or a sent job never collected) is deleted after this. */
 export const GP_JOB_TTL_MS = 60 * 60 * 1000;

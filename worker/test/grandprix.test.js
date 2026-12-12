@@ -7,7 +7,7 @@ import {
   GP_WRONG_TOKEN_MAX,
 } from '../src/grandprix.js';
 import { bodyCapFor } from '../src/index.js';
-import { GP_PURGE_DAYS, GP_RACERS_MAX, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, GP_SHEETS_MAX, GP_SHEET_MAX_BYTES, checkSignup, plainOf } from '../../shared/grandPrix.js';
+import { GP_CT_B64, GP_PURGE_DAYS, GP_RACERS_MAX, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, GP_SHEETS_MAX, GP_SHEET_MAX_BYTES, checkSignup, plainOf } from '../../shared/grandPrix.js';
 import { createHistoryKey, keyRing, unwrapPrivateKey } from '../../shared/cloud-crypto.js';
 import {
   createGrandPrixKey, newSignupSecrets, openAsLeaders, openAsParent, openGrandPrixKey, parseEditHash, sealForLeaders, sealForParent,
@@ -168,16 +168,28 @@ describe('Grand Prix: signing up', () => {
     // Only an Adult League racer can pay the adult fee; the fee is a yes or no.
     expect((await s.signUp(1, { extra: { racers: [{ league: 'junior', fee: true }] } })).r.body.reason).toBe('racers');
     expect((await s.signUp(1, { extra: { racers: [{ league: 'adult' }] } })).r.body.reason).toBe('racers');
-    const six = await s.sealed(newSignupSecrets(), s.form(GP_RACERS_PER_SIGNUP));
-    const tooMany = await s.call('POST', '/v1/grandprix/signups', { ...newSignupSecrets(), ...six, racers: [...six.racers, { league: 'junior' }] });
-    expect(tooMany.body.reason).toBe('racers');
+    const full = await s.sealed(newSignupSecrets(), s.form(GP_RACERS_PER_SIGNUP));
+    const tooMany = await s.call('POST', '/v1/grandprix/signups', { ...newSignupSecrets(), ...full, racers: [...full.racers, { league: 'junior' }] });
+    expect(tooMany.status).toBe(400);
+    expect(tooMany.body).toMatchObject({ reason: 'racers', error: 'At most 40 racers on one sign-up.' });
     expect(s.storage.map.size).toBe(before);
   });
 
-  it('caps the body at the edge below the default', () => {
+  it('a family of 40 racers signs up in one sign-up (the 41st is refused above)', async () => {
+    const s = await setup();
+    const r = await s.signUp(GP_RACERS_PER_SIGNUP);
+    expect(r.r.status).toBe(200);
+    expect(r.r.body.cars).toHaveLength(GP_RACERS_PER_SIGNUP);
+    expect(new Set(r.r.body.cars.map((c) => c.n)).size).toBe(GP_RACERS_PER_SIGNUP);
+    expect(r.r.body.mailed).toBe('sent');
+  });
+
+  it('caps the body at the edge below the default, with room for two 40-racer copies', () => {
     expect(bodyCapFor('POST', '/v1/grandprix/signups')).toBe(GP_BODY_MAX);
     expect(bodyCapFor('PUT', '/v1/grandprix/signups/abc')).toBe(GP_BODY_MAX);
-    expect(GP_BODY_MAX).toBeLessThan(32 * 1024);
+    // Two sealed copies (base64 GP_CT_B64 each) plus the fields, with generous room.
+    expect(GP_BODY_MAX).toBeGreaterThan(2 * GP_CT_B64 + 8 * 1024);
+    expect(GP_BODY_MAX).toBeLessThan(256 * 1024);
   });
 
   it('limits new sign-ups per network per hour and per day, and from everywhere', async () => {
@@ -447,6 +459,19 @@ describe('Grand Prix: race sheets in the confirmation', () => {
       expect(sent.attachments.map((a) => a.contentType)).toEqual(['text/calendar']);
       expect(sent.body.content).toContain('Download your race sheets from your private link.');
     }
+  });
+
+  it('a family whose sheets do not all fit one email: the ones that fit are attached, and the email names the rest', async () => {
+    const s = await setup();
+    const big = (i) => ({ name: `${String(i + 1).padStart(3, '0')} Tester, Zebulon.pdf`, pdf: Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(480 * 1024)]).toString('base64') });
+    const sheets = Array.from({ length: 6 }, (_, i) => big(i));   // 6 x 480 KB: five fit under the 2.5 MB inline total
+    const { s: sec } = await s.signUp(1, { extra: { mailLater: true }, ip: '10.2.9.1' });
+    const m = await s.call('POST', `/v1/grandprix/signups/${sec.id}/mail`, { mail: { email: EMAIL, key: sec.key }, sheets }, { gp: sec.token });
+    expect(m.body).toEqual({ mailed: 'sent', sheets: 'partial' });
+    const sent = s.sent.at(-1).body.message;
+    expect(sent.attachments.map((a) => a.contentType)).toEqual(['text/calendar', 'application/pdf', 'application/pdf', 'application/pdf', 'application/pdf', 'application/pdf']);
+    expect(sent.body.content).toContain('Your race sheets are attached.');
+    expect(sent.body.content).toContain('Download the rest of your race sheets from your private link.');
   });
 
   it('a send Microsoft refuses with the sheets goes again without them', async () => {
