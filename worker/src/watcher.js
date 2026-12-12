@@ -24,7 +24,7 @@
 //                 the storage alone opens nothing). No names, ever.
 // The session cookie and the password never touch storage (twotimtwo.js).
 
-import { TwoTimTwoClient, credentialsFrom, reportColumns, rowShape } from './twotimtwo.js';
+import { TwoTimTwoClient, credentialsFrom, reportColumns, rowShape, twoTimTwoBatchOnly } from './twotimtwo.js';
 import { fromBase64, toBase64 } from './crypto.js';
 import { INTERACTIVE_WAIT_MS, READ_INTERVAL_MS, ReadBudget } from './readbudget.js';
 import { massUndoRefused, reportIsPartial } from '../../shared/tonight.js';
@@ -311,10 +311,18 @@ export class Watcher {
     this.schedule = SCHEDULE;
   }
 
-  /** 'off' unless CLOUD_CHECKIN says shadow; phase 1 knows no other mode. */
+  /**
+   * 'off' unless CLOUD_CHECKIN says shadow; phase 1 knows no other mode. Batch
+   * mode (TWOTIMTWO_ACCESS = "batch", batch.js) is always 'off' here: no report
+   * watch, no live read of any kind.
+   */
   get mode() {
+    if (this.batchMode) return 'off';
     return String(this.env.CLOUD_CHECKIN || '').trim().toLowerCase() === 'shadow' ? 'shadow' : 'off';
   }
+
+  /** TWOTIMTWO_ACCESS = "batch": only the weekly batches reach TwoTimTwo (batch.js). */
+  get batchMode() { return twoTimTwoBatchOnly(this.env); }
 
   creds() { return credentialsFrom(this.env); }
 
@@ -330,12 +338,30 @@ export class Watcher {
     if (!this.client || this.clientKey !== key) {
       this.client = new TwoTimTwoClient(creds, {
         fetchFn: this.fetchFn, now: this.now, budget: this.budget,
+        // Batch mode: this client (every feature's) refuses every request unsent; only
+        // batch.js's own client (batchClient) reaches TwoTimTwo. Read live, so a deploy
+        // into batch mode closes it at once.
+        gate: () => !this.batchMode,
         // A desk test-day write (desk.js TEST DAYS) says so itself; everything else asks the day.
         writeGuard: async (/** @type {any} */ opts) => (opts && opts.testDay === true) || (await this.clubToday()).club ? null : 'no-club',
       });
       this.clientKey = key;
     }
     return this.client;
+  }
+
+  /**
+   * The weekly batches' OWN client (batch.js), the only one that may reach
+   * TwoTimTwo in batch mode. A new one each batch (a fresh sign-in, nothing
+   * kept between batches), on the one read clock. null with no credentials.
+   * No writeGuard: a batch's writes (the store's share changes) carry their own
+   * switch (STORE_WRITES) and only run on a Thursday batch.
+   */
+  /** @param {() => boolean} [allow] the batch's own count of its requests (batch.js) */
+  batchClient(allow) {
+    const creds = this.creds();
+    if (!creds || !this.batchMode) return null;
+    return new TwoTimTwoClient(creds, { fetchFn: this.fetchFn, now: this.now, budget: this.budget, gate: () => this.batchMode && (!allow || allow()) });
   }
 
   // ── no club tonight (clubday.js; owner 2026-10-13) ─────────────────────────

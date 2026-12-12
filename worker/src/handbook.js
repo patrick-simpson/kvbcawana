@@ -260,6 +260,17 @@ export class HandbookSheets {
     // form's meeting even on a day with no club.
     const day = ctx.url.searchParams.get('test') === '1' ? { club: true } : await watcher.clubToday();
     if (!day.club) return json({ ok: true, noClub: true, today: day.today, next: day.next });
+    // Batch mode (batch.js, owner 2026-12-12): the sheet Tuesday's batch read, kept sealed
+    // until tonight. No TwoTimTwo read; the balances setting was Tuesday's.
+    const batch = this.core.batch;
+    if (batch && batch.on()) {
+      const h = await batch.handbookFor(club);
+      if (!h) return json({ ok: false, reason: 'no-batch' }, 503);
+      return new Response(h.bytes, { status: 200, headers: {
+        'Content-Type': h.contentType || 'application/octet-stream', 'Cache-Control': 'no-store',
+        'X-Handbook-Club': club, 'X-Handbook-Cal': h.cal, 'X-Handbook-Balances': spec.balances ? '1' : '0',
+      } });
+    }
     const client = watcher.clientFor();
     if (!client) return json({ ok: false, reason: 'not-configured' }, 503);
 

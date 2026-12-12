@@ -89,6 +89,19 @@ export function twoTimTwoOff(env) {
   return String((env && env.TWOTIMTWO_ACCESS) || '').trim().toLowerCase() === 'off';
 }
 
+/**
+ * Batch mode (owner 2026-12-12, after TwoTimTwo asked for far fewer requests):
+ * `TWOTIMTWO_ACCESS = "batch"`. TwoTimTwo is reached ONLY by the weekly batches
+ * (batch.js: Tuesday and Thursday 2 AM Eastern) through their own client; every
+ * other client is built with a gate that refuses every request before it is
+ * made (`batch-only`). Check-in runs from Tuesday's copy and writes nothing to
+ * TwoTimTwo.
+ * @param {Record<string, any>} env
+ */
+export function twoTimTwoBatchOnly(env) {
+  return String((env && env.TWOTIMTWO_ACCESS) || '').trim().toLowerCase() === 'batch';
+}
+
 /** @param {string} url */
 export function isTwoTimTwoUrl(url) {
   try { return /(^|\.)twotimtwo\.com$/i.test(new URL(String(url)).hostname); } catch { return false; }
@@ -834,7 +847,7 @@ async function readRaw(res) {
 export class TwoTimTwoClient {
   /**
    * @param {{ host: string, username: string, password: string }} creds
-   * @param {{ fetchFn?: typeof fetch, now?: () => number, budget?: import('./readbudget.js').ReadBudget }} [opts]
+   * @param {{ fetchFn?: typeof fetch, now?: () => number, budget?: import('./readbudget.js').ReadBudget, writeGuard?: any, gate?: () => boolean }} [opts]
    */
   constructor(creds, opts = {}) {
     this.host = creds.host;
@@ -865,6 +878,12 @@ export class TwoTimTwoClient {
      * @type {(() => Promise<string|null>)|null}
      */
     this.writeGuard = opts.writeGuard || null;
+    /**
+     * Asked before EVERY request this client makes (batch mode): false refuses it
+     * unsent with the fixed error `batch-only`. None: every request may go.
+     * @type {(() => boolean)|null}
+     */
+    this.gate = opts.gate || null;
   }
 
   get origin() { return `https://${this.host}`; }
@@ -916,6 +935,8 @@ export class TwoTimTwoClient {
    * @returns {Promise<{status: number, path: string, html: string, bytes?: Uint8Array, contentType?: string}>}
    */
   async request(path, opts = {}) {
+    // Batch mode: nothing leaves this client unless the gate says so (no fetch, no slot).
+    if (this.gate && this.gate() !== true) throw new Error('batch-only');
     let url = new URL(path, this.origin);
     let method = opts.method || 'GET';
     let body = opts.form ? opts.form.toString() : undefined;
@@ -1299,7 +1320,7 @@ export class TwoTimTwoClient {
 /** A fixed code for a thrown error: never its message, which may carry a URL. @param {unknown} err */
 function errorCode(err) {
   const msg = err instanceof Error ? err.message : '';
-  if (msg === 'off-site-redirect' || msg === 'too-many-redirects' || msg === 'page-too-large') return msg;
+  if (msg === 'off-site-redirect' || msg === 'too-many-redirects' || msg === 'page-too-large' || msg === 'batch-only') return msg;
   if (err instanceof Error && err.name === 'ReadBusy') return 'read-busy';
   if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) return 'timeout';
   return 'network';

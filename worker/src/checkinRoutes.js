@@ -52,7 +52,7 @@ export function mountCheckin(registry, core) {
     const jobs = await core.printq.lease(stationId, Math.min(LEASE_MAX, Number(max) || 1), lookup);
     // routes.md 10.3: how a station learns of a church-settings or switch change (within one poll).
     await core.church.load();
-    return json({ jobs, leaseMs: LEASE_MS, church: { rev: core.church.rev, switchesRev: core.switches.rev } });
+    return json({ jobs, leaseMs: LEASE_MS, church: { rev: core.church.rev, switchesRev: core.stationSwitchesRev() } });
   };
   registry.add('GET', '/v1/print/next', 'station', ({ url, stationId }) => next(/** @type {string} */ (stationId), url.searchParams.get('max')));
 

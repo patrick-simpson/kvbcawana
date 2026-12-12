@@ -66,7 +66,7 @@ export function mountChurch(registry, core) {
     const d = church.doc.data;
     return json({
       rev: d.rev, savedAt: d.savedAt, by: d.by, seeded: !!d.seededBy, paused: paused(),
-      settings: d.settings, switches: core.switches.values(), switchesRev: core.switches.rev,
+      settings: d.settings, switches: core.stationSwitches(), switchesRev: core.stationSwitchesRev(),
     });
   });
 

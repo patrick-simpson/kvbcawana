@@ -1,0 +1,269 @@
+// Batch mode (owner 2026-12-12, TwoTimTwo asked for far fewer requests):
+// TWOTIMTWO_ACCESS = "batch". TwoTimTwo is reached only by the Tuesday and
+// Thursday 2 AM batches; Wednesday checks in from Tuesday's copy and writes
+// nothing to TwoTimTwo; the 6:15 file and Thursday's late file are mailed to
+// the owner. Run against the stand-in TwoTimTwo (rig.js): every request it
+// sees is counted.
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import {
+  BATCH_REQUESTS_MAX, addDays, dueRuns, importDate, importFile, kidsFromRoster, msUntilNext, storeEnding, storeStart,
+} from '../src/batch.js';
+import { TwoTimTwoClient, twoTimTwoBatchOnly } from '../src/twotimtwo.js';
+import { rosterCsv } from './fixtures.js';
+import { sealJob } from './helpers.js';
+import { rig, row } from './rig.js';
+
+const TUE_159AM = Date.parse('2026-10-13T05:59:00Z');   // Tuesday 2026-10-13, 1:59 am EDT
+const TUE = '2026-10-13';
+const WED = '2026-10-14';
+const THU = '2026-10-15';
+const KIDS = [
+  { id: '662', first: 'Kit', last: 'Tester', club: 'Sparks' },
+  { id: '663', first: 'Lu', last: 'Tester', club: 'T&T' },
+  { id: '664', first: 'Mo', last: "O'Neil, Jr", club: 'Cubbies' },
+];
+const ENV = { TWOTIMTWO_ACCESS: 'batch', CLOUD_CHECKIN: 'shadow', GP_ALERT_TO: 'owner@example.org' };
+
+/** Share balances in the stand-in roster: Kit 4, Lu 15, Mo none. */
+function roster() {
+  const csv = rosterCsv(KIDS);
+  return csv
+    .replace(/("662"(?:,"[^"]*"){20}),""/, '$1,"4"')
+    .replace(/("663"(?:,"[^"]*"){20}),""/, '$1,"15"');
+}
+
+const HANDBOOK = (u) => (u.searchParams.get('club_id')
+  ? `<html><body>Sheet for club ${u.searchParams.get('club_id')}</body></html>`
+  : '<html><body><form><input type="hidden" name="cal_id" value="368"></form></body></html>');
+
+async function batchRig(start = TUE_159AM) {
+  const t = await rig({ env: { ...ENV, HANDBOOK_TOKEN: 'hb-token' }, start, roster, handbook: HANDBOOK, households: () => '"Household ID","Active Clubbers"\r\n"1","Kit Tester, Lu Tester"\r\n' });
+  t.mails = [];
+  t.core.clubMail.graph = async (method, path, body) => { t.mails.push({ method, path, body }); return { ok: true, status: 202, body: {} }; };
+  return t;
+}
+
+/** TwoTimTwo requests the stand-in saw (sign-in hops included). */
+const ttCalls = (t) => t.tt.calls.length;
+
+/** Run the alarm until nothing is due, moving the clock to each alarm. */
+async function runAlarms(t, untilMs) {
+  for (let i = 0; i < 200; i++) {
+    await t.core.alarm();
+    const at = t.alarm.at;
+    if (typeof at !== 'number' || at > untilMs) break;
+    if (at > t.clock.t) t.clock.t = at;
+  }
+}
+
+describe('batch mode: the switch and the gate', () => {
+  it('is read from TWOTIMTWO_ACCESS', () => {
+    expect(twoTimTwoBatchOnly({ TWOTIMTWO_ACCESS: 'batch' })).toBe(true);
+    expect(twoTimTwoBatchOnly({ TWOTIMTWO_ACCESS: ' BATCH ' })).toBe(true);
+    expect(twoTimTwoBatchOnly({ TWOTIMTWO_ACCESS: 'off' })).toBe(false);
+  });
+
+  it('a client whose gate says no makes no request at all', async () => {
+    const asked = [];
+    const c = new TwoTimTwoClient({ host: 'kvbchurch.twotimtwo.com', username: 'u', password: 'p' }, {
+      fetchFn: async (url) => { asked.push(url); return new Response(''); }, gate: () => false,
+    });
+    expect(await c.page('/clubber/csv')).toMatchObject({ ok: false, error: 'batch-only' });
+    expect(await c.login()).toMatchObject({ ok: false, error: 'batch-only' });
+    expect(asked).toEqual([]);
+  });
+
+  it('every feature\'s client refuses: the watcher reads nothing, the desk families and the handbook form make no request', async () => {
+    const t = await batchRig(Date.parse('2026-10-14T22:00:00Z'));
+    expect(t.core.watcher.mode).toBe('off');
+    await t.core.alarm();
+    await t.call('GET', '/v1/print/handbook-form');
+    await t.core.feeds.readRoster();
+    await t.core.recent.backfill();
+    expect(ttCalls(t)).toBe(0);
+  });
+
+  it('the cron reads no TwoTimTwo calendar outside a batch', async () => {
+    const t = await batchRig(Date.parse('2026-10-14T22:00:00Z'));
+    const res = await t.core.refreshCalendar();
+    expect((await res.json()).off).toBe(true);
+    expect(ttCalls(t)).toBe(0);
+  });
+
+  it('the stations are told to count the night themselves (SINGLE_PUBLISHER off, a new rev)', async () => {
+    const t = await batchRig();
+    const r = await t.call('GET', '/v1/church/settings');
+    expect(r.body.switches.SINGLE_PUBLISHER).toBe('off');
+    expect(r.body.switchesRev).toBeGreaterThanOrEqual(1000000);
+  });
+});
+
+describe('batch mode: the week', () => {
+  it('Tuesday 2 AM: one batch, few requests, everything kept sealed', async () => {
+    const t = await batchRig();
+    await t.core.alarm();
+    expect(ttCalls(t)).toBe(0);   // 1:59 am: nothing yet
+    t.clock.t = Date.parse('2026-10-13T06:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-13T08:00:00Z'));
+    const status = (await t.call('GET', '/v1/batch/status')).body;
+    expect(status.runs.map((r) => r.id)).toContain(`tue:${TUE}`);
+    expect(status.roster).toMatchObject({ night: WED, children: 3 });
+    expect(ttCalls(t)).toBeLessThanOrEqual(BATCH_REQUESTS_MAX);
+    // Nothing but reads (and the sign-in post): no check-in, undo, check-out or share post.
+    expect(t.tt.calls.filter((c) => c.method === 'POST' && c.path !== '/site/login')).toEqual([]);
+    // Sealed: no child's name in storage in the clear.
+    const raw = JSON.stringify([...t.storage.map.entries()].filter(([k]) => k.startsWith('batch:')));
+    expect(raw).not.toMatch(/Kit|Tester|O'Neil/);
+  });
+
+  it('Wednesday: the desk checks in from Tuesday\'s copy with no TwoTimTwo request, prints, and the 6:15 file goes to the owner', async () => {
+    const t = await batchRig();
+    t.clock.t = Date.parse('2026-10-13T06:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-13T08:00:00Z'));
+    const before = ttCalls(t);
+
+    t.clock.t = Date.parse('2026-10-14T22:00:00Z');   // Wednesday 6 pm
+    const st = await t.station();
+    const ros = await t.call('GET', '/v1/desk/roster');
+    expect(ros.status).toBe(200);
+    expect(ros.body.kids.map((k) => `${k.first} ${k.last}`)).toEqual(expect.arrayContaining(['Kit Tester', 'Lu Tester']));
+    const kit = ros.body.kids.find((k) => k.clubberId === '662');
+    expect(kit).toMatchObject({ clubId: '2', checkedIn: false });
+
+    const { bundle } = await sealJob([st], { name: 'sealed' }, { night: WED });
+    const ci = await t.call('POST', '/v1/desk/checkin', { night: WED, clubberId: '662', items: { Bible: true }, historyRow: row('checkin', WED), job: bundle });
+    expect(ci.status).toBe(200);
+    expect(ci.body).toMatchObject({ ok: true, already: false });
+    expect((await st.call('GET', '/v1/print/next?max=10')).body.jobs).toHaveLength(1);
+    const { bundle: b2 } = await sealJob([st], { name: 'sealed' }, { night: WED });
+    expect((await t.call('POST', '/v1/desk/checkin', { night: WED, clubberId: '663', items: {}, historyRow: row('checkin', WED), job: b2 })).status).toBe(200);
+    const { bundle: b3 } = await sealJob([st], { name: 'sealed' }, { night: WED });
+    expect((await t.call('POST', '/v1/desk/checkin', { night: WED, clubberId: '664', items: {}, historyRow: row('checkin', WED), job: b3 })).status).toBe(200);
+    // Mo is undone again; check-out stays on our side.
+    expect((await t.call('POST', '/v1/desk/undo', { night: WED, clubberId: '664', historyRow: row('undo', WED) })).status).toBe(200);
+    expect((await t.call('POST', '/v1/desk/checkout', { night: WED, clubberId: '663', historyRow: row('checkout', WED) })).status).toBe(200);
+    expect((await t.call('GET', '/v1/desk/roster')).body.kids.find((k) => k.clubberId === '662').checkedIn).toBe(true);
+    expect((await t.call('GET', '/v1/desk/families')).status).toBe(200);
+    expect(ttCalls(t)).toBe(before);   // not one request all evening
+
+    // 6:15 pm: the file, mailed; still no request.
+    t.clock.t = Date.parse('2026-10-14T22:15:30Z');
+    await runAlarms(t, Date.parse('2026-10-14T22:30:00Z'));
+    expect(ttCalls(t)).toBe(before);
+    expect(t.mails).toHaveLength(1);
+    const msg = t.mails[0].body.message;
+    expect(msg.toRecipients[0].emailAddress.address).toBe('owner@example.org');
+    const csv = atob(msg.attachments[0].contentBytes);
+    expect(csv).toBe(`${WED},Kit,Tester,Sparks\r\n${WED},Lu,Tester,T&T\r\n`);
+
+    // A late arrival after 6:15, and Mo back again.
+    const { bundle: b4 } = await sealJob([st], { name: 'sealed' }, { night: WED });
+    expect((await t.call('POST', '/v1/desk/checkin', { night: WED, clubberId: '664', items: {}, historyRow: row('checkin', WED), job: b4 })).status).toBe(200);
+    expect(ttCalls(t)).toBe(before);
+
+    // Thursday 2 am: the report, the books, and the late file.
+    t.clock.t = Date.parse('2026-10-15T06:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-15T08:00:00Z'));
+    const status = (await t.call('GET', '/v1/batch/status')).body;
+    expect(status.runs.map((r) => r.id)).toEqual(expect.arrayContaining([`tue:${TUE}`, `upload:${WED}`, `thu:${THU}`]));
+    expect(t.tt.calls.some((c) => c.path.startsWith(`/clubber/checkin_report?date=${WED}`))).toBe(true);
+    expect(t.tt.calls.filter((c) => c.method === 'POST' && c.path !== '/site/login')).toEqual([]);
+    expect(ttCalls(t) - before).toBeLessThanOrEqual(BATCH_REQUESTS_MAX);
+    const late = t.mails.at(-1).body.message;
+    expect(atob(late.attachments[0].contentBytes)).toBe(`${WED},Mo,"O'Neil, Jr",Cubbies\r\n`);
+  });
+
+  it('the store page: starts every child at least 10, takes shares off, never below zero, and tells the owner Thursday', async () => {
+    const t = await batchRig();
+    t.clock.t = Date.parse('2026-10-13T06:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-13T08:00:00Z'));
+    t.clock.t = Date.parse('2026-10-14T22:00:00Z');
+    const kids = (await t.call('GET', '/v1/store/kids')).body.kids;
+    expect(kids.find((k) => k.id === '662')).toMatchObject({ start: 10, spent: 0, left: 10 });   // 4 + 1, shown at 10
+    expect(kids.find((k) => k.id === '663')).toMatchObject({ start: 16 });
+    expect((await t.call('POST', '/v1/store/spend', { night: WED, id: '662', amount: 6 })).body).toMatchObject({ spent: 6, left: 4 });
+    expect((await t.call('POST', '/v1/store/spend', { night: WED, id: '662', amount: 5 })).status).toBe(409);
+    expect((await t.call('POST', '/v1/store/spend', { night: WED, id: '662', amount: -7 })).status).toBe(409);
+    expect((await t.call('POST', '/v1/store/spend', { night: WED, id: '662', amount: -1 })).body).toMatchObject({ spent: 5, left: 5 });
+    const before = ttCalls(t);
+    expect(ttCalls(t)).toBe(before);
+    t.clock.t = Date.parse('2026-10-15T06:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-15T08:00:00Z'));
+    const last = t.mails.at(-1).body.message.body.content;
+    expect(last).toMatch(/Kit Tester \(Sparks\): spent 5, take off 4, ends at 0/);
+    // STORE_WRITES is off: no share post was made.
+    expect(t.tt.calls.some((c) => c.path.startsWith('/clubber/special_shekel'))).toBe(false);
+  });
+
+  it('club email\'s addresses and the handbook sheets come from Tuesday\'s batch, with no request on Wednesday', async () => {
+    const t = await batchRig();
+    t.clock.t = Date.parse('2026-10-13T06:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-13T08:00:00Z'));
+    const before = ttCalls(t);
+    t.clock.t = Date.parse('2026-10-14T20:00:00Z');   // Wednesday 4 pm
+    const mail = await t.core.clubMail.readRoster();
+    expect(mail.ok).toBe(true);
+    expect(Object.keys(mail.by)).toEqual(expect.arrayContaining(['sparks', 'cubbies']));
+    const res = await t.core.handle(new Request('https://sync.test/v1/print/handbook?club=sparks', { headers: { Authorization: 'Bearer hb-token' } }));
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('<html><body>Sheet for club 2</body></html>');
+    expect(ttCalls(t)).toBe(before);
+  });
+
+  it('with no Tuesday batch the desk says so, never reads', async () => {
+    const t = await batchRig(Date.parse('2026-10-14T22:00:00Z'));
+    const r = await t.call('GET', '/v1/desk/roster');
+    expect(r.status).toBe(503);
+    expect(r.body.reason).toBe('no-batch');
+    expect(ttCalls(t)).toBe(0);
+  });
+});
+
+describe('batch mode: the pure parts', () => {
+  const at = (date, dow, minutes) => ({ date, dow, minutes });
+  it('dueRuns: Tuesday from 2 am, caught up Wednesday until 5 pm; Thursday through Saturday; the file on a club day from 6:15', () => {
+    const none = () => false;
+    expect(dueRuns(at(TUE, 2, 119), none, false)).toEqual([]);
+    expect(dueRuns(at(TUE, 2, 120), none, false)).toEqual([`tue:${TUE}`]);
+    expect(dueRuns(at(WED, 3, 16 * 60), none, true)).toEqual([`tue:${TUE}`]);
+    expect(dueRuns(at(WED, 3, 18 * 60 + 15), none, true)).toEqual([`upload:${WED}`]);
+    expect(dueRuns(at(WED, 3, 18 * 60 + 15), none, false)).toEqual([]);
+    expect(dueRuns(at(THU, 4, 121), none, false)).toEqual([`thu:${THU}`]);
+    expect(dueRuns(at('2026-10-17', 6, 600), none, false)).toEqual([`thu:${THU}`]);
+    expect(dueRuns(at(THU, 4, 121), (id) => id === `thu:${THU}`, false)).toEqual([]);
+  });
+
+  it('msUntilNext finds the next batch moment', () => {
+    expect(msUntilNext({ dow: 2, minutes: 119 })).toBe(60 * 1000);
+    expect(msUntilNext({ dow: 3, minutes: 18 * 60 })).toBe(15 * 60 * 1000);
+    expect(msUntilNext({ dow: 3, minutes: 19 * 60 })).toBe((5 * 60 + 2 * 60) * 60 * 1000);   // Thursday 2 am
+  });
+
+  it('the import file: no header, the roster\'s spelling, each child once, M/D/Y on request', () => {
+    const kids = { 1: { first: 'Ann', last: 'Lee', club: 'Sparks' }, 2: { first: 'Bo', last: 'Ray, III', club: 'T&T' } };
+    expect(importFile(['1', '2', '1', '9'], kids, WED)).toEqual({ csv: `${WED},Ann,Lee,Sparks\r\n${WED},Bo,"Ray, III",T&T\r\n`, rows: 2, missing: 1 });
+    expect(importDate(WED, 'mdy')).toBe('10/14/2026');
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+  });
+
+  it('the store\'s numbers: at least 10, ending never below zero (Ava: 4, spent 6, ends at 0)', () => {
+    expect(storeStart(4)).toBe(10);
+    expect(storeStart(undefined)).toBe(10);
+    expect(storeStart(15)).toBe(16);
+    expect(storeEnding(4, 6)).toEqual({ take: 4, ending: 0 });
+    expect(storeEnding(15, 6)).toEqual({ take: 6, ending: 9 });
+    expect(storeEnding(4, 0)).toEqual({ take: 0, ending: 4 });
+  });
+
+  it('kidsFromRoster keeps id, names, club and balance, and leaves inactive children out', () => {
+    const r = { header: ['Clubber ID', 'Inactive', 'First Name', 'Last Name', 'Club', 'Share Balance'], rows: [['1', '', 'Ann', 'Lee', 'Sparks', '3'], ['2', 'Y', 'Bo', 'Ray', 'T&T', '1']] };
+    expect(kidsFromRoster(r)).toEqual({ 1: { first: 'Ann', last: 'Lee', club: 'Sparks', balance: 3 } });
+  });
+
+  it('the deployed config stays off until the owner flips it, store writes off', () => {
+    const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
+    expect(toml).toMatch(/^TWOTIMTWO_ACCESS = "off"$/m);
+    expect(toml).toMatch(/^STORE_WRITES = "off"$/m);
+  });
+});

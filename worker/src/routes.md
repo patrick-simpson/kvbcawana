@@ -2706,3 +2706,42 @@ Owner 2026-12-12: "In the confirmation email that parents get, there should be a
 | `POST /v1/grandprix/not-me` | public (wrong links count against the network like 10.30's, 429 `locked`) | `{id, token, key, cancel?}` (edge cap `GP_NOT_ME_BODY_MAX` 1 KiB) | without `cancel`: `{state: 'open', cars: [{n, league}]}`, or `{state: 'done' \| 'gone' \| 'over'}`; with `cancel: true`: marked used FIRST, the family blocked, the sign-up cancelled, then `{state: 'cancelled', cars, mailed: 'sent' \| 'failed' \| 'off' \| 'none', to: [masked]}`. The family's mail (every on-file address, the names) and the alert (`MAIL_FROM` and `GP_ALERT_TO`, names and car numbers) are best effort. 404 `not-found` |
 | `GET /v1/grandprix/blocked` | session | | `{blocked: [{id, label, cars, at}]}` (masks only) |
 | `POST /v1/grandprix/blocked/:id/unblock` | session | `{}` | `{ok}`; 404 `not-found` |
+
+### 10.36 Batch mode: TwoTimTwo twice a week, and the store page (BUILT, owner 2026-12-12; NOT ON)
+
+`TWOTIMTWO_ACCESS = "batch"` in `wrangler.toml` (deploy-only; it is `"off"` until the owner flips it).
+`src/batch.js` holds the whole plan; every other TwoTimTwo client refuses every request before it is
+made (`twotimtwo.js` client `gate`, error `batch-only`), and the watcher's mode reads `off`.
+
+- **Tuesday 2:00 AM Eastern** (caught up until Wednesday 5 PM): one sign-in, the roster export, the
+  check-in page, the household export, the completed books (5 clubs), the handbook form and the three
+  clubs' sheets (only when the coming Wednesday is a club night), the church calendar. About 15
+  requests; at most `BATCH_REQUESTS_MAX` 40 a batch. One step per alarm turn, `STEP_GAP_MS` apart; a
+  failed step is tried once more after `RETRY_GAP_MS`, then skipped and named in the status.
+- **Wednesday**: no request. `/v1/desk/roster`, `/checkin`, `/undo`, `/checkout`, `/families` answer
+  from Tuesday's copy (`batch.deskPage`); a check-in is kept (`batch:night:<date>`, sealed), labels
+  print as ever. No copy yet: 503 `no-batch`. Bible and Brought a friend stay on our side.
+- **Wednesday 6:15 PM** (a club day): the check-ins so far, as TwoTimTwo's check-in import file
+  (Meeting Date, First Name, Last Name, Club Name; no header; `IMPORT_DATE_FORMAT` ymd|mdy), mailed
+  to `IMPORT_MAIL_TO`, else `GP_ALERT_TO`, else the Awana mailbox (Graph, `saveToSentItems: false`).
+  No request. The owner uploads it by hand.
+- **Thursday 2:00 AM** (caught up through Saturday): Wednesday's check-in report (attendance into
+  `recent.js`, counts in the status), the books, and on a store night with spending the roster once
+  more (balances after the import). Then the late file (everyone after the 6:15 file, plus anyone
+  undone after it) and the store's changes are mailed. `STORE_WRITES = "on"` (off): each change is
+  posted to Special Share Awards (`-min(spent, balance)`, marked before the post, at most 15).
+- The stations are told `SINGLE_PUBLISHER` is `off` (`SyncCore.stationSwitches`, rev + 1000000):
+  the Worker publishes no tally in batch mode, each station counts from its own history.
+
+Routes (signed in with the church passphrase):
+
+| Route | Answer |
+|---|---|
+| `GET /v1/batch/status` | runs (ids, times, request counts, error codes), the roster's time and size, tonight's count. No name. |
+| `GET /v1/batch/import?night=&part=early\|late\|all` | the import file as `text/csv` (a download, if the mail did not come). |
+| `GET /v1/store/kids` | every child on Tuesday's roster: `id, first, last, club, start, spent, left, here`; `start` = the name tag's number (`storeTagNumber`, never under 10). Not batch mode: 409 `not-batch`. |
+| `POST /v1/store/spend {night, id, amount}` | takes `amount` off (negative gives back); never below 0 left, never more back than spent: 409 `not-enough` / `too-much-back`. |
+
+The store page: awana.kvbchurch.org/tools/store/ (`site/tools/store/`). Kept: `batch:store:<date>`
+(ids and numbers, sealed). Thursday's ending balance = `max(0, balance - spent)` (owner 2026-12-12).
+Nights of check-ins and spending are deleted after `NIGHTS_KEPT_DAYS` 9.

@@ -255,7 +255,16 @@ export class Desk {
     this.wake = async () => 0;
     /** The last EARLY_AFTER posts: true = through first time and fast (memory only). @type {boolean[]} */
     this.postsLately = [];
+    /**
+     * Batch mode (batch.js, owner 2026-12-12), set by SyncCore: the check-in page is
+     * Tuesday's copy, and a check-in, undo or check-out is kept here, never posted to
+     * TwoTimTwo (the 6:15 file carries them). @type {any}
+     */
+    this.batch = null;
   }
+
+  /** Is the desk running from Tuesday's batch (no TwoTimTwo at all)? */
+  batchOn() { return !!(this.batch && this.batch.on()); }
 
   /** May a label print before TwoTimTwo answers? The last EARLY_AFTER posts all went fine. */
   healthy() {
@@ -493,6 +502,8 @@ export class Desk {
    * @returns {Promise<{ ok: true, page: any, readAt: number, stale?: boolean, restored?: boolean } | { ok: false, error: string, retryAfterMs?: number }>}
    */
   async page(maxAgeMs, force = false, urgent = false) {
+    // Batch mode: Tuesday's copy, with tonight's check-ins marked. Never a read.
+    if (this.batchOn()) return this.batch.deskPage();
     await this.restore();
     const c = this.cache;
     if (!force && c && c.night === churchNight(this.now()) && this.now() - c.at <= maxAgeMs) {
@@ -545,6 +556,7 @@ export class Desk {
   pageFailure(r) {
     if (r.error === 'read-busy') return refuse(429, { reason: 'read-busy', retryAfterMs: r.retryAfterMs ?? READ_INTERVAL_MS });
     if (r.error === 'not-configured') return refuse(503, { reason: 'not-configured' });
+    if (r.error === 'no-batch') return refuse(503, { reason: 'no-batch' });
     return refuse(502, { reason: 'twotimtwo-unreadable', error: r.error });
   }
 
@@ -640,6 +652,10 @@ export class Desk {
    * shows children one by one); one only turned away by the clock answers 429.
    */
   async families() {
+    if (this.batchOn()) {
+      const b = await this.batch.families();
+      return json({ households: b.households, ...(b.at ? { familiesAt: new Date(b.at).toISOString() } : {}) });
+    }
     const f = await this.familiesSource.get();
     if ('notConfigured' in f) return refuse(503, { reason: 'not-configured' });
     if ('busy' in f) return this.pageFailure({ ok: false, error: 'read-busy', retryAfterMs: f.busy });
@@ -821,6 +837,7 @@ export class Desk {
 
   /** @param {string} clubberId @param {any} items @param {boolean} [testDay] @returns {Promise<{ ok: true, club: string, name: string, calendarId?: string } | { ok: false, response: Response }>} */
   async postOnce(clubberId, items, testDay = false) {
+    if (this.batchOn()) return this.postBatch(clubberId, items, testDay);
     const client = this.watcher.clientFor();
     if (!client || this.watcher.mode === 'off') return { ok: false, response: refuse(503, { reason: 'not-configured' }) };
     const want = Array.isArray(items) ? new Set(items.map(String)) : null;
@@ -853,6 +870,23 @@ export class Desk {
       return { ok: false, response: refuse(504, { reason: 'unsure', retry: true }) };
     }
     return { ok: false, response: refuse(409, { reason: res.error }) };
+  }
+
+  /**
+   * Batch mode's "post": the child is on Tuesday's copy, and the check-in is kept
+   * for the 6:15 file. Bible and Brought a friend are kept on our side only.
+   * @param {string} clubberId @param {any} items @param {boolean} testDay
+   * @returns {Promise<{ ok: true, club: string, name: string, calendarId?: string } | { ok: false, response: Response }>}
+   */
+  async postBatch(clubberId, items, testDay) {
+    const found = await this.find(clubberId, false);
+    if (!found.ok) return { ok: false, response: found.error === 'not-found' ? refuse(409, { reason: 'not-found' }) : this.pageFailure(found) };
+    const { child, page } = found;
+    if (!child.checkedIn) {
+      await this.batch.recordCheckIn(clubberId, { bible: itemOn(items, 'Bible'), friend: itemOn(items, 'Friend'), testDay });
+      this.noteDeskChecked(clubberId, true);
+    }
+    return { ok: true, club: child.club, name: child.name, calendarId: page.calendarId };
   }
 
   /**
@@ -889,6 +923,7 @@ export class Desk {
    * @param {string} night @param {string} id @param {string|undefined} cal the meeting it went into @param {boolean} add
    */
   async noteTest(night, id, cal, add) {
+    if (this.batchOn()) return;   // nothing was posted to TwoTimTwo: nothing to undo overnight
     const list = (await this.testList()).filter((e) => !(e.id === id && e.night === night));
     if (add) list.push({ id, cal: String(cal || ''), night });
     await this.saveTestList(list);
@@ -981,6 +1016,11 @@ export class Desk {
    * @returns {Promise<{ ok: true } | { ok: false, response: Response }>}
    */
   async postMeeting(clubberId, what, testDay = false) {
+    // Batch mode: an undo leaves tonight's list; a check-out stays on our side only.
+    if (this.batchOn()) {
+      if (what === 'undo') await this.batch.recordUndo(clubberId);
+      return { ok: true };
+    }
     const client = this.watcher.clientFor();
     if (!client || this.watcher.mode === 'off') return { ok: false, response: refuse(503, { reason: 'not-configured' }) };
     const r = await this.page(Infinity, false, true);

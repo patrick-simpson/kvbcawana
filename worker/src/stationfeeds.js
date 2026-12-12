@@ -170,6 +170,8 @@ export class StationFeeds {
     this.loading = null;
     /** Share balances (shares.js): takes each club night's first roster read; set by SyncCore, null in tests that build this alone. @type {import('./shares.js').Shares|null} */
     this.shares = null;
+    /** Batch mode (batch.js): keeps the week's roster; set by SyncCore. @type {any} */
+    this.batch = null;
   }
 
   secret() { return this.watcher.creds()?.password || null; }
@@ -374,8 +376,12 @@ export class StationFeeds {
 
   // ── the roster ─────────────────────────────────────────────────────────────
 
-  async readRoster() {
-    const client = this.watcher.clientFor();
+  /**
+   * @param {any} [given] the batch's own client (batch.js), else the watcher's
+   * @param {{ night?: string }} [opts] batch mode: the club night this roster is for (the shares' before balances)
+   */
+  async readRoster(given, opts = {}) {
+    const client = given || this.watcher.clientFor();
     if (!client) return false;
     const res = await client.rosterCsv({ waitMs: 0, kind: 'roster-csv' });
     if (!res.ok && res.error === 'read-busy') return false;
@@ -408,7 +414,7 @@ export class StationFeeds {
     }
     // Tonight's before balances (shares.js): the night's first read only; never in the way of the stations' copy.
     if (this.shares) {
-      try { await this.shares.takeRoster(res.roster, now); } catch (err) { console.error('[shares] taking the balances failed', err); }
+      try { await this.shares.takeRoster(res.roster, now, opts.night); } catch (err) { console.error('[shares] taking the balances failed', err); }
     }
     // The no-photo list (photos.js, routes.md 10.27): from this same read, no read of its own.
     if (this.photos) {
@@ -417,6 +423,10 @@ export class StationFeeds {
     // The writing helper's children's-name screen (wording.js): fingerprints only, from this same read.
     if (this.wording) {
       try { await this.wording.names.takeRoster(res.roster); } catch (err) { console.error('[wording] the name screen failed', err); }
+    }
+    // Batch mode (batch.js): the week's children, names as TwoTimTwo spells them, and the parents' addresses.
+    if (this.batch && this.batch.on()) {
+      try { await this.batch.takeRoster(res.roster, now); } catch (err) { console.error('[batch] the roster was not kept', err); }
     }
     const { csv, columns } = trimRosterCsv(res.roster);
     r.reads += 1;
@@ -500,8 +510,9 @@ export class StationFeeds {
 
   // ── completed books ────────────────────────────────────────────────────────
 
-  async readBooksClub() {
-    const client = this.watcher.clientFor();
+  /** @param {any} [given] the batch's own client (batch.js), else the watcher's */
+  async readBooksClub(given) {
+    const client = given || this.watcher.clientFor();
     if (!client) return false;
     const now = this.now();
     const night = localTime(now).date;

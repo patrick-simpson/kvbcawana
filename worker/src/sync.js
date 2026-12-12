@@ -48,7 +48,8 @@ import {
 import { PBKDF2_ITER, PBKDF2_ITER_MAX, PBKDF2_ITER_MIN, authVerifier, churchNight } from '../../shared/cloud-crypto.js';
 import { fromBase64, hmac, kidFor, newDisplayKey, randomBytes, safeEqual, seal, toBase64, toBase64Url } from './crypto.js';
 import { DEFAULT_CALENDAR_URL, scrapeCalendar } from './calendar.js';
-import { twoTimTwoOff, isTwoTimTwoUrl } from './twotimtwo.js';
+import { twoTimTwoOff, twoTimTwoBatchOnly, isTwoTimTwoUrl } from './twotimtwo.js';
+import { Batch, mountBatch } from './batch.js';
 import { DOORBELL_EVENT, REPLAYED, checkPublish, frameText, replayKey } from './live.js';
 import { Recent } from './recent.js';
 import { Watcher } from './watcher.js';
@@ -299,9 +300,19 @@ export class SyncCore {
     this.shares = new Shares({
       storage: this.storage, watcher: this.watcher, now: this.now, secret: () => this.watcher.creds()?.password,
       // Automatic also follows TwoTimTwo's own check-in page (owner 2026-11-22: the church calendar alone missed 11-18).
-      tttSaysStore: () => { const c = this.desk.cache; return !!c && c.night === churchNight(this.now()) && c.page && c.page.storeNight === true; },
+      tttSaysStore: () => {
+        // Batch mode: Tuesday's check-in page said so (batch.js).
+        if (this.batch && this.batch.on()) return this.batch.storeNightOnPage();
+        const c = this.desk.cache; return !!c && c.night === churchNight(this.now()) && c.page && c.page.storeNight === true;
+      },
     });
     this.feeds.shares = this.shares;
+    // Batch mode (batch.js, TWOTIMTWO_ACCESS = "batch", owner 2026-12-12): TwoTimTwo twice a week
+    // only; the desk checks in from Tuesday's copy; the 6:15 file goes to the owner by mail.
+    this.batch = new Batch({ storage: this.storage, now: this.now, env: () => this.rawEnv || this.env || {}, watcher: this.watcher, core: this, log: (line) => console.warn(line) });
+    this.desk.batch = this.batch;
+    this.feeds.batch = this.batch;
+    mountBatch(this.registry, this);   // /v1/batch/status, /v1/batch/import, /v1/store/kids, /v1/store/spend
     // The no-photo list (photos.js, routes.md 10.27): kept from the feeds' roster reads.
     this.photos = new Photos({ storage: this.storage, now: this.now, secret: () => this.watcher.creds()?.password });
     this.feeds.photos = this.photos;
@@ -438,6 +449,7 @@ export class SyncCore {
       alarms: () => this.watcher.alarms,   // send later: its steps run from the alarm (clubMail.tick)
     });
     mountClubMail(this.registry, this);   // /v1/mail/* (routes.md 10.19)
+    this.clubMail.batch = () => this.batch;   // batch mode: the parents' addresses from Tuesday's batch
     // Hand out shares (givershares.js, routes.md 10.23): the owner's page, TwoTimTwo's Special Share Awards.
     this.giveShares = new GiveShares({ storage: this.storage, now: this.now, secret: () => this.watcher.creds()?.password, client: () => this.watcher.clientFor() });
     mountGiveShares(this.registry, this);   // GET /v1/shares/tonight, POST /v1/shares/give
@@ -533,6 +545,8 @@ export class SyncCore {
     // An outbox waiting for D1 drains with nobody asking (cheap: nothing without HISTORY_DB).
     await this.history.flush().catch((err) => console.error('[history] flush failed', err));
     const r = await this.watcher.tick();
+    // Batch mode: the weekly batches and the stations' seals (batch.js; never throws).
+    await this.batch.tick();
     await this.wakeStations();   // a TwoTimTwo-page check-in the tick queued
     await this.healthCall.tick();   // 5:12, 5:47 and 6:15 pm on a club night: start the health check job (never throws, waits at most 8 s)
     // Club email's "send later" (clubmail.js): one step of a message whose time has come,
@@ -1293,7 +1307,8 @@ export class SyncCore {
    * The URL is the shared settings' calendarUrl when set (https only, already
    * enforced by the settings allowlist), else the church's page.
    */
-  async refreshCalendar({ minGapMs = 0 } = {}) {
+  /** @param {{ minGapMs?: number, batch?: boolean }} [opts] `batch`: the weekly batch's own read (batch.js) */
+  async refreshCalendar({ minGapMs = 0, batch = false } = {}) {
     const settings = await this.storage.get('settings');
     const url = settings?.settings?.calendarUrl || DEFAULT_CALENDAR_URL;
     const prev = await this.storage.get('calendar');
@@ -1304,7 +1319,8 @@ export class SyncCore {
     }
     const checkedAt = new Date(this.now()).toISOString();
     // The kill switch (twotimtwo.js twoTimTwoOff): the church's TwoTimTwo calendar is not read.
-    if (twoTimTwoOff(this.rawEnv) && isTwoTimTwoUrl(url)) {
+    // Batch mode (twotimtwo.js twoTimTwoBatchOnly): only Tuesday's batch reads it.
+    if ((twoTimTwoOff(this.rawEnv) || (twoTimTwoBatchOnly(this.rawEnv) && !batch)) && isTwoTimTwoUrl(url)) {
       return json({ changed: false, off: true, generatedAt: prev?.generatedAt, checkedAt: prev?.checkedAt, eventCount: prev?.events?.length ?? 0 });
     }
     const res = await scrapeCalendar(url, { fetchFn: this.fetchFn, now: this.now });
@@ -1396,6 +1412,21 @@ export class SyncCore {
     });
   }
 
+  /**
+   * The switches as the stations see them (church.js, the print lease). Batch mode:
+   * SINGLE_PUBLISHER reads "off", because the Worker reads no report and publishes no
+   * tally; each station counts and publishes from its own history, as before cloud
+   * check-in. The rev moves with it, so a station fetches the change.
+   */
+  stationSwitches() {
+    const v = this.switches.values();
+    return this.batch && this.batch.on() ? { ...v, SINGLE_PUBLISHER: 'off' } : v;
+  }
+
+  stationSwitchesRev() {
+    return this.batch && this.batch.on() ? this.switches.rev + 1000000 : this.switches.rev;
+  }
+
   /** SINGLE_PUBLISHER = "on" and cloud check-in is running: the Worker is the only publisher of the tally and the pickup list. */
   get singlePublisher() {
     return String(this.env.SINGLE_PUBLISHER || '').trim().toLowerCase() === 'on' && this.watcher.mode !== 'off' && !!this.watcher.creds();
@@ -1444,6 +1475,7 @@ export class SyncCore {
     // Keeps the watcher's alarm set (it sets its own after each run; this is
     // the safety net if one was ever lost).
     await this.watcher.arm();
+    await this.batch.arm();   // batch mode: the next batch moment (batch.js)
     // Who brought a friend is kept a few nights, then deleted (friends.js).
     await this.friends.purge();
     // The Grand Prix sign-ups are deleted GP_PURGE_DAYS after race day (grandprix.js).

@@ -340,6 +340,8 @@ export class ClubMail {
     this.ownerFails = [];
     /** @type {Map<string, { at: number, bounced: number }>} How many came back, per send: memory only. */
     this.bounces = new Map();
+    /** Batch mode (batch.js): Tuesday's kept addresses, set by SyncCore. @type {(() => any)|null} */
+    this.batch = null;
   }
 
   from() { return cleanEmail(this.env()?.MAIL_FROM) || MAIL_FROM_DEFAULT; }
@@ -683,6 +685,13 @@ export class ClubMail {
 
   /** The clubs' addresses, read now unless a read from the last few minutes is in memory. */
   async readRoster() {
+    // Batch mode (batch.js, owner 2026-12-12: "From Tuesday's download"): the addresses
+    // Tuesday's batch kept, sealed for the week. No TwoTimTwo read.
+    const b = this.batch ? this.batch() : null;
+    if (b && b.on()) {
+      const m = await b.mailRoster();
+      return m ? { ok: /** @type {const} */ (true), by: m.by } : { ok: /** @type {const} */ (false), error: 'no-batch' };
+    }
     const t = this.now();
     if (this.roster && t - this.roster.at < ROSTER_FRESH_MS) return { ok: /** @type {const} */ (true), by: this.roster.by };
     const client = this.client();

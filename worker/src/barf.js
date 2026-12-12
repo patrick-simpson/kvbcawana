@@ -225,6 +225,7 @@ export class BarfLate {
     const core = this.core;
     const desk = core.desk;
     const watcher = core.watcher;
+    if (desk.batchOn()) return this.lateFriendBatch(night, clubberId, friendName, historyRow, tagJob, friendClub);
     const client = watcher.clientFor();
     if (!client || watcher.mode === 'off') return refuse(503, { reason: 'not-configured' });
     if ((await this.friendIds(night)).includes(clubberId)) return refuse(409, { reason: 'already-friend' });
@@ -308,6 +309,29 @@ export class BarfLate {
       ok: true, checkedIn: redo.ok, items, jobId: printed, history: history.ok ? 'kept' : 'failed',
       ...(redo.ok ? {} : { reason: redo.error || 'refused', tries }),
     });
+  }
+
+  /**
+   * Batch mode (batch.js): nothing goes to TwoTimTwo (Brought a friend stays on our
+   * side, owner 2026-12-12). The child must be checked in tonight at the desk; then the
+   * BARFED tag prints, the friend joins the 6:30 list, the row is kept.
+   * @param {string} night @param {string} clubberId @param {string} friendName @param {any} historyRow @param {any} tagJob @param {string} friendClub
+   */
+  async lateFriendBatch(night, clubberId, friendName, historyRow, tagJob, friendClub) {
+    const core = this.core;
+    if ((await this.friendIds(night)).includes(clubberId)) return refuse(409, { reason: 'already-friend' });
+    const held = await core.desk.page(Infinity);
+    if (!held.ok) return core.desk.pageFailure(held);
+    const child = held.page.roster.find((/** @type {any} */ k) => k.clubberId === clubberId);
+    if (!child || !child.checkedIn) return refuse(409, { reason: 'not-on-report' });
+    let printed = null;
+    if (tagJob) {
+      const q = await core.printq.enqueue({ jobId: tagJob.jobId, kind: 'reprint', night, bundle: tagJob.bundle });
+      if (q.ok) printed = tagJob.jobId;
+    }
+    try { await core.friends.record({ name: child.name, club: child.club, clubberId, friendName, friendClub }); } catch (err) { console.error('[desk] recording a late friend failed', err); }
+    const history = await core.history.storeSealed(historyRow);
+    return json({ ok: true, checkedIn: true, items: { Bible: false, Friend: true }, jobId: printed, history: history.ok ? 'kept' : 'failed' });
   }
 
   /**

@@ -22,7 +22,17 @@ CLOUD_CHECKIN = "off"
 # ALL TwoTimTwo access is OFF (owner 2026-12-12: TwoTimTwo asked that all access end
 # immediately). "off" = no sign-in, read or post, and the TwoTimTwo calendar page is not
 # fetched (src/twotimtwo.js twoTimTwoOff). To restore: "on" and CLOUD_CHECKIN = "shadow".
+# "batch" (owner 2026-12-12, the low-request plan, src/batch.js): TwoTimTwo only on
+# Tuesday and Thursday at 2 AM Eastern; Wednesday checks in from Tuesday's copy and
+# writes nothing; the 6:15 PM and Thursday files are mailed to the owner to upload by
+# hand. Only the owner flips this, once TwoTimTwo agrees.
 TWOTIMTWO_ACCESS = "off"
+# Batch mode's store page: write each child's share change to TwoTimTwo in the
+# Thursday batch ("on"), or only mail the list to the owner ("off"). Not tried on
+# TwoTimTwo yet (whether its share form takes a negative number): leave "off".
+STORE_WRITES = "off"
+# Batch mode's import file date: "ymd" 2026-12-16 or "mdy" 12/16/2026.
+IMPORT_DATE_FORMAT = "ymd"
 # Online check-in (ROADMAP.md#online-check-in). Both ON since 2026-10-12 (owner:
 # first live night Wednesday 10/14, the laptop on KVBC Awana 9.2.0 as the one
 # print station, the extension tab open as the backup; the station's

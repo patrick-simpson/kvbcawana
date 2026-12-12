@@ -1,0 +1,999 @@
+// @ts-check
+// BATCH MODE (owner 2026-12-12, after TwoTimTwo asked the church to make far
+// fewer requests): `TWOTIMTWO_ACCESS = "batch"` in wrangler.toml.
+//
+// TwoTimTwo is reached ONLY here, twice a week, through a client of this
+// module's own (watcher.batchClient); every other client the Worker has is
+// built with a gate that refuses every request before it is made
+// (twotimtwo.js `batch-only`). The owner's plan:
+//
+//   TUESDAY 2 AM Eastern (catch-up until Wednesday 5 PM): sign in; the roster
+//     export (names, allergies, share balances, parents' addresses), the
+//     check-in page (the meeting, its items, each child's club id), the
+//     household export, the completed books (5 clubs), the handbook sheets
+//     (the form and 3 clubs, only when the coming Wednesday is a club night)
+//     and the church calendar. About 14 requests. Everything is kept SEALED
+//     under the Worker's state key until the next Tuesday's batch replaces it.
+//   WEDNESDAY: nothing is read or written. /checkin checks children in from
+//     Tuesday's copy (desk.js asks `deskPage`, `recordCheckIn`, `recordUndo`):
+//     labels print as ever, the check-ins are kept here, sealed. Check-out,
+//     Bible and Brought a friend stay on our side only. A child registered
+//     since Tuesday is not on the list (no label until next week: the owner's
+//     call).
+//   WEDNESDAY 6:15 PM: the check-ins so far become ONE file in TwoTimTwo's
+//     check-in import format (Meeting Date, First Name, Last Name, Club Name;
+//     no header; /clubber/checkin_csv), MAILED to the owner, who uploads it by
+//     hand (owner 2026-12-12: "Manual for a while"). No request.
+//   THURSDAY 2 AM (catch-up until Saturday): sign in; Wednesday's check-in
+//     report (who was checked in on TwoTimTwo's own page: counted into "not
+//     here lately"), the completed books, and on a store night the roster once
+//     more (the balances after the import). Then the late file (everyone after
+//     the 6:15 file) and the store's share changes are mailed to the owner. The
+//     store's changes are WRITTEN to TwoTimTwo only when STORE_WRITES = "on"
+//     (a deploy-only switch, off): one Special Share Awards post per child who
+//     spent, never below zero (owner 2026-12-12: "We'll just pop her down to
+//     zero instead of making it negative two").
+//
+// Every batch makes at most BATCH_REQUESTS_MAX requests (the client's gate
+// counts them), ONE step per alarm turn (the free plan's CPU), on the one read
+// clock (readbudget.js). A step that fails is tried again once, later; then it
+// is skipped and the owner sees it in the status. Nothing is ever retried in a
+// loop.
+//
+// WHAT RESTS (all sealed under the state key, sealState; big values in parts):
+//   batch:roster    the children: id, first and last name as TwoTimTwo spells
+//                   them, club, share balance (Tuesday's)
+//   batch:page      the check-in page: meeting id and date, items, club ids
+//   batch:families  the household export's families (names only)
+//   batch:mail      each club's parents' addresses (club email; owner
+//                   2026-12-12: "From Tuesday's download"), replaced weekly
+//   batch:hb:<club> a handbook sheet's bytes, until Wednesday night
+//   batch:night:<d> a club night's check-ins (ids, times, sent marks)
+//   batch:store:<d> a store night's spending (ids and numbers)
+//   batch:status    plain: times, counts and fixed error codes only
+//   batch:run       plain: the run under way (its id, step, request count)
+// Nothing here holds a password, a cookie or an address in the clear.
+
+import { Doc } from './doc.js';
+import { fail, json } from './http.js';
+import { READ_INTERVAL_MS } from './readbudget.js';
+import { rosterKey } from './twotimtwo.js';
+import { localTime, openState, sealState } from './watcher.js';
+import { STORE_MIN, balancesFromRoster, storeTagNumber } from './shares.js';
+import { recipientsByClub } from './clubmail.js';
+import { HANDBOOK_CLUBS, HANDBOOK_PATH, calIdOf } from './handbook.js';
+import { isLoginPage } from './twotimtwo.js';
+import { clubDay } from './clubday.js';
+import { parseSpecialSharePage } from './topup.js';
+import { churchNight } from '../../shared/cloud-crypto.js';
+
+/** The batches' hour, Eastern (2:00 AM). */
+export const BATCH_MINUTE = 2 * 60;
+/** The 6:15 PM file. */
+export const UPLOAD_MINUTE = 18 * 60 + 15;
+/** A missed Tuesday batch still runs until Wednesday this late (the roster is needed that night). */
+export const TUE_CATCHUP_UNTIL = 17 * 60;
+/** The most requests one batch may make (the client's gate refuses the rest). */
+export const BATCH_REQUESTS_MAX = 40;
+/** Between two steps of a batch (the one read clock's pace). */
+export const STEP_GAP_MS = READ_INTERVAL_MS;
+/** A failed step waits this long before its one more try. */
+export const RETRY_GAP_MS = 5 * 60 * 1000;
+/** Tries of one step. */
+export const STEP_TRIES = 2;
+/** Store changes posted to TwoTimTwo in one Thursday batch, at most. */
+export const STORE_WRITES_MAX = 15;
+/** The most shares one store write takes off (a bad number never empties an account). */
+export const STORE_TAKE_MAX = 200;
+/** One stored piece of a big sealed value (Durable Object values must stay under 128 KiB). */
+const PART_CHARS = 96 * 1024;
+/** Kept nights of check-ins and store spending. */
+export const NIGHTS_KEPT_DAYS = 9;
+const ID_RE = /^\d{1,20}$/;
+export const TUESDAY_STEPS = Object.freeze(['roster', 'page', 'families', 'books', 'books', 'books', 'books', 'books',
+  'hb-form', 'hb-cubbies', 'hb-sparks', 'hb-tnt', 'calendar']);
+export const THURSDAY_STEPS = Object.freeze(['report', 'books', 'books', 'books', 'books', 'books', 'store-roster', 'store-write', 'late-file']);
+export const UPLOAD_STEPS = Object.freeze(['early-file']);
+
+/** Bytes as base64, in pieces (no stack overflow on a big sheet). @param {Uint8Array} bytes */
+export function base64Of(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+// ── dates (pure) ─────────────────────────────────────────────────────────────
+
+/** YYYY-MM-DD plus `days` (calendar arithmetic, no time zone). @param {string} date @param {number} days */
+export function addDays(date, days) {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * The batch runs due now, oldest first, given what has run (`done` holds run
+ * ids). Pure: the caller hands it the local time.
+ * Tuesday's: Tuesday from 2:00 AM, and Wednesday until 5 PM if it was missed.
+ * Thursday's: Thursday from 2:00 AM through Saturday. The 6:15 file: a club
+ * day from 6:15 PM to midnight (`clubToday`).
+ * @param {{ date: string, dow: number, minutes: number }} t
+ * @param {(id: string) => boolean} done @param {boolean} clubToday
+ * @returns {string[]} run ids, e.g. 'tue:2026-12-15', 'upload:2026-12-16', 'thu:2026-12-17'
+ */
+export function dueRuns(t, done, clubToday) {
+  /** @type {string[]} */
+  const out = [];
+  // Tuesday's batch is named by its Tuesday.
+  if (t.dow === 2 && t.minutes >= BATCH_MINUTE) out.push(`tue:${t.date}`);
+  if (t.dow === 3 && t.minutes < TUE_CATCHUP_UNTIL) out.push(`tue:${addDays(t.date, -1)}`);
+  if (clubToday && t.minutes >= UPLOAD_MINUTE) out.push(`upload:${t.date}`);
+  // Thursday's is named by its Thursday.
+  if (t.dow === 4 && t.minutes >= BATCH_MINUTE) out.push(`thu:${t.date}`);
+  if (t.dow === 5 || t.dow === 6) out.push(`thu:${addDays(t.date, -(t.dow - 4))}`);
+  return out.filter((id) => !done(id));
+}
+
+/**
+ * About how long until the next batch moment (ms): the next Tuesday or
+ * Thursday 2:00 AM, or today's 6:15 PM. Counted in local minutes, so across a
+ * clock change it can be an hour early: the alarm then just looks and arms again.
+ * @param {{ dow: number, minutes: number }} t
+ */
+export function msUntilNext(t) {
+  /** @type {number[]} */
+  const waits = [];
+  for (let ahead = 0; ahead <= 7; ahead++) {
+    const dow = (t.dow + ahead) % 7;
+    /** @type {number[]} */
+    const marks = [UPLOAD_MINUTE];
+    if (dow === 2 || dow === 4) marks.push(BATCH_MINUTE);
+    for (const m of marks) {
+      const mins = ahead * 1440 + m - t.minutes;
+      if (mins > 0) waits.push(mins);
+    }
+  }
+  return Math.max(60 * 1000, Math.min(...waits) * 60 * 1000);
+}
+
+// ── the import file (pure) ───────────────────────────────────────────────────
+
+/** One CSV field: quoted only when it must be. @param {unknown} v */
+const csvCell = (v) => {
+  const s = String(v ?? '').replace(/[\r\n]+/g, ' ').trim();
+  return /[",]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+/**
+ * The meeting date as the import wants it: `mdy` 12/16/2026 or `ymd`
+ * 2026-12-16 (IMPORT_DATE_FORMAT; the page shows the meeting as 2026-12-16,
+ * the church's date setting is M/D/Y: the owner sees which works by hand).
+ * @param {string} date YYYY-MM-DD @param {string} [format]
+ */
+export function importDate(date, format = 'ymd') {
+  const [y, m, d] = date.split('-');
+  return String(format).toLowerCase() === 'mdy' ? `${m}/${d}/${y}` : date;
+}
+
+/**
+ * TwoTimTwo's check-in import file: one row per child, Meeting Date, First
+ * Name, Last Name, Club Name, NO header row (the import page's own rule). Names
+ * exactly as Tuesday's roster spells them, so TwoTimTwo matches them.
+ * @param {string[]} ids in check-in order @param {Record<string, { first: string, last: string, club: string }>} kids
+ * @param {string} date @param {string} [format]
+ * @returns {{ csv: string, rows: number, missing: number }}
+ */
+export function importFile(ids, kids, date, format) {
+  const seen = new Set();
+  const lines = [];
+  let missing = 0;
+  for (const id of ids) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const k = kids[id];
+    if (!k || !k.first) { missing += 1; continue; }
+    lines.push([importDate(date, format), k.first, k.last, k.club].map(csvCell).join(','));
+  }
+  return { csv: lines.length ? `${lines.join('\r\n')}\r\n` : '', rows: lines.length, missing };
+}
+
+// ── the store (pure) ─────────────────────────────────────────────────────────
+
+/** What the store page starts a child at: the name tag's number (never under 10). @param {number|undefined} balance */
+export function storeStart(balance) {
+  return storeTagNumber(balance);
+}
+
+/**
+ * What to take off in TwoTimTwo for a child who spent `spent` at the store:
+ * the ending balance is what they really had minus what they spent, never
+ * below zero (owner 2026-12-12: Ava had 4, shown 10, spent 6: she ends at 0).
+ * @param {number} current TwoTimTwo's balance now @param {number} spent
+ * @returns {{ take: number, ending: number }}
+ */
+export function storeEnding(current, spent) {
+  const have = Math.max(0, Math.floor(Number(current) || 0));
+  const s = Math.max(0, Math.floor(Number(spent) || 0));
+  const take = Math.min(have, s, STORE_TAKE_MAX);
+  return { take, ending: have - take };
+}
+
+// ── the roster, as kept (pure) ───────────────────────────────────────────────
+
+/**
+ * The children from a parsed roster export: id -> first, last, club (as
+ * TwoTimTwo spells them) and share balance. Inactive children are left out.
+ * @param {{ header: string[], rows: string[][] }} roster
+ * @returns {Record<string, { first: string, last: string, club: string, balance?: number }>}
+ */
+export function kidsFromRoster(roster) {
+  const keys = roster.header.map(rosterKey);
+  const col = (/** @type {string} */ k) => keys.indexOf(k);
+  const idI = col('clubber id'), fI = col('first name'), lI = col('last name'), cI = col('club'), inI = col('inactive');
+  const balances = balancesFromRoster(roster) || {};
+  /** @type {Record<string, { first: string, last: string, club: string, balance?: number }>} */
+  const out = {};
+  for (const row of roster.rows) {
+    const id = String(row[idI] ?? '').trim();
+    if (!ID_RE.test(id)) continue;
+    if (inI >= 0 && /^(?:y|yes|true|1|x|inactive)$/i.test(String(row[inI] ?? '').trim())) continue;
+    const kid = {
+      first: String(row[fI] ?? '').replace(/\s+/g, ' ').trim().slice(0, 60),
+      last: String(row[lI] ?? '').replace(/\s+/g, ' ').trim().slice(0, 60),
+      club: cI >= 0 ? String(row[cI] ?? '').replace(/\s+/g, ' ').trim().slice(0, 40) : '',
+    };
+    out[id] = id in balances ? { ...kid, balance: balances[id] } : kid;
+  }
+  return out;
+}
+
+// ── the module ───────────────────────────────────────────────────────────────
+
+export class Batch {
+  /**
+   * @param {{ storage: any, now: () => number, env: () => Record<string, any>, watcher: any, core: any, log?: (line: string) => void }} deps
+   */
+  constructor({ storage, now, env, watcher, core, log }) {
+    this.storage = storage;
+    this.now = now;
+    this.env = env;
+    this.watcher = watcher;
+    this.core = core;
+    this.log = log || ((line) => console.warn(line));
+    this.statusDoc = new Doc(storage, 'batch:status', () => ({ done: [], runs: [], lastError: null }));
+    this.runDoc = new Doc(storage, 'batch:run', () => ({ run: null }));
+    /** The run's client (memory only: a fresh sign-in each batch). @type {any} */
+    this.client = null;
+    this.clientRun = '';
+    /** Requests made by the run under way (memory; also kept on the run). */
+    this.requests = 0;
+    /** Opened sealed values (memory). @type {Map<string, any>} */
+    this.cache = new Map();
+    /** Tonight's check-ins, opened (memory). @type {{ date: string, data: any }|null} */
+    this.night = null;
+    /** One check-in change at a time (they rewrite one sealed value). @type {Promise<any>} */
+    this.chain = Promise.resolve();
+    /** The Wednesday the roster under way is for (set by the roster step). @type {string|null} */
+    this.forNightOf = null;
+  }
+
+  /** Is the Worker in batch mode? */
+  on() { return !!this.watcher.batchMode; }
+
+  secret() { return this.watcher.creds()?.password || null; }
+
+  /** STORE_WRITES = "on": the Thursday batch writes the store's changes to TwoTimTwo. Off: mailed only. */
+  storeWrites() { return String(this.env().STORE_WRITES || '').trim().toLowerCase() === 'on'; }
+
+  // ── sealed storage, in parts ───────────────────────────────────────────────
+
+  /** @param {string} key @param {any} value */
+  async putSealed(key, value) {
+    const secret = this.secret();
+    if (!secret) return false;
+    const text = JSON.stringify(await sealState(secret, value));
+    const parts = Math.ceil(text.length / PART_CHARS);
+    const old = await this.storage.get(key);
+    /** @type {Record<string, any>} */
+    const writes = { [key]: { v: 1, parts, at: this.now() } };
+    for (let i = 0; i < parts; i++) writes[`${key}:${i}`] = text.slice(i * PART_CHARS, (i + 1) * PART_CHARS);
+    await this.storage.put(writes);
+    if (old && Number.isInteger(old.parts)) for (let i = parts; i < old.parts; i++) await this.storage.delete(`${key}:${i}`);
+    this.cache.set(key, value);
+    return true;
+  }
+
+  /** @param {string} key */
+  async getSealed(key) {
+    if (this.cache.has(key)) return this.cache.get(key);
+    const secret = this.secret();
+    const head = await this.storage.get(key);
+    if (!secret || !head || !Number.isInteger(head.parts) || head.parts < 1 || head.parts > 200) return null;
+    let text = '';
+    for (let i = 0; i < head.parts; i++) {
+      const p = await this.storage.get(`${key}:${i}`);
+      if (typeof p !== 'string') return null;
+      text += p;
+    }
+    let sealed;
+    try { sealed = JSON.parse(text); } catch { return null; }
+    const value = await openState(secret, sealed);
+    if (value !== null) this.cache.set(key, value);
+    return value;
+  }
+
+  /** @param {string} key */
+  async dropSealed(key) {
+    const head = await this.storage.get(key);
+    if (head && Number.isInteger(head.parts)) for (let i = 0; i < head.parts; i++) await this.storage.delete(`${key}:${i}`);
+    await this.storage.delete(key);
+    this.cache.delete(key);
+  }
+
+  // ── what Tuesday's batch left ──────────────────────────────────────────────
+
+  /** The children (id -> first, last, club, balance), or null before the first batch. */
+  async roster() {
+    const r = await this.getSealed('batch:roster');
+    return r && r.kids ? r : null;
+  }
+
+  /** The Wednesday Tuesday's batch was for. */
+  async forNight() {
+    const r = await this.roster();
+    return r ? r.night : null;
+  }
+
+  // ── the alarm ──────────────────────────────────────────────────────────────
+
+  /** Pull the Durable Object's alarm earlier for the next batch moment (never later). */
+  async arm() {
+    if (!this.on()) return false;
+    try {
+      await this.runDoc.load();
+      const run = this.runDoc.data.run;
+      const t = this.now();
+      const wait = run ? Math.max(1000, (run.nextAt || 0) - t) : msUntilNext(localTime(t));
+      const want = t + wait;
+      const at = await this.watcher.alarms.get();
+      if (!(typeof at === 'number' && at > t && at <= want)) await this.watcher.alarms.set(want);
+      return true;
+    } catch (err) {
+      console.error('[batch] could not set the alarm', err);
+      return false;
+    }
+  }
+
+  /** One turn of the alarm: a seal for the stations, else one step of a due batch. Never throws. */
+  async tick() {
+    if (!this.on()) return { did: false };
+    try {
+      // The stations' sealed roster and books: one seal a turn (stationfeeds.js), CPU only.
+      const feeds = this.core.feeds;
+      if (feeds) {
+        await feeds.load();
+        if (feeds.sealDue()) {
+          await feeds.sealOne();
+          await this.watcher.alarms.set(this.now() + 1000);
+          return { did: true, seal: true };
+        }
+      }
+      await Promise.all([this.statusDoc.load(), this.runDoc.load()]);
+      let run = this.runDoc.data.run;
+      if (!run) {
+        const t = localTime(this.now());
+        const day = await this.watcher.clubToday();
+        const done = new Set(this.statusDoc.data.done || []);
+        const due = dueRuns(t, (id) => done.has(id), !!day.club && !day.rehearsal);
+        if (!due.length) { await this.arm(); return { did: false }; }
+        run = this.newRun(due[0]);
+        this.runDoc.data.run = run;
+        await this.runDoc.save();
+      }
+      if ((run.nextAt || 0) > this.now()) { await this.arm(); return { did: false, waiting: true }; }
+      const result = await this.step(run);
+      await this.arm();
+      return { did: true, ...result };
+    } catch (err) {
+      console.error('[batch] a step failed', err);
+      return { did: false };
+    }
+  }
+
+  /** @param {string} id */
+  newRun(id) {
+    const [kind, date] = id.split(':');
+    const steps = kind === 'tue' ? TUESDAY_STEPS : kind === 'thu' ? THURSDAY_STEPS : UPLOAD_STEPS;
+    return { id, kind, date, steps: [...steps], i: 0, tries: 0, requests: 0, startedAt: this.now(), nextAt: 0, errors: /** @type {Record<string, string>} */ ({}) };
+  }
+
+  /** The run's client: one per run, counting its requests against BATCH_REQUESTS_MAX. @param {any} run */
+  clientFor(run) {
+    if (this.client && this.clientRun === run.id) return this.client;
+    this.requests = run.requests || 0;
+    this.client = typeof this.watcher.batchClient === 'function'
+      ? this.watcher.batchClient(() => {
+        if (this.requests >= BATCH_REQUESTS_MAX) return false;
+        this.requests += 1;
+        return true;
+      })
+      : null;
+    this.clientRun = run.id;
+    return this.client;
+  }
+
+  /**
+   * One step of the run. A step answers ok (move on), retry (try once more
+   * later) or skip (move on, noted). The last step ends the run.
+   * @param {any} run
+   */
+  async step(run) {
+    const name = run.steps[run.i];
+    /** @type {{ ok: boolean, error?: string, skip?: boolean }} */
+    let r;
+    try {
+      r = await this.runStep(run, name);
+    } catch (err) {
+      console.error(`[batch] step ${name} threw`, err);
+      r = { ok: false, error: 'threw' };
+    }
+    run.requests = this.requests;
+    if (r.ok || r.skip || run.tries + 1 >= STEP_TRIES) {
+      if (!r.ok && !r.skip) {
+        run.errors[`${run.i}:${name}`] = r.error || 'failed';
+        this.log(`[batch] ${run.id}: ${name} did not work (${r.error || 'failed'}); going on`);
+      }
+      run.i += 1;
+      run.tries = 0;
+      run.nextAt = this.now() + STEP_GAP_MS;
+    } else {
+      run.tries += 1;
+      run.nextAt = this.now() + RETRY_GAP_MS;
+    }
+    if (run.i >= run.steps.length) return this.finish(run);
+    this.runDoc.data.run = run;
+    await this.runDoc.save();
+    return { step: name, ok: r.ok };
+  }
+
+  /** @param {any} run */
+  async finish(run) {
+    const st = this.statusDoc.data;
+    st.done = [...(st.done || []).filter((/** @type {string} */ d) => d !== run.id), run.id].slice(-30);
+    st.runs = [...(st.runs || []), {
+      id: run.id, startedAt: new Date(run.startedAt).toISOString(), endedAt: new Date(this.now()).toISOString(),
+      requests: run.requests, errors: Object.values(run.errors), ...(run.note ? { note: run.note } : {}),
+    }].slice(-20);
+    st.lastError = Object.keys(run.errors).length ? Object.values(run.errors)[0] : null;
+    await this.statusDoc.save();
+    this.runDoc.data.run = null;
+    await this.runDoc.save();
+    this.client = null;
+    this.clientRun = '';
+    this.log(`[batch] ${run.id} finished: ${run.requests} requests${Object.keys(run.errors).length ? `, ${Object.keys(run.errors).length} steps did not work` : ''}`);
+    await this.purge();
+    return { finished: run.id };
+  }
+
+  /**
+   * @param {any} run @param {string} name
+   * @returns {Promise<{ ok: boolean, error?: string, skip?: boolean }>}
+   */
+  async runStep(run, name) {
+    if (name === 'early-file') return this.mailFile(run.date, 'early');
+    if (name === 'late-file') return this.mailFile(addDays(run.date, -1), 'late');
+    const needsRequests = name !== 'store-write' || this.storeWrites();
+    const client = needsRequests ? this.clientFor(run) : null;
+    if (needsRequests && !client) return { ok: false, skip: true, error: 'not-configured' };
+    switch (name) {
+      case 'roster': return this.readRoster(client, run);
+      case 'page': return this.readPage(client);
+      case 'families': return this.readFamilies(client);
+      case 'books': return this.readBooks(client);
+      case 'hb-form': return this.readHandbookForm(client, run);
+      case 'hb-cubbies': case 'hb-sparks': case 'hb-tnt': return this.readHandbook(client, run, name.slice(3));
+      case 'calendar': return this.readCalendar();
+      case 'report': return this.readReport(client, addDays(run.date, -1));
+      case 'store-roster': return this.readStoreBalances(client, addDays(run.date, -1), run);
+      case 'store-write': return this.writeStore(client, addDays(run.date, -1), run);
+      default: return { ok: false, skip: true, error: 'unknown-step' };
+    }
+  }
+
+  // ── Tuesday's steps ────────────────────────────────────────────────────────
+
+  /** The roster export, through the stations' own reader (it seals their copy). @param {any} client @param {any} run */
+  async readRoster(client, run) {
+    const feeds = this.core.feeds;
+    if (!feeds) return { ok: false, skip: true, error: 'no-feeds' };
+    await feeds.load();
+    // The Wednesday this copy is for: the shares' "before" balances are that night's.
+    this.forNightOf = addDays(run.date, 1);
+    const before = feeds.st.roster.readAt;
+    await feeds.readRoster(client, { night: this.forNightOf });
+    if (feeds.st.roster.readAt === before) return { ok: false, error: feeds.st.roster.error || 'roster' };
+    return { ok: true };
+  }
+
+  /**
+   * Called by the stations' reader with every roster it read in batch mode:
+   * the children and each club's parents' addresses, sealed for the week.
+   * @param {{ header: string[], rows: string[][] }} roster @param {number} at
+   */
+  async takeRoster(roster, at) {
+    const night = this.forNightOf || addDays(localTime(at).date, 1);
+    const kids = kidsFromRoster(roster);
+    await this.putSealed('batch:roster', { at, night, kids });
+    await this.putSealed('batch:mail', { at, by: recipientsByClub(roster) });
+    this.log(`[batch] the roster was kept for ${night}: ${Object.keys(kids).length} children`);
+  }
+
+  /** The check-in page: the meeting, its items and each child's club id. @param {any} client */
+  async readPage(client) {
+    const r = await client.checkinPage({ waitMs: STEP_GAP_MS * 4, kind: 'batch-checkin-page' });
+    if (!r.ok) return { ok: false, error: r.error };
+    const p = r.page;
+    const page = {
+      calendarId: p.calendarId, meetingDate: p.meetingDate || null, storeNight: p.storeNight === true,
+      events: p.events,
+      clubs: Object.fromEntries(p.roster.map((/** @type {any} */ k) => [k.clubberId, { clubId: k.clubId, club: k.club, name: k.name }])),
+    };
+    await this.putSealed('batch:page', { at: this.now(), page });
+    return { ok: true };
+  }
+
+  /** The household export: families of two or more (names only). @param {any} client */
+  async readFamilies(client) {
+    const r = await client.households({ waitMs: STEP_GAP_MS * 4, kind: 'batch-households' });
+    if (!r.ok) return { ok: false, error: r.error };
+    await this.putSealed('batch:families', { at: this.now(), households: r.households });
+    return { ok: true };
+  }
+
+  /** One club's completed books (the stations' own reader keeps its pass across the five steps). @param {any} client */
+  async readBooks(client) {
+    const feeds = this.core.feeds;
+    if (!feeds) return { ok: false, skip: true, error: 'no-feeds' };
+    await feeds.load();
+    const did = await feeds.readBooksClub(client);
+    return did ? { ok: true } : { ok: false, error: 'books' };
+  }
+
+  /** Is the coming Wednesday (Tuesday's run date + 1) a club night? @param {any} run */
+  async clubNightAhead(run) {
+    try {
+      const feed = await this.storage.get('calendar');
+      const wed = Date.parse(`${addDays(run.date, 1)}T17:00:00Z`);
+      return clubDay(wed, feed).club;
+    } catch { return true; }
+  }
+
+  /** The handbook form: tonight's cal_id. @param {any} client @param {any} run */
+  async readHandbookForm(client, run) {
+    if (!(await this.clubNightAhead(run))) { run.hbSkip = true; return { ok: true, skip: true }; }
+    const f = await client.page(HANDBOOK_PATH, { waitMs: STEP_GAP_MS * 4, kind: 'batch-handbook-form' });
+    if (!f.ok) return { ok: false, error: f.error };
+    if (isLoginPage(f.html)) return { ok: false, error: 'signed-out' };
+    const id = calIdOf(f.html);
+    if (!id) return { ok: false, error: 'no-meeting' };
+    run.hbCal = id;
+    return { ok: true };
+  }
+
+  /** One club's handbook sheet, kept sealed until it prints Wednesday afternoon. @param {any} client @param {any} run @param {string} club */
+  async readHandbook(client, run, club) {
+    if (run.hbSkip || !run.hbCal) return { ok: true, skip: true };
+    const spec = /** @type {any} */ (HANDBOOK_CLUBS)[club];
+    if (!spec) return { ok: true, skip: true };
+    const q = new URLSearchParams({ cal_id: run.hbCal, club_id: spec.id });
+    if (spec.balances) q.set('print_balances', '1');
+    q.set('yt0', '1');
+    const r = await client.page(`${HANDBOOK_PATH}?${q}`, { waitMs: STEP_GAP_MS * 4, kind: 'batch-handbook', raw: true });
+    if (!r.ok) return { ok: false, error: r.error };
+    if (isLoginPage(r.html)) return { ok: false, error: 'signed-out' };
+    const bytes = r.bytes || new TextEncoder().encode(r.html);
+    await this.putSealed(`batch:hb:${club}`, { night: addDays(run.date, 1), cal: run.hbCal, contentType: r.contentType || 'application/octet-stream', b64: base64Of(bytes) });
+    return { ok: true };
+  }
+
+  /** A handbook sheet kept for tonight, or null. @param {string} club */
+  async handbookFor(club) {
+    const h = await this.getSealed(`batch:hb:${club}`);
+    if (!h || h.night !== churchNight(this.now())) return null;
+    const bin = atob(h.b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return { bytes, contentType: h.contentType, cal: h.cal };
+  }
+
+  async readCalendar() {
+    if (typeof this.core.refreshCalendar !== 'function') return { ok: true, skip: true };
+    const res = await this.core.refreshCalendar({ batch: true });
+    return res.status < 400 ? { ok: true } : { ok: false, error: `calendar-${res.status}` };
+  }
+
+  // ── Wednesday: check-in from Tuesday's copy (desk.js) ──────────────────────
+
+  /**
+   * The desk's check-in page, made from Tuesday's batch: the meeting, its items,
+   * and every child with the name the roster gives and tonight's mark. No read.
+   * @returns {Promise<{ ok: true, page: any, readAt: number } | { ok: false, error: string }>}
+   */
+  async deskPage() {
+    const [r, p] = await Promise.all([this.roster(), this.getSealed('batch:page')]);
+    if (!r) return { ok: false, error: 'no-batch' };
+    const night = churchNight(this.now());
+    const tonight = await this.openNight(night);
+    const here = new Set(this.hereIds(tonight));
+    const pageInfo = p && p.page ? p.page : { calendarId: '', events: [], clubs: {} };
+    const roster = Object.entries(/** @type {Record<string, any>} */ (r.kids)).map(([id, k]) => {
+      const c = pageInfo.clubs[id] || {};
+      return { clubberId: id, clubId: c.clubId || '', name: `${k.first} ${k.last}`.trim(), club: c.club || k.club, checkedIn: here.has(id) };
+    });
+    return {
+      ok: true,
+      page: { calendarId: pageInfo.calendarId || '', meetingDate: pageInfo.meetingDate || null, events: pageInfo.events || [], roster, storeNight: pageInfo.storeNight === true, batch: true },
+      readAt: r.at,
+    };
+  }
+
+  /** Does Tuesday's check-in page say store night? (sync; after deskPage or a store call opened it) */
+  storeNightOnPage() {
+    const p = this.cache.get('batch:page');
+    return !!(p && p.page && p.page.storeNight);
+  }
+
+  /** @param {string} night */
+  async openNight(night) {
+    if (this.night && this.night.date === night) return this.night.data;
+    const data = (await this.getSealed(`batch:night:${night}`)) || { list: [], sent: { early: [], late: [] } };
+    this.night = { date: night, data };
+    return data;
+  }
+
+  /** Ids checked in and not undone, in order. @param {any} data */
+  hereIds(data) {
+    return data.list.filter((/** @type {any} */ e) => !e.undoneAt).map((/** @type {any} */ e) => e.id);
+  }
+
+  /**
+   * A child checked in at the desk (no TwoTimTwo post). Bible and Brought a
+   * friend are noted for our own use only (owner 2026-12-12). A test day's
+   * check-in is never put in a file.
+   * @param {string} clubberId @param {{ bible?: boolean, friend?: boolean, testDay?: boolean }} [opts]
+   */
+  recordCheckIn(clubberId, opts = {}) {
+    const id = String(clubberId);
+    if (!ID_RE.test(id) || opts.testDay) return Promise.resolve(true);
+    return this.change(async (data) => {
+      const had = data.list.find((/** @type {any} */ e) => e.id === id && !e.undoneAt);
+      if (had) return false;
+      data.list.push({ id, at: this.now(), ...(opts.bible ? { bible: true } : {}), ...(opts.friend ? { friend: true } : {}) });
+      return true;
+    });
+  }
+
+  /** A desk undo: the child leaves tonight's list (and any file not yet mailed). @param {string} clubberId */
+  recordUndo(clubberId) {
+    const id = String(clubberId);
+    return this.change(async (data) => {
+      let moved = false;
+      for (const e of data.list) if (e.id === id && !e.undoneAt) { e.undoneAt = this.now(); moved = true; }
+      return moved;
+    });
+  }
+
+  /** One change to tonight's list, one at a time, sealed at once. @param {(data: any) => Promise<boolean>} fn */
+  change(fn) {
+    const run = this.chain.then(async () => {
+      const night = churchNight(this.now());
+      const data = await this.openNight(night);
+      const moved = await fn(data);
+      if (moved) await this.putSealed(`batch:night:${night}`, data);
+      return true;
+    });
+    this.chain = run.catch(() => {});
+    return run;
+  }
+
+  /** The households Tuesday's batch kept (families.js shape). */
+  async families() {
+    const f = await this.getSealed('batch:families');
+    return f ? { households: f.households || [], at: f.at } : { households: [], at: null };
+  }
+
+  /** Each club's parents' addresses from Tuesday's roster (club email), or null. */
+  async mailRoster() {
+    const m = await this.getSealed('batch:mail');
+    return m && m.by ? m : null;
+  }
+
+  // ── the files (6:15 PM, Thursday) ──────────────────────────────────────────
+
+  /** Where the files go: IMPORT_MAIL_TO, else GP_ALERT_TO (the owner), else the Awana mailbox. */
+  mailTo() {
+    const env = this.env();
+    const pick = String(env.IMPORT_MAIL_TO || env.GP_ALERT_TO || '').split(',')[0].trim();
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pick)) return pick;
+    try { return this.core.clubMail?.from() || null; } catch { return null; }
+  }
+
+  /**
+   * The check-ins not yet in a file: `early` (the 6:15 file) everyone so far;
+   * `late` (Thursday) everyone since. Undone children are left out, and a child
+   * in the 6:15 file who was undone after it is listed so the owner can take
+   * them out by hand.
+   * @param {string} night @param {'early'|'late'|'all'} part
+   */
+  async fileFor(night, part) {
+    const r = await this.roster();
+    const data = await this.openNight(night);
+    const earlySent = new Set(data.sent?.early || []);
+    const here = this.hereIds(data);
+    const ids = part === 'late' ? here.filter((id) => !earlySent.has(id)) : here;
+    const undoneAfter = part === 'late' ? [...earlySent].filter((id) => !here.includes(id)) : [];
+    const fmt = String(this.env().IMPORT_DATE_FORMAT || 'ymd');
+    const file = importFile(ids, r ? r.kids : {}, night, fmt);
+    return { ...file, ids, undoneAfter, kids: r ? r.kids : {} };
+  }
+
+  /**
+   * Mail one file to the owner (no TwoTimTwo request). The ids are marked sent
+   * only after Microsoft took the message.
+   * @param {string} night @param {'early'|'late'} part
+   */
+  async mailFile(night, part) {
+    const f = await this.fileFor(night, part);
+    const store = part === 'late' ? await this.storeSummary(night) : null;
+    if (!f.rows && !f.undoneAfter.length && !(store && store.lines.length)) return { ok: true };
+    const to = this.mailTo();
+    const mail = this.core.clubMail;
+    if (!to || !mail) return { ok: false, error: 'no-mail' };
+    const label = part === 'early' ? 'check-ins by 6:15' : 'late check-ins';
+    const lines = [
+      `${f.rows} ${label} for ${night}, ready to upload to TwoTimTwo (Check-In, Import CSV).`,
+      'The file has no header row: Meeting Date, First Name, Last Name, Club Name.',
+    ];
+    if (f.missing) lines.push(`${f.missing} children could not be put in the file (not on Tuesday's roster). Check them in on TwoTimTwo by hand.`);
+    if (f.undoneAfter.length) {
+      lines.push('', 'Undone at the desk after the 6:15 file (take these out on TwoTimTwo):');
+      for (const id of f.undoneAfter) { const k = f.kids[id]; if (k) lines.push(`  ${k.first} ${k.last} (${k.club})`); }
+    }
+    if (store && store.lines.length) {
+      lines.push('', store.written ? 'Store night: these share changes were made on TwoTimTwo.' : 'Store night: take these shares off on TwoTimTwo (never below zero).');
+      lines.push(...store.lines);
+    }
+    /** @type {any[]} */
+    const attachments = f.rows ? [{
+      '@odata.type': '#microsoft.graph.fileAttachment', name: `checkins-${night}-${part}.csv`, contentType: 'text/csv', contentBytes: base64Of(new TextEncoder().encode(f.csv)),
+    }] : [];
+    let r;
+    try {
+      r = await mail.graph('POST', `/users/${encodeURIComponent(mail.from())}/sendMail`, {
+        message: {
+          subject: `Awana ${label}: ${night}`,
+          body: { contentType: 'text', content: lines.join('\n') },
+          toRecipients: [{ emailAddress: { address: to } }],
+          ...(attachments.length ? { attachments } : {}),
+        },
+        saveToSentItems: false,
+      });
+    } catch { r = { ok: false }; }
+    if (!r || !r.ok) return { ok: false, error: 'mail' };
+    await this.change(async (data) => {
+      data.sent = data.sent || { early: [], late: [] };
+      data.sent[part] = [...new Set([...(data.sent[part] || []), ...f.ids])];
+      if (part === 'late') data.sent.undoneTold = f.undoneAfter;
+      return true;
+    });
+    return { ok: true };
+  }
+
+  // ── Thursday's steps ───────────────────────────────────────────────────────
+
+  /**
+   * Wednesday's check-in report: who TwoTimTwo has (checked in on its own
+   * page, or the 6:15 file already uploaded). Their attendance goes into "not
+   * here lately" (recent.js) with ours; nothing else is changed.
+   * @param {any} client @param {string} night
+   */
+  async readReport(client, night) {
+    const r = await client.report(night, { waitMs: STEP_GAP_MS * 4, kind: 'batch-report' });
+    const data = await this.openNight(night);
+    const ours = this.hereIds(data);
+    /** @type {{ clubberId: string }[]} */
+    const entries = ours.map((id) => ({ clubberId: id }));
+    if (r.ok) for (const e of r.report.entries) if (!ours.includes(e.clubberId)) entries.push({ clubberId: e.clubberId });
+    try { if (this.core.recent && entries.length) await this.core.recent.record(night, entries); } catch (err) { console.error('[batch] attendance not recorded', err); }
+    if (!r.ok) return { ok: false, error: r.error };
+    const onlyTtt = r.report.entries.filter((/** @type {any} */ e) => !ours.includes(e.clubberId)).length;
+    const st = this.statusDoc.data;
+    st.lastReport = { night, ours: ours.length, twoTimTwo: r.report.entries.length, onlyOnTwoTimTwo: onlyTtt };
+    return { ok: true };
+  }
+
+  /** On a store night with spending: the roster once more, for the balances after the import. @param {any} client @param {string} night @param {any} run */
+  async readStoreBalances(client, night, run) {
+    const s = await this.getSealed(`batch:store:${night}`);
+    if (!s || !Object.values(s.spent || {}).some((n) => Number(n) > 0)) return { ok: true, skip: true };
+    const r = await client.rosterCsv({ waitMs: STEP_GAP_MS * 4, kind: 'batch-store-roster' });
+    if (!r.ok) return { ok: false, error: r.error };
+    const balances = balancesFromRoster(r.roster) || {};
+    /** @type {Record<string, number>} */
+    const now = {};
+    for (const id of Object.keys(s.spent)) if (id in balances) now[id] = balances[id];
+    s.current = now;
+    s.currentAt = this.now();
+    await this.putSealed(`batch:store:${night}`, s);
+    run.storeRead = true;
+    return { ok: true };
+  }
+
+  /**
+   * The store's changes on TwoTimTwo (STORE_WRITES = "on" only): one Special
+   * Share Awards post per child who spent, taking off min(spent, balance).
+   * Marked BEFORE each post; an unclear answer is never posted again.
+   * @param {any} client @param {string} night @param {any} run
+   */
+  async writeStore(client, night, run) {
+    if (!this.storeWrites() || !client) return { ok: true, skip: true };
+    const s = await this.getSealed(`batch:store:${night}`);
+    if (!s || !s.current) return { ok: true, skip: true };
+    s.written = s.written || {};
+    let posts = 0;
+    for (const [id, spentRaw] of Object.entries(s.spent || {})) {
+      if (posts >= STORE_WRITES_MAX) break;
+      if (s.written[id]) continue;
+      const current = s.current[id];
+      if (current === undefined) continue;
+      const { take } = storeEnding(current, Number(spentRaw));
+      if (take < 1) { s.written[id] = { s: 'none' }; continue; }
+      const page = await client.page(`/clubber/special_shekel/${id}`, { waitMs: STEP_GAP_MS * 4, kind: 'batch-store' });
+      const f = page.ok ? parseSpecialSharePage(page.html) : null;
+      const meeting = f && f.meetings.find((m) => m.date === night);
+      if (!f || f.clubberId !== id || !f.token || !f.profileId || !meeting || f.balance === null) { s.written[id] = { s: 'read-failed' }; continue; }
+      const t = Math.min(take, Math.max(0, f.balance));
+      if (t < 1) { s.written[id] = { s: 'none' }; continue; }
+      s.written[id] = { s: 'posting', n: t };
+      await this.putSealed(`batch:store:${night}`, s);
+      posts += 1;
+      const r = await client.giveSpecialShares({ clubberId: id, calendarId: meeting.id, profileId: f.profileId, token: f.token, shares: -t, why: 'Spent at the Awana store', expect: f.balance - t });
+      s.written[id] = { s: r.outcome, n: t };
+      await this.putSealed(`batch:store:${night}`, s);
+    }
+    run.storeWritten = true;
+    return { ok: true };
+  }
+
+  /** The store's lines for the owner's Thursday mail. @param {string} night */
+  async storeSummary(night) {
+    const s = await this.getSealed(`batch:store:${night}`);
+    const r = await this.roster();
+    /** @type {string[]} */
+    const lines = [];
+    if (!s) return { lines, written: false };
+    const written = this.storeWrites();
+    for (const [id, spentRaw] of Object.entries(s.spent || {})) {
+      const spent = Number(spentRaw);
+      if (!(spent > 0)) continue;
+      const k = r && r.kids[id];
+      const who = k ? `${k.first} ${k.last} (${k.club})` : `Clubber ${id}`;
+      const cur = s.current && id in s.current ? s.current[id] : (k && k.balance !== undefined ? k.balance : undefined);
+      const end = cur === undefined ? null : storeEnding(cur, spent);
+      const w = s.written && s.written[id];
+      const state = written && w ? ` [${w.s}]` : '';
+      lines.push(end
+        ? `  ${who}: spent ${spent}, take off ${end.take}, ends at ${end.ending}${state}`
+        : `  ${who}: spent ${spent} (balance unknown: never below zero)${state}`);
+    }
+    return { lines, written };
+  }
+
+  // ── the store page (routes) ────────────────────────────────────────────────
+
+  /** GET /v1/store/kids: every child with the store's starting number and tonight's spending. */
+  async storeKids() {
+    const r = await this.roster();
+    if (!r) return fail('There is no roster yet. It comes with Tuesday\'s batch.', 409, { reason: 'no-batch' });
+    const night = churchNight(this.now());
+    const s = (await this.getSealed(`batch:store:${night}`)) || { spent: {} };
+    const here = new Set(this.hereIds(await this.openNight(night)));
+    await this.getSealed('batch:page');
+    const kids = Object.entries(/** @type {Record<string, any>} */ (r.kids)).map(([id, k]) => {
+      const start = storeStart(k.balance);
+      const spent = Math.max(0, Number(s.spent[id]) || 0);
+      return { id, first: k.first, last: k.last, club: k.club, start, spent, left: Math.max(0, start - spent), here: here.has(id) };
+    });
+    kids.sort((a, b) => Number(b.here) - Number(a.here) || a.last.localeCompare(b.last) || a.first.localeCompare(b.first));
+    return json({ ok: true, night, rosterAt: new Date(r.at).toISOString(), storeNight: this.storeNightOnPage(), kids });
+  }
+
+  /**
+   * POST /v1/store/spend {night, id, amount}: take `amount` shares off (a
+   * negative amount gives them back). Never below zero left, never more back
+   * than was spent. One change at a time.
+   * @param {any} body
+   */
+  async storeSpend(body) {
+    const night = churchNight(this.now());
+    if (body.night !== night) return fail('That was for another night. Reload the page.', 400, { reason: 'wrong-night', night });
+    const id = String(body.id ?? '');
+    const amount = Math.trunc(Number(body.amount));
+    if (!ID_RE.test(id)) return fail('No child named.', 400, { reason: 'no-child' });
+    if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 500) return fail('That amount is not right.', 400, { reason: 'bad-amount' });
+    const r = await this.roster();
+    const k = r && r.kids[id];
+    if (!k) return fail('That child is not on this week\'s roster.', 404, { reason: 'not-found' });
+    const start = storeStart(k.balance);
+    /** @type {any} */
+    let out = null;
+    const run = this.chain.then(async () => {
+      const s = (await this.getSealed(`batch:store:${night}`)) || { spent: {} };
+      const had = Math.max(0, Number(s.spent[id]) || 0);
+      const next = had + amount;
+      if (next < 0 || next > start) { out = { refused: true, spent: had }; return; }
+      s.spent[id] = next;
+      await this.putSealed(`batch:store:${night}`, s);
+      out = { spent: next };
+    });
+    this.chain = run.catch(() => {});
+    await run;
+    if (out.refused) return fail(amount > 0 ? 'Not enough shares left.' : 'That gives back more than was spent.', 409, { reason: amount > 0 ? 'not-enough' : 'too-much-back', spent: out.spent, left: start - out.spent });
+    return json({ ok: true, id, spent: out.spent, left: start - out.spent });
+  }
+
+  /** GET /v1/batch/import?night=&part=early|late|all: a file to download (signed in). @param {URL} url */
+  async importDownload(url) {
+    const night = String(url.searchParams.get('night') || churchNight(this.now()));
+    const part = String(url.searchParams.get('part') || 'all');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(night) || !['early', 'late', 'all'].includes(part)) return fail('Not a night or part.', 400, { reason: 'bad-query' });
+    const f = await this.fileFor(night, /** @type {any} */ (part));
+    return new Response(f.csv, {
+      status: 200,
+      headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="checkins-${night}-${part}.csv"`, 'Cache-Control': 'no-store' },
+    });
+  }
+
+  /** GET /v1/batch/status: times, counts and fixed codes only. */
+  async status() {
+    await Promise.all([this.statusDoc.load(), this.runDoc.load()]);
+    const r = await this.roster();
+    const night = churchNight(this.now());
+    const here = r ? this.hereIds(await this.openNight(night)).length : 0;
+    const run = this.runDoc.data.run;
+    return json({
+      ok: true, on: this.on(), storeWrites: this.storeWrites(),
+      roster: r ? { at: new Date(r.at).toISOString(), night: r.night, children: Object.keys(r.kids).length } : null,
+      tonight: { night, checkedIn: here },
+      running: run ? { id: run.id, step: run.steps[run.i] || null, requests: run.requests } : null,
+      runs: this.statusDoc.data.runs || [], lastReport: this.statusDoc.data.lastReport || null, lastError: this.statusDoc.data.lastError,
+      mailTo: !!this.mailTo(),
+    });
+  }
+
+  /** Nights older than NIGHTS_KEPT_DAYS go (check-ins, store, handbook sheets past their night). */
+  async purge() {
+    try {
+      const cutoff = addDays(churchNight(this.now()), -NIGHTS_KEPT_DAYS);
+      const listed = await this.storage.list?.({ prefix: 'batch:' });
+      if (!listed) return;
+      for (const key of listed.keys()) {
+        const m = /^batch:(?:night|store):(\d{4}-\d{2}-\d{2})$/.exec(key);
+        if (m && m[1] < cutoff) await this.dropSealed(key);
+      }
+      for (const club of Object.keys(HANDBOOK_CLUBS)) {
+        const h = await this.getSealed(`batch:hb:${club}`);
+        if (h && h.night < churchNight(this.now())) await this.dropSealed(`batch:hb:${club}`);
+      }
+    } catch (err) { console.error('[batch] purge failed', err); }
+  }
+}
+
+/** @param {import('./registry.js').Registry} registry @param {any} core */
+export function mountBatch(registry, core) {
+  registry.add('GET', '/v1/batch/status', 'session', async () => core.batch.status());
+  registry.add('GET', '/v1/batch/import', 'session', async (ctx) => core.batch.importDownload(ctx.url));
+  registry.add('GET', '/v1/store/kids', 'session', async () => (core.batch.on() ? core.batch.storeKids() : fail('The store page works in batch mode only.', 409, { reason: 'not-batch' })));
+  registry.add('POST', '/v1/store/spend', 'session', async (ctx) => (core.batch.on() ? core.batch.storeSpend(await ctx.body()) : fail('The store page works in batch mode only.', 409, { reason: 'not-batch' })));
+}
+

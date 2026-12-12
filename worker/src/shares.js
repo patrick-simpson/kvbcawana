@@ -198,12 +198,13 @@ export class Shares {
   /**
    * A roster export the stations' feed just read. Only the first of a club
    * night (inside the watch window) is kept; it is sealed at once.
-   * @param {{ header: string[], rows: string[][] }} roster @param {number} at
+   * Batch mode (batch.js): Tuesday's read is the coming club night's (`night`), whatever the hour.
+   * @param {{ header: string[], rows: string[][] }} roster @param {number} at @param {string} [night]
    */
-  async takeRoster(roster, at) {
-    if (!watchWindow(at).open) return false;
+  async takeRoster(roster, at, night) {
+    if (!night && !watchWindow(at).open) return false;
     await this.openNights();
-    const date = localTime(at).date;
+    const date = night || localTime(at).date;
     if (!this.nights || this.nights[date]) return false;
     const byId = balancesFromRoster(roster);
     if (!byId) { this.error = 'no-share-column'; this.noColumnNight = date; return false; }
