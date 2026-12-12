@@ -109,6 +109,16 @@ cards; Python with Pillow for the contact sheet.
 
        blender --factory-startup -b -P grand_prix.py -- --mode stills --frames 60,200,400
 
+   For a still to admire, render it in Cycles on the graphics card
+   (denoised, motion blur only on the racers, a short shutter so they stay
+   sharp) and tag the file name; `--still-cam hero` swaps the film's camera
+   for a square close-up low on the track ahead of the four cars (`--hero-*`
+   tune it). Without `-b` Blender opens its window, works in it, and
+   `--quit` closes it when done. About 1.5 min each on the RTX 4050 laptop:
+
+       blender --factory-startup -P grand_prix.py -- --mode stills --frames 280 --engine cycles --samples 256 --pct 150 --tag v2 --quit
+       blender --factory-startup -P grand_prix.py -- --mode stills --frames 280 --still-cam hero --engine cycles --samples 256 --tag v2 --quit
+
 Running the script with no `--mode` just builds the scene and saves
 `output/Grand Prix.blend` so you can look around in Blender. Changes made in
 there are NOT used by the renders: the script rebuilds everything every time.

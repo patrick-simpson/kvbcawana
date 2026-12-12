@@ -1896,10 +1896,12 @@ def setup_render(sc, mode):
     r.use_motion_blur = True
     r.motion_blur_shutter = 0.5
     r.motion_blur_position = "START"
-    if mode == "final":
+    cycles_stills = mode == "stills" and str(arg("--engine", "eevee")).lower() == "cycles"
+    if mode == "final" or cycles_stills:
         r.engine = "CYCLES"
         cy = sc.cycles
-        cy.samples = 256; cy.use_adaptive_sampling = True; cy.adaptive_threshold = 0.012
+        cy.samples = int(arg("--samples", 256)) if cycles_stills else 256
+        cy.use_adaptive_sampling = True; cy.adaptive_threshold = 0.012
         cy.use_denoising = True; cy.denoiser = "OPENIMAGEDENOISE"
         cy.max_bounces = 8; cy.glossy_bounces = 4
         cy.caustics_reflective = False; cy.caustics_refractive = False
@@ -1922,6 +1924,15 @@ def setup_render(sc, mode):
                     continue
         except Exception as e:
             print(f"{PRE} GPU setup skipped: {e}")
+        if cycles_stills:
+            # a still to admire: the cars stay sharp. Motion blur only on the
+            # racers (a short shutter: the wheels smear, the bodies barely),
+            # none on the camera or the room
+            r.motion_blur_shutter = float(arg("--shutter", 0.035))
+            r.motion_blur_position = "CENTER"
+            racer_parts = {o for c in CARS for o in c.parts}
+            for o in sc.objects:
+                o.cycles.use_motion_blur = o in racer_parts
     else:
         r.engine = "BLENDER_EEVEE"
         ee = sc.eevee
@@ -2065,6 +2076,46 @@ def encode_mp4(frames_dir, out_path, fps=RATE):
 
 
 # ================================================================== main ===
+CARS = []     # the four racers, once built
+
+
+def hero_camera(sc, f):
+    """A still-only camera (--still-cam hero): low on the track ahead of the
+    pack, looking back up the lanes at the four cars, so they fill the
+    lower half of a square picture with the room soft behind them. The
+    f-stop is chosen so the depth of field covers the whole pack."""
+    ss = [c.s[f] for c in CARS]
+    lead, last = max(ss), min(ss)
+    ahead = float(arg("--hero-ahead", 0.42))
+    loc = track_point(lead + ahead, float(arg("--hero-side", 0.0)), float(arg("--hero-up", 0.15)))
+    tgt = track_point((lead + last) / 2 - 0.02, 0.0, float(arg("--hero-aim", 0.0)))
+    cd = bpy.data.cameras.new("Hero camera")
+    cd.sensor_fit = "HORIZONTAL"; cd.sensor_width = 36.0
+    cd.clip_start = 0.005; cd.clip_end = 60.0
+    cd.lens = float(arg("--hero-lens", 40.0))
+    cam = link(bpy.data.objects.new("Hero camera", cd), sc.collection)
+    cam.rotation_mode = "QUATERNION"
+    cam.rotation_quaternion = look_quat(loc, tgt)
+    cam.location = loc
+    # shift the frame up (a level lens, like a tilt-shift): the cars sit in
+    # the lower middle, a short strip of track under them, the top calm
+    cd.shift_y = float(arg("--hero-shift", 0.20))
+    nose = [(track_point(c.s[f] + CAR_L / 2, c.lane, 0.012) - loc).length for c in CARS]
+    near, far = min(nose), max(nose) + CAR_L * 0.6
+    cd.dof.use_dof = True; cd.dof.aperture_blades = 7
+    cd.dof.focus_distance = near + 0.35 * (far - near)
+    # depth of field ~ 2 N c s^2 / f^2 (c: 0.02 mm on a 36 mm sensor)
+    f_m, coc = cd.lens / 1000, 0.00002
+    need = (far - near) * 1.15 + 0.03
+    cd.dof.aperture_fstop = min(max(need * f_m ** 2 / (2 * coc * cd.dof.focus_distance ** 2), 2.8),
+                                 float(arg("--hero-fmax", 14.0)))
+    cam.cycles.use_motion_blur = False
+    print(f"{PRE} hero camera: pack {near:.2f}-{far:.2f} m away, f/{cd.dof.aperture_fstop:.1f}, {cd.lens:.0f} mm",
+          flush=True)
+    sc.camera = cam
+    return cam
+
+
 def build():
     t0 = time.time()
     sc = reset_scene()
@@ -2078,6 +2129,7 @@ def build():
     build_props(c_room)
     S = build_track(c_track)
     cars = build_racers(c_track, M)
+    CARS[:] = cars
     board = build_board(c_board, M)
     # the room and everything on the stage hang from one pivot: the room's
     # own frame, turned a little against the track (see ROOM_O, ROOM_YAW)
@@ -2114,14 +2166,27 @@ def main():
     bpy.ops.wm.save_as_mainfile(filepath=blend, relative_remap=False)
     print(f"{PRE} scene saved: {blend}")
     if MODE == "stills":
+        # --tag v2: frame_0280_v2.png; --still-cam hero: the square hero
+        # picture from hero_camera() (hero_v2.png), --hero-size its side
         frames = [int(f) for f in str(arg("--frames", "60,200,300,400")).split(",")]
+        tag = f"_{arg('--tag')}" if arg("--tag") else ""
+        hero = arg("--still-cam") == "hero"
+        if hero:
+            side = int(arg("--hero-size", 2160))
+            sc.render.resolution_x = sc.render.resolution_y = side
+            sc.render.resolution_percentage = 100
         sc.render.use_overwrite = True; sc.render.use_placeholder = False
         for f in frames:
             t1 = time.time()
             sc.frame_set(f * KR)
-            sc.render.filepath = os.path.join(OUT_DIR, "stills", f"frame_{f:04d}.png")
+            if hero:
+                hero_camera(sc, f)
+                name = f"hero{tag}.png" if len(frames) == 1 else f"hero_{f:04d}{tag}.png"
+            else:
+                name = f"frame_{f:04d}{tag}.png"
+            sc.render.filepath = os.path.join(OUT_DIR, "stills", name)
             bpy.ops.render.render(write_still=True)
-            print(f"{PRE} still {f} done in {time.time() - t1:.1f}s", flush=True)
+            print(f"{PRE} still {name} done in {time.time() - t1:.1f}s", flush=True)
     elif MODE in ("preview", "final"):
         keep_awake()
         t_all = time.time()
@@ -2153,5 +2218,20 @@ def main():
         print(f"{PRE} all done in {(time.time() - t_all) / 60:.1f} min", flush=True)
 
 
+def run_visible():
+    """Blender opened with its window (no -b): wait for the window, then
+    work, so the build and the render can be watched; --quit closes
+    Blender when done."""
+    try:
+        main()
+    finally:
+        if arg("--quit"):
+            bpy.app.timers.register(lambda: bpy.ops.wm.quit_blender() and None, first_interval=0.5)
+    return None
+
+
 if __name__ == "__main__":
-    main()
+    if bpy.app.background:
+        main()
+    else:
+        bpy.app.timers.register(run_visible, first_interval=1.0)
