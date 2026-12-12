@@ -746,7 +746,14 @@ jobs:
         run: |
           WRANGLER=../worker/node_modules/.bin/wrangler
           $WRANGLER pages project create kvbcawana --production-branch main 2>/dev/null || true
-          $WRANGLER pages deploy dist --project-name kvbcawana --branch main --commit-dirty=true
+          # Maintenance mode (site/maintenance/README.md): while site/maintenance/ON exists,
+          # every address shows the one maintenance page; /api still reaches the Worker.
+          if [ -f maintenance/ON ]; then
+            echo "Maintenance mode is ON: publishing the maintenance page."
+            cd maintenance/main && ../../$WRANGLER pages deploy public --project-name kvbcawana --branch main --commit-dirty=true
+          else
+            $WRANGLER pages deploy dist --project-name kvbcawana --branch main --commit-dirty=true
+          fi
       - name: Publish Cast's own site (cast.kvbchurch.org)
         # The second Pages project, kvbc-cast (owner 2026-11-09): Cast's presenter page at
         # its root and the TV page at /screen/, built into site/dist-cast by the build
@@ -763,7 +770,12 @@ jobs:
           if ! out="$($WRANGLER pages project create kvbc-cast --production-branch main 2>&1)"; then
             if echo "$out" | grep -qi 'already exists'; then echo "kvbc-cast already exists."; else echo "$out"; echo "::warning::Could not make the kvbc-cast project (above); trying the deploy anyway."; fi
           fi
-          $WRANGLER pages deploy ../dist-cast --project-name kvbc-cast --branch main --commit-dirty=true
+          if [ -f ../maintenance/ON ]; then
+            echo "Maintenance mode is ON: publishing the maintenance page."
+            cd ../maintenance/cast && ../$WRANGLER pages deploy ../main/public --project-name kvbc-cast --branch main --commit-dirty=true
+          else
+            $WRANGLER pages deploy ../dist-cast --project-name kvbc-cast --branch main --commit-dirty=true
+          fi
       - name: Did the Worker check fail?
         # The site went out above either way (IP-20261125-18); the run still fails.
         if: steps.answering.outcome == 'failure'

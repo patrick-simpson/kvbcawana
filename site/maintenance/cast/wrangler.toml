@@ -1,0 +1,8 @@
+# Maintenance page for cast.kvbchurch.org (site/maintenance/README.md).
+name = "kvbc-cast"
+pages_build_output_dir = "../main/public"
+compatibility_date = "2026-09-01"
+
+[[services]]
+binding = "SYNC"
+service = "awana-sync"
