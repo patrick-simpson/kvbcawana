@@ -140,7 +140,8 @@ for (const [phone, device] of Object.entries(PHONES)) {
       // "What happens next" waits for a sign-up.
       await expect(page.locator('#dates')).toBeHidden();
       await expect(page.locator('#cd-days')).not.toHaveText('--');
-      if (phone === 'Pixel 7') await shot(page, 'hero-pixel7.png');
+      await shot(page, `hero-${phone === 'Pixel 7' ? 'pixel7' : 'iphone14'}.png`);
+      await expect(page.locator('.hero .script, .hero h1:not(.sr-only)')).toHaveCount(0);
       await page.fill('#r0-first', 'Zebulon');
       await page.fill('#r0-last', 'Racewell');
       await page.fill('#r0-age', '6');

@@ -56,19 +56,20 @@ button, input, select { font: inherit; color: inherit; }
 .top-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; background: #fff; color: var(--ink); font-weight: 800; text-decoration: none; box-shadow: 0 3px 0 var(--ink); }
 
 /* ── the red hero ── */
-.hero { position: relative; color: #fff; padding: 8px var(--pad) 36px; }
+.hero { position: relative; color: #fff; padding: 8px var(--pad) 20px; }
 .sticker { position: absolute; right: max(10px, calc(var(--pad) - 6px)); top: -36px; width: 112px; height: 112px; transform: rotate(10deg); }
 .sticker polygon { fill: #fff; stroke: var(--ink); stroke-width: 3; }
 .sticker text { font: 900 25px Figtree, sans-serif; fill: var(--ink); text-anchor: middle; }
 .script { font-family: 'GP Brush', 'Segoe Script', cursive; font-size: 30px; line-height: 1; margin: 34px 0 4px; color: #fff; transform: rotate(-3deg); transform-origin: left; }
 .hero h1 { font-weight: 800; font-size: clamp(40px, 12.4vw, 78px); line-height: .95; letter-spacing: -.02em; margin: 0 0 12px; }
-.hero-date { font-size: 20px; font-weight: 600; margin: 0 0 16px; }
+.hero-date { font-size: 20px; font-weight: 600; margin: 0 0 16px; padding: 18px 118px 0 0; }
+@media (min-width: 720px) { .hero-date { padding-right: 0; } }
 .hero-date strong { font-weight: 900; }
 .countdown { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 420px; margin: 0 0 14px; }
 .countdown div { background: var(--ink); border-radius: 14px; padding: 8px 4px 6px; text-align: center; }
 .countdown b { display: block; font-size: clamp(26px, 8vw, 38px); font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.05; }
 .countdown span { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; opacity: .85; }
-.deadline { font-weight: 800; font-size: 19px; margin: 0 0 18px; }
+.deadline { font-weight: 800; font-size: 19px; margin: 0; }
 
 /* ── buttons ── */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 20px; border-radius: 14px; border: 0; font-weight: 800; font-size: 17px; text-decoration: none; cursor: pointer; transition: transform .12s ease, box-shadow .12s ease; }
