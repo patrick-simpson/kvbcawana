@@ -410,14 +410,24 @@ export class GrandPrix {
   async cancel(id, token, ip) {
     const r = await this.byToken(id, token, ip);
     if (r.refusal) return r.refusal;
-    const { entry, doc } = r;
-    const i = doc.data.list.indexOf(entry);
-    doc.data.list[i] = { id: entry.id, cars: entry.cars.map((/** @type {any} */ c) => ({ n: c.n, league: c.league })), cancelled: true, at: entry.at, changedAt: new Date(this.now()).toISOString() };
-    await this.storage.delete(`gp:s:${id}`);
-    await this.jobs?.cancelled(id, entry.cars);   // the spreadsheet's rows marked Cancelled, struck through (gpjobs.js)
-    await this.reminders?.forget(id);   // the reminders' sealed addresses deleted (gpreminder.js)
-    await doc.save();
+    await this.cancelEntry(r.entry, r.doc);
     return json({ ok: true });
+  }
+
+  /**
+   * Cancel one sign-up: the family's own link, or "This wasn't me" (gpnotme.js, `notMe`: the
+   * downstairs printer also gets a CANCEL CAR sheet). @param {any} entry @param {any} doc @param {{ notMe?: boolean }} [o]
+   */
+  async cancelEntry(entry, doc, { notMe = false } = {}) {
+    const id = entry.id;
+    const i = doc.data.list.indexOf(entry);
+    if (i < 0) return;
+    doc.data.list[i] = { id, cars: entry.cars.map((/** @type {any} */ c) => ({ n: c.n, league: c.league })), cancelled: true, at: entry.at, changedAt: new Date(this.now()).toISOString(), ...(notMe ? { notMe: true } : {}) };
+    await this.storage.delete(`gp:s:${id}`);
+    await doc.save();
+    await this.jobs?.cancelled(id, entry.cars, { notMe });   // the spreadsheet's rows marked Cancelled, struck through (gpjobs.js)
+    await this.reminders?.forget(id);   // the reminders' sealed addresses deleted (gpreminder.js)
+    await this.notMe?.forget(id);   // its "signed up" marks off, its not-me links closed (gpnotme.js)
   }
 
   // ── the leaders' routes ───────────────────────────────────────────────────
@@ -492,6 +502,7 @@ export class GrandPrix {
     await doc.save();
     await this.jobs?.purged(season.season);   // the season's Drive copies moved to the trash too (gpjobs.js)
     await this.reminders?.forgetAll();   // the reminders' sealed addresses deleted with them (gpreminder.js)
+    await this.notMe?.clear();   // the not-me links and the family marks (gpnotme.js)
     return n;
   }
 

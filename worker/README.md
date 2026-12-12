@@ -197,6 +197,16 @@ from then on. ci.yml pushes secrets only on a run that deploys the Worker (its
 files changed, or "Redeploy the sync Worker" ticked), so run that before the next
 print or PowerPoint job: until the Worker has it, that job is refused 401.
 
+## Grand Prix "This wasn't me" alerts (`src/gpnotme.js`, `src/routes.md` 10.35)
+
+When a family taps "This wasn't me" in their Grand Prix confirmation, an alert goes to the Awana mailbox. To get a copy at your own address too:
+
+1. On GitHub, open the repository's Settings, then Secrets and variables, then Actions.
+2. New repository secret, name `GP_ALERT_TO`, value your email address, save.
+3. The next deploy pushes it to the Worker (ci.yml "Set the Worker's secrets"). To push it now, run CI by hand with "Redeploy the sync Worker" ticked.
+
+The CANCEL CAR sheet uses the same print token as the race sheets (below).
+
 ## Grand Prix race sheets: the printer, Drive and the spreadsheet (`src/gpjobs.js`, `src/routes.md` 10.33)
 
 After each new Grand Prix sign-up, one stack prints downstairs (a cover, then a race

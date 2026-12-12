@@ -341,20 +341,22 @@ export class GpJobs {
   /**
    * The cancel hook (grandprix.js cancel): the rows are marked Cancelled and struck through. The
    * car numbers and the sign-up id only; best effort, never holds the cancel up for long.
-   * @param {string} signup @param {{ n: number|null, league: string }[]} cars
+   * `notMe` (gpnotme.js, owner 2026-12-12): the job also prints a one-page CANCEL CAR sheet
+   * downstairs (car numbers and leagues only), so the race sheets come out of the stack.
+   * @param {string} signup @param {{ n: number|null, league: string }[]} cars @param {{ notMe?: boolean }} [o]
    */
-  async cancelled(signup, cars) {
+  async cancelled(signup, cars, { notMe = false } = {}) {
     try {
       if (!this.configured() || !isSignupId(signup)) return;
       const st = await this.state();
       const t = this.now();
       const ups = (st.updates[signup] || []).filter((/** @type {number} */ x) => t - x < DAY_MS);
-      if (ups.length >= GP_UPDATES_PER_SIGNUP_DAY) return;
+      if (ups.length >= GP_UPDATES_PER_SIGNUP_DAY && !notMe) return;
       st.updates[signup] = [...ups, t];
       await this.saveState(st);
       await this.sweep();
       const id = Array.from(randomBytes(8), (b) => b.toString(16).padStart(2, '0')).join('');
-      const job = { id, upload: '', kind: 'cancel', signup, parts: 0, chars: 0, next: 0, pages: 0, at: t, sent: t, entry: { cars: cars.map((c) => ({ n: c.n, league: c.league })) } };
+      const job = { id, upload: '', kind: 'cancel', signup, parts: 0, chars: 0, next: 0, pages: 0, at: t, sent: t, entry: { cars: cars.map((c) => ({ n: c.n, league: c.league })) }, ...(notMe ? { notMe: true } : {}) };
       await this.storage.put(jobKey(id), job);
       const d = await this.prints().dispatch(GP_JOBS_WORKFLOW, { gp_job: id }, { timeoutMs: 8000 });
       if (!d.ok) { await this.drop(job); this.log(`[gpjobs] the cancel job did not start (${d.status})`); }
@@ -376,7 +378,7 @@ export class GpJobs {
       ct += p;
     }
     const { season } = await this.grandPrix().season();
-    return json({ kind: job.kind, signup: job.signup, pages: job.pages, season, entry: job.entry || null, ct: ct || null, extra: job.extra || null });
+    return json({ kind: job.kind, signup: job.signup, pages: job.pages, season, entry: job.entry || null, ct: ct || null, extra: job.extra || null, ...(job.notMe ? { notMe: true } : {}) });
   }
 
   /**
@@ -438,6 +440,7 @@ export class GpJobs {
       const was = st.status[job.signup] || {};
       const next = { ...was, at: t };
       if (job.kind === 'print') next.print = pick(b?.print) || 'failed';
+      if (job.kind === 'cancel' && job.notMe) next.cancelSheet = pick(b?.print) || 'failed';   // the CANCEL CAR sheet (gpnotme.js)
       for (const k of ['drive', 'sheet', 'mail']) { const v = pick(b?.[k]); if (v && v !== 'none') next[k] = v; }
       st.status[job.signup] = next;
     }

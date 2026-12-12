@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import worker, { BODY_CAPS, bodyCapFor } from '../src/index.js';
 import { GP_SHEETS_BODY_MAX } from '../src/grandprix.js';
 import { GP_MAIL_BODY_MAX } from '../src/gpjobs.js';
+import { GP_NOT_ME_BODY_MAX } from '../src/gpnotme.js';
 import { readLimited as readCapped } from '../src/classroom.js';
 import { BODY_MAX } from '../src/sync.js';
 import { CAST_NOTES_MAX_BYTES, CLASSROOM_CLIP_PART_BYTES, CLASSROOM_FILE_MAX_BYTES } from '../../shared/classroomRemote.js';
@@ -89,7 +90,9 @@ describe('the edge body caps', () => {
     expect(bodyCapFor('POST', '/v1/grandprix/lookup/confirm')).toBe(GP_SHEETS_BODY_MAX);
     // The Grand Prix print job's family email (gpjobs.js): the sheets as base64, machine token only.
     expect(bodyCapFor('POST', '/v1/grandprix/jobs/0123456789abcdef/mail')).toBe(GP_MAIL_BODY_MAX);
-    expect(BODY_CAPS.length).toBe(16);
+    // "This wasn't me" (gpnotme.js): an id, a token and a key.
+    expect(bodyCapFor('POST', '/v1/grandprix/not-me')).toBe(GP_NOT_ME_BODY_MAX);
+    expect(BODY_CAPS.length).toBe(17);
   });
 
   it('lets a video clip part (960 KiB) through to the object', async () => {

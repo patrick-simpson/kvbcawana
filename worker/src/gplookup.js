@@ -609,6 +609,11 @@ export class GpLookup {
     if (new Set(found.map((/** @type {any} */ e) => e.p)).size !== 1) return answer(EMPTY);
     const rec = await this.recordOf(found[0]);
     if (!rec || !Array.isArray(rec.s) || (rec.t === 'g') !== adult || !Array.isArray(rec.e)) return answer(EMPTY);
+    // A family that said "This wasn't me" is never filled in; one that already signed up with the
+    // fill-in is not filled in again, and the page says to use the confirmation's link (gpnotme.js).
+    const family = await this.grandPrix().notMe?.familyState([rec.p, ...rec.s.map((/** @type {any} */ s) => s.p), ...(Array.isArray(rec.g) ? rec.g.map((/** @type {any} */ g) => g.p) : [])]);
+    if (family === 'blocked') return answer(EMPTY);
+    if (family === 'signed') return answer({ ...EMPTY, signedUp: true });
     const { season } = await this.grandPrix().season();
     if (adult) {
       // A grown-up on file: their own last name and their email, masked. Never their children.
@@ -671,6 +676,7 @@ export class GpLookup {
     if (!hh || hh.s !== r.season.season || !(this.now() < hh.x) || !Array.isArray(hh.e) || !Array.isArray(hh.k)) {
       return fail('That match has run out. Your confirmation went to the email you typed.', 400, { reason: 'expired' });
     }
+    await this.grandPrix().notMe?.markSigned(r.entry.id, hh);   // not filled in again (gpnotme.js)
     await this.grandPrix().reminders?.onFile(r.entry, hh, picks);   // the on-file addresses kept sealed for the reminders (gpreminder.js)
     // A typed email not on the family's record waits for a leader (gpemails.js, routes.md 10.34).
     await /** @type {any} */ (this).onSignup?.({ signup: r.entry.id, typed: b.skip, onFile: hh.e, child: String(hh.k[0]?.n || '') });
@@ -692,6 +698,8 @@ export class GpLookup {
     await doc.save();
     const names = [hh.k[0], ...hh.k.slice(1).filter((/** @type {any} */ k) => picks.includes(k.p))].map((/** @type {any} */ k) => String(k.n));
     const link = `${GP_PAGE}#edit=${entry.id}.${token}.${b.key}`;
+    // "This wasn't me" (gpnotme.js): the family marked signed up, and a link only this email carries.
+    const notMe = await this.grandPrix().notMe?.issue({ signup: entry.id, hh, names: [hh.k[0], ...hh.k.slice(1).filter((/** @type {any} */ k) => picks.includes(k.p))].map((/** @type {any} */ k) => String(k.n)) }) || '';
     // The typed racers' race sheets, made in the page, come here only when the parent typed no
     // email of their own (the family's address is the one their confirmation goes to). The
     // brothers' and sisters' sheets are made by the print job and mailed to this address too.
@@ -703,7 +711,7 @@ export class GpLookup {
     const marker = '<tr><td style="padding:16px">';
     const ics = icsFor(season, { build: entry.build, cars: entry.cars.map((/** @type {any} */ c) => c.n), now: t });
     const send = (/** @type {boolean} */ attach) => {
-      const m = gpMail({ season, cars: entry.cars, build: entry.build, link, changed: false, sheets: asked ? (attach ? 'attached' : 'download') : null });
+      const m = gpMail({ season, cars: entry.cars, build: entry.build, link, changed: false, sheets: asked ? (attach ? 'attached' : 'download') : null, notMe });
       const html = m.html.includes(marker) ? m.html.replace(marker, `${row}\n${marker}`) : m.html.replace('</body>', `<p>${esc(namesLine)}</p></body>`);
       return cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
         saveToSentItems: false,   // the private link and the names are not left in the shared mailbox

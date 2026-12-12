@@ -458,15 +458,19 @@ export function fitSheets(list) {
   return { files: out, rest: out.length < list.length };
 }
 
+/** The confirmation's not-me line (gpnotme.js, owner 2026-12-12): only in a confirmation sent to the family's address on file. */
+export const GP_NOT_ME_WORDS = 'Didn’t sign up for this? Your family’s details may have been filled in by someone else. Tap below to cancel it.';
+
 /**
  * The confirmation email: subject, plain text and HTML. It takes NO names: the car numbers
  * with their leagues (and which pay the adult fee), the build-day tick, the season and the link;
  * `sheets` adds the race sheets' line: attached, attached with some named to download (`partial`),
  * or download them from the link.
  * @param {{ season: Season, cars: { n: number | null, league: string, fee?: boolean }[], build: boolean, link: string,
- *   changed?: boolean, sheets?: 'attached' | 'partial' | 'download' | null }} m
+ *   changed?: boolean, sheets?: 'attached' | 'partial' | 'download' | null, notMe?: string }} m
+ * `notMe`: the "This wasn't me" link (gpnotme.js), only in a confirmation to the family's address on file.
  */
-export function gpMail({ season, cars, build, link, changed = false, sheets = null }) {
+export function gpMail({ season, cars, build, link, changed = false, sheets = null, notMe = '' }) {
   const league = (/** @type {string} */ id) => season.leagues.find((l) => l.id === id)?.name || '';
   const count = `${cars.length} racer${cars.length === 1 ? '' : 's'}`;
   const carNo = (/** @type {number | null} */ n) => (typeof n === 'number' ? `Car #${n}` : 'Car number given at check-in');
@@ -488,6 +492,7 @@ export function gpMail({ season, cars, build, link, changed = false, sheets = nu
   const text = [
     lead, '', ...carLines, ...(adultLine ? ['', adultLine] : []), '', ...dates, '', ...(sheetLine ? [sheetLine, ''] : []),
     'Change or cancel your sign-up with your private link:', link, closeLine, '',
+    ...(notMe ? [GP_NOT_ME_WORDS, notMe, ''] : []),
     'Please don’t forward this email: anyone with the link can change your sign-up.', 'The dates are attached as a calendar file.', '',
     'Kennebec Valley Baptist Church Awana', GP_PAGE, '',
   ].join('\n');
@@ -504,6 +509,7 @@ ${adultLine ? `<tr><td style="padding:0 20px 8px;font-size:15px">${esc(adultLine
 ${sheetLine ? `<tr><td style="padding:0 20px 8px;font-size:15px;font-weight:bold">${esc(sheetLine)}</td></tr>` : ''}
 <tr><td style="padding:8px 20px 4px"><a href="${esc(link)}" style="display:inline-block;background:${INK};color:#fff;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:10px">Change or cancel my sign-up</a></td></tr>
 <tr><td style="padding:8px 20px 0;font-size:13px;color:#555">${esc(closeLine)}</td></tr>
+${notMe ? `<tr><td style="padding:14px 20px 6px"><div style="border:2px solid ${INK};border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.4">${esc(GP_NOT_ME_WORDS)}<br><a href="${esc(notMe)}" style="display:inline-block;margin-top:10px;background:${RED};color:#fff;text-decoration:none;font-weight:bold;padding:10px 16px;border-radius:10px">This wasn&#39;t me</a></div></td></tr>` : ''}
 <tr><td style="padding:8px 20px 20px;font-size:13px;color:#555">Please don&#39;t forward this email: anyone with the link can change your sign-up. The dates are attached as a calendar file.<br>Kennebec Valley Baptist Church Awana<br><a href="${GP_PAGE}" style="color:#555">${GP_PAGE}</a></td></tr>
 </table></td></tr></table></body></html>`;
   return { subject, text, html };
