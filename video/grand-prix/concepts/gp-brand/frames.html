@@ -105,7 +105,7 @@ if (F === 3) {                       // THE NEWS
   const at = (t, d) => [t * u[0] + d * n[0], y0 + t * u[1] + d * n[1]];
   starburst(450, 340, 540, C.black);
   text('caps', 450 - 300, 340 - 86, 56, 'THIS YEAR,<br>GROWN-UPS<br>RACE TOO.', 'width:600px;');
-  text('read', 120, 846, 56, 'Kids race first. Then Trek, Journey<br>and adults race together.');
+  text('read', 120, 836, 64, 'Kids race free.<br>Adults have their own league.');
   let [x, y] = at(1090, 230);
   placeCar('truck', { body: C.blue, stripes: [[-50, 8, C.white]], num: 3, glass: C.black }, x, y, deg, 0.86,
     [[-52, 380, 6, '#fff', 34], [-84, 220, 6, '#fff', 70], [-20, 300, 4, '#fff', 50]]);
@@ -116,9 +116,10 @@ if (F === 3) {                       // THE NEWS
 }
 if (F === 4) {                       // END CARD
   tornField({ ax: 1560, ay: 1620 - 0.505 * 1560 - 90, rot: 180 });   // black bottom-right, edge rising right
-  const lg = logoSolid(120, 96, 560);
-  text('head', 120, 96 + lg.h + 92, 96, 'Kids, Trek, Journey &amp; Adults');
-  text('read', 120, 96 + lg.h + 92 + 96 + 84, 58, '<span class="lab">Register by</span> Sunday, Feb 28<br><span class="lab">Build day:</span> Saturday, March 6 · 2:00 pm<br><span class="lab">Race day:</span> Saturday, March 20 · 2:00 pm', 'line-height:1.4;');
+  // the 2027 sign-up words (owner 2026-12-11); film.js endCard has the starbursts and the exact layout
+  logoSolid(120, 84, 520);
+  text('read', 120, 500, 70, '<span class="lab">Race day is</span> Saturday, March 20th, at 2:00 p.m.<br><span class="lab">Build day is</span> Saturday, March 6th, from 2 to 4 p.m.<br><span class="lab">Sign up by</span> March 6th <span class="lab">at</span>', 'line-height:1.3;');
+  text('head', 120, 800, 88, 'awana.kvbchurch.org/grandprix');
   html += `<img class="church" src="../../../../shared/brand/logos/kvbc-awana-two-line-white.svg" style="width:360px;right:120px;bottom:96px">`;
 }
 stage.innerHTML = `<svg class="art" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><defs>${defs}</defs>${art}</svg>${html}`;

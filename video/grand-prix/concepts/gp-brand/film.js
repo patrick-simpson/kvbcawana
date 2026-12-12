@@ -20,8 +20,10 @@
 //                         grown-up's car and the kid's truck roll in, rev on the beat,
 //                         GO (18.5): the kid's truck nips ahead; cruise
 //  20.50-21.15  the black terrain surges over everything and rips away diagonally
-//  21.15-22.30  END CARD  logo lands (21.25), headline (21.5), dates (21.7/21.85/22.0)
-//  22.30-28.45  at rest (6.15 s)
+//  21.15-22.90  END CARD  logo lands (21.25), race day / build day / sign up (21.5-21.95),
+//                         the two starbursts stamp (22.15 FREE FOR KIDS, 22.4 ADULTS
+//                         RACE TOO), the church's logo (22.6)
+//  22.90-28.45  at rest
 //  28.45-29.00  the lobby's sun/orange waves sweep the card away into the lobby plate
 //  29.00-30.00  the lobby plate, untouched (the video's last second IS the lobby)
 /* eslint-disable no-unused-vars */
@@ -97,6 +99,14 @@ const SPECKS = (() => {
   }
   return out;
 })();
+// The 2027 sign-up graphics' starburst (C:/Users/User/previews/gp-slide.mjs, the owner's
+// social posts and slide): 28 points, the rough ink ONLY on its outline (the filter is on the
+// polygon; the words are drawn on top by the canvas, crisp). An SVG image, drawn large.
+function stampSvg(fill, seed) {
+  const pts = []; for (let i = 0; i < 28; i++) { const a = i * Math.PI / 14 - Math.PI / 2, r = i % 2 ? 80 : 97; pts.push((100 + r * Math.cos(a)).toFixed(1) + ',' + (100 + r * Math.sin(a)).toFixed(1)); }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="800" height="800"><defs><filter id="ink" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="${seed}"/><feDisplacementMap in="SourceGraphic" scale="4"/></filter></defs><polygon points="${pts.join(' ')}" fill="${fill}" stroke="#232328" stroke-width="5" filter="url(#ink)"/></svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
 const CK = window.CARKIT;
 const CARP = {}; for (const k in CK.BODY) CARP[k] = { body: P2(CK.BODY[k]), glass: CK.GLASS[k] ? P2(CK.GLASS[k]) : null };
 let GRAIN_PAT = null;
@@ -104,6 +114,8 @@ async function loadAll() {
   await Promise.all([
     loadImg('grain', 'assets/grain-tile.png'),
     loadImg('church', '../../../../shared/brand/logos/kvbc-awana-two-line-white.svg'),
+    loadImg('starWhite', stampSvg('#FFFFFF', 4)),
+    loadImg('starBlue', stampSvg(BLUE, 9)),
     CFG.plate ? loadImg('plate', CFG.plate) : null,
   ]);
   for (const w of [600, 700, 800, 900]) await document.fonts.load(`${w} 40px Figtree`);
@@ -640,42 +652,72 @@ function news(c, T) {
     multi(c, T, Math.abs(sa - sb) * 500, drawStar, 32);
     specks(c, T - 13.5, 450, 340, 420, 41, BLACK, 18, 3.2);
   }
-  // sub-line: two lines rising on the beat
-  const size = 56, top = 846;
-  riseLine(c, [['Kids race first. Then Trek, Journey', WHITE]], 120, baseline(c, TYPE.read, size, top, 0), size, TYPE.read, seg(T, 14.0, 0.5));
-  riseLine(c, [['and adults race together.', WHITE]], 120, baseline(c, TYPE.read, size, top, 1), size, TYPE.read, seg(T, 14.25, 0.5));
+  // sub-line: two lines rising on the beat (owner 2026-12-11: no race order, the leagues changed)
+  const size = 64, top = 836;
+  riseLine(c, [['Kids race free.', WHITE]], 120, baseline(c, TYPE.read, size, top, 0), size, TYPE.read, seg(T, 14.0, 0.5));
+  riseLine(c, [['Adults have their own league.', WHITE]], 120, baseline(c, TYPE.read, size, top, 1), size, TYPE.read, seg(T, 14.25, 0.5));
 }
 news.exitDx = (T) => (T < 20.3 ? 0 : 2600 * E.in(seg(T, 20.3, 0.45)));
 
 // ============================================================== END CARD ======
-const L4 = { ox: 1560, oy: 1620 - 0.505 * 1560 - 90, a: -26.8, s: 4.4, rot: 180, fy: 1, side: 1, fill: true };
+// Owner 2026-12-11 (the 2027 sign-up): the logo, then race day, build day and where to sign
+// up, in the owner's words (no dot separators, "2:00 p.m.", "March 6th"); the two starbursts
+// of the new graphics between the logo and the lobby's QR plate (GrandPrixPromo.jsx
+// GP_QR_PLATE: right 6%, top 8%, width 18% = x 1459-1805, y 86-~480, kept clear: every word
+// sits below it or left of it). The black field sits lower than it did, clear of the words.
+const L4 = { ox: 1560, oy: 1620 - 0.505 * 1560 - 90 + 136, a: -26.8, s: 4.4, rot: 180, fy: 1, side: 1, fill: true };
+const STAMPS = [
+  { img: 'starBlue', at: 22.15, x: 880, y: 212, d: 300, rot: -9, lines: [['FREE', 40, WHITE, 92], ['FOR KIDS', 29, WHITE, 128]] },
+  { img: 'starWhite', at: 22.4, x: 1236, y: 226, d: 320, rot: 8, lines: [['ADULTS', 35, BLACK, 94], ['RACE TOO', 28, RED, 130]] },
+];
+function stamp(c, T, S) {
+  const p = (t) => punch(t, S.at, 2.4, 0.16, 0.5, 0.06);
+  if (p(T) == null) return;
+  const draw = (lx, t) => {
+    const s = p(t); if (s == null) return;
+    const r = t < S.at ? -14 * (1 - E.in(seg(t, S.at - 0.16, 0.16))) : 4 * Math.exp(-(t - S.at) * 7) * Math.sin((t - S.at) * 16);
+    lx.save(); lx.translate(S.x, S.y); lx.rotate((S.rot + r) * RAD); lx.scale(s, s);
+    lx.globalAlpha = clamp(seg(t, S.at - 0.16, 0.05));
+    const k = S.d / 200; lx.scale(k, k);
+    lx.drawImage(IMG[S.img], -100, -100, 200, 200);
+    for (const [str, size, col, y] of S.lines) {
+      lx.font = `900 ${size}px Figtree`; lx.letterSpacing = str === 'ADULTS' ? '1px' : '0px'; lx.textAlign = 'center'; lx.textBaseline = 'alphabetic';
+      lx.fillStyle = col; lx.fillText(str, 0, y - 100);
+    }
+    lx.restore();
+  };
+  const a = p(T), b = p(T - SHUT) ?? a;
+  multi(c, T, Math.abs(a - b) * 500, draw, 32);
+  specks(c, T - S.at, S.x, S.y, 300, 53 + S.x, BLACK, 14, 2.8);
+}
 function endCard(c, T) {
   c.fillStyle = RED; c.fillRect(0, 0, W, H);
   { const Lt = layer(c), lx = Lt.getContext('2d'); terrain(lx, L4, 0); smear(c, Lt, 0, 0); free(Lt); }
-  const LSk = 560 / LS.w, lgH = LS.h * LSk;
+  const LGX = 120, LGY = 84, LGW = 520, LSk = LGW / LS.w, lgH = LS.h * LSk;
   if (punch(T, 21.25, 1.35, 0.14, 0.4, 0.05) != null) {
     const drawL = (lx, t) => {
       const s = punch(t, 21.25, 1.35, 0.14, 0.4, 0.05); if (s == null) return;
-      lx.save(); lx.globalAlpha = clamp(seg(t, 21.11, 0.05)); lx.translate(400, 96 + lgH / 2); lx.scale(s, s); lx.translate(-400, -(96 + lgH / 2));
-      logoSolid(lx, 120, 96, 560); lx.restore();
+      const cx = LGX + LGW / 2, cy = LGY + lgH / 2;
+      lx.save(); lx.globalAlpha = clamp(seg(t, 21.11, 0.05)); lx.translate(cx, cy); lx.scale(s, s); lx.translate(-cx, -cy);
+      logoSolid(lx, LGX, LGY, LGW); lx.restore();
     };
     const a = punch(T, 21.25, 1.35, 0.14, 0.4, 0.05), b = punch(T - SHUT, 21.25, 1.35, 0.14, 0.4, 0.05) ?? a;
     multi(c, T, Math.abs(a - b) * 400, drawL, 24);
   }
-  const hTop = 96 + lgH + 92;
-  riseLine(c, [['Kids, Trek, Journey & Adults', WHITE]], 120, baseline(c, TYPE.head, 96, hTop, 0), 96, TYPE.head, seg(T, 21.5, 0.45));
-  const dTop = hTop + 96 + 84, LHd = 1.4;
-  const rows = [
-    [['Register by', BLACK], [' Sunday, Feb 28', WHITE]],
-    [['Build day:', BLACK], [' Saturday, March 6 · 2:00 pm', WHITE]],
-    [['Race day:', BLACK], [' Saturday, March 20 · 2:00 pm', WHITE]],
+  for (const S of STAMPS) stamp(c, T, S);
+  // the words: one line each, read from across the lobby
+  const ROWS = [
+    { runs: [['Race day is ', BLACK], ['Saturday, March 20th, at 2:00 p.m.', WHITE]], size: 70, st: TYPE.read, base: 564, at: 21.5 },
+    { runs: [['Build day is ', BLACK], ['Saturday, March 6th, from 2 to 4 p.m.', WHITE]], size: 70, st: TYPE.read, base: 656, at: 21.65 },
+    { runs: [['Sign up by ', BLACK], ['March 6th', WHITE], [' at', BLACK]], size: 70, st: TYPE.read, base: 784, at: 21.8 },
+    { runs: [['awana.kvbchurch.org/grandprix', WHITE]], size: 88, st: TYPE.head, base: 884, at: 21.95 },
   ];
-  rows.forEach((r, i) => riseLine(c, r, 120, baseline(c, TYPE.read, 58, dTop, i, LHd), 58, TYPE.read, seg(T, 21.7 + i * 0.15, 0.42), 'left', LHd));
-  // the church's logo lands on 22.0
-  const cs = punch(T, 22.0, 1.25, 0.12, 0.35, 0.04);
+  for (const r of ROWS) riseLine(c, r.runs, 120, r.base, r.size, r.st, seg(T, r.at, 0.45));
+  // the church's logo lands on 22.6, on the black
+  const cs = punch(T, 22.6, 1.25, 0.12, 0.35, 0.04);
   if (cs != null && IMG.church.width) {
-    const w = 360, h = w * IMG.church.height / IMG.church.width, cx = W - 120 - w / 2, cy = H - 96 - h / 2;
-    c.save(); c.globalAlpha = clamp(seg(T, 21.88, 0.06)); c.translate(cx, cy); c.scale(cs, cs); c.drawImage(IMG.church, -w / 2, -h / 2, w, h); c.restore();
+    const w = 320, h = w * IMG.church.height / IMG.church.width, cx = W - 100 - w / 2, cy = H - 80 - h / 2;
+    c.save(); c.globalAlpha = clamp(seg(T, 22.48, 0.06)); c.translate(cx, cy); c.scale(cs, cs); c.drawImage(IMG.church, -w / 2, -h / 2, w, h); c.restore();
   }
 }
 
@@ -723,7 +765,7 @@ function scene(c, T) {
 window.renderFrame = async (T) => {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
-  const [kx, ky] = kick(T, [[2.5, 9], [3.0, 6], [12.0, 5], [13.5, 10], [18.0, 8], [21.25, 5]]);
+  const [kx, ky] = kick(T, [[2.5, 9], [3.0, 6], [12.0, 5], [13.5, 10], [18.0, 8], [21.25, 5], [22.15, 4], [22.4, 4]]);
   ctx.setTransform(SC, 0, 0, SC, 0, 0);
   if (kx === 0 && ky === 0) { if (T >= SWEEP_AT) handBack(ctx, T, (c) => scene(c, T)); else scene(ctx, T); return; }
   const F = layer(ctx), fx = F.getContext('2d'); scene(fx, T);

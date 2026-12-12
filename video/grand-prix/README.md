@@ -31,13 +31,33 @@ displays starting in January.", then, the same day, restyled in Awana's
 official Grand Prix sub-brand with permission to use its logos and graphics:
 "make it epic and extremely well produced").
 `output/gp-brand/grand-prix-torn-1080p60.mp4` (the torn cut, 2026-10-29:
-33.68 s = 2021 frames, 1920x1080, 60 fps, silent, ~10.3 MB; it opens on the
+33.68 s = 2021 frames, 1920x1080, 60 fps, silent, ~11.0 MB; it opens on the
 lobby's sky screen at rest, `concepts/lobby-plate-sky.png`, still until 1.0 s,
 then the plate tears like paper onto the film; its red end card is at rest
 ~24 to 30.5 s; then the torn halves fly back, the tear heals, and from 32.75 s
 to the end it is the plate again) is committed as
 `lobby/public/promos/grand-prix.mp4`, with its red end card at rest (the frame
-at 27.5 s) as `lobby/public/promos/grand-prix-end.jpg`. It is the season promo
+at 27.5 s) as `lobby/public/promos/grand-prix-end.jpg`.
+
+Its words (owner 2026-12-11, the 2027 sign-up; plain, no " · ", "2:00 p.m.",
+"March 6th"): the opening "The Awana Grand Prix is back."; the grown-ups
+starburst with "Kids race free. / Adults have their own league." (no race
+order: the leagues are Junior, Senior and the Adult League); the end card: the
+logo, "Race day is Saturday, March 20th, at 2:00 p.m.", "Build day is
+Saturday, March 6th, from 2 to 4 p.m.", "Sign up by March 6th at
+awana.kvbchurch.org/grandprix", and the 2027 graphics' two starbursts (blue
+FREE FOR KIDS, white ADULTS RACE TOO; rough ink on the outline only, the words
+crisp), between the logo and the lobby's QR plate (GrandPrixPromo.jsx
+`GP_QR_PLATE`, top right, kept clear). Changing the end card means rendering the
+torn RETURN again (its Cycles renders show the card under the halves):
+
+    node capture.mjs hd 4 750-1799                       # only the frames from the news on change
+    cd ../transitions/torn-poster
+    blender --factory-startup -P final_render.py -- full 1826-1961   # visible, ~7 s a frame; close it after
+    python assemble.py prep
+    blender --factory-startup -P assemble.py -- encode ../../../output/gp-brand/grand-prix-torn-1080p60.mp4   # visible too; close it after
+
+It is the season promo
 `promo_grand_prix` (2027-01-01 through race day 2027-03-20;
 `lobby/src/components/promos/GrandPrixPromo.jsx`, `GRAND_PRIX.homeAt` 32.85 s,
 `openPlate` 1.0 s, `durationSec` 2021 / 60; CLAUDE.md "Season promos, snow

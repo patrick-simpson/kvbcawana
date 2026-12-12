@@ -2,7 +2,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ZeroAnimationContext } from '../../lib/motion.jsx';
 import { sceneAtRest } from '../../lib/ambientRest.js';
 import { GP_SIGNUP_SHORT, grandPrixQrPath, grandPrixSignupOpen } from '../../lib/grandPrixQr.js';
-import { GP_SEASON_DEFAULT, dayWords, timeWords } from '../../../../shared/grandPrix.js';
+import { GP_SEASON_DEFAULT } from '../../../../shared/grandPrix.js';
 
 // ─────────────────────────────────────────────────────────────
 // The Awana Grand Prix (owner 2026-10-29: "The flat brand one is the one that
@@ -23,9 +23,11 @@ import { GP_SEASON_DEFAULT, dayWords, timeWords } from '../../../../shared/grand
 //          2.17 the halves peel, ~2.4 a half whips past the lens;
 //   2.5    the official logo on grainy black, the torn edge to the red, "The
 //          Awana Grand Prix", the race film;
-//   ~24    the RED end card: the logo, Kids, Trek, Journey & Adults, register
-//          by Sunday, Feb 28, build day Saturday, March 6, race day Saturday,
-//          March 20, 2:00 pm, the church's two-line logo; still to 30.5;
+//   ~24    the RED end card (owner 2026-12-11, the 2027 sign-up's words and
+//          graphics): the logo, race day, build day, sign up by March 6th at
+//          awana.kvbchurch.org/grandprix, the FREE FOR KIDS and ADULTS RACE TOO
+//          starbursts (the top-right corner kept clear for the QR plate), the
+//          church's two-line logo; still to 30.5;
 //   30.5   the torn halves fly back over it, 31.8 the gap closes, 32.3 the
 //          tear heals; from 32.75 the picture IS the plate again, to the end.
 //
@@ -95,7 +97,15 @@ export const GRAND_PRIX = Object.freeze({ homeAt: 32.85, openPlate: 1.0, fade: 0
 // src/lib/grandPrixQr.test.js decodes a 1080p frame drawn from these same numbers.
 export const GP_QR_PLATE = Object.freeze({ right: 6, top: 8, width: 18, pad: 0.06 });
 const QR = grandPrixQrPath();
-const QR_BY = `Sign up by ${dayWords(GP_SEASON_DEFAULT.closes.date, { short: true })} · ${timeWords(GP_SEASON_DEFAULT.closes.at)}`;
+/** "March 6th" from "2027-03-06": the owner's way of writing a date (2026-12-11). @param {string} date */
+export function monthDayth(date) {
+  const [y, m, d] = date.split('-').map(Number);
+  const month = new Date(Date.UTC(y, m - 1, d)).toLocaleString('en-US', { month: 'long', timeZone: 'UTC' });
+  const th = d % 100 >= 11 && d % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' })[d % 10] || 'th';
+  return `${month} ${d}${th}`;
+}
+// Owner 2026-12-11: "Sign up by March 6th" (no time, no dot); the date is the ONE deadline's.
+export const QR_BY = `Sign up by ${monthDayth(GP_SEASON_DEFAULT.closes.date)}`;
 
 /** The plate: dark modules on white with a two-module quiet zone, the address under it. @param {{ on: boolean, still: boolean }} p */
 function SignupQr({ on, still }) {
@@ -116,15 +126,16 @@ const TICK_MS = 50;
 // The end card's words, which are the video's (and the still's) only text.
 export const DETAILS = Object.freeze({
   default: Object.freeze([
-    'Kids, Trek, Journey & Adults',
-    'Register by Sunday, Feb 28',
-    'Build day: Saturday, March 6 · 2:00 pm',
-    'Race day: Saturday, March 20 · 2:00 pm',
+    'Race day is Saturday, March 20th, at 2:00 p.m.',
+    'Build day is Saturday, March 6th, from 2 to 4 p.m.',
+    'Sign up by March 6th at awana.kvbchurch.org/grandprix',
+    'Free for kids',
+    'Adults race too',
   ]),
 });
 
-const LABEL = `Awana Grand Prix. ${DETAILS.default.join('. ')}.`;
-const LABEL_QR = `${LABEL} Sign up at ${GP_SIGNUP_SHORT}.`;
+// The card's words already name the sign-up address, so the QR plate adds nothing to say.
+const LABEL = ['Awana Grand Prix', ...DETAILS.default].map((w) => (w.endsWith('.') ? w : `${w}.`)).join(' ');
 
 /**
  * Is the lobby scene this video lies over at rest, in its plate's theme?
@@ -320,7 +331,7 @@ export default function GrandPrixPromo({
     <div
       className={`promo-slide promo-slide--grand-prix grand-prix-promo${entering ? ' grand-prix-promo--enter' : ''}`}
       role="img"
-      aria-label={qrWanted ? LABEL_QR : LABEL}
+      aria-label={LABEL}
       style={entering ? { '--gp-fade': `${timing.fade}s` } : undefined}
     >
       {showStill ? (

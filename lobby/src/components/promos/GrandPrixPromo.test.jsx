@@ -239,7 +239,14 @@ describe('the Grand Prix promo (a video that ends on the lobby)', () => {
 
   it('says the end card\'s facts, no em dashes, and PromoSlide plays it for its kind', () => {
     expect(DETAILS.default.join(' ')).not.toContain('—');
-    expect(DETAILS.default).toContain('Race day: Saturday, March 20 · 2:00 pm');
+    expect(DETAILS.default.join(' ')).not.toContain('·');
+    expect(DETAILS.default).toEqual([
+      'Race day is Saturday, March 20th, at 2:00 p.m.',
+      'Build day is Saturday, March 6th, from 2 to 4 p.m.',
+      'Sign up by March 6th at awana.kvbchurch.org/grandprix',
+      'Free for kids',
+      'Adults race too',
+    ]);
     expect(detailsFor(descriptor())).toBe(DETAILS.default);
     render(
       <ZeroAnimationContext.Provider value>
@@ -248,7 +255,7 @@ describe('the Grand Prix promo (a video that ends on the lobby)', () => {
     );
     const root = document.querySelector('.promo-slide--grand-prix');
     expect(root.getAttribute('role')).toBe('img');
-    expect(root.getAttribute('aria-label')).toMatch(/Awana Grand Prix.*Register by Sunday, Feb 28.*March 6.*March 20/);
+    expect(root.getAttribute('aria-label')).toMatch(/^Awana Grand Prix\. Race day is Saturday, March 20th, at 2:00 p\.m\. Build day .*4 p\.m\. Sign up by March 6th at awana\.kvbchurch\.org\/grandprix\. Free for kids\. Adults race too\.$/);
     expect(still()).not.toBeNull();
   });
 });
@@ -263,6 +270,7 @@ describe('the sign-up QR (owner 2026-12-11)', () => {
     expect(qr().className).toContain('is-still');
     expect(qr().querySelector('svg').getAttribute('aria-label')).toBe('QR code for awana.kvbchurch.org/grandprix');
     expect(qr().textContent).toContain('awana.kvbchurch.org/grandprix');
+    expect(qr().querySelector('.grand-prix-promo__qr-by').textContent).toBe('Sign up by March 6th');
     cleanup();
 
     mount();

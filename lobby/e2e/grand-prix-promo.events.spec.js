@@ -244,7 +244,7 @@ test('the sign-up QR rests on the red end card, and scans from the 1080p frame',
   await page.waitForTimeout(600);
   expect(await qr.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
   await expect(page.locator('.grand-prix-promo__qr-url')).toHaveText('awana.kvbchurch.org/grandprix');
-  await expect(page.locator('.grand-prix-promo__qr-by')).toHaveText('Sign up by Sat, Mar 6 · 4 PM');
+  await expect(page.locator('.grand-prix-promo__qr-by')).toHaveText('Sign up by March 6th');
   // The address fits inside its white plate.
   for (const line of ['.grand-prix-promo__qr-url', '.grand-prix-promo__qr-by']) {
     expect(await page.locator(line).evaluate((el) => {
