@@ -125,7 +125,7 @@ IN = 0.0254
 CAR_L = 7.0 * IN                 # 7 inches long
 CAR_W = 1.75 * IN
 BLOCK_H = 1.25 * IN
-WHEEL_R = 0.6 * IN               # 1.2 in plastic wheels
+WHEEL_R = 0.59 * IN              # 1.18 in plastic wheels (the Awana kit)
 WHEEL_W = 0.35 * IN
 WHEELBASE = 4.375 * IN
 AXLE_Z = WHEEL_R
@@ -546,30 +546,100 @@ def wood_mat(name, light_c="#E6C594", dark_c="#C99A62", rough=0.6, coat=0.0, sca
     return m
 
 
-def paint_mat(name, base, stripe=None, stripe_w=0.004, rough=0.4, coat=0.0):
-    """Homemade enamel on pine (a little grain shows through), with an
-    optional stripe down the top centre line (object y)."""
+def derby_paint(name, base, stripes=(), zones=(), rough=0.30, coat=1.0, coat_rough=0.035):
+    """A hand-painted pinewood car: enamel (base colour; None = natural pine
+    under varnish) over the block's grain, which shows a little through the
+    paint as colour and as raised grain; faint brush streaks along the car;
+    roughness that varies a little; paint pooled darker in the crevices and
+    thinner (lighter) on sharp edges (Cycles); a glossy clearcoat with a
+    trace of orange peel. stripes: (y centre, half width, colour) painted
+    down the car (object y); zones: (x0, x1, z0, z1, |y| max, colour) such
+    as painted windows or a cockpit."""
     m, nt, b = _bsdf_mat(name)
-    g = grain(nt, "#FFFFFF", "#D8D8D8", 5.0)
-    col = lin(base)
-    if stripe:
-        tc = nt.nodes.new("ShaderNodeTexCoord")
-        sep = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(tc.outputs["Object"], sep.inputs[0])
-        st = math_node(nt, "LESS_THAN", math_node(nt, "ABSOLUTE", sep.outputs["Y"]), stripe_w)
-        col = mixc(nt, st, col, lin(stripe))
-    mul = nt.nodes.new("ShaderNodeMix"); mul.data_type = "RGBA"; mul.blend_type = "MULTIPLY"
-    mul.inputs["Factor"].default_value = 0.2
-    ins = [s for s in mul.inputs if s.type == "RGBA"]
-    if isinstance(col, bpy.types.NodeSocket):
-        nt.links.new(col, ins[0])
+    N, L = nt.nodes, nt.links
+    tc = N.new("ShaderNodeTexCoord")
+    sep = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Object"], sep.inputs[0])
+    # the pine: growth rings as bands along the car, wobbled by noise
+    wv = N.new("ShaderNodeTexWave"); wv.wave_type = "BANDS"; wv.bands_direction = "Y"
+    wv.inputs["Scale"].default_value = 260.0; wv.inputs["Distortion"].default_value = 14.0
+    wv.inputs["Detail"].default_value = 3.0; wv.inputs["Detail Scale"].default_value = 1.5
+    mpw = N.new("ShaderNodeMapping"); mpw.inputs["Scale"].default_value = (0.08, 1.0, 1.6)
+    L.new(tc.outputs["Object"], mpw.inputs["Vector"]); L.new(mpw.outputs["Vector"], wv.inputs["Vector"])
+    ring = math_node(nt, "POWER", wv.outputs["Fac"], 3.0)
+    # brush streaks: noise stretched along x
+    br = N.new("ShaderNodeTexNoise"); br.inputs["Scale"].default_value = 420.0; br.inputs["Detail"].default_value = 4.0
+    mpb = N.new("ShaderNodeMapping"); mpb.inputs["Scale"].default_value = (0.06, 1.0, 1.0)
+    L.new(tc.outputs["Object"], mpb.inputs["Vector"]); L.new(mpb.outputs["Vector"], br.inputs["Vector"])
+    if base is None:
+        col = mixc(nt, math_node(nt, "MULTIPLY", ring, 0.75), lin("#EACD9C"), lin("#C99258"))
     else:
-        ins[0].default_value = col
-    nt.links.new(g, ins[1])
-    nt.links.new([o for o in mul.outputs if o.type == "RGBA"][0], b.inputs["Base Color"])
-    b.inputs["Roughness"].default_value = rough
+        col = mixc(nt, math_node(nt, "MULTIPLY", ring, 0.06), lin(base), (0.0, 0.0, 0.0, 1.0))
+    for (yc, w, sc) in stripes:
+        d = math_node(nt, "ABSOLUTE", math_node(nt, "SUBTRACT", sep.outputs["Y"], yc))
+        k = math_node(nt, "LESS_THAN", d, w)
+        k = math_node(nt, "MULTIPLY", k, math_node(nt, "GREATER_THAN", sep.outputs["Z"], BODY_Z + 0.002))
+        col = mixc(nt, k, col, mixc(nt, math_node(nt, "MULTIPLY", ring, 0.05), lin(sc), (0, 0, 0, 1)))
+    for (x0, x1, z0, z1, ym, zc) in zones:
+        k = math_node(nt, "MULTIPLY", math_node(nt, "GREATER_THAN", sep.outputs["X"], x0),
+                      math_node(nt, "LESS_THAN", sep.outputs["X"], x1))
+        k = math_node(nt, "MULTIPLY", k, math_node(nt, "MULTIPLY",
+                      math_node(nt, "GREATER_THAN", sep.outputs["Z"], z0), math_node(nt, "LESS_THAN", sep.outputs["Z"], z1)))
+        k = math_node(nt, "MULTIPLY", k, math_node(nt, "LESS_THAN", math_node(nt, "ABSOLUTE", sep.outputs["Y"]), ym))
+        col = mixc(nt, k, col, lin(zc))
+    # paint thinner on the sharp edges, pooled in the crevices
+    geo = N.new("ShaderNodeNewGeometry")
+    edge = math_node(nt, "MULTIPLY", math_node(nt, "SUBTRACT", geo.outputs["Pointiness"], 0.52), 3.0)
+    edge = math_node(nt, "MINIMUM", math_node(nt, "MAXIMUM", edge, 0.0), 0.25)
+    col = mixc(nt, edge, col, (1.0, 0.97, 0.92, 1.0))
+    ao = N.new("ShaderNodeAmbientOcclusion"); ao.inputs["Distance"].default_value = 0.004; ao.samples = 8
+    L.new(col, ao.inputs["Color"])
+    col = mixc(nt, math_node(nt, "SUBTRACT", 1.0, ao.outputs["AO"]), ao.outputs["Color"],
+               mixc(nt, 0.35, ao.outputs["Color"], (0, 0, 0, 1)))
+    L.new(col, b.inputs["Base Color"])
+    L.new(math_node(nt, "MULTIPLY_ADD", br.outputs["Fac"], 0.14, rough - 0.07), b.inputs["Roughness"])
+    # raised grain and the brush, under the paint
+    bh = math_node(nt, "ADD", math_node(nt, "MULTIPLY", ring, 0.5), br.outputs["Fac"])
+    bump = N.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = 0.10 if base is not None else 0.16
+    bump.inputs["Distance"].default_value = 0.00015
+    L.new(bh, bump.inputs["Height"]); L.new(bump.outputs["Normal"], b.inputs["Normal"])
     b.inputs["Coat Weight"].default_value = coat
-    b.inputs["Coat Roughness"].default_value = 0.05
-    m.diffuse_color = lin(base)
+    b.inputs["Coat Roughness"].default_value = coat_rough
+    b.inputs["Coat IOR"].default_value = 1.5
+    if coat:   # orange peel: the faintest ripple in the clearcoat
+        op = N.new("ShaderNodeTexNoise"); op.inputs["Scale"].default_value = 2600.0
+        L.new(tc.outputs["Object"], op.inputs["Vector"])
+        cb = N.new("ShaderNodeBump"); cb.inputs["Strength"].default_value = 0.025
+        cb.inputs["Distance"].default_value = 0.00005
+        L.new(op.outputs["Fac"], cb.inputs["Height"]); L.new(cb.outputs["Normal"], b.inputs["Coat Normal"])
+    m.diffuse_color = lin(base) if base else lin("#E2C18E")
+    return m
+
+
+def paint_mat(name, base, stripe=None, stripe_w=0.004, rough=0.4, coat=0.0):
+    """A board car's paint (see derby_paint): one optional centre stripe."""
+    return derby_paint(name, base, [(0.0, stripe_w, stripe)] if stripe else (), rough=rough,
+                       coat=max(coat, 0.35), coat_rough=0.05 if coat else 0.12)
+
+
+def plastic_mat(name, color, rough):
+    """Moulded black plastic: a slight sheen, a little roughness variation."""
+    m, nt, b = _bsdf_mat(name)
+    b.inputs["Base Color"].default_value = lin(color)
+    nz = nt.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 900.0
+    nt.links.new(math_node(nt, "MULTIPLY_ADD", nz.outputs["Fac"], 0.12, rough - 0.06), b.inputs["Roughness"])
+    b.inputs["Specular IOR Level"].default_value = 0.55
+    m.diffuse_color = lin(color)
+    return m
+
+
+def tungsten_mat():
+    """Tungsten putty-grey metal, ground flat: dull, with fine swirl marks."""
+    m, nt, b = _bsdf_mat("Tungsten")
+    b.inputs["Base Color"].default_value = lin("#8A8C90")
+    b.inputs["Metallic"].default_value = 1.0
+    nz = nt.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 1500.0
+    nt.links.new(math_node(nt, "MULTIPLY_ADD", nz.outputs["Fac"], 0.15, 0.22), b.inputs["Roughness"])
+    m.diffuse_color = lin("#8A8C90")
     return m
 
 
@@ -671,9 +741,17 @@ def light(name, kind, loc, target, energy, color="#FFFFFF", size=0.1, coll=None,
 
 
 # ==================================================================== cars ===
-# Profiles: top height of the block above its underside at x (rear -CAR_L/2
-# to front +CAR_L/2). Homemade shapes: wedges, blocks, a bullet; the grown-up
-# builds are lower, smoother and glossier, but still one pine block.
+# Hand-built pinewood derby cars, true to the Awana kit: one pine block 7 in
+# long, 1.75 in wide and at most 1.25 in tall, cut to shape, sanded round,
+# painted in glossy enamel under a clearcoat (the pine's grain still shows a
+# little through it), with 3/32 in nail axles and 1.18 in plastic wheels.
+#
+# A body is lofted from cross-sections along the car (x, rear -CAR_L/2 to
+# front +CAR_L/2), every corner filleted and both ends rounded, so nothing
+# is a box. Profiles give the section at x: top (height above the underside),
+# hw (half width at the bottom), and optionally tw (half width at the top:
+# a cabin or an engine cover narrower than the block) and hs (the height
+# where the sides turn in toward it).
 def p_wedge(hr, hf):
     return lambda x: hf + (hr - hf) * (CAR_L / 2 - x) / CAR_L
 
@@ -710,39 +788,161 @@ def hw_taper(x):
     return CAR_W / 2 - (0.004 * (x / (CAR_L / 2)) ** 2 if x > 0 else 0.0)
 
 
-def body_mesh(name, top, hw, zb, n=28):
-    xs = [-CAR_L / 2 + CAR_L * i / n for i in range(n + 1)]
-    verts = []
-    for x in xs:
-        w, h = hw(x), top(x)
-        verts += [(x, -w, zb), (x, w, zb), (x, w, zb + h), (x, -w, zb + h)]
-    faces = []
+def u_of(x):
+    """0 at the car's rear, 1 at its nose."""
+    return (x + CAR_L / 2) / CAR_L
+
+
+def x_of(u):
+    return -CAR_L / 2 + u * CAR_L
+
+
+def sstep(a, b, u):
+    return smooth(clamp((u - a) / (b - a))) if b != a else float(u >= a)
+
+
+def fillet_poly(pts, radii, seg=5):
+    """A closed polygon (2D) with each corner rounded by its radius. Every
+    corner gives seg + 1 points, so sections with the same corner count
+    always have the same number of points (they can be lofted)."""
+    out = []
+    n = len(pts)
     for i in range(n):
-        a, b = 4 * i, 4 * (i + 1)
-        for k in range(4):
-            k2 = (k + 1) % 4
+        p = Vector(pts[i]); a = Vector(pts[i - 1]); b = Vector(pts[(i + 1) % n])
+        da, db = a - p, b - p
+        la, lb = da.length, db.length
+        r = radii[i]
+        ang = math.acos(max(-1.0, min(1.0, da.normalized().dot(db.normalized())))) if la > 1e-7 and lb > 1e-7 else math.pi
+        if r < 1e-5 or ang > math.pi - 2e-3:
+            # straight through (or no rounding): spread the points a hair
+            # along the two edges so no face has zero size
+            e = 0.00008
+            for k in range(seg + 1):
+                t = 1 - 2 * k / seg
+                q = p + (da.normalized() * e * t if t > 0 else -db.normalized() * e * t) if la > 1e-7 and lb > 1e-7 else p
+                out.append((q.x, q.y))
+            continue
+        da.normalize(); db.normalize()
+        t = r / math.tan(ang / 2)
+        tmax = 0.48 * min(la, lb)
+        if t > tmax:
+            t = tmax; r = t * math.tan(ang / 2)
+        c = p + (da + db).normalized() * (r / math.sin(ang / 2))
+        v1, v2 = p + da * t - c, p + db * t - c
+        a1, a2 = math.atan2(v1.y, v1.x), math.atan2(v2.y, v2.x)
+        d = a2 - a1
+        while d > math.pi:
+            d -= 2 * math.pi
+        while d < -math.pi:
+            d += 2 * math.pi
+        for k in range(seg + 1):
+            aa = a1 + d * k / seg
+            out.append((c.x + r * math.cos(aa), c.y + r * math.sin(aa)))
+    return out
+
+
+def body_mesh(name, top, hw, zb, tw=None, hs=None, rt=0.003, rb=0.0012, ends=(0.0025, 0.003),
+              x0=None, x1=None, n=64, seg=5):
+    """The lofted, rounded body (see the note above). rt: radius of the top
+    edges (a number or a function of x); ends: radius of the rear and front
+    ends' rounding; x0/x1: the part's length (default the whole block)."""
+    x0 = -CAR_L / 2 if x0 is None else x0
+    x1 = CAR_L / 2 if x1 is None else x1
+
+    def sect(x, d):
+        xc = min(max(x, x0 + 1e-6), x1 - 1e-6)
+        h, w = top(xc), hw(xc)
+        t = min(tw(xc), w) if tw else w
+        s = hs(xc) if hs else h * 0.5
+        r_t = rt(xc) if callable(rt) else rt
+        w, t, h, z0 = w - d, t - d, h - d, d
+        s = min(max(s - d * 0.5, z0 + 0.0004), h - 0.0003)
+        r_t = max(0.0004, min(r_t, (h - z0) * 0.45))
+        pts = [(-w, z0), (w, z0), (w, s), (t, h), (-t, h), (-w, s)]
+        rad = [max(rb - d, 0.0003)] * 2 + [0.0016, r_t, r_t, 0.0016]
+        return [(x, y, zb + z) for y, z in fillet_poly(pts, rad, seg)]
+
+    def end_r(x, want):
+        return max(0.0004, min(want, (top(x) - 0.0012) / 2, hw(x) * 0.45))
+    rr = end_r(x0 + 1e-6, ends[0]); rf = end_r(x1 - 1e-6, ends[1])
+    K = 6
+    stations = []
+    for k in range(K):
+        phi = k / K * math.pi / 2
+        stations.append((x0 + rr * (1 - math.cos(phi)), rr * (1 - math.sin(phi))))
+    for i in range(n + 1):
+        stations.append((x0 + rr + (x1 - rf - x0 - rr) * i / n, 0.0))
+    for k in range(K - 1, -1, -1):
+        phi = k / K * math.pi / 2
+        stations.append((x1 - rf * (1 - math.cos(phi)), rf * (1 - math.sin(phi))))
+    verts, faces = [], []
+    P = None
+    for (x, d) in stations:
+        s = sect(x, d)
+        P = len(s)
+        verts += s
+    for i in range(len(stations) - 1):
+        a, b = i * P, (i + 1) * P
+        for k in range(P):
+            k2 = (k + 1) % P
             faces.append((a + k, a + k2, b + k2, b + k))
-    faces.append((3, 2, 1, 0))
-    faces.append((4 * n, 4 * n + 1, 4 * n + 2, 4 * n + 3))
+    faces.append(tuple(range(P - 1, -1, -1)))
+    last = (len(stations) - 1) * P
+    faces.append(tuple(range(last, last + P)))
     me = bpy.data.meshes.new(name)
     me.from_pydata(verts, [], faces)
     bm = bmesh.new(); bm.from_mesh(me)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(me); bm.free()
+    me.shade_smooth()
     return me
 
 
-def wheel_mesh(name, tire, hub):
+def smooth_normals(ob):
+    """Weighted normals: big flat faces stay flat, the rounded edges catch
+    the light (the hard-surface trick)."""
+    wn = ob.modifiers.new("Weighted normals", "WEIGHTED_NORMAL")
+    wn.mode = "FACE_AREA"; wn.weight = 50; wn.keep_sharp = True
+    return ob
+
+
+def wheel_mesh(name, tire, hub, side=1):
+    """An Awana-style moulded plastic wheel, lathed from its profile: a
+    slightly crowned tread with chamfered rims, a plain inner face with a
+    small hub boss, and on the outside a dished face with a raised hub ring,
+    the axle boss and six thin moulded ribs (so a spinning wheel shows it).
+    side +1: its outer face toward +y; -1: toward -y."""
+    R, h, rh = WHEEL_R, WHEEL_W / 2, 0.0012
+    prof = [  # (radius, y outward), around the section; material per segment start
+        (rh, -h - 0.0004, 0), (0.0030, -h - 0.0004, 0), (0.0034, -h, 0), (R - 0.0012, -h, 0),
+        (R - 0.0002, -h + 0.0006, 0), (R, -h + 0.0014, 0), (R + 0.00008, 0.0, 0), (R, h - 0.0014, 0),
+        (R - 0.0002, h - 0.0006, 0), (R - 0.0010, h, 0), (R - 0.0016, h - 0.0002, 1),
+        (R - 0.0026, h - 0.0013, 1), (0.0052, h - 0.0016, 1), (0.0043, h - 0.0013, 1),
+        (0.0037, h - 0.0003, 1), (0.0027, h, 1), (rh + 0.0003, h, 1), (rh, h - 0.0005, 0),
+    ]
+    S = 64
     bm = bmesh.new()
-    bm_cyl(bm, (0, 0, 0), WHEEL_R, WHEEL_W, "Y", 0, seg=28)
-    bm_cyl(bm, (0, 0, 0), WHEEL_R * 0.42, WHEEL_W + 0.001, "Y", 1, seg=16)
-    for sy in (-1, 1):   # moulded spokes on the outside face: shows the spin
-        for a in range(5):
-            ang = a * 2 * math.pi / 5
-            c = (math.cos(ang) * WHEEL_R * 0.66, sy * (WHEEL_W / 2 + 0.0002), math.sin(ang) * WHEEL_R * 0.66)
-            bm_box(bm, c, (0.0022, 0.0005, 0.0022), 1)
-    me = bpy.data.meshes.new(name)
+    rings = []
+    for j in range(S):
+        a = 2 * math.pi * j / S
+        rings.append([bm.verts.new((r * math.cos(a), side * y, r * math.sin(a))) for r, y, _ in prof])
+    n = len(prof)
+    for j in range(S):
+        A, B = rings[j], rings[(j + 1) % S]
+        for i in range(n):
+            i2 = (i + 1) % n
+            f = bm.faces.new((A[i], A[i2], B[i2], B[i]))
+            f.material_index = prof[i][2]
+            f.smooth = True
+    # six moulded ribs across the dish
+    for k in range(6):
+        a = 2 * math.pi * k / 6 + 0.26
+        rot = Matrix.Rotation(-a, 3, "Y")
+        c = rot @ Vector(((0.0052 + R - 0.0026) / 2, side * (h - 0.0011), 0))
+        bm_box(bm, c, (R - 0.0026 - 0.0052, 0.0007, 0.0007), 1, rot)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
     bm.to_mesh(me); bm.free()
     for m in (tire, hub):
         me.materials.append(m)
@@ -750,11 +950,14 @@ def wheel_mesh(name, tire, hub):
 
 
 def nail_mesh(name, steel):
+    """A 3/32 in polished nail: the shaft and a slightly domed head."""
     bm = bmesh.new()
-    bm_cyl(bm, (0, 0.011, 0), 0.0011, 0.022, "Y", 0, seg=8)
-    bm_cyl(bm, (0, -0.0004, 0), 0.0025, 0.0008, "Y", 0, seg=12)
+    bm_cyl(bm, (0, 0.011, 0), 3 / 64 * IN, 0.022, "Y", 0, seg=12)
+    bm_cyl(bm, (0, -0.0003, 0), 0.0025, 0.0006, "Y", 0, seg=24)
+    bm_sphere(bm, (0, -0.0006, 0), 0.0024, 0, scale=(1, 0.25, 1))
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me); bm.free()
+    me.shade_smooth()
     me.materials.append(steel)
     return me
 
@@ -763,29 +966,41 @@ class Car:
     pass
 
 
-def build_car(name, coll, M, top, hw, paint, extras=(), rnd=None, tuned=False):
+def place(ob, root, coll, parts, loc=(0, 0, 0), mtx=None):
+    ob.parent = root
+    if mtx is not None:
+        ob.matrix_basis = Matrix.Translation(Vector(loc)) @ mtx
+    else:
+        ob.location = loc
+    parts.append(ob)
+    return ob
+
+
+def build_car(name, coll, M, top, hw, paint, extras=(), rnd=None, tuned=False, tw=None, hs=None,
+              rt=None, ends=(0.0025, 0.003)):
     """One pinewood car: root empty at the track contact point, x forward.
-    extras: 'dots' / 'squares' (side stickers), 'weights' (tungsten on top),
-    'spoiler' (a little pine wing), 'driver' (a round wooden head)."""
+    extras: 'dots' / 'squares' (side stickers), 'weights' (tungsten plugs on
+    top), 'spoiler' (a little pine wing), 'driver' (a round wooden head)."""
     rnd = rnd or random.Random(hash(name) & 0xFFFF)
-    c = Car(); c.name = name
+    c = Car(); c.name = name; c.parts = []; c.top = top; c.hw = hw
     root = link(bpy.data.objects.new(name, None), coll)
     root.empty_display_size = 0.05
     root.rotation_mode = "XYZ"
     c.root = root
-    body = link(bpy.data.objects.new(name + " body", body_mesh(name + " body", top, hw, BODY_Z)), coll)
-    body.parent = root
+    rt = rt if rt is not None else (0.0045 if tuned else 0.003)
+    body = link(bpy.data.objects.new(name + " body", body_mesh(name + " body", top, hw, BODY_Z, tw, hs, rt,
+                                                               ends=ends)), coll)
+    place(body, root, coll, c.parts)
     body.data.materials.append(paint)
-    bev = body.modifiers.new("Bevel", "BEVEL")
-    bev.width = 0.0035 if tuned else 0.0018
-    bev.segments = 3 if tuned else 2
-    bev.limit_method = "ANGLE"; bev.angle_limit = math.radians(40)
+    smooth_normals(body)
     bm = bmesh.new()
     mats = [M["slot"]]
-    for sx in (-1, 1):
+    for sx in (-1, 1):   # the axle slots' ends, where the nails go in
         x = sx * WHEELBASE / 2
+        if hw(x) < CAR_W / 2 - 0.0005 or top(x) < 0.008:
+            continue
         for sy in (-1, 1):
-            bm_box(bm, (x, sy * (hw(x) + 0.0001), BODY_Z + 0.0032), (0.0028, 0.0004, 0.0064), 0)
+            bm_box(bm, (x, sy * (hw(x) + 0.00005), BODY_Z + 0.0022), (0.0024, 0.0002, 0.0040), 0)
     if "dots" in extras or "squares" in extras:
         cols = rnd.sample(M["sticker_cols"], 3)
         base = len(mats)
@@ -796,17 +1011,15 @@ def build_car(name, coll, M, top, hw, paint, extras=(), rnd=None, tuned=False):
             if zmax < 0.008:
                 continue
             for sy in (-1, 1):
-                p = (x, sy * (hw(x) + 0.0003), BODY_Z + rnd.uniform(0.006, zmax))
+                p = (x, sy * (hw(x) + 0.0002), BODY_Z + rnd.uniform(0.006, zmax))
                 mi = base + i % 3
                 if "dots" in extras:
-                    bm_cyl(bm, p, rnd.uniform(0.0035, 0.006), 0.0004, "Y", mi, seg=16)
+                    bm_cyl(bm, p, rnd.uniform(0.0035, 0.006), 0.0003, "Y", mi, seg=20)
                 else:
                     s = rnd.uniform(0.006, 0.01)
-                    bm_box(bm, p, (s, 0.0004, s * 0.8), mi)
+                    bm_box(bm, p, (s, 0.0003, s * 0.8), mi)
     if "weights" in extras:
-        mats.append(M["tungsten"]); wi = len(mats) - 1
-        for x in (-0.066, -0.054, -0.042):
-            bm_cyl(bm, (x, 0.0, BODY_Z + top(x) - 0.0008), 0.0042, 0.003, "Z", wi, seg=18)
+        add_plugs(bm, mats, M, top, (-0.066, -0.054, -0.042))
     if "spoiler" in extras:
         mats.append(M["pine"]); wi = len(mats) - 1
         zt = BODY_Z + top(-CAR_L / 2 + 0.012)
@@ -817,35 +1030,77 @@ def build_car(name, coll, M, top, hw, paint, extras=(), rnd=None, tuned=False):
         x = -0.02
         bm_sphere(bm, (x, 0.0, BODY_Z + top(x) + 0.006), 0.0075, wi)
     det = bm_obj(name + " details", bm, coll, mats)
-    det.parent = root
+    place(det, root, coll, c.parts)
     c.wheels = []
-    wme = M["wheel_tuned"] if tuned else M["wheel"]
     for sx in (1, -1):
         for sy in (-1, 1):
             x = sx * WHEELBASE / 2
-            w = link(bpy.data.objects.new(f"{name} wheel", wme), coll)
-            w.parent = root; w.location = (x, sy * WHEEL_Y, AXLE_Z)
+            w = link(bpy.data.objects.new(f"{name} wheel", M["wheel"][sy]), coll)
+            place(w, root, coll, c.parts, (x, sy * WHEEL_Y, AXLE_Z))
+            smooth_normals(w)
             w.rotation_mode = "XYZ"
             c.wheels.append(w)
             a = link(bpy.data.objects.new(f"{name} axle", M["nail"]), coll)
-            a.parent = root
-            a.location = (x, sy * (WHEEL_Y + WHEEL_W / 2 + 0.0009), AXLE_Z)
+            place(a, root, coll, c.parts, (x, sy * (WHEEL_Y + WHEEL_W / 2 + 0.0006), AXLE_Z))
             a.rotation_euler = (0, 0, 0 if sy < 0 else math.pi)
     return c
+
+
+def add_plugs(bm, mats, M, top, xs, y=0.0):
+    """Tungsten weight plugs (1/4 in cylinders) pressed into drilled holes,
+    flush with the top: a dark ring of the hole shows round each one."""
+    mats.append(M["tungsten"]); wi = len(mats) - 1
+    mats.append(M["hole"]); hi = len(mats) - 1
+    for x in xs:
+        zt = BODY_Z + top(x)
+        bm_cyl(bm, (x, y, zt - 0.0005), 0.0036, 0.0011, "Z", hi, seg=28)
+        bm_cyl(bm, (x, y, zt - 0.0014), 1 / 8 * IN, 0.003, "Z", wi, seg=28)
+
+
+def decal(c, coll, M, text, loc, mtx, r):
+    """A round white number decal (a vinyl sticker) with its black number,
+    lying on the surface at loc; mtx turns +z to the surface's normal."""
+    bm = bmesh.new()
+    bm_cyl(bm, (0, 0, 0.00006), r, 0.00012, "Z", 0, seg=40)
+    bm_cyl(bm, (0, 0, 0.00004), r + 0.0005, 0.00008, "Z", 1, seg=40)
+    d = bm_obj(f"{c.name} decal", bm, coll, [M["decal"], M["decal_rim"]])
+    place(d, c.root, coll, c.parts, loc, mtx)
+    t = text_obj(f"{c.name} number", text, load_font("PaytoneOne-Regular.ttf"), r * 2.3, coll, M["decal_ink"])
+    place(t, c.root, coll, c.parts, Vector(loc) + mtx.to_3x3() @ Vector((-r * 0.03, -r * 0.10, 0.00014)), mtx)
+    return d
+
+
+def top_frame(c, x, y=0.0, side=None):
+    """(point, matrix) for a decal on the top of car c at x (text reading
+    from the nose), or on its side (side = +1 / -1, text along the car)."""
+    if side:
+        z = BODY_Z + c.top(x) * 0.48
+        p = Vector((x, side * (c.hw(x) + 0.00002), z))
+        m = Matrix.Rotation(math.pi / 2, 4, "X") if side < 0 else \
+            Matrix.Rotation(math.pi, 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "X")
+        return p, m
+    e = 0.002
+    slope = (c.top(x + e) - c.top(x - e)) / (2 * e)
+    p = Vector((x, y, BODY_Z + c.top(x)))
+    m = Matrix.Rotation(math.atan(-slope), 4, "Y") @ Matrix.Rotation(math.pi / 2, 4, "Z")
+    return p, m
 
 
 def car_assets():
     M = {}
     M["slot"] = mat("Axle slot", "#2a1a0e", 0.8)
-    M["tire"] = mat("Black plastic wheel", "#0d0d0e", 0.38)
-    M["hub"] = mat("Wheel hub", "#1c1c1e", 0.45)
-    M["hub_tuned"] = mat("Polished hub", "#C9CCD0", 0.15, metal=1.0)
-    M["steel"] = mat("Nail steel", "#cfd2d6", 0.25, metal=1.0)
-    M["tungsten"] = mat("Tungsten", "#6d6f73", 0.3, metal=1.0)
-    M["pine"] = wood_mat("Raw pine", scale=8.0)
-    M["wheel"] = wheel_mesh("Wheel", M["tire"], M["hub"])
-    M["wheel_tuned"] = wheel_mesh("Tuned wheel", M["tire"], M["hub_tuned"])
+    M["tire"] = plastic_mat("Wheel plastic", "#141416", 0.30)
+    M["hub"] = plastic_mat("Wheel hub (moulded)", "#1B1B1E", 0.42)
+    M["steel"] = mat("Nail steel", "#DADDE1", 0.10, metal=1.0)
+    M["tungsten"] = tungsten_mat()
+    M["hole"] = mat("Drilled hole", "#120c08", 0.9)
+    M["pine"] = derby_paint("Raw pine", None, rough=0.62, coat=0.0)
+    M["wheel"] = {1: wheel_mesh("Wheel R", M["tire"], M["hub"], 1), -1: wheel_mesh("Wheel L", M["tire"], M["hub"], -1)}
     M["nail"] = nail_mesh("Nail axle", M["steel"])
+    M["decal"] = mat("Decal vinyl", "#F4F2EC", 0.32, coat=0.6)
+    M["decal_rim"] = mat("Decal rim", "#141416", 0.4, coat=0.6)
+    M["decal_ink"] = mat("Decal number", "#141416", 0.35, coat=0.6)
+    M["helmet"] = mat("Driver helmet", "#F4F2EC", 0.2, coat=1.0)
     sc = {"white": "#F6F4EE", "yellow": "#F7C531", "red": "#D9352E", "blue": "#2F64C8",
           "green": "#3E9E4F", "black": "#1A1A1C", "orange": "#EE7A22", "pink": "#E86AA6"}
     M["sticker"] = {k: mat(f"Sticker {k}", v, 0.3, coat=0.4) for k, v in sc.items()}
@@ -1400,10 +1655,10 @@ def build_board(coll, M):
 G = 9.81
 SLOMO = 0.55          # the race plays at 55 % speed: a gentle slow motion
 RACERS = [  # lane, colour, shape, extras, rolling resistance
-    ("Blue wedge", "#2F64C8", "wedge", ("dots",), 0.020),
-    ("Green block", "#3E9E4F", "block", ("squares", "driver"), 0.023),
-    ("Yellow bullet", "#F7C531", "bullet", (), 0.021),
-    ("Red grown-up build", "#B5121B", "sleek", ("weights",), 0.017),
+    ("Blue wedge", "#1E55C0", "wedge", (), 0.020),
+    ("Green stock car", "#2C8A46", "stock", (), 0.023),
+    ("Natural classic", None, "classic", (), 0.021),
+    ("Red Indy", "#BE111B", "indy", ("weights",), 0.017),
 ]
 S_REST = -(CAR_L / 2 + 0.008)
 
@@ -1427,16 +1682,105 @@ def simulate(mu, drag=0.012):
     return out
 
 
+def racer_shape(kind):
+    """The four racers' bodies (see the cars' note): a wedge, a low stock
+    car, a rounded classic and a tapered Indy car, each one Awana block."""
+    W = CAR_W / 2
+    if kind == "wedge":
+        top = lambda x: 0.0062 + 0.0222 * (1 - u_of(x)) ** 1.12
+        hw = lambda x: W - 0.0028 * sstep(0.84, 1.0, u_of(x))
+        return dict(top=top, hw=hw, rt=0.0042, ends=(0.003, 0.0026))
+    if kind == "stock":
+        def base(x):
+            u = u_of(x)
+            return 0.0150 - 0.0010 * sstep(0.0, 0.12, 1 - u) - 0.0035 * sstep(0.80, 1.0, u)
+        def cab(x):
+            u = u_of(x)
+            return sstep(0.25, 0.39, u) * (1 - sstep(0.58, 0.69, u))
+        top = lambda x: base(x) + 0.0098 * cab(x)
+        hs = lambda x: base(x) - 0.0004
+        tw = lambda x: W - (W - 0.0152) * sstep(0.0, 0.12, cab(x))
+        return dict(top=top, hw=hw_plain, tw=tw, hs=hs, rt=lambda x: 0.0028 + 0.0012 * cab(x), ends=(0.004, 0.004))
+    if kind == "classic":
+        def top(x):
+            u = u_of(x)
+            return 0.0205 + 0.0030 * math.sin(math.pi * clamp(u / 0.7)) - 0.0115 * sstep(0.62, 1.0, u) ** 1.6
+        hw = lambda x: W - 0.0030 * sstep(0.80, 1.0, u_of(x)) ** 1.5
+        return dict(top=top, hw=hw, rt=0.0062, ends=(0.0045, 0.0045))
+    # the Indy car: sidepods and an engine cover at the back, a cockpit, a
+    # long narrow nose; the front wing is its own piece (front axle in it)
+    def top(x):
+        u = u_of(x)
+        cover = 0.0165 + 0.0075 * sstep(0.22, 0.36, u)
+        nose = 0.0090 + (0.0225 - 0.0090) * math.cos(math.pi / 2 * clamp((u - 0.50) / 0.50)) ** 1.3
+        return lerp(cover, nose, sstep(0.44, 0.56, u))
+    hw = lambda x: lerp(W, lerp(0.0100, 0.0072, clamp((u_of(x) - 0.62) / 0.38)), sstep(0.38, 0.60, u_of(x)))
+    tw = lambda x: lerp(0.0098, hw(x), sstep(0.40, 0.52, u_of(x)))
+    hs = lambda x: lerp(0.0122, top(x) - 0.0004, sstep(0.40, 0.52, u_of(x)))
+    return dict(top=top, hw=hw, tw=tw, hs=hs, rt=0.0032, ends=(0.003, 0.0032))
+
+
+def racer_paint(name, col, kind):
+    W = CAR_W / 2
+    if kind == "wedge":     # twin white racing stripes
+        return derby_paint(name, col, [(-0.0048, 0.0012, "#F4F2EC"), (0.0048, 0.0012, "#F4F2EC")])
+    if kind == "stock":     # painted-on windows (gloss black), a white rocker stripe
+        win = [(x_of(0.255), x_of(0.685), BODY_Z + 0.0158, BODY_Z + 0.0222, 1.0, "#0E0F12")]
+        pillar = [(x_of(0.465), x_of(0.485), BODY_Z + 0.0150, BODY_Z + 0.0230, 1.0, col)]
+        rocker = [(-1.0, 1.0, BODY_Z + 0.0016, BODY_Z + 0.0036, 1.0, "#F4F2EC")]
+        return derby_paint(name, col, (), win + pillar + rocker)
+    if kind == "classic":   # natural pine under varnish, a painted yellow stripe with black pinstripes
+        return derby_paint(name, None, [(0.0, 0.0072, "#141416"), (0.0, 0.0060, "#F2B91D")], rough=0.36,
+                           coat=1.0, coat_rough=0.05)
+    cockpit = [(x_of(0.445), x_of(0.545), BODY_Z + 0.0170, 1.0, 0.0062, "#0E0F12")]
+    return derby_paint(name, col, [(0.0, 0.0016, "#F4F2EC")], cockpit, rough=0.26, coat_rough=0.03)
+
+
 def build_racers(coll, M):
     cars = []
     for i, (name, col, kind, extras, mu) in enumerate(RACERS):
-        tuned = kind == "sleek"
-        paint = paint_mat(name + " paint", col, "#F6F4EE" if kind == "bullet" else None, 0.004,
-                          rough=0.12 if tuned else 0.38, coat=1.0 if tuned else 0.0)
-        top = {"wedge": p_wedge(0.03, 0.008), "block": p_block(0.026), "bullet": p_bullet(0.027),
-               "sleek": p_sleek()}[kind]
-        c = build_car(name, coll, M, top, hw_taper if tuned else hw_plain, paint, extras,
-                      random.Random(40 + i), tuned=tuned)
+        sh = racer_shape(kind)
+        paint = racer_paint(name + " paint", col, kind)
+        c = build_car(name, coll, M, sh["top"], sh["hw"], paint, (), random.Random(40 + i), tuned=True,
+                      tw=sh.get("tw"), hs=sh.get("hs"), rt=sh["rt"], ends=sh["ends"])
+        if kind == "wedge":
+            p, m = top_frame(c, x_of(0.42)); decal(c, coll, M, "7", p, m, 0.0085)
+            for sd in (-1, 1):
+                p, m = top_frame(c, x_of(0.30), side=sd)
+                p.z = BODY_Z + sh["top"](x_of(0.30)) * 0.5
+                decal(c, coll, M, "7", p, m, 0.0068)
+        elif kind == "stock":
+            p, m = top_frame(c, x_of(0.475)); decal(c, coll, M, "12", p, m, 0.0080)
+            for sd in (-1, 1):
+                p, m = top_frame(c, x_of(0.47), side=sd)
+                p.z = BODY_Z + 0.0080
+                decal(c, coll, M, "12", p, m, 0.0058)
+        elif kind == "indy":
+            p, m = top_frame(c, x_of(0.68)); decal(c, coll, M, "3", p, m, 0.0056)
+            for sd in (-1, 1):
+                p, m = top_frame(c, x_of(0.24), side=sd)
+                p.z = BODY_Z + 0.0062
+                decal(c, coll, M, "3", p, m, 0.0052)
+            parts_bm = bmesh.new(); mats = []
+            add_plugs(parts_bm, mats, M, sh["top"], (x_of(0.11), x_of(0.165), x_of(0.22)))
+            pb = bm_obj(name + " weights", parts_bm, coll, mats)
+            place(pb, c.root, coll, c.parts)
+            # the front wing (a thin plank the front axle goes through) and the rear wing
+            fw = link(bpy.data.objects.new(name + " front wing", body_mesh(
+                name + " front wing", lambda x: 0.0058, hw_plain, BODY_Z, rt=0.0016, ends=(0.002, 0.0026),
+                x0=x_of(0.72), x1=x_of(0.975), n=16)), coll)
+            fw.data.materials.append(paint); place(fw, c.root, coll, c.parts); smooth_normals(fw)
+            zt = BODY_Z + sh["top"](x_of(0.05))
+            rw = link(bpy.data.objects.new(name + " rear wing", body_mesh(
+                name + " rear wing", lambda x: 0.0026, hw_plain, zt + 0.0075, rt=0.0009, ends=(0.0011, 0.0011),
+                x0=-CAR_L / 2 + 0.0015, x1=-CAR_L / 2 + 0.0185, n=10)), coll)
+            rw.data.materials.append(paint); place(rw, c.root, coll, c.parts); smooth_normals(rw)
+            bm = bmesh.new()
+            for sy in (-1, 1):
+                bm_box(bm, (-CAR_L / 2 + 0.010, sy * 0.0085, zt + 0.004), (0.006, 0.0022, 0.0085), 0)
+            bm_sphere(bm, (x_of(0.50), 0.0, BODY_Z + 0.0200), 0.0047, 1, scale=(1.0, 0.95, 1.0))
+            posts = bm_obj(name + " wing posts", bm, coll, [paint, M["helmet"]])
+            place(posts, c.root, coll, c.parts)
         c.lane = LANES_Y[i]
         c.s = simulate(mu)
         cars.append(c)
