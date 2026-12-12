@@ -74,6 +74,22 @@ export async function googleClient(creds, { fetchFn = fetch } = {}) {
     async findMine(value) {
       return first(`appProperties has { key=${lit(PROP)} and value=${lit(value)} } and trashed = false`);
     },
+    /** Every file of this app carrying this property value (not in the trash). @param {string} value */
+    async allMine(value) {
+      const q = `appProperties has { key=${lit(PROP)} and value=${lit(value)} } and trashed = false`;
+      const ids = [];
+      let pageToken = '';
+      do {
+        const j = await call(`${DRIVE}/files?${new URLSearchParams({ q, fields: 'nextPageToken,files(id)', pageSize: '200', ...(pageToken ? { pageToken } : {}) })}`, {}, 'Drive search');
+        for (const f of j?.files || []) ids.push(f.id);
+        pageToken = j?.nextPageToken || '';
+      } while (pageToken);
+      return ids;
+    },
+    /** Move a file to the Drive trash (the owner can restore it for 30 days). @param {string} id */
+    async trash(id) {
+      await call(`${DRIVE}/files/${id}?fields=id`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }, 'Drive trash');
+    },
     /**
      * Make a folder or a spreadsheet (by MIME type) in `parent`, or in My Drive when this app may
      * not add to `parent` (drive.file sees only its own files). @param {string} name @param {string} mimeType @param {string} parent @param {string} value
@@ -94,15 +110,18 @@ export async function googleClient(creds, { fetchFn = fetch } = {}) {
     async findFile(folder, name) {
       return first(`name = ${lit(name)} and ${lit(folder)} in parents and trashed = false`);
     },
-    /** Save a PDF in the folder under this name (replacing the content of one already there). @param {string} folder @param {string} name @param {Uint8Array} bytes */
-    async savePdf(folder, name, bytes) {
+    /**
+     * Save a PDF in the folder under this name (replacing the content of one already there),
+     * tagged `pdf-<season>` so the season's purge finds it. @param {string} folder @param {string} name @param {Uint8Array} bytes @param {string} [season]
+     */
+    async savePdf(folder, name, bytes, season = '') {
       const have = await this.findFile(folder, name);
       if (have) {
         await call(`${UPLOAD}/files/${have}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/pdf' }, body: bytes }, 'Drive update');
         return { id: have, replaced: true };
       }
       const boundary = `gp${crypto.randomBytes(8).toString('hex')}`;
-      const meta = JSON.stringify({ name, parents: [folder], mimeType: 'application/pdf' });
+      const meta = JSON.stringify({ name, parents: [folder], mimeType: 'application/pdf', ...(season ? { appProperties: { [PROP]: `pdf-${season}` } } : {}) });
       const body = Buffer.concat([
         Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: application/pdf\r\n\r\n`),
         Buffer.from(bytes), Buffer.from(`\r\n--${boundary}--\r\n`),
@@ -160,6 +179,24 @@ export async function ensureHome(google, season, config) {
     }
   }
   return { folder, sheet, made };
+}
+
+/**
+ * The season's Drive copies to the TRASH (owner 2026-12-11: with the sign-ups, 60 days after race
+ * day or "Clear this season"): the PDFs tagged `pdf-<season>`, then the folder and the spreadsheet
+ * tagged for that season. Never another season's, never a file this app did not make (drive.file
+ * sees no other). Again = nothing more (the trash is left out of every search).
+ * @param {any} google @param {string} season @returns {Promise<{ pdfs: number, folder: boolean, sheet: boolean }>}
+ */
+export async function purgeSeason(google, season) {
+  if (!/^\d{4}$/.test(season)) throw new Error('No season to purge.');
+  const pdfs = await google.allMine(`pdf-${season}`);
+  for (const id of pdfs) await google.trash(id);
+  const folder = await google.findMine(`folder-${season}`);
+  if (folder) await google.trash(folder);
+  const sheet = await google.findMine(`sheet-${season}`);
+  if (sheet) await google.trash(sheet);
+  return { pdfs: pdfs.length, folder: Boolean(folder), sheet: Boolean(sheet) };
 }
 
 /** Strike a sheet row through (0-based row index on the tab). @param {number} sheetId @param {number} row */

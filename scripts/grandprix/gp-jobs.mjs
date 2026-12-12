@@ -29,7 +29,7 @@ import { fileURLToPath } from 'node:url';
 import { ADDRESS_RE, EPSON_ADDRESS, buildMessage, recipientAllowed, sendMail } from '../handbook/smtp.mjs';
 import { GP_LEADER_PAGES_MAX, GP_STACK_PAGES_MAX, appendPages, leaderSheets } from '../../shared/gpStack.js';
 import { sheetFileName } from '../../shared/raceSheet.js';
-import { ensureHome, googleClient, hideIdColumn, oauthCreds, strikeRequest } from './google.mjs';
+import { ensureHome, googleClient, hideIdColumn, oauthCreds, purgeSeason, strikeRequest } from './google.mjs';
 import { HEADERS, planRows } from './rows.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -147,7 +147,7 @@ export async function saveToGoogle(google, job, kit, now, who, config = CONFIG) 
       const bytes = await leaderSheets({ ...kit, season: job.season, racers: [r], now });
       files.set(sheetFileName(r), bytes);
       try {
-        await google.savePdf(folder, sheetFileName(r), bytes);
+        await google.savePdf(folder, sheetFileName(r), bytes, String(job.season?.season || ''));
       } catch (e) {
         drive = 'failed';
         const reason = /** @type {any} */ (e).reason || '';
@@ -179,6 +179,10 @@ export async function run(env, deps = {}) {
   const out = { print: 'none', drive: 'none', sheet: 'none', mail: 'none' };
   const dry = env.DRY_RUN === 'true';
   try {
+    if (job.kind === 'purge') {
+      out.drive = await purgeDrive(env, job, dry, deps, get);
+      return out;
+    }
     const kit = sheetKit();
     if (job.kind !== 'cancel' && !key) throw new Fatal('This job needs its key.');
     const mine = job.ct ? await openSealed(job.ct, key) : null;
@@ -241,6 +245,28 @@ export async function run(env, deps = {}) {
   } finally {
     const d = await w('POST', `/${id}/done`, out).catch(() => ({ status: 0 }));
     log(`Told the sync service (HTTP ${d.status}); the job is deleted there.`);
+  }
+}
+
+/**
+ * The purge (kind `purge`, owner 2026-12-11): the season's Drive copies to the trash, as the owner.
+ * @param {NodeJS.ProcessEnv} env @param {any} job @param {boolean} dry @param {any} deps @param {typeof fetch} get
+ * @returns {Promise<'deleted' | 'skipped' | 'failed'>}
+ */
+async function purgeDrive(env, job, dry, deps, get) {
+  const season = String(job.entry?.season || '');
+  const creds = oauthCreds(env);
+  if (!creds) { log('Drive purge: nothing done (the Google secrets are not set).'); return 'skipped'; }
+  if (dry) { log('Drive purge: skipped (dry run).'); return 'skipped'; }
+  try {
+    const google = await (deps.google || ((/** @type {any} */ c) => googleClient(c, { fetchFn: get })))(creds);
+    const r = await purgeSeason(google, season);
+    log(`Drive purge for ${season}: ${r.pdfs} race sheet(s), ${r.folder ? 'the folder' : 'no folder'} and ${r.sheet ? 'the spreadsheet' : 'no spreadsheet'} moved to the trash.`);
+    return 'deleted';
+  } catch (e) {
+    const why = /** @type {any} */ (e).reason === 'invalid_grant' ? ' The refresh token was refused: run scripts/grandprix/google-auth.mjs again (worker/README.md).' : '';
+    log(`::warning::The Drive purge did not finish (${/** @type {any} */ (e).message || e}).${why} The sync service starts it again.`);
+    return 'failed';
   }
 }
 

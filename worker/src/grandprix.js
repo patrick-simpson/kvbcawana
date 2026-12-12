@@ -487,6 +487,7 @@ export class GrandPrix {
     doc.data.list = [];
     doc.data.cleared = new Date(this.now()).toISOString();
     await doc.save();
+    await this.jobs?.purged(season.season);   // the season's Drive copies moved to the trash too (gpjobs.js)
     return n;
   }
 

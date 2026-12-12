@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { FOLDER_MIME, PROP, SCOPE, SHEET_MIME, TOKEN_URL, ensureHome, googleClient, hideIdColumn, oauthCreds, strikeRequest } from '../google.mjs';
+import { FOLDER_MIME, PROP, SCOPE, SHEET_MIME, TOKEN_URL, ensureHome, googleClient, hideIdColumn, oauthCreds, purgeSeason, strikeRequest } from '../google.mjs';
 import { AUTH_URL, clientFrom, consentUrl, exchange, pkce } from '../google-auth.mjs';
 
 const CREDS = { clientId: 'cid.apps.googleusercontent.com', clientSecret: 'csecret', refreshToken: '1//refresh' };
@@ -31,11 +31,18 @@ function standIn({ parentRefused = false } = {}) {
       files.push({ id, ...meta });
       return Response.json({ id });
     }
+    const one = /^https:\/\/www\.googleapis\.com\/drive\/v3\/files\/([^?]+)\?/.exec(u);
+    if (one && init.method === 'PATCH') {
+      const f = files.find((x) => x.id === one[1]);
+      if (!f) return Response.json({ error: { errors: [{ reason: 'notFound' }] } }, { status: 404 });
+      Object.assign(f, JSON.parse(init.body));
+      return Response.json({ id: f.id });
+    }
     if (u.startsWith('https://www.googleapis.com/drive/v3/files?')) {
       const q = new URL(u).searchParams.get('q');
       const m = /value='([^']+)'/.exec(q);
-      const hit = m ? files.find((f) => f.appProperties?.[PROP] === m[1]) : null;
-      return Response.json({ files: hit ? [{ id: hit.id }] : [] });
+      const hits = m ? files.filter((f) => f.appProperties?.[PROP] === m[1] && !f.trashed) : [];
+      return Response.json({ files: hits.map((f) => ({ id: f.id })) });
     }
     if (u.includes('?fields=sheets.properties')) return Response.json({ sheets: [{ properties: { sheetId: 0, title: 'Sheet1' } }] });
     if (u.includes(':batchUpdate')) return Response.json({});
@@ -115,4 +122,34 @@ test('the helper: one narrow permission, offline, PKCE; the token traded once; t
   assert.equal(sent.get('code_verifier'), verifier);
   const narrow = async () => Response.json({ refresh_token: 'R', scope: 'openid' });
   await assert.rejects(exchange({ clientId: 'a', clientSecret: 'b', code: 'C', verifier, redirect: 'x' }, narrow), /Drive permission/);
+});
+
+test('the purge: only this season\'s tagged PDFs, folder and spreadsheet go to the trash; again, nothing more', async () => {
+  const g = standIn();
+  g.files.push(
+    { id: 'p1', name: '012 A, B.pdf', appProperties: { [PROP]: 'pdf-2027' } },
+    { id: 'p2', name: '050 C, D.pdf', appProperties: { [PROP]: 'pdf-2027' } },
+    { id: 'p3', name: '012 E, F.pdf', appProperties: { [PROP]: 'pdf-2028' } },
+    { id: 'fo', name: 'Grand Prix 2027 race sheets', appProperties: { [PROP]: 'folder-2027' } },
+    { id: 'sh', name: 'Grand Prix 2027 car numbers', appProperties: { [PROP]: 'sheet-2027' } },
+    { id: 'fo8', name: 'Grand Prix 2028 race sheets', appProperties: { [PROP]: 'folder-2028' } },
+    { id: 'x', name: 'untagged.pdf' },
+  );
+  const google = await googleClient(CREDS, { fetchFn: g.fetchFn });
+  assert.deepEqual(await purgeSeason(google, '2027'), { pdfs: 2, folder: true, sheet: true });
+  assert.deepEqual(g.files.filter((f) => f.trashed).map((f) => f.id).sort(), ['fo', 'p1', 'p2', 'sh']);
+  assert.ok(g.calls.filter((c) => c.method === 'PATCH').every((c) => JSON.parse(c.body).trashed === true));   // trash, never delete
+  assert.ok(!g.calls.some((c) => c.method === 'DELETE'));
+  const before = g.calls.length;
+  assert.deepEqual(await purgeSeason(google, '2027'), { pdfs: 0, folder: false, sheet: false });
+  assert.ok(!g.calls.slice(before).some((c) => c.method === 'PATCH'));
+  await assert.rejects(purgeSeason(google, ''), /No season/);
+});
+
+test('a saved PDF is tagged with its season, so the purge finds it', async () => {
+  const g = standIn();
+  const google = await googleClient(CREDS, { fetchFn: g.fetchFn });
+  await google.savePdf('FOLDER', '012 A, B.pdf', new Uint8Array([1]), '2027');
+  const up = g.calls.find((c) => c.url.includes('uploadType=multipart'));
+  assert.match(Buffer.from(up.body).toString('latin1'), /"appProperties":\{"kvbcGrandPrix":"pdf-2027"\}/);
 });

@@ -534,6 +534,7 @@ export class SyncCore {
     await this.clubMail.arm().catch((err) => console.error('[mail] could not set the alarm', err));
     await this.gpReminder.tick();   // the Grand Prix build-day reminders, from their time (never throws)
     await this.gpReminder.arm();
+    await this.gpJobs.tick();   // a Drive purge due again after a failed start (gpjobs.js; never throws)
     return r;
   }
 
@@ -1436,6 +1437,7 @@ export class SyncCore {
     await this.friends.purge();
     // The Grand Prix sign-ups are deleted GP_PURGE_DAYS after race day (grandprix.js).
     await this.grandPrix.purge().catch((err) => console.error('[grandprix] purge failed', err));
+    await this.gpJobs.tick();   // a Drive purge still due (gpjobs.js; never throws)
     // The sibling index: deleted once sign-ups close or it goes stale (gplookup.js).
     await this.gpLookup.purge().catch((err) => console.error('[gplookup] purge failed', err));
     // New family emails waiting for a leader: deleted after 60 days (gpemails.js).

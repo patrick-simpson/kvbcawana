@@ -8,9 +8,9 @@ import { everything, memoryStore, plainWords, signInV2 } from './helpers.js';
 import { bodyCapFor } from '../src/index.js';
 import { GrandPrix } from '../src/grandprix.js';
 import {
-  GP_JOBS_WORKFLOW, GP_MAIL_BODY_MAX, GP_MAIL_SUBJECT, GP_PRINTS_PER_NET_DAY, GP_UPDATES_PER_SIGNUP_DAY, openWithKey, sealWithKey, splitName,
+  GP_JOBS_WORKFLOW, GP_MAIL_BODY_MAX, GP_PURGE_RETRY_MS, GP_PURGE_TRIES, GP_MAIL_SUBJECT, GP_PRINTS_PER_NET_DAY, GP_UPDATES_PER_SIGNUP_DAY, openWithKey, sealWithKey, splitName,
 } from '../src/gpjobs.js';
-import { GP_SEASON_DEFAULT } from '../../shared/grandPrix.js';
+import { GP_SEASON_DEFAULT, purgeAt } from '../../shared/grandPrix.js';
 import { newSignupSecrets, tokenHash } from '../../shared/grandPrixCrypto.js';
 import { gpLeaderPrint, gpPrintJob, gpUpdateJob, sealJob } from '../../shared/gpPrintJob.js';
 
@@ -35,12 +35,13 @@ const NAMES = ['Zebulon', 'Racewell', 'Oliver', 'Quillfeather', 'madqf@gmail[.]c
 
 async function setup({ env = READY, dispatchStatus = 204 } = {}) {
   let t = START;
+  let dstatus = dispatchStatus;
   const storage = memoryStore();
   const dispatches = [];
   const mails = [];
   const fetchFn = async (url, init = {}) => {
     const u = String(url);
-    if (u.startsWith('https://api.github.com/')) { dispatches.push({ url: u, body: JSON.parse(init.body) }); return new Response(null, { status: dispatchStatus }); }
+    if (u.startsWith('https://api.github.com/')) { dispatches.push({ url: u, body: JSON.parse(init.body) }); return new Response(null, { status: dstatus }); }
     if (u.startsWith('https://login.microsoftonline.com/')) return Response.json({ access_token: 'app-token', expires_in: 3600 });
     if (u.startsWith('https://graph.microsoft.com/v1.0/users/')) { mails.push({ url: u, body: JSON.parse(init.body) }); return new Response(null, { status: 202 }); }
     throw new Error(`unexpected fetch ${u}`);
@@ -66,7 +67,7 @@ async function setup({ env = READY, dispatchStatus = 204 } = {}) {
     await doc.save();
     return s;
   };
-  return { core, storage, dispatches, mails, raw, callAs, machine, session, signUp, tick: (ms) => { t += ms; }, now: () => t };
+  return { core, storage, dispatches, mails, raw, callAs, machine, session, signUp, tick: (ms) => { t += ms; }, now: () => t, setDispatch: (n) => { dstatus = n; } };
 }
 
 const record = () => [{ first: 'Zebulon', last: 'Racewell', league: 'junior', pays: false }, { sib: { pick: 'P'.repeat(22) }, mask: 'O···r', league: 'senior' }];
@@ -235,4 +236,74 @@ describe('the Grand Prix print job', () => {
     expect(splitName('Mary Ann Quill')).toEqual({ first: 'Mary Ann', last: 'Quill' });
     expect(bodyCapFor('POST', '/v1/grandprix/jobs/0123456789abcdef/mail')).toBe(GP_MAIL_BODY_MAX);
   });
+
+  it('"Clear this season" sends the Drive purge (the season only), once; the card hears when and that it is done', async () => {
+    const s = await setup();
+    await s.signUp([['junior', false]]);
+    const auth = { Authorization: `Bearer ${s.session}` };
+    const before = (await s.raw('GET', '/v1/grandprix/jobs/status', undefined, auth)).body.drive;
+    expect(before).toEqual({ season: '2027', deleteOn: new Date(purgeAt(GP_SEASON_DEFAULT)).toISOString(), state: 'kept', deletedAt: null });
+    expect((await s.raw('POST', '/v1/grandprix/clear', { season: '2027' }, auth)).status).toBe(200);
+    expect(s.dispatches).toHaveLength(1);
+    const id = s.dispatches[0].body.inputs.gp_job;
+    expect(id).toMatch(/^[a-f0-9]{16}$/);   // no key, no names: the season is in the job
+    const job = (await s.machine('GET', `/v1/grandprix/jobs/${id}`)).body;
+    expect(job).toMatchObject({ kind: 'purge', signup: null, entry: { season: '2027' }, ct: null, extra: null });
+    // Marked before the dispatch: the cron and the alarm do not send it again while it runs.
+    await s.core.gpJobs.tick();
+    expect(s.dispatches).toHaveLength(1);
+    s.tick(60_000);
+    await s.machine('POST', `/v1/grandprix/jobs/${id}/done`, { drive: 'deleted' });
+    const after = (await s.raw('GET', '/v1/grandprix/jobs/status', undefined, auth)).body.drive;
+    expect(after.state).toBe('done');
+    expect(after.deletedAt).toBe(new Date(s.now()).toISOString());
+    s.tick(GP_PURGE_RETRY_MS * 4);
+    await s.core.gpJobs.tick();
+    expect(s.dispatches).toHaveLength(1);
+  });
+
+  it('the cron purge 60 days after race day sends it too', async () => {
+    const s = await setup();
+    await s.signUp([['junior', false]]);
+    s.tick(purgeAt(GP_SEASON_DEFAULT) - s.now() + 1000);
+    await s.core.grandPrix.purge();
+    expect(s.dispatches).toHaveLength(1);
+    const job = (await s.machine('GET', `/v1/grandprix/jobs/${s.dispatches[0].body.inputs.gp_job}`)).body;
+    expect(job.kind).toBe('purge');
+    await s.core.grandPrix.purge();   // nothing left: no second purge
+    expect(s.dispatches).toHaveLength(1);
+  });
+
+  it('a purge GitHub refuses is tried again later, a few times, then marked failed; no secrets = nothing sent', async () => {
+    const s = await setup({ dispatchStatus: 502 });
+    await s.signUp([['junior', false]]);
+    await s.core.grandPrix.clear();
+    expect(s.dispatches).toHaveLength(1);
+    await s.core.gpJobs.tick();
+    expect(s.dispatches).toHaveLength(1);   // not before its time
+    for (let i = 1; i < GP_PURGE_TRIES; i += 1) { s.tick(GP_PURGE_RETRY_MS + 1); await s.core.gpJobs.tick(); }
+    expect(s.dispatches).toHaveLength(GP_PURGE_TRIES);
+    s.tick(GP_PURGE_RETRY_MS + 1);
+    await s.core.gpJobs.tick();
+    expect(s.dispatches).toHaveLength(GP_PURGE_TRIES);
+    expect((await s.core.gpJobs.status()).drive.state).toBe('failed');
+    const bare = await setup({ env: { HANDBOOK_TOKEN: MACHINE } });
+    await bare.signUp([['junior', false]]);
+    await bare.core.grandPrix.clear();
+    expect(bare.dispatches).toHaveLength(0);
+  });
+
+  it('a purge job that failed in Drive is due again; one with no Google secrets is left as skipped', async () => {
+    const s = await setup();
+    await s.core.grandPrix.clear();
+    const id = s.dispatches[0].body.inputs.gp_job;
+    await s.machine('POST', `/v1/grandprix/jobs/${id}/done`, { drive: 'failed' });
+    expect((await s.core.gpJobs.status()).drive.state).toBe('due');
+    s.tick(GP_PURGE_RETRY_MS + 1);
+    await s.core.gpJobs.tick();
+    expect(s.dispatches).toHaveLength(2);
+    await s.machine('POST', `/v1/grandprix/jobs/${s.dispatches[1].body.inputs.gp_job}/done`, { drive: 'skipped' });
+    expect((await s.core.gpJobs.status()).drive.state).toBe('skipped');
+  });
 });
+

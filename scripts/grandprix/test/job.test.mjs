@@ -190,3 +190,26 @@ test('Node and the browser draw the same bytes: the page\'s files loaded as a <s
   const d = await leaderSheets({ ...kit, season, racers: [racers[0]], now: NOW });
   assert.equal(Buffer.compare(Buffer.from(c), Buffer.from(d)), 0);
 });
+
+test('a purge job: no key, no print; the season\'s Drive copies trashed as the owner; without the secrets nothing, said once', async () => {
+  const job = { kind: 'purge', signup: null, pages: 0, season, entry: { season: '2027' }, ct: null, extra: null };
+  const trashed = [];
+  const google = {
+    allMine: async (v) => (v === 'pdf-2027' ? ['p1', 'p2'] : []),
+    findMine: async (v) => ({ 'folder-2027': 'fo', 'sheet-2027': 'sh' })[v] || null,
+    trash: async (id) => { trashed.push(id); },
+  };
+  const w = stand({ job });
+  const mails = [];
+  const { out, lines } = await quiet(() => run({ ...ENV, GP_JOB: JOB }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google, now: () => NOW }));
+  assert.deepEqual(out, { print: 'none', drive: 'deleted', sheet: 'none', mail: 'none' });
+  assert.deepEqual(trashed, ['p1', 'p2', 'fo', 'sh']);
+  assert.equal(mails.length, 0);
+  assert.equal(w.calls.find((c) => c.url.endsWith('/done')).body.drive, 'deleted');
+  assert.match(lines.join('\n'), /Drive purge for 2027: 2 race sheet\(s\), the folder and the spreadsheet moved to the trash/);
+  const bare = stand({ job });
+  const r = await quiet(() => run({ GP_JOB: JOB, SITE_ORIGIN: 'https://awana.example', PRINT_FETCH_TOKEN: 'machine' }, { get: bare.get, now: () => NOW }));
+  assert.equal(r.out.drive, 'skipped');
+  assert.match(r.lines.join('\n'), /Drive purge: nothing done \(the Google secrets are not set\)/);
+  assert.equal(bare.calls.find((c) => c.url.endsWith('/done')).body.drive, 'skipped');
+});

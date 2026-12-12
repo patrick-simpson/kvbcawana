@@ -32,7 +32,7 @@
 import { fail, json } from './http.js';
 import { netOf } from './netof.js';
 import { randomBytes, safeEqual, toBase64Url } from './crypto.js';
-import { GP_PAGE, isSignupId } from '../../shared/grandPrix.js';
+import { GP_PAGE, isSignupId, purgeAt } from '../../shared/grandPrix.js';
 import { maskEmail } from '../../shared/gpHousehold.js';
 import { sheetFileName, sheetLeagueWords } from '../../shared/raceSheet.js';
 import { GP_LEADER_PAGES_MAX, GP_STACK_PAGES_MAX } from '../../shared/gpStack.js';
@@ -52,6 +52,16 @@ export const GP_LEADER_PRINTS_PER_DAY = 10;
 /** Update jobs (a change or a cancel) one sign-up may cause in a day. */
 export const GP_UPDATES_PER_SIGNUP_DAY = 6;
 /** Uploads waiting at once (each new one past this deletes the oldest). */
+/**
+ * The Drive purge (owner 2026-12-11): when the season's sign-ups are deleted (the cron
+ * GP_PURGE_DAYS after race day, or "Clear this season"), the job moves the season's race sheet
+ * PDFs, folder and spreadsheet to the Drive TRASH (30 days to recover). Started from the Worker's
+ * own cron and alarm, marked before each dispatch; a failed start is tried again
+ * GP_PURGE_RETRY_MS later, at most GP_PURGE_TRIES times, and at most GP_PURGES_PER_DAY starts a day.
+ */
+export const GP_PURGE_TRIES = 3;
+export const GP_PURGE_RETRY_MS = 15 * 60 * 1000;
+export const GP_PURGES_PER_DAY = 4;
 export const GP_JOBS_OPEN_MAX = 20;
 /** The family's email: at most this many bytes of PDFs (Graph takes 4 MB in one sendMail). */
 export const GP_MAIL_MAX_BYTES = 3 * 1024 * 1024;
@@ -65,7 +75,7 @@ const KEY_RE = /^[A-Za-z0-9_-]{43}$/;
 const UPLOAD_RE = /^[A-Za-z0-9_-]{22}$/;
 const B64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 const PICK_RE = /^[A-Za-z0-9_-]{22}$/;
-const STATES = ['sent', 'saved', 'skipped', 'failed', 'none'];
+const STATES = ['sent', 'saved', 'skipped', 'failed', 'none', 'deleted'];
 const jobKey = (/** @type {string} */ id) => `gpjob:j:${id}`;
 const partKey = (/** @type {string} */ id, /** @type {number} */ n) => `gpjob:p:${id}:${n}`;
 const enc = new TextEncoder();
@@ -142,8 +152,8 @@ export class GpJobs {
   async state() {
     const s = (await this.storage.get('gpjobs:state')) || {};
     const day = new Date(this.now()).toISOString().slice(0, 10);
-    const st = { printed: s.printed || {}, status: s.status || {}, updates: s.updates || {}, day: s.day || day, prints: s.prints || 0, leader: s.leader || 0, leaderLast: s.leaderLast || null };
-    if (st.day !== day) { st.day = day; st.prints = 0; st.leader = 0; }
+    const st = { printed: s.printed || {}, status: s.status || {}, updates: s.updates || {}, day: s.day || day, prints: s.prints || 0, leader: s.leader || 0, leaderLast: s.leaderLast || null, purge: s.purge || {}, purges: s.purges || 0 };
+    if (st.day !== day) { st.day = day; st.prints = 0; st.leader = 0; st.purges = 0; }
     return st;
   }
   /** @param {any} st */
@@ -416,7 +426,14 @@ export class GpJobs {
     const st = await this.state();
     const t = this.now();
     if (job.kind === 'leader') st.leaderLast = { print: pick(b?.print) || 'failed', at: t };
-    else if (job.signup) {
+    else if (job.kind === 'purge') {
+      const season = String(job.entry?.season || '');
+      const was = st.purge[season] || {};
+      const v = pick(b?.drive);
+      if (v === 'deleted') st.purge[season] = { ...was, state: 'done', doneAt: t, next: null };
+      else if (v === 'skipped') st.purge[season] = { ...was, state: 'skipped', doneAt: t, next: null };
+      else st.purge[season] = { ...was, state: (was.tries || 0) >= GP_PURGE_TRIES ? 'failed' : 'due', next: t + GP_PURGE_RETRY_MS };
+    } else if (job.signup) {
       const was = st.status[job.signup] || {};
       const next = { ...was, at: t };
       if (job.kind === 'print') next.print = pick(b?.print) || 'failed';
@@ -428,10 +445,70 @@ export class GpJobs {
     return json({ ok: true });
   }
 
-  /** GET /v1/grandprix/jobs/status (leaders): per sign-up, no names. */
+  /** GET /v1/grandprix/jobs/status (leaders): per sign-up, no names; the season's Drive copies and when they go. */
   async status() {
     const st = await this.state();
-    return { ready: this.configured(), signups: st.status, leader: st.leaderLast, today: { prints: st.prints, leader: st.leader }, limits: { prints: GP_PRINTS_PER_DAY, leader: GP_LEADER_PRINTS_PER_DAY, pages: GP_LEADER_PAGES_MAX - 1 } };
+    const { season } = await this.grandPrix().season();
+    const p = st.purge[season.season] || {};
+    const drive = { season: season.season, deleteOn: new Date(purgeAt(season)).toISOString(), state: p.state || 'kept', deletedAt: p.state === 'done' && p.doneAt ? new Date(p.doneAt).toISOString() : null };
+    return { ready: this.configured(), signups: st.status, leader: st.leaderLast, drive, today: { prints: st.prints, leader: st.leader }, limits: { prints: GP_PRINTS_PER_DAY, leader: GP_LEADER_PRINTS_PER_DAY, pages: GP_LEADER_PAGES_MAX - 1 } };
+  }
+
+  /**
+   * The hook (grandprix.js clear(): the cron's purge and "Clear this season"): the season's
+   * Drive copies are to be trashed. Marked due, then started at once (tick). A purge already on
+   * its way is left alone; one done before is done again (sign-ups since may have made files).
+   * @param {string} season
+   */
+  async purged(season) {
+    try {
+      const st = await this.state();
+      const was = st.purge[season];
+      if (!was || !['due', 'sending'].includes(was.state)) st.purge[season] = { state: 'due', tries: 0, next: this.now(), at: this.now() };
+      // The per-sign-up statuses go with the sign-ups (no names, but nothing left to show).
+      st.status = {};
+      await this.saveState(st);
+      await this.tick();
+    } catch {
+      this.log('[gpjobs] the Drive purge could not be marked');
+    }
+  }
+
+  /**
+   * Start every Drive purge that is due (the cron and the Durable Object's alarm; never throws).
+   * Marked `sending` with the try counted BEFORE the dispatch; a refused or lost start is due
+   * again after GP_PURGE_RETRY_MS, until GP_PURGE_TRIES; at most GP_PURGES_PER_DAY a day.
+   */
+  async tick() {
+    try {
+      if (!this.configured()) return;
+      const st = await this.state();
+      const t = this.now();
+      for (const [season, p] of Object.entries(st.purge)) {
+        const stale = p.state === 'sending' && t - (p.sentAt || 0) > GP_JOB_TTL_MS;   // a job that never reported back
+        if (!(p.state === 'due' || stale) || (p.next && t < p.next)) continue;
+        if ((p.tries || 0) >= GP_PURGE_TRIES) { st.purge[season] = { ...p, state: 'failed' }; await this.saveState(st); continue; }
+        if (st.purges >= GP_PURGES_PER_DAY) break;
+        st.purges += 1;
+        const tries = (p.tries || 0) + 1;
+        st.purge[season] = { ...p, state: 'sending', tries, sentAt: t, next: t + GP_PURGE_RETRY_MS };
+        await this.saveState(st);
+        const id = Array.from(randomBytes(8), (b) => b.toString(16).padStart(2, '0')).join('');
+        const job = { id, upload: '', kind: 'purge', signup: null, parts: 0, chars: 0, next: 0, pages: 0, at: t, sent: t, entry: { season } };
+        await this.storage.put(jobKey(id), job);
+        const d = await this.prints().dispatch(GP_JOBS_WORKFLOW, { gp_job: id }, { timeoutMs: 8000 });
+        if (!d.ok) {
+          await this.drop(job);
+          const after = await this.state();
+          after.purge[season] = { ...after.purge[season], state: tries >= GP_PURGE_TRIES ? 'failed' : 'due', next: t + GP_PURGE_RETRY_MS };
+          await this.saveState(after);
+          this.log(`[gpjobs] the Drive purge did not start (${d.status})`);
+          return;
+        }
+      }
+    } catch {
+      this.log('[gpjobs] the Drive purge tick failed');
+    }
   }
 }
 
