@@ -187,6 +187,9 @@ export function emailNeeded(match, pickedParents) {
 }
 
 /** "Not my family" (owner 2026-12-12): the link's words under the family's suggestions. */
+/** Shown when a typed name is already on a sign-up (the lookup's `signedUp`). */
+export const SIGNED_UP_WORDS = 'This family is already signed up. Use the link in your confirmation email to add or change racers.';
+
 export const NOT_MINE = 'Not my family';
 
 /**

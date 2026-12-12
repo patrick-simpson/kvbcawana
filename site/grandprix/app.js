@@ -12,7 +12,7 @@ import { raceSheetsPdf, sheetFileName } from './shared/raceSheet.js';
 import { gpCall, gpPrintJob, gpUpdateJob } from './shared/gpPrintJob.js';
 import {
   LINK_STORE, andWords, carsWords, changeRacers, closedWords, fieldId, mailWords, problemWords, seasonTokens,
-  siblingLast, siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer, emailNeeded, feeTotalWords, notMineQuestion,
+  siblingLast, siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer, emailNeeded, feeTotalWords, notMineQuestion, SIGNED_UP_WORDS,
 } from './logic.js';
 
 const API = typeof window.gpApiBase === 'string' ? window.gpApiBase : '/api';
@@ -238,6 +238,7 @@ function stillFits(row) {
 
 /** A name typed into a racer row: keep, complete or drop the match, then ask after a pause. */
 function typedName(row, k, e) {
+  drawSignedUp(false);
   if (match && match.row === row) {
     if (!stillFits(row)) dropMatch();
     else if (k === 'last' && e && String(e.inputType || '').startsWith('insert')) completeLast(row, true);
@@ -331,6 +332,12 @@ async function lookupNow(row, leaving = false) {
     return;
   }
   const now = values(row);
+  // The family is already signed up: one quiet line, nothing filled in (the Worker answers it with every other field empty).
+  if (res.status === 200 && res.body && res.body.signedUp === true && rows.includes(row) && !match
+    && normalizeName(now.first) === normalizeName(first) && normalizeName(now.last).startsWith(normalizeName(last).slice(0, 3))) {
+    drawSignedUp(true);
+    return;
+  }
   const fits = res.status === 200 && res.body && res.body.household && Array.isArray(res.body.siblings)
     && normalizeName(now.first) === normalizeName(first) && normalizeName(String(res.body.last || '')).startsWith(normalizeName(now.last))
     && isAdultRow(row) === adult && rows.includes(row) && !match;
@@ -354,6 +361,13 @@ async function lookupNow(row, leaving = false) {
   drawParent();
   drawEmail();
   drawSiblings(true);
+}
+
+/** The quiet line for a family that is already signed up (shown beside where the suggestions would be). @param {boolean} on */
+function drawSignedUp(on) {
+  const el = $('signed-up');
+  el.textContent = on ? SIGNED_UP_WORDS : '';
+  el.hidden = !on;
 }
 
 function drawSiblings(fresh = false) {
