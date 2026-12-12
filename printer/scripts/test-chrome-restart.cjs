@@ -69,10 +69,11 @@ function rig({ running = true, installed = true, dies = true } = {}) {
   check('per-user and per-machine installs are both looked for', cr.chromeCandidates(ENV).some(p => p.startsWith('C:\\Users')) && cr.chromeCandidates(ENV).includes(EXE));
 
   const main = fs.readFileSync(path.join(__dirname, '..', 'electron-app', 'main.js'), 'utf8');
-  // 10.0.0: once, on the launch that replaced the 9.x extension with the stub (src/extension-sync.js).
-  check('it runs on the launch that retired the extension, packaged builds only',
-    /const restartChromeNow = app\.isPackaged && extensionState\.action === 'retired'/.test(main));
-  check('after the extension folder is neutered', main.indexOf('retireBundledExtension();\n') > 0 && main.indexOf('retireBundledExtension();\n') < main.indexOf('const restartChromeNow'));
+  // 12.10.0 (owner 2026-12-12): once, on the launch that changed the check-in extension's files
+  // (the stub or an older version replaced; src/extension-sync.js installExtension).
+  check('it runs on the launch that updated the extension, packaged builds only',
+    /const restartChromeNow = app\.isPackaged && extensionState\.action === 'updated'/.test(main));
+  check('after the extension is written', main.indexOf('installBundledExtension();\n') > 0 && main.indexOf('installBundledExtension();\n') < main.indexOf('const restartChromeNow'));
   check('with a check-in address judged safe first', /restartChromeNow = [^;]*isSafeExternalUrl\(config\.checkinUrl\)/.test(main));
 
   console.log(`\n${passed} passed, ${failed} failed`);

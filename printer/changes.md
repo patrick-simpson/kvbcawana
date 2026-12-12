@@ -1,4 +1,11 @@
-﻿## [12.9.0] - 2026-12-09
+﻿## [12.10.0] - 2026-12-12
+**The check-in extension is back, and much smaller.** When a leader checks a child in on the registration site's own check-in page, the extension in that laptop's Chrome notices it and the name tag prints, the same tag as ever. The lobby TV still greets the child. It watches only the page that is already open in that browser: it never reloads it, never refreshes on a timer and never asks the registration site for anything. A check-in it does not see while the page is open (one made on another computer, say) is simply missed.
+
+**Laptops that had the old extension get the new one by themselves.** The app writes it into the same extension folder Chrome already loads and restarts Chrome once. A child already checked in when the page opened is never printed, each child prints once, and undoing a check-in prints nothing. The print server lets this one extension in, on the name tag route only.
+
+**Why:** the registration site's developer asked the church to make far fewer automated requests. The cloud no longer reads the check-in page during club, so the extension is how a check-in made on that page still gets its label.
+
+## [12.9.0] - 2026-12-09
 **When switching Bluetooth is not enough, the app goes deeper.** The automatic repair now climbs a ladder. Tries 1 and 2 switch Bluetooth off and on, as in 12.8.0. Try 3 also opens the printer's own Bluetooth connection directly (which makes Windows dial the printer), sends labels stuck in the queue with an error again, and restarts the app's print helper. Try 4 also runs a full reset: it restarts Windows' Bluetooth service, switches the printer's Bluetooth device off and on in Device Manager, and restarts Windows' print queue service (labels waiting in it are kept). It still tries at most once every 5 minutes, and it stops after the 4th try that does not help. The tray's "Fix the label printer connection" climbs the whole ladder at once.
 
 **The full reset is set up once.** Those three steps need an administrator, so the app asks once, about 20 seconds after it starts on the check-in laptop: "Let the app fully reset the label printer when it drops?" Choosing "Set it up" makes Windows ask for permission one time. After that a Windows scheduled task does the full reset by itself whenever the app needs it, with no prompt. The tray keeps "Set up the full printer reset…" under Printing until it is done. The reset script is kept where only administrators can change it, and it only ever reads a printer name from the app, checked first.

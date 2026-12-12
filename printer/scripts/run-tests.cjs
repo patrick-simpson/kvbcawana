@@ -25,6 +25,7 @@ const root = path.join(__dirname, '..');
 // --serial runs them in this order.
 const SUITES = [
   ['test-print-guard', 2],
+  ['test-extension', 4],
   ['test-contracts', 3],
   ['test-server-helpers', 5],
   ['test-config-store', 5],

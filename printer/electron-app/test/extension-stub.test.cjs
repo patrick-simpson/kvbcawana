@@ -120,25 +120,79 @@ describe('the Chrome extension stub', () => {
   });
 });
 
-describe('main.js wires the stub', () => {
+describe('main.js and the package', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
 
-  it('neuters the folder on every launch of the print role, with this app\'s version', () => {
-    assert.match(main, /extensionSync\.retireExtension\(\{ targetDir: EXTENSION_DIR, version: app\.getVersion\(\) \}\)/);
-    const start = main.indexOf('async function startPrintRole(');
-    assert.ok(start > 0 && main.indexOf('retireBundledExtension();', start) > start);
-  });
-
-  it('restarts Chrome only on the launch that retired a real extension', () => {
-    assert.match(main, /extensionState\.action === 'retired'/);
-    assert.match(main, /chromeRestart\.restartChrome\(/);
-  });
+  // 12.10.0 (owner 2026-12-12): main.js no longer writes the stub; it installs the check-in
+  // extension (tests below, "the check-in extension").
 
   it('ships no extension and offers no extension folder', () => {
     assert.equal(JSON.stringify(pkg.build.extraResources).includes('chrome-extension'), false);
     assert.equal(main.includes('Open Chrome extension folder'), false);
     assert.equal(main.includes('setExtensionInfo'), false);
     assert.equal(main.includes("'get-extension-info'"), false);
+  });
+});
+
+// ─── 12.10.0: the check-in extension comes back (owner 2026-12-12) ────────────
+const { installExtension, EXTENSION_FILES } = require('../src/extension-sync');
+const SOURCE = path.join(__dirname, '..', '..', 'extension');
+
+describe('the check-in extension (12.10.0)', () => {
+  it('writes the check-in extension over a 10.x stub, with this app\'s version, and says to restart Chrome', () => {
+    const target = path.join(dir, 'chrome-extension');
+    fs.mkdirSync(target);
+    fs.writeFileSync(path.join(target, 'manifest.json'), stubManifest({ name: EXTENSION_NAME, version: '12.9.0' }));
+    const r = installExtension({ targetDir: target, sourceDir: SOURCE, version: '12.10.0' });
+    assert.equal(r.action, 'updated');
+    assert.deepEqual(files(target), [...EXTENSION_FILES].sort());
+    const m = manifest(target);
+    assert.equal(m.version, '12.10.0');
+    assert.equal(m.name, 'KVBC Kids Check-in Extension');
+    assert.deepEqual(m.host_permissions, ['http://localhost:3456/*']);
+  });
+
+  it('replaces a 9.x extension whole: none of its old files are left', () => {
+    const target = path.join(dir, 'chrome-extension');
+    write9x(target);
+    const r = installExtension({ targetDir: target, sourceDir: SOURCE, version: '12.10.0' });
+    assert.equal(r.action, 'updated');
+    assert.deepEqual(files(target), [...EXTENSION_FILES].sort());
+    assert.match(fs.readFileSync(path.join(target, 'content.js'), 'utf8'), /MutationObserver/);
+  });
+
+  it('a second launch finds it current and touches nothing (no Chrome restart)', () => {
+    const target = path.join(dir, 'chrome-extension');
+    installExtension({ targetDir: target, sourceDir: SOURCE, version: '12.10.0' });
+    const r = installExtension({ targetDir: target, sourceDir: SOURCE, version: '12.10.0' });
+    assert.equal(r.action, 'current');
+    assert.equal(r.written, 0);
+  });
+
+  it('a laptop that never had it gets the folder (installed: no Chrome loads it yet, no restart)', () => {
+    const target = path.join(dir, 'chrome-extension');
+    const r = installExtension({ targetDir: target, sourceDir: SOURCE, version: '12.10.0' });
+    assert.equal(r.action, 'installed');
+    assert.deepEqual(files(target), [...EXTENSION_FILES].sort());
+  });
+
+  it('a missing bundle fails without touching the folder', () => {
+    const target = path.join(dir, 'chrome-extension');
+    fs.mkdirSync(target);
+    fs.writeFileSync(path.join(target, 'manifest.json'), 'x');
+    const r = installExtension({ targetDir: target, sourceDir: path.join(dir, 'nope'), version: '12.10.0' });
+    assert.equal(r.action, 'failed');
+    assert.equal(fs.readFileSync(path.join(target, 'manifest.json'), 'utf8'), 'x');
+  });
+
+  it('main.js installs it and restarts Chrome only when its files changed; the package ships it', () => {
+    const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    assert.match(main, /installBundledExtension\(\);/);
+    assert.match(main, /extensionState\.action === 'updated'/);
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+    const ship = pkg.build.extraResources.find((e) => e.to === 'extension');
+    assert.ok(ship, 'printer/extension is packaged');
+    assert.deepEqual([...ship.filter].sort(), [...EXTENSION_FILES].sort());
   });
 });

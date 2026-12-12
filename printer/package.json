@@ -1,7 +1,7 @@
 {
   "name": "check-in-label-generator",
   "private": true,
-  "version": "12.9.0",
+  "version": "12.10.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -49,7 +49,8 @@
     "test:club-fonts": "node scripts/test-club-fonts.cjs",
     "test:about": "node scripts/test-about-page.cjs",
     "test:dashboard": "node scripts/test-dashboard-chrome.cjs",
-    "test:app": "node --test \"electron-app/test/*.test.cjs\""
+    "test:app": "node --test \"electron-app/test/*.test.cjs\"",
+    "test:extension": "node scripts/test-extension.cjs"
   },
   "dependencies": {
     "react": "^19.2.0",

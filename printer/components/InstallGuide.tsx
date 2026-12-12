@@ -92,16 +92,18 @@ export const InstallGuide: React.FC = () => {
           <Step n={2} title="Check children in at /checkin" club="sparks">
             <p>
               Check-in happens at <strong>awana.kvbchurch.org/checkin</strong>, in any browser at the desk
-              (or on a phone), signed in with the church passphrase. Each check-in is made on the registration system
-              and its label prints on this computer within seconds. A child checked in on the registration system’s own
-              page gets a label too.
+              (or on a phone), signed in with the church passphrase. Its label prints on this computer within seconds.
+              A child checked in on the registration system’s own page, in this laptop’s Chrome, gets a label too.
             </p>
             <div className="kv-callout kv-callout--tint">
-              <p><strong>No browser extension</strong></p>
+              <p><strong>The check-in extension</strong></p>
               <p>
-                Since version 10 there is nothing to load in Chrome. A laptop that had the old KVBC Kids
-                Check-in Extension updates by itself: the app empties that extension and restarts Chrome
-                once, and you may remove it from <Code>chrome://extensions</Code> whenever you like.
+                The app keeps the KVBC Kids Check-in Extension up to date in Chrome. It watches the registration
+                system’s check-in page in this laptop’s browser and prints the tag when someone is checked in there.
+                It never reloads the page and never asks that site for anything. A laptop that already had it
+                updates by itself (the app restarts Chrome once). On a new laptop, load it in Chrome once: open
+                {' '}<Code>chrome://extensions</Code>, turn on Developer mode, choose Load unpacked and pick
+                {' '}<Code>%APPDATA%\awana-label-printer\chrome-extension</Code>.
               </p>
             </div>
             <p className="kv-small">

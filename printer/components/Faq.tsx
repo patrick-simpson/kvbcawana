@@ -16,7 +16,7 @@ const QA: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'How do updates work?',
-    a: 'The Windows app checks for new versions and installs them itself, restarting within seconds. There is no browser extension to update.',
+    a: 'The Windows app checks for new versions and installs them itself, restarting within seconds, and it updates the check-in extension in Chrome along with itself.',
   },
   {
     q: 'Where does the allergy and birthday data come from, and where does it go?',

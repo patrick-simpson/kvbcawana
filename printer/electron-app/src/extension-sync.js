@@ -161,4 +161,77 @@ function retireExtension({ targetDir, version } = {}) {
   };
 }
 
-module.exports = { retireExtension, stubManifest, listFiles, EXTENSION_NAME };
+// ─── The check-in sniff (12.10.0, owner 2026-12-12) ──────────────────────────
+//
+// TwoTimTwo asked the church for far fewer requests, so the Worker no longer
+// reads TwoTimTwo's check-in page during club. The owner: "let's re-add the
+// browser extension, and devices that already have the old one installed should
+// just get an update to this new one." So from 12.10.0 this folder holds the
+// small extension in printer/extension/ (it watches the check-in page in that
+// browser, asks for nothing, and hands a check-in to POST /print), written over
+// the stub. The same folder, the same name, so a Chrome that loads it unpacked
+// (every 9.x laptop) picks it up at its next start; the caller restarts Chrome
+// once when the files changed.
+
+/** The files the extension is made of (printer/extension/). Anything else in the folder goes. */
+const EXTENSION_FILES = Object.freeze(['manifest.json', 'sniff.js', 'content.js', 'background.js']);
+
+/** The bundled manifest with this app's version in it (stable text). @param {string} text @param {string} version */
+function versionedManifest(text, version) {
+  const m = JSON.parse(text);
+  m.version = version;
+  return JSON.stringify(m, null, 2) + '\n';
+}
+
+/**
+ * Put the check-in extension in the managed folder.
+ * @param {{targetDir: string, sourceDir: string, version: string}} o
+ * @returns {{action: 'installed'|'updated'|'current'|'skipped'|'failed', version: string|null,
+ *            targetDir: string|null, written: number, removed: number, error?: string}}
+ *   installed  the folder did not exist: made and filled (no Chrome loads it yet: no restart)
+ *   updated    files changed (the stub, an older version): the caller restarts Chrome once
+ *   current    already exactly these files
+ */
+function installExtension({ targetDir, sourceDir, version } = {}) {
+  const result = { action: 'skipped', version: null, targetDir: targetDir || null, written: 0, removed: 0 };
+  if (!targetDir || !sourceDir || typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
+    return { ...result, error: 'targetDir, sourceDir and an X.Y.Z version are required' };
+  }
+  /** @type {Record<string, string>} */
+  const want = {};
+  try {
+    for (const f of EXTENSION_FILES) {
+      const text = fs.readFileSync(path.join(sourceDir, f), 'utf8');
+      want[f] = f === 'manifest.json' ? versionedManifest(text, version) : text;
+    }
+  } catch (e) {
+    return { ...result, action: 'failed', error: `the bundled extension could not be read: ${e && e.message ? e.message : e}` };
+  }
+  let stat = null;
+  try { stat = fs.lstatSync(targetDir); } catch { /* absent */ }
+  if (stat && !stat.isDirectory()) return { ...result, action: 'failed', error: 'the extension path is not a folder' };
+  const existed = !!stat;
+  let written = 0;
+  let removed = 0;
+  try {
+    if (!existed) fs.mkdirSync(targetDir, { recursive: true });
+    // The scripts first, the manifest last: a half-written folder never names a script that is not there.
+    for (const f of [...EXTENSION_FILES.filter((x) => x !== 'manifest.json'), 'manifest.json']) {
+      const dest = path.join(targetDir, f);
+      let have = null;
+      try { have = fs.readFileSync(dest, 'utf8'); } catch { /* none */ }
+      if (have !== want[f]) { writeFileAtomic(dest, want[f]); written++; }
+    }
+    for (const rel of listFiles(targetDir)) {
+      if (EXTENSION_FILES.includes(rel)) continue;
+      fs.rmSync(path.join(targetDir, rel), { force: true });
+      removed++;
+    }
+    removeEmptyDirs(targetDir);
+  } catch (e) {
+    return { ...result, action: 'failed', written, removed, error: e && e.message ? e.message : String(e) };
+  }
+  return { action: !existed ? 'installed' : (written ? 'updated' : 'current'), version, targetDir, written, removed };
+}
+
+module.exports = { retireExtension, installExtension, stubManifest, listFiles, EXTENSION_NAME, EXTENSION_FILES };

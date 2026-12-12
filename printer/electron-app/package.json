@@ -1,6 +1,6 @@
 {
   "name": "awana-label-printer",
-  "version": "12.9.0",
+  "version": "12.10.0",
   "description": "KVBC Awana: the print server and the screens, one app for every KVBC Awana computer",
   "main": "main.js",
   "scripts": {
@@ -70,6 +70,16 @@
         "to": "print-server/node_modules",
         "filter": [
           "**/*"
+        ]
+      },
+      {
+        "from": "../extension",
+        "to": "extension",
+        "filter": [
+          "manifest.json",
+          "sniff.js",
+          "content.js",
+          "background.js"
         ]
       },
       {

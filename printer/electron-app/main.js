@@ -139,22 +139,24 @@ const appReport = updateProgress.createAppReport();
 function reportUpdate() {
   if (deviceSync) deviceSync.reportSoon();
 }
-// The retired Chrome extension's folder (10.0.0): src/extension-sync.js
-// neuters it on every launch of the print role; `retired` (the launch that
-// replaced a real 9.x extension) restarts Chrome once so the old code stops.
+// The check-in extension's folder (src/extension-sync.js): 10.0.0 to 12.9 neutered
+// it to a stub; from 12.10.0 (owner 2026-12-12) it holds the check-in sniff
+// (printer/extension/). `updated` (the files changed) restarts Chrome once so it loads them.
 let extensionState = { action: 'skipped', version: null, targetDir: null };
 
-// ─── The retired Chrome extension ────────────────────────────────────────────
+// ─── The check-in extension ──────────────────────────────────────────────────
 
 // The one folder 9.x copied the extension into (never resources/: it survived
 // every update), which the check-in laptop's Chrome still loads unpacked.
 const EXTENSION_DIR = path.join(app.getPath('userData'), 'chrome-extension');
+// The bundled copy: resources/extension when packaged, printer/extension in a checkout.
+const EXTENSION_SOURCE = app.isPackaged ? path.join(process.resourcesPath, 'extension') : path.join(__dirname, '..', 'extension');
 
-function retireBundledExtension() {
-  extensionState = extensionSync.retireExtension({ targetDir: EXTENSION_DIR, version: app.getVersion() });
+function installBundledExtension() {
+  extensionState = extensionSync.installExtension({ targetDir: EXTENSION_DIR, sourceDir: EXTENSION_SOURCE, version: app.getVersion() });
   const { action, error } = extensionState;
   if (error) console.warn(`[extension] ${action}: ${error}`);
-  else if (action !== 'absent' && action !== 'current') console.log(`[extension] ${action}: ${EXTENSION_DIR} now holds the stub`);
+  else if (action !== 'current') console.log(`[extension] ${action}: ${EXTENSION_DIR} holds the check-in extension`);
   return extensionState;
 }
 
@@ -1114,7 +1116,7 @@ let printRoleStarted = false;
 
 /**
  * Everything the printer app did at launch, now only when the print role is
- * on: the port check, the retired extension's stub, the server,
+ * on: the port check, the check-in extension, the server,
  * the release ping, the check-in page, the old-shortcut offer.
  * `fromWizard`: the role was just turned on (the printer is already chosen).
  */
@@ -1126,9 +1128,9 @@ async function startPrintRole({ fromWizard = false } = {}) {
 
   await resolvePortConflict();
 
-  // The retired extension's folder becomes the stub before anything else here
-  // (src/extension-sync.js); Chrome is restarted below when that was a 9.x one.
-  retireBundledExtension();
+  // The check-in extension goes in its folder before anything else here
+  // (src/extension-sync.js); Chrome is restarted below when its files changed.
+  installBundledExtension();
 
   const config = loadConfig() || {};
   currentConfig = config;
@@ -1143,11 +1145,11 @@ async function startPrintRole({ fromWizard = false } = {}) {
   // The full printer reset's one-time setup (owner 2026-12-09): look, and offer it once.
   setTimeout(() => { offerFullPrinterReset().catch(() => {}); }, 20 * 1000).unref?.();
 
-  // This launch replaced the 9.x extension with the stub (the first 10.x
-  // launch): restart Chrome once so the old code stops running, on the
-  // check-in page only, at any hour (owner, 7.4.1 and 2026-10-16). Packaged
-  // builds only; it replaces the startup open.
-  const restartChromeNow = app.isPackaged && extensionState.action === 'retired'
+  // This launch changed the extension's files (the stub or an older version
+  // replaced): restart Chrome once so it loads them, on the check-in page only,
+  // at any hour (owner, 7.4.1, 2026-10-16 and 2026-12-12). Packaged builds
+  // only; it replaces the startup open.
+  const restartChromeNow = app.isPackaged && extensionState.action === 'updated'
     && !!config.printerName && isSafeExternalUrl(config.checkinUrl);
 
   if (!config.printerName) {

@@ -88,7 +88,10 @@ function corsPolicy(req, res, next) {
   const settingsRoute = security.settingsPageRoute(
     origin, req.path,
     req.method === 'OPTIONS' ? req.headers['access-control-request-method'] : req.method);
-  const allowed = slidesOrigin || Boolean(settingsRoute) || security.isAllowedOrigin(origin, {
+  // The check-in extension (printer/extension/): its one exact origin, POST /print only.
+  const extRoute = security.extensionRoute(origin, req.path,
+    req.method === 'OPTIONS' ? req.headers['access-control-request-method'] : req.method);
+  const allowed = slidesOrigin || Boolean(settingsRoute) || extRoute || security.isAllowedOrigin(origin, {
     port: $config.PORT,
   });
 
@@ -120,6 +123,10 @@ function corsPolicy(req, res, next) {
     // Answer the preflight before the auth gate: a rejected preflight must look
     // like a CORS failure, not a PIN failure.
     return res.sendStatus(origin && allowed ? 204 : 403);
+  }
+
+  if (extRoute && req.method !== 'OPTIONS' && !security.isLoopbackRequest(req)) {
+    return res.status(403).json({ error: 'The check-in extension can only reach the print server on its own computer' });
   }
 
   if (origin && !allowed && security.isMutatingMethod(req.method)) {

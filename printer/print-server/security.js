@@ -361,7 +361,27 @@ function isAllowedHostHeader(host, port) {
   return h === `127.0.0.1:${p}` || h === `localhost:${p}` || h === `[::1]:${p}`;
 }
 
+// The check-in sniff (KVBC Awana 12.10.0, owner 2026-12-12; printer/extension/):
+// the Chrome extension the app puts in the laptop's extension folder watches
+// TwoTimTwo's check-in page in that browser and asks for the name tag. Its id is
+// fixed by the public key in its manifest (`key`), so the origin is exact. It
+// may reach ONE route, POST /print (and its preflight), from a loopback socket:
+// never the roster, a setting or a secret.
+const EXTENSION_ID = 'ahmjdlfihlkhpmokakkdcakbelllhaca';
+const EXTENSION_ORIGIN = `chrome-extension://${EXTENSION_ID}`;
+const EXTENSION_ROUTES = Object.freeze(['/print']);
+
+/** Is this the check-in extension asking for one of its routes? @param {unknown} origin @param {string} path @param {string} method */
+function extensionRoute(origin, path, method) {
+  if (typeof origin !== 'string' || origin.trim().toLowerCase() !== EXTENSION_ORIGIN) return false;
+  const m = String(method || '').toUpperCase();
+  return EXTENSION_ROUTES.includes(path) && (m === 'POST' || m === 'OPTIONS');
+}
+
 module.exports = {
+  EXTENSION_ID,
+  EXTENSION_ORIGIN,
+  extensionRoute,
   isAllowedHostHeader,
   isSafePrinterName,
   PRINTER_NAME_MAX,
