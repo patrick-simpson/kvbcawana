@@ -11,7 +11,7 @@ name: Update calendar feed (Lobby)
 
 on:
   schedule:
-    - cron: '17 8 * * *' # ~4:17 AM Eastern, off-peak minute
+    - cron: '11 7 * * 2' # Tuesdays ~2:11 AM Eastern only (owner 2026-12-12: TwoTimTwo once a week)
   workflow_dispatch:
 
 # Two jobs (weekly review IP-20261202-06): `update` installs and runs npm

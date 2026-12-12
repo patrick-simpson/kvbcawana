@@ -28,7 +28,7 @@ name: Update current lesson (Journey)
 
 on:
   schedule:
-    - cron: '23 8 * * *' # ~4:23 AM Eastern, off-peak minute
+    - cron: '19 7 * * 2' # Tuesdays ~2:19 AM Eastern only (owner 2026-12-12: TwoTimTwo once a week)
   workflow_dispatch:
 
 # Two jobs (weekly review IP-20261202-06): `update` installs and runs npm
