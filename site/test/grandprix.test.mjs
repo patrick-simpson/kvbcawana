@@ -107,7 +107,7 @@ test('the FAQ: one data file, the owner’s cost answer, facts only, drafts neve
   const cost = FAQ.find((f) => f.id === 'cost');
   assert.equal(cost.a[0], 'Racing is free for Awana-aged clubbers and students, Journey included.');
   assert.equal(cost.a[1], 'Adults {feeAge} and up race in the Adult League for {fee}. Pay it at the check-in desk any Wednesday night before the race. We can’t take payments on race day.');
-  assert.match(cost.a[2], /specialty higher-performance car kits for the Adult League\. Those take a little longer to arrive than the kids’ kits/);
+  assert.match(cost.a[2], /a higher-performance kit for the Adult League. It takes a little longer to arrive than the kids’ kits, so sign up early. The race rules are the same as the kids’./);
   // Never "on race day" as a time to pay.
   assert.ok(!FAQ.some((f) => [...f.a, ...(f.list || [])].some((t) => /(?:paid|pay)[^.]*on race day/.test(t) && !/can’t take payments on race day/.test(t))));
   for (const d of FAQ.filter((f) => f.draft)) assert.ok(d.todo && d.todo.length > 10, `${d.id} says what to fill`);

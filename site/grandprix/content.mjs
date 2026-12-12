@@ -29,7 +29,7 @@ export const FAQ = [
     a: [
       'Racing is free for Awana-aged clubbers and students, Journey included.',
       'Adults {feeAge} and up race in the Adult League for {fee}. Pay it at the check-in desk any Wednesday night before the race. We can’t take payments on race day.',
-      'If enough adults sign up, we’ll order specialty higher-performance car kits for the Adult League. Those take a little longer to arrive than the kids’ kits, so sign up early.',
+      'If enough adults sign up, we’ll order a higher-performance kit for the Adult League. It takes a little longer to arrive than the kids’ kits, so sign up early. The race rules are the same as the kids’.',
     ],
   },
   {
