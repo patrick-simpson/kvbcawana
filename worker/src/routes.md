@@ -2517,7 +2517,7 @@ numbers (sequential per season, never reused). The parent's email and the privat
 for the confirmation email (Graph `sendMail` through the club email's app, `saveToSentItems: false`) and are never stored,
 logged or answered; the token is kept as SHA-256 hex.
 
-Storage `gp:key`, `gp:season`, `gp:list:<season>`, `gp:s:<id>` (grandprix.js header). Limits: `GP_RACERS_PER_SIGNUP` 6,
+Storage `gp:key`, `gp:season`, `gp:list:<season>`, `gp:s:<id>` (grandprix.js header). Car numbers by league (owner 2026-12-11, `GP_CAR_RANGES`): Junior 1-49, Senior 50-99, Adult League 100 and up, lowest never-given first; never a number containing 66 or 69 (`GP_CAR_SKIP`, `carAllowed`); never reused (cancel, league change); a full range gives `n: null` ("given at check-in") and the admin answer's `full` names it. Limits: `GP_RACERS_PER_SIGNUP` 6,
 `GP_RACERS_MAX` 400, `GP_CREATES_PER_NET_HOUR` 6, `GP_CREATES_PER_NET_DAY` 20, `GP_CREATES_PER_HOUR` 120, `GP_WRONG_TOKEN_MAX`
 20 per network in 10 min (429 `locked`), `GP_EDITS_PER_SIGNUP_HOUR` 30, `GP_MAILS_PER_SIGNUP` 4, body `GP_BODY_MAX` 24 KiB at
 the edge (`BODY_CAPS`), honeypot `website`. Closed (409) after `season.closes` (default the end of build day, 4 PM Sat
@@ -2528,7 +2528,7 @@ by "Clear this season".
 | Route | Auth | Body | Answer |
 |---|---|---|---|
 | `GET /v1/grandprix` | public | | `{season, open, why: '' \| 'not-set-up' \| 'closed' \| 'deadline' \| 'full', closesAt, raceAt, pub, kid, mail}` |
-| `POST /v1/grandprix/signups` | public | `{id, token, racers: [{league, fee}], build, leaders, parent, mail?: {email, key}, website}` | `{id, cars: [{n, league, fee}], mailed: 'sent' \| 'off' \| 'failed' \| 'none' \| 'limit'}`; 400 `refused` / `bad` / `racers` / `unsealed`; 409 `deadline` / `closed` / `full` (`left`) / `not-set-up` / `taken`; 429 `busy` |
+| `POST /v1/grandprix/signups` | public | `{id, token, racers: [{league, fee}], build, leaders, parent, mail?: {email, key}, website}` (the league is the parent's choice from four: Junior, Senior, Adult League free, Adult League $5) | `{id, cars: [{n, league, fee}], mailed: 'sent' \| 'off' \| 'failed' \| 'none' \| 'limit'}`; 400 `refused` / `bad` / `racers` / `unsealed`; 409 `deadline` / `closed` / `full` (`left`) / `not-set-up` / `taken`; 429 `busy` |
 | `GET /v1/grandprix/signups/:id` | public + `X-GP-Token` | | `{id, cars, build, at, changedAt, parent, open, why, season}`; 404 `not-found` (wrong id or token alike, counted); 429 `locked` |
 | `PUT /v1/grandprix/signups/:id` | public + `X-GP-Token` | `{racers: [{car \| null, league, fee}], build, leaders, parent, mail?}` | `{id, cars, mailed}`; a kept racer names its own car, `null` gets the next number, one left out is removed |
 | `DELETE /v1/grandprix/signups/:id` | public + `X-GP-Token` | | `{ok: true}`: both sealed copies deleted, the numbers retired |

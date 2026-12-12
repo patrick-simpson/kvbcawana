@@ -16,7 +16,7 @@
 // Storage:
 //   gp:key            {pub, kid, sealed, at, by}  the Grand Prix key (private half sealed to history:pub)
 //   gp:season         {rev, season, open, at, by}  the dates, leagues, deadline; open = the leaders' switch
-//   gp:list:<season>  {next, list: [{id, tokenHash, cars: [{n, league, fee}], build, at, changedAt, mails, cancelled?}]}
+//   gp:list:<season>  {scheme: 2, next: {junior, senior, adult}, list: [{id, tokenHash, cars: [{n (null = given at check-in), league, fee}], build, at, changedAt, mails, cancelled?}]}
 //   gp:s:<id>         {leaders, parent}  the two sealed copies (ciphertext only); deleted on cancel and purge
 //
 // Limits are named below (and in shared/grandPrix.js); per-network counts are memory only,
@@ -49,6 +49,18 @@ export const GP_EDITS_PER_SIGNUP_HOUR = 30;
 export const GP_MAILS_PER_SIGNUP = 4;
 /** The sealed Grand Prix key's ciphertext: sealDocument pads to 64 KiB. */
 const KEY_CT_MAX = 90000;
+// Car numbers (owner 2026-12-11): each league its own range, counted up from the bottom; never
+// reused in a season, a cancel or a league change included; a full range gives no number (the
+// racer is told it is given at check-in) and never spills into another league's range.
+/** @type {Readonly<Record<'junior' | 'senior' | 'adult', readonly [number, number]>>} */
+export const GP_CAR_RANGES = Object.freeze({ junior: Object.freeze([1, 49]), senior: Object.freeze([50, 99]), adult: Object.freeze([100, Infinity]) });
+/**
+ * Numbers never given (owner: "Do not assign anyone the number 66 or 69"). The owner's intent is
+ * "no 66/69", so ANY number whose digits contain one of these is skipped too (166, 169, 266, 669...).
+ */
+export const GP_CAR_SKIP = Object.freeze(['66', '69']);
+/** Is this a number a car may carry? @param {number} n */
+export const carAllowed = (n) => !GP_CAR_SKIP.some((bad) => String(n).includes(bad));
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const LEAGUES = ['junior', 'senior', 'adult'];
@@ -100,12 +112,42 @@ export class GrandPrix {
   /** @param {string} season */
   async list(season) {
     let doc = this.lists.get(season);
-    if (!doc) { doc = new Doc(this.storage, `gp:list:${season}`, () => ({ next: 1, list: [] })); this.lists.set(season, doc); }
+    if (!doc) { doc = new Doc(this.storage, `gp:list:${season}`, () => GrandPrix.freshList()); this.lists.set(season, doc); }
     await doc.load();
+    // The numbers by league began 2026-12-11, before any real sign-up: an older list starts again.
+    if (doc.data.scheme !== 2) { doc.data = GrandPrix.freshList(); await doc.save(); }
     return doc;
   }
 
   async key() { return (await this.storage.get('gp:key')) || null; }
+
+  static freshList() {
+    return { scheme: 2, next: { junior: GP_CAR_RANGES.junior[0], senior: GP_CAR_RANGES.senior[0], adult: GP_CAR_RANGES.adult[0] }, list: [] };
+  }
+
+  /**
+   * The next number for a league (lowest never given), or null when its range is used up.
+   * Synchronous, so two sign-ups never get one number. @param {any} data @param {string} league
+   */
+  static takeCar(data, league) {
+    const range = GP_CAR_RANGES[/** @type {'junior' | 'senior' | 'adult'} */ (league)];
+    if (!range) return null;
+    let n = Math.max(data.next[league] ?? range[0], range[0]);
+    while (n <= range[1] && !carAllowed(n)) n += 1;
+    if (n > range[1]) { data.next[league] = n; return null; }
+    data.next[league] = n + 1;
+    return n;
+  }
+
+  /** The leagues whose range is used up. @param {any} data */
+  static fullLeagues(data) {
+    return /** @type {('junior' | 'senior' | 'adult')[]} */ (['junior', 'senior', 'adult']).filter((l) => {
+      const range = GP_CAR_RANGES[l];
+      let n = Math.max(data.next[l] ?? range[0], range[0]);
+      while (n <= range[1] && !carAllowed(n)) n += 1;
+      return n > range[1];
+    });
+  }
 
   /** @param {any[]} list */
   static counts(list) {
@@ -237,7 +279,7 @@ export class GrandPrix {
     }
     if (doc.data.list.some((/** @type {any} */ e) => e.id === b.id)) return fail('Send the sign-up again.', 409, { reason: 'taken' });
     mine.hour.push(t); mine.day.push(t); this.allCreates.push(t);
-    const cars = b.racers.map((/** @type {any} */ r) => ({ n: doc.data.next++, league: r.league, fee: r.fee }));
+    const cars = b.racers.map((/** @type {any} */ r) => ({ n: GrandPrix.takeCar(doc.data, r.league), league: r.league, fee: r.fee }));
     const at = new Date(t).toISOString();
     const entry = { id: b.id, tokenHash: '', cars, build: b.build, at, changedAt: at, mails: 0 };
     doc.data.list.push(entry);
@@ -285,7 +327,13 @@ export class GrandPrix {
       const racersNow = GrandPrix.counts(doc.data.list).racers;
       if (racersNow - entry.cars.length + b.racers.length > GP_RACERS_MAX) return fail('Every spot is taken.', 409, { reason: 'full' });
     }
-    entry.cars = b.racers.map((/** @type {any} */ x) => ({ n: x.car === null || x.car === undefined ? doc.data.next++ : x.car, league: x.league, fee: x.fee }));
+    // A kept racer keeps their number unless their league changed: then a number in the new range
+    // (the old one is retired, never given again).
+    entry.cars = b.racers.map((/** @type {any} */ x) => {
+      const old = x.car === null || x.car === undefined ? null : had.get(x.car);
+      const n = old && old.league === x.league ? old.n : GrandPrix.takeCar(doc.data, x.league);
+      return { n, league: x.league, fee: x.fee };
+    });
     entry.build = b.build;
     entry.changedAt = new Date(t).toISOString();
     await this.storage.put(`gp:s:${id}`, { leaders: b.leaders, parent: b.parent });
@@ -325,7 +373,8 @@ export class GrandPrix {
       season, open, rev, changedAt: at, changedBy: by, state: st,
       key: key ? { pub: key.pub, kid: key.kid, sealed: key.sealed, at: key.at } : null,
       mail: { ready: Boolean(this.mail()?.configured()), from: this.mail()?.from() || '' },
-      counts: GrandPrix.counts(doc.data.list), next: doc.data.next,
+      counts: GrandPrix.counts(doc.data.list), next: doc.data.next, full: GrandPrix.fullLeagues(doc.data),
+      cars: { ranges: { junior: GP_CAR_RANGES.junior, senior: GP_CAR_RANGES.senior, adult: [GP_CAR_RANGES.adult[0], null] }, skip: GP_CAR_SKIP },
       purgeAt: new Date(purgeAt(season)).toISOString(), signups,
     };
   }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SyncCore } from '../src/sync.js';
 import { memoryStore, signInV2 } from './helpers.js';
 import {
+  GP_CAR_RANGES, GP_CAR_SKIP, GrandPrix, carAllowed,
   GP_BODY_MAX, GP_CREATES_PER_HOUR, GP_CREATES_PER_NET_DAY, GP_CREATES_PER_NET_HOUR, GP_EDITS_PER_SIGNUP_HOUR, GP_MAILS_PER_SIGNUP,
   GP_WRONG_TOKEN_MAX,
 } from '../src/grandprix.js';
@@ -66,13 +67,13 @@ async function setup({ env = MS, start = Date.parse('2027-01-10T15:00:00Z'), key
   const season = GP_SEASON_DEFAULT;
   /** A sign-up as the page makes it. */
   const form = (n = 2, extra = {}) => ({
-    racers: Array.from({ length: n }, (_, i) => ({ first: NAMES[i % NAMES.length], last: 'Tester', age: String(i % 2 ? 9 : 5) })),
+    racers: Array.from({ length: n }, (_, i) => ({ first: NAMES[i % NAMES.length], last: 'Tester', league: i % 2 ? 'senior' : 'junior' })),
     parent: { name: 'Pat Parent', phone: PHONE, email: EMAIL }, build: true, ...extra,
   });
   const sealed = async (secrets, f, cars = null) => {
     const c = checkSignup(f, season);
     expect(c.ok).toBe(true);
-    const plain = plainOf(c.record, season);
+    const plain = plainOf(c.record);
     return {
       racers: plain.racers.map((r, i) => ({ ...r, ...(cars ? { car: cars[i] } : {}) })), build: plain.build,
       leaders: await sealForLeaders(gpKey.pub, secrets.id, c.record),
@@ -122,14 +123,14 @@ describe('Grand Prix: the public page and the key', () => {
 });
 
 describe('Grand Prix: signing up', () => {
-  it('assigns sequential car numbers, mails the parent, and stores no name, age, phone, email or link', async () => {
+  it('assigns car numbers by league, mails the parent, and stores no name, phone, email or link', async () => {
     const s = await setup();
     const a = await s.signUp(2);
     expect(a.r.status).toBe(200);
-    expect(a.r.body.cars).toEqual([{ n: 1, league: 'junior', fee: false }, { n: 2, league: 'senior', fee: false }]);
+    expect(a.r.body.cars).toEqual([{ n: 1, league: 'junior', fee: false }, { n: 50, league: 'senior', fee: false }]);
     expect(a.r.body.mailed).toBe('sent');
     const b = await s.signUp(1, { ip: '10.0.0.2' });
-    expect(b.r.body.cars.map((c) => c.n)).toEqual([3]);
+    expect(b.r.body.cars.map((c) => c.n)).toEqual([2]);
     const text = storedText(s.storage);
     for (const secret of [...NAMES, 'Tester', 'Pat Parent', EMAIL, PHONE, '2075550199', a.s.token, a.s.key]) expect(text).not.toContain(secret);
     // The email: to the parent, the link and the .ics, no child's name.
@@ -220,8 +221,7 @@ describe('Grand Prix: signing up', () => {
   it('is full at GP_RACERS_MAX racers', async () => {
     const s = await setup();
     const doc = await s.core.grandPrix.list('2027');
-    doc.data.list.push({ id: 'x'.repeat(22), tokenHash: 'h', cars: Array.from({ length: GP_RACERS_MAX - 1 }, (_, i) => ({ n: i + 1, league: 'junior' })), build: false, adults: 0 });
-    doc.data.next = GP_RACERS_MAX;
+    doc.data.list.push({ id: 'x'.repeat(22), tokenHash: 'h', cars: Array.from({ length: GP_RACERS_MAX - 1 }, (_, i) => ({ n: 100 + i, league: 'adult' })), build: false });
     expect((await s.signUp(2)).r.body).toMatchObject({ reason: 'full', left: 1 });
     expect((await s.signUp(1)).r.status).toBe(200);
     expect((await s.call('GET', '/v1/grandprix')).body.why).toBe('full');
@@ -240,11 +240,11 @@ describe('Grand Prix: change and cancel with the private link', () => {
     expect(opened.racers.map((x) => x.first)).toEqual(['Zebulon', 'Quintessa']);
     // Remove car 1, keep car 2, add one: the new racer gets 3.
     const f = s.form(2);
-    f.racers = [f.racers[1], { first: 'Marigold', last: 'Tester', age: '6' }];
+    f.racers = [f.racers[1], { first: 'Marigold', last: 'Tester', league: 'junior' }];
     const body = await s.sealed(sec, f, [r.body.cars[1].n, null]);
     const ch = await s.call('PUT', `/v1/grandprix/signups/${sec.id}`, body, { gp: sec.token });
     expect(ch.status).toBe(200);
-    expect(ch.body.cars).toEqual([{ n: 2, league: 'senior', fee: false }, { n: 3, league: 'junior', fee: false }]);
+    expect(ch.body.cars).toEqual([{ n: 50, league: 'senior', fee: false }, { n: 2, league: 'junior', fee: false }]);
     expect(s.sent.at(-1).body.message.subject).toBe('Your Grand Prix sign-up was changed');
     // The leaders' copy is the new one.
     const admin = (await s.call('GET', '/v1/grandprix/admin', undefined, { token: s.session() })).body;
@@ -257,7 +257,7 @@ describe('Grand Prix: change and cancel with the private link', () => {
     expect((await s.call('DELETE', `/v1/grandprix/signups/${sec.id}`, undefined, { gp: sec.token })).body).toEqual({ ok: true });
     expect(await s.storage.get(`gp:s:${sec.id}`)).toBeUndefined();
     expect((await s.call('GET', `/v1/grandprix/signups/${sec.id}`, undefined, { gp: sec.token })).status).toBe(404);
-    expect((await s.signUp(1, { ip: '10.0.0.5' })).r.body.cars[0].n).toBe(4);
+    expect((await s.signUp(1, { ip: '10.0.0.5' })).r.body.cars[0].n).toBe(3);   // 1 and 2 retired
     const text = storedText(s.storage);
     for (const secret of [...NAMES, EMAIL, PHONE, sec.token, sec.key]) expect(text).not.toContain(secret);
   });
@@ -302,12 +302,12 @@ describe('Grand Prix: the leaders', () => {
   it('admin needs a session; counts each league, build day, and the adults who pay; the leaders open every copy', async () => {
     const s = await setup();
     expect((await s.call('GET', '/v1/grandprix/admin')).status).toBe(401);
-    const r = (first, age) => ({ first, last: 'Tester', age: String(age) });
-    await s.signUp(2);   // 5 and 9
-    await s.signUp(1, { ip: '10.0.0.3', form: { build: false, racers: [r('Oswaldine', 45)] } });
-    await s.signUp(3, { ip: '10.0.0.4', form: { racers: [r('Zebulon', 5), r('Marigold', 16), r('Pat', 30)] } });
+    const r = (first, league) => ({ first, last: 'Tester', league });
+    await s.signUp(2);   // junior and senior
+    await s.signUp(1, { ip: '10.0.0.3', form: { build: false, racers: [r('Oswaldine', 'adult-pay')] } });
+    await s.signUp(3, { ip: '10.0.0.4', form: { racers: [r('Zebulon', 'junior'), r('Marigold', 'adult'), r('Pat', 'adult-pay')] } });
     const a = (await s.call('GET', '/v1/grandprix/admin', undefined, { token: s.session() })).body;
-    // A Journey student (16) races in the Adult League for free; 45 and 30 pay.
+    // A Journey student races in the Adult League for free; the two grown-ups pay.
     expect(a.counts).toMatchObject({ signups: 3, racers: 6, junior: 2, senior: 1, adult: 3, adults: 2, build: 2 });
     expect(a.mail).toEqual({ ready: true, from: 'awana@kvbchurch.org' });
     expect(a.key.pub).toBe(s.gpKey().pub);
@@ -330,7 +330,7 @@ describe('Grand Prix: the leaders', () => {
     expect((await s.call('POST', '/v1/grandprix/clear', { season: '2026' }, { token: s.session() })).body.reason).toBe('confirm');
     expect((await s.call('POST', '/v1/grandprix/clear', { season: '2027' }, { token: s.session() })).body).toEqual({ cleared: 1 });
     expect(await s.storage.get(`gp:s:${sec.id}`)).toBeUndefined();
-    expect((await s.signUp(1, { ip: '10.0.0.6' })).r.body.cars[0].n).toBe(3);
+    expect((await s.signUp(1, { ip: '10.0.0.6' })).r.body.cars[0].n).toBe(2);   // 1 was given before the clear
 
     // The cron: nothing before race day + GP_PURGE_DAYS, everything after.
     s.at(Date.parse('2027-03-21T12:00:00Z'));
@@ -348,5 +348,54 @@ describe('Grand Prix: the leaders', () => {
       'PUT /v1/grandprix/signups/:id public', 'DELETE /v1/grandprix/signups/:id public',
       'GET /v1/grandprix/admin session', 'PUT /v1/grandprix/season session', 'PUT /v1/grandprix/key session', 'POST /v1/grandprix/clear session',
     ]));
+  });
+});
+
+describe('Grand Prix: car numbers by league (owner 2026-12-11)', () => {
+  it('Junior 1-49, Senior 50-99, Adult League 100 and up; never 66 or 69, nor any number holding them', () => {
+    expect(GP_CAR_RANGES).toEqual({ junior: [1, 49], senior: [50, 99], adult: [100, Infinity] });
+    expect(GP_CAR_SKIP).toEqual(['66', '69']);
+    for (const n of [66, 69, 166, 169, 266, 669, 696, 1066]) expect(carAllowed(n), String(n)).toBe(false);
+    for (const n of [6, 9, 65, 67, 68, 70, 96, 100, 616]) expect(carAllowed(n), String(n)).toBe(true);
+    const data = GrandPrix.freshList();
+    const senior = Array.from({ length: 48 }, () => GrandPrix.takeCar(data, 'senior'));
+    expect(senior[0]).toBe(50);
+    expect(senior).not.toContain(66);
+    expect(senior).not.toContain(69);
+    expect(senior.at(-1)).toBe(99);
+    // Senior is full (48 numbers): no number, never one from another range.
+    expect(GrandPrix.takeCar(data, 'senior')).toBeNull();
+    expect(GrandPrix.fullLeagues(data)).toEqual(['senior']);
+    const junior = Array.from({ length: 49 }, () => GrandPrix.takeCar(data, 'junior'));
+    expect(junior).toEqual(Array.from({ length: 49 }, (_, i) => i + 1));
+    expect(GrandPrix.takeCar(data, 'junior')).toBeNull();
+    const adult = Array.from({ length: 80 }, () => GrandPrix.takeCar(data, 'adult'));
+    expect(adult[0]).toBe(100);
+    expect(adult.some((n) => /66|69/.test(String(n)))).toBe(false);
+    expect(adult).not.toContain(166);
+    expect(new Set(adult).size).toBe(80);
+  });
+
+  it('a full league still signs up, with no number (given at check-in), and the leaders see it is full', async () => {
+    const s = await setup();
+    const doc = await s.core.grandPrix.list('2027');
+    doc.data.next.junior = 50;
+    const r = await s.signUp(1);
+    expect(r.r.status).toBe(200);
+    expect(r.r.body.cars).toEqual([{ n: null, league: 'junior', fee: false }]);
+    expect(s.sent.at(-1).body.message.body.content).toContain('Given at check-in');
+    const a = (await s.call('GET', '/v1/grandprix/admin', undefined, { token: s.session() })).body;
+    expect(a.full).toEqual(['junior']);
+  });
+
+  it('a league change through the link moves the racer to the new range; the old number is retired', async () => {
+    const s = await setup();
+    const { s: sec, r } = await s.signUp(1);
+    expect(r.body.cars[0].n).toBe(1);
+    const f = s.form(1);
+    f.racers[0].league = 'senior';
+    const ch = await s.call('PUT', `/v1/grandprix/signups/${sec.id}`, await s.sealed(sec, f, [1]), { gp: sec.token });
+    expect(ch.body.cars).toEqual([{ n: 50, league: 'senior', fee: false }]);
+    expect((await s.signUp(1, { ip: '10.0.0.8' })).r.body.cars[0].n).toBe(2);   // 1 is never given again
   });
 });
