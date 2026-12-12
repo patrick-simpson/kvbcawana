@@ -93,7 +93,7 @@ describe('the Grand Prix card', () => {
     expect(screen.getByText(/^Open\. Sign-ups close Sat, Mar 6 at 4 PM\./)).toBeTruthy();
     expect(screen.getByText(/Confirmation emails are sent from awana@kvbchurch\.org/)).toBeTruthy();
     expect(screen.queryByText('Ada Lovelace')).toBeNull();
-    fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: PASS } });
+    fireEvent.change(screen.getByLabelText('Passphrase', { selector: '#gp-pass' }), { target: { value: PASS } });
     fireEvent.click(screen.getByRole('button', { name: 'Open the names' }));
     expect(await screen.findByText('Ada Lovelace')).toBeTruthy();
     expect(screen.getByText('Cy Other')).toBeTruthy();
@@ -144,7 +144,7 @@ describe('the card’s pure part', () => {
   it('the season editor round-trips, and the state is in words', () => {
     expect(seasonFromForm(seasonForm(GP_SEASON_DEFAULT))).toEqual({
       build: { ...GP_SEASON_DEFAULT.build }, checkin: { ...GP_SEASON_DEFAULT.checkin }, race: { ...GP_SEASON_DEFAULT.race },
-      leagues: [{ id: 'junior', min: 2, max: 7 }, { id: 'senior', min: 8, max: 13 }, { id: 'adult', min: 14 }], feeAge: 19, closes: { ...GP_SEASON_DEFAULT.closes },
+      leagues: [{ id: 'junior', min: 2, max: 7 }, { id: 'senior', min: 8, max: 13 }, { id: 'adult', min: 14 }], feeAge: 19, closes: { ...GP_SEASON_DEFAULT.closes }, reminderDaysBefore: 7,
     });
     expect(stateWords({ season: GP_SEASON_DEFAULT, state: { why: 'deadline' } })).toMatch(/^Closed/);
     expect(stateWords({ season: GP_SEASON_DEFAULT, state: { why: 'not-set-up' } })).toMatch(/open soon/);

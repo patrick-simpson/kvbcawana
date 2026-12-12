@@ -7,6 +7,10 @@ import { openAsLeaders } from '../../../../shared/grandPrixCrypto.js';
 import { openSibling } from '../../../../shared/gpHousehold.js';
 import { raceSheetsPdf } from '../../../../shared/raceSheet.js';
 import { PanelCard } from './fields.jsx';
+import { GpReminders } from './GpReminders.jsx';
+import { GrandPrixPrints } from './grandPrixPrints.jsx';
+import GrandPrixNewEmails from './GrandPrixNewEmails.jsx';
+import { GrandPrixNicknames } from './GrandPrixNicknames.jsx';
 import '../../styles/history.css';
 
 // The leaders' Grand Prix card (owner 2026-12-11; docs/GRAND-PRIX-SIGNUP.md; routes.md 10.30),
@@ -65,6 +69,7 @@ const FIELDS = [
   ['Race day', [['raceDate', 'Date', 'date'], ['raceAt', 'Starts', 'time'], ['raceWhere', 'Where', 'text'], ['checkInMinutes', 'Cars checked in, minutes before', 'number']]],
   ['Leagues (ages)', [['juniorMin', 'Junior from', 'number'], ['juniorMax', 'Junior to', 'number'], ['seniorMin', 'Senior from', 'number'], ['seniorMax', 'Senior to', 'number'], ['adultMin', 'Adult League from', 'number'], ['feeAge', 'Pays $5 from age', 'number']]],
   ['Sign-ups close', [['closesDate', 'Date', 'date'], ['closesAt', 'Time', 'time']]],
+  ['Build-day reminder email', [['reminderDaysBefore', 'Days before build day', 'number']]],
 ];
 
 function SeasonEditor({ admin, onSaved }) {
@@ -174,6 +179,8 @@ function Names({ admin, url }) {
 
   if (!rows) {
     return (
+      <>
+      <GrandPrixPrints admin={admin} rows={null} loadKit={loadSheetKit} />
       <form className="hist-unlock" onSubmit={(e) => { e.preventDefault(); if (pass.trim() && !busy) unlock(); }}>
         <div className="field">
           <label htmlFor="gp-pass">Passphrase</label>
@@ -183,6 +190,7 @@ function Names({ admin, url }) {
         <button type="submit" className="ghost section-jump" disabled={busy || !pass.trim()}>{busy ? 'Opening…' : 'Open the names'}</button>
         {note ? <Hint>{note}</Hint> : null}
       </form>
+      </>
     );
   }
   return (
@@ -194,6 +202,7 @@ function Names({ admin, url }) {
         <button type="button" className="ghost section-jump" onClick={() => { lockHistory(); setRows(null); }}>Lock the names</button>
       </div>
       {unread ? <Hint warn>{unread} sign-up{unread === 1 ? '' : 's'} could not be opened.</Hint> : null}
+      <GrandPrixPrints admin={admin} rows={rows} loadKit={loadSheetKit} />
       <div className="hist-table-wrap">
         <table className="hist-table">
           <caption>{rows.length} racer{rows.length === 1 ? '' : 's'}</caption>
@@ -336,6 +345,9 @@ export function GrandPrixCard() {
           </div>
           <h4 className="settings-subhead">The list</h4>
           {admin.signups.length ? <Names admin={admin} url={url} /> : <Hint>No sign-ups yet.</Hint>}
+          <GpReminders tick={tick} />
+          <GrandPrixNewEmails admin={admin} />
+          <GrandPrixNicknames admin={admin} url={url} />
           <SeasonEditor key={admin.rev} admin={admin} onSaved={setAdmin} />
           <Clear admin={admin} onDone={load} />
         </>

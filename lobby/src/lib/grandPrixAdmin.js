@@ -78,7 +78,7 @@ export function seasonForm(s) {
     raceDate: s.race.date, raceAt: s.race.at, raceWhere: s.race.where, checkInMinutes: String(s.race.checkInMinutes),
     juniorMin: String(s.leagues[0].min), juniorMax: String(s.leagues[0].max), seniorMin: String(s.leagues[1].min), seniorMax: String(s.leagues[1].max),
     adultMin: String(s.leagues[2].min), feeAge: String(s.feeAge),
-    closesDate: s.closes.date, closesAt: s.closes.at,
+    closesDate: s.closes.date, closesAt: s.closes.at, reminderDaysBefore: String(s.reminderDaysBefore ?? 7),
   };
 }
 
@@ -92,6 +92,7 @@ export function seasonFromForm(f) {
     leagues: [{ id: 'junior', min: n(f.juniorMin), max: n(f.juniorMax) }, { id: 'senior', min: n(f.seniorMin), max: n(f.seniorMax) }, { id: 'adult', min: n(f.adultMin) }],
     feeAge: n(f.feeAge),
     closes: { date: f.closesDate, at: f.closesAt },
+    reminderDaysBefore: n(f.reminderDaysBefore),
   };
 }
 
