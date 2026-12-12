@@ -1,0 +1,190 @@
+// The whole job against a stand-in Worker, a stand-in Gmail and a stand-in Google: the stack
+// printed once with the family-on-file sheets added, the Drive copies and rows, the family email
+// asked of the Worker (which alone knows the address), the paths without secrets, and a log that
+// never names anyone. Plus: the browser and Node draw the very same bytes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { run, parseJob, sheetKit, racersOf } from '../gp-jobs.mjs';
+import { sealJob } from '../../../shared/gpPrintJob.js';
+import { stackPdf, leaderSheets, coverWords } from '../../../shared/gpStack.js';
+import { GP_SEASON_DEFAULT as season } from '../../../shared/grandPrix.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const kit = sheetKit();
+const NOW = new Date('2027-01-10T15:00:00Z');
+const ID = 'A'.repeat(22);
+const JOB = '0123456789abcdef';
+const SECRETS = /Zebulon|Racewell|Oliver|Quillfeather|madqf|typed@/i;
+
+/** Seal with an existing key (the Worker's own sealing of the family part). */
+async function sealWith(key, obj) {
+  const k = await crypto.subtle.importKey('raw', Buffer.from(key, 'base64url'), 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, new TextEncoder().encode(JSON.stringify(obj))));
+  return Buffer.concat([iv, ct]).toString('base64');
+}
+
+async function printJob({ family = true } = {}) {
+  const pdf = await stackPdf({ ...kit, season, racers: [{ first: 'Zebulon', last: 'Racewell', league: 'junior', pays: false, car: 12 }], sheets: family ? 2 : 1, now: NOW });
+  const { wire, key } = await sealJob({ v: 1, kind: 'print', racers: [{ i: 0, first: 'Zebulon', last: 'Racewell' }], email: 'typed@example.org', pdf: Buffer.from(pdf).toString('base64') });
+  const extra = family ? await sealWith(key, { racers: [{ i: 1, first: 'Oliver', last: 'Quillfeather', league: 'senior', pays: false, car: 50 }], emails: ['madqf@gmail.com'] }) : null;
+  const body = { kind: 'print', signup: ID, pages: family ? 3 : 2, season, entry: { at: NOW.toISOString(), build: true, cars: [{ n: 12, league: 'junior', fee: false }, ...(family ? [{ n: 50, league: 'senior', fee: false }] : [])] }, ct: wire, extra };
+  return { body, key };
+}
+
+function stand({ job }) {
+  const calls = [];
+  const get = async (url, init = {}) => {
+    const u = String(url);
+    calls.push({ url: u, method: init.method || 'GET', auth: init.headers?.Authorization, body: init.body ? JSON.parse(init.body) : null });
+    if (u.endsWith(`/api/v1/grandprix/jobs/${JOB}`)) return Response.json(job);
+    if (u.endsWith('/mail')) return Response.json({ mailed: 'sent', to: ['mad···@gmail.com'] });
+    if (u.endsWith('/done')) return Response.json({ ok: true });
+    throw new Error(`unexpected ${u}`);
+  };
+  return { calls, get };
+}
+
+function fakeGoogle(rows = [['Car #']]) {
+  const g = { saved: [], writes: [], appends: [], batches: [] };
+  g.client = {
+    tabId: async () => 0,
+    values: async () => rows,
+    write: async (_s, data) => { g.writes.push(...data); },
+    append: async (_s, _r, values) => { g.appends.push(...values); },
+    batch: async (_s, requests) => { g.batches.push(...requests); },
+    savePdf: async (folder, name, bytes) => { g.saved.push({ folder, name, pages: (await kit.PDFLib.PDFDocument.load(bytes)).getPageCount() }); return { id: 'x' }; },
+  };
+  return g;
+}
+
+/** Run with console.log captured. */
+async function quiet(fn) {
+  const lines = [];
+  const was = console.log;
+  console.log = (s) => lines.push(String(s));
+  try { return { out: await fn(), lines }; } finally { console.log = was; }
+}
+
+const ENV = { GP_JOB: '', SITE_ORIGIN: 'https://awana.example', PRINT_FETCH_TOKEN: 'machine', GMAIL_USER: 'owner@gmail.com', GMAIL_APP_PASSWORD: 'app pass', GOOGLE_SERVICE_ACCOUNT_JSON: '{"client_email":"sa@x.iam.gserviceaccount.com","private_key":"-----BEGIN PRIVATE KEY-----"}' };
+
+test('a new sign-up: one stack printed (cover, the typed racer, the family racer), Drive, rows, the family email through the Worker', async () => {
+  const { body, key } = await printJob();
+  const w = stand({ job: body });
+  const google = fakeGoogle();
+  const mails = [];
+  const { out, lines } = await quiet(() => run({ ...ENV, GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google.client, now: () => NOW }));
+  assert.deepEqual(out, { print: 'sent', drive: 'saved', sheet: 'saved', mail: 'sent' });
+  assert.equal(mails.length, 1);
+  assert.equal(mails[0].to, 'kvbcdownstairs@print.epsonconnect.com');
+  const attached = /filename="([^"]+)"/.exec(mails[0].message)[1];
+  assert.equal(attached, 'Grand Prix 2027 race sheets.pdf');
+  assert.match(lines.join('\n'), /Stack: 3 pages \(the cover and 2 race sheets\)/);
+  // Drive: each racer's own sheet, named by car number.
+  assert.deepEqual(google.saved.map((s) => [s.folder, s.name, s.pages]), [['1RY2BmB3XCKIuJc0JmtZX5osFGqVvuSBU', '012 Racewell, Zebulon.pdf', 1], ['1RY2BmB3XCKIuJc0JmtZX5osFGqVvuSBU', '050 Quillfeather, Oliver.pdf', 1]]);
+  // The headers were written (the tab was empty), the id column hidden, two rows added with both emails.
+  assert.equal(google.writes[0].range, 'Racers!A1:J1');
+  assert.ok(google.batches.some((r) => r.updateDimensionProperties));
+  assert.deepEqual(google.appends.map((r) => [r[0], r[1], r[7], r[8], r[9]]), [[12, 'Zebulon', 'Signed up', 'typed@example.org, madqf@gmail.com', ID], [50, 'Oliver', 'Signed up', 'typed@example.org, madqf@gmail.com', ID]]);
+  // The family email: the Worker is asked with the key and the PDFs, never an address.
+  const mail = w.calls.find((c) => c.url.endsWith('/mail'));
+  assert.deepEqual(Object.keys(mail.body).sort(), ['files', 'key']);
+  assert.equal(mail.body.files.length, 1);
+  assert.equal(mail.auth, 'Bearer machine');
+  const done = w.calls.find((c) => c.url.endsWith('/done'));
+  assert.deepEqual(done.body, out);
+  // The log names no one and never shows the key.
+  const log = lines.join('\n');
+  assert.doesNotMatch(log, SECRETS);
+  assert.ok(!log.includes(key));
+});
+
+test('no secrets: the print skipped without Gmail, Drive and the sheet skipped without the service account; the job still reports and ends', async () => {
+  const { body, key } = await printJob({ family: false });
+  const w = stand({ job: body });
+  const { out, lines } = await quiet(() => run({ GP_JOB: `${JOB}.${key}`, SITE_ORIGIN: 'https://awana.example', PRINT_FETCH_TOKEN: 'machine' }, { get: w.get, now: () => NOW }));
+  assert.deepEqual(out, { print: 'skipped', drive: 'none', sheet: 'none', mail: 'none' });
+  assert.match(lines.join('\n'), /Drive and spreadsheet: skipped \(GOOGLE_SERVICE_ACCOUNT_JSON is not set\)/);
+  assert.ok(w.calls.some((c) => c.url.endsWith('/done')));
+});
+
+test('a dry run: the stack to GMAIL_USER, nothing to Drive, the sheet or the family', async () => {
+  const { body, key } = await printJob();
+  const w = stand({ job: body });
+  const google = fakeGoogle();
+  const mails = [];
+  const { out } = await quiet(() => run({ ...ENV, GP_JOB: `${JOB}.${key}`, DRY_RUN: 'true' }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google.client, now: () => NOW }));
+  assert.equal(mails[0].to, 'owner@gmail.com');
+  assert.equal(out.mail, 'none');
+  assert.equal(google.saved.length + google.appends.length, 0);
+  assert.ok(!w.calls.some((c) => c.url.endsWith('/mail')));
+});
+
+test('a stack over 8 pages is never printed, and the failure is reported', async () => {
+  const racers = Array.from({ length: 8 }, (_, i) => ({ first: 'Zebulon', last: `Racewell${i}`, league: 'junior', pays: false, car: i + 1 }));
+  const pdf = await stackPdf({ ...kit, season, racers, now: NOW });
+  const { wire, key } = await sealJob({ v: 1, kind: 'print', racers: [], email: '', pdf: Buffer.from(pdf).toString('base64') });
+  const w = stand({ job: { kind: 'print', signup: ID, pages: 9, season, entry: { at: NOW.toISOString(), build: false, cars: [] }, ct: wire, extra: null } });
+  const mails = [];
+  await assert.rejects(quiet(() => run({ ...ENV, GOOGLE_SERVICE_ACCOUNT_JSON: '', GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async (m) => { mails.push(m); }, now: () => NOW })), /at most 8/);
+  assert.equal(mails.length, 0);
+  assert.equal(w.calls.find((c) => c.url.endsWith('/done')).body.print, 'failed');
+});
+
+test('a cancel: no key, no print, the rows struck through', async () => {
+  const w = stand({ job: { kind: 'cancel', signup: ID, pages: 0, season, entry: { cars: [{ n: 12, league: 'junior' }] }, ct: null, extra: null } });
+  const google = fakeGoogle([[], [12, 'Zebulon', 'Racewell', 'Junior', 'No', 'Yes', 'x', 'Signed up', 'a@b.co', ID]]);
+  const mails = [];
+  const { out } = await quiet(() => run({ ...ENV, GP_JOB: JOB }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google.client, now: () => NOW }));
+  assert.equal(mails.length, 0);
+  assert.equal(out.print, 'none');
+  assert.deepEqual(google.writes.find((x) => x.range === 'Racers!A2:J2').values[0].slice(7, 8), ['Cancelled']);
+  assert.ok(google.batches.some((r) => r.repeatCell?.cell.userEnteredFormat.textFormat.strikethrough === true && r.repeatCell.range.startRowIndex === 1));
+});
+
+test('the job input: an id and a key, or a cancel id alone', () => {
+  assert.deepEqual(parseJob(`${JOB}.${'k'.repeat(43)}`), { id: JOB, key: 'k'.repeat(43) });
+  assert.deepEqual(parseJob(JOB), { id: JOB, key: '' });
+  assert.throws(() => parseJob('nope'));
+  assert.deepEqual(racersOf({ kind: 'update', entry: { cars: [{ n: 5, league: 'junior', fee: false }] } }, { racers: [{ i: 0, sib: true, prev: 4 }] }, null), [{ car: 5, prev: 4, league: 'junior', pays: false }]);
+});
+
+test('the cover names no child, says where the stack goes, when, and how many sheets', async () => {
+  const w = coverWords({ now: NOW, sheets: 3 });
+  assert.equal(w.headline, 'PLEASE PUT THIS STACK ON THE DESK IN THE CHILDREN’S MINISTRY OFFICE');
+  assert.equal(w.thanks, 'Grand Prix race sheets for the leaders. Thank you!');
+  assert.equal(w.printed, 'Printed Sun, Jan 10, 2027 at 10:00 AM');
+  assert.equal(w.count, '3 race sheets after this cover');
+  const trace = [];
+  const pdf = await stackPdf({ ...kit, season, racers: [{ first: 'Zebulon', last: 'Racewell', league: 'junior', pays: false, car: 12 }], sheets: 3, now: NOW, trace });
+  const cover = trace.filter((t) => t.text).map((t) => t.text);
+  assert.ok(!cover.some((s) => /Zebulon|Racewell/.test(s)));
+  assert.ok(cover.includes(w.printed) && cover.includes(w.count));
+  assert.ok(trace.find((t) => t.headlineSize).headlineSize >= 48);   // HUGE
+  assert.equal((await kit.PDFLib.PDFDocument.load(pdf)).getPageCount(), 2);
+});
+
+test('Node and the browser draw the same bytes: the page\'s files loaded as a <script> would, and as the job loads them', async () => {
+  const dir = path.resolve(HERE, '../../../site/grandprix/sheet');
+  // As a <script> tag runs them: no module, no exports, `this` the window (the UMD's browser branch).
+  const win = { console };
+  win.window = win; win.self = win;
+  // A script's top-level `var` (qrcode.js's `qrcode`) becomes a property of the window.
+  for (const f of ['pdf-lib.min.js', 'fontkit.umd.min.js', 'qrcode.js']) {
+    new Function('window', 'self', 'globalThis', `${fs.readFileSync(path.join(dir, f), 'utf8')}
+;if (typeof qrcode !== 'undefined') window.qrcode = qrcode;`).call(win, win, win, win);
+  }
+  const browser = { PDFLib: win.PDFLib, fontkit: win.fontkit, qrcode: win.qrcode, fonts: kit.fonts };
+  assert.ok(browser.PDFLib && browser.fontkit && browser.qrcode);
+  const racers = [{ first: 'Zebulon', last: 'Racewell', league: 'junior', pays: false, car: 12 }, { first: 'Pat', last: 'Racewell', league: 'adult', pays: true, car: null }];
+  const now = NOW;
+  const a = await stackPdf({ ...browser, season, racers, sheets: 2, now });
+  const b = await stackPdf({ ...kit, season, racers, sheets: 2, now: NOW });
+  assert.equal(Buffer.compare(Buffer.from(a), Buffer.from(b)), 0);
+  const c = await leaderSheets({ ...browser, season, racers: [racers[0]], now });
+  const d = await leaderSheets({ ...kit, season, racers: [racers[0]], now: NOW });
+  assert.equal(Buffer.compare(Buffer.from(c), Buffer.from(d)), 0);
+});

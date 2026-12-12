@@ -1,0 +1,11 @@
+{
+  "name": "grandprix-jobs",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The Grand Prix print and sheet job (.github/workflows/grandprix-jobs.yml): the copier stack to the downstairs Epson, each racer's sheet to Google Drive, one row per racer in the leaders' spreadsheet. No packages: the race sheet files the page serves (site/grandprix/sheet/) and Node alone.",
+  "type": "module",
+  "scripts": {
+    "start": "node gp-jobs.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

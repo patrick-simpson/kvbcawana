@@ -1,0 +1,66 @@
+name: Grand Prix race sheets
+
+# Owner 2026-12-11: after each NEW Grand Prix sign-up, ONE stack on the downstairs Epson (a cover
+# saying it goes to the Children's Ministry office desk, then a race sheet per racer), each
+# racer's sheet saved to the leaders' Google Drive folder, and one row per racer in their
+# spreadsheet (ids in scripts/grandprix/config.json). A change updates the rows ("Changed"), a
+# cancel marks them "Cancelled" and strikes them through. Racers picked from the family on file
+# have their sheets mailed by the sync Worker to the family's on-file address only.
+#
+# STARTED BY THE SYNC WORKER (worker/src/gpjobs.js, routes.md 10.33) with gp_job = <id>.<key>
+# (a cancel: <id> alone). The key opens the job the parent's browser sealed; it shows in this
+# run's inputs, which are public: accepted, as for the Print tool's uploads (letterhead-print.yml),
+# because the sealed job needs the machine token to read and is deleted once this ran. It is
+# masked in the log below. Nothing here logs a name or an email.
+#
+# Never retried: a print that failed after Gmail took it would print twice.
+# Secrets: GMAIL_USER, GMAIL_APP_PASSWORD (the print), PRINT_FETCH_TOKEN or HANDBOOK_TOKEN (the
+# Worker), GOOGLE_SERVICE_ACCOUNT_JSON (Drive and the spreadsheet; without it they are skipped).
+
+on:
+  workflow_dispatch:
+    inputs:
+      gp_job:
+        description: 'Filled in by the sync Worker: <id>.<key>'
+        type: string
+        required: true
+      dry_run:
+        description: 'Dry run: the stack emailed to GMAIL_USER; no Drive, spreadsheet or family email'
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: grandprix-jobs
+  cancel-in-progress: false
+
+jobs:
+  run:
+    name: Race sheets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Hide the key from the log
+        env:
+          GP_JOB: ${{ inputs.gp_job }}
+        run: |
+          case "$GP_JOB" in *.*) echo "::add-mask::${GP_JOB#*.}" ;; esac
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # No npm install: the sheets are drawn with the files the page itself serves (site/grandprix/sheet/).
+      - name: Print, save and write the rows
+        working-directory: scripts/grandprix
+        env:
+          GP_JOB: ${{ inputs.gp_job }}
+          SITE_ORIGIN: ${{ vars.SITE_ORIGIN || 'https://awana.kvbchurch.org' }}
+          PRINT_FETCH_TOKEN: ${{ secrets.PRINT_FETCH_TOKEN || secrets.HANDBOOK_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        run: node gp-jobs.mjs

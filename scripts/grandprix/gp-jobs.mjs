@@ -1,0 +1,264 @@
+// The Grand Prix print and sheet job (owner 2026-12-11; .github/workflows/grandprix-jobs.yml,
+// started by the sync Worker: worker/src/gpjobs.js, routes.md 10.33). GP_JOB = `<id>.<key>` (a
+// cancel: `<id>` alone). The job is read from the Worker with the machine token, opened with the
+// key, and then, by kind:
+//   print   the parent's stack (a cover and the race sheets, made in their browser) plus the
+//           sheets of racers picked from the family on file (the Worker's sealed part), ONE PDF,
+//           mailed to the downstairs Epson (never retried); each racer's sheet saved to Drive; one
+//           row per racer in the leaders' spreadsheet; the family-on-file racers' sheets mailed
+//           by the Worker to the family's on-file address(es) only.
+//   update  the rows follow a change ("Changed"; a removed racer "Removed", struck through), and a
+//           new PDF when a racer's league, number or name changed. No print.
+//   cancel  the rows marked "Cancelled", struck through. Never deleted. No print.
+//   leader  a leader's stack: print only.
+// The sheets are drawn with the SAME module and files the browser uses (shared/raceSheet.js,
+// shared/gpStack.js, site/grandprix/sheet/). Without GOOGLE_SERVICE_ACCOUNT_JSON the Drive and
+// spreadsheet steps are skipped with one status line; without the Gmail secrets the print is.
+// The outcome goes back to the Worker (`/done`), which deletes the job whatever happened.
+//
+// THE LOG: counts and statuses only, never a name, an email or the key (masked by the workflow).
+//
+// Env: GP_JOB, SITE_ORIGIN, PRINT_FETCH_TOKEN, DRY_RUN ('true': the stack mailed to GMAIL_USER,
+// and no Drive, spreadsheet or family email), GMAIL_USER, GMAIL_APP_PASSWORD, GOOGLE_SERVICE_ACCOUNT_JSON.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { ADDRESS_RE, EPSON_ADDRESS, buildMessage, recipientAllowed, sendMail } from '../handbook/smtp.mjs';
+import { GP_LEADER_PAGES_MAX, GP_STACK_PAGES_MAX, appendPages, leaderSheets } from '../../shared/gpStack.js';
+import { sheetFileName } from '../../shared/raceSheet.js';
+import { googleClient, hideIdColumn, serviceAccount, strikeRequest } from './google.mjs';
+import { HEADERS, planRows } from './rows.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const CONFIG = JSON.parse(fs.readFileSync(path.join(HERE, 'config.json'), 'utf8'));
+const SHEET_DIR = path.resolve(HERE, '../../site/grandprix/sheet');
+const log = (/** @type {string} */ s) => console.log(s);
+
+class Fatal extends Error {}
+
+/** The race sheet files, the very ones the page serves to browsers. */
+export function sheetKit() {
+  const require = createRequire(import.meta.url);
+  const font = (/** @type {string} */ f) => new Uint8Array(fs.readFileSync(path.join(SHEET_DIR, f)));
+  return {
+    PDFLib: require(path.join(SHEET_DIR, 'pdf-lib.min.js')),
+    fontkit: require(path.join(SHEET_DIR, 'fontkit.umd.min.js')),
+    qrcode: require(path.join(SHEET_DIR, 'qrcode.js')),
+    fonts: { regular: font('Figtree-Regular.ttf'), bold: font('Figtree-Bold.ttf'), black: font('Figtree-Black.ttf'), brush: font('CaveatBrush.ttf') },
+  };
+}
+
+/** `<id>.<key>` or a cancel's `<id>`. @param {string} v */
+export function parseJob(v) {
+  const m = /^([a-f0-9]{16})(?:\.([A-Za-z0-9_-]{43}))?$/.exec(String(v || '').trim());
+  if (!m) throw new Fatal('GP_JOB is not a job id (and key).');
+  return { id: m[1], key: m[2] || '' };
+}
+
+/** Open the browser's (or the Worker's) sealing: base64 of IV + AES-256-GCM. @param {string} wire @param {string} key */
+export async function openSealed(wire, key) {
+  const raw = Buffer.from(String(wire || ''), 'base64');
+  if (raw.length < 29) throw new Fatal('The job is empty.');
+  const k = await crypto.subtle.importKey('raw', Buffer.from(key, 'base64url'), 'AES-GCM', false, ['decrypt']);
+  try {
+    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.subarray(0, 12) }, k, raw.subarray(12))));
+  } catch {
+    throw new Fatal('The job could not be opened with its key.');
+  }
+}
+
+/** @param {NodeJS.ProcessEnv} env */
+function base(env) {
+  const origin = String(env.SITE_ORIGIN || 'https://awana.kvbchurch.org').replace(/\/+$/, '');
+  if (!/^https?:\/\/[^\s/?#]+$/.test(origin)) throw new Fatal('SITE_ORIGIN is not an origin.');
+  return `${origin}/api/v1/grandprix/jobs`;
+}
+
+/**
+ * Talk to the Worker with the machine token. @param {NodeJS.ProcessEnv} env @param {typeof fetch} get
+ */
+function worker(env, get) {
+  const token = String(env.PRINT_FETCH_TOKEN || '');
+  if (!token) throw new Fatal('PRINT_FETCH_TOKEN is needed (the HANDBOOK_TOKEN secret).');
+  return async (/** @type {string} */ method, /** @type {string} */ p, /** @type {any} */ body) => {
+    const res = await get(`${base(env)}${p}`, {
+      method, cache: 'no-store',
+      headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    let j = null;
+    try { j = await res.json(); } catch { /* none */ }
+    return { status: res.status, body: j };
+  };
+}
+
+/** Mail the stack to the Epson (or GMAIL_USER on a dry run). Never retried. @param {NodeJS.ProcessEnv} env @param {Uint8Array} pdf @param {string} season @param {any} send */
+async function printStack(env, pdf, season, send) {
+  const dry = env.DRY_RUN === 'true';
+  const user = String(env.GMAIL_USER || '');
+  const pass = String(env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
+  if (!ADDRESS_RE.test(user) || !pass) { log('Print: skipped (the Gmail secrets are not set).'); return 'skipped'; }
+  const to = dry ? user : EPSON_ADDRESS;
+  if (!recipientAllowed(to, user)) throw new Fatal('The print address is not allowed.');
+  const name = `Grand Prix ${season} race sheets.pdf`;
+  const message = buildMessage({ from: user, to, subject: `${dry ? '[Dry run] ' : ''}Grand Prix race sheets`, attachments: [{ name, bytes: pdf }] });
+  try {
+    await send({ user, pass, from: user, to, message });
+  } catch (e) {
+    const why = String(/** @type {any} */ (e).message || 'smtp');
+    log(/** @type {any} */ (e).afterData
+      ? `::error::Gmail went quiet after the stack was sent (${why}). It may have printed; this job never tries again.`
+      : `::error::Gmail did not take the stack (${why}). Nothing printed.`);
+    return 'failed';
+  }
+  log(dry ? 'Print: dry run, the stack was emailed to GMAIL_USER.' : 'Print: sent to the downstairs Epson.');
+  return 'sent';
+}
+
+/**
+ * Drive and the spreadsheet for one job. @param {any} google @param {any} job @param {any} kit @param {Date} now
+ * @param {{ racers: any[], emails: string[] }} who @returns {Promise<{ drive: string, sheet: string, files: Map<string, Uint8Array> }>}
+ */
+export async function saveToGoogle(google, job, kit, now, who, config = CONFIG) {
+  const { spreadsheetId: sheet, driveFolderId: folder, tab } = config;
+  const files = new Map();
+  const tabId = await google.tabId(sheet, tab);
+  if (tabId === null) throw new Fatal(`The spreadsheet has no "${tab}" tab.`);
+  const all = await google.values(sheet, `${tab}!A1:J`);
+  const header = all[0] || [];
+  const requests = [];
+  if (HEADERS.some((h, i) => String(header[i] || '') !== h)) {
+    await google.write(sheet, [{ range: `${tab}!A1:J1`, values: [HEADERS] }]);
+    requests.push(hideIdColumn(tabId));
+  }
+  const rows = all.slice(1);
+  const plan = planRows({ kind: job.kind, signup: job.signup, season: job.season, entry: job.entry, racers: who.racers, emails: who.emails, rows });
+  // Drive first: a row says the racer is on the list; the sheet's file is the leaders' copy.
+  let drive = 'none';
+  if (plan.pdfs.length) {
+    drive = 'saved';
+    for (const r of plan.pdfs) {
+      const bytes = await leaderSheets({ ...kit, season: job.season, racers: [r], now });
+      files.set(sheetFileName(r), bytes);
+      try {
+        await google.savePdf(folder, sheetFileName(r), bytes);
+      } catch (e) {
+        drive = 'failed';
+        const reason = /** @type {any} */ (e).reason || '';
+        log(`::warning::Drive did not take a sheet (${/** @type {any} */ (e).status || '?'}${reason ? ` ${reason}` : ''}).${reason === 'storageQuotaExceeded' ? ' A service account cannot own files in a personal My Drive folder: use a shared drive (worker/README.md).' : ''}`);
+      }
+    }
+  }
+  await google.write(sheet, plan.updates.map((u) => ({ range: `${tab}!A${u.index + 2}:J${u.index + 2}`, values: [u.values] })));
+  await google.append(sheet, `${tab}!A:J`, plan.appends);
+  for (const i of plan.strike) requests.push(strikeRequest(tabId, i + 1));
+  await google.batch(sheet, requests);
+  log(`Spreadsheet: ${plan.appends.length} row(s) added, ${plan.updates.length} updated, ${plan.strike.length} struck through. Drive: ${plan.pdfs.length} sheet(s), ${drive}.`);
+  return { drive, sheet: 'saved', files };
+}
+
+/**
+ * The whole job. @param {NodeJS.ProcessEnv} env
+ * @param {{ get?: typeof fetch, send?: typeof sendMail, google?: (sa: any) => Promise<any>, now?: () => Date, config?: any }} [deps]
+ */
+export async function run(env, deps = {}) {
+  const get = deps.get || fetch;
+  const now = (deps.now || (() => new Date()))();
+  const { id, key } = parseJob(env.GP_JOB);
+  const w = worker(env, get);
+  const res = await w('GET', `/${id}`);
+  if (res.status === 404) throw new Fatal('The job is gone (it ran already, or waited over an hour).');
+  if (res.status !== 200 || !res.body) throw new Fatal(`Could not read the job (HTTP ${res.status}).`);
+  const job = res.body;
+  const out = { print: 'none', drive: 'none', sheet: 'none', mail: 'none' };
+  const dry = env.DRY_RUN === 'true';
+  try {
+    const kit = sheetKit();
+    if (job.kind !== 'cancel' && !key) throw new Fatal('This job needs its key.');
+    const mine = job.ct ? await openSealed(job.ct, key) : null;
+    const fam = job.extra ? await openSealed(job.extra, key) : null;
+    log(`Job: ${job.kind}${fam ? `, ${fam.racers.length} racer(s) from the family on file` : ''}.`);
+
+    // The print.
+    let famFiles = [];
+    if (job.kind === 'print' || job.kind === 'leader') {
+      if (!mine?.pdf) throw new Fatal('The job has no PDF.');
+      const { PDFDocument } = kit.PDFLib;
+      const doc = await PDFDocument.load(Buffer.from(mine.pdf, 'base64'));
+      if (fam?.racers?.length) {
+        famFiles = [];
+        for (const r of fam.racers) famFiles.push(await leaderSheets({ ...kit, season: job.season, racers: [r], now }));
+        for (const f of famFiles) await appendPages(kit.PDFLib, doc, f);
+      }
+      const pages = doc.getPageCount();
+      const max = job.kind === 'leader' ? GP_LEADER_PAGES_MAX : GP_STACK_PAGES_MAX;
+      if (pages < 2 || pages > max) throw new Fatal(`The stack has ${pages} pages; at most ${max} print.`);
+      log(`Stack: ${pages} pages (the cover and ${pages - 1} race sheet${pages === 2 ? '' : 's'}).`);
+      out.print = await printStack(env, await doc.save(), job.season?.season || '', deps.send || sendMail);
+    }
+
+    // Drive and the spreadsheet.
+    if (job.kind !== 'leader') {
+      const sa = serviceAccount(env.GOOGLE_SERVICE_ACCOUNT_JSON);
+      if (!sa) log('Drive and spreadsheet: skipped (GOOGLE_SERVICE_ACCOUNT_JSON is not set).');
+      else if (dry) log('Drive and spreadsheet: skipped (dry run).');
+      else {
+        const racers = racersOf(job, mine, fam);
+        const emails = [mine?.email, ...(fam?.emails || [])].filter(Boolean);
+        try {
+          const google = await (deps.google || ((s) => googleClient(s, { fetchFn: get })))(sa);
+          const r = await saveToGoogle(google, job, kit, now, { racers, emails }, deps.config || CONFIG);
+          out.drive = r.drive;
+          out.sheet = r.sheet;
+        } catch (e) {
+          out.sheet = 'failed';
+          if (out.drive === 'none') out.drive = 'failed';
+          log(`::warning::Google did not take the rows (${/** @type {any} */ (e).message || e}).`);
+        }
+      }
+    }
+
+    // The family-on-file racers' sheets, mailed by the Worker to the on-file address(es) only.
+    if (fam?.racers?.length && famFiles.length === fam.racers.length) {
+      if (dry) log('Family email: skipped (dry run).');
+      else {
+        const m = await w('POST', `/${id}/mail`, { key, files: famFiles.map((f) => Buffer.from(f).toString('base64')) });
+        out.mail = m.body?.mailed === 'sent' ? 'sent' : m.body?.mailed === 'off' || m.body?.mailed === 'none' ? 'skipped' : 'failed';
+        log(`Family email: ${out.mail}.`);
+      }
+    }
+    return out;
+  } catch (e) {
+    if ((job.kind === 'print' || job.kind === 'leader') && out.print === 'none') out.print = 'failed';
+    throw e;
+  } finally {
+    const d = await w('POST', `/${id}/done`, out).catch(() => ({ status: 0 }));
+    log(`Told the sync service (HTTP ${d.status}); the job is deleted there.`);
+  }
+}
+
+/** Every racer of the sign-up with what the rows need. @param {any} job @param {any} mine @param {any} fam */
+export function racersOf(job, mine, fam) {
+  if (job.kind === 'cancel') return [];
+  const cars = job.entry?.cars || [];
+  const byI = new Map();
+  for (const r of mine?.racers || []) byI.set(r.i, r);
+  for (const r of fam?.racers || []) byI.set(r.i, r);
+  return cars.map((/** @type {any} */ c, /** @type {number} */ i) => {
+    const r = byI.get(i) || {};
+    return { car: typeof c.n === 'number' ? c.n : null, prev: typeof r.prev === 'number' ? r.prev : null, league: c.league, pays: Boolean(c.fee),
+      ...(typeof r.first === 'string' ? { first: r.first, last: String(r.last || '') } : {}) };
+  });
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const out = await run(process.env);
+    if (out.print === 'failed') process.exitCode = 1;
+  } catch (e) {
+    console.log(`::error::${e instanceof Fatal ? e.message : `The job failed (${/** @type {any} */ (e).message || e}).`}`);
+    process.exitCode = 1;
+  }
+}
