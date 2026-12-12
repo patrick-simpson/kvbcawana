@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carsWords, driveWords, printWords, statusLines } from './grandPrixPrints.js';
+import { carsWords, driveCopiesWords, driveWords, printWords, statusLines } from './grandPrixPrints.js';
 
 describe('the Grand Prix print and Drive words', () => {
   it('Printed ✓ / not set up / failed, and Saved to Drive ✓', () => {
@@ -23,5 +23,12 @@ describe('the Grand Prix print and Drive words', () => {
       { id: 'b', cars: '#50', print: '', drive: '' },
     ]);
     expect(carsWords([])).toBe('');
+  });
+
+  it('the Drive copies: when they will be deleted, and when they were', () => {
+    expect(driveCopiesWords({ state: 'kept', deleteOn: '2027-05-20T04:00:00.000Z', deletedAt: null })).toBe('Drive copies: will be deleted on Thu, May 20, 2027');
+    expect(driveCopiesWords({ state: 'done', deleteOn: '2027-05-20T04:00:00.000Z', deletedAt: '2027-05-20T10:23:00.000Z' })).toBe('Drive copies deleted Thu, May 20, 2027');
+    expect(driveCopiesWords({ state: 'sending' })).toBe('Drive copies: being deleted');
+    expect(driveCopiesWords(null)).toBe('');
   });
 });

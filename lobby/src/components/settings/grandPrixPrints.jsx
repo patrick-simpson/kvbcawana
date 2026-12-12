@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { syncAuthed } from '../../hooks/useSync.js';
-import { statusLines } from '../../lib/grandPrixPrints.js';
+import { driveCopiesWords, statusLines } from '../../lib/grandPrixPrints.js';
 import { gpLeaderPrint } from '../../../../shared/gpPrintJob.js';
 
 // The leaders' card's print and Drive part (owner 2026-12-11; worker/src/gpjobs.js, routes.md
@@ -64,6 +64,7 @@ export function GrandPrixPrints({ admin, rows, loadKit }) {
     <div className="gp-prints">
       <h4>Printed and saved</h4>
       {status && !status.ready ? <p className="hint">Printing is not set up yet (PRINT_DISPATCH_TOKEN).</p> : null}
+      {driveCopiesWords(status?.drive) ? <p className="hint">{driveCopiesWords(status?.drive)}</p> : null}
       {lines.length ? (
         <ul className="gp-print-list">
           {lines.map((l) => <li key={l.id}><b>{l.cars || 'No cars'}</b>{l.print ? ` · ${l.print}` : ''}{l.drive ? ` · ${l.drive}` : ''}</li>)}

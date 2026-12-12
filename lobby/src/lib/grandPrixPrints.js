@@ -42,3 +42,23 @@ export function statusLines(admin, status) {
     return { id: s.id, cars: carsWords(s.cars), print: printWords(st, ready), drive: driveWords(st) };
   });
 }
+
+/** "Tue, May 18, 2027", Eastern. @param {string} iso */
+function dayWords(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).format(d);
+}
+
+/**
+ * The season's Google Drive copies (the race sheet PDFs, the folder, the spreadsheet): when they
+ * go to the Drive trash with the sign-ups, or that they went (gpjobs.js status `drive`).
+ * @param {{ state?: string, deleteOn?: string, deletedAt?: string | null } | null | undefined} drive
+ */
+export function driveCopiesWords(drive) {
+  if (!drive) return '';
+  if (drive.state === 'done' && drive.deletedAt) return `Drive copies deleted ${dayWords(drive.deletedAt)}`;
+  if (drive.state === 'failed') return 'Drive copies: deleting them did not work. Look at the job log.';
+  if (drive.state === 'due' || drive.state === 'sending') return 'Drive copies: being deleted';
+  return drive.deleteOn ? `Drive copies: will be deleted on ${dayWords(drive.deleteOn)}` : '';
+}
