@@ -432,9 +432,10 @@ export class GpEmails {
     return id ? { id, why: '' } : { id: null, why: 'not-found' };
   }
 
-  /** The manual way's answer: the email and where to add it. @param {any} it @param {any} box @param {string} why */
-  async manual(it, box, why) {
-    const found = await this.householdId(box);
+  /** The manual way's answer: the email and where to add it. @param {any} it @param {any} box @param {string} why @param {{ id: string|null, why: string }|null} [known] */
+  async manual(it, box, why, known = null) {
+    // `known`: the export was already read for this tap (never read twice).
+    const found = known || await this.householdId(box);
     if (it.state === 'pending') { it.state = 'manual'; await this.save(); }
     const list = `${this.origin()}${HOUSEHOLD_LIST_PATH}`;
     return json({
@@ -469,7 +470,7 @@ export class GpEmails {
     if (it.state === 'unsure') return this.manual(it, box, 'unsure');
     if (watchWindow(this.now()).open) return this.manual(it, box, 'club-night');
     const found = await this.householdId(box);
-    if (!found.id) return this.manual(it, box, found.why);
+    if (!found.id) return this.manual(it, box, found.why, found);
     const c = this.client();
     if (mode === 'look') {
       const page = await c.page(householdPath(found.id), { waitMs: INTERACTIVE_WAIT_MS, kind: 'household-form' });
