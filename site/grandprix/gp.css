@@ -101,9 +101,7 @@ main { padding: 0 10px 24px; }
 /* ── racers ── */
 .racers { list-style: none; margin: 0; padding: 0; }
 .racer { border: 2px solid var(--line); border-radius: 18px; padding: 12px 14px 4px; margin: 0 0 12px; background: #fff; }
-.racer.is-new { animation: racer-in .32s cubic-bezier(.2, .8, .2, 1.2) both; }
 @keyframes racer-in { from { opacity: 0; transform: translateY(-8px) scale(.97); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .racer.is-new { animation: none; } }
 .racer-head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
 .racer-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
 .racer-tags:not(:has(.chip:not(:empty), .car-tag:not([hidden]))) { display: none; }
@@ -269,3 +267,80 @@ html { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
   main { padding-bottom: 40px; }
 }
 .defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* ── race motion (site/grandprix/motion.js; owner 2026-12-11: "satisfying race style animations
+   between clicks and screen changes"). Transform and opacity only, never longer than about
+   650 ms, nothing on first load; every piece ends at rest. prefers-reduced-motion: reduce turns
+   ALL of it off (the blanket rule at the end; motion.js checks too). ── */
+
+/* Screen changes: a checkered flag or a speed-line swipe crosses once, over the new screen. */
+.gp-wipe { position: fixed; inset: 0; z-index: 50; overflow: hidden; pointer-events: none; }
+.gp-wipe-band { position: absolute; top: -40%; bottom: -40%; left: 0; width: 150vw; will-change: transform;
+  background:
+    repeating-conic-gradient(#fff 0 25%, var(--ink) 0 50%) right 0 top 0 / 32px 32px repeat-y,
+    repeating-conic-gradient(#fff 0 25%, var(--ink) 0 50%) right 32px top 16px / 32px 32px repeat-y,
+    linear-gradient(var(--red), var(--red)) right 64px top 0 / 14px 100% no-repeat,
+    repeating-conic-gradient(#fff 0 25%, var(--ink) 0 50%) left 0 top 0 / 32px 32px repeat-y,
+    linear-gradient(var(--blue), var(--blue)) left 32px top 0 / 8px 100% no-repeat,
+    repeating-linear-gradient(to bottom, transparent 0 26px, rgba(255, 255, 255, .16) 26px 29px),
+    var(--ink); }
+.gp-wipe--speed .gp-wipe-band { width: 110vw;
+  background:
+    linear-gradient(var(--red), var(--red)) right 0 top 0 / 10px 100% no-repeat,
+    linear-gradient(#fff, #fff) right 10px top 0 / 4px 100% no-repeat,
+    repeating-linear-gradient(to bottom, transparent 0 14px, rgba(255, 255, 255, .55) 14px 16px, transparent 16px 31px, rgba(117, 162, 214, .6) 31px 33px),
+    linear-gradient(90deg, transparent, rgba(30, 30, 34, .35) 45%, rgba(30, 30, 34, .9) 96%); }
+
+/* Clicks: a quick launch, squash then spring, with a speed streak. */
+.btn, .adult-toggle { position: relative; overflow: hidden; }
+.btn.is-launch, .adult-toggle.is-launch { animation: gp-launch .34s cubic-bezier(.3, .7, .3, 1.4); }
+@keyframes gp-launch { 0% { transform: none; } 30% { transform: scale(1.05, .86) translateY(2px); } 65% { transform: scale(.98, 1.04); } 100% { transform: none; } }
+.btn.is-launch::after, .adult-toggle.is-launch::after { content: ''; position: absolute; top: 22%; bottom: 22%; left: 0; width: 60%; pointer-events: none;
+  background: repeating-linear-gradient(to bottom, currentColor 0 2px, transparent 2px 7px); opacity: 0; animation: gp-streak .3s ease-out; }
+@keyframes gp-streak { 0% { opacity: .45; transform: translateX(110%) scaleX(.3); } 100% { opacity: 0; transform: translateX(-70%) scaleX(1.2); } }
+
+/* "Add another racer": the new card enters its lane from the left with speed lines. A chip's
+   card drives out of the chip (motion.js) with the same lines. A removed card is a ghost that
+   leaves to the right (motion.js). The card stays inside the sign-up card (clip, not a scroller). */
+#signup { overflow-x: clip; }
+.racers { position: relative; }
+.racer { position: relative; }
+.racer.is-new { animation: gp-lane .42s cubic-bezier(.15, .75, .25, 1.06) both; }
+@keyframes gp-lane { 0% { opacity: .3; transform: translateX(-105%) skewX(-10deg); } 70% { opacity: 1; transform: translateX(6px) skewX(2deg); } 100% { opacity: 1; transform: none; } }
+.racer.is-new::after, .racer.is-driving::after { content: ''; position: absolute; top: 12px; bottom: 12px; left: 0; width: 55%; pointer-events: none; border-radius: 6px;
+  background: repeating-linear-gradient(to bottom, transparent 0 10px, rgba(30, 30, 34, .2) 10px 12px); animation: gp-lines .5s ease-out both; }
+@keyframes gp-lines { 0% { opacity: 1; transform: translateX(-20%) scaleX(1.3); } 100% { opacity: 0; transform: translateX(-80%) scaleX(.4); } }
+.racer-ghost { position: absolute; left: 0; right: 0; margin: 0; z-index: 1; pointer-events: none; overflow: hidden;
+  border: 2px solid var(--line); border-radius: 18px; padding: 12px 14px 4px; background: #fff; }
+.racer-ghost--sib { background: var(--mist); }
+
+/* The Adult switch: a small checkered tick flips in when on. Its space is always kept. */
+.adult-toggle::before { content: ''; display: inline-block; width: 12px; height: 12px; margin: 0 6px -1px 0; border-radius: 2px;
+  background: repeating-conic-gradient(#fff 0 25%, var(--ink) 0 50%) 0 0 / 6px 6px; box-shadow: 0 0 0 1px #fff;
+  transform: scale(0) rotate(-90deg); transition: transform .24s cubic-bezier(.3, .7, .3, 1.6); }
+.adult-toggle[aria-pressed="true"]::before { transform: none; }
+
+/* Signing up: a mini car laps the button's bottom edge (no spinner). */
+.btn--go:disabled::before { content: ''; position: absolute; left: 0; bottom: 1px; width: 100%; height: 17px; pointer-events: none;
+  background: url('car.svg') left center / 42px 17px no-repeat; animation: gp-lap .9s linear infinite; }
+@keyframes gp-lap { from { transform: translateX(-44px); } to { transform: translateX(100%); } }
+
+/* The finish: the car numbers roll up like a scoreboard (motion.js); the real number stays put. */
+.cars li { position: relative; }
+.cars b { font-variant-numeric: tabular-nums; }
+.cars b.is-rolling { color: transparent; }
+.cars .roll { position: absolute; left: 0; right: 0; display: flex; align-items: center; justify-content: center; font: 900 52px/1 Figtree, system-ui, sans-serif; font-style: normal; font-variant-numeric: tabular-nums; color: #fff; pointer-events: none; }
+
+/* FAQ: a checkered marker slides in beside an open question (faq.js animates the height). */
+.faq summary { position: relative; }
+.faq summary::before { content: ''; position: absolute; left: calc(-1 * var(--pad)); top: 50%; width: 8px; height: 26px; margin-top: -13px; border-radius: 0 3px 3px 0;
+  background: repeating-conic-gradient(var(--ink) 0 25%, #fff 0 50%) 0 0 / 8px 8px;
+  opacity: 0; transform: translateX(-8px); transition: transform .26s cubic-bezier(.2, .8, .2, 1.3), opacity .2s ease-out; }
+.faq[open]:not(.is-closing) summary::before { opacity: 1; transform: none; }
+.faq summary::after { transition: transform .26s ease-out; }
+.faq.is-moving .faq-a { overflow: hidden; }
+
+/* Reduced motion: no animation or transition anywhere on these pages. */
+@media (prefers-reduced-motion: reduce) {
+  .gp *, .gp *::before, .gp *::after { animation: none !important; transition: none !important; }
+}
