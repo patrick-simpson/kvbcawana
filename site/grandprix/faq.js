@@ -20,6 +20,35 @@ for (const d of document.querySelectorAll('details.faq')) {
     if (d.open && location.hash !== `#${d.id}`) history.replaceState(null, '', `#${d.id}`);
   });
 }
+// A question opens and closes with a smooth height (and the checkered marker in gp.css);
+// with prefers-reduced-motion: reduce it opens at once, as a plain <details>.
+const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const d of document.querySelectorAll('details.faq')) {
+  const a = /** @type {HTMLElement | null} */ (d.querySelector('.faq-a'));
+  const s = d.querySelector('summary');
+  if (!a || !s) continue;
+  /** @type {Animation | null} */ let anim = null;
+  const settle = () => { d.classList.remove('is-moving', 'is-closing'); anim = null; };
+  s.addEventListener('click', (e) => {
+    if (still()) return;
+    e.preventDefault();
+    const from = a.getBoundingClientRect().height;
+    const closing = d.open && !d.classList.contains('is-closing');
+    if (anim) { anim.onfinish = null; anim.cancel(); }
+    d.classList.add('is-moving');
+    if (closing) {
+      d.classList.add('is-closing');
+      anim = a.animate([{ height: `${from}px`, opacity: 1 }, { height: '0px', opacity: 0 }], { duration: 220, easing: 'cubic-bezier(.4,0,.8,.6)' });
+      anim.onfinish = () => { d.open = false; settle(); };
+    } else {
+      d.classList.remove('is-closing');
+      d.open = true;
+      anim = a.animate([{ height: `${from}px`, opacity: from ? 1 : 0 }, { height: `${a.scrollHeight}px`, opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      anim.onfinish = settle;
+    }
+  });
+}
+
 window.addEventListener('hashchange', openTarget);
 openTarget();
 
