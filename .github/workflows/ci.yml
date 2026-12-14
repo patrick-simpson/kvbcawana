@@ -659,6 +659,9 @@ jobs:
           # The owner's own address for the Grand Prix "This wasn't me" alert (routes.md 10.35;
           # the Awana mailbox always gets it). A secret so the address is never in this public repo.
           GP_ALERT_TO: ${{ secrets.GP_ALERT_TO }}
+          # The owner's family wall calendar asks Cast's YouTube search through the Worker
+          # (routes.md 10.18, GET /v1/family/youtube): its bearer token. Optional, like the others.
+          FAMILY_YOUTUBE_TOKEN: ${{ secrets.FAMILY_YOUTUBE_TOKEN }}
           # The screen share's relay (routes.md 10.18, worker/src/turn.js): a Cloudflare
           # Realtime TURN key's id and API token. Optional, like the others.
           CF_TURN_KEY_ID: ${{ secrets.CF_TURN_KEY_ID }}
@@ -682,7 +685,7 @@ jobs:
           node -e '
             const names = ["INITIAL_PASSPHRASE",
               "TWOTIMTWO_USERNAME", "TWOTIMTWO_PASSWORD", "TWOTIMTWO_HOST"];
-            const optional = ["HANDBOOK_TOKEN", "PRESENTATION_TOKEN", "PRINT_DISPATCH_TOKEN", "YOUTUBE_API_KEY", "GP_ALERT_TO", "CF_TURN_KEY_ID", "CF_TURN_API_TOKEN", "PRINT_FETCH_TOKEN", "CAST_CONVERT_TOKEN", "MS_TENANT_ID", "MS_CLIENT_ID", "MS_CLIENT_SECRET", "MAIL_OWNER_CODE", "ESV_API_KEY"];
+            const optional = ["HANDBOOK_TOKEN", "PRESENTATION_TOKEN", "PRINT_DISPATCH_TOKEN", "YOUTUBE_API_KEY", "GP_ALERT_TO", "FAMILY_YOUTUBE_TOKEN", "CF_TURN_KEY_ID", "CF_TURN_API_TOKEN", "PRINT_FETCH_TOKEN", "CAST_CONVERT_TOKEN", "MS_TENANT_ID", "MS_CLIENT_ID", "MS_CLIENT_SECRET", "MAIL_OWNER_CODE", "ESV_API_KEY"];
             const out = {};
             for (const n of [...names, ...optional]) if (process.env[n]) out[n] = process.env[n];
             const missing = names.filter((n) => !out[n]);

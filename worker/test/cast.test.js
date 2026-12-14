@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SyncCore } from '../src/sync.js';
-import { CAST_BYTES_MAX, CAST_UPLOAD_QUIET_MS, CAST_CONVERTS_PER_HOUR, CAST_FILES_MAX, CAST_FILES_PER_HOUR, JOIN_FAILS_MAX, JOIN_NET_FAILS_MAX, TOKEN_TTL_MS } from '../src/cast.js';
+import { CAST_BYTES_MAX, CAST_UPLOAD_QUIET_MS, CAST_CONVERTS_PER_HOUR, CAST_FILES_MAX, CAST_FILES_PER_HOUR, FAMILY_YOUTUBE_PER_HOUR, JOIN_FAILS_MAX, JOIN_NET_FAILS_MAX, TOKEN_TTL_MS } from '../src/cast.js';
 import { memoryStore, signInV2 } from './helpers.js';
 import { CLASSROOM_CLIP_PART_BYTES, CLASSROOM_FILE_PART_BYTES, fileLinkFrom, sanitizeButtons, sanitizeClassroomPress, sanitizeSignal, CAST_POINTER_PER_MIN, CAST_NOTES_MAX_BYTES } from '../../shared/classroomRemote.js';
 
@@ -1476,6 +1476,25 @@ describe('one presenter, leave, reset, YouTube search, Facebook and uploaded vid
     const none = await room({});
     const t2 = (await none.join()).body.token;
     expect((await none.call('GET', '/v1/cast/youtube?q=x', undefined, { auth: '', cast: t2 })).body.reason).toBe('not-configured');
+  });
+
+  it('the family calendar search: its own token, its own hourly count, not set up says so', async () => {
+    const s = await room({ YOUTUBE_API_KEY: 'yt-key', FAMILY_YOUTUBE_TOKEN: 'fam-token' });
+    const ok = await s.call('GET', '/v1/family/youtube?q=jesus%20loves%20me', undefined, { auth: 'fam-token' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.results[0]).toMatchObject({ youtube: 'dQw4w9WgXcQ', seconds: 213 });
+    expect(s.asked[0]).toContain('safeSearch=strict');
+    expect((await s.call('GET', '/v1/family/youtube?q=x', undefined, { auth: 'wrong' })).status).toBe(403);
+    expect((await s.call('GET', '/v1/family/youtube?q=x', undefined, { auth: '' })).status).toBe(403);
+    // Its own count: the family's 20 an hour run out without touching Cast's.
+    for (let i = 0; i < FAMILY_YOUTUBE_PER_HOUR - 1; i += 1) {
+      expect((await s.call('GET', `/v1/family/youtube?q=word${i}`, undefined, { auth: 'fam-token' })).status).toBe(200);
+    }
+    expect((await s.call('GET', '/v1/family/youtube?q=one%20more', undefined, { auth: 'fam-token' })).body.reason).toBe('too-many');
+    const t = (await s.join()).body.token;
+    expect((await s.call('GET', '/v1/cast/youtube?q=still%20fine', undefined, { auth: '', cast: t })).status).toBe(200);
+    const none = await room({ YOUTUBE_API_KEY: 'yt-key' });
+    expect((await none.call('GET', '/v1/family/youtube?q=x', undefined, { auth: 'anything' })).body.reason).toBe('not-configured');
   });
 
   it('a Facebook video goes up and takes the video presses; a non-Facebook link is refused', async () => {

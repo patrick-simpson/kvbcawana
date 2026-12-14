@@ -117,6 +117,7 @@ import { PLAN_BODY_MAX, PlanStore } from './castplan.js';
 import { takeToken } from './journeyRemote.js';
 import { netOf } from './netof.js';
 import { fail, json } from './http.js';
+import { safeEqual } from './crypto.js';
 import {
   CAST_LINEUP_CHARS_MAX, CAST_LINEUP_MAX, ESV_SAVED_VERSES_MAX, CAST_NOTES_MAX_BYTES, CAST_PASS_TTL_MS, CAST_POINTER_PER_MIN, CLASSROOM_CLIP_MAX_BYTES, CLASSROOM_FILE_MAX_BYTES, CLASSROOM_FILE_TYPES,
   CAST_PLAN_CHARS_MAX, CAST_PLAN_ENTRIES_MAX, CAST_PLAN_SECTIONS_MAX,
@@ -162,6 +163,12 @@ export const CODE_DIGITS = 6;
 /** A presenter quiet this long no longer holds the room (the next one may join). */
 export const PRESENTER_IDLE_MS = 30 * 60 * 1000;
 export const YOUTUBE_PER_HOUR = 60;
+// The owner's family wall calendar asks through this Worker too (owner 2026-12-13: "just
+// use the API key that the awana project uses ... figure out how to run it through the
+// Awana project"): GET /v1/family/youtube with the Worker secret FAMILY_YOUTUBE_TOKEN as a
+// bearer, the same search with its OWN hourly count, so the kitchen can never use up a
+// Sunday night's searches. Without the secret: 503 `not-configured`.
+export const FAMILY_YOUTUBE_PER_HOUR = 20;
 export const YOUTUBE_RESULTS = 8;
 const YOUTUBE_CACHE_MS = 10 * 60 * 1000;
 const TOKEN_RE = /^t[a-z0-9]{24,40}$/;
@@ -241,6 +248,8 @@ export class Cast {
     this.seen = new Map();
     /** YouTube searches this hour, and answers kept a while. */
     this.searches = { n: 0, since: 0 };
+    /** The family calendar's own count (FAMILY_YOUTUBE_PER_HOUR). */
+    this.familySearches = { n: 0, since: 0 };
     /** @type {Map<string, { at: number, body: any }>} */
     this.searchCache = new Map();
     /** The print tool's GitHub dispatch and machine token (prints.js). */
@@ -882,8 +891,12 @@ export class Cast {
     return json({ ok: true });
   }
 
-  /** GET /v1/cast/youtube?q= (the presenter): YouTube's videos for the words. @param {string | null} q */
-  async youtube(q) {
+  /**
+   * GET /v1/cast/youtube?q= (the presenter): YouTube's videos for the words. `family` = the
+   * family calendar's route, counted on its own (the answers are shared: same words, same videos).
+   * @param {string | null} q @param {'cast' | 'family'} [who]
+   */
+  async youtube(q, who = 'cast') {
     const key = String(this.env()?.YOUTUBE_API_KEY || '');
     if (!key) return fail('YouTube search is not set up yet. Paste a link instead.', 503, { reason: 'not-configured' });
     const words = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 100);
@@ -892,9 +905,11 @@ export class Cast {
     const cacheKey = words.toLowerCase();
     const hit = this.searchCache.get(cacheKey);
     if (hit && t - hit.at <= YOUTUBE_CACHE_MS) return json(hit.body);
-    if (t - this.searches.since > 60 * 60 * 1000) this.searches = { n: 0, since: t };
-    if (this.searches.n >= YOUTUBE_PER_HOUR) return fail('That is a lot of searches this hour. Paste a link instead.', 429, { reason: 'too-many' });
-    this.searches.n += 1;
+    const family = who === 'family';
+    const count = family ? this.familySearches : this.searches;
+    if (t - count.since > 60 * 60 * 1000) { count.n = 0; count.since = t; }
+    if (count.n >= (family ? FAMILY_YOUTUBE_PER_HOUR : YOUTUBE_PER_HOUR)) return fail('That is a lot of searches this hour. Paste a link instead.', 429, { reason: 'too-many' });
+    count.n += 1;
     const api = 'https://www.googleapis.com/youtube/v3';
     const get = async (/** @type {string} */ url) => {
       const res = await this.fetchFn(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
@@ -1350,6 +1365,14 @@ export function mountCast(registry, core) {
   // Pass the remote (owner 2026-11-15): a one-time pass code the next presenter types or scans.
   registry.add('POST', '/v1/cast/pass', 'public', presenter(async ({ body }, who) => c().makePass(who, await body())));
   registry.add('GET', '/v1/cast/youtube', 'public', presenter(async ({ url }) => c().youtube(url.searchParams.get('q'))));
+  // The family wall calendar (FAMILY_YOUTUBE_TOKEN; routes.md 10.18 "The family calendar's search").
+  registry.add('GET', '/v1/family/youtube', 'public', async ({ url, request }) => {
+    const want = String(c().env()?.FAMILY_YOUTUBE_TOKEN || '');
+    if (!want) return fail('Not set up.', 503, { reason: 'not-configured' });
+    const m = /^Bearer\s+(.+)$/i.exec(request.headers.get('Authorization') || '');
+    if (!m || !safeEqual(m[1].trim(), want)) return fail('Refused.', 403, { reason: 'refused' });
+    return c().youtube(url.searchParams.get('q'), 'family');
+  });
   registry.add('GET', '/v1/cast/state', 'public', presenter(async () => c().state()));
   // The plan (KVBC Awana 12): the whole plan as one edit, and one entry up (or Next, Back).
   registry.add('PUT', '/v1/cast/plan', 'public', presenter(async ({ body }, who) => c().putPlan(who, await body(PLAN_BODY_MAX))));
