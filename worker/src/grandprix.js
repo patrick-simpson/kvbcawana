@@ -458,7 +458,17 @@ export class GrandPrix {
   async saveSeason(b, name) {
     await this.seasonDoc.load();
     const d = this.seasonDoc.data;
-    if (b.season !== undefined) d.season = sanitizeSeason(b.season, sanitizeSeason(d.season));
+    if (b.season !== undefined) {
+      const cur = sanitizeSeason(d.season);
+      const next = sanitizeSeason(b.season, cur);
+      // A race moved into another year would leave this season's sealed copies behind for good
+      // (purge, clear and the not-me links work on the current season only) and close every
+      // family's link (IP-20261216-10): refused while this season has any sign-ups.
+      if (next.season !== cur.season && (await this.list(cur.season)).data.list.length) {
+        return fail('Clear this season before moving the race to another year.', 409, { reason: 'season-year' });
+      }
+      d.season = next;
+    }
     if (typeof b.open === 'boolean') d.open = b.open;
     d.rev = (d.rev || 0) + 1;
     d.at = new Date(this.now()).toISOString();
@@ -537,7 +547,8 @@ export function mountGrandPrix(registry, core) {
   registry.add('PUT', '/v1/grandprix/season', 'session', async ({ body, request }) => {
     const b = await body();
     if (b.season === undefined && typeof b.open !== 'boolean') return fail('Send the season or open.', 400, { reason: 'bad-season' });
-    return json(await gp().saveSeason(b, deviceName(request.headers.get('X-Device-Name'))));
+    const out = await gp().saveSeason(b, deviceName(request.headers.get('X-Device-Name')));
+    return out instanceof Response ? out : json(out);   // a refusal (season-year) is already an answer
   });
   registry.add('PUT', '/v1/grandprix/key', 'session', async ({ body, request }) => {
     const res = await gp().saveKey(await body(), deviceName(request.headers.get('X-Device-Name')));

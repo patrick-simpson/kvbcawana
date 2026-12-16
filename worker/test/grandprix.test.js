@@ -338,6 +338,24 @@ describe('Grand Prix: the leaders', () => {
     expect((await s.call('PUT', '/v1/grandprix/season', {}, { token: s.session() })).status).toBe(400);
   });
 
+  it('a race moved to another year is refused while the season has sign-ups, and allowed once cleared (IP-20261216-10)', async () => {
+    const s = await setup();
+    const race = { ...GP_SEASON_DEFAULT.race, date: '2028-03-18' };
+    // No sign-ups yet: a year change is fine (and back again).
+    expect((await s.call('PUT', '/v1/grandprix/season', { season: { race } }, { token: s.session() })).body.season.season).toBe('2028');
+    expect((await s.call('PUT', '/v1/grandprix/season', { season: { race: GP_SEASON_DEFAULT.race } }, { token: s.session() })).body.season.season).toBe('2027');
+    await s.signUp(1);
+    const r = await s.call('PUT', '/v1/grandprix/season', { season: { race } }, { token: s.session() });
+    expect(r.status).toBe(409);
+    expect(r.body).toMatchObject({ reason: 'season-year', error: 'Clear this season before moving the race to another year.' });
+    expect((await s.call('GET', '/v1/grandprix/admin', undefined, { token: s.session() })).body.season.season).toBe('2027');
+    // A change within the year still goes through.
+    const same = await s.call('PUT', '/v1/grandprix/season', { season: { race: { ...GP_SEASON_DEFAULT.race, date: '2027-03-27' } } }, { token: s.session() });
+    expect(same.status).toBe(200);
+    expect((await s.call('POST', '/v1/grandprix/clear', { season: '2027' }, { token: s.session() })).body).toEqual({ cleared: 1 });
+    expect((await s.call('PUT', '/v1/grandprix/season', { season: { race } }, { token: s.session() })).status).toBe(200);
+  });
+
   it('"Clear this season" and the purge after race day delete every sealed copy; numbers still never reused', async () => {
     const s = await setup();
     const { s: sec } = await s.signUp(2);
