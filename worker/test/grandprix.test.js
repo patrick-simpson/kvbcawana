@@ -289,6 +289,22 @@ describe('Grand Prix: change and cancel with the private link', () => {
     expect((await s.call('GET', `/v1/grandprix/signups/${sec.id}`, undefined, { gp: sec.token })).status).toBe(200);
   });
 
+  it('after the deadline a racer whose number is given at check-in can be renamed; adding is still refused (IP-20261216-15)', async () => {
+    const s = await setup({ start: Date.parse('2027-03-05T15:00:00Z') });
+    const doc = await s.core.grandPrix.list(GP_SEASON_DEFAULT.season);
+    doc.data.next.junior = 1000;   // the Junior numbers used up: new Junior racers get theirs at check-in
+    await doc.save();
+    const { s: sec, r } = await s.signUp(1);
+    expect(r.body.cars).toEqual([{ n: null, league: 'junior', fee: false }]);
+    s.at(Date.parse('2027-03-07T15:00:00Z'));
+    const rename = await s.sealed(sec, s.form(1, { racers: [{ first: 'Renamed', last: 'Tester', league: 'junior' }] }), [null]);
+    const ok = await s.call('PUT', `/v1/grandprix/signups/${sec.id}`, rename, { gp: sec.token });
+    expect(ok.status).toBe(200);
+    expect(ok.body.cars).toEqual([{ n: null, league: 'junior', fee: false }]);
+    const add = await s.sealed(sec, s.form(2), [null, null]);
+    expect((await s.call('PUT', `/v1/grandprix/signups/${sec.id}`, add, { gp: sec.token })).body.reason).toBe('deadline');
+  });
+
   it('after the deadline: names may change and a sign-up may be cancelled, no racer added', async () => {
     const s = await setup({ start: Date.parse('2027-03-05T15:00:00Z') });
     const { s: sec, r } = await s.signUp(1);

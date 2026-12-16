@@ -380,9 +380,15 @@ export class GrandPrix {
       if (!had.has(x.car) || kept.has(x.car)) return fail('Send the change again.', 400, { reason: 'racers' });
       kept.add(x.car);
     }
-    const added = b.racers.filter((/** @type {any} */ x) => x.car === null || x.car === undefined).length;
+    // A racer with no car number ("given at check-in") can only be sent as `car: null`, like a new
+    // racer (IP-20261216-15): so racers without a number count as KEPT up to how many this
+    // sign-up already had, and only the rest are added. After the close those kept racers stay
+    // without a number (a rename, never a new racer).
+    const noNumber = (/** @type {any} */ x) => x.car === null || x.car === undefined;
+    const hadNoNumber = entry.cars.filter((/** @type {any} */ c) => typeof c.n !== 'number').length;
+    const added = Math.max(0, b.racers.filter(noNumber).length - hadNoNumber);
+    const st = signupState(season, { now: t, open: r.open });
     if (added) {
-      const st = signupState(season, { now: t, open: r.open });
       if (!st.open) return fail('Sign-ups are closed, so no racer can be added. You can still change names or cancel.', 409, { reason: st.why });
       const racersNow = GrandPrix.counts(doc.data.list).racers;
       if (racersNow - entry.cars.length + b.racers.length > GP_RACERS_MAX) return fail('Every spot is taken.', 409, { reason: 'full' });
@@ -391,6 +397,7 @@ export class GrandPrix {
     // (the old one is retired, never given again).
     entry.cars = b.racers.map((/** @type {any} */ x) => {
       const old = x.car === null || x.car === undefined ? null : had.get(x.car);
+      if (!old && !st.open) return { n: null, league: x.league, fee: x.fee };   // a kept no-number racer after the close
       const n = old && old.league === x.league ? old.n : GrandPrix.takeCar(doc.data, x.league);
       return { n, league: x.league, fee: x.fee };
     });
