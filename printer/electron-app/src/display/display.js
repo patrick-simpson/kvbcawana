@@ -717,8 +717,9 @@ function createDisplay(opts) {
 
   /* ── The screen it shows ────────────────────────────────────────── */
 
-  // Set by castOff only: the next setScreen puts the screen id back and leaves hours and
-  // shutdown alone (the classroom is not newly chosen, so its defaults must not apply again).
+  // Set by castOff and by showScreen's `keepSettings` (a phone's Send to a TV): the next
+  // setScreen puts the screen id in and leaves hours and shutdown alone (the screen is not
+  // newly chosen by hand, so its defaults must not apply).
   let keepSettingsOnce = false;
 
   /** Switches the screen. One that is up is replaced at once, on the same monitor. */
@@ -745,16 +746,22 @@ function createDisplay(opts) {
    * first the presentation's "Show on the lobby computer", removed in 10.13.0). Another
    * screen is switched as if chosen by hand; the same screen already up is left
    * alone (its page, and the deck opened in it, are not reloaded); the same screen
-   * put away (closed by hand, the tray's Hide) comes back.
+   * put away (closed by hand, the tray's Hide) comes back. With `keepSettings` (a
+   * phone's Send to a TV, weekly review IP-20261216-01) the screen's defaults are NOT
+   * applied: a phone never changes this computer's hours or shutdown.
    * @param {string} id
+   * @param {{keepSettings?: boolean}} [how]
    */
-  function showScreen(id) {
+  function showScreen(id, how = {}) {
     if (!running) loadState();
     // A Hide (or a Show) from the tray is let go, as Resume schedule does: the
     // screen is up whenever it is the chosen screen and nothing hides it.
     if (state.overrides !== NO_OVERRIDES) { state.overrides = NO_OVERRIDES; saveState(); }
     blackDismissed = false;
-    if (settingsForScreen(state.settings, id).screen !== state.settings.screen) { setScreen(id); return 'switched'; }
+    if (settingsForScreen(state.settings, id).screen !== state.settings.screen) {
+      keepSettingsOnce = Boolean(how && how.keepSettings);
+      setScreen(id); return 'switched';
+    }
     if (lobby) return 'already';
     log('screen shown from afar', id);
     evaluate();

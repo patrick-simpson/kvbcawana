@@ -1715,7 +1715,9 @@ app.whenReady().then(async () => {
     // An action from afar. Send to a TV (owner 2026-12-09; 12.6.0, docs/SEND-TO-TV.md):
     // a phone picked this computer's TV for a screen. Display role only; a Cast that is
     // on is turned off first (its room closes, as the tray's switch does); the same
-    // screen already up is left alone (display.showScreen never reloads it).
+    // screen already up is left alone (display.showScreen never reloads it). Shown
+    // WITHOUT the screen's defaults (`keepSettings`, IP-20261216-01): a phone never
+    // changes this computer's hours or its shutdown.
     onAction: (action, data) => {
       if (action !== 'show-screen') return;
       if (!roles.display || !display) { console.log('[device] show-screen: this computer has no display role'); return; }
@@ -1723,7 +1725,7 @@ app.whenReady().then(async () => {
       if (!CHOOSABLE.some((s) => s.id === id)) { console.log('[device] show-screen: not a screen here:', id); return; }
       display.log('screen from a phone:', id);
       if (display.info().settings.screen === 'cast') display.castOff();
-      console.log('[device] show-screen:', id, display.showScreen(id));
+      console.log('[device] show-screen:', id, display.showScreen(id, { keepSettings: true }));
       refreshTray();
     },
     log: (...a) => console.log(...a),

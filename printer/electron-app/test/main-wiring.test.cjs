@@ -158,7 +158,7 @@ describe('show-screen from a phone (Send to a TV, owner 2026-12-09; 12.7.0)', ()
   it('logged in display.log, Cast turned off first, then display.showScreen(id) (the same screen up is left alone)', () => {
     assert.match(fn, /display\.log\('screen from a phone:', id\);/);
     const off = fn.indexOf("if (display.info().settings.screen === 'cast') display.castOff();");
-    const show = fn.indexOf('display.showScreen(id)');
+    const show = fn.indexOf('display.showScreen(id, { keepSettings: true })');
     assert.ok(off > 0 && show > off, 'castOff before showScreen');
     assert.match(fn, /refreshTray\(\);/);
   });
@@ -179,11 +179,16 @@ describe('show-screen from a phone (Send to a TV, owner 2026-12-09; 12.7.0)', ()
   });
 
   it('showScreen lets a tray Hide go, switches another screen as if chosen, and never reloads the same screen up', () => {
-    const fn = display.slice(display.indexOf('function showScreen(id)'), display.indexOf('/** New hours apply at once'));
+    const fn = display.slice(display.indexOf('function showScreen(id, how = {})'), display.indexOf('/** New hours apply at once'));
     assert.match(fn, /state\.overrides = NO_OVERRIDES/);
     assert.match(fn, /blackDismissed = false/);
     assert.match(fn, /setScreen\(id\); return 'switched';/);
     assert.match(fn, /if \(lobby\) return 'already';/);
+  });
+
+  it('a screen from a phone keeps this computer\'s hours and shutdown (keepSettings, weekly review IP-20261216-01)', () => {
+    const fn = display.slice(display.indexOf('function showScreen(id, how = {})'), display.indexOf('/** New hours apply at once'));
+    assert.match(fn, /keepSettingsOnce = Boolean\(how && how\.keepSettings\);\n\s*setScreen\(id\); return 'switched';/);
   });
 });
 
@@ -245,7 +250,7 @@ describe('Cast on its own site signs in with the computer\'s own sign-in (11.0.0
 
 describe('the Cast desk follows Cast (11.0.0, owner 2026-11-09: a back-of-house window on the other monitor)', () => {
   it('Cast on or off (the tray, or another screen chosen) opens or closes it; display changes re-place it; it comes back with the app', () => {
-    const set = display.slice(display.indexOf('function setScreen(id)'), display.indexOf('function showScreen(id)'));
+    const set = display.slice(display.indexOf('function setScreen(id)'), display.indexOf('function showScreen(id, how = {})'));
     assert.match(set, /castDesk\.set\(next\.screen === 'cast'\);/);
     assert.match(display, /log\('displays changed', ev\);\n\s*place\(\);\n\s*castDesk\.refresh\(\);/);
     assert.match(display, /if \(!SMOKE\) castDesk\.set\(state\.settings\.screen === 'cast'\);/);

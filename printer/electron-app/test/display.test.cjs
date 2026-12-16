@@ -792,6 +792,28 @@ describe('display: Cast on and off (real createDisplay with a stand-in Electron)
     } finally { display.stop(); clock.mock.restore(); }
   });
 
+  it('a screen sent from a phone (Send to a TV) never applies its defaults: hours and shutdown stay (IP-20261216-01)', () => {
+    const clock = mock.method(Date, 'now', () => at('2026-11-08T12:00:00')); // a Sunday: no club
+    const { display, saved } = setup({
+      settings: { screen: 'lobby', hours: { start: '17:00', end: '20:00' }, shutdown: { enabled: false, at: '20:15' } },
+    });
+    try {
+      display.start();
+      expect(display.showScreen('classroom', { keepSettings: true })).toBe('switched');
+      expect(saved().settings.screen).toBe('classroom');
+      expect(saved().settings.hours).toEqual({ start: '17:00', end: '20:00' });
+      expect(saved().settings.shutdown).toEqual({ enabled: false, at: '20:15' });
+      expect(display.showScreen('lobby', { keepSettings: true })).toBe('switched');
+      expect(saved().settings.screen).toBe('lobby');
+      expect(saved().settings.hours).toEqual({ start: '17:00', end: '20:00' });
+      expect(saved().settings.shutdown).toEqual({ enabled: false, at: '20:15' });
+      // Chosen by hand (no keepSettings) the classroom still brings its defaults.
+      display.showScreen('classroom');
+      expect(saved().settings.hours).toEqual({ start: '16:00', end: '20:00' });
+      expect(saved().settings.shutdown).toEqual({ enabled: true, at: '20:00' });
+    } finally { display.stop(); clock.mock.restore(); }
+  });
+
   it('Cast left on from earlier in the week is off when the club night window opens, and the lobby comes back', () => {
     let nowMs = at('2026-11-11T15:30:00'); // Wednesday, before the 4:00 pm opening
     const clock = mock.method(Date, 'now', () => nowMs);
