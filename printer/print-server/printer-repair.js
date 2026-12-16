@@ -40,7 +40,7 @@ function levelForTry(n) { return n >= 4 ? LEVEL.full : (n === 3 ? LEVEL.wake : L
 // a user-made folder in ProgramData could be swapped for another script), the app's
 // request (an id and the printer name, data only, checked by the script) in ProgramData.
 // Bump FULL_RESET_VERSION when FULL_RESET_SCRIPT changes: the app asks to set it up again.
-const FULL_RESET_VERSION = 1;
+const FULL_RESET_VERSION = 2; // 2: refuses a linked request folder or file, fixed words only, no delete for users (IP-20261216-11)
 const FULL_RESET_TASK = 'KVBC Awana printer reset';
 const FULL_RESET_WAIT_S = 150;
 const RADIO_OFF_MS = 3000;          // Bluetooth off this long before it goes on again
@@ -145,18 +145,28 @@ $out | ConvertTo-Json -Compress
 const FULL_RESET_SCRIPT = `
 $ErrorActionPreference = 'Stop'
 $bin = Join-Path $env:ProgramFiles 'KVBC Awana Printer Reset'
-$req = Join-Path $env:ProgramData 'KVBC Awana Printer Reset\\request.json'
+$reqDir = Join-Path $env:ProgramData 'KVBC Awana Printer Reset'
+$req = Join-Path $reqDir 'request.json'
 $steps = New-Object System.Collections.Generic.List[string]
 $id = ''
 $ok = $false
+$why = 'something went wrong'
+function Test-Link($p) { $i = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue; return [bool]($i -and ($i.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) }
+if ((Test-Link $reqDir) -or (Test-Link $req)) {
+  $res = [ordered]@{ id = ''; ok = $false; reason = 'link'; steps = @('stopped: the request is a link, not a file'); at = (Get-Date).ToString('o') }
+  [System.IO.File]::WriteAllText((Join-Path $bin 'result.json'), ($res | ConvertTo-Json -Compress))
+  exit 0
+}
 try {
+  $why = 'the request could not be read'
   $raw = [System.IO.File]::ReadAllText($req)
-  if ($raw.Length -gt 2000) { throw 'the request is too long' }
+  if ($raw.Length -gt 2000) { $why = 'the request is too long'; throw $why }
   $r = $raw | ConvertFrom-Json
   $id = [string]$r.id
-  if ($id -notmatch '^[A-Za-z0-9-]{8,64}$') { $id = ''; throw 'the request has no good id' }
+  if ($id -notmatch '^[A-Za-z0-9-]{8,64}$') { $id = ''; $why = 'the request has no good id'; throw $why }
   $name = [string]$r.printer
-  if ($name.Length -lt 1 -or $name.Length -gt 128 -or $name -notmatch '^[\\p{L}\\p{M}\\p{N} \\-_.(),#:/\\\\]+$') { throw 'the printer name is not one a printer has' }
+  if ($name.Length -lt 1 -or $name.Length -gt 128 -or $name -notmatch '^[\\p{L}\\p{M}\\p{N} \\-_.(),#:/\\\\]+$') { $why = 'the printer name is not one a printer has'; throw $why }
+  $why = 'could not look for the printer'
   $devs = @()
   $port = ''
   try { $port = [string](Get-Printer -Name $name).PortName } catch {}
@@ -167,21 +177,23 @@ try {
   $words = @(($name -split '[^\\p{L}\\p{N}]+') | Where-Object { $_.Length -ge 3 })
   $devs += @(Get-PnpDevice -Class Bluetooth -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $fn = [string]$_.FriendlyName; @($words | Where-Object { $fn -like "*$_*" }).Count -gt 0 })
   $steps.Add('restarting the Windows Bluetooth service')
+  $why = 'could not restart the Windows Bluetooth service'
   Restart-Service -Name bthserv -Force
   Start-Sleep -Seconds 4
   $done = @{}
   foreach ($d in $devs) {
     if ($done.ContainsKey($d.InstanceId)) { continue }
     $done[$d.InstanceId] = $true
-    $steps.Add('resetting the Bluetooth device ' + [string]$d.FriendlyName)
+    $steps.Add('resetting a Bluetooth device of the printer')
     try {
       Disable-PnpDevice -InstanceId $d.InstanceId -Confirm:$false
       Start-Sleep -Seconds 2
       Enable-PnpDevice -InstanceId $d.InstanceId -Confirm:$false
-    } catch { $steps.Add('could not reset it: ' + $_.Exception.Message) }
+    } catch { $steps.Add('could not reset it') }
   }
   if ($done.Count -eq 0) { $steps.Add('found no Bluetooth device of the printer to reset') }
   $steps.Add('restarting the Windows print queue service (waiting labels are kept)')
+  $why = 'could not restart the Windows print queue service'
   Restart-Service -Name Spooler -Force
   Start-Sleep -Seconds 3
   try {
@@ -189,7 +201,7 @@ try {
     if ($w -and $w.WorkOffline) { Set-CimInstance -InputObject $w -Property @{ WorkOffline = $false }; $steps.Add('turned off "use printer offline"') }
   } catch {}
   $ok = $true
-} catch { $steps.Add('stopped: ' + $_.Exception.Message) }
+} catch { $steps.Add('stopped: ' + $why) }
 $res = [ordered]@{ id = $id; ok = $ok; steps = @($steps); at = (Get-Date).ToString('o') }
 [System.IO.File]::WriteAllText((Join-Path $bin 'result.json'), ($res | ConvertTo-Json -Compress))
 `.trim();
@@ -239,9 +251,18 @@ $script = Join-Path $bin 'reset.ps1'
 [System.IO.File]::WriteAllText($script, [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${reset64}')), (New-Object System.Text.UTF8Encoding $true))
 if ((Get-Item -LiteralPath $reqDir -Force -ErrorAction SilentlyContinue) -and ((Get-Item -LiteralPath $reqDir -Force).Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { throw 'the request folder is a link' }
 New-Item -ItemType Directory -Force -Path $reqDir | Out-Null
-$racl = Get-Acl -LiteralPath $reqDir
-$racl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier 'S-1-5-32-545'), 'Modify', $inh, $none, 'Allow')))
+# The request folder (IP-20261216-11): protected, owned by administrators; users may
+# create and write the request but never delete or replace the folder or the file
+# (no Delete, no Modify). OWNER RIGHTS gets the same, so whoever wrote the file gets
+# no implicit right to change its permissions.
+$userWrite = [System.Security.AccessControl.FileSystemRights]'CreateFiles, WriteData, AppendData, WriteAttributes, WriteExtendedAttributes, ReadPermissions, Synchronize'
+$racl = New-Object System.Security.AccessControl.DirectorySecurity
+$racl.SetOwner($admins)
+$racl.SetAccessRuleProtection($true, $false)
+foreach ($sid in 'S-1-5-18', 'S-1-5-32-544') { $racl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier $sid), 'FullControl', $inh, $none, 'Allow'))) }
+foreach ($sid in 'S-1-5-32-545', 'S-1-3-4') { $racl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier $sid), $userWrite, $inh, $none, 'Allow'))) }
 Set-Acl -LiteralPath $reqDir -AclObject $racl
+Remove-Item -LiteralPath (Join-Path $reqDir 'request.json') -Force -ErrorAction SilentlyContinue
 $svc = New-Object -ComObject Schedule.Service
 $svc.Connect()
 $def = $svc.NewTask(0)

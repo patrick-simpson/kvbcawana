@@ -228,6 +228,27 @@ test('the full reset is locked down: Program Files script, SYSTEM task any user 
   assert.match(repairMod.ELEVATE_SCRIPT, /-Verb RunAs/);
 });
 
+test('the request folder cannot be swapped for a link after setup (IP-20261216-11)', () => {
+  assert.ok(FULL_RESET_VERSION >= 2, 'the version moved, so the app offers the setup again');
+  const setup = repairMod.fullResetSetupScript();
+  // Users create and write the request, never delete or replace it; the folder is protected.
+  assert.ok(!/'Modify'/.test(setup), 'no Modify (it includes Delete) for anyone');
+  assert.match(setup, /\$userWrite = \[System\.Security\.AccessControl\.FileSystemRights\]'CreateFiles, WriteData, AppendData, WriteAttributes, WriteExtendedAttributes, ReadPermissions, Synchronize'/);
+  assert.ok(!/Delete/.test(setup.match(/\$userWrite = [^\n]+/)[0]));
+  assert.match(setup, /foreach \(\$sid in 'S-1-5-32-545', 'S-1-3-4'\) \{ \$racl\.AddAccessRule\([^\n]+\$userWrite, \$inh/, 'users and OWNER RIGHTS get the write set only');
+  assert.match(setup, /\$racl\.SetOwner\(\$admins\)\n\$racl\.SetAccessRuleProtection\(\$true, \$false\)/, 'the request folder is protected and owned by administrators');
+  assert.ok(!/Get-Acl -LiteralPath \$reqDir/.test(setup), 'nothing inherited from ProgramData (its CREATOR OWNER full control)');
+  // The SYSTEM script refuses a link before it reads anything, and writes fixed words only.
+  const sys = repairMod.FULL_RESET_SCRIPT;
+  assert.match(sys, /-band \[System\.IO\.FileAttributes\]::ReparsePoint/);
+  const linkCheck = sys.indexOf('if ((Test-Link $reqDir) -or (Test-Link $req)) {');
+  assert.ok(linkCheck > 0 && linkCheck < sys.indexOf('ReadAllText($req)'), 'the folder and the file are checked before the read');
+  assert.match(sys, /reason = 'link'/);
+  assert.ok(!/Exception/.test(sys), 'no error text is written');
+  assert.ok(!/\$steps\.Add\([^)]*\$(?!why\))/.test(sys.replace(/\$steps\.Add\('stopped: ' \+ \$why\)/g, '')), 'every step is fixed words');
+  assert.ok(!/FriendlyName\)/.test(sys.split('\n').filter((l) => l.includes('$steps.Add')).join('\n')));
+});
+
 test('a printer that is not Bluetooth is never switched by itself (and not asked about again for an hour)', async () => {
   const notBt = { ...OFFLINE, port: 'USB001', bluetooth: false, devices: [] };
   const win = fakeWindows({ probes: [notBt], radio: RADIO_OK });
