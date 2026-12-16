@@ -318,6 +318,8 @@ export function GrandPrixCard() {
     setBusy(true);
     const r = await syncAuthed('/v1/grandprix/lookup/refresh', { method: 'POST', body: {} });
     setBusy(false);
+    // Batch mode (IP-20261216-03): nothing is read now; the list comes with Tuesday's roster.
+    if (r.ok && r.body?.reason === 'batch') { setRefreshed('The family list updates with Tuesday’s roster.'); return; }
     setRefreshed(r.ok ? 'Asked for a fresh list from the registration system. Check back in a minute.' : 'That didn’t work. Try again.');
     if (r.ok) setTimeout(load, 60000);
   };

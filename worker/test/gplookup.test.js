@@ -3,7 +3,7 @@ import { SyncCore } from '../src/sync.js';
 import { everything, memoryStore, plainWords, signInV2 } from './helpers.js';
 import {
   GP_CONFIRMS_PER_HOUSEHOLD_DAY, GP_HOUSEHOLD_TTL_MS, GP_LOOKUP_ANSWER_MS, GP_LOOKUP_BODY_MAX, GP_LOOKUP_GAP_MS,
-  GP_LOOKUP_STALE_MS, GP_LOOKUPS_PER_DAY, GP_LOOKUPS_PER_NET_HOUR, GP_SHARED_EMAIL_SURNAMES, childrenFrom,
+  GP_LOOKUP_STALE_BATCH_MS, GP_LOOKUP_STALE_MS, GP_LOOKUPS_PER_DAY, GP_LOOKUPS_PER_NET_HOUR, GP_SHARED_EMAIL_SURNAMES, childrenFrom,
 } from '../src/gplookup.js';
 import { bodyCapFor } from '../src/index.js';
 import { GP_SHEETS_BODY_MAX, GrandPrix } from '../src/grandprix.js';
@@ -617,5 +617,35 @@ describe('Grand Prix lookup: a household token is used once, by one sign-up (IP-
     const [a, b] = await Promise.all([confirm(s, r, su), confirm(s, r, su)]);
     expect([a, b].map((x) => x.body.mailed || x.body.reason).sort()).toEqual(['expired', 'sent']);
     expect(s.sent.length).toBe(1);
+  });
+});
+
+describe('Grand Prix lookup in batch mode (IP-20261216-03)', () => {
+  const BATCH = { ...MS, TWOTIMTWO_ACCESS: 'batch' };
+
+  it('the index stays fresh for 15 days (the batch reads the roster every 14) and the cron keeps it', async () => {
+    const s = await setup({ env: BATCH });
+    s.tick(GP_LOOKUP_STALE_MS + 1);
+    expect((await s.look('Madison', 'Quillfeather')).body.household).not.toBe('');
+    await s.core.gpLookup.purge();
+    expect(s.storage.map.get('gplookup:meta')).toBeTruthy();
+    s.tick(GP_LOOKUP_STALE_BATCH_MS - GP_LOOKUP_STALE_MS);
+    expect((await s.look('Madison', 'Quillfeather')).body.household).toBe('');
+    await s.core.gpLookup.purge();
+    expect(s.storage.map.get('gplookup:meta')).toBeUndefined();
+  });
+
+  it('"Refresh the family list" answers asked: false, reason batch, and asks the feed for nothing', async () => {
+    const s = await setup({ env: BATCH });
+    let asked = 0;
+    s.core.gpLookup.wantRoster = async () => { asked += 1; };
+    const r = await s.call('POST', '/v1/grandprix/lookup/refresh', {}, { token: s.session });
+    expect(r.body).toEqual({ asked: false, reason: 'batch' });
+    expect(asked).toBe(0);
+    // Outside batch mode it still asks.
+    const t = await setup();
+    t.core.gpLookup.wantRoster = async () => { asked += 1; };
+    expect((await t.call('POST', '/v1/grandprix/lookup/refresh', {}, { token: t.session })).body).toEqual({ asked: true });
+    expect(asked).toBe(1);
   });
 });

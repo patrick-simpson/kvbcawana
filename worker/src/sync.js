@@ -485,7 +485,7 @@ export class SyncCore {
     // The Grand Prix sibling suggestions (gplookup.js, routes.md 10.31): an index built from the
     // roster reads the feeds already make, sealed by name; masks only in the answer.
     this.gpLookup = new GpLookup({ storage: this.storage, now: this.now, mail: () => this.clubMail, grandPrix: () => this.grandPrix, log: (line) => console.warn(line),
-      wantRoster: () => this.feeds.want('roster') });
+      wantRoster: () => this.feeds.want('roster'), batchOn: () => !!(this.batch && this.batch.on()) });
     this.feeds.gpLookup = this.gpLookup;
     mountGpLookup(this.registry, this);   // POST /v1/grandprix/lookup, /lookup/confirm, GET /lookup/status
     // New family emails (gpemails.js, routes.md 10.34): a typed email not on the matched family's

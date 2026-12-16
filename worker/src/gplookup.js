@@ -37,7 +37,8 @@
 //                         sealed to the Grand Prix public key (leaders only); pick = an HMAC of
 //                         the season and clubber id
 // The whole index is replaced on each roster read (children gone from the roster go with it),
-// deleted once sign-ups close, and treated as missing when older than GP_LOOKUP_STALE_MS.
+// deleted once sign-ups close, and treated as missing when older than GP_LOOKUP_STALE_MS
+// (GP_LOOKUP_STALE_BATCH_MS in batch mode, where the roster comes with the Tuesday batch every 14 days).
 // The typed names live in memory for one request; nothing personal is ever logged.
 
 import { json, fail } from './http.js';
@@ -63,6 +64,12 @@ export const GP_LOOKUP_GAP_MS = 2000;
 export const GP_LOOKUP_ANSWER_MS = 400;
 /** An index older than this (stations off, a broken read) is treated as missing. */
 export const GP_LOOKUP_STALE_MS = 8 * 24 * 60 * 60 * 1000;
+/**
+ * In batch mode (TWOTIMTWO_ACCESS = "batch", batch.js) the roster is read every 14 days
+ * (ROSTER_EVERY_DAYS), so the index counts as fresh for this long instead (IP-20261216-03):
+ * the next batch roster replaces it before it runs out.
+ */
+export const GP_LOOKUP_STALE_BATCH_MS = 15 * 24 * 60 * 60 * 1000;
 /** How long a household token works (the parent finishes the form within it). */
 export const GP_HOUSEHOLD_TTL_MS = 2 * 60 * 60 * 1000;
 /** Confirmations one household's on-file address(es) may be sent in a day. */
@@ -258,11 +265,13 @@ export function childrenFrom(roster, raceDate, groups = null) {
 export class GpLookup {
   /**
    * @param {{ storage: any, now: () => number, mail: () => any, grandPrix: () => any,
-   *   sleep?: (ms: number) => Promise<void>, log?: (line: string) => void, wantRoster?: () => Promise<void> }} deps
+   *   sleep?: (ms: number) => Promise<void>, log?: (line: string) => void, wantRoster?: () => Promise<void>,
+   *   batchOn?: () => boolean }} deps
+   *   batchOn: batch mode (batch.js on()): the roster comes only with the Tuesday batch
    *   mail: the club email (clubmail.js): configured(), from(), graph()
    *   grandPrix: the sign-up (grandprix.js): season(), key(), publicView(), byToken()
    */
-  constructor({ storage, now, mail, grandPrix, sleep, log, wantRoster }) {
+  constructor({ storage, now, mail, grandPrix, sleep, log, wantRoster, batchOn }) {
     this.storage = storage;
     this.now = now;
     this.mail = mail;
@@ -271,6 +280,8 @@ export class GpLookup {
     this.log = log || (() => {});
     /** Ask the stations' feed for a roster read (stationfeeds.js want). */
     this.wantRoster = wantRoster || (async () => {});
+    /** Batch mode: no roster read can be asked for; the Tuesday batch brings it. */
+    this.batchOn = batchOn || (() => false);
     /** When a roster read was last asked for (memory). */
     this.askedAt = 0;
     /** A family's own nicknames, sealed, applied at each build (gpnicknames.js). */
@@ -383,6 +394,8 @@ export class GpLookup {
    * GP_LOOKUP_WANT_MS unless `force`. @param {boolean} [force]
    */
   async askForRoster(force = false) {
+    // In batch mode the stations' feed cannot read TwoTimTwo (batch-only): nothing to ask for.
+    if (this.batchOn()) return false;
     const t = this.now();
     if (!force && t - this.askedAt < GP_LOOKUP_WANT_MS) return false;
     this.askedAt = t;
@@ -520,8 +533,11 @@ export class GpLookup {
   /** The index's meta when it is fresh enough (and of this format) to answer from, else null. */
   async freshMeta() {
     const meta = await this.storage.get('gplookup:meta');
-    return meta && meta.v === INDEX_VERSION && typeof meta.at === 'number' && this.now() - meta.at < GP_LOOKUP_STALE_MS ? meta : null;
+    return meta && meta.v === INDEX_VERSION && typeof meta.at === 'number' && this.now() - meta.at < this.staleMs() ? meta : null;
   }
+
+  /** How old an index may be: longer in batch mode, where the roster comes every 14 days. */
+  staleMs() { return this.batchOn() ? GP_LOOKUP_STALE_BATCH_MS : GP_LOOKUP_STALE_MS; }
 
   /** Who a name key finds: [{p, k, x, l}] ([] when none). @param {string} key */
   async entriesFor(key) {
@@ -784,7 +800,7 @@ export class GpLookup {
     const { season } = await this.grandPrix().season();
     if (this.now() >= closesAt(season)) { await this.dropIndex(); await this.nicknames.drop(); return; }
     const meta = await this.storage.get('gplookup:meta');
-    if (meta && !(this.now() - meta.at < GP_LOOKUP_STALE_MS)) await this.dropIndex();
+    if (meta && !(this.now() - meta.at < this.staleMs())) await this.dropIndex();
     if (await this.needsIndex()) await this.askForRoster();
   }
 }
@@ -796,6 +812,7 @@ export function mountGpLookup(registry, core) {
   registry.add('POST', '/v1/grandprix/lookup/confirm', 'public', async ({ body, request, ip }) => g().confirm(await body(GP_SHEETS_BODY_MAX), request.headers.get('X-GP-Token'), ip));
   registry.add('GET', '/v1/grandprix/lookup/status', 'session', async () => json(await g().status()));
   // The leaders' "Refresh the family list": one roster read soon, through the stations' read clock.
-  registry.add('POST', '/v1/grandprix/lookup/refresh', 'session', async () => json({ asked: await g().askForRoster(true) }));
+  // In batch mode nothing can be read now: the list comes with Tuesday's roster (IP-20261216-03).
+  registry.add('POST', '/v1/grandprix/lookup/refresh', 'session', async () => json(g().batchOn() ? { asked: false, reason: 'batch' } : { asked: await g().askForRoster(true) }));
   mountGpNicknames(registry, () => g().nicknames);   // GET/PUT /v1/grandprix/nicknames: a family's own, sealed
 }
