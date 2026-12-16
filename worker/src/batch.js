@@ -445,17 +445,24 @@ export class Batch {
     return { id, kind, date, steps: [...steps], i: 0, tries: 0, requests: 0, startedAt: this.now(), nextAt: 0, errors: /** @type {Record<string, string>} */ ({}) };
   }
 
+  /**
+   * The batch's one gate: true (and counted) when one more request may go,
+   * false past BATCH_REQUESTS_MAX or on a NO_REQUEST_DAYS day. The run's client
+   * asks it for every request; the calendar step asks it too (IP-20261216-17).
+   */
+  takeRequest() {
+    if (this.requests >= BATCH_REQUESTS_MAX) return false;
+    if (NO_REQUEST_DAYS.includes(localTime(this.now()).dow)) return false;
+    this.requests += 1;
+    return true;
+  }
+
   /** The run's client: one per run, counting its requests against BATCH_REQUESTS_MAX. @param {any} run */
   clientFor(run) {
     if (this.client && this.clientRun === run.id) return this.client;
     this.requests = run.requests || 0;
     this.client = typeof this.watcher.batchClient === 'function'
-      ? this.watcher.batchClient(() => {
-        if (this.requests >= BATCH_REQUESTS_MAX) return false;
-        if (NO_REQUEST_DAYS.includes(localTime(this.now()).dow)) return false;
-        this.requests += 1;
-        return true;
-      })
+      ? this.watcher.batchClient(() => this.takeRequest())
       : null;
     this.clientRun = run.id;
     return this.client;
@@ -670,6 +677,9 @@ export class Batch {
 
   async readCalendar() {
     if (typeof this.core.refreshCalendar !== 'function') return { ok: true, skip: true };
+    // The calendar is read by the core's own fetch, not the batch client: it takes
+    // its one request from the same gate (the cap and the no-request days) first.
+    if (!this.takeRequest()) return { ok: false, error: 'batch-only' };
     const res = await this.core.refreshCalendar({ batch: true });
     return res.status < 400 ? { ok: true } : { ok: false, error: `calendar-${res.status}` };
   }

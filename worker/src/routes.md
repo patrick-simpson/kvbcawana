@@ -2687,7 +2687,7 @@ Worker/Gmail/Google, the browser's and Node's bytes equal), `lobby/src/lib/grand
 Owner 2026-12-11: "if we find a clubber match, but the email provided is not on file. It should be added to their profile in TwoTimTwo." The owner chose LEADER APPROVES, THEN AUTO-ADD: nothing reaches TwoTimTwo without a leader's tap (a stranger who knows a child's full name could otherwise attach their own address to any family). `worker/src/gpemails.js`, tests `worker/test/gpemails.test.js`.
 
 - The hook: `/v1/grandprix/lookup/confirm` (10.31), after the household token and the sign-up's token are checked, hands `{signup, typed (= skip), onFile, child}` to `GpEmails.note`. A typed email (normalized) not among the family's on-file emails is kept PENDING; on file, none typed, or no match: nothing. Never fails the confirmation.
-- Stored, nothing plain: `gpemails:secret` (the Worker's own 32 bytes), `gpemails:list` `{v, items: [{id, at, signup, hh, em, state, err?, tries}]}` (`hh`/`em` = HMACs of the on-file emails and the new one, for dedupe), `gpemails:item:<id>` `{box, fam}` (`box` AES-GCM under the Worker's key of `{email, onFile, child}`; `fam` the matched child's name sealed to the Grand Prix key, opened in the leader's browser by `openSibling`). Deduped by family + email; `GP_EMAILS_PER_SIGNUP` 2; `GP_EMAILS_MAX` 200 (past it a new one is not kept); deleted after `GP_EMAILS_TTL_MS` 60 days (on every list and by the cron). States `pending`, `manual` (the leader was sent to TwoTimTwo), `writing` (marked before the post; a restart turns it `unsure`), `unsure`.
+- Stored, nothing plain: `gpemails:secret` (the Worker's own 32 bytes), `gpemails:list` `{v, items: [{id, at, signup, hh, em, state, err?, tries}]}` (`hh`/`em` = HMACs of the on-file emails and the new one, for dedupe), `gpemails:item:<id>` `{box, fam}` (`box` AES-GCM under the Worker's key of `{email, onFile, kid, mask}`: `kid` an HMAC of the child's normalized name, matched against the export's Active Clubbers names in memory to find the household, `mask` the family's masked label; NO name under the Worker's key (IP-20261216-17; an older item's box may still hold `child` until it expires); `fam` the matched child's name sealed to the Grand Prix key, opened in the leader's browser by `openSibling`). Deduped by family + email; `GP_EMAILS_PER_SIGNUP` 2; `GP_EMAILS_MAX` 200 (past it a new one is not kept); deleted after `GP_EMAILS_TTL_MS` 60 days (on every list and by the cron). States `pending`, `manual` (the leader was sent to TwoTimTwo), `writing` (marked before the post; a restart turns it `unsure`), `unsure`.
 - The switch `TWOTIMTWO_WRITES` (`wrangler.toml [vars]`, DEPLOY ONLY: not a stored switch, the settings page cannot flip it): `off` (default), `look`, `on`.
 
 | Route | Auth | Body | Answer |
@@ -2726,7 +2726,9 @@ Trimmed the same day (owner 2026-12-12, after the TwoTimTwo developer's emails: 
 you need"). NO request on a Wednesday or a Sunday, ever (`NO_REQUEST_DAYS`, the batch client's own
 gate), and a missed batch is caught up the same day only.
 
-- **Tuesday 2:00 AM Eastern** (until 11 PM): one sign-in, the church calendar, the roster export
+- **Tuesday 2:00 AM Eastern** (until 11 PM): one sign-in, the church calendar (read by the core's own fetch,
+  but its one request taken from the same gate first, `Batch.takeRequest`: counted, never on a
+  no-request day), the roster export
   every other week (`rosterDue`, `ROSTER_EVERY_DAYS` 14; sooner when the calendar names a store night
   that Wednesday, or with none kept), the check-in page and the household export monthly
   (`monthlyDue`: the first Tuesday of a month, none kept, or 35 days old), the handbook form and the

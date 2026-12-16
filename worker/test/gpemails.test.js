@@ -160,6 +160,34 @@ describe('the hook at sign-up', () => {
     for (const secret of SECRETS) expect(text.toLowerCase()).not.toContain(secret.toLowerCase());
   });
 
+  it('the box under the Worker\'s own key holds no name: an HMAC and a mask; the name only to the Grand Prix key (IP-20261216-17)', async () => {
+    const s = await setup();
+    await s.signUpWith('Madison', 'Quillfeather', 'newdad@example.org');
+    const [item] = (await s.list()).items;
+    const stored = await s.storage.get(`gpemails:item:${item.id}`);
+    const box = await s.core.gpEmails.openBox(item.id, stored.box);
+    expect(Object.keys(box).sort()).toEqual(['email', 'kid', 'mask', 'onFile']);
+    expect(JSON.stringify(box)).not.toMatch(/madison|quillfeather/i);
+    expect(box.mask).toBe(item.familyMask);
+    expect(item.familyMask).toMatch(/^M.+n Q.+r$/);
+    expect(item.familyMask).not.toMatch(/adiso|uillfeathe/);
+    expect(await openSibling(s.gpRing, item.family)).toMatchObject({ first: 'Madison', last: 'Quillfeather' });
+    // The household is still found from the HMAC alone.
+    const a = await s.call('POST', `/v1/grandprix/new-emails/${item.id}/add`, {}, { token: s.session });
+    expect(a.body).toMatchObject({ exact: true, link: 'https://kvbchurch.twotimtwo.com/household/update/555' });
+  });
+
+  it('an item kept before then (its box still names the child) still lists and finds its family', async () => {
+    const s = await setup();
+    await s.signUpWith('Madison', 'Quillfeather', 'newdad@example.org');
+    const [item] = (await s.list()).items;
+    const stored = await s.storage.get(`gpemails:item:${item.id}`);
+    await s.storage.put(`gpemails:item:${item.id}`, { ...stored, box: await s.core.gpEmails.sealBox(item.id, { email: 'newdad@example.org', onFile: ['madqf@gmail.com'], child: 'Madison Quillfeather' }) });
+    expect((await s.list()).items[0].familyMask).toBe(item.familyMask);
+    const a = await s.call('POST', `/v1/grandprix/new-emails/${item.id}/add`, {}, { token: s.session });
+    expect(a.body).toMatchObject({ exact: true, link: 'https://kvbchurch.twotimtwo.com/household/update/555' });
+  });
+
   it('an email already on file (any case): nothing kept', async () => {
     const s = await setup();
     await s.signUpWith('Madison', 'Quillfeather', 'MADQF@gmail.com');

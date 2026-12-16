@@ -27,7 +27,10 @@
 //   gpemails:secret      32 random bytes, this Worker's own (made on first use)
 //   gpemails:list        {v: 1, items: [{id, at, signup, hh, em, state, err?, tries}]}
 //                        hh = HMAC of the on-file emails, em = HMAC of the new one (dedupe)
-//   gpemails:item:<id>   {box, fam}: box = AES-GCM (Worker key) of {email, onFile, child};
+//   gpemails:item:<id>   {box, fam}: box = AES-GCM (Worker key) of {email, onFile, kid, mask}:
+//                        kid = an HMAC of the child's name (to find the household), mask its
+//                        masked label ("M···n Q···r"), never the name (IP-20261216-17; an item
+//                        kept before then may still hold `child` until it expires);
 //                        fam = the child's name sealed to the Grand Prix public key
 // Items expire after GP_EMAILS_TTL_MS (60 days); at most GP_EMAILS_MAX are kept. Never logged:
 // an email, a name, a household id.
@@ -74,13 +77,21 @@ export function householdPath(id) {
   return HOUSEHOLD_EDIT_PATH.replace('{id}', encodeURIComponent(id));
 }
 
+/** The family's masked label: kept in the box since IP-20261216-17, else made from an older box's `child`. @param {any} box */
+function maskOfBox(box) {
+  if (typeof box.mask === 'string') return box.mask;
+  const [first, ...rest] = String(box.child || '').split(' ');
+  return `${maskFirst(first)} ${rest.length ? maskFirst(rest.join(' ')) : ''}`.trim();
+}
+
 // ── TwoTimTwo's pages (pure) ────────────────────────────────────────────────
 
 /**
  * The household export (/household/csv): the ONE household whose emails include an on-file
  * email AND whose Active Clubbers lists the matched child. null when none or more than one.
  * The CSV lives in memory for this call only.
- * @param {string} text @param {string[]} onFile normalized @param {string} child "First Last"
+ * @param {string} text @param {string[]} onFile normalized
+ * @param {string | Set<string>} child "First Last", or the normalized names that are the child
  * @returns {string|null} the Household ID
  */
 export function findHousehold(text, onFile, child) {
@@ -94,7 +105,7 @@ export function findHousehold(text, onFile, child) {
   const mailCols = head.map((h, i) => (/^(alt )?e-?mail$/.test(h) ? i : -1)).filter((i) => i >= 0);
   if (idCol < 0 || kidsCol < 0 || !mailCols.length) return null;
   const want = new Set(onFile);
-  const kid = normalizeName(child);
+  const isKid = typeof child === 'string' ? ((/** @type {string} */ n) => n === normalizeName(child)) : ((/** @type {string} */ n) => child.has(n));
   const ids = new Set();
   for (const r of rows.slice(1)) {
     const id = String(r[idCol] || '').trim();
@@ -102,7 +113,7 @@ export function findHousehold(text, onFile, child) {
     const mails = mailCols.flatMap((i) => String(r[i] || '').split(/[\s,;]+/)).map(normalizeEmail).filter(Boolean);
     if (!mails.some((m) => want.has(m))) continue;
     const kids = String(r[kidsCol] || '').split(',').map(normalizeName);
-    if (kids.includes(kid)) ids.add(id);
+    if (kids.some(isKid)) ids.add(id);
   }
   return ids.size === 1 ? [...ids][0] : null;
 }
@@ -371,13 +382,34 @@ export class GpEmails {
       const words = child.split(' ');
       const gpKey = await this.grandPrix().key();
       const fam = gpKey ? await sealSibling(gpKey.pub, { first: words[0] || '', last: words.slice(1).join(' '), age: null }) : null;
-      await this.storage.put(`gpemails:item:${id}`, { box: await this.sealBox(id, { email, onFile, child }), fam });
+      // The Worker's box holds no name (IP-20261216-17): an HMAC to find the household, and a mask.
+      const kid = await this.tag(`kid|${normalizeName(child)}`);
+      const mask = `${maskFirst(words[0] || '')} ${words.length > 1 ? maskFirst(words.slice(1).join(' ')) : ''}`.trim();
+      await this.storage.put(`gpemails:item:${id}`, { box: await this.sealBox(id, { email, onFile, kid, mask }), fam });
       await this.save();
       return 'kept';
     } catch (err) {
       console.error('[gpemails] could not keep a new email', err instanceof Error ? err.name : 'error');
       return 'error';
     }
+  }
+
+  /**
+   * The export's Active Clubbers names (normalized) whose HMAC is the item's `kid`: the child,
+   * found without the Worker keeping the name. In memory for this tap only.
+   * @param {string} text @param {string} kid
+   */
+  async kidNames(text, kid) {
+    /** @type {Set<string>} */
+    const hit = new Set();
+    if (!kid) return hit;
+    const rows = String(text || '') && !/^\s*</.test(text) ? parseCsvRows(text) : [];
+    const head = (rows[0] || []).map((h) => String(h || '').trim().toLowerCase().replace(/\s+/g, ' '));
+    const col = head.indexOf('active clubbers');
+    if (col < 0) return hit;
+    const names = new Set(rows.slice(1).flatMap((r) => String(r[col] || '').split(',').map(normalizeName)).filter(Boolean));
+    for (const n of names) if ((await this.tag(`kid|${n}`)) === kid) hit.add(n);
+    return hit;
   }
 
   /** The TwoTimTwo origin for links (the configured host, else the church's). */
@@ -395,11 +427,10 @@ export class GpEmails {
       const stored = await this.storage.get(`gpemails:item:${i.id}`);
       const box = stored ? await this.openBox(i.id, stored.box) : null;
       if (!box) continue;
-      const [first, ...rest] = String(box.child || '').split(' ');
       items.push({
         id: i.id, at: new Date(i.at).toISOString(), signup: i.signup, state: i.state, ...(i.err ? { error: i.err } : {}),
         email: box.email, onFile: (box.onFile || []).map(maskEmail),
-        family: stored.fam || null, familyMask: `${maskFirst(first)} ${rest.length ? maskFirst(rest.join(' ')) : ''}`.trim(),
+        family: stored.fam || null, familyMask: maskOfBox(box),
       });
     }
     return { writes: writesMode(this.env()), max: GP_EMAILS_MAX, items, households: `${this.origin()}${HOUSEHOLD_LIST_PATH}` };
@@ -420,7 +451,7 @@ export class GpEmails {
    * The family's page on TwoTimTwo, found from the household export (one read on the clock).
    * Not during the club-night window (its reads are the check-in's), and not when the export
    * is unreadable: then null, and the leader is sent to the households list.
-   * @param {{ onFile: string[], child: string }} box
+   * @param {{ onFile: string[], kid?: string, child?: string }} box
    */
   async householdId(box) {
     if (watchWindow(this.now()).open) return { id: null, why: 'club-night' };
@@ -428,7 +459,7 @@ export class GpEmails {
     if (!c) return { id: null, why: 'not-configured' };
     const page = await c.page('/household/csv', { waitMs: INTERACTIVE_WAIT_MS, kind: 'households' });
     if (!page.ok) return { id: null, why: page.error || 'unreadable' };
-    const id = findHousehold(page.html, box.onFile || [], box.child || '');
+    const id = findHousehold(page.html, box.onFile || [], box.child ? box.child : await this.kidNames(page.html, box.kid || ''));
     return id ? { id, why: '' } : { id: null, why: 'not-found' };
   }
 

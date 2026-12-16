@@ -393,3 +393,39 @@ describe('batch mode: the store\'s writes stay under the request cap (IP-2026121
     expect(asked).toEqual([]);
   });
 });
+
+describe('batch mode: the calendar step takes its request from the batch gate (IP-20261216-17)', () => {
+  it('Tuesday\'s calendar read is counted with the rest of the run', async () => {
+    const t = await batchRig();
+    const seen = [];
+    const refresh = t.core.refreshCalendar.bind(t.core);
+    t.core.refreshCalendar = async (o) => { seen.push(t.core.batch.requests); return refresh(o); };
+    t.clock.t = Date.parse('2026-10-13T06:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-13T08:00:00Z'));
+    expect(seen.length).toBeGreaterThanOrEqual(1);
+    expect(seen[0]).toBe(1);   // the calendar's own request, counted before it was made
+    const run = (await t.call('GET', '/v1/batch/status')).body.runs.find((r) => r.id === `tue:${TUE}`);
+    expect(run.requests).toBeLessThanOrEqual(BATCH_REQUESTS_MAX);
+  });
+
+  it('past the cap, or on a Wednesday or Sunday, the calendar is not read', async () => {
+    const t = await batchRig();
+    const b = t.core.batch;
+    let reads = 0;
+    t.core.refreshCalendar = async () => { reads += 1; return new Response('{}'); };
+    b.requests = BATCH_REQUESTS_MAX;
+    expect(await b.readCalendar()).toEqual({ ok: false, error: 'batch-only' });
+    expect(b.requests).toBe(BATCH_REQUESTS_MAX);
+    for (const day of [Date.parse('2026-10-14T06:00:30Z'), Date.parse('2026-10-18T06:00:30Z')]) {
+      t.clock.t = day;
+      b.requests = 0;
+      expect(await b.readCalendar()).toEqual({ ok: false, error: 'batch-only' });
+      expect(b.requests).toBe(0);
+    }
+    expect(reads).toBe(0);
+    t.clock.t = Date.parse('2026-10-13T06:00:30Z');
+    expect(await b.readCalendar()).toEqual({ ok: true });
+    expect(b.requests).toBe(1);
+    expect(reads).toBe(1);
+  });
+});
