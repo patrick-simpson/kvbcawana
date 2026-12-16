@@ -139,7 +139,7 @@ console.log('parseCSV — real export shape');
   check('UTF-8 BOM stripped', bom.length === 3 && bom[0].FirstName === 'Amy');
 }
 
-console.log('parseNoPhoto — an explicit "no" in either release column flags');
+console.log('noPhotoFor — only a clear yes allows photos; a no in either column flags');
 {
   const rows = parseCSV(FIXTURE);
   const amy = rows[0], ben = rows[1], cal = rows[2];
@@ -148,7 +148,17 @@ console.log('parseNoPhoto — an explicit "no" in either release column flags');
   // explicit "no" recorded under "Med Release?" (KVB's real export shape).
   check('Amy (med=n, photo=y) → no-photo flag', noPhotoFor(amy) === true);
   check('Ben (med=y, photo=n) → no-photo flag', noPhotoFor(ben) === true);
-  check('Cal (both blank) → photos allowed', noPhotoFor(cal) === false);
+  // Owner 2026-12-16: "If a child has unknown for their media release, that
+  // should be assumed no" (blank counts as unknown).
+  check('Cal (both blank) → no-photo flag', noPhotoFor(cal) === true);
+  const with2 = (med, photo) => Object.assign({}, cal, { MedRelease: med, PhotoRelease: photo });
+  check('med=y, photo blank → photos allowed (KVB\'s real export shape)', noPhotoFor(with2('y', '')) === false);
+  check('med blank, photo=yes → photos allowed', noPhotoFor(with2('', 'Yes')) === false);
+  ['?', 'unknown', 'Unknown', 'pending', 'N/A', 'TBD', 'maybe', 'Form B', 'see notes']
+    .forEach(v => check(`med=${JSON.stringify(v)} → no-photo flag`, noPhotoFor(with2(v, '')) === true));
+  check('a yes and a no → the no wins', noPhotoFor(with2('Yes', 'No photos')) === true);
+  check('no release columns at all → no-photo flag', noPhotoFor({ FirstName: 'Cal' }) === true);
+  check('no roster record → no flag (a walk-in is the leader\'s call)', noPhotoFor(null) === false);
   check('legacy single-column fallback still works', parseNoPhoto('No') === true);
 }
 
@@ -183,33 +193,41 @@ console.log('rosterConsentSummary — the dashboard readout for "no camera icons
   const sum = rosterConsentSummary(rows);
   check('sees both columns', sum.hasMedColumn && sum.hasPhotoColumn);
   check('counts every row', sum.total === 3);
-  check('flags Amy and Ben', sum.flagged === 2, `got ${sum.flagged}`);
+  check('flags Amy, Ben and Cal (blank counts as no)', sum.flagged === 3, `got ${sum.flagged}`);
   check('tallies Med values', sum.medValues.n === 1 && sum.medValues.y === 1 && sum.medValues[''] === 1, JSON.stringify(sum.medValues));
   check('no unrecognized values in a y/n roster', sum.unrecognized.length === 0);
-  check('healthy roster → no warning', consentWarningFor(sum) === null);
+  const healthy = rows.map((r, i) => i === 2 ? Object.assign({}, r, { MedRelease: 'y' }) : r);
+  check('healthy roster → no warning', consentWarningFor(rosterConsentSummary(healthy)) === null);
 
   // The failure this exists for: an export whose values this app cannot read.
   const odd = rows.map(r => Object.assign({}, r, { MedRelease: 'Form B', PhotoRelease: 'Form B' }));
   const oddSum = rosterConsentSummary(odd);
-  check('odd spelling flags nobody', oddSum.flagged === 0);
+  check('odd spelling flags everyone (unknown counts as no)', oddSum.flagged === 3);
   check('odd spelling is listed', oddSum.unrecognized.length === 1 && oddSum.unrecognized[0] === 'Form B', JSON.stringify(oddSum.unrecognized));
   const msg = consentWarningFor(oddSum);
   check('odd spelling → warning quoting the value', /"Form B"/.test(msg || ''), msg);
+  check('odd spelling → says every child prints with the camera', /Every child prints with the no-photo camera/.test(msg || ''), msg);
   check('warning carries no names', !/Amy|Ben|Cal|Zephyr/.test(msg || ''));
 
   // Columns missing altogether.
   const bare = rows.map(r => { const c = Object.assign({}, r); delete c.MedRelease; delete c.PhotoRelease; return c; });
-  check('missing columns → warning', /no "Med Release\?" or "Photo Release\?" column/.test(consentWarningFor(rosterConsentSummary(bare)) || ''));
+  check('missing columns → warning', /no "Med Release\?" or "Photo Release\?" column, so every name tag carries the no-photo camera/.test(consentWarningFor(rosterConsentSummary(bare)) || ''));
   // Mixed: some children flag, but most cells are unreadable → still warn.
-  const mixed = rows.map((r, i) => Object.assign({}, r, { MedRelease: i === 0 ? 'No' : 'Form B', PhotoRelease: 'Form B' }));
+  const mixed = rows.map((r, i) => Object.assign({}, r, { MedRelease: ['No', 'Yes', 'Form B'][i], PhotoRelease: 'Form B' }));
   const mixedMsg = consentWarningFor(rosterConsentSummary(mixed));
   check('mostly-unreadable roster warns even with a flag', /not recognized as yes or no/.test(mixedMsg || ''), mixedMsg);
+  check('…and says those children print WITH the camera', /print WITH the no-photo camera/.test(mixedMsg || ''), mixedMsg);
   // One stray note on an otherwise clean roster stays quiet.
   const stray = rows.map((r, i) => Object.assign({}, r, { MedRelease: i === 0 ? 'No' : 'Yes', PhotoRelease: i === 2 ? 'see notes' : 'Yes' }));
   check('one stray value on a readable roster → no warning', consentWarningFor(rosterConsentSummary(stray)) === null);
-  // Blank everywhere is quiet: rosters that never used the column are unaffected.
+  // Blank everywhere (owner 2026-12-16: unknown counts as no) puts the camera on
+  // every tag, and that is worth saying out loud.
   const blank = rows.map(r => Object.assign({}, r, { MedRelease: '', PhotoRelease: '' }));
-  check('all blank → no warning', consentWarningFor(rosterConsentSummary(blank)) === null);
+  const blankSum = rosterConsentSummary(blank);
+  check('all blank → everyone flagged', blankSum.flagged === 3);
+  check('all blank → warning', /Every child prints with the no-photo camera/.test(consentWarningFor(blankSum) || ''));
+  const allYes = rows.map(r => Object.assign({}, r, { MedRelease: 'y', PhotoRelease: '' }));
+  check('every child a yes → nobody flagged, no warning', rosterConsentSummary(allYes).flagged === 0 && consentWarningFor(rosterConsentSummary(allYes)) === null);
   check('empty roster → no warning', consentWarningFor(rosterConsentSummary([])) === null);
 }
 

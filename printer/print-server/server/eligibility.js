@@ -26,6 +26,7 @@ Object.defineProperties(exports, {
   parseAllergies: { enumerable: true, get: () => parseAllergies },
   parseBirthdate: { enumerable: true, get: () => parseBirthdate },
   parseNoPhoto: { enumerable: true, get: () => parseNoPhoto },
+  photosAllowed: { enumerable: true, get: () => photosAllowed },
   parseYesRelease: { enumerable: true, get: () => parseYesRelease },
   rosterConsentSummary: { enumerable: true, get: () => rosterConsentSummary },
   SEASON_KEYS: { enumerable: true, get: () => SEASON_KEYS },
@@ -446,20 +447,19 @@ const ALLERGY_EMOJI = {
 };
 
 // ── Med Release parser ────────────────────────────────────────────────────────
-// The roster's release columns are nominally y/n. Only an explicit "no" flags
-// the label with a crossed-out camera (do-not-photograph) icon — blank,
-// missing, "?" and unrecognized values print nothing, so rosters without the
-// column are unaffected.
+// The roster's release columns are nominally y/n. Since 2026-12-16 (owner: "If
+// a child has unknown for their media release, that should be assumed no";
+// blank counts as unknown) ONLY A CLEAR YES lets a child be photographed:
+// noPhotoFor() flags the label with the crossed-out camera unless some release
+// column reads as yes and none reads as no. Blank, missing, "?", "unknown",
+// "pending" and any value this app cannot read all flag. A child the roster
+// does not list (a walk-in) has no record and is left to the leader.
 //
-// "Explicit no" is read generously on purpose. A consent flag must fail toward
-// protection, and TwoTimTwo's export has already changed the spelling once
-// without notice: besides the bare y/n the column can carry a word ("No",
-// "Declined", "Not signed", "Opt out"), a word with a note after it ("No -
-// see mom", "N (2026-09-01)"), or a "no photos" phrase typed by a volunteer.
-// All of those mean the family said no and all of them flag. What never flags:
-// blank, "?", "unknown", "pending", "N/A" and friends, because "we do not know"
-// is not "they said no" and a camera on every unanswered child would train
-// leaders to ignore the icon.
+// parseNoPhoto still answers "does this value say NO?", read generously on
+// purpose: TwoTimTwo's export has already changed the spelling once without
+// notice, so a word ("No", "Declined", "Not signed", "Opt out"), a word with a
+// note ("No - see mom", "N (2026-09-01)") or a volunteer's "no photos" phrase
+// all read as no. A no in any column beats a yes in another.
 const NO_PHOTO_UNKNOWN = /^(\?|n\/?a|na|none given|not asked|not answered|unknown|unk|pending|tbd|not sure|maybe)$/i;
 const NO_PHOTO_NEGATIVE = new RegExp([
   // a bare negative word, alone or followed by punctuation / a note
@@ -473,12 +473,10 @@ function parseNoPhoto(value) {
   return NO_PHOTO_NEGATIVE.test(v);
 }
 
-// The mirror image, for diagnostics only: does a release value read as a
-// clear "yes"? Anything that is neither a yes nor a no is "unrecognized", and
-// a roster whose consent columns hold ONLY unrecognized values is exactly the
-// silent failure this file has had twice - the dashboard and /health now say
-// so, with the literal values, instead of printing every child as
-// photographable and leaving the operator to notice at the door.
+// The mirror image: does a release value read as a clear "yes"? Since
+// 2026-12-16 this decides the label (photosAllowed below), not only the
+// diagnostics. Anything that is neither a yes nor a no is "unrecognized" and,
+// like a blank, keeps the camera on the label.
 const YES_RELEASE = /^(y|yes|yep|true|1|t|ok|okay|signed|granted|approved|on file|received|consented?|allowed|permitted)(?![a-z])/i;
 function parseYesRelease(value) {
   const v = String(value == null ? '' : value).trim();
@@ -537,37 +535,40 @@ function describeConsentColumns(bucket) {
 function consentWarningFor(summary) {
   if (!summary || !summary.total) return null;
   if (!summary.hasMedColumn && !summary.hasPhotoColumn) {
-    return 'The roster has no "Med Release?" or "Photo Release?" column, so no label can carry the no-photo camera. Check which columns TwoTimTwo is exporting.';
+    return 'The roster has no "Med Release?" or "Photo Release?" column, so every name tag carries the no-photo camera. Check which columns TwoTimTwo is exporting.';
+  }
+  const detail = `Photo Release? values: ${describeConsentColumns(summary.photoValues)}. Med Release? values: ${describeConsentColumns(summary.medValues)}.`;
+  if (summary.flagged === summary.total) {
+    return `Every child prints with the no-photo camera: no release value reads as yes. ${detail} If one of those means "yes", report it so the label can read it.`;
   }
   if (!summary.unrecognizedCount) return null;
-  const listed = summary.unrecognized.map(v => JSON.stringify(v)).join(', ');
-  const detail = `Photo Release? values: ${describeConsentColumns(summary.photoValues)}. Med Release? values: ${describeConsentColumns(summary.medValues)}. If one of those means "no photos", report it so the label can flag it.`;
-  if (summary.flagged === 0) {
-    return `No child is flagged no-photo, and the release columns hold values this app does not recognize as yes or no: ${listed}. ${detail}`;
-  }
-  // Some children flag, but a real share of the cells still cannot be read:
-  // three or more of them AND at least a quarter of everything filled in.
+  // A real share of the cells cannot be read: three or more of them AND at
+  // least a quarter of everything filled in. Those children print WITH the
+  // camera (unknown counts as no); one stray note on a readable roster is quiet.
   if (summary.unrecognizedCount >= 3 && summary.unrecognizedCount * 4 >= summary.nonBlank) {
-    return `${summary.unrecognizedCount} release value(s) are not recognized as yes or no: ${listed}. Children with those values print WITHOUT the no-photo camera. ${detail}`;
+    const listed = summary.unrecognized.map(v => JSON.stringify(v)).join(', ');
+    return `${summary.unrecognizedCount} release value(s) are not recognized as yes or no: ${listed}. Children with those values print WITH the no-photo camera. ${detail} If one of those means "yes", report it so the label can read it.`;
   }
   return null;
 }
 
-// The do-not-photograph flag for a roster row: an explicit "no" in EITHER
-// release column flags the label. This is deliberately an OR, not a
-// precedence chain. The previous rule ("PhotoRelease when the column exists,
-// MedRelease only as a fallback") assumed the photo column is where photo
-// consent lives — but field data proved otherwise: KVB's TwoTimTwo instance
-// records the MEDIA release under "Med Release?" and leaves "Photo Release?"
-// unused, and since the unused column still exists in every export, the
-// precedence rule read the blank column and silently dropped the flag for
-// every no-photo child. A consent flag must fail toward protection: the
-// worst outcome of OR is a spurious camera icon; the worst outcome of
-// precedence was photographing a child whose family said no.
-// Every label/preview/reprint/dashboard path MUST derive the flag through here
-// so the printed label, its reprint, and the director's no-photo list can never
-// disagree for a child whose two consent answers differ.
+// Photos are allowed only when some release value is a clear yes and none is
+// a no. Both columns are read because KVB's TwoTimTwo records the MEDIA release
+// under "Med Release?" and leaves "Photo Release?" blank: a blank column next
+// to a yes is fine, a no in either column wins. A consent flag fails toward
+// protection: a blank, a "?" or a value this app cannot read is not a yes.
+function photosAllowed(values) {
+  const list = Array.isArray(values) ? values : [];
+  if (list.some(parseNoPhoto)) return false;
+  return list.some(parseYesRelease);
+}
+
+// The do-not-photograph flag for a roster row (owner 2026-12-16: unknown
+// counts as no). Every label/preview/reprint/dashboard path MUST derive the
+// flag through here so the printed label, its reprint, and the director's
+// no-photo list can never disagree. No record (a child the roster does not
+// list) = no flag: the leader at the desk decides for a walk-in.
 function noPhotoFor(record) {
   if (!record) return false;
-  return parseNoPhoto(record.PhotoRelease) || parseNoPhoto(record.MedRelease);
+  return !photosAllowed([record.PhotoRelease, record.MedRelease]);
 }

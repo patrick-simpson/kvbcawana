@@ -1,4 +1,9 @@
-﻿## [12.10.1] - 2026-12-16
+﻿## [12.10.2] - 2026-12-16
+**Only a clear "yes" on the media release lets a child be photographed.** Until now the crossed-out camera went on a name tag only when the roster said "no". Now it goes on unless the roster says "yes": a blank release, "unknown", "?", "pending" or anything else the app cannot read counts as no. A "no" in either release column still wins over a "yes" in the other. The No photos page (awana.kvbchurch.org/tools/photos/) lists the same children, so the page and the tags always agree. A walk-in who is not on the roster gets no camera from the app; that stays the leader's call. If every child on the roster ends up with the camera (an export with the release column missing or empty), the app's status says so.
+
+**Why:** the owner asked that an unknown media release be treated as no (2026-12-16).
+
+## [12.10.1] - 2026-12-16
 **A screen sent from a phone no longer changes the computer's hours or shutdown.** "Send to a TV" put the screen up as if it had been chosen by hand, so its starting settings were saved too: sending the classroom screen to the lobby computer set its hours to 4 to 8 pm and turned on its 8 pm Windows shutdown, and sending the lobby back did not turn the shutdown off. Now the screen changes and nothing else: the computer keeps its own hours and shutdown. Choosing a screen by hand still brings that screen's starting settings, as before.
 
 **A request refused for where it came from is now written in the app's log.** If the check-in extension in the laptop's Chrome ever has a different id from the one the print server lets in, every label from the registration site's check-in page would be refused with no word anywhere. The log now has one line for each refused request, naming the page or extension it came from and the route (never what was sent), and for an extension it names the one the print server expects.

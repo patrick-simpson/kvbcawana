@@ -8,7 +8,10 @@
 // clubbers.js normalizeHeader): an explicit "no" in EITHER release column
 // ("Photo Release?" or "Med Release?": KVB records the media release under
 // "Med Release?"), read generously, because a consent flag must fail toward
-// protection; blank, "?", "unknown", "pending" never flag. A test
+// protection. Since 2026-12-16 (owner: "If a child has unknown for their media
+// release, that should be assumed no"; blank counts as unknown) ONLY A CLEAR
+// YES allows photos: a child is listed unless some release column reads as
+// yes and none reads as no (photosAllowed). A test
 // (worker/test/photos.test.js) runs both copies over the same values, so the
 // page and the tags can never disagree.
 
@@ -23,6 +26,21 @@ export function parseNoPhoto(value) {
   const v = String(value == null ? '' : value).trim();
   if (!v || NO_PHOTO_UNKNOWN.test(v)) return false;
   return NO_PHOTO_NEGATIVE.test(v);
+}
+
+const YES_RELEASE = /^(y|yes|yep|true|1|t|ok|okay|signed|granted|approved|on file|received|consented?|allowed|permitted)(?![a-z])/i;
+
+/** Does one release value read as a clear "yes"? @param {unknown} value */
+export function parseYesRelease(value) {
+  const v = String(value == null ? '' : value).trim();
+  return !!v && YES_RELEASE.test(v) && !parseNoPhoto(v);
+}
+
+/** Photos only with a clear yes and no "no" anywhere. @param {unknown[]} values */
+export function photosAllowed(values) {
+  const list = Array.isArray(values) ? values : [];
+  if (list.some(parseNoPhoto)) return false;
+  return list.some(parseYesRelease);
 }
 
 /** A header as the print server compares it. @param {unknown} h */
@@ -60,9 +78,10 @@ export function isInactive(v) {
  */
 
 /**
- * The active children whose family said no to photos, sorted by club then name.
- * `total` is how many active children the roster has; `columns` says whether a
- * release column was found at all (none = nothing can be said, not "nobody").
+ * The active children who may not be photographed (no clear yes on file),
+ * sorted by club then name. `total` is how many active children the roster
+ * has; `columns` says whether a release column was found at all (none = every
+ * child is listed, as every name tag then carries the camera).
  *
  * @param {{ header: string[], rows: string[][] }} roster
  * @returns {{ kids: NoPhotoKid[], total: number, columns: boolean }}
@@ -84,7 +103,7 @@ export function noPhotoKids(roster) {
     if (!Array.isArray(row)) continue;
     if (at.inactive && isInactive(cell(row, 'inactive'))) continue;
     total += 1;
-    if (!releases.some((i) => parseNoPhoto(row[i]))) continue;
+    if (photosAllowed(releases.map((i) => row[i]))) continue;
     kids.push({ id: cell(row, 'id'), first: cell(row, 'first'), last: cell(row, 'last'), club: cell(row, 'club') });
   }
   kids.sort((a, b) => a.club.localeCompare(b.club) || a.last.localeCompare(b.last) || a.first.localeCompare(b.first));
