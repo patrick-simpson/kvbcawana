@@ -498,6 +498,10 @@ export class GpLookup {
     });
     const plain = [...byKey].sort((a, b) => (a[0] < b[0] ? -1 : 1));
     const digest = toHex(await hmac((await this.keys()).tag, `digest|${INDEX_VERSION}|${season.season}|${gpKey.kid}|${JSON.stringify([plain, all.map((a) => a.rec)])}`));
+    // The digest skip comes BEFORE any sealing (IP-20261216-07): an unchanged roster (the usual
+    // read) costs only the HMACs above, never the ECDH, HKDF and AES of the pass below, so the heavy
+    // build runs only when a child, a name form, an email or the key changed. One build is still one
+    // turn (no multi-turn cursor): the free plan's CPU limit is what that heavy turn must fit.
     const meta = (await this.storage.get('gplookup:meta')) || null;
     if (meta && meta.digest === digest) { await this.storage.put('gplookup:meta', { ...meta, at: now }); return; }
     /** @type {Record<string, { entries: Record<string, any> }>} */

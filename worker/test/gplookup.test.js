@@ -352,6 +352,27 @@ describe('Grand Prix lookup: what is stored', () => {
     expect((await s.look('Madison', 'Quillfeather')).body.household).not.toBe('');
   });
 
+  it('an unchanged roster skips the whole sealing pass, not only the writes (IP-20261216-07)', async () => {
+    const s = await setup();
+    const lk = s.core.gpLookup;
+    let seals = 0;
+    const realSeal = lk.seal.bind(lk);
+    lk.seal = async (...a) => { seals += 1; return realSeal(...a); };
+    const realDerive = crypto.subtle.deriveKey.bind(crypto.subtle);
+    let derives = 0;
+    crypto.subtle.deriveKey = async (...a) => { derives += 1; return realDerive(...a); };
+    try {
+      await lk.takeRoster(ROSTER, START + 1000);
+      expect(seals).toBe(0);
+      expect(derives).toBe(0);
+      // A changed roster seals again.
+      await lk.takeRoster({ header: HEADER, rows: ROWS.filter((r) => r[3] !== 'Thornbury') }, START + 2000);
+      expect(seals).toBeGreaterThan(0);
+    } finally {
+      crypto.subtle.deriveKey = realDerive;
+    }
+  });
+
   it('a stale index answers nothing and the cron deletes it; past the close it is deleted', async () => {
     const s = await setup();
     s.tick(GP_LOOKUP_STALE_MS + 1);
