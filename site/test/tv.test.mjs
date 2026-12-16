@@ -205,7 +205,10 @@ test('the build ships both pages, their modules and the church kit, each with it
   assert.match(build, /'\/tv\/send\/',\n {2}`  Content-Security-Policy: \$\{TV_SEND_CSP\}`,/);
   const origin = 'https://awana.kvbchurch.org';
   const d = Object.fromEntries(tvSendPolicy({ origin }).split('; ').map((x) => [x.split(' ')[0], x.split(' ').slice(1)]));
-  assert.deepEqual(d['script-src'], ["'self'", 'https://www.gstatic.com']);
+  // Only the Cast sender's script paths, never the whole host (IP-20261216-17).
+  assert.deepEqual(d['script-src'], ["'self'", 'https://www.gstatic.com/cv/js/sender/', 'https://www.gstatic.com/cast/sdk/libs/', 'https://www.gstatic.com/eureka/clank/']);
+  assert.ok(CAST_SENDER_URL.startsWith(d['script-src'][1]), 'the page\'s sender URL is under an allowed path');
+  assert.ok(!d['connect-src'].some((x) => x.includes('gstatic')), 'connect-src names no gstatic');
   assert.ok(!d['script-src'].includes("'unsafe-inline'"));
   assert.deepEqual(d['frame-ancestors'], ["'self'"]);
   assert.deepEqual(d['object-src'], ["'none'"]);

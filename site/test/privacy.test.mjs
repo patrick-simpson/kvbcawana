@@ -88,3 +88,11 @@ test('a quiet "Privacy" link in the /links footer and the Grand Prix FAQ footer,
   assert.match(faq, /<footer class="foot">[\s\S]*<a href="\/privacy\/">Privacy<\/a>[\s\S]*<\/footer>/);
   assert.ok(!read('site', 'grandprix', 'index.html').includes('/privacy/'), 'the sign-up page stays as the owner left it');
 });
+
+test('a TV sent a screen keeps the church sign-in, and the page says so (IP-20261216-17)', () => {
+  assert.match(words, /A TV that is sent a screen from the Send to a TV page saves the church sign-in and the key that shows first names on the screens\. It stays signed in to the church's service on that TV until it is signed out or the church passphrase changes\./);
+  // True of the code: the TV page keeps both in the slots every screen reads.
+  const tv = read('site', 'tv', 'logic.js') + read('site', 'tv', 'app.js');
+  assert.match(tv, /awanaSyncSession\.v1/);
+  assert.match(tv, /awanaDisplayKey\.v1/);
+});
