@@ -122,6 +122,26 @@ describe('batch mode: the week', () => {
     expect(raw).not.toMatch(/Kit|Tester|O'Neil/);
   });
 
+  it('Tuesday with Grand Prix sign-ups open: the roster step reads no household export of its own (IP-20261216-06)', async () => {
+    const plain = await batchRig();
+    plain.clock.t = Date.parse('2026-10-13T06:00:30Z');
+    await runAlarms(plain, Date.parse('2026-10-13T08:00:00Z'));
+    const t = await batchRig();
+    const groups = [];
+    t.core.gpLookup.wantsHouseholds = async () => true;   // the Grand Prix key made, sign-ups open
+    t.core.gpLookup.takeRoster = async (roster, now, g) => { groups.push(g); };
+    await t.core.batch.putSealed('batch:families', { at: t.clock.t, households: [['Kit Tester', 'Lu Tester']] });   // a month's kept copy
+    t.clock.t = Date.parse('2026-10-13T06:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-13T08:00:00Z'));
+    expect(groups[0]).toEqual([{ kids: ['Kit Tester', 'Lu Tester'], emails: [] }]);   // from the kept copy
+    expect(ttCalls(t)).toBeLessThanOrEqual(ttCalls(plain));
+    expect(t.tt.calls.filter((c) => c.path === '/household/csv').length).toBeLessThanOrEqual(1);   // the batch's own monthly read only
+    // A later roster read in batch mode builds the groups from the copy the batch kept: still no request.
+    const before = ttCalls(t);
+    await t.core.feeds.readRoster();
+    expect(ttCalls(t)).toBe(before);
+  });
+
   it('Wednesday: the desk checks in from Tuesday\'s copy with no TwoTimTwo request, prints, and the 6:15 file goes to the owner', async () => {
     const t = await batchRig();
     t.clock.t = Date.parse('2026-10-13T06:00:30Z');

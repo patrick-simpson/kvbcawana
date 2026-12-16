@@ -2558,7 +2558,9 @@ for a common provider, "dad···@···" otherwise); the confirmation goes to t
 - Siblings (owner 2026-12-11, after one adult email pooled other families' children into one family): TwoTimTwo's OWN household. While
   sign-ups are open and the GP key exists, each roster read brings ONE read of the household export (`client.householdGroups`, kind
   `gp-households`, on the read clock, queued up to `GP_HOUSEHOLDS_WAIT_MS` 15 s; only Household ID, Active Clubbers, Email and Alt
-  Email are read, held in memory for that build only). A child is in a household when its normalized first + last name is listed
+  Email are read, held in memory for that build only). In BATCH MODE no such read is made (IP-20261216-06): the groups come from the
+  household copy Tuesday's batch kept (`batch:families`, names only, read monthly; no emails, so the name match alone), or the
+  fallback below when none is kept. A child is in a household when its normalized first + last name is listed
   there and, where both sides have emails, they share one; a name that fits two households or none is not matched. Not matched, or
   no export: children sharing an email AND a last name (`surnamesMatch`: "Smith-Jones" goes with "Smith" or "Jones"), never by email
   alone, and an email on children of `GP_SHARED_EMAIL_SURNAMES` 3 or more families' last names joins nobody. The index format is 3

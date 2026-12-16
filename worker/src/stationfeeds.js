@@ -447,7 +447,15 @@ export class StationFeeds {
     if (this.gpLookup) {
       let groups = null;
       try {
-        if (await this.gpLookup.wantsHouseholds(now)) {
+        if (this.batch && this.batch.on()) {
+          // Batch mode (IP-20261216-06): never a second read of the household export. The groups come
+          // from the copy Tuesday's batch kept (batch:families, names only, read monthly); with
+          // none kept, the fallback rule (email AND last name).
+          if (await this.gpLookup.wantsHouseholds(now)) {
+            const f = await this.batch.families();
+            if (f.households.length) groups = f.households.filter((/** @type {any} */ k) => Array.isArray(k) && k.length).map((/** @type {string[]} */ kids) => ({ kids, emails: [] }));
+          }
+        } else if (await this.gpLookup.wantsHouseholds(now)) {
           const h = await client.householdGroups({ waitMs: GP_HOUSEHOLDS_WAIT_MS, kind: 'gp-households' });
           if (h.ok) groups = h.groups;
           else this.log(`[feeds] the household export was not read (${h.error}); Grand Prix siblings by email and last name`);
