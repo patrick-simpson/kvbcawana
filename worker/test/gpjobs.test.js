@@ -74,6 +74,16 @@ const record = () => [{ first: 'Zebulon', last: 'Racewell', league: 'junior', pa
 const carsOf = async (s, id) => (await s.core.grandPrix.list(GP_SEASON_DEFAULT.season)).data.list.find((e) => e.id === id).cars;
 const jobOf = (d) => { const [id, key] = d.body.inputs.gp_job.split('.'); return { id, key }; };
 
+
+/** Hold each send until `n` have arrived, so they run at the same time (a race test). */
+function sendTogether(s, n) {
+  const real = s.core.gpJobs.send.bind(s.core.gpJobs);
+  let waiting = 0;
+  let open;
+  const gate = new Promise((r) => { open = r; });
+  s.core.gpJobs.send = async (id, b) => { waiting += 1; if (waiting >= n) open(); await gate; return real(id, b); };
+}
+
 describe('the Grand Prix print job', () => {
   it('a new sign-up: the stack sealed in the browser, sent once, the key never stored, no names in plain', async () => {
     const s = await setup();
@@ -108,6 +118,30 @@ describe('the Grand Prix print job', () => {
     expect(st.body.signups[su.id]).toMatchObject({ print: 'sent', drive: 'saved', sheet: 'saved' });
     expect(JSON.stringify(st.body)).not.toMatch(plainWords(NAMES));
     expect((await s.raw('GET', '/v1/grandprix/jobs/status')).status).toBe(401);
+  });
+
+  it('two sends at once for one sign-up: one dispatch, one print mark (IP-20261216-04)', async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false]]);
+    const cars = await carsOf(s, su.id);
+    const go = () => gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: [record()[0]], cars, now: new Date(START) });
+    sendTogether(s, 2);
+    const outs = await Promise.all([go(), go()]);
+    expect(outs).toContain('sent');
+    expect(s.dispatches).toHaveLength(1);
+    expect((await s.core.gpJobs.state()).prints).toBe(1);
+  });
+
+  it('two sign-ups sent at once both keep their print marks (no stale copy written over the other) (IP-20261216-04)', async () => {
+    const s = await setup();
+    const a = await s.signUp([['junior', false]]);
+    const b = await s.signUp([['junior', false]]);
+    const go = async (su) => gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: [record()[0]], cars: await carsOf(s, su.id), now: new Date(START) });
+    sendTogether(s, 2);
+    expect(await Promise.all([go(a), go(b)])).toEqual(['sent', 'sent']);
+    const st = await s.core.gpJobs.state();
+    expect(Object.keys(st.printed).sort()).toEqual([a.id, b.id].sort());
+    expect(st.prints).toBe(2);
   });
 
   it('without PRINT_DISPATCH_TOKEN nothing is sent and the browser hears "off"', async () => {

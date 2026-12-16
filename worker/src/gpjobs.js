@@ -146,19 +146,32 @@ export class GpJobs {
     this.log = log || (() => {});
     /** @type {Map<string, number[]>} prints per network (memory) */
     this.perNet = new Map();
+    /** @type {any} the state, once read (state()) */
+    this.st = null;
+    /** @type {Set<string>} sign-ups whose print is being sent right now (memory) */
+    this.sending = new Set();
   }
 
   configured() { return Boolean(this.prints()?.configured()); }
 
+  /**
+   * The state, read from storage ONCE and then held in memory as one object (the doc.js rule,
+   * IP-20261216-04): every caller gets the same object, so a check and its mark are one
+   * synchronous step and two sends never write a stale copy over each other's marks.
+   */
   async state() {
-    const s = (await this.storage.get('gpjobs:state')) || {};
+    if (!this.st) {
+      const s = (await this.storage.get('gpjobs:state')) || {};
+      const day0 = new Date(this.now()).toISOString().slice(0, 10);
+      this.st ||= { printed: s.printed || {}, status: s.status || {}, updates: s.updates || {}, day: s.day || day0, prints: s.prints || 0, leader: s.leader || 0, leaderLast: s.leaderLast || null, purge: s.purge || {}, purges: s.purges || 0 };
+    }
+    const st = this.st;
     const day = new Date(this.now()).toISOString().slice(0, 10);
-    const st = { printed: s.printed || {}, status: s.status || {}, updates: s.updates || {}, day: s.day || day, prints: s.prints || 0, leader: s.leader || 0, leaderLast: s.leaderLast || null, purge: s.purge || {}, purges: s.purges || 0 };
     if (st.day !== day) { st.day = day; st.prints = 0; st.leader = 0; st.purges = 0; }
     return st;
   }
   /** @param {any} st */
-  saveState(st) { return this.storage.put('gpjobs:state', st); }
+  saveState(st) { this.st = st; return this.storage.put('gpjobs:state', st); }
 
   /** Delete a job, its pieces and its sealed part. @param {any} job */
   async drop(job) {
@@ -298,7 +311,22 @@ export class GpJobs {
     if (job.next !== job.parts) return fail('Part of it did not arrive. Try again.', 400, { reason: 'parts', next: job.next });
     const key = String(b?.key || '');
     if (!KEY_RE.test(key)) return fail('That is not a key.', 400, { reason: 'bad-key' });
-    const st = await this.state();
+    // One send per sign-up at a time (IP-20261216-04): claimed in memory before the first await,
+    // so two sends of one sign-up's print cannot both pass the "printed" check.
+    const claim = job.kind === 'print' && job.signup ? job.signup : '';
+    if (claim) {
+      if (this.sending.has(claim)) return fail('This sign-up is being sent already.', 409, { reason: 'busy' });
+      this.sending.add(claim);
+    }
+    try {
+      return await this.sendClaimed(job, key, b);
+    } finally {
+      if (claim) this.sending.delete(claim);
+    }
+  }
+
+  /** send(), once the sign-up is claimed. @param {any} job @param {string} key @param {any} b */
+  async sendClaimed(job, key, b) {
     let entry = null;
     let extra = null;
     if (job.signup) {
@@ -308,12 +336,16 @@ export class GpJobs {
       if (!e) { await this.drop(job); return fail('That sign-up is gone.', 404, { reason: 'not-found' }); }
       entry = GpJobs.entryOf(e);
       if (job.kind === 'print') {
-        if (st.printed[job.signup]) { await this.drop(job); return fail('This sign-up was printed already.', 409, { reason: 'printed' }); }
+        if ((await this.state()).printed[job.signup]) { await this.drop(job); return fail('This sign-up was printed already.', 409, { reason: 'printed' }); }
         const fam = await this.family(b, entry, season, job.signup);
         if (fam) extra = await sealWithKey(key, fam);
       }
     }
+    // The state (held in memory, state()) read again right here, then checked and marked with no
+    // await in between: another send's marks and counters are never written over with a stale copy.
     // Marked BEFORE the dispatch: one print per sign-up, ever (a failed start is not tried again).
+    const st = await this.state();
+    if (job.kind === 'print' && st.printed[job.signup]) { await this.drop(job); return fail('This sign-up was printed already.', 409, { reason: 'printed' }); }
     const t = this.now();
     if (job.kind === 'print') {
       st.printed[job.signup] = t;

@@ -2662,7 +2662,8 @@ of its own and cannot put files in a personal Gmail Drive.
   cancel route's one-line hook (`grandprix.js` `jobs.cancelled`) sends a job with the car numbers only; the rows go "Cancelled",
   struck through. A row is never deleted.
 - Limits: ONE print per sign-up EVER (`gpjobs:state.printed`, marked BEFORE the dispatch; a failed dispatch is not tried again:
-  the leaders print from the card); 2-41 pages (`GP_STACK_PAGES_MAX`, the job checks the real count); `GP_PRINTS_PER_NET_DAY` 6,
+  the leaders print from the card; a send claims its sign-up in memory first, a second send of it meanwhile = 409 `busy`, and the
+  state is held in memory so its check and mark are one synchronous step, IP-20261216-04); 2-41 pages (`GP_STACK_PAGES_MAX`, the job checks the real count); `GP_PRINTS_PER_NET_DAY` 6,
   `GP_PRINTS_PER_DAY` 40, `GP_LEADER_PRINTS_PER_DAY` 10 (41 pages), `GP_UPDATES_PER_SIGNUP_DAY` 6; copies 1; uploads deleted after
   `GP_JOB_TTL_MS` 1 h; at most `GP_JOBS_OPEN_MAX` 20 at once. Without `PRINT_DISPATCH_TOKEN`: 503 `not-configured`, the browser
   says nothing, the sign-up is untouched. Without the owner's Google secrets (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`) the job skips Drive and the sheet (one line);
