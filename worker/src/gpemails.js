@@ -25,7 +25,7 @@
 //
 // STORED (nothing plain):
 //   gpemails:secret      32 random bytes, this Worker's own (made on first use)
-//   gpemails:list        {v: 1, items: [{id, at, signup, hh, em, state, err?, tries}]}
+//   gpemails:list        {v: 1, items: [{id, at, signup, hh, em, state, err?, tries, typedBy}]}
 //                        hh = HMAC of the on-file emails, em = HMAC of the new one (dedupe)
 //   gpemails:item:<id>   {box, fam}: box = AES-GCM (Worker key) of {email, onFile, kid, mask}:
 //                        kid = an HMAC of the child's name (to find the household), mask its
@@ -378,7 +378,9 @@ export class GpEmails {
       if (d.items.filter((i) => i.signup === signup).length >= GP_EMAILS_PER_SIGNUP) return 'limit';
       if (d.items.length >= GP_EMAILS_MAX) { this.log('[gpemails] the list is full: a new email was not kept'); return 'full'; }
       const id = toBase64Url(randomBytes(12));
-      d.items.push({ id, at: this.now(), signup, hh, em, state: 'pending', tries: 0 });
+      // `typedBy: 'signup'`: the address was typed by the person signing up; the family on file
+      // never confirmed it (IP-20261216-02). The leaders' card says so.
+      d.items.push({ id, at: this.now(), signup, hh, em, state: 'pending', tries: 0, typedBy: 'signup' });
       const words = child.split(' ');
       const gpKey = await this.grandPrix().key();
       const fam = gpKey ? await sealSibling(gpKey.pub, { first: words[0] || '', last: words.slice(1).join(' '), age: null }) : null;
@@ -429,6 +431,8 @@ export class GpEmails {
       if (!box) continue;
       items.push({
         id: i.id, at: new Date(i.at).toISOString(), signup: i.signup, state: i.state, ...(i.err ? { error: i.err } : {}),
+        // Every item so far came from a sign-up's typing (an item from before the flag too).
+        typedBy: i.typedBy || 'signup',
         email: box.email, onFile: (box.onFile || []).map(maskEmail),
         family: stored.fam || null, familyMask: maskOfBox(box),
       });

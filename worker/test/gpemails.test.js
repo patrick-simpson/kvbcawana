@@ -188,6 +188,12 @@ describe('the hook at sign-up', () => {
     expect(a.body).toMatchObject({ exact: true, link: 'https://kvbchurch.twotimtwo.com/household/update/555' });
   });
 
+  it('the item says the address was typed by the person signing up, never confirmed by the family (IP-20261216-02)', async () => {
+    const s = await setup();
+    await s.signUpWith('Madison', 'Quillfeather', 'newdad@example.org');
+    expect((await s.list()).items[0].typedBy).toBe('signup');
+  });
+
   it('an email already on file (any case): nothing kept', async () => {
     const s = await setup();
     await s.signUpWith('Madison', 'Quillfeather', 'MADQF@gmail.com');

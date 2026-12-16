@@ -266,11 +266,13 @@ export class GpJobs {
   /**
    * The brothers and sisters picked from the family on file, with their full names, and the
    * on-file emails: read from the household token here, for this job only. Each pick must be in
-   * the token and point at one of this sign-up's racers. @param {any} b @param {any} entry @param {any} season
+   * the token and point at one of this sign-up's racers. @param {any} b @param {any} entry @param {any} season @param {string} [signup]
    */
-  async family(b, entry, season) {
+  async family(b, entry, season, signup = '') {
     const sibs = Array.isArray(b?.sibs) ? b.sibs.slice(0, 6) : [];
     if (!sibs.length || typeof b?.household !== 'string') return null;
+    // A household token a confirm bound to another sign-up is not read (IP-20261216-02).
+    if (this.lookup()?.householdAllowedFor && !(await this.lookup().householdAllowedFor(b.household, signup))) return null;
     const hh = await this.lookup()?.unwrapHousehold(b.household);
     if (!hh || hh.s !== season.season || !(this.now() < hh.x) || !Array.isArray(hh.e) || !Array.isArray(hh.k)) return null;
     const racers = [];
@@ -307,7 +309,7 @@ export class GpJobs {
       entry = GpJobs.entryOf(e);
       if (job.kind === 'print') {
         if (st.printed[job.signup]) { await this.drop(job); return fail('This sign-up was printed already.', 409, { reason: 'printed' }); }
-        const fam = await this.family(b, entry, season);
+        const fam = await this.family(b, entry, season, job.signup);
         if (fam) extra = await sealWithKey(key, fam);
       }
     }

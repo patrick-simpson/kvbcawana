@@ -43,6 +43,12 @@ describe('GrandPrixNewEmails', () => {
     await waitFor(() => expect(screen.getByText('None waiting.')).toBeTruthy());
   });
 
+  it('says plainly when the address was typed by the person signing up, never confirmed by the family (IP-20261216-02)', async () => {
+    answers['GET /v1/grandprix/new-emails'] = { writes: 'off', items: [{ ...ITEM, typedBy: 'signup' }] };
+    render(<GrandPrixNewEmails />);
+    expect(await screen.findByText('Typed by the person signing up. The family has not confirmed it.')).toBeTruthy();
+  });
+
   it('says what each answer means', () => {
     expect(rowWords(ITEM, { mode: 'on', outcome: 'added' })).toBe('Added in the registration system.');
     expect(rowWords(ITEM, { mode: 'on', outcome: 'refused', error: 'no-room' })).toMatch(/full/);

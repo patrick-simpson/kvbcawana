@@ -481,7 +481,9 @@ describe('Grand Prix lookup: an adult racer whose name is a parent on file (owne
     expect(s.sent.at(-1).body.message.toRecipients).toEqual([{ emailAddress: { address: 'dad.quill@example-work.org' } }]);
     // An unknown contact: the whole family's addresses, as before.
     const su2 = await s.signUp();
-    const c2 = await s.call('POST', '/v1/grandprix/lookup/confirm', { id: su2.id, household: r.household, picks: [], key: su2.key, contact: 'x'.repeat(22) }, { gp: su2.token });
+    // A household token is single-use (IP-20261216-02): the same family's match as a fresh token.
+    const r2 = { household: await s.core.gpLookup.wrapHousehold(await s.core.gpLookup.unwrapHousehold(r.household)) };
+    const c2 = await s.call('POST', '/v1/grandprix/lookup/confirm', { id: su2.id, household: r2.household, picks: [], key: su2.key, contact: 'x'.repeat(22) }, { gp: su2.token });
     expect(c2.body.to).toHaveLength(2);
   });
 });
@@ -532,7 +534,9 @@ describe('Grand Prix lookup: the confirmation to the email on file', () => {
     expect((await s.call('POST', '/v1/grandprix/lookup/confirm', { ...body, household: `${r.household.slice(0, -2)}AA` }, { gp: su.token })).body.reason).toBe('expired');
     for (let i = 0; i < GP_CONFIRMS_PER_HOUSEHOLD_DAY; i++) {
       const other = await s.signUp();
-      expect((await s.call('POST', '/v1/grandprix/lookup/confirm', { ...body, id: other.id, key: other.key }, { gp: other.token })).body.mailed).toBe('sent');
+      // The same family's match as a fresh token each time: a household token is single-use (IP-20261216-02).
+      const fresh = await s.core.gpLookup.wrapHousehold(await s.core.gpLookup.unwrapHousehold(r.household));
+      expect((await s.call('POST', '/v1/grandprix/lookup/confirm', { ...body, household: fresh, id: other.id, key: other.key }, { gp: other.token })).body.mailed).toBe('sent');
     }
     expect((await s.call('POST', '/v1/grandprix/lookup/confirm', body, { gp: su.token })).body.mailed).toBe('limit');
     s.tick(GP_HOUSEHOLD_TTL_MS);
@@ -549,5 +553,69 @@ describe('Grand Prix lookup: the confirmation to the email on file', () => {
     expect(st.body).toMatchObject({ ready: true, mail: false, open: true, index: { children: 7, households: 4 }, today: { lookups: 1, found: 1 } });
     expect((await s.call('GET', '/v1/grandprix/lookup/status')).status).toBe(401);
     expect(JSON.stringify(st.body)).not.toMatch(/Madison|madqf/);
+  });
+});
+
+describe('Grand Prix lookup: a household token is used once, by one sign-up (IP-20261216-02)', () => {
+  const confirm = (s, r, su, extra = {}) => s.call('POST', '/v1/grandprix/lookup/confirm', { id: su.id, household: r.household, picks: [], key: su.key, ...extra }, { gp: su.token });
+
+  it('a second confirm with the same token answers expired and sends nothing', async () => {
+    const s = await setup();
+    const r = (await s.look('Madison', 'Quillfeather')).body;
+    const su = await s.signUp();
+    expect((await confirm(s, r, su)).body.mailed).toBe('sent');
+    const mails = s.sent.length;
+    expect((await confirm(s, r, su)).body.reason).toBe('expired');
+    expect(s.sent.length).toBe(mails);
+    // Another sign-up with the used token: expired too.
+    expect((await confirm(s, r, await s.signUp())).body.reason).toBe('expired');
+    // Nothing of the token at rest; its mark goes once the token has run out.
+    expect(storedText(s.storage)).not.toContain(r.household);
+    s.tick(GP_HOUSEHOLD_TTL_MS);
+    await s.core.gpLookup.purge();
+    expect([...s.storage.map.keys()].filter((k) => k.startsWith('gplookup:used:'))).toEqual([]);
+  });
+
+  it('the first confirm binds the token to its sign-up: another sign-up is refused even when the first was refused', async () => {
+    const s = await setup();
+    const r = (await s.look('Madison', 'Quillfeather')).body;
+    const su = await s.signUp();
+    const doc = await s.core.grandPrix.list(GP_SEASON_DEFAULT.season);
+    doc.data.list.find((e) => e.id === su.id).mails = 99;
+    await doc.save();
+    expect((await confirm(s, r, su)).body.mailed).toBe('limit');
+    expect((await confirm(s, r, await s.signUp())).body.reason).toBe('expired');
+    expect(await s.core.gpLookup.householdAllowedFor(r.household, su.id)).toBe(true);
+    expect(await s.core.gpLookup.householdAllowedFor(r.household, 'someone-else')).toBe(false);
+  });
+
+  it('a refused confirm (a limit, mail off) changes nothing: the family is not marked, no address kept, no email queued', async () => {
+    for (const env of [MS, {}]) {
+      const s = await setup({ env });
+      const r = (await s.look('Madison', 'Quillfeather')).body;
+      const su = await s.signUp();
+      if (env === MS) {
+        const doc = await s.core.grandPrix.list(GP_SEASON_DEFAULT.season);
+        doc.data.list.find((e) => e.id === su.id).mails = 99;
+        await doc.save();
+      }
+      const before = [...s.storage.map.keys()].filter((k) => !k.startsWith('gplookup:used:') && !k.startsWith('gp:list')).sort();
+      const c = await confirm(s, r, su, { skip: 'stranger@example.org' });
+      expect(c.body.mailed).toBe(env === MS ? 'limit' : 'off');
+      expect([...s.storage.map.keys()].filter((k) => !k.startsWith('gplookup:used:') && !k.startsWith('gp:list')).sort()).toEqual(before);
+      expect((await s.core.gpEmails.load()).items).toEqual([]);
+      const again = (await s.look('Madison', 'Quillfeather')).body;
+      expect(again.signedUp).toBeUndefined();
+      expect(again.siblings).toHaveLength(2);
+    }
+  });
+
+  it('two confirms at once with one token send one email', async () => {
+    const s = await setup();
+    const r = (await s.look('Madison', 'Quillfeather')).body;
+    const su = await s.signUp();
+    const [a, b] = await Promise.all([confirm(s, r, su), confirm(s, r, su)]);
+    expect([a, b].map((x) => x.body.mailed || x.body.reason).sort()).toEqual(['expired', 'sent']);
+    expect(s.sent.length).toBe(1);
   });
 });

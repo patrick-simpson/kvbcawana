@@ -58,6 +58,7 @@ function Row({ item, family, onDone }) {
     <li className="gp-email" data-state={item.state}>
       <div className="gp-email__who"><b>{family || item.familyMask}</b>: <span className="gp-email__address">{item.email}</span></div>
       <div className="gp-email__on-file hint">On file: {item.onFile.join(', ') || 'none'}</div>
+      {item.typedBy === 'signup' && <div className="gp-email__unconfirmed hint">Typed by the person signing up. The family has not confirmed it.</div>}
       {words ? <p className="hint" role="status">{words}</p> : null}
       {link ? <p className="hint"><a href={link} target="_blank" rel="noopener noreferrer">{answer?.exact ? 'Open the family in the registration system' : 'Open the families list in the registration system'}</a></p> : null}
       {note ? <p className="hint hint--warn" role="status">{note}</p> : null}

@@ -286,6 +286,8 @@ export class GpLookup {
     this.all = [];
     /** @type {Map<string, number[]>} confirmations per household (memory, by an HMAC) */
     this.confirms = new Map();
+    /** @type {Set<string>} household tokens being confirmed right now (by their storage key) */
+    this.confirming = new Set();
     /** Today's counts for the leaders' card (memory). */
     this.today = { day: '', lookups: 0, found: 0, confirms: 0, failed: 0 };
   }
@@ -673,29 +675,70 @@ export class GpLookup {
     const r = await this.grandPrix().byToken(String(b.id || ''), token, ip);
     if (r.refusal) return r.refusal;
     const hh = await this.unwrapHousehold(b.household);
-    if (!hh || hh.s !== r.season.season || !(this.now() < hh.x) || !Array.isArray(hh.e) || !Array.isArray(hh.k)) {
-      return fail('That match has run out. Your confirmation went to the email you typed.', 400, { reason: 'expired' });
+    const expired = () => fail('That match has run out. Your confirmation went to the email you typed.', 400, { reason: 'expired' });
+    if (!hh || hh.s !== r.season.season || !(this.now() < hh.x) || !Array.isArray(hh.e) || !Array.isArray(hh.k)) return expired();
+    // A household token is single-use and tied to ONE sign-up (IP-20261216-02): the first confirm
+    // binds it to its sign-up (no other may use it), and the first ACCEPTED confirm uses it up.
+    // Kept as a SHA-256 of the token until the token's own expiry. The claim below is one
+    // synchronous step, so two confirms at once cannot both pass.
+    const used = await this.usedKey(b.household);
+    if (this.confirming.has(used)) return expired();
+    this.confirming.add(used);
+    try {
+      const mark = await this.storage.get(used);
+      if (mark && (mark.signup !== r.entry.id || mark.used)) return expired();
+      if (!mark) await this.storage.put(used, { signup: r.entry.id, x: hh.x, used: false });
+      const skip = normalizeEmail(b.skip);
+      // `contact`: the parent picked in the parent section (owner 2026-12-11): the confirmation goes
+      // to that parent's own on-file email, else to every email on the family's record.
+      const contact = typeof b.contact === 'string' ? hh.k.find((/** @type {any} */ k) => k.p === b.contact && typeof k.e === 'string' && k.e) : null;
+      const to = (contact ? [contact.e] : hh.e).filter((/** @type {string} */ e) => e !== skip);
+      // Every check BEFORE anything changes: a refused call (mail off, a limit) marks nothing.
+      const cm = this.mail();
+      if (!cm || !cm.configured()) return json({ mailed: 'off', to: [] });
+      const { entry, doc } = r;
+      const t = this.now();
+      const hhId = toHex(await hmac((await this.keys()).tag, `hh|${[...hh.e].sort().join(',')}`));
+      const sent = prune(this.confirms.get(hhId) || [], t, DAY_MS);
+      if ((entry.mails || 0) >= GP_MAILS_PER_SIGNUP || sent.length >= GP_CONFIRMS_PER_HOUSEHOLD_DAY) return json({ mailed: 'limit', to: [] });
+      await this.storage.put(used, { signup: entry.id, x: hh.x, used: true });
+      await this.grandPrix().notMe?.markSigned(entry.id, hh);   // not filled in again (gpnotme.js)
+      await this.grandPrix().reminders?.onFile(entry, hh, picks);   // the on-file addresses kept sealed for the reminders (gpreminder.js)
+      // A typed email not on the family's record waits for a leader (gpemails.js, routes.md 10.34).
+      await /** @type {any} */ (this).onSignup?.({ signup: entry.id, typed: b.skip, onFile: hh.e, child: String(hh.k[0]?.n || '') });
+      if (!to.length) return json({ mailed: 'none', to: [] });
+      sent.push(t); this.confirms.set(hhId, sent);
+      entry.mails = (entry.mails || 0) + 1;
+      await doc.save();
+      return await this.sendConfirm(b, token, r, hh, picks, to, skip, cm, t);
+    } finally {
+      this.confirming.delete(used);
     }
-    await this.grandPrix().notMe?.markSigned(r.entry.id, hh);   // not filled in again (gpnotme.js)
-    await this.grandPrix().reminders?.onFile(r.entry, hh, picks);   // the on-file addresses kept sealed for the reminders (gpreminder.js)
-    // A typed email not on the family's record waits for a leader (gpemails.js, routes.md 10.34).
-    await /** @type {any} */ (this).onSignup?.({ signup: r.entry.id, typed: b.skip, onFile: hh.e, child: String(hh.k[0]?.n || '') });
-    const skip = normalizeEmail(b.skip);
-    // `contact`: the parent picked in the parent section (owner 2026-12-11): the confirmation goes
-    // to that parent's own on-file email, else to every email on the family's record.
-    const contact = typeof b.contact === 'string' ? hh.k.find((/** @type {any} */ k) => k.p === b.contact && typeof k.e === 'string' && k.e) : null;
-    const to = (contact ? [contact.e] : hh.e).filter((/** @type {string} */ e) => e !== skip);
-    if (!to.length) return json({ mailed: 'none', to: [] });
-    const cm = this.mail();
-    if (!cm || !cm.configured()) return json({ mailed: 'off', to: [] });
-    const { entry, doc, season } = r;
-    const t = this.now();
-    const hhId = toHex(await hmac((await this.keys()).tag, `hh|${[...hh.e].sort().join(',')}`));
-    const sent = prune(this.confirms.get(hhId) || [], t, DAY_MS);
-    if ((entry.mails || 0) >= GP_MAILS_PER_SIGNUP || sent.length >= GP_CONFIRMS_PER_HOUSEHOLD_DAY) return json({ mailed: 'limit', to: [] });
-    sent.push(t); this.confirms.set(hhId, sent);
-    entry.mails = (entry.mails || 0) + 1;
-    await doc.save();
+  }
+
+  /**
+   * May the print job (gpjobs.js family) read this household token for this sign-up? Not when
+   * a confirm bound it to ANOTHER sign-up. @param {unknown} token @param {string} signup
+   */
+  async householdAllowedFor(token, signup) {
+    if (typeof token !== 'string') return false;
+    const mark = await this.storage.get(await this.usedKey(token));
+    return !mark || mark.signup === signup;
+  }
+
+  /** The storage key a household token's use is kept under (a SHA-256 of it, never the token). @param {string} token */
+  async usedKey(token) {
+    const d = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(String(token))));
+    return `gplookup:used:${toHex(d)}`;
+  }
+
+  /**
+   * The confirmation itself, once confirm has checked and counted it.
+   * @param {any} b @param {string|null} token @param {any} r @param {any} hh @param {string[]} picks
+   * @param {string[]} to @param {string} skip @param {any} cm @param {number} t
+   */
+  async sendConfirm(b, token, r, hh, picks, to, skip, cm, t) {
+    const { entry, season } = r;
     const names = [hh.k[0], ...hh.k.slice(1).filter((/** @type {any} */ k) => picks.includes(k.p))].map((/** @type {any} */ k) => String(k.n));
     const link = `${GP_PAGE}#edit=${entry.id}.${token}.${b.key}`;
     // "This wasn't me" (gpnotme.js): the family marked signed up, and a link only this email carries.
@@ -736,6 +779,8 @@ export class GpLookup {
 
   /** The cron: the index deleted once sign-ups close or it goes stale. */
   async purge() {
+    // A used (or bound) household token's mark goes once the token itself has run out.
+    for (const [k, v] of await this.storage.list({ prefix: 'gplookup:used:' })) if (!(this.now() < (v?.x ?? 0))) await this.storage.delete(k);
     const { season } = await this.grandPrix().season();
     if (this.now() >= closesAt(season)) { await this.dropIndex(); await this.nicknames.drop(); return; }
     const meta = await this.storage.get('gplookup:meta');
