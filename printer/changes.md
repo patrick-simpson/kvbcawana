@@ -1,4 +1,13 @@
-﻿## [12.10.0] - 2026-12-12
+﻿## [12.10.1] - 2026-12-16
+**A screen sent from a phone no longer changes the computer's hours or shutdown.** "Send to a TV" put the screen up as if it had been chosen by hand, so its starting settings were saved too: sending the classroom screen to the lobby computer set its hours to 4 to 8 pm and turned on its 8 pm Windows shutdown, and sending the lobby back did not turn the shutdown off. Now the screen changes and nothing else: the computer keeps its own hours and shutdown. Choosing a screen by hand still brings that screen's starting settings, as before.
+
+**A request refused for where it came from is now written in the app's log.** If the check-in extension in the laptop's Chrome ever has a different id from the one the print server lets in, every label from the registration site's check-in page would be refused with no word anywhere. The log now has one line for each refused request, naming the page or extension it came from and the route (never what was sent), and for an extension it names the one the print server expects.
+
+**The printer reset's request folder is locked down further.** The folder the app uses to ask the full printer reset for help could be deleted and swapped for a link by any user of the laptop after setup. Now users can only write the request there, never delete or replace the folder or the file; the reset refuses to read a request that is a link; and it writes only its own fixed words into its result, never error text. The app asks once more to set the full reset up, so the new permissions are applied.
+
+**Why:** the weekly review of 2026-12-16 found these three (one tap on a phone could quietly change a church computer's job and turn on a nightly shutdown; a mismatched extension would fail silently; a standard user could have used the reset to read bits of protected files).
+
+## [12.10.0] - 2026-12-12
 **The check-in extension is back, and much smaller.** When a leader checks a child in on the registration site's own check-in page, the extension in that laptop's Chrome notices it and the name tag prints, the same tag as ever. The lobby TV still greets the child. It watches only the page that is already open in that browser: it never reloads it, never refreshes on a timer and never asks the registration site for anything. A check-in it does not see while the page is open (one made on another computer, say) is simply missed.
 
 **Laptops that had the old extension get the new one by themselves.** The app writes it into the same extension folder Chrome already loads and restarts Chrome once. A child already checked in when the page opened is never printed, each child prints once, and undoing a check-in prints nothing. The print server lets this one extension in, on the name tag route only.
