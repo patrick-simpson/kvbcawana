@@ -11,7 +11,7 @@ import {
   DISPLAY_KEY, SESSION_KEY, collectResult, formatTvCode, nextStep, pairResult, screenFromHash, screenPath, sendAddress, sessionVerdict,
 } from '../tv/logic.js';
 import {
-  CAST_SENDER_URL, DASHCAST_APP_ID, DASHCAST_NAMESPACE, approveWords, churchTvs, dashcastMessage, pickedScreen, screenPhrase, screenWords,
+  CAST_SENDER_URL, DASHCAST_APP_ID, DASHCAST_NAMESPACE, DIFFERENT_NETWORK_QUESTION, approveWords, churchTvs, dashcastMessage, pickedScreen, screenPhrase, screenWords,
   sentWords, tvListWords, tvStateWords, typedCode,
 } from '../tv/send/logic.js';
 import { appPagePolicy, tvSendPolicy } from '../lib/securityHeaders.js';
@@ -152,6 +152,20 @@ test('the code box: digits only, six, and plain words for every answer', () => {
   assert.match(approveWords({ ok: false, status: 429, body: { reason: 'locked', retryAfterSec: 30 } }, 'x').words, /Wait 1 minute,/);
   assert.match(approveWords({ ok: false, status: 0, body: null }, 'x').words, /internet/);
   assert.equal(approveWords({ ok: false, status: 404, body: null }, 'x').ok, false);
+});
+
+test('a TV on another network: one plain question, then sent again with confirmNetwork (IP-20261216-05)', () => {
+  assert.equal(DIFFERENT_NETWORK_QUESTION, 'This TV is on a different network from your phone. Send the screen to it anyway?');
+  const w = approveWords({ ok: false, status: 409, body: { reason: 'different-network' } }, 'the Lobby TV');
+  assert.equal(w.ok, false);
+  assert.equal(w.ask, true);
+  assert.match(w.words, /different network/);
+  // Another 409 is no question.
+  assert.ok(!approveWords({ ok: false, status: 409, body: { reason: 'other' } }, 'x').ask);
+  const app = read('../tv/send/app.js');
+  assert.match(app, /w\.ask && window\.confirm\(DIFFERENT_NETWORK_QUESTION\)/);
+  assert.match(app, /confirmNetwork: true/);
+  assert.equal((app.match(/confirmNetwork/g) || []).length, 1, 'confirmNetwork only on the second send, after the yes');
 });
 
 test('a Chromecast: DashCast loads the TV page with the screen and no secret', () => {

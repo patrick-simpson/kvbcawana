@@ -189,7 +189,7 @@ describe('Send to a TV: pair, approve, collect', () => {
     for (let made = 0; made < TV_PAIRS_PER_HOUR; made += 1) {
       const tv = await h.call('POST', '/v1/tv/pair', {}, { token: '', ip: '10.0.0.5' });
       expect(tv.status).toBe(200);
-      await h.call('POST', '/v1/tv/approve', { code: tv.body.code, screen: 'lobby' });
+      await h.call('POST', '/v1/tv/approve', { code: tv.body.code, screen: 'lobby' }, { ip: '10.0.0.5' });
       await h.call('POST', '/v1/tv/collect', { pairId: tv.body.pairId }, { token: '', ip: '10.0.0.5' });
       h.tick(50 * 1000);
     }
@@ -222,6 +222,31 @@ describe('Send to a TV: pair, approve, collect', () => {
     } finally {
       for (const sp of spies) sp.mockRestore();
     }
+  });
+
+  it('a TV on another network than the phone: 409 different-network, the code kept, then approved once confirmed (IP-20261216-05)', async () => {
+    const s = setup();
+    await s.signIn();
+    const tv = (await s.call('POST', '/v1/tv/pair', {}, { token: '', ip: '203.0.113.7' })).body;
+    const asked = await s.call('POST', '/v1/tv/approve', { code: tv.code, screen: 'lobby' }, { ip: '198.51.100.4' });
+    expect(asked.status).toBe(409);
+    expect(asked.body.reason).toBe('different-network');
+    // Nothing handed over, the code not taken and not counted wrong.
+    expect((await s.call('POST', '/v1/tv/collect', { pairId: tv.pairId }, { token: '' })).body).toEqual({ waiting: true });
+    expect(s.core.tv.wrong.n).toBe(0);
+    // A confirmation that is not exactly true asks again.
+    expect((await s.call('POST', '/v1/tv/approve', { code: tv.code, screen: 'lobby', confirmNetwork: 'yes' }, { ip: '198.51.100.4' })).status).toBe(409);
+    const ok = await s.call('POST', '/v1/tv/approve', { code: tv.code, screen: 'lobby', confirmNetwork: true }, { ip: '198.51.100.4' });
+    expect(ok).toEqual({ status: 200, body: { ok: true } });
+    const got = await s.call('POST', '/v1/tv/collect', { pairId: tv.pairId }, { token: '' });
+    expect(got.body.screen).toBe('lobby');
+  });
+
+  it('the same network (an IPv6 /64 counts as one) approves with no question', async () => {
+    const s = setup();
+    await s.signIn();
+    const tv = (await s.call('POST', '/v1/tv/pair', {}, { token: '', ip: '2001:db8:5:6::10' })).body;
+    expect((await s.call('POST', '/v1/tv/approve', { code: tv.code, screen: 'journey' }, { ip: '2001:db8:5:6::99' })).status).toBe(200);
   });
 
   it('rings nothing on the live channel (the TV is not signed in; it collects)', async () => {

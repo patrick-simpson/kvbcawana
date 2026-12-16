@@ -2496,6 +2496,12 @@ collects a session and the display key ONCE and opens that screen. The phone can
   stored epoch: rolling, signed out by a passphrase change like any other) and carries the same display
   key (`SyncCore.displayKey`). The approval waits on the pairing (memory) until the TV collects it or the
   pairing runs out. A code is taken before anything is awaited: two phones with one code approve once.
+- A TV that paired from another network than the approving phone's (`netOf`, the pairing's `net`;
+  IP-20261216-05: a code sent to a leader from anywhere would hand over a full sign-in) is 409
+  `different-network` unless the body says `confirmNetwork: true`: the code is NOT taken and not counted
+  wrong; the phone page asks "This TV is on a different network from your phone. Send the screen to it
+  anyway?" and on yes sends again with `confirmNetwork: true`. TV sessions are not marked apart from other
+  sign-ins (the daily re-stamp of a session's record would need a read to keep a mark).
 - Nothing rings the live channel (the TV is not signed in; it collects every `TV_COLLECT_EVERY_MS` 3 s).
 - The change log (10.5): `what: 'tv'`, `keys: ['paired']`, `after: {screen}`, not undoable, by the
   approving device's name. Nothing here ever logs or stores a code, a `pairId` or a session.
@@ -2503,7 +2509,7 @@ collects a session and the display key ONCE and opens that screen. The phone can
 | Route | Auth | Body | Answer |
 |---|---|---|---|
 | `POST /v1/tv/pair` | none | | `{pairId, code, expiresAt}`; 429 `busy` / `hourly` |
-| `POST /v1/tv/approve` | session | `{code, screen}` (a typed code's spaces and dashes are dropped, `tvCodeFrom`) | `{ok: true}`; 400 `bad-screen` (not one of `TV_SCREENS`; checked first, counts nothing); 404 `{error: 'no-code'}` (no live pairing with that code, or one already approved; counted wrong); 429 `locked` |
+| `POST /v1/tv/approve` | session | `{code, screen, confirmNetwork?}` (a typed code's spaces and dashes are dropped, `tvCodeFrom`) | `{ok: true}`; 400 `bad-screen` (not one of `TV_SCREENS`; checked first, counts nothing); 404 `{error: 'no-code'}` (no live pairing with that code, or one already approved; counted wrong); 409 `different-network` (the TV paired from another network and `confirmNetwork` is not `true`; the code kept, nothing counted); 429 `locked` |
 | `POST /v1/tv/collect` | none | `{pairId}` | `{waiting: true}`; ONCE `{session, displayKey, screen}` (the pairing is then deleted); 404 `expired` (run out, collected, never made) |
 
 The church TVs with KVBC Awana take the other way: the screen action `show-screen {screen}` (10.8).

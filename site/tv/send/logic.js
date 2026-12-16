@@ -89,15 +89,20 @@ export function typedCode(raw) {
   return { digits, shown: digits.length > 3 ? `${digits.slice(0, 3)} ${digits.slice(3)}` : digits, ready: digits.length === 6 };
 }
 
+/** The second question when the TV paired from another network (409 different-network, IP-20261216-05). */
+export const DIFFERENT_NETWORK_QUESTION = 'This TV is on a different network from your phone. Send the screen to it anyway?';
+
 /**
- * After the code box's Send (POST /v1/tv/approve).
+ * After the code box's Send (POST /v1/tv/approve). `ask` = the TV is on another
+ * network: ask DIFFERENT_NETWORK_QUESTION, and on yes send again with confirmNetwork.
  * @param {{ok: boolean, status: number, body: any}} res
  * @param {string} phrase  the screen in a sentence ("the Lobby TV", screenPhrase)
- * @returns {{ok: boolean, words: string}}
+ * @returns {{ok: boolean, words: string, ask?: boolean}}
  */
 export function approveWords(res, phrase) {
   const b = res.body || {};
   if (res.ok) return { ok: true, words: `Paired. The TV is opening ${phrase}. You can close this page.` };
+  if (res.status === 409 && b.reason === 'different-network') return { ok: false, ask: true, words: 'Not sent. The TV is on a different network from your phone.' };
   if (res.status === 404) return { ok: false, words: 'That code did not work or has run out. Type the code the TV shows now (it changes every 10 minutes).' };
   if (res.status === 429) {
     const min = Math.max(1, Math.ceil((Number(b.retryAfterSec) || 600) / 60));

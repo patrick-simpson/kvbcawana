@@ -11,7 +11,7 @@
 
 import { TV_SCREENS } from '../shared/sendToTv.js';
 import {
-  CAST_SENDER_URL, DASHCAST_APP_ID, DASHCAST_NAMESPACE, approveWords, churchTvs, dashcastMessage, pickedScreen,
+  CAST_SENDER_URL, DASHCAST_APP_ID, DASHCAST_NAMESPACE, DIFFERENT_NETWORK_QUESTION, approveWords, churchTvs, dashcastMessage, pickedScreen,
   screenPhrase, sentWords, tvListWords, tvStateWords, typedCode,
 } from './logic.js';
 
@@ -203,9 +203,16 @@ async function approve(event) {
   $('code-go').disabled = true;
   $('code-note').className = 'note';
   $('code-note').textContent = 'Sending…';
-  const res = await request('/v1/tv/approve', { method: 'POST', body: { code: c.digits, screen } });
+  let res = await request('/v1/tv/approve', { method: 'POST', body: { code: c.digits, screen } });
   if (signedOut(res)) return;
-  const w = approveWords(res, screenPhrase(screen, TV_SCREENS));
+  let w = approveWords(res, screenPhrase(screen, TV_SCREENS));
+  // The TV paired from another network (a code someone else sent you?): ask once, plainly.
+  if (w.ask && window.confirm(DIFFERENT_NETWORK_QUESTION)) {
+    $('code-note').textContent = 'Sending…';
+    res = await request('/v1/tv/approve', { method: 'POST', body: { code: c.digits, screen, confirmNetwork: true } });
+    if (signedOut(res)) return;
+    w = approveWords(res, screenPhrase(screen, TV_SCREENS));
+  }
   $('code-note').className = w.ok ? 'note good' : 'note bad';
   $('code-note').textContent = w.words;
   if (w.ok) $('code').value = '';

@@ -111,13 +111,20 @@ export class TvPairing {
 
   /**
    * The waiting pairing with this code, ready to approve, or null (a wrong
-   * code is counted). A pairing already approved is not found again.
+   * code is counted). A pairing already approved is not found again. A TV
+   * that paired from another network than the approving phone's is
+   * 'different-network' (IP-20261216-05) unless the phone confirmed it: the
+   * code is NOT taken and nothing is counted, so the phone may ask again.
    * @param {string} code
+   * @param {string} net  the approving phone's network (netOf)
+   * @param {boolean} [confirmed]  the phone said yes to a TV on another network
+   * @returns {Pairing | null | 'different-network'}
    */
-  find(code) {
+  find(code, net, confirmed = false) {
     this.prune();
     const p = isTvCode(code) ? this.byCode(code) : null;
     if (!p || p.taken) { this.noteWrong(); return null; }
+    if (p.net !== net && !confirmed) return 'different-network';
     p.taken = true;   // before anything is awaited: two phones with one code approve once
     return p;
   }
@@ -145,12 +152,15 @@ export function mountTv(registry, core) {
     return json({ pairId: r.pairId, code: r.code, expiresAt: r.expiresAt });
   });
 
-  registry.add('POST', '/v1/tv/approve', 'session', async ({ body, request }) => {
+  registry.add('POST', '/v1/tv/approve', 'session', async ({ body, request, ip }) => {
     const b = await body();
     if (!isTvScreen(b?.screen)) return fail('Pick one of the screens.', 400, { reason: 'bad-screen' });
     const locked = core.tv.lockedFor();
     if (locked) return fail('Too many wrong codes. Wait a few minutes, then try again.', 429, { reason: 'locked', retryAfterSec: Math.ceil(locked / 1000) });
-    const p = core.tv.find(tvCodeFrom(b?.code));
+    const p = core.tv.find(tvCodeFrom(b?.code), netOf(ip), b?.confirmNetwork === true);
+    if (p === 'different-network') {
+      return fail('This TV is on a different network from your phone.', 409, { reason: 'different-network' });
+    }
     if (!p) return fail('no-code', 404, { reason: 'no-code' });
     const auth = await core.storage.get('auth');
     if (!auth) return fail('The sync service has no passphrase yet. Finish its setup first.', 503);
