@@ -102,69 +102,13 @@ history keeps them).
 
 ## Open findings
 
-### IP-20261216-01: A phone's "Send to a TV" changes the computer's screen for good, and can turn on its 8 pm shutdown
-- Severity: High
-- Where: printer/electron-app/main.js:1726 `onAction` -> src/display/display.js:751 `showScreen` -> `setScreen` -> src/display/settings.js:92 `settingsForScreen` (commits f2d6735, 2a1ce80; KVBC Awana 12.7.0, shipped in 12.8.0)
-- What: `show-screen` from a phone is handled exactly like choosing a screen by hand, so the screen's defaults are applied and saved. Sending "classroom" to the lobby PC saves it as the classroom screen with hours 4 to 8 pm and the Windows shutdown at 8 pm turned on; sending "lobby" back does not turn the shutdown off. Sending "lobby" to the classroom PC ends its classroom job (pen watch, SMART Ink clearing) until someone changes it back.
-- Why it matters: One tap by any passphrase holder, perhaps on the wrong row, quietly changes a church PC's job and can shut it down every night. On a club night the lobby TV could show the classroom page, or switch off at 8 pm. The changed hours are also pushed up to /settings.
-- Suggested fix: Show a screen sent from afar without its defaults (set `keepSettingsOnce` before `setScreen` in that path, as `castOff` does), or better, make it a temporary override the next scheduled choice clears. Add a `display.test.cjs` case. Needs a KVBC Awana release.
-- Status: Open
-
-### IP-20261216-02: Grand Prix: anyone who finds a family can tie their own email to that child, and the confirm does its work before its limits
-- Severity: High
-- Where: worker/src/gplookup.js:679-682 `confirm` (commits 3440813, 4e55ff5, 9cc90ce); worker/src/gpemails.js `note`
-- What: A household token comes from the public lookup (a child's first name and three letters of the last name). It is not tied to one sign-up, so anyone can make their own sign-up and call `/lookup/confirm` with it, again and again for two hours. Before any mail or limit check, each call marks the real family "signed up" (their fill-in is then hidden), keeps the family's on-file addresses for the stranger's sign-up reminders, and queues the caller's own typed email as a "new family email" for that child.
-- Why it matters: The leaders' card then offers "Add to TwoTimTwo" for the stranger's address with nothing to say it was never confirmed. If a leader adds it, that address is on the child's record and gets every club email for the club. The real family is also told it is "already signed up".
-- Suggested fix: Make a household token single-use (keep a hash of a used token until it expires) and run the three side effects only after the limit and mail checks pass. On the leaders' card, say plainly that the typed address was never confirmed by the family.
-- Status: Open
-
-### IP-20261216-03: Grand Prix sibling suggestions are off about 6 days in every 14 in batch mode, and "Refresh the family list" does nothing
-- Severity: Medium
-- Where: worker/src/gplookup.js:65 `GP_LOOKUP_STALE_MS` (8 days), :742 (cron drops the index), :754 refresh route; worker/src/batch.js:81 `ROSTER_EVERY_DAYS` 14 (commits 3440813, 3cd300b, ae322a3)
-- What: The index is built only from a roster read, which batch mode makes every 14 days, but it counts as stale and is deleted after 8. `askForRoster` then asks the stations' feed, whose client is refused (`batch-only`), so nothing is read, yet the refresh route answers `asked: true`.
-- Why it matters: Families signing up get no sibling suggestions and no on-file confirmation for days at a time while sign-ups are open (until March 6). routes.md 10.31 and CLAUDE.md still say the index is rebuilt from daily reads.
-- Suggested fix: While `TWOTIMTWO_ACCESS = "batch"`, keep the index at least 15 days (or until the next batch roster), and have refresh answer `asked: false` with a reason. Update routes.md 10.31.
-- Status: Open
-
-### IP-20261216-04: Grand Prix print job: one sign-up can be printed twice, and a print mark can be lost
-- Severity: Medium
-- Where: worker/src/gpjobs.js:299-317 `send` (commit 00dcd3c)
-- What: The state is read, then several awaits follow (season, list, the household unwrap, `sealWithKey`) before `st.printed` is checked and written. Two jobs for one sign-up can both pass the check and both dispatch; two sends for different sign-ups can each write back a stale copy and lose the other's mark and counters.
-- Why it matters: Breaks "one print per sign-up, ever": a second stack prints downstairs, or a lost mark lets a later job print again.
-- Suggested fix: Claim the sign-up in a memory set before the first await, and re-read the state right before marking with no await between check and write (the `doc.js` rule). Or refuse `start` while a print job for that sign-up is open.
-- Status: Open
-
-### IP-20261216-05: Send to a TV: a pairing code from anywhere hands a full church sign-in and the display key
-- Severity: Medium
-- Where: worker/src/tv.js:97 (pair, no session) and :154-166 (approve) (commit d7fb13b)
-- What: Anyone can ask for a real code. If they get a leader to type it at /tv/send (a text, a fake "TV setup"), `collect` gives them a normal session and the display key. The pairing already records the network (`net`) but approve never compares it with the leader's.
-- Why it matters: That session can do anything a signed-in device can, including reading names on the live channel and registering a print station (which is sent the sealed roster with medical notes).
-- Suggested fix: In approve, compare the approver's network with `p.net`; if they differ, answer `different-network` and have the phone page ask a clear second question. Consider marking TV sessions so they can be signed out on their own.
-- Status: Open
-
-### IP-20261216-06: The Tuesday batch also reads the household export when Grand Prix sign-ups are open, uncounted by the tests
-- Severity: Medium
-- Where: worker/src/stationfeeds.js:447-452 `readRoster` (commit 4e55ff5), called by the batch's roster step
-- What: The batch passes its own client to `feeds.readRoster`, which also calls `householdGroups` while the Grand Prix key exists and sign-ups are open. The batch already reads the household export monthly itself (`readFamilies`), so on some Tuesdays it is read twice. `batch.test.js` never wires `gpLookup`, so its request count misses it.
-- Why it matters: Works against TwoTimTwo's request ("only sniff what you need") and the documented "about 18 a week".
-- Suggested fix: In batch mode build the groups from the kept `batch:families` copy and skip the live read; add a batch test with `gpLookup` wired.
-- Status: Open
-
-### IP-20261216-07: The Grand Prix index build may be too heavy for one alarm turn
-- Severity: Medium
-- Where: worker/src/gplookup.js `takeRoster`, sealing at about :503-507 (commits 3440813, 4e55ff5, 53b9a14)
-- What: One build makes an ECDH key and key agreement per child and per parent, plus HKDF and AES per name form (every nickname), all in one turn; the digest shortcut skips only the storage writes. Not measured.
-- Why it matters: The free plan's CPU limit could cut the turn off, and in batch mode that is inside the Tuesday roster step. The repo's own rule is one seal per alarm tick (`adopt.js`).
-- Suggested fix: Seal only when the digest changed, and spread the sealing over several turns. Measure one build with a full roster first.
-- Status: Open
-
 ### IP-20261216-08: The check-in extension's new fixed id needs checking on the desk laptop
 - Severity: Medium
 - Where: printer/extension/manifest.json `key`, printer/print-server/security.js:370 `EXTENSION_ID`, printer/electron-app/src/extension-sync.js `installExtension` (commit b0d1af4)
 - What: Since 10.0.0 the folder held a stub manifest with no `key`, so Chrome registered that unpacked extension under an id taken from its path. 12.10.0 writes a manifest with a `key`, and the print server lets in only the key's id. Whether Chrome now uses the key's id or keeps the old one could not be checked here.
 - Why it matters: If the ids differ, every check-in made on TwoTimTwo's own page gets a 403 from the print server and prints no label, with no message anywhere (no log line for a refused origin).
 - Suggested fix: Look at the id in chrome://extensions on the desk laptop once. Add a log line when POST /print is refused for its origin.
-- Status: Open
+- Status: Open. The log line is in (221bb99, KVBC Awana 12.10.1): a refused origin is now logged with the id the server lets in. Still to do: the owner checks the id once in chrome://extensions on the desk laptop.
 
 ### IP-20261216-09: Batch mode leaves several features failing quietly, and CLAUDE.md does not say so
 - Severity: Low
@@ -172,57 +116,6 @@ history keeps them).
 - What: These all use the gated client, so every try fails with `batch-only` while batch mode is on. The pages do not say the feature is off, and CLAUDE.md still describes them as working.
 - Why it matters: A leader taps Give or Add to TwoTimTwo and gets a failure with no reason.
 - Suggested fix: Owner's call per feature: say "off in batch mode" on the page (and hide the button), or route it through the batch. Update CLAUDE.md "Current state" and the website claims line.
-- Status: Open
-
-### IP-20261216-10: Grand Prix: a season moved to the next year leaves the old season's copies behind
-- Severity: Low
-- Where: worker/src/grandprix.js `purge()`/`clear()` about :495-510; season id from `race.date.slice(0, 4)` in shared/grandPrix.js:125 (commit c2ff98b)
-- What: Purge, clear and gpnotme work only on the current season id. A race date moved into another year before the 60-day purge leaves `gp:list:<old>` and its sealed copies for good, and closes every family's link.
-- Why it matters: Breaks "Deleted for real"; done mid-season it also breaks every private link.
-- Suggested fix: Refuse a year change while the old list has entries before its purge day, or purge every `gp:list:*` past its own purge date.
-- Status: Open
-
-### IP-20261216-11: The printer reset's request folder can be swapped for a link after setup
-- Severity: Low
-- Where: printer/print-server/printer-repair.js:240-244 (setup ACL) and :148-157, :192-194 (the SYSTEM script) (commit 9d96cb8)
-- What: The "is this a link?" check runs once, at setup. Users then have Modify (including delete) on the ProgramData request folder, so any user can later replace it with a junction; the SYSTEM script reads `request.json` from it and writes exception text into a `result.json` users can read.
-- Why it matters: A narrow way for a standard user on the laptop to read parts of files only SYSTEM can read. The script itself stays safe in Program Files.
-- Suggested fix: In the SYSTEM script refuse a reparse point for the folder and the file, and write only fixed words into `steps`. Give Users create and write only on the folder, no delete.
-- Status: Open
-
-### IP-20261216-13: Send to a TV: a failed approve leaves the TV's code taken until it runs out
-- Severity: Low
-- Where: worker/src/tv.js:120-126 `find`, :158-163 (commit d7fb13b)
-- What: `taken` is set before the awaits; if minting the session or the display key fails, it stays taken. The TV waits up to 10 minutes and a retyped code counts as a wrong one.
-- Suggested fix: try/catch around the approve, `p.taken = false` on failure.
-- Status: Open
-
-### IP-20261216-14: Grand Prix: two "This wasn't me" taps at once send the emails twice
-- Severity: Low
-- Where: worker/src/gpnotme.js:223-235 `handle` (commit 9cc90ce)
-- What: `rec.done` is checked before several awaits and the link is marked used after them. The second cancel stops itself, but the emails and the alert go twice.
-- Suggested fix: Claim the link id in a memory set before the first await.
-- Status: Open
-
-### IP-20261216-15: Grand Prix: after sign-ups close, a family with a "given at check-in" racer cannot change anything
-- Severity: Low
-- Where: worker/src/grandprix.js:378-383 (commit b89a6ad)
-- What: A racer with no car number can only be sent as `car: null`, which counts as an added racer, and adding is refused after the close.
-- Suggested fix: Send racers by position, or count a kept no-number racer as kept.
-- Status: Open
-
-### IP-20261216-16: Store writes (off now) would pass the batch's request cap and report unsent posts as "unknown"
-- Severity: Low
-- Where: worker/src/batch.js:93 `STORE_WRITES_MAX` 15, about :905; worker/src/twotimtwo.js:1211-1216 (commit 3cd300b)
-- What: Each store write costs two requests, so the 25 cap is reached after about 8 children; the rest are refused unsent but marked `read-failed`, and a refused post comes back `unknown`.
-- Suggested fix: Before each child check that two requests are left and stop unmarked; map `batch-only` to `refused`. Matters only once `STORE_WRITES = "on"`.
-- Status: Open
-
-### IP-20261216-17: Small leftovers: the TV page's CSP, the privacy page, a calendar read and a stored name
-- Severity: Low
-- Where: site/lib/securityHeaders.js:182-188 `tvSendPolicy`; site/privacy/index.html; worker/src/batch.js:671; worker/src/gpemails.js `note`
-- What: (a) /tv/send/ allows all of `https://www.gstatic.com` for scripts on a page that holds the session; only the Cast sender paths are needed. (b) The privacy page does not say a paired TV keeps a church sign-in and the display key in its own storage. (c) The batch's calendar read uses the plain fetch, not the batch client, so it is not counted or day-gated (only runs Tuesday). (d) The new-family-email box holds the child's full name under the Worker's own key, where CLAUDE.md says it is sealed to the Grand Prix key.
-- Suggested fix: Narrow (a) to the sender paths; add one sentence for (b); count (c) in the batch client; drop the name from (d)'s box or correct CLAUDE.md.
 - Status: Open
 
 ### IP-20261111-08: The home page film is out of date and cannot be rebuilt as it stands
@@ -234,6 +127,113 @@ history keeps them).
 - Status: Open. The recipe is fixed (2082381). The film itself is still the old one until the owner runs `npm run reel` with his music file.
 
 ## Closed findings
+
+### IP-20261216-01: A phone's "Send to a TV" changes the computer's screen for good, and can turn on its 8 pm shutdown
+- Severity: High
+- Where: printer/electron-app/main.js:1726 `onAction` -> src/display/display.js:751 `showScreen` -> `setScreen` -> src/display/settings.js:92 `settingsForScreen` (commits f2d6735, 2a1ce80; KVBC Awana 12.7.0, shipped in 12.8.0)
+- What: `show-screen` from a phone is handled exactly like choosing a screen by hand, so the screen's defaults are applied and saved. Sending "classroom" to the lobby PC saves it as the classroom screen with hours 4 to 8 pm and the Windows shutdown at 8 pm turned on; sending "lobby" back does not turn the shutdown off. Sending "lobby" to the classroom PC ends its classroom job (pen watch, SMART Ink clearing) until someone changes it back.
+- Why it matters: One tap by any passphrase holder, perhaps on the wrong row, quietly changes a church PC's job and can shut it down every night. On a club night the lobby TV could show the classroom page, or switch off at 8 pm. The changed hours are also pushed up to /settings.
+- Suggested fix: Show a screen sent from afar without its defaults (set `keepSettingsOnce` before `setScreen` in that path, as `castOff` does), or better, make it a temporary override the next scheduled choice clears. Add a `display.test.cjs` case. Needs a KVBC Awana release.
+- Status: Fixed in 6b62cd5
+
+### IP-20261216-02: Grand Prix: anyone who finds a family can tie their own email to that child, and the confirm does its work before its limits
+- Severity: High
+- Where: worker/src/gplookup.js:679-682 `confirm` (commits 3440813, 4e55ff5, 9cc90ce); worker/src/gpemails.js `note`
+- What: A household token comes from the public lookup (a child's first name and three letters of the last name). It is not tied to one sign-up, so anyone can make their own sign-up and call `/lookup/confirm` with it, again and again for two hours. Before any mail or limit check, each call marks the real family "signed up" (their fill-in is then hidden), keeps the family's on-file addresses for the stranger's sign-up reminders, and queues the caller's own typed email as a "new family email" for that child.
+- Why it matters: The leaders' card then offers "Add to TwoTimTwo" for the stranger's address with nothing to say it was never confirmed. If a leader adds it, that address is on the child's record and gets every club email for the club. The real family is also told it is "already signed up".
+- Suggested fix: Make a household token single-use (keep a hash of a used token until it expires) and run the three side effects only after the limit and mail checks pass. On the leaders' card, say plainly that the typed address was never confirmed by the family.
+- Status: Fixed in b8b6358
+
+### IP-20261216-03: Grand Prix sibling suggestions are off about 6 days in every 14 in batch mode, and "Refresh the family list" does nothing
+- Severity: Medium
+- Where: worker/src/gplookup.js:65 `GP_LOOKUP_STALE_MS` (8 days), :742 (cron drops the index), :754 refresh route; worker/src/batch.js:81 `ROSTER_EVERY_DAYS` 14 (commits 3440813, 3cd300b, ae322a3)
+- What: The index is built only from a roster read, which batch mode makes every 14 days, but it counts as stale and is deleted after 8. `askForRoster` then asks the stations' feed, whose client is refused (`batch-only`), so nothing is read, yet the refresh route answers `asked: true`.
+- Why it matters: Families signing up get no sibling suggestions and no on-file confirmation for days at a time while sign-ups are open (until March 6). routes.md 10.31 and CLAUDE.md still say the index is rebuilt from daily reads.
+- Suggested fix: While `TWOTIMTWO_ACCESS = "batch"`, keep the index at least 15 days (or until the next batch roster), and have refresh answer `asked: false` with a reason. Update routes.md 10.31.
+- Status: Fixed in 8af5677
+
+### IP-20261216-04: Grand Prix print job: one sign-up can be printed twice, and a print mark can be lost
+- Severity: Medium
+- Where: worker/src/gpjobs.js:299-317 `send` (commit 00dcd3c)
+- What: The state is read, then several awaits follow (season, list, the household unwrap, `sealWithKey`) before `st.printed` is checked and written. Two jobs for one sign-up can both pass the check and both dispatch; two sends for different sign-ups can each write back a stale copy and lose the other's mark and counters.
+- Why it matters: Breaks "one print per sign-up, ever": a second stack prints downstairs, or a lost mark lets a later job print again.
+- Suggested fix: Claim the sign-up in a memory set before the first await, and re-read the state right before marking with no await between check and write (the `doc.js` rule). Or refuse `start` while a print job for that sign-up is open.
+- Status: Fixed in 1ccbf78
+
+### IP-20261216-05: Send to a TV: a pairing code from anywhere hands a full church sign-in and the display key
+- Severity: Medium
+- Where: worker/src/tv.js:97 (pair, no session) and :154-166 (approve) (commit d7fb13b)
+- What: Anyone can ask for a real code. If they get a leader to type it at /tv/send (a text, a fake "TV setup"), `collect` gives them a normal session and the display key. The pairing already records the network (`net`) but approve never compares it with the leader's.
+- Why it matters: That session can do anything a signed-in device can, including reading names on the live channel and registering a print station (which is sent the sealed roster with medical notes).
+- Suggested fix: In approve, compare the approver's network with `p.net`; if they differ, answer `different-network` and have the phone page ask a clear second question. Consider marking TV sessions so they can be signed out on their own.
+- Status: Fixed in 8e8c959 (the separate TV session label was left out: not a small change)
+
+### IP-20261216-06: The Tuesday batch also reads the household export when Grand Prix sign-ups are open, uncounted by the tests
+- Severity: Medium
+- Where: worker/src/stationfeeds.js:447-452 `readRoster` (commit 4e55ff5), called by the batch's roster step
+- What: The batch passes its own client to `feeds.readRoster`, which also calls `householdGroups` while the Grand Prix key exists and sign-ups are open. The batch already reads the household export monthly itself (`readFamilies`), so on some Tuesdays it is read twice. `batch.test.js` never wires `gpLookup`, so its request count misses it.
+- Why it matters: Works against TwoTimTwo's request ("only sniff what you need") and the documented "about 18 a week".
+- Suggested fix: In batch mode build the groups from the kept `batch:families` copy and skip the live read; add a batch test with `gpLookup` wired.
+- Status: Fixed in 15912e4
+
+### IP-20261216-07: The Grand Prix index build may be too heavy for one alarm turn
+- Severity: Medium
+- Where: worker/src/gplookup.js `takeRoster`, sealing at about :503-507 (commits 3440813, 4e55ff5, 53b9a14)
+- What: One build makes an ECDH key and key agreement per child and per parent, plus HKDF and AES per name form (every nickname), all in one turn; the digest shortcut skips only the storage writes. Not measured.
+- Why it matters: The free plan's CPU limit could cut the turn off, and in batch mode that is inside the Tuesday roster step. The repo's own rule is one seal per alarm tick (`adopt.js`).
+- Suggested fix: Seal only when the digest changed, and spread the sealing over several turns. Measure one build with a full roster first.
+- Status: Fixed in d338863 (the digest check already came first; the commit adds the test and a comment)
+
+### IP-20261216-10: Grand Prix: a season moved to the next year leaves the old season's copies behind
+- Severity: Low
+- Where: worker/src/grandprix.js `purge()`/`clear()` about :495-510; season id from `race.date.slice(0, 4)` in shared/grandPrix.js:125 (commit c2ff98b)
+- What: Purge, clear and gpnotme work only on the current season id. A race date moved into another year before the 60-day purge leaves `gp:list:<old>` and its sealed copies for good, and closes every family's link.
+- Why it matters: Breaks "Deleted for real"; done mid-season it also breaks every private link.
+- Suggested fix: Refuse a year change while the old list has entries before its purge day, or purge every `gp:list:*` past its own purge date.
+- Status: Fixed in 769b6c6
+
+### IP-20261216-11: The printer reset's request folder can be swapped for a link after setup
+- Severity: Low
+- Where: printer/print-server/printer-repair.js:240-244 (setup ACL) and :148-157, :192-194 (the SYSTEM script) (commit 9d96cb8)
+- What: The "is this a link?" check runs once, at setup. Users then have Modify (including delete) on the ProgramData request folder, so any user can later replace it with a junction; the SYSTEM script reads `request.json` from it and writes exception text into a `result.json` users can read.
+- Why it matters: A narrow way for a standard user on the laptop to read parts of files only SYSTEM can read. The script itself stays safe in Program Files.
+- Suggested fix: In the SYSTEM script refuse a reparse point for the folder and the file, and write only fixed words into `steps`. Give Users create and write only on the folder, no delete.
+- Status: Fixed in 6818e94
+
+### IP-20261216-13: Send to a TV: a failed approve leaves the TV's code taken until it runs out
+- Severity: Low
+- Where: worker/src/tv.js:120-126 `find`, :158-163 (commit d7fb13b)
+- What: `taken` is set before the awaits; if minting the session or the display key fails, it stays taken. The TV waits up to 10 minutes and a retyped code counts as a wrong one.
+- Suggested fix: try/catch around the approve, `p.taken = false` on failure.
+- Status: Fixed in 18f4b43
+
+### IP-20261216-14: Grand Prix: two "This wasn't me" taps at once send the emails twice
+- Severity: Low
+- Where: worker/src/gpnotme.js:223-235 `handle` (commit 9cc90ce)
+- What: `rec.done` is checked before several awaits and the link is marked used after them. The second cancel stops itself, but the emails and the alert go twice.
+- Suggested fix: Claim the link id in a memory set before the first await.
+- Status: Fixed in ab726f2
+
+### IP-20261216-15: Grand Prix: after sign-ups close, a family with a "given at check-in" racer cannot change anything
+- Severity: Low
+- Where: worker/src/grandprix.js:378-383 (commit b89a6ad)
+- What: A racer with no car number can only be sent as `car: null`, which counts as an added racer, and adding is refused after the close.
+- Suggested fix: Send racers by position, or count a kept no-number racer as kept.
+- Status: Fixed in a0c3307
+
+### IP-20261216-16: Store writes (off now) would pass the batch's request cap and report unsent posts as "unknown"
+- Severity: Low
+- Where: worker/src/batch.js:93 `STORE_WRITES_MAX` 15, about :905; worker/src/twotimtwo.js:1211-1216 (commit 3cd300b)
+- What: Each store write costs two requests, so the 25 cap is reached after about 8 children; the rest are refused unsent but marked `read-failed`, and a refused post comes back `unknown`.
+- Suggested fix: Before each child check that two requests are left and stop unmarked; map `batch-only` to `refused`. Matters only once `STORE_WRITES = "on"`.
+- Status: Fixed in b6785f8
+
+### IP-20261216-17: Small leftovers: the TV page's CSP, the privacy page, a calendar read and a stored name
+- Severity: Low
+- Where: site/lib/securityHeaders.js:182-188 `tvSendPolicy`; site/privacy/index.html; worker/src/batch.js:671; worker/src/gpemails.js `note`
+- What: (a) /tv/send/ allows all of `https://www.gstatic.com` for scripts on a page that holds the session; only the Cast sender paths are needed. (b) The privacy page does not say a paired TV keeps a church sign-in and the display key in its own storage. (c) The batch's calendar read uses the plain fetch, not the batch client, so it is not counted or day-gated (only runs Tuesday). (d) The new-family-email box holds the child's full name under the Worker's own key, where CLAUDE.md says it is sealed to the Grand Prix key.
+- Suggested fix: Narrow (a) to the sender paths; add one sentence for (b); count (c) in the batch client; drop the name from (d)'s box or correct CLAUDE.md.
+- Status: Fixed in 6c02685 and e03be52
 
 ### IP-20261216-12: CLAUDE.md's printer section still says the check-in extension is deleted
 - Severity: Low
@@ -357,118 +357,6 @@ history keeps them).
 - Suggested fix: Close the desk with `castDesk.close()` (or a `quitting()` flag) in `beforeQuit` and `prepareInstall`, or skip the box when `app.isQuitting`. Add a test.
 - Status: Fixed in 6e65b8a (KVBC Awana 12.3.1)
 
-### IP-20261202-04: ESV text in slideshows has no limit
-- Severity: Medium
-- Where: shared/castSlides.js:295 `cleanScripture` (commit 7f05af7), worker/src/slides.js (c00bc66)
-- What: A deck's Scripture item may be ESV with up to 40 pages of 900 characters, in each of up to 200 decks, kept for good. routes.md 10.24 shares Crossway's 500 verses between the cache, the Sparks buttons, the Cast plan and the TVs; slideshows are not counted.
-- Why it matters: Crossway's terms (CLAUDE.md: "under 500 verses kept in all", "the owner: Keep in mind that we need to follow these guidelines").
-- Suggested fix: Count ESV verses across stored decks in `Slides.cleanDeck` and refuse past a share given to slideshows in routes.md 10.24, or allow only the KJV in decks.
-- Status: Fixed in 53b040e (slideshows share 50 ESV verses; the Worker cache drops to 100)
-
-### IP-20261202-05: The deploy job can run past its time limit, and then the site is not published
-- Severity: Medium
-- Where: .github/workflows/ci.yml:680-710 (commit d4b0fff)
-- What: "Is the new Worker the one answering?" runs before "Publish the site". `wait_for` now loops 60 times of up to 15 s curl plus 5 s sleep, twice: up to about 40 minutes against the job's 30 minute limit. Even a plain stale answer holds the site about 11 minutes.
-- Why it matters: A slow or hanging API cancels the job, and neither site publishes. CLAUDE.md says the sites "still publish first".
-- Suggested fix: `timeout-minutes: 12` on that step, or move it after both publish steps.
-- Status: Fixed in 87ec351
-
-### IP-20261202-06: The local push action can still hand the push token to changed code
-- Severity: Medium
-- Where: .github/actions/push-main/action.yml:56-90, used by lobby-update-calendar.yml, journey-update-lesson.yml, lobby-update-snapshots.yml (commit b53af99)
-- What: `persist-credentials: false` keeps the token out of earlier steps, but `uses: ./.github/actions/push-main` is read from the workspace when the step runs, and its `git commit` and `git rebase` run `.git/hooks` with the token in the environment.
-- Why it matters: An npm install script in an earlier step could rewrite the action or plant a hook and get a token that pushes to main, which the 2026-11-29 audit rule forbids.
-- Suggested fix: `git -c core.hooksPath=/dev/null` on commit, rebase and push, and check the action file is unchanged (or push from a separate job that only gets the changed file).
-- Status: Fixed in a16b5a6 (the bots run npm in a read-only job; a second job with no package pushes)
-
-### IP-20261202-07: Slide editor: leaving while saves are held back loses the last change
-- Severity: Medium
-- Where: site/cast/desk/slides/editor.js:1831-1846 `leave`, `save` :357-362 (commit 8faeb5e)
-- What: After a 429 the state is `saving` or `wait`, not `bad`, so `leave()` closes without asking; `close()` clears the scheduled retry, and `onClose(deck)` puts the unsaved deck in the library as if saved.
-- Why it matters: The last edits are lost with no word, and the library shows changes the Worker does not have.
-- Suggested fix: Ask "Not saved yet" whenever `!ok` and the state is not `saved`.
-- Status: Fixed in de5580b
-
-### IP-20261202-08: A slideshow save does several full passes over a deck of up to 2 MiB
-- Severity: Medium
-- Where: worker/src/slides.js:262-265 and :353-370 (commit c00bc66); sync.js:360 `slideBuilds`
-- What: Each autosave parses the body, reads and parses the stored deck only to compare `rev` (the head has it), cleans, stringifies three times, and cleans again for `deckAssets`. Every plan Next onto a slide reads and cleans the whole deck to count builds.
-- Why it matters: A large text-heavy deck could pass the free plan's 10 ms CPU and fail saves (error 1102). Not measured.
-- Suggested fix: Compare `head.rev`, parse the stored deck only for a 409, stringify once, take assets from the cleaned deck, and keep build counts per slide in the index.
-- Status: Fixed in 55052b9
-
-### IP-20261202-09: Journey: things under the Scripture keep running
-- Severity: Low
-- Where: journey/src/schedule/33-scripture.js:121-124 (commit 828e35f)
-- What: Only a video already playing is paused. During the lesson intro the video is still paused, so the intro starts it under the Scripture with sound; teaching-slide auto-advance keeps stepping underneath.
-- Why it matters: CLAUDE.md says nothing under it changes.
-- Suggested fix: Cancel or hold the intro and pause auto-advance while `scriptureUp()`.
-- Status: Fixed in bf4d992 (an intro video that errors under the Scripture still starts, a known small gap)
-
-### IP-20261202-10: Journey: a failed Scripture lookup is reported under the previous press's id
-- Severity: Low
-- Where: journey/src/schedule/33-scripture.js:117, 28-phone-remote.js:330 (commit 828e35f)
-- What: `showScripture` reads `remoteLast.id` before `remoteCommand` sets it for this press, so a failed lookup goes out tagged with the press before. The test checks only `reason`.
-- Why it matters: The phone ties "not found" to the wrong press.
-- Suggested fix: Pass `cmd.id` through to `showScripture`, and assert the id in the test.
-- Status: Fixed in 9a4ee3e
-
-### IP-20261202-11: Cast plan: a late 2 s read can draw an older plan over an edit
-- Severity: Low
-- Where: site/cast/plan.js:141-143 `fromRead` (commit 072a1bc)
-- What: The page keeps its own plan only while an edit is on its way; a read sent before the edit and answered after it replaces the newer plan for up to 2 s, and the next edit then hits a 409.
-- Why it matters: A row seems to vanish for a moment; CLAUDE.md says this never happens.
-- Suggested fix: Also keep `before` when the answer's `rev` is older. Add a test.
-- Status: Fixed in 0501c5b
-
-### IP-20261202-12: The ESV verse limit is checked after Crossway is asked
-- Severity: Low
-- Where: worker/src/scripture.js:108 and :139 (commit 8507886)
-- What: A long passage within half a book (Psalm 119) is fetched, counted against the 900-an-hour allowance, then refused 400 `too-long`. The presenter route has no per-caller limit.
-- Why it matters: A visitor can use up the church's hourly ESV calls.
-- Suggested fix: Have `overHalf()` return the verse total and refuse over 60 before the fetch.
-- Status: Fixed in daf59ce
-
-### IP-20261202-13: Slide editor: the last try when the window closes is not kept alive
-- Severity: Low
-- Where: site/cast/desk/slides/editor.js:1864-1872 `onHide`, site/cast/desk/slides/api.js:29-40 (commit 8faeb5e)
-- What: The 60,000 character guard matches keepalive's limit, but `api.call` never sets `keepalive`, so the browser drops the PUT as the page goes.
-- Why it matters: A change made in the last 1.6 s before Cast turns off is lost.
-- Suggested fix: Add a `keepalive` option to `call()` and use it from `onHide`.
-- Status: Fixed in edff755
-
-### IP-20261202-14: PowerPoint on the lobby PC: a good export can count as failed, and a hung start is not stopped
-- Severity: Low
-- Where: printer/electron-app/src/display/slides-local.js:221, deck-import.js:478 (commits 5a5339f, 699c36f)
-- What: Success is decided on the child's `exit`, which can come before stdout's last `DONE` line is read; and a PowerPoint that hangs before the script prints its PID is not killed by the 90 s time-out, so later runs think it was already running.
-- Why it matters: Slides fall back to the cloud for no reason, or an invisible PowerPoint stays open.
-- Suggested fix: Decide on `close`; on time-out with no PID, kill PowerPoint processes that were not running at the start.
-- Status: Fixed in 11eadb6 (KVBC Awana 12.3.1)
-
-### IP-20261202-15: Small leftovers in Cast
-- Severity: Low
-- Where: site/cast/desk/desk.js:126-132 `assetUrl`; worker/src/cast.js:627 and :893 (state reads)
-- What: A picture that fails to load once is cached as blank until the desk reloads. Each 2 s state read cleans the whole plan again and sends it twice (`plan` and `lineup`).
-- Why it matters: A blank thumbnail for the week; more CPU and bytes per read for a large plan.
-- Suggested fix: Forget a failed asset (as api.js:107 does); answer the stored plan as is and send `lineup` only when it fits the old shape.
-- Status: Fixed in d34afda (desk) and d4ca39b (Worker; `lineup` is still sent on every read for one release, as CLAUDE.md says)
-
-### IP-20261202-16: CLAUDE.md names app versions 12.1 and 12.2 that were never released
-- Severity: Low
-- Where: CLAUDE.md "Motion and sound" and "Super simple"; printer/VERSION is 12.0.0 (commits 7ad1ba5, 4c29f17)
-- What: CLAUDE.md credits "KVBC Awana 12.1" and "12.2", but VERSION, the feed and changes.md stop at 12.0.0.
-- Why it matters: Those commits changed only the site and the Worker (no file under printer/), so the names suggest an app release that does not exist; the next reader cannot tell what the installed app holds.
-- Suggested fix: Call them by date in CLAUDE.md (for example "Cast slides, 2026-11-30"), unless the owner means to release them as app versions.
-- Status: Fixed in 7ee179e and 7940428
-
-### IP-20261125-02: The game deploy workflow uses Awana's Cloudflare account and token
-- Severity: High
-- Where: .github/workflows/deploy-port-calamity-city.yml:54 and :60 (commit f0d99402)
-- What: A by-hand workflow checks out another repository at any ref, runs `npm ci` with its install scripts, and runs its `wrangler deploy` with this repo's Cloudflare token and account. The new game Worker lives in the same Cloudflare account as the sync Worker.
-- Why it matters: The free plan's 100,000 requests a day and the Durable Object allowance are counted for the whole account, so game traffic uses up Awana's budget and check-in could fail on a club night. Code or a package in the other repo also gets a token that can deploy over the Awana Worker. The workflow's own header says it "touches nothing of Awana", and no rule in CLAUDE.md covers it.
-- Suggested fix: Owner's call. Safest: deploy the game from its own repo to its own Cloudflare account (or a token scoped to that one Worker). At least add a line to CLAUDE.md's Costs section about the shared allowance.
-- Status: Closed, owner's call (2026-11-26): keep sharing Awana's account and token. 8d39cfec (a separate token) was reverted; CLAUDE.md's Costs section records the choice. Do not report again.
-
 ## Review log
 
 - 2026-11-11: set up. Starting point 58721b9 (2026-11-03), so the first review covers the week before. No review run yet.
@@ -482,3 +370,4 @@ history keeps them).
 - 2026-12-09: fourth review, by Opus with three Opus helpers and one Haiku helper for the checks. 203740c..81a8512, 170 commits (about 140 without the bots and the 2026-12-02 fixes already reviewed): church events, brackets, the writing helper, no photos, Cast invites and presenter tools, KVBC Awana 12.3.0 to 12.6.0, and a large 2026-12-07 fix batch. 12 findings: 0 High, 5 Medium, 7 Low. Fixed 3 (08, 09, 10: two stale CLAUDE.md lines and a stale comment). IP-20261111-08 still open. Nothing weakened a privacy rule; no paid-plan risk except the CPU question in 04. Checks on 81a8512: mirrors pass, Worker 1035, lobby 3350, printer 49 suites + app 351, Journey 298, classroom 86, Cast convert 16 all pass; site 394 of 395 (cast.test.mjs "Invite a presenter ... Ready in Coming up" failed under load and passed 66/66 alone). The Haiku helper overstepped (it wrote its own review into this file and reset a working edit); nothing of it was pushed and this entry replaces it.
 - 2026-12-10, just after midnight: the owner said to fix them all. All 9 open findings of 2026-12-09 fixed on main (three Opus helpers in their own worktrees plus the main session; one finding per commit). Checks on the combined result: Worker 1057, lobby 3364 (full, before the bracket commit) and the scoreboard, church events and shared suites after it (340), printer 50 suites (the five new label baselines compared), site 409 of 410 (the same Invite a presenter desk test that fails only under load; 66/66 alone, twice). Only IP-20261111-08 is open (the film needs the owner's rebuild).
 - 2026-12-16: fifth review, by Opus with three Opus helpers and one Haiku helper for the checks. 81a8512..19da742, 150 commits (about 125 without the bots and the 2026-12-10 fixes already reviewed): Send to a TV and KVBC Awana 12.7.0 to 12.10.0 (printer repair, the extension back), no test prints, pickup switches, the Grand Prix sign-up (most of the week), the pause and batch mode. 17 findings: 2 High, 6 Medium, 9 Low. Fixed 1 (12: two stale CLAUDE.md lines about the extension). IP-20261111-08 still open. Batch mode's gate held everywhere the helpers looked; the Highs are a phone's Send to a TV saving the screen's defaults (01) and the Grand Prix household token (02). Checks on 19da742: mirrors pass, Worker 1246, lobby 3479, printer 52 suites (under the no-print guard), Journey 298, classroom 86, Grand Prix job 23 all pass; site 441 of 443 (castEditor drag/resize and the Invite a presenter desk test, the same Cast desk tests that failed under load in earlier reviews, here also alone).
+- 2026-12-16, afternoon: the owner said to fix them all except 09 (owner's call per feature), with the simple fix for 01 and a release. 14 findings fixed and 08's code part done, on main, one commit per finding (three Opus helpers in their own worktrees; four existing tests had their setup or source anchors adjusted to the new behaviour, each still checking what it was written for: two in gplookup.test.js, one in tv.test.js, two source pins in main-wiring.test.cjs). KVBC Awana 12.10.1 carries 01, 08 and 11. Checks on the combined result: mirrors pass, Worker 1269, lobby 3481, printer 52 suites + guard 40, Journey 298, classroom 86, Grand Prix job 23 all pass; site 442 of 445 (castEditor drag and resize and the Invite a presenter desk test: the same Cast desk tests that fail on main without these changes). Open: 09 (owner's call) and 08's laptop check; IP-20261111-08 (the film) still needs the owner's rebuild.
