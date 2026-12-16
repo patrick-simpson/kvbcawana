@@ -124,6 +124,8 @@ export class GpNotMe {
     this.env = env || (() => ({}));
     this.log = log || (() => {});
     this.doc = new Doc(storage, 'gpnotme:state', () => ({ season: '', marks: {}, blocks: {}, links: {} }));
+    /** @type {Set<string>} not-me links being cancelled right now (memory) */
+    this.cancelling = new Set();
   }
 
   /** The marks of this season (another season's are dropped first). */
@@ -210,6 +212,23 @@ export class GpNotMe {
    * @param {any} b @param {string} ip
    */
   async handle(b, ip) {
+    // Two cancel taps at once (IP-20261216-14): the link id is claimed in memory before the first
+    // await, so the second answers "done" and the emails and the alert go once.
+    const claim = b?.cancel === true ? String(b?.id || '') : '';
+    if (claim && ID_RE.test(claim)) {
+      if (this.cancelling.has(claim)) return json({ state: 'done' });
+      this.cancelling.add(claim);
+      try {
+        return await this.handleOne(b, ip);
+      } finally {
+        this.cancelling.delete(claim);
+      }
+    }
+    return this.handleOne(b, ip);
+  }
+
+  /** handle(), once a cancel's link id is claimed. @param {any} b @param {string} ip */
+  async handleOne(b, ip) {
     const gp = this.grandPrix();
     const net = netOf(ip);
     if (gp.locked(net)) return fail('Too many tries. Wait ten minutes, then open the link again.', 429, { reason: 'locked' });

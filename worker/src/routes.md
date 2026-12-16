@@ -2717,7 +2717,7 @@ Owner 2026-12-12: "In the confirmation email that parents get, there should be a
 
 | Route | Auth | Body | Answer |
 |---|---|---|---|
-| `POST /v1/grandprix/not-me` | public (wrong links count against the network like 10.30's, 429 `locked`) | `{id, token, key, cancel?}` (edge cap `GP_NOT_ME_BODY_MAX` 1 KiB) | without `cancel`: `{state: 'open', cars: [{n, league}]}`, or `{state: 'done' \| 'gone' \| 'over'}`; with `cancel: true`: marked used FIRST, the family blocked, the sign-up cancelled, then `{state: 'cancelled', cars, mailed: 'sent' \| 'failed' \| 'off' \| 'none', to: [masked]}`. The family's mail (every on-file address, the names) and the alert (`MAIL_FROM` and `GP_ALERT_TO`, names and car numbers) are best effort. 404 `not-found` |
+| `POST /v1/grandprix/not-me` | public (wrong links count against the network like 10.30's, 429 `locked`) | `{id, token, key, cancel?}` (edge cap `GP_NOT_ME_BODY_MAX` 1 KiB) | without `cancel`: `{state: 'open', cars: [{n, league}]}`, or `{state: 'done' \| 'gone' \| 'over'}`; with `cancel: true`: the link id claimed in memory before the first await (a second cancel at the same time answers `{state: 'done'}`, IP-20261216-14), marked used FIRST, the family blocked, the sign-up cancelled, then `{state: 'cancelled', cars, mailed: 'sent' \| 'failed' \| 'off' \| 'none', to: [masked]}`. The family's mail (every on-file address, the names) and the alert (`MAIL_FROM` and `GP_ALERT_TO`, names and car numbers) are best effort. 404 `not-found` |
 | `GET /v1/grandprix/blocked` | session | | `{blocked: [{id, label, cars, at}]}` (masks only) |
 | `POST /v1/grandprix/blocked/:id/unblock` | session | `{}` | `{ok}`; 404 `not-found` |
 

@@ -99,6 +99,19 @@ describe('"This wasn\'t me": the link in the family\'s confirmation', () => {
     expect((await s.call('POST', '/v1/grandprix/not-me', ask)).body.state).toBe('open');   // a scanner opening it twice changes nothing
   });
 
+  it('two taps at once send one set of emails and one CANCEL CAR sheet (IP-20261216-14)', async () => {
+    const s = await setup();
+    const { ask } = await s.confirmed();
+    const before = s.mails.length;
+    const [a, b] = await Promise.all([
+      s.call('POST', '/v1/grandprix/not-me', { ...ask, cancel: true }),
+      s.call('POST', '/v1/grandprix/not-me', { ...ask, cancel: true }),
+    ]);
+    expect([a.body.state, b.body.state].sort()).toEqual(['cancelled', 'done']);
+    expect(s.mails.length).toBe(before + 2);
+    expect(s.dispatches).toHaveLength(1);
+  });
+
   it('the tap cancels the whole sign-up, mails the family and the owner, prints a CANCEL CAR sheet, once', async () => {
     const s = await setup();
     const { su, ask } = await s.confirmed();
