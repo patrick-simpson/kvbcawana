@@ -249,6 +249,31 @@ describe('Send to a TV: pair, approve, collect', () => {
     expect((await s.call('POST', '/v1/tv/approve', { code: tv.code, screen: 'journey' }, { ip: '2001:db8:5:6::99' })).status).toBe(200);
   });
 
+  it('a failed approve gives the code back: it works again and is not counted wrong (IP-20261216-13)', async () => {
+    const s = setup();
+    await s.signIn();
+    const tv = (await s.call('POST', '/v1/tv/pair', {}, { token: '' })).body;
+    const errs = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const mint = vi.spyOn(s.core, 'mintSession').mockRejectedValueOnce(new Error('storage down'));
+    try {
+      const failed = await s.call('POST', '/v1/tv/approve', { code: tv.code, screen: 'lobby' });
+      expect(failed.status).toBe(500);
+      expect(s.core.tv.wrong.n).toBe(0);
+      expect((await s.call('POST', '/v1/tv/collect', { pairId: tv.pairId }, { token: '' })).body).toEqual({ waiting: true });
+      // The display key failing gives it back too.
+      const key = vi.spyOn(s.core, 'displayKey').mockRejectedValueOnce(new Error('storage down'));
+      expect((await s.call('POST', '/v1/tv/approve', { code: tv.code, screen: 'lobby' })).status).toBe(500);
+      key.mockRestore();
+      expect(s.core.tv.wrong.n).toBe(0);
+      const ok = await s.call('POST', '/v1/tv/approve', { code: tv.code, screen: 'lobby' });
+      expect(ok).toEqual({ status: 200, body: { ok: true } });
+      expect((await s.call('POST', '/v1/tv/collect', { pairId: tv.pairId }, { token: '' })).body.screen).toBe('lobby');
+    } finally {
+      mint.mockRestore();
+      errs.mockRestore();
+    }
+  });
+
   it('rings nothing on the live channel (the TV is not signed in; it collects)', async () => {
     const s = setup();
     await s.signIn();

@@ -2496,6 +2496,8 @@ collects a session and the display key ONCE and opens that screen. The phone can
   stored epoch: rolling, signed out by a passphrase change like any other) and carries the same display
   key (`SyncCore.displayKey`). The approval waits on the pairing (memory) until the TV collects it or the
   pairing runs out. A code is taken before anything is awaited: two phones with one code approve once.
+  If minting the session or reading the display key fails after that, the code is given back (`taken`
+  false; IP-20261216-13): it works again and that try is not counted wrong.
 - A TV that paired from another network than the approving phone's (`netOf`, the pairing's `net`;
   IP-20261216-05: a code sent to a leader from anywhere would hand over a full sign-in) is 409
   `different-network` unless the body says `confirmNetwork: true`: the code is NOT taken and not counted

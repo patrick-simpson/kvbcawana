@@ -162,10 +162,17 @@ export function mountTv(registry, core) {
       return fail('This TV is on a different network from your phone.', 409, { reason: 'different-network' });
     }
     if (!p) return fail('no-code', 404, { reason: 'no-code' });
-    const auth = await core.storage.get('auth');
-    if (!auth) return fail('The sync service has no passphrase yet. Finish its setup first.', 503);
-    // The same session and display key a passphrase sign-in hands a screen (sync.js loginChecked).
-    p.approved = { session: await core.mintSession(auth.epoch), displayKey: await core.displayKey(), screen: b.screen };
+    // The code was taken above; anything failing before the approval is in place gives
+    // it back (IP-20261216-13), so the TV's code works again and is not counted wrong.
+    try {
+      const auth = await core.storage.get('auth');
+      if (!auth) { p.taken = false; return fail('The sync service has no passphrase yet. Finish its setup first.', 503); }
+      // The same session and display key a passphrase sign-in hands a screen (sync.js loginChecked).
+      p.approved = { session: await core.mintSession(auth.epoch), displayKey: await core.displayKey(), screen: b.screen };
+    } catch (e) {
+      p.taken = false;
+      throw e;
+    }
     await core.logChange(request, {}, { what: 'tv', keys: ['paired'], after: { screen: b.screen }, undoable: false });
     return json({ ok: true });
   });
