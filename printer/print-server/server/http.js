@@ -70,6 +70,18 @@ app.use((req, res, next) => {
 // The two paths the deployed display app may POST to (with the publish token).
 const DISPLAY_PUBLISH_PATHS = new Set(['/api/lobby-slides', '/api/display-settings']);
 
+// One log line for a request refused for its Origin (weekly review IP-20261216-08):
+// the method, the path and the origin, never the body. A chrome-extension origin
+// also names the id this server lets in, so a check-in extension whose id does
+// not match (every TwoTimTwo-page label refused) shows plainly in the app's log.
+function logRefusedOrigin(method, path, origin) {
+  const clean = (v, n) => String(v == null ? '' : v).replace(/[^\x20-\x7e]/g, '?').slice(0, n);
+  const o = String(origin || '').trim().toLowerCase();
+  const ext = o.startsWith('chrome-extension://') && o !== security.EXTENSION_ORIGIN
+    ? ` (the check-in extension this server lets in is ${security.EXTENSION_ORIGIN})` : '';
+  console.warn(`[security] Refused ${clean(method, 40)} ${clean(path, 200)} from disallowed origin ${clean(origin, 200)}${ext}`);
+}
+
 function corsPolicy(req, res, next) {
   const origin = req.headers.origin;
   // The lobby-slides publish endpoint admits ONE extra caller: the deployed
@@ -122,15 +134,17 @@ function corsPolicy(req, res, next) {
   if (req.method === 'OPTIONS') {
     // Answer the preflight before the auth gate: a rejected preflight must look
     // like a CORS failure, not a PIN failure.
+    if (origin && !allowed) logRefusedOrigin(`OPTIONS (for ${req.headers['access-control-request-method'] || '?'})`, req.path, origin);
     return res.sendStatus(origin && allowed ? 204 : 403);
   }
 
   if (extRoute && req.method !== 'OPTIONS' && !security.isLoopbackRequest(req)) {
+    console.warn(`[security] Refused ${req.method} ${req.path} from the check-in extension: not from this computer`);
     return res.status(403).json({ error: 'The check-in extension can only reach the print server on its own computer' });
   }
 
   if (origin && !allowed && security.isMutatingMethod(req.method)) {
-    console.warn(`[security] Refused ${req.method} ${req.path} from disallowed origin ${origin}`);
+    logRefusedOrigin(req.method, req.path, origin);
     return res.status(403).json({ error: 'Origin not allowed' });
   }
 

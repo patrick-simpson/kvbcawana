@@ -174,6 +174,23 @@ async function main() {
     check('its preflight for /config: refused', (await preflight('/config', security.EXTENSION_ORIGIN)).status === 403);
     check('its preflight for /update-csv: refused', (await preflight('/update-csv', security.EXTENSION_ORIGIN)).status === 403);
     check('another extension\'s preflight for /print: refused', (await preflight('/print', 'chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')).status === 403);
+    // A refused origin is logged (IP-20261216-08): method, path, origin, the id let in; never the body.
+    {
+      const lines = [];
+      const realWarn = console.warn;
+      console.warn = (...a) => { lines.push(a.join(' ')); };
+      const WRONG = 'chrome-extension://bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+      let pre; let wrong;
+      try {
+        pre = await preflight('/print', WRONG);
+        wrong = await fetch(`http://127.0.0.1:${PORT}/print`, { method: 'POST', headers: { Origin: WRONG, 'Content-Type': 'application/json' }, body: JSON.stringify({ firstName: 'Secretbody', lastName: 'Nolog' }) });
+      } finally { console.warn = realWarn; }
+      check('a wrong extension\'s preflight and POST /print: both 403', pre.status === 403 && wrong.status === 403, `${pre.status} ${wrong.status}`);
+      const logged = lines.filter((l) => l.includes('[security] Refused') && l.includes('/print') && l.includes(WRONG));
+      check('both logged with the path and the origin', logged.length === 2 && logged.some((l) => l.includes('OPTIONS')) && logged.some((l) => /Refused POST \/print/.test(l)), JSON.stringify(lines));
+      check('the line names the extension id this server lets in', logged.every((l) => l.includes(security.EXTENSION_ORIGIN)));
+      check('never the body', !lines.some((l) => l.includes('Secretbody') || l.includes('Nolog')));
+    }
     const posted = await fetch(`http://127.0.0.1:${PORT}/config`, { method: 'POST', headers: { Origin: security.EXTENSION_ORIGIN, 'Content-Type': 'application/json' }, body: '{}' });
     check('a POST to /config from it: 403', posted.status === 403, String(posted.status));
     listener.close();
