@@ -342,6 +342,8 @@ async function renderOneOffLabel(firstName, clubName, testBanner = false, season
     footerText: $tags.labelFooterText(),
     template: $tags.labelTemplateFor(clubName),
     testBanner,
+    // A walk-in has no media release on file: the camera (owner 2026-12-16).
+    noPhoto: $eligibility.noPhotoFor(null),
     // A Christmas night (owner 2026-12-05): a walk-in's tag looks like everyone else's.
     season: season === 'christmas' ? 'christmas' : null,
   });

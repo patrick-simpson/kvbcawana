@@ -48,7 +48,7 @@ app.get('/preview', async (req, res) => {
   // Enrich from CSV if available
   $clubbers.clubbers = $clubbers.loadClubbers();
   const record = $clubbers.findClubber(firstName, lastName);
-  let allergyTokens = [], handbookGroup = '', birthday = false, birthdayAge = null, noPhoto = false;
+  let allergyTokens = [], handbookGroup = '', birthday = false, birthdayAge = null, noPhoto = $eligibility.noPhotoFor(null);
   let effectiveClubName = clubName;
   if (record) {
     const allergySource = record.Allergies || record.Notes || '';
@@ -182,7 +182,7 @@ async function reprintRow(entry, printerName, opts = {}) {
   try {
     $clubbers.clubbers = $clubbers.loadClubbers();
     const record = $clubbers.findClubber(entry.firstName, entry.lastName);
-    let allergyTokens = [], handbookGroup = '', birthday = false, birthdayAge = null, noPhoto = false;
+    let allergyTokens = [], handbookGroup = '', birthday = false, birthdayAge = null, noPhoto = $eligibility.noPhotoFor(null);
     if (record) {
       const allergySource = record.Allergies || record.Notes || '';
       allergyTokens = $eligibility.parseAllergies(allergySource);
@@ -419,7 +419,7 @@ app.post('/print-award', async (req, res) => {
   $clubbers.clubbers = $clubbers.loadClubbers();
   const record = $clubbers.findClubber(firstName, lastName, clubberId);
 
-  let allergyTokens = [], birthday = false, birthdayAge = null, noPhoto = false;
+  let allergyTokens = [], birthday = false, birthdayAge = null, noPhoto = $eligibility.noPhotoFor(null);
   let effectiveClubName = clubName;
   if (record) {
     const allergySource = record.Allergies || record.Notes || '';

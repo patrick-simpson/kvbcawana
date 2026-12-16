@@ -1,4 +1,9 @@
-﻿## [12.10.2] - 2026-12-16
+﻿## 12.10.3 (2026-12-16)
+
+- Walk-ins get the no-photo camera too. A child the roster doesn't list (a walk-in at the desk, a walk-in name tag, or a night the roster can't be read) has no "yes" on file, so their tag now carries the crossed-out camera, the same as a blank release.
+- Why: the owner, 2026-12-16: "walk-ins should get the camera too".
+
+## [12.10.2] - 2026-12-16
 **Only a clear "yes" on the media release lets a child be photographed.** Until now the crossed-out camera went on a name tag only when the roster said "no". Now it goes on unless the roster says "yes": a blank release, "unknown", "?", "pending" or anything else the app cannot read counts as no. A "no" in either release column still wins over a "yes" in the other. The No photos page (awana.kvbchurch.org/tools/photos/) lists the same children, so the page and the tags always agree. A walk-in who is not on the roster gets no camera from the app; that stays the leader's call. If every child on the roster ends up with the camera (an export with the release column missing or empty), the app's status says so.
 
 **Why:** the owner asked that an unknown media release be treated as no (2026-12-16).

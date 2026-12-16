@@ -566,9 +566,10 @@ function photosAllowed(values) {
 // The do-not-photograph flag for a roster row (owner 2026-12-16: unknown
 // counts as no). Every label/preview/reprint/dashboard path MUST derive the
 // flag through here so the printed label, its reprint, and the director's
-// no-photo list can never disagree. No record (a child the roster does not
-// list) = no flag: the leader at the desk decides for a walk-in.
+// no-photo list can never disagree. No record (a walk-in the roster does not
+// list) = the camera too (owner 2026-12-16: "walk-ins should get the camera
+// too"): nobody has a yes on file for them.
 function noPhotoFor(record) {
-  if (!record) return false;
+  if (!record) return true;
   return !photosAllowed([record.PhotoRelease, record.MedRelease]);
 }

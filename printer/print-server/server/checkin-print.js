@@ -164,14 +164,15 @@ async function performCheckinPrint(input) {
     birthday      = false;
     cakeWeek      = false;
     birthdayAge   = null;
-    noPhoto       = false;
+    noPhoto       = $eligibility.noPhotoFor(null);   // a walk-in: no yes on file (owner 2026-12-16)
     if (firstName || lastName) {
       console.log(`[csv] '${firstName} ${lastName}' not found in CSV — printing basic label`);
     }
   }
   } catch (e) {
     console.warn(`[csv] Enrichment failed for '${firstName} ${lastName}' (${e && e.message}) — printing basic label`);
-    allergyTokens = []; handbookGroup = ''; birthday = false; cakeWeek = false; birthdayAge = null; noPhoto = false;
+    allergyTokens = []; handbookGroup = ''; birthday = false; cakeWeek = false; birthdayAge = null;
+    noPhoto = $eligibility.noPhotoFor(null);   // the roster could not be read: no yes on file
     effectiveClubName = clubName;
   }
 

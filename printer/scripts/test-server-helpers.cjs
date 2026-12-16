@@ -158,7 +158,7 @@ console.log('noPhotoFor — only a clear yes allows photos; a no in either colum
     .forEach(v => check(`med=${JSON.stringify(v)} → no-photo flag`, noPhotoFor(with2(v, '')) === true));
   check('a yes and a no → the no wins', noPhotoFor(with2('Yes', 'No photos')) === true);
   check('no release columns at all → no-photo flag', noPhotoFor({ FirstName: 'Cal' }) === true);
-  check('no roster record → no flag (a walk-in is the leader\'s call)', noPhotoFor(null) === false);
+  check('no roster record → flagged (a walk-in has no yes on file, owner 2026-12-16)', noPhotoFor(null) === true);
   check('legacy single-column fallback still works', parseNoPhoto('No') === true);
 }
 

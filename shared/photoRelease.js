@@ -11,7 +11,9 @@
 // protection. Since 2026-12-16 (owner: "If a child has unknown for their media
 // release, that should be assumed no"; blank counts as unknown) ONLY A CLEAR
 // YES allows photos: a child is listed unless some release column reads as
-// yes and none reads as no (photosAllowed). A test
+// yes and none reads as no (photosAllowed). A walk-in the roster does not
+// list gets the camera on the tag too (owner 2026-12-16), but this page reads
+// the roster, so it cannot list them. A test
 // (worker/test/photos.test.js) runs both copies over the same values, so the
 // page and the tags can never disagree.
 
