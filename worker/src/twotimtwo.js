@@ -1213,6 +1213,9 @@ export class TwoTimTwoClient {
         res = await this.request(`/clubber/special_shekel/${encodeURIComponent(g.clubberId)}`, { method: 'POST', form, stopAtLogin: true });
       } catch (err) {
         const code = errorCode(err);
+        // Batch mode's gate refuses before anything is sent (request() checks it first
+        // and only there): nothing was posted (IP-20261216-16).
+        if (code === 'batch-only') return { ok: /** @type {const} */ (false), error: code, outcome: /** @type {const} */ ('refused') };
         // A slot refused for the redirect hop: the post itself was already made.
         return { ok: /** @type {const} */ (false), error: code, outcome: /** @type {const} */ ('unknown') };
       }

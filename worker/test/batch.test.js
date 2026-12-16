@@ -344,3 +344,52 @@ describe('batch mode: the pure parts', () => {
     expect(toml).toMatch(/^STORE_WRITES = "off"$/m);
   });
 });
+
+describe('batch mode: the store\'s writes stay under the request cap (IP-20261216-16)', () => {
+  /** A special-share form for one child, as TwoTimTwo draws it. */
+  const form = (id, balance) => `<html><body>Share Balance: ${balance}<form id="clubber-special-shekel-form" action="/clubber/special_shekel/${id}">
+    <input type="hidden" name="YII_CSRF_TOKEN" value="tok">
+    <input type="hidden" name="ClubberSpecialShekel[clubber_id]" value="${id}">
+    <input type="hidden" name="ClubberSpecialShekel[profile_id]" value="9">
+    <select name="ClubberSpecialShekel[calendar_id]"><option value="368">${WED} Club</option></select>
+  </form></body></html>`;
+
+  it('STORE_WRITES on, 15 children who spent: each written child costs two requests, the rest wait unmarked, none read-failed or unknown', async () => {
+    const t = await rig({ env: { ...ENV, STORE_WRITES: 'on' }, start: Date.parse('2026-10-15T06:00:30Z') });
+    const b = t.core.batch;
+    expect(b.storeWrites()).toBe(true);
+    const ids = Array.from({ length: 15 }, (_, i) => String(700 + i));
+    const spent = Object.fromEntries(ids.map((id) => [id, 3]));
+    const current = Object.fromEntries(ids.map((id) => [id, 10]));
+    expect(await b.putSealed(`batch:store:${WED}`, { spent, current })).toBe(true);
+    // A stand-in batch client with the real gate's rule: past BATCH_REQUESTS_MAX nothing is sent.
+    b.requests = 0;
+    const sent = [];
+    const gate = () => { if (b.requests >= BATCH_REQUESTS_MAX) return false; b.requests += 1; return true; };
+    const client = {
+      page: async (path) => (gate() ? (sent.push(path), { ok: true, html: form(path.split('/').pop(), 10) }) : { ok: false, error: 'batch-only' }),
+      giveSpecialShares: async (g) => (gate() ? (sent.push(`post ${g.clubberId}`), { outcome: 'given' }) : { outcome: 'refused', error: 'batch-only' }),
+    };
+    const run = {};
+    expect(await b.writeStore(client, WED, run)).toEqual({ ok: true });
+    expect(b.requests).toBeLessThanOrEqual(BATCH_REQUESTS_MAX);
+    b.cache.delete(`batch:store:${WED}`);
+    const s = await b.getSealed(`batch:store:${WED}`);
+    const states = Object.values(s.written).map((w) => w.s);
+    const done = Math.floor(BATCH_REQUESTS_MAX / 2);
+    expect(states).toEqual(Array(done).fill('given'));
+    expect(sent).toHaveLength(done * 2);
+    // The children left over are unmarked: a later batch tries them.
+    expect(ids.filter((id) => !s.written[id])).toHaveLength(ids.length - done);
+  });
+
+  it('a share post the batch gate refuses was never sent: refused, not unknown', async () => {
+    const asked = [];
+    const c = new TwoTimTwoClient({ host: 'kvbchurch.twotimtwo.com', username: 'u', password: 'p' }, {
+      fetchFn: async (url) => { asked.push(url); return new Response(''); }, gate: () => false,
+    });
+    const r = await c.giveSpecialShares({ clubberId: '662', calendarId: '368', profileId: '9', token: 'tok', shares: -3, why: 'Spent at the Awana store', expect: 1 });
+    expect(r).toEqual({ outcome: 'refused', error: 'batch-only' });
+    expect(asked).toEqual([]);
+  });
+});

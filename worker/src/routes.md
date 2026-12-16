@@ -2748,7 +2748,10 @@ gate), and a missed batch is caught up the same day only.
   check-in report is never read), the books (5 clubs), and on a store night with spending the roster
   once more (balances after the import). Then the late file (everyone after the 6:15 file, plus anyone
   undone after it) and the store's changes are mailed. `STORE_WRITES = "on"` (off): each change is
-  posted to Special Share Awards (`-min(spent, balance)`, marked before the post, at most 15).
+  posted to Special Share Awards (`-min(spent, balance)`, marked before the post, at most 15). Each
+  child costs two requests (the form, the post): with fewer than 2 left under `BATCH_REQUESTS_MAX` the
+  writes stop and the rest stay unmarked for a later batch; a post the batch gate refused was never
+  sent and is `refused`, never `unknown` (IP-20261216-16).
 - No Wednesday health check job is started in batch mode (`HealthCall configured`).
 - The stations are told `SINGLE_PUBLISHER` is `off` (`SyncCore.stationSwitches`, rev + 1000000):
   the Worker publishes no tally in batch mode, each station counts from its own history.

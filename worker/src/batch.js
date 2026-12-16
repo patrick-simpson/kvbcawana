@@ -908,6 +908,10 @@ export class Batch {
       if (current === undefined) continue;
       const { take } = storeEnding(current, Number(spentRaw));
       if (take < 1) { s.written[id] = { s: 'none' }; continue; }
+      // A child's write costs two requests (the form, the post): with fewer left
+      // under BATCH_REQUESTS_MAX, stop here and leave this child and the rest
+      // unmarked for a later batch (IP-20261216-16), never marked read-failed.
+      if (BATCH_REQUESTS_MAX - this.requests < 2) break;
       const page = await client.page(`/clubber/special_shekel/${id}`, { waitMs: STEP_GAP_MS * 4, kind: 'batch-store' });
       const f = page.ok ? parseSpecialSharePage(page.html) : null;
       const meeting = f && f.meetings.find((m) => m.date === night);
