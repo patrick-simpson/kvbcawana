@@ -2792,3 +2792,5 @@ email sign-in), as 10.23. None of these routes makes a TwoTimTwo request.
 Kept: `inactivate:queue` sealed under the state key (ids and states only). The step that presses
 TwoTimTwo's Inactivate (a few a morning at 5 AM Mon/Tue/Thu/Fri/Sat, never Wed or Sun; owner
 2026-12-17) is built from Tuesday's one-time look behind its own off switch; until then the queue waits.
+How many a morning (owner 2026-12-17): the balance. The step runs last and uses only the requests left under
+`BATCH_REQUESTS_MAX` 25 after the morning's other steps (Activate for checked-in inactive children first).
