@@ -98,7 +98,7 @@
   .top.no-logo .brand { display: none; }
   .top.no-title h1 { display: none; }
   /* A phone keeps its one header row: Record keeping is for the desk laptop. */
-  @media (max-width: 639px) { .hdr-btn .wide { display: none; } .hdr-btn.exit, .mode-btn { padding: 0 12px; font-size: 18px; } }
+  @media (max-width: 639px) { #record-btn { display: none; } .hdr-btn .wide { display: none; } .hdr-btn.exit, .mode-btn { padding: 0 12px; font-size: 18px; } }
   /* The "+" menu keeps its size in the header row (at 360 px it was squeezed to ~18 px). */
   #menu-btn { flex: none; min-width: 38px; }
   @media (max-width: 380px) { .mode-btn { padding: 0 9px; font-size: 17px; } }
@@ -399,6 +399,7 @@
   <h1>Check in</h1>
   <div class="hdr-news" id="hdr-news" aria-live="polite"></div>
   <button class="mode-btn" id="mode-btn" type="button" hidden>Check out</button>
+  <a class="hdr-btn" id="record-btn" target="_blank" rel="noopener" data-nofs hidden>Record keeping</a>
   <button class="hdr-btn exit" id="fs-exit" type="button" data-nofs aria-label="Exit full screen" hidden>Exit<span class="wide"> full screen</span></button>
   <button class="pill" id="count-pill" type="button" hidden>0 in</button>
   <button class="round" id="menu-btn" type="button" aria-label="More: reprint a name tag, walk-in name tag, leader tag, custom label" hidden>+</button>
@@ -1078,6 +1079,7 @@ function showMainScreen() {
   // The youth page too (owner 2026-10-12): its Tonight lists its own clubs, with Undo check-in.
   $('count-pill').hidden = false;
   $('menu-btn').hidden = false;
+  $('record-btn').hidden = false;
   // The youth page's + menu is the walk-in tag alone (its own clubs).
   $('leader-panel').hidden = SIMPLE;
   $('custom-panel').hidden = SIMPLE;
@@ -1091,6 +1093,7 @@ function showPinScreen(message) {
   $('pin-screen').hidden = false;
   $('count-pill').hidden = true;
   $('menu-btn').hidden = true;
+  $('record-btn').hidden = true;
   $('mode-btn').hidden = true;
   clearNews();
   $('pin').value = '';
@@ -1193,6 +1196,7 @@ function kidKey(k) { return 'id:' + k.clubberId; }
 function applyRoster(data) {
   var hadRoster = rosterLoaded;
   rosterLoaded = true;
+  if (typeof data.calendarId === 'string' && /^\d{1,9}$/.test(data.calendarId)) setRecordLink(data.calendarId);
   var old = {};
   KIDS.forEach(function(k) { old[kidKey(k)] = k; });
   var news = [];
@@ -1673,8 +1677,16 @@ window.addEventListener('resize', function() { if (!$('search').value.trim()) re
 // ── Full screen (owner 2026-10-22) ──────────────────────
 // On the desk laptop (a mouse or trackpad, not a phone) any click on the page puts it
 // full screen; the big Exit full screen button takes it out, and the next click puts it
-// back.
+// back. Record keeping (owner 2026-10-22, back 2026-12-17) leaves full screen and opens
+// the registration system's record page for tonight's meeting (the roster's calendarId,
+// else the one the owner gave) in a new tab. A plain link: this page makes no request there.
 // (A function declaration with its own strings: a roster restored before this line runs still sets it.)
+var recordCal = recordCal || '';
+function setRecordLink(cal) {
+  recordCal = cal;
+  $('record-btn').href = 'https://kvbchurch.twotimtwo.com/meeting/record?calendar_id=' + encodeURIComponent(cal) + '&club_id=3';
+}
+if (!recordCal) setRecordLink('375');   // the meeting the owner gave, until the roster names tonight's
 function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
 function fsWanted() {
   var root = document.documentElement;
@@ -1760,6 +1772,7 @@ function fitHeader() {
 }
 window.addEventListener('resize', fitHeader);
 document.addEventListener('fullscreenchange', fitHeader);
+$('record-btn').addEventListener('click', leaveFull);
 
 // ── Sheets ─────────────────────────────────────────────────────────────────
 var openSheet = null;

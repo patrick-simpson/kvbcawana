@@ -1238,7 +1238,7 @@ test('check out: the big button switches modes; one tap checks out a whole house
   await expect(list.locator('.fams.out')).toHaveCount(0);
 });
 
-test('the desk laptop (owner 2026-10-22): a click goes full screen, the big Exit button leaves it; check-out tiles fill the screen', async ({ page }) => {
+test('the desk laptop (owner 2026-10-22): a click goes full screen, the big Exit button leaves it; Record keeping opens tonight\'s meeting; check-out tiles fill the screen', async ({ page }) => {
   const kids = [
     { clubberId: '11', first: 'Ada', last: 'Tester', club: 'Cubbies', clubId: '1', checkedIn: true },
     { clubberId: '13', first: 'Cy', last: 'Other', club: 'T&T', clubId: '3', checkedIn: true },
@@ -1252,6 +1252,13 @@ test('the desk laptop (owner 2026-10-22): a click goes full screen, the big Exit
   const list = page.locator('#list');
   await expect(list).toContainText('1 family still to come', { timeout: 10_000 });
 
+  // Record keeping (back 2026-12-17): tonight's meeting from the roster, in a new tab.
+  const record = page.locator('#record-btn');
+  await expect(record).toBeVisible();
+  await expect(record).toHaveText('Record keeping');
+  await expect(record).toHaveAttribute('href', 'https://kvbchurch.twotimtwo.com/meeting/record?calendar_id=412&club_id=3');
+  await expect(record).toHaveAttribute('target', '_blank');
+
   // A click anywhere puts the page full screen; the big button takes it out; the next click puts it back.
   // (Unlock was the first click: the page is already full screen.)
   const exit = page.locator('#fs-exit');
@@ -1261,6 +1268,15 @@ test('the desk laptop (owner 2026-10-22): a click goes full screen, the big Exit
   await exit.click();
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
   await expect(exit).toBeHidden();
+  await page.locator('#search').click();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+
+  // Record keeping leaves full screen (the link opens its tab; the stub keeps it from going anywhere).
+  await page.route('https://kvbchurch.twotimtwo.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>record</p>' }));
+  const popup = page.waitForEvent('popup');
+  await record.click();
+  await (await popup).close();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
   await page.locator('#search').click();
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
 
