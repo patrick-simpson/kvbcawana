@@ -7,7 +7,7 @@
 // built with a gate that refuses every request before it is made
 // (twotimtwo.js `batch-only`). The owner's plan:
 //
-//   TUESDAY 2 AM Eastern (catch-up until 11 PM that Tuesday, never later):
+//   TUESDAY 5 AM Eastern (catch-up until 11 PM that Tuesday, never later):
 //     the church calendar; the roster export (names, allergies, share
 //     balances, parents' addresses: ONE request) every other week, or before a
 //     store night; the check-in page and the household export monthly; the
@@ -27,7 +27,7 @@
 //     check-in import format (Meeting Date, First Name, Last Name, Club Name;
 //     no header; /clubber/checkin_csv), MAILED to the owner, who uploads it by
 //     hand (owner 2026-12-12: "Manual for a while"). No request.
-//   THURSDAY 2 AM (catch-up that Thursday only): Wednesday's attendance into "not
+//   THURSDAY 5 AM (catch-up that Thursday only): Wednesday's attendance into "not
 //     here lately" (no request), the completed books (5 clubs), and on a store
 //     night with spending the roster once more (the balances after the
 //     import). Then the late file and the store's share changes are mailed to
@@ -69,8 +69,8 @@ import { clubDay } from './clubday.js';
 import { parseSpecialSharePage } from './topup.js';
 import { churchNight } from '../../shared/cloud-crypto.js';
 
-/** The batches' hour, Eastern (2:00 AM). */
-export const BATCH_MINUTE = 2 * 60;
+/** The batches' hour, Eastern (5:00 AM). */
+export const BATCH_MINUTE = 5 * 60;   // 5 AM Eastern (owner 2026-12-17; was 2 AM)
 /** The 6:15 PM file. */
 export const UPLOAD_MINUTE = 18 * 60 + 15;
 /** A missed Tuesday batch still runs on Tuesday until this late, never on Wednesday (owner 2026-12-12, TwoTimTwo: nothing on club nights). */
@@ -154,8 +154,8 @@ export function monthlyDue(tuesday, lastDate) {
 /**
  * The batch runs due now, oldest first, given what has run (`done` holds run
  * ids). Pure: the caller hands it the local time.
- * Tuesday's: Tuesday from 2:00 AM until 11 PM (never Wednesday: missed is missed).
- * Thursday's: Thursday from 2:00 AM until 11 PM (missed is missed, as Tuesday's). The 6:15 file: a club
+ * Tuesday's: Tuesday from 5:00 AM until 11 PM (never Wednesday: missed is missed).
+ * Thursday's: Thursday from 5:00 AM until 11 PM (missed is missed, as Tuesday's). The 6:15 file: a club
  * day from 6:15 PM to midnight (`clubToday`).
  * @param {{ date: string, dow: number, minutes: number }} t
  * @param {(id: string) => boolean} done @param {boolean} clubToday
@@ -174,7 +174,7 @@ export function dueRuns(t, done, clubToday) {
 
 /**
  * About how long until the next batch moment (ms): the next Tuesday or
- * Thursday 2:00 AM, or today's 6:15 PM. Counted in local minutes, so across a
+ * Thursday 5:00 AM, or today's 6:15 PM. Counted in local minutes, so across a
  * clock change it can be an hour early: the alarm then just looks and arms again.
  * @param {{ dow: number, minutes: number }} t
  */

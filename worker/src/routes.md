@@ -2731,7 +2731,7 @@ Trimmed the same day (owner 2026-12-12, after the TwoTimTwo developer's emails: 
 you need"). NO request on a Wednesday or a Sunday, ever (`NO_REQUEST_DAYS`, the batch client's own
 gate), and a missed batch is caught up the same day only.
 
-- **Tuesday 2:00 AM Eastern** (until 11 PM): one sign-in, the church calendar (read by the core's own fetch,
+- **Tuesday 5:00 AM Eastern** (until 11 PM): one sign-in, the church calendar (read by the core's own fetch,
   but its one request taken from the same gate first, `Batch.takeRequest`: counted, never on a
   no-request day), the roster export
   every other week (`rosterDue`, `ROSTER_EVERY_DAYS` 14; sooner when the calendar names a store night
@@ -2751,7 +2751,7 @@ gate), and a missed batch is caught up the same day only.
   import file (Meeting Date, First Name, Last Name, Club Name; no header; `IMPORT_DATE_FORMAT`
   ymd|mdy), mailed to `IMPORT_MAIL_TO`, else `GP_ALERT_TO`, else the Awana mailbox (Graph,
   `saveToSentItems: false`). No request. The owner uploads it by hand.
-- **Thursday 2:00 AM** (until 11 PM): Wednesday's attendance into `recent.js` (no request: TwoTimTwo's
+- **Thursday 5:00 AM** (until 11 PM): Wednesday's attendance into `recent.js` (no request: TwoTimTwo's
   check-in report is never read), the books (5 clubs), and on a store night with spending the roster
   once more (balances after the import). Then the late file (everyone after the 6:15 file, plus anyone
   undone after it) and the store's changes are mailed. `STORE_WRITES = "on"` (off): each change is

@@ -23,7 +23,7 @@ CLOUD_CHECKIN = "off"
 # immediately). "off" = no sign-in, read or post, and the TwoTimTwo calendar page is not
 # fetched (src/twotimtwo.js twoTimTwoOff). To restore: "on" and CLOUD_CHECKIN = "shadow".
 # "batch" (owner 2026-12-12, the low-request plan, src/batch.js): TwoTimTwo only on
-# Tuesday and Thursday at 2 AM Eastern; Wednesday checks in from Tuesday's copy and
+# Tuesday and Thursday at 5 AM Eastern; Wednesday checks in from Tuesday's copy and
 # writes nothing; the 6:15 PM and Thursday files are mailed to the owner to upload by
 # hand. Owner 2026-12-12, after the TwoTimTwo developer's emails: ON, trimmed ("only
 # sniff what you need": the roster every other week, the page and households monthly,
