@@ -2776,3 +2776,19 @@ Routes (signed in with the church passphrase):
 The store page: awana.kvbchurch.org/tools/store/ (`site/tools/store/`). Kept: `batch:store:<date>`
 (ids and numbers, sealed). Thursday's ending balance = `max(0, balance - spent)` (owner 2026-12-12).
 Nights of check-ins and spending are deleted after `NIGHTS_KEPT_DAYS` 9.
+
+### 10.37 Inactivate children who have not come (BUILT, owner 2026-12-17; the TwoTimTwo step NOT BUILT)
+
+`worker/src/inactivate.js`. Owner only (the church session AND `X-Mail-Owner`, or the owner's kept
+email sign-in), as 10.23. None of these routes makes a TwoTimTwo request.
+
+| Route | Answers |
+| --- | --- |
+| `GET /v1/inactivate/candidates?since=YYYY-MM-DD` | `{since, kids: [{id, first, last, club, lastSeen}], rosterAt, recordsFrom}`: every active child on Tuesday's kept roster with no club night in our records (`recent.js lastSeenOf`, D1 `seen_nights`) on or after `since`, minus those queued; 409 `no-roster`, 503 `no-records`, 400 `bad-date`. |
+| `GET /v1/inactivate` | `{waiting, done, problems, kids: [{id, s, at, first, last, club}], writes: 'off'}` |
+| `POST /v1/inactivate {ids}` | the ticked children join the queue (`added`); at most `INACTIVATE_MAX` 400. |
+| `POST /v1/inactivate/cancel {ids}` | waiting ones leave it (`removed`). |
+
+Kept: `inactivate:queue` sealed under the state key (ids and states only). The step that presses
+TwoTimTwo's Inactivate (a few a morning at 5 AM Mon/Tue/Thu/Fri/Sat, never Wed or Sun; owner
+2026-12-17) is built from Tuesday's one-time look behind its own off switch; until then the queue waits.

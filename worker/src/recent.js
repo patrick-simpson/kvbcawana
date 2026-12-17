@@ -179,6 +179,42 @@ export class Recent {
   }
 
   /**
+   * Each given clubber id's last club night in our records (YYYY-MM-DD), for the
+   * owner's inactivate list (owner 2026-12-17: "Use our own check-in records").
+   * Ids never seen are left out; null with no database or on a failed read.
+   * @param {string[]} ids @returns {Promise<Map<string, string>|null>}
+   */
+  async lastSeenOf(ids) {
+    const db = this.db;
+    if (!db) return null;
+    try {
+      const res = await db.prepare('SELECT tag, MAX(night) AS last FROM seen_nights GROUP BY tag').all();
+      const last = new Map((Array.isArray(res?.results) ? res.results : []).map((r) => [String(r.tag), String(r.last)]));
+      /** @type {Map<string, string>} */
+      const out = new Map();
+      for (const id of ids) {
+        const tag = await this.hashOf(id);
+        const night = tag ? last.get(tag) : undefined;
+        if (night) out.set(String(id), night);
+      }
+      return out;
+    } catch (err) {
+      console.error('[recent] reading last nights failed', err);
+      return null;
+    }
+  }
+
+  /** The first club night our records hold (YYYY-MM-DD), or null. */
+  async firstNight() {
+    const db = this.db;
+    if (!db) return null;
+    try {
+      const r = await db.prepare('SELECT MIN(night) AS first FROM seen_nights').first();
+      return r && r.first ? String(r.first) : null;
+    } catch { return null; }
+  }
+
+  /**
    * Each given clubber id's usual arrival: the average minutes after local midnight it was
    * first seen, over this season's club nights before today. Ids never timed are left out;
    * null with no database or on a failed read. @param {string[]} ids @returns {Promise<Map<string, number>|null>}

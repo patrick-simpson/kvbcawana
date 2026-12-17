@@ -69,6 +69,7 @@ import { Scoreboard, mountScoreboard } from './scoreboard.js';
 import { Prints, mountPrints } from './prints.js';
 import { ClubMail, mountClubMail } from './clubmail.js';
 import { GiveShares, mountGiveShares } from './givershares.js';
+import { Inactivate, mountInactivate } from './inactivate.js';
 import { parseSession, sessionBody } from './session.js';
 import { BadRequest, fail, json } from './http.js';
 import { Registry } from './registry.js';
@@ -455,6 +456,9 @@ export class SyncCore {
     // Hand out shares (givershares.js, routes.md 10.23): the owner's page, TwoTimTwo's Special Share Awards.
     this.giveShares = new GiveShares({ storage: this.storage, now: this.now, secret: () => this.watcher.creds()?.password, client: () => this.watcher.clientFor() });
     mountGiveShares(this.registry, this);   // GET /v1/shares/tonight, POST /v1/shares/give
+    // Inactivate children who have not come (inactivate.js, routes.md 10.37): the owner's list, no TwoTimTwo request.
+    this.inactivate = new Inactivate({ batch: this.batch, recent: () => this.recent, now: this.now });
+    mountInactivate(this.registry, this);
     // The change log (changes.js, routes.md 10.5): every write path below logs who
     // (device.js), when, which keys, before and after; a module that owns an
     // undoable kind adds its undoer to `undoers`.

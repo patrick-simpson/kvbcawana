@@ -1,0 +1,74 @@
+// Inactivate children who have not come (owner 2026-12-17): the owner's list
+// and queue. No TwoTimTwo request ever comes from these routes.
+import { describe, expect, it } from 'vitest';
+import { candidatesFrom } from '../src/inactivate.js';
+import { rosterCsv } from './fixtures.js';
+import { rig } from './rig.js';
+
+const OWNER = 'owner-code-123456';
+const KIDS = [
+  { id: '662', first: 'Kit', last: 'Tester', club: 'Sparks' },
+  { id: '663', first: 'Lu', last: 'Tester', club: 'T&T' },
+  { id: '664', first: 'Mo', last: 'Able', club: 'Cubbies' },
+];
+const ENV = { TWOTIMTWO_ACCESS: 'batch', CLOUD_CHECKIN: 'off', GP_ALERT_TO: 'owner@example.org', MAIL_OWNER_CODE: OWNER };
+
+async function setup() {
+  const t = await rig({ env: ENV, start: Date.parse('2026-10-13T08:59:00Z'), roster: () => rosterCsv(KIDS) });
+  t.core.clubMail.graph = async () => ({ ok: true, status: 202, body: {} });
+  // Tuesday's batch keeps the roster.
+  t.clock.t = Date.parse('2026-10-13T09:00:30Z');
+  for (let i = 0; i < 200; i++) {
+    await t.core.alarm();
+    const at = t.alarm.at;
+    if (typeof at !== 'number' || at > Date.parse('2026-10-13T11:00:00Z')) break;
+    if (at > t.clock.t) t.clock.t = at;
+  }
+  // Our records: Kit came on 10-07, Lu on 09-02, Mo never.
+  t.core.recent.lastSeenOf = async (ids) => new Map([['662', '2026-10-07'], ['663', '2026-09-02']].filter(([id]) => ids.includes(id)));
+  t.core.recent.firstNight = async () => '2026-08-26';
+  const owner = (m, p, b) => t.call(m, p, b, { 'X-Mail-Owner': OWNER });
+  return { t, owner };
+}
+
+describe('inactivate children who have not come', () => {
+  it('lists, by last name, the children with no night on or after the date', () => {
+    const kids = Object.fromEntries(KIDS.map((k) => [k.id, k]));
+    const out = candidatesFrom(kids, new Map([['662', '2026-10-07'], ['663', '2026-09-02']]), {}, '2026-10-01');
+    expect(out.map((k) => k.id)).toEqual(['664', '663']);
+    expect(out[0].lastSeen).toBe(null);
+    expect(candidatesFrom(kids, new Map(), { 664: { s: 'waiting' } }, '2026-10-01').map((k) => k.id)).toEqual(['662', '663']);
+  });
+
+  it('the owner only: the church passphrase alone is refused', async () => {
+    const { t } = await setup();
+    expect((await t.call('GET', '/v1/inactivate/candidates?since=2026-10-01')).status).toBe(403);
+    expect((await t.call('POST', '/v1/inactivate', { ids: ['664'] })).status).toBe(403);
+    expect((await t.call('GET', '/v1/inactivate', undefined, { 'X-Mail-Owner': 'wrong-code-000000' })).status).toBe(403);
+  });
+
+  it('shows the list, queues the ticked children, takes back a waiting one, and makes no TwoTimTwo request', async () => {
+    const { t, owner } = await setup();
+    const before = t.tt.calls.length;
+    const c = await owner('GET', '/v1/inactivate/candidates?since=2026-10-01');
+    expect(c.status).toBe(200);
+    expect(c.body.kids.map((k) => `${k.first} ${k.last} ${k.lastSeen}`)).toEqual(['Mo Able null', 'Lu Tester 2026-09-02']);
+    expect(c.body.recordsFrom).toBe('2026-08-26');
+    expect((await owner('GET', '/v1/inactivate/candidates?since=bad')).status).toBe(400);
+
+    expect((await owner('POST', '/v1/inactivate', { ids: ['664', '663', '999'] })).body.added).toBe(2);
+    const s = await owner('GET', '/v1/inactivate');
+    expect(s.body).toMatchObject({ waiting: 2, done: 0, writes: 'off' });
+    expect(s.body.kids.map((k) => k.first)).toEqual(['Mo', 'Lu']);
+    // Queued children leave the list of ones to tick.
+    expect((await owner('GET', '/v1/inactivate/candidates?since=2026-10-01')).body.kids).toEqual([]);
+
+    expect((await owner('POST', '/v1/inactivate/cancel', { ids: ['663'] })).body.removed).toBe(1);
+    expect((await owner('GET', '/v1/inactivate')).body.waiting).toBe(1);
+    expect(t.tt.calls.length).toBe(before);
+    // Kept sealed: no name in storage.
+    expect(t.storage.map.size).toBeGreaterThan(0);
+    const stored = JSON.stringify([...t.storage.map.entries()]);
+    expect(stored).not.toContain('Able');
+  });
+});
