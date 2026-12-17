@@ -14,7 +14,7 @@ import { rosterCsv } from './fixtures.js';
 import { sealJob } from './helpers.js';
 import { rig, row } from './rig.js';
 
-const TUE_159AM = Date.parse('2026-10-13T08:59:00Z');   // Tuesday 2026-10-13, 1:59 am EDT
+const TUE_159AM = Date.parse('2026-10-13T08:59:00Z');   // Tuesday 2026-10-13, 4:59 am EDT (a minute before the batch)
 const TUE = '2026-10-13';
 const WED = '2026-10-14';
 const THU = '2026-10-15';
@@ -40,7 +40,12 @@ const HANDBOOK = (u) => (u.searchParams.get('club_id')
 async function batchRig(start = TUE_159AM) {
   const t = await rig({ env: { ...ENV, HANDBOOK_TOKEN: 'hb-token' }, start, roster, handbook: HANDBOOK, households: () => '"Household ID","Active Clubbers"\r\n"1","Kit Tester, Lu Tester"\r\n' });
   t.mails = [];
-  t.core.clubMail.graph = async (method, path, body) => { t.mails.push({ method, path, body }); return { ok: true, status: 202, body: {} }; };
+  t.looks = [];
+  // The one-time look's mail (ttlook.js) is kept apart from the files' mails.
+  t.core.clubMail.graph = async (method, path, body) => {
+    (/one-time look/.test(body?.message?.subject || '') ? t.looks : t.mails).push({ method, path, body });
+    return { ok: true, status: 202, body: {} };
+  };
   return t;
 }
 
@@ -256,6 +261,24 @@ describe('batch mode: the week', () => {
     t.clock.t = Date.parse('2026-10-27T09:00:30Z');
     await runAlarms(t, Date.parse('2026-10-27T11:00:00Z'));
     expect(t.tt.calls.slice(mark2).some((c) => c.path.startsWith('/clubber/csv'))).toBe(true);
+  });
+
+  it('the one-time look (owner 2026-12-17): the first Tuesday reads the check-in page and one child\'s page once, writes nothing, mails only the shape; never again', async () => {
+    const t = await batchRig();
+    t.clock.t = Date.parse('2026-10-13T09:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-13T11:00:00Z'));
+    const first = t.tt.calls;
+    expect(first.filter((c) => c.path.startsWith('/clubber/update/'))).toHaveLength(1);
+    expect(first.every((c) => (c.method || 'GET') === 'GET' || c.path.startsWith('/site/login'))).toBe(true);
+    expect(t.looks).toHaveLength(1);
+    const words = t.looks[0].body.message.body.content;
+    expect(words).toMatch(/Nothing was changed/);
+    for (const k of ['Kit', 'Tester', '662', '663']) expect(words).not.toContain(k);
+    const mark = t.tt.calls.length;
+    t.clock.t = Date.parse('2026-10-20T09:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-20T11:00:00Z'));
+    expect(t.tt.calls.slice(mark).some((c) => c.path.startsWith('/clubber/update/'))).toBe(false);
+    expect(t.looks).toHaveLength(1);
   });
 
   it('never a request on a Wednesday or a Sunday, even from a batch\'s own client', async () => {

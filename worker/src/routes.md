@@ -2751,6 +2751,7 @@ gate), and a missed batch is caught up the same day only.
   import file (Meeting Date, First Name, Last Name, Club Name; no header; `IMPORT_DATE_FORMAT`
   ymd|mdy), mailed to `IMPORT_MAIL_TO`, else `GP_ALERT_TO`, else the Awana mailbox (Graph,
   `saveToSentItems: false`). No request. The owner uploads it by hand.
+- **The one-time look** (owner 2026-12-17): the last step of the first Tuesday batch after it ships, `look` (`ttlook.js`): `/clubber/checkin`, its CSV tab, one child's `/clubber/update/<id>`, read once ever (`batch:look`), nothing written; the pages' shape only is mailed to the owner and the Awana mailbox.
 - **Thursday 5:00 AM** (until 11 PM): Wednesday's attendance into `recent.js` (no request: TwoTimTwo's
   check-in report is never read), the books (5 clubs), and on a store night with spending the roster
   once more (balances after the import). Then the late file (everyone after the 6:15 file, plus anyone
