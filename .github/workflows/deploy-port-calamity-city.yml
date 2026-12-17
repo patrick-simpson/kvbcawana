@@ -65,3 +65,22 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: "false"
         run: npx wrangler deploy
+
+      # Player feedback (game repo server/README.md): when the secret PORT_CALAMITY_FEEDBACK_TOKEN is set (a fine-grained
+      # GitHub token, Issues: Read and write on patrick-simpson/port-calamity-feedback only), store it in the Worker as
+      # FEEDBACK_GH_TOKEN. Not set: nothing happens and /feedback keeps answering "feedback not set up". The token goes
+      # through stdin, never the command line, and is never echoed.
+      - name: Store the feedback token (only when the secret is set)
+        working-directory: game/server
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FEEDBACK_TOKEN: ${{ secrets.PORT_CALAMITY_FEEDBACK_TOKEN }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          if [ -z "$FEEDBACK_TOKEN" ]; then
+            echo "PORT_CALAMITY_FEEDBACK_TOKEN is not set: feedback stays off."
+            exit 0
+          fi
+          printf '%s' "$FEEDBACK_TOKEN" | npx wrangler secret put FEEDBACK_GH_TOKEN > /dev/null
+          echo "Feedback token stored."
