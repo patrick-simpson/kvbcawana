@@ -116,7 +116,7 @@ export async function resolveSyncUrl(opts = {}) {
  * One request to the Worker. Never throws.
  * @param {string} base
  * @param {string} path
- * @param {{method?: string, body?: unknown, session?: string, fetchFn?: typeof fetch}} [opts]
+ * @param {{method?: string, body?: unknown, session?: string, fetchFn?: typeof fetch, headers?: Record<string, string>}} [opts]
  * @returns {Promise<{ok: boolean, status: number, body: any}>} status 0 = unreachable
  */
 export async function syncRequest(base, path, opts = {}) {
@@ -128,7 +128,8 @@ export async function syncRequest(base, path, opts = {}) {
   if (opts.session) {
     try { who = deviceHeaders(); } catch { /* the call goes without the log's who */ }
   }
-  const headers = { ...req.init.headers, ...who };
+  // Extra headers a caller names (the owner's code on the inactivate card, memory only).
+  const headers = { ...req.init.headers, ...who, ...(opts.headers && typeof opts.headers === 'object' ? opts.headers : {}) };
   try {
     return await readResponse(await fetchFn(req.url, { ...req.init, headers, cache: 'no-store' }));
   } catch {

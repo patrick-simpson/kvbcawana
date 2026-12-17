@@ -230,7 +230,7 @@ export async function publishViaSync(kind, payload) {
  * One signed-in request to the Worker (the screen registry's routes use it).
  * Never throws; status 0 is unreachable, -1 is not signed in here.
  * @param {string} path
- * @param {{method?: string, body?: unknown}} [opts]
+ * @param {{method?: string, body?: unknown, headers?: Record<string, string>}} [opts]
  * @returns {Promise<{ok: boolean, status: number, body: any}>}
  */
 export async function syncAuthed(path, opts = {}) {

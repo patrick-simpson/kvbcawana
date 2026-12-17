@@ -29,7 +29,7 @@ export function whyFailed(res) {
 
 /**
  * @param {string} path
- * @param {{ method?: string, body?: unknown }} [opts]
+ * @param {{ method?: string, body?: unknown, headers?: Record<string, string> }} [opts]
  * @returns {Promise<Answer>}
  */
 export async function call(path, opts = {}) {
@@ -193,3 +193,23 @@ export function undoFailure(a) {
   if (a.status === 503) return 'The setting it belongs to is switched off, so it cannot be undone right now.';
   return a.message;
 }
+
+// Inactivate children who have not come (worker/src/inactivate.js, routes.md 10.37; owner
+// 2026-12-17): owner only, so each call carries the owner's code (memory only) or the
+// owner's kept email sign-in from this browser (awanaMailToken.v1, made by the email page).
+/** @param {string} code @returns {Record<string, string>} */
+function ownerHeaders(code) {
+  if (code) return { 'X-Mail-Owner': code };
+  try {
+    const kept = localStorage.getItem('awanaMailToken.v1');
+    return kept ? { 'X-Mail-Token': kept.trim() } : {};
+  } catch { return {}; }
+}
+/** @param {string} since @param {string} code */
+export const getInactivateCandidates = (since, code) => call(`/v1/inactivate/candidates?since=${encodeURIComponent(since)}`, { headers: ownerHeaders(code) });
+/** @param {string} code */
+export const getInactivate = (code) => call('/v1/inactivate', { headers: ownerHeaders(code) });
+/** @param {string[]} ids @param {string} code */
+export const postInactivate = (ids, code) => call('/v1/inactivate', { method: 'POST', body: { ids }, headers: ownerHeaders(code) });
+/** @param {string[]} ids @param {string} code */
+export const cancelInactivate = (ids, code) => call('/v1/inactivate/cancel', { method: 'POST', body: { ids }, headers: ownerHeaders(code) });

@@ -8,6 +8,7 @@ import MissionControl from '../MissionControl.jsx';
 import NoticeCard from '../NoticeCard.jsx';
 import BackwardsNightCard from '../BackwardsNightCard.jsx';
 import StoreNightCard from '../StoreNightCard.jsx';
+import InactivateCard from '../InactivateCard.jsx';
 import { RecentChangesCard } from '../ChangeLogCard.jsx';
 
 /** ?mission=0 hides the mission control card (the kill switch, docs/SETTINGS-OVERHAUL.md section 10). */
@@ -92,6 +93,7 @@ export function TonightSection({
       {calendarCard}
 
       {live && <RecentChangesCard goTo={goTo} />}
+      {live && page && <InactivateCard />}
 
       {!page && <AboutCard build={build} part="screen" />}
     </>
