@@ -3,13 +3,15 @@
 import { describe, expect, it } from 'vitest';
 import { candidatesFrom } from '../src/inactivate.js';
 import { rosterCsv } from './fixtures.js';
-import { rig } from './rig.js';
+import { rig, row } from './rig.js';
+import { sealJob } from './helpers.js';
 
 const OWNER = 'owner-code-123456';
 const KIDS = [
   { id: '662', first: 'Kit', last: 'Tester', club: 'Sparks' },
   { id: '663', first: 'Lu', last: 'Tester', club: 'T&T' },
   { id: '664', first: 'Mo', last: 'Able', club: 'Cubbies' },
+  { id: '665', first: 'Ivy', last: 'Gone', club: 'Sparks', inactive: true },
 ];
 const ENV = { TWOTIMTWO_ACCESS: 'batch', CLOUD_CHECKIN: 'off', GP_ALERT_TO: 'owner@example.org', MAIL_OWNER_CODE: OWNER };
 
@@ -70,5 +72,25 @@ describe('inactivate children who have not come', () => {
     expect(t.storage.map.size).toBeGreaterThan(0);
     const stored = JSON.stringify([...t.storage.map.entries()]);
     expect(stored).not.toContain('Able');
+  });
+
+  it('an inactive child (owner 2026-12-17): shown at check-in marked inactive, never on the inactivate list, checks in and goes in the 6:15 file, with no request', async () => {
+    const { t, owner } = await setup();
+    // Already inactive: not offered again.
+    expect((await owner('GET', '/v1/inactivate/candidates?since=2026-10-01')).body.kids.map((k) => k.id)).not.toContain('665');
+    const before = t.tt.calls.length;
+    t.clock.t = Date.parse('2026-10-14T22:00:00Z');   // Wednesday 6 pm
+    const st = await t.station();
+    const ros = await t.call('GET', '/v1/desk/roster');
+    const ivy = ros.body.kids.find((k) => k.clubberId === '665');
+    expect(ivy).toMatchObject({ first: 'Ivy', last: 'Gone', inactive: true, checkedIn: false });
+    expect(ros.body.kids.find((k) => k.clubberId === '662').inactive).toBeUndefined();
+    const { bundle } = await sealJob([st], { name: 'sealed' }, { night: '2026-10-14' });
+    const ci = await t.call('POST', '/v1/desk/checkin', { night: '2026-10-14', clubberId: '665', items: {}, historyRow: row('checkin', '2026-10-14'), job: bundle });
+    expect(ci.status).toBe(200);
+    expect((await t.call('GET', '/v1/desk/roster')).body.kids.find((k) => k.clubberId === '665').checkedIn).toBe(true);
+    const file = await t.core.batch.fileFor('2026-10-14', 'early');
+    expect(file.csv).toContain('2026-10-14,Ivy,Gone,Sparks');
+    expect(t.tt.calls.length).toBe(before);
   });
 });

@@ -269,6 +269,27 @@ test('sign in, search, check two siblings in with Bible and a friend, undo one, 
   await expect(page.locator('#count-pill')).toHaveText('1 in');
 });
 
+test('an inactive child (owner 2026-12-17): never in the main grid, last in "Not here", marked, found by search, and checks in', async ({ page }) => {
+  const kids = [
+    { clubberId: '11', first: 'Ada', last: 'Tester', club: 'Cubbies', clubId: '1', checkedIn: false },
+    { clubberId: '21', first: 'Ivy', last: 'Gone', club: 'Sparks', clubId: '2', checkedIn: false, inactive: true },
+  ];
+  const { world } = await stubSite(page, { kids, simple: true });
+  world.busyFirst = false;
+  await signIn(page);
+  const list = page.locator('#list');
+  await expect(list).toContainText('1 family still to come', { timeout: 10_000 });
+  await expect(page.locator('.fams .fam', { hasText: 'Gone' })).toHaveCount(0);
+  const away = page.locator('.away');
+  await expect(away).toContainText('Not here the last two club nights · 1');
+  await expect(away.locator('.famsm', { hasText: 'Ivy Gone' })).toContainText('Inactive');
+  // Search finds her, at the bottom.
+  await search(page).fill('ivy');
+  await expect(page.locator('.away .famsm', { hasText: 'Ivy Gone' })).toBeVisible();
+  await page.locator('.away .famsm', { hasText: 'Ivy Gone' }).click();
+  await expect.poll(() => world.posts.filter((p) => p.path === '/v1/desk/checkin').map((p) => p.body.clubberId)).toEqual(['21']);
+});
+
 test('a walk-in name tag prints and is welcomed but never counted; leader and custom labels print without a check-in', async ({ page }) => {
   test.setTimeout(60_000);
   const { world, stationRing } = await stubSite(page);

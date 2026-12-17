@@ -35,7 +35,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
  */
 export function candidatesFrom(kids, lastSeen, queued, since) {
   return Object.entries(kids)
-    .filter(([id]) => !queued[id])
+    .filter(([id, k]) => !queued[id] && !(/** @type {any} */ (k)).inactive)
     .map(([id, k]) => ({ id, first: k.first, last: k.last, club: k.club, lastSeen: lastSeen.get(id) || null }))
     .filter((k) => !k.lastSeen || k.lastSeen < since)
     .sort((a, b) => a.last.localeCompare(b.last) || a.first.localeCompare(b.first));

@@ -263,9 +263,11 @@ export function storeEnding(current, spent) {
 
 /**
  * The children from a parsed roster export: id -> first, last, club (as
- * TwoTimTwo spells them) and share balance. Inactive children are left out.
+ * TwoTimTwo spells them) and share balance. Inactive children are KEPT, marked
+ * `inactive: true` (owner 2026-12-17: they show at check-in, and a check-in
+ * reactivates them).
  * @param {{ header: string[], rows: string[][] }} roster
- * @returns {Record<string, { first: string, last: string, club: string, balance?: number }>}
+ * @returns {Record<string, { first: string, last: string, club: string, balance?: number, inactive?: true }>}
  */
 export function kidsFromRoster(roster) {
   const keys = roster.header.map(rosterKey);
@@ -277,13 +279,16 @@ export function kidsFromRoster(roster) {
   for (const row of roster.rows) {
     const id = String(row[idI] ?? '').trim();
     if (!ID_RE.test(id)) continue;
-    if (inI >= 0 && /^(?:y|yes|true|1|x|inactive)$/i.test(String(row[inI] ?? '').trim())) continue;
+    const inactive = inI >= 0 && /^(?:y|yes|true|1|x|inactive)$/i.test(String(row[inI] ?? '').trim());
     const kid = {
       first: String(row[fI] ?? '').replace(/\s+/g, ' ').trim().slice(0, 60),
       last: String(row[lI] ?? '').replace(/\s+/g, ' ').trim().slice(0, 60),
       club: cI >= 0 ? String(row[cI] ?? '').replace(/\s+/g, ' ').trim().slice(0, 40) : '',
     };
-    out[id] = id in balances ? { ...kid, balance: balances[id] } : kid;
+    /** @type {{ first: string, last: string, club: string, balance?: number, inactive?: true }} */
+    const one = id in balances ? { ...kid, balance: balances[id] } : { ...kid };
+    if (inactive) one.inactive = true;
+    out[id] = one;
   }
   return out;
 }
@@ -647,7 +652,7 @@ export class Batch {
       if (csv.ok) lines.push(`Ended at: ${csv.path}`, ...describePage(csv.html, { optionWords: true }));
     }
     const r = await this.roster();
-    const id = r ? Object.keys(r.kids)[0] : null;
+    const id = r ? (Object.keys(r.kids).find((x) => !r.kids[x].inactive) || null) : null;
     if (id) {
       const kid = r.kids[id];
       const hide = { id, first: kid.first, last: kid.last };
@@ -752,7 +757,7 @@ export class Batch {
     const pageInfo = p && p.page ? p.page : { calendarId: '', events: [], clubs: {} };
     const roster = Object.entries(/** @type {Record<string, any>} */ (r.kids)).map(([id, k]) => {
       const c = pageInfo.clubs[id] || {};
-      return { clubberId: id, clubId: c.clubId || '', name: `${k.first} ${k.last}`.trim(), club: c.club || k.club, checkedIn: here.has(id) };
+      return { clubberId: id, clubId: c.clubId || '', name: `${k.first} ${k.last}`.trim(), club: c.club || k.club, checkedIn: here.has(id), ...(k.inactive ? { inactive: true } : {}) };
     });
     return {
       ok: true,
@@ -1025,7 +1030,8 @@ export class Batch {
     const s = (await this.getSealed(`batch:store:${night}`)) || { spent: {} };
     const here = new Set(this.hereIds(await this.openNight(night)));
     await this.getSealed('batch:page');
-    const kids = Object.entries(/** @type {Record<string, any>} */ (r.kids)).map(([id, k]) => {
+    // An inactive child shows on the store page only once checked in tonight.
+    const kids = Object.entries(/** @type {Record<string, any>} */ (r.kids)).filter(([id, k]) => !k.inactive || here.has(id)).map(([id, k]) => {
       const start = storeStart(k.balance);
       const spent = Math.max(0, Number(s.spent[id]) || 0);
       return { id, first: k.first, last: k.last, club: k.club, start, spent, left: Math.max(0, start - spent), here: here.has(id) };

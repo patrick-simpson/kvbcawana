@@ -175,6 +175,7 @@ export function compactPage(page) {
     })),
     roster: (Array.isArray(page?.roster) ? page.roster : []).map((/** @type {any} */ k) => ({
       clubberId: String(k.clubberId ?? ''), clubId: String(k.clubId ?? ''), name: String(k.name ?? '').slice(0, 80), club: String(k.club ?? '').slice(0, 40), checkedIn: !!k.checkedIn,
+      ...(k.inactive === true ? { inactive: true } : {}),
     })),
   };
 }
@@ -588,7 +589,7 @@ export class Desk {
       const parts = String(k.name || '').trim().split(/\s+/);
       // A child a late BARF friend's undo and redo holds (barf.js) stays checked in here too.
       const held = typeof this.watcher.held === 'function' && this.watcher.held(k.clubberId);
-      return { clubberId: k.clubberId, first: parts[0] || '', last: parts.slice(1).join(' '), club: k.club, clubId: k.clubId, checkedIn: !!k.checkedIn || held || this.deskChecked_(k.clubberId) };
+      return { clubberId: k.clubberId, first: parts[0] || '', last: parts.slice(1).join(' '), club: k.club, clubId: k.clubId, checkedIn: !!k.checkedIn || held || this.deskChecked_(k.clubberId), ...(k.inactive === true ? { inactive: true } : {}) };
     });
     // Checked in on TwoTimTwo: the page dropped their row, the report lists them.
     const listed = new Map(kids.map((/** @type {any} */ k) => [k.clubberId, k]));

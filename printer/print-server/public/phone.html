@@ -242,6 +242,7 @@
   .card .tag { margin-left: auto; font-family: var(--f-label); font-size: 14px; letter-spacing: .05em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; background: #E2E8F0; color: #475569; white-space: nowrap; }
   .away { margin-top: 18px; }
   .away .lead { color: var(--ink-faint); }
+  .famsm.inactive .tag { font-size: 12px; font-weight: 700; color: var(--ink-faint); margin-left: auto; }
   .awayrow { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
   .famsm { display: flex; align-items: center; gap: 7px; height: 44px; padding: 0 10px; border-radius: 12px; box-shadow: 0 1px 4px rgba(15,23,42,.08); }
   .famsm .dots { display: flex; gap: 3px; flex: none; }
@@ -1205,7 +1206,7 @@ function applyRoster(data) {
     var was = old['id:' + String(k.clubberId)];
     if (hadRoster && was && !was.checkedIn && k.checkedIn && !Object.prototype.hasOwnProperty.call(STATE, 'id:' + String(k.clubberId))
       && (!ONLY || ONLY.indexOf(clubKit(k.club || '')) !== -1)) news.push({ name: (String(k.first || '') + ' ' + String(k.last || '')).trim(), out: false });
-    return { clubberId: String(k.clubberId), name: (String(k.first || '') + ' ' + String(k.last || '')).trim(), club: k.club || '', clubId: k.clubId || '', checkedIn: !!k.checkedIn, away: k.away === true, shares: typeof k.shares === 'number' ? k.shares : null, gained: typeof k.gained === 'number' ? k.gained : null };
+    return { clubberId: String(k.clubberId), name: (String(k.first || '') + ' ' + String(k.last || '')).trim(), club: k.club || '', clubId: k.clubId || '', checkedIn: !!k.checkedIn, away: k.away === true, inactive: k.inactive === true, shares: typeof k.shares === 'number' ? k.shares : null, gained: typeof k.gained === 'number' ? k.gained : null };
   }).filter(function(sk) {
     return !ONLY || ONLY.indexOf(clubKit(sk.club)) !== -1;
   }).map(function(sk) {
@@ -1320,10 +1321,22 @@ function itemsFor(club) {
   var has = function(list) { return (list || []).some(function(c) { return clubKit(c) && clubKit(c) === clubKit(club); }); };
   return { bible: has(ITEMS.bible), friend: has(ITEMS.friend) };
 }
+// An inactive child (owner 2026-12-17: "still have them show up under the search and ...
+// if you scroll down under the past two weeks group") counts as not here lately, whatever
+// the nights say; checking them in works as for anyone (the Worker reactivates them later).
+function isInactive(c) { return !!(c.kid && c.kid.inactive === true); }
+function allInactive(f) { return f.kids.every(isInactive); }
 function isAway(f) {
-  if (AWAY_READY) return f.kids.every(function(k) { return !!(k.kid && k.kid.away === true); });
-  if (!RECENT) return false;
-  return f.kids.every(function(k) { return !RECENT.names[norm(k.name)] && !(k.kid && RECENT.ids[k.kid.clubberId]); });
+  return f.kids.every(function(k) {
+    if (isInactive(k)) return true;
+    if (AWAY_READY) return !!(k.kid && k.kid.away === true);
+    if (!RECENT) return false;
+    return !RECENT.names[norm(k.name)] && !(k.kid && RECENT.ids[k.kid.clubberId]);
+  });
+}
+// Inactive families go last in the "Not here" group (owner: "if you scroll down").
+function inactiveLast(list) {
+  return list.filter(function(f) { return !allInactive(f); }).concat(list.filter(allInactive));
 }
 // After the roster is on screen, never in the way of a check-in: the history's
 // last two club nights, read once (again after a while if it could not be).
@@ -1480,6 +1493,7 @@ function awayButton(f, prefix) {
   b.appendChild(dots);
   b.appendChild(el('span', 'nm', f.kids.length === 1 ? f.kids[0].name : f.name));
   if (f.kids.length > 1) b.appendChild(el('span', 'n', String(f.kids.length)));
+  if (allInactive(f)) { b.classList.add('inactive'); b.appendChild(el('span', 'tag', 'Inactive')); }
   b.setAttribute('aria-label', famLabel(f));
   b.onclick = function() { famClick(f); };
   return b;
@@ -1492,7 +1506,7 @@ function kidCard(p) {
   b.style.setProperty('--deep', club.deep);
   var txt = el('div'); txt.style.cssText = 'flex:1;min-width:0';
   txt.appendChild(el('div', 'nm', p.name));
-  txt.appendChild(el('div', 'cl', p.clubName || ''));
+  txt.appendChild(el('div', 'cl', (p.clubName || '') + (isInactive(p) && !p.checkedIn ? ' · inactive' : '')));
   b.appendChild(txt);
   if (p.checkedIn) { b.appendChild(el('span', 'tag', 'Checked in')); b.setAttribute('aria-disabled', 'true'); }
   else b.onclick = function() { if (ONE_TAP) quickCheckIn([p], null); else openKid(p); };
@@ -1570,10 +1584,11 @@ function renderFamilies(list) {
   var all = groupFamilies(waitingPeople(), HOUSEHOLDS);
   if (!all.length) { list.appendChild(el('div', 'cheer', 'Everyone’s checked in!')); return; }
   var main = all.filter(function(f) { return !isAway(f); });
-  var away = all.filter(isAway);
-  if (!main.length) { main = away; away = []; }
-  var lead = el('div', 'lead', main.length + (main.length === 1 ? ' family' : ' families') + ' still to come');
-  list.appendChild(lead);
+  var away = inactiveLast(all.filter(isAway));
+  // Only inactive children left: they stay in the "Not here" group below, never the main grid.
+  if (!main.length) { main = away.filter(function(f) { return !allInactive(f); }); away = away.filter(allInactive); }
+  if (!main.length) list.appendChild(el('div', 'cheer', 'Everyone’s checked in!'));
+  else list.appendChild(el('div', 'lead', main.length + (main.length === 1 ? ' family' : ' families') + ' still to come'));
   var W = list.clientWidth - 24;
   var H = window.innerHeight - (list.getBoundingClientRect().top + (window.scrollY || 0)) - 60;   // from the page's top: the same at any scroll
   // Two columns on a phone (three or more on a tablet or the desk), tall
@@ -1621,7 +1636,7 @@ function renderSearch(list, q) {
   }
   var exact = famsFor(r.matches);
   var near = norm(q).length >= 3 ? famsFor(r.close) : [];
-  var away = exact.concat(near).filter(isAway);
+  var away = inactiveLast(exact.concat(near).filter(isAway));
   exact = exact.filter(function(f) { return !isAway(f); });
   near = near.filter(function(f) { return !isAway(f); });
   var awayKid = {};

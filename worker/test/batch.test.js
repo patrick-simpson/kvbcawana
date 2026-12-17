@@ -374,9 +374,13 @@ describe('batch mode: the pure parts', () => {
     expect(storeEnding(4, 0)).toEqual({ take: 0, ending: 4 });
   });
 
-  it('kidsFromRoster keeps id, names, club and balance, and leaves inactive children out', () => {
-    const r = { header: ['Clubber ID', 'Inactive', 'First Name', 'Last Name', 'Club', 'Share Balance'], rows: [['1', '', 'Ann', 'Lee', 'Sparks', '3'], ['2', 'Y', 'Bo', 'Ray', 'T&T', '1']] };
-    expect(kidsFromRoster(r)).toEqual({ 1: { first: 'Ann', last: 'Lee', club: 'Sparks', balance: 3 } });
+  it('kidsFromRoster keeps id, names, club and balance, and keeps inactive children marked (owner 2026-12-17; until then they were left out)', () => {
+    const r = { header: ['Clubber ID', 'Inactive', 'First Name', 'Last Name', 'Club', 'Share Balance'], rows: [['1', '', 'Ann', 'Lee', 'Sparks', '3'], ['2', 'Y', 'Bo', 'Ray', 'T&T', '1'], ['3', 'N', 'Cy', 'Ray', 'T&T', '']] };
+    expect(kidsFromRoster(r)).toEqual({
+      1: { first: 'Ann', last: 'Lee', club: 'Sparks', balance: 3 },
+      2: { first: 'Bo', last: 'Ray', club: 'T&T', balance: 1, inactive: true },
+      3: { first: 'Cy', last: 'Ray', club: 'T&T' },
+    });
   });
 
   it('the deployed config: batch mode (owner 2026-12-12), the old live reading off, store writes off', () => {

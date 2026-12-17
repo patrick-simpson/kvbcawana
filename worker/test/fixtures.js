@@ -138,7 +138,7 @@ export const ROSTER_HEADER = ['Clubber ID', 'Inactive', 'First Name', 'Last Name
  * TwoTimTwo's /clubber/csv: a BOM, the quoted header, a row per child, the
  * "Clubber Count=<n>" footer (`count` overrides it: a cut download), a blank
  * line and FILTER,VALUE. Every name and value is made up.
- * @param {{ id: string|number, first: string, last: string, club?: string, notes?: string, birthdate?: string, photo?: string }[]} kids
+ * @param {{ id: string|number, first: string, last: string, club?: string, notes?: string, birthdate?: string, photo?: string, inactive?: boolean }[]} kids
  * @param {{ count?: number }} [o]
  */
 export function rosterCsv(kids, { count = kids.length } = {}) {
@@ -147,7 +147,7 @@ export function rosterCsv(kids, { count = kids.length } = {}) {
   for (const k of kids) {
     /** @type {Record<string, unknown>} */
     const values = {
-      'Clubber ID': k.id, Inactive: 'N', 'First Name': k.first, 'Last Name': k.last, Gender: 'F', Grade: '2', Club: k.club || 'Sparks',
+      'Clubber ID': k.id, Inactive: k.inactive ? 'Y' : 'N', 'First Name': k.first, 'Last Name': k.last, Gender: 'F', Grade: '2', Club: k.club || 'Sparks',
       Group: 'Red', 'Handbook Group': 'Group 1', Birthdate: k.birthdate || '3/3/2017', Notes: k.notes || '', 'Med Release?': 'Yes',
       'Photo Release?': k.photo || 'Yes', 'Parent/Guardian#1': `Pat ${k.last}`, Address1: '12 Elmwood Street', City: 'Augusta', Zip: '04330',
       'Primary Phone': '555-0100', Email: 'family@example.org', 'Emergency Contact': 'Grandma 555-0199', 'Doctor Name': 'Dr Example',
