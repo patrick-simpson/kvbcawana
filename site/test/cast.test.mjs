@@ -973,8 +973,8 @@ test('the desk, super simple: one screen; Add, Connect a phone and More hold the
   assert.doesNotMatch(deskPage, /class="pane"|id="drawer"|id="nav-pill"|id="key-hint"|\[data-key\]::after/);
   assert.doesNotMatch(desk, /KEY_HINTS|placePill/);
   // The title bar: Connect a phone and More; the button says "Phone connected" with a dot once one is.
-  assert.match(deskPage, /id="btn-connect" aria-haspopup="dialog" aria-controls="conn-dlg" data-on="false">[\s\S]*?<span id="connect-words">Connect a phone<\/span><\/button>/);
-  assert.match(desk, /setText\(\$\('connect-words'\), here \? 'Phone connected' : 'Connect a phone'\);/);
+  assert.match(deskPage, /id="btn-connect" aria-haspopup="dialog" aria-controls="conn-dlg" data-on="false">[\s\S]*?<span id="connect-words">Connect a phone or laptop<\/span><\/button>/);
+  assert.match(desk, /setText\(\$\('connect-words'\), here \? 'Presenter connected' : 'Connect a phone or laptop'\);/);
   assert.match(deskPage, /#btn-connect\[data-on="true"\] \.pdot \{ display: block; \}/);
   // The three big buttons under the picture: Back, Next (with what is next), Black; Take it down small beside Black.
   const cmds = deskPage.slice(deskPage.indexOf('<div class="cmds">'), deskPage.indexOf('<p class="quietline" id="desk-notes"'));

@@ -288,13 +288,16 @@ function drawRoom(body) {
   setText($('desk-code'), code ? formatCode(code) : '— — —');
   $('desk-code').setAttribute('aria-label', code ? `Code ${code.split('').join(' ')}` : 'No code yet');
   setText($('desk-code-small'), code ? formatCode(code) : '— — —');
+  setText($('join-code'), code ? formatCode(code) : '— — —');
   const here = body.presenter === true;
   $('conn').dataset.presenter = String(here);
-  // The title bar's button says so: "● Phone connected" (its dialog then offers Disconnect).
+  // The title bar's button says so: "● Presenter connected" (its dialog then offers Disconnect).
+  // While nobody is connected the join line above the TV shows the address and the code.
+  $('join-line').hidden = here || !code;
   $('btn-connect').dataset.on = String(here);
-  setText($('connect-words'), here ? 'Phone connected' : 'Connect a phone');
-  setText($('code-h'), here ? 'Phone connected' : 'Connect a phone');
-  setText($('desk-presenter'), here ? 'A phone is connected' : 'None connected');
+  setText($('connect-words'), here ? 'Presenter connected' : 'Connect a phone or laptop');
+  setText($('code-h'), here ? 'Presenter connected' : 'Connect a phone or laptop');
+  setText($('desk-presenter'), here ? 'A presenter is connected' : 'None connected');
   $('desk-presenter').dataset.on = String(here);
   $('presence').dataset.on = String(here);
   $('presence').title = here ? 'Presenter: connected' : 'Presenter: none connected';
@@ -966,6 +969,7 @@ function wireLayout() {
   $('drawer-close').addEventListener('click', closeDialogs);
   $('smoke').addEventListener('click', closeDialogs);
   $('btn-connect').addEventListener('click', () => { openDialog('conn-dlg'); $('conn-close').focus({ preventScroll: true }); });
+  $('join-line').addEventListener('click', () => { openDialog('conn-dlg'); $('conn-close').focus({ preventScroll: true }); });
   $('conn-close').addEventListener('click', closeDialogs);
   $('btn-more').addEventListener('click', () => { if (!closeMore()) openMore(); });
   $('more-menu').addEventListener('keydown', onMoreKey);
@@ -1190,6 +1194,7 @@ function wireMonitors() {
 async function start() {
   setText($('desk-addr'), addressWords(presenterUrl(location.href)));
   setText($('desk-addr-small'), addressWords(presenterUrl(location.href)));
+  setText($('join-addr'), addressWords(presenterUrl(location.href)));
   session = await sessionFromHost();
   if (!session) {
     off('Open this on the lobby computer', 'This page is the lobby computer’s Cast control. It opens by itself on its second screen while Cast is on. To present from this device, go to the address below and type the code on the TV.');

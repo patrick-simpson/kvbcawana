@@ -314,7 +314,7 @@ test('a video: play / pause, a time bar and volume under the picture, gone when 
 test('Connect a phone: the code big and the QR; once a phone is, "Phone connected" and Disconnect', async (t) => {
   if (!browser) { t.skip(why || 'no browser'); return; }
   const { page, w } = await open(t);
-  assert.equal(await page.textContent('#connect-words'), 'Connect a phone');
+  assert.equal(await page.textContent('#connect-words'), 'Connect a phone or laptop');
   await page.click('#btn-connect');
   await page.waitForSelector('#conn-dlg:not([hidden])');
   assert.equal(await page.textContent('#desk-code'), '482 913');
@@ -328,12 +328,12 @@ test('Connect a phone: the code big and the QR; once a phone is, "Phone connecte
   await page.waitForSelector('#conn-dlg', { state: 'hidden' });
   // A phone joins: the button says so, and its box offers Disconnect.
   w.presenter = true;
-  await page.waitForFunction(() => document.getElementById('connect-words').textContent === 'Phone connected');
+  await page.waitForFunction(() => document.getElementById('connect-words').textContent === 'Presenter connected');
   assert.equal(await page.locator('#btn-connect .pdot').isVisible(), true);
   await page.click('#btn-connect');
   await page.waitForSelector('#btn-kick', { state: 'visible' });
   await page.click('#btn-kick');
-  await page.waitForFunction(() => document.getElementById('connect-words').textContent === 'Connect a phone');
+  await page.waitForFunction(() => document.getElementById('connect-words').textContent === 'Connect a phone or laptop');
   assert.equal(w.kicks, 1);
 });
 

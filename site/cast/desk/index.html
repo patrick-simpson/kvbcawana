@@ -554,7 +554,13 @@
   .result b { font-size: 16px; line-height: 22px; }
   #add-panes .expander { margin-top: 12px; }
 
-  /* Connect a phone: the code big, the QR on a white tile, one line of help. */
+  /* The join line above the TV picture while no presenter is connected (owner 2026-12-20). */
+  .join-line { display: block; width: 100%; margin: 0 0 12px; padding: 10px 14px; text-align: left; font-size: 16px; line-height: 22px;
+    color: var(--text); background: var(--ctl, transparent); border: 1px solid var(--stroke-strong); border-radius: 8px; cursor: pointer; }
+  .join-line[hidden] { display: none; }
+  .join-line b { font-weight: 600; white-space: nowrap; }
+  #join-code { font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+  /* Connect a phone or laptop: the code big, the QR on a white tile, one line of help. */
   .conn-dlg { width: min(720px, calc(100vw - 48px)); }
   .conn-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; align-items: center; }
   #desk-code { font: 600 72px/80px var(--font-display); letter-spacing: .06em; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -755,7 +761,7 @@
       <button class="bare place" type="button" id="place-slides" title="Slideshows" tabindex="-1"><b>Slideshows</b><small id="place-count"></small></button>
     </nav>
     <span class="grow"></span>
-    <button class="bare topbtn" type="button" id="btn-connect" aria-haspopup="dialog" aria-controls="conn-dlg" data-on="false"><svg class="icon ph-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="5.5" y="2.5" width="9" height="15" rx="2"/><path d="M9 15h2"/></svg><span class="pdot" aria-hidden="true"></span><span id="connect-words">Connect a phone</span></button>
+    <button class="bare topbtn" type="button" id="btn-connect" aria-haspopup="dialog" aria-controls="conn-dlg" data-on="false"><svg class="icon ph-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="5.5" y="2.5" width="9" height="15" rx="2"/><path d="M9 15h2"/></svg><span class="pdot" aria-hidden="true"></span><span id="connect-words">Connect a phone or laptop</span></button>
     <button class="bare topbtn" type="button" id="btn-more" aria-haspopup="menu" aria-expanded="false" aria-controls="more-menu"><svg class="icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4.5 10h.01M10 10h.01M15.5 10h.01" stroke-width="2.2"/></svg>More</button>
   </header>
 
@@ -763,6 +769,9 @@
     <div class="cols">
       <section class="stagecol tvcard" id="tv" data-online="false" data-kind="code" data-up="false" aria-labelledby="tv-h">
         <h2 class="sr" id="tv-h">On the TV now</h2>
+        <!-- Owner 2026-12-20: a visiting presenter could not find where to connect. While nobody is
+             connected, the address and the code stand above the TV picture; a click opens Connect. -->
+        <button class="bare join-line" type="button" id="join-line" aria-controls="conn-dlg" aria-haspopup="dialog" hidden>To present from a phone or laptop, go to <b id="join-addr">cast.kvbchurch.org</b> and type <b id="join-code">— — —</b></button>
         <div class="stage">
           <div class="monitor">
             <div class="screen" id="tv-mini" data-kind="code" data-shot="false">
@@ -1112,18 +1121,18 @@
   <!-- Connect a phone: the code big, the QR, one line of help. -->
   <section class="dlg conn-dlg" id="conn-dlg" role="dialog" aria-modal="true" aria-labelledby="code-h" hidden>
     <div class="conn" id="conn" data-presenter="false">
-      <header class="dhead"><div class="t"><h1 id="code-h">Connect a phone</h1></div><div class="presence" id="presence" data-on="false" title="Presenter: none connected"><span class="pdot" aria-hidden="true"></span><span id="desk-presenter" data-on="false" role="status">None connected</span></div></header>
+      <header class="dhead"><div class="t"><h1 id="code-h">Connect a phone or laptop</h1></div><div class="presence" id="presence" data-on="false" title="Presenter: none connected"><span class="pdot" aria-hidden="true"></span><span id="desk-presenter" data-on="false" role="status">None connected</span></div></header>
       <div class="dbody conn-body">
         <div>
           <p id="desk-code" aria-label="No code yet">— — —</p>
-          <p class="help conn-help">On the phone, scan the code, or go to <b id="desk-addr">cast.kvbchurch.org</b> and type the number.<button class="icon-btn mi bare" type="button" id="btn-copy" title="Copy the address" aria-label="Copy the address">Copy</button><span id="copy-note" role="status"></span></p>
-          <p class="conn-compact">A phone is connected. It can do everything this screen can. Code <b id="desk-code-small">— — —</b> · <span id="desk-addr-small">cast.kvbchurch.org</span></p>
+          <p class="help conn-help">On the phone or laptop, go to <b id="desk-addr">cast.kvbchurch.org</b> and type the number. A phone can scan the code instead.<button class="icon-btn mi bare" type="button" id="btn-copy" title="Copy the address" aria-label="Copy the address">Copy</button><span id="copy-note" role="status"></span></p>
+          <p class="conn-compact">A presenter is connected. They can do everything this screen can. Code <b id="desk-code-small">— — —</b> · <span id="desk-addr-small">cast.kvbchurch.org</span></p>
         </div>
         <figure id="desk-qr-box" hidden><div class="qrtile"><canvas id="desk-qr" aria-label="QR code: open the Cast page with this code"></canvas></div></figure>
       </div>
       <footer class="dfoot">
         <button class="bare accent" type="button" id="btn-reveal"><svg class="svg-ic" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="2.5" y="3.5" width="15" height="10" rx="1.8"/><path d="M7 16.5h6"/></svg><span class="lbl">Show it on the TV</span></button>
-        <button class="quiet" type="button" id="btn-kick" disabled><span class="lbl">Disconnect the phone</span></button>
+        <button class="quiet" type="button" id="btn-kick" disabled><span class="lbl">Disconnect the presenter</span></button>
         <span class="grow"></span>
         <button class="primary" type="button" id="conn-close">Close</button>
       </footer>
