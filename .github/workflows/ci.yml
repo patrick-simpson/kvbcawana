@@ -118,6 +118,7 @@ jobs:
               # A note at the top level (ROADMAP.md#cloud-check-in, CLAUDE.md) is read by no
               # suite. (In a case pattern * also matches "/", so this is a test.)
               if [[ "$f" != */* && "$f" == *.md ]]; then continue; fi
+              if [[ "$f" == docs/rules/*.md ]]; then continue; fi  # the project rules CLAUDE.md points to
               case "$f" in
                 journey/public/src/schedule.js|journey/public/src/sync.js|journey/src/schedule/19-picker-final-step.js|journey/src/schedule/29-transition-gap.js) lobby=true ;;  # screenSpecs.test.js reads both, embed.test.js sync.js and the gap welcomes' hand-up, shared/journeyRemote.test.js the picker's choices
                 classroom/public/src/app.js) lobby=true ;;
