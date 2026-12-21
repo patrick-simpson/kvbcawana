@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
-  BATCH_REQUESTS_MAX, addDays, dueRuns, importDate, importFile, kidsFromRoster, monthlyDue, msUntilNext, rosterDue, storeEnding, storeStart,
+  BATCH_REQUESTS_MAX, addDays, dueRuns, importDate, importFile, kidsFromRoster, monthlyDue, msUntilNext, rosterDue, storeEnding, storeStart, troubleOf,
 } from '../src/batch.js';
 import { TwoTimTwoClient, twoTimTwoBatchOnly } from '../src/twotimtwo.js';
 import { rosterCsv } from './fixtures.js';
@@ -41,9 +41,13 @@ async function batchRig(start = TUE_159AM) {
   const t = await rig({ env: { ...ENV, HANDBOOK_TOKEN: 'hb-token' }, start, roster, handbook: HANDBOOK, households: () => '"Household ID","Active Clubbers"\r\n"1","Kit Tester, Lu Tester"\r\n' });
   t.mails = [];
   t.looks = [];
+  t.troubles = [];   // "part of the visit did not work" (the stand-in has no church calendar, so every Tuesday sends one)
+  t.mailDown = false;
   // The one-time look's mail (ttlook.js) is kept apart from the files' mails.
   t.core.clubMail.graph = async (method, path, body) => {
-    (/one-time look/.test(body?.message?.subject || '') ? t.looks : t.mails).push({ method, path, body });
+    if (t.mailDown) return { ok: false, status: 503, body: {} };
+    const subject = body?.message?.subject || '';
+    (/one-time look/.test(subject) ? t.looks : /did not work/.test(subject) ? t.troubles : t.mails).push({ method, path, body });
     return { ok: true, status: 202, body: {} };
   };
   return t;
@@ -361,6 +365,59 @@ describe('batch mode: the week', () => {
     await runAlarms(t, Date.parse('2026-10-14T22:30:00Z'));
     expect(atob(t.mails[0].body.message.attachments[0].contentBytes)).toBe(`${WED},Kit,Tester,Sparks\r\n`);
     expect(ttCalls(t)).toBe(before);
+  });
+
+  it('a child checked in on TwoTimTwo\'s own page and undone at the desk is named in Thursday\'s mail', async () => {
+    const t = await batchRig();
+    t.clock.t = Date.parse('2026-10-13T09:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-13T11:00:00Z'));
+    t.clock.t = Date.parse('2026-10-14T22:40:00Z');
+    await t.core.batch.recordCheckIn('663', { ttt: true });
+    await t.core.batch.recordCheckIn('662', { ttt: true });
+    await t.core.batch.recordUndo('663');
+    await t.core.batch.recordUndo('662');
+    await t.core.batch.recordCheckIn('662');   // back again: TwoTimTwo is right about this one
+    t.clock.t = Date.parse('2026-10-15T09:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-15T11:00:00Z'));
+    const text = t.mails.at(-1).body.message.body.content;
+    expect(text).toMatch(/take these out on TwoTimTwo\):\n {2}Lu Tester/);
+    expect(text).not.toMatch(/ {2}Kit Tester/);
+  });
+
+  it('a late file Microsoft will not take is owed, tried every hour, sent once, and marked on its own night', async () => {
+    const t = await batchRig();
+    t.clock.t = Date.parse('2026-10-13T09:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-13T11:00:00Z'));
+    t.clock.t = Date.parse('2026-10-14T22:40:00Z');
+    await t.core.batch.recordCheckIn('662');
+    t.mailDown = true;
+    t.clock.t = Date.parse('2026-10-15T09:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-15T14:00:00Z'));
+    const calls = ttCalls(t);
+    expect(t.mails).toHaveLength(0);
+    expect((await t.call('GET', '/v1/batch/status')).body.owed).toEqual([{ what: 'late', night: WED }]);
+    t.mailDown = false;
+    await runAlarms(t, Date.parse('2026-10-16T14:00:00Z'));
+    expect(t.mails).toHaveLength(1);
+    expect(atob(t.mails[0].body.message.attachments[0].contentBytes)).toBe(`${WED},Kit,Tester,Sparks\r\n`);
+    expect((await t.call('GET', '/v1/batch/status')).body.owed).toEqual([]);
+    expect((await t.core.batch.openNight(WED)).sent.late).toEqual(['662']);
+    const file = (await t.call('GET', `/v1/batch/import?night=${WED}&part=all&as=json`)).body;   // the settings page's button
+    expect(file).toMatchObject({ name: `checkins-${WED}-all.csv`, rows: 1, csv: `${WED},Kit,Tester,Sparks\r\n` });
+    expect(ttCalls(t)).toBe(calls);
+  });
+
+  it('a step that failed twice is told to the owner in words, with no child\'s name; mail steps are not', async () => {
+    expect(troubleOf({ '0:books': 'http', '1:books': 'http', '2:late-file': 'mail', '3:look': 'mail', '4:roster': 'signed-out' }))
+      .toEqual(['the finished books (http)', 'the list of children (signed-out)']);
+    const t = await batchRig();
+    t.clock.t = Date.parse('2026-10-13T09:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-13T11:00:00Z'));
+    expect(t.troubles).toHaveLength(1);
+    const m = t.troubles[0].body.message;
+    expect(m.toRecipients[0].emailAddress.address).toBe('owner@example.org');
+    expect(m.body.content).toMatch(/the church calendar/);
+    expect(m.body.content).not.toMatch(/Kit|Tester|O'Neil|last list/);
   });
 
   it('with no Tuesday batch the desk says so, never reads', async () => {

@@ -49,6 +49,10 @@ export const putSwitch = (body) => call('/v1/switches', { method: 'PUT', body })
 export const getStoreNight = () => call('/v1/store-night');
 /** @param {'auto' | 'on' | 'off'} mode */
 export const putStoreNight = (mode) => call('/v1/store-night', { method: 'PUT', body: { mode } });
+// The registration system visits and their check-in file (worker/src/batch.js).
+export const getVisits = () => call('/v1/batch/status');
+/** @param {string} night YYYY-MM-DD */
+export const getImportFile = (night) => call(`/v1/batch/import?night=${night}&part=all&as=json`);
 // Backwards Night (worker/src/theme.js, routes.md 10.22).
 export const getTheme = () => call('/v1/theme');
 /** @param {'auto' | 'on' | 'off'} mode */

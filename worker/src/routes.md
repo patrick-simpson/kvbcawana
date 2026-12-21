@@ -2739,7 +2739,9 @@ gate), and a missed batch is caught up the same day only.
   (`monthlyDue`: the first Tuesday of a month, none kept, or 35 days old), the handbook form and the
   three clubs' sheets (only when the coming Wednesday is a club night). About 5 to 15 requests; at most
   `BATCH_REQUESTS_MAX` 25 a batch. One step per alarm turn, `STEP_GAP_MS` apart; a failed step is
-  tried once more after `RETRY_GAP_MS`, then skipped and named in the status. A step that is not due
+  tried once more after `RETRY_GAP_MS`, then skipped, named in the status and told to the owner by
+  mail (`mailTrouble`, no child's name). A mail Microsoft will not take is owed: tried every hour for
+  `OWED_DAYS` (`sendOwed`; the 6:15 file only that evening, Thursday's has everyone it had). A step that is not due
   makes no request (and never signs in).
 - **Wednesday**: no request. `/v1/desk/roster`, `/checkin`, `/undo`, `/checkout`, `/families` answer
   from the kept copy (`batch.deskPage`); a check-in is kept (`batch:night:<date>`, sealed), labels
@@ -2755,7 +2757,7 @@ gate), and a missed batch is caught up the same day only.
 - **Thursday 5:00 AM** (until 11 PM): Wednesday's attendance into `recent.js` (no request: TwoTimTwo's
   check-in report is never read), the books (5 clubs), and on a store night with spending the roster
   once more (balances after the import). Then the late file (everyone after the 6:15 file, plus anyone
-  undone after it) and the store's changes are mailed. `STORE_WRITES = "on"` (off): each change is
+  undone after it, and any `ttt` child undone at the desk) and the store's changes are mailed. `STORE_WRITES = "on"` (off): each change is
   posted to Special Share Awards (`-min(spent, balance)`, marked before the post, at most 15). Each
   child costs two requests (the form, the post): with fewer than 2 left under `BATCH_REQUESTS_MAX` the
   writes stop and the rest stay unmarked for a later batch; a post the batch gate refused was never
@@ -2768,8 +2770,8 @@ Routes (signed in with the church passphrase):
 
 | Route | Answer |
 |---|---|
-| `GET /v1/batch/status` | runs (ids, times, request counts, error codes), the roster's time and size, tonight's count. No name. |
-| `GET /v1/batch/import?night=&part=early\|late\|all` | the import file as `text/csv` (a download, if the mail did not come). |
+| `GET /v1/batch/status` | runs (ids, times, request counts, error codes), the roster's time and size, tonight's count, `owed` (mails still to send: `{what, night}`). No name. |
+| `GET /v1/batch/import?night=&part=early\|late\|all` | the import file as `text/csv` (a download, if the mail did not come); `&as=json` answers `{name, rows, csv}` (Settings → Tonight, `VisitsCard.jsx`). |
 | `GET /v1/store/kids` | every child on Tuesday's roster: `id, first, last, club, start, spent, left, here`; `start` = the name tag's number (`storeTagNumber`, never under 10). Not batch mode: 409 `not-batch`. |
 | `POST /v1/store/spend {night, id, amount}` | takes `amount` off (negative gives back); never below 0 left, never more back than spent: 409 `not-enough` / `too-much-back`. |
 

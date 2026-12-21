@@ -53,7 +53,7 @@ function loadSheetKit() {
 }
 
 /** A client-side download: nothing leaves the browser. @param {string} text @param {string} name */
-function downloadText(text, name) {
+export function downloadText(text, name) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a');
   a.href = url;

@@ -96,6 +96,9 @@ export const STORE_WRITES_MAX = 15;
 export const STORE_TAKE_MAX = 200;
 /** One stored piece of a big sealed value (Durable Object values must stay under 128 KiB). */
 const PART_CHARS = 96 * 1024;
+/** A mail Microsoft would not take is tried again this often, by itself, for OWED_DAYS. */
+export const OWED_GAP_MS = 60 * 60 * 1000;
+export const OWED_DAYS = 8;   // under NIGHTS_KEPT_DAYS: the check-ins it is made from are still here
 /** Kept nights of check-ins and store spending. */
 export const NIGHTS_KEPT_DAYS = 9;
 const ID_RE = /^\d{1,20}$/;
@@ -111,6 +114,28 @@ const ID_RE = /^\d{1,20}$/;
 export const TUESDAY_STEPS = Object.freeze(['calendar', 'roster', 'page', 'families', 'hb-form', 'hb-cubbies', 'hb-sparks', 'hb-tnt', 'look']);
 export const THURSDAY_STEPS = Object.freeze(['attendance', 'books', 'books', 'books', 'books', 'books', 'store-roster', 'store-write', 'late-file', 'look-mail']);
 export const UPLOAD_STEPS = Object.freeze(['early-file']);
+
+/** A step in the owner's words (the mail about a batch that went wrong). @type {Record<string, string>} */
+const STEP_WORDS = {
+  calendar: 'the church calendar', roster: 'the list of children', page: 'the check-in page', families: 'the list of families',
+  'hb-form': 'the handbook sheets', 'hb-cubbies': 'the Cubbies handbook sheet', 'hb-sparks': 'the Sparks handbook sheet', 'hb-tnt': 'the T&T handbook sheet',
+  look: 'the one-time look', books: 'the finished books', 'store-roster': 'the share balances after store night', 'store-write': 'the store night share changes',
+};
+/** Steps that only send mail: a failed one is owed and sent later, or has its own retry (look-mail). */
+const MAIL_STEPS = Object.freeze(['early-file', 'late-file', 'look-mail']);
+
+/**
+ * The steps of a finished run the owner should hear about, in words, each once.
+ * @param {Record<string, string>} errors `<index>:<step>` -> code
+ */
+export function troubleOf(errors) {
+  const out = new Set();
+  for (const [key, code] of Object.entries(errors)) {
+    const step = key.slice(key.indexOf(':') + 1);
+    if (!MAIL_STEPS.includes(step) && !(step === 'look' && code === 'mail')) out.add(`${STEP_WORDS[step] || step} (${code})`);
+  }
+  return [...out];
+}
 
 /** Bytes as base64, in pieces (no stack overflow on a big sheet). @param {Uint8Array} bytes */
 export function base64Of(bytes) {
@@ -400,7 +425,9 @@ export class Batch {
       await this.runDoc.load();
       const run = this.runDoc.data.run;
       const t = this.now();
-      const wait = run ? Math.max(1000, (run.nextAt || 0) - t) : msUntilNext(localTime(t));
+      await this.statusDoc.load();
+      const owedAt = (this.statusDoc.data.owed || []).length ? Math.max(1000, (this.statusDoc.data.owedAt || 0) - t) : Infinity;
+      const wait = run ? Math.max(1000, (run.nextAt || 0) - t) : Math.min(owedAt, msUntilNext(localTime(t)));
       const want = t + wait;
       const at = await this.watcher.alarms.get();
       if (!(typeof at === 'number' && at > t && at <= want)) await this.watcher.alarms.set(want);
@@ -432,7 +459,11 @@ export class Batch {
         const day = await this.watcher.clubToday();
         const done = new Set(this.statusDoc.data.done || []);
         const due = dueRuns(t, (id) => done.has(id), !!day.club && !day.rehearsal);
-        if (!due.length) { await this.arm(); return { did: false }; }
+        if (!due.length) {
+          const sent = await this.sendOwed();
+          await this.arm();
+          return { did: sent };
+        }
         run = this.newRun(due[0]);
         this.runDoc.data.run = run;
         await this.runDoc.save();
@@ -497,6 +528,9 @@ export class Batch {
       if (!r.ok && !r.skip) {
         run.errors[`${run.i}:${name}`] = r.error || 'failed';
         this.log(`[batch] ${run.id}: ${name} did not work (${r.error || 'failed'}); going on`);
+        // A file Microsoft would not take is owed, not lost.
+        if (name === 'early-file') this.owe({ what: 'early', night: run.date });
+        if (name === 'late-file') this.owe({ what: 'late', night: addDays(run.date, -1) });
       }
       run.i += 1;
       run.tries = 0;
@@ -520,6 +554,8 @@ export class Batch {
       requests: run.requests, errors: Object.values(run.errors), ...(run.note ? { note: run.note } : {}),
     }].slice(-20);
     st.lastError = Object.keys(run.errors).length ? Object.values(run.errors)[0] : null;
+    const trouble = troubleOf(run.errors);
+    if (trouble.length) this.owe({ what: 'note', night: run.date, id: run.id, trouble });
     await this.statusDoc.save();
     this.runDoc.data.run = null;
     await this.runDoc.save();
@@ -528,6 +564,65 @@ export class Batch {
     this.log(`[batch] ${run.id} finished: ${run.requests} requests${Object.keys(run.errors).length ? `, ${Object.keys(run.errors).length} steps did not work` : ''}`);
     await this.purge();
     return { finished: run.id };
+  }
+
+  /**
+   * A mail still to be sent (saved with the run's own record). One of a kind per night.
+   * @param {{ what: 'early'|'late'|'note', night: string, id?: string, trouble?: string[] }} mail
+   */
+  owe(mail) {
+    const st = this.statusDoc.data;
+    st.owed = [...(st.owed || []).filter((/** @type {any} */ o) => !(o.what === mail.what && o.night === mail.night)), mail].slice(-10);
+    // A file was refused a moment ago: wait. A note about the run itself goes at once.
+    st.owedAt = mail.what === 'note' ? this.now() : this.now() + OWED_GAP_MS;
+  }
+
+  /**
+   * Send what is owed, when its hour comes: no TwoTimTwo request. The 6:15 file
+   * is let go after its own evening (Thursday's file has everyone it had).
+   * @returns {Promise<boolean>} something was sent
+   */
+  async sendOwed() {
+    const st = this.statusDoc.data;
+    const today = localTime(this.now()).date;
+    if (!(st.owed || []).length || (st.owedAt || 0) > this.now()) return false;
+    let sent = false;
+    const left = [];
+    for (const o of st.owed) {
+      if (daysBetween(o.night, today) > (o.what === 'early' ? 0 : OWED_DAYS)) continue;
+      let r;
+      try { r = o.what === 'note' ? await this.mailTrouble(o) : await this.mailFile(o.night, o.what); } catch (err) { console.error('[batch] an owed mail threw', err); r = { ok: false }; }
+      if (r.ok) sent = true; else left.push(o);
+    }
+    st.owed = left;
+    st.owedAt = this.now() + OWED_GAP_MS;
+    await this.statusDoc.save();
+    return sent;
+  }
+
+  /** Tell the owner which parts of a batch did not work: counts and codes, no child's name. @param {any} o */
+  async mailTrouble(o) {
+    const to = this.mailTo();
+    const mail = this.core.clubMail;
+    if (!to || !mail) return { ok: false, error: 'no-mail' };
+    const tuesday = String(o.id).startsWith('tue');
+    const lines = [
+      `${tuesday ? 'Tuesday' : 'Thursday'} morning's visit to TwoTimTwo could not get everything. Each part was tried twice:`,
+      '', ...o.trouble.map((/** @type {string} */ t) => `  ${t}`), '',
+      ...(o.trouble.some((/** @type {string} */ t) => t.startsWith(STEP_WORDS.roster))
+        ? ['Wednesday check-in uses the last list that came through. Anyone new since then is not on it, so check them in on TwoTimTwo itself.'] : []),
+      ...(tuesday ? [] : ['The check-ins themselves are safe. The file of late check-ins comes in its own email.']),
+      'The next visit tries again by itself.',
+    ];
+    const r = await mail.graph('POST', `/users/${encodeURIComponent(mail.from())}/sendMail`, {
+      message: {
+        subject: `Awana: part of ${tuesday ? 'Tuesday' : 'Thursday'}'s TwoTimTwo visit did not work`,
+        body: { contentType: 'text', content: lines.join('\n') },
+        toRecipients: [{ emailAddress: { address: to } }],
+      },
+      saveToSentItems: false,
+    });
+    return r && r.ok ? { ok: true } : { ok: false, error: 'mail' };
   }
 
   /**
@@ -837,10 +932,10 @@ export class Batch {
     });
   }
 
-  /** One change to tonight's list, one at a time, sealed at once. @param {(data: any) => Promise<boolean>} fn */
-  change(fn) {
+  /** One change to a night's list (tonight's, unless named), one at a time, sealed at once. @param {(data: any) => Promise<boolean>} fn @param {string} [of] */
+  change(fn, of) {
     const run = this.chain.then(async () => {
-      const night = churchNight(this.now());
+      const night = of || churchNight(this.now());
       const data = await this.openNight(night);
       const moved = await fn(data);
       if (moved) await this.putSealed(`batch:night:${night}`, data);
@@ -875,8 +970,8 @@ export class Batch {
   /**
    * The check-ins not yet in a file: `early` (the 6:15 file) everyone so far;
    * `late` (Thursday) everyone since. Undone children are left out, and a child
-   * in the 6:15 file who was undone after it is listed so the owner can take
-   * them out by hand.
+   * in the 6:15 file who was undone after it, or one checked in on TwoTimTwo's
+   * own page and undone at our desk, is listed so the owner can take them out by hand.
    * @param {string} night @param {'early'|'late'|'all'} part
    */
   async fileFor(night, part) {
@@ -888,7 +983,8 @@ export class Batch {
     const ttt = new Set(data.list.filter((/** @type {any} */ e) => e.ttt && !e.undoneAt).map((/** @type {any} */ e) => e.id));
     const mine = here.filter((id) => !ttt.has(id));
     const ids = part === 'late' ? mine.filter((id) => !earlySent.has(id)) : mine;
-    const undoneAfter = part === 'late' ? [...earlySent].filter((id) => !here.includes(id)) : [];
+    const onTwoTimTwo = new Set([...earlySent, ...data.list.filter((/** @type {any} */ e) => e.ttt).map((/** @type {any} */ e) => e.id)]);
+    const undoneAfter = part === 'late' ? [...onTwoTimTwo].filter((id) => !here.includes(id)) : [];
     const fmt = String(this.env().IMPORT_DATE_FORMAT || 'ymd');
     const file = importFile(ids, r ? r.kids : {}, night, fmt);
     return { ...file, ids, undoneAfter, kids: r ? r.kids : {} };
@@ -913,7 +1009,7 @@ export class Batch {
     ];
     if (f.missing) lines.push(`${f.missing} children could not be put in the file (not on Tuesday's roster). Check them in on TwoTimTwo by hand.`);
     if (f.undoneAfter.length) {
-      lines.push('', 'Undone at the desk after the 6:15 file (take these out on TwoTimTwo):');
+      lines.push('', 'Undone at the desk, but TwoTimTwo still has them (take these out on TwoTimTwo):');
       for (const id of f.undoneAfter) { const k = f.kids[id]; if (k) lines.push(`  ${k.first} ${k.last} (${k.club})`); }
     }
     if (store && store.lines.length) {
@@ -942,7 +1038,7 @@ export class Batch {
       data.sent[part] = [...new Set([...(data.sent[part] || []), ...f.ids])];
       if (part === 'late') data.sent.undoneTold = f.undoneAfter;
       return true;
-    });
+    }, night);
     return { ok: true };
   }
 
@@ -1097,15 +1193,17 @@ export class Batch {
     return json({ ok: true, id, spent: out.spent, left: start - out.spent });
   }
 
-  /** GET /v1/batch/import?night=&part=early|late|all: a file to download (signed in). @param {URL} url */
+  /** GET /v1/batch/import?night=&part=early|late|all: a file to download (signed in); `as=json` for the settings page's button. @param {URL} url */
   async importDownload(url) {
     const night = String(url.searchParams.get('night') || churchNight(this.now()));
     const part = String(url.searchParams.get('part') || 'all');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(night) || !['early', 'late', 'all'].includes(part)) return fail('Not a night or part.', 400, { reason: 'bad-query' });
     const f = await this.fileFor(night, /** @type {any} */ (part));
+    const name = `checkins-${night}-${part}.csv`;
+    if (url.searchParams.get('as') === 'json') return json({ ok: true, name, rows: f.rows, csv: f.csv });
     return new Response(f.csv, {
       status: 200,
-      headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="checkins-${night}-${part}.csv"`, 'Cache-Control': 'no-store' },
+      headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' },
     });
   }
 
@@ -1121,7 +1219,7 @@ export class Batch {
       roster: r ? { at: new Date(r.at).toISOString(), night: r.night, children: Object.keys(r.kids).length } : null,
       tonight: { night, checkedIn: here },
       running: run ? { id: run.id, step: run.steps[run.i] || null, requests: run.requests } : null,
-      runs: this.statusDoc.data.runs || [], lastReport: this.statusDoc.data.lastReport || null, lastError: this.statusDoc.data.lastError,
+      runs: this.statusDoc.data.runs || [], owed: (this.statusDoc.data.owed || []).map((/** @type {any} */ o) => ({ what: o.what, night: o.night })), lastReport: this.statusDoc.data.lastReport || null, lastError: this.statusDoc.data.lastError,
       mailTo: !!this.mailTo(),
     });
   }

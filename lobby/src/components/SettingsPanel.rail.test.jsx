@@ -115,7 +115,7 @@ describe('the new rail on the settings page', () => {
     // Club-night order: at a glance, the notice, the schedule, recent changes. No
     // system switches on Tonight (owner 2026-11-29).
     expect(cardTitles(container).filter((t) => t !== 'Needs a look'))
-      .toEqual(['Tonight at a glance', 'Awana store night', 'Backwards Night', 'Notice to every screen', 'Schedule and calendar', 'Recent changes', 'Inactivate children who have not come']);   // owner 2026-12-17
+      .toEqual(['Tonight at a glance', 'Awana store night', 'Backwards Night', 'Notice to every screen', 'Schedule and calendar', 'Recent changes', 'Registration system visits', 'Inactivate children who have not come']);   // owner 2026-12-17
     expect(screen.queryByRole('checkbox', { name: 'Print registration-page check-ins' })).toBeNull();
     // They sit at the bottom of Account & app, under a plain warning.
     tab('Account & app');
