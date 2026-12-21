@@ -281,6 +281,56 @@ describe('batch mode: the week', () => {
     expect(t.looks).toHaveLength(1);
   });
 
+  /** Microsoft refuses the look's mail while `t.refuse` is on; every try is counted. */
+  const refusing = (t) => {
+    const take = t.core.clubMail.graph;
+    t.refuse = true;
+    t.tries = 0;
+    t.core.clubMail.graph = async (method, path, body) => {
+      if (/one-time look/.test(body?.message?.subject || '')) { t.tries += 1; if (t.refuse) return { ok: false, status: 403, body: null }; }
+      return take(method, path, body);
+    };
+  };
+  const childReads = (t) => t.tt.calls.filter((c) => c.path.startsWith('/clubber/update/')).length;
+
+  it('the one-time look: a mail Microsoft refuses once goes out on the retry, with no second read', async () => {
+    const t = await batchRig();
+    refusing(t);
+    const take = t.core.clubMail.graph;
+    t.core.clubMail.graph = async (...a) => { const r = await take(...a); if (t.tries === 1) t.refuse = false; return r; };
+    t.clock.t = Date.parse('2026-10-13T09:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-13T11:00:00Z'));
+    expect(t.tries).toBe(2);
+    expect(t.looks).toHaveLength(1);
+    expect(t.looks[0].body.message.body.content).toMatch(/One child's edit page/);
+    expect(childReads(t)).toBe(1);
+  });
+
+  it('the one-time look: refused all Tuesday, the kept words are mailed by Thursday\'s batch, never read again', async () => {
+    const t = await batchRig();
+    refusing(t);
+    t.clock.t = Date.parse('2026-10-13T09:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-13T11:00:00Z'));
+    expect(t.tries).toBe(2);
+    expect(t.looks).toHaveLength(0);
+    expect(t.core.batch.statusDoc.data.runs[0].errors).toContain('mail');
+    // A restart in between: only what is in storage is left.
+    t.core.batch.cache.clear();
+    t.refuse = false;
+    t.clock.t = Date.parse('2026-10-15T09:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-15T11:00:00Z'));
+    expect(t.looks).toHaveLength(1);
+    const words = t.looks[0].body.message.body.content;
+    expect(words).toMatch(/One child's edit page/);
+    expect(words).not.toMatch(/Stopped part way/);
+    for (const k of ['Kit', 'Tester', '662', '663']) expect(words).not.toContain(k);
+    expect(childReads(t)).toBe(1);
+    t.clock.t = Date.parse('2026-10-20T09:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-20T11:00:00Z'));
+    expect(t.looks).toHaveLength(1);
+    expect(childReads(t)).toBe(1);
+  });
+
   it('never a request on a Wednesday or a Sunday, even from a batch\'s own client', async () => {
     for (const when of ['2026-10-14T09:00:30Z', '2026-10-18T09:00:30Z']) {
       const t = await batchRig(Date.parse(when));

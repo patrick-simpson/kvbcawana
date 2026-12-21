@@ -106,9 +106,10 @@ const ID_RE = /^\d{1,20}$/;
 // (the Chrome extension tells us about check-ins made on TwoTimTwo's own page;
 // one it misses is missed: owner's call).
 // 'look': the ONE-TIME look at the CSV import and a child's edit page (owner
-// 2026-12-17, ttlook.js): three reads, once ever, nothing changed.
+// 2026-12-17, ttlook.js): three reads, once ever, nothing changed. 'look-mail'
+// (Thursday): its mail again if Microsoft has not taken it yet; no request.
 export const TUESDAY_STEPS = Object.freeze(['calendar', 'roster', 'page', 'families', 'hb-form', 'hb-cubbies', 'hb-sparks', 'hb-tnt', 'look']);
-export const THURSDAY_STEPS = Object.freeze(['attendance', 'books', 'books', 'books', 'books', 'books', 'store-roster', 'store-write', 'late-file']);
+export const THURSDAY_STEPS = Object.freeze(['attendance', 'books', 'books', 'books', 'books', 'books', 'store-roster', 'store-write', 'late-file', 'look-mail']);
 export const UPLOAD_STEPS = Object.freeze(['early-file']);
 
 /** Bytes as base64, in pieces (no stack overflow on a big sheet). @param {Uint8Array} bytes */
@@ -539,7 +540,8 @@ export class Batch {
     if (name === 'attendance') return this.recordAttendance(addDays(run.date, -1));
     // Steps that may make no request decide first, so a skipped one never signs in.
     if (name === 'roster' && !(await this.rosterWanted(run))) return { ok: true, skip: true };
-    if (name === 'look' && (await this.getSealed('batch:look'))) return { ok: true, skip: true };
+    // Read once ever: with the mark there, only a mail Microsoft has not taken is sent again.
+    if (name === 'look-mail' || (name === 'look' && (await this.getSealed('batch:look')))) return this.mailLook();
     if ((name === 'page' || name === 'families') && !(await this.monthlyWanted(run, name === 'page' ? 'batch:page' : 'batch:families'))) return { ok: true, skip: true };
     const needsRequests = name !== 'store-write' || this.storeWrites();
     const client = needsRequests ? this.clientFor(run) : null;
@@ -634,22 +636,27 @@ export class Batch {
    * one child's edit page, read once and never written to; their SHAPE
    * (ttlook.js, no child's details) is mailed to the owner and the Awana
    * mailbox. Marked before the first read: never a second time, even after a
-   * failure (the mail says what could not be read).
+   * failure (the mail says what could not be read). What was read is kept
+   * sealed after each page, so a mail that fails loses nothing (mailLook).
    * @param {any} client
    */
   async lookOnce(client) {
-    await this.putSealed('batch:look', { at: this.now() });
+    const at = this.now();
+    await this.putSealed('batch:look', { at });
     const opts = { waitMs: STEP_GAP_MS * 4, kind: 'batch-look' };
     /** @type {string[]} */
     const lines = ['The one-time look at TwoTimTwo (owner 2026-12-17). Nothing was changed; only the shape of each page is below.', ''];
+    const keep = (/** @type {boolean} */ whole) => this.putSealed('batch:look', { at, text: lines.join('\n'), whole });
     const checkin = await client.page('/clubber/checkin', opts);
     const csvPath = checkin.ok ? csvTabPath(checkin.html) : null;
     lines.push(`== The check-in page (${checkin.ok ? 'read' : `not read: ${checkin.error}`})`);
     if (checkin.ok) lines.push(`CSV tab: ${csvPath || 'no link named CSV found'}`);
+    await keep(false);
     if (csvPath) {
       const csv = await client.page(csvPath, opts);
       lines.push('', `== The CSV tab ${csvPath} (${csv.ok ? 'read' : `not read: ${csv.error}`})`);
       if (csv.ok) lines.push(`Ended at: ${csv.path}`, ...describePage(csv.html, { optionWords: true }));
+      await keep(false);
     }
     const r = await this.roster();
     const id = r ? (Object.keys(r.kids).find((x) => !r.kids[x].inactive) || null) : null;
@@ -660,19 +667,35 @@ export class Batch {
       lines.push('', `== One child's edit page /clubber/update/{id} (${child.ok ? 'read' : `not read: ${child.error}`})`);
       if (child.ok) lines.push(...describePage(child.html, { hide }));
     } else lines.push('', "== No child's page: no roster kept yet.");
+    await keep(true);
+    return this.mailLook();
+  }
+
+  /**
+   * Mail what the one-time look kept, until Microsoft takes it: no TwoTimTwo
+   * request. A failure is tried again by the batch's own retry, then by the
+   * next batch. Nothing kept, or already taken: nothing to do.
+   * @returns {Promise<{ ok: boolean, error?: string, skip?: boolean }>}
+   */
+  async mailLook() {
+    const kept = await this.getSealed('batch:look');
+    if (!kept || !kept.text || kept.mailedAt) return { ok: true, skip: true };
     const mail = this.core.clubMail;
     const to = [...new Set([this.mailTo(), (() => { try { return mail?.from() || null; } catch { return null; } })()].filter(Boolean))];
-    if (!mail || !to.length) return { ok: true, skip: true, error: 'no-mail' };
+    if (!mail || !to.length) return { ok: false, error: 'no-mail' };
+    let r;
     try {
-      await mail.graph('POST', `/users/${encodeURIComponent(mail.from())}/sendMail`, {
+      r = await mail.graph('POST', `/users/${encodeURIComponent(mail.from())}/sendMail`, {
         message: {
           subject: 'Awana: the one-time look at TwoTimTwo',
-          body: { contentType: 'text', content: lines.join('\n') },
+          body: { contentType: 'text', content: kept.whole ? kept.text : `${kept.text}\n\n== Stopped part way: the rest was not read.` },
           toRecipients: to.map((address) => ({ emailAddress: { address } })),
         },
         saveToSentItems: false,
       });
-    } catch { /* the reads are done either way: never again */ }
+    } catch { r = { ok: false }; }
+    if (!r || !r.ok) return { ok: false, error: 'mail' };
+    await this.putSealed('batch:look', { ...kept, mailedAt: this.now() });
     return { ok: true };
   }
 
