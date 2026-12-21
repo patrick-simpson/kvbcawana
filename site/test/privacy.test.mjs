@@ -27,7 +27,19 @@ test('it carries Google\'s Limited Use sentence and says what the Grand Prix app
   assert.ok(page.includes(LIMITED_USE));
   assert.match(page, /drive\.file/);
   assert.match(words, /not used to train AI/);
-  assert.match(words, /Effective December 11, 2026/);
+  assert.match(words, /Effective December 20, 2026/);
+});
+
+// KVBC Heat (2026-12-20): the privacy link of the church's second Google OAuth app. Its code
+// lives in the separate repo patrick-simpson/kvbc-hvac, so only the words are pinned here.
+const LIMITED_USE_HEAT = "KVBC Heat's use and transfer to any other app of information received from Google APIs will adhere to the <a href=\"https://developers.google.com/terms/api-services-user-data-policy\">Google API Services User Data Policy</a>, including the Limited Use requirements.";
+
+test('it carries KVBC Heat\'s Limited Use sentence and says what the heat app reaches', () => {
+  assert.ok(page.includes(LIMITED_USE_HEAT));
+  assert.match(words, /hvac\.kvbchurch\.org/);
+  assert.match(words, /Smart Device Management \("sdm\.service"\)/);
+  assert.match(words, /It does not share, sell or transfer Nest data to anyone/);
+  assert.match(words, /It does not keep a history of temperatures/);
 });
 
 test('plain words: no " · " separators, no em dashes, and no script of any kind', () => {

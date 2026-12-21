@@ -10,7 +10,11 @@
      link of the church's Google OAuth app "KVBC Grand Prix"). Plain and flat like
      site/copyright/; no script; served at /privacy/ on awana.kvbchurch.org and
      cast.kvbchurch.org (site/build.mjs). Every sentence must stay true of the code:
-     CLAUDE.md, docs/GRAND-PRIX-SIGNUP.md and worker/src/routes.md are the facts. */
+     CLAUDE.md, docs/GRAND-PRIX-SIGNUP.md and worker/src/routes.md are the facts.
+     KVBC Heat (2026-12-20; also the privacy link of the church's Google OAuth app
+     "KVBC Heat", Cloud project aerobic-coast-518400-n7, Device Access project
+     ef1bbdb2-36f8-423f-b766-4cf54cee7e45): its facts are the code of the separate repo
+     patrick-simpson/kvbc-hvac (worker/src/store.js, nest.js, cielo.js). */
   :root { --ink: #231F20; --paper: #F6F4EF; --muted: #4a4a4a; --rule: #DDD6C9; color-scheme: light; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--paper); color: var(--ink); font: 400 17px/1.6 system-ui, "Segoe UI", sans-serif; }
@@ -30,8 +34,8 @@
 <body>
 <main>
   <h1>Privacy policy</h1>
-  <p class="fine">Effective December 11, 2026</p>
-  <p>This page explains what information the Awana ministry of Kennebec Valley Baptist Church collects, why we collect it, and how we look after it. It covers awana.kvbchurch.org, cast.kvbchurch.org, the KVBC Awana app on the church's computers, and KVBC Grand Prix, the church's Google app that saves Grand Prix race sheets to the church's Google Drive.</p>
+  <p class="fine">Effective December 20, 2026</p>
+  <p>This page explains what information the Awana ministry of Kennebec Valley Baptist Church collects, why we collect it, and how we look after it. It covers awana.kvbchurch.org, cast.kvbchurch.org, hvac.kvbchurch.org, the KVBC Awana app on the church's computers, KVBC Grand Prix, the church's Google app that saves Grand Prix race sheets to the church's Google Drive, and KVBC Heat, the church's app that runs the heat in the church building.</p>
 
   <section id="who">
     <h2>Who we are</h2>
@@ -113,6 +117,15 @@
 
     <h3>The no-photo list</h3>
     <p>Leaders can see which children may not be photographed, so they can keep them out of pictures. This list comes from the photo permission in each child's record in our club registration system. It holds names and clubs only and is stored scrambled. Those children's name tags also carry a crossed-out camera.</p>
+
+    <h3 id="heat">KVBC Heat: church heating</h3>
+    <p>KVBC Heat, at hvac.kvbchurch.org, sets the heat in the church building by a weekly schedule. Church leaders sign in with a church password. Families and children never sign in to it or give it any information.</p>
+    <ul>
+      <li>Every 10 minutes it reads the church's Google Nest thermostats and Cielo heat pump controllers: each one's name and room, whether it is online, the room's temperature and humidity, and what it is set to.</li>
+      <li>It changes only the heat. It can turn a heat pump on, switch a unit to heat, take a Nest out of eco mode and change the temperature a unit is set to. It does not change the thermostats' own schedules. Leaders can set it to change nothing at all.</li>
+      <li>It keeps each unit's latest reading, replaced at every check, and a list of its last 300 changes: the time, the room, the unit and the new setting. It does not keep a history of temperatures.</li>
+      <li>It keeps the church's sign-ins to Nest and Cielo so it can keep doing this. See <a href="#google">Google user data</a> below.</li>
+    </ul>
   </section>
 
   <section id="protect">
@@ -137,6 +150,7 @@
       <li><b>Epson Connect</b> prints the jobs we send to the church's printer.</li>
       <li><b>GitHub</b> runs the automated jobs that print files, save Grand Prix race sheets and turn PowerPoints into slides. Files wait there scrambled.</li>
       <li><b>Crossway</b> provides ESV Bible text.</li>
+      <li><b>Google Nest</b> and <b>Cielo</b> run the church building's thermostats and heat pump controllers. KVBC Heat reads and sets them through their online services.</li>
     </ul>
   </section>
 
@@ -148,6 +162,7 @@
       <li>On church devices and leaders' devices, the pages save the church sign-in and settings, so screens and tools stay signed in.</li>
       <li>A TV that is sent a screen from the Send to a TV page saves the church sign-in and the key that shows first names on the screens. It stays signed in to the church's service on that TV until it is signed out or the church passphrase changes.</li>
       <li>Cast keeps a presenter's connection only until the browser tab is closed. An invite link is kept on the presenter's device until the invite ends.</li>
+      <li>KVBC Heat keeps a leader signed in with one cookie for up to 180 days. Signing out removes it.</li>
     </ul>
   </section>
 
@@ -167,6 +182,7 @@
       <li>When check-ins are kept for upload to our club registration system, they are deleted after nine days, and so is what the store page took off each child's shares.</li>
       <li>Files sent to the Print tool are deleted once printed, or after an hour. PowerPoints sent to Cast are deleted once they are turned into slides. Files sent with a Cast invite are deleted the day after the event.</li>
       <li>Club records and attendance are kept for the club's own records.</li>
+      <li>KVBC Heat keeps only each unit's latest reading, replaced every 10 minutes, and its last 300 changes, each dropped as newer ones come in. Its Nest and Cielo sign-ins are kept until the church removes them in KVBC Heat's Settings.</li>
     </ul>
   </section>
 
@@ -181,6 +197,7 @@
 
   <section id="google">
     <h2>Google user data</h2>
+    <h3>KVBC Grand Prix</h3>
     <p>KVBC Grand Prix is the church's own Google app. It is used only by the church, signed in to the church's own Google account. It is not something families sign in to.</p>
     <ul>
       <li><b>What it can reach.</b> It asks Google for one permission, "drive.file". That lets it see and change only the files it creates: a folder of Grand Prix race sheets and the Grand Prix car-number spreadsheet. It cannot see any other file in the church's Drive.</li>
@@ -189,6 +206,17 @@
       <li><b>How it is protected.</b> The app's sign-in is kept as an encrypted secret in the church's GitHub account, used only by the job that saves race sheets. The church can remove the app's access at any time in its Google Account settings.</li>
     </ul>
     <p id="limited-use">KVBC Grand Prix's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+
+    <h3 id="google-heat">KVBC Heat</h3>
+    <p>KVBC Heat is also the church's own Google app. It is used only by the church, signed in to the Google account that holds the church building in Google Home. It is not something families sign in to.</p>
+    <ul>
+      <li><b>What it can reach.</b> It asks Google for one permission, Smart Device Management ("sdm.service"), for the Nest devices the church chooses to share with it. The church shares only the church building and its thermostats. It never sees anyone's home.</li>
+      <li><b>What it does with it.</b> It reads each thermostat's name, room, connection, temperature, humidity, mode, eco setting and heat setting, and changes the mode, eco setting and heat setting to follow the church's heating schedule. Anything else Google lists is ignored and not kept.</li>
+      <li><b>What it never does.</b> It does not share, sell or transfer Nest data to anyone. It is not used for advertising, and it is not used to train AI or machine learning models. No person reads it except the church leaders who look after the heat.</li>
+      <li><b>How it is protected.</b> The app's Google sign-in is kept in KVBC Heat's own private storage at Cloudflare, which only the app can reach. It is never shown on any page or sent anywhere but Google. Leader pages need the church's heat password. The church can disconnect it at any time: Remove under Nest in KVBC Heat's Settings deletes the app's sign-in, and the church can also remove KVBC Heat's access in its Google Account settings.</li>
+      <!-- TODO: say whether Cloudflare encrypts this storage at rest once that is confirmed from Cloudflare's own documentation; the app itself does not add its own encryption. -->
+    </ul>
+    <p id="limited-use-heat">KVBC Heat's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
   </section>
 
   <section id="changes">
