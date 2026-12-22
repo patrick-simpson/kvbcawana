@@ -1639,11 +1639,11 @@ export function openEditor(o) {
         const sw = h('div.sws');
         for (const [c, w] of [[CHURCH.cream, 'Cream'], [CHURCH.charcoal, 'Charcoal'], [CHURCH.tan, 'Tan'], [CHURCH.green, 'Green'], ['#ffffff', 'White']]) {
           if (!c) continue;
-          const b = keep(h('button.sw', { type: 'button', title: w, 'aria-label': `Colour: ${w}`, 'aria-pressed': String(String(one.color || '').toLowerCase() === c.toLowerCase()), style: { background: c } }));
+          const b = keep(h('button.sw', { type: 'button', title: w, 'aria-label': `Color: ${w}`, 'aria-pressed': String(String(one.color || '').toLowerCase() === c.toLowerCase()), style: { background: c } }));
           b.addEventListener('click', () => textLook('color', c, 'color', true));
           sw.append(b);
         }
-        parts.push(h('div.fl', {}, h('span.flab', { text: 'Colour' }), sw));
+        parts.push(h('div.fl', {}, h('span.flab', { text: 'Color' }), sw));
         parts.push(h('div.bi', {},
           keep(btn('', { icon: 'bold', cls: 'icon', label: 'Bold (Ctrl+B)', title: 'Bold (Ctrl+B)', onclick: () => textMark('bold') })),
           keep(btn('', { icon: 'ital', cls: 'icon', label: 'Italic (Ctrl+I)', title: 'Italic (Ctrl+I)', onclick: () => textMark('italic') }))));

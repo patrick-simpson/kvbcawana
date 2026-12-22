@@ -1442,7 +1442,7 @@ export function inviteMailParts({ name, date, link }) {
     `Here is your link to get ready for ${dateWords(date)}:`,
     link,
     '',
-    'Open it on the laptop or phone you will bring. You can send your PowerPoint, PDF, videos or photos ahead and practise with them. On the night they will be waiting on our screen, and you can run them from the same device.',
+    'Open it on the laptop or phone you will bring. You can send your PowerPoint, PDF, videos or photos ahead and practice with them. On the night they will be waiting on our screen, and you can run them from the same device.',
     '',
     'See you then!',
   ].join('\n');
@@ -1467,7 +1467,7 @@ export function inviteHeadWords(inv) {
   const first = String(inv.name || '').trim().split(/\s+/)[0] || 'there';
   if (inv.date === inv.today) return { title: `It’s today, ${first}!`, lede: 'When you’re at church, connect to the TV with the numbers on it. Your things are already waiting there.' };
   if (inv.date < inv.today) return { title: `Thank you, ${first}`, lede: 'Your presentation day has passed. This link stops working soon.' };
-  return { title: `Get ready for ${dateWords(inv.date).split(',')[0]}, ${first}`, lede: `Send your slides and videos ahead, then practise with them. On ${dateWords(inv.date)} they will be waiting on the church’s screen.` };
+  return { title: `Get ready for ${dateWords(inv.date).split(',')[0]}, ${first}`, lede: `Send your slides and videos ahead, then practice with them. On ${dateWords(inv.date)} they will be waiting on the church’s screen.` };
 }
 
 /**

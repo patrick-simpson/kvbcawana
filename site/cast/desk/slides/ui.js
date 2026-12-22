@@ -225,7 +225,7 @@ export const PALETTE = [
 ];
 
 /** Colour swatches (+ any colour). `onpick(hex|null, done)`; `none` adds a "no colour" swatch. */
-export function swatches(value, onpick, { none = false, label = 'Colour', keepFocus = false } = {}) {
+export function swatches(value, onpick, { none = false, label = 'Color', keepFocus = false } = {}) {
   const g = h('div.sl-swatches', { role: 'group', 'aria-label': label });
   const all = [];
   const mk = (v, words, cls = '') => {
@@ -241,7 +241,7 @@ export function swatches(value, onpick, { none = false, label = 'Colour', keepFo
   const pick = h('input', { type: 'color', 'aria-label': `Another ${label.toLowerCase()}` });
   pick.addEventListener('input', () => onpick(pick.value, false));
   pick.addEventListener('change', () => onpick(pick.value, true));
-  const more = h('label.sl-sw.add', { title: 'Another colour' }, icon('plus', 16), pick);
+  const more = h('label.sl-sw.add', { title: 'Another color' }, icon('plus', 16), pick);
   g.append(more);
   g.set = (v) => {
     const key = v || 'none';
@@ -259,7 +259,7 @@ export function swatches(value, onpick, { none = false, label = 'Colour', keepFo
 export function colourWords(v) {
   const c = PALETTE.find((p) => p.value === v);
   if (!v) return 'None';
-  return c ? `${c.words} · church colours` : v.toUpperCase();
+  return c ? `${c.words} · church colors` : v.toUpperCase();
 }
 
 /** A Windows flyout menu at a point or under an element; closes on a pick, Esc or a click away. */
