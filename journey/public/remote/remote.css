@@ -195,6 +195,8 @@ body {
 .btn-wide.is-armed { background: var(--r-hot); color: #fff; border-color: var(--r-hot-deep); box-shadow: 0 5px 0 var(--r-hot-deep); }
 /* Begin (Resume at m:ss): only on the lesson's start screen, the one thing to press. */
 .btn-begin { width: 100%; margin: 0 0 22px; }
+/* "Go to the Journey screen" is wider than a phone at this size: two centred lines (the button is tall enough). */
+#btn-journey { white-space: normal; line-height: 1.1; text-wrap: balance; }
 
 /* Video */
 .video-pad { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 10px; }

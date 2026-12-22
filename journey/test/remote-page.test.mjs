@@ -488,3 +488,28 @@ test('End video takes two taps and sends video-end; Go to the Journey screen sho
     await context.close();
   });
 });
+
+test('"Go to the Journey screen" fits inside its button on every phone', { skip }, async () => {
+  await withBrowser(async (browser) => {
+    for (const width of [360, 390, 412, 430]) {
+      const { page, context } = await openRemote(browser, { width, height: 844 }, {
+        kiosks: [{ id: 'jk_aaaaaaaaaaaaaaaaaaaa', name: 'Journey kiosk', online: true, now: NOW.checkin() }],
+      });
+      await waitForMain(page, 'Check-in display');
+      await page.waitForSelector('#btn-journey:not([hidden])');
+      await page.evaluate(() => document.fonts.ready);
+      const m = await page.evaluate(() => {
+        const b = document.getElementById('btn-journey');
+        const words = document.createRange();
+        words.selectNodeContents(b);
+        const w = words.getBoundingClientRect();
+        const r = b.getBoundingClientRect();
+        return { left: w.left - r.left, right: r.right - w.right, top: w.top - r.top, bottom: r.bottom - w.bottom, height: r.height, sw: document.documentElement.scrollWidth, iw: window.innerWidth };
+      });
+      assert.ok(m.left >= 8 && m.right >= 8 && m.top >= 4 && m.bottom >= 4, `${width}px: the words sit inside the button (${JSON.stringify(m)})`);
+      assert.ok(m.height <= 113, `${width}px: the button keeps its height (${m.height}px)`);
+      assert.ok(m.sw <= m.iw, `${width}px: no sideways scroll`);
+      await context.close();
+    }
+  });
+});
