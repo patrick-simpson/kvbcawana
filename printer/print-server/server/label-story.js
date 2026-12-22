@@ -48,10 +48,12 @@ class CannotDraw extends Error { get canSay() { return true; } }
 
 // ── The lettering ────────────────────────────────────────────────────────────
 // The owner's typefaces. `fat` thickens a face's thin strokes a hair, so a thermal head prints
-// them whole; Playfair never goes under weight 800 for the same reason.
+// them whole; Playfair never goes under weight 800 for the same reason. `apart` opens Londrina up:
+// its letters stand so close that on 203 dots to the inch "T&T!" ran together and read "T&TI".
+const LONDRINA = { family: 'Londrina Solid Black', apart: 0.045 };
 const STOCK = {
   name: { family: 'Paytone One' }, last: { family: 'Figtree', wght: 700 }, info: { family: 'Figtree', wght: 800 },
-  sign: { family: 'Londrina Solid Black' }, num: { family: 'Paytone One' }, tag: { family: 'Londrina Solid Black' },
+  sign: LONDRINA, num: { family: 'Paytone One' }, tag: LONDRINA,
 };
 const COMIC = {
   name: { family: 'Comic Neue Bold', fat: 0.008 }, last: { family: 'Comic Neue Bold' }, info: { family: 'Comic Neue Bold', fat: 0.014 },
@@ -60,7 +62,7 @@ const COMIC = {
 const PLAYFAIR = {
   name: { family: 'Playfair Display', wght: 900, fat: 0.006 }, last: { family: 'Playfair Display', wght: 800, fat: 0.012 },
   info: { family: 'Playfair Display', wght: 800, fat: 0.03 }, sign: { family: 'Playfair Display', wght: 900, fat: 0.012 },
-  num: { family: 'Playfair Display', wght: 900, fat: 0.012 }, tag: { family: 'Londrina Solid Black' },   // Playfair's figures dance up and down
+  num: { family: 'Playfair Display', wght: 900, fat: 0.012 }, tag: LONDRINA,   // Playfair's figures dance up and down
 };
 const CLUB_VOICES = { puggle: COMIC, cubbie: COMIC, trek: PLAYFAIR, journey: PLAYFAIR };
 // A word the club's face cannot write is set whole in the first of these that can.
@@ -76,7 +78,9 @@ function lettering(clubKey) {
   function voiceFor(role, text) {
     const id = `${role}\n${text}`;
     if (!chosen.has(id)) {
-      const v = [voices[role], STOCK[role], ...BACKUPS].find((f) => brand.fontCovers(f.family, text));
+      const can = [voices[role], STOCK[role], ...BACKUPS].filter((f) => brand.fontCovers(f.family, text));
+      // Playfair's noughts are as low as an o: "8:00pm" on a Trek tag read "8:oopm".
+      const v = (/:00/.test(text) && can.find((f) => f.family !== 'Playfair Display')) || can[0];
       if (!v) throw new CannotDraw('our fonts do not have every letter');
       chosen.set(id, v);
     }
@@ -85,6 +89,7 @@ function lettering(clubKey) {
   function setPen(x, voice, size) {
     x.font = `${size}px "${voice.family}"`;
     x.fontVariationSettings = voice.wght ? `"wght" ${voice.wght}` : 'normal';
+    x.letterSpacing = `${(voice.apart || 0) * size}px`;
     x.textAlign = 'left';
     x.textBaseline = 'alphabetic';
   }
