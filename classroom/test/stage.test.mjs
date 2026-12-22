@@ -241,7 +241,7 @@ describe('the Sparks remote on the classroom screen', { skip: SKIP }, () => {
     const page = await open(CLUB_NIGHT);
     let asked = 0;
     let blocked = true;
-    await page.route('https://www.youtube.com/iframe_api', (route) => {
+    await page.route('https://www.youtube.com/iframe_api*', (route) => {
       asked += 1;
       if (blocked) return route.abort();
       return route.fulfill({ contentType: 'text/javascript', body: 'window.YT = window.__standIn; window.onYouTubeIframeAPIReady();' });
@@ -268,7 +268,7 @@ describe('the Sparks remote on the classroom screen', { skip: SKIP }, () => {
   it('YouTube whose second script fails is asked for afresh too', async () => {
     const page = await open(CLUB_NIGHT);
     // The same shape as YouTube's own iframe_api: it asks for its second script only while YT.loading is not set.
-    await page.route('https://www.youtube.com/iframe_api', (route) => route.fulfill({ contentType: 'text/javascript', body: `
+    await page.route('https://www.youtube.com/iframe_api*', (route) => route.fulfill({ contentType: 'text/javascript', body: `
       var YT; if (!window.YT) YT = { loading: 0, loaded: 0 };
       if (!YT.loading) { YT.loading = 1; (function () {
         window.onYTReady = function () { YT.loaded = 1; window.onYouTubeIframeAPIReady(); };
@@ -295,9 +295,50 @@ describe('the Sparks remote on the classroom screen', { skip: SKIP }, () => {
     await page.close();
   });
 
+  it('a script request that stalled is not joined again: the next press asks with a new address', async () => {
+    const page = await open(CLUB_NIGHT);
+    const urls = [];
+    // Like the browser: the plain address is stuck for good, and asking for it again joins that.
+    await page.route('https://www.youtube.com/iframe_api*', (route) => {
+      const u = route.request().url();
+      urls.push(u);
+      if (u === 'https://www.youtube.com/iframe_api') return; // never answered
+      return route.fulfill({ contentType: 'text/javascript', body: 'window.YT = window.__standIn; window.onYouTubeIframeAPIReady();' });
+    });
+    await page.evaluate(() => { window.__standIn = window.classroomYouTube; window.classroomYouTube = undefined; window.classroomStageTuning.loadMs = 1500; });
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    show(VIDEO);
+    await page.waitForFunction(() => document.getElementById('show').textContent.startsWith('The video could not be loaded.'));
+    show(VIDEO);
+    await page.waitForFunction(() => window.__yt.calls.includes('play'), null, { timeout: 8000 });
+    assert.deepEqual(urls, ['https://www.youtube.com/iframe_api', 'https://www.youtube.com/iframe_api?retry=1'], 'the first ask is plain, the retry is new');
+    await page.close();
+  });
+
+  it('a PDF reader that stalled is asked for with a new address on the next press', async () => {
+    const page = await open(CLUB_NIGHT);
+    const urls = [];
+    await page.route('**/pdf.min.js*', (route) => {
+      urls.push(route.request().url());
+      if (!/retry=/.test(route.request().url())) return; // never answered
+      return route.fulfill({ contentType: 'text/javascript', body: 'window.pdfjsLib = window.__standIn;' });
+    });
+    await page.evaluate(() => { window.__standIn = window.classroomPdfLib; window.classroomPdfLib = undefined; window.pdfjsLib = undefined; window.classroomStageTuning.loadMs = 1500; });
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    const pdf = { id: 'bpdf00011', kind: 'pdf', title: 'Song sheet', file: 'fabcdefghijkl0005', type: 'application/pdf' };
+    show(pdf);
+    await page.waitForFunction(() => document.getElementById('show').textContent === 'The PDF could not be opened. Check the internet, then press it again.', null, { timeout: 8000 });
+    show(pdf);
+    await page.waitForFunction(() => document.getElementById('show').textContent === 'Loading the PDF…');
+    for (let i = 0; i < 50 && urls.length < 2; i += 1) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(urls.length, 2);
+    assert.ok(!/\?/.test(urls[0]) && /[?&]retry=1$/.test(urls[1]), 'plain first, new address after');
+    await page.close();
+  });
+
   it('a script that never answers is given up on, with loading words until then; a PDF says it is loading', async () => {
     const page = await open(CLUB_NIGHT);
-    await page.route('https://www.youtube.com/iframe_api', () => { /* never answered */ });
+    await page.route('https://www.youtube.com/iframe_api*', () => { /* never answered */ });
     await page.evaluate(() => { window.classroomYouTube = undefined; window.classroomStageTuning.loadMs = 1500; });
     await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
     show(VIDEO);
@@ -319,7 +360,7 @@ describe('the Sparks remote on the classroom screen', { skip: SKIP }, () => {
   it('a PDF reader whose second half never answers is given up on, and asked for again at the next press', async () => {
     const page = await open(CLUB_NIGHT);
     let asked = 0;
-    await page.route('**/pdf.worker.min.js', () => { asked += 1; /* never answered */ });
+    await page.route('**/pdf.worker.min.js*', () => { asked += 1; /* never answered */ });
     await page.evaluate(() => { window.classroomPdfLib = undefined; window.pdfjsLib = { GlobalWorkerOptions: {} }; window.classroomStageTuning.loadMs = 1500; });
     await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
     const pdf = { id: 'bpdf00010', kind: 'pdf', title: 'Song sheet', file: 'fabcdefghijkl0005', type: 'application/pdf' };

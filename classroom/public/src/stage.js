@@ -39,11 +39,22 @@ const PDFJS_WORKER_SRI = 'sha512-BbrZ76UNZq5BhH7LL7pn9A4TKQpQeNCHOo65/akfelcIBbc
 /** pdf.js's worker, fetched with its fingerprint and handed over as a blob (a Worker cannot check one).
     It gets `loadMs` to come over whole, like the scripts. */
 async function pdfWorkerUrl() {
-  const res = await fetch(`${PDFJS}pdf.worker.min.js`, { integrity: PDFJS_WORKER_SRI, mode: 'cors', credentials: 'omit', signal: AbortSignal.timeout ? AbortSignal.timeout(tuning().loadMs) : undefined });
+  const res = await fetch(fresh(`${PDFJS}pdf.worker.min.js`), { integrity: PDFJS_WORKER_SRI, mode: 'cors', credentials: 'omit', signal: AbortSignal.timeout ? AbortSignal.timeout(tuning().loadMs) : undefined });
   if (!res.ok) throw new Error('pdf.js worker');
   return URL.createObjectURL(new Blob([await res.text()], { type: 'text/javascript' }));
 }
 const YT_API = 'https://www.youtube.com/iframe_api';
+/** A web address for a script or file this page asks another site for. The first ask is the plain
+    address; each later ask (the one before it failed, or never answered) gets a harmless `retry=N`
+    on the end. A request that stalled is still waiting inside the browser, and the same address
+    would join it, so a press after the internet came back would fail the same way (2026-12-22).
+    Both cdnjs and YouTube ignore the extra word; the fingerprints are of the file, not its address. */
+const asked = new Map();
+function fresh(url) {
+  const n = (asked.get(url) || 0) + 1;
+  asked.set(url, n);
+  return n === 1 ? url : `${url}${url.includes('?') ? '&' : '?'}retry=${n - 1}`;
+}
 // pollMs: the doorbell (passed up by the embedded lobby) brings a press at once;
 // the poll is only its safety net, and keeps the remote's "the TV is on" (the
 // Worker's CLASSROOM_ONLINE_MS, 45 s) true. Every 5 s around the clock was most of
@@ -426,7 +437,7 @@ export async function createStage(deps) {
   async function pdfLib() {
     if (window.classroomPdfLib) return window.classroomPdfLib;
     if (!window.pdfjsLib) await loadScript((s, ok) => {
-      s.src = `${PDFJS}pdf.min.js`;
+      s.src = fresh(`${PDFJS}pdf.min.js`);
       s.integrity = PDFJS_SRI;
       s.crossOrigin = 'anonymous';
       s.onload = ok;
@@ -580,7 +591,7 @@ export async function createStage(deps) {
     document.getElementById('www-widgetapi-script')?.remove();
     ytLoading = loadScript((s, ok) => {
       window.onYouTubeIframeAPIReady = () => { if (window.YT && window.YT.Player) ok(window.YT); };
-      s.src = YT_API;
+      s.src = fresh(YT_API);
     }).finally(() => { ytLoading = null; });
     return ytLoading;
   }
