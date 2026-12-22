@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { STORE_MODES, storeNightWords, topUpWords } from './StoreNightCard.jsx';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render } from '@testing-library/react';
+import StoreNightCard, { STORE_MODES, STORE_PAGE_URL, storeNightWords, toppedUp, topUpWords } from './StoreNightCard.jsx';
 
 describe('store night words', () => {
   it('says why it is off', () => {
@@ -16,8 +17,8 @@ describe('store night words', () => {
     expect(STORE_MODES.find((m) => m.mode === 'auto').hint).toMatch(/^Follows the calendar/);
     expect(storeNightWords({ mode: 'off', active: false })).toMatch(/^Off for tonight/);
   });
-  it('says the balances come at club opening before they are read', () => {
-    expect(storeNightWords({ mode: 'on', active: true, readAt: null })).toMatch(/when club opens/);
+  it('says the balances are still to come before they are read', () => {
+    expect(storeNightWords({ mode: 'on', active: true, readAt: null })).toMatch(/before store night\. None are in for tonight yet\./);
   });
   it('names which calendar turned it on, counts balances, never names one', () => {
     const w = storeNightWords({ mode: 'auto', active: true, twotimtwoSaysStore: true, readAt: new Date().toISOString(), balances: 84, minimum: 10 });
@@ -33,5 +34,23 @@ describe('top-up words', () => {
     expect(topUpWords({ given: 0, unknown: 1 })).toMatch(/never tried twice/);
     expect(topUpWords({ error: 'no-permission' })).toMatch(/permission/);
     expect(topUpWords({})).toMatch(/after they check in/);
+  });
+  it('shows no top-up line unless the Worker really topped someone up (batch mode never does)', () => {
+    expect(toppedUp(null)).toBe(false);
+    expect(toppedUp({ given: 0, shares: 0, full: 0, waiting: 12, unknown: 0, refused: 0, error: null })).toBe(false);
+    expect(toppedUp({ given: 2 })).toBe(true);
+    expect(toppedUp({ error: 'no-permission' })).toBe(true);
+  });
+});
+
+describe('the card', () => {
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+  it('promises no top-up, says where every child starts, and links to the store page', () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))));
+    const { container } = render(<StoreNightCard />);
+    expect(container.textContent).toMatch(/Every child starts at 10 or more on the store page/);
+    expect(container.textContent).not.toMatch(/topped up/);
+    const link = container.querySelector(`a[href="${STORE_PAGE_URL}"]`);
+    expect(link.textContent).toBe('Open the store page');
   });
 });
