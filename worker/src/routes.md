@@ -2216,7 +2216,7 @@ send (one Graph read, kept 10 minutes in memory) and answers a number, never an 
 | `GET /v1/mail/log` | sender | | `{sends: [{id, at, name, club, clubName, subject, recipients, files}]}` (the owner: all; a director: their own) |
 | `GET /v1/mail/log/:id` | sender | | `{club, subject, blocks}` of one of those sends; 404 `no-send` |
 | `GET /v1/mail/log/:id/bounces` | sender | | `{bounced, mailbox}`; `bounced: null` = not known (over a week old, or Microsoft did not answer) |
-| `POST /v1/mail/drafts` | sender | `{club, look?, subject, blocks, files: [{name, type, size, inline}]}` | `{id, part, files: [{enc: b64|raw, parts}]}`; 400 `subject`/`empty`/`files`/`file-type`/`file-size`/`too-big` |
+| `POST /v1/mail/drafts` | sender | `{club, look?, subject, blocks, files: [{name, type, size, inline}]}` | `{id, part, files: [{enc: b64|raw, parts}]}`; 400 `subject`/`empty`/`files`/`file-type`/`file-size`/`too-big`/`picture-missing` (a `[picture: name]` line left as words) |
 | `PUT /v1/mail/drafts/:id/files/:f/:n` | sender | one piece (text or bytes) | `{next}`; 409 `order`, 400 `size` |
 | `POST /v1/mail/drafts/:id/send` | sender | `{test?}` | the progress; 409 `sent`/`running`, 400 `parts`, 429 `daily-limit` |
 | `POST /v1/mail/drafts/:id/later` | sender | `{at}` (ISO time) | `{id, at}`: the draft waits and is sent then; 400 `too-soon` (under 5 min)/`too-far` (over 4 weeks)/`parts`, 409 `later-full` (3 a sender, 12 in all)/`sent`/`running` |

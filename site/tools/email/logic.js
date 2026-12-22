@@ -3,10 +3,9 @@
 // email's real HTML itself, with the same file the preview here uses
 // (mailhtml.js), so `previewHtml` shows the director the email itself.
 
-import { linked, mailHtml } from './mailhtml.js';
+import { PICTURE_LINE, linked, mailHtml } from './mailhtml.js';
 
-/** A picture placed in the text is a line of its own: [picture: name.jpg] */
-export const PICTURE_LINE = /^\[picture:\s*(.+?)\s*\]$/i;
+export { PICTURE_LINE };
 export const pictureLine = (name) => `[picture: ${name}]`;
 
 /** Pictures the email can show in the message itself; anything else is attached. */
@@ -51,6 +50,28 @@ export function parseMessage(text, files) {
   files.forEach((f, i) => { if (f.inline && !placed.has(i)) blocks.push({ t: 'img', file: i }); });
   return blocks;
 }
+
+/**
+ * The pictures the text names that are not here any more: a draft kept its words but not
+ * its pictures (they are never stored on the device). Sending waits for each to be added
+ * again or taken out.
+ * @param {string} text @param {{ name: string, inline: boolean }[]} files @returns {string[]}
+ */
+export function missingPictures(text, files) {
+  const lines = parseMessage(text, files).flatMap((b) => (b.t === 'p' || b.t === 'h' ? b.text.split('\n') : b.t === 'ul' ? b.items : []));
+  return lines.map((l) => PICTURE_LINE.exec(l.trim())).filter(Boolean).map((m) => m[1]);
+}
+
+/** The text without any picture's line (a starter keeps no pictures; the preview shows none that are not here). @param {string} text @param {string[]} [only] these names */
+export function withoutPictures(text, only) {
+  const gone = only && new Set(only.map((n) => n.toLowerCase()));
+  return String(text || '').split('\n').filter((l) => { const m = PICTURE_LINE.exec(l.trim()); return !m || (gone && !gone.has(m[1].toLowerCase())); }).join('\n').replace(/\n{3,}/g, '\n\n');
+}
+
+/** What the page says while pictures are missing. @param {string[]} names */
+export const missingWords = (names) => (names.length === 1
+  ? `A picture did not stay with this draft: ${names[0]}. Add it again or remove it, then send.`
+  : `${names.length} pictures did not stay with this draft. Add them again or remove them, then send.`);
 
 /**
  * The Worker's blocks back as typed text (a sent message started from again): what

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  activityWords, blocksToText, bounceWords, cleanLink, codeFromHash, domToText, hasWords, laterTime, secretWords, inlineHtml, parseMessage, pictureLine, lookChoices, lookStyle, previewHtml, problemWords, richModel, recipientWords, sizeWords, stepRetryable, totalWords,
+  activityWords, blocksToText, bounceWords, cleanLink, codeFromHash, domToText, hasWords, laterTime, missingPictures, missingWords, secretWords, withoutPictures, inlineHtml, parseMessage, pictureLine, lookChoices, lookStyle, previewHtml, problemWords, richModel, recipientWords, sizeWords, stepRetryable, totalWords,
 } from '../tools/email/logic.js';
 import { cleanBlocks, linked, renderMail } from '../../worker/src/clubmail.js';
 import { existsSync } from 'node:fs';
@@ -34,6 +34,20 @@ test('the typed message becomes paragraphs, a heading, a list and placed picture
   assert.equal(pictureLine('a.jpg'), '[picture: a.jpg]');
   assert.equal(hasWords(parseMessage('[picture: late.png]', files)), false);
   assert.equal(hasWords(parseMessage('', [])), false);
+});
+
+test('a picture the draft lost is asked for again, and Send waits for it', () => {
+  const text = 'Pajama night!\n[picture: pajama.jpg]\n\n[picture: here.png]\n\nSee you there.';
+  const here = [{ name: 'Here.png', inline: true }];
+  assert.deepEqual(missingPictures(text, here), ['pajama.jpg']);
+  assert.deepEqual(missingPictures(text, []), ['pajama.jpg', 'here.png']);
+  assert.deepEqual(missingPictures('We took a [picture: x] of it', []), []);   // words in a line are only words
+  assert.match(missingWords(['pajama.jpg']), /pajama\.jpg\. Add it again or remove it, then send\./);
+  assert.equal(withoutPictures(text, ['pajama.jpg']), 'Pajama night!\n\n[picture: here.png]\n\nSee you there.');
+  assert.ok(!/picture:/.test(withoutPictures(text)));
+  assert.match(app, /const ready = Boolean\([^;]*!missingPictures\(\$\('text'\)\.value, files\)\.length/);
+  // Never stored on the device: only the words are (see the storage test below).
+  assert.ok(!/indexedDB|caches\.open/.test(app));
 });
 
 test('the preview never runs a director\'s markup', () => {
