@@ -193,7 +193,7 @@
   .famall { flex: 0 0 auto; min-height: 34px; border: 0; border-radius: 12px; cursor: pointer; background: var(--c-blue-deep); color: #fff;
     font-family: var(--f-shout); font-size: 16px; letter-spacing: .01em; padding: 4px 10px; }
   /* Once tapped, the strip says how the family is doing, in the same place: the tile never changes size. */
-  .famall.going, .famall.done { cursor: default; font-family: var(--f-read); font-weight: 700; font-size: 13px; line-height: 1.15; }
+  .famall.going, .famall.done { cursor: default; font-family: var(--f-read); font-weight: 700; font-size: 13px; line-height: 1.15; padding-block: 2px; }
   .famall.going { background: #DCE6F4; color: var(--c-blue-deep); }
   .famall.done { background: #E3F2E7; color: var(--good); }
   /* Checked in, and kept in its place until the tapping stops (tidyDone). */
@@ -246,6 +246,12 @@
   .kid.s-failed { color: var(--bad); }
   .fam.has-pending { background: #F8FAFC; }
   .kid[data-state] { white-space: normal; font-size: 13px; line-height: 1.2; }
+  /* A family with a strip: the strip says how it goes, so a name keeps its size and its line, and
+     the tick takes the dot's place (2026-12-22: ticks after the names wrapped them and moved the rows below). */
+  .famw .fam .kid[data-state]:not(.s-failed) { white-space: nowrap; font-size: 14px; line-height: inherit; }
+  .famw .fcard .kid[data-state]:not(.s-failed) { white-space: nowrap; font-size: 16px; line-height: inherit; }
+  .famw .kid.s-done .dot { background: none; opacity: 1; position: relative; }
+  .famw .kid.s-done .dot::before { content: "✓"; position: absolute; left: 50%; top: 50%; translate: -50% -50%; font-size: 14px; line-height: 1; }
   .kid .st { font-weight: 700; }
   .card .tag { margin-left: auto; font-family: var(--f-label); font-size: 14px; letter-spacing: .05em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; background: #E2E8F0; color: #475569; white-space: nowrap; }
   .away { margin-top: 18px; }
@@ -1556,8 +1562,10 @@ function famTile(f, fit) {
   var title = single ? f.kids[0].name : f.name;
   var fn = el('div', 'fn', title); fn.style.fontSize = fit.fs + 'px';   // ONE size for the whole grid (nameSize)
   var line = el('div', 'kids');
-  // A very large family: whole names, then "+2 more" (while one of them is in the queue, everyone shows).
-  var shown = !busy && f.kids.length > NAMES_MAX + 1 ? f.kids.slice(0, NAMES_MAX) : f.kids;
+  // A very large family: whole names, then "+2 more". With a strip it stays that way while they go in,
+  // so the tile keeps its height; a child the service refused is always named.
+  var few = f.kids.length > NAMES_MAX + 1 && (strip || !busy);
+  var shown = few ? f.kids.filter(function(c, i) { return i < NAMES_MAX || (STATE[c.recid] || {}).status === 'failed'; }) : f.kids;
   shown.forEach(function(c) {
     var st = STATE[c.recid];
     var k = el('span', 'kid' + (st ? ' s-' + st.status : '')), d = el('span', 'dot');
@@ -1579,7 +1587,7 @@ function famTile(f, fit) {
 function isDone(c) { var st = STATE[c.recid]; return !!st && st.status === 'done'; }
 function allDone(f) { return f.kids.every(isDone); }
 function hasStrip(f) { return ONE_TAP && f.kids.length > 1; }
-function stripMark(st) { return !st ? '' : st.status === 'done' ? ' ✓' : st.status === 'failed' ? ' · ' + stateText(st) : ''; }
+function stripMark(st) { return st && st.status === 'failed' ? ' · ' + stateText(st) : ''; }   // a tick takes the dot's place (CSS)
 function withAllButton(b, f) {
   if (!hasStrip(f)) return b;
   var ready = f.kids.filter(tappable);

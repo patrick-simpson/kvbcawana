@@ -1582,4 +1582,17 @@ test('every child\'s name in a family tile is whole on a phone; a very large fam
     return [...t.querySelectorAll('.fn, .kid')].filter((k) => { const r = k.getBoundingClientRect(); return r.bottom > box.bottom || r.top < box.top || r.right > box.right; }).map((k) => k.textContent);
   }));
   expect(cut).toEqual([]);
+  // Checked in all at once: the ticks and the very large family's names take no new line, so no tile below moves.
+  const places = () => page.locator('.famw').evaluateAll((els) => els.map((e) => [e.offsetTop, e.offsetHeight]));
+  const before = await places();
+  await page.evaluate(() => { window.keep = setInterval(() => document.dispatchEvent(new Event('pointerdown')), 200); });
+  for (const last of ['Four', 'Seven', 'Nine']) {
+    const strip = page.locator('.famw', { hasText: last }).locator('.famall');
+    await strip.click();
+    expect(await places()).toEqual(before);
+    await expect(strip).toHaveText('Checked in ✓', { timeout: 15_000 });
+    expect(await places()).toEqual(before);
+  }
+  await expect(page.locator('.fam', { hasText: 'Nine' }).locator('.kid')).toHaveText([...nine.slice(0, 6), '+3 more']);
+  await page.evaluate(() => clearInterval(window.keep));
 });
