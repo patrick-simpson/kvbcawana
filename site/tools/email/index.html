@@ -108,6 +108,10 @@
   @media (max-width: 900px) {
     main { grid-template-columns: minmax(0, 1fr); padding: 16px; } .col.out { position: static; }
     header.bar { padding: 12px 16px; flex-wrap: wrap; } header.bar h1 { font-size: 20px; } header.bar img { width: 200px; }
+    /* A file's row fits the screen: its kind and size go under its name, Remove stays beside them. */
+    ul.files li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; }
+    ul.files li span.name, ul.files li span.kind { grid-column: 1; } ul.files li span.kind { white-space: normal; }
+    ul.files li button { grid-column: 2; grid-row: 1 / span 2; }
     #rich { min-height: 38vh; } .card { padding: 18px 16px 20px; }
     /* A phone: Write and Preview are two tabs, and the send buttons stay in reach at the foot. */
     .tabs { display: flex; gap: 8px; } .tabs button { flex: 1; } .tabs button[aria-selected="true"] { background: var(--ink); color: #fff; }
