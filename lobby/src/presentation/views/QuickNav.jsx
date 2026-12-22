@@ -2,7 +2,9 @@ import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { CLUBS } from '../config.js';
 import { stateKey, stateForWindow, windowsForDate } from '../lib/schedule.js';
 import { localDateKey } from '../lib/shared-config.js';
-import { addSkipDate, overlayEntries, removeSkipDate, subscribeOverlay } from '../lib/scheduleOverlay.js';
+import {
+  addSkipDate, calendarCancels, holdClubOn, overlayEntries, removeSkipDate, subscribeOverlay,
+} from '../lib/scheduleOverlay.js';
 import { setStingersEnabled, stingersEnabled, subscribeStingers, unlockStingers } from '../lib/stingers.js';
 import { clearBirthdays, useBirthdays } from '../hooks/useBirthdays.js';
 import { useEffectiveSchedule } from '../hooks/index.js';
@@ -177,7 +179,9 @@ const Switch = ({ on }) => <span className={`pj-sheet__switch${on ? ' is-on' : '
  * Operator "skip weeks" editor (device-local overlay over the shared
  * schedule): cancel an upcoming club night without a deploy. Entries
  * baked into shared/schedule.json show read-only; reshaped window
- * tables still require editing the JSON (validated in CI).
+ * tables still require editing the JSON (validated in CI). Nights the
+ * church calendar has cancelled are listed too, with "Club is on" to
+ * hold one anyway: this PC has the last word.
  */
 const SkipWeeks = ({ now, cfg, touch = false }) => {
   const [open, setOpen] = useState(false);
@@ -186,10 +190,15 @@ const SkipWeeks = ({ now, cfg, touch = false }) => {
   const overlay = useSyncExternalStore(subscribeOverlay, overlayEntries, overlayEntries);
 
   const todayKey = localDateKey(now);
-  const upcoming = Object.entries(cfg.specialDates)
-    .filter(([key, val]) => key >= todayKey && val.noClub)
+  const heldOn = Object.entries(overlay).filter(([, val]) => val.clubOn);
+  const upcoming = [...Object.entries(cfg.specialDates).filter(([, val]) => val.noClub), ...heldOn]
+    .filter(([key]) => key >= todayKey)
     .sort(([a], [b]) => (a < b ? -1 : 1))
-    .slice(0, 6);
+    .slice(0, 6)
+    .map(([key, val]) => ({
+      key,
+      text: val.clubOn ? `${key} — club is on` : `${key} — no club${val.label ? ` (${val.label})` : ''}`,
+    }));
 
   const add = () => {
     const err = addSkipDate(date, 'No club (set at the projector)');
@@ -208,14 +217,16 @@ const SkipWeeks = ({ now, cfg, touch = false }) => {
           <div className="pj-sheet__fold">
             {upcoming.length > 0 && (
               <ul className="pj-sheet__list">
-                {upcoming.map(([key, val]) => (
+                {upcoming.map(({ key, text }) => (
                   <li key={key} className="pj-sheet__item">
-                    <span className="pj-sheet__grow">
-                      {key} — no club{val.label ? ` (${val.label})` : ''}
-                    </span>
+                    <span className="pj-sheet__grow">{text}</span>
                     {key in overlay ? (
                       <button type="button" onClick={() => removeSkipDate(key)} className="pj-sheet__pill pj-sheet__pill--hot">
                         Undo
+                      </button>
+                    ) : calendarCancels(key) ? (
+                      <button type="button" onClick={() => holdClubOn(key)} className="pj-sheet__pill pj-sheet__pill--sun">
+                        Club is on
                       </button>
                     ) : (
                       <span className="pj-sheet__hint">shared: edit shared/schedule.json to change</span>
@@ -271,11 +282,9 @@ const SkipWeeks = ({ now, cfg, touch = false }) => {
         <div className="px-3 pb-1 flex flex-col items-end gap-1.5">
           {upcoming.length > 0 && (
             <ul className="flex flex-col items-end gap-1">
-              {upcoming.map(([key, val]) => (
+              {upcoming.map(({ key, text }) => (
                 <li key={key} className="flex items-center gap-2 text-[0.65rem] uppercase text-white/60">
-                  <span style={{ fontWeight: 700 }}>
-                    {key} — no club{val.label ? ` (${val.label})` : ''}
-                  </span>
+                  <span style={{ fontWeight: 700 }}>{text}</span>
                   {key in overlay ? (
                     <button
                       onClick={() => removeSkipDate(key)}
@@ -283,6 +292,15 @@ const SkipWeeks = ({ now, cfg, touch = false }) => {
                       style={{ fontWeight: 700 }}
                     >
                       Undo
+                    </button>
+                  ) : calendarCancels(key) ? (
+                    <button
+                      onClick={() => holdClubOn(key)}
+                      className="text-[var(--brand-sun)]/80 hover:text-[var(--brand-sun)] transition-colors"
+                      style={{ fontWeight: 700 }}
+                      title="The church calendar says no club this night. Press if there is one."
+                    >
+                      Club is on
                     </button>
                   ) : (
                     <span className="text-white/30" title="Baked into shared/schedule.json — edit the file to change">

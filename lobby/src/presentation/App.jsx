@@ -11,6 +11,7 @@ import { advisoryTitle } from './lib/scheduleAdvisory.js';
 import { DUR, EASE } from './lib/motion-tokens.js';
 import { useClock } from './hooks/useClock.js';
 import { useSchedule } from './hooks/useSchedule.js';
+import { useCalendarSkips } from './hooks/useCalendarSkips.js';
 import { useRealtime } from './hooks/useRealtime.js';
 import { useWakeLock } from '../hooks/useWakeLock.js';
 import { useBuildReload } from '../hooks/useBuildReload.js';
@@ -104,6 +105,8 @@ export const App = () => {
     setShareWaiting(shareQueue.size());
   }, [shareQueue]);
   const { tally, schedule: scheduleAdvisory, socketStatus } = useRealtime({ onShares: takeShares });
+  // The church calendar's "No Awana this week" nights are skipped weeks here too.
+  useCalendarSkips();
   const { state, isOverride, resumeAt, select, resume, stay } = useSchedule(now, scheduleAdvisory);
 
   // Advancing past the opening deck's final blackout jumps straight into

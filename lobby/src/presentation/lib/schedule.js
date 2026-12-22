@@ -83,6 +83,42 @@ export function getNextMeeting(now, cfg = SCHEDULE_CONFIG) {
   return target;
 }
 
+/** Whole calendar days from one moment's day to another's (a clock change cannot shift it). @param {Date} from @param {Date} to */
+export function daysBetween(from, to) {
+  const midnight = (/** @type {Date} */ d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return Math.round((midnight(to) - midnight(from)) / 86400000);
+}
+
+/** "January 6" @param {Date} date */
+export const monthDay = (date) => date.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+
+/**
+ * The day to print for a next meeting that is NOT in the week ahead: "January 6". Null while it is
+ * within seven days (a weekday says enough), and past the last night the church calendar lists
+ * (`knownThrough`: over the summer nobody has said when club starts again).
+ * @param {Date} next @param {Date} now @param {ScheduleConfig} [cfg]
+ * @returns {string | null}
+ */
+export function farMeetingDay(next, now, cfg = SCHEDULE_CONFIG) {
+  if (daysBetween(now, next) <= 7) return null;
+  return cfg.knownThrough && localDateKey(next) > cfg.knownThrough ? null : monthDay(next);
+}
+
+/**
+ * The sign-off's words, true on the last night before a break: "See you next week!" becomes "See you
+ * January 6!" when the next club is further off, and "See you soon!" when nobody knows yet. The night
+ * itself does not count, whatever the hour. Capitals stay capitals; other words are left alone.
+ * @param {string} text @param {Date} now @param {ScheduleConfig} [cfg]
+ */
+export function signOffWords(text, now, cfg = SCHEDULE_CONFIG) {
+  const tonight = new Date(now);
+  tonight.setHours(23, 59, 59, 0);
+  const next = getNextMeeting(tonight, cfg);
+  if (daysBetween(now, next) <= 7) return text;
+  const when = farMeetingDay(next, now, cfg) ?? 'soon';
+  return text.replace(/next week/gi, (was) => (was === was.toUpperCase() ? when.toUpperCase() : when));
+}
+
 /**
  * @param {ScheduleWindow} window
  * @param {Date} now

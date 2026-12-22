@@ -6,7 +6,8 @@ import { useCalendarEvents } from '../hooks/useCalendarEvents.js';
 import { DUR, EASE } from '../lib/motion-tokens.js';
 import { LEAVE_TOTAL, holdThen } from '../lib/landing.js';
 import { HOUSE } from '../lib/kit.js';
-import { useKeydown } from '../hooks/index.js';
+import { useEffectiveSchedule, useKeydown } from '../hooks/index.js';
+import { signOffWords } from '../lib/schedule.js';
 import { slideGesture, useTouch } from '../lib/touch.js';
 import { onRemoteGo, onRemoteStep } from '../lib/remoteSteps.js';
 import { ColorSweep } from '../components/ColorSweep.jsx';
@@ -48,8 +49,12 @@ export const SlideshowView = ({ deck, now, onExit, onFinish, onBareChange, onInd
   // first, then the deck settles on the events and holds: parents in
   // the room at pickup are exactly the audience for it.
   const events = useCalendarEvents();
+  // The goodnight's "See you next week!" names the day instead before a break.
+  const cfg = useEffectiveSchedule();
+  const goodnight = DECKS.closing[0]?.body ?? '';
+  const goodbye = now ? signOffWords(goodnight, now, cfg) : goodnight;
   const slides = useMemo(() => {
-    const base = DECKS[deck];
+    const base = deck === 'closing' ? DECKS.closing.map((s) => (s.layout === 'closing' ? { ...s, body: goodbye } : s)) : DECKS[deck];
     if (deck !== 'closing' || events.length === 0) return base;
     const comingUp = {
       id: 'coming-up',
@@ -60,7 +65,7 @@ export const SlideshowView = ({ deck, now, onExit, onFinish, onBareChange, onInd
     // Goodnight gains a duration so the deck auto-settles on the events
     // even when nobody touches the keyboard.
     return [...base.map((s) => (s.duration ? s : { ...s, duration: 20 })), comingUp];
-  }, [deck, events]);
+  }, [deck, events, goodbye]);
   const [index, setIndex] = useState(0);
   // How many changes there have been: after the first, a landing slide
   // waits for the outgoing one's words to leave.
