@@ -336,6 +336,23 @@
   .tile.busy .go1 { opacity: .7; }
   .fampage .foot { display: flex; gap: 10px; padding: 10px 12px calc(14px + env(safe-area-inset-bottom)); }
 
+  /* ── The desk laptop: a sheet is a card's width, not the screen's; the + menu is two columns ── */
+  @media (min-width: 700px) {
+    .sheet { max-width: 680px; margin-inline: auto; padding-inline: 26px; }
+    .fampage .head, .fampage .tiles, .fampage .foot { width: 100%; max-width: 960px; margin-inline: auto; }
+    .fampage .head { padding-inline: 12px; }
+    .fampage .tiles { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+    .fampage .foot { padding-bottom: 28px; }
+  }
+  @media (min-width: 900px) {
+    #menu-sheet:has(#leader-panel:not([hidden])) { max-width: 920px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 32px; align-content: start; }
+    #menu-sheet:has(#leader-panel:not([hidden])) > * { grid-column: 1 / -1; }
+    #menu-sheet:has(#leader-panel:not([hidden])) > #reprint-panel { grid-column: 1; grid-row: 3; }
+    #menu-sheet:has(#leader-panel:not([hidden])) > #oneoff-panel { grid-column: 1; grid-row: 4 / span 2; }
+    #menu-sheet:has(#leader-panel:not([hidden])) > #leader-panel { grid-column: 2; grid-row: 3 / span 2; }
+    #menu-sheet:has(#leader-panel:not([hidden])) > #custom-panel { grid-column: 2; grid-row: 5; }
+  }
+
   /* ── Tonight ── */
   .total { font-family: var(--f-shout); font-size: 30px; color: var(--c-blue-deep); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
