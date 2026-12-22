@@ -57,7 +57,7 @@ export const ScoreTakeover = ({ hits, lead = null, streak = 0, scores, teams = S
       {hits.map((h, i) => (
         <Band key={h.team} hit={h} lead={one && h.team === lead} run={run} total={scores[h.team]} index={i} count={hits.length} still={still} fire={fire} />
       ))}
-      {!still && one && <Sparkles color={SCORE_TEAM_COLORS[hits[0].team].ink === '#FFFFFF' ? '#FFFFFF' : '#231F20'} more={hot} />}
+      {!still && one && <Sparkles color={SCORE_TEAM_COLORS[hits[0].team].ink === '#FFFFFF' ? '#FFFFFF' : '#231F20'} more={hot} corners={Boolean(lead)} />}
       {!still && (
         <motion.div
           className="pj-take__flash"
@@ -202,35 +202,43 @@ const Band = ({ hit, lead, run = 0, total, index, count, still, fire = false }) 
   );
 };
 
-/** The kit's four-point sparkle, popped round the word (fixed places: never random on the wall). */
-const SPARKS = [
-  { x: 14, y: 17, s: 7.8, r: 10, d: 0.18 },
-  { x: 81, y: 13, s: 5.7, r: -15, d: 0.26 },
-  { x: 86, y: 74, s: 8.9, r: 20, d: 0.22 },
-  { x: 12, y: 75, s: 4.7, r: 0, d: 0.3 },
-  { x: 66, y: 82, s: 3.6, r: 30, d: 0.34 },
-  { x: 30, y: 9, s: 3.2, r: 12, d: 0.38 },
+/**
+ * The kit's four-point sparkle, popped round the words (fixed places: never random on the
+ * wall). They are the letters' own colour, so one that touches a letter melts into it and
+ * the word looks broken (RED grew a horn, 2026-12-22): every place is a corner or the top
+ * edge, clear of where any word stands. `s` is the size in projector units; places are
+ * percentages from the edges named, so the sparkles keep to their corners on any wall. `mid`
+ * ones stand where TAKES THE LEAD! does and step aside for it (`corners`).
+ */
+export const SPARKS = [
+  { left: 2.5, top: 1.5, s: 5.2, r: 10, d: 0.18 },
+  { right: 3.5, top: 1.5, s: 5, r: -15, d: 0.26 },
+  { right: 3, bottom: 5, s: 12.6, r: 20, d: 0.22 },
+  { left: 3.5, bottom: 6, s: 10.6, r: 0, d: 0.3 },
+  { right: 18.5, bottom: 4, s: 5.4, r: 30, d: 0.34 },
+  { left: 24, top: 2, s: 4.8, r: 12, d: 0.38, mid: true },
 ];
 const SPARKLE_PATH = 'M8.25,4.75L11.26,5.74C11.82,5.91 11.82,6.70 11.26,6.88L8.25,7.86C8.06,7.92 7.92,8.06 7.86,8.25L6.88,11.26C6.70,11.82 5.92,11.82 5.73,11.26L4.75,8.25C4.69,8.06 4.55,7.92 4.37,7.86L1.36,6.88C0.80,6.70 0.80,5.91 1.36,5.74L4.37,4.75C4.55,4.69 4.69,4.55 4.75,4.37L5.73,1.35C5.92,0.80 6.70,0.80 6.88,1.35L7.86,4.37C7.92,4.55 8.06,4.69 8.25,4.75';
 
-const MORE_SPARKS = [
-  { x: 46, y: 6, s: 6.4, r: -8, d: 0.42 },
-  { x: 92, y: 42, s: 5.2, r: 18, d: 0.46 },
-  { x: 5, y: 45, s: 6.0, r: -22, d: 0.5 },
-  { x: 40, y: 90, s: 5.6, r: 6, d: 0.54 },
-  { x: 74, y: 30, s: 3.4, r: 24, d: 0.58 },
-  { x: 22, y: 60, s: 3.8, r: -14, d: 0.62 },
+export const MORE_SPARKS = [
+  { right: 26, top: 1.5, s: 5.4, r: -8, d: 0.42, mid: true },
+  { left: 16, bottom: 4, s: 6.4, r: 18, d: 0.46 },
+  { left: 10.5, top: 2.5, s: 3.3, r: -22, d: 0.5, mid: true },
+  { right: 12, top: 2, s: 3.6, r: 6, d: 0.54, mid: true },
+  { left: 1.5, bottom: 30, s: 4.4, r: 24, d: 0.58, mid: true },
+  { right: 1.5, bottom: 30, s: 4.2, r: -14, d: 0.62, mid: true },
 ];
 
-export const Sparkles = ({ color, more = false }) => (
+/** @param {{ color: string, more?: boolean, corners?: boolean, scale?: number }} props `scale`: smaller on a band that is not the whole wall. */
+export const Sparkles = ({ color, more = false, corners = false, scale = 1 }) => (
   <>
-    {(more ? [...SPARKS, ...MORE_SPARKS] : SPARKS).map((p, i) => (
+    {(more ? [...SPARKS, ...MORE_SPARKS] : SPARKS).filter((p) => !(corners && p.mid)).map((p) => (
       <motion.svg
-        key={i}
+        key={p.d}
         className="pj-take__sparkle"
         viewBox="0 0 12.61 12.61"
         aria-hidden="true"
-        style={{ left: `${p.x}%`, top: `${p.y}%`, width: `calc(${(p.s * 1.5).toFixed(2)} * var(--u))`, color }}
+        style={{ ...sparkPlace(p), width: `calc(${(p.s * scale).toFixed(2)} * var(--u))`, color }}
         initial={{ scale: 0, rotate: p.r - 90, opacity: 1 }}
         animate={{ scale: [0, 1.3, 1], rotate: p.r, transition: { duration: 0.5, delay: p.d, ease: EASE.pop } }}
       >
@@ -239,3 +247,6 @@ export const Sparkles = ({ color, more = false }) => (
     ))}
   </>
 );
+
+/** @param {Record<string, any>} p */
+const sparkPlace = (p) => Object.fromEntries(['left', 'right', 'top', 'bottom'].filter((k) => k in p).map((k) => [k, `${p[k]}%`]));

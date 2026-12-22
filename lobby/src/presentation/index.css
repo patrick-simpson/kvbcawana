@@ -1348,7 +1348,7 @@
 /* GAME ON! as a club goes up (ScoringView). */
 .pj-gameon { position: absolute; inset: 0; z-index: 42; background: var(--club); display: flex; flex-direction: column; align-items: center; justify-content: center; color: #ffffff; }
 .pj-gameon { overflow: hidden; }
-.pj-gameon__inner { position: relative; display: flex; flex-direction: column; align-items: center; }
+.pj-gameon__inner { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; }
 .pj-gameon__club { font-family: var(--font-condensed); text-transform: uppercase; letter-spacing: 0.08em; font-size: calc(7 * var(--u)); line-height: 1; text-shadow: calc(0.4 * var(--u)) calc(0.4 * var(--u)) 0 rgba(0, 0, 0, 0.3); }
 .pj-gameon__word { font-family: var(--font-display); text-transform: uppercase; font-size: calc(17 * var(--u)); line-height: 0.95; text-shadow: calc(0.8 * var(--u)) calc(0.8 * var(--u)) 0 rgba(0, 0, 0, 0.35); }
 /* TIME! over the wall when a timer reaches zero. */
