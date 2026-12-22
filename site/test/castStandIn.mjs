@@ -44,7 +44,8 @@ export function room() {
   };
   w.handle = async (route) => {
     const req = route.request();
-    const p = new URL(req.url()).pathname.replace(/^\/api/, '');
+    // The desk's routes are the presenter's, under /desk.
+    const p = new URL(req.url()).pathname.replace(/^\/api/, '').replace('/v1/cast/desk/', '/v1/cast/');
     const m = req.method();
     const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (p === '/v1/cast/open') return json({ ok: true, code: '482913' });
@@ -147,4 +148,12 @@ export function openPhone(browser, w, origin, { viewport = { width: 390, height:
     /** @type {any} */ (window).castTuning = { pollMs: 200 };
     localStorage.setItem('awanaCastToken.v1', JSON.stringify({ token: `t${'a'.repeat(30)}`, until: Date.now() + 3600000 }));
   }) });
+}
+
+/** The desk window on the lobby computer, signed in. */
+export function openDesk(browser, w, origin, { viewport = { width: 1366, height: 768 }, reduced = false } = {}) {
+  return open(browser, w, origin, `${origin}/desk/`, { viewport, reduced, before: (page) => page.addInitScript((s) => {
+    /** @type {any} */ (window).castDeskTuning = { pollMs: 200 };
+    /** @type {any} */ (window).awanaCastHost = { session: async () => s };
+  }, SESSION) });
 }

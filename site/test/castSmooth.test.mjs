@@ -5,7 +5,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from './browser.mjs';
-import { openPhone, openTv, room, serveCast } from './castStandIn.mjs';
+import { openDesk, openPhone, openTv, room, serveCast } from './castStandIn.mjs';
 import { VIDEO_FAILED_WORDS, tvWords } from '../cast/logic.js';
 
 let browser = null;
@@ -26,7 +26,7 @@ function shows(name, run) {
     const keep = async (p) => { const page = await p; pages.push(page); return page; };
     const w = room();
     try {
-      await run({ w, tv: (o) => keep(openTv(browser, w, site.origin, o)), phone: (o) => keep(openPhone(browser, w, site.origin, o)) });
+      await run({ w, tv: (o) => keep(openTv(browser, w, site.origin, o)), phone: (o) => keep(openPhone(browser, w, site.origin, o)), desk: (o) => keep(openDesk(browser, w, site.origin, o)) });
       for (const p of pages) assert.deepEqual(p.errors, [], 'the pages logged no errors');
     } finally { for (const p of pages) await p.close(); }
   });
@@ -141,6 +141,25 @@ shows('a photo put up from the plan keeps the plan’s Next', async ({ w, phone 
   w.plan = { rev: 2, sections: [{ id: 'bsection00001', title: 'Tonight', entries: [{ id: 'bentry00000001', item }, { id: 'bentry00000002', item: { id: 'bentry00000002', kind: 'text', text: 'Welcome', look: 'page' } }] }], on: 'bentry00000001', button: b.id };
   await ph.waitForSelector('#ctl-pics:not([hidden])');
   await ph.waitForFunction(() => /^Next: /.test(document.querySelector('#steer-next-words').textContent));
+});
+
+shows('the desk marks the photo that is really on the TV, whoever put it up', async ({ w, desk }) => {
+  const d = await desk();
+  await d.setInputFiles('#pic-input', [await photo(d, 90, 60, '#884422', 'a.png'), await photo(d, 90, 60, '#224488', 'b.png')]);
+  await d.waitForFunction(() => document.querySelectorAll('#thumbs .thumb').length === 2);
+  const tap = (i) => d.evaluate((n) => /** @type {HTMLElement} */ (document.querySelectorAll('#thumbs .thumb')[n]).click(), i);
+  const marked = (want) => d.waitForFunction((x) => [...document.querySelectorAll('#thumbs .thumb')].map((t) => t.getAttribute('aria-pressed')).join() === x, want, { timeout: 8000 });
+  const file = await d.getAttribute('#thumbs .thumb >> nth=0', 'data-file');
+  await tap(0);
+  await marked('true,false');
+  await tap(1);
+  await marked('false,true');
+  await d.waitForTimeout(500); // the TV's own answer has come back
+  // The first one again, from the plan or the presenter's phone; then slides.
+  w.put({ kind: 'image', file, type: 'image/png', title: 'a' });
+  await marked('true,false');
+  w.put({ kind: 'pdf', file: 'f000000000999', type: 'application/pdf', title: 'Slides' });
+  await marked('false,false');
 });
 
 /* ── Slides ── */

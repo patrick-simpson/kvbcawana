@@ -696,9 +696,11 @@ export function createControls(conn) {
 
   /** The presenter's page only (the desk has the TV's own picture): the photo up, and the row under it. */
   function drawPhotos() {
+    // First, on the desk too: it lets go of a tapped photo once the TV has it, so the small
+    // pictures mark what is really up.
+    const at = photoAt();
     const box = $('ctl-pics');
     if (!box) return;
-    const at = photoAt();
     const img = $('pic-now');
     box.hidden = at < 0;
     if (at < 0) { delete img.dataset.file; return; }
