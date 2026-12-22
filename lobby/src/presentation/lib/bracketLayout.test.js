@@ -52,6 +52,17 @@ describe('the bracket on the projector frame', () => {
     expect(l.thirdHead).not.toBeNull();
   });
 
+  it('THIRD PLACE stands clear between the final and its own match, ring and all', () => {
+    const LINE = 2.4;
+    const RING = 1;
+    for (let n = 4; n <= 8; n++) {
+      const { view, l } = lay(n, true);
+      const fin = l.boxes[view.rounds.at(-1).matches[0].id];
+      expect(l.thirdHead.y, `${n} teams`).toBeGreaterThan(fin.y + fin.h + RING + 0.5);
+      expect(l.thirdHead.y + LINE, `${n} teams`).toBeLessThan(l.boxes.third.y - RING);
+    }
+  });
+
   it('two teams are one big final', () => {
     const { l } = lay(2);
     expect(Object.keys(l.boxes)).toEqual(['r0m0']);
