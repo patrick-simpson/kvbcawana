@@ -67,11 +67,12 @@
   .tv-sub { margin: 4px 0 0 19px; font-size: 15px; color: var(--muted); }
   .tv-sub:empty, .tv .note:empty { display: none; }
   #btn-light { width: 100%; min-height: 56px; margin-top: 12px; }
-  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-  .controls .quiet { flex: 1 1 auto; }
-  .controls .down { flex-basis: 100%; }
-  /* Volume: a smaller and a bigger button around the level, on a row of their own. */
-  .vol { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; }
+  /* A video's buttons, two rows: back, play or pause (the wide one), ahead; then the volume and Mute. */
+  .controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); gap: 8px; margin: 16px 0 12px; }
+  .controls .primary, .controls .quiet { width: auto; min-height: 56px; padding: 0 6px; font-size: 16px; white-space: nowrap; }
+  .controls .primary { font-size: 18px; }
+  /* Volume: a smaller and a bigger button around the level. */
+  .vol { grid-column: span 2; display: flex; align-items: center; gap: 8px; }
   .controls .vol .quiet { flex: none; width: 56px; font-size: 24px; }
   .vol-level { flex: 1; text-align: center; font: 500 16px/1.2 var(--heading); font-variant-numeric: tabular-nums; }
   #share-state { margin: 12px 0 0; font-size: 15px; }
@@ -403,6 +404,9 @@
   #choose .choices:has(.choice[aria-expanded="true"]) ~ .planlink, #choose .choices:has(.choice[aria-expanded="true"]) ~ .no-share { display: none; }
   #choose .choices > li:has(.choice[aria-expanded="true"]) { grid-column: 1 / -1; }
   #choose .choices > li.tile-small .choice b { text-align: left; }
+  /* (The small tiles' own size is set by a stronger rule above, so they are named here too.) */
+  #choose .choices > li.tile-small .choice[aria-expanded="true"] { min-height: 0; padding: 4px 0 8px; }
+  #choose .choices > li.tile-small .choice[aria-expanded="true"] b { font-size: 26px; }
   #choose .choice[aria-expanded="true"] { height: auto; min-height: 0; padding: 4px 0 8px; border: 0; background: none; color: var(--charcoal); }
   #choose .choice[aria-expanded="true"] b::before { content: '‹  '; color: var(--green); }
   #choose .choice[aria-expanded="true"] span { display: none; }
