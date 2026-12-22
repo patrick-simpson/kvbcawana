@@ -36,9 +36,10 @@ const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 // published sha512s; change them together with the version above.
 const PDFJS_SRI = 'sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ==';
 const PDFJS_WORKER_SRI = 'sha512-BbrZ76UNZq5BhH7LL7pn9A4TKQpQeNCHOo65/akfelcIBbcVvYWOFQKPXIrykE3qZxYjmDX573oa4Ywsc7rpTw==';
-/** pdf.js's worker, fetched with its fingerprint and handed over as a blob (a Worker cannot check one). */
+/** pdf.js's worker, fetched with its fingerprint and handed over as a blob (a Worker cannot check one).
+    It gets `loadMs` to come over whole, like the scripts. */
 async function pdfWorkerUrl() {
-  const res = await fetch(`${PDFJS}pdf.worker.min.js`, { integrity: PDFJS_WORKER_SRI, mode: 'cors', credentials: 'omit' });
+  const res = await fetch(`${PDFJS}pdf.worker.min.js`, { integrity: PDFJS_WORKER_SRI, mode: 'cors', credentials: 'omit', signal: AbortSignal.timeout ? AbortSignal.timeout(tuning().loadMs) : undefined });
   if (!res.ok) throw new Error('pdf.js worker');
   return URL.createObjectURL(new Blob([await res.text()], { type: 'text/javascript' }));
 }

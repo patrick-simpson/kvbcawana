@@ -316,6 +316,24 @@ describe('the Sparks remote on the classroom screen', { skip: SKIP }, () => {
     await page.close();
   });
 
+  it('a PDF reader whose second half never answers is given up on, and asked for again at the next press', async () => {
+    const page = await open(CLUB_NIGHT);
+    let asked = 0;
+    await page.route('**/pdf.worker.min.js', () => { asked += 1; /* never answered */ });
+    await page.evaluate(() => { window.classroomPdfLib = undefined; window.pdfjsLib = { GlobalWorkerOptions: {} }; window.classroomStageTuning.loadMs = 1500; });
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    const pdf = { id: 'bpdf00010', kind: 'pdf', title: 'Song sheet', file: 'fabcdefghijkl0005', type: 'application/pdf' };
+    const gaveUp = () => page.waitForFunction(() => document.getElementById('show').textContent === 'The PDF could not be opened. Check the internet, then press it again.', null, { timeout: 8000 });
+    show(pdf);
+    await page.waitForFunction(() => document.getElementById('show').textContent === 'Loading the PDF…');
+    await gaveUp();
+    show(pdf);
+    await page.waitForFunction(() => document.getElementById('show').textContent === 'Loading the PDF…');
+    await gaveUp();
+    assert.equal(asked, 2);
+    await page.close();
+  });
+
   it('a video plays in the privacy-enhanced player; commands run once; no welcome over it; it ends back to the schedule', async () => {
     const page = await open(CLUB_NIGHT);
     await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
