@@ -41,6 +41,8 @@ const PS = path.join(__dirname, '..', 'print-server');
 const server = require(path.join(PS, 'server.js'));
 const brand = require(path.join(PS, 'brand.js'));
 const leaders = require(path.join(PS, 'server', 'leaders.js'));
+const { config } = require(path.join(PS, 'server', 'config.js'));
+const { dropLabelFiles } = require(path.join(PS, 'server', 'images.js'));
 const { createCanvas } = require(path.join(PS, 'node_modules', '@napi-rs', 'canvas'));
 
 let passed = 0;
@@ -61,7 +63,7 @@ async function drawn(fn) {
   };
   let out;
   try { out = await fn(); } finally { ctxProto.fillText = orig; }
-  if (out && out.pngPath) fs.unlink(out.pngPath, () => {});
+  if (out && out.pngPath) dropLabelFiles(out.pngPath);
   return { calls, buffer: out && out.buffer };
 }
 const label = (model) => drawn(() => server.generateClassicLabel(model));
@@ -155,7 +157,10 @@ async function main() {
   }
 
   console.log('club faces: other labels follow the club they carry, else stock');
-  {
+  // Leader and one-off tags follow the church's choice of look: here the old one (owner
+  // 2026-12-22 made the new look the usual one; its own checks are the next block).
+  config.labelLook = 'classic';
+  try {
     const lead = await drawn(() => leaders.renderLeaderLabel({ firstName: 'Pat', lastName: 'Sample', clubName: 'Trek' }));
     check('a Trek leader tag: the name is Playfair Display 800', is(callOf(lead.calls, 'Pat'), 'Playfair Display', 800), face(callOf(lead.calls, 'Pat')));
     check('...its LEADER pill Playfair Display 700', is(callOf(lead.calls, 'LEADER'), 'Playfair Display', 700), face(callOf(lead.calls, 'LEADER')));
@@ -170,6 +175,20 @@ async function main() {
     const barfFaces = barf.calls.map(familyOf);
     check('a BARF tag keeps its own art, in the stock faces (no club face)',
       barf.calls.length > 0 && !barfFaces.some((f) => /Comic|Playfair/.test(f)), JSON.stringify(barf.calls.map(face)));
+  } finally {
+    delete config.labelLook;
+  }
+
+  console.log('club faces: the same tags in the new look');
+  {
+    const lead = await drawn(() => leaders.renderLeaderLabel({ firstName: 'Pat', lastName: 'Sample', clubName: 'Trek' }));
+    check('a Trek leader tag: the name is Playfair Display 900', is(callOf(lead.calls, 'Pat'), 'Playfair Display', 900), face(callOf(lead.calls, 'Pat')));
+    check('...its LEADER sign Playfair Display 900', is(callOf(lead.calls, 'LEADER'), 'Playfair Display', 900), face(callOf(lead.calls, 'LEADER')));
+    check('...and the sign says it alone: no second "Trek Leader" line', !lead.calls.some((c) => /^trek leader$/i.test(c.text)), JSON.stringify(lead.calls.map((c) => c.text)));
+    const lone = await drawn(() => leaders.renderLeaderLabel({ firstName: 'Pat', lastName: 'Sample', clubName: '' }));
+    check('a leader tag with no club is stock (Paytone One)', is(callOf(lone.calls, 'Pat'), 'Paytone One'), face(callOf(lone.calls, 'Pat')));
+    const one = await drawn(() => leaders.renderOneOffLabel('Wren', 'Cubbies'));
+    check('a Cubbies one-off tag: the name is Comic Neue Bold', is(callOf(one.calls, 'Wren'), 'Comic Neue Bold'), face(callOf(one.calls, 'Wren')));
   }
 
   console.log('club faces: a missing or damaged face sends that club back to the stock label');
