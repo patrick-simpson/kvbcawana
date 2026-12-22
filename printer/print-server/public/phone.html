@@ -340,15 +340,19 @@
   .leader-chip button { border: none; background: #fff; border-radius: 999px; padding: 4px 10px; font-weight: 700; font-size: 13px; cursor: pointer; color: var(--c-blue-deep); }
   .leader-chip .x { background: none; color: var(--ink-faint); font-size: 18px; padding: 0 6px; }
 
-  /* ── Toast ── */
-  .toast { position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); z-index: 30; display: flex; align-items: center; gap: 10px;
-    max-width: calc(100vw - 24px); padding: 12px 18px; border-radius: 999px; background: var(--c-ink); color: #fff; font-weight: 700; font-size: 16px;
+  /* ── Toast ──
+     Just under the top bar, never over it (it hid Check out and the count), and a tap
+     goes through one that has no button of its own. */
+  .toast { position: fixed; left: 50%; top: calc(68px + env(safe-area-inset-top)); z-index: 30; display: flex; align-items: center; gap: 10px;
+    width: max-content; max-width: min(560px, calc(100vw - 24px)); padding: 12px 18px; border-radius: 18px; line-height: 1.35; pointer-events: none; background: var(--c-ink); color: #fff; font-weight: 700; font-size: 16px;
     box-shadow: 0 8px 24px rgba(15,23,42,.25); transform: translate(-50%, -180%); visibility: hidden; transition: transform .22s ease, visibility 0s .22s; }
   .toast.on { visibility: visible; transition: none; animation: toastin 440ms cubic-bezier(.3,.7,.4,1) both; }
   @keyframes toastin { 0% { transform: translate(-50%, -180%) scale(.8); } 55% { transform: translate(-50%, 8%) scale(1.06, .94); } 78% { transform: translate(-50%, -2%) scale(.98, 1.02); } 100% { transform: translate(-50%, 0); } }
+  /* Said, not shown: the big Undo bar already says it on screen (the words stay for a screen reader). */
+  .toast.said { visibility: visible; transition: none; transform: none; clip-path: inset(50%); width: 1px; height: 1px; padding: 0; overflow: hidden; }
   .toast.good { background: var(--good); }
   .toast.bad { background: var(--bad); }
-  .toast button { background: none; border: none; color: var(--c-sun); font-family: var(--f-label); font-size: 16px; letter-spacing: 0.06em; text-transform: uppercase; text-decoration: underline; cursor: pointer; }
+  .toast button { pointer-events: auto; background: none; border: none; color: var(--c-sun); font-family: var(--f-label); font-size: 16px; letter-spacing: 0.06em; text-transform: uppercase; text-decoration: underline; cursor: pointer; }
   .toast :focus-visible { outline-color: var(--c-sun); }
 
   /* ── Jelly: the touch check-in's, the lobby's spring ── */
@@ -851,6 +855,14 @@ function toast(msg, ms, actionLabel, onAction, kind) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(function() { t.classList.remove('on'); }, ms || 3000);
 }
+// The Undo bar is saying it: the same words for a screen reader, no second bubble.
+function sayQuietly(msg) {
+  var t = $('toast');
+  clearTimeout(toastTimer);
+  t.className = 'toast said';
+  t.textContent = msg;
+}
+function undoShowing() { return !$('undo-bar').hidden && !openSheet && !$('fampage').classList.contains('on'); }
 
 // ── The modules: the transport, the crypto, the one club table ─────────────
 var modules = null;
@@ -2271,7 +2283,8 @@ function checkInMany(entries, family) {
       if (group.kids.length) offerUndo(group.kids, group.family);
       if (!group.failed.length && group.ok) {
         var said = group.single && group.ok + group.already === 1 ? group.single + ' is checked in' : (group.family ? group.family + ': ' : '') + group.ok + ' checked in';
-        toast(said, 3000, null, null, 'good');
+        // The big Undo bar names the same children: no green bubble over it all (it stays where no bar can be seen).
+        if (undoShowing()) sayQuietly(said); else toast(said, 3000, null, null, 'good');
       } else if (!group.failed.length && group.already) toast('Already checked in (another phone or the desk got there first).', 4500);
       setTimeout(refreshStatus, 800);
       scheduleRosterPoll(6000);

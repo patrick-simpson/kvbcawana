@@ -373,6 +373,10 @@ test('error states: a refusal puts the child back, no internet points to the pap
   await page.locator('.fcard').click();
   await page.locator('#kid-sheet').getByRole('button', { name: 'Check in' }).click();
   await expect(page.locator('#toast')).toContainText('Couldn’t check in Cy Other: The registration system has no attendance item for that club tonight.');
+  // A long problem sits under the top bar, never over its buttons, and taps go through it.
+  await expect(page.locator('#toast')).toHaveClass(/\bon\b/);
+  await page.locator('#mode-btn').click({ trial: true });
+  expect(await page.locator('#toast').evaluate((e) => getComputedStyle(e).pointerEvents)).toBe('none');
   await search(page).fill('');
   await expect(page.locator('.fam', { hasText: 'Cy Other' })).toHaveCount(1);
   await expect(page.locator('#count-pill')).toHaveText('0 in');
@@ -724,6 +728,10 @@ test('simple check-in (owner 2026-10-15): on by default, one tap for a child, "C
   // ...with the big Undo at the bottom, which really undoes it (no confirm), then goes.
   await expect(page.locator('#undo-bar')).toBeVisible();
   await expect(page.locator('#undo-msg')).toHaveText('Checked in: Zed Solo');
+  // The bar says it, so no green bubble; Check out and the count stay in reach (review of 2026-12-22).
+  await expect(page.locator('#toast')).not.toHaveClass(/\bon\b/);
+  await page.locator('#mode-btn').click({ trial: true });
+  await page.locator('#count-pill').click({ trial: true });
   await snap(page, 'checkin-big-undo.png');
   await page.locator('#undo-btn').click();
   await expect.poll(() => world.posts.filter((p) => p.path === '/v1/desk/undo' && p.body.clubberId === '20').length).toBe(1);
