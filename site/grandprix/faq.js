@@ -3,7 +3,7 @@
 // the address in step with the open question, and (2) fills every `[data-gp]` date again from
 // the Worker's live season, so a date a leader changes in /settings shows without a rebuild.
 import * as gp from './shared/grandPrix.js';
-import { seasonTokens } from './logic.js';
+import { keepTimes, seasonTokens } from './logic.js';
 
 function openTarget() {
   const id = decodeURIComponent(location.hash.slice(1));
@@ -60,7 +60,7 @@ openTarget();
     const t = seasonTokens(gp.sanitizeSeason(info.season), gp);
     for (const el of document.querySelectorAll('[data-gp]')) {
       const k = el.getAttribute('data-gp');
-      if (k && k in t) el.textContent = t[k];
+      if (k && k in t) el.textContent = keepTimes(t[k]);
     }
   } catch { /* the built dates stay */ }
 })();

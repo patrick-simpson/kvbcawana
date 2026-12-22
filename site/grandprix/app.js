@@ -11,7 +11,7 @@ import { lookupReady, nameLooksComplete, normalizeName } from './shared/gpHouseh
 import { raceSheetsPdf, sheetFileName } from './shared/raceSheet.js';
 import { gpCall, gpPrintJob, gpUpdateJob } from './shared/gpPrintJob.js';
 import {
-  LINK_STORE, andWords, carsWords, changeRacers, checkWords, closedWords, fieldId, mailWords, problemWords, seasonTokens,
+  LINK_STORE, andWords, carsWords, changeRacers, checkWords, closedWords, fieldId, keepTimes, mailWords, problemWords, seasonTokens,
   siblingLast, siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer, emailNeeded, feeTotalWords, notMineQuestion, SIGNED_UP_WORDS,
 } from './logic.js';
 
@@ -86,9 +86,9 @@ function fillTokens() {
   const t = seasonTokens(season, gp);
   for (const el of document.querySelectorAll('[data-gp]')) {
     const k = el.getAttribute('data-gp');
-    if (k && k in t) el.textContent = t[k];
+    if (k && k in t) el.textContent = keepTimes(t[k]);
   }
-  $('deadline').textContent = gp.deadlineWords(season, Date.now());
+  $('deadline').textContent = keepTimes(gp.deadlineWords(season, Date.now()));
   for (const sel of document.querySelectorAll('select[data-k="league"]')) fillLeagues(sel);
 }
 

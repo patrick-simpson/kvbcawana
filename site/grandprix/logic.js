@@ -52,6 +52,9 @@ export function seasonTokens(season, gp) {
 
 
 
+/** The same words with "2 PM" kept on one line (a no-break space; for the page only). @param {string} words */
+export const keepTimes = (words) => String(words).replace(/(\d) (AM|PM)\b/g, '$1\u00a0$2');
+
 /** What the page says when it is not taking sign-ups. @param {string} why @param {string} closes words like "Sat, Mar 6 at 2 PM" */
 export function closedWords(why, closes) {
   switch (why) {

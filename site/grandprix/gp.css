@@ -82,7 +82,11 @@ button, input, select { font: inherit; color: inherit; }
 .btn--go { background: var(--ink); color: #fff; flex: 1; min-height: 56px; font-size: 19px; box-shadow: 0 4px 0 #000; }
 .btn--go:disabled { opacity: .7; cursor: progress; }
 .btn--add { width: 100%; background: var(--mist); border: 2px dashed #bdb5ab; color: var(--ink); margin: 4px 0 18px; }
-.btn--add svg { width: 22px; height: 22px; fill: currentColor; }
+.btn--add svg { flex: none; width: 22px; height: 22px; fill: currentColor; }
+/* Words that wrap stay a block beside the plus, never a full-width one with the plus out at the edge. */
+.btn--add > span { text-align: left; }
+.btn--add > span > span { white-space: nowrap; }
+@media (max-width: 479px) { #add-parent > span { width: min-content; } }
 .btn--cal { background: #fff; color: var(--ink); border: 2px solid var(--ink); min-height: 44px; padding: 0 14px; font-size: 15px; }
 
 /* ── cards ── */
@@ -151,9 +155,12 @@ html { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
 .field { margin: 0 0 10px; min-width: 0; }
 .field label, .field > label { display: block; font-weight: 700; font-size: 15px; margin: 0 0 4px; }
 .field input, .field select { display: block; width: 100%; min-height: 52px; padding: 10px 14px; border: 2px solid #b9b1a7; border-radius: 12px; background: #fff; font-size: 18px; }
-.field select { font-size: 16px; padding-right: 8px; }
+.field select { font-size: 16px; }
+/* One arrow, drawn here so it is the same on every phone, with its own room: a long league ends in "…". */
+.field select { appearance: none; -webkit-appearance: none; padding-right: 40px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  background: linear-gradient(45deg, transparent 50%, var(--ink) 50%) calc(100% - 21px) 50% / 7px 7px no-repeat, linear-gradient(-45deg, transparent 50%, var(--ink) 50%) calc(100% - 14px) 50% / 7px 7px no-repeat, #fff; }
 .field input:focus, .field select:focus { border-color: var(--ink); outline: none; box-shadow: 0 0 0 3px rgba(30, 30, 34, .18); }
-.field input[aria-invalid="true"], .field select[aria-invalid="true"] { border-color: var(--red-deep); background: #FFF6F6; }
+.field input[aria-invalid="true"], .field select[aria-invalid="true"] { border-color: var(--red-deep); background-color: #FFF6F6; }
 .field select:disabled { opacity: .55; }
 /* The parent name filled from the racers or the family on file (owner 2026-12-11): grayed out. */
 .field input:disabled { background: #EFEDEA; color: #5E5A55; border-color: #D3CEC7; -webkit-text-fill-color: #5E5A55; }
@@ -227,7 +234,9 @@ html { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
 .cars b.later { font-size: 22px; padding: 12px 0; }
 .cars span { display: block; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
 .done-mail { margin: 0 0 14px; }
-.linkbox { background: #fff; color: var(--ink); border-radius: 16px; padding: 14px; text-align: left; }
+.linkbox { background: #fff; color: var(--ink); border-radius: 16px; padding: 14px; margin: 0 0 14px; text-align: left; }
+.linkbox .btn--quiet, .notice .btn--quiet { padding-left: 0; }
+.help-line { margin-top: 12px; }
 .linkbox h3 { margin: 0 0 2px; }
 .linkbox-row { display: flex; gap: 8px; margin: 10px 0 4px; }
 .linkbox input { flex: 1; min-width: 0; min-height: 48px; border: 2px solid #b9b1a7; border-radius: 12px; padding: 0 10px; font-size: 14px; }

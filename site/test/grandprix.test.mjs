@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as gp from '../../shared/grandPrix.js';
 import {
-  LINK_STORE, carsWords, changeRacers, checkWords, closedWords, fieldId, mailWords, problemWords, seasonTokens, andWords, siblingLast, siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer,
+  LINK_STORE, carsWords, changeRacers, checkWords, closedWords, fieldId, keepTimes, mailWords, problemWords, seasonTokens, andWords, siblingLast, siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer,
 } from '../grandprix/logic.js';
 import { FAQ, RULES, publishedFaq, wordsHtml } from '../grandprix/content.mjs';
 import { faqPage, signupPage, starburst, tearPath } from '../grandprix/render.mjs';
@@ -195,4 +195,10 @@ test('the $5 is said once on the form, above the button (owner 2026-12-11: "It s
 
 test('the line above Sign up counts the fields left to fix, then goes', () => {
   assert.deepEqual([5, 2, 1, 0].map(checkWords), ['Check the 5 highlighted fields.', 'Check the 2 highlighted fields.', 'Check the highlighted field.', '']);
+});
+
+test('a time never breaks between the hour and AM or PM on the page', () => {
+  assert.equal(keepTimes('Sat, Mar 6 at 2 PM'), 'Sat, Mar 6 at 2\u00a0PM');
+  assert.equal(keepTimes('9 AM to 1:50 PM'), '9\u00a0AM to 1:50\u00a0PM');
+  assert.equal(keepTimes('Awana, 2 PMs'), 'Awana, 2 PMs');
 });
