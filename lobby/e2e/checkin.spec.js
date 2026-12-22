@@ -185,7 +185,7 @@ test('sign in, search, check two siblings in with Bible and a friend, undo one, 
   await signIn(page);
 
   // The Worker's read clock: the first roster read is a 429, and the page says so and waits.
-  await expect(page.locator('#busy')).toContainText(/Waiting for the registration system… \d+s/);
+  await expect(page.locator('#busy')).toContainText(/Waiting for the registration system…\s\d+s/);
   await expect(page.locator('#list')).toContainText('families still to come', { timeout: 10_000 });
   await expect(page.locator('#print-led')).toHaveText('Printer ready');
   expect(world.logins).toHaveLength(1);
@@ -649,7 +649,7 @@ test('a reload sends the check-ins it had not confirmed yet, sealed in storage f
   await search(page).fill('Cy');
   await page.locator('.fcard').click();
   await page.locator('#kid-sheet').getByRole('button', { name: 'Check in' }).click();
-  await expect(page.locator('.fam', { hasText: 'Cy Other' })).toContainText(/Waiting for the registration system… \d+s/);
+  await expect(page.locator('.fam', { hasText: 'Cy Other' })).toContainText(/Waiting for the registration system…\s\d+s/);
   // Kept sealed: no name readable in the browser's storage.
   await expect.poll(() => page.evaluate(() => localStorage.getItem('awanaCheckinPending.v1'))).toContain('"ct"');
   const stored = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
@@ -794,7 +794,9 @@ test('a family with one child waiting on the registration system says so in word
   await page.locator('#fampage .tile', { hasText: 'Ada Tester' }).getByRole('button', { name: 'Check in' }).click();
   await page.locator('#fampage').getByRole('button', { name: 'Done' }).click();
   // Ada waits, Ben and Cat are not checked in yet: the tile says who waits, in words.
-  await expect(tile.locator('.kid[data-name="Ada Tester"]')).toContainText(/Ada · Waiting for the registration system… \d+s/);
+  await expect(tile.locator('.kid[data-name="Ada Tester"]')).toContainText(/Ada · Waiting for the registration system…\s\d+s/);
+  // The seconds are tied to the last word, so on a narrow phone "59s" never sits alone on a line.
+  expect(await tile.locator('.kid[data-name="Ada Tester"]').evaluate((e) => e.textContent)).toMatch(/system…\u00a0\d+s$/);
   await expect(tile.locator('.kid', { hasText: 'Ben' })).toHaveText('Ben');
   await expect(tile.getByRole('button', { name: /^Check in all 2/ })).toBeVisible();
   // The strip still takes the other two.
@@ -819,7 +821,7 @@ test('a family\'s own page follows its children: waiting, checked in, and a refu
   const go = (name) => page.locator('#fampage .tile', { hasText: name }).locator('.go1');
   // Cat waits on the registration system: her tile says so, with the seconds.
   await go('Cat Tester').click();
-  await expect(go('Cat Tester')).toHaveText(/Waiting for the registration system… \d+s/);
+  await expect(go('Cat Tester')).toHaveText(/Waiting for the registration system…\s\d+s/);
   // Ada is refused: her tile gives her button back, and one tap on it tries again, from this page.
   await go('Ada Tester').click();
   await expect(go('Ada Tester')).toHaveText('Check in');
@@ -1045,7 +1047,7 @@ for (const where of ['/checkin/', '/checkin/ym/']) {
     await expect(kidState(page, refused[1])).toHaveText('Not checked in: The registration system has no attendance item for that club tonight.');
     await expect(page.locator('#toast')).toContainText(`Couldn’t check in ${refused[1]}: The registration system has no attendance item for that club tonight.`);
     // The busy one: a calm countdown, then the page tries again by itself.
-    await expect(kidState(page, busy[1])).toContainText(/Waiting for the registration system… \d+s/);
+    await expect(kidState(page, busy[1])).toContainText(/Waiting for the registration system…\s\d+s/);
     await snap(page, `${ym ? 'ym-' : ''}queue-waiting.png`);
     await expect(kidState(page, busy[1])).toHaveText('Checked in ✓', { timeout: 8000 });
     await expect(page.locator('#count-pill')).toHaveText(ym ? '2 in' : '3 in', { timeout: 8000 });
@@ -1061,7 +1063,7 @@ for (const where of ['/checkin/', '/checkin/ym/']) {
     if (ym) await expect(row.getByRole('button', { name: 'Check out' })).toHaveCount(0);   // the Worker checks Trek and Journey out
     await row.getByRole('button', { name: 'Undo check-in' }).click();
     await page.locator('#confirm-ok').click();
-    await expect(row).toContainText(/Waiting for the registration system… \d+s/);
+    await expect(row).toContainText(/Waiting for the registration system…\s\d+s/);
     await expect(page.locator('#toast')).toContainText(`${third[1]}’s check-in is undone`, { timeout: 8000 });
     expect(world.posts.filter((p) => p.path === '/v1/desk/undo')).toHaveLength(2);
   });

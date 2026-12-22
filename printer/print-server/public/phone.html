@@ -1587,7 +1587,11 @@ function famTile(f, fit) {
 function isDone(c) { var st = STATE[c.recid]; return !!st && st.status === 'done'; }
 function allDone(f) { return f.kids.every(isDone); }
 function hasStrip(f) { return ONE_TAP && f.kids.length > 1; }
-function stripMark(st) { return st && (st.status === 'failed' || st.status === 'waiting') ? ' · ' + stateText(st) : ''; }   // a tick takes the dot's place (CSS)
+function stripMark(st) {
+  if (!st || (st.status !== 'failed' && st.status !== 'waiting')) return '';
+  // The countdown stays with the last word, so on a narrow phone "59s" is never alone on a line.
+  return ' · ' + stateText(st).replace(/ (\d+s)$/, '\u00a0$1');
+}
 function withAllButton(b, f) {
   if (!hasStrip(f)) return b;
   var ready = f.kids.filter(tappable);
