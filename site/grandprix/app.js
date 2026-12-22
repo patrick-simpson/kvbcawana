@@ -52,6 +52,9 @@ const LOOKUP_PAUSE_MS = 400;
 const LOOKUP_GAP_MS = 2000;
 /** How long the sign-up waits for the race sheet files before sending the email without them. */
 const SHEETS_WAIT_MS = 15000;
+/** How long a read may take, and the least time between two tries the page makes by itself. */
+const READ_WAIT_MS = 15000;
+const RETRY_GAP_MS = 3000;
 /** A changed sign-up: the record and car numbers as they were opened, to send only changed racers' sheets. */
 let editRecord = null;
 /** @type {(number | null)[]} */ let editCars = [];
@@ -59,6 +62,8 @@ let busy = false;
 /** @type {number[]} */ let lastCars = [];
 
 async function api(method, path, body, token) {
+  // A read gives up after a while, so a weak signal ends in "Try again", not a wait with no end.
+  const signal = method === 'GET' && AbortSignal.timeout ? AbortSignal.timeout(READ_WAIT_MS) : undefined;
   try {
     const res = await fetch(`${API}${path}`, {
       method,
@@ -67,6 +72,7 @@ async function api(method, path, body, token) {
       cache: 'no-store',
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
+      signal,
     });
     return { status: res.status, body: await res.json().catch(() => null) };
   } catch {
@@ -794,19 +800,20 @@ async function sheetsForMail(record, cars, link, before) {
 
 // ── changing a sign-up ──────────────────────────────────────────────────────
 
+/** The private link's answer: true = settled (opened, or the link is no good), false = no answer, worth another try. */
 async function openEdit(secrets) {
   edit = secrets;
   $('edit-banner').hidden = false;
   $('cancel').hidden = false;
   $('signup-title').textContent = 'Your sign-up';
-  $('signup-lede').className = 'lede';
-  $('signup-lede').textContent = 'Opening your sign-up…';
   const res = await api('GET', `/v1/grandprix/signups/${secrets.id}`, null, secrets.token);
+  if (noAnswer(res)) return false;
+  $('signup-lede').className = 'lede';
   const record = res.status === 200 && res.body ? await openAsParent(secrets.key, secrets.id, res.body.parent) : null;
   if (!record) {
     $('signup-lede').textContent = res.status === 200 ? 'This link’s key doesn’t open the sign-up. Check you copied the whole link.' : problemWords(res.status, res.body);
     $('form').hidden = true;
-    return;
+    return true;
   }
   if (res.body.season) season = gp.sanitizeSeason(res.body.season);
   fillTokens();
@@ -829,6 +836,7 @@ async function openEdit(secrets) {
   $('forget-edit').hidden = !storedLink();
   if (!res.body.open) $('add').hidden = true;
   $('form').hidden = false;
+  return true;
 }
 
 let cancelArmed = 0;
@@ -865,12 +873,86 @@ function downloadIcs(which) {
 
 // ── start ───────────────────────────────────────────────────────────────────
 
+/** Nothing came back, or not the service's own answer: worth another try (a refused link is not). */
+const noAnswer = (res) => res.status === 0 || res.status >= 500 || (res.status === 200 && !res.body);
+
+/** The private link's secrets, kept in this page's memory while it opens. @type {{ id: string, token: string, key: string } | null} */
+let linkSecrets = null;
+let loading = false;
+let failed = false;
+let triedAt = 0;
+
+/** The address bar: with the family's private link only while it could not be opened, so a reload opens it again. @param {boolean} on */
+function linkInAddress(on) {
+  const plain = `${location.pathname}${location.search}`;
+  history.replaceState(null, '', on && linkSecrets ? editLink(linkSecrets, plain) : plain);
+}
+
+/**
+ * The season, then the family's own sign-up (a private link) or a blank form. With no answer the
+ * page says so and offers "Try again"; it also tries by itself when the phone is back online or the
+ * page is looked at again. Reads only: a sign-up is never sent twice by this.
+ */
+async function load() {
+  if (loading) return;
+  loading = true;
+  triedAt = Date.now();
+  const again = $('try-again');
+  again.disabled = true;
+  again.textContent = 'Trying again…';
+  const ok = await loadOnce();
+  loading = false;
+  again.disabled = false;
+  again.textContent = 'Try again';
+  failed = !ok;
+  if (linkSecrets) linkInAddress(failed);
+  if (failed) closed(linkSecrets ? 'link-unavailable' : 'unavailable');
+}
+
+/** @returns {Promise<boolean>} false = the service could not be reached */
+async function loadOnce() {
+  if (!info) {
+    const res = await api('GET', '/v1/grandprix');
+    if (res.status !== 200 || !res.body) return false;
+    info = res.body;
+    season = gp.sanitizeSeason(info.season);
+    fillTokens();
+  }
+  if (linkSecrets) {
+    if (!(await openEdit(linkSecrets))) return false;
+    $('closed').hidden = true;
+    return true;
+  }
+  waiting('');
+  $('closed').hidden = true;
+  if (!info.open) { closed(info.why); return true; }
+  storedNotice();
+  addRacer({});
+  $('form').hidden = false;
+  return true;
+}
+
+function retrySoon() {
+  if (failed && !document.hidden && Date.now() - triedAt >= RETRY_GAP_MS) load();
+}
+
+/** The one line in the card while it has nothing else to show. '' = gone (kept for screen readers' empty paragraph). @param {string} words */
+function waiting(words) {
+  $('signup-lede').textContent = words;
+  $('signup-lede').className = words ? 'lede waiting' : 'sr-only';
+}
+
 function closed(why) {
+  waiting('');
+  const unreachable = why === 'unavailable' || why === 'link-unavailable';
+  $('try-again').hidden = !unreachable;
   const w = closedWords(why, seasonTokens(season, gp).closes);
   $('closed-title').textContent = w.title;
   $('closed-text').textContent = w.text;
   $('closed').hidden = false;
   $('form').hidden = true;
+  // Out of reach is not closed: the badge stays "SIGN-UPS OPEN".
+  if (unreachable) return;
   const t = document.querySelectorAll('.sticker text');
   if (t.length === 2) { t[0].textContent = why === 'not-set-up' ? 'OPENING' : 'SEE YOU'; t[1].textContent = why === 'not-set-up' ? 'SOON' : 'THERE'; }
 }
@@ -908,23 +990,17 @@ async function start() {
   $('forget-edit').addEventListener('click', () => { try { localStorage.removeItem(LINK_STORE); } catch { /* none */ } $('forget-edit').hidden = true; });
   for (const b of document.querySelectorAll('[data-cal]')) b.addEventListener('click', () => downloadIcs(b.getAttribute('data-cal')));
 
-  if (!window.isSecureContext || !window.crypto || !window.crypto.subtle) { $('nocrypto').hidden = false; return; }
+  if (!window.isSecureContext || !window.crypto || !window.crypto.subtle) { waiting(''); $('nocrypto').hidden = false; return; }
 
-  const secrets = parseEditHash(location.hash);
-  // The link's secrets leave the address bar at once (they stay in this page's memory).
+  linkSecrets = parseEditHash(location.hash);
+  // The link's secrets leave the address bar at once (they stay in this page's memory), and go
+  // back only while the sign-up could not be opened (load).
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-  const res = await api('GET', '/v1/grandprix');
-  if (res.status === 200 && res.body) {
-    info = res.body;
-    season = gp.sanitizeSeason(info.season);
-    fillTokens();
-  }
-  if (secrets) { await openEdit(secrets); return; }
-  if (!info) { closed('unavailable'); return; }
-  if (!info.open) { closed(info.why); return; }
-  storedNotice();
-  addRacer({});
-  $('form').hidden = false;
+  if (linkSecrets) waiting('Opening your sign-up…');
+  $('try-again').addEventListener('click', load);
+  window.addEventListener('online', retrySoon);
+  document.addEventListener('visibilitychange', retrySoon);
+  await load();
 }
 
 start();

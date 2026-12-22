@@ -95,6 +95,12 @@ main { padding: 0 10px 24px; }
 .notice { border-radius: 16px; padding: 14px 16px; background: var(--mist); margin: 0 0 16px; }
 .notice h3 { margin: 0 0 6px; font-size: 20px; }
 .notice p { margin: 0 0 8px; }
+.notice-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+#try-again:not([hidden]) + .btn { background: transparent; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+/* "Getting the sign-up form…": only once the wait is long enough to notice, never with scripts off. */
+.lede.waiting { margin: 0; text-align: center; animation: wait-in .2s ease-out .35s both; }
+@keyframes wait-in { from { opacity: 0; } }
+@media (scripting: none) { .lede.waiting { display: none; } }
 .notice--warn { background: #FFF1E6; border: 2px solid #E0A46B; }
 .notice--edit { background: #EAF2FB; }
 

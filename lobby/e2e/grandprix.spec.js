@@ -84,6 +84,8 @@ async function serve(page, w) {
     const p = u.pathname;
     const html = (body) => route.fulfill({ status: 200, contentType: 'text/html', headers: { 'content-security-policy': CSP }, body });
     if (p.startsWith('/api/')) {
+      w.calls = (w.calls || 0) + 1;
+      if (w.down) return route.abort();   // the service out of reach
       const api = p.slice(4);
       const ip = '203.0.113.7';
       const tok = req.headers()['x-gp-token'] || null;
@@ -266,6 +268,99 @@ for (const [phone, device] of Object.entries(PHONES)) {
     });
   });
 }
+
+test.describe('Grand Prix with the service out of reach', () => {
+  test.use({ ...PHONES['Pixel 7'], timezoneId: 'America/New_York' });
+
+  /** One racer signed up, and the family's private link. */
+  async function signedUp(page) {
+    await page.goto(`${ORIGIN}/grandprix/`);
+    await page.fill('#r0-first', 'Zebulon');
+    await page.fill('#r0-last', 'Racewell');
+    await page.selectOption('#r0-league', 'junior');
+    await page.fill('#p-name', 'Pat Racewell');
+    await page.fill('#p-email', 'pat.racewell@example.org');
+    await page.click('#submit');
+    await expect(page.locator('#done')).toBeVisible();
+    const link = await page.locator('#link').inputValue();
+    // As on another phone: nothing kept here.
+    await page.evaluate(() => localStorage.clear());
+    await page.goto('about:blank');
+    return link;
+  }
+
+  test('a change link that cannot open says so, keeps the link for a reload, and Try again opens it', async ({ page }) => {
+    const w = await world();
+    await serve(page, w);
+    const link = await signedUp(page);
+    w.down = true;
+    await page.goto(link);
+    await expect(page.locator('#closed-title')).toHaveText('We can’t open your sign-up right now');
+    await expect(page.locator('#form')).toBeHidden();
+    await expect(page).toHaveURL(link);   // back in the address bar only while it has not opened
+    await expect(page.locator('.sticker')).toHaveText('SIGN-UPSOPEN');
+    await noOverflow(page);
+    // Still away: a reload is the family's own sign-up again, never a blank form.
+    await page.reload();
+    await expect(page.locator('#closed-title')).toHaveText('We can’t open your sign-up right now');
+    w.down = false;
+    await page.reload();
+    await expect(page.locator('#r0-first')).toHaveValue('Zebulon');
+    await expect(page).toHaveURL(`${ORIGIN}/grandprix/`);
+    // And with the button.
+    await page.goto('about:blank');
+    w.down = true;
+    await page.goto(link);
+    await page.click('#try-again');
+    await expect(page.locator('#try-again')).toBeEnabled();
+    w.down = false;
+    await page.click('#try-again');
+    await expect(page.locator('#r0-first')).toHaveValue('Zebulon');
+    await expect(page.locator('#closed')).toBeHidden();
+    await expect(page).toHaveURL(`${ORIGIN}/grandprix/`);
+    await expect(page.locator('.racer')).toHaveCount(1);
+    expect(await page.evaluate(() => window.__csp)).toEqual([]);
+  });
+
+  test('a link that is no good is not tried again, and leaves the address bar', async ({ page }) => {
+    const w = await world();
+    await serve(page, w);
+    const link = await signedUp(page);
+    const id = (await w.storage.get('gp:list:2027')).list[0].id;
+    await w.storage.delete(`gp:s:${id}`);
+    await w.storage.put('gp:list:2027', { list: [] });
+    await page.goto(link);
+    await expect(page.locator('#signup-lede')).toContainText('That link doesn’t open a sign-up.');
+    await expect(page.locator('#try-again')).toBeHidden();
+    await expect(page).toHaveURL(`${ORIGIN}/grandprix/`);
+  });
+
+  test('the sign-up form comes up by itself once the phone is back online, and says it is on its way', async ({ page }) => {
+    const w = await world();
+    await serve(page, w);
+    w.down = true;
+    await page.goto(`${ORIGIN}/grandprix/`);
+    await expect(page.locator('#closed-title')).toHaveText('We can’t reach the sign-up right now');
+    await expect(page.locator('.sticker')).toHaveText('SIGN-UPSOPEN');
+    const calls = w.calls;
+    // Back online straight away: it waits a little between its own tries.
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    expect(w.calls).toBe(calls);
+    w.down = false;
+    await page.waitForTimeout(3100);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(page.locator('#form')).toBeVisible();
+    await expect(page.locator('.racer')).toHaveCount(1);
+    await expect(page.locator('#closed')).toBeHidden();
+    // Settled: no more asking.
+    const settled = w.calls;
+    await page.waitForTimeout(3100);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.waitForTimeout(200);
+    expect(w.calls).toBe(settled);
+    expect(readFileSync(path.join(ROOT, 'site/grandprix/index.html'), 'utf8')).toContain('Getting the sign-up form…');
+  });
+});
 
 test.describe('Grand Prix pages at 360 px', () => {
   test.use({ viewport: { width: 360, height: 760 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'America/New_York' });

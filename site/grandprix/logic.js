@@ -59,7 +59,8 @@ export function closedWords(why, closes) {
     case 'deadline': return { title: 'Sign-ups are closed', text: `Sign-ups closed ${closes}. The FAQs have the race-day times and rules.` };
     case 'full': return { title: 'Sign-ups are full', text: 'Every spot is taken this year. The FAQs have the race-day times and rules.' };
     case 'closed': return { title: 'Sign-ups are paused', text: 'Leaders have paused sign-ups for now. Check back later.' };
-    default: return { title: 'We can’t reach the sign-up right now', text: 'Try again in a few minutes.' };
+    case 'link-unavailable': return { title: 'We can’t open your sign-up right now', text: 'Check your connection, then try again.' };
+    default: return { title: 'We can’t reach the sign-up right now', text: 'Check your connection, then try again.' };
   }
 }
 

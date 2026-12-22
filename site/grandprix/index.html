@@ -54,12 +54,12 @@
   <main id="main">
     <section class="card form-card" id="signup" aria-labelledby="signup-title">
       <h2 class="sr-only" id="signup-title">Sign up</h2>
-      <p class="sr-only" id="signup-lede"></p>
+      <p class="lede waiting" id="signup-lede">Getting the sign-up form…</p>
 
       <div class="notice" id="closed" hidden>
         <h3 id="closed-title"></h3>
         <p id="closed-text"></p>
-        <p><a class="btn btn--ink" href="faq/">FAQs</a></p>
+        <p class="notice-row"><button type="button" class="btn btn--ink" id="try-again" hidden>Try again</button> <a class="btn btn--ink" href="faq/">FAQs</a></p>
       </div>
       <div class="notice notice--warn" id="nocrypto" hidden>
         <h3>This browser can’t sign up</h3>
