@@ -35,25 +35,48 @@ const reduced = () => typeof window.matchMedia === 'function' && window.matchMed
 
 // ── The clock on the page ────────────────────────────────────────────────────
 interface ClockState { at: string; since: number }
-const ClockCtx = createContext<{ clock: ClockState; enter: (at: string, again?: boolean) => void }>({
-  clock: { at: '17:44:30', since: 0 }, enter: () => {},
+interface ClockCtxValue {
+  clock: ClockState;
+  enter: (at: string, again?: boolean) => void;
+  /** The last scene (8:00) is on screen: the clock stands at 8:00, whatever scene was playing. */
+  over: boolean;
+  setOver: (over: boolean) => void;
+}
+const ClockCtx = createContext<ClockCtxValue>({
+  clock: { at: '17:44:30', since: 0 }, enter: () => {}, over: false, setOver: () => {},
 });
 
 export const NightClock: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [clock, setClock] = useState<ClockState>({ at: '17:44:30', since: Date.now() });
   // `again` winds the same scene's clock back to its start (the 6:00 countdown, when it runs).
   const enter = useCallback((at: string, again = false) => setClock((c) => (c.at === at && !again ? c : { at, since: Date.now() })), []);
-  return <ClockCtx.Provider value={{ clock, enter }}>{children}</ClockCtx.Provider>;
+  const [over, setOver] = useState(false);
+  return <ClockCtx.Provider value={{ clock, enter, over, setOver }}>{children}</ClockCtx.Provider>;
 };
+
+/** For the 8:00 scene: the clock reads 8:00 as soon as a good part of it is up. */
+export function useNightOver(): React.RefObject<HTMLElement> {
+  const ref = useRef<HTMLElement>(null);
+  const { setOver } = useContext(ClockCtx);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => setOver(e.isIntersecting), { rootMargin: '0px 0px -15% 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [setOver]);
+  return ref;
+}
 
 /** "6:04" and "PM" for the scene in view, ticking in real seconds. */
 export function useNightTime(): { hm: string; ampm: string; minutes: number } {
-  const { clock } = useContext(ClockCtx);
+  const { clock, over } = useContext(ClockCtx);
   const [, tick] = useState(0);
   useEffect(() => {
     const t = window.setInterval(() => tick((n) => n + 1), 1000);
     return () => window.clearInterval(t);
   }, []);
+  if (over) return { hm: '8:00', ampm: 'PM', minutes: 20 * 60 };
   const [h, m, s] = clock.at.split(':').map(Number);
   const total = h * 3600 + m * 60 + s + Math.floor((Date.now() - clock.since) / 1000);
   const hh = Math.floor(total / 3600) % 24;

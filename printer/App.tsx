@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Footer, Header } from './components/home/Chrome';
 import { IconSprite } from './components/home/Icons';
-import { Night, NightClock, useNightTime } from './components/home/Night';
+import { Night, NightClock, useNightOver, useNightTime } from './components/home/Night';
 import { Reel } from './components/home/Reel';
 
 /*
@@ -20,18 +20,24 @@ import { Reel } from './components/home/Reel';
  * /#how-it-works and /#faq links there.
  */
 
-/** The time of night, always in sight: big at the opening, a chip after. */
+/** The time of night, always in sight: big at the opening, a chip after, gone once the big 8:00 is up. */
 const Clock: React.FC = () => {
   const { hm, ampm } = useNightTime();
-  const [shown, setShown] = useState(false);
+  const [night, setNight] = useState(false);
+  const [ended, setEnded] = useState(false);
   useEffect(() => {
-    // Only while the night itself is on screen.
-    const night = document.getElementById('night');
-    if (!night || typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver(([e]) => setShown(e.isIntersecting));
-    io.observe(night);
-    return () => io.disconnect();
+    // Only while the night itself is on screen, and until the last scene, which has its
+    // own big 8:00, comes up to where the chip would sit on its words.
+    const nightEl = document.getElementById('night');
+    const end = document.getElementById('end');
+    if (!nightEl || !end || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => setNight(e.isIntersecting));
+    const last = new IntersectionObserver(([e]) => setEnded(e.isIntersecting || e.boundingClientRect.top < 0), { rootMargin: '0px 0px -40% 0px' });
+    io.observe(nightEl);
+    last.observe(end);
+    return () => { io.disconnect(); last.disconnect(); };
   }, []);
+  const shown = night && !ended;
   return (
     <p className={`kv-clock${shown ? ' is-shown' : ''}`} aria-hidden="true">
       <span className="kv-clock__day">Wed</span>
@@ -106,16 +112,19 @@ const Film: React.FC = () => (
   </section>
 );
 
-const Finale: React.FC = () => (
-  <section id="end" className="kv-finale" aria-labelledby="finale-title">
-    <div className="kv-wrap">
-      <p className="kv-scene__time" aria-hidden="true"><span>8:00</span><small>PM</small></p>
-      <h2 className="kv-finale__title" id="finale-title">That's a club night.</h2>
-      <p className="kv-finale__line">The last car pulls out. Somebody should get the lights.</p>
-      <LightsOut />
-    </div>
-  </section>
-);
+const Finale: React.FC = () => {
+  const ref = useNightOver();
+  return (
+    <section ref={ref} id="end" className="kv-finale" aria-labelledby="finale-title">
+      <div className="kv-wrap">
+        <p className="kv-scene__time" aria-hidden="true"><span>8:00</span><small>PM</small></p>
+        <h2 className="kv-finale__title" id="finale-title">That's a club night.</h2>
+        <p className="kv-finale__line">The last car pulls out. Somebody should get the lights.</p>
+        <LightsOut />
+      </div>
+    </section>
+  );
+};
 
 const App: React.FC = () => (
   <NightClock>

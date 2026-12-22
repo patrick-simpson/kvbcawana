@@ -552,8 +552,14 @@ html.is-lights-out .kv-footer__shine { opacity: .07; }
   .kv-journey__remote { margin-bottom: 0; }
   .kv-device--phone { width: min(300px, 86vw); }
   .kv-pickup .kv-device--laptop { width: 100%; margin: 28px 0 0; }
-  .kv-clock { left: auto; right: 10px; bottom: 10px; padding: 6px 11px 7px; }
-  .kv-clock__hm { font-size: 1.45rem; }
+  /* One slim line: every scene has its own big time here, and the screens under it are small. */
+  .kv-clock {
+    left: auto; right: 8px; bottom: 8px; grid-template-columns: repeat(3, auto); align-items: baseline; column-gap: 5px;
+    padding: 4px 9px 5px; border-radius: 11px; box-shadow: 0 0 0 2px #fff, 3px 3px 0 2px rgba(35, 31, 32, .3);
+  }
+  .kv-clock__day { grid-column: auto; font-size: .68rem; }
+  .kv-clock__hm { font-size: 1.02rem; }
+  .kv-clock__ampm { font-size: .68rem; line-height: 1; }
 }
 
 /* ── Footer ─────────────────────────────────────────────────────────────── */
