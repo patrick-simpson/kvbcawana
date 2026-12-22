@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DUR, EASE } from './brand.js';
 import {
-  HANDOFF, STINGER_SEC, SWAP_AT,
+  HANDOFF, STINGER_LAYERS, STINGER_SEC, STINGER_Y, SWAP_AT,
   chromeMove, chromeSpot, copyBeats, entranceHold, exitDelay, firstTransition, holdThenLand, holdThenLeave,
   nextTransition, swellKeyframes, vanishAtSwap,
 } from './lobbyMotion.js';
@@ -14,6 +14,35 @@ describe('the hand-off, as numbers', () => {
     expect(HANDOFF.word).toBe(DUR.settle);
     expect(HANDOFF.chip).toBe(DUR.pop);
     for (const v of Object.values(HANDOFF)) expect(Math.round(v * 1000) % 10).toBe(0);
+  });
+
+  // Every number in an edge's curve, as [x, y] points: the curve stays inside them.
+  const points = (/** @type {string} */ d) => {
+    const n = (d.match(/-?\d+(\.\d+)?/g) || []).map(Number);
+    return n.flatMap((v, i) => (i % 2 ? [] : [[v, n[i + 1]]]));
+  };
+  it('the stinger covers the whole screen while it holds, whatever the screen\'s shape', () => {
+    const [from, hold, held, to] = STINGER_Y.map(parseFloat);
+    expect(held).toBe(hold);
+    for (const { top, bottom } of STINGER_LAYERS) {
+      // Edge to edge, the top above the screen and the bottom below it.
+      for (const edge of [top, bottom]) expect([Math.min(...points(edge).map((p) => p[0])), Math.max(...points(edge).map((p) => p[0]))]).toEqual([0, 100]);
+      expect(Math.max(...points(top).map((p) => p[1])) + hold).toBeLessThanOrEqual(0);
+      expect(Math.min(...points(bottom).map((p) => p[1])) + hold).toBeGreaterThanOrEqual(100);
+      // ...and nothing of it on screen before or after.
+      expect(Math.min(...points(top).map((p) => p[1])) + from).toBeGreaterThanOrEqual(100);
+      expect(Math.max(...points(bottom).map((p) => p[1])) + to).toBeLessThanOrEqual(0);
+    }
+  });
+
+  it('the sunflower leads on the way in and trails on the way out, and no edge is flat', () => {
+    const [back, front] = STINGER_LAYERS;
+    const ys = (/** @type {string} */ d) => points(d).map((p) => p[1]);
+    expect(Math.min(...ys(back.top))).toBeLessThan(Math.min(...ys(front.top)));
+    expect(Math.max(...ys(back.bottom))).toBeGreaterThan(Math.max(...ys(front.bottom)));
+    for (const { top, bottom } of STINGER_LAYERS) {
+      for (const edge of [top, bottom]) expect(Math.max(...ys(edge)) - Math.min(...ys(edge))).toBeGreaterThan(12);
+    }
   });
 
   it('the stinger swaps the slides at mid-cover', () => {

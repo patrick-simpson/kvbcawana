@@ -17,6 +17,37 @@ import { ARRIVAL, squishLand, withSquish } from './squish.js';
 export const STINGER_SEC = DUR.stinger * 2 + 0.08;
 /** Mid-cover: the wave fills the screen from 47% to 53% of its run. */
 export const SWAP_AT = STINGER_SEC * 0.5;
+/**
+ * Where the stinger travels, as a share of the screen's height: in from below
+ * the screen, a hold that covers all of it, and out past the top.
+ */
+export const STINGER_Y = ['124%', '-14%', '-14%', '-152%'];
+/**
+ * The stinger's two layers, back to front, each ONE shape: a wavy top edge
+ * (left to right), a solid body, a wavy bottom edge (right to left). In
+ * percent of the screen (the drawing is stretched to it), so the cover below
+ * is the same on a 16:9 and a 4:3 screen.
+ *
+ * At the hold the box stands 14% high, so to cover the screen every top edge
+ * must be above 14 and every bottom edge below 114 (a curve never leaves the
+ * box of its own points: lobbyMotion.test.js reads them). The sunflower is
+ * taller than the orange at BOTH ends: it leads on the way in and trails on
+ * the way out, in a band whose depth changes along the wave.
+ */
+export const STINGER_LAYERS = [
+  {
+    id: 'back',
+    color: 'var(--brand-sun)',
+    top: 'M 0 -2 C 10 -14 22 -20 36 -17 C 52 -13.5 62 -3 76 -5 C 86 -6.5 94 -14 100 -20',
+    bottom: 'L 100 142 C 90 134 78 128 62 134 C 48 139.25 36 150 20 146 C 10 143.5 4 134 0 128',
+  },
+  {
+    id: 'front',
+    color: 'var(--brand-orange)',
+    top: 'M 0 10 C 12 -6 26 -10 42 -2 C 58 6 66 13 80 10 C 88 8 94 2 100 -4',
+    bottom: 'L 100 128 C 90 118 80 115 66 121 C 50 128 40 136 24 132 C 14 129.5 6 122 0 117',
+  },
+];
 
 /* ── The hand-off (an ordinary slide to an ordinary slide) ───────── */
 

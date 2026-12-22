@@ -3,12 +3,11 @@ import { AnimatePresence } from 'framer-motion';
 import { M, ZeroAnimationContext } from '../lib/motion.jsx';
 import { EASE } from '../lib/brand.js';
 import {
-  HANDOFF, STINGER_SEC, SWAP_AT, firstTransition, holdThenLand, holdThenLeave, nextTransition,
+  HANDOFF, STINGER_LAYERS, STINGER_SEC, STINGER_Y, SWAP_AT, firstTransition, holdThenLand, holdThenLeave, nextTransition,
 } from '../lib/lobbyMotion.js';
 import { slideFrame } from '../lib/lobbyFrame.js';
 import CatalogScene, { AMBIENT_REST_MS } from './CatalogScene.jsx';
 import SlideCopy from './SlideCopy.jsx';
-import Wave from './brand/Wave.jsx';
 import PromoSlide from './PromoSlide.jsx';
 import FlagshipSlide from './FlagshipSlide.jsx';
 import { flagshipIntroLap, introFits, isFlagshipSlide, showcaseIntro } from '../lib/flagship.js';
@@ -34,15 +33,9 @@ export const MISSING_VIDEO_SKIP_MS = 4000;
 // (the mockup's "wipe"). Ordinary slide-to-slide changes hand off instead
 // (see src/lib/lobbyMotion.js). The swap happens while the wave covers the
 // screen, so the slides' own change waits for it.
-//
-// Where the stinger travels, as a share of its own height: in from below
-// the screen, a hold high enough that the back wave's trough clears the top
-// edge (at 0% the crest left a band of the old slide showing across the top
-// of the TV while the slides swapped), and out past the top, fills and all.
-// The fills run 22% below the box (app.css) so the bottom stays covered at
-// the hold.
-export const STINGER_Y = ['120%', '-14%', '-14%', '-126%'];
-
+// Its shape and its travel are STINGER_LAYERS and STINGER_Y in lobbyMotion.js:
+// two solid colors, each one drawing with a wavy top edge and a wavy bottom
+// edge, moved together by one transform.
 function Stinger() {
   return (
     <M.div
@@ -53,10 +46,11 @@ function Stinger() {
       animate={{ y: STINGER_Y }}
       transition={{ duration: STINGER_SEC, times: [0, 0.47, 0.53, 1], ease: [EASE.wipe, 'linear', EASE.wipe] }}
     >
-      <Wave className="slide-stinger__wave slide-stinger__wave--back" color="var(--brand-sun)" flip />
-      <div className="slide-stinger__fill slide-stinger__fill--back" />
-      <Wave className="slide-stinger__wave slide-stinger__wave--front" color="var(--brand-orange)" />
-      <div className="slide-stinger__fill slide-stinger__fill--front" />
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
+        {STINGER_LAYERS.map(({ id, color, top, bottom }) => (
+          <path key={id} className={`slide-stinger__${id}`} d={`${top} ${bottom} Z`} fill={color} />
+        ))}
+      </svg>
     </M.div>
   );
 }

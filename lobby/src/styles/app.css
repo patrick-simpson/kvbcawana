@@ -589,9 +589,10 @@ html, body, #root {
 }
 /* The stinger (ManualSlideshow.jsx): a full-screen house wave that sweeps
    up over the lobby whenever a transition involves a slide that holds
-   check-ins, so a poster arrives as its own moment. Two waves (sunflower
-   behind, Awana orange in front) with solid fills under their crests so
-   nothing shows through mid-sweep. */
+   check-ins, so a poster arrives as its own moment. Two solid colors
+   (sunflower behind, Awana orange in front), each with a wavy edge above AND
+   below, so no flat edge ever crosses the screen: the shapes are
+   STINGER_LAYERS (src/lib/lobbyMotion.js), drawn past the box on purpose. */
 .slide-stinger {
   position: absolute;
   left: -3%;
@@ -601,29 +602,11 @@ html, body, #root {
   z-index: 6;
   pointer-events: none;
 }
-.slide-stinger__wave--back {
-  height: 118%;
-}
-.slide-stinger__wave--front {
-  height: 108%;
-}
-/* The solid bodies under each wave. They start below each crest (so no flat
-   edge ever pokes above a wave) and run 22% past the box's bottom, which is
-   what keeps the bottom of the screen covered while the stinger holds 14%
-   high (STINGER_Y in ManualSlideshow.jsx). */
-.slide-stinger__fill {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -22%;
-}
-.slide-stinger__fill--back {
-  height: 112%;
-  background: var(--brand-sun);
-}
-.slide-stinger__fill--front {
-  height: 104%;
-  background: var(--brand-orange);
+.slide-stinger svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 /* ── Typed slides: video slides ──────────────────────────── */
 .manual-slide-video-wrap {
