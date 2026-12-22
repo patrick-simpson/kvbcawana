@@ -134,4 +134,17 @@ describe('the one-line card', () => {
     expect(anon.textContent).not.toMatch(/\d+ not checked out/);
     expect(anon.querySelector('.checkout-name__chip')).toBeNull();
   });
+
+  // The stretched wavy tab cut through its own words (seen 2026-12-22).
+  it('carries its title on a solid block, and the finished card has no title to contradict it', () => {
+    for (const state of ['anonymous', 'stale']) {
+      const { container } = still(<CheckoutBoard decision={{ state, ageMin: 20 }} checkout={checkout} />);
+      expect(container.querySelector('.checkout-tab .checkout-title').textContent).toBe('Still to be picked up');
+      expect(container.querySelector('.checkout-tab svg')).toBeNull();
+      cleanup();
+    }
+    const { container } = still(<CheckoutBoard decision={{ state: 'empty', ageMin: 0 }} checkout={{ ...checkout, entries: [] }} />);
+    expect(container.querySelector('.checkout-tab')).toBeNull();
+    expect(container.textContent).toBe('Everyone has been checked out. Thanks for a great night!');
+  });
 });

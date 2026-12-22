@@ -3381,7 +3381,9 @@ input:focus-visible {
 
 /* ── Who's still here board (CheckoutBoard.jsx) ─────────────────────────────
    The kit's card, the printer dashboard's: white, a hard offset shadow in
-   the house blue, and a wavy tab carrying the title. Each name is a chip in
+   the house blue, and a solid blue block with a rounded right end carrying the
+   title (never the kit's wavy tab: stretched to a strip or a line, its wave cut
+   through the words). Each name is a chip in
    its club's colour (Paytone One on the club, a hard shadow in its deep
    shade), each club's run of chips led by its plate; the count is Paytone
    One. It always stands in the foot (src/lib/overlayFit.js OVERLAY.foot,
@@ -3440,17 +3442,16 @@ input:focus-visible {
   position: relative;
   flex: none;
   display: flex;
-  align-items: center;
-  color: var(--brand-blue);
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.45em;
+  width: 9.4em;
+  padding: 0.5em 1em 0.6em 0.9em;
+  background: var(--brand-blue);
+  border-radius: 0 1.2em 1.2em 0;
 }
-.checkout-board.stale .checkout-tab { color: var(--brand-hot); }
-.checkout-tab svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
+.checkout-board.stale .checkout-tab { background: var(--brand-hot); }
 .checkout-title {
   position: relative;
   margin: 0;
@@ -3462,28 +3463,29 @@ input:focus-visible {
   letter-spacing: 0.1em;
   line-height: 1.05;
   text-transform: uppercase;
-  white-space: nowrap;
+  text-wrap: balance;
   color: #fff;
 }
 
 /* One line (a stale or empty board, or the anonymous line) on a small card
-   on the strip's floor; the tab rides its left end, its wave eating into its right end. */
+   on the strip's floor, tall and large enough to read across the lobby. The
+   blue block stands at its left end; the finished card ("Everyone has been
+   checked out") has no title, so its words get the padding instead. */
 .checkout-board--line {
   display: flex;
-  align-items: center;
-  gap: 0.8em;
-  padding: 0.45em 1.1em 0.45em 0;
+  align-items: stretch;
+  gap: 1.1em;
+  padding: 0 1.5em 0 0;
 }
-.checkout-board--line .checkout-tab {
-  align-self: stretch;
-  margin: -0.45em 0;
-  padding: 0 3.6em 0 1em;
-}
+.checkout-board--line.empty { padding-left: 1.5em; }
+.checkout-board--line .checkout-demo { align-self: center; }
 .checkout-board--line .checkout-line {
+  align-self: center;
   margin: 0;
-  font-size: 1.2em;
+  padding: 0.55em 0;
+  font-size: 1.7em;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 /* The list: the card fills the strip, the tab its left end
@@ -3499,25 +3501,7 @@ input:focus-visible {
   column-gap: 0.8em;
   padding: 0.45em 0.9em 0.45em 0;
 }
-/* The wavy tab is a corner shape (its wave runs corner to corner), so on a
-   column this tall it would leave the tab's lower rows on the white card:
-   the list's tab is a solid house-blue panel with a round right edge. */
-.checkout-board--list .checkout-tab {
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 0.45em;
-  width: 9.4em;
-  margin: -0.45em 0;
-  padding: 0.5em 1em 0.6em 0.9em;
-  background: var(--brand-blue);
-  border-radius: 0 1.2em 1.2em 0;
-}
-.checkout-board--list .checkout-tab svg { display: none; }
-.checkout-board--list .checkout-title {
-  white-space: normal;
-  text-wrap: balance;
-}
+.checkout-board--list .checkout-tab { margin: -0.45em 0; }
 .checkout-run {
   min-width: 0;
   min-height: 0;
