@@ -79,7 +79,7 @@ describe('the schedule with the calendar underneath', () => {
     for (const day of ['2026-12-23', '2026-12-30']) {
       for (const time of ['17:59:59', '18:00:00', '18:05:00', '19:30:00', '19:35:00', '23:59:59']) {
         const now = at(`${day}T${time}`);
-        expect(resolveState(now, cfg()).type, `${day} ${time}`).toBe(AppMode.Countdown);
+        expect(resolveState(now, cfg()).mode, `${day} ${time}`).toBe(AppMode.COUNTDOWN);
         expect(getNextMeeting(now, cfg())).toEqual(at('2027-01-06T18:00:00'));
       }
     }
@@ -89,22 +89,22 @@ describe('the schedule with the calendar underneath', () => {
 
   it('the real nights on either side still run whole', () => {
     for (const day of ['2026-12-16', '2027-01-06']) {
-      const types = ['17:59:59', '18:00:00', '18:05:00', '19:30:00', '19:35:00'].map((t) => resolveState(at(`${day}T${t}`), cfg()).type);
-      expect(types, day).toEqual([AppMode.Countdown, AppMode.Slideshow, AppMode.GameTime, AppMode.Slideshow, AppMode.Shutdown]);
+      const modes = ['17:59:59', '18:00:00', '18:05:00', '19:30:00', '19:35:00'].map((t) => resolveState(at(`${day}T${t}`), cfg()).mode);
+      expect(modes, day).toEqual([AppMode.COUNTDOWN, AppMode.SLIDESHOW, AppMode.GAME_TIME, AppMode.SLIDESHOW, AppMode.SHUTDOWN]);
     }
   });
 
   it('the PC menu wins both ways, and Undo hands the night back to the calendar', () => {
     expect(store.calendarCancels('2026-12-23')).toBe(true);
     store.holdClubOn('2026-12-23');
-    expect(resolveState(at('2026-12-23T18:10:00'), cfg()).type).toBe(AppMode.GameTime);
+    expect(resolveState(at('2026-12-23T18:10:00'), cfg()).mode).toBe(AppMode.GAME_TIME);
     expect(getNextMeeting(at('2026-12-17T12:00:00'), cfg())).toEqual(at('2026-12-23T18:00:00'));
     expect(store.calendarCancels('2026-12-23')).toBe(false);
     // A calendar read again later does not talk over the menu.
     store.setCalendarSkips(calendarSkips(FEED, at('2026-12-20T12:00:00')));
-    expect(resolveState(at('2026-12-23T18:10:00'), cfg()).type).toBe(AppMode.GameTime);
+    expect(resolveState(at('2026-12-23T18:10:00'), cfg()).mode).toBe(AppMode.GAME_TIME);
     store.removeSkipDate('2026-12-23');
-    expect(resolveState(at('2026-12-23T18:10:00'), cfg()).type).toBe(AppMode.Countdown);
+    expect(resolveState(at('2026-12-23T18:10:00'), cfg()).mode).toBe(AppMode.COUNTDOWN);
     store.addSkipDate('2027-01-06');
     expect(getNextMeeting(at('2026-12-17T12:00:00'), cfg())).toEqual(at('2027-01-13T18:00:00'));
   });
