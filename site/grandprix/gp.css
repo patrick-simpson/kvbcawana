@@ -236,7 +236,7 @@ html { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
 .done-mail { margin: 0 0 14px; }
 .linkbox { background: #fff; color: var(--ink); border-radius: 16px; padding: 14px; margin: 0 0 14px; text-align: left; }
 .linkbox .btn--quiet, .notice .btn--quiet { padding-left: 0; }
-.help-line { margin-top: 12px; }
+.steps .help-line { margin-top: 12px; }
 .linkbox h3 { margin: 0 0 2px; }
 .linkbox-row { display: flex; gap: 8px; margin: 10px 0 4px; }
 .linkbox input { flex: 1; min-width: 0; min-height: 48px; border: 2px solid #b9b1a7; border-radius: 12px; padding: 0 10px; font-size: 14px; }

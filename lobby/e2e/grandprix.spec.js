@@ -193,6 +193,11 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await expect(page.locator('#submit')).toHaveText('Sign up 3 racers');
       await page.click('#submit');
       await expect(page.locator('#done')).toBeVisible();
+      // The line about car weights stands clear of the calendar button above it.
+      expect(await page.evaluate(() => {
+        const p = document.querySelector('.help-line');
+        return p.getBoundingClientRect().top - p.parentElement.querySelector('[data-cal]').getBoundingClientRect().bottom;
+      })).toBeGreaterThanOrEqual(10);
       // Numbers by league: Junior from 1, Senior from 50, the Adult League from 100.
       await expect(page.locator('#cars li b')).toHaveText(['#1', '#50', '#100']);
       await expect(page.locator('#done-fee')).toContainText('any Wednesday night before the race');
