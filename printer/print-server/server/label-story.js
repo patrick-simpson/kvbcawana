@@ -558,8 +558,9 @@ function layOut(type, tag, s, lists, planted, cap, nameSize, lastSize, air) {
   }
   if (planted && !(out.planted = plantSign(type, tag, s, y))) return null;
   const sizes = out.rows.map((r) => r.size);
-  // What makes a tag good: a big name first, then a big last name, then words you can read.
-  out.score = Math.min(nameSize, 300) + Math.max(0, nameSize - 300) * 0.4 + (last.none ? 0 : lastSize * 0.9)
+  // What makes a tag good: a big name first, then a big last name (a small one is worth giving
+  // up some of the first name for), then words you can read.
+  out.score = Math.min(nameSize, 300) + Math.max(0, nameSize - 300) * 0.4 + (last.none ? 0 : lastSize * 0.9 - Math.max(0, 66 - lastSize) * 2)
     + (sizes.length ? (sizes.reduce((a, b) => a + b, 0) / sizes.length) * 1.2 : 0) + (planted ? 24 : 0) - level.price;
   return out;
 }
@@ -595,13 +596,42 @@ function roomForPicture(tag, plan) {
   return null;
 }
 
-/** No hollow under a picture's feet: the land is filled up to where it stands, and eases off beside it. */
+// How high a picture's own strip of land or water stands at its left and right side (the canoe's
+// lake, the bridge's river), in its own units. Nothing for one that brings none, or a tall block.
+const shores = new WeakMap();
+function shoreOf(p) {
+  if (!shores.has(p)) {
+    const S = 0.25, w = Math.floor(p.w * S), h = Math.floor(p.h * S), c = createCanvas(w, h), x = c.getContext('2d');
+    x.fillStyle = W; x.fillRect(0, 0, w, h); x.scale(S, S);
+    try { p.draw(x, { font: (size) => `${size}px sans-serif` }); } catch { return { left: 0, right: 0 }; }   // drawStory leaves it out
+    const { data } = x.getImageData(0, 0, w, h);
+    const rise = (X) => { let n = 0; while (n < h - 2 && data[((h - 2 - n) * w + X) * 4] < 128) n++; return n / S; };
+    const left = rise(1), right = rise(w - 2);
+    shores.set(p, Math.max(left, right) > 75 ? { left: 0, right: 0 } : { left, right });
+  }
+  return shores.get(p);
+}
+
+/** No hollow under a picture's feet and no step beside its lake: the land is filled up to where it
+ *  stands, and eases off on both sides, never into the words. */
 function fillUnder(tag, plan) {
   const { picture: at, stage: s } = plan;
   if (!at || tag.picture.air) return;
-  for (const q of s.ground.points) {
-    const beside = Math.max(at.x - q[0], q[0] - at.x - at.w, 0);
-    q[1] = Math.min(q[1], s.ground.base(q[0]) + 2 + beside / 4);
+  // The banks reach a hair under the picture, so no white line is left between the two.
+  const { points, base } = s.ground, foot = at.y + at.h, from = at.x + 3, end = at.x + at.w - 3, shore = shoreOf(tag.picture), S = at.h / tag.picture.h;
+  const words = [...plan.letters, ...(plan.last.box ? [plan.last.box] : []), ...plan.rows.map((r) => r.box), ...(plan.planted ? [plan.planted.box] : [])];
+  const bank = (x) => {
+    const [high, beside] = x < from ? [shore.left, from - x] : [shore.right, x - end];
+    if (high * S < 6) return PAPER_H;
+    return Math.max(foot - high * S + beside * 0.15 + (beside * beside) / 70, ...words.filter((b) => x > b.x0 - 8 && x < b.x1 + 8).map((b) => b.y1 + 10));
+  };
+  for (const side of [from - 0.5, end + 0.5]) {              // a corner exactly where the lake ends
+    const i = points.findIndex((q) => q[0] > side);
+    if (i > 0) points.splice(i, 0, [side, Math.min(points[i - 1][1], points[i][1])]);
+  }
+  for (const q of points) {
+    const beside = Math.max(from - q[0], q[0] - end, 0);
+    q[1] = Math.min(q[1], base(q[0]) + 2 + beside / 4, beside ? bank(q[0]) : PAPER_H);
   }
 }
 
