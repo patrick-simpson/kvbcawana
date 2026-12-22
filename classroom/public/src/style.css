@@ -535,6 +535,11 @@ html.cr-welcoming .cr-sparks .cr-sp-ring { translate: calc(-4 * var(--u)) calc(-
 /* Scripture (owner 2026-11-29): the same page; the verses in the read face, numbers small
    and green, the reference in the heading's red, "2 of 5" at the page's foot. */
 .cr-show-verse { font-family: var(--cr-body); font-weight: 600; line-height: 1.32; white-space: normal; text-wrap: pretty; }
+/* The verses run the page's full width; only the lines beside the badge stop short of it. */
+.cr-show--scripture .cr-show-page { padding-right: calc(5 * var(--u)); }
+.cr-show--scripture .cr-show-heading { margin-right: calc(8 * var(--u)); }
+.cr-show--scripture .cr-show-words::before { content: ''; float: right; width: calc(8 * var(--u)); height: calc(4 * var(--u)); }
+.cr-verse-old { position: absolute; font-family: var(--cr-body); font-weight: 600; line-height: 1.32; white-space: normal; text-wrap: pretty; }
 .cr-vn { font-family: var(--cr-label); font-size: .5em; color: #2E9B48; vertical-align: .9em; margin-right: .18em; letter-spacing: .02em; }
 .cr-show-count { margin: calc(1.2 * var(--u)) 0 0; font-family: var(--cr-label); font-size: calc(2.2 * var(--u)); color: #2E9B48; }
 .cr-show-count:empty { display: none; }
@@ -645,6 +650,9 @@ html[data-phase="configure"] .cr-black { display: none; }
   html.cr-motion .cr-swoop.is-sweeping .cr-swoop-band { animation: cr-swoop-in calc(var(--swoop-ms, 900ms) / 2) linear forwards; }
   html.cr-motion .cr-swoop.is-sweeping.is-parting .cr-swoop-band { animation-name: cr-swoop-out; }
   html.cr-motion .cr-show-pdf.is-turning { animation: cr-turn 450ms var(--brand-ease-settle, ease-out); }
+  /* A Scripture page turn: the old words mostly gone before the new ones come. */
+  html.cr-motion .cr-verse-old { animation: cr-out 140ms ease-out forwards; }
+  html.cr-motion .cr-show-verse.is-turning { animation: cr-fade 190ms ease-out 110ms backwards; }
   html.cr-motion .cr-sparky-fly.is-flying { animation: cr-sparky-fly 2400ms cubic-bezier(0.3, 0.1, 0.3, 1) forwards; }
 
   /* The chalk Cubbie: up, a quick squiggle, back down. */

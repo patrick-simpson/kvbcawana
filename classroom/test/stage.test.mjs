@@ -200,6 +200,43 @@ describe('the Sparks remote on the classroom screen', { skip: SKIP }, () => {
     await page.close();
   });
 
+  it('a Scripture passage keeps one letter size; a page turn fades only the words and ends on the page asked for last', async () => {
+    const page = await open(CLUB_NIGHT);
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    const pages = ['[1] The LORD is my shepherd; I shall not want. '.repeat(12), '[2] He maketh me to lie down in green pastures. '.repeat(9), '[3] He restoreth my soul.'];
+    const sc = { id: 'bscript002', kind: 'scripture', title: 'Psalm 23 (KJV)', ref: 'Psalms 23:1-3', version: 'KJV', label: 'Psalms 23:1-3 (KJV)', pages };
+    const turn = (n) => { worker.stage = { ...worker.stage, rev: worker.stage.rev + 1, show: { ...worker.stage.show, page: n } }; };
+    const at = () => page.evaluate(() => {
+      const w = document.querySelector('.cr-show-verse');
+      const p = document.querySelector('.cr-show-page');
+      const top = (s) => Math.round(document.querySelector(s).getBoundingClientRect().top);
+      return { size: w.style.getPropertyValue('--words-size'), heading: top('.cr-show-heading'), count: top('.cr-show-count'), words: top('.cr-show-verse'), fits: p.scrollHeight <= p.clientHeight + 1 };
+    });
+    show(sc);
+    await page.waitForSelector('#show:not([hidden]) .cr-show-verse');
+    await page.waitForFunction(() => !document.querySelector('.cr-swoop.is-sweeping'));
+    const first = await at();
+    assert.equal(first.fits, true);
+    await page.evaluate(() => {
+      window.__turns = [];
+      new MutationObserver(() => { if (document.querySelector('.cr-verse-old')) window.__turns.push(document.querySelector('.cr-show').getAnimations({ subtree: true }).map((a) => a.animationName).sort().join()); }).observe(document.getElementById('show'), { childList: true, subtree: true });
+    });
+    turn(2);
+    await page.waitForFunction(() => document.querySelector('.cr-show-count').textContent === '2 of 3');
+    turn(3);
+    await page.waitForFunction(() => document.querySelector('.cr-show-count').textContent === '3 of 3' && !document.querySelector('.cr-verse-old'));
+    assert.match(await page.textContent('.cr-show-verse'), /^3He restoreth/);
+    assert.deepEqual(await at(), first, 'one size, and nothing but the words changed');
+    assert.ok((await page.evaluate(() => window.__turns)).every((names) => names === 'cr-fade,cr-out'), 'only the words move');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForFunction(() => !document.documentElement.classList.contains('cr-motion'));
+    await page.evaluate(() => { window.__turns = []; });
+    turn(2);
+    await page.waitForFunction(() => document.querySelector('.cr-show-count').textContent === '2 of 3');
+    assert.deepEqual(await page.evaluate(() => window.__turns), [], 'reduced motion: the page is simply there');
+    await page.close();
+  });
+
   it('a video plays in the privacy-enhanced player; commands run once; no welcome over it; it ends back to the schedule', async () => {
     const page = await open(CLUB_NIGHT);
     await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');

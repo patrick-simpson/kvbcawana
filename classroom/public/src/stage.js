@@ -227,6 +227,8 @@ export async function createStage(deps) {
     // Fetch first (a picture or a PDF), so the sweep uncovers it whole.
     let prepared = null;
     if (show && (show.button.kind === 'image' || show.button.kind === 'pdf')) prepared = await fetchFile(show.button.file);
+    // Words are measured in their own letters, never in a stand-in while those load.
+    if (show && (show.button.kind === 'text' || show.button.kind === 'scripture')) await lettersReady();
     if (show && showKey !== `${show.button.id}@${show.at}`) return; // replaced while fetching
     await sweep(() => {
       takeLook(); // a button and the Sparks screen change places in one sweep
@@ -246,6 +248,13 @@ export async function createStage(deps) {
     }, !show && !wantedLook());
   }
   const root = () => deps.root;
+  /** The page's letters are in, or two seconds are up. */
+  function lettersReady() {
+    const css = getComputedStyle(deps.root);
+    const want = ['--cr-body', '--cr-shout', '--cr-label'].map((v) => css.getPropertyValue(v).trim()).filter(Boolean);
+    const loads = want.map((family, i) => document.fonts.load(`${i ? 400 : 600} 40px ${family}`).catch(() => null));
+    return Promise.race([Promise.all(loads), new Promise((done) => { setTimeout(done, 2000, null); })]);
+  }
 
   function clear() {
     endShare();
@@ -320,36 +329,76 @@ export async function createStage(deps) {
     mark.alt = '';
     badge.append(mark);
     layer.append(badge);
+    fitPages(words, box, b.pages, b.version);
     drawScripturePage(b, page);
   }
+  /** Verse numbers small, the rest plain words (text only, never HTML). */
+  function fillVerse(words, text) {
+    words.replaceChildren(...R.scriptureRuns(text).map((r) => {
+      if (r.n) { const sup = document.createElement('sup'); sup.className = 'cr-vn'; sup.textContent = r.n; return sup; }
+      return document.createTextNode(`${r.t} `);
+    }));
+  }
+  /** One letter size for the whole passage (2026-12-22): the fullest page decides, and the words'
+      box is as tall as it, so the reference never moves and a short last page starts where the
+      others did. */
+  function fitPages(words, box, pages, version) {
+    if (!Array.isArray(pages) || !pages.length) return;
+    const count = box.querySelector('.cr-show-count');
+    count.textContent = pages.length > 1 || version === 'ESV' ? '1' : ''; // its line is there while measuring
+    words.style.minHeight = '';
+    let size = 16;
+    for (const text of pages) { fillVerse(words, text); size = Math.min(size, fitText(words, box, size)); }
+    words.style.setProperty('--words-size', String(size));
+    let tall = 0;
+    for (const text of pages) { fillVerse(words, text); tall = Math.max(tall, words.getBoundingClientRect().height); }
+    if (pages.length > 1) words.style.minHeight = `${tall}px`;
+  }
 
-  /** The page asked for: verse numbers small, the words as big as fits (text only, never HTML). */
+  /** The page asked for. A turn fades the words alone: the page, its heading and the badge
+      stay still, and a press during it starts from the page then shown. */
   function drawScripturePage(b, page) {
     const box = layer.querySelector('.cr-show--scripture .cr-show-page');
     if (!box || !Array.isArray(b.pages)) return;
     const n = Math.min(Math.max(1, page || 1), b.pages.length);
+    box.querySelector('.cr-verse-old')?.remove();
+    let words = box.querySelector('.cr-show-verse');
+    if (shownPage && shownPage !== n && deps.motionOk()) {
+      const old = words;
+      words = old.cloneNode(false);
+      words.classList.add('is-turning');
+      const { width, height } = getComputedStyle(old);
+      const { offsetTop, offsetLeft } = old;
+      old.replaceWith(words);
+      old.classList.remove('is-turning', 'cr-show-verse');
+      old.classList.add('cr-verse-old');
+      old.setAttribute('aria-hidden', 'true');
+      Object.assign(old.style, { minHeight: '', top: `${offsetTop}px`, left: `${offsetLeft}px`, width, height });
+      old.addEventListener('animationend', () => old.remove());
+      box.append(old);
+    }
     shownPage = n;
-    const words = box.querySelector('.cr-show-verse');
-    words.replaceChildren(...R.scriptureRuns(b.pages[n - 1]).map((r) => {
-      if (r.n) { const sup = document.createElement('sup'); sup.className = 'cr-vn'; sup.textContent = r.n; return sup; }
-      return document.createTextNode(`${r.t} `);
-    }));
+    fillVerse(words, b.pages[n - 1]);
     // The ESV names esv.org wherever its text shows (Crossway, https://api.esv.org/#copyright).
     box.querySelector('.cr-show-count').textContent = [b.pages.length > 1 ? `${n} of ${b.pages.length}` : '', b.version === 'ESV' ? 'esv.org' : ''].filter(Boolean).join(' · ');
-    fitText(words, box);
     report();
   }
 
-  /** The biggest size (in u) at which the words fit their page. */
-  function fitText(el, box) {
+  /** The biggest size (in u) at which the words fit their page, `most` at most. */
+  function fitText(el, box, most = 16) {
+    const fits = (size) => {
+      el.style.setProperty('--words-size', String(size));
+      return box.scrollHeight <= box.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1;
+    };
+    if (most < 16 && fits(most)) return most;
     let lo = 2;
-    let hi = 16;
+    let hi = most;
     for (let i = 0; i < 14; i += 1) {
       const mid = (lo + hi) / 2;
-      el.style.setProperty('--words-size', String(mid));
-      if (box.scrollHeight <= box.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1) lo = mid; else hi = mid;
+      if (fits(mid)) lo = mid; else hi = mid;
     }
     el.style.setProperty('--words-size', String(lo));
+    return lo;
   }
 
   /* ── A picture ── */
