@@ -1435,3 +1435,27 @@ test('a new familiesAt on the roster answer reads the families again, so a newly
   await expect(page.locator('.fam', { hasText: 'Tester' })).toHaveCount(1);
   await expect(page.locator('.fam', { hasText: 'Tester' })).toContainText('Dee');
 });
+
+// The review of 2026-12-22: the fourth child of a family was a cut line on a phone.
+test('every child\'s name in a family tile is whole on a phone; a very large family says "+N more"', async ({ page }) => {
+  const fam = (id, last, firsts) => firsts.map((first, i) => ({ clubberId: String(id + i), first, last, club: ['Puggles', 'Cubbies', 'Sparks', 'T&T'][i % 4], clubId: '1', checkedIn: false }));
+  const four = ['Christopher', 'Evangeline', 'Mia', 'Theodore'];
+  const seven = ['Ann', 'Bartholomew', 'Clementine', 'Dan', 'Eve', 'Fay', 'Gus'];
+  const nine = [...seven, 'Hal', 'Ivy'];
+  const kids = [...fam(100, 'Four', four), ...fam(200, 'Seven', seven), ...fam(300, 'Nine', nine)];
+  const { world } = await stubSite(page, { kids, barf: false, simple: true });
+  world.busyFirst = false;
+  world.households = [four.map((n) => `${n} Four`), seven.map((n) => `${n} Seven`), nine.map((n) => `${n} Nine`)];
+  await page.setViewportSize({ width: 360, height: 740 });
+  await signIn(page);
+  await expect(page.locator('.fams .fam')).toHaveCount(3, { timeout: 10_000 });
+  await expect(page.locator('.fam', { hasText: 'Four' }).locator('.kid')).toHaveText(four);
+  await expect(page.locator('.fam', { hasText: 'Seven' }).locator('.kid')).toHaveCount(7);
+  await expect(page.locator('.fam', { hasText: 'Nine' }).locator('.kid')).toHaveText([...nine.slice(0, 6), '+3 more']);
+  await page.waitForTimeout(700);
+  const cut = await page.evaluate(() => [...document.querySelectorAll('.fams .fam')].flatMap((t) => {
+    const box = t.getBoundingClientRect();
+    return [...t.querySelectorAll('.fn, .kid')].filter((k) => { const r = k.getBoundingClientRect(); return r.bottom > box.bottom || r.top < box.top || r.right > box.right; }).map((k) => k.textContent);
+  }));
+  expect(cut).toEqual([]);
+});

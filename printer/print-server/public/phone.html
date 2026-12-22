@@ -167,7 +167,7 @@
   .fams.out.s5 { --co-min: 360px; --co-h: 240px; --co-fn: 46px; --co-kid: 24px; gap: 12px; }
   .fams.out .fam { gap: 6px; padding: 10px 14px 10px 20px; }
   .fams.out .fam .fn { font-size: var(--co-fn); }
-  .fams.out .fam .kids { font-size: var(--co-kid); max-height: none; }
+  .fams.out .fam .kids { font-size: var(--co-kid); }
   .fams.out .kid[data-state] { font-size: calc(var(--co-kid) * .9); }
   .out-done { display: flex; flex-direction: column; align-items: center; gap: 10px; }
   .out-done .quiet { font-family: var(--f-read); font-size: 16px; }
@@ -206,7 +206,7 @@
   .fam .fn { font-family: var(--f-shout); font-size: 20px; line-height: 1.05; color: var(--c-blue-deep); overflow: hidden; overflow-wrap: anywhere; hyphens: none;
     text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; flex: none; }
   .fam .kids, .fcard .kids { display: flex; flex-wrap: wrap; gap: 2px 8px; font-weight: 700; font-size: 14px; color: #334155; }
-  .fam .kids { max-height: 2.6em; overflow: hidden; }
+  .kid.more { color: var(--ink-faint); }
   .kid { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
   .rfams { display: grid; gap: 10px; }
@@ -1427,6 +1427,7 @@ function names(f) { return f.kids.map(function(c) { return c.name.toLowerCase();
 function nameSize(w, h) {
   return Math.round(Math.max(16, Math.min(24, (w - 26) / 9, (h - 34) / 2.1)));
 }
+var NAMES_MAX = 6;              // names a tile shows before "+N more" (never one alone behind it)
 function famTile(f, fit) {
   var busy = f.kids.some(function(c) { return STATE[c.recid]; });
   var b = keyed('button', 'fam' + (busy ? ' has-pending' : ''), 'f:' + f.key);
@@ -1436,7 +1437,9 @@ function famTile(f, fit) {
   var title = single ? f.kids[0].name : f.name;
   var fn = el('div', 'fn', title); fn.style.fontSize = fit.fs + 'px';   // ONE size for the whole grid (nameSize)
   var line = el('div', 'kids');
-  f.kids.forEach(function(c) {
+  // A very large family: whole names, then "+2 more" (while one of them is in the queue, everyone shows).
+  var shown = !busy && f.kids.length > NAMES_MAX + 1 ? f.kids.slice(0, NAMES_MAX) : f.kids;
+  shown.forEach(function(c) {
     var st = STATE[c.recid];
     var k = el('span', 'kid' + (st ? ' s-' + st.status : '')), d = el('span', 'dot');
     d.style.setProperty('--c', clubOf(c.clubName).color);
@@ -1445,7 +1448,7 @@ function famTile(f, fit) {
     k.appendChild(document.createTextNode(single ? (st ? stateText(st) : (c.clubName || '')) : c.name.split(' ')[0] + (st ? ' · ' + stateText(st) : '')));
     line.appendChild(k);
   });
-  if (busy) line.style.maxHeight = 'none';
+  if (shown.length < f.kids.length) line.appendChild(el('span', 'kid more', '+' + (f.kids.length - shown.length) + ' more'));
   b.appendChild(fn); b.appendChild(line);
   b.setAttribute('aria-label', famLabel(f) + (busy ? ': ' + f.kids.filter(function(c) { return STATE[c.recid]; }).map(function(c) { return c.name.split(' ')[0] + ' ' + stateText(STATE[c.recid]); }).join(', ') : ''));
   b.onclick = function() { famClick(f); };
@@ -1601,7 +1604,8 @@ function renderFamilies(list) {
   var h = Math.max(ONE_TAP ? 96 : 66, Math.min(ONE_TAP ? 112 : 96, (Math.max(200, H) - 8 * (rows - 1)) / rows));
   var grid = el('div', 'fams');
   grid.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))';
-  grid.style.gridAutoRows = Math.floor(h) + 'px';
+  // At least this tall: a row grows where a family's names need another line, so none is ever cut.
+  grid.style.gridAutoRows = 'minmax(' + Math.floor(h) + 'px, auto)';
   var fs = nameSize(w, h);
   main.forEach(function(f) { grid.appendChild(famTile(f, { w: w, h: h, fs: fs })); });
   list.appendChild(grid);
