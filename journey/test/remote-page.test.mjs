@@ -568,3 +568,32 @@ test('Scripture on the screen: Take it down is in reach, Begin waits, and Back a
     }
   });
 });
+
+test('a press that did not go out stays "Not sent" through the next checks, with no tick; the next press clears it', { skip }, async () => {
+  await withBrowser(async (browser) => {
+    const { page, ctl, context } = await openRemote(browser, { width: 390, height: 844 }, {
+      kiosks: [{ id: 'jk_aaaaaaaaaaaaaaaaaaaa', name: 'Journey kiosk', online: true, now: NOW.slides() }],
+    });
+    await waitForMain(page, 'Slides 3 of 7');
+    const line = () => page.$eval('#now-last', (el) => ({ text: el.hidden ? '' : el.textContent, ok: el.dataset.ok }));
+    assert.equal((await line()).text, 'Next: done ✓', 'the press before went well');
+    ctl.pressFails = 'offline';
+    await page.click('#btn-next');
+    await page.waitForFunction(() => /^Not sent/.test(document.getElementById('now-last').textContent));
+    // Several checks later it still says so.
+    for (let i = 0; i < 8; i += 1) {
+      assert.deepEqual(await line(), { text: 'Not sent: this phone has no connection. Press again.', ok: 'false' });
+      await page.waitForTimeout(200);
+    }
+    ctl.pressFails = 429;
+    await page.click('#btn-next');
+    await page.waitForFunction(() => /^Too many presses/.test(document.getElementById('now-last').textContent));
+    await page.waitForTimeout(700);
+    assert.match((await line()).text, /^Too many presses/);
+    ctl.pressFails = null;
+    await page.click('#btn-next');
+    await page.waitForFunction(() => document.getElementById('now-last').textContent === 'Next: done ✓');
+    assert.equal((await line()).ok, 'true');
+    await context.close();
+  });
+});

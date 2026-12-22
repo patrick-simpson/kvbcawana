@@ -180,13 +180,31 @@ export function lastWords(now) {
    saying nobody has (a kiosk answers within about a second). */
 export const PRESS_ANSWER_MS = 5000;
 
+/* How long a press that was not sent says so. */
+export const PRESS_FAILED_MS = 6000;
+
+/* The words for a press the service did not take. */
+export function failWords(status, error) {
+  if (status === 429) return 'Too many presses at once. Wait a moment.';
+  if (status === 0) return 'Not sent: this phone has no connection. Press again.';
+  return error || 'Not sent. Press again.';
+}
+
 /* This phone's own press, from the tap until the screen's report names its
    id: { text, ok: null (on its way) | false (no answer yet) }, or null when
    there is none or the screen has answered (lastWords then says how it went).
-   pending = { action, id (null until the service took it), at (ms) }. */
+   pending = { action, id (null until the service took it), at (ms) }; one that was
+   NOT sent also has { failed: its words, lastId: what the screen's last press was
+   then (undefined: not known) }. It says so for PRESS_FAILED_MS and is then blank ('') until the screen
+   names another press, so the tick of an earlier one never stands in for it. */
 export function pressWords(pending, now, nowMs, answerMs = PRESS_ANSWER_MS) {
   if (!pending) return null;
   const what = ACTION_WORDS[pending.action] || 'Press';
+  if (pending.failed) {
+    if (nowMs - pending.at <= PRESS_FAILED_MS) return { text: pending.failed, ok: false };
+    const last = now && now.last ? now.last.id : null;
+    return last && pending.lastId !== undefined && last !== pending.lastId ? null : { text: '', ok: false };
+  }
   if (!pending.id) return { text: `${what}: sending…`, ok: null };
   if (now && now.last && now.last.id === pending.id) return null;
   if (Number.isFinite(nowMs) && nowMs - pending.at > answerMs) {

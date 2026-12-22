@@ -177,3 +177,17 @@ test('Scripture over the screen: Take it down in reach, only the pages there are
   assert.equal(words(1, 1), 'Take it down when you are done.');
   assert.equal(words(1, 3), 'Back and Next turn its pages.');
 });
+
+test('a press that was not sent says so for a few seconds, and never turns into the tick of the press before it', () => {
+  const failed = { action: 'slide-next', id: null, at: 1000, failed: logic.failWords(0), lastId: 'r1' };
+  const before = { last: { id: 'r1', action: 'slide-next', ok: true } };
+  assert.match(failed.failed, /^Not sent: this phone has no connection\. Press again\.$/);
+  assert.match(logic.failWords(429), /^Too many presses at once/);
+  assert.equal(logic.failWords(503), 'Not sent. Press again.');
+  assert.equal(logic.failWords(400, 'The service said this.'), 'The service said this.');
+  assert.deepEqual(pressWords(failed, before, 1500), { text: failed.failed, ok: false });
+  assert.deepEqual(pressWords(failed, before, 1000 + logic.PRESS_FAILED_MS), { text: failed.failed, ok: false });
+  assert.deepEqual(pressWords(failed, before, 1001 + logic.PRESS_FAILED_MS), { text: '', ok: false }, 'then nothing, not "Next: done"');
+  assert.deepEqual(pressWords(failed, null, 9000), { text: '', ok: false });
+  assert.equal(pressWords(failed, { last: { id: 'r2', action: 'slide-prev', ok: true } }, 9000), null, 'a newer press is told as usual');
+});

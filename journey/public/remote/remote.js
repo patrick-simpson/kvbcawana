@@ -288,6 +288,7 @@ function render() {
    (sending, sent, no answer), then how the screen says it went. */
 function renderPressStatus(now) {
   if (pendingPress && pendingPress.id && now && now.last && now.last.id === pendingPress.id) pendingPress = null;
+  if (pendingPress && pendingPress.failed && !logic.pressWords(pendingPress, now, Date.now())) pendingPress = null; // another press has been done since
   const mine = logic.pressWords(pendingPress, now, Date.now(), tuning().pressAnswerMs);
   const el = $('now-last');
   const text = mine ? mine.text : logic.lastWords(now);
@@ -415,7 +416,7 @@ async function press(action, data, button) {
   const s = session();
   if (!s) { showSignedOut('Type the passphrase to use the remote.'); return; }
   // Said at once under the buttons: on its way, then how the screen took it.
-  const mine = { action, id: null, at: Date.now() };
+  const mine = { action, id: null, at: Date.now(), failed: '', lastId: null };
   pendingPress = mine;
   renderPressNow();
   const res = await request('/v1/journey/remote', { method: 'POST', body: data === undefined ? { action } : { action, data }, session: s });
@@ -425,17 +426,14 @@ async function press(action, data, button) {
       mine.id = res.body.id;
       mine.at = Date.now();
     } else {
-      pendingPress = null;
+      // Kept as the press's own state, so the next redraw says it again and never
+      // shows the tick of the press before it.
+      const kiosk = state && logic.pickKiosk(state.kiosks);
+      mine.failed = logic.failWords(res.status, res.body && res.body.error);
+      mine.at = Date.now();
+      mine.lastId = kiosk ? (kiosk.now && kiosk.now.last ? kiosk.now.last.id : null) : undefined;
     }
     renderPressNow();
-  }
-  const note = $('now-last');
-  if (!res.ok) {
-    note.hidden = false;
-    note.dataset.ok = 'false';
-    note.textContent = res.status === 429 ? 'Too many presses at once. Wait a moment.'
-      : res.status === 0 ? 'Not sent: this phone has no connection. Press again.'
-        : (res.body && res.body.error) || 'Not sent.';
   }
   // The screens act within about a second: look again sooner than usual.
   scheduleNextPoll(tuning().afterPressMs);
