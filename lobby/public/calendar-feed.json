@@ -1,15 +1,8 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-11T01:32:33.271Z",
+  "generatedAt": "2026-12-22T14:57:31.732Z",
   "sourceUrl": "https://kvbchurch.twotimtwo.com/calendar/index",
   "events": [
-    {
-      "date": "2026-12-16",
-      "kind": "club",
-      "title": "Christmas Night - last club before break",
-      "isCancelled": false,
-      "isSpecial": true
-    },
     {
       "date": "2026-12-23",
       "kind": "club",
