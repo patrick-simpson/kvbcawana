@@ -37,6 +37,20 @@ export function warningFor(seconds) {
 }
 
 /**
+ * The warning for a window that ends at `endsAt`. The clock reads whole seconds rounded down, so it
+ * says 0:00 all through the last one; the call stays up through it, and the wall goes to the next
+ * club still red, instead of turning calm for a second first. Once the end has truly passed, 'none'.
+ *
+ * @param {Date} endsAt
+ * @param {Date} now
+ * @returns {GameWarning}
+ */
+export function warningUntil(endsAt, now) {
+  const ms = endsAt.getTime() - now.getTime();
+  return ms > 0 ? warningFor(Math.max(1, Math.floor(ms / 1000))) : 'none';
+}
+
+/**
  * Badge copy per state: the call to the referees, said plainly enough to
  * read across a gym. It names what to DO, never the time left: the clock
  * right above it already says that ("TWO MINUTES" under 1:45 and "LAST 30

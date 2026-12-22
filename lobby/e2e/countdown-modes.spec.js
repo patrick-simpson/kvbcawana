@@ -139,3 +139,29 @@ test('the Upcoming Awana Nights slide keeps every night it shows inside the wall
     }), { timeout: 10_000 })
     .toBe(true);
 });
+
+// The church calendar's cancelled nights (src/presentation/lib/calendarSkips.js):
+// the wall counts down past them, and the goodbye names the day club is back.
+test.describe('a break in the church calendar', () => {
+  test.beforeEach(async ({ page }) => {
+    const club = (date, isCancelled = false) => ({ date, title: isCancelled ? 'No Awana this week' : 'Awana Meeting', kind: 'club', isCancelled });
+    await page.route('**/calendar-feed.json*', (route) => route.fulfill({
+      json: {
+        version: 1,
+        generatedAt: '2026-12-11T06:00:00.000Z',
+        events: [club('2026-12-16'), club('2026-12-23', true), club('2026-12-30', true), club('2027-01-06'), club('2027-01-13')],
+      },
+    }));
+  });
+
+  test('a cancelled Wednesday evening is a countdown to the next real night', async ({ page }) => {
+    await page.goto('/countdown.html?now=2026-12-23T18:10:00');
+    await expect(page.getByText('Next meeting · Wednesday, January 6 · 6:00 PM')).toBeVisible();
+    await expect(page.locator('[data-mode="countdown"]')).toBeVisible();
+  });
+
+  test('the last night before it says when club is back', async ({ page }) => {
+    await page.goto('/countdown.html?now=2026-12-16T19:40:00');
+    await expect(page.locator('[data-mode="shutdown"]').getByText('SEE YOU JANUARY 6!')).toBeVisible();
+  });
+});

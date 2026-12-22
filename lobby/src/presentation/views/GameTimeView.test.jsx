@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, waitFor } from '@testing-library/react';
 import { GameTimeView, countForClub } from './GameTimeView.jsx';
 
 // The wrap-up warning is the point of this suite: the badge appears at
@@ -21,6 +21,31 @@ const nowFor = (seconds) => new Date(ENDS_AT.getTime() - seconds * 1000);
 const view = (seconds) => (
   <GameTimeView now={nowFor(seconds)} window={GAME_WINDOW} endsAt={ENDS_AT} tally={null} />
 );
+
+describe('the clock in the middle', () => {
+  afterEach(cleanup);
+  const timer = { id: 3, kind: 'timer', durationMs: 60000, startedAt: 1000, elapsedMs: 0 };
+  const withClock = (clock) => (
+    <GameTimeView now={nowFor(600)} window={GAME_WINDOW} endsAt={ENDS_AT} tally={null} clock={clock} serverNow={() => 2000} />
+  );
+
+  it('a timer takes the game clock\'s place, and the game clock comes back when it goes', async () => {
+    const slow = { timeout: 8000 };   // a loaded machine plays the change-over slowly
+    const { container, rerender } = render(withClock(null));
+    expect(container.querySelector('[data-middle="game-clock"] [data-timer]')).not.toBeNull();
+    rerender(withClock(timer));
+    await waitFor(() => expect(container.querySelector('[data-middle="score-clock"] .pj-score-clock')).not.toBeNull(), slow);
+    // Really on the wall, not only in the page: whatever arrives late has to land by itself.
+    const seen = () => [...container.querySelectorAll('[data-middle] > div')].map((el) => Number(el.style.opacity || 1));
+    await waitFor(() => expect(seen()).toEqual([1, 1]), slow);
+    expect(container.querySelector('[data-timer]')).toBeNull();
+    expect(container.textContent).toMatch(/10:00/);   // the game clock, in the chip meanwhile
+    rerender(withClock(null));
+    await waitFor(() => expect(container.querySelector('[data-middle="game-clock"] [data-timer]')).not.toBeNull(), slow);
+    expect(container.querySelector('.pj-score-clock')).toBeNull();
+    await waitFor(() => expect(seen()).toEqual([1, 1]), slow);
+  }, 30000);
+});
 
 describe('GameTimeView wrap-up warning', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -129,6 +154,15 @@ describe('GameTimeView warning chime', () => {
 
     for (const seconds of [29, 10, 1]) rerender(view(seconds));
     expect(playStinger).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the red call through the last second, without sounding it again', () => {
+    const { container, rerender } = render(view(1));
+    expect(playStinger).toHaveBeenCalledTimes(1);
+    rerender(view(0.5));   // the clock reads 0:00
+    expect(container.querySelector('[data-warning="final-thirty"]').textContent).toMatch(/LINE UP NOW/);
+    rerender(view(0.1));
+    expect(playStinger).toHaveBeenCalledTimes(1);
   });
 
   it('does not announce a state the screen opened in the middle of twice', () => {

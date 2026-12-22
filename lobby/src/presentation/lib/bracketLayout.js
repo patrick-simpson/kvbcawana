@@ -10,6 +10,8 @@
 export const BRACKET_FRAME = Object.freeze({ w: 100, h: 56.25 });
 /** The tree's area inside the frame (the header sits above it, the foot below). */
 export const BRACKET_AREA = Object.freeze({ x: 3, y: 13, w: 94, h: 36 });
+/** THIRD PLACE's top edge above its box: a 2.4u line (index.css .pj-br__round) and the 1u ring on the match being played. */
+export const THIRD_HEAD_RISE = 3.9;
 
 /**
  * @param {{ roundCount: number, rounds: {round: number, label: string, matches: {id: string}[]}[], thirdMatch: {id: string}|null }} view bracketView's answer
@@ -45,7 +47,9 @@ export function bracketLayout(view) {
     const fin = boxes[view.rounds[R - 1].matches[0].id];
     const y = BRACKET_FRAME.h - 3.2 - th;
     boxes[view.thirdMatch.id] = { id: view.thirdMatch.id, round: R - 1, index: 1, x: fin.x, y, w, h: th, cx: fin.x + w / 2, cy: y + th / 2, third: true };
-    thirdHead = { x: fin.x + w / 2, y: y - 1.2 };
+    // Its label is placed by its top edge: above the box and the ring round it (1u), clear of the
+    // final's ring. At 1.2 the first team's plate covered all but the tops of the letters.
+    thirdHead = { x: fin.x + w / 2, y: y - THIRD_HEAD_RISE };
   }
   /** @type {{id: string, from: string, to: string, d: string, pts: number[][]}[]} */
   const lines = [];

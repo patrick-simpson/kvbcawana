@@ -35,24 +35,48 @@ const reduced = () => typeof window.matchMedia === 'function' && window.matchMed
 
 // ── The clock on the page ────────────────────────────────────────────────────
 interface ClockState { at: string; since: number }
-const ClockCtx = createContext<{ clock: ClockState; enter: (at: string) => void }>({
-  clock: { at: '17:44:30', since: 0 }, enter: () => {},
+interface ClockCtxValue {
+  clock: ClockState;
+  enter: (at: string, again?: boolean) => void;
+  /** The last scene (8:00) is on screen: the clock stands at 8:00, whatever scene was playing. */
+  over: boolean;
+  setOver: (over: boolean) => void;
+}
+const ClockCtx = createContext<ClockCtxValue>({
+  clock: { at: '17:44:30', since: 0 }, enter: () => {}, over: false, setOver: () => {},
 });
 
 export const NightClock: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [clock, setClock] = useState<ClockState>({ at: '17:44:30', since: Date.now() });
-  const enter = useCallback((at: string) => setClock((c) => (c.at === at ? c : { at, since: Date.now() })), []);
-  return <ClockCtx.Provider value={{ clock, enter }}>{children}</ClockCtx.Provider>;
+  // `again` winds the same scene's clock back to its start (the 6:00 countdown, when it runs).
+  const enter = useCallback((at: string, again = false) => setClock((c) => (c.at === at && !again ? c : { at, since: Date.now() })), []);
+  const [over, setOver] = useState(false);
+  return <ClockCtx.Provider value={{ clock, enter, over, setOver }}>{children}</ClockCtx.Provider>;
 };
+
+/** For the 8:00 scene: the clock reads 8:00 as soon as a good part of it is up. */
+export function useNightOver(): React.RefObject<HTMLElement> {
+  const ref = useRef<HTMLElement>(null);
+  const { setOver } = useContext(ClockCtx);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => setOver(e.isIntersecting), { rootMargin: '0px 0px -15% 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [setOver]);
+  return ref;
+}
 
 /** "6:04" and "PM" for the scene in view, ticking in real seconds. */
 export function useNightTime(): { hm: string; ampm: string; minutes: number } {
-  const { clock } = useContext(ClockCtx);
+  const { clock, over } = useContext(ClockCtx);
   const [, tick] = useState(0);
   useEffect(() => {
     const t = window.setInterval(() => tick((n) => n + 1), 1000);
     return () => window.clearInterval(t);
   }, []);
+  if (over) return { hm: '8:00', ampm: 'PM', minutes: 20 * 60 };
   const [h, m, s] = clock.at.split(':').map(Number);
   const total = h * 3600 + m * 60 + s + Math.floor((Date.now() - clock.since) / 1000);
   const hh = Math.floor(total / 3600) % 24;
@@ -283,8 +307,39 @@ const Welcome: React.FC = () => {
 // 2026-10-19: "an epic welcome to Awana opening animation"): the six club bands,
 // WELCOME letter by letter, the church's logo, the club marks, confetti. Every
 // screen in the building shows it at that moment.
+//
+// It waits for the visitor (2026-12-22: the screen loads while the scene is still
+// well below, so its last eight seconds were usually over before anyone got there).
+// The wall's clock stands at 0:10 until this scene is the one in view, then runs, each
+// time it comes back into view; out of sight it is wound back, ready for the next look.
+const ZERO_IN_TEN = '17:59:50';
 const OpeningCeremony: React.FC = () => {
-  const [ref] = useScene('17:59:52');
+  const [ref, active] = useScene(ZERO_IN_TEN);
+  const { enter } = useContext(ClockCtx);
+  const twin = useRef<TwinHandle>(null);
+  const screen = useRef<HTMLElement>(null);
+  const shown = useRef(false);   // the wall has its first picture up
+  const running = useRef(false);
+  const run = () => {
+    if (!active || !shown.current || !twin.current?.loaded()) return;
+    running.current = true;
+    twin.current.send({ type: 'showcase:clock', at: wall(ZERO_IN_TEN) });
+    enter(ZERO_IN_TEN, true);
+  };
+  const start = useRef(run);
+  start.current = run;
+  useEffect(() => { if (active) start.current(); }, [active]);
+  useEffect(() => {
+    const el = screen.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting || !running.current) return;
+      running.current = false;
+      twin.current?.send({ type: 'showcase:clock', at: wall(ZERO_IN_TEN), hold: true });
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   return (
     <section ref={ref} id="opening" className="kv-scene kv-scene--opening" aria-labelledby="opening-title">
       <div className="kv-wrap kv-scene__grid">
@@ -294,10 +349,14 @@ const OpeningCeremony: React.FC = () => {
           <p className="kv-scene__line">The countdown hits zero and the whole gym gets its welcome. Every screen in the building plays it at once.</p>
         </div>
         <div className="kv-scene__stage">
-          <figure className="kv-device kv-device--wall">
-            <Twin kind="projector" at={wall('17:59:52')} width={1600} height={900}
+          <figure ref={screen} className="kv-device kv-device--wall">
+            <Twin ref={twin} kind="projector" hold at={wall(ZERO_IN_TEN)} width={1600} height={900}
+              onEvent={(what) => {
+                if (what === 'ready') { shown.current = false; running.current = false; }
+                if (what === 'shown') { shown.current = true; start.current(); }
+              }}
               title="The projector wall: the countdown reaches zero and the grand welcome plays" />
-            <figcaption><Tag>Projector wall · grand welcome</Tag></figcaption>
+            <figcaption><Tag>Projector wall · the opening</Tag></figcaption>
           </figure>
         </div>
       </div>
@@ -450,23 +509,40 @@ const STILL_HERE: [string, string][] = [
   ['Lucy', 'T&T'], ['Eli', 'T&T'], ['Nora', 'T&T'], ['Finn', 'T&T'],
 ];
 
+const FIRST_PICKUP_MS = 8000;
+const PICKUP_EVERY_MS = 11500;
+const LIST_EVERY_MS = 3800;
+
 const Pickup: React.FC = () => {
   const [ref, active] = useScene('19:31:00');
   const tv = useRef<TwinHandle>(null);
   const list = useRef(STILL_HERE.slice());
   const since = useRef(0);
-  useEffect(() => { if (active) { list.current = STILL_HERE.slice(); since.current = Date.now(); } }, [active]);
+  const sent = useRef(0);
+  const leaves = useRef(0);
+  useEffect(() => {
+    if (!active) return;
+    list.current = STILL_HERE.slice();
+    since.current = Date.now();
+    sent.current = 0;
+    leaves.current = since.current + FIRST_PICKUP_MS;
+  }, [active]);
   const board = () => tv.current?.send({
     type: 'showcase:frame', e: 'checkout',
     d: { entries: list.current.map(([firstName, club]) => ({ firstName, club })), printed: 54, at: isoAfter('19:31:00', Date.now() - since.current) },
   });
-  // A fresh list every few seconds, one child fewer each time (a parent came).
-  useEvery(active, 3800, () => {
+  // The list goes out every few seconds, as the Worker keeps it fresh; a parent comes
+  // now and then. The "has checked out" banner stands in the list's place for three
+  // seconds, so the room between two pickups is what lets the list be read.
+  useEvery(active, 1000, () => {
     if (!tv.current?.loaded()) return;
-    if (list.current.length > 3 && since.current && Date.now() - since.current > 5000) {
-      list.current.splice(Math.floor((Date.now() / 1000) % list.current.length), 1);
+    const now = Date.now();
+    const picked = sent.current > 0 && list.current.length > 3 && now >= leaves.current;
+    if (picked) {
+      list.current.splice(Math.floor((now / 1000) % list.current.length), 1);
+      leaves.current = now + PICKUP_EVERY_MS;
     }
-    board();
+    if (picked || now - sent.current >= LIST_EVERY_MS) { sent.current = now; board(); }
   });
   return (
     <section ref={ref} id="pickup" className="kv-scene kv-scene--pickup" aria-labelledby="pickup-title">

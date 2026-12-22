@@ -29,6 +29,7 @@ export const AppMode = Object.freeze({
  * @property {{hour: number, minute: number}} meetingStart
  * @property {ScheduleWindow[]} windows
  * @property {Record<string, SpecialDate>} specialDates Keyed YYYY-MM-DD.
+ * @property {string} [knownThrough] The last club night the church calendar lists; past it nobody knows.
  */
 
 /**

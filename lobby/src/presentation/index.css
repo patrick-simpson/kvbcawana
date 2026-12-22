@@ -551,6 +551,15 @@
      tucks up into it, where the mockup has it */
   margin-top: calc(-1.4 * var(--u));
 }
+/* A timer has a bar: up under its figures (their line leaves the room), short of the
+   characters in the corners, and the chip stands clear below it. */
+.pj-game .pj-score-clock__bar {
+  margin-top: calc(-1.8 * var(--u));
+  width: calc(60 * var(--u));
+}
+.pj-game :has(.pj-score-clock__bar) + .pj-game__chips {
+  margin-top: calc(1.1 * var(--u));
+}
 .pj-game__birthday {
   display: inline-flex;
   align-items: center;
@@ -736,6 +745,8 @@
 .pj-score-clock__tenth { font-size: 0.55em; }
 .pj-score-clock[data-state='paused'] .pj-score-clock__figures { opacity: 0.55; }
 .pj-score-clock[data-state='done'] .pj-score-clock__figures { color: #f15a28; }
+/* An empty bar says nothing once the timer is done (its room stays, so nothing moves). */
+.pj-score-clock[data-state='done'] .pj-score-clock__bar { visibility: hidden; }
 .pj-score-clock__bar {
   position: relative;
   display: block;
@@ -1348,7 +1359,7 @@
 /* GAME ON! as a club goes up (ScoringView). */
 .pj-gameon { position: absolute; inset: 0; z-index: 42; background: var(--club); display: flex; flex-direction: column; align-items: center; justify-content: center; color: #ffffff; }
 .pj-gameon { overflow: hidden; }
-.pj-gameon__inner { position: relative; display: flex; flex-direction: column; align-items: center; }
+.pj-gameon__inner { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; }
 .pj-gameon__club { font-family: var(--font-condensed); text-transform: uppercase; letter-spacing: 0.08em; font-size: calc(7 * var(--u)); line-height: 1; text-shadow: calc(0.4 * var(--u)) calc(0.4 * var(--u)) 0 rgba(0, 0, 0, 0.3); }
 .pj-gameon__word { font-family: var(--font-display); text-transform: uppercase; font-size: calc(17 * var(--u)); line-height: 0.95; text-shadow: calc(0.8 * var(--u)) calc(0.8 * var(--u)) 0 rgba(0, 0, 0, 0.35); }
 /* TIME! over the wall when a timer reaches zero. */

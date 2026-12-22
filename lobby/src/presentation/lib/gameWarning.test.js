@@ -5,6 +5,7 @@ import {
   WARNING_LABELS,
   WARNING_STINGER_INTENSITY,
   warningFor,
+  warningUntil,
 } from './gameWarning.js';
 
 describe('warningFor', () => {
@@ -37,6 +38,29 @@ describe('warningFor', () => {
   it('never throws on a non-finite clock', () => {
     expect(warningFor(NaN)).toBe('none');
     expect(warningFor(Infinity)).toBe('none');
+  });
+});
+
+describe('warningUntil', () => {
+  const end = new Date('2026-09-02T18:30:00');
+  const before = (ms) => warningUntil(end, new Date(end.getTime() - ms));
+
+  it('keeps the final call through the last second, while the clock reads 0:00', () => {
+    expect(before(1000)).toBe('final-thirty');
+    expect(before(999)).toBe('final-thirty');
+    expect(before(1)).toBe('final-thirty');
+  });
+
+  it('is quiet from the end itself on', () => {
+    expect(before(0)).toBe('none');
+    expect(before(-4000)).toBe('none');
+  });
+
+  it('is the clock\'s own warning at every other second', () => {
+    for (const s of [1500, 121, 120, 31, 30, 2]) {
+      expect(before(s * 1000), `${s}s`).toBe(warningFor(s));
+      expect(before(s * 1000 + 400), `${s}.4s`).toBe(warningFor(s));
+    }
   });
 });
 

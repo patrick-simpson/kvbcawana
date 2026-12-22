@@ -3,6 +3,8 @@ import { BackwardsContext } from '../../hooks/useBackwards.js';
 import { motion } from 'framer-motion';
 import { SCORE_TEAMS, SCORE_TEAM_COLORS, SCORE_TEAM_WORDS, streakWords } from '../../../../shared/scoreboard.js';
 import { EASE } from '../lib/motion-tokens.js';
+import { measureEm } from '../lib/chip.js';
+import { useFontsReady } from '../hooks/useFontsReady.js';
 
 /**
  * A point on the wall (owner 2026-11-05: "Big takeover"): the team's colour
@@ -55,7 +57,7 @@ export const ScoreTakeover = ({ hits, lead = null, streak = 0, scores, teams = S
       {hits.map((h, i) => (
         <Band key={h.team} hit={h} lead={one && h.team === lead} run={run} total={scores[h.team]} index={i} count={hits.length} still={still} fire={fire} />
       ))}
-      {!still && one && <Sparkles color={SCORE_TEAM_COLORS[hits[0].team].ink === '#FFFFFF' ? '#FFFFFF' : '#231F20'} more={hot} />}
+      {!still && one && <Sparkles color={SCORE_TEAM_COLORS[hits[0].team].ink === '#FFFFFF' ? '#FFFFFF' : '#231F20'} more={hot} corners={Boolean(lead)} />}
       {!still && (
         <motion.div
           className="pj-take__flash"
@@ -96,6 +98,25 @@ function originOf(team, teams) {
 /** The slant between bands, as a share of the wall's width. */
 const SLANT = 0.08;
 
+/** The word at its biggest, by how many teams share the wall, in projector units. */
+const WORD_U = { 1: 19, 2: 10.5, 3: 7, 4: 5.2 };
+/** How wide one team's word may stand (of the wall's 100u), by its run: room to grow with every point of a streak. */
+const WORD_WIDTH_U = [84, 87, 90, 93];
+
+/**
+ * The size of a takeover's word, in projector units: as big as the design has it, never
+ * wider than its band. `em` is the word's real width (measureEm): a guessed letter width
+ * let YELLOW +1! and LEADERS +1! run off both sides of the wall (2026-12-22). A streak
+ * grows it 14% a point, up to a little more of the wall each time, so even the longest
+ * word still grows.
+ * @param {number} em @param {number} count how many teams share the wall @param {number} [run]
+ */
+export function takeoverWordU(em, count, run = 0) {
+  const step = count === 1 ? Math.min(Math.max(run - 1, 0), 3) : 0;
+  const width = count === 1 ? WORD_WIDTH_U[step] : (100 / count) * 0.88;
+  return Math.min((WORD_U[count] ?? WORD_U[4]) * (1 + 0.14 * step), width / em);
+}
+
 const Band = ({ hit, lead, run = 0, total, index, count, still, fire = false }) => {
   // Backwards Night (owner 2026-11-23): every score shows a minus sign.
   const minus = React.useContext(BackwardsContext);
@@ -110,9 +131,9 @@ const Band = ({ hit, lead, run = 0, total, index, count, still, fire = false }) 
     ? undefined
     : `polygon(${pct(index === 0 ? 0 : x0 + SLANT / 2)} 0, ${pct(index === count - 1 ? 1 : x1 + SLANT / 2)} 0, ${pct(index === count - 1 ? 1 : x1 - SLANT / 2)} 100%, ${pct(index === 0 ? 0 : x0 - SLANT / 2)} 100%)`;
   const word = `${SCORE_TEAM_WORDS[hit.team]} +${hit.gained}${count === 1 ? '!' : ''}`;
-  // A streak grows the word; it never grows past its band (Paytone caps run about 0.56 em a letter).
-  const fit = ((count === 1 ? 94 : 94 / count) / (word.length * 0.56));
-  const size = Math.min((count === 1 ? 19 : count === 2 ? 10.5 : count === 3 ? 7 : 5.2) * (1 + 0.14 * Math.min(Math.max(run - 1, 0), 3)), Math.max(fit, count === 1 ? 19 : 0));
+  // Measured again if the face lands late.
+  useFontsReady();
+  const size = takeoverWordU(measureEm(word), count, run);
   const callout = streakWords(run);
   const centre = (x0 + x1) / 2;
   return (
@@ -145,7 +166,8 @@ const Band = ({ hit, lead, run = 0, total, index, count, still, fire = false }) 
         )}
         <motion.div
           className="pj-take__word"
-          style={{ fontSize: `calc(${size} * var(--u))` }}
+          // Bands side by side: a shorter word keeps the tallest one's line, so the words and pills stand level.
+          style={{ fontSize: `calc(${size.toFixed(3)} * var(--u))`, lineHeight: count === 1 ? undefined : `calc(${((WORD_U[count] ?? WORD_U[4]) * 0.93).toFixed(3)} * var(--u))` }}
           initial={still ? false : { scale: 2.4, opacity: 0, rotate: -4 }}
           animate={still ? undefined : {
             scale: [2.4, 0.9, 1.04, 1],
@@ -180,35 +202,43 @@ const Band = ({ hit, lead, run = 0, total, index, count, still, fire = false }) 
   );
 };
 
-/** The kit's four-point sparkle, popped round the word (fixed places: never random on the wall). */
-const SPARKS = [
-  { x: 14, y: 17, s: 7.8, r: 10, d: 0.18 },
-  { x: 81, y: 13, s: 5.7, r: -15, d: 0.26 },
-  { x: 86, y: 74, s: 8.9, r: 20, d: 0.22 },
-  { x: 12, y: 75, s: 4.7, r: 0, d: 0.3 },
-  { x: 66, y: 82, s: 3.6, r: 30, d: 0.34 },
-  { x: 30, y: 9, s: 3.2, r: 12, d: 0.38 },
+/**
+ * The kit's four-point sparkle, popped round the words (fixed places: never random on the
+ * wall). They are the letters' own colour, so one that touches a letter melts into it and
+ * the word looks broken (RED grew a horn, 2026-12-22): every place is a corner or the top
+ * edge, clear of where any word stands. `s` is the size in projector units; places are
+ * percentages from the edges named, so the sparkles keep to their corners on any wall. `mid`
+ * ones stand where TAKES THE LEAD! does and step aside for it (`corners`).
+ */
+export const SPARKS = [
+  { left: 2.5, top: 1.5, s: 5.2, r: 10, d: 0.18 },
+  { right: 3.5, top: 1.5, s: 5, r: -15, d: 0.26 },
+  { right: 3, bottom: 5, s: 12.6, r: 20, d: 0.22 },
+  { left: 3.5, bottom: 6, s: 10.6, r: 0, d: 0.3 },
+  { right: 18.5, bottom: 4, s: 5.4, r: 30, d: 0.34 },
+  { left: 24, top: 2, s: 4.8, r: 12, d: 0.38, mid: true },
 ];
 const SPARKLE_PATH = 'M8.25,4.75L11.26,5.74C11.82,5.91 11.82,6.70 11.26,6.88L8.25,7.86C8.06,7.92 7.92,8.06 7.86,8.25L6.88,11.26C6.70,11.82 5.92,11.82 5.73,11.26L4.75,8.25C4.69,8.06 4.55,7.92 4.37,7.86L1.36,6.88C0.80,6.70 0.80,5.91 1.36,5.74L4.37,4.75C4.55,4.69 4.69,4.55 4.75,4.37L5.73,1.35C5.92,0.80 6.70,0.80 6.88,1.35L7.86,4.37C7.92,4.55 8.06,4.69 8.25,4.75';
 
-const MORE_SPARKS = [
-  { x: 46, y: 6, s: 6.4, r: -8, d: 0.42 },
-  { x: 92, y: 42, s: 5.2, r: 18, d: 0.46 },
-  { x: 5, y: 45, s: 6.0, r: -22, d: 0.5 },
-  { x: 40, y: 90, s: 5.6, r: 6, d: 0.54 },
-  { x: 74, y: 30, s: 3.4, r: 24, d: 0.58 },
-  { x: 22, y: 60, s: 3.8, r: -14, d: 0.62 },
+export const MORE_SPARKS = [
+  { right: 26, top: 1.5, s: 5.4, r: -8, d: 0.42, mid: true },
+  { left: 16, bottom: 4, s: 6.4, r: 18, d: 0.46 },
+  { left: 10.5, top: 2.5, s: 3.3, r: -22, d: 0.5, mid: true },
+  { right: 12, top: 2, s: 3.6, r: 6, d: 0.54, mid: true },
+  { left: 1.5, bottom: 30, s: 4.4, r: 24, d: 0.58, mid: true },
+  { right: 1.5, bottom: 30, s: 4.2, r: -14, d: 0.62, mid: true },
 ];
 
-export const Sparkles = ({ color, more = false }) => (
+/** @param {{ color: string, more?: boolean, corners?: boolean, scale?: number }} props `scale`: smaller on a band that is not the whole wall. */
+export const Sparkles = ({ color, more = false, corners = false, scale = 1 }) => (
   <>
-    {(more ? [...SPARKS, ...MORE_SPARKS] : SPARKS).map((p, i) => (
+    {(more ? [...SPARKS, ...MORE_SPARKS] : SPARKS).filter((p) => !(corners && p.mid)).map((p) => (
       <motion.svg
-        key={i}
+        key={p.d}
         className="pj-take__sparkle"
         viewBox="0 0 12.61 12.61"
         aria-hidden="true"
-        style={{ left: `${p.x}%`, top: `${p.y}%`, width: `calc(${(p.s * 1.5).toFixed(2)} * var(--u))`, color }}
+        style={{ ...sparkPlace(p), width: `calc(${(p.s * scale).toFixed(2)} * var(--u))`, color }}
         initial={{ scale: 0, rotate: p.r - 90, opacity: 1 }}
         animate={{ scale: [0, 1.3, 1], rotate: p.r, transition: { duration: 0.5, delay: p.d, ease: EASE.pop } }}
       >
@@ -217,3 +247,6 @@ export const Sparkles = ({ color, more = false }) => (
     ))}
   </>
 );
+
+/** @param {Record<string, any>} p */
+const sparkPlace = (p) => Object.fromEntries(['left', 'right', 'top', 'bottom'].filter((k) => k in p).map((k) => [k, `${p[k]}%`]));

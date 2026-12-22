@@ -32,5 +32,26 @@ export function sweepWaves(direction = 1) {
   }));
 }
 
+/**
+ * The change from one club's game time to the next (owner's rule: nothing rests on the edge, and it is
+ * quick): three waves in the next club's own colours cross while the old screen leaves and the new one
+ * lands, and are off the wall inside 0.8 s.
+ */
+export const CLUB_SWEEP_SEC = 0.66;
+/** Away sooner than the slides' sweep, so the first wave is already crossing as the old screen goes. */
+export const CLUB_SWEEP_EASE = [0.4, 0, 0.35, 1];
+/** @param {{ id: string, color: string, tint: string, deep: string }} club */
+export function clubSweepWaves(club) {
+  return [club.deep, club.color, club.tint].map((color, i) => ({
+    club: `${club.id}-${i}`,
+    color,
+    heightPct: 100 - i * 24,
+    delay: i * 0.05,
+    flip: i % 2 === 1,
+    from: '-100%',
+    to: '110%',
+  }));
+}
+
 /** Seconds from the key press until the last wave has left the wall. */
 export const SWEEP_TOTAL = 0.12 + (CLUB_ORDER.length - 1) * 0.045 + DUR.sweep;

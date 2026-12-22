@@ -10,7 +10,8 @@ import { Headline } from '../components/Headline.jsx';
 import { HOUSE } from '../lib/kit.js';
 import { FLAGS } from '../lib/flags.js';
 import { shouldBlackout } from '../lib/idleBlackout.js';
-import { useKeydown } from '../hooks/index.js';
+import { signOffWords } from '../lib/schedule.js';
+import { useEffectiveSchedule, useKeydown } from '../hooks/index.js';
 import { usePortrait, useTouch } from '../lib/touch.js';
 
 const RESTART_KEYS = ['Space', 'Enter', 'ArrowRight', 'PageDown'];
@@ -27,6 +28,9 @@ const RESTART_KEYS = ['Space', 'Enter', 'ArrowRight', 'PageDown'];
  * feature — people watch those without touching anything.
  */
 export const ShutdownView = ({ now, onRestart, onBareChange }) => {
+  // The last night before a break names the day club is back.
+  const cfg = useEffectiveSchedule();
+  const goodbye = now ? signOffWords('SEE YOU NEXT WEEK!', now, cfg) : 'SEE YOU NEXT WEEK!';
   // Idle is measured against the app's own ticking clock, so `?now=`
   // time travel can't make the screen believe it has been idle for
   // hours. A missing `now` just means "never idle".
@@ -132,7 +136,7 @@ export const ShutdownView = ({ now, onRestart, onBareChange }) => {
           <Kicker size="var(--text-kicker)" part={{ index: 0, hold: 0.2 }}>Awana night</Kicker>
 
           <Headline
-            text="SEE YOU NEXT WEEK!"
+            text={goodbye}
             fit={portrait ? { maxU: 12, widthU: 88, minU: 12 } : { maxU: 8, widthU: 86 }}
             parts={{ start: 1, hold: 0.2 }}
             style={{ marginTop: 'calc(1.4 * var(--u))' }}

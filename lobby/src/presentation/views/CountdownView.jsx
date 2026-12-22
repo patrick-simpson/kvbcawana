@@ -15,9 +15,9 @@ import { useFontsReady } from '../hooks/useFontsReady.js';
 import { useLowPower } from '../hooks/useLowPower.js';
 import { FILM, preloadFilm } from '../lib/grandWelcomeFilm.js';
 import { welcomeStyle } from '../../../../shared/grandWelcomeWeek.js';
-import { secondsUntil } from '../lib/schedule.js';
+import { farMeetingDay, secondsUntil } from '../lib/schedule.js';
 import { playStinger } from '../lib/stingers.js';
-import { useKeydown } from '../hooks/index.js';
+import { useEffectiveSchedule, useKeydown } from '../hooks/index.js';
 import { useWeatherReading } from '../hooks/useWeather.js';
 import { useCalendarEvents } from '../hooks/useCalendarEvents.js';
 import { usePortrait, useTouch } from '../lib/touch.js';
@@ -70,6 +70,8 @@ export const CountdownView = ({ now, target, theme, onSkip, onBareChange, backwa
   const go = backwards && seconds <= GO_SEC;
   const weather = useWeatherReading();
   const events = useCalendarEvents();
+  // Past the week ahead (a break) the next meeting's line says the date as well.
+  const farDay = farMeetingDay(target, now, useEffectiveSchedule());
   const still = useLowPower();
 
   // The last seconds: all but the clock steps away (FINAL_SEC). Not undone
@@ -135,6 +137,8 @@ export const CountdownView = ({ now, target, theme, onSkip, onBareChange, backwa
     hour12: true,
   });
 
+  const nextLine = `Next meeting · Wednesday${farDay ? `, ${farDay}` : ''} · ${targetTimeStr}`;
+
   return (
     <ScreenFrame
       shake={isShaking}
@@ -170,7 +174,7 @@ export const CountdownView = ({ now, target, theme, onSkip, onBareChange, backwa
         <motion.div className="flex flex-col items-center" data-countdown-away {...away}>
           {seconds >= 24 * 3600 && (
             <p className="pj-body" style={{ fontSize: 'var(--pj-countdown-next, calc(2.4 * var(--u)))', color: 'rgb(255 255 255 / 0.72)', fontWeight: 500 }}>
-              {backwards ? backwardsText(`Next meeting · Wednesday · ${targetTimeStr}`) : `Next meeting · Wednesday · ${targetTimeStr}`}
+              {backwards ? backwardsText(nextLine) : nextLine}
             </p>
           )}
 

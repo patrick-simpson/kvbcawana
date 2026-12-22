@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CLUB_ORDER, KIT_CLUBS } from './kit.js';
 import { DUR } from './motion-tokens.js';
-import { SWEEP_TOTAL, sweepWaves } from './sweep.js';
+import { CLUB_SWEEP_SEC, SWEEP_TOTAL, clubSweepWaves, sweepWaves } from './sweep.js';
 
 describe('the club-colour sweep', () => {
   it('is the six club colours, youngest first, from the kit', () => {
@@ -27,5 +27,18 @@ describe('the club-colour sweep', () => {
   it('is over inside a second and a half', () => {
     expect(SWEEP_TOTAL).toBeCloseTo(0.12 + 5 * 0.045 + DUR.sweep);
     expect(SWEEP_TOTAL).toBeLessThan(1.5);
+  });
+});
+
+describe('the sweep from one club\'s game time to the next', () => {
+  const waves = clubSweepWaves({ id: 'sparks', color: '#C8102E', tint: '#F6C6CC', deep: '#7A0A1C' });
+
+  it('is the next club\'s own colours, and rests off the wall', () => {
+    expect(waves.map((w) => w.color)).toEqual(['#7A0A1C', '#C8102E', '#F6C6CC']);
+    for (const w of waves) expect([w.from, w.to]).toEqual(['-100%', '110%']);
+  });
+
+  it('is gone inside 0.8 seconds', () => {
+    expect(Math.max(...waves.map((w) => w.delay)) + CLUB_SWEEP_SEC).toBeLessThan(0.8);
   });
 });
