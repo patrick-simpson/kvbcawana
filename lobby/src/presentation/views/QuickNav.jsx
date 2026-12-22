@@ -180,7 +180,7 @@ const Switch = ({ on }) => <span className={`pj-sheet__switch${on ? ' is-on' : '
  * schedule): cancel an upcoming club night without a deploy. Entries
  * baked into shared/schedule.json show read-only; reshaped window
  * tables still require editing the JSON (validated in CI). Nights the
- * church calendar has cancelled are listed too, with "Club is on" to
+ * church calendar has cancelled are listed too, with "Turn club on" to
  * hold one anyway: this PC has the last word.
  */
 const SkipWeeks = ({ now, cfg, touch = false }) => {
@@ -194,7 +194,7 @@ const SkipWeeks = ({ now, cfg, touch = false }) => {
   const upcoming = [...Object.entries(cfg.specialDates).filter(([, val]) => val.noClub), ...heldOn]
     .filter(([key]) => key >= todayKey)
     .sort(([a], [b]) => (a < b ? -1 : 1))
-    .slice(0, 6)
+    .filter(([key], i) => i < 6 || key in overlay)   // this PC's own are never off the end: each needs its Undo
     .map(([key, val]) => ({
       key,
       text: val.clubOn ? `${key} — club is on` : `${key} — no club${val.label ? ` (${val.label})` : ''}`,
@@ -226,7 +226,7 @@ const SkipWeeks = ({ now, cfg, touch = false }) => {
                       </button>
                     ) : calendarCancels(key) ? (
                       <button type="button" onClick={() => holdClubOn(key)} className="pj-sheet__pill pj-sheet__pill--sun">
-                        Club is on
+                        Turn club on
                       </button>
                     ) : (
                       <span className="pj-sheet__hint">shared: edit shared/schedule.json to change</span>
@@ -300,7 +300,7 @@ const SkipWeeks = ({ now, cfg, touch = false }) => {
                       style={{ fontWeight: 700 }}
                       title="The church calendar says no club this night. Press if there is one."
                     >
-                      Club is on
+                      Turn club on
                     </button>
                   ) : (
                     <span className="text-white/30" title="Baked into shared/schedule.json — edit the file to change">
