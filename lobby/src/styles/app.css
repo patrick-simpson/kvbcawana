@@ -1629,6 +1629,17 @@ html, body, #root {
   background: var(--brand-cubbies-deep);
   translate: 5px 4px;
 }
+/* ...and the badge's own face over it, so the plate shows only as an edge
+   along the right and bottom, not as a dark block inside the outline. (A
+   background on the badge itself would paint UNDER the plate.) */
+.panel .status-line::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 12px;
+  background: var(--brand-blue);
+}
 .panel .status-line .dot {
   flex: none;
   width: 12px;
