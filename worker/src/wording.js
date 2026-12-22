@@ -32,6 +32,7 @@
 // is DROPPED, never cut: the point is wording that fits.
 
 import { Doc } from './doc.js';
+import { fixesOf, noNewFact, sameFacts } from './facts.js';
 import { fail, json } from './http.js';
 import { localTime, openState, sealState } from './watcher.js';
 import { CHURCH_EVENTS_LIMITS, isDateKey } from '../../shared/churchEvents.js';
@@ -140,10 +141,11 @@ export function wordingMessages({ words, text, max, fit, context }) {
  * bulleted lines if there is no JSON), cleaned, deduplicated, the original left
  * out, and any over the limit dropped.
  * @param {unknown} answer the model's text, or an already-parsed object
- * @param {{ max: number, text: string, multiline?: boolean }} q `multiline`: keep line breaks (the invite)
+ * @param {{ max: number, text: string, multiline?: boolean, known?: string }} q `multiline`: keep line breaks (the invite);
+ *   `known`: everything that was given, so a suggestion with a number, day, date or link not in it is dropped
  * @returns {string[]}
  */
-export function pickSuggestions(answer, { max, text, multiline = false }) {
+export function pickSuggestions(answer, { max, text, multiline = false, known }) {
   const clean = multiline ? paragraphs : line;
   /** @type {unknown[]} */
   let list = [];
@@ -159,7 +161,7 @@ export function pickSuggestions(answer, { max, text, multiline = false }) {
   const out = [];
   for (const raw of list) {
     const s = clean(typeof raw === 'string' ? raw : (raw && typeof raw === 'object' ? /** @type {any} */ (raw).text : ''), 1000).replace(/^["“]|["”]$/g, '').trim();
-    if (!s || s.length > max || seen.has(s.toLowerCase())) continue;
+    if (!s || s.length > max || seen.has(s.toLowerCase()) || (known !== undefined && !noNewFact(known, s))) continue;
     seen.add(s.toLowerCase());
     out.push(s);
     if (out.length === 3) break;
@@ -197,23 +199,21 @@ export function proofMessages({ text, what }) {
 
 /**
  * The proofread answer, cleaned: the corrected text (or the original when the
- * model returned none or something far off), and its list of changes.
+ * model returned none or something far off), and the list of changes, worked out
+ * from the two texts (never what the model says it did). A correction that
+ * touched a number, date, day, link or picture line is turned down whole.
  * @param {unknown} answer @param {string} original
- * @returns {{ text: string, changes: string[] }}
+ * @returns {{ text: string, changes: string[], turnedDown?: true }}
  */
 export function pickProof(answer, original) {
   const obj = typeof answer === 'string' ? parseJson(answer) : answer;
   const text = obj && typeof obj === 'object' && typeof /** @type {any} */ (obj).text === 'string' ? lines(/** @type {any} */ (obj).text, PROOF_TEXT_MAX) : '';
-  const changes = obj && Array.isArray(/** @type {any} */ (obj).changes)
-    // Shown as plain text by the pages, so an arrow ("recieve -> receive") may stay.
-    // eslint-disable-next-line no-control-regex
-    ? /** @type {any[]} */ (/** @type {any} */ (obj).changes).map((c) => (typeof c === 'string' ? c.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) : '')).filter(Boolean).slice(0, 40)
-    : [];
   // A "correction" that lost or added much is not proofreading: keep the original.
   const ratio = original.length ? text.length / original.length : 1;
   if (!text || ratio < 0.85 || ratio > 1.15) return { text: original, changes: [] };
-  if (text === original) return { text: original, changes: [] };
-  return { text, changes };
+  if (!sameFacts(original, text)) return { text: original, changes: [], turnedDown: true };
+  const changes = fixesOf(original, text).map((c) => (c.length > 120 ? `${c.slice(0, 117)}...` : c)).slice(0, 40);
+  return changes.length ? { text, changes } : { text: original, changes: [] };
 }
 
 /**
@@ -413,10 +413,8 @@ export class Wording {
     if (!text) return { status: 400, body: { error: 'Type some words first.', reason: 'no-text' } };
     const max = spec.max ?? Math.max(10, Math.min(WORDING_TEXT_MAX, Number.isFinite(Number(b.max)) ? Math.floor(Number(b.max)) : WORDING_TEXT_MAX));
     if (!this.ai) return { status: 503, body: { error: 'Wording suggestions are not set up on the sync service.', reason: 'not-configured' } };
-    const messages = wordingMessages({
-      words: spec.words, text, max, fit: text.length > max,
-      context: { title: line(b.context?.title, 60), when: line(b.context?.when, 60) },
-    });
+    const context = { title: line(b.context?.title, 60), when: line(b.context?.when, 60) };
+    const messages = wordingMessages({ words: spec.words, text, max, fit: text.length > max, context });
     const outTokens = Math.min(900, 120 + Math.ceil(max / 3) * 3);
     const c = await this.charge(neuronsFor(WORDING_MODEL, tokensOf(JSON.stringify(messages)), outTokens));
     if (!c.ok) return { status: 429, body: { error: 'That is all the suggestions for today. Try again tomorrow.', reason: 'daily-limit' } };
@@ -431,7 +429,9 @@ export class Wording {
       console.error('[wording] the model call failed', err && /** @type {any} */ (err).message);
       return { status: 502, body: { error: 'The suggestion service did not answer. Try again in a minute.', reason: 'ai-failed' } };
     }
-    const suggestions = pickSuggestions(answer, { max, text, multiline: !!spec.multiline });
+    // The invite's own prompt says it is for Sunday.
+    const known = [text, context.title, context.when, kind === 'invite' ? spec.words : ''].join('\n');
+    const suggestions = pickSuggestions(answer, { max, text, multiline: !!spec.multiline, known });
     return { status: 200, body: { suggestions, fit: text.length > max, max, left: this.leftWords(c.left) } };
   }
 
@@ -454,7 +454,7 @@ export class Wording {
     if (!c.ok) return { status: 429, body: { error: 'That is all the suggestions for today. Try again tomorrow.', reason: 'daily-limit' } };
     let answer;
     try { answer = (await this.ai.run(WORDING_MODEL, { messages, max_tokens: 150, temperature: 0.7 }))?.response; } catch { return { status: 502, body: { error: 'The suggestion service did not answer. Try again in a minute.', reason: 'ai-failed' } }; }
-    return { status: 200, body: { suggestions: pickSuggestions(answer, { max, text: '' }), left: this.leftWords(c.left) } };
+    return { status: 200, body: { suggestions: pickSuggestions(answer, { max, text: '', known: text }), left: this.leftWords(c.left) } };
   }
 
   /**

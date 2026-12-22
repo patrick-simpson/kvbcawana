@@ -135,6 +135,8 @@
   .ideas button { width: 100%; text-align: left; text-transform: none; letter-spacing: normal; font: 500 15px/1.35 var(--brand-font-body); box-shadow: none; border: 1px solid #bbb; }
   .proof { width: 100%; padding: 10px 12px; border: 1px dashed #999; border-radius: 10px; }
   .proof ul { margin: 6px 0 10px; padding-left: 20px; }
+  .proof p { margin: 0; }
+  .proof button { margin: 0 8px 8px 0; }
   .fine:empty { display: none; }
 </style>
 </head>
@@ -226,6 +228,7 @@
             <button type="button" class="quiet" id="proof-keep">Keep mine</button>
           </div>
           <p class="fine" id="proof-status" role="status"></p>
+          <button type="button" class="quiet" id="proof-undo" hidden>Undo the fixes</button>
           <p class="fine">The suggestion and the check use Cloudflare's free AI. A message that names a child is never sent to it.</p>
         </div>
       </div>

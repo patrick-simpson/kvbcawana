@@ -60,9 +60,18 @@ function request(path, opts = {}) {
 // Spelling, grammar and punctuation only, the text format kept, from
 // Cloudflare's free AI through the sync service. The Worker never sends text
 // that names a child, and says so; the page shows its words.
+/** The corrected text, the text it was made from, and (once used) the text to go back to. */
 let proofText = '';
+let proofFrom = '';
+let undoText = '';
+/** "Undo the fixes" is there only while the letter is exactly the corrected one. */
+function drawProofUndo() {
+  if ($('text').value !== proofText) undoText = '';
+  $('proof-undo').hidden = !undoText;
+}
 async function proofread() {
   const text = $('text').value;
+  undoText = ''; drawProofUndo();
   $('proof').hidden = true;
   if (!text.trim()) { $('proof-status').textContent = 'Write the letter first.'; return; }
   $('proofread').disabled = true;
@@ -71,9 +80,10 @@ async function proofread() {
   $('proofread').disabled = false;
   if (res.status === 401) { store.set(SESSION_KEY, null); showSignedOut('The passphrase changed. Sign in again.'); return; }
   if (!res.ok) { $('proof-status').textContent = res.status === 0 ? 'Could not reach the service. Check the internet.' : (res.body?.error || 'That did not work. Try again in a minute.'); return; }
+  if (res.body?.turnedDown) { $('proof-status').textContent = 'Nothing was changed: the check tried to change a date, a number or a link. Read it over yourself, or check again.'; return; }
   const changes = Array.isArray(res.body?.changes) ? res.body.changes : [];
   if (res.body?.unchanged || !changes.length) { $('proof-status').textContent = 'No mistakes found.'; return; }
-  proofText = String(res.body.text || '');
+  proofText = String(res.body.text || ''); proofFrom = text;
   $('proof-status').textContent = '';
   $('proof-note').textContent = `${changes.length} ${changes.length === 1 ? 'fix' : 'fixes'}:`;
   $('proof-changes').replaceChildren(...changes.map((c) => { const li = document.createElement('li'); li.textContent = c; return li; }));
@@ -83,9 +93,16 @@ async function proofread() {
 function wireProofread() {
   $('proofread').addEventListener('click', proofread);
   $('proof-use').addEventListener('click', () => {
-    if (proofText) { $('text').value = proofText; draw(); }
     $('proof').hidden = true;
+    if ($('text').value !== proofFrom) { $('proof-status').textContent = 'You have changed the letter since this check. Check again.'; return; }
+    if (!proofText) return;
+    $('text').value = proofText; undoText = proofFrom; draw();
     $('proof-status').textContent = 'Fixed. Look it over before you print.';
+  });
+  $('proof-undo').addEventListener('click', () => {
+    if (!undoText) return;
+    $('text').value = undoText; draw();
+    $('proof-status').textContent = 'The fixes were taken back out.';
   });
   $('proof-keep').addEventListener('click', () => { $('proof').hidden = true; $('proof-status').textContent = ''; });
 }
@@ -359,6 +376,7 @@ function setFit(fit, size) {
 
 async function draw() {
   const text = $('text').value;
+  drawProofUndo();
   store.set(DRAFT_KEY, text || null);
   const letter = parseLetter(text);
   $('print').disabled = !letter.title;

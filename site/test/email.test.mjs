@@ -222,6 +222,17 @@ test('on a phone the words about a send sit with the send buttons, not at the en
   assert.match(app, /\$\('status-ok'\)\.hidden = !words \|\| busy \|\| Boolean\(undoTimer\);/);
 });
 
+test('a correction never goes over words changed since the check, and can be undone (email and Print)', () => {
+  for (const tool of ['email', 'print']) {
+    const src = readFileSync(new URL(`../tools/${tool}/app.js`, import.meta.url), 'utf8');
+    const use = src.slice(src.indexOf("$('proof-use').addEventListener"), src.indexOf("$('proof-keep').addEventListener"));
+    assert.match(use, /\$\('text'\)\.value !== proofFrom\) \{[^}]*since this check\. Check again\.'; return; \}/, tool);
+    assert.ok(use.indexOf('proofFrom)') < use.indexOf('proofText;') || use.indexOf('proofFrom)') < use.indexOf('setText(proofText)'), tool);
+    assert.match(use, /\$\('proof-undo'\)\.addEventListener/, tool);
+    assert.match(readFileSync(new URL(`../tools/${tool}/index.html`, import.meta.url), 'utf8'), /id="proof-undo" hidden>Undo the fixes</);
+  }
+});
+
 test('sign-out stops a send that is counting down and forgets the message (SITE-BUG-10)', () => {
   const app = readFileSync(new URL('../tools/email/app.js', import.meta.url), 'utf8');
   const out = app.slice(app.indexOf('async function signOut()'), app.indexOf('/** Signed in: who am I'));

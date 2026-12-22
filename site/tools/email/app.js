@@ -268,6 +268,7 @@ function draw() {
     li.append(name, kind, rm);
     return li;
   }));
+  drawProofUndo();
   refreshButtons();
 }
 
@@ -503,9 +504,18 @@ async function suggestSubjects() {
   }
 }
 
+/** The corrected text, the text it was made from, and (once used) the text to go back to. */
 let proofText = '';
+let proofFrom = '';
+let undoText = '';
+/** "Undo the fixes" is there only while the message is exactly the corrected one. */
+function drawProofUndo() {
+  if ($('text').value !== proofText) undoText = '';
+  $('proof-undo').hidden = !undoText;
+}
 async function proofread() {
   const text = $('text').value;
+  undoText = ''; drawProofUndo();
   $('proof').hidden = true;
   if (!text.trim()) { $('proof-status').textContent = 'Write the message first.'; return; }
   $('proofread').disabled = true;
@@ -513,8 +523,9 @@ async function proofread() {
   const res = await request('/v1/mail/helper/proofread', { method: 'POST', body: { text }, timeoutMs: 90000 });
   $('proofread').disabled = false;
   if (!res.ok) { $('proof-status').textContent = helperWords(res); return; }
+  if (res.body?.turnedDown) { $('proof-status').textContent = 'Nothing was changed: the check tried to change a date, a number or a link. Read it over yourself, or check again.'; return; }
   if (res.body?.unchanged || !Array.isArray(res.body?.changes) || !res.body.changes.length) { $('proof-status').textContent = 'No mistakes found.'; return; }
-  proofText = String(res.body.text || '');
+  proofText = String(res.body.text || ''); proofFrom = text;
   $('proof-status').textContent = '';
   $('proof-note').textContent = `${res.body.changes.length} ${res.body.changes.length === 1 ? 'fix' : 'fixes'}:`;
   $('proof-changes').replaceChildren(...res.body.changes.map((c) => { const li = document.createElement('li'); li.textContent = c; return li; }));
@@ -532,9 +543,16 @@ function wireHelper() {
   $('subject-ideas').addEventListener('click', suggestSubjects);
   $('proofread').addEventListener('click', proofread);
   $('proof-use').addEventListener('click', () => {
-    if (proofText) { setText(proofText); changed(); draw(); }
     $('proof').hidden = true;
+    if ($('text').value !== proofFrom) { $('proof-status').textContent = 'You have changed the message since this check. Check again.'; return; }
+    if (!proofText) return;
+    setText(proofText); changed(); undoText = proofFrom; draw();
     $('proof-status').textContent = 'Fixed. Look it over before you send.';
+  });
+  $('proof-undo').addEventListener('click', () => {
+    if (!undoText || busy) return;
+    setText(undoText); changed(); draw();
+    $('proof-status').textContent = 'The fixes were taken back out.';
   });
   $('proof-keep').addEventListener('click', () => { $('proof').hidden = true; $('proof-status').textContent = ''; });
 }
