@@ -52,6 +52,9 @@ export function seasonTokens(season, gp) {
 
 
 
+/** The same words with "2 PM" kept on one line (a no-break space; for the page only). @param {string} words */
+export const keepTimes = (words) => String(words).replace(/(\d) (AM|PM)\b/g, '$1\u00a0$2');
+
 /** What the page says when it is not taking sign-ups. @param {string} why @param {string} closes words like "Sat, Mar 6 at 2 PM" */
 export function closedWords(why, closes) {
   switch (why) {
@@ -59,7 +62,8 @@ export function closedWords(why, closes) {
     case 'deadline': return { title: 'Sign-ups are closed', text: `Sign-ups closed ${closes}. The FAQs have the race-day times and rules.` };
     case 'full': return { title: 'Sign-ups are full', text: 'Every spot is taken this year. The FAQs have the race-day times and rules.' };
     case 'closed': return { title: 'Sign-ups are paused', text: 'Leaders have paused sign-ups for now. Check back later.' };
-    default: return { title: 'We can’t reach the sign-up right now', text: 'Try again in a few minutes.' };
+    case 'link-unavailable': return { title: 'We can’t open your sign-up right now', text: 'Check your connection, then try again.' };
+    default: return { title: 'We can’t reach the sign-up right now', text: 'Check your connection, then try again.' };
   }
 }
 
@@ -111,6 +115,11 @@ export function carsWords(ns) {
  */
 export function changeRacers(rows, plain) {
   return plain.map((p, i) => ({ league: p.league, fee: p.fee, car: typeof rows[i]?.car === 'number' ? rows[i].car : null }));
+}
+
+/** The line above the button while fields are marked; '' once none is. @param {number} n marked fields the parent can see */
+export function checkWords(n) {
+  return n > 1 ? `Check the ${n} highlighted fields.` : n === 1 ? 'Check the highlighted field.' : '';
 }
 
 /** The form's field ids for an error key ("racer.0.first" -> "r0-first"). @param {string} key */

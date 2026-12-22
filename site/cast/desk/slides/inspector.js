@@ -107,7 +107,7 @@ export function createInspector(root, ctx) {
     const s = ctx.slide();
     const n = ctx.deck().slides.indexOf(s) + 1;
     const out = [head('monitor', `Slide ${n}`, ctx.liveSlide() === s.id ? 'On the TV now · nothing selected' : 'Nothing selected: the slide’s settings')];
-    const bg = swatches(s.background.color || CHURCH.cream, (v, done) => ctx.change((sl) => { sl.background.color = v; }, { key: done ? '' : 'bg', render: 'stage' }), { label: 'Background colour' });
+    const bg = swatches(s.background.color || CHURCH.cream, (v, done) => ctx.change((sl) => { sl.background.color = v; }, { key: done ? '' : 'bg', render: 'stage' }), { label: 'Background color' });
     bind(() => bg.set(ctx.slide().background.color || CHURCH.cream));
     const bgSec = sec('Background', bg);
     if (s.background.asset) {
@@ -185,7 +185,7 @@ export function createInspector(root, ctx) {
         h('div.sl-r4', {},
           btn('Left edges', { icon: 'aleftitem', onclick: () => ctx.lineUp('left') }),
           btn('Right edges', { icon: 'arightitem', onclick: () => ctx.lineUp('right') }),
-          btn('Centres across', { icon: 'centreh', onclick: () => ctx.lineUp('center') }),
+          btn('Centers across', { icon: 'centreh', onclick: () => ctx.lineUp('center') }),
           btn('Middles', { icon: 'centrev', onclick: () => ctx.lineUp('middle') }),
           btn('Tops', { icon: 'atopitem', onclick: () => ctx.lineUp('top') }),
           btn('Bottoms', { icon: 'abotitem', onclick: () => ctx.lineUp('bottom') }))),
@@ -247,11 +247,11 @@ export function createInspector(root, ctx) {
     const caps = seg([{ value: 'no', words: 'Aa', title: 'As typed' }, { value: 'yes', words: 'AA', title: 'All capitals' }], it.caps ? 'yes' : 'no', (v) => ctx.setItems((x) => { if (v === 'yes') x.caps = true; else delete x.caps; }, ''), { label: 'Capitals' });
     bind(() => caps.set(now(it).caps ? 'yes' : 'no'));
     const sizeRow = h('div.sl-r2', {}, weight, size);
-    const colour = swatches(it.color, (v, done) => ctx.textLook('color', v, 'color', done), { label: 'Text colour', keepFocus: true });
+    const colour = swatches(it.color, (v, done) => ctx.textLook('color', v, 'color', done), { label: 'Text color', keepFocus: true });
     const cwords = h('p.sl-small');
     bind(() => { colour.set(now(it).color); cwords.textContent = colourWords(now(it).color); });
     const al = seg([
-      { value: 'left', icon: 'aleft', title: 'Left' }, { value: 'center', icon: 'acen', title: 'Centre' },
+      { value: 'left', icon: 'aleft', title: 'Left' }, { value: 'center', icon: 'acen', title: 'Center' },
       { value: 'right', icon: 'aright', title: 'Right' }, { value: 'justify', icon: 'ajust', title: 'Justified' },
     ], '', (v) => ctx.setItems((x) => { x.paragraphs = x.paragraphs.map((p) => ({ ...p, align: v })); }, ''), { label: 'Alignment' });
     bind(() => { const p = now(it).paragraphs; al.set(p.length && p.every((q) => q.align === p[0].align) ? p[0].align : ''); });
@@ -293,7 +293,7 @@ export function createInspector(root, ctx) {
     });
     return [
       sec('Font', past, shorten, ideas, ideasNote, font, sizeRow, h('div.sl-rowsb', {}, marks, caps)),
-      sec('Colour', colour, cwords),
+      sec('Color', colour, cwords),
       sec('Alignment', h('div.sl-rowsb', {}, al, va)),
       sec('Spacing', lab('Line spacing'), lh, lab('Letter spacing'), ls),
     ];
@@ -337,7 +337,7 @@ export function createInspector(root, ctx) {
     bind(() => { const b = now(it).border; border.set(b ? String([4, 10, 20].reduce((a, c) => (Math.abs(c - b.width) < Math.abs(a - b.width) ? c : a), 4)) : '0'); });
     const look = sec('Look', lab('Rounded corners'), radius, ...seeThrough(it), lab('Border'), border);
     if (it.border) {
-      const bc = swatches(it.border.color, (v) => ctx.setItems((x) => { if (x.border) x.border = { ...x.border, color: v }; }, ''), { label: 'Border colour' });
+      const bc = swatches(it.border.color, (v) => ctx.setItems((x) => { if (x.border) x.border = { ...x.border, color: v }; }, ''), { label: 'Border color' });
       bind(() => { const b = now(it).border; if (b) bc.set(b.color); });
       look.append(bc);
     }
@@ -360,7 +360,7 @@ export function createInspector(root, ctx) {
       bind(() => { const x = now(it); fill.set(x.fill === null ? null : x.fill || (x.stroke ? null : CHURCH.sand)); });
       out.push(sec('Fill', fill));
     }
-    const stroke = swatches(it.stroke || null, (v, done) => ctx.setItems((x) => { if (v) { x.stroke = v; if (!x.strokeWidth) x.strokeWidth = lineish ? 8 : 4; } else { delete x.stroke; delete x.strokeWidth; } }, done ? '' : 'stroke'), { none: !lineish, label: lineish ? 'Colour' : 'Outline' });
+    const stroke = swatches(it.stroke || null, (v, done) => ctx.setItems((x) => { if (v) { x.stroke = v; if (!x.strokeWidth) x.strokeWidth = lineish ? 8 : 4; } else { delete x.stroke; delete x.strokeWidth; } }, done ? '' : 'stroke'), { none: !lineish, label: lineish ? 'Color' : 'Outline' });
     bind(() => stroke.set(now(it).stroke || null));
     const width = slider(it.strokeWidth ?? (lineish ? 8 : 4), { min: 0, max: 80, step: 1, unit: 'px', label: 'Thickness' }, (n, done) => ctx.setItems((x) => { x.strokeWidth = n; if (!x.stroke) x.stroke = CHURCH.charcoal; }, done ? '' : 'sw'));
     bind(() => width.set(now(it).strokeWidth ?? (lineish ? 8 : 4)));
@@ -455,11 +455,11 @@ export function createInspector(root, ctx) {
       parts.push(sec('', h('p.sl-esv', {}, `${ESV_NOTICE} ${ESV_NOTICE_LIMIT} `,
         h('a', { href: 'https://www.esv.org', target: '_blank', rel: 'noopener', text: 'esv.org' }), ' · ', h('a', { href: '/copyright/', target: '_blank', rel: 'noopener', text: 'Copyright' }))));
     }
-    const colour = swatches(it.color || CHURCH.charcoal, (v) => ctx.setItems((x) => { x.color = v; }, ''), { label: 'Words colour' });
+    const colour = swatches(it.color || CHURCH.charcoal, (v) => ctx.setItems((x) => { x.color = v; }, ''), { label: 'Words color' });
     bind(() => colour.set(now(it).color || CHURCH.charcoal));
     const fit = toggle(!it.size, (on) => ctx.setItems((x) => { if (on) delete x.size; else x.size = 64; }, ''), { label: 'Fit the words to the box' });
     bind(() => fit.set(!now(it).size));
-    const look2 = sec('Look', lab('Words colour'), colour, h('div.sl-setrow', {}, h('span', { text: 'Fit the words to the box' }), fit, h('small', { text: 'The size that fills the box' })));
+    const look2 = sec('Look', lab('Words color'), colour, h('div.sl-setrow', {}, h('span', { text: 'Fit the words to the box' }), fit, h('small', { text: 'The size that fills the box' })));
     if (it.size) {
       const sz = slider(it.size, { min: 16, max: 200, step: 1, unit: 'px', label: 'Size' }, (n, done) => ctx.setItems((x) => { x.size = n; }, done ? '' : 'vsize'));
       bind(() => { if (now(it).size) sz.set(now(it).size); });
@@ -490,12 +490,12 @@ export function createInspector(root, ctx) {
   }
 
   function facePanel(it) {
-    const colour = swatches(it.color || CHURCH.charcoal, (v) => ctx.setItems((x) => { x.color = v; }, ''), { label: 'Colour' });
+    const colour = swatches(it.color || CHURCH.charcoal, (v) => ctx.setItems((x) => { x.color = v; }, ''), { label: 'Color' });
     bind(() => colour.set(now(it).color || CHURCH.charcoal));
     const fonts = !it.font || FONTS.includes(it.font) ? FONTS : [it.font, ...FONTS];
     const font = select(fonts.map((f) => ({ value: f, words: FONT_WORDS[f] || f })), it.font || 'Jost', (v) => ctx.setItems((x) => { if (v === 'Jost') delete x.font; else x.font = v; }, ''), { label: 'Font' });
     bind(() => font.set(now(it).font || 'Jost'));
-    return [sec('Look', lab('Colour'), colour, lab('Font'), font)];
+    return [sec('Look', lab('Color'), colour, lab('Font'), font)];
   }
 
   function positionPanel(it) {
@@ -517,8 +517,8 @@ export function createInspector(root, ctx) {
     s.querySelector('.sl-rowsb .sl-small').style.alignItems = 'center';
     s.querySelector('.sl-rowsb .sl-small').style.gap = '6px';
     const lineUp = sec('Line up', h('div.sl-r4', {},
-      btn('Centre across', { icon: 'centreh', onclick: () => ctx.lineUp('center') }),
-      btn('Centre up/down', { icon: 'centrev', onclick: () => ctx.lineUp('middle') })));
+      btn('Center across', { icon: 'centreh', onclick: () => ctx.lineUp('center') }),
+      btn('Center up/down', { icon: 'centrev', onclick: () => ctx.lineUp('middle') })));
     const wrap = h('div', {}, s, lineUp);
     return wrap;
   }

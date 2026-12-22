@@ -54,12 +54,12 @@
   <main id="main">
     <section class="card form-card" id="signup" aria-labelledby="signup-title">
       <h2 class="sr-only" id="signup-title">Sign up</h2>
-      <p class="sr-only" id="signup-lede"></p>
+      <p class="lede waiting" id="signup-lede">Getting the sign-up form…</p>
 
       <div class="notice" id="closed" hidden>
         <h3 id="closed-title"></h3>
         <p id="closed-text"></p>
-        <p><a class="btn btn--ink" href="faq/">FAQs</a></p>
+        <p class="notice-row"><button type="button" class="btn btn--ink" id="try-again" hidden>Try again</button> <a class="btn btn--ink" href="faq/">FAQs</a></p>
       </div>
       <div class="notice notice--warn" id="nocrypto" hidden>
         <h3>This browser can’t sign up</h3>
@@ -91,11 +91,11 @@
 
         <button type="button" class="btn btn--add" id="add">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
-          Add another racer
+          <span>Add another racer</span>
         </button>
         <button type="button" class="btn btn--add" id="add-parent">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
-          Add a parent to race, Adult League
+          <span><span>Add a parent to race,</span> <span>Adult League</span></span>
         </button>
         <!-- Who races for the grown-ups: the family's parents on file (masked) or someone else. -->
         <div class="sibs" id="parents" hidden>

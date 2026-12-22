@@ -9,6 +9,11 @@
   (one JSON file of all 66 books).
 - Cleaning: outer spaces trimmed. The source already had plain verse text, with no
   braces, pilcrows, Strong's numbers or HTML.
+  2026-12-22: stray spaces around punctuation taken out of 4,316 verses ("Bless the
+  LORD , O my soul" is now "Bless the LORD, O my soul"): spaces before `, . ; : ? ! )`
+  and after `(`. Only spaces went: every verse was compared with the old one and no letter
+  or mark changed. A verse already saved in a plan or a slideshow keeps the old spacing
+  until it is looked up again.
 - Files: `kjv/<NN>-<slug>.json`, NN = 01 to 66 in Protestant order, for example
   `kjv/43-john.json`. Each is one compact line:
   `{"book":"John","chapters":[["verse 1","verse 2",...],...]}`.
@@ -61,4 +66,4 @@ From the repo root:
     node --test site/test/cast-bible.test.mjs
 
 `verify.mjs` checks 66 books, 1,189 chapters, 31,102 verses, some known verses, and that no
-verse is empty or holds markup.
+verse is empty, holds markup, or has a stray space by its punctuation.

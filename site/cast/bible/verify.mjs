@@ -42,6 +42,8 @@ function check(ver, want) {
         else {
           if (v !== v.trim()) fail(`${where} has outer spaces`);
           if (/[<>{}[\]]/.test(v)) fail(`${where} has markup`);
+          // The source had 4,316 verses with a stray space there ("the LORD , O my soul"; cleaned 2026-12-22).
+          if (/ [,.;:?!)]|\( |  /.test(v)) fail(`${where} has a stray space by its punctuation`);
           // The KJV has no figures (old pages read bare numbers as verse numbers); the modern
           // versions write numerals ("130 years"), so only a Strong's tag counts there.
           if (ver === 'kjv' ? /\d{3,}|[GH]\d+/.test(v) : /\b[GH]\d{2,}\b/.test(v)) fail(`${where} looks like a Strong's number`);

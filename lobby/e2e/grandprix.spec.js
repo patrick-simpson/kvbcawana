@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { GrandPrix } from '../../worker/src/grandprix.js';
+import { GP_WRONG_TOKEN_MAX, GrandPrix } from '../../worker/src/grandprix.js';
 import { GpLookup } from '../../worker/src/gplookup.js';
 import { openSibling } from '../../shared/gpHousehold.js';
 import * as gp from '../../shared/grandPrix.js';
@@ -84,6 +84,8 @@ async function serve(page, w) {
     const p = u.pathname;
     const html = (body) => route.fulfill({ status: 200, contentType: 'text/html', headers: { 'content-security-policy': CSP }, body });
     if (p.startsWith('/api/')) {
+      w.calls = (w.calls || 0) + 1;
+      if (w.down) return route.abort();   // the service out of reach
       const api = p.slice(4);
       const ip = '203.0.113.7';
       const tok = req.headers()['x-gp-token'] || null;
@@ -191,6 +193,11 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await expect(page.locator('#submit')).toHaveText('Sign up 3 racers');
       await page.click('#submit');
       await expect(page.locator('#done')).toBeVisible();
+      // The line about car weights stands clear of the calendar button above it.
+      expect(await page.evaluate(() => {
+        const p = document.querySelector('.help-line');
+        return p.getBoundingClientRect().top - p.parentElement.querySelector('[data-cal]').getBoundingClientRect().bottom;
+      })).toBeGreaterThanOrEqual(10);
       // Numbers by league: Junior from 1, Senior from 50, the Adult League from 100.
       await expect(page.locator('#cars li b')).toHaveText(['#1', '#50', '#100']);
       await expect(page.locator('#done-fee')).toContainText('any Wednesday night before the race');
@@ -266,6 +273,124 @@ for (const [phone, device] of Object.entries(PHONES)) {
     });
   });
 }
+
+test.describe('Grand Prix with the service out of reach', () => {
+  test.use({ ...PHONES['Pixel 7'], timezoneId: 'America/New_York' });
+
+  /** One racer signed up, and the family's private link. */
+  async function signedUp(page) {
+    await page.goto(`${ORIGIN}/grandprix/`);
+    await page.fill('#r0-first', 'Zebulon');
+    await page.fill('#r0-last', 'Racewell');
+    await page.selectOption('#r0-league', 'junior');
+    await page.fill('#p-name', 'Pat Racewell');
+    await page.fill('#p-email', 'pat.racewell@example.org');
+    await page.click('#submit');
+    await expect(page.locator('#done')).toBeVisible();
+    const link = await page.locator('#link').inputValue();
+    // As on another phone: nothing kept here.
+    await page.evaluate(() => localStorage.clear());
+    await page.goto('about:blank');
+    return link;
+  }
+
+  test('a change link that cannot open says so, keeps the link for a reload, and Try again opens it', async ({ page }) => {
+    const w = await world();
+    await serve(page, w);
+    const link = await signedUp(page);
+    w.down = true;
+    await page.goto(link);
+    await expect(page.locator('#closed-title')).toHaveText('We can’t open your sign-up right now');
+    await expect(page.locator('#form')).toBeHidden();
+    await expect(page).toHaveURL(link);   // back in the address bar only while it has not opened
+    await expect(page.locator('.sticker')).toHaveText('SIGN-UPSOPEN');
+    await noOverflow(page);
+    // Still away: a reload is the family's own sign-up again, never a blank form.
+    await page.reload();
+    await expect(page.locator('#closed-title')).toHaveText('We can’t open your sign-up right now');
+    w.down = false;
+    await page.reload();
+    await expect(page.locator('#r0-first')).toHaveValue('Zebulon');
+    await expect(page).toHaveURL(`${ORIGIN}/grandprix/`);
+    // And with the button.
+    await page.goto('about:blank');
+    w.down = true;
+    await page.goto(link);
+    await page.click('#try-again');
+    await expect(page.locator('#try-again')).toBeEnabled();
+    w.down = false;
+    await page.click('#try-again');
+    await expect(page.locator('#r0-first')).toHaveValue('Zebulon');
+    await expect(page.locator('#closed')).toBeHidden();
+    await expect(page).toHaveURL(`${ORIGIN}/grandprix/`);
+    await expect(page.locator('.racer')).toHaveCount(1);
+    expect(await page.evaluate(() => window.__csp)).toEqual([]);
+  });
+
+  test('a link that is no good is not tried again, and leaves the address bar', async ({ page }) => {
+    const w = await world();
+    await serve(page, w);
+    const link = await signedUp(page);
+    // Cancelled since, from another phone.
+    const [, id, token] = /#edit=([^.]+)\.([^.]+)\./.exec(link) || [];
+    expect((await w.g.cancel(id, token, '203.0.113.7')).status).toBe(200);
+    await page.goto(link);
+    await expect(page.locator('#signup-lede')).toContainText('That link doesn’t open a sign-up.');
+    await expect(page.locator('#try-again')).toBeHidden();
+    await expect(page).toHaveURL(`${ORIGIN}/grandprix/`);
+  });
+
+  test('too many wrong links from this network: says so, keeps the link for a reload, and does not ask again by itself', async ({ page }) => {
+    const w = await world();
+    await serve(page, w);
+    const link = await signedUp(page);
+    const [, id] = /#edit=([^.]+)\./.exec(link) || [];
+    for (let i = 0; i < GP_WRONG_TOKEN_MAX; i += 1) await w.g.read(id, 'x'.repeat(43), '203.0.113.7');
+    await page.goto(link);
+    const lede = page.locator('#signup-lede');
+    await expect(lede).toHaveText('Too many tries. Wait ten minutes, then open your link again.');
+    await expect(page).toHaveURL(link);
+    await page.reload();
+    await expect(lede).toHaveText('Too many tries. Wait ten minutes, then open your link again.');
+    await expect(page.locator('#form')).toBeHidden();
+    const calls = w.calls;
+    await page.waitForTimeout(3100);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.waitForTimeout(200);
+    expect(w.calls).toBe(calls);
+    // Ten minutes on, a reload opens it, and the link leaves the address bar.
+    w.g.wrong.clear();
+    await page.reload();
+    await expect(page.locator('#r0-first')).toHaveValue('Zebulon');
+    await expect(page).toHaveURL(`${ORIGIN}/grandprix/`);
+  });
+
+  test('the sign-up form comes up by itself once the phone is back online, and says it is on its way', async ({ page }) => {
+    const w = await world();
+    await serve(page, w);
+    w.down = true;
+    await page.goto(`${ORIGIN}/grandprix/`);
+    await expect(page.locator('#closed-title')).toHaveText('We can’t reach the sign-up right now');
+    await expect(page.locator('.sticker')).toHaveText('SIGN-UPSOPEN');
+    const calls = w.calls;
+    // Back online straight away: it waits a little between its own tries.
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    expect(w.calls).toBe(calls);
+    w.down = false;
+    await page.waitForTimeout(3100);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(page.locator('#form')).toBeVisible();
+    await expect(page.locator('.racer')).toHaveCount(1);
+    await expect(page.locator('#closed')).toBeHidden();
+    // Settled: no more asking.
+    const settled = w.calls;
+    await page.waitForTimeout(3100);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.waitForTimeout(200);
+    expect(w.calls).toBe(settled);
+    expect(readFileSync(path.join(ROOT, 'site/grandprix/index.html'), 'utf8')).toContain('Getting the sign-up form…');
+  });
+});
 
 test.describe('Grand Prix pages at 360 px', () => {
   test.use({ viewport: { width: 360, height: 760 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'America/New_York' });
@@ -363,6 +488,32 @@ for (const [phone, device] of Object.entries(PHONES)) {
   test.describe(`Grand Prix brothers and sisters on ${phone}`, () => {
     test.use({ ...device, timezoneId: 'America/New_York' });
 
+    test('Sign up tapped too early: the count of fields to fix goes down, and away for a family on file', async ({ page }) => {
+      const w = await world();
+      await serve(page, w);
+      await page.goto(`${ORIGIN}/grandprix/`);
+      const line = page.locator('#form-error');
+      await page.click('#submit');
+      await expect(line).toHaveText('Check the 5 highlighted fields.');
+      await page.fill('#r0-first', 'Madison');
+      await expect(line).toHaveText('Check the 4 highlighted fields.');
+      // The family is found: the league is filled in and the email box goes, still marked before.
+      await page.fill('#r0-last', 'Stonebridge');
+      await expect(page.locator('#sibs')).toBeVisible();
+      await expect(page.locator('#p-email-field')).toBeHidden();
+      await expect(line).toHaveText('Check the highlighted field.');
+      await page.fill('#p-name', 'Sarah Stonebridge');
+      await expect(line).toHaveText('');
+      await expect(page.locator('#form [aria-invalid="true"]')).toHaveCount(0);
+      // What the service says stays while the form is changed, until the next try.
+      w.down = true;
+      await page.click('#submit');
+      await expect(line).not.toHaveText('', { timeout: 20_000 });
+      const said = await line.textContent();
+      await page.fill('#p-name', 'Sarah Stone');
+      await expect(line).toHaveText(said);
+    });
+
     test('a typed name on file offers its siblings as masks; a tap adds them; the family email gets the confirmation', async ({ page }) => {
       const w = await world();
       await serve(page, w);
@@ -423,7 +574,12 @@ for (const [phone, device] of Object.entries(PHONES)) {
       const stored = JSON.stringify([...w.storage.map.entries()].filter(([k]) => k.startsWith('gp:')));
       for (const secret of ['Oliver', 'Madison', 'madstone', '0177']) expect(stored).not.toContain(secret);
       // Open the private link: the picked ones come back as their masks.
-      await page.goto(await page.locator('#link').inputValue());
+      // (From a fresh page: the finish screen still has the form's own rows, out of sight.)
+      expect(await page.evaluate(() => window.__csp)).toEqual([]);
+      const own = await page.locator('#link').inputValue();
+      await page.goto('about:blank');
+      await page.goto(own);
+      await expect(page.locator('#edit-banner')).toBeVisible();
       await expect(page.locator('.racer--sib .sib-name')).toHaveText(['O···r Stonebridge', 'J··· Stonebridge']);
       expect(await page.evaluate(() => window.__csp)).toEqual([]);
     });

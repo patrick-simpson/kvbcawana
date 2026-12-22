@@ -771,6 +771,19 @@ export function errorWords(status, body) {
   return (body && typeof body.error === 'string' && body.error) || 'That did not work. Try again.';
 }
 
+/**
+ * What the TV says when a YouTube video will not play (blocked, taken down, not allowed on
+ * other sites). The TV's report carries the same words as its `title`, which is how the
+ * phone and the desk know (no field of its own: the Worker passes only the ones it knows).
+ */
+export const VIDEO_FAILED_WORDS = 'This video could not be played.';
+
+/** The TV could not play the video that is up. @param {any} stage @param {any} now */
+export function videoFailed(stage, now) {
+  const shown = stage && stage.show ? stage.show.button : null;
+  return Boolean(shown && shown.kind === 'video' && now && now.button === shown.id && now.title === VIDEO_FAILED_WORDS);
+}
+
 const KIND_WORDS = { video: 'a YouTube video', clip: 'a video', facebook: 'a Facebook video', image: 'a picture', pdf: 'slides', text: 'text', screen: 'a shared screen', timer: 'a countdown', clock: 'the clock', scripture: 'Scripture', slide: 'a slide' };
 
 /**
@@ -820,6 +833,7 @@ export function tvWords({ stage, now, screenOnline }, opts = {}) {
   if (black) return { main: 'The TV is black.', sub: screenOnline ? `Underneath: ${what}${shown.kind === 'screen' || !shown.title ? '' : `, ${shown.title}`}.` : sub, online: screenOnline };
   // A slide's title reads after a comma in the long line ("On the TV now: a slide, Store opens
   // at 7:15"), never a second colon; the desk's short line is "A slide: Store opens at 7:15".
+  if (screenOnline && videoFailed(stage, now)) return { main: VIDEO_FAILED_WORDS, sub: 'Show something else, or try it again.', online: true };
   const main = opts.short ? `${what.charAt(0).toUpperCase()}${what.slice(1)}${title}`
     : `On the TV now: ${what}${shown.kind === 'slide' && shown.title ? `, ${shown.title}` : title}`;
   return { main, sub, online: screenOnline };
@@ -1428,7 +1442,7 @@ export function inviteMailParts({ name, date, link }) {
     `Here is your link to get ready for ${dateWords(date)}:`,
     link,
     '',
-    'Open it on the laptop or phone you will bring. You can send your PowerPoint, PDF, videos or photos ahead and practise with them. On the night they will be waiting on our screen, and you can run them from the same device.',
+    'Open it on the laptop or phone you will bring. You can send your PowerPoint, PDF, videos or photos ahead and practice with them. On the night they will be waiting on our screen, and you can run them from the same device.',
     '',
     'See you then!',
   ].join('\n');
@@ -1453,7 +1467,7 @@ export function inviteHeadWords(inv) {
   const first = String(inv.name || '').trim().split(/\s+/)[0] || 'there';
   if (inv.date === inv.today) return { title: `It’s today, ${first}!`, lede: 'When you’re at church, connect to the TV with the numbers on it. Your things are already waiting there.' };
   if (inv.date < inv.today) return { title: `Thank you, ${first}`, lede: 'Your presentation day has passed. This link stops working soon.' };
-  return { title: `Get ready for ${dateWords(inv.date).split(',')[0]}, ${first}`, lede: `Send your slides and videos ahead, then practise with them. On ${dateWords(inv.date)} they will be waiting on the church’s screen.` };
+  return { title: `Get ready for ${dateWords(inv.date).split(',')[0]}, ${first}`, lede: `Send your slides and videos ahead, then practice with them. On ${dateWords(inv.date)} they will be waiting on the church’s screen.` };
 }
 
 /**

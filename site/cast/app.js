@@ -343,7 +343,7 @@ function drawView() {
   drawSteer();
 }
 
-/** The big Back and Next: a slide of the slides, a page of a verse, else the plan's. */
+/** The big Back and Next: a slide of the slides, a page of a verse, a photo chosen here, else the plan's. */
 function steerTarget(dir) {
   const up = upNow();
   const kind = up ? up.kind : '';
@@ -353,6 +353,8 @@ function steerTarget(dir) {
   } else if (kind === 'scripture') {
     const b = $(dir > 0 ? 'pages-next' : 'pages-back');
     if (b && !b.disabled) return { el: b, words: dir > 0 ? 'Next page' : 'Back' };
+  } else if (kind === 'image' && ui.photos().beside(dir)) {
+    return { go: () => ui.stepPhoto(dir), words: dir > 0 ? 'Next photo' : 'Back' };
   }
   const p = $(dir > 0 ? 'plan-next' : 'plan-prev');
   if (p && !p.disabled && !p.closest('[hidden]')) return { el: p, words: dir > 0 ? `Next: ${$('plan-next-words').textContent}` : 'Back' };
@@ -364,7 +366,8 @@ function drawSteer() {
   const next = steerTarget(1);
   const back = steerTarget(-1);
   const kind = upNow() ? upNow().kind : '';
-  const slides = kind === 'pdf' || kind === 'scripture';
+  const photos = kind === 'image' ? ui.photos() : null;
+  const slides = kind === 'pdf' || kind === 'scripture' || Boolean(photos && photos.up && photos.many);
   $('steer').hidden = !next && !back && !slides;
   $('steer-next').disabled = !next;
   $('steer-back').disabled = !back;
@@ -374,7 +377,8 @@ function drawSteer() {
 
 function step(dir) {
   const t = steerTarget(dir);
-  if (t) t.el.click();
+  if (!t) return;
+  if (t.go) { t.go(); drawSteer(); } else t.el.click();
 }
 
 /** The small menu (⋯): Make the TV dark, Take it off the TV, Pass the remote, Disconnect. */

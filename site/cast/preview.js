@@ -35,6 +35,7 @@
 import { containRect, createPointerThrottle, pointIn, slideView } from './logic.js';
 import { fitStage, renderSlide, settleSlide } from './slides/render.js';
 import { sanitizeDeck } from './shared/castSlides.js';
+import { reducedMotion } from './slides/motion.js';
 
 /** The renderer's stylesheet, added to the page the first time a slide is drawn here. */
 function slidesCss() {
@@ -166,12 +167,45 @@ export async function renderPdfPage(doc, n, cssWidth) {
   return c;
 }
 
-/** A drawn page copied onto a canvas already in the page; it eases in. @param {HTMLCanvasElement} target @param {HTMLCanvasElement | null} src */
+/** One picture gives way to the next here in this long, ms. */
+export const SWAP_MS = 200;
+
+/**
+ * Call just before `el` (a canvas or an <img> filling its box) changes picture: a copy of what it
+ * shows now is laid over it and fades away, so the new one comes up out of the old one and the
+ * dark box behind never shows (2026-12-22: every Next blinked white, dark, white). A second change
+ * in the middle drops the first copy at once. Nothing with "reduce motion" on: the change is instant.
+ * @param {HTMLElement} el
+ */
+export function fadeFrom(el) {
+  const box = /** @type {HTMLElement} */ (el.parentElement);
+  for (const g of box.querySelectorAll(':scope > .slide-was')) g.remove();
+  if (reducedMotion() || typeof el.animate !== 'function' || !el.offsetWidth) return;
+  const was = /** @type {HTMLElement} */ (el.cloneNode(false));
+  if (el instanceof HTMLCanvasElement) {
+    const c = /** @type {HTMLCanvasElement} */ (was).getContext('2d');
+    if (!c || !el.width) return;
+    c.drawImage(el, 0, 0);
+  }
+  for (const a of ['id', 'data-slide']) was.removeAttribute(a);
+  was.className = 'slide-was';
+  was.setAttribute('aria-hidden', 'true');
+  Object.assign(was.style, { position: 'absolute', inset: 'auto', left: `${el.offsetLeft}px`, top: `${el.offsetTop}px`, width: `${el.offsetWidth}px`, height: `${el.offsetHeight}px`, pointerEvents: 'none' });
+  el.after(was);
+  const gone = () => was.remove();
+  was.animate([{ opacity: 1 }, { opacity: 0 }], { duration: SWAP_MS, easing: 'linear', fill: 'forwards' }).finished.then(gone, gone);
+}
+
+/** A drawn page copied onto a canvas already in the page: the first eases in, the next fades over it. @param {HTMLCanvasElement} target @param {HTMLCanvasElement | null} src */
 export function paintSlide(target, src) {
   if (!src) return;
+  const first = !target.dataset.painted;
+  target.dataset.painted = '1';
+  if (!first) fadeFrom(target);
   target.width = src.width;
   target.height = src.height;
   target.getContext('2d').drawImage(src, 0, 0);
+  if (!first) { target.classList.remove('m-again'); return; }
   // The slide eases in (church.css motion; nothing under "reduce motion").
   target.classList.remove('m-again');
   void target.offsetWidth;

@@ -98,7 +98,7 @@ import { CONNECT_WAIT_MS, answerShare } from '../shared/screenShare.js';
 import { addressWords, presenterUrl } from '../logic.js';
 import { clockWords, createSkew, minSec, timerLeft } from '../logic.js';
 import { CAST_IDLE_OFF_MS, TV_POLL_IDLE_MS, castInUse, tvPollMs } from '../logic.js';
-import { CONV_ID_RE, convertRingId } from '../logic.js';
+import { CONV_ID_RE, VIDEO_FAILED_WORDS, convertRingId } from '../logic.js';
 import { drawQrCode } from '../qr.js';
 import { fitStage, renderSlide, settleSlide, updateLive } from '../slides/render.js';
 import { deckAssets, sanitizeDeck, slideTransition } from '../shared/castSlides.js';
@@ -123,7 +123,7 @@ async function pdfWorkerUrl() {
 const T = Object.assign({
   pollMs: 30000, idlePollMs: TV_POLL_IDLE_MS, idleOffMs: CAST_IDLE_OFF_MS, reportVideoMs: 10000, timeoutMs: 10000, fadeMs: 450,
   pingMs: 25000, silentMs: 70000, retryMinMs: 2000, retryMaxMs: 60000,
-  openRetryMinMs: 5000, signalPollMs: 1500, signalWaitMs: 45000,
+  openRetryMinMs: 5000, signalPollMs: 1500, signalWaitMs: 45000, videoWaitMs: 15000, videoCoverMs: 3000,
 }, window.castScreenTuning || {});
 const CONFIGURE = new URLSearchParams(location.search).get('configure') === '1';
 /** The code shows this long once asked for. */
@@ -147,6 +147,9 @@ const ran = new Set();
 /** The video up now, whatever plays it: { play, pause, paused, seekBy, mute, unmute, muted, volume, setVolume, t, d, destroy }. */
 let media = null;
 let blobUrl = '';
+/** Counts the YouTube videos put up: a late word from an earlier one is not this one's. */
+let videoSeq = 0;
+let videoFailed = false; // the TV says "This video could not be played."
 let pdf = null; // { doc, pages }
 let shownPage = 0;
 let rtc = null; // { id, pc } the share being answered
@@ -444,7 +447,7 @@ function setBlack(on) {
   if (on === black) return;
   black = on;
   if (on) hidePointer();
-  $('black').hidden = !on;
+  fadeBlack(on);
   if (on && media) { try { media.pause(); } catch { /* the player is not ready */ } }
   blackSlideVideos(on);
   // A slide's sounds stop under Black (12.1); Show again starts the slide's own again.
@@ -454,6 +457,35 @@ function setBlack(on) {
     if (on && f.src) { f.dataset.src = f.src; f.removeAttribute('src'); }
     if (!on && f.dataset.src) { f.src = f.dataset.src; delete f.dataset.src; }
   }
+}
+
+/** The black itself, up or away in this long: soft, yet dark as good as at once. */
+const BLACK_FADE_MS = 200;
+/** @type {Animation | null} */
+let blackFade = null;
+
+/**
+ * The black comes and goes with a short fade, from wherever a fade it interrupts had got to (a
+ * quick double tap). At rest it is fully there or not at all: the element's own opacity is 1, and
+ * the fade only plays over it. Instant with "reduce motion" on.
+ * @param {boolean} on
+ */
+function fadeBlack(on) {
+  const el = $('black');
+  const from = el.hidden ? 0 : Number(getComputedStyle(el).opacity);
+  if (blackFade) { const was = blackFade; blackFade = null; was.cancel(); }
+  if (reducedMotion() || typeof el.animate !== 'function') { el.hidden = !on; return; }
+  el.hidden = false;
+  const run = el.animate([{ opacity: from }, { opacity: on ? 1 : 0 }], { duration: BLACK_FADE_MS, easing: 'linear', fill: on ? 'none' : 'forwards' });
+  blackFade = run;
+  const rest = () => {
+    if (blackFade !== run) return;
+    blackFade = null;
+    el.hidden = !on;
+    run.cancel();
+  };
+  run.finished.then(rest, () => {});
+  setTimeout(rest, BLACK_FADE_MS + 150); // a window that draws nothing never finishes a fade
 }
 
 function apply(next) {
@@ -495,6 +527,11 @@ async function change(show) {
   // A slide after a slide (12.1): the next one's transition, never through black.
   if (show && show.button.kind === 'slide' && prepared && prepared.slide && slideUp && slideUp.stage && slideUp.host && !slideUp.gone && !slideUp.failed && !layer.hidden && layer.classList.contains('is-in')) {
     await turnSlide(show, prepared);
+    return;
+  }
+  // A picture after a picture (2026-12-22): straight from one to the next, never through black.
+  if (show && show.button.kind === 'image' && prepared && !layer.hidden && layer.classList.contains('is-in') && layer.querySelector('.pic')) {
+    await turnPicture(prepared);
     return;
   }
   if (!layer.hidden) { layer.classList.remove('is-in'); await wait(T.fadeMs); }
@@ -560,6 +597,8 @@ function clear() {
   hidePointer();
   if (media) { try { media.destroy(); } catch { /* gone */ } }
   media = null;
+  videoSeq += 1;
+  videoFailed = false;
   if (rtc) { try { rtc.pc.close(); } catch { /* closed */ } }
   rtc = null;
   shareTries = 0;
@@ -570,6 +609,7 @@ function clear() {
   endSlide();
   stopSounds();
   for (const v of layer.querySelectorAll('video')) { v.srcObject = null; }
+  for (const p of layer.querySelectorAll('.pic')) dropPicture(p);
   layer.replaceChildren();
   if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = ''; }
   pdf = null;
@@ -635,8 +675,6 @@ function drawScripture(b, page) {
   const ref = document.createElement('p');
   ref.className = 'verse-ref';
   ref.textContent = b.label;
-  const words = document.createElement('p');
-  words.className = 'verse-words';
   const foot = document.createElement('div');
   foot.className = 'verse-foot';
   const logo = document.createElement('img');
@@ -646,44 +684,86 @@ function drawScripture(b, page) {
   const count = document.createElement('p');
   count.className = 'verse-page';
   foot.append(logo, count);
-  box.append(ref, words, foot);
+  box.append(ref, foot);
   layer.append(box);
+  fitVerses(b);
+  // Measured in a stand-in font (the first use of Almarai): once more in the real one.
+  if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => { if (layer.contains(box)) fitVerses(b); });
   drawScripturePage(b, page);
 }
 
-/** The page asked for, numbers small, the words fitted; a step eases the words in. */
+/** One page's words, numbers small. @param {{ n?: string, t?: string }[]} runs */
+function verseWords(runs) {
+  const words = document.createElement('p');
+  words.className = 'verse-words';
+  // One inline run inside the words' box: the box is the room (its track), the run what fills it.
+  const run = document.createElement('span');
+  run.append(...runs.map((r) => {
+    if (r.n) { const s = document.createElement('sup'); s.className = 'vn'; s.textContent = r.n; return s; }
+    return document.createTextNode(`${r.t} `);
+  }));
+  words.append(run);
+  return words;
+}
+
+const VERSE_TURN_MS = 280;
+
+/** The page asked for. A step cross-fades the words alone: the reference, the logo and the page stay still. */
 function drawScripturePage(b, page) {
   const box = layer.querySelector('.verse');
   if (!box) return;
   const n = Math.min(Math.max(1, page || 1), b.pages.length);
   shownPage = n;
-  const words = box.querySelector('.verse-words');
-  // One inline run inside the words' box: the box is the room (its track), the run what fills it.
-  const run = document.createElement('span');
-  run.append(...R.scriptureRuns(b.pages[n - 1]).map((r) => {
-    if (r.n) { const s = document.createElement('sup'); s.className = 'vn'; s.textContent = r.n; return s; }
-    return document.createTextNode(`${r.t} `);
-  }));
-  words.replaceChildren(run);
+  // A quick second step: the words already on their way out go, the ones coming in are whole.
+  for (const gone of box.querySelectorAll('.verse-words.is-old')) gone.remove();
+  const old = box.querySelector('.verse-words');
+  const words = verseWords(R.scriptureRuns(b.pages[n - 1]));
+  if (old) old.before(words); else box.querySelector('.verse-ref').after(words);
   // The ESV names esv.org wherever its text shows (Crossway, https://api.esv.org/#copyright).
   box.querySelector('.verse-page').textContent = [b.pages.length > 1 ? `${n} of ${b.pages.length}` : '', b.version === 'ESV' ? 'esv.org' : ''].filter(Boolean).join(' · ');
-  words.classList.remove('m-fade');
-  void words.offsetWidth;
-  words.classList.add('m-fade');
-  fitVerse(words);
+  if (old) {
+    old.classList.add('is-old');
+    old.setAttribute('aria-hidden', 'true');
+    if (reducedMotion() || typeof old.animate !== 'function') old.remove();
+    else {
+      for (const a of old.getAnimations()) a.cancel();
+      const o = { duration: VERSE_TURN_MS, easing: 'ease-in-out' };
+      words.animate([{ opacity: 0 }, { opacity: 1 }], o);
+      const gone = () => old.remove();
+      old.animate([{ opacity: 1 }, { opacity: 0 }], { ...o, fill: 'forwards' }).finished.then(gone, gone);
+    }
+  }
   report();
 }
 
-/** The words as big as their own box holds (it is the page's middle track, overflow hidden). */
-function fitVerse(el) {
-  let lo = 1.9; // fuller screens (2026-11-29): a long page reads smaller rather than splitting sooner
-  let hi = 6.6; // a single short verse reads big, never shouts
-  for (let i = 0; i < 14; i += 1) {
-    const mid = (lo + hi) / 2;
-    el.style.setProperty('--verse-size', String(mid));
-    if (el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1) lo = mid; else hi = mid;
+/**
+ * One size for the whole passage (2026-12-22): the largest at which its fullest page fits the
+ * words' box (the page's middle track), so the letters never change size as the pages turn.
+ */
+function fitVerses(b) {
+  const box = layer.querySelector('.verse');
+  if (!box) return;
+  let size = 6.6; // a single short verse reads big, never shouts
+  for (const page of b.pages) {
+    const el = verseWords(R.scriptureRuns(page));
+    el.classList.add('is-probe');
+    box.append(el);
+    const fits = (s) => {
+      el.style.setProperty('--verse-size', String(s));
+      return el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1;
+    };
+    if (!fits(size)) {
+      let lo = 1.9; // fuller screens (2026-11-29): a long page reads smaller rather than splitting sooner
+      let hi = size;
+      for (let i = 0; i < 14; i += 1) {
+        const mid = (lo + hi) / 2;
+        if (fits(mid)) lo = mid; else hi = mid;
+      }
+      size = lo;
+    }
+    el.remove();
   }
-  el.style.setProperty('--verse-size', String(lo));
+  box.style.setProperty('--verse-size', String(size));
 }
 
 /* ── A countdown and the clock ── */
@@ -767,11 +847,40 @@ function drawClock() {
 
 function drawImage(blob) {
   if (!blob) { status('The picture could not be loaded.'); return; }
-  blobUrl = URL.createObjectURL(blob);
+  layer.append(pictureBox(blob));
+}
+
+/** One picture, fitted on black: the black is its own, so a tall one covers a wide one's sides. */
+function pictureBox(blob) {
+  const box = document.createElement('div');
+  box.className = 'pic';
   const img = document.createElement('img');
   img.alt = '';
-  img.src = blobUrl;
-  layer.append(img);
+  img.src = URL.createObjectURL(blob);
+  box.append(img);
+  return box;
+}
+
+function dropPicture(box) {
+  const img = box.querySelector('img');
+  if (img) URL.revokeObjectURL(img.src);
+  box.remove();
+}
+
+const PICTURE_TURN = { kind: 'fade', ms: 400 }; // the slides' own standard change
+
+/** From the picture up to the next: decoded out of sight, faded in on top, then the old one goes. */
+async function turnPicture(blob) {
+  const key = showKey;
+  const olds = [...layer.querySelectorAll('.pic')];
+  const box = pictureBox(blob);
+  box.classList.add('is-next');
+  try { await box.querySelector('img').decode(); } catch { /* it shows what it can */ }
+  if (showKey !== key) { dropPicture(box); return; }
+  layer.append(box);
+  report(true);
+  // Not waited for: a quick Next goes up over this one instead of queueing behind it.
+  playTransition(olds[olds.length - 1], box, PICTURE_TURN, { reduced: black || reducedMotion() }).then(() => olds.forEach(dropPicture));
 }
 
 /* ── A PDF, one page at a time, fitted to the screen ── */
@@ -826,7 +935,11 @@ async function drawPdfPage(page) {
   if (olds.length) {
     canvas.classList.add('is-next');
     layer.append(canvas);
-    setTimeout(() => { for (const o of olds) o.remove(); }, 420);
+    const covered = () => { for (const o of olds) o.remove(); };
+    const fades = typeof canvas.getAnimations === 'function' ? canvas.getAnimations() : [];
+    // Gone when the fade really ends (at once with none, "reduce motion"), never on a guess.
+    if (fades.length) Promise.allSettled(fades.map((a) => a.finished)).then(covered);
+    else covered();
   } else layer.append(canvas);
   shownPage = n;
   report();
@@ -834,26 +947,82 @@ async function drawPdfPage(page) {
 
 /* ── YouTube ── */
 
+/** YouTube's script on its way, or null (not asked for yet, or it failed: the next video asks again). */
+let ytLoading = null;
+
+/** YouTube's player code. Rejects when the script cannot be fetched. */
 function ytApi() {
   if (window.castYouTube) return Promise.resolve(window.castYouTube);
   if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
-  return new Promise((ok) => {
-    const prev = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => { if (typeof prev === 'function') prev(); ok(window.YT); };
-    if (!document.querySelector(`script[src="${YT_API}"]`)) {
+  if (!ytLoading) {
+    ytLoading = new Promise((ok, no) => {
+      window.onYouTubeIframeAPIReady = () => ok(window.YT);
       const s = document.createElement('script');
       s.src = YT_API;
+      s.onerror = () => { ytForget(); no(new Error('YouTube')); };
       document.head.append(s);
-    }
-  });
+    });
+  }
+  return ytLoading;
 }
 
+/** A script that failed or never answered: put away, so the next video loads it afresh. */
+function ytForget() {
+  if (window.YT && window.YT.Player) return;
+  ytLoading = null;
+  document.querySelector(`script[src="${YT_API}"]`)?.remove();
+  window.YT = undefined; // half loaded, it would tell a second script there is nothing to do
+}
+
+/**
+ * A YouTube video. "Loading the video…" until it plays; a script that will not load, a video
+ * YouTube refuses (taken down, or not allowed on other sites) or nothing at all within
+ * T.videoWaitMs says "This video could not be played." (the report carries it to the phone).
+ * The wait does not run under Black. Once YouTube's player is there, our words cover it for
+ * T.videoCoverMs at most: after that an advert or a slow start is YouTube's own to show, and
+ * is never taken for a failure.
+ */
 async function playVideo(b) {
+  const mine = videoSeq;
   const host = document.createElement('div');
   layer.append(host);
-  const YT = await ytApi();
+  status('Loading the video…', b.title && b.title !== 'YouTube video' ? b.title : '', true);
+  layer.querySelector('.status').classList.add('is-cover');
+  let player = null;
+  let ready = false;
+  let settled = false;
+  let waited = 0;
+  const step = 250;
+  const timer = setInterval(() => {
+    if (mine !== videoSeq) { clearInterval(timer); return; }
+    if (black) return;
+    waited += step;
+    if (!ready && waited >= T.videoWaitMs) failed();
+    else if (ready && waited >= T.videoCoverMs) begun();
+  }, step);
+  /** It plays (or YouTube has something of its own to show): our words go. */
+  function begun() {
+    clearInterval(timer);
+    if (settled || mine !== videoSeq) return;
+    settled = true;
+    layer.querySelector('.status')?.remove();
+  }
+  function failed() {
+    clearInterval(timer);
+    if (mine !== videoSeq || videoFailed) return;
+    settled = true;
+    videoFailed = true;
+    media = null;
+    ytForget();
+    if (player) { try { player.destroy(); } catch { /* gone */ } }
+    layer.replaceChildren();
+    status(VIDEO_FAILED_WORDS);
+    report(true);
+  }
+  let YT;
+  try { YT = await ytApi(); } catch { failed(); return; }
   if (!layer.contains(host)) return;
-  const player = new YT.Player(host, {
+  player = new YT.Player(host, {
     host: 'https://www.youtube-nocookie.com',
     videoId: b.youtube,
     width: '100%',
@@ -871,11 +1040,16 @@ async function playVideo(b) {
         };
         // Under the black a video waits, paused, until it is shown again and Play is pressed.
         try { e.target.unMute(); if (black) e.target.pauseVideo(); else e.target.playVideo(); } catch { /* blocked */ }
+        ready = true;
+        waited = 0;
+        if (black) begun();
         report();
       },
+      onError: failed,
       // Ended: black at once (never YouTube's end screen), then the TV takes it down itself
       // (POST /v1/cast/screen/back) and the code comes back, like the classroom's video.
       onStateChange: (e) => {
+        if (e.data === 1) begun();
         if (e.data === 0) ended();
         report();
       },
@@ -1396,7 +1570,8 @@ function endSlide() {
 function startSlideVideo(up, box, item) {
   const player = { key: videoKey(item), box, ctl: null, dead: false, wasPlaying: false, url: '', stop: () => {} };
   up.players.set(item.id, player);
-  if (item.youtube) slideYouTube(player, item);
+  // (No YouTube: the video's own still, already in its box, stays.)
+  if (item.youtube) slideYouTube(player, item).catch(() => {});
   else if (item.asset) slideFile(player, item);
 }
 
@@ -1606,7 +1781,8 @@ function showStream(stream, entry) {
 function nowReport() {
   const b = stage.show && stage.show.button;
   const out = { view: b ? b.kind : 'waiting' };
-  if (b) { out.button = b.id; out.title = b.title; }
+  // (A video that would not play: its title is the words on the TV, which the phone knows.)
+  if (b) { out.button = b.id; out.title = videoFailed ? VIDEO_FAILED_WORDS : b.title; }
   if (b && b.kind === 'pdf' && pdf) { out.page = shownPage || 1; out.pages = pdf.pages; }
   if (b && b.kind === 'scripture') { out.page = Math.min(shownPage || 1, b.pages.length); out.pages = b.pages.length; }
   // A slide: which deck and slide, and whether it could be found (else the house slide is up).
@@ -1758,6 +1934,7 @@ async function start() {
   });
   window.addEventListener('resize', () => {
     fitText();
+    if (stage.show && stage.show.button.kind === 'scripture') fitVerses(stage.show.button);
     if (slideUp && slideUp.stage && slideUp.host) fitStage(slideUp.stage, slideUp.host);
     if (pdf && shownPage) busy = busy.then(() => drawPdfPage(shownPage)).catch(() => {});
   });

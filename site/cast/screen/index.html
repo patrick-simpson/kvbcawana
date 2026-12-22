@@ -75,6 +75,8 @@
   #show.is-in { opacity: 1; }
   #show img, #show canvas, #show video { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; }
   #show img { width: 100%; height: 100%; object-fit: contain; }
+  /* A picture on its own black, so the next one covers it whole whatever its shape. */
+  #show .pic { position: absolute; inset: 0; background: #000; }
   #show video { width: 100%; height: 100%; object-fit: contain; background: #000; }
   #show iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
   #show .fb-box { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
@@ -104,11 +106,16 @@
   .verse { position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--cream); color: var(--charcoal); padding: 8.4vh 9vw 5.6vh; overflow: hidden; }
   .verse-ref { margin: 0; font: 500 calc(2.4 * var(--u))/1.2 var(--heading); letter-spacing: .16em; text-transform: uppercase; color: #8C7760; }
   .verse-ref::after { content: ''; display: block; width: calc(6 * var(--u)); height: max(2px, calc(.16 * var(--u))); margin-top: calc(2.4 * var(--u)); background: var(--tan); }
-  .verse-words { display: grid; align-content: safe center; min-height: 0; overflow: hidden; margin: calc(2.4 * var(--u)) 0; max-width: calc(84 * var(--u)); font: 400 calc(var(--verse-size, 5) * var(--u))/1.42 var(--body); }
+  .verse-ref { grid-row: 1; }
+  .verse-foot { grid-row: 3; }
+  /* The page and the one it replaces share the middle while the words change. */
+  .verse-words { grid-row: 2; grid-column: 1; display: grid; align-content: safe center; min-height: 0; overflow: hidden; margin: calc(2.4 * var(--u)) 0; max-width: calc(84 * var(--u)); font: 400 calc(var(--verse-size, 5) * var(--u))/1.42 var(--body); }
+  .verse-words.is-probe { visibility: hidden; }
   .verse-words > span { text-wrap: pretty; }
   .verse-words .vn { font: 500 .5em/1 var(--heading); color: #8C7760; vertical-align: .72em; margin-right: .22em; letter-spacing: .02em; }
   .verse-foot { display: flex; align-items: center; justify-content: space-between; }
-  #show .verse-logo { position: static; display: block; width: calc(14 * var(--u)); height: auto; margin: 0; }
+  /* (Its height said outright: the words are fitted before the picture has loaded.) */
+  #show .verse-logo { position: static; display: block; width: calc(14 * var(--u)); height: calc(14 * 277 / 1302 * var(--u)); margin: 0; }
   .verse-page { margin: 0; font: 500 calc(1.7 * var(--u))/1 var(--heading); letter-spacing: .08em; color: var(--muted); font-variant-numeric: tabular-nums; }
   /* A Cast slide (KVBC Awana 12): the one renderer's 1920 x 1080 stage (../slides/slides.css),
      scaled to the screen and centred on black (fitStage). The rules above for a presenter's
@@ -121,6 +128,8 @@
   /* A redraw is built here out of sight (its pictures loaded, its words fitted), then swapped in. */
   .slide-holder { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; visibility: hidden; pointer-events: none; z-index: -1; }
   .status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 10vw; font: 400 calc(2.4 * var(--u))/1.4 var(--heading); color: #CFC4B5; }
+  /* Over YouTube's player until the video plays. */
+  .status.is-cover { background: #000; }
   /* Black (owner 2026-11-11, the presenter's Black button): pure black over whatever is up,
      no words. What is under it stays as it is and comes back with Show again. */
   #black { background: #000; z-index: 5; }
@@ -149,11 +158,12 @@
     /* Whatever goes up settles in from a whisper larger as the black fades up. */
     #show.is-in > :not(.status) { animation: cast-settle 900ms var(--ease-out) both; }
     /* A slide coming up over a slide plays its own transition (slides/motion.js) instead. */
-    #show.is-in > .slide-host.no-settle { animation: none; }
+    #show.is-in > .slide-host.no-settle, #show.is-in > .pic.is-next { animation: none; }
     #show.is-in .text .heading { animation: cast-rise var(--t-slow) var(--ease-out) 120ms both; }
     #show.is-in .text .words { animation: cast-rise var(--t-slow) var(--ease-out) 220ms both; }
-    /* A slide turning: the next page fades in over the last. */
-    #show canvas.is-next { animation: cast-fade 380ms var(--ease-in-out) both; }
+    /* A slide turning: the next page fades in over the last, in place of the settling above
+       (the selector must be as strong as that one: weaker, the page swelled and dimmed). */
+    #show.is-in > canvas.is-next { animation: cast-fade 380ms var(--ease-in-out) both; }
     /* The dot glides between the places the phone sends (about 8 a second) and fades out. */
     .pointer { transition: transform 130ms linear, opacity var(--t-slow) var(--ease-out); }
     .pointer.is-jump { transition: opacity var(--t-quick) var(--ease-out); }

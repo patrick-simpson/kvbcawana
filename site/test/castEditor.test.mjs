@@ -870,7 +870,7 @@ test('the editor, super simple: Text, Picture, Video, Layout, Undo and Done; the
   await shot(page, 'editor-simple');
   await page.click('#slides-editor .sl-floaty button[aria-label="Bigger"]');
   await page.waitForFunction(() => document.querySelector('#slides-editor .sl-floaty .stepr .v')?.textContent === '106');
-  await page.click('#slides-editor .sl-floaty button[aria-label="Colour: Green"]');
+  await page.click('#slides-editor .sl-floaty button[aria-label="Color: Green"]');
   await page.click('#slides-editor .sl-floaty button[aria-label^="Bold"]');
   await waitPuts(page, w, 1);
   await page.waitForTimeout(1800);

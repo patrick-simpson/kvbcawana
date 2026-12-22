@@ -67,11 +67,12 @@
   .tv-sub { margin: 4px 0 0 19px; font-size: 15px; color: var(--muted); }
   .tv-sub:empty, .tv .note:empty { display: none; }
   #btn-light { width: 100%; min-height: 56px; margin-top: 12px; }
-  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-  .controls .quiet { flex: 1 1 auto; }
-  .controls .down { flex-basis: 100%; }
-  /* Volume: a smaller and a bigger button around the level, on a row of their own. */
-  .vol { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; }
+  /* A video's buttons, two rows: back, play or pause (the wide one), ahead; then the volume and Mute. */
+  .controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); gap: 8px; margin: 16px 0 12px; }
+  .controls .primary, .controls .quiet { width: auto; min-height: 56px; padding: 0 6px; font-size: 16px; white-space: nowrap; }
+  .controls .primary { font-size: 18px; }
+  /* Volume: a smaller and a bigger button around the level. */
+  .vol { grid-column: span 2; display: flex; align-items: center; gap: 8px; }
   .controls .vol .quiet { flex: none; width: 56px; font-size: 24px; }
   .vol-level { flex: 1; text-align: center; font: 500 16px/1.2 var(--heading); font-variant-numeric: tabular-nums; }
   #share-state { margin: 12px 0 0; font-size: 15px; }
@@ -263,6 +264,12 @@
   .sc-text { margin: 0; max-height: 240px; overflow: auto; font: 400 17px/1.6 var(--body); color: var(--charcoal); }
   .vn { font: 500 .62em/1 var(--heading); color: #8C7760; vertical-align: .55em; margin-right: .2em; }
   .sc-count { margin: 12px 0 0; font-size: 14px; color: var(--muted); }
+  /* A photo on the TV: as the TV shows it, then the others in one row to tap. */
+  .pics { margin-top: 12px; }
+  .pic-now { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 4px; overflow: hidden; }
+  .pic-now img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
+  .pic-row { display: flex; gap: 8px; overflow-x: auto; margin: 0 -20px; padding: 4px 20px 10px; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
+  .pic-row .thumb { flex: none; width: 96px; scroll-snap-align: center; }
   .pages { margin-top: 16px; }
   .pages-text { margin: 0; padding: 14px 16px; background: #fff; border: 1px solid var(--rule); border-radius: 6px; font: 400 16px/1.55 var(--body); max-height: 168px; overflow: auto; }
   .pages-label { margin: 12px 0 8px; font: 500 15px/1.3 var(--heading); font-variant-numeric: tabular-nums; }
@@ -397,6 +404,9 @@
   #choose .choices:has(.choice[aria-expanded="true"]) ~ .planlink, #choose .choices:has(.choice[aria-expanded="true"]) ~ .no-share { display: none; }
   #choose .choices > li:has(.choice[aria-expanded="true"]) { grid-column: 1 / -1; }
   #choose .choices > li.tile-small .choice b { text-align: left; }
+  /* (The small tiles' own size is set by a stronger rule above, so they are named here too.) */
+  #choose .choices > li.tile-small .choice[aria-expanded="true"] { min-height: 0; padding: 4px 0 8px; }
+  #choose .choices > li.tile-small .choice[aria-expanded="true"] b { font-size: 26px; }
   #choose .choice[aria-expanded="true"] { height: auto; min-height: 0; padding: 4px 0 8px; border: 0; background: none; color: var(--charcoal); }
   #choose .choice[aria-expanded="true"] b::before { content: '‹  '; color: var(--green); }
   #choose .choice[aria-expanded="true"] span { display: none; }
@@ -700,6 +710,12 @@
           </div>
           <div class="strip" data-slide-strip aria-label="Every slide"></div>
         </div>
+        <!-- A photo on the TV: the one that is up, and the others chosen here to tap or step through. -->
+        <div class="pics" id="ctl-pics" hidden>
+          <div class="pic-now"><img id="pic-now" alt=""></div>
+          <p class="pages-label" id="pic-label" aria-live="polite"></p>
+          <div class="pic-row" id="pic-row" role="group" aria-label="Your photos"></div>
+        </div>
         <!-- Scripture on the TV: the page that is up. -->
         <div class="pages" id="ctl-pages" hidden>
           <p class="pages-text" id="pages-text"></p>
@@ -939,7 +955,7 @@
       <p class="help">A PowerPoint is turned into slides for the TV in about a minute. Videos inside a PowerPoint don’t play on the TV: add them here as their own video file.</p>
     </section>
     <button class="primary iv-go" type="button" id="iv-rehearse" disabled>Rehearse</button>
-    <p class="help iv-rh-help">Practise with your own things, on this device. Nothing goes on the church’s TV.</p>
+    <p class="help iv-rh-help">Practice with your own things, on this device. Nothing goes on the church’s TV.</p>
     <div class="iv-night">
       <button class="quiet" type="button" id="iv-join">I’m at church: connect to the TV</button>
       <button class="link" type="button" id="iv-forget">Forget this invite on this device</button>
@@ -955,7 +971,7 @@
         <span class="rh-tag">Practice: not on the TV</span>
         <button class="quiet" type="button" id="rh-talk" aria-expanded="false" aria-controls="talk-pick">Set a timer</button>
         <button class="quiet" type="button" id="rh-full">Full screen</button>
-        <button class="quiet" type="button" id="rh-exit">Done practising</button>
+        <button class="quiet" type="button" id="rh-exit">Done practicing</button>
       </div>
       <div class="talk" data-talk data-tone="calm" role="timer" hidden>
         <span class="talk-cap">My time</span>
