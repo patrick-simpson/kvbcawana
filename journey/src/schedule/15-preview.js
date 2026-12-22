@@ -97,7 +97,20 @@ async function loadAllLessons() {
   return null;
 }
 
+/* Settings opens at this week's lesson, in the middle of the list (2026-12-22: it always
+   opened at Week 1). The list itself scrolls, never the page; on a phone it is not a
+   scroller (style.css) and the panel starts at its top as before. */
+function showThisWeek() {
+  const row = settingsLessonList.querySelector('.settings-lesson-current');
+  if (!row) return;
+  const list = settingsLessonList.getBoundingClientRect();
+  const at = row.getBoundingClientRect();
+  settingsLessonList.scrollTop += at.top - list.top - (list.height - at.height) / 2;
+}
+let lessonListAt = 0; // where the list was when a lesson was picked from it
+
 function renderLessonList(lessons) {
+  const at = settingsLessonList.scrollTop; // a refresh under an open panel keeps its place
   settingsLessonList.textContent = '';
   for (const lesson of lessons.slice().sort((a, b) => a.week - b.week)) {
     const row = document.createElement('button');
@@ -113,9 +126,17 @@ function renderLessonList(lessons) {
     const title = document.createElement('span');
     title.textContent = lesson.title;
     row.append(week, title);
+    if (row.classList.contains('settings-lesson-current')) {
+      row.setAttribute('aria-selected', 'true');
+      const now = document.createElement('span');
+      now.className = 'settings-lesson-now';
+      now.textContent = 'This week';
+      row.append(now);
+    }
     row.addEventListener('click', () => onLessonPicked(lesson));
     settingsLessonList.appendChild(row);
   }
+  settingsLessonList.scrollTop = at;
 }
 
 function onLessonPicked(lesson) {
@@ -131,6 +152,7 @@ function onLessonPicked(lesson) {
   // Video, so this choice is never disabled.
   settingsVariantSlidesBtn.disabled = false;
   settingsVariantLeaderBtn.disabled = !lesson.leaderDownloadUrl;
+  lessonListAt = settingsLessonList.scrollTop;
   settingsLessonList.classList.add('hidden');
   settingsVariantPicker.classList.remove('hidden');
 }
@@ -141,5 +163,7 @@ function resetSettingsPanelToList() {
   settingsStudentPicker.classList.add('hidden');
   settingsLeaderPicker.classList.add('hidden');
   settingsLessonList.classList.remove('hidden');
+  // Back from a lesson's menu: the list where it was left.
+  settingsLessonList.scrollTop = lessonListAt;
 }
 

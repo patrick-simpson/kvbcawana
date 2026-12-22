@@ -1482,10 +1482,11 @@ html.configure-mode #settings-card {
    internally. The min-height floor matters — without it, on a short window
    (or a phone, where the preferences block is tall) flexbox squeezed the list
    to zero and the picker became unusable; the card's own overflow then catches
-   whatever still doesn't fit. */
+   whatever still doesn't fit. About six rows on a TV (2026-12-22; it had been
+   two and a half). */
 #settings-lesson-list {
   flex: 1 1 auto;
-  min-height: 10rem;
+  min-height: clamp(10rem, 36vh, 24rem);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -1526,6 +1527,19 @@ html.configure-mode #settings-card {
 
 .settings-lesson-row.settings-lesson-current {
   outline: 2px solid var(--jr-tint);
+  outline-offset: -2px;
+}
+
+.settings-lesson-now {
+  flex: none;
+  margin-left: auto;
+  padding: 0.15em 0.7em;
+  border-radius: 999px;
+  background: var(--jr-tint);
+  color: var(--jr-ink);
+  font-family: var(--jr-font-label);
+  font-size: 0.8em;
+  letter-spacing: 0.04em;
 }
 
 #settings-variant-prompt,
