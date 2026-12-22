@@ -2,7 +2,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { WAVE } from './ClubWave.jsx';
 import { DUR, EASE } from '../lib/motion-tokens.js';
-import { SWEEP_HEIGHT_U, sweepWaves } from '../lib/sweep.js';
+import { CLUB_SWEEP_EASE, CLUB_SWEEP_SEC, SWEEP_HEIGHT_U, clubSweepWaves, sweepWaves } from '../lib/sweep.js';
 
 /**
  * The club-colour sweep between two slides (the approved mockup, in place of
@@ -15,16 +15,19 @@ import { SWEEP_HEIGHT_U, sweepWaves } from '../lib/sweep.js';
  * `direction` -1 (stepping back through a deck) sweeps right to left; each
  * wave carries where it enters from as `data-from`.
  *
- * @param {{ direction?: 1 | -1, onDone?: () => void }} props
+ * With a `club` (lib/config CLUBS entry) it is the quick one instead: from one
+ * club's game time to the next, in that club's colours (clubSweepWaves).
+ *
+ * @param {{ direction?: 1 | -1, club?: { id: string, color: string, tint: string, deep: string }, onDone?: () => void }} props
  */
-export const ColorSweep = ({ direction = 1, onDone }) => (
+export const ColorSweep = ({ direction = 1, club, onDone }) => (
   <div
     className="pj-sweep"
     data-sweep
     aria-hidden="true"
     style={{ height: `calc(${SWEEP_HEIGHT_U} * var(--u))` }}
   >
-    {sweepWaves(direction).map((w, i, all) => (
+    {(club ? clubSweepWaves(club) : sweepWaves(direction)).map((w, i, all) => (
       <motion.div
         key={w.club}
         className="pj-wave"
@@ -32,7 +35,7 @@ export const ColorSweep = ({ direction = 1, onDone }) => (
         style={{ height: `${w.heightPct}%`, left: 0, right: 0, bottom: 0 }}
         initial={{ x: w.from }}
         animate={{ x: w.to }}
-        transition={{ duration: DUR.sweep, ease: EASE.wipe, delay: w.delay }}
+        transition={{ duration: club ? CLUB_SWEEP_SEC : DUR.sweep, ease: club ? CLUB_SWEEP_EASE : EASE.wipe, delay: w.delay }}
         // The last wave starts last and so leaves last.
         onAnimationComplete={i === all.length - 1 ? onDone : undefined}
       >

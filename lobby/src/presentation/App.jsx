@@ -19,6 +19,8 @@ import { selfReload } from '../lib/reloadLedger.js';
 import { projectorBusy } from '../lib/buildReload.js';
 import { ViewErrorBoundary, ErrorScreen } from './components/ViewErrorBoundary.jsx';
 import { ChurchMark } from './components/ChurchMark.jsx';
+import { ColorSweep } from './components/ColorSweep.jsx';
+import { CLUBS } from './config.js';
 import { ResumePill } from './components/ResumePill.jsx';
 import { BackupView } from './components/BackupView.jsx';
 import { remoteGo, remoteStep } from './lib/remoteSteps.js';
@@ -155,6 +157,15 @@ export const App = () => {
   }, [shareGift, shareWaiting, shareQueue, state.mode, finale]);
   // Into the scoreboard it wipes in over the old view (ScoringView); into the opening ceremony it cuts (cutsIn).
   const layOver = scoringClub ? !lowPowerNow : cutsIn(state, now);
+  // One club's game time straight into the next (6:30, 7:00): the next club's colours sweep across
+  // while the old screen leaves and the new one lands, so the wall is never empty (lib/sweep.js).
+  // Only between two plain game times: the scoreboard and the ceremonies have their own ways in.
+  const plainGame = !scoringClub && state.mode === AppMode.GAME_TIME ? stateKey(state) : null;
+  const [gameChange, setGameChange] = useState(/** @type {{ on: string | null, sweep: any, quick: boolean }} */ ({ on: plainGame, sweep: null, quick: false }));
+  if (gameChange.on !== plainGame) {
+    const quick = Boolean(gameChange.on && plainGame) && !lowPowerNow;
+    setGameChange({ on: plainGame, quick, sweep: quick ? CLUBS[state.window.clubs[0]] : null });
+  }
 
   // ?view=game (the lobby's Settings → Other screens): open on game time
   // exactly as the menu would, so the watchdog and the resume pill still
@@ -376,7 +387,7 @@ export const App = () => {
       {/* The scoreboard wipes in over the old view behind its GAME ON! (owner 2026-11-15:
           transitions "epic and smooth"), never a fade through black: laid on top
           at once, the old view let go under it. */}
-      <AnimatePresence mode={layOver ? 'sync' : 'wait'} custom={layOver}>
+      <AnimatePresence mode={layOver ? 'sync' : 'wait'} custom={layOver ? 'over' : gameChange.quick ? 'club' : 'fade'}>
         <motion.div
           key={bracketUp ? `bracket:${scoringClub}:${bracketNow.id}` : scoringClub ? `scoring:${scoringClub}:${board.setups[scoringClub]}` : stateKey(state)}
           className="absolute inset-0"
@@ -384,7 +395,7 @@ export const App = () => {
           data-mode={bracketUp ? 'bracket' : scoringClub ? 'scoring' : slugFor(state)}
           data-deck={state.mode === AppMode.SLIDESHOW ? state.deck : undefined}
           initial={layOver ? false : { opacity: 0, scale: 0.985 }}
-          animate={{ opacity: 1, scale: 1, transition: { duration: DUR.mode, ease: EASE.settle } }}
+          animate={{ opacity: 1, scale: 1, transition: { duration: gameChange.quick ? DUR.settle : DUR.mode, ease: EASE.settle } }}
           variants={VIEW_VARIANTS}
           exit="leave"
         >
@@ -419,11 +430,15 @@ export const App = () => {
               clock={clock}
               sounds={board?.sounds === true}
               serverNow={serverNow}
+              quick={gameChange.quick}
             />
             )}
           </ViewErrorBoundary>
         </motion.div>
       </AnimatePresence>
+      {gameChange.sweep && !lowPowerNow && (
+        <ColorSweep key={gameChange.on} club={gameChange.sweep} onDone={() => setGameChange((c) => ({ ...c, sweep: null }))} />
+      )}
 
       {/* The church's logo, like a broadcast logo: above every view, so no
           slide change or view crossfade ever moves it. The shutdown screen
@@ -478,9 +493,9 @@ const VIEW_VARIANTS = {
   // A view laid over (cut or wipe) stays put under the new one until it is covered. Not
   // opacity 1 -> 1: framer-motion finishes a move to the same value at once, and the old
   // view vanished before the scoreboard's wipe had crossed it.
-  leave: (cut) => (cut
+  leave: (way) => (way === 'over'
     ? { opacity: 0.999, transition: { duration: DUR.mode } }
-    : { opacity: 0, scale: 1.01, transition: { duration: DUR.mode / 2, ease: EASE.exit } }),
+    : { opacity: 0, scale: 1.01, transition: { duration: way === 'club' ? DUR.quick : DUR.mode / 2, ease: EASE.exit } }),
 };
 
 const labelFor = (state) =>
@@ -501,7 +516,7 @@ const slugFor = (state) =>
     [AppMode.SHUTDOWN]: 'shutdown',
   })[state.mode];
 
-const ActiveView = ({ state, now, tally, meetingTheme, onSelect, firstGameIndex, onBareChange, onIndexChange, clock, serverNow, sounds, backwards = false }) => {
+const ActiveView = ({ state, now, tally, meetingTheme, onSelect, firstGameIndex, onBareChange, onIndexChange, clock, serverNow, sounds, quick = false, backwards = false }) => {
   switch (state.mode) {
     case AppMode.COUNTDOWN:
       return (
@@ -515,7 +530,7 @@ const ActiveView = ({ state, now, tally, meetingTheme, onSelect, firstGameIndex,
         />
       );
     case AppMode.GAME_TIME:
-      return <GameTimeView now={now} window={state.window} endsAt={state.endsAt} tally={tally} clock={clock} serverNow={serverNow} sounds={sounds} />;
+      return <GameTimeView now={now} window={state.window} endsAt={state.endsAt} tally={tally} clock={clock} serverNow={serverNow} sounds={sounds} quick={quick} />;
     case AppMode.SLIDESHOW:
       return (
         <SlideshowView

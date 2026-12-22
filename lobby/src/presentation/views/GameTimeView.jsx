@@ -15,7 +15,7 @@ import { secondsUntil } from '../lib/schedule.js';
 import {
   WARNING_LABELS,
   WARNING_STINGER_INTENSITY,
-  warningFor,
+  warningUntil,
 } from '../lib/gameWarning.js';
 import { playStinger } from '../lib/stingers.js';
 import { birthdaysThisWeek, listNames, normalizeClub } from '../lib/birthdays.js';
@@ -84,7 +84,7 @@ export function countForClub(tally, clubId) {
   return found;
 }
 
-export const GameTimeView = ({ now, window: gameWindow, endsAt, tally, clock = null, serverNow, sounds = false }) => {
+export const GameTimeView = ({ now, window: gameWindow, endsAt, tally, clock = null, serverNow, sounds = false, quick = false }) => {
   // Held still under ?vr=1 / OS reduced-motion, where every ambient layer stops.
   const lowPower = useLowPower();
   const clubs = gameWindow.clubs.map((id) => CLUBS[id]);
@@ -108,7 +108,7 @@ export const GameTimeView = ({ now, window: gameWindow, endsAt, tally, clock = n
   // one chip under the clock gives the call ("WRAP IT UP", "LINE UP NOW";
   // never the time the clock already shows) while still carrying the end
   // time on its label.
-  const warning = warningFor(seconds);
+  const warning = warningUntil(endsAt, now);
   const tone = WARNING_TONES[warning];
 
   // The last state we ANNOUNCED, not the last state rendered: a
@@ -129,7 +129,9 @@ export const GameTimeView = ({ now, window: gameWindow, endsAt, tally, clock = n
   const middle = lowPower ? 'still' : clock && serverNow ? 'score-clock' : 'game-clock';
   const [seen, setSeen] = useState({ middle, changed: false });
   if (seen.middle !== middle) setSeen({ middle, changed: true });
-  const part = (i) => (seen.changed ? partVariants(i, 0) : partVariants(3 + i, LAND_HOLD));
+  // Taking over from another club's game time, the view lands at once, in the sweep's wake (App.jsx).
+  const [hold] = useState(quick ? 0 : LAND_HOLD);
+  const part = (i) => (seen.changed ? partVariants(i, 0) : partVariants(3 + i, hold));
 
   const endTimeStr = endsAt.toLocaleTimeString([], {
     hour: 'numeric',
@@ -155,7 +157,7 @@ export const GameTimeView = ({ now, window: gameWindow, endsAt, tally, clock = n
         <motion.div className="pj-game" initial="hidden" animate="shown">
           {/* Club marks — the kit's white knockouts; the name in the club's
               colour if a mark cannot load */}
-          <motion.div className="pj-game__marks" variants={partVariants(0, LAND_HOLD)}>
+          <motion.div className="pj-game__marks" variants={partVariants(0, hold)}>
             {clubs.map((club) => (
               <ClubEmblem key={club.id} club={club} />
             ))}
@@ -165,7 +167,7 @@ export const GameTimeView = ({ now, window: gameWindow, endsAt, tally, clock = n
             text="GAME TIME"
             color={primary.color}
             size="var(--text-game-headline)"
-            parts={{ start: 1, hold: LAND_HOLD }}
+            parts={{ start: 1, hold }}
             style={{ marginTop: 'calc(1.1 * var(--u))' }}
           />
 

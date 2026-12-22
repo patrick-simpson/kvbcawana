@@ -155,6 +155,15 @@ describe('GameTimeView warning chime', () => {
     expect(playStinger).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the red call through the last second, without sounding it again', () => {
+    const { container, rerender } = render(view(1));
+    expect(playStinger).toHaveBeenCalledTimes(1);
+    rerender(view(0.5));   // the clock reads 0:00
+    expect(container.querySelector('[data-warning="final-thirty"]').textContent).toMatch(/LINE UP NOW/);
+    rerender(view(0.1));
+    expect(playStinger).toHaveBeenCalledTimes(1);
+  });
+
   it('does not announce a state the screen opened in the middle of twice', () => {
     const { rerender } = render(view(45));
     expect(playStinger).toHaveBeenCalledTimes(1);
