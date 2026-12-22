@@ -4222,6 +4222,14 @@ details.advanced-fields > .hint { display: block; margin-bottom: 0.9rem; }
   .panel--settings .actions .settings-live { display: none; }
   .panel--settings .actions > * { flex: 1 1 0; }
 }
+/* A phone's width: the title has its own row and the sign-in readout the next,
+   across from a screen's "All screens" button. On one row the readout covered the
+   title's last word. (A short, wide screen has room for both on one row.) */
+@media (max-width: 719px) {
+  .panel--settings .panel-header h2 { grid-column: 1 / -1; font-size: 1.45rem; }
+  .panel--settings .panel-header .status-line { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
+  .panel--settings .panel-header .status-line:has(+ .settings-screen-back) { justify-self: end; }
+}
 
 /* Settings → Pickup board: the live preview, a 16:9 frame whose --u is 1% of its own width, so the board inside draws at
    exactly its TV proportions. */
