@@ -317,3 +317,12 @@ test('suggestions: book names as someone types, then the chapter\'s verses', () 
   assert.deepEqual(suggest('', index), { books: [], hint: '' });
   assert.deepEqual(suggest('zzz', index), { books: [], hint: '' });
 });
+
+test('the King James text has no stray space by its punctuation', () => {
+  const stray = [];
+  for (const { name } of index) {
+    book(name).chapters.forEach((c, i) => c.forEach((v, k) => { if (/ [,.;:?!)]|\( |  /.test(v)) stray.push(`${name} ${i + 1}:${k + 1}`); }));
+  }
+  assert.deepEqual(stray, []);
+  assert.equal(book('Psalms').chapters[102][0], 'Bless the LORD, O my soul: and all that is within me, bless his holy name.');
+});
