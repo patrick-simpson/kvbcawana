@@ -178,6 +178,14 @@ jobs:
         if: inputs.app == 'printer'
         run: npm test
         working-directory: printer
+      - name: Upload the golden labels
+        if: failure() && inputs.app == 'printer'
+        uses: actions/upload-artifact@v4
+        with:
+          name: label-golden-out
+          path: printer/label-golden-out
+          if-no-files-found: ignore
+          retention-days: 3
 
   tag:
     needs: test

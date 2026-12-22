@@ -39,6 +39,13 @@
 // enforces, and they are real: both would have caught the case that silently
 // rendered blank during the options-object refactor.
 //
+// THE NEW LOOK IS NOT TIED TO A FONT STACK (owner 2026-12-22, the Storybook name tag): it uses only
+// fonts that ship with the app and no emoji, so its pictures are the same on every computer. They
+// are compared on every platform, with the same small tolerance, apart from the fingerprint above,
+// which guards only the old look (generateClassicLabel). The cases are scripts/label-story-cases.cjs,
+// the baselines __label_baselines__/story/ (<name>.png at 1200x600 and <name>.203.png at 812x406,
+// the two sizes a tag is drawn at), and its pixel checks scripts/label-story-pixels.cjs.
+//
 // To police pixels on a given machine, regenerate the baselines there with
 // `npm run test:golden:update` — which rewrites the fingerprint too.
 //
@@ -120,10 +127,10 @@ fs.writeFileSync(path.join(dataDir, 'clubbers.csv'),
   + 'Testkid,Sample,2018-03-15,peanut allergy,Cubbies A,y\n');
 process.env.AWANA_DATA_DIR = dataDir;
 
-const { generateClassicLabel, prepareLogoForThermal, labelType, clubKey, CLUB_MONOGRAM } = (() => {
+const { generateLabel, generateClassicLabel, prepareLogoForThermal, labelType, clubKey, CLUB_MONOGRAM } = (() => {
   const mod = require(path.join(__dirname, '..', 'print-server', 'server.js'));
   return {
-    generateClassicLabel: mod.generateClassicLabel, prepareLogoForThermal: mod.prepareLogoForThermal,
+    generateLabel: mod.generateLabel, generateClassicLabel: mod.generateClassicLabel, prepareLogoForThermal: mod.prepareLogoForThermal,
     labelType: mod.labelType, clubKey: mod.clubKey, CLUB_MONOGRAM: mod.CLUB_MONOGRAM,
   };
 })();
@@ -132,6 +139,10 @@ const { createCanvas, loadImage } = require(
 // The SAME module instance server.js loaded (require cache keys on the path),
 // so pointing it at another folder changes what the renderer sees.
 const brand = require(path.join(__dirname, '..', 'print-server', 'brand.js'));
+const { dropLabelFiles } = require(path.join(__dirname, '..', 'print-server', 'server', 'images.js'));
+const story = require('./label-story-cases.cjs');
+const look = require('./label-story-pixels.cjs');
+const STORY_DIR = path.join(BASELINE_DIR, 'story');
 
 // ── Brand-kit variants for the fail-open cases ───────────────────────────────
 // A case with `kit: '<name>'` renders with the kit reloaded from a copy that is
@@ -468,6 +479,140 @@ const BASELINE_FONT_ID = fs.existsSync(FINGERPRINT_FILE)
 const FONTS_MATCH = BASELINE_FONT_ID === null || BASELINE_FONT_ID === FONT_ID;
 const CAN_COMPARE = process.platform === 'linux' && FONTS_MATCH;
 
+
+// ── The new look (the Storybook name tag), in pixels, on every platform ──────
+// Its words and pictures come from the app's own files, so unlike the old look it is compared
+// everywhere. Each case is drawn through generateLabel() as the print path does and is held to:
+// both pictures (1200x600 and 812x406, laid out separately) are pure black and white; each is its
+// baseline within the small tolerance; and what a volunteer sees on the paper holds, measured
+// below in pixels and not from the layout's own numbers (the name is big and whole, the last name
+// is a line of its own, no ink on the paper's top or right edge, a sign for every allergy, none
+// touching the words). A tag that fell back to the old look is a failure here: the old look is
+// host-dependent, and test-label-story.cjs is where falling back is tested.
+async function newLook() {
+  const sizes = [['', 1200, 600], ['.203', 812, 406]];
+  const tallest = (im) => Math.max(0, ...look.bands(im).filter((b) => b.y0 < 0.3).map((b) => b.y1 - b.y0));
+  const names = new Map();   // case name -> what it drew, for the distinctness check
+  const tall = {};
+  fs.mkdirSync(STORY_DIR, { recursive: true });
+
+  const draw = async (model) => {
+    const r = await generateLabel({ ...model });
+    try { return { png: r.buffer, dots: r.buffer203 || null }; } finally { dropLabelFiles(r.pngPath); }
+  };
+
+  for (const c of story.CASES) {
+    let out;
+    try { out = await draw(c.model); } catch (e) { check(`story: ${c.name} draws`, false, e.message); continue; }
+    if (!out.dots) { check(`story: ${c.name} is drawn in the new look, not the old`, false); continue; }
+    drew.set(`story/${c.name}.png`, out.png);
+    drew.set(`story/${c.name}.203.png`, out.dots);
+    names.set(c.name, crypto.createHash('sha256').update(out.png).digest('hex'));
+
+    for (const [suffix, w, h] of sizes) {
+      const buf = suffix ? out.dots : out.png;
+      const id = `story: ${c.name}${suffix}`;
+      const im = await pixels(buf);
+      check(`${id}: is ${w}x${h}`, im.w === w && im.h === h, `${im.w}x${im.h}`);
+
+      // The baseline.
+      const file = path.join(STORY_DIR, `${c.name}${suffix}.png`);
+      if (UPDATE) fs.writeFileSync(file, buf);
+      else if (!fs.existsSync(file)) check(`${id}: has a baseline`, false, 'run npm run test:golden:update and LOOK at it');
+      else {
+        const baseline = fs.readFileSync(file);
+        if (Buffer.compare(buf, baseline) === 0) passed++;
+        else {
+          const d = await diff(buf, baseline);
+          const ok = !d.sizeMismatch && d.ratio <= MAX_DIFF_RATIO;
+          if (!ok) {
+            fs.mkdirSync(OUT_DIR, { recursive: true });
+            fs.writeFileSync(path.join(OUT_DIR, `${c.name}${suffix}.actual.png`), buf);
+            fs.writeFileSync(path.join(OUT_DIR, `${c.name}${suffix}.baseline.png`), baseline);
+            if (d.diffPng) fs.writeFileSync(path.join(OUT_DIR, `${c.name}${suffix}.diff.png`), d.diffPng);
+          }
+          check(`${id}: matches its baseline`, ok,
+            d.sizeMismatch ? `size changed: ${d.sizeMismatch}` : `${d.count} px differ (${(d.ratio * 100).toFixed(3)}%) - see label-golden-out/${c.name}${suffix}.diff.png`);
+        }
+      }
+
+      // What is on the paper.
+      const inverted = !!(c.model.extras && c.model.extras.inverted), band = !!c.model.testBanner;
+      check(`${id}: pure black and white`, look.pureBlackAndWhite(im));
+      const ink = look.inkShare(im);
+      check(`${id}: real ink, not blank and not a black slab`, ink > 0.1 && ink < (inverted ? 0.75 : 0.55), ink.toFixed(3));
+      if (!inverted && !band) // (the No photos bar runs the paper's whole right edge, so that strip is left out)
+        check(`${id}: nothing on the top edge`, !look.inkIn(im, 0, 0, 0.94, 0.003));
+      if (!c.model.noPhoto && !(c.foot || []).includes('PHOTO') && !inverted && !band) {
+        check(`${id}: nothing cut off at the right edge`, !look.inkIn(im, 0.99, 0, 1, 1));
+      }
+      if (!inverted && c.model.lastName !== '' && !(c.model.template && c.model.template.showLastName === false)) {
+        const lines = look.bands(im).filter((b) => b.y0 < 0.85);   // above the ground
+        check(`${id}: the first name and the last name are lines of their own`, lines.length >= 2, JSON.stringify(lines));
+        check(`${id}: the name is big enough to read`, tallest(im) >= 0.12, tallest(im).toFixed(3));
+        if (c.model.template && c.model.template.nameMaxPt) continue;
+        if (!c.model.template && /^(Ivy|Bartholomew)$/.test(c.model.firstName) && c.model.lastName === 'Sample' && !c.model.nameHint) tall[`${c.model.firstName}${suffix}`] = tall[`${c.model.firstName}${suffix}`] || tallest(im);
+      }
+      if (c.foot) {
+        const t = look.tiles(im);
+        check(`${id}: a sign for every one of ${c.foot.length} (found ${t.length})`, t.length >= c.foot.length);
+        // The leftmost sign sits under the name: the black above it is its own border and the
+        // ground, never words that have run into it.
+        const first = [...t].sort((a, b) => a.x0 - b.x0)[0];
+        if (first) {
+          const thick = Math.max(...[0.25, 0.5, 0.75].map((f) => look.inkAbove(im, first.x0 + (first.x1 - first.x0) * f, first.y0)));
+          check(`${id}: the words stop short of the signs`, thick <= 0.1, thick.toFixed(3));
+        }
+      }
+    }
+  }
+
+  // Ten ways the name could be wrong: it is big for a short name and about half as big for a long one.
+  for (const suffix of ['', '.203']) {
+    const short = tall[`Ivy${suffix}`], long = tall[`Bartholomew${suffix}`];
+    check(`story${suffix}: a short name prints at least 1.8 times as tall as a long one`, !!short && !!long && short >= 1.8 * long, `${short} vs ${long}`);
+    check(`story${suffix}: a short name takes a third of the paper`, short >= 0.3, String(short));
+  }
+
+  // Safety: take any one sign away and the foot of the tag must change. Each sign the case lists
+  // is drawn by itself, never absorbed into another.
+  for (const c of story.CASES.filter((x) => x.foot && x.foot.length > 1 && x.foot.length <= 6)) {
+    const whole = (await pixels((await draw(c.model)).png));
+    const tokens = c.model.allergyTokens || [];
+    const without = [...tokens.map((t) => ({ ...c.model, allergyTokens: tokens.filter((u) => u !== t) })),
+      ...(c.model.noPhoto ? [{ ...c.model, noPhoto: false }] : [])];
+    let i = 0;
+    for (const m of without) {
+      const less = await pixels((await draw(m)).png);
+      let changed = 0;
+      for (let y = Math.floor(whole.h * 0.7); y < Math.floor(whole.h * 0.97); y++) {
+        for (let x = 0; x < Math.floor(whole.w * 0.8); x++) {
+          const k = (y * whole.w + x) * 4;
+          if (whole.data[k] !== less.data[k]) changed++;
+        }
+      }
+      check(`story: ${c.name}: taking sign ${++i} away changes the foot`, changed > whole.w * whole.h * 0.004, String(changed));
+    }
+  }
+
+  // Every case is its own picture, and the same input twice is the same bytes.
+  const seen = new Map();
+  for (const [name, hash] of names) {
+    check(`story: ${name}: is distinguishable from every other case`, !seen.has(hash), `identical to ${seen.get(hash)}`);
+    seen.set(hash, name);
+  }
+  for (const c of [story.CASES[0], story.CASES[story.CASES.length - 1]]) {
+    const a = await draw(c.model), b = await draw(c.model);
+    check(`story: ${c.name}: the same input draws the same bytes, at both sizes`, a.png.equals(b.png) && a.dots.equals(b.dots));
+  }
+  const tested = fs.existsSync(STORY_DIR) ? fs.readdirSync(STORY_DIR).filter((f) => f.endsWith('.png')) : [];
+  const wanted = new Set(story.CASES.flatMap((c) => [`${c.name}.png`, `${c.name}.203.png`]));
+  check('story: no baseline is left without a case', tested.every((f) => wanted.has(f)), tested.filter((f) => !wanted.has(f)).join(', '));
+}
+
+/** Everything drawn this run, name -> PNG, written to label-golden-out/ when anything failed. */
+const drew = new Map();
+
 async function main() {
   fs.mkdirSync(BASELINE_DIR, { recursive: true });
   if (!CAN_COMPARE) {
@@ -516,6 +661,7 @@ async function main() {
     check(`${c.name}: renders a 1200x600 PNG`, actual.length > 1000
       && actual[0] === 0x89 && actual[1] === 0x50);
     rendered.push({ name: c.name, buf: actual });
+    drew.set(`${c.name}.png`, actual);
 
     if (!CAN_COMPARE) continue;   // the structural check above is all we can trust here
 
@@ -1559,6 +1705,8 @@ async function main() {
       Buffer.compare(midAge, midPlain) !== 0);
   }
 
+  await newLook();
+
   if (updated) {
     console.log(`\n  ${updated} baseline(s) written to ${path.relative(process.cwd(), BASELINE_DIR)}`);
     if (!UPDATE) console.log('  (missing baselines are created on first run — inspect them before committing)');
@@ -1572,6 +1720,12 @@ async function main() {
   console.log('');
   console.log(`${passed} passed, ${failed} failed`);
   if (failed) {
+    // What the suite drew, so a failure on a runner can be looked at (ci.yml uploads this folder).
+    for (const [name, buf] of drew) {
+      const file = path.join(OUT_DIR, 'drew', name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, buf);
+    }
     console.error('\nFailures:');
     failures.forEach((f) => console.error('  - ' + f));
     console.error('\nIf a change is intentional, LOOK at label-golden-out/*.diff.png first,');

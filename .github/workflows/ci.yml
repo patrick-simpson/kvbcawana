@@ -413,6 +413,16 @@ jobs:
       # The suites take their own ports (scripts/free-port.cjs), so the runner
       # (scripts/run-tests.cjs) runs them 4 at a time; `-- --serial` is the old order.
       - run: npm test
+      # What the label golden suite drew, so a name tag that changed on this runner can be LOOKED
+      # at (actual, baseline and a red diff, then everything it drew): scripts/test-label-golden.cjs.
+      - name: Upload the golden labels
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: label-golden-out
+          path: printer/label-golden-out
+          if-no-files-found: ignore
+          retention-days: 7
       - run: npm run build
 
   site:

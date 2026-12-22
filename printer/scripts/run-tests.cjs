@@ -71,10 +71,11 @@ const SUITES = [
   ['test-printer-repair', 1],
   ['test-history-icons', 10],
   ['test-stores-cache', 10],
-  ['test-label-golden', 13],
+  ['test-label-golden', 25],
   ['test-label-marks', 5],
   ['test-label-doodles', 6],
   ['test-label-story', 20],
+  ['test-label-pictures', 8],
   ['test-club-fonts', 4],
   ['test-about-page', 5],
 ];

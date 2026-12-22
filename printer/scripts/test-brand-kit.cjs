@@ -424,9 +424,14 @@ async function main() {
     }),
   };
 
-  const render = async (model) => {
-    const r = await server.generateLabel(model);
-    if (r.pngPath) fs.unlink(r.pngPath, () => {});
+  // `look: 'classic'` is the old drawing (owner 2026-12-22 chose the Storybook name tag): these
+  // checks pin what each kit piece does to THAT drawing byte for byte, and the new look, which
+  // draws with the same kit and falls back to the old one when a piece is broken, only has to
+  // print. A tag leaves two files; dropLabelFiles deletes both.
+  const { dropLabelFiles } = require(path.join(REPO, 'print-server', 'server', 'images.js'));
+  const render = async (model, look) => {
+    const r = await server.generateLabel(look ? { ...model, look } : model);
+    dropLabelFiles(r.pngPath);
     return r.buffer;
   };
   const isLabelPng = (buf) => Buffer.isBuffer(buf) && buf.length > 1000 && buf[0] === 0x89 && buf[1] === 0x50
@@ -444,10 +449,13 @@ async function main() {
     let st;
     try { st = brand.loadBrandKit(dir); } catch (e) { st = null; check(`${name}: loading never throws`, false, e.message); }
     if (!st) continue;
-    for (const [i, model] of LABELS.entries()) {
-      let buf = null;
-      try { buf = await render(model); } catch (e) { check(`${name}: label ${i} renders`, false, e.message); continue; }
-      check(`${name}: label ${i} is a real 1200x600 PNG`, isLabelPng(buf));
+    for (const look of [undefined, 'classic']) {
+      const which = look ? ' (old look)' : '';
+      for (const [i, model] of LABELS.entries()) {
+        let buf = null;
+        try { buf = await render(model, look); } catch (e) { check(`${name}: label ${i} renders${which}`, false, e.message); continue; }
+        check(`${name}: label ${i} is a real 1200x600 PNG${which}`, isLabelPng(buf));
+      }
     }
     if (name === 'missing' || name === 'empty') {
       check(`${name}: every font reported failed, as "file missing"`,
@@ -497,9 +505,9 @@ async function main() {
     ];
     for (const [what, model] of same) {
       brand.loadBrandKit(KITS.damagedFonts);
-      const damaged = await render(model);
+      const damaged = await render(model, 'classic');
       brand.loadBrandKit(KITS.marksOnly);
-      const missing = await render(model);
+      const missing = await render(model, 'classic');
       check(`damaged fonts: ${what} prints exactly as with the fonts missing`,
         Buffer.isBuffer(damaged) && Buffer.compare(damaged, missing) === 0);
     }
@@ -511,9 +519,9 @@ async function main() {
   {
     const model = { firstName: 'Testkid', lastName: 'Sample', clubName: 'Sparks' };
     brand.loadBrandKit(KITS.brokenMarks);
-    const fallback = await render(model);
+    const fallback = await render(model, 'classic');
     brand.loadBrandKit(SHIPPED);
-    const withMark = await render(model);
+    const withMark = await render(model, 'classic');
     check('a label whose mark failed is not the label with its mark', Buffer.compare(fallback, withMark) !== 0);
     check('back on the shipped kit, everything loads again',
       brand.status().fonts.failed.length === 0 && brand.status().marks.failed.length === 0, JSON.stringify(brand.status()));
