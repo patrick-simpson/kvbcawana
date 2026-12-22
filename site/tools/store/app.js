@@ -132,6 +132,13 @@ function draw() {
   }));
 }
 
+/** What a child has left just changed: the new number drops in (rises, when some went back). */
+function roll(el, down) {
+  if (!el || !el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (const a of el.getAnimations()) a.cancel();
+  el.animate([{ transform: `translateY(${down ? -40 : 40}%)`, opacity: .2 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+}
+
 function openSheet(id) {
   open = id;
   $('sheet-amount').value = '1';
@@ -159,6 +166,7 @@ function drawSheet() {
 async function spend(amount) {
   const k = kids.find((x) => x.id === open);
   if (!k || busy) return;
+  const before = k.left;
   busy = true;
   drawSheet();
   const res = await call('/v1/store/spend', { night, id: k.id, amount });
@@ -180,6 +188,7 @@ async function spend(amount) {
   }
   drawSheet();
   draw();
+  if (k.left !== before) for (const el of [open === k.id && $('sheet-left'), $('list').querySelector(`[data-id="${CSS.escape(String(k.id))}"] .left`)]) roll(el, k.left < before);
 }
 
 async function boot() {
