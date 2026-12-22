@@ -438,7 +438,7 @@ export async function createStage(deps) {
 
   async function openPdf(file, blob, page) {
     layer.classList.add('cr-show--pdf');
-    if (!blob) { missing('The PDF could not be loaded.'); return; }
+    if (!blob) { missing('The PDF could not be loaded. Check the internet, then press it again.'); return; }
     const gen = showGen;
     const wait = missing('Loading the PDF…');
     try {

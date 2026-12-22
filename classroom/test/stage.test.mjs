@@ -331,6 +331,10 @@ describe('the Sparks remote on the classroom screen', { skip: SKIP }, () => {
     await page.waitForFunction(() => document.getElementById('show').textContent === 'Loading the PDF…');
     await gaveUp();
     assert.equal(asked, 2);
+    // The file itself did not come over: the same advice.
+    await page.route('**/v1/classroom/files/**', (route) => route.abort());
+    show(pdf);
+    await page.waitForFunction(() => document.getElementById('show').textContent === 'The PDF could not be loaded. Check the internet, then press it again.');
     await page.close();
   });
 
