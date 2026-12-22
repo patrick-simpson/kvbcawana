@@ -399,6 +399,18 @@ async function drawDoodles(ctx, set, area, inverted, opts = {}) {
   return drawn;
 }
 
+// A control character pasted into a name (a null, a stray escape) makes the canvas refuse the whole
+// label in either look, so the words lose them here. A line break stays: free text may have one.
+const CONTROLS = /[\0-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]+/g;
+function withoutControls(fields) {
+  const out = { ...fields };
+  for (const [k, v] of Object.entries(out)) {
+    if (typeof v === 'string' && v.search(CONTROLS) >= 0) out[k] = v.replace(CONTROLS, '');
+    else if (k === 'extras' && v && typeof v === 'object') out[k] = withoutControls(v);
+  }
+  return out;
+}
+
 // ── Which look a label gets ──────────────────────────────────────────────────
 // The name tag with the club's picture (label-story.js, owner 2026-12-22), or the
 // one before it (generateClassicLabel below) when the church chose it
@@ -417,6 +429,7 @@ async function generateLabel(input) {
     // almost right — the worst possible failure for a safety artifact.
     throw new TypeError('generateLabel() takes a single options object');
   }
+  input = withoutControls(input);
   const freeText = String(input.customText == null ? '' : input.customText).trim();
   if (freeText || input.look === 'classic') return generateClassicLabel(input);
   let tag;

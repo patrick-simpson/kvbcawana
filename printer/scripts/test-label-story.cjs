@@ -172,7 +172,10 @@ async function theTag() {
     check(`${token}: a sign is on the tag`, !out.buffer.equals(plain));
     check(`${token}: no picture of food beside it`, !art.FOOD.has(out.picture), out.picture);
   }
-  check('every allergy has its own sign or word', seen.size === ALLERGY_TOKENS.length + 1, `${seen.size} of ${ALLERGY_TOKENS.length + 1}`);
+  check('every allergy has its own sign or word', seen.size === ALLERGY_TOKENS.length, `${seen.size} of ${ALLERGY_TOKENS.length}`);
+  // The parent's own words never reach a tag, whatever a caller passes: a word off our list is "Allergy".
+  const [generic, theirs] = await Promise.all(['ALLERGY', 'MOM HAS CUSTODY'].map((t) => story.drawStory({ ...TAG, allergyTokens: [t] })));
+  check('a word that is not on our list prints as "Allergy"', generic.buffer.equals(theirs.buffer));
   const many = ['NUTS', 'DAIRY', 'GLUTEN', 'EGG', 'DYE', 'SHELLFISH', 'SESAME', 'LATEX', 'BEES'];
   for (const clubName of ['Puggles', 'T&T', 'Journey', '']) {
     for (let n = 1; n <= many.length; n++) {
@@ -181,6 +184,36 @@ async function theTag() {
       check(`${clubName || 'no club'}: ${n} allergies and the camera all fit, clear of the name`, !error, error);
     }
   }
+
+  for (const n of [12, 18, 24]) {
+    let error = '';
+    try { await story.drawStory({ ...TAG, allergyTokens: ALLERGY_TOKENS.slice(0, n), noPhoto: true }); } catch (e) { error = e.message; }
+    check(`${n} allergies and the camera still fit on the new tag`, !error, error);
+  }
+
+  // Owner 2026-12-22: "a variety of club images so that things don't get boring". Before the layout
+  // gave a picture its worth, one plain tag in thirty came out with none at all.
+  console.log('the tag: every plain one has a picture');
+  const bare = [];
+  for (const [i, firstName] of ['Emma', 'Liam', 'Olivia', 'Noah', 'Charlotte', 'Benjamin', 'Jackson', 'Isaiah', 'Mia', 'Abigail', 'Theodore', 'Lucy'].entries()) {
+    for (const [n, [clubName]] of CLUB_TAGS.entries()) {
+      const week = (i + n * 5) % 12;
+      const lastName = ['Bouchard', 'Smith', 'Fitzwilliam', 'Lee', 'Thibodeau'][(i + week) % 5];
+      const { picture } = await story.drawStory({ firstName, lastName, clubName, pictureKey: `${firstName} ${lastName} ${clubName}`.toLowerCase(), pictureNight: WEDNESDAYS[20 + week] });
+      if (!picture) bare.push(`${firstName} ${lastName} ${clubName}`);
+    }
+  }
+  check('no plain tag with a common name is left without its picture', !bare.length, bare.join('; '));
+
+  // A print station is on all evening. A new canvas for each tag, read back with getImageData, held
+  // on to about 9 MB a tag until Node got round to it: 1.8 GB after 200 (2026-12-22).
+  console.log('the tag: a hundred of them take no more memory than ten');
+  const inUse = () => Math.round(process.memoryUsage().rss / 1048576);
+  const many100 = async (count) => { for (let i = 0; i < count; i++) await story.drawStory({ ...TAG, firstName: FIRST[i % 5], clubName: CLUBS[i % 6], pictureNight: WEDNESDAYS[i % 50], pictureKey: `child ${i}` }); };
+  await many100(40);                                       // every club's mark and most pictures are loaded
+  const early = inUse();
+  await many100(100);
+  check('memory stays level over 100 tags', inUse() - early < 150, `${early} MB, then ${inUse()} MB`);
 
   // The old look prints whenever the new one cannot, so it owes a child the same signs: each
   // allergy without an emoji of its own is the warning sign with its word (2026-12-22: the row ran
@@ -204,6 +237,11 @@ async function theTag() {
   const free = await logged(() => generateLabel({ customText: 'VOLUNTEER' })), freeOld = await generateClassicLabel({ customText: 'VOLUNTEER' });
   check('a free-text label is as it was', free.out.buffer.equals(freeOld.buffer) && !free.lines.length);
   for (const r of [chosen.out, old, free.out, freeOld]) dropLabelFiles(r.pngPath);
+  const [odd, clean] = [await generateLabel({ ...TAG, firstName: 'Bar\u0000tholomew', lastName: 'Fitz\u001bwilliam', extras: { goToLine: 'Gym\u0000' } }), await generateLabel({ ...TAG, extras: { goToLine: 'Gym' } })];
+  check('a control character in a name is dropped, and nothing else changes', odd.buffer.equals(clean.buffer) && !!odd.buffer203);
+  const [oddOld, cleanOld] = [await generateLabel({ ...TAG, look: 'classic', firstName: 'Bar\u0000tholomew' }), await generateLabel({ ...TAG, look: 'classic' })];
+  check('in the old look too', oddOld.buffer.equals(cleanOld.buffer));
+  for (const r of [odd, clean, oddOld, cleanOld]) dropLabelFiles(r.pngPath);
   let refused = false;
   try { await generateLabel('Bartholomew', 'Fitzwilliam'); } catch (e) { refused = e instanceof TypeError; }
   check('a call with loose arguments is still refused', refused);

@@ -13,9 +13,10 @@ const SET_NAMES = Object.freeze(['puggles', 'cubbies', 'sparks', 'tnt', 'trek', 
 // The club table's keys (clubTable.js) to the set's file.
 const CLUB_SETS = Object.freeze({ puggle: 'puggles', cubbie: 'cubbies', spark: 'sparks', 't&t': 'tnt', trek: 'trek', journey: 'journey' });
 
-// Never on the tag of a child with an allergy: beside a warning sign, a picture of food could be
-// read as part of the warning. Such a child walks through the rest of the set.
-const FOOD = new Set(['apple-tree', 'apple-basket', 'honey-pot', 'pumpkin', 'mushroom-house', 'coffee-mug', 'cake', 'cupcake']);
+// Never on the tag of a child with an allergy: beside a warning sign, a picture of food (or of
+// balloons, which are latex) could be read as part of the warning. Such a child walks through the
+// rest of the set.
+const FOOD = new Set(['apple-tree', 'apple-basket', 'honey-pot', 'pumpkin', 'mushroom-house', 'coffee-mug', 'cake', 'cupcake', 'balloons']);
 
 // A set that is missing or broken is an empty one: the tag prints without a picture, never not at all.
 function loadSet(name) {

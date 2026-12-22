@@ -6,7 +6,7 @@
 // renderer reads no clock). Words are plain letters and digits: no emoji, so nothing here depends
 // on a font the host has. `expect` says what the pixel checks may demand of the case.
 //   fits   the first name must print at least this tall (fraction of the paper, 1200x600 view)
-//   foot   safety signs that must be on the tag, in order (the tag's own word under each)
+//   foot   safety signs that must be on the tag, in order
 
 const NIGHT = '2027-01-06';
 const FOOT = 'KVBC Awana Wednesdays 6:15 to 8:00pm';
@@ -16,6 +16,8 @@ const tag = (firstName, clubName, more = {}) => ({
   pictureKey: `${firstName} sample ${clubName}`.toLowerCase(), ...more,
 });
 const MANY = ['NUTS', 'DAIRY', 'GLUTEN', 'EGG', 'DYE', 'SHELLFISH', 'SESAME', 'BEES', 'LATEX'];
+
+const TWENTY = [...MANY, 'FISH', 'SOY', 'COCONUT', 'STRAWBERRY', 'KIWI', 'BANANA', 'CORN', 'MUSTARD', 'WASP', 'PENICILLIN', 'SEASONAL'];
 
 const CASES = [
   // Every club, a short name: the biggest the name gets.
@@ -41,15 +43,18 @@ const CASES = [
   { name: 'story-allergy-and-photo', model: tag('Testkid', 'Cubbies', { allergyTokens: ['DAIRY'], noPhoto: true }), foot: ['DAIRY', 'PHOTO'] },
   { name: 'story-allergy-bees', model: tag('Ivy', 'Puggles', { allergyTokens: ['BEES'], noPhoto: true }), foot: ['BEES', 'PHOTO'] },
   { name: 'story-allergy-unknown', model: tag('Testkid', 'Puggles', { allergyTokens: ['ALLERGY'] }), foot: ['ALLERGY'] },
-  { name: 'story-allergy-new-word', model: tag('Testkid', 'Trek', { allergyTokens: ['SOMETHING NEW'] }), foot: ['SOMETHING NEW'] },
+  // A word that is not on our own list (a parent's note, half read) never prints: it says "Allergy".
+  { name: 'story-allergy-new-word', model: tag('Testkid', 'Trek', { allergyTokens: ['SOMETHING NEW'] }), foot: ['ALLERGY'] },
   { name: 'story-allergy-five', model: tag('Testkid', 'Sparks', { allergyTokens: MANY.slice(0, 5), noPhoto: true }), foot: [...MANY.slice(0, 5), 'PHOTO'] },
   { name: 'story-allergy-seven', model: tag('Testkid', 'T&T', { allergyTokens: MANY.slice(0, 7), noPhoto: true }), foot: [...MANY.slice(0, 7), 'PHOTO'] },
   { name: 'story-allergy-nine', model: tag('Bartholomew', 'Journey', { lastName: 'Fitzwilliam', allergyTokens: MANY, noPhoto: true, handbookGroup: 'Flight 3:16' }), foot: [...MANY, 'PHOTO'] },
   { name: 'story-allergy-nine-puggles', model: tag('Ivy', 'Puggles', { allergyTokens: MANY, noPhoto: true }), foot: [...MANY, 'PHOTO'] },
+  { name: 'story-allergy-twenty', model: tag('Testkid', 'T&T', { allergyTokens: TWENTY, noPhoto: true }), foot: [...TWENTY, 'PHOTO'] },
   // Who is wearing it.
   { name: 'story-visitor', model: tag('Testkid', 'Sparks', { isVisitor: true, footerText: FOOT }) },
   { name: 'story-visitor-inverted', model: tag('Testkid', 'Sparks', { isVisitor: true, extras: { inverted: true } }) },
   { name: 'story-leader', model: tag('Pat', 'Sparks', { isLeader: true, greeting: 'Sparks Leader', template: { showClubLine: false } }) },
+  { name: 'story-leader-nursery', model: tag('Pat', 'Nursery', { isLeader: true, greeting: 'Nursery Leader', template: { showClubLine: false } }) },
   { name: 'story-leader-no-club', model: tag('Pat', '', { isLeader: true, greeting: 'Leader' }) },
   { name: 'story-connect-card', model: tag('Testkid', 'Sparks', { isVisitor: true, greeting: 'We are so glad you are here tonight!', footerText: FOOT, extras: { goToLine: 'Go to: Main Hall, Rm 4' } }) },
   // Special nights and moments.
@@ -64,6 +69,7 @@ const CASES = [
   { name: 'story-backwards', model: tag('Liam', 'Sparks', { handbookGroup: 'Red Group', backwards: true }) },
   { name: 'story-test-band', model: tag('Testkid', 'Sparks', { testBanner: true }) },
   { name: 'story-milestone', model: tag('Testkid', 'Sparks', { handbookGroup: 'Flight 3:16', extras: { goToLine: 'Go to: Music, Rm 4', trophyBand: 'Finished WingRunner', milestoneLine: '10th club night tonight!' } }) },
+  { name: 'story-long-book', model: tag('Jackson', 'Puggles', { extras: { trophyBand: 'Finished My Little Book of Colors' } }) },
   { name: 'story-shares', model: tag('Ivy', 'Trek', { lastName: 'Fitzwilliam', handbookGroup: 'Flight 3:16', awanaShares: 12 }) },
   { name: 'story-streak-new', model: tag('Bartholomew', 'Journey', { streakCount: 12, handbookGroup: 'Red', isNewKid: true }) },
   // No club, a club we have no mark for, and a church's own template.

@@ -117,4 +117,16 @@ module.exports = [
     for (const [a, b, t] of [[64, 104, .6], [298, 92, -.5], [30, 226, -.4], [334, 220, .5]]) { x.save(); x.translate(a, b); x.rotate(t); fill(x, 'M-8 -13H8V13H-8Z'); x.restore(); }
     sparkle(x, 56, 172, 17); sparkle(x, 314, 160, 17); disc(x, 98, 52, 9); disc(x, 262, 42, 9);
   } },
+
+  // A paper crown with the age on the front. No food and nothing rubber: every child can have this one.
+  { id: 'paper-crown', w: 400, h: 330, draw(x, { age, font }) {
+    fill(x, 'M44 322L20 128L112 196L200 66L288 196L380 128L356 322Q200 344 44 322Z');
+    for (const [a, b, r] of [[20, 116, 18], [200, 48, 23], [380, 116, 18]]) { disc(x, a, b, r + 8, W); disc(x, a, b, r); }
+    line(x, 'M64 300Q200 320 336 300', 10, W);
+    for (const m of [-1, 1]) for (const [a, b, r] of [[128, 234, 13], [150, 190, 8]]) disc(x, 200 + m * a, b, r, W);
+    disc(x, 200, 214, 72, W);
+    if (age != null) number(x, font, age, { cx: 200, cy: 214, h: 92, maxW: 112 });
+    else sparkle(x, 200, 214, 58);
+    sparkle(x, 96, 70, 24); sparkle(x, 306, 62, 20); sparkle(x, 58, 30, 13); disc(x, 344, 26, 9); disc(x, 136, 24, 8);
+  } },
 ];

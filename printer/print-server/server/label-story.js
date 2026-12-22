@@ -56,7 +56,7 @@ const STOCK = {
   sign: LONDRINA, num: { family: 'Paytone One' }, tag: LONDRINA,
 };
 const COMIC = {
-  name: { family: 'Comic Neue Bold', fat: 0.008 }, last: { family: 'Comic Neue Bold' }, info: { family: 'Comic Neue Bold', fat: 0.014 },
+  name: { family: 'Comic Neue Bold', fat: 0.008, apart: 0.015 }, last: { family: 'Comic Neue Bold' }, info: { family: 'Comic Neue Bold', fat: 0.014 },
   sign: { family: 'Comic Neue Bold', fat: 0.03 }, num: { family: 'Comic Neue Bold', fat: 0.04 }, tag: { family: 'Comic Neue Bold', fat: 0.03 },
 };
 const PLAYFAIR = {
@@ -69,10 +69,10 @@ const CLUB_VOICES = { puggle: COMIC, cubbie: COMIC, trek: PLAYFAIR, journey: PLA
 const BACKUPS = [{ family: 'Paytone One' }, PLAYFAIR.info];
 
 const UNIT = 400;                        // measured once this big, then scaled by arithmetic
+const pen = createCanvas(8, 8).getContext('2d');   // it only measures
 
 function lettering(clubKey) {
   const voices = CLUB_VOICES[clubKey] || STOCK;
-  const pen = createCanvas(8, 8).getContext('2d');
   const chosen = new Map(), units = new Map();
 
   function voiceFor(role, text) {
@@ -93,7 +93,8 @@ function lettering(clubKey) {
     x.textAlign = 'left';
     x.textBaseline = 'alphabetic';
   }
-  // Width, and how far the ink reaches left of the start, above and below the line.
+  // Width, and how far the ink reaches left of the start (less than 0: it starts to the right of
+  // it, as an E does), above and below the line.
   function measure(role, size, text) {
     const id = `${role}\n${text}`;
     if (!units.has(id)) {
@@ -101,7 +102,7 @@ function lettering(clubKey) {
       setPen(pen, voice, UNIT);
       const m = pen.measureText(text), fat = (voice.fat || 0) / 2;
       units.set(id, {
-        w: m.width / UNIT, left: Math.max(0, m.actualBoundingBoxLeft / UNIT + fat),
+        w: m.width / UNIT, left: m.actualBoundingBoxLeft / UNIT + fat,
         up: m.actualBoundingBoxAscent / UNIT + fat, down: Math.max(0, m.actualBoundingBoxDescent / UNIT) + fat,
       });
     }
@@ -175,16 +176,15 @@ const BESIDE = {
   BEES: 'Bee sting', WASP: 'Wasp', BITES: 'Insect bite', CATS: 'Cat', DOGS: 'Dog', HORSES: 'Horse', PETS: 'Pet',
   BERRIES: 'Berry', ADHESIVE: 'Bandage', ANTIBIOTICS: 'Antibiotic',
 };
-/** One safety sign. Anything we have no picture for gets the warning sign with its own word. */
+/** One safety sign. An allergy we have no picture for gets the warning sign with its word, and a word
+ *  that is not on our own list (allergies.js) never prints: it could be anything a parent wrote. */
 function safetySign(token) {
   const code = String(token == null ? '' : token).trim().toUpperCase();
   if (Object.prototype.hasOwnProperty.call(PICTURED, code)) {
     const [word, ...beside] = PICTURED[code];
     return { picture: code, word, beside };
   }
-  let word = 'Allergy';
-  if (isAllergyToken(code)) word = allergyWord(code);
-  else if (code) { const t = shorten(tidy(code), 20).toLowerCase(); if (t) word = t[0].toUpperCase() + t.slice(1); }
+  const word = isAllergyToken(code) ? allergyWord(code) : 'Allergy';
   const beside = word === 'Allergy' ? ['Allergy'] : [BESIDE[code] || word, code === 'SEASONAL' ? 'allergies' : 'allergy'];
   return { picture: 'OTHER', word, beside };
 }
@@ -212,8 +212,8 @@ function readTag(input) {
 
   const leader = !!input.isLeader;
   let greeting = shorten(tidy(input.greeting), 60);
-  // The signpost and the mark already say "Sparks Leader".
-  if (leader && (greeting === 'Leader' || (official && / Leader$/.test(greeting)))) greeting = '';
+  // The signpost and the mark already say "Sparks Leader"; a club with no mark still needs its name.
+  if (leader) greeting = greeting === 'Leader' || (official && / Leader$/.test(greeting)) ? '' : greeting.replace(/ Leader$/, '');
 
   const age = wholeNumber(input.birthdayAge, 1, 21);
   const birthday = !input.isBirthday ? null
@@ -267,6 +267,7 @@ const LEVELS = [
 ];
 const MARK_WIDTH = { puggle: 400, cubbie: 440, spark: 440, 't&t': 262, trek: 460, journey: 470 };
 const LAST_MIN = 38;
+const LAST_PLENTY = 88;                  // a last name this big reads across the room
 const NAME_MIN = 64;
 
 const overlap = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
@@ -317,12 +318,13 @@ function signboards(tag, type, level, left, room, foot) {
   return null;
 }
 
+const STRIP_ROWS = [0, 94, 76, 62, 54];   // how high each row is when there are 1 (the level's own), 2, 3...
 /** Three or more signs share the whole foot of the tag, in as many rows as keep the words big. */
 function safetyStrip(tag, type, level, x0, x1) {
   const n = tag.safety.length, gap = 10, room = x1 - x0;
   let best = null;
-  for (let rows = 1; rows <= 3 && rows <= n; rows++) {
-    const h = rows === 1 ? level.tileH : rows === 2 ? 94 : 76;
+  for (let rows = 1; rows <= STRIP_ROWS.length && rows <= n; rows++) {
+    const h = STRIP_ROWS[rows - 1] || level.tileH;
     const icon = rows === 1 ? 96 : h - 16;
     const groups = [];
     for (let i = 0, at = 0; i < rows; i++) { const many = Math.ceil((n - at) / (rows - i)); groups.push(tag.safety.slice(at, at + many)); at += many; }
@@ -363,9 +365,8 @@ function stage(tag, type, level, piece) {
   const pad = tag.inverted ? 16 : 0;             // white on black needs a black edge round the words
   const s = { level, right, left: 28 + pad, top: (tag.noPhoto ? BAR + 20 : 24) + pad, textRight: right - 6 - pad, tiles: [], strip: false, groundWords: [] };
 
-  const mark = piece ? piece.size(level) : null;
-  const markX = mark ? right - 24 - mark.w : 0;
-  const hillLeft = mark ? markX - 34 : right;
+  let mark = piece ? piece.size(level) : null;
+  let markX = mark ? right - 24 - mark.w : 0, hillLeft = mark ? markX - 34 : right;
 
   const tiles = signboards(tag, type, level, 28, mark ? markX - 26 : right - 14, FOOT);
   let low, stripTop = FOOT;
@@ -380,6 +381,12 @@ function stage(tag, type, level, piece) {
     s.tiles = strip.tiles; s.strip = true;
     stripTop = FOOT - 13 - strip.height;
     low = stripTop - 23;
+    // Rows and rows of signs: the mark is smaller, or its hill would run up into the No photos bar.
+    const most = low - 26 - (tag.noPhoto ? BAR + 14 : EDGE);
+    if (mark && piece.kind !== 'words' && mark.h > most) {
+      mark = { w: Math.round((mark.w * most) / mark.h), h: most };
+      markX = right - 24 - mark.w; hillLeft = markX - 34;
+    }
   } else {
     words = line ? type.fit('info', line, hillLeft - s.left - (mark ? 60 : 40), 58, 34) : 0;
     low = FOOT - (words ? 86 : 48);
@@ -429,7 +436,7 @@ function wordLists(tag, s) {
   if (tag.weeks !== null) news.push({ icon: 'FLAME', text: `${tag.weeks} weeks in a row` });
   if (tag.trophy && !level.ribbon) news.push({ icon: 'CUP', text: tag.trophy });
   const lists = lead.map((item) => [item]);
-  const ribbon = tag.trophy && level.ribbon ? [[{ ribbon: tag.trophy }]] : [];
+  const ribbon = tag.trophy && level.ribbon ? [[{ ribbon: [tag.trophy] }]] : [];
   const apart = [...lists, ...[route, news].filter((l) => l.length), ...ribbon];
   if (!route.length || !news.length || (level.wordsInGround && route.length + news.length > 3)) return [apart];
   return [apart, [...lists, [...route, ...news], ...ribbon]];       // or all of it as one
@@ -439,11 +446,11 @@ const BETWEEN = 0.52;                    // the space between two things on a li
 function itemWidth(type, item, z) {
   if (item.solid) return type.measure('tag', z * 1.06, item.solid).w + z * 0.8;
   if (item.board) return type.measure('sign', z, item.board).w + z * 1.1;
-  if (item.ribbon) return type.measure('sign', z, item.ribbon).w + z * 3.1;
+  if (item.ribbon) return type.widest('sign', z, item.ribbon) + z * 3.1;
   return (item.icon ? z * 1.22 : 0) + type.measure('info', z, item.text).w;
 }
 const rowWidth = (type, row, z) => row.reduce((a, item) => a + itemWidth(type, item, z), 0) + (row.length - 1) * z * BETWEEN;
-const rowHeight = (row, z) => z * (row[0].ribbon ? 1.62 : row[0].board ? 1.42 : row.some((i) => i.solid) ? 1.36 : 1.04);
+const rowHeight = (row, z) => z * (row[0].ribbon ? 0.62 + row[0].ribbon.length : row[0].board ? 1.42 : row.some((i) => i.solid) ? 1.36 : 1.04);
 
 /** The ways to break a list over n lines without changing its order. */
 function breaks(list, n) {
@@ -452,12 +459,19 @@ function breaks(list, n) {
   for (let i = 1; i <= list.length - n + 1; i++) for (const rest of breaks(list.slice(i), n - 1)) ways.push([list.slice(0, i), ...rest]);
   return ways;
 }
+/** A ribbon with a long book title on it, as two lines on one ribbon. */
+function twoLineRibbon([{ ribbon: [words] }]) {
+  const spaces = [...words.matchAll(/ /g)].map((m) => m.index).sort((a, b) => Math.abs(a - words.length / 2) - Math.abs(b - words.length / 2));
+  return spaces.length ? [{ ribbon: [words.slice(0, spaces[0]), words.slice(spaces[0] + 1)] }] : null;
+}
 // For 1 line, 2 lines and so on: the two most even ways to break this list, with how wide each
 // line is at size 1 (every width grows with the size). Worked out once a list.
 const lineBreaks = new WeakMap();
 function waysToBreak(type, list) {
   if (!lineBreaks.has(list)) {
-    lineBreaks.set(list, list.map((_, n) => breaks(list, n + 1)
+    const split = list[0].ribbon && twoLineRibbon(list);
+    const all = split ? [breaks(list, 1), breaks(split, 1)] : list.map((_, n) => breaks(list, n + 1));
+    lineBreaks.set(list, all.map((some) => some
       .map((way) => { const lines = way.map((row) => ({ row, wide: rowWidth(type, row, 1), high: rowHeight(row, 1) })); return { lines, widest: Math.max(...lines.map((l) => l.wide)) }; })
       .sort((p, q) => p.widest - q.widest).slice(0, 2)));
   }
@@ -498,6 +512,7 @@ function placeLast(type, tag, s, size, y, signInLine) {
   let x = left, up = cap, down = size * 0.16;
   if (tag.last) {
     const m = type.measure('last', size, tag.last);
+    x += m.left;                                   // its ink starts right under the first name's
     pieces.push({ text: tag.last, role: 'last', size, x });
     x += m.w; up = Math.max(up, m.up); down = Math.max(down, m.down);
   }
@@ -555,11 +570,19 @@ function layOut(type, tag, s, lists, planted, cap, nameSize, lastSize, air) {
   if (planted && !(out.planted = plantSign(type, tag, s, y))) return null;
   const sizes = out.rows.map((r) => r.size);
   // What makes a tag good: a big name first, then a big last name (a small one is worth giving
-  // up some of the first name for), then words you can read.
-  out.score = Math.min(nameSize, 300) + Math.max(0, nameSize - 300) * 0.4 + (last.none ? 0 : lastSize * 0.9 - Math.max(0, 66 - lastSize) * 2)
+  // up some of the first name for; a very big one is not worth the picture), then words you can read.
+  out.score = Math.min(nameSize, 300) + Math.max(0, nameSize - 300) * 0.4 + (last.none ? 0 : Math.min(lastSize, LAST_PLENTY) * 0.9 + Math.max(0, lastSize - LAST_PLENTY) * 0.5 - Math.max(0, 66 - lastSize) * 2)
     + (sizes.length ? (sizes.reduce((a, b) => a + b, 0) / sizes.length) * 1.2 : 0) + (planted ? 24 : 0) - level.price;
   return out;
 }
+
+/**
+ * What a picture this high is worth, in points of the first name's size. Every tag should have one
+ * (owner 2026-12-22: "a variety of club images so that things don't get boring"), and one under
+ * 160 is hard to make out. With a safety sign on the tag the name comes first: there a bigger
+ * picture is worth very little of it.
+ */
+const pictureWorth = (tag, h) => 40 + (tag.safety.length ? Math.min(h, 180) * 0.2 + Math.max(0, h - 180) * 0.05 : h * 0.2) - Math.max(0, 160 - h) * 0.4;
 
 /** Where the picture can stand, as big as it can be there, or null. */
 function roomForPicture(tag, plan) {
@@ -600,16 +623,20 @@ function shoreOf(p) {
     const S = 0.25, w = Math.floor(p.w * S), h = Math.floor(p.h * S), c = createCanvas(w, h), x = c.getContext('2d');
     x.fillStyle = W; x.fillRect(0, 0, w, h); x.scale(S, S);
     try { p.draw(x, { font: (size) => `${size}px sans-serif` }); } catch { return { left: 0, right: 0 }; }   // drawStory leaves it out
-    const { data } = x.getImageData(0, 0, w, h);
-    const rise = (X) => { let n = 0; while (n < h - 2 && data[((h - 2 - n) * w + X) * 4] < 128) n++; return n / S; };
+    const data = c.data();
+    const rise = (X) => { let n = 0; while (n < h - 2 && data[((h - 2 - n) * w + X) * 4] < 128) n++; return n ? p.h - (h - 1 - n) / S : 0; };
     const left = rise(1), right = rise(w - 2);
     shores.set(p, Math.max(left, right) > 75 ? { left: 0, right: 0 } : { left, right });
   }
   return shores.get(p);
 }
 
-/** No hollow under a picture's feet and no step beside its lake: the land is filled up to where it
- *  stands, and eases off on both sides, never into the words. */
+// How far above a standing picture's feet the land comes, and how far beside it the land needs to
+// get back to its own shape.
+const SHELF = 6, EASE = 44;
+/** A standing picture gets a flat piece of land: none of it hangs over a hollow, and no treetop or
+ *  cloud covers its feet. One that brings its own lake or lawn gets banks up to that instead. The
+ *  land eases off on both sides, never into the words. */
 function fillUnder(tag, plan) {
   const { picture: at, stage: s } = plan;
   if (!at || tag.picture.air) return;
@@ -621,13 +648,23 @@ function fillUnder(tag, plan) {
     if (high * S < 6) return PAPER_H;
     return Math.max(foot - high * S + beside * 0.15 + (beside * beside) / 70, ...words.filter((b) => x > b.x0 - 8 && x < b.x1 + 8).map((b) => b.y1 + 10));
   };
-  for (const side of [from - 0.5, end + 0.5]) {              // a corner exactly where the lake ends
-    const i = points.findIndex((q) => q[0] > side);
-    if (i > 0) points.splice(i, 0, [side, Math.min(points[i - 1][1], points[i][1])]);
+  const corner = (x, y) => {                                 // a point exactly there
+    const i = points.findIndex((q) => q[0] > x);
+    if (i > 0) points.splice(i, 0, [x, y(points[i - 1], points[i], x)]);
+  };
+  if (!shore.left && !shore.right) {
+    const between = (a, b, x) => a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0] || 1);
+    for (const side of [from - EASE, from, end, end + EASE]) corner(side, between);
+    for (const q of points) {
+      const t = Math.max(from - q[0], q[0] - end, 0) / EASE;
+      if (t < 1) q[1] += (foot - SHELF - q[1]) * (1 - t * t * (3 - 2 * t));
+    }
+    return;
   }
+  for (const side of [from - 0.5, end + 0.5]) corner(side, (a, b) => Math.min(a[1], b[1]));
   for (const q of points) {
     const beside = Math.max(from - q[0], q[0] - end, 0);
-    q[1] = Math.min(q[1], base(q[0]) + 2 + beside / 4, beside ? bank(q[0]) : PAPER_H);
+    q[1] = Math.min(q[1], base(q[0]) + 2 + beside / 4, beside ? bank(q[0]) : foot - SHELF);
   }
 }
 
@@ -648,11 +685,13 @@ async function arrange(tag, type) {
           for (let size = widest; size >= Math.min(NAME_MIN, widest); size -= size > 200 ? 6 : 4) {
             if (size + 200 - level.price < best - 40) break;  // smaller than this cannot catch up
             for (let last = level.lastMax; last >= LAST_MIN; last -= 6) {
+              if (last > size * 0.7 && last > LAST_MIN + 6) continue;   // never bigger than the first name looks
               const plan = layOut(type, tag, s, lists, planted, cap, size, last, 0);
               if (!plan) continue;
               found.push({ plan, again: (air) => layOut(type, tag, s, lists, planted, cap, size, last, air) });
               best = Math.max(best, plan.score);
-              break;                                      // the biggest last name that fits this name
+              if (last <= 82) break;                      // the biggest last name that fits this name,
+              last = Math.max(last - 10, 82);             // and smaller big ones, which may leave a picture room
             }
           }
         }
@@ -660,17 +699,17 @@ async function arrange(tag, type) {
     }
   }
   if (!found.length) throw new CannotDraw(CROWDED);
-  // Of the best few, the one that also leaves its picture a good place.
+  // Of the best, the one that also leaves its picture a good place.
   found.sort((a, b) => b.plan.score - a.plan.score);
   let winner = null;
-  for (const f of found.slice(0, 24)) {
-    if (winner && f.plan.score + PICTURE_MAX * 0.2 <= winner.score) break;
+  for (const f of found.slice(0, 60)) {
+    if (winner && f.plan.score + pictureWorth(tag, PICTURE_MAX) <= winner.score) break;
     // Air between the lines, if there is height to spare.
     let plan = f.plan;
     for (let air = 24; air > 0; air -= 4) { const p = f.again(air); if (p && p.score > f.plan.score - 1) { plan = p; break; } }
     plan.letters = type.letters('name', plan.name.size, tag.first, plan.name.x, plan.name.y);
     plan.picture = roomForPicture(tag, plan);
-    const score = f.plan.score + (plan.picture ? plan.picture.h * 0.2 : 0);
+    const score = f.plan.score + (plan.picture ? pictureWorth(tag, plan.picture.h) : 0);
     if (!winner || score > winner.score) winner = { plan, score };
   }
   winner.plan.piece = piece;
@@ -717,11 +756,15 @@ function icon(x, name, X, Y, size) {
   icons[name](x);
   x.restore();
 }
+const whiteIcons = new Map();
 function whiteIcon(x, name, X, Y, size) {
-  const c = createCanvas(240, 240), z = c.getContext('2d');
-  z.scale(2, 2); icons[name](z); z.setTransform(1, 0, 0, 1, 0, 0);
-  z.globalCompositeOperation = 'source-in'; z.fillStyle = W; z.fillRect(0, 0, 240, 240);
-  x.drawImage(c, X, Y, size, size);
+  if (!whiteIcons.has(name)) {
+    const c = createCanvas(240, 240), z = c.getContext('2d');
+    z.scale(2, 2); icons[name](z); z.setTransform(1, 0, 0, 1, 0, 0);
+    z.globalCompositeOperation = 'source-in'; z.fillStyle = W; z.fillRect(0, 0, 240, 240);
+    whiteIcons.set(name, c);
+  }
+  x.drawImage(whiteIcons.get(name), X, Y, size, size);
 }
 
 function paintWords(x, type, tag, plan) {
@@ -749,7 +792,7 @@ function paintWords(x, type, tag, plan) {
       } else if (item.ribbon) {
         fill(x, `M${X} ${box.y0}H${X + w}L${X + w - z * 0.4} ${middle}L${X + w} ${box.y1}H${X}Z`);
         whiteIcon(x, 'CUP', X + z * 0.3, middle - z * 0.55, z * 1.1);
-        type.write(x, 'sign', z, item.ribbon, X + z * 1.7, cap('sign', z), W);
+        item.ribbon.forEach((t, i) => type.write(x, 'sign', z, t, X + z * 1.7, cap('sign', z) + (i - (item.ribbon.length - 1) / 2) * z, W));
       } else {
         if (item.icon) icon(x, item.icon, X, middle - z * (item.icon === 'ARROW' ? 0.5 : 0.58), z * (item.icon === 'ARROW' ? 1 : 1.1));
         type.write(x, 'info', z, item.text, X + (item.icon ? z * 1.22 : 0), cap('info', z));
@@ -886,9 +929,23 @@ function blackAndWhitePng({ data, width, height }) {
   return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
+// One sheet of paper for each size, used again for every tag, and read without copying it
+// (canvas.data()). A new canvas and a getImageData for each took about 9 MB outside the JavaScript
+// heap that Node was in no hurry to give back: 1.8 GB after 200 tags (measured 2026-12-22). A tag is
+// painted in one go, with no `await`, so two labels at once never share a sheet.
+const papers = new Map();
 function paint(type, tag, plan, dots) {
-  const S = dots / PAPER_W, c = createCanvas(dots, Math.round(PAPER_H * S)), x = c.getContext('2d');
-  const s = plan.stage, pixels = () => x.getImageData(0, 0, c.width, c.height);
+  const S = dots / PAPER_W;
+  const c = papers.get(dots) || createCanvas(dots, Math.round(PAPER_H * S)), x = c.getContext('2d');
+  papers.delete(dots);                                   // a tag that throws half way leaves its sheet behind
+  x.save();
+  const png = paintOn(c, x, S, type, tag, plan);
+  x.restore();
+  papers.set(dots, c);
+  return png;
+}
+function paintOn(c, x, S, type, tag, plan) {
+  const s = plan.stage, pixels = () => ({ data: c.data(), width: c.width, height: c.height });
   x.fillStyle = W; x.fillRect(0, 0, c.width, c.height);
   x.scale(S, S);
   paintWords(x, type, tag, plan);

@@ -40,7 +40,7 @@ function check(name, cond, detail) {
 
 // How many pictures each set has. A set that shrinks changes every child's order in it
 // (docs/rules/labels.md): do that between club years, and change this number with it.
-const COUNTS = { puggles: 12, cubbies: 12, sparks: 12, tnt: 12, trek: 12, journey: 12, christmas: 8, birthday: 5, plain: 6, 'step-up': 2 };
+const COUNTS = { puggles: 12, cubbies: 12, sparks: 12, tnt: 12, trek: 12, journey: 12, christmas: 8, birthday: 6, plain: 6, 'step-up': 2 };
 const BOX = { min: 260, max: 470 };   // a picture's width and height, in its own units
 const MARGIN = 40;
 // A round line or a rounded corner reaches half its width past where it is aimed. A picture may

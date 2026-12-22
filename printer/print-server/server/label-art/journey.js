@@ -1,20 +1,9 @@
 'use strict';
 // Journey, high school: the long road. Grown-up subjects, same solid black shapes with a few white cuts.
-const { fill, line, both, disc, ring, gouge, K, W } = require('./kit');
+const { fill, line, both, disc, ring, gouge, K, W, Path2D } = require('./kit');
 
 // Draw one half, then the same half turned over about the middle of a picture w wide.
 const twice = (x, w, half) => { half(); x.save(); x.translate(w, 0); x.scale(-1, 1); half(); x.restore(); };
-
-// A road on flat ground, seen from standing height. `mid(z)` is how far left or right its middle lies at
-// distance z; each edge is set square to the road, so the bends flatten with distance as real ones do.
-function road(x, mid, half, z0, z1, c, eye) {
-  const L = [], R = [];
-  for (let i = 0; i <= 80; i++) {
-    const z = z0 * Math.pow(z1 / z0, i / 80), s = (mid(z * 1.01) - mid(z * 0.99)) / (z * 0.02), n = Math.hypot(1, s);
-    for (const [side, out] of [[-1, L], [1, R]]) { const X = mid(z) + side * half(z) / n, Z = z - side * half(z) * s / n; out.push([eye.x + eye.f * X / Z, eye.y + eye.h * eye.f / Z]); }
-  }
-  x.fillStyle = c; x.beginPath(); for (const p of L.concat(R.reverse())) x.lineTo(...p); x.fill();
-}
 
 module.exports = [
   { id: 'sunrise', w: 470, h: 318, draw(x) {
@@ -60,16 +49,26 @@ module.exports = [
 
   // The road: winding away through black ground to the hills.
   { id: 'road', w: 460, h: 350, draw(x) {
-    // hills behind, one tree on the skyline
-    fill(x, 'M360 62H372V96H360Z'); disc(x, 366, 40, 27); disc(x, 348, 52, 17); disc(x, 385, 52, 17);
-    fill(x, 'M190 150C240 104 310 74 372 82C410 88 440 102 460 116V170H190Z');
-    const hill = 'M0 96C44 52 104 34 150 50C206 70 250 110 288 160H0Z'; line(x, hill, 20, W); fill(x, hill);
-    gouge(x, [[136, 66], [178, 88], [212, 126]], 11); gouge(x, [[372, 100], [404, 106], [430, 124]], 9);
-    // the near ground, and the road through it
-    const ground = 'M-10 152C120 134 340 134 470 152V356H-10Z'; x.save(); x.beginPath(); x.rect(0, 0, 460, 356); x.clip(); line(x, ground, 18, W); fill(x, ground);
-    const eye = { x: 226, y: 118, f: 300, h: 1.26 }, mid = z => z / 300 * 130 * Math.pow(1.6 / z, 0.5) * Math.sin(2.35 * Math.log(z / 1.6) - 0.5);
-    road(x, mid, () => 0.5, 1, 17, W, eye);
-    for (const [a, b] of [[1.7, 2.1], [2.55, 3.2], [4, 5.2]]) road(x, mid, z => (5 + z * 0.6) * z / 300, a, b, K, eye);
+    // two hills behind, one tree on the skyline
+    fill(x, 'M374 118H388V160H374Z'); disc(x, 381, 92, 30); disc(x, 361, 106, 19); disc(x, 402, 106, 19);
+    fill(x, 'M270 352C286 196 336 144 386 144C430 144 446 260 464 352Z');
+    fill(x, 'M-4 352C14 260 40 176 86 168C140 160 170 260 190 352Z');
+    // the hill, and the road that winds over it
+    const hill = 'M4 354C40 330 74 246 112 172C146 104 186 58 236 58C290 58 326 110 356 176C388 248 420 332 456 354Z';
+    line(x, hill, 20, W); fill(x, hill);
+    const mid = (t) => 226 + 104 * Math.pow(1 - t, 0.75) * Math.sin(7.4 * t - 0.5), up = (t) => 356 - 300 * (t < 0 ? t * 1.6 : Math.pow(t, 0.86));
+    const edge = (side, from, to, half) => Array.from({ length: 61 }, (_, i) => {
+      const t = from + ((to - from) * i) / 60, dx = mid(t + 0.004) - mid(t - 0.004), dy = up(t + 0.004) - up(t - 0.004), n = Math.hypot(dx, dy) || 1;
+      return [mid(t) - (side * half(t) * dy) / n, up(t) + (side * half(t) * 0.62 * dx) / n];
+    });
+    const strip = (from, to, half, ink) => {
+      x.fillStyle = ink; x.beginPath();
+      for (const q of [...edge(-1, from, to, half), ...edge(1, from, to, half).reverse()]) x.lineTo(...q);
+      x.fill();
+    };
+    x.save(); x.clip(new Path2D(hill));
+    strip(-0.12, 1.02, (t) => 7 + 46 * Math.pow(1 - Math.min(t, 1), 1.25), W);
+    for (const [from, to] of [[0.03, 0.13], [0.2, 0.29], [0.37, 0.45]]) strip(from, to, (t) => 6.5 - 5 * t, K);
     x.restore();
   } },
 
