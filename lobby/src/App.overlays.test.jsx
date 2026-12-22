@@ -183,6 +183,31 @@ describe('the room rules, wired up', () => {
     expect(container.querySelectorAll('.checkout-name__chip')).toHaveLength(8);
   }, 10_000);
 
+  it('with motion on the list sinks away, but never keeps names up once naming stops, nor under a check-in moment', async () => {
+    clockAt(19, 45);
+    setup({ reduceMotion: false });
+    const { container } = await mount();
+    // Four left, then three: the guard stops the names, so the list is gone at once, no fade.
+    await act(async () => { bound.checkout({ entries: kids(4), printed: 40, at: Date.now() }); });
+    expect(container.querySelectorAll('.checkout-name__chip')).toHaveLength(4);
+    await act(async () => { bound.checkout({ entries: kids(3), printed: 40, at: Date.now() }); });
+    expect(container.querySelector('.checkout-leave--child')).not.toBeNull();
+    expect(container.querySelector('.checkout-name__chip')).toBeNull();
+    cleanup();
+    live.reset();
+    live.signIn();
+    clockAt(19, 45);
+    setup({ reduceMotion: false });
+    // Mid-fade, a child arrives: the name has the foot in the same frame.
+    const rush = await mount();
+    await act(async () => { bound.checkout({ entries: kids(9), printed: 40, at: Date.now() }); });
+    await waitFor(() => expect(Number(rush.container.querySelector('.checkout-board').style.opacity)).toBeGreaterThan(0.9));
+    await act(async () => { bound.checkout({ entries: kids(9).slice(1), printed: 40, at: Date.now() }); });
+    expect(rush.container.querySelector('.checkout-board--list')).not.toBeNull();
+    await act(async () => { bound.checkin({ firstName: 'Ann', club: 'Sparks', id: 'a2', at: Date.now() }); });
+    expect(rush.container.querySelector('.checkout-board')).toBeNull();
+  });
+
   it('at or below the naming guard a leaving child is "A child", and before 7:30 nothing is said', async () => {
     clockAt(19, 45);
     setup();

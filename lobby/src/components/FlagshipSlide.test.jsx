@@ -10,6 +10,7 @@ const { fireWelcome } = await import('../lib/confetti.js');
 const {
   FLAGSHIP_DURATION_SEC, FLAGSHIP_LINES, FLAGSHIP_STYLES, FLAGSHIP_VERSIONS, flagshipLabel, flagshipPick,
 } = await import('../lib/flagship.js');
+const { HANDOFF } = await import('../lib/lobbyMotion.js');
 const { default: FlagshipSlide, beatSheet, PARADE } = await import('./FlagshipSlide.jsx');
 
 afterEach(() => {
@@ -104,6 +105,18 @@ describe('FlagshipSlide: the church logo, huge (owner 2026-10-13)', () => {
       cleanup();
       const other = render(<FlagshipSlide pick={{ style, version: 'glad' }} />);
       expect(other.container.querySelector('.flagship-parade')).toBeNull();
+    }
+  });
+
+  it('after a slide of words, nothing lands until those words have cleared', () => {
+    // The outgoing headline is gone by the spread cap and one exit.
+    expect(HANDOFF.hold).toBeGreaterThanOrEqual(HANDOFF.exitSpread + HANDOFF.exit);
+    for (const { style, version } of PICKS) {
+      const s = beatSheet(style, version, HANDOFF.flagship);
+      const plain = beatSheet(style, version);
+      expect(s.welcomeAt ?? s.lead, `${style}/${version}`).toBeGreaterThanOrEqual(HANDOFF.hold - 1e-9);
+      expect(s.still).toBeCloseTo(plain.still + HANDOFF.flagship, 6);
+      expect(s.still).toBeLessThan(FLAGSHIP_DURATION_SEC - 2);
     }
   });
 

@@ -1,7 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { M } from '../lib/motion.jsx';
-import { DUR, EASE, SHAPES } from '../lib/brand.js';
+import { DUR, EASE } from '../lib/brand.js';
+import { FOOT_HOLD, holdThenLand } from '../lib/lobbyMotion.js';
 import { getAllClubs, getClubPalette } from '../lib/clubs.js';
 import {
   FOOT_BOX_U, FOOT_FLOOR_PX, OVERLAY, fitFoot, footGrows, footRange, footTop, moreLabel, nameChipSeat, waitingLabel,
@@ -32,8 +33,8 @@ import {
 // meaning when the first is what we know is how a child gets left behind.
 //
 // The look (rebrand stage 4b-2) is the kit's card, the printer dashboard's: a
-// white card with a hard offset shadow and a house-blue tab carrying its title
-// (the kit's wavy tab on the one-line card), the count in Paytone One. WHERE it goes is always the foot (src/lib/overlayFit.js
+// white card with a hard offset shadow and a solid house-blue block carrying its
+// title at the left end, the count in Paytone One. WHERE it goes is always the foot (src/lib/overlayFit.js
 // OVERLAY.foot, boardPlacement): the strip under the copy's lowest line, from
 // the left gutter to the corner chip, the first-run card's seat. The slides above it
 // carry on as normal (owner, 2026-10-07: "The still remaining kids list should
@@ -50,7 +51,8 @@ import {
 //    (Owner, 2026-10-08: the "not checked out yet · N labels printed tonight"
 //    line under the title is gone; each plate's "N waiting" says the count.)
 //  - A stale or empty board, or the anonymous line, is a one-line card on the
-//    strip's floor, in the same words.
+//    strip's floor, in the same words. The empty board has no title: "Still to
+//    be picked up" beside "Everyone has been checked out" contradicts itself.
 //
 // It only ever shows at pickup time (from 7:30 pm by itself, since 2026-10-08:
 // checkoutBoard.js decideBoard), so there is no longer a count-line-only
@@ -213,16 +215,15 @@ export default function CheckoutBoard({ decision, checkout, calm, demo = false, 
   const anim = calm
     ? {}
     : {
-        initial: { opacity: 0, y: '6%', scale: 0.96 },
-        animate: { opacity: 1, y: '0%', scale: 1 },
-        transition: { duration: DUR.settle, ease: EASE.settle },
+        // A beat after a "has checked out" banner starts to sink, the card
+        // rises; handing the foot TO a banner, it sinks and fades under it
+        // (App keeps it for that only while names may still be shown).
+        ...holdThenLand(FOOT_HOLD, DUR.settle, { opacity: 0, y: '6%', scale: 0.96 }, { opacity: 1, y: '0%', scale: 1 }, EASE.settle),
+        exit: { opacity: 0, y: '8%', transition: { duration: DUR.exit, ease: EASE.exit } },
       };
 
   const tab = (/** @type {import('react').ReactNode} */ more = null) => (
     <div className="checkout-tab">
-      <svg viewBox={SHAPES.tab.viewBox} preserveAspectRatio="none" aria-hidden="true" focusable="false">
-        <path d={SHAPES.tab.d} fill="currentColor" />
-      </svg>
       <h2 className="checkout-title">Still to be picked up</h2>
       {more}
     </div>
@@ -293,7 +294,7 @@ export default function CheckoutBoard({ decision, checkout, calm, demo = false, 
           </>
         ) : (
           <>
-            {tab()}
+            {state !== BOARD_EMPTY && tab()}
             {demoTag}
 
             {state === BOARD_EMPTY && (

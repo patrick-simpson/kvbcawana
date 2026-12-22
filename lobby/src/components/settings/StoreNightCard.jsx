@@ -8,12 +8,23 @@ import { getStoreNight, putStoreNight } from '../../lib/workerClient.js';
 // tonight's event title), On and Off override it for tonight only, then it goes back
 // to Automatic (Off too since owner 2026-11-29: an Off with no end printed no SHARES
 // box on every later store night; worker/src/shares.js, routes.md 10.20). Counts only: the page never sees a name or a balance.
+// In batch mode (docs/rules/batch-mode.md) nobody is topped up in the registration
+// system: the store page starts every child at 10 or more, so the card says that and
+// links to it. The top-up line comes back by itself if the Worker ever tops up again.
 
 export const STORE_MODES = [
   { mode: 'auto', label: 'Automatic', hint: 'Follows the calendar: on when tonight’s church calendar or the registration system’s own meeting says “store”.' },
   { mode: 'on', label: 'On', hint: 'On for tonight only. Share balances show on the labels whatever the calendars say, then it goes back to Automatic.' },
   { mode: 'off', label: 'Off', hint: 'Off for tonight only. No share balances on the labels whatever the calendars say, then it goes back to Automatic.' },
 ];
+
+/** The Awana store page, on this site (site/tools/store/). */
+export const STORE_PAGE_URL = '/tools/store/';
+
+/** Has the Worker really topped anyone up tonight? Never in batch mode: then there is no line. @param {any} t */
+export function toppedUp(t) {
+  return Boolean(t && (t.given || t.full || t.unknown || t.error === 'no-permission'));
+}
 
 /** The TwoTimTwo top-up line (worker/src/topup.js): counts only. @param {any} t */
 export function topUpWords(t) {
@@ -35,7 +46,7 @@ export function storeNightWords(v) {
   if (!v) return '';
   const balances = v.readAt
     ? `${v.balances} balances read from the registration system ${agoWords(v.readAt)}.`
-    : 'Balances are read from the registration system when club opens (about 4:30 pm).';
+    : 'Balances come from the registration system before store night. None are in for tonight yet.';
   if (!v.active) {
     if (v.mode === 'off') return `Off for tonight: labels show no share balances. ${balances}`;
     return `Tonight is not store night. ${balances}`;
@@ -68,7 +79,8 @@ export default function StoreNightCard() {
 
   return (
     <PanelCard title="Awana store night" tab="var(--brand-sun, #F7B917)">
-      <p className="hint">On store nights each name tag shows the child’s shares in a box, and any child under 10 is topped up to 10 in the registration system after checking in. Every club night the lobby TV shows “+N SHARES!” for shares earned since last week.</p>
+      <p className="hint">On store nights each name tag shows the child’s shares in a box. Every child starts at 10 or more on the store page, where helpers take off what each child spends. Every club night the lobby TV shows “+N SHARES!” for shares earned since last week.</p>
+      <a className="panel-button secondary section-jump" href={STORE_PAGE_URL} target="_blank" rel="noopener">Open the store page</a>
       {problem && <p className="hint hint--warn" role="status">{problem}</p>}
       {!data && !problem && <p className="hint" role="status">Reading…</p>}
       {data && (
@@ -84,7 +96,7 @@ export default function StoreNightCard() {
           </div>
           <p className="hint">{STORE_MODES.find((m) => m.mode === data.mode)?.hint}</p>
           <p className="hint" role="status" data-store-night-status>{storeNightWords(data)}</p>
-          {data.active && data.topup && <p className="hint" data-store-night-topup>{topUpWords(data.topup)}</p>}
+          {data.active && toppedUp(data.topup) && <p className="hint" data-store-night-topup>{topUpWords(data.topup)}</p>}
         </>
       )}
     </PanelCard>

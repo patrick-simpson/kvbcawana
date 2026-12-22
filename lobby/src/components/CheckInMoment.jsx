@@ -423,6 +423,8 @@ export default function CheckInMoment({ event, step = 0, audioEnabled, clubPhras
 
   const modeClass = { birthday: 'birthday', first: 'first-timer', back: 'welcome-back', welcome: 'welcome', book: 'book-done' }[moment];
 
+  const crest = clubKey === 'Cubbies' ? 'var(--brand-cream)' : null;
+
   return (
     <div
       ref={rootRef}
@@ -430,7 +432,11 @@ export default function CheckInMoment({ event, step = 0, audioEnabled, clubPhras
       style={{ '--club-primary': club.primary, '--club-deep': club.deep, '--club-tint': club.accent }}
       data-club={clubKey}
     >
-      {/* The two waves: deep behind, club colour in front, each rising on
+      {/* Cubbies' blue is close to the lobby's night-blue field, so its two
+          waves alone carry a cream line along the edge that meets the field:
+          the back wave's crest, then the front one's from where it comes over
+          the back one. Never where the words stand.
+          The two waves: deep behind, club colour in front, each rising on
           its own wrapper at the start of the run and dropping away at its
           end. A new club mid-run sweeps its wave in over the old one. */}
       <M.div
@@ -445,6 +451,7 @@ export default function CheckInMoment({ event, step = 0, audioEnabled, clubPhras
             key={clubKey}
             className="checkin__wave checkin__wave--back"
             color={club.deep}
+            crest={crest}
             flip
             style={{ zIndex: step + 1 }}
             initial={{ x: '102%' }}
@@ -466,6 +473,8 @@ export default function CheckInMoment({ event, step = 0, audioEnabled, clubPhras
             key={clubKey}
             className="checkin__wave checkin__wave--front"
             color={club.primary}
+            crest={crest}
+            crestFrom={0.51}
             style={{ zIndex: step + 1 }}
             initial={{ x: '102%' }}
             animate={{ x: 0 }}

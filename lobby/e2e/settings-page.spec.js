@@ -95,6 +95,22 @@ test.describe('signed in', () => {
     expect(new Set(withSession.map((h) => h.device)).size).toBe(1);
   });
 
+  test('on a phone the sign-in readout stands under the title, never on it', async ({ page }) => {
+    for (const width of [360, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/settings.html?lowPower=1');
+      const header = page.getByRole('dialog', { name: 'Settings' }).locator('.panel-header');
+      await expect(header.locator('.status-line')).toContainText('Signed in');
+      await page.evaluate(() => document.fonts.ready);
+      const title = await header.locator('h2').boundingBox();
+      const pill = await header.locator('.status-line').boundingBox();
+      expect(pill.y, `at ${width}`).toBeGreaterThanOrEqual(title.y + title.height);
+      expect(pill.x + pill.width, `at ${width}`).toBeLessThanOrEqual(width);
+      // One line, drawn whole.
+      expect(await header.locator('h2').evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientHeight < 45), `at ${width}`).toBe(true);
+    }
+  });
+
   test('the device name is the owner\'s to set, and the next calls carry it', async ({ page }) => {
     await page.goto('/settings.html?lowPower=1');
     const dialog = page.getByRole('dialog', { name: 'Settings' });

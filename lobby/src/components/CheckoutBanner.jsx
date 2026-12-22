@@ -1,6 +1,7 @@
 import { AnimatePresence } from 'framer-motion';
 import { M } from '../lib/motion.jsx';
 import { DUR, EASE } from '../lib/brand.js';
+import { FOOT_HOLD, holdThenLand } from '../lib/lobbyMotion.js';
 import { getClubPalette } from '../lib/clubs.js';
 import { leaveText } from '../lib/checkoutLeaves.js';
 
@@ -34,8 +35,7 @@ function Banner({ item, calm }) {
   const motion = calm
     ? {}
     : {
-        initial: { opacity: 0, y: '40%' },
-        animate: { opacity: 1, y: '0%', transition: { duration: DUR.settle, ease: EASE.settle } },
+        ...holdThenLand(FOOT_HOLD, DUR.settle, { opacity: 0, y: '40%' }, { opacity: 1, y: '0%' }, EASE.settle),
         exit: { opacity: 0, y: '30%', transition: { duration: DUR.exit, ease: EASE.exit } },
       };
   return (

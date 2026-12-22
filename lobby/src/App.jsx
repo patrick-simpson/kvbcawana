@@ -42,7 +42,7 @@ import { useTheme } from './hooks/useTheme.js';
 import { useCalendar } from './hooks/useCalendar.js';
 import { useWeather } from './hooks/useWeather.js';
 import { useSnowForecast } from './hooks/useSnowForecast.js';
-import { LobbyLiveContext } from './lib/lobbyLive.jsx';
+import { ClockCornerContext, LobbyLiveContext } from './lib/lobbyLive.jsx';
 import { CopyRoomContext } from './lib/copyRoom.js';
 import { localDateStr } from './lib/calendarLogic.js';
 import { PREVIEW_PROMOS, previewPromo, promoHasOwnTab } from './lib/promos.js';
@@ -1316,6 +1316,14 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [clockOn]);
   const clockItem = clockOn ? clockSnapshot(clockNow) : null;
+  // ...and while the Grand Prix end card is up: its church logo has that
+  // corner (ClockCornerContext). A count, not a flag, so a preview over the
+  // slideshow's own showing cannot give the corner back too early.
+  const [cornerTakers, setCornerTakers] = useState(0);
+  const takeClockCorner = useCallback(() => {
+    setCornerTakers((n) => n + 1);
+    return () => setCornerTakers((n) => n - 1);
+  }, []);
 
   // The sync note is opt-out (#351). Gated at RENDER, not at capture, so
   // turning it off in Settings hides one that is already up rather than
@@ -1556,6 +1564,14 @@ export default function App() {
   // top band down under them.
   // The simplified-mode confirmation hangs there too: at the bottom it sat
   // on the tonight strip, which simplified mode keeps.
+  // Handing the foot to a "has checked out" banner, the list sinks and fades
+  // rather than blinking off (AnimatePresence holds its last frame a moment).
+  // Only while the list may still name children: once it may not (few left,
+  // stale, switched off), or a child's check-in moment takes the foot, this is
+  // false and the whole layer goes in the same frame, mid-fade or not. Never
+  // with motion off.
+  const boardMaySink = room.banner != null && boardDecision.state === BOARD_NAMES
+    && config.reduceMotion !== true && config.panicMode !== true;
   const { panicUp, flagCount, flagsUp } = flagTabs({
     overlay, panicMode: config.panicMode, demoActive, rehearsalActive,
   });
@@ -1607,6 +1623,7 @@ export default function App() {
     <ZeroAnimationContext.Provider value={config.reduceMotion}>
     <BackwardsContext.Provider value={backwards}>
     <LobbyLiveContext.Provider value={lobbyLive}>
+    <ClockCornerContext.Provider value={takeClockCorner}>
     <CopyRoomContext.Provider value={copyRoom}>
     <MotionConfig reducedMotion={config.reduceMotion ? 'always' : 'user'}>
     <div
@@ -1749,7 +1766,7 @@ export default function App() {
               loads={0}
               // Not over the opening ceremony's copy of the projector (it has
               // its own clock, and the chip covered the pledge's last line).
-              hidden={FLAGS.overlay || scoreView != null || mirrorUp}
+              hidden={FLAGS.overlay || scoreView != null || mirrorUp || cornerTakers > 0}
               showNote={syncNote}
               size="calc(3.1 * var(--tv-u, min(1vw, 1.7778vh)))"
             />
@@ -1783,10 +1800,14 @@ export default function App() {
           check-in banner — a child arriving at the door outranks the pickup
           list. All the visibility judgement is in the pure decideBoard(); see
           src/lib/checkoutBoard.js for why it is gated. */}
-      {room.board && (
-        <ErrorBoundary label="checkout-board" eventKey={boardNow} onError={() => recordLayerFault('pickup board')}>
-          <CheckoutBoard decision={boardDecision} checkout={boardData} calm={config.panicMode === true} demo={boardDemo} grow={room.footMayGrow} />
-        </ErrorBoundary>
+      {(room.board || boardMaySink) && (
+        <AnimatePresence>
+          {room.board && (
+            <ErrorBoundary key="checkout-board" label="checkout-board" eventKey={boardNow} onError={() => recordLayerFault('pickup board')}>
+              <CheckoutBoard decision={boardDecision} checkout={boardData} calm={config.panicMode === true} demo={boardDemo} grow={room.footMayGrow} />
+            </ErrorBoundary>
+          )}
+        </AnimatePresence>
       )}
 
       {/* "<First name> has checked out", one child at a time, in the foot in
@@ -2084,6 +2105,7 @@ export default function App() {
     </div>
     </MotionConfig>
     </CopyRoomContext.Provider>
+    </ClockCornerContext.Provider>
     </LobbyLiveContext.Provider>
     </BackwardsContext.Provider>
     </ZeroAnimationContext.Provider>

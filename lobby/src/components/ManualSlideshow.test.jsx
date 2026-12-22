@@ -8,6 +8,7 @@ import { ZeroAnimationContext } from '../lib/motion.jsx';
 import { getVideo } from '../lib/videoStore.js';
 import { SEAMLESS_GRACE_SEC, previewPromo } from '../lib/promos.js';
 import { GRAND_PRIX } from './promos/GrandPrixPromo.jsx';
+import { HANDOFF } from '../lib/lobbyMotion.js';
 
 vi.mock('../lib/videoStore.js', () => ({
   getVideo: vi.fn(),
@@ -671,7 +672,9 @@ describe('ManualSlideshow: the flagship\'s 3D intro', () => {
     expect(intro().closest('.flagship').dataset.style).toBe('bounce');
     expect(intro().closest('.flagship').dataset.version).toBe('glad');
     // No 10 s timer: the showing outlives it while the video plays.
-    at(4_100);
+    // It comes in after a words slide, so the welcome and the film both wait
+    // for those words to go (HANDOFF.flagship) before the usual 4.1 s.
+    at(4_100 + HANDOFF.flagship * 1000);
     media.currentTime = 0.1;
     at(400);
     expect(chrome().className).toContain('lobby-chrome--handed-over');

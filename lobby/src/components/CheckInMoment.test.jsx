@@ -471,3 +471,25 @@ describe('CheckInMoment: "+N SHARES!" (owner 2026-11-21)', () => {
     }
   });
 });
+
+describe('the Cubbies wave', () => {
+  // Its blue nearly matches the lobby's night-blue field (2026-12-22).
+  it('carries a cream line where it meets the field, never behind the words; no other club does', () => {
+    const { container } = render(still(<CheckInMoment event={kid({ club: 'Cubbies' })} />));
+    expect(container.querySelectorAll('.brand-wave__crest')).toHaveLength(2);
+    const line = container.querySelector('.checkin__wave--back .brand-wave__crest');
+    expect(line.getAttribute('stroke')).toBe('var(--brand-cream)');
+    // The front wave's line starts past the words: it fades in from the middle.
+    const front = container.querySelector('.checkin__wave--front');
+    const fade = front.querySelector('linearGradient');
+    expect(front.querySelector('.brand-wave__crest').getAttribute('stroke')).toBe(`url(#${fade.id})`);
+    expect(Number(fade.querySelector('stop').getAttribute('offset'))).toBeGreaterThan(0.4);
+    // The top edge only: never down the wave's sides or along its foot.
+    expect(line.getAttribute('d')).not.toMatch(/[LZ]/i);
+    for (const club of ['Puggles', 'Sparks', 'T&T', 'Trek', 'Journey']) {
+      cleanup();
+      const other = render(still(<CheckInMoment event={kid({ club })} />)).container;
+      expect(other.querySelector('.brand-wave__crest'), club).toBeNull();
+    }
+  });
+});

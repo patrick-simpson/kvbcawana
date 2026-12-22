@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { M, ZeroAnimationContext } from '../lib/motion.jsx';
-import { DOODLES, EASE } from '../lib/brand.js';
+import { DOODLES, DUR, EASE } from '../lib/brand.js';
+import { holdThenLeave, vanishAtSwap } from '../lib/lobbyMotion.js';
 import { keyframes, landsAt, EASE_OUT } from './promos/kit.jsx';
 import { ARRIVAL, squishLand, withSquish } from '../lib/squish.js';
 import { fireWelcome } from '../lib/confetti.js';
@@ -51,6 +52,12 @@ import twoLineSvg from '../../../shared/brand/logos/kvbc-awana-two-line.svg?raw'
 //                  wave's edge crosses the logo's middle)
 //           after  the glad line lands
 // Nothing moves after the last landing: about 3 s in (bounce, pop), 6.2 s (parade).
+//
+// After a slide of words every beat above waits `wait` (HANDOFF.flagship; with
+// the opening pause every sheet has, the wait any slide's words make), so the logo and "Welcome to" never land across the
+// old headline as it lifts; the sky crossfades underneath meanwhile. On the
+// way out the logo and its line go first, in DUR.exit, before the next
+// slide's words land.
 //
 // The intro film (`intro`, ManualSlideshow's choice, now and then): the bounce
 // + glad showing (FLAGSHIP_INTRO_PICK) without taking this screen's turn,
@@ -125,10 +132,11 @@ function bezierTimeFor(curve, p) {
  * sheet the component draws from (and the tests read).
  * @param {'bounce' | 'pop' | 'parade'} style
  * @param {'glad' | 'welcome'} version
+ * @param {number} [wait]  seconds the whole sheet holds first
  */
-export function beatSheet(style, version) {
-  const L = LEAD[version];
-  const welcomeAt = version === 'welcome' ? WELCOME_AT : null;
+export function beatSheet(style, version, wait = 0) {
+  const L = LEAD[version] + wait;
+  const welcomeAt = version === 'welcome' ? WELCOME_AT + wait : null;
   if (style === 'bounce') {
     const letterAt = (i) => L + i * HOP.stagger + (i >= 5 ? HOP.wordGap : 0);
     const last = letterAt(9) + HOP.up + HOP.down;
@@ -275,6 +283,13 @@ function logoBeats(sheet) {
   };
 }
 
+/** On the way out the logo and its line clear first (or at the stinger's cover). */
+const COPY_LEAVES = {
+  leave: (/** @type {boolean} */ wipe) => (wipe
+    ? vanishAtSwap({ opacity: 1 }, { opacity: 0 })
+    : holdThenLeave(0, DUR.exit, { opacity: 1 }, { opacity: 0 }, EASE.exit)),
+};
+
 const BASELINE = { originX: 0.5, originY: 1 };
 
 /**
@@ -369,23 +384,26 @@ function Parade({ sheet }) {
  * The flagship welcome slide, full-bleed behind the check-in moment.
  * `pick` fixes the style and wording (tests); without it each showing takes
  * this screen's next turn. `intro` plays the intro film (see above); `paused`
- * is names on screen, for it.
+ * is names on screen, for it. `wait`: seconds to hold before the first piece
+ * lands (the last slide's words clearing), fixed when the slide appears.
  * @param {{
  *   pick?: { style: 'bounce' | 'pop' | 'parade', version: 'glad' | 'welcome' },
  *   intro?: boolean,
  *   paused?: boolean,
+ *   wait?: number,
  *   onHandOver?: (state: { away: boolean, rest: boolean }) => void,
  *   onFinished?: () => void,
  * }} props
  */
-export default function FlagshipSlide({ pick, intro = false, paused = false, onHandOver, onFinished } = {}) {
+export default function FlagshipSlide({ pick, intro = false, paused = false, wait = 0, onHandOver, onFinished } = {}) {
   const zero = useContext(ZeroAnimationContext);
   // Fixed when the slide first appears: no re-render ever replays a beat.
   const [show] = useState(() => {
     const { style, version } = pick ?? (intro ? FLAGSHIP_INTRO_PICK : nextFlagshipPick());
-    const sheet = beatSheet(style, version);
+    const sheet = beatSheet(style, version, wait);
     return {
       sheet,
+      wait,
       logo: logoBeats(sheet),
       ink: style === 'parade' ? inkBeat(sheet) : null,
       pop: style === 'pop' ? logoPop(sheet.popAt) : null,
@@ -433,7 +451,7 @@ export default function FlagshipSlide({ pick, intro = false, paused = false, onH
 
       {style === 'parade' && <Parade sheet={sheet} />}
 
-      <div className="flagship-copy" aria-hidden="true">
+      <M.div className="flagship-copy" aria-hidden="true" variants={COPY_LEAVES}>
         <Ink className="flagship-ink" {...inkProps}>
           {version === 'welcome' && (
             <M.div className="flagship-line flagship-line--welcome" {...show.welcome}>
@@ -462,9 +480,9 @@ export default function FlagshipSlide({ pick, intro = false, paused = false, onH
             </M.div>
           )}
         </Ink>
-      </div>
+      </M.div>
 
-      {intro && <FlagshipIntro paused={paused} onHandOver={onHandOver} onFinished={onFinished} />}
+      {intro && <FlagshipIntro paused={paused} wait={show.wait} onHandOver={onHandOver} onFinished={onFinished} />}
     </div>
   );
 }

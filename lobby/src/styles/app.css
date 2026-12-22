@@ -589,9 +589,10 @@ html, body, #root {
 }
 /* The stinger (ManualSlideshow.jsx): a full-screen house wave that sweeps
    up over the lobby whenever a transition involves a slide that holds
-   check-ins, so a poster arrives as its own moment. Two waves (sunflower
-   behind, Awana orange in front) with solid fills under their crests so
-   nothing shows through mid-sweep. */
+   check-ins, so a poster arrives as its own moment. Two solid colors
+   (sunflower behind, Awana orange in front), each with a wavy edge above AND
+   below, so no flat edge ever crosses the screen: the shapes are
+   STINGER_LAYERS (src/lib/lobbyMotion.js), drawn past the box on purpose. */
 .slide-stinger {
   position: absolute;
   left: -3%;
@@ -601,29 +602,11 @@ html, body, #root {
   z-index: 6;
   pointer-events: none;
 }
-.slide-stinger__wave--back {
-  height: 118%;
-}
-.slide-stinger__wave--front {
-  height: 108%;
-}
-/* The solid bodies under each wave. They start below each crest (so no flat
-   edge ever pokes above a wave) and run 22% past the box's bottom, which is
-   what keeps the bottom of the screen covered while the stinger holds 14%
-   high (STINGER_Y in ManualSlideshow.jsx). */
-.slide-stinger__fill {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -22%;
-}
-.slide-stinger__fill--back {
-  height: 112%;
-  background: var(--brand-sun);
-}
-.slide-stinger__fill--front {
-  height: 104%;
-  background: var(--brand-orange);
+.slide-stinger svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 /* ── Typed slides: video slides ──────────────────────────── */
 .manual-slide-video-wrap {
@@ -1057,8 +1040,8 @@ html, body, #root {
   width: 100%;
 }
 .checkin__sticker .brand-sticker__text {
-  /* The mockup's 2.05u and 3.4u in Galindo, times 1.057 to hold its caps. */
-  font-size: calc(2.17 * var(--u));
+  /* BIRTHDAY, the longest word, sits inside the star and not in its points. */
+  font-size: calc(1.85 * var(--u));
   text-transform: uppercase;
 }
 /* Sized by the sticker's own moment, not the root's: an outgoing HAPPY
@@ -1645,6 +1628,17 @@ html, body, #root {
      mockup's dashboard draws its PRINTER / ONLINE chip. */
   background: var(--brand-cubbies-deep);
   translate: 5px 4px;
+}
+/* ...and the badge's own face over it, so the plate shows only as an edge
+   along the right and bottom, not as a dark block inside the outline. (A
+   background on the badge itself would paint UNDER the plate.) */
+.panel .status-line::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 12px;
+  background: var(--brand-blue);
 }
 .panel .status-line .dot {
   flex: none;
@@ -2296,12 +2290,19 @@ html, body, #root {
   transform-origin: 85% 70%;
 }
 .corner-chip__note {
-  margin-top: 0.35rem;
+  /* Its own dark strip under the chip, in the chip plate's tone: plain white
+     words vanished on a light slide (the peach field). Snug to the chip, so
+     the stack keeps to its 14u. */
+  margin-top: calc(0.4 * var(--tv-u, min(1vw, 1.7778vh)));
+  padding: 0.24em 0.75em 0.28em;
+  border-radius: 999px;
+  background: rgba(3, 4, 4, 0.7);
   font-family: var(--font-body);
   font-weight: 700;
-  font-size: calc(1.1 * var(--tv-u, min(1vw, 1.7778vh)));
+  font-size: calc(1.25 * var(--tv-u, min(1vw, 1.7778vh)));
+  line-height: 1.15;
+  white-space: nowrap;
   color: #fff;
-  text-shadow: 0 1px 0 rgba(3, 4, 4, 0.45);
 }
 
 /* ── Embedded: the bottom-right corner belongs to the host ─────────────
@@ -3381,7 +3382,9 @@ input:focus-visible {
 
 /* ── Who's still here board (CheckoutBoard.jsx) ─────────────────────────────
    The kit's card, the printer dashboard's: white, a hard offset shadow in
-   the house blue, and a wavy tab carrying the title. Each name is a chip in
+   the house blue, and a solid blue block with a rounded right end carrying the
+   title (never the kit's wavy tab: stretched to a strip or a line, its wave cut
+   through the words). Each name is a chip in
    its club's colour (Paytone One on the club, a hard shadow in its deep
    shade), each club's run of chips led by its plate; the count is Paytone
    One. It always stands in the foot (src/lib/overlayFit.js OVERLAY.foot,
@@ -3440,17 +3443,16 @@ input:focus-visible {
   position: relative;
   flex: none;
   display: flex;
-  align-items: center;
-  color: var(--brand-blue);
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.45em;
+  width: 9.4em;
+  padding: 0.5em 1em 0.6em 0.9em;
+  background: var(--brand-blue);
+  border-radius: 0 1.2em 1.2em 0;
 }
-.checkout-board.stale .checkout-tab { color: var(--brand-hot); }
-.checkout-tab svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
+.checkout-board.stale .checkout-tab { background: var(--brand-hot); }
 .checkout-title {
   position: relative;
   margin: 0;
@@ -3462,28 +3464,29 @@ input:focus-visible {
   letter-spacing: 0.1em;
   line-height: 1.05;
   text-transform: uppercase;
-  white-space: nowrap;
+  text-wrap: balance;
   color: #fff;
 }
 
 /* One line (a stale or empty board, or the anonymous line) on a small card
-   on the strip's floor; the tab rides its left end, its wave eating into its right end. */
+   on the strip's floor, tall and large enough to read across the lobby. The
+   blue block stands at its left end; the finished card ("Everyone has been
+   checked out") has no title, so its words get the padding instead. */
 .checkout-board--line {
   display: flex;
-  align-items: center;
-  gap: 0.8em;
-  padding: 0.45em 1.1em 0.45em 0;
+  align-items: stretch;
+  gap: 1.1em;
+  padding: 0 1.5em 0 0;
 }
-.checkout-board--line .checkout-tab {
-  align-self: stretch;
-  margin: -0.45em 0;
-  padding: 0 3.6em 0 1em;
-}
+.checkout-board--line.empty { padding-left: 1.5em; }
+.checkout-board--line .checkout-demo { align-self: center; }
 .checkout-board--line .checkout-line {
+  align-self: center;
   margin: 0;
-  font-size: 1.2em;
+  padding: 0.55em 0;
+  font-size: 1.7em;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 /* The list: the card fills the strip, the tab its left end
@@ -3499,25 +3502,7 @@ input:focus-visible {
   column-gap: 0.8em;
   padding: 0.45em 0.9em 0.45em 0;
 }
-/* The wavy tab is a corner shape (its wave runs corner to corner), so on a
-   column this tall it would leave the tab's lower rows on the white card:
-   the list's tab is a solid house-blue panel with a round right edge. */
-.checkout-board--list .checkout-tab {
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 0.45em;
-  width: 9.4em;
-  margin: -0.45em 0;
-  padding: 0.5em 1em 0.6em 0.9em;
-  background: var(--brand-blue);
-  border-radius: 0 1.2em 1.2em 0;
-}
-.checkout-board--list .checkout-tab svg { display: none; }
-.checkout-board--list .checkout-title {
-  white-space: normal;
-  text-wrap: balance;
-}
+.checkout-board--list .checkout-tab { margin: -0.45em 0; }
 .checkout-run {
   min-width: 0;
   min-height: 0;
@@ -3920,6 +3905,12 @@ details.advanced-fields > .hint { display: block; margin-bottom: 0.9rem; }
   height: 100%;
   display: block;
 }
+/* A line along the crest, the same weight all the way (the wave is stretched
+   to its box, and a plain stroke would stretch with it). */
+.brand-wave__crest {
+  stroke-width: calc(0.45 * var(--u, 1vw));
+  vector-effect: non-scaling-stroke;
+}
 .brand-tab {
   position: absolute;
   left: 0;
@@ -4237,6 +4228,14 @@ details.advanced-fields > .hint { display: block; margin-bottom: 0.9rem; }
   .tool { grid-template-columns: minmax(0, 1fr); gap: 0.3rem; }
   .panel--settings .actions .settings-live { display: none; }
   .panel--settings .actions > * { flex: 1 1 0; }
+}
+/* A phone's width: the title has its own row and the sign-in readout the next,
+   across from a screen's "All screens" button. On one row the readout covered the
+   title's last word. (A short, wide screen has room for both on one row.) */
+@media (max-width: 719px) {
+  .panel--settings .panel-header h2 { grid-column: 1 / -1; font-size: 1.45rem; }
+  .panel--settings .panel-header .status-line { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
+  .panel--settings .panel-header .status-line:has(+ .settings-screen-back) { justify-self: end; }
 }
 
 /* Settings → Pickup board: the live preview, a 16:9 frame whose --u is 1% of its own width, so the board inside draws at
