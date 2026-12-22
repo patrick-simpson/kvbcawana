@@ -1,160 +1,166 @@
 'use strict';
-// Sparks (K to 2nd grade): flight and light. Twelve solid pictures, no two with the same outline.
-const { Path2D, fill, line, both, disc, ring, sparkle, star, gouge, K, W } = require('./kit');
+// Sparks (kindergarten to 2nd grade): flight and light. Twelve solid pictures, no two with the same outline.
+const { Path2D, fill, line, both, disc, sparkle, star, gouge, K, W } = require('./kit');
+
+// Draw something moved, turned and sized about its own middle.
+const at = (x, cx, cy, turn, size, draw) => { x.save(); x.translate(cx, cy); x.rotate(turn); x.scale(size, size); draw(); x.restore(); };
+// The same drawing again, flipped left to right about cx.
+const twice = (x, cx, draw) => { draw(); x.save(); x.translate(2 * cx, 0); x.scale(-1, 1); draw(); x.restore(); };
 
 module.exports = [
-  // A hang glider seen from the side, nose left, flier lying flat under the wing.
-  { id: 'glider', w: 440, h: 270, air: true, draw(x) {
-    fill(x, 'M8 118C96 64 214 22 330 4C322 34 316 56 318 78C352 92 400 112 436 142C330 124 170 116 8 118Z');
-    line(x, 'M44 112C130 88 220 78 326 82', 9, W);
-    line(x, 'M196 116L150 214M196 116L262 196', 8); line(x, 'M128 214H176', 10);
-    disc(x, 146, 176, 25);
-    fill(x, 'M172 168C214 158 300 166 372 196C384 202 382 216 368 216C306 212 230 214 184 204C168 200 160 174 172 168Z');
-    line(x, 'M190 192L160 212', 13);
-    line(x, 'M196 116L226 168', 7);
+  // A hang glider going left, its flier lying flat with both hands on the bar.
+  { id: 'hang-glider', w: 440, h: 270, air: true, draw(x) {
+    fill(x, 'M4 128C92 70 210 24 330 4C320 36 316 58 320 82C358 96 402 118 436 150C330 132 170 124 4 128Z');
+    fill(x, 'M56 114C130 92 226 82 330 80L330 92C226 92 136 104 62 122Z', W);
+    line(x, 'M222 122L252 186M222 122L202 258', 10);
+    line(x, 'M192 190L268 202', 48); line(x, 'M268 196L336 200L378 186', 23); line(x, 'M264 208L330 226L386 226', 23); line(x, 'M378 186L382 172M386 226L392 212', 18);
+    line(x, 'M264 172L254 230', 9, W);
+    line(x, 'M178 200L148 252', 19); line(x, 'M122 258H228', 13);
+    disc(x, 132, 182, 37, W); disc(x, 132, 182, 30); line(x, 'M118 180L160 172', 8, W); disc(x, 118, 181, 11, W);
   } },
 
-  // A diamond kite in four panels with a tail of bows.
-  { id: 'kite', w: 330, h: 440, air: true, draw(x) {
-    x.save(); x.translate(32, 0); x.scale(0.8, 0.8);
-    const d = 'M165 8C230 45 296 96 316 150C280 200 215 255 165 305C115 255 50 200 14 150C34 96 100 45 165 8Z';
-    fill(x, d, W);
-    x.save(); x.clip(new Path2D(d)); x.fillStyle = K; x.fillRect(0, 0, 165, 150); x.fillRect(165, 150, 170, 170); x.restore();
-    line(x, d, 12); line(x, 'M165 8V305M14 150H316', 9);
+  // A diamond kite pulling up and away, bows on its tail.
+  { id: 'kite', w: 400, h: 380, air: true, draw(x) {
+    x.save(); x.translate(-32, -12);
+    line(x, 'M230 292C224 340 262 374 302 354C344 332 328 288 370 278C396 272 414 288 420 310', 10);
+    for (const [bx, by, r] of [[254, 350, 2.2], [332, 316, 0.35], [394, 280, 1.8]]) at(x, bx, by, r, 1, () => {
+      const d = 'M0 0L-30 -20Q-37 0 -30 20ZM0 0L30 -20Q37 0 30 20Z'; fill(x, d); line(x, d, 6);
+    });
+    at(x, 158, 152, -0.5, 1, () => {
+      const d = 'M0 -148L108 -42L0 156L-108 -42Z';
+      fill(x, d); line(x, d, 10);
+      fill(x, 'M8 -122L88 -46H8Z', W); fill(x, 'M-8 120L-88 -34H-8Z', W);
+    });
     x.restore();
-    line(x, 'M164 248C150 280 186 296 166 330C150 356 180 380 164 436', 9);
-    for (const [bx, by, r] of [[168, 290, 0.5], [168, 350, -0.5], [168, 408, 0.5]]) {
-      x.save(); x.translate(bx, by); x.rotate(r); line(x, 'M0 0', 1, W); fill(x, 'M0 0L-36 -22C-42 -8 -42 8 -36 22ZM0 0L36 -22C42 -8 42 8 36 22Z'); x.restore();
+  } },
+
+  // A folded paper plane, with the loop it has just flown.
+  { id: 'paper-plane', w: 460, h: 300, air: true, draw(x) {
+    x.save(); x.strokeStyle = K; x.lineWidth = 12; x.lineCap = 'round'; x.setLineDash([24, 25]);
+    x.stroke(new Path2D('M156 262C110 300 18 282 30 224C40 184 104 192 98 238C94 272 60 286 14 288')); x.restore();
+    fill(x, 'M452 8L26 122L152 184L184 292L238 228L330 276Z');
+    fill(x, 'M384 45L388 53L154 192L146 176Z', W); fill(x, 'M368 72L374 79L216 224L204 212Z', W);
+  } },
+
+  // A two-wing plane, the pilot's scarf flying out behind.
+  { id: 'biplane', w: 460, h: 320, air: true, draw(x) {
+    fill(x, 'M60 176C34 150 26 104 48 90C82 82 110 116 126 158Z');
+    fill(x, 'M44 176C120 160 210 142 266 138L386 130C404 148 404 208 386 226C320 240 180 234 84 206C44 192 36 182 44 176Z');
+    fill(x, 'M16 178C40 162 92 162 118 176Q126 186 114 194C80 200 44 200 20 192Q8 186 16 178Z'); line(x, 'M22 204C70 212 100 208 126 194', 9, W);
+    line(x, 'M350 128V236', 9, W);
+    fill(x, 'M166 116C140 130 124 98 88 112C98 98 96 90 82 80C116 66 140 96 172 96Z');
+    disc(x, 196, 102, 36, W); disc(x, 196, 102, 28); fill(x, 'M176 120H220L228 150H168Z'); line(x, 'M206 100L168 96', 8, W); disc(x, 209, 101, 10, W);
+    line(x, 'M272 50L284 150M362 50L356 150', 11);
+    fill(x, 'M246 26C300 18 360 20 402 32Q418 40 404 52C360 60 290 62 244 56Q226 50 230 38Q234 28 246 26Z');
+    line(x, 'M240 226C300 218 350 220 392 230', 44, W); fill(x, 'M236 212C290 204 350 206 398 218Q414 226 400 238C350 246 290 248 234 242Q216 236 220 224Q224 214 236 212Z');
+    line(x, 'M300 246L320 284', 11); disc(x, 324, 286, 28); disc(x, 324, 286, 10, W);
+    fill(x, 'M424 174C412 152 410 104 422 88Q428 82 434 88C446 104 442 152 432 174C442 198 446 246 434 262Q428 268 422 262C410 246 412 198 424 174Z');
+    disc(x, 408, 176, 18);
+  } },
+
+  // A bald eagle coming in with its wings wide and its talons out.
+  { id: 'eagle', w: 470, h: 350, air: true, draw(x) {
+    const feather = (bx, by, tx, ty, w) => { const L = Math.hypot(tx - bx, ty - by), nx = -(ty - by) / L * w, ny = (tx - bx) / L * w, p = t => [bx + (tx - bx) * t, by + (ty - by) * t], [ax, ay] = p(.1), [cx, cy] = p(.86);
+      const d = `M${bx} ${by}Q${ax + nx} ${ay + ny} ${cx + nx * .9} ${cy + ny * .9}Q${tx + nx * .3} ${ty + ny * .3} ${tx} ${ty}Q${cx - nx} ${cy - ny} ${ax - nx} ${ay - ny}Z`; line(x, d, 14, W); fill(x, d); };
+    twice(x, 235, () => {
+      for (const f of [[184, 140, 180, 232, 15], [164, 128, 150, 236, 15], [144, 112, 118, 234, 15], [124, 98, 86, 222, 15], [106, 86, 54, 196, 15], [92, 76, 28, 162, 15], [80, 68, 12, 120, 15], [72, 62, 8, 74, 15]]) feather(...f);
+      fill(x, 'M216 196C196 178 168 166 146 146C120 118 94 96 60 74C60 44 92 34 112 56C134 82 156 118 226 146Z');
+      line(x, 'M200 252L174 276', 20); line(x, 'M172 276L148 292M172 278L168 306M176 276L192 298', 10);
+    });
+    both(x, 'M212 256L192 332Q235 354 278 332L258 256Z', W, 9); line(x, 'M225 278L219 336M245 278L251 336', 8);
+    fill(x, 'M235 112C272 112 290 148 284 192C278 238 256 262 235 272C214 262 192 238 186 192C180 148 198 112 235 112Z');
+    fill(x, 'M206 28C160 20 134 46 134 84Q138 116 166 106L206 96Z', W);
+    both(x, 'M190 144C200 114 196 88 200 58C208 14 264 14 274 58C278 84 270 114 284 144L264 134L250 154L236 136L222 154L210 134Z', W, 9);
+    { const beak = 'M208 40C178 30 150 46 146 82Q148 100 160 90C170 76 188 74 208 78Z'; fill(x, beak); }
+    line(x, 'M204 38L238 48', 9); disc(x, 230, 60, 9);
+    gouge(x, [[214, 184], [235, 204], [256, 184]], 10); gouge(x, [[214, 216], [235, 236], [256, 216]], 10);
+  } },
+
+  // A lighthouse on a starry night, its light reaching both ways.
+  { id: 'lighthouse', w: 400, h: 400, draw(x) {
+    const sky = 'M14 402V200C14 98 98 14 200 14S386 98 386 200V402Z';
+    fill(x, sky);
+    x.save(); x.clip(new Path2D(sky)); twice(x, 200, () => fill(x, 'M180 118L0 66V186L180 138Z', W)); x.restore();
+    line(x, 'M20 230V200C20 100 100 20 200 20S380 100 380 200V230', 12);
+    fill(x, 'M146 104L200 34L254 104V168H146Z'); fill(x, 'M160 96L200 46L240 96Z', W);
+    fill(x, 'M172 106H228V150H172Z', W); disc(x, 200, 128, 14);
+    fill(x, 'M148 160H252V178H148Z', W);
+    fill(x, 'M164 187H236L262 376H138Z', W);
+    fill(x, 'M170 214L230 236L233 260L167 236ZM160 280L240 308L243 334L157 304Z');
+    twice(x, 200, () => { line(x, 'M36 340Q52 326 70 340T106 340', 9, W); line(x, 'M58 372Q74 358 92 372T122 372', 9, W); });
+    sparkle(x, 84, 256, 28, W); sparkle(x, 318, 238, 22, W); sparkle(x, 308, 292, 17, W);
+  } },
+
+  // A light bulb, switched on.
+  { id: 'light-bulb', w: 380, h: 420, air: true, draw(x) {
+    for (let i = 0; i < 7; i++) at(x, 190, 178, -Math.PI / 2 + (i - 3) * .62, 1, () => fill(x, 'M126 -7L172 -15V15L126 7Z'));
+    fill(x, 'M190 76C250 76 292 122 292 176C292 222 262 246 248 276C244 286 242 298 242 308H138C138 298 136 286 132 276C118 246 88 222 88 176C88 122 130 76 190 76Z');
+    line(x, 'M166 312L160 222C150 194 178 188 180 214C182 188 198 188 200 214C202 188 230 194 220 222L214 312', 9, W);
+    gouge(x, [[108, 176], [108, 126], [152, 98]], 13);
+    for (const [y, r] of [[326, 52], [352, 50], [378, 42]]) line(x, `M${190 - r + 9} ${y}H${190 + r - 9}`, 18);
+    fill(x, 'M162 396H218Q208 418 190 418Q172 418 162 396Z');
+  } },
+
+  // A Dutch windmill, its sails going round.
+  { id: 'windmill', w: 420, h: 430, draw(x) {
+    fill(x, 'M156 190C150 98 270 98 264 190L298 432H122Z');
+    fill(x, 'M184 432V384Q210 348 236 384V432Z', W); fill(x, 'M168 330V302Q183 284 198 302V330Z', W);
+    for (let i = 0; i < 4; i++) at(x, 210, 180, Math.PI / 4 + .12 + i * Math.PI / 2, 1, () => {
+      const p = 'M-5 -62H46L52 -180H-5Z'; line(x, p, 20, W); line(x, 'M0 0V-60', 28, W);
+      fill(x, p); line(x, p, 4); line(x, 'M0 0V-176', 14);
+      for (const y of [-84, -115, -146]) fill(x, `M12 ${y + 9}H38V${y - 9}H12Z`, W);
+    });
+    disc(x, 210, 180, 27, W); disc(x, 210, 180, 19);
+  } },
+
+  // A parachute and its jumper, arms up, legs swinging.
+  { id: 'parachute', w: 390, h: 450, air: true, draw(x) {
+    const foot = [12, 86, 160, 230, 304, 378], bow = [12, 70, 150, 240, 320, 378];
+    line(x, `M${foot[0]} 172L152 298M${foot[1]} 172L152 298M${foot[2]} 172L156 298M${foot[3]} 172L234 298M${foot[4]} 172L238 298M${foot[5]} 172L238 298`, 8);
+    for (let i = 0; i < 5; i++) {
+      const d = `M195 10Q${bow[i]} ${i === 0 || i === 5 ? 20 : 60} ${foot[i]} 176Q${(foot[i] + foot[i + 1]) / 2} 140 ${foot[i + 1]} 176Q${bow[i + 1]} ${i === 4 ? 20 : 60} 195 10Z`;
+      both(x, d, i % 2 ? W : K, 9);
     }
+    disc(x, 195, 302, 27);  line(x, 'M184 300H206', 13, W);
+    line(x, 'M176 350L152 300M214 350L238 300', 17);
+    fill(x, 'M170 340Q195 326 220 340L216 394H174Z');
+    line(x, 'M184 390L172 418L146 432', 20); line(x, 'M206 390L220 420L206 440', 20);
   } },
 
-  // A paper airplane with a dashed loop-the-loop behind it.
-  { id: 'paperplane', w: 450, h: 290, air: true, draw(x) {
-    x.save(); x.strokeStyle = K; x.lineWidth = 11; x.lineCap = 'round'; x.setLineDash([30, 22]);
-    x.stroke(new Path2D('M186 96C120 118 50 104 34 164C22 220 104 246 128 196C150 150 96 116 66 160C50 190 76 228 120 252C160 270 200 262 236 240'));
-    x.restore();
-    fill(x, 'M186 62L440 124L246 152Z');
-    fill(x, 'M266 168L440 124L206 246L222 190Z');
-    gouge(x, [[210, 76], [300, 106], [380, 122]], 5);
+  // A helicopter with room for friends.
+  { id: 'helicopter', w: 470, h: 290, air: true, draw(x) {
+    fill(x, 'M26 176C28 118 92 90 164 90H226C262 90 276 114 300 122L432 108L440 138L316 180C296 214 268 232 214 232H100C54 232 26 212 26 176Z');
+    fill(x, 'M404 128L424 56Q428 48 438 48H466L452 150L424 156Z');
+    fill(x, 'M48 172C54 134 92 112 138 112V172Z', W); fill(x, 'M156 112H214V172H156Z', W);
+    line(x, 'M52 197H224', 10, W);
+    line(x, 'M108 230L94 264M214 230L228 264', 12); line(x, 'M30 246Q38 268 60 268H284', 13);
+    fill(x, 'M174 54H202V94H174Z');
+    fill(x, 'M188 34L16 26Q2 34 16 46L188 58L360 46Q374 34 360 26Z'); disc(x, 188, 44, 20);
   } },
 
-  // A little two-wing plane, nose right, pilot in the open seat.
-  { id: 'biplane', w: 470, h: 300, air: true, draw(x) {
-    fill(x, 'M112 172L66 112L102 108L158 164Z');
-    fill(x, 'M68 180C130 154 250 132 380 146C410 150 422 174 408 196C394 216 330 220 250 218C160 216 100 202 68 180Z');
-    gouge(x, [[120, 186], [150, 180], [188, 178]], 6);
-    line(x, 'M190 90L204 160M352 90L346 160M204 200L204 232M350 204L350 232', 11);
-    both(x, 'M250 140C246 112 290 106 294 134C296 142 292 144 288 142Z', W, 9); line(x, 'M255 124H292', 8);
-    fill(x, 'M150 58H398Q416 58 416 74Q416 90 398 90H150Q132 90 132 74Q132 58 150 58Z');
-    fill(x, 'M176 228H378Q394 228 394 240Q394 252 378 252H176Q160 252 160 240Q160 228 176 228Z');
-    gouge(x, [[184, 74], [270, 70], [364, 74]], 4);
-    fill(x, 'M414 100C428 128 430 154 428 172C430 190 428 216 414 244C404 216 402 190 404 172C402 154 404 128 414 100Z'); disc(x, 414, 172, 15); disc(x, 414, 172, 6, W);
+  // A blimp out for a slow float.
+  { id: 'blimp', w: 470, h: 280, air: true, draw(x) {
+    fill(x, 'M176 200H300L286 256Q282 268 270 268H206Q194 268 190 256Z');
+    fill(x, 'M330 70L392 8H456L440 112Z'); fill(x, 'M330 158L392 222H456L440 116Z');
+    fill(x, 'M8 114C8 56 104 18 226 18C334 18 408 66 448 114C408 162 334 210 226 210C104 210 8 172 8 114Z', W);
+    line(x, 'M8 114C8 56 104 18 226 18C334 18 408 66 448 114C408 162 334 210 226 210C104 210 8 172 8 114Z', 18, W);
+    fill(x, 'M8 114C8 56 104 18 226 18C334 18 408 66 448 114C408 162 334 210 226 210C104 210 8 172 8 114Z');
+    line(x, 'M44 86C120 50 300 44 392 86M44 142C120 178 300 184 392 142', 9, W);
+    fill(x, 'M352 100H466V128H352Q338 114 352 100Z', W); fill(x, 'M362 107H468V121H362Q354 114 362 107Z');
+    star(x, 206, 116, 42, W);
+    fill(x, 'M196 226H230V246H196ZM246 226H280L276 246H246Z', W);
   } },
 
-  // A soaring eagle, white head turned left, wings spread wide.
-  { id: 'eagle', w: 470, h: 300, air: true, draw(x) {
-    const wing = 'M262 96C310 60 390 30 466 40L440 70L462 84L426 100L446 120L404 128L418 150L368 150L372 172C330 168 290 150 268 130Z';
-    for (const m of [1, -1]) { x.save(); x.translate(m < 0 ? 470 : 0, 0); x.scale(m, 1); fill(x, wing); gouge(x, [[286, 108], [350, 84], [420, 72]], 7); gouge(x, [[296, 132], [350, 116], [394, 112]], 6); x.restore(); }
-    fill(x, 'M190 214L156 292C200 308 270 308 314 292L280 214Z');
-    gouge(x, [[220, 228], [210, 262], [198, 288]], 6); gouge(x, [[248, 228], [248, 262], [250, 292]], 6); gouge(x, [[276, 228], [288, 262], [302, 288]], 6);
-    fill(x, 'M196 88C196 66 274 66 274 88L292 210C292 238 262 256 235 268C208 256 178 238 178 210Z');
-    both(x, 'M200 74C196 44 218 26 242 30C266 36 272 62 264 88L214 94Z', W, 9);
-    { const bk = 'M212 46C186 34 152 46 138 76C136 94 148 108 166 104C166 92 174 84 188 82C198 84 208 78 212 70Z'; line(x, bk, 12, W); fill(x, bk); }
-    gouge(x, [[198, 44], [226, 36], [256, 46]], 5, K); disc(x, 232, 56, 7);
+  // A shooting star, just gone over.
+  { id: 'shooting-star', w: 460, h: 320, air: true, draw(x) {
+    fill(x, 'M24 206C130 200 210 156 268 76L304 130C240 188 140 216 24 206Z');
+    fill(x, 'M6 296C140 280 236 220 300 140L340 176C262 246 150 298 6 296Z');
+    fill(x, 'M150 314C236 288 300 240 350 180L384 200C330 262 250 308 150 314Z');
+    at(x, 342, 118, .22, 1, () => {
+      let d = ''; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? 52 : 106; d += (i ? 'L' : 'M') + (Math.cos(a) * q).toFixed(1) + ' ' + (Math.sin(a) * q).toFixed(1); } d += 'Z';
+      line(x, d, 32, W); fill(x, d); line(x, d, 10);
+      gouge(x, [[-66, -22], [-26, -22], [-6, -72]], 9);
+    });
+    sparkle(x, 86, 118, 30); sparkle(x, 172, 48, 24);
   } },
-
-  // A lighthouse on its rock, sending light out to sea.
-  { id: 'lighthouse', w: 440, h: 400, draw(x) {
-    fill(x, 'M205 123L440 40V210Z'); fill(x, 'M137 123L14 82V166Z');
-    for (const [a, b] of [[[215, 123], [440, 100]], [[215, 123], [440, 150]]]) line(x, `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`, 10, W);
-    line(x, 'M127 123L14 124', 9, W);
-    fill(x, 'M120 400L143 150H197L220 400Z');
-    fill(x, 'M135 236H205L208 276H132Z', W); fill(x, 'M127 322H213L216 362H124Z', W);
-    fill(x, 'M108 148H232V170H108Z');
-    both(x, 'M142 98H198V148H142Z', W, 8); disc(x, 170, 124, 14);
-    fill(x, 'M132 100L170 54L208 100Z'); disc(x, 170, 48, 8);
-    fill(x, 'M58 400C74 378 100 370 130 368H212C240 370 266 380 284 400Z');
-    gouge(x, [[96, 396], [120, 384], [150, 380]], 5);
-  } },
-
-  // A camp lantern with its flame lit and rays of light.
-  { id: 'lantern', w: 340, h: 380, draw(x) {
-    line(x, 'M92 150C52 52 288 52 248 150', 11);
-    fill(x, 'M86 152L106 112H234L254 152Z');
-    fill(x, 'M104 114C104 76 236 76 236 114Z');
-    both(x, 'M96 318C60 276 62 206 96 156H244C278 206 280 276 244 318Z', W, 10);
-    fill(x, 'M170 196C190 222 206 240 204 266C202 286 188 294 170 294C152 294 138 286 136 266C134 240 152 224 170 196Z');
-    fill(x, 'M170 252C180 262 186 270 184 280C182 286 176 288 170 288C164 288 158 286 156 280C154 270 162 262 170 252Z', W);
-    fill(x, 'M74 316H266L252 380H88Z');
-    for (const m of [1, -1]) { x.save(); x.translate(170, 0); x.scale(m, 1); x.translate(-170, 0);
-      fill(x, 'M290 196L338 176L338 206Z'); fill(x, 'M290 252L338 244L338 278Z'); x.restore(); }
-  } },
-
-  // A Dutch windmill, sails turning.
-  { id: 'windmill', w: 440, h: 420, draw(x) {
-    fill(x, 'M142 420L168 188H272L298 420Z');
-    fill(x, 'M158 188C158 130 282 130 282 188Z');
-    fill(x, 'M192 420V368Q220 334 248 368V420Z', W); fill(x, 'M200 252Q220 226 240 252V290H200Z', W);
-    gouge(x, [[156, 316], [172, 330], [176, 346]], 5); gouge(x, [[284, 316], [268, 330], [264, 346]], 5);
-    x.save(); x.translate(220, 172); x.rotate(0.38);
-    for (let i = 0; i < 4; i++) {
-      x.save(); x.rotate(i * Math.PI / 2);
-      line(x, 'M0 0V-168', 20, W); line(x, 'M0 0V-168', 10);
-      both(x, 'M10 -62H64L58 -166H10Z', W, 8); line(x, 'M10 -114H61', 6);
-      x.restore();
-    }
-    x.restore();
-    disc(x, 220, 172, 22, W); disc(x, 220, 172, 15);
-    fill(x, 'M110 420C128 404 168 400 220 400C272 400 312 404 330 420Z');
-  } },
-
-  // A parachute with the jumper swinging underneath.
-  { id: 'parachute', w: 380, h: 440, air: true, draw(x) {
-    const c = 'M16 156C16 70 96 10 190 10C284 10 364 70 364 156C340 126 308 128 288 156C268 126 236 126 190 156C144 126 112 126 92 156C72 128 40 126 16 156Z';
-    fill(x, c);
-    for (const d of ['M190 22C150 56 126 100 112 150', 'M190 22C230 56 254 100 268 150']) line(x, d, 9, W);
-    line(x, 'M190 22V152', 9, W);
-    gouge(x, [[74, 120], [70, 80], [104, 52]], 9); gouge(x, [[306, 120], [310, 80], [276, 52]], 9);
-    for (const a of [26, 100, 190, 280, 354]) line(x, `M${a} 158L190 320`, 7);
-    disc(x, 190, 350, 28);
-    fill(x, 'M154 394C160 384 220 384 226 394L234 428H150Z');
-    line(x, 'M162 402L180 330M218 402L200 330', 12);
-    line(x, 'M172 428V440M208 428V440', 14);
-  } },
-
-  // A helicopter, nose right, rotor blurring.
-  { id: 'helicopter', w: 470, h: 310, air: true, draw(x) {
-    fill(x, 'M20 78C120 56 350 56 450 78C350 100 120 100 20 78Z'); fill(x, 'M214 84H252V112H214Z'); disc(x, 233, 78, 13);
-    fill(x, 'M150 150C110 142 64 134 30 128L34 150C70 158 110 170 150 184Z');
-    fill(x, 'M30 134L18 78L54 78L66 138Z');
-    fill(x, 'M126 160C126 118 220 106 296 112C352 118 384 152 370 190C356 224 280 232 214 228C160 226 126 208 126 160Z');
-    fill(x, 'M296 126C334 130 358 152 356 176H286Z', W);
-    gouge(x, [[142, 196], [190, 208], [250, 206]], 6);
-    line(x, 'M180 232L168 262M322 224L336 262M130 266H372', 10);
-    fill(x, 'M48 58C58 84 58 112 48 138C38 112 38 84 48 58Z');
-  } },
-
-  // A rainbow in three solid bands, resting on two clouds.
-  { id: 'rainbow', w: 440, h: 270, draw(x) {
-    for (const [r, w2] of [[188, 40], [138, 34], [92, 28]]) { x.strokeStyle = K; x.lineWidth = w2; x.lineCap = 'butt'; x.beginPath(); x.arc(220, 240, r, Math.PI, 0); x.stroke(); }
-    for (const d of ['M20 268C-4 268 -8 232 24 224C22 190 68 180 86 204C102 176 150 180 156 214C190 212 204 244 184 262C178 268 166 268 156 268Z', 'M420 268C444 268 448 232 416 224C418 190 372 180 354 204C338 176 290 180 284 214C250 212 236 244 256 262C262 268 274 268 284 268Z']) {
-      fill(x, d, W); line(x, d, 20, W); fill(x, d);
-    }
-    gouge(x, [[50, 244], [90, 232], [126, 242]], 6); gouge(x, [[390, 244], [350, 232], [314, 242]], 6);
-  } },
-
-  // A shooting star racing off to the upper left.
-  { id: 'shootingstar', w: 460, h: 300, air: true, draw(x) {
-    fill(x, 'M24 40C150 30 270 70 330 112L312 160C240 110 130 78 24 40Z');
-    fill(x, 'M10 142C130 124 232 142 296 172L286 204C210 168 110 156 10 142Z');
-    fill(x, 'M60 252C150 214 236 212 290 232L278 262C224 246 150 252 60 252Z');
-    x.save(); x.translate(350, 176); x.rotate(0.3);
-    const pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? 48 : 118; pts.push([Math.cos(a) * q, Math.sin(a) * q]); }
-    const d = 'M' + pts.map(p => p.join(' ')).join('L') + 'Z';
-    fill(x, d, W); line(x, d, 14);
-    for (let i = 0; i < 5; i++) { const t = pts[i * 2], n = pts[(i * 2 + 1) % 10]; fill(x, `M${t[0]} ${t[1]}L${n[0]} ${n[1]}L0 0Z`); }
-    x.restore();
-    sparkle(x, 410, 36, 24); sparkle(x, 188, 18, 15);
-  } },
-
 ];

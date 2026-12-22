@@ -1,166 +1,174 @@
 'use strict';
-// T&T (3rd to 6th grade): space and bold adventure. Twelve solid pictures, none with the same outline.
-const { Path2D, fill, line, both, disc, ring, sparkle, star, gouge, K, W } = require('./kit');
+// T&T (3rd to 6th grade): space and bold adventure. Twelve solid pictures, no two with the same outline.
+const { fill, line, both, disc, ring, sparkle, gouge, K, W } = require('./kit');
+
+// Draw something moved, turned and sized about its own middle.
+const at = (x, cx, cy, turn, size, draw) => { x.save(); x.translate(cx, cy); x.rotate(turn); x.scale(size, size); draw(); x.restore(); };
+// The same drawing again, flipped left to right about cx.
+const twice = (x, cx, draw) => { draw(); x.save(); x.translate(2 * cx, 0); x.scale(-1, 1); draw(); x.restore(); };
+const box = (l, t, r, b, c) => `M${l + c} ${t}H${r - c}Q${r} ${t} ${r} ${t + c}V${b - c}Q${r} ${b} ${r - c} ${b}H${l + c}Q${l} ${b} ${l} ${b - c}V${t + c}Q${l} ${t} ${l + c} ${t}Z`;
 
 module.exports = [
-  // A rocket lifting off at a slant, with stars.
-  { id: 'rocket', w: 360, h: 330, air: true, draw(x) {
-    x.save(); x.translate(168, 160); x.rotate(.5);
-    fill(x, 'M0 -158C46 -118 58 -62 52 -6L46 60H-46L-52 -6C-58 -62 -46 -118 0 -158Z');
-    fill(x, 'M-50 -4C-84 18 -92 52 -86 92L-40 62ZM50 -4C84 18 92 52 86 92L40 62Z');
-    line(x, 'M-52 -4L-44 62M52 -4L44 62', 8, W);
-    line(x, 'M-41 -86Q0 -70 41 -86', 9, W);
-    disc(x, 0, -28, 25, W); disc(x, 0, -28, 14);
-    fill(x, 'M-34 74H34C36 104 18 118 0 160C-18 118 -36 104 -34 74Z'); fill(x, 'M-13 74H13C14 90 8 98 0 114C-8 98 -14 90 -13 74Z', W);
-    x.restore();
-    sparkle(x, 318, 170, 28); sparkle(x, 262, 272, 19); sparkle(x, 72, 60, 20);
+  // A rocket on its way up, among the stars.
+  { id: 'rocket', w: 320, h: 310, air: true, draw(x) {
+    at(x, 144, 152, .5, 1.04, () => {
+      fill(x, 'M0 -158C46 -118 58 -62 52 -6L46 60H-46L-52 -6C-58 -62 -46 -118 0 -158Z');
+      twice(x, 0, () => fill(x, 'M60 -2C88 20 96 54 88 98L51 66Z'));
+      line(x, 'M-46 -84Q0 -68 46 -84', 9, W);
+      disc(x, 0, -24, 26, W); disc(x, 0, -24, 15);
+      fill(x, 'M-34 72H34C38 104 20 124 0 164C-20 124 -38 104 -34 72Z'); fill(x, 'M-13 70H13C14 90 9 102 0 120C-9 102 -14 90 -13 70Z', W);
+    });
+    sparkle(x, 282, 174, 30); sparkle(x, 230, 280, 22); sparkle(x, 34, 58, 25);
   } },
 
-  // A satellite: body, two solar wings, a dish, and radio waves.
-  { id: 'satellite', w: 450, h: 330, air: true, draw(x) {
-    x.save(); x.translate(200, 205); x.rotate(-0.4);
-    line(x, 'M-60 0H-100M60 0H100', 14);
-    for (const m of [1, -1]) { x.save(); x.scale(m, 1);
-      fill(x, 'M96 -52H196V52H96Z'); line(x, 'M146 -52V52M96 0H196', 8, W); x.restore(); }
-    fill(x, 'M-52 -48H52Q64 -48 64 -36V36Q64 48 52 48H-52Q-64 48 -64 36V-36Q-64 -48 -52 -48Z');
-    disc(x, 0, 0, 22, W); disc(x, 0, 0, 11);
-    line(x, 'M0 -48V-72', 12);
-    fill(x, 'M-56 -112C-40 -64 40 -64 56 -112C34 -92 -34 -92 -56 -112Z'); disc(x, 0, -98, 9);
-    x.restore();
-    for (const r of [64, 104]) { x.strokeStyle = K; x.lineWidth = 11; x.lineCap = 'round'; x.beginPath(); x.arc(238, 120, r, -1.25, -0.15); x.stroke(); }
-    sparkle(x, 50, 80, 20);
+  // A satellite, its dish turned toward home.
+  { id: 'satellite', w: 470, h: 370, air: true, draw(x) {
+    at(x, 226, 142, -.42, 1, () => {
+      line(x, 'M-72 0H72', 16);
+      twice(x, 0, () => { fill(x, 'M78 -50H206V50H78Z'); line(x, 'M120.5 -50V50M163.5 -50V50M78 0H206', 9, W); });
+      fill(x, box(-46, -62, 46, 58, 14)); line(x, 'M-46 -26H46', 9, W); disc(x, 0, 16, 18, W);
+      line(x, 'M0 -62V-92', 10); disc(x, 0, -96, 13);
+      line(x, 'M0 58V76', 18);
+      fill(x, 'M-66 132C-66 96 -36 70 0 70C36 70 66 96 66 132Q0 104 -66 132Z');
+      line(x, 'M0 110V142', 10); disc(x, 0, 146, 12);
+    });
+    x.strokeStyle = K; x.lineWidth = 13; x.lineCap = 'round';
+    for (const r of [44, 78]) { x.beginPath(); x.arc(286, 276, r, .25, 2.0); x.stroke(); }
+    sparkle(x, 64, 70, 26); sparkle(x, 420, 214, 20);
   } },
 
-  // A telescope on its tripod, pointed at the sky.
-  { id: 'telescope', w: 400, h: 400, draw(x) {
-    line(x, 'M160 222L62 394M160 222L262 394M160 222L172 394', 17);
-    x.save(); x.translate(150, 200); x.rotate(-0.62);
-    fill(x, 'M-46 -14H0V14H-46Z'); fill(x, 'M0 -32H190L200 -26V26L190 32H0Z');
-    fill(x, 'M190 -44L252 -58V58L190 44Z');
-    line(x, 'M60 -32V32M120 -32V32', 8, W); line(x, 'M228 -50V50', 8, W);
-    x.restore();
-    disc(x, 150, 200, 24); disc(x, 150, 200, 10, W);
-    sparkle(x, 60, 70, 28); sparkle(x, 340, 330, 20); sparkle(x, 90, 200, 14);
+  // A telescope on its tripod, out under the stars.
+  { id: 'telescope', w: 420, h: 410, draw(x) {
+    line(x, 'M172 268L84 402M172 268L262 402M172 268V402', 17); line(x, 'M124 344H220', 9); line(x, 'M172 226V268', 28);
+    at(x, 172, 206, -.56, 1, () => {
+      fill(x, 'M8 -72H92V-52H8Z'); line(x, 'M26 -52V-34M74 -52V-34', 9);
+      fill(x, box(-140, -20, -116, 20, 6)); fill(x, 'M-122 -12H-84V12H-122Z'); fill(x, 'M-88 -24H-34V24H-88Z');
+      fill(x, 'M-25 -32L148 -44V44L-25 32Z'); fill(x, 'M157 -56H214V56H157Z');
+      line(x, 'M188 -56V56', 9, W);
+      gouge(x, [[2, -12], [66, -20], [130, -24]], 13);
+    });
+    sparkle(x, 66, 92, 36); sparkle(x, 154, 38, 24); sparkle(x, 352, 262, 27);
   } },
 
-  // A moon rover with a camera mast, a dish, an arm, and a solar panel.
-  { id: 'rover', w: 460, h: 310, draw(x) {
-    line(x, 'M136 160L124 78', 10); fill(x, 'M92 26C104 66 148 66 160 26C140 42 112 42 92 26Z');
-    line(x, 'M290 160V92', 11); fill(x, 'M260 40H334Q346 40 346 52V80Q346 92 334 92H260Z'); disc(x, 320, 66, 13, W);
-    fill(x, 'M166 156L232 104H312L296 158Z'); line(x, 'M236 150L262 112', 7, W);
-    fill(x, 'M80 160H372Q392 160 392 180V212H60V180Q60 160 80 160Z');
-    line(x, 'M388 184L430 196L446 238', 11); fill(x, 'M432 232L452 232L452 252L442 258L432 250Z');
-    gouge(x, [[96, 192], [200, 186], [330, 192]], 6);
-    for (const cx of [104, 346]) {
-      disc(x, cx, 250, 58, W); disc(x, cx, 250, 50); disc(x, cx, 250, 22, W); disc(x, cx, 250, 10);
-      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + 0.3; gouge(x, [[cx + Math.cos(a) * 31, 250 + Math.sin(a) * 31], [cx + Math.cos(a) * 39, 250 + Math.sin(a) * 39], [cx + Math.cos(a) * 47, 250 + Math.sin(a) * 47]], 6); }
+  // A moon rover having a look round.
+  { id: 'moon-rover', w: 460, h: 330, draw(x) {
+    line(x, 'M104 112V62', 10); at(x, 100, 54, -.45, 1, () => { fill(x, 'M-48 -34Q0 -6 48 -34C46 2 24 18 0 18C-24 18 -46 2 -48 -34Z'); line(x, 'M0 -16V-40', 9); disc(x, 0, -42, 9); });
+    fill(x, 'M56 100H252L238 138H42Z'); line(x, 'M112 100L100 138M162 100L150 138M212 100L200 138', 9, W); line(x, 'M96 138V160M206 138V160', 11);
+    fill(x, 'M94 152H348Q370 152 372 176V200Q372 216 356 216H104Q86 216 86 200V166Q86 152 94 152Z');
+    line(x, 'M316 160V84', 17); fill(x, box(256, 18, 376, 92, 18));
+    for (const cx of [290, 342]) { disc(x, cx, 55, 20, W); disc(x, cx + 5, 55, 10); }
+    line(x, 'M366 186L418 158L432 216', 13); line(x, 'M414 240V224Q432 206 450 224V240', 10);
+    line(x, 'M112 184H236M264 184H288M316 184H340', 11, W);
+    for (const cx of [68, 214, 360]) {
+      disc(x, cx, 278, 60, W); line(x, `M${cx} 278L${cx < 200 ? cx + 60 : cx - 60} 210`, 13); disc(x, cx, 278, 44);
+      for (let i = 0; i < 12; i++) at(x, cx, 278, i * Math.PI / 6, 1, () => fill(x, 'M-7 -52H7L9 -40H-9Z'));
+      disc(x, cx, 278, 21, W); disc(x, cx, 278, 10);
     }
   } },
 
-  // A ringed planet with a small moon.
-  { id: 'planet', w: 420, h: 330, air: true, draw(x) {
-    const ell = (a, b) => { x.beginPath(); x.ellipse(0, 0, 188, 50, 0, a, b); };
-    x.save(); x.translate(210, 165); x.rotate(-0.32);
-    x.strokeStyle = K; x.lineWidth = 24; ell(0, 7); x.stroke();
-    disc(x, 0, 0, 114, W); disc(x, 0, 0, 102);
-    x.save(); x.beginPath(); x.arc(0, 0, 102, 0, 7); x.clip();
-    gouge(x, [[-110, -44], [0, -70], [110, -44]], 11); gouge(x, [[-110, 58], [0, 36], [110, 58]], 11);
-    x.restore();
-    x.save(); x.beginPath(); x.arc(0, 0, 118, 0, 7); x.clip();
-    x.strokeStyle = W; x.lineWidth = 44; ell(0, Math.PI); x.stroke(); x.restore();
-    x.strokeStyle = K; x.lineWidth = 24; ell(0, Math.PI); x.stroke();
-    x.restore();
-    disc(x, 352, 290, 22); sparkle(x, 62, 62, 24); sparkle(x, 66, 280, 20); sparkle(x, 360, 50, 14);
+  // A planet with a great wide ring.
+  { id: 'ringed-planet', w: 440, h: 330, air: true, draw(x) {
+    at(x, 220, 162, -.32, 1, () => {
+      const half = (a, b, w, c) => { x.strokeStyle = c; x.lineWidth = w; x.lineCap = 'butt'; x.beginPath(); x.ellipse(0, 0, 196, 48, 0, a, b); x.stroke(); };
+      half(Math.PI, 0, 24, K); disc(x, 0, 0, 120, W); disc(x, 0, 0, 109);
+      line(x, 'M-92 -56Q0 -26 92 -56', 11, W); line(x, 'M-70 -82Q0 -62 70 -82', 9, W); line(x, 'M-34 84Q0 90 34 84', 9, W);
+      x.save(); x.beginPath(); x.arc(0, 0, 121, 0, 7); x.clip(); half(0, Math.PI, 46, W); x.restore();
+      half(-.02, Math.PI + .02, 24, K);
+    });
+    disc(x, 372, 274, 27); gouge(x, [[358, 278], [356, 262], [370, 254]], 8);
+    sparkle(x, 70, 72, 32); sparkle(x, 100, 294, 24); sparkle(x, 322, 34, 20);
   } },
 
-  // An astronaut helmet with the stars in the visor.
-  { id: 'helmet', w: 340, h: 360, draw(x) {
-    fill(x, 'M60 312C46 296 44 270 52 250H288C296 270 294 296 280 312C250 340 90 340 60 312Z');
-    disc(x, 170, 160, 150);
-    both(x, 'M64 134C64 96 100 76 170 76C240 76 276 96 276 134V176C276 222 240 246 170 246C100 246 64 222 64 176Z', W, 0.1);
-    x.save(); x.clip(new Path2D('M64 134C64 96 100 76 170 76C240 76 276 96 276 134V176C276 222 240 246 170 246C100 246 64 222 64 176Z'));
-    sparkle(x, 222, 130, 34); sparkle(x, 128, 190, 20); disc(x, 108, 118, 9);
-    fill(x, 'M40 250C100 210 200 214 300 244V260H40Z');
-    x.restore();
-    line(x, 'M60 252H280', 11, W);
-    line(x, 'M242 52C270 74 286 100 288 122', 11, W);
-    line(x, 'M250 14V-2', 1, W);
-    disc(x, 36, 160, 22, W); disc(x, 36, 160, 10);
+  // An astronaut out on a space walk, waving.
+  { id: 'astronaut', w: 390, h: 440, air: true, draw(x) {
+    at(x, 190, 220, .12, 1, () => { x.translate(-190, -220);
+      fill(x, box(90, 236, 290, 316, 22));
+      const limb = (d, cuff) => { line(x, d, 62, W); line(x, d, 46); line(x, cuff, 9, W); };
+      limb('M156 318L138 400', 'M112 366L170 378'); limb('M224 318L246 366L246 404', 'M216 374L276 370');
+      limb('M130 222L76 262L58 316', 'M38 282L92 300'); limb('M250 222L316 200L334 128', 'M304 162L354 172');
+      const body = 'M138 204Q190 184 242 204L252 326Q190 344 128 326Z'; line(x, body, 18, W); fill(x, body);
+      line(x, 'M134 296Q190 310 246 296', 9, W); fill(x, box(156, 222, 224, 272, 8), W); disc(x, 176, 247, 10); line(x, 'M198 238H210M198 256H210', 9);
+      disc(x, 190, 110, 100, W); disc(x, 190, 110, 90);
+      both(x, 'M190 56C240 56 258 84 258 114C258 148 236 170 190 170C144 170 122 148 122 114C122 84 140 56 190 56Z', K, .1);
+      line(x, 'M190 56C240 56 258 84 258 114C258 148 236 170 190 170C144 170 122 148 122 114C122 84 140 56 190 56Z', 11, W);
+      gouge(x, [[142, 116], [142, 84], [178, 76]], 13);
+    });
+    sparkle(x, 48, 96, 30); sparkle(x, 348, 330, 26);
   } },
 
-  // A friendly robot waving.
-  { id: 'robot', w: 330, h: 400, draw(x) {
-    line(x, 'M165 44V12', 10); disc(x, 165, 12, 13);
-    fill(x, 'M64 82Q64 44 102 44H228Q266 44 266 82V150Q266 186 228 186H102Q64 186 64 150Z');
-    disc(x, 124, 108, 24, W); disc(x, 128, 110, 11); disc(x, 206, 108, 24, W); disc(x, 202, 110, 11);
-    line(x, 'M118 156H212', 12, W); line(x, 'M148 150V162M165 150V162M182 150V162', 6);
-    fill(x, 'M142 186H188V204H142Z');
-    fill(x, 'M84 204H246Q262 204 262 220V318Q262 334 246 334H84Q68 334 68 318V220Q68 204 84 204Z');
-    disc(x, 165, 262, 30, W); disc(x, 165, 262, 14); gouge(x, [[92, 306], [165, 296], [238, 306]], 6);
-    line(x, 'M72 232C34 236 18 214 22 176', 24); disc(x, 22, 164, 20);
-    line(x, 'M258 232C292 250 298 290 292 324', 24); disc(x, 292, 330, 20);
-    fill(x, 'M96 334H146V384H84Z'); fill(x, 'M184 334H234L246 384H184Z');
-    fill(x, 'M62 384H152Q160 384 160 392V400H62Q54 400 54 392Q54 384 62 384Z'); fill(x, 'M178 384H268Q276 384 276 392Q276 400 268 400H178Z');
+  // A friendly robot saying hello.
+  { id: 'robot', w: 360, h: 410, draw(x) {
+    line(x, 'M182 50V24', 11); disc(x, 182, 18, 16);
+    fill(x, box(66, 84, 298, 136, 10)); fill(x, box(82, 46, 282, 186, 34));
+    for (const cx of [140, 224]) { disc(x, cx, 102, 27, W); disc(x, cx + 5, 104, 13); }
+    line(x, 'M136 146Q182 176 228 146', 12, W);
+    fill(x, 'M156 180H208V212H156Z'); line(x, 'M148 196H216', 9, W);
+    fill(x, box(86, 206, 278, 332, 20));
+    disc(x, 146, 260, 32, W); line(x, 'M146 262L160 244', 9);
+    for (const y of [240, 268]) line(x, `M206 ${y}H246`, 13, W); line(x, 'M108 312H256', 9, W);
+    // one hand up, one down
+    const hand = (cx, cy, up) => { x.strokeStyle = K; x.lineWidth = 17; x.lineCap = 'round'; const a = up ? -Math.PI / 2 : Math.PI / 2; x.beginPath(); x.arc(cx, cy, 22, a + .7, a - .7 + Math.PI * 2); x.stroke(); };
+    line(x, 'M90 240C44 240 28 226 32 196', 25); line(x, 'M18 212L48 202', 9, W); hand(32, 158, true);
+    line(x, 'M274 240C310 248 322 272 322 296', 25); line(x, 'M306 280L338 278', 9, W); hand(322, 334, false);
+    fill(x, 'M110 326H164V384H110ZM200 326H254V384H200Z'); line(x, 'M108 352H166M198 352H256', 9, W);
+    fill(x, 'M90 412Q90 378 122 378H172V412ZM274 412Q274 378 242 378H192V412Z');
   } },
 
-  // A basketball hoop on its pole, ball on the floor.
-  { id: 'hoop', w: 450, h: 400, draw(x) {
-    line(x, 'M410 150V380', 20);
-    fill(x, 'M370 380H450V400H370Z');
-    both(x, 'M240 20H400Q410 20 410 30V160Q410 170 400 170H240Q230 170 230 160V30Q230 20 240 20Z', W, 11);
-    line(x, 'M296 76H354V128H296Z', 9);
-    both(x, 'M214 190L238 292H320L344 190Z', W, 8);
-    line(x, 'M232 190L266 292M268 190L284 292M304 190L302 292M340 190L322 292M222 226H336M228 258H330', 6);
-    line(x, 'M200 186H358', 13);
-    disc(x, 108, 332, 68);
-    line(x, 'M108 264V400M40 332H176', 8, W);
-    line(x, 'M62 284C92 316 92 348 62 380M154 284C124 316 124 348 154 380', 8, W);
-    sparkle(x, 90, 80, 24);
+  // Nothing but net: the ball dropping through the hoop.
+  { id: 'basketball-hoop', w: 400, h: 380, air: true, draw(x) {
+    fill(x, box(16, 12, 384, 238, 18)); line(x, 'M102 214V66H298V214', 11, W);
+    const row = [[236, 74, 5], [276, 58, 4], [316, 50, 5], [354, 44, 4]], pt = (r, i) => `${(200 + (row[r][2] > 1 ? (i / (row[r][2] - 1) * 2 - 1) : 0) * row[r][1] * (row[r][2] === 4 ? .86 : 1)).toFixed(1)} ${row[r][0]}`;
+    let net = ''; for (let r = 0; r < 3; r++) for (let i = 0; i < row[r][2]; i++) for (const j of row[r][2] === 5 ? [i - 1, i] : [i, i + 1]) if (j >= 0 && j < row[r + 1][2]) net += `M${pt(r, i)}L${pt(r + 1, j)}`;
+    line(x, 'M104 226H296', 40, W); line(x, net, 9); 
+    x.save(); x.beginPath(); x.rect(0, 0, 400, 216); x.clip(); disc(x, 200, 142, 80, W); disc(x, 200, 142, 69);
+    at(x, 200, 142, .35, 1, () => { line(x, 'M0 -69V69M-69 0H69', 9, W); line(x, 'M-46 -54Q-10 0 -46 54M46 -54Q10 0 46 54', 9, W); }); x.restore();
+    line(x, 'M102 216H298', 8, W); line(x, 'M106 229H294', 19);
   } },
 
-  // A skateboard popping a trick, with stars.
+  // A skateboard, caught in mid-air.
   { id: 'skateboard', w: 470, h: 290, air: true, draw(x) {
-    x.save(); x.translate(235, 140); x.rotate(-0.1); x.translate(-235, -140);
-    fill(x, 'M20 62C28 106 62 144 110 144H360C408 144 442 106 450 62C440 54 428 58 420 74C406 104 384 112 352 112H118C86 112 64 104 50 74C42 58 30 54 20 62Z');
-    gouge(x, [[110, 128], [235, 132], [360, 128]], 5);
-    fill(x, 'M110 144L176 144L170 182H116Z'); fill(x, 'M300 144H366L356 182H310Z');
-    for (const cx of [132, 346]) { disc(x, cx, 216, 40); disc(x, cx, 216, 17, W); disc(x, cx, 216, 7); }
-    x.restore();
-    sparkle(x, 48, 50, 22); sparkle(x, 420, 250, 18);
+    at(x, 240, 140, -.2, 1, () => { x.translate(-235, -130);
+      fill(x, 'M14 52C10 40 26 32 36 42C58 80 76 92 112 92H358C394 92 412 80 434 42C444 32 460 40 456 52C434 106 404 126 360 126H110C66 126 36 106 14 52Z');
+      line(x, 'M112 109H358', 8, W);
+      for (const m of [0, 1]) { x.save(); if (m) { x.translate(470, 0); x.scale(-1, 1); }
+        fill(x, 'M96 126H172L150 168H112Z'); disc(x, 126, 186, 51, W); fill(x, 'M98 120H170L150 164H116Z'); disc(x, 126, 186, 42); disc(x, 126, 186, 19, W); disc(x, 126, 186, 9); x.restore(); }
+    });
+    sparkle(x, 96, 58, 30); sparkle(x, 300, 262, 26);
   } },
 
-  // A mountain bike: fat tyres, strong frame.
-  { id: 'bike', w: 470, h: 300, draw(x) {
-    for (const cx of [96, 376]) { ring(x, cx, 214, 72, 20, null); disc(x, cx, 214, 12); }
-    line(x, 'M96 214L220 226L196 106L96 214M196 106L326 112L220 226M326 112L304 98', 13);
-    line(x, 'M326 112L376 214', 13);
-    line(x, 'M326 112L350 84H382', 12);
-    fill(x, 'M154 84H240Q248 84 246 96Q244 104 232 104H160Q150 102 154 84Z');
-    disc(x, 220, 226, 30, W); ring(x, 220, 226, 24, 12, null);
-    line(x, 'M196 276L244 176', 11); fill(x, 'M178 270H214V284H178Z'); fill(x, 'M230 168H262V182H230Z');
+  // A mountain bike with big knobbly tires.
+  { id: 'mountain-bike', w: 470, h: 310, draw(x) {
+    for (const cx of [94, 376]) { ring(x, cx, 222, 70, 19, null); for (let i = 0; i < 18; i++) at(x, cx, 222, i * Math.PI / 9, 1, () => fill(x, 'M-7 -88H7L9 -76H-9Z')); disc(x, cx, 222, 15); }
+    line(x, 'M94 222L222 230L184 118M94 222L192 142L318 122M222 230L326 140', 16);
+    line(x, 'M312 98L336 152', 19); line(x, 'M336 152L376 222', 15); line(x, 'M330 138L352 176', 23);
+    line(x, 'M184 118L176 92', 13); fill(x, 'M128 78Q128 68 140 70L220 74Q234 78 226 90Q216 98 190 96L148 100Q130 98 128 78Z');
+    line(x, 'M314 104L304 82L352 70', 15); line(x, 'M330 76L356 69', 21);
+    disc(x, 222, 230, 27); line(x, 'M240 188L204 272', 13); disc(x, 222, 230, 9, W); line(x, 'M224 188H258M186 272H220', 14);
   } },
 
-  // A jet from above, banking, with a trail of speed.
-  { id: 'jet', w: 470, h: 280, air: true, draw(x) {
-    gouge(x, [[6, 96], [90, 96], [170, 100]], 16, K); gouge(x, [[26, 138], [90, 138], [150, 138]], 16, K); gouge(x, [[6, 180], [90, 180], [170, 176]], 16, K);
-    x.save(); x.translate(300, 130); x.rotate(-0.3);
-    fill(x, 'M-130 0C-60 -26 80 -24 150 0C80 24 -60 26 -130 0Z');
-    fill(x, 'M10 -14L-70 -112L-104 -110L-64 -10Z'); fill(x, 'M10 14L-70 112L-104 110L-64 10Z');
-    fill(x, 'M-96 -8L-136 -48L-156 -46L-132 -6Z'); fill(x, 'M-96 8L-136 48L-156 46L-132 6Z');
-    fill(x, 'M60 -10C86 -14 104 -8 112 0C104 8 86 14 60 10Z', W);
-    x.restore();
+  // A jet climbing hard, trails streaming behind.
+  { id: 'jet-plane', w: 440, h: 400, air: true, draw(x) {
+    at(x, 186, 176, -.9, 1, () => {
+      twice(x, 0, () => {
+        fill(x, 'M36 -44L168 78V114L36 96Z'); fill(x, 'M20 104L88 158V186L18 176Z');
+        fill(x, 'M8 184H24Q26 240 18 292Q8 240 8 184Z');
+      });
+      fill(x, 'M0 -212C18 -170 25 -120 26 -60L30 120L22 176H-22L-30 120L-26 -60C-25 -120 -18 -170 0 -212Z');
+      twice(x, 0, () => line(x, 'M36 -50V100', 9, W));
+      fill(x, 'M0 -150C13 -132 14 -100 9 -72H-9C-14 -100 -13 -132 0 -150Z', W); line(x, 'M0 -30V140', 9, W);
+    });
+    sparkle(x, 60, 326, 30); sparkle(x, 290, 40, 32);
   } },
 
-  // A submarine with its periscope up.
-  { id: 'submarine', w: 470, h: 280, air: true, draw(x) {
-    line(x, 'M276 70V22H326', 12); fill(x, 'M318 10H336V36H318Z');
-    fill(x, 'M194 110V84Q194 66 212 66H292Q310 66 310 84V110Z');
-    fill(x, 'M74 168C74 120 120 108 168 108H350C416 108 452 138 452 172C452 206 416 232 350 232H168C118 232 74 218 74 168Z');
-    fill(x, 'M110 126L80 80H116L144 112Z');
-    fill(x, 'M50 116C64 128 66 150 52 164C38 152 38 128 50 116ZM50 168C64 182 66 204 52 218C38 206 38 182 50 168Z'); disc(x, 66, 166, 12);
-    for (const cx of [196, 262, 328]) { disc(x, cx, 170, 21, W); disc(x, cx, 170, 11); }
-    gouge(x, [[110, 200], [150, 208], [196, 204]], 5);
-    ring(x, 410, 70, 14, 7); ring(x, 436, 36, 10, 7);
+  // A little submarine, periscope up.
+  { id: 'submarine', w: 470, h: 262, air: true, draw(x) {
+    line(x, 'M270 76V20H318', 14); fill(x, box(308, 6, 334, 36, 5));
+    fill(x, box(184, 66, 306, 130, 20));
+    fill(x, 'M108 126L84 74Q82 68 90 68H122L156 116Z'); fill(x, 'M108 226L84 256H126L160 236Z');
+    fill(x, 'M76 174C76 126 122 108 170 108H348C416 108 456 138 456 174C456 210 416 240 348 240H170C122 240 76 222 76 174Z');
+    fill(x, 'M50 172C34 158 34 124 50 108Q58 118 62 140Q64 160 50 172ZM50 176C34 190 34 224 50 240Q58 230 62 208Q64 188 50 176Z'); line(x, 'M50 174H84', 18);
+    for (const cx of [180, 256, 332]) { disc(x, cx, 162, 26, W); disc(x, cx, 162, 14); }
+    line(x, 'M116 212H412', 9, W);
+    ring(x, 396, 66, 18, 9); ring(x, 434, 28, 13, 9);
   } },
-
 ];
