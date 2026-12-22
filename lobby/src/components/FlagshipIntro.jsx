@@ -19,7 +19,8 @@ import { FLAGSHIP_DURATION_SEC, FLAGSHIP_INTRO, FLAGSHIP_INTRO_SRC } from '../li
 //   0       the showing starts as usual (its bounce, ~3.5 s, then still); the
 //           video loads unseen. The scene's sunflower wave, which rolls,
 //           comes to rest (CatalogScene `ambientRest`): the video's is still.
-//   lead    the video starts. On its first frame it fades in OVER the slide
+//   lead    (plus the slide's own `wait`, when it held for the last slide's
+//           words to clear) the video starts. On its first frame it fades in OVER the slide
 //           (identical), then the scene's tab and waves, which stand over
 //           every slide, fade out over it (`onHandOver({ away: true })`) so
 //           the video's doors can cover them. Both inside the video's
@@ -45,13 +46,14 @@ const TICK_MS = 50;
 /**
  * @param {{
  *   paused?: boolean,
+ *   wait?: number,
  *   onHandOver?: (state: { away: boolean, rest: boolean }) => void,
  *   onFinished?: () => void,
  *   src?: string,
  *   timing?: typeof FLAGSHIP_INTRO,
  * }} props
  */
-export default function FlagshipIntro({ paused = false, onHandOver, onFinished, src = FLAGSHIP_INTRO_SRC, timing = FLAGSHIP_INTRO }) {
+export default function FlagshipIntro({ paused = false, wait = 0, onHandOver, onFinished, src = FLAGSHIP_INTRO_SRC, timing = FLAGSHIP_INTRO }) {
   const video = useRef(/** @type {HTMLVideoElement | null} */ (null));
   const [shown, setShown] = useState(false);
   const [gone, setGone] = useState(false);
@@ -130,7 +132,7 @@ export default function FlagshipIntro({ paused = false, onHandOver, onFinished, 
       lastTick = now;
       const names = live.current.paused;
       if (phase === 'lead') {
-        if (now < timing.lead || names) return;
+        if (now < timing.lead + wait || names) return;
         if (v.readyState >= 3) {
           phase = 'starting';
           v.play()?.catch?.(letGo);
@@ -195,7 +197,7 @@ export default function FlagshipIntro({ paused = false, onHandOver, onFinished, 
       v.removeEventListener('error', letGo);
       v.pause?.();
     };
-  }, [timing]);
+  }, [timing, wait]);
 
   if (gone) return null;
   return (

@@ -434,6 +434,7 @@ export default function ManualSlideshow({ slides, slideshowDelaySec, clubTint = 
             <Media key={`${slide.id}:${step}`} wipe={transition.wipe}>
               <FlagshipSlide
                 intro={intro}
+                wait={transition.via === 'handoff' ? HANDOFF.flagship : 0}
                 paused={paused}
                 onHandOver={intro ? introHandOver : undefined}
                 onFinished={intro ? introFinished : undefined}

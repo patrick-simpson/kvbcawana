@@ -66,6 +66,9 @@ export const HANDOFF = {
   exitSpread: beats(2),
   /** The incoming copy waits this long for the outgoing to clear. */
   hold: beats(5),
+  /** …and the welcome slide, whose own opening is already a short pause, this
+   *  much more: its first piece lands as the old words are gone, no later. */
+  flagship: beats(2.5),
   /** After a video fades away (there were no words to lift). */
   reveal: beats(4.5),
   /** The very first slide after the page loads. */

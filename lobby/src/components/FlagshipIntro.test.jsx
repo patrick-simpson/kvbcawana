@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 import FlagshipIntro from './FlagshipIntro.jsx';
 import FlagshipSlide, { beatSheet } from './FlagshipSlide.jsx';
+import { HANDOFF } from '../lib/lobbyMotion.js';
 import { FLAGSHIP_DURATION_SEC, FLAGSHIP_INTRO, FLAGSHIP_TURN_KEY } from '../lib/flagship.js';
 
 // jsdom plays no media: the <video>'s state is this object, driven by hand.
@@ -44,8 +45,20 @@ function mount(extra = {}) {
 
 describe('the flagship\'s 3D intro', () => {
   it('starts only once the slide under it is at rest (the bounce + glad showing)', () => {
+    // The latest it can be: held for the last slide's words, and the film with it.
+    const held = beatSheet('bounce', 'glad', HANDOFF.flagship);
+    expect(held.still).toBeLessThanOrEqual(FLAGSHIP_INTRO.lead + HANDOFF.flagship);
     const sheet = beatSheet('bounce', 'glad');
     expect(sheet.still).toBeLessThan(FLAGSHIP_INTRO.lead);
+  });
+
+  it('waits as long as the slide under it did', () => {
+    mount({ wait: HANDOFF.flagship });
+    media.readyState = 4;
+    at(FLAGSHIP_INTRO.lead + HANDOFF.flagship - 0.1);
+    expect(window.HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    at(0.15);
+    expect(window.HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
   });
 
   it('hands over seamlessly: video in on its first frame, then the scene\'s tab and waves out; back the same way', () => {
