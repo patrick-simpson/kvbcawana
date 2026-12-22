@@ -98,7 +98,7 @@ import { CONNECT_WAIT_MS, answerShare } from '../shared/screenShare.js';
 import { addressWords, presenterUrl } from '../logic.js';
 import { clockWords, createSkew, minSec, timerLeft } from '../logic.js';
 import { CAST_IDLE_OFF_MS, TV_POLL_IDLE_MS, castInUse, tvPollMs } from '../logic.js';
-import { CONV_ID_RE, convertRingId } from '../logic.js';
+import { CONV_ID_RE, VIDEO_FAILED_WORDS, convertRingId } from '../logic.js';
 import { drawQrCode } from '../qr.js';
 import { fitStage, renderSlide, settleSlide, updateLive } from '../slides/render.js';
 import { deckAssets, sanitizeDeck, slideTransition } from '../shared/castSlides.js';
@@ -123,7 +123,7 @@ async function pdfWorkerUrl() {
 const T = Object.assign({
   pollMs: 30000, idlePollMs: TV_POLL_IDLE_MS, idleOffMs: CAST_IDLE_OFF_MS, reportVideoMs: 10000, timeoutMs: 10000, fadeMs: 450,
   pingMs: 25000, silentMs: 70000, retryMinMs: 2000, retryMaxMs: 60000,
-  openRetryMinMs: 5000, signalPollMs: 1500, signalWaitMs: 45000,
+  openRetryMinMs: 5000, signalPollMs: 1500, signalWaitMs: 45000, videoWaitMs: 15000, videoCoverMs: 3000,
 }, window.castScreenTuning || {});
 const CONFIGURE = new URLSearchParams(location.search).get('configure') === '1';
 /** The code shows this long once asked for. */
@@ -147,6 +147,9 @@ const ran = new Set();
 /** The video up now, whatever plays it: { play, pause, paused, seekBy, mute, unmute, muted, volume, setVolume, t, d, destroy }. */
 let media = null;
 let blobUrl = '';
+/** Counts the YouTube videos put up: a late word from an earlier one is not this one's. */
+let videoSeq = 0;
+let videoFailed = false; // the TV says "This video could not be played."
 let pdf = null; // { doc, pages }
 let shownPage = 0;
 let rtc = null; // { id, pc } the share being answered
@@ -560,6 +563,8 @@ function clear() {
   hidePointer();
   if (media) { try { media.destroy(); } catch { /* gone */ } }
   media = null;
+  videoSeq += 1;
+  videoFailed = false;
   if (rtc) { try { rtc.pc.close(); } catch { /* closed */ } }
   rtc = null;
   shareTries = 0;
@@ -834,26 +839,82 @@ async function drawPdfPage(page) {
 
 /* ── YouTube ── */
 
+/** YouTube's script on its way, or null (not asked for yet, or it failed: the next video asks again). */
+let ytLoading = null;
+
+/** YouTube's player code. Rejects when the script cannot be fetched. */
 function ytApi() {
   if (window.castYouTube) return Promise.resolve(window.castYouTube);
   if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
-  return new Promise((ok) => {
-    const prev = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => { if (typeof prev === 'function') prev(); ok(window.YT); };
-    if (!document.querySelector(`script[src="${YT_API}"]`)) {
+  if (!ytLoading) {
+    ytLoading = new Promise((ok, no) => {
+      window.onYouTubeIframeAPIReady = () => ok(window.YT);
       const s = document.createElement('script');
       s.src = YT_API;
+      s.onerror = () => { ytForget(); no(new Error('YouTube')); };
       document.head.append(s);
-    }
-  });
+    });
+  }
+  return ytLoading;
 }
 
+/** A script that failed or never answered: put away, so the next video loads it afresh. */
+function ytForget() {
+  if (window.YT && window.YT.Player) return;
+  ytLoading = null;
+  document.querySelector(`script[src="${YT_API}"]`)?.remove();
+  window.YT = undefined; // half loaded, it would tell a second script there is nothing to do
+}
+
+/**
+ * A YouTube video. "Loading the video…" until it plays; a script that will not load, a video
+ * YouTube refuses (taken down, or not allowed on other sites) or nothing at all within
+ * T.videoWaitMs says "This video could not be played." (the report carries it to the phone).
+ * The wait does not run under Black. Once YouTube's player is there, our words cover it for
+ * T.videoCoverMs at most: after that an advert or a slow start is YouTube's own to show, and
+ * is never taken for a failure.
+ */
 async function playVideo(b) {
+  const mine = videoSeq;
   const host = document.createElement('div');
   layer.append(host);
-  const YT = await ytApi();
+  status('Loading the video…', b.title && b.title !== 'YouTube video' ? b.title : '', true);
+  layer.querySelector('.status').classList.add('is-cover');
+  let player = null;
+  let ready = false;
+  let settled = false;
+  let waited = 0;
+  const step = 250;
+  const timer = setInterval(() => {
+    if (mine !== videoSeq) { clearInterval(timer); return; }
+    if (black) return;
+    waited += step;
+    if (!ready && waited >= T.videoWaitMs) failed();
+    else if (ready && waited >= T.videoCoverMs) begun();
+  }, step);
+  /** It plays (or YouTube has something of its own to show): our words go. */
+  function begun() {
+    clearInterval(timer);
+    if (settled || mine !== videoSeq) return;
+    settled = true;
+    layer.querySelector('.status')?.remove();
+  }
+  function failed() {
+    clearInterval(timer);
+    if (mine !== videoSeq || videoFailed) return;
+    settled = true;
+    videoFailed = true;
+    media = null;
+    ytForget();
+    if (player) { try { player.destroy(); } catch { /* gone */ } }
+    layer.replaceChildren();
+    status(VIDEO_FAILED_WORDS);
+    report(true);
+  }
+  let YT;
+  try { YT = await ytApi(); } catch { failed(); return; }
   if (!layer.contains(host)) return;
-  const player = new YT.Player(host, {
+  player = new YT.Player(host, {
     host: 'https://www.youtube-nocookie.com',
     videoId: b.youtube,
     width: '100%',
@@ -871,11 +932,16 @@ async function playVideo(b) {
         };
         // Under the black a video waits, paused, until it is shown again and Play is pressed.
         try { e.target.unMute(); if (black) e.target.pauseVideo(); else e.target.playVideo(); } catch { /* blocked */ }
+        ready = true;
+        waited = 0;
+        if (black) begun();
         report();
       },
+      onError: failed,
       // Ended: black at once (never YouTube's end screen), then the TV takes it down itself
       // (POST /v1/cast/screen/back) and the code comes back, like the classroom's video.
       onStateChange: (e) => {
+        if (e.data === 1) begun();
         if (e.data === 0) ended();
         report();
       },
@@ -1396,7 +1462,8 @@ function endSlide() {
 function startSlideVideo(up, box, item) {
   const player = { key: videoKey(item), box, ctl: null, dead: false, wasPlaying: false, url: '', stop: () => {} };
   up.players.set(item.id, player);
-  if (item.youtube) slideYouTube(player, item);
+  // (No YouTube: the video's own still, already in its box, stays.)
+  if (item.youtube) slideYouTube(player, item).catch(() => {});
   else if (item.asset) slideFile(player, item);
 }
 
@@ -1606,7 +1673,8 @@ function showStream(stream, entry) {
 function nowReport() {
   const b = stage.show && stage.show.button;
   const out = { view: b ? b.kind : 'waiting' };
-  if (b) { out.button = b.id; out.title = b.title; }
+  // (A video that would not play: its title is the words on the TV, which the phone knows.)
+  if (b) { out.button = b.id; out.title = videoFailed ? VIDEO_FAILED_WORDS : b.title; }
   if (b && b.kind === 'pdf' && pdf) { out.page = shownPage || 1; out.pages = pdf.pages; }
   if (b && b.kind === 'scripture') { out.page = Math.min(shownPage || 1, b.pages.length); out.pages = b.pages.length; }
   // A slide: which deck and slide, and whether it could be found (else the house slide is up).

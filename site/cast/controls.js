@@ -76,7 +76,7 @@
 import * as R from './shared/classroomRemote.js';
 import { CONNECT_WAIT_MS, canShareScreen, startSharing } from './shared/screenShare.js';
 import {
-  captureWords, errorWords, filePress, fileProblem, linkToCopy, shareWords, size, textPress, titleFromName, tvWords, videoPress,
+  captureWords, errorWords, filePress, fileProblem, linkToCopy, shareWords, size, textPress, titleFromName, tvWords, videoFailed, videoPress,
   CONVERT_GIVE_UP_MS, CONVERT_POLL_MS, SLIDES_ACCEPT, convertWords, slidesChoice,
   clock, facebookPress, resultPress, volumeWords,
   clockPress, createSkew, timerPress,
@@ -223,7 +223,7 @@ export function createControls(conn) {
     $('btn-black').setAttribute('aria-pressed', String(black));
     const shown = state.stage.show ? state.stage.show.button : null;
     const kind = shown ? shown.kind : '';
-    $('ctl-video').hidden = !R.CLASSROOM_PLAYABLE_KINDS.includes(kind);
+    $('ctl-video').hidden = !R.CLASSROOM_PLAYABLE_KINDS.includes(kind) || videoFailed(state.stage, state.now);
     // Scripture on the TV: the page that is up, and Back / Next through its pages.
     $('ctl-pages').hidden = kind !== 'scripture';
     if (kind === 'scripture') {

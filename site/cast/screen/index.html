@@ -121,6 +121,8 @@
   /* A redraw is built here out of sight (its pictures loaded, its words fitted), then swapped in. */
   .slide-holder { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; visibility: hidden; pointer-events: none; z-index: -1; }
   .status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 10vw; font: 400 calc(2.4 * var(--u))/1.4 var(--heading); color: #CFC4B5; }
+  /* Over YouTube's player until the video plays. */
+  .status.is-cover { background: #000; }
   /* Black (owner 2026-11-11, the presenter's Black button): pure black over whatever is up,
      no words. What is under it stays as it is and comes back with Show again. */
   #black { background: #000; z-index: 5; }
