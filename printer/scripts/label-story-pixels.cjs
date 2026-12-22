@@ -63,9 +63,11 @@ function tiles(im) {
     while (top) {
       const p = stack[--top], x = p % w, y = (p / w) | 0;
       area++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-      for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1]) {
-        if (q >= 0 && !seen[q] && !dark(im, q % w, (q / w) | 0)) { seen[q] = 1; stack[top++] = q; }
-      }
+      // The four neighbours; the arrays this used to make cost seconds on a 1200x600 tag.
+      if (x > 0 && !seen[p - 1] && im.data[(p - 1) * 4] > 127) { seen[p - 1] = 1; stack[top++] = p - 1; }
+      if (x < w - 1 && !seen[p + 1] && im.data[(p + 1) * 4] > 127) { seen[p + 1] = 1; stack[top++] = p + 1; }
+      if (y > 0 && !seen[p - w] && im.data[(p - w) * 4] > 127) { seen[p - w] = 1; stack[top++] = p - w; }
+      if (y < h - 1 && !seen[p + w] && im.data[(p + w) * 4] > 127) { seen[p + w] = 1; stack[top++] = p + w; }
     }
     const bw = (x1 - x0 + 1) / w, bh = (y1 - y0 + 1) / h;
     // A tile is a box, not a ring or a stripe: it fills most of its own box, is small, and sits low.

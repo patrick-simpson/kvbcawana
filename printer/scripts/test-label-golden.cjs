@@ -537,17 +537,28 @@ async function newLook() {
       }
 
       // What is on the paper.
-      const inverted = !!(c.model.extras && c.model.extras.inverted), band = !!c.model.testBanner;
+      // A first-timer's tag and a moving-up tag are white on black from edge to edge.
+      const inverted = !!(c.model.extras && c.model.extras.inverted) || !!c.model.stepUp, band = !!c.model.testBanner;
+      const bar = !!c.model.noPhoto && !inverted;
       check(`${id}: pure black and white`, look.pureBlackAndWhite(im));
       const ink = look.inkShare(im);
       check(`${id}: real ink, not blank and not a black slab`, ink > 0.1 && ink < (inverted ? 0.75 : 0.55), ink.toFixed(3));
-      if (!inverted && !band) // (the No photos bar runs the paper's whole right edge, so that strip is left out)
-        check(`${id}: nothing on the top edge`, !look.inkIn(im, 0, 0, 0.94, 0.003));
-      if (!c.model.noPhoto && !(c.foot || []).includes('PHOTO') && !inverted && !band) {
-        check(`${id}: nothing cut off at the right edge`, !look.inkIn(im, 0.99, 0, 1, 1));
+      // The No photos bar runs along the top, edge to edge, black: a volunteer sees it across the room
+      // (owner 2026-12-22: "a black bar on top"). Without it nothing touches the top edge.
+      if (bar) {
+        let solid = true;
+        for (let y = 0; y < Math.floor(im.h * 0.05) && solid; y++) for (let x = 0; x < im.w; x++) if (im.data[(y * im.w + x) * 4] > 127) { solid = false; break; }
+        check(`${id}: the No photos bar is black along the whole top`, solid);
+      } else if (!inverted && !band) check(`${id}: nothing on the top edge`, !look.inkIn(im, 0, 0, 1, 0.003));
+      if (!inverted && !band) check(`${id}: nothing cut off at the right edge`, !look.inkIn(im, 0.99, 0.07, 1, 1));   // below the No photos bar
+      // The footer line is gone (owner 2026-12-22): the church's footer text changes nothing on a tag.
+      if (c.model.footerText && !suffix) {
+        const { footerText, ...bare } = c.model;
+        const plainer = await draw(bare);
+        check(`${id}: the footer text no longer prints`, plainer.png.equals(buf));
       }
       if (!inverted && c.model.lastName !== '' && !(c.model.template && c.model.template.showLastName === false)) {
-        const lines = look.bands(im).filter((b) => b.y0 < 0.85);   // above the ground
+        const lines = look.bands(im).filter((b) => b.y0 < 0.85 && !(bar && b.y0 < 0.01));   // above the ground, not the No photos bar
         check(`${id}: the first name and the last name are lines of their own`, lines.length >= 2, JSON.stringify(lines));
         check(`${id}: the name is big enough to read`, tallest(im) >= 0.12, tallest(im).toFixed(3));
         if (c.model.template && c.model.template.nameMaxPt) continue;
