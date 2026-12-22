@@ -50,19 +50,22 @@ class CannotDraw extends Error { get canSay() { return true; } }
 // The owner's typefaces. `fat` thickens a face's thin strokes a hair, so a thermal head prints
 // them whole; Playfair never goes under weight 800 for the same reason. `apart` opens Londrina up:
 // its letters stand so close that on 203 dots to the inch "T&T!" ran together and read "T&TI".
+// `book` is the small white words on a ribbon, where Londrina's W filled in and its "!" read "l".
 const LONDRINA = { family: 'Londrina Solid Black', apart: 0.045 };
 const STOCK = {
   name: { family: 'Paytone One' }, last: { family: 'Figtree', wght: 700 }, info: { family: 'Figtree', wght: 800 },
-  sign: LONDRINA, num: { family: 'Paytone One' }, tag: LONDRINA,
+  sign: LONDRINA, num: { family: 'Paytone One' }, tag: LONDRINA, book: { family: 'Figtree', wght: 800 },
 };
 const COMIC = {
   name: { family: 'Comic Neue Bold', fat: 0.008, apart: 0.015 }, last: { family: 'Comic Neue Bold' }, info: { family: 'Comic Neue Bold', fat: 0.014 },
   sign: { family: 'Comic Neue Bold', fat: 0.03 }, num: { family: 'Comic Neue Bold', fat: 0.04 }, tag: { family: 'Comic Neue Bold', fat: 0.03 },
+  book: { family: 'Comic Neue Bold', fat: 0.012 },
 };
 const PLAYFAIR = {
   name: { family: 'Playfair Display', wght: 900, fat: 0.006 }, last: { family: 'Playfair Display', wght: 800, fat: 0.012 },
   info: { family: 'Playfair Display', wght: 800, fat: 0.03 }, sign: { family: 'Playfair Display', wght: 900, fat: 0.012 },
   num: { family: 'Playfair Display', wght: 900, fat: 0.012 }, tag: LONDRINA,   // Playfair's figures dance up and down
+  book: { family: 'Playfair Display', wght: 900, fat: 0.012 },
 };
 const CLUB_VOICES = { puggle: COMIC, cubbie: COMIC, trek: PLAYFAIR, journey: PLAYFAIR };
 // A word the club's face cannot write is set whole in the first of these that can.
@@ -446,7 +449,7 @@ const BETWEEN = 0.52;                    // the space between two things on a li
 function itemWidth(type, item, z) {
   if (item.solid) return type.measure('tag', z * 1.06, item.solid).w + z * 0.8;
   if (item.board) return type.measure('sign', z, item.board).w + z * 1.1;
-  if (item.ribbon) return type.widest('sign', z, item.ribbon) + z * 3.1;
+  if (item.ribbon) return type.widest('book', z, item.ribbon) + z * 3.1;
   return (item.icon ? z * 1.22 : 0) + type.measure('info', z, item.text).w;
 }
 const rowWidth = (type, row, z) => row.reduce((a, item) => a + itemWidth(type, item, z), 0) + (row.length - 1) * z * BETWEEN;
@@ -792,7 +795,7 @@ function paintWords(x, type, tag, plan) {
       } else if (item.ribbon) {
         fill(x, `M${X} ${box.y0}H${X + w}L${X + w - z * 0.4} ${middle}L${X + w} ${box.y1}H${X}Z`);
         whiteIcon(x, 'CUP', X + z * 0.3, middle - z * 0.55, z * 1.1);
-        item.ribbon.forEach((t, i) => type.write(x, 'sign', z, t, X + z * 1.7, cap('sign', z) + (i - (item.ribbon.length - 1) / 2) * z, W));
+        item.ribbon.forEach((t, i) => type.write(x, 'book', z, t, X + z * 1.7, cap('book', z) + (i - (item.ribbon.length - 1) / 2) * z, W));
       } else {
         if (item.icon) icon(x, item.icon, X, middle - z * (item.icon === 'ARROW' ? 0.5 : 0.58), z * (item.icon === 'ARROW' ? 1 : 1.1));
         type.write(x, 'info', z, item.text, X + (item.icon ? z * 1.22 : 0), cap('info', z));
