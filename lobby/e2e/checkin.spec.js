@@ -398,6 +398,7 @@ test('error states: a refusal puts the child back, no internet points to the pap
   let tries = 0;
   await page.route(`${ORIGIN}/api/v1/desk/checkin`, (route) => { tries += 1; return route.abort(); });
   world.refuse = null;
+  await page.waitForTimeout(500);   // the check-in cleared the search: a tap within 300 ms of the list changing does nothing
   await page.locator('.fam', { hasText: 'Cy Other' }).click();
   await page.locator('#kid-sheet').getByRole('button', { name: 'Check in' }).click();
   await expect(page.locator('.fam', { hasText: 'Cy Other' })).toContainText(/Connection hiccup\. Trying again in \d+s/);
@@ -1239,6 +1240,7 @@ test('check out: the big button switches modes; one tap checks out a whole house
 
   // A refusal shows on that child alone, and their tile stays.
   world.refuseFor['13'] = 'no-attendance-item';
+  await page.waitForTimeout(500);   // the gap has just closed: a tap within 300 ms of a tile moving does nothing
   await tiles.filter({ hasText: 'Cy Other' }).click();
   await page.clock.fastForward(10_500);
   await expect(kidState(page, 'Cy Other')).toHaveAttribute('data-state', 'failed');

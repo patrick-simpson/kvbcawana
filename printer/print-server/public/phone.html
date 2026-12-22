@@ -1454,7 +1454,7 @@ function endKeyed() {
     if (!e.isConnected || !isPiece(e)) return;
     // Where the tile lies on the page, its own motion aside: a new place is marked for the tap guard.
     var at = e.offsetLeft + ',' + e.offsetTop;
-    if (had && e._at !== at && now - lastTyped > 50) { e._movedAt = now; e._from = o ? o.r : null; }   // typing in the search box moves tiles too, but no finger is on them
+    if (had && e._at !== at && !typing) { e._movedAt = now; e._from = o ? o.r : null; }   // typing in the search box moves tiles too, but no finger is on them
     e._at = at;
     if (still || !o || o.el !== e || !e.animate) return;
     var r = e.getBoundingClientRect();
@@ -1496,7 +1496,7 @@ var DONE_SHOW_MS = 2500;       // a finished tile shows its tick at least this l
 var DONE_MIN_MS = 800;         // one finished this lately waits for the next tidy
 var QUIET_MS = 1500;
 var FAILED_SHOW_MS = 9000;
-var lastTouch = 0, lastRender = 0, lastTyped = 0, tidyTimer = null;
+var lastTouch = 0, lastRender = 0, typing = false, tidyTimer = null;
 function touched() { lastTouch = Date.now(); }
 ['pointerdown', 'pointerup', 'touchmove', 'wheel', 'keydown'].forEach(function(t) { document.addEventListener(t, touched, { capture: true, passive: true }); });
 // A mouse on its way to a tile is reaching for it too; so is a list still scrolling (not our own redraw's scroll).
@@ -1840,7 +1840,7 @@ function renderSearch(list, q) {
   }
 }
 
-$('search').addEventListener('input', function() { lastTyped = Date.now(); render(); });
+$('search').addEventListener('input', function() { typing = true; try { render(); } finally { typing = false; } });
 $('search').addEventListener('keydown', function(e) {
   if (e.key !== 'Enter') return;
   // Checking out is one tap: Enter never checks a family out by itself.
