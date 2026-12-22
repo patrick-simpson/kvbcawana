@@ -153,7 +153,7 @@ html { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
 .field input, .field select { display: block; width: 100%; min-height: 52px; padding: 10px 14px; border: 2px solid #b9b1a7; border-radius: 12px; background: #fff; font-size: 18px; }
 .field select { font-size: 16px; padding-right: 8px; }
 .field input:focus, .field select:focus { border-color: var(--ink); outline: none; box-shadow: 0 0 0 3px rgba(30, 30, 34, .18); }
-.field input[aria-invalid="true"] { border-color: var(--red-deep); background: #FFF6F6; }
+.field input[aria-invalid="true"], .field select[aria-invalid="true"] { border-color: var(--red-deep); background: #FFF6F6; }
 .field select:disabled { opacity: .55; }
 /* The parent name filled from the racers or the family on file (owner 2026-12-11): grayed out. */
 .field input:disabled { background: #EFEDEA; color: #5E5A55; border-color: #D3CEC7; -webkit-text-fill-color: #5E5A55; }

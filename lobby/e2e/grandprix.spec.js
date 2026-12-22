@@ -458,6 +458,32 @@ for (const [phone, device] of Object.entries(PHONES)) {
   test.describe(`Grand Prix brothers and sisters on ${phone}`, () => {
     test.use({ ...device, timezoneId: 'America/New_York' });
 
+    test('Sign up tapped too early: the count of fields to fix goes down, and away for a family on file', async ({ page }) => {
+      const w = await world();
+      await serve(page, w);
+      await page.goto(`${ORIGIN}/grandprix/`);
+      const line = page.locator('#form-error');
+      await page.click('#submit');
+      await expect(line).toHaveText('Check the 5 highlighted fields.');
+      await page.fill('#r0-first', 'Madison');
+      await expect(line).toHaveText('Check the 4 highlighted fields.');
+      // The family is found: the league is filled in and the email box goes, still marked before.
+      await page.fill('#r0-last', 'Stonebridge');
+      await expect(page.locator('#sibs')).toBeVisible();
+      await expect(page.locator('#p-email-field')).toBeHidden();
+      await expect(line).toHaveText('Check the highlighted field.');
+      await page.fill('#p-name', 'Sarah Stonebridge');
+      await expect(line).toHaveText('');
+      await expect(page.locator('#form [aria-invalid="true"]')).toHaveCount(0);
+      // What the service says stays while the form is changed, until the next try.
+      w.down = true;
+      await page.click('#submit');
+      await expect(line).not.toHaveText('', { timeout: 20_000 });
+      const said = await line.textContent();
+      await page.fill('#p-name', 'Sarah Stone');
+      await expect(line).toHaveText(said);
+    });
+
     test('a typed name on file offers its siblings as masks; a tap adds them; the family email gets the confirmation', async ({ page }) => {
       const w = await world();
       await serve(page, w);

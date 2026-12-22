@@ -11,7 +11,7 @@ import { lookupReady, nameLooksComplete, normalizeName } from './shared/gpHouseh
 import { raceSheetsPdf, sheetFileName } from './shared/raceSheet.js';
 import { gpCall, gpPrintJob, gpUpdateJob } from './shared/gpPrintJob.js';
 import {
-  LINK_STORE, andWords, carsWords, changeRacers, closedWords, fieldId, mailWords, problemWords, seasonTokens,
+  LINK_STORE, andWords, carsWords, changeRacers, checkWords, closedWords, fieldId, mailWords, problemWords, seasonTokens,
   siblingLast, siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer, emailNeeded, feeTotalWords, notMineQuestion, SIGNED_UP_WORDS,
 } from './logic.js';
 
@@ -220,7 +220,7 @@ function addSibling(sib, { animate = false, car = null } = {}) {
 
 function removeRacer(row) {
   if (rows.length === 1) {
-    if (edit) $('form-error').textContent = 'To remove your last racer, cancel the sign-up below.';
+    if (edit) { $('form-error').textContent = 'To remove your last racer, cancel the sign-up below.'; counting = true; }
     return;
   }
   if (match && match.row === row) dropMatch();
@@ -228,6 +228,7 @@ function removeRacer(row) {
   rows.splice(i, 1);
   row.el.remove();
   renumber();
+  recount();
   const next = rows[Math.min(i, rows.length - 1)];
   (next.el.querySelector('[data-k="first"]') || next.el.querySelector('.racer-remove')).focus();
 }
@@ -407,6 +408,7 @@ function setAdult(row, on) {
   sel.value = on ? 'adult-pay' : '';
   delete sel.dataset.auto;
   sel.closest('.field').hidden = on;
+  if (on) clearError(sel);
   row.el.querySelector('.adult-note').hidden = !on;
   drawFee(row);
   clearTimeout(lookupTimer);
@@ -473,7 +475,7 @@ function drawParent() {
     if (name) input.dataset.auto = name; else delete input.dataset.auto;
   }
   input.disabled = only || Boolean(contact);
-  if (input.disabled) clearError(input);
+  if (input.disabled || (name && input.value === name)) clearError(input);
   note.hidden = !(only || contact);
   note.textContent = only ? 'You’re signing yourself up.' : contact ? 'From your family’s record.' : '';
   drawContacts(only);
@@ -510,6 +512,7 @@ function drawEmail() {
   $('p-email-onfile-words').textContent = !need && match ? siblingMailWords(contact && contact.email ? [contact.email] : match.emails).split('. ')[0] + '.' : '';
   $('p-email-hint').textContent = need ? 'Your car numbers and private change link go here.' : 'We’ll send it here too.';
   if (need) $('p-email').setAttribute('required', ''); else $('p-email').removeAttribute('required');
+  if (!shown || (!need && !$('p-email').value)) clearError($('p-email'));
 }
 
 function submitLabel() {
@@ -521,15 +524,30 @@ function submitLabel() {
 
 function clearError(input) {
   input.removeAttribute('aria-invalid');
-  if (!document.querySelector('#form [aria-invalid="true"]')) $('form-error').textContent = '';
   const err = document.getElementById(`${input.id}-err`);
   if (err) err.textContent = '';
+  recount();
+}
+
+/** True while the line above the button is the page's own ("Check the 3 highlighted fields."), not the service's. */
+let counting = false;
+
+/** The marked fields a parent can see. */
+const marked = () => [...document.querySelectorAll('#form [aria-invalid="true"]')].filter((el) => !el.closest('[hidden]'));
+
+/** That line again after a field is fixed, hidden or removed: one fewer, then gone. The service's own words stay until the next try. */
+function recount() {
+  if (!counting) return;
+  const n = marked().length;
+  $('form-error').textContent = checkWords(n);
+  if (!n) counting = false;
 }
 
 function showErrors(errors) {
   for (const el of document.querySelectorAll('#form [aria-invalid]')) el.removeAttribute('aria-invalid');
   for (const el of document.querySelectorAll('#form .err')) el.textContent = '';
-  let first = null;
+  // The email box is put away for a family on file: what is wrong in it has to be seen.
+  if (errors['parent.email'] && $('p-email-field').hidden) { $('p-email-show').dataset.shown = '1'; drawEmail(); }
   for (const [key, words] of Object.entries(errors)) {
     const id = fieldId(key);
     const input = id ? document.getElementById(id) : null;
@@ -539,10 +557,10 @@ function showErrors(errors) {
       if (err) err.textContent = words;
     }
   }
-  for (const el of document.querySelectorAll('#form [aria-invalid="true"]')) { first = el; break; }
-  const n = Object.keys(errors).length;
-  $('form-error').textContent = errors.racers || (n === 1 ? 'Check the highlighted field.' : `Check the ${n} highlighted fields.`);
-  if (first) first.focus();
+  const seen = marked();
+  $('form-error').textContent = errors.racers || checkWords(seen.length || Object.keys(errors).length);
+  counting = true;
+  if (seen.length) seen[0].focus();
 }
 
 // ── the form ────────────────────────────────────────────────────────────────
@@ -586,6 +604,7 @@ async function submit(e) {
   e.preventDefault();
   if (busy) return;
   $('form-error').textContent = '';
+  counting = false;
   const c = readForm();
   if (!c.ok) { showErrors(c.errors); return; }
   if (!info || !info.pub) { $('form-error').textContent = 'Sign-ups aren’t open yet.'; return; }
@@ -851,7 +870,7 @@ async function cancelSignup() {
   busy = true;
   const res = await api('DELETE', `/v1/grandprix/signups/${edit.id}`, null, edit.token);
   busy = false;
-  if (res.status !== 200) { $('form-error').textContent = problemWords(res.status, res.body); return; }
+  if (res.status !== 200) { counting = false; $('form-error').textContent = problemWords(res.status, res.body); return; }
   try { if (storedLink().includes(edit.id)) localStorage.removeItem(LINK_STORE); } catch { /* none */ }
   $('signup').hidden = true;
   $('done').hidden = true;

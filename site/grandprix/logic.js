@@ -114,6 +114,11 @@ export function changeRacers(rows, plain) {
   return plain.map((p, i) => ({ league: p.league, fee: p.fee, car: typeof rows[i]?.car === 'number' ? rows[i].car : null }));
 }
 
+/** The line above the button while fields are marked; '' once none is. @param {number} n marked fields the parent can see */
+export function checkWords(n) {
+  return n > 1 ? `Check the ${n} highlighted fields.` : n === 1 ? 'Check the highlighted field.' : '';
+}
+
 /** The form's field ids for an error key ("racer.0.first" -> "r0-first"). @param {string} key */
 export function fieldId(key) {
   const m = /^racer\.(\d+)\.(first|last|league)$/.exec(key);
