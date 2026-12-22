@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { GrandPrix } from '../../worker/src/grandprix.js';
+import { GP_WRONG_TOKEN_MAX, GrandPrix } from '../../worker/src/grandprix.js';
 import { GpLookup } from '../../worker/src/gplookup.js';
 import { openSibling } from '../../shared/gpHousehold.js';
 import * as gp from '../../shared/grandPrix.js';
@@ -337,6 +337,31 @@ test.describe('Grand Prix with the service out of reach', () => {
     await page.goto(link);
     await expect(page.locator('#signup-lede')).toContainText('That link doesn’t open a sign-up.');
     await expect(page.locator('#try-again')).toBeHidden();
+    await expect(page).toHaveURL(`${ORIGIN}/grandprix/`);
+  });
+
+  test('too many wrong links from this network: says so, keeps the link for a reload, and does not ask again by itself', async ({ page }) => {
+    const w = await world();
+    await serve(page, w);
+    const link = await signedUp(page);
+    const [, id] = /#edit=([^.]+)\./.exec(link) || [];
+    for (let i = 0; i < GP_WRONG_TOKEN_MAX; i += 1) await w.g.read(id, 'x'.repeat(43), '203.0.113.7');
+    await page.goto(link);
+    const lede = page.locator('#signup-lede');
+    await expect(lede).toHaveText('Too many tries. Wait ten minutes, then open your link again.');
+    await expect(page).toHaveURL(link);
+    await page.reload();
+    await expect(lede).toHaveText('Too many tries. Wait ten minutes, then open your link again.');
+    await expect(page.locator('#form')).toBeHidden();
+    const calls = w.calls;
+    await page.waitForTimeout(3100);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.waitForTimeout(200);
+    expect(w.calls).toBe(calls);
+    // Ten minutes on, a reload opens it, and the link leaves the address bar.
+    w.g.wrong.clear();
+    await page.reload();
+    await expect(page.locator('#r0-first')).toHaveValue('Zebulon');
     await expect(page).toHaveURL(`${ORIGIN}/grandprix/`);
   });
 

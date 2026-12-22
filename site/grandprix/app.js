@@ -827,6 +827,7 @@ async function openEdit(secrets) {
   $('signup-title').textContent = 'Your sign-up';
   const res = await api('GET', `/v1/grandprix/signups/${secrets.id}`, null, secrets.token);
   if (noAnswer(res)) return false;
+  linkLocked = res.status === 429;
   $('signup-lede').className = 'lede';
   const record = res.status === 200 && res.body ? await openAsParent(secrets.key, secrets.id, res.body.parent) : null;
   if (!record) {
@@ -897,6 +898,8 @@ const noAnswer = (res) => res.status === 0 || res.status >= 500 || (res.status =
 
 /** The private link's secrets, kept in this page's memory while it opens. @type {{ id: string, token: string, key: string } | null} */
 let linkSecrets = null;
+/** Too many wrong links from this network: the link may be good, so it stays in the address bar, but the page does not ask again by itself. */
+let linkLocked = false;
 let loading = false;
 let failed = false;
 let triedAt = 0;
@@ -924,7 +927,7 @@ async function load() {
   again.disabled = false;
   again.textContent = 'Try again';
   failed = !ok;
-  if (linkSecrets) linkInAddress(failed);
+  if (linkSecrets) linkInAddress(failed || linkLocked);
   if (failed) closed(linkSecrets ? 'link-unavailable' : 'unavailable');
 }
 
@@ -1013,7 +1016,7 @@ async function start() {
 
   linkSecrets = parseEditHash(location.hash);
   // The link's secrets leave the address bar at once (they stay in this page's memory), and go
-  // back only while the sign-up could not be opened (load).
+  // back only while the sign-up could not be opened, or the service says to wait (load).
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   if (linkSecrets) waiting('Opening your sign-up…');
   $('try-again').addEventListener('click', load);
