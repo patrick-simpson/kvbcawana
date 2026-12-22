@@ -52,6 +52,10 @@ let base = '';
 if (typeof window.castBase === 'string') base = window.castBase;
 if (!base && location.protocol === 'https:') base = `${location.origin}/api`;
 
+// The phone's screen stays on while it is connected: a phone that went to sleep in the middle of
+// a talk had to be unlocked before the next slide.
+const awake = createWakeLock();
+
 const ui = createControls({
   base,
   tuning: window.castTuning,
@@ -66,7 +70,10 @@ const ui = createControls({
   refused: (words, body) => disconnected(words, body),
   // A visitor's words (owner 2026-12-01): Black is "Make the TV dark", in the small menu.
   blackWords: ['Make the TV dark', 'Show the TV again'],
-  onState: () => { drawView(); },
+  downWords: 'Take it off the TV',
+  askBeforeLeaving: true,
+  onState: () => { awake.hold(); drawView(); },
+  onIdle: () => awake.release(),
 });
 
 // My time (owner 2026-12-02): a timer only this device sees, never on the TV (present.js).
@@ -86,6 +93,8 @@ const pv = createPresenterView({
     return up && up.kind === 'pdf' && l ? l.textContent : (up && up.title) || 'Your slide';
   },
   onLayout: () => ui.refreshPreview(),
+  // The simple page takes a clicker's keys too, while its slides are the thing in front.
+  simpleKeys: () => view === 'up' && !$('present').hidden,
 });
 
 /* ── Invite a presenter (owner 2026-12-02; invite.js): the link the church sent ahead ── */
@@ -103,6 +112,7 @@ const invite = createInvite({
 /** The "Get ready" page (an invite on this device, not connected to the TV). */
 function showInvite() {
   ui.stopPolling();
+  awake.release();
   $('join').hidden = true;
   $('present').hidden = true;
   $('leave').hidden = true;
@@ -118,6 +128,7 @@ const JOIN_LEDE = 'Type the 6 numbers shown on the TV, or scan its QR code with 
 
 function showJoin(note, bad, passed = false) {
   ui.stopPolling();
+  awake.release();
   if ($('phone-menu')) { $('phone-menu').hidden = true; $('btn-menu').setAttribute('aria-expanded', 'false'); }
   closePass(false);
   // Passed on (Pass the remote): the same screen, said calmly; the code field is the way back in.
@@ -303,6 +314,7 @@ function drawView() {
   if (!id && view === 'up') view = 'choose';
   seenUp = id;
   if (id) talk.seenUp();
+  $('btn-light').hidden = !(ui.state() && ui.state().stage.black);
   $('present').dataset.view = view;
   $('btn-back-up').hidden = !(id && view === 'choose');
   const s = ui.state();
@@ -385,6 +397,7 @@ function wireView() {
   // A choice in the menu does its thing, and the menu goes (Pass the remote's card shows under it).
   $('phone-menu').addEventListener('click', (e) => { if (e.target.closest('button') && e.target.id !== 'leave') setTimeout(() => toggleMenu(false), 0); });
   document.addEventListener('pointerdown', (e) => { if (!$('phone-menu').hidden && !e.target.closest('#phone-menu, #btn-menu')) toggleMenu(false); });
+  $('btn-light').addEventListener('click', () => $('btn-black').click());
   $('steer-next').addEventListener('click', () => step(1));
   $('steer-back').addEventListener('click', () => step(-1));
   $('btn-else').addEventListener('click', () => setView('choose'));
@@ -394,6 +407,46 @@ function wireView() {
   // The preview and the plan change their buttons as they go: the big ones follow.
   const watch = new MutationObserver(drawSteer);
   for (const id of ['ctl-pdf', 'ctl-pages', 'plan-next-box', 'plan-prev']) watch.observe($(id), { attributes: true, subtree: true, childList: true, characterData: true, attributeFilter: ['disabled', 'hidden'] });
+}
+
+/* ── The screen kept on ── */
+
+/**
+ * The screen kept on (Screen Wake Lock) while this device is connected to the TV. The browser drops
+ * the lock whenever the page is hidden, so it is asked for again when the page comes back. A
+ * browser without it, or a phone in low power mode, simply sleeps as it always did.
+ * @param {{ nav?: any, doc?: any }} [o]
+ */
+function createWakeLock({ nav = navigator, doc = document } = {}) {
+  let wanted = false;
+  let lock = null;
+  let asking = false;
+
+  async function ask() {
+    if (!wanted || lock || asking || doc.hidden || !nav.wakeLock) return;
+    asking = true;
+    try {
+      const got = await nav.wakeLock.request('screen');
+      if (!wanted) got.release().catch(() => {});
+      else {
+        lock = got;
+        got.addEventListener('release', () => { if (lock === got) lock = null; });
+      }
+    } catch { /* refused: nothing to do */ } finally { asking = false; }
+  }
+
+  /** Keep the screen on (safe to call again and again). */
+  function hold() { wanted = true; ask(); }
+  /** Let the screen sleep again. */
+  function release() {
+    wanted = false;
+    const was = lock;
+    lock = null;
+    if (was) was.release().catch(() => {});
+  }
+
+  doc.addEventListener('visibilitychange', ask);
+  return { hold, release };
 }
 
 /* ── Start ── */

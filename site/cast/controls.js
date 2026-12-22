@@ -17,6 +17,10 @@
 //                    button then sends it, sendPicked); else a tap plays it at once
 //   conn.addToEnd    true = Add to the plan goes on the end, never asking which section
 //   conn.onPlanEdit()  an edit of the plan went through (the desk closes Add's box)
+//   conn.downWords   words for the button that takes a thing down (default Take it down)
+//   conn.askBeforeLeaving  true = the browser asks before a reload that would lose a share
+//                    or a PowerPoint being made (the phone / laptop page)
+//   conn.onIdle()    the page stopped reading: nobody touched it for a while
 //   conn.blackWords  [off, on] words for the Black button (default Black / Show again)
 //   conn.localConvert(file)  the desk only, when KVBC Awana can: the lobby computer's own
 //                    PowerPoint makes the PDF ({ ok: true, pdf: Uint8Array }); anything
@@ -102,7 +106,7 @@ export const setText = (el, text) => {
  *   base: string, tuning?: Record<string, number>,
  *   path: (p: string) => string, headers: () => Record<string, string>, live: () => boolean,
  *   refused: (words: string) => void, onState?: (body: any) => void, nav?: boolean,
- *   localConvert?: (file: File) => Promise<any>,
+ *   localConvert?: (file: File) => Promise<any>, downWords?: string, onIdle?: () => void, askBeforeLeaving?: boolean,
  *   planRich?: boolean, planThumb?: (entry: { id: string, item: any }) => Element | null,
  * }} conn  planRich = the desk's plan (drag, thumbnails, section menus); planThumb = a row's picture
  */
@@ -115,6 +119,7 @@ export function createControls(conn) {
   const BLACK_WORDS = conn.blackWords || ['Black', 'Show again'];
   let state = null; // { stage, now, screenOnline, plan }
   let failures = 0;
+  let missed = false; // the last press never reached the Worker (its note goes once we are back)
   let pollTimer = 0;
   let lastTouch = Date.now();
   let sharing = null; // { pc, stop } while this page shares its screen
@@ -148,6 +153,7 @@ export function createControls(conn) {
       headers,
       body: opts.body === undefined ? undefined : (bytes ? opts.body : JSON.stringify(opts.body)),
       cache: 'no-store',
+      ...(opts.keepalive ? { keepalive: true } : {}),
       signal: AbortSignal.timeout ? AbortSignal.timeout(opts.timeoutMs || TUNING.timeoutMs) : undefined,
     }).then(
       (res) => res.json().then((b) => ({ ok: res.ok, status: res.status, body: b }), () => ({ ok: res.ok, status: res.status, body: null })),
@@ -173,6 +179,7 @@ export function createControls(conn) {
     if (!conn.live() || document.hidden) return;
     if (Date.now() - lastTouch > TUNING.idleMs) {
       setText($('tv-sub'), `Paused while you were away. ${VERB} anywhere to see the TV again.`);
+      if (conn.onIdle) conn.onIdle();
       return;
     }
     const sentAt = Date.now();
@@ -182,6 +189,7 @@ export function createControls(conn) {
       failures = 0;
       skew.add(sentAt, Date.now(), r.body.serverNow);
       state = { stage: R.sanitizeStage(r.body.stage), now: R.sanitizeClassroomNow(r.body.now), screenOnline: r.body.screenOnline === true, plan: planUi.fromRead(r.body.plan !== undefined ? r.body.plan : R.planFromLineup(r.body.lineup), state && state.plan) };
+      if (missed) { missed = false; setText($('press-note'), 'Connected again.'); }
       if (conn.onState) conn.onState(r.body);
       // Someone else put something up over this page's share: stop sending the picture.
       if (shareId && !(state.stage.show && state.stage.show.button.id === shareId)) endShareHere('Your screen was replaced by something else on the TV.');
@@ -234,7 +242,7 @@ export function createControls(conn) {
       else { preview.hide(); if ($('slide-notes')) $('slide-notes').hidden = true; }
     }
     $('btn-down').hidden = !shown;
-    setText($('btn-down'), shown && shown.id === shareId ? 'Stop sharing' : 'Take it down');
+    setText($('btn-down'), shown && shown.id === shareId ? 'Stop sharing' : conn.downWords || 'Take it down');
     const video = state.now && shown && state.now.button === shown.id ? state.now.video : null;
     setText($('btn-play'), video && video.paused ? 'Play' : 'Pause');
     setText($('btn-mute'), video && video.muted ? 'Unmute' : 'Mute');
@@ -251,6 +259,7 @@ export function createControls(conn) {
     setText($('press-note'), 'Sending…');
     const r = await request('/v1/cast/press', { method: 'POST', body: { action, ...(data ? { data } : {}) } });
     if (r.status === 401) return null;
+    missed = r.status === 0;
     if (r.ok) setText($('press-note'), r.body && r.body.screenOnline === false ? `${said}. The TV will show it when it answers.` : said);
     else setText($('press-note'), errorWords(r.status, r.body));
     poll();
@@ -629,18 +638,23 @@ export function createControls(conn) {
     const say = (w) => setText(note, w);
     note.classList.remove('bad');
     let added = 0;
+    const left = []; // the ones that did not go, and why (said at the end: the next one's progress hid it)
     for (const [i, file] of files.entries()) {
       const problem = fileProblem(file, 'image', R);
-      if (problem) { say(`${file.name}: ${problem}`); note.classList.add('bad'); continue; }
-      const done = await upload(file, (w) => say(files.length > 1 ? `Picture ${i + 1} of ${files.length}. ${w}` : w));
-      if (!done) { note.classList.add('bad'); if (!conn.live()) return; continue; }
+      if (problem) { left.push(`${file.name}: ${problem}`); continue; }
+      let last = '';
+      const done = await upload(file, (w) => { last = w; say(files.length > 1 ? `Picture ${i + 1} of ${files.length}. ${w}` : w); });
+      if (!done) { if (!conn.live()) return; left.push(`${file.name}: ${last}`); continue; }
       const pic = { file: done, url: URL.createObjectURL(file), title: titleFromName(file.name) };
       if (forPlan && !(await addToPlan(filePress(done, pic.title, R), pic.title || 'A picture', null, section))) { note.classList.add('bad'); continue; }
       pictures.push(pic);
       $('thumbs').append(thumb(pic));
       added += 1;
     }
-    if (added && !note.classList.contains('bad')) {
+    if (left.length) {
+      say(`${added ? `${added} ready. ` : ''}${left.length === 1 ? left[0] : `${left.length} did not go up. ${left[0]}`}`);
+      note.classList.add('bad');
+    } else if (added && !note.classList.contains('bad')) {
       if (forPlan) say(added === 1 ? 'Added to the plan.' : `${added} added to the plan.`);
       else say(added === 1 ? `Ready. ${VERB} it to show it on the TV.` : `${added} ready. ${VERB} one to show it on the TV.`);
     }
@@ -894,10 +908,11 @@ export function createControls(conn) {
         await new Promise((r) => setTimeout(r, CONVERT_POLL_MS));
         if (!conn.live() || converting !== id) return;
         const seconds = Math.round((Date.now() - began) / 1000);
-        if (Date.now() - began > CONVERT_GIVE_UP_MS) { say(convertWords('gave-up'), true); return; }
+        // Asked first, then given up: a phone that slept through the wait finds its slides ready.
         const st = await request(`/v1/cast/convert/${id}`);
+        const late = Date.now() - began > CONVERT_GIVE_UP_MS;
         if (st.status === 401) return;
-        if (!st.ok || !st.body) { if (st.status === 404) { say(convertWords('failed', 'convert'), true); return; } continue; }
+        if (!st.ok || !st.body) { if (st.status === 404) { say(convertWords('failed', 'convert'), true); return; } if (late) { say(convertWords('gave-up'), true); return; } continue; }
         if (st.body.status === 'done' && st.body.file) {
           // The notes (if any) were sealed with this very key: kept for this file, memory only.
           if (st.body.file.id) notesKeys.set(st.body.file.id, st.body.notes === true ? key : '');
@@ -906,6 +921,7 @@ export function createControls(conn) {
           return;
         }
         if (st.body.status === 'failed') { say(convertWords('failed', st.body.error), true); return; }
+        if (late) { say(convertWords('gave-up'), true); return; }
         // Where the slides are being made (the Worker says: the lobby computer, or the cloud).
         if (st.body.where === 'lobby' || st.body.where === 'cloud') slidesSet({ where: st.body.where, notice: st.body.fallback === true ? 'The lobby computer could not, so the cloud is making them.' : slides && slides.notice });
         say(convertWords(st.body.status, '', seconds));
@@ -1268,7 +1284,18 @@ export function createControls(conn) {
     for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, touch, { passive: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && conn.live()) { touch(); poll(); } });
     window.addEventListener('online', () => { if (conn.live()) poll(); });
-    window.addEventListener('pagehide', () => { if (shareId) endShareHere(); });
+    window.addEventListener('pagehide', () => {
+      if (!shareId) return;
+      const id = shareId;
+      endShareHere();
+      // A reload or a closed tab ends the share: take it off the TV now, or the last picture hangs there.
+      if (state && state.stage.show && state.stage.show.button.id === id) {
+        request('/v1/cast/press', { method: 'POST', body: { action: 'back' }, keepalive: true });
+      }
+    });
+    // Leaving in the middle of a share or a PowerPoint loses it: the browser asks first.
+    // Never the desk's: there a refused unload would silently keep its window from closing.
+    if (conn.askBeforeLeaving) window.addEventListener('beforeunload', (e) => { if (shareId || converting) e.preventDefault(); });
   }
 
   return { request, poll, stopPolling, touch, press, render, wire, letGo, forget, state: () => state, refreshPreview: () => { if (preview) preview.refresh(); }, knowNotes: (fileId, key) => { if (!notesKeys.has(fileId)) notesKeys.set(fileId, key); }, presentDeck: (deck) => planUi.presentDeck(deck), showPlan: (body, said) => planUi.show(body, said), redrawPlan: () => planUi.redraw(), sendPicked };

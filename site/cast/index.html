@@ -66,6 +66,7 @@
   .tv[data-online="true"] .dot { background: var(--green); }
   .tv-sub { margin: 4px 0 0 19px; font-size: 15px; color: var(--muted); }
   .tv-sub:empty, .tv .note:empty { display: none; }
+  #btn-light { width: 100%; min-height: 56px; margin-top: 12px; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
   .controls .quiet { flex: 1 1 auto; }
   .controls .down { flex-basis: 100%; }
@@ -366,11 +367,13 @@
   .up .slide-buttons button, .up .pages-row { display: none; }
   .up .slide-row { grid-template-columns: 1fr; }
   .up .slide-next { display: none; }
-  .steer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 10px; margin-top: 16px; }
+  /* Back and Next stay in reach at the foot of the window: on a laptop, or a small phone with
+     speaker notes, they were below the slide and off the screen. */
+  .steer { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 10px; margin: 6px -20px 0; padding: 10px 20px max(10px, env(safe-area-inset-bottom)); background: var(--cream); }
   .steer button { min-height: 72px; font: 500 20px/1.15 var(--heading); padding: 8px 14px; }
   .steer .primary { text-align: center; }
   .steer #steer-next-words { overflow-wrap: anywhere; }
-  .up-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .up-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 2px; }
   .up-acts .quiet { min-height: 56px; }
   #btn-code { border-color: var(--muted); }
   .ask { margin: 28px 0 18px; font: 500 clamp(26px, 7vw, 34px)/1.15 var(--heading); }
@@ -501,7 +504,7 @@
   .pv-on .notes-cap > span + span { color: #BDB2A4; }
   .pv-on .notes-text { max-height: none; color: var(--cream); font-size: 26px; line-height: 1.45; }
   .pv-on .notes[data-empty="true"] .notes-text { font-size: 17px; color: #BDB2A4; }
-  .pv-on .steer { grid-area: steer; margin: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  .pv-on .steer { position: static; padding: 0; background: none; grid-area: steer; margin: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
   .pv-on .steer button { min-height: 84px; font-size: 26px; }
   .pv-on .steer .primary { background: #3F6B4D; }
   /* Invite a presenter (owner 2026-12-02): the page the church's link opens, and the rehearsal. */
@@ -540,7 +543,7 @@
   .rh .notes { grid-area: notes; margin: 0; background: #2A251F; border-color: #4A4239; border-left-color: var(--tan); }
   .rh .notes-text { max-height: none; color: var(--cream); font-size: 21px; }
   .rh .notes-cap { color: #CDBDA9; }
-  .rh .steer { grid-area: steer; margin: 0; }
+  .rh .steer { position: static; padding: 0; background: none; grid-area: steer; margin: 0; }
   .rh .quiet { color: var(--cream); border-color: #6B6156; }
   .rh .pv-bar .quiet { min-height: 40px; font-size: 14px; padding: 0 12px; }
   .rh .steer .primary { background: #3F6B4D; }
@@ -599,7 +602,7 @@
       <button class="primary" id="join-btn" type="submit">Connect</button>
       <p class="note" id="join-note" role="status" aria-live="polite"></p>
     </form>
-    <p class="where"><b>On a laptop?</b> Join the KVBC_Guest Wi-Fi first.<br>No numbers on the TV? Ask the church’s tech helper to show them.</p>
+    <p class="where"><b>On a laptop?</b> Join the KVBC_Guest Wi-Fi first (no password).<br>No numbers on the TV? Ask the church’s tech helper to show them.</p>
     <button class="back-to" type="button" id="join-invite" hidden>‹ Back to my invite</button>
   </main>
 
@@ -615,6 +618,8 @@
         </button>
       </div>
       <p class="tv-sub" id="tv-sub"></p>
+      <!-- The TV is dark: the way back in plain sight, not only in the small menu. -->
+      <button class="primary" type="button" id="btn-light" hidden>Show the TV again</button>
       <!-- The small menu: the rest, out of the way. -->
       <div class="phone-menu" id="phone-menu" hidden>
         <button class="mitem" type="button" id="btn-black" aria-pressed="false">Make the TV dark</button>
@@ -738,7 +743,7 @@
             <label for="share-title">Your name <span class="opt">(optional)</span></label>
             <input type="text" id="share-title" maxlength="60" placeholder="Pastor Dan’s laptop">
             <button class="primary" type="button" id="btn-share">Share my screen</button>
-            <p class="help"><b>Join the KVBC_Guest Wi-Fi first.</b> Your browser asks which screen, window or tab: pick the one with your slides, then start your slideshow there. To share sound too, pick a tab and tick “Share tab audio”.</p>
+            <p class="help"><b>Join the KVBC_Guest Wi-Fi first (no password).</b> Your browser asks which screen, window or tab: pick the one with your slides, then start your slideshow there. To share sound too, pick a tab and tick “Share tab audio”.</p>
           </div>
         </li>
         <li>
@@ -757,7 +762,9 @@
             <p class="sp-line" id="pdf-progress-line" role="status"></p>
             <p class="note" id="pdf-note" role="status"></p>
             <div class="ready" id="pdf-ready" hidden><span id="pdf-ready-words"></span><button class="primary" type="button" id="pdf-show">Show</button></div>
-            <p class="help">A PowerPoint takes about 15 seconds to turn into slides (about a minute if the lobby computer can’t, and the cloud does it); a PDF goes up at once. Animations and videos inside slides don’t carry over: on a laptop, Share my screen keeps them.</p>
+            <p class="help">A PowerPoint takes up to a minute or two to get ready. A PDF goes up right away. Keep this page open while it works.</p>
+            <p class="help">Animations and videos inside the slides won’t play. On a laptop, Share my screen keeps them.</p>
+            <p class="help">Need to fix something? Change it in your own file, save it, and choose it here again.</p>
           </div>
         </li>
         <li>

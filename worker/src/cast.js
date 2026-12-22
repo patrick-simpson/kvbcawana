@@ -474,7 +474,7 @@ export class Cast {
     if ((fails.nets[net] || 0) >= JOIN_NET_FAILS_MAX) return fail('Too many wrong codes. Wait a few minutes, then try again.', 429, { reason: 'locked', retryAfterMs: JOIN_WINDOW_MS - (t - fails.since) });
     const room = await this.roomDoc();
     if (!room.code) return fail('Cast is not turned on. Turn it on from the lobby computer, then use the code it shows.', 403, { reason: 'off' });
-    const refused = () => fail('That code did not connect. Check the code on the TV and try again. If someone else is presenting, they can tap Pass the remote, or wait until they tap Disconnect.', 403, { reason: 'refused' });
+    const refused = () => fail('That code did not connect. Check the numbers on the TV and try again. If they are right, someone is still connected. They can tap Pass the remote, or Disconnect. If that was you on another page or device, go back to it, or ask the church\u2019s tech helper to disconnect it.', 403, { reason: 'refused' });
     // A live pass code: the presenter's spot changes hands (whoever presents now is let go).
     const pass = room.pass && t - room.pass.at <= CAST_PASS_TTL_MS && room.tokens.some((x) => x.hash === room.pass?.by) ? room.pass : null;
     if (pass && code !== room.code && passHash === pass.hash) {

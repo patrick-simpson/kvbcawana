@@ -133,9 +133,11 @@ export function createTalkTimer({ $, isUp, now = () => Date.now(), storage = saf
  *   $: (id: string) => any, root: HTMLElement,
  *   slidesUp: () => boolean, step: (dir: number) => void, black: () => void,
  *   label: () => string, blackOn: () => boolean, onLayout?: () => void,
- * }} o  root = the section laid out again; onLayout = after it changes size (the preview redraws)
+ *   simpleKeys?: () => boolean,
+ * }} o  simpleKeys = the simple page is showing its slides (a clicker's keys work there too);
+ *   root = the section laid out again; onLayout = after it changes size (the preview redraws)
  */
-export function createPresenterView({ $, root, slidesUp, step, black, label, blackOn, onLayout = () => {} }) {
+export function createPresenterView({ $, root, slidesUp, step, black, label, blackOn, onLayout = () => {}, simpleKeys = () => false }) {
   let wanted = false;
   const wide = window.matchMedia ? window.matchMedia(`(min-width: ${PRESENTER_VIEW_MIN_PX}px)`) : null;
   const isWide = () => (wide ? wide.matches : window.innerWidth >= PRESENTER_VIEW_MIN_PX);
@@ -169,7 +171,8 @@ export function createPresenterView({ $, root, slidesUp, step, black, label, bla
   function leave() { wanted = false; draw(); }
 
   function onKey(e) {
-    if (!on()) return;
+    // Off the presenter view: only the keys a clicker sends, and only while slides are in front.
+    if (!on() && !(slidesUp() && simpleKeys() && SIMPLE_KEYS.has(e.key))) return;
     const t = /** @type {HTMLElement} */ (e.target);
     if (t && (t.closest('input, textarea, select, [contenteditable="true"]') || t.closest('.talk-pick'))) return;
     const k = presenterKey(e);
@@ -198,6 +201,9 @@ export function createPresenterView({ $, root, slidesUp, step, black, label, bla
 
   return { wire, draw, open, leave, isOn: on };
 }
+
+/** The keys that turn slides on the simple page: a clicker's (PageDown / PageUp) and the side arrows. */
+const SIMPLE_KEYS = new Set(['PageDown', 'PageUp', 'ArrowRight', 'ArrowLeft']);
 
 function safeSession() {
   try { return window.sessionStorage; } catch { return null; }

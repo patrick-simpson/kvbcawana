@@ -458,6 +458,142 @@ test('My time waits for the first thing on the TV, then starts by itself (a lapt
   await shot(pg, 'A5-timer-laptop-1366.png');
 });
 
+/* ── A first-time visitor's trouble spots (walked through 2026-12-21) ── */
+
+test('Back and Next are on the screen without scrolling, on a laptop and a small phone', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  for (const viewport of [{ width: 1366, height: 768 }, { width: 375, height: 667 }]) {
+    const { page: pg } = await openPhone(t, { stage: UP }, viewport);
+    await pg.waitForSelector('#present[data-view="up"]');
+    await pg.waitForSelector('#steer:not([hidden])');
+    await pg.waitForFunction(() => document.querySelectorAll('[data-slide-strip] *').length > 0);
+    await pg.evaluate(() => window.scrollTo(0, 0));
+    const box = await pg.locator('#steer-next').boundingBox();
+    assert.ok(box.y >= 0 && box.y + box.height <= viewport.height, `Next at ${box.y} on ${viewport.width} x ${viewport.height}`);
+    assert.equal(await pg.evaluate(() => document.documentElement.scrollWidth), viewport.width, 'never wider than the window');
+  }
+});
+
+test('a clicker and the side arrows turn the slides on the simple page, never while typing or choosing', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const { page: pg, w } = await openPhone(t, { stage: UP }, { width: 1366, height: 768 });
+  await pg.waitForSelector('#present[data-view="up"]');
+  const label = (n) => pg.waitForFunction((x) => document.querySelector('#ctl-pdf [data-slide-label]').textContent === `Slide ${x} of 6`, n);
+  await label(2);
+  await pg.keyboard.press('PageDown');
+  await label(3);
+  await pg.keyboard.press('ArrowRight');
+  await label(4);
+  await pg.keyboard.press('PageUp');
+  await label(3);
+  // Space and B stay the browser's here: they belong to the presenter view.
+  await pg.keyboard.press('b');
+  await pg.click('#talk-set');
+  await pg.focus('#talk-min');
+  await pg.keyboard.press('ArrowRight');
+  await pg.click('#talk-close');
+  await pg.click('#btn-else');
+  await pg.keyboard.press('PageDown');
+  await pg.waitForTimeout(400);
+  assert.deepEqual(w.presses.map((x) => [x.action, x.data.step]), [['page', 1], ['page', 1], ['page', -1]]);
+});
+
+test('the TV made dark: "Show the TV again" is in plain sight, not only in the small menu', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const { page: pg, w } = await openPhone(t, { stage: UP });
+  await pg.waitForSelector('#present[data-view="up"]');
+  assert.equal(await pg.isVisible('#btn-light'), false);
+  await pg.click('#btn-menu');
+  await pg.click('#btn-black');
+  await pg.waitForSelector('#btn-light', { state: 'visible' });
+  await pg.click('#btn-light');
+  await pg.waitForSelector('#btn-light', { state: 'hidden' });
+  assert.deepEqual(w.presses.map((x) => x.data.on), [true, false]);
+});
+
+test('the internet drops and comes back: the old "did not reach the TV" goes away', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const { page: pg } = await openPhone(t, { stage: UP });
+  await pg.waitForSelector('#present[data-view="up"]');
+  const drop = (r) => r.abort();
+  await pg.route(`${origin}/api/**`, drop);
+  await pg.click('#steer-next');
+  await pg.waitForFunction(() => /did not reach the TV/.test(document.getElementById('press-note').textContent));
+  await pg.waitForFunction(() => document.getElementById('tv-main').textContent === 'Not reaching the TV right now.');
+  await pg.unroute(`${origin}/api/**`, drop);
+  await pg.waitForFunction(() => document.getElementById('press-note').textContent === 'Connected again.');
+});
+
+test('the screen stays on while connected, is asked for again after the page was hidden, and is let go at Done', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const { page: pg } = await openPhone(t, { stage: UP });
+  await pg.addInitScript(() => {
+    window.locks = [];
+    Object.defineProperty(navigator, 'wakeLock', { value: { request: async (kind) => {
+      const lock = new EventTarget();
+      lock.release = async () => { window.locks.push('off'); lock.dispatchEvent(new Event('release')); };
+      window.locks.push(kind);
+      window.lastLock = lock;
+      return lock;
+    } } });
+  });
+  await pg.reload();
+  await pg.waitForFunction(() => window.locks.length === 1);
+  await pg.waitForTimeout(700);
+  assert.deepEqual(await pg.evaluate(() => window.locks), ['screen'], 'held once, not once a read');
+  // The browser drops the lock when the page is hidden (a switch to another app): asked for again.
+  await pg.evaluate(() => { window.lastLock.dispatchEvent(new Event('release')); document.dispatchEvent(new Event('visibilitychange')); });
+  await pg.waitForFunction(() => window.locks.length === 2);
+  await pg.click('#btn-code');
+  await pg.click('#btn-code');
+  await pg.waitForSelector('#join:not([hidden])');
+  assert.deepEqual(await pg.evaluate(() => window.locks), ['screen', 'screen', 'off']);
+});
+
+test('photos: one that cannot be shown is named at the end, beside the ones that are ready', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const { page: pg } = await openPhone(t);
+  await pg.route(`${origin}/api/v1/cast/files**`, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, id: 'fpicture0000001', parts: 1, partBytes: 1 << 20 }) }));
+  await pg.route(`${origin}/api/v1/cast/files/**`, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, id: 'fpicture0000001', kind: 'image', type: 'image/png', bytes: 9 }) }));
+  await pg.click('#choose .choice[aria-controls="p-pics"]');
+  const png = Buffer.from('not much', 'utf8');
+  await pg.setInputFiles('#pic-input', [
+    { name: 'beach.heic', mimeType: 'image/heic', buffer: png },
+    { name: 'village.png', mimeType: 'image/png', buffer: png },
+  ]);
+  await pg.waitForFunction(() => /ready/.test(document.getElementById('pic-note').textContent));
+  assert.equal(await pg.textContent('#pic-note'), '1 ready. beach.heic: Choose a picture (JPEG, PNG, GIF or WebP).');
+  assert.equal(await pg.locator('#thumbs .thumb').count(), 1);
+});
+
+test('a phone that slept through the wait: slides that are ready go up, never "taking too long"', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const { page: pg } = await openPhone(t);
+  // Seven minutes pass between "start" and the first look (the phone was asleep).
+  await pg.route(`${origin}/api/v1/cast/convert/*/start`, async (r) => {
+    await r.fallback();
+    await pg.evaluate(() => { const real = Date.now.bind(Date); setTimeout(() => { Date.now = () => real() + 7 * 60 * 1000; }, 1000); });
+  });
+  await sendTalk(pg);
+  assert.match(await pg.textContent('#tv-main'), /Mission trip to Peru/);
+});
+
+test('leaving in the middle of a share: asked first, and the TV is not left on the last picture', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const controls = read('cast', 'controls.js');
+  const gone = controls.slice(controls.indexOf("window.addEventListener('pagehide'"));
+  assert.match(gone, /action: 'back'[^\n]*keepalive: true/);
+  const { page: pg } = await openPhone(t);
+  const asked = () => pg.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+  assert.equal(await asked(), false, 'nothing to lose: never asked');
+  // A PowerPoint being made (the stand-in keeps it waiting).
+  await pg.route(`${origin}/api/v1/cast/convert/*`, (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"status":"converting"}' }) : r.fallback()));
+  await pg.click('#choose .choice[aria-controls="p-pdf"]');
+  await pg.setInputFiles('#pdf-input', { name: 'Mission trip to Peru.pptx', mimeType: '', buffer: Buffer.from(TALK_PPTX()) });
+  await pg.waitForFunction(() => /Turning each slide|cloud/.test(document.getElementById('pdf-progress-line').textContent));
+  assert.equal(await asked(), true);
+});
+
 /** My slides: choose the talk's PowerPoint; the stand-in makes it into slides and the page puts them up. */
 async function sendTalk(pg, bytes = TALK_PPTX()) {
   await pg.click('#choose .choice[aria-controls="p-pdf"]');

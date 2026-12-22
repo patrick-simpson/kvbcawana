@@ -713,7 +713,7 @@ export function fileProblem(file, want, R) {
   if (want === 'pdf' && kind !== 'pdf') return 'Choose a PDF. From PowerPoint: File, Save As, PDF.';
   if (want === 'image' && kind !== 'image') return 'Choose a picture (JPEG, PNG, GIF or WebP).';
   if (want === 'clip') {
-    if (kind !== 'clip') return 'Choose a video (MP4, MOV or WebM).';
+    if (kind !== 'clip') return 'That file will not play here. Choose a video that is MP4, MOV or WebM.';
     if (file.size > R.CLASSROOM_CLIP_MAX_BYTES) return `That video is ${size(file.size)}; 200 MB at most. Trim it, or share your screen.`;
     return file.size ? '' : 'That file is empty.';
   }
@@ -870,7 +870,7 @@ export function slidesChoice(file, R) {
     return { ok: true, kind: 'pptx' };
   }
   const problem = fileProblem(file, 'pdf', R);
-  if (problem) return { ok: false, error: /PowerPoint/.test(problem) ? 'Choose a PDF or a PowerPoint (.pptx).' : problem };
+  if (problem) return { ok: false, error: /PowerPoint/.test(problem) ? 'That file is not a PDF or a PowerPoint. If your slides are in Keynote or another app, save them as a PDF there, then choose the PDF.' : problem };
   return { ok: true, kind: 'pdf' };
 }
 
@@ -890,7 +890,7 @@ export function convertWords(status, error, seconds = 0) {
       return `Making the slides… this takes about a minute${seconds >= 5 ? ` (${clock(seconds)})` : ''}.`;
     case 'done': return '';
     case 'failed':
-      if (error === 'type') return 'That file is not a PowerPoint LibreOffice can open. Save it as a PDF and send that.';
+      if (error === 'type') return 'That file is not a PowerPoint that will open here. Save it as a PDF and send that.';
       if (error === 'too-big') return 'The slides came out over 20 MB. Save it as a PDF with smaller pictures, or share your screen.';
       return 'The slides could not be made from that file. Save it as a PDF and send that, or share your screen.';
     case 'gave-up': return 'Making the slides is taking too long. Try again, or save it as a PDF.';
