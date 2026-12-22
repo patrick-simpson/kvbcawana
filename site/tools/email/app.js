@@ -86,6 +86,24 @@ function setStatus(id, words, kind = '') {
   const el = $(id);
   el.textContent = words;
   el.className = `status${kind ? ` ${kind}` : ''}`;
+  if (id === 'status') drawSay();
+}
+
+/** On a phone the words and the bar sit on the two buttons (index.html .say): there only while there is something to say, with OK once it is over. */
+function drawSay() {
+  const words = Boolean($('status').textContent);
+  $('say').classList.toggle('on', words || !$('progress').hidden);
+  $('status-ok').hidden = !words || busy || Boolean(undoTimer);
+}
+
+/** A phone's buttons share one row at the foot, so their words are shorter. */
+const phone = matchMedia('(max-width: 900px)');
+/** The Send button's words. */
+function sendWords() {
+  const n = toCount && toCount.addresses;
+  if (running && !running.test) return phone.matches ? 'Carry on' : 'Carry on sending';
+  if (!n) return phone.matches ? 'Send' : 'Send to parents';
+  return phone.matches ? `Send to ${n}` : `Send to ${n} ${n === 1 ? 'address' : 'addresses'}`;
 }
 
 // ── signing in ────────────────────────────────────────────────────────────────
@@ -257,7 +275,8 @@ function refreshButtons() {
   $('test').disabled = busy || !ready || Boolean(undoTimer);
   $('send').disabled = busy || !ready || !(toCount && toCount.addresses > 0);
   $('later-btn').disabled = $('send').disabled || Boolean(running) || Boolean(undoTimer);
-  if (!armed && !undoTimer) $('send').textContent = running && !running.test ? 'Carry on sending' : (toCount && toCount.addresses ? `Send to ${toCount.addresses} ${toCount.addresses === 1 ? 'address' : 'addresses'}` : 'Send to parents');
+  if (!armed && !undoTimer) $('send').textContent = sendWords();
+  drawSay();
 }
 
 async function loadCount() {
@@ -829,8 +848,15 @@ function sendPressed() {
     // The first tap only asks: a second within four seconds sends.
     armed = now;
     $('send').classList.add('armed');
-    $('send').textContent = `Tap again to send to ${toCount.addresses} ${toCount.addresses === 1 ? 'address' : 'addresses'}`;
-    setTimeout(() => { if (Date.now() - armed >= CONFIRM_MS) { armed = 0; $('send').classList.remove('armed'); refreshButtons(); } }, CONFIRM_MS + 50);
+    const ask = `Tap again to send to ${toCount.addresses} ${toCount.addresses === 1 ? 'address' : 'addresses'}`;
+    $('send').textContent = phone.matches ? 'Tap again' : ask;
+    if (phone.matches) setStatus('status', `${ask}.`);
+    setTimeout(() => {
+      if (Date.now() - armed < CONFIRM_MS) return;
+      armed = 0; $('send').classList.remove('armed');
+      if ($('status').textContent === `${ask}.`) setStatus('status', '');
+      refreshButtons();
+    }, CONFIRM_MS + 50);
     return;
   }
   $('send').classList.remove('armed');
@@ -937,6 +963,8 @@ async function start() {
   $('pick-file').addEventListener('change', (e) => { changed(); addFiles(e.target.files, false).then(() => { e.target.value = ''; }); });
   $('test').addEventListener('click', () => go(true));
   $('send').addEventListener('click', sendPressed);
+  $('status-ok').addEventListener('click', () => setStatus('status', ''));
+  phone.addEventListener('change', refreshButtons);
   $('later-btn').addEventListener('click', laterPressed);
   try {
     if (typeof window.clubMailBase === 'string') base = window.clubMailBase;

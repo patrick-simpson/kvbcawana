@@ -198,6 +198,16 @@ test('bold never reaches inside a generated link: a ** in an address stays in it
   );
 });
 
+test('on a phone the words about a send sit with the send buttons, not at the end of the page', () => {
+  const bar = html.slice(html.indexOf('<div class="send">\n        <button type="button" id="test">'), html.indexOf('<div class="later">'));
+  for (const id of ['test', 'send', 'progress', 'status', 'status-ok']) assert.ok(bar.includes(`id="${id}"`), id);
+  // It rises over the page (nothing under it moves), and not at all with reduced motion.
+  assert.match(html, /\.say \{ position: absolute; [^}]*bottom: 100%/);
+  assert.match(html, /@media \(prefers-reduced-motion: reduce\) \{ \.say\.on \.say-in \{ animation: none; \} \}/);
+  // No "OK" while something is going out or counting down.
+  assert.match(app, /\$\('status-ok'\)\.hidden = !words \|\| busy \|\| Boolean\(undoTimer\);/);
+});
+
 test('sign-out stops a send that is counting down and forgets the message (SITE-BUG-10)', () => {
   const app = readFileSync(new URL('../tools/email/app.js', import.meta.url), 'utf8');
   const out = app.slice(app.indexOf('async function signOut()'), app.indexOf('/** Signed in: who am I'));
