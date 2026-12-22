@@ -288,6 +288,13 @@ html { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
   .racer-grid { grid-template-columns: 1fr 1fr; }
   main { padding-bottom: 40px; }
 }
+/* A computer (owner's finding website-7): the race date, countdown and closing date sit in the
+   same 640 px column as the card, the star at that column's top right. Phones and tablets
+   under 900 px are untouched. */
+@media (min-width: 900px) {
+  .hero { max-width: 640px; padding-left: 0; padding-right: 0; }
+  .sticker { right: 12px; }
+}
 .defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 
 /* ── race motion (site/grandprix/motion.js; owner 2026-12-11: "satisfying race style animations

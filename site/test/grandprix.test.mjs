@@ -202,3 +202,13 @@ test('a time never breaks between the hour and AM or PM on the page', () => {
   assert.equal(keepTimes('9 AM to 1:50 PM'), '9\u00a0AM to 1:50\u00a0PM');
   assert.equal(keepTimes('Awana, 2 PMs'), 'Awana, 2 PMs');
 });
+
+test('on a computer the hero shares the card\'s 640 px column, and phones keep their own rules', () => {
+  const css = read('grandprix/gp.css');
+  const wide = css.match(/@media \(min-width: 900px\) \{([^}]*\{[^}]*\}\s*)+\}/);
+  assert.ok(wide, 'a min-width 900px block for the hero');
+  assert.match(wide[0], /\.hero \{[^}]*max-width: 640px/);
+  assert.match(wide[0], /\.sticker \{[^}]*right: 12px/);
+  // the card is the same width, so the two line up
+  assert.match(css, /\.card \{[^}]*max-width: 640px/);
+});
