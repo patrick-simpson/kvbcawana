@@ -326,9 +326,9 @@ test.describe('Grand Prix with the service out of reach', () => {
     const w = await world();
     await serve(page, w);
     const link = await signedUp(page);
-    const id = (await w.storage.get('gp:list:2027')).list[0].id;
-    await w.storage.delete(`gp:s:${id}`);
-    await w.storage.put('gp:list:2027', { list: [] });
+    // Cancelled since, from another phone.
+    const [, id, token] = /#edit=([^.]+)\.([^.]+)\./.exec(link) || [];
+    expect((await w.g.cancel(id, token, '203.0.113.7')).status).toBe(200);
     await page.goto(link);
     await expect(page.locator('#signup-lede')).toContainText('That link doesn’t open a sign-up.');
     await expect(page.locator('#try-again')).toBeHidden();
@@ -544,7 +544,12 @@ for (const [phone, device] of Object.entries(PHONES)) {
       const stored = JSON.stringify([...w.storage.map.entries()].filter(([k]) => k.startsWith('gp:')));
       for (const secret of ['Oliver', 'Madison', 'madstone', '0177']) expect(stored).not.toContain(secret);
       // Open the private link: the picked ones come back as their masks.
-      await page.goto(await page.locator('#link').inputValue());
+      // (From a fresh page: the finish screen still has the form's own rows, out of sight.)
+      expect(await page.evaluate(() => window.__csp)).toEqual([]);
+      const own = await page.locator('#link').inputValue();
+      await page.goto('about:blank');
+      await page.goto(own);
+      await expect(page.locator('#edit-banner')).toBeVisible();
       await expect(page.locator('.racer--sib .sib-name')).toHaveText(['O···r Stonebridge', 'J··· Stonebridge']);
       expect(await page.evaluate(() => window.__csp)).toEqual([]);
     });
