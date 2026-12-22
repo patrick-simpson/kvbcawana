@@ -225,12 +225,13 @@ html[data-phase="off"] .cr-black { display: block; }
   /* The handbook's darker edge, as one flat band down the left. */
   box-shadow: inset calc(4.5 * var(--u)) 0 0 var(--sp-green);
 }
+/* Whole rings, their other side off the screen: both bands run off the right edge
+   (each had been one side of a circle, which left slanted ends where they met). */
 .cr-sp-arc {
   position: absolute;
   z-index: 0;
   border-radius: 50%;
   border-style: solid;
-  border-color: transparent;
 }
 .cr-sp-arc--sun {
   width: calc(70 * var(--u));
@@ -238,8 +239,7 @@ html[data-phase="off"] .cr-black { display: block; }
   right: calc(-60 * var(--u));
   top: calc(-6 * var(--u));
   border-width: calc(4.4 * var(--u));
-  border-left-color: var(--cr-sun);
-  rotate: 20deg;
+  border-color: var(--cr-sun);
 }
 .cr-sp-arc--teal {
   width: calc(56 * var(--u));
@@ -247,8 +247,7 @@ html[data-phase="off"] .cr-black { display: block; }
   right: calc(-47 * var(--u));
   bottom: calc(-24 * var(--u));
   border-width: calc(3.2 * var(--u));
-  border-left-color: var(--sp-teal);
-  rotate: -18deg;
+  border-color: var(--sp-teal);
 }
 .cr-sp-page {
   position: absolute;
@@ -314,7 +313,8 @@ html[data-phase="off"] .cr-black { display: block; }
   border: calc(1.6 * var(--u)) solid var(--sp-green);
   box-shadow: calc(0.8 * var(--u)) calc(0.8 * var(--u)) 0 var(--sp-deep);
 }
-.cr-sparky {
+/* His place on the card (it makes room for a welcome); the picture in it flies in and floats. */
+.cr-sparky-place {
   position: absolute;
   z-index: 3;
   right: calc(3 * var(--u));
@@ -322,6 +322,7 @@ html[data-phase="off"] .cr-black { display: block; }
   height: calc(44 * var(--u));
   width: auto;
 }
+.cr-sparky { display: block; height: 100%; width: auto; }
 
 /* ── The count chip: the kit's stepped chip (shared/chipGeometry.js,
    ported in logic.js chipGeometry), drawn by app.js around its own text in
@@ -402,7 +403,7 @@ html[data-phase="off"] .cr-black { display: block; }
 .cr-welcome[data-slot="left"] { left: 27%; }
 .cr-welcome[data-slot="right"] { left: 73%; }
 /* Sparky makes room: he rises and steps left so his face stays above the sticker. */
-html.cr-welcoming .cr-sparks .cr-sparky { translate: calc(-4 * var(--u)) calc(-6 * var(--u)); scale: 0.8; }
+html.cr-welcoming .cr-sparks .cr-sparky-place { translate: calc(-4 * var(--u)) calc(-6 * var(--u)); scale: 0.8; }
 html.cr-welcoming .cr-sparks .cr-sp-ring { translate: calc(-4 * var(--u)) calc(-50% - 6 * var(--u)); scale: 0.8; }
 
 
@@ -660,7 +661,7 @@ html[data-phase="configure"] .cr-black { display: none; }
   html.cr-motion .cr-chalk.is-drawing .cr-chalk-line { animation: cr-chalk-draw 2600ms ease-out forwards; }
 
   /* The welcome comes in soft and leaves soft. */
-  html.cr-motion .cr-sparks .cr-sparky,
+  html.cr-motion .cr-sparks .cr-sparky-place,
   html.cr-motion .cr-sparks .cr-sp-ring { transition: translate 700ms var(--brand-ease-settle, ease-out), scale 700ms var(--brand-ease-settle, ease-out); }
   html.cr-motion .cr-welcome.is-in { animation: cr-welcome-in 700ms var(--brand-ease-pop, ease-out) backwards; }
   html.cr-motion .cr-welcome.is-out { animation: cr-welcome-out 600ms ease-in forwards; }

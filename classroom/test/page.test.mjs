@@ -207,6 +207,27 @@ describe('the black board (owner 2026-10-18)', { skip: SKIP }, () => {
     await page.close();
   });
 
+  it('Sparky moves aside with his ring for a welcome, floating or not', async () => {
+    const page = await open('?now=2026-10-14T23:10:00Z');
+    await page.waitForFunction(() => document.getElementById('sparks').classList.contains('is-calm'), null, { timeout: 15000 });
+    const at = () => page.evaluate(() => {
+      const c = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+      return { sparky: c('#sparks .cr-sparky-place'), ring: c('#sparks .cr-sp-ring'), floats: getComputedStyle(document.querySelector('#sparks .cr-sparky')).animationName, u: innerWidth / 100 };
+    });
+    const before = await at();
+    assert.equal(before.floats, 'cr-float');
+    const frame = page.frame({ url: /\/lobby\/\?club=sparks/ });
+    await frame.evaluate((m) => window.postMessage({ post: m }, location.origin), { type: 'awana-display:checkin', id: 'mv', firstName: 'Micah', club: 'Sparks' });
+    await page.waitForSelector('#welcome-sparks:not([hidden])');
+    await page.waitForTimeout(900);
+    const after = await at();
+    assert.equal(after.floats, 'cr-float', 'still floating');
+    const moved = (k) => after[k].map((v, i) => Math.round((v - before[k][i]) * 10) / 10);
+    assert.ok(moved('sparky')[0] < -20 && moved('sparky')[1] < -30, `Sparky moved ${moved('sparky')}`);
+    for (const i of [0, 1]) assert.ok(Math.abs(moved('sparky')[i] - moved('ring')[i]) <= 2, `with the ring: ${moved('sparky')} / ${moved('ring')}`);
+    await page.close();
+  });
+
   it('"Show the card again" draws the ink back off the card, which is already there', async () => {
     const page = await open('?now=2026-10-14T23:10:00Z');
     await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
