@@ -1040,8 +1040,8 @@ html, body, #root {
   width: 100%;
 }
 .checkin__sticker .brand-sticker__text {
-  /* The mockup's 2.05u and 3.4u in Galindo, times 1.057 to hold its caps. */
-  font-size: calc(2.17 * var(--u));
+  /* BIRTHDAY, the longest word, sits inside the star and not in its points. */
+  font-size: calc(1.85 * var(--u));
   text-transform: uppercase;
 }
 /* Sized by the sticker's own moment, not the root's: an outgoing HAPPY
@@ -3904,6 +3904,12 @@ details.advanced-fields > .hint { display: block; margin-bottom: 0.9rem; }
   width: 100%;
   height: 100%;
   display: block;
+}
+/* A line along the crest, the same weight all the way (the wave is stretched
+   to its box, and a plain stroke would stretch with it). */
+.brand-wave__crest {
+  stroke-width: calc(0.45 * var(--u, 1vw));
+  vector-effect: non-scaling-stroke;
 }
 .brand-tab {
   position: absolute;
