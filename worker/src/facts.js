@@ -38,9 +38,10 @@ function dayOrMonth(w) {
 /**
  * The facts of a text, in order. The same fact written another way is the same: "6 PM" and
  * "6:00 p.m.", "Jan. 6" and "January 6", "1,000" and "1000", "six" and "6".
- * @param {string} text @returns {{ words: string[], links: string[] }}
+ * A short day name ("Wed") is a fact only with a capital, unless `anyCase` (see sameFacts).
+ * @param {string} text @param {boolean} [anyCase] @returns {{ words: string[], links: string[] }}
  */
-export function factsOf(text) {
+export function factsOf(text, anyCase = false) {
   /** @type {string[]} */
   const links = [];
   const keep = (/** @type {string} */ s) => { links.push(s.toLowerCase().replace(/[.,;:!?]+$/, '').replace(/\s+/g, ' ')); return ' '; };
@@ -59,16 +60,19 @@ export function factsOf(text) {
     // "may" and the short names are ordinary words too: only beside a number, or (a day) with a capital.
     else if (w === 'may') { if (digit(all[i + 1]) || digit(all[i - 1])) words.push('may'); }
     else if (Object.hasOwn(SHORT_MONTH, w)) { if (digit(all[i + 1]) || digit(all[i - 1])) words.push(SHORT_MONTH[/** @type {keyof typeof SHORT_MONTH} */ (w)]); }
-    else if (Object.hasOwn(SHORT_DAY, w)) { if (/^\p{Lu}/u.test(raw)) words.push(SHORT_DAY[/** @type {keyof typeof SHORT_DAY} */ (w)]); }
+    else if (Object.hasOwn(SHORT_DAY, w)) { if (anyCase || /^\p{Lu}/u.test(raw)) words.push(SHORT_DAY[/** @type {keyof typeof SHORT_DAY} */ (w)]); }
     else { const name = dayOrMonth(w); if (name) words.push(name); }
   });
   return { words, links };
 }
 
-/** A correction kept every fact, in order. @param {string} before @param {string} after */
+/** A correction kept every fact, in order. A day or month name may change its capitals ("wed" to "Wed"), nothing else of it. @param {string} before @param {string} after */
 export function sameFacts(before, after) {
-  const a = factsOf(before), b = factsOf(after);
-  return a.words.join('\n') === b.words.join('\n') && a.links.join('\n') === b.links.join('\n');
+  const same = (/** @type {boolean} */ anyCase) => {
+    const a = factsOf(before, anyCase), b = factsOf(after, anyCase);
+    return a.words.join('\n') === b.words.join('\n') && a.links.join('\n') === b.links.join('\n');
+  };
+  return same(false) || same(true);
 }
 
 /** Another way to say it may leave a fact out, never change one or bring one in. @param {string} known everything that was given @param {string} said */

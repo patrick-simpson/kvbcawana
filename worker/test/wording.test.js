@@ -167,6 +167,22 @@ describe('the facts of a text', () => {
     }
   });
 
+  it('lets a day or month name change its capitals, and nothing else about it or the date', () => {
+    expect(sameFacts('Club is wed, Jan 6 at 6 PM', 'Club is Wed, Jan 6 at 6 PM')).toBe(true);
+    expect(sameFacts('Club is Wed, Jan 6 at 6 PM', 'Club is wed, Jan 6 at 6 PM')).toBe(true);
+    expect(sameFacts('Club is on wed night', 'Club is on Wed night')).toBe(true);
+    expect(sameFacts('club is on tuesday, january 6', 'Club is on Tuesday, January 6')).toBe(true);
+    // A real change next to the capital is still refused.
+    expect(sameFacts('Club is wed, Jan 6 at 6 PM', 'Club is Wed, Jan 7 at 6 PM')).toBe(false);
+    expect(sameFacts('Club is wed, Jan 6 at 6 PM', 'Club is Wed, Jan 6 at 7 PM')).toBe(false);
+    expect(sameFacts('Club is wed, Jan 6', 'Club is Thu, Jan 6')).toBe(false);
+    expect(sameFacts('Club is wed, Jan 6', 'Club is Wed, Feb 6')).toBe(false);
+    expect(sameFacts('Club is wed at kvbchurch.org', 'Club is Wed at kvbchurch.net')).toBe(false);
+    expect(sameFacts('Club is wed', 'Club is Wed, with 5 friends')).toBe(false);
+    // A different day is a different day, whatever its capitals.
+    expect(sameFacts('club is sat', 'club is Thu')).toBe(false);
+  });
+
   it('another way to say it may drop a number, never change one or bring one in', () => {
     const given = 'Join us Sunday, December 20 at 11 AM for the Hyssongs, two services';
     expect(noNewFact(given, 'The Hyssongs, Sunday at 11')).toBe(true);
