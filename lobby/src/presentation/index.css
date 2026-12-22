@@ -551,6 +551,15 @@
      tucks up into it, where the mockup has it */
   margin-top: calc(-1.4 * var(--u));
 }
+/* A timer has a bar: up under its figures (their line leaves the room), short of the
+   characters in the corners, and the chip stands clear below it. */
+.pj-game .pj-score-clock__bar {
+  margin-top: calc(-1.8 * var(--u));
+  width: calc(60 * var(--u));
+}
+.pj-game :has(.pj-score-clock__bar) + .pj-game__chips {
+  margin-top: calc(1.1 * var(--u));
+}
 .pj-game__birthday {
   display: inline-flex;
   align-items: center;
@@ -736,6 +745,8 @@
 .pj-score-clock__tenth { font-size: 0.55em; }
 .pj-score-clock[data-state='paused'] .pj-score-clock__figures { opacity: 0.55; }
 .pj-score-clock[data-state='done'] .pj-score-clock__figures { color: #f15a28; }
+/* An empty bar says nothing once the timer is done (its room stays, so nothing moves). */
+.pj-score-clock[data-state='done'] .pj-score-clock__bar { visibility: hidden; }
 .pj-score-clock__bar {
   position: relative;
   display: block;

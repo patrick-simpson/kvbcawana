@@ -21,6 +21,7 @@ import { ChurchMark } from './components/ChurchMark.jsx';
 import { ResumePill } from './components/ResumePill.jsx';
 import { BackupView } from './components/BackupView.jsx';
 import { remoteGo, remoteStep } from './lib/remoteSteps.js';
+import { wallClock } from './lib/wallClock.js';
 import { ceremonySlide } from './lib/ceremonySlide.js';
 import { SetupChecklist } from './components/SetupChecklist.jsx';
 import { CountdownView } from './views/CountdownView.jsx';
@@ -123,6 +124,8 @@ export const App = () => {
   // Backwards Night (owner 2026-11-23; hooks/useBackwards.js): the countdown counts UP and shouts "!OG".
   const backwards = useBackwards({ enabled: !CONFIGURE });
   const scoringClub = board?.active ?? null;
+  // A timer that has run out holds TIME! for a moment, then the wall is given back (lib/wallClock.js).
+  const clock = wallClock(board?.clock, serverNow());
   // A game bracket (owner 2026-12-02): while one runs for the club that is up the wall shows its tree
   // instead of the plates (points still add up underneath; ending the bracket brings the plates back,
   // with no second GAME ON!).
@@ -392,7 +395,7 @@ export const App = () => {
                 club={scoringClub}
                 scores={board.scores[scoringClub]}
                 teams={teamsFor(board, scoringClub)}
-                clock={board.clock}
+                clock={clock}
                 serverNow={serverNow}
                 windows={effectiveWindows}
                 tally={tally}
@@ -410,7 +413,7 @@ export const App = () => {
               firstGameIndex={firstGameIndex}
               onBareChange={setBare}
               onIndexChange={onDeckIndex}
-              clock={board?.clock ?? null}
+              clock={clock}
               sounds={board?.sounds === true}
               serverNow={serverNow}
             />

@@ -124,6 +124,13 @@ export const GameTimeView = ({ now, window: gameWindow, endsAt, tally, clock = n
     if (intensity != null) playStinger(intensity);
   }, [warning]);
 
+  // What has the middle of the wall: the game clock, or the stopwatch or timer that took its
+  // place. A change-over lands at once; only the view's own arrival waits its turn.
+  const middle = lowPower ? 'still' : clock && serverNow ? 'score-clock' : 'game-clock';
+  const [seen, setSeen] = useState({ middle, changed: false });
+  if (seen.middle !== middle) setSeen({ middle, changed: true });
+  const part = (i) => (seen.changed ? partVariants(i, 0) : partVariants(3 + i, LAND_HOLD));
+
   const endTimeStr = endsAt.toLocaleTimeString([], {
     hour: 'numeric',
     minute: '2-digit',
@@ -162,58 +169,70 @@ export const GameTimeView = ({ now, window: gameWindow, endsAt, tally, clock = n
             style={{ marginTop: 'calc(1.1 * var(--u))' }}
           />
 
-          <motion.div variants={partVariants(3, LAND_HOLD)}>
-            {clock && serverNow ? (
-              // The scoreboard's stopwatch / timer (owner 2026-11-05: any game
-              // time) takes the clock's place; the game clock moves into the chip.
-              <ScoreClock clock={clock} serverNow={serverNow} accent={primary.color} size="var(--text-game-timer)" sounds={sounds} />
-            ) : (
-            <BigTimer
-              seconds={seconds}
-              color="#FFFFFF"
-              accent={primary.color}
-              warnColor={tone?.digits}
-              size="var(--text-game-timer)"
-            />
-            )}
-          </motion.div>
-
-          <motion.div className="pj-chip-row pj-game__chips" variants={partVariants(4, LAND_HOLD)}>
-            <AnimatePresence mode="popLayout" initial={false}>
-              <motion.span
-                key={warning}
-                className="inline-block"
-                data-warning={warning !== 'none' ? warning : undefined}
-                initial={{ opacity: 0, scale: 0.7 }}
-                animate={{ opacity: 1, scale: 1, transition: { duration: DUR.pop, ease: EASE.pop } }}
-                exit={{ opacity: 0, scale: 0.85, transition: { duration: DUR.exit, ease: EASE.exit } }}
-              >
-                {warning === 'none' ? (
-                  clock ? (
-                    <StepChip label={`Game ends ${endTimeStr}`} value={formatLeft(seconds)} size={CHIP_SIZE} plate={primary.deep} />
-                  ) : (
-                    <StepChip label="Game ends" value={endTimeStr} size={CHIP_SIZE} plate={primary.deep} />
-                  )
+          {/* The clock and its chip change over together: a stopwatch or timer taking the game
+              clock's place, and the game clock coming back (lib/wallClock.js), each step away and
+              land as the view's own parts do. Low power swaps them at once. */}
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={middle}
+              data-middle={middle}
+              className="flex flex-col items-center"
+              exit={{ opacity: 0, transition: { duration: DUR.exit, ease: EASE.exit } }}
+            >
+              <motion.div variants={part(0)}>
+                {clock && serverNow ? (
+                  // The scoreboard's stopwatch / timer (owner 2026-11-05: any game
+                  // time) takes the clock's place; the game clock moves into the chip.
+                  <ScoreClock clock={clock} serverNow={serverNow} accent={primary.color} size="var(--text-game-timer)" sounds={sounds} />
                 ) : (
-                  <StepChip
-                    label={`Game ends ${endTimeStr}`}
-                    value={WARNING_LABELS[warning]}
-                    size={CHIP_SIZE}
-                    plate={tone.plate}
-                  />
+                <BigTimer
+                  seconds={seconds}
+                  color="#FFFFFF"
+                  accent={primary.color}
+                  warnColor={tone?.digits}
+                  size="var(--text-game-timer)"
+                />
                 )}
-              </motion.span>
-            </AnimatePresence>
+              </motion.div>
 
-            {/* This week's birthdays for the club(s) on screen: the kit's one
-                hot chip, with the cake riding beside it. This side of the
-                app knows each birthday's month and day but still NOT a year,
-                so there is no candle count and no age — same constraint as
-                the signage banner. */}
-            {celebrants.length > 0 && (
-              <BirthdayChip names={listNames(celebrants.map((b) => b.name))} still={lowPower} />
-            )}
-          </motion.div>
+              <motion.div className="pj-chip-row pj-game__chips" variants={part(1)}>
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <motion.span
+                    key={warning}
+                    className="inline-block"
+                    data-warning={warning !== 'none' ? warning : undefined}
+                    initial={{ opacity: 0, scale: 0.7 }}
+                    animate={{ opacity: 1, scale: 1, transition: { duration: DUR.pop, ease: EASE.pop } }}
+                    exit={{ opacity: 0, scale: 0.85, transition: { duration: DUR.exit, ease: EASE.exit } }}
+                  >
+                    {warning === 'none' ? (
+                      clock ? (
+                        <StepChip label={`Game ends ${endTimeStr}`} value={formatLeft(seconds)} size={CHIP_SIZE} plate={primary.deep} />
+                      ) : (
+                        <StepChip label="Game ends" value={endTimeStr} size={CHIP_SIZE} plate={primary.deep} />
+                      )
+                    ) : (
+                      <StepChip
+                        label={`Game ends ${endTimeStr}`}
+                        value={WARNING_LABELS[warning]}
+                        size={CHIP_SIZE}
+                        plate={tone.plate}
+                      />
+                    )}
+                  </motion.span>
+                </AnimatePresence>
+
+                {/* This week's birthdays for the club(s) on screen: the kit's one
+                    hot chip, with the cake riding beside it. This side of the
+                    app knows each birthday's month and day but still NOT a year,
+                    so there is no candle count and no age — same constraint as
+                    the signage banner. */}
+                {celebrants.length > 0 && (
+                  <BirthdayChip names={listNames(celebrants.map((b) => b.name))} still={lowPower} />
+                )}
+              </motion.div>
+            </motion.div>
+          </AnimatePresence>
         </motion.div>
       </div>
 
