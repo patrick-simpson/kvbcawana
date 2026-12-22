@@ -7,7 +7,7 @@ const lazy = require('./lazy');
 const { execFile } = require('child_process');
 const { powerShellCommand } = require('../real-print-guard');
 const cups = require('../cups');
-const { createPrintHelper } = require('../print-helper');
+const { createPrintHelper, PRINT_PAGE_PS } = require('../print-helper');
 const { createPrintTurns } = require('../print-turn');
 const fs    = require('fs');
 const $config = lazy('./config');
@@ -146,6 +146,8 @@ function outcomeUnknownBody(e) {
 // They ride in environment variables the script reads with $env:, exactly as
 // spooler.js does with AWANA_QUEUE_PRINTER; the scripts themselves are fixed text. And a
 // name outside the one rule (security.js isSafePrinterName) is refused before anything runs.
+// PRINT_PAGE_PS (print-helper.js, fixed text too) draws the page: the printer's own dots
+// when it has 203 to the inch, else the picture fitted to the page.
 const LABEL_SCRIPT = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -155,10 +157,7 @@ $pd.DefaultPageSettings.PaperSize = New-Object System.Drawing.Printing.PaperSize
 $pd.DefaultPageSettings.Margins = New-Object System.Drawing.Printing.Margins(0,0,0,0)
 $pd | Add-Member -NotePropertyName LabelImagePath -NotePropertyValue $env:AWANA_LABEL_IMAGE
 $pd.add_PrintPage({
-  param($sender, $e)
-  $img = [System.Drawing.Image]::FromFile($sender.LabelImagePath)
-  try { $e.Graphics.DrawImage($img, 0, 0, $e.PageBounds.Width, $e.PageBounds.Height) }
-  finally { $img.Dispose() }
+  ${PRINT_PAGE_PS}
 })
 $pd.Print()
 $pd.Dispose()

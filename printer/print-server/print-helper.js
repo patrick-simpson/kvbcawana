@@ -5,7 +5,7 @@
 // in server/printing.js) and paid PowerShell's start-up and `Add-Type System.Drawing`
 // for each one. The helper is ONE PowerShell, started on the first label and kept
 // running, that prints label after label with the same System.Drawing code (the same
-// 400 x 200 paper, zero margins, the image drawn to the page bounds).
+// 400 x 200 paper, zero margins, the page drawn by PRINT_PAGE_PS).
 //
 // Protocol (one line each way, ASCII only):
 //   helper -> us   READY_LINE once, after Add-Type (the start-up handshake)
@@ -50,6 +50,61 @@ const BACKOFF_MAX_MS = 10 * 60 * 1000;
 const IDLE_MS = 30 * 60 * 1000;      // a quiet half hour: let the process go (the next label starts one)
 const STOP_GRACE_MS = 20 * 1000;     // stop(): a label being printed is let finish first
 
+// The page itself: how one label is put on paper, the body of the PrintPage handler in
+// BOTH scripts (HELPER_PS below, LABEL_SCRIPT in server/printing.js).
+//
+// Dot for dot (2026-12-22): the church's D450 has 203 dots to the inch, so a
+// 1200 x 600 picture is squeezed to 812 x 406 on its way there and every edge comes out
+// gray, which the driver turns to speckle. The renderer therefore also writes the label
+// at exactly 812 x 406, pure black and white, beside the normal picture (<name>.png and
+// <name>.203.png), and on such a printer that one is drawn, one picture dot to one
+// printer dot, from the same corner as always. Print units are 1/100 inch, so it is
+// drawn in Pixel units: no size to round.
+//   * 200 dpi and up: there at most 12 dots of the right edge miss the page, which is
+//     white paper or part of the no-photo bar; on a narrower page words would go.
+//   * The file's last bytes are looked at because Windows draws a half-written PNG
+//     without a word, and the half it leaves out is where the allergies are.
+//   * Anything else (another printer, no such file, a broken one, any error) prints the
+//     normal picture exactly as before. $dots says which; nothing here writes to stdout,
+//     which belongs to the protocol.
+const PRINT_PAGE_PS = `
+  param($sender, $e)
+  $dots = $false
+  $img = $null
+  $was = $null
+  try {
+    $g = $e.Graphics
+    $file = [System.IO.Path]::ChangeExtension([string]$sender.LabelImagePath, '.203.png')
+    if ($g.DpiX -ge 200 -and $g.DpiX -le 215 -and $g.DpiY -ge 200 -and $g.DpiY -le 215 -and
+        $e.PageBounds.Width -eq 400 -and $e.PageBounds.Height -eq 200 -and
+        $g.Transform.IsIdentity -and [System.IO.File]::Exists($file)) {
+      $raw = [System.IO.File]::ReadAllBytes($file)
+      if ($raw.Length -gt 8 -and [System.BitConverter]::ToString($raw, $raw.Length - 8) -eq '49-45-4E-44-AE-42-60-82') {
+        $img = [System.Drawing.Image]::FromStream((New-Object System.IO.MemoryStream(,$raw)))
+        if ($img.Width -eq 812 -and $img.Height -eq 406) {
+          $was = $g.Save()
+          $g.PageUnit = [System.Drawing.GraphicsUnit]::Pixel
+          $g.PageScale = 1
+          $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
+          $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
+          $g.DrawImage($img, (New-Object System.Drawing.Rectangle(0, 0, 812, 406)), 0, 0, 812, 406, [System.Drawing.GraphicsUnit]::Pixel)
+          $dots = $true
+        }
+      }
+    }
+  } catch {
+    $dots = $false
+    if ($null -ne $was) { $g.Restore($was) }
+  } finally {
+    if ($null -ne $img) { $img.Dispose() }
+  }
+  if (-not $dots) {
+    $img = [System.Drawing.Image]::FromFile($sender.LabelImagePath)
+    try { $e.Graphics.DrawImage($img, 0, 0, $e.PageBounds.Width, $e.PageBounds.Height) }
+    finally { $img.Dispose() }
+  }
+`.trim();
+
 // The helper itself. The PrintPage handler reads the path from the document (as the
 // one-shot script does) because outer variables are not reliably in scope in it.
 const HELPER_PS = `
@@ -72,10 +127,7 @@ while ($true) {
       $pd.DefaultPageSettings.Margins = New-Object System.Drawing.Printing.Margins(0,0,0,0)
       $pd | Add-Member -NotePropertyName LabelImagePath -NotePropertyValue ([string]$req.path)
       $pd.add_PrintPage({
-        param($sender, $e)
-        $img = [System.Drawing.Image]::FromFile($sender.LabelImagePath)
-        try { $e.Graphics.DrawImage($img, 0, 0, $e.PageBounds.Width, $e.PageBounds.Height) }
-        finally { $img.Dispose() }
+  ${PRINT_PAGE_PS}
       })
       $pd.Print()
     } finally { $pd.Dispose() }
@@ -350,4 +402,4 @@ function createPrintHelper(o = {}) {
   };
 }
 
-module.exports = { createPrintHelper, READY_LINE, HELPER_PS, START_MS, LABEL_MS, BACKOFF_MIN_MS, BACKOFF_MAX_MS, asciiJson };
+module.exports = { createPrintHelper, READY_LINE, HELPER_PS, PRINT_PAGE_PS, START_MS, LABEL_MS, BACKOFF_MIN_MS, BACKOFF_MAX_MS, asciiJson };

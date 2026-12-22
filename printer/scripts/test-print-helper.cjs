@@ -115,9 +115,28 @@ exit 0
     check('same paper, margins and drawing as the old script', /PaperSize\("Label", 400, 200\)/.test(ph.HELPER_PS)
       && /Margins\(0,0,0,0\)/.test(ph.HELPER_PS)
       && /DrawImage\(\$img, 0, 0, \$e\.PageBounds\.Width, \$e\.PageBounds\.Height\)/.test(ph.HELPER_PS));
+    // Dot for dot on a 203 dpi printer (2026-12-22). What it draws was proved on bitmaps, off
+    // the repo; here the text is pinned: one text for both scripts, and the normal picture
+    // whenever anything is not as expected.
+    const page = ph.PRINT_PAGE_PS;
+    const printingSrc = fs.readFileSync(path.join(root, 'print-server', 'server', 'printing.js'), 'utf8');
+    const src = fs.readFileSync(path.join(root, 'print-server', 'print-helper.js'), 'utf8');
+    const text = (src, name) => (new RegExp(`const ${name} = \`([\\s\\S]*?)\`\\.trim\\(\\);`).exec(src) || [])[1] || '';
+    check('both scripts draw the page with the one text', ph.HELPER_PS.includes(page)
+      && /add_PrintPage\(\{\s*\$\{PRINT_PAGE_PS\}\s*\}\)/.test(text(printingSrc, 'LABEL_SCRIPT')) && !/DrawImage/.test(text(printingSrc, 'LABEL_SCRIPT')));
+    check('that text is fixed (no ${...} slot) and ASCII', page.length > 0 && !text(src, 'PRINT_PAGE_PS').includes('${') && !/[^\x09\x0a\x20-\x7e]/.test(ph.HELPER_PS));
+    check('the second picture is found from the label\'s own path', /ChangeExtension\(\[string\]\$sender\.LabelImagePath, '\.203\.png'\)/.test(page));
+    check('only on a 203 dpi head (200 to 215, both ways) and a 4 x 2 page', /DpiX -ge 200 -and \$g\.DpiX -le 215 -and \$g\.DpiY -ge 200 -and \$g\.DpiY -le 215/.test(page)
+      && /PageBounds\.Width -eq 400 -and \$e\.PageBounds\.Height -eq 200/.test(page));
+    check('only a whole PNG (its last bytes) of exactly 812 x 406', page.includes('49-45-4E-44-AE-42-60-82') && /Width -eq 812 -and \$img\.Height -eq 406/.test(page));
+    check('one picture dot to one printer dot, from the same corner', /PageUnit = \[System\.Drawing\.GraphicsUnit\]::Pixel/.test(page) && /::NearestNeighbor/.test(page) && /PixelOffsetMode\]::Half/.test(page)
+      && /Rectangle\(0, 0, 812, 406\)\), 0, 0, 812, 406, \[System\.Drawing\.GraphicsUnit\]::Pixel\)\s*\$dots = \$true/.test(page));
+    check('any error on the way puts the page back and prints the normal picture', /\} catch \{\s*\$dots = \$false\s*if \(\$null -ne \$was\) \{ \$g\.Restore\(\$was\) \}\s*\} finally/.test(page)
+      && /if \(-not \$dots\) \{\s*\$img = \[System\.Drawing\.Image\]::FromFile\(\$sender\.LabelImagePath\)[\s\S]*\}$/.test(page));
+    check('it says nothing on stdout (the answers\' own line) and prints nothing itself', !/Write-|Console|\.Print\(/.test(page));
+    check('several labels in one job stay as they were', /DrawImage\(\$img, 0, 0, \$e\.PageBounds\.Width, \$e\.PageBounds\.Height\)/.test(text(printingSrc, 'LABELS_SCRIPT')) && !/203/.test(text(printingSrc, 'LABELS_SCRIPT')));
     check('the printer named per label (none = the default printer, as before)', /if \(\$req\.printer\) \{ \$pd\.PrinterSettings\.PrinterName = \[string\]\$req\.printer \}/.test(ph.HELPER_PS));
     check('a handshake line once System.Drawing is loaded', ph.HELPER_PS.indexOf('Add-Type -AssemblyName System.Drawing') < ph.HELPER_PS.indexOf(ph.READY_LINE));
-    const src = fs.readFileSync(path.join(root, 'print-server', 'print-helper.js'), 'utf8');
     check('started without a shell, hidden, its handles unref\'d', /powerShellCommand\(\['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath\]\);\s*child = spawnFn\(run\.cmd, run\.args, \{/.test(src)
       && !/shell:\s*true/.test(src) && /windowsHide: true/.test(src) && /child\.unref\(\)/.test(src));
     check('requests are ASCII only (a non-ASCII path is \\u-escaped)', ph.asciiJson({ path: 'C:\\Users\\Zoë\\a.png' }) === '{"path":"C:\\\\Users\\\\Zo\\u00eb\\\\a.png"}', ph.asciiJson({ path: 'C:\\Users\\Zoë\\a.png' }));
@@ -136,6 +155,7 @@ exit 0
     const pids = new Set(lines.filter((l) => l.startsWith('helper')).map((l) => l.split(' ')[1]));
     check('the same process for every label', pids.size === 1);
     const reqs = lines.filter((l) => l.startsWith('helper')).map((l) => JSON.parse(l.split(' ').slice(2).join(' ')));
+    check('a request is an id, a path and a printer, no more', reqs.every((r) => Object.keys(r).join() === 'id,path,printer'), JSON.stringify(reqs[0]));
     check('each request names its label and its printer', reqs.every((r, i) => r.path === png(i) && r.printer === 'Fake'), JSON.stringify(reqs[0]));
     check('each request has its own id', new Set(reqs.map((r) => r.id)).size === 5);
     check('quick (no PowerShell start-up per label)', ms < 3000, `${ms} ms`);

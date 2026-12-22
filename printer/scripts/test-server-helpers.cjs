@@ -480,7 +480,8 @@ console.log('printer names never go INTO PowerShell script text (10.14.0)');
   const printingSrc = srcOf('printing.js');
   for (const k of ['LABEL_SCRIPT', 'LABELS_SCRIPT']) {
     const m = printingSrc.match(new RegExp(`const ${k} = \`([^\`]*(?:\\\\\`[^\`]*)*)\``));
-    check(`printing.js ${k} is fixed text (no \${...} slot)`, m && !m[1].includes('${'), m ? '' : 'script not found');
+    // The one slot allowed is PRINT_PAGE_PS (print-helper.js), itself fixed text (test-print-helper.cjs).
+    check(`printing.js ${k} is fixed text (no \${...} slot but the page's own)`, m && !m[1].replace('${PRINT_PAGE_PS}', '').includes('${'), m ? '' : 'script not found');
     check(`printing.js ${k} reads the printer from $env:AWANA_LABEL_PRINTER`, m && m[1].includes('$env:AWANA_LABEL_PRINTER'));
   }
   check('printing.js backup check reads the name from the environment',
