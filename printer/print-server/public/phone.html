@@ -2951,6 +2951,49 @@ function renderTonight() {
 $('count-pill').addEventListener('click', function() { renderTonight(); showSheet('tonight-sheet'); });
 $('tonight-close').addEventListener('click', hideSheet);
 
+// ── The phone's Back button ────────────────────────────────────────────────
+// Back closes what is open (a sheet, the family page, a question over Tonight) instead of leaving
+// the check-in page. Each open thing is one step in the browser's history; the step holds a count
+// and nothing else: never a name, never a changed address. The sheets themselves know nothing of
+// it: this watches them open and close.
+(function() {
+  if (window.self !== window.top || window.__SHOWCASE__ || !window.MutationObserver || !window.history || !history.pushState) return;
+  var steps = stepOf(history.state), moving = null;
+  function stepOf(s) { return s && s.checkinOver > 0 ? s.checkinOver : 0; }
+  function openNow() {
+    return ($('fampage').classList.contains('on') ? 1 : 0) + (openSheet ? 1 : 0) +
+      (openSheet === 'confirm-sheet' && pendingConfirm && pendingConfirm.mode !== 'stop' ? 1 : 0);
+  }
+  function go(by) {
+    moving = setTimeout(function() { moving = null; sync(); }, 700);   // the answer (popstate) normally comes at once
+    history.go(by);
+  }
+  function sync() {
+    if (moving) return;
+    var n = openNow();
+    while (steps < n) { steps += 1; history.pushState({ checkinOver: steps }, ''); }
+    if (steps > n) { var by = n - steps; steps = n; go(by); }
+  }
+  function closeTop() {
+    if (openSheet === 'confirm-sheet') $('confirm-cancel').click();
+    else if (openSheet) hideSheet();
+    else closeFamily();
+  }
+  window.addEventListener('popstate', function(ev) {
+    var to = stepOf(ev.state);
+    if (moving) { clearTimeout(moving); moving = null; steps = to; sync(); return; }
+    if (to > steps) { go(steps - to); return; }       // Forward: nothing is opened again
+    var n = steps - to;
+    steps = to;
+    while (n-- > 0) closeTop();
+    sync();
+  });
+  try { history.scrollRestoration = 'manual'; } catch (e) { /* an old browser */ }
+  var watch = new MutationObserver(sync);
+  document.querySelectorAll('.sheet, #fampage').forEach(function(s) { watch.observe(s, { attributes: true, attributeFilter: ['class'] }); });
+  sync();       // reloaded with something open: those steps are taken back
+})();
+
 // ── Tonight: undo / remove / check out ─────────────────────────────────────
 function displayName(entry) { return (entry.firstName + ' ' + entry.lastName).trim(); }
 function childOf(entry) { return { clubberId: entry.clubberId, name: displayName(entry), club: entry.clubName }; }

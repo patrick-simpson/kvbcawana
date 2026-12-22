@@ -1529,6 +1529,37 @@ test('a child checked in on another phone keeps their place, ticked, and is off 
   await expect(page.locator('#list .fam')).toHaveCount(9, { timeout: 8000 });
 });
 
+test('the phone\'s Back button closes what is open and never leaves the page; no name in the history', async ({ page }) => {
+  await stubSite(page, { kids: dozen(), barf: false, simple: true });
+  await signIn(page);
+  await expect(page.locator('#list')).toContainText('still to come', { timeout: 10_000 });
+  const here = page.url();
+  const state = () => page.evaluate(() => (window.history.state ? { ...window.history.state } : null));
+  const start = await page.evaluate(() => window.history.length);
+  await page.locator('#menu-btn').click();
+  await expect(page.locator('#menu-sheet')).toHaveClass(/\bon\b/);
+  await expect.poll(state).toEqual({ checkinOver: 1 });
+  expect(page.url()).toBe(here);
+  await page.goBack();
+  await expect(page.locator('#menu-sheet')).not.toHaveClass(/\bon\b/);
+  await expect(page.locator('#main-screen')).toBeVisible();
+  expect(page.url()).toBe(here);
+  // Closed by its own button: the step is taken back, so Back never needs a second press.
+  await page.locator('#count-pill').click();
+  await expect.poll(state).toEqual({ checkinOver: 1 });
+  await page.locator('#tonight-close').click();
+  await expect.poll(state).toBeNull();
+  // Closed and opened again at once still counts one.
+  await page.evaluate(() => { document.getElementById('menu-btn').click(); document.getElementById('menu-close').click(); document.getElementById('count-pill').click(); });
+  await expect(page.locator('#tonight-sheet')).toHaveClass(/\bon\b/);
+  await expect.poll(state).toEqual({ checkinOver: 1 });
+  // Reloaded with a sheet open: the page starts clean.
+  await page.reload();
+  await expect(page.locator('#list')).toContainText('still to come', { timeout: 10_000 });
+  await expect.poll(state).toBeNull();
+  expect(await page.evaluate(() => window.history.length)).toBeLessThanOrEqual(start + 1);
+});
+
 // The review of 2026-12-22: the fourth child of a family was a cut line on a phone.
 test('every child\'s name in a family tile is whole on a phone; a very large family says "+N more"', async ({ page }) => {
   const fam = (id, last, firsts) => firsts.map((first, i) => ({ clubberId: String(id + i), first, last, club: ['Puggles', 'Cubbies', 'Sparks', 'T&T'][i % 4], clubId: '1', checkedIn: false }));
