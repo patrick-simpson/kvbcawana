@@ -41,7 +41,7 @@ module.exports = [
   } },
 
   // Canoe: a long curved hull, one paddle leaning across, ripples under.
-  { id: 'canoe', w: 450, h: 254, draw(x) {
+  { id: 'canoe', w: 450, h: 262, draw(x) {
     fill(x, 'M4 64C22 108 130 120 224 120C318 120 428 108 446 64C440 140 350 196 224 196C98 196 10 140 4 64Z');
     line(x, 'M58 128C150 150 300 150 392 128', 9, W);
     x.save(); x.translate(244, 156); x.rotate(0.78);
