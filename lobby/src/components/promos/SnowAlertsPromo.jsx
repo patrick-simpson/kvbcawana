@@ -5,6 +5,8 @@ import { useContext, useEffect, useState } from 'react';
 import { batteryLevel, lockTime, sampleAlertText, snowAlertCopy } from '../../lib/snowAlerts.js';
 import { LobbyLiveContext } from '../../lib/lobbyLive.jsx';
 import { getWeatherType } from '../../lib/weather.js';
+import WOODS from '../../assets/snow-alerts/woods.webp';
+import DRIFT_ART from '../../assets/snow-alerts/drift.webp';
 
 // ─────────────────────────────────────────────────────────────
 // Snow alerts: "Sign up for cancellation texts." The text-message sign-up, told as the
@@ -26,7 +28,7 @@ import { getWeatherType } from '../../lib/weather.js';
 //        its screen wakes to the Android lock screen; a glow comes up behind.
 //   4.2  the church's text arrives as a Messages notification and the phone
 //        BUZZES, rings running out of it (again at 10.0 and 15.5).
-//   5.2  the snowdrifts rise across the foot, burying the phone's base.
+//   5.2  the snowdrift rises across the foot, burying the phone's base.
 //   5.8  the QR plate pops onto the drift, 6.3 the address.
 //        Everything is in place by 6.6 and HOLDS, still, to the end: 13+
 //        seconds for a parent to get a phone out and scan.
@@ -34,6 +36,10 @@ import { getWeatherType } from '../../lib/weather.js';
 // The LAST keyframe of everything is the finished card, which is the frame
 // ?lowPower=1 freezes on (the rings end invisible, the buzz at rest, every
 // snow loop one whole tile on, which looks exactly like where it started).
+//
+// The night behind (firs in the snow, out of focus) and the drift in front
+// are 3D renders (Blender, 2026-12-21, video/christmas-scenes/ `woods` and
+// `drift`): two still pictures, so nothing here costs more per frame.
 // ─────────────────────────────────────────────────────────────
 
 // Each poster exports its detail lines; this one has no rotating line, but
@@ -169,11 +175,8 @@ const SCREEN_SNOW = (() => {
   }));
 })();
 
-// ── The drifts and the code ──────────────────────────────────
-const DRIFT = (at) => landsAt(at, 0.8, { y: ['30%', '-1.5%', '0%'] }, EASE_OUT);
-const DRIFT_BACK = DRIFT(5.2);
-const DRIFT_MID = DRIFT(5.35);
-const DRIFT_FRONT = DRIFT(5.5);
+// ── The drift and the code ───────────────────────────────────
+const DRIFT = landsAt(5.2, 1.0, { y: ['100%', '0%'] }, EASE_OUT);
 const PLATE = landsAt(5.8, 0.55, { opacity: [0, 1, 1], scale: [0.4, 1.07, 1], rotate: [-8, 1.5, 0] }, EASE_SLAM);
 const URL = landsAt(6.35, 0.55, { opacity: [0, 1], x: ['-0.6em', '0em'] }, EASE_OUT);
 
@@ -264,6 +267,7 @@ export default function SnowAlertsPromo({ promo }) {
       role="img"
       aria-label={`${copy.kicker}. ${copy.headline.join(' ')}. Scan the code or visit ${ALERTS_SHORT}.`}
     >
+      <img className="snow-alerts__woods" src={WOODS} alt="" draggable="false" />
       <div className="snow-alerts__sky" aria-hidden="true" />
       <SnowLayer layer={LAYERS[0]} storm={copy.storm} />
       <SnowLayer layer={LAYERS[1]} storm={copy.storm} />
@@ -331,13 +335,9 @@ export default function SnowAlertsPromo({ promo }) {
         </M.div>
       </div>
 
-      <svg className="snow-alerts__drifts" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true">
-        <M.path {...DRIFT_BACK} d="M0 770 C220 720 380 780 600 752 C860 718 1020 790 1260 748 C1400 724 1500 740 1600 728 V940 H0Z" fill="#c9daf2" />
-        <M.path {...DRIFT_MID} d="M0 812 C260 776 470 836 720 808 C980 778 1180 842 1400 806 C1490 792 1550 800 1600 796 V940 H0Z" fill="#e4eefb" />
-        <M.path {...DRIFT_FRONT} d="M0 856 C300 828 560 878 860 852 C1120 830 1360 880 1600 846 V940 H0Z" fill="#ffffff" />
-      </svg>
+      <M.img className="snow-alerts__drift" src={DRIFT_ART} alt="" draggable="false" {...DRIFT} />
 
-      {/* The words and the code, above the drifts. */}
+      {/* The words and the code, above the drift. */}
       <div className="snow-alerts__stage">
         <div className="snow-alerts__copy">
           <M.div className="snow-alerts__kicker" {...KICKER}>{copy.kicker}</M.div>
