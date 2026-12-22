@@ -46,7 +46,8 @@ before(async () => {
     r.end(readFileSync(f));
   }).listen(0);
   port = server.address().port;
-  browser = await chromium.launch({ args: ['--mute-audio'] });
+  // No Chromium here (CI's site job): skip and say so. The Windows job requires it (browser.mjs).
+  try { browser = await chromium.launch({ args: ['--mute-audio'] }); } catch (e) { why = `no Chromium: ${String(e.message).split('\n')[0]}`; }
 });
 after(async () => {
   if (browser) await browser.close();
