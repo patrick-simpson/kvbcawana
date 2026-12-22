@@ -1145,11 +1145,36 @@ html.cursor-hidden #video-controls:not(.force-visible) {
   }
 }
 
+/* The drawn speaker (index.html, the corner buttons' line style) and the
+   words. The longer words also hold the place unseen, so the bar does not
+   shift when the sound is switched. */
+#unmute-btn {
+  display: grid;
+  grid-template-columns: auto auto;
+}
+
+#unmute-btn::before,
 #unmute-btn::after {
-  /* A text label survives a missing emoji font (not guaranteed present on
-     every computer) where the glyph alone would render as a
-     blank "tofu" box. */
   content: 'Sound off';
+  grid-area: 1 / 2;
+  text-align: left;
+}
+
+#unmute-btn::before {
+  visibility: hidden;
+}
+
+/* No taller than the words' line, so the pill keeps its neighbours' height. */
+#unmute-btn .corner-icon {
+  grid-area: 1 / 1;
+  width: 1.3em;
+  height: 1.3em;
+  margin-block: -0.1em;
+}
+
+#unmute-btn[aria-pressed='true'] .sound-cross,
+#unmute-btn:not([aria-pressed='true']) .sound-waves {
+  display: none;
 }
 
 #unmute-btn[aria-pressed='true']::after {

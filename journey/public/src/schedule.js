@@ -1869,7 +1869,6 @@ journeyVideo.addEventListener('canplay', () => {
 
 function setMuted(muted) {
   journeyVideo.muted = muted;
-  unmuteBtn.textContent = muted ? '🔇' : '🔊';
   unmuteBtn.setAttribute('aria-pressed', String(!muted));
 }
 
