@@ -223,6 +223,20 @@ describe('batch mode: the week', () => {
     expect((await t.call('POST', '/v1/store/spend', { night: WED, id: '662', amount: -1 })).body).toMatchObject({ spent: 5, left: 5 });
     const before = ttCalls(t);
     expect(ttCalls(t)).toBe(before);
+    // One tap sent twice (its answer was lost) counts once, and also when both arrive together.
+    const tap = { night: WED, id: '663', amount: 5, key: 'tap-0123456789' };
+    expect((await t.call('POST', '/v1/store/spend', tap)).body).toEqual({ ok: true, id: '663', spent: 5, left: 11 });
+    expect((await t.call('POST', '/v1/store/spend', tap)).body).toEqual({ ok: true, id: '663', spent: 5, left: 11, repeat: true });
+    const pair = { ...tap, key: 'tap-both-at-once' };
+    const both = await Promise.all([t.call('POST', '/v1/store/spend', pair), t.call('POST', '/v1/store/spend', pair)]);
+    expect(both.map((r) => r.body.spent)).toEqual([10, 10]);
+    expect(both.filter((r) => r.body.repeat)).toHaveLength(1);
+    // A refused tap is not remembered: the same key counts once there is room.
+    const late = { night: WED, id: '663', amount: 8, key: 'tap-refused-1' };
+    expect((await t.call('POST', '/v1/store/spend', late)).status).toBe(409);
+    expect((await t.call('POST', '/v1/store/spend', { night: WED, id: '663', amount: -10 })).body).toMatchObject({ spent: 0 });
+    expect((await t.call('POST', '/v1/store/spend', late)).body).toMatchObject({ spent: 8, left: 8 });
+    expect((await t.call('POST', '/v1/store/spend', { ...tap, key: 'no spaces!' })).body).toMatchObject({ reason: 'bad-key' });
     t.clock.t = Date.parse('2026-10-15T09:00:30Z');
     await runAlarms(t, Date.parse('2026-10-15T11:00:00Z'));
     const last = t.mails.at(-1).body.message.body.content;

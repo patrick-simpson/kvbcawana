@@ -9,12 +9,15 @@
 // (awanaSyncSession.v1) like the other tools. Names are held in memory only;
 // nothing about a child is stored on the device.
 
-import { amountOk, leftWords, matching } from './logic.js';
+import { afterLost, amountOk, leftWords, matching, tapKey, tookWords } from './logic.js';
 
 const SYNC_INDEX = new URL('/lobby/shared/sync.json', location.href).href;
 const SESSION_KEY = 'awanaSyncSession.v1';
 const SESSION_RE = /^v1\.\d+\.\d+\.[A-Za-z0-9_-]{20,}$/;
 const TIMEOUT_MS = 30000;
+/** A tap waits this long for its answer, then is sent again with the same one-time number. */
+const TAP_TIMEOUT_MS = 8000;
+const TAP_AGAIN_MS = [800, 2500];
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -31,14 +34,17 @@ let kids = [];
 /** The child the sheet is open for. @type {string|null} */
 let open = null;
 let busy = false;
+/** Taps no answer came to, by child: the same amount again sends the same one-time number. @type {Map<string, { amount: number, key: string }>} */
+const unsettled = new Map();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function call(path, body) {
+function call(path, body, wait = TIMEOUT_MS) {
   return fetch(base + path, {
     method: body === undefined ? 'GET' : 'POST',
     headers: { ...(session ? { Authorization: `Bearer ${session}` } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store',
-    signal: AbortSignal.timeout ? AbortSignal.timeout(TIMEOUT_MS) : undefined,
+    signal: AbortSignal.timeout ? AbortSignal.timeout(wait) : undefined,
   }).then(
     (res) => res.json().then((b) => ({ ok: res.ok, status: res.status, body: b }), () => ({ ok: res.ok, status: res.status, body: null })),
     () => ({ ok: false, status: 0, body: null }),
@@ -163,29 +169,57 @@ function drawSheet() {
   for (const b of document.querySelectorAll('[data-n]')) b.disabled = busy || Number(b.dataset.n) > k.left;
 }
 
+/** No answer at all, or the service tripped: it may have counted, so ask again. */
+const lost = (res) => res.status === 0 || res.status >= 500;
+
 async function spend(amount) {
   const k = kids.find((x) => x.id === open);
   if (!k || busy) return;
-  const before = k.left;
+  const before = k.left, spentBefore = k.spent;
+  // The sheet may be closed, or open for another child, by the time an answer comes.
+  const say = (words, tone) => { if (open === k.id) { $('sheet-note').className = tone; $('sheet-note').textContent = words; } };
+  const waiting = unsettled.get(k.id);
+  const key = waiting && waiting.amount === amount ? waiting.key : tapKey();
   busy = true;
   drawSheet();
-  const res = await call('/v1/store/spend', { night, id: k.id, amount });
+  let res = await call('/v1/store/spend', { night, id: k.id, amount, key }, TAP_TIMEOUT_MS);
+  for (const ms of TAP_AGAIN_MS) {
+    if (!lost(res)) break;
+    say('Checking whether that went through…', '');
+    await sleep(ms);
+    res = await call('/v1/store/spend', { night, id: k.id, amount, key }, TAP_TIMEOUT_MS);
+  }
+  if (lost(res)) {
+    // Still nothing: read the child's number, and say what that shows.
+    const list = await call('/v1/store/kids', undefined, TAP_TIMEOUT_MS);
+    const now = list.ok && list.body && Array.isArray(list.body.kids) && list.body.night === night ? list.body.kids.find((x) => x.id === k.id) : null;
+    const end = afterLost(amount, spentBefore, now || null);
+    if (end.settled) unsettled.delete(k.id); else unsettled.set(k.id, { amount, key });
+    if (now) { k.spent = now.spent; k.left = now.left; }
+    busy = false;
+    say(end.words, end.good ? 'good' : 'bad');
+    finish(k, before);
+    return;
+  }
   busy = false;
-  const note = $('sheet-note');
+  unsettled.delete(k.id);
   if (res.ok && res.body) {
     k.spent = res.body.spent;
     k.left = res.body.left;
-    note.className = 'good';
-    note.textContent = amount > 0 ? `Took off ${amount}. ${leftWords(k.left)}.` : `Gave ${-amount} back. ${leftWords(k.left)}.`;
-    $('sheet-amount').value = String(Math.min(1, k.left) || 1);
+    say(tookWords(amount, k.left), 'good');
+    if (open === k.id) $('sheet-amount').value = String(Math.min(1, k.left) || 1);
   } else {
     const b = res.body || {};
     if (res.status === 401) { session = ''; store.del(SESSION_KEY); $('sheet').hidden = true; showSignIn(); return; }
     if (b.reason === 'wrong-night') { $('sheet').hidden = true; await load(); return; }
     if (typeof b.left === 'number') { k.left = b.left; k.spent = b.spent; }
-    note.className = 'bad';
-    note.textContent = res.status === 0 ? 'Not sent: no internet. Try again.' : (b.error || 'That did not go through.');
+    say(b.error || 'That did not go through.', 'bad');
   }
+  finish(k, before);
+}
+
+/** The child's row and the open sheet show the number as it now is. */
+function finish(k, before) {
   drawSheet();
   draw();
   if (k.left !== before) for (const el of [open === k.id && $('sheet-left'), $('list').querySelector(`[data-id="${CSS.escape(String(k.id))}"] .left`)]) roll(el, k.left < before);

@@ -102,6 +102,9 @@ export const OWED_DAYS = 8;   // under NIGHTS_KEPT_DAYS: the check-ins it is mad
 /** Kept nights of check-ins and store spending. */
 export const NIGHTS_KEPT_DAYS = 9;
 const ID_RE = /^\d{1,20}$/;
+/** A store tap's one-time number, and how many the night's sealed doc remembers. */
+const TAP_KEY_RE = /^[A-Za-z0-9_-]{8,40}$/;
+export const STORE_TAPS_KEPT = 600;
 // Owner 2026-12-12 ("only sniff what you need"): the calendar first (it says
 // whether Wednesday is a store night, which brings the roster forward), the
 // roster every other week, the check-in page and households monthly, the books
@@ -1162,7 +1165,9 @@ export class Batch {
   /**
    * POST /v1/store/spend {night, id, amount}: take `amount` shares off (a
    * negative amount gives them back). Never below zero left, never more back
-   * than was spent. One change at a time.
+   * than was spent. One change at a time. `key` (optional: a page left open from
+   * before has none) is the tap's own one-time number: the same key again takes
+   * nothing more and answers what is left, so a lost answer never costs a child twice.
    * @param {any} body
    */
   async storeSpend(body) {
@@ -1172,6 +1177,8 @@ export class Batch {
     const amount = Math.trunc(Number(body.amount));
     if (!ID_RE.test(id)) return fail('No child named.', 400, { reason: 'no-child' });
     if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 500) return fail('That amount is not right.', 400, { reason: 'bad-amount' });
+    const key = body.key === undefined ? '' : String(body.key);
+    if (key && !TAP_KEY_RE.test(key)) return fail('Reload the page.', 400, { reason: 'bad-key' });
     const r = await this.roster();
     const k = r && r.kids[id];
     if (!k) return fail('That child is not on this week\'s roster.', 404, { reason: 'not-found' });
@@ -1181,16 +1188,19 @@ export class Batch {
     const run = this.chain.then(async () => {
       const s = (await this.getSealed(`batch:store:${night}`)) || { spent: {} };
       const had = Math.max(0, Number(s.spent[id]) || 0);
+      const taps = Array.isArray(s.taps) ? s.taps : [];
+      if (key && taps.includes(key)) { out = { spent: had, repeat: true }; return; }
       const next = had + amount;
       if (next < 0 || next > start) { out = { refused: true, spent: had }; return; }
       s.spent[id] = next;
+      if (key) s.taps = [...taps, key].slice(-STORE_TAPS_KEPT);
       await this.putSealed(`batch:store:${night}`, s);
       out = { spent: next };
     });
     this.chain = run.catch(() => {});
     await run;
     if (out.refused) return fail(amount > 0 ? 'Not enough shares left.' : 'That gives back more than was spent.', 409, { reason: amount > 0 ? 'not-enough' : 'too-much-back', spent: out.spent, left: start - out.spent });
-    return json({ ok: true, id, spent: out.spent, left: start - out.spent });
+    return json({ ok: true, id, spent: out.spent, left: start - out.spent, ...(out.repeat ? { repeat: true } : {}) });
   }
 
   /** GET /v1/batch/import?night=&part=early|late|all: a file to download (signed in); `as=json` for the settings page's button. @param {URL} url */

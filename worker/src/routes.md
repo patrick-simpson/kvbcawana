@@ -2773,10 +2773,10 @@ Routes (signed in with the church passphrase):
 | `GET /v1/batch/status` | runs (ids, times, request counts, error codes), the roster's time and size, tonight's count, `owed` (mails still to send: `{what, night}`). No name. |
 | `GET /v1/batch/import?night=&part=early\|late\|all` | the import file as `text/csv` (a download, if the mail did not come); `&as=json` answers `{name, rows, csv}` (Settings → Tonight, `VisitsCard.jsx`). |
 | `GET /v1/store/kids` | every child on Tuesday's roster: `id, first, last, club, start, spent, left, here`; `start` = the name tag's number (`storeTagNumber`, never under 10). Not batch mode: 409 `not-batch`. |
-| `POST /v1/store/spend {night, id, amount}` | takes `amount` off (negative gives back); never below 0 left, never more back than spent: 409 `not-enough` / `too-much-back`. |
+| `POST /v1/store/spend {night, id, amount, key?}` | takes `amount` off (negative gives back); never below 0 left, never more back than spent: 409 `not-enough` / `too-much-back`. `key` (8 to 40 letters, digits, `-`, `_`; one per tap) sent again changes nothing and answers `{spent, left, repeat: true}`; the night's last `STORE_TAPS_KEPT` 600 keys are kept. No key: as before. |
 
 The store page: awana.kvbchurch.org/tools/store/ (`site/tools/store/`). Kept: `batch:store:<date>`
-(ids and numbers, sealed). Thursday's ending balance = `max(0, balance - spent)` (owner 2026-12-12).
+(ids, numbers and the taps' keys, sealed). Thursday's ending balance = `max(0, balance - spent)` (owner 2026-12-12).
 Nights of check-ins and spending are deleted after `NIGHTS_KEPT_DAYS` 9.
 
 ### 10.37 Inactivate children who have not come (BUILT, owner 2026-12-17; the TwoTimTwo step NOT BUILT)

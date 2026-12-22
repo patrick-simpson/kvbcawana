@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { amountOk, leftWords, matching } from '../tools/store/logic.js';
+import { afterLost, amountOk, leftWords, matching, tapKey, tookWords } from '../tools/store/logic.js';
 
 const KIDS = [
   { first: 'Ava', last: 'Simpson', club: 'Sparks' },
@@ -27,6 +27,30 @@ test('what may be taken off: a whole number from 1 to what is left', () => {
   assert.equal(amountOk('', 10), null);
   assert.equal(leftWords(0), 'None left');
   assert.equal(leftWords(4), '4 left');
+});
+
+test('each tap has its own one-time number, in the shape the Worker takes', () => {
+  const keys = new Set(Array.from({ length: 200 }, tapKey));
+  assert.equal(keys.size, 200);
+  for (const k of keys) assert.match(k, /^[A-Za-z0-9_-]{8,40}$/);
+});
+
+test('no answer to a tap: the page says what the child\'s number shows, never "not sent"', () => {
+  assert.deepEqual(afterLost(5, 0, { spent: 5, left: 9 }), { settled: true, good: true, words: 'Took off 5. 9 left.' });
+  assert.deepEqual(afterLost(-1, 5, { spent: 4, left: 10 }), { settled: true, good: true, words: 'Gave 1 back. 10 left.' });
+  const no = afterLost(5, 0, { spent: 0, left: 14 });
+  assert.equal(no.settled, false);
+  assert.match(no.words, /did not go through\. 14 left/);
+  const quiet = afterLost(5, 0, null);
+  assert.equal(quiet.settled, false);
+  assert.match(quiet.words, /only counts once/);
+  assert.equal(tookWords(3, 0), 'Took off 3. None left.');
+});
+
+test('a tap is sent again with the same one-time number, and "Not sent" is never said', () => {
+  const app = readFileSync(new URL('../tools/store/app.js', import.meta.url), 'utf8');
+  assert.equal([...app.matchAll(/'\/v1\/store\/spend', \{ night, id: k\.id, amount, key \}/g)].length, 2);
+  assert.ok(!/Not sent/.test(app));
 });
 
 test('nothing about a child is kept on the device: only the shared sign-in', () => {
