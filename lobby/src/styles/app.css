@@ -2279,12 +2279,19 @@ html, body, #root {
   transform-origin: 85% 70%;
 }
 .corner-chip__note {
-  margin-top: 0.35rem;
+  /* Its own dark strip under the chip, in the chip plate's tone: plain white
+     words vanished on a light slide (the peach field). Snug to the chip, so
+     the stack keeps to its 14u. */
+  margin-top: calc(0.4 * var(--tv-u, min(1vw, 1.7778vh)));
+  padding: 0.24em 0.75em 0.28em;
+  border-radius: 999px;
+  background: rgba(3, 4, 4, 0.7);
   font-family: var(--font-body);
   font-weight: 700;
-  font-size: calc(1.1 * var(--tv-u, min(1vw, 1.7778vh)));
+  font-size: calc(1.25 * var(--tv-u, min(1vw, 1.7778vh)));
+  line-height: 1.15;
+  white-space: nowrap;
   color: #fff;
-  text-shadow: 0 1px 0 rgba(3, 4, 4, 0.45);
 }
 
 /* ── Embedded: the bottom-right corner belongs to the host ─────────────
