@@ -37,7 +37,7 @@ const PAPER_H = 600;
 const DOTS_203 = 812;                    // 4 inches at 203 dots to the inch
 const EDGE = 20;                         // white all round: labels drift a little in the printer
 const FOOT = PAPER_H - EDGE;             // where the ground ends
-const BAR_W = 37;                        // the no-photo bar down the right edge
+const BAR = 37;                          // the no-photo bar along the top (owner 2026-12-22: "a black bar on top")
 const BURST_R = 90;                      // the round-number-night burst
 const PICTURE_MIN = 130;                 // a smaller picture than this is a smudge: leave it out
 const PICTURE_MAX = 350;
@@ -246,11 +246,11 @@ function readTag(input) {
     award: /\u{1F3C5}|\u{1F3C6}/u.test(String(input.handbookGroup || '')),
     goTo: shorten(tidy(extras.goToLine), 48),
     stepUp: stepUp ? `Stepping up to ${tidy(input.stepUpNextClub) || 'the next club'}!` : '',
-    footer: on('showFooter') ? shorten(tidy(input.footerText), 60) : '',
     safety: codes.map(safetySign), noPhoto: !!input.noPhoto,
     // 48 points is the setting's top, and means "as big as fits".
     nameMax: points >= 18 && points < 48 ? Math.round((points * 300) / 72) : 470,
-    inverted: !!extras.inverted && !stepUp, test: !!input.testBanner,
+    // A child moving up tonight is white on black from edge to edge (owner 2026-12-22).
+    inverted: stepUp || !!extras.inverted, test: !!input.testBanner,
     picture: pickPicture(setFor({ clubKey, stepUp, birthday: !!birthday, christmas: input.season === 'christmas', allergy: tokens.length > 0 }),
       { key: input.pictureKey, night: input.pictureNight }),
   };
@@ -261,7 +261,7 @@ function readTag(input) {
 // How crowded a tag may look. The first is the picture-book page; each one after it is tighter,
 // and `price` is what its score loses, so a tighter one only wins when it buys a bigger name.
 const LEVELS = [
-  { markMax: 470, tntMark: 262, tileH: 148, lastMax: 112, rowMax: 54, rowMin: 38, gap: 18, nameGap: 24, wordsInGround: true, burst: true, ribbon: true, footer: true, price: 0 },
+  { markMax: 470, tntMark: 262, tileH: 148, lastMax: 112, rowMax: 54, rowMin: 38, gap: 18, nameGap: 24, wordsInGround: true, burst: true, ribbon: true, price: 0 },
   { markMax: 410, tntMark: 228, tileH: 140, lastMax: 74, rowMax: 46, rowMin: 30, gap: 12, nameGap: 18, sharesUp: true, price: 40 },
   { markMax: 340, tntMark: 200, tileH: 128, lastMax: 56, rowMax: 38, rowMin: 27, gap: 9, nameGap: 14, sharesUp: true, price: 140 },
 ];
@@ -359,24 +359,22 @@ function safetyStrip(tag, type, level, x0, x1) {
  * signs, the ground and the words in it.
  */
 function stage(tag, type, level, piece) {
-  const right = tag.noPhoto ? PAPER_W - BAR_W - 14 : PAPER_W - EDGE;
+  const right = PAPER_W - EDGE;
   const pad = tag.inverted ? 16 : 0;             // white on black needs a black edge round the words
-  const s = { level, right, left: 28 + pad, top: 24 + pad, textRight: right - 6 - pad, tiles: [], strip: false, groundWords: [] };
+  const s = { level, right, left: 28 + pad, top: (tag.noPhoto ? BAR + 20 : 24) + pad, textRight: right - 6 - pad, tiles: [], strip: false, groundWords: [] };
 
   const mark = piece ? piece.size(level) : null;
   const markX = mark ? right - 24 - mark.w : 0;
   const hillLeft = mark ? markX - 34 : right;
 
-  const footer = level.footer && tag.footer
-    ? type.fit('info', tag.footer, hillLeft - s.left - (mark ? 56 : 40), 30, 22) : 0;
-  const tiles = signboards(tag, type, level, 28, mark ? markX - 26 : right - 14, FOOT - (footer ? 34 : 0));
+  const tiles = signboards(tag, type, level, 28, mark ? markX - 26 : right - 14, FOOT);
   let low, stripTop = FOOT;
   // The tag's one warm line is written in the ground when nothing else stands there.
   let words = 0;
   const line = tag.greeting || (level.wordsInGround && tag.birthday ? tag.birthday.long : '');
   if (tiles) {
     s.tiles = tiles;
-    low = FOOT - (footer ? 80 : 48);
+    low = FOOT - 48;
   } else if (tag.safety.length) {
     const strip = safetyStrip(tag, type, level, EDGE + 14, right - 14);
     s.tiles = strip.tiles; s.strip = true;
@@ -384,21 +382,19 @@ function stage(tag, type, level, piece) {
     low = stripTop - 23;
   } else {
     words = line ? type.fit('info', line, hillLeft - s.left - (mark ? 60 : 40), 58, 34) : 0;
-    low = FOOT - (words ? 86 : 48) - (footer ? (words ? 32 : 8) : 0);
+    low = FOOT - (words ? 86 : 48);
   }
   s.lineInGround = words ? line : '';
-  const showFooter = footer && !s.strip;
 
   const markY = mark ? (s.strip ? low - 4 - mark.h : FOOT - 16 - mark.h) : 0;
   const high = mark ? markY - 22 : low;
   s.ground = makeGround(tag.official || !piece ? tag.clubKey : 'plain', {
-    x0: EDGE, x1: right, low, high, from: mark ? hillLeft - 90 : right, to: mark ? hillLeft + 14 : right, dips: !words && !showFooter,
+    x0: EDGE, x1: right, low, high, from: mark ? hillLeft - 90 : right, to: mark ? hillLeft + 14 : right, dips: !words,
   });
   if (words) {
-    const middle = low + 8 + (FOOT - low - 8 - (showFooter ? 34 : 0)) / 2;
+    const middle = low + 8 + (FOOT - low - 8) / 2;
     s.groundWords.push({ text: line, size: words, x: s.left + 8, y: middle + type.capitals('info', words) / 2 });
   }
-  if (showFooter) s.groundWords.push({ text: tag.footer, size: footer, x: s.left + 8, y: FOOT - 13 });
   if (mark) s.mark = { x: markX, y: markY, ...mark };
   s.hillLeft = hillLeft;
 
@@ -689,7 +685,7 @@ function checkLayout(tag, plan) {
   const { tiles, mark, ground } = plan.stage, boxes = tiles.map((t) => ({ x0: t.x, y0: t.y, x1: t.x + t.w, y1: t.y + t.h }));
   if (tiles.length !== tag.safety.length || tag.safety.some((sign, i) => tiles[i].word !== sign.word)) throw new CannotDraw('a safety sign is missing');
   const words = [plan.name.box, ...(plan.last.box ? [plan.last.box] : []), ...plan.rows.map((r) => r.box), ...(plan.planted ? [plan.planted.box] : [])];
-  const inPaper = (b) => b.x0 >= 0 && b.y0 >= 0 && b.x1 <= plan.stage.right && b.y1 <= PAPER_H;
+  const inPaper = (b) => b.x0 >= 0 && b.y0 >= (tag.noPhoto ? BAR : 0) && b.x1 <= plan.stage.right && b.y1 <= PAPER_H;
   if (!boxes.every(inPaper)) throw new CannotDraw('a safety sign is off the paper');
   if (!words.every(inPaper)) throw new CannotDraw('some words are off the paper');
   boxes.forEach((b, i) => {
@@ -897,18 +893,18 @@ function paint(type, tag, plan, dots) {
   x.scale(S, S);
   paintWords(x, type, tag, plan);
   if (plan.picture) paintPicture(x, type, tag, plan);
-  if (tag.inverted) {                                    // a first-timer's tag: white words on a black sky
+  if (tag.inverted) {                                    // a first-timer's or a moving-up tag: white words on a black sky
     x.save();
     x.clip(skyPath(s.ground, 0));
     x.globalCompositeOperation = 'difference';
-    slab(x, EDGE, 14, s.right - EDGE, PAPER_H, 24, W);
+    slab(x, EDGE, tag.noPhoto ? BAR + 14 : 14, s.right - EDGE, PAPER_H, 24, W);
     x.restore();
   }
   paintGround(x, S, type, tag, plan);
   const must = s.tiles.flatMap((t) => paintTile(x, type, t, s.strip));
   for (const g of s.groundWords) type.write(x, 'info', g.size, g.text, g.x, g.y, W);
   if (s.burst) paintBurst(x, type, tag, s.burst);
-  if (tag.noPhoto) { x.fillStyle = K; x.fillRect(PAPER_W - BAR_W, 0, BAR_W, PAPER_H); }
+  if (tag.noPhoto) { x.fillStyle = K; x.fillRect(0, 0, PAPER_W, BAR); }
   let dotsOn = pixels();
   if (![...must, plan.name.box].every((b) => printed(dotsOn, S, b))) throw new CannotDraw('a name or a safety sign came out empty');
   if (tag.test) { paintTestBand(x, type); dotsOn = pixels(); }
