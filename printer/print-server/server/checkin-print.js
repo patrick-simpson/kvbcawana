@@ -139,10 +139,8 @@ async function performCheckinPrint(input) {
   try {
   record = $clubbers.findClubber(firstName, lastName, clubberId);
   if (record) {
-    // TwoTimTwo CSV has "Notes" instead of a dedicated "Allergies" column.
-    // Check Allergies first (manual CSV), fall back to Notes (TwoTimTwo).
-    const allergySource = record.Allergies || record.Notes || '';
-    allergyTokens = $eligibility.parseAllergies(allergySource);
+    // From the Notes (TwoTimTwo) and an Allergies column (a list typed by hand).
+    allergyTokens = $eligibility.allergiesFor(record);
     birthday      = $eligibility.isBirthdayWeek(record.Birthdate);   // real — feeds the display event
     cakeWeek      = $eligibility.isCakeWeek(record.Birthdate);       // label icon: real or half-birthday
     birthdayAge   = $eligibility.birthdayAgeThisWeek(record.Birthdate);   // words beside the cake (#291)

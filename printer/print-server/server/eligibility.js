@@ -25,6 +25,7 @@ Object.defineProperties(exports, {
   nextClubFor: { enumerable: true, get: () => nextClubFor },
   noPhotoFor: { enumerable: true, get: () => noPhotoFor },
   parseAllergies: { enumerable: true, get: () => $allergies.parseAllergies },
+  allergiesFor: { enumerable: true, get: () => $allergies.allergiesFor },
   allergyWord: { enumerable: true, get: () => $allergies.allergyWord },
   isAllergyToken: { enumerable: true, get: () => $allergies.isAllergyToken },
   ALLERGY_WORD: { enumerable: true, get: () => $allergies.ALLERGY_WORD },

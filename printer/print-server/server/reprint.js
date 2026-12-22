@@ -51,8 +51,7 @@ app.get('/preview', async (req, res) => {
   let allergyTokens = [], handbookGroup = '', birthday = false, birthdayAge = null, noPhoto = $eligibility.noPhotoFor(null);
   let effectiveClubName = clubName;
   if (record) {
-    const allergySource = record.Allergies || record.Notes || '';
-    allergyTokens = $eligibility.parseAllergies(allergySource);
+    allergyTokens = $eligibility.allergiesFor(record);
     birthday = $eligibility.isCakeWeek(record.Birthdate);
     birthdayAge = $eligibility.birthdayAgeThisWeek(record.Birthdate);   // words beside the cake (#291)
     noPhoto = $eligibility.noPhotoFor(record);
@@ -187,8 +186,7 @@ async function reprintRow(entry, printerName, opts = {}) {
     const record = $clubbers.findClubber(entry.firstName, entry.lastName);
     let allergyTokens = [], handbookGroup = '', birthday = false, birthdayAge = null, noPhoto = $eligibility.noPhotoFor(null);
     if (record) {
-      const allergySource = record.Allergies || record.Notes || '';
-      allergyTokens = $eligibility.parseAllergies(allergySource);
+      allergyTokens = $eligibility.allergiesFor(record);
       handbookGroup = $eligibility.effectiveHandbookGroup(record.HandbookGroup || record.Group, entry.clubName);
       birthday = $eligibility.isCakeWeek(record.Birthdate);
       // Re-derived from the roster, not restored from the history row (which
@@ -426,8 +424,7 @@ app.post('/print-award', async (req, res) => {
   let allergyTokens = [], birthday = false, birthdayAge = null, noPhoto = $eligibility.noPhotoFor(null);
   let effectiveClubName = clubName;
   if (record) {
-    const allergySource = record.Allergies || record.Notes || '';
-    allergyTokens = $eligibility.parseAllergies(allergySource);
+    allergyTokens = $eligibility.allergiesFor(record);
     birthday = $eligibility.isCakeWeek(record.Birthdate);
     birthdayAge = $eligibility.birthdayAgeThisWeek(record.Birthdate);   // words beside the cake (#291)
     noPhoto  = $eligibility.noPhotoFor(record);

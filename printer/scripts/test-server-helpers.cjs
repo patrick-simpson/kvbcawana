@@ -271,9 +271,11 @@ console.log('parseAllergies — negation-aware, biased toward flagging a real al
   check('"not allergic to nuts but is allergic to eggs" → egg only',
     arrEq(parseAllergies('not allergic to nuts but is allergic to eggs'), ['EGG']));
   // Documents the accepted trade-off: text after an exception marker is always
-  // scanned, so this over-flags rather than risk missing a real allergy.
-  check('"no nuts but dairy is fine" → dairy (over-flags by design)',
-    arrEq(parseAllergies('no nuts but dairy is fine'), ['DAIRY']));
+  // scanned, so this over-flags rather than risk missing a real allergy. Since
+  // 2026-12-22 the "no nuts" itself prints too: a parent asking is not a parent
+  // saying there is no allergy.
+  check('"no nuts but dairy is fine" → nuts, and dairy (over-flags by design)',
+    arrEq(parseAllergies('no nuts but dairy is fine'), ['NUTS', 'DAIRY']));
   check('"food colouring intolerance" → dye (food-dye sense, not bare "color")',
     arrEq(parseAllergies('food colouring intolerance'), ['DYE']));
   check('ambiguous/hedged still flags (never lose a real allergy)',

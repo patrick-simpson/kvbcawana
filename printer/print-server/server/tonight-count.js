@@ -129,7 +129,7 @@ function computeTonightStats(tonight = tonightCheckins(), now = Date.now()) {
     const record = $clubbers.findClubber(e.firstName, e.lastName);
     if ($eligibility.noPhotoFor(record)) noPhotoKids.push(name);   // walk-ins too (owner 2026-12-16)
     if (!record) return;
-    const tokens = $eligibility.parseAllergies(record.Allergies || record.Notes || '');
+    const tokens = $eligibility.allergiesFor(record);
     if (tokens.length) allergyKids.push({ name, allergies: tokens });
     if ($eligibility.isBirthdayWeek(record.Birthdate)) birthdayKids.push(name);
   });
