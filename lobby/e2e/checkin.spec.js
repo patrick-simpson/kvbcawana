@@ -298,8 +298,19 @@ test('a walk-in name tag prints and is welcomed but never counted; leader and cu
   await expect(page.locator('#list')).toContainText('families still to come', { timeout: 10_000 });
   // Not on the list: the page points to the walk-in tag (no visitor check-in any more).
   await search(page).fill('Zed');
-  await expect(page.locator('#list')).toContainText('Not on the list? Tap + for a walk-in name tag.');
+  await expect(page.locator('#list')).toContainText('No child matches “Zed”.');
+  const hint = page.locator('.walkin-hint');
+  await expect(hint).toHaveText('Not on the list? Print a walk-in name tag');
+  await search(page).fill('zed newkid');
+  await hint.click();
+  await expect(page.locator('#menu-sheet')).toHaveClass(/\bon\b/);
+  await expect(page.locator('#oneoff-name')).toHaveValue('Zed');
+  await expect(page.locator('#oneoff-panel')).toBeInViewport();
+  await expect(page.locator('#oneoff-print')).toBeDisabled();   // the club is still theirs to pick
+  expect(page.url()).not.toMatch(/zed/i);
+  await page.locator('#menu-close').click();
   await search(page).fill('');
+  await expect(hint).toHaveCount(0);
 
   await page.locator('#menu-btn').click();
   await expect(page.locator('#oneoff-h')).toHaveText('Walk-in name tag');

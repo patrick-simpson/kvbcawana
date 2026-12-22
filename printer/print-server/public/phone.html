@@ -295,6 +295,9 @@
   .field { display: flex; flex-direction: column; gap: 8px; }
   .field input, .field select { height: 52px; border-radius: 14px; border: 3px solid var(--line); padding: 0 14px; font: 600 18px var(--f-read); background: #fff; color: var(--c-ink); }
   .field input:focus, .field select:focus { border-color: var(--c-blue); outline: none; }
+  /* Not found: straight to the walk-in tag, the name already in it. */
+  .walkin-hint { display: block; width: 100%; min-height: 54px; margin: 14px 0 0; padding: 8px 16px; border: 3px solid var(--c-blue); border-radius: 16px; background: #fff; color: var(--c-blue-deep);
+    font: 700 17px/1.25 var(--f-read); cursor: pointer; }
   .menu-sec { padding: 4px 0 6px; border-top: 1px solid var(--line); }
   .grab + .menu-sec, .grab + [hidden] + .menu-sec { border-top: none; }
   /* One-off name tag (7.18.0): the clubs as club-coloured chips, youngest first. */
@@ -1801,7 +1804,14 @@ function renderSearch(list, q) {
     list.appendChild(box);
   }
   if (!exact.length && !near.length && !kids.length && !away.length) {
-    list.appendChild(el('div', 'note', 'No child matches “' + q.trim() + '”. Not on the list? Tap + for a walk-in name tag.'));
+    list.appendChild(el('div', 'note', 'No child matches “' + q.trim() + '”.'));
+  }
+  // Nobody by that name, whatever else is suggested: a new child is one tap from their tag.
+  if (!r.matches.length && norm(q).length >= 2) {
+    var hint = el('button', 'walkin-hint', 'Not on the list? Print a walk-in name tag');
+    hint.type = 'button';
+    hint.onclick = function() { walkInFor(q); };
+    list.appendChild(hint);
   }
 }
 
@@ -3008,7 +3018,21 @@ function checkoutEntry(entry) {
 // Every print here is a job sealed in this page to the print stations (a
 // reprint job, never a check-in, nothing sent to TwoTimTwo). The youth page's
 // menu is the walk-in tag alone, for its own clubs.
-$('menu-btn').addEventListener('click', function() { refreshLeaders(); fillClubSelects(); $('simple-toggle').checked = ONE_TAP; showSheet('menu-sheet'); });
+function openMenu() { refreshLeaders(); fillClubSelects(); $('simple-toggle').checked = ONE_TAP; showSheet('menu-sheet'); }
+$('menu-btn').addEventListener('click', function() { fromSearch = ''; openMenu(); });
+// From a search that found nobody: the walk-in tag with the first name typed already in it
+// (kept on this page only), and the search cleared once the tag is on its way.
+var fromSearch = '';
+function walkInFor(q) {
+  var first = q.trim().split(/\s+/)[0].slice(0, 40);
+  fromSearch = q;
+  $('search').blur();
+  openMenu();
+  $('oneoff-name').value = first.charAt(0).toUpperCase() + first.slice(1);
+  $('oneoff-status').textContent = '';
+  syncOneOff();
+  $('menu-sheet').scrollTop = $('oneoff-panel').offsetTop - 12;
+}
 $('simple-toggle').checked = ONE_TAP;
 $('simple-toggle').addEventListener('change', function() {
   ONE_TAP = $('simple-toggle').checked;
@@ -3243,6 +3267,8 @@ function printOneOff() {
     if (openSheet === 'tonight-sheet') renderTonight();
     toast('Printing ' + firstName + '’s tag.', 4000, null, null, 'good');
     input.value = '';
+    if (fromSearch && $('search').value === fromSearch) { $('search').value = ''; render(); }
+    fromSearch = '';
     syncOneOff();
     input.focus();
     setTimeout(refreshStatus, 800);
