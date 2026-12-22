@@ -2972,8 +2972,16 @@ $('tonight-close').addEventListener('click', hideSheet);
     return ($('fampage').classList.contains('on') ? 1 : 0) + (openSheet ? 1 : 0) +
       (openSheet === 'confirm-sheet' && pendingConfirm && pendingConfirm.mode !== 'stop' ? 1 : 0);
   }
+  // The answer (popstate) normally comes at once. A busy phone's can be late: until the step is really
+  // taken nothing else is counted, or that late answer would close the sheet opened meanwhile.
   function go(by) {
-    moving = setTimeout(function() { moving = null; sync(); }, 700);   // the answer (popstate) normally comes at once
+    var tries = 0;
+    (function wait() {
+      moving = setTimeout(function() {
+        if (stepOf(history.state) !== steps && ++tries < 15) { wait(); return; }
+        moving = null; sync();
+      }, 700);
+    })();
     history.go(by);
   }
   function sync() {

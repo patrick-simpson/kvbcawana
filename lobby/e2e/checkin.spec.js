@@ -1555,6 +1555,25 @@ test('the phone\'s Back button closes what is open and never leaves the page; no
   await page.evaluate(() => { document.getElementById('menu-btn').click(); document.getElementById('menu-close').click(); document.getElementById('count-pill').click(); });
   await expect(page.locator('#tonight-sheet')).toHaveClass(/\bon\b/);
   await expect.poll(state).toEqual({ checkinOver: 1 });
+  // A phone slow to take the step back: its late answer never closes the sheet opened meanwhile.
+  await page.locator('#tonight-close').click();
+  await expect.poll(state).toBeNull();
+  // (The browser fixes where Back goes when it is asked, so steps added in the wait are passed over too.)
+  await page.evaluate(() => {
+    const h = window.history, go = h.go.bind(h), push = h.pushState.bind(h);
+    let added = 0;
+    h.pushState = (...a) => { added += 1; push(...a); };
+    h.go = (by) => { const then = added; setTimeout(() => { go(by - (added - then)); window.wentBack = true; }, 1500); };
+  });
+  await page.locator('#menu-btn').click();
+  await expect.poll(state).toEqual({ checkinOver: 1 });
+  await page.locator('#menu-close').click();
+  await page.waitForTimeout(900);
+  await page.locator('#count-pill').click();
+  await page.waitForFunction(() => window.wentBack === true);
+  await page.waitForTimeout(400);
+  await expect(page.locator('#tonight-sheet')).toHaveClass(/\bon\b/);
+  await expect.poll(state).toEqual({ checkinOver: 1 });
   // Reloaded with a sheet open: the page starts clean.
   await page.reload();
   await expect(page.locator('#list')).toContainText('still to come', { timeout: 10_000 });
