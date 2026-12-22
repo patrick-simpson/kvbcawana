@@ -132,6 +132,11 @@ document.addEventListener('keydown', (e) => {
   // A configure page is only the panel, which never closes: no shortcut
   // below (S, Escape, Space, the arrows) means anything there.
   if (CONFIGURE_MODE) return;
+  // Scripture over the screen (33): the keys are its own until it is down.
+  if (scriptureUp()) {
+    scriptureKey(e);
+    return;
+  }
   // The caption prompt owns the keyboard while it's up: Y/N answer it, and
   // Space/Enter take the focused default (Yes) so an operator who reflexively
   // taps Space to start the video isn't stopped by an unfamiliar screen.

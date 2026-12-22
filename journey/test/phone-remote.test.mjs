@@ -849,3 +849,56 @@ test('Scripture: nothing under it changes: the lesson intro never starts the vid
     k.close();
   }
 });
+
+test('Scripture at the kiosk: Escape or Close takes it down, the arrows turn its pages, and no key reaches the lesson behind it', async () => {
+  const k = bootKiosk(ROUTES, ANSWERED, KIOSK_PC, (window) => {
+    pinClock(window, NOON);
+    mediaSetup(window);
+    window.journeyScriptureLookup = { look: async (ref, version) => ({ ok: true, ref, version, pages: ['[1] One.', '[2] Two.', '[3] Three.'] }) };
+  });
+  await ticks(10);
+  const now = () => JSON.parse(JSON.stringify(sanitizeJourneyNow(k.window.journeyRemote.now())));
+  const key = (code, more = {}) => {
+    const e = new k.window.KeyboardEvent('keydown', { code, bubbles: true, cancelable: true, ...more });
+    (k.document.activeElement || k.document.body).dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  const up = async () => { k.window.journeyRemote.command({ action: 'scripture', data: { ref: 'Psalms 1:1-3', version: 'KJV' }, id: `u${Math.random()}` }); await ticks(6); };
+  try {
+    k.window.setView('journey');
+    await ticks();
+    const view = now().view;
+    await up();
+    assert.equal(now().scripture.n, 1);
+    assert.equal(key('ArrowRight'), true);
+    assert.equal(now().scripture.n, 2);
+    key('Space');
+    assert.equal(now().scripture.n, 3);
+    key('Space');
+    key('ArrowRight', { shiftKey: true });
+    assert.equal(now().scripture.n, 3, 'the last page stays');
+    key('ArrowLeft');
+    assert.equal(now().scripture.n, 2);
+    key('ArrowRight', { repeat: true });
+    assert.equal(now().scripture.n, 2, 'a held key does not run through them');
+    for (const code of ['KeyS', 'KeyY', 'KeyN', 'Comma', 'Period']) key(code);
+    assert.equal(k.document.getElementById('settings-panel').classList.contains('hidden'), true, 'S does not open Settings behind it');
+    assert.equal(now().view, view, 'the lesson behind it did not move');
+    assert.equal(key('F5'), false, 'the browser keeps its own keys');
+    key('Escape');
+    assert.equal(now().scripture, undefined, 'Escape takes it down');
+    assert.equal(now().view, view);
+    // Normal again: S opens Settings, Escape closes it.
+    key('KeyS');
+    assert.equal(k.document.getElementById('settings-panel').classList.contains('hidden'), false);
+    key('Escape');
+    assert.equal(k.document.getElementById('settings-panel').classList.contains('hidden'), true);
+    // The Close button.
+    await up();
+    k.document.querySelector('#scripture-view .sc-close').click();
+    assert.equal(now().scripture, undefined);
+  } finally {
+    await sleep(30);
+    k.close();
+  }
+});

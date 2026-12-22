@@ -2300,6 +2300,11 @@ document.addEventListener('keydown', (e) => {
   // A configure page is only the panel, which never closes: no shortcut
   // below (S, Escape, Space, the arrows) means anything there.
   if (CONFIGURE_MODE) return;
+  // Scripture over the screen (33): the keys are its own until it is down.
+  if (scriptureUp()) {
+    scriptureKey(e);
+    return;
+  }
   // The caption prompt owns the keyboard while it's up: Y/N answer it, and
   // Space/Enter take the focused default (Yes) so an operator who reflexively
   // taps Space to start the video isn't stopped by an unfamiliar screen.
@@ -7560,7 +7565,12 @@ function scriptureBox() {
   const mark = el('img', 'sc-mark');
   mark.src = 'brand/logos/journey-white.svg';
   mark.alt = '';
-  box.append(el('p', 'sc-ref'), el('p', 'sc-words'), el('p', 'sc-count'), mark);
+  // The way out at the kiosk when the phone is gone: there on a mouse move, away when idle (03).
+  const close = el('button', 'sc-close');
+  close.type = 'button';
+  close.textContent = 'Close';
+  close.addEventListener('click', takeDownScripture);
+  box.append(el('p', 'sc-ref'), el('p', 'sc-words'), el('p', 'sc-count'), mark, close);
   document.body.append(box);
   scriptureState.box = box;
   return box;
@@ -7739,6 +7749,27 @@ function hideScripture() {
   if (!motionOn()) { empty(); return; }
   box.classList.add('jm-sc-out');
   scriptureState.outTimer = setTimeout(empty, SCRIPTURE_OUT_MS);
+}
+
+/* The keyboard while it is up (2026-12-22): Escape takes it down, Space, Enter or → the
+   next page, ← back, as on the slides; no other key of the page's reaches the lesson
+   hidden behind it. The browser's own (F5, F11, anything with Ctrl) are left alone.
+   Called first by the page's one key handler (12). */
+function scriptureKey(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const onClose = e.target instanceof Element && e.target.closest('.sc-close');
+  if (e.code === 'Escape') {
+    e.preventDefault();
+    takeDownScripture();
+  } else if ((e.code === 'Space' || e.code === 'Enter') && onClose) {
+    // The Close button's own press.
+  } else if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowRight' || e.code === 'PageDown') {
+    e.preventDefault(); // (also stops Space from clicking a focused button underneath)
+    if (!e.repeat) stepScripture(1);
+  } else if (e.code === 'ArrowLeft' || e.code === 'PageUp' || e.code === 'Backspace') {
+    e.preventDefault();
+    if (!e.repeat) stepScripture(-1);
+  }
 }
 
 /* For the report (28-phone-remote.js remoteNow). */
