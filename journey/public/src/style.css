@@ -2866,7 +2866,9 @@ html.cursor-hidden #slide-controls {
   position: fixed; inset: 0; z-index: 75;
   display: flex; flex-direction: column; justify-content: center;
   padding: 7vh 9vw 8vh;
-  background: var(--jr-deep, #56467F); color: #ffffff;
+  /* The kit's wave along the foot, like the other Journey screens, but only as tall as
+     the padding already was: the words keep every bit of their room. */
+  background: var(--jr-art-wave-on-deep) left bottom / 100% 9vh no-repeat, var(--jr-deep, #56467F); color: #ffffff;
 }
 #scripture-view[hidden] { display: none; }
 #scripture-view .sc-ref { margin: 0 0 3vh; font-family: var(--jr-font-label, 'Londrina Solid'); font-size: max(1.6rem, 3.2vw); letter-spacing: 0.06em; text-transform: uppercase; color: var(--jr-tint, #DED5EA); }
@@ -2874,6 +2876,9 @@ html.cursor-hidden #slide-controls {
 #scripture-view .sc-vn { font-family: var(--jr-font-label, 'Londrina Solid'); font-size: 0.5em; color: var(--jr-tint, #DED5EA); vertical-align: 0.9em; margin-right: 0.18em; }
 #scripture-view .sc-count { margin: 3vh 0 0; font-family: var(--jr-font-label, 'Londrina Solid'); font-size: max(1rem, 1.8vw); color: var(--jr-tint, #DED5EA); }
 #scripture-view .sc-count:empty { display: none; }
+#scripture-view .sc-mark { position: absolute; right: 3vw; bottom: 1.6vh; height: 4.2vh; width: auto; }
+/* The page being left, for the cross-fade only. */
+#scripture-view .sc-words-old { position: absolute; margin: 0; overflow: hidden; font-family: var(--jr-font-read, 'Figtree'); font-weight: 600; font-size: calc(var(--sc-size, 4) * 1vw); line-height: 1.34; text-wrap: pretty; }
 
 @media (prefers-reduced-motion: no-preference) {
   html.motion-full {
@@ -3277,6 +3282,35 @@ html.cursor-hidden #slide-controls {
     animation: jm-card-in 620ms var(--jm-settle) backwards;
   }
 
+  /* Scripture from the phone (33-scripture.js): the panel fades in, the words rising onto
+     it a beat later (never mixed up with what was there); a page turn fades one page's words
+     into the next, the old mostly gone first; taken down, the words go, then the panel. */
+  html.motion-full #scripture-view:not([hidden]) {
+    animation: jm-fade 250ms ease-out backwards;
+  }
+  html.motion-full #scripture-view:not([hidden]) .sc-ref,
+  html.motion-full #scripture-view:not([hidden]) .sc-words:not(.jm-sc-turn) {
+    animation: jm-sc-rise 380ms var(--jm-settle) 120ms backwards;
+  }
+  html.motion-full #scripture-view .sc-words.jm-sc-turn {
+    animation: jm-fade 190ms ease-out 110ms backwards;
+  }
+  html.motion-full #scripture-view .sc-words-old {
+    animation: jm-gap-out 140ms ease-out forwards;
+  }
+  html.motion-full #scripture-view.jm-sc-out {
+    display: flex !important;
+    pointer-events: none;
+    animation: jm-gap-out 220ms ease-in forwards;
+  }
+  html.motion-full #scripture-view.jm-sc-out .sc-ref,
+  html.motion-full #scripture-view.jm-sc-out .sc-words {
+    animation: jm-gap-out 120ms ease-out forwards;
+  }
+
+  @keyframes jm-sc-rise {
+    from { opacity: 0; transform: translateY(2.2vh); }
+  }
   @keyframes jm-gap-out {
     to { opacity: 0; }
   }

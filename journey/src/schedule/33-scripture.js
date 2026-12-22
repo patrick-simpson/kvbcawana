@@ -18,7 +18,7 @@ const SCRIPTURE_LOOKUP_URL = (() => {
   if (own) url.search = new URL(own).search;
   return url.href;
 })();
-const scriptureState = { lookup: null, up: null, box: null, resumeVideo: false, asked: 0, heldAdvance: false };
+const scriptureState = { lookup: null, up: null, box: null, resumeVideo: false, asked: 0, heldAdvance: false, old: null, oldTimer: 0, outTimer: 0 };
 
 function scriptureUp() {
   return Boolean(scriptureState.up);
@@ -63,48 +63,124 @@ function scriptureRuns(text) {
   return out;
 }
 
-function drawScripture() {
-  const up = scriptureState.up;
-  if (!up) return;
-  if (!scriptureState.box) {
-    const box = document.createElement('div');
-    box.id = 'scripture-view';
-    box.setAttribute('role', 'region');
-    box.setAttribute('aria-label', 'Scripture');
-    const ref = document.createElement('p');
-    ref.className = 'sc-ref';
-    const words = document.createElement('p');
-    words.className = 'sc-words';
-    const count = document.createElement('p');
-    count.className = 'sc-count';
-    box.append(ref, words, count);
-    document.body.append(box);
-    scriptureState.box = box;
-  }
-  const box = scriptureState.box;
-  box.hidden = false;
-  box.querySelector('.sc-ref').textContent = up.label;
-  const words = box.querySelector('.sc-words');
-  words.replaceChildren(...scriptureRuns(up.pages[up.n - 1]).map((r) => {
+function scriptureBox() {
+  if (scriptureState.box) return scriptureState.box;
+  const box = document.createElement('div');
+  box.id = 'scripture-view';
+  box.hidden = true;
+  box.setAttribute('role', 'region');
+  box.setAttribute('aria-label', 'Scripture');
+  const el = (tag, className) => { const n = document.createElement(tag); n.className = className; return n; };
+  // The Journey name on the wave, small (decoration: the reference names the page).
+  const mark = el('img', 'sc-mark');
+  mark.src = 'brand/logos/journey-white.svg';
+  mark.alt = '';
+  box.append(el('p', 'sc-ref'), el('p', 'sc-words'), el('p', 'sc-count'), mark);
+  document.body.append(box);
+  scriptureState.box = box;
+  return box;
+}
+
+function fillScripture(words, page) {
+  words.replaceChildren(...scriptureRuns(page).map((r) => {
     if (r.n) { const sup = document.createElement('sup'); sup.className = 'sc-vn'; sup.textContent = r.n; return sup; }
     return document.createTextNode(`${r.t} `);
   }));
-  // The ESV names esv.org wherever its text shows (Crossway, https://api.esv.org/#copyright).
-  box.querySelector('.sc-count').textContent = [up.pages.length > 1 ? `${up.n} of ${up.pages.length}` : '', up.version === 'ESV' ? 'esv.org' : ''].filter(Boolean).join(' · ');
-  fitScripture(words);
+}
+
+/* A new passage: every page measured, then page 1. The panel fades in (style.css, the
+   motion block); a passage already up is replaced by the page turn's cross-fade. */
+function openScripture() {
+  const up = scriptureState.up;
+  const box = scriptureBox();
+  const turning = !box.hidden;
+  clearTimeout(scriptureState.outTimer);
+  dropOldWords();
+  box.classList.remove('jm-sc-out');
+  box.hidden = false;
+  if (turning && motionOn()) keepOldWords(); // copied as it stood, before the measuring
+  const words = box.querySelector('.sc-words');
+  words.classList.toggle('jm-sc-turn', turning);
+  box.querySelector('.sc-ref').textContent = up.label;
+  drawScriptureCount();
+  fitScripture(up.pages);
+  fillScripture(words, up.pages[0]);
   remoteChanged();
 }
 
-/* The words as big as their box holds (vw units: the box is the screen). */
-function fitScripture(el) {
-  let lo = 1.6;
-  let hi = 6.2;
-  for (let i = 0; i < 14; i += 1) {
-    const mid = (lo + hi) / 2;
-    el.style.setProperty('--sc-size', String(mid));
-    if (el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1) lo = mid; else hi = mid;
+/* Another page of the same passage: the old words fade out over the new ones fading
+   in; the reference and the background stay still. A press during it starts from the
+   page then shown, so fast presses end on the last page asked for. */
+function turnScripture() {
+  const up = scriptureState.up;
+  if (motionOn()) keepOldWords();
+  fillScripture(scriptureState.box.querySelector('.sc-words'), up.pages[up.n - 1]);
+  drawScriptureCount();
+  remoteChanged();
+}
+
+function drawScriptureCount() {
+  const up = scriptureState.up;
+  // The ESV names esv.org wherever its text shows (Crossway, https://api.esv.org/#copyright).
+  scriptureState.box.querySelector('.sc-count').textContent = [up.pages.length > 1 ? `${up.n} of ${up.pages.length}` : '', up.version === 'ESV' ? 'esv.org' : ''].filter(Boolean).join(' · ');
+}
+
+/* The page being left stays where it is for the cross-fade; a fresh element takes its
+   place in the column (so its own fade starts from the beginning each time). */
+const SCRIPTURE_TURN_MS = 300;
+const SCRIPTURE_OUT_MS = 220;
+function keepOldWords() {
+  dropOldWords();
+  const old = scriptureState.box.querySelector('.sc-words');
+  const next = old.cloneNode(false);
+  next.classList.add('jm-sc-turn');
+  // Its exact box, fractions and all, or a line could wrap differently as it fades.
+  const { offsetTop } = old;
+  const { width, height } = window.getComputedStyle(old);
+  const left = window.getComputedStyle(scriptureState.box).paddingLeft;
+  old.replaceWith(next);
+  old.className = 'sc-words-old';
+  old.setAttribute('aria-hidden', 'true');
+  Object.assign(old.style, { top: `${offsetTop}px`, left, width, height });
+  scriptureState.box.append(old);
+  scriptureState.old = old;
+  scriptureState.oldTimer = setTimeout(dropOldWords, SCRIPTURE_TURN_MS);
+}
+function dropOldWords() {
+  clearTimeout(scriptureState.oldTimer);
+  if (scriptureState.old) scriptureState.old.remove();
+  scriptureState.old = null;
+}
+
+/* One letter size for the whole passage (2026-12-22): the biggest at which its fullest
+   page fits (vw units: the box is the screen), and the words' box as tall as that page,
+   so the reference never moves and a short last page starts where the others did. */
+function fitScripture(pages) {
+  const el = scriptureState.box.querySelector('.sc-words');
+  el.style.minHeight = '';
+  const fits = (size) => {
+    el.style.setProperty('--sc-size', String(size));
+    return el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1;
+  };
+  let best = 6.2;
+  for (const page of pages) {
+    fillScripture(el, page);
+    if (fits(best)) continue;
+    let lo = 1.6;
+    let hi = best;
+    for (let i = 0; i < 14; i += 1) {
+      const mid = (lo + hi) / 2;
+      if (fits(mid)) lo = mid; else hi = mid;
+    }
+    best = lo;
   }
-  el.style.setProperty('--sc-size', String(lo));
+  el.style.setProperty('--sc-size', String(best));
+  let tall = 0;
+  for (const page of pages) {
+    fillScripture(el, page);
+    tall = Math.max(tall, el.getBoundingClientRect().height);
+  }
+  if (pages.length > 1 && tall) el.style.minHeight = `${tall}px`;
 }
 
 /* `scripture {ref, version}`: looked up, then up over everything. A failure is
@@ -129,7 +205,7 @@ function showScripture(data, pressId = null) {
       if (scriptureState.resumeVideo) journeyVideo.pause();
     }
     scriptureState.up = { label: `${String(found.ref).slice(0, 60)} (${found.version})`, version: found.version, pages: found.pages.slice(0, 40), n: 1 };
-    drawScripture();
+    openScripture();
   }).catch(() => {
     if (ask !== scriptureState.asked) return;
     remoteLast = { id: pressId, action: 'scripture', ok: false, reason: 'scripture-missing' };
@@ -146,7 +222,7 @@ function stepScripture(by) {
   if (next < 1) return 'first-slide';
   if (next > up.pages.length) return 'already';
   up.n = next;
-  drawScripture();
+  turnScripture();
   return null;
 }
 
@@ -154,7 +230,7 @@ function takeDownScripture() {
   scriptureState.asked += 1; // a lookup still running never comes up after this
   if (!scriptureState.up) return 'no-scripture';
   scriptureState.up = null;
-  if (scriptureState.box) { scriptureState.box.hidden = true; scriptureState.box.querySelector('.sc-words').textContent = ''; }
+  hideScripture();
   if (scriptureState.resumeVideo && journeyVideo.hasAttribute('src')) remotePlay();
   scriptureState.resumeVideo = false;
   // An auto-advance that came due under it: the slide's clock starts again.
@@ -164,6 +240,22 @@ function takeDownScripture() {
   return null;
 }
 
+/* Off at once for every check in the code (`hidden`); with motion the panel fades off
+   what was under it, which is already there and playing (.jm-sc-out shows it for that). */
+function hideScripture() {
+  const box = scriptureState.box;
+  box.hidden = true;
+  const empty = () => {
+    dropOldWords();
+    box.classList.remove('jm-sc-out');
+    box.querySelector('.sc-words').textContent = '';
+  };
+  clearTimeout(scriptureState.outTimer);
+  if (!motionOn()) { empty(); return; }
+  box.classList.add('jm-sc-out');
+  scriptureState.outTimer = setTimeout(empty, SCRIPTURE_OUT_MS);
+}
+
 /* For the report (28-phone-remote.js remoteNow). */
 function scriptureNow() {
   const up = scriptureState.up;
@@ -171,5 +263,11 @@ function scriptureNow() {
 }
 
 if (!CONFIGURE_MODE) {
-  window.addEventListener('resize', () => { if (scriptureState.up && scriptureState.box) fitScripture(scriptureState.box.querySelector('.sc-words')); });
+  window.addEventListener('resize', () => {
+    const up = scriptureState.up;
+    if (!up || !scriptureState.box) return;
+    dropOldWords();
+    fitScripture(up.pages);
+    fillScripture(scriptureState.box.querySelector('.sc-words'), up.pages[up.n - 1]);
+  });
 }

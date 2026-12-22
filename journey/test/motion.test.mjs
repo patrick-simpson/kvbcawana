@@ -612,3 +612,92 @@ test('in Chromium: while the fonts load the splash entrance waits at its first f
     await browser.close();
   }
 });
+
+/* ── Scripture from the phone (33-scripture.js, 2026-12-22) ── */
+const PSALM = ['[1] The LORD is my shepherd; I shall not want. '.repeat(12), '[2] He maketh me to lie down in green pastures. '.repeat(9), '[3] He restoreth my soul.'];
+async function openScripturePage(browser, reducedMotion) {
+  const { page, context } = await openPage(browser, KIOSK_PC, reducedMotion);
+  await page.evaluate((pages) => {
+    window.journeyScriptureLookup = { look: async (ref, version) => ({ ok: true, ref, version, pages }) };
+    window.setView('journey');
+    window.press = (action, data) => window.journeyRemote.command({ action, data, id: Math.random().toString(36).slice(2, 8) });
+    window.press('scripture', { ref: 'Psalms 23', version: 'KJV' });
+  }, PSALM);
+  await page.waitForSelector('#scripture-view:not([hidden])');
+  return { page, context };
+}
+const scriptureNow = (page) => page.evaluate(() => {
+  const box = document.getElementById('scripture-view');
+  const words = box.querySelector('.sc-words');
+  const top = (sel) => Math.round(box.querySelector(sel).getBoundingClientRect().top);
+  return {
+    hidden: box.hidden,
+    shown: getComputedStyle(box).display !== 'none',
+    size: words.style.getPropertyValue('--sc-size'),
+    ref: top('.sc-ref'),
+    count: top('.sc-count'),
+    of: box.querySelector('.sc-count').textContent,
+    text: words.textContent.trim().slice(0, 14),
+    fits: words.scrollHeight <= words.clientHeight + 1,
+    old: box.querySelectorAll('.sc-words-old').length,
+    running: box.getAnimations({ subtree: true }).map((a) => a.animationName).sort(),
+  };
+});
+
+test('in Chromium: Scripture fades in, its pages share one letter size and stay put, fast presses land on the last page', { skip }, async () => {
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: CHROMIUM, args: ['--mute-audio'] });
+  try {
+    const full = await openScripturePage(browser, 'no-preference');
+    const settled = () => full.page.waitForFunction(() => !document.getElementById('scripture-view').getAnimations({ subtree: true }).some((a) => a.playState === 'running'));
+    await settled();
+    const first = await scriptureNow(full.page);
+    assert.equal(first.of, '1 of 3');
+    assert.equal(first.fits, true);
+    // Two presses before the first turn is over.
+    await full.page.evaluate(() => { window.press('slide-next'); window.press('slide-next'); });
+    const turning = await scriptureNow(full.page);
+    assert.equal(turning.old, 1, 'one old page fading, never a pile of them');
+    // The page left behind wraps as it did when it was up.
+    assert.deepEqual(await full.page.evaluate(() => {
+      const box = document.getElementById('scripture-view');
+      const old = box.querySelector('.sc-words-old');
+      const now = box.querySelector('.sc-words');
+      return [old.scrollHeight <= old.clientHeight + 1, Math.abs(old.getBoundingClientRect().width - now.getBoundingClientRect().width) < 0.1, Math.abs(old.getBoundingClientRect().left - now.getBoundingClientRect().left) < 0.1];
+    }), [true, true, true]);
+    assert.deepEqual(turning.running, ['jm-fade', 'jm-gap-out'], 'only the words move');
+    await full.page.waitForFunction(() => !document.querySelector('.sc-words-old'));
+    const last = await scriptureNow(full.page);
+    assert.deepEqual([last.of, last.text], ['3 of 3', '3He restoreth ']);
+    assert.deepEqual([last.size, last.ref, last.count], [first.size, first.ref, first.count], 'one size, and nothing else moved');
+    // Down: hidden at once for the code, fading for the room, then gone and empty.
+    await full.page.evaluate(() => window.press('scripture-end'));
+    const going = await scriptureNow(full.page);
+    assert.deepEqual([going.hidden, going.shown], [true, true]);
+    await full.page.waitForFunction(() => getComputedStyle(document.getElementById('scripture-view')).display === 'none');
+    assert.equal(await full.page.textContent('#scripture-view .sc-words'), '');
+    // Up again during the fade: whole, not half shown.
+    await full.page.evaluate(async () => {
+      window.press('scripture', { ref: 'Psalms 23', version: 'KJV' });
+      await new Promise((r) => setTimeout(r, 50));
+      window.press('scripture-end');
+      window.press('scripture', { ref: 'Psalms 23', version: 'KJV' });
+    });
+    await full.page.waitForTimeout(500);
+    await settled();
+    const again = await scriptureNow(full.page);
+    assert.deepEqual([again.hidden, again.of, again.text], [false, '1 of 3', '1The LORD is m']);
+    assert.equal(await full.page.evaluate(() => getComputedStyle(document.getElementById('scripture-view')).opacity), '1');
+    await full.context.close();
+
+    const quiet = await openScripturePage(browser, 'reduce');
+    await quiet.page.evaluate(() => window.press('slide-next'));
+    const still = await scriptureNow(quiet.page);
+    assert.deepEqual([still.of, still.old, still.running], ['2 of 3', 0, []], 'reduced motion: the page is simply there');
+    await quiet.page.evaluate(() => window.press('scripture-end'));
+    assert.equal((await scriptureNow(quiet.page)).shown, false, 'and simply gone');
+    await quiet.context.close();
+  } finally {
+    await browser.close();
+  }
+});
