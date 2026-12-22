@@ -266,6 +266,27 @@ for (const vp of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }]) 
   });
 }
 
+test('the code on the TV: every number is clear of the QR code beside it, at any screen size', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const page = await tv(t, world());
+  await page.evaluate(() => {
+    document.getElementById('card').classList.remove('code-hidden');
+    document.getElementById('house').hidden = true;
+    document.getElementById('qr').hidden = false;
+    document.getElementById('code-a').textContent = '888';
+    document.getElementById('code-b').textContent = '888';
+  });
+  for (const [width, height] of [[1920, 1080], [1280, 720], [3840, 2160], [1024, 768]]) {
+    await page.setViewportSize({ width, height });
+    const [end, qr] = await page.evaluate(() => {
+      const r = document.createRange();
+      r.selectNodeContents(document.getElementById('code-b'));
+      return [r.getBoundingClientRect().right, document.getElementById('qr').getBoundingClientRect().left];
+    });
+    assert.ok(end + 8 < qr, `${width} x ${height}: the last number ends at ${end}, the QR starts at ${qr}`);
+  }
+});
+
 test('the countdown counts from when the slide went up, on the Worker\'s clock; the clock ticks', async (t) => {
   if (!browser) { t.skip(why || 'no browser'); return; }
   const w = world();
