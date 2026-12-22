@@ -1,4 +1,15 @@
-﻿## [12.10.4] - 2026-12-22
+﻿## [12.11.0] - 2026-12-22
+**New name tags with a picture for each club.** The first name prints as large as it will fit, with a big black-and-white picture beside it: a duck or an elephant for Puggles, a tent or a canoe for Trek, a lighthouse or a map for Journey, and so on, twelve for every club. Each child gets a different picture every week, and they do not see the same one again until they have seen them all. The club's mark stands upright in white on a black hill at the bottom. Christmas nights, birthdays and Step Up Night have pictures of their own.
+
+**Allergies are easier to see, and more of them are caught.** Every allergy gets a box with a warning sign and a word under it ("Nuts", "Bee stings", "Sesame"), and "No photos" has its own box. Shellfish, sesame, bee stings, latex, penicillin, pollen and many more now show on the tag, not only nuts, dairy, gluten, eggs and food dye. If the notes mention an allergy the app cannot name, the tag says "Allergy" so nobody misses it. Nothing a parent wrote ever prints, only the words the app knows. A tag can hold twelve boxes.
+
+**Prints sharper.** On the church's label printer the tag is now drawn dot for dot, so the edges come out clean instead of speckled.
+
+**If the new tag cannot be drawn** (a name in Greek letters, a missing font), the old tag prints instead, so a child always gets a label. To go back to the old tags for every child, turn off "Use the new name tags with club pictures" on the settings page (Printing, Name tags and labels). A print station that has not updated keeps printing the old tag.
+
+**Why:** the owner picked this design from four on 2026-12-22: "Let's do c with the allergy fix. I want a variety of club images so that things don't get boring."
+
+## [12.10.4] - 2026-12-22
 **The check-in page is steadier and easier to read.** Tiles stay put while people are tapping, and every child's name in a family tile can be read. A name nobody has is one tap from a walk-in tag. A tap right after typing in the search box counts on a slow laptop, and a sheet opened soon after another no longer closes by itself. The sheets and family pages are sized for the desk laptop, and a phone's Back button closes a sheet instead of leaving the page. When one child of a family is waiting on the registration system, the tile says which one, and a family's own page shows each child as they are checked in.
 
 **Why:** a full look through every Awana screen (owner, 2026-12-22).
