@@ -567,13 +567,21 @@ export async function createStage(deps) {
   }
 
   /* ── YouTube ── */
+  let ytLoading = null; // the one try under way; a press meanwhile waits on it too
   function ytApi() {
     if (window.classroomYouTube) return Promise.resolve(window.classroomYouTube);
     if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
-    return loadScript((s, ok) => {
-      window.onYouTubeIframeAPIReady = () => ok(window.YT);
+    if (ytLoading) return ytLoading;
+    // YouTube's script loads a second one, and asks for it only if window.YT is not there
+    // yet. After a try that got the first and not the second, both are cleared away (set to
+    // undefined: the script declares it with var, so it cannot be deleted).
+    window.YT = undefined;
+    document.getElementById('www-widgetapi-script')?.remove();
+    ytLoading = loadScript((s, ok) => {
+      window.onYouTubeIframeAPIReady = () => { if (window.YT && window.YT.Player) ok(window.YT); };
       s.src = YT_API;
-    });
+    }).finally(() => { ytLoading = null; });
+    return ytLoading;
   }
 
   const VIDEO_FAILED = 'The video could not be loaded. Check the internet, then press it again.';

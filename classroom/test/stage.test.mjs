@@ -265,6 +265,36 @@ describe('the Sparks remote on the classroom screen', { skip: SKIP }, () => {
     await page.close();
   });
 
+  it('YouTube whose second script fails is asked for afresh too', async () => {
+    const page = await open(CLUB_NIGHT);
+    // The same shape as YouTube's own iframe_api: it asks for its second script only while YT.loading is not set.
+    await page.route('https://www.youtube.com/iframe_api', (route) => route.fulfill({ contentType: 'text/javascript', body: `
+      var YT; if (!window.YT) YT = { loading: 0, loaded: 0 };
+      if (!YT.loading) { YT.loading = 1; (function () {
+        window.onYTReady = function () { YT.loaded = 1; window.onYouTubeIframeAPIReady(); };
+        var a = document.createElement('script'); a.id = 'www-widgetapi-script'; a.src = 'https://www.youtube.com/s/player/www-widgetapi.js';
+        var b = document.getElementsByTagName('script')[0]; b.parentNode.insertBefore(a, b);
+      })(); }` }));
+    let asked = 0;
+    let blocked = true;
+    await page.route('**/www-widgetapi.js', (route) => {
+      asked += 1;
+      if (blocked) return route.abort();
+      return route.fulfill({ contentType: 'text/javascript', body: 'window.YT.Player = window.__standIn.Player; window.onYTReady();' });
+    });
+    await page.evaluate(() => { window.__standIn = window.classroomYouTube; window.classroomYouTube = undefined; window.classroomStageTuning.loadMs = 1500; });
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    show(VIDEO);
+    await page.waitForFunction(() => document.getElementById('show').textContent === 'The video could not be loaded. Check the internet, then press it again.');
+    assert.equal(asked, 1);
+    blocked = false;
+    show(VIDEO);
+    await page.waitForFunction(() => window.__yt.calls.includes('play'), null, { timeout: 8000 });
+    assert.equal(asked, 2);
+    assert.equal(await page.evaluate(() => document.getElementById('show').textContent), '');
+    await page.close();
+  });
+
   it('a script that never answers is given up on, with loading words until then; a PDF says it is loading', async () => {
     const page = await open(CLUB_NIGHT);
     await page.route('https://www.youtube.com/iframe_api', () => { /* never answered */ });
