@@ -1,4 +1,9 @@
-﻿## 12.10.3 (2026-12-16)
+﻿## [12.10.4] - 2026-12-22
+**The check-in page is steadier and easier to read.** Tiles stay put while people are tapping, and every child's name in a family tile can be read. A name nobody has is one tap from a walk-in tag. A tap right after typing in the search box counts on a slow laptop, and a sheet opened soon after another no longer closes by itself. The sheets and family pages are sized for the desk laptop, and a phone's Back button closes a sheet instead of leaving the page. When one child of a family is waiting on the registration system, the tile says which one, and a family's own page shows each child as they are checked in.
+
+**Why:** a full look through every Awana screen (owner, 2026-12-22).
+
+## 12.10.3 (2026-12-16)
 
 - Walk-ins get the no-photo camera too. A child the roster doesn't list (a walk-in at the desk, a walk-in name tag, or a night the roster can't be read) has no "yes" on file, so their tag now carries the crossed-out camera, the same as a blank release.
 - Why: the owner, 2026-12-16: "walk-ins should get the camera too".
