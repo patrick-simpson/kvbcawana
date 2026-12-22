@@ -248,8 +248,8 @@
   .kid[data-state] { white-space: normal; font-size: 13px; line-height: 1.2; }
   /* A family with a strip: the strip says how it goes, so a name keeps its size and its line, and
      the tick takes the dot's place (2026-12-22: ticks after the names wrapped them and moved the rows below). */
-  .famw .fam .kid[data-state]:not(.s-failed) { white-space: nowrap; font-size: 14px; line-height: inherit; }
-  .famw .fcard .kid[data-state]:not(.s-failed) { white-space: nowrap; font-size: 16px; line-height: inherit; }
+  .famw .fam .kid[data-state]:not(.s-failed):not(.s-waiting) { white-space: nowrap; font-size: 14px; line-height: inherit; }
+  .famw .fcard .kid[data-state]:not(.s-failed):not(.s-waiting) { white-space: nowrap; font-size: 16px; line-height: inherit; }
   .famw .kid.s-done .dot { background: none; opacity: 1; position: relative; }
   .famw .kid.s-done .dot::before { content: "✓"; position: absolute; left: 50%; top: 50%; translate: -50% -50%; font-size: 14px; line-height: 1; }
   .kid .st { font-weight: 700; }
@@ -1587,7 +1587,7 @@ function famTile(f, fit) {
 function isDone(c) { var st = STATE[c.recid]; return !!st && st.status === 'done'; }
 function allDone(f) { return f.kids.every(isDone); }
 function hasStrip(f) { return ONE_TAP && f.kids.length > 1; }
-function stripMark(st) { return st && st.status === 'failed' ? ' · ' + stateText(st) : ''; }   // a tick takes the dot's place (CSS)
+function stripMark(st) { return st && (st.status === 'failed' || st.status === 'waiting') ? ' · ' + stateText(st) : ''; }   // a tick takes the dot's place (CSS)
 function withAllButton(b, f) {
   if (!hasStrip(f)) return b;
   var ready = f.kids.filter(tappable);

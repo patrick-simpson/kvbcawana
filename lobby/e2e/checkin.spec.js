@@ -777,6 +777,32 @@ test('simple check-in (owner 2026-10-15): on by default, one tap for a child, "C
   expect(await page.evaluate(() => localStorage.getItem('awanaSimpleCheckin.v1'))).toBe('off');
 });
 
+test('a family with one child waiting on the registration system says so in words on its tile, and the strip still checks in the rest', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { world } = await stubSite(page, { simple: true });
+  world.busyFirst = false;
+  world.kids.push({ clubberId: '15', first: 'Cat', last: 'Tester', club: 'Cubbies', clubId: '1', checkedIn: false });
+  world.households = [['Ada Tester', 'Ben Tester', 'Cat Tester']];
+  // The Worker is busy for a long while: Ada's check-in waits to try again.
+  world.answersFor = { '11': [json(429, { ok: false, reason: 'read-busy', retryAfterMs: 60_000 })] };
+  await signIn(page);
+  await expect(page.locator('#list')).toContainText('still to come', { timeout: 10_000 });
+  const tile = page.locator('.famw', { hasText: 'Tester' });
+  await page.waitForTimeout(700);   // the tiles have landed: a tap on one that has just moved does nothing
+  await tile.locator('.fam').click();
+  await expect(page.locator('#fampage')).toHaveClass(/on/);
+  await page.locator('#fampage .tile', { hasText: 'Ada Tester' }).getByRole('button', { name: 'Check in' }).click();
+  await page.locator('#fampage').getByRole('button', { name: 'Done' }).click();
+  // Ada waits, Ben and Cat are not checked in yet: the tile says who waits, in words.
+  await expect(tile.locator('.kid[data-name="Ada Tester"]')).toContainText(/Ada · Waiting for the registration system… \d+s/);
+  await expect(tile.locator('.kid', { hasText: 'Ben' })).toHaveText('Ben');
+  await expect(tile.getByRole('button', { name: /^Check in all 2/ })).toBeVisible();
+  // The strip still takes the other two.
+  await page.waitForTimeout(500);
+  await tile.getByRole('button', { name: /^Check in all 2/ }).click();
+  await expect.poll(() => world.posts.filter((p) => ['12', '15'].includes(p.body.clubberId)).length).toBe(2);
+});
+
 test('family order (owner 2026-10-28: "only order by last name"): usual arrival times are ignored, and there is no order switch', async ({ page }) => {
   const { world } = await stubSite(page, { simple: true });
   world.busyFirst = false;
