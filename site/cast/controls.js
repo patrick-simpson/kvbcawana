@@ -87,7 +87,7 @@ import {
 } from './logic.js';
 import { createLookup } from './bible/lookup.js';
 import { attachAutocomplete } from './bible/autocomplete.js';
-import { attachPointer, createPreview } from './preview.js';
+import { PENDING_MS, attachPointer, createPreview, fadeFrom } from './preview.js';
 import { createPlan } from './plan.js';
 import { checkPptx, checkWords } from './pptxcheck.js';
 
@@ -134,6 +134,8 @@ export function createControls(conn) {
   const skew = createSkew(); // the Worker's clock against this device's
   let timerTick = 0; // the countdown line's local redraw
   const pictures = []; // { file, url, title }
+  /** The photo just tapped, shown here before the TV confirms it. @type {{ file: string, until: number } | null} */
+  let picPending = null;
   let picked = null; // the YouTube result picked (conn.pickResults)
   /** Slides this page made from a PowerPoint: file id -> its key ('' = it came with no notes). Memory only. */
   const notesKeys = new Map();
@@ -241,6 +243,7 @@ export function createControls(conn) {
       else if (kind === 'slide') { preview.showSlide(shown, state.now && state.now.button === shown.id ? state.now.rev || 0 : 0, state.stage.show.build || 0); drawSlideNotes(); }
       else { preview.hide(); if ($('slide-notes')) $('slide-notes').hidden = true; }
     }
+    drawPhotos();
     $('btn-down').hidden = !shown;
     setText($('btn-down'), shown && shown.id === shareId ? 'Stop sharing' : conn.downWords || 'Take it down');
     const video = state.now && shown && state.now.button === shown.id ? state.now.video : null;
@@ -248,7 +251,7 @@ export function createControls(conn) {
     setText($('btn-mute'), video && video.muted ? 'Unmute' : 'Mute');
     if ($('vol-level')) setText($('vol-level'), volumeWords(video));
     $('btn-mute').dataset.op = video && video.muted ? 'unmute' : 'mute';
-    for (const t of document.querySelectorAll('.thumb')) t.setAttribute('aria-pressed', String(Boolean(shown && shown.file && shown.file === t.dataset.file)));
+    for (const t of document.querySelectorAll('.thumb')) t.setAttribute('aria-pressed', String(Boolean(shown && shown.file && (picPending ? picPending.file : shown.file) === t.dataset.file)));
     planUi.render();
   }
 
@@ -661,6 +664,65 @@ export function createControls(conn) {
     render();
   }
 
+  /* ── Photos: the one on the TV, with Back and Next through the ones chosen here (2026-12-22) ── */
+
+  /** Where the photo on the TV sits among this page's own, or -1 (none, or another device's). */
+  function photoAt() {
+    const shown = state && state.stage.show ? state.stage.show.button : null;
+    if (!shown || shown.kind !== 'image') { picPending = null; return -1; }
+    if (picPending && (Date.now() > picPending.until || shown.file === picPending.file)) picPending = null;
+    const file = picPending ? picPending.file : shown.file;
+    return pictures.findIndex((p) => p.file.id === file);
+  }
+
+  /** The photo `dir` from the one up, or null. One put up from the plan has none: there Next is the plan's. */
+  function photoBeside(dir) {
+    const at = photoAt();
+    const plan = state && state.plan;
+    if (at < 0 || (plan && plan.button && plan.button === state.stage.show.button.id && !picPending)) return null;
+    return pictures[at + dir] || null;
+  }
+
+  function showPhoto(pic) {
+    const out = filePress(pic.file, pic.title, R);
+    if (!out.ok) { setText($('press-note'), out.error); return; }
+    const mine = { file: pic.file.id, until: Date.now() + PENDING_MS };
+    if (photoAt() >= 0) picPending = mine;
+    press(out.press.action, out.press.data, 'The picture is going up').then((r) => {
+      if (r && !r.ok && picPending === mine) { picPending = null; render(); }
+    });
+    render();
+  }
+
+  /** The presenter's page only (the desk has the TV's own picture): the photo up, and the row under it. */
+  function drawPhotos() {
+    const box = $('ctl-pics');
+    if (!box) return;
+    const at = photoAt();
+    const img = $('pic-now');
+    box.hidden = at < 0;
+    if (at < 0) { delete img.dataset.file; return; }
+    const row = $('pic-row');
+    row.hidden = pictures.length < 2;
+    for (let i = row.childElementCount; i < pictures.length; i += 1) row.append(thumb(pictures[i]));
+    $('pic-label').hidden = pictures.length < 2;
+    setText($('pic-label'), `Photo ${at + 1} of ${pictures.length}`);
+    const { url, file: { id } } = pictures[at];
+    if (img.dataset.file === id) return;
+    const first = !img.dataset.file;
+    img.dataset.file = id;
+    // Decoded first, so the old photo stays until the new one can be drawn.
+    const next = new Image();
+    next.src = url;
+    next.decode().catch(() => {}).then(() => {
+      if (img.dataset.file !== id) return;
+      if (!first) fadeFrom(img);
+      img.src = url;
+    });
+    const el = row.children[at];
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+  }
+
   function thumb(pic) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -673,11 +735,7 @@ export function createControls(conn) {
     img.src = pic.url;
     img.alt = '';
     b.append(img);
-    b.addEventListener('click', () => {
-      const out = filePress(pic.file, pic.title, R);
-      if (!out.ok) { setText($('press-note'), out.error); return; }
-      press(out.press.action, out.press.data, 'The picture is going up');
-    });
+    b.addEventListener('click', () => showPhoto(pic));
     return b;
   }
 
@@ -1298,5 +1356,5 @@ export function createControls(conn) {
     if (conn.askBeforeLeaving) window.addEventListener('beforeunload', (e) => { if (shareId || converting) e.preventDefault(); });
   }
 
-  return { request, poll, stopPolling, touch, press, render, wire, letGo, forget, state: () => state, refreshPreview: () => { if (preview) preview.refresh(); }, knowNotes: (fileId, key) => { if (!notesKeys.has(fileId)) notesKeys.set(fileId, key); }, presentDeck: (deck) => planUi.presentDeck(deck), showPlan: (body, said) => planUi.show(body, said), redrawPlan: () => planUi.redraw(), sendPicked };
+  return { request, poll, stopPolling, touch, press, render, wire, letGo, forget, state: () => state, refreshPreview: () => { if (preview) preview.refresh(); }, photos: () => ({ up: photoAt() >= 0, many: pictures.length > 1, beside: photoBeside }), stepPhoto: (dir) => { const p = photoBeside(dir); if (p) showPhoto(p); }, knowNotes: (fileId, key) => { if (!notesKeys.has(fileId)) notesKeys.set(fileId, key); }, presentDeck: (deck) => planUi.presentDeck(deck), showPlan: (body, said) => planUi.show(body, said), redrawPlan: () => planUi.redraw(), sendPicked };
 }

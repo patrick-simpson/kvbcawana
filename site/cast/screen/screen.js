@@ -500,6 +500,11 @@ async function change(show) {
     await turnSlide(show, prepared);
     return;
   }
+  // A picture after a picture (2026-12-22): straight from one to the next, never through black.
+  if (show && show.button.kind === 'image' && prepared && !layer.hidden && layer.classList.contains('is-in') && layer.querySelector('.pic')) {
+    await turnPicture(prepared);
+    return;
+  }
   if (!layer.hidden) { layer.classList.remove('is-in'); await wait(T.fadeMs); }
   clear();
   if (!show) {
@@ -575,6 +580,7 @@ function clear() {
   endSlide();
   stopSounds();
   for (const v of layer.querySelectorAll('video')) { v.srcObject = null; }
+  for (const p of layer.querySelectorAll('.pic')) dropPicture(p);
   layer.replaceChildren();
   if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = ''; }
   pdf = null;
@@ -772,11 +778,40 @@ function drawClock() {
 
 function drawImage(blob) {
   if (!blob) { status('The picture could not be loaded.'); return; }
-  blobUrl = URL.createObjectURL(blob);
+  layer.append(pictureBox(blob));
+}
+
+/** One picture, fitted on black: the black is its own, so a tall one covers a wide one's sides. */
+function pictureBox(blob) {
+  const box = document.createElement('div');
+  box.className = 'pic';
   const img = document.createElement('img');
   img.alt = '';
-  img.src = blobUrl;
-  layer.append(img);
+  img.src = URL.createObjectURL(blob);
+  box.append(img);
+  return box;
+}
+
+function dropPicture(box) {
+  const img = box.querySelector('img');
+  if (img) URL.revokeObjectURL(img.src);
+  box.remove();
+}
+
+const PICTURE_TURN = { kind: 'fade', ms: 400 }; // the slides' own standard change
+
+/** From the picture up to the next: decoded out of sight, faded in on top, then the old one goes. */
+async function turnPicture(blob) {
+  const key = showKey;
+  const olds = [...layer.querySelectorAll('.pic')];
+  const box = pictureBox(blob);
+  box.classList.add('is-next');
+  try { await box.querySelector('img').decode(); } catch { /* it shows what it can */ }
+  if (showKey !== key) { dropPicture(box); return; }
+  layer.append(box);
+  report(true);
+  // Not waited for: a quick Next goes up over this one instead of queueing behind it.
+  playTransition(olds[olds.length - 1], box, PICTURE_TURN, { reduced: black || reducedMotion() }).then(() => olds.forEach(dropPicture));
 }
 
 /* ── A PDF, one page at a time, fitted to the screen ── */

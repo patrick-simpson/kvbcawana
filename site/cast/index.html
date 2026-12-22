@@ -263,6 +263,12 @@
   .sc-text { margin: 0; max-height: 240px; overflow: auto; font: 400 17px/1.6 var(--body); color: var(--charcoal); }
   .vn { font: 500 .62em/1 var(--heading); color: #8C7760; vertical-align: .55em; margin-right: .2em; }
   .sc-count { margin: 12px 0 0; font-size: 14px; color: var(--muted); }
+  /* A photo on the TV: as the TV shows it, then the others in one row to tap. */
+  .pics { margin-top: 12px; }
+  .pic-now { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 4px; overflow: hidden; }
+  .pic-now img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
+  .pic-row { display: flex; gap: 8px; overflow-x: auto; margin: 0 -20px; padding: 4px 20px 10px; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
+  .pic-row .thumb { flex: none; width: 96px; scroll-snap-align: center; }
   .pages { margin-top: 16px; }
   .pages-text { margin: 0; padding: 14px 16px; background: #fff; border: 1px solid var(--rule); border-radius: 6px; font: 400 16px/1.55 var(--body); max-height: 168px; overflow: auto; }
   .pages-label { margin: 12px 0 8px; font: 500 15px/1.3 var(--heading); font-variant-numeric: tabular-nums; }
@@ -699,6 +705,12 @@
             </div>
           </div>
           <div class="strip" data-slide-strip aria-label="Every slide"></div>
+        </div>
+        <!-- A photo on the TV: the one that is up, and the others chosen here to tap or step through. -->
+        <div class="pics" id="ctl-pics" hidden>
+          <div class="pic-now"><img id="pic-now" alt=""></div>
+          <p class="pages-label" id="pic-label" aria-live="polite"></p>
+          <div class="pic-row" id="pic-row" role="group" aria-label="Your photos"></div>
         </div>
         <!-- Scripture on the TV: the page that is up. -->
         <div class="pages" id="ctl-pages" hidden>
