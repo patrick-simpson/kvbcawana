@@ -12,11 +12,13 @@ const $labelLayout = lazy('./label-layout');
 const $eligibility = lazy('./eligibility');
 const $images = lazy('./images');
 const $labelType = lazy('./label-type');
+const $labelStory = lazy('./label-story');
 
 // What other modules (and server.js) read from this one; live bindings, so cycles are safe.
 Object.defineProperties(exports, {
   backwardsWords: { enumerable: true, get: () => backwardsWords },
   drawDoodles: { enumerable: true, get: () => drawDoodles },
+  generateClassicLabel: { enumerable: true, get: () => generateClassicLabel },
   generateLabel: { enumerable: true, get: () => generateLabel },
   imageDimensions: { enumerable: true, get: () => imageDimensions },
   prepareLogoForThermal: { enumerable: true, get: () => prepareLogoForThermal },
@@ -397,6 +399,17 @@ async function drawDoodles(ctx, set, area, inverted, opts = {}) {
   return drawn;
 }
 
+// ── Which look a label gets ──────────────────────────────────────────────────
+// The name tag with the club's picture (label-story.js, owner 2026-12-22), or the
+// one before it (generateClassicLabel below) when the church chose it
+// (`look: 'classic'`, the settings page's Name tags card), for a free-text label,
+// and WHENEVER the new one cannot be drawn whole: a child at the door always gets
+// a label. Three fields only the new look reads: `look`, and `pictureKey` and
+// `pictureNight`, which choose the picture (label-art/index.js).
+//
+// Returns { pngPath, buffer }; the new look adds `buffer203`, the same tag at
+// 812 x 406, and writes it beside the PNG (images.js dotsPath) for a printer with
+// 203 dots to the inch (print-helper.js). The caller deletes both: dropLabelFiles.
 async function generateLabel(input) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     // Loud rather than mysterious: a leftover positional caller would otherwise
@@ -404,6 +417,25 @@ async function generateLabel(input) {
     // almost right — the worst possible failure for a safety artifact.
     throw new TypeError('generateLabel() takes a single options object');
   }
+  const freeText = String(input.customText == null ? '' : input.customText).trim();
+  if (freeText || input.look === 'classic') return generateClassicLabel(input);
+  let tag;
+  try {
+    tag = await $labelStory.drawStory(input);
+  } catch (e) {
+    // Never the child's name: our own reasons hold none, and of any other error only where it was.
+    const at = /\(?([\w-]+\.js:\d+):\d+\)?/.exec(String((e && e.stack) || ''));
+    const why = e && e.canSay ? e.message : `${(e && e.name) || 'an error'}${at ? ` in ${at[1]}` : ''}`;
+    console.warn(`[label] The new name tag could not be drawn (${why}). This label prints in the old look.`);
+    return generateClassicLabel(input);
+  }
+  const pngPath = $images.tmpFilePath('awana', 'png');
+  fs.writeFileSync(pngPath, tag.buffer);
+  try { fs.writeFileSync($images.dotsPath(pngPath), tag.buffer203); } catch { /* the picture beside it prints instead */ }
+  return { pngPath, ...tag };
+}
+
+async function generateClassicLabel(input) {
   let {
     firstName, lastName, clubName, clubImageBuffer,
     allergyTokens = [], handbookGroup = '', isBirthday = false, birthdayAge = null,

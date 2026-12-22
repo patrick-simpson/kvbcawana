@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Icon-zone precedence on the label (owner decision 2026-10-12):
+// Icon-zone precedence on the label in the old look (generateClassicLabel; owner decision 2026-10-12):
 //   known club (Puggles, Cubbies, Sparks, T&T, Trek, Journey) -> the brand
 //     kit's official one-colour mark, even when TwoTimTwo's club image is
 //     supplied (its small colour pictures print distorted and dark in 1 bit);
@@ -43,7 +43,7 @@ const noMarksKit = fs.mkdtempSync(path.join(os.tmpdir(), 'awana-marks-kit-'));
 fs.cpSync(path.join(KIT_DIR, 'fonts'), path.join(noMarksKit, 'fonts'), { recursive: true });
 
 const render = async (clubName, clubImageBuffer, more = {}) =>
-  (await server.generateLabel({ firstName: 'Testkid', lastName: 'Sample', clubName, clubImageBuffer, ...more })).buffer;
+  (await server.generateClassicLabel({ firstName: 'Testkid', lastName: 'Sample', clubName, clubImageBuffer, ...more })).buffer;
 // Ink bounding box inside the icon panel (left 340 px, clear of the wave line).
 const inkBox = async (buf) => {
   const img = await loadImage(buf);

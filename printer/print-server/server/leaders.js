@@ -19,6 +19,8 @@ const $clubbers = lazy('./clubbers');
 const $eligibility = lazy('./eligibility');
 const $labelType = lazy('./label-type');
 const $labelRender = lazy('./label-render');
+const $labelLook = lazy('./label-look');
+const $images = lazy('./images');
 const $printing = lazy('./printing');
 const $tunes = lazy('./tunes');
 const $tags = lazy('./tags');
@@ -67,16 +69,17 @@ Object.defineProperties(exports, {
 // The phone-never-prints-directly rule exists to keep a KID's label from
 // double-printing through the extension's detection paths; a leader has
 // nothing to drive on TwoTimTwo, so there is nothing to double.
-function renderLeaderLabel({ firstName, lastName, clubName, testBanner = false, backwards = false, season = null }) {
+function renderLeaderLabel({ firstName, lastName, clubName, testBanner = false, backwards = false, season = null, printedAt }) {
   const club = String(clubName == null ? '' : clubName).trim();
   const greeting = club ? `${club} Leader` : 'Leader';
   return $labelRender.generateLabel({
     firstName, lastName, clubName: club,
+    ...$labelLook.lookFor(firstName, lastName, club, printedAt),
     isLeader: true,
     // Backwards Night (owner 2026-11-23): a leader's tag prints backwards too, the line under it as well.
     greeting: backwards ? $labelRender.backwardsWords(greeting) : greeting,
     backwards,
-    // A Christmas night (owner 2026-12-05): the leader's tag wears the doodles too.
+    // A Christmas night (owner 2026-12-05): the leader's tag has a Christmas picture too.
     season: season === 'christmas' ? 'christmas' : null,
     // The greeting carries the club; the club text line would print it twice.
     template: { showClubLine: false },
@@ -336,9 +339,10 @@ function oneOffClub(raw) {
   if (!want) return '';
   return $labelType.CLUB_LIST.find((c) => $eligibility.clubKey(c) === want) || '';
 }
-async function renderOneOffLabel(firstName, clubName, testBanner = false, season = null) {
+async function renderOneOffLabel(firstName, clubName, testBanner = false, season = null, printedAt = undefined) {
   return $labelRender.generateLabel({
     firstName, lastName: '', clubName,
+    ...$labelLook.lookFor(firstName, '', clubName, printedAt),
     footerText: $tags.labelFooterText(),
     template: $tags.labelTemplateFor(clubName),
     testBanner,
@@ -378,7 +382,7 @@ async function performOneOffPrint(input) {
       return { status: 200, body: { success: true, demo: true, firstName, clubName } };
     }
     $clubbers.recordPrint(dupKey);
-    $history.addHistoryEntry({ firstName, lastName: '', clubName, printer: effectivePrinter, success: true, oneOff: true });
+    $history.addHistoryEntry({ firstName, lastName: '', clubName, printer: effectivePrinter, success: true, oneOff: true, christmas: b.awanaSeason === 'christmas' });
     // The welcome, never the count: no recap buffer, no tally change.
     events.publish($config.EVENT_CHANNEL, 'checkin', events.buildCheckin({
       firstName, club: clubName, isBirthday: false, isFirstTimer: false, oneOff: true,
@@ -394,7 +398,7 @@ async function performOneOffPrint(input) {
     return { status: 500, body: { error: err.message, ...$printing.outcomeUnknownBody(err) } };
   } finally {
     if (!isDemo) $clubbers.releasePrint(dupKey);
-    if (pngPath) fs.unlink(pngPath, () => {});
+    $images.dropLabelFiles(pngPath);
   }
 }
 app.post('/print-oneoff', async (req, res) => {
@@ -444,7 +448,7 @@ async function performLeaderPrint(input) {
       return { status: 200, body: { success: true, demo: true } };
     }
     $clubbers.recordPrint(dupKey);
-    $history.addHistoryEntry({ firstName, lastName, clubName, printer: effectivePrinter, success: true, isLeader: true });
+    $history.addHistoryEntry({ firstName, lastName, clubName, printer: effectivePrinter, success: true, isLeader: true, christmas: b.awanaSeason === 'christmas' });
     // Remembered only after the tag actually reached the printer: a failed
     // print must not seed the chips with a name nobody has a tag for.
     const isNew = !loadLeaders().some((l) => l.key === leaderKey(firstName, lastName));
@@ -462,7 +466,7 @@ async function performLeaderPrint(input) {
     return { status: 500, body: { error: err.message, ...$printing.outcomeUnknownBody(err) } };
   } finally {
     if (!isDemo) $clubbers.releasePrint(dupKey);
-    if (pngPath) fs.unlink(pngPath, () => {});
+    $images.dropLabelFiles(pngPath);
   }
 }
 

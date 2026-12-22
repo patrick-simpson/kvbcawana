@@ -74,6 +74,7 @@ const SUITES = [
   ['test-label-golden', 13],
   ['test-label-marks', 5],
   ['test-label-doodles', 6],
+  ['test-label-story', 20],
   ['test-club-fonts', 4],
   ['test-about-page', 5],
 ];

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Doodles on a special night (owner 2026-12-05): Krita's ink doodles in the
 // EMPTY corners of a name tag on a Christmas night (`season: 'christmas'`) or
-// on Backwards Night (`backwards`). label-render.js drawDoodles.
+// on Backwards Night (`backwards`). label-render.js drawDoodles, in the old look
+// (generateClassicLabel): the new one has a Christmas picture instead.
 //
 // Decoration on a safety artifact, so every check here is about what it must
 // never do, and all of them are font-independent (they compare a label with
@@ -39,7 +40,7 @@ const check = (name, cond, detail = '') => {
 };
 
 const label = async (model) => {
-  const r = await server.generateLabel(model);
+  const r = await server.generateClassicLabel(model);
   fs.unlink(r.pngPath, () => {});
   return r;
 };

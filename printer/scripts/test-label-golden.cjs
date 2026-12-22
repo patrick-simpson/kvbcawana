@@ -120,10 +120,10 @@ fs.writeFileSync(path.join(dataDir, 'clubbers.csv'),
   + 'Testkid,Sample,2018-03-15,peanut allergy,Cubbies A,y\n');
 process.env.AWANA_DATA_DIR = dataDir;
 
-const { generateLabel, prepareLogoForThermal, labelType, clubKey, CLUB_MONOGRAM } = (() => {
+const { generateClassicLabel, prepareLogoForThermal, labelType, clubKey, CLUB_MONOGRAM } = (() => {
   const mod = require(path.join(__dirname, '..', 'print-server', 'server.js'));
   return {
-    generateLabel: mod.generateLabel, prepareLogoForThermal: mod.prepareLogoForThermal,
+    generateClassicLabel: mod.generateClassicLabel, prepareLogoForThermal: mod.prepareLogoForThermal,
     labelType: mod.labelType, clubKey: mod.clubKey, CLUB_MONOGRAM: mod.CLUB_MONOGRAM,
   };
 })();
@@ -401,10 +401,12 @@ async function diff(actualBuf, baselineBuf) {
   return { ratio: count / (a.w * a.h), count, diffPng: c.toBuffer('image/png') };
 }
 
-// generateLabel takes one options object. Kept as a named adapter so that if the
+// The old look (owner 2026-12-22): a church can still choose it, and every tag the new look cannot
+// draw falls back to it, so its baselines stay. The new look has test-label-story.cjs.
+// generateClassicLabel takes one options object. Kept as a named adapter so that if the
 // signature ever changes again, only this function moves.
 function callLabel(model) {
-  return generateLabel({ ...model });
+  return generateClassicLabel({ ...model });
 }
 
 async function render(model, kit) {

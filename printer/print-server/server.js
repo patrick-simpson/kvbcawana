@@ -139,7 +139,9 @@ module.exports = {
   // with allergies, a step-up night, an all-fields-on torture case. Going
   // through HTTP would also make every baseline depend on the route's defaults
   // rather than on the renderer itself.
-  generateLabel: $labelRender.generateLabel,
+  // generateClassicLabel is the look before 2026-12-22, which those baselines pin: still what
+  // prints when a church chose it, or when the new name tag cannot be drawn.
+  generateLabel: $labelRender.generateLabel, generateClassicLabel: $labelRender.generateClassicLabel,
   // The label's type helpers (the kit voices over the old fonts), so the golden
   // suite can pin how a line of mixed faces is laid out on a canvas of its own,
   // in checks that do not depend on the host's fonts.

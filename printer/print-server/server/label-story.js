@@ -27,7 +27,7 @@ const { fill, sparkle, K, W, Path2D } = require('./label-art/kit');
 const icons = require('./label-art/icons');
 const { clubMark, cutMark } = require('./label-art/marks');
 const { makeGround } = require('./label-art/ground');
-const { pickPicture, setFor } = require('./label-art');
+const { pickPicture, setFor } = require('./label-art/index');
 const $eligibility = lazy('./eligibility');
 const $labelRender = lazy('./label-render');
 
@@ -43,7 +43,8 @@ const PICTURE_MIN = 130;                 // a smaller picture than this is a smu
 const PICTURE_MAX = 350;
 const CROWDED = 'there is not enough room';
 
-class CannotDraw extends Error {}
+// Our own reasons for not drawing a tag. They never hold a name, so they may be logged (canSay).
+class CannotDraw extends Error { get canSay() { return true; } }
 
 // ── The lettering ────────────────────────────────────────────────────────────
 // The owner's typefaces. `fat` thickens a face's thin strokes a hair, so a thermal head prints
@@ -662,6 +663,7 @@ function checkLayout(tag, plan) {
     if (mark && overlap(b, { x0: mark.x, y0: mark.y, x1: mark.x + mark.w, y1: mark.y + mark.h })) throw new CannotDraw('a safety sign touches the club mark');
   });
   if (words.some((b) => b.y1 > ground.base(b.x1))) throw new CannotDraw('some words are under the hill');
+  if (plan.name.size < 30) throw new CannotDraw('the name is too long to read');
 }
 
 /** The paper itself: is there really ink, and paper, in this box? (A font can load and draw nothing.) */
@@ -892,15 +894,16 @@ async function drawStory(input) {
   try { buffer = paint(type, tag, plan, PAPER_W); } catch (e) {
     // A picture is only decoration: the tag is drawn again without it.
     if (!plan.picture || e instanceof CannotDraw) throw e;
-    console.warn(`[label] The picture "${tag.picture.id}" would not draw (${e.message}). This name tag prints without it.`);
+    console.warn(`[label] The picture "${tag.picture.id}" would not draw. This name tag prints without it.`);
     plan.picture = null;
     buffer = paint(type, tag, plan, PAPER_W);
   }
   return { buffer, buffer203: paint(type, tag, plan, DOTS_203), picture: plan.picture ? tag.picture.id : '' };
 }
 
-/** Draw the club marks once, so the first child of the night does not wait for them. Never throws. */
+/** Draw the club marks and one tag, so the first child of the night does not wait for them. Never throws. */
 async function warmStory() {
+  try { await drawStory({ firstName: 'Ivy', lastName: 'Sample', clubName: 'Sparks' }); } catch { /* and so does the first tag */ }
   for (const key of Object.keys(MARK_WIDTH)) { try { await clubMark(key); } catch { /* that club's tags fall back on their own */ } }
 }
 

@@ -20,6 +20,7 @@
     "test:templates": "node scripts/test-label-templates.cjs",
     "test:golden": "node scripts/test-label-golden.cjs",
     "test:doodles": "node scripts/test-label-doodles.cjs",
+    "test:story": "node scripts/test-label-story.cjs",
     "test:golden:update": "UPDATE_LABEL_BASELINES=1 node scripts/test-label-golden.cjs",
     "pretest": "node ../scripts/family-assets.mjs printer",
     "test": "node scripts/run-tests.cjs",

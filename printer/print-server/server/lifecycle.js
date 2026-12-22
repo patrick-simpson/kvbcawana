@@ -13,6 +13,7 @@ const $eventBuffer = lazy('./event-buffer');
 const $clubbers = lazy('./clubbers');
 const $images = lazy('./images');
 const $labelRender = lazy('./label-render');
+const $labelStory = lazy('./label-story');
 const $printing = lazy('./printing');
 const $http = lazy('./http');
 const $publishers = lazy('./publishers');
@@ -47,9 +48,9 @@ function prewarmPrinterIfConfigured() {
       setTimeout(async () => {
         try {
           console.log('[prewarm] Sending blank label to printer...');
-          const result = await $labelRender.generateLabel({ firstName: ' ', lastName: ' ', clubName: '' });
+          const result = await $labelRender.generateLabel({ firstName: ' ', lastName: ' ', clubName: '', look: 'classic' });
           await $printing.printImage(result.pngPath, $config.PRINTER_NAME);
-          fs.unlink(result.pngPath, () => {});
+          $images.dropLabelFiles(result.pngPath);
           console.log('[prewarm] Done');
         } catch (e) {
           console.log('[prewarm] Failed (non-critical):', e.message);
@@ -178,6 +179,8 @@ function startListening(attempt = 1) {
     // The warm print helper starts now, in the background, so the night's first labels
     // find it ready; until it is, labels print the old way (print-helper.js waitReadyMs).
     try { $printing.printHelper.warm(); } catch { /* the old way still prints */ }
+    // The club marks and lettering are drawn once now, so the first child does not wait for them.
+    setTimeout(() => { $labelStory.warmStory().catch(() => {}); }, 1500);
     // Load clubbers before accepting requests so the first print has data ready.
     $clubbers.clubbers = $clubbers.loadClubbers();
     $station.startClubNightTimers();

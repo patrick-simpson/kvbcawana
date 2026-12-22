@@ -14,6 +14,7 @@
 //   * a word the club face cannot draw -> the stock voice, and a word neither
 //     can draw -> the old Windows face (Comic Neue has no Ș, Vietnamese or
 //     Cyrillic; Playfair Display no Greek).
+// This is the old look (generateClassicLabel, owner 2026-12-22), which every tag falls back to.
 // Font choice is read off the canvas (the font string and weight at every
 // fillText), so it holds on any host; the byte compares are within one host.
 
@@ -63,7 +64,7 @@ async function drawn(fn) {
   if (out && out.pngPath) fs.unlink(out.pngPath, () => {});
   return { calls, buffer: out && out.buffer };
 }
-const label = (model) => drawn(() => server.generateLabel(model));
+const label = (model) => drawn(() => server.generateClassicLabel(model));
 const callOf = (calls, text) => calls.find((c) => c.text === text);
 // The kit family a call asks for first ('' when it is an old Windows face).
 const familyOf = (call) => {

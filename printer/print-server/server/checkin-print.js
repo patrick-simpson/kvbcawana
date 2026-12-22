@@ -12,13 +12,13 @@ const {
   REPORT_FRESH_MS, normalizedName, displayClub, splitFullName, historyIdentityKey, reportEntryIdentityKey,
   identityKeysOfRow, identityKeysOfReportEntry, distinctReportChildren, reportIsPartial, massUndoRefused,
 } = tonightRules;
-const fs    = require('fs');
 const $config = lazy('./config');
 const $eventBuffer = lazy('./event-buffer');
 const $clubbers = lazy('./clubbers');
 const $eligibility = lazy('./eligibility');
 const $images = lazy('./images');
 const $labelRender = lazy('./label-render');
+const $labelLook = lazy('./label-look');
 const $printing = lazy('./printing');
 const $tunes = lazy('./tunes');
 const $ledger = lazy('./ledger');
@@ -279,6 +279,7 @@ async function performCheckinPrint(input) {
     if (!welcomeOnly) {
       const result = await $labelRender.generateLabel({
         firstName, lastName, clubName: effectiveClubName, clubImageBuffer,
+        ...$labelLook.lookFor(firstName, lastName, effectiveClubName),
         allergyTokens, handbookGroup, isBirthday: cakeWeek, birthdayAge, isVisitor: !!visitor,
         stepUp, stepUpNextClub, awanaShares, noPhoto, streakCount, isNewKid: newKid,
         middleInitial: twin.middleInitial, nameHint: twin.nameHint,
@@ -287,7 +288,7 @@ async function performCheckinPrint(input) {
         template: $tags.labelTemplateFor(effectiveClubName),
         extras,
         backwards: backwards === true,   // Backwards Night: name and group spelled backwards
-        season: season === 'christmas' ? 'christmas' : null,   // a Christmas night: ink doodles in the empty corners
+        season: season === 'christmas' ? 'christmas' : null,   // a Christmas night: a Christmas picture (the old look: ink doodles)
       });
       pngPath = result.pngPath;
 
@@ -337,6 +338,7 @@ async function performCheckinPrint(input) {
         const where = row ? [row.startTime, row.location, row.room].filter(Boolean).join(' · ') : '';
         const card = await $labelRender.generateLabel({
           firstName, lastName, clubName: effectiveClubName, clubImageBuffer,
+          ...$labelLook.lookFor(firstName, lastName, effectiveClubName),
           greeting: $tags.connectCardGreeting(),
           isVisitor: true,
           testBanner: isDemo,   // a demo card must be as visibly fake as its label
@@ -374,7 +376,7 @@ async function performCheckinPrint(input) {
       } catch (e) {
         console.warn('[print] Drop-off tag failed (non-critical):', e.message);
       } finally {
-        if (dropPath) fs.unlink(dropPath, () => {});
+        $images.dropLabelFiles(dropPath);
       }
     }
 
@@ -390,7 +392,7 @@ async function performCheckinPrint(input) {
       } catch (e) {
         console.warn('[print] BARFED tag failed (non-critical):', e.message);
       } finally {
-        if (barfPath) fs.unlink(barfPath, () => {});
+        $images.dropLabelFiles(barfPath);
       }
     }
     // This job's last label is out: the next job's (drawn meanwhile) may print.
@@ -435,6 +437,7 @@ async function performCheckinPrint(input) {
         firstName, lastName, clubName: effectiveClubName, clubImageData,
         printer: effectivePrinter, success: true, visitor: !!visitor, clubberId,
         trophyBook, cloudCheckin: cloudCheckin === true,
+        christmas: season === 'christmas',   // a reprint gets the Christmas picture too
       });
 
       $publishers.publishTally();
@@ -458,8 +461,8 @@ async function performCheckinPrint(input) {
     return { status: 500, body: { error: err.message, ...(isDemo ? { demo: true } : {}), ...$printing.outcomeUnknownBody(err) } };
   } finally {
     if (!isDemo) $clubbers.releasePrint(dupKey);
-    if (pngPath) fs.unlink(pngPath, () => {});
-    if (connectPngPath) fs.unlink(connectPngPath, () => {});
+    $images.dropLabelFiles(pngPath);
+    $images.dropLabelFiles(connectPngPath);
   }
 }
 
@@ -499,7 +502,7 @@ app.post('/print-barf-bags', async (req, res) => {
     console.error('[print] BARF Bag labels failed:', e.message);
     res.status(500).json({ error: 'The BARF Bag labels did not print. Check the label printer, then try again.', ...$printing.outcomeUnknownBody(e) });
   } finally {
-    for (const p of paths) fs.unlink(p, () => {});
+    for (const p of paths) $images.dropLabelFiles(p);
   }
 });
 
@@ -522,7 +525,7 @@ app.post('/print-barf-tag', async (req, res) => {
     console.error('[print] a late BARF tag failed:', e.message);
     res.status(500).json({ error: 'The BARF tag did not print. Check the label printer.', ...$printing.outcomeUnknownBody(e) });
   } finally {
-    if (pngPath) fs.unlink(pngPath, () => {});
+    $images.dropLabelFiles(pngPath);
   }
 });
 

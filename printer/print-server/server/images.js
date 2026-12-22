@@ -12,6 +12,8 @@ const os    = require('os');
 // What other modules (and server.js) read from this one; live bindings, so cycles are safe.
 Object.defineProperties(exports, {
   CLUB_MONOGRAM: { enumerable: true, get: () => CLUB_MONOGRAM },
+  dotsPath: { enumerable: true, get: () => dotsPath },
+  dropLabelFiles: { enumerable: true, get: () => dropLabelFiles },
   resolveImageBuffer: { enumerable: true, get: () => resolveImageBuffer },
   ORPHAN_TEMP_RE: { enumerable: true, get: () => ORPHAN_TEMP_RE },
   sweepOrphanedTempFiles: { enumerable: true, get: () => sweepOrphanedTempFiles },
@@ -26,6 +28,21 @@ function tmpFilePath(prefix, ext) {
   return path.join(os.tmpdir(), `${prefix}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`);
 }
 
+// ── A label's files ───────────────────────────────────────────────────────────
+// A name tag is two pictures: <name>.png, and <name>.203.png beside it, the same tag at the
+// church printer's own dots (print-helper.js finds it by that name).
+function dotsPath(pngPath) {
+  return String(pngPath).replace(/\.png$/, '.203.png');
+}
+// Every caller that drew a label ends here, so neither picture (each holds a name) stays behind.
+// Nothing to delete is fine, and it never throws.
+function dropLabelFiles(pngPath) {
+  if (!pngPath) return;
+  fs.unlink(pngPath, () => {});
+  const dots = dotsPath(pngPath);
+  if (dots !== String(pngPath)) fs.unlink(dots, () => {});
+}
+
 // ── Orphaned temp file sweep ──────────────────────────────────────────────────
 // If a previous run crashed between writing a temp PNG/PS1 and unlinking it,
 // the file stays behind forever. Sweep anything matching our prefixes that is
@@ -33,8 +50,8 @@ function tmpFilePath(prefix, ext) {
 // Runs once at startup; never throws.
 // The prefixes the print paths pass to tmpFilePath (awana-<ms>/awana-print-<ms> labels and
 // helper scripts, awana-tune, awana-barf, awana-barfbag, awana-dropoff), kept tight: a prefix,
-// the ms stamp, 8 hex digits and one of our extensions.
-const ORPHAN_TEMP_RE = /^(?:awana-(?:print-)?\d+.*\.(?:png|ps1)|awana-(?:tune|barf|barfbag|dropoff)-\d+-[0-9a-f]{8}\.(?:png|ps1|bin))$/;
+// the ms stamp, 8 hex digits and one of our extensions (a label's second picture ends .203.png).
+const ORPHAN_TEMP_RE = /^(?:awana-(?:print-)?\d+.*\.(?:png|ps1)|awana-(?:tune|barf|barfbag|dropoff)-\d+-[0-9a-f]{8}(?:\.203)?\.(?:png|ps1|bin))$/;
 
 function sweepOrphanedTempFiles() {
   try {

@@ -5,7 +5,6 @@
 
 const lazy = require('./lazy');
 const security = require('../security');
-const fs    = require('fs');
 const $config = lazy('./config');
 const $clubbers = lazy('./clubbers');
 const $images = lazy('./images');
@@ -89,7 +88,7 @@ app.post('/print-custom', async (req, res) => {
     return res.status(500).json({ success: false, error: err.message, ...$printing.outcomeUnknownBody(err) });
   } finally {
     $clubbers.releasePrint(dupKey);
-    if (pngPath) fs.unlink(pngPath, () => {});
+    $images.dropLabelFiles(pngPath);
   }
 });
 

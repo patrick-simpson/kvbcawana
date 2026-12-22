@@ -6,10 +6,11 @@
 const lazy = require('./lazy');
 const events  = require('../events');
 const security = require('../security');
-const fs    = require('fs');
 const $config = lazy('./config');
 const $eventBuffer = lazy('./event-buffer');
 const $labelRender = lazy('./label-render');
+const $labelLook = lazy('./label-look');
+const $images = lazy('./images');
 const $printing = lazy('./printing');
 const $tunes = lazy('./tunes');
 const $http = lazy('./http');
@@ -28,6 +29,7 @@ app.post('/canary', async (req, res) => {
   try {
     const result = await $labelRender.generateLabel({
       firstName: canaryName, lastName: '', clubName: 'Test', testBanner: true,
+      ...$labelLook.lookFor(canaryName, '', 'Test'),
     });
     pngPath = result.pngPath;
     const asked = (req.body && req.body.printerName && String(req.body.printerName).trim()) || '';
@@ -43,7 +45,7 @@ app.post('/canary', async (req, res) => {
   } catch (err) {
     stages.push({ stage: 'print', passed: false, detail: err.message });
   } finally {
-    if (pngPath) fs.unlink(pngPath, () => {});
+    $images.dropLabelFiles(pngPath);
   }
 
   const published = await events.publish($config.EVENT_CHANNEL, 'canary', events.buildCanary());

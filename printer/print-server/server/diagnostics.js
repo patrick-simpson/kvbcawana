@@ -8,6 +8,8 @@ const fs    = require('fs');
 const $config = lazy('./config');
 const $clubbers = lazy('./clubbers');
 const $labelRender = lazy('./label-render');
+const $labelLook = lazy('./label-look');
+const $images = lazy('./images');
 const $printing = lazy('./printing');
 const $http = lazy('./http');
 const app = $http.app;
@@ -48,8 +50,10 @@ app.get('/diagnostics', async (req, res) => {
 
   // 4. Can render test label
   try {
-    const testResult = await $labelRender.generateLabel({ firstName: 'Test', lastName: 'Child', clubName: '' });
-    fs.unlink(testResult.pngPath, () => {});
+    const testResult = await $labelRender.generateLabel({
+      firstName: 'Test', lastName: 'Child', clubName: '', ...$labelLook.lookFor('Test', 'Child', ''),
+    });
+    $images.dropLabelFiles(testResult.pngPath);
     results.push({ test: 'Label rendering', passed: true, detail: `${testResult.buffer.length} bytes` });
   } catch (e) {
     results.push({ test: 'Label rendering', passed: false, detail: e.message });

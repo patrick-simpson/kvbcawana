@@ -4,13 +4,13 @@
 // file ran them). Another module's names are reached as $module.name.
 
 const lazy = require('./lazy');
-const fs    = require('fs');
 const $config = lazy('./config');
 const $eventBuffer = lazy('./event-buffer');
 const $clubbers = lazy('./clubbers');
 const $eligibility = lazy('./eligibility');
 const $images = lazy('./images');
 const $labelRender = lazy('./label-render');
+const $labelLook = lazy('./label-look');
 const $printing = lazy('./printing');
 const $tunes = lazy('./tunes');
 const $tags = lazy('./tags');
@@ -79,6 +79,7 @@ app.get('/preview', async (req, res) => {
     const twinP = record ? $eligibility.twinDisambiguation(record, $clubbers.clubbers) : { middleInitial: '', nameHint: '' };
     const result = await $labelRender.generateLabel({
       firstName, lastName, clubName: effectiveClubName,
+      ...$labelLook.lookFor(firstName, lastName, effectiveClubName),
       allergyTokens, handbookGroup, isBirthday: birthday, birthdayAge, noPhoto,
       isVisitor: previewVisitor,
       middleInitial: twinP.middleInitial, nameHint: twinP.nameHint,
@@ -91,7 +92,7 @@ app.get('/preview', async (req, res) => {
     res.set('X-Tag-Printer', 'label');
     res.send(result.buffer);
     // Clean up temp file
-    fs.unlink(result.pngPath, () => {});
+    $images.dropLabelFiles(result.pngPath);
   } catch (err) {
     console.error('[preview] Error:', err.message);
     res.status(500).json({ error: err.message });
@@ -125,6 +126,8 @@ async function reprintRow(entry, printerName, opts = {}) {
   const askedPrinter = typeof printerName === 'string' && $customPdf.isSafePrinterName(printerName.trim()) ? printerName.trim() : '';
   const effectivePrinter = askedPrinter || rowPrinter || $config.PRINTER_NAME;
   const silent = opts.silent === true;
+  // The same picture as the first tag: that night's Christmas set, and that night's date below.
+  const season = entry.christmas ? 'christmas' : null;
 
   // A one-off name tag reprinted from the print log stays a one-off: the
   // same plain tag again, a row that is still `oneOff` (never a check-in),
@@ -132,10 +135,10 @@ async function reprintRow(entry, printerName, opts = {}) {
   if (entry.oneOff) {
     let png = null;
     try {
-      const result = await $leaders.renderOneOffLabel(entry.firstName, entry.clubName);
+      const result = await $leaders.renderOneOffLabel(entry.firstName, entry.clubName, false, season, entry.timestamp);
       png = result.pngPath;
       await $printing.printLabel(png, effectivePrinter);
-      $history.addHistoryEntry({ firstName: entry.firstName, lastName: '', clubName: entry.clubName, printer: effectivePrinter, success: true, oneOff: true });
+      $history.addHistoryEntry({ firstName: entry.firstName, lastName: '', clubName: entry.clubName, printer: effectivePrinter, success: true, oneOff: true, christmas: entry.christmas });
       console.log(`[reprint] one-off tag ${entry.firstName}`);
       return { ok: true, name: entry.firstName, oneOff: true };
     } catch (err) {
@@ -144,7 +147,7 @@ async function reprintRow(entry, printerName, opts = {}) {
       $eventBuffer.recordPrintFailure(entry.firstName, entry.clubName, err.message);
       return { ok: false, name: entry.firstName, error: err.message, ...$printing.outcomeUnknownBody(err) };
     } finally {
-      if (png) fs.unlink(png, () => {});
+      $images.dropLabelFiles(png);
     }
   }
 
@@ -155,13 +158,13 @@ async function reprintRow(entry, printerName, opts = {}) {
   if (entry.isLeader) {
     let leaderPng = null;
     try {
-      const result = await $leaders.renderLeaderLabel({ firstName: entry.firstName, lastName: entry.lastName, clubName: entry.clubName });
+      const result = await $leaders.renderLeaderLabel({ firstName: entry.firstName, lastName: entry.lastName, clubName: entry.clubName, season, printedAt: entry.timestamp });
       leaderPng = result.pngPath;
       if (!silent) await $tunes.playTuneIfEnabled(effectivePrinter);
       await $printing.printLabel(leaderPng, effectivePrinter);
       $history.addHistoryEntry({
         firstName: entry.firstName, lastName: entry.lastName, clubName: entry.clubName,
-        printer: effectivePrinter, success: true, isLeader: true,
+        printer: effectivePrinter, success: true, isLeader: true, christmas: entry.christmas,
       });
       console.log(`[reprint] leader tag ${fullName}`);
       return { ok: true, name: fullName, leader: true };
@@ -174,7 +177,7 @@ async function reprintRow(entry, printerName, opts = {}) {
       $eventBuffer.recordPrintFailure(fullName.trim(), entry.clubName, err.message);
       return { ok: false, name: fullName, error: err.message, ...$printing.outcomeUnknownBody(err) };
     } finally {
-      if (leaderPng) fs.unlink(leaderPng, () => {});
+      $images.dropLabelFiles(leaderPng);
     }
   }
 
@@ -203,6 +206,7 @@ async function reprintRow(entry, printerName, opts = {}) {
     const twinR = record ? $eligibility.twinDisambiguation(record, $clubbers.clubbers) : { middleInitial: '', nameHint: '' };
     const result = await $labelRender.generateLabel({
       firstName: entry.firstName, lastName: entry.lastName, clubName: entry.clubName,
+      ...$labelLook.lookFor(entry.firstName, entry.lastName, entry.clubName, entry.timestamp), season,
       clubImageBuffer, allergyTokens, handbookGroup, isBirthday: birthday, birthdayAge, noPhoto,
       middleInitial: twinR.middleInitial, nameHint: twinR.nameHint,
       footerText: $tags.labelFooterText(),
@@ -216,7 +220,7 @@ async function reprintRow(entry, printerName, opts = {}) {
     $history.addHistoryEntry({
       firstName: entry.firstName, lastName: entry.lastName,
       clubName: entry.clubName, clubImageData: $history.historyClubImage(entry),
-      printer: effectivePrinter, success: true, clubberId: entry.clubberId
+      printer: effectivePrinter, success: true, clubberId: entry.clubberId, christmas: entry.christmas,
     });
 
     console.log(`[reprint] ${fullName}`);
@@ -231,7 +235,7 @@ async function reprintRow(entry, printerName, opts = {}) {
     $eventBuffer.recordPrintFailure(fullName.trim(), entry.clubName, err.message);
     return { ok: false, name: fullName, error: err.message, ...$printing.outcomeUnknownBody(err) };
   } finally {
-    if (pngPath) fs.unlink(pngPath, () => {});
+    $images.dropLabelFiles(pngPath);
   }
 }
 
@@ -438,6 +442,7 @@ app.post('/print-award', async (req, res) => {
     const twinA = record ? $eligibility.twinDisambiguation(record, $clubbers.clubbers) : { middleInitial: '', nameHint: '' };
     const result = await $labelRender.generateLabel({
       firstName, lastName, clubName: effectiveClubName, clubImageBuffer,
+      ...$labelLook.lookFor(firstName, lastName, effectiveClubName),
       allergyTokens, handbookGroup: medalLine, isBirthday: birthday, birthdayAge, noPhoto,
       middleInitial: twinA.middleInitial, nameHint: twinA.nameHint,
       footerText: $tags.labelFooterText(),
@@ -468,6 +473,6 @@ app.post('/print-award', async (req, res) => {
     res.status(500).json({ error: err.message, ...$printing.outcomeUnknownBody(err) });
   } finally {
     $clubbers.releasePrint(dupKey);
-    if (pngPath) fs.unlink(pngPath, () => {});
+    $images.dropLabelFiles(pngPath);
   }
 });

@@ -277,6 +277,8 @@ function addHistoryEntry(entry) {
     // A tag for a cloud check-in (8.0.0): the sync service checked the child
     // in on TwoTimTwo. Marks the night's tag as printed (printedTonightFor).
     ...(entry.cloudCheckin ? { cloudCheckin: true } : {}),
+    // A Christmas night's tag: a reprint gets the same Christmas picture.
+    ...(entry.christmas ? { christmas: true } : {}),
     // TwoTimTwo's own clubber id, when the caller knew it. Everything here was
     // keyed on a lowercased "first last" string, so two children who share a
     // name merged into one row — the same defect the extension already fixed on
