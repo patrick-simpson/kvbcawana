@@ -129,3 +129,31 @@ test('the 6:05 projector twin (?score=1) has T&T\'s game up and a home page poin
   assert.equal((await read(opening.win)).status, 404);
   assert.equal(opening.win.localStorage.getItem('awanaSyncSession.v1'), null, 'the opening twin stays signed out, as before');
 });
+
+test('a held twin (?hold=1) stands still until the home page starts its clock, and can be wound back', async () => {
+  const listeners = {};
+  const win = {
+    __SHOWCASE__: { kind: 'projector' },
+    location: { origin: 'https://awana.kvbchurch.org', href: 'https://awana.kvbchurch.org/lobby/countdown-showcase.html', search: '?at=2026-10-14T17:59:50&hold=1', pathname: '/lobby/countdown-showcase.html' },
+    navigator: {}, fetch: async () => { throw new Error('the real network'); }, WebSocket: function RealSocket() {},
+    addEventListener: (type, fn) => { listeners[type] = fn; }, postMessage: () => {}, localStorage: {}, indexedDB: {},
+  };
+  win.window = win;
+  win.parent = win;
+  const ctx = vm.createContext({ ...win, window: win, Date, URL, URLSearchParams, Map, Promise, JSON, Object, Array, String, Number, Math, Function, setTimeout, Response: class {}, EventTarget, Event: class {}, MessageEvent: class {}, CloseEvent: class {}, KeyboardEvent: class {} });
+  ctx.window = win;
+  vm.runInContext(stub, ctx);
+  const at = new Date('2026-10-14T17:59:50').getTime();
+  const wait = () => new Promise((r) => { setTimeout(r, 40); });
+  const send = (data) => listeners.message({ origin: 'https://awana.kvbchurch.org', source: win, data });
+  await wait();
+  assert.equal(win.Date.now(), at);
+  assert.equal(new win.Date().getTime(), at);
+  send({ type: 'showcase:clock', at: '2026-10-14T17:59:50' });
+  await wait();
+  assert.ok(win.Date.now() > at && win.Date.now() < at + 5000, 'running');
+  send({ type: 'showcase:clock', at: '2026-10-14T17:59:50', hold: true });
+  await wait();
+  assert.equal(win.Date.now(), at, 'wound back, and still');
+  assert.match(readFileSync(path.join(ROOT, 'printer/components/home/Night.tsx'), 'utf8'), /<Twin ref=\{twin\} kind="projector" hold /);
+});

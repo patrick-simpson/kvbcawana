@@ -45,9 +45,11 @@ interface Props {
   intro?: boolean;
   /** The projector twin has T&T's game up on the scoreboard (the 6:05 scene; site/showcase/stub.js). */
   score?: boolean;
+  /** Its clock stands still at `at` until the page sends a `showcase:clock` (the 6:00 countdown waits for the visitor). */
+  hold?: boolean;
 }
 
-export const Twin = forwardRef<TwinHandle, Props>(({ kind, at, width, height, title, interactive, onEvent, onReady, className = '', intro = false, score = false }, ref) => {
+export const Twin = forwardRef<TwinHandle, Props>(({ kind, at, width, height, title, interactive, onEvent, onReady, className = '', intro = false, score = false, hold = false }, ref) => {
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const ready = useRef(false);
@@ -104,7 +106,7 @@ export const Twin = forwardRef<TwinHandle, Props>(({ kind, at, width, height, ti
         <iframe
           ref={frame}
           className="kv-twin__frame"
-          src={`${SRC[kind]}?at=${encodeURIComponent(at)}${intro ? '&intro=1' : ''}${score ? '&score=1' : ''}`}
+          src={`${SRC[kind]}?at=${encodeURIComponent(at)}${intro ? '&intro=1' : ''}${score ? '&score=1' : ''}${hold ? '&hold=1' : ''}`}
           title={title}
           width={width}
           height={height}

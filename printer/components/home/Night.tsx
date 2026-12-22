@@ -35,13 +35,14 @@ const reduced = () => typeof window.matchMedia === 'function' && window.matchMed
 
 // ── The clock on the page ────────────────────────────────────────────────────
 interface ClockState { at: string; since: number }
-const ClockCtx = createContext<{ clock: ClockState; enter: (at: string) => void }>({
+const ClockCtx = createContext<{ clock: ClockState; enter: (at: string, again?: boolean) => void }>({
   clock: { at: '17:44:30', since: 0 }, enter: () => {},
 });
 
 export const NightClock: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [clock, setClock] = useState<ClockState>({ at: '17:44:30', since: Date.now() });
-  const enter = useCallback((at: string) => setClock((c) => (c.at === at ? c : { at, since: Date.now() })), []);
+  // `again` winds the same scene's clock back to its start (the 6:00 countdown, when it runs).
+  const enter = useCallback((at: string, again = false) => setClock((c) => (c.at === at && !again ? c : { at, since: Date.now() })), []);
   return <ClockCtx.Provider value={{ clock, enter }}>{children}</ClockCtx.Provider>;
 };
 
@@ -283,8 +284,39 @@ const Welcome: React.FC = () => {
 // 2026-10-19: "an epic welcome to Awana opening animation"): the six club bands,
 // WELCOME letter by letter, the church's logo, the club marks, confetti. Every
 // screen in the building shows it at that moment.
+//
+// It waits for the visitor (2026-12-22: the screen loads while the scene is still
+// well below, so its last eight seconds were usually over before anyone got there).
+// The wall's clock stands at 0:10 until this scene is the one in view, then runs;
+// once the wall is out of sight again it is wound back for the next look.
+const ZERO_IN_TEN = '17:59:50';
 const OpeningCeremony: React.FC = () => {
-  const [ref] = useScene('17:59:52');
+  const [ref, active] = useScene(ZERO_IN_TEN);
+  const { enter } = useContext(ClockCtx);
+  const twin = useRef<TwinHandle>(null);
+  const screen = useRef<HTMLElement>(null);
+  const shown = useRef(false);   // the wall has its first picture up
+  const running = useRef(false);
+  const run = () => {
+    if (!active || running.current || !shown.current || !twin.current?.loaded()) return;
+    running.current = true;
+    twin.current.send({ type: 'showcase:clock', at: wall(ZERO_IN_TEN) });
+    enter(ZERO_IN_TEN, true);
+  };
+  const start = useRef(run);
+  start.current = run;
+  useEffect(() => { if (active) start.current(); }, [active]);
+  useEffect(() => {
+    const el = screen.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting || !running.current) return;
+      running.current = false;
+      twin.current?.send({ type: 'showcase:clock', at: wall(ZERO_IN_TEN), hold: true });
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   return (
     <section ref={ref} id="opening" className="kv-scene kv-scene--opening" aria-labelledby="opening-title">
       <div className="kv-wrap kv-scene__grid">
@@ -294,10 +326,14 @@ const OpeningCeremony: React.FC = () => {
           <p className="kv-scene__line">The countdown hits zero and the whole gym gets its welcome. Every screen in the building plays it at once.</p>
         </div>
         <div className="kv-scene__stage">
-          <figure className="kv-device kv-device--wall">
-            <Twin kind="projector" at={wall('17:59:52')} width={1600} height={900}
+          <figure ref={screen} className="kv-device kv-device--wall">
+            <Twin ref={twin} kind="projector" hold at={wall(ZERO_IN_TEN)} width={1600} height={900}
+              onEvent={(what) => {
+                if (what === 'ready') { shown.current = false; running.current = false; }
+                if (what === 'shown') { shown.current = true; start.current(); }
+              }}
               title="The projector wall: the countdown reaches zero and the grand welcome plays" />
-            <figcaption><Tag>Projector wall · grand welcome</Tag></figcaption>
+            <figcaption><Tag>Projector wall · the opening</Tag></figcaption>
           </figure>
         </div>
       </div>

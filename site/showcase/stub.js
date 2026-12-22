@@ -102,27 +102,34 @@
 
   // ── the clock ──────────────────────────────────────────────────────────────
   var RealDate = Date;
+  //                It can be held still at a moment (?hold=1, or showcase:clock with
+  //                hold: true) until the home page starts it: the 6:00 countdown waits
+  //                for the visitor to reach it, and is wound back once they have gone.
   var offset = 0;
-  var setClock = function (iso) {
+  var held = null;
+  var nightNow = function () { return held === null ? RealDate.now() + offset : held; };
+  var setClock = function (iso, hold) {
     var t = RealDate.parse(iso);
-    if (Number.isFinite(t)) offset = t - RealDate.now();
+    if (!Number.isFinite(t)) return;
+    offset = t - RealDate.now();
+    held = hold ? t : null;
   };
-  var start = new URLSearchParams(location.search).get('at');
-  setClock(start || '2026-10-14T17:58:00');
+  var query = new URLSearchParams(location.search);
+  setClock(query.get('at') || '2026-10-14T17:58:00', query.get('hold') === '1');
   function ShowcaseDate() {
     var args = Array.prototype.slice.call(arguments);
-    if (!(this instanceof ShowcaseDate)) return new RealDate(RealDate.now() + offset).toString();
-    var d = args.length ? new (Function.prototype.bind.apply(RealDate, [null].concat(args)))() : new RealDate(RealDate.now() + offset);
+    if (!(this instanceof ShowcaseDate)) return new RealDate(nightNow()).toString();
+    var d = args.length ? new (Function.prototype.bind.apply(RealDate, [null].concat(args)))() : new RealDate(nightNow());
     Object.setPrototypeOf(d, ShowcaseDate.prototype);
     return d;
   }
   ShowcaseDate.prototype = Object.create(RealDate.prototype, { constructor: { value: ShowcaseDate } });
-  ShowcaseDate.now = function () { return RealDate.now() + offset; };
+  ShowcaseDate.now = function () { return nightNow(); };
   ShowcaseDate.parse = RealDate.parse;
   ShowcaseDate.UTC = RealDate.UTC;
   Object.setPrototypeOf(ShowcaseDate, RealDate);
   window.Date = ShowcaseDate;
-  var iso = function () { return new RealDate(RealDate.now() + offset).toISOString(); };
+  var iso = function () { return new RealDate(nightNow()).toISOString(); };
 
   // ── the made-up club ───────────────────────────────────────────────────────
   var KIDS = [
@@ -133,7 +140,7 @@
     ['Sophia', 'Hartwell', 'Trek'], ['Caleb', 'Moreland', 'Trek'],
   ].map(function (k, i) { return { clubberId: String(100 + i), first: k[0], last: k[1], club: k[2], clubId: '', checkedIn: false }; });
   var count = 38;
-  var seen = new Date(RealDate.now() + offset).toISOString();
+  var seen = new Date(nightNow()).toISOString();
   var SCREENS = [
     { id: 'scr-lobby-1', kind: 'lobby', name: 'Lobby TV', online: true, lastSeen: seen },
     { id: 'scr-lobby-2', kind: 'lobby', name: 'Gym door TV', online: true, lastSeen: seen },
@@ -150,7 +157,7 @@
 
   var zero = function () { return { blue: 0, red: 0, yellow: 0, green: 0 }; };
   var board = SCORE ? {
-    v: 1, night: '2026-10-14', rev: 1, at: RealDate.now() + offset, active: 'tnt',
+    v: 1, night: '2026-10-14', rev: 1, at: nightNow(), active: 'tnt',
     setups: { tnt: 'four', sparks: 'four', cubbies: 'four' },
     scores: { tnt: { blue: 12, red: 13, yellow: 14, green: 7 }, sparks: zero(), cubbies: zero() },
     clock: null, finale: null, sounds: false,
@@ -202,7 +209,7 @@
           history: { db: true, pending: 0 }, changes: { head: 0, last: null },
         };
       case '/v1/changes': return { head: 0, changes: [] };
-      case '/v1/scoreboard': return board ? { ok: true, board: board, serverNow: RealDate.now() + offset } : null;
+      case '/v1/scoreboard': return board ? { ok: true, board: board, serverNow: nightNow() } : null;
       default: return null;
     }
   }
@@ -223,7 +230,7 @@
     // The projector checks its clock against this page's Date header (useClockDrift):
     // the twin's clock is the night's, so the header is too.
     if (method === 'HEAD' && url.origin === location.origin && url.pathname === location.pathname) {
-      return Promise.resolve(new Response(null, { status: 200, headers: { Date: new RealDate(RealDate.now() + offset).toUTCString() } }));
+      return Promise.resolve(new Response(null, { status: 200, headers: { Date: new RealDate(nightNow()).toUTCString() } }));
     }
     // The stand-in address, and this site's own /api (the check-in page's DESK_API):
     // a twin never reaches the real Worker.
@@ -277,7 +284,7 @@
     if (e.origin !== parentOrigin || e.source !== window.parent) return;
     var m = e.data;
     if (!m || typeof m !== 'object' || typeof m.type !== 'string' || m.type.indexOf('showcase:') !== 0) return;
-    if (m.type === 'showcase:clock' && typeof m.at === 'string') setClock(m.at);
+    if (m.type === 'showcase:clock' && typeof m.at === 'string') setClock(m.at, m.hold === true);
     else if (m.type === 'showcase:frame' && typeof m.e === 'string') {
       var data = JSON.stringify({ e: m.e, d: m.d });
       sockets.forEach(function (s) { if (s.readyState === 1) s._fire('message', { data: data }); });
@@ -301,7 +308,7 @@
     } else if (m.type === 'showcase:score' && board && /^(blue|red|yellow|green)$/.test(String(m.team))) {
       board.scores.tnt[m.team] = Math.min(999, board.scores.tnt[m.team] + 1);
       board.rev += 1;
-      board.at = RealDate.now() + offset;
+      board.at = nightNow();
       var ring = JSON.stringify({ e: 'changed', d: { what: 'scoreboard', rev: board.rev, board: board, now: board.at } });
       sockets.forEach(function (s) { if (s.readyState === 1) s._fire('message', { data: ring }); });
     } else if (m.type === 'showcase:key' && typeof m.key === 'string') {
@@ -348,5 +355,7 @@
       if (now !== showing) { showing = now; tell('promo', { playing: now }); }
     }).observe(document.documentElement, { childList: true, subtree: true });
   }
+  // The projector's first picture is up: a held countdown may start now.
+  if (KIND === 'projector') window.addEventListener('load', function () { setTimeout(function () { tell('shown'); }, 400); });
   tell('ready', { at: iso() });
 }());
