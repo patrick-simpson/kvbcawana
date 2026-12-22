@@ -452,7 +452,8 @@ async function performCheckinPrint(input) {
     if (!isDemo) {
       $history.addHistoryEntry({
         firstName, lastName, clubName: effectiveClubName, clubImageData,
-        printer: effectivePrinter, success: false, visitor: !!visitor, clubberId
+        printer: effectivePrinter, success: false, visitor: !!visitor, clubberId,
+        christmas: season === 'christmas',   // the reprint of a label that failed is the first one anybody sees
       });
       $eventBuffer.recordPrintFailure(`${firstName} ${lastName}`.trim(), effectiveClubName, err.message);
     }

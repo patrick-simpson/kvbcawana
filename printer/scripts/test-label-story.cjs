@@ -182,6 +182,21 @@ async function theTag() {
     }
   }
 
+  // The old look prints whenever the new one cannot, so it owes a child the same signs: each
+  // allergy without an emoji of its own is the warning sign with its word (2026-12-22: the row ran
+  // off the label's left edge at eight, and no sign said what it was for).
+  console.log('the old look: every safety sign too');
+  const classic = async (more) => { const r = await generateClassicLabel({ ...TAG, ...more }); dropLabelFiles(r.pngPath); return r.buffer; };
+  for (const clubName of ['Sparks', 'Rookies', '']) {
+    for (const n of [1, 3, 8, 12, 20, ALLERGY_TOKENS.length]) {
+      const some = ALLERGY_TOKENS.slice(-n), full = await classic({ clubName, allergyTokens: some, noPhoto: true });
+      const lost = [];
+      for (const t of new Set([some[0], some[1] || some[0], some[n >> 1], some[n - 1]])) if ((await classic({ clubName, allergyTokens: some.filter((o) => o !== t), noPhoto: true })).equals(full)) lost.push(t);
+      if ((await classic({ clubName, allergyTokens: some })).equals(full)) lost.push('the camera');
+      check(`${clubName || 'no club'}: with ${n} allergies every sign is on the old label`, !lost.length, lost.join());
+    }
+  }
+
   console.log('the tag: whatever goes wrong, a label prints');
   const chosen = await logged(() => generateLabel({ ...TAG, look: 'classic' }));
   const old = await generateClassicLabel(TAG);
@@ -251,6 +266,10 @@ function theCallers() {
   const uses = Object.keys(src).filter((f) => /pictureKey/.test(src[f]));
   check('the picture key is made for one drawing, and nothing else touches it', uses.sort().join() === 'label-look.js,label-render.js,label-story.js', uses.join());
   check('the renderer reads neither the settings nor the clock', !/\$config|Date\.now|new Date\(\)/.test(src['label-story.js']));
+  // A label that failed is printed from its row in the history, and must be the same label.
+  const failedRows = Object.entries(src).flatMap(([file, text]) => [...text.matchAll(/addHistoryEntry\(\{([\s\S]*?)\}\)/g)].filter((m) => /success: false/.test(m[1]) && !/isAward/.test(m[1])).map((m) => [file, m[1]]));   // an award slip is never reprinted
+  check('every row for a print that failed says whether it was a Christmas night', failedRows.length >= 6 && failedRows.every(([, row]) => /christmas:/.test(row)),
+    failedRows.filter(([, row]) => !/christmas:/.test(row)).map(([file]) => file).join() || String(failedRows.length));
   check('a reprint gets the first tag\u2019s night and its Christmas picture', /lookFor\(entry\.firstName, entry\.lastName, entry\.clubName, entry\.timestamp\), season/.test(src['reprint.js']));
 }
 

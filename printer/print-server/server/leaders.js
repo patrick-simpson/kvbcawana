@@ -392,7 +392,7 @@ async function performOneOffPrint(input) {
   } catch (err) {
     console.error('[print-oneoff] Error:', err.message);
     if (!isDemo) {
-      $history.addHistoryEntry({ firstName, lastName: '', clubName, printer: effectivePrinter, success: false, oneOff: true });
+      $history.addHistoryEntry({ firstName, lastName: '', clubName, printer: effectivePrinter, success: false, oneOff: true, christmas: b.awanaSeason === 'christmas' });
       $eventBuffer.recordPrintFailure(firstName, clubName, err.message);
     }
     return { status: 500, body: { error: err.message, ...$printing.outcomeUnknownBody(err) } };
@@ -460,7 +460,7 @@ async function performLeaderPrint(input) {
   } catch (err) {
     console.error('[print-leader] Error:', err.message);
     if (!isDemo) {
-      $history.addHistoryEntry({ firstName, lastName, clubName, printer: effectivePrinter, success: false, isLeader: true });
+      $history.addHistoryEntry({ firstName, lastName, clubName, printer: effectivePrinter, success: false, isLeader: true, christmas: b.awanaSeason === 'christmas' });
       $eventBuffer.recordPrintFailure(`${firstName} ${lastName}`.trim(), clubName, err.message);
     }
     return { status: 500, body: { error: err.message, ...$printing.outcomeUnknownBody(err) } };

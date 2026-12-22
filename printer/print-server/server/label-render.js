@@ -435,6 +435,74 @@ async function generateLabel(input) {
   return { pngPath, ...tag };
 }
 
+// The icons are emoji in the system's emoji font, exactly as before the kit; no kit font
+// weight may leak into them.
+const EMOJI_FONT_STACK = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+function useEmoji(ctx, size) {
+  ctx.font = `${size}px ${EMOJI_FONT_STACK}`;
+  ctx.fontVariationSettings = 'normal';
+}
+
+// ── The old look's signs, when an allergy has no picture of its own ──────────
+// The five first allergies have an emoji. Any other is the warning sign with its word beside it
+// (owner 2026-12-22), and one note can name many, so the row wraps, then shrinks, until every
+// sign is on the paper. A label with only the first five never comes here: its row stays byte
+// for byte what it was.
+const SIGN_SIZE = 22, SIGN_GAP = 5;
+// How big, in how many rows at most, and may the rows run in under the club's mark?
+const SIGN_STEPS = [[22, 1, false], [22, 2, false], [22, 2, true], [18, 3, true], [15, 4, true], [12, 5, true], [10, 6, true], [8, Infinity, true]];
+function wrapSigns(ctx, type, items, narrow, wide) {
+  for (const [size, most, full] of SIGN_STEPS) {
+    const k = size / SIGN_SIZE, room = full ? wide : narrow, rows = [];
+    let row = null;
+    for (const item of items) {
+      const g = { ...item, size: item.size * k, wordSize: 12 * k };
+      if (g.shares) g.w = type.measure(ctx, 'pill', g.size, g.ch) + SHARES_PAD_X * 2 * k;
+      else if (g.words) g.w = type.measure(ctx, 'goTo', g.size, g.ch);
+      else { useEmoji(ctx, g.size); g.iconW = ctx.measureText(g.ch).width; g.w = g.iconW + (g.word ? 1 + type.measure(ctx, 'goTo', g.wordSize, g.word) : 0); }
+      if (!row || row.w + SIGN_GAP + g.w > room) { row = { glyphs: [], w: -SIGN_GAP, h: 0 }; rows.push(row); }
+      row.glyphs.push(g); row.w += SIGN_GAP + g.w; row.h = Math.max(row.h, g.size + 3 * k);
+    }
+    if (rows.length <= most && rows.every((r) => r.w <= room)) return { rows, k, h: rows.reduce((a, r) => a + r.h, 0), w: Math.max(...rows.map((r) => r.w)) };
+  }
+  return null;
+}
+
+/** The rows of wrapSigns, right-aligned, the last one standing on `floor`. */
+function drawSigns(ctx, type, signs, right, floor, COLOR) {
+  let y = floor - signs.h;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  for (const row of signs.rows) {
+    let x = right - row.w;
+    y += row.h;
+    for (const g of row.glyphs) {
+      ctx.fillStyle = COLOR.name;
+      if (g.shares) {
+        ctx.fillStyle = COLOR.visitorBg;
+        roundedRect(ctx, x, y - g.size - 2 * signs.k, g.w, g.size + 5 * signs.k, 4 * signs.k);
+        ctx.fill();
+        ctx.fillStyle = COLOR.visitorText;
+        type.fill(ctx, 'pill', g.size, g.ch, x + SHARES_PAD_X * signs.k, y);
+      } else if (g.words) type.fill(ctx, 'goTo', g.size, g.ch, x, y - 2 * signs.k);
+      else {
+        useEmoji(ctx, g.size);
+        ctx.fillText(g.ch, x, y);
+        if (g.word) type.fill(ctx, 'goTo', g.wordSize, g.word, x + g.iconW + 1, y - 2 * signs.k);
+      }
+      if (g.slash) {
+        ctx.save();
+        ctx.strokeStyle = COLOR.name; ctx.lineWidth = 2.5 * signs.k; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(x + 1, y + 1); ctx.lineTo(x + g.w - 1, y - g.size + 3); ctx.stroke();
+        ctx.restore();
+      }
+      x += g.w + SIGN_GAP;
+    }
+  }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+}
+
 async function generateClassicLabel(input) {
   let {
     firstName, lastName, clubName, clubImageBuffer,
@@ -822,11 +890,33 @@ async function generateClassicLabel(input) {
   // the moment two bottom lines coexist (a connect card's schedule line over a
   // footer) the centered block sat right on top of them.
   const hasIconRowGlyphs = hasAllergy || isBirthday || awanaShares != null || noPhoto || streakCount != null || isNewKid;
-  const bottomLineCount = ((extras && extras.trophyBand) ? 1 : 0)
+  let bottomLineCount = ((extras && extras.trophyBand) ? 1 : 0)
     + ((extras && extras.goToLine) ? 1 : 0)
     + ((extras && extras.milestoneLine) ? 1 : 0)
     + (hasFooter ? 1 : 0);
-  const ALLERGY_STRIP_H = Math.max(
+  // An allergy without a picture of its own: the signs and their words are laid out here, so the
+  // name knows how much of the label is left (wrapSigns).
+  let signs = null, linesAbove = false;
+  if (allergyTokens.some((t) => !$eligibility.ALLERGY_EMOJI[t])) {
+    const items = [];
+    if (awanaShares != null) items.push({ ch: 'SHARES: ' + awanaShares, size: SHARES_TEXT_SIZE, shares: true });
+    if (streakCount != null) items.push({ ch: '🔥 ' + streakCount, size: 16 });
+    if (isNewKid) items.push({ ch: '✨', size: 16 });
+    if (isBirthday) items.push({ ch: '🍰', size: SIGN_SIZE });
+    if (isBirthday && birthdayAge != null) items.push({ ch: `Turning ${birthdayAge}!`, size: 10, words: true });
+    for (const t of allergyTokens) {
+      const own = $eligibility.ALLERGY_EMOJI[t];
+      items.push(own ? { ch: own, size: SIGN_SIZE } : { ch: '⚠', size: SIGN_SIZE, word: $eligibility.allergyWord(t) });
+    }
+    if (noPhoto) items.push({ ch: '📷', size: SIGN_SIZE, slash: true });
+    const right = $labelLayout.BX + bw - 6;
+    signs = wrapSigns(ctx, type, items, right - (hasIcon ? $labelLayout.TEXT_X : $labelLayout.BX + 8), right - ($labelLayout.BX + 6));
+    // The lines at the bottom left go above the signs when no room is left beside them, and then
+    // only as many as leave the name its place: where to go first, the footer last.
+    linesAbove = right - signs.w - (hasIcon ? $labelLayout.DIVIDER_X + 8 : $labelLayout.BX + 8) < 110;
+    if (linesAbove) bottomLineCount = Math.min(bottomLineCount, Math.max(1, Math.floor((62 - signs.h) / 13)));
+  }
+  const ALLERGY_STRIP_H = signs ? Math.max(signs.h + 10 + (linesAbove ? bottomLineCount * 13 : 0), 7 + bottomLineCount * 13) : Math.max(
     hasIconRowGlyphs ? 20 : 0,
     bottomLineCount > 0 ? 7 + bottomLineCount * 13 : 0
   );
@@ -947,6 +1037,8 @@ async function generateClassicLabel(input) {
   // mark stays NAME_INK_TOP or more from the paper's top edge.
   const roomAbovePt = nameRoomAbove * fs1;
   let y = Math.max($labelLayout.BY + 2 + accentCharge(fs1), centerY - blockH / 2 + roomAbovePt / 2);
+  // On the fullest label a small line that would end up behind the signs is left out instead.
+  const signsTop = signs ? $labelLayout.BY + $labelLayout.BH - 6 - signs.h : Infinity;
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
@@ -970,7 +1062,7 @@ async function generateClassicLabel(input) {
   // ── Twin hint (#13) ───────────────────────────────────────────────────────
   // A whisper under the name — "b. Mar" — only present when two active roster
   // kids share this exact name and no middle initial could split them.
-  if (hasHint) {
+  if (hasHint && y + 2 + fs5 <= signsTop) {
     y += 2;
     ctx.fillStyle = COLOR.club;
     type.fill(ctx, 'hint', fs5, type.truncate(ctx, 'hint', fs5, nameHint, textW), textCenterX, y);
@@ -978,7 +1070,7 @@ async function generateClassicLabel(input) {
   }
 
   // ── Club name with separator ──────────────────────────────────────────────
-  if (hasClub) {
+  if (hasClub && y + SEP + fs3 <= signsTop) {
     y += 4;
     // Solid 1pt rule — gradients dither to noise on thermal output
     const sepMargin = textW * 0.1;
@@ -996,7 +1088,7 @@ async function generateClassicLabel(input) {
   }
 
   // ── Handbook group / step-up callout ──────────────────────────────────────
-  if (hasGroup) {
+  if (hasGroup && y + GAP + fs4 <= signsTop) {
     y += GAP;
     let groupStr = stepUp
       ? stepUpGroupText
@@ -1024,7 +1116,7 @@ async function generateClassicLabel(input) {
       ageReserve = Math.max(0, Math.min(
         type.measure(ctx, 'age', AGE_TEXT_SIZE, ageFull) + 3, ICON_ROW_MAX_W - iconReserve));
     }
-    const reservedRight = iconReserve + ageReserve;
+    const reservedRight = signs ? 0 : iconReserve + ageReserve;     // its signs have rows of their own
     const groupMaxW = Math.max(40, textW - reservedRight);
     const groupCenterX = textCenterX - reservedRight / 2;
     groupStr = type.truncate(ctx, groupRole, fs4, groupStr, groupMaxW);
@@ -1067,19 +1159,22 @@ async function generateClassicLabel(input) {
   // allergy row and a footer can share the band without colliding. Defaults to
   // the badge's right padding edge when there is no icon row at all.
   let iconRowLeftX = $labelLayout.BX + bw - 8;
-  if (hasIconRowGlyphs) {
+  if (signs) {
+    const right = $labelLayout.BX + bw - 6, floor = $labelLayout.BY + $labelLayout.BH - 6;
+    if (y > signsTop) {                        // and no name may stand behind a sign
+      const from = Math.max(textX, right - signs.w - 2);
+      ctx.fillStyle = COLOR.bg;
+      ctx.fillRect(from, signsTop, right - from, signs.h + 2);
+    }
+    drawSigns(ctx, type, signs, right, floor, COLOR);
+    if (hasIcon && right - signs.w < PANEL_RIGHT) panelTextTop = Math.min(panelTextTop, signsTop);
+    if (!linesAbove) iconRowLeftX = right - signs.w;
+  } else if (hasIconRowGlyphs) {
     const EMOJI_SIZE         = 16;
     const ALLERGY_EMOJI_SIZE = 22;
     const BDAY_EMOJI_SIZE    = 26;
-    const EMOJI_FONT_STACK = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
     const PAD     = 6;
     const SPACING = 3;
-    // The icons are emoji in the system's emoji font, exactly as before the
-    // kit; no kit font weight may leak into them.
-    const useEmoji = (size) => {
-      ctx.font = `${size}px ${EMOJI_FONT_STACK}`;
-      ctx.fontVariationSettings = 'normal';
-    };
 
     // Build ordered glyph list, leftmost first:
     //   coin-emoji + N (shares)  ->  cake (birthday)  ->  allergy icons
@@ -1111,7 +1206,7 @@ async function generateClassicLabel(input) {
       }
     }
     allergyTokens.forEach(function(t) {
-      glyphs.push({ ch: $eligibility.ALLERGY_EMOJI[t] || '⚠', size: ALLERGY_EMOJI_SIZE });
+      glyphs.push({ ch: $eligibility.ALLERGY_EMOJI[t], size: ALLERGY_EMOJI_SIZE });   // any other token: wrapSigns
     });
     if (noPhoto) {
       // Camera emoji with a slash drawn over it — "do not photograph".
@@ -1128,7 +1223,7 @@ async function generateClassicLabel(input) {
       } else if (g.words) {
         g.w = type.measure(ctx, 'age', g.size, g.ch);
       } else {
-        useEmoji(g.size);
+        useEmoji(ctx, g.size);
         g.w = ctx.measureText(g.ch).width;
       }
       totalW += g.w;
@@ -1193,7 +1288,7 @@ async function generateClassicLabel(input) {
       } else if (g.words) {
         type.fill(ctx, 'age', g.size, g.ch, ex, ey);
       } else {
-        useEmoji(g.size);
+        useEmoji(ctx, g.size);
         ctx.fillText(g.ch, ex, ey);
       }
       if (g.slash) {
@@ -1232,6 +1327,11 @@ async function generateClassicLabel(input) {
   // any routing/milestone lines. Its own lighter weight so it reads as
   // branding, not routing (it was italic in the old fonts).
   if (hasFooter) extraLines.push({ text: footerText.slice(0, 48), role: 'footer' });
+  if (linesAbove) {
+    const rank = { goTo: 0, band: 1, milestone: 2, footer: 3 };
+    const kept = [...extraLines].sort((a, b) => rank[a.role] - rank[b.role]).slice(0, bottomLineCount);
+    extraLines.splice(0, extraLines.length, ...extraLines.filter((l) => kept.includes(l)));
+  }
   if (extraLines.length) {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
@@ -1242,7 +1342,7 @@ async function generateClassicLabel(input) {
     // labels and still collided under a five-allergy icon row. The 40pt floor
     // keeps at least a word visible against a pathologically wide row.
     const maxW = Math.max(40, iconRowLeftX - lineX - 4);
-    let ly = $labelLayout.BY + $labelLayout.BH - 6;
+    let ly = $labelLayout.BY + $labelLayout.BH - 6 - (linesAbove ? signs.h + 2 : 0);
     for (const line of extraLines.reverse()) {
       // The band reuses the visitor pill's inverse pair, so it stays readable
       // on an inverted (first-timer / award) label as well as a white one.

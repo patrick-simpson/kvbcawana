@@ -142,7 +142,7 @@ async function reprintRow(entry, printerName, opts = {}) {
       return { ok: true, name: entry.firstName, oneOff: true };
     } catch (err) {
       console.error('[reprint] Error:', err.message);
-      $history.addHistoryEntry({ firstName: entry.firstName, lastName: '', clubName: entry.clubName, printer: effectivePrinter, success: false, oneOff: true });
+      $history.addHistoryEntry({ firstName: entry.firstName, lastName: '', clubName: entry.clubName, printer: effectivePrinter, success: false, oneOff: true, christmas: entry.christmas });
       $eventBuffer.recordPrintFailure(entry.firstName, entry.clubName, err.message);
       return { ok: false, name: entry.firstName, error: err.message, ...$printing.outcomeUnknownBody(err) };
     } finally {
@@ -171,7 +171,7 @@ async function reprintRow(entry, printerName, opts = {}) {
       console.error('[reprint] Error:', err.message);
       $history.addHistoryEntry({
         firstName: entry.firstName, lastName: entry.lastName, clubName: entry.clubName,
-        printer: effectivePrinter, success: false, isLeader: true,
+        printer: effectivePrinter, success: false, isLeader: true, christmas: entry.christmas,
       });
       $eventBuffer.recordPrintFailure(fullName.trim(), entry.clubName, err.message);
       return { ok: false, name: fullName, error: err.message, ...$printing.outcomeUnknownBody(err) };
@@ -228,7 +228,7 @@ async function reprintRow(entry, printerName, opts = {}) {
     $history.addHistoryEntry({
       firstName: entry.firstName, lastName: entry.lastName,
       clubName: entry.clubName, clubImageData: $history.historyClubImage(entry),
-      printer: effectivePrinter, success: false, clubberId: entry.clubberId
+      printer: effectivePrinter, success: false, clubberId: entry.clubberId, christmas: entry.christmas,
     });
     $eventBuffer.recordPrintFailure(fullName.trim(), entry.clubName, err.message);
     return { ok: false, name: fullName, error: err.message, ...$printing.outcomeUnknownBody(err) };
