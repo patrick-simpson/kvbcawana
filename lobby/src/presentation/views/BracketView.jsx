@@ -393,7 +393,8 @@ export const BracketView = ({ bracket, serverNow, night, sounds = false, onAdvan
             aria-hidden="true"
             initial={{ opacity: lands ? 0 : 0.95 }}
             animate={lands
-              ? { opacity: [0, 0, 0.95, 0], transition: { duration: lands + 0.5, times: [0, lands / (lands + 0.5) - 0.01, lands / (lands + 0.5), 1] } }
+              // (linear, as the ride is: the default eases the whole fade, and the flash went off in mid-air)
+              ? { opacity: [0, 0, 0.95, 0], transition: { duration: lands + 0.5, ease: 'linear', times: [0, lands / (lands + 0.5) - 0.01, lands / (lands + 0.5), 1] } }
               : { opacity: 0, transition: { duration: 0.45, ease: 'easeOut' } }}
           />
         )}
@@ -484,7 +485,7 @@ export const BracketView = ({ bracket, serverNow, night, sounds = false, onAdvan
                     d={l.d}
                     style={{ stroke: inkOf(won).fill }}
                     initial={{ pathLength: 0, opacity: 0.55 }}
-                    animate={{ pathLength: 1, opacity: [0.55, 0.55, 0], transition: { pathLength: race, opacity: { duration: T.impactS + T.lineS + 0.7, times: [0, 0.7, 1] } } }}
+                    animate={{ pathLength: 1, opacity: [0.55, 0.55, 0], transition: { pathLength: race, opacity: { duration: T.impactS + T.lineS + 0.7, ease: 'linear', times: [0, 0.7, 1] } } }}
                   />
                 )}
                 {won && (
@@ -508,7 +509,7 @@ export const BracketView = ({ bracket, serverNow, night, sounds = false, onAdvan
                     initial={{ cx: l.pts[0][0], cy: l.pts[0][1], opacity: 0 }}
                     animate={{
                       cx: l.pts.map((p) => p[0]), cy: l.pts.map((p) => p[1]), opacity: [0, 1, 1, 0],
-                      transition: { cx: { ...race, times }, cy: { ...race, times }, opacity: { duration: T.impactS + T.lineS + 0.15, times: [0, T.impactS / (T.impactS + T.lineS + 0.15), (T.impactS + T.lineS) / (T.impactS + T.lineS + 0.15), 1] } },
+                      transition: { cx: { ...race, times }, cy: { ...race, times }, opacity: { duration: T.impactS + T.lineS + 0.15, ease: 'linear', times: [0, T.impactS / (T.impactS + T.lineS + 0.15), (T.impactS + T.lineS) / (T.impactS + T.lineS + 0.15), 1] } },
                     }}
                   />
                 )}
