@@ -52,6 +52,29 @@ form { display: grid; gap: 10px; margin-top: 14px; }
   padding: max(10px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom));
 }
 
+/* The plate behind the choice that is on: one plate that glides to the next (main.js
+   slidePill sets --at). A choice stands over it and only its words change colour. */
+.sb-toggle, .sb-modes, .sb-seg { position: relative; --pad: 5px; --gap: 5px; --n: 3; }
+.sb-modes, .sb-seg { --pad: 4px; --gap: 0px; --n: 2; }
+.sb-pill {
+  position: absolute;
+  top: var(--pad);
+  bottom: var(--pad);
+  left: var(--pad);
+  width: calc((100% - 2 * var(--pad) - (var(--n) - 1) * var(--gap)) / var(--n));
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.45);
+  transform: translateX(calc(var(--at, 0) * (100% + var(--gap))));
+  opacity: 0;
+  transition: transform 0.24s cubic-bezier(0.3, 0.9, 0.3, 1), opacity 0.15s ease;
+}
+.sb-pill[data-on='1'] { opacity: 1; }
+.sb-modes .sb-pill, .sb-seg .sb-pill { border-radius: 11px; }
+.sb-modes .sb-pill { box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.45); }
+.sb-seg .sb-pill { background: var(--sb-hot); box-shadow: none; }
+.sb-club, .sb-modes__btn, .sb-seg__btn { position: relative; transition: color 0.18s ease; }
+
 .sb-toggle { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 5px; border-radius: 16px; background: var(--sb-shade); flex: none; }
 .sb-club {
   height: 50px;
@@ -64,7 +87,7 @@ form { display: grid; gap: 10px; margin-top: 14px; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.sb-club[aria-pressed='true'] { background: #fff; color: var(--sb-field); box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.45); }
+.sb-club[aria-pressed='true'] { color: var(--sb-field); }
 .sb-club[data-armed='1'] { background: #FCB614; color: var(--sb-ink); font-family: var(--sb-label); font-size: 1.15rem; letter-spacing: 0.04em; }
 
 .sb-info { display: flex; gap: 10px; flex: none; }
@@ -242,9 +265,22 @@ form { display: grid; gap: 10px; margin-top: 14px; }
   border-radius: 24px 24px 0 0;
   background: #14161C;
 }
+/* The sheets rise and drop, the scrim fades. `hidden` still flips at once (main.js), so
+   nothing waits for the picture; a sheet on its way out takes no taps, and opening it
+   again turns it round. A browser without these rules shows it at once, as before. */
+.sb-sheet, .sb-scrim { transition: transform 0.26s cubic-bezier(0.2, 0.85, 0.25, 1), opacity 0.2s ease, display 0.26s allow-discrete; }
+.sb-sheet[hidden] { transform: translateY(100%); pointer-events: none; }
+.sb-scrim[hidden] { opacity: 0; pointer-events: none; }
+@starting-style {
+  .sb-sheet:not([hidden]) { transform: translateY(100%); }
+  .sb-scrim:not([hidden]) { opacity: 0; }
+}
+/* Scoring and Bracket: the pane that comes in slides a little from its own side. */
+.sb-board .sb-teams { animation: sb-pane 0.2s ease-out; --from: -12px; }
+.sb-board .sb-bracket { animation: sb-pane 0.2s ease-out; --from: 12px; }
+@keyframes sb-pane { from { transform: translateX(var(--from)); opacity: 0.3; } }
 .sb-seg { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 14px; background: #262A33; }
 .sb-seg__btn { height: 44px; border: 0; border-radius: 11px; background: transparent; font: 400 1.1rem/1 var(--sb-shout); }
-.sb-seg__btn[aria-selected='true'] { background: var(--sb-hot); }
 .sb-readout { text-align: center; font: 400 clamp(3.8rem, 20vw, 5.2rem) / 1 var(--sb-shout); font-feature-settings: 'tnum'; font-variant-numeric: tabular-nums; }
 .sb-readout small { font-size: 0.5em; color: #F15A28; }
 .sb-sheet[data-state='paused'] .sb-readout { opacity: 0.6; }
@@ -268,7 +304,7 @@ form { display: grid; gap: 10px; margin-top: 14px; }
    and the whole tree small. Same one-screen rule: only the small tree may scroll. */
 .sb-modes { display: grid; grid-template-columns: 1fr 1fr; flex: none; padding: 4px; border-radius: 14px; background: var(--sb-shade); }
 .sb-modes__btn { height: 40px; border: 0; border-radius: 11px; background: transparent; font: 400 1.05rem/1 var(--sb-shout); }
-.sb-modes__btn[aria-selected='true'] { background: #fff; color: var(--sb-field); box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.45); }
+.sb-modes__btn[aria-selected='true'] { color: var(--sb-field); }
 .sb-bracket { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .sb-br-setup, .sb-br-run { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .sb-br-title { margin: 0; font: 400 1.3rem/1.1 var(--sb-label); letter-spacing: 0.05em; text-transform: uppercase; color: #FCB614; }
@@ -349,7 +385,8 @@ form { display: grid; gap: 10px; margin-top: 14px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body { transition: none; }
+  body, .sb-pill, .sb-club, .sb-modes__btn, .sb-seg__btn, .sb-sheet, .sb-scrim { transition: none; }
+  .sb-board .sb-teams, .sb-board .sb-bracket { animation: none; }
   .sb-plus.is-bump .sb-plus__num { animation: none; }
   .sb-plus:active:not(:disabled), .sb-wide:active:not(:disabled), .sb-go:active, .sb-quiet:active, .sb-br-plate:active:not(:disabled) { translate: none; }
   .sb-br-undo i { animation: none; }

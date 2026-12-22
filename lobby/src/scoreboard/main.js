@@ -150,6 +150,35 @@ function setLive(state) {
 
 // ── Drawing ──────────────────────────────────────────────────────────────
 
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+/**
+ * The plate behind a row of choices: it glides to choice `at` (a transform, so a
+ * second tap turns it round where it is). Null = no choice; coming from none it
+ * appears in place.
+ */
+function slidePill(id, at) {
+  const pill = $(id);
+  if (at == null || at < 0) { pill.dataset.on = '0'; return; }
+  if (pill.dataset.on === '1' && pill.style.getPropertyValue('--at') === String(at)) return;
+  const place = pill.dataset.on !== '1';
+  if (place) pill.style.transition = 'none';
+  pill.style.setProperty('--at', String(at));
+  if (place) { void pill.offsetWidth; pill.style.transition = ''; }
+  pill.dataset.on = '1';
+}
+
+/** A changed score comes up from below (down from above when points came off). */
+function roll(el, up) {
+  if (calm.matches || !el.animate) return;
+  for (const a of el.getAnimations()) a.cancel();
+  el.animate([{ transform: `translateY(${up ? 40 : -40}%)`, opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+}
+/** The plate just tapped +1: it has its own bump. */
+let bumped = '';
+/** The club and teams the numbers on the plates belong to: only a change within one game rolls. */
+let numbersFor = '';
+
 function render() {
   const club = board?.active ?? null;
   document.body.style.setProperty('--sb-field', CLUB_FIELDS[club || 'none']);
@@ -159,11 +188,13 @@ function render() {
     btn.setAttribute('aria-pressed', String(c === club));
     if (c !== armedSwitch) setText(btn, SCORE_CLUB_WORDS[c]);
   }
+  slidePill('club-pill', club ? [...document.querySelectorAll('.sb-club')].findIndex((b) => /** @type {HTMLElement} */ (b).dataset.club === club) : null);
   // Scoring or a bracket (owner 2026-12-02): the switch shows only while a club is up.
   if (!club) mode = 'score';
   $('modes').hidden = !club;
   for (const b of document.querySelectorAll('.sb-modes__btn')) b.setAttribute('aria-selected', String(/** @type {HTMLElement} */ (b).dataset.mode === mode));
   const inBracket = Boolean(club) && mode === 'bracket';
+  slidePill('mode-pill', club ? Number(inBracket) : null);
   $('teams').hidden = inBracket;
   $('bracket').hidden = !inBracket;
   $('end-btn').hidden = inBracket;
@@ -173,14 +204,19 @@ function render() {
   const playing = teamsFor(board, club);
   buildTeams(playing);
   const shown = shownScores(board, club, pending);
+  const sameGame = numbersFor === `${club}:${playing.join()}`;
+  numbersFor = `${club}:${playing.join()}`;
   for (const t of playing) {
     const num = document.querySelector(`.sb-plus[data-team="${t}"] .sb-plus__num`);
     if (num && num.textContent !== String(shown[t])) {
+      const up = shown[t] > Number(num.textContent);
       num.textContent = String(shown[t]);
+      if (sameGame && t !== bumped) roll(num, up);
     }
     /** @type {HTMLButtonElement} */ (document.querySelector(`.sb-plus[data-team="${t}"]`)).disabled = !club;
     /** @type {HTMLButtonElement} */ (document.querySelector(`.sb-minus[data-team="${t}"]`)).disabled = !club || shown[t] <= 0;
   }
+  bumped = '';
   /** @type {HTMLButtonElement} */ ($('end-btn')).disabled = !club;
   if (!endTimer) setText($('end-btn'), endWords(boardHasPoints(), false));
   const sounds = soundsPending ?? board?.sounds === true;
@@ -238,6 +274,7 @@ let timerSecs = 60;
 function drawSheet() {
   const r = board?.clock ? clockReading(board.clock, serverNow()) : null;
   for (const b of document.querySelectorAll('.sb-seg__btn')) b.setAttribute('aria-selected', String(/** @type {HTMLElement} */ (b).dataset.kind === sheetKind));
+  slidePill('seg-pill', Number(sheetKind === 'timer'));
   const mine = r && r.kind === sheetKind ? r : null;
   const ms = mine ? mine.ms : sheetKind === 'timer' ? timerSecs * 1000 : 0;
   const face = clockFace(ms, sheetKind);
@@ -388,6 +425,7 @@ function bump(team, delta) {
   el.classList.remove('is-bump');
   void (/** @type {HTMLElement} */ (el)).offsetWidth;
   el.classList.add('is-bump');
+  bumped = team;
 }
 
 let flashTimer = 0;

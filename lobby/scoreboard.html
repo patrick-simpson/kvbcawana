@@ -34,6 +34,7 @@
 
     <main id="board" class="sb-board" hidden>
       <div class="sb-toggle" role="group" aria-label="Which club is playing">
+        <i id="club-pill" class="sb-pill" aria-hidden="true"></i>
         <button type="button" class="sb-club" data-club="tnt" aria-pressed="false">T&amp;T</button>
         <button type="button" class="sb-club" data-club="sparks" aria-pressed="false">SPARKS</button>
         <button type="button" class="sb-club" data-club="cubbies" aria-pressed="false">CUBBIES</button>
@@ -55,6 +56,7 @@
 
       <!-- Scoring or a bracket (owner 2026-12-02: "live game brackets"); only while a club is up. -->
       <div id="modes" class="sb-modes" role="tablist" aria-label="Scoring or bracket" hidden>
+        <i id="mode-pill" class="sb-pill" aria-hidden="true"></i>
         <button type="button" role="tab" class="sb-modes__btn" data-mode="score" aria-selected="true">Scoring</button>
         <button type="button" role="tab" class="sb-modes__btn" data-mode="bracket" aria-selected="false">Bracket</button>
       </div>
@@ -93,6 +95,7 @@
     <section id="sheet" class="sb-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
       <h2 id="sheet-title" class="sb-visually-hidden">Stopwatch and timer</h2>
       <div class="sb-seg" role="tablist">
+        <i id="seg-pill" class="sb-pill" aria-hidden="true"></i>
         <button type="button" role="tab" class="sb-seg__btn" data-kind="stopwatch" aria-selected="true">Stopwatch</button>
         <button type="button" role="tab" class="sb-seg__btn" data-kind="timer" aria-selected="false">Timer</button>
       </div>
