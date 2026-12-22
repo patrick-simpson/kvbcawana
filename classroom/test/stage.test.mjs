@@ -237,6 +237,55 @@ describe('the Sparks remote on the classroom screen', { skip: SKIP }, () => {
     await page.close();
   });
 
+  it('YouTube that does not load says so, and the next press tries again', async () => {
+    const page = await open(CLUB_NIGHT);
+    let asked = 0;
+    let blocked = true;
+    await page.route('https://www.youtube.com/iframe_api', (route) => {
+      asked += 1;
+      if (blocked) return route.abort();
+      return route.fulfill({ contentType: 'text/javascript', body: 'window.YT = window.__standIn; window.onYouTubeIframeAPIReady();' });
+    });
+    await page.evaluate(() => { window.__standIn = window.classroomYouTube; window.classroomYouTube = undefined; window.classroomStageTuning.loadMs = 1500; });
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    const words = () => page.evaluate(() => document.getElementById('show').textContent);
+    show(VIDEO);
+    await page.waitForFunction(() => /could not be loaded/.test(document.getElementById('show').textContent));
+    assert.equal(await words(), 'The video could not be loaded. Check the internet, then press it again.');
+    assert.equal(await page.evaluate(() => document.querySelectorAll('script[src*="youtube"]').length), 0, 'the failed script is off the page');
+    // The internet is back: the same button pressed again plays it, the words gone.
+    blocked = false;
+    show(VIDEO);
+    await page.waitForFunction(() => window.__yt.calls.includes('play'));
+    assert.equal(asked, 2);
+    assert.equal(await words(), '');
+    // A video YouTube will not play any more: said, and the words stay.
+    await page.evaluate(() => window.__yt.player.opts.events.onError({ data: 100 }));
+    assert.equal(await words(), 'YouTube will not play this video here. It may have been taken down.');
+    await page.close();
+  });
+
+  it('a script that never answers is given up on, with loading words until then; a PDF says it is loading', async () => {
+    const page = await open(CLUB_NIGHT);
+    await page.route('https://www.youtube.com/iframe_api', () => { /* never answered */ });
+    await page.evaluate(() => { window.classroomYouTube = undefined; window.classroomStageTuning.loadMs = 1500; });
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    show(VIDEO);
+    await page.waitForFunction(() => document.getElementById('show').textContent === 'Loading the video…');
+    await page.waitForFunction(() => document.getElementById('show').textContent.startsWith('The video could not be loaded.'));
+    // The PDF reader held back: the words, then the page and no words.
+    await page.evaluate(() => {
+      const real = window.classroomPdfLib;
+      window.classroomPdfLib = { getDocument: (o) => ({ promise: new Promise((ok) => { window.__openPdf = ok; }).then(() => real.getDocument(o).promise) }) };
+    });
+    show({ id: 'bpdf00009', kind: 'pdf', title: 'Song sheet', file: 'fabcdefghijkl0005', type: 'application/pdf' });
+    await page.waitForFunction(() => document.getElementById('show').textContent === 'Loading the PDF…' && window.__openPdf);
+    await page.evaluate(() => window.__openPdf());
+    await page.waitForSelector('.cr-show-pdf');
+    assert.equal(await page.evaluate(() => document.getElementById('show').textContent), '');
+    await page.close();
+  });
+
   it('a video plays in the privacy-enhanced player; commands run once; no welcome over it; it ends back to the schedule', async () => {
     const page = await open(CLUB_NIGHT);
     await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');

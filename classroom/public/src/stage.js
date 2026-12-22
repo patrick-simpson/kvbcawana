@@ -47,7 +47,7 @@ const YT_API = 'https://www.youtube.com/iframe_api';
 // the poll is only its safety net, and keeps the remote's "the TV is on" (the
 // Worker's CLASSROOM_ONLINE_MS, 45 s) true. Every 5 s around the clock was most of
 // the account's free daily requests (2026-11-03), so 30 s.
-const TUNING = { pollMs: 30000, reportVideoMs: 10000, swoopMs: 900,  timeoutMs: 8000, offerMs: 1500, offerWaitMs: 60000 };
+const TUNING = { pollMs: 30000, reportVideoMs: 10000, swoopMs: 900,  timeoutMs: 8000, loadMs: 10000, offerMs: 1500, offerWaitMs: 60000 };
 const V = new URL(import.meta.url).search; // the build stamp, carried to the modules this loads
 const tuning = () => Object.assign({}, TUNING, window.classroomStageTuning || {});
 
@@ -418,22 +418,20 @@ export async function createStage(deps) {
     p.className = 'cr-show-missing';
     p.textContent = words;
     layer.append(p);
+    return p;
   }
 
   /* ── A PDF, one page at a time ── */
   async function pdfLib() {
     if (window.classroomPdfLib) return window.classroomPdfLib;
-    if (window.pdfjsLib) return window.pdfjsLib;
-    await new Promise((ok, no) => {
-      const s = document.createElement('script');
+    if (!window.pdfjsLib) await loadScript((s, ok) => {
       s.src = `${PDFJS}pdf.min.js`;
       s.integrity = PDFJS_SRI;
       s.crossOrigin = 'anonymous';
       s.onload = ok;
-      s.onerror = no;
-      document.head.append(s);
     });
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc = await pdfWorkerUrl();
+    // Its second half too, or it opens nothing (asked for again if it did not come last time).
+    if (!window.pdfjsLib.GlobalWorkerOptions.workerSrc) window.pdfjsLib.GlobalWorkerOptions.workerSrc = await pdfWorkerUrl();
     return window.pdfjsLib;
   }
 
@@ -441,6 +439,7 @@ export async function createStage(deps) {
     layer.classList.add('cr-show--pdf');
     if (!blob) { missing('The PDF could not be loaded.'); return; }
     const gen = showGen;
+    const wait = missing('Loading the PDF…');
     try {
       const lib = await pdfLib();
       if (gen !== showGen) return;
@@ -451,7 +450,12 @@ export async function createStage(deps) {
       pdfDoc = { file, doc };
       pdfPages = doc.numPages;
       await drawPdfPage(page, false);
-    } catch { if (gen === showGen) missing('The PDF could not be opened.'); }
+      wait.remove();
+    } catch {
+      if (gen !== showGen) return;
+      wait.remove();
+      missing('The PDF could not be opened. Check the internet, then press it again.');
+    }
   }
 
   async function drawPdfPage(page, animate) {
@@ -549,28 +553,56 @@ export async function createStage(deps) {
     s.video.srcObject = null;
   }
 
+  /** Another site's script, given `loadMs` to say it is ready. One that failed or never
+      answered is taken off the page, so the next press asks for it afresh.
+      @param {(s: HTMLScriptElement, ok: (v?: any) => void) => void} set */
+  function loadScript(set) {
+    const s = document.createElement('script');
+    return new Promise((ok, no) => {
+      const timer = setTimeout(no, tuning().loadMs, new Error('no answer'));
+      set(s, (v) => { clearTimeout(timer); ok(v); });
+      s.onerror = () => { clearTimeout(timer); no(new Error('not loaded')); };
+      document.head.append(s);
+    }).catch((e) => { s.remove(); throw e; });
+  }
+
   /* ── YouTube ── */
   function ytApi() {
     if (window.classroomYouTube) return Promise.resolve(window.classroomYouTube);
     if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
-    return new Promise((ok) => {
-      const prev = window.onYouTubeIframeAPIReady;
-      window.onYouTubeIframeAPIReady = () => { if (typeof prev === 'function') prev(); ok(window.YT); };
-      if (!document.querySelector(`script[src="${YT_API}"]`)) {
-        const s = document.createElement('script');
-        s.src = YT_API;
-        document.head.append(s);
-      }
+    return loadScript((s, ok) => {
+      window.onYouTubeIframeAPIReady = () => ok(window.YT);
+      s.src = YT_API;
     });
   }
 
+  const VIDEO_FAILED = 'The video could not be loaded. Check the internet, then press it again.';
   async function playVideo(b) {
     layer.classList.add('cr-show--video');
     const host = document.createElement('div');
     host.id = 'cr-yt';
     layer.append(host);
-    const YT = await ytApi();
-    if (!layer.contains(host)) return;
+    const gen = showGen;
+    const wait = missing('Loading the video…');
+    /** @param {string} words */
+    const failed = (words) => {
+      if (gen !== showGen || over) return;
+      over = true;
+      clearTimeout(timer);
+      if (player) { try { player.destroy(); } catch { /* gone */ } }
+      player = null;
+      media = null;
+      layer.replaceChildren();
+      missing(words);
+      report();
+    };
+    let timer = 0;
+    let over = false;
+    let YT;
+    try { YT = await ytApi(); } catch { failed(VIDEO_FAILED); return; }
+    if (gen !== showGen) return;
+    // The player's own page is YouTube's too, and can hang the same way.
+    timer = window.setTimeout(() => failed(VIDEO_FAILED), tuning().loadMs);
     player = new YT.Player(host, {
       host: 'https://www.youtube-nocookie.com',
       videoId: b.youtube,
@@ -578,11 +610,14 @@ export async function createStage(deps) {
       height: '100%',
       playerVars: { autoplay: 1, controls: 0, rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3, fs: 0, disablekb: 1, start: b.start || 0, origin: window.location.origin },
       events: {
-        onReady: (e) => { playerReady = true; media = ytMedia(); try { e.target.playVideo(); } catch { /* blocked */ } report(); },
+        onReady: (e) => { if (gen !== showGen || over) return; clearTimeout(timer); wait.remove(); playerReady = true; media = ytMedia(); try { e.target.playVideo(); } catch { /* blocked */ } report(); },
         onStateChange: (e) => {
+          if (over) return;
           if (e.data === 0) ended();
           report();
         },
+        // 5 is the player itself; the rest say this video is gone, private or not allowed here.
+        onError: (e) => failed(e && e.data === 5 ? VIDEO_FAILED : 'YouTube will not play this video here. It may have been taken down.'),
       },
     });
   }
@@ -625,7 +660,7 @@ export async function createStage(deps) {
     const blob = await fetchFile(b.file);
     if (showKey !== key || !layer.contains(wait)) return; // replaced while it came over
     wait.remove();
-    if (!blob) { missing('The video could not be loaded.'); return; }
+    if (!blob) { missing(VIDEO_FAILED); return; }
     blobUrl = URL.createObjectURL(blob);
     const v = document.createElement('video');
     v.className = 'cr-show-screen';
