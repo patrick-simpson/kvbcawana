@@ -177,6 +177,9 @@ export const GameTimeView = ({ now, window: gameWindow, endsAt, tally, clock = n
               key={middle}
               data-middle={middle}
               className="flex flex-col items-center"
+              // Its own, not the view's: the view has long finished arriving when a change-over mounts this.
+              initial="hidden"
+              animate="shown"
               exit={{ opacity: 0, transition: { duration: DUR.exit, ease: EASE.exit } }}
             >
               <motion.div variants={part(0)}>

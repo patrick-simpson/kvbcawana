@@ -34,11 +34,15 @@ describe('the clock in the middle', () => {
     expect(container.querySelector('[data-middle="game-clock"] [data-timer]')).not.toBeNull();
     rerender(withClock(timer));
     await waitFor(() => expect(container.querySelector('[data-middle="score-clock"] .pj-score-clock')).not.toBeNull());
+    // Really on the wall, not only in the page: whatever arrives late has to land by itself.
+    const seen = () => [...container.querySelectorAll('[data-middle] > div')].map((el) => Number(el.style.opacity || 1));
+    await waitFor(() => expect(seen()).toEqual([1, 1]));
     expect(container.querySelector('[data-timer]')).toBeNull();
     expect(container.textContent).toMatch(/10:00/);   // the game clock, in the chip meanwhile
     rerender(withClock(null));
     await waitFor(() => expect(container.querySelector('[data-middle="game-clock"] [data-timer]')).not.toBeNull());
     expect(container.querySelector('.pj-score-clock')).toBeNull();
+    await waitFor(() => expect(seen()).toEqual([1, 1]));
   });
 });
 
