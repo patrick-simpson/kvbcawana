@@ -167,6 +167,15 @@ describe('the facts of a text', () => {
     }
   });
 
+  it('lets a link\'s address change its capitals, never its path', () => {
+    expect(sameFacts('See Kvbchurch.org/Pajama', 'See kvbchurch.org/Pajama')).toBe(true);
+    expect(sameFacts('See HTTPS://KVBChurch.org/Pajama?x=1', 'See https://kvbchurch.org/Pajama?x=1')).toBe(true);
+    expect(sameFacts('Write Awana@KVBChurch.org', 'Write awana@kvbchurch.org')).toBe(true);
+    expect(sameFacts('See https://kvbchurch.org/Pajama', 'See https://kvbchurch.org/pajama')).toBe(false);
+    expect(sameFacts('See kvbchurch.org/a/X', 'See kvbchurch.org/a/Y')).toBe(false);
+    expect(sameFacts('See https://kvbchurch.org/p?Id=A', 'See https://kvbchurch.org/p?Id=a')).toBe(false);
+  });
+
   it('lets a day or month name change its capitals, and nothing else about it or the date', () => {
     expect(sameFacts('Club is wed, Jan 6 at 6 PM', 'Club is Wed, Jan 6 at 6 PM')).toBe(true);
     expect(sameFacts('Club is Wed, Jan 6 at 6 PM', 'Club is wed, Jan 6 at 6 PM')).toBe(true);

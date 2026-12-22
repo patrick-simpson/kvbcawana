@@ -44,7 +44,13 @@ function dayOrMonth(w) {
 export function factsOf(text, anyCase = false) {
   /** @type {string[]} */
   const links = [];
-  const keep = (/** @type {string} */ s) => { links.push(s.toLowerCase().replace(/[.,;:!?]+$/, '').replace(/\s+/g, ' ')); return ' '; };
+  // A link's address is not case-sensitive, its path is: only the part before the first "/" (or "?", "#") is lowercased.
+  const keep = (/** @type {string} */ s) => {
+    const t = s.replace(/[.,;:!?]+$/, '').replace(/\s+/g, ' ');
+    const cut = /^(?:[a-z][a-z0-9+.-]*:\/\/)?[^/?#]*/i.exec(t)?.[0].length ?? 0;
+    links.push(t.slice(0, cut).toLowerCase() + t.slice(cut));
+    return ' ';
+  };
   const rest = String(text || '').replace(PICTURE_RE, keep).replace(LINK_RE, keep)
     .replace(/(\d),(?=\d{3}(?!\d))/g, '$1').replace(/(\d):00(?!\d)/g, '$1')
     .replace(/(\d)\s*([ap])\.?\s?m\b\.?/gi, '$1 $2m ');
