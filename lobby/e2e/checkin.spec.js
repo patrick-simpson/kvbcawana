@@ -739,6 +739,7 @@ test('simple check-in (owner 2026-10-15): on by default, one tap for a child, "C
   // A family: its own "Check in all 2" strip, one tap, both in, nothing ticked.
   const all = page.locator('.famw', { hasText: 'Tester' }).getByRole('button', { name: /^Check in all 2/ });
   await expect(all).toBeVisible();
+  await page.waitForTimeout(500);   // the undo put Zed's tile back: a tap within 300 ms of a tile moving does nothing
   await all.click();
   await expect(page.locator('#toast')).toContainText('Tester: 2 checked in', { timeout: 10_000 });
   // The bar names the whole tap; the next tap ends it.
@@ -1442,6 +1443,79 @@ test('a new familiesAt on the roster answer reads the families again, so a newly
   await expect.poll(() => world.familiesCalls, { timeout: 15_000 }).toBe(2);
   await expect(page.locator('.fam', { hasText: 'Tester' })).toHaveCount(1);
   await expect(page.locator('.fam', { hasText: 'Tester' })).toContainText('Dee');
+});
+
+/** Twelve one-child families, by last name: Fam00 to Fam11. */
+const dozen = () => Array.from({ length: 12 }, (_, i) => ({ clubberId: String(700 + i), first: 'Kid', last: `Fam${String(i).padStart(2, '0')}`, club: 'Sparks', clubId: '2', checkedIn: false }));
+
+// The review of 2026-12-22: 2.7 s after a check-in every later tile slid up a place, so the next tap could take the wrong family.
+test('tiles stay put while people are tapping; the gaps close in one move once the page is quiet, and a tap on a tile that just moved does nothing', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { world } = await stubSite(page, { kids: dozen(), barf: false, simple: true });
+  world.busyFirst = false;
+  world.households = [];
+  await signIn(page);
+  const list = page.locator('#list');
+  await expect(list).toContainText('12 families still to come', { timeout: 10_000 });
+  const box = (name) => page.locator(`.fam[aria-label^="${name}"]`).boundingBox();
+  await page.waitForTimeout(700);   // the tiles have landed
+  const spot = await box('Kid Fam05');
+  // Tap a child every second for five seconds: longer than a finished tile used to stay. (On a slow
+  // computer a "second" can pass the quiet time, so a finger also keeps touching the page.)
+  await page.evaluate(() => { window.keep = setInterval(() => document.dispatchEvent(new Event('pointerdown')), 200); });
+  for (const n of ['00', '01', '02', '03', '04']) {
+    await page.locator(`.fam[aria-label^="Kid Fam${n}"]`).click();
+    await page.waitForTimeout(1000);
+  }
+  expect(await box('Kid Fam05')).toEqual(spot);
+  await expect(page.locator('.fam')).toHaveCount(12);
+  await expect(page.locator('.fam.all-done')).toHaveCount(5);
+  await expect(list.locator('.lead')).toHaveText('7 families still to come');
+  await expect(page.locator('#count-pill')).toHaveText('5 in');
+  // Quiet: all five go in one move, and Fam05 has the first place.
+  await page.evaluate(() => clearInterval(window.keep));
+  await page.evaluate(() => {
+    window.counts = [];
+    new MutationObserver(() => window.counts.push(document.querySelectorAll('#list .fam').length)).observe(document.getElementById('list'), { childList: true });
+  });
+  await expect(page.locator('.fam')).toHaveCount(7, { timeout: 8000 });
+  expect([...new Set(await page.evaluate(() => window.counts))]).toEqual([7]);
+  await page.waitForTimeout(400);
+  expect(await box('Kid Fam05')).not.toEqual(spot);
+  // A tap on a tile that has only just taken this place is not a choice.
+  const posts = world.posts.length;
+  await page.evaluate(() => { document.querySelector('#list .fam')._movedAt = Date.now(); });
+  const first = await box('Kid Fam05');
+  await page.mouse.click(first.x + 40, first.y + 40);
+  await page.waitForTimeout(400);
+  expect(world.posts).toHaveLength(posts);
+  await page.mouse.click(first.x + 40, first.y + 40);
+  await expect.poll(() => world.posts.length).toBe(posts + 1);
+});
+
+test('a child checked in on another phone keeps their place, ticked, and is off the count, until the page is quiet', async ({ page }) => {
+  const { world } = await stubSite(page, { kids: dozen(), barf: false, simple: true });
+  world.busyFirst = false;
+  // The page matches households by name, letters only: two children with names of their own.
+  world.kids = world.kids.map((k) => (k.clubberId === '702' ? { ...k, first: 'Ada', last: 'Tester' } : k.clubberId === '703' ? { ...k, first: 'Ben', last: 'Tester' } : k));
+  world.households = [['Ada Tester', 'Ben Tester']];
+  await signIn(page);
+  await expect(page.locator('#list')).toContainText('11 families still to come', { timeout: 10_000 });
+  await page.waitForTimeout(700);   // the tiles have landed: a tap on one that has just moved does nothing
+  world.kids = world.kids.map((k) => (k.clubberId === '700' ? { ...k, checkedIn: true } : k));
+  const strip = page.locator('.famw .famall');
+  const rows = () => page.locator('.famw').evaluate((e) => [e.offsetTop, e.offsetHeight]);
+  const before = await rows();
+  await strip.click();
+  await expect(strip).toHaveText('Checked in ✓', { timeout: 8000 });
+  expect(await rows()).toEqual(before);   // the strip says it in its own place: the row keeps its size
+  await page.evaluate(() => { window.keep = setInterval(() => document.dispatchEvent(new Event('pointerdown')), 200); });
+  await expect(page.locator('.fam[aria-label^="Kid Fam00"]')).toContainText('Checked in ✓', { timeout: 12_000 });   // the 6 s roster read
+  await expect(page.locator('#list .lead')).toHaveText('9 families still to come');
+  await expect(page.locator('#count-pill')).toHaveText('3 in');
+  expect(await rows()).toEqual(before);
+  await page.evaluate(() => clearInterval(window.keep));
+  await expect(page.locator('#list .fam')).toHaveCount(9, { timeout: 8000 });
 });
 
 // The review of 2026-12-22: the fourth child of a family was a cut line on a phone.

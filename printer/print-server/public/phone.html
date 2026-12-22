@@ -189,9 +189,17 @@
   .fams { display: grid; gap: 8px; }
   /* Simple check-in (owner 2026-10-15): a family tile with its one-tap "Check in all N" strip. */
   .famw { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
-  .famw > .fam { flex: 1 1 auto; min-height: 0; }
+  .famw > .fam { flex: 1 1 auto; min-height: 0; animation: none; }
   .famall { flex: 0 0 auto; min-height: 34px; border: 0; border-radius: 12px; cursor: pointer; background: var(--c-blue-deep); color: #fff;
     font-family: var(--f-shout); font-size: 16px; letter-spacing: .01em; padding: 4px 10px; }
+  /* Once tapped, the strip says how the family is doing, in the same place: the tile never changes size. */
+  .famall.going, .famall.done { cursor: default; font-family: var(--f-read); font-weight: 700; font-size: 13px; line-height: 1.15; }
+  .famall.going { background: #DCE6F4; color: var(--c-blue-deep); }
+  .famall.done { background: #E3F2E7; color: var(--good); }
+  /* Checked in, and kept in its place until the tapping stops (tidyDone). */
+  .fam.all-done { background: #F1F5F9; box-shadow: none; }
+  .fam.all-done .fn { color: var(--ink-faint); }
+  .fam.all-done .dot { opacity: .5; }
   .switchrow { display: flex; align-items: center; justify-content: space-between; gap: 14px; cursor: pointer; }
   .switchrow b { font-family: var(--f-shout); font-weight: 400; font-size: 20px; color: var(--c-blue-deep); }
   .switchrow input { appearance: none; -webkit-appearance: none; flex: 0 0 auto; width: 56px; height: 32px; border-radius: 16px; background: #CBD5E1; position: relative; cursor: pointer; transition: background 150ms; margin: 0; }
@@ -243,6 +251,9 @@
   .away { margin-top: 18px; }
   .away .lead { color: var(--ink-faint); }
   .famsm.inactive .tag { font-size: 12px; font-weight: 700; color: var(--ink-faint); margin-left: auto; }
+  .famsm.all-done { background: #F1F5F9; box-shadow: none; }
+  .famsm.all-done .nm { color: var(--ink-faint); }
+  .famsm.all-done .tag { font-size: 13px; font-weight: 700; color: var(--good); margin-left: auto; }
   .awayrow { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
   .famsm { display: flex; align-items: center; gap: 7px; height: 44px; padding: 0 10px; border-radius: 12px; box-shadow: 0 1px 4px rgba(15,23,42,.08); }
   .famsm .dots { display: flex; gap: 3px; flex: none; }
@@ -364,7 +375,7 @@
   .btn:active, .opt:active, .pill:active, .round:active, .row button:active, .cpick button:active, .mode-btn:active, .undo-btn:active { scale: 1.06 .9; translate: 0 3px; transition-duration: 80ms; transition-timing-function: ease-out; }
   .card.in:active { scale: none; translate: none; }
   @keyframes land { 0% { opacity: 0; translate: 0 16px; scale: .84 1.16; } 45% { opacity: 1; translate: 0 -3px; scale: 1.07 .93; } 70% { translate: 0 0; scale: .98 1.02; } 100% { opacity: 1; translate: 0 0; scale: 1 1; } }
-  .fam, .fcard, .card, .famsm, .tile, .noclub { animation: land 480ms cubic-bezier(.3,.7,.4,1) both; }
+  .fam, .fcard, .card, .famsm, .famw, .tile, .noclub { animation: land 480ms cubic-bezier(.3,.7,.4,1) both; }
   .stay { animation: none !important; }
   .ghosts { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
   .ghosts > * { position: fixed; display: block !important; margin: 0 !important; }
@@ -1213,6 +1224,7 @@ function applyRoster(data) {
   var old = {};
   KIDS.forEach(function(k) { old[kidKey(k)] = k; });
   var news = [];
+  var held = false;
   KIDS = (data.kids || []).map(function(k) {
     // Checked in on another device since the last read (this page's own taps are already marked here).
     var was = old['id:' + String(k.clubberId)];
@@ -1223,6 +1235,9 @@ function applyRoster(data) {
     return !ONLY || ONLY.indexOf(clubKit(sk.club)) !== -1;
   }).map(function(sk) {
     var key = kidKey(sk);
+    // Checked in on another device: their tile stays put, ticked, until the tapping stops (tidyDone).
+    var was = old[key];
+    if (hadRoster && was && !was.checkedIn && sk.checkedIn && !STATE[key]) { STATE[key] = { status: 'done', at: Date.now() }; was.checkedIn = true; held = true; }
     // A child mid-tap keeps their record, but takes the newest share numbers (11-18: a child
     // tapped before the balances arrived printed with none).
     if (Object.prototype.hasOwnProperty.call(STATE, key) && old[key]) { old[key].shares = sk.shares; old[key].gained = sk.gained; return old[key]; }
@@ -1233,11 +1248,14 @@ function applyRoster(data) {
   (data.kids || []).forEach(function(k) {
     var key = 'id:' + String(k.clubberId);
     if (k.checkedOut === true && LOCAL.out.indexOf(key) === -1) {
+      var here = KIDS.filter(function(x) { return kidKey(x) === key; })[0];
+      if (hadRoster && here && !OUT[key] && stillHere(here)) { OUT[key] = { status: 'done', at: Date.now() }; held = true; }
       LOCAL.out.push(key); outMoved = true;
-      if (hadRoster && !OUT[key] && (!ONLY || ONLY.indexOf(clubKit(k.club || '')) !== -1)) news.push({ name: (String(k.first || '') + ' ' + String(k.last || '')).trim(), out: true });
+      if (hadRoster && (!OUT[key] || OUT[key].status === 'done') && (!ONLY || ONLY.indexOf(clubKit(k.club || '')) !== -1)) news.push({ name: (String(k.first || '') + ' ' + String(k.last || '')).trim(), out: true });
     }
   });
   if (outMoved) saveLocal();
+  if (held) tidySoon();
   if (news.length) showNews(news);
   // "Not here the last two club nights" from the Worker (owner 2026-10-15): every phone, no passphrase.
   AWAY_READY = data.awayReady === true;
@@ -1367,18 +1385,26 @@ function loadRecent() {
 }
 
 // ── Smooth redraws (the touch check-in's): keyed tiles, FLIP, pop-outs ─────
-var SPRING = 'linear(0, 0.213, 0.605, 0.93, 1.103, 1.142, 1.106, 1.05, 1.006, 0.984, 0.98, 0.986, 0.994, 1, 1.002, 1.003, 1)';
+// The tiles close up in one short move that never swings past its end (2026-12-22: the lobby's
+// spring threw them past the edge of a phone). A family's tile and its strip are one piece.
+var MOVE_MS = 250;
+var MOVE_EASE = 'cubic-bezier(.25,.7,.3,1)';
+var MOVED_GUARD_MS = 300;      // a tap this soon after the tile under it changed is not a choice
 var kd = { prev: {}, next: {}, fresh: 0 };
 var joy = {};
 function calm() { return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+// A piece moves as one: a tile, or a family's tile with its strip (the strip and tile are inside it).
+function isPiece(e) { return !(e.parentNode && e.parentNode.closest && e.parentNode.closest('[data-k]')); }
 function beginKeyed(list) {
   var prev = {};
   list.querySelectorAll('[data-k]').forEach(function(e) {
-    prev[e.dataset.k] = { el: e, r: e.getBoundingClientRect(), pc: e.parentNode ? e.parentNode.className : '' };
+    prev[e.dataset.k] = { el: e, r: e.getBoundingClientRect(), pc: e.parentNode ? e.parentNode.className : '', inner: !isPiece(e) };
   });
+  // Seen where it was mid-move, then measured without the move.
+  Object.keys(prev).forEach(function(k) { var a = prev[k].el._move; if (a) { a.cancel(); prev[k].el._move = null; } });
   kd = { prev: prev, next: {}, fresh: 0 };
 }
-function keyed(tag, cls, k) {
+function keyed(tag, cls, k, inner) {
   var o = kd.prev[k], e;
   if (o && o.el.tagName === tag.toUpperCase() && !kd.next[k]) {
     e = o.el;
@@ -1388,28 +1414,37 @@ function keyed(tag, cls, k) {
     e.onclick = null;
   } else {
     e = el(tag, cls);
-    e.style.animationDelay = Math.min(kd.fresh++, 12) * 18 + 'ms';
+    if (!inner) e.style.animationDelay = Math.min(kd.fresh++, 12) * 18 + 'ms';
   }
-  e.type = 'button';
+  if (tag === 'button') { e.type = 'button'; e.disabled = false; }
   e.dataset.k = k;
   kd.next[k] = e;
   return e;
 }
 function endKeyed() {
-  if (calm()) return;
+  var now = Date.now(), had = Object.keys(kd.prev).length > 0, still = calm();
   Object.keys(kd.next).forEach(function(k) {
     var o = kd.prev[k], e = kd.next[k];
-    if (!o || o.el !== e || !e.animate || !e.isConnected) return;
+    if (!e.isConnected || !isPiece(e)) return;
+    // Where the tile lies on the page, its own motion aside: a new place is marked for the tap guard.
+    var at = e.offsetLeft + ',' + e.offsetTop;
+    if (had && e._at !== at && now - lastTyped > 50) { e._movedAt = now; e._from = o ? o.r : null; }   // typing in the search box moves tiles too, but no finger is on them
+    e._at = at;
+    if (still || !o || o.el !== e || !e.animate) return;
     var r = e.getBoundingClientRect();
     if (!r.width || !o.r.width) return;
     var dx = o.r.left - r.left, dy = o.r.top - r.top, sx = o.r.width / r.width, sy = o.r.height / r.height;
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) return;
-    e.animate([{ transformOrigin: '0 0', transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')' },
-      { transformOrigin: '0 0', transform: 'none' }], { duration: 520, easing: SPRING });
+    // To another column: it comes up in its new place rather than cross the tiles beside it.
+    if (Math.abs(dx) > 8) { e._move = e.animate([{ opacity: .3 }, { opacity: 1 }], { duration: MOVE_MS, easing: 'ease-out' }); return; }
+    e._move = e.animate([{ transformOrigin: '0 0', transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')' },
+      { transformOrigin: '0 0', transform: 'none' }], { duration: MOVE_MS, easing: MOVE_EASE });
   });
+  if (still) return;
   Object.keys(kd.prev).forEach(function(k) {
     if (kd.next[k]) return;
     var o = kd.prev[k];
+    if (o.inner || (o.el.classList.contains('famw') && !o.el.querySelector('.fam, .fcard'))) return;   // inside a piece, or an empty shell
     if (!o.r.width || o.r.bottom < 0 || o.r.top > window.innerHeight) return;
     var holder = el('div', o.pc);
     holder.style.cssText = 'left:' + o.r.left + 'px;top:' + o.r.top + 'px;width:' + o.r.width + 'px;height:' + o.r.height + 'px';
@@ -1425,6 +1460,57 @@ function endKeyed() {
     a.onfinish = function() { holder.remove(); };
   });
 }
+
+// ── A tile never moves under a finger ──────────────────────────────────────
+// (2026-12-22: 2.7 s after a check-in the tile went and every later one slid up a place, so
+// the next tap could check in the wrong family.) Finished tiles stay where they are, greyed
+// with their tick, until nobody has touched the page for QUIET_MS; then every gap closes in
+// one move. A tap within MOVED_GUARD_MS of another tile coming under the finger does nothing.
+var DONE_SHOW_MS = 2500;       // a finished tile shows its tick at least this long
+var DONE_MIN_MS = 800;         // one finished this lately waits for the next tidy
+var QUIET_MS = 1500;
+var FAILED_SHOW_MS = 9000;
+var lastTouch = 0, lastRender = 0, lastTyped = 0, tidyTimer = null;
+function touched() { lastTouch = Date.now(); }
+['pointerdown', 'pointerup', 'touchmove', 'wheel', 'keydown'].forEach(function(t) { document.addEventListener(t, touched, { capture: true, passive: true }); });
+// A mouse on its way to a tile is reaching for it too; so is a list still scrolling (not our own redraw's scroll).
+$('list').addEventListener('pointermove', function(ev) { if (ev.pointerType === 'mouse') touched(); }, { passive: true });
+window.addEventListener('scroll', function() { if (Date.now() - lastRender > 150) touched(); }, { passive: true });
+function tidySoon() { if (!tidyTimer) tidyTimer = setTimeout(tidyDone, DONE_SHOW_MS); }
+function tidyDone() {
+  tidyTimer = null;
+  var now = Date.now(), oldest = Infinity, left = false;
+  var each = function(fn) { [STATE, OUT].forEach(function(all) { Object.keys(all).forEach(function(key) { if (all[key].status === 'done') fn(all, key, all[key].at || 0); }); }); };
+  each(function(all, key, at) { oldest = Math.min(oldest, at); });
+  if (oldest === Infinity) return;
+  var wait = Math.max(lastTouch + QUIET_MS, oldest + DONE_SHOW_MS) - now;
+  if (wait > 0) { tidyTimer = setTimeout(tidyDone, wait + 20); return; }
+  each(function(all, key, at) { if (now - at >= DONE_MIN_MS) delete all[key]; else left = true; });
+  if (left) tidySoon();
+  paint();
+}
+// A failed child's words go once the tapping has stopped too (their tile gets shorter).
+function whenQuiet(fn) {
+  var wait = lastTouch + QUIET_MS - Date.now();
+  if (wait > 0) setTimeout(function() { whenQuiet(fn); }, wait + 20); else fn();
+}
+var down = { key: '', moved: false };
+function pieceOf(t) {
+  var e = t && t.closest ? t.closest('[data-k]') : null;
+  while (e && !isPiece(e)) e = e.parentNode.closest('[data-k]');
+  return e;
+}
+$('list').addEventListener('pointerdown', function(ev) {
+  var p = pieceOf(ev.target);
+  var r = p && p._from, same = !!r && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;   // it was already under this finger
+  down = { key: p ? p.dataset.k : '', moved: !!p && !same && Date.now() - (p._movedAt || 0) < MOVED_GUARD_MS };
+}, true);
+$('list').addEventListener('click', function(ev) {
+  if (!ev.detail) return;      // the keyboard, or Enter in the search box: no finger to miss with
+  var p = pieceOf(ev.target);
+  if (!p || (!down.moved && down.key === p.dataset.k)) return;
+  ev.preventDefault(); ev.stopPropagation();
+}, true);
 
 // ── Drawing ────────────────────────────────────────────────────────────────
 function stripe(f) {
@@ -1442,7 +1528,8 @@ function nameSize(w, h) {
 var NAMES_MAX = 6;              // names a tile shows before "+N more" (never one alone behind it)
 function famTile(f, fit) {
   var busy = f.kids.some(function(c) { return STATE[c.recid]; });
-  var b = keyed('button', 'fam' + (busy ? ' has-pending' : ''), 'f:' + f.key);
+  var strip = hasStrip(f);
+  var b = keyed('button', 'fam' + (allDone(f) ? ' all-done' : busy ? ' has-pending' : ''), 'f:' + f.key, strip);
   b.dataset.names = names(f);
   b.style.setProperty('--stripe', stripe(f));
   var single = f.kids.length === 1;
@@ -1457,7 +1544,7 @@ function famTile(f, fit) {
     d.style.setProperty('--c', clubOf(c.clubName).color);
     k.appendChild(d);
     if (st) { k.dataset.state = st.status; k.dataset.name = c.name; }
-    k.appendChild(document.createTextNode(single ? (st ? stateText(st) : (c.clubName || '')) : c.name.split(' ')[0] + (st ? ' · ' + stateText(st) : '')));
+    k.appendChild(document.createTextNode(single ? (st ? stateText(st) : (c.clubName || '')) : c.name.split(' ')[0] + (strip ? stripMark(st) : st ? ' · ' + stateText(st) : '')));
     line.appendChild(k);
   });
   if (shown.length < f.kids.length) line.appendChild(el('span', 'kid more', '+' + (f.kids.length - shown.length) + ' more'));
@@ -1466,21 +1553,39 @@ function famTile(f, fit) {
   b.onclick = function() { famClick(f); };
   return withAllButton(b, f);
 }
-// Simple check-in: a family with two or more children still to check in gets its own
-// one-tap "Check in all N" strip under the tile (the tile itself opens the family page).
+// Simple check-in: a family of two or more gets its own one-tap "Check in all N" strip under
+// the tile (the tile itself opens the family page). Tapped, the strip says how it goes in the
+// same place, so the tile's size, and every tile after it, stays put.
+function isDone(c) { var st = STATE[c.recid]; return !!st && st.status === 'done'; }
+function allDone(f) { return f.kids.every(isDone); }
+function hasStrip(f) { return ONE_TAP && f.kids.length > 1; }
+function stripMark(st) { return !st ? '' : st.status === 'done' ? ' ✓' : st.status === 'failed' ? ' · ' + stateText(st) : ''; }
 function withAllButton(b, f) {
+  if (!hasStrip(f)) return b;
   var ready = f.kids.filter(tappable);
-  if (!ONE_TAP || ready.length < 2) return b;
-  var w = el('div', 'famw');   // the tile keeps its data-k (the smooth redraws follow the tile)
-  var all = el('button', 'famall', 'Check in all ' + ready.length);
-  all.type = 'button';
-  all.setAttribute('aria-label', 'Check in all ' + ready.length + ': ' + ready.map(function(c) { return c.name; }).join(', '));
-  all.onclick = function(ev) { ev.stopPropagation(); quickCheckIn(ready, f.name); };
+  var w = keyed('div', 'famw', 'w:' + b.dataset.k);
+  w.dataset.names = b.dataset.names;
+  var all = keyed('button', 'famall', 'all:' + b.dataset.k, true);
+  if (ready.length) {
+    var words = ready.length > 1 ? 'Check in all ' + ready.length : 'Check in ' + ready[0].name.split(' ')[0];
+    all.textContent = words;
+    all.setAttribute('aria-label', ready.length > 1 ? words + ': ' + ready.map(function(c) { return c.name; }).join(', ') : 'Check in ' + ready[0].name);
+    all.onclick = function(ev) { ev.stopPropagation(); quickCheckIn(ready, ready.length > 1 ? f.name : null); };
+  } else {
+    var going = f.kids.map(function(c) { return STATE[c.recid]; }).filter(function(st) { return st && st.status !== 'done'; });
+    var st = going.filter(function(x) { return x.status === 'waiting'; })[0] || going[0] || { status: 'done' };
+    all.classList.add(st.status === 'done' ? 'done' : 'going');
+    all.textContent = stateText(st);
+    all.removeAttribute('aria-label');
+    all.disabled = st.status !== 'waiting';   // a waiting one is stopped by a tap, like its tile
+    all.onclick = function() { famClick(f); };
+  }
   w.appendChild(b); w.appendChild(all);
   return w;
 }
 function famCard(f, hits) {
-  var b = keyed('button', 'fcard', 'r:' + f.key);
+  var strip = hasStrip(f);
+  var b = keyed('button', 'fcard', 'r:' + f.key, strip);
   b.dataset.names = names(f);
   b.style.setProperty('--stripe', stripe(f));
   var single = f.kids.length === 1;
@@ -1492,7 +1597,7 @@ function famCard(f, hits) {
     k.style.setProperty('--c', clubOf(c.clubName).color);
     k.appendChild(el('span', 'dot'));
     if (st) { k.dataset.state = st.status; k.dataset.name = c.name; }
-    k.appendChild(document.createTextNode(single ? (st ? stateText(st) : (c.clubName || '')) : c.name.split(' ')[0] + (st ? ' · ' + stateText(st) : '')));
+    k.appendChild(document.createTextNode(single ? (st ? stateText(st) : (c.clubName || '')) : c.name.split(' ')[0] + (strip ? stripMark(st) : st ? ' · ' + stateText(st) : '')));
     line.appendChild(k);
   });
   b.appendChild(line);
@@ -1508,7 +1613,8 @@ function awayButton(f, prefix) {
   b.appendChild(dots);
   b.appendChild(el('span', 'nm', f.kids.length === 1 ? f.kids[0].name : f.name));
   if (f.kids.length > 1) b.appendChild(el('span', 'n', String(f.kids.length)));
-  if (allInactive(f)) { b.classList.add('inactive'); b.appendChild(el('span', 'tag', 'Inactive')); }
+  if (allDone(f)) { b.classList.add('all-done'); b.appendChild(el('span', 'tag', 'In ✓')); }
+  else if (allInactive(f)) { b.classList.add('inactive'); b.appendChild(el('span', 'tag', 'Inactive')); }
   b.setAttribute('aria-label', famLabel(f));
   b.onclick = function() { famClick(f); };
   return b;
@@ -1572,6 +1678,7 @@ function render() {
   list.style.minHeight = list.offsetHeight + 'px';
   try { renderList(); } finally {
     list.style.minHeight = '';
+    lastRender = Date.now();
     if (y && Math.abs((window.scrollY || 0) - y) > 1) window.scrollTo(0, y);
   }
 }
@@ -1603,7 +1710,11 @@ function renderFamilies(list) {
   // Only inactive children left: they stay in the "Not here" group below, never the main grid.
   if (!main.length) { main = away.filter(function(f) { return !allInactive(f); }); away = away.filter(allInactive); }
   if (!main.length) list.appendChild(el('div', 'cheer', 'Everyone’s checked in!'));
-  else list.appendChild(el('div', 'lead', main.length + (main.length === 1 ? ' family' : ' families') + ' still to come'));
+  else {
+    // A family that is all in keeps its place for a moment, but is not still to come.
+    var left = main.filter(function(f) { return !allDone(f); }).length;
+    list.appendChild(el('div', 'lead', left ? left + (left === 1 ? ' family' : ' families') + ' still to come' : 'Everyone’s checked in!'));
+  }
   var W = list.clientWidth - 24;
   var H = window.innerHeight - (list.getBoundingClientRect().top + (window.scrollY || 0)) - 60;   // from the page's top: the same at any scroll
   // Two columns on a phone (three or more on a tablet or the desk), tall
@@ -1694,7 +1805,7 @@ function renderSearch(list, q) {
   }
 }
 
-$('search').addEventListener('input', render);
+$('search').addEventListener('input', function() { lastTyped = Date.now(); render(); });
 $('search').addEventListener('keydown', function(e) {
   if (e.key !== 'Enter') return;
   // Checking out is one tap: Enter never checks a family out by itself.
@@ -2022,8 +2133,6 @@ function closeFamily() {
 // once"; was two): a family of six goes out together, and the print station takes
 // up to ten labels a lease (job-puller.js LEASE_BATCH).
 var MAX_RUNNING = 6;
-var DONE_SHOW_MS = 2500;
-var FAILED_SHOW_MS = 9000;
 var QUEUE = [];               // jobs waiting their turn, in tap order
 var RUNNING = 0;
 var WAITING = {};             // job id -> job, counting down to its automatic retry
@@ -2309,9 +2418,9 @@ function checkInMany(entries, family) {
         saveLocal();
         joy[k.name.toLowerCase()] = true;
         if (r.already) group.already++; else { group.ok++; group.kids.push(k); }
-        STATE[key] = { status: 'done' };
+        STATE[key] = { status: 'done', at: Date.now() };
         paint();
-        setTimeout(function() { if (STATE[key] && STATE[key].status === 'done') { delete STATE[key]; paint(); } }, DONE_SHOW_MS);
+        tidySoon();
         finish();
       },
       onFail: function(err) {
@@ -2324,7 +2433,7 @@ function checkInMany(entries, family) {
         group.failed.push({ name: k.name, why: why });
         STATE[key] = { status: 'failed', msg: why };
         paint();
-        if (!(err && err.printed)) setTimeout(function() { if (STATE[key] && STATE[key].status === 'failed') { delete STATE[key]; paint(); } }, FAILED_SHOW_MS);
+        if (!(err && err.printed)) setTimeout(function() { whenQuiet(function() { if (STATE[key] && STATE[key].status === 'failed') { delete STATE[key]; paint(); } }); }, FAILED_SHOW_MS);
         finish();
       },
       onCancel: function() { keepPending(key, null); delete STATE[key]; paint(); finish(); },
@@ -2559,9 +2668,9 @@ function checkOutMany(batch) {
         saveLocal();
         joy[k.name.toLowerCase()] = true;
         group.ok++;
-        OUT[key] = { status: 'done' };
+        OUT[key] = { status: 'done', at: Date.now() };
         paint();
-        setTimeout(function() { if (OUT[key] && OUT[key].status === 'done') { delete OUT[key]; paint(); } }, DONE_SHOW_MS);
+        tidySoon();
         finish();
       },
       onFail: function(err) {
@@ -2873,7 +2982,10 @@ function rowJob(entry, kind, go, done, failWords) {
 function undoEntry(entry) {
   var name = displayName(entry);
   rowJob(entry, 'undo', function(signal) { return desk.undo(childOf(entry), { signal: signal }); }, function() {
-    if (entry.kid) { entry.kid.checkedIn = false; rosterEpoch += 1; }
+    if (entry.kid) {
+      entry.kid.checkedIn = false; rosterEpoch += 1;
+      if (STATE[entry.key] && STATE[entry.key].status === 'done') delete STATE[entry.key];   // still ticked in its place: back to come
+    }
     saveLocal();
     toast(name + '’s check-in is undone.', 4000, null, null, 'good');
     render(); renderTonight();
