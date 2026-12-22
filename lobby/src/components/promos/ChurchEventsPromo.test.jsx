@@ -17,7 +17,7 @@ describe('ChurchEventsPromo', () => {
     const { container } = render(<PromoSlide promo={promo} />);
     expect(container.querySelector('.church-events--spotlight.church-events--christmas')).not.toBeNull();
     expect(container.querySelectorAll('.church-events__row')).toHaveLength(6);
-    expect(container.querySelector('.church-events__lights')).not.toBeNull();
+    expect(container.querySelector('.church-events__lights, .church-events__scene')).not.toBeNull();
     const lit = () => [...container.querySelectorAll('.church-events__row')].findIndex((n) => n.classList.contains('is-on'));
     const big = () => [...container.querySelectorAll('.church-events__slide')].map((n) => n.querySelector('.church-events__name')?.textContent);
     expect(lit()).toBe(0);
@@ -27,7 +27,7 @@ describe('ChurchEventsPromo', () => {
     expect(big()).toContain('Christmas Caroling');
   });
 
-  it('the Christmas backgrounds take turns, a different one each showing, all six', () => {
+  it('the Christmas backgrounds take turns, a different one each showing, all nine', () => {
     const promo = previewPromo('churchEvents', [], '2026-12-02');
     const seen = [];
     for (let i = 0; i < CHRISTMAS_TEXTURES.length * 2; i += 1) {
@@ -38,7 +38,20 @@ describe('ChurchEventsPromo', () => {
     }
     const first = CHRISTMAS_TEXTURES.indexOf(seen[0]);
     expect(seen).toEqual(seen.map((_, i) => CHRISTMAS_TEXTURES[(first + i) % CHRISTMAS_TEXTURES.length]));
-    expect(new Set(seen).size).toBe(6);
+    expect(new Set(seen).size).toBe(9);
+  });
+
+  it('a 3D scene comes in two pictures, lights out and lit, in place of the drawn lights and sprigs', () => {
+    const promo = previewPromo('churchEvents', [], '2026-12-02');
+    const kinds = {};
+    for (let i = 0; i < CHRISTMAS_TEXTURES.length; i += 1) {
+      const { container, unmount } = render(<PromoSlide promo={promo} />);
+      const tex = CHRISTMAS_TEXTURES.find((t) => container.querySelector(`.church-events--tex-${t}`));
+      kinds[tex] = [container.querySelectorAll('.church-events__scene img').length, container.querySelectorAll('.church-events__lights, .church-events__sprigs').length];
+      unmount();
+    }
+    for (const t of ['mantel', 'village', 'table']) expect(kinds[t]).toEqual([2, 0]);
+    for (const t of ['pines', 'linen', 'snow', 'plaid', 'giftwrap', 'watercolour']) expect(kinds[t]).toEqual([0, 2]);
   });
 
   it('the plain look outside December: no lights', () => {

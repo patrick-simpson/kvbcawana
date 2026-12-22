@@ -491,3 +491,36 @@
     calc(var(--u) * 52) calc(var(--u) * 40),
     center;
 }
+
+/* ── The 3D scenes (2026-12-21, made in Blender: video/christmas-scenes/) ─────
+   Two pictures of one scene, its lights out and its lights on; only the lit
+   one's opacity ever moves. Each scene is built round the spotlight's words:
+   the detail is along the top and in the foot, the middle is quiet. */
+.church-events--christmas.church-events--tex-mantel { background: #6d1519; }
+.church-events--christmas.church-events--tex-village { background: #14305c; }
+.church-events--christmas.church-events--tex-table { background: #2b1b14; }
+.church-events__scene { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.church-events__scene img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center bottom; }
+/* The list and the slider have their heading at the top middle, where the
+   garland hangs: the picture is set a little higher and larger there. */
+.church-events--christmas:not(.church-events--spotlight) .church-events__scene { inset: -7% -3.5% 0; }
+/* ...except the church's, whose trees stand lower instead, under the last row. */
+.church-events--christmas.church-events--tex-village:not(.church-events--spotlight) .church-events__scene { inset: 0 -5% -10%; }
+/* On a real wall the card casts a real shadow. */
+:is(.church-events--tex-mantel, .church-events--tex-village, .church-events--tex-table) .church-events__panel {
+  box-shadow: 0 calc(var(--u) * 0.15) calc(var(--u) * 0.4) rgba(0, 0, 0, 0.35), 0 calc(var(--u) * 0.9) calc(var(--u) * 2.2) rgba(0, 0, 0, 0.45);
+}
+
+/* ── The light on the list: one plate that glides from row to row ─────────── */
+.church-events__row { position: relative; }
+.church-events__lit {
+  position: absolute;
+  top: 0;
+  left: calc(var(--u) * 1.4);
+  right: calc(var(--u) * 1.4);
+  border-radius: calc(var(--u) * 0.7);
+  background: var(--ch-row-on);
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.church-events__panel.has-glide .church-events__row.is-on { background: transparent; }
+@media (prefers-reduced-motion: reduce) { .church-events__lit { transition: none; } }

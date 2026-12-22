@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { M } from '../../lib/motion.jsx';
 import { LobbyLiveContext } from '../../lib/lobbyLive.jsx';
@@ -7,6 +7,12 @@ import { dateTile, eventSlideSec, whenLine } from '../../lib/churchEvents.js';
 import { localDateStr } from '../../lib/calendarLogic.js';
 import CHURCH_LOGO from '../../../../site/cast/church/kvbc-logo.png';
 import CHURCH_LOGO_WHITE from '../../../../site/cast/church/kvbc-logo-white.png';
+import MANTEL_OFF from '../../assets/church-events/mantel-off.webp';
+import MANTEL_ON from '../../assets/church-events/mantel-on.webp';
+import VILLAGE_OFF from '../../assets/church-events/village-off.webp';
+import VILLAGE_ON from '../../assets/church-events/village-on.webp';
+import TABLE_OFF from '../../assets/church-events/table-off.webp';
+import TABLE_ON from '../../assets/church-events/table-on.webp';
 
 // ─────────────────────────────────────────────────────────────
 // "Church events": the church's next events (owner 2026-12-02). WHICH events
@@ -33,7 +39,10 @@ import CHURCH_LOGO_WHITE from '../../../../site/cast/church/kvbc-logo-white.png'
 // the church's plain look, or Christmas (owner 2026-12-02: "The only thing
 // that needs to be Christmas themed is the upcoming events"): deep red, gold,
 // a string of lights across the top and pine sprigs, matched to the lobby's
-// tree, garland and gold stockings. Still flat: no glow, no gradient.
+// tree, garland and gold stockings. Flat (no glow, no gradient) on the drawn
+// backgrounds; three more are real 3D scenes made in Blender (2026-12-21,
+// video/christmas-scenes/): a lit garland over a mantel, a church in the snow,
+// a table edged with fir. A scene comes up unlit and its lights come on once.
 //   one   each event fills the screen on its own for its `eventSlideSec`
 //         (its words at reading speed, 6 to 12 s), then slides left to the
 //         next; dots at the foot say where it is. The hold is their sum.
@@ -58,12 +67,26 @@ export const CHURCH_EVENTS_LABEL = 'Upcoming events';
 /**
  * The Christmas look's backgrounds (owner 2026-12-02: picked "Snowy pines",
  * then "can we rotate them", all five; 2026-12-05 the Krita watercolour with
- * its doodles joined as the sixth): a different one each time the screen
- * comes up, in this order, round and round. Styles: church-events.css
+ * its doodles joined as the sixth; 2026-12-21 the three 3D scenes, spread
+ * between them): a different one each time the screen comes up, in this
+ * order, round and round. Styles: church-events.css
  * `.church-events--tex-*`, files src/assets/church-events/.
  */
-export const CHRISTMAS_TEXTURES = Object.freeze(['pines', 'linen', 'snow', 'plaid', 'giftwrap', 'watercolour']);
+export const CHRISTMAS_TEXTURES = Object.freeze(['mantel', 'pines', 'linen', 'village', 'snow', 'plaid', 'table', 'giftwrap', 'watercolour']);
+/** The 3D scenes: the same picture with its lights out and with them on. */
+const SCENES = Object.freeze({
+  mantel: { off: MANTEL_OFF, on: MANTEL_ON },
+  village: { off: VILLAGE_OFF, on: VILLAGE_ON },
+  table: { off: TABLE_OFF, on: TABLE_ON },
+});
 let showings = 0;
+
+/** Fetch the next showing's scene ahead of time, so it never comes up half loaded. @param {string} tex */
+function preloadScene(tex) {
+  const scene = SCENES[tex];
+  if (!scene || typeof Image === 'undefined') return;
+  for (const src of [scene.off, scene.on]) new Image().src = src;
+}
 
 /** The next texture, once per showing (a new mount). @returns {string} */
 function useNextTexture() {
@@ -72,6 +95,9 @@ function useNextTexture() {
     showings += 1;
     return t;
   });
+  useEffect(() => {
+    preloadScene(CHRISTMAS_TEXTURES[(CHRISTMAS_TEXTURES.indexOf(tex) + 1) % CHRISTMAS_TEXTURES.length]);
+  }, [tex]);
   return tex;
 }
 
@@ -96,7 +122,7 @@ export default function ChurchEventsPromo({ promo }) {
   if (promo.layout !== 'list') return <ChurchEventsSpotlight events={events} today={today} label={label} christmas={!!promo.christmas} tex={tex} />;
   return (
     <div className={`promo-slide promo-slide--church-events church-events${promo.christmas ? ` church-events--christmas church-events--tex-${tex}` : ''}`} role="img" aria-label={label}>
-      {promo.christmas && <ChristmasLights />}
+      {promo.christmas && <Dressing tex={tex} />}
       <div className="church-events__stage" aria-hidden="true">
         <div className="church-events__head">
           <M.img className="church-events__logo" src={CHURCH_LOGO} alt="" draggable="false" {...LOGO} />
@@ -172,7 +198,7 @@ export function ChurchEventsSlider({ events, today, label, christmas = false, te
   const tile = dateTile(e.date);
   return (
     <div className={`promo-slide promo-slide--church-events church-events church-events--one${christmas ? ` church-events--christmas church-events--tex-${tex}` : ''}`} role="img" aria-label={label}>
-      {christmas && <ChristmasLights />}
+      {christmas && <Dressing tex={tex} />}
       <div className="church-events__stage" aria-hidden="true">
         <div className="church-events__head church-events__head--small">
           <M.img className="church-events__logo" src={CHURCH_LOGO} alt="" draggable="false" {...LOGO} />
@@ -204,6 +230,38 @@ export function ChurchEventsSlider({ events, today, label, christmas = false, te
   );
 }
 
+// The spotlight's change: the old event lifts away, then the new one comes up
+// from below piece by piece, the way the light on the list is moving.
+const SPOT_OUT = { opacity: 0, y: '-3%', transition: { duration: 0.28, ease: [0.4, 0, 1, 1] } };
+const PIECE = (i) => landsAt(0.2 + i * 0.07, 0.55, { opacity: [0, 1], y: ['0.35em', '0em'] }, EASE_OUT);
+const PIECES = [0, 1, 2, 3].map(PIECE);
+
+/**
+ * Where the lit row is in the panel, so ONE gold plate can glide from row to
+ * row (transform only). Null until there is a layout to measure: the row then
+ * wears the colour itself.
+ * @param {number} at @param {number} count
+ */
+function useLitRow(at, count) {
+  const panel = useRef(/** @type {HTMLDivElement|null} */ (null));
+  const [row, setRow] = useState(/** @type {{ top: number, height: number }|null} */ (null));
+  useLayoutEffect(() => {
+    const box = panel.current;
+    if (!box) return undefined;
+    const measure = () => {
+      const el = /** @type {HTMLElement|undefined} */ (box.querySelectorAll('.church-events__row')[at]);
+      if (!el || !el.offsetHeight) return;
+      setRow((was) => (was && was.top === el.offsetTop && was.height === el.offsetHeight ? was : { top: el.offsetTop, height: el.offsetHeight }));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const watch = new ResizeObserver(measure);
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [at, count]);
+  return { panel, row };
+}
+
 const PANEL = landsAt(0.3, 0.7, { opacity: [0, 1], x: ['8%', '0%'] }, EASE_OUT);
 
 /**
@@ -217,9 +275,10 @@ export function ChurchEventsSpotlight({ events, today, label, christmas = false,
   const at = useEventStep(events, today, 'spotlight');
   const e = events[at];
   const tile = dateTile(e.date);
+  const { panel, row } = useLitRow(at, events.length);
   return (
     <div className={`promo-slide promo-slide--church-events church-events church-events--spotlight${christmas ? ` church-events--christmas church-events--tex-${tex}` : ''}`} role="img" aria-label={label}>
-      {christmas && <ChristmasLights />}
+      {christmas && <Dressing tex={tex} />}
       <div className="church-events__stage" aria-hidden="true">
         <div className="church-events__spot-head">
           <M.img className="church-events__logo" src={christmas ? CHURCH_LOGO_WHITE : CHURCH_LOGO} alt="" draggable="false" {...LOGO} />
@@ -228,15 +287,15 @@ export function ChurchEventsSpotlight({ events, today, label, christmas = false,
         </div>
         <div className="church-events__spot">
           <AnimatePresence initial={false}>
-            <M.div key={e.id || `${e.date}-${e.title}`} className="church-events__slide" data-at={at} {...SLIDE}>
-              <div className="church-events__date church-events__date--big">
+            <M.div key={e.id || `${e.date}-${e.title}`} className="church-events__slide" data-at={at} exit={SPOT_OUT}>
+              <M.div className="church-events__date church-events__date--big" {...PIECES[0]}>
                 <span className="church-events__month">{tile.month}</span>
                 <span className="church-events__day">{tile.day}</span>
-              </div>
+              </M.div>
               <div className="church-events__copy">
-                <div className="church-events__name">{e.title}</div>
-                <div className="church-events__when">{whenLine(e, today)}</div>
-                {e.blurb && <div className="church-events__blurb">{e.blurb}</div>}
+                <M.div className="church-events__name" {...PIECES[1]}>{e.title}</M.div>
+                <M.div className="church-events__when" {...PIECES[2]}>{whenLine(e, today)}</M.div>
+                {e.blurb && <M.div className="church-events__blurb" {...PIECES[3]}>{e.blurb}</M.div>}
               </div>
             </M.div>
           </AnimatePresence>
@@ -246,7 +305,8 @@ export function ChurchEventsSpotlight({ events, today, label, christmas = false,
             {events.map((x, i) => <span key={x.id || i} className={`church-events__dot${i === at ? ' is-on' : ''}`} />)}
           </div>
         )}
-        <M.div className="church-events__panel" {...PANEL}>
+        <M.div ref={panel} className={`church-events__panel${row ? ' has-glide' : ''}`} {...PANEL}>
+          {row && <div className="church-events__lit" style={{ height: row.height, transform: `translateY(${row.top}px)` }} />}
           {events.map((x, i) => {
             const t = dateTile(x.date);
             return (
@@ -263,7 +323,7 @@ export function ChurchEventsSpotlight({ events, today, label, christmas = false,
             );
           })}
         </M.div>
-        {christmas && <Sprigs />}
+        {christmas && !SCENES[tex] && <Sprigs />}
       </div>
     </div>
   );
@@ -291,6 +351,20 @@ function lightsArt() {
   return { wire, bulbs };
 }
 const LIGHTS = lightsArt();
+// The scene's lights come on: a flicker, then up and steady for the rest of the hold.
+const LIGHTS_ON = landsAt(1.3, 1.5, { opacity: [0, 0.45, 0.25, 1] }, 'easeInOut');
+
+/** What a Christmas background wears: a 3D scene, or the drawn string of lights. @param {{ tex: string }} props */
+function Dressing({ tex }) {
+  const scene = SCENES[tex];
+  if (!scene) return <ChristmasLights />;
+  return (
+    <div className="church-events__scene" aria-hidden="true">
+      <img src={scene.off} alt="" draggable="false" />
+      <M.img src={scene.on} alt="" draggable="false" {...LIGHTS_ON} />
+    </div>
+  );
+}
 
 /** A string of lights across the top of the screen. */
 function ChristmasLights() {
