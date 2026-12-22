@@ -1,5 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ZeroAnimationContext } from '../../lib/motion.jsx';
+import { ClockCornerContext } from '../../lib/lobbyLive.jsx';
 import { sceneAtRest } from '../../lib/ambientRest.js';
 import { GP_SIGNUP_SHORT, grandPrixQrPath, grandPrixSignupOpen } from '../../lib/grandPrixQr.js';
 import { GP_SEASON_DEFAULT } from '../../../../shared/grandPrix.js';
@@ -83,9 +84,12 @@ export const GRAND_PRIX_STILL = './promos/grand-prix-end.jpg';
  * away under it (app.css `.lobby-chrome--handed-over`, the same 0.15 s as the
  * flagship intro's). `waitMax`: how long it may take to start once asked (with
  * `enter`, from mount: the scene's rest included). `stall`: how long its
- * clock may stand still while playing.
+ * clock may stand still while playing. `cardFrom`/`cardUntil`: video time the
+ * lobby's clock is out of the bottom-right corner, where the end card has the
+ * church's logo (it fades in from 23.1; the returning lobby plate has covered
+ * that corner by 31.0).
  */
-export const GRAND_PRIX = Object.freeze({ homeAt: 32.85, openPlate: 1.0, fade: 0.15, waitMax: 6, stall: 4, qrFrom: 2.6, qrBig: 22.0, qrUntil: 30.3 });
+export const GRAND_PRIX = Object.freeze({ homeAt: 32.85, openPlate: 1.0, fade: 0.15, waitMax: 6, stall: 4, qrFrom: 2.6, qrBig: 22.0, qrUntil: 30.3, cardFrom: 22.9, cardUntil: 31.2 });
 
 // The sign-up QR (owner 2026-12-11: "The promos that we have on the slideshow should also have a
 // QR code and below the QR the URL for registration", then "it'd be cool if the QR code could be
@@ -207,6 +211,8 @@ export default function GrandPrixPromo({
   const [qrWanted] = useState(() => grandPrixSignupOpen(Date.now()));
   const [qrOn, setQrOn] = useState(false);
   const [qrBig, setQrBig] = useState(false);
+  // The end card is up in the video (`cardFrom` to `cardUntil`).
+  const [cardUp, setCardUp] = useState(false);
 
   // The picture is the red end card at rest, not the lobby: the scene rests
   // under it and its chrome stays away. Before the frame is painted, so the
@@ -215,6 +221,13 @@ export default function GrandPrixPromo({
   useLayoutEffect(() => {
     if (showStill) live.current.onScene?.({ rest: true, home: false, shown: true });
   }, [showStill]);
+
+  // The end card's church logo stands where the lobby's clock is: the clock
+  // steps out while the card is up (or the whole time, when the card is all
+  // there is), and only then.
+  const takeClockCorner = useContext(ClockCornerContext);
+  const wantCorner = showStill || cardUp;
+  useLayoutEffect(() => (wantCorner ? takeClockCorner() : undefined), [wantCorner, takeClockCorner]);
 
   useEffect(() => {
     if (plain) return undefined;
@@ -237,6 +250,7 @@ export default function GrandPrixPromo({
     let seen = false;
     let qr = false;
     let big = false;
+    let card = false;
     const stop = () => {
       phase = 'done';
       clearInterval(clock);
@@ -313,6 +327,8 @@ export default function GrandPrixPromo({
         if (wantQr !== qr) { qr = wantQr; setQrOn(wantQr); }
         const wantBig = v.currentTime >= (timing.qrBig ?? 0);
         if (wantBig !== big) { big = wantBig; setQrBig(wantBig); }
+        const wantCard = v.currentTime >= (timing.cardFrom ?? Infinity) && v.currentTime < (timing.cardUntil ?? 0);
+        if (wantCard !== card) { card = wantCard; setCardUp(wantCard); }
         if (phase === 'playing' && v.currentTime >= Math.min(timing.homeAt, (v.duration || Infinity) - 0.5)) {
           phase = 'home';
           scene({ home: true });

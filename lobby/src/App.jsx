@@ -42,7 +42,7 @@ import { useTheme } from './hooks/useTheme.js';
 import { useCalendar } from './hooks/useCalendar.js';
 import { useWeather } from './hooks/useWeather.js';
 import { useSnowForecast } from './hooks/useSnowForecast.js';
-import { LobbyLiveContext } from './lib/lobbyLive.jsx';
+import { ClockCornerContext, LobbyLiveContext } from './lib/lobbyLive.jsx';
 import { CopyRoomContext } from './lib/copyRoom.js';
 import { localDateStr } from './lib/calendarLogic.js';
 import { PREVIEW_PROMOS, previewPromo, promoHasOwnTab } from './lib/promos.js';
@@ -1316,6 +1316,14 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [clockOn]);
   const clockItem = clockOn ? clockSnapshot(clockNow) : null;
+  // ...and while the Grand Prix end card is up: its church logo has that
+  // corner (ClockCornerContext). A count, not a flag, so a preview over the
+  // slideshow's own showing cannot give the corner back too early.
+  const [cornerTakers, setCornerTakers] = useState(0);
+  const takeClockCorner = useCallback(() => {
+    setCornerTakers((n) => n + 1);
+    return () => setCornerTakers((n) => n - 1);
+  }, []);
 
   // The sync note is opt-out (#351). Gated at RENDER, not at capture, so
   // turning it off in Settings hides one that is already up rather than
@@ -1607,6 +1615,7 @@ export default function App() {
     <ZeroAnimationContext.Provider value={config.reduceMotion}>
     <BackwardsContext.Provider value={backwards}>
     <LobbyLiveContext.Provider value={lobbyLive}>
+    <ClockCornerContext.Provider value={takeClockCorner}>
     <CopyRoomContext.Provider value={copyRoom}>
     <MotionConfig reducedMotion={config.reduceMotion ? 'always' : 'user'}>
     <div
@@ -1749,7 +1758,7 @@ export default function App() {
               loads={0}
               // Not over the opening ceremony's copy of the projector (it has
               // its own clock, and the chip covered the pledge's last line).
-              hidden={FLAGS.overlay || scoreView != null || mirrorUp}
+              hidden={FLAGS.overlay || scoreView != null || mirrorUp || cornerTakers > 0}
               showNote={syncNote}
               size="calc(3.1 * var(--tv-u, min(1vw, 1.7778vh)))"
             />
@@ -2084,6 +2093,7 @@ export default function App() {
     </div>
     </MotionConfig>
     </CopyRoomContext.Provider>
+    </ClockCornerContext.Provider>
     </LobbyLiveContext.Provider>
     </BackwardsContext.Provider>
     </ZeroAnimationContext.Provider>

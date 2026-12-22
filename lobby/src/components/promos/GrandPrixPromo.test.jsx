@@ -5,6 +5,7 @@ import { act, cleanup, render } from '@testing-library/react';
 import GrandPrixPromo, { DETAILS, GRAND_PRIX, GRAND_PRIX_SRC, GRAND_PRIX_STILL } from './GrandPrixPromo.jsx';
 import PromoSlide, { detailsFor } from '../PromoSlide.jsx';
 import { ZeroAnimationContext } from '../../lib/motion.jsx';
+import { ClockCornerContext } from '../../lib/lobbyLive.jsx';
 import { previewPromo } from '../../lib/promos.js';
 
 // The Awana Grand Prix: a 33.68 s video that starts and ends on the lobby's own screen at
@@ -96,6 +97,37 @@ describe('the Grand Prix promo (a video that ends on the lobby)', () => {
     expect(calls.finished).toBe(1);
     at(5);
     expect(calls.finished).toBe(1);
+  });
+
+  // The end card's church logo stands in the lobby clock's corner.
+  it('asks for the clock\'s corner for its end card alone, and always gives it back', () => {
+    let held = 0;
+    const take = () => { held += 1; return () => { held -= 1; }; };
+    const show = () => render(<ClockCornerContext.Provider value={take}><GrandPrixPromo /></ClockCornerContext.Provider>);
+    show();
+    at(0.1);
+    playTo(22.5);
+    expect(held).toBe(0);
+    playTo(23.1);
+    expect(held).toBe(1);
+    playTo(30.5);
+    expect(held).toBe(1);
+    playTo(31.4);
+    expect(held).toBe(0);
+    cleanup();
+    expect(held).toBe(0);
+
+    // Skipped with the card up, or fallen back to the still card: given back when it goes.
+    media.currentTime = 0;
+    show();
+    at(0.1);
+    playTo(25);
+    expect(held).toBe(1);
+    act(() => { video().dispatchEvent(new Event('error')); });
+    expect(still()).not.toBeNull();
+    expect(held).toBe(1);
+    cleanup();
+    expect(held).toBe(0);
   });
 
   it('waits out its lead (the stinger\'s swap) before it plays', () => {
