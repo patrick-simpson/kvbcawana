@@ -166,7 +166,10 @@ function drawSheet() {
   $('sheet-take').textContent = n ? `Take off ${n}` : 'Take off';
   $('sheet-take').disabled = busy || !n;
   $('sheet-back').disabled = busy || k.spent < 1;
-  for (const b of document.querySelectorAll('[data-n]')) b.disabled = busy || Number(b.dataset.n) > k.left;
+  for (const b of document.querySelectorAll('[data-n]')) {
+    b.disabled = busy || Number(b.dataset.n) > k.left;
+    b.setAttribute('aria-pressed', String(Number(b.dataset.n) === n));
+  }
 }
 
 /** No answer at all, or the service tripped: it may have counted, so ask again. */
