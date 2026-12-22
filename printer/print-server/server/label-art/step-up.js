@@ -1,13 +1,14 @@
 'use strict';
 // A child moving up to the next club: the way up. (What the label says is the words beside it.)
-const { fill, line, disc, star, sparkle, gouge, W } = require('./kit');
+const { fill, line, disc, star, sparkle, W } = require('./kit');
 
 module.exports = [
-  // Five solid steps, climbing to a big star.
+  // Solid steps, climbing to a big star.
   { id: 'steps-to-a-star', w: 440, h: 350, draw(x) {
     fill(x, 'M0 358V296H88V240H176V184H264V128H352V358Z');
     fill(x, 'M352 128H440V358H352Z');
-    for (const [a, b] of [[14, 312], [102, 256], [190, 200], [278, 144]]) gouge(x, [[a, b], [a + 30, b], [a + 60, b]], 9);
+    // the lip of each step
+    for (const [a, b, w] of [[0, 313, 88], [88, 257, 88], [176, 201, 88], [264, 145, 176]]) fill(x, `M${a} ${b}H${a + w}V${b + 9}H${a}Z`, W);
     star(x, 384, 62, 60);
     sparkle(x, 276, 54, 22); sparkle(x, 176, 118, 16); sparkle(x, 78, 180, 12);
   } },
