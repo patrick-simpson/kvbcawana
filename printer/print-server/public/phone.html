@@ -2329,12 +2329,6 @@ window.addEventListener('beforeunload', function(e) {
   e.preventDefault();
   e.returnValue = '';
 });
-// Everything that shows the queue, redrawn.
-function paint() {
-  render();
-  paintFamily();
-  if (openSheet === 'tonight-sheet') renderTonight();
-}
 // The family page's tiles follow their children's state.
 function paintFamily() {
   var head = $('fampage').querySelector('#fam-first');
@@ -2758,10 +2752,15 @@ function stopRosterPoll() {
   clearTimeout(rosterPollTimer); rosterPollTimer = null;
 }
 function startRosterPoll() { pollActive = true; rosterPollMs = ROSTER_POLL_BASE_MS; refreshAll(); }
-// Draw what is known now (the list, or just the count while a sheet is open).
+// Everything that shows the queue or the roster, drawn from what is known now: the list (or just
+// the count while a family page or a child's sheet is open), the family page's own tiles, and
+// Tonight. It was two functions of one name for a while, and the later one won, so the family
+// page's tiles never followed their children (they stayed on "Checking in…", and a refused one
+// could not be tried again from that page).
 function paint() {
   if (!unlockedState) return;
   if (!$('fampage').classList.contains('on') && openSheet !== 'kid-sheet') render(); else renderCount();
+  paintFamily();
   if (openSheet === 'tonight-sheet') renderTonight();
 }
 // A phone that slept, lost its signal or was tapped after a stall asks again at

@@ -803,6 +803,35 @@ test('a family with one child waiting on the registration system says so in word
   await expect.poll(() => world.posts.filter((p) => ['12', '15'].includes(p.body.clubberId)).length).toBe(2);
 });
 
+test('a family\'s own page follows its children: waiting, checked in, and a refused child can be tried again from that page', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { world } = await stubSite(page, { simple: true });
+  world.busyFirst = false;
+  world.kids.push({ clubberId: '15', first: 'Cat', last: 'Tester', club: 'Cubbies', clubId: '1', checkedIn: false });
+  world.households = [['Ada Tester', 'Ben Tester', 'Cat Tester']];
+  world.refuseFor = { '11': 'no-attendance-item' };
+  world.answersFor = { '15': [json(429, { ok: false, reason: 'read-busy', retryAfterMs: 60_000 })] };
+  await signIn(page);
+  await expect(page.locator('#list')).toContainText('still to come', { timeout: 10_000 });
+  await page.waitForTimeout(700);   // the tiles have landed: a tap on one that has just moved does nothing
+  await page.locator('.famw', { hasText: 'Tester' }).locator('.fam').click();
+  await expect(page.locator('#fampage')).toHaveClass(/on/);
+  const go = (name) => page.locator('#fampage .tile', { hasText: name }).locator('.go1');
+  // Cat waits on the registration system: her tile says so, with the seconds.
+  await go('Cat Tester').click();
+  await expect(go('Cat Tester')).toHaveText(/Waiting for the registration system… \d+s/);
+  // Ada is refused: her tile gives her button back, and one tap on it tries again, from this page.
+  await go('Ada Tester').click();
+  await expect(go('Ada Tester')).toHaveText('Check in');
+  world.refuseFor = {};
+  await go('Ada Tester').click();
+  // ...and goes on to "Checked in", not left on "Checking in…". Ben, not tapped, is as he was.
+  await expect(go('Ada Tester')).toHaveText('✓ Checked in');
+  await expect(go('Ben Tester')).toHaveText('Check in');
+  await expect(page.locator('#fampage')).toHaveClass(/on/);
+  expect(world.posts.filter((p) => p.body.clubberId === '11')).toHaveLength(2);
+});
+
 test('family order (owner 2026-10-28: "only order by last name"): usual arrival times are ignored, and there is no order switch', async ({ page }) => {
   const { world } = await stubSite(page, { simple: true });
   world.busyFirst = false;
