@@ -486,23 +486,40 @@ const STILL_HERE: [string, string][] = [
   ['Lucy', 'T&T'], ['Eli', 'T&T'], ['Nora', 'T&T'], ['Finn', 'T&T'],
 ];
 
+const FIRST_PICKUP_MS = 8000;
+const PICKUP_EVERY_MS = 11500;
+const LIST_EVERY_MS = 3800;
+
 const Pickup: React.FC = () => {
   const [ref, active] = useScene('19:31:00');
   const tv = useRef<TwinHandle>(null);
   const list = useRef(STILL_HERE.slice());
   const since = useRef(0);
-  useEffect(() => { if (active) { list.current = STILL_HERE.slice(); since.current = Date.now(); } }, [active]);
+  const sent = useRef(0);
+  const leaves = useRef(0);
+  useEffect(() => {
+    if (!active) return;
+    list.current = STILL_HERE.slice();
+    since.current = Date.now();
+    sent.current = 0;
+    leaves.current = since.current + FIRST_PICKUP_MS;
+  }, [active]);
   const board = () => tv.current?.send({
     type: 'showcase:frame', e: 'checkout',
     d: { entries: list.current.map(([firstName, club]) => ({ firstName, club })), printed: 54, at: isoAfter('19:31:00', Date.now() - since.current) },
   });
-  // A fresh list every few seconds, one child fewer each time (a parent came).
-  useEvery(active, 3800, () => {
+  // The list goes out every few seconds, as the Worker keeps it fresh; a parent comes
+  // now and then. The "has checked out" banner stands in the list's place for three
+  // seconds, so the room between two pickups is what lets the list be read.
+  useEvery(active, 1000, () => {
     if (!tv.current?.loaded()) return;
-    if (list.current.length > 3 && since.current && Date.now() - since.current > 5000) {
-      list.current.splice(Math.floor((Date.now() / 1000) % list.current.length), 1);
+    const now = Date.now();
+    const picked = sent.current > 0 && list.current.length > 3 && now >= leaves.current;
+    if (picked) {
+      list.current.splice(Math.floor((now / 1000) % list.current.length), 1);
+      leaves.current = now + PICKUP_EVERY_MS;
     }
-    board();
+    if (picked || now - sent.current >= LIST_EVERY_MS) { sent.current = now; board(); }
   });
   return (
     <section ref={ref} id="pickup" className="kv-scene kv-scene--pickup" aria-labelledby="pickup-title">
