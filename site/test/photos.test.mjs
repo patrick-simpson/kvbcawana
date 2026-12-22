@@ -35,7 +35,14 @@ test('the words', () => {
   assert.equal(summaryWords({ readAt: 'x', kids: [] }, 0, { tonight: false, club: 'trek' }), 'No one in this club enrolled is marked no photos.');
   const now = new Date(2026, 11, 2, 18, 0);
   assert.equal(readWords(new Date(2026, 11, 2, 14, 15).toISOString(), now), 'Roster read 2:15 PM');
-  assert.equal(readWords(new Date(2026, 11, 1, 14, 15).toISOString(), now), 'Roster read Tue 2:15 PM');
+  assert.equal(readWords(new Date(2026, 11, 1, 14, 15).toISOString(), now), 'Roster read Tuesday, December 1 at 2:15 PM');
+});
+
+test('the note tells the rule as it is: only a clear yes, and visitors count as no photos', () => {
+  const html = readFileSync(new URL('../tools/photos/index.html', import.meta.url), 'utf8');
+  assert.match(html, /Only a clear yes on the form means photos are fine\. A no, a blank or an unknown answer is on this list/);
+  assert.match(html, /they count as no photos too/);
+  assert.doesNotMatch(html, /blank answer is not on this list|hourly/);
 });
 
 test('the page shows at once while the list is read, and a signed-out phone is told why', () => {

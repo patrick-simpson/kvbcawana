@@ -73,12 +73,12 @@ export function summaryWords(list, count, view) {
   return `${count} ${count === 1 ? 'child' : 'children'} ${who} ${count === 1 ? 'is' : 'are'} marked no photos.`;
 }
 
-/** "Roster read 2:15 PM" or "Roster read Tue 2:15 PM". @param {string|null} iso @param {Date} [now] */
+/** "Roster read 2:15 PM" or, on another day, "Roster read Tuesday, December 8 at 5:04 AM" (it can be two weeks old). @param {string|null} iso @param {Date} [now] */
 export function readWords(iso, now = new Date()) {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   const sameDay = d.toDateString() === now.toDateString();
-  return `Roster read ${sameDay ? '' : `${d.toLocaleDateString('en-US', { weekday: 'short' })} `}${time}`;
+  return `Roster read ${sameDay ? '' : `${d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} at `}${time}`;
 }
