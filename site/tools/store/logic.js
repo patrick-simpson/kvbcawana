@@ -30,20 +30,62 @@ export function tapKey() {
 /** What a tap did, in words. @param {number} amount @param {number} left */
 export const tookWords = (amount, left) => `${amount > 0 ? `Took off ${amount}` : `Gave ${-amount} back`}. ${leftWords(left)}.`;
 
+/** No answer at all, or the service tripped: the tap may have counted, so it is sent again. @param {{ status: number }} res */
+export const lost = (res) => res.status === 0 || res.status >= 500;
+
+/** The waits before a tap with no answer is sent again. */
+export const TAP_AGAIN_MS = [800, 2500, 2500];
+
 /**
- * No answer came to a tap, and the child's number was read again (`now`, or null
- * when that did not answer either). Never "not sent": nobody knows that. The next
- * tap for the same amount sends the same one-time number, so it can only count once.
- * @param {number} amount @param {number} before what was spent before the tap
- * @param {{ spent: number, left: number }|null} now
- * @returns {{ settled: boolean, good: boolean, words: string }}
+ * Sends a tap until an answer comes, always with the same one-time number. Only that
+ * answer is believed: the child's total is no proof, another helper may have changed it.
+ * @template {{ status: number }} R
+ * @param {() => Promise<R>} send @param {(ms: number) => Promise<unknown>} wait @param {() => void} checking no answer yet: say so
+ * @returns {Promise<{ res: R, unsure: boolean }>} `unsure`: a send went unanswered
  */
-export function afterLost(amount, before, now) {
-  const again = amount > 0 ? `Take off ${amount}` : 'Give 1 back';
-  if (!now) return { settled: false, good: false, words: `No answer yet. When the internet is back, tap ${again} again. It only counts once.` };
-  if (now.spent === before + amount) return { settled: true, good: true, words: tookWords(amount, now.left) };
-  return { settled: false, good: false, words: `That did not go through. ${leftWords(now.left)}. Tap ${again} to try again.` };
+export async function sendTap(send, wait, checking) {
+  let res = await send();
+  const unsure = lost(res);
+  for (const ms of TAP_AGAIN_MS) {
+    if (!lost(res)) break;
+    checking();
+    await wait(ms);
+    res = await send();
+  }
+  return { res, unsure };
 }
+
+/**
+ * The taps no answer ever came to, one a child: the same amount again sends the same
+ * one-time number, so it can only count once. Reading the list again ends that (the
+ * helper sees the true number then, and the next tap is a new one).
+ */
+export function openTaps() {
+  /** @type {Map<string, { amount: number, key: string }>} */
+  const taps = new Map();
+  return {
+    /** The number to send, and whether an earlier tap already used it. @param {string} id @param {number} amount */
+    next(id, amount) {
+      const t = taps.get(id);
+      return t && t.amount === amount ? { key: t.key, again: true } : { key: tapKey(), again: false };
+    },
+    /** @param {string} id @param {number} amount @param {string} key */
+    unanswered(id, amount, key) { taps.set(id, { amount, key }); },
+    /** @param {string} id */
+    answered(id) { taps.delete(id); },
+    /** Call as a reading starts; call what it returns once the list is in. A tap made in between stays. */
+    reading() {
+      const before = [...taps];
+      return () => { for (const [id, t] of before) if (taps.get(id) === t) taps.delete(id); };
+    },
+  };
+}
+
+/** No answer came. Never "not sent": nobody knows that. @param {number} amount */
+export const noAnswerWords = (amount) => `No answer yet. When the internet is back, tap ${amount > 0 ? `Take off ${amount}` : 'Give 1 back'} again. It only counts once.`;
+
+/** The tap before this one had counted after all, so this one changed nothing. @param {number} amount @param {number} left */
+export const alreadyWords = (amount, left) => `The last tap did count, so nothing more ${amount > 0 ? 'came off' : 'went back'}. ${leftWords(left)}.`;
 
 /**
  * How many may be taken off now: a whole number from 1 to what is left, or
