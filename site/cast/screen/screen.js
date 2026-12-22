@@ -935,7 +935,11 @@ async function drawPdfPage(page) {
   if (olds.length) {
     canvas.classList.add('is-next');
     layer.append(canvas);
-    setTimeout(() => { for (const o of olds) o.remove(); }, 420);
+    const covered = () => { for (const o of olds) o.remove(); };
+    const fades = typeof canvas.getAnimations === 'function' ? canvas.getAnimations() : [];
+    // Gone when the fade really ends (at once with none, "reduce motion"), never on a guess.
+    if (fades.length) Promise.allSettled(fades.map((a) => a.finished)).then(covered);
+    else covered();
   } else layer.append(canvas);
   shownPage = n;
   report();
