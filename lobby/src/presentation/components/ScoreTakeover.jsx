@@ -3,6 +3,8 @@ import { BackwardsContext } from '../../hooks/useBackwards.js';
 import { motion } from 'framer-motion';
 import { SCORE_TEAMS, SCORE_TEAM_COLORS, SCORE_TEAM_WORDS, streakWords } from '../../../../shared/scoreboard.js';
 import { EASE } from '../lib/motion-tokens.js';
+import { measureEm } from '../lib/chip.js';
+import { useFontsReady } from '../hooks/useFontsReady.js';
 
 /**
  * A point on the wall (owner 2026-11-05: "Big takeover"): the team's colour
@@ -96,6 +98,25 @@ function originOf(team, teams) {
 /** The slant between bands, as a share of the wall's width. */
 const SLANT = 0.08;
 
+/** The word at its biggest, by how many teams share the wall, in projector units. */
+const WORD_U = { 1: 19, 2: 10.5, 3: 7, 4: 5.2 };
+/** How wide one team's word may stand (of the wall's 100u), by its run: room to grow with every point of a streak. */
+const WORD_WIDTH_U = [84, 87, 90, 93];
+
+/**
+ * The size of a takeover's word, in projector units: as big as the design has it, never
+ * wider than its band. `em` is the word's real width (measureEm): a guessed letter width
+ * let YELLOW +1! and LEADERS +1! run off both sides of the wall (2026-12-22). A streak
+ * grows it 14% a point, up to a little more of the wall each time, so even the longest
+ * word still grows.
+ * @param {number} em @param {number} count how many teams share the wall @param {number} [run]
+ */
+export function takeoverWordU(em, count, run = 0) {
+  const step = count === 1 ? Math.min(Math.max(run - 1, 0), 3) : 0;
+  const width = count === 1 ? WORD_WIDTH_U[step] : (100 / count) * 0.88;
+  return Math.min((WORD_U[count] ?? WORD_U[4]) * (1 + 0.14 * step), width / em);
+}
+
 const Band = ({ hit, lead, run = 0, total, index, count, still, fire = false }) => {
   // Backwards Night (owner 2026-11-23): every score shows a minus sign.
   const minus = React.useContext(BackwardsContext);
@@ -110,9 +131,9 @@ const Band = ({ hit, lead, run = 0, total, index, count, still, fire = false }) 
     ? undefined
     : `polygon(${pct(index === 0 ? 0 : x0 + SLANT / 2)} 0, ${pct(index === count - 1 ? 1 : x1 + SLANT / 2)} 0, ${pct(index === count - 1 ? 1 : x1 - SLANT / 2)} 100%, ${pct(index === 0 ? 0 : x0 - SLANT / 2)} 100%)`;
   const word = `${SCORE_TEAM_WORDS[hit.team]} +${hit.gained}${count === 1 ? '!' : ''}`;
-  // A streak grows the word; it never grows past its band (Paytone caps run about 0.56 em a letter).
-  const fit = ((count === 1 ? 94 : 94 / count) / (word.length * 0.56));
-  const size = Math.min((count === 1 ? 19 : count === 2 ? 10.5 : count === 3 ? 7 : 5.2) * (1 + 0.14 * Math.min(Math.max(run - 1, 0), 3)), Math.max(fit, count === 1 ? 19 : 0));
+  // Measured again if the face lands late.
+  useFontsReady();
+  const size = takeoverWordU(measureEm(word), count, run);
   const callout = streakWords(run);
   const centre = (x0 + x1) / 2;
   return (
@@ -145,7 +166,8 @@ const Band = ({ hit, lead, run = 0, total, index, count, still, fire = false }) 
         )}
         <motion.div
           className="pj-take__word"
-          style={{ fontSize: `calc(${size} * var(--u))` }}
+          // Bands side by side: a shorter word keeps the tallest one's line, so the words and pills stand level.
+          style={{ fontSize: `calc(${size.toFixed(3)} * var(--u))`, lineHeight: count === 1 ? undefined : `calc(${((WORD_U[count] ?? WORD_U[4]) * 0.93).toFixed(3)} * var(--u))` }}
           initial={still ? false : { scale: 2.4, opacity: 0, rotate: -4 }}
           animate={still ? undefined : {
             scale: [2.4, 0.9, 1.04, 1],
