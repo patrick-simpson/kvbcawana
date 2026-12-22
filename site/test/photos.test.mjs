@@ -38,6 +38,13 @@ test('the words', () => {
   assert.equal(readWords(new Date(2026, 11, 1, 14, 15).toISOString(), now), 'Roster read Tue 2:15 PM');
 });
 
+test('the page shows at once while the list is read, and a signed-out phone is told why', () => {
+  const app = readFileSync(new URL('../tools/photos/app.js', import.meta.url), 'utf8');
+  const load = app.slice(app.indexOf('async function load()'), app.indexOf('async function loadTonight()'));
+  assert.ok(load.indexOf("$('app').hidden = false") < load.indexOf("request('/v1/photos/no-photo')"));
+  for (const m of app.matchAll(/=== 401\) \{([^}]*)\}/g)) assert.match(m[1], /SIGNED_OUT|not the passphrase/, m[0]);
+});
+
 test('signed in with the church passphrase; nothing about a child is stored on the device', () => {
   const app = readFileSync(new URL('../tools/photos/app.js', import.meta.url), 'utf8');
   const sets = [...app.matchAll(/store\.set\(([^,]+),/g)].map((m) => m[1].trim());

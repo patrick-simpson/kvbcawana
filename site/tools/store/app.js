@@ -15,6 +15,8 @@ const SYNC_INDEX = new URL('/lobby/shared/sync.json', location.href).href;
 const SESSION_KEY = 'awanaSyncSession.v1';
 const SESSION_RE = /^v1\.\d+\.\d+\.[A-Za-z0-9_-]{20,}$/;
 const TIMEOUT_MS = 30000;
+/** Why the sign-in card is back (the same words as the scoreboard and the remotes). */
+const SIGNED_OUT = 'The passphrase was changed, or this phone was signed out. Sign in again.';
 /** A tap waits this long for its answer, then is sent again with the same one-time number. */
 const TAP_TIMEOUT_MS = 8000;
 const TAP_AGAIN_MS = [800, 2500];
@@ -52,6 +54,9 @@ function call(path, body, wait = TIMEOUT_MS) {
 }
 
 function showSignIn(note = '') {
+  closeSheet();
+  kids = [];
+  $('list').replaceChildren();
   $('signin').hidden = false;
   $('app').hidden = true;
   $('search').hidden = true;
@@ -84,12 +89,20 @@ async function signIn(event) {
   }
 }
 
+/** Five plain rows while the first list is read. */
+function waitRows() {
+  return Array.from({ length: 5 }, () => { const li = Object.assign(document.createElement('li'), { className: 'wait' }); li.setAttribute('aria-hidden', 'true'); return li; });
+}
+
 async function load() {
-  $('status').textContent = 'Reading the list…';
-  const res = await call('/v1/store/kids');
-  if (res.status === 401) { session = ''; store.del(SESSION_KEY); showSignIn(); return; }
+  // The page is there at once, saying what it is doing, not an empty screen until the answer comes.
   $('signin').hidden = true;
   $('app').hidden = false;
+  $('status').textContent = 'Reading the list…';
+  if (!kids.length) $('list').replaceChildren(...waitRows());
+  const res = await call('/v1/store/kids');
+  if (res.status === 401) { session = ''; store.del(SESSION_KEY); showSignIn(SIGNED_OUT); return; }
+  if (!kids.length) $('list').replaceChildren();
   if (!res.ok || !res.body || !Array.isArray(res.body.kids)) {
     const reason = res.body && res.body.reason;
     $('status').textContent = reason === 'no-batch' ? 'The list is not ready yet. It comes with Tuesday\'s update.'
@@ -156,9 +169,15 @@ function openSheet(id) {
   $('sheet-take').focus();
 }
 
+function closeSheet() {
+  $('sheet').hidden = true;
+  document.body.classList.remove('sheet-open');
+  open = null;
+}
+
 function drawSheet() {
   const k = kids.find((x) => x.id === open);
-  if (!k) { $('sheet').hidden = true; return; }
+  if (!k) { closeSheet(); return; }
   $('sheet-name').textContent = `${k.first} ${k.last}`;
   $('sheet-club').textContent = k.club;
   $('sheet-left').textContent = leftWords(k.left);
@@ -186,6 +205,7 @@ async function spend(amount) {
   busy = true;
   drawSheet();
   let res = await call('/v1/store/spend', { night, id: k.id, amount, key }, TAP_TIMEOUT_MS);
+  const unsure = lost(res);
   for (const ms of TAP_AGAIN_MS) {
     if (!lost(res)) break;
     say('Checking whether that went through…', '');
@@ -213,8 +233,8 @@ async function spend(amount) {
     if (open === k.id) $('sheet-amount').value = String(Math.min(1, k.left) || 1);
   } else {
     const b = res.body || {};
-    if (res.status === 401) { session = ''; store.del(SESSION_KEY); $('sheet').hidden = true; showSignIn(); return; }
-    if (b.reason === 'wrong-night') { $('sheet').hidden = true; await load(); return; }
+    if (res.status === 401) { session = ''; store.del(SESSION_KEY); showSignIn(unsure ? SIGNED_OUT : `${SIGNED_OUT} The last tap was not saved.`); return; }
+    if (b.reason === 'wrong-night') { closeSheet(); await load(); return; }
     if (typeof b.left === 'number') { k.left = b.left; k.spent = b.spent; }
     say(b.error || 'That did not go through.', 'bad');
   }
@@ -240,7 +260,7 @@ async function boot() {
     if (n) spend(n);
   });
   $('sheet-back').addEventListener('click', () => spend(-1));
-  $('sheet-close').addEventListener('click', () => { $('sheet').hidden = true; document.body.classList.remove('sheet-open'); open = null; $('search').focus(); });
+  $('sheet-close').addEventListener('click', () => { closeSheet(); $('search').focus(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('sheet').hidden) $('sheet-close').click(); });
   try {
     const res = await fetch(SYNC_INDEX, { cache: 'no-store' });

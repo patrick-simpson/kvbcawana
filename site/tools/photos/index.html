@@ -59,6 +59,10 @@
   .nocam { flex: none; position: relative; width: 26px; height: 20px; border: 2.5px solid var(--ink); border-radius: 5px; }
   .nocam::before { content: ''; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border: 2.5px solid var(--ink); border-radius: 50%; box-sizing: border-box; }
   .nocam::after { content: ''; position: absolute; left: -5px; top: 7px; width: 32px; height: 3px; background: var(--hot); rotate: -35deg; }
+  /* While the list is read: plain rows where the children will be. Still, and nothing to tap. */
+  .wait { display: grid; gap: 8px; padding: 14px; } .wait::before, .wait::after { content: ''; height: 14px; border-radius: 7px; background: var(--line, #e6e1d7); }
+  .wait::before { width: 11rem; } .wait::after { width: 5rem; height: 10px; }
+  .kids-wait { list-style: none; margin: 14px 0; padding: 0; background: #fff; border-radius: 14px; box-shadow: 3px 3px 0 var(--ink); } .kids-wait .wait + .wait { border-top: 1px solid #e6e1d7; }
   .help { font-size: 14px; color: var(--muted); }
 </style>
 </head>
@@ -73,8 +77,8 @@
   <p>The children who may not be photographed, by club: no clear yes on file. Leaders only. Walk-ins are not on this list, but their name tags carry the camera.</p>
   <label for="passphrase">Church passphrase</label>
   <input id="passphrase" type="password" autocomplete="current-password">
-  <button type="submit" class="hot" id="signin-btn">Sign in</button>
   <p id="note" role="status"></p>
+  <button type="submit" class="hot" id="signin-btn">Sign in</button>
 </form>
 
 <div id="app" hidden>

@@ -21,6 +21,8 @@ const SESSION_KEY = 'awanaSyncSession.v1';
 const SESSION_RE = /^v1\.\d+\.\d+\.[A-Za-z0-9_-]{20,}$/;
 const DRAFT_KEY = 'awanaLetterheadDraft.v1';
 const TIMEOUT_MS = 10000;
+/** Why the sign-in card is back (the same words as the scoreboard and the remotes). */
+const SIGNED_OUT = 'The passphrase was changed, or this phone was signed out. Sign in again.';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -78,7 +80,7 @@ async function proofread() {
   $('proof-status').textContent = 'Checking… (up to half a minute for a long letter)';
   const res = await request('/v1/helper/proofread', { method: 'POST', body: { text }, timeoutMs: 90000 });
   $('proofread').disabled = false;
-  if (res.status === 401) { store.set(SESSION_KEY, null); showSignedOut('The passphrase changed. Sign in again.'); return; }
+  if (res.status === 401) { store.set(SESSION_KEY, null); showSignedOut(SIGNED_OUT); return; }
   if (!res.ok) { $('proof-status').textContent = res.status === 0 ? 'Could not reach the service. Check the internet.' : (res.body?.error || 'That did not work. Try again in a minute.'); return; }
   if (res.body?.turnedDown) { $('proof-status').textContent = 'Nothing was changed: the check tried to change a date, a number or a link. Read it over yourself, or check again.'; return; }
   const changes = Array.isArray(res.body?.changes) ? res.body.changes : [];
@@ -146,7 +148,7 @@ function showTab(tab) {
 
 async function checkReady() {
   const r = await request('/v1/prints');
-  if (r.status === 401) { store.set(SESSION_KEY, null); showSignedOut('The passphrase changed. Sign in again.'); return; }
+  if (r.status === 401) { store.set(SESSION_KEY, null); showSignedOut(SIGNED_OUT); return; }
   $('print-setup').hidden = !(r.ok && r.body && r.body.ready === false);
 }
 
@@ -253,7 +255,7 @@ async function sendPdf() {
     all.set(ct, 12);
     const b64 = toBase64(all);
     const start = await request('/v1/prints/pdf', { method: 'POST', body: { chars: b64.length, name: chosen.name, copies } });
-    if (start.status === 401) { store.set(SESSION_KEY, null); showSignedOut('The passphrase changed. Sign in again.'); return; }
+    if (start.status === 401) { store.set(SESSION_KEY, null); showSignedOut(SIGNED_OUT); return; }
     if (!start.ok) { setStatus('send-status', whyNot(start, 'Could not start the upload.'), 'bad'); return; }
     const { id, parts, partChars } = start.body;
     for (let n = 0; n < parts; n += 1) {
@@ -287,7 +289,7 @@ async function printHandbook() {
   setStatus('hb-status', 'Starting…');
   const r = await request('/v1/prints/handbook', { method: 'POST', body: {}, timeoutMs: 20000 });
   btn.disabled = false;
-  if (r.status === 401) { store.set(SESSION_KEY, null); showSignedOut('The passphrase changed. Sign in again.'); return; }
+  if (r.status === 401) { store.set(SESSION_KEY, null); showSignedOut(SIGNED_OUT); return; }
   if (!r.ok) { setStatus('hb-status', whyNot(r, 'The print did not start. Try again.'), 'bad'); return; }
   setStatus('hb-status', 'Started. The sheets reach the printer in about 5 minutes (nothing prints on a day with no club).', 'good');
 }
@@ -427,10 +429,11 @@ async function start() {
     }
   } catch { /* no service named: the sign-in says so */ }
   if (!session()) { showSignedOut(base ? '' : 'The sync service is not reachable right now. Reload in a minute.'); return; }
-  // A saved session: is it still good? (A changed passphrase signs everyone out.)
-  const check = await request('/v1/journey');
-  if (check.status === 401) { store.set(SESSION_KEY, null); showSignedOut('The passphrase changed. Sign in again.'); return; }
+  // A saved session: the letter is there at once (it needs no answer to be useful), and the
+  // sign-in card comes back if the session is no longer good (a changed passphrase signs everyone out).
   showSignedIn();
+  const check = await request('/v1/journey');
+  if (check.status === 401) { store.set(SESSION_KEY, null); showSignedOut(SIGNED_OUT); }
 }
 
 start();

@@ -53,6 +53,16 @@ test('a tap is sent again with the same one-time number, and "Not sent" is never
   assert.ok(!/Not sent/.test(app));
 });
 
+test('the page shows at once while the list is read, and a signed-out phone is told why', () => {
+  const app = readFileSync(new URL('../tools/store/app.js', import.meta.url), 'utf8');
+  const load = app.slice(app.indexOf('async function load()'), app.indexOf('function draw()'));
+  assert.ok(load.indexOf("$('app').hidden = false") < load.indexOf("call('/v1/store/kids')"));
+  for (const m of app.matchAll(/=== 401\) \{([^}]*)\}/g)) assert.match(m[1], /SIGNED_OUT|not the passphrase/, m[0]);
+  assert.match(app, /The last tap was not saved\./);
+  // Signing out leaves no name and no open sheet behind.
+  assert.match(app, /function showSignIn\(note = ''\) \{\n  closeSheet\(\);\n  kids = \[\];\n  \$\('list'\)\.replaceChildren\(\);/);
+});
+
 test('nothing about a child is kept on the device: only the shared sign-in', () => {
   const app = readFileSync(new URL('../tools/store/app.js', import.meta.url), 'utf8');
   const keys = [...app.matchAll(/store\.set\(([^,]+),/g)].map((m) => m[1].trim());
