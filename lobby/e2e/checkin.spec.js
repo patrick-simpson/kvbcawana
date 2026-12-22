@@ -185,7 +185,7 @@ test('sign in, search, check two siblings in with Bible and a friend, undo one, 
   await signIn(page);
 
   // The Worker's read clock: the first roster read is a 429, and the page says so and waits.
-  await expect(page.locator('#busy')).toContainText(/Waiting for the registration system… \d+s/);
+  await expect(page.locator('#busy')).toContainText(/Waiting for the registration system…\s\d+s/);
   await expect(page.locator('#list')).toContainText('families still to come', { timeout: 10_000 });
   await expect(page.locator('#print-led')).toHaveText('Printer ready');
   expect(world.logins).toHaveLength(1);
@@ -298,8 +298,19 @@ test('a walk-in name tag prints and is welcomed but never counted; leader and cu
   await expect(page.locator('#list')).toContainText('families still to come', { timeout: 10_000 });
   // Not on the list: the page points to the walk-in tag (no visitor check-in any more).
   await search(page).fill('Zed');
-  await expect(page.locator('#list')).toContainText('Not on the list? Tap + for a walk-in name tag.');
+  await expect(page.locator('#list')).toContainText('No child matches “Zed”.');
+  const hint = page.locator('.walkin-hint');
+  await expect(hint).toHaveText('Not on the list? Print a walk-in name tag');
+  await search(page).fill('zed newkid');
+  await hint.click();
+  await expect(page.locator('#menu-sheet')).toHaveClass(/\bon\b/);
+  await expect(page.locator('#oneoff-name')).toHaveValue('Zed');
+  await expect(page.locator('#oneoff-panel')).toBeInViewport();
+  await expect(page.locator('#oneoff-print')).toBeDisabled();   // the club is still theirs to pick
+  expect(page.url()).not.toMatch(/zed/i);
+  await page.locator('#menu-close').click();
   await search(page).fill('');
+  await expect(hint).toHaveCount(0);
 
   await page.locator('#menu-btn').click();
   await expect(page.locator('#oneoff-h')).toHaveText('Walk-in name tag');
@@ -373,6 +384,10 @@ test('error states: a refusal puts the child back, no internet points to the pap
   await page.locator('.fcard').click();
   await page.locator('#kid-sheet').getByRole('button', { name: 'Check in' }).click();
   await expect(page.locator('#toast')).toContainText('Couldn’t check in Cy Other: The registration system has no attendance item for that club tonight.');
+  // A long problem sits under the top bar, never over its buttons, and taps go through it.
+  await expect(page.locator('#toast')).toHaveClass(/\bon\b/);
+  await page.locator('#mode-btn').click({ trial: true });
+  expect(await page.locator('#toast').evaluate((e) => getComputedStyle(e).pointerEvents)).toBe('none');
   await search(page).fill('');
   await expect(page.locator('.fam', { hasText: 'Cy Other' })).toHaveCount(1);
   await expect(page.locator('#count-pill')).toHaveText('0 in');
@@ -383,6 +398,7 @@ test('error states: a refusal puts the child back, no internet points to the pap
   let tries = 0;
   await page.route(`${ORIGIN}/api/v1/desk/checkin`, (route) => { tries += 1; return route.abort(); });
   world.refuse = null;
+  await page.waitForTimeout(500);   // the check-in cleared the search: a tap within 300 ms of the list changing does nothing
   await page.locator('.fam', { hasText: 'Cy Other' }).click();
   await page.locator('#kid-sheet').getByRole('button', { name: 'Check in' }).click();
   await expect(page.locator('.fam', { hasText: 'Cy Other' })).toContainText(/Connection hiccup\. Trying again in \d+s/);
@@ -633,7 +649,7 @@ test('a reload sends the check-ins it had not confirmed yet, sealed in storage f
   await search(page).fill('Cy');
   await page.locator('.fcard').click();
   await page.locator('#kid-sheet').getByRole('button', { name: 'Check in' }).click();
-  await expect(page.locator('.fam', { hasText: 'Cy Other' })).toContainText(/Waiting for the registration system… \d+s/);
+  await expect(page.locator('.fam', { hasText: 'Cy Other' })).toContainText(/Waiting for the registration system…\s\d+s/);
   // Kept sealed: no name readable in the browser's storage.
   await expect.poll(() => page.evaluate(() => localStorage.getItem('awanaCheckinPending.v1'))).toContain('"ct"');
   const stored = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
@@ -724,6 +740,10 @@ test('simple check-in (owner 2026-10-15): on by default, one tap for a child, "C
   // ...with the big Undo at the bottom, which really undoes it (no confirm), then goes.
   await expect(page.locator('#undo-bar')).toBeVisible();
   await expect(page.locator('#undo-msg')).toHaveText('Checked in: Zed Solo');
+  // The bar says it, so no green bubble; Check out and the count stay in reach (review of 2026-12-22).
+  await expect(page.locator('#toast')).not.toHaveClass(/\bon\b/);
+  await page.locator('#mode-btn').click({ trial: true });
+  await page.locator('#count-pill').click({ trial: true });
   await snap(page, 'checkin-big-undo.png');
   await page.locator('#undo-btn').click();
   await expect.poll(() => world.posts.filter((p) => p.path === '/v1/desk/undo' && p.body.clubberId === '20').length).toBe(1);
@@ -731,6 +751,7 @@ test('simple check-in (owner 2026-10-15): on by default, one tap for a child, "C
   // A family: its own "Check in all 2" strip, one tap, both in, nothing ticked.
   const all = page.locator('.famw', { hasText: 'Tester' }).getByRole('button', { name: /^Check in all 2/ });
   await expect(all).toBeVisible();
+  await page.waitForTimeout(500);   // the undo put Zed's tile back: a tap within 300 ms of a tile moving does nothing
   await all.click();
   await expect(page.locator('#toast')).toContainText('Tester: 2 checked in', { timeout: 10_000 });
   // The bar names the whole tap; the next tap ends it.
@@ -754,6 +775,63 @@ test('simple check-in (owner 2026-10-15): on by default, one tap for a child, "C
   await page.locator('.fam', { hasText: 'Pair' }).click();
   await expect(page.locator('#fampage')).toContainText('Bible');
   expect(await page.evaluate(() => localStorage.getItem('awanaSimpleCheckin.v1'))).toBe('off');
+});
+
+test('a family with one child waiting on the registration system says so in words on its tile, and the strip still checks in the rest', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { world } = await stubSite(page, { simple: true });
+  world.busyFirst = false;
+  world.kids.push({ clubberId: '15', first: 'Cat', last: 'Tester', club: 'Cubbies', clubId: '1', checkedIn: false });
+  world.households = [['Ada Tester', 'Ben Tester', 'Cat Tester']];
+  // The Worker is busy for a long while: Ada's check-in waits to try again.
+  world.answersFor = { '11': [json(429, { ok: false, reason: 'read-busy', retryAfterMs: 60_000 })] };
+  await signIn(page);
+  await expect(page.locator('#list')).toContainText('still to come', { timeout: 10_000 });
+  const tile = page.locator('.famw', { hasText: 'Tester' });
+  await page.waitForTimeout(700);   // the tiles have landed: a tap on one that has just moved does nothing
+  await tile.locator('.fam').click();
+  await expect(page.locator('#fampage')).toHaveClass(/on/);
+  await page.locator('#fampage .tile', { hasText: 'Ada Tester' }).getByRole('button', { name: 'Check in' }).click();
+  await page.locator('#fampage').getByRole('button', { name: 'Done' }).click();
+  // Ada waits, Ben and Cat are not checked in yet: the tile says who waits, in words.
+  await expect(tile.locator('.kid[data-name="Ada Tester"]')).toContainText(/Ada · Waiting for the registration system…\s\d+s/);
+  // The seconds are tied to the last word, so on a narrow phone "59s" never sits alone on a line.
+  expect(await tile.locator('.kid[data-name="Ada Tester"]').evaluate((e) => e.textContent)).toMatch(/system…\u00a0\d+s$/);
+  await expect(tile.locator('.kid', { hasText: 'Ben' })).toHaveText('Ben');
+  await expect(tile.getByRole('button', { name: /^Check in all 2/ })).toBeVisible();
+  // The strip still takes the other two.
+  await page.waitForTimeout(500);
+  await tile.getByRole('button', { name: /^Check in all 2/ }).click();
+  await expect.poll(() => world.posts.filter((p) => ['12', '15'].includes(p.body.clubberId)).length).toBe(2);
+});
+
+test('a family\'s own page follows its children: waiting, checked in, and a refused child can be tried again from that page', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { world } = await stubSite(page, { simple: true });
+  world.busyFirst = false;
+  world.kids.push({ clubberId: '15', first: 'Cat', last: 'Tester', club: 'Cubbies', clubId: '1', checkedIn: false });
+  world.households = [['Ada Tester', 'Ben Tester', 'Cat Tester']];
+  world.refuseFor = { '11': 'no-attendance-item' };
+  world.answersFor = { '15': [json(429, { ok: false, reason: 'read-busy', retryAfterMs: 60_000 })] };
+  await signIn(page);
+  await expect(page.locator('#list')).toContainText('still to come', { timeout: 10_000 });
+  await page.waitForTimeout(700);   // the tiles have landed: a tap on one that has just moved does nothing
+  await page.locator('.famw', { hasText: 'Tester' }).locator('.fam').click();
+  await expect(page.locator('#fampage')).toHaveClass(/on/);
+  const go = (name) => page.locator('#fampage .tile', { hasText: name }).locator('.go1');
+  // Cat waits on the registration system: her tile says so, with the seconds.
+  await go('Cat Tester').click();
+  await expect(go('Cat Tester')).toHaveText(/Waiting for the registration system…\s\d+s/);
+  // Ada is refused: her tile gives her button back, and one tap on it tries again, from this page.
+  await go('Ada Tester').click();
+  await expect(go('Ada Tester')).toHaveText('Check in');
+  world.refuseFor = {};
+  await go('Ada Tester').click();
+  // ...and goes on to "Checked in", not left on "Checking in…". Ben, not tapped, is as he was.
+  await expect(go('Ada Tester')).toHaveText('✓ Checked in');
+  await expect(go('Ben Tester')).toHaveText('Check in');
+  await expect(page.locator('#fampage')).toHaveClass(/on/);
+  expect(world.posts.filter((p) => p.body.clubberId === '11')).toHaveLength(2);
 });
 
 test('family order (owner 2026-10-28: "only order by last name"): usual arrival times are ignored, and there is no order switch', async ({ page }) => {
@@ -969,7 +1047,7 @@ for (const where of ['/checkin/', '/checkin/ym/']) {
     await expect(kidState(page, refused[1])).toHaveText('Not checked in: The registration system has no attendance item for that club tonight.');
     await expect(page.locator('#toast')).toContainText(`Couldn’t check in ${refused[1]}: The registration system has no attendance item for that club tonight.`);
     // The busy one: a calm countdown, then the page tries again by itself.
-    await expect(kidState(page, busy[1])).toContainText(/Waiting for the registration system… \d+s/);
+    await expect(kidState(page, busy[1])).toContainText(/Waiting for the registration system…\s\d+s/);
     await snap(page, `${ym ? 'ym-' : ''}queue-waiting.png`);
     await expect(kidState(page, busy[1])).toHaveText('Checked in ✓', { timeout: 8000 });
     await expect(page.locator('#count-pill')).toHaveText(ym ? '2 in' : '3 in', { timeout: 8000 });
@@ -985,7 +1063,7 @@ for (const where of ['/checkin/', '/checkin/ym/']) {
     if (ym) await expect(row.getByRole('button', { name: 'Check out' })).toHaveCount(0);   // the Worker checks Trek and Journey out
     await row.getByRole('button', { name: 'Undo check-in' }).click();
     await page.locator('#confirm-ok').click();
-    await expect(row).toContainText(/Waiting for the registration system… \d+s/);
+    await expect(row).toContainText(/Waiting for the registration system…\s\d+s/);
     await expect(page.locator('#toast')).toContainText(`${third[1]}’s check-in is undone`, { timeout: 8000 });
     expect(world.posts.filter((p) => p.path === '/v1/desk/undo')).toHaveLength(2);
   });
@@ -1219,6 +1297,7 @@ test('check out: the big button switches modes; one tap checks out a whole house
 
   // A refusal shows on that child alone, and their tile stays.
   world.refuseFor['13'] = 'no-attendance-item';
+  await page.waitForTimeout(500);   // the gap has just closed: a tap within 300 ms of a tile moving does nothing
   await tiles.filter({ hasText: 'Cy Other' }).click();
   await page.clock.fastForward(10_500);
   await expect(kidState(page, 'Cy Other')).toHaveAttribute('data-state', 'failed');
@@ -1434,4 +1513,164 @@ test('a new familiesAt on the roster answer reads the families again, so a newly
   await expect.poll(() => world.familiesCalls, { timeout: 15_000 }).toBe(2);
   await expect(page.locator('.fam', { hasText: 'Tester' })).toHaveCount(1);
   await expect(page.locator('.fam', { hasText: 'Tester' })).toContainText('Dee');
+});
+
+/** Twelve one-child families, by last name: Fam00 to Fam11. */
+const dozen = () => Array.from({ length: 12 }, (_, i) => ({ clubberId: String(700 + i), first: 'Kid', last: `Fam${String(i).padStart(2, '0')}`, club: 'Sparks', clubId: '2', checkedIn: false }));
+
+// The review of 2026-12-22: 2.7 s after a check-in every later tile slid up a place, so the next tap could take the wrong family.
+test('tiles stay put while people are tapping; the gaps close in one move once the page is quiet, and a tap on a tile that just moved does nothing', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { world } = await stubSite(page, { kids: dozen(), barf: false, simple: true });
+  world.busyFirst = false;
+  world.households = [];
+  await signIn(page);
+  const list = page.locator('#list');
+  await expect(list).toContainText('12 families still to come', { timeout: 10_000 });
+  const box = (name) => page.locator(`.fam[aria-label^="${name}"]`).boundingBox();
+  await page.waitForTimeout(700);   // the tiles have landed
+  const spot = await box('Kid Fam05');
+  // Tap a child every second for five seconds: longer than a finished tile used to stay. (On a slow
+  // computer a "second" can pass the quiet time, so a finger also keeps touching the page.)
+  await page.evaluate(() => { window.keep = setInterval(() => document.dispatchEvent(new Event('pointerdown')), 200); });
+  for (const n of ['00', '01', '02', '03', '04']) {
+    await page.locator(`.fam[aria-label^="Kid Fam${n}"]`).click();
+    await page.waitForTimeout(1000);
+  }
+  expect(await box('Kid Fam05')).toEqual(spot);
+  await expect(page.locator('.fam')).toHaveCount(12);
+  await expect(page.locator('.fam.all-done')).toHaveCount(5);
+  await expect(list.locator('.lead')).toHaveText('7 families still to come');
+  await expect(page.locator('#count-pill')).toHaveText('5 in');
+  // Quiet: all five go in one move, and Fam05 has the first place.
+  await page.evaluate(() => clearInterval(window.keep));
+  await page.evaluate(() => {
+    window.counts = [];
+    new MutationObserver(() => window.counts.push(document.querySelectorAll('#list .fam').length)).observe(document.getElementById('list'), { childList: true });
+  });
+  await expect(page.locator('.fam')).toHaveCount(7, { timeout: 8000 });
+  expect([...new Set(await page.evaluate(() => window.counts))]).toEqual([7]);
+  await page.waitForTimeout(400);
+  expect(await box('Kid Fam05')).not.toEqual(spot);
+  // A tap on a tile that has only just taken this place is not a choice.
+  const posts = world.posts.length;
+  await page.evaluate(() => { document.querySelector('#list .fam')._movedAt = Date.now(); });
+  const first = await box('Kid Fam05');
+  await page.mouse.click(first.x + 40, first.y + 40);
+  await page.waitForTimeout(400);
+  expect(world.posts).toHaveLength(posts);
+  await page.mouse.click(first.x + 40, first.y + 40);
+  await expect.poll(() => world.posts.length).toBe(posts + 1);
+});
+
+test('a child checked in on another phone keeps their place, ticked, and is off the count, until the page is quiet', async ({ page }) => {
+  const { world } = await stubSite(page, { kids: dozen(), barf: false, simple: true });
+  world.busyFirst = false;
+  // The page matches households by name, letters only: two children with names of their own.
+  world.kids = world.kids.map((k) => (k.clubberId === '702' ? { ...k, first: 'Ada', last: 'Tester' } : k.clubberId === '703' ? { ...k, first: 'Ben', last: 'Tester' } : k));
+  world.households = [['Ada Tester', 'Ben Tester']];
+  await signIn(page);
+  await expect(page.locator('#list')).toContainText('11 families still to come', { timeout: 10_000 });
+  await page.waitForTimeout(700);   // the tiles have landed: a tap on one that has just moved does nothing
+  world.kids = world.kids.map((k) => (k.clubberId === '700' ? { ...k, checkedIn: true } : k));
+  const strip = page.locator('.famw .famall');
+  const rows = () => page.locator('.famw').evaluate((e) => [e.offsetTop, e.offsetHeight]);
+  const before = await rows();
+  await strip.click();
+  await expect(strip).toHaveText('Checked in ✓', { timeout: 8000 });
+  expect(await rows()).toEqual(before);   // the strip says it in its own place: the row keeps its size
+  await page.evaluate(() => { window.keep = setInterval(() => document.dispatchEvent(new Event('pointerdown')), 200); });
+  await expect(page.locator('.fam[aria-label^="Kid Fam00"]')).toContainText('Checked in ✓', { timeout: 12_000 });   // the 6 s roster read
+  await expect(page.locator('#list .lead')).toHaveText('9 families still to come');
+  await expect(page.locator('#count-pill')).toHaveText('3 in');
+  expect(await rows()).toEqual(before);
+  await page.evaluate(() => clearInterval(window.keep));
+  await expect(page.locator('#list .fam')).toHaveCount(9, { timeout: 8000 });
+});
+
+test('the phone\'s Back button closes what is open and never leaves the page; no name in the history', async ({ page }) => {
+  await stubSite(page, { kids: dozen(), barf: false, simple: true });
+  await signIn(page);
+  await expect(page.locator('#list')).toContainText('still to come', { timeout: 10_000 });
+  const here = page.url();
+  const state = () => page.evaluate(() => (window.history.state ? { ...window.history.state } : null));
+  const start = await page.evaluate(() => window.history.length);
+  await page.locator('#menu-btn').click();
+  await expect(page.locator('#menu-sheet')).toHaveClass(/\bon\b/);
+  await expect.poll(state).toEqual({ checkinOver: 1 });
+  expect(page.url()).toBe(here);
+  await page.goBack();
+  await expect(page.locator('#menu-sheet')).not.toHaveClass(/\bon\b/);
+  await expect(page.locator('#main-screen')).toBeVisible();
+  expect(page.url()).toBe(here);
+  // Closed by its own button: the step is taken back, so Back never needs a second press.
+  await page.locator('#count-pill').click();
+  await expect.poll(state).toEqual({ checkinOver: 1 });
+  await page.locator('#tonight-close').click();
+  await expect.poll(state).toBeNull();
+  // Closed and opened again at once still counts one.
+  await page.evaluate(() => { document.getElementById('menu-btn').click(); document.getElementById('menu-close').click(); document.getElementById('count-pill').click(); });
+  await expect(page.locator('#tonight-sheet')).toHaveClass(/\bon\b/);
+  await expect.poll(state).toEqual({ checkinOver: 1 });
+  // A phone slow to take the step back: its late answer never closes the sheet opened meanwhile.
+  await page.locator('#tonight-close').click();
+  await expect.poll(state).toBeNull();
+  // (The browser fixes where Back goes when it is asked, so steps added in the wait are passed over too.)
+  await page.evaluate(() => {
+    const h = window.history, go = h.go.bind(h), push = h.pushState.bind(h);
+    let added = 0;
+    h.pushState = (...a) => { added += 1; push(...a); };
+    h.go = (by) => { const then = added; setTimeout(() => { go(by - (added - then)); window.wentBack = true; }, 1500); };
+  });
+  await page.locator('#menu-btn').click();
+  await expect.poll(state).toEqual({ checkinOver: 1 });
+  await page.locator('#menu-close').click();
+  await page.waitForTimeout(900);
+  await page.locator('#count-pill').click();
+  await page.waitForFunction(() => window.wentBack === true);
+  await page.waitForTimeout(400);
+  await expect(page.locator('#tonight-sheet')).toHaveClass(/\bon\b/);
+  await expect.poll(state).toEqual({ checkinOver: 1 });
+  // Reloaded with a sheet open: the page starts clean.
+  await page.reload();
+  await expect(page.locator('#list')).toContainText('still to come', { timeout: 10_000 });
+  await expect.poll(state).toBeNull();
+  expect(await page.evaluate(() => window.history.length)).toBeLessThanOrEqual(start + 1);
+});
+
+// The review of 2026-12-22: the fourth child of a family was a cut line on a phone.
+test('every child\'s name in a family tile is whole on a phone; a very large family says "+N more"', async ({ page }) => {
+  const fam = (id, last, firsts) => firsts.map((first, i) => ({ clubberId: String(id + i), first, last, club: ['Puggles', 'Cubbies', 'Sparks', 'T&T'][i % 4], clubId: '1', checkedIn: false }));
+  const four = ['Christopher', 'Evangeline', 'Mia', 'Theodore'];
+  const seven = ['Ann', 'Bartholomew', 'Clementine', 'Dan', 'Eve', 'Fay', 'Gus'];
+  const nine = [...seven, 'Hal', 'Ivy'];
+  const kids = [...fam(100, 'Four', four), ...fam(200, 'Seven', seven), ...fam(300, 'Nine', nine)];
+  const { world } = await stubSite(page, { kids, barf: false, simple: true });
+  world.busyFirst = false;
+  world.households = [four.map((n) => `${n} Four`), seven.map((n) => `${n} Seven`), nine.map((n) => `${n} Nine`)];
+  await page.setViewportSize({ width: 360, height: 740 });
+  await signIn(page);
+  await expect(page.locator('.fams .fam')).toHaveCount(3, { timeout: 10_000 });
+  await expect(page.locator('.fam', { hasText: 'Four' }).locator('.kid')).toHaveText(four);
+  await expect(page.locator('.fam', { hasText: 'Seven' }).locator('.kid')).toHaveCount(7);
+  await expect(page.locator('.fam', { hasText: 'Nine' }).locator('.kid')).toHaveText([...nine.slice(0, 6), '+3 more']);
+  await page.waitForTimeout(700);
+  const cut = await page.evaluate(() => [...document.querySelectorAll('.fams .fam')].flatMap((t) => {
+    const box = t.getBoundingClientRect();
+    return [...t.querySelectorAll('.fn, .kid')].filter((k) => { const r = k.getBoundingClientRect(); return r.bottom > box.bottom || r.top < box.top || r.right > box.right; }).map((k) => k.textContent);
+  }));
+  expect(cut).toEqual([]);
+  // Checked in all at once: the ticks and the very large family's names take no new line, so no tile below moves.
+  const places = () => page.locator('.famw').evaluateAll((els) => els.map((e) => [e.offsetTop, e.offsetHeight]));
+  const before = await places();
+  await page.evaluate(() => { window.keep = setInterval(() => document.dispatchEvent(new Event('pointerdown')), 200); });
+  for (const last of ['Four', 'Seven', 'Nine']) {
+    const strip = page.locator('.famw', { hasText: last }).locator('.famall');
+    await strip.click();
+    expect(await places()).toEqual(before);
+    await expect(strip).toHaveText('Checked in ✓', { timeout: 15_000 });
+    expect(await places()).toEqual(before);
+  }
+  await expect(page.locator('.fam', { hasText: 'Nine' }).locator('.kid')).toHaveText([...nine.slice(0, 6), '+3 more']);
+  await page.evaluate(() => clearInterval(window.keep));
 });

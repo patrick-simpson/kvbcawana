@@ -644,6 +644,10 @@ describe('club email: a message', () => {
   it('goes to the club\'s parents on BCC, replies to the director, once', async () => {
     const s = await setup();
     const d = await s.director();
+    // A picture that did not stay with the draft is never sent as words.
+    for (const lost of [{ t: 'p', text: 'See this:\n[picture: pajama.jpg]' }, { t: 'ul', items: ['[Picture: a b.png]'] }]) {
+      expect((await s.call('POST', '/v1/mail/drafts', { club: 'sparks', subject: 'x', blocks: [...WORDS, lost], files: [] }, d.auth)).body.reason).toBe('picture-missing');
+    }
     const st = await s.call('POST', '/v1/mail/drafts', { club: 'sparks', subject: ' Shoeboxes \n Wednesday ', blocks: WORDS, files: [] }, d.auth);
     expect(st.status).toBe(200);
     const id = st.body.id;

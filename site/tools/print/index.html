@@ -19,9 +19,10 @@
   header.bar h1 { margin: 0; font: 400 26px/1 var(--brand-font-display); }
   header.bar .who { margin-left: auto; display: flex; gap: 10px; align-items: center; font-size: 14px; }
   .stripe { display: flex; height: 6px; } .stripe span { flex: 1; }
-  button, .btn { font: 400 17px/1 var(--brand-font-label); letter-spacing: .05em; text-transform: uppercase; border: 0; border-radius: 10px; padding: 12px 18px; cursor: pointer; color: var(--ink); background: #fff; box-shadow: 3px 3px 0 var(--ink); }
-  button:active { translate: 2px 2px; box-shadow: 1px 1px 0 var(--ink); }
-  button.hot { background: var(--hot); color: #fff; }
+  button, .btn { font: 400 17px/1 var(--brand-font-label); letter-spacing: .05em; text-transform: uppercase; border: 0; border-radius: 10px; padding: 12px 18px; cursor: pointer; color: var(--ink); background: #fff; box-shadow: inset 0 0 0 2px var(--ink), 3px 3px 0 var(--ink); }
+  button:active { translate: 2px 2px; box-shadow: inset 0 0 0 2px var(--ink), 1px 1px 0 var(--ink); }
+  button.hot { background: var(--hot); color: #fff; box-shadow: 3px 3px 0 var(--ink); }
+  button.hot:active { box-shadow: 1px 1px 0 var(--ink); }
   button:disabled { opacity: .5; cursor: default; }
   header.bar button { padding: 8px 12px; font-size: 14px; }
   /* The sign-in card: the same pattern as the phone remotes (centred, 26rem, 16px gutters, labelled field, full-width button). */
@@ -142,6 +143,7 @@ awana@kvbchurch.org | 290-0341"></textarea>
         <button type="button" id="proof-keep">Keep mine</button>
       </div>
       <p class="assist-note" id="proof-status" role="status"></p>
+      <button type="button" id="proof-undo" hidden>Undo the fixes</button>
       <p class="assist-note">Checked by Cloudflare's free AI before you print. Text that names a child is never sent to it.</p>
     </div>
     <details>

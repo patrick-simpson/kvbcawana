@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  activityWords, blocksToText, bounceWords, cleanLink, codeFromHash, domToText, hasWords, laterTime, secretWords, inlineHtml, parseMessage, pictureLine, lookChoices, lookStyle, previewHtml, problemWords, richModel, recipientWords, sizeWords, stepRetryable, totalWords,
+  activityWords, blocksToText, bounceWords, cleanLink, codeFromHash, domToText, hasWords, laterTime, missingPictures, missingWords, secretWords, withoutPictures, inlineHtml, parseMessage, pictureLine, lookChoices, lookStyle, previewHtml, problemWords, richModel, recipientWords, sizeWords, stepRetryable, totalWords,
 } from '../tools/email/logic.js';
 import { cleanBlocks, linked, renderMail } from '../../worker/src/clubmail.js';
 import { existsSync } from 'node:fs';
@@ -34,6 +34,20 @@ test('the typed message becomes paragraphs, a heading, a list and placed picture
   assert.equal(pictureLine('a.jpg'), '[picture: a.jpg]');
   assert.equal(hasWords(parseMessage('[picture: late.png]', files)), false);
   assert.equal(hasWords(parseMessage('', [])), false);
+});
+
+test('a picture the draft lost is asked for again, and Send waits for it', () => {
+  const text = 'Pajama night!\n[picture: pajama.jpg]\n\n[picture: here.png]\n\nSee you there.';
+  const here = [{ name: 'Here.png', inline: true }];
+  assert.deepEqual(missingPictures(text, here), ['pajama.jpg']);
+  assert.deepEqual(missingPictures(text, []), ['pajama.jpg', 'here.png']);
+  assert.deepEqual(missingPictures('We took a [picture: x] of it', []), []);   // words in a line are only words
+  assert.match(missingWords(['pajama.jpg']), /pajama\.jpg\. Add it again or remove it, then send\./);
+  assert.equal(withoutPictures(text, ['pajama.jpg']), 'Pajama night!\n\n[picture: here.png]\n\nSee you there.');
+  assert.ok(!/picture:/.test(withoutPictures(text)));
+  assert.match(app, /const ready = Boolean\([^;]*!missingPictures\(\$\('text'\)\.value, files\)\.length/);
+  // Never stored on the device: only the words are (see the storage test below).
+  assert.ok(!/indexedDB|caches\.open/.test(app));
 });
 
 test('the preview never runs a director\'s markup', () => {
@@ -196,6 +210,27 @@ test('bold never reaches inside a generated link: a ** in an address stays in it
     linked('[**bold** words](https://example.org/x**y) and **https://example.org/z**'),
     '<a href="https://example.org/x**y" style="color:#0B5CAD"><b>bold</b> words</a> and <b><a href="https://example.org/z" style="color:#0B5CAD">https://example.org/z</a></b>',
   );
+});
+
+test('on a phone the words about a send sit with the send buttons, not at the end of the page', () => {
+  const bar = html.slice(html.indexOf('<div class="send">\n        <button type="button" id="test">'), html.indexOf('<div class="later">'));
+  for (const id of ['test', 'send', 'progress', 'status', 'status-ok']) assert.ok(bar.includes(`id="${id}"`), id);
+  // It rises over the page (nothing under it moves), and not at all with reduced motion.
+  assert.match(html, /\.say \{ position: absolute; [^}]*bottom: 100%/);
+  assert.match(html, /@media \(prefers-reduced-motion: reduce\) \{ \.say\.on \.say-in \{ animation: none; \} \}/);
+  // No "OK" while something is going out or counting down.
+  assert.match(app, /\$\('status-ok'\)\.hidden = !words \|\| busy \|\| Boolean\(undoTimer\);/);
+});
+
+test('a correction never goes over words changed since the check, and can be undone (email and Print)', () => {
+  for (const tool of ['email', 'print']) {
+    const src = readFileSync(new URL(`../tools/${tool}/app.js`, import.meta.url), 'utf8');
+    const use = src.slice(src.indexOf("$('proof-use').addEventListener"), src.indexOf("$('proof-keep').addEventListener"));
+    assert.match(use, /\$\('text'\)\.value !== proofFrom\) \{[^}]*since this check\. Check again\.'; return; \}/, tool);
+    assert.ok(use.indexOf('proofFrom)') < use.indexOf('proofText;') || use.indexOf('proofFrom)') < use.indexOf('setText(proofText)'), tool);
+    assert.match(use, /\$\('proof-undo'\)\.addEventListener/, tool);
+    assert.match(readFileSync(new URL(`../tools/${tool}/index.html`, import.meta.url), 'utf8'), /id="proof-undo" hidden>Undo the fixes</);
+  }
 });
 
 test('sign-out stops a send that is counting down and forgets the message (SITE-BUG-10)', () => {

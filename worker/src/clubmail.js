@@ -63,7 +63,7 @@
 
 import { CLUB_TABLE, clubIdByAlias } from '../../shared/clubs.js';
 // The email's looks and its HTML: one copy, the page's preview is drawn by the same file.
-import { AWANA_STYLE, MAIL_LOOKS, clubStyle, linked, mailHtml } from '../../site/tools/email/mailhtml.js';
+import { AWANA_STYLE, MAIL_LOOKS, PICTURE_LINE, clubStyle, linked, mailHtml } from '../../site/tools/email/mailhtml.js';
 
 export { linked };
 import { randomBytes, safeEqual, toBase64Url, toHex } from './crypto.js';
@@ -246,6 +246,14 @@ export function cleanBlocks(v, files) {
   }
   return out.some((b) => b.t !== 'img') || out.length ? out : null;
 }
+
+/**
+ * Does the message still hold a `[picture: name]` line as words? That is a picture the page no
+ * longer has (a draft keeps its words, not its pictures): parents must never be sent the line.
+ * @param {any[]} blocks
+ */
+export const hasLostPicture = (blocks) => blocks.some((b) => (b.t === 'ul' ? b.items : b.t === 'img' ? [] : b.text.split('\n'))
+  .some((/** @type {string} */ l) => PICTURE_LINE.test(l.trim())));
 
 /**
  * The email's HTML and plain text, from cleaned blocks. The HTML is built by the ONE
@@ -771,6 +779,7 @@ export class ClubMail {
     if (total > MAIL_TOTAL_BYTES) return fail(`The pictures and files are over ${Math.round(MAIL_TOTAL_BYTES / 1048576)} MB together.`, 400, { reason: 'too-big' });
     const blocks = cleanBlocks(body?.blocks, files.length);
     if (!blocks || !blocks.some((b) => b.t !== 'img')) return fail('The email needs some words.', 400, { reason: 'empty' });
+    if (hasLostPicture(blocks)) return fail('A picture is missing from the message. Add it again or remove it, then send.', 400, { reason: 'picture-missing' });
     // A picture nobody placed is an ordinary attachment.
     files.forEach((f, i) => { if (f.inline && !blocks.some((b) => b.t === 'img' && b.file === i)) f.inline = false; });
     await this.dropDraft(await this.storage.get(draftKey(who.id)));

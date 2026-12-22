@@ -20,9 +20,10 @@
   header.bar h1 { margin: 0; font: 400 26px/1 var(--brand-font-display); }
   header.bar .who { margin-left: auto; display: flex; gap: 12px; align-items: center; font-size: 14px; }
   .stripe { display: flex; height: 6px; } .stripe span { flex: 1; }
-  button { font: 400 17px/1 var(--brand-font-label); letter-spacing: .05em; text-transform: uppercase; border: 0; border-radius: 10px; padding: 12px 18px; min-height: 44px; cursor: pointer; color: var(--ink); background: #fff; box-shadow: 3px 3px 0 var(--ink); }
-  button:active { translate: 2px 2px; box-shadow: 1px 1px 0 var(--ink); }
-  button.hot { background: var(--hot); color: #fff; }
+  button { font: 400 17px/1 var(--brand-font-label); letter-spacing: .05em; text-transform: uppercase; border: 0; border-radius: 10px; padding: 12px 18px; min-height: 44px; cursor: pointer; color: var(--ink); background: #fff; box-shadow: inset 0 0 0 2px var(--ink), 3px 3px 0 var(--ink); }
+  button:active { translate: 2px 2px; box-shadow: inset 0 0 0 2px var(--ink), 1px 1px 0 var(--ink); }
+  button.hot { background: var(--hot); color: #fff; box-shadow: 3px 3px 0 var(--ink); }
+  button.hot:active { box-shadow: 1px 1px 0 var(--ink); }
   button.armed { background: var(--ink); color: #fff; }
   button.quiet { box-shadow: none; border: 2px solid var(--ink); padding: 6px 10px; min-height: 36px; font-size: 13px; }
   button:disabled { opacity: .5; cursor: default; }
@@ -63,10 +64,15 @@
   #rich h2 { margin: 10px 0 4px; font: 700 20px/1.25 var(--brand-font-body); text-transform: none; color: var(--ink); }
   #rich ul { margin: 4px 0; padding-left: 22px; } #rich a { color: #0B5CAD; }
   #rich .pic { margin: 6px 0; } #rich .pic img { display: block; max-width: min(100%, 320px); height: auto; border-radius: 6px; }
+  /* A picture the draft lost: it is asked for again where it was. */
+  #rich .pic.lost { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; max-width: 100%; padding: 12px 14px; border: 2px dashed var(--hot); border-radius: 10px; background: #fff; }
+  #rich .pic.lost b { flex: 1 1 12rem; min-width: 0; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; } #rich .pic.lost b span { display: block; font-weight: 400; font-size: 14px; color: var(--muted); }
   .tabs { display: none; }
   .card .fine { margin: 12px 0 0; }
   .fine code { background: var(--brand-cream); padding: 0 4px; border-radius: 4px; }
   .send { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+  .say { flex: 1 0 100%; } .say progress { margin: 0; } .say .status { margin: 0; }
+  #status-ok, .narrow { display: none; }
   .later { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
   .later label { font-weight: 600; }
   .later input { min-height: 44px; font: inherit; padding: 8px 10px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; color: var(--ink); }
@@ -102,14 +108,29 @@
   @media (max-width: 900px) {
     main { grid-template-columns: minmax(0, 1fr); padding: 16px; } .col.out { position: static; }
     header.bar { padding: 12px 16px; flex-wrap: wrap; } header.bar h1 { font-size: 20px; } header.bar img { width: 200px; }
+    /* A file's row fits the screen: its kind and size go under its name, Remove stays beside them. */
+    ul.files li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; }
+    ul.files li span.name, ul.files li span.kind { grid-column: 1; } ul.files li span.kind { white-space: normal; }
+    ul.files li button { grid-column: 2; grid-row: 1 / span 2; }
     #rich { min-height: 38vh; } .card { padding: 18px 16px 20px; }
     /* A phone: Write and Preview are two tabs, and the send buttons stay in reach at the foot. */
     .tabs { display: flex; gap: 8px; } .tabs button { flex: 1; } .tabs button[aria-selected="true"] { background: var(--ink); color: #fff; }
     main[data-tab="write"] #preview-card { display: none; } main[data-tab="write"] #preview-card + .card { margin-top: 0; }
     main[data-tab="preview"] > .col:not(.out) { display: none; }
     .send { position: sticky; bottom: 0; z-index: 2; margin: 12px -16px 0; padding: 10px 16px 12px; background: #fff; border-top: 1px solid var(--line); }
-    .send button { flex: 1; }
+    .send > button { flex: 1; padding-inline: 10px; white-space: nowrap; }
+    .wide { display: none; } .narrow { display: inline; }
+    /* What is happening sits on top of the two buttons, where the thumb already is. It comes up
+       from behind them and moves nothing: the buttons never shift under a finger. */
+    .say { position: absolute; left: 0; right: 0; bottom: 100%; overflow: hidden; pointer-events: none; }
+    .say-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 10px 16px; background: #fff; border-top: 2px solid var(--ink); pointer-events: auto; }
+    .say:not(.on) .say-in { visibility: hidden; padding-block: 0; border: 0; }
+    .say.on .say-in { animation: say-up .2s cubic-bezier(.2, .8, .3, 1); }
+    .say progress { grid-column: 1 / -1; } .say .status { min-height: 0; font-size: 15px; line-height: 1.4; }
+    #status-ok:not([hidden]) { display: block; }
   }
+  @keyframes say-up { from { transform: translateY(100%); } }
+  @media (prefers-reduced-motion: reduce) { .say.on .say-in { animation: none; } }
   /* The writing helper (owner 2026-12-03; worker/src/routes.md 10.28): subject ideas and the
      spelling and grammar check, from Cloudflare's free AI through the sync service. */
   .assist { margin-top: 8px; display: grid; gap: 6px; justify-items: start; }
@@ -118,6 +139,8 @@
   .ideas button { width: 100%; text-align: left; text-transform: none; letter-spacing: normal; font: 500 15px/1.35 var(--brand-font-body); box-shadow: none; border: 1px solid #bbb; }
   .proof { width: 100%; padding: 10px 12px; border: 1px dashed #999; border-radius: 10px; }
   .proof ul { margin: 6px 0 10px; padding-left: 20px; }
+  .proof p { margin: 0; }
+  .proof button { margin: 0 8px 8px 0; }
   .fine:empty { display: none; }
 </style>
 </head>
@@ -209,6 +232,7 @@
             <button type="button" class="quiet" id="proof-keep">Keep mine</button>
           </div>
           <p class="fine" id="proof-status" role="status"></p>
+          <button type="button" class="quiet" id="proof-undo" hidden>Undo the fixes</button>
           <p class="fine">The suggestion and the check use Cloudflare's free AI. A message that names a child is never sent to it.</p>
         </div>
       </div>
@@ -222,16 +246,21 @@
       <ul class="files" id="files"></ul>
       <p class="fine">Paste or drag a picture into the message to place it. Other files are attached at the end.</p>
       <div class="send">
-        <button type="button" id="test">Send a test to me</button>
+        <button type="button" id="test"><span class="wide">Send a test to me</span><span class="narrow">Test to me</span></button>
         <button type="button" class="hot" id="send">Send to parents</button>
+        <div class="say" id="say">
+          <div class="say-in">
+            <progress id="progress" max="100" value="0" hidden></progress>
+            <p class="status" id="status" role="status" aria-live="polite"></p>
+            <button type="button" class="quiet" id="status-ok" hidden>OK</button>
+          </div>
+        </div>
       </div>
       <div class="later">
         <label for="later-at">Or pick a time</label>
         <input id="later-at" type="datetime-local">
         <button type="button" id="later-btn">Send later</button>
       </div>
-      <progress id="progress" max="100" value="0" hidden></progress>
-      <p class="status" id="status" role="status" aria-live="polite"></p>
     </section>
   </div>
 

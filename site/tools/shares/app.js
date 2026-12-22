@@ -8,7 +8,7 @@
 // the code kept in memory only; or the owner's kept email sign-in on this
 // device (awanaMailToken.v1, made by the email page's "Stay signed in").
 
-import { batchKey, byClub, confirmWords, defaultWhy, refusedNote, resultWords } from './logic.js';
+import { GIVING_OFF, batchKey, byClub, confirmWords, defaultWhy, refusedNote, resultWords } from './logic.js';
 
 const SYNC_INDEX = new URL('/lobby/shared/sync.json', location.href).href;
 const SESSION_RE = /^v1\.\d+\.\d+\.[A-Za-z0-9_-]{20,}$/;
@@ -94,7 +94,14 @@ async function load() {
   draw();
 }
 
+/** Giving is off (batch mode): the list is only for looking at. */
+const givingOff = () => night.giving === false;
+
 function draw() {
+  $('giving-off').textContent = GIVING_OFF;
+  $('giving-off').hidden = !givingOff();
+  $('bar').hidden = givingOff();
+  if (givingOff()) picked.clear();
   const groups = byClub(night.kids || []);
   $('list-note').textContent = night.noClub ? 'No club tonight.' : groups.length ? '' : 'Nobody is checked in yet.';
   const list = $('list');
@@ -114,10 +121,11 @@ function draw() {
     // A redraw mid-Give would detach the rows' result lines (.out), so no All/Clear then.
     all.disabled = giving;
     all.addEventListener('click', () => { for (const k of g.kids) (every ? picked.delete(k.id) : picked.add(k.id)); draw(); });
-    h.append(title, all);
+    h.append(title);
+    if (!givingOff()) h.append(all);
     sec.append(h);
     for (const k of g.kids) {
-      const row = document.createElement('label');
+      const row = document.createElement(givingOff() ? 'div' : 'label');
       row.className = 'kid';
       row.dataset.id = k.id;
       const box = document.createElement('input');
@@ -133,7 +141,7 @@ function draw() {
       tag.textContent = k.given ? `+${k.given} tonight` : '';
       const out = document.createElement('span');
       out.className = 'out';
-      row.append(box, name, tag, out);
+      row.append(...(givingOff() ? [] : [box]), name, tag, out);
       sec.append(row);
     }
     list.append(sec);
@@ -151,7 +159,7 @@ function drawBar() {
 }
 
 async function give() {
-  if (giving || !picked.size) return;
+  if (giving || !picked.size || givingOff()) return;
   const why = $('why').value.trim().slice(0, 75);
   if (!why) { $('why').focus(); return; }
   if (!window.confirm(confirmWords(picked.size, amount))) return;

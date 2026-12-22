@@ -174,18 +174,25 @@ export function mountGiveShares(registry, core) {
     if (!(await ownerOnly(core, ctx.request, ctx.ip))) return fail('Only the owner can hand out shares here.', 403, { reason: 'owner-only' });
     return fn(ctx);
   };
+  // In batch mode (batch.js) no ordinary request reaches TwoTimTwo, so nothing can be given from
+  // here: the page is told (`giving: false`) and a Give is turned away before anything is asked.
+  // Read live, so giving comes back by itself if batch mode is ever switched off.
+  const givingOff = () => core.batch.on();
   registry.add('GET', '/v1/shares/tonight', 'public', owner(async () => {
     const res = await core.desk.roster();
     const body = await res.json().catch(() => null);
     if (!res.ok || !body) return json(body || { ok: false }, res.status || 502);
-    if (body.noClub) return json({ ok: true, noClub: true, next: body.next || null, kids: [] });
+    const off = givingOff() ? { giving: false } : {};
+    if (body.noClub) return json({ ok: true, noClub: true, next: body.next || null, kids: [], ...off });
     const given = await core.giveShares.givenTonight();
     const kids = (Array.isArray(body.kids) ? body.kids : [])
       .filter((/** @type {any} */ k) => k.checkedIn && !k.checkedOut)
       .map((/** @type {any} */ k) => ({ id: String(k.clubberId), first: k.first, last: k.last, club: k.club, ...(given[String(k.clubberId)] ? { given: given[String(k.clubberId)] } : {}) }));
-    return json({ ok: true, backwards: body.backwards === true, kids, ...(body.stale ? { stale: true } : {}) });
+    return json({ ok: true, backwards: body.backwards === true, kids, ...(body.stale ? { stale: true } : {}), ...off });
   }));
-  registry.add('POST', '/v1/shares/give', 'public', owner(async ({ body }) => core.giveShares.give(await body())));
+  registry.add('POST', '/v1/shares/give', 'public', owner(async ({ body }) => (givingOff()
+    ? fail('Shares can\'t be given from here right now. Give them in the registration system.', 409, { reason: 'giving-off' })
+    : core.giveShares.give(await body()))));
   // The banner on every screen (owner 2026-11-23: "a cool animation on every screen ... on the
   // bottom third"): once a Give has run, ONE sealed `shares` frame (CONTRACT.md) naming the
   // children it gave to, first names and clubs only. Never replayed; once per Give.

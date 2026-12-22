@@ -13,7 +13,7 @@
 // is NOT tried again: the page says to look in the mailbox's Sent folder.
 
 import {
-  FILE_ACCEPT, INLINE_TYPES, PICTURE_KEEP_BYTES, PICTURE_MAX_PX, hasWords, parseMessage, pictureLine,
+  FILE_ACCEPT, INLINE_TYPES, PICTURE_KEEP_BYTES, PICTURE_LINE, PICTURE_MAX_PX, hasWords, missingPictures, missingWords, parseMessage, pictureLine, withoutPictures,
   previewHtml, problemWords, recipientWords, sizeWords, stepRetryable, totalWords,
   activityWords, blocksToText, bounceWords, cleanLink, codeFromHash, domToText, laterTime, lookChoices, lookStyle, richModel, secretWords, whenWords,
 } from './logic.js';
@@ -86,6 +86,24 @@ function setStatus(id, words, kind = '') {
   const el = $(id);
   el.textContent = words;
   el.className = `status${kind ? ` ${kind}` : ''}`;
+  if (id === 'status') drawSay();
+}
+
+/** On a phone the words and the bar sit on the two buttons (index.html .say): there only while there is something to say, with OK once it is over. */
+function drawSay() {
+  const words = Boolean($('status').textContent);
+  $('say').classList.toggle('on', words || !$('progress').hidden);
+  $('status-ok').hidden = !words || busy || Boolean(undoTimer);
+}
+
+/** A phone's buttons share one row at the foot, so their words are shorter. */
+const phone = matchMedia('(max-width: 900px)');
+/** The Send button's words. */
+function sendWords() {
+  const n = toCount && toCount.addresses;
+  if (running && !running.test) return phone.matches ? 'Carry on' : 'Carry on sending';
+  if (!n) return phone.matches ? 'Send' : 'Send to parents';
+  return phone.matches ? `Send to ${n}` : `Send to ${n} ${n === 1 ? 'address' : 'addresses'}`;
 }
 
 // ── signing in ────────────────────────────────────────────────────────────────
@@ -227,7 +245,9 @@ function draw() {
   if (!me) return;
   const subject = $('subject').value.trim(), text = $('text').value;
   store.set(DRAFT_KEY, subject || text.trim() ? JSON.stringify({ club: $('club').value, look: $('look').value, subject, text }) : null);
-  const blocks = parseMessage(text, files);
+  const lost = missingPictures(text, files);
+  const blocks = parseMessage(withoutPictures(text, lost), files);
+  sayLost(lost);
   $('env-from').textContent = `KVBC Awana <${fromNow()}>`;
   $('env-subject').textContent = subject || '(no subject yet)';
   const style = lookStyle($('look').value, clubNow(), me.awana);
@@ -248,16 +268,30 @@ function draw() {
     li.append(name, kind, rm);
     return li;
   }));
+  drawProofUndo();
   refreshButtons();
+}
+
+/** The status line asks for a lost picture while one is lost, unless it is saying something else. */
+let lostSaid = '';
+/** Those words, once OK was tapped on them: the message still shows the place, so they are not said again. */
+let lostHushed = null;
+function sayLost(lost) {
+  const words = lost.length ? missingWords(lost) : '';
+  const now = $('status').textContent;
+  if (!words) lostHushed = null;
+  if (words !== lostHushed && words !== now && (now === lostSaid || !now)) setStatus('status', words, words ? 'bad' : '');
+  lostSaid = words;
 }
 
 function refreshButtons() {
   const blocks = parseMessage($('text').value, files);
-  const ready = Boolean(me && me.ready && $('subject').value.trim() && hasWords(blocks) && !totalWords(files, me.limits.totalBytes).over);
+  const ready = Boolean(me && me.ready && $('subject').value.trim() && hasWords(blocks) && !missingPictures($('text').value, files).length && !totalWords(files, me.limits.totalBytes).over);
   $('test').disabled = busy || !ready || Boolean(undoTimer);
   $('send').disabled = busy || !ready || !(toCount && toCount.addresses > 0);
   $('later-btn').disabled = $('send').disabled || Boolean(running) || Boolean(undoTimer);
-  if (!armed && !undoTimer) $('send').textContent = running && !running.test ? 'Carry on sending' : (toCount && toCount.addresses ? `Send to ${toCount.addresses} ${toCount.addresses === 1 ? 'address' : 'addresses'}` : 'Send to parents');
+  if (!armed && !undoTimer) $('send').textContent = sendWords();
+  drawSay();
 }
 
 async function loadCount() {
@@ -344,6 +378,23 @@ function pictureNode(f) {
   return div;
 }
 
+/** A picture the draft lost, where it was in the message: add it again, or take it out. @param {string} name */
+function lostNode(name) {
+  const div = Object.assign(document.createElement('div'), { className: 'pic lost', contentEditable: 'false' });
+  div.dataset.picture = name;
+  const words = document.createElement('b');
+  words.append('Add this picture again', Object.assign(document.createElement('span'), { textContent: name }));
+  const add = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Add it' });
+  add.addEventListener('click', () => { if (busy) return; replacing = div; $('pick-picture').click(); });
+  const rm = Object.assign(document.createElement('button'), { type: 'button', className: 'quiet', textContent: 'Remove' });
+  rm.setAttribute('aria-label', `Remove ${name}`);
+  rm.addEventListener('click', () => { if (busy) return; div.remove(); syncRich(); });
+  div.append(words, add, rm);
+  return div;
+}
+/** The lost picture being added again: the picture picked goes in its place. @type {HTMLElement|null} */
+let replacing = null;
+
 /** Fill the box from the text (a saved draft, a sent email used again, a starter, a removed picture). */
 function renderRich() {
   const nodes = richModel(parseMessage($('text').value, files)).map((m) => {
@@ -354,6 +405,8 @@ function renderRich() {
       return ul;
     }
     if ('picture' in m) return pictureNode(files[m.picture]);
+    const lost = PICTURE_LINE.exec(m.line.trim());
+    if (lost) return lostNode(lost[1]);
     const div = document.createElement('div');
     if (m.line) div.innerHTML = linked(m.line); else div.append(document.createElement('br'));
     return div;
@@ -406,9 +459,16 @@ function addLink() {
   if (range && !range.collapsed) richCommand('createLink', url); else richCommand('insertText', url);
 }
 
-/** The picture goes after the line the cursor is on (at the end when the cursor is elsewhere). */
+/**
+ * The picture goes after the line the cursor is on (at the end when the cursor is elsewhere), or in the
+ * place of the lost picture it stands for: the one being added again, else one by the same name.
+ */
 function insertPicture(f) {
   const rich = $('rich');
+  const boxes = Array.from(rich.querySelectorAll('.pic.lost'));
+  const lost = boxes.find((n) => n === replacing) || boxes.find((n) => n.dataset.picture.toLowerCase() === f.name.toLowerCase());
+  replacing = null;
+  if (lost) { lost.replaceWith(pictureNode(f)); $('text').value = domToText(rich); return; }
   const sel = window.getSelection();
   let at = sel && sel.rangeCount && rich.contains(sel.anchorNode) ? sel.anchorNode : null;
   while (at && at.parentNode !== rich) at = at.parentNode;
@@ -444,9 +504,18 @@ async function suggestSubjects() {
   }
 }
 
+/** The corrected text, the text it was made from, and (once used) the text to go back to. */
 let proofText = '';
+let proofFrom = '';
+let undoText = '';
+/** "Undo the fixes" is there only while the message is exactly the corrected one. */
+function drawProofUndo() {
+  if ($('text').value !== proofText) undoText = '';
+  $('proof-undo').hidden = !undoText;
+}
 async function proofread() {
   const text = $('text').value;
+  undoText = ''; drawProofUndo();
   $('proof').hidden = true;
   if (!text.trim()) { $('proof-status').textContent = 'Write the message first.'; return; }
   $('proofread').disabled = true;
@@ -454,8 +523,9 @@ async function proofread() {
   const res = await request('/v1/mail/helper/proofread', { method: 'POST', body: { text }, timeoutMs: 90000 });
   $('proofread').disabled = false;
   if (!res.ok) { $('proof-status').textContent = helperWords(res); return; }
+  if (res.body?.turnedDown) { $('proof-status').textContent = 'Nothing was changed: the check tried to change a date, a number or a link. Read it over yourself, or check again.'; return; }
   if (res.body?.unchanged || !Array.isArray(res.body?.changes) || !res.body.changes.length) { $('proof-status').textContent = 'No mistakes found.'; return; }
-  proofText = String(res.body.text || '');
+  proofText = String(res.body.text || ''); proofFrom = text;
   $('proof-status').textContent = '';
   $('proof-note').textContent = `${res.body.changes.length} ${res.body.changes.length === 1 ? 'fix' : 'fixes'}:`;
   $('proof-changes').replaceChildren(...res.body.changes.map((c) => { const li = document.createElement('li'); li.textContent = c; return li; }));
@@ -473,9 +543,16 @@ function wireHelper() {
   $('subject-ideas').addEventListener('click', suggestSubjects);
   $('proofread').addEventListener('click', proofread);
   $('proof-use').addEventListener('click', () => {
-    if (proofText) { setText(proofText); changed(); draw(); }
     $('proof').hidden = true;
+    if ($('text').value !== proofFrom) { $('proof-status').textContent = 'You have changed the message since this check. Check again.'; return; }
+    if (!proofText) return;
+    setText(proofText); changed(); undoText = proofFrom; draw();
     $('proof-status').textContent = 'Fixed. Look it over before you send.';
+  });
+  $('proof-undo').addEventListener('click', () => {
+    if (!undoText || busy) return;
+    setText(undoText); changed(); draw();
+    $('proof-status').textContent = 'The fixes were taken back out.';
   });
   $('proof-keep').addEventListener('click', () => { $('proof').hidden = true; $('proof-status').textContent = ''; });
 }
@@ -546,7 +623,7 @@ function useStarter(button) {
 }
 
 async function saveStarter() {
-  const blocks = parseMessage($('text').value, []).filter((b) => b.t !== 'img');
+  const blocks = parseMessage(withoutPictures($('text').value), []).filter((b) => b.t !== 'img');
   if (!hasWords(blocks)) { setStatus('status', 'Write the starter first, then save it.', 'bad'); return; }
   const name = (window.prompt('Name for this starter', $('subject').value.trim()) || '').trim();
   if (!name) return;
@@ -829,8 +906,15 @@ function sendPressed() {
     // The first tap only asks: a second within four seconds sends.
     armed = now;
     $('send').classList.add('armed');
-    $('send').textContent = `Tap again to send to ${toCount.addresses} ${toCount.addresses === 1 ? 'address' : 'addresses'}`;
-    setTimeout(() => { if (Date.now() - armed >= CONFIRM_MS) { armed = 0; $('send').classList.remove('armed'); refreshButtons(); } }, CONFIRM_MS + 50);
+    const ask = `Tap again to send to ${toCount.addresses} ${toCount.addresses === 1 ? 'address' : 'addresses'}`;
+    $('send').textContent = phone.matches ? 'Tap again' : ask;
+    if (phone.matches) setStatus('status', `${ask}.`);
+    setTimeout(() => {
+      if (Date.now() - armed < CONFIRM_MS) return;
+      armed = 0; $('send').classList.remove('armed');
+      if ($('status').textContent === `${ask}.`) setStatus('status', '');
+      refreshButtons();
+    }, CONFIRM_MS + 50);
     return;
   }
   $('send').classList.remove('armed');
@@ -931,12 +1015,14 @@ async function start() {
   $('starter-save').addEventListener('click', saveStarter);
   twoTaps($('starter-remove'), 'Tap again to remove', removeStarter);
   for (const b of $('tabs').querySelectorAll('button')) b.addEventListener('click', () => showTab(b.dataset.tab));
-  $('add-picture').addEventListener('click', () => $('pick-picture').click());
+  $('add-picture').addEventListener('click', () => { replacing = null; $('pick-picture').click(); });
   $('add-file').addEventListener('click', () => $('pick-file').click());
   $('pick-picture').addEventListener('change', (e) => { changed(); addFiles(e.target.files, true).then(() => { e.target.value = ''; }); });
   $('pick-file').addEventListener('change', (e) => { changed(); addFiles(e.target.files, false).then(() => { e.target.value = ''; }); });
   $('test').addEventListener('click', () => go(true));
   $('send').addEventListener('click', sendPressed);
+  $('status-ok').addEventListener('click', () => { if ($('status').textContent === lostSaid) lostHushed = lostSaid; setStatus('status', ''); });
+  phone.addEventListener('change', refreshButtons);
   $('later-btn').addEventListener('click', laterPressed);
   try {
     if (typeof window.clubMailBase === 'string') base = window.clubMailBase;

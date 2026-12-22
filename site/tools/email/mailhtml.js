@@ -13,6 +13,9 @@
 // in white on the club's colour. Everything else is tables and inline styles, which is
 // what mail apps keep. Mail apps ignore web fonts: the font list ends in the device's own.
 
+/** A picture placed in the text is a line of its own: [picture: name.jpg]. Left as words, it is a picture that is not there: never sent (clubmail.js). */
+export const PICTURE_LINE = /^\[picture:\s*(.+?)\s*\]$/i;
+
 /** The looks a message may have; the first is the default. */
 export const MAIL_LOOKS = ['club', 'awana', 'plain'];
 /** Where the header pictures are served from (the real email needs the whole address). */

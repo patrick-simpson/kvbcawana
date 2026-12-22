@@ -19,9 +19,10 @@
   header { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--brand-blue); color: #fff; }
   header h1 { margin: 0; font: 400 24px/1 var(--brand-font-display); }
   header button { margin-left: auto; }
-  button { font: 400 16px/1 var(--brand-font-label); letter-spacing: .05em; text-transform: uppercase; border: 0; border-radius: 10px; padding: 10px 14px; min-height: 44px; cursor: pointer; color: var(--ink); background: #fff; box-shadow: 3px 3px 0 var(--ink); }
-  button:active { translate: 2px 2px; box-shadow: 1px 1px 0 var(--ink); }
-  button.hot { background: var(--hot); color: #fff; }
+  button { font: 400 16px/1 var(--brand-font-label); letter-spacing: .05em; text-transform: uppercase; border: 0; border-radius: 10px; padding: 10px 14px; min-height: 44px; cursor: pointer; color: var(--ink); background: #fff; box-shadow: inset 0 0 0 2px var(--ink), 3px 3px 0 var(--ink); }
+  button:active { translate: 2px 2px; box-shadow: inset 0 0 0 2px var(--ink), 1px 1px 0 var(--ink); }
+  button.hot { background: var(--hot); color: #fff; box-shadow: 3px 3px 0 var(--ink); }
+  button.hot:active { box-shadow: 1px 1px 0 var(--ink); }
   button.quiet { box-shadow: none; border: 2px solid currentColor; background: transparent; color: inherit; min-height: 34px; padding: 6px 10px; font-size: 13px; }
   button:disabled { opacity: .5; cursor: default; }
   button:focus-visible, input:focus-visible { outline: 3px solid var(--brand-blue); outline-offset: 2px; }
@@ -58,6 +59,10 @@
   .nocam { flex: none; position: relative; width: 26px; height: 20px; border: 2.5px solid var(--ink); border-radius: 5px; }
   .nocam::before { content: ''; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border: 2.5px solid var(--ink); border-radius: 50%; box-sizing: border-box; }
   .nocam::after { content: ''; position: absolute; left: -5px; top: 7px; width: 32px; height: 3px; background: var(--hot); rotate: -35deg; }
+  /* While the list is read: plain rows where the children will be. Still, and nothing to tap. */
+  .wait { display: grid; gap: 8px; padding: 14px; } .wait::before, .wait::after { content: ''; height: 14px; border-radius: 7px; background: var(--line, #e6e1d7); }
+  .wait::before { width: 11rem; } .wait::after { width: 5rem; height: 10px; }
+  .kids-wait { list-style: none; margin: 14px 0; padding: 0; background: #fff; border-radius: 14px; box-shadow: 3px 3px 0 var(--ink); } .kids-wait .wait + .wait { border-top: 1px solid #e6e1d7; }
   .help { font-size: 14px; color: var(--muted); }
 </style>
 </head>
@@ -69,11 +74,11 @@
 
 <form class="signin" id="signin" hidden>
   <h2>Sign in</h2>
-  <p>The children who may not be photographed, by club: no clear yes on file. Leaders only. Walk-ins are not on this list, but their name tags carry the camera.</p>
+  <p>The children who may not be photographed, by club: no clear yes on file. Leaders only. Visitors are not on this list, but they count as no photos too.</p>
   <label for="passphrase">Church passphrase</label>
   <input id="passphrase" type="password" autocomplete="current-password">
-  <button type="submit" class="hot" id="signin-btn">Sign in</button>
   <p id="note" role="status"></p>
+  <button type="submit" class="hot" id="signin-btn">Sign in</button>
 </form>
 
 <div id="app" hidden>
@@ -94,7 +99,7 @@
     <p id="summary" role="status"></p>
     <p id="read-at"></p>
     <div id="list"></div>
-    <p class="help">From the registration system’s roster, the same answer as the crossed-out camera on the name tags: a “no” in the Photo Release or Med Release column. A blank answer is not on this list. To change one, change it in the registration system; the list follows at the next roster read (about hourly on club nights).</p>
+    <p class="help">Only a clear yes on the form means photos are fine. A no, a blank or an unknown answer is on this list, the same as the crossed-out camera on the name tags. Visitors and children who are not on the roster are not shown here, and they count as no photos too. To change an answer, change it in the registration system. This page picks it up on a Tuesday, usually every other week.</p>
   </main>
 </div>
 

@@ -47,6 +47,9 @@ export function confirmWords(kids, shares) {
   return `Give ${each} to ${kids} child${kids === 1 ? '' : 'ren'}? The registration system has no undo.`;
 }
 
+/** Said at the top when the Worker answers `giving: false` (batch mode). */
+export const GIVING_OFF = 'Shares can\u2019t be given from here right now. Give them in the registration system.';
+
 /** One child's result line. @param {any} r */
 export function resultWords(r) {
   if (!r) return '';
@@ -54,6 +57,7 @@ export function resultWords(r) {
   if (r.outcome === 'posting') return 'Still going: look in the registration system before giving again';
   if (r.outcome === 'unknown') return 'Not sure it went in: look in the registration system (never tried twice)';
   if (r.outcome === 'refused') return 'The registration system would not take it';
+  if (r.reason === 'giving-off') return 'Not given: give it in the registration system';
   if (r.reason === 'no-meeting-tonight') return 'The registration system has no meeting tonight';
   if (r.reason === 'no-permission') return 'The service’s registration system login may not give shares';
   if (r.reason === 'read-busy') return 'The registration system is busy: try again in a moment';

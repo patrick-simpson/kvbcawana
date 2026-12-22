@@ -3,6 +3,7 @@ import {
   HELPER_NEURONS_PER_DAY, NameScreen, VISION_MODEL, Wording, imageBytes, pickPhotoEvents, pickProof, pickSuggestions,
   proofMessages, wordingMessages,
 } from '../src/wording.js';
+import { fixesOf, noNewFact, sameFacts } from '../src/facts.js';
 
 function memory() {
   const m = new Map();
@@ -141,9 +142,85 @@ describe('proofreading', () => {
   it('takes a correction, but never one that lost or added much', () => {
     const original = 'Please recieve your childs book at the door.';
     expect(pickProof({ text: 'Please receive your child’s book at the door.', changes: ['recieve -> receive'] }, original))
-      .toEqual({ text: 'Please receive your child’s book at the door.', changes: ['recieve -> receive'] });
+      .toEqual({ text: 'Please receive your child’s book at the door.', changes: ['recieve -> receive', 'childs -> child’s'] });
     expect(pickProof({ text: 'Hi.', changes: ['rewrote'] }, original)).toEqual({ text: original, changes: [] });
     expect(pickProof('not json at all', original)).toEqual({ text: original, changes: [] });
+  });
+});
+
+describe('the facts of a text', () => {
+  const email = 'Pajama night is Wensday, January 6 at 6 PM.\n[picture: pajama.jpg]\nCall (207) 290-0341 or write awana@kvbchurch.org. Sign up: https://kvbchurch.org/Pajama?x=1.';
+  const fixed = email.replace('Wensday', 'Wednesday');
+
+  it('lets spelling be put right, a misspelled day too, and the same fact be written another way', () => {
+    expect(sameFacts(email, fixed)).toBe(true);
+    expect(sameFacts(email, fixed.replace('6 PM', '6:00 p.m.').replace('January 6', 'Jan. 6'))).toBe(true);
+    expect(sameFacts('It costs 1000 shares, may be more', 'It costs 1,000 shares; maybe more')).toBe(true);
+    expect(sameFacts('Febuary 3 to Tusday', 'February 3 to Tuesday')).toBe(true);
+  });
+
+  it('knows when a date, a time, a phone number, a link or a picture line was touched', () => {
+    for (const [from, to] of [['January 6', 'January 7'], ['January 6', 'June 6'], ['Wednesday', 'Thursday'], ['6 PM', '6 AM'], ['0341', '0314'],
+      ['awana@kvb', 'awanna@kvb'], ['Pajama?x=1', 'Pyjama?x=1'], ['[picture: pajama.jpg]', '[picture: pyjama.jpg]'], ['[picture: pajama.jpg]\n', ''], ['at 6 PM', 'at seven PM'], ['January 6 at 6 PM', '6 January at 7 PM']]) {
+      expect(fixed.includes(from), from).toBe(true);
+      expect(sameFacts(fixed, fixed.replace(from, to)), `${from} to ${to}`).toBe(false);
+    }
+  });
+
+  it('lets a link\'s address change its capitals, never its path', () => {
+    expect(sameFacts('See Kvbchurch.org/Pajama', 'See kvbchurch.org/Pajama')).toBe(true);
+    expect(sameFacts('See HTTPS://KVBChurch.org/Pajama?x=1', 'See https://kvbchurch.org/Pajama?x=1')).toBe(true);
+    expect(sameFacts('Write Awana@KVBChurch.org', 'Write awana@kvbchurch.org')).toBe(true);
+    expect(sameFacts('See https://kvbchurch.org/Pajama', 'See https://kvbchurch.org/pajama')).toBe(false);
+    expect(sameFacts('See kvbchurch.org/a/X', 'See kvbchurch.org/a/Y')).toBe(false);
+    expect(sameFacts('See https://kvbchurch.org/p?Id=A', 'See https://kvbchurch.org/p?Id=a')).toBe(false);
+  });
+
+  it('lets a day or month name change its capitals, and nothing else about it or the date', () => {
+    expect(sameFacts('Club is wed, Jan 6 at 6 PM', 'Club is Wed, Jan 6 at 6 PM')).toBe(true);
+    expect(sameFacts('Club is Wed, Jan 6 at 6 PM', 'Club is wed, Jan 6 at 6 PM')).toBe(true);
+    expect(sameFacts('Club is on wed night', 'Club is on Wed night')).toBe(true);
+    expect(sameFacts('club is on tuesday, january 6', 'Club is on Tuesday, January 6')).toBe(true);
+    // A real change next to the capital is still refused.
+    expect(sameFacts('Club is wed, Jan 6 at 6 PM', 'Club is Wed, Jan 7 at 6 PM')).toBe(false);
+    expect(sameFacts('Club is wed, Jan 6 at 6 PM', 'Club is Wed, Jan 6 at 7 PM')).toBe(false);
+    expect(sameFacts('Club is wed, Jan 6', 'Club is Thu, Jan 6')).toBe(false);
+    expect(sameFacts('Club is wed, Jan 6', 'Club is Wed, Feb 6')).toBe(false);
+    expect(sameFacts('Club is wed at kvbchurch.org', 'Club is Wed at kvbchurch.net')).toBe(false);
+    expect(sameFacts('Club is wed', 'Club is Wed, with 5 friends')).toBe(false);
+    // A different day is a different day, whatever its capitals.
+    expect(sameFacts('club is sat', 'club is Thu')).toBe(false);
+  });
+
+  it('another way to say it may drop a number, never change one or bring one in', () => {
+    const given = 'Join us Sunday, December 20 at 11 AM for the Hyssongs, two services';
+    expect(noNewFact(given, 'The Hyssongs, Sunday at 11')).toBe(true);
+    expect(noNewFact(given, '2 services with the Hyssongs on Dec. 20')).toBe(true);
+    expect(noNewFact(given, 'The Hyssongs, Sunday at 10')).toBe(false);
+    expect(noNewFact(given, 'The Hyssongs this Saturday')).toBe(false);
+    expect(noNewFact('A concert', 'A concert at kvbchurch.org')).toBe(false);
+  });
+
+  it('lists what changed by comparing the two texts', () => {
+    expect(fixesOf('Please recieve it their.', 'Please receive it there.')).toEqual(['recieve -> receive', 'their. -> there.']);
+    expect(fixesOf('a b c d', 'a b x c d')).toEqual(['added: x']);
+    expect(fixesOf('a b x c d', 'a b c d')).toEqual(['taken out: x']);
+    expect(fixesOf('same words', 'same  words')).toEqual([]);
+    expect(fixesOf('one two', 'three four')).toEqual(['one two -> three four']);
+    const long = Array.from({ length: 1500 }, (_, i) => `w${i % 90}`);
+    const other = long.map((w, i) => (i % 25 === 7 ? `${w}x` : w));
+    expect(fixesOf(long.join(' '), other.join(' '))).toHaveLength(60);
+  });
+
+  it('the check is turned down whole, and says so, when the model touched a fact it did not own up to', async () => {
+    const original = 'We recieve the boxes on January 6. Call 290-0341.';
+    expect(pickProof({ text: 'We receive the boxes on January 7. Call 290-0341.', changes: ['recieve -> receive'] }, original)).toEqual({ text: original, changes: [], turnedDown: true });
+    // What the model forgot to mention is listed all the same.
+    expect(pickProof({ text: 'We receive these boxes on January 6. Call 290-0341.', changes: ['recieve -> receive'] }, original).changes).toEqual(['recieve the -> receive these']);
+    const env = { AI: { run: async () => ({ response: { suggestions: ['Boxes on January 7', 'Boxes on January 6', 'Boxes are coming'] } }) } };
+    const w = new Wording({ storage: memory(), env, now: () => NOON });
+    expect((await w.suggest({ kind: 'notice', text: 'The boxes come on January 6' })).body.suggestions).toEqual(['Boxes on January 6', 'Boxes are coming']);
+    expect((await w.suggest({ kind: 'notice', text: 'The boxes come', context: { when: 'Wed, January 7' } })).body.suggestions).toEqual(['Boxes on January 7', 'Boxes are coming']);
   });
 });
 

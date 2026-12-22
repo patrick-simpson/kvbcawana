@@ -14,6 +14,8 @@ const SYNC_INDEX = new URL('/lobby/shared/sync.json', location.href).href;
 const SESSION_KEY = 'awanaSyncSession.v1';
 const SESSION_RE = /^v1\.\d+\.\d+\.[A-Za-z0-9_-]{20,}$/;
 const TIMEOUT_MS = 30000;
+/** Why the sign-in card is back (the same words as the scoreboard and the remotes). */
+const SIGNED_OUT = 'The passphrase was changed, or this phone was signed out. Sign in again.';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -26,6 +28,7 @@ let base = '';
 let session = '';
 /** @type {{ readAt: string|null, total?: number, columns?: boolean, waiting?: boolean, kids: any[] }} */
 let list = { readAt: null, kids: [] };
+let reading = false;
 let club = '';
 let tonight = false;
 /** @type {Set<string>|null} */
@@ -43,6 +46,8 @@ function request(path) {
 }
 
 function showSignIn(note = '') {
+  list = { readAt: null, kids: [] };
+  $('list').textContent = '';
   $('signin').hidden = false;
   $('app').hidden = true;
   $('note').textContent = note;
@@ -74,28 +79,45 @@ async function signIn(event) {
   }
 }
 
+/** Five plain rows while the first list is read. */
+function waitRows() {
+  const ul = document.createElement('ul');
+  ul.className = 'kids-wait';
+  ul.setAttribute('aria-hidden', 'true');
+  ul.append(...Array.from({ length: 5 }, () => Object.assign(document.createElement('li'), { className: 'wait' })));
+  return ul;
+}
+
 async function load() {
-  $('summary').textContent = 'Reading the list…';
-  const res = await request('/v1/photos/no-photo');
-  if (res.status === 401) { session = ''; store.del(SESSION_KEY); showSignIn(); return; }
+  // The page is there at once, saying what it is doing, not an empty screen until the answer comes.
   $('signin').hidden = true;
   $('app').hidden = false;
+  $('summary').textContent = 'Reading the list…';
+  if (!list.readAt) $('list').replaceChildren(waitRows());
+  reading = true;
+  const res = await request('/v1/photos/no-photo');
+  reading = false;
+  if (res.status === 401) { session = ''; store.del(SESSION_KEY); showSignIn(SIGNED_OUT); return; }
+  if (!list.readAt) $('list').textContent = '';
   if (!res.ok || !res.body) { $('summary').textContent = res.status === 0 ? 'Could not reach the service. Check the internet.' : 'Could not read the list. Try again in a minute.'; return; }
   list = res.body;
-  if (tonight) await loadTonight();
+  if (tonight && !(await loadTonight())) return;
   draw();
 }
 
+/** Who is here tonight; false when the sign-in card came back instead. */
 async function loadTonight() {
   $('tonight-note').textContent = 'Reading tonight’s check-ins…';
   const res = await request('/v1/desk/roster');
-  if (res.status === 401) { session = ''; store.del(SESSION_KEY); showSignIn(); return; }
+  if (res.status === 401) { session = ''; store.del(SESSION_KEY); showSignIn(SIGNED_OUT); return false; }
   here = res.ok ? hereTonight(res.body) : null;
   $('tonight-note').textContent = !res.ok ? 'Could not read tonight’s check-ins.'
     : here === null ? 'No club tonight, so nobody is checked in.' : '';
+  return true;
 }
 
 function draw() {
+  if (reading && !list.readAt) return;   // a club picked while the first list is still on its way
   const view = { club, here: tonight ? (here || new Set()) : null };
   const kids = shown(list.kids, view);
   $('summary').textContent = summaryWords(list, kids.length, { tonight, club });
@@ -139,7 +161,8 @@ async function boot() {
   for (const b of document.querySelectorAll('#clubs button')) b.addEventListener('click', () => pickClub(b.dataset.club || ''));
   $('tonight').addEventListener('change', async (e) => {
     tonight = /** @type {HTMLInputElement} */ (e.target).checked;
-    if (tonight) await loadTonight(); else $('tonight-note').textContent = '';
+    if (!tonight) $('tonight-note').textContent = '';
+    else if (!(await loadTonight())) return;
     draw();
   });
   // A club in the address (?club=trek) opens on it.

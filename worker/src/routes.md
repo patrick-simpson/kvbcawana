@@ -2216,7 +2216,7 @@ send (one Graph read, kept 10 minutes in memory) and answers a number, never an 
 | `GET /v1/mail/log` | sender | | `{sends: [{id, at, name, club, clubName, subject, recipients, files}]}` (the owner: all; a director: their own) |
 | `GET /v1/mail/log/:id` | sender | | `{club, subject, blocks}` of one of those sends; 404 `no-send` |
 | `GET /v1/mail/log/:id/bounces` | sender | | `{bounced, mailbox}`; `bounced: null` = not known (over a week old, or Microsoft did not answer) |
-| `POST /v1/mail/drafts` | sender | `{club, look?, subject, blocks, files: [{name, type, size, inline}]}` | `{id, part, files: [{enc: b64|raw, parts}]}`; 400 `subject`/`empty`/`files`/`file-type`/`file-size`/`too-big` |
+| `POST /v1/mail/drafts` | sender | `{club, look?, subject, blocks, files: [{name, type, size, inline}]}` | `{id, part, files: [{enc: b64|raw, parts}]}`; 400 `subject`/`empty`/`files`/`file-type`/`file-size`/`too-big`/`picture-missing` (a `[picture: name]` line left as words) |
 | `PUT /v1/mail/drafts/:id/files/:f/:n` | sender | one piece (text or bytes) | `{next}`; 409 `order`, 400 `size` |
 | `POST /v1/mail/drafts/:id/send` | sender | `{test?}` | the progress; 409 `sent`/`running`, 400 `parts`, 429 `daily-limit` |
 | `POST /v1/mail/drafts/:id/later` | sender | `{at}` (ISO time) | `{id, at}`: the draft waits and is sent then; 400 `too-soon` (under 5 min)/`too-far` (over 4 weeks)/`parts`, 409 `later-full` (3 a sender, 12 in all)/`sent`/`running` |
@@ -2326,12 +2326,14 @@ unlisted, noindex). Owner only: the church session AND `X-Mail-Owner` (the club 
 - `GET /v1/shares/tonight` -> `{ok, backwards, kids: [{id, first, last, club, given?}], stale?}`: the desk
   roster's checked-in, not checked-out children (no extra TwoTimTwo read beyond the roster's own);
   `given` = shares this page gave the child tonight. A day with no club: `{noClub: true, kids: []}`.
+  In batch mode (10.36) also `giving: false`: nothing can be given, the page says so and shows no Give.
 - `POST /v1/shares/give {id, shares 1..20, why <= 75, key}`: ONE child through TwoTimTwo's Special Share
   Awards form (the store top-up's, 10.20): reads the child's page, finds tonight's meeting by date, marks
   `key:id` `posting` (sealed `give:night`, written through) BEFORE the post, then `given` (the answer's
   page shows the new balance) / `refused` / `unknown`. The same `key:id` again answers `repeat: true` and
   posts nothing; `unknown` is never posted again. Before any mark: 429 `read-busy`, 502 (TwoTimTwo, a form
   it could not read, `no-permission`), 409 `no-meeting-tonight`; the page may ask again with the same key.
+  In batch mode: 409 `giving-off` at once, nothing asked, never tried again.
 - `POST /v1/shares/announce {key}` (owner only): once a Give has run, ONE sealed `shares` frame (CONTRACT.md:
   first names and clubs of the children that Give reached, the amount; never replayed; once per key) for
   the share banner on every screen (`shared/shareBanner.js`; lobby `ShareBanner.jsx`, projector
@@ -2466,7 +2468,7 @@ estimate BEFORE it runs; past it, 429 `daily-limit`.
 |---|---|---|---|
 | `POST /v1/church-events/suggest`, `POST /v1/helper/suggest` | session | `{kind \| field, text, max?, context?: {title?, when?}}`; kinds `event-title`/`event-blurb`/`event-where` (the card's old `field` names map to them), `notice`, `slide-eyebrow`, `slide-text`, `cast-house`, `cast-words` (its `max` from the page, 10-400), `invite` | `{suggestions: string[] (0-3), fit, max, left}`: shorter ways when the text is over its limit, better ones otherwise; one line each (`invite` keeps its line breaks, in and out; the page sends the presenter's link as the placeholder `[LINK]` and puts it back, so the invite token never reaches the AI), one over the limit DROPPED (never cut), the original never returned |
 | `POST /v1/church-events/from-photo` | session | `{image: "data:image/jpeg;base64,..."}` (<= 900 KiB of image, own edge cap) | `{events: [{date (YYYY-MM-DD today or later, else ""), time, title, where, blurb}], left}`: the events on a photo of the church's sign, NOT cut to the limits (the card shows what is too long) |
-| `POST /v1/helper/proofread` | session | `{text}` (<= 8,000) | `{text, changes: string[], unchanged, left}`: spelling, grammar and punctuation only, the writer's words, line breaks and the text format's markers kept; a "correction" that lost or added more than 15% is refused (the original back, no changes). The Print tool's |
+| `POST /v1/helper/proofread` | session | `{text}` (<= 8,000) | `{text, changes: string[], unchanged, left}`: spelling, grammar and punctuation only, the writer's words, line breaks and the text format's markers kept; a "correction" that lost or added more than 15% is refused (the original back, no changes), and one that touched a number, time, day, date, link, address or `[picture]` line too (`facts.js sameFacts`; the original back with `turnedDown: true`); `changes` is worked out from the two texts, never the model's own list. The Print tool's |
 | `POST /v1/mail/helper/subjects`, `POST /v1/mail/helper/proofread` | a club email sender (`X-Mail-Token` or the owner's pair, as 10.19) | `{text}` | subjects: `{suggestions (<= 80 each), left}`; proofread: as above |
 
 PRIVACY: nothing from the roster is ever sent; the texts are what a leader typed. The email and newsletter
@@ -2773,10 +2775,10 @@ Routes (signed in with the church passphrase):
 | `GET /v1/batch/status` | runs (ids, times, request counts, error codes), the roster's time and size, tonight's count, `owed` (mails still to send: `{what, night}`). No name. |
 | `GET /v1/batch/import?night=&part=early\|late\|all` | the import file as `text/csv` (a download, if the mail did not come); `&as=json` answers `{name, rows, csv}` (Settings → Tonight, `VisitsCard.jsx`). |
 | `GET /v1/store/kids` | every child on Tuesday's roster: `id, first, last, club, start, spent, left, here`; `start` = the name tag's number (`storeTagNumber`, never under 10). Not batch mode: 409 `not-batch`. |
-| `POST /v1/store/spend {night, id, amount}` | takes `amount` off (negative gives back); never below 0 left, never more back than spent: 409 `not-enough` / `too-much-back`. |
+| `POST /v1/store/spend {night, id, amount, key?}` | takes `amount` off (negative gives back); never below 0 left, never more back than spent: 409 `not-enough` / `too-much-back`. `key` (8 to 40 letters, digits, `-`, `_`; one per tap) sent again changes nothing and answers `{spent, left, repeat: true}`; the night's last `STORE_TAPS_KEPT` 600 keys are kept. No key: as before. |
 
 The store page: awana.kvbchurch.org/tools/store/ (`site/tools/store/`). Kept: `batch:store:<date>`
-(ids and numbers, sealed). Thursday's ending balance = `max(0, balance - spent)` (owner 2026-12-12).
+(ids, numbers and the taps' keys, sealed). Thursday's ending balance = `max(0, balance - spent)` (owner 2026-12-12).
 Nights of check-ins and spending are deleted after `NIGHTS_KEPT_DAYS` 9.
 
 ### 10.37 Inactivate children who have not come (BUILT, owner 2026-12-17; the TwoTimTwo step NOT BUILT)
