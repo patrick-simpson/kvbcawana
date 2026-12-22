@@ -122,7 +122,7 @@ function isTrustedOrSettingsPage(req) {
 // The church keys POST /config takes (labelTemplates, schedule and barfNights
 // have their own routes, or none: barfNights only ever arrives from the Worker).
 const CONFIG_POST_CHURCH_KEYS = [
-  'labelFooter', 'firstTimerInverted', 'trophyBand', 'connectCard', 'connectCardAutoFirstTimer',
+  'labelFooter', 'labelLook', 'firstTimerInverted', 'trophyBand', 'connectCard', 'connectCardAutoFirstTimer',
   'connectCardGreeting', 'enableDrivenCheckin', 'lateGraceMin', 'pickupClubs', 'seasonTheme',
 ];
 
@@ -173,6 +173,13 @@ function cleanChurchPatch(next, body) {
   const snapshot = {};
   for (const k of Object.keys(body || {})) snapshot[k] = JSON.stringify(next[k]);
   const b = body || {};
+  // The name tags' look (owner 2026-12-22): only the old one is written down; the new one
+  // is what a station with no such key prints (label-look.js).
+  if (b.labelLook !== undefined) {
+    if (b.labelLook === 'classic') next.labelLook = 'classic';
+    else if (b.labelLook === 'storybook') delete next.labelLook;
+    else errors.push({ key: 'labelLook', error: 'unknown labelLook' });
+  }
   if (b.firstTimerInverted !== undefined) next.firstTimerInverted = !!b.firstTimerInverted;
   // Trophy band (#293): the finished-handbook banner on a child's next
   // label. Default ON (read as `config.trophyBand !== false` at the call

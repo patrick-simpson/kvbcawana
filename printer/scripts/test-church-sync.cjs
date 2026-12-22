@@ -338,7 +338,7 @@ function makeWorker() {
     stationCalls.length = 0;
     published.length = 0;
     w.rev = 2;
-    w.doc = { ...w.doc, labelFooter: 'From the page', pickupClubs: ['Sparks', 'Cubbies'], seasonTheme: 'christmas' };
+    w.doc = { ...w.doc, labelFooter: 'From the page', pickupClubs: ['Sparks', 'Cubbies'], seasonTheme: 'christmas', labelLook: 'classic' };
     delete w.doc.connectCardGreeting;
     sync.onChurch(2, 1);
     await sleep(150);
@@ -346,6 +346,7 @@ function makeWorker() {
     check('applied: the new values are in config.json', sync.appliedRev() === 2 && d.labelFooter === 'From the page' && JSON.stringify(d.pickupClubs) === '["Cubbies","Sparks"]' && d.seasonTheme === 'christmas', JSON.stringify(d));
     check('written atomically, the replaced file kept as config.json.bak', fs.readFileSync(configFile + '.bak', 'utf8') === before && !fs.existsSync(configFile + '.tmp'));
     check('and the live config follows (no restart)', live.config.labelFooter === 'From the page' && live.config.seasonTheme === 'christmas');
+    check('the church chose the old name tags', d.labelLook === 'classic' && live.config.labelLook === 'classic');
     check('a key the doc dropped since the last apply goes back to its default', !('connectCardGreeting' in d) && !('connectCardGreeting' in live.config));
     check('the per-laptop keys and the secrets are untouched', d.printerName === 'Fake' && d.syncSession === SESSION && typeof d.displayKey === 'string');
     const extras = stationCalls.filter((c) => c.p === '/v1/station/extras');
@@ -359,9 +360,10 @@ function makeWorker() {
   {
     const r = await post('/config', { trophyBand: false });   // the extension / this computer's own write: never refused
     check('this computer\'s own write saves', r.status === 200 && disk().trophyBand === false);
-    w.rev = 3; w.doc = { ...w.doc, labelFooter: 'Rev 3' };
+    w.rev = 3; w.doc = { ...w.doc, labelFooter: 'Rev 3', labelLook: 'storybook' };
     await sync.syncNow();
     check('a later apply leaves it alone (the doc has no trophyBand)', disk().trophyBand === false && disk().labelFooter === 'Rev 3');
+    check('and the new name tags are back (no key is the new look)', !('labelLook' in disk()) && !('labelLook' in live.config));
   }
 
   console.log('\na value the print server refuses keeps config.json\'s, and /health says so');

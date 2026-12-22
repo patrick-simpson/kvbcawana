@@ -24,6 +24,7 @@ export { CHURCH_JSON_MAX, CHURCH_KEYS, CHURCH_SPEC };
  */
 export const CHURCH_DEFAULTS = Object.freeze({
   labelFooter: '',
+  labelLook: 'storybook',
   firstTimerInverted: true,
   trophyBand: true,
   connectCard: false,

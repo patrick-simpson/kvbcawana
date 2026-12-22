@@ -37,6 +37,7 @@ import '../../styles/settings-overhaul.css';
  */
 export const PRINTING_FIELDS = Object.freeze({
   labelFooter: 'Labels',
+  labelLook: 'Name tags and labels',
   firstTimerInverted: 'Labels',
   trophyBand: 'Labels',
   connectCard: 'Labels',
@@ -489,6 +490,8 @@ export function NameTagsCard({ church }) {
   const [busy, setBusy] = useState('');
   const [notes, setNotes] = useState(/** @type {Record<string, any>} */ ({}));
   const say = (k, v) => setNotes((n) => ({ ...n, [k]: v }));
+  const save = useSaver(church);
+  const setLook = async (on) => say('look', await save({ labelLook: on ? 'storybook' : 'classic' }));
   const chips = activeLeaders(church ? churchValue(church.doc, 'leaders') : []);
   const canForget = church?.state === 'ready';
 
@@ -553,6 +556,12 @@ export function NameTagsCard({ church }) {
   }
   return (
     <PanelCard title="Name tags and labels" tab="var(--brand-orange)">
+      <Toggle
+        title="Use the new name tags with club pictures" hint="A different picture each week. Turn this off to go back to the old name tags."
+        disabled={church?.state !== 'ready'} checked={churchValue(church?.doc, 'labelLook') !== 'classic'}
+        onChange={(e) => setLook(e.target.checked)}
+      />
+      <Note note={notes.look} />
       <h4 className="settings-subhead">Leader name tag</h4>
       <p className="hint">For adult volunteers: the name, a LEADER pill and the club. Never counted toward tonight.</p>
       {chips.length > 0 && (

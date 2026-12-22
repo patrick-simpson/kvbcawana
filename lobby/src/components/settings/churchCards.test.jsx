@@ -96,6 +96,21 @@ describe('Printing: the church cards', () => {
     expect(await screen.findByText('Saved.')).toBeTruthy();
   });
 
+  it('the name tags have the new look unless someone turns it off, and it can be turned on again', async () => {
+    mount();
+    const box = () => screen.getByRole('checkbox', { name: 'Use the new name tags with club pictures' });
+    await waitFor(() => expect(box().disabled).toBe(false));
+    expect(box().checked).toBe(true);
+    fireEvent.click(box());
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(puts()[0].body.settings).toEqual({ labelLook: 'classic' });
+    await waitFor(() => expect(box().checked).toBe(false));
+    fireEvent.click(box());
+    await waitFor(() => expect(puts()).toHaveLength(2));
+    expect(puts()[1].body.settings).toEqual({ labelLook: 'storybook' });
+    await waitFor(() => expect(box().checked).toBe(true));
+  });
+
   it('the footer saves when you leave the field, and only if it changed', async () => {
     mount();
     const footer = await screen.findByRole('textbox', { name: 'Label footer' });

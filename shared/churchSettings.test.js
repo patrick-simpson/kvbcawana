@@ -4,7 +4,7 @@ import { CHURCH_JSON_MAX, CHURCH_KEYS, CHURCH_SPEC, mergeChurch, sanitizeChurch 
 describe('the church settings allowlist (routes.md 10.3)', () => {
   it('lists exactly the keys that move off the laptop', () => {
     expect(CHURCH_KEYS).toEqual([
-      'labelFooter', 'firstTimerInverted', 'trophyBand', 'connectCard', 'connectCardAutoFirstTimer',
+      'labelFooter', 'labelLook', 'firstTimerInverted', 'trophyBand', 'connectCard', 'connectCardAutoFirstTimer',
       'connectCardGreeting', 'enableDrivenCheckin', 'labelTemplates', 'schedule', 'lateGraceMin',
       'pickupClubs', 'seasonTheme', 'barfNights', 'leaders',
     ]);
@@ -35,6 +35,12 @@ describe('the church settings allowlist (routes.md 10.3)', () => {
     const { settings, dropped } = sanitizeChurch({ trophyBand: false, connectCard: 'yes', enableDrivenCheckin: true });
     expect(settings).toEqual({ trophyBand: false, enableDrivenCheckin: true });
     expect(dropped).toEqual(['connectCard']);
+  });
+
+  it('keeps the two name tag looks and nothing else', () => {
+    expect(sanitizeChurch({ labelLook: 'classic' }).settings).toEqual({ labelLook: 'classic' });
+    expect(sanitizeChurch({ labelLook: 'storybook' }).settings).toEqual({ labelLook: 'storybook' });
+    for (const junk of ['Classic', true, '', ['classic']]) expect(sanitizeChurch({ labelLook: junk }).dropped).toEqual(['labelLook']);
   });
 
   it('keeps label templates by club key, overrides only, at most 12', () => {

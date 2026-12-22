@@ -1088,6 +1088,7 @@ and uses only `export const` / `export function`.
 | Key | Rule (what `sanitizeChurch` keeps) |
 | --- | --- |
 | `labelFooter`, `connectCardGreeting` | string, one printable line, at most 60 (`''` kept: none) |
+| `labelLook` | `storybook` \| `classic` (the name tags' look, owner 2026-12-22; absent = `storybook`) |
 | `firstTimerInverted`, `trophyBand`, `connectCard`, `connectCardAutoFirstTimer`, `enableDrivenCheckin` | bool |
 | `labelTemplates` | object, at most 12 keys (`default` or a `shared/clubs.js` club key), each `{version: 1, showIconPanel?, showLastName?, showClubLine?, showGroupLine?, showVisitorPill?, showFooter?: false, nameMaxPt?: int 18..47}` (the print server's `sanitizeLabelTemplates` shape; a template with no override is dropped) |
 | `schedule` | array of at most 60 rows `{club: 1..30 chars, startTime: /^\d{1,2}:\d{2}$/ or '', location: ..40, room: ..40}` |

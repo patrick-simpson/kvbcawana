@@ -180,7 +180,7 @@ A vitest (`settingsCopy.test.js`, Track C) fails on `/dashboard|Club Label Print
 
 ## 4. Laptop settings into the Worker (church settings)
 
-Keys moving (exact list = routes.md 10.3 `CHURCH_SPEC`): `labelFooter`, `firstTimerInverted`,
+Keys moving (exact list = routes.md 10.3 `CHURCH_SPEC`): `labelFooter`, `labelLook` (owner 2026-12-22), `firstTimerInverted`,
 `trophyBand`, `connectCard`, `connectCardAutoFirstTimer`, `connectCardGreeting`,
 `enableDrivenCheckin`, `labelTemplates`, `schedule`, `lateGraceMin`, `pickupClubs`,
 `seasonTheme`, `barfNights`, `leaders` (owner 2026-10-12: the remembered leaders, today

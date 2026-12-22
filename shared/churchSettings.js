@@ -43,6 +43,7 @@ export const CHURCH_TEMPLATE_SWITCHES = Object.freeze([
  *   int       an integer from `min` to `max`
  *   pickup    pickup.js normalizePickupClubs (null: the default list)
  *   season    one of CHURCH_SEASONS
+ *   choice    one of the words in `of`
  *   dates     at most 20 unique sorted YYYY-MM-DD
  *   leaders   the remembered leaders (adult volunteers' names for the leader-tag
  *             chips; owner 2026-10-12): at most 80 unique
@@ -50,6 +51,8 @@ export const CHURCH_TEMPLATE_SWITCHES = Object.freeze([
  */
 export const CHURCH_SPEC = Object.freeze({
   labelFooter: Object.freeze({ type: 'line', max: 60 }),
+  // The name tags' look (owner 2026-12-22): 'classic' = the one before the club pictures.
+  labelLook: Object.freeze({ type: 'choice', of: Object.freeze(['storybook', 'classic']) }),
   firstTimerInverted: Object.freeze({ type: 'bool' }),
   trophyBand: Object.freeze({ type: 'bool' }),
   connectCard: Object.freeze({ type: 'bool' }),
@@ -142,6 +145,8 @@ function cleanValue(key, value) {
     }
     case 'season':
       return typeof value === 'string' && CHURCH_SEASONS.includes(value) ? value : DROP;
+    case 'choice':
+      return rule.of.includes(value) ? value : DROP;
     case 'dates': {
       if (!Array.isArray(value)) return DROP;
       const days = value.filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)));
