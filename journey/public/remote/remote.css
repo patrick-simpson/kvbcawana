@@ -189,6 +189,7 @@ body {
 .slide-pad.is-quiet .btn-back { color: var(--r-deep); border-color: var(--r-purple); box-shadow: 0 5px 0 var(--r-purple); }
 .slide-pad.is-quiet .btn-next { background: #fff; color: var(--r-hot-deep); border-color: var(--r-hot-deep); box-shadow: 0 6px 0 var(--r-hot-deep); }
 .btn-wide { width: 100%; margin: 0 0 22px; min-height: 64px; background: var(--r-tint); }
+.btn-wide.btn-hot { background: var(--r-hot-btn); }
 /* Its first tap over a running lesson: the second one ends the video. */
 /* End video (two taps): back to the lesson's start screen. Armed = hot. */
 .btn-end.is-armed,

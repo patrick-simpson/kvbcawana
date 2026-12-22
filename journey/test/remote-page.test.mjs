@@ -513,3 +513,58 @@ test('"Go to the Journey screen" fits inside its button on every phone', { skip 
     }
   });
 });
+
+test('Scripture on the screen: Take it down is in reach, Begin waits, and Back and Next never move on the slides', { skip }, async () => {
+  await withBrowser(async (browser) => {
+    const id = 'jk_aaaaaaaaaaaaaaaaaaaa';
+    const kiosk = (now) => [{ id, name: 'Journey kiosk', online: true, now }];
+    const splash = { view: 'splash', week: 5, title: 'Unit 2, Lesson 1: Worldview', preview: false, wait: null, last: null, at: null };
+    const verse = (n, of) => ({ label: 'Psalm 23 (KJV)', n, of });
+    for (const viewport of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
+      const { page, calls, ctl, context } = await openRemote(browser, viewport, { kiosks: kiosk(splash) });
+      const presses = () => calls.filter((c) => c.path === '/v1/journey/remote').map((c) => c.body);
+      await waitForMain(page, 'Ready to begin');
+      const begin = await box(page, '#btn-begin');
+      const padAt = (await box(page, '#slide-pad')).y;
+      ctl.kiosks = kiosk({ ...splash, scripture: verse(1, 1) });
+      await waitForMain(page, 'Psalm 23');
+      const down = await box(page, '#btn-down');
+      assert.ok(Math.abs(down.y - begin.y) <= 1 && Math.abs(down.height - begin.height) <= 1, 'exactly where Begin was');
+      assert.equal(await page.isVisible('#btn-begin'), false);
+      assert.equal(await page.isVisible('#btn-down-pad'), false);
+      assert.ok(Math.abs((await box(page, '#slide-pad')).y - padAt) <= 1);
+      // One page: neither Back nor Next page can do anything.
+      assert.equal(await page.isDisabled('#btn-next'), true);
+      assert.equal(await page.isDisabled('#btn-prev'), true);
+      // The readout's line fits on its one line.
+      assert.equal(await page.$eval('#now-detail', (el) => el.scrollWidth <= el.clientWidth), true);
+      await page.click('#btn-down');
+      for (let i = 0; i < 50 && presses().length < 1; i += 1) await page.waitForTimeout(20);
+      assert.deepEqual(presses(), [{ action: 'scripture-end' }]);
+      ctl.kiosks = kiosk(splash);
+      await page.waitForSelector('#btn-begin:not([hidden])');
+      assert.equal(await page.isVisible('#btn-down'), false);
+
+      // Over the teaching slides: below the pad.
+      ctl.kiosks = kiosk({ ...NOW.slides(5, 2, 7), last: null });
+      await waitForMain(page, 'Slides 2 of 7');
+      const next = await box(page, '#btn-next');
+      ctl.kiosks = kiosk({ ...NOW.slides(5, 2, 7), last: null, scripture: verse(1, 3) });
+      await waitForMain(page, 'Psalm 23');
+      assert.deepEqual(await box(page, '#btn-next'), next, 'Next has not moved');
+      const under = await box(page, '#btn-down-pad');
+      assert.ok(under.y >= next.y + next.height && under.y + under.height <= viewport.height, `Take it down ends at ${under.y + under.height}px`);
+      assert.equal(await page.isVisible('#btn-down'), false);
+      assert.equal(await page.isDisabled('#btn-prev'), true);
+      assert.equal(await page.isDisabled('#btn-next'), false);
+      ctl.kiosks = kiosk({ ...NOW.slides(5, 2, 7), last: null, scripture: verse(3, 3) });
+      await page.waitForFunction(() => document.getElementById('btn-next').disabled);
+      assert.equal(await page.isDisabled('#btn-prev'), false);
+      assert.deepEqual(await box(page, '#btn-next'), next, 'nor from page to page');
+      ctl.kiosks = kiosk({ ...NOW.slides(5, 2, 7), last: null });
+      await waitForMain(page, 'Slides 2 of 7');
+      await page.waitForFunction(() => !document.getElementById('btn-next').disabled);
+      await context.close();
+    }
+  });
+});

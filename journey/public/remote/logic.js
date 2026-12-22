@@ -136,7 +136,7 @@ export function describeNow(kiosk, { serverNowMs } = {}) {
   // Scripture over the screen (owner 2026-11-29): it is what the room sees, whatever is under it.
   if (now.scripture) {
     const sc = now.scripture;
-    return { kicker, main: sc.label, sub: sc.of > 1 ? `Scripture · page ${sc.n} of ${sc.of}` : 'Scripture', detail: 'Back and Next turn its pages. Take it down when you are done.' };
+    return { kicker, main: sc.label, sub: sc.of > 1 ? `Scripture · page ${sc.n} of ${sc.of}` : 'Scripture', detail: sc.of > 1 ? 'Back and Next turn its pages.' : 'Take it down when you are done.' };
   }
   switch (now.view) {
     case 'slides': {
@@ -196,9 +196,11 @@ export function pressWords(pending, now, nowMs, answerMs = PRESS_ANSWER_MS) {
 }
 
 /* Which controls lead on the phone: 'video' (the video's own buttons go to
-   the top), 'slides', 'splash' (the big Begin), else 'other'; '' with no report. */
+   the top), 'slides', 'splash' (the big Begin), else 'other'; '' with no report.
+   Scripture over a video: the paused video's buttons wait below. */
 export function layoutMode(now) {
   if (!now) return '';
+  if (now.scripture && now.view !== 'slides') return 'other';
   if (now.view === 'video' || now.view === 'intro') return 'video';
   if (now.view === 'slides' || now.view === 'splash') return now.view;
   return 'other';
@@ -223,6 +225,23 @@ export function endVideoButton(now) {
   return { hidden: view !== 'video' && view !== 'intro', label: 'End video', confirm: true };
 }
 export const END_CONFIRM_WORDS = 'Tap again to stop it';
+
+/* "Take it down" while Scripture is over the screen: 'top' = straight under the
+   readout, where Begin and "Go to the Journey screen" stand (they wait until it is
+   down); 'pad' = below Back and Next on the slides, so those two never move; '' = no
+   Scripture up. */
+export function takeDownPlace(now) {
+  if (!now || !now.scripture) return '';
+  return now.view === 'slides' ? 'pad' : 'top';
+}
+
+/* Which of Back and Next can turn a page of the Scripture on the screen. Both
+   stay on when there is none (the pad steps the slides then). */
+export function pageButtons(now) {
+  const sc = now && now.scripture;
+  if (!sc) return { back: true, next: true };
+  return { back: sc.n > 1, next: sc.n < sc.of };
+}
 
 /* "Go to the Journey screen" (owner 2026-10-28): only while the screen shows
    the Check-in Display or Trek's card; it brings up the Journey screen (the

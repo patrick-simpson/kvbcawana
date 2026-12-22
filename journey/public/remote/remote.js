@@ -234,12 +234,16 @@ function render() {
   setText($('now-wait'), wait || '');
   renderPressStatus(now);
 
+  // Scripture over the screen: Take it down in reach, and nothing that works what it covers.
+  const down = logic.takeDownPlace(now);
+  $('btn-down').hidden = down !== 'top';
+  $('btn-down-pad').hidden = down !== 'pad';
   // Begin: only on the lesson's start screen, big and hot (anywhere else the screen skips it).
-  $('btn-begin').hidden = !(now && now.view === 'splash');
+  $('btn-begin').hidden = Boolean(down) || !(now && now.view === 'splash');
   setText($('btn-begin'), logic.beginWords(now));
   // Go to the Journey screen: only over the Check-in Display or Trek's card.
   const journey = logic.journeyButton(now);
-  $('btn-journey').hidden = journey.hidden;
+  $('btn-journey').hidden = Boolean(down) || journey.hidden;
   setText($('btn-journey'), journey.label);
 
   // Slide buttons: Next reads Finish on the last slide (the kiosk's own word).
@@ -247,7 +251,11 @@ function render() {
   // Scripture over the screen (2026-11-29): the pad turns its pages.
   const sc = now && now.scripture;
   // Not on the slides: the pad steps back (still pressable; the screen says why it skipped).
-  $('slide-pad').classList.toggle('is-quiet', !onSlides && !sc);
+  // Under Scripture too: Take it down is the hot one then.
+  $('slide-pad').classList.toggle('is-quiet', !onSlides || Boolean(sc));
+  const turn = logic.pageButtons(now);
+  $('btn-prev').disabled = !turn.back;
+  $('btn-next').disabled = !turn.next;
   setText($('next-label'), sc ? 'Next page' : onSlides && now.slide.n === now.slide.of ? 'Finish' : 'Next');
   $('sc-down').hidden = !sc;
   // Scripture just went up (owner 2026-11-29): open its fold so Take it down is in sight.
@@ -695,7 +703,7 @@ async function start() {
   [rules, logic] = await Promise.all([import(`../src/shared/journeyRemote.js${V}`), import(`./logic.js${V}`)]);
   $('signin-form').addEventListener('submit', signIn);
   $('signout').addEventListener('click', signOut);
-  for (const id of ['btn-begin', 'btn-journey', 'btn-prev', 'btn-next', 'btn-slides']) $(id).addEventListener('click', onPadClick);
+  for (const id of ['btn-begin', 'btn-journey', 'btn-down', 'btn-down-pad', 'btn-prev', 'btn-next', 'btn-slides']) $(id).addEventListener('click', onPadClick);
   document.querySelector('.video').addEventListener('click', onPadClick);
   $('scripture').addEventListener('toggle', openScripture);
   $('sc-form').addEventListener('submit', scShow);

@@ -158,3 +158,22 @@ test('Go to the Journey screen shows only over the Check-in Display or Trek\'s c
   assert.equal(logic.lastWords({ last: { action: 'video-end', ok: true } }), 'End video: done ✓');
   assert.equal(logic.lastWords({ last: { action: 'show-journey', ok: false, reason: 'already' } }), 'Go to Journey skipped: It was already doing that.');
 });
+
+test('Scripture over the screen: Take it down in reach, only the pages there are, and a line that fits', () => {
+  const sc = (n, of, view = 'splash') => ({ view, week: 5, title: 'T', scripture: { label: 'Psalm 23 (KJV)', n, of } });
+  assert.equal(logic.takeDownPlace(null), '');
+  assert.equal(logic.takeDownPlace({ view: 'splash' }), '');
+  for (const view of ['splash', 'checkin', 'trek', 'video', 'intro', 'idle']) assert.equal(logic.takeDownPlace(sc(1, 1, view)), 'top', view);
+  assert.equal(logic.takeDownPlace(sc(1, 1, 'slides')), 'pad', 'on the slides Back and Next stay where they are');
+  assert.deepEqual(logic.pageButtons({ view: 'slides' }), { back: true, next: true });
+  assert.deepEqual(logic.pageButtons(sc(1, 1)), { back: false, next: false });
+  assert.deepEqual(logic.pageButtons(sc(1, 3)), { back: false, next: true });
+  assert.deepEqual(logic.pageButtons(sc(2, 3)), { back: true, next: true });
+  assert.deepEqual(logic.pageButtons(sc(3, 3)), { back: true, next: false });
+  // The video's own buttons do not lead while a verse covers it.
+  assert.equal(layoutMode(sc(1, 1, 'video')), 'other');
+  assert.equal(layoutMode(sc(1, 1, 'slides')), 'slides');
+  const words = (n, of) => logic.describeNow({ online: true, now: sc(n, of) }).detail;
+  assert.equal(words(1, 1), 'Take it down when you are done.');
+  assert.equal(words(1, 3), 'Back and Next turn its pages.');
+});
