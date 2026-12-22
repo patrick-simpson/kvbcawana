@@ -495,7 +495,7 @@ test('the phone shows the slide on the TV drawn by the renderer, one slide (no B
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
   t.after(async () => { await page.close(); assert.deepEqual(errors, [], 'the page logged no errors'); });
   await route(page, w);
-  await page.addInitScript((token) => { sessionStorage.setItem('awanaCastToken.v1', token); }, TOKEN);
+  await page.addInitScript((token) => { localStorage.setItem('awanaCastToken.v1', JSON.stringify({ token: token, until: Date.now() + 3600000 })); }, TOKEN);
   const tonight = SAMPLE.slides[1];
   const b = w.put(tonight.id, { title: 'Store opens at 7:15' });
   w.now = { view: 'slide', button: b.id, title: b.title, deck: w.deck.id, slide: tonight.id, rev: w.deck.rev };
@@ -699,7 +699,7 @@ test('12.1: the phone\'s preview shows the build state the TV shows', async (t) 
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   t.after(async () => { await page.close(); });
   await route(page, w);
-  await page.addInitScript((token) => { sessionStorage.setItem('awanaCastToken.v1', token); }, TOKEN);
+  await page.addInitScript((token) => { localStorage.setItem('awanaCastToken.v1', JSON.stringify({ token: token, until: Date.now() + 3600000 })); }, TOKEN);
   w.put('smotion000002', { builds: 2, build: 1 });
   await page.goto(`${ORIGIN}/`);
   await page.waitForFunction(() => document.querySelector('#ctl-pdf .slide-native .cs-stage')?.dataset.slide === 'smotion000002');

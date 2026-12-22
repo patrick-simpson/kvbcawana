@@ -401,7 +401,7 @@ async function open(t, which, viewport, tuning = {}, setup = null) {
     window.castBase = base;
     window.castDeskTuning = { pollMs: 400, ...more };
     if (kind === 'desk') window.awanaCastHost = { session: async () => `v1.1.1.${'a'.repeat(32)}`, preview: async () => shot };
-    else sessionStorage.setItem('awanaCastToken.v1', `t${'a'.repeat(30)}`);
+    else localStorage.setItem('awanaCastToken.v1', JSON.stringify({ token: `t${'a'.repeat(30)}`, until: Date.now() + 3600000 }));
   }, { which, base: `${origin}/api`, shot: tvShot, tuning });
   await page.goto(`${origin}/${which === 'desk' ? 'desk/' : ''}`);
   await page.waitForSelector('#plan-list .pl-row', { state: 'attached' });

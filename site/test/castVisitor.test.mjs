@@ -375,7 +375,7 @@ const shots = process.env.CAST_VISITOR_SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 const shot = async (pg, name, o = {}) => { if (shots) await pg.screenshot({ path: path.join(shots, name), ...o }); };
 
-/** The presenter's page, joined (a token in this tab), against the stand-in. */
+/** The presenter's page, joined (a connection kept on this device), against the stand-in. */
 async function openPhone(t, o = {}, viewport = { width: 390, height: 844 }) {
   const pg = await browser.newPage({ viewport, deviceScaleFactor: viewport.width < 600 ? 2 : 1, reducedMotion: 'reduce' });
   const errors = [];
@@ -388,7 +388,7 @@ async function openPhone(t, o = {}, viewport = { width: 390, height: 844 }) {
   await pg.addInitScript(({ base, talk }) => {
     window.castBase = base;
     window.castTuning = { pollMs: 300 };
-    sessionStorage.setItem('awanaCastToken.v1', `t${'a'.repeat(30)}`);
+    localStorage.setItem('awanaCastToken.v1', JSON.stringify({ token: `t${'a'.repeat(30)}`, until: Date.now() + 3600000 }));
     if (talk) sessionStorage.setItem('awanaCastTalk.v1', JSON.stringify(talk));
   }, { base: `${origin}/api`, talk: o.talk || null });
   await pg.goto(`${origin}/`);
@@ -873,10 +873,11 @@ test('invites: the link, the email (the helper\'s own mail app), the dates and w
   assert.equal(rehearsalSteps(items, {}).length, 3, 'a PDF not read yet is one step');
 });
 
-test('invites on the pages: localStorage holds only the invite; the rehearsal is local; the desk makes and cancels', () => {
+test('invites on the pages: localStorage holds the invite (and the connection, 8 hours at most); the rehearsal is local; the desk makes and cancels', () => {
   const inviteJs = read('cast', 'invite.js');
   assert.match(inviteJs, /localStorage\.setItem\(INVITE_KEY, JSON\.stringify\(v\)\)/);
-  assert.doesNotMatch(appJs + read('cast', 'controls.js') + presentJs, /localStorage\./, 'nothing else on the presenter page uses localStorage');
+  assert.doesNotMatch(read('cast', 'controls.js') + presentJs, /localStorage\./, 'nothing else on the presenter page uses localStorage');
+  assert.doesNotMatch(appJs, /localStorage\.\w+\((?!TOKEN_KEY)/, 'but its own connection (cast.test.mjs, castReturn.test.mjs)');
   assert.match(inviteJs, /history\.replaceState\(null, '', location\.pathname \+ location\.search\)/);
   assert.doesNotMatch(inviteJs, /console\./);
   // The rehearsal reads only the invite's own files: it never presses, never sends to the TV.
@@ -969,7 +970,7 @@ async function openInvite(t, o = {}, viewport = { width: 390, height: 844 }) {
   await pg.addInitScript(({ base, joined, saved, talk }) => {
     window.castBase = base;
     window.castTuning = { pollMs: 300 };
-    if (joined) sessionStorage.setItem('awanaCastToken.v1', `t${'a'.repeat(30)}`);
+    if (joined) localStorage.setItem('awanaCastToken.v1', JSON.stringify({ token: `t${'a'.repeat(30)}`, until: Date.now() + 3600000 }));
     if (saved && !localStorage.getItem('awanaCastInvite.v1')) localStorage.setItem('awanaCastInvite.v1', JSON.stringify(saved));
     if (talk && !sessionStorage.getItem('awanaCastTalk.v1')) sessionStorage.setItem('awanaCastTalk.v1', JSON.stringify(talk));
   }, { base: `${origin}/api`, joined: Boolean(o.joined), saved: o.saved || null, talk: o.talk || null });

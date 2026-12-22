@@ -5,9 +5,10 @@
 // This file is the presenter's way IN; what they can put up is controls.js (shared with
 // the lobby computer's desk, desk/desk.js, owner 2026-11-09).
 // - The code on the TV is the only way in (POST /v1/cast/join): the Worker answers a
-//   TOKEN, kept in sessionStorage only (this tab, gone when it closes), carried as
-//   X-Cast-Token on every call. A 401 means the room moved on (a new code, Cast off,
-//   the token's 8 hours up): the token is dropped and the code asked again.
+//   TOKEN, carried as X-Cast-Token on every call and kept on this device (localStorage) for
+//   at most 8 hours, so a closed page comes straight back (owner 2026-12-21;
+//   tokenStore). A 401 means the room moved on (a new code, Cast off, the token's 8 hours up):
+//   the token is dropped and the code asked again.
 // - ONE presenter at a time (owner 2026-11-08): a join while someone else presents is
 //   refused (the Worker's 409 `busy`, its own words); Disconnect frees the room
 //   (POST /v1/cast/leave) and "Finish and show the code" (was "Display code") also puts the TV
@@ -31,19 +32,30 @@
 //   plan, when there is one, is a link under the tiles: shown and stepped only, never edited here.
 // worker/src/routes.md 10.18.
 
-import { TOKEN_KEY, TOKEN_RE, cleanCode, codeReady, formatCode, joinWords, codeFromHash, errorWords, passFromHash, passUrl, passWords } from './logic.js';
+import { TOKEN_KEY, TOKEN_RE, keptToken, tokenFromKept, cleanCode, codeReady, formatCode, joinWords, codeFromHash, errorWords, passFromHash, passUrl, passWords } from './logic.js';
 import { $, createControls, replay, setText } from './controls.js';
 import { drawQrCode } from './qr.js';
 import { createPresenterView, createTalkTimer } from './present.js';
 import { createInvite } from './invite.js';
 
-// The token lives in THIS tab only (sessionStorage), never localStorage: a guest's
-// laptop keeps nothing once the tab is closed.
-let memToken = '';
+// This device's connection (owner 2026-12-21: "letting the same phone straight back in, which
+// means it would remember the connection until they tap Done, or for 8 hours at most"). `mine` is
+// what THIS tab sends; the copy in localStorage is what a closed page, or a second tab, comes back
+// with. The Worker alone says whether it is still good (ifOver, below); it goes from the device at
+// Done, Disconnect, any 401 and its 8 hours. Never in an address, a log or on the TV.
+const readKept = () => { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; } };
+const dropKept = () => { try { localStorage.removeItem(TOKEN_KEY); } catch { /* nothing was kept */ } };
+let mine = tokenFromKept(readKept(), Date.now());
+if (!mine) dropKept();
 const tokenStore = {
-  get() { try { const t = sessionStorage.getItem(TOKEN_KEY) || ''; return TOKEN_RE.test(t) ? t : ''; } catch { return memToken; } },
-  set(v) { memToken = v || ''; try { if (v) sessionStorage.setItem(TOKEN_KEY, v); else sessionStorage.removeItem(TOKEN_KEY); } catch { /* private window: memory only */ } },
+  get: () => mine,
+  set(token, ttlMs) { mine = token; try { localStorage.setItem(TOKEN_KEY, keptToken(token, ttlMs, Date.now())); } catch { /* storage blocked: this tab only */ } },
+  /** Off this device (never a newer connection another tab made since). */
+  unkeep() { const t = tokenFromKept(readKept(), Date.now()); if (!t || t === mine) dropKept(); },
+  drop() { this.unkeep(); mine = ''; },
 };
+/** Set while a kept connection waits for the Worker's first word: what the page does if it is over. @type {((passed: boolean) => void) | null} */
+let ifOver = null;
 
 // The Worker is this site's own /api (cast.kvbchurch.org and the old /cast/ copy alike:
 // each site answers /api through the sync service), so the page asks nothing first. A
@@ -67,12 +79,12 @@ const ui = createControls({
     return headers;
   },
   live: () => Boolean(tokenStore.get()),
-  refused: (words, body) => disconnected(words, body),
+  refused: (words, body, headers) => disconnected(words, body, headers['X-Cast-Token'] || ''),
   // A visitor's words (owner 2026-12-01): Black is "Make the TV dark", in the small menu.
   blackWords: ['Make the TV dark', 'Show the TV again'],
   downWords: 'Take it off the TV',
   askBeforeLeaving: true,
-  onState: () => { awake.hold(); drawView(); },
+  onState: () => { ifOver = null; awake.hold(); drawView(); },
   onIdle: () => awake.release(),
 });
 
@@ -161,11 +173,17 @@ function showPresent() {
   invite.drawNight();
 }
 
-function disconnected(words, body) {
-  if (!tokenStore.get() && $('present').hidden) return;
-  tokenStore.set('');
+/** A 401. `sent` = the token it was about: a late answer for an old one never ends a newer one. */
+function disconnected(words, body, sent) {
+  if (sent !== tokenStore.get()) return;
+  if (!sent && $('present').hidden) return;
+  tokenStore.drop();
   ui.forget();
-  if (body && body.reason === 'passed') showJoin('', false, true);
+  // A page opened again on a connection that is over: nothing went wrong here, so no red words.
+  const over = ifOver;
+  ifOver = null;
+  if (over) over(Boolean(body && body.reason === 'passed'));
+  else if (body && body.reason === 'passed') showJoin('', false, true);
   else showJoin(words, true);
 }
 
@@ -230,7 +248,7 @@ async function join(event) {
   const r = await ui.request('/v1/cast/join', { method: 'POST', body: { code } });
   $('join-btn').disabled = false;
   if (!r.ok || !r.body || !TOKEN_RE.test(r.body.token || '')) { showJoin(joinWords(r.status, r.body), true); return; }
-  tokenStore.set(r.body.token);
+  tokenStore.set(r.body.token, r.body.ttlMs);
   $('code').value = '';
   showPresent();
   if (r.body.passed === true) setText($('press-note'), 'The remote is yours now.');
@@ -247,11 +265,13 @@ function onCodeInput() {
 
 /** Free the room (the Worker drops this page's token); takeDown puts the TV back to its code. */
 async function leave(takeDown) {
+  // Off this device first: a page closed in the next second must not come back.
+  tokenStore.unkeep();
   await ui.letGo(takeDown);
   // Done: the talk is over, so is its timer.
   if (takeDown) talk.set(0);
   if (tokenStore.get()) await ui.request('/v1/cast/leave', { method: 'POST', body: takeDown ? { takeDown: true } : {} });
-  tokenStore.set('');
+  tokenStore.drop();
   showJoin(takeDown ? 'The code is back on the TV, ready for the next person. Thanks!' : 'Disconnected. Type the code again to present.');
 }
 
@@ -475,11 +495,24 @@ function start() {
   const fromInvite = invite.takeFromHash(location.hash);
   if (fromQr) { try { history.replaceState(null, '', location.pathname + location.search); } catch { /* fine */ } }
   // A pass is taken even by a tab that still holds a token (its own spot is moot).
-  if (tokenStore.get() && base && !fromPass) showPresent();
-  else if (fromQr && base) { showJoin(''); $('code').value = formatCode(fromQr); join(null); }
-  else if ((fromInvite || invite.saved()) && base) showInvite();
-  else showJoin('');
-  if (!tokenStore.get() && !fromQr && $('invite').hidden) $('code').focus();
+  const enter = (passed = false) => {
+    if (passed && !fromQr) showJoin('', false, true);
+    else if (fromQr && base) { showJoin(''); $('code').value = formatCode(fromQr); join(null); }
+    else if ((fromInvite || invite.saved()) && base) showInvite();
+    else showJoin('');
+    if (!tokenStore.get() && !fromQr && $('invite').hidden) $('code').focus();
+  };
+  // Still connected from before (this device, owner 2026-12-21): straight back to presenting. If
+  // the Worker says that is over (a new code, someone else, Cast off), as if it were new here.
+  if (tokenStore.get() && base && !fromPass) { ifOver = enter; showPresent(); }
+  else enter();
+  // Done, Disconnect or a refusal in another tab of this browser: this one lets go too.
+  window.addEventListener('storage', (e) => {
+    if (e.storageArea !== localStorage || (e.key !== TOKEN_KEY && e.key !== null) || e.newValue || !tokenStore.get()) return;
+    tokenStore.drop();
+    ui.forget();
+    showJoin('Disconnected. Type the code again to present.');
+  });
 }
 
 start();

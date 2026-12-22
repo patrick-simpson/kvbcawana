@@ -11,6 +11,24 @@ export const CODE_DIGITS = 6;
 export const TOKEN_KEY = 'awanaCastToken.v1';
 /** A presenter's token: the Worker's shape (t + base36). */
 export const TOKEN_RE = /^t[a-z0-9]{24,40}$/;
+/** The longest a device remembers its connection (owner 2026-12-21); the Worker's own TOKEN_TTL_MS. */
+export const TOKEN_KEEP_MS = 8 * 60 * 60 * 1000;
+
+/** What a device keeps of its connection (localStorage, TOKEN_KEY): {token, until}. @param {string} token @param {unknown} ttlMs the Worker's answer @param {number} now */
+export function keptToken(token, ttlMs, now) {
+  const ttl = Number(ttlMs);
+  return JSON.stringify({ token, until: now + (ttl > 0 ? Math.min(ttl, TOKEN_KEEP_MS) : TOKEN_KEEP_MS) });
+}
+
+/** The kept token while it may still be good, else '' (its time is up, or it is not ours). The
+ *  Worker decides: this only saves asking about one that is surely over. @param {unknown} text @param {number} now */
+export function tokenFromKept(text, now) {
+  let v = null;
+  try { v = JSON.parse(String(text || '')); } catch { return ''; }
+  if (!v || typeof v.token !== 'string' || !TOKEN_RE.test(v.token) || typeof v.until !== 'number') return '';
+  // A time further off than any connection lasts is a wrong clock: not trusted either.
+  return v.until > now && v.until - now <= TOKEN_KEEP_MS ? v.token : '';
+}
 
 /** The digits of whatever was typed or pasted ("123 456", "123-456"), at most six. @param {unknown} text */
 export function cleanCode(text) {
@@ -1291,7 +1309,7 @@ export function presenterKey(e) {
 
 /* ── Invite a presenter (owner 2026-12-02): a link sent ahead, things sent and rehearsed at home ── */
 
-/** The invite on THIS device (localStorage, the one thing the presenter page keeps past a visit):
+/** The invite on THIS device (localStorage, the one thing the presenter page keeps for days):
  *  {token, notes: {fileId: key}}. The link must work days later from the same browser; it holds
  *  only the presenter's own invite and the keys to their own notes, and goes when the invite ends. */
 export const INVITE_KEY = 'awanaCastInvite.v1';

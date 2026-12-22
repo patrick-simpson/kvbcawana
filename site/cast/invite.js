@@ -11,7 +11,7 @@
 //     code on the TV) puts the first of their things up (POST /v1/cast/invite/start, the invite
 //     AND the night's presenter token).
 // The invite is kept on THIS device in localStorage (INVITE_KEY: the token, and the keys to
-// their own speaker notes), the one thing this page keeps past a visit: the link must still
+// their own speaker notes), the one thing this page keeps for days: the link must still
 // work from the same browser days later. It goes when the invite ends, is cancelled, or
 // "Forget this invite" is pressed. The token is never put in the address bar for long (taken
 // out at once) and never logged.

@@ -27,7 +27,15 @@ test('it carries Google\'s Limited Use sentence and says what the Grand Prix app
   assert.ok(page.includes(LIMITED_USE));
   assert.match(page, /drive\.file/);
   assert.match(words, /not used to train AI/);
-  assert.match(words, /Effective December 20, 2026/);
+  assert.match(words, /Effective December 21, 2026/);
+});
+
+test('Cast\'s connection: what the page says is what the pages and the Worker do (owner 2026-12-21)', async () => {
+  assert.match(words, /Cast remembers a presenter's connection on their device/);
+  assert.match(words, /after 8 hours at the most/);
+  assert.doesNotMatch(words, /only until the browser tab is closed/);
+  assert.equal((await import('../cast/logic.js')).TOKEN_KEEP_MS, 8 * 60 * 60 * 1000);
+  assert.match(read('worker', 'src', 'cast.js'), /TOKEN_TTL_MS = 8 \* 60 \* 60 \* 1000;/);
 });
 
 // KVBC Heat (2026-12-20): the privacy link of the church's second Google OAuth app. Its code

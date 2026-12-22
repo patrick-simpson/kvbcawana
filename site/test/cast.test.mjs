@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as R from '../../shared/classroomRemote.js';
 import {
-  TOKEN_KEY, captureWords, cleanCode, clock, codeReady, errorWords, filePress, fileProblem, formatCode,
+  TOKEN_KEEP_MS, TOKEN_KEY, keptToken, tokenFromKept, captureWords, cleanCode, clock, codeReady, errorWords, filePress, fileProblem, formatCode,
   joinWords, linkToCopy, placeholderId, shareWords, size, textPress, titleFromName, tvWords, videoPress, volumeWords,
   SLIDES_ACCEPT, convertWords, isPresentation, slideView, slidesChoice,
   codeFromHash, facebookPress, resultPress, CAST_HOME, presenterUrl, addressWords, passFromHash, passUrl, passWords,
@@ -172,16 +172,30 @@ test('Black: one button on the phone and the desk, pure black on the TV, and the
   assert.match(deskPage, /#tv-mini\[data-kind="black"\] \.g-black/);
 });
 
-test('the presenter\'s token lives in sessionStorage only, and every call carries it', () => {
+test('the presenter\'s token is kept on the device for 8 hours at most, and every call carries it', () => {
   assert.equal(TOKEN_KEY, 'awanaCastToken.v1');
-  assert.match(app, /sessionStorage\.getItem\(TOKEN_KEY\)/);
-  assert.match(app, /sessionStorage\.setItem\(TOKEN_KEY/);
-  assert.ok(!/localStorage\./.test(app), 'the presenter page never uses localStorage');
+  // Owner 2026-12-21: localStorage (sessionStorage only until then), for this ONE thing.
+  assert.deepEqual(app.match(/localStorage\.\w+\(\w+/g), ['localStorage.getItem(TOKEN_KEY', 'localStorage.removeItem(TOKEN_KEY', 'localStorage.setItem(TOKEN_KEY']);
+  assert.ok(!/sessionStorage\.\w+\(TOKEN_KEY/.test(app));
+  // Kept as {token, until}: the Worker's time, never past 8 hours; anything else is nothing.
+  const token = `t${'a'.repeat(30)}`;
+  const now = 1_800_000_000_000;
+  const H = 3600000;
+  assert.equal(TOKEN_KEEP_MS, 8 * H);
+  assert.deepEqual(JSON.parse(keptToken(token, 2 * H, now)), { token, until: now + 2 * H });
+  assert.equal(JSON.parse(keptToken(token, 99 * H, now)).until, now + 8 * H);
+  assert.equal(JSON.parse(keptToken(token, undefined, now)).until, now + 8 * H);
+  const kept = keptToken(token, 8 * H, now);
+  assert.equal(tokenFromKept(kept, now), token);
+  assert.equal(tokenFromKept(kept, now + 8 * H - 1), token);
+  assert.equal(tokenFromKept(kept, now + 8 * H), '');
+  assert.equal(tokenFromKept(kept, now - H), '', 'a clock set back does not stretch it');
+  for (const bad of [null, '', token, '{', '{}', 'null', '[]', JSON.stringify({ token }), JSON.stringify({ token, until: 'x' }), JSON.stringify({ token: '<b>', until: now + H })]) assert.equal(tokenFromKept(bad, now), '');
   assert.match(app, /headers\['X-Cast-Token'\] = token/);
   // One request function for every call, and a 401 drops the token.
   assert.equal((app.match(/fetch\(base \+/g) || []).length, 1);
   assert.match(controls, /r\.status === 401 && path !== '\/v1\/cast\/join'\) conn\.refused\(/);
-  assert.match(appOwn, /refused: \(words, body\) => disconnected\(words, body\),/);
+  assert.match(appOwn, /refused: \(words, body, headers\) => disconnected\(words, body, headers\['X-Cast-Token'\] \|\| ''\),/);
   assert.match(appOwn, /path: \(p\) => p,/);
   assert.ok(!/Authorization/.test(app), 'a presenter never sends the church sign-in');
 });
@@ -361,7 +375,7 @@ test('pass the remote: a one-time code and its QR, taken on the join screen; the
   assert.match(appOwn, /passFromHash\(location\.hash\)/);
   assert.match(appOwn, /body\.reason === 'passed'\) showJoin\('', false, true\)/);
   assert.match(appOwn, /'You passed the remote'/);
-  assert.match(controls, /conn\.refused\([^;]*, r\.body\)/);
+  assert.match(controls, /conn\.refused\([^;]*, r\.body, headers\)/);
   // The desk has none of it (its Disconnect the presenter stays).
   assert.doesNotMatch(read('cast', 'desk', 'index.html'), /btn-pass|Pass the remote/);
 });

@@ -105,7 +105,7 @@ export const setText = (el, text) => {
  * @param {{
  *   base: string, tuning?: Record<string, number>,
  *   path: (p: string) => string, headers: () => Record<string, string>, live: () => boolean,
- *   refused: (words: string) => void, onState?: (body: any) => void, nav?: boolean,
+ *   refused: (words: string, body: any, headers: Record<string, string>) => void, onState?: (body: any) => void, nav?: boolean,
  *   localConvert?: (file: File) => Promise<any>, downWords?: string, onIdle?: () => void, askBeforeLeaving?: boolean,
  *   planRich?: boolean, planThumb?: (entry: { id: string, item: any }) => Element | null,
  * }} conn  planRich = the desk's plan (drag, thumbnails, section menus); planThumb = a row's picture
@@ -161,7 +161,7 @@ export function createControls(conn) {
     ).then((r) => {
       // Any 401 on a presenter call: this page is no longer connected to the TV.
       // (`passed` = Pass the remote handed the spot on: the page says so calmly, not as an error.)
-      if (r.status === 401 && path !== '/v1/cast/join') conn.refused((r.body && r.body.error) || 'This page is no longer connected to the TV. Type the code on the TV again.', r.body);
+      if (r.status === 401 && path !== '/v1/cast/join') conn.refused((r.body && r.body.error) || 'This page is no longer connected to the TV. Type the code on the TV again.', r.body, headers);
       return r;
     });
   }
@@ -479,7 +479,7 @@ export function createControls(conn) {
   /* ── Scripture by reference (owner 2026-11-29: a version list, KJV first; autocomplete;
      separate verses and across chapters; the ESV through the Worker) ── */
 
-  // This visit's last pick (sessionStorage: the presenter page never uses localStorage).
+  // This visit's last pick (sessionStorage: gone with the tab).
   const VERSION_KEY = 'awanaScriptureVersion.v1';
   const lookup = createLookup({
     base: new URL('./bible/', import.meta.url),
