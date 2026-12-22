@@ -1,6 +1,9 @@
 'use strict';
 // Trek, middle school: the trail. Solid black shapes with a few white cuts.
-const { fill, line, both, disc, ring, sparkle, star, gouge, K, W } = require('./kit');
+const { fill, line, both, disc, ring, sparkle, gouge, W } = require('./kit');
+
+// Draw one half, then the same half turned over about the middle of a picture w wide.
+const twice = (x, w, half) => { half(); x.save(); x.translate(w, 0); x.scale(-1, 1); half(); x.restore(); };
 
 const pine = (x, cx, top, bot, w) => {
   const n = 4, H = bot - top; let L = '', Rr = '';
@@ -10,7 +13,7 @@ const pine = (x, cx, top, bot, w) => {
 };
 
 module.exports = [
-  { id: 'tent', w: 430, h: 320, draw(x) {
+  { id: 'tent', w: 436, h: 320, draw(x) {
     pine(x, 74, 6, 326, 72); pine(x, 378, 78, 326, 56);
     fill(x, 'M286 18A44 44 0 1 0 322 86A36 36 0 1 1 286 18Z');
     fill(x, 'M224 118L338 326H110Z'); fill(x, 'M224 160L262 326H186Z', W); fill(x, 'M224 160L224 326H214C216 270 212 220 224 160Z');
@@ -19,139 +22,145 @@ module.exports = [
     sparkle(x, 170, 62, 17);
   } },
 
-  // Campfire: a tall flame over two crossed logs, each log showing its rings.
-  { id: 'campfire', w: 380, h: 300, draw(x) {
-    fill(x, 'M196 6C202 64 276 92 276 152C276 202 240 230 190 230C140 230 104 202 104 152C104 120 126 102 134 70C156 86 166 104 170 122C188 92 202 54 196 6Z');
-    fill(x, 'M192 104C198 142 234 150 230 182C228 204 212 214 190 214C166 214 148 204 148 182C148 150 184 142 192 104Z', W);
-    fill(x, 'M190 150C196 170 210 176 208 192C206 202 198 206 190 206C180 206 172 202 172 192C172 176 186 170 190 150Z');
-    sparkle(x, 308, 62, 20); sparkle(x, 66, 96, 15);
-    const log = (a, b) => { line(x, `M${a}L${b}`, 62, W); line(x, `M${a}L${b}`, 46); };
-    log('60 196', '320 276'); log('320 196', '60 276');
-    for (const [a, b] of [[60, 196], [320, 196]]) { disc(x, a, b, 20, W); disc(x, a, b, 14); disc(x, a, b, 8, W); disc(x, a, b, 3); }
+  // Campfire: a tall flame, open at the heart, over two crossed logs.
+  { id: 'campfire', w: 400, h: 330, draw(x) {
+    fill(x, 'M208 4C214 62 266 88 286 140C294 124 296 108 292 88C324 122 338 160 326 200C314 244 268 266 200 266C132 266 84 244 74 198C68 160 88 128 110 100C112 122 118 134 130 144C134 92 200 66 208 4Z');
+    fill(x, 'M206 116C212 150 254 164 254 206C254 236 230 254 200 254C168 254 146 234 146 208C146 190 154 174 168 162C170 176 176 184 186 188C190 160 208 146 206 116Z', W);
+    const log = (a, b, c, d) => { line(x, `M${a} ${b}L${c} ${d}`, 68, W); line(x, `M${a} ${b}L${c} ${d}`, 48); };
+    log(78, 236, 344, 300); log(322, 236, 56, 300);
+    for (const c of [56, 344]) { disc(x, c, 300, 24); }
+    ring(x, 56, 300, 12, 7, null, W); ring(x, 344, 300, 12, 7, null, W);
+    
   } },
 
-  // Compass: heavy rim, a ring to hang it by, one tilted needle.
-  { id: 'compass', w: 340, h: 350, air: true, draw(x) {
-    ring(x, 170, 34, 26, 14, null);
-    disc(x, 170, 194, 156); disc(x, 170, 194, 122, W);
-    for (const [a, b, c] of [[170, 86, 0], [278, 194, 90], [170, 302, 180], [62, 194, 270]]) { x.save(); x.translate(a, b); x.rotate(c * Math.PI / 180); fill(x, 'M0 -2L-17 30H17Z'); x.restore(); }
-    x.save(); x.translate(170, 194); x.rotate(.62);
-    fill(x, 'M0 -106L26 0L-26 0Z'); both(x, 'M0 106L26 0L-26 0Z', W, 9);
-    x.restore(); ring(x, 170, 194, 15, 9);
-  } },
-
-  // Canoe: a long curved hull, one paddle leaning across, ripples under.
-  { id: 'canoe', w: 450, h: 262, draw(x) {
-    fill(x, 'M4 64C22 108 130 120 224 120C318 120 428 108 446 64C440 140 350 196 224 196C98 196 10 140 4 64Z');
-    line(x, 'M58 128C150 150 300 150 392 128', 9, W);
-    x.save(); x.translate(244, 156); x.rotate(0.78);
-    line(x, 'M0 0V-100', 30, W); line(x, 'M0 0V-96', 13);
-    line(x, 'M0 -100C-40 -110 -42 -170 -24 -196', 14, W);
-    fill(x, 'M0 -96C-34 -102 -38 -156 -24 -192C-12 -206 12 -206 24 -192C38 -156 34 -102 0 -96Z');
+  // Compass on a cord: heavy case, one bold needle, black end north.
+  { id: 'compass', w: 400, h: 388, air: true, draw(x) {
+    line(x, 'M280 84C300 20 380 14 382 60C384 100 332 94 340 52C346 24 366 14 386 12', 13);
+    x.save(); x.translate(180, 230); x.rotate(0.6);
+    ring(x, 0, -180, 24, 15, null); fill(x, 'M-28 -166H28V-140H-28Z');
+    disc(x, 0, 0, 154); disc(x, 0, 0, 122, W);
+    for (let i = 0; i < 4; i++) { x.save(); x.rotate(i * Math.PI / 2); fill(x, 'M0 -114L17 -82H-17Z'); x.restore(); }
+    x.rotate(-1.05);
+    fill(x, 'M0 -104L32 0H-32Z'); both(x, 'M0 96L26 4H-26Z', W, 11); disc(x, 0, -14, 10, W);
     x.restore();
-    fill(x, 'M10 232C40 214 70 214 100 232C130 250 160 250 190 232C220 214 250 214 280 232C310 250 340 250 370 232C398 216 420 216 442 232C420 242 400 248 376 250C342 256 312 254 282 246C250 256 220 256 190 246C160 256 130 256 100 246C70 256 40 250 10 232Z');
   } },
 
-  // Backpack with the bedroll on top.
-  { id: 'backpack', w: 340, h: 384, draw(x) {
-    fill(x, 'M44 112C44 100 70 92 170 92C270 92 296 100 296 112L318 336C320 362 304 378 282 378H58C36 378 20 362 22 336Z');
-    line(x, 'M34 66H306Q330 66 330 90V102Q330 126 306 126H34Q10 126 10 102V90Q10 66 34 66Z', 22, W);
-    fill(x, 'M34 66H306Q330 66 330 90V102Q330 126 306 126H34Q10 126 10 102V90Q10 66 34 66Z');
-    line(x, 'M96 66V126M244 66V126', 10, W);
-    ring(x, 38, 96, 20, 8, W);
-    line(x, 'M120 126C110 172 108 200 112 236M220 126C230 172 232 200 228 236', 10, W);
-    line(x, 'M98 236H134M206 236H242', 12, W);
-    line(x, 'M62 258H278V338C278 350 270 356 258 356H82C70 356 62 350 62 338Z', 9, W);
-    line(x, 'M62 284C124 306 216 306 278 284', 9, W);
-    disc(x, 170, 316, 10, W);
+  // Canoe: high at both ends, with a paddler in a cap mid-stroke.
+  { id: 'canoe', w: 460, h: 330, draw(x) {
+    // the paddler: cap, back, far arm, near arm
+    fill(x, 'M144 50C146 18 200 12 208 44L234 54C240 62 234 68 222 66L146 66C134 64 134 54 144 50Z'); disc(x, 180, 70, 26);
+    fill(x, 'M136 114C152 102 192 102 206 118C222 142 232 176 236 214H116C110 176 116 134 136 114Z');
+    line(x, 'M186 117L264 88', 21);
+    line(x, 'M178 140L230 170L282 132', 38, W); fill(x, 'M204 124L262 102L276 118L230 154L202 138Z', W); line(x, 'M178 140L230 170L282 132', 23);
+    const hull = 'M12 120C32 114 48 128 60 150C130 184 330 184 400 150C412 128 428 114 448 120C456 182 426 240 362 254C300 264 160 264 98 254C34 240 4 182 12 120Z';
+    fill(x, hull); line(x, 'M62 180C140 210 320 210 398 180', 9, W);
+    // the paddle, over the side
+    line(x, 'M270 72L326 210', 28, W); line(x, 'M270 72L326 210', 13); line(x, 'M256 78L284 66', 14);
+    const blade = 'M318 194C336 188 350 198 358 218C370 246 372 268 362 276C350 282 332 268 322 244C312 220 308 200 318 194Z';
+    line(x, blade, 18, W); fill(x, blade);
+    fill(x, 'M0 300C24 300 34 280 60 280C86 280 98 300 124 300C150 300 162 280 188 280C214 280 226 300 252 300C278 300 290 280 316 280C342 280 354 300 380 300C406 300 420 280 460 280V336H0Z');
   } },
 
-  // Hiking boot: laces up the shaft, lugged sole.
-  { id: 'boot', w: 400, h: 320, draw(x) {
-    fill(x, 'M72 8H200C204 62 208 104 236 124C272 142 334 150 366 196C382 218 388 240 388 262V278H18V236C18 196 36 154 54 118C66 90 68 50 72 8Z');
-    fill(x, 'M10 288H394C396 304 388 316 376 316H338V302H314V316H278V302H254V316H218V302H194V316H158V302H134V316H98V302H74V316H30C16 316 8 304 10 288Z');
-    for (const d of ['M104 44L186 40', 'M106 74L192 70', 'M114 104L200 100']) line(x, d, 9, W);
-    line(x, 'M76 28H196', 9, W);
-    gouge(x, [[198, 112], [226, 134], [258, 144]], 8);
-    line(x, 'M300 164C336 190 346 224 344 262', 9, W);
+  // Backpack: bedroll on top, buckled flap, front pocket, two side pockets.
+  { id: 'backpack', w: 350, h: 400, draw(x) {
+    fill(x, 'M44 258H26C14 258 8 268 8 282V350C8 366 18 374 44 374Z'); fill(x, 'M306 258H324C336 258 342 268 342 282V350C342 366 332 374 306 374Z');
+    fill(x, 'M56 180H294V366C294 390 280 404 258 404H92C70 404 56 390 56 366Z'); line(x, 'M50 240V400M300 240V400', 9, W);
+    // flap
+    const flap = 'M76 126H274C298 126 308 144 308 166V206C308 222 298 228 284 232C220 250 130 250 66 232C52 228 42 222 42 206V166C42 144 52 126 76 126Z';
+    line(x, flap, 18, W); fill(x, flap);
+    for (const c of [118, 232]) { fill(x, `M${c - 20} 196H${c + 20}V282H${c - 20}Z`, W); fill(x, `M${c - 11} 126H${c + 11}V272H${c - 11}Z`); fill(x, `M${c - 11} 226H${c + 11}V246H${c - 11}Z`, W); }
+    line(x, 'M96 306H254V358Q254 374 238 374H112Q96 374 96 358Z', 9, W);
+    line(x, 'M175 306V330', 9, W);
+    // bedroll
+    fill(x, 'M56 14H294C322 14 338 36 338 62C338 88 322 110 294 110H56Z'); disc(x, 60, 62, 48);
+    line(x, 'M60 62C60 52 74 54 74 66C74 82 48 84 44 64C40 40 68 30 84 42', 8, W);
+    line(x, 'M126 14V110M242 14V110', 10, W);
   } },
 
-  // Lantern: wire handle, glass with a flame inside.
-  { id: 'lantern', w: 300, h: 364, draw(x) {
-    line(x, 'M80 92C76 14 224 14 220 92', 15);
-    fill(x, 'M60 124C66 96 106 76 150 70C194 76 234 96 240 124Z'); fill(x, 'M130 70V44H170V70Z');
-    both(x, 'M80 124H220L238 300H62Z', W, 12);
-    line(x, 'M104 128L96 296M196 128L204 296', 10);
-    fill(x, 'M150 158C158 190 184 202 184 238C184 264 168 276 150 276C132 276 116 264 116 238C116 216 132 206 138 190C146 194 148 198 150 204C156 192 154 176 150 158Z');
-    fill(x, 'M150 228C154 240 164 244 162 256C160 264 156 266 150 266C144 266 138 264 138 256C138 244 148 240 150 228Z', W);
-    fill(x, 'M50 300H250Q258 300 258 310V340Q258 350 248 350H52Q42 350 42 340V310Q42 300 50 300Z');
-    line(x, 'M62 324H238', 8, W);
+  // Hiking boot: tongue up, laced, toe cap and heel, a deep-lugged sole.
+  { id: 'hiking-boot', w: 420, h: 340, draw(x) {
+    fill(x, 'M56 42C52 30 60 22 72 22C96 28 118 34 142 32L170 14C188 4 216 4 226 14C218 56 224 92 244 114C264 134 306 142 346 156C384 170 400 196 402 238V256H34C32 216 46 190 54 158C62 122 60 80 56 42Z');
+    fill(x, 'M22 268H410C416 288 410 304 398 308L388 334H354L346 312H326L318 334H284L276 312H258L250 334H216L206 312H172L164 338H26C18 316 16 290 22 268Z');
+    line(x, 'M72 60C104 68 134 68 158 60', 9, W);
+    line(x, 'M172 60L216 48M174 88L218 78M182 116L230 106M200 142L252 132', 9, W);
+    line(x, 'M328 162C306 186 300 220 304 252', 9, W);
+    line(x, 'M54 190C88 188 110 212 112 252', 9, W);
   } },
 
-  // Trail signpost: two blank arrow boards on a post.
-  { id: 'signpost', w: 390, h: 400, draw(x) {
-    fill(x, 'M166 28L192 6L218 28V400H166Z'); gouge(x, [[186, 310], [190, 350], [184, 392]], 7);
-    const bd = (d, gx, gy) => { line(x, d, 24, W); fill(x, d); gouge(x, [[gx, gy], [gx + 60, gy - 8], [gx + 120, gy]], 7); };
-    bd('M34 54H290L354 100L290 146H34Z', 70, 100); bd('M356 172H100L36 218L100 264H356Z', 160, 218);
-    disc(x, 58, 100, 8, W); disc(x, 332, 218, 8, W);
-    fill(x, 'M110 400C130 384 160 392 192 396C226 392 262 384 284 400Z');
+  // Camp lantern: the wire handle, the round glass with its flame, the oil tank.
+  { id: 'lantern', w: 290, h: 400, draw(x) {
+    line(x, 'M40 158C-4 -22 294 -22 250 158', 13);
+    fill(x, 'M114 58H176L184 82H106Z'); fill(x, 'M122 78H168V96H122Z'); fill(x, 'M74 122C80 100 108 90 145 90C182 90 210 100 216 122Z');
+    line(x, 'M80 115H58Q40 115 40 134V316M210 115H232Q250 115 250 134V316', 15); disc(x, 40, 158, 14); disc(x, 250, 158, 14);
+    both(x, 'M106 138H184C212 164 222 194 216 224C212 246 202 262 190 274H100C88 262 78 246 74 224C68 194 78 164 106 138Z', W, 12);
+    fill(x, 'M152 156C156 184 184 198 184 230C184 252 168 262 145 262C122 262 106 252 106 230C106 212 116 202 124 190C128 196 130 202 134 206C146 192 154 176 152 156Z');
+    fill(x, 'M146 206C150 220 162 224 160 238C158 248 152 252 145 252C136 252 130 246 130 237C130 224 142 220 146 206Z', W);
+    fill(x, 'M80 272H210V306H80Z');
+    fill(x, 'M62 304H228C248 310 264 330 264 356V404H26V356C26 330 42 310 62 304Z');
+    line(x, 'M50 354H240', 9, W);
   } },
 
-  // Binoculars: two fat lenses, two eyepieces, a hinge between.
-  { id: 'binoculars', w: 400, h: 300, air: true, draw(x) {
-    fill(x, 'M62 30Q62 14 78 14H146Q162 14 162 30V120H62Z'); fill(x, 'M238 30Q238 14 254 14H322Q338 14 338 30V120H238Z');
-    line(x, 'M62 58H162M238 58H338', 8, W);
-    fill(x, 'M144 112H256V176H144Z');
-    disc(x, 108, 196, 96); disc(x, 292, 196, 96);
-    line(x, 'M200 110V300', 9, W);
-    for (const c of [108, 292]) { disc(x, c, 196, 66, W); disc(x, c, 196, 40); disc(x, c - 12, 182, 13, W); }
-    ring(x, 200, 150, 16, 8, W);
+  // Trail signpost: two weathered boards pointing two ways, nothing written on them.
+  { id: 'signpost', w: 410, h: 420, draw(x) {
+    fill(x, 'M178 26L202 4L228 26L230 424H176Z');
+    gouge(x, [[196, 292], [204, 340], [198, 396]], 8);
+    const board = (cx, cy, a, m, d) => { x.save(); x.translate(cx, cy); x.rotate(a); x.scale(m, 1); line(x, d, 22, W); fill(x, d); line(x, 'M-124 -12C-96 -18 -78 -6 -50 -10M48 14C76 8 92 20 122 12', 8, W); x.restore(); };
+    board(206, 88, -0.07, 1, 'M-168 -42L126 -40L186 0L124 42L-170 40L-156 20L-172 2L-158 -20Z');
+    board(200, 216, 0.06, -1, 'M-158 -40L122 -40L180 0L124 40L-160 42L-148 22L-162 0L-146 -18Z');
+    fill(x, 'M84 424C82 392 104 368 134 368C160 368 176 384 184 406C190 392 204 386 220 390C240 394 252 408 254 424Z');
+    for (const d of ['M270 424C272 396 262 372 246 352C278 368 290 392 292 424Z', 'M288 424C292 384 304 358 326 338C318 366 316 394 314 424Z', 'M308 424C316 398 330 384 352 376C340 392 336 408 334 424Z']) fill(x, d);
   } },
 
-  // Log cabin: notched log ends, one chimney with a ribbon of smoke.
-  { id: 'cabin', w: 440, h: 336, draw(x) {
-    fill(x, 'M300 66H344V160H300Z');
-    line(x, 'M328 58C296 36 356 20 322 2', 14); line(x, 'M356 56C380 40 350 28 366 10', 10);
-    fill(x, 'M22 208L220 70L418 208Z');
-    line(x, 'M68 190L220 92L372 190', 8, W);
-    for (let i = 0; i < 4; i++) {
-      const y = 202 + i * 36, a = i % 2 ? 76 : 54, b = i % 2 ? 364 : 386;
-      fill(x, `M${a + 14} ${y}H${b - 14}Q${b} ${y} ${b} ${y + 14}Q${b} ${y + 28} ${b - 14} ${y + 28}H${a + 14}Q${a} ${y + 28} ${a} ${y + 14}Q${a} ${y} ${a + 14} ${y}Z`);
-    }
-    fill(x, 'M194 340V262Q194 238 220 238Q246 238 246 262V340Z', W); disc(x, 234, 298, 7);
-    fill(x, 'M104 220H152V264H104Z', W);
-    fill(x, 'M288 220H336V264H288Z', W);
+  // Binoculars, seen from above so the lenses never look like eyes.
+  { id: 'binoculars', w: 420, h: 350, air: true, draw(x) {
+    twice(x, 420, () => {
+      fill(x, 'M224 26Q224 12 238 12H282Q296 12 296 26V58H224Z');
+      fill(x, 'M232 68H288V96C322 98 350 118 358 150L386 284H254L246 224H206V96H232Z');
+      fill(x, 'M250 294H396V318C396 334 366 342 324 342C282 342 250 334 250 318Z');
+      gouge(x, [[326, 142], [346, 190], [356, 256]], 11);
+    });
+    line(x, 'M210 104V210', 40, W); line(x, 'M210 104V210', 24);
+    line(x, 'M200 130H220M200 157H220M200 184H220', 7, W);
   } },
 
-  // Moose, face on: the long nose, the dangling bell, the wide flat antlers.
-  { id: 'moose', w: 470, h: 410, air: true, draw(x) {
-    const antler = () => {
-      fill(x, 'M262 170C290 130 340 120 400 126C432 130 452 154 444 182C420 204 330 212 262 192Z');
-      fill(x, 'M290 134L296 74L326 124ZM328 126L342 60L366 122ZM366 124L388 62L402 128ZM400 128L434 76L428 140ZM436 150L468 132L452 176ZM440 180L466 184L434 198Z');
-      line(x, 'M286 176C320 166 370 164 420 168', 8, W);
-    };
-    antler(); x.save(); x.translate(470, 0); x.scale(-1, 1); antler(); x.restore();
-    for (const m of [0, 1]) { x.save(); if (m) { x.translate(470, 0); x.scale(-1, 1); }
-      const e = 'M184 204C150 206 108 224 92 262C136 258 176 240 194 222Z'; line(x, e, 18, W); fill(x, e); x.restore(); }
-    fill(x, 'M235 112C262 112 280 130 284 160C288 196 296 236 306 268C316 284 324 296 322 316C320 346 290 364 235 364C180 364 150 346 148 316C146 296 154 284 164 268C174 236 182 196 186 160C190 130 208 112 235 112Z');
-    fill(x, 'M222 360C214 390 224 410 235 412C246 410 256 390 248 360Z');
-    disc(x, 204, 204, 9, W); disc(x, 266, 204, 9, W);
-    line(x, 'M200 366C222 376 248 376 270 366', 8, W);
-    line(x, 'M166 290C200 278 270 278 304 290', 9, W);
-    for (const s of [-1, 1]) gouge(x, [[235 + s * 12, 330], [235 + s * 28, 318], [235 + s * 38, 336]], 8);
+  // Log cabin: a deep roof, log ends at the corners, smoke from the chimney.
+  { id: 'cabin', w: 460, h: 358, draw(x) {
+    fill(x, 'M328 96H378V200H328Z'); fill(x, 'M318 82H388V106H318Z');
+    fill(x, 'M344 72C316 62 318 32 344 32C346 6 384 2 394 24C416 14 438 32 428 52C420 74 370 78 344 72Z');
+    line(x, 'M30 216L230 64L430 216', 58, W); fill(x, 'M230 64L430 216H30Z', W);
+    fill(x, 'M230 104L368 210H92Z'); disc(x, 230, 158, 18, W);
+    for (let i = 0; i < 3; i++) { const y = 234 + i * 36, e = i % 2 ? 18 : 0; line(x, `M${74 + e} ${y}H${386 - e}`, 28); }
+    fill(x, 'M78 364V342Q78 328 92 328H368Q382 328 382 342V364Z');
+    fill(x, 'M230 46L446 210L426 236L230 88L34 236L14 210Z');
+    fill(x, 'M188 364V252H272V364Z', W); fill(x, 'M199 364V262H261V364Z'); disc(x, 246, 318, 7, W);
+    for (const c of [138, 322]) { fill(x, `M${c - 36} 254H${c + 36}V322H${c - 36}Z`, W); fill(x, `M${c - 27} 263H${c + 27}V313H${c - 27}Z`); fill(x, `M${c - 18} 272H${c - 4}V304H${c - 18}ZM${c + 4} 272H${c + 18}V304H${c + 4}Z`, W); }
   } },
 
-  // Axe in a stump: rings on top, the handle leaning out.
-  { id: 'axe', w: 380, h: 340, draw(x) {
-    fill(x, 'M56 196C50 240 66 284 56 332H324C314 284 330 240 324 196Z');
-    both(x, 'M56 196C56 166 126 152 190 152C254 152 324 166 324 196C324 224 254 240 190 240C126 240 56 224 56 196Z', W, 9);
-    line(x, 'M104 196C104 182 144 174 190 174C236 174 276 182 276 196C276 208 236 216 190 216C144 216 104 208 104 196Z', 7);
-    gouge(x, [[96, 262], [92, 296], [100, 324]], 7); gouge(x, [[280, 258], [288, 292], [282, 324]], 7); gouge(x, [[190, 270], [186, 300], [192, 326]], 7);
-    x.save(); x.translate(200, 226); x.rotate(0.3);
-    line(x, 'M0 -196V-60', 28, W); fill(x, 'M-10 -200H10V-50H-10Z');
-    line(x, 'M36 -100H-12C-34 -108 -56 -122 -72 -134C-82 -100 -82 -50 -72 -16C-56 -28 -34 -42 -12 -50H36Z', 12, W);
-    fill(x, 'M36 -100H-12C-34 -108 -56 -122 -72 -134C-82 -100 -82 -50 -72 -16C-56 -28 -34 -42 -12 -50H36Z');
-    gouge(x, [[-60, -108], [-56, -74], [-50, -40]], 6);
+  // Moose, face on: broad antlers with short tines, a long nose, the bell under the chin.
+  { id: 'moose', w: 470, h: 420, air: true, draw(x) {
+    twice(x, 470, () => {
+      // one antler: a broad palm with short tines
+      fill(x, 'M244 158C274 156 292 142 296 120C284 104 278 88 282 68C288 56 300 60 302 72C306 82 312 88 320 90C320 66 324 44 334 24C342 14 354 20 352 32C350 48 352 62 358 72C366 52 378 34 394 20C406 14 414 24 408 36C400 50 396 64 398 78C412 64 426 56 442 54C454 56 456 68 446 76C434 84 426 94 424 106C436 102 446 102 456 108C464 116 458 128 446 130C432 132 424 140 414 150C388 180 336 196 290 188C270 186 256 180 244 172Z');
+      const ear = 'M286 210C318 198 352 210 370 238C342 254 308 254 280 240Z'; line(x, ear, 16, W); fill(x, ear);
+    });
+    const head = 'M235 128C262 128 288 146 292 178C296 210 288 238 296 264C304 288 322 308 320 340C316 376 280 392 235 392C190 392 154 376 150 340C148 308 166 288 174 264C182 238 174 210 178 178C182 146 208 128 235 128Z';
+    line(x, head, 16, W); fill(x, head); fill(x, 'M235 126C262 126 288 136 306 152V184H164V152C182 136 208 126 235 126Z');
+    fill(x, 'M214 384C208 404 220 420 235 420C250 420 262 404 256 384Z');
+    twice(x, 470, () => { disc(x, 267, 216, 10, W); fill(x, 'M258 328C266 312 290 312 292 330C288 342 270 344 258 328Z', W); });
+    line(x, 'M198 364C218 374 252 374 272 364', 8, W);
+  } },
+
+  // Axe in a stump: the bit sunk in the rings, the handle up and away.
+  { id: 'axe', w: 410, h: 380, draw(x) {
+    fill(x, 'M62 246C64 290 56 330 24 372C60 366 80 372 104 388H306C330 372 350 366 386 372C354 330 346 290 348 246Z');
+    both(x, 'M62 246C62 216 120 200 205 200C290 200 348 216 348 246C348 276 290 292 205 292C120 292 62 276 62 246Z', W, 11);
+    line(x, 'M112 246C112 230 150 224 205 224C260 224 298 230 298 246C298 262 260 268 205 268C150 268 112 262 112 246Z', 8);
+    gouge(x, [[108, 304], [106, 334], [92, 362]], 9); gouge(x, [[300, 304], [302, 334], [318, 362]], 9); gouge(x, [[200, 312], [206, 340], [200, 374]], 9);
+    x.save(); x.translate(150, 160); x.rotate(-0.62);
+    const hnd = 'M-20 -12C40 -14 140 -6 214 -14C232 -18 246 -14 250 0C250 16 236 18 220 14C140 12 40 14 -20 12Z';
+    const head = 'M-26 -38H30L34 18C40 44 54 62 74 80C40 104 -30 106 -70 84C-46 64 -34 44 -30 18Z';
+    line(x, hnd, 18, W); fill(x, hnd); line(x, head, 18, W); fill(x, head);
+    line(x, 'M-44 74C-16 82 20 82 48 72', 8, W);
     x.restore();
   } },
 ];
