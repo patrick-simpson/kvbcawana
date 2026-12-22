@@ -88,6 +88,12 @@ export const HANDOFF = {
   chrome: DUR.wipe,
 };
 
+/**
+ * Seconds the lobby foot's next tenant (the list, or a "has checked out" banner)
+ * waits while the last one sinks, so the two never tangle.
+ */
+export const FOOT_HOLD = beats(2.2);
+
 /** @typedef {'boot' | 'handoff' | 'wipe' | 'reveal'} Via */
 /** @typedef {'copy' | 'video' | 'promo' | 'flagship' | null} SlideKind */
 

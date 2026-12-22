@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { M } from '../lib/motion.jsx';
 import { DUR, EASE } from '../lib/brand.js';
+import { FOOT_HOLD, holdThenLand } from '../lib/lobbyMotion.js';
 import { getAllClubs, getClubPalette } from '../lib/clubs.js';
 import {
   FOOT_BOX_U, FOOT_FLOOR_PX, OVERLAY, fitFoot, footGrows, footRange, footTop, moreLabel, nameChipSeat, waitingLabel,
@@ -214,9 +215,11 @@ export default function CheckoutBoard({ decision, checkout, calm, demo = false, 
   const anim = calm
     ? {}
     : {
-        initial: { opacity: 0, y: '6%', scale: 0.96 },
-        animate: { opacity: 1, y: '0%', scale: 1 },
-        transition: { duration: DUR.settle, ease: EASE.settle },
+        // A beat after a "has checked out" banner starts to sink, the card
+        // rises; handing the foot TO a banner, it sinks and fades under it
+        // (App keeps it for that only while names may still be shown).
+        ...holdThenLand(FOOT_HOLD, DUR.settle, { opacity: 0, y: '6%', scale: 0.96 }, { opacity: 1, y: '0%', scale: 1 }, EASE.settle),
+        exit: { opacity: 0, y: '8%', transition: { duration: DUR.exit, ease: EASE.exit } },
       };
 
   const tab = (/** @type {import('react').ReactNode} */ more = null) => (

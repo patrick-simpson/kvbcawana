@@ -1564,6 +1564,14 @@ export default function App() {
   // top band down under them.
   // The simplified-mode confirmation hangs there too: at the bottom it sat
   // on the tonight strip, which simplified mode keeps.
+  // Handing the foot to a "has checked out" banner, the list sinks and fades
+  // rather than blinking off (AnimatePresence holds its last frame a moment).
+  // Only while the list may still name children: once it may not (few left,
+  // stale, switched off), or a child's check-in moment takes the foot, this is
+  // false and the whole layer goes in the same frame, mid-fade or not. Never
+  // with motion off.
+  const boardMaySink = room.banner != null && boardDecision.state === BOARD_NAMES
+    && config.reduceMotion !== true && config.panicMode !== true;
   const { panicUp, flagCount, flagsUp } = flagTabs({
     overlay, panicMode: config.panicMode, demoActive, rehearsalActive,
   });
@@ -1792,10 +1800,14 @@ export default function App() {
           check-in banner — a child arriving at the door outranks the pickup
           list. All the visibility judgement is in the pure decideBoard(); see
           src/lib/checkoutBoard.js for why it is gated. */}
-      {room.board && (
-        <ErrorBoundary label="checkout-board" eventKey={boardNow} onError={() => recordLayerFault('pickup board')}>
-          <CheckoutBoard decision={boardDecision} checkout={boardData} calm={config.panicMode === true} demo={boardDemo} grow={room.footMayGrow} />
-        </ErrorBoundary>
+      {(room.board || boardMaySink) && (
+        <AnimatePresence>
+          {room.board && (
+            <ErrorBoundary key="checkout-board" label="checkout-board" eventKey={boardNow} onError={() => recordLayerFault('pickup board')}>
+              <CheckoutBoard decision={boardDecision} checkout={boardData} calm={config.panicMode === true} demo={boardDemo} grow={room.footMayGrow} />
+            </ErrorBoundary>
+          )}
+        </AnimatePresence>
       )}
 
       {/* "<First name> has checked out", one child at a time, in the foot in
