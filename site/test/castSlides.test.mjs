@@ -8,10 +8,10 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chromium } from './browser.mjs';
 import { sanitizeDeck } from '../../shared/castSlides.js';
 
 const SITE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -68,10 +68,6 @@ test('the check page is unlinked and says noindex; the stylesheet brings the chu
 
 /* ── In the browser ── */
 
-let chromium = null;
-try {
-  chromium = createRequire(import.meta.url)('playwright').chromium;
-} catch { /* no Playwright: the browser tests skip */ }
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ttf': 'font/ttf' };
 /** site/cast as the Cast site lays it out, with /shared/ from the repo's shared/ (as the build copies it). */

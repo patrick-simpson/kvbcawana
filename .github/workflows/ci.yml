@@ -469,6 +469,7 @@ jobs:
           lockfile: |
             lobby/package-lock.json
             worker/package-lock.json
+            printer/package-lock.json
       - name: No source file was checked out with Windows line endings
         run: |
           crlf="$(git ls-files --eol | awk '$2 == "w/crlf" && $0 !~ /\.(bat|cmd)$/ {print}' | head -n 20)"
@@ -479,8 +480,20 @@ jobs:
       - name: The lobby's unit tests
         working-directory: lobby
         run: npm ci && npx vitest run
-      - name: The site's tests
-        run: node --test site/test/*.test.mjs
+      # The site's browser tests (Cast, page policies) need the built site and Chromium. They run
+      # HERE, on every push, and SITE_BROWSER_TESTS=required fails the job when a piece is missing:
+      # until 2026-12-21 all 76 skipped in every run and nobody saw it (site/test/browser.mjs).
+      - name: Build the site
+        env:
+          SITE_ORIGIN: ${{ vars.SITE_ORIGIN || 'https://awana.kvbchurch.org' }}
+        run: npm ci --prefix printer && node site/build.mjs
+      - name: Install Chromium
+        working-directory: lobby
+        run: npx playwright install chromium
+      - name: The site's tests, in a browser too
+        env:
+          SITE_BROWSER_TESTS: required
+        run: node --test --test-concurrency=2 site/test/*.test.mjs
 
   deploy:
     # The site is built first (its failures are the cheap ones), then the

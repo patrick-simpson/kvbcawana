@@ -9,10 +9,10 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chromium } from './browser.mjs';
 import * as R from '../../shared/classroomRemote.js';
 import {
   deckSection, deleteSectionWords, entrySeconds, minutesWords, planAdd, planAddSection, planDeleteSection, planEntryWords, planFold,
@@ -291,10 +291,6 @@ test('the desk: N, the command bar and → at a deck\'s end walk the plan; a sli
 
 /* ── In the browser: the desk and the phone against a stand-in Worker ── */
 
-let chromium = null;
-try {
-  chromium = createRequire(import.meta.url)('playwright').chromium;
-} catch { /* no Playwright: the browser tests skip */ }
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ttf': 'font/ttf', '.svg': 'image/svg+xml' };
 function serve() {

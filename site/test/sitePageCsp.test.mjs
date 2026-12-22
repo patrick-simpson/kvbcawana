@@ -7,10 +7,10 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chromium } from './browser.mjs';
 import { createHash } from 'node:crypto';
 import { appPagePolicy, inlineScriptHashes } from '../lib/securityHeaders.js';
 
@@ -56,7 +56,8 @@ const PAGES = [
       await page.fill('#text', ['November Update', '', 'A short note for the families.', '', '## Events', '- Nov 4: Parents night'].join(String.fromCharCode(10)));
       await page.waitForFunction(() => {
         const f = document.getElementById('preview');
-        return f && f.contentDocument && f.contentDocument.documentElement.dataset.fit;
+        // Mid-load the new srcdoc has no root element yet: keep waiting.
+        return f && f.contentDocument && f.contentDocument.documentElement && f.contentDocument.documentElement.dataset.fit;
       }, null, { timeout: 15000 });
     },
   },
@@ -100,8 +101,6 @@ test('the policy helper refuses a bad origin or fingerprint', () => {
   assert.match(appPagePolicy({ origin: 'https://awana.kvbchurch.org' }), /script-src 'self'; /);
 });
 
-let chromium = null;
-try { chromium = createRequire(import.meta.url)('playwright').chromium; } catch { /* no Playwright: the browser test skips */ }
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 let server = null;
 let browser = null;

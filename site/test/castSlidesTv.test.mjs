@@ -11,10 +11,10 @@
 // 1280 x 720, and the redraw before and after).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chromium } from './browser.mjs';
 import { crc32, deflateSync } from 'node:zlib';
 import { sanitizeDeck } from '../../shared/castSlides.js';
 
@@ -29,10 +29,6 @@ const TOKEN = 'tabcdefghijklmnopqrstuvwxyz0123';
 // counts must come from the Worker's clock (its offset), never its own.
 const SKEW_MS = 60 * 60 * 1000;
 
-let chromium = null;
-try {
-  chromium = createRequire(import.meta.url)('playwright').chromium;
-} catch { /* no Playwright: the browser tests skip */ }
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ttf': 'font/ttf' };
 

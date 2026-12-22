@@ -10,10 +10,10 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chromium } from './browser.mjs';
 import * as R from '../../shared/classroomRemote.js';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { BIG_PPTX_BYTES, checkPptx, checkWords, cloudHasFont, slidesWords } from '../cast/pptxcheck.js';
@@ -262,10 +262,6 @@ test('the check is local: no request, no package, nothing extra uploaded; .pptx 
 
 /* ── In the browser: the presenter's page against a stand-in Worker ── */
 
-let chromium = null;
-try {
-  chromium = createRequire(import.meta.url)('playwright').chromium;
-} catch { /* no Playwright: the browser tests skip */ }
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ttf': 'font/ttf', '.svg': 'image/svg+xml' };
 function serve() {
@@ -1003,10 +999,14 @@ test('the desk: More → Invite a presenter; the link shown once with Copy and E
   assert.match(await pg.inputValue('#inv-date'), /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(new Date(`${await pg.inputValue('#inv-date')}T12:00:00Z`).getUTCDay(), 0, 'next Sunday by default');
   await pg.fill('#inv-name', 'Mark Jones');
-  await pg.fill('#inv-date', '2026-12-06');
+  // Another Sunday still to come (the page takes no date that has passed, so never a fixed one).
+  const later = new Date(`${await pg.inputValue('#inv-date')}T12:00:00Z`);
+  later.setUTCDate(later.getUTCDate() + 14);
+  const day = later.toISOString().slice(0, 10);
+  await pg.fill('#inv-date', day);
   await pg.click('#inv-make');
   await pg.waitForSelector('#inv-made:not([hidden])');
-  assert.deepEqual(made, [{ name: 'Mark Jones', date: '2026-12-06' }]);
+  assert.deepEqual(made, [{ name: 'Mark Jones', date: day }]);
   assert.equal(await pg.inputValue('#inv-link'), `https://cast.kvbchurch.org/#invite=${TOKEN}`);
   assert.match(await pg.getAttribute('#inv-mail', 'href'), /^mailto:\?subject=/);
   await pg.waitForFunction(() => document.querySelectorAll('#inv-list .inv-row').length === 2);
