@@ -71,7 +71,7 @@ const reset = () => Object.assign(W, {
   rev: 1,
   buttons: { videos: [{ id: 'bvideo01', title: 'Sparky Song', youtube: 'dQw4w9WgXcQ', start: 0 }], items: [{ id: 'btext001', kind: 'text', title: 'Verse', text: 'Hi', look: 'page' }, { id: 'bpdf0001', kind: 'pdf', title: 'Handbook', file: 'fabcdefghijkl0001', type: 'application/pdf' }] },
   stage: { rev: 0, show: null, preview: null, cmds: [] },
-  now: null, presses: [], puts: [], parts: [], stale: false, signals: [], answer: null,
+  now: null, presses: [], puts: [], parts: [], stale: false, signals: [], answer: null, hold: null, refuse: false, buttonsFail: 0,
 });
 let server; let base; let browser;
 
@@ -84,7 +84,7 @@ before(async () => {
       if (req.headers.authorization !== `Bearer ${SESSION}`) { send(401, {}); return; }
       const chunks = [];
       req.on('data', (c) => chunks.push(c));
-      req.on('end', () => {
+      req.on('end', async () => {
         const raw = Buffer.concat(chunks);
         const p = url.pathname.slice(4);
         const body = req.headers['content-type'] === 'application/json' && raw.length ? JSON.parse(raw) : null;
@@ -94,13 +94,15 @@ before(async () => {
         if (p === '/v1/classroom/signal' && req.method === 'GET') { send(200, { signal: W.answer, id: url.searchParams.get('id') }); return; }
         if (p === '/v1/classroom/remote') {
           W.presses.push(body);
+          if (W.refuse) { send(500, {}); return; }
+          if (W.hold) await W.hold;
           if (body.action === 'screen') { const b = { id: 'bscreen001', kind: 'screen', title: body.data.title }; W.stage = { ...W.stage, rev: W.stage.rev + 1, show: { button: b, at: Date.now(), page: 1 } }; send(200, { ok: true, screenOnline: true, button: b.id }); return; }
           if (body.action === 'show') { const b = [...W.buttons.videos.map((v) => ({ ...v, kind: 'video' })), ...W.buttons.items].find((x) => x.id === body.data.button); W.stage = { ...W.stage, rev: W.stage.rev + 1, show: { button: b, at: Date.now(), page: 1 } }; }
           if (body.action === 'back') W.stage = { ...W.stage, rev: W.stage.rev + 1, show: null };
           send(200, { ok: true, screenOnline: true });
           return;
         }
-        if (p === '/v1/classroom/buttons' && req.method === 'GET') { send(200, { rev: W.rev, buttons: W.buttons }); return; }
+        if (p === '/v1/classroom/buttons' && req.method === 'GET') { if (W.hold) await W.hold; if (W.buttonsFail) { W.buttonsFail -= 1; send(500, {}); return; } send(200, { rev: W.rev, buttons: W.buttons }); return; }
         if (p === '/v1/classroom/buttons' && req.method === 'PUT') {
           W.puts.push(body);
           if (W.stale) { W.stale = false; W.rev += 1; send(409, { reason: 'stale', rev: W.rev, buttons: W.buttons }); return; }
@@ -202,6 +204,60 @@ describe('the Sparks remote page', { skip: SKIP }, () => {
     await page.close();
   });
 
+  it('a tapped tile says Sending at once and stays under the thumb; the answer shows wherever the page is scrolled to', async () => {
+    const page = await open({ width: 390, height: 640 });
+    W.buttons.items.push({ id: 'btext002', kind: 'text', title: 'Rules', text: 'Hi', look: 'page' }, { id: 'btext003', kind: 'text', title: 'Snack', text: 'Hi', look: 'page' });
+    await page.waitForSelector('.tile[data-button="btext003"]');
+    await page.evaluate(() => { document.querySelector('.tile[data-button="bvideo01"]').scrollIntoView({ block: 'center' }); });
+    const tile = '.tile[data-button="bvideo01"]';
+    const kind = () => page.textContent(`${tile} .tile-kind`);
+    const top = () => page.evaluate((s) => Math.round(document.querySelector(s).getBoundingClientRect().top), tile);
+    const seen = () => page.evaluate(() => { const n = document.getElementById('press-note'); const r = n.getBoundingClientRect(); return getComputedStyle(n).position === 'fixed' && n.dataset.up === 'true' && r.bottom <= innerHeight && r.top > innerHeight / 2; });
+    let go;
+    W.hold = new Promise((ok) => { go = ok; });
+    const was = await top();
+    await page.click(tile);
+    assert.equal(await kind(), 'Sending…');
+    assert.equal(await seen(), true);
+    // The list is redrawn while it waits: the mark stays.
+    W.buttons.items[0].title = 'New name';
+    await page.waitForFunction(() => document.querySelector('.tile[data-button="btext001"]').firstChild.textContent === 'New name');
+    assert.equal(await kind(), 'Sending…');
+    W.hold = null;
+    go();
+    await page.waitForFunction((s) => document.querySelector(s).getAttribute('aria-pressed') === 'true' && !document.querySelector(s).hasAttribute('aria-busy'), tile);
+    assert.equal(await kind(), 'Video');
+    assert.equal(await page.isVisible('#video'), true);
+    assert.equal(await top(), was, 'the video controls opened above it and it did not move');
+    assert.match(await page.textContent('#press-note'), /is going up ✓/);
+    assert.equal(await seen(), true);
+    // Another tile: the controls close again, and it stays put too.
+    const other = '.tile[data-button="btext003"]';
+    await page.evaluate((s) => document.querySelector(s).scrollIntoView({ block: 'center' }), other);
+    const otherTop = await page.evaluate((s) => Math.round(document.querySelector(s).getBoundingClientRect().top), other);
+    await page.click(other);
+    await page.waitForSelector('#video', { state: 'hidden' });
+    assert.ok(Math.abs(await page.evaluate((s) => Math.round(document.querySelector(s).getBoundingClientRect().top), other) - otherTop) <= 1);
+    // A press that did not go out: said, and the tile is itself again.
+    W.refuse = true;
+    await page.click(tile);
+    await page.waitForFunction(() => document.getElementById('press-note').textContent === 'That did not reach the service. Try again.');
+    await page.waitForFunction((s) => !document.querySelector(s).hasAttribute('aria-busy'), tile);
+    assert.equal(await kind(), 'Video');
+    await page.close();
+  });
+
+  it('one page of Scripture has no Pages card; two have', async () => {
+    const page = await open();
+    const passage = (pages) => ({ rev: W.stage.rev + 1, preview: null, cmds: [], show: { button: { id: 'bscrip001', kind: 'scripture', title: 'Psalms 23 (KJV)', ref: 'Psalms 23:1-6', version: 'KJV', label: 'Psalms 23:1-6 (KJV)', pages }, at: Date.now(), page: 1 } });
+    W.stage = passage(['[1] The LORD is my shepherd.']);
+    await page.waitForSelector('#btn-back:not([hidden])');
+    assert.equal(await page.isHidden('#pdf'), true);
+    W.stage = passage(['[1] The LORD is my shepherd.', '[2] He maketh me to lie down.']);
+    await page.waitForSelector('#pdf:not([hidden])');
+    await page.close();
+  });
+
   it('edits the shared list: a video, a text button, a picture uploaded in parts; a stale save reloads', async () => {
     const page = await open();
     await page.click('#btn-edit');
@@ -233,6 +289,29 @@ describe('the Sparks remote page', { skip: SKIP }, () => {
     const saved = W.puts.at(-1);
     assert.equal(saved.buttons.items.at(-1).text, 'Line up!');
     assert.equal(saved.buttons.items.at(-1).look, 'board');
+    await page.close();
+  });
+
+  it('Edit buttons says it is loading, and says so under itself when the list does not come', async () => {
+    const page = await open();
+    let go;
+    W.hold = new Promise((ok) => { go = ok; });
+    W.buttonsFail = 1;
+    await page.click('#btn-edit');
+    assert.deepEqual([await page.textContent('#btn-edit'), await page.isDisabled('#btn-edit')], ['Loading…', true]);
+    W.hold = null;
+    go();
+    await page.waitForSelector('#edit-fail:not(:empty)');
+    assert.equal(await page.isVisible('#edit-fail'), true);
+    assert.equal(await page.textContent('#edit-fail'), 'Could not load the buttons. Check the internet, then try again.');
+    assert.deepEqual([await page.textContent('#btn-edit'), await page.isDisabled('#btn-edit')], ['Edit buttons', false]);
+    await page.click('#btn-edit');
+    await page.waitForSelector('#editor:not([hidden]) .edit-row');
+    // The press bar sits above the editor's Save row, never over it.
+    const over = await page.evaluate(() => { document.getElementById('press-note').textContent = 'x'; const n = document.getElementById('press-note').getBoundingClientRect(); const row = document.querySelector('.save-row').getBoundingClientRect(); return n.bottom > row.top && n.top < row.bottom; });
+    assert.equal(over, false);
+    await page.click('#edit-cancel');
+    assert.equal(await page.textContent('#edit-fail'), '');
     await page.close();
   });
 
