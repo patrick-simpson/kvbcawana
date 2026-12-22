@@ -310,8 +310,8 @@ const Welcome: React.FC = () => {
 //
 // It waits for the visitor (2026-12-22: the screen loads while the scene is still
 // well below, so its last eight seconds were usually over before anyone got there).
-// The wall's clock stands at 0:10 until this scene is the one in view, then runs;
-// once the wall is out of sight again it is wound back for the next look.
+// The wall's clock stands at 0:10 until this scene is the one in view, then runs, each
+// time it comes back into view; out of sight it is wound back, ready for the next look.
 const ZERO_IN_TEN = '17:59:50';
 const OpeningCeremony: React.FC = () => {
   const [ref, active] = useScene(ZERO_IN_TEN);
@@ -321,7 +321,7 @@ const OpeningCeremony: React.FC = () => {
   const shown = useRef(false);   // the wall has its first picture up
   const running = useRef(false);
   const run = () => {
-    if (!active || running.current || !shown.current || !twin.current?.loaded()) return;
+    if (!active || !shown.current || !twin.current?.loaded()) return;
     running.current = true;
     twin.current.send({ type: 'showcase:clock', at: wall(ZERO_IN_TEN) });
     enter(ZERO_IN_TEN, true);
