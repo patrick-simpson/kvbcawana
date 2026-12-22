@@ -6,6 +6,7 @@
 const lazy = require('./lazy');
 const { CLUB_TABLE, clubKeyByLabel } = require('../clubTable');
 const $config = lazy('./config');
+const $allergies = require('./allergies');
 
 // What other modules (and server.js) read from this one; live bindings, so cycles are safe.
 Object.defineProperties(exports, {
@@ -23,7 +24,11 @@ Object.defineProperties(exports, {
   isSteppingUp: { enumerable: true, get: () => isSteppingUp },
   nextClubFor: { enumerable: true, get: () => nextClubFor },
   noPhotoFor: { enumerable: true, get: () => noPhotoFor },
-  parseAllergies: { enumerable: true, get: () => parseAllergies },
+  parseAllergies: { enumerable: true, get: () => $allergies.parseAllergies },
+  allergyWord: { enumerable: true, get: () => $allergies.allergyWord },
+  isAllergyToken: { enumerable: true, get: () => $allergies.isAllergyToken },
+  ALLERGY_WORD: { enumerable: true, get: () => $allergies.ALLERGY_WORD },
+  ALLERGY_TOKENS: { enumerable: true, get: () => $allergies.ALLERGY_TOKENS },
   parseBirthdate: { enumerable: true, get: () => parseBirthdate },
   parseNoPhoto: { enumerable: true, get: () => parseNoPhoto },
   photosAllowed: { enumerable: true, get: () => photosAllowed },
@@ -367,75 +372,8 @@ function birthdayAgeThisWeek(birthdateStr) {
 }
 
 // ── Allergy parser ────────────────────────────────────────────────────────────
-// Converts the free-text Notes/Allergies field into a compact array of short
-// tokens printed on the label. Returns [] for null/blank.
-//
-// The real TwoTimTwo export has NO dedicated allergy column (docs/TWOTIMTWO.md
-// §3.1) — Notes is regex-matched free text, which used to produce false
-// positives like "loves coloring" printing a DYE icon. This parser is
-// negation-aware to cut that noise, but it is DELIBERATELY BIASED TOWARD A
-// FALSE POSITIVE OVER A FALSE NEGATIVE: an extra icon on a label is a minor
-// annoyance, a missed real allergy is a safety incident. So a clause is only
-// ever suppressed when it opens with an explicit negation cue (no / none /
-// not / without / denies / n/a) — anything merely hedged, uncertain, or
-// ambiguous ("possible peanut allergy") still flags.
-function parseAllergies(allergiesStr) {
-  if (!allergiesStr || !String(allergiesStr).trim()) return [];
-  const s = String(allergiesStr);
-
-  // Sentence/clause boundaries: newlines (Notes can be multi-line — see the
-  // CSV quoting rules in docs/TWOTIMTWO.md §3.2), periods, commas, semicolons.
-  const clauses = s.split(/[\n.,;]+/);
-
-  // Only a NEGATION AT THE CLAUSE'S OWN START suppresses that clause — e.g.
-  // "no known allergies" or the second half of "allergic to milk, not eggs".
-  // A negation buried mid-clause ("give a snack, not candy though") must not
-  // blank out an earlier real allergy mention in the same clause.
-  const NEGATION_LEAD_RE = /^(no|none|not|without|denies|n[\/\-. ]?a)\b/i;
-
-  // ...but a negation is frequently followed by the REAL allergy as an
-  // exception: "no known allergies except peanuts", "none other than dairy",
-  // "not allergic to nuts but is allergic to eggs". Splitting each clause on
-  // these contrast markers and only ever negating the part BEFORE the marker
-  // keeps those allergies. Everything after the marker is always scanned.
-  // This can over-flag ("no nuts but dairy is fine" -> DAIRY), which is the
-  // correct direction to err: an extra icon is harmless, a missed allergy is not.
-  const EXCEPTION_SPLIT_RE = /\b(?:except(?:\s+for)?|but|however|besides|aside\s+from|other\s+than|apart\s+from)\b/i;
-
-  const NUT_RE    = /\bpeanuts?\b|\btree.?nuts?\b|\bnuts?\b/i;
-  const DAIRY_RE  = /\bdairy\b|\bmilk\b|\blactose\b/i;
-  const GLUTEN_RE = /\bgluten\b|\bwheat\b/i;
-  const EGG_RE    = /\beggs?\b/i;  // \b avoids matching "eggnog" as EGG
-  // Tightened to a food-dye SENSE, not a bare "color/colour" (which false-
-  // positived on things like "loves coloring").
-  const DYE_RE    = /\bdyes?\b|\bfood\s*colou?ring\b|\bred\s*40\b|\bartificial\s+colou?r(?:ing)?\b/i;
-
-  const found = new Set();
-  for (const rawClause of clauses) {
-    const clause = rawClause.trim();
-    if (!clause) continue;
-
-    // Split off any "except/but/other than ..." remainder. Segment 0 is the
-    // only one a leading negation can suppress; every later segment names an
-    // exception to that negation and is always scanned.
-    const segments = clause.split(EXCEPTION_SPLIT_RE);
-    for (let i = 0; i < segments.length; i++) {
-      const segment = segments[i].trim();
-      if (!segment) continue;
-      if (i === 0 && NEGATION_LEAD_RE.test(segment)) continue;
-
-      if (NUT_RE.test(segment))    found.add('NUTS');
-      if (DAIRY_RE.test(segment))  found.add('DAIRY');
-      if (GLUTEN_RE.test(segment)) found.add('GLUTEN');
-      if (EGG_RE.test(segment))    found.add('EGG');
-      if (DYE_RE.test(segment))    found.add('DYE');
-    }
-  }
-
-  // Stable, deterministic order regardless of clause order in the source text.
-  const ORDER = ['NUTS', 'DAIRY', 'GLUTEN', 'EGG', 'DYE'];
-  return ORDER.filter(t => found.has(t));
-}
+// Lives in allergies.js (the tokens, the vocabulary, the rules); re-exported here
+// so every caller that reads it from eligibility keeps working.
 
 // Allergen icons for the bottom-right row — icons only, no words on the label.
 const ALLERGY_EMOJI = {

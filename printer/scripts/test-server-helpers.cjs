@@ -287,6 +287,11 @@ console.log('parseAllergies — negation-aware, biased toward flagging a real al
       ['NUTS', 'DAIRY', 'GLUTEN', 'EGG']));
   check('"eggnog" alone does not falsely flag EGG (word-boundary discipline)',
     arrEq(parseAllergies('loves eggnog at Christmas'), []));
+  // The wider reader (server/allergies.js, own table in test-allergies.cjs): the
+  // old import path still hands it out, and a new allergy is no longer dropped.
+  check('eligibility still re-exports the reader', require(path.join(__dirname, '..', 'print-server', 'server', 'eligibility.js')).parseAllergies === parseAllergies);
+  check('"allergic to shellfish" → SHELLFISH (was: nothing)', arrEq(parseAllergies('allergic to shellfish'), ['SHELLFISH']));
+  check('an allergy it cannot name → ALLERGY, never the note\u2019s words', arrEq(parseAllergies('allergic to xylitol'), ['ALLERGY']));
 }
 
 console.log('parseLatestChangeEntry (#6) — the what\'s-new panel reads changes.md');

@@ -43,6 +43,7 @@ const SUITES = [
   ['test-sync', 13],
   ['test-leaders', 10],
   ['test-custom-label', 10],
+  ['test-allergies', 1],
   ['test-tonight-count', 7],
   ['test-tonight-shared', 3],
   ['test-replay-night', 10],

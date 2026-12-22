@@ -41,6 +41,7 @@
     "test:settings-page": "node scripts/test-settings-page.cjs",
     "test:leaders": "node scripts/test-leaders.cjs",
     "test:custom": "node scripts/test-custom-label.cjs",
+    "test:allergies": "node scripts/test-allergies.cjs",
     "test:tonight": "node scripts/test-tonight-count.cjs",
     "test:tonight-shared": "node scripts/test-tonight-shared.cjs",
     "test:pickup": "node scripts/test-pickup-board.cjs",
