@@ -76,7 +76,7 @@ async function open(query, { pollMs = 150 } = {}) {
   await page.addInitScript(({ api, session, pollMs: poll }) => {
     localStorage.setItem('awanaSyncSession.v1', session);
     window.classroomSyncBase = api;
-    window.classroomStageTuning = { pollMs: poll, swoopMs: 300, swapAtMs: 120, reportVideoMs: 400 };
+    window.classroomStageTuning = { pollMs: poll, swoopMs: 300, reportVideoMs: 400 };
     window.__yt = { made: [], calls: [] };
     class Player {
       constructor(host, opts) {
@@ -146,6 +146,36 @@ describe('the Sparks remote on the classroom screen', { skip: SKIP }, () => {
     await page.waitForSelector('#show', { state: 'hidden' });
     assert.equal(await page.evaluate(() => document.documentElement.dataset.show), undefined);
     await page.close();
+  });
+
+  it('the swoop covers the whole screen at the moment the change is made, wide or 4:3, up and Back', async () => {
+    for (const [width, height] of [[1280, 720], [1024, 768], [1920, 1080]]) {
+      const page = await open(CLUB_NIGHT);
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+      // Each time the show layer goes up or comes down: is every edge of the screen under the sun?
+      await page.evaluate(() => {
+        window.__cover = [];
+        const sun = document.querySelector('.cr-swoop-sun');
+        new MutationObserver(() => {
+          const back = sun.getScreenCTM().inverse();
+          let bare = 0;
+          for (let x = 0; x <= 20; x += 1) for (let y = 0; y <= 20; y += 1) {
+            const at = new DOMPoint((x / 20) * innerWidth, (y / 20) * innerHeight).matrixTransform(back);
+            if (!sun.isPointInFill(at)) bare += 1;
+          }
+          window.__cover.push({ bare, back: document.getElementById('swoop').classList.contains('is-back') });
+        }).observe(document.getElementById('show'), { attributes: true, attributeFilter: ['hidden'] });
+      });
+      show(TEXT);
+      await page.waitForFunction(() => window.__cover.length === 1);
+      await page.waitForFunction(() => !document.querySelector('.cr-swoop.is-sweeping'));
+      worker.stage = { ...worker.stage, rev: worker.stage.rev + 1, show: null };
+      await page.waitForFunction(() => window.__cover.length === 2);
+      assert.deepEqual(await page.evaluate(() => window.__cover), [{ bare: 0, back: false }, { bare: 0, back: true }], `${width}x${height}`);
+      await page.waitForFunction(() => !document.querySelector('.cr-swoop.is-sweeping'));
+      await page.close();
+    }
   });
 
   // Owner 2026-11-29: Scripture on the classroom TV too, on the handbook page, a page at a time.

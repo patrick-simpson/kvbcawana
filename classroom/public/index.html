@@ -127,8 +127,17 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4.6L15.6 5a2.1 2.1 0 0 1 3 0l.4.4a2.1 2.1 0 0 1 0 3L8.6 18.8 4 20z"/><path d="M13.8 6.8l3.4 3.4"/></svg>
   </button>
 
-  <!-- The handbook swoop: the arcs sweep across, the change happens under them. -->
-  <div id="swoop" class="cr-swoop" aria-hidden="true"><i class="cr-swoop-band"></i></div>
+  <!-- The handbook swoop: the arcs sweep across, the change happens under them.
+       One flat shape: a sun band with a teal and a lime arc on BOTH curved
+       edges. The viewBox is 196 wide = 196vw, stretched to the screen's height,
+       so it covers any screen shape alike (style.css .cr-swoop). -->
+  <div id="swoop" class="cr-swoop" aria-hidden="true">
+    <svg class="cr-swoop-band" viewBox="0 0 196 100" preserveAspectRatio="none">
+      <path class="cr-swoop-lime" d="M8,0C36,33 36,66 0,100L168,100C204,66 204,33 176,0Z"/>
+      <path class="cr-swoop-teal" d="M13,0C41,33 41,66 5,100L163,100C199,66 199,33 171,0Z"/>
+      <path class="cr-swoop-sun" d="M18,0C46,33 46,66 10,100L158,100C194,66 194,33 166,0Z"/>
+    </svg>
+  </div>
   <!-- Sparky's flight (a long press on the remote's mark). -->
   <img id="sparky-fly" class="cr-sparky-fly" src="art/sparky-flying.png" alt="" aria-hidden="true">
 

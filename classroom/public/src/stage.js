@@ -47,7 +47,7 @@ const YT_API = 'https://www.youtube.com/iframe_api';
 // the poll is only its safety net, and keeps the remote's "the TV is on" (the
 // Worker's CLASSROOM_ONLINE_MS, 45 s) true. Every 5 s around the clock was most of
 // the account's free daily requests (2026-11-03), so 30 s.
-const TUNING = { pollMs: 30000, reportVideoMs: 10000, swoopMs: 1100, swapAtMs: 500, timeoutMs: 8000, offerMs: 1500, offerWaitMs: 60000 };
+const TUNING = { pollMs: 30000, reportVideoMs: 10000, swoopMs: 900,  timeoutMs: 8000, offerMs: 1500, offerWaitMs: 60000 };
 const V = new URL(import.meta.url).search; // the build stamp, carried to the modules this loads
 const tuning = () => Object.assign({}, TUNING, window.classroomStageTuning || {});
 
@@ -153,16 +153,40 @@ export async function createStage(deps) {
   }
 
   /* ── The handbook swoop: yellow and teal arcs sweep across; the change happens under them ── */
-  function sweep(swap, back) {
-    if (!deps.motionOk()) { swap(); return Promise.resolve(); }
-    const t = tuning();
-    swoop.classList.remove('is-sweeping', 'is-back');
+  // In two halves (style.css .cr-swoop): the band comes in and stops covering the
+  // whole screen; the change is made and painted; then it goes on across. However
+  // slow the computer, the change is never seen.
+  async function sweep(swap, back) {
+    if (!deps.motionOk()) { swap(); return; }
+    const half = tuning().swoopMs / 2;
+    swoop.classList.remove('is-sweeping', 'is-parting', 'is-back');
     void swoop.offsetWidth;
-    swoop.style.setProperty('--swoop-ms', `${t.swoopMs}ms`);
+    swoop.style.setProperty('--swoop-ms', `${half * 2}ms`);
+    swoop.classList.toggle('is-back', Boolean(back));
     swoop.classList.add('is-sweeping');
-    if (back) swoop.classList.add('is-back');
+    try {
+      await bandDone(half);
+      try { swap(); } finally { await painted(); }
+      swoop.classList.add('is-parting');
+      await bandDone(half);
+    } finally {
+      swoop.classList.remove('is-sweeping', 'is-parting', 'is-back');
+    }
+  }
+  /** The band's half has run (its own word; a window nobody can see gives none, so never longer than half a second over). */
+  function bandDone(ms) {
+    const band = /** @type {Element} */ (swoop.firstElementChild);
     return new Promise((done) => {
-      setTimeout(() => { try { swap(); } finally { setTimeout(() => { swoop.classList.remove('is-sweeping', 'is-back'); done(); }, t.swoopMs - t.swapAtMs); } }, t.swapAtMs);
+      const end = () => { clearTimeout(timer); band.removeEventListener('animationend', end); done(null); };
+      const timer = setTimeout(end, ms + 500);
+      band.addEventListener('animationend', end);
+    });
+  }
+  /** What was just drawn is on the screen (two frames; a hidden window draws none). */
+  function painted() {
+    return new Promise((done) => {
+      const timer = setTimeout(done, 200, null);
+      requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); done(null); }));
     });
   }
 
