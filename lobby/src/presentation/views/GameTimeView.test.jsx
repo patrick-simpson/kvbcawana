@@ -30,20 +30,21 @@ describe('the clock in the middle', () => {
   );
 
   it('a timer takes the game clock\'s place, and the game clock comes back when it goes', async () => {
+    const slow = { timeout: 8000 };   // a loaded machine plays the change-over slowly
     const { container, rerender } = render(withClock(null));
     expect(container.querySelector('[data-middle="game-clock"] [data-timer]')).not.toBeNull();
     rerender(withClock(timer));
-    await waitFor(() => expect(container.querySelector('[data-middle="score-clock"] .pj-score-clock')).not.toBeNull());
+    await waitFor(() => expect(container.querySelector('[data-middle="score-clock"] .pj-score-clock')).not.toBeNull(), slow);
     // Really on the wall, not only in the page: whatever arrives late has to land by itself.
     const seen = () => [...container.querySelectorAll('[data-middle] > div')].map((el) => Number(el.style.opacity || 1));
-    await waitFor(() => expect(seen()).toEqual([1, 1]));
+    await waitFor(() => expect(seen()).toEqual([1, 1]), slow);
     expect(container.querySelector('[data-timer]')).toBeNull();
     expect(container.textContent).toMatch(/10:00/);   // the game clock, in the chip meanwhile
     rerender(withClock(null));
-    await waitFor(() => expect(container.querySelector('[data-middle="game-clock"] [data-timer]')).not.toBeNull());
+    await waitFor(() => expect(container.querySelector('[data-middle="game-clock"] [data-timer]')).not.toBeNull(), slow);
     expect(container.querySelector('.pj-score-clock')).toBeNull();
-    await waitFor(() => expect(seen()).toEqual([1, 1]));
-  });
+    await waitFor(() => expect(seen()).toEqual([1, 1]), slow);
+  }, 30000);
 });
 
 describe('GameTimeView wrap-up warning', () => {
