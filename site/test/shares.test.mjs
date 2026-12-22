@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { byClub, confirmWords, defaultWhy, refusedNote, resultWords, batchKey } from '../tools/shares/logic.js';
+import { GIVING_OFF, byClub, confirmWords, defaultWhy, refusedNote, resultWords, batchKey } from '../tools/shares/logic.js';
 
 test('a refused owner code says so, even after sign-in has cleared the field', () => {
   assert.equal(refusedNote(403, '1234'), 'That is not the owner\'s code.');
@@ -41,6 +41,15 @@ test('owner only, unlisted, nothing stored: the page keeps the owner\'s code in 
   assert.match(app, /X-Mail-Owner/);
   const links = readFileSync(new URL('../links/index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(links, /tools\/shares/);
+});
+
+test('giving is off: the page says where to give them, hides Give and does not try again', () => {
+  assert.match(GIVING_OFF, /can\u2019t be given from here right now\. Give them in the registration system\.$/);
+  assert.doesNotMatch(resultWords({ reason: 'giving-off' }), /try again/);
+  const app = readFileSync(new URL('../tools/shares/app.js', import.meta.url), 'utf8');
+  assert.match(app, /\$\('bar'\)\.hidden = givingOff\(\);/);
+  // Only a busy, lost or failed answer is asked again: 409 `giving-off` is not one of them.
+  assert.match(app, /res\.status !== 429 && res\.status !== 0 && res\.status !== 502\) break;/);
 });
 
 test('a Give always ends: finally resets the busy state, and All/Clear/Refresh wait for it', () => {

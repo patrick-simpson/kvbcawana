@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GIVE_KEY, GiveShares } from '../src/givershares.js';
+import { GIVE_KEY, GiveShares, mountGiveShares } from '../src/givershares.js';
 
 const AT = Date.parse('2027-01-13T23:30:00Z');   // Backwards Night, 6:30 pm Eastern
 const PAGE = (id, balance, meetings = ['2027-01-20', '2027-01-13']) => `<html><body>
@@ -54,6 +54,29 @@ describe('hand out shares (owner 2026-11-23)', () => {
     expect((await g.give({ id: '7', shares: 1, why: ' ', key: 'batch-0003' })).status).toBe(400);
     expect((await body(await g.give({ id: '7', shares: 1, why: 'a', key: 'batch-0003' }))).reason).toBe('no-meeting-tonight');
     expect(posts).toHaveLength(0);
+  });
+});
+
+describe('batch mode: nothing can be given from here', () => {
+  it('says so to the page, turns a Give away before anything is asked, and comes back by itself', async () => {
+    const routes = new Map();
+    let batch = true, gives = 0;
+    const kids = [{ clubberId: 7, first: 'Ava', last: 'B', club: 'Sparks', checkedIn: true }];
+    const core = {
+      batch: { on: () => batch },
+      clubMail: { who: async () => ({ office: true }) },
+      desk: { roster: async () => new Response(JSON.stringify({ kids })) },
+      giveShares: { givenTonight: async () => ({}), give: async () => { gives += 1; return new Response('{"ok":true}'); } },
+    };
+    mountGiveShares({ add: (m, p, _a, fn) => routes.set(`${m} ${p}`, fn) }, core);
+    const ctx = { request: null, ip: '', body: async () => ({ id: '7' }) };
+    expect(await body(await routes.get('GET /v1/shares/tonight')(ctx))).toMatchObject({ giving: false, kids: [{ id: '7' }] });
+    expect(await body(await routes.get('POST /v1/shares/give')(ctx))).toMatchObject({ status: 409, reason: 'giving-off' });
+    expect(gives).toBe(0);
+    batch = false;
+    expect(await body(await routes.get('GET /v1/shares/tonight')(ctx))).not.toHaveProperty('giving');
+    await routes.get('POST /v1/shares/give')(ctx);
+    expect(gives).toBe(1);
   });
 });
 

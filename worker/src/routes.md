@@ -2326,12 +2326,14 @@ unlisted, noindex). Owner only: the church session AND `X-Mail-Owner` (the club 
 - `GET /v1/shares/tonight` -> `{ok, backwards, kids: [{id, first, last, club, given?}], stale?}`: the desk
   roster's checked-in, not checked-out children (no extra TwoTimTwo read beyond the roster's own);
   `given` = shares this page gave the child tonight. A day with no club: `{noClub: true, kids: []}`.
+  In batch mode (10.36) also `giving: false`: nothing can be given, the page says so and shows no Give.
 - `POST /v1/shares/give {id, shares 1..20, why <= 75, key}`: ONE child through TwoTimTwo's Special Share
   Awards form (the store top-up's, 10.20): reads the child's page, finds tonight's meeting by date, marks
   `key:id` `posting` (sealed `give:night`, written through) BEFORE the post, then `given` (the answer's
   page shows the new balance) / `refused` / `unknown`. The same `key:id` again answers `repeat: true` and
   posts nothing; `unknown` is never posted again. Before any mark: 429 `read-busy`, 502 (TwoTimTwo, a form
   it could not read, `no-permission`), 409 `no-meeting-tonight`; the page may ask again with the same key.
+  In batch mode: 409 `giving-off` at once, nothing asked, never tried again.
 - `POST /v1/shares/announce {key}` (owner only): once a Give has run, ONE sealed `shares` frame (CONTRACT.md:
   first names and clubs of the children that Give reached, the amount; never replayed; once per key) for
   the share banner on every screen (`shared/shareBanner.js`; lobby `ShareBanner.jsx`, projector
