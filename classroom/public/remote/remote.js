@@ -175,6 +175,7 @@ function render() {
   const offline = failures >= tuning().failuresBeforeWarning;
   const w = logic.nowWords({ now: state.now, stage: state.stage, screenOnline: state.screenOnline, offline });
   const keep = tilesAt();
+  reserveRoom();
   setText($('now-kicker'), w.kicker);
   setText($('now-main'), w.main);
   setText($('now-sub'), w.sub);
@@ -207,9 +208,22 @@ let tileTappedAt = -Infinity;
 const buttonsBox = () => ($('editor').hidden ? $('buttons') : $('editor'));
 const tilesAt = () => (window.scrollY > 0 || performance.now() - tileTappedAt < TILE_USE_MS ? buttonsBox().getBoundingClientRect().top : null);
 function keepTiles(was) {
-  if (was === null || window.matchMedia('(min-width: 760px)').matches) return; // side by side there: nothing moves
+  if (was === null || window.matchMedia('(min-width: 760px)').matches) return; // side by side there: reserveRoom() keeps them
   const by = buttonsBox().getBoundingClientRect().top - was;
   if (Math.abs(by) >= 1) window.scrollBy({ top: by, behavior: 'instant' });
+}
+
+/* Side by side (from 760 px) the buttons sit beside the controls, so the controls opening or
+   closing moves nothing, UNTIL the controls are the taller column and the page is scrolled:
+   the page then gets shorter, the browser pulls the scroll back, and every button jumps with it
+   (a video replaced by a text button; 2026-12-22, the old note here said nothing moves). The
+   page keeps the tallest height it has had while it is scrolled down, so there is nothing to
+   pull back. At the top of the page there is nothing to jump, and the room is given up. */
+function reserveRoom() {
+  const cols = document.querySelector('.cols');
+  if (!cols) return;
+  const sideBySide = window.matchMedia('(min-width: 760px)').matches;
+  cols.style.minHeight = sideBySide && window.scrollY > 0 ? `${cols.offsetHeight}px` : '';
 }
 
 const KIND = { video: 'Video', clip: 'Video', image: 'Picture', pdf: 'PDF', text: 'Text', scripture: 'Scripture' };
@@ -274,6 +288,7 @@ const NOTE_BAD_MS = 9000;
 let noteTimer = null;
 function pressNote(words, ms = NOTE_OK_MS) {
   const el = $('press-note');
+  reserveRoom(); // its words can run to two lines and shrink to one, in the left column
   setText(el, words);
   el.dataset.up = 'true';
   clearTimeout(noteTimer);

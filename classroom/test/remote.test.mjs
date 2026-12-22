@@ -247,6 +247,34 @@ describe('the Sparks remote page', { skip: SKIP }, () => {
     await page.close();
   });
 
+  it('side by side, the buttons stay put when a video is replaced by a text button', async () => {
+    const page = await open({ width: 1000, height: 400 });
+    // A long video name: the left column (what is on the TV and its controls) is the taller one,
+    // so the page gets shorter when the video goes.
+    W.buttons.videos[0].title = 'The whole Sparks handbook song for large group time with every verse and the actions';
+    W.buttons.items = [W.buttons.items[0]];
+    await page.waitForFunction(() => document.querySelectorAll('.tile[data-button]').length === 2);
+    const tile = '.tile[data-button="btext001"]';
+    const top = () => page.evaluate((s) => Math.round(document.querySelector(s).getBoundingClientRect().top), tile);
+    await page.click('.tile[data-button="bvideo01"]');
+    await page.waitForSelector('#video:not([hidden])');
+    await page.evaluate(() => scrollTo(0, 100000));
+    const y = await page.evaluate(() => scrollY);
+    assert.ok(y > 0, 'the page is scrolled down');
+    const was = await top();
+    await page.click(tile);
+    await page.waitForSelector('#video', { state: 'hidden' });
+    await page.waitForFunction((s) => document.querySelector(s).getAttribute('aria-pressed') === 'true', tile);
+    assert.equal(await top(), was, 'the video controls went and the buttons did not move');
+    assert.equal(await page.evaluate(() => scrollY), y);
+    // Back at the top of the page the room is given up again.
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.click('#btn-back');
+    await page.waitForFunction(() => document.getElementById('btn-back').hidden);
+    assert.equal(await page.evaluate(() => document.querySelector('.cols').style.minHeight), '');
+    await page.close();
+  });
+
   it('one page of Scripture has no Pages card; two have', async () => {
     const page = await open();
     const passage = (pages) => ({ rev: W.stage.rev + 1, preview: null, cmds: [], show: { button: { id: 'bscrip001', kind: 'scripture', title: 'Psalms 23 (KJV)', ref: 'Psalms 23:1-6', version: 'KJV', label: 'Psalms 23:1-6 (KJV)', pages }, at: Date.now(), page: 1 } });
