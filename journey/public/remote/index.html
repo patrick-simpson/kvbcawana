@@ -48,11 +48,16 @@
 
           <button id="btn-begin" type="button" class="btn btn-big btn-hot btn-begin" data-action="begin" hidden>Begin lesson</button>
           <button id="btn-journey" type="button" class="btn btn-big btn-hot btn-begin" data-action="show-journey" hidden>Go to the Journey screen</button>
+          <!-- Scripture is over the screen: Take it down stands where Begin does (on the slides, below the pad, so Back and Next never move). -->
+          <button id="btn-down" type="button" class="btn btn-big btn-hot btn-begin" data-action="scripture-end" hidden>Take it down</button>
 
           <div id="slide-pad" class="slide-pad" role="group" aria-label="Teaching slides">
             <button id="btn-prev" type="button" class="btn btn-big btn-back" data-action="slide-prev"><span aria-hidden="true">‹</span> Back</button>
             <button id="btn-next" type="button" class="btn btn-big btn-next" data-action="slide-next"><span id="next-label">Next</span> <span aria-hidden="true">›</span></button>
           </div>
+          <button id="btn-down-pad" type="button" class="btn btn-wide btn-hot" data-action="scripture-end" hidden>Take it down</button>
+          <!-- Awana's Core Verse slide shows only the reference: one tap puts the words up. -->
+          <button id="btn-verse" type="button" class="btn btn-wide" hidden></button>
 
           <div id="press-status" class="press-status" role="status" aria-live="polite">
             <p id="now-wait" class="wait" hidden></p>

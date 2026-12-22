@@ -114,6 +114,9 @@ export async function openRemote(browser, viewport, opts = {}) {
         });
       }
       if (call.path === '/v1/journey/remote' && req.method() === 'POST') {
+        // ctl.pressFails: 'offline' = the press never leaves the phone, a number = that status.
+        if (ctl.pressFails === 'offline') return route.abort('internetdisconnected');
+        if (ctl.pressFails) return send(ctl.pressFails, {});
         const id = `r${calls.length}`;
         ctl.lastPress = { id, action: body.action };
         return send(200, { ok: true, id, kiosks: 1, online: 1 });

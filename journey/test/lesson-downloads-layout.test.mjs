@@ -239,3 +239,50 @@ test('the downloads panel fits the TV and small 4:3 screens, mid-download with a
     await browser.close();
   }
 });
+
+test('Settings opens at this week\'s lesson, about six rows in view on a TV, and keeps its place after a lesson\'s menu', { skip }, async () => {
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: CHROMIUM, args: ['--mute-audio'] });
+  try {
+    for (const [width, height, rows, query] of [[1920, 1080, 5, ''], [1024, 768, 3, ''], [640, 480, 0, ''], [1100, 760, 3, '?configure=1']]) {
+      const at = `${width}x${height}${query}`;
+      const { page, context } = await openKiosk(browser, { width, height });
+      if (query) await page.goto(`https://journey.test/index.html${query}`);
+      const m = await page.evaluate(async () => {
+        const list = document.getElementById('settings-lesson-list');
+        for (let i = 0; i < 60 && !currentLesson; i += 1) await new Promise((r) => setTimeout(r, 50));
+        if (document.getElementById('settings-panel').classList.contains('hidden')) document.getElementById('settings-btn').click();
+        for (let i = 0; i < 60 && !document.querySelector('.settings-lesson-current'); i += 1) await new Promise((r) => setTimeout(r, 50));
+        await document.fonts.ready;
+        const row = document.querySelector('.settings-lesson-current');
+        const box = (el) => el.getBoundingClientRect();
+        const all = [...document.querySelectorAll('.settings-lesson-row')];
+        const inList = (el) => box(el).top >= box(list).top - 1 && box(el).bottom <= box(list).bottom + 1;
+        const first = {
+          inView: inList(row),
+          words: row.querySelector('.settings-lesson-now').textContent,
+          marks: document.querySelectorAll('.settings-lesson-now').length,
+          rows: all.filter(inList).length,
+          scrolls: list.scrollHeight > list.clientHeight + 1,
+          card: document.getElementById('settings-card').scrollTop,
+        };
+        // Somewhere else in the list, a lesson's menu, and back.
+        list.scrollTop = 300;
+        all[7].click();
+        document.getElementById('settings-variant-back').click();
+        first.back = list.scrollTop;
+        return first;
+      });
+      assert.equal(m.words, 'This week', at);
+      assert.equal(m.marks, 1, at);
+      assert.equal(m.card, 0, `${at}: the page itself did not scroll`);
+      if (!m.scrolls) { await context.close(); continue; } // a narrow window: the panel is the scroller
+      assert.equal(m.inView, true, `${at}: this week is in view`);
+      assert.ok(m.rows >= rows, `${at}: ${m.rows} rows in view`);
+      assert.equal(m.back, 300, `${at}: back from a lesson's menu, the list is where it was`);
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});

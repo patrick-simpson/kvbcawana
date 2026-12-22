@@ -403,6 +403,7 @@ function openSettingsPanel() {
   Promise.resolve().then(refreshDownloadsPanel);
   if (allLessons) {
     renderLessonList(allLessons);
+    showThisWeek();
     return;
   }
   settingsLessonList.textContent = '';
@@ -415,7 +416,10 @@ function openSettingsPanel() {
     if (lessons) {
       // Only replace the loading note if the list hasn't already been
       // rendered by a faster concurrent open.
-      if (note.isConnected) renderLessonList(lessons);
+      if (note.isConnected) {
+        renderLessonList(lessons);
+        showThisWeek();
+      }
     } else {
       note.textContent = CONFIGURE_MODE
         ? 'The lesson list couldn’t load. Check this computer’s internet connection, then reopen this window.'

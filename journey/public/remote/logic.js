@@ -126,7 +126,7 @@ function weekLine(now) {
 }
 
 /* The readout: { kicker, main, sub, detail } in plain words. */
-export function describeNow(kiosk, { serverNowMs } = {}) {
+export function describeNow(kiosk, { serverNowMs, verses } = {}) {
   if (!kiosk) return { kicker: 'On the screen now', main: 'No Journey screen yet', sub: 'Sign a Journey screen in with the passphrase (its Settings → Sync).', detail: '' };
   const now = kiosk.now;
   const kicker = now && now.preview ? 'On the screen now · picked lesson' : 'On the screen now';
@@ -136,13 +136,14 @@ export function describeNow(kiosk, { serverNowMs } = {}) {
   // Scripture over the screen (owner 2026-11-29): it is what the room sees, whatever is under it.
   if (now.scripture) {
     const sc = now.scripture;
-    return { kicker, main: sc.label, sub: sc.of > 1 ? `Scripture · page ${sc.n} of ${sc.of}` : 'Scripture', detail: 'Back and Next turn its pages. Take it down when you are done.' };
+    return { kicker, main: sc.label, sub: sc.of > 1 ? `Scripture · page ${sc.n} of ${sc.of}` : 'Scripture', detail: sc.of > 1 ? 'Back and Next turn its pages.' : 'Take it down when you are done.' };
   }
   switch (now.view) {
     case 'slides': {
       const s = now.slide;
       if (!s) return { kicker, main: 'Teaching slides', sub, detail: '' };
-      const label = s.kind === 'template' ? (s.heading || '') : SLIDE_WORDS[s.kind] || '';
+      const verse = coreVerse(verses, now);
+      const label = verse ? `${SLIDE_WORDS.verse} · ${verse}` : s.kind === 'template' ? (s.heading || '') : SLIDE_WORDS[s.kind] || '';
       return { kicker, main: `Slides ${s.n} of ${s.of}`, sub, detail: label };
     }
     case 'video': {
@@ -180,13 +181,31 @@ export function lastWords(now) {
    saying nobody has (a kiosk answers within about a second). */
 export const PRESS_ANSWER_MS = 5000;
 
+/* How long a press that was not sent says so. */
+export const PRESS_FAILED_MS = 6000;
+
+/* The words for a press the service did not take. */
+export function failWords(status, error) {
+  if (status === 429) return 'Too many presses at once. Wait a moment.';
+  if (status === 0) return 'Not sent: this phone has no connection. Press again.';
+  return error || 'Not sent. Press again.';
+}
+
 /* This phone's own press, from the tap until the screen's report names its
    id: { text, ok: null (on its way) | false (no answer yet) }, or null when
    there is none or the screen has answered (lastWords then says how it went).
-   pending = { action, id (null until the service took it), at (ms) }. */
+   pending = { action, id (null until the service took it), at (ms) }; one that was
+   NOT sent also has { failed: its words, lastId: what the screen's last press was
+   then (undefined: not known) }. It says so for PRESS_FAILED_MS and is then blank ('') until the screen
+   names another press, so the tick of an earlier one never stands in for it. */
 export function pressWords(pending, now, nowMs, answerMs = PRESS_ANSWER_MS) {
   if (!pending) return null;
   const what = ACTION_WORDS[pending.action] || 'Press';
+  if (pending.failed) {
+    if (nowMs - pending.at <= PRESS_FAILED_MS) return { text: pending.failed, ok: false };
+    const last = now && now.last ? now.last.id : null;
+    return last && pending.lastId !== undefined && last !== pending.lastId ? null : { text: '', ok: false };
+  }
   if (!pending.id) return { text: `${what}: sending…`, ok: null };
   if (now && now.last && now.last.id === pending.id) return null;
   if (Number.isFinite(nowMs) && nowMs - pending.at > answerMs) {
@@ -196,9 +215,11 @@ export function pressWords(pending, now, nowMs, answerMs = PRESS_ANSWER_MS) {
 }
 
 /* Which controls lead on the phone: 'video' (the video's own buttons go to
-   the top), 'slides', 'splash' (the big Begin), else 'other'; '' with no report. */
+   the top), 'slides', 'splash' (the big Begin), else 'other'; '' with no report.
+   Scripture over a video: the paused video's buttons wait below. */
 export function layoutMode(now) {
   if (!now) return '';
+  if (now.scripture && now.view !== 'slides') return 'other';
   if (now.view === 'video' || now.view === 'intro') return 'video';
   if (now.view === 'slides' || now.view === 'splash') return now.view;
   return 'other';
@@ -223,6 +244,37 @@ export function endVideoButton(now) {
   return { hidden: view !== 'video' && view !== 'intro', label: 'End video', confirm: true };
 }
 export const END_CONFIRM_WORDS = 'Tap again to stop it';
+
+/* "Take it down" while Scripture is over the screen: 'top' = straight under the
+   readout, where Begin and "Go to the Journey screen" stand (they wait until it is
+   down); 'pad' = below Back and Next on the slides, so those two never move; '' = no
+   Scripture up. */
+export function takeDownPlace(now) {
+  if (!now || !now.scripture) return '';
+  return now.view === 'slides' ? 'pad' : 'top';
+}
+
+/* The reference on the Core Verse slide the wall is showing (core-verses.json), or ''.
+   Nothing while a Scripture covers it: Take it down stands there then. */
+export function coreVerse(verses, now) {
+  if (!verses || !now || now.view !== 'slides' || now.scripture || !now.slide || now.slide.kind !== 'verse') return '';
+  return verses[String(now.week)] || '';
+}
+
+/* core-verses.json, checked before any of it is used: { "14": "Isaiah 33:17", ... }, or null. */
+export function cleanVersesFile(raw) {
+  if (!raw || typeof raw !== 'object' || raw.version !== 1 || !raw.weeks || typeof raw.weeks !== 'object') return null;
+  return Object.fromEntries(Object.entries(raw.weeks).filter(([week, ref]) => /^\d{1,2}$/.test(week)
+    && typeof ref === 'string' && /^[1-3]?[A-Za-z ]{2,24} \d{1,3}:\d{1,3}(-\d{1,3})?$/.test(ref)));
+}
+
+/* Which of Back and Next can turn a page of the Scripture on the screen. Both
+   stay on when there is none (the pad steps the slides then). */
+export function pageButtons(now) {
+  const sc = now && now.scripture;
+  if (!sc) return { back: true, next: true };
+  return { back: sc.n > 1, next: sc.n < sc.of };
+}
 
 /* "Go to the Journey screen" (owner 2026-10-28): only while the screen shows
    the Check-in Display or Trek's card; it brings up the Journey screen (the

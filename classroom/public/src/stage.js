@@ -36,18 +36,30 @@ const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 // published sha512s; change them together with the version above.
 const PDFJS_SRI = 'sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ==';
 const PDFJS_WORKER_SRI = 'sha512-BbrZ76UNZq5BhH7LL7pn9A4TKQpQeNCHOo65/akfelcIBbcVvYWOFQKPXIrykE3qZxYjmDX573oa4Ywsc7rpTw==';
-/** pdf.js's worker, fetched with its fingerprint and handed over as a blob (a Worker cannot check one). */
+/** pdf.js's worker, fetched with its fingerprint and handed over as a blob (a Worker cannot check one).
+    It gets `loadMs` to come over whole, like the scripts. */
 async function pdfWorkerUrl() {
-  const res = await fetch(`${PDFJS}pdf.worker.min.js`, { integrity: PDFJS_WORKER_SRI, mode: 'cors', credentials: 'omit' });
+  const res = await fetch(fresh(`${PDFJS}pdf.worker.min.js`), { integrity: PDFJS_WORKER_SRI, mode: 'cors', credentials: 'omit', signal: AbortSignal.timeout ? AbortSignal.timeout(tuning().loadMs) : undefined });
   if (!res.ok) throw new Error('pdf.js worker');
   return URL.createObjectURL(new Blob([await res.text()], { type: 'text/javascript' }));
 }
 const YT_API = 'https://www.youtube.com/iframe_api';
+/** A web address for a script or file this page asks another site for. The first ask is the plain
+    address; each later ask (the one before it failed, or never answered) gets a harmless `retry=N`
+    on the end. A request that stalled is still waiting inside the browser, and the same address
+    would join it, so a press after the internet came back would fail the same way (2026-12-22).
+    Both cdnjs and YouTube ignore the extra word; the fingerprints are of the file, not its address. */
+const asked = new Map();
+function fresh(url) {
+  const n = (asked.get(url) || 0) + 1;
+  asked.set(url, n);
+  return n === 1 ? url : `${url}${url.includes('?') ? '&' : '?'}retry=${n - 1}`;
+}
 // pollMs: the doorbell (passed up by the embedded lobby) brings a press at once;
 // the poll is only its safety net, and keeps the remote's "the TV is on" (the
 // Worker's CLASSROOM_ONLINE_MS, 45 s) true. Every 5 s around the clock was most of
 // the account's free daily requests (2026-11-03), so 30 s.
-const TUNING = { pollMs: 30000, reportVideoMs: 10000, swoopMs: 1100, swapAtMs: 500, timeoutMs: 8000, offerMs: 1500, offerWaitMs: 60000 };
+const TUNING = { pollMs: 30000, reportVideoMs: 10000, swoopMs: 900,  timeoutMs: 8000, loadMs: 10000, offerMs: 1500, offerWaitMs: 60000 };
 const V = new URL(import.meta.url).search; // the build stamp, carried to the modules this loads
 const tuning = () => Object.assign({}, TUNING, window.classroomStageTuning || {});
 
@@ -55,6 +67,7 @@ const tuning = () => Object.assign({}, TUNING, window.classroomStageTuning || {}
  * @param {{
  *   rules: any, root: HTMLElement, frame: HTMLIFrameElement | null, motionOk: () => boolean,
  *   screen: () => { phase: string, board: boolean }, onChange: () => void, onShow: () => void,
+ *   onLook: () => void,
  * }} deps
  */
 export async function createStage(deps) {
@@ -81,6 +94,8 @@ export async function createStage(deps) {
   let lastReport = '';
   let reportTimer = 0;
   let busy = Promise.resolve();
+  let drawnLook = ''; // the preview or held look on the screen; it changes only under the swoop
+  let changing = 0; // sweeps waiting or running
   const ran = new Set();
 
   const session = () => {
@@ -132,7 +147,7 @@ export async function createStage(deps) {
     if (key !== showKey) {
       const was = showKey;
       showKey = key;
-      busy = busy.then(() => change(next.show, Boolean(was))).catch(() => {});
+      queue(() => change(next.show, Boolean(was)));
     } else if (next.show && next.show.button.kind === 'screen') {
       wantOffer(); // a doorbell or a read: the offer may have come since
     } else if (next.show && next.show.button.kind === 'pdf' && next.show.page !== shownPage) {
@@ -152,17 +167,71 @@ export async function createStage(deps) {
     report();
   }
 
+  /** One change at a time, in the order they were asked for. */
+  function queue(work) {
+    changing += 1;
+    busy = busy.then(work).catch(() => {}).then(() => { changing -= 1; });
+  }
+
+  /* ── A look (the Sparks screen tile, a /settings preview) goes up and comes down
+     under the swoop too (2026-12-22). app.js reads previewLook() on its clock, which
+     stays what is DRAWN until the band covers the screen; it calls this each tick, as
+     a look also ends by the time alone. ── */
+  function syncLook() {
+    if (changing || wantedLook() === drawnLook) return;
+    // Nobody would see it: under a button's picture, or a /settings minute under the black board.
+    const covered = Boolean(stage.show) || (deps.screen().board && !(stage.preview && stage.preview.held));
+    if (covered) { takeLook(); return; }
+    queue(async () => {
+      if (wantedLook() === drawnLook) return; // pressed and taken off again before it began
+      await sweep(takeLook, !wantedLook());
+    });
+  }
+  /** Draws the look wanted NOW (a press may have changed it while the band came in). */
+  function takeLook() {
+    const next = wantedLook();
+    if (next === drawnLook) return;
+    drawnLook = next;
+    // The Sparks screen from the remote takes the black board down, as any button does.
+    if (next && stage.preview && stage.preview.held) deps.onShow();
+    deps.onLook();
+  }
+
   /* ── The handbook swoop: yellow and teal arcs sweep across; the change happens under them ── */
-  function sweep(swap, back) {
-    if (!deps.motionOk()) { swap(); return Promise.resolve(); }
-    const t = tuning();
-    swoop.classList.remove('is-sweeping', 'is-back');
+  // In two halves (style.css .cr-swoop): the band comes in and stops covering the
+  // whole screen; the change is made and painted; then it goes on across. However
+  // slow the computer, the change is never seen.
+  async function sweep(swap, back) {
+    if (!deps.motionOk()) { swap(); return; }
+    const half = tuning().swoopMs / 2;
+    swoop.classList.remove('is-sweeping', 'is-parting', 'is-back');
     void swoop.offsetWidth;
-    swoop.style.setProperty('--swoop-ms', `${t.swoopMs}ms`);
+    swoop.style.setProperty('--swoop-ms', `${half * 2}ms`);
+    swoop.classList.toggle('is-back', Boolean(back));
     swoop.classList.add('is-sweeping');
-    if (back) swoop.classList.add('is-back');
+    try {
+      await bandDone(half);
+      try { swap(); } finally { await painted(); }
+      swoop.classList.add('is-parting');
+      await bandDone(half);
+    } finally {
+      swoop.classList.remove('is-sweeping', 'is-parting', 'is-back');
+    }
+  }
+  /** The band's half has run (its own word; a window nobody can see gives none, so never longer than half a second over). */
+  function bandDone(ms) {
+    const band = /** @type {Element} */ (swoop.firstElementChild);
     return new Promise((done) => {
-      setTimeout(() => { try { swap(); } finally { setTimeout(() => { swoop.classList.remove('is-sweeping', 'is-back'); done(); }, t.swoopMs - t.swapAtMs); } }, t.swapAtMs);
+      const end = () => { clearTimeout(timer); band.removeEventListener('animationend', end); done(null); };
+      const timer = setTimeout(end, ms + 500);
+      band.addEventListener('animationend', end);
+    });
+  }
+  /** What was just drawn is on the screen (two frames; a hidden window draws none). */
+  function painted() {
+    return new Promise((done) => {
+      const timer = setTimeout(done, 200, null);
+      requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); done(null); }));
     });
   }
 
@@ -170,8 +239,11 @@ export async function createStage(deps) {
     // Fetch first (a picture or a PDF), so the sweep uncovers it whole.
     let prepared = null;
     if (show && (show.button.kind === 'image' || show.button.kind === 'pdf')) prepared = await fetchFile(show.button.file);
+    // Words are measured in their own letters, never in a stand-in while those load.
+    if (show && (show.button.kind === 'text' || show.button.kind === 'scripture')) await lettersReady();
     if (show && showKey !== `${show.button.id}@${show.at}`) return; // replaced while fetching
     await sweep(() => {
+      takeLook(); // a button and the Sparks screen change places in one sweep
       clear();
       if (!show) { layer.hidden = true; root().removeAttribute('data-show'); deps.onShow(); return; }
       layer.hidden = false;
@@ -185,9 +257,16 @@ export async function createStage(deps) {
       else if (b.kind === 'image') drawImage(prepared);
       else if (b.kind === 'pdf') { shownPage = 0; openPdf(b.file, prepared, show.page); }
       else if (b.kind === 'screen') openShare(b);
-    }, !show);
+    }, !show && !wantedLook());
   }
   const root = () => deps.root;
+  /** The page's letters are in, or two seconds are up. */
+  function lettersReady() {
+    const css = getComputedStyle(deps.root);
+    const want = ['--cr-body', '--cr-shout', '--cr-label'].map((v) => css.getPropertyValue(v).trim()).filter(Boolean);
+    const loads = want.map((family, i) => document.fonts.load(`${i ? 400 : 600} 40px ${family}`).catch(() => null));
+    return Promise.race([Promise.all(loads), new Promise((done) => { setTimeout(done, 2000, null); })]);
+  }
 
   function clear() {
     endShare();
@@ -262,36 +341,76 @@ export async function createStage(deps) {
     mark.alt = '';
     badge.append(mark);
     layer.append(badge);
+    fitPages(words, box, b.pages, b.version);
     drawScripturePage(b, page);
   }
+  /** Verse numbers small, the rest plain words (text only, never HTML). */
+  function fillVerse(words, text) {
+    words.replaceChildren(...R.scriptureRuns(text).map((r) => {
+      if (r.n) { const sup = document.createElement('sup'); sup.className = 'cr-vn'; sup.textContent = r.n; return sup; }
+      return document.createTextNode(`${r.t} `);
+    }));
+  }
+  /** One letter size for the whole passage (2026-12-22): the fullest page decides, and the words'
+      box is as tall as it, so the reference never moves and a short last page starts where the
+      others did. */
+  function fitPages(words, box, pages, version) {
+    if (!Array.isArray(pages) || !pages.length) return;
+    const count = box.querySelector('.cr-show-count');
+    count.textContent = pages.length > 1 || version === 'ESV' ? '1' : ''; // its line is there while measuring
+    words.style.minHeight = '';
+    let size = 16;
+    for (const text of pages) { fillVerse(words, text); size = Math.min(size, fitText(words, box, size)); }
+    words.style.setProperty('--words-size', String(size));
+    let tall = 0;
+    for (const text of pages) { fillVerse(words, text); tall = Math.max(tall, words.getBoundingClientRect().height); }
+    if (pages.length > 1) words.style.minHeight = `${tall}px`;
+  }
 
-  /** The page asked for: verse numbers small, the words as big as fits (text only, never HTML). */
+  /** The page asked for. A turn fades the words alone: the page, its heading and the badge
+      stay still, and a press during it starts from the page then shown. */
   function drawScripturePage(b, page) {
     const box = layer.querySelector('.cr-show--scripture .cr-show-page');
     if (!box || !Array.isArray(b.pages)) return;
     const n = Math.min(Math.max(1, page || 1), b.pages.length);
+    box.querySelector('.cr-verse-old')?.remove();
+    let words = box.querySelector('.cr-show-verse');
+    if (shownPage && shownPage !== n && deps.motionOk()) {
+      const old = words;
+      words = old.cloneNode(false);
+      words.classList.add('is-turning');
+      const { width, height } = getComputedStyle(old);
+      const { offsetTop, offsetLeft } = old;
+      old.replaceWith(words);
+      old.classList.remove('is-turning', 'cr-show-verse');
+      old.classList.add('cr-verse-old');
+      old.setAttribute('aria-hidden', 'true');
+      Object.assign(old.style, { minHeight: '', top: `${offsetTop}px`, left: `${offsetLeft}px`, width, height });
+      old.addEventListener('animationend', () => old.remove());
+      box.append(old);
+    }
     shownPage = n;
-    const words = box.querySelector('.cr-show-verse');
-    words.replaceChildren(...R.scriptureRuns(b.pages[n - 1]).map((r) => {
-      if (r.n) { const sup = document.createElement('sup'); sup.className = 'cr-vn'; sup.textContent = r.n; return sup; }
-      return document.createTextNode(`${r.t} `);
-    }));
+    fillVerse(words, b.pages[n - 1]);
     // The ESV names esv.org wherever its text shows (Crossway, https://api.esv.org/#copyright).
     box.querySelector('.cr-show-count').textContent = [b.pages.length > 1 ? `${n} of ${b.pages.length}` : '', b.version === 'ESV' ? 'esv.org' : ''].filter(Boolean).join(' · ');
-    fitText(words, box);
     report();
   }
 
-  /** The biggest size (in u) at which the words fit their page. */
-  function fitText(el, box) {
+  /** The biggest size (in u) at which the words fit their page, `most` at most. */
+  function fitText(el, box, most = 16) {
+    const fits = (size) => {
+      el.style.setProperty('--words-size', String(size));
+      return box.scrollHeight <= box.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1;
+    };
+    if (most < 16 && fits(most)) return most;
     let lo = 2;
-    let hi = 16;
+    let hi = most;
     for (let i = 0; i < 14; i += 1) {
       const mid = (lo + hi) / 2;
-      el.style.setProperty('--words-size', String(mid));
-      if (box.scrollHeight <= box.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1) lo = mid; else hi = mid;
+      if (fits(mid)) lo = mid; else hi = mid;
     }
     el.style.setProperty('--words-size', String(lo));
+    return lo;
   }
 
   /* ── A picture ── */
@@ -311,29 +430,28 @@ export async function createStage(deps) {
     p.className = 'cr-show-missing';
     p.textContent = words;
     layer.append(p);
+    return p;
   }
 
   /* ── A PDF, one page at a time ── */
   async function pdfLib() {
     if (window.classroomPdfLib) return window.classroomPdfLib;
-    if (window.pdfjsLib) return window.pdfjsLib;
-    await new Promise((ok, no) => {
-      const s = document.createElement('script');
-      s.src = `${PDFJS}pdf.min.js`;
+    if (!window.pdfjsLib) await loadScript((s, ok) => {
+      s.src = fresh(`${PDFJS}pdf.min.js`);
       s.integrity = PDFJS_SRI;
       s.crossOrigin = 'anonymous';
       s.onload = ok;
-      s.onerror = no;
-      document.head.append(s);
     });
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc = await pdfWorkerUrl();
+    // Its second half too, or it opens nothing (asked for again if it did not come last time).
+    if (!window.pdfjsLib.GlobalWorkerOptions.workerSrc) window.pdfjsLib.GlobalWorkerOptions.workerSrc = await pdfWorkerUrl();
     return window.pdfjsLib;
   }
 
   async function openPdf(file, blob, page) {
     layer.classList.add('cr-show--pdf');
-    if (!blob) { missing('The PDF could not be loaded.'); return; }
+    if (!blob) { missing('The PDF could not be loaded. Check the internet, then press it again.'); return; }
     const gen = showGen;
+    const wait = missing('Loading the PDF…');
     try {
       const lib = await pdfLib();
       if (gen !== showGen) return;
@@ -344,7 +462,12 @@ export async function createStage(deps) {
       pdfDoc = { file, doc };
       pdfPages = doc.numPages;
       await drawPdfPage(page, false);
-    } catch { if (gen === showGen) missing('The PDF could not be opened.'); }
+      wait.remove();
+    } catch {
+      if (gen !== showGen) return;
+      wait.remove();
+      missing('The PDF could not be opened. Check the internet, then press it again.');
+    }
   }
 
   async function drawPdfPage(page, animate) {
@@ -442,28 +565,64 @@ export async function createStage(deps) {
     s.video.srcObject = null;
   }
 
+  /** Another site's script, given `loadMs` to say it is ready. One that failed or never
+      answered is taken off the page, so the next press asks for it afresh.
+      @param {(s: HTMLScriptElement, ok: (v?: any) => void) => void} set */
+  function loadScript(set) {
+    const s = document.createElement('script');
+    return new Promise((ok, no) => {
+      const timer = setTimeout(no, tuning().loadMs, new Error('no answer'));
+      set(s, (v) => { clearTimeout(timer); ok(v); });
+      s.onerror = () => { clearTimeout(timer); no(new Error('not loaded')); };
+      document.head.append(s);
+    }).catch((e) => { s.remove(); throw e; });
+  }
+
   /* ── YouTube ── */
+  let ytLoading = null; // the one try under way; a press meanwhile waits on it too
   function ytApi() {
     if (window.classroomYouTube) return Promise.resolve(window.classroomYouTube);
     if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
-    return new Promise((ok) => {
-      const prev = window.onYouTubeIframeAPIReady;
-      window.onYouTubeIframeAPIReady = () => { if (typeof prev === 'function') prev(); ok(window.YT); };
-      if (!document.querySelector(`script[src="${YT_API}"]`)) {
-        const s = document.createElement('script');
-        s.src = YT_API;
-        document.head.append(s);
-      }
-    });
+    if (ytLoading) return ytLoading;
+    // YouTube's script loads a second one, and asks for it only if window.YT is not there
+    // yet. After a try that got the first and not the second, both are cleared away (set to
+    // undefined: the script declares it with var, so it cannot be deleted).
+    window.YT = undefined;
+    document.getElementById('www-widgetapi-script')?.remove();
+    ytLoading = loadScript((s, ok) => {
+      window.onYouTubeIframeAPIReady = () => { if (window.YT && window.YT.Player) ok(window.YT); };
+      s.src = fresh(YT_API);
+    }).finally(() => { ytLoading = null; });
+    return ytLoading;
   }
 
+  const VIDEO_FAILED = 'The video could not be loaded. Check the internet, then press it again.';
   async function playVideo(b) {
     layer.classList.add('cr-show--video');
     const host = document.createElement('div');
     host.id = 'cr-yt';
     layer.append(host);
-    const YT = await ytApi();
-    if (!layer.contains(host)) return;
+    const gen = showGen;
+    const wait = missing('Loading the video…');
+    /** @param {string} words */
+    const failed = (words) => {
+      if (gen !== showGen || over) return;
+      over = true;
+      clearTimeout(timer);
+      if (player) { try { player.destroy(); } catch { /* gone */ } }
+      player = null;
+      media = null;
+      layer.replaceChildren();
+      missing(words);
+      report();
+    };
+    let timer = 0;
+    let over = false;
+    let YT;
+    try { YT = await ytApi(); } catch { failed(VIDEO_FAILED); return; }
+    if (gen !== showGen) return;
+    // The player's own page is YouTube's too, and can hang the same way.
+    timer = window.setTimeout(() => failed(VIDEO_FAILED), tuning().loadMs);
     player = new YT.Player(host, {
       host: 'https://www.youtube-nocookie.com',
       videoId: b.youtube,
@@ -471,11 +630,14 @@ export async function createStage(deps) {
       height: '100%',
       playerVars: { autoplay: 1, controls: 0, rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3, fs: 0, disablekb: 1, start: b.start || 0, origin: window.location.origin },
       events: {
-        onReady: (e) => { playerReady = true; media = ytMedia(); try { e.target.playVideo(); } catch { /* blocked */ } report(); },
+        onReady: (e) => { if (gen !== showGen || over) return; clearTimeout(timer); wait.remove(); playerReady = true; media = ytMedia(); try { e.target.playVideo(); } catch { /* blocked */ } report(); },
         onStateChange: (e) => {
+          if (over) return;
           if (e.data === 0) ended();
           report();
         },
+        // 5 is the player itself; the rest say this video is gone, private or not allowed here.
+        onError: (e) => failed(e && e.data === 5 ? VIDEO_FAILED : 'YouTube will not play this video here. It may have been taken down.'),
       },
     });
   }
@@ -518,7 +680,7 @@ export async function createStage(deps) {
     const blob = await fetchFile(b.file);
     if (showKey !== key || !layer.contains(wait)) return; // replaced while it came over
     wait.remove();
-    if (!blob) { missing('The video could not be loaded.'); return; }
+    if (!blob) { missing(VIDEO_FAILED); return; }
     blobUrl = URL.createObjectURL(blob);
     const v = document.createElement('video');
     v.className = 'cr-show-screen';
@@ -631,7 +793,9 @@ export async function createStage(deps) {
     request('/v1/classroom/now', { method: 'POST', body: { now } }).then((r) => { if (r.ok && r.body) watch = r.body.watch === true; });
   }
 
-  function previewLook() {
+  /** The look on the screen now. */
+  const previewLook = () => drawnLook;
+  function wantedLook() {
     return stage.preview && stage.preview.until > serverNow() ? stage.preview.look : '';
   }
 
@@ -654,6 +818,7 @@ export async function createStage(deps) {
   return {
     /** The look a /settings preview asked for, or ''. */
     previewLook,
+    syncLook,
     /** What the remote has up ('' = nothing). */
     showing: () => (stage.show ? stage.show.button.kind : ''),
     /** A remote video is playing (or buffering) now, or a shared screen is live: the things the opening ceremony never covers. */

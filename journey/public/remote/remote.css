@@ -127,6 +127,9 @@ body {
 .now { border-color: var(--r-deep); box-shadow: 0 5px 0 var(--r-deep); }
 .now-sub { margin: 0; min-height: 1.4em; font-weight: 600; color: var(--r-text); overflow-wrap: anywhere; }
 .now-detail { margin: 4px 0 0; min-height: 1.4em; color: #4A4458; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A long reference with a Scripture up ("Ecclesiastes 12:13-14 (KJV)"): smaller, on one
+   line of the same height, so the card and the pad below it stay where they are. */
+.now .shout.is-long { font-size: 1.28rem; line-height: 2.02125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Not live (no internet, the service unreachable): the last thing heard, greyed. */
 .now.is-stale { border-color: #4A4458; box-shadow: 0 5px 0 #4A4458; }
 .now.is-stale .shout, .now.is-stale .kicker { color: #4A4458; }
@@ -189,12 +192,15 @@ body {
 .slide-pad.is-quiet .btn-back { color: var(--r-deep); border-color: var(--r-purple); box-shadow: 0 5px 0 var(--r-purple); }
 .slide-pad.is-quiet .btn-next { background: #fff; color: var(--r-hot-deep); border-color: var(--r-hot-deep); box-shadow: 0 6px 0 var(--r-hot-deep); }
 .btn-wide { width: 100%; margin: 0 0 22px; min-height: 64px; background: var(--r-tint); }
+.btn-wide.btn-hot { background: var(--r-hot-btn); }
 /* Its first tap over a running lesson: the second one ends the video. */
 /* End video (two taps): back to the lesson's start screen. Armed = hot. */
 .btn-end.is-armed,
 .btn-wide.is-armed { background: var(--r-hot); color: #fff; border-color: var(--r-hot-deep); box-shadow: 0 5px 0 var(--r-hot-deep); }
 /* Begin (Resume at m:ss): only on the lesson's start screen, the one thing to press. */
 .btn-begin { width: 100%; margin: 0 0 22px; }
+/* "Go to the Journey screen" is wider than a phone at this size: two centred lines (the button is tall enough). */
+#btn-journey { white-space: normal; line-height: 1.1; text-wrap: balance; }
 
 /* Video */
 .video-pad { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 10px; }

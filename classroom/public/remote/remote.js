@@ -174,6 +174,8 @@ function render() {
   if (!state) return;
   const offline = failures >= tuning().failuresBeforeWarning;
   const w = logic.nowWords({ now: state.now, stage: state.stage, screenOnline: state.screenOnline, offline });
+  const keep = tilesAt();
+  reserveRoom();
   setText($('now-kicker'), w.kicker);
   setText($('now-main'), w.main);
   setText($('now-sub'), w.sub);
@@ -184,7 +186,8 @@ function render() {
   watchShare(shown);
   $('tile-sparks').setAttribute('aria-pressed', String(held && state.stage.preview.look === 'sparks'));
   $('video').hidden = !shown || !R.CLASSROOM_PLAYABLE_KINDS.includes(shown.kind);
-  $('pdf').hidden = !shown || (shown.kind !== 'pdf' && shown.kind !== 'scripture');
+  // A passage on one page has nowhere to turn to.
+  $('pdf').hidden = !shown || !(shown.kind === 'pdf' || (shown.kind === 'scripture' && Array.isArray(shown.pages) && shown.pages.length > 1));
   const video = state.now && shown && state.now.button === shown.id ? state.now.video : null;
   setText($('btn-play'), video && video.paused ? 'Play' : 'Pause');
   setText($('btn-mute'), video && video.muted ? 'Unmute' : 'Mute');
@@ -192,6 +195,35 @@ function render() {
   drawTiles($('video-tiles'), state.buttons.videos.map((v) => ({ ...v, kind: 'video' })), shown);
   drawTiles($('item-tiles'), state.buttons.items, shown);
   $('empty').hidden = state.buttons.videos.length + state.buttons.items.length > 0;
+  drawSending();
+  keepTiles(keep);
+}
+
+/* The controls above the buttons come and go with what is on the TV. On a phone that
+   pushed every button down under a thumb already on its way to the next one, so the page
+   scrolls by the same amount: the buttons stay where they were (2026-12-22). Not for a
+   leader still at the top of the page who pressed nothing: theirs is the card at the top. */
+const TILE_USE_MS = 15000;
+let tileTappedAt = -Infinity;
+const buttonsBox = () => ($('editor').hidden ? $('buttons') : $('editor'));
+const tilesAt = () => (window.scrollY > 0 || performance.now() - tileTappedAt < TILE_USE_MS ? buttonsBox().getBoundingClientRect().top : null);
+function keepTiles(was) {
+  if (was === null || window.matchMedia('(min-width: 760px)').matches) return; // side by side there: reserveRoom() keeps them
+  const by = buttonsBox().getBoundingClientRect().top - was;
+  if (Math.abs(by) >= 1) window.scrollBy({ top: by, behavior: 'instant' });
+}
+
+/* Side by side (from 760 px) the buttons sit beside the controls, so the controls opening or
+   closing moves nothing, UNTIL the controls are the taller column and the page is scrolled:
+   the page then gets shorter, the browser pulls the scroll back, and every button jumps with it
+   (a video replaced by a text button; 2026-12-22, the old note here said nothing moves). The
+   page keeps the tallest height it has had while it is scrolled down, so there is nothing to
+   pull back. At the top of the page there is nothing to jump, and the room is given up. */
+function reserveRoom() {
+  const cols = document.querySelector('.cols');
+  if (!cols) return;
+  const sideBySide = window.matchMedia('(min-width: 760px)').matches;
+  cols.style.minHeight = sideBySide && window.scrollY > 0 ? `${cols.offsetHeight}px` : '';
 }
 
 const KIND = { video: 'Video', clip: 'Video', image: 'Picture', pdf: 'PDF', text: 'Text', scripture: 'Scripture' };
@@ -234,19 +266,52 @@ function drawTiles(box, list, shown) {
 
 /* ── Presses ── */
 
-async function press(action, data, label) {
-  setText($('press-note'), 'Sending…');
+/* The tile tapped last says "Sending…" at once in its bottom line, until the TV's state
+   comes back with it (or the press failed). Kept here, not in the tile: the list is
+   redrawn under it. */
+let sending = null; // { tile: the tile's key, or '' for a press with no tile of its own }
+const tileKey = (t) => t.dataset.button || t.id;
+function drawSending() {
+  for (const t of document.querySelectorAll('.tile')) {
+    const on = Boolean(sending && sending.tile === tileKey(t));
+    if (on === (t.getAttribute('aria-busy') === 'true')) continue;
+    const kind = t.querySelector('.tile-kind');
+    if (on) { t.setAttribute('aria-busy', 'true'); t.dataset.words = kind.textContent; kind.textContent = 'Sending…'; }
+    else { t.removeAttribute('aria-busy'); kind.textContent = t.dataset.words; }
+  }
+}
+
+/* The press line: under the cards on a wide screen; on a phone a bar along the foot, where
+   it is seen wherever the page is scrolled to, gone again after a few seconds. */
+const NOTE_OK_MS = 4000;
+const NOTE_BAD_MS = 9000;
+let noteTimer = null;
+function pressNote(words, ms = NOTE_OK_MS) {
+  const el = $('press-note');
+  reserveRoom(); // its words can run to two lines and shrink to one, in the left column
+  setText(el, words);
+  el.dataset.up = 'true';
+  clearTimeout(noteTimer);
+  if (ms) noteTimer = setTimeout(() => { el.dataset.up = 'false'; }, ms);
+}
+
+async function press(action, data, label, tile) {
+  const mine = { tile: tile ? tileKey(tile) : '' };
+  if (tile) { sending = mine; tileTappedAt = performance.now(); drawSending(); }
+  pressNote('Sending…', 0);
   const r = await request('/v1/classroom/remote', { method: 'POST', body: { action, ...(data ? { data } : {}) } });
-  if (r.ok) setText($('press-note'), r.body && r.body.screenOnline === false ? `${label || 'Sent'}: the classroom TV is not on, so it will show when it comes on.` : `${label || 'Sent'} ✓`);
-  else if (r.status === 429) setText($('press-note'), 'Too many presses at once. Wait a moment.');
-  else setText($('press-note'), (r.body && r.body.error) || 'That did not reach the service. Try again.');
-  poll();
+  if (r.ok) pressNote(r.body && r.body.screenOnline === false ? `${label || 'Sent'}: the classroom TV is not on, so it will show when it comes on.` : `${label || 'Sent'} ✓`);
+  else if (r.status === 429) pressNote('Too many presses at once. Wait a moment.', NOTE_BAD_MS);
+  else pressNote((r.body && r.body.error) || 'That did not reach the service. Try again.', NOTE_BAD_MS);
+  if (r.ok) await poll();
+  else poll();
+  if (sending === mine) { sending = null; drawSending(); }
 }
 
 function onTile(e) {
   const t = e.target.closest('.tile');
   if (!t) return;
-  press('show', { button: t.dataset.button }, `“${t.firstChild.textContent}” is going up`);
+  press('show', { button: t.dataset.button }, `“${t.firstChild.textContent}” is going up`, t);
 }
 
 /* ── Share my screen ── */
@@ -264,7 +329,7 @@ function endShare(words, { back = true } = {}) {
   $('sharing').hidden = true;
   $('tile-share').disabled = false;
   if (back) press('back', null, words || 'Stopped sharing');
-  else if (words) setText($('press-note'), words);
+  else if (words) pressNote(words, NOTE_BAD_MS);
 }
 
 /** Someone pressed another button or Back (anywhere): the TV let go, so this page does too. */
@@ -281,7 +346,7 @@ async function shareMyScreen() {
     // Straight from the tap: the browser asks which screen or window to share.
     stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
   } catch (err) {
-    setText($('press-note'), err && err.name === 'NotAllowedError' ? 'Sharing was cancelled.' : 'This browser could not share its screen.');
+    pressNote(err && err.name === 'NotAllowedError' ? 'Sharing was cancelled.' : 'This browser could not share its screen.');
     return;
   }
   const s = { id: '', stream, handle: null, seen: false, ended: false };
@@ -348,12 +413,21 @@ function wireMark() {
 /* ── The editor ── */
 
 async function openEditor() {
-  setText($('edit-note'), 'Loading the buttons…');
+  const btn = $('btn-edit');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  setText(btn, 'Loading…');
+  setText($('edit-fail'), '');
   const r = await request('/v1/classroom/buttons');
-  if (!r.ok || !r.body) { setText($('edit-note'), 'Could not load the buttons. Try again.'); return; }
+  btn.disabled = false;
+  setText(btn, 'Edit buttons');
+  // Said under the button itself: the editor, and its own line, are still hidden.
+  if (!r.ok || !r.body) { setText($('edit-fail'), 'Could not load the buttons. Check the internet, then try again.'); return; }
+  if (!session()) return; // signed out while it loaded
   editing = { rev: r.body.rev, rows: logic.rowsFromButtons(R.sanitizeButtons(r.body.buttons)) };
   $('buttons').hidden = true;
   $('editor').hidden = false;
+  document.body.classList.add('is-editing');
   setText($('edit-note'), '');
   drawEditor();
 }
@@ -362,6 +436,7 @@ function closeEditor() {
   editing = null;
   $('editor').hidden = true;
   $('buttons').hidden = false;
+  document.body.classList.remove('is-editing');
 }
 
 function drawEditor() {
@@ -518,7 +593,7 @@ async function saveEditor() {
   }
   if (!r.ok) { setText($('edit-note'), (r.body && r.body.error) || 'Could not save. Try again.'); return; }
   closeEditor();
-  setText($('press-note'), 'Buttons saved for every leader ✓');
+  pressNote('Buttons saved for every leader ✓');
   poll();
 }
 
@@ -647,7 +722,7 @@ async function start() {
   $('video-tiles').addEventListener('click', onTile);
   $('item-tiles').addEventListener('click', onTile);
   $('btn-back').addEventListener('click', () => press('back', null, 'Back to the schedule'));
-  $('tile-sparks').addEventListener('click', () => press('preview', { look: 'sparks', hold: true }, 'The Sparks screen is going up'));
+  $('tile-sparks').addEventListener('click', () => press('preview', { look: 'sparks', hold: true }, 'The Sparks screen is going up', $('tile-sparks')));
   $('video').addEventListener('click', (e) => {
     const b = e.target.closest('[data-op]');
     if (!b) return;

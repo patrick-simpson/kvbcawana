@@ -6,6 +6,22 @@ import * as L from '../public/src/logic.js';
 
 const at = (h, m) => h * 60 + m;
 
+// Someone setting up the classroom PC goes by this note.
+describe("the Settings window's note", () => {
+  const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  const note = html.slice(html.indexOf('class="cr-configure"'));
+  const items = [...note.matchAll(/<li><b>([^<]*)<\/b>([^<]*)<\/li>/g)].map((m) => ({ when: m[1], what: m[2] }));
+  const clock = (min) => `${Math.floor(min / 60) - 12}:${String(min % 60).padStart(2, '0')}`;
+  it('gives the times the screen keeps', () => {
+    assert.deepEqual(items.map((i) => i.when), [clock(L.CUBBIES_AT), `About ${clock(L.SPARKS_AT)}`, 'Then', clock(L.LOBBY_AT), clock(L.CLOSE_AT)]);
+  });
+  it('names each view in order', () => {
+    const names = { cubbies: /Cubbies/, sparks: /Sparks Large Group/, lobby: /lobby screen/ };
+    const said = L.VIEWS.map((v) => items.findIndex((i) => names[v.view].test(i.what)));
+    assert.ok(said.every((n, i) => n >= 0 && (i === 0 || n > said[i - 1])), JSON.stringify(said));
+  });
+});
+
 describe('the night by the church clock, gaps from shared/transitionGap.js (owner 2026-10-17)', () => {
   it('the gap is the shared one', () => assert.equal(L.TRANSITION_GAP_MIN, 2));
   const cases = [

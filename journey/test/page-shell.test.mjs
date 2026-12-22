@@ -258,6 +258,14 @@ test('the caption question and the corner buttons carry no key or glyph text', (
       assert.ok(button.querySelector('svg.corner-icon[aria-hidden="true"]'), `#${id} draws its icon`);
       assert.ok(button.getAttribute('aria-label'), `#${id} keeps its name`);
     }
+    // The sound button too: one drawn speaker, waves or a cross by its state (CSS).
+    const sound = document.getElementById('unmute-btn');
+    for (const muted of [true, false, true]) {
+      window.setMuted(muted);
+      assert.equal(sound.getAttribute('aria-pressed'), String(!muted));
+      assert.equal(sound.textContent.trim(), '', 'no emoji');
+      assert.ok(sound.querySelector('svg.corner-icon .sound-waves') && sound.querySelector('svg.corner-icon .sound-cross'));
+    }
   } finally {
     kiosk.close();
   }

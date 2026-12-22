@@ -1,13 +1,17 @@
 // The phone remote's words and choices (public/remote/logic.js), pure.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import {
   answersFor, beginWords, cleanAnswersFile, describeNow, formatTime, lastWords, layoutMode, needsConfirm, pickKiosk, pressWords, slidesButton, videoPosition, volumeView,
   CHOICES, PRESS_ANSWER_MS, REASON_WORDS, SLIDES_CONFIRM_WORDS,
 } from '../public/remote/logic.js';
-import { JOURNEY_PICKER_CHOICES, JOURNEY_REMOTE_REASONS } from '../../shared/journeyRemote.js';
+import { JOURNEY_PICKER_CHOICES, JOURNEY_REMOTE_REASONS, sanitizeJourneyRemote } from '../../shared/journeyRemote.js';
+import { createLookup } from '../../site/cast/bible/lookup.js';
 import * as logic from '../public/remote/logic.js';
 
+const VERSES = JSON.parse(readFileSync(new URL('../public/core-verses.json', import.meta.url), 'utf8'));
 const slides = (n, of, kind = 'title', lines = []) => ({ view: 'slides', week: 5, title: 'Unit 2, Lesson 1: Worldview', preview: false, wait: null, slide: { n, of, kind, heading: null, lines }, last: null, at: null });
 
 test('which screen the readout follows', () => {
@@ -157,4 +161,73 @@ test('Go to the Journey screen shows only over the Check-in Display or Trek\'s c
   // The screen's answers read plainly on the phone.
   assert.equal(logic.lastWords({ last: { action: 'video-end', ok: true } }), 'End video: done ✓');
   assert.equal(logic.lastWords({ last: { action: 'show-journey', ok: false, reason: 'already' } }), 'Go to Journey skipped: It was already doing that.');
+});
+
+test('Scripture over the screen: Take it down in reach, only the pages there are, and a line that fits', () => {
+  const sc = (n, of, view = 'splash') => ({ view, week: 5, title: 'T', scripture: { label: 'Psalm 23 (KJV)', n, of } });
+  assert.equal(logic.takeDownPlace(null), '');
+  assert.equal(logic.takeDownPlace({ view: 'splash' }), '');
+  for (const view of ['splash', 'checkin', 'trek', 'video', 'intro', 'idle']) assert.equal(logic.takeDownPlace(sc(1, 1, view)), 'top', view);
+  assert.equal(logic.takeDownPlace(sc(1, 1, 'slides')), 'pad', 'on the slides Back and Next stay where they are');
+  assert.deepEqual(logic.pageButtons({ view: 'slides' }), { back: true, next: true });
+  assert.deepEqual(logic.pageButtons(sc(1, 1)), { back: false, next: false });
+  assert.deepEqual(logic.pageButtons(sc(1, 3)), { back: false, next: true });
+  assert.deepEqual(logic.pageButtons(sc(2, 3)), { back: true, next: true });
+  assert.deepEqual(logic.pageButtons(sc(3, 3)), { back: true, next: false });
+  // The video's own buttons do not lead while a verse covers it.
+  assert.equal(layoutMode(sc(1, 1, 'video')), 'other');
+  assert.equal(layoutMode(sc(1, 1, 'slides')), 'slides');
+  const words = (n, of) => logic.describeNow({ online: true, now: sc(n, of) }).detail;
+  assert.equal(words(1, 1), 'Take it down when you are done.');
+  assert.equal(words(1, 3), 'Back and Next turn its pages.');
+});
+
+test('a press that was not sent says so for a few seconds, and never turns into the tick of the press before it', () => {
+  const failed = { action: 'slide-next', id: null, at: 1000, failed: logic.failWords(0), lastId: 'r1' };
+  const before = { last: { id: 'r1', action: 'slide-next', ok: true } };
+  assert.match(failed.failed, /^Not sent: this phone has no connection\. Press again\.$/);
+  assert.match(logic.failWords(429), /^Too many presses at once/);
+  assert.equal(logic.failWords(503), 'Not sent. Press again.');
+  assert.equal(logic.failWords(400, 'The service said this.'), 'The service said this.');
+  assert.deepEqual(pressWords(failed, before, 1500), { text: failed.failed, ok: false });
+  assert.deepEqual(pressWords(failed, before, 1000 + logic.PRESS_FAILED_MS), { text: failed.failed, ok: false });
+  assert.deepEqual(pressWords(failed, before, 1001 + logic.PRESS_FAILED_MS), { text: '', ok: false }, 'then nothing, not "Next: done"');
+  assert.deepEqual(pressWords(failed, null, 9000), { text: '', ok: false });
+  assert.equal(pressWords(failed, { last: { id: 'r2', action: 'slide-prev', ok: true } }, 9000), null, 'a newer press is told as usual');
+});
+
+test('the core verse: named and offered on that slide only, and never while a Scripture is up', () => {
+  const verses = logic.cleanVersesFile(VERSES);
+  const now = { ...slides(2, 7, 'verse'), week: 14 };
+  assert.equal(logic.coreVerse(verses, now), 'Isaiah 33:17');
+  assert.equal(describeNow({ online: true, now }, { verses }).detail, 'Verse · Isaiah 33:17');
+  for (const kind of ['title', 'misconception', 'illumination', 'questions', 'template']) assert.equal(logic.coreVerse(verses, { ...now, slide: { ...now.slide, kind } }), '', kind);
+  assert.equal(logic.coreVerse(verses, { ...now, scripture: { label: 'Isaiah 33:17 (KJV)', n: 1, of: 1 } }), '');
+  assert.equal(logic.coreVerse(verses, { ...now, week: null }), '');
+  // No list, or a bad one: no button, and the readout says what it did before.
+  assert.equal(logic.coreVerse(null, now), '');
+  assert.equal(describeNow({ online: true, now }).detail, 'Verse');
+  assert.equal(logic.cleanVersesFile({ weeks: {} }), null);
+  assert.deepEqual(logic.cleanVersesFile({ version: 1, weeks: { 1: 'John 3:16', 2: '<b>hello</b>', x: 'John 3:16' } }), { 1: 'John 3:16' });
+});
+
+test('all 32 core verses: a press the service takes, and words the King James lookup finds', async () => {
+  const bible = new URL('../../site/cast/bible/', import.meta.url);
+  const lookup = createLookup({
+    base: bible,
+    esv: async () => ({ ok: false, status: 0, body: null }),
+    fetchFn: async (url) => ({ ok: true, json: async () => JSON.parse(await readFile(new URL(url), 'utf8')) }),
+  });
+  const verses = logic.cleanVersesFile(VERSES);
+  assert.deepEqual(Object.keys(verses), Array.from({ length: 32 }, (_, i) => String(i + 1)));
+  for (const [week, ref] of Object.entries(verses)) {
+    for (const version of ['KJV', 'ESV']) assert.ok(sanitizeJourneyRemote('scripture', { ref, version }), `week ${week}: ${ref}`);
+    const found = await lookup.look(ref, 'KJV');
+    assert.ok(found.ok, `week ${week}: ${ref}: ${found.error}`);
+    assert.equal(found.ref.replace('Psalms', 'Psalm'), ref);
+    const [, from, to] = /:(\d+)(?:-(\d+))?$/.exec(ref).map(Number);
+    const words = found.pages.join(' ');
+    // Every verse of it is there, with words after its number.
+    for (let n = from; n <= (to || from); n += 1) assert.match(words, to ? new RegExp(`\\[${n}\\] *\\w`) : /\w{3}/, `${ref}, verse ${n}`);
+  }
 });

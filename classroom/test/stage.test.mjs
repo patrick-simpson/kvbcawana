@@ -76,7 +76,7 @@ async function open(query, { pollMs = 150 } = {}) {
   await page.addInitScript(({ api, session, pollMs: poll }) => {
     localStorage.setItem('awanaSyncSession.v1', session);
     window.classroomSyncBase = api;
-    window.classroomStageTuning = { pollMs: poll, swoopMs: 300, swapAtMs: 120, reportVideoMs: 400 };
+    window.classroomStageTuning = { pollMs: poll, swoopMs: 300, reportVideoMs: 400 };
     window.__yt = { made: [], calls: [] };
     class Player {
       constructor(host, opts) {
@@ -148,6 +148,36 @@ describe('the Sparks remote on the classroom screen', { skip: SKIP }, () => {
     await page.close();
   });
 
+  it('the swoop covers the whole screen at the moment the change is made, wide or 4:3, up and Back', async () => {
+    for (const [width, height] of [[1280, 720], [1024, 768], [1920, 1080]]) {
+      const page = await open(CLUB_NIGHT);
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+      // Each time the show layer goes up or comes down: is every edge of the screen under the sun?
+      await page.evaluate(() => {
+        window.__cover = [];
+        const sun = document.querySelector('.cr-swoop-sun');
+        new MutationObserver(() => {
+          const back = sun.getScreenCTM().inverse();
+          let bare = 0;
+          for (let x = 0; x <= 20; x += 1) for (let y = 0; y <= 20; y += 1) {
+            const at = new DOMPoint((x / 20) * innerWidth, (y / 20) * innerHeight).matrixTransform(back);
+            if (!sun.isPointInFill(at)) bare += 1;
+          }
+          window.__cover.push({ bare, back: document.getElementById('swoop').classList.contains('is-back') });
+        }).observe(document.getElementById('show'), { attributes: true, attributeFilter: ['hidden'] });
+      });
+      show(TEXT);
+      await page.waitForFunction(() => window.__cover.length === 1);
+      await page.waitForFunction(() => !document.querySelector('.cr-swoop.is-sweeping'));
+      worker.stage = { ...worker.stage, rev: worker.stage.rev + 1, show: null };
+      await page.waitForFunction(() => window.__cover.length === 2);
+      assert.deepEqual(await page.evaluate(() => window.__cover), [{ bare: 0, back: false }, { bare: 0, back: true }], `${width}x${height}`);
+      await page.waitForFunction(() => !document.querySelector('.cr-swoop.is-sweeping'));
+      await page.close();
+    }
+  });
+
   // Owner 2026-11-29: Scripture on the classroom TV too, on the handbook page, a page at a time.
   it('Scripture goes up on the handbook page: the reference, small verse numbers, its pages stepped', async () => {
     const page = await open(CLUB_NIGHT);
@@ -167,6 +197,185 @@ describe('the Sparks remote on the classroom screen', { skip: SKIP }, () => {
     // A numeral in the words stays part of the words.
     assert.match(await page.textContent('.cr-show-verse'), /heard 130 more/);
     await page.screenshot({ path: process.env.CLASSROOM_SHOTS ? `${process.env.CLASSROOM_SHOTS}/scripture.png` : '/dev/null' }).catch(() => {});
+    await page.close();
+  });
+
+  it('a Scripture passage keeps one letter size; a page turn fades only the words and ends on the page asked for last', async () => {
+    const page = await open(CLUB_NIGHT);
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    const pages = ['[1] The LORD is my shepherd; I shall not want. '.repeat(12), '[2] He maketh me to lie down in green pastures. '.repeat(9), '[3] He restoreth my soul.'];
+    const sc = { id: 'bscript002', kind: 'scripture', title: 'Psalm 23 (KJV)', ref: 'Psalms 23:1-3', version: 'KJV', label: 'Psalms 23:1-3 (KJV)', pages };
+    const turn = (n) => { worker.stage = { ...worker.stage, rev: worker.stage.rev + 1, show: { ...worker.stage.show, page: n } }; };
+    const at = () => page.evaluate(() => {
+      const w = document.querySelector('.cr-show-verse');
+      const p = document.querySelector('.cr-show-page');
+      const top = (s) => Math.round(document.querySelector(s).getBoundingClientRect().top);
+      return { size: w.style.getPropertyValue('--words-size'), heading: top('.cr-show-heading'), count: top('.cr-show-count'), words: top('.cr-show-verse'), fits: p.scrollHeight <= p.clientHeight + 1 };
+    });
+    show(sc);
+    await page.waitForSelector('#show:not([hidden]) .cr-show-verse');
+    await page.waitForFunction(() => !document.querySelector('.cr-swoop.is-sweeping'));
+    const first = await at();
+    assert.equal(first.fits, true);
+    await page.evaluate(() => {
+      window.__turns = [];
+      new MutationObserver(() => { if (document.querySelector('.cr-verse-old')) window.__turns.push(document.querySelector('.cr-show').getAnimations({ subtree: true }).map((a) => a.animationName).sort().join()); }).observe(document.getElementById('show'), { childList: true, subtree: true });
+    });
+    turn(2);
+    await page.waitForFunction(() => document.querySelector('.cr-show-count').textContent === '2 of 3');
+    turn(3);
+    await page.waitForFunction(() => document.querySelector('.cr-show-count').textContent === '3 of 3' && !document.querySelector('.cr-verse-old'));
+    assert.match(await page.textContent('.cr-show-verse'), /^3He restoreth/);
+    assert.deepEqual(await at(), first, 'one size, and nothing but the words changed');
+    assert.ok((await page.evaluate(() => window.__turns)).every((names) => names === 'cr-fade,cr-out'), 'only the words move');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForFunction(() => !document.documentElement.classList.contains('cr-motion'));
+    await page.evaluate(() => { window.__turns = []; });
+    turn(2);
+    await page.waitForFunction(() => document.querySelector('.cr-show-count').textContent === '2 of 3');
+    assert.deepEqual(await page.evaluate(() => window.__turns), [], 'reduced motion: the page is simply there');
+    await page.close();
+  });
+
+  it('YouTube that does not load says so, and the next press tries again', async () => {
+    const page = await open(CLUB_NIGHT);
+    let asked = 0;
+    let blocked = true;
+    await page.route('https://www.youtube.com/iframe_api*', (route) => {
+      asked += 1;
+      if (blocked) return route.abort();
+      return route.fulfill({ contentType: 'text/javascript', body: 'window.YT = window.__standIn; window.onYouTubeIframeAPIReady();' });
+    });
+    await page.evaluate(() => { window.__standIn = window.classroomYouTube; window.classroomYouTube = undefined; window.classroomStageTuning.loadMs = 1500; });
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    const words = () => page.evaluate(() => document.getElementById('show').textContent);
+    show(VIDEO);
+    await page.waitForFunction(() => /could not be loaded/.test(document.getElementById('show').textContent));
+    assert.equal(await words(), 'The video could not be loaded. Check the internet, then press it again.');
+    assert.equal(await page.evaluate(() => document.querySelectorAll('script[src*="youtube"]').length), 0, 'the failed script is off the page');
+    // The internet is back: the same button pressed again plays it, the words gone.
+    blocked = false;
+    show(VIDEO);
+    await page.waitForFunction(() => window.__yt.calls.includes('play'));
+    assert.equal(asked, 2);
+    assert.equal(await words(), '');
+    // A video YouTube will not play any more: said, and the words stay.
+    await page.evaluate(() => window.__yt.player.opts.events.onError({ data: 100 }));
+    assert.equal(await words(), 'YouTube will not play this video here. It may have been taken down.');
+    await page.close();
+  });
+
+  it('YouTube whose second script fails is asked for afresh too', async () => {
+    const page = await open(CLUB_NIGHT);
+    // The same shape as YouTube's own iframe_api: it asks for its second script only while YT.loading is not set.
+    await page.route('https://www.youtube.com/iframe_api*', (route) => route.fulfill({ contentType: 'text/javascript', body: `
+      var YT; if (!window.YT) YT = { loading: 0, loaded: 0 };
+      if (!YT.loading) { YT.loading = 1; (function () {
+        window.onYTReady = function () { YT.loaded = 1; window.onYouTubeIframeAPIReady(); };
+        var a = document.createElement('script'); a.id = 'www-widgetapi-script'; a.src = 'https://www.youtube.com/s/player/www-widgetapi.js';
+        var b = document.getElementsByTagName('script')[0]; b.parentNode.insertBefore(a, b);
+      })(); }` }));
+    let asked = 0;
+    let blocked = true;
+    await page.route('**/www-widgetapi.js', (route) => {
+      asked += 1;
+      if (blocked) return route.abort();
+      return route.fulfill({ contentType: 'text/javascript', body: 'window.YT.Player = window.__standIn.Player; window.onYTReady();' });
+    });
+    await page.evaluate(() => { window.__standIn = window.classroomYouTube; window.classroomYouTube = undefined; window.classroomStageTuning.loadMs = 1500; });
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    show(VIDEO);
+    await page.waitForFunction(() => document.getElementById('show').textContent === 'The video could not be loaded. Check the internet, then press it again.');
+    assert.equal(asked, 1);
+    blocked = false;
+    show(VIDEO);
+    await page.waitForFunction(() => window.__yt.calls.includes('play'), null, { timeout: 8000 });
+    assert.equal(asked, 2);
+    assert.equal(await page.evaluate(() => document.getElementById('show').textContent), '');
+    await page.close();
+  });
+
+  it('a script request that stalled is not joined again: the next press asks with a new address', async () => {
+    const page = await open(CLUB_NIGHT);
+    const urls = [];
+    // Like the browser: the plain address is stuck for good, and asking for it again joins that.
+    await page.route('https://www.youtube.com/iframe_api*', (route) => {
+      const u = route.request().url();
+      urls.push(u);
+      if (u === 'https://www.youtube.com/iframe_api') return; // never answered
+      return route.fulfill({ contentType: 'text/javascript', body: 'window.YT = window.__standIn; window.onYouTubeIframeAPIReady();' });
+    });
+    await page.evaluate(() => { window.__standIn = window.classroomYouTube; window.classroomYouTube = undefined; window.classroomStageTuning.loadMs = 1500; });
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    show(VIDEO);
+    await page.waitForFunction(() => document.getElementById('show').textContent.startsWith('The video could not be loaded.'));
+    show(VIDEO);
+    await page.waitForFunction(() => window.__yt.calls.includes('play'), null, { timeout: 8000 });
+    assert.deepEqual(urls, ['https://www.youtube.com/iframe_api', 'https://www.youtube.com/iframe_api?retry=1'], 'the first ask is plain, the retry is new');
+    await page.close();
+  });
+
+  it('a PDF reader that stalled is asked for with a new address on the next press', async () => {
+    const page = await open(CLUB_NIGHT);
+    const urls = [];
+    await page.route('**/pdf.min.js*', (route) => {
+      urls.push(route.request().url());
+      if (!/retry=/.test(route.request().url())) return; // never answered
+      return route.fulfill({ contentType: 'text/javascript', body: 'window.pdfjsLib = window.__standIn;' });
+    });
+    await page.evaluate(() => { window.__standIn = window.classroomPdfLib; window.classroomPdfLib = undefined; window.pdfjsLib = undefined; window.classroomStageTuning.loadMs = 1500; });
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    const pdf = { id: 'bpdf00011', kind: 'pdf', title: 'Song sheet', file: 'fabcdefghijkl0005', type: 'application/pdf' };
+    show(pdf);
+    await page.waitForFunction(() => document.getElementById('show').textContent === 'The PDF could not be opened. Check the internet, then press it again.', null, { timeout: 8000 });
+    show(pdf);
+    await page.waitForFunction(() => document.getElementById('show').textContent === 'Loading the PDF…');
+    for (let i = 0; i < 50 && urls.length < 2; i += 1) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(urls.length, 2);
+    assert.ok(!/\?/.test(urls[0]) && /[?&]retry=1$/.test(urls[1]), 'plain first, new address after');
+    await page.close();
+  });
+
+  it('a script that never answers is given up on, with loading words until then; a PDF says it is loading', async () => {
+    const page = await open(CLUB_NIGHT);
+    await page.route('https://www.youtube.com/iframe_api*', () => { /* never answered */ });
+    await page.evaluate(() => { window.classroomYouTube = undefined; window.classroomStageTuning.loadMs = 1500; });
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    show(VIDEO);
+    await page.waitForFunction(() => document.getElementById('show').textContent === 'Loading the video…');
+    await page.waitForFunction(() => document.getElementById('show').textContent.startsWith('The video could not be loaded.'));
+    // The PDF reader held back: the words, then the page and no words.
+    await page.evaluate(() => {
+      const real = window.classroomPdfLib;
+      window.classroomPdfLib = { getDocument: (o) => ({ promise: new Promise((ok) => { window.__openPdf = ok; }).then(() => real.getDocument(o).promise) }) };
+    });
+    show({ id: 'bpdf00009', kind: 'pdf', title: 'Song sheet', file: 'fabcdefghijkl0005', type: 'application/pdf' });
+    await page.waitForFunction(() => document.getElementById('show').textContent === 'Loading the PDF…' && window.__openPdf);
+    await page.evaluate(() => window.__openPdf());
+    await page.waitForSelector('.cr-show-pdf');
+    assert.equal(await page.evaluate(() => document.getElementById('show').textContent), '');
+    await page.close();
+  });
+
+  it('a PDF reader whose second half never answers is given up on, and asked for again at the next press', async () => {
+    const page = await open(CLUB_NIGHT);
+    let asked = 0;
+    await page.route('**/pdf.worker.min.js*', () => { asked += 1; /* never answered */ });
+    await page.evaluate(() => { window.classroomPdfLib = undefined; window.pdfjsLib = { GlobalWorkerOptions: {} }; window.classroomStageTuning.loadMs = 1500; });
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    const pdf = { id: 'bpdf00010', kind: 'pdf', title: 'Song sheet', file: 'fabcdefghijkl0005', type: 'application/pdf' };
+    const gaveUp = () => page.waitForFunction(() => document.getElementById('show').textContent === 'The PDF could not be opened. Check the internet, then press it again.', null, { timeout: 8000 });
+    show(pdf);
+    await page.waitForFunction(() => document.getElementById('show').textContent === 'Loading the PDF…');
+    await gaveUp();
+    show(pdf);
+    await page.waitForFunction(() => document.getElementById('show').textContent === 'Loading the PDF…');
+    await gaveUp();
+    assert.equal(asked, 2);
+    // The file itself did not come over: the same advice.
+    await page.route('**/v1/classroom/files/**', (route) => route.abort());
+    show(pdf);
+    await page.waitForFunction(() => document.getElementById('show').textContent === 'The PDF could not be loaded. Check the internet, then press it again.');
     await page.close();
   });
 
@@ -272,12 +481,71 @@ describe('the Sparks remote on the classroom screen', { skip: SKIP }, () => {
     await page.waitForTimeout(600);
     assert.equal(worker.reads, reads, 'no backup reads on a Tuesday');
     // ...the Worker's doorbell for the preview (classroom.js press rings) brings it.
-    worker.stage = { ...worker.stage, rev: 1, preview: { look: 'cubbies', until: Date.now() + 1500 } };
+    worker.stage = { ...worker.stage, rev: 1, preview: { look: 'cubbies', until: Date.now() + 3000 } };
     const frame = page.frame({ url: /\/lobby\/\?club=sparks/ });
     await frame.evaluate(() => window.postMessage({ post: { type: 'awana-display:sync-doorbell', what: 'classroom', rev: 1 } }, location.origin));
     await page.waitForFunction(() => document.documentElement.dataset.phase === 'cubbies');
     assert.equal(await page.isVisible('#cubbies'), true);
-    await page.waitForFunction(() => document.documentElement.dataset.phase === 'off', null, { timeout: 4000 });
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'off', null, { timeout: 8000 });
+    await page.close();
+  });
+
+  it('the Sparks screen goes up and comes off under the swoop, whole; a fast press then Back never shows it', async () => {
+    const page = await open('?now=2026-10-14T23:40:00Z'); // the Sparks lobby
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'lobby');
+    await page.evaluate(() => {
+      window.__phases = [];
+      const swoop = document.getElementById('swoop');
+      new MutationObserver(() => {
+        const phase = document.documentElement.dataset.phase;
+        if (window.__phases.at(-1)?.phase === phase) return;
+        const sparks = document.getElementById('sparks');
+        window.__phases.push({ phase, under: swoop.classList.contains('is-sweeping'), parting: swoop.classList.contains('is-parting'), back: swoop.classList.contains('is-back'), arriving: sparks.classList.contains('is-arriving') });
+      }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-phase'] });
+    });
+    const hold = (on) => { worker.stage = { ...worker.stage, rev: worker.stage.rev + 1, preview: on ? { look: 'sparks', until: Date.now() + 60000, held: true } : null }; };
+    hold(true);
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    // The whole card is there under the band: nothing of it flies in afterwards.
+    assert.equal(await page.isVisible('#sparks .cr-headline'), true);
+    await page.waitForFunction(() => !document.querySelector('.cr-swoop.is-sweeping'));
+    hold(false);
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'lobby');
+    assert.deepEqual(await page.evaluate(() => window.__phases), [
+      { phase: 'sparks', under: true, parting: false, back: false, arriving: false },
+      { phase: 'lobby', under: true, parting: false, back: true, arriving: false },
+    ]);
+    await page.waitForFunction(() => !document.querySelector('.cr-swoop.is-sweeping'));
+    // Taken off while the band is still coming in: what it uncovers is the lobby.
+    await page.evaluate(() => { window.classroomStageTuning.swoopMs = 900; });
+    hold(true);
+    await page.waitForSelector('.cr-swoop.is-sweeping', { state: 'attached' });
+    hold(false);
+    await page.waitForFunction(() => !document.querySelector('.cr-swoop.is-sweeping'));
+    await page.waitForTimeout(400);
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.phase), 'lobby');
+    assert.equal(await page.evaluate(() => window.__phases.length), 2, 'the Sparks screen was never shown');
+    // From a button straight to the Sparks screen: one sweep, not two.
+    show(TEXT);
+    await page.waitForSelector('#show:not([hidden]) .cr-show-words');
+    await page.waitForFunction(() => !document.querySelector('.cr-swoop.is-sweeping'));
+    await page.evaluate(() => { window.__sweeps = 0; const s = document.getElementById('swoop'); let on = false; new MutationObserver(() => { const now = s.classList.contains('is-sweeping'); if (now && !on) window.__sweeps += 1; on = now; }).observe(s, { attributes: true }); });
+    worker.stage = { ...worker.stage, rev: worker.stage.rev + 1, show: null, preview: { look: 'sparks', until: Date.now() + 60000, held: true } };
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks' && document.getElementById('show').hidden);
+    await page.waitForFunction(() => !document.querySelector('.cr-swoop.is-sweeping'));
+    await page.waitForTimeout(500);
+    assert.equal(await page.evaluate(() => window.__sweeps), 1);
+    await page.close();
+  });
+
+  it('with reduced motion the Sparks screen is simply there', async () => {
+    const page = await open('?now=2026-10-14T23:40:00Z');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'lobby' && !document.documentElement.classList.contains('cr-motion'));
+    await page.evaluate(() => { window.__swept = false; const s = document.getElementById('swoop'); new MutationObserver(() => { window.__swept = window.__swept || s.classList.contains('is-sweeping'); }).observe(s, { attributes: true }); });
+    worker.stage = { ...worker.stage, rev: worker.stage.rev + 1, preview: { look: 'sparks', until: Date.now() + 60000, held: true } };
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    assert.equal(await page.evaluate(() => window.__swept), false);
     await page.close();
   });
 

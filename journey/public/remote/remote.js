@@ -24,6 +24,7 @@ const SESSION_RE = /^v1\.\d+\.\d+\.[A-Za-z0-9_-]{20,}$/;
 const SYNC_INDEX = new URL('../../lobby/shared/sync.json', location.href).href;
 const LESSONS_URL = new URL('../lessons.json', location.href).href;
 const ANSWERS_URL = new URL('../slide-answers.json', location.href).href;
+const VERSES_URL = new URL('../core-verses.json', location.href).href;
 const ANSWERS_CACHE = 'journey-remote-v1';
 const REQUEST_TIMEOUT_MS = 8000;
 // A test may shorten these (read at each use).
@@ -49,6 +50,7 @@ let pollTimer = null;
 let renderTimer = null;
 let lessons = [];
 let answersFile = null;
+let coreVerses = null; // core-verses.json: the reference on each week's Core Verse slide
 let pendingPick = null;
 let pendingPress = null; // this phone's latest press, until the screen names it: { action, id, at }
 let slidesArmedAt = 0; // the first tap of a two-tap "Skip to teaching slides" (Date.now())
@@ -218,12 +220,13 @@ function render() {
   $('online').textContent = String(state.online);
   showProblem();
 
-  const d = logic.describeNow(kiosk, { serverNowMs: serverNowMs() });
+  const d = logic.describeNow(kiosk, { serverNowMs: serverNowMs(), verses: coreVerses });
   // No fresh answer: what is shown is the last thing heard, and it says so.
   const stale = failures >= tuning().failuresBeforeWarning || (typeof navigator.onLine === 'boolean' && !navigator.onLine);
   $('now').classList.toggle('is-stale', stale);
   setText($('now-kicker'), stale ? 'Last heard from the screen · not live' : d.kicker);
   setText($('now-main'), d.main);
+  $('now-main').classList.toggle('is-long', Boolean(now && now.scripture) && d.main.length > 18);
   setText($('now-sub'), d.sub);
   setText($('now-detail'), d.detail);
   const mode = logic.layoutMode(now);
@@ -234,12 +237,20 @@ function render() {
   setText($('now-wait'), wait || '');
   renderPressStatus(now);
 
+  // Scripture over the screen: Take it down in reach, and nothing that works what it covers.
+  const down = logic.takeDownPlace(now);
+  $('btn-down').hidden = down !== 'top';
+  $('btn-down-pad').hidden = down !== 'pad';
+  // On the Core Verse slide: its words one tap away, below the pad.
+  const verse = logic.coreVerse(coreVerses, now);
+  $('btn-verse').hidden = !verse;
+  if (verse) setText($('btn-verse'), `Show ${verse} on the screen`);
   // Begin: only on the lesson's start screen, big and hot (anywhere else the screen skips it).
-  $('btn-begin').hidden = !(now && now.view === 'splash');
+  $('btn-begin').hidden = Boolean(down) || !(now && now.view === 'splash');
   setText($('btn-begin'), logic.beginWords(now));
   // Go to the Journey screen: only over the Check-in Display or Trek's card.
   const journey = logic.journeyButton(now);
-  $('btn-journey').hidden = journey.hidden;
+  $('btn-journey').hidden = Boolean(down) || journey.hidden;
   setText($('btn-journey'), journey.label);
 
   // Slide buttons: Next reads Finish on the last slide (the kiosk's own word).
@@ -247,7 +258,11 @@ function render() {
   // Scripture over the screen (2026-11-29): the pad turns its pages.
   const sc = now && now.scripture;
   // Not on the slides: the pad steps back (still pressable; the screen says why it skipped).
-  $('slide-pad').classList.toggle('is-quiet', !onSlides && !sc);
+  // Under Scripture too: Take it down is the hot one then.
+  $('slide-pad').classList.toggle('is-quiet', !onSlides || Boolean(sc));
+  const turn = logic.pageButtons(now);
+  $('btn-prev').disabled = !turn.back;
+  $('btn-next').disabled = !turn.next;
   setText($('next-label'), sc ? 'Next page' : onSlides && now.slide.n === now.slide.of ? 'Finish' : 'Next');
   $('sc-down').hidden = !sc;
   // Scripture just went up (owner 2026-11-29): open its fold so Take it down is in sight.
@@ -280,6 +295,7 @@ function render() {
    (sending, sent, no answer), then how the screen says it went. */
 function renderPressStatus(now) {
   if (pendingPress && pendingPress.id && now && now.last && now.last.id === pendingPress.id) pendingPress = null;
+  if (pendingPress && pendingPress.failed && !logic.pressWords(pendingPress, now, Date.now())) pendingPress = null; // another press has been done since
   const mine = logic.pressWords(pendingPress, now, Date.now(), tuning().pressAnswerMs);
   const el = $('now-last');
   const text = mine ? mine.text : logic.lastWords(now);
@@ -407,7 +423,7 @@ async function press(action, data, button) {
   const s = session();
   if (!s) { showSignedOut('Type the passphrase to use the remote.'); return; }
   // Said at once under the buttons: on its way, then how the screen took it.
-  const mine = { action, id: null, at: Date.now() };
+  const mine = { action, id: null, at: Date.now(), failed: '', lastId: null };
   pendingPress = mine;
   renderPressNow();
   const res = await request('/v1/journey/remote', { method: 'POST', body: data === undefined ? { action } : { action, data }, session: s });
@@ -417,17 +433,14 @@ async function press(action, data, button) {
       mine.id = res.body.id;
       mine.at = Date.now();
     } else {
-      pendingPress = null;
+      // Kept as the press's own state, so the next redraw says it again and never
+      // shows the tick of the press before it.
+      const kiosk = state && logic.pickKiosk(state.kiosks);
+      mine.failed = logic.failWords(res.status, res.body && res.body.error);
+      mine.at = Date.now();
+      mine.lastId = kiosk ? (kiosk.now && kiosk.now.last ? kiosk.now.last.id : null) : undefined;
     }
     renderPressNow();
-  }
-  const note = $('now-last');
-  if (!res.ok) {
-    note.hidden = false;
-    note.dataset.ok = 'false';
-    note.textContent = res.status === 429 ? 'Too many presses at once. Wait a moment.'
-      : res.status === 0 ? 'Not sent: this phone has no connection. Press again.'
-        : (res.body && res.body.error) || 'Not sent.';
   }
   // The screens act within about a second: look again sooner than usual.
   scheduleNextPoll(tuning().afterPressMs);
@@ -494,6 +507,19 @@ let scLookup = null;
 let scLooked = null; // { key, found }
 let scTimer = null;
 
+/* The version this phone last used for a Scripture (KJV to begin with). */
+function savedVersion() {
+  const saved = store.get('awanaScriptureVersion.v1');
+  return rules.JOURNEY_SCRIPTURE_VERSIONS.includes(saved) ? saved : 'KJV';
+}
+
+/* "Show Isaiah 33:17 on the screen": the verse of the slide on the wall. */
+function onVerse(event) {
+  const kiosk = state && logic.pickKiosk(state.kiosks);
+  const ref = logic.coreVerse(coreVerses, kiosk && kiosk.now);
+  if (ref) press('scripture', { ref, version: savedVersion() }, event.currentTarget);
+}
+
 const scVersion = () => (rules && rules.JOURNEY_SCRIPTURE_VERSIONS.includes($('sc-ver').value) ? $('sc-ver').value : 'KJV');
 
 async function openScripture() {
@@ -507,8 +533,7 @@ async function openScripture() {
       o.textContent = `${id} · ${SC_VERSION_NAMES[id] || id}`;
       $('sc-ver').append(o);
     }
-    const saved = store.get('awanaScriptureVersion.v1');
-    $('sc-ver').value = rules.JOURNEY_SCRIPTURE_VERSIONS.includes(saved) ? saved : 'KJV';
+    $('sc-ver').value = savedVersion();
     $('sc-ver').addEventListener('change', () => { store.set('awanaScriptureVersion.v1', scVersion()); scDrawVersion(); scLooked = null; $('sc-preview').hidden = true; if ($('sc-ref').value.trim()) scSoon(); });
     attachAutocomplete({ input: $('sc-ref'), list: $('sc-suggest'), hint: $('sc-hint'), index: () => scLookup.loadedIndex(scVersion()), onPick: scSoon });
     $('sc-ref').addEventListener('input', scSoon);
@@ -672,6 +697,16 @@ async function loadAnswers() {
   render();
 }
 
+/* The core verses' references. Without them the button is simply not there;
+   asked for again when the phone is back online. */
+async function loadVerses() {
+  try {
+    const res = await fetch(VERSES_URL, { cache: 'no-cache', signal: AbortSignal.timeout ? AbortSignal.timeout(REQUEST_TIMEOUT_MS) : undefined });
+    if (res.ok) coreVerses = logic.cleanVersesFile(await res.json());
+  } catch { /* offline: tried again on 'online' */ }
+  render();
+}
+
 /* ── Stay awake ── */
 
 async function holdWake() {
@@ -695,7 +730,8 @@ async function start() {
   [rules, logic] = await Promise.all([import(`../src/shared/journeyRemote.js${V}`), import(`./logic.js${V}`)]);
   $('signin-form').addEventListener('submit', signIn);
   $('signout').addEventListener('click', signOut);
-  for (const id of ['btn-begin', 'btn-journey', 'btn-prev', 'btn-next', 'btn-slides']) $(id).addEventListener('click', onPadClick);
+  for (const id of ['btn-begin', 'btn-journey', 'btn-down', 'btn-down-pad', 'btn-prev', 'btn-next', 'btn-slides']) $(id).addEventListener('click', onPadClick);
+  $('btn-verse').addEventListener('click', onVerse);
   document.querySelector('.video').addEventListener('click', onPadClick);
   $('scripture').addEventListener('toggle', openScripture);
   $('sc-form').addEventListener('submit', scShow);
@@ -708,7 +744,7 @@ async function start() {
     if (document.hidden) { stopPolling(); clearTimeout(renderTimer); return; }
     if (session()) { startPolling(); holdWake(); }
   });
-  window.addEventListener('online', () => { if (session()) startPolling(); });
+  window.addEventListener('online', () => { if (session()) startPolling(); if (!coreVerses) loadVerses(); });
   window.addEventListener('offline', render);
   window.addEventListener('storage', (e) => {
     if (e.key !== SESSION_KEY && e.key !== null) return;
@@ -724,6 +760,7 @@ async function start() {
 
   loadLessons();
   loadAnswers();
+  loadVerses();
   if (session() && base) showSignedIn();
   else showSignedOut(base ? '' : 'The sync service is not reachable right now. Reload in a minute.');
 }
