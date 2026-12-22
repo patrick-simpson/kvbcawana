@@ -569,6 +569,47 @@ test('Scripture on the screen: Take it down is in reach, Begin waits, and Back a
   });
 });
 
+test('the core verse slide: one tap below the pad shows its words, and Back and Next do not move', { skip }, async () => {
+  await withBrowser(async (browser) => {
+    const id = 'jk_aaaaaaaaaaaaaaaaaaaa';
+    const kiosk = (now) => [{ id, name: 'Journey kiosk', online: true, now }];
+    for (const viewport of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
+      const { page, calls, ctl, context } = await openRemote(browser, viewport, { kiosks: kiosk({ ...NOW.slides(8, 1, 7), last: null }) });
+      const presses = () => calls.filter((c) => c.path === '/v1/journey/remote').map((c) => c.body);
+      const pressed = async (n) => { for (let i = 0; i < 50 && presses().length < n; i += 1) await page.waitForTimeout(20); return presses()[n - 1]; };
+      await waitForMain(page, 'Slides 1 of 7');
+      assert.equal(await page.isVisible('#btn-verse'), false, 'not on the title slide');
+      const pad = await box(page, '#slide-pad');
+      ctl.kiosks = kiosk({ ...NOW.slides(8, 2, 7), last: null });
+      await page.waitForSelector('#btn-verse:not([hidden])');
+      // Week 8 has the longest reference of the course.
+      assert.equal(await page.textContent('#btn-verse'), 'Show Ecclesiastes 12:13-14 on the screen');
+      assert.equal(await page.textContent('#now-detail'), 'Verse · Ecclesiastes 12:13-14');
+      assert.equal(await page.$eval('#now-detail', (el) => el.scrollWidth <= el.clientWidth), true);
+      assert.deepEqual(await box(page, '#slide-pad'), pad, 'the pad has not moved');
+      const b = await box(page, '#btn-verse');
+      assert.ok(b.y >= pad.y + pad.height && b.y + b.height <= viewport.height, 'under the pad, in sight');
+      assert.equal(await page.$eval('#btn-verse', (el) => el.scrollWidth <= el.clientWidth), true);
+      await page.click('#btn-verse');
+      assert.deepEqual(await pressed(1), { action: 'scripture', data: { ref: 'Ecclesiastes 12:13-14', version: 'KJV' } });
+      // Up: Take it down takes its place.
+      ctl.kiosks = kiosk({ ...NOW.slides(8, 2, 7), last: null, scripture: { label: 'Ecclesiastes 12:13-14 (KJV)', n: 1, of: 1 } });
+      await page.waitForSelector('#btn-down-pad:not([hidden])');
+      assert.equal(await page.isVisible('#btn-verse'), false);
+      assert.equal(await page.$eval('#now-main', (el) => el.scrollWidth <= el.clientWidth), true, 'the longest reference fits');
+      assert.equal((await box(page, '#btn-down-pad')).y, b.y);
+      assert.deepEqual(await box(page, '#slide-pad'), pad);
+      // The version this phone used last.
+      await page.evaluate(() => localStorage.setItem('awanaScriptureVersion.v1', 'ESV'));
+      ctl.kiosks = kiosk({ ...NOW.slides(14, 2, 7), last: null });
+      await page.waitForFunction(() => document.getElementById('btn-verse').textContent.includes('Isaiah 33:17'));
+      await page.click('#btn-verse');
+      assert.deepEqual(await pressed(2), { action: 'scripture', data: { ref: 'Isaiah 33:17', version: 'ESV' } });
+      await context.close();
+    }
+  });
+});
+
 test('a press that did not go out stays "Not sent" through the next checks, with no tick; the next press clears it', { skip }, async () => {
   await withBrowser(async (browser) => {
     const { page, ctl, context } = await openRemote(browser, { width: 390, height: 844 }, {

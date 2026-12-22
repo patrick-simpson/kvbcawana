@@ -127,6 +127,9 @@ body {
 .now { border-color: var(--r-deep); box-shadow: 0 5px 0 var(--r-deep); }
 .now-sub { margin: 0; min-height: 1.4em; font-weight: 600; color: var(--r-text); overflow-wrap: anywhere; }
 .now-detail { margin: 4px 0 0; min-height: 1.4em; color: #4A4458; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A long reference with a Scripture up ("Ecclesiastes 12:13-14 (KJV)"): smaller, on one
+   line of the same height, so the card and the pad below it stay where they are. */
+.now .shout.is-long { font-size: 1.28rem; line-height: 2.02125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Not live (no internet, the service unreachable): the last thing heard, greyed. */
 .now.is-stale { border-color: #4A4458; box-shadow: 0 5px 0 #4A4458; }
 .now.is-stale .shout, .now.is-stale .kicker { color: #4A4458; }

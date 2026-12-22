@@ -126,7 +126,7 @@ function weekLine(now) {
 }
 
 /* The readout: { kicker, main, sub, detail } in plain words. */
-export function describeNow(kiosk, { serverNowMs } = {}) {
+export function describeNow(kiosk, { serverNowMs, verses } = {}) {
   if (!kiosk) return { kicker: 'On the screen now', main: 'No Journey screen yet', sub: 'Sign a Journey screen in with the passphrase (its Settings → Sync).', detail: '' };
   const now = kiosk.now;
   const kicker = now && now.preview ? 'On the screen now · picked lesson' : 'On the screen now';
@@ -142,7 +142,8 @@ export function describeNow(kiosk, { serverNowMs } = {}) {
     case 'slides': {
       const s = now.slide;
       if (!s) return { kicker, main: 'Teaching slides', sub, detail: '' };
-      const label = s.kind === 'template' ? (s.heading || '') : SLIDE_WORDS[s.kind] || '';
+      const verse = coreVerse(verses, now);
+      const label = verse ? `${SLIDE_WORDS.verse} · ${verse}` : s.kind === 'template' ? (s.heading || '') : SLIDE_WORDS[s.kind] || '';
       return { kicker, main: `Slides ${s.n} of ${s.of}`, sub, detail: label };
     }
     case 'video': {
@@ -251,6 +252,20 @@ export const END_CONFIRM_WORDS = 'Tap again to stop it';
 export function takeDownPlace(now) {
   if (!now || !now.scripture) return '';
   return now.view === 'slides' ? 'pad' : 'top';
+}
+
+/* The reference on the Core Verse slide the wall is showing (core-verses.json), or ''.
+   Nothing while a Scripture covers it: Take it down stands there then. */
+export function coreVerse(verses, now) {
+  if (!verses || !now || now.view !== 'slides' || now.scripture || !now.slide || now.slide.kind !== 'verse') return '';
+  return verses[String(now.week)] || '';
+}
+
+/* core-verses.json, checked before any of it is used: { "14": "Isaiah 33:17", ... }, or null. */
+export function cleanVersesFile(raw) {
+  if (!raw || typeof raw !== 'object' || raw.version !== 1 || !raw.weeks || typeof raw.weeks !== 'object') return null;
+  return Object.fromEntries(Object.entries(raw.weeks).filter(([week, ref]) => /^\d{1,2}$/.test(week)
+    && typeof ref === 'string' && /^[1-3]?[A-Za-z ]{2,24} \d{1,3}:\d{1,3}(-\d{1,3})?$/.test(ref)));
 }
 
 /* Which of Back and Next can turn a page of the Scripture on the screen. Both

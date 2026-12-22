@@ -1,13 +1,17 @@
 // The phone remote's words and choices (public/remote/logic.js), pure.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import {
   answersFor, beginWords, cleanAnswersFile, describeNow, formatTime, lastWords, layoutMode, needsConfirm, pickKiosk, pressWords, slidesButton, videoPosition, volumeView,
   CHOICES, PRESS_ANSWER_MS, REASON_WORDS, SLIDES_CONFIRM_WORDS,
 } from '../public/remote/logic.js';
-import { JOURNEY_PICKER_CHOICES, JOURNEY_REMOTE_REASONS } from '../../shared/journeyRemote.js';
+import { JOURNEY_PICKER_CHOICES, JOURNEY_REMOTE_REASONS, sanitizeJourneyRemote } from '../../shared/journeyRemote.js';
+import { createLookup } from '../../site/cast/bible/lookup.js';
 import * as logic from '../public/remote/logic.js';
 
+const VERSES = JSON.parse(readFileSync(new URL('../public/core-verses.json', import.meta.url), 'utf8'));
 const slides = (n, of, kind = 'title', lines = []) => ({ view: 'slides', week: 5, title: 'Unit 2, Lesson 1: Worldview', preview: false, wait: null, slide: { n, of, kind, heading: null, lines }, last: null, at: null });
 
 test('which screen the readout follows', () => {
@@ -190,4 +194,40 @@ test('a press that was not sent says so for a few seconds, and never turns into 
   assert.deepEqual(pressWords(failed, before, 1001 + logic.PRESS_FAILED_MS), { text: '', ok: false }, 'then nothing, not "Next: done"');
   assert.deepEqual(pressWords(failed, null, 9000), { text: '', ok: false });
   assert.equal(pressWords(failed, { last: { id: 'r2', action: 'slide-prev', ok: true } }, 9000), null, 'a newer press is told as usual');
+});
+
+test('the core verse: named and offered on that slide only, and never while a Scripture is up', () => {
+  const verses = logic.cleanVersesFile(VERSES);
+  const now = { ...slides(2, 7, 'verse'), week: 14 };
+  assert.equal(logic.coreVerse(verses, now), 'Isaiah 33:17');
+  assert.equal(describeNow({ online: true, now }, { verses }).detail, 'Verse · Isaiah 33:17');
+  for (const kind of ['title', 'misconception', 'illumination', 'questions', 'template']) assert.equal(logic.coreVerse(verses, { ...now, slide: { ...now.slide, kind } }), '', kind);
+  assert.equal(logic.coreVerse(verses, { ...now, scripture: { label: 'Isaiah 33:17 (KJV)', n: 1, of: 1 } }), '');
+  assert.equal(logic.coreVerse(verses, { ...now, week: null }), '');
+  // No list, or a bad one: no button, and the readout says what it did before.
+  assert.equal(logic.coreVerse(null, now), '');
+  assert.equal(describeNow({ online: true, now }).detail, 'Verse');
+  assert.equal(logic.cleanVersesFile({ weeks: {} }), null);
+  assert.deepEqual(logic.cleanVersesFile({ version: 1, weeks: { 1: 'John 3:16', 2: '<b>hello</b>', x: 'John 3:16' } }), { 1: 'John 3:16' });
+});
+
+test('all 32 core verses: a press the service takes, and words the King James lookup finds', async () => {
+  const bible = new URL('../../site/cast/bible/', import.meta.url);
+  const lookup = createLookup({
+    base: bible,
+    esv: async () => ({ ok: false, status: 0, body: null }),
+    fetchFn: async (url) => ({ ok: true, json: async () => JSON.parse(await readFile(new URL(url), 'utf8')) }),
+  });
+  const verses = logic.cleanVersesFile(VERSES);
+  assert.deepEqual(Object.keys(verses), Array.from({ length: 32 }, (_, i) => String(i + 1)));
+  for (const [week, ref] of Object.entries(verses)) {
+    for (const version of ['KJV', 'ESV']) assert.ok(sanitizeJourneyRemote('scripture', { ref, version }), `week ${week}: ${ref}`);
+    const found = await lookup.look(ref, 'KJV');
+    assert.ok(found.ok, `week ${week}: ${ref}: ${found.error}`);
+    assert.equal(found.ref.replace('Psalms', 'Psalm'), ref);
+    const [, from, to] = /:(\d+)(?:-(\d+))?$/.exec(ref).map(Number);
+    const words = found.pages.join(' ');
+    // Every verse of it is there, with words after its number.
+    for (let n = from; n <= (to || from); n += 1) assert.match(words, to ? new RegExp(`\\[${n}\\] *\\w`) : /\w{3}/, `${ref}, verse ${n}`);
+  }
 });

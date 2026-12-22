@@ -24,6 +24,7 @@ const SESSION_RE = /^v1\.\d+\.\d+\.[A-Za-z0-9_-]{20,}$/;
 const SYNC_INDEX = new URL('../../lobby/shared/sync.json', location.href).href;
 const LESSONS_URL = new URL('../lessons.json', location.href).href;
 const ANSWERS_URL = new URL('../slide-answers.json', location.href).href;
+const VERSES_URL = new URL('../core-verses.json', location.href).href;
 const ANSWERS_CACHE = 'journey-remote-v1';
 const REQUEST_TIMEOUT_MS = 8000;
 // A test may shorten these (read at each use).
@@ -49,6 +50,7 @@ let pollTimer = null;
 let renderTimer = null;
 let lessons = [];
 let answersFile = null;
+let coreVerses = null; // core-verses.json: the reference on each week's Core Verse slide
 let pendingPick = null;
 let pendingPress = null; // this phone's latest press, until the screen names it: { action, id, at }
 let slidesArmedAt = 0; // the first tap of a two-tap "Skip to teaching slides" (Date.now())
@@ -218,12 +220,13 @@ function render() {
   $('online').textContent = String(state.online);
   showProblem();
 
-  const d = logic.describeNow(kiosk, { serverNowMs: serverNowMs() });
+  const d = logic.describeNow(kiosk, { serverNowMs: serverNowMs(), verses: coreVerses });
   // No fresh answer: what is shown is the last thing heard, and it says so.
   const stale = failures >= tuning().failuresBeforeWarning || (typeof navigator.onLine === 'boolean' && !navigator.onLine);
   $('now').classList.toggle('is-stale', stale);
   setText($('now-kicker'), stale ? 'Last heard from the screen · not live' : d.kicker);
   setText($('now-main'), d.main);
+  $('now-main').classList.toggle('is-long', Boolean(now && now.scripture) && d.main.length > 18);
   setText($('now-sub'), d.sub);
   setText($('now-detail'), d.detail);
   const mode = logic.layoutMode(now);
@@ -238,6 +241,10 @@ function render() {
   const down = logic.takeDownPlace(now);
   $('btn-down').hidden = down !== 'top';
   $('btn-down-pad').hidden = down !== 'pad';
+  // On the Core Verse slide: its words one tap away, below the pad.
+  const verse = logic.coreVerse(coreVerses, now);
+  $('btn-verse').hidden = !verse;
+  if (verse) setText($('btn-verse'), `Show ${verse} on the screen`);
   // Begin: only on the lesson's start screen, big and hot (anywhere else the screen skips it).
   $('btn-begin').hidden = Boolean(down) || !(now && now.view === 'splash');
   setText($('btn-begin'), logic.beginWords(now));
@@ -500,6 +507,19 @@ let scLookup = null;
 let scLooked = null; // { key, found }
 let scTimer = null;
 
+/* The version this phone last used for a Scripture (KJV to begin with). */
+function savedVersion() {
+  const saved = store.get('awanaScriptureVersion.v1');
+  return rules.JOURNEY_SCRIPTURE_VERSIONS.includes(saved) ? saved : 'KJV';
+}
+
+/* "Show Isaiah 33:17 on the screen": the verse of the slide on the wall. */
+function onVerse(event) {
+  const kiosk = state && logic.pickKiosk(state.kiosks);
+  const ref = logic.coreVerse(coreVerses, kiosk && kiosk.now);
+  if (ref) press('scripture', { ref, version: savedVersion() }, event.currentTarget);
+}
+
 const scVersion = () => (rules && rules.JOURNEY_SCRIPTURE_VERSIONS.includes($('sc-ver').value) ? $('sc-ver').value : 'KJV');
 
 async function openScripture() {
@@ -513,8 +533,7 @@ async function openScripture() {
       o.textContent = `${id} · ${SC_VERSION_NAMES[id] || id}`;
       $('sc-ver').append(o);
     }
-    const saved = store.get('awanaScriptureVersion.v1');
-    $('sc-ver').value = rules.JOURNEY_SCRIPTURE_VERSIONS.includes(saved) ? saved : 'KJV';
+    $('sc-ver').value = savedVersion();
     $('sc-ver').addEventListener('change', () => { store.set('awanaScriptureVersion.v1', scVersion()); scDrawVersion(); scLooked = null; $('sc-preview').hidden = true; if ($('sc-ref').value.trim()) scSoon(); });
     attachAutocomplete({ input: $('sc-ref'), list: $('sc-suggest'), hint: $('sc-hint'), index: () => scLookup.loadedIndex(scVersion()), onPick: scSoon });
     $('sc-ref').addEventListener('input', scSoon);
@@ -678,6 +697,16 @@ async function loadAnswers() {
   render();
 }
 
+/* The core verses' references. Without them the button is simply not there;
+   asked for again when the phone is back online. */
+async function loadVerses() {
+  try {
+    const res = await fetch(VERSES_URL, { cache: 'no-cache', signal: AbortSignal.timeout ? AbortSignal.timeout(REQUEST_TIMEOUT_MS) : undefined });
+    if (res.ok) coreVerses = logic.cleanVersesFile(await res.json());
+  } catch { /* offline: tried again on 'online' */ }
+  render();
+}
+
 /* ── Stay awake ── */
 
 async function holdWake() {
@@ -702,6 +731,7 @@ async function start() {
   $('signin-form').addEventListener('submit', signIn);
   $('signout').addEventListener('click', signOut);
   for (const id of ['btn-begin', 'btn-journey', 'btn-down', 'btn-down-pad', 'btn-prev', 'btn-next', 'btn-slides']) $(id).addEventListener('click', onPadClick);
+  $('btn-verse').addEventListener('click', onVerse);
   document.querySelector('.video').addEventListener('click', onPadClick);
   $('scripture').addEventListener('toggle', openScripture);
   $('sc-form').addEventListener('submit', scShow);
@@ -714,7 +744,7 @@ async function start() {
     if (document.hidden) { stopPolling(); clearTimeout(renderTimer); return; }
     if (session()) { startPolling(); holdWake(); }
   });
-  window.addEventListener('online', () => { if (session()) startPolling(); });
+  window.addEventListener('online', () => { if (session()) startPolling(); if (!coreVerses) loadVerses(); });
   window.addEventListener('offline', render);
   window.addEventListener('storage', (e) => {
     if (e.key !== SESSION_KEY && e.key !== null) return;
@@ -730,6 +760,7 @@ async function start() {
 
   loadLessons();
   loadAnswers();
+  loadVerses();
   if (session() && base) showSignedIn();
   else showSignedOut(base ? '' : 'The sync service is not reachable right now. Reload in a minute.');
 }
