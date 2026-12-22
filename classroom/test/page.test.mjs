@@ -207,6 +207,24 @@ describe('the black board (owner 2026-10-18)', { skip: SKIP }, () => {
     await page.close();
   });
 
+  it('"Show the card again" draws the ink back off the card, which is already there', async () => {
+    const page = await open('?now=2026-10-14T23:10:00Z');
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    await lifted(page);
+    await page.waitForFunction(() => document.getElementById('board').classList.contains('is-spilled'), null, { timeout: 15000 });
+    await page.click('#board .cr-board-undo');
+    const at = await page.evaluate(() => { const b = document.getElementById('board'); return { draining: b.classList.contains('is-draining'), hidden: b.hidden, card: !document.getElementById('sparks').hidden, up: document.documentElement.classList.contains('cr-board-up'), see: getComputedStyle(b).backgroundColor }; });
+    assert.deepEqual(at, { draining: true, hidden: false, card: true, up: false, see: 'rgba(0, 0, 0, 0)' });
+    await page.waitForSelector('#board', { state: 'hidden', timeout: 3000 });
+    // Reduced motion: at once.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForFunction(() => !document.documentElement.classList.contains('cr-motion'));
+    await lifted(page);
+    await page.waitForSelector('#board:not([hidden])');
+    assert.equal(await page.evaluate(() => { document.querySelector('#board .cr-board-undo').click(); return document.getElementById('board').hidden; }), true);
+    await page.close();
+  });
+
   it('welcomes the club on the board, centred', async () => {
     const page = await open('?now=2026-10-14T23:40:00Z');
     await page.waitForFunction(() => document.documentElement.dataset.phase === 'lobby');

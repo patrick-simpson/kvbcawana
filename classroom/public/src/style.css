@@ -635,6 +635,12 @@ html[data-phase="configure"] .cr-black { display: none; }
   html.cr-motion .cr-board.is-spilled .cr-chip { animation: cr-pop 700ms var(--brand-ease-pop, ease-out) backwards; }
   html.cr-motion .cr-board.is-spilled .cr-board-undo { animation: cr-fade 500ms ease-out 250ms backwards; }
 
+  /* "Show the card again": the ink runs back the way it came. */
+  html.cr-motion .cr-board.is-draining { background: transparent; pointer-events: none; }
+  html.cr-motion .cr-board.is-draining > :not(.cr-spill) { visibility: hidden; }
+  html.cr-motion .cr-board.is-draining .cr-spill { display: block; }
+  html.cr-motion .cr-board.is-draining .cr-spill-blob { animation: cr-spill 600ms cubic-bezier(0.6, 0, 0.8, 0.6) reverse both; }
+
   /* The remote's handbook swoop, a PDF's page turn, Sparky's flight. */
   html.cr-motion .cr-swoop.is-sweeping .cr-swoop-band { animation: cr-swoop-in calc(var(--swoop-ms, 900ms) / 2) linear forwards; }
   html.cr-motion .cr-swoop.is-sweeping.is-parting .cr-swoop-band { animation-name: cr-swoop-out; }

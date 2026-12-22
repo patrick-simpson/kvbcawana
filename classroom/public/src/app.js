@@ -149,10 +149,12 @@ window.addEventListener('storage', (e) => { if (e.key === L.CLUB_COUNTS_KEY) dra
 let phase = /** @type {string} */ ('');
 let clubs = /** @type {string[]} */ ([]);
 const SWAP_MS = 2400;
-function setPhase(next, first) {
+/** `still`: the swoop covers the screen, so the next screen is simply there, finished. */
+function setPhase(next, first, still = false) {
   if (next === phase) return;
   const was = phase;
   phase = next;
+  if (still) { show(next, 'none'); return; }
   if (L.cardClub(/** @type {any} */ (was)) && next === 'black' && motionOk() && !first) {
     const card = cards[/** @type {'cubbies' | 'sparks'} */ (was)];
     card.classList.remove('is-arriving', 'is-calm');
@@ -257,6 +259,22 @@ function spill(from) {
     boardEl.classList.add('is-spilled');
   }, L.SPILL_MS);
 }
+/** "Show the card again": the ink runs back to where it came from, off the card already
+    there (style.css is-draining). The black's own end on the clock has none of this. */
+const DRAIN_MS = 600;
+let drainTimer = 0;
+function drain() {
+  if (!motionOk()) return;
+  boardEl.hidden = false;
+  boardEl.classList.add('is-draining');
+  drainTimer = window.setTimeout(endDrain, DRAIN_MS);
+}
+function endDrain() {
+  clearTimeout(drainTimer);
+  if (!boardEl.classList.contains('is-draining')) return;
+  boardEl.classList.remove('is-draining');
+  boardEl.hidden = !board;
+}
 function endBoard() {
   board = null;
   clearTimeout(undoTimer);
@@ -267,7 +285,8 @@ function endBoard() {
 }
 function drawBoard() {
   const up = Boolean(board);
-  boardEl.hidden = !up;
+  if (up) endDrain();
+  boardEl.hidden = !up && !boardEl.classList.contains('is-draining');
   root.classList.toggle('cr-board-up', up);
   boardChip.dataset.club = up ? L.boardClubs(board.view)[0] : '';
   undoBtn.hidden = !(up && (PREVIEW || Date.now() - board.at < L.BOARD_UNDO_MS));
@@ -292,6 +311,7 @@ undoBtn.addEventListener('click', () => {
   if (!board) return;
   const view = board.view;
   endBoard();
+  drain();
   clubs = L.welcomeClubsAt(church(now()).minutes, night.ready && church(now()).clubNight);
   show(view, 'none');
   drawChips(now().getTime());
@@ -526,8 +546,9 @@ function drawMirror() {
 
 /* ── The clock ──────────────────────────────────────────────────── */
 let first = true;
-function tick() {
+function tick(still = false) {
   if (PREVIEW) return;
+  if (!still) stageApi?.syncLook();
   const at = now();
   const c = church(at);
   const clubNight = night.ready && c.clubNight;
@@ -539,7 +560,7 @@ function tick() {
   const look = stageApi ? stageApi.previewLook() : '';
   const lookClubs = look ? (L.VIEWS.find((v) => v.view === look)?.clubs || []) : null;
   clubs = board ? L.boardClubs(board.view) : lookClubs || L.welcomeClubsAt(c.minutes, clubNight);
-  setPhase(look || L.phaseAt(c.minutes, clubNight), first || boardEnded);
+  setPhase(look || L.phaseAt(c.minutes, clubNight), first || boardEnded, still);
   first = false;
   drawBoard();
   drawWelcomes();
@@ -605,7 +626,7 @@ function preview(what) {
 }
 
 /* ── The Sparks remote (src/stage.js; worker/src/routes.md 10.13) ── */
-let stageApi = /** @type {null | { previewLook: () => string, showing: () => string, videoPlaying: () => boolean, pauseVideo: () => void, report: () => void }} */ (null);
+let stageApi = /** @type {null | { previewLook: () => string, syncLook: () => void, showing: () => string, videoPlaying: () => boolean, pauseVideo: () => void, report: () => void }} */ (null);
 async function startStage() {
   try {
     const [rules, mod] = await Promise.all([
@@ -618,6 +639,8 @@ async function startStage() {
       // Backup reads on the club evening only (shared/clubNight.js); rule not loaded yet = read.
       backupNow: () => (night.rule && typeof night.rule.clubEveningNow === 'function' ? night.rule.clubEveningNow(now()) : true),
       onChange: () => tick(),
+      // A look went up or came down, under the swoop.
+      onLook: () => tick(true),
       // Something new went up: the black board steps aside for it.
       onShow: () => { if (board) endBoard(); drawWelcomes(); },
     });
@@ -632,7 +655,7 @@ if (CONFIGURE) {
   tick();
   startStage();
   loadNight();
-  setInterval(tick, 250);
+  setInterval(() => tick(), 250);
   setInterval(loadNight, NIGHT_REFRESH_MS);
   setInterval(checkBuild, 3 * 60 * 1000);
   window.addEventListener('online', () => { loadNight(); checkBuild(); });

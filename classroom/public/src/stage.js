@@ -55,6 +55,7 @@ const tuning = () => Object.assign({}, TUNING, window.classroomStageTuning || {}
  * @param {{
  *   rules: any, root: HTMLElement, frame: HTMLIFrameElement | null, motionOk: () => boolean,
  *   screen: () => { phase: string, board: boolean }, onChange: () => void, onShow: () => void,
+ *   onLook: () => void,
  * }} deps
  */
 export async function createStage(deps) {
@@ -81,6 +82,8 @@ export async function createStage(deps) {
   let lastReport = '';
   let reportTimer = 0;
   let busy = Promise.resolve();
+  let drawnLook = ''; // the preview or held look on the screen; it changes only under the swoop
+  let changing = 0; // sweeps waiting or running
   const ran = new Set();
 
   const session = () => {
@@ -132,7 +135,7 @@ export async function createStage(deps) {
     if (key !== showKey) {
       const was = showKey;
       showKey = key;
-      busy = busy.then(() => change(next.show, Boolean(was))).catch(() => {});
+      queue(() => change(next.show, Boolean(was)));
     } else if (next.show && next.show.button.kind === 'screen') {
       wantOffer(); // a doorbell or a read: the offer may have come since
     } else if (next.show && next.show.button.kind === 'pdf' && next.show.page !== shownPage) {
@@ -150,6 +153,36 @@ export async function createStage(deps) {
     }
     deps.onChange();
     report();
+  }
+
+  /** One change at a time, in the order they were asked for. */
+  function queue(work) {
+    changing += 1;
+    busy = busy.then(work).catch(() => {}).then(() => { changing -= 1; });
+  }
+
+  /* ── A look (the Sparks screen tile, a /settings preview) goes up and comes down
+     under the swoop too (2026-12-22). app.js reads previewLook() on its clock, which
+     stays what is DRAWN until the band covers the screen; it calls this each tick, as
+     a look also ends by the time alone. ── */
+  function syncLook() {
+    if (changing || wantedLook() === drawnLook) return;
+    // Nobody would see it: under a button's picture, or a /settings minute under the black board.
+    const covered = Boolean(stage.show) || (deps.screen().board && !(stage.preview && stage.preview.held));
+    if (covered) { takeLook(); return; }
+    queue(async () => {
+      if (wantedLook() === drawnLook) return; // pressed and taken off again before it began
+      await sweep(takeLook, !wantedLook());
+    });
+  }
+  /** Draws the look wanted NOW (a press may have changed it while the band came in). */
+  function takeLook() {
+    const next = wantedLook();
+    if (next === drawnLook) return;
+    drawnLook = next;
+    // The Sparks screen from the remote takes the black board down, as any button does.
+    if (next && stage.preview && stage.preview.held) deps.onShow();
+    deps.onLook();
   }
 
   /* ── The handbook swoop: yellow and teal arcs sweep across; the change happens under them ── */
@@ -196,6 +229,7 @@ export async function createStage(deps) {
     if (show && (show.button.kind === 'image' || show.button.kind === 'pdf')) prepared = await fetchFile(show.button.file);
     if (show && showKey !== `${show.button.id}@${show.at}`) return; // replaced while fetching
     await sweep(() => {
+      takeLook(); // a button and the Sparks screen change places in one sweep
       clear();
       if (!show) { layer.hidden = true; root().removeAttribute('data-show'); deps.onShow(); return; }
       layer.hidden = false;
@@ -209,7 +243,7 @@ export async function createStage(deps) {
       else if (b.kind === 'image') drawImage(prepared);
       else if (b.kind === 'pdf') { shownPage = 0; openPdf(b.file, prepared, show.page); }
       else if (b.kind === 'screen') openShare(b);
-    }, !show);
+    }, !show && !wantedLook());
   }
   const root = () => deps.root;
 
@@ -655,7 +689,9 @@ export async function createStage(deps) {
     request('/v1/classroom/now', { method: 'POST', body: { now } }).then((r) => { if (r.ok && r.body) watch = r.body.watch === true; });
   }
 
-  function previewLook() {
+  /** The look on the screen now. */
+  const previewLook = () => drawnLook;
+  function wantedLook() {
     return stage.preview && stage.preview.until > serverNow() ? stage.preview.look : '';
   }
 
@@ -678,6 +714,7 @@ export async function createStage(deps) {
   return {
     /** The look a /settings preview asked for, or ''. */
     previewLook,
+    syncLook,
     /** What the remote has up ('' = nothing). */
     showing: () => (stage.show ? stage.show.button.kind : ''),
     /** A remote video is playing (or buffering) now, or a shared screen is live: the things the opening ceremony never covers. */

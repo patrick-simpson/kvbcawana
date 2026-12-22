@@ -302,12 +302,71 @@ describe('the Sparks remote on the classroom screen', { skip: SKIP }, () => {
     await page.waitForTimeout(600);
     assert.equal(worker.reads, reads, 'no backup reads on a Tuesday');
     // ...the Worker's doorbell for the preview (classroom.js press rings) brings it.
-    worker.stage = { ...worker.stage, rev: 1, preview: { look: 'cubbies', until: Date.now() + 1500 } };
+    worker.stage = { ...worker.stage, rev: 1, preview: { look: 'cubbies', until: Date.now() + 3000 } };
     const frame = page.frame({ url: /\/lobby\/\?club=sparks/ });
     await frame.evaluate(() => window.postMessage({ post: { type: 'awana-display:sync-doorbell', what: 'classroom', rev: 1 } }, location.origin));
     await page.waitForFunction(() => document.documentElement.dataset.phase === 'cubbies');
     assert.equal(await page.isVisible('#cubbies'), true);
-    await page.waitForFunction(() => document.documentElement.dataset.phase === 'off', null, { timeout: 4000 });
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'off', null, { timeout: 8000 });
+    await page.close();
+  });
+
+  it('the Sparks screen goes up and comes off under the swoop, whole; a fast press then Back never shows it', async () => {
+    const page = await open('?now=2026-10-14T23:40:00Z'); // the Sparks lobby
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'lobby');
+    await page.evaluate(() => {
+      window.__phases = [];
+      const swoop = document.getElementById('swoop');
+      new MutationObserver(() => {
+        const phase = document.documentElement.dataset.phase;
+        if (window.__phases.at(-1)?.phase === phase) return;
+        const sparks = document.getElementById('sparks');
+        window.__phases.push({ phase, under: swoop.classList.contains('is-sweeping'), parting: swoop.classList.contains('is-parting'), back: swoop.classList.contains('is-back'), arriving: sparks.classList.contains('is-arriving') });
+      }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-phase'] });
+    });
+    const hold = (on) => { worker.stage = { ...worker.stage, rev: worker.stage.rev + 1, preview: on ? { look: 'sparks', until: Date.now() + 60000, held: true } : null }; };
+    hold(true);
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    // The whole card is there under the band: nothing of it flies in afterwards.
+    assert.equal(await page.isVisible('#sparks .cr-headline'), true);
+    await page.waitForFunction(() => !document.querySelector('.cr-swoop.is-sweeping'));
+    hold(false);
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'lobby');
+    assert.deepEqual(await page.evaluate(() => window.__phases), [
+      { phase: 'sparks', under: true, parting: false, back: false, arriving: false },
+      { phase: 'lobby', under: true, parting: false, back: true, arriving: false },
+    ]);
+    await page.waitForFunction(() => !document.querySelector('.cr-swoop.is-sweeping'));
+    // Taken off while the band is still coming in: what it uncovers is the lobby.
+    await page.evaluate(() => { window.classroomStageTuning.swoopMs = 900; });
+    hold(true);
+    await page.waitForSelector('.cr-swoop.is-sweeping', { state: 'attached' });
+    hold(false);
+    await page.waitForFunction(() => !document.querySelector('.cr-swoop.is-sweeping'));
+    await page.waitForTimeout(400);
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.phase), 'lobby');
+    assert.equal(await page.evaluate(() => window.__phases.length), 2, 'the Sparks screen was never shown');
+    // From a button straight to the Sparks screen: one sweep, not two.
+    show(TEXT);
+    await page.waitForSelector('#show:not([hidden]) .cr-show-words');
+    await page.waitForFunction(() => !document.querySelector('.cr-swoop.is-sweeping'));
+    await page.evaluate(() => { window.__sweeps = 0; const s = document.getElementById('swoop'); let on = false; new MutationObserver(() => { const now = s.classList.contains('is-sweeping'); if (now && !on) window.__sweeps += 1; on = now; }).observe(s, { attributes: true }); });
+    worker.stage = { ...worker.stage, rev: worker.stage.rev + 1, show: null, preview: { look: 'sparks', until: Date.now() + 60000, held: true } };
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks' && document.getElementById('show').hidden);
+    await page.waitForFunction(() => !document.querySelector('.cr-swoop.is-sweeping'));
+    await page.waitForTimeout(500);
+    assert.equal(await page.evaluate(() => window.__sweeps), 1);
+    await page.close();
+  });
+
+  it('with reduced motion the Sparks screen is simply there', async () => {
+    const page = await open('?now=2026-10-14T23:40:00Z');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'lobby' && !document.documentElement.classList.contains('cr-motion'));
+    await page.evaluate(() => { window.__swept = false; const s = document.getElementById('swoop'); new MutationObserver(() => { window.__swept = window.__swept || s.classList.contains('is-sweeping'); }).observe(s, { attributes: true }); });
+    worker.stage = { ...worker.stage, rev: worker.stage.rev + 1, preview: { look: 'sparks', until: Date.now() + 60000, held: true } };
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'sparks');
+    assert.equal(await page.evaluate(() => window.__swept), false);
     await page.close();
   });
 
