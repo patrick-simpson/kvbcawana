@@ -3,7 +3,7 @@ import { loadSyncSession } from '../../lib/syncService.js';
 import { useSync } from '../../hooks/useSync.js';
 import {
   PICKUP_CLUBS, callPrintServer, cleanScheduleRows, formToTemplate, healthSummary,
-  NAME_SIZE_MAX, NAME_SIZE_MIN, pickupTicked, printerOptions, TEMPLATE_FIELDS,
+  NAME_SIZE_MAX, NAME_SIZE_MIN, pickupTicked, printerOptions, templateFields,
   templateClubLabel, templateToForm, validStartTime, withTemplate,
 } from '../../lib/printServer.js';
 import { PanelCard, Toggle } from './fields.jsx';
@@ -164,7 +164,7 @@ export function PrintersCard({ cfg, printers, save }) {
   );
 }
 
-function TemplateEditor({ templates, knownClubs, save, loadPreview }) {
+function TemplateEditor({ templates, knownClubs, oldTags, save, loadPreview }) {
   const id = useId();
   const [all, setAll] = useState(templates);
   const [club, setClub] = useState('default');
@@ -208,7 +208,7 @@ function TemplateEditor({ templates, knownClubs, save, loadPreview }) {
       </div>
       <div className="laptop-template">
         <div>
-          {TEMPLATE_FIELDS.map(([f, label]) => (
+          {templateFields(oldTags).map(([f, label]) => (
             <Toggle key={f} title={label} checked={form[f]} onChange={(e) => edit({ [f]: e.target.checked })} />
           ))}
           <div className="field">
@@ -241,6 +241,7 @@ export function LabelsCard({ cfg, save, api }) {
   const [greeting, setGreeting] = useState(cfg.connectCardGreeting || '');
   const [note, setNote] = useState(null);
   const [tpl, setTpl] = useState(null);
+  const oldTags = cfg.labelLook === 'classic';   // only they have a footer line (owner 2026-12-22)
   const apply = async (patch) => {
     const r = await save(patch);
     setNote(r.ok ? { text: 'Saved.' } : { bad: true, text: r.error });
@@ -265,12 +266,16 @@ export function LabelsCard({ cfg, save, api }) {
   };
   return (
     <PanelCard title="Labels" tab="var(--brand-tnt)">
-      <div className="field">
-        <label htmlFor={`${id}-footer`}>Label footer</label>
-        <input id={`${id}-footer`} type="text" maxLength={60} value={footer} placeholder="KVBC Awana · Wednesdays 6:15–8:00pm"
-          onChange={(e) => setFooter(e.target.value)} onBlur={() => footer !== (cfg.labelFooter || '') && apply({ labelFooter: footer.trim() })} />
-        <span className="hint">One line along the bottom of every name tag.</span>
-      </div>
+      <Toggle title="Use the new name tags with club pictures" hint="A different picture each week. Turn this off to go back to the old name tags."
+        checked={!oldTags} onChange={(e) => apply({ labelLook: e.target.checked ? 'storybook' : 'classic' })} />
+      {oldTags && (
+        <div className="field">
+          <label htmlFor={`${id}-footer`}>Label footer</label>
+          <input id={`${id}-footer`} type="text" maxLength={60} value={footer} placeholder="KVBC Awana · Wednesdays 6:15–8:00pm"
+            onChange={(e) => setFooter(e.target.value)} onBlur={() => footer !== (cfg.labelFooter || '') && apply({ labelFooter: footer.trim() })} />
+          <span className="hint">One line along the bottom of every name tag.</span>
+        </div>
+      )}
       <Toggle title="Visitor labels use the black palette" checked={cfg.firstTimerInverted !== false}
         onChange={(e) => apply({ firstTimerInverted: e.target.checked })} />
       <Toggle title="Band the next label of a child who finished a handbook" checked={cfg.trophyBand !== false}
@@ -290,7 +295,7 @@ export function LabelsCard({ cfg, save, api }) {
           onBlur={() => greeting !== (cfg.connectCardGreeting || '') && apply({ connectCardGreeting: greeting.trim() })} />
       </div>
       <Note note={note} />
-      {tpl && <TemplateEditor templates={tpl.templates || {}} knownClubs={tpl.knownClubs || []} save={saveTemplates} loadPreview={loadPreview} />}
+      {tpl && <TemplateEditor templates={tpl.templates || {}} knownClubs={tpl.knownClubs || []} oldTags={oldTags} save={saveTemplates} loadPreview={loadPreview} />}
     </PanelCard>
   );
 }

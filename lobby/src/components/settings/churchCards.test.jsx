@@ -51,6 +51,8 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); delete window.AWANA_BARF; });
 
+/** The church went back to the old name tags, the only ones with a footer line. */
+const oldTags = () => { state.church.settings.labelLook = 'classic'; };
 const puts = () => calls.filter((c) => c.method === 'PUT');
 
 describe('Printing: Reprint a name tag (owner 2026-10-22)', () => {
@@ -111,7 +113,21 @@ describe('Printing: the church cards', () => {
     await waitFor(() => expect(box().checked).toBe(true));
   });
 
+  it('the footer is there only while the old name tags are chosen: the new ones have none', async () => {
+    mount();
+    const box = () => screen.getByRole('checkbox', { name: 'Use the new name tags with club pictures' });
+    await waitFor(() => expect(box().disabled).toBe(false));
+    expect(screen.queryByRole('textbox', { name: 'Label footer' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Label footer' })).toBeNull();
+    fireEvent.click(box());
+    expect((await screen.findByRole('textbox', { name: 'Label footer' })).value).toBe('KVBC');   // what was typed is kept
+    expect(screen.getByRole('checkbox', { name: 'Label footer' }).checked).toBe(true);
+    fireEvent.click(box());
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Label footer' })).toBeNull());
+  });
+
   it('the footer saves when you leave the field, and only if it changed', async () => {
+    oldTags();
     mount();
     const footer = await screen.findByRole('textbox', { name: 'Label footer' });
     expect(footer.value).toBe('KVBC');
@@ -124,6 +140,7 @@ describe('Printing: the church cards', () => {
   });
 
   it('a stale 409 puts the newer document in and keeps what was typed, to check and save again', async () => {
+    oldTags();
     state.put = () => {
       state.church = { ...state.church, rev: 5, settings: { ...state.church.settings, labelFooter: 'Changed elsewhere', lateGraceMin: 20 } };
       return { ok: false, status: 409, body: { reason: 'stale', rev: 5, settings: state.church.settings } };
@@ -225,19 +242,19 @@ describe('Printing: the church cards', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     mount();
     expect(await screen.findByText(/Waiting for the check-in laptop to send its settings \(KVBC Awana 9\.3\.0\)/)).toBeTruthy();
-    expect(screen.getByRole('textbox', { name: 'Label footer' }).disabled).toBe(true);
+    expect(screen.getByRole('textbox', { name: 'Connect card greeting' }).disabled).toBe(true);
     expect(screen.getByRole('button', { name: 'Save schedule' }).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Start from defaults instead' }));
     await waitFor(() => expect(puts()).toHaveLength(1));
     expect(puts()[0].body).toMatchObject({ baseRev: 0, fromDefaults: true });
-    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Label footer' }).disabled).toBe(false));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Connect card greeting' }).disabled).toBe(false));
   });
 
   it('paused (CHURCH_SETTINGS off) is read-only with the laptop pointer', async () => {
     state.church = doc({ paused: true });
     mount();
     expect(await screen.findByText(/Paused: change these at the laptop/)).toBeTruthy();
-    expect(screen.getByRole('textbox', { name: 'Label footer' }).disabled).toBe(true);
+    expect(screen.getByRole('textbox', { name: 'Connect card greeting' }).disabled).toBe(true);
   });
 
   it('has At the laptop collapsed, and does not touch localhost until it is opened', async () => {

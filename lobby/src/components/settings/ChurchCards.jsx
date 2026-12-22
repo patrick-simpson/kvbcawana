@@ -5,7 +5,7 @@ import { CHURCH_SPEC, churchValue, PAUSED_WORDS, UNSEEDED_WORDS } from '../../li
 import { CLUB_TABLE } from '../../../../shared/clubs.js';
 import {
   NAME_SIZE_MAX, NAME_SIZE_MIN, PICKUP_CLUBS, cleanScheduleRows, formToTemplate, pickupTicked, probePrintServer, callPrintServer,
-  TEMPLATE_FIELDS, templateClubLabel, templateToForm, validStartTime, withTemplate,
+  templateClubLabel, templateFields, templateToForm, validStartTime, withTemplate,
 } from '../../lib/printServer.js';
 import { call } from '../../lib/workerClient.js';
 import { customRecord, leaderRecord, oneOffRecord, reprintRecord, sendToolJob } from '../../lib/toolJobs.js';
@@ -117,13 +117,15 @@ export function ChurchGate({ church }) {
   );
 }
 
-/** Labels: footer, visitor palette, trophy band, connect card. */
+/** Labels: visitor palette, trophy band, connect card, and the footer of the old name tags. */
 export function LabelsCard({ church }) {
   const id = useId();
   const readOnly = church.state !== 'ready';
   const save = useSaver(church);
   const [note, setNote] = useState(/** @type {any} */ (null));
   const footer = useDraft(churchValue(church.doc, 'labelFooter'));
+  // The new name tags have no footer line (owner 2026-12-22): nobody types one that never prints.
+  const oldTags = churchValue(church.doc, 'labelLook') === 'classic';
   const greeting = useDraft(churchValue(church.doc, 'connectCardGreeting'));
   // The draft is let go only once the save landed: after a stale 409 the typing stays, over the newer document.
   const apply = async (changes, after) => { const r = await save(changes); setNote(r); if (!r.bad) after?.(); };
@@ -135,16 +137,18 @@ export function LabelsCard({ church }) {
   );
   return (
     <PanelCard title="Labels" tab="var(--brand-tnt)">
-      <div className="field">
-        <label htmlFor={`${id}-footer`}>Label footer</label>
-        <input
-          id={`${id}-footer`} type="text" maxLength={SPEC.labelFooter.max} value={footer.value} disabled={readOnly}
-          placeholder="KVBC Awana · Wednesdays 6:15–8:00pm"
-          onChange={(e) => footer.set(e.target.value)}
-          onBlur={() => footer.dirty && apply({ labelFooter: footer.value.trim() }, footer.clear)}
-        />
-        <span className="hint">One line along the bottom of every name tag.</span>
-      </div>
+      {oldTags && (
+        <div className="field">
+          <label htmlFor={`${id}-footer`}>Label footer</label>
+          <input
+            id={`${id}-footer`} type="text" maxLength={SPEC.labelFooter.max} value={footer.value} disabled={readOnly}
+            placeholder="KVBC Awana · Wednesdays 6:15–8:00pm"
+            onChange={(e) => footer.set(e.target.value)}
+            onBlur={() => footer.dirty && apply({ labelFooter: footer.value.trim() }, footer.clear)}
+          />
+          <span className="hint">One line along the bottom of every name tag.</span>
+        </div>
+      )}
       {toggle('firstTimerInverted', 'Visitor labels use the black palette')}
       {toggle('trophyBand', 'Band the next label of a child who finished a handbook')}
       {toggle('connectCard', 'Print a connect card for visitors', 'A second label with a welcome for first-time families.')}
@@ -217,7 +221,7 @@ export function ClubLabelCard({ church }) {
           {TEMPLATE_CLUBS.map((k) => <option key={k} value={k}>{templateClubLabel(k)}</option>)}
         </select>
       </div>
-      {TEMPLATE_FIELDS.map(([f, label]) => (
+      {templateFields(churchValue(church.doc, 'labelLook') === 'classic').map(([f, label]) => (
         <Toggle key={f} title={label} checked={form[f]} disabled={readOnly} onChange={(e) => edit({ [f]: e.target.checked })} />
       ))}
       <div className="field">

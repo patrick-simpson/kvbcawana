@@ -18,7 +18,7 @@ const SESSION = 'v1.1.1700000000000.settingspagesettingspagesettings';
 const signIn = () => localStorage.setItem('awanaSyncSession.v1', SESSION);
 
 /** A stand-in print server: routes by method and path, remembers what it was sent. */
-function server({ online = true, health = HEALTH } = {}) {
+function server({ online = true, health = HEALTH, config = CONFIG } = {}) {
   const calls = [];
   let rehearsal = Boolean(health.rehearsal);
   const fn = vi.fn(async (url, init = {}) => {
@@ -31,7 +31,7 @@ function server({ online = true, health = HEALTH } = {}) {
     const auth = (init.headers || {}).Authorization;
     if (auth === 'Sync v1.1.1700000000000.notthesessionnotthesessionnot') return res({ error: 'Sign in to the settings page again: the sync service did not accept its sign-in.' }, 403);
     if (auth !== `Sync ${SESSION}`) return res({ error: 'Sign in to the settings page with the church passphrase first.' }, 403);
-    if (path === '/config' && method === 'GET') return res(CONFIG);
+    if (path === '/config' && method === 'GET') return res(config);
     if (path === '/config' && method === 'POST') return res({ ok: true });
     if (path === '/printers') return res({ printers: [{ name: 'Dock' }, { name: 'Spare' }] });
     if (path === '/config/label-templates' && method === 'GET') return res({ templates: {}, knownClubs: ['spark'] });
@@ -135,7 +135,7 @@ describe('At the laptop', () => {
     openIt();
     const tag = await screen.findByLabelText('Name tag printer');
     expect(tag.value).toBe('Dock');
-    expect(screen.getByRole('textbox', { name: 'Label footer' }).value).toBe('KVBC');
+    expect(screen.queryByRole('textbox', { name: 'Label footer' })).toBeNull();   // the new name tags have no footer line
     expect(screen.getByRole('checkbox', { name: 'Sparks' }).checked).toBe(true);
     expect(screen.getByRole('checkbox', { name: 'Cubbies' }).checked).toBe(false);
     expect(await screen.findByLabelText('Row 1 club')).toBeTruthy();
@@ -143,6 +143,20 @@ describe('At the laptop', () => {
     for (const c of s.calls.filter((x) => x.path !== '/health')) expect(c.headers.Authorization).toBe(`Sync ${SESSION}`);
     // One Season control: the laptop's own copy is gone.
     expect(screen.queryByLabelText('Screen season')).toBeNull();
+  });
+
+  it('goes back to the old name tags, and only then offers their footer line', async () => {
+    signIn();
+    const s = server({ config: { ...CONFIG, labelLook: undefined } });
+    vi.stubGlobal('fetch', s.fn);
+    render(<LaptopSection />);
+    openIt();
+    const box = await screen.findByRole('checkbox', { name: 'Use the new name tags with club pictures' });
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    expect((await screen.findByRole('textbox', { name: 'Label footer' })).value).toBe('KVBC');
+    expect(s.calls.find((c) => c.method === 'POST' && c.path === '/config').body).toEqual({ labelLook: 'classic' });
+    expect(await screen.findByRole('checkbox', { name: 'Label footer' })).toBeTruthy();   // the club layouts' box too
   });
 
   it('saves the printer pick with POST /config, and only that key', async () => {

@@ -208,7 +208,7 @@ const SETTINGS_PAGE_ROUTES = {
 
 const SETTINGS_PAGE_CONFIG_KEYS = [
   'printerName', 'backupPrinterName', 'cupsMedia', 'pickupClubs',
-  'labelFooter', 'lateGraceMin', 'seasonTheme', 'firstTimerInverted', 'trophyBand',
+  'labelFooter', 'labelLook', 'lateGraceMin', 'seasonTheme', 'firstTimerInverted', 'trophyBand',
   'connectCard', 'connectCardAutoFirstTimer', 'connectCardGreeting', 'musicalPrinter',
   'updateBeacon', 'enableDrivenCheckin',
 ];

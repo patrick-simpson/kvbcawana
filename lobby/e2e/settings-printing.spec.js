@@ -17,6 +17,8 @@ test.beforeEach(async ({ page }) => {
   if (/BARF Night/.test(test.info().title)) await page.addInitScript(() => { window.AWANA_BARF = true; });
   await page.route(/open-meteo|twotimtwo|kvbchurch\.org/, (route) => route.abort());
   page.w = makeWorld({ stations: [{ stationId: 'st1', name: 'Check-in laptop', pub: station.publicKey, kid: station.kid, registeredAt: 1, lastSeenAt: Date.now(), printer: { state: 'ok' } }] });
+  // Only the old name tags have a footer line (owner 2026-12-22), so its field is there only with them.
+  if (/footer|church cards show|stale save/.test(test.info().title)) page.w.church.settings.labelLook = 'classic';
   page.local = [];
   await page.route(/localhost:3456/, (route) => { page.local.push(route.request().url()); return route.abort(); });
   await installWorker(page, page.w);
@@ -44,6 +46,16 @@ test('the footer saves when you leave the field', async ({ page }) => {
   await footer.blur();
   await expect.poll(() => puts(page).length).toBe(1);
   expect(puts(page)[0].body.settings).toEqual({ labelFooter: 'Wednesdays 6:15 to 8:00' });
+});
+
+test('with the new name tags there is no footer line to fill in', async ({ page }) => {
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  page.w.church.settings.labelLook = 'storybook';
+  await page.reload();
+  await dialog.getByRole('tab', { name: 'Printing' }).click();
+  await expect(dialog.getByRole('checkbox', { name: 'Use the new name tags with club pictures' })).toBeChecked();
+  await expect(dialog.getByRole('textbox', { name: 'Label footer' })).toHaveCount(0);
+  await expect(dialog.getByRole('checkbox', { name: 'Label footer' })).toHaveCount(0);
 });
 
 test('a stale save shows the newer value, keeps what was typed, and says to check and save again', async ({ page }) => {
@@ -106,12 +118,12 @@ test('before the laptop has sent its settings the cards are read-only, with one 
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await dialog.getByRole('tab', { name: 'Printing' }).click();
   await expect(dialog.getByText(/Waiting for the check-in laptop to send its settings \(KVBC Awana 9\.3\.0\)/)).toBeVisible();
-  await expect(dialog.getByRole('textbox', { name: 'Label footer' })).toBeDisabled();
+  await expect(dialog.getByRole('textbox', { name: 'Connect card greeting' })).toBeDisabled();
   page.once('dialog', (d) => d.accept());
   await dialog.getByRole('button', { name: 'Start from defaults instead' }).click();
   await expect.poll(() => puts(page).length).toBe(1);
   expect(puts(page)[0].body).toMatchObject({ baseRev: 0, fromDefaults: true });
-  await expect(dialog.getByRole('textbox', { name: 'Label footer' })).toBeEnabled();
+  await expect(dialog.getByRole('textbox', { name: 'Connect card greeting' })).toBeEnabled();
 });
 
 test('paused: read-only with the laptop pointer', async ({ page }) => {
@@ -120,7 +132,7 @@ test('paused: read-only with the laptop pointer', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await dialog.getByRole('tab', { name: 'Printing' }).click();
   await expect(dialog.getByText(/Paused: change these at the laptop/)).toBeVisible();
-  await expect(dialog.getByRole('textbox', { name: 'Label footer' })).toBeDisabled();
+  await expect(dialog.getByRole('textbox', { name: 'Connect card greeting' })).toBeDisabled();
 });
 
 test('a name tag is sealed in the browser to the station key and posted as a reprint: job', async ({ page }) => {
@@ -180,14 +192,14 @@ test('At the laptop is collapsed and nothing reaches localhost until it is opene
 
 test('the Worker address is the only network the cards use', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Settings' });
-  await expect(dialog.getByRole('textbox', { name: 'Label footer' })).toBeVisible();
+  await expect(dialog.getByRole('textbox', { name: 'Connect card greeting' })).toBeVisible();
   expect(page.w.calls.every((c) => c.path.startsWith('/v1/'))).toBe(true);
   expect(SYNC_BASE.startsWith('https://')).toBe(true);
 });
 
 test('BARF is switched off (owner 2026-10-15): no nights card, no bag labels button', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Settings' });
-  await expect(dialog.getByRole('textbox', { name: 'Label footer' })).toBeVisible();
+  await expect(dialog.getByRole('textbox', { name: 'Connect card greeting' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Print BARF Bag labels' })).toHaveCount(0);
   await expect(dialog.getByLabel('Add a night')).toHaveCount(0);
 });

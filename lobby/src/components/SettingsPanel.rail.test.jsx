@@ -164,7 +164,7 @@ describe('the new rail on the settings page', () => {
     tab('Printing');
     expect(await screen.findByText(/Waiting for the check-in laptop to send its settings \(KVBC Awana 9\.3\.0\)/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Start from defaults instead' })).toBeTruthy();
-    expect(screen.getByRole('textbox', { name: 'Label footer' }).disabled).toBe(true);
+    expect(screen.getByRole('textbox', { name: 'Connect card greeting' }).disabled).toBe(true);
     expect(probe).not.toHaveBeenCalled();
     expect(screen.getByText('At the laptop')).toBeTruthy();
   });

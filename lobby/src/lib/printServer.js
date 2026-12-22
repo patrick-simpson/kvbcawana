@@ -155,6 +155,12 @@ export const TEMPLATE_FIELDS = [
   ['showVisitorPill', 'VISITOR pill'],
   ['showFooter', 'Label footer'],
 ];
+/**
+ * The boxes to show. The footer line is on the old name tags only (owner 2026-12-22), so its box is
+ * there only while those are the ones chosen: nobody sets a line that never prints.
+ * @param {boolean} oldTags
+ */
+export const templateFields = (oldTags) => TEMPLATE_FIELDS.filter(([key]) => oldTags || key !== 'showFooter');
 export const TEMPLATE_CLUB_NAMES = { puggle: 'Puggles', cubbie: 'Cubbies', spark: 'Sparks', 't&t': 'T&T', trek: 'Trek', journey: 'Journey' };
 export const NAME_SIZE_MIN = 18;
 export const NAME_SIZE_MAX = 48;

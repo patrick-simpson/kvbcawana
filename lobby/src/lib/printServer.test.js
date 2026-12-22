@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   PICKUP_DEFAULT, PRINT_SERVER, callPrintServer, canReprint, cleanScheduleRows, formToTemplate, healthSummary,
-  pickupTicked, printerOptions, probePrintServer, templateToForm, timeToday, validStartTime, withTemplate,
+  pickupTicked, printerOptions, probePrintServer, TEMPLATE_FIELDS, templateFields, templateToForm, timeToday, validStartTime, withTemplate,
 } from './printServer.js';
 
 const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, blob: async () => new Blob(['png']) });
@@ -101,6 +101,11 @@ describe('the pure helpers', () => {
     expect(templateToForm({ nameMaxPt: 99 }).nameMaxPt).toBe(48);
     expect(withTemplate({ spark: { showFooter: false } }, 'spark', {})).toEqual({});
     expect(withTemplate({}, 'default', { showFooter: false })).toEqual({ default: { showFooter: false } });
+  });
+
+  it('offers the footer box only for the old name tags', () => {
+    expect(templateFields(true)).toEqual(TEMPLATE_FIELDS);
+    expect(templateFields(false).map(([k]) => k)).toEqual(TEMPLATE_FIELDS.map(([k]) => k).filter((k) => k !== 'showFooter'));
   });
 
   it('cleans the schedule the way the server does', () => {
