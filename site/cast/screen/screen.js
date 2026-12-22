@@ -447,7 +447,7 @@ function setBlack(on) {
   if (on === black) return;
   black = on;
   if (on) hidePointer();
-  $('black').hidden = !on;
+  fadeBlack(on);
   if (on && media) { try { media.pause(); } catch { /* the player is not ready */ } }
   blackSlideVideos(on);
   // A slide's sounds stop under Black (12.1); Show again starts the slide's own again.
@@ -457,6 +457,35 @@ function setBlack(on) {
     if (on && f.src) { f.dataset.src = f.src; f.removeAttribute('src'); }
     if (!on && f.dataset.src) { f.src = f.dataset.src; delete f.dataset.src; }
   }
+}
+
+/** The black itself, up or away in this long: soft, yet dark as good as at once. */
+const BLACK_FADE_MS = 200;
+/** @type {Animation | null} */
+let blackFade = null;
+
+/**
+ * The black comes and goes with a short fade, from wherever a fade it interrupts had got to (a
+ * quick double tap). At rest it is fully there or not at all: the element's own opacity is 1, and
+ * the fade only plays over it. Instant with "reduce motion" on.
+ * @param {boolean} on
+ */
+function fadeBlack(on) {
+  const el = $('black');
+  const from = el.hidden ? 0 : Number(getComputedStyle(el).opacity);
+  if (blackFade) { const was = blackFade; blackFade = null; was.cancel(); }
+  if (reducedMotion() || typeof el.animate !== 'function') { el.hidden = !on; return; }
+  el.hidden = false;
+  const run = el.animate([{ opacity: from }, { opacity: on ? 1 : 0 }], { duration: BLACK_FADE_MS, easing: 'linear', fill: on ? 'none' : 'forwards' });
+  blackFade = run;
+  const rest = () => {
+    if (blackFade !== run) return;
+    blackFade = null;
+    el.hidden = !on;
+    run.cancel();
+  };
+  run.finished.then(rest, () => {});
+  setTimeout(rest, BLACK_FADE_MS + 150); // a window that draws nothing never finishes a fade
 }
 
 function apply(next) {
@@ -646,8 +675,6 @@ function drawScripture(b, page) {
   const ref = document.createElement('p');
   ref.className = 'verse-ref';
   ref.textContent = b.label;
-  const words = document.createElement('p');
-  words.className = 'verse-words';
   const foot = document.createElement('div');
   foot.className = 'verse-foot';
   const logo = document.createElement('img');
@@ -657,44 +684,86 @@ function drawScripture(b, page) {
   const count = document.createElement('p');
   count.className = 'verse-page';
   foot.append(logo, count);
-  box.append(ref, words, foot);
+  box.append(ref, foot);
   layer.append(box);
+  fitVerses(b);
+  // Measured in a stand-in font (the first use of Almarai): once more in the real one.
+  if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => { if (layer.contains(box)) fitVerses(b); });
   drawScripturePage(b, page);
 }
 
-/** The page asked for, numbers small, the words fitted; a step eases the words in. */
+/** One page's words, numbers small. @param {{ n?: string, t?: string }[]} runs */
+function verseWords(runs) {
+  const words = document.createElement('p');
+  words.className = 'verse-words';
+  // One inline run inside the words' box: the box is the room (its track), the run what fills it.
+  const run = document.createElement('span');
+  run.append(...runs.map((r) => {
+    if (r.n) { const s = document.createElement('sup'); s.className = 'vn'; s.textContent = r.n; return s; }
+    return document.createTextNode(`${r.t} `);
+  }));
+  words.append(run);
+  return words;
+}
+
+const VERSE_TURN_MS = 280;
+
+/** The page asked for. A step cross-fades the words alone: the reference, the logo and the page stay still. */
 function drawScripturePage(b, page) {
   const box = layer.querySelector('.verse');
   if (!box) return;
   const n = Math.min(Math.max(1, page || 1), b.pages.length);
   shownPage = n;
-  const words = box.querySelector('.verse-words');
-  // One inline run inside the words' box: the box is the room (its track), the run what fills it.
-  const run = document.createElement('span');
-  run.append(...R.scriptureRuns(b.pages[n - 1]).map((r) => {
-    if (r.n) { const s = document.createElement('sup'); s.className = 'vn'; s.textContent = r.n; return s; }
-    return document.createTextNode(`${r.t} `);
-  }));
-  words.replaceChildren(run);
+  // A quick second step: the words already on their way out go, the ones coming in are whole.
+  for (const gone of box.querySelectorAll('.verse-words.is-old')) gone.remove();
+  const old = box.querySelector('.verse-words');
+  const words = verseWords(R.scriptureRuns(b.pages[n - 1]));
+  if (old) old.before(words); else box.querySelector('.verse-ref').after(words);
   // The ESV names esv.org wherever its text shows (Crossway, https://api.esv.org/#copyright).
   box.querySelector('.verse-page').textContent = [b.pages.length > 1 ? `${n} of ${b.pages.length}` : '', b.version === 'ESV' ? 'esv.org' : ''].filter(Boolean).join(' · ');
-  words.classList.remove('m-fade');
-  void words.offsetWidth;
-  words.classList.add('m-fade');
-  fitVerse(words);
+  if (old) {
+    old.classList.add('is-old');
+    old.setAttribute('aria-hidden', 'true');
+    if (reducedMotion() || typeof old.animate !== 'function') old.remove();
+    else {
+      for (const a of old.getAnimations()) a.cancel();
+      const o = { duration: VERSE_TURN_MS, easing: 'ease-in-out' };
+      words.animate([{ opacity: 0 }, { opacity: 1 }], o);
+      const gone = () => old.remove();
+      old.animate([{ opacity: 1 }, { opacity: 0 }], { ...o, fill: 'forwards' }).finished.then(gone, gone);
+    }
+  }
   report();
 }
 
-/** The words as big as their own box holds (it is the page's middle track, overflow hidden). */
-function fitVerse(el) {
-  let lo = 1.9; // fuller screens (2026-11-29): a long page reads smaller rather than splitting sooner
-  let hi = 6.6; // a single short verse reads big, never shouts
-  for (let i = 0; i < 14; i += 1) {
-    const mid = (lo + hi) / 2;
-    el.style.setProperty('--verse-size', String(mid));
-    if (el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1) lo = mid; else hi = mid;
+/**
+ * One size for the whole passage (2026-12-22): the largest at which its fullest page fits the
+ * words' box (the page's middle track), so the letters never change size as the pages turn.
+ */
+function fitVerses(b) {
+  const box = layer.querySelector('.verse');
+  if (!box) return;
+  let size = 6.6; // a single short verse reads big, never shouts
+  for (const page of b.pages) {
+    const el = verseWords(R.scriptureRuns(page));
+    el.classList.add('is-probe');
+    box.append(el);
+    const fits = (s) => {
+      el.style.setProperty('--verse-size', String(s));
+      return el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1;
+    };
+    if (!fits(size)) {
+      let lo = 1.9; // fuller screens (2026-11-29): a long page reads smaller rather than splitting sooner
+      let hi = size;
+      for (let i = 0; i < 14; i += 1) {
+        const mid = (lo + hi) / 2;
+        if (fits(mid)) lo = mid; else hi = mid;
+      }
+      size = lo;
+    }
+    el.remove();
   }
-  el.style.setProperty('--verse-size', String(lo));
+  box.style.setProperty('--verse-size', String(size));
 }
 
 /* ── A countdown and the clock ── */
@@ -1861,6 +1930,7 @@ async function start() {
   });
   window.addEventListener('resize', () => {
     fitText();
+    if (stage.show && stage.show.button.kind === 'scripture') fitVerses(stage.show.button);
     if (slideUp && slideUp.stage && slideUp.host) fitStage(slideUp.stage, slideUp.host);
     if (pdf && shownPage) busy = busy.then(() => drawPdfPage(shownPage)).catch(() => {});
   });
