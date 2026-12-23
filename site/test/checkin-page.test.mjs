@@ -160,6 +160,15 @@ describe('the check-in page', () => {
     assert.equal((src.match(/desk\.tonight\(\)/g) || []).length, 1);
   });
 
+  it('a square goes up only for a confirmed check-in, never for a tap, an undo or a check-out', () => {
+    const calls = [...src.matchAll(/tossUp\(/g)].length;
+    assert.equal(calls, 2, 'its own definition and the one place that is told a check-in is confirmed');
+    assert.match(src, /onDone: function\(r\) \{\n\s+keepPending\(key, null\);[\s\S]{0,900}?if \(!r\.already\) tossUp\(k\); renderCount\(\);/);
+    // The tick is drawn before it, and it is only ever in the bar's layer, out of the way of a tap.
+    assert.match(src, /countHeld = true;\n\s+try \{ paint\(\); \} finally \{ countHeld = false; \}/);
+    assert.match(src, /\.square \{ [^}]*z-index: -1;[^}]*pointer-events: none; \}/);
+  });
+
   it('the moves keep nothing about a child: no storage, no console, no address', () => {
     const moves = src.slice(src.indexOf('// ── The count turns over'), src.indexOf('function renderTonight('));
     assert.ok(moves.length > 2000);

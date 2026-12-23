@@ -1821,3 +1821,220 @@ test('with the Worker\'s own count: a child this page checks in counts at once, 
   await page.locator('#undo-btn').click();
   await expect(page.locator('#count-pill')).toHaveText('22 in');
 });
+
+// ── Tossed up to the count (move 6) ──
+
+const MANY_FAMILIES = [['Ada', 'Ben'], ['Cy'], ['Maximiliana'], ['Anne-Marie', 'Zoë', 'Lena'], ['Jo'], ['Mara', 'Jude', 'Abel', 'Nora', 'Seth', 'Beth'], ['Eli'],
+  ['Finn', 'Gwendolyn'], ['Tia'], ['Al', 'Bo', 'Cal', 'Dee', 'Em', 'Fay', 'Gus', 'Hal', 'Ida']];
+const LAST_NAMES = ['Abbott', 'Barlow-Whittington', 'Carver', 'Dunn', 'Ellery', 'Frost', 'Gage', 'Hale', 'Inman', 'Vandermeulen'];
+/** `n` families of made-up children: one, two, three, six and nine of them, long names and short. */
+function crowd(n) {
+  const kids = []; const households = [];
+  for (let i = 0; i < n; i += 1) {
+    const last = `${LAST_NAMES[i % 10]}${'abcdefghij'[Math.floor(i / 10)]}`;
+    const names = MANY_FAMILIES[(i * 3 + Math.floor(i / 10)) % 10];
+    names.forEach((first, j) => kids.push({ clubberId: String(1000 + i * 10 + j), first, last, club: ['Puggles', 'Cubbies', 'Sparks', 'T&T', 'Trek', 'Journey'][(i + j) % 6], clubId: '1', checkedIn: false, ...(i % 9 === 4 ? { away: true } : {}) }));
+    if (names.length > 1) households.push(names.map((f) => `${f} ${last}`));
+  }
+  return { kids, households };
+}
+/** The way from every tile on the screen, held against every line of words on it (measured here, not by the page). */
+const checkWays = (page) => page.evaluate(() => {
+  const floor = document.querySelector('.search').getBoundingClientRect().bottom;
+  const words = []; const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const pen = document.createElement('canvas').getContext('2d');
+  while (walk.nextNode()) {
+    const t = walk.currentNode;
+    if (!t.data.trim() || t.parentElement.closest('script,style,.pill,.sheet,.toast,.ghosts,.undo-bar')) continue;
+    const r = document.createRange(); r.selectNodeContents(t);
+    const box = (t.parentElement.closest('.fam,.famsm') || document.body).getBoundingClientRect(); const listed = !!t.parentElement.closest('#list');
+    // A line of text has empty room over and under its letters: only the letters count.
+    const cs = getComputedStyle(t.parentElement); pen.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const m = pen.measureText(cs.textTransform === 'uppercase' ? t.data.toUpperCase() : t.data); const base = m.fontBoundingBoxAscent / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent);
+    for (const q of r.getClientRects()) {
+      const line = q.top + base * q.height; const top = line - m.actualBoundingBoxAscent;
+      const w = { text: t.data.trim(), l: Math.max(q.left, box.left), r: Math.min(q.right, box.right), t: listed ? Math.max(top, floor) : top, b: line + m.actualBoundingBoxDescent };
+      if (w.r > w.l && w.b > w.t) words.push(w);
+    }
+  }
+  const half = 7.5 * 1.2;   // the square, a little turned (the demo's check-route.mjs)
+  const at = (keys, ms) => { const j = keys.findIndex((q) => q[0] >= ms); if (j <= 0) return keys[0][1]; const [a, v] = keys[j - 1]; const [z, n] = keys[j]; return v + ((n - v) * (ms - a)) / (z - a || 1); };
+  const out = { tiles: 0, none: [], crossed: [], outside: [], slowest: 0 };
+  for (const tile of document.querySelectorAll('.fams > *, .awayrow > *')) {
+    const R = tile.getBoundingClientRect(); const hidden = tile.closest('#list') && R.bottom < floor + 40;
+    if (hidden || R.top > innerHeight - 40) continue;
+    out.tiles += 1;
+    for (const share of [0.14, 0.4, 0.66]) {
+      const from = performance.now(); const way = window.wayToCount(tile, share); out.slowest = Math.max(out.slowest, performance.now() - from);
+      if (!way) { out.none.push(`${tile.dataset.names} ${share}`); continue; }
+      const pill = document.getElementById('count-pill').getBoundingClientRect();
+      if (way.end[0] < pill.left + 8 || way.end[0] > pill.right - 8 || Math.abs(way.end[1] - pill.top - pill.height / 2) > 1) out.outside.push(tile.dataset.names);
+      for (let ms = 0; ms <= 740; ms += 4) {   // lifting off, too
+        const x = way.end[0] + at(way.x, ms); const y = way.end[1] + at(way.y, ms);
+        if (x < 5 || x > innerWidth - 5) out.outside.push(`${tile.dataset.names} at ${ms}`);
+        const hit = words.find((q) => Math.max(q.l - x, x - q.r, q.t - y, y - q.b) < half - 0.6);
+        if (hit) { out.crossed.push(`${tile.dataset.names} ${share}: ${hit.text} at ${ms} ms`); break; }
+      }
+    }
+  }
+  return out;
+});
+
+for (const [size, width, height] of [['the desk laptop', 1280, 720], ['the Surface', 1536, 864], ['a phone', 390, 844], ['a small phone', 360, 700], ['a tablet', 820, 1180]]) {
+  test(`the square's way to the count crosses no word, from every tile: ${size}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height });
+    for (const [n, simple] of [[90, true], [14, true], [14, false], [3, true], [1, true]]) {
+      const { kids, households } = crowd(n);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      const { world } = await stubSite(page, { kids, barf: false, simple });
+      world.busyFirst = false; world.households = households; world.awayReady = true;
+      if (n === 90) await signIn(page); else await page.goto(`${ORIGIN}/checkin/`);
+      if (n !== 90 && await page.getByLabel('Passphrase').isVisible().catch(() => false)) await page.getByLabel('Passphrase').fill(PASS).then(() => page.getByRole('button', { name: 'Unlock' }).click());
+      await page.evaluate((on) => localStorage.setItem('awanaSimpleCheckin.v1', on ? 'on' : 'off'), simple);
+      await expect(page.locator('.fam').first()).toBeVisible({ timeout: 10_000 });
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(1200);
+      for (const y of n === 90 ? [0, 24, 61, 180, 333] : [0]) {
+        await page.evaluate((to) => window.scrollTo(0, to), y);
+        await page.waitForTimeout(60);
+        const r = await checkWays(page);
+        const where = `${n} families, simple ${simple}, scrolled ${y}`;
+        expect(r.tiles, where).toBeGreaterThan(0);
+        expect(r.crossed, where).toEqual([]);
+        expect(r.outside, where).toEqual([]);
+        if (!y) expect(r.none, where).toEqual([]);
+      }
+    }
+  });
+}
+
+/** Notes every square: when it was put on the page, its colour, how many are up at once, and when the count began to turn. */
+const watchSquares = (page) => page.addInitScript(() => {
+  window.squares = []; window.most = 0; window.turnedAt = [];
+  addEventListener('DOMContentLoaded', () => new MutationObserver((list) => {
+    list.forEach((m) => m.addedNodes.forEach((n) => {
+      if (!n.classList) return;
+      if (n.classList.contains('square')) window.squares.push({ at: performance.now(), color: getComputedStyle(n).backgroundColor, hidden: n.getAttribute('aria-hidden'), html: n.outerHTML.replace(/ style="[^"]*"/, ''), taps: getComputedStyle(n).pointerEvents });
+      if (n.classList.contains('turn')) window.turnedAt.push(performance.now());
+    }));
+    window.most = Math.max(window.most, document.querySelectorAll('.square').length);
+  }).observe(document.querySelector('.top'), { childList: true, subtree: true }));
+});
+const squares = (page) => page.evaluate(() => window.squares);
+const nothingLeft = async (page) => {
+  await expect.poll(() => page.evaluate(() => [document.querySelectorAll('.square, .turn').length, document.querySelector('.top').getAnimations({ subtree: true }).length, window.toThrow.length, window.flight]), { timeout: 8000 }).toEqual([0, 0, 0, null]);
+};
+
+test('a confirmed check-in tosses a square up to the count, which then turns; a family of six tosses six and turns once; Undo, a refusal and a wait toss none', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await watchSquares(page);
+  const { world } = await evening(page);
+  const six = ['Mara', 'Jude', 'Abel', 'Nora', 'Seth', 'Beth'];
+  world.kids.push(...six.map((first, i) => ({ clubberId: String(900 + i), first, last: 'Lowe', club: ['Puggles', 'Cubbies', 'Sparks', 'T&T', 'Trek', 'Journey'][i], clubId: '1', checkedIn: false })));
+  world.households = [six.map((f) => `${f} Lowe`)];
+  await signIn(page);
+  await expect(page.locator('#count-pill')).toHaveText('3 in', { timeout: 10_000 });
+  await expect(page.locator('.famall')).toBeVisible();
+  await page.waitForTimeout(900);
+  expect(await squares(page)).toEqual([]);
+  // Never on the tap: the answer is held back.
+  let answer; world.gate = new Promise((r) => { answer = r; });
+  await kidTile(page, '00').click();
+  await expect(kidTile(page, '00')).toContainText('Checking in…');
+  await page.waitForTimeout(400);
+  expect(await squares(page)).toEqual([]);
+  answer(); world.gate = null;
+  await expect.poll(async () => (await squares(page)).length).toBe(1);
+  // The tick and Undo are there at once, and the count keeps its number until the square is in.
+  await expect(kidTile(page, '00')).toContainText('Checked in ✓');
+  await expect(page.locator('#undo-btn')).toBeVisible();
+  await expect(page.locator('#count-pill')).toHaveText('4 in');
+  const [one] = await squares(page);
+  const color = await page.evaluate((club) => { const d = document.createElement('i'); d.style.color = window.clubOf(club).color; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; }, world.kids[0].club);
+  expect(one).toMatchObject({ color, hidden: 'true', taps: 'none' });
+  expect(one.html).toBe('<span class="square" aria-hidden="true"></span>');
+  const waited = await page.evaluate(() => window.turnedAt[0] - window.squares[0].at);
+  expect(waited).toBeGreaterThan(700);
+  expect(waited).toBeLessThan(1500);
+  await nothingLeft(page);
+  // Undo: nothing goes up.
+  await page.locator('#undo-btn').click();
+  await expect(page.locator('#count-pill')).toHaveText('3 in');
+  await page.waitForTimeout(400);
+  expect(await squares(page)).toHaveLength(1);
+  // Six brothers and sisters in one tap, once the message about the Undo is gone.
+  await expect(page.locator('#toast')).not.toHaveClass(/\bon\b/, { timeout: 12_000 });
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => { window.squares = []; window.turnedAt = []; });
+  await page.locator('.famall').click();
+  await expect(page.locator('#count-pill')).toHaveText('9 in', { timeout: 8000 });
+  await nothingLeft(page);
+  const up = await squares(page);
+  expect(up).toHaveLength(6);
+  expect(new Set(up.map((s) => s.color)).size).toBeGreaterThan(4);
+  expect(await page.evaluate(() => window.most)).toBeLessThanOrEqual(6);
+  expect(await page.evaluate(() => window.turnedAt.length)).toBeLessThanOrEqual(2);
+  // A refused child, and one the service asks to wait: no square until it is really confirmed.
+  await page.evaluate(() => { window.squares = []; });
+  world.refuseFor['701'] = 'no-event';
+  await kidTile(page, '01').click();
+  await expect(kidTile(page, '01').locator('.s-failed')).toBeVisible();
+  world.busyFor['/v1/desk/checkin:702'] = 1;
+  await kidTile(page, '02').click();
+  await expect(kidTile(page, '02')).toContainText('Waiting for the registration system');
+  expect(await squares(page)).toEqual([]);
+  await expect(page.locator('#count-pill')).toHaveText('10 in', { timeout: 8000 });
+});
+
+test('as fast as a volunteer can tap: every child goes in, no tap is lost, never more than six squares, and nothing is left behind', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await watchSquares(page);
+  const { world } = await evening(page, { inAlready: 0 });
+  await signIn(page);
+  await expect(page.locator('#count-pill')).toHaveText('0 in', { timeout: 10_000 });
+  await page.waitForTimeout(900);
+  const boxes = [];
+  for (let i = 0; i < 12; i += 1) boxes.push(await kidTile(page, String(i).padStart(2, '0')).boundingBox());
+  for (const b of boxes) { await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(90); }
+  await expect.poll(() => world.posts.length).toBe(12);
+  expect(new Set(world.posts.map((p) => p.body.clubberId)).size).toBe(12);
+  await expect(page.locator('#count-pill')).toHaveText('12 in', { timeout: 10_000 });
+  await nothingLeft(page);
+  expect(await page.evaluate(() => window.most)).toBeLessThanOrEqual(6);
+  expect((await squares(page)).length).toBeGreaterThan(5);
+});
+
+test('scrolling while a square is up takes it off at once; with ?lowPower=1, reduced motion or no joy.js there is none', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  await watchSquares(page);
+  const { world } = await evening(page);
+  world.kids.push(...crowd(30).kids.map((k) => ({ ...k, last: `Zz${k.last}` })));
+  await signIn(page);
+  await expect(page.locator('#count-pill')).toHaveText('3 in', { timeout: 10_000 });
+  await page.waitForTimeout(900);
+  await kidTile(page, '00').click();
+  await expect.poll(async () => (await squares(page)).length).toBe(1);
+  await page.evaluate(() => window.scrollTo(0, 40));
+  await expect.poll(() => page.locator('.square').count(), { timeout: 300 }).toBe(0);
+  await expect(page.locator('#count-pill')).toHaveText('4 in');
+  await nothingLeft(page);
+  for (const [why, where, context, missing] of [['lowPower', '/checkin/?lowPower=1', {}, false], ['reduced motion', '/checkin/', { reducedMotion: 'reduce' }, false], ['joy.js did not load', '/checkin/', {}, true]]) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, ...context });
+    const other = await ctx.newPage();
+    await watchSquares(other);
+    await evening(other);
+    if (missing) await other.route(`${ORIGIN}/checkin/joy.js`, (r) => r.fulfill({ status: 503, body: 'no' }));
+    await signIn(other, where);
+    await expect(other.locator('#count-pill'), why).toHaveText('3 in', { timeout: 10_000 });
+    await other.waitForTimeout(500);
+    await kidTile(other, '00').click();
+    await expect(other.locator('#count-pill'), why).toHaveText('4 in');
+    await expect(kidTile(other, '00'), why).toContainText('Checked in ✓');
+    await other.waitForTimeout(300);
+    expect(await squares(other), why).toEqual([]);
+    await ctx.close();
+  }
+});

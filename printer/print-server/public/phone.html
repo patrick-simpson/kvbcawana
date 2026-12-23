@@ -89,6 +89,8 @@
   .turn i { position: absolute; display: block; font-style: normal; }
   .turn b { position: absolute; top: 0; left: -50%; width: 200%; font-weight: inherit; text-align: center; white-space: pre; }
   .turn b::before { content: attr(data-d); }
+  /* The square on its way up to the count (tossUp): in the bar's own layer, behind the pill and the buttons. */
+  .square { position: absolute; z-index: -1; width: 15px; height: 15px; border-radius: 2.5px; pointer-events: none; }
   /* Record keeping and Exit full screen (owner 2026-10-22): big, plain, in the header row. */
   .hdr-btn { flex: none; display: inline-flex; align-items: center; gap: .35em; height: 48px; padding: 0 18px; border: 0; border-radius: 14px; cursor: pointer;
     background: #fff; color: var(--c-blue-deep); font-family: var(--f-shout); font-size: 20px; line-height: 1; text-decoration: none; white-space: nowrap; }
@@ -1522,7 +1524,7 @@ function tidyDone() {
   var each = function(fn) { [STATE, OUT].forEach(function(all) { Object.keys(all).forEach(function(key) { if (all[key].status === 'done') fn(all, key, all[key].at || 0); }); }); };
   each(function(all, key, at) { oldest = Math.min(oldest, at); });
   if (oldest === Infinity) return;
-  var wait = Math.max(lastTouch + QUIET_MS, oldest + DONE_SHOW_MS) - now;
+  var wait = Math.max(lastTouch + QUIET_MS, oldest + DONE_SHOW_MS, flight ? now + 100 : 0) - now;   // nor while a square is on its way past the tiles
   if (wait > 0) { tidyTimer = setTimeout(tidyDone, wait + 20); return; }
   each(function(all, key, at) { if (now - at >= DONE_MIN_MS) delete all[key]; else left = true; });
   if (left) tidySoon();
@@ -2466,7 +2468,10 @@ function checkInMany(entries, family) {
         joy[k.name.toLowerCase()] = true;
         if (r.already) group.already++; else { group.ok++; group.kids.push(k); countSince(k, sentAt); }
         STATE[key] = { status: 'done', at: Date.now() };
-        paint();
+        // The tile's tick first, then the square off it, then the count, which waits for the square.
+        countHeld = true;
+        try { paint(); } finally { countHeld = false; }
+        if (unlockedState) { if (!r.already) tossUp(k); renderCount(); }
         tidySoon();
         finish();
       },
@@ -2921,6 +2926,7 @@ function tonightCounts() {
 // was still out when the last answer came may be in it already, and is left to the next answer.
 function countSince(k, sentAt) { if (SERVER_TONIGHT && sentAt === tonightAnswers) SINCE[kidKey(k)] = k.club || 'No club'; }
 function renderCount() {
+  if (countHeld) return;
   var n = tonightCounts().checkedIn;
   if (COUNT) COUNT.set(countReady ? n : null);
   if (!COUNT || !countReady) showCount(n);
@@ -2934,6 +2940,7 @@ var MOVES = null;              // shared/joy.js, once it is here
 var director = null;           // who may play now (createDirector)
 var COUNT = null;              // when the number turns and when it just changes (createCount)
 var countReady = false;        // the first list and count are in, so a higher number is a child arriving
+var countHeld = false;         // a check-in is being drawn: the square goes first
 var digitsWere = null;         // where the digits stood before the last change
 import('/checkin/joy.js').then(function(m) {
   MOVES = m;
@@ -2948,8 +2955,9 @@ function pillShows() {
   return r.width > 0 && r.top >= 0 && r.bottom <= window.innerHeight;
 }
 // An open sheet or family page, a message, or the cursor in a field: nothing plays.
-function deskIsBusy() {
+function deskIsBusy(asked) {
   var a = document.activeElement;
+  if (!unlockedState || (asked && asked.id === 'squares' && flight && flight.shape !== pageShape())) return true;
   return !!openSheet || $('fampage').classList.contains('on') || $('toast').classList.contains('on')
     || !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
 }
@@ -3022,19 +3030,242 @@ function turnCount(o) {
   }
   box(now.word, now.word.d);
   pill.classList.add('turning');
-  o.piece.keep(function() { pill.classList.remove('turning'); });
+  o.piece.keep(function() { pill.classList.remove('turning'); if (toThrow.length) setTimeout(throwWaiting, 0); });
   movePill(MOVES.tipPlate(o.extraTurn), o.piece);
 }
 function px(n) { return n.toFixed(2) + 'px'; }
-// The pill's own part. It grows from its middle here, and from its foot when it is pressed.
+// The pill's own part. It grows from its middle here, and from its foot when it is pressed. Two
+// moves at once (knocked by a square, still ringing when the number turns) are added up into one:
+// of two animations on one thing the browser plays only the later.
+var pillMoves = [], pillMove = null;
 function movePill(track, piece) {
-  var half = $('count-pill').offsetHeight / 2;
-  var a = MOVES.asWaapi(track, px, { before: 'translateY(' + px(-half) + ') ' });
+  var now = performance.now(), half = $('count-pill').offsetHeight / 2;
+  pillMoves = pillMoves.filter(function(m) { return m.at + m.track.dur > now; });
+  pillMoves.push({ at: now, track: track });
+  var all = MOVES.together(pillMoves);
+  var a = MOVES.asWaapi(all.track, px, { before: 'translateY(' + px(-half) + ') ' });
   a.keyframes.forEach(function(k) { k.transform += ' translateY(' + px(half) + ')'; });
   a.options.fill = 'none';
-  var move = $('count-pill').animate(a.keyframes, a.options), ends = Date.now() + track.dur;
+  if (pillMove) pillMove.cancel();
+  var move = pillMove = $('count-pill').animate(a.keyframes, a.options), ends = now + track.dur;
+  move.currentTime = now - all.at;
   // Its last frames may run out by themselves; a turn that is cut short takes the pill's part with it.
-  piece.keep(function() { if (ends - Date.now() > 60) move.cancel(); });
+  if (piece) piece.keep(function() { if (ends - performance.now() > 60) { move.cancel(); pillMoves = []; } });
+}
+
+// ── Tossed up to the count ─────────────────────────────────────────────────
+// (docs/rules/joy.md, move 6; checkin.md "Tossed up to the count".) A check-in is confirmed: a flat
+// square in the child's club colour lifts off the tile's coloured edge, runs up the gaps between the
+// tiles, never over a word, and goes in behind the count, which is knocked up and then turns.
+var LIFT_MS = 100;             // off the tile; then the whole way (joy.js TIME.follow)
+var TOUCH_MS = 26;             // it touches the count this long before it is right behind it
+var APART_MS = 120;            // between two children of a family
+var TURN_AFTER_MS = 60;        // from the last knock to the number turning
+var SQUARES_MAX = 6;
+var JOIN_MS = 1000;            // later than this the next square waits, so the number gets its turn
+var SQUARE_HALF = 9;           // half the square's side, a little turned: what must stay clear of words
+var flight = null;             // the squares in the air: { piece, from, last, n, shape }
+var toThrow = [];              // children whose square waits for the number to finish turning
+// The page as the squares' ways were laid: scrolled or drawn differently, they are gone at once.
+function pageShape() {
+  var grid = $('list').querySelector('.fams');
+  return [MODE, window.scrollY, window.innerWidth, window.innerHeight, $('list').offsetTop, grid ? grid.offsetTop + '/' + grid.offsetHeight + '/' + grid.childElementCount : 0].join();
+}
+window.addEventListener('scroll', function() { if (flight) director.tick(); }, { passive: true });
+function throwWaiting() { toThrow.splice(0).forEach(tossUp); }
+function tossUp(k) {
+  if (!director || calm()) return;
+  if (director.playing === 'count' || (flight && performance.now() - flight.from > JOIN_MS)) {
+    if (toThrow.length < SQUARES_MAX) toThrow.push(k);
+    return;
+  }
+  if (flight && flight.n >= SQUARES_MAX) return;
+  var tile = tileOfKid(k);
+  // Not on this screen, or a brother or sister on the same tile was refused or is waiting: no square.
+  if (!tile || tile.querySelector('[data-state="failed"], [data-state="waiting"]')) return;
+  var all = tile.dataset.names.split('|'), i = Math.max(0, all.indexOf(k.name.toLowerCase()));
+  var way = wayToCount(tile, all.length > 1 ? 0.14 + 0.52 * i / (all.length - 1) : 0.14);   // where the tile's edge has this child's colour
+  if (!way) return;
+  var color = clubOf(k.club).color;
+  if (flight) { throwSquare(way, color); return; }
+  director.offer({
+    id: 'squares', place: 'count', ms: LIFT_MS + MOVES.TIME.follow.ms - TOUCH_MS + TURN_AFTER_MS,
+    play: function(piece) {
+      flight = { piece: piece, from: performance.now(), last: -Infinity, n: 0, shape: pageShape() };
+      throwSquare(way, color);
+    },
+    // The number waiting behind them goes before any more squares.
+    end: function() { flight = null; if (toThrow.length) setTimeout(throwWaiting, 30); }
+  });
+}
+function throwSquare(way, color) {
+  var gone = performance.now() - flight.from, at = Math.max(gone, flight.last + APART_MS), wait = at - gone;
+  var run = MOVES.TIME.follow.ms, total = LIFT_MS + run, top = document.querySelector('.top'), T = top.getBoundingClientRect(), sway = MOVES.CURVE.sway, rise = MOVES.CURVE.rise;
+  flight.last = at;
+  flight.n += 1;
+  var sq = el('span', 'square');
+  sq.setAttribute('aria-hidden', 'true');
+  sq.style.background = color;
+  sq.style.left = px(way.end[0] - T.left - 7.5);
+  sq.style.top = px(way.end[1] - T.top - 7.5);
+  top.appendChild(sq);
+  flight.piece.keep(sq);
+  var a = MOVES.asWaapi(MOVES.track({
+    x: way.x, y: way.y,
+    rotate: [[0, 0], [LIFT_MS, -14, sway], [total - way.last, 318, [0.2, 0.5, 0.55, 1]], [total, 360, sway]],
+    scaleX: [[0, 0.3], [70, 1.12, MOVES.CURVE.settle], [LIFT_MS, 1.06, sway], [LIFT_MS + 90, 0.92, rise], [LIFT_MS + 260, 1, sway]],
+    scaleY: [[0, 0.9], [LIFT_MS, 0.86, sway], [LIFT_MS + 90, 1.14, rise], [LIFT_MS + 260, 1, sway]],
+    opacity: [[0, 0], [1, 1]]
+  }), px, { at: wait });
+  flight.piece.keep(sq.animate(a.keyframes, a.options));
+  flight.piece.at(at + total - TOUCH_MS, function() {
+    movePill(MOVES.track({
+      y: [[0, 0], [70, -6.5, rise], [210, 2.2, sway], [340, -0.7, sway], [450, 0, sway]],
+      scaleY: [[0, 1], [45, 0.9, rise], [170, 1.05, sway], [320, 1, sway]],
+      scaleX: [[0, 1], [45, 1.05, rise], [170, 0.98, sway], [320, 1, sway]]
+    }));
+  });
+  flight.piece.at(at + total + 10, function() { sq.remove(); });   // behind the pill by now
+  director.longer('squares', wait + total - TOUCH_MS + TURN_AFTER_MS);
+}
+// A child's tile in the list of families (or in the "Not here" row), as it was last drawn.
+function tileOfKid(k) {
+  if (MODE !== 'in' || $('search').value) return null;
+  var hh = HOUSEHOLDS && HOUSEHOLDS.byName[norm(k.name)], key = 'f:' + (hh ? 'hh:' + hh : 'kid:' + kidKey(k));
+  var t = kd.next['w:' + key] || kd.next[key] || kd.next['a:' + key.slice(2)];
+  return t && t.isConnected ? t : null;
+}
+// Where a tile lies when nothing moves it (one that is being pressed or is moving up: by its place on the page).
+function restBox(tile) {
+  var r = tile.getBoundingClientRect(), moving = tile.getAnimations && tile.getAnimations().some(function(a) { return a.playState === 'running'; });
+  return moving ? { x: tile.offsetLeft, y: tile.offsetTop - window.scrollY, w: tile.offsetWidth, h: tile.offsetHeight, r: r } : { x: r.left, y: r.top, w: r.width, h: r.height, r: r };
+}
+// Every line of words on the screen under the bar, where it lies when nothing moves. What has
+// scrolled up behind the search box (its foot is `floor`) is not on the screen.
+function wordsShown(floor) {
+  var words = [], range = document.createRange(), sy = window.scrollY, list = $('list'), last = null, B = null;
+  // The letters themselves, not the empty room a line of text has over and under them.
+  var pen = document.createElement('canvas').getContext('2d'), styles = {};
+  var ink = function(t) {
+    var p = t.parentNode, id = p.className + '|' + (p.parentNode && p.parentNode.className), st = styles[id];
+    if (!st) { var c = getComputedStyle(p); st = styles[id] = { font: c.fontWeight + ' ' + c.fontSize + ' ' + c.fontFamily, caps: c.textTransform === 'uppercase' }; }
+    pen.font = st.font;
+    var m = pen.measureText(st.caps ? t.data.toUpperCase() : t.data), all = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
+    return { top: (m.fontBoundingBoxAscent - m.actualBoundingBoxAscent) / all, bottom: (m.fontBoundingBoxDescent - m.actualBoundingBoxDescent) / all };
+  };
+  var walk = document.createTreeWalker($('main-screen'), NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: function(n) {
+    if (n.nodeType === 3) return n.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    if (!n.dataset.k || !isPiece(n)) return NodeFilter.FILTER_SKIP;
+    var y = n.offsetTop - sy;
+    return y + n.offsetHeight < floor || y > window.innerHeight ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+  } });
+  while (walk.nextNode()) {
+    var t = walk.currentNode, tile = pieceOf(t.parentNode), listed = list.contains(t);
+    if (tile && tile !== last) {
+      last = tile;
+      B = restBox(tile);
+      B.l = B.r.left; B.t = B.r.top; B.kx = B.w / (B.r.width || 1); B.ky = B.h / (B.r.height || 1);
+    }
+    var trim = ink(t);
+    range.selectNodeContents(t);
+    [].forEach.call(range.getClientRects(), function(q) {
+      var w = { l: q.left, t: q.top + trim.top * q.height, r: q.right, b: q.bottom - trim.bottom * q.height };
+      if (tile) {
+        w = { l: B.x + (w.l - B.l) * B.kx, t: B.y + (w.t - B.t) * B.ky, r: B.x + (w.r - B.l) * B.kx, b: B.y + (w.b - B.t) * B.ky };
+        w.l = Math.max(w.l, B.x); w.r = Math.min(w.r, B.x + B.w); w.b = Math.min(w.b, B.y + B.h);
+      }
+      if (listed) w.t = Math.max(w.t, floor);
+      if (w.r > w.l && w.b > w.t) words.push(w);
+    });
+  }
+  // The hint in the empty search box.
+  var box = $('search'), f = box.getBoundingClientRect(), cs = getComputedStyle(box);
+  pen.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+  var left = f.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft);
+  words.hint = { l: left, t: f.top + 14, r: left + pen.measureText(box.placeholder).width, b: f.bottom - 14 };
+  words.push(words.hint);
+  return words;
+}
+// Does the square stay clear of every word, going straight from each point to the next?
+function clearOfWords(line, words) {
+  for (var i = 1; i < line.length; i++) {
+    var a = line[i - 1], b = line[i], n = a[0] === b[0] || a[1] === b[1] ? 1 : Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) / 3);
+    for (var s = 0; s < n; s++) {
+      var x0 = a[0] + (b[0] - a[0]) * s / n, x1 = a[0] + (b[0] - a[0]) * (s + 1) / n, y0 = a[1] + (b[1] - a[1]) * s / n, y1 = a[1] + (b[1] - a[1]) * (s + 1) / n;
+      var l = Math.min(x0, x1) - SQUARE_HALF, r = Math.max(x0, x1) + SQUARE_HALF, t = Math.min(y0, y1) - SQUARE_HALF, u = Math.max(y0, y1) + SQUARE_HALF;
+      for (var j = 0; j < words.length; j++) if (words[j].l < r && words[j].r > l && words[j].t < u && words[j].b > t) return false;
+    }
+  }
+  return true;
+}
+// The way from a tile to the count, from `share` of the way down its edge (or, where that is too
+// tight, from near its top). A list of ways in order of
+// preference, and the first that crosses no word is taken; if every one does, no square flies.
+//   1. up the gap beside the tile, along the empty band under the search box, up into the count;
+//   2. the words "13 families still to come" are over the first columns: from there along the top
+//      edge of the tile's own row to the next free gap, then the same;
+//   3. on a phone they reach past every gap: up to the first row, along its top edge under them.
+function wayToCount(tile, share) {
+  var words = wordsShown(document.querySelector('.search').getBoundingClientRect().bottom);
+  return findWay(tile, share, words) || findWay(tile, 0.14, words);
+}
+function findWay(tile, share, words) {
+  var pill = $('count-pill'), T = document.querySelector('.top').getBoundingClientRect(), field = $('search').getBoundingClientRect();
+  var floor = document.querySelector('.search').getBoundingClientRect().bottom, sy = window.scrollY;
+  var P = { l: T.left + pill.offsetLeft, r: T.left + pill.offsetLeft + pill.offsetWidth, cy: T.top + pill.offsetTop + pill.offsetHeight / 2 };
+  var C = restBox(tile);
+  var from = Math.max(C.y + C.h * share, floor + 10);
+  if (from > C.y + C.h - 6 || from > window.innerHeight - 10) return null;   // its edge is not on the screen
+  var own = C.x - 4, grid = $('list').querySelector('.fams');
+  var cards = grid ? [].slice.call(grid.children) : [], first = cards.length ? cards[0].offsetTop - sy : 0;
+  var lanes = cards.map(function(c) { return c.offsetLeft - 4; }).filter(function(x, i, all) { return all.indexOf(x) === i && Math.abs(x - own) > 2; })
+    .sort(function(a, b) { return (a < own) - (b < own) || Math.abs(a - own) - Math.abs(b - own); });
+  var bands = [(field.bottom + Math.max(first, floor)) / 2, (field.bottom + floor) / 2, field.bottom + 4];
+  // Up into the count at its middle; on a phone the hint in the search box is under that, so further right.
+  var mid = (P.l + P.r) / 2, right = Math.ceil(words.hint.r) + SQUARE_HALF + 1;
+  var ends = [{ x: mid, to: [mid, P.cy], last: MOVES.TIME.follow.last }];
+  if (right > mid) ends.push(right <= P.r - 12 ? { x: right, to: [right, P.cy], last: MOVES.TIME.follow.last }
+    : { x: right, up: T.bottom - 6, to: [P.r - 16, P.cy], last: 110 });
+  var up = [[C.x + 1, from], [own, Math.min(C.y - 4, from - 6)]];
+  var rows = [C.y + 1, C.y - 1, C.y - 2, C.y - 4, C.y - 5].filter(function() { return C.y > floor; }).concat(C.y + C.h + 4);
+  var along = function(row, x, how) {
+    if (how === 1) return [[C.x + 1, from], [own, row], [x, row]];   // up beside the tile first
+    if (how === 2) return [[C.x + 1, row], [x, row]];                // off its corner: its name is close
+    var foot = row > C.y + 1, y = foot ? C.y + C.h - 6 : C.y + Math.min(C.h * share, 4);
+    return [[C.x, y], [C.x + 3, row], [x, row]];
+  };
+  var edges = first > floor ? [first + 1, first, first - 1, first - 2] : [];
+  var found = null;
+  var take = function(points, end) {
+    points = points.concat(end.up ? [[end.x, end.up], end.to] : [end.to]);
+    if (!clearOfWords(points, words)) return false;
+    // Wide corners and a dip as it lifts off; tighter, or no dip, where the names are close.
+    return [[46, 5], [46, 0], [12, 0]].some(function(by) {
+      var way = MOVES.follow({ points: points, round: by[0], last: end.last }), x0 = way.x[0][1], y0 = way.y[0][1], dip = by[1];
+      var x = [[0, x0]].concat(way.x.map(function(p) { return [p[0] + LIFT_MS, p[1], p[2]]; }));
+      var y = [[0, y0], [LIFT_MS, y0 + dip, MOVES.CURVE.sway]].concat(way.y.slice(1).map(function(p) { return [p[0] + LIFT_MS, p[1] + dip * Math.max(0, 1 - p[0] / 90), p[2]]; }));
+      // Where it really is at each moment: a quick stretch cuts a corner a little.
+      if (!clearOfWords(x.map(function(k, i) { return [k[1] + end.to[0], y[i][1] + end.to[1]]; }), words)) return false;
+      found = { x: x, y: y, end: end.to, last: end.last };
+      return true;
+    });
+  };
+  // From the tile along its row to `x`, then on.
+  var sideways = function(x, rest, end, only) {
+    return (only || rows).some(function(row) {
+      return [0, 1, 2].some(function(how) { return (how || x > C.x) && take(along(row, x, how).concat(rest), end); });
+    });
+  };
+  ends.some(function(end) {
+    return bands.some(function(band) {
+      return take(up.concat([[own, band], [end.x, band]]), end)
+        || lanes.some(function(lane) { return sideways(lane, [[lane, band], [end.x, band]], end); });
+    }) || edges.some(function(edge) {
+      return (Math.abs(C.y - first) < 2 ? sideways(end.x, [], end, [edge]) : take(up.concat([[own, edge], [end.x, edge]]), end))
+        || lanes.some(function(lane) { return sideways(lane, [[lane, edge], [end.x, edge]], end); });
+    });
+  });
+  return found;
 }
 function renderTonight() {
   var t = tonightCounts();
