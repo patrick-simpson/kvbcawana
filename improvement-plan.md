@@ -142,7 +142,7 @@ history keeps them).
 - Where: printer/print-server/server/checkin-print.js:170-175 (older than this week)
 - What: The enrichment's catch sets `allergyTokens = []`. If the birthday or handbook group step throws after the allergies were read, the tag prints without them.
 - Suggested fix: Read the allergies in their own try, and keep them in the catch.
-- Status: Fixed in the commit whose title ends (IP-20261223-08). The allergies are read first and kept whatever fails after them; the reader itself never throws. Needs a release. The hash is in git log --grep=IP-20261223-08.
+- Status: Fixed in the commit whose title ends (IP-20261223-08). The allergies are read first and kept whatever fails after them; the reader itself never throws. A second commit does the same for a child with a same-named twin, whose birthday is read once more. Needs a release. The hash is in git log --grep=IP-20261223-08.
 
 ### IP-20261223-05: The print server writes children's full names to its console
 - Severity: Medium

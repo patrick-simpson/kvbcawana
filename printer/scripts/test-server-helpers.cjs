@@ -969,6 +969,13 @@ console.log('twin-safe labels (#13) — disambiguate same-name kids');
     return twinDisambiguation(rows[0], rows).nameHint === 'b. Mar';
   })());
 
+  // A birthday that throws while it is read gives no hint, and the tag goes on (IP-20261223-08).
+  check('a birthday that will not read → empty hint, no throw', (() => {
+    const row = Object.defineProperty(kid({}), 'Birthdate', { get() { throw new Error('odd'); } });
+    const t = twinDisambiguation(row, [row, kid({ Birthdate: '2019-07-04' })]);
+    return t.middleInitial === '' && t.nameHint === '';
+  })());
+
   // No birthdate and no middle name: nothing to print, no crash.
   check('no birthdate and no middle → empty hint, no throw', (() => {
     const rows = [kid({ Birthdate: '' }), kid({ Birthdate: 'N/A' })];

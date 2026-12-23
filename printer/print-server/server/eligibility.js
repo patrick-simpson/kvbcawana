@@ -231,8 +231,11 @@ function twinDisambiguation(record, rows) {
     out.middleInitial = middle[0].toUpperCase();
     return out;
   }
-  const bd = parseBirthdate(record.Birthdate);
-  if (bd) out.nameHint = 'b. ' + MONTH_ABBR[bd.getMonth()];
+  // The hint is a nicety: a birthday that will not read never costs a child the tag.
+  try {
+    const bd = parseBirthdate(record.Birthdate);
+    if (bd) out.nameHint = 'b. ' + MONTH_ABBR[bd.getMonth()];
+  } catch { /* no hint */ }
   return out;
 }
 
