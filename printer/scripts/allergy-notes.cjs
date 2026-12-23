@@ -1911,4 +1911,17 @@ module.exports = [
   ['loves peanuts and other things', ''],
   ['Mom is allergic to peanuts and something else', ''],
   ['Mom allergic to nuts and other things, he is fine', ''],
+  // == One fruit, not that fruit and every other ==
+  ['Allergic to citrus fruit', 'CITRUS'],
+  ['allergic to oranges and other citrus fruits', 'CITRUS'],
+  ['citrus fruit gives her a rash', 'CITRUS'],
+  ['no citrus fruit', 'CITRUS'],
+  ['allergic to berry fruits', 'BERRIES'],
+  ['loves citrus fruit', ''],
+  ['no citrus fruit allergy', ''],
+  ['allergic to citrus fruit and mango', 'CITRUS ALLERGY'],
+  ['allergic to citrus and fruit', 'CITRUS ALLERGY'],
+  ['allergic to citrus, fruit', 'CITRUS ALLERGY'],
+  ['allergic to tropical fruit', 'ALLERGY'],
+  ['citrus fruit eggs milk', 'DAIRY EGG CITRUS'],
 ];
