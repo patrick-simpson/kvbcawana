@@ -580,6 +580,25 @@ describe('the director', () => {
     }
   });
 
+  it('5: a big piece taken back before anyone saw it may still play (React strict mode mounts twice)', () => {
+    const paper = { id: 'big-paper', place: 'sides', ms: 4700, size: 'big' };
+    for (const back of ['done', 'cancel']) {
+      const s = screen();
+      expect(s.joy.offer(paper)).toBe(true);
+      s.joy[back]('big-paper');
+      expect(s.kept).toEqual({ date: '2027-01-06', done: [] });
+      expect(s.joy.offer(paper)).toBe(true);
+      // Seen for a moment is seen.
+      pass(150);
+      s.joy[back]('big-paper');
+      expect([s.joy.offer(paper), s.kept.done]).toEqual([false, ['big-paper']]);
+    }
+    // One that breaks is not tried again.
+    const s = screen();
+    s.joy.offer({ ...paper, play: () => { throw new Error('no'); } });
+    expect(s.joy.offer(paper)).toBe(false);
+  });
+
   it('6: off means finished: every answer is false, and a piece on the screen is gone at once', () => {
     const s = screen();
     const log = [];
@@ -659,6 +678,20 @@ describe('the director', () => {
     expect(log).toEqual(['rolls', 'sinks']);
   });
 
+  it('7: a piece that was slow to start still gets its whole time', () => {
+    const s = screen();
+    const log = [];
+    s.joy.offer(piece(log, { id: 'big-paper', place: 'sides', ms: 1000, play: (p) => { p.at(500, () => log.push('half way')); vi.setSystemTime(Date.now() + 120); } }));
+    pass(499);
+    expect(log).toEqual(['big-paper plays']);
+    pass(1);
+    expect(log.slice(1)).toEqual(['half way']);
+    pass(499);
+    expect(s.joy.playing).toBe('big-paper');
+    pass(1);
+    expect(log.slice(2)).toEqual(['big-paper done']);
+  });
+
   it('8: a piece that breaks never breaks the screen, at any point', () => {
     const boom = () => { throw new Error('Micah'); };
     const quiet = ['log', 'warn', 'error', 'info'].map((k) => vi.spyOn(console, k).mockImplementation(() => {}));
@@ -687,9 +720,23 @@ describe('the director', () => {
     for (const spy of quiet) { expect(spy).not.toHaveBeenCalled(); spy.mockRestore(); }
   });
 
+  it('8: a piece that ends itself, or clears the screen, and then breaks is still over only once', () => {
+    for (const [how, why] of [['done', 'done'], ['cancel', 'cancel']]) {
+      const s = screen();
+      const ended = [];
+      const gone = vi.fn();
+      expect(s.joy.offer({ id: 'name', place: 'name', ms: 1000, play: (p) => { p.keep(gone); s.joy[how]('name'); p.at(10, gone); throw new Error('no'); }, end: (w) => { ended.push(w); s.joy.done('name'); } })).toBe(true);
+      pass(2000);
+      expect([how, ended, s.joy.playing]).toEqual([how, [why], null]);
+      expect(gone).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it('8: a page that cannot answer is quiet', () => {
     const boom = () => { throw new Error('no'); };
     for (const more of [{ still: boom }, { calm: boom }, { places: { name: boom } }]) expect(screen(more).joy.offer(piece([], { id: 'name' }))).toBe(false);
+    const s = screen({ date: boom });
+    expect([1, 2].map(() => { const said = s.joy.offer(piece([], { id: 'big-paper', size: 'big', ms: 100 })); pass(100); return said; })).toEqual([true, false]);
   });
 
   it('is told when more joins a piece (one square for each child of a family)', () => {
@@ -720,6 +767,16 @@ describe('the director', () => {
     expect(s.joy.cancel()).toBe('name');
     pass(5000);
     expect(log).toEqual(['name plays', 'count cancel', 'name cancel']);
+  });
+
+  it('cancel() called again from the end of a number that waited: each is told once', () => {
+    const s = screen();
+    const log = [];
+    s.joy.offer(piece(log, { id: 'name' }));
+    for (const id of ['cubbies', 'sparks']) s.joy.offer(piece(log, { id, kind: 'number', place: 'count', end: () => s.joy.cancel() }));
+    s.joy.cancel();
+    pass(3000);
+    expect(log.sort()).toEqual(['cubbies cancel', 'name cancel', 'name plays', 'sparks cancel']);
   });
 
   it('a piece without an end is never started, and a clock put back never holds the screen', () => {
@@ -785,6 +842,21 @@ describe('a count on a screen', () => {
     expect(log.at(-1)).toBe('copy gone');
   });
 
+  it('one more while it is turning: this turn runs out, the next is from there, 2 s after it; the same number again is no news', () => {
+    const { log, count } = page();
+    count.set(28);
+    count.set(29);
+    vi.advanceTimersByTime(300);
+    count.set(29);
+    count.set(30);
+    expect(log).toEqual([28, 29, '28 to 29']);
+    vi.advanceTimersByTime(1699);
+    expect([log.slice(3), count.shown]).toEqual([['copy gone'], 29]);
+    vi.advanceTimersByTime(1);
+    expect(log.slice(4)).toEqual([30, '29 to 30, twice']);
+    vi.advanceTimersByTime(3000);
+  });
+
   it('a number going down just changes, whatever was turning or waiting', () => {
     const { log, count, joy: director } = page();
     count.set(20);
@@ -796,6 +868,12 @@ describe('a count on a screen', () => {
     count.set(19);
     vi.advanceTimersByTime(3000);
     expect(log.slice(5)).toEqual([19]);
+    // One more and one undone while a name is up: there is nothing to turn.
+    director.offer({ id: 'name', place: 'name', ms: 1000 });
+    count.set(20);
+    count.set(19);
+    vi.advanceTimersByTime(3000);
+    expect(log.slice(6)).toEqual([]);
     count.set(null);
     expect(log.at(-1)).toBe(null);
   });

@@ -813,9 +813,10 @@ export function asFramer(t, unit = (n) => n) {
  *   (cancelled) or a function (called), the last one first. `at` runs something that many ms after the start.
  * @typedef {{ id: string, place: string, ms: number, kind?: Kind, size?: 'small' | 'big', after?: number,
  *   play?: (piece: Piece) => void, leave?: (why: Why) => void, end?: (why: Why) => void }} Offer
- *   `ms` how long it takes, the last wobble too; `play` starts it; `leave` is told when it is cut short, and has the kit's
- *   280 ms to fade what it kept (no `leave`, or still(): it goes at once); `end` is told when it is over;
- *   `after` (a number only): how long after the piece before it, 100 if not said
+ *   `ms` how long it takes, the last wobble too, from the moment `play` is through (an animation starts a frame or two
+ *   later than that: a little more never hurts); `play` starts it, and is over when it returns (never async); `leave` is
+ *   told when it is cut short, and has the kit's 280 ms to fade what it kept (no `leave`, or still(): it goes at once);
+ *   `end` is told when it is over; `after` (a number only): how long after the piece before it, 100 if not said
  */
 
 /**
@@ -831,7 +832,9 @@ export function asFramer(t, unit = (n) => n) {
  *     and the child's piece starts at once. A name never waits for a joke.
  *  3. A piece names the place it needs. That place not empty = no piece.
  *  4. calm() is asked before a start, and ten times a second while a piece plays.
- *  5. A big piece plays once a night, remembered by date in `store`.
+ *  5. A big piece plays once a night, remembered by date in `store`. One taken
+ *     back within the first tenth of a second (React puts a new part on the page
+ *     twice while we work on it) was never seen: it may still play.
  *  6. still() (?lowPower=1, reduced motion): every answer is false.
  *  7. One timer for each piece, cleared when it ends; what it kept is taken away.
  *  8. An error in a piece is caught, what it kept is taken away and the page
@@ -868,8 +871,9 @@ export function createDirector({ now = Date.now, still, places, calm, store, dat
   /** How long ago; a clock that was put back never holds anything up. */
   const since = (/** @type {number} */ at) => { const ms = now() - at; return ms < 0 ? Infinity : ms; };
 
+  const night = () => safely(date, '');
   const tonight = () => {
-    const today = date();
+    const today = night();
     /** @type {Set<string>} */
     const ids = new Set();
     for (const s of [memory, safely(() => store?.get(), null)]) {
@@ -877,10 +881,14 @@ export function createDirector({ now = Date.now, still, places, calm, store, dat
     }
     return [...ids];
   };
-  const remember = (/** @type {string} */ id) => {
-    memory = { date: date(), done: [...tonight(), id] };
-    safely(() => store?.set({ date: memory.date, done: [...memory.done] }), undefined);
+  const remember = (/** @type {string} */ id, played = true) => {
+    const done = tonight().filter((other) => other !== id);
+    if (played) done.push(id);
+    memory = { date: night(), done };
+    safely(() => store?.set({ date: memory.date, done: [...done] }), undefined);
   };
+  /** A big piece ended before anyone could see it: it has not had its turn. */
+  const unseen = (/** @type {Run} */ run) => { if (run.o.size === 'big' && since(run.from) < Math.min(MS.beat, run.ms)) remember(run.o.id, false); };
 
   /** Over: what it kept goes, and the page stands as it is. */
   const close = (/** @type {Run} */ run, /** @type {Why} */ why) => {
@@ -901,6 +909,7 @@ export function createDirector({ now = Date.now, still, places, calm, store, dat
     if (playing === run) playing = null;
     clearTimeout(run.timer);
     run.steps = [];
+    unseen(run);
     if (!run.o.leave || why === 'still') { close(run, why); return; }
     leaving.add(run);
     run.timer = setTimeout(() => close(run, why), MS.exit);
@@ -944,10 +953,14 @@ export function createDirector({ now = Date.now, still, places, calm, store, dat
         },
       });
     } catch { broke(o); close(run, 'error'); }
-    if (!run.over && playing === run) wake(run);
+    if (run.over || playing !== run) return;
+    // Writing a big piece out can take a slow computer a tenth of a second, and its animations start only after that.
+    run.from = now();
+    wake(run);
   };
   /** A number that will not turn after all: the page shows it as it is. */
   const drop = (/** @type {Offer} */ o, /** @type {Why} */ why) => {
+    if (waiting.get(o.id) !== o) return; // told already
     waiting.delete(o.id);
     try { o.end?.(why); } catch { broke(o); }
   };
@@ -982,7 +995,7 @@ export function createDirector({ now = Date.now, still, places, calm, store, dat
     done(id) {
       const o = waiting.get(id);
       if (o) drop(o, 'cancel');
-      if (playing && playing.o.id === id) close(playing, 'done');
+      if (playing && playing.o.id === id) { unseen(playing); close(playing, 'done'); }
     },
     /** More has joined it: it now ends `ms` from now, if that is later. False = it is not playing. @param {string} id @param {number} ms */
     longer(id, ms) {

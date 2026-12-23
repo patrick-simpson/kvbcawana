@@ -6,7 +6,7 @@ Part of the project rules (index in the root `CLAUDE.md`). Read this before addi
 
 - 2026-12-22: "I would also like the awana displays all around to have more joyful and kid friendly animations throughout." And: "I don't want characters added to the screens."
 - The same evening, about another project: "There's too much on the screen and it feels cluttered."
-- 2026-12-23, after watching the demo: "I like all eight of the moves you suggested". So the timing and look of the demo ARE the decision. The numbers in `joy.js` are the demo's, and `shared/joy.test.js` holds them. Do not tune them without showing him.
+- 2026-12-23, after watching the demo: "I like all eight of the moves you suggested". So the timing and look of the demo ARE the decision. The numbers in `joy.js` are the demo's, and `shared/joy.test.js` holds them. Do not tune them without showing the owner.
 
 What that means every time:
 
@@ -28,7 +28,7 @@ What that means every time:
 | 7 | The marble | Journey room's waiting screen, Trek's card | `rollPath` |
 | 8 | The drop of paint | Lobby TV | the lobby's own drawing, on the same curves |
 
-Three more were on paper (the minute lands, good night letters, hoops). The owner has not seen them and they are not built. Show him first.
+Three more were on paper (the minute lands, good night letters, hoops). The owner has not seen them and they are not built. Show the owner first.
 
 ## Two voices
 
@@ -75,7 +75,7 @@ joy.offer({ id: 'marble', place: 'wave', ms: 5900, kind: 'idle', play: (piece) =
 2. **A child beats an idle piece.** The idle piece gets 280 ms to leave (`leave`), and the name starts at once. A name never waits for a joke.
 3. **It knows the empty places.** The piece names its place. Not empty, or not a place it knows: no piece.
 4. **It is quiet in calm moments.** It asks `calm()` before a start and ten times a second while a piece plays. `tick()` makes it look at once.
-5. **Big moments once a night.** `size: 'big'` is remembered in the store as a date and the piece's name, never anything about a child.
+5. **Big moments once a night.** `size: 'big'` is remembered in the store as a date and the piece's name, never anything about a child. Each screen has its own store key: all our pages share one browser storage.
 6. **Off means finished, not missing.** Under `?lowPower=1` or reduced motion every `offer` is false. When it answers false nothing is called: **the page must already show the finished picture**, or show it then.
 7. **Nothing leaks.** One timer for each piece. Hand every element and animation a piece makes to `piece.keep()` and it is taken away at the end, however it ends. No endless loop.
 8. **It never breaks the screen.** An error inside a piece is caught and what it kept is taken away. Nothing is written to the console, because a message could hold a child's name.
@@ -83,6 +83,10 @@ joy.offer({ id: 'marble', place: 'wave', ms: 5900, kind: 'idle', play: (piece) =
 When `offer` answers true, `end(why)` is called exactly once (a waiting number whose place is taken by a newer one is not told; `createCount` looks after that). `longer(id, ms)` keeps a piece going when more joins it (the desk's squares).
 
 - If the page tests with its own clock, `now` must answer milliseconds.
+- `ms` counts from when `play` is through. An animation starts a frame or two after that, so give a piece 50 ms more than its longest track, or its very end is cut.
+- `play`, `leave` and the steps of `at()` are ordinary functions, not `async`: an error after an `await` is out of the director's sight, and the browser writes it to the console.
+- With React: one director for the page, made outside the components. A part of the page that goes away calls `done(id)` for its own piece, and only then: calling `done('count')` each time the count changes throws the waiting number away. A big piece taken back within a tenth of a second does not count as played, because strict mode mounts everything twice.
+- The desk's count is knocked up at 714 and rings for 450, which is longer than the square's own piece (740), and the number turns inside it (774). Do not `keep()` the knock, or it stops short when the square is gone: let it run out by itself (`fill: 'none'`), and when the number turns add what is left of it to the plate's move with `together()`, as the demo did. Two animations on one `transform` do not add up: the later one wins, and the count would jump.
 - A count can arrive a moment before the name of the same child. Then hold `count.set()` back a moment, or the name cuts the number's turn short and it just changes.
 - A page in a frame has the same browser storage as the page round it. The opening ceremony the other rooms copy (`countdown.html?mirror=1`) is one: give a copy its own store key, or on a computer that shows both, one of them never gets the big paper.
 - Where a page shows the lobby in a frame, only the framed lobby's director plays. The page round it is calm while the frame is up.
