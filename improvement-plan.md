@@ -230,7 +230,7 @@ history keeps them).
 - What: Only the Windows job installs Chromium and sets `SITE_BROWSER_TESTS=required`, and that job is not one of the deploy's needs. The Linux `site` job has no Chromium, so the Cast, CSP and Grand Prix layout browser tests skip there, and a25eb01 turned the Grand Prix one from a failure into a skip.
 - Why it matters: A Cast TV that goes black, a broken rejoin or a CSP regression fails only the Windows job, and the site deploys anyway.
 - Suggested fix: In the `site` job, install Chromium (`npx --prefix lobby playwright install --with-deps chromium`) and set `SITE_BROWSER_TESTS: required` on the test step. Or make `windows` one of the deploy's needs. Update CLAUDE.md "CI and deploy" either way.
-- Status: Fixed in the commit whose title ends (IP-20261223-03). The site job now installs Chromium (cached by the Playwright version) and runs the site's tests with SITE_BROWSER_TESTS=required; CLAUDE.md "CI and deploy" says so. The hash is in git log --grep=IP-20261223-03.
+- Status: Fixed in the commit whose title ends (IP-20261223-03). The site job now installs Chromium (cached by the Playwright version) and runs the site's tests with SITE_BROWSER_TESTS=required; CLAUDE.md "CI and deploy" says so, and docs/rules/cast.md (a second commit with the same id). The job could only be tried on GitHub's own computers: watch its first run after the push, because the deploy waits for it. The hashes are in git log --grep=IP-20261223-03.
 
 ### IP-20261223-15: Cast's docs and a comment say the phone page never uses localStorage
 - Severity: Low
