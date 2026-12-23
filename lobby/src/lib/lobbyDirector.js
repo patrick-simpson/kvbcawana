@@ -128,6 +128,29 @@ export function posterIsHeld({ checkInsHeld, slidePoster, previewUp }) {
 }
 
 /**
+ * What the joyful moves' director is told (lobbyJoy.js; the lobby's quiet list,
+ * docs/rules/joy.md): motion off, the quiet moments, whether a name is up, and
+ * whether something else stands over the slide's words (`fieldBusy`: a name, a
+ * notice of any kind, a celebration's toast).
+ * @param {{
+ *   still: boolean, held: boolean, coverUp: boolean, critical: string | null | undefined,
+ *   boardVisible: boolean, shareUp: boolean, scoreUp: boolean, panic: boolean,
+ *   nameUp: boolean, noticeUp: boolean, toastUp: boolean,
+ * }} q
+ * @returns {import('./lobbyJoy.js').LobbyRoom}
+ */
+export function lobbyJoyRoom({
+  still, held, coverUp, critical, boardVisible, shareUp, scoreUp, panic, nameUp, noticeUp, toastUp,
+}) {
+  return {
+    still,
+    calm: held || coverUp || critical != null || boardVisible || shareUp || scoreUp || panic,
+    nameUp,
+    fieldBusy: nameUp || noticeUp || toastUp,
+  };
+}
+
+/**
  * The stage's class list.
  * @param {{
  *   overlay: boolean, aprilFools: boolean, checkInUp: boolean,

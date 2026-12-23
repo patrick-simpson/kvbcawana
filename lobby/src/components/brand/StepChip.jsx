@@ -38,9 +38,10 @@ const TEXT = {
  *   iconEm?: number,
  *   className?: string,
  *   style?: import('react').CSSProperties,
+ *   rootRef?: import('react').Ref<HTMLSpanElement>,
  * }} props
  */
-export default function StepChip({ label, value, size = '1rem', plate, icon = null, iconEm = 1.15, className = '', style }) {
+export default function StepChip({ label, value, size = '1rem', plate, icon = null, iconEm = 1.15, className = '', style, rootRef }) {
   useFontsReady();
   const l = String(label);
   const v = String(value);
@@ -48,6 +49,7 @@ export default function StepChip({ label, value, size = '1rem', plate, icon = nu
   const plateFill = plate ? { fill: plate } : { fill: '#030404', fillOpacity: 0.5 };
   return (
     <span
+      ref={rootRef}
       className={`step-chip ${className}`.trim()}
       role="img"
       aria-label={`${l} ${v}`}

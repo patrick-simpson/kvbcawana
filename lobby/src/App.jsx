@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { FINALE_BAR_MS } from '../../shared/scoreboard.js';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
 import { M, ZeroAnimationContext } from './lib/motion.jsx';
@@ -62,7 +62,7 @@ import {
 } from './lib/lobbyDeck.js';
 import {
   activeFaults, checkInsHeldNow, cornerFallbackMs, cornerSlots, cornerSources, flagTabs, isAprilFools,
-  nameFaultWords, posterIsHeld, reloadIsBusy, roomFor, shortcutFor, shouldShowStatus, stageClassName,
+  lobbyJoyRoom, nameFaultWords, posterIsHeld, reloadIsBusy, roomFor, shortcutFor, shouldShowStatus, stageClassName,
   statusAriaLabel, tickerIsActive, visibleCornerItem,
 } from './lib/lobbyDirector.js';
 import {
@@ -70,6 +70,7 @@ import {
 } from './lib/lobbyEvents.js';
 import { STINGER_SEC, holdThenLand } from './lib/lobbyMotion.js';
 import { squishLand, withSquish } from './lib/squish.js';
+import { tellJoy, tonight as tonightCount } from './lib/lobbyJoy.js';
 import { birthdayRibbon } from './lib/birthdayWeek.js';
 import { autoParticleEffect, weatherMood } from './lib/weather.js';
 import { useCelebrationQueue } from './hooks/useCelebrationQueue.js';
@@ -887,6 +888,7 @@ export default function App() {
     if (nightRef.current === todayStr) return;
     nightRef.current = todayStr;
     rolloverTally();
+    tonightCount.forget();
     clubCountsRef.current = {};
     setTallyCounts(null);
     firedClubMilestonesRef.current = new Set();
@@ -1435,6 +1437,7 @@ export default function App() {
     // "Doors are open" flourish an afternoon rehearsal consumed (#335).
     clearFirstOfNight();
     firstOfNightFiredRef.current = false;
+    tonightCount.forget();
     resetTally();
   }, [resetTally]);
 
@@ -1580,6 +1583,18 @@ export default function App() {
   // sits: a band notice steps aside for it as it does for a toast (a poster
   // always moves on, since it holds check-ins), and comes back after.
   const posterHeld = posterIsHeld({ checkInsHeld, slidePoster: slideInfo.poster, previewUp: coverUp });
+  // The joyful moves' director (src/lib/lobbyJoy.js; docs/rules/joy.md) hears
+  // what the room is doing before anything asks it to play. The lobby is quiet
+  // for a held poster or video, a serious notice, the pickup board and its
+  // banner, the share banner, the copied ceremony, game time's score bar and
+  // simplified mode.
+  const joyRoom = lobbyJoyRoom({
+    still: config.reduceMotion === true || CONFIGURE, held: checkInsHeld, coverUp, critical: room.critical,
+    boardVisible: boardDecision.state !== BOARD_HIDDEN || room.banner != null, shareUp: shareGift != null,
+    scoreUp: scoreView != null, panic: config.panicMode === true, nameUp, noticeUp, toastUp: celebration != null,
+  });
+  useLayoutEffect(() => { tellJoy(joyRoom); });
+  useLayoutEffect(() => () => tellJoy(null), []);
   const stageClass = stageClassName({
     overlay, aprilFools, checkInUp: currentEvent != null, critical: room.critical, flagsUp,
   });

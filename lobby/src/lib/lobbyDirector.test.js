@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activeFaults, checkInsHeldNow, cornerFallbackMs, cornerSlots, cornerSources, flagTabs, isAprilFools,
-  nameFaultWords, posterIsHeld, reloadIsBusy, roomFor, shortcutFor, shouldShowStatus, stageClassName,
+  lobbyJoyRoom, nameFaultWords, posterIsHeld, reloadIsBusy, roomFor, shortcutFor, shouldShowStatus, stageClassName,
   statusAriaLabel, tickerIsActive, visibleCornerItem,
 } from './lobbyDirector.js';
 import { BOARD_NAMES, decideBoard } from './checkoutBoard.js';
@@ -152,6 +152,35 @@ describe('flagTabs / posterIsHeld / stageClassName', () => {
       .toBe('stage april-fools checkin-active notice-takeover has-flags');
     expect(stageClassName({ overlay: true, aprilFools: false, checkInUp: true, critical: 'band', flagsUp: false }))
       .toBe('stage overlay');
+  });
+});
+
+describe('lobbyJoyRoom (the joyful moves, docs/rules/joy.md)', () => {
+  const quiet = {
+    still: false, held: false, coverUp: false, critical: null, boardVisible: false, shareUp: false, scoreUp: false,
+    panic: false, nameUp: false, noticeUp: false, toastUp: false,
+  };
+  it('an ordinary slide with nothing over it is free', () => {
+    expect(lobbyJoyRoom(quiet)).toEqual({ still: false, calm: false, nameUp: false, fieldBusy: false });
+  });
+  it.each([
+    ['a held poster or video', { held: true }],
+    ['the copied ceremony or a preview', { coverUp: true }],
+    ['a serious notice', { critical: 'centre' }],
+    ['the pickup board or its banner', { boardVisible: true }],
+    ['the share banner', { shareUp: true }],
+    ["game time's score bar", { scoreUp: true }],
+    ['simplified mode', { panic: true }],
+  ])('%s is a calm moment', (_words, now) => {
+    expect(lobbyJoyRoom({ ...quiet, ...now })).toMatchObject({ still: false, calm: true });
+  });
+  it('a name, a notice or a toast only stands over the words', () => {
+    expect(lobbyJoyRoom({ ...quiet, nameUp: true })).toEqual({ still: false, calm: false, nameUp: true, fieldBusy: true });
+    expect(lobbyJoyRoom({ ...quiet, noticeUp: true })).toEqual({ still: false, calm: false, nameUp: false, fieldBusy: true });
+    expect(lobbyJoyRoom({ ...quiet, toastUp: true })).toEqual({ still: false, calm: false, nameUp: false, fieldBusy: true });
+  });
+  it('motion off is passed on', () => {
+    expect(lobbyJoyRoom({ ...quiet, still: true }).still).toBe(true);
   });
 });
 
