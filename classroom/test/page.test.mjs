@@ -179,6 +179,81 @@ describe('welcomes', { skip: SKIP }, () => {
   });
 });
 
+// Tonight's counts as the embedded lobby leaves them (numbers only), from its own frame.
+const countTo = (page, byClub) => page.frame({ url: /\/lobby\/\?club=sparks/ }).evaluate((x) => {
+  localStorage.setItem('awanaClubCounts.v1', JSON.stringify({ v: 1, at: x.at, byClub: x.byClub }));
+}, { byClub, at: Date.parse(new URL(page.url()).searchParams.get('now')) });
+
+describe('the number turns over (owner 2026-12-23)', { skip: SKIP }, () => {
+  const chip = (page, club = 'cubbies') => page.evaluate((c) => {
+    const el = document.querySelector(`#${c} .cr-chip`);
+    const n = el.querySelector(':scope > svg > text:last-of-type');
+    return { number: n?.textContent ?? null, said: el.getAttribute('aria-label'), seen: n ? getComputedStyle(n).opacity : null, copies: document.querySelectorAll('.cr-tip').length, moving: el.getAnimations({ subtree: true }).length };
+  }, club);
+  /** The Cubbies card, finished arriving, with `n` on its chip; `turns` counts the turns from here on. */
+  async function cubbies(n, query = '') {
+    const page = await open(`?now=2026-10-14T22:40:00Z${query}`);
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'cubbies' && !document.getElementById('cubbies').classList.contains('is-arriving'), null, { timeout: 15000 });
+    await countTo(page, { cubbies: n });
+    await page.waitForFunction((v) => document.querySelector('#cubbies .cr-chip').getAttribute('aria-label') === `Cubbies checked in: ${v}`, n);
+    await page.evaluate(() => {
+      window.turns = 0;
+      new MutationObserver((list) => { for (const m of list) for (const x of m.addedNodes) if (x.classList?.contains('cr-tip')) window.turns += 1; }).observe(document.querySelector('#cubbies .cr-chip'), { childList: true });
+    });
+    return page;
+  }
+  const settled = (page) => page.waitForFunction(() => window.turns > 0 && !document.querySelector('.cr-tip'), null, { timeout: 15000 });
+
+  it('one more child: the number is right at once, a copy turns over it and is taken away', async () => {
+    const page = await cubbies(17);
+    assert.equal(await page.evaluate(() => window.turns), 0, 'the first number just stands there');
+    await countTo(page, { cubbies: 18 });
+    await page.waitForSelector('.cr-tip', { state: 'attached', timeout: 5000 });
+    const now = await chip(page);
+    assert.equal(now.number, '18');
+    assert.equal(now.said, 'Cubbies checked in: 18');
+    assert.equal(await page.getAttribute('.cr-tip', 'aria-hidden'), 'true');
+    await settled(page);
+    assert.deepEqual(await chip(page), { number: '18', said: 'Cubbies checked in: 18', seen: '1', copies: 0, moving: 0 });
+    await page.close();
+  });
+
+  it('three at once are one turn to the newest number; a lower number just changes', async () => {
+    const page = await cubbies(9);
+    for (const n of [10, 11, 12]) await countTo(page, { cubbies: n });
+    await settled(page);
+    assert.equal((await chip(page)).number, '12');
+    assert.equal(await page.evaluate(() => window.turns), 1);
+    await countTo(page, { cubbies: 11 });
+    await page.waitForFunction(() => document.querySelector('#cubbies .cr-chip > svg > text:last-of-type').textContent === '11');
+    await page.waitForTimeout(900);
+    assert.equal(await page.evaluate(() => window.turns), 1, 'someone undid a check-in: nothing turns');
+    await page.close();
+  });
+
+  it('?lowPower=1, reduced motion and the black board: the number just changes', async () => {
+    for (const how of ['lowPower', 'reduced', 'board']) {
+      const page = await cubbies(17, how === 'lowPower' ? '&lowPower=1' : '');
+      if (how === 'lowPower') {
+        assert.equal(await page.evaluate(() => document.documentElement.classList.contains('cr-motion')), false);
+        assert.match(await page.getAttribute('#lobby', 'src'), /\?club=sparks&lowPower=1$/, 'the lobby in the frame keeps still too');
+      }
+      if (how === 'reduced') await page.emulateMedia({ reducedMotion: 'reduce' });
+      if (how === 'board') {
+        await page.evaluate(() => window.dispatchEvent(new Event('awana:pen-lifted')));
+        await page.waitForSelector('#board:not([hidden])');
+      }
+      await countTo(page, { cubbies: 18 });
+      await page.waitForFunction(() => document.querySelector('#cubbies .cr-chip').getAttribute('aria-label') === 'Cubbies checked in: 18');
+      if (how === 'board') await page.waitForFunction(() => document.querySelector('#board .cr-chip').getAttribute('aria-label') === 'Cubbies checked in: 18');
+      await page.waitForTimeout(900);
+      assert.equal(await page.evaluate(() => window.turns), 0, how);
+      assert.equal((await chip(page)).number, '18', how);
+      await page.close();
+    }
+  });
+});
+
 describe('the black board (owner 2026-10-18)', { skip: SKIP }, () => {
   const lifted = (page) => page.evaluate(() => window.dispatchEvent(new Event('awana:pen-lifted')));
   const visible = (page, sel) => page.evaluate((s) => { const el = document.querySelector(s); return Boolean(el) && !el.closest('[hidden]') && getComputedStyle(el).display !== 'none'; }, sel);

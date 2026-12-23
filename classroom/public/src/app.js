@@ -13,12 +13,21 @@ const L = await import(new URL(`./logic.js${own.search}`, own).href);
 const BW = await import(new URL(`./backwards.js${own.search}`, own).href);
 // The share banner's words and queue (shared/shareBanner.js, a byte copy beside this file).
 const SB = await import(new URL(`./shared/shareBanner.js${own.search}`, own).href);
+// The joyful moves (shared/joy.js, a byte copy beside this file, and moves.js, how this page
+// draws them). Without them the screen works the same: a number and a name just change.
+let J = null;
+let MV = null;
+try {
+  [J, MV] = await Promise.all(['./shared/joy.js', './moves.js'].map((m) => import(new URL(`${m}${own.search}`, own).href)));
+} catch { J = null; }
 
 const params = new URLSearchParams(window.location.search);
 const CONFIGURE = params.get('configure') === '1';
 // ?preview=<state> draws one fixed moment (mock-ups, the layout test); ?now=<ISO> runs the clock from then.
 const PREVIEW = params.get('preview') || '';
 const NOW_FROM = Date.parse(params.get('now') || '');
+// ?lowPower=1: no animation at all, for this address only (index.html hands it to the lobby frame).
+const LOW_POWER = params.get('lowPower') === '1';
 const CLOCK_OFFSET = Number.isFinite(NOW_FROM) ? NOW_FROM - Date.now() : 0;
 const now = () => new Date(Date.now() + CLOCK_OFFSET);
 
@@ -53,7 +62,7 @@ const boardChip = /** @type {HTMLElement} */ (boardEl.querySelector('.cr-chip'))
 const undoBtn = /** @type {HTMLButtonElement} */ (boardEl.querySelector('.cr-board-undo'));
 const penBtn = /** @type {HTMLButtonElement} */ ($('pen-btn'));
 const motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-const motionOk = () => !(motionQuery && motionQuery.matches);
+const motionOk = () => !LOW_POWER && !(motionQuery && motionQuery.matches);
 root.classList.toggle('cr-motion', motionOk());
 motionQuery?.addEventListener?.('change', () => root.classList.toggle('cr-motion', motionOk()));
 
@@ -124,23 +133,80 @@ function chipSvg(club, value) {
   }
   return { svg, width: g.width, height: g.height };
 }
-function readCounts() { try { return localStorage.getItem(L.CLUB_COUNTS_KEY); } catch { return null; } }
-function drawChips(nowMs, forced) {
-  for (const chip of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.cr-chip'))) {
-    const club = chip.dataset.club;
-    if (club !== 'cubbies' && club !== 'sparks') { chip.hidden = true; continue; }
-    const n = forced != null ? forced : L.clubCountFrom(readCounts(), nowMs, club);
-    chip.hidden = n == null;
-    if (n == null || chip.dataset.value === `${club}:${n}`) continue;
-    chip.dataset.value = `${club}:${n}`;
-    const { svg, width, height } = chipSvg(club, String(n));
-    chip.replaceChildren(svg);
-    chip.style.width = `${width.toFixed(3)}em`;
-    chip.style.height = `${height.toFixed(3)}em`;
-    chip.setAttribute('aria-label', `${club === 'cubbies' ? 'Cubbies' : 'Sparks'} checked in: ${n}`);
+/* ── One thing at a time (shared/joy.js createDirector) ──────────── */
+// The joyful moves ask it first. It says no while something else plays, with no
+// motion wanted, and in the calm moments: the opening ceremony, anything the
+// Sparks remote put up, the share banner, and the black board (someone is teaching).
+const calm = () => CONFIGURE || Boolean(board) || mirrorSaid || mirrorShown || shareUp || Boolean(stageApi && stageApi.showing());
+/** A card's own chip can be seen, and its card is not still arriving. */
+const chipInView = (club) => phase === club && !board && !cards[club].classList.contains('is-arriving');
+const joy = J && J.createDirector({
+  still: () => Boolean(PREVIEW) || !motionOk(),
+  places: { 'chip-cubbies': () => chipInView('cubbies'), 'chip-sparks': () => chipInView('sparks') },
+  calm,
+  // The piece's own id, nothing else: never a name.
+  failed: (id) => console.warn(`classroom: the move "${id}" stopped early`),
+});
+
+/* ── Tonight's number on each card, which turns over (joy.js createCount) ── */
+/** Words as they are read on the screen: on Backwards Night, backwards. */
+const asRead = (words) => (backwardsCards.on() ? BW.backwardsText(words) : words);
+/** @param {'cubbies' | 'sparks'} club */
+function cardCount(club) {
+  const chip = /** @type {HTMLElement} */ (cards[club].querySelector('.cr-chip'));
+  const show = (n) => drawChip(chip, club, n);
+  if (!joy) {
+    let shown = null;
+    return { set: (n) => { if (n !== shown) show(shown = n); }, get shown() { return shown; } };
   }
+  return J.createCount({
+    joy, id: `count-${club}`, place: `chip-${club}`, show,
+    turn: ({ from, to, extraTurn, piece }) => MV.turnNumber(J, {
+      chip, from: asRead(String(from)), to: asRead(String(to)), extraTurn, piece, em, value: L.chipGeometry(em(CHIP_LABEL), em(String(to))).value,
+    }),
+  });
 }
-document.fonts?.ready?.then(() => { for (const el of document.querySelectorAll('.cr-chip')) delete /** @type {HTMLElement} */ (el).dataset.value; drawChips(now().getTime(), PREVIEW ? previewCount() : null); });
+const counts = { cubbies: cardCount('cubbies'), sparks: cardCount('sparks') };
+// A child's count lands a moment before the name (the lobby has to unseal the
+// name first). The number waits that moment, so the name goes up first and the
+// number turns after it: joy.md, "A count can arrive a moment before the name".
+const COUNT_WAIT_MS = 600;
+const risen = {};
+function setCount(club, n) {
+  const c = counts[club];
+  if (n != null && c.shown != null && n > c.shown && motionOk() && chipInView(club)) {
+    risen[club] = risen[club] || Date.now();
+    if (Date.now() - risen[club] < COUNT_WAIT_MS) return;
+  } else risen[club] = 0;
+  c.set(n);
+}
+
+function readCounts() { try { return localStorage.getItem(L.CLUB_COUNTS_KEY); } catch { return null; } }
+/** Draws a chip with its number, plainly (null = no chip). */
+function drawChip(chip, club, n) {
+  chip.hidden = n == null;
+  if (n == null || chip.dataset.value === `${club}:${n}`) return;
+  chip.dataset.value = `${club}:${n}`;
+  const { svg, width, height } = chipSvg(club, String(n));
+  chip.replaceChildren(svg);
+  chip.style.width = `${width.toFixed(3)}em`;
+  chip.style.height = `${height.toFixed(3)}em`;
+  chip.setAttribute('aria-label', `${club === 'cubbies' ? 'Cubbies' : 'Sparks'} checked in: ${n}`);
+}
+function drawChips(nowMs, forced) {
+  const count = (club) => (forced != null ? forced : L.clubCountFrom(readCounts(), nowMs, club));
+  for (const club of L.VIEWS.map((v) => v.view)) if (counts[club]) setCount(club, count(club));
+  // The black board's chip is for one club at a time, and never turns: someone is teaching there.
+  const club = boardChip.dataset.club;
+  if (club === 'cubbies' || club === 'sparks') drawChip(boardChip, club, count(club));
+  else boardChip.hidden = true;
+}
+// The letters are in: every chip is measured again in its own face.
+document.fonts?.ready?.then(() => {
+  for (const el of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.cr-chip'))) delete el.dataset.value;
+  for (const [club, c] of Object.entries(counts)) if (c.shown != null) drawChip(cards[club].querySelector('.cr-chip'), club, c.shown);
+  drawChips(now().getTime(), PREVIEW ? previewCount() : null);
+});
 window.addEventListener('storage', (e) => { if (e.key === L.CLUB_COUNTS_KEY) drawChips(now().getTime()); });
 
 /* ── The phase, and the hand-offs through black ────────────────── */

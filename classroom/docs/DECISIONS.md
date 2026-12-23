@@ -12,3 +12,8 @@ Dated owner decisions and why; the rules themselves are in the root CLAUDE.md ("
 - Easter eggs (owner's pick "Both"): Cubbie peeks up once a night at a minute the date picks (6:33-6:50) and waves; a honey drip oozes from under the mark at about 6:55 and is gone before the card fades into the 6:58 gap.
 - Awana clipart in the public repo (owner 2026-10-17: yes, like the logos): `public/art/cubbie-waving.svg` is "Cubbie_Waving_Left_Color" from Awana's Cubbies 2013 clip art (clubs.awana.org Club Resources), converted from its PDF to SVG and cropped to the art's own bounds (viewBox only; nothing redrawn, recoloured or distorted). Only the pieces the screen uses are committed.
 - The Sparks screen will grow into a Journey-like app later (owner); that is why the classroom has its own folder and build id.
+
+## The joyful moves (owner 2026-12-23)
+- The owner saw a page of small moves for all the Awana screens and said: "I like all eight of the moves you suggested". This screen gets two of them: tonight's number turns over, and a child's name is built letter by letter. Rules: `docs/rules/classroom.md` "The joyful moves".
+- The number waits 0.6 s when a child checks in, so that the name goes up first and the number turns after it (the count reaches this page a moment before the name).
+- Nothing plays on the black board: a leader is teaching there. The names and the number still appear, as they always have.

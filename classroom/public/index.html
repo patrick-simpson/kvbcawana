@@ -21,6 +21,8 @@
     // KVBC Awana's Settings window (?configure=1) shows the page beside the
     // live screen: no second lobby (no second socket), just the note below.
     if (new URLSearchParams(location.search).get('configure') === '1') document.getElementById('lobby').remove();
+    // ?lowPower=1 (no animation at all) goes on to the lobby in the frame.
+    else if (new URLSearchParams(location.search).get('lowPower') === '1') document.getElementById('lobby').src += '&lowPower=1';
   </script>
 
   <section id="cubbies" class="cr-layer cr-card cr-cubbies" aria-label="Cubbies" hidden>
