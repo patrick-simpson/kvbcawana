@@ -6,6 +6,8 @@ import {
   GP_LOOKUP_STALE_BATCH_MS, GP_LOOKUP_STALE_MS, GP_LOOKUPS_PER_DAY, GP_LOOKUPS_PER_NET_HOUR, GP_SHARED_EMAIL_SURNAMES, childrenFrom,
 } from '../src/gplookup.js';
 import { bodyCapFor } from '../src/index.js';
+import { rosterCsv } from './fixtures.js';
+import { parseRosterCsv } from '../src/twotimtwo.js';
 import { GP_SHEETS_BODY_MAX, GrandPrix } from '../src/grandprix.js';
 import { GP_SEASON_DEFAULT, closesAt } from '../../shared/grandPrix.js';
 import { createHistoryKey, keyRing, unwrapPrivateKey } from '../../shared/cloud-crypto.js';
@@ -104,6 +106,18 @@ describe('the roster as children and siblings (pure)', () => {
     expect(by.Jo.sibs.map((j) => kids[j].first)).toEqual(['Madison']);              // shares only dad's
     expect(by.Samantha.sibs).toEqual([]);
     expect(households).toBe(4);   // Quillfeather, Thornbury, Samuel+Priya, Samantha
+  });
+});
+
+describe('the Inactive column (IP-20261223-04): only a yes leaves a child out', () => {
+  it('an export that writes "N" for every active child still lists them', () => {
+    const roster = parseRosterCsv(rosterCsv([
+      { id: 1, first: 'Ava', last: 'Stone', club: 'Sparks' },
+      { id: 2, first: 'Ben', last: 'Stone', club: 'T&T' },
+      { id: 3, first: 'Dan', last: 'Gone', club: 'Sparks', inactive: true },
+    ]));
+    const { kids } = childrenFrom(/** @type {any} */ (roster), '2027-03-20');
+    expect(kids.map((k) => k.first)).toEqual(['Ava', 'Ben']);
   });
 });
 

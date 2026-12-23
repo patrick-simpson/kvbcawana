@@ -118,14 +118,6 @@ history keeps them).
 - Suggested fix: In both copies, count a yes only when the yes word is followed by nothing, punctuation or a date; refuse it when the rest holds "?", "/" or a word starting no, not, declin, refus, deni, withh or opt. Add the five values to test-server-helpers.cjs and worker/test/photos.test.js. Needs a release.
 - Status: Open
 
-### IP-20261223-04: Three readers of the roster's Inactive column disagree about "N"
-- Severity: Medium
-- Where: worker/src/batch.js:304-309 `kidsFromRoster` (strict: only y, yes, true, 1, x, inactive); worker/src/clubmail.js:293 `recipientsByClub` and worker/src/gplookup.js:195 (any value means inactive); worker/test/fixtures.js:150 writes "N" for every active child
-- What: If TwoTimTwo's export writes "N" for an active child, as the test fixture assumes, `takeRoster` builds the batch's club mail list with nobody on it, and the Grand Prix lookup leaves every child out. No test runs the fixture roster through `recipientsByClub`.
-- Why it matters: Club email in batch mode could quietly reach no parents. The clubmail line predates this week; a287c2a made the strict rule the one that counts elsewhere.
-- Suggested fix: One shared `isInactiveCell()` with the strict rule (shared/photoRelease.js already has `isInactive`), used by all three, and a clubmail test with an "N" row. Check one real export's Inactive values first.
-- Status: Open
-
 ### IP-20261223-05: The print server writes children's full names to its console
 - Severity: Medium
 - Where: printer/print-server/server/checkin-print.js:113, :120, :156, :167, :171, :185, :189, :192; printer/print-server/server/reprint.js:413, :460 (older than this week; line 165 was touched by 088c42b)
@@ -223,6 +215,14 @@ history keeps them).
 - Status: Open. The recipe is fixed (2082381). The film itself is still the old one until the owner runs `npm run reel` with his music file.
 
 ## Closed findings
+
+### IP-20261223-04: Three readers of the roster's Inactive column disagree about "N"
+- Severity: Medium
+- Where: worker/src/batch.js:304-309 `kidsFromRoster` (strict: only y, yes, true, 1, x, inactive); worker/src/clubmail.js:293 `recipientsByClub` and worker/src/gplookup.js:195 (any value means inactive); worker/test/fixtures.js:150 writes "N" for every active child
+- What: If TwoTimTwo's export writes "N" for an active child, as the test fixture assumes, `takeRoster` builds the batch's club mail list with nobody on it, and the Grand Prix lookup leaves every child out. No test runs the fixture roster through `recipientsByClub`.
+- Why it matters: Club email in batch mode could quietly reach no parents. The clubmail line predates this week; a287c2a made the strict rule the one that counts elsewhere.
+- Suggested fix: One shared `isInactiveCell()` with the strict rule (shared/photoRelease.js already has `isInactive`), used by all three, and a clubmail test with an "N" row. Check one real export's Inactive values first.
+- Status: Fixed in the commit whose title ends (IP-20261223-04). One rule now: the Worker's three readers all call shared/photoRelease.js isInactive (a yes only). The hash is in git log --grep=IP-20261223-04. Not checked against a real export (the owner said not to read TwoTimTwo): if the real column holds something else for inactive, change isInactive in that one place.
 
 ### IP-20261223-03: The site's browser tests still skip in the job that gates the deploy
 - Severity: Medium

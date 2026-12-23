@@ -52,6 +52,7 @@ import {
   firstForms, surnamesMatch,
 } from '../../shared/gpHousehold.js';
 import { rosterFirstForms } from '../../shared/nicknames.js';
+import { isInactive } from '../../shared/photoRelease.js';
 import { GpNicknames, mountGpNicknames } from './gpnicknames.js';
 
 /** Lookups from one network (`netOf`) in an hour (misses count too). */
@@ -192,7 +193,7 @@ export function childrenFrom(roster, raceDate, groups = null) {
   if (id < 0 || first < 0 || last < 0) return { kids, households: 0, matched: 0 };
   const seen = new Set();
   for (const row of roster.rows || []) {
-    if (inactive >= 0 && String(row[inactive] || '').trim()) continue;
+    if (inactive >= 0 && isInactive(row[inactive])) continue;
     const cid = String(row[id] || '').trim();
     const f = String(row[first] || '').trim().replace(/\s+/g, ' ').slice(0, 40);
     const l = String(row[last] || '').trim().replace(/\s+/g, ' ').slice(0, 40);

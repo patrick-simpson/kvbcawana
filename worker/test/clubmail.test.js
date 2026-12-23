@@ -5,6 +5,8 @@ import {
   cleanBlocks, cleanClubs, clubMailboxes, newCode, normalCode, recipientsByClub, renderMail,
 } from '../src/clubmail.js';
 import { memoryStore, signInV2 } from './helpers.js';
+import { rosterCsv } from './fixtures.js';
+import { parseRosterCsv } from '../src/twotimtwo.js';
 
 // Club email (src/routes.md 10.19): a director's own login, the club's parents read
 // from TwoTimTwo's roster at the moment of sending, one message through Microsoft
@@ -109,6 +111,23 @@ describe('club email: the pure rules', () => {
     expect(by.trek.emails).toEqual(['pike@example.com']);
     expect(by['t&t'].emails).toEqual(['hill@example.com']);
     expect(by.cubbies).toEqual({ emails: [], kids: 0, noEmail: 0 });
+  });
+
+  it('counts a child as inactive only on a yes in the Inactive column (IP-20261223-04: "N" is active)', () => {
+    // The test export writes "N" for every active child (fixtures.js rosterCsv), as the batch's own reader
+    // expects: all three readers of the column share one rule (shared/photoRelease.js isInactive).
+    const kids = [
+      { id: 1, first: 'Ava', last: 'Stone', club: 'Sparks' },
+      { id: 2, first: 'Ben', last: 'Stone', club: 'Sparks' },
+      { id: 3, first: 'Dan', last: 'Gone', club: 'Sparks', inactive: true },
+    ];
+    const roster = parseRosterCsv(rosterCsv(kids));
+    expect(roster?.rows.length).toBe(3);
+    expect(recipientsByClub(/** @type {any} */ (roster)).sparks).toEqual({ emails: ['family@example.org'], kids: 2, noEmail: 0 });
+    // Other spellings of "not inactive" are active too; only a yes leaves a child out.
+    const header = ['Clubber ID', 'Inactive', 'Club', 'Email'];
+    const rows = [['1', 'N', 'Sparks', 'a@example.com'], ['2', 'No', 'Sparks', 'b@example.com'], ['3', '0', 'Sparks', 'c@example.com'], ['4', '', 'Sparks', 'd@example.com'], ['5', 'Yes', 'Sparks', 'e@example.com'], ['6', 'inactive', 'Sparks', 'f@example.com']];
+    expect(recipientsByClub({ header, rows }).sparks).toEqual({ emails: ['a@example.com', 'b@example.com', 'c@example.com', 'd@example.com'], kids: 4, noEmail: 0 });
   });
 
   it('cleans clubs, codes and blocks', () => {

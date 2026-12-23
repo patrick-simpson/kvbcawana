@@ -62,6 +62,7 @@
 //                         while its line is in the log, so it can be started from again
 
 import { CLUB_TABLE, clubIdByAlias } from '../../shared/clubs.js';
+import { isInactive } from '../../shared/photoRelease.js';
 // The email's looks and its HTML: one copy, the page's preview is drawn by the same file.
 import { AWANA_STYLE, MAIL_LOOKS, PICTURE_LINE, clubStyle, linked, mailHtml } from '../../site/tools/email/mailhtml.js';
 
@@ -290,7 +291,7 @@ export function recipientsByClub(roster) {
   for (const id of CLUB_IDS) by[id] = { set: new Set(), kids: 0, noEmail: 0 };
   if (club >= 0) {
     for (const row of roster.rows) {
-      if (inactive >= 0 && String(row[inactive] || '').trim()) continue;
+      if (inactive >= 0 && isInactive(row[inactive])) continue;
       const hit = by[clubIdByAlias(String(row[club] || ''))];
       if (!hit) continue;
       hit.kids += 1;

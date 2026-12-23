@@ -68,6 +68,7 @@ import { isLoginPage } from './twotimtwo.js';
 import { clubDay } from './clubday.js';
 import { parseSpecialSharePage } from './topup.js';
 import { churchNight } from '../../shared/cloud-crypto.js';
+import { isInactive } from '../../shared/photoRelease.js';
 import { csvTabPath, describePage } from './ttlook.js';
 
 /** The batches' hour, Eastern (5:00 AM). */
@@ -308,7 +309,7 @@ export function kidsFromRoster(roster) {
   for (const row of roster.rows) {
     const id = String(row[idI] ?? '').trim();
     if (!ID_RE.test(id)) continue;
-    const inactive = inI >= 0 && /^(?:y|yes|true|1|x|inactive)$/i.test(String(row[inI] ?? '').trim());
+    const inactive = inI >= 0 && isInactive(row[inI]);
     const kid = {
       first: String(row[fI] ?? '').replace(/\s+/g, ' ').trim().slice(0, 60),
       last: String(row[lI] ?? '').replace(/\s+/g, ' ').trim().slice(0, 60),
