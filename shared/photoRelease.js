@@ -11,7 +11,7 @@
 // protection. Since 2026-12-16 (owner: "If a child has unknown for their media
 // release, that should be assumed no"; blank counts as unknown) ONLY A CLEAR
 // YES allows photos: a child is listed unless some release column reads as
-// yes and none reads as no (photosAllowed). A walk-in the roster does not
+// yes and no column says anything else (photosAllowed). A walk-in the roster does not
 // list gets the camera on the tag too (owner 2026-12-16), but this page reads
 // the roster, so it cannot list them. A test
 // (worker/test/photos.test.js) runs both copies over the same values, so the
@@ -22,17 +22,15 @@ const NO_PHOTO_NEGATIVE = new RegExp([
   '^(n|no|nope|none|false|0|f|nein|non|declined?|denied|deny|refused?|withheld|withhold)(?![a-z])',
   '\\b(not?[ -]?(signed|granted|permitted|allowed|approved|returned|received|on file|consented)|unsigned|opt(ed)?[ -]?out|do(es)? ?not|don\'t|no ?photo\\w*|no ?pic\\w*|no ?media|no ?video|no ?release|no ?consent|no ?permission|declin\\w*|refus\\w*|denied|withh\\w*)',
 ].join('|'), 'i');
-// A refusal need not stand first: "mom said no", "Yes for med, no for photo", "never", "yes
-// (dad says no)". So one of these words anywhere is a no, once the few phrases that refuse
-// nothing are out of the way ("Yes, no restrictions").
-const REFUSED_ANYWHERE = /\b(?:no|not|never|nope|nah|nay|nunca|cannot|without|w\/o|(?:don|doesn|didn|can|won|isn|aren|wasn|shouldn|wouldn|hasn|haven)['\u2019 ]?t|negative|unauthori[sz]ed|forbid\w*|prohibit\w*|revoked?|withdr[ae]wn?|rescind\w*|cancel\w*|reject\w*|object(?:s|ed)?|disapprove[sd]?|disallow(?:s|ed)?|against|n (?:for|to|on)|(?:photos?|pictures?|pics?|media|video|online|facebook|website) ?[:=-]? ?n)\b(?!\/a)/i;
-const REFUSES_NOTHING = /\b(?:no|not|without)(?: any)? (?:restrictions?|limits?|limitations?|conditions?|problems?|issues?|concerns?|objections?|exceptions?|worries|allergies|medications?|medicines?|expiration|asked|answered|required)\b/gi;
+// A "no" that is about something else and refuses nothing: "Yes, no restrictions", "No meds".
+const REFUSES_NOTHING = /\b(?:no|not|without)(?: any)?(?: known)? (?:restrictions?|limits?|limitations?|conditions?|problems?|issues?|concerns?|objections?|exceptions?|worries|allergies|med(?:ication)?s?|medicines?|changes?|expiration(?: date)?)\b/gi;
+const releaseText = (value) => String(value == null ? '' : value).trim().replace(REFUSES_NOTHING, ' ').trim();
 
 /** Does one release value read as an explicit "no"? @param {unknown} value */
 export function parseNoPhoto(value) {
-  const v = String(value == null ? '' : value).trim();
+  const v = releaseText(value);
   if (!v || NO_PHOTO_UNKNOWN.test(v)) return false;
-  return NO_PHOTO_NEGATIVE.test(v) || REFUSED_ANYWHERE.test(v.replace(REFUSES_NOTHING, ' '));
+  return NO_PHOTO_NEGATIVE.test(v);
 }
 
 // A 1 is a yes only alone: "1/2026" and "1 Sept" are dates, not answers.
@@ -54,18 +52,25 @@ const NOTHING_TAKEN_BACK = /\b(?:(?:for|to) (?:all )?(?:photos?|pictures?|photog
  * @param {unknown} value
  */
 export function parseYesRelease(value) {
-  const v = String(value == null ? '' : value).trim();
+  const v = releaseText(value);
   if (!YES_RELEASE.test(v) || parseNoPhoto(v)) return false;
   const rest = v.replace(/(\d)T(?=\d\d:)/g, '$1 ').replace(SIGNED_BY, '$1$2').replace(YES_RELEASE, '')
     .replace(RELEASE_TIME, ' ').replace(RELEASE_DATE, ' ').replace(NOTHING_TAKEN_BACK, ' ').replace(YES_AGAIN, ' ');
   return /^[\s.,;:!()\u2013\u2014-]*$/.test(rest);
 }
 
-/** Photos only with a clear yes and no "no" anywhere. @param {unknown[]} values */
+// Nothing answered: blank, "unknown", "n/a", a dash.
+const isNoAnswer = (value) => { const v = releaseText(value); return NO_PHOTO_UNKNOWN.test(v) || /^[\s.,;:?_/()\u2013\u2014-]*$/.test(v); };
+
+/**
+ * Photos only with a clear yes, and with nothing else in any release column: whatever is
+ * neither a clear yes nor "no answer" may be a refusal in words nobody listed ("leave him
+ * out of photos", "medical only"), so it takes the other column's yes away.
+ * @param {unknown[]} values
+ */
 export function photosAllowed(values) {
-  const list = Array.isArray(values) ? values : [];
-  if (list.some(parseNoPhoto)) return false;
-  return list.some(parseYesRelease);
+  const answers = (Array.isArray(values) ? values : []).filter((v) => !isNoAnswer(v));
+  return answers.length > 0 && answers.every(parseYesRelease);
 }
 
 /** A header as the print server compares it. @param {unknown} h */

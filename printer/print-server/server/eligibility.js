@@ -393,7 +393,7 @@ const ALLERGY_EMOJI = {
 // a child has unknown for their media release, that should be assumed no";
 // blank counts as unknown) ONLY A CLEAR YES lets a child be photographed:
 // noPhotoFor() flags the label with the crossed-out camera unless some release
-// column reads as yes and none reads as no. Blank, missing, "?", "unknown",
+// column reads as yes and no column says anything else. Blank, missing, "?", "unknown",
 // "pending" and any value this app cannot read all flag. So does a child the
 // roster does not list (a walk-in): no record, so no yes on file.
 //
@@ -401,7 +401,8 @@ const ALLERGY_EMOJI = {
 // purpose: TwoTimTwo's export has already changed the spelling once without
 // notice, so a word ("No", "Declined", "Not signed", "Opt out"), a word with a
 // note ("No - see mom", "N (2026-09-01)") or a volunteer's "no photos" phrase
-// all read as no. A no in any column beats a yes in another.
+// all read as no. It only helps to tell the values apart in the diagnostics: anything that
+// is not a clear yes beats a yes in another column, whether it is a known no or not.
 const NO_PHOTO_UNKNOWN = /^(\?|n\/?a|na|none given|not asked|not answered|unknown|unk|pending|tbd|not sure|maybe)$/i;
 const NO_PHOTO_NEGATIVE = new RegExp([
   // a bare negative word, alone or followed by punctuation / a note
@@ -409,15 +410,13 @@ const NO_PHOTO_NEGATIVE = new RegExp([
   // negative phrases anywhere in the value
   '\\b(not?[ -]?(signed|granted|permitted|allowed|approved|returned|received|on file|consented)|unsigned|opt(ed)?[ -]?out|do(es)? ?not|don\'t|no ?photo\\w*|no ?pic\\w*|no ?media|no ?video|no ?release|no ?consent|no ?permission|declin\\w*|refus\\w*|denied|withh\\w*)',
 ].join('|'), 'i');
-// A refusal need not stand first: "mom said no", "Yes for med, no for photo", "never", "yes
-// (dad says no)". So one of these words anywhere is a no, once the few phrases that refuse
-// nothing are out of the way ("Yes, no restrictions").
-const REFUSED_ANYWHERE = /\b(?:no|not|never|nope|nah|nay|nunca|cannot|without|w\/o|(?:don|doesn|didn|can|won|isn|aren|wasn|shouldn|wouldn|hasn|haven)['\u2019 ]?t|negative|unauthori[sz]ed|forbid\w*|prohibit\w*|revoked?|withdr[ae]wn?|rescind\w*|cancel\w*|reject\w*|object(?:s|ed)?|disapprove[sd]?|disallow(?:s|ed)?|against|n (?:for|to|on)|(?:photos?|pictures?|pics?|media|video|online|facebook|website) ?[:=-]? ?n)\b(?!\/a)/i;
-const REFUSES_NOTHING = /\b(?:no|not|without)(?: any)? (?:restrictions?|limits?|limitations?|conditions?|problems?|issues?|concerns?|objections?|exceptions?|worries|allergies|medications?|medicines?|expiration|asked|answered|required)\b/gi;
+// A "no" that is about something else and refuses nothing: "Yes, no restrictions", "No meds".
+const REFUSES_NOTHING = /\b(?:no|not|without)(?: any)?(?: known)? (?:restrictions?|limits?|limitations?|conditions?|problems?|issues?|concerns?|objections?|exceptions?|worries|allergies|med(?:ication)?s?|medicines?|changes?|expiration(?: date)?)\b/gi;
+const releaseText = (value) => String(value == null ? '' : value).trim().replace(REFUSES_NOTHING, ' ').trim();
 function parseNoPhoto(value) {
-  const v = String(value == null ? '' : value).trim();
+  const v = releaseText(value);
   if (!v || NO_PHOTO_UNKNOWN.test(v)) return false;
-  return NO_PHOTO_NEGATIVE.test(v) || REFUSED_ANYWHERE.test(v.replace(REFUSES_NOTHING, ' '));
+  return NO_PHOTO_NEGATIVE.test(v);
 }
 
 // The mirror image: does a release value read as a clear "yes"? Since
@@ -440,7 +439,7 @@ const RELEASE_TIME = /\b\d{1,2}:\d\d(?::\d\d)?(?:\.\d+)?(?: ?(?:am|pm|z)\b)?/gi;
 const SIGNED_BY = /\b(signed|granted|approved|returned|(?<!^)received|consented?)\b([^a-z]*)\bby (?:(?:his|her|a|the) )?(?:mom|mother|dad|father|parents?|guardian)\b/gi;
 const NOTHING_TAKEN_BACK = /\b(?:(?:for|to) (?:all )?(?:photos?|pictures?|photograph)|(?:full|photo|media) release|all media|all|both|photos?|pictures?|forms?|returned|dated|renewed|since|on(?= *$)|and|please|thank you|thanks|fall|spring|school year)\b|[&/\u2713\u2714]/gi;
 function parseYesRelease(value) {
-  const v = String(value == null ? '' : value).trim();
+  const v = releaseText(value);
   if (!YES_RELEASE.test(v) || parseNoPhoto(v)) return false;
   const rest = v.replace(/(\d)T(?=\d\d:)/g, '$1 ').replace(SIGNED_BY, '$1$2').replace(YES_RELEASE, '')
     .replace(RELEASE_TIME, ' ').replace(RELEASE_DATE, ' ').replace(NOTHING_TAKEN_BACK, ' ').replace(YES_AGAIN, ' ');
@@ -516,15 +515,18 @@ function consentWarningFor(summary) {
   return null;
 }
 
-// Photos are allowed only when some release value is a clear yes and none is
-// a no. Both columns are read because KVB's TwoTimTwo records the MEDIA release
+// Nothing answered: blank, "unknown", "n/a", a dash.
+const isNoAnswer = (value) => { const v = releaseText(value); return NO_PHOTO_UNKNOWN.test(v) || /^[\s.,;:?_/()\u2013\u2014-]*$/.test(v); };
+
+// Photos are allowed only when some release value is a clear yes and no other says
+// anything else: words that are neither may be a refusal nobody listed ("leave him out of
+// photos", "medical only"). Both columns are read because KVB's TwoTimTwo records the MEDIA release
 // under "Med Release?" and leaves "Photo Release?" blank: a blank column next
-// to a yes is fine, a no in either column wins. A consent flag fails toward
+// to a yes is fine. A consent flag fails toward
 // protection: a blank, a "?" or a value this app cannot read is not a yes.
 function photosAllowed(values) {
-  const list = Array.isArray(values) ? values : [];
-  if (list.some(parseNoPhoto)) return false;
-  return list.some(parseYesRelease);
+  const answers = (Array.isArray(values) ? values : []).filter(v => !isNoAnswer(v));
+  return answers.length > 0 && answers.every(parseYesRelease);
 }
 
 // The do-not-photograph flag for a roster row (owner 2026-12-16: unknown

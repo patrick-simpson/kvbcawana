@@ -13,11 +13,13 @@ const STILL_YES = ['Yes 2026/2027', 'Yes 8/2026', 'Yes 1 Sept 2026', 'Yes Fall 2
   'Yes, form on file', 'Yes/signed', 'Yes - all media', 'Yes, photos ok', 'Yes, full release', 'Yes please', 'On file since 2024', 'Received 2026-09-01T00:00:00', 'Signed 9/1/2026 6:30 PM', '1.0', '1', 'Yes, received by mom'];
 const NOT_CLEAR = ['yes 1/0', 'yes 0/1', 'yes 00/00/0000', '1 1/0', '1.05', 'Yes, photos by mom', 'Yes only group photos', 'Yes - all but website', 'Yes to photos, no names', 'Yes until 2025', 'Yes - ask dad',
   '1/2026', '1-2026', '1 Sept', '1 May 2026', '1-Sep-2026', 'Received by mom'];
-// A refusal that does not stand first is still a no, and wins over a yes in the other column...
+// Whatever is neither a clear yes nor no answer at all takes the other column's yes away,
+// also a refusal in words nobody listed...
 const REFUSED = ['mom said no', 'yes (dad says no)', 'Yes for med, no for photo', 'never', 'Absolutely not', 'Mom says never', 'Yes but no Facebook', 'yes to med. Photo: n',
-  'Dad objects', 'permission revoked 9/1', 'Mom doesn\u2019t want photos', 'she cannot be photographed', 'please dont', 'Yes w/o photos', 'Yes, no restrictions but never online', 'Definitely no'];
-// ...and these refuse nothing.
-const NOT_REFUSED = ['Yes, no restrictions', 'Yes without restrictions', 'Yes, no problem', 'Signed by Noah', 'notes on file', 'photo: n/a', 'see mom'];
+  'Dad objects', 'permission revoked 9/1', 'Mom doesn\u2019t want photos', 'she cannot be photographed', 'please dont', 'Yes w/o photos', 'Yes, no restrictions but never online', 'Definitely no',
+  'keep her off the website', 'leave him out of photos', 'please skip photos', 'medical only', 'yes medical only', 'private', 'stop', 'nooo', 'aint allowed', 'Y/N', 'X', '\u274C', 'see mom', 'Signed by Noah', 'Form B'];
+// ...and these answer nothing or refuse nothing.
+const NOT_REFUSED = ['Yes, no restrictions', 'Yes without restrictions', 'Yes, no problem', 'Yes no meds', 'No meds', 'no known allergies', 'no changes', 'n/a', '-', 'unknown'];
 const VALUES = [...STILL_YES, ...NOT_CLEAR, ...REFUSED, ...NOT_REFUSED, '', ' ', 'y', 'Y', 'yes', 'Yes - signed', 'n', 'N', 'no', 'No', 'NO', 'No - see mom', 'N (2026-09-01)', 'nope',
   'Declined', 'denied', 'Not signed', 'not on file', 'opt out', 'Opted-out', 'does not', "don't", 'no photos', 'No pictures',
   'no media', '?', 'n/a', 'NA', 'unknown', 'pending', 'TBD', 'maybe', 'false', '0', '1', 'true', 'ok', 'Signed', 'none',
@@ -46,7 +48,7 @@ describe('the no-photo rule is the name tags\' rule', () => {
     expect(photosAllowed(['y', 'received - refused'])).toBe(false);
   });
 
-  it('takes a refusal anywhere in either column for a no', () => {
+  it('lets nothing but a yes or no answer stand beside a yes', () => {
     for (const v of REFUSED) expect([v, photosAllowed(['Yes', v]), photosAllowed([v, 'y'])]).toEqual([v, false, false]);
     for (const v of NOT_REFUSED) expect([v, photosAllowed(['Yes', v])]).toEqual([v, true]);
   });

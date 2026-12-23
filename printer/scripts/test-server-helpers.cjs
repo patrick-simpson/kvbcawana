@@ -169,11 +169,12 @@ console.log('noPhotoFor — only a clear yes allows photos; a no in either colum
     .forEach(v => check(`med=${JSON.stringify(v)} → no-photo flag`, noPhotoFor(with2(v, '')) === true));
   check('a yes and a no → the no wins', noPhotoFor(with2('Yes', 'No photos')) === true);
   check('a yes and an "on file - declined" → the no wins', noPhotoFor(with2('y', 'on file - declined')) === true);
-  // A refusal that does not stand first (IP-20261223-02).
+  // Anything but a clear yes or no answer takes the other column's yes away, in words nobody listed too (IP-20261223-02).
   ['mom said no', 'yes (dad says no)', 'Yes for med, no for photo', 'never', 'Absolutely not', 'Mom says never', 'Yes but no Facebook', 'yes to med. Photo: n',
-    'Dad objects', 'permission revoked 9/1', 'Mom doesn\u2019t want photos', 'she cannot be photographed', 'please dont', 'Yes w/o photos', 'Yes, no restrictions but never online', 'Definitely no']
+    'Dad objects', 'permission revoked 9/1', 'Mom doesn\u2019t want photos', 'she cannot be photographed', 'please dont', 'Yes w/o photos', 'Yes, no restrictions but never online', 'Definitely no',
+    'keep her off the website', 'leave him out of photos', 'please skip photos', 'medical only', 'yes medical only', 'private', 'stop', 'nooo', 'aint allowed', 'Y/N', 'X', '\u274C', 'see mom', 'Signed by Noah', 'Form B']
     .forEach(v => check(`photo=Yes, med=${JSON.stringify(v)} → the no wins`, noPhotoFor(with2(v, 'Yes')) === true && noPhotoFor(with2('y', v)) === true));
-  ['Yes, no restrictions', 'Yes without restrictions', 'Yes, no problem', 'Signed by Noah', 'notes on file', 'photo: n/a', 'see mom']
+  ['Yes, no restrictions', 'Yes without restrictions', 'Yes, no problem', 'Yes no meds', 'No meds', 'no known allergies', 'no changes', 'n/a', '-', 'unknown']
     .forEach(v => check(`photo=Yes, med=${JSON.stringify(v)} → photos allowed`, noPhotoFor(with2(v, 'Yes')) === false));
   check('no release columns at all → no-photo flag', noPhotoFor({ FirstName: 'Cal' }) === true);
   check('no roster record → flagged (a walk-in has no yes on file, owner 2026-12-16)', noPhotoFor(null) === true);
@@ -233,7 +234,7 @@ console.log('rosterConsentSummary — the dashboard readout for "no camera icons
   const bare = rows.map(r => { const c = Object.assign({}, r); delete c.MedRelease; delete c.PhotoRelease; return c; });
   check('missing columns → warning', /no "Med Release\?" or "Photo Release\?" column, so every name tag carries the no-photo camera/.test(consentWarningFor(rosterConsentSummary(bare)) || ''));
   // Mixed: some children flag, but most cells are unreadable → still warn.
-  const mixed = rows.map((r, i) => Object.assign({}, r, { MedRelease: ['No', 'Yes', 'Form B'][i], PhotoRelease: 'Form B' }));
+  const mixed = rows.map((r, i) => Object.assign({}, r, { MedRelease: ['No', 'Yes', 'Form B'][i], PhotoRelease: ['Form B', '', 'Form B'][i] }));
   const mixedMsg = consentWarningFor(rosterConsentSummary(mixed));
   check('mostly-unreadable roster warns even with a flag', /not recognized as yes or no/.test(mixedMsg || ''), mixedMsg);
   check('…and says those children print WITH the camera', /print WITH the no-photo camera/.test(mixedMsg || ''), mixedMsg);
