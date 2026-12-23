@@ -3332,6 +3332,30 @@ html.cursor-hidden #scripture-view .sc-close:not(:focus-visible) { opacity: 0; p
     animation: jm-card-in 620ms var(--jm-settle) backwards;
   }
 
+  /* The joyful moves (35-joy.js; docs/rules/joy.md). They are played from the
+     script (element.animate), so what is here only draws their extra pieces,
+     which are on the page for a second or two and then gone.
+     A count turning over: the turning digits hang in the chip itself. */
+  html.motion-full .jm-turn,
+  html.motion-full .jm-turn-digit,
+  html.motion-full .jm-turn-side,
+  html.motion-full .jm-turn-shade {
+    position: absolute;
+    display: block;
+    pointer-events: none;
+  }
+  html.motion-full .jm-turn,
+  html.motion-full .jm-turn-shade {
+    inset: 0;
+  }
+  html.motion-full .jm-turn-digit {
+    text-align: center;
+    white-space: pre;
+  }
+  html.motion-full .jm-turn-digit::before {
+    content: attr(data-ch);
+  }
+
   /* Scripture from the phone (33-scripture.js): the panel fades in, the words rising onto
      it a beat later (never mixed up with what was there); a page turn fades one page's words
      into the next, the old mostly gone first; taken down, the words go, then the panel. */

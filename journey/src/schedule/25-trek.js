@@ -139,15 +139,24 @@ function readClubCounts() {
   }
 }
 
+/** Writes a chip's number, plainly (null = no number: no chip). Touches only what changed. */
+function drawChipCount(club, count) {
+  const chip = club === 'trek' ? trekChip : journeyChip;
+  const el = club === 'trek' ? trekChipCount : journeyChipCount;
+  const text = count == null ? '' : String(count);
+  if (el.textContent !== text) el.textContent = text;
+  chip.classList.toggle('hidden', count == null);
+}
+
 /* Draws what the card knows right now. Cheap (one storage read, no network)
    and touches only what changed, so the chip's entrance never replays for
-   the same number. */
+   the same number. The numbers of both chips go through setChipCount()
+   (35-joy.js), which writes them with drawChipCount(), and lets one that has
+   gone up turn over when the screen is free for it. */
 function renderTrekCard() {
   const now = new Date();
   const count = trekCountFrom(readClubCounts(), now.getTime());
-  const countText = count == null ? '' : String(count);
-  if (trekChipCount.textContent !== countText) trekChipCount.textContent = countText;
-  trekChip.classList.toggle('hidden', count == null);
+  setChipCount('trek', count);
   const title = trekNight.feed ? trekLessonTitleFor(trekNight.feed.events, trekDateKey(now)) : null;
   if (trekLessonTitle.textContent !== (title || '')) trekLessonTitle.textContent = title || '';
   trekLesson.classList.toggle('hidden', !title);
@@ -169,9 +178,7 @@ function journeyChipWanted() {
 
 function renderJourneyChip() {
   const count = journeyChipWanted() ? clubCountFrom(readClubCounts(), Date.now(), 'journey') : null;
-  const text = count == null ? '' : String(count);
-  if (journeyChipCount.textContent !== text) journeyChipCount.textContent = text;
-  journeyChip.classList.toggle('hidden', count == null);
+  setChipCount('journey', count);
   // Over the teaching slides it moves into the pillarbox bar, off Awana's
   // slide (style.css, #journey-chip.beside-slides).
   journeyChip.classList.toggle('beside-slides', count != null && !slidesView.classList.contains('hidden'));
