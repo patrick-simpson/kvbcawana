@@ -62,7 +62,10 @@ const WARNS = ['X', 'Allergic to X', 'He is allergic to X and gets hives', 'Seve
   'loves X, but it makes him itch', 'Mom says he is allergic to X', '1) X 2) garlic', 'Dad is allergic to tofu, she is allergic to X',
   'Allergies\n- X', 'Allergic to garlic/X', 'not allergic to garlic but allergic to X',
   'Allergic to X can have tofu no problem', 'allergic to garlic and X which is hard to avoid', 'not allergic to garlic allergic to X', 'X makes him itch not an allergy',
-  'Allergic to X and also something else', 'allergic to something else besides X'];
+  'Allergic to X and also something else', 'allergic to something else besides X',
+  // The net (allergy-net.js): a food is named and the rest is not plainly quiet
+  'loves X, doctor says no', 'loves X, had a scary night after', 'never again: X', 'X did a number on him', 'X and he do not mix', 'X is off the menu now, sadly',
+  'he wants X, tell him no', 'X sends him to the bathroom', 'X was a disaster', 'Mom says X is ok, it is not', 'milk is fine, never X'];
 const SILENT = ['No X allergy', 'not allergic to X', 'Not allergic to garlic or X', 'no garlic, X or tofu allergies', 'Loves X', 'loves trains and X',
   'Mom is allergic to X', 'His brother is allergic to X, he is fine', 'Dad: X. Child: none', 'hates X', 'X is fine', "X doesn't bother him",
   'never had a problem with X', 'no issues with X',
@@ -115,6 +118,11 @@ for (const note of [
   const text = got.join(' ') + ' ' + got.map(A.allergyWord).join(' ');
   check('none of the note\u2019s own words leave: ' + JSON.stringify(note), !/custody|jessica|nguyen|fabry|glargine|zorbulon|fitzwilliam|555/i.test(text), text);
 }
+{
+  // The net never copies: what it returns comes from the vocabulary's own tokens.
+  const net = fs.readFileSync(path.join(SERVER, 'allergy-net.js'), 'utf8');
+  check('the net logs nothing and needs nothing', !/console\.|require\(/.test(net));
+}
 check('every token has a short word to print', A.ALLERGY_TOKENS.every(t => /^[A-Z][A-Za-z ]{1,14}$/.test(A.ALLERGY_WORD[t])));
 check('the tokens and their order are the ones the tags know', same([...A.ALLERGY_TOKENS], ('NUTS DAIRY GLUTEN EGG DYE FISH SHELLFISH SOY SESAME COCONUT ' +
   'STRAWBERRY BERRIES KIWI BANANA PEACH CITRUS TOMATO CORN CHOCOLATE MUSTARD PORK BEEF BEES WASP BITES LATEX POLLEN GRASS DUST MOLD CATS DOGS HORSES PETS ' +
@@ -165,7 +173,9 @@ const LONG = { 'dashes': 'allergies' + '-'.repeat(1e5), 'spaces': 'no' + ' '.rep
   'no problem': 'allergic to nuts no problem '.repeat(4000), 'cousins': 'his cousin who sits '.repeat(5000), 'can have': 'eggs can have milk '.repeat(5000),
   'this is': 'this is eli '.repeat(8000), 'swelling': 'swell after '.repeat(8000), 'ruled out': 'ruled out '.repeat(10000), 'ages': 'ava (age 5) '.repeat(8000), 'or': 'no eggs or milk '.repeat(6000),
   'a few other': 'peanuts and a few other '.repeat(4000), 'something else': 'peanuts, something else, '.repeat(4000),
-  'pets at home': 'allergic to cats we have a dog '.repeat(3300) };
+  'pets at home': 'allergic to cats we have a dog '.repeat(3300),
+  'liked foods': 'loves milk, '.repeat(8000), 'dog or': 'dog or '.repeat(14000), 'his mom nuts': 'his mom nuts, '.repeat(7000), 'both': 'both '.repeat(20000),
+  'brother: nuts': 'brother: nuts, '.repeat(6600), 'nuts and': 'nuts and '.repeat(11000) };
 for (const [name, note] of Object.entries(LONG)) {
   // It takes a few milliseconds; a second is for a slow CI machine.
   const start = Date.now(); A.parseAllergies(note); const ms = Date.now() - start;

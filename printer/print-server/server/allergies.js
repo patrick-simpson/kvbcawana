@@ -2,7 +2,7 @@
 // The allergy reader. Turns the free Notes text of a roster row into the short
 // tokens a name tag prints as warning signs (NUTS, SHELLFISH, BEES ...).
 //
-// Needs no other module, so a test can load it alone. eligibility.js re-exports
+// Needs only the net (allergy-net.js), so a test can load it alone. eligibility.js re-exports
 // the names the rest of the app uses; for a roster row that is allergiesFor(record).
 //
 // WHERE THE TEXT COMES FROM. The TwoTimTwo export has NO allergy column
@@ -18,7 +18,7 @@
 // THE BIAS. A false alarm costs one extra sign on a tag; a missed allergy is a
 // safety incident. When two readings are possible the flagging one wins.
 //
-// HOW A NOTE IS READ (the four steps are the four parts of the code below)
+// HOW A NOTE IS READ (the five steps are the five parts of the code below)
 //   1. tidy()        one spelling for everything: "can't" -> "cannot", "NKDA" ->
 //                    "none", "bannana" -> "banana", "1) milk" -> its own line.
 //   2. splitPieces() cuts the note into small pieces at commas, full stops, new
@@ -30,6 +30,11 @@
 //   4. read()        walks the pieces in order, so that a plain "eggs" takes its
 //                    meaning from what came before it: a list of allergies, a
 //                    list of things he likes, or a list of what Grandpa has.
+//   5. lookAgain()   the net, allergy-net.js. Steps 1 to 4 know many wordings and parents
+//                    know more, so before a food goes without a sign a second, much
+//                    simpler look asks whether the note is plainly quiet. If not, it
+//                    prints. A real allergy that prints nothing is fixed THERE, with a
+//                    word, before a new rule is thought of here.
 //
 // WHOSE ALLERGY IT IS. The tag's child's, unless the note SAYS that it is somebody
 // else's: "Mom IS allergic to cats", "HIS brother's milk allergy", "Mom: eggs, he does
@@ -38,6 +43,8 @@
 // grown-up who asks, worries or manages ("Mom has concerns about eggs", isTheirOwn()). And
 // somebody else's allergy is the child's too when the note goes on "... and Ella is too",
 // "so does he", "he might be", or asks us to keep the food away (whoHasItToo()).
+
+const makeNet = require('./allergy-net');
 
 // == The vocabulary ==========================================================
 // token, the word a tag prints under its sign, and up to three word lists.
@@ -54,7 +61,7 @@ const VOCAB = [
     alone: 'nut, peanut, cashue, pea nut, tree nut, treenut, ground nut, groundnut, pnut, pn, pb, pbj, peanut butter, peanutbutter, cashew, almond, almond butter, almond extract, almond flour, walnut, pecan, pistachio, hazelnut, hazel nut, macadamia, nutella, marzipan, praline, filbert, pine nut, pinenut, brazil nut, chestnut, nut butter, cashew butter, peanut oil, nutz, nust, cacahuate, nuez, nueces',
     cued: 'mani, tn, snickers, butterfinger, almond joy, trail mix, reeses' },
   { token: 'DAIRY', word: 'Dairy',
-    alone: 'dairy, milk, mlik, mikl, milck, lactose, buttermilk, cow milk, goat milk, leche',
+    alone: 'dairy, milk, mlik, mikl, milck, lactose, lactaid, cmpa, cmpi, buttermilk, cow milk, goat milk, leche',
     cued: 'diary, cheese, cheddar, mozzarella, parmesan, cream cheese, cheddar bunny, cheese bunny, sour cream, whipped cream, whey, casein, caseinate, yogurt, yoghurt, yogourt, butter, cream, ice cream, icecream, custard, ghee, milkshake, macaroni cheese, queso, half and half, milk chocolate' },
   { token: 'GLUTEN', word: 'Gluten',
     alone: 'gluten, wheat, weat, celiac, coeliac, ciliac',
@@ -62,7 +69,7 @@ const VOCAB = [
   { token: 'EGG', word: 'Egg', alone: 'egg, egs, egss, eggz, egg white, egg yolk, huevo', cued: 'mayo, mayonnaise, meringue' },
   { token: 'DYE', word: 'Dye',
     alone: 'dye, red dye, food dye, food coloring, food colouring, food color, food colour, artificial color, artificial colour, artificial coloring, artificial colouring, red40, red3, yellow5, yellow6, blue1, blue2, green3, tartrazine',
-    cued: 'coloring, colouring, red juice, red candy, red drink, red koolaid, red kool aid, red food' },
+    cued: 'coloring, colouring, red juice, red candy, red popsicle, red drink, red koolaid, red kool aid, red food' },
 
   { token: 'FISH', word: 'Fish',
     cued: 'fish, fin fish, finfish, salmon, tuna, cod, tilapia, anchovy, sardine, halibut, trout, catfish, haddock, pollock, flounder, fish oil, fish stick, seafood, sea food, pescado' },
@@ -154,7 +161,7 @@ function allergyWord(token) {
 }
 
 // Everyday phrases that hold an allergen word and are not one.
-const NOT_AN_ALLERGEN = 'spelling bee, bible bee, egg carton, dye hair, dye her hair, dye his hair, peanut t shirt, peanut tshirt, peanut shirt, goe nut for, goe nut over, dairy farmer, dairy queen, cat lady, egg hunt, easter egg, easter bunny, nut about, health nut, go nut, is a nut, tough nut, drive me nut, drive him nut, drive her nut, drive us nut, tie dye, hair dye, spider man, ant man, cat scan, cat woman, chicken pox, eczema cream, skin cream, hand cream, itch cream, shaving cream, cortisone cream, steroid cream, rash cream, diaper cream, bee keeper, bee keeping, strawberry blonde, strawberry blond, shea butter, apple butter, fish tank, fish bowl, go fish, big bird, angry bird, corn hole, corn maze, pet peeve, orange shirt, orange team, orange class, duct tape, dog tag, animal cracker, stuffed animal, video tape, christmas tree, family tree, rice krispie, bee line, piggy bank, dog person, cat person, dog lover, cat lover, horse lover, animal lover, bug lover, bug catcher, horse crazy, dog crazy, like a balloon, fruit salad, fruit cup, fruit snack, summer camp, summer break, last spring, last summer, last fall, last autumn, last winter, last season, next spring, next summer, next fall, next winter';
+const NOT_AN_ALLERGEN = 'stomach bug, tummy bug, spelling bee, bible bee, egg carton, dye hair, dye her hair, dye his hair, peanut t shirt, peanut tshirt, peanut shirt, goe nut for, goe nut over, dairy farmer, dairy queen, cat lady, egg hunt, easter egg, easter bunny, nut about, health nut, go nut, is a nut, tough nut, drive me nut, drive him nut, drive her nut, drive us nut, tie dye, hair dye, spider man, ant man, cat scan, cat woman, chicken pox, eczema cream, skin cream, hand cream, itch cream, shaving cream, cortisone cream, steroid cream, rash cream, diaper cream, bee keeper, bee keeping, strawberry blonde, strawberry blond, shea butter, apple butter, fish tank, fish bowl, go fish, big bird, angry bird, corn hole, corn maze, pet peeve, orange shirt, orange team, orange class, duct tape, dog tag, animal cracker, stuffed animal, video tape, christmas tree, family tree, rice krispie, bee line, piggy bank, dog person, cat person, dog lover, cat lover, horse lover, animal lover, bug lover, bug catcher, horse crazy, dog crazy, like a balloon, fruit salad, fruit cup, fruit snack, summer camp, summer break, last spring, last summer, last fall, last autumn, last winter, last season, next spring, next summer, next fall, next winter';
 
 // == Words that carry no allergen ============================================
 const wordSet = (list) => new Set(list.split(/\s+/).filter(Boolean).map(singular));
@@ -1386,8 +1393,8 @@ function read(note, isColumn) {
 
     // "Dad has a bee allergy and so does she."
     const tooWho = whoHasItToo(p.text);
-    const theirs = quiet.filter(q => q.stance === 'relative' && !quiet.some(k => k.at > q.at && k.stance !== 'relative') && !pieces.slice(q.at + 1, n).some(k => k.flagged));      // nothing else was named since
-    if (!p.items.length && !p.after.has(':') && theirs.length && !tooWho && !CHILD_TOO_RE.test(p.text) && !REL_ANY_RE.test(p.text) && isShared(p)) {
+    const theirs = p.items.length || p.after.has(':') || tooWho ? [] : quiet.filter(q => q.stance === 'relative' && !quiet.some(k => k.at > q.at && k.stance !== 'relative') && !pieces.slice(q.at + 1, n).some(k => k.flagged));      // nothing else was named since
+    if (theirs.length && !CHILD_TOO_RE.test(p.text) && !REL_ANY_RE.test(p.text) && isShared(p)) {
       for (const q of theirs) if (q.at >= n - 4) flag(q.items, true);
       if (theirs.some(q => q.at >= n - 4)) { p.finalStance = last = 'warn'; carry = null; return; }
     }
@@ -1629,6 +1636,10 @@ function read(note, isColumn) {
   if (unnamed && !count && pieces.some(p => p.device && !p.items.length && p.finalStance === 'warn' && CHILDS_PEN_RE.test(p.text))) for (const q of quiet) if (q.stance === 'relative') flag(q.items, true);
   const named = [...found].some(t => t !== 'SEASONAL');   // hay fever never explains an EpiPen
   if (unknown || (unnamed && !named)) found.add(GENERIC);
+  // Step 5: is what stays silent plainly quiet? Beside a sign the reader did print, a food it
+  // left out is added too, unless the note says no to it ("milk, not eggs", "Eggs: no").
+  const saidNo = new Set(found.size ? quiet.filter(q => q.stance === 'denied').flatMap(q => q.items.map(i => i.token)).concat(GENERIC) : []);
+  for (const t of lookAgain(text, note)) if (!saidNo.has(t)) found.add(t);
   return ALLERGY_TOKENS.filter(t => found.has(t));        // always the same order
 }
 
@@ -1663,6 +1674,14 @@ function objectOf(p) {
   if (SENSORY.has(word)) return 'harmless';
   return word && !FILLER.has(word) && !STOPPER.has(word) ? 'unknown' : 'none';
 }
+
+// == Step 5: the net ==========================================================
+// Before a note prints nothing, allergy-net.js takes a second, simple look at all of it.
+const lookAgain = makeNet({
+  findItems, isName, relative: REL, generic: GENERIC,
+  isPet: (i, words) => ANIMALS.has(i.token) || isAnimal(i, words), isMedicine: (i) => MEDICINES.has(i.token) && i.token !== GENERIC || i.tier === 'helper',
+  isJoke: (word) => JOKES.has(singular(word)),
+});
 
 function safely(text, isColumn) {
   let note = '';
