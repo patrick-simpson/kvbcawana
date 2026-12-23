@@ -409,10 +409,15 @@ const NO_PHOTO_NEGATIVE = new RegExp([
   // negative phrases anywhere in the value
   '\\b(not?[ -]?(signed|granted|permitted|allowed|approved|returned|received|on file|consented)|unsigned|opt(ed)?[ -]?out|do(es)? ?not|don\'t|no ?photo\\w*|no ?pic\\w*|no ?media|no ?video|no ?release|no ?consent|no ?permission|declin\\w*|refus\\w*|denied|withh\\w*)',
 ].join('|'), 'i');
+// A refusal need not stand first: "mom said no", "Yes for med, no for photo", "never", "yes
+// (dad says no)". So one of these words anywhere is a no, once the few phrases that refuse
+// nothing are out of the way ("Yes, no restrictions").
+const REFUSED_ANYWHERE = /\b(?:no|not|never|nope|nah|nay|nunca|cannot|without|w\/o|(?:don|doesn|didn|can|won|isn|aren|wasn|shouldn|wouldn|hasn|haven)['\u2019 ]?t|negative|unauthori[sz]ed|forbid\w*|prohibit\w*|revoked?|withdr[ae]wn?|rescind\w*|cancel\w*|reject\w*|object(?:s|ed)?|disapprove[sd]?|disallow(?:s|ed)?|against|n (?:for|to|on)|(?:photos?|pictures?|pics?|media|video|online|facebook|website) ?[:=-]? ?n)\b(?!\/a)/i;
+const REFUSES_NOTHING = /\b(?:no|not|without)(?: any)? (?:restrictions?|limits?|limitations?|conditions?|problems?|issues?|concerns?|objections?|exceptions?|worries|allergies|medications?|medicines?|expiration|asked|answered|required)\b/gi;
 function parseNoPhoto(value) {
   const v = String(value == null ? '' : value).trim();
   if (!v || NO_PHOTO_UNKNOWN.test(v)) return false;
-  return NO_PHOTO_NEGATIVE.test(v);
+  return NO_PHOTO_NEGATIVE.test(v) || REFUSED_ANYWHERE.test(v.replace(REFUSES_NOTHING, ' '));
 }
 
 // The mirror image: does a release value read as a clear "yes"? Since

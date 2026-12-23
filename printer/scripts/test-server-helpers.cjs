@@ -169,6 +169,12 @@ console.log('noPhotoFor — only a clear yes allows photos; a no in either colum
     .forEach(v => check(`med=${JSON.stringify(v)} → no-photo flag`, noPhotoFor(with2(v, '')) === true));
   check('a yes and a no → the no wins', noPhotoFor(with2('Yes', 'No photos')) === true);
   check('a yes and an "on file - declined" → the no wins', noPhotoFor(with2('y', 'on file - declined')) === true);
+  // A refusal that does not stand first (IP-20261223-02).
+  ['mom said no', 'yes (dad says no)', 'Yes for med, no for photo', 'never', 'Absolutely not', 'Mom says never', 'Yes but no Facebook', 'yes to med. Photo: n',
+    'Dad objects', 'permission revoked 9/1', 'Mom doesn\u2019t want photos', 'she cannot be photographed', 'please dont', 'Yes w/o photos', 'Yes, no restrictions but never online', 'Definitely no']
+    .forEach(v => check(`photo=Yes, med=${JSON.stringify(v)} → the no wins`, noPhotoFor(with2(v, 'Yes')) === true && noPhotoFor(with2('y', v)) === true));
+  ['Yes, no restrictions', 'Yes without restrictions', 'Yes, no problem', 'Signed by Noah', 'notes on file', 'photo: n/a', 'see mom']
+    .forEach(v => check(`photo=Yes, med=${JSON.stringify(v)} → photos allowed`, noPhotoFor(with2(v, 'Yes')) === false));
   check('no release columns at all → no-photo flag', noPhotoFor({ FirstName: 'Cal' }) === true);
   check('no roster record → flagged (a walk-in has no yes on file, owner 2026-12-16)', noPhotoFor(null) === true);
   check('legacy single-column fallback still works', parseNoPhoto('No') === true);
