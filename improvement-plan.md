@@ -140,13 +140,6 @@ history keeps them).
 - Suggested fix: Read the allergies in their own try, and keep them in the catch.
 - Status: Open
 
-### IP-20261223-10: The one-time look can be used up on a Wednesday
-- Severity: Low
-- Where: worker/src/batch.js:744-746 `lookOnce` (commit eae1528)
-- What: The `batch:look` mark is written before the first read. A late Tuesday run that reaches `look` after midnight has every read refused (no-request day) and the look is used up with nothing read.
-- Suggested fix: In `lookOnce`, return a skip before marking when today is in `NO_REQUEST_DAYS`.
-- Status: Open
-
 ### IP-20261223-11: Stale batch times in Worker comments and the Inactivate days in the docs
 - Severity: Low
 - Where: worker/src/twotimtwo.js:95 ("Tuesday and Thursday 2 AM Eastern"), worker/src/batch.js:167 (2:05 and 2:01 examples); docs/rules/batch-mode.md:10 and routes.md 10.37 ("5 AM Mon/Tue/Thu/Fri/Sat ... LAST in that morning's batch")
@@ -200,6 +193,13 @@ history keeps them).
 - Status: Open. The recipe is fixed (2082381). The film itself is still the old one until the owner runs `npm run reel` with his music file.
 
 ## Closed findings
+
+### IP-20261223-10: The one-time look can be used up on a Wednesday
+- Severity: Low
+- Where: worker/src/batch.js:744-746 `lookOnce` (commit eae1528)
+- What: The `batch:look` mark is written before the first read. A late Tuesday run that reaches `look` after midnight has every read refused (no-request day) and the look is used up with nothing read.
+- Suggested fix: In `lookOnce`, return a skip before marking when today is in `NO_REQUEST_DAYS`.
+- Status: Fixed in the commit whose title ends (IP-20261223-10). lookOnce now skips, unmarked, on a Sunday or Wednesday or when the batch's requests are spent (the second case is a small extra); a test. The hash is in git log --grep=IP-20261223-10.
 
 ### IP-20261223-09: One Wednesday's attendance has one chance to be recorded
 - Severity: Low

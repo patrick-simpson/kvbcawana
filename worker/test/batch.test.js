@@ -381,6 +381,19 @@ describe('batch mode: the week', () => {
     expect(childReads(t)).toBe(1);
   });
 
+  it('the one-time look is not used up on a day no request may be made (IP-20261223-10)', async () => {
+    const t = await batchRig(Date.parse('2026-10-14T04:30:00Z'));   // Tuesday's run reaching the look after midnight: Wednesday
+    const run = t.core.batch.newRun(`tue:${TUE}`);
+    expect(await t.core.batch.lookOnce(t.core.batch.clientFor(run))).toEqual({ ok: true, skip: true });
+    expect(await t.core.batch.getSealed('batch:look')).toBe(null);
+    expect(ttCalls(t)).toBe(0);
+    // Next Tuesday the look still happens, once.
+    t.clock.t = Date.parse('2026-10-20T09:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-20T11:00:00Z'));
+    expect(childReads(t)).toBe(1);
+    expect(t.looks).toHaveLength(1);
+  });
+
   it('never a request on a Wednesday or a Sunday, even from a batch\'s own client', async () => {
     for (const when of ['2026-10-14T09:00:30Z', '2026-10-18T09:00:30Z']) {
       const t = await batchRig(Date.parse(when));

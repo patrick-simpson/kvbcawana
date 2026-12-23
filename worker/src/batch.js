@@ -738,11 +738,15 @@ export class Batch {
    * one child's edit page, read once and never written to; their SHAPE
    * (ttlook.js, no child's details) is mailed to the owner and the Awana
    * mailbox. Marked before the first read: never a second time, even after a
-   * failure (the mail says what could not be read). What was read is kept
+   * failure (the mail says what could not be read), but never marked on a day no
+   * request may be made (it is skipped, and the next Tuesday looks). What was read is kept
    * sealed after each page, so a mail that fails loses nothing (mailLook).
    * @param {any} client
    */
   async lookOnce(client) {
+    // A late Tuesday run can reach this step after midnight: every read would be refused (a no-request
+    // day, or the budget spent) and the one look used up with nothing read (IP-20261223-10). Skip, unmarked.
+    if (NO_REQUEST_DAYS.includes(localTime(this.now()).dow) || this.requests >= BATCH_REQUESTS_MAX) return { ok: true, skip: true };
     const at = this.now();
     await this.putSealed('batch:look', { at });
     const opts = { waitMs: STEP_GAP_MS * 4, kind: 'batch-look' };
