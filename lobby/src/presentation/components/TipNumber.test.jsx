@@ -84,6 +84,8 @@ describe('the number tips over', () => {
   it('every tenth child turns it twice: 1800', () => {
     const { container, rerender } = render(chip(9));
     rerender(chip(10));
+    // Three sides for the 9 that becomes a 0, two for the new 1: nothing stood in its place, not even an empty block.
+    expect([...copy(container).children].map((el) => el.textContent)).toEqual(['9', '0', '0', '1', '1']);
     wait(1780);
     expect(copy(container)).not.toBeNull();
     wait(40);

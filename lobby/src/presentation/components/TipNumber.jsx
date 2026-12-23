@@ -87,10 +87,11 @@ function turnOver(chip, { from, to, extraTurn, piece }) {
       continue;
     }
     cell.faces.forEach((face, i) => {
+      if (!face.text) return; // 9 to 10: where no digit stood there is no side of a block either
       // Exactly as wide as its own digit, so it never touches the one next door.
       const home = i === 0 ? old ?? next : next ?? old;
       const side = div(copy, { left: px(home.x), width: px(home.w), top: px(middle - h / 2), height: px(h) });
-      if (face.text) div(side, { left: '-50%', width: '200%', top: px(home.y - (middle - h / 2)), height: px(home.h) }, face.text);
+      div(side, { left: '-50%', width: '200%', top: px(home.y - (middle - h / 2)), height: px(home.h) }, face.text);
       play(side, face.track);
       for (const which of /** @type {const} */ (['dark', 'light'])) {
         const shade = div(side, { inset: '0', background: which === 'dark' ? '#000' : '#fff' });

@@ -9,6 +9,7 @@ vi.mock('../lib/flags.js', () => ({ FLAGS: { get vr() { return state.vr; } } }))
 
 const { SETUP_NOTE, SetupChecklist } = await import('./SetupChecklist.jsx');
 const { COMING_UP } = await import('../views/Slide.jsx');
+const { joy } = await import('../hooks/useJoy.js');
 
 const css = readFileSync(resolve(__dirname, '../index.css'), 'utf8');
 
@@ -48,6 +49,14 @@ describe('the projector\'s first-run setup note', () => {
     expect(localStorage.getItem('awanaSetupChecklistDismissed.v1')).toBe('1');
     unmount();
     expect(render(<SetupChecklist />).container.innerHTML).toBe('');
+  });
+
+  it('nothing plays for fun while the note is up (docs/rules/joy.md)', () => {
+    const plays = () => { const yes = joy.offer({ id: 'x', place: 'count', ms: 10 }); joy.done('x'); return yes; };
+    const { unmount } = render(<SetupChecklist />);
+    expect(plays()).toBe(false);
+    unmount();
+    expect(plays()).toBe(true);
   });
 
   it('is one region with the heading and steps first and the button last (reading and tab order)', () => {
