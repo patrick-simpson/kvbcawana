@@ -297,7 +297,7 @@ jobs:
         with:
           lockfile: classroom/package-lock.json
           working-directory: classroom
-      - run: node --check public/src/app.js && node --check public/src/logic.js && node --check scripts/stamp-build.mjs
+      - run: node --check public/src/app.js && node --check public/src/logic.js && node --check public/src/moves.js && node --check scripts/stamp-build.mjs
       - run: npm test
 
   handbook:
