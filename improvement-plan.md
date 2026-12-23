@@ -7,9 +7,9 @@ its record. It lives on `main`; the next review reads its starting point from he
 
 ## State
 
-- Last review date: 2026-12-16
-- Last reviewed commit: 19da742
-- Reviews done: 5
+- Last review date: 2026-12-23
+- Last reviewed commit: 865129f
+- Reviews done: 6
 
 ## Instructions for the reviewer
 
@@ -102,6 +102,110 @@ history keeps them).
 
 ## Open findings
 
+### IP-20261223-01: The new allergy reader prints no sign for some real allergies written in Notes
+- Severity: High
+- Where: printer/print-server/server/allergies.js:367 (siblings rewrite), :375 and :431-434 `HAS_PET_RE`; printer/scripts/allergy-notes.cjs:752 (commits ddcec3e, bd228ab; KVBC Awana 12.11.0)
+- What: Read from the Notes column, "Mom: no nuts please", "Mom: allergic to peanuts", "Dad: no dairy" and "Siblings all allergic to nuts" give no sign at all, and "has a dog peanut allergy" gives DOGS only (the peanut is lost and a pet allergy is added). The reader before 12.11.0 flagged every one of these. From the Allergies column the first ones still print the plain ALLERGY sign, but the pet one loses the peanut there too.
+- Why it matters: A child with a food allergy gets a name tag with no warning, on the next club night (12.11.0 is released). Leaders rely on the sign at snack time.
+- Suggested fix: Treat a "Name:" prefix as a speaker, not a heading that ends the note; accept "siblings", "brothers", "sisters" and "both" or "all" in the siblings rewrite; end a pet's phrase at the pet word when an allergen and "allergy" or "allergic" follow. Add these notes to allergy-notes.cjs, and let the owner decide the pinned `['Mom: nut allergy', '']` row (the rules say the flagging reading wins when unsure). Needs a release.
+- Status: Open
+
+### IP-20261223-02: Some answers that are not a clear yes still allow photos
+- Severity: High
+- Where: printer/print-server/server/eligibility.js:419-423 `YES_RELEASE`, and its copy shared/photoRelease.js:33-38 (commit 7026adf)
+- What: The yes test only looks at how the value starts. "on file - declined", "received - refused", "Yes/No", "yes?" and "Yes, no" all read as a yes in both copies (checked by calling them).
+- Why it matters: The owner's rule (2026-12-16) is photos only on a clear yes. A release marked declined, but starting with "on file" or "received", leaves the camera off the child's tag and off the No photos list.
+- Suggested fix: In both copies, count a yes only when the yes word is followed by nothing, punctuation or a date; refuse it when the rest holds "?", "/" or a word starting no, not, declin, refus, deni, withh or opt. Add the five values to test-server-helpers.cjs and worker/test/photos.test.js. Needs a release.
+- Status: Open
+
+### IP-20261223-03: The site's browser tests still skip in the job that gates the deploy
+- Severity: Medium
+- Where: .github/workflows/ci.yml:428-459 (`site` job), :466-506 (`windows` job); site/test/grandprixLayout.test.mjs:49-50 (commits 7794906, a25eb01)
+- What: Only the Windows job installs Chromium and sets `SITE_BROWSER_TESTS=required`, and that job is not one of the deploy's needs. The Linux `site` job has no Chromium, so the Cast, CSP and Grand Prix layout browser tests skip there, and a25eb01 turned the Grand Prix one from a failure into a skip.
+- Why it matters: A Cast TV that goes black, a broken rejoin or a CSP regression fails only the Windows job, and the site deploys anyway.
+- Suggested fix: In the `site` job, install Chromium (`npx --prefix lobby playwright install --with-deps chromium`) and set `SITE_BROWSER_TESTS: required` on the test step. Or make `windows` one of the deploy's needs. Update CLAUDE.md "CI and deploy" either way.
+- Status: Open
+
+### IP-20261223-04: Three readers of the roster's Inactive column disagree about "N"
+- Severity: Medium
+- Where: worker/src/batch.js:304-309 `kidsFromRoster` (strict: only y, yes, true, 1, x, inactive); worker/src/clubmail.js:293 `recipientsByClub` and worker/src/gplookup.js:195 (any value means inactive); worker/test/fixtures.js:150 writes "N" for every active child
+- What: If TwoTimTwo's export writes "N" for an active child, as the test fixture assumes, `takeRoster` builds the batch's club mail list with nobody on it, and the Grand Prix lookup leaves every child out. No test runs the fixture roster through `recipientsByClub`.
+- Why it matters: Club email in batch mode could quietly reach no parents. The clubmail line predates this week; a287c2a made the strict rule the one that counts elsewhere.
+- Suggested fix: One shared `isInactiveCell()` with the strict rule (shared/photoRelease.js already has `isInactive`), used by all three, and a clubmail test with an "N" row. Check one real export's Inactive values first.
+- Status: Open
+
+### IP-20261223-05: The print server writes children's full names to its console
+- Severity: Medium
+- Where: printer/print-server/server/checkin-print.js:113, :120, :156, :167, :171, :185, :189, :192; printer/print-server/server/reprint.js:413, :460 (older than this week; line 165 was touched by 088c42b)
+- What: Every check-in print logs the child's first and last name, allergies and no-photo state with console.log or console.warn.
+- Why it matters: CLAUDE.md "Never break these": a child's name is never in a log. Wherever the app's console output is kept or shown, the names go with it.
+- Suggested fix: Log a short fixed reason and the clubber id (or nothing), never the name, as the label-render fallback log already does. A test that no print-server log line holds a test child's name.
+- Status: Open
+
+### IP-20261223-06: The inactivate list keeps a child who comes back
+- Severity: Medium
+- Where: worker/src/inactivate.js:96-108 `add`; batch.js `recordCheckIn` (commits 4e6c88d, a287c2a)
+- What: A queued child stays "waiting" until the owner cancels, even after checking in, and `add` accepts any roster id without checking the child is still a candidate.
+- Why it matters: Nothing is written to TwoTimTwo yet (`writes: 'off'`). Once the Inactivate step is built, a child queued Monday who comes Wednesday would be made inactive after club, against "a check-in reactivates".
+- Suggested fix: Drop a waiting id from `inactivate:queue` when the child checks in, and refuse ids that are not in `candidatesFrom(...)`. A test for each.
+- Status: Open
+
+### IP-20261223-07: "Allergic to nothing but peanuts" prints the plain ALLERGY sign, not NUTS
+- Severity: Low
+- Where: printer/print-server/server/allergies.js `REWRITES_2` (commit ddcec3e)
+- What: "anything but" is rewritten like "except"; "nothing but" is not. A sign still prints, but the wrong one.
+- Suggested fix: Add "nothing but" beside "anything but", with a row in allergy-notes.cjs.
+- Status: Open
+
+### IP-20261223-08: A failed enrichment empties a child's allergies
+- Severity: Low
+- Where: printer/print-server/server/checkin-print.js:170-175 (older than this week)
+- What: The enrichment's catch sets `allergyTokens = []`. If the birthday or handbook group step throws after the allergies were read, the tag prints without them.
+- Suggested fix: Read the allergies in their own try, and keep them in the catch.
+- Status: Open
+
+### IP-20261223-09: One Wednesday's attendance has one chance to be recorded
+- Severity: Low
+- Where: worker/src/batch.js:1056-1061 `THURSDAY_STEPS` `attendance`
+- What: Wednesday's check-ins reach `seen_nights` only in Thursday's run between 5 AM and 11 PM. If the run misses that window, the night is kept 9 days but never recorded, and the children who came show as "not seen" on the inactivate list.
+- Suggested fix: Also record any kept `batch:night:*` not yet recorded in the next run's first step. It makes no request.
+- Status: Open
+
+### IP-20261223-10: The one-time look can be used up on a Wednesday
+- Severity: Low
+- Where: worker/src/batch.js:744-746 `lookOnce` (commit eae1528)
+- What: The `batch:look` mark is written before the first read. A late Tuesday run that reaches `look` after midnight has every read refused (no-request day) and the look is used up with nothing read.
+- Suggested fix: In `lookOnce`, return a skip before marking when today is in `NO_REQUEST_DAYS`.
+- Status: Open
+
+### IP-20261223-11: Stale batch times in Worker comments and the Inactivate days in the docs
+- Severity: Low
+- Where: worker/src/twotimtwo.js:95 ("Tuesday and Thursday 2 AM Eastern"), worker/src/batch.js:167 (2:05 and 2:01 examples); docs/rules/batch-mode.md:10 and routes.md 10.37 ("5 AM Mon/Tue/Thu/Fri/Sat ... LAST in that morning's batch")
+- What: 524217b moved the batch to 5 AM; these lines were left. Batches run only Tuesday and Thursday (`dueRuns`), so the Mon/Fri/Sat Inactivate mornings do not exist yet.
+- Suggested fix: Fix the two comments (in `worker/`, so not fixed here) and say in batch-mode.md that Mon/Fri/Sat batches would be new.
+- Status: Open
+
+### IP-20261223-12: The gym wall's "Turn club on" can fail with no message once its menu is full
+- Severity: Low
+- Where: lobby/src/presentation/lib/scheduleOverlay.js:28 and :129-133 `holdClubOn` (commits fa171d6, fa21997)
+- What: `sanitizeOverlay` keeps the first 30 entries; `holdClubOn` adds its entry last with no limit check, and past dates are never cleared. With 30 old entries the new one is cut off and nothing is saved or shown.
+- Suggested fix: Drop past dates on load, and give `holdClubOn` the same check as `addSkipDate`.
+- Status: Open
+
+### IP-20261223-13: No test that the new 6:30 and 7:00 club sweep stays off in low power
+- Severity: Low
+- Where: lobby/src/presentation/App.jsx `gameChange`, `ColorSweep` (commit e5403b6)
+- What: The code gates it on `!lowPowerNow` today, but no App-level test checks it, so the zero-animation rule has nothing guarding this path.
+- Suggested fix: One App test: game time A to B with low power on shows no `[data-sweep]`; with it off, exactly one.
+- Status: Open
+
+### IP-20261223-14: Small leftovers: the look's redaction and a stale photo comment
+- Severity: Low
+- Where: worker/src/ttlook.js:24-37 `redact` (eae1528); printer/print-server/server/eligibility.js:395
+- What: The one-time look's mail hides only the one child's exact-case names, not parents' or siblings' names in the script pieces it keeps (it went once, to the owner's mailbox). The eligibility comment still says a walk-in "is left to the leader"; since 088c42b a walk-in gets the no-photo camera.
+- Suggested fix: Hide names case-insensitively and drop script pieces that hold any roster name; reword the comment (left here: that file decides photos).
+- Status: Open
+
 ### IP-20261216-08: The check-in extension's new fixed id needs checking on the desk laptop
 - Severity: Medium
 - Where: printer/extension/manifest.json `key`, printer/print-server/security.js:370 `EXTENSION_ID`, printer/electron-app/src/extension-sync.js `installExtension` (commit b0d1af4)
@@ -116,7 +220,7 @@ history keeps them).
 - What: These all use the gated client, so every try fails with `batch-only` while batch mode is on. The pages do not say the feature is off, and CLAUDE.md still describes them as working.
 - Why it matters: A leader taps Give or Add to TwoTimTwo and gets a failure with no reason.
 - Suggested fix: Owner's call per feature: say "off in batch mode" on the page (and hide the button), or route it through the batch. Update CLAUDE.md "Current state" and the website claims line.
-- Status: Open
+- Status: Open. Hand out shares is done (57fe9d4: the page says giving is off, Give is hidden, the Worker refuses at once). Still open: the store-night top-up, the Grand Prix household lookup, and the two CLAUDE.md and website lines.
 
 ### IP-20261111-08: The home page film is out of date and cannot be rebuilt as it stands
 - Severity: Medium
@@ -127,6 +231,14 @@ history keeps them).
 - Status: Open. The recipe is fixed (2082381). The film itself is still the old one until the owner runs `npm run reel` with his music file.
 
 ## Closed findings
+
+### IP-20261223-15: Cast's docs and a comment say the phone page never uses localStorage
+- Severity: Low
+- Where: docs/rules/cast.md:31, site/cast/app.js:394 (after commit 5e74580)
+- What: Since 5e74580 the presenter token is kept in localStorage for up to 8 hours; two lines still said the page never uses it, against cast.md's own later lines.
+- Why it matters: A later session could take the old line as the rule and undo the owner's 2026-12-21 choice.
+- Suggested fix: Reword both to cover only the version pick.
+- Status: Fixed in 66bc69e
 
 ### IP-20261216-01: A phone's "Send to a TV" changes the computer's screen for good, and can turn on its 8 pm shutdown
 - Severity: High
@@ -349,14 +461,6 @@ history keeps them).
 - Suggested fix: Before `exportPdf` (and the desk's `convertSlides`), read every `*.rels` with the zip reader in pptx-notes.js; any external target = `SlidesFailure('type')`, so the cloud job (sandboxed, no network) makes the slides instead. Add a test.
 - Status: Fixed in a6e97f0 (KVBC Awana 12.3.1). Web and email hyperlinks are allowed; an old binary .ppt chosen for Import a PowerPoint cannot be read this way and has no cloud fallback, so since 2026-12-07 (owner's decision, PRT2-SEC-01) the desk is asked first, in a Windows box ("Open anyway" / "Cancel", Cancel the default), and Cancel answers `cancelled`; nothing is opened until it says yes
 
-### IP-20261202-03: Quitting or updating the app with Cast on brings up "Turn Cast off?" and stops the app
-- Severity: Medium
-- Where: printer/electron-app/src/display/cast-desk.js:154 (commits 1cdb3c5, d3677c8); display.js:1510 and :1525
-- What: The control window skips its box only on cast-desk.js's own `closingByApp`. `display.beforeQuit()` and `prepareInstall()` set display.js's separate flag and never close the desk first, so an update's `app.quit()` closes the desk window as if by hand.
-- Why it matters: The box is synchronous: the whole main process (print server included, on a computer with both roles) waits for a person at an unattended PC. "Keep Cast on" cancels the quit and the update; "Turn Cast off" saves Cast off.
-- Suggested fix: Close the desk with `castDesk.close()` (or a `quitting()` flag) in `beforeQuit` and `prepareInstall`, or skip the box when `app.isQuitting`. Add a test.
-- Status: Fixed in 6e65b8a (KVBC Awana 12.3.1)
-
 ## Review log
 
 - 2026-11-11: set up. Starting point 58721b9 (2026-11-03), so the first review covers the week before. No review run yet.
@@ -371,3 +475,4 @@ history keeps them).
 - 2026-12-10, just after midnight: the owner said to fix them all. All 9 open findings of 2026-12-09 fixed on main (three Opus helpers in their own worktrees plus the main session; one finding per commit). Checks on the combined result: Worker 1057, lobby 3364 (full, before the bracket commit) and the scoreboard, church events and shared suites after it (340), printer 50 suites (the five new label baselines compared), site 409 of 410 (the same Invite a presenter desk test that fails only under load; 66/66 alone, twice). Only IP-20261111-08 is open (the film needs the owner's rebuild).
 - 2026-12-16: fifth review, by Opus with three Opus helpers and one Haiku helper for the checks. 81a8512..19da742, 150 commits (about 125 without the bots and the 2026-12-10 fixes already reviewed): Send to a TV and KVBC Awana 12.7.0 to 12.10.0 (printer repair, the extension back), no test prints, pickup switches, the Grand Prix sign-up (most of the week), the pause and batch mode. 17 findings: 2 High, 6 Medium, 9 Low. Fixed 1 (12: two stale CLAUDE.md lines about the extension). IP-20261111-08 still open. Batch mode's gate held everywhere the helpers looked; the Highs are a phone's Send to a TV saving the screen's defaults (01) and the Grand Prix household token (02). Checks on 19da742: mirrors pass, Worker 1246, lobby 3479, printer 52 suites (under the no-print guard), Journey 298, classroom 86, Grand Prix job 23 all pass; site 441 of 443 (castEditor drag/resize and the Invite a presenter desk test, the same Cast desk tests that failed under load in earlier reviews, here also alone).
 - 2026-12-16, afternoon: the owner said to fix them all except 09 (owner's call per feature), with the simple fix for 01 and a release. 14 findings fixed and 08's code part done, on main, one commit per finding (three Opus helpers in their own worktrees; four existing tests had their setup or source anchors adjusted to the new behaviour, each still checking what it was written for: two in gplookup.test.js, one in tv.test.js, two source pins in main-wiring.test.cjs). KVBC Awana 12.10.1 carries 01, 08 and 11. Checks on the combined result: mirrors pass, Worker 1269, lobby 3481, printer 52 suites + guard 40, Journey 298, classroom 86, Grand Prix job 23 all pass; site 442 of 445 (castEditor drag and resize and the Invite a presenter desk test: the same Cast desk tests that fail on main without these changes). Open: 09 (owner's call) and 08's laptop check; IP-20261111-08 (the film) still needs the owner's rebuild.
+- 2026-12-23: sixth review, by Opus with four Opus helpers (no Haiku: CI on main was already green and the main session ran the rest). ebd398e..865129f, 184 commits after 19da742 (about 160 without the bots and the 2026-12-16 fixes already reviewed): the CLAUDE.md split into docs/rules, batch mode's one-time look and the inactivate tool, check-in page polish (12.10.4), the new name tags and allergy reader (KVBC Awana 12.11.0), Cast, the store, Grand Prix, the gym wall's break weeks, Journey and classroom polish. 15 findings: 2 High, 4 Medium, 9 Low. Fixed 1 (15: a stale Cast doc line and comment). The Highs are the new allergy reader missing some real allergies in Notes (01) and the photo yes test reading "on file - declined" as yes (02); both are in the released 12.11.0. TwoTimTwo's gate held everywhere; no paid-plan risk. IP-20261216-09 partly done (Hand out shares). Checks: CI green on 865129f; mirrors pass; Worker 1293; Journey schedule build check passes; site 505 of 507 (the castEditor drag and stale-save tests, the same Cast editor tests that fail on main without the fix). Printer tests not run here (left to CI, green).
