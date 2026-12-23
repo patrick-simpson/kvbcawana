@@ -2,21 +2,23 @@
 // The allergy reader (print-server/server/allergies.js): free Notes text in,
 // warning-sign tokens out.
 //
-// A tag is a safety artifact worn in public, so the table below is about two
-// things only:
-//   - a real allergy must always flag (a missed one is a safety incident), in
-//     the five old codes and in the wider vocabulary, with common misspellings;
-//   - nothing else may flag, and NOTHING the parent wrote may ever come out:
-//     the Notes field can hold private things, so only fixed tokens leave.
-// Names in the notes are made up. Pure text in, text out; it needs no printer.
+// A tag is a safety artifact worn in public, so this file is about two things:
+//   - a real allergy must always flag (a missed one is a safety incident);
+//   - nothing the parent wrote may ever come out: the Notes field can hold
+//     private things, so only fixed tokens leave.
+// The notes themselves are in allergy-notes.cjs. All of them, and all names here,
+// are made up. Pure text in, text out; it needs no printer.
 //
 // Run: node scripts/test-allergies.cjs
 
 'use strict';
 
 require('./print-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
+const fs = require('fs');
 const path = require('path');
-const A = require(path.join(__dirname, '..', 'print-server', 'server', 'allergies.js'));
+const NOTES = require('./allergy-notes.cjs');
+const SERVER = path.join(__dirname, '..', 'print-server', 'server');
+const A = require(path.join(SERVER, 'allergies.js'));
 
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
@@ -25,425 +27,136 @@ function check(name, cond, detail) {
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// [note, expected tokens in printing order]
-const TABLE = [
-  // ── nothing to flag ──
-  ['', []],
-  ['   ', []],
-  ['no allergies', []],
-  ['No known allergies', []],
-  ['no known food allergies', []],
-  ['NKDA', []],
-  ['NKA', []],
-  ['none', []],
-  ['None.', []],
-  ['N/A', []],
-  ['n/a', []],
-  ['Allergies: none', []],
-  ['Allergies: None known', []],
-  ['Allergies? No', []],
-  ['Allergy - nil', []],
-  ['Has no allergies', []],
-  ['doesn\u2019t have any allergies', []],
-  ['not allergic to anything', []],
-  ['Not allergic to peanuts', []],
-  ['denies nut allergy', []],
-  ['Allergies:\nNone', []],
-  ['loves coloring and crafts', []],
-  ['loves eggnog at Christmas', []],
-  ['loves fishing with grandpa', []],
-  ['has a dog named Biscuit', []],
-  ['has a dog and a cat', []],
-  ['likes strawberries', []],
-  ['loves shrimp tacos', []],
-  ['eats cheese pizza every week', []],
-  ['likes corn on the cob', []],
-  ['plays on the grass at recess', []],
-  ['Mom brings snacks. Dad runs the van.', []],
-  ['new this year, shy at first', []],
-  ['grandmother picks up on Wednesdays', []],
-  ['sensitive to loud noises', []],
-  ['avoids loud places', []],
-  ['likes bees, wants to be a beekeeper', []],
-  ['Allergic to nothing', []],
-  ['Peter loves donuts and doughnuts', []],
-  ['butternut squash is a favorite', []],
-  ['nutmeg cookies are a favorite', []],
-  ['likes coconut cake', []],
-  ['no homework please', []],
-
-  // ── the old five, exactly as before ──
-  ['peanut allergy', ['NUTS']],
-  ['Peanut allergy, dairy intolerance, gluten sensitivity, egg allergy too', ['NUTS', 'DAIRY', 'GLUTEN', 'EGG']],
-  ['tree nut allergy', ['NUTS']],
-  ['allergic to nuts', ['NUTS']],
-  ['nuts', ['NUTS']],
-  ['allergic to milk, not eggs', ['DAIRY']],
-  ['dairy-free', ['DAIRY']],
-  ['lactose intolerant', ['DAIRY']],
-  ['gluten allergy', ['GLUTEN']],
-  ['wheat allergy', ['GLUTEN']],
-  ['egg allergy', ['EGG']],
-  ['red 40 sensitivity', ['DYE']],
-  ['food colouring intolerance', ['DYE']],
-  ['artificial coloring', ['DYE']],
-  ['sensitive to dyes', ['DYE']],
-  ['possible peanut allergy, unconfirmed by parent', ['NUTS']],
-  ['no known allergies except peanuts', ['NUTS']],
-  ['no allergies but severe peanut reaction', ['NUTS']],
-  ['none other than dairy', ['DAIRY']],
-  ['not allergic to nuts but is allergic to eggs', ['EGG']],
-  // Since 2026-12-22 a plain "no nuts" is a parent asking us to keep them away, so it prints.
-  ['no nuts but dairy is fine', ['NUTS', 'DAIRY']],
-  ['outgrew his peanut allergy', ['NUTS']],
-  ['egg roll', ['EGG']],   // flags: a false alarm costs a sign, a miss costs a child
-
-  // ── more nuts ──
-  ['cashew allergy', ['NUTS']],
-  ['allergic to almonds', ['NUTS']],
-  ['walnuts and pecans make her sick', ['NUTS']],
-  ['pistachio allergy', ['NUTS']],
-  ['hazelnut allergy, Nutella too', ['NUTS']],
-  ['macadamia', ['NUTS']],
-  ['brazil nut allergy', ['NUTS']],
-  ['allergic to penuts', ['NUTS']],
-  ['alergic to peanuts', ['NUTS']],
-  ['peanut butter allergy', ['NUTS']],
-  ['almond milk only', ['NUTS', 'DAIRY']],
-
-  // ── more dairy, gluten, dye ──
-  ['allergic to cheese', ['DAIRY']],
-  ['whey allergy', ['DAIRY']],
-  ['casein allergy', ['DAIRY']],
-  ['allergic to yogurt', ['DAIRY']],
-  ['cannot have butter', ['DAIRY']],
-  ['diary-free', ['DAIRY']],
-  ['celiac', ['GLUTEN']],
-  ['coeliac disease', ['GLUTEN']],
-  ['allergic to red dye', ['DYE']],
-  ['yellow 5 allergy', ['DYE']],
-  ['allergic to blue 1', ['DYE']],
-  ['food coloring allergy', ['DYE']],
-
-  // ── the wider vocabulary ──
-  ['shellfish allergy', ['SHELLFISH']],
-  ['allergic to shellfish', ['SHELLFISH']],
-  ['allergic to shrimp', ['SHELLFISH']],
-  ['crab allergy', ['SHELLFISH']],
-  ['lobster allergy', ['SHELLFISH']],
-  ['fish allergy', ['FISH']],
-  ['allergic to salmon', ['FISH']],
-  ['allergic to fish and shellfish', ['FISH', 'SHELLFISH']],
-  ['soy allergy', ['SOY']],
-  ['soy-free', ['SOY']],
-  ['sesame', ['SESAME']],
-  ['sesame seed allergy', ['SESAME']],
-  ['allergic to coconut', ['COCONUT']],
-  ['strawberry allergy', ['STRAWBERRY']],
-  ['allergic to strawberries', ['STRAWBERRY']],
-  ['kiwi allergy', ['KIWI']],
-  ['allergic to bananas', ['BANANA']],
-  ['citrus allergy', ['CITRUS']],
-  ['allergic to oranges', ['CITRUS']],
-  ['tomato allergy', ['TOMATO']],
-  ['corn allergy', ['CORN']],
-  ['chocolate allergy', ['CHOCOLATE']],
-  ['allergic to mustard', ['MUSTARD']],
-  ['pork allergy', ['PORK']],
-  ['beef allergy', ['BEEF']],
-  ['bee stings', ['BEES']],
-  ['allergic to bee stings', ['BEES']],
-  ['allergic to bees', ['BEES']],
-  ['bee sting allergy, carries EpiPen', ['BEES']],
-  ['wasp allergy', ['WASP']],
-  ['allergic to hornets', ['WASP']],
-  ['allergic to insect bites', ['BITES']],
-  ['allergic to mosquito bites', ['BITES']],
-  ['latex allergy', ['LATEX']],
-  ['latex', ['LATEX']],
-  ['pollen allergy', ['POLLEN']],
-  ['grass allergy', ['GRASS']],
-  ['dust allergy', ['DUST']],
-  ['allergic to dust mites', ['DUST']],
-  ['mold allergy', ['MOLD']],
-  ['allergic to cats', ['CATS']],
-  ['cat allergy', ['CATS']],
-  ['dog allergy', ['DOGS']],
-  ['allergic to dogs', ['DOGS']],
-  ['horse allergy', ['HORSES']],
-  ['allergic to pet dander', ['PETS']],
-  ['penicillin allergy', ['PENICILLIN']],
-  ['penicillin', ['PENICILLIN']],
-  ['amoxicillin', ['AMOXICILLIN']],
-  ['sulfa drugs', ['SULFA']],
-  ['allergic to antibiotics', ['ANTIBIOTICS']],
-  ['ibuprofen allergy', ['IBUPROFEN']],
-  ['allergic to aspirin', ['ASPIRIN']],
-  ['allergic to bandages', ['ADHESIVE']],
-  ['adhesive allergy', ['ADHESIVE']],
-  ['sunscreen allergy', ['SUNSCREEN']],
-  ['allergic to blueberries', ['BERRIES']],
-  ['allergic to peaches', ['PEACH']],
-  ['nickel allergy', ['NICKEL']],
-  ['perfume allergy', ['PERFUME']],
-  ['seasonal allergies', ['SEASONAL']],
-  ['hay fever', ['SEASONAL']],
-  ['Seasonal allergies, no food allergies', ['SEASONAL']],
-
-  // ── cues in other words ──
-  ['no peanuts please', ['NUTS']],
-  ['no dogs please', ['DOGS']],
-  ['please no dairy', ['DAIRY']],
-  ['cannot eat shellfish', ['SHELLFISH']],
-  ['avoid pork', ['PORK']],
-  ['reaction to strawberries', ['STRAWBERRY']],
-  ['intolerant to corn', ['CORN']],
-  ['sensitive to citrus', ['CITRUS']],
-  ['can\u2019t have chocolate', ['CHOCOLATE']],
-  ['anaphylaxis to kiwi', ['KIWI']],
-  ['allergic to dogs and has a hamster', ['DOGS']],
-  ['allergic to peanuts, loves his dog', ['NUTS']],
-  ['peanut allergy and has a dog named Rex', ['NUTS']],
-  ['Allergies: peanuts, kiwi, bee stings', ['NUTS', 'KIWI', 'BEES']],
-  ['Allergies:\npeanuts\nkiwi', ['NUTS', 'KIWI']],
-  ['Allergies: strawberries, dogs', ['STRAWBERRY', 'DOGS']],
-  ['allergic to peanuts, shellfish, sesame', ['NUTS', 'SHELLFISH', 'SESAME']],
-  ['no known allergies except for strawberries', ['STRAWBERRY']],
-  ['no allergies except dogs', ['DOGS']],
-  ['EpiPen at the office, peanut allergy', ['NUTS']],
-
-  // ── an allergy, but not one this reader knows: the bare sign ──
-  ['allergic to xylitol', ['ALLERGY']],
-  ['Has allergies', ['ALLERGY']],
-  ['severe allergy, see Mom', ['ALLERGY']],
-  ['carries an EpiPen', ['ALLERGY']],
-  ['epinephrine auto-injector in backpack', ['ALLERGY']],
-  ['Auvi-Q in her bag', ['ALLERGY']],
-  ['anaphylaxis', ['ALLERGY']],
-  ['allergys', ['ALLERGY']],
-  ['allergic to something in the school lunch', ['ALLERGY']],
-  ['Allergies: yes', ['ALLERGY']],
-  ['Allergies:', ['ALLERGY']],
-  ['Allergies: peanuts, xylitol', ['NUTS', 'ALLERGY']],
-  ['allergic to lupine', ['ALLERGY']],
-  ['intolerance, doctor says avoid it', ['ALLERGY']],
-  ['Not sure if allergic', ['ALLERGY']],
-  ['Allergic to mustard seed oil and bryonia', ['MUSTARD', 'ALLERGY']],
-
-  // ── a few notes the way a parent really writes them ──
-  ['Ivy is shy at first. Allergic to tree nuts and sesame. EpiPen in the front office.', ['NUTS', 'SESAME']],
-  ['Testkid has asthma, a dog allergy, and likes Legos', ['DOGS']],
-  ['Bartholomew: no allergies, loves trains, mom is Sarah', []],
-  ['seasonal allergies in spring; also allergic to penicillin', ['PENICILLIN', 'SEASONAL']],
-  ['Peanut/tree nut, shellfish; carries Epi', ['NUTS', 'SHELLFISH']],
-  ['Eggs, dairy & gluten free diet', ['DAIRY', 'GLUTEN', 'EGG']],
-  ['Dye free please, allergic to red 40', ['DYE']],
-  ['takes ibuprofen for headaches', []],
-  ['Cousin of the Sample twins; allergy to bee stings and wasp stings', ['BEES', 'WASP']],
-
-  // ── the whole list prints, however it is written (each of these lost one on 2026-12-22) ──
-  ['Allergies: peanuts; shrimp', ['NUTS', 'SHELLFISH']],
-  ['Allergies: peanuts; bees; latex', ['NUTS', 'BEES', 'LATEX']],
-  ['Allergies: peanuts\nshrimp', ['NUTS', 'SHELLFISH']],
-  ['Allergies:\n- peanuts\n- bees\n- kiwi', ['NUTS', 'KIWI', 'BEES']],
-  ['Allergies: Peanut. Shrimp.', ['NUTS', 'SHELLFISH']],
-  ['Allergies: 1. Shrimp 2. Bees', ['SHELLFISH', 'BEES']],
-  ['Allergic to eggs, also shrimp', ['EGG', 'SHELLFISH']],
-  ['Allergic to eggs. Bees too', ['EGG', 'BEES']],
-  ['Allergic to eggs - also bees', ['EGG', 'BEES']],
-  ['Allergies: milk, severe shrimp', ['DAIRY', 'SHELLFISH']],
-  ['Allergies: milk, mild strawberry', ['DAIRY', 'STRAWBERRY']],
-  ['Allergies: eggs, possibly bees', ['EGG', 'BEES']],
-  ['Allergies: dogs, cats, minor grass', ['GRASS', 'CATS', 'DOGS']],
-  ['Allergies: milk, not eggs, shrimp', ['DAIRY', 'SHELLFISH']],
-  ['Peanut allergy, also fish', ['NUTS', 'FISH']],
-  ['Nut allergy. Also fish.', ['NUTS', 'FISH']],
-  ['Severe peanut allergy!! Has epi. Also bees', ['NUTS', 'BEES']],
-  ['Kiwi, strawberry allergy', ['STRAWBERRY', 'KIWI']],
-  ['fish, shrimp allergy', ['FISH', 'SHELLFISH']],
-  ['Kiwi, banana, bee allergy', ['KIWI', 'BANANA', 'BEES']],
-  ['Cats, dogs, dust - allergic', ['DUST', 'CATS', 'DOGS']],
-  ['Dogs, cats (allergic)', ['CATS', 'DOGS']],
-  ['Fish. Anaphylaxis!', ['FISH']],
-  ['Allergies: Food - shrimp; Drug - ibuprofen; Env - dust', ['SHELLFISH', 'DUST', 'IBUPROFEN']],
-  ['Food allergies: strawberry, corn. Meds: ibuprofen', ['STRAWBERRY', 'CORN', 'IBUPROFEN']],
-  ['Allergies: peanuts, carries an EpiPen, shrimp', ['NUTS', 'SHELLFISH']],
-  // ...and stops where the note turns to something else.
-  ['Allergic to peanuts. Loves dogs.', ['NUTS']],
-  ['Allergies: eggs. Testkid loves the dog', ['EGG']],
-  ['Allergies: peanuts, has a cat, takes Zyrtec', ['NUTS']],
-  ['Asthma, peanut allergy', ['NUTS']],
-  ['Allergies: none\nMedications: ibuprofen', []],
-
-  // ── "none, except ..." ──
-  ['No known allergies, except bees', ['BEES']],
-  ['No allergies, but bees', ['BEES']],
-  ['Allergies: none, except shrimp', ['SHELLFISH']],
-  ['Allergies: none except shrimp', ['SHELLFISH']],
-  ['Allergies: None, but bee stings swell', ['BEES']],
-  ['Doesn\u2019t have allergies besides bees', ['BEES']],
-  ['Is not allergic to bees but is to wasps', ['WASP']],
-  ['Not a peanut allergy but a bee allergy', ['BEES']],
-  ['No allergies except mango', ['ALLERGY']],
-  ['No allergies but has a dog', []],
-  ['No drug allergies. Allergic to bees', ['BEES']],
-  ['No medication allergies. Food: strawberries, kiwi', ['STRAWBERRY', 'KIWI']],
-
-  // ── the heading alone, then the list ──
-  ['Allergies:\n\nShrimp\nBees', ['SHELLFISH', 'BEES']],
-  ['ALLERGIES\nShrimp\nBees', ['SHELLFISH', 'BEES']],
-  ['Allergies? Yes. Bees.', ['BEES']],
-  ['Allergies: Y (bees)', ['BEES']],
-  ['Allergies:\n\nNone', []],
-  ['Allergies:\r\nShrimp\r\n\r\nBees', ['SHELLFISH', 'BEES']],
-
-  // ── hay fever never hides the other one ──
-  ['Hay fever. Anaphylactic to mango', ['SEASONAL', 'ALLERGY']],
-  ['Seasonal allergies. Also allergic to mango', ['SEASONAL', 'ALLERGY']],
-  ['Allergic to cefdinir, seasonal allergies', ['SEASONAL', 'ALLERGY']],
-  ['Allergies: seasonal, mango', ['SEASONAL', 'ALLERGY']],
-  ['Has seasonal allergies and carries an EpiPen', ['SEASONAL', 'ALLERGY']],
-
-  // ── one we know beside one we do not ──
-  ['Allergic to peanuts and mango', ['NUTS', 'ALLERGY']],
-  ['Allergies: milk/mango', ['DAIRY', 'ALLERGY']],
-  ['Allergy: Amoxicillin and Cefdinir', ['AMOXICILLIN', 'ALLERGY']],
-  ['Mango and peanut allergy', ['NUTS', 'ALLERGY']],
-  ['Allergies: milk. Mango.', ['DAIRY', 'ALLERGY']],
-  ['Allergic to peanuts and gets hives', ['NUTS']],
-  ['Allergic to bees (no EpiPen needed)', ['BEES']],
-
-  // ── "no nuts" is a request ──
-  ['No nuts', ['NUTS']],
-  ['NO NUTS!', ['NUTS']],
-  ['No peanuts', ['NUTS']],
-  ['No red dye', ['DYE']],
-  ['No red 40', ['DYE']],
-  ['no gluten', ['GLUTEN']],
-  ['No shellfish', ['SHELLFISH']],
-  ['No strawberries', ['STRAWBERRY']],
-  ['No eggs, no milk', ['DAIRY', 'EGG']],
-  ['Diet: no strawberries', ['STRAWBERRY']],
-  ['Not able to eat eggs', ['EGG']],
-  ['Not allowed to have milk', ['DAIRY']],
-  ['Without gluten', ['GLUTEN']],
-  // ...but these say there is nothing to keep away.
-  ['No nut allergy', []],
-  ['No problem with milk', []],
-  ['No longer allergic to milk', []],
-  ['no known nut allergies', []],
-  ['No pets at home', []],
-  ['No restrictions', []],
-
-  // ── said in other words, or misspelled ──
-  ['Strawberries give him hives', ['STRAWBERRY']],
-  ['Reacts badly to strawberries', ['STRAWBERRY']],
-  ['bad reaction from fire ants', ['BITES']],
-  ['Shrimp makes her throat swell', ['SHELLFISH']],
-  ['Gets a rash from sunscreen', ['SUNSCREEN']],
-  ['Do not give strawberries', ['STRAWBERRY']],
-  ['Unable to eat fish', ['FISH']],
-  ['Keep away from bees', ['BEES']],
-  ['Allegic to bees', ['BEES']],
-  ['allegies: bees', ['BEES']],
-  ['Algeric to bees', ['BEES']],
-  ['Alleric to bees', ['BEES']],
-  ['allgeric to bees', ['BEES']],
-  ['anaphalactic to fish', ['FISH']],
-  ['Has an epi in her bag', ['ALLERGY']],
-  ['EpiPen for bees', ['BEES']],
-  ['Avoid Red No. 40', ['DYE']],
-  ['Allergic to shell-fish', ['SHELLFISH']],
-  ['shell-fish allergy', ['SHELLFISH']],
-  ['Shelfish allergy', ['SHELLFISH']],
-  ['peanut-butter allergy', ['NUTS']],
-  ['Al\u00e9rgico a nueces', ['ALLERGY']],
-  ['He is allergic to cats. Sometimes gets stung', ['BEES', 'CATS']],
-
-  // ── a note that is nothing but the thing ──
-  ['Bees', ['BEES']],
-  ['Shrimp, strawberries', ['SHELLFISH', 'STRAWBERRY']],
-  ['Peanuts, shrimp', ['NUTS', 'SHELLFISH']],
-
-  // ── and nothing here is an allergy ──
-  ['Wears glasses, sits near the front', []],
-  ['Rides with the Samples. Bus 40.', []],
-  ['Scared of dogs', []],
-  ['New puppy at home', []],
-  ['Allegedly tall, good at algebra', []],
-  ['Speech delay', []],
-  ['Itchy sweater, sore throat last week', []],
-  ['Rash cream in his bag', []],
-  ['Born in Algeria', []],
-  ['No food allergies. Loves pizza', []],
-  ['No sugar please', []],
-  ['EpiPen: no', []],
-];
-
-for (const [note, want] of TABLE) {
-  const got = A.parseAllergies(note);
-  check(JSON.stringify(note) + ' \u2192 ' + JSON.stringify(want), same(got, want), 'got ' + JSON.stringify(got));
+// == The table ==
+for (const [note, want] of NOTES) {
+  const got = A.parseAllergies(note).join(' ');
+  check(JSON.stringify(note) + ' \u2192 ' + (want || 'nothing'), got === want, 'got ' + (got || 'nothing'));
 }
-check('the table has at least 120 notes', TABLE.length >= 120, String(TABLE.length));
+check('the whole table was read', NOTES.length >= 1500, String(NOTES.length));
+check('no note stands in the table twice', new Set(NOTES.map(r => r[0])).size === NOTES.length);
 
-// ── What may leave this reader ──
-const vocabulary = new Set(A.ALLERGY_TOKENS);
-{
-  const PRIVATE = [
-    'Custody: father may not pick up. Allergic to xylitol.',
-    'Mom Jessica Sample says allergic to Zorbulon dust? see Dr. Nguyen at 555-0100',
-    'diagnosed with a rare condition (Fabry); allergy to glargine',
-    'allergic to Mr. Fitzwilliam\u2019s cooking',
-  ];
-  for (const note of PRIVATE) {
-    const got = A.parseAllergies(note);
-    check('only fixed tokens leave: ' + JSON.stringify(note), got.every(t => vocabulary.has(t)) && got.length > 0, JSON.stringify(got));
-    const text = got.join(' ') + ' ' + got.map(A.allergyWord).join(' ');
-    check('none of the note\u2019s own words leave: ' + JSON.stringify(note),
-      !/custody|jessica|nguyen|fabry|glargine|zorbulon|fitzwilliam|555/i.test(text), text);
+// == Every sign in every kind of sentence (X is the allergen) ==
+const EACH = {
+  peanuts: 'NUTS', milk: 'DAIRY', cheese: 'DAIRY', wheat: 'GLUTEN', eggs: 'EGG', 'red 40': 'DYE', fish: 'FISH', shrimp: 'SHELLFISH',
+  soy: 'SOY', sesame: 'SESAME', coconut: 'COCONUT', strawberries: 'STRAWBERRY', blueberries: 'BERRIES', kiwi: 'KIWI', bananas: 'BANANA',
+  peaches: 'PEACH', oranges: 'CITRUS', tomatoes: 'TOMATO', corn: 'CORN', chocolate: 'CHOCOLATE', mustard: 'MUSTARD', pork: 'PORK', beef: 'BEEF',
+  bees: 'BEES', wasps: 'WASP', 'mosquito bites': 'BITES', latex: 'LATEX', pollen: 'POLLEN', grass: 'GRASS', dust: 'DUST', mold: 'MOLD',
+  cats: 'CATS', dogs: 'DOGS', horses: 'HORSES', 'pet dander': 'PETS', 'band-aids': 'ADHESIVE', sunscreen: 'SUNSCREEN', nickel: 'NICKEL',
+  perfume: 'PERFUME', penicillin: 'PENICILLIN', amoxicillin: 'AMOXICILLIN', sulfa: 'SULFA', antibiotics: 'ANTIBIOTICS', ibuprofen: 'IBUPROFEN',
+  aspirin: 'ASPIRIN', mango: 'ALLERGY', cefdinir: 'ALLERGY',
+};
+const WARNS = ['X', 'Allergic to X', 'He is allergic to X and gets hives', 'Severe X allergy, EpiPen', 'Allergies: none except X',
+  'No food allergies, just X', 'no allergies but X', 'X - severe', 'avoid X', 'No X', 'Do not give X', "can't be around X", 'X gives him hives',
+  'Gets a rash from X', 'Reacts to X', 'X intolerance', 'sensitive to X', 'might be allergic to X', 'Loves trains, allergic to X',
+  'Grandma picks up. X allergy.', 'Has a hamster and is allergic to X', 'Seasonal allergies and X', 'EpiPen for X', 'Loves X but is allergic',
+  'loves X, but it makes him itch', 'Mom says he is allergic to X', '1) X 2) garlic', 'Dad is allergic to tofu, she is allergic to X',
+  'Allergies\n- X', 'Allergic to garlic/X', 'not allergic to garlic but allergic to X',
+  'Allergic to X can have tofu no problem', 'allergic to garlic and X which is hard to avoid', 'not allergic to garlic allergic to X', 'X makes him itch not an allergy'];
+const SILENT = ['No X allergy', 'not allergic to X', 'Not allergic to garlic or X', 'no garlic, X or tofu allergies', 'Loves X', 'loves trains and X',
+  'Mom is allergic to X', 'His brother is allergic to X, he is fine', 'Dad: X. Child: none', 'hates X', 'X is fine', "X doesn't bother him",
+  'never had a problem with X', 'no issues with X',
+  'His cousin who sits with him is allergic to X', 'Their dog is allergic to X', 'We avoid X because of his brother'];
+for (const [thing, token] of Object.entries(EACH)) {
+  for (const s of WARNS) { const n = s.replace('X', thing); check(n + ' \u2192 ' + token, A.parseAllergies(n).includes(token), 'got ' + A.parseAllergies(n)); }
+  for (const s of SILENT) { const n = s.replace('X', thing); check(n + ' \u2192 nothing', A.parseAllergies(n).length === 0, 'got ' + A.parseAllergies(n)); }
+  check('column: ' + thing, same(A.parseAllergyColumn(thing), [token]), 'got ' + A.parseAllergyColumn(thing));
+}
+
+// == The Allergies column of a list typed by hand ==
+// Its heading has already said "allergy", so a cell that is one bare word counts.
+const COLUMN = [
+  ['', ''], ['   ', ''], ['-', ''], ['none', ''], ['None.', ''], ['No', ''], ['N', ''], ['n/a', ''], ['NA', ''], ['NKDA', ''], ['None known', ''],
+  ['no allergies', ''], ['No known allergies.', ''], ['not allergic to eggs', ''], ['none - loves dogs', ''],
+  ['Shrimp', 'SHELLFISH'], ['Bee', 'BEES'], ['Fish', 'FISH'], ['Strawberries', 'STRAWBERRY'], ['No nuts', 'NUTS'], ['Dogs (has one at home)', 'DOGS'],
+  ['kiwano', 'ALLERGY'], ['Peanuts; kiwano', 'NUTS ALLERGY'], ['peanuts and kiwano', 'NUTS ALLERGY'], ['eggs\nkiwano', 'EGG ALLERGY'],
+  ['yes', 'ALLERGY'], ['unknown', 'ALLERGY'], ['?', 'ALLERGY'], ['see mom', 'ALLERGY'], ['EpiPen', 'ALLERGY'],
+  ['none except bees', 'BEES'], ['shellfish, call mom', 'SHELLFISH'], ['penut, dariy', 'NUTS DAIRY'],
+  ['Bees', 'BEES'], ['Fish (severe)', 'FISH'], ['Mango', 'ALLERGY'], ['Peanuts, mango', 'NUTS ALLERGY'], ['Shrimp\n\nBees', 'SHELLFISH BEES'],
+  ['Nut allergy', 'NUTS'], ['nothing', ''], ['No known allergies', ''], [undefined, ''],
+];
+for (const [cell, want] of COLUMN) {
+  for (const got of [A.parseAllergyColumn(cell).join(' '), A.allergiesFor({ Allergies: cell, Notes: '' }).join(' ')]) {
+    check('the Allergies column: ' + JSON.stringify(cell) + ' \u2192 ' + (want || 'nothing'), got === want, 'got ' + (got || 'nothing'));
   }
 }
-check('every token has a short word to print', A.ALLERGY_TOKENS.every(t => /^[A-Z][A-Za-z ]{1,14}$/.test(A.ALLERGY_WORD[t])),
-  A.ALLERGY_TOKENS.filter(t => !/^[A-Z][A-Za-z ]{1,14}$/.test(A.ALLERGY_WORD[t])).join(','));
-check('the five old tokens come first, in their old order', same(A.ALLERGY_TOKENS.slice(0, 5), ['NUTS', 'DAIRY', 'GLUTEN', 'EGG', 'DYE']));
-check('ALLERGY is last', A.ALLERGY_TOKENS[A.ALLERGY_TOKENS.length - 1] === 'ALLERGY');
-check('an unknown token is still worded "Allergy"', A.allergyWord('SOMETHING') === 'Allergy' && A.allergyWord(null) === 'Allergy');
+check('the column and the notes are both read', same(A.allergiesFor({ Allergies: 'Shrimp', Notes: 'allergic to bees' }), ['SHELLFISH', 'BEES'])
+  && same(A.allergiesFor({ Allergies: 'none', Notes: 'allergic to bees' }), ['BEES']));
+check('a word in the notes alone is still only a word', same(A.allergiesFor({ Notes: 'likes shrimp' }), []));
+check('no roster row, no signs', same(A.allergiesFor(null), []) && same(A.allergiesFor(undefined), []) && same(A.allergiesFor({}), []));
+{
+  // Every place that prints or counts asks the same way.
+  const direct = fs.readdirSync(SERVER).filter((f) => f.endsWith('.js') && !/^(?:allergies|eligibility)\.js$/.test(f))
+    .filter((f) => /parseAllerg(?:ies|yColumn)\(|\.Allergies\b/.test(fs.readFileSync(path.join(SERVER, f), 'utf8')));
+  check('nobody reads the columns on their own', direct.length === 0, direct.join(', '));
+}
+
+// == What may leave this reader ==
+const vocabulary = new Set(A.ALLERGY_TOKENS);
+for (const note of [
+  'Custody: father may not pick up. Allergic to xylitol.',
+  'Mom Jessica Sample says allergic to Zorbulon dust? see Dr. Nguyen at 555-0100',
+  'diagnosed with a rare condition (Fabry); allergy to glargine',
+  'allergic to Mr. Fitzwilliam\u2019s cooking',
+]) for (const read of [A.parseAllergies, A.parseAllergyColumn]) {
+  const got = read(note);
+  check('only fixed tokens leave: ' + JSON.stringify(note), got.every(t => vocabulary.has(t)) && got.length > 0, JSON.stringify(got));
+  const text = got.join(' ') + ' ' + got.map(A.allergyWord).join(' ');
+  check('none of the note\u2019s own words leave: ' + JSON.stringify(note), !/custody|jessica|nguyen|fabry|glargine|zorbulon|fitzwilliam|555/i.test(text), text);
+}
+check('every token has a short word to print', A.ALLERGY_TOKENS.every(t => /^[A-Z][A-Za-z ]{1,14}$/.test(A.ALLERGY_WORD[t])));
+check('the tokens and their order are the ones the tags know', same([...A.ALLERGY_TOKENS], ('NUTS DAIRY GLUTEN EGG DYE FISH SHELLFISH SOY SESAME COCONUT ' +
+  'STRAWBERRY BERRIES KIWI BANANA PEACH CITRUS TOMATO CORN CHOCOLATE MUSTARD PORK BEEF BEES WASP BITES LATEX POLLEN GRASS DUST MOLD CATS DOGS HORSES PETS ' +
+  'ADHESIVE SUNSCREEN NICKEL PERFUME PENICILLIN AMOXICILLIN SULFA ANTIBIOTICS IBUPROFEN ASPIRIN SEASONAL ALLERGY').split(' ')));
+check('an unknown token is still worded "Allergy"', ['SOMETHING', 'MOM HAS CUSTODY', 'constructor', null, 7].every(t => A.allergyWord(t) === 'Allergy'));
 check('isAllergyToken knows the real ones only', A.isAllergyToken('NUTS') && A.isAllergyToken('ALLERGY') && !A.isAllergyToken('peanut') && !A.isAllergyToken('toString'));
-check('non-string input never throws', same(A.parseAllergies(null), []) && same(A.parseAllergies(undefined), []) && same(A.parseAllergies(42), []) && same(A.parseAllergies({}), []));
-check('the same note always gives the same answer', same(A.parseAllergies('peanut, kiwi allergy'), A.parseAllergies('peanut, kiwi allergy')));
+
+// == It never throws, never logs, and answers the same way twice ==
+for (const odd of [null, undefined, false, 42, {}, [], Object.create(null), Symbol('x'), { toString() { throw new Error('no'); } }]) {
+  let got = null;
+  try { got = A.parseAllergies(odd); } catch (e) { /* got stays null */ }
+  check('odd input never throws', same(got, []), String(typeof odd));
+  try { got = A.parseAllergyColumn(odd); } catch (e) { got = null; }
+  check('odd column input never throws', Array.isArray(got), String(typeof odd));
+}
+{
+  // Scrambled notes from a fixed seed, so a failure can be found again.
+  let seed = 7;
+  const next = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  const bits = NOTES.map(r => r[0]).join(' ').split(/(\s|[,.;:()])/).concat(['\ud83e', '\u0000', '\n', '((', '--', '\u00e9', '$&', '\\']);
+  const logs = [];
+  const kept = { log: console.log, error: console.error };
+  console.log = console.error = (...a) => logs.push(a);
+  let bad = '';
+  for (let i = 0; i < 3000 && !bad; i++) {
+    const note = Array.from({ length: next(30) }, () => bits[next(bits.length)]).join('');
+    try {
+      const a = A.parseAllergies(note), b = A.parseAllergies(note);
+      if (!same(a, b) || !a.every(t => vocabulary.has(t)) || new Set(a).size !== a.length) bad = note;
+      A.parseAllergyColumn(note);
+    } catch (e) { bad = note + ' ' + e.message; }
+  }
+  Object.assign(console, kept);
+  check('3,000 scrambled notes: only tokens, no throw, same answer twice', !bad, JSON.stringify(bad));
+  check('nothing is ever logged', logs.length === 0);
+}
 {
   const many = A.parseAllergies('allergic to peanuts, milk, gluten, eggs, dye, shellfish, fish, soy, sesame, kiwi, bees, latex, penicillin');
   check('nothing is dropped when there are many', many.length === 13, JSON.stringify(many));
 }
 
-// ── The Allergies column of a list typed by hand ──
-// Its heading has already said "allergy", so a cell that is one bare word counts.
-for (const [cell, want] of [
-  ['Shrimp', ['SHELLFISH']], ['Bees', ['BEES']], ['Fish (severe)', ['FISH']], ['Mango', ['ALLERGY']], ['Peanuts, mango', ['NUTS', 'ALLERGY']],
-  ['Shrimp\n\nBees', ['SHELLFISH', 'BEES']], ['Nut allergy', ['NUTS']], ['Yes', ['ALLERGY']],
-  ['None', []], ['no', []], ['N/A', []], ['nothing', []], ['No known allergies', []], ['-', []], ['', []], [undefined, []],
-]) {
-  const got = A.allergiesFor({ Allergies: cell, Notes: '' });
-  check('the Allergies column: ' + JSON.stringify(cell) + ' \u2192 ' + JSON.stringify(want), same(got, want), 'got ' + JSON.stringify(got));
+// == Long notes: read in a moment, and a cut note always says ALLERGY ==
+check('a note cut short adds ALLERGY', same(A.parseAllergies('Peanut allergy. ' + 'He likes trains a lot. '.repeat(400) + 'Allergic to shrimp.'), ['NUTS', 'ALLERGY']));
+check('a run of dashes is not a long note', same(A.parseAllergies('Allergies ' + '-'.repeat(50000) + ' peanuts'), ['NUTS']));
+check('new lines are kept when spaces are squeezed', same(A.parseAllergies('Mom allergic to cats   \n\n\n   Allergic to dogs'), ['DOGS']));
+const LONG = { 'dashes': 'allergies' + '-'.repeat(1e5), 'spaces': 'no' + ' '.repeat(1e5), 'lines': '\n '.repeat(5e4), 'commas': 'a,'.repeat(5e4), 'one word': 'a'.repeat(1e5),
+  'misspellings': 'alergyc '.repeat(12500), 'words': 'allergic to nuts and he is ok '.repeat(3400), 'no': 'no '.repeat(33000), 'mom': 'mom '.repeat(25000), 'brackets': '('.repeat(1e5),
+  'no problem': 'allergic to nuts no problem '.repeat(4000), 'cousins': 'his cousin who sits '.repeat(5000), 'can have': 'eggs can have milk '.repeat(5000),
+  'this is': 'this is eli '.repeat(8000), 'swelling': 'swell after '.repeat(8000), 'ruled out': 'ruled out '.repeat(10000), 'ages': 'ava (age 5) '.repeat(8000), 'or': 'no eggs or milk '.repeat(6000) };
+for (const [name, note] of Object.entries(LONG)) {
+  // It takes a few milliseconds; a second is for a slow CI machine.
+  const start = Date.now(); A.parseAllergies(note); const ms = Date.now() - start;
+  check('100,000 characters of ' + name + ' do not hold up the line', ms < 1000, ms + ' ms');
 }
-check('the column and the notes are both read', same(A.allergiesFor({ Allergies: 'Shrimp', Notes: 'allergic to bees' }), ['SHELLFISH', 'BEES'])
-  && same(A.allergiesFor({ Allergies: 'none', Notes: 'allergic to bees' }), ['BEES']));
-check('a word in the notes alone is still only a word', same(A.allergiesFor({ Notes: 'likes shrimp' }), []));
-check('no roster row, no signs', same(A.allergiesFor(null), []) && same(A.allergiesFor({}), []));
-{
-  // Every place that prints or counts asks the same way.
-  const fs = require('fs'), dir = path.join(__dirname, '..', 'print-server', 'server');
-  const direct = fs.readdirSync(dir).filter((f) => f.endsWith('.js') && !/^(?:allergies|eligibility)\.js$/.test(f))
-    .filter((f) => /parseAllergies\(|\.Allergies\b/.test(fs.readFileSync(path.join(dir, f), 'utf8')));
-  check('nobody reads the columns on their own', direct.length === 0, direct.join(', '));
-}
-
-// ── A strange note must not hold up the line ──
-for (const [what, note] of [['spaces', 'no' + ' '.repeat(50000) + 'x'], ['dashes', 'allergies' + '-'.repeat(50000) + 'x'], ['words', 'allergic to '.repeat(8000)], ['letters', 'no ' + 'a'.repeat(100000)]]) {
-  const start = Date.now(); A.parseAllergies(note);
-  check(`50,000 ${what} are read at once`, Date.now() - start < 1000, `${Date.now() - start} ms`);
-}
-check('a note too long to read whole says so', A.parseAllergies('likes trains. '.repeat(1000) + 'allergic to milk').includes('ALLERGY'));
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

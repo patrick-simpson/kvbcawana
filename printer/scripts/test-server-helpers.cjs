@@ -247,9 +247,9 @@ console.log('findClubberIn — id-first lookup');
 
 console.log('parseAllergies — negation-aware, biased toward flagging a real allergy');
 {
-  // Bias under test: only an EXPLICIT negation cue at a clause's own start
-  // suppresses that clause. Anything hedged/ambiguous still flags — a missed
-  // real allergy is far worse than an extra icon on the label.
+  // Bias under test: only a clear "no" suppresses. Anything hedged/ambiguous
+  // still flags — a missed real allergy is far worse than an extra icon on the
+  // label. The full table is test-allergies.cjs.
   check('"no allergies" → none', arrEq(parseAllergies('no allergies'), []));
   check('"no known food allergies" → none', arrEq(parseAllergies('no known food allergies'), []));
   check('"loves coloring" → none (bare "color" no longer triggers DYE)',
@@ -270,12 +270,10 @@ console.log('parseAllergies — negation-aware, biased toward flagging a real al
     arrEq(parseAllergies('none other than dairy'), ['DAIRY']));
   check('"not allergic to nuts but is allergic to eggs" → egg only',
     arrEq(parseAllergies('not allergic to nuts but is allergic to eggs'), ['EGG']));
-  // Documents the accepted trade-off: text after an exception marker is always
-  // scanned, so this over-flags rather than risk missing a real allergy. Since
-  // 2026-12-22 the "no nuts" itself prints too: a parent asking is not a parent
-  // saying there is no allergy.
-  check('"no nuts but dairy is fine" → nuts, and dairy (over-flags by design)',
-    arrEq(parseAllergies('no nuts but dairy is fine'), ['NUTS', 'DAIRY']));
+  // A plain "no nuts" is a parent asking us to keep them away (owner 2026-12-22),
+  // not one saying there is no allergy; "dairy is fine" is.
+  check('"no nuts but dairy is fine" → nuts only',
+    arrEq(parseAllergies('no nuts but dairy is fine'), ['NUTS']));
   check('"food colouring intolerance" → dye (food-dye sense, not bare "color")',
     arrEq(parseAllergies('food colouring intolerance'), ['DYE']));
   check('ambiguous/hedged still flags (never lose a real allergy)',
