@@ -10,8 +10,11 @@ import { holdThenLand, LETTER_FROM, letterEnter } from '../lib/lobbyMotion.js';
 import { squishLand, withSquish } from '../lib/squish.js';
 import {
   badgeScale, bookLineSize, bookWords, streakWords, FRONT_WAVE_DELAY, KICKER_TRACKING, KICKER_U, kickerFor, momentFor, NAME_ROOM_U, nameBox, nameRoomU, nameSizeU,
-  nameUnderKicker, PER_LETTER_MAX, SHARES_SHOWER_AT, sharesWords, stickerFor, sublineFor, WAVE_EXIT,
+  nameUnderKicker, PER_LETTER_MAX, SHARES_SHOWER_AT, sharesWords, stickerFor, sublineFor, tossAt, WAVE_EXIT,
 } from '../lib/checkInMoment.js';
+import { nameMoment } from '../lib/lobbyJoy.js';
+import { throwName } from '../lib/nameToss.js';
+import { DEFAULT_HOLD_MS } from '../lib/constants.js';
 import { hostClearancePx, isEmbedded } from '../lib/embed.js';
 import { lobbyUnitPx } from '../hooks/useTallerThan.js';
 import { celebrationProfile, useCelebration } from '../hooks/useCelebration.js';
@@ -44,6 +47,14 @@ import churchLogo from '../../../shared/brand/logos/kvbc-awana-two-line-white.sv
  *   flip      old letters out (exit 220), new club's wave sweeps (560),
  *             new letters from 260 ms, or 560 ms after a club change
  *   leaving   everything lifts out (exit 280), waves drop at 120 / 190 ms
+ *
+ * Between the two, once the name has stood long enough to read, the wave
+ * tosses it up and catches it (owner 2026-12-23, joyful move 1: tossPlan in
+ * checkInMoment.js, played by nameToss.js on elements of its own, the
+ * .checkin__toss, __heave and __ride ones below). It begins 2200 ms after the
+ * run's first child came on, 3000 after a flip, all evening (after six too,
+ * when there is no confetti), only when the child's own time has room for it; about 1.9 s later everything
+ * stands as it did. Nobody's moment is ever made longer for it.
  *
  * The soft squish (src/lib/squish.js): each letter squashes onto its baseline
  * as it lands, the squash rippling across the name at the letter stagger, the
@@ -134,7 +145,7 @@ function Kicker({ text, delay, club }) {
       exit={{ opacity: 0, transition: { duration: 0.18, ease: EASE.exit } }}
       transition={enter.transition}
     >
-      {text}
+      <span className="checkin__toss">{text}</span>
     </M.div>
   );
 }
@@ -302,7 +313,7 @@ function Name({ text, entrance, timing, size, wraps, box, club, reverse = false 
         exit={{ opacity: 0, y: '-0.6em', scale: 1, transition: { duration: 0.22, delay: index * 0.014, ease: EASE.exit } }}
         transition={enter.transition}
       >
-        {content}
+        <span className="checkin__toss">{content}</span>
       </M.span>
     );
   };
@@ -335,7 +346,7 @@ function Name({ text, entrance, timing, size, wraps, box, club, reverse = false 
   );
 }
 
-export default function CheckInMoment({ event, step = 0, audioEnabled, clubPhrases, ribbon }) {
+export default function CheckInMoment({ event, step = 0, holdMs = DEFAULT_HOLD_MS, audioEnabled, clubPhrases, ribbon }) {
   useFontsReady();
   const club = getClubPalette(event.club);
   const clubKey = club.name || 'awana';
@@ -421,9 +432,21 @@ export default function CheckInMoment({ event, step = 0, audioEnabled, clubPhras
     chime: moment === 'birthday' || moment === 'book' ? playBirthdayChime : moment === 'first' ? playFirstTimerChime : playChime,
   }));
 
-  const modeClass = { birthday: 'birthday', first: 'first-timer', back: 'welcome-back', welcome: 'welcome', book: 'book-done' }[moment];
-
+  // The toss (above). A child who comes after six has it too; the children of a recap, already
+  // in their rooms, have the calm moment they always had.
+  const throwAt = live || event.presentation === 'late' ? tossAt({ step, holdMs }) : null;
   const crest = clubKey === 'Cubbies' ? 'var(--brand-cream)' : null;
+  useEffect(() => {
+    if (throwAt === null) return undefined;
+    nameMoment.begin({
+      at: throwAt,
+      room: holdMs - throwAt,
+      toss: (piece) => throwName(rootRef.current, { u: lobbyUnitPx(), color: primary, crest, reverse, piece }),
+    });
+    return nameMoment.over;
+  }, [event.id, throwAt, holdMs, primary, crest, reverse]);
+
+  const modeClass = { birthday: 'birthday', first: 'first-timer', back: 'welcome-back', welcome: 'welcome', book: 'book-done' }[moment];
 
   return (
     <div
@@ -446,21 +469,25 @@ export default function CheckInMoment({ event, step = 0, audioEnabled, clubPhras
         exit={{ y: '106%', transition: { ...WAVE_EXIT.back, ease: EASE.exit } }}
         transition={{ duration: DUR.wipe, ease: EASE.wipe }}
       >
-        <AnimatePresence initial={false}>
-          <Wave
-            key={clubKey}
-            className="checkin__wave checkin__wave--back"
-            color={club.deep}
-            crest={crest}
-            flip
-            style={{ zIndex: step + 1 }}
-            initial={{ x: '102%' }}
-            animate={{ x: 0 }}
-            exit={{ opacity: 0, transition: { delay: DUR.stinger + 0.06, duration: 0 } }}
-            transition={{ duration: DUR.stinger, delay: 0.06, ease: EASE.wipe }}
-          />
-        </AnimatePresence>
+        <div className="checkin__heave">
+          <AnimatePresence initial={false}>
+            <Wave
+              key={clubKey}
+              className="checkin__wave checkin__wave--back"
+              color={club.deep}
+              crest={crest}
+              flip
+              style={{ zIndex: step + 1 }}
+              initial={{ x: '102%' }}
+              animate={{ x: 0 }}
+              exit={{ opacity: 0, transition: { delay: DUR.stinger + 0.06, duration: 0 } }}
+              transition={{ duration: DUR.stinger, delay: 0.06, ease: EASE.wipe }}
+            />
+          </AnimatePresence>
+        </div>
       </M.div>
+      {/* Where the toss's three drops jump: behind the front wave. */}
+      <div className="checkin__drops" aria-hidden="true" />
       <M.div
         className="checkin__layer checkin__layer--front"
         initial={{ y: '106%' }}
@@ -468,26 +495,30 @@ export default function CheckInMoment({ event, step = 0, audioEnabled, clubPhras
         exit={{ y: '106%', transition: { ...WAVE_EXIT.front, ease: EASE.exit } }}
         transition={{ duration: DUR.wipe, delay: FRONT_WAVE_DELAY, ease: EASE.wipe }}
       >
-        <AnimatePresence initial={false}>
-          <Wave
-            key={clubKey}
-            className="checkin__wave checkin__wave--front"
-            color={club.primary}
-            crest={crest}
-            crestFrom={0.51}
-            style={{ zIndex: step + 1 }}
-            initial={{ x: '102%' }}
-            animate={{ x: 0 }}
-            exit={{ opacity: 0, transition: { delay: DUR.stinger, duration: 0 } }}
-            transition={{ duration: DUR.stinger, ease: EASE.wipe }}
-          />
-        </AnimatePresence>
+        <div className="checkin__heave">
+          <AnimatePresence initial={false}>
+            <Wave
+              key={clubKey}
+              className="checkin__wave checkin__wave--front"
+              color={club.primary}
+              crest={crest}
+              crestFrom={0.51}
+              style={{ zIndex: step + 1 }}
+              initial={{ x: '102%' }}
+              animate={{ x: 0 }}
+              exit={{ opacity: 0, transition: { delay: DUR.stinger, duration: 0 } }}
+              transition={{ duration: DUR.stinger, ease: EASE.wipe }}
+            />
+          </AnimatePresence>
+        </div>
       </M.div>
 
       {/* Doodles sit under the mark and the copy, so a long name paints over
           them rather than the other way round. */}
       <M.div className="checkin__doodles" exit={{ opacity: 0, transition: LEAVE }}>
-        <DoodleCluster items={DOODLES} color="var(--club-tint)" delay={ENTRANCE.doodles} twinkle={event.presentation === 'live'} />
+        <div className="checkin__ride">
+          <DoodleCluster items={DOODLES} color="var(--club-tint)" delay={ENTRANCE.doodles} twinkle={event.presentation === 'live'} />
+        </div>
       </M.div>
 
       <M.div
@@ -497,18 +528,20 @@ export default function CheckInMoment({ event, step = 0, audioEnabled, clubPhras
         exit={{ opacity: 0, y: churchMark ? 0 : '-30%', transition: LEAVE }}
         transition={{ duration: 0.42, delay: ENTRANCE.mark, ease: EASE.settle }}
       >
-        <AnimatePresence initial={false}>
-          <M.img
-            key={clubKey}
-            className="checkin__mark"
-            src={mark}
-            alt={markAlt}
-            initial={{ opacity: 0, x: churchMark ? 0 : '-18%' }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, transition: { duration: 0.18, ease: EASE.exit } }}
-            transition={{ duration: 0.38, delay: t.mark, ease: EASE.settle }}
-          />
-        </AnimatePresence>
+        <div className="checkin__ride">
+          <AnimatePresence initial={false}>
+            <M.img
+              key={clubKey}
+              className="checkin__mark"
+              src={mark}
+              alt={markAlt}
+              initial={{ opacity: 0, x: churchMark ? 0 : '-18%' }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, transition: { duration: 0.18, ease: EASE.exit } }}
+              transition={{ duration: 0.38, delay: t.mark, ease: EASE.settle }}
+            />
+          </AnimatePresence>
+        </div>
       </M.div>
 
       <M.div className="checkin__copy" exit={{ opacity: 0, y: u(-1.6), transition: LEAVE }}>

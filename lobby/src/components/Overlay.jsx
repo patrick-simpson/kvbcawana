@@ -12,8 +12,10 @@ import CheckInMoment from './CheckInMoment.jsx';
  * `birthdayRibbon` is the "Birthday this Friday!" label from
  * src/lib/birthdayWeek.js, or null; src/lib/checkInMoment.js decides where
  * it shows (it replaces the birthday tagline, and rides a plain welcome).
+ * `holdMs` is how long this child stays (holdMsFor): the moment fits its toss
+ * inside that.
  */
-export default function Overlay({ currentEvent, run = 0, step = 0, audioEnabled, clubPhrases, birthdayRibbon }) {
+export default function Overlay({ currentEvent, run = 0, step = 0, holdMs, audioEnabled, clubPhrases, birthdayRibbon }) {
   return (
     <div className="overlay">
       <AnimatePresence mode="wait">
@@ -22,6 +24,7 @@ export default function Overlay({ currentEvent, run = 0, step = 0, audioEnabled,
             key={run}
             event={currentEvent}
             step={step}
+            holdMs={holdMs}
             audioEnabled={audioEnabled}
             clubPhrases={clubPhrases}
             ribbon={birthdayRibbon}

@@ -8,6 +8,7 @@
 // welcome is the kicker above the name, one line below it, and the hot
 // sticker. The club colour never changes: the colour is the child's club.
 
+import { CURVE, toss, track } from '../../../shared/joy.js';
 import { inkOverflow } from './brand.js';
 
 /** @typedef {'birthday' | 'first' | 'back' | 'welcome' | 'book'} Moment */
@@ -199,7 +200,7 @@ export function nameSizeU(name, measure, room = NAME_ROOM_U) {
 export const KICKER_U = 2.5;
 export const KICKER_TRACKING = 0.07;
 export const KICKER_MARGIN_U = 0.9;
-const KICKER_FOOT = 0.1465;
+export const KICKER_FOOT = 0.1465;
 export const NAME_MARK_CLEAR_U = 0.3;
 // The name's hard shadow (.checkin__name's text-shadow offset), which hangs
 // below a mark as it does below the letters.
@@ -271,6 +272,189 @@ export const PER_LETTER_MAX = 14;
  * chip can never land before the wave it sits on.
  */
 export const FRONT_WAVE_DELAY = 0.07;
+
+/* ── The name gets tossed and caught (joyful move 1) ─────────────── */
+
+// Owner 2026-12-23, from the demo ("I like all eight of the moves you
+// suggested"; docs/rules/joy.md): once the name has stood long enough to read,
+// the club's wave throws its letters up and catches them again. Every number
+// here is the approved demo's, for a five-letter name under WELCOME; what
+// follows below only says what other names, kickers and badges do with them.
+
+/** When the wave winds up, in ms after the moment began, or after this child flipped in. */
+export const TOSS_AT = Object.freeze({ first: 2200, flip: 3000 });
+/** The toss needs this much of the child's time left, or there is none. */
+export const TOSS_ROOM_MS = 2200;
+
+/**
+ * When this child's name is tossed (ms after they came on), or null: their
+ * time on screen is never made longer for it.
+ * @param {{ step: number, holdMs: number }} at
+ */
+export function tossAt({ step, holdMs }) {
+  const at = step === 0 ? TOSS_AT.first : TOSS_AT.flip;
+  return holdMs - at >= TOSS_ROOM_MS ? at : null;
+}
+
+/** A letter leaves this long after the one before it; a long name's letters closer, so that all are up within the spread. */
+const EACH_MS = 45;
+const SPREAD_MS = 360;
+/** How high, in u: the letters the kicker stands on, and the ones with open wave over them. */
+const UPS_UNDER = [4.6, 5.1, 4.8, 5, 4.7];
+const UPS_FREE = [7.2, 8, 6.9, 7.6, 7];
+/** ...and all of them when a badge or a line under the name leaves less room. */
+const UPS_LOW = [1.9, 2.1, 2.2, 2];
+const LEANS = [6, 5, 4, 7];
+/** Air between a letter and what is over it, in u. */
+const AIR_U = 0.3;
+const KICKER_UP = 4.75;
+const KICKER_UP_LOW = 2.2;
+const KICKER_LEAN = 4;
+/** WELCOME, the kicker the demo tossed, is this wide: a longer one leans and squashes less, so that its ends travel no further. */
+const KICKER_W = 9.6;
+/** A piece leaves its wind-up this long after it began (the toss's own dip). */
+const WIND_UP_MS = 180;
+const LETTER = Object.freeze({ dip: 0.9, depth: 0.16, stretch: 0.08, rebound: 0.05, rise: 300, hang: 90, fall: 270 });
+const KICKER = Object.freeze({ dip: 0.9, depth: 0.12, stretch: 0.04, rebound: 0.06, rise: 285, hang: 190, fall: 270 });
+/** Letters whose right shoulder is open, so the next one may lean toward them. */
+const OPEN_RIGHT = /[AL]$/;
+
+/**
+ * The upper edge of the two waves together, every 5% of the way across, as a
+ * share of the moment's height: no letter may go over it, or it stands white
+ * on pale sky (checkInMoment.test.js holds it to the kit's own wave).
+ */
+export const WAVE_EDGE = Object.freeze([
+  0.86, 0.8, 0.762, 0.744, 0.742, 0.749, 0.761, 0.772, 0.777, 0.773, 0.752, 0.773, 0.777, 0.77, 0.758, 0.746, 0.741, 0.749, 0.778, 0.829, 0.912,
+]);
+/** The lowest that edge gets between two places (shares of the width), as a share of the height. @param {number} from @param {number} to */
+export function waveEdge(from, to) {
+  const at = (/** @type {number} */ x) => {
+    const i = Math.max(0, Math.min(1, x)) * (WAVE_EDGE.length - 1);
+    const a = Math.floor(i);
+    return WAVE_EDGE[a] + ((WAVE_EDGE[a + 1] ?? WAVE_EDGE[a]) - WAVE_EDGE[a]) * (i - a);
+  };
+  let low = Math.min(at(from), at(to));
+  WAVE_EDGE.forEach((v, i) => { const x = i / (WAVE_EDGE.length - 1); if (x > from && x < to) low = Math.min(low, v); });
+  return low;
+}
+
+/**
+ * @typedef {{ x: number, w: number, top: number, foot: number }} Spot in u, from the moment's left and from its foot up
+ * @typedef {import('../../../shared/joy.js').Track} Track
+ */
+
+/**
+ * The whole toss, worked out in u from where the pieces stand. Pure: the
+ * component's helper (nameToss.js) measures the pieces and plays the answer.
+ *
+ * WELCOME sits on the first letters: it goes up on top of them, never touched,
+ * and comes down after them. A badge beside it stays where it is, so a letter
+ * under one only goes up as far as the badge's foot. Neighbours never lean
+ * toward each other unless one of them is open at the shoulder.
+ *
+ * @param {{
+ *   pieces: Array<Spot & { text: string }>, kicker: Spot | null, badges: Spot[], line: boolean,
+ *   width: number, height: number, reverse?: boolean,
+ * }} o  `pieces` the letters (or whole words) in reading order; `line` a line stands under the name;
+ *   `width` and `height` the moment's own; `reverse` Backwards Night: the last letter goes first
+ */
+export function tossPlan({ pieces, kicker, badges, line, width, height, reverse = false }) {
+  const low = line || badges.length > 0;
+  const soft = low ? 0.55 : 1;
+  const n = pieces.length;
+  const each = Math.min(EACH_MS, SPREAD_MS / Math.max(1, n - 1));
+  const edge = (/** @type {Spot} */ s) => waveEdge(s.x / width, (s.x + s.w) / width) * height;
+  /** How much higher a leaning piece's corner is. @param {number} w @param {number} lean */
+  const corner = (w, lean) => (w / 2) * Math.sin((Math.abs(lean) * Math.PI) / 180);
+
+  let kickerUp = 0;
+  let kickerLean = 0;
+  if (kicker) {
+    kickerLean = KICKER_LEAN * soft * Math.min(1, KICKER_W / kicker.w);
+    kickerUp = Math.max(0, Math.min(low ? KICKER_UP_LOW : KICKER_UP, edge(kicker) - AIR_U - kicker.top - corner(kicker.w, kickerLean)));
+  }
+  const over = (/** @type {Spot} */ s, /** @type {Spot} */ p) => s.x < p.x + p.w + AIR_U && s.x + s.w > p.x - AIR_U;
+  // A tall mark under the kicker has hardly any air over it: then the kicker leaves first.
+  const tight = kicker != null && pieces.some((p) => over(p, kicker) && kicker.foot - p.top < 1);
+  const lead = tight ? 60 : 0;
+
+  let free = 0;
+  let lean = 1;
+  const letters = pieces.map((p, i) => {
+    const under = kicker != null && over(p, kicker);
+    // The first leans away from the rest; from then on the same way, until a shoulder is open.
+    if (i === 0) lean = -1;
+    else if (lean < 0) lean = 1;
+    else if (OPEN_RIGHT.test(pieces[i - 1].text)) lean = -1;
+    // A whole word is wide: it leans only so far that its end goes up half a u.
+    const leaning = lean * Math.min(LEANS[i % LEANS.length] * soft, (Math.asin(Math.min(1, 1 / p.w)) * 180) / Math.PI);
+    const want = low ? UPS_LOW[i % UPS_LOW.length] : under ? UPS_UNDER[i % UPS_UNDER.length] : UPS_FREE[free++ % UPS_FREE.length];
+    const roof = Math.min(
+      edge(p),
+      under ? kicker.foot + kickerUp : Infinity,
+      ...badges.filter((b) => over(p, b)).map((b) => b.foot),
+    );
+    // With no air at all (a tall mark under a badge) it only squashes with the others.
+    const air = Math.max(0, roof - AIR_U - p.top - corner(p.w, leaning));
+    const up = Math.min(want, air);
+    const tilt = up > 0 ? leaning : 0;
+    const stretch = Math.min(LETTER.stretch, Math.max(0, air - up / 2) / (p.top - p.foot));
+    const go = Math.sqrt(Math.max(0.4, up) / 6);
+    const at = lead + (reverse ? n - 1 - i : i) * each;
+    const o = { ...LETTER, dip: LETTER.dip * soft, depth: LETTER.depth * soft, up, tilt, stretch, rise: LETTER.rise * go, fall: LETTER.fall * go };
+    return { at, up, tilt, under, hit: at + WIND_UP_MS + o.rise + o.hang + o.fall, track: toss(o) };
+  });
+  const hits = letters.map((l) => l.hit);
+  const firstHit = Math.min(...hits);
+  const lastHit = Math.max(...hits);
+
+  /** @type {{ at: number, track: Track } | null} */
+  let word = null;
+  if (kicker && kickerUp > 0) {
+    const go = Math.sqrt(kickerUp / KICKER_UP);
+    const at = tight ? 0 : 20;
+    const o = { ...KICKER, dip: KICKER.dip * soft, depth: KICKER.depth * soft * Math.min(1, (2 * KICKER_W) / kicker.w), up: kickerUp, tilt: kickerLean, rise: KICKER.rise * go, fall: KICKER.fall * go };
+    // Down after the last letter under it, however many there are.
+    const landed = Math.max(0, ...letters.filter((l) => l.under).map((l) => l.hit)) + 100;
+    word = { at, track: toss({ ...o, hang: Math.max(o.hang, landed - (at + WIND_UP_MS + o.rise + o.fall)) }) };
+  }
+
+  // The wave does the throwing: it sinks with the letters, heaves, and gives when they land.
+  const heave = (/** @type {number} */ share, /** @type {number} */ lag) => {
+    const k = share * soft;
+    const rest = Math.min(640, firstHit - 60);
+    return track({ scaleY: [
+      [0, 1], [lag, 1], [lag + 130, 1 - 0.05 * k, CURVE.sway], [lag + 180, 1 - 0.05 * k], [lag + 330, 1 + 0.06 * k, CURVE.rise],
+      [lag + rest, 1 - 0.01 * k, CURVE.sway], [firstHit + lag, 1, CURVE.sway], [lastHit + 70 + lag, 1 - 0.022 * k, CURVE.sway],
+      [lastHit + 300 + lag, 1 + 0.007 * k, CURVE.sway], [lastHit + 520 + lag, 1, CURVE.sway],
+    ] });
+  };
+  const front = heave(1, 0);
+  const back = heave(0.8, 70);
+  /** What stands on the front wave rides on it. @param {number} up how high over the moment's foot it stands, in u */
+  const ride = (up) => track({ y: /** @type {NonNullable<Track['scaleY']>} */ (front.scaleY).map(([ms, v, c]) => /** @type {any} */ ([ms, (1 - v) * up, c])) });
+  // The badges stay put and only feel the landing.
+  const knock = track({ scaleY: [[0, 1], [firstHit, 1], [firstHit + 60, 0.98, CURVE.rise], [lastHit + 60, 0.985, CURVE.sway], [lastHit + 290, 1.003, CURVE.sway], [lastHit + 520, 1, CURVE.sway]] });
+
+  const ends = [...letters, ...(word ? [word] : [])].map((l) => l.at + l.track.dur);
+  return { letters, kicker: word, kickerUp, front, back, ride, knock, ms: Math.max(back.dur, knock.dur, ...ends) };
+}
+
+/**
+ * Three drops jump off the top of the wave and fall back in behind it, never
+ * two in step: where each starts (u from the left, u over the moment's foot),
+ * how wide it is, how high and how far it goes, when, and how long it is up.
+ */
+export const DROPS = Object.freeze([
+  { x: 63.8, y: 16.67, d: 2.6, up: 4.4, over: 2.2, at: 30, ms: 640 },
+  { x: 69.27, y: 16.67, d: 1.77, up: 10.4, over: 3.4, at: 60, ms: 960 },
+  { x: 74.48, y: 16.15, d: 1.25, up: 7.4, over: 5, at: 100, ms: 820 },
+]);
+/** The wave starts them this long into the toss, as it heaves. */
+export const DROPS_AT = 125;
+/** One drop's way: it starts 5u down behind the wave, so it is out of sight before and after. @param {typeof DROPS[number]} drop */
+export const dropTrack = ({ up, over, ms }) => toss({ up: up + 5, over, depth: 0, stretch: 0.12, rise: ms * 0.51, hang: 0, fall: ms * 0.49 });
 
 /* ── How long a run takes to leave ───────────────────────────────── */
 

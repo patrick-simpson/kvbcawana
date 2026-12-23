@@ -351,6 +351,29 @@ describe('signage animates only through M (src/lib/motion.jsx)', () => {
 });
 
 
+// ── The joyful moves ask one director ──
+
+// Every signage piece that plays for fun (docs/rules/joy.md) goes through the
+// one director in src/lib/lobbyJoy.js: a second one would let two things play
+// at once. And no timer or animation of theirs is left to run on: an
+// element.animate() result goes to piece.keep(), which takes it away at the end.
+describe('the joyful moves ask one director (src/lib/lobbyJoy.js)', () => {
+  // The scoreboard is a page of its own, with no director: its digits only slide.
+  const files = sourceFiles(SRC).map((f) => ({ name: relative(SRC, f), text: readFileSync(f, 'utf8') })).filter(({ name }) => !name.startsWith('scoreboard'));
+
+  it('only lobbyJoy.js makes one', () => {
+    const makers = files.filter(({ text }) => /\bcreate(?:Director|Count)\(/.test(text)).map(({ name }) => name);
+    expect(makers).toEqual([join('lib', 'lobbyJoy.js')]);
+  });
+
+  it('every element.animate() is handed to piece.keep()', () => {
+    const loose = files.flatMap(({ name, text }) => text.split('\n')
+      .filter((line) => /\.animate\(/.test(line) && !/\bkeep\(/.test(line))
+      .map((line) => `${name}: ${line.trim()}`));
+    expect(loose).toEqual([]);
+  });
+});
+
 // ── Every animation the code names, the build keeps ──
 
 // The build keeps a @theme keyframe (Tailwind, the projector's index.css)

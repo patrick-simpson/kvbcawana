@@ -39,6 +39,7 @@ export const lobbyJoy = createDirector({
   calm: () => room.calm,
   places: {
     tonight: () => chip != null,
+    name: () => room.nameUp,
   },
 });
 
@@ -48,6 +49,38 @@ export function tellJoy(now) {
   if (!now) lobbyJoy.cancel();
   lobbyJoy.tick();
 }
+
+/* ── Move 1: the name gets tossed and caught ─────────────────────── */
+
+/**
+ * A child's moment has begun. The piece is theirs from its first second, so
+ * whatever was playing gives way at once (a name never waits for a joke) and
+ * nothing else starts beside them; the toss itself comes `at` ms in.
+ */
+export const nameMoment = {
+  /**
+   * @param {{ at: number, room: number, toss: (piece: import('../../../shared/joy.js').Piece) => { ms: number, settle: () => void } | null }} o
+   *   `room` how long the toss may take at the most, ms; `toss` plays it and
+   *   says how long it takes and how to bring it down early
+   */
+  begin({ at, room: most, toss }) {
+    /** @type {{ ms: number, settle: () => void } | null} */
+    let up = null;
+    lobbyJoy.offer({
+      id: 'name',
+      place: 'name',
+      ms: at + most,
+      play: (piece) => piece.at(at, () => {
+        up = toss(piece);
+        // 50 ms more: the animations start a frame or two after this.
+        piece.at(at + (up?.ms ?? 0) + 50, nameMoment.over);
+      }),
+      leave: () => up?.settle(),
+    });
+  },
+  /** They are leaving, or it is caught. */
+  over: () => lobbyJoy.done('name'),
+};
 
 /* ── Move 2: tonight's number ────────────────────────────────────── */
 

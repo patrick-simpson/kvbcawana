@@ -28,6 +28,7 @@ import MilestoneToast from './components/MilestoneToast.jsx';
 import UpNextChip from './components/UpNextChip.jsx';
 import { useConfig } from './hooks/useConfig.js';
 import { useCheckInQueue, BURST_THRESHOLD } from './hooks/useCheckInQueue.js';
+import { holdMsFor } from './lib/checkInQueue.js';
 import { useCornerItem } from './hooks/useCornerItem.js';
 import { clockSnapshot } from './lib/cornerInfo.js';
 import { useLinger } from './hooks/useLinger.js';
@@ -1749,6 +1750,7 @@ export default function App() {
           currentEvent={currentEvent}
           run={checkInRun}
           step={checkInStep}
+          holdMs={currentEvent ? holdMsFor(currentEvent, config) : undefined}
           audioEnabled={!config.audioMuted && !CONFIGURE}
           clubPhrases={config.clubPhrases}
           birthdayRibbon={birthdayWeekRibbon}

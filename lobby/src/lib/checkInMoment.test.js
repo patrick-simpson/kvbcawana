@@ -6,8 +6,11 @@ import {
   KICKER_MARGIN_U, KICKER_TRACKING, KICKER_U, NAME_LINE_HEIGHT, NAME_MARK_CLEAR_U, NAME_ROOM_U, NAME_MIN_U, NAME_SHADOW_U,
   NAME_STEPS, RUN_EXIT_MS, WAVE_EXIT, bookWords, bookLineSize, BOOK_LINE_U, BOOK_LINE_MIN_U,
   streakWords, badgeScale, BADGE_U, BADGE_MIN_SCALE, BADGE_PAD_U, BADGE_FLAME_U, HEAD_GAP_U,
+  DROPS, DROPS_AT, KICKER_FOOT, TOSS_AT, TOSS_ROOM_MS, WAVE_EDGE, dropTrack, tossAt, tossPlan, waveEdge,
 } from './checkInMoment.js';
-import { markExtents } from './brand.js';
+import { sample, toss, track, CURVE } from '../../../shared/joy.js';
+import { SHAPES, markExtents, measureEm, shoutBaseline } from './brand.js';
+import { DEFAULT_HOLD_MS } from './constants.js';
 import { hostClearancePx } from './embed.js';
 
 describe('momentFor', () => {
@@ -309,5 +312,180 @@ describe('RUN_EXIT_MS', () => {
     }
     // ...and not by much: the gap is dead air between two children.
     expect(RUN_EXIT_MS).toBeLessThan(1000);
+  });
+});
+
+/* ── The name gets tossed and caught (joyful move 1) ─────────────── */
+
+/** The moment on a 16:9 screen, in u, and where a name of these letters stands in it. */
+const MOMENT = { width: 100, height: 29.25 };
+const COPY_FOOT = 3.1;
+/**
+ * Lays a name out as app.css does. `widths` in em when they were measured (the
+ * demo's JONAH); else the rough measure jsdom has.
+ */
+function laidOut(name, { widths = null, kicker = 'WELCOME', kickerW = null, badges = [], line = 0 } = {}) {
+  const chars = [...name];
+  const { size } = nameSizeU(name, measureEm);
+  const foot = COPY_FOOT + line + (NAME_LINE_HEIGHT - shoutBaseline(NAME_LINE_HEIGHT)) * size;
+  const marks = (ch) => markExtents(ch).ascent;
+  const w = kickerW ?? [...kicker].length * 1.376;
+  const under = nameUnderKicker(name, w, size, measureEm);
+  const pad = nameBox({ under: under ? markExtents(under) : { ascent: 0, descent: 0 }, whole: markExtents(name) }, { sizeU: size, line: line > 0 }).padTop * size;
+  let x = COPY_LEFT_U;
+  const pieces = chars.map((ch, i) => {
+    const w = (widths ? widths[i] : measureEm(ch)) * size;
+    const p = { text: ch, x, w, foot, top: foot + marks(ch) * size };
+    x += w;
+    return p;
+  });
+  const boxTop = COPY_FOOT + line + NAME_LINE_HEIGHT * size + pad;
+  const kFoot = boxTop + KICKER_MARGIN_U + KICKER_FOOT * KICKER_U;
+  let bx = COPY_LEFT_U + w + HEAD_GAP_U;
+  const plates = badges.map((bw) => { const b = { x: bx, w: bw, foot: boxTop + 1.6 - 0.8, top: boxTop + 5 }; bx += bw + HEAD_GAP_U; return b; });
+  return { ...MOMENT, pieces, kicker: { x: COPY_LEFT_U, w, foot: kFoot, top: kFoot + 0.71 * KICKER_U }, badges: plates, line: line > 0 };
+}
+const JONAH = [86.703, 160.375, 155.5, 145.734, 157.531].map((px) => px / 203.52);
+/** Where a piece's top corner is at `ms`. */
+const topAt = (p, move, ms) => {
+  const s = sample(move.track, ms - move.at);
+  return p.foot - s.y + (p.top - p.foot) * s.scaleY * Math.cos((s.rotate * Math.PI) / 180) + (p.w / 2) * Math.sin((Math.abs(s.rotate) * Math.PI) / 180);
+};
+const footAt = (p, move, ms) => {
+  const s = sample(move.track, ms - move.at);
+  return p.foot - s.y - (p.w / 2) * Math.sin((Math.abs(s.rotate) * Math.PI) / 180);
+};
+
+describe('the toss (owner 2026-12-23, joyful move 1)', () => {
+  it('waits until the name has been read, and never past the child\'s own time', () => {
+    expect(TOSS_AT).toEqual({ first: 2200, flip: 3000 });
+    expect(tossAt({ step: 0, holdMs: DEFAULT_HOLD_MS })).toBe(2200);
+    expect(tossAt({ step: 3, holdMs: DEFAULT_HOLD_MS })).toBe(3000);
+    expect(tossAt({ step: 0, holdMs: 2200 + TOSS_ROOM_MS - 1 })).toBeNull();
+    expect(tossAt({ step: 1, holdMs: 3000 + TOSS_ROOM_MS - 1 })).toBeNull();
+    expect(tossAt({ step: 1, holdMs: 3000 + TOSS_ROOM_MS })).toBe(3000);
+  });
+
+  it('knows the kit wave\'s own upper edge', () => {
+    const nums = SHAPES.wave.d.split('L')[0].match(/-?[\d.]+/g).map(Number);
+    const [, , vw, vh] = SHAPES.wave.viewBox.split(' ').map(Number);
+    const line = [];
+    for (let i = 2; i + 5 < nums.length; i += 6) {
+      const [x0, y0, x1, y1, x2, y2, x3, y3] = nums.slice(i - 2, i + 6);
+      for (let k = 0; k <= 60; k += 1) {
+        const t = k / 60; const q = 1 - t;
+        line.push([q ** 3 * x0 + 3 * q * q * t * x1 + 3 * q * t * t * x2 + t ** 3 * x3, q ** 3 * y0 + 3 * q * q * t * y1 + 3 * q * t * t * y2 + t ** 3 * y3]);
+      }
+    }
+    const depth = (x) => { let i = 1; while (i < line.length - 1 && line[i][0] < x) i += 1; const [a, b] = [line[i - 1], line[i]]; return a[1] + ((b[1] - a[1]) * (x - a[0])) / ((b[0] - a[0]) || 1); };
+    // The front wave fills the moment; the one behind it is mirrored and 3% wider at each side (app.css).
+    const edge = (share) => 1 - Math.min(depth(share * vw), depth((1 - (share + 0.03) / 1.06) * vw)) / vh;
+    WAVE_EDGE.forEach((v, i) => expect(v).toBeCloseTo(edge(i / 20), 2));
+    // Between two of its places it never claims more wave than there is (a hundredth of the moment is 0.3u).
+    for (let share = 0.24; share < 0.97; share += 0.01) expect(waveEdge(share, share)).toBeLessThan(edge(share) + 0.01);
+    expect(waveEdge(0.6, 0.9)).toBe(0.741);
+  });
+
+  it('tosses the demo\'s name exactly as the demo did', () => {
+    const plan = tossPlan(laidOut('JONAH', { widths: JONAH, kickerW: 184.812 / 19.2 }));
+    expect(plan.letters.map((l) => l.up)).toEqual([4.6, 5.1, 7.2, 8, 6.9]);
+    expect(plan.letters.map((l) => l.tilt)).toEqual([-6, 5, 4, 7, -6]);
+    expect(plan.letters.map((l) => l.at)).toEqual([0, 45, 90, 135, 180]);
+    plan.letters.forEach((l) => {
+      const go = Math.sqrt(l.up / 6);
+      expect(l.track).toEqual(toss({ up: l.up, dip: 0.9, tilt: l.tilt, depth: 0.16, stretch: 0.08, rebound: 0.05, rise: 300 * go, fall: 270 * go, hang: 90 }));
+    });
+    expect(plan.kicker.at).toBe(20);
+    const welcome = toss({ up: 4.75, dip: 0.9, tilt: 4, depth: 0.12, stretch: 0.04, rebound: 0.06, rise: 285, hang: 190, fall: 270 });
+    for (let ms = 0; ms <= welcome.dur; ms += 20) {
+      const [a, b] = [sample(plan.kicker.track, ms), sample(welcome, ms)];
+      for (const k of Object.keys(b)) expect(a[k]).toBeCloseTo(b[k], 1);
+    }
+    const hits = plan.letters.map((l) => l.hit);
+    const last = Math.max(...hits);
+    const heave = (k, lag) => track({ scaleY: [[0, 1], [lag, 1], [lag + 130, 1 - 0.05 * k, CURVE.sway], [lag + 180, 1 - 0.05 * k], [lag + 330, 1 + 0.06 * k, CURVE.rise], [lag + 640, 1 - 0.01 * k, CURVE.sway], [hits[0] + lag, 1, CURVE.sway], [last + 70 + lag, 1 - 0.022 * k, CURVE.sway], [last + 300 + lag, 1 + 0.007 * k, CURVE.sway], [last + 520 + lag, 1, CURVE.sway]] });
+    expect(plan.front).toEqual(heave(1, 0));
+    expect(plan.back).toEqual(heave(0.8, 70));
+    expect(plan.ms).toBeLessThan(1900);
+  });
+
+  const NAMES = ['JO', 'MAYA', 'JONAH', 'RUTHIE', 'MAXIMILIANA', 'ANNE-MARIE', 'ZO\u00CB', '\u00C9LISE', 'JOS\u00C9', 'BARTHOLOMEW', 'WILLIAM', 'CHRISTOPHER', 'NGUY\u1EC4N'];
+  const CASES = [
+    ['under WELCOME', {}],
+    ['under a long kicker', { kicker: 'WELCOME TO AWANA CLUBS' }],
+    ['with both badges', { badges: [14, 22] }],
+    ['with a line under it', { line: 3.2 }],
+    ['with badges and a line', { badges: [14, 22], line: 3.4 }],
+  ];
+  for (const [words, extra] of CASES) for (const reverse of [false, true]) {
+    it(`never over the wave, never into what stands over it: ${words}${reverse ? ', Backwards Night' : ''}`, () => {
+      for (const name of NAMES) {
+        const at = laidOut(name, extra);
+        const plan = tossPlan({ ...at, reverse });
+        for (let ms = 0; ms <= plan.ms; ms += 16) {
+          at.pieces.forEach((p, i) => {
+            const top = topAt(p, plan.letters[i], ms);
+            const roof = waveEdge(p.x / 100, (p.x + p.w) / 100) * 29.25;
+            expect(top, `${name} ${p.text} at ${ms}`).toBeLessThan(roof);
+            for (const b of at.badges) if (p.x < b.x + b.w && p.x + p.w > b.x) expect(top, `${name} ${p.text} into a badge at ${ms}`).toBeLessThan(Math.max(b.foot, p.top + 0.45));
+            if (p.x < at.kicker.x + at.kicker.w) {
+              const foot = plan.kicker ? footAt(at.kicker, plan.kicker, ms) : at.kicker.foot;
+              expect(top, `${name} ${p.text} into the kicker at ${ms}`).toBeLessThan(Math.max(foot + 0.1, p.top + 0.1));
+            }
+          });
+          if (plan.kicker) expect(topAt(at.kicker, plan.kicker, ms)).toBeLessThan(waveEdge(at.kicker.x / 100, (at.kicker.x + at.kicker.w) / 100) * 29.25);
+        }
+      }
+    });
+  }
+
+  it('leaves in reading order, all of them up within 360 ms; the last one first on Backwards Night', () => {
+    for (const name of NAMES) {
+      const at = laidOut(name);
+      const plan = tossPlan(at);
+      const starts = plan.letters.map((l) => l.at);
+      expect(starts).toEqual([...starts].sort((a, b) => a - b));
+      expect(Math.max(...starts) - Math.min(...starts)).toBeLessThanOrEqual(360);
+      const back = tossPlan({ ...at, reverse: true }).letters.map((l) => l.at);
+      expect(back).toEqual([...back].sort((a, b) => b - a));
+    }
+  });
+
+  it('is caught in good time, and ends exactly where it began', () => {
+    for (const [, extra] of CASES) for (const name of NAMES) {
+      const plan = tossPlan(laidOut(name, extra));
+      // The landings are over by then; what is left of the last wobble is under half a percent.
+      expect(Math.max(...plan.letters.map((l) => l.hit))).toBeLessThan(1500);
+      expect(plan.ms).toBeLessThan(2400);
+      const rest = { x: 0, y: 0, rotate: 0, scaleX: 1, scaleY: 1, opacity: 1 };
+      for (const t of [...plan.letters.map((l) => l.track), plan.front, plan.back, plan.knock, plan.ride(6.4), ...(plan.kicker ? [plan.kicker.track] : [])]) {
+        expect(sample(t, t.dur)).toEqual(rest);
+      }
+      if (plan.kicker) {
+        // WELCOME comes down after every letter it stood on.
+        const down = plan.kicker.track.y.filter(([, v]) => v === 0)[1][0] + plan.kicker.at;
+        plan.letters.filter((l) => l.under).forEach((l) => expect(down).toBeGreaterThan(l.hit));
+      }
+    }
+  });
+
+  it('neighbours never lean toward each other, except where a shoulder is open (A, L)', () => {
+    for (const name of [...NAMES, 'OOOOO', 'NOON', 'HANNAH']) {
+      const { letters } = tossPlan(laidOut(name));
+      letters.slice(1).forEach((l, i) => {
+        if (letters[i].tilt > 0 && l.tilt < 0) expect('AL').toContain([...name][i]);
+      });
+    }
+  });
+
+  it('three drops, out of step, that start and end behind the wave', () => {
+    const spans = DROPS.map((d) => [DROPS_AT + d.at, DROPS_AT + d.at + d.ms]);
+    expect(spans).toEqual([[155, 795], [185, 1145], [225, 1045]]);
+    for (const d of DROPS) {
+      const t = dropTrack(d);
+      expect(sample(t, 0).y).toBe(0);
+      expect(sample(t, t.dur)).toMatchObject({ x: 0, y: 0, scaleX: 1, scaleY: 1 });
+      expect(d.y + d.d / 2 + 2).toBeLessThan(waveEdge((d.x - 1) / 100, (d.x + d.over + 1) / 100) * 29.25);
+    }
   });
 });

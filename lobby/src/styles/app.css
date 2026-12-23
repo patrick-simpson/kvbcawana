@@ -1017,6 +1017,30 @@ html, body, #root {
      --squish-baseline from its own line height, see CheckInMoment.jsx). */
   transform-origin: 50% var(--squish-baseline, 50%);
 }
+/* The name's toss (joyful move 1, src/lib/nameToss.js): the pieces that move
+   have an element of their own, inside the ones that arrive, flip and leave.
+   Off their places only while it plays; at rest these boxes change nothing. */
+.checkin__toss {
+  display: inline-block;
+  /* On the foot of the letter's hard shadow, a little under its baseline. */
+  transform-origin: 50% calc(var(--squish-baseline, 0.95em) + 0.05em);
+}
+.checkin__kicker .checkin__toss {
+  transform-origin: 50% 100%;
+}
+.checkin__heave,
+.checkin__ride,
+.checkin__drops {
+  position: absolute;
+  inset: 0;
+}
+.checkin__heave {
+  transform-origin: 50% 100%;
+}
+.checkin__mark-slot > .checkin__ride {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
 .checkin__line {
   margin: calc(0.8 * var(--u)) 0 0;
   font-family: var(--font-body);
@@ -1089,6 +1113,8 @@ html, body, #root {
 }
 .checkin__shares-slot,
 .checkin__streak-slot {
+  /* The landing's 2% knock (nameToss.js) sits each badge on its foot. */
+  transform-origin: 50% 100%;
   display: grid;
   /* Clear of the name's tall marks: the kicker's own margin, its letters'
      foot (0.1465em of 2.5u) and the plate's offset shadow. */
