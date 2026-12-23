@@ -58,8 +58,9 @@ test('the phone says a video would not play, from the TV’s report as it is', (
 shows('a video says it is loading until it plays, then nothing is over it', async ({ w, tv }) => {
   const page = await tv();
   w.put(video);
-  await page.waitForSelector('.status.is-cover');
-  assert.match(await page.textContent('.status'), /Loading the video…\s*Welcome song/);
+  // Found and read in one step: the video may start, and the words go, before a second look.
+  const said = await page.waitForFunction(() => document.querySelector('.status.is-cover')?.textContent);
+  assert.match(await said.jsonValue(), /Loading the video…\s*Welcome song/);
   await page.waitForSelector('.status', { state: 'detached' });
   assert.equal(await page.locator('.fake-yt').count(), 1);
 });
