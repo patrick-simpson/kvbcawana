@@ -10,8 +10,9 @@ const clubbers = require('../../printer/print-server/server/clubbers.js');
 
 // Beside the yes: words that take nothing back, and words that do.
 const STILL_YES = ['Yes 2026/2027', 'Yes 8/2026', 'Yes 1 Sept 2026', 'Yes Fall 2026', 'Signed by mom 9/1', 'Approved 9/1/2026 by mom', 'Signed & dated 9/1/26', 'Signed on 9/1/26',
-  'Yes, form on file', 'Yes/signed', 'Yes - all media', 'Yes, photos ok', 'Yes, full release', 'Yes please', 'On file since 2024', 'Received 2026-09-01T00:00:00', 'Signed 9/1/2026 6:30 PM', '1.0'];
-const NOT_CLEAR = ['yes 1/0', 'yes 0/1', 'yes 00/00/0000', '1 1/0', '1.05', 'Yes, photos by mom', 'Yes only group photos', 'Yes - all but website', 'Yes to photos, no names', 'Yes until 2025', 'Yes - ask dad'];
+  'Yes, form on file', 'Yes/signed', 'Yes - all media', 'Yes, photos ok', 'Yes, full release', 'Yes please', 'On file since 2024', 'Received 2026-09-01T00:00:00', 'Signed 9/1/2026 6:30 PM', '1.0', '1', 'Yes, received by mom'];
+const NOT_CLEAR = ['yes 1/0', 'yes 0/1', 'yes 00/00/0000', '1 1/0', '1.05', 'Yes, photos by mom', 'Yes only group photos', 'Yes - all but website', 'Yes to photos, no names', 'Yes until 2025', 'Yes - ask dad',
+  '1/2026', '1-2026', '1 Sept', '1 May 2026', '1-Sep-2026', 'Received by mom'];
 const VALUES = [...STILL_YES, ...NOT_CLEAR, '', ' ', 'y', 'Y', 'yes', 'Yes - signed', 'n', 'N', 'no', 'No', 'NO', 'No - see mom', 'N (2026-09-01)', 'nope',
   'Declined', 'denied', 'Not signed', 'not on file', 'opt out', 'Opted-out', 'does not', "don't", 'no photos', 'No pictures',
   'no media', '?', 'n/a', 'NA', 'unknown', 'pending', 'TBD', 'maybe', 'false', '0', '1', 'true', 'ok', 'Signed', 'none',
