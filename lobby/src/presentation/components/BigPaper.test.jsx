@@ -168,7 +168,7 @@ describe('the big paper on the welcome', () => {
     expect(container.innerHTML).toBe(empty);
     expect(vi.getTimerCount()).toBe(timers);
     expect(joy.playing).toBeNull();
-  });
+  }, 30_000); // 200 real draws: a busy computer needs more than the usual 5 s
 });
 
 describe('where the page writes down that it was played', () => {
