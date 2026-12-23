@@ -35,6 +35,16 @@ for (const [note, want] of NOTES) {
 check('the whole table was read', NOTES.length >= 1500, String(NOTES.length));
 check('no note stands in the table twice', new Set(NOTES.map(r => r[0])).size === NOTES.length);
 
+// == Who says it never takes a sign away ==
+// Every note of the table that prints something, again with a grown-up or a child named
+// before it. (Not "but ..." or "except ...", which need the words before them.)
+for (const start of ['Mom: ', 'Grandma - ', 'Per mom, ', 'Dad says ', 'Foster mom: ', 'Guardian: ', 'Ella: ']) {
+  const lost = NOTES.filter(([note, want]) => want && !/^[^a-z]*(?:and|but|except)\b/i.test(note) && !/^(?:dad|mom) says/i.test(note)
+    && note !== 'Hazel Walnut'      // "Mom: Hazel Walnut" is her name
+    && !want.split(' ').every(t => A.parseAllergies(start + note).includes(t))).map(([note]) => start + note);
+  check(JSON.stringify(start) + ' before a note loses no sign', !lost.length, lost.length + ': ' + JSON.stringify(lost.slice(0, 5)));
+}
+
 // == Every sign in every kind of sentence (X is the allergen) ==
 const EACH = {
   peanuts: 'NUTS', milk: 'DAIRY', cheese: 'DAIRY', wheat: 'GLUTEN', eggs: 'EGG', 'red 40': 'DYE', fish: 'FISH', shrimp: 'SHELLFISH',

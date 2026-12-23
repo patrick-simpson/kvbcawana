@@ -57,6 +57,7 @@ sections for the apps the changes touch before judging them.
 Add each finding under "Open findings", most serious first, in this shape:
 
 ```
+
 ### IP-YYYYMMDD-NN: short title
 - Severity: High | Medium | Low
 - Where: path/to/file.js:line (commit abc1234)
@@ -102,14 +103,6 @@ history keeps them).
 
 ## Open findings
 
-### IP-20261223-01: The new allergy reader prints no sign for some real allergies written in Notes
-- Severity: High
-- Where: printer/print-server/server/allergies.js:367 (siblings rewrite), :375 and :431-434 `HAS_PET_RE`; printer/scripts/allergy-notes.cjs:752 (commits ddcec3e, bd228ab; KVBC Awana 12.11.0)
-- What: Read from the Notes column, "Mom: no nuts please", "Mom: allergic to peanuts", "Dad: no dairy" and "Siblings all allergic to nuts" give no sign at all, and "has a dog peanut allergy" gives DOGS only (the peanut is lost and a pet allergy is added). The reader before 12.11.0 flagged every one of these. From the Allergies column the first ones still print the plain ALLERGY sign, but the pet one loses the peanut there too.
-- Why it matters: A child with a food allergy gets a name tag with no warning, on the next club night (12.11.0 is released). Leaders rely on the sign at snack time.
-- Suggested fix: Treat a "Name:" prefix as a speaker, not a heading that ends the note; accept "siblings", "brothers", "sisters" and "both" or "all" in the siblings rewrite; end a pet's phrase at the pet word when an allergen and "allergy" or "allergic" follow. Add these notes to allergy-notes.cjs, and let the owner decide the pinned `['Mom: nut allergy', '']` row (the rules say the flagging reading wins when unsure). Needs a release.
-- Status: Open
-
 ### IP-20261223-02: Some answers that are not a clear yes still allow photos
 - Severity: High
 - Where: printer/print-server/server/eligibility.js:419-423 `YES_RELEASE`, and its copy shared/photoRelease.js:33-38 (commit 7026adf)
@@ -138,14 +131,6 @@ history keeps them).
 - Where: printer/print-server/server/checkin-print.js:170-175 (older than this week)
 - What: The enrichment's catch sets `allergyTokens = []`. If the birthday or handbook group step throws after the allergies were read, the tag prints without them.
 - Suggested fix: Read the allergies in their own try, and keep them in the catch.
-- Status: Open
-
-### IP-20261223-16: Two places in the print server still count any text in the Inactive column as inactive
-- Severity: Low
-- Where: printer/print-server/server/eligibility.js:226 `twinDisambiguation`; printer/print-server/server/tags.js:86 `dropOffTagFor` (both older than this week; found while checking IP-20261223-04)
-- What: Both test the column for any text at all. The Worker now takes a yes only (`shared/photoRelease.js isInactive`).
-- Why it matters: If the roster export writes "N" for active children, two children with the same name get no middle initial or birth month on their tags, and brothers and sisters are missing from the drop-off label. Nothing changes if the export leaves the column empty for them.
-- Suggested fix: One helper in the print server with the same yes-only rule, used by both, and a test for each with an "N" row. Needs a release.
 - Status: Open
 
 ### IP-20261223-14: Small leftovers: the look's redaction and a stale photo comment
@@ -179,66 +164,23 @@ history keeps them).
 - Suggested fix: Remove the BARF shot and its cut, set the intro to 8 seconds and re-pick its moment, then the owner runs `npm run reel` (it needs his music file).
 - Status: Open. The recipe is fixed (2082381). The film itself is still the old one until the owner runs `npm run reel` with his music file.
 
+### IP-20261223-16: Two places in the print server still count any text in the Inactive column as inactive
+- Severity: Low
+- Where: printer/print-server/server/eligibility.js:226 `twinDisambiguation`; printer/print-server/server/tags.js:86 `dropOffTagFor` (both older than this week; found while checking IP-20261223-04)
+- What: Both test the column for any text at all. The Worker now takes a yes only (`shared/photoRelease.js isInactive`).
+- Why it matters: If the roster export writes "N" for active children, two children with the same name get no middle initial or birth month on their tags, and brothers and sisters are missing from the drop-off label. Nothing changes if the export leaves the column empty for them.
+- Suggested fix: One helper in the print server with the same yes-only rule, used by both, and a test for each with an "N" row. Needs a release.
+- Status: Open
+
 ## Closed findings
 
-### IP-20261223-13: No test that the new 6:30 and 7:00 club sweep stays off in low power
-- Severity: Low
-- Where: lobby/src/presentation/App.jsx `gameChange`, `ColorSweep` (commit e5403b6)
-- What: The code gates it on `!lowPowerNow` today, but no App-level test checks it, so the zero-animation rule has nothing guarding this path.
-- Suggested fix: One App test: game time A to B with low power on shows no `[data-sweep]`; with it off, exactly one.
-- Status: Fixed in the commit whose title ends (IP-20261223-13). New test file lobby/src/presentation/App.clubSweep.test.jsx (App.jsx itself untouched): one sweep with low power off, none with it on; checked by taking the low-power gate out once. The hash is in git log --grep=IP-20261223-13.
-
-### IP-20261223-12: The gym wall's "Turn club on" can fail with no message once its menu is full
-- Severity: Low
-- Where: lobby/src/presentation/lib/scheduleOverlay.js:28 and :129-133 `holdClubOn` (commits fa171d6, fa21997)
-- What: `sanitizeOverlay` keeps the first 30 entries; `holdClubOn` adds its entry last with no limit check, and past dates are never cleared. With 30 old entries the new one is cut off and nothing is saved or shown.
-- Suggested fix: Drop past dates on load, and give `holdClubOn` the same check as `addSkipDate`.
-- Status: Fixed in the commit whose title ends (IP-20261223-12). scheduleOverlay.js: a full menu lets go of its past dates before adding (done when full rather than on load, so the stored list is not rewritten on every start), and holdClubOn now gives the same "Too many overrides" answer as addSkipDate. A second commit with the same id makes the menu (QuickNav.jsx, the hover panel and the touch sheet) show that answer on the night's own row; it needs 30 dates still to come. The hashes are in git log --grep=IP-20261223-12.
-
-### IP-20261223-11: Stale batch times in Worker comments and the Inactivate days in the docs
-- Severity: Low
-- Where: worker/src/twotimtwo.js:95 ("Tuesday and Thursday 2 AM Eastern"), worker/src/batch.js:167 (2:05 and 2:01 examples); docs/rules/batch-mode.md:10 and routes.md 10.37 ("5 AM Mon/Tue/Thu/Fri/Sat ... LAST in that morning's batch")
-- What: 524217b moved the batch to 5 AM; these lines were left. Batches run only Tuesday and Thursday (`dueRuns`), so the Mon/Fri/Sat Inactivate mornings do not exist yet.
-- Suggested fix: Fix the two comments (in `worker/`, so not fixed here) and say in batch-mode.md that Mon/Fri/Sat batches would be new.
-- Status: Fixed in the commit whose title ends (IP-20261223-11). The two Worker comments, a third in inactivate.js, routes.md 10.37 and batch-mode.md now say 5 AM and that only Tuesday and Thursday batches exist. The hash is in git log --grep=IP-20261223-11.
-
-### IP-20261223-10: The one-time look can be used up on a Wednesday
-- Severity: Low
-- Where: worker/src/batch.js:744-746 `lookOnce` (commit eae1528)
-- What: The `batch:look` mark is written before the first read. A late Tuesday run that reaches `look` after midnight has every read refused (no-request day) and the look is used up with nothing read.
-- Suggested fix: In `lookOnce`, return a skip before marking when today is in `NO_REQUEST_DAYS`.
-- Status: Fixed in the commit whose title ends (IP-20261223-10). lookOnce now skips, unmarked, on a Sunday or Wednesday or when the batch's requests are spent (the second case is a small extra); a test. The hash is in git log --grep=IP-20261223-10.
-
-### IP-20261223-09: One Wednesday's attendance has one chance to be recorded
-- Severity: Low
-- Where: worker/src/batch.js:1056-1061 `THURSDAY_STEPS` `attendance`
-- What: Wednesday's check-ins reach `seen_nights` only in Thursday's run between 5 AM and 11 PM. If the run misses that window, the night is kept 9 days but never recorded, and the children who came show as "not seen" on the inactivate list.
-- Suggested fix: Also record any kept `batch:night:*` not yet recorded in the next run's first step. It makes no request.
-- Status: Fixed in the commit whose title ends (IP-20261223-09). The first step of every run now records any kept night before tonight that is not marked attended (batch.js recordKeptNights; no request); a night is marked once its check-ins are known to be written. The hash is in git log --grep=IP-20261223-09.
-
-### IP-20261223-06: The inactivate list keeps a child who comes back
-- Severity: Medium
-- Where: worker/src/inactivate.js:96-108 `add`; batch.js `recordCheckIn` (commits 4e6c88d, a287c2a)
-- What: A queued child stays "waiting" until the owner cancels, even after checking in, and `add` accepts any roster id without checking the child is still a candidate.
-- Why it matters: Nothing is written to TwoTimTwo yet (`writes: 'off'`). Once the Inactivate step is built, a child queued Monday who comes Wednesday would be made inactive after club, against "a check-in reactivates".
-- Suggested fix: Drop a waiting id from `inactivate:queue` when the child checks in, and refuse ids that are not in `candidatesFrom(...)`. A test for each.
-- Status: Fixed in the commit whose title ends (IP-20261223-06). A check-in now takes the child off the waiting list (Inactivate.dropWaiting, called by batch.js recordCheckIn), and POST /v1/inactivate refuses a child who is not a candidate (and, when the page sends its date as since, one seen on or after it). A second commit with the same id closed what the first left open: a check-in made before the owner ticks the list now counts at once (batch.js keptSeen reads tonight's kept check-ins, which reach the long-term records only on Thursday), and the settings card sends its date. The hashes are in git log --grep=IP-20261223-06.
-
-### IP-20261223-04: Three readers of the roster's Inactive column disagree about "N"
-- Severity: Medium
-- Where: worker/src/batch.js:304-309 `kidsFromRoster` (strict: only y, yes, true, 1, x, inactive); worker/src/clubmail.js:293 `recipientsByClub` and worker/src/gplookup.js:195 (any value means inactive); worker/test/fixtures.js:150 writes "N" for every active child
-- What: If TwoTimTwo's export writes "N" for an active child, as the test fixture assumes, `takeRoster` builds the batch's club mail list with nobody on it, and the Grand Prix lookup leaves every child out. No test runs the fixture roster through `recipientsByClub`.
-- Why it matters: Club email in batch mode could quietly reach no parents. The clubmail line predates this week; a287c2a made the strict rule the one that counts elsewhere.
-- Suggested fix: One shared `isInactiveCell()` with the strict rule (shared/photoRelease.js already has `isInactive`), used by all three, and a clubmail test with an "N" row. Check one real export's Inactive values first.
-- Status: Fixed in the commit whose title ends (IP-20261223-04). One rule now: the Worker's three readers all call shared/photoRelease.js isInactive (a yes only). The print server's two readers are IP-20261223-16. The hash is in git log --grep=IP-20261223-04. Not checked against a real export (the owner said not to read TwoTimTwo): if the real column holds something else for inactive, change isInactive in that one place.
-
-### IP-20261223-03: The site's browser tests still skip in the job that gates the deploy
-- Severity: Medium
-- Where: .github/workflows/ci.yml:428-459 (`site` job), :466-506 (`windows` job); site/test/grandprixLayout.test.mjs:49-50 (commits 7794906, a25eb01)
-- What: Only the Windows job installs Chromium and sets `SITE_BROWSER_TESTS=required`, and that job is not one of the deploy's needs. The Linux `site` job has no Chromium, so the Cast, CSP and Grand Prix layout browser tests skip there, and a25eb01 turned the Grand Prix one from a failure into a skip.
-- Why it matters: A Cast TV that goes black, a broken rejoin or a CSP regression fails only the Windows job, and the site deploys anyway.
-- Suggested fix: In the `site` job, install Chromium (`npx --prefix lobby playwright install --with-deps chromium`) and set `SITE_BROWSER_TESTS: required` on the test step. Or make `windows` one of the deploy's needs. Update CLAUDE.md "CI and deploy" either way.
-- Status: Fixed in the commit whose title ends (IP-20261223-03). The site job now installs Chromium (cached by the Playwright version) and runs the site's tests with SITE_BROWSER_TESTS=required; CLAUDE.md "CI and deploy" says so, and docs/rules/cast.md (a second commit with the same id). The job could only be tried on GitHub's own computers: watch its first run after the push, because the deploy waits for it. The hashes are in git log --grep=IP-20261223-03.
+### IP-20261223-01: The new allergy reader prints no sign for some real allergies written in Notes
+- Severity: High
+- Where: printer/print-server/server/allergies.js:367 (siblings rewrite), :375 and :431-434 `HAS_PET_RE`; printer/scripts/allergy-notes.cjs:752 (commits ddcec3e, bd228ab; KVBC Awana 12.11.0)
+- What: Read from the Notes column, "Mom: no nuts please", "Mom: allergic to peanuts", "Dad: no dairy" and "Siblings all allergic to nuts" give no sign at all, and "has a dog peanut allergy" gives DOGS only (the peanut is lost and a pet allergy is added). The reader before 12.11.0 flagged every one of these. From the Allergies column the first ones still print the plain ALLERGY sign, but the pet one loses the peanut there too.
+- Why it matters: A child with a food allergy gets a name tag with no warning, on the next club night (12.11.0 is released). Leaders rely on the sign at snack time.
+- Suggested fix: Treat a "Name:" prefix as a speaker, not a heading that ends the note; accept "siblings", "brothers", "sisters" and "both" or "all" in the siblings rewrite; end a pet's phrase at the pet word when an allergen and "allergy" or "allergic" follow. Add these notes to allergy-notes.cjs, and let the owner decide the pinned `['Mom: nut allergy', '']` row (the rules say the flagging reading wins when unsure). Needs a release.
+- Status: Fixed in the commit whose title ends (IP-20261223-01). A name before a note ("Mom:", "Grandma -", "Per dad", "Mom says", a first name) is now who says it, never the end of it; brothers, sisters, twins, "both" and "all" with no "his" or "her" are the child too; a pet word ends where the food begins. The pinned `['Mom: nut allergy', '']` row now prints NUTS, because it can be read both ways. Needs a release. The hash is in git log --grep=IP-20261223-01.
 
 ### IP-20261223-15: Cast's docs and a comment say the phone page never uses localStorage
 - Severity: Low
@@ -468,6 +410,65 @@ history keeps them).
 - Why it matters: A picture linked to a `\\server\file` address makes Windows connect out over SMB while drawing the PDF and hand over the lobby user's Windows password hash. That is the same leak KVBC Awana 11.6.1 closed for printer names.
 - Suggested fix: Before `exportPdf` (and the desk's `convertSlides`), read every `*.rels` with the zip reader in pptx-notes.js; any external target = `SlidesFailure('type')`, so the cloud job (sandboxed, no network) makes the slides instead. Add a test.
 - Status: Fixed in a6e97f0 (KVBC Awana 12.3.1). Web and email hyperlinks are allowed; an old binary .ppt chosen for Import a PowerPoint cannot be read this way and has no cloud fallback, so since 2026-12-07 (owner's decision, PRT2-SEC-01) the desk is asked first, in a Windows box ("Open anyway" / "Cancel", Cancel the default), and Cancel answers `cancelled`; nothing is opened until it says yes
+
+### IP-20261223-13: No test that the new 6:30 and 7:00 club sweep stays off in low power
+- Severity: Low
+- Where: lobby/src/presentation/App.jsx `gameChange`, `ColorSweep` (commit e5403b6)
+- What: The code gates it on `!lowPowerNow` today, but no App-level test checks it, so the zero-animation rule has nothing guarding this path.
+- Suggested fix: One App test: game time A to B with low power on shows no `[data-sweep]`; with it off, exactly one.
+- Status: Fixed in the commit whose title ends (IP-20261223-13). New test file lobby/src/presentation/App.clubSweep.test.jsx (App.jsx itself untouched): one sweep with low power off, none with it on; checked by taking the low-power gate out once. The hash is in git log --grep=IP-20261223-13.
+
+### IP-20261223-12: The gym wall's "Turn club on" can fail with no message once its menu is full
+- Severity: Low
+- Where: lobby/src/presentation/lib/scheduleOverlay.js:28 and :129-133 `holdClubOn` (commits fa171d6, fa21997)
+- What: `sanitizeOverlay` keeps the first 30 entries; `holdClubOn` adds its entry last with no limit check, and past dates are never cleared. With 30 old entries the new one is cut off and nothing is saved or shown.
+- Suggested fix: Drop past dates on load, and give `holdClubOn` the same check as `addSkipDate`.
+- Status: Fixed in the commit whose title ends (IP-20261223-12). scheduleOverlay.js: a full menu lets go of its past dates before adding (done when full rather than on load, so the stored list is not rewritten on every start), and holdClubOn now gives the same "Too many overrides" answer as addSkipDate. A second commit with the same id makes the menu (QuickNav.jsx, the hover panel and the touch sheet) show that answer on the night's own row; it needs 30 dates still to come. The hashes are in git log --grep=IP-20261223-12.
+
+### IP-20261223-11: Stale batch times in Worker comments and the Inactivate days in the docs
+- Severity: Low
+- Where: worker/src/twotimtwo.js:95 ("Tuesday and Thursday 2 AM Eastern"), worker/src/batch.js:167 (2:05 and 2:01 examples); docs/rules/batch-mode.md:10 and routes.md 10.37 ("5 AM Mon/Tue/Thu/Fri/Sat ... LAST in that morning's batch")
+- What: 524217b moved the batch to 5 AM; these lines were left. Batches run only Tuesday and Thursday (`dueRuns`), so the Mon/Fri/Sat Inactivate mornings do not exist yet.
+- Suggested fix: Fix the two comments (in `worker/`, so not fixed here) and say in batch-mode.md that Mon/Fri/Sat batches would be new.
+- Status: Fixed in the commit whose title ends (IP-20261223-11). The two Worker comments, a third in inactivate.js, routes.md 10.37 and batch-mode.md now say 5 AM and that only Tuesday and Thursday batches exist. The hash is in git log --grep=IP-20261223-11.
+
+### IP-20261223-10: The one-time look can be used up on a Wednesday
+- Severity: Low
+- Where: worker/src/batch.js:744-746 `lookOnce` (commit eae1528)
+- What: The `batch:look` mark is written before the first read. A late Tuesday run that reaches `look` after midnight has every read refused (no-request day) and the look is used up with nothing read.
+- Suggested fix: In `lookOnce`, return a skip before marking when today is in `NO_REQUEST_DAYS`.
+- Status: Fixed in the commit whose title ends (IP-20261223-10). lookOnce now skips, unmarked, on a Sunday or Wednesday or when the batch's requests are spent (the second case is a small extra); a test. The hash is in git log --grep=IP-20261223-10.
+
+### IP-20261223-09: One Wednesday's attendance has one chance to be recorded
+- Severity: Low
+- Where: worker/src/batch.js:1056-1061 `THURSDAY_STEPS` `attendance`
+- What: Wednesday's check-ins reach `seen_nights` only in Thursday's run between 5 AM and 11 PM. If the run misses that window, the night is kept 9 days but never recorded, and the children who came show as "not seen" on the inactivate list.
+- Suggested fix: Also record any kept `batch:night:*` not yet recorded in the next run's first step. It makes no request.
+- Status: Fixed in the commit whose title ends (IP-20261223-09). The first step of every run now records any kept night before tonight that is not marked attended (batch.js recordKeptNights; no request); a night is marked once its check-ins are known to be written. The hash is in git log --grep=IP-20261223-09.
+
+### IP-20261223-06: The inactivate list keeps a child who comes back
+- Severity: Medium
+- Where: worker/src/inactivate.js:96-108 `add`; batch.js `recordCheckIn` (commits 4e6c88d, a287c2a)
+- What: A queued child stays "waiting" until the owner cancels, even after checking in, and `add` accepts any roster id without checking the child is still a candidate.
+- Why it matters: Nothing is written to TwoTimTwo yet (`writes: 'off'`). Once the Inactivate step is built, a child queued Monday who comes Wednesday would be made inactive after club, against "a check-in reactivates".
+- Suggested fix: Drop a waiting id from `inactivate:queue` when the child checks in, and refuse ids that are not in `candidatesFrom(...)`. A test for each.
+- Status: Fixed in the commit whose title ends (IP-20261223-06). A check-in now takes the child off the waiting list (Inactivate.dropWaiting, called by batch.js recordCheckIn), and POST /v1/inactivate refuses a child who is not a candidate (and, when the page sends its date as since, one seen on or after it). A second commit with the same id closed what the first left open: a check-in made before the owner ticks the list now counts at once (batch.js keptSeen reads tonight's kept check-ins, which reach the long-term records only on Thursday), and the settings card sends its date. The hashes are in git log --grep=IP-20261223-06.
+
+### IP-20261223-04: Three readers of the roster's Inactive column disagree about "N"
+- Severity: Medium
+- Where: worker/src/batch.js:304-309 `kidsFromRoster` (strict: only y, yes, true, 1, x, inactive); worker/src/clubmail.js:293 `recipientsByClub` and worker/src/gplookup.js:195 (any value means inactive); worker/test/fixtures.js:150 writes "N" for every active child
+- What: If TwoTimTwo's export writes "N" for an active child, as the test fixture assumes, `takeRoster` builds the batch's club mail list with nobody on it, and the Grand Prix lookup leaves every child out. No test runs the fixture roster through `recipientsByClub`.
+- Why it matters: Club email in batch mode could quietly reach no parents. The clubmail line predates this week; a287c2a made the strict rule the one that counts elsewhere.
+- Suggested fix: One shared `isInactiveCell()` with the strict rule (shared/photoRelease.js already has `isInactive`), used by all three, and a clubmail test with an "N" row. Check one real export's Inactive values first.
+- Status: Fixed in the commit whose title ends (IP-20261223-04). One rule now: the Worker's three readers all call shared/photoRelease.js isInactive (a yes only). The print server's two readers are IP-20261223-16. The hash is in git log --grep=IP-20261223-04. Not checked against a real export (the owner said not to read TwoTimTwo): if the real column holds something else for inactive, change isInactive in that one place.
+
+### IP-20261223-03: The site's browser tests still skip in the job that gates the deploy
+- Severity: Medium
+- Where: .github/workflows/ci.yml:428-459 (`site` job), :466-506 (`windows` job); site/test/grandprixLayout.test.mjs:49-50 (commits 7794906, a25eb01)
+- What: Only the Windows job installs Chromium and sets `SITE_BROWSER_TESTS=required`, and that job is not one of the deploy's needs. The Linux `site` job has no Chromium, so the Cast, CSP and Grand Prix layout browser tests skip there, and a25eb01 turned the Grand Prix one from a failure into a skip.
+- Why it matters: A Cast TV that goes black, a broken rejoin or a CSP regression fails only the Windows job, and the site deploys anyway.
+- Suggested fix: In the `site` job, install Chromium (`npx --prefix lobby playwright install --with-deps chromium`) and set `SITE_BROWSER_TESTS: required` on the test step. Or make `windows` one of the deploy's needs. Update CLAUDE.md "CI and deploy" either way.
+- Status: Fixed in the commit whose title ends (IP-20261223-03). The site job now installs Chromium (cached by the Playwright version) and runs the site's tests with SITE_BROWSER_TESTS=required; CLAUDE.md "CI and deploy" says so, and docs/rules/cast.md (a second commit with the same id). The job could only be tried on GitHub's own computers: watch its first run after the push, because the deploy waits for it. The hashes are in git log --grep=IP-20261223-03.
 
 ## Review log
 

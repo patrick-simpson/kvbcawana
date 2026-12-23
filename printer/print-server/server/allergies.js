@@ -25,11 +25,16 @@
 //                    lines, "and", "but", "except" ... and remembers which it was.
 //   3. describe()    decides, for one piece alone, which allergens it names and
 //                    what KIND of statement it is (the STANCE list below).
-//                    Its neighbours may correct it: shareEndings(), readAnswers(),
-//                    lookAround().
+//                    Its neighbours may correct it: settleSpeakers(), shareEndings(),
+//                    readAnswers(), lookAround().
 //   4. read()        walks the pieces in order, so that a plain "eggs" takes its
 //                    meaning from what came before it: a list of allergies, a
 //                    list of things he likes, or a list of what Grandpa has.
+//
+// WHOSE ALLERGY IT IS. The tag's child's, unless the note SAYS that it is somebody
+// else's: "Mom IS allergic to cats", "HIS brother's milk allergy", "Mom: eggs, he does
+// not". A name in front ("Mom: no nuts", "Per dad no dairy", "Grandma - allergic to
+// eggs") is who says it or who to call, and never ends or cancels the note.
 
 // == The vocabulary ==========================================================
 // token, the word a tag prints under its sign, and up to three word lists.
@@ -199,9 +204,11 @@ const JOKES = wordSet('people bedtime homework chore morning mornings monday mon
 const SENSORY = wordSet('noise loud sound light bright crowd change criticism correction teasing touch texture being feeling emotion yelling discipline tag clothes clothing sensory');
 
 // Everybody a note mentions who is not the child.
-const REL = '(?:moms?|mommys?|mums?|mothers?|dads?|daddys?|fathers?|parents?|brothers?|bro|sisters?|sis|siblings?|cousins?|aunts?|aunties?|uncles?|grandmas?|grandpas?|grandmothers?|grandfathers?|grandparents?|granny|nanas?|papas?|nanny|friends?|bff|bestie|neighbors?|teachers?|babysitters?|classmates?|roommates?|(?:his|her) twin|wife|husband|niece|nephew|step(?:mom|dad|brother|sister)|kid at)';
+const REL = '(?:moms?|mommys?|mums?|mothers?|dads?|daddys?|fathers?|parents?|brothers?|bro|sisters?|sis|siblings?|cousins?|aunts?|aunties?|uncles?|grandmas?|grandpas?|grandmothers?|grandfathers?|grandparents?|granny|nanas?|papas?|nanny|friends?|bff|bestie|neighbors?|teachers?|babysitters?|guardians?|caregivers?|classmates?|roommates?|(?:his|her) twin|wife|husband|niece|nephew|step(?:mom|dad|brother|sister)|kid at)';
 // The ones who are never the contact at the door: "Beth (mom) nut allergy" may be the child's.
 const OTHER_KID = '(?:brothers?|bro|sisters?|sis|siblings?|cousins?|friends?|bff|bestie|niece|nephew)';
+// The grown-ups who bring him, write the note or are the number to call.
+const GROWN_UP = '(?:moms?|mommys?|mums?|mothers?|dads?|daddys?|fathers?|parents?|aunts?|aunties?|uncles?|grandmas?|grandpas?|grandmothers?|grandfathers?|grandparents?|granny|nanas?|papas?|nanny|teachers?|babysitters?|guardians?|caregivers?|step(?:mom|dad))';
 
 // == Step 1: tidy the text ===================================================
 const MAX_CHARS = 4000;
@@ -274,6 +281,7 @@ const REWRITES = [
   // full stops that do not end a sentence
   [/\b(?:[a-z]\.){2,}/g, ' '],
   [/\bintol\b\.?/g, 'intolerant'],
+  [/\b(epi[\s-]?pen|auvi[\s-]?q) jr\b/g, '$1'],                               // "EpiPen Jr. No other allergies"
   [/\b(dr|mr|mrs|ms|st|jr|etc|vs|esp|incl|approx)\./g, '$1 '],
   // one form for every "not"
   [/\bcan ?not\b|\bcan'?t\b/g, 'cannot'], [/\bwon'?t\b/g, 'will not'], [/\bain'?t\b/g, 'is not'],
@@ -281,6 +289,7 @@ const REWRITES = [
   [/\b(he|she|it|that|who)'?s\b/g, '$1 is'], [/\b(they|we|you)'re\b/g, '$1 are'], [/\b(they|we|you|i)'ve\b/g, '$1 have'], [/\bi'?m\b/g, 'i am'],
   [/\b([a-z]+)'s (?=(?:also |very |severely |super |deathly )?al+[er]*g)/g, '$1 is '],
   [/\b[a-z]+'s (?=(?:dog|cat|pet|horse|rabbit|bird)s?\b(?! al))/g, 'their '],   // "the neighbor's dog"
+  [/(^|[^a-z ] ?|\bsa(?:ys?|id) )(brother|sister|sibling)(?:'s|s') /g, '$1their $2s '],      // one brother's, not all the brothers
   [/'/g, ''],
   // An address: "from Almond NY". (TN is left out, it is also "tree nut".)
   [/\b(from|in|near|at|moved to) [a-z]+,? (?:ny|nj|nc|sc|tx|va|wv|fl|ga|ky|mi|mn|mo|mt|nd|nh|nm|nv|ct|ca|ia|il|ks|ri|sd|ut|vt|wa|wi|wy|az)\b/g, '$1 aname'],
@@ -297,7 +306,10 @@ const REWRITES = [
 // never "allergic to kiwi ...". Latex, wool or fur is what a toy is made of.
 const FOOD_NAME = '(?:peanuts?|cashews?|almond|walnut|pecan|pistachio|hazelnut|macadamia|chestnut|nutella|kiwi|mango|peach|peaches|plum|berry|blueberry|strawberry|cherry|banana|clementine|olive|pepper|ginger|cinnamon|nutmeg|cocoa|coconut|chocolate|butter|cheddar|honey|pickles?|bean|basil|barley|mustard|tofu|bacon)';
 const PET_OR_TOY = '(?:dogs?|cats?|pupp(?:y|ies)|kittens?|hamsters?|horses?|pony|bunny|rabbits?|bird|parrot|guinea pig|gerbil|goat|stuffed [a-z]+|stuffy|stuffie|teddy(?: bear)?|plush(?:ie)?|doll|blankie|lovey|toy)';
+const PET_NAME_RE = new RegExp(`^${FOOD_NAME}$`), NOT_A_PET_RE = /^(?:allerg|intoleran|free$|makes?$|gives?$|upsets?$|bothers?$|butters?$)/;
 const NAME_ENDS = '(?= *(?:$|[.,;!()\\n]|(?:and|but|who)\\b))';
+
+const OF_HIS = `(?:his |her |their |my |our |the )?(?:${OTHER_KID}|twins?|mom|dad|mother|father|grandma|grandpa)\\b`;
 
 // The second round runs on corrected spelling, with hyphens already settled.
 const REWRITES_2 = [
@@ -331,6 +343,19 @@ const REWRITES_2 = [
   [/\b(?:due to|because of|bc|cuz|since(?= (?:he|she|it|they|the|we|mom|dad|grandma|grandpa)\b)|as (?=(?:he|she) is\b))\b/g, ' because '],
   [/\b(?:along with|together with|as well as)\b/g, ' and '],
   [/\bnot (?:a |much of a |a big )?(?:fan of|into|crazy about|fond of)\b/g, ' dislikes '],
+  // "Foster mom", "step-dad", "Mom's note:", "Dad texted": a grown-up, and what he or she says
+  [/\b(?:foster|adoptive|birth|bio|step|god) ?(?=(?:mom|mommy|mother|dad|daddy|father|parents?)\b)/g, ''],
+  [new RegExp(`\\b(${GROWN_UP}) (?:notes?|messages?|texts?|emails?|wrote|writes|texted|emailed|messaged|called|states|stated|adds|added|advised|informed us|let us know)\\b`, 'g'), '$1 says'],
+  // "Mom says bees" is "Mom: bees", and "bees per mom" is about the bees
+  [new RegExp(`(^|[^a-z ] ?)((?:his |her |the )?${GROWN_UP}) (?:says?|said|reports?|reported|requests?|requested|asks?|asked|mentions?|mentioned|noted) (?=[a-z\\d])`, 'g'), '$1$2 : '],
+  [new RegExp(`([a-z]) (?=(?:as )?(?:per|via|according to) (?:his |her |the )?${GROWN_UP}(?: *$| *[^a-z ]))`, 'g'), '$1 ~ '],
+  [/\bkeep ((?:[a-z]+ ){1,3})and ((?:[a-z]+ ){1,3})(?=away\b)/g, (m, one, two) => ([one, two].every(x => x.trim().split(' ').some(isKnownWord)) ? `keep ${one}away and keep ${two}` : m)],
+  // "No meds peanut allergy" is two things, "no medication allergy" is one
+  [/\bno (?:meds|medications?|medicines?|epipen|inhaler|photos?|pictures?)(?= (?!(?:and|or|allergy|allergic|intolerant|reactions?|needed|necessary|required|for|at|on|in|to|taken|given|please|but|with|because|if|yet|other|EXCEPT|issues?|problems?|sensitivity|restrictions?|today|tonight|currently|now)\b)[a-z])/g, '$& ~'],
+  [/\bno (?:[a-z]+ )?(?:meds|medications?|medicines?|photos?|pictures?|epipen|inhaler|issues?|problems?|concerns?|conditions?|restrictions?)(?= (?:(?:very|highly|severely|also) )?allergic to [a-z])/g, '$& ~'],
+  [/\bno (?:[a-z]+ )?(?:issues?|problems?|concerns?|conditions?|restrictions?)(?= ([a-z]+) (?:[a-z]+ ){0,2}?allergy\b)/g, (m, next) => (isKnownWord(next) || /^(?:severe|mild|bad)$/.test(next) ? `${m} ~` : m)],
+  // ... and so is "No dogs peanut allergy"
+  [/\bno ((?:dogs|cats|pets|horses|animals)(?: (?:and|or) (?:dogs|cats|horses))?)(?= ([a-z]+) (?:[a-z]+ )?allergy\b)/g, (m, pets, next) => (isKnownWord(next) && !PET_WORD_RE.test(next) ? `no ${pets} ~` : m)],
   // "My other daughter has it": not the one this tag is for
   [/\b(?:an)?other (?:son|daughter|boy|girl|kid|child|twin)\b/g, 'sibling'], [/\bother (?:sons|daughters|boys|girls|kids|children|twins)\b/g, 'siblings'],
   // The powder people eat, not the insect; "bee pollen dust" may be a list
@@ -343,8 +368,11 @@ const REWRITES_2 = [
   [/\b[a-z]+ ?[(,-] ?(?:(?:is|a|his|her|the) )*nickname\b\)?/g, ' aname '],   // "Kiwi (nickname)"
   [/\b[a-z]+ is (?:his|her|their) (?:nickname|name|last name)\b/g, ' aname '],
   [/\b(?:mr|mrs|ms|miss|pastor|coach|dr) (?!says|said|avoid|no\b|not\b|allerg|thinks|wants|confirmed|told|and\b|or\b|is\b|has\b)[a-z]+/g, ' aname '],
-  [/\b(his|her|our|their|the|my|family|pet|a) (dog|cat|puppy|kitten|hamster|horse|pony|bunny|rabbit|bird|fish) ([a-z]+)\b/g,
-    (m, whose, pet, name) => (isKnownWord(name) && !/^(?:hair|fur|dander|pets?)$/.test(name) ? `${whose} ${pet} aname ` : m)],
+  // "His dog Peanut comes along" is a name; "has a dog peanut allergy" and "our dog
+  // eggs make her sick" are two things, and the pet ends where the food begins.
+  [/\b(his|her|our|their|the|my|family|pet|a) (dog|cat|puppy|kitten|hamster|horse|pony|bunny|rabbit|bird|fish) ([a-z]+)\b(?= *([a-z]*))/g,
+    (m, whose, pet, name, next) => (!isKnownWord(name) || /^(?:hair|fur|dander|pets?)$/.test(name) ? m
+      : PET_NAME_RE.test(name) && (next ? !NOT_A_PET_RE.test(next) : !/s$/.test(name)) ? `${whose} ${pet} aname ` : `${whose} ${pet} ~ ${name}`)],
   [new RegExp(`\\b((?:the|our|his|her|my|their) (?:[a-z]+ )?${PET_OR_TOY} (?:is|are)) ${FOOD_NAME}(?: and ${FOOD_NAME})?${NAME_ENDS}`, 'g'), '$1 aname'],
   [new RegExp(`(?<!\\b(?:to|from|no|avoid|and|or) )\\b${FOOD_NAME} (?:(?:is|are) |\\( ?|(?=the stuffed ))(?:the|our|his|her|my|their|an?) (?=(?:(?!allerg)[a-z]+ )?${PET_OR_TOY}${NAME_ENDS})`, 'g'), 'aname is her '],
   [/\b([a-z]+) (?=(?:soccer|baseball|football|basketball|hockey|softball|swim|street|st|road|rd|lane|ln|avenue|ave|drive|court|circle|blvd|boulevard|creek|grove|harbou?r|island|river|village|heights|township|hills?|ridge|valley|park|lake|beach|county|city|elementary|academy|preschool|daycare|church|queen|team|league|troop|farms?|barn|ranch|show|camp|costume|factory|company|restaurant|cafe|bakery|shop|store|movie|song|shirt|pajamas|toy)\b)/g,
@@ -357,18 +385,29 @@ const REWRITES_2 = [
   [/\bunless (?:you count|it is)\b/g, ' EXCEPT '],
   [/\bas a (?:child|kid|baby)\b/g, ' '],
   // "His cousin who sits with him is allergic"
-  [new RegExp(`\\b(${REL}) (?:who|that) (?:(?!(?:he|she|child|son|daughter|says?|said|told|tells?|thinks?|knows?|noticed|found|mentioned|reports?|confirmed|worried|asks?|asked)\\b)[a-z]+ ){1,8}?(?=(?:is|are|was|has|have|gets?|cannot)\\b)`, 'g'), '$1 '],
+  [new RegExp(`\\b(${REL}) (?:who|that) (?:(?!(?:he|she|child|son|daughter|says?|said|told|tells?|thinks?|knows?|noticed|found|mentioned|reports?|confirmed|worried|asks?|asked)\\b)[a-z]+ ){1,8}?(?=(?:is|are|was|has|have|gets?|cannot)\\b)`, 'g'), '$1 who '],
   // "Mom (Beth) is allergic"
   [new RegExp(`\\b(${REL}) \\(([a-z]+)\\)`, 'g'), (m, who, name) => (isKnownWord(name) ? m : who)],
   [new RegExp(`\\b([a-z]+) \\((?:his |her )?(${OTHER_KID})\\)`, 'g'), (m, name, who) => (isPlainWord(name) ? m : who)],
   // The writer is a parent: "his mom and I are", "me and his dad", "I am allergic to it myself"
   [new RegExp(`\\b(?:his|her|my) (?:mom|mother|dad|father|husband|wife) and (?:i|me)\\b|\\b(?:me|i) and (?:his|her|my) (?:mom|mother|dad|father|husband|wife)\\b`, 'g'), (m) => (/my (?:mom|mother|dad|father)/.test(m) ? 'he' : 'parents')],
   // He AND his dad: he is one of them
-  [/\b(?:he|she|him|her|(?:my|our) (?:son|daughter)) and (?:his |her |their |my |our )?(?:mom|dad|brother|sister|sibling|cousin|twin|mother|father)\b/g, 'he '],
+  [new RegExp(`\\b(?:he|she|him|her|(?:my|our) (?:son|daughter|boy|girl)) (?:and|&) ${OF_HIS}`, 'g'), 'he '],
+  [new RegExp(`(^|[^a-z ] ?|\\bboth )([a-z]+) (?:and|&) ${OF_HIS}`, 'g'), (m, start, name) => (isPlainWord(name) ? m : start + 'he ')],      // "Ella and her sisters"
 ];
 
+// Brothers and sisters who are not said to be HIS are all the children of the family,
+// him too: "Siblings all allergic to nuts", "both brothers have an egg allergy". Only
+// not when the note goes on to say that he has nothing.
+const ALL_OF_THEM_RE = /(^|[^a-z0-9 ] ?|\b(?:all|both|we|per|says?|said) )(?:(?:all|both|the|my|our|of|two|three|four|five|\d) )*(?:siblings|brothers|sisters|sibs)\b/g;
+const NOT_HIM = '(?:he|she|child|(?:my|our) (?:son|daughter))';
+const HE_HAS_NOT = `(?:${NOT_HIM} (?:is|does|has|did) not(?: allergic| have (?:it|them|that|one|any|(?:an |any )?allergy))?|(?:just |only )?not (?:him|her|he|she|child)|${NOT_HIM} (?:has|have) no allergy|no allergy for (?:him|her)|${NOT_HIM} can (?:eat|have) (?:all|anything|everything|whatever))`;
+const HE_IS_FINE = `${NOT_HIM} (?:is|are) (?:fine|ok|okay|good)`;
+const HE_HAS_NOT_RE = new RegExp(`^${HE_HAS_NOT}$`), HE_IS_FINE_RE = new RegExp(`^${HE_IS_FINE}$`);
+const NOT_HIM_RE = new RegExp(`(?:^|[^a-z ] ?|\\b(?:and|but) )(?:${HE_HAS_NOT}|${HE_IS_FINE})(?= *(?:$|[^a-z ]|(?:and|but)\\b))`);
+
 // A new sentence with no comma: "no peanut butter she is allergic".
-const RUN_ON_RE = /\b([a-z]+) (?=(?:he|she|they|child) (?:is|has|cannot|does|can|gets|reacts|loves|likes|carries|breaks)\b)/g;
+const RUN_ON_RE = /\b([a-z]+) (?=(?:he|she|they|child) (?:is|has|cannot|does|can|gets|reacts|loves|likes|carries|breaks)\b(?!(?<=is) *(?:$|[^a-z ])))/g;   // not "eggs she is." 
 const NO_BREAK_AFTER = new Set('if when whenever that what which while after before until unless think thinks thought says said say know knows believe hope sure why how where as anything food foods thing things everything stuff only and or maybe but because so once told does is'.split(' '));
 // "allergic to cats we have a dog", "cat allergy has two dogs". Not when more things
 // follow, they may be the rest of the list: "egg allergy has a dog, bananas".
@@ -427,6 +466,7 @@ function tidy(note) {
   if (PARENT_WRITES_RE.test(text) || (/\b(?:he|she)\b/.test(text) && !REL_ANY_RE.test(text))) text = text.replace(I_AM_ALLERGIC_RE, 'parent is $1');
   const me = THIS_ONE_IS_FINE_RE.exec(text);
   if (me) text = text.replace(NAME_HAS_IT_RE, (m, name) => (name.slice(0, 3) === me[1].slice(0, 3) || isPlainWord(name) ? m : 'sibling '));
+  if (!NOT_HIM_RE.test(text)) text = text.replace(ALL_OF_THEM_RE, '$1they');
   text = text.replace(RUN_ON_RE, (m, prev) => (NO_BREAK_AFTER.has(prev) ? m : prev + ' ~ '));
   text = text.replace(HAS_PET_RE, (m, prev, at, all) => {
     const rest = all.slice(at + m.length).match(/^[^.;!\n]*/)[0].match(/[a-z]+/g);
@@ -534,6 +574,15 @@ const isPlainWord = (word) => PHRASES.has(singular(word)) || FILLER.has(singular
 const SURNAMES = new Set('almond walnut pecan berry fish pollock salmon trout wheat rice bean pepper cherry peach plum lemon olive lamb bird hay oak birch cedar'.split(' '));
 const isSurname = (word, next) => SURNAMES.has(word) && /^\s*(?:$|[.;!)\n])|^ (?:no relation|lol|who|picks)\b/.test(next);
 
+// "Mom: Olive", "Contact: Jane Berry": a name, not a food. "Mom: eggs" is not a name.
+const FIRST_NAMES = new Set('olive ginger cherry honey basil clementine pepper kitty kitten candy bunny robin'.split(' '));
+function isSomebody(p, isLabel = true) {
+  if ((p.items || []).some(i => i.end - i.at > 1 || !(SURNAMES.has(p.words[i.at]) || FIRST_NAMES.has(p.words[i.at])))) return false;
+  const [first, ...others] = p.words.filter(w => !/^\d/.test(w)), end = others.length ? others[others.length - 1] : first;
+  if (!others.length) return FIRST_NAMES.has(first) || (isLabel && SURNAMES.has(first));      // "Last name: Fish", but "Mom: fish"
+  return others.length < 3 && (FIRST_NAMES.has(first) || !isPlainWord(first)) && (SURNAMES.has(end) || !isPlainWord(end));
+}
+
 const countsAlone = (word) => (PHRASES.get(singular(word)) || []).some(h => h.tier === 'alone');
 
 // Longest phrase first: "peanut butter" is a nut, never a butter.
@@ -580,7 +629,7 @@ const A_NO = '(?:is|are) a (?:[a-z]+ )?no(?: no| go)?(?=$| for\\b| at\\b| with\\
 const A_NO_RE = anyOf([A_NO]);
 const INSTRUCTION_RE = anyOf([
   'avoid(?:s|ing|ed)?', 'cannot(?! wait| believe| resist| get enough)', '(?:not|never) (?:be )?(?:allowed|able)', 'unable',
-  '(?:not|never) (?:ever |be )?(?:eat|eating|have|having|drink|give|giving|given|feed|fed|use|using|let|serve|offer|touch|take|allow|tolerate|consume|put|apply|do|near|around|exposed|share|handle|get(?! along))',
+  '(?:not|never) (?:ever |be |to be |to )?(?:eat|eating|have|having|drink|give|giving|given|feed|fed|use|using|let|serve|offer|touch|take|allow|tolerate|consume|put|apply|do|near|around|exposed|share|handle|get(?! along))',
   '(?:keep|kept|stay|stays|steer)\\b.{0,20}\\b(?:away|clear|far)', 'free', 'off of', '(?:him|her|them|stay|stays|is|are|was|been|be|completely|totally) off', '^off', 'instead of', A_NO,
   'not want (?:him|her|them) ?(?:to|having|eating|around|near)?', 'watch (?:out )?for', 'careful (?:with|of|about|around)', 'watch (?:him|her) (?:around|with|near)', 'hold the', 'skip the', 'eliminate', 'not (?:good|safe) for', 'before (?:giving|serving)', '(?:check|read) (?:the |all |every )?(?:labels?|ingredients?)',
 ]);
@@ -670,38 +719,84 @@ const REPORTS_RE = /\b(?:says?|said|will|told|tells|thinks?|asks?|asked|brings?|
 const CHILD_RE = /\b(?:he|she|him|child|kiddo|son|daughter|for her)\b/;
 const HOLDER_RE = /\b(?:mom|mother|dad|father|parents?|grandma|grandpa|nana|nanny|teacher|babysitter|aunt|uncle)\b/;
 
-const REL_IS_ALLERGIC_RE = new RegExp(`^${REL}(?: (?!he\\b|she\\b|child\\b)[a-z]+)? (?:is|are|was|has|have) (?:(?:an?|also|both|all|very|really|so|bad|severe|severely|deathly|super|highly) )*(?:allergic|intolerant|anaphylactic|celiac)\\b`);
+const SAYS = 'says?|said|asks?|asked|tells?|told|requests?|reports?|mentions?|mentioned|noted?|thinks?|please';
+const REL_IS_ALLERGIC_RE = new RegExp(`^${REL}(?: (?!(?:he|she|child|${SAYS})\\b)[a-z]+)? (?:is|are|was|has|have) (?:(?:an?|also|both|all|very|really|so|bad|severe|severely|deathly|super|highly) )*(?:allergic|intolerant|anaphylactic|celiac)\\b`);
 const REL_IS_FINE_RE = new RegExp(`^${REL}(?: [a-z]+)? (?:is|are) (?:fine|ok|okay|good|healthy)\\b`);       // "his brother is fine Lily has a milk allergy"
 const ALSO_CHILD_RE = /\b(?:too|as well|both|all)$/;                                                       // "his brother is allergic too"
 // "His cousin is staying with us and she is allergic": a boy's note, so not him.
 const OTHER_SHE_RE = new RegExp(`\\bhis (?:[a-z]+ )?${REL}\\b`), OTHER_HE_RE = new RegExp(`\\bher (?:[a-z]+ )?${REL}\\b`);
-const aboutThatRelative = (p, before) => (/^she is\b/.test(p.text) && OTHER_SHE_RE.test(before.text)) || (/^he is\b/.test(p.text) && OTHER_HE_RE.test(before.text));
+const aboutThatRelative = (p, before) => before.stance !== 'speaker' && !/^(?:per|from|via) /.test(before.text) && ((/^she is\b/.test(p.text) && OTHER_SHE_RE.test(before.text)) || (/^he is\b/.test(p.text) && OTHER_HE_RE.test(before.text)));
 
 // "Their dog is allergic to chicken"
-const PET_HAS_IT_RE = /\b(?:their|our|his|her|my|the|family) (?:dog|cat|puppy|kitten|horse|pony|hamster|rabbit|bunny|bird)(?: aname)? (?:(?:is|has been) (?:also |very |really |so )*(?:allergic|intolerant)|has an? (?:[a-z]+ ){0,2}allergy)\b/;
+const PET_HAS_IT_RE = /^(?:(?:and|but|also|because|the|our|his|her) )?(?:their|our|his|her|my|the|family) (?:dog|cat|puppy|kitten|horse|pony|hamster|rabbit|bunny|bird)(?: aname)? (?:(?:is|has been) (?:also |very |really |so )*(?:allergic|intolerant)|has an? (?:[a-z]+ ){0,2}allergy)\b/;
 // "Grandpa's EpiPen" is Grandpa's. (Grandma who HAS one may be holding the child's.)
-const THEIR_EPIPEN_RE = new RegExp(`^(?:(?:his|her|the|my|our) )?${REL}(?<=s) (?:own )?epipen\\b|\\bepipen (?:is|belongs to) (?:his |her |my )?${REL}(?<=s)$`);
+const THEIR_EPIPEN_RE = new RegExp(`^(?:(?:his|her|their|the|my|our) )?${REL}(?<=s)(?<!parents) (?:own )?epipen\\b|\\bepipen (?:is|belongs to) (?:his |her |my )?${REL}(?<=s)$`);
 // "I will bring peanut butter cookies for snack": a treat for the others.
 const OFFERS_RE = /^(?:(?:hi|hello) )?(?:i|we|mom|dad|grandma) (?:(?:will|can|could|am|are|would|like|love|to|be|happy) )*(?:bring|bringing|brought|send|sending|make|making|bake|baking)\b(?!.*\b(?:own|his|her|him|child|milk)\b).*\b(?:snacks?|treats?|cookies?|cupcakes?|brownies|donuts?|class|party|everyone|kids|share)\b/;
 
+// It is somebody else's only when the note SAYS so: "Mom IS allergic to cats", "Dad HAS a
+// nut allergy", "his brother's egg allergy". A grown-up's name with no such verb may just as
+// well be who says it, who is called, or who he lives with, and then the allergy is his:
+// "Mom allergic to nuts", "Mom no nuts please", "Lives with Grandma allergic to eggs".
+const BARE_CUE_RE = /(?:allergic|allergy|intolerant|anaphylactic)$/;
+const IS_OR_HAS_RE = /(?:is|are|was|were|has|have|had)$/;
+const WHOSE_RE = /\b(?:his|her|their|my|our|the|both) $/;
+const SPEAKER_RE = new RegExp(`\\b${GROWN_UP}\\b`);
+const GROWN_UP_RE = new RegExp(`^${GROWN_UP}(?!(?<=[a-z]s)(?<!parents) (?:allergy|[a-z]+ allergy))\\b`);
+// "Mom Ella is allergic": "Mom: Ella is ...", the colon left out. "Aunt Kim is" is one person.
+const MOM_ELLA_RE = new RegExp(`^${GROWN_UP}((?: [a-z]+){1,3}?) (?:is|are|has|have|gets|cannot|reacts|breaks)\\b`);
+function isMomElla(text) {
+  const m = MOM_ELLA_RE.exec(text), names = m ? m[1].trim().split(' ') : [];
+  return names.length > (/^(?:aunt|uncle)/.test(text) ? 1 : 0) && names.every(w => !isPlainWord(w));
+}
+const VERY_RE = /ly$|^(?:who|terrible|horrible|awful|nasty|lifelong|real|total|been|be|had|having|always|to|of)$/;
 function aboutRelative(text) {
   const m = REL_HAS_RE.exec(text);
   if (!m) return false;
-  const before = text.slice(0, m.index), rest = text.slice(m.index);
+  const before = text.slice(0, m.index), rest = text.slice(m.index), after = rest.slice(m[0].length);
   if (REL_IS_FINE_RE.test(rest)) return false;
   if (STRONG_RE.test(before) || SOFT_REACTION_RE.test(before) || INSTRUCTION_RE.test(before)) return false;   // "allergic to nuts like his dad is"
   if (/\b(?:like|same as|per|ask|see|call|tell|says|than)(?: his| her| the)? $/.test(before)) return false;
+  // "Lives with Grandma has a nut allergy": his, there is only no full stop.
+  if (/\b(?:with|from|via|by|to|for|contact|text|email)(?: his| her| the)? $/.test(before) && !/ who\b/.test(m[1])) return false;
+  if (/ avoid$/.test(m[0]) || /^ not (?:give|feed|let|allow|offer|serve|share|use|put)\b/.test(after)) return false;         // "Mom please avoid nuts", "Dad do not give eggs"
+  if (BARE_CUE_RE.test(m[0]) && GROWN_UP_RE.test(rest) && !WHOSE_RE.test(before)) return false;
+  // "Mom is Kim no nuts please", "Dad is a chef peanut allergy": a new thought began.
+  if (IS_OR_HAS_RE.test(m[0]) && newThoughtBefore(after)) return false;
+  if (isMomElla(rest)) return false;
   // "My mom is allergic to penicillin ... she is picking up": hers, whoever comes next.
   if (/\b(?:like|same as|as is|as does|so is|so does) (?:he|she|him|her|child)\b/.test(rest)) return false;
   if (REL_IS_ALLERGIC_RE.test(rest)) return !ALSO_CHILD_RE.test(text);
   if (REPORTS_RE.test(text.slice(m.index, m.index + m[0].length + 12)) || CHILD_RE.test(rest)) return false;
   return !ALSO_CHILD_RE.test(text);
 }
+// "Mom allergic to nuts", "Mom Beth is allergic to nuts" (his mom Beth, or "Mom: Beth is ...")
+const MOM_THING_RE = new RegExp(`^${GROWN_UP}(?<!(?<!parent)s) (.+)$`);
+function isMomThing(p) {
+  const m = MOM_THING_RE.exec(p.text), { items, words } = p;
+  return !!m && p.unknown.length < 2 && items.some(i => i.tier === 'alone') && items[0].at === 1 + p.unknown.length &&
+    items[items.length - 1].end === words.length && !isSomebody({ words: m[1].split(' ') }) && !isSomebody({ words: words.slice(-1) });
+}
+const maybeTheirs = (text) => {
+  const m = REL_HAS_RE.exec(text);
+  return !!m && !m.index && ((BARE_CUE_RE.test(m[0]) && GROWN_UP_RE.test(text)) || isMomElla(text));
+};
+// Do words that say nothing about an allergy stand between "Mom is" and the allergy?
+function newThoughtBefore(after) {
+  const words = after.trim().split(' ');
+  for (let k = 0; k < words.length; k++) {
+    if (isCue(words.slice(0, k + 1).join(' '))) return false;
+    if (!FILLER.has(singular(words[k])) && !PHRASES.has(singular(words[k])) && !VERY_RE.test(words[k])) return true;
+  }
+  return false;
+}
+const isCue = (text) => [STRONG_RE, HARD_REACTION_RE, SOFT_REACTION_RE, INSTRUCTION_RE].some(re => re.test(text)) || /\bceliac\b/.test(text);
 
 // STANCE, what kind of statement a piece is:
 //   'denied'    no nut allergy, not allergic to milk, none, eggs don't bother him
 //   'not'       not eggs, egg no (a denial or an instruction: read() decides)
 //   'relative'  Mom is allergic to cats
+//   'speaker'   "Mom:", "Dad -", who says it or who to call: what follows is about him
 //   'warn'      an allergy, a reaction, an instruction to keep it away, an EpiPen
 //   'allowed'   shrimp is fine
 //   'eats'      eats everything, can have butter ("except" after it is a warning)
@@ -770,7 +865,9 @@ function stanceOf(p) {
   if (LIKE_RE.test(text)) return 'like';
   if (EATS_RE.test(text) && !/\bonly\b/.test(text)) return 'eats';
   if (named && items.every(i => MEDICINES.has(i.token)) && (TAKES_MEDICINE_RE.test(text) || DOSE_RE.test(text))) return 'medicine';
-  if (!named && REL_HEAD_RE.test(text) && (p.after.has(':') || p.after.has('-'))) return 'relative';
+  if (!named && REL_HEAD_RE.test(text) && (p.after.has(':') || p.after.has('-'))) return SPEAKER_RE.test(text) ? 'speaker' : 'relative';
+  // "Mom nuts and eggs", the colon left out.
+  if (named && isMomThing(p)) return 'item';
   if (named && !p.isStatement && (!p.unknown.length || (p.unknown.length <= 2 && items[0].at <= 1))) return 'item';
   return 'other';
 }
@@ -811,14 +908,44 @@ const RIDES_RE = /^(?:(?:he|she) )?(?:rides?|raises?|draws?|collects?)(?: (?:on|
 const leadIn = (words) => { let k = 0; while (k < words.length && FILLER.has(singular(words[k])) && !PHRASES.has(singular(words[k]))) k++; return k; };
 const joined = (p) => !p.newSentence && !['but', 'EXCEPT', '~', 'because', '-', 'so'].some(m => p.links.has(m));
 
+// "Mom: nut allergy" can be read two ways: Mom says it about him, or it is Mom's own. So
+// it is his, unless the note keeps a list of who has what ("Dad: eggs. Child: none", "mom -
+// eggs, him - nuts") or says that he has nothing ("Mom: nut allergy, he does not").
+// "Mom allergic to nuts", with no "is", is the same, and there his own allergy in the next
+// sentence settles it too: "Mom allergic to nuts. Eggs."
+const CHILD_HEAD_RE = /^(?:(?:my|our) )?(?:him|her|he|she|child|son|daughter|kiddo|student)$/;
+const NOT_A_NAME_RE = /^(?:diet|diagnos[ei]s|symptoms?|comments?|remarks?|triggers?|causes?|treatments?|details?|plan|action|care|medical|primary|secondary|dietary|special|needs?|instructions?|severity|proven|results?|foods?|class|room|update)$/;
+function settleSpeakers(pieces) {
+  pieces.forEach((p, i) => {
+    const heading = p.stance === 'speaker';
+    if (!heading && !(p.stance === 'warn' && maybeTheirs(p.text))) return;
+    const theirs = pieces.some((q, k) => {
+      if (k === i) return false;
+      const next = pieces[k + 1], fine = HE_IS_FINE_RE.test(q.text) && !q.items.length;
+      if (next && next !== p && (q.after.has(':') || q.after.has('-'))) {
+        if (CHILD_HEAD_RE.test(q.text)) return next.items.length > 0 || next.strong || next.stance === 'denied';
+        if (q.words.length === 1 && q.unknown.length && !NOT_A_NAME_RE.test(q.text)) return next.stance === 'warn' && next.strong && next.items.length > 0;
+      }
+      if (HE_HAS_NOT_RE.test(q.text) && !q.items.length) return true;
+      if (heading) return fine && k > i && !pieces.slice(i + 1, k + 1).some(r => r.newSentence);
+      if (fine) return true;
+      return k > i && q.items.length > 0 && !/^(?:also|too|no|avoid|keep)\b/.test(q.text) && ((q.newSentence && (q.stance === 'item' || q.stance === 'warn')) || (q.stance === 'warn' && CHILD_RE.test(q.text)));
+    });
+    if (theirs) p.stance = 'relative';
+  });
+}
+
 // Some lists have more words at the END, so look ahead for them:
 //   "No peanut, egg or milk allergies"        all of them are denied
 //   "Cats and dogs are his favorite animals"  both are likes
 //   "No dairy or eggs allowed", "cannot have shrimp or corn at school"
 //                                             the last one is kept away like the first
+//   "Loves trains, nut and egg allergy"       the allergy is both of them
+//   "Not allergic to kiwi, nuts and eggs she is"
 function shareEndings(pieces) {
   pieces.forEach((first, i) => {
     shareOwner(pieces, i);
+    shareBack(pieces, i);
     const startsNo = /^(?:[a-z]+ ){0,3}?(?:no|not|denies|without)\b/.test(first.text) && !first.strong && !first.saysNo;
     const keepsAway = first.stance === 'warn' && first.instruction && first.items.length > 0;
     if (!startsNo && !keepsAway && first.stance !== 'item') return;
@@ -835,7 +962,8 @@ function shareEndings(pieces) {
       // "no nuts or milk, severe allergy" is an instruction and its reason.
       const ends = /^(?!severe |bad |mild |serious )(?:[a-z0-9]+ )*(?:allergy|intolerant|sensitivity|restrictions?|issues?|problems?)\b/.test(last.text) &&
         (last.words.length > 1 || either) && !last.saysNo && !/\b(?:no|he|she|has|is)\b/.test(last.text);
-      if (ends && (either || !named)) for (const p of run) { p.stance = 'denied'; p.none = !named; }
+      // "No meds, bee allergy" is two things.
+      if (ends && (either || (!named && !last.items.length))) for (const p of run) { p.stance = 'denied'; p.none = !named; }
     } else if (!keepsAway && last.items.length && last.items[0].at <= 1 && (last.links.has('and') || last.links.has('or')) &&
                !['warn', 'item', 'not'].includes(last.stance)) {
       for (const p of run) p.stance = last.stance;
@@ -843,13 +971,26 @@ function shareEndings(pieces) {
   });
 }
 
+const THESE_ARE_ALLERGIES_RE = /\b(?:allergy|allergic|intolerant|sensitivity|free)$|\b(?:makes?|gives?|causes?|upsets?|bothers?|hurts?|triggers?)\b/;
+const SHE_IS_RE = / (?:yes|(?:he|she) is)$/;
+function shareBack(pieces, i) {
+  const p = pieces[i], sheIs = SHE_IS_RE.test(p.text);
+  if (!p.items.length || p.items[0].at !== leadIn(p.words) || !(sheIs || (p.stance === 'warn' && THESE_ARE_ALLERGIES_RE.test(p.text)))) return;
+  if (!sheIs && !['and', 'or', '/'].some(m => p.links.has(m))) return;
+  for (let k = i; k > 0 && joined(pieces[k]) && !(sheIs && pieces[k].links.has('or')); k--) {
+    const q = pieces[k - 1];
+    if (q.stance === 'item') q.sure = true;
+    else { if (!sheIs && q.items.length && q.items[q.items.length - 1].end === q.words.length) q.endsSure = q.items.concat(p.items).every(isPet) && /^(?!an? )/.test(p.text) ? 'all' : true; return; }   // "loves trains nut and egg allergy", "has a dog and cat allergy"
+  }
+}
+
 // "Sister has peanut, egg and dairy allergies": all three are hers.
 // "No dogs, cats or birds at home": none of them is there.
-const REL_HAS_LIST_RE = new RegExp(`^(?:(?:his|her|the|their|my|our|older|younger|little|big|baby) )*${REL}(?: [a-z]+)? (?:has|have|had|with)\\b`);
+const REL_HAS_LIST_RE = new RegExp(`^(?:(?:his|her|the|their|my|our|older|younger|little|big|baby) )*${REL}(?: (?!(?:${SAYS})\\b)[a-z]+)? (?:has|have|had|with)\\b`);
 function shareOwner(pieces, i) {
   const first = pieces[i];
   const pets = (p) => p.items.length > 0 && p.items.every(isPet);
-  const hers = first.items.length ? first.stance === 'other' && REL_HAS_LIST_RE.test(first.text) && !CHILD_RE.test(first.text)
+  const hers = first.items.length ? first.stance === 'other' && REL_HAS_LIST_RE.test(first.text) && !CHILD_RE.test(first.text) && !isMomElla(first.text) && !(i && pieces[i - 1].stance === 'label')
     : first.stance === 'relative' && first.after.has(':');
   const noPets = pets(first) && /^(?:(?:we|has|have|do|does) )*(?:no|not have)\b/.test(first.text) && first.items[first.items.length - 1].end === first.words.length && !first.soft && !first.strong;
   if (!hers && !noPets) return;
@@ -908,6 +1049,8 @@ const OWN_CHOICE_RE = /\b(?:will|does) not (?:eat|drink|touch|take|have)\b|\bref
 const ASKED_RE = /^(?:please )?(?:no|do not)\b/;
 const PICKY_RE = /\b(?:picky|hates?|dislikes?|not like)\b/;
 const JUST_PICKY_RE = /\bjust\b.*\bpicky\b|\b(?:hates?|dislikes?|not like) (?:it|them|that|those)\b/;
+const NEXT_THING_RE = new RegExp(`\\b(?:with (?:his |her |the )?${REL}|${REL} is (?:an? )?[a-z]+) [a-z]+$`);     // "Lives with Grandma eggs", "Dad is a chef eggs"
+const TOLD_BY_RE = new RegExp(`^(?:[a-z]+ )?(?:per|from|via|by|to|call|text|ask|see|contact) (?:his |her |the )?${GROWN_UP}\\b`);     // "Per mom nuts", "note from dad eggs"
 const AT_HOME_RE = /\b(?:home|house)\b/;
 const HOUSEHOLD_RE = /\b(?:we|our|house|home|household|family)\b/;
 const EATS_ANYTHING_RE = /\b(?:eats?|have) (?:anything|everything|whatever)(?=$| (?:he|she|they|at|in|here|there|when|is)\b)/;
@@ -915,7 +1058,7 @@ const EATS_ANYTHING_RE = /\b(?:eats?|have) (?:anything|everything|whatever)(?=$|
 // "Medications: Zyrtec", "Pets: dog, cat": headings that explain what follows.
 const MEDICINE_HEADING_RE = /^(?:(?:current|daily) )?(?:meds?|medicines?|medications?|prescriptions?)$/;
 const LIKE_HEADING_RE = /^(?:(?:his|her|our) )?(?:pets?|animals|interests?|hobby|hobbies|favou?rites?(?: [a-z]+)?|activities|sports|fears?)(?: at home)?$/;
-const LABEL_RE = /^(?:[a-z]+ )?(?:contacts?|names?|church|school|address|pickup|pick up|teacher|leader|guardian|coach|team|club|street|city|birthday)$/;
+const LABEL_RE = /^(?:[a-z]+ )?(?:contacts?|names?|church|school|address|pickup|pick up|teacher|leader|coach|team|club|street|city|birthday)$/;
 const JOKE_RE = /\b(?:jk|j k|kidding|joking|joke|ha ha|(?:ha){2,})\b/;
 const WHEN_RE = /\b(?:when|whenever|if|after|every time|any time|anytime)\b/;
 // A vegetarian leaves out meat by choice. Pork and beef keep their own signs.
@@ -935,13 +1078,16 @@ const EATING_TIMES_RE = /\b(?:after|before|late|until|much|well|alone|himself|he
 function read(note, isColumn) {
   const { text, cut } = tidy(note);
   const pieces = splitPieces(text);
+  settleSpeakers(pieces);
   shareEndings(pieces);
   readAnswers(pieces);
   lookAround(pieces);
   const joking = JOKE_RE.test(text);
   const laughing = joking || /\b(?:lol|lmao)\b/.test(text);
 
+  const isOnlyWho = (p) => !p.items.length && (p.stance === 'speaker' || TOLD_BY_RE.test(p.text) || (p.words.length === 1 && (p.after.has(':') || p.after.has('-'))));   // "Mom:", "per mom", "Ella -"
   const diet = DIET_RE.test(text);
+  const heHasNot = pieces.some(p => HE_HAS_NOT_RE.test(p.text) || HE_IS_FINE_RE.test(p.text));
 
   const found = new Set();    // the signs
   let unknown = cut;          // an allergy this file has no sign for: always prints ALLERGY
@@ -1022,8 +1168,10 @@ function read(note, isColumn) {
     if (p.isMore && !p.strong) { unknown = true; p.finalStance = last = 'warn'; carry = null; return; }
     // "mom - eggs, him - nuts"
     if (last === 'relative' && /^(?:him|her|he|she|child|son|daughter)$/.test(p.text)) { carry = null; last = 'other'; return; }
+    // "Mom:" ends what came before it, and changes nothing in what comes after.
+    if (stance === 'speaker') { p.finalStance = last = 'other'; carry = 'label'; list = isColumn; return; }
     if (stance === 'warn' && before && !p.newSentence && aboutThatRelative(p, before)) stance = 'relative';
-    if (stance === 'relative' && before && before.stance === 'label') stance = 'other';                       // "Pickup: Dad - nuts"
+    if (stance === 'relative' && before && before.stance === 'label' && SPEAKER_RE.test(p.text) && !heHasNot) stance = 'warn';   // "Contact: Mom is allergic to nuts": who to call, then the note goes on
     // "Not eggs" beside an allergy is a denial; with nothing else it is a request.
     // "Eggs are fine, milk is not": not fine.
     if (stance === 'not' && last === 'denied' && p.links.has('but')) stance = 'warn';                          // "not allergic to milk but eggs no"
@@ -1046,9 +1194,9 @@ function read(note, isColumn) {
       }
     }
     // "...so no dogs at their house" goes with Dad's allergy, and the first
-    // words after "Brother:" are the brother's.
+    // words after "Brother:" are the brother's ("Brother: no nuts please" is asked of us).
     if (last === 'relative' && !CHILD_RE.test(p.text) &&
-        (p.links.has('so') || (carry && stance === 'warn' && REL_HEAD_RE.test(before.text) && (p.links.has(':') || (p.links.has('-') && !HOLDER_RE.test(before.text)))))) stance = 'relative';
+        (p.links.has('so') || (carry && stance === 'warn' && !(/\bplease\b/.test(p.text) && !p.strong) && REL_HEAD_RE.test(before.text) && (p.links.has(':') || (p.links.has('-') && !HOLDER_RE.test(before.text)))))) stance = 'relative';
 
     // "...but can have cake and muffins": still what he can have.
     if (before && before.canHave && (stance === 'item' || stance === 'other') && !p.links.has(')') && !p.isStatement &&
@@ -1062,10 +1210,10 @@ function read(note, isColumn) {
     if (list && joined(p) && p.items.length && p.items[0].at === leadIn(p.words)) {
       const head = p.items.filter(i => i.at === p.items[0].at), after = p.words[head[0].end];
       if (/^(?:which|that)$/.test(after) ||
-          (stance === 'other' && p.isStatement && (!head.every(i => ANIMALS.has(i.token)) || (/^(?:at|in|on|from|when|if)$/.test(after) && !AT_HOME_RE.test(p.text))))) { flag(head, true); last = 'warn'; return; }
+          (stance === 'other' && p.isStatement && (!head.every(i => ANIMALS.has(i.token)) || (/^(?:at|in|on|from|when|if)$/.test(after) && !AT_HOME_RE.test(p.text))))) { flag(p.items.filter(i => head.includes(i) || i.tier === 'alone'), true); last = 'warn'; return; }
     }
     if (stance === 'item') {
-      let as = carry;
+      let as = p.sure && last === 'denied' ? null : carry;
       if (as === 'denied' && /\b(?:only|just)\b/.test(p.text)) as = null;                                // "not allergic to dogs, only cats"
       if (p.links.has('or') && before && before.finalStance === 'denied') as = 'denied';                  // "not eggs or milk"
       if (/^only\b/.test(p.text) && before && before.instruction && before.finalStance === 'warn') as = 'allowed';  // "cannot take Advil, only Tylenol"
@@ -1073,7 +1221,7 @@ function read(note, isColumn) {
           (p.links.has('so') || (!list && before.items.some(i => MEDICINES.has(i.token) && i.token !== GENERIC)))) as = 'allowed';
       if (!as && p.links.has('and') && before.finalStance === 'other' && before.isStatement) as = 'other';          // "lives with Grandpa and two dogs"
       if (!as && before && CONDITION_ONLY_RE.test(before.text) && p.items.every(i => i.tier === 'helper')) as = 'medicine';      // "asthma, albuterol"
-      if (as === 'label') carry = null;                                                                   // one name, then the note goes on
+      if (as === 'label') { carry = null; if (!isSomebody(p, before.stance !== 'speaker')) as = null; }                                // one name, then the note goes on
       if (!as && before && !p.newSentence && before.finalStance === 'other' && FARM_RE.test(before.text) && p.items.every(i => isAnimal(i, p.words))) as = carry = 'other';   // "lives on a farm, cows"
       p.finalStance = as || 'warn';
       if (!as) { if (!flag(p.items, list)) keepQuiet(p, n, 'other'); }
@@ -1082,7 +1230,7 @@ function read(note, isColumn) {
         // "Has a dog, nuts": the first half explains the dog, not the nuts.
         if (as === 'other') flag(p.items.filter(i => i.tier === 'alone'), true);
         // "Loves soccer, peanuts" is hardly a list of what she loves.
-        if (as === 'like' && !likedItems && !p.links.has('and')) flag(p.items.filter(i => i.tier === 'alone'), true);
+        if (as === 'like' && (p.sure || (!likedItems && (!p.links.has('and') || (before.stance === 'item' && before.flagged))))) flag(p.items.filter(i => i.tier === 'alone' || (p.sure && !likedItems)), true);
         // "Medications: ibuprofen" is what she takes, unless a list of allergies is open.
         if (as === 'medicine') flag(p.items.filter(i => (list ? i.tier !== 'helper' : i.tier === 'alone')), true);
       }
@@ -1093,7 +1241,7 @@ function read(note, isColumn) {
 
     if (stance === 'warn') {
       last = 'warn'; carry = null;
-      if (MAKES_ILL_RE.test(p.text) && (!n || /\b(?:foods?|something)\b/.test(p.text))) unnamed = true;
+      if (MAKES_ILL_RE.test(p.text) && (pieces.slice(0, n).every(isOnlyWho) || /\b(?:foods?|something)\b/.test(p.text))) unnamed = true;
       const next = pieces[n + 1];
       if (p.device && next && next.none && HEADING_LINKS.some(m => p.after.has(m))) return;      // "EpiPen: no"
       if (p.device) unnamed = true;
@@ -1148,6 +1296,7 @@ function read(note, isColumn) {
     }
 
     if (stance === 'other') {
+      if (carry === 'label') carry = null;
       const nextBullet = p.bullet && before && before.bullet && before.finalStance === 'warn';
       if ((list || nextBullet) && (!p.isStatement || isColumn)) {
         const hit = flag(p.items, true);
@@ -1157,10 +1306,9 @@ function read(note, isColumn) {
         return;
       }
       last = 'other';
-      if (carry === 'label') carry = null;
       if (p.isStatement) list = isColumn;
       // An allergen nobody mentions by chance flags, unless it is where Mom works.
-      if (!REL_ANY_RE.test(p.text) || REPORTS_RE.test(p.text)) flag(p.items.filter(i => i.tier === 'alone'), true);
+      if (p.endsSure || !REL_ANY_RE.test(p.text) || REPORTS_RE.test(p.text) || TOLD_BY_RE.test(p.text) || (p.items.length && p.items[p.items.length - 1].end === p.words.length && NEXT_THING_RE.test(p.text))) flag(p.items.filter(i => i.tier === 'alone' || p.endsSure === 'all'), true);
       if (p.items.length) carry = 'other';
       keepQuiet(p, n, stance);
       return;
@@ -1172,7 +1320,8 @@ function read(note, isColumn) {
     if (isColumn && last !== 'denied' && ['eats', 'like', 'medicine'].includes(stance) && flag(p.items, true)) return;
     if (stance === 'medicine' && list && !TAKES_MEDICINE_RE.test(p.text) && flag(p.items.filter(i => i.tier !== 'helper'), true)) return;   // "Allergies: amoxicillin 250mg"
     last = stance; carry = stance;
-    likedItems = p.items.length > 0 || p.after.has(':');
+    if (p.endsSure && stance === 'like') flag(p.items.filter(i => i.tier === 'alone'), true);
+    likedItems = p.items.some(i => !ANIMALS.has(i.token)) || p.after.has(':');            // "loves dogs, peanuts": the peanuts are not a pet
     if (!MEDICINE_HEADING_RE.test(p.text)) list = isColumn;
     keepQuiet(p, n, stance);
   }
