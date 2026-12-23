@@ -161,6 +161,11 @@ console.log('noPhotoFor — only a clear yes allows photos; a no in either colum
     .forEach(v => check(`med=${JSON.stringify(v)} → no-photo flag`, noPhotoFor(with2(v, '')) === true));
   ['Yes.', 'Yes - signed', 'Yes, on file', 'Signed 9/1/2026', 'Yes (2026-09-01)', 'received Sept 3, 2026']
     .forEach(v => check(`med=${JSON.stringify(v)} → photos allowed`, noPhotoFor(with2(v, '')) === false));
+  // Words that take nothing back may stand beside the yes; one that narrows it, a name or "1/0" may not.
+  ['Yes 2026/2027', 'Yes 8/2026', 'Signed by mom 9/1', 'Approved 9/1/2026 by mom', 'Yes, form on file', 'Yes - all media', 'Yes, photos ok', 'Yes please', 'Signed 9/1/2026 6:30 PM', '1.0']
+    .forEach(v => check(`med=${JSON.stringify(v)} → photos allowed`, noPhotoFor(with2(v, '')) === false));
+  ['yes 1/0', 'yes 00/00/0000', 'Yes, photos by mom', 'Yes only group photos', 'Yes - all but website', 'Yes to photos, no names', 'Yes until 2025', 'Yes - ask dad']
+    .forEach(v => check(`med=${JSON.stringify(v)} → no-photo flag`, noPhotoFor(with2(v, '')) === true));
   check('a yes and a no → the no wins', noPhotoFor(with2('Yes', 'No photos')) === true);
   check('a yes and an "on file - declined" → the no wins', noPhotoFor(with2('y', 'on file - declined')) === true);
   check('no release columns at all → no-photo flag', noPhotoFor({ FirstName: 'Cal' }) === true);

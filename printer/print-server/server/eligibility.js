@@ -414,18 +414,26 @@ function parseNoPhoto(value) {
 
 // The mirror image: does a release value read as a clear "yes"? Since
 // 2026-12-16 this decides the label (photosAllowed below), not only the
-// diagnostics. After the yes word only a date, punctuation or another yes word
-// may stand ("Yes - signed 9/1/2026"): with anything else beside it ("Yes/No",
-// "yes?", "Yes, not online", "on file - see mom") it is not a clear yes. Anything
+// diagnostics. After the yes word only a date, punctuation, another yes word or a word
+// that takes nothing back may stand ("Yes - signed by mom 9/1/2026", "Yes 2026/2027"):
+// with anything else beside it ("Yes/No", "yes?", "Yes, not online", "on file - see mom")
+// it is not a clear yes. Anything
 // that is neither a yes nor a no is "unrecognized" and, like a blank, keeps the
 // camera on the label. The same code is in shared/photoRelease.js: change both.
-const YES_RELEASE = /^(y|yes|yep|true|1|t|ok|okay|signed|granted|approved|on file|received|consented?|allowed|permitted)(?![a-z])/i;
+const YES_RELEASE = /^(y|yes|yep|true|1(?:\.0)?|t|ok|okay|signed|granted|approved|on file|received|consented?|allowed|permitted)(?![a-z])/i;
 const YES_AGAIN = /\b(yes|ok|okay|signed|granted|approved|on file|received|consented?|allowed|permitted)\b/gi;   // "Yes - signed"
-const RELEASE_DATE = /\b(?:\d{1,4}[/.-]\d{1,2}(?:[/.-]\d{1,4})?|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.? (?:\d{1,2}(?:st|nd|rd|th)?(?:,? 20\d\d)?|20\d\d)|20\d\d)\b/gi;
+// 9/1/2026, 2026-09-01, 8/2026, 2026/2027, Sept 1, 1 Sept 2026, 2026; never 1/0 or 00/00/0000.
+const RELEASE_DATE = /(?<![\d/.-])0{0,3}[1-9]\d{0,3}[/.-]0{0,3}[1-9]\d{0,3}(?:[/.-]\d{1,4})?(?![\d/])|\b(?:\d{1,2} )?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?(?: (?:\d{1,2}(?:st|nd|rd|th)?(?:,? 20\d\d)?|20\d\d))?\b|\b20\d\d\b/gi;
+const RELEASE_TIME = /\b\d{1,2}:\d\d(?::\d\d)?(?:\.\d+)?(?: ?(?:am|pm|z)\b)?/gi;
+// Words that take nothing back: who signed it, that there is a form, "all", "please". Never
+// a word that can narrow it ("only", "but", "not", "for", a place) or a name.
+const SIGNED_BY = /\b(signed|granted|approved|returned|received|consented?)\b([^a-z]*)\bby (?:(?:his|her|a|the) )?(?:mom|mother|dad|father|parents?|guardian)\b/gi;
+const NOTHING_TAKEN_BACK = /\b(?:(?:for|to) (?:all )?(?:photos?|pictures?|photograph)|(?:full|photo|media) release|all media|all|both|photos?|pictures?|forms?|returned|dated|renewed|since|on(?= *$)|and|please|thank you|thanks|fall|spring|school year)\b|[&/\u2713\u2714]/gi;
 function parseYesRelease(value) {
   const v = String(value == null ? '' : value).trim();
   if (!YES_RELEASE.test(v) || parseNoPhoto(v)) return false;
-  const rest = v.replace(YES_RELEASE, '').replace(RELEASE_DATE, ' ').replace(YES_AGAIN, ' ');
+  const rest = v.replace(/(\d)T(?=\d\d:)/g, '$1 ').replace(SIGNED_BY, '$1$2').replace(YES_RELEASE, '')
+    .replace(RELEASE_TIME, ' ').replace(RELEASE_DATE, ' ').replace(NOTHING_TAKEN_BACK, ' ').replace(YES_AGAIN, ' ');
   return /^[\s.,;:!()\u2013\u2014-]*$/.test(rest);
 }
 

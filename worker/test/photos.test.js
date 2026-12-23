@@ -8,7 +8,11 @@ const require = createRequire(import.meta.url);
 const tags = require('../../printer/print-server/server/eligibility.js');
 const clubbers = require('../../printer/print-server/server/clubbers.js');
 
-const VALUES = ['', ' ', 'y', 'Y', 'yes', 'Yes - signed', 'n', 'N', 'no', 'No', 'NO', 'No - see mom', 'N (2026-09-01)', 'nope',
+// Beside the yes: words that take nothing back, and words that do.
+const STILL_YES = ['Yes 2026/2027', 'Yes 8/2026', 'Yes 1 Sept 2026', 'Yes Fall 2026', 'Signed by mom 9/1', 'Approved 9/1/2026 by mom', 'Signed & dated 9/1/26', 'Signed on 9/1/26',
+  'Yes, form on file', 'Yes/signed', 'Yes - all media', 'Yes, photos ok', 'Yes, full release', 'Yes please', 'On file since 2024', 'Received 2026-09-01T00:00:00', 'Signed 9/1/2026 6:30 PM', '1.0'];
+const NOT_CLEAR = ['yes 1/0', 'yes 0/1', 'yes 00/00/0000', '1 1/0', '1.05', 'Yes, photos by mom', 'Yes only group photos', 'Yes - all but website', 'Yes to photos, no names', 'Yes until 2025', 'Yes - ask dad'];
+const VALUES = [...STILL_YES, ...NOT_CLEAR, '', ' ', 'y', 'Y', 'yes', 'Yes - signed', 'n', 'N', 'no', 'No', 'NO', 'No - see mom', 'N (2026-09-01)', 'nope',
   'Declined', 'denied', 'Not signed', 'not on file', 'opt out', 'Opted-out', 'does not', "don't", 'no photos', 'No pictures',
   'no media', '?', 'n/a', 'NA', 'unknown', 'pending', 'TBD', 'maybe', 'false', '0', '1', 'true', 'ok', 'Signed', 'none',
   'none given', 'withheld', 'refused', 'nein', 'nothing', 'notes on file',
@@ -25,10 +29,10 @@ describe('the no-photo rule is the name tags\' rule', () => {
   });
 
   it('takes only a clear yes for a yes (a date or another yes word may follow it)', () => {
-    for (const v of ['y', 'Yes', 'Yes.', 'Yes - signed', 'Yes, on file', 'Signed 9/1/2026', 'Yes (2026-09-01)', 'received Sept 3, 2026']) {
+    for (const v of ['y', 'Yes', 'Yes.', 'Yes - signed', 'Yes, on file', 'Signed 9/1/2026', 'Yes (2026-09-01)', 'received Sept 3, 2026', ...STILL_YES]) {
       expect([v, photosAllowed([v])]).toEqual([v, true]);
     }
-    for (const v of ['on file - declined', 'received - refused', 'Yes/No', 'yes?', 'Yes, no', 'Y/N', 'Yes, not online', 'on file - see mom', '1/5/2026']) {
+    for (const v of ['on file - declined', 'received - refused', 'Yes/No', 'yes?', 'Yes, no', 'Y/N', 'Yes, not online', 'on file - see mom', '1/5/2026', ...NOT_CLEAR]) {
       expect([v, photosAllowed([v])]).toEqual([v, false]);
     }
     // A plain no still wins over a yes in the other column.
