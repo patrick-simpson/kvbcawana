@@ -187,6 +187,8 @@ const SkipWeeks = ({ now, cfg, touch = false }) => {
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState('');
   const [error, setError] = useState(null);
+  /** "Turn club on" said no: shown on that night's own row, since a full menu puts the foot of the list out of sight. */
+  const [refused, setRefused] = useState(/** @type {{ key: string, text: string }|null} */ (null));
   const overlay = useSyncExternalStore(subscribeOverlay, overlayEntries, overlayEntries);
 
   const todayKey = localDateKey(now);
@@ -206,6 +208,16 @@ const SkipWeeks = ({ now, cfg, touch = false }) => {
     if (!err) setDate('');
   };
 
+  const turnOn = (key) => {
+    const text = holdClubOn(key);
+    setRefused(text ? { key, text } : null);
+  };
+  const undo = (key) => {
+    removeSkipDate(key);
+    setRefused(null);
+    setError(null);
+  };
+
   if (touch) {
     return (
       <section className="pj-sheet__group" aria-label="Skip weeks">
@@ -221,16 +233,17 @@ const SkipWeeks = ({ now, cfg, touch = false }) => {
                   <li key={key} className="pj-sheet__item">
                     <span className="pj-sheet__grow">{text}</span>
                     {key in overlay ? (
-                      <button type="button" onClick={() => removeSkipDate(key)} className="pj-sheet__pill pj-sheet__pill--hot">
+                      <button type="button" onClick={() => undo(key)} className="pj-sheet__pill pj-sheet__pill--hot">
                         Undo
                       </button>
                     ) : calendarCancels(key) ? (
-                      <button type="button" onClick={() => holdClubOn(key)} className="pj-sheet__pill pj-sheet__pill--sun">
+                      <button type="button" onClick={() => turnOn(key)} className="pj-sheet__pill pj-sheet__pill--sun">
                         Turn club on
                       </button>
                     ) : (
                       <span className="pj-sheet__hint">shared: edit shared/schedule.json to change</span>
                     )}
+                    {refused?.key === key && <span role="alert" className="pj-sheet__hint basis-full">{refused.text}</span>}
                   </li>
                 ))}
               </ul>
@@ -283,11 +296,11 @@ const SkipWeeks = ({ now, cfg, touch = false }) => {
           {upcoming.length > 0 && (
             <ul className="flex flex-col items-end gap-1">
               {upcoming.map(({ key, text }) => (
-                <li key={key} className="flex items-center gap-2 text-[0.65rem] uppercase text-white/60">
+                <li key={key} className="flex flex-wrap justify-end items-center gap-x-2 text-[0.65rem] uppercase text-white/60">
                   <span style={{ fontWeight: 700 }}>{text}</span>
                   {key in overlay ? (
                     <button
-                      onClick={() => removeSkipDate(key)}
+                      onClick={() => undo(key)}
                       className="text-[var(--brand-hot)]/80 hover:text-[var(--brand-hot)] transition-colors"
                       style={{ fontWeight: 700 }}
                     >
@@ -295,7 +308,7 @@ const SkipWeeks = ({ now, cfg, touch = false }) => {
                     </button>
                   ) : calendarCancels(key) ? (
                     <button
-                      onClick={() => holdClubOn(key)}
+                      onClick={() => turnOn(key)}
                       className="text-[var(--brand-sun)]/80 hover:text-[var(--brand-sun)] transition-colors"
                       style={{ fontWeight: 700 }}
                       title="The church calendar says no club this night. Press if there is one."
@@ -306,6 +319,9 @@ const SkipWeeks = ({ now, cfg, touch = false }) => {
                     <span className="text-white/30" title="Baked into shared/schedule.json — edit the file to change">
                       (shared)
                     </span>
+                  )}
+                  {refused?.key === key && (
+                    <span role="alert" className="pj-panel-note basis-full text-right text-[0.7rem] normal-case text-[var(--brand-sun)]">{refused.text}</span>
                   )}
                 </li>
               ))}

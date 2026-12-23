@@ -193,7 +193,7 @@ history keeps them).
 - Where: lobby/src/presentation/lib/scheduleOverlay.js:28 and :129-133 `holdClubOn` (commits fa171d6, fa21997)
 - What: `sanitizeOverlay` keeps the first 30 entries; `holdClubOn` adds its entry last with no limit check, and past dates are never cleared. With 30 old entries the new one is cut off and nothing is saved or shown.
 - Suggested fix: Drop past dates on load, and give `holdClubOn` the same check as `addSkipDate`.
-- Status: Fixed in the commit whose title ends (IP-20261223-12). scheduleOverlay.js: a full menu lets go of its past dates before adding (done when full rather than on load, so the stored list is not rewritten on every start), and holdClubOn now gives the same "Too many overrides" answer as addSkipDate. QuickNav.jsx (not touched here) still does not show holdClubOn's message; it can only be reached with 30 dates still to come. The hash is in git log --grep=IP-20261223-12.
+- Status: Fixed in the commit whose title ends (IP-20261223-12). scheduleOverlay.js: a full menu lets go of its past dates before adding (done when full rather than on load, so the stored list is not rewritten on every start), and holdClubOn now gives the same "Too many overrides" answer as addSkipDate. A second commit with the same id makes the menu (QuickNav.jsx, the hover panel and the touch sheet) show that answer on the night's own row; it needs 30 dates still to come. The hashes are in git log --grep=IP-20261223-12.
 
 ### IP-20261223-11: Stale batch times in Worker comments and the Inactivate days in the docs
 - Severity: Low
