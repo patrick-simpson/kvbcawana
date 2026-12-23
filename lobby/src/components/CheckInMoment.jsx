@@ -51,7 +51,8 @@ import churchLogo from '../../../shared/brand/logos/kvbc-awana-two-line-white.sv
  * Between the two, once the name has stood long enough to read, the wave
  * tosses it up and catches it (owner 2026-12-23, joyful move 1: tossPlan in
  * checkInMoment.js, played by nameToss.js on elements of its own, the
- * .checkin__toss, __heave and __ride ones below). It begins 2200 ms after the
+ * .checkin__toss, __heave and __ride ones below; the club's mark stands still
+ * all through it). It begins 2200 ms after the
  * run's first child came on, 3000 after a flip, all evening (after six too,
  * when there is no confetti), only when the child's own time has room for it; about 1.9 s later everything
  * stands as it did. Nobody's moment is ever made longer for it.
@@ -528,20 +529,19 @@ export default function CheckInMoment({ event, step = 0, holdMs = DEFAULT_HOLD_M
         exit={{ opacity: 0, y: churchMark ? 0 : '-30%', transition: LEAVE }}
         transition={{ duration: 0.42, delay: ENTRANCE.mark, ease: EASE.settle }}
       >
-        <div className="checkin__ride">
-          <AnimatePresence initial={false}>
-            <M.img
-              key={clubKey}
-              className="checkin__mark"
-              src={mark}
-              alt={markAlt}
-              initial={{ opacity: 0, x: churchMark ? 0 : '-18%' }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, transition: { duration: 0.18, ease: EASE.exit } }}
-              transition={{ duration: 0.38, delay: t.mark, ease: EASE.settle }}
-            />
-          </AnimatePresence>
-        </div>
+        {/* The toss never moves the mark: Cubbie and Sparky are in it. */}
+        <AnimatePresence initial={false}>
+          <M.img
+            key={clubKey}
+            className="checkin__mark"
+            src={mark}
+            alt={markAlt}
+            initial={{ opacity: 0, x: churchMark ? 0 : '-18%' }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, transition: { duration: 0.18, ease: EASE.exit } }}
+            transition={{ duration: 0.38, delay: t.mark, ease: EASE.settle }}
+          />
+        </AnimatePresence>
       </M.div>
 
       <M.div className="checkin__copy" exit={{ opacity: 0, y: u(-1.6), transition: LEAVE }}>

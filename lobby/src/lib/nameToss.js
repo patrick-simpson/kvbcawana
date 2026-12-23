@@ -4,7 +4,8 @@
 // own elements. Everything it moves is an inner element made for it
 // (.checkin__toss, .checkin__heave, .checkin__ride and the badges' slots), so
 // it never shares a transform with an entrance, an exit or a flip; the measured
-// sticker slot, the mark's slot and the cells stay where they are.
+// sticker slot, the club's mark (Cubbie and Sparky are in theirs) and the cells
+// stay where they are.
 
 import { asWaapi } from '../../../shared/joy.js';
 import { inkEm, shoutBaseline } from './brand.js';
@@ -99,11 +100,8 @@ export function throwName(root, { u, color, crest = null, reverse = false, piece
   if (plan.kicker) play(kick, plan.kicker.track, plan.kicker.at);
   play(root.querySelector('.checkin__layer--front .checkin__heave'), plan.front);
   play(root.querySelector('.checkin__layer--back .checkin__heave'), plan.back);
-  for (const el of all(root, '.checkin__ride')) {
-    const p = spot(el);
-    // The doodles fill the moment; they stand around 17u up in it.
-    play(el, plan.ride(el.closest('.checkin__doodles') ? height - 11.98 : (p.top + p.foot) / 2));
-  }
+  // The doodles ride on the wave; their box fills the moment, and they stand around 17u up in it.
+  play(root.querySelector('.checkin__doodles .checkin__ride'), plan.ride(height - 11.98));
   for (const el of badges) play(el.parentElement, plan.knock);
 
   const crestHost = root.querySelector('.checkin__drops');

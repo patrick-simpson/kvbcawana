@@ -74,7 +74,7 @@ const passAll = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms);
 const thrown = () => played.filter((a) => a.el.classList.contains('checkin__toss') && a.el.closest('.checkin__name')).map((a) => [a.el.textContent, a.options.delay]);
 
 describe('the name gets tossed and caught', () => {
-  it('2200 ms after the child came on: every letter, WELCOME, both waves, what stands on them, and three drops', () => {
+  it('2200 ms after the child came on: every letter, WELCOME, both waves, the doodles, and three drops', () => {
     const { container } = render(<CheckInMoment event={kid()} />);
     expect(lobbyJoy.playing).toBe('name'); // theirs from the first second
     pass(2190);
@@ -82,13 +82,29 @@ describe('the name gets tossed and caught', () => {
     pass(20);
     expect(thrown()).toEqual([['J', 0], ['O', 45], ['N', 90], ['A', 135], ['H', 180]]);
     const moved = played.map((a) => a.el.className).filter((c) => c !== 'checkin__toss');
-    expect(moved.sort()).toEqual(['checkin__drop', 'checkin__drop', 'checkin__drop', 'checkin__heave', 'checkin__heave', 'checkin__ride', 'checkin__ride']);
+    expect(moved.sort()).toEqual(['checkin__drop', 'checkin__drop', 'checkin__drop', 'checkin__heave', 'checkin__heave', 'checkin__ride']);
     expect(played.some((a) => a.el.textContent === 'Welcome')).toBe(true);
     expect(container.querySelectorAll('.checkin__drop')).toHaveLength(3);
     // Only transform moves, never the measured slot, a cell or an element that has an entrance of its own.
     for (const a of played) {
       expect(a.frames.every((f) => Object.keys(f).every((k) => k === 'offset' || k === 'transform'))).toBe(true);
       expect(a.el.getAttribute('style') ?? '').not.toMatch(/transform/);
+    }
+  });
+
+  it('never moves a club\'s mark: Cubbie and Sparky are in theirs, badges or not', () => {
+    for (const club of ['Puggles', 'Cubbies', 'Sparks', 'T&T', 'Trek', 'Journey', 'Nobody knows']) {
+      for (const extra of [{}, { sharesGained: 3, streak: 10 }]) {
+        played.length = 0;
+        const { container, unmount } = render(<CheckInMoment event={kid({ club, ...extra })} />);
+        pass(2210);
+        const mark = container.querySelector('.checkin__mark');
+        expect(mark).toBeTruthy();
+        expect(thrown()).toHaveLength(5);
+        expect(played.filter((a) => a.el.contains(mark) || mark.contains(a.el))).toEqual([]);
+        pass(4000);
+        unmount();
+      }
     }
   });
 

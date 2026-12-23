@@ -432,7 +432,7 @@ export function tossPlan({ pieces, kicker, badges, line, width, height, reverse 
   };
   const front = heave(1, 0);
   const back = heave(0.8, 70);
-  /** What stands on the front wave rides on it. @param {number} up how high over the moment's foot it stands, in u */
+  /** The doodles over the front wave ride on it; the club's mark never does. @param {number} up how high over the moment's foot it stands, in u */
   const ride = (up) => track({ y: /** @type {NonNullable<Track['scaleY']>} */ (front.scaleY).map(([ms, v, c]) => /** @type {any} */ ([ms, (1 - v) * up, c])) });
   // The badges stay put and only feel the landing.
   const knock = track({ scaleY: [[0, 1], [firstHit, 1], [firstHit + 60, 0.98, CURVE.rise], [lastHit + 60, 0.985, CURVE.sway], [lastHit + 290, 1.003, CURVE.sway], [lastHit + 520, 1, CURVE.sway]] });

@@ -1049,10 +1049,6 @@ html, body, #root {
 .checkin__heave {
   transform-origin: 50% 100%;
 }
-.checkin__mark-slot > .checkin__ride {
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-}
 .checkin__line {
   margin: calc(0.8 * var(--u)) 0 0;
   font-family: var(--font-body);
