@@ -2758,8 +2758,8 @@ gate), and a missed batch is caught up the same day only.
   `saveToSentItems: false`). No request. The owner uploads it by hand.
 - **The one-time look** (owner 2026-12-17): the last step of the first Tuesday batch after it ships, `look` (`ttlook.js`): `/clubber/checkin`, its CSV tab, one child's `/clubber/update/<id>`, read once ever (`batch:look`), nothing written; the pages' shape only is mailed to the owner and the Awana mailbox. The words are kept sealed in `batch:look` after each page; a mail Microsoft does not take is sent again from them (the step's retry, then Thursday's `look-mail`, then the next Tuesday) with no second read.
 - **Thursday 5:00 AM** (until 11 PM): Wednesday's attendance into `recent.js` (no request: TwoTimTwo's
-  check-in report is never read), the books (5 clubs), and on a store night with spending the roster
-  once more (balances after the import). Then the late file (everyone after the 6:15 file, plus anyone
+  check-in report is never read; marked `attended` in the night's own sealed doc once written), the books (5 clubs), and on a store night with spending the roster
+  once more (balances after the import). If a Thursday run is missed, the FIRST step of the next run of any kind (`batch.js recordKeptNights`, no request) records every kept night before tonight not yet marked, so the children who came are not shown as "not seen" on the inactivate list (IP-20261223-09). Then the late file (everyone after the 6:15 file, plus anyone
   undone after it, and any `ttt` child undone at the desk) and the store's changes are mailed. `STORE_WRITES = "on"` (off): each change is
   posted to Special Share Awards (`-min(spent, balance)`, marked before the post, at most 15). Each
   child costs two requests (the form, the post): with fewer than 2 left under `BATCH_REQUESTS_MAX` the

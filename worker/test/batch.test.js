@@ -13,6 +13,7 @@ import { TwoTimTwoClient, twoTimTwoBatchOnly } from '../src/twotimtwo.js';
 import { rosterCsv } from './fixtures.js';
 import { sealJob } from './helpers.js';
 import { rig, row } from './rig.js';
+import { d1Stub } from './d1stub.js';
 
 const TUE_159AM = Date.parse('2026-10-13T08:59:00Z');   // Tuesday 2026-10-13, 4:59 am EDT (a minute before the batch)
 const TUE = '2026-10-13';
@@ -37,8 +38,8 @@ const HANDBOOK = (u) => (u.searchParams.get('club_id')
   ? `<html><body>Sheet for club ${u.searchParams.get('club_id')}</body></html>`
   : '<html><body><form><input type="hidden" name="cal_id" value="368"></form></body></html>');
 
-async function batchRig(start = TUE_159AM) {
-  const t = await rig({ env: { ...ENV, HANDBOOK_TOKEN: 'hb-token' }, start, roster, handbook: HANDBOOK, households: () => '"Household ID","Active Clubbers"\r\n"1","Kit Tester, Lu Tester"\r\n' });
+async function batchRig(start = TUE_159AM, extraEnv = {}) {
+  const t = await rig({ env: { ...ENV, HANDBOOK_TOKEN: 'hb-token', ...extraEnv }, start, roster, handbook: HANDBOOK, households: () => '"Household ID","Active Clubbers"\r\n"1","Kit Tester, Lu Tester"\r\n' });
   t.mails = [];
   t.looks = [];
   t.troubles = [];   // "part of the visit did not work" (the stand-in has no church calendar, so every Tuesday sends one)
@@ -207,6 +208,37 @@ describe('batch mode: the week', () => {
     expect(ttCalls(t) - before).toBeLessThanOrEqual(BATCH_REQUESTS_MAX);
     const late = t.mails.at(-1).body.message;
     expect(atob(late.attachments[0].contentBytes)).toBe(`${WED},Mo,"O'Neil, Jr",Cubbies\r\n`);
+  });
+
+  it('a Wednesday whose Thursday run never came is still recorded, by the next run\'s first step, once (IP-20261223-09)', async () => {
+    const db = d1Stub();
+    const t = await batchRig(TUE_159AM, { HISTORY_DB: db });
+    const seen = (night) => db.query('SELECT tag FROM seen_nights WHERE night = ?', night).length;
+    t.clock.t = Date.parse('2026-10-13T09:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-13T11:00:00Z'));
+    // Wednesday: two children come.
+    t.clock.t = Date.parse('2026-10-14T22:00:00Z');
+    await t.core.batch.recordCheckIn('662');
+    await t.core.batch.recordCheckIn('663');
+    // Thursday's batch is missed whole (the Worker was down from 5 AM to 11 PM); Friday finds nothing to record.
+    t.clock.t = Date.parse('2026-10-16T16:00:00Z');
+    await runAlarms(t, Date.parse('2026-10-16T20:00:00Z'));
+    expect(seen(WED)).toBe(0);
+    // Next Tuesday 5 AM: the first step of that run records Wednesday's night, with no help from a Thursday.
+    t.clock.t = Date.parse('2026-10-20T09:00:30Z');
+    await runAlarms(t, Date.parse('2026-10-20T09:03:00Z'));
+    expect(seen(WED)).toBe(2);
+    expect((await t.core.batch.openNight(WED)).attended).toBe(true);
+    // Done once: a later run writes nothing more for it.
+    const batches = db.batches;
+    expect(await t.core.batch.seenFromNight(WED)).toBe(2);
+    await t.core.batch.recordKeptNights('');
+    expect(db.batches).toBe(batches);
+    // Tonight (not over yet) is never recorded early.
+    t.clock.t = Date.parse('2026-10-21T22:00:00Z');
+    await t.core.batch.recordCheckIn('662');
+    await t.core.batch.recordKeptNights('');
+    expect(seen('2026-10-21')).toBe(0);
   });
 
   it('the store page: starts every child at least 10, takes shares off, never below zero, and tells the owner Thursday', async () => {

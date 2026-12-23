@@ -140,13 +140,6 @@ history keeps them).
 - Suggested fix: Read the allergies in their own try, and keep them in the catch.
 - Status: Open
 
-### IP-20261223-09: One Wednesday's attendance has one chance to be recorded
-- Severity: Low
-- Where: worker/src/batch.js:1056-1061 `THURSDAY_STEPS` `attendance`
-- What: Wednesday's check-ins reach `seen_nights` only in Thursday's run between 5 AM and 11 PM. If the run misses that window, the night is kept 9 days but never recorded, and the children who came show as "not seen" on the inactivate list.
-- Suggested fix: Also record any kept `batch:night:*` not yet recorded in the next run's first step. It makes no request.
-- Status: Open
-
 ### IP-20261223-10: The one-time look can be used up on a Wednesday
 - Severity: Low
 - Where: worker/src/batch.js:744-746 `lookOnce` (commit eae1528)
@@ -207,6 +200,13 @@ history keeps them).
 - Status: Open. The recipe is fixed (2082381). The film itself is still the old one until the owner runs `npm run reel` with his music file.
 
 ## Closed findings
+
+### IP-20261223-09: One Wednesday's attendance has one chance to be recorded
+- Severity: Low
+- Where: worker/src/batch.js:1056-1061 `THURSDAY_STEPS` `attendance`
+- What: Wednesday's check-ins reach `seen_nights` only in Thursday's run between 5 AM and 11 PM. If the run misses that window, the night is kept 9 days but never recorded, and the children who came show as "not seen" on the inactivate list.
+- Suggested fix: Also record any kept `batch:night:*` not yet recorded in the next run's first step. It makes no request.
+- Status: Fixed in the commit whose title ends (IP-20261223-09). The first step of every run now records any kept night before tonight that is not marked attended (batch.js recordKeptNights; no request); a night is marked once its check-ins are known to be written. The hash is in git log --grep=IP-20261223-09.
 
 ### IP-20261223-06: The inactivate list keeps a child who comes back
 - Severity: Medium

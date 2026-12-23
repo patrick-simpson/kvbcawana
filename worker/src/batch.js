@@ -28,7 +28,8 @@
 //     no header; /clubber/checkin_csv), MAILED to the owner, who uploads it by
 //     hand (owner 2026-12-12: "Manual for a while"). No request.
 //   THURSDAY 5 AM (catch-up that Thursday only): Wednesday's attendance into "not
-//     here lately" (no request), the completed books (5 clubs), and on a store
+//     here lately" (no request; a Thursday that never ran is made up by the first step
+//     of the next run, `recordKeptNights`), the completed books (5 clubs), and on a store
 //     night with spending the roster once more (the balances after the
 //     import). Then the late file and the store's share changes are mailed to
 //     the owner. The store's changes are WRITTEN to TwoTimTwo only when
@@ -521,6 +522,8 @@ export class Batch {
     const name = run.steps[run.i];
     /** @type {{ ok: boolean, error?: string, skip?: boolean }} */
     let r;
+    // The first step of every run also records any kept night Thursday's run missed (no request).
+    if (run.i === 0 && run.tries === 0) await this.recordKeptNights(run.kind === 'thu' ? addDays(run.date, -1) : '');
     try {
       r = await this.runStep(run, name);
     } catch (err) {
@@ -1057,11 +1060,50 @@ export class Batch {
    * @param {string} night
    */
   async recordAttendance(night) {
-    const data = await this.openNight(night);
-    const entries = this.hereIds(data).map((id) => ({ clubberId: id }));
-    try { if (this.core.recent && entries.length) await this.core.recent.record(night, entries); } catch (err) { console.error('[batch] attendance not recorded', err); }
-    this.statusDoc.data.lastReport = { night, ours: entries.length };
+    this.statusDoc.data.lastReport = { night, ours: await this.seenFromNight(night) };
     return { ok: true };
+  }
+
+  /**
+   * One kept night's check-ins into "not here lately" (no request). Marked `attended` in the night's
+   * own sealed doc once they are known to be written, so a later run does not do it again. Never throws.
+   * @param {string} night @returns {Promise<number>} how many check-ins the night holds
+   */
+  async seenFromNight(night) {
+    let ours = 0;
+    try {
+      await this.change(async (data) => {
+        const entries = this.hereIds(data).map((/** @type {string} */ id) => ({ clubberId: id }));
+        ours = entries.length;
+        if (data.attended) return false;
+        let written = 0;
+        if (this.core.recent && entries.length) written = await this.core.recent.record(night, entries);
+        // Nothing written for a night that had children: not known to have worked (no database, a failed
+        // write, or all of them already there). Left unmarked, the next run tries again; recording twice is harmless.
+        if (entries.length && !written) return false;
+        data.attended = true;
+        return true;
+      }, night);
+    } catch (err) { console.error('[batch] attendance not recorded', err); }
+    return ours;
+  }
+
+  /**
+   * Every kept night before tonight whose check-ins never reached "not here lately" (IP-20261223-09:
+   * Thursday's run missed its 5 AM to 11 PM window, so the one chance was gone). The first step of
+   * any run does it; no request. `skip` is the night the run's own attendance step will record.
+   * @param {string} skip
+   */
+  async recordKeptNights(skip) {
+    try {
+      const listed = await this.storage.list?.({ prefix: 'batch:night:' });
+      if (!listed) return;
+      const today = churchNight(this.now());
+      for (const key of [...listed.keys()].sort()) {
+        const m = /^batch:night:(\d{4}-\d{2}-\d{2})$/.exec(key);
+        if (m && m[1] < today && m[1] !== skip) await this.seenFromNight(m[1]);
+      }
+    } catch (err) { console.error('[batch] kept nights not recorded', err); }
   }
 
   /** On a store night with spending: the roster once more, for the balances after the import. @param {any} client @param {string} night @param {any} run */
