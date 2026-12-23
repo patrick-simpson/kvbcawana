@@ -4,8 +4,8 @@
 //
 // On a computer with no Playwright or no Chromium they still skip, saying which is missing
 // (`npm ci --prefix lobby`, then `npx --prefix lobby playwright install chromium`).
-// SITE_BROWSER_TESTS=required (CI's Windows job) makes a missing piece a FAILURE, so they can
-// never go quiet again.
+// SITE_BROWSER_TESTS=required (CI's site job, which gates the deploy, and its Windows job) makes a
+// missing piece a FAILURE, so they can never go quiet again.
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

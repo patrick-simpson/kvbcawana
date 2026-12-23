@@ -118,14 +118,6 @@ history keeps them).
 - Suggested fix: In both copies, count a yes only when the yes word is followed by nothing, punctuation or a date; refuse it when the rest holds "?", "/" or a word starting no, not, declin, refus, deni, withh or opt. Add the five values to test-server-helpers.cjs and worker/test/photos.test.js. Needs a release.
 - Status: Open
 
-### IP-20261223-03: The site's browser tests still skip in the job that gates the deploy
-- Severity: Medium
-- Where: .github/workflows/ci.yml:428-459 (`site` job), :466-506 (`windows` job); site/test/grandprixLayout.test.mjs:49-50 (commits 7794906, a25eb01)
-- What: Only the Windows job installs Chromium and sets `SITE_BROWSER_TESTS=required`, and that job is not one of the deploy's needs. The Linux `site` job has no Chromium, so the Cast, CSP and Grand Prix layout browser tests skip there, and a25eb01 turned the Grand Prix one from a failure into a skip.
-- Why it matters: A Cast TV that goes black, a broken rejoin or a CSP regression fails only the Windows job, and the site deploys anyway.
-- Suggested fix: In the `site` job, install Chromium (`npx --prefix lobby playwright install --with-deps chromium`) and set `SITE_BROWSER_TESTS: required` on the test step. Or make `windows` one of the deploy's needs. Update CLAUDE.md "CI and deploy" either way.
-- Status: Open
-
 ### IP-20261223-04: Three readers of the roster's Inactive column disagree about "N"
 - Severity: Medium
 - Where: worker/src/batch.js:304-309 `kidsFromRoster` (strict: only y, yes, true, 1, x, inactive); worker/src/clubmail.js:293 `recipientsByClub` and worker/src/gplookup.js:195 (any value means inactive); worker/test/fixtures.js:150 writes "N" for every active child
@@ -231,6 +223,14 @@ history keeps them).
 - Status: Open. The recipe is fixed (2082381). The film itself is still the old one until the owner runs `npm run reel` with his music file.
 
 ## Closed findings
+
+### IP-20261223-03: The site's browser tests still skip in the job that gates the deploy
+- Severity: Medium
+- Where: .github/workflows/ci.yml:428-459 (`site` job), :466-506 (`windows` job); site/test/grandprixLayout.test.mjs:49-50 (commits 7794906, a25eb01)
+- What: Only the Windows job installs Chromium and sets `SITE_BROWSER_TESTS=required`, and that job is not one of the deploy's needs. The Linux `site` job has no Chromium, so the Cast, CSP and Grand Prix layout browser tests skip there, and a25eb01 turned the Grand Prix one from a failure into a skip.
+- Why it matters: A Cast TV that goes black, a broken rejoin or a CSP regression fails only the Windows job, and the site deploys anyway.
+- Suggested fix: In the `site` job, install Chromium (`npx --prefix lobby playwright install --with-deps chromium`) and set `SITE_BROWSER_TESTS: required` on the test step. Or make `windows` one of the deploy's needs. Update CLAUDE.md "CI and deploy" either way.
+- Status: Fixed in the commit whose title ends (IP-20261223-03). The site job now installs Chromium (cached by the Playwright version) and runs the site's tests with SITE_BROWSER_TESTS=required; CLAUDE.md "CI and deploy" says so. The hash is in git log --grep=IP-20261223-03.
 
 ### IP-20261223-15: Cast's docs and a comment say the phone page never uses localStorage
 - Severity: Low

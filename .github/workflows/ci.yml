@@ -455,8 +455,33 @@ jobs:
         env:
           SITE_ORIGIN: ${{ vars.SITE_ORIGIN || 'https://awana.kvbchurch.org' }}
         run: node site/build.mjs
-      - name: Test the Pages Function
-        run: node --test site/test/*.test.mjs
+      # The site's browser tests (Cast, page policies, the Grand Prix layout) need Chromium. They run
+      # HERE too, because this job is one of the deploy's needs and the Windows job below is not: a
+      # Cast TV that goes black or a CSP slip must stop the deploy. SITE_BROWSER_TESTS=required fails
+      # the job when a piece is missing instead of skipping (site/test/browser.mjs). Chromium is
+      # cached the way the lobby's browser job does it (by the Playwright version in the lockfile);
+      # a cache hit still needs the system libraries, which live outside the cache.
+      - name: Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('./lobby/package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Chromium
+        id: pwcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - name: Install Chromium and its system libraries
+        if: steps.pwcache.outputs.cache-hit != 'true'
+        working-directory: lobby
+        run: npx playwright install --with-deps chromium
+      - name: Install Chromium's system libraries (browser cached)
+        if: steps.pwcache.outputs.cache-hit == 'true'
+        working-directory: lobby
+        run: npx playwright install-deps chromium
+      - name: Test the Pages Function and the site's pages, in a browser too
+        env:
+          SITE_BROWSER_TESTS: required
+        run: node --test --test-concurrency=2 site/test/*.test.mjs
 
   # The unit tests again on Windows (owner 2026-11-15). The owner's own PC is Windows, and
   # for weeks 20 tests failed there that passed here: Git for Windows had checked the
