@@ -6,6 +6,7 @@
 const lazy = require('./lazy');
 const events  = require('../events');
 const pickup = require('../pickup');
+const $logSafe = require('./log-safe');
 const fs    = require('fs');
 const path  = require('path');
 const $config = lazy('./config');
@@ -179,7 +180,7 @@ try {
     }
   }
 } catch (e) {
-  console.warn('[slides] Could not load lobby-slides.json — starting with no deck:', e.message);
+  console.warn('[slides] Could not load lobby-slides.json — starting with no deck:', $logSafe.logError(e));
 }
 
 function persistLobbySlides() {
@@ -280,7 +281,7 @@ try {
     }
   }
 } catch (e) {
-  console.warn('[settings] Could not load display-settings.json — starting with none:', e.message);
+  console.warn('[settings] Could not load display-settings.json — starting with none:', $logSafe.logError(e));
 }
 
 function persistDisplaySettings() {

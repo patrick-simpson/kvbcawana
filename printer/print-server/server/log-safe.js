@@ -30,16 +30,22 @@ function logUncaught(e) {
   return [e.name, ...frames].join('\n');
 }
 
-// The roster's photo answers for the log (eligibility.js rosterConsentSummary): the
-// spellings are what the line is for, but an answer somebody typed as a note
-// ("ask Ella's dad") is counted, not quoted. One word, or the same words on three
-// rows or more, is a spelling.
+// The roster's photo answers for the log (eligibility.js rosterConsentSummary). An
+// answer is shown only when every word of it is on this list ("Yes", "No", "not signed",
+// "Signed 9/1/2026", "?"). Anything else may be a name, even one word, even on the rows
+// of three children of one family, so it is counted as a note and not quoted. The
+// settings page, behind the sign-in, still shows the spelling.
+const ANSWER_WORDS = new Set(('yes y yep true t ok okay signed granted approved received consent consented allowed permitted on in file form returned ' +
+  'no n nope none false f non not nothing given asked answered declined decline denied refused withheld unsigned opt opted out do does photo photos picture pictures media video release permission ' +
+  'na a unknown unk pending tbd sure maybe see notes needs new and by mom dad parent parents all both please').split(' '));
+const isPlainAnswer = (v) => (v.match(/[^\W\d_]+|[^\x00-\x7F]+/g) || []).every((w) => ANSWER_WORDS.has(w.toLowerCase()))
+  && !/\d{3}[-. ]?\d{4}/.test(v);      // nor a phone number
 const A_NOTE = '(a note)';
 function consentForLog(summary) {
   const bucket = (b) => {
     const out = {};
     for (const [v, n] of Object.entries(b || {})) {
-      const k = !/\s/.test(v) || n >= 3 ? v : A_NOTE;
+      const k = isPlainAnswer(v) ? v : A_NOTE;
       out[k] = (out[k] || 0) + n;
     }
     return out;

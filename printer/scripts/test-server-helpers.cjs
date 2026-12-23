@@ -1506,9 +1506,16 @@ console.log('what a log line may say (IP-20261223-05)');
   check('while a child\'s row is read, only the kind and the place', /^Error in test-server-helpers\.cjs:\d+$/.test(logErrorPlace(other)) || logErrorPlace(other) === 'Error', logErrorPlace(other));
 
   const consent = consentForLog(rosterConsentSummary(['Yes', 'No', 'See mom', 'See mom', 'See mom', 'ask Zebedee first'].map((MedRelease) => ({ MedRelease }))));
-  check('a photo answer typed as a note is counted, not quoted; a spelling many rows share is shown',
+  check('a photo answer typed as a note is counted, not quoted; plain answers are shown',
     JSON.stringify(consent.medValues) === JSON.stringify({ Yes: 1, No: 1, 'See mom': 3, '(a note)': 1 })
     && consent.unrecognized.join() === 'See mom,(a note)' && !/Zebedee/.test(consentWarningFor(consent) || ''), JSON.stringify(consent));
+
+  // One word can be a name, and so can a note on the rows of three children of one family.
+  const typed = ['Zebedee', 'peanuts', 'Zebedee-says-no', 'EllaSample', 'No - ask Zebedee', 'Z\u00e9bed\u00e9e', 'call 555-0100', 'ask Zebedee first', 'ask Zebedee first', 'ask Zebedee first', 'not signed', 'Signed 9/1/2026', '?'];
+  const quiet = consentForLog(rosterConsentSummary(typed.map((MedRelease) => ({ MedRelease }))));
+  check('no one-word name, food, number or family note is quoted',
+    JSON.stringify(quiet.medValues) === JSON.stringify({ '(a note)': 10, 'not signed': 1, 'Signed 9/1/2026': 1, '?': 1 })
+    && quiet.unrecognized.join() === '(a note)', JSON.stringify(quiet));
 
   // No line of the server's own code puts a name, an allergy or a photo answer in the log.
   const dir = path.join(__dirname, '..', 'print-server');

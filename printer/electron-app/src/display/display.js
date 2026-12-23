@@ -86,8 +86,12 @@ function createDisplay(opts) {
   const logPath = path.join(dir, 'display.log');
   const staticFile = (name) => path.join(opts.staticDir, name);
 
+  // A file that is not JSON quotes a piece of itself in its error, and on a computer that
+  // prints as well the file may be the history: then only the kind of error and the place.
+  const errorText = (e) => (e instanceof SyntaxError || e.name === 'SyntaxError'
+    ? [e.name, ...String(e.stack || '').split('\n').filter((l) => /^\s+at /.test(l))].join('\n') : e.stack || e.message);
   function log(...parts) {
-    const line = `${new Date().toISOString()} ${parts.map((p) => (p instanceof Error ? p.stack || p.message : typeof p === 'string' ? p : JSON.stringify(p))).join(' ')}\n`;
+    const line = `${new Date().toISOString()} ${parts.map((p) => (p instanceof Error ? errorText(p) : typeof p === 'string' ? p : JSON.stringify(p))).join(' ')}\n`;
     try {
       fs.mkdirSync(dir, { recursive: true });
       if (fs.existsSync(logPath) && fs.statSync(logPath).size > 1024 * 1024) fs.renameSync(logPath, `${logPath}.1`);
