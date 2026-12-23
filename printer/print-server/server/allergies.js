@@ -69,7 +69,7 @@ const VOCAB = [
   { token: 'EGG', word: 'Egg', alone: 'egg, egs, egss, eggz, egg white, egg yolk, huevo', cued: 'mayo, mayonnaise, meringue' },
   { token: 'DYE', word: 'Dye',
     alone: 'dye, red dye, food dye, food coloring, food colouring, food color, food colour, artificial color, artificial colour, artificial coloring, artificial colouring, red40, red3, yellow5, yellow6, blue1, blue2, green3, tartrazine',
-    cued: 'coloring, colouring, red juice, red candy, red popsicle, red drink, red koolaid, red kool aid, red food' },
+    cued: 'coloring, colouring, red juice, red candy, red popsicle, red drink, red koolaid, red kool aid, red food, red icing, red frosting' },
 
   { token: 'FISH', word: 'Fish',
     cued: 'fish, fin fish, finfish, salmon, tuna, cod, tilapia, anchovy, sardine, halibut, trout, catfish, haddock, pollock, flounder, fish oil, fish stick, seafood, sea food, pescado' },
@@ -279,6 +279,8 @@ const REWRITES = [
   [/\bp\. ?b\.(?= ?(?:$|[^a-z]|al+erg))/g, 'pb '], [/\beegs(?= al+erg)/g, 'eggs'],
   [/\bw\/o\b/g, 'without '], [/\bb\/c\b/g, 'because '], [/\bw\/(?=\s|[a-z])/g, 'with '],
   [/\bhas ms\b\.?(?! [a-z]+ (?:for|as))/g, 'has illness ~ '],      // multiple sclerosis, not "Ms"
+  [/\beosinophilic (?:esophagitis|oesophagitis)\b/g, 'eoe'], [/\bmast cell(?: (?:activation(?: syndrome)?|disease|disorder))?\b/g, 'mcas'],
+  [/\bm ?& ?m'?s?\b/g, 'chocolate candy'],
   [/\bp\/n\b/g, 'peanut'], [/\bt\/n\b/g, 'tree nut'],
   [/\bgf\b/g, 'gluten free'], [/\bdf\b/g, 'dairy free'], [/\bef\b/g, 'egg free'], [/\bnf\b/g, 'nut free'],
   [/\b(?:pb|peanut butter) ?(?:&|and|n) ?(?:j|jelly)\b/g, 'pbj'], [/\bmac ?(?:&|and|n) ?cheese\b/g, 'macaroni cheese'],
@@ -590,6 +592,7 @@ function tidy(note) {
     .replace(/([^\w\s])(?: ?\1)+/g, '$1').replace(/\n[ \n]*\n/g, '\n\n');
   if (text.length > MAX_CHARS) { text = text.slice(0, MAX_CHARS); cut = true; }
   for (const [from, to] of EMOJI) text = text.replace(from, ` ${to} `);
+  text = text.replace(/\b(M(?:rs?|s)\.?|(?:[Ff]riends? of|[Ww]ith|[Bb]y) [A-Z][a-z]+) Berry\b(?! ?[Aa]l+erg| [Ff]ree)/g, '$1 aname');      // a surname: nobody is allergic to one Berry
   text = text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   text = readBoxes(text.replace(/[\u2611\u2612]/g, '[x]').replace(/\u2610/g, '[]').replace(/\[ ?[\u2713\u2714] ?\]/g, '[x]'));
   for (const [from, to] of REWRITES) text = text.replace(from, to);

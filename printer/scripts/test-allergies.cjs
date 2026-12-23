@@ -65,8 +65,11 @@ const WARNS = ['X', 'Allergic to X', 'He is allergic to X and gets hives', 'Seve
   'Allergic to X and also something else', 'allergic to something else besides X',
   // The net (allergy-net.js): a food is named and the rest is not plainly quiet
   'loves X, doctor says no', 'loves X, had a scary night after', 'never again: X', 'X did a number on him', 'X and he do not mix', 'X is off the menu now, sadly',
-  'he wants X, tell him no', 'X sends him to the bathroom', 'X was a disaster', 'Mom says X is ok, it is not', 'milk is fine, never X'];
-const SILENT = ['No X allergy', 'not allergic to X', 'Not allergic to garlic or X', 'no garlic, X or tofu allergies', 'Loves X', 'loves trains and X',
+  'he wants X, tell him no', 'X sends him to the bathroom', 'X was a disaster', 'Mom says X is ok, it is not', 'milk is fine, never X',
+  // ...and a thought run on with nothing between
+  'Mom is allergic to X and so is Theo shy at first', 'Dad has a X allergy and so does Ella call mom', 'loves pizza needs X free has an inhaler', 'X nearly killed him last year loves camp',
+  'X ok at home but not from school loves camp', 'crazy about X but gets hives'];
+const SILENT = ['crazy about X', 'Mom is allergic to X, Dad is not', 'no X allergy anymore', 'No X allergy', 'not allergic to X', 'Not allergic to garlic or X', 'no garlic, X or tofu allergies', 'Loves X', 'loves trains and X',
   'Mom is allergic to X', 'His brother is allergic to X, he is fine', 'Dad: X. Child: none', 'hates X', 'X is fine', "X doesn't bother him",
   'never had a problem with X', 'no issues with X',
   'His cousin who sits with him is allergic to X', 'Their dog is allergic to X', 'We avoid X because of his brother'];
@@ -175,7 +178,8 @@ const LONG = { 'dashes': 'allergies' + '-'.repeat(1e5), 'spaces': 'no' + ' '.rep
   'a few other': 'peanuts and a few other '.repeat(4000), 'something else': 'peanuts, something else, '.repeat(4000),
   'pets at home': 'allergic to cats we have a dog '.repeat(3300),
   'liked foods': 'loves milk, '.repeat(8000), 'dog or': 'dog or '.repeat(14000), 'his mom nuts': 'his mom nuts, '.repeat(7000), 'both': 'both '.repeat(20000),
-  'brother: nuts': 'brother: nuts, '.repeat(6600), 'nuts and': 'nuts and '.repeat(11000) };
+  'brother: nuts': 'brother: nuts, '.repeat(6600), 'nuts and': 'nuts and '.repeat(11000),
+  'so is': 'mom is allergic to nuts and so is ella '.repeat(2500), 'face got': 'face got '.repeat(11000), 'gives her': 'gives her a '.repeat(8000) + 'rash', 'ella nuts': 'ella nuts '.repeat(10000) };
 for (const [name, note] of Object.entries(LONG)) {
   // It takes a few milliseconds; a second is for a slow CI machine.
   const start = Date.now(); A.parseAllergies(note); const ms = Date.now() - start;
