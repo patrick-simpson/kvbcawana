@@ -2144,4 +2144,18 @@ module.exports = [
   ['No meds or food allergies', ''],
   ['EpiPen Jr. No other allergies', 'ALLERGY'],
   ['No meds. Not to be given ibuprofen', 'IBUPROFEN'],
+  // == "Nothing but" is "only" (IP-20261223-07) ==
+  ['Allergic to nothing but peanuts', 'NUTS'],
+  ['He is allergic to nothing but bees', 'BEES'],
+  ['Allergic to nothing but nuts and eggs', 'NUTS EGG'],
+  ['Allergies: nothing but shrimp', 'SHELLFISH'],
+  ['Reacts to nothing but latex', 'LATEX'],
+  ['Allergic to nothing but kiwano', 'ALLERGY'],
+  ['No allergies, nothing but bees', 'BEES'],
+  ['Nothing but nuts', 'NUTS'],
+  ['Allergic to nothing, but peanuts make him sick', 'NUTS'],
+  // ...but not when it is about something else, or somebody else
+  ['Mom is allergic to nothing but cats', ''],
+  ['Nothing but fun', ''],
+  ['Loves nothing but dogs', ''],
 ];

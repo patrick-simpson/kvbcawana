@@ -337,6 +337,8 @@ const REWRITES_2 = [
   [/\b(?:do|does) not (?:yet )?(?:know|think)\b/g, ' maybe '],
   [/\bnot (?:a |an )?(?:as |too |that |so |very |super |overly )?(?:severe(?:ly)?|serious(?:ly)?|bad(?:ly)?|terribl[ey]|deathly|life threatening|extreme(?:ly)?|very|super|just|only)\b/g, ' mild '],
   [/\botherwise (?:(?:he|she) is )?(?:fine|okay|ok|good|great|healthy)\b/g, ' '],
+  // "Allergic to nothing but peanuts" is allergic to peanuts
+  [/\b((?:allergic|intolerant|sensitive|reacts?|reacting|reactions?) to|allergy(?: to| is| are)?(?: ?[:?-])?) nothing but(?= (?!(?:he|she|they|we|i|the|his|her|our|my|mom|dad)\b)[a-z])/g, '$1'],
   // One word for "leave this one out" and one for "but"
   [/\b(?:with (?:the|an) ex[a-z]*ion (?:of|to|for)|except(?:ing|ion)?(?: for| is| to)?|excluding|minus|not (?:including|counting)|unless(?= [a-z]+ counts?\b)|other th[ae]n|besides|(?:aside|apart) (?:from|form)|outside of|(?:anything|nothing|everything|all) but|save for)\b/g, ' EXCEPT '],
   [/\b(?:however|although|though|tho|whereas)\b/g, ' but '],

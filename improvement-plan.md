@@ -119,13 +119,6 @@ history keeps them).
 - Suggested fix: Log a short fixed reason and the clubber id (or nothing), never the name, as the label-render fallback log already does. A test that no print-server log line holds a test child's name.
 - Status: Open
 
-### IP-20261223-07: "Allergic to nothing but peanuts" prints the plain ALLERGY sign, not NUTS
-- Severity: Low
-- Where: printer/print-server/server/allergies.js `REWRITES_2` (commit ddcec3e)
-- What: "anything but" is rewritten like "except"; "nothing but" is not. A sign still prints, but the wrong one.
-- Suggested fix: Add "nothing but" beside "anything but", with a row in allergy-notes.cjs.
-- Status: Open
-
 ### IP-20261223-08: A failed enrichment empties a child's allergies
 - Severity: Low
 - Where: printer/print-server/server/checkin-print.js:170-175 (older than this week)
@@ -173,6 +166,13 @@ history keeps them).
 - Status: Open
 
 ## Closed findings
+
+### IP-20261223-07: "Allergic to nothing but peanuts" prints the plain ALLERGY sign, not NUTS
+- Severity: Low
+- Where: printer/print-server/server/allergies.js `REWRITES_2` (commit ddcec3e)
+- What: "anything but" is rewritten like "except"; "nothing but" is not. A sign still prints, but the wrong one.
+- Suggested fix: Add "nothing but" beside "anything but", with a row in allergy-notes.cjs.
+- Status: Fixed in the commit whose title ends (IP-20261223-07). "Allergic to nothing but peanuts" is now read as "allergic to peanuts", so the peanut sign prints. Needs a release. The hash is in git log --grep=IP-20261223-07.
 
 ### IP-20261223-01: The new allergy reader prints no sign for some real allergies written in Notes
 - Severity: High
