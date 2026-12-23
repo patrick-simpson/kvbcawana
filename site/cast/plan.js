@@ -108,7 +108,7 @@ export function createPlan(ctx) {
   let luOpen = null;
   /** The deck the open row's strip is drawn from: { file, promise, pages } (one kept). */
   let luDoc = null;
-  /** The section whose title is being renamed: { id, el }. */
+  /** The section whose title is being renamed: { id, el, picked: its words were selected once }. */
   let renaming = null;
   /** A drag in progress (the desk). */
   let drag = null;
@@ -172,7 +172,13 @@ export function createPlan(ctx) {
         : keep.act ? $('plan-list').querySelector(`[data-act="${keep.act}"][data-id="${keep.id}"], [data-act="${keep.act}"][data-sec="${keep.id}"]`) : null;
       if (back) back.focus({ preventScroll: true });
     }
-    if (renaming && renaming.el) { renaming.el.focus(); }
+    if (renaming && renaming.el) {
+      renaming.el.focus();
+      // The old name is selected once, in the same step as the focus. Until 2026-12-23 it was
+      // selected a frame later: on a busy computer that caught letters already typed, and the
+      // next key wiped them, so a name was saved without its first letters.
+      if (!renaming.picked) { renaming.picked = true; renaming.el.select(); }
+    }
     // An empty plan of one section says so in a line (sections of their own show themselves).
     const bare = view.count === 0 && view.sections.length === 1;
     $('plan-empty').hidden = !bare;
@@ -366,7 +372,6 @@ export function createPlan(ctx) {
     // the same task) does not.
     input.addEventListener('blur', () => setTimeout(() => { if (input.isConnected && document.activeElement !== input) finish(true); }, 0));
     renaming.el = input;
-    requestAnimationFrame(() => { if (input.isConnected) { input.focus(); input.select(); } });
     return input;
   }
 

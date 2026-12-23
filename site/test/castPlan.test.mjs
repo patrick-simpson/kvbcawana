@@ -517,6 +517,34 @@ test('the desk: Coming up (super simple, mock-up v12-simple 1 and 4), thumbnails
   assert.deepEqual(w.shows.slice(before), [{ next: true }]);
 });
 
+test('the desk: a section renamed on a busy computer keeps every letter typed, whenever the next frame comes', async (t) => {
+  if (!browser) { t.skip(why || 'no browser'); return; }
+  const { page, w } = await open(t, 'desk', { width: 1920, height: 1600 });
+  await page.click('#plan-edit');
+  await page.waitForSelector('.pl-row .pl-grip');
+  // The computer is busy: no frame comes until the test lets one.
+  await page.evaluate(() => {
+    const real = window.requestAnimationFrame.bind(window);
+    const held = [];
+    window.requestAnimationFrame = (f) => { held.push(f); return 0; };
+    window.__frames = () => { window.requestAnimationFrame = real; for (const f of held) f(performance.now()); };
+  });
+  await page.dblclick('.pl-sec[data-id="bsecwelcome"] .pl-sec-title');
+  await page.waitForFunction(() => document.activeElement?.classList.contains('pl-rename'));
+  // The old name is selected already: typing replaces it.
+  await page.keyboard.type('Ope');
+  await page.evaluate(() => window.__frames());
+  await page.keyboard.type('ni');
+  // Something else goes up meanwhile and the list is drawn again: the field keeps its place.
+  w.plan = R.sanitizePlan({ ...w.plan, on: 'bentry00002' });
+  await page.waitForFunction(() => document.querySelector('.pl-row[data-id="bentry00002"]')?.dataset.state !== 'done');
+  await page.keyboard.type('ng');
+  assert.equal(await page.inputValue('.pl-rename'), 'Opening');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('.pl-sec[data-id="bsecwelcome"] .pl-sec-title')?.textContent === 'Opening');
+  assert.equal(w.edits.at(-1).sections[0].title, 'Opening');
+});
+
 test('the desk: a thumbnail picture that failed once is asked again on a later redraw, never in a tight loop', async (t) => {
   if (!browser) { t.skip(why || 'no browser'); return; }
   // The Worker fails each picture's first read; the desk may ask again after 700 ms (60 s live).
