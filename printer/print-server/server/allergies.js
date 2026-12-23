@@ -292,6 +292,13 @@ const REWRITES = [
   [/\bepi[\s-]?pens?\b|\bepi\b|\bepinephrine\b|\bauvi[\s-]?q\b|\badrenaline\b|\bsymjepi\b|\bauto[\s-]?injectors?\b|\bneffy\b/g, 'epipen'],
 ];
 
+// Foods that pets and stuffed animals are named after, for "our dog is Cashew" and
+// "Kiwi is her stuffed animal". Only in those words, with nothing after them, and
+// never "allergic to kiwi ...". Latex, wool or fur is what a toy is made of.
+const FOOD_NAME = '(?:peanuts?|cashews?|almond|walnut|pecan|pistachio|hazelnut|macadamia|chestnut|nutella|kiwi|mango|peach|peaches|plum|berry|blueberry|strawberry|cherry|banana|clementine|olive|pepper|ginger|cinnamon|nutmeg|cocoa|coconut|chocolate|butter|cheddar|honey|pickles?|bean|basil|barley|mustard|tofu|bacon)';
+const PET_OR_TOY = '(?:dogs?|cats?|pupp(?:y|ies)|kittens?|hamsters?|horses?|pony|bunny|rabbits?|bird|parrot|guinea pig|gerbil|goat|stuffed [a-z]+|stuffy|stuffie|teddy(?: bear)?|plush(?:ie)?|doll|blankie|lovey|toy)';
+const NAME_ENDS = '(?= *(?:$|[.,;!()\\n]|(?:and|but|who)\\b))';
+
 // The second round runs on corrected spelling, with hyphens already settled.
 const REWRITES_2 = [
   [/\b(?:al+erg(?:y|ies|ys|ens?|ists?|ias?)|al+erg)\b/g, 'allergy'],
@@ -338,6 +345,8 @@ const REWRITES_2 = [
   [/\b(?:mr|mrs|ms|miss|pastor|coach|dr) (?!says|said|avoid|no\b|not\b|allerg|thinks|wants|confirmed|told|and\b|or\b|is\b|has\b)[a-z]+/g, ' aname '],
   [/\b(his|her|our|their|the|my|family|pet|a) (dog|cat|puppy|kitten|hamster|horse|pony|bunny|rabbit|bird|fish) ([a-z]+)\b/g,
     (m, whose, pet, name) => (isKnownWord(name) && !/^(?:hair|fur|dander|pets?)$/.test(name) ? `${whose} ${pet} aname ` : m)],
+  [new RegExp(`\\b((?:the|our|his|her|my|their) (?:[a-z]+ )?${PET_OR_TOY} (?:is|are)) ${FOOD_NAME}(?: and ${FOOD_NAME})?${NAME_ENDS}`, 'g'), '$1 aname'],
+  [new RegExp(`(?<!\\b(?:to|from|no|avoid|and|or) )\\b${FOOD_NAME} (?:(?:is|are) |\\( ?|(?=the stuffed ))(?:the|our|his|her|my|their|an?) (?=(?:(?!allerg)[a-z]+ )?${PET_OR_TOY}${NAME_ENDS})`, 'g'), 'aname is her '],
   [/\b([a-z]+) (?=(?:soccer|baseball|football|basketball|hockey|softball|swim|street|st|road|rd|lane|ln|avenue|ave|drive|court|circle|blvd|boulevard|creek|grove|harbou?r|island|river|village|heights|township|hills?|ridge|valley|park|lake|beach|county|city|elementary|academy|preschool|daycare|church|queen|team|league|troop|farms?|barn|ranch|show|camp|costume|factory|company|restaurant|cafe|bakery|shop|store|movie|song|shirt|pajamas|toy)\b)/g,
     (m, name) => (isKnownWord(name) ? ' aname ' : m)],
   [/\b([a-z]+) (?=family\b)/g, (m, name) => (isKnownWord(name) && !countsAlone(name) ? ' aname ' : m)],     // the Berry family, not "penicillin family"
