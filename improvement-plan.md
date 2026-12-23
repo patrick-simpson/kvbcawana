@@ -140,13 +140,6 @@ history keeps them).
 - Suggested fix: Read the allergies in their own try, and keep them in the catch.
 - Status: Open
 
-### IP-20261223-13: No test that the new 6:30 and 7:00 club sweep stays off in low power
-- Severity: Low
-- Where: lobby/src/presentation/App.jsx `gameChange`, `ColorSweep` (commit e5403b6)
-- What: The code gates it on `!lowPowerNow` today, but no App-level test checks it, so the zero-animation rule has nothing guarding this path.
-- Suggested fix: One App test: game time A to B with low power on shows no `[data-sweep]`; with it off, exactly one.
-- Status: Open
-
 ### IP-20261223-14: Small leftovers: the look's redaction and a stale photo comment
 - Severity: Low
 - Where: worker/src/ttlook.js:24-37 `redact` (eae1528); printer/print-server/server/eligibility.js:395
@@ -179,6 +172,13 @@ history keeps them).
 - Status: Open. The recipe is fixed (2082381). The film itself is still the old one until the owner runs `npm run reel` with his music file.
 
 ## Closed findings
+
+### IP-20261223-13: No test that the new 6:30 and 7:00 club sweep stays off in low power
+- Severity: Low
+- Where: lobby/src/presentation/App.jsx `gameChange`, `ColorSweep` (commit e5403b6)
+- What: The code gates it on `!lowPowerNow` today, but no App-level test checks it, so the zero-animation rule has nothing guarding this path.
+- Suggested fix: One App test: game time A to B with low power on shows no `[data-sweep]`; with it off, exactly one.
+- Status: Fixed in the commit whose title ends (IP-20261223-13). New test file lobby/src/presentation/App.clubSweep.test.jsx (App.jsx itself untouched): one sweep with low power off, none with it on; checked by taking the low-power gate out once. The hash is in git log --grep=IP-20261223-13.
 
 ### IP-20261223-12: The gym wall's "Turn club on" can fail with no message once its menu is full
 - Severity: Low
