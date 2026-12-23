@@ -198,6 +198,22 @@ async function moreOptions(page) {
   if (await page.evaluate(() => document.getElementById('slides-editor').dataset.more === 'true')) return;
   await editorMore(page, /^More options$/);
   await page.waitForFunction(() => document.getElementById('slides-editor').dataset.more === 'true');
+  await laidOut(page);
+}
+
+/**
+ * The slide is at its place and size for the side panel. The panel comes in at once and the
+ * editor lays the slide out again on the next frame, and once more on the frame after its size
+ * watcher has seen the column change. A place or a scale read before that is the old, bigger
+ * slide's (on GitHub's Linux computer a press then landed above the box, and a drag of 100 made
+ * 112, IP-20261223-03). Nobody can press that fast: only a test reads the place between frames.
+ */
+async function laidOut(page) {
+  await page.evaluate(() => new Promise((done) => {
+    let frames = 3;
+    const next = () => { if (frames === 0) done(); else { frames -= 1; requestAnimationFrame(next); } };
+    next();
+  }));
 }
 
 /** Open the Slides place and make a new deck: the editor is open on it, with More options. */
