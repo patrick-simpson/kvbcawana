@@ -93,4 +93,38 @@ describe('inactivate children who have not come', () => {
     expect(file.csv).toContain('2026-10-14,Ivy,Gone,Sparks');
     expect(t.tt.calls.length).toBe(before);
   });
+
+  it('a child who checks in leaves the waiting list (a check-in reactivates; IP-20261223-06)', async () => {
+    const { t, owner } = await setup();
+    expect((await owner('POST', '/v1/inactivate', { ids: ['664', '663'] })).body.added).toBe(2);
+    // A finished entry is not the owner's to take back by a check-in.
+    const q = await t.core.inactivate.queue();
+    q['663'].s = 'done';
+    await t.core.inactivate.save(q);
+    t.clock.t = Date.parse('2026-10-14T22:00:00Z');   // Wednesday 6 pm
+    await t.core.batch.recordCheckIn('664');
+    await t.core.batch.recordCheckIn('663');
+    const s = (await owner('GET', '/v1/inactivate')).body;
+    expect(s.kids.map((k) => `${k.first} ${k.s}`)).toEqual(['Lu done']);
+    // A test day's check-in changes nothing, and a second check-in finds nothing to drop.
+    expect((await owner('POST', '/v1/inactivate', { ids: ['664'] })).body.added).toBe(1);
+    await t.core.batch.recordCheckIn('664', { testDay: true });
+    expect((await owner('GET', '/v1/inactivate')).body.waiting).toBe(1);
+    await t.core.batch.recordCheckIn('664', { ttt: true });
+    expect((await owner('GET', '/v1/inactivate')).body.waiting).toBe(0);
+  });
+
+  it('only a candidate joins the list: not an inactive child, not one the page says has come since the date', async () => {
+    const { t, owner } = await setup();
+    const before = t.tt.calls.length;
+    const a = await owner('POST', '/v1/inactivate', { ids: ['665', '999', '664'] });
+    expect(a.body).toMatchObject({ added: 1, skipped: 2 });
+    // The page names its date: Kit came on 10-07, so a date before that keeps Kit off, Lu (09-02) stays on.
+    const b = await owner('POST', '/v1/inactivate', { ids: ['662', '663'], since: '2026-10-01' });
+    expect(b.body).toMatchObject({ added: 1, skipped: 1 });
+    expect((await owner('GET', '/v1/inactivate')).body.kids.map((k) => k.first)).toEqual(['Mo', 'Lu']);
+    // A bad date is ignored, not trusted.
+    expect((await owner('POST', '/v1/inactivate', { ids: ['662'], since: 'soon' })).body).toMatchObject({ added: 1, skipped: 0 });
+    expect(t.tt.calls.length).toBe(before);
+  });
 });

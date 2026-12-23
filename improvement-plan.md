@@ -126,14 +126,6 @@ history keeps them).
 - Suggested fix: Log a short fixed reason and the clubber id (or nothing), never the name, as the label-render fallback log already does. A test that no print-server log line holds a test child's name.
 - Status: Open
 
-### IP-20261223-06: The inactivate list keeps a child who comes back
-- Severity: Medium
-- Where: worker/src/inactivate.js:96-108 `add`; batch.js `recordCheckIn` (commits 4e6c88d, a287c2a)
-- What: A queued child stays "waiting" until the owner cancels, even after checking in, and `add` accepts any roster id without checking the child is still a candidate.
-- Why it matters: Nothing is written to TwoTimTwo yet (`writes: 'off'`). Once the Inactivate step is built, a child queued Monday who comes Wednesday would be made inactive after club, against "a check-in reactivates".
-- Suggested fix: Drop a waiting id from `inactivate:queue` when the child checks in, and refuse ids that are not in `candidatesFrom(...)`. A test for each.
-- Status: Open
-
 ### IP-20261223-07: "Allergic to nothing but peanuts" prints the plain ALLERGY sign, not NUTS
 - Severity: Low
 - Where: printer/print-server/server/allergies.js `REWRITES_2` (commit ddcec3e)
@@ -215,6 +207,14 @@ history keeps them).
 - Status: Open. The recipe is fixed (2082381). The film itself is still the old one until the owner runs `npm run reel` with his music file.
 
 ## Closed findings
+
+### IP-20261223-06: The inactivate list keeps a child who comes back
+- Severity: Medium
+- Where: worker/src/inactivate.js:96-108 `add`; batch.js `recordCheckIn` (commits 4e6c88d, a287c2a)
+- What: A queued child stays "waiting" until the owner cancels, even after checking in, and `add` accepts any roster id without checking the child is still a candidate.
+- Why it matters: Nothing is written to TwoTimTwo yet (`writes: 'off'`). Once the Inactivate step is built, a child queued Monday who comes Wednesday would be made inactive after club, against "a check-in reactivates".
+- Suggested fix: Drop a waiting id from `inactivate:queue` when the child checks in, and refuse ids that are not in `candidatesFrom(...)`. A test for each.
+- Status: Fixed in the commit whose title ends (IP-20261223-06). A check-in now takes the child off the waiting list (Inactivate.dropWaiting, called by batch.js recordCheckIn), and POST /v1/inactivate refuses a child who is not a candidate (and, when the page sends its date as since, one seen on or after it; the settings card does not send it yet). The hash is in git log --grep=IP-20261223-06.
 
 ### IP-20261223-04: Three readers of the roster's Inactive column disagree about "N"
 - Severity: Medium

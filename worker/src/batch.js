@@ -918,12 +918,14 @@ export class Batch {
   recordCheckIn(clubberId, opts = {}) {
     const id = String(clubberId);
     if (!ID_RE.test(id) || opts.testDay) return Promise.resolve(true);
-    return this.change(async (data) => {
+    const recorded = this.change(async (data) => {
       const had = data.list.find((/** @type {any} */ e) => e.id === id && !e.undoneAt);
       if (had) { if (opts.ttt && !had.ttt) { had.ttt = true; return true; } return false; }
       data.list.push({ id, at: this.now(), ...(opts.bible ? { bible: true } : {}), ...(opts.friend ? { friend: true } : {}), ...(opts.ttt ? { ttt: true } : {}) });
       return true;
     });
+    // A child who comes back leaves the inactivate queue (owner 2026-12-17: a check-in reactivates; IP-20261223-06).
+    return recorded.then(async (r) => { await this.core?.inactivate?.dropWaiting(id); return r; });
   }
 
   /** A desk undo: the child leaves tonight's list (and any file not yet mailed). @param {string} clubberId */

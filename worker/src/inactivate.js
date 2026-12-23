@@ -14,7 +14,9 @@
 // only; names come from the kept roster when the owner reads it). The step that
 // presses TwoTimTwo's Inactivate button, a few a morning on Mon/Tue/Thu/Fri/Sat,
 // is built from Tuesday's one-time look (ttlook.js) behind its own off switch;
-// until then the queue simply waits. Owner only: the church session AND the
+// until then the queue simply waits. A check-in takes the child off the queue
+// (`dropWaiting`, called by batch.js recordCheckIn: "a check-in reactivates",
+// owner 2026-12-17), and POST refuses a child who is not a candidate. Owner only: the church session AND the
 // owner's code, or the owner's kept email sign-in (as givershares.js).
 
 import { fail, json } from './http.js';
@@ -47,6 +49,31 @@ export class Inactivate {
     this.batch = batch;
     this.recent = recent;
     this.now = now;
+    /** One change to the queue at a time (a check-in and the owner's tick can arrive together). @type {Promise<unknown>} */
+    this.chain = Promise.resolve();
+  }
+
+  /** @template T @param {() => Promise<T>} fn @returns {Promise<T>} */
+  serial(fn) {
+    const run = this.chain.then(fn);
+    this.chain = run.catch(() => {});
+    return run;
+  }
+
+  /**
+   * A child checked in: if they are waiting on the queue, they leave it (owner 2026-12-17: a
+   * check-in reactivates; IP-20261223-06). Done and problem entries stay as they are. Never throws.
+   * @param {string} id @returns {Promise<boolean>} true when a waiting entry was removed
+   */
+  dropWaiting(id) {
+    return this.serial(async () => {
+      try {
+        const items = await this.queue();
+        if (!items[id] || items[id].s !== 'waiting') return false;
+        delete items[id];
+        return await this.save(items);
+      } catch { return false; }
+    });
   }
 
   /** @returns {Promise<Record<string, { s: string, at: number }>>} */
@@ -90,26 +117,49 @@ export class Inactivate {
     return json({ ok: true, waiting: count('waiting'), done: count('done'), problems: count('unsure') + count('failed'), kids: list, writes: 'off' });
   }
 
+  /**
+   * Only a candidate joins: on the roster, active, not queued already and, when the page names the
+   * date (`since`), still with no night on or after it. Without a date the last check is skipped.
+   * @param {any} b
+   */
+  add(b) { return this.serial(() => this.addNow(b)); }
+
   /** @param {any} b */
-  async add(b) {
+  async addNow(b) {
     const ids = Array.isArray(b && b.ids) ? [...new Set(b.ids.map(String))] : [];
     if (!ids.length || ids.some((id) => !ID_RE.test(id))) return fail('Tick at least one child.', 400, { reason: 'bad-ids' });
     const r = await this.kids();
     if (!r) return fail("No roster is kept yet: it comes with Tuesday's batch.", 409, { reason: 'no-roster' });
     const items = await this.queue();
+    const since = typeof (b && b.since) === 'string' && DATE_RE.test(b.since) && !Number.isNaN(Date.parse(`${b.since}T12:00:00Z`)) ? b.since : '';
+    /** @type {Map<string, string>} */
+    let last = new Map();
+    if (since) {
+      const recent = this.recent();
+      const seen = recent ? await recent.lastSeenOf(ids) : null;
+      if (!seen) return fail('Our check-in records could not be read just now. Try again in a minute.', 503, { reason: 'no-records' });
+      last = seen;
+    }
+    // A date far ahead: every active child not yet queued is then "not seen since".
+    const candidate = new Set(candidatesFrom(r.kids, last, items, since || '9999-12-31').map((k) => k.id));
     let added = 0;
+    let skipped = 0;
     for (const id of ids) {
-      if (!r.kids[id] || items[id]) continue;
+      if (items[id]) continue;
+      if (!candidate.has(id)) { skipped += 1; continue; }
       if (Object.keys(items).length >= INACTIVATE_MAX) return fail(`The list holds ${INACTIVATE_MAX} children at most.`, 409, { reason: 'full' });
       items[id] = { s: 'waiting', at: this.now() };
       added += 1;
     }
     if (!(await this.save(items))) return fail('Could not save the list. Try again.', 503, { reason: 'not-saved' });
-    return json({ ok: true, added });
+    return json({ ok: true, added, skipped });
   }
 
   /** @param {any} b */
-  async cancel(b) {
+  cancel(b) { return this.serial(() => this.cancelNow(b)); }
+
+  /** @param {any} b */
+  async cancelNow(b) {
     const ids = Array.isArray(b && b.ids) ? b.ids.map(String) : [];
     const items = await this.queue();
     let removed = 0;
