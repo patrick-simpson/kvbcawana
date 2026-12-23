@@ -51,7 +51,8 @@ const WARNS = ['X', 'Allergic to X', 'He is allergic to X and gets hives', 'Seve
   'Grandma picks up. X allergy.', 'Has a hamster and is allergic to X', 'Seasonal allergies and X', 'EpiPen for X', 'Loves X but is allergic',
   'loves X, but it makes him itch', 'Mom says he is allergic to X', '1) X 2) garlic', 'Dad is allergic to tofu, she is allergic to X',
   'Allergies\n- X', 'Allergic to garlic/X', 'not allergic to garlic but allergic to X',
-  'Allergic to X can have tofu no problem', 'allergic to garlic and X which is hard to avoid', 'not allergic to garlic allergic to X', 'X makes him itch not an allergy'];
+  'Allergic to X can have tofu no problem', 'allergic to garlic and X which is hard to avoid', 'not allergic to garlic allergic to X', 'X makes him itch not an allergy',
+  'Allergic to X and also something else', 'allergic to something else besides X'];
 const SILENT = ['No X allergy', 'not allergic to X', 'Not allergic to garlic or X', 'no garlic, X or tofu allergies', 'Loves X', 'loves trains and X',
   'Mom is allergic to X', 'His brother is allergic to X, he is fine', 'Dad: X. Child: none', 'hates X', 'X is fine', "X doesn't bother him",
   'never had a problem with X', 'no issues with X',
@@ -59,6 +60,7 @@ const SILENT = ['No X allergy', 'not allergic to X', 'Not allergic to garlic or 
 for (const [thing, token] of Object.entries(EACH)) {
   for (const s of WARNS) { const n = s.replace('X', thing); check(n + ' \u2192 ' + token, A.parseAllergies(n).includes(token), 'got ' + A.parseAllergies(n)); }
   for (const s of SILENT) { const n = s.replace('X', thing); check(n + ' \u2192 nothing', A.parseAllergies(n).length === 0, 'got ' + A.parseAllergies(n)); }
+  { const n = 'Allergic to ' + thing + ' and also something else'; check(n + ' \u2192 ALLERGY too', A.parseAllergies(n).includes('ALLERGY'), 'got ' + A.parseAllergies(n)); }
   check('column: ' + thing, same(A.parseAllergyColumn(thing), [token]), 'got ' + A.parseAllergyColumn(thing));
 }
 
@@ -151,7 +153,8 @@ check('new lines are kept when spaces are squeezed', same(A.parseAllergies('Mom 
 const LONG = { 'dashes': 'allergies' + '-'.repeat(1e5), 'spaces': 'no' + ' '.repeat(1e5), 'lines': '\n '.repeat(5e4), 'commas': 'a,'.repeat(5e4), 'one word': 'a'.repeat(1e5),
   'misspellings': 'alergyc '.repeat(12500), 'words': 'allergic to nuts and he is ok '.repeat(3400), 'no': 'no '.repeat(33000), 'mom': 'mom '.repeat(25000), 'brackets': '('.repeat(1e5),
   'no problem': 'allergic to nuts no problem '.repeat(4000), 'cousins': 'his cousin who sits '.repeat(5000), 'can have': 'eggs can have milk '.repeat(5000),
-  'this is': 'this is eli '.repeat(8000), 'swelling': 'swell after '.repeat(8000), 'ruled out': 'ruled out '.repeat(10000), 'ages': 'ava (age 5) '.repeat(8000), 'or': 'no eggs or milk '.repeat(6000) };
+  'this is': 'this is eli '.repeat(8000), 'swelling': 'swell after '.repeat(8000), 'ruled out': 'ruled out '.repeat(10000), 'ages': 'ava (age 5) '.repeat(8000), 'or': 'no eggs or milk '.repeat(6000),
+  'a few other': 'peanuts and a few other '.repeat(4000), 'something else': 'peanuts, something else, '.repeat(4000) };
 for (const [name, note] of Object.entries(LONG)) {
   // It takes a few milliseconds; a second is for a slow CI machine.
   const start = Date.now(); A.parseAllergies(note); const ms = Date.now() - start;

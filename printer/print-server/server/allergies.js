@@ -213,7 +213,7 @@ const SPELLING = `peanut peanuts almond almonds cashew cashews walnut walnuts pi
   dairy wheat latex pollen lactose gluten celiac shellfish shrimp lobster salmon sesame coconut coconuts strawberry strawberries blueberry blueberries raspberry raspberries
   blackberry blackberries banana bananas avocado nectarine apricot tomato tomatoes chocolate mustard yogurt cheese
   penicillin amoxicillin ibuprofen aspirin antibiotic antibiotics tylenol codeine sunscreen perfume fragrance adhesive bandage bandages mosquito mosquitoes hornet hornets
-  epinephrine intolerant intolerance sensitivity allergy allergic allergies allergen anaphylaxis anaphylactic seasonal except excepting aside avoid benadryl`.split(/\s+/);
+  something epinephrine intolerant intolerance sensitivity allergy allergic allergies allergen anaphylaxis anaphylactic seasonal except excepting aside avoid benadryl`.split(/\s+/);
 const SPELLING_SET = new Set(SPELLING);
 
 // How many letters differ (a swap of two neighbours counts as one), up to max.
@@ -619,6 +619,25 @@ function helpers(items, words) {
 }
 const MEDICINES = new Set(['PENICILLIN', 'AMOXICILLIN', 'SULFA', 'ANTIBIOTICS', 'IBUPROFEN', 'ASPIRIN', GENERIC]);
 const ANIMALS = new Set(['CATS', 'DOGS', 'HORSES', 'PETS', 'FISH']);
+// An allergy nobody names, beside one that is named: "peanuts and also something
+// else", "milk and one other food we forgot", "nuts, others on file". The bare
+// ALLERGY prints too. Something that names it ("other nuts") has items and never
+// gets here; "other kids", "one more week" and "more info" are not such words.
+const MORE_THING = '(?:foods?|things?|stuff|items?|ingredients?|med|meds|medicines?|medications?|drugs?|products?|allergy|ones?)';
+const MORE_KIND = '(?:food|drug|med|medicine|medication|environmental|skin|outdoor|known|unknown|unnamed|minor|mild|severe|serious|new|different|possible)';
+const MORE_COUNT = '(?:an?|one|two|three|four|five|six|\\d+|some|few|several|many|multiple|various|certain|couple|lots?|bunch|types?|kinds?|sorts?|of|the|any|all)';
+const MORE_START = '(?:(?:also|too|so|does|forget|forgot|maybe|possibly|probably|perhaps|likely|even|then|to|with|has|have|is|are|was|be|may|might|could|it|there|theres|he|she|we|i|they|think|thinks|allergic|allergy|sensitive|intolerant|reacts?) )*';
+const MORE_END = '(?:$| (?:too|also|as well|maybe|unknown|that|which|we|i|his|her|mom|dad|not|on (?:the |his |her )?(?:file|form|list|paper|card|sheet)|listed)\\b)';
+const ONE_MORE_RE = new RegExp(`^${MORE_START}(?:(?:something|what) else\\b|(?:${MORE_COUNT} )*(?:(?:an)?other|more|additional|extra) (?:${MORE_KIND} )*${MORE_THING}\\b(?! (?:with|containing|made)\\b)|(?:${MORE_COUNT} |${MORE_KIND} )*(?:others?|another|more)${MORE_END})`);
+// "peanuts and a medicine", "milk and some foods", "eggs and unknown": only inside a list.
+const NO_NAME_RE = new RegExp(`^${MORE_START}(?:something|(?:${MORE_COUNT} |${MORE_KIND} )*(?:unknown|some|${MORE_THING}))${MORE_END}`);
+const OTHERS_RE = /\b(?:something|else|another|others?|more|several|multiple)\b/;
+const JUST_A_REMARK_RE = /^(?:one |an)?(?:other|more|another) things?\b/;       // "One more thing: he is shy"
+// "Allergic to several things, mostly peanuts" says there are more than one.
+const SEVERAL = `(?:several|many|multiple|various|numerous|lots of|a lot of|a bunch of|a few|two|three|four|five|six|[2-9]) (?:${MORE_KIND} )*`;
+const SEVERAL_RE = new RegExp(`\\b${SEVERAL}allergy\\b|\\b(?:allergic|intolerant|sensitive|reacts?|cannot (?:have|eat)|avoids?)(?: to)? ${SEVERAL}(?:foods?|things|medicines|medications|meds)\\b(?! (?:with|that|containing|made)\\b)`);
+const AMONG_RE = /\bamong (?:many |some |a few |several )?others?(?=$| (?:foods?|things|allergy)\b)/;
+
 // "4 cows and chickens", "2 dogs": how many there are at home.
 const isPet = (i) => i.token !== 'FISH' && ANIMALS.has(i.token);          // "no fish at home" may be about supper
 const isAnimal = (i, words) => isPet(i) || /^(?:cow|goat|pig|chicken|turkey|lamb)s?$/.test(words[i.at]);
@@ -916,6 +935,9 @@ function read(note, isColumn) {
   let carry = null;           // the quiet stance a plain item takes over from the piece before
   let likedItems = false;     // the "loves ..." before it named something in the lists
   let last = null;            // the last stance that was not a plain item
+  let another = false;        // the `pending` one is beside another allergy: "nuts and other allergies"
+  let several = false;        // "allergic to several things"
+  let count = 0;              // how many allergens were named and flagged
   let theirPen = false;       // "his cousin carries an EpiPen", for "...and so does he"
   let quiet = [];             // what was named without flagging, for "...but it makes him itch"
   if (isColumn && (pieces.length || note.includes('?'))) pending = 'heading';
@@ -923,6 +945,7 @@ function read(note, isColumn) {
   const flag = (items, sure) => {
     const counted = items.filter(i => sure || i.tier !== 'listed');
     for (const i of counted) { if (i.token === GENERIC) unknown = true; else found.add(i.token); }
+    count += new Set(counted.map(i => i.at)).size;
     if (counted.length) pending = null;
     return counted.length > 0;
   };
@@ -934,7 +957,30 @@ function read(note, isColumn) {
     pieces.slice(Math.max(0, n - 2), n).some(q => (q.unknown.length && /^(?:please )?no /.test(q.text) && q.finalStance === 'denied') ||
       (q.items.length && q.instruction && q.finalStance === 'warn' && q.items.every(i => i.tier === 'listed')));
 
+  // The last piece before this one that says more than "severe" or "EpiPen".
+  const saidBefore = (n) => {
+    let k = n - 1;
+    while (k > 0 && !pieces[k].items.length && !pieces[k].isStatement && !pieces[k].unknown.length && !pieces[k].strong && !pieces[k].none) k--;
+    return pieces[k];
+  };
+  // "Peanuts and also something else": see ONE_MORE_RE.
+  const isOneMore = (p, n) => {
+    if (!n || p.items.length || !['other', 'warn'].includes(p.stance)) return false;
+    const said = saidBefore(n), before = pieces[n - 1];
+    if (!said.flagged || (p.links.has('or') && !list && !/\bsomething else\b/.test(p.text))) return false;
+    if ((before.hard || before.soft) && !before.items.length && !p.strong) return false;                     // "gets hives and other things"
+    if (ONE_MORE_RE.test(p.text)) return p.strong || !(p.after.has(':') || (p.after.has('-') && p.words.length === 1) || (p.newSentence && JUST_A_REMARK_RE.test(p.text)));
+    return (p.links.has('and') || (list && !p.strong && /^(?:something|unknown|an?|some|certain)\b/.test(p.text))) && !p.newSentence && !p.after.has(':') && NO_NAME_RE.test(p.text) &&
+      (list || p.strong) && !/^(?:stuff|allergy|allergic|(?:mild|severe|serious|known|possible) allergy)$/.test(p.text);
+  };
+
   pieces.forEach((p, n) => {
+    const signs = count;
+    readPiece(p, n);
+    p.flagged = count > signs || (p.isMore === true);
+  });
+
+  function readPiece(p, n) {
     const before = pieces[n - 1];
     let { stance } = p;
     if (p.newSentence || p.links.has('but') || p.links.has('because') || (p.links.has('-') && carry !== 'relative' && carry !== 'label')) carry = null;
@@ -952,6 +998,10 @@ function read(note, isColumn) {
       return;
     }
     if (stance === 'relative' && p.device) theirPen = true;
+    if (stance === 'warn' && SEVERAL_RE.test(p.text)) several = true;
+    if (stance === 'warn' && AMONG_RE.test(p.text)) unknown = true;
+    p.isMore = isOneMore(p, n);
+    if (p.isMore && !p.strong) { unknown = true; p.finalStance = last = 'warn'; carry = null; return; }
     // "mom - eggs, him - nuts"
     if (last === 'relative' && /^(?:him|her|he|she|child|son|daughter)$/.test(p.text)) { carry = null; last = 'other'; return; }
     if (stance === 'warn' && before && !p.newSentence && aboutThatRelative(p, before)) stance = 'relative';
@@ -970,6 +1020,8 @@ function read(note, isColumn) {
         const strange = !p.items.length && !p.isStatement && p.unknown.length > 0 && !joking;
         if (strange) unknown = true;
         if (flag(p.items, true) || strange) { last = 'warn'; if (!list) openList(p); carry = null; return; }
+      } else if (stance === 'item' && last === 'warn' && before && !before.items.length && OTHERS_RE.test(before.text)) {
+        unknown = true; flag(p.items, true); p.finalStance = 'warn'; return;         // "allergic to something else besides peanuts"
       } else if (stance === 'item' && (last === 'warn' || last === 'like')) {
         carry = last === 'warn' ? 'denied' : 'like';
         return;
@@ -1058,6 +1110,7 @@ function read(note, isColumn) {
       if (p.strong && before && before.finalStance === 'denied' && (p.links.has('or') || p.links.has('/'))) { p.finalStance = 'denied'; return; }  // "no asthma or allergies"
       if (p.strong) {
         if (pending) unnamed = true;
+        another = p.isMore || (another && !!pending);
         pendingAt = n;
         pending = HEADING_LINKS.some(m => p.after.has(m)) ? 'heading' : 'said';
         if (opens && !list) openList(p);
@@ -1103,8 +1156,9 @@ function read(note, isColumn) {
     likedItems = p.items.length > 0 || p.after.has(':');
     if (!MEDICINE_HEADING_RE.test(p.text)) list = isColumn;
     keepQuiet(p, n, stance);
-  });
+  }
 
+  if ((pending && another) || (several && count === 1)) unknown = true;
   if (pending || /^\s*same as (?:last|before|previous)/.test(text)) unnamed = true;
   const named = [...found].some(t => t !== 'SEASONAL');   // hay fever never explains an EpiPen
   if (unknown || (unnamed && !named)) found.add(GENERIC);
