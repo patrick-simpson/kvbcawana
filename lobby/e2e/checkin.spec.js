@@ -65,6 +65,8 @@ async function stubSite(page, { kids, barf = true, simple = false } = {}) {
     noClub: null, tonightCalls: 0,
     /** A promise the roster answer waits on (a cold Worker signing in to the registration system). */
     rosterGate: null,
+    /** The Worker's own count (GET /v1/desk/tonight): a function; null = no route, the page counts its list. */
+    tonight: null,
   };
   const api = async (route, req) => {
     const u = new URL(req.url());
@@ -89,7 +91,7 @@ async function stubSite(page, { kids, barf = true, simple = false } = {}) {
       world.familiesCalls += 1;
       return route.fulfill(json(200, { households: world.households, ...(world.familiesAt ? { familiesAt: world.familiesAt } : {}) }));
     }
-    if (p === '/v1/desk/tonight') { world.tonightCalls += 1; return route.fulfill(json(404, { error: 'Not found.' })); }
+    if (p === '/v1/desk/tonight') { world.tonightCalls += 1; return route.fulfill(world.tonight ? json(200, world.tonight()) : json(404, { error: 'Not found.' })); }
     if (p === '/v1/stations') return route.fulfill(json(200, [station]));
     if (p === '/v1/print/status') {
       return route.fulfill(json(200, { queued: world.queued, leased: 0, done: world.printed, dead: 0, waitingToSeal: 0, checkThePrinter: [], pendingToSeal: 0, claims: { printed: world.printed }, stations: [station] }));
@@ -1673,4 +1675,149 @@ test('every child\'s name in a family tile is whole on a phone; a very large fam
   }
   await expect(page.locator('.fam', { hasText: 'Nine' }).locator('.kid')).toHaveText([...nine.slice(0, 6), '+3 more']);
   await page.evaluate(() => clearInterval(window.keep));
+});
+
+// ── The joyful moves (owner 2026-12-23; docs/rules/joy.md, checkin.md "The count turns over") ──
+
+/** Notes every turn of the count: how many boxes each one drew (a digit's faces, and the word). */
+const watchCount = (page) => page.addInitScript(() => {
+  window.turns = [];
+  addEventListener('DOMContentLoaded', () => new MutationObserver((list) => list.forEach((m) => m.addedNodes.forEach((n) => {
+    if (n.classList && n.classList.contains('turn')) window.turns.push({ boxes: n.querySelectorAll('i').length, hidden: n.getAttribute('aria-hidden'), text: n.textContent });
+  }))).observe(document.getElementById('count-pill'), { childList: true }));
+});
+const turns = (page) => page.evaluate(() => window.turns);
+/** The count is as the page draws it without any move: one number, nothing over it, nothing running. */
+const countAtRest = (page) => page.evaluate(() => {
+  const pill = document.getElementById('count-pill');
+  return { copies: document.querySelectorAll('.turn').length, moving: pill.getAnimations({ subtree: true }).length, parts: pill.childNodes.length, color: getComputedStyle(pill).color };
+});
+const AT_REST = { copies: 0, moving: 0, parts: 1, color: 'rgb(52, 86, 154)' };
+/** An evening with some children in already. */
+async function evening(page, { inAlready = 3, simple = true, ...rest } = {}) {
+  const stub = await stubSite(page, { kids: dozen(), barf: false, simple, ...rest });
+  stub.world.busyFirst = false;
+  stub.world.households = [];
+  stub.world.kids = stub.world.kids.map((k, i) => (i >= 12 - inAlready ? { ...k, checkedIn: true } : k));
+  await watchCount(page);
+  return stub;
+}
+const kidTile = (page, n) => page.locator(`.fam[aria-label^="Kid Fam${n}"]`);
+
+test('the count turns over when a check-in is confirmed, and just changes when it is the first number or goes down (owner 2026-12-23)', async ({ page }) => {
+  await evening(page, { inAlready: 8 });
+  await signIn(page);
+  await expect(page.locator('#count-pill')).toHaveText('8 in', { timeout: 10_000 });
+  await page.waitForTimeout(900);
+  expect(await turns(page)).toEqual([]);   // 0 to 8 is the list arriving, not eight children
+  await kidTile(page, '00').click();
+  // The right number is there from the start; the turning copy over it is drawn, not said.
+  await expect.poll(() => turns(page)).toEqual([{ boxes: 3, hidden: 'true', text: '' }]);
+  await expect(page.locator('#count-pill')).toHaveText('9 in');
+  await expect(page.locator('#count-pill')).toHaveAttribute('aria-label', '9 here now. Show who.');
+  await expect.poll(() => countAtRest(page), { timeout: 4000 }).toEqual(AT_REST);
+  // The tenth child: both digits, and they come round once more together.
+  await kidTile(page, '01').click();
+  await expect.poll(async () => (await turns(page)).length, { timeout: 5000 }).toBe(2);
+  expect((await turns(page))[1].boxes).toBe(7);
+  await expect(page.locator('#count-pill')).toHaveText('10 in');
+  await expect.poll(() => countAtRest(page), { timeout: 4000 }).toEqual(AT_REST);
+  // Undone: the number is simply the lower one.
+  await page.locator('#undo-btn').click();
+  await expect(page.locator('#count-pill')).toHaveText('9 in');
+  await page.waitForTimeout(600);
+  expect(await turns(page)).toHaveLength(2);
+  expect(await countAtRest(page)).toEqual(AT_REST);
+});
+
+test('the count never turns under an open sheet, a message or a typed name; with ?lowPower=1, reduced motion or no joy.js it just changes, and the page works the same', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const { world } = await evening(page);
+  world.kids[1] = { ...world.kids[1], first: 'Zed' };   // a name to type: the search looks at letters only
+  await signIn(page);
+  await expect(page.locator('#count-pill')).toHaveText('3 in', { timeout: 10_000 });
+  await page.waitForTimeout(400);
+  // A sheet is open when the answer comes.
+  let answer;
+  world.gate = new Promise((r) => { answer = r; });
+  await kidTile(page, '00').click();
+  await page.locator('#menu-btn').click();
+  answer(); world.gate = null;
+  await expect(page.locator('#count-pill')).toHaveText('4 in');
+  await page.locator('#menu-close').click();
+  // The cursor is in the search box.
+  await search(page).fill('Zed');
+  await search(page).press('Enter');
+  await expect(page.locator('#count-pill')).toHaveText('5 in');
+  await page.waitForTimeout(300);
+  expect(await turns(page)).toEqual([]);
+  // A message is up: the service refused somebody.
+  await search(page).blur();
+  world.refuseFor['708'] = 'no-event';
+  await kidTile(page, '08').click();
+  await expect(page.locator('#toast')).toHaveClass(/\bon\b/);
+  await kidTile(page, '03').click();
+  await expect(page.locator('#count-pill')).toHaveText('6 in');
+  await page.waitForTimeout(300);
+  expect(await turns(page)).toEqual([]);
+  await expect(page.locator('#toast')).not.toHaveClass(/\bon\b/, { timeout: 12_000 });
+  // A turn that has begun when a sheet opens is over at once.
+  await kidTile(page, '02').click();
+  await expect.poll(async () => (await turns(page)).length).toBe(1);
+  await page.locator('#menu-btn').click();
+  await expect.poll(() => countAtRest(page), { timeout: 700 }).toEqual(AT_REST);
+  await expect(page.locator('#count-pill')).toHaveText('7 in');
+
+  for (const [why, where, context, missing] of [
+    ['lowPower', '/checkin/?lowPower=1', {}, false],
+    ['reduced motion', '/checkin/', { reducedMotion: 'reduce' }, false],
+    ['joy.js did not load', '/checkin/', {}, true],
+  ]) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, ...context });
+    const other = await ctx.newPage();
+    const errors = [];
+    other.on('pageerror', (e) => errors.push(e.message));
+    await evening(other);
+    if (missing) await other.route(`${ORIGIN}/checkin/joy.js`, (r) => r.fulfill({ status: 503, body: 'no' }));
+    await signIn(other, where);
+    await expect(other.locator('#count-pill'), why).toHaveText('3 in', { timeout: 10_000 });
+    await other.waitForTimeout(400);
+    await kidTile(other, '00').click();
+    await expect(other.locator('#count-pill'), why).toHaveText('4 in');
+    await expect(kidTile(other, '00'), why).toContainText('Checked in ✓');
+    expect(await countAtRest(other), why).toEqual(AT_REST);
+    expect(await turns(other), why).toEqual([]);
+    if (!missing) expect(await other.evaluate(() => document.getAnimations().length), why).toBe(0);
+    expect(errors, why).toEqual([]);
+    await ctx.close();
+  }
+});
+
+test('with the Worker\'s own count: a child this page checks in counts at once, once, and the next answer takes over', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { world } = await evening(page);
+  let said = { checkedIn: 20, checkedOut: 1, byClub: { Cubbies: 12, Sparks: 8 } };
+  world.tonight = () => said;
+  await signIn(page);
+  await expect(page.locator('#count-pill')).toHaveText('20 in', { timeout: 10_000 });
+  await page.waitForTimeout(400);
+  const club = world.kids[0].club;
+  await kidTile(page, '00').click();
+  await expect(page.locator('#count-pill')).toHaveText('21 in', { timeout: 2000 });   // not 6 s later
+  expect(await turns(page)).toHaveLength(1);
+  // Tonight's clubs add up to the same number.
+  await page.locator('#count-pill').click();
+  await expect(page.locator('#tonight-total')).toContainText('21 here now');
+  const chips = await page.locator('#tonight-chips .chip').allTextContents();
+  expect(chips.reduce((n, c) => n + Number(c.match(/\d+$/)[0]), 0)).toBe(21);
+  expect(chips.find((c) => c.startsWith(club))).toBeTruthy();
+  await page.locator('#tonight-close').click();
+  // The Worker's next answer has the child in it, and one from another phone: 22, not 23.
+  said = { checkedIn: 22, checkedOut: 1, byClub: { Cubbies: 13, Sparks: 9 } };
+  await expect(page.locator('#count-pill')).toHaveText('22 in', { timeout: 12_000 });
+  // Undone before the next answer: back to what the Worker said.
+  await kidTile(page, '01').click();
+  await expect(page.locator('#count-pill')).toHaveText('23 in');
+  await page.locator('#undo-btn').click();
+  await expect(page.locator('#count-pill')).toHaveText('22 in');
 });

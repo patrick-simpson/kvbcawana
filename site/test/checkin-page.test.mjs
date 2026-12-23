@@ -136,4 +136,34 @@ describe('the check-in page', () => {
     assert.ok(keepers.length >= 4 && keepers.every((i) => i < out[0] || i > out[1]), 'keepPending is used only by check-ins');
     assert.ok(!/HELD[^\n]*PENDING|PENDING[^\n]*HELD/.test(src));
   });
+
+  // The joyful moves (owner 2026-12-23; docs/rules/joy.md, checkin.md "The count turns over").
+  it('the count turns over: joy.js is loaded by itself, and the page is whole without it', () => {
+    const needed = src.slice(src.indexOf('modules = Promise.all(['), src.indexOf('return modules;'));
+    assert.ok(needed.includes('/checkin/desk-transport.js') && !needed.includes('joy.js'), 'what checks children in never waits for a move');
+    assert.match(src, /import\('\/checkin\/joy\.js'\)\.then\([\s\S]{0,700}?\}\)\.catch\(function\(\) \{/);
+    // Without it, or before the first count is in, the number is drawn plainly, in the pill's one text node.
+    assert.match(src, /if \(!COUNT \|\| !countReady\) showCount\(n\);/);
+    assert.match(src, /\$\('count-pill'\)\.textContent = n \+ ' in';/);
+    // Off means finished: one answer for reduced motion and ?lowPower=1, and the director asks it.
+    assert.match(src, /function calm\(\) \{ return LOW_POWER \|\| /);
+    assert.match(src, /createDirector\(\{ still: calm,/);
+    assert.match(src, /\.still \*, \.still \*::before, \.still \*::after \{ animation: none !important; transition: none !important; \}/);
+  });
+
+  it('a child this page checked in counts at once, and never twice', () => {
+    assert.match(src, /function countSince\(k, sentAt\) \{ if \(SERVER_TONIGHT && sentAt === tonightAnswers\) SINCE\[kidKey\(k\)\]/);
+    // An answer that was out while a check-in was confirmed is left to the next one; a good one clears the list.
+    assert.match(src, /if \(asked !== rosterEpoch\) return;[^\n]*\n\s+SERVER_TONIGHT = t; SINCE = \{\}; tonightAnswers \+= 1;/);
+    assert.match(src, /delete SINCE\[entry\.key\];/);
+    // It asks the Worker for nothing more: still the one tick's call.
+    assert.equal((src.match(/desk\.tonight\(\)/g) || []).length, 1);
+  });
+
+  it('the moves keep nothing about a child: no storage, no console, no address', () => {
+    const moves = src.slice(src.indexOf('// ── The count turns over'), src.indexOf('function renderTonight('));
+    assert.ok(moves.length > 2000);
+    assert.ok(!/localStorage|sessionStorage|indexedDB|console\.|location\b|history\./.test(moves));
+    assert.ok(!/store:/.test(moves), 'nothing here plays once a night, so nothing is remembered');
+  });
 });

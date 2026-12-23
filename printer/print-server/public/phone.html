@@ -80,8 +80,15 @@
   .brand { flex: 0 1 200px; min-width: 0; display: block; }
   .brand-logo { display: block; width: 100%; height: auto; aspect-ratio: 1910 / 403; }
   .top h1 { flex: 0 0 auto; font-family: var(--f-shout); font-weight: 400; font-size: 20px; line-height: 1; white-space: nowrap; }
-  .pill { border: none; cursor: pointer; height: 40px; padding: 0 14px; border-radius: 20px; background: #fff; color: var(--c-blue-deep);
+  .pill { position: relative; border: none; cursor: pointer; height: 40px; padding: 0 14px; border-radius: 20px; background: #fff; color: var(--c-blue-deep);
     font-family: var(--f-label); font-size: 18px; letter-spacing: 0.05em; text-transform: uppercase; white-space: nowrap; }
+  /* The count turning over (turnCount): a copy of the words lies over the real ones until the
+     number has turned, each digit in a box as wide as itself. It is drawn, it is not text. */
+  .pill.turning { color: transparent; }
+  .turn { position: absolute; inset: 0; pointer-events: none; color: var(--c-blue-deep); }
+  .turn i { position: absolute; display: block; font-style: normal; }
+  .turn b { position: absolute; top: 0; left: -50%; width: 200%; font-weight: inherit; text-align: center; white-space: pre; }
+  .turn b::before { content: attr(data-d); }
   /* Record keeping and Exit full screen (owner 2026-10-22): big, plain, in the header row. */
   .hdr-btn { flex: none; display: inline-flex; align-items: center; gap: .35em; height: 48px; padding: 0 18px; border: 0; border-radius: 14px; cursor: pointer;
     background: #fff; color: var(--c-blue-deep); font-family: var(--f-shout); font-size: 20px; line-height: 1; text-decoration: none; white-space: nowrap; }
@@ -423,6 +430,7 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
   }
+  .still *, .still *::before, .still *::after { animation: none !important; transition: none !important; }   /* ?lowPower=1 */
 
   /* ── The service's state: busy, an old list, no internet, the printer ── */
   .down-note.bad { background: #FDE2E2; color: #7A1F23; }
@@ -784,6 +792,8 @@ var ITEMS = { bible: [], friend: [] };
 var CLUBS = ['Puggles', 'Cubbies', 'Sparks', 'T&T', 'Trek', 'Journey'];   // replaced by clubs.js's table when it loads
 var STATE = {};                // child key -> { status: 'pending'|'waiting'|'done'|'failed', left?, msg? } (the check-in queue)
 var SERVER_TONIGHT = null;     // GET /v1/desk/tonight: the Worker's own count, when it answers
+var SINCE = {};                // child key -> club: checked in from this page since that answer (countSince)
+var tonightAnswers = 0;        // how many of those answers have come
 var OPS = {};                  // Tonight row key -> { kind: 'undo'|'checkout', status: 'pending'|'waiting', left? } (the same queue)
 var LOCAL = { night: '', walkins: [], out: [], at: {} };   // what only this page knows tonight
 // Who was here the last two club nights: { names: {normName: true}, ids: {clubberId: true} }
@@ -1164,7 +1174,7 @@ function signOut(message) {
   BARF_LINES = {}; BARF_DONE = {}; applyBarf(null); renderBarfLines();
   KIDS = [];
   HOUSEHOLDS = null; familiesAt = 0; familiesStamp = null;
-  SERVER_TONIGHT = null;
+  SERVER_TONIGHT = null; SINCE = {}; countReady = false;
   RECENT = null; recentAskedAt = 0;
   leaderSelection = {};
   renderLeaderChips([]);
@@ -1316,7 +1326,7 @@ function setNoClub(data) {
   rosterLoaded = true;
   KIDS = [];
   ITEMS = { bible: [], friend: [] };
-  SERVER_TONIGHT = null;
+  SERVER_TONIGHT = null; SINCE = {}; countReady = false;
   $('down-note').hidden = true;
   if (!was) { $('search').value = ''; closeFamily(); }
   if (MODE === 'out') setMode('in');   // nobody to check out on a day with no club
@@ -1418,7 +1428,10 @@ var MOVE_EASE = 'cubic-bezier(.25,.7,.3,1)';
 var MOVED_GUARD_MS = 300;      // a tap this soon after the tile under it changed is not a choice
 var kd = { prev: {}, next: {}, fresh: 0 };
 var joy = {};
-function calm() { return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+// ?lowPower=1 or the device's own reduced motion: nothing on this page moves.
+var LOW_POWER = /[?&]lowPower=1(&|$)/.test(location.search);
+if (LOW_POWER) document.documentElement.classList.add('still');
+function calm() { return LOW_POWER || !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
 // A piece moves as one: a tile, or a family's tile with its strip (the strip and tile are inside it).
 function isPiece(e) { return !(e.parentNode && e.parentNode.closest && e.parentNode.closest('[data-k]')); }
 function beginKeyed(list) {
@@ -2433,10 +2446,11 @@ function checkInMany(entries, family) {
     };
     // Kept sealed until TwoTimTwo confirms it, so a reload sends it again (keepPending).
     keepPending(key, { clubberId: String(k.clubberId), name: k.name, club: k.club || '', choice: choice });
+    var sentAt = -1;
     enqueue({
       id: 'c:' + key,
       clubberId: k.clubberId,
-      go: function(signal) { return desk.checkIn({ clubberId: k.clubberId, name: k.name, club: k.club, shares: k.shares, gained: k.gained }, choice, { signal: signal }); },
+      go: function(signal) { if (sentAt < 0) sentAt = tonightAnswers; return desk.checkIn({ clubberId: k.clubberId, name: k.name, club: k.club, shares: k.shares, gained: k.gained }, choice, { signal: signal }); },
       // A hiccup or a minute with no answer: sent again by itself (the claim makes it safe).
       retryOn: true,
       // The roster shows them checked in: it landed.
@@ -2450,7 +2464,7 @@ function checkInMany(entries, family) {
         rosterEpoch += 1;
         saveLocal();
         joy[k.name.toLowerCase()] = true;
-        if (r.already) group.already++; else { group.ok++; group.kids.push(k); }
+        if (r.already) group.already++; else { group.ok++; group.kids.push(k); countSince(k, sentAt); }
         STATE[key] = { status: 'done', at: Date.now() };
         paint();
         tidySoon();
@@ -2816,7 +2830,12 @@ function refreshAll() {
     if (!data.stale) { saveRosterCache({ roster: data }); liveListArrived(); }
     lastRosterAt = Date.now();
     paint();   // the list shows now; the households and the count join it as they arrive
-    var more = [desk.tonight().then(function(t) { SERVER_TONIGHT = t; paint(); }, function() { /* the roster's own count stands */ }), refreshBarf()];
+    var asked = rosterEpoch;
+    var more = [desk.tonight().then(function(t) {
+      if (asked !== rosterEpoch) return;   // a check-in was confirmed meanwhile: is it in this count? The next one says.
+      SERVER_TONIGHT = t; SINCE = {}; tonightAnswers += 1;
+      paint();
+    }, function() { /* the roster's own count stands */ }), refreshBarf()];
     // The Worker read the households again (a newly registered child joins their family):
     // its roster answer says so with a new `familiesAt` (absent: the half-hour rule alone).
     var newFamilies = data.familiesAt !== undefined && data.familiesAt !== familiesStamp;
@@ -2827,6 +2846,7 @@ function refreshAll() {
     }
     return Promise.all(more).then(function() {
       rosterFetchInFlight = false;
+      if (unlockedState) countReady = true;
       paint();
       scheduleRosterPoll();
       setTimeout(loadRecent, 0);
@@ -2886,14 +2906,135 @@ function tonightCounts() {
   // The Worker's count is the whole church's: the youth page counts its own clubs.
   var s = ONLY ? null : SERVER_TONIGHT;
   if (s && isFinite(s.checkedIn)) {
-    return { checkedIn: Number(s.checkedIn), checkedOut: Number(s.checkedOut) || 0, byClub: s.byClub || byClub, server: true };
+    var since = Object.keys(SINCE), clubs = s.byClub || byClub;
+    if (since.length && s.byClub) {
+      clubs = {};
+      Object.keys(s.byClub).forEach(function(c) { clubs[c] = s.byClub[c]; });
+      since.forEach(function(key) { clubs[SINCE[key]] = (clubs[SINCE[key]] || 0) + 1; });
+    }
+    return { checkedIn: Number(s.checkedIn) + since.length, checkedOut: Number(s.checkedOut) || 0, byClub: clubs, server: true };
   }
   return { checkedIn: here.length, checkedOut: rows.length - here.length, byClub: byClub, server: false };
 }
+// The Worker's count is asked for 6 s after a check-in, so a child this page has just checked in
+// counts from here until then: the number answers the child in front of the desk. A check-in that
+// was still out when the last answer came may be in it already, and is left to the next answer.
+function countSince(k, sentAt) { if (SERVER_TONIGHT && sentAt === tonightAnswers) SINCE[kidKey(k)] = k.club || 'No club'; }
 function renderCount() {
   var n = tonightCounts().checkedIn;
+  if (COUNT) COUNT.set(countReady ? n : null);
+  if (!COUNT || !countReady) showCount(n);
+}
+
+// ── The count turns over ───────────────────────────────────────────────────
+// (owner 2026-12-23, "I like all eight of the moves you suggested"; docs/rules/joy.md, and
+// checkin.md "The count turns over".) shared/joy.js holds how things move and lets one thing play
+// at a time. It is loaded by itself, after the page: without it the number just changes.
+var MOVES = null;              // shared/joy.js, once it is here
+var director = null;           // who may play now (createDirector)
+var COUNT = null;              // when the number turns and when it just changes (createCount)
+var countReady = false;        // the first list and count are in, so a higher number is a child arriving
+var digitsWere = null;         // where the digits stood before the last change
+import('/checkin/joy.js').then(function(m) {
+  MOVES = m;
+  director = m.createDirector({ still: calm, places: { count: pillShows }, calm: deskIsBusy });
+  COUNT = m.createCount({ joy: director, id: 'count', place: 'count', after: 0, show: showCount, turn: turnCount });
+  if (unlockedState) renderCount();
+}).catch(function() { /* the number just changes */ });
+// The count is on the screen (a long list scrolls the bar away).
+function pillShows() {
+  if ($('count-pill').hidden || document.hidden) return false;
+  var r = $('count-pill').getBoundingClientRect();
+  return r.width > 0 && r.top >= 0 && r.bottom <= window.innerHeight;
+}
+// An open sheet or family page, a message, or the cursor in a field: nothing plays.
+function deskIsBusy() {
+  var a = document.activeElement;
+  return !!openSheet || $('fampage').classList.contains('on') || $('toast').classList.contains('on')
+    || !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+}
+// The number itself, plainly.
+function showCount(n) {
+  if (n == null) return;
+  digitsWere = MOVES && !calm() ? digitsNow() : null;
   $('count-pill').textContent = n + ' in';
   $('count-pill').setAttribute('aria-label', n + ' here now. Show who.');
+}
+// Where each digit and the word after them stand in the pill, the pill's own motion aside.
+function digitsNow() {
+  var pill = $('count-pill'), text = pill.firstChild, box = pill.getBoundingClientRect();
+  if (!text || !box.width) return null;
+  var cs = getComputedStyle(pill), wide = parseFloat(cs.width), kx = wide / box.width, ky = parseFloat(cs.height) / box.height;
+  var range = document.createRange(), digits = text.data.indexOf(' '), list = [];
+  var place = function(from, to) {
+    range.setStart(text, from); range.setEnd(text, to);
+    var r = range.getBoundingClientRect();
+    return { d: text.data.slice(from, to), x: (r.left - box.left) * kx, y: (r.top - box.top) * ky, w: r.width * kx, h: r.height * ky };
+  };
+  for (var i = 0; i < digits; i++) list.push(place(i, i + 1));
+  return { wide: wide, list: list, word: place(digits + 1, text.length) };
+}
+// The turning copy over the count (showCount has just drawn the new number under it).
+function turnCount(o) {
+  var was = digitsWere, now = digitsNow();
+  if (!was || !now) return;
+  var pill = $('count-pill'), cs = getComputedStyle(pill), size = parseFloat(cs.fontSize);
+  // The pill keeps its right side when the number gets wider.
+  was.list.forEach(function(d) { d.x += now.wide - was.wide; });
+  var ctx = document.createElement('canvas').getContext('2d');
+  ctx.font = cs.fontWeight + ' 200px ' + cs.fontFamily;
+  var m = ctx.measureText('H'), cap = m.actualBoundingBoxAscent * size / 200;
+  // How far down in a digit's box its middle is: the line it turns about.
+  var middle = now.list[0].h * m.fontBoundingBoxAscent / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent) - cap / 2;
+  var copy = el('span', 'turn');
+  copy.setAttribute('aria-hidden', 'true');
+  var play = function(node, track, at) {
+    var a = MOVES.asWaapi(track, px, { at: at || 0 });
+    o.piece.keep(node.animate(a.keyframes, a.options));
+  };
+  // Each digit in a box exactly as wide as itself, so it never touches the one beside it, and
+  // exactly where the real one is, so the browser rounds both to the same dot.
+  var box = function(home, d) {
+    var cell = el('i'), b = el('b');
+    cell.style.cssText = 'left:' + home.x + 'px;top:' + home.y + 'px;width:' + home.w + 'px;height:' + home.h + 'px;line-height:' + home.h + 'px;transform-origin:50% ' + px(middle);
+    b.dataset.d = d;
+    cell.appendChild(b);
+    copy.appendChild(cell);
+    return cell;
+  };
+  pill.appendChild(copy);
+  o.piece.keep(copy);
+  var cells = MOVES.tip({ from: o.from, to: o.to, extraTurn: o.extraTurn, h: cap * 1.24 });
+  for (var place = 0; place < Math.max(was.list.length, now.list.length); place++) {
+    var F = was.list[was.list.length - 1 - place], T = now.list[now.list.length - 1 - place];
+    var turns = cells.filter(function(c) { return c.place === place; })[0];
+    if (!turns) {
+      // A digit that stays only makes room for its neighbour.
+      play(box(T, T.d), MOVES.track({ x: [[0, F.x + F.w / 2 - T.x - T.w / 2], [500, 0, MOVES.CURVE.sway]] }), 100);
+      continue;
+    }
+    turns.faces.forEach(function(face, i) {
+      var cell = box(i ? T || F : F || T, face.text);
+      play(cell, face.track);
+      // On the white pill only the digit is shaded, by its opacity: a shaded block would be a grey box.
+      play(cell.firstChild, { dur: face.dark.dur, opacity: face.dark.opacity.map(function(k, j) { return [k[0], 1 - 0.45 * Math.max(k[1], face.light.opacity[j][1]), 'linear']; }) });
+    });
+  }
+  box(now.word, now.word.d);
+  pill.classList.add('turning');
+  o.piece.keep(function() { pill.classList.remove('turning'); });
+  movePill(MOVES.tipPlate(o.extraTurn), o.piece);
+}
+function px(n) { return n.toFixed(2) + 'px'; }
+// The pill's own part. It grows from its middle here, and from its foot when it is pressed.
+function movePill(track, piece) {
+  var half = $('count-pill').offsetHeight / 2;
+  var a = MOVES.asWaapi(track, px, { before: 'translateY(' + px(-half) + ') ' });
+  a.keyframes.forEach(function(k) { k.transform += ' translateY(' + px(half) + ')'; });
+  a.options.fill = 'none';
+  var move = $('count-pill').animate(a.keyframes, a.options), ends = Date.now() + track.dur;
+  // Its last frames may run out by themselves; a turn that is cut short takes the pill's part with it.
+  piece.keep(function() { if (ends - Date.now() > 60) move.cancel(); });
 }
 function renderTonight() {
   var t = tonightCounts();
@@ -3073,6 +3214,7 @@ function undoEntry(entry) {
   rowJob(entry, 'undo', function(signal) { return desk.undo(childOf(entry), { signal: signal }); }, function() {
     if (entry.kid) {
       entry.kid.checkedIn = false; rosterEpoch += 1;
+      delete SINCE[entry.key];
       if (STATE[entry.key] && STATE[entry.key].status === 'done') delete STATE[entry.key];   // still ticked in its place: back to come
     }
     saveLocal();

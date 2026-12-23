@@ -19,6 +19,8 @@ export const CHECKIN_MODULES = Object.freeze({
   'desk-transport.js': path.join(HERE, 'desk-transport.js'),
   'cloud-crypto.js': path.join(ROOT, 'shared', 'cloud-crypto.js'),
   'clubs.js': path.join(ROOT, 'shared', 'clubs.js'),
+  // The joyful moves (docs/rules/joy.md). The page loads it by itself: without it the count just changes.
+  'joy.js': path.join(ROOT, 'shared', 'joy.js'),
 });
 
 /**
