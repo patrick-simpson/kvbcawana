@@ -391,8 +391,8 @@ const ALLERGY_EMOJI = {
 // blank counts as unknown) ONLY A CLEAR YES lets a child be photographed:
 // noPhotoFor() flags the label with the crossed-out camera unless some release
 // column reads as yes and none reads as no. Blank, missing, "?", "unknown",
-// "pending" and any value this app cannot read all flag. A child the roster
-// does not list (a walk-in) has no record and is left to the leader.
+// "pending" and any value this app cannot read all flag. So does a child the
+// roster does not list (a walk-in): no record, so no yes on file.
 //
 // parseNoPhoto still answers "does this value say NO?", read generously on
 // purpose: TwoTimTwo's export has already changed the spelling once without

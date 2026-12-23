@@ -103,13 +103,6 @@ history keeps them).
 
 ## Open findings
 
-### IP-20261223-14: Small leftovers: the look's redaction and a stale photo comment
-- Severity: Low
-- Where: worker/src/ttlook.js:24-37 `redact` (eae1528); printer/print-server/server/eligibility.js:395
-- What: The one-time look's mail hides only the one child's exact-case names, not parents' or siblings' names in the script pieces it keeps (it went once, to the owner's mailbox). The eligibility comment still says a walk-in "is left to the leader"; since 088c42b a walk-in gets the no-photo camera.
-- Suggested fix: Hide names case-insensitively and drop script pieces that hold any roster name; reword the comment (left here: that file decides photos).
-- Status: Open. The Worker half is fixed in the commit whose title ends (IP-20261223-14, the look's redaction): `redact` hides the names in any capitals as whole words, and a script piece holding any roster name is left out and counted (`worker/src/ttlook.js`, `batch.js lookOnce`). A second commit with the same id hides every other roster name in the title, form lines and menu entries too, and catches a name cut at a script piece's edge; a parent's first name that no child on the roster has still cannot be caught, since only children's names are kept (the hashes are in git log --grep=IP-20261223-14). Still open: the stale comment in `printer/print-server/server/eligibility.js:395`.
-
 ### IP-20261216-08: The check-in extension's new fixed id needs checking on the desk laptop
 - Severity: Medium
 - Where: printer/extension/manifest.json `key`, printer/print-server/security.js:370 `EXTENSION_ID`, printer/electron-app/src/extension-sync.js `installExtension` (commit b0d1af4)
@@ -469,6 +462,13 @@ history keeps them).
 - Why it matters: A Cast TV that goes black, a broken rejoin or a CSP regression fails only the Windows job, and the site deploys anyway.
 - Suggested fix: In the `site` job, install Chromium (`npx --prefix lobby playwright install --with-deps chromium`) and set `SITE_BROWSER_TESTS: required` on the test step. Or make `windows` one of the deploy's needs. Update CLAUDE.md "CI and deploy" either way.
 - Status: Fixed in the commit whose title ends (IP-20261223-03). The site job now installs Chromium (cached by the Playwright version) and runs the site's tests with SITE_BROWSER_TESTS=required; CLAUDE.md "CI and deploy" says so, and docs/rules/cast.md (a second commit with the same id). The job could only be tried on GitHub's own computers: watch its first run after the push, because the deploy waits for it. The hashes are in git log --grep=IP-20261223-03.
+
+### IP-20261223-14: Small leftovers: the look's redaction and a stale photo comment
+- Severity: Low
+- Where: worker/src/ttlook.js:24-37 `redact` (eae1528); printer/print-server/server/eligibility.js:395
+- What: The one-time look's mail hides only the one child's exact-case names, not parents' or siblings' names in the script pieces it keeps (it went once, to the owner's mailbox). The eligibility comment still says a walk-in "is left to the leader"; since 088c42b a walk-in gets the no-photo camera.
+- Suggested fix: Hide names case-insensitively and drop script pieces that hold any roster name; reword the comment (left here: that file decides photos).
+- Status: Fixed in two commits: the look's redaction in the commits whose titles end (IP-20261223-14, the look's redaction), the eligibility comment in the one whose title ends (IP-20261223-14): a walk-in gets the no-photo camera, as the code does. The hashes are in git log --grep=IP-20261223-14.
 
 ## Review log
 
