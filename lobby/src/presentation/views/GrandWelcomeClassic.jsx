@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { motion } from 'framer-motion';
 import { parseChurchLogo } from '../../../../shared/churchLogo.js';
 import fullSvg from '../../../../shared/brand/logos/kvbc-awana-full.svg?raw';
@@ -8,8 +8,8 @@ import sparks from '../../../../shared/brand/logos/sparks-white.svg?url';
 import tnt from '../../../../shared/brand/logos/tnt-white.svg?url';
 import trek from '../../../../shared/brand/logos/trek-white.svg?url';
 import journey from '../../../../shared/brand/logos/journey-white.svg?url';
+import { BigPaper } from '../components/BigPaper.jsx';
 import { lineLanding } from '../components/ChurchMark.jsx';
-import { ConfettiBurst } from '../components/ConfettiBurst.jsx';
 import { Kicker } from '../components/Kicker.jsx';
 import { useLowPower } from '../hooks/useLowPower.js';
 import { CLUB_ORDER, KIT_CLUBS } from '../lib/kit.js';
@@ -34,19 +34,24 @@ import { EASE } from '../lib/motion-tokens.js';
  *   2.55  the church's full logo builds line by line (the logo sheet's own
  *         arrival: church line, Awana Clubs, tagline)
  *   4.20  the six club marks pop in a row under it, 0.2 apart
- *   5.70  club-colour confetti bursts from the middle
- *   ~6.5  everything at rest; it holds still to the end
+ *   5.52  WELCOME sinks a little: the wind-up
+ *   5.70  the big paper (components/BigPaper.jsx; owner 2026-12-23, in place of
+ *         about 100 confetti specks nobody could see from the back of the gym):
+ *         twelve big pieces out of each bottom corner, over the top and
+ *         fluttering down both sides, behind the words and the marks, and
+ *         WELCOME hops letter by letter as they go by. Once a night
+ *   10.40 everything at rest; it holds still to the end
  *
  * Every piece's last keyframe is its resting place (the bands' rest is off
  * the wall), so the low-power switch, reduced motion and ?vr=1 (which also
- * skips the bands and the confetti) show the finished frame. The corner logo
+ * skips the bands and the paper) show the finished frame. The corner logo
  * steps aside while it is up (SlideshowView reports it bare): never two
  * church logos at once. One colour, white, never an outline or a shadow on
  * the logo; club marks whole, never recoloured.
  */
 
 export const GRAND_WELCOME_CLASSIC_SEC = 15;
-export const BEATS = Object.freeze({ bands: 0, letters: 1.1, letterGap: 0.08, to: 2.15, logo: 2.55, marks: 4.2, markGap: 0.2, confetti: 5.7 });
+export const BEATS = Object.freeze({ bands: 0, letters: 1.1, letterGap: 0.08, to: 2.15, logo: 2.55, marks: 4.2, markGap: 0.2, paper: 5.52 });
 /** Every beat waits this long past the slide's own hold: the view under it (the countdown at 6:00) is still crossfading away. */
 export const LEAD = 0.7;
 
@@ -118,12 +123,6 @@ const bandRun = (i, lead) => ({
 export const GrandWelcomeClassic = ({ now, hold = 0 }) => {
   const lead = LEAD + hold;
   const still = useLowPower();
-  const [confetti, setConfetti] = useState(false);
-  useEffect(() => {
-    if (still) return undefined;
-    const t = setTimeout(() => setConfetti(true), (lead + BEATS.confetti) * 1000);
-    return () => clearTimeout(t);
-  }, [still, lead]);
   const m = (props) => (still ? {} : props);
   const night = `${(now ?? new Date()).toLocaleDateString([], { weekday: 'long' })} night`;
 
@@ -136,6 +135,7 @@ export const GrandWelcomeClassic = ({ now, hold = 0 }) => {
           ))}
         </div>
       )}
+      {!still && <BigPaper after={lead + BEATS.paper} />}
       <div className="pj-frame">
         <motion.div className="pj-grand__kicker" {...m(land(lead + BEATS.to, 0.4, { opacity: 0, y: '40%' }))}>
           <Kicker size="calc(2.4 * var(--u))">{night}</Kicker>
@@ -166,7 +166,6 @@ export const GrandWelcomeClassic = ({ now, hold = 0 }) => {
           ))}
         </div>
       </div>
-      {confetti && <ConfettiBurst />}
     </div>
   );
 };

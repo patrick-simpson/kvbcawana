@@ -165,3 +165,24 @@ test.describe('a break in the church calendar', () => {
     await expect(page.locator('[data-mode="shutdown"]').getByText('SEE YOU JANUARY 6!')).toBeVisible();
   });
 });
+
+// The big paper at six o'clock (src/presentation/components/BigPaper.jsx), in
+// real time: it comes behind the words and the club marks as the welcome
+// finishes, and the wall is cleared and still again before the pledge.
+test('the welcome throws its big paper, and is still again before the pledge', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('awanaSetupChecklistDismissed.v1', '1')); // nothing plays over the setup note
+  await page.goto('/countdown.html?now=2026-09-16T18:00:00');
+  const paper = page.locator('[data-big-paper]');
+  await expect(paper.locator('> div')).toHaveCount(24, { timeout: 15_000 });
+  await expect(paper).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.locator('[data-slide="welcome"]')).toBeAttached();
+  await expect(page.locator('.pj-grand__paper')).toBeEmpty();
+});
+
+test('with reduced motion the welcome is simply there, with no paper', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/countdown.html?now=2026-09-16T18:00:00');
+  await expect(page.locator('[data-grand-welcome="still"]')).toBeVisible();
+  await expect(page.locator('.pj-grand__mark')).toHaveCount(6);
+  await expect(page.locator('.pj-grand__paper')).toHaveCount(0);
+});

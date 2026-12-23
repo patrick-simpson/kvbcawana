@@ -382,7 +382,8 @@
   overflow: hidden;
   background: #000000;
 }
-.pj-grand__bands {
+.pj-grand__bands,
+.pj-grand__paper {
   position: absolute;
   inset: 0;
   pointer-events: none;

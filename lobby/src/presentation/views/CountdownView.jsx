@@ -13,6 +13,7 @@ import { HOUSE } from '../lib/kit.js';
 import { fitChipU } from '../lib/chip.js';
 import { useFontsReady } from '../hooks/useFontsReady.js';
 import { useLowPower } from '../hooks/useLowPower.js';
+import { cutPaper, wallAround } from '../lib/bigPaper.js';
 import { FILM, preloadFilm } from '../lib/grandWelcomeFilm.js';
 import { welcomeStyle } from '../../../../shared/grandWelcomeWeek.js';
 import { farMeetingDay, secondsUntil } from '../lib/schedule.js';
@@ -43,6 +44,8 @@ const STINGER_TIMES = [3600, 1800, 600, 300, 60];
  * moves. A countdown held at 0:00 (the remote's Back) stays stepped away.
  */
 export const FINAL_SEC = 10;
+/** The big paper is cut this long before the start (lib/bigPaper.js). */
+export const PAPER_SOON_SEC = 90;
 /** Backwards Night: the last seconds the wall shouts "!OG" instead of the clock. */
 export const GO_SEC = 3;
 
@@ -90,6 +93,18 @@ export const CountdownView = ({ now, target, theme, onSkip, onBareChange, backwa
   useEffect(() => {
     if (soon) preloadFilm();
   }, [soon]);
+  // Any other week the big paper of the 2D welcome is cut here instead, once: a
+  // tenth of a second's work on a slow computer, which 6:00 has no time for.
+  const paperSoon = !still && seconds <= PAPER_SOON_SEC && welcomeStyle(target) === 'classic';
+  const frame = useRef(/** @type {HTMLDivElement | null} */ (null));
+  useEffect(() => {
+    if (!paperSoon) return undefined;
+    const cut = setTimeout(() => {
+      const wall = wallAround(frame.current);
+      if (wall) cutPaper({ ...wall, up: backwards });
+    }, 0);
+    return () => clearTimeout(cut);
+  }, [paperSoon, backwards]);
   const away = {
     initial: false,
     animate: { opacity: final ? 0 : 1, transition: { duration: still ? 0 : DUR.settle, ease: EASE.exit } },
@@ -150,7 +165,7 @@ export const CountdownView = ({ now, target, theme, onSkip, onBareChange, backwa
         </motion.div>
       }
     >
-      <div className="pj-frame pj-countdown" data-countdown-final={final ? '1' : '0'}>
+      <div ref={frame} className="pj-frame pj-countdown" data-countdown-final={final ? '1' : '0'}>
         {/* The wrappers centre their lines as .pj-countdown does: nothing moves. */}
         <motion.div className="flex flex-col items-center" data-countdown-away {...away}>
           <Kicker color="#FFFFFF" size="var(--pj-countdown-kicker, calc(3.2 * var(--u)))" style={{ letterSpacing: '0.12em', marginRight: '-0.12em' }}>

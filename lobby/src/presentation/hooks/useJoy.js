@@ -11,10 +11,28 @@ import { isLowPower } from './useLowPower.js';
 /** What must not be disturbed now (one entry for each part of the page that said so). */
 const calm = new Set();
 
+/** What this page has played tonight: `{ date, done: [piece names] }`, never anything about a child. */
+export const JOY_KEY = 'awanaPresentationJoy.v1';
+/**
+ * Where it is written down. The copy of the ceremony in another room (?mirror=1)
+ * keeps its own list, in its own tab: on a computer that shows both, one would
+ * else use up the other's big paper. A preview at a made-up time (?now=) writes
+ * nothing: 6:00 must still have its paper on the evening it was tried out.
+ */
+const shelf = () => (FLAGS.mirror ? sessionStorage : localStorage); // blocked: the director remembers by itself
+const store = /[?&]now=/.test(window.location.search) ? undefined : {
+  get: () => JSON.parse(shelf().getItem(JOY_KEY) ?? 'null'),
+  set: (/** @type {{ date: string, done: string[] }} */ v) => shelf().setItem(JOY_KEY, JSON.stringify(v)),
+};
+
 export const joy = createDirector({
   now: () => Date.now(),
   still: isLowPower,
-  places: { count: () => true }, // the number has its chip to itself
+  places: {
+    count: () => true, // the number has its chip to itself
+    sides: () => true, // and the welcome's two sides are empty
+  },
+  store,
   calm: () => FLAGS.configure || calm.size > 0,
 });
 

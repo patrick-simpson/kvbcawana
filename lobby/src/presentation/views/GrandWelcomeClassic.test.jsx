@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { BEATS, GRAND_WELCOME_CLASSIC_SEC as GRAND_WELCOME_SEC, GrandWelcomeClassic as GrandWelcome, LEAD } from './GrandWelcomeClassic.jsx';
+import { WIND_UP, cutPaper } from '../lib/bigPaper.js';
 import { CLUB_ORDER, KIT_CLUBS } from '../lib/kit.js';
 import { setLowPowerPreference } from '../hooks/useLowPower.js';
 
@@ -15,9 +16,12 @@ describe('the classic grand welcome', () => {
   });
 
   it('comes to rest well inside its 15 seconds', () => {
-    // Confetti is the last beat: it bursts as the last mark lands.
-    expect(LEAD + BEATS.marks + 5 * BEATS.markGap + 0.5).toBeLessThanOrEqual(LEAD + BEATS.confetti + 1e-9);
-    expect(LEAD + BEATS.confetti + 3.5).toBeLessThan(GRAND_WELCOME_SEC);
+    // The big paper is the last beat: it leaves as the last mark lands (0.18 s of wind-up before it).
+    expect(BEATS.marks + 5 * BEATS.markGap + 0.5).toBeCloseTo(BEATS.paper + WIND_UP / 1000, 9);
+    const { ms } = cutPaper({ width: 1920, height: 1080, u: 19.2 });
+    // At rest 10.4 s into it: more than three seconds stand still before the pledge.
+    expect(BEATS.paper + ms / 1000).toBeLessThanOrEqual(10.4);
+    expect(LEAD + 0.15 + 10.4 + 3).toBeLessThan(GRAND_WELCOME_SEC);
   });
 
   it('spells WELCOME with a club colour under each letter, then the church logo and all six club marks', () => {

@@ -7,6 +7,7 @@ import { DUR, EASE } from '../lib/motion-tokens.js';
 import { LEAVE_TOTAL, holdThen } from '../lib/landing.js';
 import { HOUSE } from '../lib/kit.js';
 import { useEffectiveSchedule, useKeydown } from '../hooks/index.js';
+import { useQuiet } from '../hooks/useJoy.js';
 import { signOffWords } from '../lib/schedule.js';
 import { slideGesture, useTouch } from '../lib/touch.js';
 import { onRemoteGo, onRemoteStep } from '../lib/remoteSteps.js';
@@ -116,6 +117,9 @@ export const SlideshowView = ({ deck, now, onExit, onFinish, onBareChange, onInd
     onBareChange?.(bare);
   }, [bare, onBareChange]);
   useEffect(() => () => onBareChange?.(false), [onBareChange]);
+
+  // Pledges and the rest of the ceremony stand still (docs/rules/joy.md); the big paper is the welcome's.
+  useQuiet(slide.layout !== 'grand-welcome');
 
   // Auto-advance (leader can always advance manually first). The grand
   // welcome film ends its slide itself (GrandWelcome onEnd); its timer is only
