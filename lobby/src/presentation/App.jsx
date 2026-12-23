@@ -35,6 +35,7 @@ import { FinaleFilm } from './components/FinaleFilm.jsx';
 import { nightOf } from '../../../shared/scoreboard.js';
 import { useScoreboard } from '../hooks/useScoreboard.js';
 import { teamsFor } from '../../../shared/scoreboard.js';
+import { useQuiet } from './hooks/useJoy.js';
 import { useLowPower } from './hooks/useLowPower.js';
 import { SlideshowView } from './views/SlideshowView.jsx';
 import { ShutdownView } from './views/ShutdownView.jsx';
@@ -348,6 +349,9 @@ export const App = () => {
     if (!MIRROR || window.parent === window) return;
     try { window.parent.postMessage({ type: MIRROR_MESSAGE, ceremony }, window.location.origin); } catch { /* host gone */ }
   }, [ceremony]);
+
+  // The joyful moves (docs/rules/joy.md) keep still while one of these has the wall.
+  useQuiet(Boolean(backup || finale || scoringClub || shareGift));
 
   useProjectorScreen({
     enabled: !CONFIGURE && !MIRROR,

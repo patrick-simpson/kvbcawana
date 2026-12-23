@@ -9,6 +9,8 @@ import { ConfettiBurst } from '../components/ConfettiBurst.jsx';
 import { BigTimer } from '../components/BigTimer.jsx';
 import { Headline } from '../components/Headline.jsx';
 import { StepChip } from '../components/StepChip.jsx';
+import { TipNumber } from '../components/TipNumber.jsx';
+import { useQuiet } from '../hooks/useJoy.js';
 import { useLowPower } from '../hooks/useLowPower.js';
 import { CakeArt } from '../../components/BirthdayArt.jsx';
 import { secondsUntil } from '../lib/schedule.js';
@@ -110,6 +112,8 @@ export const GameTimeView = ({ now, window: gameWindow, endsAt, tally, clock = n
   // time on its label.
   const warning = warningUntil(endsAt, now);
   const tone = WARNING_TONES[warning];
+  // The last two minutes belong to the call: a number that goes up just changes.
+  useQuiet(warning !== 'none');
 
   // The last state we ANNOUNCED, not the last state rendered: a
   // re-render (a tally arriving, a birthday resolving) must never
@@ -251,21 +255,15 @@ export const GameTimeView = ({ now, window: gameWindow, endsAt, tally, clock = n
             exit={{ opacity: 0, y: -10, transition: { duration: DUR.exit, ease: EASE.exit } }}
           >
             {clubCounts.map(({ club, count }) => (
-              // Remount on each increment: leaders see the arrival land as a
-              // little pop, same trick as the signage tally.
-              <motion.span
-                key={`${club.id}-${count}`}
-                className="inline-block"
-                initial={{ scale: 1.25 }}
-                animate={{ scale: 1, transition: { duration: DUR.pop, ease: EASE.pop } }}
-              >
-                <StepChip
-                  label={clubCounts.length > 1 ? club.name : 'Checked in'}
-                  value={count}
-                  size="var(--pj-game-tally, calc(2.3 * var(--u)))"
-                  plate={club.deep}
-                />
-              </motion.span>
+              // Leaders see an arrival land: the number tips over to the next one.
+              <TipNumber
+                key={club.id}
+                id={`count-${club.id}`}
+                label={clubCounts.length > 1 ? club.name : 'Checked in'}
+                value={count}
+                size="var(--pj-game-tally, calc(2.3 * var(--u)))"
+                plate={club.deep}
+              />
             ))}
           </motion.div>
         )}

@@ -1,6 +1,7 @@
 import React, { useSyncExternalStore } from 'react';
 import { FLAGS } from '../lib/flags.js';
 import { useDisplayLogin } from '../../hooks/useDisplayLogin.js';
+import { useQuiet } from '../hooks/useJoy.js';
 
 // First-run helper: a new screen needs to be logged in with the church's
 // passphrase, which connects it to the live channel and provisions the
@@ -95,6 +96,7 @@ export function useSetupNeeded() {
  */
 export const SetupChecklist = ({ touch = false, inSheet = false, onSetUp }) => {
   const { show, loggedIn } = useSetupNeeded();
+  useQuiet(show);
   if (!show) return null;
 
   if (touch) {
