@@ -361,6 +361,10 @@ const REWRITES_2 = [
 // A new sentence with no comma: "no peanut butter she is allergic".
 const RUN_ON_RE = /\b([a-z]+) (?=(?:he|she|they|child) (?:is|has|cannot|does|can|gets|reacts|loves|likes|carries|breaks)\b)/g;
 const NO_BREAK_AFTER = new Set('if when whenever that what which while after before until unless think thinks thought says said say know knows believe hope sure why how where as anything food foods thing things everything stuff only and or maybe but because so once told does is'.split(' '));
+// "allergic to cats we have a dog", "cat allergy has two dogs". Not when more things
+// follow, they may be the rest of the list: "egg allergy has a dog, bananas".
+const HAS_PET_RE = /\b([a-z]+) (?=(?:(?:we|i|they) )?(?:has|have|got|own|owns) (?:(?:an?|one|two|three|four|\d+|some|our own) )?(?:[a-z]+ )?(?:dog|cat|puppy|kitten|hamster|horse|pony|bunny|rabbit|bird)(?:s|ies)?\b)/g;
+const PET_WORD_RE = /^(?:dog|cat|puppy|puppies|kitten|hamster|horse|pony|ponies|bunny|bunnies|rabbit|bird)s?$/;
 // "allergic to tree nuts can eat peanuts", "it gives her a rash tylenol is ok"
 const NEW_VERB_RE = /\b([a-z]+) (?=(?:can|cannot) (?:have|eat|drink|take|be around)\b(?! (?:it|them|any)\b)|(?:very |highly |severely )?allergic to\b)/g;
 const NEW_ITEM_RE = /\b(?:([a-z]+) )?([a-z]+) ([a-z]+) (?=(?:(?:is|are) )?(?:ok|okay|fine)\b|(?:makes?|gives?|upsets?|bothers?) (?:him|her|his)\b)/g;
@@ -415,6 +419,10 @@ function tidy(note) {
   const me = THIS_ONE_IS_FINE_RE.exec(text);
   if (me) text = text.replace(NAME_HAS_IT_RE, (m, name) => (name.slice(0, 3) === me[1].slice(0, 3) || isPlainWord(name) ? m : 'sibling '));
   text = text.replace(RUN_ON_RE, (m, prev) => (NO_BREAK_AFTER.has(prev) ? m : prev + ' ~ '));
+  text = text.replace(HAS_PET_RE, (m, prev, at, all) => {
+    const rest = all.slice(at + m.length).match(/^[^.;!\n]*/)[0].match(/[a-z]+/g);
+    return (prev === 'allergy' || isKnownWord(prev)) && rest.every(w => !isKnownWord(w) || PET_WORD_RE.test(w)) ? prev + ' ~ ' : m;
+  });
   text = text.replace(NEW_VERB_RE, (m, prev) => (prev === 'allergy' || isKnownWord(prev) ? prev + ' ~ ' : m));
   text = text.replace(NEW_ITEM_RE, (m, one, two, three) => {
     const twoWords = PHRASES.has(singular(two) + ' ' + singular(three));              // "peanut butter is ok"
@@ -907,6 +915,7 @@ const MEAT_RE = /^(?:meat|chicken|turkey|lamb|venison|poultry|gravy|hot ?dog|gel
 // The painkiller that is given in place of another one.
 const PAINKILLER_ONLY_RE = /^(?:only|just) (?:tylenol|acetaminophen|motrin|advil|ibuprofen)\b|\b(?:tylenol|acetaminophen|motrin|advil|ibuprofen) (?:only|instead)$/;
 const AVOID_IT_RE = /\b(?:avoid|away|cannot (?:have|eat|drink|be|get|go|touch|tolerate)|not allowed)\b/;                // "loves them but can't have them"
+const CANNOT_BE_NEAR_RE = /\b(?:cannot|not|away|avoids?)\b.*\b(?:near|around|from|touch|pet)$/;           // "we have a dog he cannot be near"
 const POINTS_BACK_RE = /\b(?:it|which|they|them|that|those|these|this|all|both|either|too)\b/;
 const CHILD_TOO_RE = /^so (?:does|is|has|do|are) (?:he|she|child|we)|^(?:he|she|child|him|her|(?:his |her |my |our )?(?:son|daughter)) (?:(?:does|is|has|it|may|might|could|probably|be) )*(?:too|as well)$|^(?:he|she|child) (?:needs|has|carries) one(?: (?:too|as well))?$|^same (?:for|with) (?:him|her|child)|^as (?:is|does) (?:he|she)/;
 const OPENS_LIST_RE = /\b(?:allergic|anaphylactic|intolerant|reacts?|reactions?|sensitivity)(?: [a-z]+)? (?:to|from|with)\b|\ballergy (?:to|includes?|are|is|of)\b/;
@@ -1094,11 +1103,12 @@ function read(note, isColumn) {
       // Nothing named here. "Loves cats but is allergic", "it gives her hives":
       // the allergen was named just before.
       const but = p.links.has('but') || p.links.has('because');
-      const pointsBack = POINTS_BACK_RE.test(p.text);
+      const dangling = CANNOT_BE_NEAR_RE.test(p.text);
+      const pointsBack = POINTS_BACK_RE.test(p.text) || dangling;
       if (ADJECTIVE_RE.test(p.text) || p.hard || p.soft || (p.strong && but) || (pointsBack && AVOID_IT_RE.test(p.text))) {
         // "Dogs are fine, cats make her sneeze - allergic": the cats explain it.
         const near = !but && before && before.finalStance === 'warn' && before.items.length ? n - 1 : n - 2;
-        const meant = quiet.filter(q => (pointsBack && q.at >= n - 4) ||
+        const meant = quiet.filter(q => (pointsBack && q.at >= n - 4 && !(dangling && ['relative', 'denied'].includes(q.stance))) ||
           (q.at >= near && !p.newSentence && !['denied', 'relative'].includes(q.stance) && (p.strong || p.hard || but || q.when || MAKES_ILL_RE.test(p.text) || ['other', 'medicine', 'eats'].includes(q.stance))));
         for (const q of meant) {
           // "Benadryl in her backpack, swells up" is the help; "gave her Benadryl, broke out" may be the harm.

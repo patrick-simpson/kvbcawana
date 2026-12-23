@@ -154,7 +154,8 @@ const LONG = { 'dashes': 'allergies' + '-'.repeat(1e5), 'spaces': 'no' + ' '.rep
   'misspellings': 'alergyc '.repeat(12500), 'words': 'allergic to nuts and he is ok '.repeat(3400), 'no': 'no '.repeat(33000), 'mom': 'mom '.repeat(25000), 'brackets': '('.repeat(1e5),
   'no problem': 'allergic to nuts no problem '.repeat(4000), 'cousins': 'his cousin who sits '.repeat(5000), 'can have': 'eggs can have milk '.repeat(5000),
   'this is': 'this is eli '.repeat(8000), 'swelling': 'swell after '.repeat(8000), 'ruled out': 'ruled out '.repeat(10000), 'ages': 'ava (age 5) '.repeat(8000), 'or': 'no eggs or milk '.repeat(6000),
-  'a few other': 'peanuts and a few other '.repeat(4000), 'something else': 'peanuts, something else, '.repeat(4000) };
+  'a few other': 'peanuts and a few other '.repeat(4000), 'something else': 'peanuts, something else, '.repeat(4000),
+  'pets at home': 'allergic to cats we have a dog '.repeat(3300) };
 for (const [name, note] of Object.entries(LONG)) {
   // It takes a few milliseconds; a second is for a slow CI machine.
   const start = Date.now(); A.parseAllergies(note); const ms = Date.now() - start;

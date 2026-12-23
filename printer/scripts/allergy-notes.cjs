@@ -1924,4 +1924,20 @@ module.exports = [
   ['allergic to citrus, fruit', 'CITRUS ALLERGY'],
   ['allergic to tropical fruit', 'ALLERGY'],
   ['citrus fruit eggs milk', 'DAIRY EGG CITRUS'],
+  // == A pet at home, with no comma before it ==
+  ['allergic to cats we have a dog', 'CATS'],
+  ['allergic to dogs has a cat', 'DOGS'],
+  ['cat allergy we have two dogs', 'CATS'],
+  ['allergic to nuts we have a dog', 'NUTS'],
+  ['allergic to cats they have a dog at home', 'CATS'],
+  // ...but a pet he reacts to, and a list that goes on, still print
+  ['allergic to cats we have a dog he cannot be near', 'CATS DOGS'],
+  ["allergic to cats we have a dog he can't touch", 'CATS DOGS'],
+  ['allergic to cats we have a dog that makes him itch', 'CATS DOGS'],
+  ['allergic to cats we have a dog and she is allergic to her too', 'CATS DOGS'],
+  ['allergic to cats has dog allergy too', 'CATS DOGS'],
+  ['we have a cat he cannot go near', 'CATS'],
+  ['allergic to the dog we have', 'DOGS'],
+  ['mustard allergy we have a dog, bananas', 'BANANA MUSTARD DOGS'],
+  ['allergic to eggs we have an epipen', 'EGG'],
 ];
