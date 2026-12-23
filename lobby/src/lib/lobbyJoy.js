@@ -9,6 +9,7 @@
 // render (tellJoy); until it has heard that, nothing plays.
 
 import { createCount, createDirector } from '../../../shared/joy.js';
+import { PAINT_MS } from './lobbyMotion.js';
 
 /**
  * @typedef {{
@@ -36,10 +37,12 @@ let chip = null;
 export const lobbyJoy = createDirector({
   now: () => Date.now(), // looked up each time: a test that sets the clock sets this one too
   still: () => room.still || reducedMotion(),
-  calm: () => room.calm,
+  // The paint covers the slide: whatever comes to stand over it ends it.
+  calm: ({ id }) => room.calm || (id === 'paint' && room.fieldBusy),
   places: {
     tonight: () => chip != null,
     name: () => room.nameUp,
+    field: () => !room.fieldBusy,
   },
 });
 
@@ -129,4 +132,39 @@ export const tonight = {
   },
   /** A new night: the next number is the first one again. */
   forget: () => count.set(null),
+};
+
+/* ── Move 8: the drop of paint ───────────────────────────────────── */
+
+/** The one slide change of a trip through the deck that comes as paint (ManualSlideshow.jsx). */
+export const paintDrop = {
+  /**
+   * Asks to play it. True: `begin` has put the next slide on the page and
+   * played the paint over it. False: change slides as always.
+   * @param {{
+   *   begin: (piece: import('../../../shared/joy.js').Piece) => { ms: number, full: number, settle: () => void } | null,
+   *   covered: () => void,
+   * }} o  `covered` is told once, when the new slide has the screen (or the paint was cut short)
+   */
+  offer({ begin, covered }) {
+    /** @type {{ ms: number, full: number, settle: () => void } | null} */
+    let wet = null;
+    return lobbyJoy.offer({
+      id: 'paint',
+      place: 'field',
+      kind: 'idle',
+      ms: PAINT_MS,
+      play(piece) {
+        wet = begin(piece);
+        if (!wet) { piece.at(0, paintDrop.over); return; }
+        piece.at(wet.full, covered);
+        // 50 ms more: the animations start a frame or two after this.
+        piece.at(wet.ms + 50, paintDrop.over);
+      },
+      leave: () => wet?.settle(),
+      end: covered,
+    });
+  },
+  /** The slide it brought is going, or all is still. */
+  over: () => lobbyJoy.done('paint'),
 };

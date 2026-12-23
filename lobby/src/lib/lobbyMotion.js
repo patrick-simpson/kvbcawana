@@ -9,6 +9,7 @@
 // used as-is; the rest are counted in beats.
 
 import { DUR, EASE, beats } from './brand.js';
+import { LOBBY_THEMES, lobbyTheme } from './lobbyFrame.js';
 import { ARRIVAL, squishLand, withSquish } from './squish.js';
 
 /* ── The stinger (a change that involves a held slide) ───────────── */
@@ -97,16 +98,18 @@ export const HANDOFF = {
  */
 export const FOOT_HOLD = beats(2.2);
 
-/** @typedef {'boot' | 'handoff' | 'wipe' | 'reveal'} Via */
+/** @typedef {'boot' | 'handoff' | 'wipe' | 'reveal' | 'paint'} Via */
 /** @typedef {'copy' | 'video' | 'promo' | 'flagship' | null} SlideKind */
 
 /**
  * How long a newly mounted slide's copy holds before its first piece lands.
  * A wipe lands after the stinger has gone (the mockup's `wipe`), so the words
- * arrive on a clear screen rather than under the wave.
+ * arrive on a clear screen rather than under the wave. A slide that comes with
+ * the drop of paint stands finished at once: paint.js lets each piece be seen.
  * @param {Via} via
  */
 export function entranceHold(via) {
+  if (via === 'paint') return 0;
   if (via === 'wipe') return STINGER_SEC;
   if (via === 'handoff') return HANDOFF.hold;
   if (via === 'reveal') return HANDOFF.reveal;
@@ -206,8 +209,11 @@ export function vanishAtSwap(rest, gone) {
  *   theme: string,
  *   exit?: 'seamless',
  *   enter?: 'seamless',
+ *   paint?: boolean,
  * }} SlideShowing
  *
+ * `paint`: this showing comes with the drop of paint (joyful move 8), if it is
+ * words after words of another colour (paintsBetween).
  * `exit: 'seamless'`: a held slide whose last frame IS the lobby at rest in
  * `theme` (a promo video that ends on the lobby's own screen, src/lib/
  * promos.js). Its theme is the field's while it is up, and leaving it is an
@@ -261,8 +267,9 @@ export function nextTransition(seen, next) {
   }
   const wipe = (seen.special && seen.exit !== 'seamless') || (next.special && next.enter !== 'seamless');
   /** @type {Via} */
-  const via = wipe ? 'wipe' : seen.kind === 'copy' ? 'handoff' : seen.kind ? 'reveal' : 'boot';
-  const swell = !wipe && seen.kind === 'copy' && next.kind === 'copy';
+  const via = wipe ? 'wipe' : next.paint && paintsBetween(seen, next) ? 'paint' : seen.kind === 'copy' ? 'handoff' : seen.kind ? 'reveal' : 'boot';
+  // The paint hits the wave itself: no swell with it.
+  const swell = !wipe && via !== 'paint' && seen.kind === 'copy' && next.kind === 'copy';
   return {
     key: next.key,
     special: next.special,
@@ -276,6 +283,31 @@ export function nextTransition(seen, next) {
     wipes: seen.wipes + (wipe ? 1 : 0),
     swells: seen.swells + (swell ? 1 : 0),
   };
+}
+
+/* ── The drop of paint (joyful move 8) ───────────────────────────── */
+
+// Owner 2026-12-23, from the demo ("I like all eight of the moves you
+// suggested"; docs/rules/joy.md): one change in each trip through the deck is a
+// drop of the next slide's colour that falls from the corner and fills the
+// screen (paint.js). The rest stay as they are, so it stays a treat.
+
+/** The first three slides of a trip change as always. */
+export const PAINT_AFTER = 3;
+/** The slide the paint brings stays this much longer (ms), so that no words lose reading time. */
+export const PAINT_EXTRA_MS = 1000;
+/** It is still by then (ms); the field under it is let go after. */
+export const PAINT_MS = 3400;
+
+/**
+ * Whether paint can run between two slides: words after words, neither of them
+ * held, on fields of two colours.
+ * @param {{ kind: SlideKind, special: boolean, theme: string }} from
+ * @param {{ kind: SlideKind, special: boolean, theme: string }} to
+ */
+export function paintsBetween(from, to) {
+  return from.kind === 'copy' && to.kind === 'copy' && !from.special && !to.special
+    && LOBBY_THEMES[lobbyTheme(from.theme)].field !== LOBBY_THEMES[lobbyTheme(to.theme)].field;
 }
 
 /* ── The chrome (the corner tab and the house waves) ─────────────── */

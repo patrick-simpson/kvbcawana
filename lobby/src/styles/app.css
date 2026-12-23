@@ -321,6 +321,18 @@ html, body, #root {
   inset: 0;
   z-index: 2;
 }
+/* The drop of paint (joyful move 8, src/lib/paint.js): the paint runs between
+   the field and the words, the drop falls before the wave and behind the
+   corner. Both are empty except while it plays. */
+.lobby-paint,
+.lobby-drip {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.lobby-paint {
+  z-index: 1;
+}
 /* The copy's box: 100u x 56.25u, centred, so the layout is the mockup's on
    any screen (a 4:3 projector gains a band above and below it). */
 .lobby-stage {

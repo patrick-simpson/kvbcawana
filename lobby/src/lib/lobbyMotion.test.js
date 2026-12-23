@@ -3,7 +3,7 @@ import { DUR, EASE } from './brand.js';
 import {
   HANDOFF, STINGER_LAYERS, STINGER_SEC, STINGER_Y, SWAP_AT,
   chromeMove, chromeSpot, copyBeats, entranceHold, exitDelay, firstTransition, holdThenLand, holdThenLeave,
-  nextTransition, swellKeyframes, vanishAtSwap,
+  nextTransition, paintsBetween, swellKeyframes, vanishAtSwap,
 } from './lobbyMotion.js';
 
 const showing = (key, over = {}) => ({ key, special: false, kind: 'copy', theme: 'sky', ...over });
@@ -64,6 +64,7 @@ describe('the hand-off, as numbers', () => {
     expect(entranceHold('wipe')).toBe(STINGER_SEC);
     expect(entranceHold('reveal')).toBe(HANDOFF.reveal);
     expect(entranceHold('boot')).toBe(HANDOFF.boot);
+    expect(entranceHold('paint')).toBe(0); // paint.js says when each piece is seen
   });
 });
 
@@ -201,6 +202,25 @@ describe('nextTransition', () => {
     expect(held).toMatchObject({ via: 'wipe', wipe: true, wipes: 1, swells: 0 });
     const back = nextTransition(held, showing('2:a'));
     expect(back).toMatchObject({ via: 'wipe', wipe: true, wipes: 2, swells: 0 });
+  });
+
+  it('the drop of paint brings a slide of another colour, with no swell and no wipe', () => {
+    const a = firstTransition(showing('0:a'));
+    expect(nextTransition(a, showing('1:b', { theme: 'sunset', paint: true }))).toMatchObject({ via: 'paint', theme: 'sunset', wipe: false, swells: 0 });
+    // Asked for where it cannot run, the change is the one it always was.
+    expect(nextTransition(a, showing('1:b', { paint: true }))).toMatchObject({ via: 'handoff', swells: 1 });
+    expect(nextTransition(a, showing('1:p', { kind: 'promo', special: true, theme: 'sunset', paint: true }))).toMatchObject({ via: 'wipe', wipes: 1 });
+  });
+
+  it('paint runs only between words and words, neither held, on two colours', () => {
+    const sky = showing('a');
+    const sunset = showing('b', { theme: 'sunset' });
+    expect(paintsBetween(sky, sunset)).toBe(true);
+    expect(paintsBetween(sky, showing('b'))).toBe(false);
+    for (const other of [{ kind: 'video' }, { kind: 'promo' }, { kind: 'flagship' }, { kind: null }, { special: true }]) {
+      expect(paintsBetween(sky, { ...sunset, ...other })).toBe(false);
+      expect(paintsBetween({ ...sky, ...other }, sunset)).toBe(false);
+    }
   });
 
   it('after a video the next words reveal; the field keeps its theme under the video', () => {

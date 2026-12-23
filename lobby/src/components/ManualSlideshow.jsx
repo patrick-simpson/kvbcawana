@@ -1,11 +1,15 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { AnimatePresence } from 'framer-motion';
 import { M, ZeroAnimationContext } from '../lib/motion.jsx';
 import { EASE } from '../lib/brand.js';
 import {
-  HANDOFF, STINGER_LAYERS, STINGER_SEC, STINGER_Y, SWAP_AT, firstTransition, holdThenLand, holdThenLeave, nextTransition,
+  HANDOFF, PAINT_AFTER, PAINT_EXTRA_MS, PAINT_MS, STINGER_LAYERS, STINGER_SEC, STINGER_Y, SWAP_AT, firstTransition, holdThenLand,
+  holdThenLeave, nextTransition, paintsBetween,
 } from '../lib/lobbyMotion.js';
-import { slideFrame } from '../lib/lobbyFrame.js';
+import { LOBBY_THEMES, lobbyTheme, slideFrame } from '../lib/lobbyFrame.js';
+import { paintDrop } from '../lib/lobbyJoy.js';
+import { spill } from '../lib/paint.js';
 import CatalogScene, { AMBIENT_REST_MS } from './CatalogScene.jsx';
 import SlideCopy from './SlideCopy.jsx';
 import PromoSlide from './PromoSlide.jsx';
@@ -182,7 +186,7 @@ export default function ManualSlideshow({ slides, slideshowDelaySec, clubTint = 
   // Church events screen: up to a minute long, and names must never wait that
   // long; owner 2026-12-02): names play over it like an ordinary slide.
   const special = Boolean(slide) && canHold && holdsCheckIns(slide) && promo?.holdCheckIns !== false;
-  const kind = !slide ? null : isVideoSlide(slide) ? 'video' : isPromoSlide(slide) ? 'promo' : isFlagshipSlide(slide) ? 'flagship' : 'copy';
+  const kind = kindOf(slide);
   // A promo that ENDS on the lobby itself (src/lib/promos.js `exit:
   // 'seamless'`, the Grand Prix video): the field behind it wears the theme it
   // ends in, and leaving it is an ordinary change, not the stinger
@@ -198,9 +202,14 @@ export default function ManualSlideshow({ slides, slideshowDelaySec, clubTint = 
   // motion it is the end card still: in under the stinger (a cut, then).
   const seamlessIn = seamless && promo?.enter === 'seamless' && !zero && !still;
   const theme = seamless && promo.theme ? promo.theme : resolveTheme(slide, safe);
+  // The showing the drop of paint brings (joyful move 8), and whether the old
+  // words still have the screen (`wet`): see paintChange below.
+  const [paint, setPaint] = useState({ key: '', wet: false });
+  const painted = paint.key === slideKey;
+  const wet = painted && paint.wet;
   const transition = useSlideTransition(seamless
     ? { key: slideKey, special, kind, theme, exit: 'seamless', ...(seamlessIn ? { enter: 'seamless' } : null) }
-    : { key: slideKey, special, kind, theme });
+    : { key: slideKey, special, kind, theme, ...(painted ? { paint: true } : null) });
 
   // Now and then the flagship carries on into the 3D intro video (src/lib/
   // flagship.js, FlagshipIntro.jsx): on the passes flagshipIntroLap picks, with
@@ -265,7 +274,48 @@ export default function ManualSlideshow({ slides, slideshowDelaySec, clubTint = 
     ? null
     : isVideoSlide(slide) ? videoSlideTimerMs(slide)
       : capped ? slideDurationMs(held, slideshowDelaySec) + SEAMLESS_GRACE_SEC * 1000
-        : slideDurationMs(held, slideshowDelaySec);
+        : slideDurationMs(held, slideshowDelaySec) + (painted ? PAINT_EXTRA_MS : 0);
+
+  // The drop of paint (joyful move 8, src/lib/paint.js; docs/rules/joy.md): once
+  // in each trip through the deck, the first change after its first three slides
+  // that goes from words to words of another colour, when the director lets it.
+  // The next slide is put on the page finished, and the paint runs over the old
+  // one; the words the room was reading stay up until it has covered them.
+  const root = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const paintedLap = useRef(-1);
+  const nextTheme = resolveTheme(nextSlide, slides.length ? nextAt % slides.length : 0);
+  const canPaint = !zero && !still && slides.length > 1 && safe >= PAINT_AFTER - 1 && Boolean(nextSlide)
+    && paintsBetween({ kind, special, theme }, { kind: kindOf(nextSlide), special: canHold && holdsCheckIns(nextSlide), theme: nextTheme })
+    && slideDurationMs(nextSlide, slideshowDelaySec) >= PAINT_MS;
+  const paintChange = useRef(() => false);
+  useLayoutEffect(() => {
+    paintChange.current = () => {
+      if (!canPaint || paintedLap.current === lap) return false;
+      // Whatever goes wrong before the next slide is up, the deck still moves on.
+      let moved = false;
+      paintDrop.offer({ begin, covered: () => setPaint((was) => (was.key === nextKey && was.wet ? { ...was, wet: false } : was)) });
+      return moved;
+      function begin(piece) {
+        const scene = /** @type {HTMLElement | null} */ (root.current?.querySelector('.catalog-scene') ?? null);
+        const stage = scene?.querySelector('.manual-slide-copy');
+        const before = [...(stage?.querySelectorAll('.lobby-copy') ?? [])];
+        const old = before.length ? wordsOf(stage, before[before.length - 1]) : null;
+        paintedLap.current = lap;
+        flushSync(() => {
+          setPaint({ key: nextKey, wet: true });
+          setStep(nextAt);
+        });
+        moved = true;
+        const copy = [...(stage?.querySelectorAll('.lobby-copy') ?? [])].find((el) => !before.includes(el));
+        if (!scene || !copy) return null;
+        // The old words themselves are leaving: only their copy is seen from here on.
+        for (const el of before) piece.keep(el.animate([{ opacity: 0 }, { opacity: 0 }], { duration: PAINT_MS, fill: 'both' }));
+        return spill(scene, { color: LOBBY_THEMES[lobbyTheme(nextTheme)].field, copy: /** @type {HTMLElement} */ (copy), old, piece });
+      }
+    };
+  });
+  // Another slide, or no slideshow: the paint is not for that.
+  useEffect(() => (painted ? paintDrop.over : undefined), [painted]);
 
   // The hold timer, pausable: time already spent on this slide survives a
   // pause, so names on screen stop the clock instead of resetting it.
@@ -279,7 +329,7 @@ export default function ManualSlideshow({ slides, slideshowDelaySec, clubTint = 
     }
     if (holdMs == null || paused) return undefined;
     t.startedAt = performance.now();
-    const timer = setTimeout(advance, Math.max(0, holdMs - t.spent));
+    const timer = setTimeout(() => { if (!paintChange.current()) advance(); }, Math.max(0, holdMs - t.spent));
     return () => {
       clearTimeout(timer);
       t.spent += performance.now() - t.startedAt;
@@ -348,19 +398,24 @@ export default function ManualSlideshow({ slides, slideshowDelaySec, clubTint = 
       advance();
       return;
     }
+    // Under the paint the slide before still has the screen: the new one, and
+    // the corner's next chip with it, comes once it is covered.
+    if (wet) return;
     onSlide?.({ key: slideKey, special, poster: kind === 'promo', copy: kind === 'copy' });
-  }, [onSlide, slideKey, special, kind, skipped, advance]);
+  }, [onSlide, slideKey, special, kind, skipped, wet, advance]);
   // Leaving the slideshow (the background switched away) must never leave
   // the lobby holding check-ins.
   useEffect(() => () => onSlide?.({ key: 'none', special: false, poster: false, copy: false }), [onSlide]);
 
   if (!slides.length || !slide || skipped) return null;
+  // How the last slide goes: under the stinger, under the paint, or by itself.
+  const leaving = transition.via === 'paint' ? 'paint' : transition.wipe;
 
   return (
-    <div className="manual-slideshow">
+    <div className="manual-slideshow" ref={root}>
       <CatalogScene
         theme={transition.theme}
-        wipe={transition.wipe}
+        wipe={leaving}
         // The flagship keeps the scene's own chrome (the orange tab and house
         // waves every other slide has); only a video or a poster covers it,
         // until a seamless promo, ending on the lobby, brings it home over
@@ -385,7 +440,7 @@ export default function ManualSlideshow({ slides, slideshowDelaySec, clubTint = 
             than "wait", so the hand-off's beats are one clock and a slide
             coming straight back revives instead of doubling). */}
         <div className="lobby-stage manual-slide-copy">
-          <Presence zero={zero} custom={transition.wipe}>
+          <Presence zero={zero} custom={leaving}>
             {kind === 'copy' && (
               <SlideCopy
                 key={slide.id}
@@ -446,6 +501,20 @@ export default function ManualSlideshow({ slides, slideshowDelaySec, clubTint = 
       {transition.wipes > 0 && <Stinger key={transition.wipes} />}
     </div>
   );
+}
+
+/** @returns {import('../lib/lobbyMotion.js').SlideKind} */
+function kindOf(slide) {
+  if (!slide) return null;
+  return isVideoSlide(slide) ? 'video' : isPromoSlide(slide) ? 'promo' : isFlagshipSlide(slide) ? 'flagship' : 'copy';
+}
+
+/** A copy of the words on the screen, for under the paint: their box and themselves, out of a screen reader's way. */
+function wordsOf(stage, copy) {
+  const box = stage.cloneNode(false);
+  box.setAttribute('aria-hidden', 'true');
+  box.append(copy.cloneNode(true));
+  return box;
 }
 
 const playMuted = (el) => { el?.play?.()?.catch?.(() => {}); };

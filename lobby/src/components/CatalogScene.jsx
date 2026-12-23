@@ -3,7 +3,7 @@ import { AnimatePresence, useIsPresent } from 'framer-motion';
 import { M, ZeroAnimationContext } from '../lib/motion.jsx';
 import { DOODLES, EASE, SHAPES } from '../lib/brand.js';
 import {
-  HANDOFF, SWAP_AT, chromeMove, chromeSpot, holdThenLand, holdThenLeave, swellKeyframes,
+  HANDOFF, PAINT_MS, SWAP_AT, chromeMove, chromeSpot, holdThenLand, holdThenLeave, swellKeyframes,
 } from '../lib/lobbyMotion.js';
 import { LOBBY_THEMES, lobbyTheme } from '../lib/lobbyFrame.js';
 import { ambientLoops, cssAnimation, holdAtRest, resumeFromRest, settleToRest } from '../lib/ambientRest.js';
@@ -91,14 +91,17 @@ function Doodle({ kind, left, top, size, motion, delay }) {
  * The field's crossfade: fade up over the outgoing field (which holds until
  * the incoming one is opaque, so the room never sees a thin frame), or,
  * under the stinger, swap in one frame while the wave covers the screen.
+ * 'paint': it stands there at once, over the outgoing one, and paint.js hides
+ * it until the paint has filled the screen.
  */
 function fieldIn(wipe) {
+  if (wipe === 'paint') return { initial: false, animate: { opacity: 1 }, transition: { duration: 0 } };
   return wipe
     ? holdThenLand(SWAP_AT, 0.01, { opacity: 0 }, { opacity: 1 }, 'linear')
     : holdThenLand(0, HANDOFF.field, { opacity: 0 }, { opacity: 1 }, EASE.wipe);
 }
 const FIELD_VARIANTS = {
-  leave: (wipe) => holdThenLeave(wipe ? SWAP_AT : HANDOFF.field, 0.02, { opacity: 1 }, { opacity: 0 }, 'linear'),
+  leave: (wipe) => holdThenLeave(wipe === 'paint' ? PAINT_MS / 1000 : wipe ? SWAP_AT : HANDOFF.field, 0.02, { opacity: 1 }, { opacity: 0 }, 'linear'),
 };
 
 function Field({ theme, wipe, animated, rest = false }) {
@@ -233,6 +236,8 @@ function Chrome({ away, via, swell, still, logoAway = false, handedOver = false,
           {...(swelling ?? {})}
         />
       </M.div>
+      {/* Where the drop of paint falls: before the wave, behind the corner. */}
+      {!still && <div className="lobby-drip" />}
       <CornerTab
         className="lobby-tab"
         color="var(--brand-orange)"
@@ -280,7 +285,7 @@ export function LobbyTab() {
  *   cozy?: boolean,
  *   dim?: number,
  *   clubTint?: string | null,
- *   wipe?: boolean,
+ *   wipe?: boolean | 'paint',
  *   chromeAway?: boolean,
  *   chromeVia?: string,
  *   logoAway?: boolean,
@@ -297,7 +302,8 @@ export default function CatalogScene({
   // The arriving child's club accent while their banner holds the stage, or
   // null the rest of the time (#349); see src/lib/clubTint.js for the rules.
   clubTint = null,
-  // How the current theme arrived (true: under the stinger), how the chrome
+  // How the current theme arrived (true: under the stinger; 'paint': with the
+  // drop of paint, src/lib/paint.js), how the chrome
   // should move, and the hand-off count that swells the house wave.
   wipe = false, chromeAway = false, chromeVia = 'handoff', swell = 0,
   // The flagship's big logo is up: the tab's small one steps aside (one logo
@@ -346,6 +352,10 @@ export default function CatalogScene({
           the field but UNDER the copy, because slide copy must never go
           pastel. Plain CSS, so the .zero-animation-mode rule kills the fade. */}
       <div className="scene-club-tint" aria-hidden />
+
+      {/* Where the drop of paint runs (paint.js): over the field and the old
+          words, behind the new ones. */}
+      {animated && <div className="lobby-paint" aria-hidden="true" />}
 
       <div className="lobby-content">{children}</div>
 

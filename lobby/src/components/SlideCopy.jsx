@@ -29,15 +29,17 @@ if (typeof document !== 'undefined' && document.fonts?.load) {
  * editor's thumbnails) renders the plain element at rest; otherwise it is an
  * M element whose entrance is one "hold, then land" keyframe list, fixed at
  * mount, and whose exit is a variant AnimatePresence resolves with its
- * `custom` (true: the stinger is covering the change).
+ * `custom` (true: the stinger is covering the change; 'paint': a copy of these
+ * words waits under the paint, so they go at once). `landed`: it stands there
+ * from the start, because the paint decides when it is seen (paint.js).
  */
-function Piece({ tag = 'span', still, enter, leave, children, ...rest }) {
+function Piece({ tag = 'span', still, landed = false, enter, leave, children, ...rest }) {
   if (still) return createElement(tag, rest, children);
   const Tag = M[tag];
   return (
     <Tag
       {...rest}
-      initial={enter.initial}
+      initial={landed ? false : enter.initial}
       animate={enter.animate}
       transition={enter.transition}
       variants={leave}
@@ -63,7 +65,7 @@ function wordStyle(wide, rise) {
 /** Lift away (a hand-off) or wait for the wave and go (a wipe). */
 function leaveFor(i, n) {
   return {
-    leave: (wipe) => (wipe
+    leave: (how) => (how === 'paint' ? { opacity: 0, transition: { duration: 0 } } : how
       ? vanishAtSwap({ opacity: 1 }, { opacity: 0 })
       : holdThenLeave(exitDelay(i, n), HANDOFF.exit, { opacity: 1, y: '0em' }, { opacity: 0, y: '-0.5em' }, EASE.exit)),
   };
@@ -154,6 +156,7 @@ export default function SlideCopy({ frame, theme = 'sky', via = 'boot', still = 
   // fixed when the copy first appears. Only an edit to the words themselves
   // (the editor saving the slide on screen) writes a new one.
   const [hold] = useState(() => entranceHold(via));
+  const [landed] = useState(() => via === 'paint');
   const words = JSON.stringify([kicker, headline, sub, chipLabel, chipValue]);
   const [sheet, setSheet] = useState(() => ({ words, mode: fit.headline.mode, beats: copyBeats(fit, hold) }));
   let { mode: landing, beats } = sheet;
@@ -199,6 +202,7 @@ export default function SlideCopy({ frame, theme = 'sky', via = 'boot', still = 
   const word = (i) => (
     <Piece
       still={still}
+      landed={landed}
       className={`lobby-word${wide.has(i) ? ' lobby-word--wide' : ''}`}
       style={wordStyle(wide.has(i), riseOf(i))}
       enter={land(i)}
@@ -228,7 +232,7 @@ export default function SlideCopy({ frame, theme = 'sky', via = 'boot', still = 
     return (
       <Fragment>
         {/^\s/u.test(shown) && ' '}
-        <Piece still={still} className="lobby-punct" enter={land(i)} leave={leave(tokenBeat(i))}>{shown.trimStart()}</Piece>
+        <Piece still={still} landed={landed} className="lobby-punct" enter={land(i)} leave={leave(tokenBeat(i))}>{shown.trimStart()}</Piece>
       </Fragment>
     );
   };
@@ -277,6 +281,7 @@ export default function SlideCopy({ frame, theme = 'sky', via = 'boot', still = 
         <Piece
           tag="div"
           still={still}
+          landed={landed}
           dir="auto"
           className={`lobby-kicker${slide ? ' manual-slide-eyebrow' : ''}`}
           style={{ fontSize: u(fit.kicker.size), lineHeight: fit.kicker.lineHeight, marginBottom: h.lines.length ? u(KICKER.gap) : 0 }}
@@ -309,6 +314,7 @@ export default function SlideCopy({ frame, theme = 'sky', via = 'boot', still = 
         <Piece
           tag="p"
           still={still}
+          landed={landed}
           dir="auto"
           className={`lobby-sub${slide ? ' manual-slide-subtext' : ''}`}
           style={{ fontSize: u(fit.sub.size), marginTop: u(SUB.gap) }}
@@ -324,6 +330,7 @@ export default function SlideCopy({ frame, theme = 'sky', via = 'boot', still = 
           <Piece
             tag="div"
             still={still}
+            landed={landed}
             className="lobby-chip"
             style={{ fontSize: u(fit.chip.size) }}
             enter={withSquish(
