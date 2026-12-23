@@ -319,6 +319,28 @@ async function main() {
       JSON.stringify(drawn.map((d) => d.allergyTokens)));
   }
 
+  // ── 3.7 A roster row that fails halfway keeps its allergy sign (IP-20261223-08) ──
+  // The same row, still in memory (its file has not changed), with a birthday that
+  // throws when it is read: the tag prints, plain, WITH the sign and the camera.
+  {
+    const clubbers = require(path.join(__dirname, '..', 'print-server', 'server', 'clubbers.js'));
+    const row = clubbers.clubbers.find((r) => r.FirstName === 'Quillon');
+    let asked = 0;
+    Object.defineProperty(row, 'Birthdate', { configurable: true, get() { asked++; throw new Error('Quillon has an odd birthday'); } });
+    const from = logged.length;
+    const before = drawn.length;
+    const res = await post('/print', { firstName: 'Quillon', lastName: 'Marrowby', clubName: 'Sparks', clubberId: '4711', demo: true });
+    const tag = drawn[before] || {};
+    check('a tag still prints when the roster row fails halfway', res.status === 200 && asked > 0 && tag.firstName === 'Quillon', `${res.status}, ${asked} reads`);
+    check('and it keeps the allergy sign', (tag.allergyTokens || []).join() === 'NUTS', JSON.stringify(tag.allergyTokens));
+    check('with the no-photo camera, and no birthday or handbook group', tag.noPhoto === true && !tag.isBirthday && !tag.handbookGroup,
+      JSON.stringify([tag.noPhoto, tag.isBirthday, tag.handbookGroup]));
+    const lines = logged.slice(from);
+    check('the log says so without the name', lines.some((l) => l.startsWith('[csv] Enrichment failed (clubber 4711)')) && !lines.some((l) => /quillon|odd birthday/i.test(l)),
+      lines.join(' / ').slice(0, 300));
+    delete row.Birthdate;
+  }
+
   // ── 4. A failing demo print stays silent ──────────────────────────────────
   // Remove the powershell stub so printImage() throws, and confirm the catch
   // block's demo guard holds: no history row, no ops print-failure event. A

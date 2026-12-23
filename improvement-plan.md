@@ -103,13 +103,6 @@ history keeps them).
 
 ## Open findings
 
-### IP-20261223-08: A failed enrichment empties a child's allergies
-- Severity: Low
-- Where: printer/print-server/server/checkin-print.js:170-175 (older than this week)
-- What: The enrichment's catch sets `allergyTokens = []`. If the birthday or handbook group step throws after the allergies were read, the tag prints without them.
-- Suggested fix: Read the allergies in their own try, and keep them in the catch.
-- Status: Open
-
 ### IP-20261223-14: Small leftovers: the look's redaction and a stale photo comment
 - Severity: Low
 - Where: worker/src/ttlook.js:24-37 `redact` (eae1528); printer/print-server/server/eligibility.js:395
@@ -150,6 +143,13 @@ history keeps them).
 - Status: Open
 
 ## Closed findings
+
+### IP-20261223-08: A failed enrichment empties a child's allergies
+- Severity: Low
+- Where: printer/print-server/server/checkin-print.js:170-175 (older than this week)
+- What: The enrichment's catch sets `allergyTokens = []`. If the birthday or handbook group step throws after the allergies were read, the tag prints without them.
+- Suggested fix: Read the allergies in their own try, and keep them in the catch.
+- Status: Fixed in the commit whose title ends (IP-20261223-08). The allergies are read first and kept whatever fails after them; the reader itself never throws. Needs a release. The hash is in git log --grep=IP-20261223-08.
 
 ### IP-20261223-05: The print server writes children's full names to its console
 - Severity: Medium

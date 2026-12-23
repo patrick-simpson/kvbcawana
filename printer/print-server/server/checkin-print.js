@@ -141,6 +141,7 @@ async function performCheckinPrint(input) {
   record = $clubbers.findClubber(firstName, lastName, clubberId);
   if (record) {
     // From the Notes (TwoTimTwo) and an Allergies column (a list typed by hand).
+    // Read FIRST: whatever fails after this line, the tag keeps its warning signs.
     allergyTokens = $eligibility.allergiesFor(record);
     birthday      = $eligibility.isBirthdayWeek(record.Birthdate);   // real — feeds the display event
     cakeWeek      = $eligibility.isCakeWeek(record.Birthdate);       // label icon: real or half-birthday
@@ -170,7 +171,9 @@ async function performCheckinPrint(input) {
   }
   } catch (e) {
     console.warn(`[csv] Enrichment failed${$logSafe.logId(clubberId)} (${$logSafe.logErrorPlace(e)}) — printing basic label`);
-    allergyTokens = []; handbookGroup = ''; birthday = false; cakeWeek = false; birthdayAge = null;
+    // The allergies stay as they were read (IP-20261223-08): a birthday or a handbook
+    // group that will not read must never cost a child their allergy sign.
+    handbookGroup = ''; birthday = false; cakeWeek = false; birthdayAge = null;
     noPhoto = $eligibility.noPhotoFor(null);   // the roster could not be read: no yes on file
     effectiveClubName = clubName;
   }
