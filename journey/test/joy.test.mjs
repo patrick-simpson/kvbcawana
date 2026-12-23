@@ -5,8 +5,8 @@
 // are right the whole time, and that nothing is left behind.
 //
 // jsdom cannot import() a module, move anything or measure a word: the module
-// comes in through the page's test seam, animate() only takes notes, and every
-// letter is 20 by 40.
+// comes in through the page's test seam, animate() only takes notes, every
+// letter is 20 by 40 and every font size 100.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bootKiosk, tick, pinClock } from './kiosk-dom.mjs';
@@ -45,12 +45,25 @@ function boot(nowMs, { byClub = { journey: 7, trek: 5 }, motion = true, joy = jo
       anims.push(anim);
       return anim;
     };
+    const css = window.getComputedStyle.bind(window);
+    window.getComputedStyle = (...a) => {
+      const style = css(...a);
+      return new Proxy(style, { get: (t, key) => (key === 'fontSize' ? '100px' : typeof t[key] === 'function' ? t[key].bind(t) : t[key]) });
+    };
     window.HTMLCanvasElement.prototype.getContext = () => null;
     window.Range.prototype.getBoundingClientRect = function rect() {
       const x = this.startOffset * 20;
-      return { left: x, right: x + 20, top: 0, bottom: 40, width: 20, height: 40, x, y: 0 };
+      const width = (this.endOffset - this.startOffset) * 20;
+      return { left: x, right: x + width, top: 0, bottom: 40, width, height: 40, x, y: 0 };
     };
   }, url);
+  k.hand = (id, firstName, club = 'Journey') => k.window.dispatchEvent(new k.window.MessageEvent('message', {
+    data: { type: 'awana-display:checkin', id, firstName, club, oneOff: false },
+    origin: 'https://example.test',
+    source: k.$('checkin-frame').contentWindow,
+  }));
+  k.names = (club) => k.document.querySelector(`#gap-welcome-${club} .gap-welcome-names`).textContent;
+  k.copy = () => [...k.document.querySelectorAll('.jm-friend-word')].map((w) => w.textContent);
   k.anims = anims;
   k.live = () => anims.filter((a) => a.live);
   k.$ = (id) => k.document.getElementById(id);
@@ -89,6 +102,7 @@ test('the Journey chip: a child more turns the number over, the real one is righ
     assert.ok(k.live().some((a) => a.el === k.$('journey-chip-count') && a.frames.every((f) => f.opacity === 0)));
     for (const a of k.live()) {
       for (const f of a.frames) for (const key of Object.keys(f)) assert.ok(['transform', 'opacity', 'offset', 'easing'].includes(key), key);
+      assert.doesNotMatch(JSON.stringify(a.frames), /NaN|null/);
     }
     // The plate is pressed, springs past and ends at rest.
     const plate = k.live().find((a) => a.el === k.$('journey-chip'));
@@ -243,6 +257,139 @@ test('Backwards Night: the turning digits are the ones on the screen', async () 
     k.window.setBackwardsNight(false);
     await wait(1000);
     assert.equal(chipText(k, 'journey'), '13');
+  } finally {
+    k.close();
+  }
+});
+
+/* ── Make room for a friend ──────────────────────────────────────────── */
+const BLACK = at(18, 29); // the black before Journey
+const BOTH = at(18, 59); // the black between Journey and Trek: both clubs are welcomed
+async function intoBlack(k) {
+  await ticks();
+  k.window.refreshGap(); // the page's own one-second look, now
+  assert.equal(k.up('gap-view'), true, 'the black is up');
+}
+
+test('a second name joins a welcome: the words are right at once, a copy in three whole pieces plays over them', async () => {
+  const k = boot(BLACK);
+  try {
+    await intoBlack(k);
+    const before = k.document.querySelectorAll('*').length;
+    k.hand('a', 'Mia');
+    assert.equal(k.names('journey'), 'Mia!');
+    assert.equal(k.anims.length, 0, 'the first name has only its entrance in the stylesheet');
+
+    k.hand('b', 'Theo');
+    assert.equal(k.playing(), 'friend');
+    assert.equal(k.names('journey'), 'Mia & Theo!', 'the page’s one text');
+    assert.deepEqual(k.copy(), ['Mia', '& Theo', '!']);
+    const layer = k.document.querySelector('.jm-friend');
+    assert.equal(layer.getAttribute('aria-hidden'), 'true', 'not read out twice');
+    assert.equal(layer.parentElement, k.$('gap-view'), 'over the card and not in it: the card would cut the name off');
+    for (const a of k.live()) {
+      for (const f of a.frames) for (const key of Object.keys(f)) assert.ok(['transform', 'opacity', 'offset', 'easing'].includes(key), key);
+      if (a.el !== k.document.querySelector('.gap-welcome-names')) assert.match(a.frames.at(-1).transform, /^(translateX\(0px\) scale\(1,1\)|translate\(0px, 0px\) rotate\(0deg\) scale\(1, 1\))$/, `every piece ends on the real word: ${a.frames.at(-1).transform}`);
+    }
+    // The card takes the knock when he arrives, once.
+    const knock = k.live().find((a) => a.el === k.$('gap-welcome-journey'));
+    assert.deepEqual([knock.options.delay, knock.options.duration], [330, 240]);
+
+    await wait(1200);
+    assert.equal(k.playing(), null);
+    assert.equal(k.live().length, 0);
+    assert.deepEqual(k.copy(), []);
+    assert.equal(k.document.querySelectorAll('*').length, before);
+    assert.equal(k.names('journey'), 'Mia & Theo!');
+  } finally {
+    k.close();
+  }
+});
+
+test('three in a row, the card going, the black lifting: the words just stand, and no copy of a name stays', async () => {
+  const k = boot(BLACK);
+  try {
+    await intoBlack(k);
+    k.hand('a', 'Mia');
+    k.hand('b', 'Theo');
+    assert.equal(k.copy().length, 3);
+    k.hand('c', 'Ruth');
+    assert.deepEqual(k.copy(), [], 'the third name ends the move at once');
+    assert.equal(k.names('journey'), 'Mia, Theo & Ruth!');
+    assert.equal(k.playing(), null);
+    assert.equal(k.live().length, 0);
+  } finally {
+    k.close();
+  }
+  const gone = boot(BLACK);
+  try {
+    await intoBlack(gone);
+    gone.hand('a', 'Mia');
+    gone.hand('b', 'Theo');
+    assert.equal(gone.copy().length, 3);
+    gone.window.dismissGap();
+    assert.deepEqual(gone.copy(), [], 'the operator put the black away');
+    assert.doesNotMatch(gone.$('gap-view').textContent, /Mia|Theo/);
+    assert.equal(gone.live().length, 0);
+  } finally {
+    gone.close();
+  }
+});
+
+test('two clubs at once: Trek’s newcomer has the open side; Journey’s would have to cross Trek’s card, so the words just change', async () => {
+  const k = boot(BOTH);
+  try {
+    await intoBlack(k);
+    k.hand('a', 'Mia');
+    k.hand('b', 'Ruth', 'Trek');
+    k.hand('c', 'Theo');
+    assert.equal(k.names('journey'), 'Mia & Theo!');
+    assert.deepEqual(k.copy(), []);
+    k.hand('d', 'Eli', 'Trek');
+    assert.equal(k.names('trek'), 'Ruth & Eli!');
+    assert.deepEqual(k.copy(), ['Ruth', '& Eli', '!']);
+  } finally {
+    k.close();
+  }
+});
+
+test('a long pair, Backwards Night, reduced motion, ?lowPower=1: the words change as they always did', async () => {
+  const cases = {
+    'the letters get smaller': [{}, () => {}, 'Maximiliana', 'Anne-Marie', 'Maximiliana & Anne-Marie!'],
+    'Backwards Night': [{}, (k) => k.window.setBackwardsNight(true), 'Mia', 'Zoë', '!ëoZ & aiM'],
+    'reduced motion': [{ motion: false }, () => {}, 'Mia', 'Theo', 'Mia & Theo!'],
+    lowPower: [{ url: 'https://example.test/?lowPower=1' }, () => {}, 'Mia', 'Theo', 'Mia & Theo!'],
+  };
+  for (const [what, [options, set, one, two, words]] of Object.entries(cases)) {
+    const k = boot(BLACK, options);
+    try {
+      await intoBlack(k);
+      set(k);
+      k.hand('a', one);
+      await ticks(2);
+      k.hand('b', two);
+      await ticks(2);
+      assert.equal(k.names('journey'), words, what);
+      assert.deepEqual(k.copy(), [], what);
+      assert.equal(k.anims.length, 0, what);
+    } finally {
+      k.close();
+    }
+  }
+});
+
+test('a welcome’s names are never kept, written to the console or put in an address', async () => {
+  const said = [];
+  const k = boot(BLACK);
+  try {
+    for (const how of ['log', 'info', 'warn', 'error', 'debug']) k.window.console[how] = (...a) => said.push(a.join(' '));
+    await intoBlack(k);
+    k.hand('a', 'Maximiliana');
+    k.hand('b', 'Zoë');
+    assert.equal(k.playing(), 'friend');
+    await wait(1200);
+    const kept = JSON.stringify([{ ...k.window.localStorage }, { ...k.window.sessionStorage }, said, k.window.location.href, k.fetchLog]);
+    assert.doesNotMatch(kept, /Maximiliana|Zoë/);
   } finally {
     k.close();
   }

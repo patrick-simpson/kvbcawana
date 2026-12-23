@@ -173,20 +173,31 @@ function drawGapWelcomes() {
     if (!el) continue;
     const on = up.includes(club);
     if (!on) {
-      if (!el.classList.contains('hidden')) el.classList.add('hidden');
+      if (!el.classList.contains('hidden')) {
+        friendOver();
+        el.classList.add('hidden');
+      }
       // A name leaves the page with its card.
       const gone = el.querySelector('.gap-welcome-names');
       if (gone.textContent) gone.textContent = '';
       continue;
     }
     const slot = up.length > 1 ? (club === 'journey' ? 'left' : 'right') : 'center';
-    if (el.dataset.slot !== slot) el.dataset.slot = slot;
     const names = el.querySelector('.gap-welcome-names');
-    const words = gapState.rule.welcomeWords(gapState.welcomes.cards[club].names);
-    if (names.textContent !== words) names.textContent = words;
+    const list = gapState.welcomes.cards[club].names;
+    const words = gapState.rule.welcomeWords(list);
     const long = words.length > 24 ? 'long' : '';
+    let friend = null;
+    if (names.textContent !== words || el.dataset.slot !== slot) {
+      friendOver();
+      // A second name on a card that is up: the first makes room (35-joy.js).
+      friend = friendJoins(el, list, slot, long);
+    }
+    if (el.dataset.slot !== slot) el.dataset.slot = slot;
+    if (names.textContent !== words) names.textContent = words;
     if ((el.dataset.size || '') !== long) el.dataset.size = long;
     el.classList.remove('hidden');
+    if (friend) friend();
   }
 }
 

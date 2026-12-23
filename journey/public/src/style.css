@@ -3328,8 +3328,10 @@ html.cursor-hidden #scripture-view .sc-close:not(:focus-visible) { opacity: 0; p
     pointer-events: none;
     animation: jm-gap-out 900ms var(--jm-wipe) forwards;
   }
+  /* The first name's card comes up as it always did, but stops dead where it
+     stands (owner 2026-12-23, "make room for a friend"): no drift at the end. */
   html.motion-full .gap-welcome:not(.hidden) {
-    animation: jm-card-in 620ms var(--jm-settle) backwards;
+    animation: jm-welcome-in 430ms cubic-bezier(0.3, 0.3, 0.7, 0.85) backwards;
   }
 
   /* The joyful moves (35-joy.js; docs/rules/joy.md). They are played from the
@@ -3354,6 +3356,20 @@ html.cursor-hidden #scripture-view .sc-close:not(:focus-visible) { opacity: 0; p
   }
   html.motion-full .jm-turn-digit::before {
     content: attr(data-ch);
+  }
+  /* A second name joining a welcome: a copy of the line in three whole pieces,
+     over the card, so that nothing cuts a name off. */
+  html.motion-full .jm-friend,
+  html.motion-full .jm-friend-word {
+    position: absolute;
+    display: block;
+    pointer-events: none;
+  }
+  html.motion-full .jm-friend {
+    z-index: 3;
+  }
+  html.motion-full .jm-friend-word {
+    white-space: pre;
   }
 
   /* Scripture from the phone (33-scripture.js): the panel fades in, the words rising onto
@@ -3424,6 +3440,9 @@ html.cursor-hidden #scripture-view .sc-close:not(:focus-visible) { opacity: 0; p
   @keyframes jm-card-in {
     from { opacity: 0.4; transform: translateY(8vh) scale(0.92) rotate(-1.5deg); }
     70% { opacity: 1; transform: translateY(-0.6vh) scale(1.01) rotate(0deg); }
+  }
+  @keyframes jm-welcome-in {
+    from { opacity: 0.4; transform: translateY(8vh) scale(0.92) rotate(-1.5deg); }
   }
   @keyframes jm-fly-in {
     from { opacity: 0; transform: translateX(14vw) skewX(-14deg); }

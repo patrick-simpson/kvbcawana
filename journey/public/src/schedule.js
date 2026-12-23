@@ -7245,20 +7245,31 @@ function drawGapWelcomes() {
     if (!el) continue;
     const on = up.includes(club);
     if (!on) {
-      if (!el.classList.contains('hidden')) el.classList.add('hidden');
+      if (!el.classList.contains('hidden')) {
+        friendOver();
+        el.classList.add('hidden');
+      }
       // A name leaves the page with its card.
       const gone = el.querySelector('.gap-welcome-names');
       if (gone.textContent) gone.textContent = '';
       continue;
     }
     const slot = up.length > 1 ? (club === 'journey' ? 'left' : 'right') : 'center';
-    if (el.dataset.slot !== slot) el.dataset.slot = slot;
     const names = el.querySelector('.gap-welcome-names');
-    const words = gapState.rule.welcomeWords(gapState.welcomes.cards[club].names);
-    if (names.textContent !== words) names.textContent = words;
+    const list = gapState.welcomes.cards[club].names;
+    const words = gapState.rule.welcomeWords(list);
     const long = words.length > 24 ? 'long' : '';
+    let friend = null;
+    if (names.textContent !== words || el.dataset.slot !== slot) {
+      friendOver();
+      // A second name on a card that is up: the first makes room (35-joy.js).
+      friend = friendJoins(el, list, slot, long);
+    }
+    if (el.dataset.slot !== slot) el.dataset.slot = slot;
+    if (names.textContent !== words) names.textContent = words;
     if ((el.dataset.size || '') !== long) el.dataset.size = long;
     el.classList.remove('hidden');
+    if (friend) friend();
   }
 }
 
@@ -7871,21 +7882,21 @@ var journeyJoy; // { director, counts }, once it is in
    Video onward, the black between clubs, Scripture, a copied ceremony, the
    store's share banner, Settings and the reading overlays, and the view flip
    while its band runs. A notice and the pickup board are the framed lobby's,
-   and while that is up this page's own moves are quiet altogether. */
-function joyCalm() {
-  return (
+   and while that is up this page's own moves are quiet altogether. A welcome
+   on the black is the one thing that belongs there. */
+function joyCalm({ place }) {
+  if (
     document.hidden ||
     previewMode ||
     journeyLessonRunning() ||
     readerOverlayOpen() ||
     !settingsPanel.classList.contains('hidden') ||
-    !checkinView.classList.contains('hidden') ||
-    !gapView.classList.contains('hidden') ||
     scriptureUp() ||
     ceremonyMirrorShowing() ||
-    shareState.up ||
-    !!motionStinger
-  );
+    shareState.up
+  ) return true;
+  if (place === 'welcome') return !gapBlackUp();
+  return !checkinView.classList.contains('hidden') || !gapView.classList.contains('hidden') || !!motionStinger;
 }
 
 /** Is something still moving this element (its entrance)? */
@@ -7900,6 +7911,7 @@ function startJoy(module) {
     places: {
       'journey-chip': () => !journeyView.classList.contains('hidden') && !journeyChip.classList.contains('hidden') && !joyMoving(journeyChip),
       'trek-chip': () => !trekView.classList.contains('hidden') && !trekChip.classList.contains('hidden') && !joyMoving(trekChip),
+      welcome: gapWelcoming,
     },
     calm: joyCalm,
   });
@@ -7932,9 +7944,9 @@ function joyMake(piece, parent, className, style = {}) {
   return piece.keep(el);
 }
 
-/** One move from shared/joy.js on an element (x and y in px). */
-function joyMove(piece, el, track, at = 0) {
-  const { keyframes, options } = joyModule.asWaapi(track, joyPx, { at });
+/** One move from shared/joy.js on an element. `u` is how many px its unit is. */
+function joyMove(piece, el, track, { at = 0, u = 1 } = {}) {
+  const { keyframes, options } = joyModule.asWaapi(track, (n) => joyPx(n * u), { at });
   return piece.keep(el.animate(keyframes, options));
 }
 
@@ -8075,6 +8087,124 @@ function turnChipCount(club, { from, to, extraTurn, piece }) {
   chip.style.transformOrigin = '50% 50%';
   piece.keep(() => chip.removeAttribute('style'));
   joyMove(piece, chip, joyModule.tipPlate(extraTurn));
+}
+
+/* ── Make room for a friend: the welcomes on the black ────────────────
+   A second name joins a welcome that is already up: "& Theo" comes in from the
+   edge of the screen, over the black and onto the card, and stops dead against
+   "Mia". For a blink they press on each other with the "!" caught between them;
+   then Mia gives way, the "!" pops out over the newcomer and stamps down behind
+   him, and the card takes the knock. Under a second, whole words, no wobble:
+   this is for teenagers. The timing is the owner's (demo, 2026-12-23).
+
+   The real words change at once and stay the page's one text; what moves is an
+   aria-hidden copy in three whole pieces, drawn exactly over them. Anything
+   else about a card (a third name, the other club's card coming or going, the
+   black lifting) is as it always was, and ends a move that is still going. */
+
+// The names on a card alone are 6.72 of its own units tall (style.css: 6.4u, a
+// fit of 1.05). The move is measured by them, so it stays in step with smaller
+// names (two cards side by side) and with a 4K screen, where they stop growing.
+const FRIEND_LETTERS = 6.72;
+
+/** The cards are changing under it: whatever is still moving there is over, at once. */
+function friendOver() {
+  if (journeyJoy) journeyJoy.director.done('friend');
+}
+
+/** Where each part of a line stands ([{ text, left, top, w, h }]), or null when it is not one line. */
+function wordBoxes(el, parts) {
+  const node = el.firstChild;
+  if (!node || node !== el.lastChild || node.nodeType !== 3) return null;
+  const range = document.createRange();
+  const out = [];
+  let from = 0;
+  for (const text of parts) {
+    const start = node.data.indexOf(text, from);
+    if (start < 0) return null;
+    from = start + text.length;
+    range.setStart(node, start);
+    range.setEnd(node, from);
+    const box = range.getBoundingClientRect();
+    out.push({ text, left: box.left, top: box.top, w: box.width, h: box.height });
+  }
+  return out.every((b) => Math.abs(b.top - out[0].top) < 1 && Math.abs(b.h - out[0].h) < 1) ? out : null;
+}
+
+/* Asked by drawGapWelcomes() just before a card's words change, while the old
+   ones still stand. Answers what to do once they have changed, or null when the
+   words simply change: the first name, three or more, a card that is only now
+   coming up, a size or a place that changes with the words, Backwards Night,
+   and Journey's card while Trek's stands on its right (the newcomer would have
+   to cross it). */
+function friendJoins(el, names, slot, size) {
+  if (!journeyJoy || names.length !== 2 || backwardsState.on) return null;
+  if (slot === 'left' || el.classList.contains('hidden') || el.dataset.slot !== slot || (el.dataset.size || '') !== size || joyMoving(el)) return null;
+  const line = el.querySelector('.gap-welcome-names');
+  if (line.textContent !== `${names[0]}!`) return null;
+  const was = wordBoxes(line, [names[0], '!']);
+  return was && (() => {
+    const now = wordBoxes(line, [names[0], `& ${names[1]}`, '!']);
+    if (now) journeyJoy.director.offer({ id: 'friend', place: 'welcome', kind: 'arrival', ms: 1050, play: (piece) => makeRoom(piece, el, line, was, now) });
+  });
+}
+
+function makeRoom(piece, card, line, was, now) {
+  const { CURVE, track } = joyModule;
+  const ease = (c) => `cubic-bezier(${c.join()})`;
+  const css = getComputedStyle(line);
+  const size = parseFloat(css.fontSize);
+  const u = size / FRIEND_LETTERS;
+  const face = joyFace(css.fontFamily, css.fontWeight);
+  const box = card.getBoundingClientRect();
+
+  joyHide(piece, line);
+  // Over the card and not in it: the card would cut his name off at its edge.
+  const layer = joyMake(piece, gapView, 'jm-friend', { left: joyPx(box.left), top: joyPx(box.top), width: joyPx(box.width), height: joyPx(box.height) });
+  const [mia, theo, bang] = now.map((b, i) => {
+    const el = joyMake(piece, layer, 'jm-friend-word', {
+      left: `${b.left - box.left}px`, top: `${b.top - box.top}px`, height: `${b.h}px`, lineHeight: `${b.h}px`,
+      fontFamily: css.fontFamily, fontSize: css.fontSize, fontWeight: css.fontWeight, color: css.color, textShadow: css.textShadow,
+      // They press on each other with the sides that touch, standing on the line.
+      transformOrigin: `${['100%', '0%', '50%'][i]} ${b.h * face.base}px`,
+    });
+    el.textContent = b.text;
+    return el;
+  });
+
+  const [run, hold, slide, all] = [330, 150, 180, 860];
+  const push = was[0].left - now[0].left; // how far Mia has to move over
+  const from = gapView.getBoundingClientRect().right - now[1].left + 10;
+  const over = (x, sx = 1, sy = 1) => ({ transform: `translateX(${joyPx(x)}) scale(${sx},${sy})` });
+  const words = (first, pressed, leaning) => [
+    [0, { ...first, easing: 'cubic-bezier(.3,.3,.7,.85)' }],
+    [run, { ...over(push), easing: ease(CURVE.rise) }],
+    [run + 50, over(...pressed)],
+    [run + hold, { ...over(...leaning), easing: ease(CURVE.skid) }],
+    [run + hold + slide, over(0)],
+    [all, over(0)],
+  ];
+  const k = u / 19.2; // the lean was drawn in px at 1080p
+  joyFrames(piece, theo, words(over(from), [push - 2 * k, 0.93, 1.035], [push - 6 * k, 0.95, 1.03]), all);
+  joyFrames(piece, mia, words(over(push), [push - 2 * k, 0.9, 1.05], [push - 6 * k, 0.92, 1.04]), all);
+
+  // The "!" is squeezed between the two names, pops out over the newcomer and
+  // stamps down behind him: its way across is done 70 ms before it lands.
+  const start = (was[1].left - now[2].left) / u;
+  const gap = ((now[0].left + now[0].w + now[1].left) / 2 + push - (now[2].left + now[2].w / 2)) / u;
+  const pop = run + 35;
+  const up = 5.8;
+  const top = pop + 205;
+  const land = top + 30 + 215;
+  joyMove(piece, bang, track({
+    x: [[0, start], [run - 25, start], [run, gap, CURVE.rise], [pop + 70, gap], [land - 70, 0, [0.35, 0.15, 0.6, 1]], [land, 0]],
+    y: [[0, 0], [pop, 0.25, CURVE.sway], [top, -up, CURVE.rise], [top + 30, -up], [land, 0, CURVE.fall]],
+    rotate: [[0, 0], [pop + 70, 0], [top + 10, 18, CURVE.sway], [land - 60, 0, CURVE.sway], [land, 0]],
+    scaleX: [[0, 1], [run - 25, 1], [run, 0.72, CURVE.rise], [pop, 0.6, CURVE.sway], [pop + 100, 0.8, 'linear'], [pop + 190, 1.04, CURVE.sway], [pop + 280, 1, CURVE.sway], [land, 0.97, CURVE.fall], [land + 45, 1.13, CURVE.rise], [land + 180, 1, CURVE.sway]],
+    scaleY: [[0, 1], [run, 1], [pop, 0.94, CURVE.sway], [pop + 50, 1.14, CURVE.rise], [top, 1, CURVE.sway], [land - 80, 1.03, 'linear'], [land, 1.08, CURVE.fall], [land + 45, 0.83, CURVE.rise], [land + 180, 1, CURVE.sway]],
+  }), { u });
+  // The card takes the knock: one short step back, once.
+  for (const el of [card, layer]) joyMove(piece, el, track({ x: [[0, 0], [60, -0.32, CURVE.rise], [240, 0, CURVE.sway]] }), { at: run, u });
 }
 
 async function loadJoy() {
