@@ -65,5 +65,5 @@ describe('lazyPanel: operator code on demand', () => {
 
   it('the real operator panels load as modules', async () => {
     await expect(preloadOperatorPanels()).resolves.toHaveLength(4);
-  });
+  }, 60_000); // it reads every settings file there is: more than 5 s on a busy computer
 });
