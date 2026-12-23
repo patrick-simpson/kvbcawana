@@ -358,6 +358,7 @@ const REWRITES_2 = [
   [/^([^]*?)\bnkda\b/g, (m, before) => (before.split('\n').pop().split(/[^a-z]+/).some(isKnownWord) ? before + ' . known none ' : before + ' none ')],
   [/\bnkda\b/g, ' none '],
   // "Food allergies: peanuts Drug allergies: none", "Allergies: nuts EpiPen: no" is a form on one line
+  [/\ballergy ?(?:\/|&|,|\band\b|\bor\b) ?(?:medical|medicines?|medications?|meds)(?: (?:issues?|conditions?|needs))?(?= ?[:?-] ?(?:none|no|nil|nope)\b(?! [a-z]))/g, 'allergy'],      // "Allergies / Medical: none" is one question
   [new RegExp(`\\b([a-z]+) (?=${FORM_HEAD}(?: ?[:?]|(?: ?[=-] ?| )(?:none|no|n|nil|nope|negative|yes|y)\\b(?! (?:other|known))))`, 'g'), (m, prev) => (prev === 'allergy' || isKnownWord(prev) ? prev + ' . ' : m)],
   // "Neither can have nuts", "neither he nor his brother can have nuts", "... and neither can Ella"
   [/\bneither (?:[a-z]+ ){0,7}?(?:can|may|should|could) (?=(?:have|eat|drink|do|be|take|tolerate|touch|get)\b)/g, 'they cannot '],
