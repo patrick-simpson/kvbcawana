@@ -4,6 +4,7 @@
 // file ran them). Another module's names are reached as $module.name.
 
 const lazy = require('./lazy');
+const $logSafe = require('./log-safe');
 const events  = require('../events');
 const feeds   = require('../feeds');
 const security = require('../security');
@@ -110,14 +111,14 @@ async function performCheckinPrint(input) {
   // in again) is a new tag; the Worker's claim and the job journal already hold
   // one label to a generation.
   if (!isDemo && !regen && $history.printedTonightFor(firstName, lastName, clubberId, cloudCheckin)) {
-    console.log(`[print] '${firstName} ${lastName}' already has tonight's tag (${cloudCheckin ? 'cloud job' : 'printed for a cloud check-in'}) — duplicate suppressed`);
+    console.log(`[print] Already has tonight's tag${$logSafe.logId(clubberId)} (${cloudCheckin ? 'cloud job' : 'printed for a cloud check-in'}) — duplicate suppressed`);
     $eventBuffer.greetLate(firstName, lastName, clubberId, clubName, greetJob);
     return { status: 200, body: { success: true, duplicate: true } };
   }
   // Demo mode skips the duplicate window: a trainer demonstrating the same
   // child twice in a row is the normal case, not a double-tap to suppress.
   if (!isDemo && !regen && $clubbers.isDuplicatePrint(dupKey)) {
-    console.log(`[print] '${firstName} ${lastName}' already printed within ${$clubbers.DUPLICATE_WINDOW_MS / 1000}s — duplicate suppressed`);
+    console.log(`[print] Already printed${$logSafe.logId(clubberId)} within ${$clubbers.DUPLICATE_WINDOW_MS / 1000}s — duplicate suppressed`);
     $eventBuffer.greetLate(firstName, lastName, clubberId, clubName, greetJob);
     return { status: 200, body: { success: true, duplicate: true } };
   }
@@ -153,7 +154,7 @@ async function performCheckinPrint(input) {
     // actually prints — a club-less POST for a Puggles kid must still drop
     // the "Puggles group" pseudo-group.
     handbookGroup = $eligibility.effectiveHandbookGroup(record.HandbookGroup || record.Group, effectiveClubName);
-    console.log(`[csv] Enriched: ${firstName} ${lastName} | group: ${handbookGroup || '(none)'} | allergies: ${allergyTokens.join(', ') || '(none)'} | birthday: ${birthday}${noPhoto ? ' | NO PHOTO' : ''}`);
+    console.log(`[csv] Found in the roster${$logSafe.logId(clubberId || record.ClubberID)} | handbook group: ${handbookGroup ? 'yes' : 'none'}`);
   } else {
     // Child not in CSV (new visitor, typo, or CSV unavailable) — print a basic
     // label using only the data from the POST request. No crash, no skip.
@@ -164,11 +165,11 @@ async function performCheckinPrint(input) {
     birthdayAge   = null;
     noPhoto       = $eligibility.noPhotoFor(null);   // a walk-in: no yes on file (owner 2026-12-16)
     if (firstName || lastName) {
-      console.log(`[csv] '${firstName} ${lastName}' not found in CSV — printing basic label`);
+      console.log(`[csv] Not found in the roster${$logSafe.logId(clubberId)} — printing basic label`);
     }
   }
   } catch (e) {
-    console.warn(`[csv] Enrichment failed for '${firstName} ${lastName}' (${e && e.message}) — printing basic label`);
+    console.warn(`[csv] Enrichment failed${$logSafe.logId(clubberId)} (${$logSafe.logErrorPlace(e)}) — printing basic label`);
     allergyTokens = []; handbookGroup = ''; birthday = false; cakeWeek = false; birthdayAge = null;
     noPhoto = $eligibility.noPhotoFor(null);   // the roster could not be read: no yes on file
     effectiveClubName = clubName;
@@ -182,16 +183,16 @@ async function performCheckinPrint(input) {
     stepUp = !!stepUpNight && $eligibility.isSteppingUp(record, effectiveClubName);
     stepUpNextClub = stepUp ? ($eligibility.nextClubFor(effectiveClubName) || '') : '';
   } catch (e) {
-    console.warn(`[print] Step-up check failed for '${firstName} ${lastName}' (${e && e.message}) — printing a normal label`);
+    console.warn(`[print] Step-up check failed${$logSafe.logId(clubberId)} (${$logSafe.logErrorPlace(e)}) — printing a normal label`);
     stepUp = false; stepUpNextClub = '';
   }
   if (stepUp) {
-    console.log(`[print] ${firstName} ${lastName} stepping up: ${effectiveClubName} → ${stepUpNextClub}`);
+    console.log(`[print] Stepping up${$logSafe.logId(clubberId)}: ${effectiveClubName} → ${stepUpNextClub}`);
   }
   if (awanaShares != null) {
-    console.log(`[print] ${firstName} ${lastName} shares badge: ${awanaShares}`);
+    console.log(`[print] Shares badge${$logSafe.logId(clubberId)}`);
   }
-  console.log(`[print] ${firstName} ${lastName} | ${handbookGroup || effectiveClubName || '—'} | printer: ${effectivePrinter || 'default'}`);
+  console.log(`[print] Name tag${$logSafe.logId(clubberId)} | ${effectiveClubName || '—'} | printer: ${effectivePrinter || 'default'}`);
 
   // Wave 2 extras: late-arrival routing from the group schedule (#28),
   // attendance milestones (#30), and the inverted first-timer palette (#27).
@@ -345,7 +346,7 @@ async function performCheckinPrint(input) {
         });
         connectPngPath = card.pngPath;
         await $printing.printLabel(connectPngPath, effectivePrinter);
-        console.log(`[print] Connect card printed for ${firstName} ${lastName}${autoFirstTimer && !visitor ? ' (auto: first-ever check-in)' : ''}`);
+        console.log(`[print] Connect card printed${$logSafe.logId(clubberId)}${autoFirstTimer && !visitor ? ' (auto: first-ever check-in)' : ''}`);
         // Recorded like an award slip: visible in the dashboard's history,
         // excluded from everything that counts check-ins.
         if (!isDemo) {
@@ -369,7 +370,7 @@ async function performCheckinPrint(input) {
           const out = await $tags.generateDropOffTag(tag);
           dropPath = out.pngPath;
           await $printing.printLabel(dropPath, effectivePrinter);
-          console.log(`[print] Drop-off tag for the ${tag.family} family: ${tag.lines.map(l => l.first).join(', ')}`);
+          console.log(`[print] Drop-off tag printed (${tag.lines.length} on it)`);
         }
       } catch (e) {
         console.warn('[print] Drop-off tag failed (non-critical):', e.message);
@@ -386,7 +387,7 @@ async function performCheckinPrint(input) {
         const out = await $tags.generateBarfTag({ firstName });
         barfPath = out.pngPath;
         await $printing.printLabel(barfPath, effectivePrinter);
-        console.log(`[print] BARFED tag for '${firstName}'`);
+        console.log(`[print] BARFED tag printed${$logSafe.logId(clubberId)}`);
       } catch (e) {
         console.warn('[print] BARFED tag failed (non-critical):', e.message);
       } finally {
@@ -405,7 +406,7 @@ async function performCheckinPrint(input) {
       // The label printed and nothing else happened: no broadcast, no history,
       // no tally, no ledger. Deliberately logged so a demo run is obvious when
       // reading the console after a training session.
-      console.log(`[demo] Printed a TEST label for '${firstName} ${lastName}' (${effectiveClubName || 'no club'}) — nothing recorded or broadcast`);
+      console.log(`[demo] Printed a TEST label (${effectiveClubName || 'no club'}) — nothing recorded or broadcast`);
       return { status: 200, body: { success: true, demo: true } };
     } else {
       // Event bus: checkin (v2 — id + at for replay dedup), buffered for recap,

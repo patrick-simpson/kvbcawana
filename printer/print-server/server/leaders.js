@@ -4,6 +4,7 @@
 // file ran them). Another module's names are reached as $module.name.
 
 const lazy = require('./lazy');
+const $logSafe = require('./log-safe');
 const events  = require('../events');
 const security = require('../security');
 const tonightRules = require('../tonight');
@@ -139,7 +140,7 @@ function loadLeaders() {
     }
     return clean;
   } catch (e) {
-    console.warn('[leaders] Failed to load remembered leaders:', e.message);
+    console.warn('[leaders] Failed to load remembered leaders:', $logSafe.logError(e));
     return [];
   }
 }
@@ -319,7 +320,7 @@ app.post('/leaders/forget', (req, res) => {
   const { removed, leaders } = forgetLeader(key);
   shareLeaderForget(String(key).toLowerCase().replace(/\s+/g, ' ').trim()).catch(() => {});
   const active = activeLeaders(leaders);
-  console.log(`[leaders] ${removed ? 'Forgot' : 'No such remembered leader:'} '${key}'`);
+  console.log(`[leaders] ${removed ? 'Forgot a remembered leader' : 'No such remembered leader to forget'}`);
   res.json({ ok: true, removed, leaders: active, hidden: leaders.length - active.length });
 });
 
@@ -366,7 +367,7 @@ async function performOneOffPrint(input) {
   // Namespaced, never a check-in's key; absorbs a double tap.
   const dupKey = `oneoff:${firstName}:${clubName}`.toLowerCase();
   if (!isDemo && $clubbers.isDuplicatePrint(dupKey)) {
-    console.log(`[print-oneoff] '${firstName}' (${clubName}) already printed within ${$clubbers.DUPLICATE_WINDOW_MS / 1000}s — duplicate suppressed`);
+    console.log(`[print-oneoff] Already printed (${clubName}) within ${$clubbers.DUPLICATE_WINDOW_MS / 1000}s — duplicate suppressed`);
     return { status: 200, body: { success: true, duplicate: true, firstName, clubName } };
   }
   if (!isDemo) $clubbers.claimPrint(dupKey);
@@ -378,7 +379,7 @@ async function performOneOffPrint(input) {
     await $tunes.playTuneIfEnabled(effectivePrinter);
     await $printing.printLabel(pngPath, effectivePrinter);
     if (isDemo) {
-      console.log(`[print-oneoff] Printed a TEST one-off tag for '${firstName}' — nothing recorded`);
+      console.log('[print-oneoff] Printed a TEST one-off tag — nothing recorded');
       return { status: 200, body: { success: true, demo: true, firstName, clubName } };
     }
     $clubbers.recordPrint(dupKey);
@@ -387,7 +388,7 @@ async function performOneOffPrint(input) {
     events.publish($config.EVENT_CHANNEL, 'checkin', events.buildCheckin({
       firstName, club: clubName, isBirthday: false, isFirstTimer: false, oneOff: true,
     }));
-    console.log(`[print-oneoff] ${firstName} — ${clubName}`);
+    console.log(`[print-oneoff] Printed a one-off tag — ${clubName}`);
     return { status: 200, body: { success: true, firstName, clubName } };
   } catch (err) {
     console.error('[print-oneoff] Error:', err.message);
@@ -432,7 +433,7 @@ async function performLeaderPrint(input) {
   // same recentPrints map; absorbs a phone double-tap.
   const dupKey = `leader:${firstName} ${lastName}`.toLowerCase().trim();
   if (!isDemo && $clubbers.isDuplicatePrint(dupKey)) {
-    console.log(`[print-leader] '${firstName} ${lastName}' already printed within ${$clubbers.DUPLICATE_WINDOW_MS / 1000}s — duplicate suppressed`);
+    console.log(`[print-leader] Already printed within ${$clubbers.DUPLICATE_WINDOW_MS / 1000}s — duplicate suppressed`);
     return { status: 200, body: { success: true, duplicate: true } };
   }
   if (!isDemo) $clubbers.claimPrint(dupKey);
@@ -444,7 +445,7 @@ async function performLeaderPrint(input) {
     await $tunes.playTuneIfEnabled(effectivePrinter);
     await $printing.printLabel(pngPath, effectivePrinter);
     if (isDemo) {
-      console.log(`[print-leader] Printed a TEST leader tag for '${firstName} ${lastName}' — nothing recorded`);
+      console.log('[print-leader] Printed a TEST leader tag — nothing recorded');
       return { status: 200, body: { success: true, demo: true } };
     }
     $clubbers.recordPrint(dupKey);
@@ -455,7 +456,7 @@ async function performLeaderPrint(input) {
     const remembered = rememberLeader({ firstName, lastName, clubName });
     // A new name joins the church's list (every device's chips); not awaited.
     if (isNew) shareLeaderAdd(remembered.find((l) => l.key === leaderKey(firstName, lastName))).catch(() => {});
-    console.log(`[print-leader] ${firstName} ${lastName}${clubName ? ' — ' + clubName : ''}`);
+    console.log(`[print-leader] Printed a leader tag${clubName ? ' — ' + clubName : ''}`);
     return { status: 200, body: { success: true } };
   } catch (err) {
     console.error('[print-leader] Error:', err.message);

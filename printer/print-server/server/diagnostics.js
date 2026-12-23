@@ -4,6 +4,7 @@
 // file ran them). Another module's names are reached as $module.name.
 
 const lazy = require('./lazy');
+const $logSafe = require('./log-safe');
 const fs    = require('fs');
 const $config = lazy('./config');
 const $clubbers = lazy('./clubbers');
@@ -69,6 +70,6 @@ app.use((err, req, res, next) => {
   if (err && (err.type === 'entity.parse.failed' || err.type === 'entity.too.large')) {
     return res.status(400).json({ error: 'Invalid or oversized JSON body' });
   }
-  console.error('[http] Unhandled route error:', err && err.message);
+  console.error('[http] Unhandled route error:', $logSafe.logError(err));
   if (!res.headersSent) res.status(500).json({ error: 'Internal server error' });
 });

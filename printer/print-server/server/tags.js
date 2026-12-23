@@ -4,6 +4,7 @@
 // file ran them). Another module's names are reached as $module.name.
 
 const lazy = require('./lazy');
+const $logSafe = require('./log-safe');
 const { createCanvas, loadImage } = require('@napi-rs/canvas');
 const syncClient = require('../sync-client');
 const { cleanText } = require('../textClean');
@@ -61,7 +62,7 @@ function loadHouseholds() {
         .map((h) => (Array.isArray(h) ? h : []).slice(0, 20).map(name).filter(Boolean))
         .filter((h) => h.length >= 2);
     } catch (e) {
-      console.warn('[drop-off] Could not read the saved families:', e.message);
+      console.warn('[drop-off] Could not read the saved families:', $logSafe.logError(e));
       return [];
     }
   });

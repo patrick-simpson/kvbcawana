@@ -7,8 +7,9 @@
 // ── Process-level safety net ──────────────────────────────────────────────────
 // Last line of defence: if something unexpected bubbles all the way up, log it
 // but NEVER crash the process — a live event cannot afford a dead print server.
-process.on('uncaughtException',  err => console.error('[fatal] Uncaught exception (server kept alive):', err));
-process.on('unhandledRejection', err => console.error('[fatal] Unhandled rejection (server kept alive):', err));
+const { logUncaught } = require('./server/log-safe');   // no name in the log
+process.on('uncaughtException',  err => console.error('[fatal] Uncaught exception (server kept alive):', logUncaught(err)));
+process.on('unhandledRejection', err => console.error('[fatal] Unhandled rejection (server kept alive):', logUncaught(err)));
 
 // The server is split into the modules under server/ (one per section of the old
 // single file). They load here in the order that file ran, so the middleware and the

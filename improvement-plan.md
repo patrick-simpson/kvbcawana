@@ -103,14 +103,6 @@ history keeps them).
 
 ## Open findings
 
-### IP-20261223-05: The print server writes children's full names to its console
-- Severity: Medium
-- Where: printer/print-server/server/checkin-print.js:113, :120, :156, :167, :171, :185, :189, :192; printer/print-server/server/reprint.js:413, :460 (older than this week; line 165 was touched by 088c42b)
-- What: Every check-in print logs the child's first and last name, allergies and no-photo state with console.log or console.warn.
-- Why it matters: CLAUDE.md "Never break these": a child's name is never in a log. Wherever the app's console output is kept or shown, the names go with it.
-- Suggested fix: Log a short fixed reason and the clubber id (or nothing), never the name, as the label-render fallback log already does. A test that no print-server log line holds a test child's name.
-- Status: Open
-
 ### IP-20261223-08: A failed enrichment empties a child's allergies
 - Severity: Low
 - Where: printer/print-server/server/checkin-print.js:170-175 (older than this week)
@@ -158,6 +150,14 @@ history keeps them).
 - Status: Open
 
 ## Closed findings
+
+### IP-20261223-05: The print server writes children's full names to its console
+- Severity: Medium
+- Where: printer/print-server/server/checkin-print.js:113, :120, :156, :167, :171, :185, :189, :192; printer/print-server/server/reprint.js:413, :460 (older than this week; line 165 was touched by 088c42b)
+- What: Every check-in print logs the child's first and last name, allergies and no-photo state with console.log or console.warn.
+- Why it matters: CLAUDE.md "Never break these": a child's name is never in a log. Wherever the app's console output is kept or shown, the names go with it.
+- Suggested fix: Log a short fixed reason and the clubber id (or nothing), never the name, as the label-render fallback log already does. A test that no print-server log line holds a test child's name.
+- Status: Fixed in the commit whose title ends (IP-20261223-05). No line names a child, a leader, an allergy, a photo answer or the words on a label; a line about one child gives TwoTimTwo's clubber number. An error met while reading a file of names gives the kind of error and the place, not its message, which quotes the file (`print-server/server/log-safe.js`). The Windows app's own log lines were read too and hold no names. Three tests that read the name or the allergy out of the log now look at what the tag was drawn from. Needs a release. The hash is in git log --grep=IP-20261223-05.
 
 ### IP-20261223-02: Some answers that are not a clear yes still allow photos
 - Severity: High

@@ -69,7 +69,7 @@ app.post('/print-custom', async (req, res) => {
   // custom label is, so a double-tap on the phone absorbs into one label.
   const dupKey = `custom:${norm.text.toLowerCase()}`;
   if ($clubbers.isDuplicatePrint(dupKey)) {
-    console.log(`[print-custom] '${norm.text}' already printed within ${$clubbers.DUPLICATE_WINDOW_MS / 1000}s — duplicate suppressed`);
+    console.log(`[print-custom] The same label already printed within ${$clubbers.DUPLICATE_WINDOW_MS / 1000}s — duplicate suppressed`);
     return res.json({ success: true, duplicate: true });
   }
   $clubbers.claimPrint(dupKey);
@@ -81,7 +81,7 @@ app.post('/print-custom', async (req, res) => {
     await $tunes.playTuneIfEnabled(effectivePrinter);
     await $printing.printLabel(pngPath, effectivePrinter);
     $clubbers.recordPrint(dupKey);
-    console.log(`[print-custom] ${norm.text}`);
+    console.log('[print-custom] Printed a custom label');   // its words may be a name
     return res.json({ success: true });
   } catch (err) {
     console.error('[print-custom] Error:', err.message);

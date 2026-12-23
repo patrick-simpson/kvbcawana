@@ -42,6 +42,7 @@ const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const path = require('path');
+const util = require('util');
 
 const PORT = Number(process.env.AWANA_TEST_PORT || require('./free-port.cjs')());
 
@@ -131,7 +132,17 @@ async function main() {
   process.env.AWANA_PORT = String(PORT);
   process.env.AWANA_BIND_HOST = '127.0.0.1';
 
+  // Every line of the log from here on (3.6 reads it), and what each tag is drawn from.
+  const logged = [];
+  for (const kind of ['log', 'warn', 'error']) {
+    const real = console[kind];
+    console[kind] = (...a) => { logged.push(util.format(...a)); real(...a); };
+  }
   const server = require(path.join(__dirname, '..', 'print-server', 'server.js'));
+  const labelStory = require(path.join(__dirname, '..', 'print-server', 'server', 'label-story.js'));
+  const { drawStory } = labelStory;
+  const drawn = [];
+  labelStory.drawStory = (input) => { drawn.push(input); return drawStory(input); };
   const listener = server.startListening();
   await new Promise((resolve) => {
     if (listener.listening) return resolve();
@@ -262,6 +273,50 @@ async function main() {
     check('and tonight\'s checkedIn did not move',
       statsAfterLeader.checkedIn === statsBeforeLeader.checkedIn,
       `${statsBeforeLeader.checkedIn} → ${statsAfterLeader.checkedIn}`);
+  }
+
+  // ── 3.6 No line of the log names anybody (IP-20261223-05) ─────────────────
+  // Every way a tag prints, with made-up names that are words nowhere else; then
+  // the whole log is read for the names, the allergy and the note.
+  {
+    const from = logged.length;
+    fs.writeFileSync(path.join(dataDir, 'clubbers.csv'),
+      'Clubber ID,First Name,Last Name,Club,Birthdate,Notes,Med Release?\n'
+      + '4711,Quillon,Marrowby,Sparks,2018-03-15,peanut allergy,ask Zebedee first\n');
+    const child = { firstName: 'Quillon', lastName: 'Marrowby', clubName: 'Sparks', clubberId: '4711' };
+    const ok = [];
+    for (const [route, body] of [
+      ['/print', { ...child, demo: true }],
+      ['/print', child],
+      ['/print', child],                                                       // the double tap
+      ['/print', { firstName: 'Wendolyn', lastName: 'Marrowby', clubName: 'Sparks' }],   // not on the roster
+      ['/reprint', { name: 'Quillon Marrowby', clubberId: '4711' }],
+      ['/print-award', { ...child, award: 'Trophy for Quillon' }],
+      ['/print-award', { ...child, award: 'Trophy for Quillon' }],
+      ['/print-oneoff', { firstName: 'Wendolyn', clubName: 'Sparks' }],
+      ['/print-leader', { name: 'Barnabus Marrowby', clubName: 'Sparks' }],
+      ['/leaders/forget', { key: 'barnabus marrowby' }],
+      ['/leaders/forget', { key: 'barnabus marrowby' }],
+      ['/print-custom', { text: 'Wendolyn Marrowby' }],
+    ]) {
+      const res = await post(route, body);
+      ok.push(res.status === 200 ? '' : `${route} ${res.status} ${res.body.slice(0, 80)}`);
+    }
+    check('(every kind of tag printed)', ok.every((x) => !x), ok.filter(Boolean).join('; '));
+    // A history file that will not read: the reader's own message quotes a piece of it.
+    const historyFile = path.join(dataDir, 'print-history.json');
+    const kept = fs.readFileSync(historyFile, 'utf8');
+    fs.writeFileSync(historyFile, 'Quillon Marrowby');
+    await get('/history');
+    fs.writeFileSync(historyFile, kept);
+    await get('/history');
+    const lines = logged.slice(from);
+    const named = lines.filter((l) => /quillon|marrowby|wendolyn|barnabus|zebedee|peanut|nuts/i.test(l));
+    check('no line of the log names a child, a leader, an allergy or a note', named.length === 0, named.join(' / '));
+    check('a line about one child gives TwoTimTwo\'s number instead', lines.some((l) => l.includes('(clubber 4711)')), lines.join(' / ').slice(0, 400));
+    check('and the broken history file is still reported', lines.some((l) => l.startsWith('[history] Failed to load print history:')));
+    check('the tag itself has the name and the sign', drawn.some((d) => d.firstName === 'Quillon' && (d.allergyTokens || []).join() === 'NUTS'),
+      JSON.stringify(drawn.map((d) => d.allergyTokens)));
   }
 
   // ── 4. A failing demo print stays silent ──────────────────────────────────

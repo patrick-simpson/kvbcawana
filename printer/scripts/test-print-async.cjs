@@ -104,7 +104,7 @@ const PORT = Number(process.env.AWANA_TEST_PORT || require('./free-port.cjs')())
     check('within the moment, not after a timeout', Date.now() - t0 < 2000, `${Date.now() - t0} ms`);
     const src = require('./server-source.cjs')();
     check('every async route is wrapped at registration', /h\.constructor\.name === 'AsyncFunction'\s*\?\s*\(req, res, next\) => h\(req, res, next\)\.catch\(next\)/.test(src));
-    check('label enrichment fails open to a basic label', /Enrichment failed for '\$\{firstName\} \$\{lastName\}'/.test(src) && /Step-up check failed/.test(src) && /Late routing failed/.test(src));
+    check('label enrichment fails open to a basic label', /Enrichment failed\$\{logId\(clubberId\)\}/.test(src) && /Step-up check failed/.test(src) && /Late routing failed/.test(src));
   }
 
   await server.stopListening();

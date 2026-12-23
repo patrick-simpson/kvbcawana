@@ -47,6 +47,11 @@ const PORT = Number(process.env.AWANA_TEST_PORT || require('./free-port.cjs')())
   console.log = (...a) => { logs.push(a.join(' ')); realLog(...a); };
 
   const server = require(path.join(root, 'print-server', 'server.js'));
+  // What each label is drawn from: no log line names a child or an allergy (IP-20261223-05).
+  const drawn = [];
+  const labelStory = require(path.join(root, 'print-server', 'server', 'label-story.js'));
+  const { drawStory } = labelStory;
+  labelStory.drawStory = (input) => { drawn.push(input); return drawStory(input); };
   const listener = server.startListening();
   await new Promise((r) => { if (listener.listening) return r(); listener.once('listening', r); });
   const base = `http://127.0.0.1:${PORT}`;
@@ -99,7 +104,7 @@ const PORT = Number(process.env.AWANA_TEST_PORT || require('./free-port.cjs')())
     await new Promise((r) => setTimeout(r, 20));
     fs.writeFileSync(csvFile, 'First Name,Last Name,Club,Notes\nAva,Stone,Sparks,Peanut allergy\nEli,Stone,Sparks,\n');
     const r = await post('/print', { name: 'Ava Stone', clubberId: '1', clubName: 'Sparks', demo: true });
-    check('a changed roster is re-read before the next label', r.status === 200 && loadedLines() === before + 1 && logs.some((l) => /Enriched: Ava Stone.*allergies: NUTS/i.test(l)), `${loadedLines() - before} loads`);
+    check('a changed roster is re-read before the next label', r.status === 200 && loadedLines() === before + 1 && drawn.some((d) => d.firstName === 'Ava' && (d.allergyTokens || []).join() === 'NUTS'), `${loadedLines() - before} loads`);
   }
 
   await server.stopListening();

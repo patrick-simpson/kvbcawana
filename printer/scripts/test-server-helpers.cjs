@@ -1487,6 +1487,35 @@ console.log('\ntrophy band (#293): band text + completed-books window');
   applySavedConfig({ schedule: [] });
 }
 
+console.log('what a log line may say (IP-20261223-05)');
+{
+  const { logId, logErrorPlace, logError, logUncaught, consentForLog } = require('../print-server/server/log-safe');
+  check('a child is their TwoTimTwo number', logId('101') === ' (clubber 101)' && logId(101) === ' (clubber 101)');
+  check('or nobody, when what came is not a number', logId(null) === '' && logId('') === '' && logId('Ella Sample') === '' && logId('101 Ella') === '');
+  let e = null;
+  try { JSON.parse('Ella Sample, peanuts'); } catch (x) { e = x; }
+  check('a file that is not JSON is named by the kind of error, not by its words',
+    [logError(e), logErrorPlace(e), logUncaught(e)].every((s) => /SyntaxError/.test(s) && !/Ella|peanuts/.test(s)), `${logError(e)} | ${logUncaught(e)}`);
+  const other = new Error('the printer is offline');
+  check('any other error keeps its message', logError(other) === 'the printer is offline' && logUncaught(other) === other && logError('odd') === 'odd');
+  check('while a child\'s row is read, only the kind and the place', /^Error in test-server-helpers\.cjs:\d+$/.test(logErrorPlace(other)) || logErrorPlace(other) === 'Error', logErrorPlace(other));
+
+  const consent = consentForLog(rosterConsentSummary(['Yes', 'No', 'See mom', 'See mom', 'See mom', 'ask Zebedee first'].map((MedRelease) => ({ MedRelease }))));
+  check('a photo answer typed as a note is counted, not quoted; a spelling many rows share is shown',
+    JSON.stringify(consent.medValues) === JSON.stringify({ Yes: 1, No: 1, 'See mom': 3, '(a note)': 1 })
+    && consent.unrecognized.join() === 'See mom,(a note)' && !/Zebedee/.test(consentWarningFor(consent) || ''), JSON.stringify(consent));
+
+  // No line of the server's own code puts a name, an allergy or a photo answer in the log.
+  const dir = path.join(__dirname, '..', 'print-server');
+  const files = [...fs.readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => path.join(dir, f)),
+    ...fs.readdirSync(path.join(dir, 'server')).filter((f) => f.endsWith('.js')).map((f) => path.join(dir, 'server', f))];
+  const told = files.flatMap((f) => fs.readFileSync(f, 'utf8').split('\n')
+    .filter((l) => /\b(?:console\.(?:log|warn|error|info)|log)\(/.test(l) && !/^\s*\/\//.test(l)
+      && /\b(?:firstName|lastName|fullName|childName|friendName|family|awardText|allergyTokens|noPhoto)\b(?![\w ]*\?)/.test(l.replace(/^.*?\b(?=console\.|log\()/, '')))
+    .map((l) => `${path.basename(f)}: ${l.trim().slice(0, 120)}`));
+  check('no log line of the print server holds a name, an allergy or a photo answer', files.length > 40 && told.length === 0, told.join(' / '));
+}
+
 console.log('');
 console.log(`${passed} passed, ${failed} failed`);
 __suiteFinished = true;

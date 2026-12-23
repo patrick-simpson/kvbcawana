@@ -4,6 +4,7 @@
 // file ran them). Another module's names are reached as $module.name.
 
 const lazy = require('./lazy');
+const $logSafe = require('./log-safe');
 const events  = require('../events');
 const security = require('../security');
 const fs    = require('fs');
@@ -46,7 +47,7 @@ function loadAttendance() {
         const raw = JSON.parse(fs.readFileSync(ATTENDANCE_FILE, 'utf8'));
         if (raw && typeof raw === 'object') return raw;
       }
-    } catch (e) { console.warn('[attendance] Failed to load ledger:', e.message); }
+    } catch (e) { console.warn('[attendance] Failed to load ledger:', $logSafe.logError(e)); }
     return {};
   });
 }

@@ -4,6 +4,7 @@
 // file ran them). Another module's names are reached as $module.name.
 
 const lazy = require('./lazy');
+const $logSafe = require('./log-safe');
 const fs    = require('fs');
 const $config = lazy('./config');
 const $eligibility = lazy('./eligibility');
@@ -206,7 +207,7 @@ function parseCSV(raw) {
 
     return rows;
   } catch (e) {
-    console.warn('[csv] Unexpected parse error:', e.message);
+    console.warn('[csv] Unexpected parse error:', $logSafe.logErrorPlace(e));
     return [];
   }
 }
@@ -235,15 +236,16 @@ function loadClubbers() {
       // Log every parsed column (not just the known ones) so a renamed
       // TwoTimTwo header that misses HEADER_MAP is visible in the console
       // instead of silently dropping enrichment (group, allergies, ...).
+      // A first line with no name column is a child's row, not a header: only counted.
       const keys = Object.keys(rows[0]);
-      console.log(`[csv] Loaded ${rows.length} clubber(s) from clubbers.csv (columns: ${keys.join(', ')})`);
-      // Log a few sample names to verify parsing
-      const samples = rows.slice(0, 3).map(r => `${r.FirstName} ${r.LastName}`).join(', ');
-      console.log(`[csv] Sample names: ${samples}`);
+      const columns = keys.some(k => /name/i.test(k)) ? `columns: ${keys.join(', ')}` : `${keys.length} columns, none of them a name`;
+      console.log(`[csv] Loaded ${rows.length} clubber(s) from clubbers.csv (${columns})`);
+      // How many rows have a whole name, to verify parsing (never the names themselves).
+      console.log(`[csv] ${rows.filter(r => r.FirstName && r.LastName).length} of ${rows.length} rows have a first and a last name`);
       // And what the consent columns hold, as value counts. This is the line
       // to read when "no camera icons are printing": it shows the literal
       // spellings TwoTimTwo exported and how many rows they flagged.
-      const consent = $eligibility.rosterConsentSummary(rows);
+      const consent = $logSafe.consentForLog($eligibility.rosterConsentSummary(rows));
       console.log(`[csv] Photo consent: ${consent.flagged} of ${consent.total} flagged no-photo | Med Release? ${consent.hasMedColumn ? $eligibility.describeConsentColumns(consent.medValues) : '(column missing)'} | Photo Release? ${consent.hasPhotoColumn ? $eligibility.describeConsentColumns(consent.photoValues) : '(column missing)'}`);
       const consentMsg = $eligibility.consentWarningFor(consent);
       if (consentMsg) console.warn(`[csv] WARNING: ${consentMsg}`);
@@ -259,7 +261,7 @@ function loadClubbers() {
       // Skip this reload; the next request will try again automatically.
       console.warn('[csv] clubbers.csv is busy (being written) — skipping reload');
     } else {
-      console.warn('[csv] Failed to read/parse clubbers.csv:', e.message);
+      console.warn('[csv] Failed to read/parse clubbers.csv:', $logSafe.logError(e));
     }
     // Last-known-good fallback: a transient read failure mid-event must not
     // wipe the in-memory roster — that would silently downgrade every label

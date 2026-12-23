@@ -4,6 +4,7 @@
 // file ran them). Another module's names are reached as $module.name.
 
 const lazy = require('./lazy');
+const $logSafe = require('./log-safe');
 const security = require('../security');
 const tonightRules = require('../tonight');
 const {
@@ -104,7 +105,7 @@ function loadHistory() {
         return Array.isArray(raw) ? raw : [];
       }
     } catch (e) {
-      console.warn('[history] Failed to load print history:', e.message);
+      console.warn('[history] Failed to load print history:', $logSafe.logError(e));
     }
     return [];
   });

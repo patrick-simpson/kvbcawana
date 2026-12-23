@@ -4,6 +4,7 @@
 // file ran them). Another module's names are reached as $module.name.
 
 const lazy = require('./lazy');
+const $logSafe = require('./log-safe');
 const $config = lazy('./config');
 const $eventBuffer = lazy('./event-buffer');
 const $clubbers = lazy('./clubbers');
@@ -138,7 +139,7 @@ async function reprintRow(entry, printerName, opts = {}) {
       png = result.pngPath;
       await $printing.printLabel(png, effectivePrinter);
       $history.addHistoryEntry({ firstName: entry.firstName, lastName: '', clubName: entry.clubName, printer: effectivePrinter, success: true, oneOff: true, christmas: entry.christmas });
-      console.log(`[reprint] one-off tag ${entry.firstName}`);
+      console.log('[reprint] one-off tag');
       return { ok: true, name: entry.firstName, oneOff: true };
     } catch (err) {
       console.error('[reprint] Error:', err.message);
@@ -165,7 +166,7 @@ async function reprintRow(entry, printerName, opts = {}) {
         firstName: entry.firstName, lastName: entry.lastName, clubName: entry.clubName,
         printer: effectivePrinter, success: true, isLeader: true, christmas: entry.christmas,
       });
-      console.log(`[reprint] leader tag ${fullName}`);
+      console.log('[reprint] leader tag');
       return { ok: true, name: fullName, leader: true };
     } catch (err) {
       console.error('[reprint] Error:', err.message);
@@ -221,7 +222,7 @@ async function reprintRow(entry, printerName, opts = {}) {
       printer: effectivePrinter, success: true, clubberId: entry.clubberId, christmas: entry.christmas,
     });
 
-    console.log(`[reprint] ${fullName}`);
+    console.log(`[reprint] name tag${$logSafe.logId(entry.clubberId)}`);
     return { ok: true, name: fullName };
   } catch (err) {
     console.error('[reprint] Error:', err.message);
@@ -344,7 +345,7 @@ app.post('/reprint-range', async (req, res) => {
   }
   } finally { reprintRun = null; }
 
-  console.log(`[reprint-range] ${printed.length}/${sel.rows.length} label(s)${stopped ? ` — stopped at ${stopped.name}` : ''}`);
+  console.log(`[reprint-range] ${printed.length}/${sel.rows.length} label(s)${stopped ? ` — stopped at number ${printed.length + 1}` : ''}`);
   // Always 200 so the client can render a partial run rather than a bare
   // "failed" after most of the stretch actually came out.
   return res.json({
@@ -410,7 +411,7 @@ app.post('/print-award', async (req, res) => {
   const dupKey = `award:${clubberId ? 'id' + clubberId : firstName + ' ' + lastName}:${awardText}`
     .toLowerCase().trim();
   if ($clubbers.isDuplicatePrint(dupKey)) {
-    console.log(`[print-award] '${firstName} ${lastName}' — '${awardText}' already printed within ${$clubbers.DUPLICATE_WINDOW_MS / 1000}s — duplicate suppressed`);
+    console.log(`[print-award] Already printed${$logSafe.logId(clubberId)} within ${$clubbers.DUPLICATE_WINDOW_MS / 1000}s — duplicate suppressed`);
     return res.json({ success: true, duplicate: true });
   }
   $clubbers.claimPrint(dupKey);
@@ -457,7 +458,7 @@ app.post('/print-award', async (req, res) => {
       clubberId,
     });
 
-    console.log(`[print-award] ${firstName} ${lastName} — ${awardText}`);
+    console.log(`[print-award] Printed an award slip${$logSafe.logId(clubberId)}`);
     res.json({ success: true });
   } catch (err) {
     console.error('[print-award] Error:', err.message);

@@ -59,6 +59,7 @@ const fs = require('fs');
 const path = require('path');
 const cc = require('./cloud-crypto');
 const { writeFileAtomicSync } = require('./atomic-file');
+const { logError } = require('./server/log-safe');
 
 // Every print route a job may run: check-in tags, a reprint, BARF bags and tags, custom
 // and one-off labels, leader tags, award slips. Nothing that changes settings.
@@ -434,7 +435,7 @@ function createJobPuller(o) {
       journal.set(id, { state: 'printed' });
       stats.printed++;
       if (typeof o.onPrinted === 'function') {
-        try { await o.onPrinted({ jobId: id, record: rec, night, result: body }); } catch (e) { log(`[jobs] after-print hook: ${e && e.message}`); }
+        try { await o.onPrinted({ jobId: id, record: rec, night, result: body }); } catch (e) { log(`[jobs] after-print hook: ${logError(e)}`); }
       }
       await ack(id, 'printed');
       return body && body.duplicate ? 'printed-duplicate' : 'printed';
@@ -454,8 +455,8 @@ function createJobPuller(o) {
     if (inFlight.has(id)) { stats.duplicates++; return 'duplicate-in-flight'; }
     inFlight.add(id);
     try { return await handleOne(job, turn, leasedAt); } catch (e) {
-      stats.lastError = e && e.message;
-      log(`[jobs] ${id}: ${e && e.message}`);
+      stats.lastError = logError(e);
+      log(`[jobs] ${id}: ${logError(e)}`);
       return 'error';
     } finally { inFlight.delete(id); }
   }
@@ -508,7 +509,7 @@ function createJobPuller(o) {
       }
       return { wait: handled ? BUSY_MS : IDLE_MS, handled };
     } catch (e) {
-      log(`[jobs] ${e && e.message}`);
+      log(`[jobs] ${logError(e)}`);
       return { wait: IDLE_MS, handled: 0 };
     }
   }
@@ -602,7 +603,7 @@ function startJobPuller({ puller, bundles, log, setTimeoutFn = setTimeout, clear
     timer = null;
     running = true;
     let wait = IDLE_MS;
-    try { wait = (await puller.tick()).wait; } catch (e) { if (log) log(`[jobs] ${e && e.message}`); }
+    try { wait = (await puller.tick()).wait; } catch (e) { if (log) log(`[jobs] ${logError(e)}`); }
     running = false;
     // Nothing to do: in quiet hours (idleMs, from station.js) the next ask waits longer.
     if (wait === IDLE_MS && typeof idleMs === 'function') { try { wait = idleMs(); } catch { wait = IDLE_MS; } }
@@ -612,7 +613,7 @@ function startJobPuller({ puller, bundles, log, setTimeoutFn = setTimeout, clear
   };
   const bundleTick = async () => {
     if (stopped) return;
-    try { await bundles.syncOnce(); } catch (e) { if (log) log(`[station] ${e && e.message}`); }
+    try { await bundles.syncOnce(); } catch (e) { if (log) log(`[station] ${logError(e)}`); }
     let next = BUNDLE_MS;
     if (typeof bundleMs === 'function') { try { next = bundleMs(); } catch { next = BUNDLE_MS; } }
     if (!stopped) bundleTimer = setTimeoutFn(bundleTick, next);

@@ -641,6 +641,11 @@ const fakeSafe = {
       for (let i = 0; i < 5 && (await puller2.tick()).handled; i++) await settle();
       const lines = [];
       const logBefore = console.log;
+      // What the name tag is drawn from: no log line names a child or an allergy (IP-20261223-05).
+      const drawn = [];
+      const labelStory = require(path.join(root, 'print-server', 'server', 'label-story.js'));
+      const { drawStory } = labelStory;
+      labelStory.drawStory = (input) => { drawn.push(input); return drawStory(input); };
       console.log = (...a) => { lines.push(a.join(' ')); };
       try {
         t2.night.kids.push({ id: '707', club: 'Sparks', name: 'Wynn Allerby' });
@@ -655,12 +660,13 @@ const fakeSafe = {
         // the club's start + grace (the church settings cap the grace at 120 min) the child
         // also gets the household's drop-off tag, so CI in the evening sees two labels.
         const late = server.lateGoToLine('Sparks') !== '';
-        const dropOff = lines.some((l) => /\[print\] Drop-off tag for the Allerby family/.test(l));
+        const dropOff = lines.some((l) => /\[print\] Drop-off tag printed/.test(l));
         check('the TwoTimTwo-page check-in printed one name tag (plus the drop-off tag when it is late by this computer\'s clock)',
           rw.handled === 1 && labels() === lw + (late ? 2 : 1) && dropOff === late, JSON.stringify({ ...rw, late, dropOff, printed: labels() - lw }));
-      } finally { console.log = logBefore; }
-      const enriched = lines.find((l) => /\[csv\] Enriched: Wynn Allerby/.test(l)) || '';
-      check('and the label was drawn WITH the allergy from the Worker-delivered roster (the print path\'s own enrichment line)', /allergies: [A-Z]/.test(enriched) && !/allergies: \(none\)/.test(enriched), enriched || lines.filter((l) => /csv|Enriched/.test(l)).join(' / '));
+      } finally { console.log = logBefore; labelStory.drawStory = drawStory; }
+      const tag = drawn.find((d) => d.firstName === 'Wynn') || {};
+      check('and the label was drawn WITH the allergy from the Worker-delivered roster (what the drawing was given)', (tag.allergyTokens || []).join() === 'NUTS', JSON.stringify(tag.allergyTokens));
+      check('and no line of the log names the child or the allergy', lines.length > 0 && !lines.some((l) => /Wynn|Allerby|peanut|NUTS/i.test(l)), lines.filter((l) => /Wynn|Allerby|peanut|NUTS/i.test(l)).join(' / '));
 
       // The award slip: the meeting report lists one (TwoTimTwo's next report read, every 5 minutes).
       feedsSrc.meeting = '"First Name","Last Name","Club","Award"\r\n"Wynn","Allerby","Sparks","Ticket"\r\n';
