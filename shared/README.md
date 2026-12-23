@@ -93,6 +93,7 @@ How each reader loads one:
 | `text.js` | The trust-boundary text cleaner (control characters, trim, per-caller limits, the notice's plain text) behind the lobby's `cleanString`/`plainText` and the print server's `cleanName`, `stripControlChars`, `sanitizeStoredText` and `cleanFriendName`; the Worker reaches it through `sharedSettings.js` | `printer/print-server/textClean.js` |
 | `chipGeometry.js` | The stepped chip's geometry and the shout's ink (marks, measurement), for the lobby's chips and the projector's | none: Vite imports it (lobby and projector) |
 | `motion.js` | The brand kit's motion table (one beat, four curves, the durations) | none: Vite imports it (lobby and projector) |
+| `joy.js` | The joyful moves (toss, push up, tip, shove, follow, roll, the big paper) as plain numbers, the director that lets one thing play at a time, and the rules of a count that turns over. Imports nothing. Rules: `docs/rules/joy.md` | `journey/` and `classroom/public/src/shared/`, made at build time (ignored by git) |
 
 ## `sync-protocol.js` (the one sync client's protocol)
 

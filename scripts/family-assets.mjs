@@ -18,6 +18,9 @@
 //                   the Sparks remote, 2026-10-18: its rules and its passphrase sign-in)
 //   send to a TV    canonical shared/sendToTvButton.js -> journey/ and classroom/public/src/shared/
 //                   (the phone-only "Send to a TV" button, owner 2026-12-09)
+//   joyful moves    canonical shared/joy.js -> journey/ and classroom/public/src/shared/
+//                   (how things move and one thing at a time, owner 2026-12-23: docs/rules/joy.md;
+//                   the check-in page gets it from site/checkin/checkin-page.mjs, not from here)
 //
 //   committed copies  the CommonJS copies of shared/*.js the Windows app ships
 //                     (printer/print-server/*.js and the display's clubNight.js; table in
@@ -52,12 +55,13 @@ export const KIT = 'shared/brand';
 // ES modules the Journey kiosk loads: at sign-in (public/src/sync.js), and the
 // club-night rule its Trek small group card follows (src/schedule/25-trek.js);
 // and the phone remote's rules (public/remote/, which also signs in with the first two);
-// and the club transition gap (src/schedule/29-transition-gap.js, owner 2026-10-17).
-export const JOURNEY_MODULES = ['sync-protocol.js', 'cloud-crypto.js', 'clubNight.js', 'journeyRemote.js', 'transitionGap.js', 'shareBanner.js', 'sendToTvButton.js'];
+// and the club transition gap (src/schedule/29-transition-gap.js, owner 2026-10-17);
+// and the joyful moves (docs/rules/joy.md, owner 2026-12-23).
+export const JOURNEY_MODULES = ['sync-protocol.js', 'cloud-crypto.js', 'clubNight.js', 'journeyRemote.js', 'transitionGap.js', 'shareBanner.js', 'sendToTvButton.js', 'joy.js'];
 // What each app holds a copy of. Paths are repo-relative.
 export const COPIES = {
   journey: { kit: 'journey/public/brand', modules: 'journey/public/src/shared' },
-  classroom: { kit: 'classroom/public/brand', modules: 'classroom/public/src/shared', moduleList: ['clubNight.js', 'transitionGap.js', 'classroomRemote.js', 'sync-protocol.js', 'cloud-crypto.js', 'screenShare.js', 'shareBanner.js', 'sendToTvButton.js'] },
+  classroom: { kit: 'classroom/public/brand', modules: 'classroom/public/src/shared', moduleList: ['clubNight.js', 'transitionGap.js', 'classroomRemote.js', 'sync-protocol.js', 'cloud-crypto.js', 'screenShare.js', 'shareBanner.js', 'sendToTvButton.js', 'joy.js'] },
   printer: { kit: 'printer/print-server/public/brand', committed: true },
 };
 

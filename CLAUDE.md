@@ -42,6 +42,7 @@ This file is short on purpose: it is read at the start of every session. The det
 | `docs/rules/game-time.md` | the scoreboard, brackets, poster vote |
 | `docs/rules/leader-tools.md` | `worker/src/wording.js`, `site/tools/photos/`, the store night |
 | `docs/rules/club-nights.md` | the black gap between clubs, `shared/transitionGap.js`, Backwards Night |
+| `docs/rules/joy.md` | `shared/joy.js`, anything that moves on a screen for fun: a tossed name, a number turning over, the big paper, the marble, the paint |
 | `docs/rules/grand-prix.md` | `site/grandprix/`, `worker/src/grandprix.js` |
 | `docs/rules/parked.md` | picking up leftover work |
 
@@ -140,6 +141,7 @@ Code comments, tests and docs cite sections as `CLAUDE.md "Section name"`. Each 
 - `game-time.md`: Poster vote tally; Game time scoreboard
 - `leader-tools.md`: The writing helper (Cloudflare's free AI); No photos; Awana store night
 - `club-nights.md`: Club transitions; Backwards Night
+- `joy.md`: The joyful moves (new 2026-12-23, never a section here)
 - `grand-prix.md`: Grand Prix sign-up
 - `parked.md`: Deferred work (do not start unless the owner asks); Design pass (2026-11-10)
 
