@@ -27,6 +27,12 @@ export function queueWords(q) {
   return `${parts.join(' · ')}.${tail}`;
 }
 
+/** After queuing: the ticked children the Worker left off (`skipped`), or ''. @param {number|undefined} n */
+export function skippedWords(n) {
+  if (!n) return '';
+  return `${n} ${n === 1 ? 'child was' : 'children were'} left off: they have come since that date, or are no longer on the active list.`;
+}
+
 /** The button's words. @param {number} n @param {boolean} confirming */
 export function inactivateButtonWords(n, confirming) {
   if (!n) return 'Tick at least one child';

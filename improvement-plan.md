@@ -214,7 +214,7 @@ history keeps them).
 - What: A queued child stays "waiting" until the owner cancels, even after checking in, and `add` accepts any roster id without checking the child is still a candidate.
 - Why it matters: Nothing is written to TwoTimTwo yet (`writes: 'off'`). Once the Inactivate step is built, a child queued Monday who comes Wednesday would be made inactive after club, against "a check-in reactivates".
 - Suggested fix: Drop a waiting id from `inactivate:queue` when the child checks in, and refuse ids that are not in `candidatesFrom(...)`. A test for each.
-- Status: Fixed in the commit whose title ends (IP-20261223-06). A check-in now takes the child off the waiting list (Inactivate.dropWaiting, called by batch.js recordCheckIn), and POST /v1/inactivate refuses a child who is not a candidate (and, when the page sends its date as since, one seen on or after it; the settings card does not send it yet). The hash is in git log --grep=IP-20261223-06.
+- Status: Fixed in the commit whose title ends (IP-20261223-06). A check-in now takes the child off the waiting list (Inactivate.dropWaiting, called by batch.js recordCheckIn), and POST /v1/inactivate refuses a child who is not a candidate (and, when the page sends its date as since, one seen on or after it). A second commit with the same id closed what the first left open: a check-in made before the owner ticks the list now counts at once (batch.js keptSeen reads tonight's kept check-ins, which reach the long-term records only on Thursday), and the settings card sends its date. The hashes are in git log --grep=IP-20261223-06.
 
 ### IP-20261223-04: Three readers of the roster's Inactive column disagree about "N"
 - Severity: Medium

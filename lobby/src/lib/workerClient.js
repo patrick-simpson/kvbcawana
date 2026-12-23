@@ -213,7 +213,7 @@ function ownerHeaders(code) {
 export const getInactivateCandidates = (since, code) => call(`/v1/inactivate/candidates?since=${encodeURIComponent(since)}`, { headers: ownerHeaders(code) });
 /** @param {string} code */
 export const getInactivate = (code) => call('/v1/inactivate', { headers: ownerHeaders(code) });
-/** @param {string[]} ids @param {string} code */
-export const postInactivate = (ids, code) => call('/v1/inactivate', { method: 'POST', body: { ids }, headers: ownerHeaders(code) });
+/** `since` is the date the list was made for: the Worker leaves out anyone who has come since. @param {string[]} ids @param {string} code @param {string} since */
+export const postInactivate = (ids, code, since) => call('/v1/inactivate', { method: 'POST', body: { ids, since }, headers: ownerHeaders(code) });
 /** @param {string[]} ids @param {string} code */
 export const cancelInactivate = (ids, code) => call('/v1/inactivate/cancel', { method: 'POST', body: { ids }, headers: ownerHeaders(code) });

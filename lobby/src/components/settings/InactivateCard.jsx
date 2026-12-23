@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PanelCard } from './fields.jsx';
 import { cancelInactivate, getInactivate, getInactivateCandidates, postInactivate } from '../../lib/workerClient.js';
-import { inactivateButtonWords, lastSeenWords, queueWords } from '../../lib/inactivateWords.js';
+import { inactivateButtonWords, lastSeenWords, queueWords, skippedWords } from '../../lib/inactivateWords.js';
 
 // Inactivate children who have not come (owner 2026-12-17: "a button that inactivates
 // clubbers who didn't attend before a set date"; "Settings"; "show me the list first";
@@ -88,13 +88,13 @@ export default function InactivateCard() {
     clearTimeout(confirmTimer.current);
     setConfirming(false);
     setBusy(true);
-    const a = await postInactivate([...ticked], code);
+    const a = await postInactivate([...ticked], code, list.since);
     setBusy(false);
     if (refused(a)) return;
     if (!a.ok) { setProblem(a.message); return; }
     setList(null);
     setTicked(new Set());
-    await loadQueue(code);
+    if (await loadQueue(code)) setProblem(skippedWords(a.body.skipped));
   };
 
   const takeOff = async (/** @type {string} */ id) => {

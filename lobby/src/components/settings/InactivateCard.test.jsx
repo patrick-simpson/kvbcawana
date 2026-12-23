@@ -5,7 +5,7 @@ const calls = [];
 vi.mock('../../lib/workerClient.js', () => ({
   getInactivate: vi.fn(async (code) => { calls.push(['status', code]); return code === 'good-owner-code' ? { ok: true, status: 200, body: { waiting: 0, done: 0, problems: 0, writes: 'off', kids: [] } } : { ok: false, status: 403, body: null, message: 'no' }; }),
   getInactivateCandidates: vi.fn(async (since, code) => { calls.push(['list', since, code]); return { ok: true, status: 200, body: { since, recordsFrom: '2026-08-26', kids: [{ id: '664', first: 'Mo', last: 'Able', club: 'Cubbies', lastSeen: null }, { id: '663', first: 'Lu', last: 'Tester', club: 'T&T', lastSeen: '2026-09-02' }] } }; }),
-  postInactivate: vi.fn(async (ids, code) => { calls.push(['post', ids, code]); return { ok: true, status: 200, body: { added: ids.length } }; }),
+  postInactivate: vi.fn(async (ids, code, since) => { calls.push(['post', ids, code, since]); return { ok: true, status: 200, body: { added: ids.length - 1, skipped: 1 } }; }),
   cancelInactivate: vi.fn(async () => ({ ok: true, status: 200, body: { removed: 1 } })),
 }));
 
@@ -39,7 +39,8 @@ describe('the inactivate card (owner 2026-12-17)', () => {
     fireEvent.click(go);
     expect(calls.some((c) => c[0] === 'post')).toBe(false);
     fireEvent.click(screen.getByText('Tap again to inactivate 1 child'));
-    await waitFor(() => expect(calls.find((c) => c[0] === 'post')).toEqual(['post', ['664'], 'good-owner-code']));
+    await waitFor(() => expect(calls.find((c) => c[0] === 'post')).toEqual(['post', ['664'], 'good-owner-code', '2026-10-01']));   // the date the list was made for (IP-20261223-06)
+    await screen.findByText(/^1 child was left off: they have come since that date/);
     expect(JSON.stringify({ ...localStorage })).not.toContain('good-owner-code');
   });
 });

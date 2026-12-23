@@ -106,11 +106,38 @@ describe('inactivate children who have not come', () => {
     await t.core.batch.recordCheckIn('663');
     const s = (await owner('GET', '/v1/inactivate')).body;
     expect(s.kids.map((k) => `${k.first} ${k.s}`)).toEqual(['Lu done']);
-    // A test day's check-in changes nothing, and a second check-in finds nothing to drop.
-    expect((await owner('POST', '/v1/inactivate', { ids: ['664'] })).body.added).toBe(1);
-    await t.core.batch.recordCheckIn('664', { testDay: true });
+    // A test day's check-in changes nothing; one made on TwoTimTwo's own page counts as any other.
+    expect((await owner('POST', '/v1/inactivate', { ids: ['662'] })).body.added).toBe(1);
+    await t.core.batch.recordCheckIn('662', { testDay: true });
     expect((await owner('GET', '/v1/inactivate')).body.waiting).toBe(1);
-    await t.core.batch.recordCheckIn('664', { ttt: true });
+    await t.core.batch.recordCheckIn('662', { ttt: true });
+    expect((await owner('GET', '/v1/inactivate')).body.waiting).toBe(0);
+  });
+
+  it('a child who checked in tonight BEFORE the owner looks is not offered and not accepted (IP-20261223-06)', async () => {
+    const { t, owner } = await setup();
+    const before = t.tt.calls.length;
+    const offered = async (since) => (await owner('GET', `/v1/inactivate/candidates?since=${since}`)).body.kids.map((k) => `${k.id} ${k.lastSeen}`);
+    t.clock.t = Date.parse('2026-10-14T22:00:00Z');   // Wednesday 6 pm
+    expect(await offered('2026-10-01')).toEqual(['664 null', '663 2026-09-02']);
+    await t.core.batch.recordCheckIn('664');
+    expect(await offered('2026-10-01')).toEqual(['663 2026-09-02']);
+    expect((await owner('POST', '/v1/inactivate', { ids: ['664'], since: '2026-10-01' })).body).toMatchObject({ added: 0, skipped: 1 });
+    // A page from before the card sent its date is held to the kept nights all the same.
+    expect((await owner('POST', '/v1/inactivate', { ids: ['664'] })).body).toMatchObject({ added: 0, skipped: 1 });
+    // Tonight is the child's last night, so a date after it still lists them.
+    expect(await offered('2026-10-15')).toContain('664 2026-10-14');
+    // Undone at the desk (the wrong child was tapped): not here after all.
+    await t.core.batch.recordUndo('664');
+    expect(await offered('2026-10-01')).toEqual(['664 null', '663 2026-09-02']);
+    expect(t.tt.calls.length).toBe(before);
+  });
+
+  it('a kept night that cannot be read stops the list instead of offering a child who came', async () => {
+    const { t, owner } = await setup();
+    t.core.batch.keptSeen = async () => null;
+    expect((await owner('GET', '/v1/inactivate/candidates?since=2026-10-01')).status).toBe(503);
+    expect((await owner('POST', '/v1/inactivate', { ids: ['664'], since: '2026-10-01' })).status).toBe(503);
     expect((await owner('GET', '/v1/inactivate')).body.waiting).toBe(0);
   });
 

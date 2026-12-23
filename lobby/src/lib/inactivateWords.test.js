@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayWords, inactivateButtonWords, lastSeenWords, queueWords } from './inactivateWords.js';
+import { dayWords, inactivateButtonWords, lastSeenWords, queueWords, skippedWords } from './inactivateWords.js';
 
 describe('the inactivate card words', () => {
   it('days and last nights', () => {
@@ -14,6 +14,10 @@ describe('the inactivate card words', () => {
     expect(queueWords({ waiting: 3, done: 5, problems: 1, writes: 'on' })).toBe('3 waiting · 5 inactivated · 1 need a look in the registration system. A few each morning at 5, never Wednesday or Sunday.');
   });
   it('the button asks twice', () => {
+    expect(skippedWords(0)).toBe('');
+    expect(skippedWords(undefined)).toBe('');
+    expect(skippedWords(1)).toBe('1 child was left off: they have come since that date, or are no longer on the active list.');
+    expect(skippedWords(2)).toMatch(/^2 children were left off:/);
     expect(inactivateButtonWords(0, false)).toBe('Tick at least one child');
     expect(inactivateButtonWords(1, false)).toBe('Inactivate 1 child');
     expect(inactivateButtonWords(4, true)).toBe('Tap again to inactivate 4 children');

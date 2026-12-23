@@ -5,10 +5,11 @@
 //
 // THIS FILE NEVER CONTACTS TwoTimTwo. It answers the owner's /settings card:
 //   GET  /v1/inactivate/candidates?since=YYYY-MM-DD  every active child on the
-//        kept roster with no club night in our records (recent.js) on or after
-//        that date, with their last night, minus those already queued or done;
+//        kept roster with no club night in our records (recent.js, and the nights
+//        the batch still keeps, tonight included) on or after that date, with
+//        their last night, minus those already queued or done;
 //   GET  /v1/inactivate                    the queue, with names;
-//   POST /v1/inactivate {ids}              the owner's ticked children join it;
+//   POST /v1/inactivate {ids, since}       the owner's ticked children join it;
 //   POST /v1/inactivate/cancel {ids}       waiting ones leave it.
 // The queue is sealed under the state key (`inactivate:queue`, ids and states
 // only; names come from the kept roster when the owner reads it). The step that
@@ -89,6 +90,24 @@ export class Inactivate {
     return ok !== false;
   }
 
+  /**
+   * Each child's last night: our long-term records plus the nights the batch still keeps, whichever
+   * is newer. A check-in made earlier TONIGHT is only in the second until Thursday (IP-20261223-06).
+   * @param {string[]} ids @returns {Promise<Map<string, string>|null>} null when either cannot be read
+   */
+  async lastSeen(ids) {
+    const recent = this.recent();
+    const last = recent ? await recent.lastSeenOf(ids) : null;
+    const kept = last ? await this.batch.keptSeen() : null;
+    if (!last || !kept) return null;
+    const out = new Map(last);
+    for (const id of ids) {
+      const night = kept.get(id);
+      if (night && night > (out.get(id) || '')) out.set(id, night);
+    }
+    return out;
+  }
+
   async kids() {
     const r = await this.batch.roster();
     return r && r.kids ? r : null;
@@ -100,8 +119,7 @@ export class Inactivate {
     const r = await this.kids();
     if (!r) return fail("No roster is kept yet: it comes with Tuesday's batch.", 409, { reason: 'no-roster' });
     const recent = this.recent();
-    const ids = Object.keys(r.kids);
-    const last = recent ? await recent.lastSeenOf(ids) : null;
+    const last = await this.lastSeen(Object.keys(r.kids));
     if (!last) return fail('Our check-in records could not be read just now. Try again in a minute.', 503, { reason: 'no-records' });
     const kids = candidatesFrom(r.kids, last, await this.queue(), since);
     return json({ ok: true, since, kids, rosterAt: new Date(r.at).toISOString(), recordsFrom: recent ? await recent.firstNight() : null });
@@ -119,8 +137,9 @@ export class Inactivate {
   }
 
   /**
-   * Only a candidate joins: on the roster, active, not queued already and, when the page names the
-   * date (`since`), still with no night on or after it. Without a date the last check is skipped.
+   * Only a candidate joins: on the roster, active, not queued already and still with no night on or
+   * after the date the list was made for (`since`, sent by the settings card). With no date (a page
+   * opened before the card sent it), a child on any night the batch still keeps is refused.
    * @param {any} b
    */
   add(b) { return this.serial(() => this.addNow(b)); }
@@ -133,16 +152,10 @@ export class Inactivate {
     if (!r) return fail("No roster is kept yet: it comes with Tuesday's batch.", 409, { reason: 'no-roster' });
     const items = await this.queue();
     const since = typeof (b && b.since) === 'string' && DATE_RE.test(b.since) && !Number.isNaN(Date.parse(`${b.since}T12:00:00Z`)) ? b.since : '';
-    /** @type {Map<string, string>} */
-    let last = new Map();
-    if (since) {
-      const recent = this.recent();
-      const seen = recent ? await recent.lastSeenOf(ids) : null;
-      if (!seen) return fail('Our check-in records could not be read just now. Try again in a minute.', 503, { reason: 'no-records' });
-      last = seen;
-    }
-    // A date far ahead: every active child not yet queued is then "not seen since".
-    const candidate = new Set(candidatesFrom(r.kids, last, items, since || '9999-12-31').map((k) => k.id));
+    const last = since ? await this.lastSeen(ids) : await this.batch.keptSeen();
+    if (!last) return fail('Our check-in records could not be read just now. Try again in a minute.', 503, { reason: 'no-records' });
+    // With no date, '0000-00-00': any night at all in `last` (the kept ones) is "since".
+    const candidate = new Set(candidatesFrom(r.kids, last, items, since || '0000-00-00').map((k) => k.id));
     let added = 0;
     let skipped = 0;
     for (const id of ids) {

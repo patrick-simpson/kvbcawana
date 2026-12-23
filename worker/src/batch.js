@@ -911,6 +911,29 @@ export class Batch {
     return data;
   }
 
+  /**
+   * Every child on a kept night (about 9 days, tonight's check-ins so far included), with the newest
+   * such night. Tonight reaches our long-term records (recent.js) only on Thursday, so whoever asks
+   * "who has come?" before then must ask here too (the inactivate list, IP-20261223-06). No request.
+   * @returns {Promise<Map<string, string>|null>} id -> YYYY-MM-DD; null when a kept night cannot be read
+   */
+  async keptSeen() {
+    try {
+      const listed = await this.storage.list?.({ prefix: 'batch:night:' });
+      if (!listed) return null;
+      /** @type {Map<string, string>} */
+      const out = new Map();
+      for (const key of [...listed.keys()].sort()) {
+        const m = /^batch:night:(\d{4}-\d{2}-\d{2})$/.exec(key);
+        if (!m) continue;
+        const data = await this.getSealed(key);
+        if (!data) return null;
+        for (const id of this.hereIds(data)) out.set(id, m[1]);
+      }
+      return out;
+    } catch (err) { console.error('[batch] kept nights not read', err); return null; }
+  }
+
   /** Ids checked in and not undone, in order. @param {any} data */
   hereIds(data) {
     return data.list.filter((/** @type {any} */ e) => !e.undoneAt).map((/** @type {any} */ e) => e.id);

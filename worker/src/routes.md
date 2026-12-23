@@ -2789,9 +2789,9 @@ email sign-in), as 10.23. None of these routes makes a TwoTimTwo request.
 
 | Route | Answers |
 | --- | --- |
-| `GET /v1/inactivate/candidates?since=YYYY-MM-DD` | `{since, kids: [{id, first, last, club, lastSeen}], rosterAt, recordsFrom}`: every active child on Tuesday's kept roster with no club night in our records (`recent.js lastSeenOf`, D1 `seen_nights`) on or after `since`, minus those queued; 409 `no-roster`, 503 `no-records`, 400 `bad-date`. |
+| `GET /v1/inactivate/candidates?since=YYYY-MM-DD` | `{since, kids: [{id, first, last, club, lastSeen}], rosterAt, recordsFrom}`: every active child on Tuesday's kept roster with no club night in our records (`recent.js lastSeenOf`, D1 `seen_nights`, and `batch.js keptSeen`, the nights still kept, tonight included) on or after `since`, minus those queued; 409 `no-roster`, 503 `no-records`, 400 `bad-date`. |
 | `GET /v1/inactivate` | `{waiting, done, problems, kids: [{id, s, at, first, last, club}], writes: 'off'}` |
-| `POST /v1/inactivate {ids, since?}` | the ticked children join the queue (`added`; `skipped` for any who is not a candidate: not on the roster, already inactive, and, when the page sends `since` (YYYY-MM-DD), one with a night on or after it); at most `INACTIVATE_MAX` 400; 503 `no-records` when `since` is sent and our records cannot be read. |
+| `POST /v1/inactivate {ids, since?}` | the ticked children join the queue (`added`; `skipped` for any who is not a candidate: not on the roster, already inactive, or with a night on or after `since` (YYYY-MM-DD, the date the list was made for; the settings card sends it; without it, a night still kept)); at most `INACTIVATE_MAX` 400; 503 `no-records` when our records cannot be read. |
 | `POST /v1/inactivate/cancel {ids}` | waiting ones leave it (`removed`). |
 
 Kept: `inactivate:queue` sealed under the state key (ids and states only). A check-in (`batch.js recordCheckIn`, desk or TwoTimTwo's own page; not a test day) removes that child's WAITING entry (`Inactivate.dropWaiting`; owner 2026-12-17 "a check-in reactivates", IP-20261223-06); finished and problem entries stay. The step that presses
