@@ -307,6 +307,11 @@ const REWRITES = [
 const FOOD_NAME = '(?:peanuts?|cashews?|almond|walnut|pecan|pistachio|hazelnut|macadamia|chestnut|nutella|kiwi|mango|peach|peaches|plum|berry|blueberry|strawberry|cherry|banana|clementine|olive|pepper|ginger|cinnamon|nutmeg|cocoa|coconut|chocolate|butter|cheddar|honey|pickles?|bean|basil|barley|mustard|tofu|bacon)';
 const PET_OR_TOY = '(?:dogs?|cats?|pupp(?:y|ies)|kittens?|hamsters?|horses?|pony|bunny|rabbits?|bird|parrot|guinea pig|gerbil|goat|stuffed [a-z]+|stuffy|stuffie|teddy(?: bear)?|plush(?:ie)?|doll|blankie|lovey|toy)';
 const PET_NAME_RE = new RegExp(`^${FOOD_NAME}$`), NOT_A_PET_RE = /^(?:allerg|intoleran|free$|makes?$|gives?$|upsets?$|bothers?$|butters?$)/;
+// "has a dog peanut/egg allergy", "a dog peanut and egg allergy": both foods, not a dog called Peanut.
+const endsInAllergy = (rest) => {
+  const m = /^((?: *(?:and|or|[/,&+])(?: (?:and|or))? *[a-z]+){1,4})[ -](?:allerg|intoleran|free\b)/.exec(rest);
+  return !!m && m[1].split(/ *(?:\b(?:and|or)\b|[/,&+]) */).filter(Boolean).every(w => isKnownWord(w));
+};
 const NAME_ENDS = '(?= *(?:$|[.,;!()\\n]|(?:and|but|who)\\b))';
 
 const OF_HIS = `(?:his |her |their |my |our |the )?(?:${OTHER_KID}|twins?|mom|dad|mother|father|grandma|grandpa)\\b`;
@@ -373,8 +378,8 @@ const REWRITES_2 = [
   // "His dog Peanut comes along" is a name; "has a dog peanut allergy" and "our dog
   // eggs make her sick" are two things, and the pet ends where the food begins.
   [/\b(his|her|our|their|the|my|family|pet|a) (dog|cat|puppy|kitten|hamster|horse|pony|bunny|rabbit|bird|fish) ([a-z]+)\b(?= *([a-z]*))/g,
-    (m, whose, pet, name, next) => (!isKnownWord(name) || /^(?:hair|fur|dander|pets?)$/.test(name) ? m
-      : PET_NAME_RE.test(name) && (next ? !NOT_A_PET_RE.test(next) : !/s$/.test(name)) ? `${whose} ${pet} aname ` : `${whose} ${pet} ~ ${name}`)],
+    (m, whose, pet, name, next, at, all) => (!isKnownWord(name) || /^(?:hair|fur|dander|pets?)$/.test(name) ? m
+      : PET_NAME_RE.test(name) && (next ? !NOT_A_PET_RE.test(next) : !/s$/.test(name)) && !endsInAllergy(all.slice(at + m.length)) ? `${whose} ${pet} aname ` : `${whose} ${pet} ~ ${name}`)],
   [new RegExp(`\\b((?:the|our|his|her|my|their) (?:[a-z]+ )?${PET_OR_TOY} (?:is|are)) ${FOOD_NAME}(?: and ${FOOD_NAME})?${NAME_ENDS}`, 'g'), '$1 aname'],
   [new RegExp(`(?<!\\b(?:to|from|no|avoid|and|or) )\\b${FOOD_NAME} (?:(?:is|are) |\\( ?|(?=the stuffed ))(?:the|our|his|her|my|their|an?) (?=(?:(?!allerg)[a-z]+ )?${PET_OR_TOY}${NAME_ENDS})`, 'g'), 'aname is her '],
   [/\b([a-z]+) (?=(?:soccer|baseball|football|basketball|hockey|softball|swim|street|st|road|rd|lane|ln|avenue|ave|drive|court|circle|blvd|boulevard|creek|grove|harbou?r|island|river|village|heights|township|hills?|ridge|valley|park|lake|beach|county|city|elementary|academy|preschool|daycare|church|queen|team|league|troop|farms?|barn|ranch|show|camp|costume|factory|company|restaurant|cafe|bakery|shop|store|movie|song|shirt|pajamas|toy)\b)/g,
@@ -401,7 +406,7 @@ const REWRITES_2 = [
 // Brothers and sisters who are not said to be HIS are all the children of the family,
 // him too: "Siblings all allergic to nuts", "both brothers have an egg allergy". Only
 // not when the note goes on to say that he has nothing.
-const ALL_OF_THEM_RE = /(^|[^a-z0-9 ] ?|\b(?:all|both|we|per|says?|said) )(?:(?:all|both|the|my|our|of|two|three|four|five|\d) )*(?:siblings|brothers|sisters|sibs)\b/g;
+const ALL_OF_THEM_RE = /(^|[^a-z0-9 ] ?|\b(?:all|both|we|per|says?|said) )(?:(?:all|both|the|my|our|of|two|three|four|five|\d) )*(?:siblings|sibs|(?:brothers?|sisters?) (?:and|&) (?:brothers?|sisters?)|brothers|sisters)\b/g;
 const NOT_HIM = '(?:he|she|child|(?:my|our) (?:son|daughter))';
 const HE_HAS_NOT = `(?:${NOT_HIM} (?:is|does|has|did) not(?: allergic| have (?:it|them|that|one|any|(?:an |any )?allergy))?|(?:just |only )?not (?:him|her|he|she|child)|${NOT_HIM} (?:has|have) no allergy|no allergy for (?:him|her)|${NOT_HIM} can (?:eat|have) (?:all|anything|everything|whatever))`;
 const HE_IS_FINE = `${NOT_HIM} (?:is|are) (?:fine|ok|okay|good)`;
@@ -978,11 +983,18 @@ const SHE_IS_RE = / (?:yes|(?:he|she) is)$/;
 function shareBack(pieces, i) {
   const p = pieces[i], sheIs = SHE_IS_RE.test(p.text);
   if (!p.items.length || p.items[0].at !== leadIn(p.words) || !(sheIs || (p.stance === 'warn' && THESE_ARE_ALLERGIES_RE.test(p.text)))) return;
-  if (!sheIs && !['and', 'or', '/'].some(m => p.links.has(m))) return;
+  // With only a comma ("loves soccer, soy, egg allergy") the food before it is most likely
+  // an allergy too, and a pet is not.
+  const only = !sheIs && !['and', 'or', '/'].some(m => p.links.has(m));
   for (let k = i; k > 0 && joined(pieces[k]) && !(sheIs && pieces[k].links.has('or')); k--) {
     const q = pieces[k - 1];
-    if (q.stance === 'item') q.sure = true;
-    else { if (!sheIs && q.items.length && q.items[q.items.length - 1].end === q.words.length) q.endsSure = q.items.concat(p.items).every(isPet) && /^(?!an? )/.test(p.text) ? 'all' : true; return; }   // "loves trains nut and egg allergy", "has a dog and cat allergy"
+    if (q.stance !== 'item') {
+      // "loves trains nut and egg allergy", "has a dog soy and egg allergy", "has a dog and cat allergy"
+      if (!only && !sheIs && q.items.length && q.items[q.items.length - 1].end === q.words.length) q.endsSure = q.items.concat(p.items).every(isPet) && /^(?!an? )/.test(p.text) ? 'all' : true;
+      return;
+    }
+    if (only) q.likely = !q.items.some(isPet);
+    else q.sure = true;
   }
 }
 
@@ -1230,8 +1242,9 @@ function read(note, isColumn) {
       else {
         keepQuiet(p, n, as);
         // "Has a dog, nuts": the first half explains the dog, not the nuts.
-        if (as === 'other') flag(p.items.filter(i => i.tier === 'alone'), true);
+        if (as === 'other') flag(p.items.filter(i => i.tier === 'alone' || ((p.sure || p.likely) && !isPet(i))), true);
         // "Loves soccer, peanuts" is hardly a list of what she loves.
+        if (as === 'like' && p.likely && !likedItems) flag(p.items, true);
         if (as === 'like' && (p.sure || (!likedItems && (!p.links.has('and') || (before.stance === 'item' && before.flagged))))) flag(p.items.filter(i => i.tier === 'alone' || (p.sure && !likedItems)), true);
         // "Medications: ibuprofen" is what she takes, unless a list of allergies is open.
         if (as === 'medicine') flag(p.items.filter(i => (list ? i.tier !== 'helper' : i.tier === 'alone')), true);
@@ -1310,7 +1323,7 @@ function read(note, isColumn) {
       last = 'other';
       if (p.isStatement) list = isColumn;
       // An allergen nobody mentions by chance flags, unless it is where Mom works.
-      if (p.endsSure || !REL_ANY_RE.test(p.text) || REPORTS_RE.test(p.text) || TOLD_BY_RE.test(p.text) || (p.items.length && p.items[p.items.length - 1].end === p.words.length && NEXT_THING_RE.test(p.text))) flag(p.items.filter(i => i.tier === 'alone' || p.endsSure === 'all'), true);
+      if (p.endsSure || !REL_ANY_RE.test(p.text) || REPORTS_RE.test(p.text) || TOLD_BY_RE.test(p.text) || (p.items.length && p.items[p.items.length - 1].end === p.words.length && NEXT_THING_RE.test(p.text))) flag(p.items.filter(i => i.tier === 'alone' || p.endsSure === 'all' || (p.endsSure && i.end === p.words.length && !isPet(i))), true);
       if (p.items.length) carry = 'other';
       keepQuiet(p, n, stance);
       return;
@@ -1322,7 +1335,7 @@ function read(note, isColumn) {
     if (isColumn && last !== 'denied' && ['eats', 'like', 'medicine'].includes(stance) && flag(p.items, true)) return;
     if (stance === 'medicine' && list && !TAKES_MEDICINE_RE.test(p.text) && flag(p.items.filter(i => i.tier !== 'helper'), true)) return;   // "Allergies: amoxicillin 250mg"
     last = stance; carry = stance;
-    if (p.endsSure && stance === 'like') flag(p.items.filter(i => i.tier === 'alone'), true);
+    if (p.endsSure && stance === 'like') flag(p.items.filter(i => i.tier === 'alone' || (p.unknown.length > 0 && i.end === p.words.length && !isPet(i))), true);   // "loves soccer soy and egg allergy"
     likedItems = p.items.some(i => !ANIMALS.has(i.token)) || p.after.has(':');            // "loves dogs, peanuts": the peanuts are not a pet
     if (!MEDICINE_HEADING_RE.test(p.text)) list = isColumn;
     keepQuiet(p, n, stance);
