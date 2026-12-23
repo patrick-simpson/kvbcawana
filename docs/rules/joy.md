@@ -45,7 +45,7 @@ A sixteen year old should see something neat, not something cute.
 
 It **imports nothing**, on purpose. `shared/motion.js` reads `tokens.json`, which needs a bundler, and the classroom, Journey and the desk are plain pages. `lobby/src/lib/squish.js` lives in the lobby, where the projector may not reach. So the kit's curves and times and the squish's spring are written out in `joy.js`, and the test compares them with `shared/brand/tokens.json` and `squish.js`. If that test fails, the kit changed: decide what the moves should do, do not just copy the number.
 
-A move is a **track**: plain numbers, `{ dur, x, y, rotate, scaleX, scaleY, opacity }`, each a list of `[ms, value, curve]`. `asFramer(track)` turns it into what the lobby and the projector use, `asWaapi(track)` into what `element.animate()` uses. Lengths are in the caller's unit, usually `u`, 1% of the screen's width.
+A move is a **track**: plain numbers, `{ dur, x, y, rotate, scaleX, scaleY, opacity }`, each a list of `[ms, value, curve]`. `asFramer(track)` turns it into what the lobby and the projector use, `asWaapi(track)` into what `element.animate()` uses. Lengths are in the caller's unit, usually `u`, 1% of the screen's width. `asWaapi` leaves out the frames a straight line already gives, by at most an eighth of a pixel (`far: 0.5` for the 24 papers, half a pixel). Say the unit in px if you can (`(n) => n * u + 'px'`): then it knows how big one is.
 
 Each of these has a test:
 

@@ -192,6 +192,31 @@ describe('the moves, as the owner approved them', () => {
   });
 });
 
+describe('the whole of each move, as it was on the demo page', () => {
+  // One number for every value of a move, 10 ms apart, worked out from the demo's own joy.js (the shove from
+  // the numbers in its scene). Any change at all moves it: then the move is not what the owner approved.
+  const all = (tracks) => {
+    let sum = 0;
+    let i = 0;
+    for (const t of tracks) for (let ms = 0; ms <= t.dur; ms += 10) { const s = joy.sample(t, ms); for (const k of VALUES) { i += 1; sum += s[k] * ((i * 7919) % 101); } }
+    return sum;
+  };
+  const faces = (o) => joy.tip(o).flatMap((d) => d.faces.flatMap((f) => [f.track, f.dark, f.light]));
+  const line = () => { const w = joy.follow({ points: [[100, 400], [60, 380], [60, 160], [700, 160], [700, 40]], round: 46 }); return { dur: 640, x: w.x, y: w.y }; };
+  it.each([
+    ['a letter tossed', () => [joy.toss({ up: 6, dip: 0.9, tilt: 5, depth: 0.16, stretch: 0.08, rebound: 0.05, rise: 300, hang: 90, fall: 270 })], 20597.81],
+    ['WELCOME tossed', () => [joy.toss({ up: 4.75, dip: 0.9, tilt: 4, depth: 0.12, stretch: 0.04, rebound: 0.06, rise: 285, hang: 190, fall: 270 })], 21560.46],
+    ['a drop off the wave', () => [joy.toss({ up: 15.4, over: 3.4, depth: 0, stretch: 0.12, rise: 960 * 0.51, hang: 0, fall: 960 * 0.49 })], -41817.53],
+    ['a letter pushed up, and the hop beside it', () => [joy.pushUp({ from: 8, over: 0.75, depth: 0.17 }), joy.nudge(0.3, 80)], 17840.11],
+    ['a number', () => [joy.tipPlate(), ...faces({ from: 28, to: 29 })], 59506.39],
+    ['the tenth child', () => [joy.tipPlate(true), ...faces({ from: 29, to: 30, extraTurn: true })], 335786.72],
+    ['room for a friend', () => [pushed.mover, pushed.neighbour], 92116.06],
+    ['the way across the desk', () => [line()], -290844.99],
+    ['the marble', () => [joy.rollPath(MARBLE).track], 62430640.64],
+    ['the big paper', () => joy.flutter(PAPER).flatMap((p) => [p.move, p.front, p.back]), -3120284.85],
+  ])('%s', (_name, tracks, demo) => near(all(tracks()), demo, 0.02));
+});
+
 describe('the number that tips over', () => {
   it('turns only the digits that changed, the units first, and ends on the new number', () => {
     expect(joy.tip({ from: 28, to: 29 }).map((d) => [d.place, d.old, d.next])).toEqual([[0, '8', '9']]);
@@ -340,11 +365,26 @@ describe('the two adapters', () => {
     }
   });
 
+  it('keep the same frames whatever the unit: a move in u is as smooth as one in px', () => {
+    const inU = joy.toss({ up: 8, dip: 0.9, tilt: 5 });
+    const inPx = { ...inU, y: inU.y.map(([ms, v, c]) => [ms, v * 19.2, c]) };
+    const frames = (t, unit, o) => joy.asWaapi(t, unit, o).keyframes.map((k) => k.offset);
+    expect(frames(inU, (n) => `${n * 19.2}px`)).toEqual(frames(inPx));
+    // vw, em and the like do not say how big they are: rather a few frames too many.
+    expect(frames(inU, (n) => `${n}vw`).length).toBeGreaterThanOrEqual(frames(inPx).length);
+    expect(frames(joy.nudge(0.3), (n) => `${n}vw`).length).toBeGreaterThan(8);
+    expect(frames(inU, (n) => `${n * 19.2}px`, { far: 0.5 }).length).toBeLessThan(frames(inPx).length);
+  });
+
   it('take the caller\'s own unit, its place and its start', () => {
     const { keyframes, options } = joy.asWaapi(joy.nudge(2), (n) => `${n * 19.2}px`, { at: 300, before: 'translateX(4px) ' });
     expect(options.delay).toBe(300);
     expect(keyframes[0].transform).toBe('translateX(4px) translate(0px, 0px) rotate(0deg) scale(1, 1)');
     expect(joy.asFramer(joy.nudge(2), (n) => n * 10).animate).toEqual({ y: [0, -20, 0] });
+    // Seconds there, and each value as long as its own keys.
+    const { transition } = joy.asFramer(joy.toss({ up: 5, dip: 0.9 }));
+    expect(transition.y).toEqual({ duration: 0.82, times: [0, 0.18 * 0.72, 0.18, 0.48, 0.56, 0.82].map((s) => s / 0.82), ease: [joy.CURVE.sway, 'linear', joy.CURVE.rise, 'linear', joy.CURVE.fall] });
+    expect(transition.scaleY.duration).toBeGreaterThan(1);
   });
 });
 

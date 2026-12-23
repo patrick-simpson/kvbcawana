@@ -723,15 +723,17 @@ export function flutter({ seed, count, columns, colors, height = 56.25, throwMs 
 
 /* ── The two adapters ────────────────────────────────────────────── */
 
-/** Would a straight line from a to b pass through m? `far` is how much x and y may miss by. */
-function near(/** @type {number[]} */ a, /** @type {number[]} */ b, /** @type {number[]} */ m, /** @type {number} */ p, /** @type {number} */ far) {
+/** Would a straight line from a to b pass through m? `far` is how many pixels x and y may miss by, `px` how many one unit is. */
+function near(/** @type {number[]} */ a, /** @type {number[]} */ b, /** @type {number[]} */ m, /** @type {number} */ p, /** @type {number} */ far, /** @type {number} */ px) {
   const k = far / 0.12;
   for (let i = 0; i < 6; i += 1) {
     const miss = Math.abs(a[i] + (b[i] - a[i]) * p - m[i]);
-    if (miss > (i < 2 ? far : k * (i === 2 ? 0.06 : i === 5 ? 0.004 : 0.0008))) return false;
+    if (miss > (i < 2 ? far / px : k * (i === 2 ? 0.06 : i === 5 ? 0.004 : 0.0008))) return false;
   }
   return true;
 }
+/** How many pixels one unit is. A length that is not in px (1vw, 1em) counts as 40, more than it is on any of our screens. */
+const pixels = (/** @type {(n: number) => string} */ unit) => Number(/^-?([\d.]+)px$/.exec(unit(1))?.[1]) || 40;
 /**
  * For element.animate() in the plain pages: the whole track written out as
  * `transform` and `opacity` frames, one for each frame of a 60 Hz screen, less
@@ -741,10 +743,12 @@ function near(/** @type {number[]} */ a, /** @type {number[]} */ b, /** @type {n
  * @param {(n: number) => string} [unit] turns a number of units into a CSS length (default: px)
  * @param {{ at?: number, before?: string, far?: number }} [o] `at` when it starts (its first pose is held until then);
  *   `before` goes ahead of the transform (a place the piece already has);
- *   `far` how much a place may be off by, in the caller's unit (turns and sizes in step with it)
+ *   `far` how many pixels a place may be off by, whatever the unit is (turns and sizes in step with it); 0.5 for
+ *   many big pieces at once, as the paper
  */
 export function asWaapi(t, unit = (n) => `${n.toFixed(2)}px`, { at = 0, before = '', far = 0.12 } = {}) {
   const step = 1000 / 60;
+  const px = pixels(unit);
   const pose = (/** @type {number} */ ms) => ({ ms, v: VALUES.map((k) => valueAt(t[k], ms, REST_OF[k])) });
   const all = [];
   for (let ms = 0; ms < t.dur; ms += step) all.push(pose(ms));
@@ -754,7 +758,7 @@ export function asWaapi(t, unit = (n) => `${n.toFixed(2)}px`, { at = 0, before =
   let from = 0;
   for (let i = 2; i < all.length; i += 1) {
     let ok = i - from < 90;
-    for (let j = from + 1; ok && j < i; j += 1) ok = near(all[from].v, all[i].v, all[j].v, (all[j].ms - all[from].ms) / (all[i].ms - all[from].ms), far);
+    for (let j = from + 1; ok && j < i; j += 1) ok = near(all[from].v, all[i].v, all[j].v, (all[j].ms - all[from].ms) / (all[i].ms - all[from].ms), far, px);
     if (!ok) {
       kept.push(all[i - 1]);
       from = i - 1;
