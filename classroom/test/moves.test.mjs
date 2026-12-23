@@ -18,3 +18,26 @@ describe('the number turning over', () => {
     assert.equal(seven.ch, '7');
   });
 });
+
+describe('a name built letter by letter', () => {
+  it('takes a name apart by its letters: accents stay on, spaces are not letters', () => {
+    assert.deepEqual(M.lettersOf('Zoë!'), ['Z', 'o', 'ë', '!']);
+    assert.deepEqual(M.lettersOf('Zoe\u0308!'), ['Z', 'o', 'e\u0308', '!'], 'an accent written on its own');
+    assert.deepEqual(M.lettersOf('Jo & Al!'), ['J', 'o', '&', 'A', 'l', '!']);
+  });
+  it('the owner\'s timing: letters from 480, 115 apart, the "!" last and still after 880', () => {
+    const five = M.spellTimes(5);
+    assert.deepEqual([five.first, five.gap, five.bang, five.still], [480, 115, 1125, 2005]);
+    assert.ok(five.ms > five.still, 'the piece outlasts its last wobble');
+  });
+  it('a long name shares out the time: its letters never take more than 900', () => {
+    for (let n = 1; n <= 40; n += 1) assert.ok(M.spellTimes(n).gap * n <= 900.001, String(n));
+    assert.equal(M.spellTimes(7).gap, 115);
+    assert.ok(M.spellTimes(11).gap < 115);
+  });
+  it('a second child: the "!" is gone before the plate opens wide, and "& Ruth" comes up as it does', () => {
+    const t = M.joinTimes(5); // & R u t h
+    assert.deepEqual([t.open, t.opened, t.first], [190, 910, 640]);
+    assert.ok(t.still > 2100 && t.still < 2200, `${t.still}`);
+  });
+});

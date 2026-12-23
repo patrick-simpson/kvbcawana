@@ -17,3 +17,5 @@ Dated owner decisions and why; the rules themselves are in the root CLAUDE.md ("
 - The owner saw a page of small moves for all the Awana screens and said: "I like all eight of the moves you suggested". This screen gets two of them: tonight's number turns over, and a child's name is built letter by letter. Rules: `docs/rules/classroom.md` "The joyful moves".
 - The number waits 0.6 s when a child checks in, so that the name goes up first and the number turns after it (the count reaches this page a moment before the name).
 - Nothing plays on the black board: a leader is teaching there. The names and the number still appear, as they always have.
+- The name comes up from behind the welcome's own bottom edge, one letter at a time, because the children are learning their letters. Cubbie stands on the Cubbies welcome, so nothing but the letters moves there.
+- On the Sparks card a welcome with two names used to cover the end of LARGE GROUP TIME. It is narrower now and the two names stand on two lines. A very long name is set smaller instead of running over the edge.

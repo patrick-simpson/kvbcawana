@@ -254,6 +254,181 @@ describe('the number turns over (owner 2026-12-23)', { skip: SKIP }, () => {
   });
 });
 
+describe('a name built letter by letter (owner 2026-12-23)', { skip: SKIP }, () => {
+  const AT = { cubbies: '2026-10-14T22:40:00Z', sparks: '2026-10-14T23:10:00Z', black: '2026-10-14T22:58:40Z' };
+  const post = (page, m) => page.frame({ url: /\/lobby\/\?club=sparks/ }).evaluate((x) => window.postMessage({ post: x }, location.origin), m);
+  let n = 0;
+  const child = (page, firstName, club) => post(page, { type: 'awana-display:checkin', id: `n${n += 1}`, firstName, club });
+  /** The screen at `phase`, its card in; every set of letters and every change of the words is noted from here on. */
+  async function room(phase, query = '', size = undefined) {
+    const page = await open(`?now=${AT[phase]}${query}`, size);
+    await page.waitForFunction((p) => document.documentElement.dataset.phase === p && !document.querySelector('.cr-card.is-arriving'), phase, { timeout: 15000 });
+    await page.waitForFunction(() => document.fonts.check("10px 'Paytone One'")); // nothing is built before the letters' face is in
+    await page.evaluate(() => {
+      window.seen = { letters: 0, words: [] };
+      for (const el of document.querySelectorAll('.cr-welcome')) {
+        const names = el.querySelector('.cr-welcome-names');
+        new MutationObserver((list) => {
+          for (const m of list) for (const x of m.addedNodes) if (x.classList?.contains('cr-letters')) window.seen.letters += 1;
+          if (names.textContent !== window.seen.words.at(-1) && names.textContent) window.seen.words.push(names.textContent);
+        }).observe(el, { childList: true, subtree: true });
+      }
+    });
+    return page;
+  }
+  const seen = (page) => page.evaluate(() => window.seen);
+  const plate = (page, club) => page.evaluate((c) => {
+    const el = document.getElementById(`welcome-${c}`);
+    const names = el.querySelector('.cr-welcome-names');
+    const range = document.createRange();
+    range.selectNodeContents(names);
+    const box = (x) => { const r = x.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+    return {
+      says: names.textContent, parts: names.childNodes.length, shown: getComputedStyle(names).opacity,
+      copies: el.querySelectorAll('.cr-letters, .cr-slabs').length, classes: el.className,
+      moving: el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' || a.pending).length,
+      box: box(el), words: box(range),
+    };
+  }, club);
+  const built = (page, words, club) => page.waitForFunction(([w, c]) => {
+    const el = document.getElementById(`welcome-${c}`);
+    return el.querySelector('.cr-welcome-names').textContent === w && window.seen.letters > 0 && !el.querySelector('.cr-letters') && !el.classList.contains('is-spelling');
+  }, [words, club], { timeout: 15000 });
+
+  it('the name is there as one word the whole time, a copy of its letters comes up over it, and nothing is left', async () => {
+    const page = await room('cubbies');
+    await child(page, 'Zoë', 'Cubbies');
+    await page.waitForSelector('.cr-letters', { state: 'attached' });
+    const now = await page.evaluate(() => ({ hidden: document.querySelector('.cr-letters').getAttribute('aria-hidden'), letters: [...document.querySelectorAll('.cr-letters span')].map((x) => x.textContent) }));
+    assert.deepEqual(now, { hidden: 'true', letters: ['Z', 'o', 'ë', '!'] });
+    const during = await plate(page, 'cubbies');
+    assert.deepEqual([during.says, during.parts, during.shown], ['Zoë!', 1, '0']);
+    await built(page, 'Zoë!', 'cubbies');
+    const after = await plate(page, 'cubbies');
+    assert.deepEqual([after.shown, after.copies, after.moving, after.classes], ['1', 0, 0, 'cr-welcome is-in']);
+    await page.close();
+  });
+
+  it('Cubbie on the plate never moves: not for a name, not for a second one', async () => {
+    const page = await room('cubbies');
+    await page.evaluate(() => {
+      const el = document.getElementById('welcome-cubbies');
+      const art = el.querySelector('.cr-welcome-art');
+      window.cubbie = { moves: 0, spots: new Set() };
+      const look = () => {
+        window.cubbie.moves += art.getAnimations().length;
+        // The plate's own way in (its size) is today's; after that Cubbie stands on one spot of it.
+        if (!el.hidden && !el.getAnimations().some((a) => a.playState === 'running')) {
+          const p = el.getBoundingClientRect();
+          const a = art.getBoundingClientRect();
+          window.cubbie.spots.add([a.left - p.left, p.bottom - a.bottom, a.width].map((v) => Math.round(v * 2) / 2).join());
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await child(page, 'Ava', 'Cubbies');
+    await built(page, 'Ava!', 'cubbies');
+    await child(page, 'Ben', 'Cubbies');
+    await built(page, 'Ava & Ben!', 'cubbies');
+    assert.equal((await seen(page)).letters, 2, 'both names were built');
+    const cubbie = await page.evaluate(() => ({ moves: window.cubbie.moves, spots: [...window.cubbie.spots] }));
+    assert.equal(cubbie.moves, 0);
+    assert.equal(cubbie.spots.length, 1, cubbie.spots.join(' | '));
+    await page.close();
+  });
+
+  it('a second child while the first name is built: the first is finished, then the second comes; a third just appears', async () => {
+    const page = await room('black');
+    await child(page, 'Micah', 'Sparks');
+    // In the middle of the first name, counted from its first frame: a busy computer can be a while getting there.
+    await page.waitForSelector('.cr-letters', { state: 'attached' });
+    await page.evaluate(() => document.querySelector('.cr-letters span').getAnimations()[0].ready.then(() => new Promise((r) => { setTimeout(r, 500); })));
+    await child(page, 'Ruth', 'Sparks');
+    await page.waitForTimeout(200);
+    assert.equal((await plate(page, 'sparks')).says, 'Micah!', 'not before the first name stands');
+    await page.waitForSelector('.cr-slabs', { state: 'attached', timeout: 8000 }); // the Sparks plate is seen to open
+    await built(page, 'Micah & Ruth!', 'sparks');
+    assert.deepEqual(await seen(page), { letters: 2, words: ['Micah!', 'Micah & Ruth!'] });
+    await child(page, 'Zoë', 'Sparks');
+    await page.waitForFunction(() => document.querySelector('#welcome-sparks .cr-welcome-names').textContent === 'Micah, Ruth & Zoë!');
+    await page.waitForTimeout(900);
+    const after = await plate(page, 'sparks');
+    assert.equal((await seen(page)).letters, 2, 'no letters for three');
+    assert.deepEqual([after.shown, after.copies, after.moving], ['1', 0, 0]);
+    await page.close();
+  });
+
+  it('two at the door together come up as one; three in a row in the middle of it end on the right words', async () => {
+    const page = await room('black');
+    await child(page, 'Micah', 'Sparks');
+    await child(page, 'Ruth', 'Sparks');
+    await built(page, 'Micah & Ruth!', 'sparks');
+    await page.close();
+    const again = await room('cubbies');
+    for (const name of ['Ava', 'Ben', 'Cara']) { await child(again, name, 'Cubbies'); await again.waitForTimeout(300); }
+    await again.waitForFunction(() => document.querySelector('#welcome-cubbies .cr-welcome-names').textContent === 'Ava, Ben & Cara!');
+    await again.waitForTimeout(900);
+    const after = await plate(again, 'cubbies');
+    assert.deepEqual([after.says, after.shown, after.copies, after.moving], ['Ava, Ben & Cara!', '1', 0, 0]);
+    await again.close();
+  });
+
+  it('plainly, with no letters: Backwards Night, ?lowPower=1, reduced motion, the black board', async () => {
+    for (const how of ['backwards', 'lowPower', 'reduced', 'board']) {
+      const page = await room('cubbies', how === 'lowPower' ? '&lowPower=1' : '');
+      if (how === 'backwards') await post(page, { type: 'awana-display:backwards', on: true });
+      if (how === 'reduced') await page.emulateMedia({ reducedMotion: 'reduce' });
+      if (how === 'board') await page.evaluate(() => window.dispatchEvent(new Event('awana:pen-lifted')));
+      await page.waitForTimeout(100);
+      await child(page, 'Ava', 'Cubbies');
+      await page.waitForSelector('#welcome-cubbies:not([hidden])');
+      await child(page, 'Ben', 'Cubbies');
+      const want = how === 'backwards' ? '!neB & avA' : 'Ava & Ben!';
+      await page.waitForFunction((w) => document.querySelector('#welcome-cubbies .cr-welcome-names').textContent === w, want);
+      await page.waitForTimeout(1200);
+      const after = await plate(page, 'cubbies');
+      assert.deepEqual([after.says, after.shown, after.copies, after.moving], [want, '1', 0, 0], how);
+      assert.equal((await seen(page)).letters, 0, how);
+      // On Backwards Night the page says something else than it was given: that is not a new name four times a second.
+      const changes = await page.evaluate(async () => { let k = 0; const mo = new MutationObserver((l) => { k += l.length; }); mo.observe(document.getElementById('welcome-cubbies'), { subtree: true, childList: true, characterData: true, attributes: true }); await new Promise((r) => { setTimeout(r, 1000); }); mo.disconnect(); return k; });
+      assert.equal(changes, 0, `${how}: the plate keeps still`);
+      await page.close();
+    }
+  });
+
+  it('the plate on the Sparks card stays clear of LARGE GROUP TIME and holds every name', async () => {
+    for (const size of [{ width: 1280, height: 720 }, { width: 3840, height: 2160 }, { width: 1024, height: 768 }]) {
+      for (const names of [['Micah'], ['Maximiliana'], ['Maximiliana', 'Anne-Marie'], ['Maximiliana', 'Christopher', 'Anne-Marie', 'Bartholomew', 'Ruth', 'Jo']]) {
+        const page = await room('sparks', '&lowPower=1', size);
+        for (const name of names) await child(page, name, 'Sparks');
+        await page.waitForFunction((k) => (document.querySelector('#welcome-sparks .cr-welcome-names').textContent.match(/[,&]/g) || []).length === k, Math.min(names.length, 5) - 1);
+        const at = `${names.join()} at ${size.width}`;
+        const p = await plate(page, 'sparks');
+        const title = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.cr-sparks .cr-headline span')].map((x) => { const r = document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect().right; })));
+        if (size.width / size.height > 1.5) assert.ok(p.box.l > title, `${at}: ${p.box.l} is right of ${title}`);
+        assert.ok(p.words.l >= p.box.l && p.words.r <= p.box.r && p.words.t >= p.box.t && p.words.b <= p.box.b, `${at}: inside the plate`);
+        await page.close();
+      }
+    }
+  });
+
+  it('no name reaches storage, the console or an address', async () => {
+    const page = await room('black');
+    const said = [];
+    page.on('console', (m) => said.push(m.text()));
+    page.on('request', (r) => said.push(r.url()));
+    page.on('pageerror', (e) => said.push(`ERROR ${e.message}`));
+    await child(page, 'Quentin', 'Sparks');
+    await built(page, 'Quentin!', 'sparks');
+    await child(page, 'Rosalind', 'Sparks');
+    await built(page, 'Quentin & Rosalind!', 'sparks');
+    said.push(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href, document.title, document.cookie])));
+    assert.doesNotMatch(said.join('\n'), /quentin|rosalind|ERROR/i);
+    await page.close();
+  });
+});
+
 describe('the black board (owner 2026-10-18)', { skip: SKIP }, () => {
   const lifted = (page) => page.evaluate(() => window.dispatchEvent(new Event('awana:pen-lifted')));
   const visible = (page, sel) => page.evaluate((s) => { const el = document.querySelector(s); return Boolean(el) && !el.closest('[hidden]') && getComputedStyle(el).display !== 'none'; }, sel);

@@ -120,6 +120,54 @@ export function clubCountFrom(raw, nowMs, club) {
   return Number.isInteger(n) && n >= 0 && n <= 999 ? n : null;
 }
 
+/* ── How big the names on a welcome are ──────────────────────────── */
+
+/** The widest line of names each plate holds, in u (style.css .cr-welcome: its widest, less its edges and Cubbie). */
+const NAMES_WIDE = {
+  cubbies: { center: 64, left: 28, right: 28 },
+  sparks: { center: 73.6, left: 37.6, right: 37.6, card: 26.6 },
+};
+/** The Sparks card's plate stays under Sparky's face: this much room for the names, in u. */
+const NAMES_HIGH = 13.2;
+/** style.css --cr-shout-fit and the names' line-height. */
+const SHOUT_FIT = 1.057;
+const NAMES_LINE = 1.04;
+
+/**
+ * The size of the names on a welcome plate, in u (style.css --names-size). On
+ * the Sparks card the plate is only 37 wide, clear of LARGE GROUP TIME: one
+ * name is as big as anywhere, two are 4.4 and stand on two lines. A name too
+ * long for its plate is set smaller, never cut off.
+ * @param {string} words  welcomeWords
+ * @param {string} slot  center | left | right | card
+ * @param {string} club  cubbies | sparks
+ * @param {(text: string) => number} em  a word's width at size 1
+ */
+export function welcomeSize(words, slot, club, em) {
+  const several = /\s&\s/.test(words);
+  let size = words.length > 34 ? 4 : words.length > 20 ? 5 : 6.4;
+  if (slot === 'left' || slot === 'right') size = Math.min(size, words.length > 14 ? 3.4 : 4.4);
+  if (slot === 'card') size = several ? 4.4 : 6.4;
+  const wide = NAMES_WIDE[club]?.[slot] ?? 64;
+  // On the narrow plate "& Anne-Marie!" is kept on one line: a name is not cut at its hyphen.
+  const shout = words.toUpperCase();
+  const parts = (slot === 'card' ? shout.replace(/ & /, ' &\u00a0') : shout).split(' ').filter(Boolean).map(em);
+  const space = em('A A') - em('AA');
+  const fits = () => {
+    const room = (wide * 0.99) / (size * SHOUT_FIT);
+    if (Math.max(...parts, 0) > room) return false;
+    if (slot !== 'card') return true;
+    let lines = 1;
+    let x = 0;
+    for (const w of parts) {
+      if (x && x + space + w > room) { lines += 1; x = w; } else x += (x ? space : 0) + w;
+    }
+    return lines * size * SHOUT_FIT * NAMES_LINE <= NAMES_HIGH;
+  };
+  while (size > 1 && !fits()) size = Math.round((size - 0.1) * 10) / 10;
+  return size;
+}
+
 // The kit's stepped chip, ported from shared/chipGeometry.js (which imports
 // tokens.json, which a plain page cannot import): the same numbers and the
 // same path, without the marks seat (a count is plain figures).

@@ -137,16 +137,24 @@ function chipSvg(club, value) {
 // The joyful moves ask it first. It says no while something else plays, with no
 // motion wanted, and in the calm moments: the opening ceremony, anything the
 // Sparks remote put up, the share banner, and the black board (someone is teaching).
-const calm = () => CONFIGURE || Boolean(board) || mirrorSaid || mirrorShown || shareUp || Boolean(stageApi && stageApi.showing());
+const calm = () => CONFIGURE || !MV.faceReady() || Boolean(board) || mirrorSaid || mirrorShown || shareUp || Boolean(stageApi && stageApi.showing());
 /** A card's own chip can be seen, and its card is not still arriving. */
 const chipInView = (club) => phase === club && !board && !cards[club].classList.contains('is-arriving');
 const joy = J && J.createDirector({
   still: () => Boolean(PREVIEW) || !motionOk(),
-  places: { 'chip-cubbies': () => chipInView('cubbies'), 'chip-sparks': () => chipInView('sparks') },
-  calm,
+  places: { 'chip-cubbies': () => chipInView('cubbies'), 'chip-sparks': () => chipInView('sparks'), welcome: () => true },
+  // On Backwards Night a welcome comes in plainly: its words turn as a whole (backwards.js), letters would not.
+  calm: ({ id }) => calm() || (id === 'welcome' && backwardsCards.on()),
   // The piece's own id, nothing else: never a name.
   failed: (id) => console.warn(`classroom: the move "${id}" stopped early`),
 });
+
+/** Counts a piece's time from its first frame on the screen: a slow computer can be a while getting there.
+ *  @param {string} id @param {number} ms how long it takes @param {Element} el what moves @param {() => void} [then] */
+function fromFirstFrame(id, ms, el, then) {
+  // An animation taken away before its first frame says so by failing: nothing to do then.
+  el.getAnimations({ subtree: true }).pop()?.ready.then(() => { joy.longer(id, ms); then?.(); }, () => {});
+}
 
 /* ── Tonight's number on each card, which turns over (joy.js createCount) ── */
 /** Words as they are read on the screen: on Backwards Night, backwards. */
@@ -161,9 +169,10 @@ function cardCount(club) {
   }
   return J.createCount({
     joy, id: `count-${club}`, place: `chip-${club}`, show,
-    turn: ({ from, to, extraTurn, piece }) => MV.turnNumber(J, {
-      chip, from: asRead(String(from)), to: asRead(String(to)), extraTurn, piece, em, value: L.chipGeometry(em(CHIP_LABEL), em(String(to))).value,
-    }),
+    turn: ({ from, to, extraTurn, piece }) => {
+      MV.turnNumber(J, { chip, from: asRead(String(from)), to: asRead(String(to)), extraTurn, piece, em, value: L.chipGeometry(em(CHIP_LABEL), em(String(to))).value });
+      fromFirstFrame(`count-${club}`, J.tipMs(to) + 50, chip);
+    },
   });
 }
 const counts = { cubbies: cardCount('cubbies'), sparks: cardCount('sparks') };
@@ -201,9 +210,12 @@ function drawChips(nowMs, forced) {
   if (club === 'cubbies' || club === 'sparks') drawChip(boardChip, club, count(club));
   else boardChip.hidden = true;
 }
-// The letters are in: every chip is measured again in its own face.
-document.fonts?.ready?.then(() => {
+// The letters are in: every chip is measured again in its own face. Asked for by
+// name, because on the black nothing uses them yet, and a name is measured the moment it comes.
+Promise.all(["1em 'Paytone One'", "1em 'Londrina Solid'"].map((f) => document.fonts?.load(f))).catch(() => {}).then(() => document.fonts?.ready).then(() => {
   for (const el of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.cr-chip'))) delete el.dataset.value;
+  joy?.done('welcome');
+  for (const club of Object.keys(said)) if (said[club]) writePlate(club);
   for (const [club, c] of Object.entries(counts)) if (c.shown != null) drawChip(cards[club].querySelector('.cr-chip'), club, c.shown);
   drawChips(now().getTime(), PREVIEW ? previewCount() : null);
 });
@@ -440,11 +452,27 @@ let welcomes = L.emptyWelcomes();
 // A remote video or a shared screen: nobody is welcomed (no card, no ding) over it.
 const isMediaShow = () => Boolean(stageApi && ['video', 'clip', 'screen'].includes(stageApi.showing()));
 const welcomingNow = () => (stageApi && isMediaShow() ? [] : L.welcomesUp(welcomes, clubs, now().getTime()));
+/** Where a club's plate goes: on its own card it sits in the card's place; on the black, centred, or
+ *  side by side when both clubs have one. The Cubbies card is plain black since 2026-10-22: centred there too. */
+const slotFor = (club, up) => (board ? 'center' : L.cardClub(/** @type {any} */ (phase)) && phase !== 'cubbies' ? 'card' : up.length > 1 ? (club === 'cubbies' ? 'left' : 'right') : 'center');
+/** What each plate says: its words, how many children, its place; `wrote` is what it was last given. In memory
+ *  only, never read back from the page: on Backwards Night the page says something else. */
+const said = { cubbies: null, sparks: null };
+const wrote = { cubbies: '', sparks: '' };
+function writePlate(club) {
+  const el = welcomeEls[club];
+  const { words, slot } = said[club];
+  el.dataset.slot = slot;
+  const names = /** @type {HTMLElement} */ (el.querySelector('.cr-welcome-names'));
+  names.style.setProperty('--names-size', String(L.welcomeSize(words, slot, club, em)));
+  if (wrote[club] !== words) { wrote[club] = words; names.textContent = words; }
+}
 function drawWelcomes() {
   const up = welcomingNow();
+  // A plate that goes or has to move while a name is being built on it: the name is there at once.
+  if (spelling && (!up.includes(spelling.club) || slotFor(spelling.club, up) !== said[spelling.club].slot)) joy.done('welcome');
   for (const [club, el] of Object.entries(welcomeEls)) {
-    const on = up.includes(club);
-    if (!on) {
+    if (!up.includes(club)) {
       if (!el.hidden && !el.classList.contains('is-out')) {
         if (!motionOk()) el.hidden = true;
         else {
@@ -455,27 +483,87 @@ function drawWelcomes() {
       }
       continue;
     }
-    // On its own card the welcome sits in the card's place; on the black,
-    // centred, or side by side when both clubs have one.
-    // The Cubbies card is plain black since 2026-10-22: its welcome sits centred, as on the black.
-    el.dataset.slot = board ? 'center' : L.cardClub(/** @type {any} */ (phase)) && phase !== 'cubbies' ? 'card' : up.length > 1 ? (club === 'cubbies' ? 'left' : 'right') : 'center';
-    const names = /** @type {HTMLElement} */ (el.querySelector('.cr-welcome-names'));
-    const words = L.welcomeWords(welcomes.cards[club].names);
-    const size = words.length > 34 ? 4 : words.length > 20 ? 5 : 6.4;
-    names.style.setProperty('--names-size', String(el.dataset.slot === 'left' || el.dataset.slot === 'right' ? Math.min(size, words.length > 14 ? 3.4 : 4.4) : size));
-    if (names.textContent !== words) {
-      const wasUp = !el.hidden && !el.classList.contains('is-out');
-      names.textContent = words;
-      if (wasUp && motionOk()) { names.classList.remove('is-more'); void names.offsetWidth; names.classList.add('is-more'); }
-    }
-    if (el.hidden || el.classList.contains('is-out')) {
+    const names = welcomes.cards[club].names;
+    const next = { words: L.welcomeWords(names), count: names.length, slot: slotFor(club, up) };
+    const was = !el.hidden && !el.classList.contains('is-out') ? said[club] : null;
+    if (was && was.words === next.words && was.slot === next.slot) continue;
+    said[club] = next;
+    if (!was) {
+      writePlate(club);
+      el.classList.remove('is-in', 'is-out');
       el.hidden = false;
-      el.classList.remove('is-out');
+      spell(club);
       el.classList.add('is-in');
-    }
+    } else if (was.words === next.words) writePlate(club); // it only makes room for the other club's
+    else if (!(was.count === 1 && next.count === 2 && was.slot === next.slot && addName(club))) swapNames(club);
   }
   root.classList.toggle('cr-welcoming', up.length > 0);
 }
+
+/* ── A name built letter by letter (moves.js spellName, joinName; owner 2026-12-23) ── */
+/** The name being built: whose plate, since when, how long it takes, and its piece. */
+let spelling = /** @type {null | { club: string, asked: number, from: number, ms: number, first: boolean, piece: any, clear: () => void }} */ (null);
+/** Two children this close together come up as one: the plate is not there yet. */
+const TOGETHER_MS = 240;
+const lettersIn = (club) => MV.lettersOf(said[club].words).length;
+/** Asks to build names on a plate. False: nothing is built, and the plate shows them as it is.
+ *  `from` is its first frame (0 = not there yet), `asked` when it was asked for. */
+function build(club, ms, start) {
+  return Boolean(joy) && joy.offer({
+    id: 'welcome', place: 'welcome', ms,
+    play: (piece) => {
+      const s = spelling = { club, asked: performance.now(), from: 0, ms, first: false, piece, clear: () => {} };
+      start(piece);
+      fromFirstFrame('welcome', ms, welcomeEls[club], () => { s.from = performance.now(); });
+    },
+    // However it ended: the plate says what it should.
+    end: () => { spelling = null; writePlate(club); },
+  });
+}
+/** Whether the whole plate may give a little under the "!": only the Sparks one, on the black between clubs. */
+const gives = (club) => club === 'sparks' && said[club].slot !== 'card';
+/** A plate comes up with one name, or two at once. */
+function spell(club, start = 480) {
+  if (!joy) return;
+  if (said[club].count > 2) { joy.offer({ id: 'welcome', place: 'welcome', ms: 700 }); return; } // plainly; the number waits for it
+  build(club, MV.spellTimes(lettersIn(club) - 1, start).ms, (piece) => {
+    spelling.first = true;
+    spelling.clear = MV.spellName(J, { piece, plate: welcomeEls[club], start, gives: gives(club) });
+  });
+}
+/** A second child while the plate is up. False: it is not built. */
+function addName(club) {
+  if (!joy) return false;
+  const join = (piece) => MV.joinName(J, { piece, plate: welcomeEls[club], change: () => writePlate(club), gives: gives(club), opens: club === 'sparks' });
+  const ms = MV.joinTimes(MV.lettersOf(`&${said[club].words.split(' & ').pop()}`).length - 1).ms;
+  if (!spelling) return build(club, ms, join);
+  if (spelling.club !== club || !spelling.first) return false;
+  const gone = spelling.from ? performance.now() - spelling.from : 0;
+  if (gone < TOGETHER_MS) { // both at the door at once
+    joy.done('welcome');
+    spell(club, 480 - gone);
+    return true;
+  }
+  // The first name is finished first; the second child's follows it.
+  const { piece, clear, asked, from } = spelling;
+  spelling.first = false;
+  joy.longer('welcome', spelling.ms - gone + ms);
+  piece.at(from - asked + spelling.ms, () => { clear(); joy.longer('welcome', ms); join(piece); fromFirstFrame('welcome', ms, welcomeEls[club]); });
+  return true;
+}
+/** Three or more, or nothing is to be built: the words change, with a small squish. */
+function swapNames(club) {
+  if (spelling && spelling.club === club) joy.done('welcome');
+  writePlate(club);
+  const names = /** @type {HTMLElement} */ (welcomeEls[club].querySelector('.cr-welcome-names'));
+  if (!motionOk()) return;
+  names.classList.remove('is-more');
+  void names.offsetWidth;
+  names.classList.add('is-more');
+  joy?.offer({ id: 'welcome', place: 'welcome', ms: 520 }); // the number waits for it
+}
+// Another size of window: letters measured for the old one would lie wrong.
+window.addEventListener('resize', () => joy?.done('welcome'));
 
 let audio = null;
 /** A soft two-note ding, made here (no sound file). */

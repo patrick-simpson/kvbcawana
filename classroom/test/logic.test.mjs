@@ -207,3 +207,28 @@ describe('the black board (owner 2026-10-18)', () => {
     assert.deepEqual(L.boardClubs('black'), []);
   });
 });
+
+describe('how big the names on a welcome are (owner 2026-12-23: the plate stays clear of LARGE GROUP TIME)', () => {
+  const em = (s) => [...s].reduce((w, c) => w + (/[\s\u00a0!I,-]/.test(c) ? 0.3 : 0.68), 0); // about as wide as the kit's face
+  const size = (words, slot, club = 'sparks') => L.welcomeSize(words, slot, club, em);
+  it('on the black: as before', () => {
+    assert.equal(size('Micah!', 'center'), 6.4);
+    assert.equal(size('Micah & Ruth!', 'center'), 6.4);
+    assert.equal(size('Micah, Ruth, Ben & Zoë!', 'center', 'cubbies'), 5);
+    assert.equal(size('Micah, Christopher, Ruth, Ben & 2 more!', 'center', 'cubbies'), 4);
+    assert.equal(size('Micah!', 'left', 'cubbies'), 4.4);
+    assert.equal(size('Micah, Ruth & Zoë!', 'right'), 3.4);
+  });
+  it('on the Sparks card: one name as big as anywhere, two are 4.4', () => {
+    assert.equal(size('Micah!', 'card'), 6.4);
+    assert.equal(size('Micah & Ruth!', 'card'), 4.4);
+  });
+  it('a name too long for its plate is set smaller, on every plate', () => {
+    for (const [club, slot, wide] of [['cubbies', 'left', 28], ['sparks', 'right', 37.6], ['sparks', 'card', 26.6], ['cubbies', 'center', 64]]) {
+      for (const words of ['Maximiliana-Josephine!', 'Maximiliana!', 'Jo & Maximiliana!', 'Maximiliana, Anne-Marie, Christopher, Bartholomew & 3 more!']) {
+        const widest = Math.max(...words.toUpperCase().split(' ').map(em));
+        assert.ok(widest * size(words, slot, club) * 1.057 <= wide, `${words} on ${club} ${slot}`);
+      }
+    }
+  });
+});
