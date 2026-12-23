@@ -391,8 +391,8 @@ function toggleMenu(open) {
 /* ── Advanced controls (owner 2026-12-01: "it would be nice to have an advanced option on the phone
    though, it shouldn't be super front and center, but if someone is technically advanced I should
    give them the option"): one quiet way in (the small menu, and a link at the foot); the plan with
-   its tools and Add to the plan beside each send. For this visit only (sessionStorage, like the
-   token); every new visitor starts simple. ── */
+   its tools and Add to the plan beside each send. For this visit only (sessionStorage; the
+   token is kept in localStorage since 2026-12-21); every new visitor starts simple. ── */
 
 const ADVANCED_KEY = 'awanaCastAdvanced.v1';
 
