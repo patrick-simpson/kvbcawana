@@ -1,4 +1,15 @@
-﻿## [12.11.0] - 2026-12-22
+﻿## [12.11.1] - 2026-12-23
+**More allergies get their sign.** 12.11.0 missed some allergies written in the notes, a few of them ones the older app used to catch: "Mom: no nuts please", "Dad: no dairy", "loves nuts, doctor says no", "Mom is allergic to nuts and so is Ella". They print their sign now. If a note mentions a food, or something that made a child sick, and the app is not sure it is harmless, the tag gets a sign, so you will see one now and then that was not needed. "No allergies" and "none" still print nothing. The notes are still the place to look, and when in doubt, ask the parent.
+
+**Photos only when the answer is clearly yes.** If either part of the photo release says no, or holds something other than a yes ("see mom", "Yes/No"), the tag gets the crossed-out camera. "Signed by mom 9/1" still counts as a yes. To clear the camera for a child who does have a yes, make the answer in the roster just "Yes".
+
+**A tag keeps its allergy signs when something else on the row is wrong.** A birthday the app cannot read no longer costs a child the signs.
+
+**No names in the log.** The file the app keeps for finding problems no longer holds anybody's name, or anything a parent wrote.
+
+**Why:** the weekly review of 2026-12-23 found that 12.11.0 missed real allergies.
+
+## [12.11.0] - 2026-12-22
 **New name tags with a picture for each club.** The first name prints as large as it will fit, with a big black-and-white picture beside it: a duck or an elephant for Puggles, a tent or a canoe for Trek, a lighthouse or a map for Journey, and so on, twelve for every club. Each child gets a different picture every week, and they do not see the same one again until they have seen them all. The club's mark stands upright in white on a black hill at the bottom. Christmas nights, birthdays and Step Up Night have pictures of their own. The footer line at the bottom is gone, so its setting now shows only while the old tags are chosen. A tag for a child moving up is white on black all over.
 
 **Allergies are easier to see, and more of them are caught.** Every allergy gets a box with a warning sign and a word under it ("Nuts", "Bee stings", "Sesame"), and "No photos" has its own box. Shellfish, sesame, bee stings, latex, penicillin, pollen and many more now show on the tag, not only nuts, dairy, gluten, eggs and food dye. If the notes mention an allergy the app has no sign for, or only an EpiPen, the tag says "Allergy", also beside the signs it does know. "Peanuts and something else" gets both: "Nuts" and "Allergy". However many allergies a child has, every one gets its box. "No photos" also puts a black bar across the top of the tag, easy to see from across the room.
