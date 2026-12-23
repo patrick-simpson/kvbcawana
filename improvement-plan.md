@@ -140,13 +140,6 @@ history keeps them).
 - Suggested fix: Read the allergies in their own try, and keep them in the catch.
 - Status: Open
 
-### IP-20261223-11: Stale batch times in Worker comments and the Inactivate days in the docs
-- Severity: Low
-- Where: worker/src/twotimtwo.js:95 ("Tuesday and Thursday 2 AM Eastern"), worker/src/batch.js:167 (2:05 and 2:01 examples); docs/rules/batch-mode.md:10 and routes.md 10.37 ("5 AM Mon/Tue/Thu/Fri/Sat ... LAST in that morning's batch")
-- What: 524217b moved the batch to 5 AM; these lines were left. Batches run only Tuesday and Thursday (`dueRuns`), so the Mon/Fri/Sat Inactivate mornings do not exist yet.
-- Suggested fix: Fix the two comments (in `worker/`, so not fixed here) and say in batch-mode.md that Mon/Fri/Sat batches would be new.
-- Status: Open
-
 ### IP-20261223-12: The gym wall's "Turn club on" can fail with no message once its menu is full
 - Severity: Low
 - Where: lobby/src/presentation/lib/scheduleOverlay.js:28 and :129-133 `holdClubOn` (commits fa171d6, fa21997)
@@ -193,6 +186,13 @@ history keeps them).
 - Status: Open. The recipe is fixed (2082381). The film itself is still the old one until the owner runs `npm run reel` with his music file.
 
 ## Closed findings
+
+### IP-20261223-11: Stale batch times in Worker comments and the Inactivate days in the docs
+- Severity: Low
+- Where: worker/src/twotimtwo.js:95 ("Tuesday and Thursday 2 AM Eastern"), worker/src/batch.js:167 (2:05 and 2:01 examples); docs/rules/batch-mode.md:10 and routes.md 10.37 ("5 AM Mon/Tue/Thu/Fri/Sat ... LAST in that morning's batch")
+- What: 524217b moved the batch to 5 AM; these lines were left. Batches run only Tuesday and Thursday (`dueRuns`), so the Mon/Fri/Sat Inactivate mornings do not exist yet.
+- Suggested fix: Fix the two comments (in `worker/`, so not fixed here) and say in batch-mode.md that Mon/Fri/Sat batches would be new.
+- Status: Fixed in the commit whose title ends (IP-20261223-11). The two Worker comments, a third in inactivate.js, routes.md 10.37 and batch-mode.md now say 5 AM and that only Tuesday and Thursday batches exist. The hash is in git log --grep=IP-20261223-11.
 
 ### IP-20261223-10: The one-time look can be used up on a Wednesday
 - Severity: Low

@@ -2795,7 +2795,7 @@ email sign-in), as 10.23. None of these routes makes a TwoTimTwo request.
 | `POST /v1/inactivate/cancel {ids}` | waiting ones leave it (`removed`). |
 
 Kept: `inactivate:queue` sealed under the state key (ids and states only). A check-in (`batch.js recordCheckIn`, desk or TwoTimTwo's own page; not a test day) removes that child's WAITING entry (`Inactivate.dropWaiting`; owner 2026-12-17 "a check-in reactivates", IP-20261223-06); finished and problem entries stay. The step that presses
-TwoTimTwo's Inactivate (a few a morning at 5 AM Mon/Tue/Thu/Fri/Sat, never Wed or Sun; owner
-2026-12-17) is built from Tuesday's one-time look behind its own off switch; until then the queue waits.
+TwoTimTwo's Inactivate (a few a morning at 5 AM, never Wed or Sun; owner 2026-12-17 named Mon/Tue/Thu/Fri/Sat,
+but batches run only Tuesday and Thursday (`dueRuns`), so a Mon, Fri or Sat morning would be a NEW batch) is built from Tuesday's one-time look behind its own off switch; until then the queue waits.
 How many a morning (owner 2026-12-17): the balance. The step runs last and uses only the requests left under
 `BATCH_REQUESTS_MAX` 25 after the morning's other steps (Activate for checked-in inactive children first).

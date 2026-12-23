@@ -166,7 +166,7 @@ export function daysBetween(a, b) {
 /**
  * Is the roster export due on this Tuesday? None kept, a store night coming,
  * or the kept one read ROSTER_EVERY_DAYS ago or more (a day's slack: a batch
- * that ran at 2:05 one week and 2:01 two weeks later is still due).
+ * that ran at 5:05 one week and 5:01 two weeks later is still due).
  * @param {string} tuesday @param {string|null} lastDate the kept roster's read date @param {boolean} storeAhead
  */
 export function rosterDue(tuesday, lastDate, storeAhead) {

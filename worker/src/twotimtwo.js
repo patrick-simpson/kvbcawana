@@ -92,7 +92,7 @@ export function twoTimTwoOff(env) {
 /**
  * Batch mode (owner 2026-12-12, after TwoTimTwo asked for far fewer requests):
  * `TWOTIMTWO_ACCESS = "batch"`. TwoTimTwo is reached ONLY by the weekly batches
- * (batch.js: Tuesday and Thursday 2 AM Eastern) through their own client; every
+ * (batch.js: Tuesday and Thursday 5 AM Eastern) through their own client; every
  * other client is built with a gate that refuses every request before it is
  * made (`batch-only`). Check-in runs from Tuesday's copy and writes nothing to
  * TwoTimTwo.

@@ -12,8 +12,9 @@
 //   POST /v1/inactivate/cancel {ids}       waiting ones leave it.
 // The queue is sealed under the state key (`inactivate:queue`, ids and states
 // only; names come from the kept roster when the owner reads it). The step that
-// presses TwoTimTwo's Inactivate button, a few a morning on Mon/Tue/Thu/Fri/Sat,
-// is built from Tuesday's one-time look (ttlook.js) behind its own off switch;
+// presses TwoTimTwo's Inactivate button, a few a morning (the owner's days were
+// Mon/Tue/Thu/Fri/Sat, but batches run only Tuesday and Thursday today: the others
+// would be new batches), is built from Tuesday's one-time look (ttlook.js) behind its own off switch;
 // until then the queue simply waits. A check-in takes the child off the queue
 // (`dropWaiting`, called by batch.js recordCheckIn: "a check-in reactivates",
 // owner 2026-12-17), and POST refuses a child who is not a candidate. Owner only: the church session AND the
