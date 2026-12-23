@@ -11,7 +11,9 @@ const clubbers = require('../../printer/print-server/server/clubbers.js');
 const VALUES = ['', ' ', 'y', 'Y', 'yes', 'Yes - signed', 'n', 'N', 'no', 'No', 'NO', 'No - see mom', 'N (2026-09-01)', 'nope',
   'Declined', 'denied', 'Not signed', 'not on file', 'opt out', 'Opted-out', 'does not', "don't", 'no photos', 'No pictures',
   'no media', '?', 'n/a', 'NA', 'unknown', 'pending', 'TBD', 'maybe', 'false', '0', '1', 'true', 'ok', 'Signed', 'none',
-  'none given', 'withheld', 'refused', 'nein', 'nothing', 'notes on file'];
+  'none given', 'withheld', 'refused', 'nein', 'nothing', 'notes on file',
+  'on file - declined', 'received - refused', 'Yes/No', 'yes?', 'Yes, no', 'Yes, not online', 'on file - see mom', 'Y/N',
+  'Signed 9/1/2026', 'Yes (2026-09-01)', 'received Sept 3, 2026', 'Yes, on file', '1/5/2026'];
 
 describe('the no-photo rule is the name tags\' rule', () => {
   it('reads every value the same as the print server', () => {
@@ -20,6 +22,18 @@ describe('the no-photo rule is the name tags\' rule', () => {
 
   it('reads a clear yes the same as the print server', () => {
     for (const v of VALUES) expect([v, parseYesRelease(v)]).toEqual([v, tags.parseYesRelease(v)]);
+  });
+
+  it('takes only a clear yes for a yes (a date or another yes word may follow it)', () => {
+    for (const v of ['y', 'Yes', 'Yes.', 'Yes - signed', 'Yes, on file', 'Signed 9/1/2026', 'Yes (2026-09-01)', 'received Sept 3, 2026']) {
+      expect([v, photosAllowed([v])]).toEqual([v, true]);
+    }
+    for (const v of ['on file - declined', 'received - refused', 'Yes/No', 'yes?', 'Yes, no', 'Y/N', 'Yes, not online', 'on file - see mom', '1/5/2026']) {
+      expect([v, photosAllowed([v])]).toEqual([v, false]);
+    }
+    // A plain no still wins over a yes in the other column.
+    expect(photosAllowed(['y', 'on file - declined'])).toBe(false);
+    expect(photosAllowed(['y', 'received - refused'])).toBe(false);
   });
 
   it('decides photos the same as the name tags for every pair of values', () => {

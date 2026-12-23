@@ -156,7 +156,13 @@ console.log('noPhotoFor — only a clear yes allows photos; a no in either colum
   check('med blank, photo=yes → photos allowed', noPhotoFor(with2('', 'Yes')) === false);
   ['?', 'unknown', 'Unknown', 'pending', 'N/A', 'TBD', 'maybe', 'Form B', 'see notes']
     .forEach(v => check(`med=${JSON.stringify(v)} → no-photo flag`, noPhotoFor(with2(v, '')) === true));
+  // A yes word with anything but a date, a mark or another yes word beside it is not a clear yes (IP-20261223-02).
+  ['on file - declined', 'received - refused', 'Yes/No', 'yes?', 'Yes, no', 'Y/N', 'Yes, not online', 'on file - see mom']
+    .forEach(v => check(`med=${JSON.stringify(v)} → no-photo flag`, noPhotoFor(with2(v, '')) === true));
+  ['Yes.', 'Yes - signed', 'Yes, on file', 'Signed 9/1/2026', 'Yes (2026-09-01)', 'received Sept 3, 2026']
+    .forEach(v => check(`med=${JSON.stringify(v)} → photos allowed`, noPhotoFor(with2(v, '')) === false));
   check('a yes and a no → the no wins', noPhotoFor(with2('Yes', 'No photos')) === true);
+  check('a yes and an "on file - declined" → the no wins', noPhotoFor(with2('y', 'on file - declined')) === true);
   check('no release columns at all → no-photo flag', noPhotoFor({ FirstName: 'Cal' }) === true);
   check('no roster record → flagged (a walk-in has no yes on file, owner 2026-12-16)', noPhotoFor(null) === true);
   check('legacy single-column fallback still works', parseNoPhoto('No') === true);
@@ -170,6 +176,8 @@ console.log('parseNoPhoto — every spelling of "the family said no" flags; unkn
   ['n', 'N', 'no', 'No', 'NO ', 'false', '0', 'Declined', 'declined - see mom',
    'Not signed', 'Unsigned', 'Opt out', 'opted-out', 'No photos please', 'no pics',
    'N (9/1/26)', 'Do not photograph', 'Denied', 'Refused', 'Not on file', 'None']
+    .forEach(v => check(`flags ${JSON.stringify(v)}`, parseNoPhoto(v) === true));
+  ['on file - declined', 'received - refused', 'Yes, withheld']
     .forEach(v => check(`flags ${JSON.stringify(v)}`, parseNoPhoto(v) === true));
   ['y', 'Y', 'yes', 'Yes', 'true', '1', '', '?', 'N/A', 'na', 'NA', 'unknown', 'pending',
    'Signed', 'Signed 9/1/2026', 'Yes - all media', 'Nora', 'Nathan', 'Not sure', 'Needs form', 'new', null, undefined]

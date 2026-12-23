@@ -404,7 +404,7 @@ const NO_PHOTO_NEGATIVE = new RegExp([
   // a bare negative word, alone or followed by punctuation / a note
   '^(n|no|nope|none|false|0|f|nein|non|declined?|denied|deny|refused?|withheld|withhold)(?![a-z])',
   // negative phrases anywhere in the value
-  '\\b(not?[ -]?(signed|granted|permitted|allowed|approved|returned|received|on file|consented)|unsigned|opt(ed)?[ -]?out|do(es)? ?not|don\'t|no ?photo\\w*|no ?pic\\w*|no ?media|no ?video|no ?release|no ?consent|no ?permission)',
+  '\\b(not?[ -]?(signed|granted|permitted|allowed|approved|returned|received|on file|consented)|unsigned|opt(ed)?[ -]?out|do(es)? ?not|don\'t|no ?photo\\w*|no ?pic\\w*|no ?media|no ?video|no ?release|no ?consent|no ?permission|declin\\w*|refus\\w*|denied|withh\\w*)',
 ].join('|'), 'i');
 function parseNoPhoto(value) {
   const v = String(value == null ? '' : value).trim();
@@ -414,12 +414,19 @@ function parseNoPhoto(value) {
 
 // The mirror image: does a release value read as a clear "yes"? Since
 // 2026-12-16 this decides the label (photosAllowed below), not only the
-// diagnostics. Anything that is neither a yes nor a no is "unrecognized" and,
-// like a blank, keeps the camera on the label.
+// diagnostics. After the yes word only a date, punctuation or another yes word
+// may stand ("Yes - signed 9/1/2026"): with anything else beside it ("Yes/No",
+// "yes?", "Yes, not online", "on file - see mom") it is not a clear yes. Anything
+// that is neither a yes nor a no is "unrecognized" and, like a blank, keeps the
+// camera on the label. The same code is in shared/photoRelease.js: change both.
 const YES_RELEASE = /^(y|yes|yep|true|1|t|ok|okay|signed|granted|approved|on file|received|consented?|allowed|permitted)(?![a-z])/i;
+const YES_AGAIN = /\b(yes|ok|okay|signed|granted|approved|on file|received|consented?|allowed|permitted)\b/gi;   // "Yes - signed"
+const RELEASE_DATE = /\b(?:\d{1,4}[/.-]\d{1,2}(?:[/.-]\d{1,4})?|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.? (?:\d{1,2}(?:st|nd|rd|th)?(?:,? 20\d\d)?|20\d\d)|20\d\d)\b/gi;
 function parseYesRelease(value) {
   const v = String(value == null ? '' : value).trim();
-  return !!v && YES_RELEASE.test(v) && !parseNoPhoto(v);
+  if (!YES_RELEASE.test(v) || parseNoPhoto(v)) return false;
+  const rest = v.replace(YES_RELEASE, '').replace(RELEASE_DATE, ' ').replace(YES_AGAIN, ' ');
+  return /^[\s.,;:!()\u2013\u2014-]*$/.test(rest);
 }
 
 // What the roster's consent columns actually contain, as counts of distinct

@@ -20,7 +20,7 @@
 const NO_PHOTO_UNKNOWN = /^(\?|n\/?a|na|none given|not asked|not answered|unknown|unk|pending|tbd|not sure|maybe)$/i;
 const NO_PHOTO_NEGATIVE = new RegExp([
   '^(n|no|nope|none|false|0|f|nein|non|declined?|denied|deny|refused?|withheld|withhold)(?![a-z])',
-  '\\b(not?[ -]?(signed|granted|permitted|allowed|approved|returned|received|on file|consented)|unsigned|opt(ed)?[ -]?out|do(es)? ?not|don\'t|no ?photo\\w*|no ?pic\\w*|no ?media|no ?video|no ?release|no ?consent|no ?permission)',
+  '\\b(not?[ -]?(signed|granted|permitted|allowed|approved|returned|received|on file|consented)|unsigned|opt(ed)?[ -]?out|do(es)? ?not|don\'t|no ?photo\\w*|no ?pic\\w*|no ?media|no ?video|no ?release|no ?consent|no ?permission|declin\\w*|refus\\w*|denied|withh\\w*)',
 ].join('|'), 'i');
 
 /** Does one release value read as an explicit "no"? @param {unknown} value */
@@ -31,11 +31,20 @@ export function parseNoPhoto(value) {
 }
 
 const YES_RELEASE = /^(y|yes|yep|true|1|t|ok|okay|signed|granted|approved|on file|received|consented?|allowed|permitted)(?![a-z])/i;
+const YES_AGAIN = /\b(yes|ok|okay|signed|granted|approved|on file|received|consented?|allowed|permitted)\b/gi;   // "Yes - signed"
+const RELEASE_DATE = /\b(?:\d{1,4}[/.-]\d{1,2}(?:[/.-]\d{1,4})?|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.? (?:\d{1,2}(?:st|nd|rd|th)?(?:,? 20\d\d)?|20\d\d)|20\d\d)\b/gi;
 
-/** Does one release value read as a clear "yes"? @param {unknown} value */
+/**
+ * Does one release value read as a clear "yes"? After the yes word only a date,
+ * punctuation or another yes word may stand ("Yes - signed 9/1/2026"); with anything
+ * else beside it ("Yes/No", "yes?", "on file - see mom") it is not one.
+ * @param {unknown} value
+ */
 export function parseYesRelease(value) {
   const v = String(value == null ? '' : value).trim();
-  return !!v && YES_RELEASE.test(v) && !parseNoPhoto(v);
+  if (!YES_RELEASE.test(v) || parseNoPhoto(v)) return false;
+  const rest = v.replace(YES_RELEASE, '').replace(RELEASE_DATE, ' ').replace(YES_AGAIN, ' ');
+  return /^[\s.,;:!()\u2013\u2014-]*$/.test(rest);
 }
 
 /** Photos only with a clear yes and no "no" anywhere. @param {unknown[]} values */
