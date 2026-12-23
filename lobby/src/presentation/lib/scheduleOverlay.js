@@ -13,7 +13,7 @@
 // underneath: calendar, then shared/schedule.json, then this menu.
 
 import { NO_SKIPS } from './calendarSkips.js';
-import { SCHEDULE_CONFIG } from './shared-config.js';
+import { SCHEDULE_CONFIG, localDateKey } from './shared-config.js';
 
 const STORAGE_KEY = 'awanaScheduleOverlay.v1';
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -116,20 +116,36 @@ export function overlayEntries() {
   return overlay;
 }
 
+const FULL = 'Too many overrides — clean up old ones';
+
+/**
+ * Is there room for this date? A full menu first lets go of its past dates (they do nothing any
+ * more), so thirty old entries can never cut off a new one (IP-20261223-12; sanitizeOverlay keeps
+ * only the first MAX_ENTRIES). A date already in the menu is always replaceable.
+ */
+function makeRoom(dateKey) {
+  if (dateKey in overlay || Object.keys(overlay).length < MAX_ENTRIES) return true;
+  const today = localDateKey(new Date());
+  overlay = Object.fromEntries(Object.entries(overlay).filter(([key]) => key >= today));
+  return Object.keys(overlay).length < MAX_ENTRIES;
+}
+
 /** Mark a date (YYYY-MM-DD) as "no club". Returns an error string or null. */
 export function addSkipDate(dateKey, label) {
   if (!DATE_KEY_RE.test(dateKey || '')) return 'Pick a date first';
-  if (Object.keys(overlay).length >= MAX_ENTRIES) return 'Too many overrides — clean up old ones';
+  if (!makeRoom(dateKey)) return FULL;
   overlay = sanitizeOverlay({ ...overlay, [dateKey]: { noClub: true, label } });
   persistAndNotify();
   return null;
 }
 
-/** Hold club on a date the church calendar has cancelled. Undone with removeSkipDate. */
+/** Hold club on a date the church calendar has cancelled. Undone with removeSkipDate. Returns an error string or null. */
 export function holdClubOn(dateKey) {
-  if (!DATE_KEY_RE.test(dateKey || '')) return;
+  if (!DATE_KEY_RE.test(dateKey || '')) return 'Pick a date first';
+  if (!makeRoom(dateKey)) return FULL;
   overlay = sanitizeOverlay({ ...overlay, [dateKey]: { clubOn: true } });
   persistAndNotify();
+  return null;
 }
 
 export function removeSkipDate(dateKey) {

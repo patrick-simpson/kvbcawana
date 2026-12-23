@@ -140,13 +140,6 @@ history keeps them).
 - Suggested fix: Read the allergies in their own try, and keep them in the catch.
 - Status: Open
 
-### IP-20261223-12: The gym wall's "Turn club on" can fail with no message once its menu is full
-- Severity: Low
-- Where: lobby/src/presentation/lib/scheduleOverlay.js:28 and :129-133 `holdClubOn` (commits fa171d6, fa21997)
-- What: `sanitizeOverlay` keeps the first 30 entries; `holdClubOn` adds its entry last with no limit check, and past dates are never cleared. With 30 old entries the new one is cut off and nothing is saved or shown.
-- Suggested fix: Drop past dates on load, and give `holdClubOn` the same check as `addSkipDate`.
-- Status: Open
-
 ### IP-20261223-13: No test that the new 6:30 and 7:00 club sweep stays off in low power
 - Severity: Low
 - Where: lobby/src/presentation/App.jsx `gameChange`, `ColorSweep` (commit e5403b6)
@@ -186,6 +179,13 @@ history keeps them).
 - Status: Open. The recipe is fixed (2082381). The film itself is still the old one until the owner runs `npm run reel` with his music file.
 
 ## Closed findings
+
+### IP-20261223-12: The gym wall's "Turn club on" can fail with no message once its menu is full
+- Severity: Low
+- Where: lobby/src/presentation/lib/scheduleOverlay.js:28 and :129-133 `holdClubOn` (commits fa171d6, fa21997)
+- What: `sanitizeOverlay` keeps the first 30 entries; `holdClubOn` adds its entry last with no limit check, and past dates are never cleared. With 30 old entries the new one is cut off and nothing is saved or shown.
+- Suggested fix: Drop past dates on load, and give `holdClubOn` the same check as `addSkipDate`.
+- Status: Fixed in the commit whose title ends (IP-20261223-12). scheduleOverlay.js: a full menu lets go of its past dates before adding (done when full rather than on load, so the stored list is not rewritten on every start), and holdClubOn now gives the same "Too many overrides" answer as addSkipDate. QuickNav.jsx (not touched here) still does not show holdClubOn's message; it can only be reached with 30 dates still to come. The hash is in git log --grep=IP-20261223-12.
 
 ### IP-20261223-11: Stale batch times in Worker comments and the Inactivate days in the docs
 - Severity: Low
