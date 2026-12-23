@@ -1525,15 +1525,27 @@ console.log('what a log line may say (IP-20261223-05)');
     JSON.stringify(quiet.medValues) === JSON.stringify({ '(a note)': 10, 'not signed': 1, 'Signed 9/1/2026': 1, '?': 1 })
     && quiet.unrecognized.join() === '(a note)', JSON.stringify(quiet));
 
-  // No line of the server's own code puts a name, an allergy or a photo answer in the log.
-  const dir = path.join(__dirname, '..', 'print-server');
-  const files = [...fs.readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => path.join(dir, f)),
-    ...fs.readdirSync(path.join(dir, 'server')).filter((f) => f.endsWith('.js')).map((f) => path.join(dir, 'server', f))];
-  const told = files.flatMap((f) => fs.readFileSync(f, 'utf8').split('\n')
-    .filter((l) => /\b(?:console\.(?:log|warn|error|info)|log)\(/.test(l) && !/^\s*\/\//.test(l)
-      && /\b(?:firstName|lastName|fullName|childName|friendName|family|awardText|allergyTokens|noPhoto)\b(?![\w ]*\?)/.test(l.replace(/^.*?\b(?=console\.|log\()/, '')))
-    .map((l) => `${path.basename(f)}: ${l.trim().slice(0, 120)}`));
-  check('no log line of the print server holds a name, an allergy or a photo answer', files.length > 40 && told.length === 0, told.join(' / '));
+  // No line of the server's or the app's own code puts a name, an allergy or a photo answer in the
+  // log. Each call is read whole, also over several lines; counting rows that have a name is fine.
+  const root = path.join(__dirname, '..');
+  const files = ['print-server', 'print-server/server', 'electron-app'].flatMap((d) => fs.readdirSync(path.join(root, d))
+    .filter((f) => /\.c?js$/.test(f)).map((f) => path.join(root, d, f)));
+  const CHILD = /\b(?:(?:first|last|full|child|friend|kid|clubber|leader)_?names?|displayName|family|awardText|allerg\w*|noPhoto|MedRelease|PhotoRelease)\b(?![\w ]*\?)|\.(?:name|first|last|notes|text)\b(?![\w ]*\?)/i;
+  const logCalls = (text) => [...text.matchAll(/^(?!\s*(?:\/\/|\*)).*?\b(?:console\.(?:log|warn|error|info)|(?<!function )log)\(/gm)].map((m) => {
+    const from = m.index + m[0].length;
+    let end = from;
+    for (let open = 1; end < text.length && end - from < 600; end += 1) {
+      if (text[end] === '(') open += 1;
+      else if (text[end] === ')') open -= 1;
+      if (open === 0) break;
+    }
+    return text.slice(from, end);
+  });
+  const tells = (text) => logCalls(text).filter((c) => CHILD.test(c.replace(/\.filter\(r => [^()]*\)\.length/g, '')));
+  check('the reader of log lines sees a name, also on a second line', ['console.log(`x ${rec.FirstName}`)', 'console.warn("x",\n  entry.name)', 'log(allergies.join())'].every((t) => tells(t).length === 1)
+    && tells('console.log(`${rows.filter(r => r.FirstName && r.LastName).length} rows`)').length === 0);
+  const told = files.flatMap((f) => tells(fs.readFileSync(f, 'utf8')).map((c) => `${path.basename(f)}: ${c.trim().slice(0, 120)}`));
+  check('no log line of the print server or the app holds a name, an allergy or a photo answer', files.length > 55 && told.length === 0, told.join(' / '));
 }
 
 console.log('');
