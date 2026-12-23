@@ -140,6 +140,14 @@ history keeps them).
 - Suggested fix: Read the allergies in their own try, and keep them in the catch.
 - Status: Open
 
+### IP-20261223-16: Two places in the print server still count any text in the Inactive column as inactive
+- Severity: Low
+- Where: printer/print-server/server/eligibility.js:226 `twinDisambiguation`; printer/print-server/server/tags.js:86 `dropOffTagFor` (both older than this week; found while checking IP-20261223-04)
+- What: Both test the column for any text at all. The Worker now takes a yes only (`shared/photoRelease.js isInactive`).
+- Why it matters: If the roster export writes "N" for active children, two children with the same name get no middle initial or birth month on their tags, and brothers and sisters are missing from the drop-off label. Nothing changes if the export leaves the column empty for them.
+- Suggested fix: One helper in the print server with the same yes-only rule, used by both, and a test for each with an "N" row. Needs a release.
+- Status: Open
+
 ### IP-20261223-14: Small leftovers: the look's redaction and a stale photo comment
 - Severity: Low
 - Where: worker/src/ttlook.js:24-37 `redact` (eae1528); printer/print-server/server/eligibility.js:395
@@ -222,7 +230,7 @@ history keeps them).
 - What: If TwoTimTwo's export writes "N" for an active child, as the test fixture assumes, `takeRoster` builds the batch's club mail list with nobody on it, and the Grand Prix lookup leaves every child out. No test runs the fixture roster through `recipientsByClub`.
 - Why it matters: Club email in batch mode could quietly reach no parents. The clubmail line predates this week; a287c2a made the strict rule the one that counts elsewhere.
 - Suggested fix: One shared `isInactiveCell()` with the strict rule (shared/photoRelease.js already has `isInactive`), used by all three, and a clubmail test with an "N" row. Check one real export's Inactive values first.
-- Status: Fixed in the commit whose title ends (IP-20261223-04). One rule now: the Worker's three readers all call shared/photoRelease.js isInactive (a yes only). The hash is in git log --grep=IP-20261223-04. Not checked against a real export (the owner said not to read TwoTimTwo): if the real column holds something else for inactive, change isInactive in that one place.
+- Status: Fixed in the commit whose title ends (IP-20261223-04). One rule now: the Worker's three readers all call shared/photoRelease.js isInactive (a yes only). The print server's two readers are IP-20261223-16. The hash is in git log --grep=IP-20261223-04. Not checked against a real export (the owner said not to read TwoTimTwo): if the real column holds something else for inactive, change isInactive in that one place.
 
 ### IP-20261223-03: The site's browser tests still skip in the job that gates the deploy
 - Severity: Medium
