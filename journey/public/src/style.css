@@ -3371,6 +3371,70 @@ html.cursor-hidden #scripture-view .sc-close:not(:focus-visible) { opacity: 0; p
   html.motion-full .jm-friend-word {
     white-space: pre;
   }
+  /* The marble. The star and the ring are one drawing on ::after: while the
+     marble is out only the star's half of it shows, and .jm-marble-ring, the
+     same drawing in the same place, shows the ring's half when it comes back. */
+  html.motion-full #journey-splash[data-marble]::after,
+  html.motion-full #trek-card[data-marble]::after {
+    clip-path: inset(0 0 45% 0);
+  }
+  html.motion-full .jm-marble,
+  html.motion-full .jm-marble-ball,
+  html.motion-full .jm-marble-fit,
+  html.motion-full .jm-marble-wave,
+  html.motion-full .jm-marble-ring {
+    position: absolute;
+    pointer-events: none;
+  }
+  html.motion-full .jm-marble,
+  html.motion-full .jm-marble-fit {
+    inset: 0;
+  }
+  html.motion-full .jm-marble svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  html.motion-full .jm-marble-fill {
+    fill: var(--jr-purple);
+  }
+  html.motion-full .jm-marble-stripes {
+    fill: var(--jr-tint);
+  }
+  html.motion-full #trek-card .jm-marble-fill {
+    fill: var(--jr-trek);
+  }
+  html.motion-full #trek-card .jm-marble-stripes {
+    fill: var(--jr-trek-tint);
+  }
+  html.motion-full .jm-marble-rim {
+    fill: none;
+    stroke: #ffffff;
+    stroke-width: 10.6;
+  }
+  html.motion-full .jm-marble-wave {
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 14%;
+    background: var(--jr-art-wave) left bottom / 100% 100% no-repeat;
+  }
+  html.motion-full #trek-card .jm-marble-wave {
+    background-image: var(--jr-art-wave-trek);
+  }
+  html.motion-full .jm-marble-ring {
+    top: calc(50% - 2.1 * var(--u));
+    left: calc(9 * var(--u));
+    width: calc(4.8 * var(--u));
+    height: calc(5.18 * var(--u));
+    background: var(--jr-art-doodles-left) left top / 100% 100% no-repeat;
+    clip-path: inset(60% 0 0 0);
+    transform-origin: 12.5% 88.61%;
+  }
+  html.motion-full #trek-card .jm-marble-ring {
+    top: calc(50% - 8 * var(--u));
+  }
 
   /* Scripture from the phone (33-scripture.js): the panel fades in, the words rising onto
      it a beat later (never mixed up with what was there); a page turn fades one page's words

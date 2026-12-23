@@ -7865,7 +7865,7 @@ if (!CONFIGURE_MODE) {
    (Journey's own page takes that flag for these moves only). Configure mode:
    nothing here runs.
 
-   The two `var`s are `var` on purpose: 25-trek.js and 29-transition-gap.js
+   The `var`s are `var` on purpose: 25-trek.js and 29-transition-gap.js
    call in here while the page is still starting, before these lines have run,
    and must then simply find nothing. */
 const JOY_MODULE_URL = (() => {
@@ -7899,9 +7899,24 @@ function joyCalm({ place }) {
   return !checkinView.classList.contains('hidden') || !gapView.classList.contains('hidden') || !!motionStinger;
 }
 
-/** Is something still moving this element (its entrance)? */
-function joyMoving(el) {
-  return typeof el.getAnimations === 'function' && el.getAnimations().length > 0;
+/** Is something still moving this element (its entrance), or with `subtree` anything in it? */
+function joyMoving(el, options) {
+  return typeof el.getAnimations === 'function' && el.getAnimations(options).some((a) => a.playState === 'running');
+}
+
+/* Someone is at the screen: any mouse move, touch, key or press from the phone
+   remote ends what is playing (the marble fades, the rest just stands). */
+var joyTouchedAt = 0;
+let joyPointerAt = '';
+function joyTouched(event) {
+  if (event.type === 'mousemove') {
+    // The browser also reports a mouse that lies still when the page under it changes.
+    const where = `${event.screenX},${event.screenY}`;
+    if (where === joyPointerAt) return;
+    joyPointerAt = where;
+  }
+  joyTouchedAt = Date.now();
+  if (journeyJoy && journeyJoy.director.playing) journeyJoy.director.cancel();
 }
 
 function startJoy(module) {
@@ -7912,6 +7927,7 @@ function startJoy(module) {
       'journey-chip': () => !journeyView.classList.contains('hidden') && !journeyChip.classList.contains('hidden') && !joyMoving(journeyChip),
       'trek-chip': () => !trekView.classList.contains('hidden') && !trekChip.classList.contains('hidden') && !joyMoving(trekChip),
       welcome: gapWelcoming,
+      wave: () => !!marbleRoom() && !joyMoving(marbleRoom(), { subtree: true }),
     },
     calm: joyCalm,
   });
@@ -7923,6 +7939,11 @@ function startJoy(module) {
     turn: (o) => turnChipCount(club, o),
   });
   journeyJoy = { director, counts: { journey: count('journey'), trek: count('trek') } };
+  for (const type of ['mousemove', 'pointerdown', 'touchstart', 'wheel', 'keydown']) {
+    document.addEventListener(type, joyTouched, { passive: true, capture: true });
+  }
+  window.addEventListener('journey-remote-change', joyTouched); // 28-phone-remote.js: a press, or another view
+  setInterval(marbleWatch, MARBLE.look);
   // The number each chip shows already is its first: it does not turn.
   renderJourneyChip();
   if (!trekView.classList.contains('hidden')) renderTrekCard();
@@ -8087,6 +8108,8 @@ function turnChipCount(club, { from, to, extraTurn, piece }) {
   chip.style.transformOrigin = '50% 50%';
   piece.keep(() => chip.removeAttribute('style'));
   joyMove(piece, chip, joyModule.tipPlate(extraTurn));
+  // On Trek's card the marble only ever answers a check-in.
+  if (club === 'trek') piece.keep(() => setTimeout(marbleAfterCheckin, MARBLE.afterCheckin));
 }
 
 /* ── Make room for a friend: the welcomes on the black ────────────────
@@ -8205,6 +8228,211 @@ function makeRoom(piece, card, line, was, now) {
   }), { u });
   // The card takes the knock: one short step back, once.
   for (const el of [card, layer]) joyMove(piece, el, track({ x: [[0, 0], [60, -0.32, CURVE.rise], [240, 0, CURVE.sway]] }), { at: run, u });
+}
+
+/* ── The marble: Journey's waiting screen, and Trek's card ────────────
+   The small white ring beside the star swells into a marble, drops onto the
+   wave, rolls down to the hollow, rocks to rest, sinks behind the wave, and the
+   ring is back in its place. Nobody has to do anything; it is a ball on a hill,
+   and people watch to see where it stops (well short of the corner button).
+
+   On the waiting screen ("Large Group Time") once it has stood untouched for 40
+   seconds, then about every three minutes; on Trek's card only after a check-in.
+   Five a night at most, both screens together: the date and how many are kept in
+   this browser, so a page that starts again does not start the count again. */
+const MARBLE = { wait: 40000, every: 180000, aNight: 5, look: 2000, afterCheckin: 400, untouched: 10000 };
+const MARBLE_NIGHT_KEY = 'journey.marbles'; // "2027-01-06 3"
+
+/* The ground it rolls on: how far below the top of the wave's box (14% of the
+   screen, 151.2 px at 1080p) the picture's upper edge lies, by % of the width.
+   Journey's is the owner's demo; Trek's wave is another drawing with its own
+   edge. The line is rounder than the picture only where the two waves cross in a
+   corner (63%): the ball is too big to get into it. test/joy.test.mjs reads both
+   waves out of style.css and compares. */
+const MARBLE_GROUND = {
+  journey: [[0, 21], [10, 36], [20, 39], [30, 36], [40, 34], [50, 37], [60, 58], [70, 69], [80, 71], [90, 67], [95, 62], [100, 52]],
+  trek: [[0, 21], [10, 37], [20, 42], [30, 39], [40, 36], [50, 39], [60, 57], [70, 71], [80, 73], [90, 68], [95, 62], [100, 53]],
+};
+const MARBLE_WAVE = { height: 0.14, drawn: 151.2 };
+
+/** A smooth line through a ground table: px below the top of the wave's box, at `p` % across. */
+function marbleGround(table, p) {
+  const at = Math.max(0, Math.min(100, p));
+  let i = 0;
+  while (i < table.length - 2 && at > table[i + 1][0]) i += 1;
+  const [x0, y0] = table[i];
+  const [x1, y1] = table[i + 1];
+  const slope = (k) => {
+    const a = table[Math.max(0, k - 1)];
+    const b = table[Math.min(table.length - 1, k + 1)];
+    return ((b[1] - a[1]) / (b[0] - a[0])) * (x1 - x0);
+  };
+  const t = (at - x0) / (x1 - x0);
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * slope(i) + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * slope(i + 1);
+}
+
+/** The screen with a wave that is up now: the waiting screen, Trek's card, or null. */
+function marbleRoom() {
+  if (!trekView.classList.contains('hidden')) return document.getElementById('trek-card');
+  if (!journeyView.classList.contains('hidden') && !journeySplash.classList.contains('hidden')) return journeySplash;
+  return null;
+}
+
+/* Works the whole way out before anything is asked for: where the ring stands
+   now, and the roll from there. The numbers are the demo's, in px of a screen
+   1920 wide (`s` real px each). Null when there is no ring (a phone held
+   upright) or when, on a screen of another shape, the ball would not come to
+   rest in the hollow or would roll too near the corner button. */
+function marbleWay(club, room) {
+  const ring = getComputedStyle(room, '::after');
+  const k = parseFloat(ring.width) / 4.8; // the star and the ring are one drawing, 4.8 wide
+  if (ring.display === 'none' || !(k > 0)) return null;
+  const box = room.getBoundingClientRect();
+  const s = box.width / 1920;
+  const home = { x: parseFloat(ring.left) + 0.6 * k, y: parseFloat(ring.top) + 4.59 * k };
+  const across = 3.1 * k;
+  const waveTop = box.height * (1 - MARBLE_WAVE.height);
+  const waveScale = (box.height * MARBLE_WAVE.height) / MARBLE_WAVE.drawn;
+  const later = (x, from, to, a, b) => {
+    const p = Math.max(0, Math.min(1, (x / 1920 - from) / (to - from)));
+    return a + (b - a) * p * p * (3 - 2 * p);
+  };
+  const roll = joyModule.rollPath({
+    surface: (x) => (waveTop + marbleGround(MARBLE_GROUND[club], x / 19.2) * waveScale) / s,
+    r: across / 2 / s - 0.5,
+    start: { x: home.x / s, y: home.y / s },
+    vx: 620,
+    gravity: 2500,
+    bounce: 0.4,
+    stopBefore: 0.9 * 1920,
+    rest: 18,
+    max: 9000,
+    // The low rise at 40% is too low to see, so it may not hold the ball up; the hollow near 80% has to catch it.
+    slope: (x) => later(x, 0.55, 0.82, 5, 27),
+    drag: (x) => later(x, 0.55, 0.82, 0.22, 2.6),
+  });
+  const furthest = home.x / s + Math.max(...roll.track.x.map(([, x]) => x));
+  if (!(roll.still < 9000) || roll.end.x < 0.6 * 1920 || furthest > 0.9 * 1920) return null;
+  // Swells, waits a blink and drops; rests a moment, sinks, and the ring is back.
+  const go = 410;
+  const sink = go + roll.still + 200;
+  const back = sink + 660 - 110;
+  return { roll, home, k, s, across, go, sink, back, ms: back + 400 + 50 };
+}
+
+/** Rolls one if the screen is free, it is not too soon and there is one left for tonight. */
+function rollMarble() {
+  const room = marbleRoom();
+  if (!journeyJoy || !room || Date.now() - marbleState.at < MARBLE.every || marblesTonight() >= MARBLE.aNight) return false;
+  // Worked out once for a screen of this size.
+  const club = room === journeySplash ? 'journey' : 'trek';
+  const shape = `${club} ${room.clientWidth} ${room.clientHeight}`;
+  if (marbleState.shape !== shape) {
+    marbleState.shape = shape;
+    marbleState.way = marbleWay(club, room);
+  }
+  const { way } = marbleState;
+  if (!way) return false;
+  const out = {};
+  const rolls = journeyJoy.director.offer({
+    id: 'marble',
+    place: 'wave',
+    kind: 'idle',
+    ms: way.ms,
+    play: (piece) => playMarble(piece, room, way, out),
+    leave: () => marbleLeaves(out),
+  });
+  if (rolls) {
+    marbleState.at = Date.now();
+    marblesTonight(marblesTonight() + 1);
+  }
+  return rolls;
+}
+
+const marbleState = { at: -Infinity, standing: 0, night: '', done: 0, shape: '', way: null };
+
+/** How many have rolled tonight; with a number, writes it down. */
+function marblesTonight(done) {
+  const now = new Date();
+  const two = (n) => String(n).padStart(2, '0');
+  const today = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+  if (marbleState.night !== today) {
+    marbleState.night = today;
+    marbleState.done = 0;
+    try {
+      const [date, n] = (localStorage.getItem(MARBLE_NIGHT_KEY) || '').split(' ');
+      if (date === today && Number(n) > 0) marbleState.done = Number(n);
+    } catch { /* no storage: this page's own count */ }
+  }
+  if (done !== undefined) {
+    marbleState.done = done;
+    try { localStorage.setItem(MARBLE_NIGHT_KEY, `${today} ${done}`); } catch { /* the same */ }
+  }
+  return marbleState.done;
+}
+
+/* Every two seconds: has the waiting screen stood untouched long enough? */
+function marbleWatch() {
+  const now = Date.now();
+  if (marbleRoom() !== journeySplash || joyCalm({ place: 'wave' })) {
+    marbleState.standing = 0;
+    return;
+  }
+  if (!marbleState.standing) marbleState.standing = now;
+  if (now - Math.max(marbleState.standing, joyTouchedAt) >= MARBLE.wait) rollMarble();
+}
+
+/* Trek's number has just turned over for a child. */
+function marbleAfterCheckin() {
+  if (marbleRoom() === document.getElementById('trek-card') && Date.now() - joyTouchedAt > MARBLE.untouched) rollMarble();
+}
+
+function playMarble(piece, room, { roll, home, k, s, across, go, sink, back }, out) {
+  const { CURVE, chain, together, track } = joyModule;
+  const r = across / 2;
+  // The ring leaves its place; its star stays (style.css cuts the one drawing in two).
+  room.dataset.marble = 'out';
+  piece.keep(() => { delete room.dataset.marble; });
+  const layer = joyMake(piece, room, 'jm-marble');
+  const ball = joyMake(piece, layer, 'jm-marble-ball', { left: joyPx(home.x - r), top: joyPx(home.y - r), width: joyPx(across), height: joyPx(across) });
+  const size = joyMake(piece, ball, 'jm-marble-fit');
+  const spin = joyMake(piece, size, 'jm-marble-fit');
+  // Three stripes, so that it can be seen to turn.
+  spin.innerHTML = '<svg viewBox="0 0 100 100"><g><circle class="jm-marble-fill" cx="50" cy="50" r="44.6"/><path class="jm-marble-stripes" d="M18,20H30V80H18ZM43,4H57V96H43ZM70,20H82V80H70Z"/></g><circle class="jm-marble-rim" cx="50" cy="50" r="44.6"/></svg>';
+  joyFrames(piece, spin.querySelector('g'), [[0, { opacity: 0 }], [160, { opacity: 1 }]], 160, 110);
+
+  // It swells where it is and drops. Squashed against the ground, not about its middle.
+  const small = (((5.72 - 0.81) / 6.52) * 1.2 * k) / across; // the ring's own size
+  const grow = [[0, small], [100, small * 0.8, CURVE.sway], [240, 1.08, CURVE.settle], [320, 1, CURVE.sway]];
+  const { dur, x, y, rotate, scaleX, scaleY } = roll.track;
+  const squash = { dur, scaleX, scaleY, y: scaleY.map(([ms, v, c]) => [ms, (1 - v) * r, c]) };
+  const both = together([{ at: 0, track: track({ scaleX: grow, scaleY: grow }) }, { at: go, track: squash }]);
+  joyMove(piece, size, both.track, { at: both.at });
+  joyMove(piece, spin, { dur, rotate }, { at: go });
+  // Down, along, to rest in the hollow; then it settles into the wave, slowly and then quicker.
+  const [endX, endY] = [x[x.length - 1][1], y[y.length - 1][1]];
+  const under = track({ x: [[0, endX], [660, endX]], y: [[0, endY], [660, endY + across / s + 14, [0.5, 0, 0.8, 0.6]]] });
+  const whole = chain([{ at: go, track: { dur, x, y } }, { at: sink, track: under }]);
+  joyMove(piece, ball, whole.track, { at: whole.at, u: s });
+  // A copy of the waves stands in front of it, only while it sinks.
+  piece.at(sink - 100, () => joyMake(piece, room, 'jm-marble-wave'));
+  // And the ring is back beside its star: the same drawing, the other half of it.
+  const ring = joyMake(piece, room, 'jm-marble-ring');
+  const pops = piece.keep(ring.animate([{ transform: 'scale(0)', easing: `cubic-bezier(${CURVE.pop.join()})` }, { transform: 'scale(1)' }], { duration: 400, delay: back, fill: 'both' }));
+  Object.assign(out, { piece, layer, ring, pops });
+}
+
+/** Cut short: gone in 280 ms, and the ring is back. */
+function marbleLeaves({ piece, layer, ring, pops }) {
+  if (!piece) return;
+  const { MS, CURVE } = joyModule;
+  const now = /^matrix\(([\d.]+)/.exec(getComputedStyle(ring).transform);
+  const from = Math.max(0.02, now ? Number(now[1]) : 0);
+  pops.cancel();
+  piece.keep(ring.animate([{ transform: `scale(${from})` }, { transform: 'scale(1)' }], { duration: MS.exit, easing: `cubic-bezier(${CURVE.settle.join()})`, fill: 'both' }));
+  piece.keep(layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: MS.exit, easing: `cubic-bezier(${CURVE.exit.join()})`, fill: 'both' }));
 }
 
 async function loadJoy() {

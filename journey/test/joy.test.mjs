@@ -9,6 +9,7 @@
 // letter is 20 by 40 and every font size 100.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { bootKiosk, tick, pinClock } from './kiosk-dom.mjs';
 
 const joyRule = await import('../../shared/joy.js');
@@ -390,6 +391,345 @@ test('a welcome’s names are never kept, written to the console or put in an ad
     await wait(1200);
     const kept = JSON.stringify([{ ...k.window.localStorage }, { ...k.window.sessionStorage }, said, k.window.location.href, k.fetchLog]);
     assert.doesNotMatch(kept, /Maximiliana|Zoë/);
+  } finally {
+    k.close();
+  }
+});
+
+/* ── The marble ──────────────────────────────────────────────────────── */
+const NIGHT = 'journey.marbles';
+
+/** jsdom lays nothing out: the ring's place comes from the same sums as style.css (--u, 19.2 px at 1080p). */
+function marbleBoot(nowMs, options = {}) {
+  const { size: [w, h] = [1920, 1080] } = options;
+  const k = boot(nowMs, options);
+  const u = Math.min(w * 0.0125, h * 0.017778);
+  const css = k.window.getComputedStyle;
+  k.window.getComputedStyle = (el, pseudo) => {
+    if (pseudo !== '::after') return css(el);
+    return { display: options.noRing ? 'none' : 'block', left: `${9 * u}px`, top: `${h / 2 - (el.id === 'trek-card' ? 8 : 2.1) * u}px`, width: `${4.8 * u}px` };
+  };
+  for (const id of ['journey-splash', 'trek-card']) {
+    k.$(id).getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: w, bottom: h, width: w, height: h });
+    Object.defineProperty(k.$(id), 'clientWidth', { value: w });
+    Object.defineProperty(k.$(id), 'clientHeight', { value: h });
+  }
+  /** The page's clock jumps; its two-second look comes round. */
+  k.later = (ms) => { pinClock(k.window, k.window.Date.now() + ms); k.window.marbleWatch(); };
+  k.marble = () => k.document.querySelectorAll('.jm-marble').length;
+  k.press = (type, on = k.document, init = {}) => on.dispatchEvent(new k.window[init.kind ?? 'Event'](type, { bubbles: true, ...init }));
+  return k;
+}
+/** The page has settled (its own start counts as a touch), and the waiting begins. */
+const quietNow = async (k) => { await ticks(); k.window.eval('joyTouchedAt = 0'); k.later(0); };
+const looks = (k, id) => k.$(id).hasAttribute('data-marble');
+
+test('the marble’s ground is the edge of the wave on the screen, Journey’s and Trek’s', async () => {
+  const css = readFileSync(new URL('../public/src/style.css', import.meta.url), 'utf8');
+  const k = marbleBoot(SPLASH);
+  try {
+    await ticks();
+    for (const [club, name] of [['journey', '--jr-art-wave'], ['trek', '--jr-art-wave-trek']]) {
+      const edge = waveEdge(css, name);
+      const table = k.window.eval(`MARBLE_GROUND.${club}`);
+      let worst = 0;
+      // From the ring to the furthest the ball goes; the wave is 151.2 px high at 1080p. The two waves
+      // cross in a corner at 63%, and a ball this size does not get right down into it.
+      for (let p = 9; p <= 86; p += 1) worst = Math.max(worst, Math.abs(k.window.marbleGround(table, p) - edge(p / 100) * 151.2));
+      assert.ok(worst < 6.5, `${club}: the table is ${worst.toFixed(1)} px off the picture`);
+    }
+  } finally {
+    k.close();
+  }
+});
+
+/** The upper edge of a wave picture: 0 to 1 down its box, at 0 to 1 across. Its two shapes are lines and curves only. */
+function waveEdge(css, name) {
+  const uri = new RegExp(`${name}: url\\("([^"]+)"\\)`).exec(css)[1];
+  const [, , width, height] = /viewBox='([^']+)'/.exec(uri)[1].split(' ').map(Number);
+  const lines = [];
+  for (const [, matrix, d] of uri.matchAll(/transform='matrix\(([^)]+)\)' d='([^']+)'/g)) {
+    const m = matrix.split(' ').map(Number);
+    const put = (x, y) => [(x * m[0] + y * m[2] + m[4]) / width, (x * m[1] + y * m[3] + m[5]) / height];
+    const bits = d.match(/[A-Z]|-?[\d.]+/g);
+    let cmd = '';
+    let i = 0;
+    let from = null;
+    let [x, y] = [0, 0];
+    const to = (a, b) => { const p = put(a, b); if (from) lines.push([from, p]); from = p; };
+    while (i < bits.length) {
+      if (/[A-Z]/.test(bits[i])) { cmd = bits[i]; i += 1; if (cmd === 'Z') continue; }
+      const c = bits.slice(i, i + (cmd === 'C' ? 6 : 2)).map(Number);
+      i += c.length;
+      if (cmd === 'M') from = null;
+      if (cmd === 'C') {
+        for (let n = 1; n <= 100; n += 1) {
+          const t = n / 100;
+          const q = 1 - t;
+          to(q ** 3 * x + 3 * q * q * t * c[0] + 3 * q * t * t * c[2] + t ** 3 * c[4], q ** 3 * y + 3 * q * q * t * c[1] + 3 * q * t * t * c[3] + t ** 3 * c[5]);
+        }
+      } else {
+        assert.ok(cmd === 'M' || cmd === 'L', `a shape this test cannot read: ${cmd}`);
+        to(...c);
+      }
+      [x, y] = c.slice(-2);
+    }
+  }
+  assert.ok(lines.length > 100, name);
+  return (p) => Math.min(...lines.filter(([a, b]) => Math.min(a[0], b[0]) <= p && Math.max(a[0], b[0]) >= p && a[0] !== b[0])
+    .map(([a, b]) => a[1] + ((b[1] - a[1]) * (p - a[0])) / (b[0] - a[0])));
+}
+
+test('the marble: 40 s on the waiting screen, rolls to the hollow, stops well short of the corner button, and the screen is as it was', async () => {
+  const k = marbleBoot(SPLASH);
+  try {
+    await ticks();
+    const before = k.document.querySelectorAll('*').length;
+    await quietNow(k);
+    k.later(39000);
+    assert.equal(k.playing(), null, 'not yet');
+    k.later(1000);
+    assert.equal(k.playing(), 'marble');
+    assert.equal(looks(k, 'journey-splash'), true, 'its ring has left the drawing');
+    assert.equal(k.$('journey-splash').className, '', 'by an attribute: a class would look like a press to the phone remote');
+    const layer = k.document.querySelector('#journey-splash > .jm-marble');
+    assert.equal(layer.getAttribute('aria-hidden'), 'true');
+    for (const a of k.live()) {
+      for (const f of a.frames) for (const key of Object.keys(f)) assert.ok(['transform', 'opacity', 'offset', 'easing'].includes(key), key);
+      assert.doesNotMatch(JSON.stringify(a.frames), /NaN|null|Infinity/);
+    }
+    // Where it goes: ring at 9.6 u; stops in the hollow near 76%, turns back by 85%; the button begins at 94%.
+    const ball = k.live().find((a) => a.el.className === 'jm-marble-ball');
+    const xs = ball.frames.map((f) => (9.6 * 19.2 + Number(/translate\((-?[\d.]+)px/.exec(f.transform)[1])) / 19.2);
+    assert.ok(Math.max(...xs) > 80 && Math.max(...xs) < 90, `furthest ${Math.max(...xs)}%`);
+    assert.ok(xs.at(-1) > 70 && xs.at(-1) < 80, `stops at ${xs.at(-1)}%`);
+    // Dropped, not thrown: the first time it is on the ground it has not moved along.
+    const all = ball.options.delay + ball.options.duration;
+    assert.ok(all > 5000 && all < 6500, `${all} ms`);
+    // The ring starts to come back just before the ball is under.
+    const ring = k.live().find((a) => a.el.className === 'jm-marble-ring');
+    assert.equal(ring.options.delay, all - 110);
+    assert.equal(ring.frames.at(-1).transform, 'scale(1)');
+    // The end: nothing left of it.
+    k.window.journeyJoy.director.done('marble');
+    assert.equal(k.live().length, 0);
+    assert.equal(looks(k, 'journey-splash'), false);
+    assert.equal(k.document.querySelectorAll('*').length, before);
+  } finally {
+    k.close();
+  }
+});
+
+test('about every three minutes, five a night at most, also over a page that starts again; the next night begins anew', async () => {
+  const k = marbleBoot(SPLASH);
+  try {
+    await ticks();
+    await quietNow(k);
+    let rolled = 0;
+    const step = (ms) => { k.later(ms); if (k.playing() === 'marble') { rolled += 1; k.window.journeyJoy.director.done('marble'); } };
+    step(40000);
+    assert.equal(rolled, 1);
+    step(170000);
+    assert.equal(rolled, 1, 'not again within three minutes');
+    step(10000);
+    assert.equal(rolled, 2);
+    assert.equal(k.window.localStorage.getItem(NIGHT), '2026-10-07 2', 'a date and a number, nothing else');
+    for (let i = 0; i < 6; i += 1) step(180000);
+    assert.equal(rolled, 5, 'five a night');
+  } finally {
+    k.close();
+  }
+  for (const [kept, rolls] of [['2026-10-07 5', false], ['2026-10-06 5', true], ['nonsense', true]]) {
+    const again = marbleBoot(SPLASH);
+    try {
+      again.window.localStorage.setItem(NIGHT, kept);
+      await ticks();
+      await quietNow(again);
+      again.later(40000);
+      assert.equal(again.playing() === 'marble', rolls, kept);
+    } finally {
+      again.close();
+    }
+  }
+});
+
+test('any mouse move, touch, key or remote press stops it: gone in 280 ms with the ring back, and 40 s of quiet before the next', async () => {
+  const stops = {
+    'the mouse': (k) => k.press('mousemove', k.document.body, { kind: 'MouseEvent', screenX: 300, screenY: 200 }),
+    'a touch': (k) => k.press('touchstart', k.document.body),
+    'a click': (k) => k.press('pointerdown', k.document.body),
+    'the wheel': (k) => k.press('wheel', k.document.body),
+    'a key': (k) => k.press('keydown', k.document.body, { kind: 'KeyboardEvent', key: 'a' }),
+    'the phone remote': (k) => k.window.journeyRemote.command({ id: 'x', action: 'volume', data: 1 }),
+  };
+  for (const [what, stop] of Object.entries(stops)) {
+    const k = marbleBoot(SPLASH);
+    try {
+      await ticks();
+      await quietNow(k);
+      k.later(40000);
+      assert.equal(k.playing(), 'marble', what);
+      stop(k);
+      assert.equal(k.playing(), null, what);
+      const fade = k.live().filter((a) => a.options.duration === 280);
+      assert.deepEqual(fade.map((a) => a.el.className).sort(), ['jm-marble', 'jm-marble-ring'], `${what}: the ball fades, the ring grows back`);
+      await wait(400);
+      assert.equal(k.marble(), 0, what);
+      assert.equal(looks(k, 'journey-splash'), false, what);
+      assert.equal(k.live().length, 0, what);
+      k.later(170000);
+      assert.equal(k.playing(), null, what);
+      k.later(10000);
+      assert.equal(k.playing(), 'marble', `${what}: another one, three minutes after the last`);
+    } finally {
+      k.close();
+    }
+  }
+  // Someone has been at it: the 40 s begin again. A mouse that lies still is nobody.
+  const k = marbleBoot(SPLASH);
+  try {
+    await ticks();
+    await quietNow(k);
+    k.press('mousemove', k.document.body, { kind: 'MouseEvent', screenX: 300, screenY: 200 });
+    k.later(30000);
+    k.press('mousemove', k.document.body, { kind: 'MouseEvent', screenX: 310, screenY: 200 });
+    k.later(39000);
+    assert.equal(k.playing(), null);
+    k.press('mousemove', k.document.body, { kind: 'MouseEvent', screenX: 310, screenY: 200 });
+    k.later(1000);
+    assert.equal(k.playing(), 'marble');
+  } finally {
+    k.close();
+  }
+});
+
+test('Begin Video stops it and none rolls during the lesson, Settings, the black, or on the framed lobby', async () => {
+  const k = marbleBoot(SPLASH);
+  try {
+    await ticks();
+    await quietNow(k);
+    k.later(40000);
+    assert.equal(k.playing(), 'marble');
+    k.$('journey-splash-play-btn').click();
+    await wait(450);
+    assert.equal(k.playing(), null);
+    assert.equal(k.marble(), 0);
+    assert.equal(looks(k, 'journey-splash'), false);
+    for (let i = 0; i < 4; i += 1) k.later(180000);
+    assert.equal(k.playing(), null, 'the lesson');
+  } finally {
+    k.close();
+  }
+  const quiet = {
+    Settings: [SPLASH, (o) => o.window.openSettingsPanel()],
+    'the black between clubs': [SPLASH, (o) => o.$('gap-view').classList.remove('hidden')],
+    'the framed lobby by day': [at(12, 0), () => {}],
+  };
+  for (const [what, [when, set]] of Object.entries(quiet)) {
+    const o = marbleBoot(when);
+    try {
+      await ticks();
+      set(o);
+      for (let i = 0; i < 3; i += 1) o.later(60000);
+      assert.equal(o.playing(), null, what);
+      assert.equal(o.marble(), 0, what);
+    } finally {
+      o.close();
+    }
+  }
+});
+
+test('Trek’s card: never by itself, only after a child has checked in, and not under someone’s hand', async () => {
+  const k = marbleBoot(TREK);
+  try {
+    await ticks();
+    k.window.pollSchedule();
+    assert.equal(k.up('trek-view'), true);
+    for (let i = 0; i < 5; i += 1) k.later(60000);
+    assert.equal(k.playing(), null, 'not on a timer');
+    k.window.marbleAfterCheckin();
+    assert.equal(k.playing(), 'marble');
+    assert.ok(k.document.querySelector('#trek-card > .jm-marble'));
+    assert.equal(looks(k, 'trek-card'), true);
+    assert.equal(looks(k, 'journey-splash'), false);
+  } finally {
+    k.close();
+  }
+  const real = marbleBoot(TREK);
+  try {
+    await ticks();
+    real.window.pollSchedule();
+    await quietNow(real);
+    real.count({ journey: 7, trek: 6 });
+    assert.equal(real.playing(), 'trek-count');
+    await wait(1500);
+    assert.equal(real.playing(), 'marble', 'the number turns over, and then the marble');
+  } finally {
+    real.close();
+  }
+  const touched = marbleBoot(TREK);
+  try {
+    await ticks();
+    touched.window.pollSchedule();
+    touched.press('pointerdown', touched.document.body);
+    touched.window.marbleAfterCheckin();
+    assert.equal(touched.playing(), null);
+  } finally {
+    touched.close();
+  }
+});
+
+test('a check-in while the marble rolls: the number waits for it, then turns once to the newest', async () => {
+  const k = marbleBoot(SPLASH);
+  try {
+    await ticks();
+    await quietNow(k);
+    k.later(40000);
+    assert.equal(k.playing(), 'marble');
+    k.count({ journey: 8, trek: 5 });
+    k.count({ journey: 9, trek: 5 });
+    assert.equal(k.playing(), 'marble');
+    k.window.journeyJoy.director.done('marble');
+    await wait(250);
+    assert.equal(k.playing(), 'journey-count');
+    assert.equal(chipText(k, 'journey'), '9');
+  } finally {
+    k.close();
+  }
+});
+
+test('no marble: a phone held upright (no ring), a screen where it would not stop short of the button, reduced motion, ?lowPower=1; every wide screen has one', async () => {
+  for (const [what, options, rolls] of [
+    ['a phone held upright', { size: [390, 844], noRing: true }, false],
+    ['reduced motion', { motion: false }, false],
+    ['lowPower', { url: 'https://example.test/?lowPower=1' }, false],
+    ['4K', { size: [3840, 2160] }, true],
+    ['a small TV', { size: [1280, 720] }, true],
+    ['a laptop', { size: [1366, 768] }, true],
+  ]) {
+    const k = marbleBoot(SPLASH, options);
+    try {
+      await ticks();
+      await quietNow(k);
+      k.later(40000);
+      assert.equal(k.playing(), rolls ? 'marble' : null, what);
+      assert.equal(k.anims.length > 0, rolls, what);
+      assert.equal(looks(k, 'journey-splash'), rolls, what);
+    } finally {
+      k.close();
+    }
+  }
+});
+
+test('Backwards Night: the marble rolls as on any night', async () => {
+  const k = marbleBoot(SPLASH);
+  try {
+    await ticks();
+    k.window.setBackwardsNight(true);
+    await quietNow(k);
+    k.later(40000);
+    assert.equal(k.playing(), 'marble');
+    assert.equal(k.document.querySelector('.jm-marble').textContent, '', 'nothing in it to turn round');
   } finally {
     k.close();
   }
