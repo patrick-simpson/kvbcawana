@@ -9,8 +9,10 @@
 // words on a child's page); and every link, button or script line that says
 // "activate". A child's names, the clubber id, email addresses and phone
 // numbers are replaced by placeholders before anything is mailed, in any capital
-// letters; a script piece that holds ANY child's name on the roster (a parent's or
-// a sibling's shows up the same way) is left out. Pure.
+// letters. Any OTHER name on the roster (a brother's, a sister's, a shared last name)
+// becomes {name} in the title, the form lines and the menu entries, and a script piece
+// that holds one, whole or in part, is left out. The roster holds children's names only:
+// a parent's first name that no child has cannot be known here. Pure.
 
 import { parseHTML } from 'linkedom';
 
@@ -38,12 +40,22 @@ export function namesIn(names) {
   return new RegExp(`(?<![\\p{L}\\p{N}])(?:${[...words].map(escapeRe).join('|')})(?![\\p{L}\\p{N}])`, 'iu');
 }
 
+/** One attribute or piece at its longest. @param {string} s */
+const short = (s) => (s.length > PIECE_MAX ? `${s.slice(0, PIECE_MAX)}…` : s);
+
 /**
  * Hide what must never leave: the child's names (in any capitals), the clubber id, email
- * addresses and phone numbers.
- * @param {string} s @param {{ id?: string, first?: string, last?: string }} hide
+ * addresses and phone numbers, then any other roster name (`others`, from namesIn). Cut short
+ * only after hiding, so a name at the cut is never left half shown.
+ * @param {string} s @param {{ id?: string, first?: string, last?: string }} hide @param {RegExp|null} [others]
  */
-export function redact(s, hide = {}) {
+export const redact = (s, hide = {}, others = null) => {
+  const out = hideAll(s, hide);
+  return short(others ? out.replace(new RegExp(others.source, 'giu'), '{name}') : out);
+};
+
+/** As redact, at full length and without the others. @param {string} s @param {{ id?: string, first?: string, last?: string }} hide */
+function hideAll(s, hide) {
   let out = String(s ?? '');
   const swap = (/** @type {string|undefined} */ word, /** @type {string} */ to) => {
     if (!word || word.length < 2) return;
@@ -56,21 +68,21 @@ export function redact(s, hide = {}) {
   if (hide.id) out = out.replace(new RegExp(`(^|\\D)${hide.id}(?=\\D|$)`, 'g'), '$1{id}');
   out = out.replace(/[^\s@"'<>]+@[^\s@"'<>]+\.[a-z]{2,}/gi, '{email}');
   out = out.replace(/\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g, '{phone}');
-  return out.length > PIECE_MAX ? `${out.slice(0, PIECE_MAX)}…` : out;
+  return out;
 }
 
 /**
  * A page's shape as plain lines.
  * @param {string} html
  * @param {{ hide?: { id?: string, first?: string, last?: string, names?: string[] }, optionWords?: boolean }} [opts]
- *   hide.names: every first and last name on the roster; a script piece holding one is left out
+ *   hide.names: every first and last name on the roster: {name} in a line, and a script piece holding one is left out
  *   optionWords: list a select's option values (the CSV tab only, never a child's page)
  * @returns {string[]}
  */
 export function describePage(html, opts = {}) {
   const hide = opts.hide || {};
-  const r = (/** @type {any} */ s) => redact(s, hide);
   const aName = namesIn(hide.names);
+  const r = (/** @type {any} */ s) => redact(s, hide, aName);
   const { document } = parseHTML(String(html || ''));
   /** @type {string[]} */
   const lines = [];
@@ -96,15 +108,18 @@ export function describePage(html, opts = {}) {
   let pieces = 0;
   let leftOut = 0;
   for (const s of document.querySelectorAll('script')) {
-    const text = s.textContent || '';
+    // Hidden first and cut into pieces after: a name, an email or a phone number that straddles a
+    // piece's edge must count as in it (IP-20261223-14).
+    const text = hideAll((s.textContent || '').replace(/\s+/g, ' '), hide);
+    const named = aName ? [...text.matchAll(new RegExp(aName.source, 'giu'))].map((x) => [x.index, x.index + x[0].length]) : [];
     const re = /activ|import|csv/gi;
     let m;
     while ((m = re.exec(text)) && pieces < SCRIPT_PIECES_MAX) {
       const from = Math.max(0, m.index - 120);
-      const piece = text.slice(from, m.index + 180).replace(/\s+/g, ' ');
-      re.lastIndex = m.index + 180;
-      if (aName && aName.test(piece)) { leftOut += 1; continue; }
-      lines.push(`Script: ${r(piece)}`);
+      const to = m.index + 180;
+      re.lastIndex = to;
+      if (named.some(([a, b]) => a < to && b > from)) { leftOut += 1; continue; }
+      lines.push(`Script: ${short(text.slice(from, to))}`);
       pieces += 1;
     }
   }

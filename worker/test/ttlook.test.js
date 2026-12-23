@@ -53,6 +53,38 @@ describe('the one-time look', () => {
     expect(describePage(page, { hide: { id: '191' } }).join('\n')).toContain('importRows');
   });
 
+  it('any other roster name in the title, a form line or a menu entry becomes {name}', () => {
+    const page = `<html><head><title>Clubber: Sophie Sample (sister of MIA)</title></head><body>
+<form action="/household/mia/save" id="f-Robert"><input name="kid[Mia]" type="text"><button type="submit">Save Robert</button></form>
+<ul><li><a href="/clubber/activate/192" title="Mia Smith">Activate Mia</a></li></ul>
+<input type="submit" value="Inactivate robert"></body></html>`;
+    const hide = { id: '191', first: 'Sophie', last: 'Sample', names: ['Sophie', 'Sample', 'Mia', 'Smith', 'Robert'] };
+    const out = describePage(page, { hide });
+    for (const secret of ['Sophie', 'Sample', 'Mia', 'Smith', 'Robert']) expect(out.join('\n').toLowerCase()).not.toContain(secret.toLowerCase());
+    expect(out).toContain('Title: Clubber: {first} {last} (sister of {name})');
+    expect(out).toContain('  input type=text name=kid[{name}]');
+    expect(out).toContain('Activate control: <a> "Activate {name}" href="/clubber/activate/192" title="{name} {name}"');
+  });
+
+  it('a name cut in half at the edge of a script piece still leaves the piece out', () => {
+    const hide = { names: ['Robert'] };
+    const look = (/** @type {string} */ js) => describePage(`<html><body><script>${js}</script></body></html>`, { hide }).join('\n');
+    // A piece runs from 120 before the word to 180 after its start: put the name across each edge.
+    const after = look(`activate();${'.'.repeat(166)}Robert more`);
+    const beforeIt = look(`Robert${'.'.repeat(117)}activate();`);
+    for (const lines of [after, beforeIt]) {
+      expect(lines).not.toMatch(/Script: /);
+      expect(lines).toContain('Script pieces left out (a name in them): 1');
+    }
+    // Wholly outside the piece: the piece is kept, and the name is not in it.
+    const outside = look(`activate();${'.'.repeat(200)}Robert more`);
+    expect(outside).toMatch(/Script: activate/);
+    expect(outside).not.toContain('Rob');
+    // The child's own name, an email and a phone number at the edge are hidden before the cut.
+    const own = describePage(`<html><body><script>activate();${'.'.repeat(166)}Sophie x</script><script>activate();${'.'.repeat(160)} mom@example.com</script></body></html>`, { hide: { first: 'Sophie' } }).join('\n');
+    expect(own).not.toMatch(/Sop|mom/);
+  });
+
   it('a child\'s page: the form\'s shape, the activate control and its script, no values or words', () => {
     const lines = describePage(CHILD, { hide: { id: '191', first: 'Sophie', last: 'Sample' } }).join('\n');
     expect(lines).toContain('Form 1: method=post action=/clubber/update/{id}');

@@ -754,7 +754,7 @@ export class Batch {
     const lines = ['The one-time look at TwoTimTwo (owner 2026-12-17). Nothing was changed; only the shape of each page is below.', ''];
     const keep = (/** @type {boolean} */ whole) => this.putSealed('batch:look', { at, text: lines.join('\n'), whole });
     const r = await this.roster();
-    // Every name on the roster: a script piece that holds one is left out of the mail (ttlook.js).
+    // Every name on the roster: hidden in each line, and a script piece that holds one is left out (ttlook.js).
     const names = r ? Object.values(r.kids).flatMap((/** @type {any} */ k) => [k.first, k.last]).filter(Boolean) : [];
     const checkin = await client.page('/clubber/checkin', opts);
     const csvPath = checkin.ok ? csvTabPath(checkin.html) : null;
