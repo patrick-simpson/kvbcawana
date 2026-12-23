@@ -2455,6 +2455,10 @@ module.exports = [
   ['Call mom before he takes ibuprofen', 'IBUPROFEN'],
   ["Jared's nut allergy", 'NUTS'],
   ['Bro: no nuts', 'NUTS'],
+  ['No meds. Milk no, eggs no', 'DAIRY EGG'],
+  ['His brother has a tofu allergy. Milk no', 'DAIRY'],
+  ['Loves trains. Eggs no', 'EGG'],
+  ['Ty no allergies Bo peanuts (per mom)', 'NUTS'],
   // ...but these say nothing about an allergy of this child
   ['Siblings: Olive, Ginger', ''],
   ['Siblings: Hazel and Pepper', ''],

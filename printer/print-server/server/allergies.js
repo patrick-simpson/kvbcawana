@@ -442,7 +442,7 @@ const RUN_TOGETHER = [
   // "Ellie has no allergies Jack is allergic to nuts", "Ty no allergies Bo no nuts", "... 1 girl allergic to ..."
   [/\b([a-z]+) (?=((?:\d+ )?[a-z]+) (?:is|has|does|did|cannot|gets|reacts|carries|allergic|no|avoids?|not)\b)/g,
     (m, prev, who) => (endsThought(prev) && !(prev === 'allergic' && who === 'to') && (isName(who) || /^\d+ (?:boy|girl|child|kid|son|daughter)$/.test(who)) ? prev + ' ~ ' : m)],
-  [/\b([a-z]+) (?=([a-z]+) ([a-z]+)(?: allergy)?(?: *$| *[.,;!\n]))/g, (m, prev, who, what) => (/^(?:allergy|anything)$/.test(prev) && isName(who) && isKnownWord(what) ? prev + ' ~ ' : m)],
+  [/\b([a-z]+) (?=([a-z]+) ([a-z]+)(?: allergy)?(?= *(?:$|[^a-z ])))/g, (m, prev, who, what) => (/^(?:allergy|anything)$/.test(prev) && isName(who) && isKnownWord(what) ? prev + ' ~ ' : m)],
   [/\b([a-z]+) (?=([a-z]+) ?:)/g, (m, prev, who) => (endsThought(prev) && (isName(who) || /^(?:pickup|mom|dad|grandma|grandpa|brother|sister|child|contact|phone|grade|birthday|teacher|medications?|meds|medicines?|club)$/.test(who)) ? prev + ' ~ ' : m)],
   // "not allergic to milk still allergic to eggs", "... just eggs", "... anymore only eggs", "no food allergies is allergic to bees"
   [/\b([a-z]+)( anymore| any more)? (?=(?:(?:is|but|still|just|only|has|now) )+(?:an? )?(?:allergic|([a-z]+)\b))/g,
@@ -455,7 +455,7 @@ const RUN_TOGETHER = [
   // "Doctor confirmed kiwi"
   [/\b(doctor|doc|dr|allergist|nurse|school|pediatrician) (says?|said|confirmed|confirms|thinks?|suspects?|found) (?=([a-z]+(?: (?:and|or) [a-z]+)?) *(?:$|[^a-z ]))/g, (m, who, says, what) => (what.split(' ').every(w => /^(?:and|or)$/.test(w) || isKnownWord(w)) ? `${who} ${says} ~ ` : m)],
   // "No allergies peanuts"
-  [/\b(no (?:known )?allergy) (?=([a-z]+(?: [a-z]+)?) *(?:$|[.,;!\n]))/g, (m, no, what) => (what.split(' ').every(isKnownWord) ? no + ' ~ ' : m)],
+  [/\b(no (?:known )?allergy) (?=([a-z]+(?: [a-z]+)?) *(?:$|[^a-z ]))/g, (m, no, what) => (what.split(' ').every(isKnownWord) ? no + ' ~ ' : m)],
   // "Eggs just like mom", "milk same as brother"
   [new RegExp(`\\b([a-z]+) (?=(?:(?:just|exactly) )?(?:like|same as) (?:(?:his|her|my|our|the) )?${REL}(?: (?:please|thanks|per [a-z]+))?(?: *$| *[^a-z ]))`, 'g'), (m, prev) => (isKnownWord(prev) ? prev + ' ~ ' : m)],
   // "Mom has concerns about eggs", "Dad is strict about red dye", "Mom does not want any milk",
@@ -467,7 +467,7 @@ const RUN_TOGETHER = [
   [/\b([a-z]+) (?=(?:avoid|no|not) for (?:both|either)\b)/g, (m, prev) => (endsThought(prev) ? prev + ' ~ ' : m)],
   // "Milk no eggs no" is one answer for each
   [/\b([a-z]+) no (?=([a-z]+) no\b)/g, (m, a, b) => (isKnownWord(a) && isKnownWord(b) ? `${a} no ~ ` : m)],
-  [/\b(not (?:[a-z]+)) (?=allergic *(?:$|[.!\n]))/g, (m, one) => (isKnownWord(one.slice(4)) ? one + ' ~ ' : m)],
+  [/\b(not (?:[a-z]+)) (?=allergic *(?:$|[^a-z ]))/g, (m, one) => (isKnownWord(one.slice(4)) ? one + ' ~ ' : m)],
 ];
 
 // "No asthma allergic to nuts", "no phone call mom egg allergy", "does not have a bible allergic
@@ -1037,7 +1037,7 @@ function readAnswers(pieces) {
   });
 }
 const ANSWER_RE = /^(?:yes|y|no|n|none|negative|(?:is )?(?:ok|okay|fine))$/;
-const ABOUT_ALLERGY_RE = /\b(?:allergy|allergic|known|foods?|drugs?|meds?|medicines?|medications?|others?|else|issues?|problems?|concerns?|restrictions?)\b/;
+const ABOUT_ALLERGY_RE = /\b(?:allergy|allergic|known|foods?|drugs?|others?|else|issues?|problems?|concerns?|restrictions?)\b/;
 const HOBBY_RE = /\b(?:soccer|baseball|basketball|football|hockey|softball|gymnastics|dance|karate|swimming|music|singing|drawing|reading|legos?|trains?|trucks|dinosaurs?|art|sports|games|books|minecraft|awana|church|dogs?|cats?|horses?|animals)$/;
 const LIKES_IT_RE = /^(?:(?:he|she|really|just) )*(?:loves?|likes?|enjoys?|eats) (?:it|them|those|these)(?: (?:so much|a lot|every day))?$/;
 const RIDES_RE = /^(?:(?:he|she) )?(?:rides?|raises?|draws?|collects?)(?: (?:on|at|in|every) .*)?$/;
@@ -1339,7 +1339,8 @@ function read(note, isColumn) {
     if (stance === 'not' && before && before.flagged && ((before.stance === 'item' && !list && p.links.has('and') && NO_AFTER_RE.test(p.text)) || /\boutgr/.test(before.text))) stance = 'warn';
     // "loves nuts but not wheat, allergic"
     if (stance === 'not' && last === 'like' && pieces[n + 1] && /^(?:he is |she is |is )?(?:very |severely )?allerg(?:ic|y)$/.test(pieces[n + 1].text)) stance = 'warn';
-    if (stance === 'not' && last === 'like' && p.newSentence && !p.links.has('but') && !likedItems) stance = 'warn';      // "Loves trains. Milk no"
+    // "Loves trains. Milk no", "Mom is allergic to tofu. Milk no"
+    if (stance === 'not' && p.newSentence && !p.links.has('but') && ((last === 'like' && !likedItems) || (last === 'relative' && NO_AFTER_RE.test(p.text)))) stance = 'warn';
     // "No photos. Milk no": the first "no" is not about an allergy
     if (stance === 'not' && before && before.none && before.words.length > 1 && !ABOUT_ALLERGY_RE.test(before.text)) stance = 'warn';
     if (stance === 'not') stance = list || ['warn', 'denied', 'like', 'relative'].includes(last) || (!last && found.size) ? 'denied' : 'warn';
