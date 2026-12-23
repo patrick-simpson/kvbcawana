@@ -8,7 +8,9 @@
 // and encoding; every field's name and type (never a value, never an option's
 // words on a child's page); and every link, button or script line that says
 // "activate". A child's names, the clubber id, email addresses and phone
-// numbers are replaced by placeholders before anything is mailed. Pure.
+// numbers are replaced by placeholders before anything is mailed, in any capital
+// letters; a script piece that holds ANY child's name on the roster (a parent's or
+// a sibling's shows up the same way) is left out. Pure.
 
 import { parseHTML } from 'linkedom';
 
@@ -17,8 +19,27 @@ const PIECE_MAX = 300;
 /** Script pieces kept per page. */
 const SCRIPT_PIECES_MAX = 8;
 
+/** @param {string} s */
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /**
- * Hide what must never leave: the child's names, the clubber id, email
+ * One test for "this text holds one of these names" (whole words, any capitals), or null with no names.
+ * Each name counts whole, and so does each word of it of three letters or more ("Smith-Jones").
+ * @param {string[]|undefined} names @returns {RegExp|null}
+ */
+export function namesIn(names) {
+  const words = new Set();
+  for (const raw of names || []) {
+    const name = String(raw ?? '').trim().toLowerCase();
+    if (name.length >= 2) words.add(name);
+    for (const w of name.split(/[\s,-]+/)) if (w.length >= 3) words.add(w);
+  }
+  if (!words.size) return null;
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${[...words].map(escapeRe).join('|')})(?![\\p{L}\\p{N}])`, 'iu');
+}
+
+/**
+ * Hide what must never leave: the child's names (in any capitals), the clubber id, email
  * addresses and phone numbers.
  * @param {string} s @param {{ id?: string, first?: string, last?: string }} hide
  */
@@ -26,7 +47,9 @@ export function redact(s, hide = {}) {
   let out = String(s ?? '');
   const swap = (/** @type {string|undefined} */ word, /** @type {string} */ to) => {
     if (!word || word.length < 2) return;
+    // As written anywhere in the text (as before), and in any capitals as a whole word ("SOPHIE", "sophie").
     out = out.split(word).join(to);
+    out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(word)}(?![\\p{L}\\p{N}])`, 'giu'), to);
   };
   swap(hide.first, '{first}');
   swap(hide.last, '{last}');
@@ -39,13 +62,15 @@ export function redact(s, hide = {}) {
 /**
  * A page's shape as plain lines.
  * @param {string} html
- * @param {{ hide?: { id?: string, first?: string, last?: string }, optionWords?: boolean }} [opts]
+ * @param {{ hide?: { id?: string, first?: string, last?: string, names?: string[] }, optionWords?: boolean }} [opts]
+ *   hide.names: every first and last name on the roster; a script piece holding one is left out
  *   optionWords: list a select's option values (the CSV tab only, never a child's page)
  * @returns {string[]}
  */
 export function describePage(html, opts = {}) {
   const hide = opts.hide || {};
   const r = (/** @type {any} */ s) => redact(s, hide);
+  const aName = namesIn(hide.names);
   const { document } = parseHTML(String(html || ''));
   /** @type {string[]} */
   const lines = [];
@@ -69,17 +94,21 @@ export function describePage(html, opts = {}) {
   }
   // The script lines that say activate, import or csv (how a menu entry posts).
   let pieces = 0;
+  let leftOut = 0;
   for (const s of document.querySelectorAll('script')) {
     const text = s.textContent || '';
     const re = /activ|import|csv/gi;
     let m;
     while ((m = re.exec(text)) && pieces < SCRIPT_PIECES_MAX) {
       const from = Math.max(0, m.index - 120);
-      lines.push(`Script: ${r(text.slice(from, m.index + 180).replace(/\s+/g, ' '))}`);
-      pieces += 1;
+      const piece = text.slice(from, m.index + 180).replace(/\s+/g, ' ');
       re.lastIndex = m.index + 180;
+      if (aName && aName.test(piece)) { leftOut += 1; continue; }
+      lines.push(`Script: ${r(piece)}`);
+      pieces += 1;
     }
   }
+  if (leftOut) lines.push(`Script pieces left out (a name in them): ${leftOut}`);
   return lines;
 }
 

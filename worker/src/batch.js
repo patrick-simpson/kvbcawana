@@ -753,6 +753,9 @@ export class Batch {
     /** @type {string[]} */
     const lines = ['The one-time look at TwoTimTwo (owner 2026-12-17). Nothing was changed; only the shape of each page is below.', ''];
     const keep = (/** @type {boolean} */ whole) => this.putSealed('batch:look', { at, text: lines.join('\n'), whole });
+    const r = await this.roster();
+    // Every name on the roster: a script piece that holds one is left out of the mail (ttlook.js).
+    const names = r ? Object.values(r.kids).flatMap((/** @type {any} */ k) => [k.first, k.last]).filter(Boolean) : [];
     const checkin = await client.page('/clubber/checkin', opts);
     const csvPath = checkin.ok ? csvTabPath(checkin.html) : null;
     lines.push(`== The check-in page (${checkin.ok ? 'read' : `not read: ${checkin.error}`})`);
@@ -761,14 +764,13 @@ export class Batch {
     if (csvPath) {
       const csv = await client.page(csvPath, opts);
       lines.push('', `== The CSV tab ${csvPath} (${csv.ok ? 'read' : `not read: ${csv.error}`})`);
-      if (csv.ok) lines.push(`Ended at: ${csv.path}`, ...describePage(csv.html, { optionWords: true }));
+      if (csv.ok) lines.push(`Ended at: ${csv.path}`, ...describePage(csv.html, { optionWords: true, hide: { names } }));
       await keep(false);
     }
-    const r = await this.roster();
     const id = r ? (Object.keys(r.kids).find((x) => !r.kids[x].inactive) || null) : null;
     if (id) {
       const kid = r.kids[id];
-      const hide = { id, first: kid.first, last: kid.last };
+      const hide = { id, first: kid.first, last: kid.last, names };
       const child = await client.page(`/clubber/update/${id}`, opts);
       lines.push('', `== One child's edit page /clubber/update/{id} (${child.ok ? 'read' : `not read: ${child.error}`})`);
       if (child.ok) lines.push(...describePage(child.html, { hide }));

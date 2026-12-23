@@ -145,7 +145,7 @@ history keeps them).
 - Where: worker/src/ttlook.js:24-37 `redact` (eae1528); printer/print-server/server/eligibility.js:395
 - What: The one-time look's mail hides only the one child's exact-case names, not parents' or siblings' names in the script pieces it keeps (it went once, to the owner's mailbox). The eligibility comment still says a walk-in "is left to the leader"; since 088c42b a walk-in gets the no-photo camera.
 - Suggested fix: Hide names case-insensitively and drop script pieces that hold any roster name; reword the comment (left here: that file decides photos).
-- Status: Open
+- Status: Open. The Worker half is fixed in the commit whose title ends (IP-20261223-14, the look's redaction): `redact` hides the names in any capitals as whole words, and a script piece holding any roster name is left out and counted (`worker/src/ttlook.js`, `batch.js lookOnce`; the hash is in git log --grep=IP-20261223-14). Still open: the stale comment in `printer/print-server/server/eligibility.js:395`.
 
 ### IP-20261216-08: The check-in extension's new fixed id needs checking on the desk laptop
 - Severity: Medium

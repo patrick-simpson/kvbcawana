@@ -1,6 +1,6 @@
 // The one-time look's description (owner 2026-12-17): shape only, never a child's details.
 import { describe, expect, it } from 'vitest';
-import { csvTabPath, describePage, redact } from '../src/ttlook.js';
+import { csvTabPath, describePage, namesIn, redact } from '../src/ttlook.js';
 
 const CHILD = `<html><head><title>Clubber: Sophie Sample</title></head><body>
 <form method="post" action="/clubber/update/191" id="clubber-form">
@@ -19,6 +19,38 @@ describe('the one-time look', () => {
   it('hides the child, the id, emails and phone numbers', () => {
     expect(redact('Sophie Sample 191 a@b.org 207-555-1234 1191', { id: '191', first: 'Sophie', last: 'Sample' }))
       .toBe('{first} {last} {id} {email} {phone} 1191');
+  });
+
+  it('hides the child\'s names in any capitals, as whole words, and leaves other words whole (IP-20261223-14)', () => {
+    const hide = { first: 'Al', last: 'Sample' };
+    expect(redact('SAMPLE sample Sample, AL al', hide)).toBe('{last} {last} {last}, {first} {first}');
+    expect(redact('value-length and allow', hide)).toBe('value-length and allow');
+  });
+
+  it('finds any roster name in a piece of text: whole words, any capitals, a hyphenated name by its parts', () => {
+    const has = namesIn(['Sophie', 'Sample', 'Smith-Jones', 'O\'Neil, Jr']);
+    expect(has.test('post(Sophie)')).toBe(true);
+    expect(has.test('the SAMPLE page')).toBe(true);
+    expect(has.test('Jones family')).toBe(true);
+    expect(has.test("o'neil")).toBe(true);
+    expect(has.test('sophies samplers')).toBe(false);
+    expect(namesIn([])).toBe(null);
+    expect(namesIn(undefined)).toBe(null);
+  });
+
+  it('leaves out a script piece that holds ANY roster name, and says how many', () => {
+    const page = `<html><body>
+<script>$('#a').on('click', function(){ $.post('/clubber/inactivate/191', {id: 191}); });</script>
+<script>var sibling = 'Mia Sample-Jones'; $('#b').on('click', function(){ $.post('/clubber/activate/' + id); });</script>
+<script>var parent = 'dad ROBERT'; function importRows(){ return csv; }</script>
+</body></html>`;
+    const hide = { id: '191', first: 'Sophie', last: 'Sample', names: ['Sophie', 'Sample', 'Mia', 'Jones', 'Robert'] };
+    const lines = describePage(page, { hide }).join('\n');
+    expect(lines).toContain('/clubber/inactivate/{id}');
+    for (const secret of ['Mia', 'Sample', 'Jones', 'ROBERT', 'sibling', 'importRows']) expect(lines).not.toContain(secret);
+    expect(lines).toContain('Script pieces left out (a name in them): 2');
+    // With no names given, nothing is left out (the page's own tests, the CSV tab before a roster is kept).
+    expect(describePage(page, { hide: { id: '191' } }).join('\n')).toContain('importRows');
   });
 
   it('a child\'s page: the form\'s shape, the activate control and its script, no values or words', () => {
