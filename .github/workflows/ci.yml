@@ -447,10 +447,12 @@ jobs:
           cache-dependency-path: |
             lobby/package-lock.json
             printer/package-lock.json
+            worker/package-lock.json
       - name: Install
         run: |
           npm ci --prefix lobby
           npm ci --prefix printer
+          npm ci --prefix worker  # castReturn.test.mjs runs the real Worker code, which imports linkedom and parse5
       - name: Build the site
         env:
           SITE_ORIGIN: ${{ vars.SITE_ORIGIN || 'https://awana.kvbchurch.org' }}
