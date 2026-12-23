@@ -347,10 +347,13 @@ test('move with the mouse and the arrows; snapping to the middle; undo and redo'
   let it = await page.evaluate(() => document.querySelector('#slides-editor .sl-stagebox .cs-item[data-item="ibox000000001"]').style.cssText);
   assert.match(it, /left: 160px/);
   assert.match(it, /top: 130px/);
-  // Arrows: 1 px, Shift 10 px.
+  // Arrows: 1 px, Shift 10 px. The page's clock stands still for the three presses: a pause over
+  // 1.2 s between two of them rightly makes a second undo step, and a slow computer took that long.
+  await page.evaluate(() => { const at = Date.now(); window.__now = Date.now; Date.now = () => at; });
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Shift+ArrowDown');
+  await page.evaluate(() => { Date.now = window.__now; });
   it = await page.evaluate(() => document.querySelector('#slides-editor .sl-stagebox .cs-item[data-item="ibox000000001"]').style.cssText);
   assert.match(it, /left: 162px/);
   assert.match(it, /top: 140px/);
