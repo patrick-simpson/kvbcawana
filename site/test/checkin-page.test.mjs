@@ -169,6 +169,13 @@ describe('the check-in page', () => {
     assert.match(src, /\.square \{ [^}]*z-index: -1;[^}]*pointer-events: none; \}/);
   });
 
+  it('nothing that goes wrong in a move reaches the check-in it belongs to', () => {
+    assert.match(src, /function tossUp\(k\) \{ try \{ tossOne\(k\); \} catch \(e\) \{/);
+    assert.equal([...src.matchAll(/tossOne\(/g)].length, 2, 'only ever through the guard');
+    assert.match(src, /try \{ if \(COUNT\) COUNT\.set\(countReady \? n : null\); \} catch \(e\) \{ showCount\(n\); \}/);
+    assert.match(src, /try \{ digitsWere = [^\n]+ \} catch \(e\) \{ digitsWere = null; \}/);
+  });
+
   it('the moves keep nothing about a child: no storage, no console, no address', () => {
     const moves = src.slice(src.indexOf('// ── The count turns over'), src.indexOf('function renderTonight('));
     assert.ok(moves.length > 2000);

@@ -1988,6 +1988,44 @@ test('a confirmed check-in tosses a square up to the count, which then turns; a 
   await expect(page.locator('#count-pill')).toHaveText('10 in', { timeout: 8000 });
 });
 
+for (const broken of ['wayToCount', 'tileOfKid', 'clubOf', 'throwSquare', 'digitsNow', 'movePill']) {
+  test(`a fault in the moves never reaches a check-in: ${broken} throws, and the count, the tick, Undo and the next child are as ever`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await watchSquares(page);
+    const { world } = await evening(page, { inAlready: 8 });
+    await signIn(page);
+    await expect(page.locator('#count-pill')).toHaveText('8 in', { timeout: 10_000 });
+    await page.waitForTimeout(900);
+    // Only from here: the page needs some of these to draw itself. A club's colour is asked for in tossOne alone after the tick.
+    await page.evaluate((name) => {
+      window.broke = 0;
+      const real = window[name];
+      window[name] = (...a) => {
+        if (name === 'clubOf' && !/tossOne/.test(new Error().stack)) return real(...a);
+        window.broke += 1;
+        throw new Error('broken on purpose');
+      };
+    }, broken);
+    await kidTile(page, '00').click();
+    await expect(page.locator('#undo-btn')).toBeVisible({ timeout: 3000 });
+    await expect(kidTile(page, '00')).toContainText('Checked in ✓');
+    await expect(page.locator('#count-pill')).toHaveText('9 in', { timeout: 3000 });
+    // Two more while the number may be turning: one of them waits its turn (throwWaiting), and 9 becomes 10 or 11.
+    await kidTile(page, '01').click();
+    await kidTile(page, '02').click();
+    await expect(page.locator('#count-pill')).toHaveText('11 in', { timeout: 5000 });
+    await expect.poll(() => world.posts.length).toBe(3);
+    await nothingLeft(page);
+    expect(await countAtRest(page)).toEqual(AT_REST);
+    expect(await page.evaluate(() => window.broke)).toBeGreaterThan(0);
+    await page.locator('#undo-btn').click();
+    await expect(page.locator('#count-pill')).toHaveText('10 in');
+    expect(errors).toEqual([]);
+  });
+}
+
 test('as fast as a volunteer can tap: every child goes in, no tap is lost, never more than six squares, and nothing is left behind', async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1280, height: 720 });

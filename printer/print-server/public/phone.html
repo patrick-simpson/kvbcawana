@@ -2928,7 +2928,7 @@ function countSince(k, sentAt) { if (SERVER_TONIGHT && sentAt === tonightAnswers
 function renderCount() {
   if (countHeld) return;
   var n = tonightCounts().checkedIn;
-  if (COUNT) COUNT.set(countReady ? n : null);
+  try { if (COUNT) COUNT.set(countReady ? n : null); } catch (e) { showCount(n); }
   if (!COUNT || !countReady) showCount(n);
 }
 
@@ -2964,7 +2964,7 @@ function deskIsBusy(asked) {
 // The number itself, plainly.
 function showCount(n) {
   if (n == null) return;
-  digitsWere = MOVES && !calm() ? digitsNow() : null;
+  try { digitsWere = MOVES && !calm() ? digitsNow() : null; } catch (e) { digitsWere = null; }   // the number itself always shows
   $('count-pill').textContent = n + ' in';
   $('count-pill').setAttribute('aria-label', n + ' here now. Show who.');
 }
@@ -3073,7 +3073,10 @@ function pageShape() {
 }
 window.addEventListener('scroll', function() { if (flight) director.tick(); }, { passive: true });
 function throwWaiting() { toThrow.splice(0).forEach(tossUp); }
-function tossUp(k) {
+// It is called in the middle of a check-in, so nothing that goes wrong in here may reach that: no
+// square then, and the count, Undo and the next child go on. (No message: it could hold a name.)
+function tossUp(k) { try { tossOne(k); } catch (e) { /* the number just turns */ } }
+function tossOne(k) {
   if (!director || calm()) return;
   if (director.playing === 'count' || (flight && performance.now() - flight.from > JOIN_MS)) {
     if (toThrow.length < SQUARES_MAX) toThrow.push(k);
