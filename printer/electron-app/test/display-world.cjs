@@ -62,6 +62,10 @@ class Page extends EventEmitter {
 function world(how) {
   const w = { windows: [], displays: how.displays || [LAPTOP, TV], primary: how.primary || LAPTOP, fetched: [], fetch: how.fetch || (() => Promise.reject(new Error('no internet in tests'))) };
   const monitor = new EventEmitter();
+  w.opened = []; // addresses sent to the computer's own browser
+  w.calm = false; // Windows set to show no animations
+  w.answers = new Map(); // what the app answers a page on each channel (ipcMain.handle)
+  let height = 0; // whatever was put in front last is the highest
   class BrowserWindow extends EventEmitter {
     constructor(options) {
       super();
@@ -72,6 +76,10 @@ function world(how) {
       this.full = false;
       this.dead = false;
       this.enabled = true;
+      this.onTop = false;
+      this.height = 0;
+      this.opacity = 1;
+      this.opacities = [];
       this.webContents = new Page();
       this.contentView = { addChildView() {} };
       w.windows.push(this);
@@ -90,13 +98,15 @@ function world(how) {
       if (this.full && !on) this.visible = true; // as Electron does on Windows, hidden or not
       this.full = on;
     }
-    setAlwaysOnTop(on) { this.onTop = on; }
+    setAlwaysOnTop(on) { this.onTop = on; if (on) this.height = ++height; }
+    isAlwaysOnTop() { return this.onTop; }
+    setOpacity(o) { this.opacity = o; this.opacities.push(o); }
     setTitle(title) { this.title = title; }
-    show() { this.calls.push('show'); this.visible = true; }
-    showInactive() { this.calls.push('showInactive'); this.visible = true; }
+    show() { this.calls.push('show'); this.visible = true; this.height = ++height; }
+    showInactive() { this.calls.push('showInactive'); this.visible = true; this.height = ++height; }
     hide() { this.calls.push('hide'); this.visible = false; }
     focus() { this.calls.push('focus'); }
-    moveTop() { this.calls.push('moveTop'); }
+    moveTop() { this.calls.push('moveTop'); this.height = ++height; }
     loadURL(url) { return this.webContents.loadURL(url); }
     loadFile(file, options) { return this.webContents.loadFile(file, options); }
   }
@@ -104,12 +114,13 @@ function world(how) {
   const electron = {
     BrowserWindow,
     WebContentsView: class { constructor() { this.webContents = new Page(); } setBackgroundColor() {} setBounds() {} },
-    ipcMain: { handle() {}, on() {}, removeHandler() {}, removeAllListeners() {} },
+    ipcMain: { handle: (channel, f) => w.answers.set(channel, f), on() {}, removeHandler: (channel) => w.answers.delete(channel), removeAllListeners() {} },
+    systemPreferences: { getAnimationSettings: () => ({ prefersReducedMotion: w.calm }) },
     net: { fetch: () => Promise.reject(new Error('no internet in tests')) },
     session: { fromPartition: () => ({ fetch: lookup, on() {}, setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, flushStorageData() {} }) },
     powerMonitor: { on() {}, removeListener() {} },
     powerSaveBlocker: { start: () => 1, stop() {}, isStarted: () => true },
-    globalShortcut: fake(), shell: fake(), dialog: fake(),
+    globalShortcut: fake(), shell: { openExternal: (url) => { w.opened.push(url); return Promise.resolve(); }, openPath() {} }, dialog: fake(),
     screen: {
       getAllDisplays: () => w.displays, getPrimaryDisplay: () => w.primary,
       on: (e, f) => monitor.on(e, f), removeListener: (e, f) => monitor.removeListener(e, f),
@@ -148,6 +159,9 @@ function world(how) {
     started,
     /** The TV's window, or undefined when nothing is up. */
     tv: () => w.windows.filter((win) => !win.dead && isTv(win)).at(-1),
+    /** What somebody looking at a monitor sees: the window in front there. undefined = the Windows desktop. */
+    seen: (on = TV) => w.windows.filter((win) => !win.dead && win.visible && win.bounds.x >= on.bounds.x && win.bounds.x < on.bounds.x + on.bounds.width)
+      .sort((a, b) => Number(a.onTop) - Number(b.onTop) || a.height - b.height).at(-1),
     window: (title) => w.windows.filter((win) => !win.dead && String(win.options.title || '').includes(title)).at(-1),
     unplug: () => { w.displays = w.displays.filter((d) => d.id !== TV.id); monitor.emit('display-removed'); },
     plugIn: () => { w.displays = [...w.displays, TV]; monitor.emit('display-added'); },

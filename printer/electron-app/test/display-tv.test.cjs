@@ -17,14 +17,19 @@ function start(iso, how = {}) {
   return w;
 }
 /** Moves the clock on, a second at a time, letting promises settle in between. */
-async function pass(ms) {
-  for (let left = ms; left > 0; left -= S) {
-    mock.timers.tick(Math.min(S, left));
+async function pass(ms, step = S) {
+  for (let left = ms; left > 0; left -= step) {
+    mock.timers.tick(Math.min(step, left));
     for (let i = 0; i < 5; i += 1) await Promise.resolve();
   }
 }
-/** The TV's page has drawn itself: its window goes up. */
-const drawn = (win) => { win.emit('ready-to-show'); return win; };
+/** The page in this window has arrived and drawn itself: its window goes up (stage.js). */
+async function drawn(win) {
+  win.webContents.emit('did-navigate', {}, win.webContents.url, 200);
+  win.emit('ready-to-show');
+  for (let i = 0; i < 10; i += 1) await Promise.resolve();
+  return win;
+}
 
 // Each display listens for the app's own errors, once and for good; here there are many of them.
 const ERRORS = ['uncaughtException', 'unhandledRejection'];
@@ -65,7 +70,7 @@ describe('a page that stops answering (display-2)', () => {
 
   it('nobody touches the TV and its page freezes: within a minute it is ended and loaded again', async () => {
     start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
-    const tv = drawn(w.tv());
+    const tv = await drawn(w.tv());
     await pass(2 * MIN);
     expect(tv.webContents.crashed).toBe(0); // a page that answers is left alone
     expect(tv.webContents.loads.length).toBe(1);
@@ -80,7 +85,7 @@ describe('a page that stops answering (display-2)', () => {
 
   it('Cast is given a full minute before its page is ended', async () => {
     start('2026-11-12T17:00:00', { state: { settings: { screen: 'cast' }, castReturn: 'lobby' } });
-    const tv = drawn(w.tv());
+    const tv = await drawn(w.tv());
     await pass(9 * S);
     tv.webContents.frozen = true;
     await pass(50 * S);
@@ -91,7 +96,7 @@ describe('a page that stops answering (display-2)', () => {
 
   it('somebody clicks on the stuck page: it is ended 20 s after Windows says so, and the fresh page is not', async () => {
     start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
-    const tv = drawn(w.tv());
+    const tv = await drawn(w.tv());
     await pass(1 * S);
     tv.webContents.frozen = true;
     tv.webContents.emit('unresponsive');
@@ -117,7 +122,7 @@ describe('a page that stops answering (display-2)', () => {
 
   it('a page waiting on one of its own Windows boxes is left alone', async () => {
     start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
-    const tv = drawn(w.tv());
+    const tv = await drawn(w.tv());
     tv.enabled = false; // the box locks the window behind it
     tv.webContents.frozen = true;
     await pass(5 * MIN);
@@ -127,10 +132,10 @@ describe('a page that stops answering (display-2)', () => {
 
 describe('the TV goes away for a moment (display-7)', () => {
   const { TV } = require('./display-world.cjs');
-  const open = (state) => { start(CLUB_NIGHT, { state }); const tv = drawn(w.tv()); tv.calls.length = 0; return tv; };
+  const open = async (state) => { start(CLUB_NIGHT, { state }); const tv = await drawn(w.tv()); tv.calls.length = 0; return tv; };
 
   it('back within 15 seconds: its page waited out of sight, never moved and never loaded again', async () => {
-    const tv = open({ settings: { screen: 'lobby' } });
+    const tv = await open({ settings: { screen: 'lobby' } });
     expect([tv.visible, tv.full, tv.bounds.x]).toEqual([true, true, 1920]);
     w.unplug();
     expect(tv.calls).toEqual(['hide']);
@@ -146,14 +151,14 @@ describe('the TV goes away for a moment (display-7)', () => {
 
   it('the minute tick does not bring it up early on the volunteer\'s monitor', async () => {
     start('2026-11-11T18:20:50', { state: { settings: { screen: 'lobby' } } });
-    const tv = drawn(w.tv());
+    const tv = await drawn(w.tv());
     w.unplug();
     await pass(14 * S); // over the turn of the minute
     expect(tv.visible).toBe(false);
   });
 
   it('still gone after 15 seconds: a window on the main monitor, without the keyboard, so someone notices', async () => {
-    const tv = open({ settings: { screen: 'lobby' } });
+    const tv = await open({ settings: { screen: 'lobby' } });
     w.unplug();
     await pass(16 * S);
     expect([tv.visible, tv.full, tv.onTop]).toEqual([true, false, false]);
@@ -165,7 +170,7 @@ describe('the TV goes away for a moment (display-7)', () => {
   });
 
   it('someone who asks for it does not wait', async () => {
-    const tv = open({ settings: { screen: 'lobby' } });
+    const tv = await open({ settings: { screen: 'lobby' } });
     w.unplug();
     w.display.requestShow();
     expect([tv.visible, tv.full]).toEqual([true, false]);
@@ -173,7 +178,7 @@ describe('the TV goes away for a moment (display-7)', () => {
 
   it('the Cast controls stay open while the TV blinks', async () => {
     start('2026-11-12T17:00:00', { state: { settings: { screen: 'cast' }, castReturn: 'lobby' } });
-    drawn(w.tv());
+    await drawn(w.tv());
     const desk = w.window('Cast control');
     expect(Boolean(desk)).toBe(true);
     w.unplug();
@@ -186,15 +191,16 @@ describe('the TV goes away for a moment (display-7)', () => {
   });
 
   it('Display settings left open does not jump in front every minute, only when a screen comes up', async () => {
-    const tv = open({ settings: { screen: 'lobby' } });
+    const tv = await open({ settings: { screen: 'lobby' } });
     w.display.openConfigurator();
     const settings = w.window('Display settings');
     settings.visible = true;
     await pass(3 * MIN);
     expect(settings.calls.filter((c) => c === 'moveTop').length).toBe(0);
     w.display.showScreen('projector');
+    await drawn(w.tv());
+    await pass(2 * S);
     expect(tv.dead).toBe(true);
-    drawn(w.tv());
     expect(settings.calls.filter((c) => c === 'moveTop').length).toBe(1);
   });
 });
@@ -260,7 +266,7 @@ describe('a page that cannot load (display-5, windows-8)', () => {
 
   it('the card stays still while the address is dead; the page comes back once it answers', async () => {
     start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
-    const tv = drawn(w.tv());
+    const tv = await drawn(w.tv());
     cannotLoad(tv);
     await pass(10 * MIN);
     expect(tv.webContents.loads).toEqual([LOBBY, LOBBY_CARD]);
@@ -280,7 +286,7 @@ describe('a page that cannot load (display-5, windows-8)', () => {
   it('the address answers but the page fails again (a poor line): the card is loaded once more, or its words are missing', async () => {
     start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
     w.fetch = () => answers(200);
-    const tv = drawn(w.tv());
+    const tv = await drawn(w.tv());
     cannotLoad(tv);
     await pass(29 * S);
     expect(tv.webContents.loads).toEqual([LOBBY, LOBBY_CARD]); // the first time once is enough
@@ -293,7 +299,7 @@ describe('a page that cannot load (display-5, windows-8)', () => {
   it('a site that answers with an error page gets the card too', async () => {
     start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
     w.fetch = () => answers(404);
-    const tv = drawn(w.tv());
+    const tv = await drawn(w.tv());
     tv.webContents.emit('did-navigate', {}, LOBBY, 404);
     await pass(3 * MIN);
     expect(tv.webContents.loads).toEqual([LOBBY, LOBBY_CARD]);
@@ -301,7 +307,7 @@ describe('a page that cannot load (display-5, windows-8)', () => {
 
   it('after three crashes the page is loaded without asking: it may open from its saved copy', async () => {
     start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
-    const tv = drawn(w.tv());
+    const tv = await drawn(w.tv());
     const crash = () => tv.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
     crash(); await pass(4 * S);
     crash(); await pass(7 * S);
@@ -315,7 +321,7 @@ describe('a page that cannot load (display-5, windows-8)', () => {
   it('"Reload the screen" that works is not loaded over half a minute later', async () => {
     start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
     w.fetch = () => answers(200);
-    const tv = drawn(w.tv());
+    const tv = await drawn(w.tv());
     cannotLoad(tv);
     await pass(5 * S);
     w.display.menuGroups().screen.find((x) => x.label === 'Reload the screen').click();
@@ -327,7 +333,7 @@ describe('a page that cannot load (display-5, windows-8)', () => {
     start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
     let answer;
     w.fetch = () => new Promise((resolve) => { answer = resolve; });
-    const old = drawn(w.tv());
+    const old = await drawn(w.tv());
     cannotLoad(old);
     await pass(31 * S);
     w.display.showScreen('journey');
@@ -350,7 +356,7 @@ describe('a screen sent from a phone outside club hours (display-3)', () => {
     start(TUESDAY, { state: { settings: { screen: 'lobby', hours, shutdown } } });
     expect(w.tv()).toBe(undefined);
     expect(fromPhone('projector')).toBe('switched');
-    const tv = drawn(w.tv());
+    const tv = await drawn(w.tv());
     expect([tv.webContents.loads, tv.visible, tv.full]).toEqual([[PROJECTOR], true, true]);
     expect(tv.calls.includes('show') || tv.calls.includes('focus')).toBe(false);
     expect([w.saved().settings.hours, w.saved().settings.shutdown]).toEqual([hours, shutdown]);
@@ -396,5 +402,269 @@ describe('a screen sent from a phone outside club hours (display-3)', () => {
     start(TUESDAY, { state: { settings: { screen: 'lobby' } } });
     w.display.showScreen('projector');
     expect(w.tv()).toBe(undefined);
+  });
+});
+
+describe('from one screen to the next without the Windows desktop (display-1)', () => {
+  const { LAPTOP } = require('./display-world.cjs');
+  const { DRAWN_MS, FADE_MS, leaveAs, opacityAt } = require('../src/display/handover');
+  const TV_RECT = { x: 1920, y: 0, width: 1920, height: 1080 };
+  const PROJECTOR = 'https://awana.kvbchurch.org/lobby/countdown.html';
+  const LOBBY = 'https://awana.kvbchurch.org/lobby/index.html';
+  const SUNDAY = '2026-11-08T17:00:00'; // no club in these tests' calendar
+  const address = () => { const win = w.seen(); return win ? win.webContents.url : 'the desktop'; };
+  /** The lobby is up on its TV. */
+  async function up(iso = CLUB_NIGHT, how = { state: { settings: { screen: 'lobby' } } }) {
+    start(iso, how);
+    const win = await drawn(w.tv());
+    await pass(3 * S);
+    return win;
+  }
+
+  it('what becomes of the old screen: it stays, it goes dark (Cast, or the same screen again), or it closes first', () => {
+    const base = { on: true, up: TV_RECT, target: { ...TV_RECT }, from: 'lobby', to: 'projector' };
+    expect(leaveAs(base)).toBe('stay');
+    expect(leaveAs({ ...base, to: 'cast' })).toBe('stay');
+    expect(leaveAs({ ...base, from: 'cast', to: 'lobby' })).toBe('dark');
+    expect(leaveAs({ ...base, from: 'journey', to: 'journey' })).toBe('dark');
+    expect(leaveAs({ ...base, on: false })).toBe('cut');
+    expect(leaveAs({ ...base, up: null })).toBe('cut'); // in a window, or the TV waits
+    expect(leaveAs({ ...base, target: null })).toBe('cut');
+    expect(leaveAs({ ...base, target: { ...TV_RECT, x: 3840 } })).toBe('cut'); // another monitor
+    // Windows at 150 percent: a point off is still the same monitor.
+    expect(leaveAs({ ...base, up: { ...TV_RECT, width: TV_RECT.width - 1, height: TV_RECT.height + 1 } })).toBe('stay');
+  });
+
+  it('the fade goes from solid to gone and never back', () => {
+    const steps = Array.from({ length: 51 }, (_x, i) => opacityAt((i * FADE_MS) / 50));
+    expect([steps[0], steps[50], opacityAt(FADE_MS * 2), opacityAt(-5)]).toEqual([1, 0, 0, 1]);
+    expect(steps.every((o, i) => i === 0 || o < steps[i - 1])).toBe(true);
+  });
+
+  it('a phone sends another screen: the TV shows the old one until the new one is drawn, then only the new one', async () => {
+    const old = await up();
+    expect(w.display.showScreen('projector', { keepSettings: true })).toBe('switched');
+    const next = w.tv();
+    expect([next === old, next.webContents.url, next.visible]).toEqual([false, PROJECTOR, false]);
+    await pass(5 * S); // a slow line, over nothing
+    expect([w.seen() === old, old.opacity, address()]).toEqual([true, 1, LOBBY]);
+    old.calls.length = 0;
+    await drawn(next);
+    expect([next.visible, next.full, next.bounds.x, w.seen() === old]).toEqual([true, true, 1920, true]);
+    // In front before the next one is shown as well as after, or it would flash by.
+    expect(old.calls).toEqual(['moveTop', 'moveTop']);
+    await pass(3 * S, 20);
+    expect([old.dead, address(), next.onTop, next.opacities.length]).toEqual([true, PROJECTOR, true, 0]);
+    // It really faded, step by step, and never came back.
+    expect(old.opacities.length > 20).toBe(true);
+    expect(old.opacities.every((o, i) => i === 0 || o <= old.opacities[i - 1])).toBe(true);
+    // Nobody lost the keyboard over it.
+    for (const win of [old, next]) expect(win.calls.includes('show') || win.calls.includes('focus')).toBe(false);
+    expect(w.windows.filter((win) => !win.dead).length).toBe(1);
+  });
+
+  it('over the turn of a minute the next one is not brought up half drawn', async () => {
+    const old = await up('2026-11-11T18:20:40');
+    w.display.showScreen('projector');
+    await pass(11 * S); // from 18:20:43 to 18:20:54
+    expect(w.seen()).toBe(old);
+    await drawn(w.tv());
+    await pass(3 * S);
+    w.display.showScreen('lobby');
+    await pass(8 * S); // over 18:21:00
+    expect([w.tv().visible, address()]).toEqual([false, PROJECTOR]);
+  });
+
+  it('a page that never finishes drawing itself goes up after its time all the same', async () => {
+    const old = await up();
+    w.display.showScreen('projector');
+    await pass(DRAWN_MS - S);
+    expect(w.seen()).toBe(old);
+    await pass(4 * S);
+    expect([address(), old.dead]).toEqual([PROJECTOR, true]);
+    expect(w.logText().includes('has not drawn itself yet')).toBe(true);
+  });
+
+  it('a page that cannot load is not waited for: its card is, and the TV goes to it', async () => {
+    const old = await up();
+    w.display.showScreen('projector');
+    const next = w.tv();
+    next.emit('ready-to-show'); // the empty error page has painted
+    next.webContents.emit('did-fail-load', {}, -106, 'ERR_INTERNET_DISCONNECTED', PROJECTOR, true);
+    await pass(2 * S);
+    expect(w.seen()).toBe(old);
+    next.webContents.emit('did-navigate', {}, next.webContents.url, 200);
+    await pass(3 * S);
+    expect([address(), old.dead]).toEqual(['file:///offline.html?card=dark', true]);
+  });
+
+  it('changed twice before the first was up: the TV goes from the old one straight to the last one', async () => {
+    const old = await up();
+    w.display.showScreen('projector');
+    const skipped = w.tv();
+    await pass(2 * S);
+    w.display.showScreen('journey');
+    expect([skipped.dead, w.seen() === old]).toEqual([true, true]);
+    await drawn(w.tv());
+    await pass(3 * S);
+    expect([address(), old.dead]).toEqual(['https://awana.kvbchurch.org/journey/', true]);
+  });
+
+  it('and back to the first one: never two of the same page alive', async () => {
+    const old = await up();
+    w.display.showScreen('projector');
+    w.display.showScreen('lobby');
+    expect([old.webContents.crashed, w.seen() === old, w.tv() === old]).toEqual([1, true, false]);
+    await drawn(w.tv());
+    await pass(3 * S);
+    expect([address(), old.dead, w.tv().webContents.loads.length]).toEqual([LOBBY, true, 1]);
+  });
+
+  it('Cast off: what the visitor had up is gone at once, its window stays black until the lobby is drawn', async () => {
+    const cast = await up(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } }).then(async () => {
+      w.display.castOn();
+      const win = await drawn(w.tv());
+      await pass(3 * S);
+      return win;
+    });
+    w.display.castOff();
+    expect([cast.webContents.crashed, w.seen() === cast, cast.options.backgroundColor]).toEqual([1, true, '#000000']);
+    await pass(8 * S); // its page is not "crashed", and nothing brings it back
+    expect([cast.webContents.loads.length, w.logText().includes('page crashed')]).toEqual([1, false]);
+    await drawn(w.tv());
+    await pass(3 * S);
+    expect([cast.dead, address()]).toEqual([true, LOBBY]);
+  });
+
+  it('the sign-in goes only to the Cast page that has the TV or is about to: not to the page before it, not to one that is leaving', async () => {
+    const CAST = 'https://cast.kvbchurch.org/screen/';
+    const asks = (win) => w.answers.get('cast:session')({ sender: win.webContents, senderFrame: { url: CAST, parent: null } });
+    const old = await up(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } }, opts: { castSession: () => 'made-up-session' } });
+    w.display.castOn();
+    const cast = w.tv();
+    expect([cast.webContents.url, cast.visible, asks(old), asks(cast)]).toEqual([CAST, false, null, 'made-up-session']);
+    await drawn(cast);
+    await pass(3 * S);
+    expect([asks(old), asks(cast)]).toEqual([null, 'made-up-session']);
+    w.display.castOff();
+    expect([w.seen() === cast, asks(cast), asks(w.tv())]).toEqual([true, null, null]);
+    // Only the Cast window ever had the bridge.
+    expect([old, cast, w.tv()].map((win) => Boolean(win.options.webPreferences.preload))).toEqual([false, true, false]);
+  });
+
+  it('nothing the old page still does counts: no link in the browser, no card, no crash, no Hide', async () => {
+    // The projector lives in the lobby's folder, Journey in its own: a link that is the
+    // screen's own page for the one is somebody else's for the other.
+    for (const [next, page] of [['journey', 'https://awana.kvbchurch.org/journey/'], ['projector', PROJECTOR]]) {
+      const old = await up();
+      w.display.showScreen(next);
+      const event = { prevented: 0, preventDefault() { this.prevented += 1; } };
+      old.webContents.emit('will-navigate', event, LOBBY); // its own reload for a new version
+      old.webContents.emit('did-fail-load', {}, -106, 'x', LOBBY, true);
+      old.webContents.emit('did-navigate', {}, LOBBY, 503);
+      old.emit('close', event);
+      old.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+      await pass(6 * S);
+      expect([event.prevented, w.opened, old.webContents.loads.length]).toEqual([1, [], 1]);
+      expect(w.saved().overrides).toEqual({ hiddenForWindow: null, manualUntil: 0 });
+      await drawn(w.tv());
+      await pass(3 * S);
+      expect(address()).toBe(page);
+      w.display.stop(); w = null; mock.timers.reset();
+    }
+  });
+
+  it('Hide, the end of the hours and the app closing take both away', async () => {
+    const old = await up('2026-11-11T19:59:30');
+    w.display.showScreen('projector');
+    const next = w.tv();
+    await pass(30 * S); // 8:00 pm
+    expect([old.dead, next.dead, w.seen()]).toEqual([true, true, undefined]);
+    w.display.stop(); w = null; mock.timers.reset();
+    const a = await up();
+    w.display.showScreen('projector');
+    const b = w.tv();
+    w.display.stop();
+    expect([a.dead, b.dead]).toEqual([true, true]);
+  });
+
+  it('the TV goes away in the middle: the old screen does not land on the main monitor, and the new one waits its 15 seconds', async () => {
+    const old = await up();
+    w.display.showScreen('projector');
+    w.unplug();
+    expect([old.dead, w.seen(LAPTOP)]).toEqual([true, undefined]);
+    await drawn(w.tv());
+    await pass(5 * S);
+    expect(w.seen(LAPTOP)).toBe(undefined);
+    w.plugIn();
+    expect([address(), w.tv().full]).toEqual([PROJECTOR, true]);
+  });
+
+  it('someone at the computer asks for it: up at once, drawn or not', async () => {
+    const old = await up();
+    w.display.showScreen('projector');
+    w.display.requestShow();
+    expect([address(), old.dead]).toEqual([PROJECTOR, true]);
+  });
+
+  it('a screen opening on its own waits until it is drawn', async () => {
+    start('2026-11-11T15:59:58', { state: { settings: { screen: 'lobby' } } });
+    expect(w.tv()).toBe(undefined);
+    await pass(5 * S);
+    expect([w.tv().webContents.url, w.tv().visible]).toEqual([LOBBY, false]);
+    await drawn(w.tv());
+    expect(address()).toBe(LOBBY);
+    expect(w.tv().opacities).toEqual([]);
+  });
+
+  it('one monitor: the next screen comes up over the old one, no fade, never locked in front of other windows', async () => {
+    const old = await up(CLUB_NIGHT, { displays: [LAPTOP], state: { display: null, settings: { screen: 'lobby' } } });
+    w.display.showScreen('projector');
+    expect(w.seen(LAPTOP)).toBe(old);
+    const next = await drawn(w.tv());
+    expect([w.seen(LAPTOP) === next, old.dead, old.opacities.length, old.onTop, next.onTop]).toEqual([true, true, 0, false, false]);
+  });
+
+  it('Windows set to show no animations: a plain change, still without the desktop', async () => {
+    const old = await up();
+    w.calm = true;
+    w.display.showScreen('projector');
+    await drawn(w.tv());
+    await pass(2 * S);
+    expect([address(), old.dead, old.opacities.length]).toEqual([PROJECTOR, true, 0]);
+  });
+
+  it('turned off in state.json it is as before 13: the old one closes first. The app never writes that word itself', async () => {
+    const old = await up(CLUB_NIGHT, { state: { handover: false, settings: { screen: 'lobby' } } });
+    w.display.showScreen('projector');
+    expect([old.dead, w.seen(), w.saved().handover]).toEqual([true, undefined, false]);
+    w.tv().emit('ready-to-show');
+    expect(address()).toBe(PROJECTOR);
+    w.display.stop(); w = null; mock.timers.reset();
+    await up();
+    w.display.showScreen('projector');
+    expect(Object.hasOwn(w.saved(), 'handover')).toBe(false);
+  });
+
+  it('a phone in the middle of a Cast on a club night: one change, straight to its screen', async () => {
+    await up();
+    w.display.castOn();
+    const cast = await drawn(w.tv());
+    await pass(3 * S);
+    w.display.castOff(); // main.js does this first
+    w.display.showScreen('projector', { keepSettings: true });
+    expect(w.seen()).toBe(cast);
+    await drawn(w.tv());
+    await pass(3 * S);
+    expect([address(), cast.dead, w.windows.filter((win) => !win.dead).length]).toEqual([PROJECTOR, true, 1]);
+  });
+
+  it('the setup window chooses another screen: no desktop either', async () => {
+    const old = await up(SUNDAY.replace('08T17', '11T18'), { state: { settings: { screen: 'lobby' } } });
+    w.display.configure({ screen: 'projector' });
+    expect(w.seen()).toBe(old);
+    await drawn(w.tv());
+    await pass(3 * S);
+    expect([address(), old.dead]).toEqual([PROJECTOR, true]);
   });
 });
