@@ -595,12 +595,17 @@ jobs:
           ref: ${{ needs.tag.outputs.sha }}
 
       - name: Download this release's installer
+        timeout-minutes: 10
         uses: actions/download-artifact@v4
         with:
           name: ${{ inputs.artifact-name }}
           path: installer
 
+      # A step that hangs must FAIL (which continue-on-error forgives), not run
+      # into the job's timeout: a cancelled job is not forgiven, `release` would
+      # be skipped after the tag exists, and `cleanup` would delete the installers.
       - name: Download the last good installer
+        timeout-minutes: 10
         shell: bash
         run: |
           tag="$(tr -d '\r\n ' < site/updates/printer/last-good.txt)"
@@ -609,6 +614,7 @@ jobs:
           echo "OLD_VERSION=${tag#printer-v}" >> "$GITHUB_ENV"
 
       - name: Install the old one, upgrade it, check what is left
+        timeout-minutes: 15
         shell: pwsh
         run: |
           ./.github/scripts/upgrade-test.ps1 `
@@ -624,6 +630,8 @@ jobs:
   release:
     # Publish only after the INSTALLED app passed the smoke test, and the upgrade test has had its say.
     needs: [tag, smoke-test, upgrade-test]
+    # The upgrade test is advisory: whatever it ended as (even cancelled), the release goes on.
+    if: ${{ !cancelled() && needs.tag.result == 'success' && needs.smoke-test.result == 'success' }}
     runs-on: ubuntu-24.04
     # Download, publish, write the feed, dispatch the site build: minutes.
     timeout-minutes: 20

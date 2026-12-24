@@ -23,6 +23,18 @@ describe('the upgrade test', () => {
     assert.match(job, /contents: read/);
   });
 
+  it('a hang counts as a failure, and the release goes on whatever the upgrade test ended as', () => {
+    const job = release.slice(release.indexOf('\n  upgrade-test:\n'), release.indexOf('\n  release:\n'));
+    const steps = job.split('\n      - ').slice(1);
+    for (const name of ['Download this release', 'Download the last good', 'Install the old one']) {
+      const step = steps.find((x) => x.startsWith('name: ' + name));
+      assert.ok(step, name);
+      assert.match(step, /timeout-minutes: \d+/, name + ' needs its own time limit');
+    }
+    const rel = release.slice(release.indexOf('\n  release:\n'), release.indexOf('\n    runs-on', release.indexOf('\n  release:\n')));
+    assert.match(rel, /if: \$\{\{ !cancelled\(\) && needs\.tag\.result == 'success' && needs\.smoke-test\.result == 'success' \}\}/);
+  });
+
   it('never prints: no /print call, the print guard on, the PDF queue checked empty', () => {
     assert.doesNotMatch(script, /3456\/(print|reprint|canary|play-tune)/);
     assert.match(script, /\$env:KVBC_NO_REAL_PRINT = '1'/);
