@@ -1,0 +1,94 @@
+name: Promote update feed
+
+# Moves the KVBC Awana update feed to a release that is already published.
+# Use it after Release KVBC Awana was run with "Move the update feed" unticked
+# (promote: false): the release exists, nothing updates to it by itself, the
+# owner installed it by hand on his own computer and the classroom's, and now
+# every computer should take it. Same steps the release's last job runs:
+# the feed only moves forward, every url must be an asset of this release,
+# commit to main, redeploy the site.
+#
+# It cannot move the feed backwards (electron-updater would ignore it, and
+# the way back is a new, higher release: docs/rules/printer.md, "Releasing the
+# Windows app"). It runs only from main.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The published release to promote, e.g. printer-v13.0.0'
+        required: true
+
+permissions:
+  contents: write   # commit the feed
+  actions: write    # dispatch ci.yml so the site redeploys with the new feed
+
+concurrency:
+  group: printer-release
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      FEED: site/updates/printer/latest.yml
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Check the tag and take the feed the build wrote
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$TAG" | grep -Eq '^printer-v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::The tag must look like printer-v13.0.0 (got '$TAG')."; exit 1
+          fi
+          VERSION="${TAG#printer-v}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.yml --dir installer
+
+      - name: The feed only ever moves forward
+        run: |
+          set -euo pipefail
+          if [ -f "$FEED" ]; then
+            CURRENT="$(sed -nE 's/^version:[[:space:]]*([0-9][0-9.]*).*/\1/p' "$FEED" | head -1)"
+            if [ -n "$CURRENT" ]; then
+              NEWEST="$(printf '%s\n%s\n' "$CURRENT" "$VERSION" | sort -V | tail -1)"
+              if [ "$CURRENT" = "$VERSION" ] || [ "$NEWEST" != "$VERSION" ]; then
+                echo "::error::$FEED already serves $CURRENT; promoting $VERSION would stop every updated computer from updating (electron-updater never downgrades). Pick a release above $CURRENT."
+                exit 1
+              fi
+              echo "The feed moves from $CURRENT to $VERSION."
+            fi
+          fi
+
+      - name: Write the update feed into the site
+        run: |
+          set -euo pipefail
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+          node .github/scripts/write-feed.cjs installer/latest.yml "$FEED" "$BASE"
+          cat "$FEED"
+          grep -Eq "^version: ${VERSION}\s*$" "$FEED"
+          if grep -E '^\s*(-\s+)?(url|path):' "$FEED" | grep -vq "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/"; then
+            echo "::error::a url/path in the feed is not an absolute release asset URL"; exit 1
+          fi
+          grep -E '^\s*(-\s+)?(url|path):' "$FEED" | sed -E 's/^[^:]*:\s*//' | sort -u | while read -r u; do
+            curl -fsSIL -o /dev/null "$u" || { echo "::error::feed points at a missing asset: $u"; exit 1; }
+          done
+
+      - name: Commit the feed
+        uses: ./.github/actions/push-main
+        with:
+          bot-name: sync-bot
+          paths: site/updates/printer/latest.yml
+          message: 'chore: printer ${{ env.VERSION }} update feed'
+
+      - name: Redeploy the site
+        run: |
+          set -euo pipefail
+          gh workflow run ci.yml --repo "${GITHUB_REPOSITORY}" --ref main
+          echo "### Promoted \`${TAG}\`; feed committed and ci.yml dispatched" >> "$GITHUB_STEP_SUMMARY"

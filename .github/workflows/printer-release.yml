@@ -42,6 +42,11 @@ on:
         description: 'Branch, tag or commit to release; it must already be on main (default main)'
         required: false
         default: 'main'
+      promote:
+        description: 'Move the update feed to this release, so every computer takes it (the default). Untick to publish it only and install it by hand first; then run "Promote update feed"'
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: write   # create the tag and the release, commit the feed
@@ -75,3 +80,4 @@ jobs:
       feed-path: site/updates/printer/latest.yml
       feed-audience: laptop
       commit-label: printer
+      promote: ${{ inputs.promote }}

@@ -83,6 +83,11 @@ on:
         description: 'The feed commit message is "chore: <this> <version> update feed"'
         type: string
         required: true
+      promote:
+        description: 'true: move the update feed to this release (every computer takes it). false: publish the release only; promote-feed.yml moves the feed later'
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: write   # create the tag and the release, commit the feed
@@ -613,6 +618,7 @@ jobs:
       # names, which the generic provider would resolve against the site
       # (Pages cannot host files over 25 MB).
       - name: The feed only ever moves forward
+        if: inputs.promote
         # electron-updater never downgrades: a feed that names a version at or
         # below what it already serves stops every updated install from
         # updating, silently. (the old switch-day runbook once asked for exactly that.)
@@ -633,6 +639,7 @@ jobs:
           fi
 
       - name: Write the update feed into the site
+        if: inputs.promote
         env:
           TAG_PREFIX: ${{ inputs.tag-prefix }}
         run: |
@@ -641,19 +648,7 @@ jobs:
           FEED_NAME="$(basename "$FEED")"
           BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
           mkdir -p "$(dirname "$FEED")"
-          BASE="$BASE" FEED_NAME="$FEED_NAME" node -e '
-            const fs = require("fs");
-            const base = process.env.BASE;
-            const abs = (v) => {
-              v = v.trim().replace(/^["\x27]|["\x27]$/g, "");
-              return /^https?:\/\//.test(v) ? v : `${base}/${encodeURIComponent(v)}`;
-            };
-            const out = fs.readFileSync(`installer/${process.env.FEED_NAME}`, "utf8").split("\n").map((line) => {
-              const m = line.match(/^(\s*(?:-\s+)?(?:url|path):\s*)(.+?)\s*$/);
-              return m ? m[1] + abs(m[2]) : line;
-            }).join("\n");
-            fs.writeFileSync(process.env.FEED, out);
-          '
+          node .github/scripts/write-feed.cjs "installer/$FEED_NAME" "$FEED" "$BASE"
           cat "$FEED"
           # The feed written must name this version (the "releases/latest is
           # the new tag" check is false by design: the feed is not "Latest"),
@@ -669,6 +664,7 @@ jobs:
 
       # main can move while the Windows build runs: the action rebases and retries.
       - name: Commit the feed
+        if: inputs.promote
         uses: ./.github/actions/push-main
         with:
           bot-name: sync-bot
@@ -676,6 +672,7 @@ jobs:
           message: 'chore: ${{ inputs.commit-label }} ${{ inputs.version }} update feed'
 
       - name: Redeploy the site
+        if: inputs.promote
         env:
           APP: ${{ inputs.app }}
           TAG_PREFIX: ${{ inputs.tag-prefix }}
@@ -689,6 +686,14 @@ jobs:
           else
             echo "Released ${TAG_PREFIX}${VERSION}; feed committed and ci.yml dispatched"
           fi
+
+      - name: Say that the feed was left alone
+        if: ${{ !inputs.promote }}
+        env:
+          TAG_PREFIX: ${{ inputs.tag-prefix }}
+        run: |
+          echo "### Released \`${TAG_PREFIX}${VERSION}\` WITHOUT moving the update feed" >> "$GITHUB_STEP_SUMMARY"
+          echo "No computer will update to it by itself. Install it by hand from the release, then run Promote update feed (promote-feed.yml) with tag ${TAG_PREFIX}${VERSION}." >> "$GITHUB_STEP_SUMMARY"
 
   cleanup:
     # The installer hand-offs (170-650 MB each) live on the release once it
