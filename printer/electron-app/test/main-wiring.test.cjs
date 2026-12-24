@@ -375,6 +375,11 @@ describe('the port question never holds the start', () => {
     assert.doesNotMatch(fn, /await dialog\.showMessageBox/);
     assert.match(fn, /stopPortOwner\(owner\);[\s\S]*startServer\(loadConfig\(\) \|\| \{\}\);/);
   });
+  it('a late click stops nothing when the server already runs or the port has another owner now', () => {
+    const click = fn.slice(fn.indexOf('.then(async'));
+    assert.match(click, /serverState\.status === 'running'\) return;/);
+    assert.match(click, /findPortOwner\(PORT\)[\s\S]*now\.pid !== owner\.pid \|\| now\.name !== owner\.name\) return;[\s\S]*stopPortOwner\(owner\)/);
+  });
   it('the start goes on to the server, the TV and the settings row without waiting for a click', () => {
     assert.ok(fn.indexOf('.then(') > fn.indexOf('showMessageBox'));
     assert.doesNotMatch(fn, /await new Promise[\s\S]*return;\s*\}\s*\n\s*dialog/);

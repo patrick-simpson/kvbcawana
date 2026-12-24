@@ -691,6 +691,11 @@ async function resolvePortConflict() {
     cancelId: 1,
   }).then(async ({ response }) => {
     if (response !== 0 || !owner) return;
+    // The box may have sat on screen while the watchdog started the server: then the port is ours
+    // and the old process number may belong to another program by now. Stop only the same program.
+    if (serverState.status === 'running') return;
+    const now = await serverWatch.findPortOwner(PORT);
+    if (!now || now.pid !== owner.pid || now.name !== owner.name) return;
     stopPortOwner(owner);
     // Give the OS a moment to release the socket, then start again.
     await new Promise((r) => setTimeout(r, 1500));
