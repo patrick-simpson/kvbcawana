@@ -33,6 +33,11 @@ describe('the way back runbook', () => {
     assert.match(section, /dist\/assets\/\*\*/);
   });
 
+  it('restores the update-progress test from main and says to use Git Bash', () => {
+    assert.match(section, /git checkout main -- printer\/electron-app\/test\/update-progress\.test\.cjs\n/);
+    assert.match(section, /in Git Bash/);
+  });
+
   it('names files that exist, and a bump script that accepts the version', () => {
     for (const f of ['printer/scripts/bump-version.cjs', 'site/updates/printer/latest.yml', 'site/updates/printer/last-good.txt',
       '.github/workflows/printer-release.yml', '.github/workflows/delete-release.yml']) {

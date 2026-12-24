@@ -114,7 +114,9 @@ describe("this computer's app on /settings", () => {
     assert.equal(updateStateName({ ...idle, error: 'The update could not finish downloading. It will try again soon.' }), 'error');
     assert.equal(updateStateName(null), 'none');
     const { APP_UPDATE_STATES } = await import('../../../lobby/src/lib/syncSpecs.js');
-    assert.deepEqual([...UPDATE_STATES], [...APP_UPDATE_STATES]);
+    // Every state the app sends must be one the Worker allows. The Worker may know more (it keeps 'unknown'
+    // for an app that has not said), so the lists need not be equal: that lets 12.11.1's app and a newer Worker agree.
+    for (const s of UPDATE_STATES) assert.ok(APP_UPDATE_STATES.includes(s), `the Worker does not allow the state ${s}`);
   });
 
   it('the running version, the state, the percent only while downloading, and when the state began', async () => {
