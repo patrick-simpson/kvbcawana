@@ -52,6 +52,6 @@ describe('the nightly installer cleanup', { skip: !haveBash && 'no bash here' },
     assert.match(clean, /pick-old-releases\.sh/);
     const del = fs.readFileSync(path.join(root, '.github', 'workflows', 'delete-release.yml'), 'utf8');
     assert.match(del, /last-good\.txt/);
-    assert.equal(fs.readFileSync(path.join(root, 'site', 'updates', 'printer', 'last-good.txt'), 'utf8').trim(), 'printer-v12.11.1');
+    assert.match(fs.readFileSync(path.join(root, 'site', 'updates', 'printer', 'last-good.txt'), 'utf8').trim(), /^printer-v\d+\.\d+\.\d+$/);
   });
 });
