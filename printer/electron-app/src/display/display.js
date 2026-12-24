@@ -39,6 +39,7 @@ const { shutdownDeadline, shutdownStep } = require('./shutdown');
 const { createPenWatch } = require('./pen-watch');
 const { createInkClear, HUSH_MS } = require('./ink-clear');
 const { previewOpenUntil, PREVIEW_POLL_MS } = require('./classroom-preview');
+const { ANSWER_MS, BEAT_MS, createHeartbeat } = require('./heartbeat');
 
 const APP_NAME = 'KVBC Awana';
 const SOURCES_EVERY_MS = 60 * 60 * 1000; // re-read the schedule and feed hourly
@@ -358,6 +359,7 @@ function createDisplay(opts) {
         ...(urls().screen.id === 'cast' ? { preload: staticFile('cast-preload.cjs') } : {}),
       },
     });
+    pageAlive();
     const wc = lobby.webContents;
     wc.setWindowOpenHandler(({ url }) => {
       openExternalIfSafe(shell, url);
@@ -392,8 +394,9 @@ function createDisplay(opts) {
     });
     // A crashed page is reloaded after a short wait, then longer waits; after
     // three crashes in ten minutes the offline card takes the screen and its
-    // 30 s retry carries on. A page that HANGS is given 20 s and then
-    // reloaded the same way.
+    // 30 s retry carries on. A page that HANGS is given 20 s and then ended,
+    // which is a crash like any other: a stuck page cannot be loaded over, its
+    // old address stays up (seen in Electron 44, 13.0.0).
     const thisWindow = lobby;
     const crashes = [];
     const reloadAfterCrash = (why, details) => {
@@ -404,13 +407,19 @@ function createDisplay(opts) {
       if (crashes.length >= 3) { showOffline(wc); return; }
       later(() => { if (lobby === thisWindow && !lobby.isDestroyed()) lobby.loadURL(pageUrl()); }, 3000 * crashes.length);
     };
-    wc.on('render-process-gone', (_e, details) => reloadAfterCrash('page crashed', details));
     let hungTimer = null;
+    wc.on('render-process-gone', (_e, details) => {
+      // The stuck page is gone: never end the fresh one for it.
+      clearTimeout(hungTimer);
+      hungTimer = null;
+      pageAlive();
+      reloadAfterCrash('page crashed', details);
+    });
     wc.on('unresponsive', () => {
       clearTimeout(hungTimer);
       hungTimer = setTimeout(() => {
         hungTimer = null;
-        if (lobby === thisWindow && !lobby.isDestroyed()) reloadAfterCrash('page hung for 20 s', {});
+        if (lobby === thisWindow && !lobby.isDestroyed()) endPage('page hung for 20 s');
       }, 20_000);
     });
     wc.on('responsive', () => { clearTimeout(hungTimer); hungTimer = null; });
@@ -453,6 +462,40 @@ function createDisplay(opts) {
     lobby.loadURL(pageUrl());
     log('screen opened', urls().screen.id);
     if (urls().screen.id === 'classroom' && !SMOKE) penWatch.start();
+  }
+
+  /**
+   * Is the page still alive? Asked every BEAT_MS while a screen is up (heartbeat.js): a
+   * page that stops answering is ended, and the crash path above loads it again (three
+   * times in ten minutes at most, like any crash).
+   */
+  const heartbeat = createHeartbeat();
+  let question = null; // the one waiting for its answer
+  function pageAlive() { question = null; heartbeat.answered(); }
+  function endPage(why) {
+    log(why);
+    lobby.webContents.forcefullyCrashRenderer();
+  }
+  function askPage() {
+    if (!heartbeat.round(Date.now())) return;
+    // Not while somebody is at it: setting up, or one of the page's own Windows boxes is
+    // open (it locks the window, and the page waits for the answer). The frame is asked,
+    // because webContents waits for a page that is still loading; before the first page
+    // has arrived (a slow line), or right after a crash, there is nobody to answer.
+    let frame = null;
+    try {
+      if (lobby && !lobby.isDestroyed() && !setupMode && lobby.isEnabled() && lobby.webContents.mainFrame.url) frame = lobby.webContents.mainFrame;
+    } catch { /* a page that is gone throws when it is looked at */ }
+    if (!frame) { pageAlive(); return; }
+    const mine = {};
+    question = mine;
+    const answer = () => { if (question === mine) pageAlive(); };
+    // A refusal is an answer too: the page is just changing.
+    try { frame.executeJavaScript('1').then(answer, answer); } catch { answer(); }
+    later(() => {
+      if (question !== mine || !lobby || lobby.isDestroyed()) return;
+      if (heartbeat.miss(urls().screen.id === 'cast')) endPage('page stopped answering');
+    }, ANSWER_MS);
   }
 
   /**
@@ -1537,6 +1580,7 @@ function createDisplay(opts) {
     refreshSources();
     every(checkClassroomPreview, PREVIEW_POLL_MS);
     every(inkTick, 1000);
+    every(askPage, BEAT_MS);
     every(refreshSources, SOURCES_EVERY_MS);
 
     // First run with more than one monitor and none chosen: ask which one.
