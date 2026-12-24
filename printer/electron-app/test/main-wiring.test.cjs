@@ -367,3 +367,16 @@ describe('the tray menu is grouped (owner 2026-11-08: "redesign the context menu
     assert.match(display, /\{ label: 'Screen', submenu: g\.screen \}/);
   });
 });
+
+describe('the port question never holds the start', () => {
+  const fn = main.slice(main.indexOf('async function resolvePortConflict()'), main.indexOf('// ─── Print server'));
+  it('the box is not awaited, and a click on "Stop it" starts the server again', () => {
+    assert.match(fn, /dialog\.showMessageBox\(\{/);
+    assert.doesNotMatch(fn, /await dialog\.showMessageBox/);
+    assert.match(fn, /stopPortOwner\(owner\);[\s\S]*startServer\(loadConfig\(\) \|\| \{\}\);/);
+  });
+  it('the start goes on to the server, the TV and the settings row without waiting for a click', () => {
+    assert.ok(fn.indexOf('.then(') > fn.indexOf('showMessageBox'));
+    assert.doesNotMatch(fn, /await new Promise[\s\S]*return;\s*\}\s*\n\s*dialog/);
+  });
+});

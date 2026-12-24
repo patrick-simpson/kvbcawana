@@ -677,7 +677,11 @@ async function resolvePortConflict() {
     } catch { /* no notifications here */ }
     return;
   }
-  const { response } = await dialog.showMessageBox({
+  // The box is shown beside the start, never in front of it: after an update nobody is at the
+  // desk to click, and a start that waited for the click held back the server, the TV and this
+  // computer's settings row. The server starts at once (and the watchdog retries it each minute);
+  // a click on "Stop it" stops the other program and starts the server again.
+  dialog.showMessageBox({
     type: 'warning',
     title: 'Port 3456 is in use',
     message: `The print server's port is being used by ${desc}.`,
@@ -685,12 +689,13 @@ async function resolvePortConflict() {
     buttons: ['Stop it and continue', 'Continue anyway'],
     defaultId: 0,
     cancelId: 1,
-  });
-  if (response === 0 && owner) {
+  }).then(async ({ response }) => {
+    if (response !== 0 || !owner) return;
     stopPortOwner(owner);
-    // Give the OS a moment to release the socket; the server also retries.
+    // Give the OS a moment to release the socket, then start again.
     await new Promise((r) => setTimeout(r, 1500));
-  }
+    startServer(loadConfig() || {});
+  }).catch((e) => console.warn('[port] The question box failed:', e && e.message));
 }
 
 // ─── Print server ─────────────────────────────────────────────────────────────
@@ -1154,7 +1159,7 @@ async function startPrintRole({ fromWizard = false } = {}) {
 
   const oldBrandShortcuts = findOldBrandShortcuts();
 
-  await resolvePortConflict();
+  await resolvePortConflict(); // returns at once: the box, if any, is shown beside the start
 
   // The check-in extension goes in its folder before anything else here
   // (src/extension-sync.js); Chrome is restarted below when its files changed.
