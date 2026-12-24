@@ -84,10 +84,28 @@ describe('the desk window', () => {
     assert.equal(d.isOpen(), false);
   });
 
-  it('one monitor: nothing changes', () => {
+  it('one monitor: the desk opens as a normal window in the middle, not maximized, and Cast off closes it', () => {
     const { e, d } = desk([D(1, 0)], 1, 1);
     d.set(true);
-    assert.equal(e.made.length, 0);
+    assert.equal(e.made.length, 1);
+    const w = e.made[0];
+    assert.equal(w.maximized, false, 'not maximized over the TV page');
+    assert.ok(w.shown);
+    assert.ok(w.opts.width < 1920 && w.opts.height < 1080, 'smaller than the screen');
+    assert.ok(w.opts.x > 0 && w.opts.y > 0, 'in the middle');
+    for (const k of ['fullscreen', 'alwaysOnTop', 'skipTaskbar', 'frame', 'kiosk']) assert.equal(w.opts[k], undefined, k);
+    d.refresh();
+    assert.equal(e.made.length, 1, 'a refresh does not open another or move it');
+    assert.equal(d.displayId(), null, 'the Monitors page still has no desk monitor to show');
+    d.set(false);
+    assert.equal(w.destroyed, true);
+  });
+  it('the TV unplugged while Cast is on (two monitors become one): an open desk stays; opened then, it is a normal window', () => {
+    const { e, d } = desk([D(1, 0), D(2, 1920)], 1, 2);
+    e.screen.list.pop();
+    d.set(true);
+    assert.equal(e.made.length, 1);
+    assert.equal(e.made[0].maximized, false);
   });
 
   it('goes to the next display when the TV is on the primary, and follows display changes', () => {
@@ -99,13 +117,17 @@ describe('the desk window', () => {
     d.refresh();
     assert.equal(e.made.length, 1, 'moved, not reopened');
     assert.ok(e.made[0].bounds.x < 1920);
-    // A monitor unplugged: one left, the desk goes away; plugged back in, it returns.
+    // A monitor unplugged: one left, the maximized desk is replaced by a normal window; plugged back in, it is maximized again.
     e.screen.list = [D(1, 0)];
     d.refresh();
     assert.equal(e.made[0].destroyed, true);
+    assert.equal(e.made.length, 2);
+    assert.equal(e.made[1].maximized, false);
     e.screen.list = [D(1, 0), D(2, 1920)];
     d.refresh();
-    assert.equal(e.made.length, 2);
+    assert.equal(e.made[1].destroyed, true);
+    assert.equal(e.made.length, 3);
+    assert.equal(e.made[2].maximized, true);
   });
 
   it('closed by hand it stays away until Cast is next switched on', () => {
