@@ -277,8 +277,10 @@ function scheduleAutoInstall(info) {
   }
 }
 
+let updaterStarted = false;
 function setupAutoUpdater() {
-  if (!autoUpdater || !app.isPackaged) return;
+  if (!autoUpdater || !app.isPackaged || updaterStarted) return;
+  updaterStarted = true;
   autoUpdater.autoDownload = true;
   // Safety net only: performQuitAndInstall() above is what actually drives
   // the restart now. This just means "if the app quits before that timer
@@ -795,11 +797,11 @@ function startServer(config) {
 const REPAIR_INSTALLER_URL =
   'https://awana.kvbchurch.org/download/kvbc-awana';
 
-function offerRepairInstall(errMessage) {
+function offerRepairInstall(errMessage, message) {
   dialog.showMessageBox({
     type: 'error',
     title: `${APP_NAME}: the update needs repair`,
-    message: 'The last update looks interrupted — part of the app is missing, and labels canNOT print until it is repaired.',
+    message: message || 'The last update looks interrupted — part of the app is missing, and labels canNOT print until it is repaired.',
     detail: 'Fix: reinstall from the latest full installer. Your settings, roster and history are kept.\n\nTechnical detail: ' + errMessage,
     buttons: ['Repair now (download installer)', 'Open releases page', 'Close'],
     defaultId: 0,
@@ -1588,7 +1590,22 @@ function removeOldAppIfHandedOff() {
   });
 }
 
-app.whenReady().then(async () => {
+// Whatever throws while the app starts, the person gets the repair box and the
+// updater is running (it is what can fix a half-copied install). The body is
+// appReady() below, so a failure anywhere in it lands here, for every role.
+app.whenReady().then(appReady).catch(startFailed);
+
+let startFailureShown = false;
+function startFailed(e) {
+  const text = String((e && e.message) || e || 'unknown error').split('\n')[0].slice(0, 300);
+  console.error('[start] the app could not finish starting:', e);
+  try { setupAutoUpdater(); } catch (err) { console.warn('[update] could not start after a failed start:', err && err.message); }
+  if (startFailureShown) return;
+  startFailureShown = true;
+  offerRepairInstall(text, 'KVBC Awana could not finish starting. It is still looking for an update that may fix it. If nothing changes in 15 minutes, use Repair now.');
+}
+
+async function appReady() {
   const userData = app.getPath('userData');
   // A repair installer run earlier has finished by now: its private temp folder goes.
   repairInstaller.sweepRepairDirs(os.tmpdir());
@@ -1805,7 +1822,7 @@ app.whenReady().then(async () => {
   // 4. This computer's row on /settings (does nothing until it is signed in
   // and set up, then says hello every two minutes).
   deviceSync.start();
-});
+}
 
 app.on('second-instance', (event, argv) => {
   // Windows' own start-at-sign-in launch (--autostart) reaching a copy that is
