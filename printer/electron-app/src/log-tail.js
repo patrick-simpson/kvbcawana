@@ -5,7 +5,8 @@
 //
 // Scrubbed before it leaves the computer: the Windows user folder
 // (C:\Users\<name>\ becomes C:\Users\…\) and any session, passphrase or
-// Bearer value. Nothing in the display log names a child.
+// Bearer value, and " (clubber 123)" is taken out of every line, so a child's
+// number never leaves the computer (the file on the laptop keeps it).
 'use strict';
 
 const fs = require('fs');
@@ -25,7 +26,9 @@ function scrubLine(line) {
     // The JSON spelling, "session":"..." (also 'session': '...', escaped quotes, and
     // keys like syncSession, displayKey, publishToken, sessionToken).
     .replace(/(\\?["']?[A-Za-z]*(?:session|passphrase|authKey|token|displayKey|secret|password)[A-Za-z]*\\?["']?\s*:\s*\\?["'])((?:\\[^"']|[^"'\\])*)/gi, '$1…')
-    .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/g, '$1…');
+    .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/g, '$1…')
+    // The print server's lines name a child by TwoTimTwo number, " (clubber 101)". That stays in the file on the laptop and goes no further.
+    .replace(/\s*\(clubber \d+\)/gi, '');
 }
 
 /** The last `bytes` of a file as lines (the first, likely cut, dropped when the file is longer). */

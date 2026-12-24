@@ -1341,19 +1341,22 @@ status: { page: { build } }                   // first 7 hex of the build hash (
 
 The owner, away from church, needed to see what SMART Ink did on the
 classroom computer ("push that to a settings pane"). A KVBC Awana computer
-(kind `computer`) sends the tail of its display log (`userData\display\display.log`):
+(kind `computer`) sends the tail of a log: a computer that prints sends the app's own log
+(`userData\awana.log`, which holds the print server's lines), a computer that only shows
+a screen sends its display log (`userData\display\display.log`):
 
 - `PUT /v1/screens/<id>/log {lines: string[]}` from the computer itself, after
   its two-minute hello, only when the tail changed since it last sent one. The
-  app scrubs the Windows user folder (`C:\Users\…`) and any `session=` or
-  `passphrase=` value out first. Any other kind: 400. Unknown id: 404.
+  app scrubs the Windows user folder (`C:\Users\…`), any `session=` or
+  `passphrase=` value, and a child's TwoTimTwo number (` (clubber 123)`, which
+  the file on the laptop keeps) out first. Any other kind: 400. Unknown id: 404.
 - `GET /v1/screens/<id>/log` -> `{at, lines}` (`at` = when the Worker stored it,
   ISO; `{at: null, lines: []}` before the first).
 - Both clean the lines with `sanitizeScreenLog` (`lobby/src/lib/syncSpecs.js`):
   strings only, control characters to spaces, each line at most 300
   characters, the last 100 lines. The same lines again write nothing.
 - Stored as `screenlog:<id>` (one key, about 30 KB at most); forgetting the
-  screen deletes it. No child's name is in the display log.
+  screen deletes it. No child's name or number is in what is sent.
 - /settings → Screens: a computer's row has "Display log", which reads it
   and shows each line's time in Eastern Time.
 
