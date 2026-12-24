@@ -282,3 +282,13 @@ describe('one word per thing in the app\'s own windows, tray and messages (one-f
     assert.ok(!BANNED.test(withoutComments("// this PC was the old word\nconst a = 1;")));
   });
 });
+
+describe('the troubleshooting guide says where the log is (words-1)', () => {
+  it('does not claim the app shows no log, and names the Screens log', () => {
+    const text = read('TROUBLESHOOTING.md').replace(/\s+/g, ' ');
+    assert.doesNotMatch(text, /no log lines/i);
+    assert.match(text, /Screens .{1,6} the screen's row .{1,6} \*Show the display log\*/);
+    const screens = fs.readFileSync(path.resolve(PRINTER, '..', 'lobby/src/components/settings/screens.jsx'), 'utf8');
+    assert.match(screens, /Show the display log/);
+  });
+});
