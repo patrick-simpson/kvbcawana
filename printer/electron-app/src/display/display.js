@@ -253,6 +253,7 @@ function createDisplay(opts) {
   let closingByApp = false;
   let placedAs = null; // 'fullscreen' | 'windowed'
   let tvWait = null; // running while the TV is gone and its page waits out of sight
+  let cardsShown = 0; // how often this window's page had to give way to the card
   // "Set up on this screen": the page in a normal window on the booth's main
   // monitor, so the display login, file pickers and Save dialogs are where the
   // volunteer is sitting instead of on the lobby TV. Ends with the showing.
@@ -352,15 +353,49 @@ function createDisplay(opts) {
     addEventListener('mousemove', wake, true); addEventListener('mousedown', wake, true); wake();
   })();`;
 
-  function showOffline(wc) {
-    wc.loadFile(staticFile('offline.html')).catch(() => {});
+  /** The card that stands in for a page that cannot load (screens.js `card`), until it can. */
+  function showOffline(wc, crashed = false) {
+    const show = () => { wc.loadFile(staticFile('offline.html'), { query: { card: urls().screen.card } }).catch(() => {}); };
+    show();
+    // From a window's second failed load on, the card comes up without its words (seen in
+    // Electron 44). Loaded once more a moment later, it has them.
+    cardsShown += 1;
+    if (cardsShown > 1) later(() => { if (cardUp(wc)) show(); }, 1500);
+    tryAgainLater(wc, crashed);
+  }
+
+  /** The card is what the TV shows: not another screen since, nor "Reload the screen". */
+  const cardUp = (wc) => Boolean(lobby) && !lobby.isDestroyed() && lobby.webContents === wc && !isSitePage(wc.getURL());
+
+  /**
+   * The next try. The card stays still meanwhile: the address is asked out of sight, and the
+   * TV goes to it only once it answers. After three crashes the page is simply loaded: its
+   * address was never the trouble, and with no internet it may still open from its saved copy.
+   */
+  function tryAgainLater(wc, crashed) {
     clearTimeout(retryTimer);
-    retryTimer = setTimeout(() => { if (lobby && !lobby.isDestroyed()) lobby.loadURL(pageUrl()); }, RETRY_LOAD_MS);
+    retryTimer = setTimeout(async () => {
+      if (!cardUp(wc)) return;
+      const go = crashed || await addressAnswers(pageUrl());
+      if (!cardUp(wc)) return;
+      if (go) lobby.loadURL(pageUrl()); else tryAgainLater(wc, false);
+    }, RETRY_LOAD_MS);
+  }
+
+  async function addressAnswers(url) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15_000);
+    try {
+      const res = await session.fromPartition('persist:lobby').fetch(url, { signal: ctrl.signal, cache: 'no-store' });
+      await res.text();
+      return res.ok;
+    } catch { return false; } finally { clearTimeout(timer); }
   }
 
   function openLobby() {
     if (lobby && !lobby.isDestroyed()) { place(); return; }
     placedAs = null;
+    cardsShown = 0;
     lobby = new BrowserWindow({
       show: false,
       title: APP_NAME,
@@ -428,7 +463,7 @@ function createDisplay(opts) {
       while (crashes.length && t - crashes[0] > 10 * 60 * 1000) crashes.shift();
       crashes.push(t);
       log(why, details, `(${crashes.length} in the last 10 minutes)`);
-      if (crashes.length >= 3) { showOffline(wc); return; }
+      if (crashes.length >= 3) { showOffline(wc, true); return; }
       later(() => { if (lobby === thisWindow && !lobby.isDestroyed()) lobby.loadURL(pageUrl()); }, 3000 * crashes.length);
     };
     let hungTimer = null;

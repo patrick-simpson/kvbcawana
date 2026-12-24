@@ -26,7 +26,15 @@ async function pass(ms) {
 /** The TV's page has drawn itself: its window goes up. */
 const drawn = (win) => { win.emit('ready-to-show'); return win; };
 
-afterEach(() => { if (w) w.display.stop(); w = null; mock.timers.reset(); });
+// Each display listens for the app's own errors, once and for good; here there are many of them.
+const ERRORS = ['uncaughtException', 'unhandledRejection'];
+const ours = ERRORS.map((e) => [e, new Set(process.listeners(e))]);
+afterEach(() => {
+  if (w) w.display.stop();
+  w = null;
+  mock.timers.reset();
+  for (const [e, before] of ours) for (const f of process.listeners(e)) if (!before.has(f)) process.removeListener(e, f);
+});
 
 const CLUB_NIGHT = '2026-11-11T18:20:00'; // a Wednesday with club
 
@@ -201,5 +209,131 @@ describe('the window before its page has drawn (display-4)', () => {
     expect(SCREENS.lobby.background).toBe(/--brand-sky:\s*(#\w{6})/.exec(read('shared/brand/tokens.css'))[1]);
     expect(/\n {2}body \{ background: #000;/.test(read('site/cast/screen/index.html'))).toBe(true);
     expect(SCREENS.cast.background).toBe('#000000');
+  });
+});
+
+describe('a page that cannot load (display-5, windows-8)', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { SCREENS } = require('../src/display/screens');
+  const card = path.join(__dirname, '../static/display/offline.html');
+  const html = fs.readFileSync(card, 'utf8');
+  const part = (name) => new RegExp(`<section class="${name}">([\\s\\S]*?)</section>`).exec(html)[1];
+  const answers = (status) => Promise.resolve({ ok: status < 400, status, text: () => Promise.resolve('') });
+  /** The TV asked for its page and Windows says there is nobody there. */
+  const cannotLoad = (tv) => tv.webContents.emit('did-fail-load', {}, -106, 'ERR_INTERNET_DISCONNECTED', tv.webContents.url, true);
+  const LOBBY = 'https://awana.kvbchurch.org/lobby/index.html';
+  const LOBBY_CARD = 'file:///offline.html?card=club';
+
+  it('each screen has its own card, and every card is there', () => {
+    expect(Object.fromEntries(Object.values(SCREENS).map((x) => [x.id, x.card])))
+      .toEqual({ lobby: 'club', projector: 'dark', journey: 'dark', classroom: 'dark', cast: 'church' });
+    for (const id of Object.keys(SCREENS)) {
+      const day = id === 'cast' ? '2026-11-12T17:00:00' : CLUB_NIGHT; // Cast goes off by itself on a club night
+      start(day, { state: { settings: { screen: id }, castReturn: 'lobby' } });
+      cannotLoad(w.tv());
+      expect(w.tv().webContents.loads.at(-1)).toBe(`file:///offline.html?card=${SCREENS[id].card}`);
+      expect(part(SCREENS[id].card).includes('<p>')).toBe(true);
+      w.display.stop(); w = null; mock.timers.reset();
+    }
+  });
+
+  it('visitors at a Cast night read nothing about Awana, and no card blames the internet', () => {
+    expect(/awana/i.test(part('church'))).toBe(false);
+    const words = html.slice(html.indexOf('<body>')).replace(/<[^>]*>/g, ' ');
+    expect(/internet|connect|welcome/i.test(words)).toBe(false);
+  });
+
+  it('a black screen stays black for its first 20 seconds, like the gap between two clubs', () => {
+    expect(/html \{[^}]*background: #000000;/.test(html)).toBe(true);
+    expect(/\.dark p \{[^}]*opacity: 0; animation: late 0s 20s forwards;/.test(html)).toBe(true);
+  });
+
+  it('everything on the cards is a file that is really there', () => {
+    const files = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]);
+    expect(files.length).toBe(3);
+    // The kit's files are copied in from shared/brand when the app is built.
+    const here = (f) => path.resolve(path.dirname(card), f.replace('../../../print-server/public/brand/', '../../../../shared/brand/'));
+    for (const f of files) expect([f, fs.existsSync(here(f))]).toEqual([f, true]);
+    expect(fs.readFileSync(here('church-logo-white.png')).equals(fs.readFileSync(path.join(__dirname, '../../../site/cast/church/kvbc-logo-white.png')))).toBe(true);
+  });
+
+  it('the card stays still while the address is dead; the page comes back once it answers', async () => {
+    start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
+    const tv = drawn(w.tv());
+    cannotLoad(tv);
+    await pass(10 * MIN);
+    expect(tv.webContents.loads).toEqual([LOBBY, LOBBY_CARD]);
+    expect(w.fetched.length > 15).toBe(true);
+    expect([...new Set(w.fetched)]).toEqual([LOBBY]);
+    w.fetch = () => answers(503); // the site is there but not well
+    await pass(2 * MIN);
+    expect(tv.webContents.loads.length).toBe(2);
+    w.fetch = () => answers(200);
+    await pass(31 * S);
+    expect(tv.webContents.loads).toEqual([LOBBY, LOBBY_CARD, LOBBY]);
+    const asked = w.fetched.length;
+    await pass(5 * MIN);
+    expect([tv.webContents.loads.length, w.fetched.length]).toEqual([3, asked]);
+  });
+
+  it('the address answers but the page fails again (a poor line): the card is loaded once more, or its words are missing', async () => {
+    start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
+    w.fetch = () => answers(200);
+    const tv = drawn(w.tv());
+    cannotLoad(tv);
+    await pass(29 * S);
+    expect(tv.webContents.loads).toEqual([LOBBY, LOBBY_CARD]); // the first time once is enough
+    await pass(1 * S);
+    cannotLoad(tv);
+    await pass(3 * S);
+    expect(tv.webContents.loads).toEqual([LOBBY, LOBBY_CARD, LOBBY, LOBBY_CARD, LOBBY_CARD]);
+  });
+
+  it('a site that answers with an error page gets the card too', async () => {
+    start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
+    w.fetch = () => answers(404);
+    const tv = drawn(w.tv());
+    tv.webContents.emit('did-navigate', {}, LOBBY, 404);
+    await pass(3 * MIN);
+    expect(tv.webContents.loads).toEqual([LOBBY, LOBBY_CARD]);
+  });
+
+  it('after three crashes the page is loaded without asking: it may open from its saved copy', async () => {
+    start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
+    const tv = drawn(w.tv());
+    const crash = () => tv.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+    crash(); await pass(4 * S);
+    crash(); await pass(7 * S);
+    crash();
+    expect(tv.webContents.loads.at(-1)).toBe(LOBBY_CARD);
+    await pass(31 * S);
+    expect(tv.webContents.loads.at(-1)).toBe(LOBBY);
+    expect(w.fetched).toEqual([]);
+  });
+
+  it('"Reload the screen" that works is not loaded over half a minute later', async () => {
+    start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
+    w.fetch = () => answers(200);
+    const tv = drawn(w.tv());
+    cannotLoad(tv);
+    await pass(5 * S);
+    w.display.menuGroups().screen.find((x) => x.label === 'Reload the screen').click();
+    await pass(2 * MIN);
+    expect(tv.webContents.loads).toEqual([LOBBY, LOBBY_CARD, LOBBY]);
+  });
+
+  it('a check still out when the TV goes to another screen brings nothing back', async () => {
+    start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
+    let answer;
+    w.fetch = () => new Promise((resolve) => { answer = resolve; });
+    const old = drawn(w.tv());
+    cannotLoad(old);
+    await pass(31 * S);
+    w.display.showScreen('journey');
+    answer({ ok: true, status: 200, text: () => Promise.resolve('') });
+    await pass(2 * MIN);
+    expect(old.webContents.loads.length).toBe(2);
+    expect(w.tv().webContents.loads).toEqual(['https://awana.kvbchurch.org/journey/']);
   });
 });
