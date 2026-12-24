@@ -745,3 +745,38 @@ describe('"Set up this computer" on a computer whose TV is up (code-shape-4, win
     expect(w.display.configure({ screen: '', hours }).screen).toBe('projector'); // an empty word is no choice
   });
 });
+
+describe('"Hide until the next club night" works whenever something is up (code-shape-4)', () => {
+  const item = (label) => w.display.menuGroups().screen.find((x) => String(x.label).startsWith(label));
+  const HOURS = 60 * MIN;
+
+  it('Cast, and the classroom\'s black screen, on a day with no club; asked for again, they stay', async () => {
+    for (const screen of ['cast', 'classroom']) {
+      start('2026-11-12T09:00:00', { state: { settings: { screen }, castReturn: 'lobby' } });
+      const tv = await drawn(w.tv());
+      expect(item('Hide').enabled).toBe(true);
+      item('Hide').click();
+      expect([tv.dead, w.tv(), item('Hide').enabled]).toEqual([true, undefined, false]);
+      await pass(5 * MIN, 10 * S);
+      expect(w.tv()).toBe(undefined);
+      item('Show now').click();
+      expect([Boolean(w.tv()), item('Hide').enabled]).toEqual([true, true]);
+      await drawn(w.tv());
+      const back = w.tv();
+      back.enabled = false; // the heartbeat asks nothing, so the clock can run fast
+      await pass(4 * HOURS, MIN); // past the three hours
+      expect([w.tv() === back, item('Hide').enabled]).toEqual([true, true]);
+      w.display.stop(); w = null; mock.timers.reset();
+    }
+  });
+
+  it('nothing up, nothing to hide; on a club night as before', async () => {
+    start('2026-11-10T15:00:00', { state: { settings: { screen: 'lobby' } } });
+    expect(item('Hide').enabled).toBe(false);
+    w.display.stop(); w = null; mock.timers.reset();
+    start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
+    expect(item('Hide').enabled).toBe(true);
+    item('Hide').click();
+    expect([w.tv(), item('Hide').enabled, item('Resume').enabled]).toEqual([undefined, false, true]);
+  });
+});

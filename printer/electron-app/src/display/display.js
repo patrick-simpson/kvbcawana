@@ -695,6 +695,7 @@ function createDisplay(opts) {
   function requestShow() {
     if (!running) return;
     const t = now();
+    blackDismissed = false; // Cast and the classroom's black, put away and asked for again, are back to stay
     if (!scheduledNow(t)) {
       state.overrides = showNow(state.overrides, t.getTime());
       saveState();
@@ -1559,8 +1560,6 @@ function createDisplay(opts) {
   function menuGroups() {
     if (!running) return null;
     const t = now();
-    const win = displayWindow(t, sources, hours());
-    const { visible } = decideVisibility(win, state.overrides, t.getTime());
     const overridden = state.overrides.manualUntil > t.getTime() || state.overrides.hiddenForWindow != null;
     const warnings = [];
     if (lobby && placedAs === 'windowed') {
@@ -1581,7 +1580,8 @@ function createDisplay(opts) {
         })),
         { type: 'separator' },
         { label: 'Show now (for 3 hours)', enabled: !scheduledNow(t), click: requestShow },
-        { label: 'Hide until the next club night', enabled: visible, click: () => { state.overrides = hide(state.overrides, currentWindow()); blackDismissed = true; saveState(); evaluate(); } },
+        // Whatever is up can be put away: Cast and the classroom's black too, outside the hours.
+        { label: 'Hide until the next club night', enabled: Boolean(lobby), click: () => { state.overrides = hide(state.overrides, currentWindow()); blackDismissed = true; saveState(); evaluate(); } },
         { label: 'Resume schedule', enabled: overridden, click: () => { state.overrides = NO_OVERRIDES; saveState(); evaluate(); } },
         { type: 'separator' },
         setupMode
