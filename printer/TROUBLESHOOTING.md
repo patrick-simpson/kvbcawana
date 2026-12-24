@@ -111,7 +111,7 @@ report it: the service's readers need an update.
 
 ## General Debugging
 
-The app's status window (tray icon → Printing → *Print server status...*) shows whether the print server is running and which printer it uses. awana.kvbchurch.org/settings → Printing → At the laptop → *Run diagnostics* lists four checks: server running, printer detected, roster loaded, label drawn. The display log for a TV is at awana.kvbchurch.org/settings → Screens → the screen's row → *Show the display log*.
+The app's status window (tray icon → Printing → *Print server status...*) shows whether the print server is running and which printer it uses. awana.kvbchurch.org/settings → Printing → At the laptop → *Run diagnostics* lists four checks: server running, printer detected, roster loaded, label drawn. The display log is on the Computers part of awana.kvbchurch.org/settings → Screens: find the row for the computer that runs the TV, then *Show the display log*.
 
 ---
 
