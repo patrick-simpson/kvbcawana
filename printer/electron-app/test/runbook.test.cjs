@@ -14,10 +14,23 @@ const section = rules.slice(rules.indexOf('### Going back from a bad release'), 
 describe('the way back runbook', () => {
   it('exists, with the commands that put the 12.11.1 code on main as 13.0.1', () => {
     assert.ok(section.length > 500);
-    assert.match(section, /git rm -rq printer\n/);
-    assert.match(section, /git checkout printer-v12\.11\.1 -- printer\n/);
+    assert.match(section, /git rm -rq printer\/electron-app /);
+    assert.match(section, /git checkout printer-v12\.11\.1 -- printer\/electron-app /);
     assert.match(section, /node printer\/scripts\/bump-version\.cjs 13\.0\.1/);
     assert.match(section, /stagingPercentage: 0/);
+  });
+
+  it('keeps today\'s check-in page, because the site build refuses the old one', () => {
+    assert.doesNotMatch(section, /git rm -rq printer\n/);
+    assert.match(section, /git checkout main -- printer\/print-server\/public\n/);
+    assert.match(section, /node scripts\/family-assets\.mjs/);
+    assert.doesNotMatch(section, /Only `printer\/` goes back/);
+    assert.match(section, /Rehearsal/);
+  });
+
+  it('puts back the size fix in the old package.json and in the old test line that demands dist/**', () => {
+    assert.match(section, /test-dashboard-chrome\.cjs/);
+    assert.match(section, /dist\/assets\/\*\*/);
   });
 
   it('names files that exist, and a bump script that accepts the version', () => {
