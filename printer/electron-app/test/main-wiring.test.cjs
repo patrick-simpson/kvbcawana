@@ -252,7 +252,8 @@ describe('the Cast desk follows Cast (11.0.0, owner 2026-11-09: a back-of-house 
   it('Cast on or off (the tray, or another screen chosen) opens or closes it; display changes re-place it; it comes back with the app', () => {
     const set = display.slice(display.indexOf('function setScreen(id)'), display.indexOf('function showScreen(id, how = {})'));
     assert.match(set, /castDesk\.set\(next\.screen === 'cast'\);/);
-    assert.match(display, /log\('displays changed', ev\);\n\s*place\(\);\n\s*castDesk\.refresh\(\);/);
+    // (13.0.0: not while a lost TV is given its time; display-tv.test.cjs runs that.)
+    assert.match(display, /log\('displays changed', ev\);\n\s*place\(\);\n\s*\/\/[^\n]*\n\s*if \(!tvWait\) castDesk\.refresh\(\);/);
     assert.match(display, /if \(!SMOKE\) castDesk\.set\(state\.settings\.screen === 'cast'\);/);
     const stop = display.slice(display.indexOf('function stop()'), display.indexOf('function prepareInstall()'));
     assert.match(stop, /castDesk\.set\(false\);/);

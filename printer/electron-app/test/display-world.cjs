@@ -85,7 +85,11 @@ function world(how) {
     getBounds() { return { ...this.bounds }; }
     getContentSize() { return [this.bounds.width, this.bounds.height]; }
     setBounds(b) { this.calls.push('setBounds'); this.bounds = { ...b }; }
-    setFullScreen(on) { this.calls.push(`setFullScreen ${on}`); this.full = on; }
+    setFullScreen(on) {
+      this.calls.push(`setFullScreen ${on}`);
+      if (this.full && !on) this.visible = true; // as Electron does on Windows, hidden or not
+      this.full = on;
+    }
     setAlwaysOnTop(on) { this.onTop = on; }
     setTitle(title) { this.title = title; }
     show() { this.calls.push('show'); this.visible = true; }

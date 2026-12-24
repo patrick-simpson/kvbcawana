@@ -117,6 +117,80 @@ describe('a page that stops answering (display-2)', () => {
   });
 });
 
+describe('the TV goes away for a moment (display-7)', () => {
+  const { TV } = require('./display-world.cjs');
+  const open = (state) => { start(CLUB_NIGHT, { state }); const tv = drawn(w.tv()); tv.calls.length = 0; return tv; };
+
+  it('back within 15 seconds: its page waited out of sight, never moved and never loaded again', async () => {
+    const tv = open({ settings: { screen: 'lobby' } });
+    expect([tv.visible, tv.full, tv.bounds.x]).toEqual([true, true, 1920]);
+    w.unplug();
+    expect(tv.calls).toEqual(['hide']);
+    await pass(10 * S);
+    expect(tv.calls).toEqual(['hide']);
+    w.plugIn();
+    expect(tv.calls).toEqual(['hide', 'showInactive']);
+    expect([tv.visible, tv.full, tv.bounds.x]).toEqual([true, true, 1920]);
+    await pass(1 * MIN);
+    expect(tv.calls).toEqual(['hide', 'showInactive']);
+    expect(tv.webContents.loads.length).toBe(1);
+  });
+
+  it('the minute tick does not bring it up early on the volunteer\'s monitor', async () => {
+    start('2026-11-11T18:20:50', { state: { settings: { screen: 'lobby' } } });
+    const tv = drawn(w.tv());
+    w.unplug();
+    await pass(14 * S); // over the turn of the minute
+    expect(tv.visible).toBe(false);
+  });
+
+  it('still gone after 15 seconds: a window on the main monitor, without the keyboard, so someone notices', async () => {
+    const tv = open({ settings: { screen: 'lobby' } });
+    w.unplug();
+    await pass(16 * S);
+    expect([tv.visible, tv.full, tv.onTop]).toEqual([true, false, false]);
+    expect(tv.bounds.x < 1920).toBe(true);
+    expect(tv.title).toBe('KVBC Awana: the lobby TV is not connected (it will move there when it is)');
+    expect(tv.calls.includes('show') || tv.calls.includes('focus')).toBe(false);
+    w.plugIn();
+    expect([tv.visible, tv.full, tv.bounds.x]).toEqual([true, true, 1920]);
+  });
+
+  it('someone who asks for it does not wait', async () => {
+    const tv = open({ settings: { screen: 'lobby' } });
+    w.unplug();
+    w.display.requestShow();
+    expect([tv.visible, tv.full]).toEqual([true, false]);
+  });
+
+  it('the Cast controls stay open while the TV blinks', async () => {
+    start('2026-11-12T17:00:00', { state: { settings: { screen: 'cast' }, castReturn: 'lobby' } });
+    drawn(w.tv());
+    const desk = w.window('Cast control');
+    expect(Boolean(desk)).toBe(true);
+    w.unplug();
+    await pass(5 * S);
+    w.plugIn();
+    expect(w.window('Cast control')).toBe(desk);
+    w.unplug();
+    await pass(16 * S); // gone for good: one monitor left, no room for them (as before)
+    expect(w.window('Cast control')).toBe(undefined);
+  });
+
+  it('Display settings left open does not jump in front every minute, only when a screen comes up', async () => {
+    const tv = open({ settings: { screen: 'lobby' } });
+    w.display.openConfigurator();
+    const settings = w.window('Display settings');
+    settings.visible = true;
+    await pass(3 * MIN);
+    expect(settings.calls.filter((c) => c === 'moveTop').length).toBe(0);
+    w.display.showScreen('projector');
+    expect(tv.dead).toBe(true);
+    drawn(w.tv());
+    expect(settings.calls.filter((c) => c === 'moveTop').length).toBe(1);
+  });
+});
+
 describe('the window before its page has drawn (display-4)', () => {
   const fs = require('node:fs');
   const path = require('node:path');

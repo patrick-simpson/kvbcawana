@@ -45,6 +45,7 @@ const APP_NAME = 'KVBC Awana';
 const SOURCES_EVERY_MS = 60 * 60 * 1000; // re-read the schedule and feed hourly
 const RETRY_LOAD_MS = 30 * 1000;
 const CURSOR_IDLE_MS = 3000;
+const TV_GONE_MS = 15 * 1000; // how long a TV that Windows lost may take to come back
 // What the volunteer calls the monitor it goes on, in titles and the tray.
 const WHERE = { lobby: 'the lobby TV', projector: 'the projector', journey: 'the Journey screen', classroom: 'the downstairs classroom screen' };
 const IPC_HANDLES = ['configure:get', 'configure:set', 'cast:session', 'cast:preview', 'cast:idle', 'cast:slides', 'cast:convert-slides', 'cast:convert-remote', 'cast:import-deck', 'cast:monitors', 'cast:set-monitors', 'cast:identify', 'cast:clicker'];
@@ -251,6 +252,7 @@ function createDisplay(opts) {
   let retryTimer = null;
   let closingByApp = false;
   let placedAs = null; // 'fullscreen' | 'windowed'
+  let tvWait = null; // running while the TV is gone and its page waits out of sight
   // "Set up on this screen": the page in a normal window on the booth's main
   // monitor, so the display login, file pickers and Save dialogs are where the
   // volunteer is sitting instead of on the lobby TV. Ends with the showing.
@@ -260,7 +262,8 @@ function createDisplay(opts) {
    * Where the screen goes: the remembered monitor, full screen. With nothing
    * remembered and only one monitor, that one. Otherwise (the TV is off or
    * unplugged, or nobody has picked yet) a normal window on the main screen,
-   * so someone notices; it moves to the TV the moment Windows sees it.
+   * so someone notices; it moves to the TV the moment Windows sees it. A TV that
+   * was up a moment ago gets TV_GONE_MS first (place).
    */
   function target() {
     if (setupMode) return { display: screen.getPrimaryDisplay(), fullscreen: false };
@@ -275,12 +278,30 @@ function createDisplay(opts) {
   function place(focus = false) {
     if (!lobby || lobby.isDestroyed()) return;
     const { display, fullscreen } = target();
+    // The TV went away under its page (switched off, another input, a loose cable). Often
+    // it is back in a second: the page waits out of sight, still running, instead of
+    // landing on the check-in page or the Cast controls someone is using. Not when a
+    // person asked to see it.
+    if (!fullscreen && placedAs === 'fullscreen' && state.display && !setupMode && !focus) {
+      if (tvWait) return;
+      log('the TV is gone: its page waits');
+      lobby.hide();
+      tvWait = later(() => { tvWait = null; placedAs = null; place(); castDesk.refresh(); }, TV_GONE_MS);
+      updateTray();
+      return;
+    }
+    clearTimeout(tvWait);
+    tvWait = null;
+    // Asked first: Windows calls a hidden window visible as soon as it leaves full screen.
+    const hidden = !lobby.isVisible();
+    let moved = false;
     const wa = display.workArea;
     if (fullscreen) {
       const b = display.bounds;
       const current = lobby.getBounds();
       const onIt = lobby.isFullScreen() && current.x === b.x && current.y === b.y && current.width === b.width && current.height === b.height;
       if (!onIt) {
+        moved = true;
         if (lobby.isFullScreen()) lobby.setFullScreen(false);
         lobby.setBounds(b);
         lobby.setFullScreen(true);
@@ -296,6 +317,7 @@ function createDisplay(opts) {
     } else {
       lobby.setAlwaysOnTop(false);
       if (placedAs !== 'windowed') {
+        moved = true;
         if (lobby.isFullScreen()) lobby.setFullScreen(false);
         const width = Math.min(1280, Math.round(wa.width * 0.8));
         const height = Math.round(width * 9 / 16);
@@ -308,13 +330,15 @@ function createDisplay(opts) {
           : `${APP_NAME}: choose ${where()} from the tray icon`);
       placedAs = 'windowed';
     }
-    if (!lobby.isVisible()) {
+    if (hidden) {
       if (focus) lobby.show(); else lobby.showInactive();
     }
     if (focus) lobby.focus();
     // A screen (re)opened while someone is in Settings, say on switching screens
-    // on a one-monitor PC, must not bury the window they are working in.
-    else if (config && !config.isDestroyed() && config.isVisible()) config.moveTop();
+    // on a one-monitor PC, must not bury the window they are working in. Only then:
+    // this runs every minute, and Settings left open jumped in front of the Cast
+    // controls each time.
+    else if ((hidden || moved) && config && !config.isDestroyed() && config.isVisible()) config.moveTop();
     updateTray();
   }
 
@@ -517,6 +541,8 @@ function createDisplay(opts) {
 
   function closeLobby() {
     clearTimeout(retryTimer);
+    clearTimeout(tvWait);
+    tvWait = null;
     setupMode = false;
     penWatch.stop();
     if (!lobby || lobby.isDestroyed()) return;
@@ -1471,7 +1497,8 @@ function createDisplay(opts) {
   const onDisplaysChanged = (ev) => () => {
     log('displays changed', ev);
     place();
-    castDesk.refresh();
+    // While a lost TV is given its time, the Cast controls stay as they are too.
+    if (!tvWait) castDesk.refresh();
     if (!state.display && screen.getAllDisplays().length > 1 && !choosers.size) openChooser();
   };
   const screenListeners = ['display-added', 'display-removed', 'display-metrics-changed'].map((ev) => [ev, onDisplaysChanged(ev)]);
