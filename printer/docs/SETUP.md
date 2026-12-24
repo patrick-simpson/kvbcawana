@@ -14,20 +14,24 @@ The tray's **Settings (awana.kvbchurch.org/settings)** opens the one settings pa
 
 Updates install themselves within a minute or two of a release going out, **deliberately even mid-club-night**, since a release that ships while a club is running is almost always an urgent fix. A print server waits only while a label is in flight (a printing request still open, a job on the printer chain, a stretch reprint), capped at a minute; a display-only computer waits five seconds. The tray icon shows "Updating to vX… restarting" for those few seconds. The print server comes back up on its own within seconds; nobody needs to touch the laptop.
 
-## 2. No Chrome extension (since 10.0.0)
+## 2. The check-in extension (back since 12.10.0)
 
-There is nothing to load in Chrome. Check-in is **awana.kvbchurch.org/checkin**
-(§4); the sync service reads TwoTimTwo for the check-in work the extension used to do
-(check-ins made on TwoTimTwo's own page, the roster and completed books, the
-meeting report's award slips, the Trek and Journey check-out at 7:15 pm and
-hand check-outs on TwoTimTwo's Checkout page), and this computer prints the
-jobs it leases.
+Check-in is **awana.kvbchurch.org/checkin** (§4); the sync service reads
+TwoTimTwo for the roster, the completed books, the meeting report's award slips
+and the Trek and Journey check-out, and this computer prints the jobs it
+leases.
 
-A laptop that had the old extension needs nothing done: on its first 10.x
-launch the app turns the folder Chrome loaded it from
-(`%APPDATA%\awana-label-printer\chrome-extension`) into a stub that does
-nothing and restarts Chrome once. The entry may stay in `chrome://extensions`;
-remove it whenever you like.
+A check-in made on TwoTimTwo's own page, in this laptop's Chrome, prints a tag
+only through the KVBC Kids Check-in Extension. The app writes it into
+`%APPDATA%\awana-label-printer\chrome-extension` on every start and keeps it up
+to date. **On a new or replacement laptop, load it in Chrome once:** open
+`chrome://extensions`, turn on Developer mode, choose Load unpacked and pick
+that folder. A laptop that already had it needs nothing done. Do not remove it
+from `chrome://extensions`: without it, a check-in made on TwoTimTwo's own page
+prints nothing.
+
+Every app update changes the extension's version, so the app closes Chrome and
+opens it again after an update.
 
 ## 3. Settings: awana.kvbchurch.org/settings
 

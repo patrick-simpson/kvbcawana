@@ -15,11 +15,11 @@ After that the app updates itself, including mid-club-night (how it does so is i
 
 Phones use **awana.kvbchurch.org/checkin** on any network. There is no address to find on the laptop, no PIN and no Wi-Fi setting any more: the print server listens only on the laptop itself (owner, 2026-10-11: online only), so an old bookmark to `http://<laptop-ip>:3456/phone` will not load. Send the phone to awana.kvbchurch.org/checkin instead. If that page itself will not load, the phone has no internet; check it is on the church Wi-Fi or mobile data.
 
-**With no internet at the church** nothing checks in or prints (since 10.0.0 there is no Chrome extension on the laptop): use the paper sheet ([NIGHT-OF.md](docs/NIGHT-OF.md#paper-sheet-when-the-internet-is-down)).
+**With no internet at the church** nothing checks in or prints: use the paper sheet ([NIGHT-OF.md](docs/NIGHT-OF.md#paper-sheet-when-the-internet-is-down)).
 
-### The old Chrome extension is still listed in Chrome
+### A check-in made on TwoTimTwo's own page printed nothing
 
-KVBC Awana 10.0.0 retired the "KVBC Kids Check-in Extension". On its first launch it empties the folder Chrome loaded the extension from (`%APPDATA%\awana-label-printer\chrome-extension`), leaving a stub that does nothing, and restarts Chrome once so the old code stops. The entry may stay in `chrome://extensions`; it is harmless, and you may remove it.
+The "KVBC Kids Check-in Extension" prints that tag. The app keeps its folder (`%APPDATA%\awana-label-printer\chrome-extension`) up to date, but Chrome has to load it once: open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick that folder (a new or replacement laptop needs this). Do not remove it from `chrome://extensions`. After every app update the app closes Chrome and opens it again so the new version loads.
 
 ### "Port 3456 is in use" dialog at startup
 

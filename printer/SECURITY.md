@@ -31,8 +31,10 @@ Four consequences worth stating plainly:
   read.
 - **CORS is an allowlist, never `*`.** Only a loopback page on this server's
   own port and the one settings-page origin (below) may read a response.
-  (Until 10.0.0 also `chrome-extension://…` and `*.twotimtwo.com`, for the
-  Chrome extension; with it gone they were only a way in, and were removed.) Mutating requests carrying a non-allowlisted
+  (From 10.0.0 to 12.9 the extension's origin and `*.twotimtwo.com` were
+  removed. Since 12.10.0 exactly one extension origin, the check-in extension's
+  fixed id, may call `POST /print`, from loopback only, and nothing else.)
+  Mutating requests carrying a non-allowlisted
   `Origin` are refused outright, which is what stops a hostile tab from writing
   to the server even on requests a browser would not preflight.
 - **The settings page is one exact origin, a route table and a proof.**

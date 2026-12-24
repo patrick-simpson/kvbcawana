@@ -2,9 +2,11 @@
 
 Print this page and tape it near the check-in laptop. Setup is in [SETUP.md](SETUP.md); problems are in [TROUBLESHOOTING.md](../TROUBLESHOOTING.md).
 
-Since KVBC Awana 10.0.0 there is no Chrome extension and no widget on the
-TwoTimTwo page. Check-in is **awana.kvbchurch.org/checkin**; the laptop's
-KVBC Awana prints the labels the check-in service sends it.
+Check-in is **awana.kvbchurch.org/checkin**; the laptop's KVBC Awana prints
+the labels the check-in service sends it. A small Chrome helper (the KVBC Kids
+Check-in Extension) also prints a tag when a child is checked in on
+TwoTimTwo's own page in this laptop's Chrome. The app keeps it up to date, and
+it must be loaded in Chrome once (SETUP.md, step 2).
 
 ## Before doors open (5 minutes)
 

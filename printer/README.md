@@ -31,14 +31,14 @@ No PowerShell, no Node.js install, no terminal window.
 
 ### With no internet
 
-Nothing at church checks in or prints without the internet (since 10.0.0 there is no Chrome extension on the laptop). The desk uses TwoTimTwo's paper sign-in sheet and hand-written name tags, and the sheet is keyed into TwoTimTwo when the connection is back ([NIGHT-OF.md](docs/NIGHT-OF.md#paper-sheet-when-the-internet-is-down)).
+Nothing at church checks in or prints without the internet. The desk uses TwoTimTwo's paper sign-in sheet and hand-written name tags, and the sheet is keyed into TwoTimTwo when the connection is back ([NIGHT-OF.md](docs/NIGHT-OF.md#paper-sheet-when-the-internet-is-down)).
 
 ## Technical Details
 
 ### Architecture
 
 - **KVBC Awana app** (`electron-app/`) - Windows installer, tray app and auto-updater. It runs the print server when the print role is on, and the lobby display when the display role is on.
-- **No Chrome extension** since 10.0.0: the sync Worker (`worker/`) reads TwoTimTwo (check-ins made there, the roster, completed books, the youth check-out) and the app prints the jobs it leases. On its first 10.x launch the app empties the old extension's folder and restarts Chrome once.
+- **The Chrome extension** (retired in 10.0.0, back in 12.10.0): the sync Worker (`worker/`) reads TwoTimTwo (the roster, completed books, the youth check-out) and the app prints the jobs it leases; the extension prints a tag when a child is checked in on TwoTimTwo's own page in the laptop's Chrome. The app writes it into `%APPDATA%\awana-label-printer\chrome-extension` on every start; a new laptop loads it in Chrome once ([SETUP.md](docs/SETUP.md#2-the-check-in-extension-back-since-12100)).
 - **Node.js print server** - runs on the computer that has the print role, generates PDFs and prints silently. It answers only the computer it runs on: phones use awana.kvbchurch.org/checkin, and every setting is on awana.kvbchurch.org/settings ([SETUP.md](docs/SETUP.md#3-settings-awanakvbchurchorgsettings)).
 - **React web UI** (optional) - Simulator and configuration reference
 
