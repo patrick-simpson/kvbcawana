@@ -159,7 +159,7 @@ function createDisplay(opts) {
   });
   // Clicker mode (owner 2026-12-02, cast-clicker.js): the church's clicker drives Cast's Next /
   // Back / Black whichever window has focus. Never left on: see stop() callers.
-  const castClicker = createCastClicker({ globalShortcut, log });
+  const castClicker = createCastClicker({ globalShortcut, log, onChange: () => updateTray() });
 
   let running = false;
   // The downstairs classroom's black board: SMART Ink's toolbar coming up (a
@@ -1421,6 +1421,9 @@ function createDisplay(opts) {
         { label: 'Cast (screen sharing)', type: 'checkbox', checked: state.settings.screen === 'cast', click: () => (state.settings.screen === 'cast' ? castOff() : castOn()) },
         { label: 'Clear the TV and show the code', enabled: state.settings.screen === 'cast', click: askCastReset },
         { label: 'Disconnect the presenter', enabled: state.settings.screen === 'cast', click: castKick },
+        // Clicker mode takes PageDown, PageUp, B and . from every program: while it is on, the
+        // tray says so, and one click gives the keys back.
+        ...(castClicker.isOn() ? [{ label: 'Clicker is on (click to turn off)', type: 'checkbox', checked: true, click: () => castClicker.stop('turned off from the tray', { tell: 'tray' }) }] : []),
       ],
     };
   }

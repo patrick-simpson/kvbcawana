@@ -784,8 +784,24 @@ async function setClicker(on) {
   try { r = await clickerHost.clicker(on === true); } catch { r = null; }
   clickerOn = Boolean(on && r && r.ok && r.on);
   drawClicker();
+  if (clickerOn) { const held = clickerMissingWords(r.missing); if (held) say(held); }
   if (on && !clickerOn) say(r && r.reason === 'taken' ? 'Another program is using the clicker’s keys. Close it, then try Clicker mode again.' : 'Clicker mode could not start. The clicker still works while this window is in front.');
   else if (clickerOn) $('clicker-stop').focus({ preventScroll: true });
+}
+
+/**
+ * The clicker keys another program was holding, in words for the helper (the app's `missing`:
+ * 'PageDown' | 'PageUp' | 'B' | '.'). '' when nothing is missing, or Black still has a key.
+ * @param {unknown} missing
+ */
+function clickerMissingWords(missing) {
+  const m = Array.isArray(missing) ? missing : [];
+  const lost = [];
+  if (m.includes('PageDown')) lost.push('PageDown (Next)');
+  if (m.includes('PageUp')) lost.push('PageUp (Back)');
+  if (m.includes('B') && m.includes('.')) lost.push('B and the full stop (Black)');
+  if (!lost.length) return '';
+  return `${lost.join(' and ')} ${lost.length > 1 || lost[0].startsWith('B and') ? 'are' : 'is'} used by another program, so ${lost.length > 1 ? 'those buttons' : 'that button'} will not work from the clicker.`;
 }
 
 /** The full-window view: what the next press will put up, and how to stop. */
@@ -812,6 +828,15 @@ function onClickerPress(press) {
 
 function wireClicker() {
   if (canClick) clickerHost.onClicker(onClickerPress);
+  // The app turned it off (the tray's item, or 30 minutes with no press): the view comes down and says why.
+  if (canClick && typeof clickerHost.onClickerOff === 'function') {
+    clickerHost.onClickerOff((why) => {
+      if (!clickerOn) return;
+      clickerOn = false;
+      drawClicker();
+      say(why === 'idle' ? 'Clicker mode turned itself off after 30 minutes with no press. Turn it on again from More.' : 'Clicker mode is off.');
+    });
+  }
   $('more-clicker').addEventListener('click', () => setClicker(true));
   $('clicker-hint-on').addEventListener('click', () => setClicker(true));
   $('clicker-view').addEventListener('click', () => setClicker(false));

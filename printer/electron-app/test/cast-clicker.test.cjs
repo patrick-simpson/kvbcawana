@@ -8,7 +8,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createCastClicker, CLICKER_KEYS } = require('../src/display/cast-clicker');
+const { createCastClicker, CLICKER_KEYS, CLICKER_IDLE_MS } = require('../src/display/cast-clicker');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 
@@ -45,7 +45,7 @@ describe('clicker mode: the keys', () => {
     const logs = [];
     const c = createCastClicker({ globalShortcut: gs, log: (...a) => logs.push(a.join(' ')) });
     const desk = page();
-    assert.deepEqual(c.start(desk), { ok: true, on: true, keys: ['PageDown', 'PageUp', 'B', '.'] });
+    assert.deepEqual(c.start(desk), { ok: true, on: true, keys: ['PageDown', 'PageUp', 'B', '.'], missing: [] });
     assert.equal(c.isOn(), true);
     gs.on.get('PageDown')();
     gs.on.get('PageUp')();
@@ -154,5 +154,89 @@ describe('clicker mode: the wiring', () => {
     made[1].handlers.close({ preventDefault() {} });
     made[1].handlers.closed();
     assert.ok(closed > before, 'closed by hand, and said so');
+  });
+});
+
+describe('clicker mode: held keys, the tray, and turning itself off (cast-app-6)', () => {
+  /** A fake clock: timers run when time is moved. */
+  function clock() {
+    let now = 0;
+    const timers = new Map();
+    let n = 0;
+    return {
+      setTimer: (fn, ms) => { const id = ++n; timers.set(id, { at: now + ms, fn }); return id; },
+      clearTimer: (id) => timers.delete(id),
+      advance(ms) {
+        now += ms;
+        for (const [id, t] of [...timers]) if (t.at <= now) { timers.delete(id); t.fn(); }
+      },
+      pending: () => timers.size,
+    };
+  }
+
+  it('start names the keys another program held; none missing when it got them all', () => {
+    const a = createCastClicker({ globalShortcut: shortcuts(['PageUp', 'B']), log: () => {} });
+    const r = a.start(page());
+    assert.deepEqual(r.missing, ['PageUp', 'B']);
+    assert.equal(r.ok, true);
+    const b = createCastClicker({ globalShortcut: shortcuts(), log: () => {} });
+    assert.deepEqual(b.start(page()).missing, []);
+  });
+
+  it('30 minutes with no press: the keys go back and the desk page is told', () => {
+    const gs = shortcuts();
+    const c = clock();
+    const logs = [];
+    const k = createCastClicker({ globalShortcut: gs, log: (...a) => logs.push(a.join(' ')), setTimer: c.setTimer, clearTimer: c.clearTimer });
+    const desk = page();
+    k.start(desk);
+    c.advance(CLICKER_IDLE_MS - 1000);
+    assert.equal(k.isOn(), true, 'not yet');
+    c.advance(2000);
+    assert.equal(k.isOn(), false);
+    assert.equal(gs.on.size, 0, 'every key given back');
+    assert.deepEqual(desk.sent.at(-1), ['cast:clicker-off', 'idle']);
+    assert.equal(c.pending(), 0);
+  });
+
+  it('every press starts the 30 minutes again, so a talk is never cut off', () => {
+    const gs = shortcuts();
+    const c = clock();
+    const k = createCastClicker({ globalShortcut: gs, log: () => {}, setTimer: c.setTimer, clearTimer: c.clearTimer });
+    k.start(page());
+    for (let i = 0; i < 6; i += 1) { c.advance(25 * 60 * 1000); gs.on.get('PageDown')(); }
+    assert.equal(k.isOn(), true, 'three hours of a talk, a press every 25 minutes');
+    c.advance(31 * 60 * 1000);
+    assert.equal(k.isOn(), false);
+  });
+
+  it('turning it off by hand leaves no timer; a tray stop tells the desk, a desk stop does not', () => {
+    const c = clock();
+    const k = createCastClicker({ globalShortcut: shortcuts(), log: () => {}, setTimer: c.setTimer, clearTimer: c.clearTimer });
+    const desk = page();
+    k.start(desk);
+    k.stop('turned off at the desk');
+    assert.equal(c.pending(), 0);
+    assert.deepEqual(desk.sent, []);
+    k.start(desk);
+    k.stop('turned off from the tray', { tell: 'tray' });
+    assert.deepEqual(desk.sent, [['cast:clicker-off', 'tray']]);
+  });
+
+  it('every on and off asks the tray to redraw', () => {
+    let drawn = 0;
+    const k = createCastClicker({ globalShortcut: shortcuts(), log: () => {}, onChange: () => { drawn += 1; } });
+    k.start(page());
+    assert.equal(drawn, 1);
+    k.stop('x');
+    assert.equal(drawn, 2);
+    k.stop('again');
+    assert.equal(drawn, 2, 'nothing changed, nothing redrawn');
+  });
+
+  it('the tray item shows only while it is on, and the bridge carries the app\'s "off" to the desk page', () => {
+    assert.match(read('src/display/display.js'), /castClicker\.isOn\(\) \? \[\{ label: 'Clicker is on \(click to turn off\)', type: 'checkbox', checked: true, click: \(\) => castClicker\.stop\('turned off from the tray', \{ tell: 'tray' \}\) \}\] : \[\]/);
+    assert.match(read('static/display/cast-preload.cjs'), /onClickerOff: \(fn\) => \{[^]*?ipcRenderer\.on\('cast:clicker-off'/);
+    assert.match(read('..', '..', 'site', 'cast', 'desk', 'desk.js'), /clickerHost\.onClickerOff\(\(why\) =>/);
   });
 });
