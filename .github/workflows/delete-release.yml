@@ -68,6 +68,11 @@ jobs:
               exit 1
             fi
           done
+          # The last good release is what a rollback goes back to.
+          if [ "$(git show origin/main:site/updates/printer/last-good.txt 2>/dev/null | tr -d '\r\n ')" = "$TAG" ]; then
+            echo "::error::$TAG is the last good release (site/updates/printer/last-good.txt on main). Change that file on main first, then delete it."
+            exit 1
+          fi
           echo "No feed on main serves $TAG."
 
       - name: Delete release and tag
