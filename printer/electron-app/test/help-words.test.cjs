@@ -47,3 +47,48 @@ describe('the documents agree the Chrome extension is back (written-help-2)', ()
     assert.match(security, /POST \/print|extensionRoute/);
   });
 });
+
+describe('the documents name only buttons and places that exist (written-help-5)', () => {
+  const tray = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const cards = fs.readFileSync(path.resolve(PRINTER, '..', 'lobby/src/components/settings/ChurchCards.jsx'), 'utf8');
+
+  it('the reprint card is called Reprint a name tag, never Tonight\'s prints', () => {
+    assert.match(cards, /title="Reprint a name tag"/);
+    for (const rel of DOCS) assert.doesNotMatch(read(rel), /Tonight[’']s prints/, `${rel} names a card that has no such title`);
+  });
+
+  it('Print failures tonight is not named as a place: it is only a label for a list that shows when a tag failed', () => {
+    for (const rel of DOCS) assert.doesNotMatch(read(rel), /\*Print\s+failures tonight\*/, rel);
+  });
+
+  it('the tray item is Settings page..., and the install steps use that name', () => {
+    assert.match(tray, /label: 'Settings page\.\.\.'/);
+    const guide = read('components/InstallGuide.tsx');
+    assert.doesNotMatch(guide, /tray’s <strong>Settings<\/strong>/);
+    assert.match(guide, /<strong>Settings page\.\.\.<\/strong>/);
+    assert.doesNotMatch(read('docs/SETUP.md'), /tray's \*\*Settings \(/);
+  });
+
+  it('the update words are the ones the tray shows, and the wait is the ten-minute check, not a minute or two', () => {
+    assert.match(tray, /label: 'Update ready, restarting\.\.\.'/);
+    for (const rel of DOCS) {
+      const text = read(rel);
+      assert.doesNotMatch(text, /Updating to vX/, `${rel} quotes text the tray never shows`);
+      assert.doesNotMatch(text, /within a minute or two/, `${rel} promises an update faster than the ten-minute check`);
+    }
+  });
+
+  it('TROUBLESHOOTING sends nobody to log lines, netstat or npm run dev: none of them can be found or used', () => {
+    const t = read('TROUBLESHOOTING.md');
+    assert.doesNotMatch(t, /netstat/);
+    assert.doesNotMatch(t, /POST \/print/);
+    assert.doesNotMatch(t, /DYMO LabelWriter 450/);
+    assert.doesNotMatch(t, /npm run dev/);
+    assert.doesNotMatch(t, /port 3456 isn't blocked/i);
+  });
+
+  it('the wizard does not promise Chrome opens by itself when the computer starts', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'static', 'setup.html'), 'utf8');
+    assert.doesNotMatch(html, /Opens in Chrome when the computer starts/);
+  });
+});

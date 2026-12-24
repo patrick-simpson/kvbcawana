@@ -78,11 +78,12 @@ export const InstallGuide: React.FC = () => {
             </p>
             <p className="kv-small">
               Server not running for any reason? Launch <strong>KVBC Awana</strong> from the desktop
-              or Start menu again: every launch checks the server and starts it if it’s down. There’s also a{' '}
-              <strong>Start print server</strong> button in the tray menu and in the print server window.
+              or Start menu again: every launch checks the server and starts it if it’s down. When it is down, the tray
+              menu also shows <strong>Start print server</strong> and the print server window shows <strong>Start Server</strong>.
+              (When it is running, the tray item says <strong>Restart print server</strong>.)
             </p>
             <p className="kv-small">
-              Settings live at <strong>awana.kvbchurch.org/settings</strong> (the tray’s <strong>Settings</strong>{' '}
+              Settings live at <strong>awana.kvbchurch.org/settings</strong> (the tray’s <strong>Settings page...</strong>{' '}
               opens it): open it in Chrome on this computer and it finds the printer by itself. The print server
               answers only this computer, so Windows has nothing to ask about the network, and phones check in at
               awana.kvbchurch.org/checkin.

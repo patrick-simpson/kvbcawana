@@ -27,8 +27,9 @@ it must be loaded in Chrome once (SETUP.md, step 2).
 - Labels print by themselves, within seconds, when a child is checked in at
   /checkin (the desk or a volunteer's phone) or on TwoTimTwo's own check-in
   page.
-- **Label didn't print?** The settings page → Printing → *Tonight's
-  prints* (the passphrase opens the names) → **Reprint**.
+- **Label didn't print?** The settings page → Printing → *Reprint a name
+  tag*: find the child and press **Reprint**. (/checkin's **+** menu has the
+  same.)
 - **Kid not in the system?** /checkin → **+** → *Walk-in name tag*: type
   the first name, pick a club, print. They are greeted on the screens and
   never counted.
@@ -73,9 +74,11 @@ The drill:
 2. Printer on, paper in, USB seated? The app retries by itself, and a
    backup printer (if one is set) takes over.
 3. The settings page (SETUP.md §3, in Chrome on this laptop) shows exactly
-   what's wrong — At the laptop (warnings, *Run diagnostics*) and *Print
-   failures tonight*. With no internet use the app's status window (tray →
-   *Print server status...*). Then
+   what's wrong — At the laptop, the *This laptop* card (its warnings, *Run
+   diagnostics*, and a list of the tags that failed tonight, shown only when
+   one failed). It needs the internet. With none, the app's status window
+   (tray → Printing → *Print server status...*) shows only whether the print
+   server is running, its printer, and a test label. Then
    [TROUBLESHOOTING.md](../TROUBLESHOOTING.md).
 
 **The screen never blocks the door.** Worst case: the paper sheet above.

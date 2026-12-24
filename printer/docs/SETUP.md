@@ -8,11 +8,11 @@ The app opens its setup wizard on first start: the role (print server, display, 
 
 A laptop upgrading from an 8.x install is a print server with the display off and setup done, so it never sees the wizard or the display. The print server listens only on this computer, so Windows has nothing to ask about the network.
 
-The tray's **Settings (awana.kvbchurch.org/settings)** opens the one settings page, and its status window can print a test label.
+The tray's **Settings page...** opens the one settings page (awana.kvbchurch.org/settings). The status window (tray, Printing, *Print server status...*) can print a test label. A computer that also runs a screen has a second tray item, **Display settings...**: that one is for the screen, not the settings page.
 
 **Updates.** The app checks the update feed at awana.kvbchurch.org/updates/printer/ on every launch and every ten minutes after that, so a release reaches a laptop within about ten minutes. Nothing needs setting up.
 
-Updates install themselves within a minute or two of a release going out, **deliberately even mid-club-night**, since a release that ships while a club is running is almost always an urgent fix. A print server waits only while a label is in flight (a printing request still open, a job on the printer chain, a stretch reprint), capped at a minute; a display-only computer waits five seconds. The tray icon shows "Updating to vX… restarting" for those few seconds. The print server comes back up on its own within seconds; nobody needs to touch the laptop.
+Updates install themselves once downloaded, usually within about ten to twelve minutes of a release going out (the ten-minute check, the download, then up to a minute of waiting for a label), **deliberately even mid-club-night**, since a release that ships while a club is running is almost always an urgent fix. A print server waits only while a label is in flight (a printing request still open, a job on the printer chain, a stretch reprint), capped at a minute; a display-only computer waits five seconds. The tray menu shows "Update ready, restarting..." for those few seconds. The print server comes back up on its own within seconds; nobody needs to touch the laptop.
 
 ## 2. The check-in extension (back since 12.10.0)
 
@@ -51,7 +51,8 @@ What Printing holds (the church-wide settings work from any device; *At the lapt
 
 - **This laptop** — status and warnings, a test label, diagnostics, *Clear
   print queue*, the test tune, **Rehearsal mode** (every label a TEST label,
-  nothing recorded, off by itself after 2 hours), and tonight's print failures.
+  nothing recorded, off by itself after 2 hours), and a list of tonight's
+  print failures (shown only when a tag failed).
 - **This laptop’s sign-in** (At the laptop) — this laptop's own sign-in. If the church passphrase is
   ever changed, sign the laptop in again here with the new one. (A computer
   that has never been signed in is signed in by the app's setup wizard: tray →

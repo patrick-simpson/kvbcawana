@@ -9,7 +9,7 @@ Having issues with KVBC Awana's label printing? This guide covers common problem
 This is Windows being cautious about a new community-built app — the installer is not signed with a
 paid certificate. Click **More info**, then **Run anyway** (the install steps are in the [README](README.md#install)). It only appears on first install.
 
-After that the app updates itself, including mid-club-night (how it does so is in [SETUP.md §1](docs/SETUP.md#1-first-start-and-updates)). If you'd rather it not surprise you, watch the tray icon — it shows "Updating to vX… restarting" for the few seconds before it happens.
+After that the app updates itself, including mid-club-night (how it does so is in [SETUP.md §1](docs/SETUP.md#1-first-start-and-updates)). If you'd rather it not surprise you, watch the tray menu: under App it shows "Update ready, restarting..." for the few seconds before it happens.
 
 ### Phones can't open the check-in page
 
@@ -85,15 +85,9 @@ report it: the service's readers need an update.
 
 ### "Connection refused" or "Server not reachable"
 
-**Problem:** The settings page or the test button says the print server can't be reached.
+**Problem:** The settings page says the print server can't be reached.
 
-**Solution:**
-1. Make sure the KVBC Awana app is running (its tray icon); launch it again if not
-2. Check that port 3456 isn't blocked:
-   ```powershell
-   netstat -ano | findstr 3456
-   ```
-   If something else is using it, close that application
+**Solution:** Make sure the KVBC Awana app is running (its tray icon, near the clock). Launch it again from the desktop if the icon is missing. Open the settings page in Chrome on this same computer: opened on another device, *At the laptop* can only say to use the check-in computer.
 
 ---
 
@@ -106,7 +100,7 @@ report it: the service's readers need an update.
 2. Is the laptop signed in to the sync service? The settings page → Printing →
    At the laptop → *This laptop's sign-in*.
 3. The settings page → Printing → At the laptop shows the printer, its
-   warnings and *Print failures tonight*. **CHECK THE PRINTER** means a label
+   warnings and a list of the tags that failed tonight (shown only when one failed). **CHECK THE PRINTER** means a label
    was sent and its outcome is unknown: look, reprint if it is missing, then
    press *I looked at it*.
 
@@ -114,21 +108,7 @@ report it: the service's readers need an update.
 
 ## General Debugging
 
-### How to check server logs
-
-The app's status window (tray icon → *Print server status...*) and awana.kvbchurch.org/settings → Printing → At the laptop → *Run diagnostics* show what it is doing. Look for:
-- `Printer: DYMO LabelWriter 450` → Printer is configured
-- `POST /print` → Someone just tried to print
-- `Error: ...` → Something went wrong
-
----
-
-### How to test locally without TwoTimTwo
-
-1. Open the React app: Run `npm run dev` in a terminal
-2. You'll see a simulator with fake check-in data
-3. Click "Check In" to try the simulator
-4. The Test Connection button verifies the server is running
+The app's status window (tray icon → Printing → *Print server status...*) shows whether the print server is running and which printer it uses. awana.kvbchurch.org/settings → Printing → At the laptop → *Run diagnostics* lists four checks: server running, printer detected, roster loaded, label drawn. The app shows no log lines anywhere.
 
 ---
 
@@ -139,7 +119,6 @@ Before getting help, verify:
 - [ ] Printer is connected and appears in Windows Settings
 - [ ] Printer has paper
 - [ ] The KVBC Awana app is running (tray icon)
-- [ ] No other application is using port 3456
 - [ ] The laptop is signed in to the sync service (the settings page → Printing → At the laptop)
 
 ## Still Stuck?
