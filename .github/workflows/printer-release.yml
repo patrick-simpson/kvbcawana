@@ -25,8 +25,9 @@ name: Release KVBC Awana
 # release assets; the last job rewrites latest.yml to point at them by
 # absolute URL, commits it to site/updates/printer/ and dispatches ci.yml so
 # the site redeploys with it. Releases are therefore published with
-# make_latest: false. To undo a bad release, run delete-release.yml (app printer)
-# AND revert site/updates/printer/latest.yml.
+# make_latest: false. To go back from a bad release, follow 'Going back from a bad
+# release' in docs/rules/printer.md (a computer that already took the release
+# needs a HIGHER version, not a revert).
 #
 # The pipeline itself (test, tag, build, smoke test, publish, feed commit) is
 # the reusable release-app.yml, shared with the other Electron app; this file

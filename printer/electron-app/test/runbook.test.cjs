@@ -38,6 +38,16 @@ describe('the way back runbook', () => {
     assert.match(section, /in Git Bash/);
   });
 
+  it('the older texts point at the runbook and name the real number of kept releases', () => {
+    const claude = fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8');
+    const header = fs.readFileSync(path.join(root, '.github', 'workflows', 'printer-release.yml'), 'utf8');
+    const keep = fs.readFileSync(path.join(root, '.github', 'workflows', 'clean-artifacts.yml'), 'utf8').match(/KEEP:\s*(\d+)/)[1];
+    assert.match(claude, new RegExp(`newest ${keep} \`printer-v\\*\` RELEASES`));
+    assert.match(claude, /last-good\.txt/);
+    assert.doesNotMatch(header, /AND revert site\/updates\/printer\/latest\.yml/);
+    assert.match(header, /Going back from a bad\s+# release/);
+  });
+
   it('names files that exist, and a bump script that accepts the version', () => {
     for (const f of ['printer/scripts/bump-version.cjs', 'site/updates/printer/latest.yml', 'site/updates/printer/last-good.txt',
       '.github/workflows/printer-release.yml', '.github/workflows/delete-release.yml']) {
