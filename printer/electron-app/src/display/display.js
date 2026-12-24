@@ -800,6 +800,7 @@ function createDisplay(opts) {
   /** Cast off: back to the screen before it; main.js closes the room (no code, nothing kept). */
   function castOff() {
     castClicker.stop('cast off');
+    sweepSlideFolders();
     if (state.settings.screen !== 'cast') return;
     const back = typeof state.castReturn === 'string' && state.castReturn !== 'cast' ? state.castReturn : 'lobby';
     log('cast off, back to', back);
@@ -1233,6 +1234,11 @@ function createDisplay(opts) {
     });
   }
 
+  /** A presenter's deck left unscrambled in the temp folder by a crash or an update goes (slides-local.js sweepWorkDirs). */
+  function sweepSlideFolders() {
+    try { if (typeof slides.sweepOld === 'function') slides.sweepOld(); } catch { /* best effort */ }
+  }
+
   /** { local } for the TV page and the desk: can this computer make slides itself? */
   async function castSlides(event) {
     if (!fromCastTv(event) && !fromDesk(event)) return { local: false };
@@ -1524,6 +1530,7 @@ function createDisplay(opts) {
       process.on('unhandledRejection', (reason) => { log('unhandled rejection', reason instanceof Error ? reason : new Error(String(reason))); });
     }
     loadState();
+    sweepSlideFolders();
     wireSession();
     wireIpc();
     log(`start ${opts.version()}`, { site: SITE, argv: process.argv.slice(1), clockOffset: CLOCK_OFFSET });

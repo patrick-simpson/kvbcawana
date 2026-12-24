@@ -14,7 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { crc32, deflateRawSync } = require('node:zlib');
 const { webcrypto } = require('node:crypto');
-const { createSlidesLocal, openUpload, kindOf, EXPORT_PS, PDF_MAX } = require('../src/display/slides-local');
+const { createSlidesLocal, openUpload, kindOf, sweepWorkDirs, EXPORT_PS, PDF_MAX } = require('../src/display/slides-local');
 const notesPort = require('../src/display/pptx-notes');
 
 const subtle = webcrypto.subtle;
@@ -719,5 +719,41 @@ describe('the end of a PowerShell run (IP-20261202-14)', () => {
     assert.deepEqual(await powerPointPids((c, a, o, cb) => cb(null, 'INFO: No tasks are running which match the specified criteria.\r\n', ''), 'win32'), []);
     assert.equal(await powerPointPids((c, a, o, cb) => cb(new Error('no')), 'win32'), null);
     assert.deepEqual(await powerPointPids(() => { throw new Error('asked'); }, 'linux'), []);
+  });
+});
+
+describe('old working folders (a crash or an update left a presenter\'s deck in the temp folder)', () => {
+  const OLD = Date.now() - 30 * 60 * 1000;
+  function folder(root, name, ageMs) {
+    const d = path.join(root, name);
+    fs.mkdirSync(d);
+    fs.writeFileSync(path.join(d, 'in.pptx'), 'x');
+    const t = new Date(Date.now() - ageMs);
+    fs.utimesSync(d, t, t);
+    return d;
+  }
+  it('removes an old kvbc-slides- and kvbc-deck- folder, keeps a new one and anything else', () => {
+    const root = tempRoot();
+    const oldA = folder(root, 'kvbc-slides-Ab3dE9', 30 * 60000);
+    const oldB = folder(root, 'kvbc-deck-Zz9Yy1', 11 * 60000);
+    const fresh = folder(root, 'kvbc-slides-Qq1Ww2', 2 * 60000);
+    const other = folder(root, 'someone-elses-Ab3dE9', 30 * 60000);
+    const near = folder(root, 'kvbc-slides-Ab3dE9-extra', 30 * 60000);
+    const bare = folder(root, 'kvbc-slides-', 30 * 60000);
+    const aFile = path.join(root, 'kvbc-deck-Ff0Gg1');
+    fs.writeFileSync(aFile, 'not a folder');
+    fs.utimesSync(aFile, new Date(OLD), new Date(OLD));
+    assert.equal(sweepWorkDirs(root), 2);
+    assert.equal(fs.existsSync(oldA), false);
+    assert.equal(fs.existsSync(oldB), false);
+    for (const keep of [fresh, other, near, bare, aFile]) assert.equal(fs.existsSync(keep), true, keep);
+  });
+  it('a missing temp folder is no error; the app\'s sweepOld logs a count and never a name', () => {
+    assert.equal(sweepWorkDirs(path.join(os.tmpdir(), 'no-such-folder-' + Date.now())), 0);
+    const { s, tempDir, logs } = make();
+    folder(tempDir, 'kvbc-slides-Ab3dE9', 30 * 60000);
+    assert.equal(s.sweepOld(), 1);
+    assert.ok(logs.some((l) => /removed 1 old working folder/.test(l)));
+    assert.ok(!logs.join('\n').includes('Ab3dE9'));
   });
 });

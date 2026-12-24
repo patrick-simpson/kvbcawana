@@ -29,6 +29,7 @@
 
 const { spawn: realSpawn, execFile: realExecFile } = require('node:child_process');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -134,6 +135,36 @@ async function killStrays({ running, before, list, kill, log, what }) {
   const strays = Array.isArray(now) ? now.filter((pid) => !before.includes(pid)) : [];
   for (const pid of strays) { try { kill(pid); } catch { /* already gone */ } }
   if (strays.length) log(`${what}: stopped ${strays.length} PowerPoint that hung before it was named`);
+}
+
+/** The working folders this app makes under the temp folder: mkdtemp's name plus 6 characters
+ * (slides-local.js 'kvbc-slides-', deck-import.js 'kvbc-deck-'). Nothing else matches. */
+const WORK_DIR_RE = /^kvbc-(slides|deck)-[A-Za-z0-9]{6}$/;
+const WORK_DIR_MAX_AGE_MS = 10 * 60 * 1000;
+
+/**
+ * A presenter's deck is unscrambled into one of those folders for PowerPoint, and removed
+ * in a `finally`. A crash or an update in the middle skips that, so at the display's start
+ * and at Cast off any such folder older than 10 minutes is removed (a job takes 4 minutes at
+ * the very most). Exact names only, real folders only (a link is never followed), never
+ * logs a name. Returns how many went. Never throws.
+ * @param {string} tmpDir @param {number} [now] @param {number} [maxAgeMs]
+ */
+function sweepWorkDirs(tmpDir, now = Date.now(), maxAgeMs = WORK_DIR_MAX_AGE_MS) {
+  let removed = 0;
+  let names = [];
+  try { names = fs.readdirSync(tmpDir); } catch { return 0; }
+  for (const name of names) {
+    if (!WORK_DIR_RE.test(name)) continue;
+    const dir = path.join(tmpDir, name);
+    try {
+      const st = fs.lstatSync(dir);
+      if (!st.isDirectory() || st.isSymbolicLink() || now - st.mtimeMs < maxAgeMs) continue;
+      fs.rmSync(dir, { recursive: true, force: true });
+      removed += 1;
+    } catch { /* locked (PowerPoint still has the file) or gone */ }
+  }
+  return removed;
 }
 
 class SlidesFailure extends Error {
@@ -428,10 +459,17 @@ function createSlidesLocal(deps = {}) {
   }
 
   // queued is handed to deck-import.js too, so every PowerPoint job waits its turn.
-  return { powerPointAvailable, exportPdf, convertSlides, convertRemote, queued };
+  /** Remove old working folders (see sweepWorkDirs); logs only a count. */
+  function sweepOld() {
+    const n = sweepWorkDirs(tempDir, now());
+    if (n) log(`slides: removed ${n} old working folder${n === 1 ? '' : 's'} left behind`);
+    return n;
+  }
+
+  return { powerPointAvailable, exportPdf, convertSlides, convertRemote, queued, sweepOld };
 }
 
 module.exports = {
   createSlidesLocal, openUpload, kindOf, magic, powerPointPids, killStrays,
-  EXPORT_PS, CLOSE_GRACE_MS, PDF_MAX, SLIDES_MAX, EXPORT_TIMEOUT_MS, PHONE_TIMEOUT_MS, PHONE_QUEUE_WAIT_MS, CONV_ID_RE, SlidesFailure,
+  EXPORT_PS, sweepWorkDirs, WORK_DIR_RE, CLOSE_GRACE_MS, PDF_MAX, SLIDES_MAX, EXPORT_TIMEOUT_MS, PHONE_TIMEOUT_MS, PHONE_QUEUE_WAIT_MS, CONV_ID_RE, SlidesFailure,
 };
