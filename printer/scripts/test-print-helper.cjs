@@ -306,7 +306,7 @@ exit 0
     check('a /print through the helper', ok.status === 200 && ok.body && ok.body.success === true && count('helper') === 1 && count('spawn') === 0, JSON.stringify(ok) + logLines().join(' | '));
     resetLog(); setModes('die');
     const r = await post('/print', { firstName: 'Eli', lastName: 'Stone', clubName: 'Cubbies', clubberId: '2' });
-    check('answers 500 with outcomeUnknown (job-puller.js: already-spooled, CHECK THE PRINTER)', r.status === 500 && r.body && r.body.outcomeUnknown === true, JSON.stringify(r));
+    check('answers 409 with outcomeUnknown: the extension never sends it again (anything under 500 is final), the job puller reads the flag first (already-spooled, CHECK THE PRINTER)', r.status === 409 && r.body && r.body.outcomeUnknown === true, JSON.stringify(r));
     check('and the label went to the printer once', count('helper') === 1 && count('spawn') === 0, logLines().join(' | '));
     const cfg = require(path.join(root, 'print-server', 'server', 'config.js')).config;
     await sleep(FAST.backoffMaxMs + 100); fresh();

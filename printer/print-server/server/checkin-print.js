@@ -461,7 +461,11 @@ async function performCheckinPrint(input) {
       });
       $eventBuffer.recordPrintFailure(`${firstName} ${lastName}`.trim(), effectiveClubName, err.message);
     }
-    return { status: 500, body: { error: err.message, ...(isDemo ? { demo: true } : {}), ...$printing.outcomeUnknownBody(err) } };
+    // 409 when the label MAY be on the paper (outcomeUnknown): the check-in extension sends any 500 once
+    // more after 3 s and would print a second tag; it treats anything under 500 as final and shows its
+    // "!" badge. The job puller reads body.outcomeUnknown before the status, so stations are unchanged.
+    const unknown = err && err.printOutcomeUnknown === true;
+    return { status: unknown ? 409 : 500, body: { error: err.message, ...(isDemo ? { demo: true } : {}), ...$printing.outcomeUnknownBody(err) } };
   } finally {
     if (!isDemo) $clubbers.releasePrint(dupKey);
     $images.dropLabelFiles(pngPath);
