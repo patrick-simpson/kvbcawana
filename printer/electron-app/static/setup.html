@@ -289,11 +289,20 @@
       $('steps').append(li);
     });
     $('back').hidden = at === 0;
-    $('skip').hidden = current !== 'signin' || signedIn;
-    $('next').textContent = current === 'done' ? 'Finish' : current === 'signin' && !signedIn ? 'Sign in' : 'Next';
+    bar();
     if (current === 'done') renderSummary();
     const focus = { signin: 'pass', name: 'name', printer: 'printer', screen: 'screen' }[current];
     if (focus) setTimeout(() => $(focus).focus(), 0);
+  }
+
+  // Going on from the passphrase signs in: not signed in yet, or somebody typed it again
+  // (a computer can look signed in here and be signed out at the church's end).
+  const signsIn = () => !signedIn || $('pass').value !== '';
+
+  function bar() {
+    const current = steps()[at];
+    $('skip').hidden = current !== 'signin' || !signsIn();
+    $('next').textContent = current === 'done' ? 'Finish' : current === 'signin' && signsIn() ? 'Sign in' : 'Next';
   }
 
   function says(id, text) { $(id).hidden = !text; $(id).textContent = text || ''; }
@@ -316,6 +325,7 @@
     } finally {
       $('sign-in').disabled = false;
       $('next').disabled = false;
+      bar();
     }
   }
 
@@ -393,10 +403,11 @@
   }
 
   async function next() {
+    if ($('next').disabled) return; // Enter pressed twice: one sign-in, one step
     const current = steps()[at];
     if (current === 'role' && !$('r-print').checked && !$('r-display').checked) { says('role-bad', 'Choose at least one.'); return; }
     says('role-bad', '');
-    if (current === 'signin' && !signedIn && !(await signIn())) return;
+    if (current === 'signin' && signsIn() && !(await signIn())) return;
     if (current === 'printer' && !$('printer').value) { says('printer-bad', 'Choose the label printer.'); return; }
     if (current === 'screen' && !hoursOk()) { $('hours-bad').hidden = false; return; }
     $('hours-bad').hidden = true;
@@ -428,8 +439,9 @@
 
   $('next').addEventListener('click', next);
   $('back').addEventListener('click', () => { at = Math.max(0, at - 1); show(); });
-  $('skip').addEventListener('click', () => { at += 1; show(); });
+  $('skip').addEventListener('click', () => { $('pass').value = ''; at += 1; show(); });
   $('sign-in').addEventListener('click', signIn);
+  $('pass').addEventListener('input', bar);
   $('pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); next(); } });
   $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); next(); } });
   $('refresh').addEventListener('click', loadPrinters);
@@ -444,7 +456,7 @@
     $('name').value = state.roles.name || '';
     $('name').placeholder = state.hostname;
     signedIn = Boolean(state.sync && state.sync.signedIn);
-    if (signedIn) says('sign-ok', 'This computer is signed in. Type the passphrase again only to sign in afresh.');
+    if (signedIn) says('sign-ok', 'This computer is signed in. If the tray asks you to sign in again, type the passphrase here.');
     $('checkin').value = state.config.checkinUrl || DEFAULT_CHECKIN;
     $('boot').checked = state.config.launchOnBoot !== false;
     for (const s of state.screens) {
