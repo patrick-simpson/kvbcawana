@@ -701,6 +701,10 @@ async function resolvePortConflict() {
 
 function startServer(config) {
   if (!roles.print) return;  // a display-only computer runs no print server
+  // The caller's copy of config.json can be old: the settings page saves a new printer straight
+  // to the file. Restarting with the old copy put the previous printer back.
+  const onDisk = loadConfig();
+  if (onDisk) { config = onDisk; currentConfig = onDisk; }
   if (serverInstance) {
     // The server that is really bound, whichever listen attempt got there
     // (the object startListening() returns is only the first attempt's).

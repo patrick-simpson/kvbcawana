@@ -18,6 +18,10 @@ describe('main.js keeps the roles apart', () => {
     assert.match(main, /if \(roles\.print\) await startPrintRole\(\);/);
   });
 
+  it('a restart of the print server reads config.json again, so a printer picked on the settings page stays picked', () => {
+    assert.match(main, /function startServer\(config\) \{\r?\n  if \(!roles\.print\) return;[^\n]*\n(?:\s*\/\/[^\n]*\n)+  const onDisk = loadConfig\(\);\r?\n  if \(onDisk\) \{ config = onDisk; currentConfig = onDisk; \}/);
+  });
+
   it('the display starts only while the display role is on', () => {
     assert.match(main, /if \(roles\.display\) display\.start\(\);/);
     assert.match(main, /if \(!roles\.display && display\.isRunning\(\)\) display\.stop\(\);/);
