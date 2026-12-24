@@ -35,6 +35,7 @@ const counts = (byClub, nowMs) => JSON.stringify({ v: 1, at: nowMs, byClub });
 /** The page at `nowMs`, with the moves on unless told otherwise. `k.anims` is every animate() call. */
 function boot(nowMs, { byClub = { journey: 7, trek: 5 }, motion = true, joy = joyRule, url = 'https://example.test/' } = {}) {
   const anims = [];
+  const entrances = new Map();
   const k = bootKiosk(ROUTES, { 'journey.captions': 'off', [COUNTS]: counts(byClub, nowMs) }, undefined, (window) => {
     pinClock(window, nowMs);
     window.journeyClubNightModule = clubNight;
@@ -42,9 +43,13 @@ function boot(nowMs, { byClub = { journey: 7, trek: 5 }, motion = true, joy = jo
     if (joy) window.journeyJoyModule = joy;
     window.matchMedia = (query) => ({ matches: !motion && /prefers-reduced-motion:\s*reduce/.test(query), media: query, addEventListener() {}, removeEventListener() {} });
     window.Element.prototype.animate = function animate(frames, options) {
-      const anim = { el: this, frames, options, live: true, cancel() { this.live = false; } };
+      const anim = { el: this, frames, options, live: true, get playState() { return this.live ? 'running' : 'idle'; }, cancel() { this.live = false; } };
       anims.push(anim);
       return anim;
+    };
+    // As in a browser: the moves' own animations are in this list too, and what the stylesheet plays has a name.
+    window.Element.prototype.getAnimations = function getAnimations({ subtree = false } = {}) {
+      return [...anims.filter((a) => a.live && (a.el === this || (subtree && this.contains(a.el)))), ...(entrances.get(this) ?? [])];
     };
     const css = window.getComputedStyle.bind(window);
     window.getComputedStyle = (...a) => {
@@ -66,6 +71,7 @@ function boot(nowMs, { byClub = { journey: 7, trek: 5 }, motion = true, joy = jo
   k.names = (club) => k.document.querySelector(`#gap-welcome-${club} .gap-welcome-names`).textContent;
   k.copy = () => [...k.document.querySelectorAll('.jm-friend-word')].map((w) => w.textContent);
   k.anims = anims;
+  k.enters = (el, on = true) => (on ? entrances.set(el, [{ animationName: 'jm-pop-up', playState: 'running' }]) : entrances.delete(el));
   k.live = () => anims.filter((a) => a.live);
   k.$ = (id) => k.document.getElementById(id);
   k.up = (id) => !k.$(id).classList.contains('hidden');
@@ -151,6 +157,44 @@ test('the number goes down or away without a move, and two turns are 2 s apart: 
     assert.equal(k.up('journey-chip'), false);
     assert.equal(k.document.querySelector('.jm-turn'), null);
     assert.equal(k.live().length, 0);
+  } finally {
+    k.close();
+  }
+});
+
+test('a second child while the number still turns: it is not refused, but turns over when its time comes (both chips)', async () => {
+  for (const [club, when, from] of [['journey', SPLASH, 7], ['trek', TREK, 5]]) {
+    const k = boot(when);
+    try {
+      await ticks();
+      k.window.pollSchedule();
+      k.count({ journey: 7, trek: 5, [club]: from + 1 });
+      assert.equal(k.playing(), `${club}-count`, club);
+      assert.ok(k.$(`${club}-chip`).getAnimations().length, 'the turn moves the chip itself');
+      await wait(400);
+      k.count({ journey: 7, trek: 5, [club]: from + 2 });
+      assert.equal(chipText(k, club), String(from + 1), `${club}: the next one waits`);
+      await wait(1750);
+      assert.equal(k.playing(), `${club}-count`, `${club}: and then it turns`);
+      assert.equal(chipText(k, club), String(from + 2));
+      assert.deepEqual([...k.document.querySelectorAll('.jm-turn-digit')].map((d) => d.dataset.ch), [String(from + 1), String(from + 2)], club);
+    } finally {
+      k.close();
+    }
+  }
+});
+
+test('while the chip itself is still coming in, the number just changes', async () => {
+  const k = boot(SPLASH);
+  try {
+    await ticks();
+    k.enters(k.$('journey-chip'));
+    k.count({ journey: 8, trek: 5 });
+    assert.equal(k.playing(), null);
+    assert.equal(chipText(k, 'journey'), '8');
+    k.enters(k.$('journey-chip'), false);
+    k.count({ journey: 9, trek: 5 });
+    assert.equal(k.playing(), 'journey-count');
   } finally {
     k.close();
   }

@@ -7899,9 +7899,12 @@ function joyCalm({ place }) {
   return !checkinView.classList.contains('hidden') || !gapView.classList.contains('hidden') || !!motionStinger;
 }
 
-/** Is something still moving this element (its entrance), or with `subtree` anything in it? */
+/* Is the page still moving this element (its entrance), or with `subtree`
+   anything in it? Only what the stylesheet plays counts (it has a name). The
+   moves here are played with animate(): a turning number moves its own chip,
+   and the next one, asked for meanwhile, must wait for it and not be refused. */
 function joyMoving(el, options) {
-  return typeof el.getAnimations === 'function' && el.getAnimations(options).some((a) => a.playState === 'running');
+  return typeof el.getAnimations === 'function' && el.getAnimations(options).some((a) => a.playState === 'running' && !!a.animationName);
 }
 
 /* Someone is at the screen: any mouse move, touch, key or press from the phone
