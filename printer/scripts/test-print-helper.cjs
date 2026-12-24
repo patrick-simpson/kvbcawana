@@ -77,7 +77,14 @@ case "$*" in
     done
     echo "eof $$" >> "$D/log"
     ;;
-  *) echo "spawn $*" >> "$D/log" ;;
+  *)
+    echo "spawn $*" >> "$D/log"
+    case "$(head -n 1 "$D/cold" 2>/dev/null)" in
+      sending-hang) echo "AWANA-SENDING"; exec sleep 30 ;;
+      hang) exec sleep 30 ;;
+      sending-ok) echo "AWANA-SENDING" ;;
+    esac
+    ;;
 esac
 exit 0
 ` });
@@ -293,6 +300,37 @@ exit 0
     resetLog(); setModes();
     await printing.printLabel(png('after'), 'Fake');
     check('the next label after the rest starts a new helper', count('start') === 1 && count('helper') === 1, logLines().join(' | '));
+  }
+
+  console.log('\nthe one-shot PowerShell: a kill for time is unknown only after the script said it was sending');
+  {
+    const cfg = require(path.join(root, 'print-server', 'server', 'config.js')).config;
+    const setCold = (v) => fs.writeFileSync(path.join(D, 'cold'), v ? v + '\n' : '');
+    check('the script writes the marker (and flushes it) right before Print()', printing.LABEL_SCRIPT.includes(`[Console]::Out.WriteLine('${printing.PRINT_SENDING_MARK}'); [Console]::Out.Flush()\n$pd.Print()`), printing.LABEL_SCRIPT.slice(-160));
+    process.env.AWANA_PRINT_HELPER = '0';   // the helper is off: every label goes the one-shot way
+    printing.setScriptTimeoutForTests(500);
+    const saved = cfg.backupPrinterName;
+    cfg.backupPrinterName = 'Backup';
+    resetLog(); setCold('sending-hang');
+    const a = await settle(printing.printLabel(png('cold-a'), 'Fake'));
+    check('killed after the marker: the caller hears it may have printed', !a.ok && a.e.printOutcomeUnknown === true && /may or may not have printed/.test(a.e.message), a.ok ? 'printed' : a.e.message);
+    check('and nothing ran twice: one start, no retry, no backup printer', count('spawn') === 1, logLines().join(' | '));
+    resetLog(); setCold('hang');
+    cfg.backupPrinterName = '';
+    const b = await settle(printing.printLabel(png('cold-b'), 'Fake'));
+    check('killed before the marker: nothing reached the printer, a plain failure after its one retry', !b.ok && !b.e.printOutcomeUnknown && count('spawn') === 2, b.ok ? 'printed' : `${b.e.message} | ${logLines().join(' | ')}`);
+    resetLog(); setCold('sending-ok');
+    const logged = [];
+    const realLog = console.log;
+    console.log = (...x) => { logged.push(x.join(' ')); };
+    let c;
+    try { c = await settle(printing.printLabel(png('cold-c'), 'Fake')); } finally { console.log = realLog; }
+    check('a normal print still works', c.ok === true && count('spawn') === 1);
+    check('and the marker line never reaches the log', !logged.some((l) => l.includes(printing.PRINT_SENDING_MARK)), logged.join(' | '));
+    setCold(''); printing.setScriptTimeoutForTests(15000);
+    cfg.backupPrinterName = saved;
+    process.env.AWANA_PRINT_HELPER = '1';
+    fresh();
   }
 
   console.log('\n/print: an unknown outcome is never a refusal a station job could re-run');

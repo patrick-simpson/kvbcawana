@@ -19,6 +19,9 @@ const $printerRepair = lazy('./printer-repair');
 // What other modules (and server.js) read from this one; live bindings, so cycles are safe.
 Object.defineProperties(exports, {
   backupPrinter: { enumerable: true, get: () => backupPrinter },
+  LABEL_SCRIPT: { enumerable: true, get: () => LABEL_SCRIPT },
+  PRINT_SENDING_MARK: { enumerable: true, get: () => PRINT_SENDING_MARK },
+  setScriptTimeoutForTests: { enumerable: true, get: () => setScriptTimeoutForTests },
   cupsPrinterRows: { enumerable: true, get: () => cupsPrinterRows },
   printerFallbackWarnings: { enumerable: true, get: () => printerFallbackWarnings },
   printerJobs: { enumerable: true, get: () => printerJobs },
@@ -148,6 +151,13 @@ function outcomeUnknownBody(e) {
 // name outside the one rule (security.js isSafePrinterName) is refused before anything runs.
 // PRINT_PAGE_PS (print-helper.js, fixed text too) draws the page: the printer's own dots
 // when it has 203 to the inch, else the picture fitted to the page.
+// The one line the one-shot script writes (and flushes) right before $pd.Print(): from then on the
+// job may be in the spooler. A kill for time AFTER it is an unknown outcome (never retried, no
+// backup printer); a kill BEFORE it (PowerShell or Add-Type still starting, which a cold printer
+// can take 15 to 30 s over, changes.md) never reached the printer, so it is retried as ever.
+// The line never goes to the log (printImageScript). The script is fixed text, so the line is
+// written out in it, and test-print-helper.cjs pins that it matches this constant.
+const PRINT_SENDING_MARK = 'AWANA-SENDING';
 const LABEL_SCRIPT = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -159,6 +169,7 @@ $pd | Add-Member -NotePropertyName LabelImagePath -NotePropertyValue $env:AWANA_
 $pd.add_PrintPage({
   ${PRINT_PAGE_PS}
 })
+[Console]::Out.WriteLine('AWANA-SENDING'); [Console]::Out.Flush()
 $pd.Print()
 $pd.Dispose()
 `.trim();
@@ -200,12 +211,24 @@ function psEnv(vars) {
 // One label the old way: its own PowerShell, the fixed script written to a temp .ps1.
 async function printImageScript(psPath, imagePath, printerName) {
   fs.writeFileSync(psPath, LABEL_SCRIPT, 'utf8');
-  const result = await runPowerShell(['-File', psPath], {
-    timeout: 15000,
-    env: psEnv({ AWANA_LABEL_PRINTER: String(printerName || ''), AWANA_LABEL_IMAGE: String(imagePath) }),
-  });
-  if (result && result.trim()) console.log('[print] PowerShell:', result.trim());
+  let result;
+  try {
+    result = await runPowerShell(['-File', psPath], {
+      timeout: scriptTimeoutMs,
+      env: psEnv({ AWANA_LABEL_PRINTER: String(printerName || ''), AWANA_LABEL_IMAGE: String(imagePath) }),
+    });
+  } catch (e) {
+    // Killed for time after the script said it was sending: the label may be in the queue.
+    if (e && (e.killed === true || e.code === 'ETIMEDOUT') && String(e.stdout || '').includes(PRINT_SENDING_MARK)) {
+      throw Object.assign(new Error('The label printer did not answer in time: the label may or may not have printed. Check the printer before printing it again.'), { printOutcomeUnknown: true });
+    }
+    throw e;
+  }
+  result = String(result || '').split(PRINT_SENDING_MARK).join('').trim();
+  if (result) console.log('[print] PowerShell:', result);
 }
+let scriptTimeoutMs = 15000;
+function setScriptTimeoutForTests(ms) { scriptTimeoutMs = ms; }
 
 async function printImageNow(imagePath, printerName) {
   assertSafePrinter(printerName);
