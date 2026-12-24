@@ -47,7 +47,7 @@ describe('the check-in page', () => {
     assert.match(src, /if \(e && e\.code === 'busy'\) \{ setBusy\(e\.retryAfterMs\); scheduleRosterPoll\(\(e\.retryAfterMs \|\| 5000\) \+ 250\); return; \}/);
     assert.match(src, /var FAMILIES_EVERY_MS = 30 \* 60 \* 1000;/);
     // the roster is the one tick's only TwoTimTwo-backed call; nothing else polls on a timer
-    assert.equal((src.match(/setInterval\(/g) || []).length, 4, 'only the three countdowns and the waiting Cubbies\' sign tick (the passphrase lockout, the roster\'s busy note, a queued job\'s automatic retry, the sign\'s line)');
+    assert.equal((src.match(/setInterval\(/g) || []).length, 5, 'only the three countdowns, the waiting Cubbies\' sign tick and the out-of-date check (the passphrase lockout, the roster\'s busy note, a queued job\'s automatic retry, the sign\'s line, the site\'s version stamp: a static file, never TwoTimTwo)');
     // the sign's tick changes words only: it calls nothing
     assert.match(src, /if \(!waitTimer\) waitTimer = setInterval\(function\(\) \{\n\s+var now = document\.querySelector\('#list \.wait-line'\);/);
     // A busy Worker is a countdown and an automatic retry of that one job (owner 2026-10-12), never a hammer.
@@ -63,7 +63,7 @@ describe('the check-in page', () => {
     assert.match(src, /if \(NO_CLUB\) list\.appendChild\(noClubNote\(\)\);\n\s+else if \(!rosterLoaded\)/);
     assert.match(src, /noClubWords = m\[0\]\.noClubWords;/);
     // no search box, no printer line, no busy or stale note while it shows
-    assert.match(src, /#main-screen\.no-club \.search \.box,[^{]*#main-screen\.no-club \.statusline \{ display: none !important; \}/);
+    assert.match(src, /#main-screen\.no-club \.search \.box,[^{]*#main-screen\.no-club \.statusline, #main-screen\.no-club \.print-help \{ display: none !important; \}/);
     // a write the Worker refuses no-club asks the roster again at once, so the note replaces the list
     assert.match(src, /job\.onFail\(e\);\n\s+if \(e && e\.code === 'no-club'\) scheduleRosterPoll\(0\);/);
   });

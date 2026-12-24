@@ -193,6 +193,14 @@
   .undo-btn { flex: none; border: none; cursor: pointer; min-height: 60px; min-width: 120px; padding: 0 22px; border-radius: 16px;
     background: var(--c-sun); color: var(--c-ink); font-family: var(--f-shout); font-size: 28px; }
   .undo-bar :focus-visible { outline-color: var(--c-sun); }
+  /* An out-of-date page (the site's build stamp moved on): one bar, one button. Shown only on the site's copy. */
+  .reload-bar { position: fixed; left: 50%; top: calc(8px + env(safe-area-inset-top)); translate: -50% 0; z-index: 18;
+    width: min(560px, calc(100vw - 24px)); display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 18px; border-radius: 20px;
+    background: var(--c-ink); color: #fff; font-weight: 700; font-size: 17px; line-height: 1.3; box-shadow: 0 8px 24px rgba(15,23,42,.3); }
+  .reload-bar[hidden] { display: none; }
+  .reload-bar span { flex: 1; min-width: 0; }
+  .reload-bar button { flex: none; border: none; cursor: pointer; min-height: 48px; padding: 0 20px; border-radius: 14px; background: var(--c-sun); color: var(--c-ink); font: inherit; font-weight: 800; }
+  .reload-bar :focus-visible { outline-color: var(--c-sun); }
   .undo-drain { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--c-sun); transform-origin: 0 50%; animation: undodrain 10s linear both; }
   @keyframes undodrain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
   body.has-undo .list { padding-bottom: calc(130px + env(safe-area-inset-bottom)); }
@@ -584,6 +592,11 @@
 </div>
 
 <div class="toast" id="toast" role="status"></div>
+
+<div class="reload-bar" id="reload-bar" role="status" hidden>
+  <span>This page is out of date.</span>
+  <button id="reload-btn" type="button">Reload</button>
+</div>
 
 <div class="undo-bar" id="undo-bar" role="status" hidden>
   <span class="undo-msg" id="undo-msg"></span>
@@ -2938,6 +2951,52 @@ $('print-looked').addEventListener('click', function() {
     refreshStatus();
   }, function() { b.disabled = false; toast('Could not clear it. Try again.', 4000, null, null, 'bad'); });
 });
+// ── An out-of-date page says so ─────────────────────────────────────────────
+// The site stamps this page with a build id (<meta name="awana-build">) and serves the
+// same id at /checkin/version.json. A tab left open all week asks every 3 minutes; when the
+// answer is different the bar offers Reload, and the page reloads by itself only when
+// nothing is waiting, nobody has touched it for half a minute and it is before 5 pm.
+// No stamp (the print app's own copy, a dev server) means it never asks.
+var RELOAD_CHECK_MS = 3 * 60 * 1000;
+var RELOAD_IDLE_MS = 30 * 1000;
+var RELOAD_BEFORE_HOUR = 17;
+function reloadMayHappen(f) {
+  if (f.queueBusy || f.stateCount || f.opsCount || f.outCount || f.sheetOpen || f.undoShowing || f.search || f.typing) return false;
+  return f.idleMs >= RELOAD_IDLE_MS && f.hour < RELOAD_BEFORE_HOUR;
+}
+function pageIsStill() {
+  var a = document.activeElement;
+  return reloadMayHappen({
+    queueBusy: queueBusy(), stateCount: Object.keys(STATE).length, opsCount: Object.keys(OPS).length, outCount: Object.keys(OUT).length,
+    sheetOpen: !!openSheet || $('fampage').classList.contains('on'), undoShowing: !$('undo-bar').hidden,
+    search: !!$('search').value, typing: !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName),
+    idleMs: Date.now() - lastTouch, hour: new Date().getHours()
+  });
+}
+(function() {
+  var meta = document.querySelector('meta[name="awana-build"]'), mine = meta ? (meta.getAttribute('content') || '') : '';
+  if (!mine || !window.fetch) return;
+  var stale = false, lastLook = 0;
+  function reloadNow() { location.reload(); }
+  $('reload-btn').addEventListener('click', reloadNow);
+  function look() {
+    if (document.hidden && !stale) return;
+    lastLook = Date.now();
+    fetch('/checkin/version.json?awanaBuild=' + Date.now(), { cache: 'no-store' }).then(function(r) { return r.ok ? r.json() : null; }).then(function(j) {
+      var now = j && typeof j.build === 'string' ? j.build.trim() : '';
+      if (!now || now === mine) return;
+      stale = true;
+      $('reload-bar').hidden = false;
+      if (pageIsStill()) reloadNow();
+    }).catch(function() {});
+  }
+  // One timer: every 20 seconds it asks the idle test once the page knows it is old, and asks the site every 3 minutes.
+  setInterval(function() {
+    if (stale) { if (pageIsStill()) reloadNow(); return; }
+    if (Date.now() - lastLook >= RELOAD_CHECK_MS - 1000) look();
+  }, 20000);
+  document.addEventListener('visibilitychange', function() { if (!document.hidden) look(); });
+})();
 document.addEventListener('visibilitychange', function() {
   if (document.hidden || !unlockedState || !pollActive) return;
   scheduleRosterPoll(Math.max(0, busyUntil - Date.now()));
