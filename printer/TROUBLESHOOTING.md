@@ -104,7 +104,8 @@ report it: the service's readers need an update.
 3. The settings page → Printing → At the laptop shows the printer, its
    warnings and a list of the tags that failed tonight (shown only when one failed). **CHECK THE PRINTER** means a label
    was sent and its outcome is unknown: look, reprint if it is missing, then
-   press *I looked at it*.
+   press *I looked at it* (settings page, Printing, At the laptop), or click the tray
+   item that says a label may not have come out.
 
 ---
 

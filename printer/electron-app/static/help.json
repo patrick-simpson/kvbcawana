@@ -29,7 +29,7 @@
     "lookedat": {
       "text": "I looked at it",
       "in": "lobby/src/components/settings/AtTheLaptop.jsx",
-      "where": "settings page, Check the printer card"
+      "where": "settings page, Printing, At the laptop"
     },
     "clearwaiting": {
       "text": "Clear waiting labels",
@@ -122,9 +122,9 @@
       "see": "A note says CHECK THE PRINTER.",
       "steps": [
         "A tag was sent. The app cannot tell if it came out.",
-        "Count the tags in your hand against the children checked in.",
+        "Count the tags against the children checked in.",
         "Reprint any tag that is missing.",
-        "Then click [[lookedat]]. The note goes away."
+        "Then click [[lookedat]] under Printing, At the laptop, or the tray item. The note goes away."
       ],
       "sheet": false
     },

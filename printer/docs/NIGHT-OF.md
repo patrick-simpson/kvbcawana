@@ -41,7 +41,9 @@ it must be loaded in Chrome once (SETUP.md, step 2).
   printed before come back as chips; the **×** forgets one.
 - **CHECK THE PRINTER** on the tray or the settings page: a label went to the
   printer and the app could not tell whether it came out. Look at the
-  printer, reprint if it is missing, then press *I looked at it*.
+  printer, reprint if it is missing, then press *I looked at it* (settings page,
+  Printing, At the laptop), or click the tray item that says a label may not have
+  come out.
 
 ## Paper sheet when the internet is down
 
