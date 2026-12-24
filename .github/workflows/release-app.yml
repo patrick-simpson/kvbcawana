@@ -575,9 +575,55 @@ jobs:
           PROCESS_NAME: ${{ inputs.process-name }}
         run: Get-Process $env:PROCESS_NAME -ErrorAction SilentlyContinue | Stop-Process -Force
 
+  # The way every church computer reaches this version: the last good installer, then this one
+  # over it, on a seeded print folder (.github/scripts/upgrade-test.ps1). Never prints. It runs
+  # beside the smoke test and the release waits for it, but a failure here does NOT stop the release
+  # yet (continue-on-error): it has never run, and a runner problem must not hold back a club night.
+  # Read its red mark and its summary. When it has passed on a few releases, remove continue-on-error.
+  upgrade-test:
+    needs: [tag, build]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.tag.outputs.sha }}
+
+      - name: Download this release's installer
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: installer
+
+      - name: Download the last good installer
+        shell: bash
+        run: |
+          tag="$(tr -d '\r\n ' < site/updates/printer/last-good.txt)"
+          echo "Last good: $tag"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'KVBC-Awana-Setup.exe' --dir old-installer
+          echo "OLD_VERSION=${tag#printer-v}" >> "$GITHUB_ENV"
+
+      - name: Install the old one, upgrade it, check what is left
+        shell: pwsh
+        run: |
+          ./.github/scripts/upgrade-test.ps1 `
+            -OldInstaller "$PWD\old-installer\KVBC-Awana-Setup.exe" `
+            -NewInstaller "$PWD\installer\KVBC-Awana-Setup.exe" `
+            -OldVersion $env:OLD_VERSION -NewVersion "${{ inputs.version }}"
+
+      - name: Stop app
+        if: always()
+        shell: pwsh
+        run: Get-Process 'KVBC Awana' -ErrorAction SilentlyContinue | Stop-Process -Force
+
   release:
-    # Publish only after the INSTALLED app passed the smoke test.
-    needs: [tag, smoke-test]
+    # Publish only after the INSTALLED app passed the smoke test, and the upgrade test has had its say.
+    needs: [tag, smoke-test, upgrade-test]
     runs-on: ubuntu-24.04
     # Download, publish, write the feed, dispatch the site build: minutes.
     timeout-minutes: 20
