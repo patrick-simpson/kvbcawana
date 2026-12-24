@@ -1760,7 +1760,7 @@ app.whenReady().then(async () => {
         hostname: os.hostname(),
         roles,
         config: { printerName: cfg.printerName || '', checkinUrl: cfg.checkinUrl || '', launchOnBoot: cfg.launchOnBoot !== false },
-        display: { settings: d.settings, monitorId: here ? here.id : null },
+        display: { settings: d.settings, monitorId: here ? here.id : null, monitorGone: Boolean(d.monitor && !here) },
         screens: CHOOSABLE.map(({ id, name, defaults }) => ({ id, name, ...(defaults ? { hours: defaults.hours } : {}) })),
         sync: syncSession.status(),
       };

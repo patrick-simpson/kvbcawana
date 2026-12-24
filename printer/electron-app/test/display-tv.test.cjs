@@ -668,3 +668,80 @@ describe('from one screen to the next without the Windows desktop (display-1)', 
     expect([address(), old.dead]).toEqual([PROJECTOR, true]);
   });
 });
+
+describe('"Set up this computer" on a computer whose TV is up (code-shape-4, windows-6)', () => {
+  const { LAPTOP, TV } = require('./display-world.cjs');
+  const THURSDAY = '2026-11-12T17:00:00'; // no club
+  const LOBBY = 'https://awana.kvbchurch.org/lobby/index.html';
+  const hours = { start: '16:00', end: '20:00' };
+  async function up(iso, how) {
+    start(iso, how);
+    const tv = await drawn(w.tv());
+    await pass(3 * S);
+    tv.calls.length = 0;
+    return tv;
+  }
+
+  it('Cast is on: Finish leaves it on, with its controls and its room', async () => {
+    const said = [];
+    start(THURSDAY, { state: { settings: { screen: 'lobby' } }, opts: { onCast: (on) => said.push(on) } });
+    w.display.castOn();
+    const tv = await drawn(w.tv());
+    await pass(3 * S);
+    const desk = w.window('Cast control');
+    // What an older page sent (nothing to choose, so an empty word), what this one sends, and
+    // a page that was open before Cast was turned on.
+    for (const screen of ['', undefined, 'projector']) {
+      expect(w.display.configure({ screen, hours, monitorId: TV.id }).screen).toBe('cast');
+      await pass(2 * S);
+      expect([w.tv() === tv, w.seen() === tv, tv.webContents.crashed, tv.webContents.loads.length]).toEqual([true, true, 0, 1]);
+      expect([Boolean(desk), w.window('Cast control') === desk]).toEqual([true, true]);
+    }
+    expect(said).toEqual([true]);
+    w.display.castOff(); // and then back to the screen from before it
+    expect([w.display.info().settings.screen, said]).toEqual(['lobby', [true, false]]);
+  });
+
+  it('a new name or a new sign-in: the TV does not blink, its page is not loaded again', async () => {
+    const tv = await up(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
+    w.display.configure({ screen: 'lobby', hours, monitorId: TV.id });
+    await pass(3 * S);
+    expect([w.tv() === tv, tv.dead, tv.calls, tv.webContents.loads, tv.webContents.crashed]).toEqual([true, false, [], [LOBBY], 0]);
+  });
+
+  it('another monitor: the page moves there as it is, and the Cast controls make room', async () => {
+    start(THURSDAY, { state: { settings: { screen: 'cast' }, castReturn: 'lobby' } });
+    const tv = await drawn(w.tv());
+    const desk = w.window('Cast control');
+    desk.isMaximized = () => false;
+    desk.maximize = () => {};
+    expect([tv.bounds.x, desk.bounds.x]).toEqual([1920, 0]);
+    w.display.configure({ hours, monitorId: LAPTOP.id });
+    expect([w.tv() === tv, tv.full, tv.bounds.x, tv.webContents.loads.length]).toEqual([true, true, 0, 1]);
+    expect([w.window('Cast control') === desk, desk.bounds.x >= 1920, w.saved().display.id]).toEqual([true, true, LAPTOP.id]);
+  });
+
+  it('new hours still close it and open it', async () => {
+    const tv = await up(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
+    w.display.configure({ screen: 'lobby', hours: { start: '16:00', end: '18:00' } });
+    expect([tv.dead, w.tv()]).toEqual([true, undefined]);
+    w.display.configure({ hours });
+    expect(w.tv().webContents.loads).toEqual([LOBBY]);
+  });
+
+  it('another screen comes up, also after somebody had put the last one away', async () => {
+    await up(THURSDAY, { state: { settings: { screen: 'cast' }, castReturn: 'lobby' } });
+    w.display.castOff();
+    w.display.menuGroups().screen.find((x) => /^Hide/.test(x.label)).click();
+    expect(w.tv()).toBe(undefined);
+    w.display.configure({ screen: 'classroom', hours });
+    expect(w.tv().webContents.loads).toEqual(['https://awana.kvbchurch.org/classroom/']);
+  });
+
+  it('with the Display role off nothing is up: a computer that last had Cast takes the screen chosen', () => {
+    start(THURSDAY, { state: { settings: { screen: 'cast' }, castReturn: 'lobby' } });
+    w.display.stop();
+    expect(w.display.configure({ screen: 'projector', hours, monitorId: TV.id }).screen).toBe('projector');
+    expect(w.display.configure({ screen: '', hours }).screen).toBe('projector'); // an empty word is no choice
+  });
+});

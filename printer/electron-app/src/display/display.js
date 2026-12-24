@@ -1797,11 +1797,17 @@ function createDisplay(opts) {
    * The wizard's choices (and, later, /settings'): screen, hours, and a
    * monitor by its Electron display id. Works whether or not the role is
    * running yet (state.json is the record).
+   *
+   * The TV is left alone unless its screen or its monitor really changed (13.0.0): until
+   * then every Finish, for a new name or a new sign-in, closed it and loaded it again. And
+   * Cast goes on and off by its own switch, never from here: while it is on the screen
+   * asked for is not taken, or Cast's controls and its room would stay behind without it.
    */
   function configure({ screen: screenId, hours: h, monitorId } = {}) {
     if (!running) loadState();
     const was = state.settings.screen;
-    if (typeof screenId === 'string') state.settings = settingsForScreen(state.settings, screenId);
+    const castIsOn = running && was === 'cast';
+    if (!castIsOn && CHOOSABLE.some(({ id }) => id === screenId)) state.settings = settingsForScreen(state.settings, screenId);
     if (h && typeof h === 'object') state.settings = normalizeSettings({ ...state.settings, hours: h });
     if (monitorId != null) {
       const d = screen.getAllDisplays().find((x) => x.id === monitorId);
@@ -1809,10 +1815,17 @@ function createDisplay(opts) {
     }
     saveState();
     if (running) {
-      // A new screen or monitor reopens it; new hours alone (from /settings)
-      // only open or close it on the next evaluate, like setHours.
-      if (typeof screenId === 'string' || monitorId != null) { stepAside(was); evaluate(); loadConfigScreen(); }
-      else { evaluate(); pushConfigState(); }
+      if (state.settings.screen !== was) {
+        blackDismissed = false; // as setScreen: a screen chosen by hand comes up
+        stepAside(was);
+        evaluate();
+        loadConfigScreen();
+      } else {
+        // Another monitor: the page moves there as it is. New hours only open or close it.
+        if (monitorId != null) { place(); castDesk.refresh(); }
+        evaluate();
+        pushConfigState();
+      }
     }
     return state.settings;
   }

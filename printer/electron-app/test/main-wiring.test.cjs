@@ -60,6 +60,10 @@ describe('the wizard', () => {
     assert.ok(fs.existsSync(path.join(__dirname, '..', '..', 'print-server', 'public', 'brand', 'fonts.css')));
   });
 
+  it('is told when the screen\'s own monitor is not there now, so the only one left is not taken for a choice', () => {
+    assert.match(main, /monitorId: here \? here\.id : null, monitorGone: Boolean\(d\.monitor && !here\) \}/);
+  });
+
   it('never stores the passphrase: the field is cleared after a good sign-in', () => {
     assert.match(setup, /\$\('pass'\)\.value = '';/);
     assert.doesNotMatch(main, /saveConfig\(\{[^}]*passphrase/);
