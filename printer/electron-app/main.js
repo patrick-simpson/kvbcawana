@@ -1167,9 +1167,12 @@ async function startPrintRole({ fromWizard = false } = {}) {
       sleep: (ms) => new Promise(r => setTimeout(r, ms)),
       log: (m) => console.log(m),
     }).catch((e) => console.warn('[chrome] restart failed:', e && e.message));
-  } else if (!isAutoStart || fromWizard) {
+  } else if (!(isAutoStart || process.argv.includes('--updated')) || fromWizard) {
     // On login-item auto-start stay silent; only open the browser when a
-    // person launched the app (or just finished setting it up).
+    // person launched the app (or just finished setting it up). The installer
+    // relaunches after an update with --updated and no --auto-start: that is
+    // not a person opening the app, and a second check-in tab in front of the
+    // one in use would lose its walk-in and checked-out lists.
     openExternalSafely(config.checkinUrl, fromWizard ? 'setup' : 'startup');
   }
 
