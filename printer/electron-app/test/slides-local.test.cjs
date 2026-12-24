@@ -207,6 +207,41 @@ describe('exportPdf', () => {
     assert.equal(runs.length, 2);
     assert.ok(runs[1].opts.env.AWANA_SLIDES_IN.endsWith('in.odp'));
   });
+  it('a job that waits over its limit behind another is answered busy at once; its turn then does nothing', async () => {
+    let release;
+    const first = new Promise((r) => { release = r; });
+    const { s, runs } = make({ script: (run, n) => (n === 1 ? { wait: first } : {}) });
+    const a = s.exportPdf(deck(), 'pptx');
+    const b = s.exportPdf(deck(), 'pptx', { maxWaitMs: 40 });
+    const t0 = Date.now();
+    await assert.rejects(b, (e) => e.reason === 'busy');
+    assert.ok(Date.now() - t0 < 1000, 'answered long before the first job ended');
+    release();
+    await a;
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(runs.length, 1, 'PowerPoint is never asked for the job that was given up');
+  });
+  it('a job whose turn comes inside its limit runs normally', async () => {
+    const { s, runs } = make();
+    assert.ok((await s.exportPdf(deck(), 'pptx', { maxWaitMs: 500 })).length > 0);
+    assert.equal(runs.length, 1);
+  });
+  it('powerPointAvailable keeps a yes but asks again after a no (a PowerPoint installed later is noticed)', async () => {
+    let t = 1000;
+    let installed = false;
+    let calls = 0;
+    const s = createSlidesLocal({ platform: 'win32', now: () => t, execFile: (c, a, o, cb) => { calls++; cb(installed ? null : new Error('none'), '', ''); } });
+    assert.equal(await s.powerPointAvailable(), false);
+    assert.equal(await s.powerPointAvailable(), false);
+    assert.equal(calls, 1, 'a no is not asked again at once');
+    installed = true;
+    t += 31000;
+    assert.equal(await s.powerPointAvailable(), true);
+    installed = false;
+    t += 600000;
+    assert.equal(await s.powerPointAvailable(), true);
+    assert.equal(calls, 2, 'a yes is kept');
+  });
   it('powerPointAvailable reads HKCR\\PowerPoint.Application\\CurVer once; never on another system', async () => {
     const calls = [];
     const { s } = make({ execFile: (cmd, args, o, cb) => { calls.push([cmd, ...args]); cb(null, '', ''); } });
@@ -414,6 +449,28 @@ describe('the phone\'s upload (convertRemote)', () => {
     const c = server({ job: await scramble(deck(), key), key, resultStatus: 409 });
     assert.equal((await make({ fetch: c.fetch }).s.convertRemote(ID, { base: BASE, session: 's' })).ok, false);
     assert.equal(c.calls.at(-1).url, `${URL0}/failed`);
+  });
+  it('a phone job queued behind a long desk job goes straight back to the cloud, and gets the shorter time-out', async () => {
+    const key = newKey();
+    const srv = server({ job: await scramble(deck(), key), key });
+    let release;
+    const hold = new Promise((r) => { release = r; });
+    const tempDir = tempRoot();
+    const fake = fakeSpawner((run, n) => (n === 1 ? { wait: hold } : {}));
+    const s = createSlidesLocal({ platform: 'win32', tempDir, spawn: fake.spawn, execFile: yes, fetch: srv.fetch, phoneQueueWaitMs: 40 });
+    const desk = s.exportPdf(deck(), 'pptx');
+    const r = await s.convertRemote(ID, { base: BASE, session: 's' });
+    assert.deepEqual(r, { ok: false, reason: 'busy' });
+    assert.equal(srv.calls.at(-1).url, `${URL0}/failed`, 'the cloud is told at once');
+    release();
+    await desk;
+    assert.equal(fake.runs.length, 1);
+  });
+  it('the phone gets 45 s, the desk 90 s', () => {
+    const { PHONE_TIMEOUT_MS, EXPORT_TIMEOUT_MS } = require('../src/display/slides-local');
+    assert.equal(PHONE_TIMEOUT_MS, 45000);
+    assert.equal(EXPORT_TIMEOUT_MS, 90000);
+    assert.ok(PHONE_TIMEOUT_MS < 150000 / 2);
   });
   it('a job that is not waiting (404) is left alone; a bad id, no sign-in or another address asks nothing', async () => {
     const key = newKey();
