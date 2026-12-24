@@ -32,6 +32,11 @@
       "url": "https://awana.kvbchurch.org/updates/printer/"
     },
     "electronLanguages": ["en-US"],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false
+    },
     "win": {
       "target": "nsis",
       "icon": "build/icon.ico"
