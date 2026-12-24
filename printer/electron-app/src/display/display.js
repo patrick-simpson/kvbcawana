@@ -856,7 +856,9 @@ function createDisplay(opts) {
    * alone (its page, and the deck opened in it, are not reloaded); the same screen
    * put away (closed by hand, the tray's Hide) comes back. With `keepSettings` (a
    * phone's Send to a TV, weekly review IP-20261216-01) the screen's defaults are NOT
-   * applied: a phone never changes this computer's hours or shutdown.
+   * applied: a phone never changes this computer's hours or shutdown. Outside those hours
+   * a phone's screen comes up for the tray's three hours (Show now), without taking the
+   * keyboard: until 13.0.0 the phone said "the TV switches" and nothing came up.
    * @param {string} id
    * @param {{keepSettings?: boolean}} [how]
    */
@@ -865,6 +867,12 @@ function createDisplay(opts) {
     // A Hide (or a Show) from the tray is let go, as Resume schedule does: the
     // screen is up whenever it is the chosen screen and nothing hides it.
     if (state.overrides !== NO_OVERRIDES) { state.overrides = NO_OVERRIDES; saveState(); }
+    // The classroom (black all day) and Cast are up whatever the hours.
+    const { id: next, always } = screenFor(id);
+    if (how && how.keepSettings && !currentWindow().inWindow && !always && next !== 'classroom') {
+      state.overrides = showNow(NO_OVERRIDES, now().getTime());
+      saveState();
+    }
     blackDismissed = false;
     if (settingsForScreen(state.settings, id).screen !== state.settings.screen) {
       keepSettingsOnce = Boolean(how && how.keepSettings);

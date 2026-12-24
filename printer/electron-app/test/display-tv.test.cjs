@@ -337,3 +337,64 @@ describe('a page that cannot load (display-5, windows-8)', () => {
     expect(w.tv().webContents.loads).toEqual(['https://awana.kvbchurch.org/journey/']);
   });
 });
+
+describe('a screen sent from a phone outside club hours (display-3)', () => {
+  const TUESDAY = '2026-11-10T15:00:00';
+  const SUNDAY = '2026-11-08T17:00:00'; // no club in these tests' calendar
+  const PROJECTOR = 'https://awana.kvbchurch.org/lobby/countdown.html';
+  const fromPhone = (id) => w.display.showScreen(id, { keepSettings: true });
+  const hours = { start: '17:00', end: '20:00' };
+  const shutdown = { enabled: false, at: '20:15' };
+
+  it('nothing up on a Tuesday: it comes up without the keyboard, and goes by itself after three hours', async () => {
+    start(TUESDAY, { state: { settings: { screen: 'lobby', hours, shutdown } } });
+    expect(w.tv()).toBe(undefined);
+    expect(fromPhone('projector')).toBe('switched');
+    const tv = drawn(w.tv());
+    expect([tv.webContents.loads, tv.visible, tv.full]).toEqual([[PROJECTOR], true, true]);
+    expect(tv.calls.includes('show') || tv.calls.includes('focus')).toBe(false);
+    expect([w.saved().settings.hours, w.saved().settings.shutdown]).toEqual([hours, shutdown]);
+    await pass(179 * MIN);
+    expect(w.tv()).toBe(tv);
+    await pass(2 * MIN);
+    expect(w.tv()).toBe(undefined);
+  });
+
+  it('the screen somebody put up by hand is changed, not taken away', async () => {
+    start(TUESDAY, { state: { settings: { screen: 'lobby' } } });
+    w.display.requestShow();
+    expect(fromPhone('projector')).toBe('switched');
+    await pass(5 * MIN);
+    expect(w.tv().webContents.loads).toEqual([PROJECTOR]);
+    // The same one again: left alone, never loaded again, and still there a minute later.
+    expect(fromPhone('projector')).toBe('already');
+    await pass(5 * MIN);
+    expect(w.tv().webContents.loads).toEqual([PROJECTOR]);
+  });
+
+  it('Cast was up on a Sunday: the lobby sent from the phone takes its place', async () => {
+    start(SUNDAY, { state: { settings: { screen: 'cast' }, castReturn: 'lobby' } });
+    w.display.castOff(); // main.js does this first
+    expect(fromPhone('lobby')).toBe('shown');
+    await pass(5 * MIN);
+    expect(w.tv().webContents.loads).toEqual(['https://awana.kvbchurch.org/lobby/index.html']);
+  });
+
+  it('on a club night it still closes at the hour, and the classroom keeps its all-day black', async () => {
+    start('2026-11-11T19:55:00', { state: { settings: { screen: 'lobby', hours, shutdown } } });
+    fromPhone('projector');
+    expect(w.saved().overrides.manualUntil).toBe(0);
+    await pass(4 * MIN);
+    expect(Boolean(w.tv())).toBe(true);
+    await pass(2 * MIN);
+    expect(w.tv()).toBe(undefined);
+    fromPhone('classroom');
+    expect([Boolean(w.tv()), w.saved().overrides.manualUntil]).toEqual([true, 0]);
+  });
+
+  it('a screen chosen at the computer outside the hours waits for them, as before', () => {
+    start(TUESDAY, { state: { settings: { screen: 'lobby' } } });
+    w.display.showScreen('projector');
+    expect(w.tv()).toBe(undefined);
+  });
+});
