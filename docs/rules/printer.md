@@ -34,6 +34,26 @@ Prints child check-in labels at Awana events from TwoTimTwo.com. App name = "KVB
 - Way back: `site/updates/printer/last-good.txt` names the release to go back to (start: `printer-v12.11.1`). The nightly cleanup (`clean-artifacts.yml`, `.github/scripts/pick-old-releases.sh`) keeps the newest 5, the one the feed names and that one, and deletes nothing when it cannot read the file; `delete-release.yml` refuses it too. Move the pin only after a release has run a club night cleanly.
 - Done = run green + release has assets + feed names the new version (watch with `mcp__github__actions_get`). Mistake: dispatch `.github/workflows/delete-release.yml` (`app` = printer, exact stray tag; removes release + tag), revert the feed commit if made.
 
+### Going back from a bad release (runbook, written for 13.0.0)
+Why it is a runbook and not a button: electron-updater NEVER installs an older version than the one running, and the app never allows it (no `allowDowngrade` in `main.js`). A computer that took 13.0.0 can only be moved by a release with a HIGHER number. Reverting the feed or deleting the release helps only computers that have not updated yet. Every computer polls every 10 minutes and installs at once, so within about 15 minutes of a release they all have it.
+1. Stop more computers taking it (2 minutes, from anywhere). In `site/updates/printer/latest.yml` add a line `stagingPercentage: 0` under `version:`, commit to `main`, dispatch `ci.yml`. 12.11.1 and later honor it. Computers already updated are not touched. Remove the line when a fixed release is ready.
+2. If the bug is small, fix forward: a normal 13.0.1 through `printer-release.yml`. Stop here.
+3. If 13.0.0 itself is the problem, release the 12.11.1 code as 13.0.1. The release workflow builds only commits already on `main`, so the old code goes onto `main` as a new commit. From the repo root:
+```
+git switch main && git pull --ff-only
+git rm -rq printer
+git checkout printer-v12.11.1 -- printer
+node printer/scripts/bump-version.cjs 13.0.1
+(cd printer/print-server && npm install --package-lock-only)
+(cd printer/electron-app && npm install --package-lock-only)
+node -e "const f='printer/electron-app/package.json',fs=require('fs');fs.writeFileSync(f,fs.readFileSync(f,'utf8').replace('\"dist/**\",','\"dist/index.html\",\n      \"dist/assets/**\",'))"
+```
+The last line puts back the size fix (without it the old package.json builds a 251 MB installer and the size gate fails the release on purpose). Then add a `## [13.0.1] - <date>` entry at the top of `printer/changes.md` ("Goes back to the 12.11.1 version of the app, because ..."), `git add -A printer`, commit, push to `main`. Only `printer/` goes back: the Worker, the site and `.github` stay as they are (the Worker and the check-in page work with 12.11.1 apps, that is the rule for every 13.0.0 change).
+4. Dispatch `printer-release.yml` with `version` 13.0.1, `ref` main, `promote` ticked. About 20 to 25 minutes to build and test, then every computer polls within 10 minutes and installs: plan on 35 to 60 minutes in all. A person on site can speed one computer up by installing 13.0.1 by hand from the release.
+5. Afterwards: `site/updates/printer/last-good.txt` stays `printer-v12.11.1` until a release has run a club night cleanly. If a bad 13.0.0 must be deleted: revert the feed first (`delete-release.yml` refuses the release the feed names), then run `delete-release.yml`.
+- Installing 12.11.1 by hand over 13.0.0 is not a way back: nobody has tried the installer's behavior on a downgrade, and the feed would offer 13.0.0 again within 10 minutes.
+- Not built: a `rollbackFrom` hook (feed says `version: 12.11.1`, `rollbackFrom: 13.0.0`; the app sets `allowDowngrade` only when it is running exactly that version, in `isUserWithinRollout`). Tried against the real electron-updater 6.8.9 in a scratch folder: it works (a plain older feed is ignored, the named one installs, another running version is ignored, a newer feed still installs). Left out of 13.0.0 because the test cannot run in CI (the test job has no electron-updater installed) so it would not stay proven, and the release workflow would also need a bypass of its forward-only guard, a second way to move every computer backwards. Do it in 13.x with `npm ci` in the test job.
+
 ### Privacy / realtime invariants — DO NOT relax
 - Screens' channel = sync Worker live channel. `events.publish()` seals a frame -> relay (`events.setRelay`, installed by `server.js`: bounded queue + breaker + OWED resend of state frames; `/health` warns while breaker open); works only while this computer is signed in to the sync service. `/health` channel = `live` (`configured` = signed in). Names sealed end to end.
 - Pusher (publisher, npm package, cache-channel `provision` frame, dashboard fields, electron release-ping client) and display login (passphrase state, `buildProvisionFrame`, KDF, `/config/display-login/generate`, `provision` section of `envelope-vectors.json`) are GONE: never restore. Old config keys `pusher*`, `displayLoginPassphrase` never read; `pusherSecret` and `displayLoginPassphrase` stay redacted from GET /config; any POST /config scrubs `displayLoginPassphrase` from disk.
