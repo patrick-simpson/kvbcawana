@@ -350,7 +350,8 @@ console.log('\nsurfaces chrome: the Windows windows ship their own copy of the k
   check('the window may reach its own print server (the status poll and the test print)',
     /connect-src 'self' http:\/\/localhost:3456/.test(html));
   const pkg = JSON.parse(read('electron-app', 'package.json'));
-  check('electron-builder ships the renderer bundle', (pkg.build.files || []).includes('dist/**'));
+  check('electron-builder ships the renderer bundle (index.html and its assets)',
+    (pkg.build.files || []).includes('dist/index.html') && (pkg.build.files || []).includes('dist/assets/**'));
   const res = (pkg.build.extraResources || []).find((r) => r.to === 'print-server');
   check('electron-builder ships the print server’s public folder (the mirror and step-chip.js)',
     !!res && (res.filter || []).includes('public/**'));
