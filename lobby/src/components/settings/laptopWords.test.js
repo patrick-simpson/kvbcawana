@@ -26,3 +26,21 @@ describe('the button that clears waiting labels', () => {
     expect(setup).not.toContain('Clear print queue');
   });
 });
+
+// safety-1: with Smart App Control on, an unsigned installer has no Run anyway
+// button. The two places that explain the blue screen say what to do next.
+describe('the install words cover a missing Run anyway button', () => {
+  const places = {
+    'the settings page': join(process.cwd(), 'src/components/settings/sections/SetupSection.jsx'),
+    'TROUBLESHOOTING': join(process.cwd(), '..', 'printer/TROUBLESHOOTING.md'),
+    'the install guide': join(process.cwd(), '..', 'printer/components/InstallGuide.tsx'),
+  };
+  for (const [name, file] of Object.entries(places)) {
+    it(name, () => {
+      const text = readFileSync(file, 'utf8').replace(/<[^>]+>/g, '').replace(/\*\*/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+      expect(text).toMatch(/Smart App Control/);
+      expect(text).toMatch(/Smart App Control settings, choose Off/);
+      expect(text).toMatch(/Ask a director first/);
+    });
+  }
+});

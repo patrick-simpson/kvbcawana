@@ -64,6 +64,11 @@ export const InstallGuide: React.FC = () => {
                 That’s SmartScreen being cautious about a new community app. Click{' '}
                 <strong>More info</strong>, then <strong>Run anyway</strong>. It only happens on the first install.
               </p>
+              <p>
+                No <strong>Run anyway</strong> button? Windows 11’s Smart App Control is blocking it. Ask a
+                director first, then open Windows Security, App &amp; browser control, Smart App Control
+                settings, choose Off and run the installer again.
+              </p>
             </div>
             <p>
               The app is <strong>KVBC Awana</strong>, one app for every computer at club (it was called
