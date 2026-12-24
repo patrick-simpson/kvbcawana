@@ -8222,8 +8222,24 @@ function makeRoom(piece, card, line, was, now) {
   const up = 5.8;
   const top = pop + 205;
   const land = top + 30 + 215;
+  let across = [[pop + 70, gap], [land - 70, 0, [0.35, 0.15, 0.6, 1]]];
+  // After a short first name (Jo, Eli; Mia is just long enough) it would come up
+  // through WELCOME, which stands above. Then it is squeezed out sideways at
+  // once, behind the newcomer's name, and is past WELCOME before it reaches it.
+  const welcome = card.querySelector('.gap-welcome-kicker').getBoundingClientRect();
+  const clear = Math.min(0, (welcome.right - now[2].left) / u);
+  if (gap < clear - 0.25) {
+    layer.insertBefore(bang, theo);
+    // Its top at its tallest (1.14 times a capital), and when that is as high as WELCOME's foot.
+    const room = (now[2].top + now[2].h * face.base - face.cap * size * 1.14 - welcome.bottom) / u;
+    const past = pop + 205 * (1 - Math.sqrt(Math.max(0, 1 - (room + 0.25) / (up + 0.25)))) - 8;
+    const left = land - 70 - past;
+    // From there it keeps its speed and slows down on the way to its place.
+    const speed = (clear - gap) / (past - pop);
+    across = [[pop, gap], [past, clear, 'linear'], [land - 70, 0, [0.3, clear < 0 ? Math.min(1, (0.3 * speed * left) / -clear) : 1, 0.6, 1]]];
+  }
   joyMove(piece, bang, track({
-    x: [[0, start], [run - 25, start], [run, gap, CURVE.rise], [pop + 70, gap], [land - 70, 0, [0.35, 0.15, 0.6, 1]], [land, 0]],
+    x: [[0, start], [run - 25, start], [run, gap, CURVE.rise], ...across, [land, 0]],
     y: [[0, 0], [pop, 0.25, CURVE.sway], [top, -up, CURVE.rise], [top + 30, -up], [land, 0, CURVE.fall]],
     rotate: [[0, 0], [pop + 70, 0], [top + 10, 18, CURVE.sway], [land - 60, 0, CURVE.sway], [land, 0]],
     scaleX: [[0, 1], [run - 25, 1], [run, 0.72, CURVE.rise], [pop, 0.6, CURVE.sway], [pop + 100, 0.8, 'linear'], [pop + 190, 1.04, CURVE.sway], [pop + 280, 1, CURVE.sway], [land, 0.97, CURVE.fall], [land + 45, 1.13, CURVE.rise], [land + 180, 1, CURVE.sway]],

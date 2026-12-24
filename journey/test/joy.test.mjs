@@ -351,6 +351,35 @@ test('a second name joins a welcome: the words are right at once, a copy in thre
   }
 });
 
+test('after a short first name the "!" is past WELCOME before it is as high as that word; after a longer one it goes as the owner saw it', async () => {
+  for (const [first, short] of [['J', true], ['Jo', true], ['Eli', true], ['Theodore', false]]) {
+    const k = boot(BLACK);
+    try {
+      await intoBlack(k);
+      // Every letter is 20 wide from 0 on; the names' line stands on 0, its capitals are 72 tall.
+      const welcome = { left: 0, right: 110, top: -180, bottom: -130, width: 110, height: 50 };
+      k.document.querySelector('#gap-welcome-journey .gap-welcome-kicker').getBoundingClientRect = () => welcome;
+      k.hand('a', first);
+      k.hand('b', 'Anne');
+      assert.equal(k.playing(), 'friend', first);
+      assert.deepEqual(k.copy(), short ? [first, '!', '& Anne'] : [first, '& Anne', '!'], `${first}: the newcomer’s name is never covered either`);
+      const bang = k.live().find((a) => a.el.textContent === '!' && a.el.className === 'jm-friend-word');
+      const home = (first.length + 7) * 20;
+      let high = 0;
+      for (const f of bang.frames) {
+        const [x, y, sy] = /translate\((-?[\d.]+)px, (-?[\d.]+)px\).* scale\(-?[\d.]+, (-?[\d.]+)\)/.exec(f.transform).slice(1).map(Number);
+        if (y - 72 * sy >= welcome.bottom) continue;
+        high += 1;
+        assert.ok(home + x >= welcome.right - 0.5, `${first}: at ${home + x} px when it is at ${y}`);
+      }
+      assert.ok(high > 3, 'it goes up beside the word');
+      assert.match(bang.frames.at(-1).transform, /translate\(0px, 0px\) rotate\(0deg\) scale\(1, 1\)/);
+    } finally {
+      k.close();
+    }
+  }
+});
+
 test('three in a row, the card going, the black lifting: the words just stand, and no copy of a name stays', async () => {
   const k = boot(BLACK);
   try {
