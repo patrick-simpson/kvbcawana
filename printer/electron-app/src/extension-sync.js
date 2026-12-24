@@ -176,33 +176,41 @@ function retireExtension({ targetDir, version } = {}) {
 /** The files the extension is made of (printer/extension/). Anything else in the folder goes. */
 const EXTENSION_FILES = Object.freeze(['manifest.json', 'sniff.js', 'content.js', 'background.js']);
 
-/** The bundled manifest with this app's version in it (stable text). @param {string} text @param {string} version */
-function versionedManifest(text, version) {
+/**
+ * The bundled manifest as written to Chrome's folder (stable text). The version in it is the
+ * EXTENSION'S own (printer/extension/manifest.json, raised only when its files change), never
+ * the app's: stamping the app's made every release look like a changed extension, and every
+ * update closed Chrome on the check-in laptop (13.0.0, going-back, journeys-2).
+ * @param {string} text
+ */
+function bundledManifest(text) {
   const m = JSON.parse(text);
-  m.version = version;
+  if (typeof m.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(m.version)) throw new Error('the bundled manifest has no X.Y.Z version');
   return JSON.stringify(m, null, 2) + '\n';
 }
 
 /**
  * Put the check-in extension in the managed folder.
- * @param {{targetDir: string, sourceDir: string, version: string}} o
+ * @param {{targetDir: string, sourceDir: string}} o
  * @returns {{action: 'installed'|'updated'|'current'|'skipped'|'failed', version: string|null,
  *            targetDir: string|null, written: number, removed: number, error?: string}}
  *   installed  the folder did not exist: made and filled (no Chrome loads it yet: no restart)
  *   updated    files changed (the stub, an older version): the caller restarts Chrome once
  *   current    already exactly these files
  */
-function installExtension({ targetDir, sourceDir, version } = {}) {
+function installExtension({ targetDir, sourceDir } = {}) {
   const result = { action: 'skipped', version: null, targetDir: targetDir || null, written: 0, removed: 0 };
-  if (!targetDir || !sourceDir || typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
-    return { ...result, error: 'targetDir, sourceDir and an X.Y.Z version are required' };
+  if (!targetDir || !sourceDir) {
+    return { ...result, error: 'targetDir and sourceDir are required' };
   }
+  let version = null;
   /** @type {Record<string, string>} */
   const want = {};
   try {
     for (const f of EXTENSION_FILES) {
       const text = fs.readFileSync(path.join(sourceDir, f), 'utf8');
-      want[f] = f === 'manifest.json' ? versionedManifest(text, version) : text;
+      want[f] = f === 'manifest.json' ? bundledManifest(text) : text;
+      if (f === 'manifest.json') version = JSON.parse(want[f]).version;
     }
   } catch (e) {
     return { ...result, action: 'failed', error: `the bundled extension could not be read: ${e && e.message ? e.message : e}` };

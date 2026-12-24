@@ -153,7 +153,7 @@ const EXTENSION_DIR = path.join(app.getPath('userData'), 'chrome-extension');
 const EXTENSION_SOURCE = app.isPackaged ? path.join(process.resourcesPath, 'extension') : path.join(__dirname, '..', 'extension');
 
 function installBundledExtension() {
-  extensionState = extensionSync.installExtension({ targetDir: EXTENSION_DIR, sourceDir: EXTENSION_SOURCE, version: app.getVersion() });
+  extensionState = extensionSync.installExtension({ targetDir: EXTENSION_DIR, sourceDir: EXTENSION_SOURCE });
   const { action, error } = extensionState;
   if (error) console.warn(`[extension] ${action}: ${error}`);
   else if (action !== 'current') console.log(`[extension] ${action}: ${EXTENSION_DIR} holds the check-in extension`);

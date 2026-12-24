@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "KVBC Kids Check-in Extension",
-  "version": "0.0.0",
+  "version": "12.11.1",
   "description": "Prints a name tag when a child is checked in on the club's registration page in this browser. It reads only that page as it is shown here and asks that site for nothing.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAny6E2JCD950oJ5pPlCUvBKdkyyLZhifaZuOENIn0lQR0Q9w9wS63K+AfZGvgaL1oIfqgJ3ycSgmYtHUMVoYwmoOoYJzCBcD6qM9KeVxtozbHMRMSgJerL9hGeNzNaB0j6wLW286WZePYnvfYObbdvJxku7CHe1MXxZX6WkNKJLMkp9eQwajnopyUp8WtxZA+TlVV50Uu2Rj9OpgleKuND+QwanAZuUzzgiHUPmNPMJFVTEOEYq5VN570uGpPIS2YLu+zUfU3TZW+xANd/jbAEQ7anBD4NWO545Ysed50+NKl5t5lTmSXOEPll7m+cxM2yMygbZTlINweAeyP+2xVUQIDAQAB",
   "content_scripts": [
