@@ -1314,6 +1314,7 @@ test('check out: the big button switches modes; one tap checks out a whole house
   await expect(list.locator('.fams.out')).toHaveClass(/\bs4\b/);
   const twoHigh = await tileHeight();
   expect(twoHigh).toBeGreaterThan(fiveHigh);
+  await page.waitForTimeout(500);   // the gap has just closed, as above
   await tiles.filter({ hasText: 'Dee Small' }).click();
   await page.clock.fastForward(10_500);
   await expect(tiles).toHaveCount(1, { timeout: 8000 });
