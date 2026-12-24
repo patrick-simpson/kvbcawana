@@ -1202,7 +1202,7 @@ function signPrintServerIn(passphrase) {
   Promise.race([ready, new Promise((_, no) => setTimeout(() => no(new Error('the print server did not start')), 30000))])
     .then(() => syncSession.syncUrl())
     .then((url) => new Promise((resolve, reject) => {
-      if (!url) { reject(new Error('the sync service could not be found')); return; }
+      if (!url) { reject(new Error('the church service could not be found')); return; }
       const body = JSON.stringify({ passphrase, url });
       // No Origin header: the server trusts a loopback request without one
       // (isTrustedConfigOrigin), as it does curl on this machine.
@@ -1216,11 +1216,11 @@ function signPrintServerIn(passphrase) {
       req.on('timeout', () => req.destroy(new Error('timed out')));
       req.end(body);
     }))
-    .then(() => console.log('[setup] The print server is signed in to the sync service.'))
+    .then(() => console.log('[setup] The print server is signed in to the church service.'))
     .catch((e) => {
       console.warn('[setup] The print server could not sign in:', e && e.message);
       try {
-        if (Notification.isSupported()) new Notification({ title: APP_NAME, body: 'The print server could not sign in to the sync service. Open "Set up this computer..." from the tray icon and sign in again.' }).show();
+        if (Notification.isSupported()) new Notification({ title: APP_NAME, body: 'The print server could not sign in to the church service. Open "Set up this computer..." from the tray icon and sign in again.' }).show();
       } catch { /* best effort */ }
     });
 }
@@ -1467,8 +1467,8 @@ async function stationClick(action) {
   if (action === 'import-history') {
     const { response } = await dialog.showMessageBox({
       type: 'question', title: APP_NAME, buttons: ['Import', 'Cancel'], defaultId: 1, cancelId: 1,
-      message: 'Import this laptop\'s history into the church\'s sealed history?',
-      detail: 'Print history and attendance on this computer are sealed with the church\'s history key and sent to the sync service. Nothing is removed here, and running it again stores nothing twice.',
+      message: 'Import this computer\'s history into the church\'s sealed history?',
+      detail: 'Print history and attendance on this computer are sealed with the church\'s history key and sent to the church service. Nothing is removed here, and running it again stores nothing twice.',
     });
     if (response !== 0) return;
     const r = serverModule && serverModule.importLaptopHistory ? await serverModule.importLaptopHistory() : { ok: false, error: 'The print server is not running.' };

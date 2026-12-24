@@ -349,9 +349,9 @@ const FIELD_WORDS = {
   lowPower: { title: 'Low power', hint: 'No motion on the wall: for a weak projector PC.' },
   stingers: { title: 'Countdown chimes', hint: 'The chimes as the countdown runs out.' },
   printRole: { title: 'Prints labels', hint: 'Prints the check-in labels. Turned off mid-print, it waits for the last label, then restarts.', confirm: true },
-  displayRole: { title: 'Display', hint: 'Shows a screen on its monitor on club nights.', confirm: true },
-  displayFrom: { title: 'Display from', hint: 'Club nights only.' },
-  displayUntil: { title: 'Display until', hint: '' },
+  displayRole: { title: 'Screen', hint: 'Shows a screen on its monitor on club nights.', confirm: true },
+  displayFrom: { title: 'Screen from', hint: 'Club nights only.' },
+  displayUntil: { title: 'Screen until', hint: '' },
 };
 
 /**
@@ -390,7 +390,7 @@ function KindSettings({ screen, onChanged, onGone, goTo }) {
         return;
       }
       if (typeof next.displayFrom === 'string' && typeof next.displayUntil === 'string' && next.displayFrom >= next.displayUntil) {
-        setNote({ warn: true, text: 'Not saved: "Display from" has to be before "Display until", the same evening.' });
+        setNote({ warn: true, text: 'Not saved: "Screen from" has to be before "Screen until", the same evening.' });
         return;
       }
     }

@@ -144,7 +144,7 @@ export function PrintersCard({ cfg, printers, save }) {
   return (
     <PanelCard title="Printers" tab="var(--brand-sparks)">
       <div className="field">
-        <label htmlFor={`${id}-tag`}>Name tag printer</label>
+        <label htmlFor={`${id}-tag`}>Label printer</label>
         <select id={`${id}-tag`} value={cfg.printerName || ''} onChange={pick('printerName')}>
           <option value="">{printers ? 'Windows default printer' : 'Could not list the printers'}</option>
           {tag.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -157,7 +157,7 @@ export function PrintersCard({ cfg, printers, save }) {
           <option value="">(no backup)</option>
           {backup.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
-        <span className="hint">Takes over when the name tag printer is offline.</span>
+        <span className="hint">Takes over when the label printer is offline.</span>
       </div>
       <Note note={note} />
     </PanelCard>

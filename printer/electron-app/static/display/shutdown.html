@@ -38,7 +38,7 @@
   const time = document.getElementById('time');
   const fill = document.getElementById('fill');
   const cancel = document.getElementById('cancel');
-  label.textContent = `This PC shuts down at ${q.get('at') || 'the set time'}`;
+  label.textContent = `This computer shuts down at ${q.get('at') || 'the set time'}`;
   let done = false;
   function tick() {
     if (done) return;

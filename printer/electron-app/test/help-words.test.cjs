@@ -245,3 +245,40 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
     assert.doesNotMatch(one, /Tap \[\[reprint\]\]/);
   });
 });
+
+describe('one word per thing in the app\'s own windows, tray and messages (one-family-2)', () => {
+  // The app says "this computer", never "this PC" or "this laptop", and "the
+  // church service", never "the sync service". Comments are the maintainer's
+  // and may use any word.
+  const BANNED = /\bthis pc\b|this laptop|print station|name tag printer|sync service|desk laptop/i;
+  const APP = path.resolve(__dirname, '..');
+  const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    if (e.name === 'node_modules' || e.name === 'dist' || e.name === 'test') return [];
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) return files(p);
+    return /\.(js|cjs|mjs|jsx|html)$/.test(e.name) ? [p] : [];
+  });
+  const withoutComments = (s) => s
+    .replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ''))
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ''))
+    .split('\n').map((l) => l.replace(/(^|[^:'"`\\])\/\/.*$/, '$1')).join('\n');
+
+  it('finds the files it is meant to scan', () => {
+    assert.ok(files(APP).length > 40);
+  });
+
+  it('no banned word in anything the app shows or says', () => {
+    const hits = [];
+    for (const f of files(APP)) {
+      withoutComments(fs.readFileSync(f, 'utf8')).split('\n').forEach((l, i) => {
+        if (BANNED.test(l)) hits.push(`${path.relative(APP, f)}:${i + 1}: ${l.trim().slice(0, 120)}`);
+      });
+    }
+    assert.deepEqual(hits, []);
+  });
+
+  it('the scan really catches a banned word and lets a comment through', () => {
+    assert.ok(BANNED.test(withoutComments("label: 'Set up this PC'")));
+    assert.ok(!BANNED.test(withoutComments("// this PC was the old word\nconst a = 1;")));
+  });
+});

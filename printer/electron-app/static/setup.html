@@ -170,7 +170,7 @@
     <section class="step" data-step="signin" hidden>
       <p class="kicker">Sign in</p>
       <h2>The church passphrase</h2>
-      <p class="lede">The same word every screen uses. It signs this computer in to the sync service, so it can be found and changed from awana.kvbchurch.org/settings.</p>
+      <p class="lede">The same word every screen uses. It signs this computer in to the church service, so it can be found and changed from awana.kvbchurch.org/settings.</p>
       <div class="group">
         <label class="field" for="pass">Passphrase</label>
         <div class="row">
@@ -368,7 +368,7 @@
     const roles = [$('r-print').checked && 'Print server', $('r-display').checked && 'Display'].filter(Boolean).join(' and ');
     rows.push(['This computer', $('name').value.trim() || state.hostname]);
     rows.push(['Does', roles]);
-    rows.push(['Sync service', signedIn ? 'Signed in' : 'Not signed in']);
+    rows.push(['Church service', signedIn ? 'Signed in' : 'Not signed in']);
     if ($('r-print').checked) rows.push(['Label printer', $('printer').value || 'None chosen']);
     if ($('r-display').checked) {
       const scr = state.screens.find((s) => s.id === $('screen').value);

@@ -1519,7 +1519,7 @@ function createDisplay(opts) {
     // The app keeps the church's clock (schedule.json's timezone); the page
     // keeps the PC's. They only disagree if Windows is set to the wrong zone.
     const pcZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (pcZone !== churchZone()) log(`warning: this PC's time zone is ${pcZone}, the church's is ${churchZone()}`);
+    if (pcZone !== churchZone()) log(`warning: this computer's time zone is ${pcZone}, the church's is ${churchZone()}`);
 
     // Started by hand rather than by Windows at sign-in, or just turned on in
     // the wizard: the person wants to see it (and to sign the screen in). An

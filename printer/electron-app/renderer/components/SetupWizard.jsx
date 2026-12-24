@@ -53,7 +53,7 @@ export default function SetupWizard({ onSaved }) {
 
       <main className="app-body">
         <div className="card">
-          <CornerTab>Set up this PC</CornerTab>
+          <CornerTab>Set up this computer</CornerTab>
           <div className="card-pad">
 
             {/* Printer */}
@@ -103,7 +103,7 @@ export default function SetupWizard({ onSaved }) {
                 checked={launchOnBoot}
                 onChange={e => setLaunchOnBoot(e.target.checked)}
               />
-              <span>Start automatically when this PC turns on</span>
+              <span>Start automatically when this computer turns on</span>
             </label>
             <p className="field-hint">Recommended — the printer is ready before the first family arrives.</p>
 
