@@ -83,11 +83,15 @@ describe('what is sent to the Worker', () => {
     const { readLogTail } = require('../src/log-tail');
     const dir = tmp();
     const file = path.join(dir, 'awana.log');
-    fs.writeFileSync(file, ['[print] Name tag (clubber 101) | Cubbies | printer: D450', '[print] BARFED tag printed (clubber 102)', '[print] Shares badge (clubber 101)', '[print] Already printed (clubber 7) within 60s'].join('\n') + '\n');
+    const log = createAppLog({ file, setTimer: () => 1 });
+    for (const l of ['[print] Name tag (clubber 101) | Cubbies | printer: D450', '[print] BARFED tag printed (clubber 102)', '[print] Shares badge (clubber 101)', '[print] Already printed (clubber 7) within 60s']) log.write('INFO', [l]);
+    log.flush();
     const tail = readLogTail(file);
     assert.equal(tail.length, 4);
     assert.doesNotMatch(tail.join('\n'), /clubber|\b10[12]\b/);
-    assert.equal(tail[0], '[print] Name tag | Cubbies | printer: D450');
+    assert.match(tail[0], /\[print\] Name tag \| Cubbies \| printer: D450$/);
     assert.match(fs.readFileSync(file, 'utf8'), /clubber 101/);
+    assert.match(fs.readFileSync(file, 'utf8'), /clubber 7\)/);
+
   });
 });

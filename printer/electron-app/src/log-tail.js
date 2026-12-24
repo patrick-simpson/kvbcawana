@@ -16,6 +16,8 @@ const LINES = 100;
 /** Each file is read from its end, at most this much. */
 const READ_BYTES = 64 * 1024;
 
+const CLUBBER_NUMBER = /\s*\(clubber \d+\)/gi;
+
 /** One line with the private parts taken out. @param {string} line */
 function scrubLine(line) {
   return String(line)
@@ -26,9 +28,7 @@ function scrubLine(line) {
     // The JSON spelling, "session":"..." (also 'session': '...', escaped quotes, and
     // keys like syncSession, displayKey, publishToken, sessionToken).
     .replace(/(\\?["']?[A-Za-z]*(?:session|passphrase|authKey|token|displayKey|secret|password)[A-Za-z]*\\?["']?\s*:\s*\\?["'])((?:\\[^"']|[^"'\\])*)/gi, '$1…')
-    .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/g, '$1…')
-    // The print server's lines name a child by TwoTimTwo number, " (clubber 101)". That stays in the file on the laptop and goes no further.
-    .replace(/\s*\(clubber \d+\)/gi, '');
+    .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/g, '$1…');
 }
 
 /** The last `bytes` of a file as lines (the first, likely cut, dropped when the file is longer). */
@@ -59,7 +59,9 @@ function lastLines(file, bytes = READ_BYTES) {
 function readLogTail(file, n = LINES) {
   let lines = lastLines(file);
   if (lines.length < n) lines = [...lastLines(`${file}.1`), ...lines];
-  return lines.slice(-n).map(scrubLine);
+  // The print server's lines name a child by TwoTimTwo number, " (clubber 101)". The file on the laptop keeps it;
+  // what is sent leaves it out.  (Only here, never in scrubLine: the app log writes through scrubLine too.)
+  return lines.slice(-n).map((l) => scrubLine(l).replace(CLUBBER_NUMBER, ''));
 }
 
 module.exports = { LINES, READ_BYTES, scrubLine, readLogTail };
