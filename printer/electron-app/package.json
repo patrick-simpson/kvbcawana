@@ -31,6 +31,7 @@
       "provider": "generic",
       "url": "https://awana.kvbchurch.org/updates/printer/"
     },
+    "electronLanguages": ["en-US"],
     "win": {
       "target": "nsis",
       "icon": "build/icon.ico"
@@ -50,7 +51,8 @@
       "src/**",
       "!src/**/*.test.*",
       "static/**",
-      "dist/**",
+      "dist/index.html",
+      "dist/assets/**",
       "build/icon.png"
     ],
     "extraResources": [

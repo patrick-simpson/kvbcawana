@@ -328,6 +328,22 @@ jobs:
         run: npm run dist
         working-directory: printer/electron-app
 
+      # The size gate. Until 13.0.0 the installer carried a second copy of
+      # Electron inside app.asar (251 MB instead of about 125 MB) and nobody
+      # noticed because the size was only printed. If this fails, look at
+      # build.files in printer/electron-app/package.json first; if the app
+      # really grew, raise the numbers here.
+      - name: Check the installer size
+        if: inputs.app == 'printer'
+        shell: bash
+        working-directory: printer/electron-app
+        run: |
+          installer=$(stat -c %s dist/KVBC-Awana-Setup.exe)
+          asar=$(stat -c %s dist/win-unpacked/resources/app.asar)
+          echo "Installer $((installer / 1048576)) MB, app.asar $((asar / 1048576)) MB"
+          if [ "$installer" -gt 167772160 ]; then echo "::error::The installer is over 160 MB."; exit 1; fi
+          if [ "$asar" -gt 20971520 ]; then echo "::error::app.asar is over 20 MB. Is a second copy of Electron packed inside it again?"; exit 1; fi
+
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
