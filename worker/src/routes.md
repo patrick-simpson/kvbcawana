@@ -1302,7 +1302,7 @@ status: { lessons: { saved, total,            // videos, ints 0..999, saved <= t
 
 computer   (printer/electron-app: device-sync.js hello, update-progress.js appReport)
 status: { app: { version,                     // the running KVBC Awana version, one line, <= 40 characters (required)
-                 update: { state,             // 'none' | 'downloading' | 'ready' | 'error' (required)
+                 update: { state,             // 'none' | 'downloading' | 'ready' | 'error' | 'unknown' (required; a state the Worker does not know, or none, is kept as 'unknown' so the version survives)
                            percent,           // int 0..100 while 'downloading', else null
                            at } } }           // ISO time the state began, or null
 

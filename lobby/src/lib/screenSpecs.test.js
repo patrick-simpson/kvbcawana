@@ -196,13 +196,17 @@ describe("a computer's status (its KVBC Awana app and update)", () => {
     expect([...(sanitizeScreenStatus('computer', app({ state: 'none' }, 'v'.repeat(300)))?.app.version || '')]).toHaveLength(SCREEN_STATUS_VERSION_MAX);
   });
 
-  it('junk is no status: no version, an unknown state, no update, or another kind', () => {
+  it('a state this page does not know, or none at all, keeps the computer\'s version (a newer app, an older Worker)', () => {
+    expect(sanitizeScreenStatus('computer', app({ state: 'installing', percent: 50 }))).toEqual({ app: { version: '9.4.0', update: { state: 'unknown', percent: null, at: null } } });
+    expect(sanitizeScreenStatus('computer', { app: { version: '9.4.0' } })).toEqual({ app: { version: '9.4.0', update: { state: 'unknown', percent: null, at: null } } });
+  });
+
+  it('junk is no status: no version, or another kind', () => {
     expect(sanitizeScreenStatus('computer', app({ state: 'none' }, ''))).toBeNull();
-    expect(sanitizeScreenStatus('computer', app({ state: 'installing' }))).toBeNull();
-    expect(sanitizeScreenStatus('computer', { app: { version: '9.4.0' } })).toBeNull();
+    expect(sanitizeScreenStatus('computer', { app: { update: { state: 'none' } } })).toBeNull();
     expect(sanitizeScreenStatus('lobby', app({ state: 'none' }))).toBeNull();
     expect(sanitizeScreenStatus('computer', { lessons: { saved: 1, total: 2 } })).toBeNull();
-    expect(APP_UPDATE_STATES).toEqual(['none', 'downloading', 'ready', 'error']);
+    expect(APP_UPDATE_STATES).toEqual(['none', 'downloading', 'ready', 'error', 'unknown']);
   });
 
   it('moved enough to write at once: a new version, a new state, or ten points', () => {

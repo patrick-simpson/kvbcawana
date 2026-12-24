@@ -290,7 +290,7 @@ export const SCREEN_STATUS_ERROR_MAX = 120;
 /** The longest app version kept (characters). */
 export const SCREEN_STATUS_VERSION_MAX = 40;
 /** What a computer's app update can be doing. */
-export const APP_UPDATE_STATES = Object.freeze(/** @type {const} */ (['none', 'downloading', 'ready', 'error']));
+export const APP_UPDATE_STATES = Object.freeze(/** @type {const} */ (['none', 'downloading', 'ready', 'error', 'unknown']));
 const STATUS_COUNT_MAX = 999;
 const STATUS_BYTES_MAX = 1e13; // 10 TB: far past any kiosk's disk
 const STATUS_WEEK_MAX = 99;
@@ -361,14 +361,18 @@ function cleanLessons(l) {
 
 /** @param {unknown} a @returns {AppStatus | null} */
 function cleanApp(a) {
-  if (!isPlainObject(a) || !isPlainObject(a.update)) return null;
+  if (!isPlainObject(a)) return null;
   const version = cleanStatusText(a.version, SCREEN_STATUS_VERSION_MAX);
-  const state = /** @type {readonly unknown[]} */ (APP_UPDATE_STATES).includes(a.update.state)
-    ? /** @type {AppStatus['update']['state']} */ (a.update.state) : null;
-  if (!version || !state) return null;
+  if (!version) return null;
+  // A newer app may name an update state this Worker does not know, or send none. The computer's
+  // version is still true and still needed (the row, and the way back), so it is kept and the
+  // state says 'unknown' (going-back-5).
+  const update = isPlainObject(a.update) ? a.update : {};
+  const state = /** @type {readonly unknown[]} */ (APP_UPDATE_STATES).includes(update.state)
+    ? /** @type {AppStatus['update']['state']} */ (update.state) : 'unknown';
   return {
     version,
-    update: { state, percent: state === 'downloading' ? clampInt(a.update.percent, 100) : null, at: cleanStatusTime(a.update.at) },
+    update: { state, percent: state === 'downloading' ? clampInt(update.percent, 100) : null, at: cleanStatusTime(update.at) },
   };
 }
 
