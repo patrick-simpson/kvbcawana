@@ -42,6 +42,7 @@ Object.defineProperties(exports, {
   startClubNightTimers: { enumerable: true, get: () => startClubNightTimers },
   stopChurchSync: { enumerable: true, get: () => stopChurchSync },
   stopCloud: { enumerable: true, get: () => stopCloud },
+  afterWake: { enumerable: true, get: () => afterWake },
   stationQuiet: { enumerable: true, get: () => stationQuiet },
   inStationWindow: { enumerable: true, get: () => inStationWindow },
 });
@@ -61,7 +62,23 @@ Object.defineProperties(exports, {
 // A /print from anything else on this computer (the settings page's tools) keeps working.
 const CLOUD_ATTENDANCE_MS = 30 * 60 * 1000;
 let cloudStop = null;
+// What the computer waking from sleep nudges (afterWake): the wake-up socket and the puller.
+let cloudNudge = null;
 let cloudImporting = false;
+
+/**
+ * The computer woke from sleep (main.js, powerMonitor 'resume'): what it knew about the printer and the
+ * wake-up socket is old. Look at the printer again now, open the socket again and ask for labels at once.
+ * Never throws, never prints, never waits.
+ */
+function afterWake() {
+  try {
+    $spooler.cachedPrinterCheck.checkedAt = 0;
+    const look = $spooler.checkPrinterWarnings();
+    if (look && look.catch) look.catch(() => {});
+  } catch { /* the 60 s look is the backup */ }
+  try { if (cloudNudge) cloudNudge(); } catch { /* the 5 s poll is the backup */ }
+}
 
 /** Add nights from sealed history to the attendance ledger (additive, like the audit's apply). */
 function mergeAttendance(entries) {
@@ -176,6 +193,7 @@ function stopCloud() {
   stationExtrasAt = 0;
   if (cloudStop) { try { cloudStop(); } catch { /* best effort */ } }
   cloudStop = null;
+  cloudNudge = null;
   $config.cloudStation = null;
 }
 
@@ -241,6 +259,7 @@ function configureCloud(opts) {
     const extrasFirst = setTimeout(() => { sendStationExtras(true).catch(() => {}); }, 5 * 1000);
     const extrasEvery = setInterval(() => { sendStationExtras().catch(() => {}); }, STATION_EXTRAS_EVERY_MS);
     for (const t of [first, every, extrasFirst, extrasEvery]) if (t.unref) t.unref();
+    cloudNudge = () => { wake.reopen(); stopPull.kick(); };
     cloudStop = () => { stopPull(); wake.stop(); clearTimeout(first); clearInterval(every); clearTimeout(extrasFirst); clearInterval(extrasEvery); };
   }
   console.log(`[station] This computer is print station ${opts.stationId}: print jobs come from the service; the tally and pickup list are the service's to publish.`);

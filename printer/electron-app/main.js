@@ -33,6 +33,7 @@ const { createDeviceSync } = require('./src/device-sync');
 const { readLogTail } = require('./src/log-tail');
 const stationFace = require('./src/station');
 const serverWatch = require('./src/server-watch');
+const powerHold = require('./src/power-hold');
 const { findDisplay } = require('./src/display/displays');
 const { CHOOSABLE } = require('./src/display/screens');
 
@@ -1758,6 +1759,25 @@ app.whenReady().then(async () => {
       tag: '[device]',
       log: (m) => console.log(m),
     });
+  }
+  // A print computer stays awake in its club window (Windows' idle sleep only: a closed lid still
+  // sleeps), and after any sleep looks at the printer, the sockets and the sign-in again (13.0.0).
+  {
+    const { powerMonitor, powerSaveBlocker } = require('electron');
+    const hold = powerHold.createPowerHold({
+      blocker: powerSaveBlocker,
+      wanted: () => !!(roles.print && serverModule && typeof serverModule.inStationWindow === 'function' && serverModule.inStationWindow()),
+      log: (m) => console.log(m),
+    });
+    hold.update();
+    setInterval(() => hold.update(), 60_000).unref?.();
+    powerMonitor.on('resume', () => powerHold.afterResume({
+      server: roles.print ? serverModule : null,
+      bell: screenBell,
+      station: () => { if (roles.print && stationKeys) ensureStation().catch(() => {}); },
+      hold,
+      log: (m) => console.log(m),
+    }));
   }
   wizard = createSetupWizard({
     staticDir: path.join(__dirname, 'static'),
