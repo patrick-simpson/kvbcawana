@@ -109,3 +109,18 @@ describe('one checklist line and no wrong numbers in the README (written-help-6)
     assert.match(readme, new RegExp(`Node\\.js ${String(server.engines.node).replace(/\D/g, '')} or newer`));
   });
 });
+
+describe('the public Test connection button promises only what it proves (written-help-7)', () => {
+  const guide = read('components/InstallGuide.tsx').replace(/\s+/g, ' ');
+  it('it no longer says everything is wired up or shows a green Connected for any answer', () => {
+    assert.doesNotMatch(guide, /wired up/);
+    assert.doesNotMatch(guide, /Connected: /);
+  });
+  it('it says plainly that it does not check the sign-in or the label printer', () => {
+    assert.match(guide, /does not check the sign-in or the label printer/);
+  });
+  it('on a failure it sends the helper to the check-in computer, not "this computer"', () => {
+    assert.match(guide, /Open this page on the check-in computer/);
+    assert.doesNotMatch(guide, /running on this computer as a print server/);
+  });
+});

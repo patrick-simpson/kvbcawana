@@ -28,10 +28,10 @@ export const InstallGuide: React.FC = () => {
       const res = await fetch(HEALTH_CHECK_ENDPOINT, { signal: AbortSignal.timeout(HEALTH_CHECK_TIMEOUT) });
       const data = await res.json();
       setConnStatus('connected');
-      setConnDetail(`v${data.version} — printer: ${data.printer}`);
+      setConnDetail(`The app answers (version ${data.version}). This does not check the sign-in or the label printer.`);
     } catch {
       setConnStatus('error');
-      setConnDetail('Server not reachable — make sure KVBC Awana is running on this computer as a print server.');
+      setConnDetail('The app did not answer. Open this page on the check-in computer and make sure KVBC Awana is running there. A phone or another computer cannot reach it.');
     }
   };
 
@@ -127,13 +127,13 @@ export const InstallGuide: React.FC = () => {
           </Step>
 
           <Step n={4} title="Test the connection" club="journey">
-            <p>With the app running on this computer, check that everything is wired up:</p>
+            <p>On the check-in computer, check that the app is running. This does not check the sign-in or the label printer:</p>
             <div className="kv-conn">
               <button type="button" onClick={testConnection} disabled={connStatus === 'checking'} className="kv-btn kv-btn--line">
                 {connStatus === 'checking' ? 'Checking…' : 'Test connection'}
               </button>
               <span role="status">
-                {connStatus === 'connected' && <span className="kv-conn__ok"><Ico name="check" />Connected: {connDetail}</span>}
+                {connStatus === 'connected' && <span className="kv-conn__ok"><Ico name="check" />{connDetail}</span>}
                 {connStatus === 'error' && <span className="kv-conn__err"><Ico name="close" />{connDetail}</span>}
               </span>
             </div>
