@@ -18,6 +18,7 @@ const lift = (name) => {
 const ctx = {};
 vm.createContext(ctx);
 vm.runInContext(`var RELOAD_IDLE_MS = 30 * 1000, RELOAD_BEFORE_HOUR = 17;\n${src.slice(lift('reloadMayHappen'), src.indexOf('function pageIsStill('))}`, ctx);
+vm.runInContext(src.slice(lift('pageCarriesBuild'), src.indexOf('function pageIsStill(')), ctx);
 const calm = { queueBusy: false, stateCount: 0, opsCount: 0, outCount: 0, sheetOpen: false, undoShowing: false, search: false, typing: false, idleMs: 60000, hour: 10 };
 
 describe('an out-of-date check-in page', () => {
@@ -65,6 +66,17 @@ describe('an out-of-date check-in page', () => {
       assert.equal(ctx.reloadMayHappen({ ...calm, [field]: value }), false, `${field}=${value}`);
     }
     assert.equal(ctx.reloadMayHappen({ ...calm, hour: 16 }), true);
+  });
+
+  it('the page reloads by itself only once the page the edge serves carries the new stamp', () => {
+    assert.equal(ctx.pageCarriesBuild('<head><meta name="awana-build" content="abc123"></head>', 'abc123'), true);
+    assert.equal(ctx.pageCarriesBuild('<head><meta name="awana-build" content="old000"></head>', 'abc123'), false);
+    assert.equal(ctx.pageCarriesBuild('', 'abc123'), false);
+    assert.equal(ctx.pageCarriesBuild(null, 'abc123'), false);
+    assert.equal(ctx.pageCarriesBuild('<meta name="awana-build" content="abc123">', ''), false);
+    // every self-reload goes through the guard; only the Reload button reloads directly
+    assert.equal((src.match(/reloadNow\(\)/g) || []).length, 2, 'its definition and the guarded call; the button passes it as a handler');
+    assert.match(src, /fetch\('\/checkin\/\?awanaBuild=' \+ Date\.now\(\), \{ cache: 'no-store' \}\)/);
   });
 
   it('asks only when it has a stamp, never touches the print app\'s own copy, and offers a Reload button', () => {

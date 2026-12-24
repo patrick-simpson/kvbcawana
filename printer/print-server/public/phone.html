@@ -2964,6 +2964,11 @@ function reloadMayHappen(f) {
   if (f.queueBusy || f.stateCount || f.opsCount || f.outCount || f.sheetOpen || f.undoShowing || f.search || f.typing) return false;
   return f.idleMs >= RELOAD_IDLE_MS && f.hour < RELOAD_BEFORE_HOUR;
 }
+// The page the edge serves right now already carries this build id (the lobby's rule: fetch your own
+// HTML first, reload only if it has the new stamp). Else a half-deployed edge would reload the desk over and over.
+function pageCarriesBuild(text, build) {
+  return typeof text === 'string' && !!build && text.indexOf('<meta name="awana-build" content="' + build + '"') !== -1;
+}
 function pageIsStill() {
   var a = document.activeElement;
   return reloadMayHappen({
@@ -2976,8 +2981,17 @@ function pageIsStill() {
 (function() {
   var meta = document.querySelector('meta[name="awana-build"]'), mine = meta ? (meta.getAttribute('content') || '') : '';
   if (!mine || !window.fetch) return;
-  var stale = false, lastLook = 0;
+  var stale = false, lastLook = 0, newest = '', checking = false;
   function reloadNow() { location.reload(); }
+  // The self-reload (never the Reload button): only once /checkin/ itself carries the new stamp.
+  function reloadIfEdgeAgrees() {
+    if (checking || !pageIsStill()) return;
+    checking = true;
+    fetch('/checkin/?awanaBuild=' + Date.now(), { cache: 'no-store' }).then(function(r) { return r.ok ? r.text() : ''; }).then(function(t) {
+      checking = false;
+      if (pageCarriesBuild(t, newest) && pageIsStill()) reloadNow();
+    }).catch(function() { checking = false; });
+  }
   $('reload-btn').addEventListener('click', reloadNow);
   function look() {
     if (document.hidden && !stale) return;
@@ -2986,13 +3000,14 @@ function pageIsStill() {
       var now = j && typeof j.build === 'string' ? j.build.trim() : '';
       if (!now || now === mine) return;
       stale = true;
+      newest = now;
       $('reload-bar').hidden = false;
-      if (pageIsStill()) reloadNow();
+      reloadIfEdgeAgrees();
     }).catch(function() {});
   }
   // One timer: every 20 seconds it asks the idle test once the page knows it is old, and asks the site every 3 minutes.
   setInterval(function() {
-    if (stale) { if (pageIsStill()) reloadNow(); return; }
+    if (stale) { reloadIfEdgeAgrees(); return; }
     if (Date.now() - lastLook >= RELOAD_CHECK_MS - 1000) look();
   }, 20000);
   document.addEventListener('visibilitychange', function() { if (!document.hidden) look(); });
