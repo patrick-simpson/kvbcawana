@@ -196,7 +196,7 @@ async function main() {
     check('three failures try the service, the fourth frame fails fast without a call', tried === 3 && fast === false && service.calls.length === before + 3, `tried ${tried}, calls after ${service.calls.length - before}`);
     const health = await j('/health');
     const w = (health.body.warnings || []).find((x) => x && x.type === 'syncRelay');
-    check('while the breaker is open /health says the sync service is not answering, as a {type, message} object', !!w && typeof w.message === 'string' && /sync service is not answering/.test(w.message) && /Labels still print/.test(w.message), JSON.stringify(health.body.warnings));
+    check('while the breaker is open /health says the sync service is not answering, as a {type, message} object', !!w && typeof w.message === 'string' && /check-in service is not answering/.test(w.message) && /paper sheet/.test(w.message) && !/Labels still print|live frames/.test(w.message), JSON.stringify(health.body.warnings));
     service.livePublishStatus = 200;
     server.resetRelayForTest();
     const healthAfter = await j('/health');

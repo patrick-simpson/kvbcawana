@@ -225,7 +225,7 @@ function spoolerBacklogMessage(printerName, s) {
   if (s.errorStatuses.length) detail.push(`status: ${s.errorStatuses.join(', ')}`);
   if (detail.length) parts.push(` (${detail.join(', ')})`);
   return parts.join('')
-    + '. Labels are NOT coming out — check paper and power, then clear the queue on the Diagnostics tab.';
+    + '. Name tags are not coming out. Check the paper and the power, then press "Clear print queue" on the settings page (Printing, At the laptop, This laptop).';
 }
 
 // Parses PS_CLEAR_QUEUE's output. null unless both counters came back as real
@@ -280,21 +280,21 @@ const PRINTER_STATUS_PROBLEMS = {
 function printerSetupWarnings(name, printers) {
   const chosen = String(name || '').trim();
   if (!chosen) {
-    return [{ type: 'printerUnset', message: 'No name tag printer is chosen, so labels go to Windows\' default printer. Pick the label printer (the D450) in Settings \u2192 Printer.' }];
+    return [{ type: 'printerUnset', message: 'No name tag printer is chosen, so labels go to the Windows default printer. Choose the label printer (the D450) on the settings page (Printing, At the laptop, Printers).' }];
   }
   const out = [];
   if (printers === null) {
-    out.push({ type: 'printerCheckFailed', message: 'Could not query printers' });
+    out.push({ type: 'printerCheckFailed', message: 'Could not check the printers on this computer.' });
     return out;
   }
   const row = (printers || []).find((p) => p && p.Name === chosen);
   if (!row) {
-    out.push({ type: 'printerNotFound', message: `Printer "${chosen}" not found` });
+    out.push({ type: 'printerNotFound', message: `The printer "${chosen}" is not on this computer. Turn it on and check its Bluetooth, or choose another on the settings page (Printing, At the laptop, Printers).` });
     return out;
   }
   const problem = PRINTER_STATUS_PROBLEMS[Number(row.PrinterStatus)];
   if (problem) {
-    out.push({ type: 'printerOffline', message: `Windows says the name tag printer "${chosen}" is ${problem}. Labels will wait in the queue until it is fixed.` });
+    out.push({ type: 'printerOffline', message: `Windows says the name tag printer "${chosen}" is ${problem}. Tags already sent will print when it is back.` });
   }
   return out;
 }
@@ -320,16 +320,16 @@ async function probePrinterWarnings(now) {
   // Check CSV
   try {
     if (!fs.existsSync(csvPath)) {
-      warnings.push({ type: 'csvMissing', message: 'clubbers.csv not found' });
+      warnings.push({ type: 'csvMissing', message: 'The list of children has not arrived yet.' });
     } else {
       const stat = fs.statSync(csvPath);
       const rows = $clubbers.parseCSV(fs.readFileSync(csvPath, 'utf8'));
       if (rows.length === 0) {
-        warnings.push({ type: 'csvEmpty', message: 'clubbers.csv has no data rows' });
+        warnings.push({ type: 'csvEmpty', message: 'The list of children is empty.' });
       }
       const ageHours = (now - stat.mtimeMs) / 3600000;
       if (ageHours > 24) {
-        warnings.push({ type: 'csvStale', message: `clubbers.csv is ${Math.round(ageHours)}h old` });
+        warnings.push({ type: 'csvStale', message: `The list of children is ${Math.round(ageHours)} hours old.` });
       }
       // A roster whose consent columns nobody can read is a silent consent
       // failure (every child prints photographable). Say so, with the values.
@@ -374,7 +374,7 @@ async function probePrinterWarnings(now) {
       if (spooler.unknown) {
         warnings.push({
           type: 'spoolerCheckFailed',
-          message: `Could not read the print queue for "${$config.PRINTER_NAME}" — the backlog is unknown, not zero.`,
+          message: `Could not read the print queue for "${$config.PRINTER_NAME}". The number of waiting jobs is not known.`,
         });
       } else if (spooler.stuck) {
         warnings.push({ type: 'spoolerBacklog', message: spoolerBacklogMessage($config.PRINTER_NAME, spooler) });

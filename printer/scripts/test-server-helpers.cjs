@@ -1182,7 +1182,7 @@ console.log('spooler backlog (#256) — a jam must not look healthy');
     check('...the printer', msg.includes('Brother QL-820NWB'), msg);
     check('...the oldest job’s age', /oldest 3m 12s/.test(msg), msg);
     check('...the spooler status', /status: PaperOut/.test(msg), msg);
-    check('...and points at the button', /clear the queue/i.test(msg), msg);
+    check('...and points at the button, by the name it has on the settings page', /"Clear print queue"/.test(msg) && /At the laptop/.test(msg) && !/Diagnostics/.test(msg), msg);
   }
   {
     const s = summarizeSpoolerJobs([job(1000, 'Printing', 1), job(2000, 'Printing', 2), job(3000, 'Printing', 3)], NOW);
@@ -1572,6 +1572,19 @@ console.log('what a log line may say (IP-20261223-05)');
     && tells('console.log(`${rows.filter(r => r.FirstName && r.LastName).length} rows`)').length === 0);
   const told = files.flatMap((f) => tells(fs.readFileSync(f, 'utf8')).map((c) => `${path.basename(f)}: ${c.trim().slice(0, 120)}`));
   check('no log line of the print server or the app holds a name, an allergy or a photo answer', files.length > 55 && told.length === 0, told.join(' / '));
+
+  // The words a volunteer reads in the app's own warnings (13.0.0): the places that exist now, no dash as
+  // punctuation, never the old app's name or the old dashboard's tabs.
+  {
+    const shown = ['server/spooler.js', 'server/updates.js', 'brand.js', 'server/lifecycle.js'].flatMap((f) => {
+      const text = fs.readFileSync(path.join(root, 'print-server', f), 'utf8');
+      return [...text.matchAll(/(?:message:|fireOpsAlert\()\s*([`'"][^\n]*)/g)].map((m) => `${f}: ${m[1]}`);
+    });
+    const bad = shown.filter((l) => /\u2014|\u2192|Diagnostics|[Dd]ashboard|Club Label Printer|live frames|sync service is not/.test(l));
+    check('warnings and notices say the places that exist, with no dashes and no old names', shown.length >= 12 && bad.length === 0, bad.join(' / '));
+    const html = fs.readFileSync(path.join(root, 'print-server', 'server', 'http.js'), 'utf8');
+    check('the page on port 3456 no longer says check-in prints with no internet', /use the paper sheet at the desk/.test(html) && !/check-in still prints at the desk/.test(html));
+  }
 }
 
 console.log('');

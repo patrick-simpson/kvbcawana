@@ -103,7 +103,7 @@ app.get('/health', async (req, res) => {
   if ($relay.signedInToSync() && Date.now() < $relay.relayBrokenUntil) {
     warnings.push({
       type: 'syncRelay',
-      message: `The sync service is not answering, so live frames are not reaching screens through it (next try in ${Math.max(1, Math.ceil(($relay.relayBrokenUntil - Date.now()) / 1000))} s). Labels still print. Check the internet connection.`,
+      message: `The check-in service is not answering (next try in ${Math.max(1, Math.ceil(($relay.relayBrokenUntil - Date.now()) / 1000))} s). Screens may not update, and name tags cannot print without internet. Check the internet connection, and use the paper sheet at the desk.`,
     });
   }
   // Every entry must be a {type, message} OBJECT. The settings page and the
@@ -117,13 +117,13 @@ app.get('/health', async (req, res) => {
   if ($relay.signedInToSync() && !keyState.configured) {
     warnings.push({
       type: 'displayKeyMissing',
-      message: "No display key is set, so children's first names are published unencrypted. Sign this computer in to the sync service (awana.kvbchurch.org/settings → Printing → At the laptop → This laptop’s sign-in): it installs the church's key.",
+      message: "No display key is set, so children's first names are published unencrypted. Sign this computer in to the sync service (awana.kvbchurch.org/settings: Printing, At the laptop, This laptop’s sign-in): it installs the church's key.",
     });
   }
   if ($config.config.displayKey && !keyState.configured) {
     warnings.push({
       type: 'displayKeyInvalid',
-      message: 'The saved display key is invalid, so names are going out in the clear. Sign this computer in to the sync service again (awana.kvbchurch.org/settings → Printing → At the laptop → This laptop’s sign-in): it installs the church\'s key.',
+      message: 'The saved display key is invalid, so names are going out in the clear. Sign this computer in to the sync service again (awana.kvbchurch.org/settings: Printing, At the laptop, This laptop’s sign-in): it installs the church\'s key.',
     });
   }
   // Rehearsal mode is never an error, but it must never be INVISIBLE either:

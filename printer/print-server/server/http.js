@@ -272,7 +272,7 @@ app.get('/', (req, res) => {
 <style>body{font:18px/1.5 system-ui,sans-serif;max-width:34rem;margin:12vh auto;padding:0 1.25rem;color:#1b2a3a}a{color:#0a5bd8}small{color:#566}</style></head>
 <body><h1>The print server is running</h1>
 <p>Its settings moved. Open <a href="${SETTINGS_URL}">awana.kvbchurch.org/settings</a> in Chrome on this computer: it finds this printer by itself.</p>
-<p><small>KVBC Awana ${$config.SERVER_VERSION}. With no internet, check-in still prints at the desk; the settings wait until it is back.</small></p></body></html>`);
+<p><small>KVBC Awana ${$config.SERVER_VERSION}. With no internet, use the paper sheet at the desk; the settings wait until it is back.</small></p></body></html>`);
 });
 
 // Health endpoint defined below with enhanced warnings
