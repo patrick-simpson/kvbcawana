@@ -52,6 +52,7 @@
     "test:club-fonts": "node scripts/test-club-fonts.cjs",
     "test:about": "node scripts/test-about-page.cjs",
     "test:dashboard": "node scripts/test-dashboard-chrome.cjs",
+    "pretest:app": "node ../scripts/family-assets.mjs printer",
     "test:app": "node --test \"electron-app/test/*.test.cjs\"",
     "test:extension": "node scripts/test-extension.cjs"
   },
