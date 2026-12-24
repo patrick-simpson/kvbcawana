@@ -799,7 +799,7 @@ function clickerMissingWords(missing) {
   const lost = [];
   if (m.includes('PageDown')) lost.push('PageDown (Next)');
   if (m.includes('PageUp')) lost.push('PageUp (Back)');
-  if (m.includes('B') && m.includes('.')) lost.push('B and the full stop (Black)');
+  if (m.includes('B') && m.includes('.')) lost.push('B and the period (Black)');
   if (!lost.length) return '';
   return `${lost.join(' and ')} ${lost.length > 1 || lost[0].startsWith('B and') ? 'are' : 'is'} used by another program, so ${lost.length > 1 ? 'those buttons' : 'that button'} will not work from the clicker.`;
 }

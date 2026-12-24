@@ -1449,3 +1449,9 @@ test('Cast slides on the TV: the report, the pointer over the slide box, and the
   assert.match(deskJs, /'A slide is up'/);
   assert.ok(deskJs.includes("const PLAN_STEPPED = ['slide', "), 'a slide: → and ← walk the plan');
 });
+
+test('the desk names the period key in American words', () => {
+  const desk = read('cast', 'desk', 'desk.js');
+  assert.match(desk, /B and the period \(Black\)/);
+  assert.doesNotMatch(desk, /full stop/);
+});
