@@ -236,7 +236,7 @@ the Step Up Night / Awana Store Night switches, which stay there.
 | Print history and reprint | GET /history/today, POST /reprint | yes |
 | Diagnostics, system status | GET /diagnostics, GET /health, GET /failures | yes (diagnostics, status and warnings) |
 | Test label (Test Night Systems) | POST /canary | yes |
-| Clear print queue, test tune | POST /printer/clear-queue, POST /play-tune | yes |
+| Clear waiting labels (was Clear print queue), test tune | POST /printer/clear-queue, POST /play-tune | yes |
 | Phone PIN, Wi-Fi access for phones, driven check-ins | POST /config | **dashboard only** (see below) |
 | Display key, display login, Pusher keys, publish token, sync sign-in | POST /config, /config/*/generate, /config/sync-* | **dashboard only** |
 | Check-in URL, fleet config URL, allowed origins, history retention | POST /config | **dashboard only** |

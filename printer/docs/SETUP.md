@@ -50,7 +50,7 @@ prints: the desk uses the paper sheet ([NIGHT-OF.md](NIGHT-OF.md#paper-sheet-whe
 What Printing holds (the church-wide settings work from any device; *At the laptop* needs this computer):
 
 - **This laptop** — status and warnings, a test label, diagnostics, *Clear
-  print queue*, the test tune, **Rehearsal mode** (every label a TEST label,
+  waiting labels*, the test tune, **Rehearsal mode** (every label a TEST label,
   nothing recorded, off by itself after 2 hours), and a list of tonight's
   print failures (shown only when a tag failed).
 - **This laptop’s sign-in** (At the laptop) — this laptop's own sign-in. If the church passphrase is
@@ -96,8 +96,9 @@ The page's **+** menu prints a **walk-in name tag** (welcomed, never counted),
 a **leader tag** (never counted) and a **custom label**, each a sealed job to
 the print stations. The Tonight list shows who is checked in, with Undo
 check-in. How volunteers use it on club night is in [NIGHT-OF.md](NIGHT-OF.md).
-With the laptop off the page still checks children in, but nothing prints until
-the laptop is back.
+With the laptop off, or with no internet on the laptop, the page still checks
+children in from a phone, but nothing prints until the laptop is back. Use the
+paper way for those children ([NIGHT-OF.md](NIGHT-OF.md#paper-sheet-when-the-internet-is-down)).
 
 Leaders who have had a tag printed are remembered in the church settings
 (names only, no contact details) and offered back as chips on /checkin and the

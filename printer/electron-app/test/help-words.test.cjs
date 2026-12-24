@@ -124,3 +124,13 @@ describe('the public Test connection button promises only what it proves (writte
     assert.doesNotMatch(guide, /running on this computer as a print server/);
   });
 });
+
+describe('the split case is written down (written-help-4)', () => {
+  it('NIGHT-OF and SETUP both say that phones can check in while the laptop prints nothing, and to use paper', () => {
+    const night = read('docs/NIGHT-OF.md').replace(/\s+/g, ' ');
+    assert.match(night, /laptop loses the internet but the phones still have it/);
+    assert.match(night, /use the paper way too/);
+    const setup = read('docs/SETUP.md').replace(/\s+/g, ' ');
+    assert.match(setup, /no internet on the laptop, the page still checks children in from a phone, but nothing prints/);
+  });
+});

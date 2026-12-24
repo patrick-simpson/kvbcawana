@@ -46,7 +46,10 @@ it must be loaded in Chrome once (SETUP.md, step 2).
 ## Paper sheet when the internet is down
 
 Nothing checks in or prints without the internet: /checkin, TwoTimTwo and
-the print jobs all go through it. Keep this kit at the desk every week:
+the print jobs all go through it. One case looks different: the laptop loses
+the internet but the phones still have it (mobile data). /checkin then says
+the child is checked in, and no tag comes out. If tags stop coming out, use
+the paper way too. Keep this kit at the desk every week:
 
 - **TwoTimTwo's paper sign-in sheet**, printed beforehand while online:
   TwoTimTwo's Print Form page (`/clubber/checkin_form`, grouped by club),
