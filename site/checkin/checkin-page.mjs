@@ -55,6 +55,9 @@ export function buildCheckinPages(phoneHtml = readFileSync(PHONE_PAGE, 'utf8')) 
   // The stamp is a meta tag, outside the inline script, so the script's CSP hash does not move with it.
   const build = checkinBuildId(index);
   if (!index.includes('\n</head>')) throw new Error('site/checkin: phone.html has no head to stamp');
-  const stamped = (html) => html.replace('\n</head>', `\n<meta name="awana-build" content="${build}">\n</head>`);
+  // The four modules start downloading beside the page instead of after it has been read (checkin-code-5).
+  // Same file names as the imports, so the browser reuses them; nothing is hashed or kept longer.
+  const preload = Object.keys(CHECKIN_MODULES).map((name) => `<link rel="modulepreload" href="/checkin/${name}">`).join('\n');
+  const stamped = (html) => html.replace('\n</head>', `\n<meta name="awana-build" content="${build}">\n${preload}\n</head>`);
   return { index: stamped(index), ym: stamped(ym), build };
 }

@@ -24,8 +24,19 @@ describe('an out-of-date check-in page', () => {
   it('both pages carry the same stamp, and it is the id the site serves', () => {
     const { index, ym, build } = buildCheckinPages();
     assert.match(build, /^[0-9a-f]{20}$/);
-    for (const page of [index, ym]) assert.ok(page.includes(`<meta name="awana-build" content="${build}">\n</head>`));
+    for (const page of [index, ym]) assert.ok(page.includes(`<meta name="awana-build" content="${build}">`));
     assert.match(readFileSync(new URL('../build.mjs', import.meta.url), 'utf8'), /'version\.json'\), JSON\.stringify\(\{ build \}\)/);
+  });
+
+  it('both pages preload the four modules the page imports, and only those', () => {
+    const { index, ym } = buildCheckinPages();
+    for (const page of [index, ym]) {
+      const head = page.slice(0, page.indexOf('</head>'));
+      const preloaded = [...head.matchAll(/<link rel="modulepreload" href="\/checkin\/([^"]+)">/g)].map((m) => m[1]).sort();
+      const imported = [...page.matchAll(/import\('\/checkin\/([^']+)'\)/g)].map((m) => m[1]).sort();
+      assert.deepEqual(preloaded, Object.keys(CHECKIN_MODULES).sort());
+      assert.deepEqual(preloaded, imported);
+    }
   });
 
   it('the id moves when the page or one of its modules changes, and not otherwise', () => {
