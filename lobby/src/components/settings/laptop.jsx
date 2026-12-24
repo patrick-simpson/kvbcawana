@@ -53,7 +53,7 @@ export function StatusCard({ health, api, onRefresh }) {
     onRefresh();
   });
   const clearQueue = () => run('clear', async () => {
-    if (!window.confirm('Clear every waiting label on this printer?\n\nAny label still waiting will NOT print. If the printer is only off, do not clear: the labels come out by themselves when it is on. Use this after a jam or a roll that ran out, once the printer is fixed.')) return;
+    if (!window.confirm('Clear every waiting label on this printer?\n\nAny label still waiting will NOT print. If the printer is only off, turn it on and wait before you clear. Use this after a jam or a roll that ran out, once the printer is fixed.')) return;
     const r = await api('/printer/clear-queue', { method: 'POST', body: { confirm: true } });
     if (!r.ok) return setNote({ bad: true, text: r.error });
     setNote({ text: `Cleared ${r.data.removed} waiting label${r.data.removed === 1 ? '' : 's'}${r.data.failed ? ` (${r.data.failed} could not be cleared)` : ''}.` });

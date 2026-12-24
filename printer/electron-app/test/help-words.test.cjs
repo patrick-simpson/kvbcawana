@@ -173,3 +173,75 @@ describe('what is kept, and how to clear a computer that leaves (safety-4)', () 
     assert.match(setup, /## 6\. Before this computer leaves the church/);
   });
 });
+
+describe('static/help.json: the eight problem cards (written-help-1)', () => {
+  const help = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'static', 'help.json'), 'utf8'));
+  const REPO = path.resolve(PRINTER, '..');
+  const expand = (s) => s.replace(/\[\[(\w+)\]\]/g, (_, k) => {
+    assert.ok(help.names[k], `[[${k}]] is not in names`);
+    return help.names[k].text;
+  });
+  const cardText = (c) => [c.title, c.see, ...c.steps, c.warning, c.note].filter(Boolean).map(expand);
+  const allText = () => [
+    ...help.before, help.paper.title, ...help.paper.steps, ...help.problems.flatMap(cardText),
+  ].map(expand);
+
+  it('has the eight cards in the planned order, and the paper way comes before them', () => {
+    assert.deepEqual(help.problems.map((p) => p.id),
+      ['stopped', 'one', 'internet', 'check', 'signedout', 'closed', 'hardware', 'tv']);
+    const keys = Object.keys(help);
+    assert.ok(keys.indexOf('paper') < keys.indexOf('problems'));
+    assert.match(help.paper.title, /always gets a tag/);
+  });
+
+  it('every card is under 60 words', () => {
+    for (const c of help.problems) {
+      const words = cardText(c).join(' ').split(/\s+/).filter(Boolean).length;
+      assert.ok(words < 60, `${c.id} has ${words} words`);
+    }
+  });
+
+  it('every button name used is in names, and is still the text of the file it names', () => {
+    for (const [key, n] of Object.entries(help.names)) {
+      const text = fs.readFileSync(path.join(REPO, n.in), 'utf8');
+      assert.ok(text.includes(n.text), `${key}: "${n.text}" is no longer in ${n.in}`);
+    }
+    const { _about, ...rest } = help;
+    const used = JSON.stringify(rest).match(/\[\[(\w+)\]\]/g) || [];
+    assert.ok(used.length > 10);
+    for (const u of used) assert.ok(help.names[u.slice(2, -2)], `${u} is not in names`);
+  });
+
+  it('the words are plain: no technical words, no dashes as punctuation, no long sentences', () => {
+    const TECH = /\b(port|server|log|logs|IPC|cache|queue|sync|worker|cloud|URL|localhost|API|HTTP)\b/i;
+    for (const line of allText()) {
+      assert.doesNotMatch(line, TECH, line);
+      assert.doesNotMatch(line, /[\u2014\u2013]| - /, `dash in: ${line}`);
+      for (const sentence of line.split(/(?<=[.?!])\s+/)) {
+        const n = sentence.split(/\s+/).filter(Boolean).length;
+        assert.ok(n <= 18, `${n} words: ${sentence}`);
+      }
+    }
+  });
+
+  it('a step nobody has tried on the printer is listed as untried and is not in any card', () => {
+    assert.ok(help.untried.length >= 2);
+    const all = allText().join(' ');
+    assert.doesNotMatch(all, /bluetooth|pair\b|pairing/i);
+    assert.doesNotMatch(all, /come out by themselves/i);
+    for (const u of help.untried) assert.ok(u.what && u.why);
+  });
+
+  it('is shipped inside the installer (static/** is in build.files)', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+    assert.ok(pkg.build.files.includes('static/**'));
+  });
+
+  it('the check-in page really has a Reprint a name tag section, and its names are tapped, not a Reprint button', () => {
+    const phone = fs.readFileSync(path.join(PRINTER, 'print-server/public/phone.html'), 'utf8');
+    assert.match(phone, /<h3>Reprint a name tag<\/h3>/);
+    const one = help.problems.find((p) => p.id === 'one').steps.join(' ');
+    assert.match(one, /Tap the child's name/);
+    assert.doesNotMatch(one, /Tap \[\[reprint\]\]/);
+  });
+});

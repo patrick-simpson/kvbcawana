@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 // written-help-4: "queue" is a technical word. The button that throws away
 // every waiting label is called what it does, and its question says when NOT to
-// press it (a printer that is only off keeps the labels and prints them itself
-// once it is on). The help and the setup guide use the same name.
+// press it (a printer that is only off should be turned on first
+// and waited for). The help and the setup guide use the same name.
 const laptop = readFileSync(join(process.cwd(), 'src/components/settings/laptop.jsx'), 'utf8');
 
 describe('the button that clears waiting labels', () => {
@@ -16,7 +16,7 @@ describe('the button that clears waiting labels', () => {
 
   it('asks the question in plain words and says a printer that is only off should not be cleared', () => {
     expect(laptop).toContain('Clear every waiting label on this printer?');
-    expect(laptop).toMatch(/If the printer is only off, do not clear/);
+    expect(laptop).toMatch(/If the printer is only off, turn it on and wait before you clear/);
     expect(laptop).not.toMatch(/in the queue/);
   });
 
