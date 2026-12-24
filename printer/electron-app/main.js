@@ -34,6 +34,7 @@ const { readLogTail } = require('./src/log-tail');
 const stationFace = require('./src/station');
 const serverWatch = require('./src/server-watch');
 const powerHold = require('./src/power-hold');
+const { createAppLog } = require('./src/app-log');
 const { findDisplay } = require('./src/display/displays');
 const { CHOOSABLE } = require('./src/display/screens');
 
@@ -77,6 +78,13 @@ function openExternalSafely(value, context) {
   return true;
 }
 
+/** The tray's "Open the log": the file in Notepad, or its folder when nothing has been written yet. */
+function openTheLog() {
+  appLog.flush();
+  const target = fs.existsSync(appLog.file) ? appLog.file : path.dirname(appLog.file);
+  shell.openPath(target).then((err) => { if (err) console.warn('[log] could not open it:', err); }).catch(() => {});
+}
+
 // Single instance lock — prevent two copies of the server running on port 3456
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -88,6 +96,12 @@ if (!gotLock) {
 // AWANA_DATA_DIR. A packaged app must never write inside resources/, so point
 // it at userData BEFORE the server module is ever required.
 process.env.AWANA_DATA_DIR = app.getPath('userData');
+
+// The app's own log (src/app-log.js): every console line also goes to awana.log, so a print computer
+// that had a bad night can be read the next morning. Started before anything else prints a line.
+const appLog = createAppLog({ file: path.join(app.getPath('userData'), 'awana.log') });
+appLog.install(console);
+process.on('exit', () => appLog.flush());
 
 const CONFIG_PATH = path.join(app.getPath('userData'), 'config.json');
 const PORT = 3456;
@@ -581,6 +595,7 @@ function buildTray(config) {
     click: (item) => setAutostart(item.checked),
   });
   if (roles.setupDone) appMenu.push({ label: 'Set up this computer...', click: () => openWizard() });
+  appMenu.push({ label: 'Open the log', click: () => openTheLog() });
   template.push({ label: 'App', submenu: appMenu });
 
   template.push({ type: 'separator' });
@@ -1717,7 +1732,13 @@ app.whenReady().then(async () => {
     // Every 2 minutes on the club evening, every 15 the rest of the week (owner 2026-11-03).
     clubEvening: () => require('./src/display/clubNight').clubEveningNow(new Date()),
     // The display log's tail for /settings (worker/src/routes.md 10.7a): display.js writes it here.
-    logTail: () => readLogTail(path.join(userData, 'display', 'display.log')),
+    // A computer that prints sends the app's log (the print server's lines are there); a screen only, the display's own.
+    logTail: () => {
+      const own = () => readLogTail(appLog.file);
+      const screen = () => readLogTail(path.join(userData, 'display', 'display.log'));
+      const first = roles.print ? own() : screen();
+      return first.length ? first : (roles.print ? screen() : own());
+    },
     onStatus: (st) => { console.log('[device]', st.state, st.pending ? `(held: ${JSON.stringify(st.pending)})` : ''); refreshTray(); },
     onSignedOut: (s) => {
       // The app's own sign-in is dropped, as a screen drops its session on a

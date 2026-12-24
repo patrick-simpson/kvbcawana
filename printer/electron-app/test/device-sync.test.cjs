@@ -430,9 +430,10 @@ describe('log-tail.js', () => {
     assert.equal(scrubLine('{"screen":"classroom","windows":3}'), '{"screen":"classroom","windows":3}');
     assert.equal(scrubLine('pen lifted: SMART Ink windows 2 -> 3'), 'pen lifted: SMART Ink windows 2 -> 3');
   });
-  it('main.js hands device-sync the display log under userData', () => {
+  it('main.js hands device-sync the app log (print computers) or the display log under userData', () => {
     const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-    assert.match(main, /logTail: \(\) => readLogTail\(path\.join\(userData, 'display', 'display\.log'\)\),/);
+    assert.match(main, /const screen = \(\) => readLogTail\(path\.join\(userData, 'display', 'display\.log'\)\);/);
+    assert.match(main, /const own = \(\) => readLogTail\(appLog\.file\);/);
   });
 });
 
