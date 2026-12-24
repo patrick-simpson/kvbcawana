@@ -392,6 +392,22 @@ describe('the print lease over HTTP', () => {
     expect((await t.call('GET', '/v1/print/status')).body.stations[0].printer.state).toBe('error');
   });
 
+  it('a check the printer cleared at the laptop tray clears the desk line too', async () => {
+    const t = await rig();
+    const st = await t.station();
+    const body = await t.deskBody([st]);
+    await t.call('POST', '/v1/desk/checkin', body);
+    await st.call('GET', '/v1/print/next');
+    await st.call('POST', '/v1/print/done', { jobId: body.job.id, result: 'already-spooled' });
+    const latch = { printer: { state: 'error', detail: 'A label may not have come out' } };
+    await st.call('POST', '/v1/print/heartbeat', latch);
+    await st.call('POST', '/v1/print/heartbeat', latch);
+    expect((await t.call('GET', '/v1/print/status')).body.checkThePrinter).toEqual([body.job.id]);
+    // the person clears it at the tray: the next heartbeat says ok
+    await st.call('POST', '/v1/print/heartbeat', { printer: { state: 'ok' } });
+    expect((await t.call('GET', '/v1/print/status')).body.checkThePrinter).toEqual([]);
+  });
+
   it('the first-draft names (lease, ack, hello) are gone: one set of routes', async () => {
     const t = await rig();
     const st = await t.station();
