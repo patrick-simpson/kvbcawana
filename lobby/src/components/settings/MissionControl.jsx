@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { getClubPalette } from '../../lib/clubs.js';
 import { callPrintServer } from '../../lib/printServer.js';
 import { loadSyncSession } from '../../lib/syncService.js';
+import { syncAuthed } from '../../hooks/useSync.js';
 import { agoWords, atMs, readWords, runningCount, ymWords } from '../../lib/missionControl.js';
 import { PanelCard } from './fields.jsx';
 import '../../styles/settings-overhaul.css';
@@ -25,16 +26,20 @@ function clock(at) {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
-/** "I looked at it": clears CHECK THE PRINTER on this laptop only (POST /cloud/print-status/clear). */
+/** "I looked at it": clears CHECK THE PRINTER on the service (works from any computer) and on this laptop (POST /cloud/print-status/clear). */
 function LookedAtIt() {
   const [note, setNote] = useState(/** @type {{text: string, bad?: boolean} | null} */ (null));
   const [busy, setBusy] = useState(false);
   const press = async () => {
     setBusy(true);
-    const r = await callPrintServer('/cloud/print-status/clear', { session: loadSyncSession(), method: 'POST', body: {} });
+    const [w, r] = await Promise.all([
+      syncAuthed('/v1/print/looked', { method: 'POST', body: {} }),
+      callPrintServer('/cloud/print-status/clear', { session: loadSyncSession(), method: 'POST', body: {} }),
+    ]);
     setBusy(false);
     if (r.ok) setNote({ text: 'Cleared. Thank you for looking.' });
-    else if (r.reason === 'unreachable') setNote({ bad: true, text: 'Open this page on the check-in laptop to clear it.' });
+    else if (w.ok) setNote({ text: 'Cleared at the check-in desk. Thank you for looking.' });
+    else if (r.reason === 'unreachable') setNote({ bad: true, text: 'Could not reach the check-in service. Try again.' });
     else setNote({ bad: true, text: r.error });
   };
   return (

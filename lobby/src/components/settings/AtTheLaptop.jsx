@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { probePrintServer } from '../../lib/printServer.js';
+import { syncAuthed } from '../../hooks/useSync.js';
 import { ConnectCard, LabelsCard, NightCard, PrintersCard, StatusCard, useLaptopApi } from './laptop.jsx';
 import { ReprintStretch, SyncSignInCard, useClubs } from './laptop-tools.jsx';
 import { PanelCard, Toggle } from './fields.jsx';
@@ -25,7 +26,8 @@ function LookedCard({ api }) {
   // The thank-you stays after the re-read empties the list (it used to vanish with the card).
   if ((!checks || checks.length === 0) && !note) return null;
   const clear = async () => {
-    const r = await api('/cloud/print-status/clear', { method: 'POST', body: {} });
+    // The service too, so the check-in desk's printer line clears; the laptop's answer is what this card shows.
+    const [r] = await Promise.all([api('/cloud/print-status/clear', { method: 'POST', body: {} }), syncAuthed('/v1/print/looked', { method: 'POST', body: {} })]);
     setNote(r.ok ? 'Cleared. Thank you for looking.' : r.error);
     if (r.ok) setRound((n) => n + 1);
   };

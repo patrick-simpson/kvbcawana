@@ -446,6 +446,7 @@
   .led.ok { color: var(--good); } .led.ok::before { background: var(--c-tnt); }
   .led.queued { color: var(--c-blue-deep); } .led.queued::before { background: var(--c-sun); }
   .led.check { color: var(--bad); } .led.check::before { background: var(--c-sparks); }
+  .led-clear { min-height: 36px; padding: 4px 12px; border: 2px solid var(--bad); border-radius: 999px; background: #fff; color: var(--bad); font: inherit; font-weight: 800; cursor: pointer; }
   .pin .quiet { margin: 0; }
 </style>
 </head>
@@ -487,7 +488,7 @@
     <p class="down-note" id="cached-note" role="status" hidden></p>
     <p class="down-note" id="down-note" role="status" hidden>This list is from a little while ago (the registration system could not be read just now). Trying again.</p>
     <p class="down-note bad" id="nohistory" role="status" hidden>Check-ins are paused: the service has no history key yet, so nothing could be recorded. Check children in on the registration system itself; the print station still prints them.</p>
-    <div class="statusline"><span class="led" id="print-led" role="status">Printer status unknown</span></div>
+    <div class="statusline"><span class="led" id="print-led" role="status">Printer status unknown</span><button type="button" class="led-clear" id="print-looked" hidden>I looked at it</button></div>
   </div>
   <div class="list" id="list" aria-live="polite"></div>
 </main>
@@ -2465,6 +2466,7 @@ function checkInMany(entries, family) {
       onState: function(status, left, why) { STATE[key] = { status: status, left: left, why: why }; paint(); },
       onDone: function(r) {
         keepPending(key, null);
+        rememberJob(r && r.jobId, k.name);
         k.checkedIn = true;
         LOCAL.at[key] = Date.now();
         rosterEpoch += 1;
@@ -2873,19 +2875,37 @@ function refreshAll() {
   });
 }
 // The print station, in one line: printed, queued, or check the printer.
+// Whose tag a print job was (job id to first name), in this page's memory only: the service never knows a name.
+var JOB_NAMES = {};
+function rememberJob(jobId, name) {
+  if (jobId && name) JOB_NAMES[jobId] = String(name).trim().split(/\s+/)[0];
+}
 function refreshStatus() {
   if (!unlockedState) return;
-  var led = $('print-led');
+  var led = $('print-led'), looked = $('print-looked');
   desk.printStatus().then(function(s) {
-    var l = printLabel(s, Date.now());
+    var l = printLabel(s, Date.now(), JOB_NAMES);
     led.className = 'led ' + l.kind;
     led.textContent = l.text;
+    looked.hidden = !l.clear;
   }, function(e) {
     if (e && e.code === 'signed-out') return;
     led.className = 'led check';
     led.textContent = e && e.code === 'unreachable' ? 'No connection: check the internet' : 'Printer status unknown';
+    looked.hidden = true;
   });
 }
+// "I looked at it": the warning is cleared at the service, from any computer (the laptop's tray still works too).
+$('print-looked').addEventListener('click', function() {
+  var b = this;
+  b.disabled = true;
+  desk.looked().then(function(ok) {
+    b.disabled = false;
+    if (ok) JOB_NAMES = {};
+    else toast('Could not clear it. Try again.', 4000, null, null, 'bad');
+    refreshStatus();
+  }, function() { b.disabled = false; toast('Could not clear it. Try again.', 4000, null, null, 'bad'); });
+});
 document.addEventListener('visibilitychange', function() {
   if (document.hidden || !unlockedState || !pollActive) return;
   scheduleRosterPoll(Math.max(0, busyUntil - Date.now()));
@@ -3643,7 +3663,8 @@ function reprintKid(k) {
   reprintBusy[key] = true;
   status.textContent = '';
   drawReprint();
-  desk.reprintTag({ name: k.name, clubberId: k.clubberId }).then(function() {
+  desk.reprintTag({ name: k.name, clubberId: k.clubberId }).then(function(r) {
+    rememberJob(r && r.jobId, k.name);
     delete reprintBusy[key];
     drawReprint();
     toast(k.name + '’s name tag sent to the printer.', 4000, null, null, 'good');

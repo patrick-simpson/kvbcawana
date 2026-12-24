@@ -29,7 +29,7 @@ describe('the route registry', () => {
     expect(t.core.registry.list()).toEqual(expect.arrayContaining([
       'POST /v1/station/register session', 'GET /v1/stations session', 'DELETE /v1/stations/:id session',
       'GET /v1/print/next station', 'POST /v1/print/done station', 'POST /v1/print/failed station', 'POST /v1/print/heartbeat station',
-      'GET /v1/print/status session', 'POST /v1/desk/checkin session', 'POST /v1/desk/undo session', 'POST /v1/desk/checkout session',
+      'POST /v1/print/looked session', 'GET /v1/print/status session', 'POST /v1/desk/checkin session', 'POST /v1/desk/undo session', 'POST /v1/desk/checkout session',
     ]));
   });
 });
@@ -354,6 +354,42 @@ describe('the print lease over HTTP', () => {
     expect(res.body).toMatchObject({ ok: true, checkThePrinter: true });
     expect((await t.call('GET', '/v1/print/status')).body.checkThePrinter).toEqual([body.job.id]);
     expect((await st.call('POST', '/v1/print/done', { jobId: body.job.id, result: 'who-knows' })).status).toBe(400);
+  });
+
+  it('"I looked at it" clears check the printer from the desk, for one job or all, and for a laptop whose own latch stays up', async () => {
+    const t = await rig();
+    const st = await t.station();
+    const body = await t.deskBody([st]);
+    await t.call('POST', '/v1/desk/checkin', body);
+    await st.call('GET', '/v1/print/next');
+    await st.call('POST', '/v1/print/done', { jobId: body.job.id, result: 'already-spooled' });
+    // the laptop's own latch is up too: its heartbeat says error every time
+    const latch = { printer: { state: 'error', detail: 'A label may not have come out' } };
+    await st.call('POST', '/v1/print/heartbeat', latch);
+    expect((await t.call('GET', '/v1/print/status')).body.checkThePrinter).toEqual([body.job.id]);
+    // it needs a session, and a real job id
+    const anon = await t.core.handle(new Request('https://sync.test/v1/print/looked', { method: 'POST', body: '{}' }));
+    expect(anon.status).toBe(401);
+    expect((await t.call('POST', '/v1/print/looked', { jobId: 'nope' })).status).toBe(400);
+    // a job that is not flagged is nothing to clear
+    expect((await t.call('POST', '/v1/print/looked', { jobId: 'reprint:00000000-0000-4000-8000-000000000000' })).body).toMatchObject({ ok: true, cleared: 0 });
+    expect((await t.call('GET', '/v1/print/status')).body.checkThePrinter).toEqual([body.job.id]);
+    // all of them
+    expect((await t.call('POST', '/v1/print/looked', {})).body).toMatchObject({ ok: true, cleared: 1, stations: 1 });
+    let status = (await t.call('GET', '/v1/print/status')).body;
+    expect(status.checkThePrinter).toEqual([]);
+    expect(status.done).toBe(1);   // the job was not touched, only its flag
+    expect(status.stations[0].printer).toEqual({ state: 'ok' });
+    // the laptop keeps saying error until it is cleared there: the desk stays quiet
+    await st.call('POST', '/v1/print/heartbeat', latch);
+    expect((await t.call('GET', '/v1/print/status')).body.stations[0].printer).toEqual({ state: 'ok' });
+    // a real fault still shows
+    await st.call('POST', '/v1/print/heartbeat', { printer: { state: 'paper', detail: 'Out of labels' } });
+    expect((await t.call('GET', '/v1/print/status')).body.stations[0].printer.state).toBe('paper');
+    // once the laptop says ok itself, a new latch shows again
+    await st.call('POST', '/v1/print/heartbeat', { printer: { state: 'ok' } });
+    await st.call('POST', '/v1/print/heartbeat', latch);
+    expect((await t.call('GET', '/v1/print/status')).body.stations[0].printer.state).toBe('error');
   });
 
   it('the first-draft names (lease, ack, hello) are gone: one set of routes', async () => {

@@ -318,6 +318,16 @@ describe('MissionControl (privacy)', () => {
     expect(screen.getByRole('link', { name: 'Open the desk' }).getAttribute('href')).toBe('/desk');
   });
 
+  it('"I looked at it" clears the service from any computer, even when the check-in laptop is out of reach', async () => {
+    world.answer = (path) => (path === '/v1/print/looked' ? ok({ ok: true, cleared: 2, stations: 0 }) : bad(404));
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('no laptop here'); }));
+    render(<MissionControl overview={overview} mission={initialMission()} error="" stopped={false} onRetry={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'I looked at it' }));
+    expect(await screen.findByText('Cleared at the check-in desk. Thank you for looking.')).toBeTruthy();
+    expect(calls.filter((c) => c.path === '/v1/print/looked' && c.method === 'POST')).toHaveLength(1);
+    vi.unstubAllGlobals();
+  });
+
   it('draws the last first names, and only those fields', () => {
     let m = initialMission();
     m = reduceMission(m, { type: 'checkin', payload: { id: 'a', firstName: 'Maya', club: 'Sparks', at: 1000, lastName: 'Tester', allergies: 'nuts' } });

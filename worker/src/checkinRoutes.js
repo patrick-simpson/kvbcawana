@@ -101,6 +101,20 @@ export function mountCheckin(registry, core) {
     });
   });
 
+  /**
+   * "I looked at it", from anywhere (the desk's printer line, the settings page): the flag that
+   * says CHECK THE PRINTER goes, for one job (`jobId`) or all. Never touches what was printed or
+   * the laptop's own journal; a laptop whose own latch is up shows ok until it says ok itself.
+   */
+  registry.add('POST', '/v1/print/looked', 'session', async ({ body }) => {
+    const b = await body();
+    if (b.jobId !== undefined && !validJobId(b.jobId)) return fail('That is not a job id.', 400);
+    await loadAll();
+    const cleared = await core.printq.looked(b.jobId);
+    const stations = b.jobId === undefined ? await core.stations.looked() : 0;
+    return json({ ok: true, cleared, stations });
+  });
+
   /** A reprint: sealed by a client like any job, `reprint:<uuid>`, and it bypasses the claims. */
   registry.add('POST', '/v1/print/reprint', 'session', async ({ body }) => {
     const b = await body();

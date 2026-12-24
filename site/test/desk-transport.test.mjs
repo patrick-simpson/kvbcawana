@@ -83,7 +83,7 @@ function worker({ stations = [], params = 'v2', history = 'login', legacy = fals
       if (check) { const verdict = check(path, body, w); if (verdict) return verdict; }
       return json(200, body.recheck ? { ok: true, checkedIn: true, items: body.items } : { ok: true, checkedIn: true, items: { Bible: true, Friend: true }, jobId: body.tagJob ? body.tagJob.jobId : null, history: 'kept' });
     }
-    if (path === '/v1/desk/checkin' || path === '/v1/desk/undo' || path === '/v1/desk/checkout' || path === '/v1/print/reprint') {
+    if (path === '/v1/desk/checkin' || path === '/v1/desk/undo' || path === '/v1/desk/checkout' || path === '/v1/print/reprint' || path === '/v1/print/looked') {
       if (check) { const verdict = check(path, body, w); if (verdict) return verdict; }
       if (path === '/v1/desk/checkin') w.checkins.push(body);
       return json(200, path === '/v1/desk/checkin' ? { ok: true, already: false, jobId: body.job ? body.job.id : null, gen: 1, history: 'off' } : { ok: true });
@@ -555,6 +555,31 @@ describe('the print status line', () => {
     assert.equal(printLabel({ stations: [] }, NOW).kind, 'check');
     assert.equal(printLabel({ stations: stations({ lastSeenAt: new Date(NOW - 5 * 60000).toISOString() }), queued: 1 }, NOW).kind, 'check');
     assert.equal(printLabel(null, NOW).kind, 'unknown');
+  });
+  it('"I looked at it" posts to the one session route, for all or one job, and says whether it took', async () => {
+    const w = worker({ check: (path, body, ww) => (path === '/v1/print/looked' && ww.refuseLooked ? new Response('{}', { status: 400 }) : null) });
+    const { desk } = make(w);
+    await desk.signIn(PASS);
+    assert.equal(await desk.looked(), true);
+    assert.equal(await desk.looked('abc'), true);
+    const posts = w.calls.filter((c) => c.path === '/v1/print/looked');
+    assert.deepEqual(posts.map((c) => c.body), [{}, { jobId: 'abc' }]);
+    w.refuseLooked = true;
+    assert.equal(await desk.looked(), false);
+  });
+  it('a label that may not have come out says whose tag to look at, from names kept in the page, and can be cleared', () => {
+    const base = { stations: stations(), queued: 0, leased: 0, claims: { printed: 2 } };
+    assert.deepEqual(printLabel({ ...base, checkThePrinter: ['a'] }, NOW, { a: 'Ava' }), { kind: 'check', text: 'Check Ava’s tag', clear: true });
+    assert.equal(printLabel({ ...base, checkThePrinter: ['a', 'b'] }, NOW, { a: 'Ava', b: 'Noah' }).text, 'Check the tags for Ava and Noah');
+    assert.equal(printLabel({ ...base, checkThePrinter: ['a', 'b', 'c'] }, NOW, { a: 'Ava', b: 'Noah', c: 'Maya' }).text, 'Check the tags for Ava, Noah and Maya');
+    // a job this page does not know (another computer, a reload): no guessing
+    assert.deepEqual(printLabel({ ...base, checkThePrinter: ['a', 'zz'] }, NOW, { a: 'Ava' }), { kind: 'check', text: 'Check the printer: a label may not have come out', clear: true });
+    assert.equal(printLabel({ ...base, checkThePrinter: ['a'] }, NOW).text, 'Check the printer: a label may not have come out');
+    // the laptop's own latch with no job to point at is the same warning, and clearable
+    const latch = stations({ printer: { state: 'error', detail: 'A label may not have come out' } });
+    assert.deepEqual(printLabel({ stations: latch }, NOW), { kind: 'check', text: 'Check the printer: a label may not have come out', clear: true });
+    // other warnings are not cleared by looking
+    assert.equal(printLabel({ stations: stations({ printer: { state: 'paper' } }) }, NOW).clear, undefined);
   });
   it('counts a bad printer only from a station heard from in the last 2 minutes', () => {
     const old = new Date(NOW - 5 * 60000).toISOString();
