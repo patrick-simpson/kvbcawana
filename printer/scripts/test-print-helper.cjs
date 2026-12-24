@@ -388,6 +388,32 @@ exit 0
     check('promptly (no idle helper holding it)', ms < 10000, `${ms} ms`);
   }
 
+  console.log('\nthe last 200 label timings (print-timings.js): numbers only, p50 and p95');
+  {
+    const { createPrintTimings, KEEP } = require('../print-server/print-timings.js');
+    let saved = null;
+    const timers = [];
+    const t = createPrintTimings({ load: () => null, save: (text) => { saved = text; }, setTimer: (fn) => { timers.push(fn); return 1; } });
+    check('nothing yet: no numbers, no guess', t.summary().labels === 0 && t.summary().draw.p50 === null);
+    for (let i = 1; i <= 100; i++) t.record({ draw: i * 10, turn: 0, print: i * 100, warm: i % 4 !== 0 });
+    const sm = t.summary();
+    check('p50 and p95 of each step (nearest rank)', sm.draw.p50 === 500 && sm.draw.p95 === 950 && sm.print.p50 === 5000 && sm.print.p95 === 9500 && sm.turn.p95 === 0, JSON.stringify(sm));
+    check('warm and cold are counted', sm.warm === 75 && sm.cold === 25 && sm.labels === 100, JSON.stringify(sm));
+    for (let i = 0; i < 300; i++) t.record({ draw: 1, turn: 1, print: 1, warm: true });
+    check('only the last 200 are kept', t.summary().labels === KEEP && KEEP === 200);
+    check('saved once for all of that, after a pause', timers.length === 1 && saved === null);
+    timers[0]();
+    const file = JSON.parse(saved);
+    check('the file holds numbers and true or false, nothing else', Array.isArray(file.rows) && file.rows.length === 200
+      && file.rows.every((r) => Object.keys(r).sort().join() === 'draw,print,turn,warm' && ['number', 'boolean'].includes(typeof r.warm) && typeof r.draw === 'number'), saved.slice(0, 120));
+    const bad = createPrintTimings({ load: () => ({ rows: [{ draw: 5, name: 'Ava', warm: 'yes' }, { draw: -4 }, 'x', null] }), save: () => { throw new Error('disk full'); }, setTimer: (fn) => { fn(); return 1; } });
+    check('a loaded file is cleaned: unknown fields dropped, junk ignored', bad.summary().labels === 1 && !('name' in bad._rows()[0]) && bad._rows()[0].warm === null, JSON.stringify(bad._rows()));
+    check('a disk that will not save never throws', (() => { try { bad.record({ draw: 1 }); return true; } catch { return false; } })());
+    const src = (f) => fs.readFileSync(path.join(__dirname, '..', 'print-server', f), 'utf8');
+    check('check-in prints record it, a demo one does not, and /health shows it',
+      /!isDemo && sent\) \$printing\.printTimings\.record\(/.test(src('server/checkin-print.js')) && /printTiming: \{ \.\.\.\$printing\.printTimings\.summary\(\), helper: helperCounts\(\) \}/.test(src('server/updates.js')));
+  }
+
   __suiteFinished = true;
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

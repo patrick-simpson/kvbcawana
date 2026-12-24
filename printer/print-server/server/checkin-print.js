@@ -279,6 +279,7 @@ async function performCheckinPrint(input) {
 
     const twin = record ? $eligibility.twinDisambiguation(record, $clubbers.clubbers) : { middleInitial: '', nameHint: '' };
     if (!welcomeOnly) {
+      const drawStart = Date.now();
       const result = await $labelRender.generateLabel({
         firstName, lastName, clubName: effectiveClubName, clubImageBuffer,
         ...$labelLook.lookFor(firstName, lastName, effectiveClubName),
@@ -295,13 +296,18 @@ async function performCheckinPrint(input) {
       pngPath = result.pngPath;
 
       // Drawn while the job before it printed; now its turn at the printer (lease order).
+      const drawMs = Date.now() - drawStart;
+      const turnStart = Date.now();
       await $printing.printTurns.wait(printTurn);
+      const turnMs = Date.now() - turnStart;
       // Musical printer: EVERY label announces itself (operator request — was
       // test prints only, which is why real check-ins printed silently). Tunes
       // cycle per label; a birthday kid's label plays Happy Birthday. Played
       // BEFORE the label so the backfeed returns the media to its start.
       await $tunes.playTuneIfEnabled(effectivePrinter, cakeWeek ? 'birthday' : undefined);
-      await $printing.printLabel(pngPath, effectivePrinter);
+      const sent = await $printing.printLabel(pngPath, effectivePrinter);
+      // Numbers only (print-timings.js); a demo label is not a real one.
+      if (!isDemo && sent) $printing.printTimings.record({ draw: drawMs, turn: turnMs, print: sent.ms, warm: sent.warm });
     }
     if (!isDemo) $clubbers.recordPrint(dupKey);
 

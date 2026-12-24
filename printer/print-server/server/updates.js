@@ -57,6 +57,14 @@ function isNewerVersion(candidate, current) {
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
   return false;
 }
+/** The warm helper's counters, numbers only (never its last problem's text). */
+function helperCounts() {
+  try {
+    const s = $printing.printHelper.status();
+    return { printed: s.printed || 0, errors: s.errors || 0, unknown: s.unknown || 0, fallbacks: s.fallbacks || 0, started: s.started || 0 };
+  } catch { return null; }
+}
+
 function setLatestVersion(ver) {
   if (isNewerVersion(ver, $config.SERVER_VERSION)) latestVersion = String(ver).trim();
 }
@@ -175,6 +183,8 @@ app.get('/health', async (req, res) => {
     // The label printer's Bluetooth repair: running, its last result (with each step), and
     // whether the automatic tries have given up (printer-repair.js).
     printerRepair: $printerRepair.printerRepair.status(),
+    // How long the last 200 labels took, and the warm helper's counts: numbers only (print-timings.js).
+    printTiming: { ...$printing.printTimings.summary(), helper: helperCounts() },
     musicalTune: { enabled: $config.config.musicalPrinter === true, last: $tunes.lastTune },
     // Windows spooler backlog (#256), as NUMBERS rather than prose, so the
     // Night Status card and any future UI don't have to parse a sentence.

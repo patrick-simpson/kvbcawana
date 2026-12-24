@@ -9,7 +9,9 @@ const { powerShellCommand } = require('../real-print-guard');
 const cups = require('../cups');
 const { createPrintHelper, PRINT_PAGE_PS } = require('../print-helper');
 const { createPrintTurns } = require('../print-turn');
+const { createPrintTimings } = require('../print-timings');
 const fs    = require('fs');
+const path  = require('path');
 const $config = lazy('./config');
 const $images = lazy('./images');
 const $customPdf = lazy('./custom-pdf');
@@ -29,6 +31,7 @@ Object.defineProperties(exports, {
   printImages: { enumerable: true, get: () => printImages },
   printHelper: { enumerable: true, get: () => printHelper },
   printTurns: { enumerable: true, get: () => printTurns },
+  printTimings: { enumerable: true, get: () => printTimings },
   outcomeUnknownBody: { enumerable: true, get: () => outcomeUnknownBody },
   printingTarget: { enumerable: true, get: () => printingTarget },
   printLabel: { enumerable: true, get: () => printLabel },
@@ -80,6 +83,12 @@ let printerChain = Promise.resolve();
 // while this one prints, and each job prints only when the jobs leased before it are
 // done, so the labels still come out in lease order (job-puller.js, performCheckinPrint).
 const printTurns = createPrintTurns();
+// How long the last 200 labels took (print-timings.js): numbers only, kept in print-timings.json in the data
+// folder, shown as p50 and p95 on /health.
+const printTimings = createPrintTimings({
+  load: () => { try { return JSON.parse(fs.readFileSync(path.join($config.DATA_DIR, 'print-timings.json'), 'utf8')); } catch { return null; } },
+  save: (text) => { $config.saveFileAtomic(path.join($config.DATA_DIR, 'print-timings.json'), text); },
+});
 let printerJobs = 0;   // jobs on the chain: printing, or waiting their turn (isBusy)
 function withPrinter(fn) {
   printerJobs += 1;
@@ -232,7 +241,7 @@ function setScriptTimeoutForTests(ms) { scriptTimeoutMs = ms; }
 
 async function printImageNow(imagePath, printerName) {
   assertSafePrinter(printerName);
-  if ($config.CUPS_BACKEND) return printImageCups(imagePath, printerName);
+  if ($config.CUPS_BACKEND) { await printImageCups(imagePath, printerName); return 'cups'; }
   let psPath = null;
   try {
     // One retry on failure: transient spooler errors (printer waking from
@@ -244,10 +253,10 @@ async function printImageNow(imagePath, printerName) {
     let lastErr = null;
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
-        if (await printHelper.print(imagePath, printerName) === 'printed') return;
+        if (await printHelper.print(imagePath, printerName) === 'printed') return 'warm';
         if (!psPath) psPath = $images.tmpFilePath('awana-print', 'ps1');
         await printImageScript(psPath, imagePath, printerName);
-        return;
+        return 'cold';
       } catch (e) {
         if (e && e.printOutcomeUnknown) throw e;
         lastErr = e;
@@ -343,9 +352,11 @@ let lastLabelBackup = null;   // { at, error, to } when a print fell back; clear
 
 async function printLabel(pngPath, printerName) {
   try {
-    await printImage(pngPath, printerName);
+    const t0 = Date.now();
+    const how = await printImage(pngPath, printerName);
     lastLabelBackup = null;
-    return { via: 'label' };
+    // `ms` and `warm` are for the timings only (print-timings.js).
+    return { via: 'label', ms: Date.now() - t0, warm: how === 'warm' ? true : how === 'cold' ? false : null };
   } catch (e) {
     // It may have printed on the name tag printer: a second copy on the backup is
     // exactly what at most once forbids.
