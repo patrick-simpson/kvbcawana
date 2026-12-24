@@ -111,6 +111,41 @@ test('never more than once in the cool-down', async () => {
   assert.ok(r.afterCheck(check), 'after five minutes');
 });
 
+test('a printer that comes back by itself starts the count again, so the next drop is repaired and /health stops saying it gave up', async () => {
+  const win = fakeWindows({ probes: [OFFLINE], radio: RADIO_OK });
+  const { r, advance } = make(win);
+  const down = { warnings: [{ type: 'printerOffline' }], spooler: { count: 1 }, clubEvening: true };
+  for (let i = 0; i < AUTO_TRIES_MAX; i++) { await r.afterCheck(down); advance(COOLDOWN_MS); }
+  assert.strictEqual(r.status().autoPaused, true);
+  assert.strictEqual(r.warnings().length, 1, 'it gave up and says so');
+  assert.strictEqual(r.afterCheck(down), null, 'and a printer that is still down is not tried again');
+  assert.strictEqual(r.status().autoPaused, true, 'still down: the count stays');
+  // The printer is switched on and Windows reconnects it: nobody pressed anything.
+  const up = { warnings: [], spooler: { unknown: false, count: 0, stuck: false, errorStatuses: [] }, clubEvening: true };
+  assert.strictEqual(r.afterCheck(up), null);
+  assert.strictEqual(r.status().autoTries, 0);
+  assert.deepStrictEqual(r.warnings(), [], 'the warning is gone');
+  // It drops again an hour later: the repair runs.
+  advance(60 * 60 * 1000);
+  assert.ok(r.afterCheck(down), 'the second drop of the night is repaired again');
+});
+
+test('a look that is not healthy never starts the count again', async () => {
+  const win = fakeWindows({ probes: [OFFLINE], radio: RADIO_OK });
+  const { r, advance } = make(win);
+  const down = { warnings: [{ type: 'printerOffline' }], spooler: { count: 1 }, clubEvening: true };
+  for (let i = 0; i < AUTO_TRIES_MAX; i++) { await r.afterCheck(down); advance(COOLDOWN_MS); }
+  const notFine = [
+    { warnings: [{ type: 'printerNotFound' }], spooler: { unknown: true, count: null, stuck: false } },
+    { warnings: [{ type: 'spoolerCheckFailed' }], spooler: { unknown: true, count: null, stuck: false } },
+    { warnings: [], spooler: { unknown: false, count: 4, stuck: true, errorStatuses: [] } },
+  ];
+  for (const look of notFine) {
+    r.afterCheck({ ...look, clubEvening: false });
+    assert.strictEqual(r.status().autoTries, AUTO_TRIES_MAX, JSON.stringify(look));
+  }
+});
+
 test('the ladder: tries 1-2 switch Bluetooth, 3 also wakes the link, 4 also runs the full reset (when set up)', () => {
   assert.deepStrictEqual([1, 2, 3, 4].map(levelForTry), [LEVEL.radio, LEVEL.radio, LEVEL.wake, LEVEL.full]);
   assert.strictEqual(AUTO_TRIES_MAX, 4);

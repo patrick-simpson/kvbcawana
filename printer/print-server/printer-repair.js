@@ -298,6 +298,9 @@ function parseJson(raw) {
   } catch { return null; }
 }
 
+// A look at the printer that carries any of these is not a healthy one (printer-repair resets its count of tries only on a healthy look).
+const NOT_HEALTHY_WARNINGS = new Set(['printerOffline', 'printerNotFound', 'printerCheckFailed', 'printerUnset', 'spoolerBacklog', 'spoolerCheckFailed']);
+
 /** Is the printer ready, from a probe? (found, not offline, not "Use printer offline") */
 function probeReady(p) {
   return !!(p && p.found && !NOT_READY.has(Number(p.status)) && p.workOffline !== true);
@@ -519,7 +522,16 @@ function createPrinterRepair(deps) {
       clubEvening: !!s.clubEvening,
       now: t, lastAutoAt, autoTries, notBluetoothUntil, running: !!running,
     });
-    if (!wanted) return null;
+    if (!wanted) {
+      // The printer came back by itself (switched on, Windows reconnected it): the count of tries
+      // starts over, so the next real drop gets its repairs again and /health stops saying it gave
+      // up. Only a look that shows the printer found and ready, the queue readable and not stuck,
+      // and no repair running. (A label that failed in the last minutes is left to the check above.)
+      if (autoTries > 0 && !running && !sp.stuck && !warnings.some((w) => w && NOT_HEALTHY_WARNINGS.has(w.type))) {
+        autoTries = 0;
+      }
+      return null;
+    }
     lastAutoAt = t;
     autoTries += 1;
     return repair('automatic', levelForTry(autoTries));
