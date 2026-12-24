@@ -243,7 +243,7 @@ function createDisplay(opts) {
       sources.fetchedAt = Date.now();
       writeJson(sourcesPath, sources);
     }
-    evaluate();
+    evaluate(true);
   }
 
   /* ── The screen's window ────────────────────────────────────────── */
@@ -668,6 +668,22 @@ function createDisplay(opts) {
     log('screen closed');
   }
 
+  /**
+   * The clock closed the screen (13.0.0): it fades away in 0.6 s, where until 13 it was cut
+   * off. Closed for everybody else from the first moment on, as in stepAside. A person's Hide
+   * is closeLobby, at once; so is anything not filling its monitor, or still loading.
+   */
+  function fadeLobby() {
+    if (stage.leaving()) return; // the clock asked again meanwhile (the calendar on the hour, then the minute)
+    if (!handoverOn() || coming || !lobby || lobby.isDestroyed() || !lobby.isVisible() || !lobby.isFullScreen()) { closeLobby(); return; }
+    endShowing();
+    stage.hold(lobby, state.settings.screen);
+    lobby = null;
+    placedAs = null;
+    log('screen closed');
+    stage.leave();
+  }
+
   /* ── The clock ──────────────────────────────────────────────────── */
 
   const currentWindow = () => displayWindow(now(), sources, hours());
@@ -704,8 +720,11 @@ function createDisplay(opts) {
     if (lobby && !lobby.isDestroyed()) place(true);
   }
 
-  /** The whole rule, re-asked every minute on the minute and after anything changes. */
-  function evaluate() {
+  /**
+   * The whole rule, re-asked every minute on the minute and after anything changes.
+   * @param {boolean} [byClock]  nobody did anything: the minute tick, or the hourly look at the calendar
+   */
+  function evaluate(byClock = false) {
     if (!running) return;
     const t = now();
     const win = displayWindow(t, sources, hours());
@@ -733,7 +752,7 @@ function createDisplay(opts) {
     // closing it by hand or Hide in the tray puts it away (like the classroom's black).
     if (!visible && reason === 'off' && urls().screen.always && !blackDismissed && !SMOKE) { visible = true; reason = 'always'; }
     if (reason !== lastReason) { log('state', reason, win.dateKey); lastReason = reason; }
-    if (visible) openLobby(); else closeLobby();
+    if (visible) openLobby(); else if (byClock) fadeLobby(); else closeLobby();
     const clubNightAhead = nextClubNight(t, sources, 60, hours()) === win.dateKey && win.minutes < hours().closeMin;
     // A PC asleep at the shutdown time never shuts down: an armed shutdown
     // keeps it awake past the close until its time comes.
@@ -753,7 +772,7 @@ function createDisplay(opts) {
     const ms = 60_000 - (now().getTime() % 60_000) + 150;
     tickTimer = setTimeout(() => {
       scheduleTick();
-      try { evaluate(); } catch (err) { log('evaluate failed', err); }
+      try { evaluate(true); } catch (err) { log('evaluate failed', err); }
     }, ms);
   }
 

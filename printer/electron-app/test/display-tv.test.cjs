@@ -30,6 +30,13 @@ async function drawn(win) {
   for (let i = 0; i < 10; i += 1) await Promise.resolve();
   return win;
 }
+/** Ends this display inside a test, so that the next one starts on a clock of its own. */
+async function over() {
+  for (let i = 0; i < 10; i += 1) await Promise.resolve(); // what it was still waiting for comes in first
+  w.display.stop();
+  w = null;
+  mock.timers.reset();
+}
 
 // Each display listens for the app's own errors, once and for good; here there are many of them.
 const ERRORS = ['uncaughtException', 'unhandledRejection'];
@@ -750,7 +757,7 @@ describe('"Hide until the next club night" works whenever something is up (code-
   const item = (label) => w.display.menuGroups().screen.find((x) => String(x.label).startsWith(label));
   const HOURS = 60 * MIN;
 
-  it('Cast, and the classroom\'s black screen, on a day with no club; asked for again, they stay', async () => {
+  it('Cast, and the classroom\'s black screen, on a day with no club; asked for again, it stays', async () => {
     for (const screen of ['cast', 'classroom']) {
       start('2026-11-12T09:00:00', { state: { settings: { screen }, castReturn: 'lobby' } });
       const tv = await drawn(w.tv());
@@ -764,19 +771,117 @@ describe('"Hide until the next club night" works whenever something is up (code-
       await drawn(w.tv());
       const back = w.tv();
       back.enabled = false; // the heartbeat asks nothing, so the clock can run fast
-      await pass(4 * HOURS, MIN); // past the three hours
+      if (screen === 'cast') await pass(3 * HOURS + 5 * MIN, MIN); // past the three hours
       expect([w.tv() === back, item('Hide').enabled]).toEqual([true, true]);
-      w.display.stop(); w = null; mock.timers.reset();
+      await over();
     }
   });
 
   it('nothing up, nothing to hide; on a club night as before', async () => {
     start('2026-11-10T15:00:00', { state: { settings: { screen: 'lobby' } } });
     expect(item('Hide').enabled).toBe(false);
-    w.display.stop(); w = null; mock.timers.reset();
+    await over();
     start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
     expect(item('Hide').enabled).toBe(true);
     item('Hide').click();
     expect([w.tv(), item('Hide').enabled, item('Resume').enabled]).toEqual([undefined, false, true]);
+  });
+});
+
+describe('the screen fades away when the clock closes it (item 4 of the TV work)', () => {
+  const { CLOSE_MS, opacityAt } = require('../src/display/handover');
+  const LOBBY = 'https://awana.kvbchurch.org/lobby/index.html';
+  const hours = { start: '16:00', end: '20:00' };
+  const settings = { screen: 'lobby', hours };
+  /** The lobby is up, a few seconds before 8:00 pm. */
+  async function lastSeconds(how = {}) {
+    start('2026-11-11T19:59:50', { ...how, state: { settings, ...how.state } });
+    const tv = await drawn(w.tv());
+    await pass(3 * S);
+    return tv;
+  }
+
+  it('at 8:00 as before, not a moment sooner: a fade of 0.6 seconds, and the TV is free', async () => {
+    const tv = await lastSeconds();
+    await pass(6900, 20); // 7:59:59.9
+    expect([w.seen() === tv, tv.opacities]).toEqual([true, []]);
+    await pass(400, 20); // 8:00:00.3, half way
+    expect([w.seen() === tv, tv.opacity > 0.2 && tv.opacity < 0.95]).toEqual([true, true]);
+    // For everything else it is closed already: the tray, a phone, the page's own doings.
+    expect([w.display.menuGroups().status.startsWith('Showing: Next club night'), w.display.menuGroups().screen.find((x) => x.label === 'Reload the screen').enabled]).toEqual([true, false]);
+    await pass(CLOSE_MS, 20);
+    expect([tv.dead, w.seen(), w.windows.filter((win) => !win.dead).length]).toEqual([true, undefined, 0]);
+    expect(tv.opacities.length > 20 && tv.opacities.every((o, i) => i === 0 || o <= tv.opacities[i - 1])).toBe(true);
+    expect([tv.webContents.loads, tv.webContents.crashed]).toEqual([[LOBBY], 0]);
+    await pass(3 * MIN);
+    expect(w.windows.length).toBe(1);
+  });
+
+  it('its last step is as good as gone, however long the fade is', () => {
+    expect([opacityAt(0, CLOSE_MS), opacityAt(CLOSE_MS / 2, CLOSE_MS), opacityAt(CLOSE_MS, CLOSE_MS)]).toEqual([1, 0.5, 0]);
+  });
+
+  it('a "Show now" that runs out fades too', async () => {
+    start('2026-11-10T15:00:00', { state: { settings } });
+    w.display.requestShow();
+    const tv = await drawn(w.tv());
+    tv.enabled = false; // the heartbeat asks nothing, so the clock can run fast
+    await pass(3 * 60 * MIN - 10 * S, MIN);
+    expect([w.seen() === tv, tv.opacities]).toEqual([true, []]);
+    await pass(70 * S, 20);
+    expect([tv.dead, tv.opacities.length > 20]).toEqual([true, true]);
+  });
+
+  it('a person\'s Hide is at once, and so are new hours that say closed', async () => {
+    for (const act of [
+      () => w.display.menuGroups().screen.find((x) => /^Hide/.test(x.label)).click(),
+      () => w.display.configure({ hours: { start: '16:00', end: '18:00' } }),
+      () => w.display.stop(),
+    ]) {
+      const tv = await lastSeconds();
+      act();
+      expect([tv.dead, tv.opacities]).toEqual([true, []]);
+      await over();
+    }
+  });
+
+  it('somebody asks for it while it fades: a solid one comes up, and the thin one is gone', async () => {
+    const tv = await lastSeconds();
+    await pass(7300, 20); // 8:00:00.3
+    expect(tv.opacities.length > 5).toBe(true);
+    w.display.requestShow();
+    expect([tv.dead, w.seen() === w.tv(), w.tv().opacities, w.tv().visible]).toEqual([true, true, [], true]);
+    const next = await drawn(w.tv());
+    await pass(3 * S, 20);
+    expect([w.seen() === next, next.opacities]).toEqual([true, []]);
+  });
+
+  it('a screen changed just before eight: the last one still goes, and nothing is left behind', async () => {
+    const old = await lastSeconds();
+    w.display.showScreen('projector');
+    await pass(5500, 20);
+    const next = await drawn(w.tv());
+    await pass(3 * S, 20); // the old one is still fading over it when the clock says eight
+    expect([old.dead, next.dead, w.seen()]).toEqual([true, true, undefined]);
+  });
+
+  it('at once when it does not fill the TV, with no animations in Windows, and with the change turned off', async () => {
+    const seen = [];
+    let tv = await lastSeconds();
+    w.unplug(); // out of sight, waiting for its TV
+    await pass(8 * S, 20);
+    seen.push([tv.dead, tv.opacities]);
+    await over();
+    tv = await lastSeconds();
+    w.calm = true;
+    await pass(8 * S, 20);
+    seen.push([tv.dead, tv.opacities]);
+    await over();
+    start('2026-11-11T19:59:50', { state: { settings, handover: false } });
+    tv = w.tv();
+    tv.emit('ready-to-show');
+    await pass(11 * S, 20);
+    seen.push([tv.dead, tv.opacities]);
+    expect(seen).toEqual([[true, []], [true, []], [true, []]]);
   });
 });

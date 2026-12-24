@@ -12,6 +12,7 @@
 const DRAWN_MS = 12 * 1000; // the longest the TV waits for the next page to draw itself
 const SETTLE_MS = 1000; // the longest wait for its first pictures once it is really up
 const FADE_MS = 700;
+const CLOSE_MS = 600; // at the end of the hours, when nothing comes after it
 const STEP_MS = 16;
 // With Windows set to 125 or 150 percent, a window filling a monitor is a point or two off the
 // size of the monitor.
@@ -39,10 +40,10 @@ function leaveAs({ on, up, target, from, to }) {
   return from === 'cast' || from === to ? 'dark' : 'stay';
 }
 
-/** How solid the old screen is, `ms` into its fade: 1 to 0, slow at both ends. @param {number} ms */
-function opacityAt(ms) {
-  const k = Math.min(1, Math.max(0, ms / FADE_MS));
+/** How solid the old screen is, `ms` into its fade: 1 to 0, slow at both ends. @param {number} ms @param {number} [length] */
+function opacityAt(ms, length = FADE_MS) {
+  const k = Math.min(1, Math.max(0, ms / length));
   return 1 - k * k * (3 - 2 * k);
 }
 
-module.exports = { DRAWN_MS, SETTLE_MS, FADE_MS, STEP_MS, leaveAs, opacityAt };
+module.exports = { DRAWN_MS, SETTLE_MS, FADE_MS, CLOSE_MS, STEP_MS, leaveAs, opacityAt };

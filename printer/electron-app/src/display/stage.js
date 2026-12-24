@@ -1,6 +1,6 @@
 // The Electron half of handover.js (KVBC Awana 13): it holds the window of the screen before
 // while the next one loads under it, says when the next page has drawn itself, and fades the
-// old window away.
+// old window away. The same fade ends the evening (leave).
 //
 // display.js forgets the old window the moment it hands it over (`lobby` is the next one from
 // then on), so nothing the old page still asks for is answered: not Cast's sign-in, not a
@@ -12,7 +12,7 @@
 // life, so only a window about to close ever gets it.
 'use strict';
 
-const { DRAWN_MS, FADE_MS, SETTLE_MS, STEP_MS, opacityAt } = require('./handover');
+const { CLOSE_MS, DRAWN_MS, FADE_MS, SETTLE_MS, STEP_MS, opacityAt } = require('./handover');
 
 // Has the page drawn itself? Loaded, its lettering and its first pictures there. Every wait has
 // its own limit: a picture that never comes must not hold the TV. It never waits for a frame,
@@ -39,6 +39,7 @@ const SETTLED = `new Promise((r) => requestAnimationFrame(() => requestAnimation
 function createStage({ later, calm = () => false }) {
   /** @type {{ win: Electron.BrowserWindow, id: string } | null} */
   let before = null;
+  let leaving = null; // the `before` that is fading at the end of the hours
   const wait = (ms) => new Promise((r) => { later(r, ms); });
   const covering = () => Boolean(before) && !before.win.isDestroyed();
   // Its window is in front on a TV of its own. (On a one-monitor computer the screen is an
@@ -53,6 +54,21 @@ function createStage({ later, calm = () => false }) {
     // Chromium writes localStorage lazily (as closeLobby in display.js).
     try { old.win.webContents.session.flushStorageData(); } catch { /* best effort */ }
     old.win.destroy();
+  }
+
+  /** The old window fades away and closes, unless somebody takes over meanwhile (hold, drop). */
+  async function fade(length) {
+    const mine = before;
+    const still = () => before === mine && covering();
+    try {
+      const start = Date.now();
+      for (let ms = 0; !calm() && ms < length && still(); ms = Date.now() - start) {
+        mine.win.setOpacity(opacityAt(ms, length));
+        await wait(STEP_MS);
+      }
+    } finally {
+      if (still()) drop(); // whatever went wrong, it never stays in front
+    }
   }
 
   return {
@@ -111,15 +127,16 @@ function createStage({ later, calm = () => false }) {
         let settled = null;
         try { settled = next.webContents.mainFrame.executeJavaScript(SETTLED).catch(() => {}); } catch { /* the limit below */ }
         await Promise.race([settled || wait(SETTLE_MS), wait(SETTLE_MS)]);
-        const start = Date.now();
-        for (let ms = 0; !calm() && ms < FADE_MS && still(); ms = Date.now() - start) {
-          mine.win.setOpacity(opacityAt(ms));
-          await wait(STEP_MS);
-        }
+        if (still()) await fade(FADE_MS);
       } finally {
         if (still()) drop(); // whatever went wrong, it never stays in front of the next one
       }
     },
+
+    /** The end of the hours: nothing comes after it, so it fades to whatever is behind it. */
+    leave() { leaving = before; return fade(CLOSE_MS); },
+    /** That fade is running. */
+    leaving: () => covering() && leaving === before,
   };
 }
 
