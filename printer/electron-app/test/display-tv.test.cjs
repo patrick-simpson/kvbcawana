@@ -116,3 +116,16 @@ describe('a page that stops answering (display-2)', () => {
     expect(tv.webContents.crashed).toBe(0);
   });
 });
+
+describe('the window before its page has drawn (display-4)', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { SCREENS } = require('../src/display/screens');
+  const read = (file) => fs.readFileSync(path.join(__dirname, '../../..', file), 'utf8');
+
+  it('is the color the page starts with: the kit\'s sky for the lobby, black for Cast', () => {
+    expect(SCREENS.lobby.background).toBe(/--brand-sky:\s*(#\w{6})/.exec(read('shared/brand/tokens.css'))[1]);
+    expect(/\n {2}body \{ background: #000;/.test(read('site/cast/screen/index.html'))).toBe(true);
+    expect(SCREENS.cast.background).toBe('#000000');
+  });
+});

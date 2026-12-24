@@ -25,6 +25,10 @@
 // so its window may navigate within exactly that origin and folder (isScreenPage), and
 // only its window gets the sign-in bridge (castHostAllowed, static/display/cast-preload.cjs):
 // localStorage does not cross origins, so the app hands its own sign-in to that page.
+//
+// `background`: what the window shows before its page has drawn, so it is the page's own
+// first color: the lobby's sky, and black for the rest (Cast's TV page is black since
+// 2026-11-29).
 'use strict';
 
 /** @typedef {'lobby' | 'projector' | 'journey' | 'classroom' | 'cast'} ScreenId */
@@ -40,7 +44,7 @@ const SCREENS = {
     defaults: { hours: { start: '16:00', end: '20:00' }, shutdownAt: '20:00' },
   },
   cast: {
-    id: 'cast', name: 'Cast (screen sharing)', short: 'Cast', dir: 'https://cast.kvbchurch.org/screen/', page: '', background: '#F6F2EA',
+    id: 'cast', name: 'Cast (screen sharing)', short: 'Cast', dir: 'https://cast.kvbchurch.org/screen/', page: '', background: '#000000',
     always: true, toggle: true,
   },
 };
