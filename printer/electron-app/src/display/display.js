@@ -83,6 +83,9 @@ function createDisplay(opts) {
   const dir = path.join(opts.userData, 'display');
   const statePath = path.join(dir, 'state.json');
   const sourcesPath = path.join(dir, 'sources.json');
+  // The club night whose opening already ended Cast (castEndedFor below): its own small file,
+  // because state.json is rewritten by older apps and must not gain fields (KVBC Awana 13).
+  const castEndedPath = path.join(dir, 'cast-ended.json');
   const logPath = path.join(dir, 'display.log');
   const staticFile = (name) => path.join(opts.staticDir, name);
 
@@ -492,8 +495,14 @@ function createDisplay(opts) {
   const currentWindow = () => displayWindow(now(), sources, hours());
   let lastReason = null;
   // The club night (its dateKey) whose opening already ended a Cast left on from earlier.
-  // Memory only. A Cast switched on by hand during the window is not ended again.
+  // A Cast switched on by hand during the window is not ended again. Kept in cast-ended.json
+  // too, so an update or a restart inside the window does not end that Cast (loadState).
   let castEndedFor = null;
+  function markCastEnded(dateKey) {
+    if (castEndedFor === dateKey) return;
+    castEndedFor = dateKey;
+    writeJson(castEndedPath, { dateKey });
+  }
 
   /**
    * The schedule itself has the screen up right now (inside the window and
@@ -531,7 +540,7 @@ function createDisplay(opts) {
     // when the club night's window opens and Cast is the chosen screen, turn it off as the
     // tray would. castOff re-runs evaluate with the earlier screen chosen, so stop here.
     if (win.inWindow && state.settings.screen === 'cast' && castEndedFor !== win.dateKey && !SMOKE) {
-      castEndedFor = win.dateKey;
+      markCastEnded(win.dateKey);
       log('cast off: club night');
       castOff();
       return;
@@ -781,7 +790,7 @@ function createDisplay(opts) {
     state.castReturn = state.settings.screen;
     // Cast switched on by hand inside a club night's window stays on for that night.
     const w = currentWindow();
-    if (w.inWindow) castEndedFor = w.dateKey;
+    if (w.inWindow) markCastEnded(w.dateKey);
     saveState();
     log('cast on (was', state.castReturn, ')');
     showScreen('cast');
@@ -1496,6 +1505,8 @@ function createDisplay(opts) {
       saveState();
     }
     sources = { schedule: null, feed: null, fetchedAt: 0, ...readJson(sourcesPath, {}) };
+    const ended = readJson(castEndedPath, null);
+    castEndedFor = ended && typeof ended.dateKey === 'string' ? ended.dateKey : null;
   }
 
   /** @param {{ firstRun?: boolean }} [how]  firstRun: the role was just turned on (the wizard) */

@@ -214,6 +214,12 @@ test('the presenter page polls only while visible, and stops after 30 minutes un
   assert.match(app, /canShareScreen\(\)/);
 });
 
+test('the TV asks to resume its room on load and only soft-closes it on pagehide (KVBC Awana 13)', () => {
+  assert.match(screen, /'\/v1\/cast\/open', \{ method: 'POST', body: [^\n]*resume: true/);
+  assert.match(screen, /\/v1\/cast\/close`, \{ method: 'POST', keepalive: true[^\n]*body: '\{"soft":true\}'/);
+  assert.ok(!/\/v1\/cast\/close`[^\n]*body: '\{\}'/.test(screen), 'pagehide never clears the room at once');
+});
+
 test('the TV opens its room, closes it on pagehide, and does neither in configure mode', () => {
   assert.match(screen, /'\/v1\/cast\/open', \{ method: 'POST'/);
   assert.match(screen, /addEventListener\('pagehide'/);
@@ -1179,7 +1185,7 @@ test('PowerPoint on the lobby computer: the TV opens with localSlides only when 
   // The open body carries localSlides only when slides() answers local: true; any error, no.
   assert.match(screen, /if \(!host \|\| typeof host\.slides !== 'function'\) return false;/);
   assert.match(screen, /return said\?\.local === true;\n {2}\} catch \{ return false; \}/);
-  assert.match(screen, /request\('\/v1\/cast\/open', \{ method: 'POST', body: \(await canMakeSlidesHere\(\)\) \? \{ localSlides: true \} : \{\} \}\)/);
+  assert.match(screen, /request\('\/v1\/cast\/open', \{ method: 'POST', body: \(await canMakeSlidesHere\(\)\) \? \{ resume: true, localSlides: true \} : \{ resume: true \} \}\)/);
   // The ring: the id checked against the Worker's own pattern, then convertRemote, fire and forget.
   const worker = readFileSync(path.join(SITE, '..', 'worker', 'src', 'cast.js'), 'utf8');
   assert.ok(worker.includes(`const CONV_ID_RE = ${CONV_ID_RE};`), 'the TV checks the id with the Worker pattern');

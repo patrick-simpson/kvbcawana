@@ -3,9 +3,11 @@
 //
 // - Signed in like every screen: the session in the shared slot awanaSyncSession.v1
 //   (same origin), sent as Authorization: Bearer. No session = a calm card.
-// - On load it OPENS a room (POST /v1/cast/open): a fresh six-digit code, whatever a
-//   last presenter left gone. On pagehide it CLOSES it (keepalive), so turning Cast
-//   off clears the room.
+// - On load it OPENS a room (POST /v1/cast/open {resume: true}): a fresh six-digit code,
+//   whatever a last presenter left gone, unless the same room was only away a moment (a
+//   reload, an update, a crash): then it comes back as it was, code and presenter too.
+//   On pagehide it SOFT-closes it (keepalive): the room waits 3 minutes for this page to
+//   come back. Turning Cast off (KVBC Awana, POST /v1/cast/close) clears the room at once.
 // - What to show comes from GET /v1/cast/screen: read when the live channel rings
 //   `changed {what: 'cast'}` (/v1/live, the presentation page's socket: ping, 2 s
 //   doubling to 60 s back-off) and a backup read as the safety net: every 30 s while a
@@ -318,7 +320,7 @@ async function canMakeSlidesHere() {
 }
 
 async function openRoom() {
-  const r = await request('/v1/cast/open', { method: 'POST', body: (await canMakeSlidesHere()) ? { localSlides: true } : {} });
+  const r = await request('/v1/cast/open', { method: 'POST', body: (await canMakeSlidesHere()) ? { resume: true, localSlides: true } : { resume: true } });
   if (r.status === 401) { refused(); return; }
   if (!r.ok || !r.body || !/^\d{6}$/.test(r.body.code || '')) {
     openRetryMs = Math.min(T.retryMaxMs, openRetryMs ? openRetryMs * 2 : T.openRetryMinMs);
@@ -1924,13 +1926,13 @@ async function start() {
     if (e.key !== SESSION_KEY) return;
     if (session() && !code) { location.reload(); }
   });
-  // Turning Cast off (KVBC Awana closes this window): close the room, so nothing a
-  // guest put up, and no code or token, outlives the screen.
+  // This window going away: the room is closed softly (a page that comes back within 3
+  // minutes resumes it). KVBC Awana turning Cast off closes it for real, at once.
   window.addEventListener('pagehide', () => {
     if (closed || !session() || !base) return;
     closed = true;
     closeLive();
-    try { fetch(`${base}/v1/cast/close`, { method: 'POST', keepalive: true, headers: { Authorization: `Bearer ${session()}`, 'Content-Type': 'application/json' }, body: '{}' }); } catch { /* best effort */ }
+    try { fetch(`${base}/v1/cast/close`, { method: 'POST', keepalive: true, headers: { Authorization: `Bearer ${session()}`, 'Content-Type': 'application/json' }, body: '{"soft":true}' }); } catch { /* best effort */ }
   });
   window.addEventListener('resize', () => {
     fitText();

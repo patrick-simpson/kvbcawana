@@ -804,7 +804,7 @@ export function tvWords({ stage, now, screenOnline }, opts = {}) {
     return screenOnline
       // Nothing up: the TV is on its house slide (the church logo; owner 2026-11-11).
       ? { main: opts.short ? 'Nothing yet: the house slide' : 'Nothing yet. The TV is showing the church logo.', sub: '', online: true }
-      : { main: 'The TV is not answering right now.', sub: 'It may be turning on. Anything you send will show when it does.', online: false };
+      : { main: 'The TV is not answering right now.', sub: 'The TV may be starting again. Keep this page open. Anything you send will show when it does.', online: false };
   }
   const mine = now && now.button === shown.id ? now : null;
   let sub = '';
