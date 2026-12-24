@@ -2948,7 +2948,8 @@ var countHeld = false;         // a check-in is being drawn: the square goes fir
 var digitsWere = null;         // where the digits stood before the last change
 import('/checkin/joy.js').then(function(m) {
   MOVES = m;
-  director = m.createDirector({ still: calm, places: { count: pillShows }, calm: deskIsBusy });
+  // The browser's own steady clock: this computer putting its time right must not cut a square off in the air.
+  director = m.createDirector({ still: calm, places: { count: pillShows }, calm: deskIsBusy, now: function() { return performance.now(); } });
   COUNT = m.createCount({ joy: director, id: 'count', place: 'count', after: 0, show: showCount, turn: turnCount });
   if (unlockedState) renderCount();
 }).catch(function() { /* the number just changes */ });
