@@ -393,7 +393,7 @@ function createJobPuller(o) {
       if (same && same.jobId !== id && same.entry) {
         stats.duplicates++;
         journal.begin(id, { state: same.entry.state === 'printed' ? 'printed' : 'unknown', route: rec.route, night, dupOf: same.jobId });
-        log(`[jobs] ${id}: ${key} already has a tag (job ${same.jobId}); not printing a second`);
+        log(`[jobs] ${id}: this child already has a tag tonight (job ${same.jobId}); not printing a second`);
         await ack(id, same.entry.state === 'printed' ? 'printed' : 'already-spooled');
         return 'duplicate-key';
       }

@@ -92,6 +92,11 @@ describe('what is sent to the Worker', () => {
     assert.match(tail[0], /\[print\] Name tag \| Cubbies \| printer: D450$/);
     assert.match(fs.readFileSync(file, 'utf8'), /clubber 101/);
     assert.match(fs.readFileSync(file, 'utf8'), /clubber 7\)/);
+  });
 
+  it('the duplicate-tag line of the job puller holds no key (night:child:generation)', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'print-server', 'job-puller.js'), 'utf8');
+    assert.match(src, /already has a tag tonight/);
+    assert.doesNotMatch(src, /\$\{key\} already has a tag/);
   });
 });
