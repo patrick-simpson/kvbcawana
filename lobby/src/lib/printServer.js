@@ -14,8 +14,29 @@
 
 export const PRINT_SERVER = 'http://localhost:3456';
 
-/** How long the probe waits: a laptop answers in milliseconds, nothing else ever does. */
-export const PROBE_TIMEOUT_MS = 2500;
+/**
+ * How long the probe waits. A laptop answers in milliseconds, and nothing else ever does, but
+ * Chrome may be showing its question ("let this site connect to devices on your computer")
+ * and a person needs time to answer it. An unplugged server refuses at once, so this long
+ * wait is only ever spent on a question or a hang.
+ */
+export const PROBE_TIMEOUT_MS = 10000;
+
+/**
+ * Is this browser one that can reach the laptop's print service from the settings page?
+ * Chrome and Edge can; Safari and Firefox block an https page from calling http://localhost,
+ * and a phone has no print service on it. Unknown means "do not say anything".
+ * @param {{ userAgent?: string, userAgentData?: { brands?: Array<{ brand: string }> } } | undefined} [nav]
+ * @returns {boolean}
+ */
+export function browserCanReachLaptop(nav = typeof navigator === 'undefined' ? undefined : navigator) {
+  if (!nav) return true;
+  const brands = nav.userAgentData?.brands;
+  if (Array.isArray(brands) && brands.length) return brands.some((b) => /chrom|edge/i.test(b.brand));
+  const ua = String(nav.userAgent || '');
+  if (!ua) return true;
+  return /\b(Chrome|Chromium|Edg)\//.test(ua) && !/\b(Android|iPhone|iPad|iPod|CriOS|FxiOS)\b/.test(ua);
+}
 const CALL_TIMEOUT_MS = 20000;
 
 /**

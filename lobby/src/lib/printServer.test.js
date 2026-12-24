@@ -1,13 +1,34 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  PICKUP_DEFAULT, PRINT_SERVER, callPrintServer, canReprint, cleanScheduleRows, formToTemplate, healthSummary,
+  PICKUP_DEFAULT, PRINT_SERVER, PROBE_TIMEOUT_MS, browserCanReachLaptop, callPrintServer, canReprint, cleanScheduleRows, formToTemplate, healthSummary,
   pickupTicked, printerOptions, probePrintServer, TEMPLATE_FIELDS, templateFields, templateToForm, timeToday, validStartTime, withTemplate,
 } from './printServer.js';
 
 const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, blob: async () => new Blob(['png']) });
 const HEALTH = { status: 'ok', printer: 'Dock', version: '8.3.0', warnings: [{ type: 'a', message: 'Out of labels' }, 'bare string'] };
 
+describe('browserCanReachLaptop', () => {
+  const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+  it('says yes to Chrome and Edge, no to Safari, Firefox and phones', () => {
+    expect(browserCanReachLaptop({ userAgent: CHROME })).toBe(true);
+    expect(browserCanReachLaptop({ userAgent: `${CHROME} Edg/140.0.0.0` })).toBe(true);
+    expect(browserCanReachLaptop({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15' })).toBe(false);
+    expect(browserCanReachLaptop({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:130.0) Gecko/20100101 Firefox/130.0' })).toBe(false);
+    expect(browserCanReachLaptop({ userAgent: CHROME.replace('Windows NT 10.0; Win64; x64', 'Linux; Android 14; Pixel 8') + ' Mobile' })).toBe(false);
+    expect(browserCanReachLaptop({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 CriOS/140.0 Mobile/15E148 Safari/604.1' })).toBe(false);
+  });
+  it('trusts the browser\'s own brand list when it has one, and says nothing when it knows nothing', () => {
+    expect(browserCanReachLaptop({ userAgentData: { brands: [{ brand: 'Chromium' }, { brand: 'Not A Brand' }] } })).toBe(true);
+    expect(browserCanReachLaptop({ userAgentData: { brands: [{ brand: 'Brave' }, { brand: 'Chromium' }] } })).toBe(true);
+    expect(browserCanReachLaptop({})).toBe(true);
+  });
+});
+
 describe('probePrintServer', () => {
+  it('waits long enough for a person to answer Chrome\'s question about connecting to this computer', () => {
+    expect(PROBE_TIMEOUT_MS).toBeGreaterThanOrEqual(10000);
+  });
+
   it('finds the print server on localhost:3456 through /health, with no token', async () => {
     const fetchFn = vi.fn(async () => json(HEALTH));
     const r = await probePrintServer({ fetchFn });
