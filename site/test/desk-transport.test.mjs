@@ -556,6 +556,19 @@ describe('the print status line', () => {
     assert.equal(printLabel({ stations: stations({ lastSeenAt: new Date(NOW - 5 * 60000).toISOString() }), queued: 1 }, NOW).kind, 'check');
     assert.equal(printLabel(null, NOW).kind, 'unknown');
   });
+  it('counts a bad printer only from a station heard from in the last 2 minutes', () => {
+    const old = new Date(NOW - 5 * 60000).toISOString();
+    // A quiet station that once said offline is not "Check the printer (offline)".
+    const quiet = printLabel({ stations: stations({ lastSeenAt: old, printer: { state: 'offline' } }) }, NOW);
+    assert.equal(quiet.text, 'The print computer has not answered lately');
+    // A second laptop that went quiet does not hide the good station.
+    const two = [...stations(), { stationId: 'old', name: 'old', lastSeenAt: old, printer: { state: 'offline' } }];
+    assert.deepEqual(printLabel({ stations: two, queued: 0, leased: 0, claims: { printed: 3 } }, NOW), { kind: 'ok', text: 'Printed 3' });
+    // A station that never reported a time is not heard from.
+    assert.equal(printLabel({ stations: stations({ lastSeenAt: null, printer: { state: 'paper' } }) }, NOW).text, 'The print computer has not answered lately');
+    // A station heard from just now still counts.
+    assert.match(printLabel({ stations: stations({ printer: { state: 'offline' } }) }, NOW).text, /offline/);
+  });
 });
 
 /** One sealed history row, as the desk page or the laptop's import seals it. */

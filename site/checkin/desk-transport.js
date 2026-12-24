@@ -100,7 +100,10 @@ export function printLabel(status, nowMs) {
   if (!status || typeof status !== 'object') return { kind: 'unknown', text: 'Printer status unknown' };
   const stations = Array.isArray(status.stations) ? status.stations : [];
   if (!stations.length) return { kind: 'check', text: 'No print station is set up: check the printer computer' };
-  const bad = stations.find((/** @type {any} */ s) => s && s.printer && ['offline', 'error', 'paper'].includes(s.printer.state));
+  // A bad word only counts from a station heard from lately. The Worker keeps a station's
+  // last word for good, so a second or switched-off laptop would otherwise light the desk red.
+  const heardLately = (/** @type {any} */ s) => nowMs - Date.parse(s.lastSeenAt || '') <= STATION_QUIET_MS;
+  const bad = stations.find((/** @type {any} */ s) => s && s.printer && ['offline', 'error', 'paper'].includes(s.printer.state) && heardLately(s));
   if (bad) return { kind: 'check', text: `Check the printer (${bad.printer.state === 'paper' ? 'out of labels' : bad.printer.state})` };
   if ((status.checkThePrinter || []).length) return { kind: 'check', text: 'Check the printer: a label may not have come out' };
   if (status.dead > 0) return { kind: 'check', text: 'Check the printer: a label could not print' };
