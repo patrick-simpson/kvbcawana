@@ -65,7 +65,7 @@ export const InstallGuide: React.FC = () => {
                 <strong>More info</strong>, then <strong>Run anyway</strong>. It only happens on the first install.
               </p>
               <p>
-                No <strong>Run anyway</strong> button? Windows 11’s Smart App Control is blocking it. Ask a
+                No <strong>Run anyway</strong> button? Windows 11’s Smart App Control is probably blocking it. Ask a
                 director first, then open Windows Security, App &amp; browser control, Smart App Control
                 settings, choose Off and run the installer again.
               </p>

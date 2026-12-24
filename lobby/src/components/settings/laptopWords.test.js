@@ -41,6 +41,9 @@ describe('the install words cover a missing Run anyway button', () => {
       expect(text).toMatch(/Smart App Control/);
       expect(text).toMatch(/Smart App Control settings, choose Off/);
       expect(text).toMatch(/Ask a director first/);
+      // words-4: the cause is not proven, so the volunteer words say probably, and carry no note to the owner
+      expect(text).toMatch(/Smart App Control is probably blocking/);
+      expect(text).not.toMatch(/Unproven|Try it before a club night/);
     });
   }
 });

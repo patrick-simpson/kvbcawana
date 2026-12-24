@@ -9,7 +9,7 @@ Having issues with KVBC Awana's label printing? This guide covers common problem
 This is Windows being cautious about a new community-built app — the installer is not signed with a
 paid certificate. Click **More info**, then **Run anyway** (the install steps are in the [README](README.md#install)). It only appears on first install.
 
-If there is no **Run anyway** button, Windows 11's Smart App Control is blocking the installer. Ask a director first, then open Windows Security, App & browser control, Smart App Control settings, choose **Off** and run the installer again. (Unproven: this wording has not yet been tried on a clean Windows 11 computer. Try it before a club night depends on it.)
+If there is no **Run anyway** button, Windows 11's Smart App Control is probably blocking the installer. Ask a director first, then open Windows Security, App & browser control, Smart App Control settings, choose **Off** and run the installer again.
 
 After that the app updates itself, including mid-club-night (how it does so is in [SETUP.md §1](docs/SETUP.md#1-first-start-and-updates)). If you'd rather it not surprise you, watch the tray menu: under App it shows "Update ready, restarting..." for the few seconds before it happens.
 

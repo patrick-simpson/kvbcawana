@@ -98,7 +98,7 @@ export function KvbcAwanaCards() {
         <p className="hint">
           The first time, Windows may say &ldquo;Windows protected your PC&rdquo; (the app is not code signed): choose{' '}
           <strong>More info</strong>, then <strong>Run anyway</strong>. If there is no <strong>Run anyway</strong> button,
-          Windows 11&rsquo;s Smart App Control is blocking the installer. Ask a director first, then open Windows
+          Windows 11&rsquo;s Smart App Control is probably blocking the installer. Ask a director first, then open Windows
           Security, App &amp; browser control, Smart App Control settings, choose Off and run the installer again.
         </p>
       </PanelCard>
