@@ -478,6 +478,37 @@ describe('the toss (owner 2026-12-23, joyful move 1)', () => {
     }
   });
 
+  it('whole words stay apart: close to half of the space between them is left at any time', () => {
+    const LONG = ['ELIZABETH GRACE', 'CHRISTOPHER JOHN', 'MARY ELIZABETH ANNE', 'MARY-CATHERINE JO', 'ANNA CHRISTOPHERSON', 'WILHELMINA WINIFRED WREN'];
+    for (const name of LONG) for (const [, extra] of CASES) for (const reverse of [false, true]) {
+      const { size } = nameSizeU(name, measureEm);
+      const space = measureEm(' ') * size;
+      const base = laidOut('JO', extra);
+      let x = COPY_LEFT_U;
+      const all = name.split(' ').map((text) => {
+        const p = { text, x, w: measureEm(text) * size, foot: base.pieces[0].foot, top: base.pieces[0].foot + 0.737 * size };
+        x += p.w + space;
+        return p;
+      });
+      // Two of them at most are thrown (nameToss.js); a third stands still beside them.
+      const { letters, ms: end } = tossPlan({ ...base, pieces: all.slice(0, 2), reverse });
+      letters.forEach((l) => {
+        // Pressed down as deep as a letter is, only not as wide.
+        expect(Math.min(...l.track.scaleY.map(([, v]) => v))).toBeCloseTo(1 - 0.16 * (Object.keys(extra).some((k) => k !== 'kicker') ? 0.55 : 1), 5);
+      });
+      for (let ms = 0; ms <= end; ms += 8) {
+        // Each word's four corners, turned and squashed on the middle of its foot.
+        const spans = all.map((p, i) => {
+          const s = letters[i] ? sample(letters[i].track, ms - letters[i].at) : { x: 0, rotate: 0, scaleX: 1, scaleY: 1 };
+          const a = (s.rotate * Math.PI) / 180;
+          const xs = [-1, 1].flatMap((side) => [0, p.top - p.foot].map((up) => p.x + p.w / 2 + s.x + side * (p.w / 2) * s.scaleX * Math.cos(a) + up * s.scaleY * Math.sin(a)));
+          return [Math.min(...xs), Math.max(...xs)];
+        });
+        spans.slice(1).forEach(([left], i) => expect(left - spans[i][1], `${name} after word ${i + 1} at ${ms}`).toBeGreaterThan(space * 0.45));
+      }
+    }
+  });
+
   it('three drops, out of step, that start and end behind the wave', () => {
     const spans = DROPS.map((d) => [DROPS_AT + d.at, DROPS_AT + d.at + d.ms]);
     expect(spans).toEqual([[155, 795], [185, 1145], [225, 1045]]);

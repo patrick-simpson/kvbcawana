@@ -8,7 +8,7 @@
 // welcome is the kicker above the name, one line below it, and the hot
 // sticker. The club colour never changes: the colour is the child's club.
 
-import { CURVE, toss, track } from '../../../shared/joy.js';
+import { BULGE, CURVE, toss, track } from '../../../shared/joy.js';
 import { inkOverflow } from './brand.js';
 
 /** @typedef {'birthday' | 'first' | 'back' | 'welcome' | 'book'} Moment */
@@ -316,6 +316,13 @@ const KICKER_W = 9.6;
 const WIND_UP_MS = 180;
 const LETTER = Object.freeze({ dip: 0.9, depth: 0.16, stretch: 0.08, rebound: 0.05, rise: 300, hang: 90, fall: 270 });
 const KICKER = Object.freeze({ dip: 0.9, depth: 0.12, stretch: 0.04, rebound: 0.06, rise: 285, hang: 190, fall: 270 });
+/**
+ * A tossed whole word is squashed as deep as a letter but gets hardly any wider:
+ * each end moves out this far at most, in u, and never over a quarter of the
+ * space between two words. As wide as the squash makes a letter, ELIZABETH GRACE
+ * ran together into one word.
+ */
+const WORD_OUT_U = 0.3;
 /** Letters whose right shoulder is open, so the next one may lean toward them. */
 const OPEN_RIGHT = /[AL]$/;
 
@@ -379,6 +386,15 @@ export function tossPlan({ pieces, kicker, badges, line, width, height, reverse 
   const tight = kicker != null && pieces.some((p) => over(p, kicker) && kicker.foot - p.top < 1);
   const lead = tight ? 60 : 0;
 
+  const words = pieces.some((p) => [...p.text].length > 1);
+  const spaces = pieces.slice(1).map((p, i) => p.x - pieces[i].x - pieces[i].w).filter((space) => space > 0);
+  const out = Math.min(WORD_OUT_U, ...spaces.map((space) => space / 4));
+  /** The same toss, a word's ends no further out than that. @param {Track} t @param {number} w @param {number} depth */
+  const narrow = (t, w, depth) => {
+    const share = Math.min(1, out / ((w / 2) * depth * BULGE));
+    return track({ ...t, scaleX: /** @type {any} */ (t.scaleX?.map(([ms, v, c]) => [ms, 1 + (v - 1) * share, c])) });
+  };
+
   let free = 0;
   let lean = 1;
   const letters = pieces.map((p, i) => {
@@ -403,7 +419,7 @@ export function tossPlan({ pieces, kicker, badges, line, width, height, reverse 
     const go = Math.sqrt(Math.max(0.4, up) / 6);
     const at = lead + (reverse ? n - 1 - i : i) * each;
     const o = { ...LETTER, dip: LETTER.dip * soft, depth: LETTER.depth * soft, up, tilt, stretch, rise: LETTER.rise * go, fall: LETTER.fall * go };
-    return { at, up, tilt, under, hit: at + WIND_UP_MS + o.rise + o.hang + o.fall, track: toss(o) };
+    return { at, up, tilt, under, hit: at + WIND_UP_MS + o.rise + o.hang + o.fall, track: words ? narrow(toss(o), p.w, o.depth) : toss(o) };
   });
   const hits = letters.map((l) => l.hit);
   const firstHit = Math.min(...hits);
