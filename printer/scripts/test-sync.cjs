@@ -243,12 +243,16 @@ async function main() {
   {
     service.publishStatus = 401;
     service.stateStatus = 401;
+    const notices = [];
+    server.setOpsAlertHandler((n) => notices.push(n));
     const r = await post('/api/lobby-slides', { slides: [{ text: 'x' }] });
     check('the publish says why it failed', r.status === 502 && /signed out/i.test(r.body.error));
     await settle(200);
     const h = await j('/health');
     check('/health: signed out, with the fix', h.body.sync.signedIn === false && h.body.sync.state === 'signed-out' && /Sign this computer in again/.test(h.body.sync.error));
     const onDisk = JSON.parse(fs.readFileSync(path.join(dataDir, 'config.json'), 'utf8'));
+    check('and ONE notice says so, in plain words (13.0.0)', notices.length === 1 && /signed in again/i.test(notices[0].title) && /Set up this computer/.test(notices[0].body), JSON.stringify(notices));
+    server.setOpsAlertHandler(null);
     check('the session is gone, the key kept', onDisk.syncSession === undefined && onDisk.displayKey === SERVICE_KEY);
     service.publishStatus = 200;
     service.stateStatus = 200;
