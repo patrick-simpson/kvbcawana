@@ -92,3 +92,20 @@ describe('the documents name only buttons and places that exist (written-help-5)
     assert.doesNotMatch(html, /Opens in Chrome when the computer starts/);
   });
 });
+
+describe('one checklist line and no wrong numbers in the README (written-help-6)', () => {
+  it('the release steps ask whether the help changed', () => {
+    const rules = fs.readFileSync(path.resolve(PRINTER, '..', 'docs/rules/printer.md'), 'utf8');
+    assert.match(rules, /did this release change what the help says\?/);
+  });
+
+  it('the README names the dependencies and the print resolution the code really has', () => {
+    const readme = read('README.md');
+    const server = JSON.parse(read('print-server/package.json'));
+    assert.ok(server.dependencies['@napi-rs/canvas'] && server.dependencies.express);
+    assert.doesNotMatch(readme, /puppeteer/i);
+    assert.doesNotMatch(readme, /300 DPI/);
+    assert.match(readme, /203 DPI/);
+    assert.match(readme, new RegExp(`Node\\.js ${String(server.engines.node).replace(/\D/g, '')} or newer`));
+  });
+});

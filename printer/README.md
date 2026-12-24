@@ -42,22 +42,15 @@ Nothing at church checks in or prints without the internet. The desk uses TwoTim
 - **Node.js print server** - runs on the computer that has the print role, generates PDFs and prints silently. It answers only the computer it runs on: phones use awana.kvbchurch.org/checkin, and every setting is on awana.kvbchurch.org/settings ([SETUP.md](docs/SETUP.md#3-settings-awanakvbchurchorgsettings)).
 - **React web UI** (optional) - Simulator and configuration reference
 
-### Dependencies
+### Building it
 
-- Node.js 18+ LTS
-- npm packages:
-  - `express` - Web server
-  - `pdf-to-printer` - Silent printing to Windows printers
-  - `puppeteer` - HTML-to-PDF rendering
-  - `cors` - Cross-origin requests
-
-Total install size: ~300 MB (Puppeteer/Chromium is large, but one-time download)
+The installed app needs no Node.js. To work on the code you need Node.js 22 or newer (see the root `CLAUDE.md` for the commands). The print server uses `express` and `@napi-rs/canvas` and hands each label to Windows through PowerShell; there is no separate browser download.
 
 ### Label Format
 
 - **Size:** 4 inches wide × 2 inches tall
-- **Content:** First name (large), Last name, Club logo (if available), KVBC footer
-- **Print quality:** 300 DPI
+- **Content:** see "What it does on club night" above
+- **Print quality:** 203 DPI (the label printer's own)
 
 ## Limitations
 
@@ -77,7 +70,7 @@ Built with:
 - [React](https://react.dev/) for the UI
 - [Vite](https://vitejs.dev/) for fast builds
 - [Express.js](https://expressjs.com/) for the print server
-- [pdf-to-printer](https://github.com/npm2s/pdf-to-printer) for Windows printing
+- [@napi-rs/canvas](https://github.com/Brooooooklyn/canvas) for drawing the labels
 
 ## License
 
