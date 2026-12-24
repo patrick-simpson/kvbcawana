@@ -68,8 +68,8 @@ Be clear-eyed about the limits:
   (`worker/src/routes.md` section 10), including the session an OBS /
   ProPresenter `?passphrase=` link makes. The owner decided this on 2026-10-12
   after the risk was explained; there is no owner-only role.
-- **The data at rest is not encrypted.** `clubbers.csv`, `print-history.json`
-  and `leaders.json` are plain files in the data directory, protected only by
+- **The data at rest is not encrypted.** `clubbers.csv`, `print-history.json`,
+  `attendance.json` and `leaders.json` are plain files in the data directory, protected only by
   the OS account. Keep the check-in laptop locked and its disk encrypted: the
   steps, and where to keep the recovery key, are in [SETUP.md](docs/SETUP.md#5-lock-the-disk-on-the-check-in-laptop).
   The app does not check that the disk is encrypted.
@@ -80,6 +80,23 @@ Be clear-eyed about the limits:
 (`historyRetentionDays`, default 60, clamped to 1–730). Pruning happens on read
 as well as write, so lowering the setting shrinks an existing file on the next
 run. The roster CSVs are overwritten by each sync and are never versioned.
+
+`attendance.json` (the attendance ledger: each child's first name and every date
+they came, for milestones and streaks) is **never pruned**. It has been written
+since 4.2.0 (2026-07-16). Pruning it later would make a child who returns after
+the cut count as a first-timer again, so it stays until a later release decides
+otherwise. The church service also keeps each night's check-ins, sealed, as the
+club's own record (`lobby/SECURITY.md`, Online check-in history). The uninstaller
+leaves the whole data folder (`%APPDATA%\awana-label-printer\`) in place.
+
+### Before this computer leaves the church
+
+The data folder stays when the app is uninstalled. To clear a computer that is
+being given away, sold or thrown out: on the settings page, under Screens,
+forget this computer if it is listed; then use Windows' **Reset this PC** and
+choose **Remove everything**. That clears the roster, history, attendance, sign-in
+and Chrome in one go. (There is no button in the app that wipes the children's
+data: the roster is where the allergy sign on a tag is read from.)
 
 `leaders.json` (remembered leader name tags) holds **adult volunteers' names
 only** — no contact details, no birthdate, no attendance — one row each, capped

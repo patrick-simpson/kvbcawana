@@ -115,7 +115,11 @@ The roster, the allergy notes, guardian contacts and the history sit as plain fi
 2. When Windows shows the **recovery key**, save it where the church can find it (printed and kept in the church office, or on the Microsoft account page the laptop signs in to). Not only on this laptop. Without it, a laptop that asks for the key on a club night stays locked.
 3. The app does not check this for you. Look once a season.
 
-## 6. Church configuration
+## 6. Before this computer leaves the church
+
+Uninstalling the app does not remove the children's records: they stay in `%APPDATA%\awana-label-printer\`. When a computer is given away, sold or thrown out, forget it on the settings page (under Screens, if it is listed), then use Windows' **Reset this PC** and choose **Remove everything**. See [SECURITY.md](../SECURITY.md#before-this-computer-leaves-the-church).
+
+## 7. Church configuration
 
 `print-server/church-config.json` — check-in URL, club-night windows
 (when live broadcasts run), shares club ids, the live channel's name (`pusherChannel`). Baked

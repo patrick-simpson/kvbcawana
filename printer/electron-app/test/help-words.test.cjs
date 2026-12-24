@@ -152,3 +152,24 @@ describe('somebody is told what to do about the check-in laptop\'s disk (safety-
     assert.ok(heads.includes('5-lock-the-disk-on-the-check-in-laptop'), heads.join(', '));
   });
 });
+
+describe('what is kept, and how to clear a computer that leaves (safety-4)', () => {
+  it('SECURITY lists attendance.json under data at rest and under retention', () => {
+    const sec = read('SECURITY.md').replace(/\s+/g, ' ');
+    assert.match(sec, /`attendance\.json` and `leaders\.json` are plain files/);
+    assert.match(sec, /`attendance\.json` \(the attendance ledger[^)]*\) is \*\*never pruned\*\*/);
+    assert.match(sec, /### Before this computer leaves the church/);
+    assert.match(sec, /Reset this PC/);
+  });
+  it('the ledger really is never pruned (the sentence is true)', () => {
+    const ledger = read('print-server/server/ledger.js');
+    assert.match(ledger, /dates\[\] per kid/);
+    assert.match(ledger, /dates\[\] is never pruned/);
+    assert.doesNotMatch(ledger.replace(/^\s*\/\/.*$/gm, ''), /prune|slice\(-/i);
+  });
+  it('SETUP points at that note, and the anchor is a real heading', () => {
+    const setup = read('docs/SETUP.md');
+    assert.match(setup, /SECURITY\.md#before-this-computer-leaves-the-church/);
+    assert.match(setup, /## 6\. Before this computer leaves the church/);
+  });
+});
