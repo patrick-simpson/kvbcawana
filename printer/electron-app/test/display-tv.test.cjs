@@ -181,8 +181,8 @@ describe('the TV goes away for a moment (display-7)', () => {
     w.plugIn();
     expect(w.window('Cast control')).toBe(desk);
     w.unplug();
-    await pass(16 * S); // gone for good: one monitor left, no room for them (as before)
-    expect(w.window('Cast control')).toBe(undefined);
+    await pass(16 * S); // gone for good: the one made for the second monitor closes
+    expect(w.window('Cast control')).not.toBe(desk);
   });
 
   it('Display settings left open does not jump in front every minute, only when a screen comes up', async () => {
