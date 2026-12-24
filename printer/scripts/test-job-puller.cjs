@@ -277,6 +277,20 @@ exit 0
     const other = await cc.generateKeyPair();
     check('a bundle sealed to other stations only cannot be opened', await p2.handle(await makeJob(printRec(1, 'Ava', 'Stone', 'Sparks'), { to: [{ publicKey: other.publicKey }] })) === 'failed' && w2.acks.at(-1).error === 'cannot-open');
     check('a stale night is not printed', await p2.handle(await makeJob(printRec(1, 'Ava', 'Stone', 'Sparks'), { night: '2020-01-01' })) === 'failed' && w2.acks.at(-1).error === 'stale-night');
+    // A refused stale night is told to the desk at once, in the heartbeat, for ten minutes (13.0.0).
+    {
+      const w3 = makeWorker();
+      let skew = 0;
+      const { puller: p3 } = makePuller(w3, { now: () => Date.now() + skew });
+      await p3.handle(await makeJob(printRec(1, 'Ava', 'Stone', 'Sparks'), { night: '2020-01-01' }));
+      await sleep(40);
+      const told = w3.hellos.at(-1);
+      check('a stale night is told in a heartbeat at once, in fixed words', told && told.printer.state === 'error' && told.printer.detail === jp.STALE_NIGHT_DETAIL && !/Ava|Stone/.test(JSON.stringify(told)), JSON.stringify(told));
+      skew = jp.STALE_NIGHT_SHOWN_MS + 1000;
+      await p3.tick();
+      const later = w3.hellos.at(-1);
+      check('and it stops being told after ten minutes', later && later.printer.detail !== jp.STALE_NIGHT_DETAIL, JSON.stringify(later));
+    }
     const swapped = await makeJob(printRec(1, 'Ava', 'Stone', 'Sparks'));
     check('a bundle under another jobId is refused', await p2.handle({ ...swapped, jobId: cc.newRowId() }) === 'failed' && w2.acks.at(-1).error === 'bundle-id-mismatch');
     check('a job with nothing in it fails', await p2.handle({ jobId: cc.newRowId() }) === 'failed');

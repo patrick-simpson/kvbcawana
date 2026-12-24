@@ -95,6 +95,9 @@ const SIGNED_OUT_MS = 60 * 1000;
 const ROUTE_MISSING_MS = 60 * 1000;
 const FAIL_PAUSE_MS = 10 * 1000;
 /** Failure codes of a job that can never print, on any station: the Worker marks it dead at once. */
+// How long a refused stale night stays in the heartbeat, and the fixed sentence (never a name).
+const STALE_NIGHT_SHOWN_MS = 10 * 60 * 1000;
+const STALE_NIGHT_DETAIL = "Labels refused: this laptop's date or time looks wrong";
 const MALFORMED = new Set(['no-payload', 'bundle-id-mismatch', 'route-not-allowed', 'stale-night']);
 const HELLO_MS = 30 * 1000;
 const HEARTBEAT_MS = 20 * 1000;
@@ -230,7 +233,12 @@ function createJobPuller(o) {
   // What the printer itself is saying (Windows' own status, a stuck queue), or null: nothing wrong, or
   // not known, and then the heartbeat says what it always said. The station's cached look at the
   // printer, never a new one, and never a reason to hold a label (the child still gets one).
+  // A check-in job refused because its night is not this computer's night (a dead clock battery, a wrong
+  // date or time zone) is told to the desk AT ONCE, in the heartbeat, for a while: until now it was one
+  // log line and the desk only said the computer was slow. Cleared when a job's night matches again.
+  let staleNightAt = 0;
   const printerProblem = () => {
+    if (staleNightAt && now() - staleNightAt < STALE_NIGHT_SHOWN_MS) return { state: 'error', detail: STALE_NIGHT_DETAIL };
     if (typeof o.printerState !== 'function') return null;
     try {
       const p = o.printerState();
@@ -318,6 +326,10 @@ function createJobPuller(o) {
   async function failJob(id, error) {
     stats.failed++;
     stats.lastError = String(error);
+    if (error === 'stale-night') {
+      staleNightAt = now();
+      hello(true).catch(() => {});   // the desk hears it now, not at the next half minute
+    }
     // A job no station could ever run (malformed) is not the printer's fault: no pause,
     // so the queue behind it moves on at once (and the Worker calls it dead at once).
     if (!MALFORMED.has(error)) pausedUntil = now() + FAIL_PAUSE_MS;
@@ -359,6 +371,7 @@ function createJobPuller(o) {
     delete rec.body.regen;
     const night = typeof rec.night === 'string' ? rec.night : cc.churchNight(now());
     if (CHECKIN_ROUTES.has(rec.route) && night !== cc.churchNight(now())) return failJob(id, 'stale-night');
+    if (CHECKIN_ROUTES.has(rec.route)) staleNightAt = 0;
     // Every /print this station pulls is a cloud check-in (the print server's own
     // duplicate rule), and a second generation (an undo, then a new check-in)
     // is a NEW tag: the Worker's gen and the journal below are what stop a
@@ -660,6 +673,7 @@ function startJobPuller({ puller, bundles, log, setTimeoutFn = setTimeout, clear
 module.exports = {
   JOB_PULL_ROUTES, jobPullAllowed, JOB_ID_RE,
   createJournal, createJobPuller, createBundleSync, startJobPuller,
+  STALE_NIGHT_SHOWN_MS, STALE_NIGHT_DETAIL,
   IDLE_MS, BUSY_MS, HELLO_MS, HEARTBEAT_MS, FAIL_PAUSE_MS, MALFORMED, LEASE_BATCH, LEASE_CHECK_MS, DRAW_AHEAD,
   BUNDLE_MS, QUIET_IDLE_MS, QUIET_HELLO_MS, QUIET_BUNDLE_MS,
 };
