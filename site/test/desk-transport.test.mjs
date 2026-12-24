@@ -567,17 +567,43 @@ describe('the print status line', () => {
     w.refuseLooked = true;
     assert.equal(await desk.looked(), false);
   });
+  it('every warning carries short plain steps, and ok or queued carry none', () => {
+    const lines = [
+      printLabel({ stations: stations({ printer: { state: 'paper' } }) }, NOW),
+      printLabel({ stations: stations({ printer: { state: 'offline' } }) }, NOW),
+      printLabel({ stations: stations({ printer: { state: 'error' } }) }, NOW),
+      printLabel({ stations: stations(), checkThePrinter: ['a'] }, NOW),
+      printLabel({ stations: stations(), dead: 1 }, NOW),
+      printLabel({ stations: stations({ lastSeenAt: new Date(NOW - 5 * 60000).toISOString() }) }, NOW),
+      printLabel({ stations: [] }, NOW),
+    ];
+    for (const l of lines) {
+      assert.equal(l.kind, 'check');
+      assert.ok(Array.isArray(l.help) && l.help.length >= 2, l.text);
+      for (const step of l.help) {
+        assert.ok(step.length <= 100, step);
+        assert.ok(!/ [-–—] |[–—]/.test(step), `no dash as punctuation: ${step}`);
+      }
+    }
+    assert.match(lines[0].help.join(' '), /new roll of labels/);
+    assert.match(lines[5].help.join(' '), /KVBC Awana icon/);
+    assert.match(lines[3].help.join(' '), /I looked at it/);
+    assert.equal(printLabel({ stations: stations(), queued: 1 }, NOW).help, undefined);
+    assert.equal(printLabel({ stations: stations() }, NOW).help, undefined);
+  });
   it('a label that may not have come out says whose tag to look at, from names kept in the page, and can be cleared', () => {
     const base = { stations: stations(), queued: 0, leased: 0, claims: { printed: 2 } };
-    assert.deepEqual(printLabel({ ...base, checkThePrinter: ['a'] }, NOW, { a: 'Ava' }), { kind: 'check', text: 'Check Ava’s tag', clear: true });
+    const one = printLabel({ ...base, checkThePrinter: ['a'] }, NOW, { a: 'Ava' });
+    assert.deepEqual({ kind: one.kind, text: one.text, clear: one.clear }, { kind: 'check', text: 'Check Ava’s tag', clear: true });
     assert.equal(printLabel({ ...base, checkThePrinter: ['a', 'b'] }, NOW, { a: 'Ava', b: 'Noah' }).text, 'Check the tags for Ava and Noah');
     assert.equal(printLabel({ ...base, checkThePrinter: ['a', 'b', 'c'] }, NOW, { a: 'Ava', b: 'Noah', c: 'Maya' }).text, 'Check the tags for Ava, Noah and Maya');
     // a job this page does not know (another computer, a reload): no guessing
-    assert.deepEqual(printLabel({ ...base, checkThePrinter: ['a', 'zz'] }, NOW, { a: 'Ava' }), { kind: 'check', text: 'Check the printer: a label may not have come out', clear: true });
+    assert.equal(printLabel({ ...base, checkThePrinter: ['a', 'zz'] }, NOW, { a: 'Ava' }).text, 'Check the printer: a label may not have come out');
     assert.equal(printLabel({ ...base, checkThePrinter: ['a'] }, NOW).text, 'Check the printer: a label may not have come out');
     // the laptop's own latch with no job to point at is the same warning, and clearable
     const latch = stations({ printer: { state: 'error', detail: 'A label may not have come out' } });
-    assert.deepEqual(printLabel({ stations: latch }, NOW), { kind: 'check', text: 'Check the printer: a label may not have come out', clear: true });
+    const l = printLabel({ stations: latch }, NOW);
+    assert.deepEqual({ kind: l.kind, text: l.text, clear: l.clear }, { kind: 'check', text: 'Check the printer: a label may not have come out', clear: true });
     // other warnings are not cleared by looking
     assert.equal(printLabel({ stations: stations({ printer: { state: 'paper' } }) }, NOW).clear, undefined);
   });

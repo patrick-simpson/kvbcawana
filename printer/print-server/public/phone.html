@@ -155,7 +155,7 @@
   .noclub-next { font-family: var(--f-label); font-size: clamp(20px, 5.5vw, 28px); letter-spacing: .04em; line-height: 1.2; color: var(--c-ink); text-wrap: balance; }
   .noclub-quip { max-width: 30ch; color: var(--ink-faint); font-size: 15px; line-height: 1.4; text-wrap: balance; }
   #main-screen.no-club .search .box, #main-screen.no-club .barf-btn, #main-screen.no-club .barf-alert, #main-screen.no-club #busy,
-  #main-screen.no-club #down-note, #main-screen.no-club #nohistory, #main-screen.no-club .statusline { display: none !important; }
+  #main-screen.no-club #down-note, #main-screen.no-club #nohistory, #main-screen.no-club .statusline, #main-screen.no-club .print-help { display: none !important; }
 
   /* ── Check out (owner 2026-10-15): a mode of this page. The big button at the top
      switches; in checkout mode the same place goes back to Check in. ── */
@@ -446,6 +446,10 @@
   .led.ok { color: var(--good); } .led.ok::before { background: var(--c-tnt); }
   .led.queued { color: var(--c-blue-deep); } .led.queued::before { background: var(--c-sun); }
   .led.check { color: var(--bad); } .led.check::before { background: var(--c-sparks); }
+  .led.tap { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+  .print-help { margin: 6px 4px 0; padding: 10px 12px 12px; border-radius: 12px; background: #FFF1F0; border: 2px solid var(--bad); font-size: 15px; }
+  .print-help ol { margin: 0 0 10px; padding-left: 22px; }
+  .print-help li { margin: 3px 0; }
   .led-clear { min-height: 36px; padding: 4px 12px; border: 2px solid var(--bad); border-radius: 999px; background: #fff; color: var(--bad); font: inherit; font-weight: 800; cursor: pointer; }
   .pin .quiet { margin: 0; }
 </style>
@@ -489,6 +493,10 @@
     <p class="down-note" id="down-note" role="status" hidden>This list is from a little while ago (the registration system could not be read just now). Trying again.</p>
     <p class="down-note bad" id="nohistory" role="status" hidden>Check-ins are paused: the service has no history key yet, so nothing could be recorded. Check children in on the registration system itself; the print station still prints them.</p>
     <div class="statusline"><span class="led" id="print-led" role="status">Printer status unknown</span><button type="button" class="led-clear" id="print-looked" hidden>I looked at it</button></div>
+    <div class="print-help" id="print-help" hidden>
+      <ol id="print-help-steps"></ol>
+      <button type="button" class="led-clear" id="print-again">Print a name tag again</button>
+    </div>
   </div>
   <div class="list" id="list" aria-live="polite"></div>
 </main>
@@ -2885,16 +2893,40 @@ function refreshStatus() {
   var led = $('print-led'), looked = $('print-looked');
   desk.printStatus().then(function(s) {
     var l = printLabel(s, Date.now(), JOB_NAMES);
-    led.className = 'led ' + l.kind;
+    led.className = 'led ' + l.kind + (l.help ? ' tap' : '');
     led.textContent = l.text;
     looked.hidden = !l.clear;
+    showPrintHelp(l.help);
   }, function(e) {
     if (e && e.code === 'signed-out') return;
     led.className = 'led check';
     led.textContent = e && e.code === 'unreachable' ? 'No connection: check the internet' : 'Printer status unknown';
     looked.hidden = true;
+    showPrintHelp(null);
   });
 }
+// Tap the line: what to do, in short steps. It stays open while the warning lasts and goes with it.
+var printHelpOpen = false;
+function showPrintHelp(steps) {
+  var box = $('print-help'), list = $('print-help-steps');
+  $('print-led').setAttribute('role', steps ? 'button' : 'status');
+  $('print-led').tabIndex = steps ? 0 : -1;
+  $('print-led').setAttribute('aria-expanded', steps ? String(printHelpOpen) : 'false');
+  if (!steps) { printHelpOpen = false; box.hidden = true; return; }
+  list.textContent = '';
+  steps.forEach(function(t) { list.appendChild(el('li', null, t)); });
+  box.hidden = !printHelpOpen;
+}
+function togglePrintHelp() {
+  if ($('print-led').getAttribute('role') !== 'button') return;
+  printHelpOpen = !printHelpOpen;
+  $('print-help').hidden = !printHelpOpen;
+  $('print-led').setAttribute('aria-expanded', String(printHelpOpen));
+}
+$('print-led').addEventListener('click', togglePrintHelp);
+$('print-led').addEventListener('keydown', function(e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePrintHelp(); } });
+// The shortcut to the + menu's list of names: the way to print one tag again.
+$('print-again').addEventListener('click', function() { if (!$('menu-btn').hidden) $('menu-btn').click(); });
 // "I looked at it": the warning is cleared at the service, from any computer (the laptop's tray still works too).
 $('print-looked').addEventListener('click', function() {
   var b = this;
