@@ -517,6 +517,13 @@ jobs:
       - name: The lobby's unit tests
         working-directory: lobby
         run: npm ci && npx vitest run
+      # The Windows app's own tests (owner rule: no test prints). Not the print suites: those run in the
+      # printer job, and never on the owner's PC. The one real-PowerPoint test is off unless asked.
+      - name: The app's tests (electron-app, no printing)
+        working-directory: printer
+        env:
+          KVBC_NO_REAL_PRINT: '1'
+        run: npm ci && npm run test:app
       # The site's browser tests (Cast, page policies) need the built site and Chromium. They run
       # HERE, on every push, and SITE_BROWSER_TESTS=required fails the job when a piece is missing:
       # until 2026-12-21 all 76 skipped in every run and nobody saw it (site/test/browser.mjs).
