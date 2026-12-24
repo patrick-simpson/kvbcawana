@@ -13,13 +13,16 @@ const preload = fs.readFileSync(path.join(__dirname, '..', 'static', 'setup-prel
 
 describe('main.js keeps the roles apart', () => {
   it('the print server starts only while the print role is on', () => {
-    assert.match(main, /function startServer\(config\) \{\n  if \(!roles\.print\) return;/);
+    assert.match(main, /function startServer\(config, opts\) \{\n  if \(!roles\.print\) return;/);
     assert.match(main, /async function ensureServerRunning\(context\) \{\n  if \(!roles\.print\) return false;/);
     assert.match(main, /if \(roles\.print\) await startPrintRole\(\);/);
   });
 
   it('a restart of the print server reads config.json again, so a printer picked on the settings page stays picked', () => {
-    assert.match(main, /function startServer\(config\) \{\r?\n  if \(!roles\.print\) return;[^\n]*\n(?:\s*\/\/[^\n]*\n)+  const onDisk = loadConfig\(\);\r?\n  if \(onDisk\) \{ config = onDisk; currentConfig = onDisk; \}/);
+    const start = main.indexOf('function startServer(config, opts) {');
+    const read = main.indexOf('const onDisk = loadConfig();', start);
+    assert.ok(start > 0 && read > start && read < main.indexOf('const fullServerDir', start), 'read before anything else uses config');
+    assert.match(main.slice(read, read + 120), /if \(onDisk\) \{ config = onDisk; currentConfig = onDisk; \}/);
   });
 
   it('the display starts only while the display role is on', () => {
