@@ -19,7 +19,7 @@ import {
   clockPress, clockWords, createSkew, minSec, timerLeft, timerPress,
   entryWords, lineupEntryFrom, rangeWords, splitPoint,
   scripturePagesWords, scriptureItem,
-  CAST_IDLE_OFF_MS, TV_POLL_IDLE_MS, TV_POLL_IN_USE_MS, castInUse, tvPollMs,
+  CAST_IDLE_OFF_MS, TV_POLL_IDLE_MS, TV_POLL_IN_USE_MS, castInUse, tvPollMs, CAST_SHOW_STALE_MS,
   monitorName, monitorsView,
   CONV_ID_RE, LOCAL_CONVERT_WORDS, LOCAL_FALLBACK_WORDS, convertRingId, localPdfBytes, localPdfName,
 } from '../cast/logic.js';
@@ -1070,13 +1070,36 @@ test('the desk: Mica when the app says so, and a live miniature of the TV that n
 test('Cast in use: something up, a presenter, or the code shown within its five minutes', () => {
   const R5 = 5 * 60 * 1000;
   const empty = R.sanitizeStage(null);
-  const up = R.sanitizeStage({ show: { button: { id: 'babcdefgh', kind: 'text', text: 'Hi' }, at: 1, page: 1 } });
+  const up = R.sanitizeStage({ show: { button: { id: 'babcdefgh', kind: 'text', text: 'Hi' }, at: 1e9 - 1000, page: 1 } });
   assert.equal(castInUse({ stage: empty, presenter: false, revealAt: 0, now: 1e9, revealMs: R5 }), false);
   assert.equal(castInUse({ stage: up, presenter: false, revealAt: 0, now: 1e9, revealMs: R5 }), true);
   assert.equal(castInUse({ stage: empty, presenter: true, revealAt: 0, now: 1e9, revealMs: R5 }), true);
   assert.equal(castInUse({ stage: empty, presenter: false, revealAt: 1e9 - R5 + 1, now: 1e9, revealMs: R5 }), true);
   assert.equal(castInUse({ stage: empty, presenter: false, revealAt: 1e9 - R5, now: 1e9, revealMs: R5 }), false);
   assert.equal(castInUse({ stage: null, presenter: undefined, revealAt: undefined, now: 1e9, revealMs: R5 }), false);
+});
+
+// KVBC Awana 13 (cast-app-2): a slide left up by someone who has gone home is not use.
+test('Cast in use: something left up counts only while a presenter or the desk was there in the last 90 minutes', () => {
+  assert.equal(CAST_SHOW_STALE_MS, 90 * 60 * 1000);
+  const R5 = 5 * 60 * 1000;
+  const NOW = 1e12;
+  const up = (at) => R.sanitizeStage({ show: { button: { id: 'babcdefgh', kind: 'text', text: 'Hi' }, at, page: 1 } });
+  const inUse = (s) => castInUse({ presenter: false, revealAt: 0, now: NOW, revealMs: R5, ...s });
+  // Put up just now, or 89 minutes ago: in use.
+  assert.equal(inUse({ stage: up(NOW - 1000) }), true);
+  assert.equal(inUse({ stage: up(NOW - CAST_SHOW_STALE_MS + 1000) }), true);
+  // Put up 3 hours ago and nobody pressed since: not in use, so the hour unused can start.
+  assert.equal(inUse({ stage: up(NOW - 3 * 60 * 60 * 1000) }), false);
+  assert.equal(inUse({ stage: up(NOW - 3 * 60 * 60 * 1000), touchedAt: 0 }), false);
+  // ...unless a presenter or the desk pressed lately (the Worker's touchedAt), or a presenter is connected, or a video plays.
+  assert.equal(inUse({ stage: up(NOW - 3 * 60 * 60 * 1000), touchedAt: NOW - 60 * 1000 }), true);
+  assert.equal(inUse({ stage: up(NOW - 3 * 60 * 60 * 1000), presenter: true }), true);
+  assert.equal(inUse({ stage: up(NOW - 3 * 60 * 60 * 1000), playing: true }), true);
+  // A stage with no time at all (an older Worker): as before, up means in use.
+  assert.equal(inUse({ stage: { show: { button: { id: 'babcdefgh', kind: 'text' }, page: 1 } } }), true);
+  // The screen passes the Worker's touchedAt and what is playing.
+  assert.match(screen, /touchedAt: Number\(r\.body\.touchedAt\) \|\| 0, playing/);
 });
 
 test('the TV reads every 30 s while in use, every 2 minutes otherwise; an hour unused turns Cast off', () => {

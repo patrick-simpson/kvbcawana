@@ -396,7 +396,9 @@ async function read() {
     if (fresh) reveal();
   }
   apply(R.sanitizeStage(r.body.stage));
-  noteUse(castInUse({ stage, presenter: r.body.presenter === true, revealAt: asked, now: Date.now() + skew, revealMs: REVEAL_MS }));
+  let playing = false;
+  try { playing = Boolean(media) && !media.paused(); } catch { /* not ready: not playing */ }
+  noteUse(castInUse({ stage, presenter: r.body.presenter === true, revealAt: asked, now: Date.now() + skew, revealMs: REVEAL_MS, touchedAt: Number(r.body.touchedAt) || 0, playing }));
 }
 
 /* ── The pace of the backup read, and an hour unused (owner 2026-11-26) ── */

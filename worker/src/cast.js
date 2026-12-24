@@ -250,6 +250,8 @@ export class Cast {
     this.fetchFn = fetchFn || ((u, i) => fetch(u, i));
     /** When each presenter token was last used (hash -> ms), memory only. @type {Map<string, number>} */
     this.seen = new Map();
+    /** When a presenter or the desk last pressed anything (ms), memory only: the TV page's "was anyone here lately". */
+    this.pressAt = 0;
     /** When the TV page last read the room (ms), memory only: a Worker restart means a fresh room, as before. */
     this.tvSeenAt = 0;
     /** YouTube searches this hour, and answers kept a while. */
@@ -270,6 +272,7 @@ export class Cast {
       storage, now, ring, fetchFn,
       room: { what: 'cast', buttonsKey: 'cast:buttons', stageKey: 'cast:stage', filePrefix: 'castmeta:', partPrefix: 'castpart:', cast: true },
     });
+    this.engine.onPress = (/** @type {string} */ who) => { if (who === DESK || /^[0-9a-f]{64}$/.test(who)) this.pressAt = this.now(); };
     // A file's speaker notes go with it, however it goes (the room cleared, an eviction).
     this.engine.onFileDeleted = (/** @type {string} */ id) => storage.delete(NOTES_PREFIX + id);
     /** Per presenter token this hour (hash -> counts), memory only. @type {Map<string, { since: number, files: number, converts: number }>} */
@@ -1061,7 +1064,7 @@ export class Cast {
     const room = await this.roomDoc();
     const res = await this.engine.readStage(true);
     const body = await res.json();
-    return json({ ...body, code: room.code, revealAt: room.revealAt, presenter: this.presenterLive(room, this.now()), house: sanitizeHouse(await this.houseDoc()) });
+    return json({ ...body, code: room.code, revealAt: room.revealAt, touchedAt: this.pressAt, presenter: this.presenterLive(room, this.now()), house: sanitizeHouse(await this.houseDoc()) });
   }
 
   /* ── PowerPoint into slides ── */

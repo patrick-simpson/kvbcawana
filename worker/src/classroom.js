@@ -149,6 +149,8 @@ export class Classroom {
     this.buckets = new Map();
     /** Told when a file is deleted (Cast deletes its speaker notes too). @type {((id: string) => Promise<unknown> | unknown) | null} */
     this.onFileDeleted = null;
+    /** Told of every valid press and who sent it (Cast notes when a presenter or the desk last pressed). @type {((who: string) => void) | null} */
+    this.onPress = null;
     /** Told when a share ends or is replaced (turn.js revokes its relay credentials). @type {(id: string) => void} */
     this.onShareEnd = () => {};
     /**
@@ -392,6 +394,8 @@ export class Classroom {
     const p = sanitizeClassroomPress(body?.action, body?.data);
     if (!p) return fail('That is not something the Sparks remote can ask.', 400);
     const t = this.now();
+    // Cast notes who pressed (a presenter or the desk, not the TV putting a video away): see cast.js `pressAt`.
+    if (this.onPress) this.onPress(who);
     const taken = takeToken(this.buckets.get(who), t);
     this.buckets.delete(who);
     this.buckets.set(who, taken.bucket);

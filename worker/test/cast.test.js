@@ -1930,3 +1930,27 @@ describe('Cast: the room survives the TV page coming back', () => {
     expect((await s.call('POST', '/v1/cast/open', { resume: true })).body.resumed).toBeUndefined();
   });
 });
+
+// KVBC Awana 13 (cast-app-2): the TV's read says when a presenter or the desk last pressed, so a slide
+// left up can stop counting as use.
+describe('Cast: touchedAt on the TV\'s read', () => {
+  it('is the last press by a presenter or the desk, never the TV putting a video away', async () => {
+    const s = await setup();
+    const { code } = (await s.call('POST', '/v1/cast/open', {})).body;
+    expect((await s.call('GET', '/v1/cast/screen')).body.touchedAt).toBe(0);
+    const token = (await s.call('POST', '/v1/cast/join', { code }, { auth: '' })).body.token;
+    s.tick(5000);
+    const item = { action: 'item', data: { item: { id: 'bplaceholder', kind: 'timer', seconds: 300, title: 'Starting soon' } } };
+    expect((await s.call('POST', '/v1/cast/press', item, { auth: '', cast: token })).status).toBe(200);
+    const first = (await s.call('GET', '/v1/cast/screen')).body.touchedAt;
+    expect(first).toBeGreaterThan(0);
+    s.tick(2 * 60 * 60 * 1000);
+    // The TV itself taking a video down is not someone being there.
+    await s.call('POST', '/v1/cast/screen/back', {});
+    expect((await s.call('GET', '/v1/cast/screen')).body.touchedAt).toBe(first);
+    // The desk's press is.
+    s.tick(1000);
+    expect((await s.call('POST', '/v1/cast/desk/press', { action: 'black', data: { on: true } })).status).toBe(200);
+    expect((await s.call('GET', '/v1/cast/screen')).body.touchedAt).toBe(first + 2 * 60 * 60 * 1000 + 1000);
+  });
+});
