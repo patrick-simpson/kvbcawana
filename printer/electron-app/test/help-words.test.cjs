@@ -134,3 +134,21 @@ describe('the split case is written down (written-help-4)', () => {
     assert.match(setup, /no internet on the laptop, the page still checks children in from a phone, but nothing prints/);
   });
 });
+
+describe('somebody is told what to do about the check-in laptop\'s disk (safety-3)', () => {
+  it('SETUP has the steps and the recovery key warning, and SECURITY links to them', () => {
+    const setup = read('docs/SETUP.md').replace(/\s+/g, ' ');
+    assert.match(setup, /## 5\. Lock the disk on the check-in laptop/);
+    assert.match(setup, /Device encryption/);
+    assert.match(setup, /BitLocker/);
+    assert.match(setup, /recovery key/);
+    assert.match(setup, /Not only on this laptop/);
+    const sec = read('SECURITY.md').replace(/\s+/g, ' ');
+    assert.match(sec, /SETUP\.md#5-lock-the-disk-on-the-check-in-laptop/);
+  });
+  it('the anchor SECURITY links to is a real heading', () => {
+    const slug = (h) => h.toLowerCase().replace(/[^a-z0-9 -]/g, '').replace(/ /g, '-');
+    const heads = read('docs/SETUP.md').split(/\r?\n/).filter((l) => l.startsWith('## ')).map((l) => slug(l.slice(3)));
+    assert.ok(heads.includes('5-lock-the-disk-on-the-check-in-laptop'), heads.join(', '));
+  });
+});

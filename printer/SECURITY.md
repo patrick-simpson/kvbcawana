@@ -70,7 +70,9 @@ Be clear-eyed about the limits:
   after the risk was explained; there is no owner-only role.
 - **The data at rest is not encrypted.** `clubbers.csv`, `print-history.json`
   and `leaders.json` are plain files in the data directory, protected only by
-  the OS account. Keep the check-in laptop locked and its disk encrypted.
+  the OS account. Keep the check-in laptop locked and its disk encrypted: the
+  steps, and where to keep the recovery key, are in [SETUP.md](docs/SETUP.md#5-lock-the-disk-on-the-check-in-laptop).
+  The app does not check that the disk is encrypted.
 
 ## Data retention
 

@@ -107,7 +107,15 @@ settings page. Every club list reads the one club table (`shared/clubs.js`).
 See [SECURITY.md](../SECURITY.md) for the full trust model, what it
 deliberately does not defend against, and the fork checklist.
 
-## 5. Church configuration
+## 5. Lock the disk on the check-in laptop
+
+The roster, the allergy notes, guardian contacts and the history sit as plain files on this laptop. If the laptop is stolen and its disk is not encrypted, anyone can read them. Do this once, well before a club night:
+
+1. Open Windows Settings, Privacy & security, **Device encryption** and turn it on. On Windows 11 Pro there may be no such page: search the Start menu for **BitLocker** and turn it on for drive C.
+2. When Windows shows the **recovery key**, save it where the church can find it (printed and kept in the church office, or on the Microsoft account page the laptop signs in to). Not only on this laptop. Without it, a laptop that asks for the key on a club night stays locked.
+3. The app does not check this for you. Look once a season.
+
+## 6. Church configuration
 
 `print-server/church-config.json` — check-in URL, club-night windows
 (when live broadcasts run), shares club ids, the live channel's name (`pusherChannel`). Baked
