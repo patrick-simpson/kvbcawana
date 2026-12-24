@@ -480,7 +480,7 @@
     <p id="pin-intro">Church passphrase</p>
     <input type="password" id="pin" autocomplete="off" placeholder="Passphrase" aria-label="Passphrase" style="letter-spacing:normal">
     <div class="err" id="pin-err" role="alert"></div>
-    <button class="btn" id="pin-btn" type="submit">Unlock</button>
+    <button class="btn" id="pin-btn" type="submit">Sign in</button>
     <p class="quiet">Type the church passphrase. Ask a director if you don't know it.</p>
   </form>
 </div>
@@ -1186,7 +1186,7 @@ function showPinScreen(message) {
   clearNews();
   $('pin').value = '';
   $('pin-err').textContent = message || '';
-  $('pin-btn').textContent = 'Unlock';
+  $('pin-btn').textContent = 'Sign in';
   $('pin-btn').disabled = false;
 }
 // Signed out mid-night (the passphrase changed, or Sign out): stop everything, forget it all.
@@ -1258,11 +1258,11 @@ function unlock() {
     unlockInFlight = false;
     $('pin').value = '';
     btn.disabled = false;
-    btn.textContent = 'Unlock';
+    btn.textContent = 'Sign in';
     startSession();
   }).catch(function(e) {
     unlockInFlight = false;
-    btn.textContent = 'Unlock';
+    btn.textContent = 'Sign in';
     if (e && e.code === 'locked') { startPinCountdown(e.retryAfterSec || 900); return; }
     btn.disabled = false;
     $('pin-err').textContent = !e || !e.code ? 'This page could not load its check-in code. Reload it.'
