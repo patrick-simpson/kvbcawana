@@ -32,10 +32,17 @@ describe('the documents agree the Chrome extension is back (written-help-2)', ()
     assert.match(guide, /chrome-extension/);
   });
 
-  it('the pages say Chrome restarts after every update, not once (the version is in the manifest)', () => {
+  it('the pages say Chrome restarts after an update that changes the extension, not once and not every update (words-2)', () => {
     const guide = read('components/InstallGuide.tsx').replace(/\s+/g, ' ');
     assert.doesNotMatch(guide, /restarts Chrome once/);
-    assert.match(guide, /restarts Chrome after every update/);
+    assert.doesNotMatch(guide, /after every update/);
+    assert.match(guide, /restarts Chrome after an update that changes the extension/);
+    for (const rel of ['docs/SETUP.md', 'TROUBLESHOOTING.md']) {
+      const t = read(rel).replace(/\s+/g, ' ');
+      assert.doesNotMatch(t, /(After every app update|Every app update changes)/, `${rel} says every update restarts Chrome`);
+      assert.match(t, /update (that )?changes the extension/, rel);
+    }
+    assert.match(read('electron-app/static/help.json'), /After some updates Chrome closes/);
   });
 
   it('SECURITY.md names the one extension origin that may call POST /print', () => {

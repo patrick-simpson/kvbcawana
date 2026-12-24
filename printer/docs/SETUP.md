@@ -30,8 +30,8 @@ that folder. A laptop that already had it needs nothing done. Do not remove it
 from `chrome://extensions`: without it, a check-in made on TwoTimTwo's own page
 prints nothing.
 
-Every app update changes the extension's version, so the app closes Chrome and
-opens it again after an update.
+When an app update changes the extension, the app closes Chrome and opens it
+again so the new version loads. An update that does not change it leaves Chrome alone.
 
 ## 3. Settings: awana.kvbchurch.org/settings
 

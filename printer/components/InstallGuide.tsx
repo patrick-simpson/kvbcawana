@@ -107,7 +107,7 @@ export const InstallGuide: React.FC = () => {
                 The app keeps the KVBC Kids Check-in Extension up to date in Chrome. It watches the registration
                 system’s check-in page in this laptop’s browser and prints the tag when someone is checked in there.
                 It never reloads the page and never asks that site for anything. A laptop that already had it
-                updates by itself (the app restarts Chrome after every update). On a new laptop, load it in Chrome once: open
+                updates by itself (the app restarts Chrome after an update that changes the extension). On a new laptop, load it in Chrome once: open
                 {' '}<Code>chrome://extensions</Code>, turn on Developer mode, choose Load unpacked and pick
                 {' '}<Code>%APPDATA%\awana-label-printer\chrome-extension</Code>.
               </p>

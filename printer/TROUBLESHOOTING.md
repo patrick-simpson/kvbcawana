@@ -21,7 +21,7 @@ Phones use **awana.kvbchurch.org/checkin** on any network. There is no address t
 
 ### A check-in made on TwoTimTwo's own page printed nothing
 
-The "KVBC Kids Check-in Extension" prints that tag. The app keeps its folder (`%APPDATA%\awana-label-printer\chrome-extension`) up to date, but Chrome has to load it once: open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick that folder (a new or replacement laptop needs this). Do not remove it from `chrome://extensions`. After every app update the app closes Chrome and opens it again so the new version loads.
+The "KVBC Kids Check-in Extension" prints that tag. The app keeps its folder (`%APPDATA%\awana-label-printer\chrome-extension`) up to date, but Chrome has to load it once: open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick that folder (a new or replacement laptop needs this). Do not remove it from `chrome://extensions`. After an app update that changes the extension, the app closes Chrome and opens it again so the new version loads.
 
 ### "Port 3456 is in use" dialog at startup
 

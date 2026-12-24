@@ -144,7 +144,7 @@
       "title": "The check-in page or the app closed.",
       "see": "Chrome closed by itself, or the icon is gone.",
       "steps": [
-        "The app updates itself, sometimes on club night. Chrome closes and opens again. Wait one minute.",
+        "The app updates itself, sometimes on club night. After some updates Chrome closes and opens again. Wait one minute.",
         "No icon? Double-click KVBC Awana on the desktop.",
         "Click [[opencheckin]] under [[printing]]. Sign in again if it asks."
       ],
