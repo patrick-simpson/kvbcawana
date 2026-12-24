@@ -133,7 +133,7 @@ module.exports = {
   // Spooler backlog (#256). The verdict and both parsers are PURE so the one
   // piece of judgement here is exhaustively testable on a machine with no
   // Windows spooler at all — which is every CI runner this repo has.
-  summarizeSpoolerJobs: $spooler.summarizeSpoolerJobs, spoolerBacklogMessage: $spooler.spoolerBacklogMessage, parseClearQueueResult: $spooler.parseClearQueueResult,
+  summarizeSpoolerJobs: $spooler.summarizeSpoolerJobs, printerStateFromCheck: $spooler.printerStateFromCheck, spoolerBacklogMessage: $spooler.spoolerBacklogMessage, parseClearQueueResult: $spooler.parseClearQueueResult,
   SPOOLER_BACKLOG_JOBS: $spooler.SPOOLER_BACKLOG_JOBS, SPOOLER_STUCK_MS: $spooler.SPOOLER_STUCK_MS,
   // Exported for the golden-image suite (scripts/test-label-golden.cjs), which
   // has to render field combinations GET /preview cannot express — a visitor

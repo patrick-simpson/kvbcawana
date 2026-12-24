@@ -209,6 +209,8 @@ function createJournal(file, now = Date.now) {
  *   onPrinted?: (info: { jobId: string, record: any, night: string, result: any }) => any,
  *   onChurch?: (rev: number, switchesRev: number) => any,
  *   heartbeatExtras?: () => ({ version?: string, churchRev?: number }),
+ *   printerState?: () => ({ state: 'offline'|'paper'|'error', detail?: string } | null),
+ *   afterLabel?: () => any,
  *   turns?: { take: () => string, wait: (token: string) => Promise<any>, release: (token: string) => void },
  * }} o
  */
@@ -224,6 +226,20 @@ function createJobPuller(o) {
   let pausedUntil = 0;
   let lastHelloAt = 0;
   const stats = { lastLeaseAt: 0, printed: 0, failed: 0, dropped: 0, duplicates: 0, signedOut: false, routeMissing: false, lastError: '' };
+
+  // What the printer itself is saying (Windows' own status, a stuck queue), or null: nothing wrong, or
+  // not known, and then the heartbeat says what it always said. The station's cached look at the
+  // printer, never a new one, and never a reason to hold a label (the child still gets one).
+  const printerProblem = () => {
+    if (typeof o.printerState !== 'function') return null;
+    try {
+      const p = o.printerState();
+      if (!p || !['offline', 'paper', 'error'].includes(p.state)) return null;
+      return typeof p.detail === 'string' && p.detail ? { state: p.state, detail: p.detail.slice(0, 80) } : { state: p.state };
+    } catch { return null; }
+  };
+  const busyReport = () => printerProblem() || { state: 'busy', detail: 'printing' };
+  let lastHelloSig = '';
 
   // What every heartbeat adds (routes.md 10.3): this app's version and the church
   // settings rev it has applied, so /settings can tell a station that cannot follow
@@ -395,7 +411,7 @@ function createJobPuller(o) {
     // nobody else can lease it either, and a label is never held for the network.
     if (leasedAt != null && now() - leasedAt >= leaseCheckMs) {
       let still = null;
-      try { still = await call('/v1/print/heartbeat', { method: 'POST', body: { printer: { state: 'busy', detail: 'printing' }, jobId: id, ...extras() } }); } catch { still = null; }
+      try { still = await call('/v1/print/heartbeat', { method: 'POST', body: { printer: busyReport(), jobId: id, ...extras() } }); } catch { still = null; }
       if (still && still.body && still.body.ok === false) {
         stats.dropped++;
         log(`[jobs] ${id}: waited too long in its batch and the lease is no longer ours (${still.body.reason}); not printing it here`);
@@ -406,7 +422,7 @@ function createJobPuller(o) {
     journal.begin(id, { route: rec.route, night, key });   // on disk BEFORE the printer is touched
     const beat = setIntervalFn(() => {
       // Extends the lease (90 s) while the printer works; {ok: false} cannot stop a print already sent.
-      call('/v1/print/heartbeat', { method: 'POST', body: { printer: { state: 'busy', detail: 'printing' }, jobId: id, ...extras() } })
+      call('/v1/print/heartbeat', { method: 'POST', body: { printer: busyReport(), jobId: id, ...extras() } })
         .then((r) => { if (r && r.body && r.body.ok === false) log(`[jobs] ${id}: the lease is gone (${r.body.reason}); the print carries on`); })
         .catch(() => {});
     }, heartbeatMs);
@@ -434,6 +450,9 @@ function createJobPuller(o) {
     if (res.status >= 200 && res.status < 300 && !(body && body.success === false)) {
       journal.set(id, { state: 'printed' });
       stats.printed++;
+      // One more look at the printer soon: a printer that went off or ran out of labels with this
+      // one is told to the desk within about half a minute (spooler.lookAtPrinterSoon).
+      if (typeof o.afterLabel === 'function') { try { o.afterLabel(); } catch { /* never blocks the ack */ } }
       if (typeof o.onPrinted === 'function') {
         try { await o.onPrinted({ jobId: id, record: rec, night, result: body }); } catch (e) { log(`[jobs] after-print hook: ${logError(e)}`); }
       }
@@ -463,10 +482,17 @@ function createJobPuller(o) {
 
   async function hello(force) {
     const every = typeof o.helloMs === 'function' ? o.helloMs() : HELLO_MS;
-    if (!force && now() - lastHelloAt < every) return;
+    const problem = printerProblem();
+    // A change in what the printer says goes out at once, not at the next half minute.
+    const sig = problem ? `${problem.state}|${problem.detail || ''}` : '';
+    if (!force && now() - lastHelloAt < every && sig === lastHelloSig) return;
     lastHelloAt = now();
+    lastHelloSig = sig;
     const check = journal.unchecked().length > 0;
-    await call('/v1/print/heartbeat', { method: 'POST', body: { printer: check ? { state: 'error', detail: 'A label may not have come out' } : { state: 'ok' }, ...extras() } });
+    // What Windows says about the printer comes first (it says why); then a label that may not have
+    // come out; else ok. A printer that is not known stays ok, as it always was.
+    const printer = problem || (check ? { state: 'error', detail: 'A label may not have come out' } : { state: 'ok' });
+    await call('/v1/print/heartbeat', { method: 'POST', body: { printer, ...extras() } });
   }
 
   /** One round: acks owed, hello, lease, run. Never throws. */

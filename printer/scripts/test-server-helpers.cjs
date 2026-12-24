@@ -1072,7 +1072,7 @@ console.log('spooler backlog (#256) — a jam must not look healthy');
 {
   const {
     summarizeSpoolerJobs, spoolerBacklogMessage, parseClearQueueResult,
-    SPOOLER_BACKLOG_JOBS, SPOOLER_STUCK_MS,
+    SPOOLER_BACKLOG_JOBS, SPOOLER_STUCK_MS, printerStateFromCheck,
   } = require(path.join(__dirname, '..', 'print-server', 'server.js'));
 
   // Fixed clock: nothing below is wall-clock dependent.
@@ -1154,6 +1154,25 @@ console.log('spooler backlog (#256) — a jam must not look healthy');
       s.oldestAgeMs === 0 && s.stuck === false, JSON.stringify(s));
   }
 
+  // What the desk is told (job-puller hello and heartbeats): only Windows' own status, an error
+  // status on a job, or a job older than 90 s. Three jobs waiting is a family, not a fault.
+  {
+    const at = NOW - 20000;
+    const look = (printerStatus, jobs) => ({ checkedAt: at, printerStatus, spooler: summarizeSpoolerJobs(jobs, NOW) });
+    const st = (c, now = NOW) => printerStateFromCheck(c, now);
+    check('a healthy printer says nothing (the desk keeps ready)', st(look(3, [])) === null && st(look(null, null)) === null);
+    check('status 8 is offline', JSON.stringify(st(look(8, []))) === JSON.stringify({ state: 'offline', detail: 'Windows says it is offline' }), JSON.stringify(st(look(8, []))));
+    check('status 5 is out of labels (paper)', st(look(5, [])).state === 'paper' && /labels/.test(st(look(5, [])).detail));
+    check('status 7 is a paper problem; 1, 2 and 4 are errors', st(look(7, [])).state === 'paper' && [1, 2, 4].every((n) => st(look(n, [])).state === 'error'));
+    check('three young jobs are not a fault', st(look(3, [job(1000, 'Printing', 1), job(2000, 'Printing', 2), job(3000, 'Printing', 3)])) === null);
+    check('a job older than 90 s is an error', st(look(3, [job(SPOOLER_STUCK_MS, 'Printing')])).state === 'error');
+    check('an error status on one job is an error', st(look(3, [job(1000, 'PaperOut')])).state === 'error');
+    check('an unreadable queue is unknown, not an error', st(look(3, null)) === null);
+    check('a look older than three minutes says nothing (a stale fault never sticks)', st({ checkedAt: NOW - 181000, printerStatus: 8, spooler: null }) === null);
+    check('no look yet says nothing', st({ checkedAt: 0, printerStatus: 8 }) === null && st(null) === null);
+    check('every detail is a fixed sentence under 80 characters', [1, 2, 4, 5, 7, 8].every((n) => st(look(n, [])).detail.length < 80));
+  }
+
   // The message has to carry what the static WARNING_DESCRIPTIONS table can't.
   {
     const s = summarizeSpoolerJobs([job(192000, 'PaperOut', 1), job(5000, 'Printing', 2),
@@ -1194,7 +1213,7 @@ console.log('spooler backlog (#256) — a jam must not look healthy');
   const spoolSrc = require('./server-source.cjs')();
   check('checkPrinterWarnings still has exactly one caller (GET /health)',
     (spoolSrc.match(/await checkPrinterWarnings\(\)/g) || []).length === 1,
-    'a second caller would put a PowerShell probe on the print path');
+    'a second caller would put a PowerShell probe on the print path (lookAtPrinterSoon runs the probe on a timer after a label, never awaited by one)');
   check('nothing on the print path reads the queue',
     (spoolSrc.match(/readSpoolerQueue\(/g) || []).length === 2,
     'the definition plus its single call inside checkPrinterWarnings');

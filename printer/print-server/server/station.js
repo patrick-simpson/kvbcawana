@@ -209,6 +209,9 @@ function configureCloud(opts) {
     // The lease says when the church settings or the switches moved (routes.md 10.3).
     onChurch: (rev, switchesRev) => churchSyncInstance().onChurch(rev, switchesRev),
     heartbeatExtras: () => ({ version: $config.SERVER_VERSION, churchRev: churchSyncInstance().appliedRev() }),
+    // What Windows says about the label printer, from the last look (spooler.js), to the desk.
+    printerState: () => $spooler.printerStateFromCheck($spooler.cachedPrinterCheck),
+    afterLabel: () => $spooler.lookAtPrinterSoon(),
     // A check-in made on TwoTimTwo's own page: the Worker cannot seal a history
     // row for it, so the station that prints it does.
     onPrinted: async (info) => {
