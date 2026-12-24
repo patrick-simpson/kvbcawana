@@ -2,15 +2,16 @@
 // tests-1: the real-print guard refuses a command NAME at three call sites, so a new way to reach
 // a printer that skips it would print for real in a test run (Dec 7, 9 and 11, hundreds of labels).
 // This reads the sources, runs nothing, and fails when a new file starts PowerShell, pwsh or lp
-// itself. Add a file to ALLOWED only when it cannot reach a printer, and say why.
+// itself, by any call name. Add a file to ALLOWED only when it cannot reach a printer, and say why.
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
 const printer = path.join(__dirname, '..', '..');
-const RUNNERS = '(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|fork)';
-const LITERAL = new RegExp(`\\b${RUNNERS}\\(\\s*(['"\`])(powershell|pwsh|lp)(?:\\.exe)?\\1`, 'i');
+// Any call whose first argument is the quoted name, so a renamed runner (run = execFile, a function taken as an
+// argument) is seen as well as a direct spawn('powershell').
+const LITERAL = /\w+\(\s*(['"`])(powershell|pwsh|lp)(?:\.exe)?\1/i;
 
 function sources(dir, skip = () => false) {
   const out = [];
@@ -32,14 +33,17 @@ const ALLOWED = new Set([
   'electron-app/src/display/ink-clear.js',
   'electron-app/src/display/pen-watch.js',
   'electron-app/src/display/slides-local.js',
+  // The print lane's file (a13-print) that only looks up which program holds the port; it names PowerShell through a renamed runner.
+  'electron-app/src/server-watch.js',
 ]);
 
 describe('every way to reach a printer goes through the real-print guard', () => {
   const server = sources(path.join(printer, 'print-server'), (p) => /[\\/]public$/.test(p));
   const app = [path.join(printer, 'electron-app', 'main.js'), ...sources(path.join(printer, 'electron-app', 'src'))];
 
-  it('the print server never starts powershell, pwsh or lp by name (only real-print-guard.js names them)', () => {
-    const bad = server.filter((f) => path.basename(f) !== 'real-print-guard.js' && LITERAL.test(fs.readFileSync(f, 'utf8'))).map(rel);
+  it('the print server never starts powershell, pwsh or lp by name (only real-print-guard.js names them; cups.js runs lp through lpCommand, checked below)', () => {
+    const SERVER_OK = new Set(['real-print-guard.js', 'cups.js']);
+    const bad = server.filter((f) => !SERVER_OK.has(path.basename(f)) && LITERAL.test(fs.readFileSync(f, 'utf8'))).map(rel);
     assert.deepEqual(bad, [], 'use powerShellCommand() or lpCommand() from real-print-guard.js');
   });
 
@@ -68,6 +72,8 @@ describe('every way to reach a printer goes through the real-print guard', () =>
     assert.ok(LITERAL.test("execFileSync('powershell', ['-NoProfile'])"));
     assert.ok(LITERAL.test('spawn("powershell.exe", args)'));
     assert.ok(LITERAL.test("execFile('lp', ['-d', 'x'])"));
+    assert.ok(LITERAL.test("function go(run = execFile) { run('powershell', ['-File', 'print-label.ps1']); }"));
+    assert.ok(LITERAL.test("await run(\"lp\", args)"));
     assert.ok(!LITERAL.test('spawn(run.cmd, run.args)'));
     assert.ok(!LITERAL.test("execFile('tasklist', [])"));
   });
