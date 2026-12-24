@@ -2026,6 +2026,47 @@ for (const broken of ['wayToCount', 'tileOfKid', 'clubOf', 'throwSquare', 'digit
   });
 }
 
+test('the pill opens to make room for a digit more: 9 to 10 never jumps wider in one step, and "9 in" stays in its middle', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await evening(page, { inAlready: 9 });
+  await signIn(page);
+  await expect(page.locator('#count-pill')).toHaveText('9 in', { timeout: 10_000 });
+  await page.waitForTimeout(900);
+  const before = await page.evaluate(() => document.getElementById('count-pill').offsetWidth);
+  // The turn is stopped and looked at moment by moment.
+  await page.evaluate(() => {
+    const pill = document.getElementById('count-pill');
+    new MutationObserver(() => {
+      if (window.seen || !pill.querySelector('.turn')) return;
+      const all = pill.getAnimations({ subtree: true });
+      pill.getAnimations().forEach((a) => a.cancel());
+      window.seen = [0, 60, 120, 190, 260, 320, 500, 840].map((t) => {
+        all.forEach((a) => { if (a.effect.target !== pill) { a.pause(); a.currentTime = t; } });
+        const halves = [...pill.querySelectorAll('.half')].map((h) => h.getBoundingClientRect());
+        return { t, left: Math.min(...halves.map((h) => h.left)), right: Math.max(...halves.map((h) => h.right)), joined: halves[0].right >= halves[1].left, bg: getComputedStyle(pill).backgroundColor };
+      });
+      const box = pill.getBoundingClientRect();
+      window.end = { left: box.left, right: box.right };
+      all.forEach((a) => { if (a.effect.target !== pill) a.play(); });
+    }).observe(pill, { childList: true });
+  });
+  await kidTile(page, '00').click();
+  await expect(page.locator('#count-pill')).toHaveText('10 in');
+  await expect.poll(() => page.evaluate(() => window.seen?.length)).toBe(8);
+  const { seen, end } = await page.evaluate(() => ({ seen: window.seen, end: window.end }));
+  const width = (s) => s.right - s.left;
+  expect(Math.abs(width(seen[0]) - before)).toBeLessThan(1);
+  expect(end.right - end.left - before).toBeGreaterThan(4);
+  for (const [i, s] of seen.entries()) {
+    expect(s.joined && s.bg === 'rgba(0, 0, 0, 0)').toBe(true);
+    expect(Math.abs(s.right - end.right)).toBeLessThan(0.5);
+    if (i) expect(width(s)).toBeGreaterThanOrEqual(width(seen[i - 1]) - 0.01);
+  }
+  expect(Math.abs(seen.at(-1).left - end.left)).toBeLessThan(0.5);
+  await expect.poll(() => countAtRest(page), { timeout: 5000 }).toEqual(AT_REST);
+  await expect(page.locator('#count-pill')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+});
+
 test('as fast as a volunteer can tap: every child goes in, no tap is lost, never more than six squares, and nothing is left behind', async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1280, height: 720 });

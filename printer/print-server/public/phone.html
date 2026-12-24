@@ -85,6 +85,10 @@
   /* The count turning over (turnCount): a copy of the words lies over the real ones until the
      number has turned, each digit in a box as wide as itself. It is drawn, it is not text. */
   .pill.turning { color: transparent; }
+  /* A digit more: the pill is drawn as two whole ones sliding apart, so it opens to make room. */
+  .pill.turning.opening { background: transparent; }
+  #count-pill { transition-property: scale, translate; }   /* its white goes and comes back at once */
+  .turn .half { position: absolute; top: 0; bottom: 0; border-radius: 20px; background: #fff; }
   .turn { position: absolute; inset: 0; pointer-events: none; color: var(--c-blue-deep); }
   .turn i { position: absolute; display: block; font-style: normal; }
   .turn b { position: absolute; top: 0; left: -50%; width: 200%; font-weight: inherit; text-align: center; white-space: pre; }
@@ -3012,6 +3016,16 @@ function turnCount(o) {
   };
   pill.appendChild(copy);
   o.piece.keep(copy);
+  // A digit more (9 to 10): the pill opens to the left while the units turn, before the new digit
+  // comes up there. Two pills of the old size, one over the other, and one slides out.
+  var wider = now.wide - was.wide, opens = String(o.to).length > String(o.from).length && wider > 0;
+  if (opens) [0, wider].forEach(function(left) {
+    var half = el('span', 'half');
+    half.style.left = px(left);
+    half.style.width = px(was.wide);
+    copy.appendChild(half);
+    if (!left) play(half, MOVES.track({ x: [[0, wider], [60, wider], [320, 0, MOVES.CURVE.sway]] }));
+  });
   var cells = MOVES.tip({ from: o.from, to: o.to, extraTurn: o.extraTurn, h: cap * 1.24 });
   for (var place = 0; place < Math.max(was.list.length, now.list.length); place++) {
     var F = was.list[was.list.length - 1 - place], T = now.list[now.list.length - 1 - place];
@@ -3025,12 +3039,14 @@ function turnCount(o) {
       var cell = box(i ? T || F : F || T, face.text);
       play(cell, face.track);
       // On the white pill only the digit is shaded, by its opacity: a shaded block would be a grey box.
-      play(cell.firstChild, { dur: face.dark.dur, opacity: face.dark.opacity.map(function(k, j) { return [k[0], 1 - 0.45 * Math.max(k[1], face.light.opacity[j][1]), 'linear']; }) });
+      // A face turned all the way over is not drawn: squeezed flat it could flash up as a thin line.
+      play(cell.firstChild, { dur: face.dark.dur, opacity: face.dark.opacity.map(function(k, j) { return [k[0], face.track.scaleY[j][1] < 0.01 ? 0 : 1 - 0.45 * Math.max(k[1], face.light.opacity[j][1]), 'linear']; }) });
     });
   }
   box(now.word, now.word.d);
   pill.classList.add('turning');
-  o.piece.keep(function() { pill.classList.remove('turning'); if (toThrow.length) setTimeout(throwWaiting, 0); });
+  if (opens) pill.classList.add('opening');
+  o.piece.keep(function() { pill.classList.remove('turning', 'opening'); if (toThrow.length) setTimeout(throwWaiting, 0); });
   movePill(MOVES.tipPlate(o.extraTurn), o.piece);
 }
 function px(n) { return n.toFixed(2) + 'px'; }
