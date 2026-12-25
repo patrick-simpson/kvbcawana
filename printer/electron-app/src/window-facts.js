@@ -183,7 +183,7 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *   printerName      main.js currentConfig.printerName
  *   printerLook      serverModule.printerLook(): print-server/server/spooler.js `cachedPrinterCheck`, as it is
  *   repair           serverModule.printerRepairStatus() (print-server/server/printer-repair.js)
- *   repairAsked      main.js `printerRepairRunning` (fixPrinterConnection)
+ *   repairAsked      main.js `printerRepairRunning` (repairLabelPrinter)
  *   busy             main.js serverBusy()
  *   tagsToday        {count, lastAt, otherAt} and nothing else, from serverModule.tonightCheckins()
  *                    (print-server/server/tonight-count.js): how many children are in `active`, the timestamp
@@ -239,6 +239,9 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *   6. A test tag asked for in the window (print-test-tag) keeps the time of its own good answer and hands it
  *      in as testTagAt. The count in /health cannot say it: a test tag between two of its answers may have
  *      come before the failure, and one printed the slow way is not in it at all.
+ *   7. When "Fix it" has worked, main.js takes a new look at the printer (serverModule.lookAtPrinterNow()) and
+ *      hands in repairAsked until that look is in. Without it the window goes back to "not connected", with
+ *      Fix it, until the next once a minute look, and a person presses it again.
  */
 const GETTERS = Object.freeze([
   'roles', 'version', 'serverState', 'startFailureKind', 'startGaveUp', 'healthMisses', 'health', 'tagSignIn',
@@ -508,7 +511,7 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
         state: printer,
         lookedAt,                                          // when that look was taken: the same
         ageMs: lookedAt === NOT_KNOWN ? NOT_KNOWN : Math.max(0, now - lookedAt), // how old it is: this file
-        fixing,                                            // yes | no: main.js fixPrinterConnection(), printer-repair.js
+        fixing,                                            // yes | no: main.js repairLabelPrinter(), printer-repair.js
         // worked | failed | no help, the last try to bring it back, and when: print-server/printer-repair.js
         // status().last. no help = Windows called it ready before the try and after it, and a tag had failed all
         // the same: it is connected, so never "still not connected", and that failed tag is not put right.

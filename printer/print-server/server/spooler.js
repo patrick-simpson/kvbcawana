@@ -19,6 +19,7 @@ Object.defineProperties(exports, {
   cachedPrinterCheck: { enumerable: true, get: () => cachedPrinterCheck },
   checkPrinterWarnings: { enumerable: true, get: () => checkPrinterWarnings },
   clearPrintQueue: { enumerable: true, get: () => clearPrintQueue },
+  lookAtPrinterNow: { enumerable: true, get: () => lookAtPrinterNow },
   lookAtPrinterSoon: { enumerable: true, get: () => lookAtPrinterSoon },
   parseClearQueueResult: { enumerable: true, get: () => parseClearQueueResult },
   lookAgain: { enumerable: true, get: () => lookAgain },
@@ -339,6 +340,17 @@ function lookAgain(fromNow) {
     cachedPrinterCheck.lookedAt = Date.now();
     if (cachedPrinterCheck.kept) cachedPrinterCheck.kept.at = cachedPrinterCheck.lookedAt;
   }
+}
+
+/**
+ * A look that begins now, and is in when this resolves (a few seconds; each probe has its own limit). For a
+ * repair by hand that brought the printer back (electron-app main.js). One that is under way may have begun
+ * before the printer was back, so its word is old: another one follows it. No label ever waits for this.
+ */
+async function lookAtPrinterNow() {
+  try { await printerCheckInFlight; } catch { /* the next one says */ }
+  lookAgain();
+  return checkPrinterWarnings();
 }
 
 async function probePrinterWarnings(now) {

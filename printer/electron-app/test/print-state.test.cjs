@@ -69,6 +69,40 @@ describe('the last known printer state is kept until a new look is in', () => {
     assert.match(src, /kept: noAnswer \? keptWord\(cachedPrinterCheck, now\) : null/);
   });
 
+  it('a look taken now is one that began now: one already under way is waited for, and another follows it', async () => {
+    // The two functions by themselves, with a stand-in for the look: the real one starts PowerShell.
+    const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../print-server/server/spooler.js'), 'utf8').replace(/\r\n/g, '\n');
+    const fn = (head) => { const i = src.indexOf(head); assert.ok(i >= 0, head); return src.slice(i, src.indexOf('\n}\n', i) + 3); };
+    const world = () => {
+      const w = { status: 8, looks: [], fail: false };
+      w.probe = async (at) => {
+        const saw = w.status;
+        w.looks.push(saw);
+        await new Promise((r) => { setImmediate(r); });
+        if (w.fail) { w.fail = false; throw new Error('no answer'); }
+        w.keep({ checkedAt: at, lookedAt: at, printerStatus: saw, warnings: [] });
+      };
+      const made = new Function('probePrinterWarnings', `let cachedPrinterCheck = { warnings: [], checkedAt: ${Date.now()}, lookedAt: 0, printerStatus: 8 }; let printerCheckInFlight = null; const PRINTER_CHECK_INTERVAL = 60000;
+        ${fn('async function checkPrinterWarnings()')}${fn('function lookAgain(')}${fn('async function lookAtPrinterNow()')}
+        return { now: lookAtPrinterNow, timer: checkPrinterWarnings, again: lookAgain, keep: (c) => { cachedPrinterCheck = c; }, last: () => cachedPrinterCheck };`)((at) => w.probe(at));
+      return Object.assign(w, made);
+    };
+    const plain = world();
+    plain.status = 0;   // the repair brought it back; the last look, seconds old, still says offline
+    await plain.now();
+    assert.deepEqual([plain.looks, plain.last().printerStatus], [[0], 0]);
+    for (const fail of [false, true]) {
+      const w = world();
+      w.again();
+      w.fail = fail;
+      const old = w.timer().catch(() => {});   // the once a minute look, begun while it was still off
+      w.status = 0;
+      await w.now();
+      await old;
+      assert.deepEqual([w.looks, w.last().printerStatus], [[8, 0], 0], fail ? 'the old one got no answer' : 'the old one says offline');
+    }
+  });
+
   it('it does not stick: after three minutes with no new look it says nothing, and nothing known says nothing', () => {
     assert.equal(spooler.printerStateFromCheck({ checkedAt: 0, lookedAt: NOW - 181000, printerStatus: 8 }, NOW), null);
     assert.equal(spooler.printerStateFromCheck({ checkedAt: 0, printerStatus: 8 }, NOW), null);

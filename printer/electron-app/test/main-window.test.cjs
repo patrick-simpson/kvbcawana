@@ -322,6 +322,64 @@ describe('quitting', () => {
   });
 });
 
+describe('"Fix it"', () => {
+  /** The real repairLabelPrinter() on a printer that is off; `back`: what Windows says of it afterwards. Every sentence of the window, in order. */
+  async function press(outcome, { back = 0, look = null } = {}) {
+    const did = [];
+    const said = [];
+    const now = Date.now();
+    const iso = new Date(now).toISOString();
+    let printer = { checkedAt: now, printerStatus: 8 };
+    let last = null;
+    let running = () => false;
+    const facts = createWindowFacts({
+      roles: () => ({ print: true, display: false, setupDone: true }), serverState: () => ({ status: 'running' }), healthMisses: () => 0, tagSignIn: () => true, busy: () => false,
+      health: () => ({ at: now, body: { rehearsal: false, warnings: [], sync: { state: 'ok', checkedAt: iso } } }), device: () => ({ state: 'ok', at: iso }),
+      cloud: () => ({ station: true, jobs: { printed: 0, failed: 0, answeredAt: now, silentSince: 0, failedAt: 0, staleNightAt: 0, checkThePrinter: [] } }),
+      printerLook: () => ({ warnings: [], spooler: { unknown: false, count: 0, errorStatuses: [] }, ...printer }), repair: () => ({ running: false, last }), repairAsked: () => running(),
+    });
+    const window = () => { const s = answer(facts.read()).sentence; if (said.at(-1) !== s) said.push(s); };
+    const later = async () => { window(); await new Promise((r) => { setImmediate(r); }); window(); };
+    const ctx = {
+      console: quiet, refreshTray: window, lookFullPrinterReset: later,
+      serverModule: {
+        repairPrinter: async () => { await later(); if (!outcome) throw new Error('x'); last = { at: new Date().toISOString(), outcome, trigger: 'manual' }; return last; },
+        lookAtPrinterNow: async () => { did.push('look'); printer.checkedAt = 0; await later(); if (look) look(); printer = { checkedAt: Date.now(), printerStatus: back }; },
+      },
+    };
+    const it = run(`let printerRepairRunning = false;\n${fn('async function repairLabelPrinter(')}`, ctx, '({ fix: repairLabelPrinter, running: () => printerRepairRunning })');
+    running = it.running;
+    window();
+    const r = await it.fix();
+    window();
+    return { said, did, outcome: r.outcome, running: it.running() };
+  }
+  const OFF = 'The label printer is not connected.';
+  const FIXING = 'Fixing the printer.';
+
+  it('that worked goes straight to what is so: a new look is taken first, and never "not connected" again', async () => {
+    for (const outcome of ['fixed', 'was-fine']) {
+      assert.deepEqual(await press(outcome), { said: [OFF, FIXING, 'Ready to print name tags.'], did: ['look'], outcome, running: false });
+    }
+    assert.deepEqual((await press('fixed', { back: 5 })).said, [OFF, FIXING, 'The label printer is out of labels.'], 'what is so, not what the repair hoped');
+  });
+
+  it('that did not work says so at once: no new look, which could start the app\'s own repair over it', async () => {
+    assert.deepEqual(await press('still-offline'), { said: [OFF, FIXING, 'Still not connected.'], did: [], outcome: 'still-offline', running: false });
+    const broke = await press(null);
+    assert.deepEqual([broke.outcome, broke.did, broke.running], ['error', [], false]);
+  });
+
+  it('a look that fails does not leave the button away for ever', async () => {
+    const r = await press('fixed', { look: () => { throw new Error('x'); } });
+    assert.deepEqual([r.outcome, r.running], ['fixed', false]);
+  });
+
+  it('the print server hands that look out', () => {
+    assert.match(fs.readFileSync(path.join(__dirname, '../../print-server/server.js'), 'utf8'), /lookAtPrinterNow: \$spooler\.lookAtPrinterNow,/);
+  });
+});
+
 describe('what the window asks of the part that prints', () => {
   function world(over = {}) {
     const posts = [];

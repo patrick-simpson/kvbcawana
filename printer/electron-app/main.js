@@ -1432,6 +1432,13 @@ async function repairLabelPrinter() {
   refreshTray();
   let r = null;
   try { r = await serverModule.repairPrinter(); } catch (e) { console.warn('[printer-repair]', e && e.message); r = { outcome: 'error', steps: [] }; }
+  // It worked, and the last look at the printer is from before: a new one first, so the window goes from
+  // "Fixing the printer." straight to what is so, never back to "not connected". Not after one that did not
+  // work: the old look still says it, and a new one could start the app's own repair over the words that
+  // tell the person what to do.
+  if (r && ['fixed', 'was-fine'].includes(r.outcome) && serverModule.lookAtPrinterNow) {
+    try { await serverModule.lookAtPrinterNow(); } catch (e) { console.warn('[printer-repair] the look after it:', e && e.message); }
+  }
   printerRepairRunning = false;
   await lookFullPrinterReset();
   return r;
