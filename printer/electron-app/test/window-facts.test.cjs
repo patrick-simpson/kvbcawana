@@ -252,6 +252,34 @@ describe('the internet', () => {
     assert.equal(state({ ...lost, tagsToday: { count: 3, lastAt: ago(4000) } }), 'ok');
     assert.equal(state({ ...lost, tagsToday: { count: 3, lastAt: ago(2 * MIN) } }), 'gone');
   });
+  it('a tag of the check-in extension went straight to this computer: no word about the church service', () => {
+    const lost = { device: { state: 'offline', at: ago(MIN) } };
+    assert.equal(state({ ...lost, tagsToday: { count: 3, lastAt: ago(4000), otherAt: ago(4000) } }), 'gone');
+    assert.equal(state({ tagsToday: { count: 3, lastAt: ago(4000), otherAt: ago(4000) } }), NOT_KNOWN);
+    assert.equal(state({ ...lost, tagsToday: { count: 3, lastAt: ago(4000), otherAt: ago(9000) } }), 'ok', 'the newest one came from the check-in page');
+    assert.equal(state({ ...lost, tagsToday: { count: 3, lastAt: ago(4000), otherAt: ago(4000) }, testTagAt: CLUB - 1000 }), 'gone', 'a test tag proves nothing either');
+  });
+  it('a good answer between two lost ones starts the silence over', () => {
+    let now = CLUB; let device = { state: 'offline', at: ago(0) }; let sync = null;
+    const f = createWindowFacts({ device: () => device, health: () => (sync ? { at: now, body: { sync } } : null) }, { now: () => now });
+    f.read();
+    // Both happened between two reads: the print server got through, then the next hello was lost.
+    now += 6000; sync = { state: 'ok', checkedAt: new Date(now - 4000).toISOString() }; device = { state: 'offline', at: new Date(now - 1000).toISOString() };
+    assert.deepEqual([f.read().internet.since, f.read().internet.lastTry], [now - 1000, now - 1000]);
+  });
+  it('a clock set back does not turn one lost ask into two', () => {
+    let now = CLUB; let device = { state: 'offline', at: ago(0) };
+    const f = createWindowFacts({ device: () => device }, { now: () => now });
+    f.read();
+    now -= 60 * MIN; device = { state: 'offline', at: new Date(now).toISOString() };
+    const { since, lastTry } = f.read().internet;
+    assert.deepEqual([since, lastTry], [now, now]);
+  });
+  it('a /health answer older than three minutes says nothing', () => {
+    const health = (ms) => facts({ health: { at: CLUB - ms, body: { warnings: [], rehearsal: false, csv: { count: 84 } } } });
+    assert.deepEqual([health(3 * MIN).labels.practice, health(3 * MIN).children.count], ['no', 84]);
+    assert.deepEqual([health(3 * MIN + 1).labels.practice, health(3 * MIN + 1).children.count], [NOT_KNOWN, NOT_KNOWN]);
+  });
   it('the label puller settles it both ways once it says when it was answered', () => {
     const jobs = (o) => ({ cloud: { station: true, jobs: { ...PULLER, ...o } } });
     assert.equal(state({ device: { state: 'offline', at: ago(MIN) }, ...jobs({ answeredAt: CLUB - 3000, silentSince: 0 }) }), 'ok');
@@ -267,11 +295,11 @@ describe('are the tags sent here printing', () => {
 
   /** An open window, read again and again. `step` lets the time go by, changes what the getters say, then gives the word. */
   function open(first = {}) {
-    const w = { now: CLUB, jobs: { ...PULLER, ...first }, tagsToday: { count: 12, lastAt: new Date(CLUB - 2 * MIN).toISOString(), otherAt: null }, last: null, printed: 7, healthAt: CLUB };
+    const w = { now: CLUB, jobs: { ...PULLER, ...first }, tagsToday: { count: 12, lastAt: new Date(CLUB - 2 * MIN).toISOString(), otherAt: null }, last: null, testTagAt: null, printed: 7, sent: 7, healthAt: CLUB };
     const f = createWindowFacts({
-      cloud: () => ({ station: true, jobs: w.jobs }), tagsToday: () => w.tagsToday, repair: () => ({ running: false, last: w.last }),
+      cloud: () => ({ station: true, jobs: w.jobs }), tagsToday: () => w.tagsToday, repair: () => ({ running: false, last: w.last }), testTagAt: () => w.testTagAt,
       // main.js asks /health once a minute.
-      health: () => { if (w.now - w.healthAt >= MIN) { w.healthAt = w.now; w.sent = w.printed; } return { at: w.healthAt, body: { printTiming: { labels: 200, helper: { printed: w.sent ?? w.printed, errors: 1 } } } }; },
+      health: () => { if (w.now - w.healthAt >= MIN) { w.healthAt = w.now; w.sent = w.printed; } return { at: w.healthAt, body: { printTiming: { labels: 200, helper: { printed: w.sent, errors: 1 } } } }; },
     }, { now: () => w.now });
     w.step = (o = {}, ms = 2000) => {
       for (const end = w.now + ms - 2000, gap = Math.max(2000, ms / 100); w.now < end;) { w.now += gap; f.read(); }
@@ -288,6 +316,23 @@ describe('are the tags sent here printing', () => {
     assert.equal(word({ failed: 0, printed: 0 }), 'no');
     assert.equal(word({ failed: 14, printed: 0, lastError: 'stale-night' }), 'date');
     assert.equal(word({ failed: 14, printed: 0, lastError: 'cannot-open' }), 'key');
+  });
+  it('a key or a date that was refused some time ago, with tags taken as well since: not known, now and half an hour later', () => {
+    for (const lastError of ['cannot-open', 'stale-night']) {
+      assert.equal(word({ failed: 1, printed: 12, lastError }), NOT_KNOWN);
+      const w = open({ failed: 1, printed: 12, lastError });
+      assert.equal(w.step(), NOT_KNOWN);
+      assert.equal(w.step({}, 30 * MIN), NOT_KNOWN);
+      // The window was closed for an hour, in which one was refused and ten were taken.
+      const closed = open();
+      assert.equal(closed.step(), 'no');
+      closed.now += 60 * MIN;
+      assert.equal(closed.step({ failed: 1, printed: 22, lastError }), NOT_KNOWN);
+      // While it is open, one that is refused is said at once.
+      const seen = open();
+      seen.step();
+      assert.equal(seen.step({ failed: 1, lastError }), lastError === 'stale-night' ? 'date' : 'key');
+    }
   });
   it('from its counts alone a failure is a doubt: not known, never yes and never no', () => {
     assert.equal(word({ failed: 14, printed: 0, lastError: 'PowerShell exited 1' }), NOT_KNOWN);
@@ -346,12 +391,20 @@ describe('are the tags sent here printing', () => {
       w.printed += 1;
       assert.equal(w.step({}, 65 * 1000), 'no');
     });
+    it(`a test tag from the window that came out well ends it at once, one from before it does not (${how})`, () => {
+      const w = failed();
+      w.testTagAt = w.now - 5 * MIN;
+      assert.equal(w.step(), during);
+      w.testTagAt = w.now + 1000;
+      assert.equal(w.step(), 'no');
+    });
     it(`a repair that brought the printer back ends it, one that changed nothing does not (${how})`, () => {
       const w = failed();
       const repaired = (outcome, trigger = 'automatic', ms = 0) => { w.last = { at: new Date(w.now + ms).toISOString(), outcome, trigger }; return w.step(); };
       assert.equal(repaired('fixed', 'manual', -5 * MIN), during, 'before the failure');
       assert.equal(repaired('still-offline'), during);
       assert.equal(repaired('was-fine'), during, 'by itself, and Windows had seen nothing wrong');
+      assert.equal(repaired('ready-labels-fail'), during, 'Windows calls it ready, and the tag failed all the same');
       assert.equal(repaired('was-fine', 'manual'), NOT_KNOWN, 'somebody pressed Fix it: only the next tag can tell');
       assert.equal(repaired('fixed'), 'no');
       assert.equal(w.step({ failed: 2, ...(first.failedAt === 0 ? { failedAt: w.now + 1000 } : {}) }), during, 'the next tag failed all the same');
@@ -415,6 +468,19 @@ describe('are the tags sent here printing', () => {
       assert.equal(w.step({ printed: 15, staleNightAt: 0 }), 'no');
       assert.match(read('../print-server/job-puller.js'), /if \(CHECKIN_ROUTES\.has\(rec\.route\)\) staleNightAt = 0;/);
     });
+    it('once this computer had another date the old refusal is over, also when the date goes back', () => {
+      const w = open({ failedAt: 0, staleNightAt: 0 });
+      w.step();
+      assert.equal(w.step(refusal(w, true)), 'date');
+      w.now += DAY;
+      assert.equal(w.step(), NOT_KNOWN);
+      w.now -= DAY;
+      assert.equal(w.step(), NOT_KNOWN);
+    });
+    it('a refusal from later today is a clock that was set back: not known', () => {
+      assert.equal(word({ failed: 1, failedAt: 0, staleNightAt: CLUB + 30 * MIN, lastError: 'stale-night' }), NOT_KNOWN);
+      assert.equal(word({ failed: 1, failedAt: 0, staleNightAt: CLUB - 30 * MIN, lastError: 'stale-night' }), 'date');
+    });
     it('a printer that fails as well is still said once the date is right', () => {
       const w = open({ failedAt: 0, staleNightAt: 0 });
       w.step();
@@ -427,6 +493,19 @@ describe('are the tags sent here printing', () => {
     const f = facts(jobs({ routeMissing: true }));
     assert.equal(f.internet.state, 'service');
     assert.equal(facts(jobs({ routeMissing: true, signedOut: true })).internet.state, 'ok', 'signed out: it has not asked since');
+  });
+});
+
+describe('the last try to bring the printer back', () => {
+  const lastFix = (outcome) => facts({ repair: { running: false, last: outcome ? { at: new Date(CLUB - MIN).toISOString(), outcome, trigger: 'automatic' } : null } }).printer.lastFix;
+  it('worked, failed, or no help: the printer was connected all along and tags failed all the same', () => {
+    assert.deepEqual(['fixed', 'was-fine', 'ready-labels-fail', 'still-offline', 'not-found', 'needs-setup', 'error', null].map(lastFix),
+      ['worked', 'worked', 'no help', 'failed', 'failed', 'failed', 'failed', NOT_KNOWN]);
+  });
+  it('every outcome printer-repair.js has is one of these', () => {
+    const words = /const OUTCOME_WORDS = \{([\s\S]*?)\n\};/.exec(read('../print-server/printer-repair.js'))[1];
+    const outcomes = [...words.matchAll(/^ {2}'?([\w-]+)'?: /gm)].map((m) => m[1]);
+    assert.deepEqual(outcomes, ['fixed', 'was-fine', 'ready-labels-fail', 'still-offline', 'no-radio', 'denied', 'not-found', 'not-bluetooth', 'no-printer', 'not-windows', 'needs-setup', 'error'], 'a new outcome: say what it means in window-facts.js lastFix, and in failing()');
   });
 });
 
@@ -578,7 +657,7 @@ describe('the facts name places that exist', () => {
     // What a failure is ended by: a row of another kind, and a repair that says who asked and what came of it.
     assert.ok(read('../print-server/server/history.js').includes('entry.cloudCheckin ? { cloudCheckin: true } : {}'));
     const repair = read('../print-server/printer-repair.js');
-    for (const name of ["wasReady ? 'was-fine' : 'fixed'", "trigger = 'manual'", "repair('automatic'", 'last = { at: new Date(now()).toISOString(), trigger, outcome']) assert.ok(repair.includes(name), name);
+    for (const name of ["const done = () => finish(wasReady ? (failing ? 'ready-labels-fail' : 'was-fine') : 'fixed');", "trigger = 'manual'", "repair('automatic'", 'last = { at: new Date(now()).toISOString(), trigger, outcome']) assert.ok(repair.includes(name), name);
     for (const code of ["'stale-night'", "'cannot-open'", "'no-station-key'"]) assert.ok(puller.includes(code), code);
     for (const name of ['rehearsal:', 'printTiming: {', 'helper: helperCounts()', 'printed: s.printed', 'csv: {', 'warnings,', "type: 'syncRelay'", 'checkedAt:']) assert.ok(updates.includes(name), name);
   });

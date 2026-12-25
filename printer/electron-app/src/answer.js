@@ -70,9 +70,9 @@ const WORDS = {
     refused: { sentence: 'This computer cannot print name tags.', small: 'Windows cannot keep the church sign-in safe here. Tell a director.', row: 'This computer cannot print them.' },
     offline: { sentence: 'No internet. Use the paper sheet.', small: 'Name tags cannot print until it is back.', row: 'Waiting for the internet.' },
     offlineday: { sentence: 'No internet right now.', small: 'Name tags cannot print until it is back. The app keeps looking.', row: 'Waiting for the internet.' },
-    service: { sentence: 'Name tags cannot come in. Use the paper sheet.', small: 'The church service is not answering. The app keeps trying.', row: 'Waiting for the church service.' },
-    serviceday: { sentence: 'The church service is not answering.', small: 'Name tags cannot print until it does. The app keeps trying.', row: 'Waiting for the church service.' },
-    signedout: { sentence: 'This computer is signed out.', small: 'Name tags cannot print until someone types the church passphrase.', row: 'Waiting for someone to sign in.' },
+    service: { sentence: 'Tags from the check-in page cannot come in. Use the paper sheet.', small: 'The church service is not answering. The app keeps trying.', row: 'Waiting for the church service.' },
+    serviceday: { sentence: 'The church service is not answering.', small: 'Tags from the check-in page cannot come in until it does. The app keeps trying.', row: 'Waiting for the church service.' },
+    signedout: { sentence: 'This computer is signed out.', small: 'Tags from the check-in page cannot come in until someone types the church passphrase.', row: 'Waiting for someone to sign in.' },
     notready: { sentence: 'Name tags are not coming in yet.', small: 'The church service has not let this computer in. The app keeps trying.', row: 'Not coming in yet.' },
     wrongdate: { sentence: 'The date or time on this computer looks wrong.', small: 'It says {today}, {time}. Name tags cannot print until that is right.', row: 'Refused. The date or time here looks wrong.' },
     cannotopen: { sentence: 'Name tags are not printing.', small: 'This computer cannot open the ones sent to it. Tell a director.', row: 'They come in, but this computer cannot open them.' },
@@ -84,7 +84,7 @@ const WORDS = {
     starting: { sentence: 'Starting. One moment.', small: 'The part that prints is getting ready.', row: 'Starting.' },
     checking: { sentence: 'One moment. Checking.', small: 'Looking at the printer and the internet.', row: 'Checking.' },
     printing: { sentence: 'Printing a tag.', small: '', row: 'Printing now.' },
-    printingcount: { sentence: 'Printing a tag.', small: '{count} so far today.', row: 'Printing now. {count} so far today.' },
+    printingcount: { sentence: 'Printing a tag.', small: '{count} checked in here today.', row: 'Printing now. {count} checked in here today.' },
     ready: { sentence: 'Ready to print name tags.', small: '', row: 'Ready.' },
 
     // the label printer
@@ -140,7 +140,7 @@ const WORDS = {
   listempty: 'The list of children has not come in yet.',
   nextnight: 'The next club night is {date}.',
   nonetoday: 'None yet today.',
-  senttoday: '{count} sent to the printer today, the last at {time}.',
+  heretoday: '{count} checked in here today, the last at {time}.',
   inline: '{count} in line.',
 
   // What each button says, by its action (src/window-actions.js) or by the third word in STATES.
@@ -448,7 +448,7 @@ function answer(f, words = WORDS) {
 
   const rowText = ({ job, state }) => {
     if (state.id === 'ready' && labels.today === 0) return words.nonetoday;
-    if (state.id === 'ready' && known(labels.today) && known(labels.lastAt)) return fill(words.senttoday, { count: labels.today, time: churchTime(labels.lastAt).time });
+    if (state.id === 'ready' && known(labels.today) && known(labels.lastAt)) return fill(words.heretoday, { count: labels.today, time: churchTime(labels.lastAt).time });
     // How many tags are in line is worth saying only when the printer is not taking them.
     if (job === 'printer' && levelOf(state) === 'look' && known(labels.waiting) && labels.waiting > 0) return `${say(state, 'row')} ${fill(words.inline, { count: labels.waiting })}`;
     return say(state, 'row');

@@ -99,6 +99,7 @@ describe('a window nobody can see costs nothing', () => {
     b.feed.seen();
     b.pass(100); b.set('late');           // one is waiting out its half second
     b.feed.unseen();
+    assert.equal(b.timers.size, 0, 'the timer is gone at once, not after its next go');
     const reads = b.reads;
     for (let i = 0; i < 20; i++) { b.set(`y${i}`); b.pass(1000); }
     assert.deepEqual([b.reads, b.sent.length, b.timers.size], [reads, 1, 0]);

@@ -56,10 +56,11 @@ describe('all is well', () => {
       { job: 'Lobby screen', level: 'ready', text: 'Up now on the LG TV, until 8:00 pm.', action: { action: 'hide-screen', value: null, label: 'Take it down' } },
     ]);
   });
-  it('says how many went to the printer, and never that they came out', () => {
+  it('says how many were checked in here, and never that a tag came out', () => {
     const a = ask({ labels: { today: 12, lastAt: NOW - 2 * MIN } });
-    assert.equal(row(a, 'Name tags').text, '12 sent to the printer today, the last at 5:38 pm.');
-    assert.equal(ask({ labels: { today: 12, printing: 'yes' } }).small, '12 so far today.');
+    assert.equal(row(a, 'Name tags').text, '12 checked in here today, the last at 5:38 pm.');
+    assert.equal(ask({ labels: { today: 12, printing: 'yes' } }).small, '12 checked in here today.');
+    assert.equal(row(ask({ labels: { today: 1, lastAt: NOW - 2 * MIN } }), 'Name tags').text, '1 checked in here today, the last at 5:38 pm.');
   });
   it('on another day it names the next club night, and before the list is in it says so', () => {
     assert.equal(ask({ night: { today: 'no', phase: 'another day', next: '2027-01-13' } }).small, 'The next club night is Wednesday, January 13.');
@@ -72,12 +73,14 @@ describe('one thing wrong', () => {
   const cases = [
     ['the printer is off', { printer: { state: 'offline' } }, 'off', 'look', 'The label printer is not connected.', 'fix-printer', 'stopped'],
     ['the printer is off after a try', { printer: { state: 'offline', lastFix: 'failed', lastFixAt: NOW - MIN } }, 'stilloff', 'look', 'Still not connected.', 'fix-printer', 'stopped'],
+    ['the printer is off, and the last try is ten minutes old', { printer: { state: 'offline', lastFix: 'failed', lastFixAt: NOW - 10 * MIN } }, 'off', 'look', 'The label printer is not connected.', 'fix-printer', 'stopped'],
+    ['the printer is off, and a try found it connected before', { printer: { state: 'offline', lastFix: 'no help', lastFixAt: NOW - MIN } }, 'off', 'look', 'The label printer is not connected.', 'fix-printer', 'stopped'],
     ['being fixed', { printer: { state: 'offline', fixing: 'yes' } }, 'fixing', 'working', 'Fixing the printer.', 'show-paper-way', 'stopped'],
     ['out of labels', { printer: { state: 'out' } }, 'out', 'look', 'The label printer is out of labels.', 'look-again', 'hardware'],
     ['jammed', { printer: { state: 'jam' } }, 'jam', 'look', 'The label printer is jammed.', 'look-again', 'hardware'],
     ['a stuck tag', { printer: { state: 'stuck' } }, 'stuck', 'look', 'Look at the label printer.', 'fix-printer', 'stopped'],
     ['no internet', GONE, 'offline', 'stopped', 'No internet. Use the paper sheet.', 'show-help', 'internet'],
-    ['the service is silent', { internet: { state: 'service', since: NOW - 2 * MIN, lastTry: NOW - 1000 } }, 'service', 'stopped', 'Name tags cannot come in. Use the paper sheet.', 'show-help', 'internet'],
+    ['the service is silent', { internet: { state: 'service', since: NOW - 2 * MIN, lastTry: NOW - 1000 } }, 'service', 'stopped', 'Tags from the check-in page cannot come in. Use the paper sheet.', 'show-help', 'internet'],
     ['signed out', { signIn: { tags: 'out' } }, 'signedout', 'stopped', 'This computer is signed out.', 'sign-in', 'signedout'],
     ['stopped', { server: { state: 'stopped' } }, 'stopped', 'stopped', 'Name tags are not printing.', 'start-printing', 'stopped'],
     ['in the way', { server: { state: 'port taken' } }, 'blocked', 'stopped', 'Name tags are not printing.', 'start-printing', 'stopped'],
@@ -146,6 +149,11 @@ describe('two things wrong at once', () => {
     assert.deepEqual(a.suffers, ['tags', 'screen']);
     assert.equal(row(a, 'Lobby screen').action.action, 'choose-tv');
     assert.equal(row(a, 'Name tags').text, 'Waiting for the printer.');
+  });
+  it('the printer being fixed and the TV gone: somebody just pressed Fix it, so that speaks', () => {
+    const a = ask({ printer: { state: 'offline', fixing: 'yes' }, screen: { tv: 'gone' } });
+    assert.equal(a.sentence, 'Fixing the printer.');
+    assert.equal(row(a, 'Lobby screen').action.action, 'choose-tv');
   });
   it('signed out with the printer off: signing in comes first, Fix it is in its row', () => {
     const a = ask({ signIn: { tags: 'out' }, printer: { state: 'offline' } });
@@ -499,7 +507,7 @@ describe('from the app\'s own facts to the sentence', () => {
     }
     assert.equal(say({ failed: 1, failedAt: 0, staleNightAt: NOW - MIN, lastError: 'stale-night' }).small, 'It says Wednesday, January 6, 5:40 pm. Name tags cannot print until that is right.');
     assert.equal(say({ routeMissing: true }).sentence, 'One moment. Checking.');
-    assert.equal(say({ routeMissing: true }, 2 * MIN).sentence, 'Name tags cannot come in. Use the paper sheet.');
+    assert.equal(say({ routeMissing: true }, 2 * MIN).sentence, 'Tags from the check-in page cannot come in. Use the paper sheet.');
   });
   it('right after the passphrase was typed it does not say "signed out"', () => {
     let now = NOW; let signedIn = false;
@@ -515,8 +523,8 @@ describe('from the app\'s own facts to the sentence', () => {
   });
   // The real src/device-sync.js on a clock turned by hand, asked for `minutes`; `lost(n)`: its nth hello
   // gets no answer, or the one in `fault`. The window is open the whole time and reads every two seconds. `tags`: one is sent
-  // to the printer every 5 seconds. Every sentence it said, in order.
-  async function evening(t, { minutes, club = true, lost, tags = false, fault = { ok: false, status: 0, body: null } }) {
+  // to the printer every 5 seconds. `extension`: the check-in extension prints one every 40 seconds. Every sentence it said, in order.
+  async function evening(t, { minutes, club = true, lost, tags = false, extension = false, fault = { ok: false, status: 0, body: null } }) {
     t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: NOW });
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kvbc-window-'));
     const settled = async () => { for (let i = 0; i < 3; i++) await new Promise((done) => { setImmediate(done); }); };
@@ -538,7 +546,11 @@ describe('from the app\'s own facts to the sentence', () => {
       cloud: () => ({ station: true, jobs: { lastLeaseAt: Date.now(), printed: 0, failed: 0, signedOut: false, routeMissing: false, lastError: null, checkThePrinter: [] } }),
       printerLook: () => ({ checkedAt: Date.now() - 1000, printerStatus: 0, warnings: [], spooler: { unknown: false, count: 0, oldestAgeMs: null, errorStatuses: [] } }),
       repair: () => ({ running: false, last: null }), repairAsked: () => false, busy: () => false, clubNights: () => null,
-      tagsToday: () => ({ count: 9, lastAt: tags ? new Date(Date.now() - (Date.now() % 5000)).toISOString() : null }),
+      tagsToday: () => {
+        if (!extension) return { count: 9, lastAt: tags ? new Date(Date.now() - (Date.now() % 5000)).toISOString() : null };
+        const at = new Date(Date.now() - (Date.now() % 40000)).toISOString();
+        return { count: 9, lastAt: at, otherAt: at };
+      },
     });
     const said = [];
     device.start();
@@ -554,6 +566,7 @@ describe('from the app\'s own facts to the sentence', () => {
   }
   const READY = 'Ready to print name tags.';
   const MOMENT = 'One moment. Checking.';
+  const SERVICE = 'Tags from the check-in page cannot come in. Use the paper sheet.';
   it('one lost hello is a moment, on a club evening and on another day, and nobody is sent to paper', async (t) => {
     const said = await evening(t, { minutes: 6, lost: (n) => n === 2 });
     assert.deepEqual(said.map((x) => x.sentence), [READY, MOMENT, READY]);
@@ -574,7 +587,11 @@ describe('from the app\'s own facts to the sentence', () => {
   });
   it('a church service that answers with faults is said too: a moment first, then what is wrong', async (t) => {
     const said = await evening(t, { minutes: 9, lost: (n) => n >= 2 && n <= 4, fault: { ok: false, status: 429, body: null } });
-    assert.deepEqual(said.map((x) => x.sentence), [READY, MOMENT, 'Name tags cannot come in. Use the paper sheet.', READY]);
+    assert.deepEqual(said.map((x) => x.sentence), [READY, MOMENT, SERVICE, READY]);
+  });
+  it('tags from the check-in extension do not make it "Ready" while the church service is down', async (t) => {
+    const said = await evening(t, { minutes: 15, lost: (n) => n >= 2, fault: { ok: false, status: 503, body: null }, extension: true });
+    assert.deepEqual(said.map((x) => x.sentence), [READY, MOMENT, SERVICE]);
   });
   it('nothing handed in at all is a moment, not a fault', () => {
     assert.equal(answer(createWindowFacts({}).read()).level, 'working');
@@ -598,8 +615,8 @@ describe('the words', () => {
   it('never promise what nobody has seen happen', () => {
     // help.json `untried`: tags that waited coming out by themselves. So nothing here says they will, or that none are lost.
     for (const line of all) assert.doesNotMatch(line, /\blost\b|come out by themselves|will print|came out at/i, line);
-    // The app cannot see the paper: it says "sent to the printer".
-    for (const line of all) assert.doesNotMatch(line, /\{count\} printed/i, line);
+    // The app cannot see the paper, and a check-in on the youth page has none.
+    for (const line of all) assert.doesNotMatch(line, /\{count\} (printed|sent)/i, line);
   });
   it('are all in the one table: the code below it holds none', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'answer.js'), 'utf8').replace(/\r\n/g, '\n');
