@@ -1,5 +1,5 @@
 {
-  "_about": "The words of the 'What do I do now?' cards, written once. The window of KVBC Awana 13 shows them (static/window/page-help.js), the desk sheet is made from them, and electron-app/test/help-words.test.cjs checks them. [[key]] marks a button's name: it must be in names, and its text must still be in the file named in `in`. A name with an `action` (src/window-actions.js) or a `page` is a button of the window itself: the card shows that button beside the step, on a computer that has the job for it. Each card is under 60 words. Made-up names only.",
+  "_about": "The words of the 'What do I do now?' cards, written once. The window of KVBC Awana 13 shows them (static/window/page-help.js), the desk sheet is made from them, and electron-app/test/help-words.test.cjs checks them. [[key]] marks a button's name: it must be in names, and its text must still be in the file named in `in`. A name with an `action` (src/window-actions.js) or a `page` is a button of the window itself: the card shows that button beside the step, on a computer that has the job for it. `needs` on a card: the number of a step, and the job a computer must have (`tags` or `screen`) for the window to show that step. Each card is under 60 words. Made-up names only.",
   "names": {
     "fixit": {
       "text": "Fix it",
@@ -86,11 +86,11 @@
   "paper": {
     "title": "A child at the door always gets a tag.",
     "steps": [
-      "Write the first name and the club on a blank tag.",
+      "Blank tags are at the check-in desk. Write the first name and the club on one.",
       "Ask the parent about allergies. Write them on the tag.",
       "Check off the child on the paper sign-in sheet.",
       "A new child: write the name at the bottom of the sheet, with a parent's phone number.",
-      "After club, a leader keys the sheet in."
+      "After club, give the sheet to a director to type in."
     ]
   },
   "problems": [
@@ -124,7 +124,7 @@
       "see": "The check-in page will not load.",
       "steps": [
         "Do not wait. [[byhand]] now.",
-        "When the internet is back, your leader keys the sheet in.",
+        "When the internet is back, give the sheet to a director to type in.",
         "Extra tags that come out later: throw them away."
       ],
       "note": "Phones on mobile data can still check in, but no tags come out. Use paper too.",
@@ -138,7 +138,7 @@
       "steps": [
         "A tag was sent. The app cannot tell if it came out.",
         "Count the tags against the children.",
-        "Is one missing? Click [[missingtag]].",
+        "Is one missing? Click [[missingtag]]. On the check-in page, tap [[plus]], then find [[reprintcard]].",
         "Then click [[lookedat]]. The note goes away."
       ],
       "sheet": false
@@ -146,12 +146,14 @@
     {
       "id": "signedout",
       "title": "It says signed out.",
-      "see": "The window says this computer is signed out.",
+      "see": "The window asks someone to sign in.",
       "steps": [
-        "Tags cannot come in while it is signed out.",
+        "Name tags and Cast need this computer signed in.",
         "Click [[signin]]. Type the church passphrase.",
-        "Do not know it? [[byhand]] and ask a director."
+        "Do not know it? Ask a director.",
+        "No tags coming out? [[byhand]] until then."
       ],
+      "needs": { "4": "tags" },
       "sheet": false
     },
     {
@@ -180,12 +182,14 @@
     {
       "id": "tv",
       "title": "The TV shows the wrong thing.",
-      "see": "A screen shows the wrong page, is frozen, or is dark.",
+      "see": "A screen is wrong, frozen or dark.",
       "steps": [
-        "At the TV's computer, click [[setup]] and pick the right screen.",
+        "Does another computer run that TV? Ask a director to look at it.",
+        "Wrong page? Click [[setup]] and pick the right screen.",
         "Frozen? Click [[reload]].",
-        "Dark? Click [[shownow]]."
+        "Dark? Click [[shownow]]. It puts the screen on the TV. Nothing else changes."
       ],
+      "needs": { "2": "screen", "3": "screen", "4": "screen" },
       "sheet": true,
       "sheetTitle": "The TV is wrong."
     }

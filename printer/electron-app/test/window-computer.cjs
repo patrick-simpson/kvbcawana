@@ -72,7 +72,12 @@ async function setUp(pc, page = 'setup', card = '', how = {}) {
     at: () => w.doc.body.getAttribute('data-page'),
     title: () => words(w.page().querySelector('h1')),
     all: () => words(w.page()),
-    told: () => { const line = w.page().querySelector('.told'); return line && { say: words(line), role: line.getAttribute('role') }; },
+    /** The line on the page, and the role of the place that says it to a screen reader (null: nothing says it). */
+    told: () => {
+      const line = w.page().querySelector('.told');
+      const heard = line && ['alarm', 'news'].map((id) => w.doc.getElementById(id)).find((place) => words(place) === words(line));
+      return line && { say: words(line), role: heard ? heard.getAttribute('role') : null };
+    },
     chosen: () => w.page().querySelectorAll('input').filter((node) => node.checked && node.getAttribute('name') === 'pick').map((node) => node.getAttribute('value')),
     pick: async (value) => { const node = key_(`pick ${value}`); assert.ok(node, `no "${value}" on: ${words(w.page())}`); node.checked = node.getAttribute('type') === 'radio' || !node.checked; await node.press('change'); },
     type: async (key, text) => { key_(key).value = text; await key_(key).press('input'); },

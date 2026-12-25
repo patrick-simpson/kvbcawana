@@ -77,6 +77,66 @@ describe('which printer', () => {
   });
 });
 
+describe('the passphrase, while the part that prints is not running', () => {
+  const HALF = 'The passphrase is right, but the part that prints is not running. Press Start printing, then sign in again.';
+  it('the button it speaks of is right under the line, and the keyboard goes back to the passphrase', async () => {
+    const pc = computer({ signedIn: 'not known' });
+    pc.half = HALF;
+    let says = { ok: false, say: 'It did not start. Restart this computer.', page: '', card: '' };
+    const w = await setUp(pc, 'sign', 'setup', { act: () => says });
+    await w.state(told('both:stopped'));
+    assert.equal(w.button('Start printing'), null, 'nobody has asked for it yet');
+    await w.type('passphrase', pc.PASS);
+    await w.send();
+    assert.deepEqual(w.told(), { say: HALF, role: 'alert' });
+    w.button('Start printing').focus();
+    await w.press('Start printing');
+    assert.deepEqual(w.did.acts, [['start-printing']]);
+    assert.deepEqual(w.told(), { say: says.say, role: 'alert' });
+    assert.ok(w.button('Start printing'), 'it did not start, so it can be pressed again');
+    assert.equal(w.doc.activeElement, w.key_('passphrase'));
+    says = { ok: true, say: 'It is running.', page: '', card: '' };
+    pc.half = '';
+    await w.press('Start printing');
+    assert.deepEqual(w.told(), { say: 'It is running.', role: 'status' });
+    assert.equal(w.button('Start printing'), null);
+    await w.type('passphrase', pc.PASS);
+    await w.send();
+    assert.equal(w.at(), 'setup');
+    // It came back by itself while they read: the button goes, and the keyboard is not lost with it.
+    pc.half = HALF;
+    await w.turn('sign', 'setup');
+    await w.type('passphrase', pc.PASS);
+    await w.send();
+    w.button('Start printing').focus();
+    await w.state(told('both:ready'));
+    assert.equal(w.button('Start printing'), null);
+    assert.equal(w.doc.activeElement, w.key_('passphrase'));
+    // A passphrase that is simply wrong, with all well, offers nothing.
+    await w.type('passphrase', 'red');
+    await w.send();
+    assert.equal(w.button('Start printing'), null);
+  });
+});
+
+describe('what is said out loud', () => {
+  it('a change is said once, also when the list draws itself again with something newer', async () => {
+    const pc = computer();
+    const { save } = pc;
+    pc.save = async (patch) => { const answered = await save(patch); pc.is.signedIn = 'out'; return answered; };      // the sign-in is lost at that moment
+    const w = await setUp(pc, 'name', 'setup');
+    let times = 0;
+    const news = w.doc.getElementById('news');
+    const put = news.replaceChildren;
+    news.replaceChildren = (...kids) => { put.call(news, ...kids); times += words(news) === 'Saved.' ? 1 : 0; };
+    await w.type('name', 'Gym');
+    await w.send();
+    assert.match(words(w.row('sign')), /Not signed in/, 'the list was not drawn again: this proves nothing');
+    assert.deepEqual(w.told(), { say: 'Saved.', role: 'status' });
+    assert.equal(times, 1);
+  });
+});
+
 describe('the TV', () => {
   it('while Cast is on the page says so, offers nothing, and Cast is left alone', async () => {
     const pc = computer({ castOn: true, screen: 'projector' });
@@ -88,6 +148,22 @@ describe('the TV', () => {
     assert.equal(w.at(), 'setup');
     assert.match(words(w.row('screen')), /Cast for now\. After it: Projector screen/);
     assert.deepEqual(pc.saved, []);
+    // It can be stopped right there, also when nothing of it is on the TV, and then the page has the screens.
+    const stopped = computer({ castOn: true, screen: 'projector' });
+    let says = { ok: false, say: 'That did not work. Try again.', page: '', card: '' };
+    const s = await setUp(stopped, 'screen', 'setup', { act: () => { if (says.ok) stopped.is.castOn = false; return says; } });
+    await s.state(told('both:caston+tvgone'));
+    assert.doesNotMatch(s.all(), /first page/, 'the button is not always there');
+    await s.press('Stop Cast');
+    assert.deepEqual(s.did.acts, [['stop-cast']]);
+    assert.equal(s.told().say, 'That did not work. Try again.');
+    assert.equal(s.page().querySelectorAll('input').length, 0);
+    says = { ok: true, say: '', page: '', card: '' };
+    await s.press('Stop Cast');
+    assert.equal(s.at(), 'screen');
+    assert.deepEqual(s.chosen(), ['projector']);
+    await s.send();
+    assert.equal(s.at(), 'setup');
     // It is stopped while the page is open: then there is something to choose.
     await w.state(told('both:caston'));
     await w.turn('screen');

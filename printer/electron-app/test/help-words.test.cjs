@@ -210,6 +210,15 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
     }
   });
 
+  it('a step for one kind of computer names a step that is there and a job the app has; every computer is left with one', () => {
+    const some = help.problems.filter((c) => c.needs);
+    assert.ok(some.length > 0);
+    for (const c of some) {
+      for (const [n, job] of Object.entries(c.needs)) assert.ok(c.steps[Number(n) - 1] && ['tags', 'screen'].includes(job), `${c.id}: ${n} ${job}`);
+      assert.ok(Object.keys(c.needs).length < c.steps.length, c.id);
+    }
+  });
+
   it('every button name used is in names, and is still the text of the file it names', () => {
     for (const [key, n] of Object.entries(help.names)) {
       const text = fs.readFileSync(path.join(REPO, n.in), 'utf8');
@@ -251,6 +260,14 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
     for (const step of help.paper.steps) assert.doesNotMatch(step, /\[\[|click|press/i, step);
     for (const id of ['stopped', 'internet', 'signedout', 'hardware']) assert.match(help.problems.find((p) => p.id === id).steps.join(' '), /\[\[byhand\]\]/, id);
     assert.equal(help.names.byhand.action, 'show-paper-way');
+  });
+
+  it('the paper way says where the blank tags are, as NIGHT-OF.md has it, and who types the sheet in', () => {
+    const { steps } = help.paper;
+    assert.match(steps[0], /Blank tags are at the check-in desk/);
+    assert.match(read('docs/NIGHT-OF.md').replace(/\s+/g, ' '), /Keep this kit at the desk every week:.*\*\*Blank name tags\*\*/);
+    assert.match(steps[4], /give the sheet to a director to type in/);
+    for (const line of allText()) assert.doesNotMatch(line, /a leader|your leader|keys? the/i, line);
   });
 
   it('the words are plain: no technical words, no dashes as punctuation, no long sentences', () => {

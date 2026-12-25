@@ -12,7 +12,6 @@ const app = (() => {
   const TABLE_TIGHT = 118;          // but for the few evenings when everything is wrong at once
   const main = document.getElementById('pages');
   const top = document.querySelector('.top');
-  const news = document.getElementById('news');
   const paper = document.querySelector('.paper');
 
   let state = null;                 // the last { answer, scene, about }
@@ -31,6 +30,7 @@ const app = (() => {
     const to = known(name);
     at = { page: known((Pages[to].turn && Pages[to].turn()) || to), card: String(card || '') };
     if (page && page.left) page.left();
+    document.getElementById('alarm').replaceChildren();        // it was about the page before
     page = Pages[at.page].open(api, at.card);
     main.replaceChildren(page.root);
     document.body.dataset.page = at.page;
@@ -104,7 +104,15 @@ const app = (() => {
     if (words === said) return;
     const first = said === '';
     said = words;
-    if (!first) news.textContent = `${answer.sentence} ${answer.small}`;
+    if (!first) aloud(`${answer.sentence} ${answer.small}`);
+  }
+
+  /** Without the quarter second of moving: the window as it opens, and while somebody drags its edge. */
+  function still(work) {
+    document.body.dataset.still = 'yes';
+    work();
+    void document.body.offsetWidth;            // the browser takes the new places in while nothing may move
+    document.body.dataset.still = 'no';
   }
 
   function show(next) {
@@ -113,7 +121,7 @@ const app = (() => {
     document.body.dataset.mood = next.scene.mood;
     document.body.dataset.front = next.scene.front;
     tell(next);
-    if (first) { go(at.page, at.card); return; }
+    if (first) { still(() => go(at.page, at.card)); return; }
     if (page.changed) page.changed(next);
     fit();
   }
@@ -145,7 +153,7 @@ const app = (() => {
     const stage = document.querySelector('.stage');
     Stage.build(stage);
     stage.addEventListener('click', tapped);
-    window.addEventListener('resize', () => { document.body.dataset.still = 'yes'; fit(); requestAnimationFrame(() => { document.body.dataset.still = 'no'; }); });
+    window.addEventListener('resize', () => still(fit));
     document.addEventListener('visibilitychange', () => { if (document.hidden && page && page.away) page.away(); });
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || at.page === 'home' || !page || event.defaultPrevented) return;

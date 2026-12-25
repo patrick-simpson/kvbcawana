@@ -14,11 +14,14 @@ const SAY = Object.freeze({
 
   // home
   noTag: 'No tag?',
+  noTagHint: 'shows what to do when a tag did not come out.',
+  missingHint: 'For a missing tag, the check-in page opens. Tap + there, then Reprint a name tag.',
   testTag: 'Print a test tag',
   until: 'Until then',
   visiting: 'Is a visitor showing slides?',
   visitor: 'Let a visitor use the TV',
   controls: 'Open the Cast controls',
+  stopCast: 'Stop Cast',
   forOwner: 'For the owner',
   passphrase: 'The church passphrase',
   signIn: 'Sign in',
@@ -127,7 +130,7 @@ const SAY = Object.freeze({
     screen: 'What goes on the TV?',
     screenFirst: 'Tap one of the screens first.',
     castOn: 'Cast is on the TV now, so this stays as it is.',
-    castMore: 'To choose another screen, stop Cast first. Its button is on the first page.',
+    castMore: 'To choose another screen, stop Cast first.',
     tv: 'Which TV?',
     tvMore: 'These are the screens connected to this computer.',
     tvOne: 'Only one screen is connected. Is the TV on, and is its cable in?',

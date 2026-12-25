@@ -10,7 +10,7 @@ Pages.owner = {
     const facts = el('dl', { class: 'facts' });
     const more = el('div');
     const toldPlace = el('div', { class: 'told-place' });
-    const say = (answered) => toldPlace.replaceChildren(...[told(answered)].filter(Boolean));
+    const say = (answered) => tellIn(toldPlace, answered);
     async function press(name, value) {
       say(null);
       const answered = await app.act(name, value);

@@ -93,16 +93,17 @@ const scripts = () => [...read('index.html').matchAll(/<script src="([^"]+)"><\/
 
 /**
  * Open the page.
- * @param {{ act?: (name: string, value: any) => any, signIn?: (passphrase: string) => any, owner?: () => any, save?: (patch: any) => any, pc?: any }} [how]
+ * @param {{ act?: (name: string, value: any) => any, signIn?: (passphrase: string) => any, owner?: () => any, save?: (patch: any) => any, pc?: any, motion?: boolean }} [how]
  *   `pc`: the computer that the setup pages are about (window-computer.cjs)
+ *   `motion`: this person has not asked for less motion. `did.moves` counts each small move that was started.
  */
 async function openWindow(how = {}) {
-  const doc = /** @type {any} */ ({ createElement: (tag) => new Node_(tag, doc), on: {}, addEventListener(name, fn) { (doc.on[name] ||= []).push(fn); }, fonts: { load: async () => [] }, activeElement: null, hidden: false });
+  const doc = /** @type {any} */ ({ createElement: (tag) => { const node = new Node_(tag, doc); if (how.motion) node.animate = () => { did.moves += 1; }; return node; }, on: {}, addEventListener(name, fn) { (doc.on[name] ||= []).push(fn); }, fonts: { load: async () => [] }, activeElement: null, hidden: false });
+  const did = { acts: [], signIns: [], saves: [], ready: 0, moves: 0 };
   doc.body = new Node_('body', doc);
   build(read('index.html'), doc);
   doc.querySelector = (selector) => doc.body.querySelector(selector);
   doc.getElementById = (id) => doc.body.querySelector(`#${id}`);
-  const did = { acts: [], signIns: [], saves: [], ready: 0 };
   const pc = how.pc || computer();
   const told = {};
   const kvbc = {
@@ -115,9 +116,10 @@ async function openWindow(how = {}) {
       save: async (patch) => { did.saves.push(patch); return (how.save || pc.save)(patch); },
     },
   };
-  const window = { kvbc, innerWidth: 920, innerHeight: 640, addEventListener() {} };
+  const onWindow = {};
+  const window = { kvbc, innerWidth: 920, innerHeight: 640, addEventListener(name, fn) { (onWindow[name] ||= []).push(fn); } };
   const context = vm.createContext({
-    window, document: doc, matchMedia: () => ({ matches: true }), requestAnimationFrame: (fn) => fn(), console,
+    window, document: doc, matchMedia: () => ({ matches: !how.motion }), console,
     fetch: async (url) => ({ json: async () => JSON.parse(fs.readFileSync(path.join(WINDOW, url), 'utf8')) }),
   });
   for (const file of scripts()) vm.runInContext(read(file), context, { filename: file });
@@ -129,6 +131,7 @@ async function openWindow(how = {}) {
     state: async (state) => { told.state(state); await settle(); },
     turn: async (name, card = '') => { told.page({ page: name, card }); await settle(); },
     press: async (words) => { const b = button(words); if (!b) throw new Error(`no button "${words}" on the page: ${page().textContent}`); await b.click(); },
+    resize: (width, height) => { Object.assign(window, { innerWidth: width, innerHeight: height }); for (const fn of onWindow.resize || []) fn(); },
     key: async (key) => { for (const fn of doc.on.keydown || []) fn({ key }); await settle(); },
     /** Something the scripts made, by its name (const and let are not on the context itself). */
     get: (name) => vm.runInContext(name, context),

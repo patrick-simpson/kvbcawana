@@ -121,6 +121,9 @@ describe('home shows the answer, whatever it is', () => {
     for (const name of ['both:ready', 'print:ready', 'both:printing', 'both:printingcount']) {
       const w = await openWindow();
       await w.state(told(name));
+      const button = w.button('No tag?');
+      const hint = w.page().querySelector(`#${button.getAttribute('aria-describedby')}`);
+      assert.equal(words(hint), 'No tag? shows what to do when a tag did not come out.');       // it does not print one
       await w.press('No tag?');
       assert.equal(words(w.page().querySelector('h1')), help.problems.find((p) => p.id === 'one').title);
     }
@@ -138,6 +141,114 @@ describe('home shows the answer, whatever it is', () => {
     assert.equal(w.doc.getElementById('news').textContent, '');
     await w.state(told('both:off'));
     assert.match(w.doc.getElementById('news').textContent, /^The label printer is not connected\./);
+  });
+
+  it('while a tag prints nothing moves: the table stands where it stood, and the printer does not stir', async () => {
+    const w = await openWindow({ motion: true });
+    await w.state(told('both:ready'));
+    // The words as high as the stylesheet makes them at 920 x 640: a line has about 48 letters, and is 21 points high.
+    const lines = (node) => Math.ceil(words(node).length / 48) * 21;
+    const roomForTwo = /\[data-fine=yes\] \.job:first-child \{ min-height: calc\(2 \* 1\.32em/.test(css) && /\.home \.small \{ min-height: 1\.4em;/.test(css);
+    Object.defineProperty(w.page().querySelector('.home-in'), 'offsetHeight', { get() {
+      const [first, ...others] = this.querySelectorAll('.job');
+      const fine = roomForTwo && this.closest('.home').getAttribute('data-fine') === 'yes';
+      const small = this.querySelector('.small');
+      return 90 + (small ? 30 : 0) + Math.max(lines(first), fine ? 42 : 0) + others.reduce((sum, row) => sum + lines(row), 0);
+    } });
+    const seen = [];
+    for (const name of ['both:ready', 'both:printingcount', 'both:printing', 'both:ready']) {
+      await w.state(told(name));
+      seen.push(w.doc.body.style['--table']);
+    }
+    assert.ok(Number.parseInt(seen[0], 10) < 374, 'the words are too few to say anything about the table');
+    assert.deepEqual(seen, Array(4).fill(seen[0]));
+    assert.equal(w.did.moves, 0);
+    await w.state(told('both:off'));                                        // something is wrong: that may be seen
+    assert.ok(w.did.moves > 0);
+  });
+
+  it('nothing flies in from a corner: what was not there is put in its place before it can be seen', async () => {
+    const w = await openWindow();
+    const stage = w.doc.querySelector('.stage');
+    // What the browser knows each time the page lets it take the places in: [is it seen, where does it stand].
+    const taken = [];
+    Object.defineProperty(stage, 'offsetWidth', { get() { taken.push(new Map(stage.children.map((n) => [n, [n.dataset.on, n.style.transform]]))); return 920; } });
+    const showing = () => stage.children.filter((n) => n.dataset.on === 'yes');
+    let came = 0;
+    for (const go of [() => w.state(told('both:ready')), () => w.state(told('both:signedout')), () => w.turn('help', 'paper'), () => w.turn('home'), () => w.state(told('both:off')), () => w.state(told('both:ready'))]) {
+      const before = showing();
+      taken.length = 0;
+      await go();
+      for (const n of showing().filter((x) => !before.includes(x))) {
+        came += 1;
+        assert.ok(taken.some((map) => map.get(n)[0] === 'no' && map.get(n)[1] === n.style.transform), `${n.className} ${n.dataset.thing || ''} was seen on its way`);
+      }
+    }
+    assert.ok(came > 10, 'hardly anything came: this proves nothing');
+    // Only what can be seen moves; and the window opens, and changes its size, with everything in its place.
+    assert.match(css, /\n\.thing, \.paint, \.chip \{[^}]*transition: opacity 200ms; \}/);
+    assert.doesNotMatch(read('window.js'), /requestAnimationFrame/);
+  });
+
+  it('the window opens with everything in its place, and dragging its edge moves nothing slowly', async () => {
+    const w = await openWindow();
+    const seen = [];
+    const { body } = w.doc;
+    Object.defineProperty(body, 'offsetWidth', { get() { seen.push([body.dataset.still, body.style['--table']]); return 920; } });
+    await w.state(told('both:ready'));
+    assert.deepEqual(seen, [['yes', body.style['--table']]]);
+    assert.equal(body.dataset.still, 'no');
+    await w.state(told('both:off'));
+    assert.equal(seen.length, 1);                                           // anything else may take its quarter second
+    w.resize(720, 560);
+    assert.deepEqual(seen[1], ['yes', body.style['--table']]);
+    assert.notEqual(seen[1][1], seen[0][1]);
+    assert.equal(body.dataset.still, 'no');
+  });
+
+  it('what came of a press is said to a screen reader each time, in a place that was there already', async () => {
+    // A line that comes with its own role is often not read, so no line has one; the two places stand in index.html.
+    assert.match(html, /<div id="pages"><\/div>\n<p id="news" class="unseen" role="status" aria-live="polite"><\/p>\n<p id="alarm" class="unseen" role="alert"><\/p>/);
+    const w = await openWindow({ signIn: () => ({ ok: false, say: 'That is not the passphrase. Try again.' }), act: () => ({ ok: true, say: 'Looking now.', page: '', card: '' }) });
+    const [alarm, news] = ['alarm', 'news'].map((id) => w.doc.getElementById(id));
+    let said = [];
+    for (const place of [alarm, news]) { const put = place.replaceChildren; place.replaceChildren = (...kids) => { put.call(place, ...kids); if (words(place)) said.push(`${place.getAttribute('role')}: ${words(place)}`); }; }
+    await w.state(told('both:signedout'));
+    assert.deepEqual(said, [], 'the title is read when the window opens');
+    for (const typed of ['red', 'blue']) {                                  // wrong twice, in the same words
+      w.page().querySelector('input').value = typed;
+      await w.page().querySelector('form').press('submit');
+    }
+    assert.deepEqual(said, Array(2).fill('alert: That is not the passphrase. Try again.'));
+    assert.equal(w.page().querySelector('.told').getAttribute('role'), null);
+    await w.turn('help');
+    assert.equal(words(alarm), '', 'the page it was about is gone');
+    await w.state(told('both:ready'));
+    await w.turn('home');
+    said = [];
+    await w.press('Print a test tag');
+    assert.deepEqual(said, ['status: A test tag was sent. Did a tag come out?']);
+    await w.press('Yes');
+    await w.press('Open check-in');
+    await w.press('Open check-in');
+    assert.deepEqual(said.slice(1), Array(2).fill('status: Looking now.'));
+  });
+
+  it('the button for a missing tag says before it is pressed that the tag is asked for on the check-in page', async () => {
+    const phone = fs.readFileSync(path.resolve(__dirname, '../../print-server/public/phone.html'), 'utf8');
+    assert.match(phone, /<h3>Reprint a name tag<\/h3>/);
+    const says = /check-in page.*\+.*Reprint a name tag/;
+    const w = await openWindow();
+    await w.state(told('both:ready'));
+    assert.doesNotMatch(words(w.page()), says);
+    for (const name of ['both:check', 'print:checkmany']) {
+      await w.state(told(name));
+      assert.ok(w.page().querySelector('[data-key="print-missing-tag"]'), name);
+      assert.match(words(w.page().querySelector('.do')), says, name);
+      await w.turn('help', 'check');                                        // and so does the card about it
+      assert.match(words(w.page().querySelector('.steps')), says);
+      await w.turn('home');
+    }
   });
 
   it('the keyboard stays where it is while the state changes around it', async () => {
@@ -162,7 +273,7 @@ describe('home shows the answer, whatever it is', () => {
     await new Promise((r) => setTimeout(r, 5));
     const line = w.page().querySelector('.told');
     assert.equal(line.textContent, 'It could not be fixed.');
-    assert.equal(line.getAttribute('role'), 'alert');
+    assert.equal(words(w.doc.getElementById('alarm')), words(line));
     await w.state(told('both:ready'));
     assert.equal(w.page().querySelector('.told'), null, 'an old "did not work" stays up when all is well');
   });
@@ -208,8 +319,20 @@ describe('home shows the answer, whatever it is', () => {
     assert.equal(words(w.page().querySelector('h1')), 'The tags stopped coming out.');
     await w.turn('home');
     await w.press('Print a test tag');
-    await w.state(told('print:out'));
-    assert.doesNotMatch(words(w.page()), /Did a tag come out/);
+    // The printer goes quiet for a moment while a tag comes out, and the app looks again: the question waits.
+    for (const quiet of ['print:printing', 'print:checking', 'print:starting', 'print:ready']) {
+      await w.state(told(quiet));
+      assert.match(words(w.page()), /Did a tag come out/, quiet);
+      assert.ok(w.button('No'), quiet);
+    }
+    for (const trouble of ['print:out', 'print:fixing', 'print:offline', 'print:shutdown']) {
+      await w.state(told(trouble));
+      assert.doesNotMatch(words(w.page()), /Did a tag come out/, trouble);
+      await w.state(told('print:ready'));
+      assert.doesNotMatch(words(w.page()), /Did a tag come out/, 'it is over, and does not come back');
+      await w.press('Print a test tag');
+      assert.match(words(w.page()), /Did a tag come out/);
+    }
   });
 
   it('a wrong passphrase says so in red, is not kept, and what is typed is not lost to a new state', async () => {
@@ -246,6 +369,31 @@ describe('home shows the answer, whatever it is', () => {
   });
 });
 
+describe('stopping Cast', () => {
+  it('is one press away on Home whatever else is wrong, and there is never more than one button for it', async () => {
+    let seen = 0;
+    for (const kind of ['both', 'tv']) for (const trouble of [...Object.keys(ONE), 'offline+off', 'jam+check+practice']) {
+      const name = `${kind}:caston+${trouble}`;
+      const { answer, scene } = told(name);
+      if (!scene.tv || scene.tv.name !== 'Cast' || answer.id === 'updating') continue;
+      const w = await openWindow();
+      await w.state(told(name));
+      const stops = w.page().querySelectorAll('button').filter((b) => ['Stop', 'Stop Cast'].includes(b.textContent));
+      assert.equal(stops.length, 1, `${name}: ${words(w.page())}`);
+      await stops[0].click();
+      assert.deepEqual(w.did.acts, [['stop-cast']], name);
+      if (stops[0].textContent === 'Stop Cast') seen += 1;
+    }
+    assert.ok(seen > 5, 'the troubles that hide the button are not here');
+    // Without Cast there is nothing to stop; and nothing that is pressed during an update would last.
+    for (const name of ['both:offline', 'tv:up', 'print:off', 'both:caston+updating']) {
+      const w = await openWindow();
+      await w.state(told(name));
+      assert.equal(w.button('Stop Cast'), null, name);
+    }
+  });
+});
+
 describe('what comes from outside is only ever words', () => {
   it('the TV\'s name and this computer\'s name cannot become a part of the page', async () => {
     const w = await openWindow({ owner: () => ({ rows: [['TV', '<img src=x>']], startWithWindows: 'on', fullReset: '', checkinUrl: '<b>' }) });
@@ -275,6 +423,12 @@ describe('the picture draws nothing the app does not know', () => {
     assert.match(plain, /D450/);
     for (const tone of ['good', 'none']) assert.doesNotMatch(printer({ tone, kind: 'other', tag: 'none' }, false), /<text/);
     assert.doesNotMatch(read('art.js').replace(/^\/\/.*$/gm, ''), /lamp|cord|plug/i);
+  });
+
+  it('the names over the things can be read from across the desk: no smaller than 15 points, however low the picture is', () => {
+    assert.match(css, /\.chip-name \{[^}]*font-size: max\(\.62em, 15px\);/);
+    const word = Number(/between\((\d+), 24 \* unit/.exec(read('stage.js'))[1]);        // the smallest the word under it can be
+    assert.ok(word >= 15, String(word));
   });
 
   it('a TV that is not known shows nothing, and no screen has words, a number or a clock on it', async () => {
@@ -317,6 +471,13 @@ describe('Help', () => {
     assert.match(words(w.page()), /Right now: Ready to print name tags\./);
   });
 
+  it('the card for right now never runs into the one under it: its row grows, and in a low window its sign is on the picture', () => {
+    // Nothing has a size in here. Measured in a real window at 720 x 560: "The printer is jammed or out of labels" with its sign.
+    assert.match(css, /\.cards \{[^}]*grid-template: repeat\(3, minmax\(min-content, 1fr\)\)/);
+    assert.match(css, /\.card \{ position: relative;/);
+    assert.match(/@media \(max-height: 600px\) \{([\s\S]*?)\n\}|@media \(max-height: 600px\)([\s\S]*?)\n\n/.exec(css)[0], /\.card em \{ position: absolute;/);
+  });
+
   it('a TV computer has the TV\'s card first', async () => {
     const w = await openWindow();
     await w.state(told('tv:up'));
@@ -352,9 +513,36 @@ describe('Help', () => {
           await w.page().querySelector('.steps').querySelectorAll('button')[i].click();
         }
         for (const [action, value] of w.did.acts) assert.ok(checkAction(action, value, roles(state)).ok, `${name} ${card.id}: ${action}`);
-        if (name === 'tv:up' && card.id !== 'tv') assert.deepEqual(w.did.acts, [], `${card.id} offers a printer button on a TV computer`);
+        if (name === 'tv:up' && card.id !== 'tv') assert.deepEqual(w.did.acts, card.id === 'signedout' ? [['sign-in']] : [], `${card.id} offers a printer button on a TV computer`);
         if (name === 'both:check' && card.id === 'stopped') assert.deepEqual(w.did.acts, [['fix-printer'], ['print-test-tag']]);
       }
+    }
+  });
+
+  it('a computer that only runs a TV is told how to sign in for Cast, and not to write tags by hand', async () => {
+    const w = await openWindow();
+    await w.state(told('tv:castout'));
+    await w.turn('help', 'signedout');
+    assert.match(words(w.page()), /Name tags and Cast need this computer signed in/);
+    assert.doesNotMatch(words(w.page()), /by hand|No tags/);
+    assert.deepEqual(w.page().querySelectorAll('.steps .n').map(words), ['1', '2', '3']);
+    await w.press('Sign in');
+    assert.deepEqual(w.did.acts, [['sign-in']]);
+    await w.state(told('both:signedout'));
+    await w.turn('help', 'signedout');
+    await w.press('Write tags by hand');
+    assert.equal(words(w.page().querySelector('h1')), help.paper.title);
+  });
+
+  it('nobody at the desk is sent to the TV\'s computer: they ask a director, and only a TV computer has the buttons', async () => {
+    for (const [name, steps, buttons] of [['print:ready', 1, []], ['both:ready', 4, ['Set up', 'Load it again', 'Show it now']], ['tv:up', 4, ['Set up', 'Load it again', 'Show it now']]]) {
+      const w = await openWindow();
+      await w.state(told(name));
+      await w.turn('help', 'tv');
+      assert.match(words(w.page().querySelector('.steps li')), /another computer.*Ask a director/);
+      assert.equal(w.page().querySelectorAll('.steps .n').length, steps, name);
+      assert.deepEqual(w.page().querySelector('.steps').querySelectorAll('button').map((b) => b.textContent), buttons, name);
+      if (steps === 4) assert.match(words(w.page()), /Show it now.? It puts the screen on the TV\. Nothing else changes\./);
     }
   });
 

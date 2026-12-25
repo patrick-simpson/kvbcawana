@@ -5,8 +5,13 @@
 // is in it changed, so a new state never takes the keyboard, or a half typed passphrase, away from anybody.
 'use strict';
 
-/** A tag going out is a normal evening: these three look the same but for the sentence. */
+/**
+ * A tag going out is a normal evening: these three look the same but for the sentence. Their words take the same
+ * room too, whichever of them there are (data-fine, window.css), so the table and the buttons stay where they are.
+ */
 const PRINTING_IS_FINE = ['ready', 'printing', 'printingcount'];
+/** "Did a tag come out?" stays up through these: the printer goes quiet for a moment, and the app looks again. */
+const CAN_STILL_ASK = [...PRINTING_IS_FINE, 'checking', 'starting'];
 const SIGN_IN_HERE = ['signedout', 'castout'];
 /** Buttons that are there, but that nobody has to press: white, not yellow. */
 const NO_HURRY = ['hide-screen', 'reload-screen', 'look-again'];
@@ -41,9 +46,10 @@ Pages.home = {
       toldNow = null;
       const answered = await app.act(action, value);
       if (!answered) return;               // it is doing that already, or the window turned to another page
-      if (action === 'print-test-tag' && answered.ok) asking = true;
-      else toldNow = answered.say ? answered : null;
+      if (action !== 'print-test-tag' || !answered.ok) { say(answered); return; }
+      asking = true;
       draw();
+      aloud(SAY.askTag);
     }
     /** The button for one of the answer's actions. */
     const actionButton = (a, look) => button(a.label, () => press(a.action, a.value), { look, key: a.action });
@@ -62,7 +68,12 @@ Pages.home = {
       if (answered) say(answered);
     });
     const toldPlace = el('div', { id: 'told' });
-    function say(what) { toldNow = what; draw(); }
+    /** What came of a press. It is said each time: the same wrong passphrase twice, too. */
+    function say(what) {
+      toldNow = what.say ? what : null;
+      draw();
+      if (toldNow) aloud(what.say, what.ok);
+    }
 
     // ── the boxes ──
     function whatToDo({ answer, scene }) {
@@ -79,11 +90,15 @@ Pages.home = {
         PRINTING_IS_FINE.includes(answer.id) && link(SAY.testTag, () => press('print-test-tag'), { key: 'print-test-tag' }),
         visitor,
         castIsUp(state) && link(SAY.controls, () => press('open-cast-controls'), { key: 'open-cast-controls' }),
+        mayStopCast(state) && link(SAY.stopCast, () => press('stop-cast'), { key: 'stop-cast' }),
       ].filter(Boolean);
       if (SIGN_IN_HERE.includes(answer.id)) rows.push(form, second && el('div', { class: 'btns' }, second));
       else if (PRINTING_IS_FINE.includes(answer.id)) {
-        rows.push(el('div', { class: 'btns' }, first, button(SAY.noTag, () => app.go('help', 'one'), { look: 'big' })));
+        rows.push(el('div', { class: 'btns' }, first, button(SAY.noTag, () => app.go('help', 'one'), { look: 'big', 'aria-describedby': 'no-tag' })),
+          el('p', { class: 'hint', id: 'no-tag' }, el('b', {}, SAY.noTag), ' ', SAY.noTagHint));
       } else if (first || second) rows.push(el('div', { class: 'btns' }, first, second));
+      // This button does not print by itself: the child is picked on the check-in page.
+      if ([answer.button, answer.second].some((a) => a && a.action === 'print-missing-tag')) rows.push(el('p', { class: 'hint' }, SAY.missingHint));
       return [...rows, quiet.length > 0 && el('div', { class: 'quiet' }, quiet), toldPlace];
     }
 
@@ -104,12 +119,13 @@ Pages.home = {
     }
 
     function draw() {
-      const { answer, scene, about } = state;
+      const { answer, about } = state;
       const level = sentenceMark(state);
-      redraw(answerBox, [level, answer.sentence, answer.small], () => [
-        el('h1', { tabindex: '-1' }, mark(level), el('span', {}, answer.sentence)), answer.small && el('p', { class: 'small' }, answer.small)]);
-      if (scene.mood !== 'calm') asking = false;             // trouble says enough by itself
-      redraw(doBox, [asking, answer.id, answer.button, answer.second, answer.until.length, answer.rows.length, mayCast(state), castIsUp(state)], () => whatToDo(state));
+      const fine = PRINTING_IS_FINE.includes(answer.id);
+      redraw(answerBox, [level, answer.sentence, answer.small, fine], () => [
+        el('h1', { tabindex: '-1' }, mark(level), el('span', {}, answer.sentence)), (answer.small || fine) && el('p', { class: 'small' }, answer.small)]);
+      if (!CAN_STILL_ASK.includes(answer.id)) asking = false;             // trouble says enough by itself
+      redraw(doBox, [asking, answer.id, answer.button, answer.second, answer.until.length, answer.rows.length, mayCast(state), castIsUp(state), mayStopCast(state)], () => whatToDo(state));
       redraw(toldPlace, toldNow, () => told(toldNow));
       redraw(jobsBox, [answer.rows, answer.id, answer.button, answer.second, mayCast(state)], () => jobs(state));
       redraw(untilBox, [answer.until, answer.second], () => (answer.until.length
@@ -117,6 +133,7 @@ Pages.home = {
       redraw(foot, [about, answer.looked], () => [el('p', {}, about.name && el('b', {}, about.name), answer.looked),
         el('p', {}, about.updateLine || (about.version && `Version ${about.version}`)), link(SAY.forOwner, () => app.go('owner'), { key: 'owner' })]);
       root.dataset.until = answer.until.length ? 'yes' : 'no';
+      root.dataset.fine = fine ? 'yes' : 'no';
       root.dataset.buttons = answer.button || answer.second || asking ? 'yes' : 'no';
       app.fit();
     }
@@ -126,7 +143,7 @@ Pages.home = {
       tell: say,
       changed(next) {
         // An old "that worked" or "that did not" is over once something else is true.
-        if (next.answer.id !== state.answer.id) { toldNow = null; if (!PRINTING_IS_FINE.includes(next.answer.id)) asking = false; }
+        if (next.answer.id !== state.answer.id) toldNow = null;
         state = next;
         draw();
       },
@@ -136,6 +153,19 @@ Pages.home = {
 
 /** Cast is on the TV now, so its controls can be opened. */
 const castIsUp = ({ scene }) => Boolean(scene.tv) && scene.tv.shows === 'cast';
+
+/** Cast is what this TV is for right now, whether anything of it can be seen or not. */
+const castIsChosen = ({ scene }) => Boolean(scene.tv) && scene.tv.name === 'Cast';
+
+/**
+ * Cast can be stopped whatever else is wrong: with a line of its own when no button does it already. One job
+ * alone has no line in the list, so its button there does not count.
+ */
+function mayStopCast(state) {
+  const { button: first, second, rows, id } = state.answer;
+  const there = [first, second, ...(rows.length > 1 ? rows.map((row) => row.action) : [])];
+  return castIsChosen(state) && id !== 'updating' && !there.some((a) => a && a.action === 'stop-cast');
+}
 
 /** Cast can be put on: this computer has a TV, nothing is wrong, and Cast is not on already. */
 function mayCast({ answer, scene }) {
