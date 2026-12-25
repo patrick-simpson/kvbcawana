@@ -155,6 +155,7 @@ const app = (() => {
     kvbc.onPage((to) => { if (!to) return; if (state) go(to.page, to.card); else at = { page: known(to.page), card: to.card || '' }; });
     // The words are measured to place the picture, so the kit's fonts come first. Without them it still opens.
     await Help.load().catch(() => { delete Pages.help; });    // in the app itself, so this cannot fail; if it does, Home still says what to do
+    await Setup.load(kvbc);                                   // so that a computer that is not set up opens at its first question
     try { await Promise.all(['400 20px "Paytone One"', '400 20px "Londrina Solid"', '400 16px "Figtree"'].map((font) => document.fonts.load(font))); } catch { /* the plain fonts, then */ }
     kvbc.ready();
   }

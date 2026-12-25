@@ -429,22 +429,26 @@ describe('for the owner', () => {
 describe('the window\'s own words', () => {
   it('are plain and short, promise nothing, and name no thing the app cannot know', async () => {
     const { get } = await openWindow();
-    const { owner, ...SAY } = get('SAY');
+    const { owner, setup, ...SAY } = get('SAY');
+    // Every line of the setup, the ones in lists too, each with the name it has in words.js.
+    const lines = (key, value) => (typeof value === 'string' ? [[key, value]] : Object.entries(value).flatMap(([k, v]) => lines(`${key}.${k}`, v)));
+    const plain = [...Object.entries(SAY), ...lines('setup', setup)];
     const TECH = /\b(port|server|log|cache|queue|sync|worker|cloud|URL|localhost|API|HTTP|Bluetooth)\b/i;
-    for (const [key, line] of [...Object.entries(SAY), ...Object.entries(owner)]) {
+    for (const [key, line] of [...plain, ...Object.entries(owner)]) {
       assert.doesNotMatch(line, /[\u2014\u2013]| - |!/, `${key}: ${line}`);
       for (const sentence of line.split(/(?<=[.?])\s+/)) assert.ok(sentence.split(/\s+/).length <= 18, `${key}: ${sentence}`);
       // The drawings' own wrong lines (WINDOW.md, 4) must not come back.
       assert.doesNotMatch(line, /printer is (on|off)\b|will print when|none are lost|come out by themselves|\btick\b|printed\b/i, `${key}: ${line}`);
     }
-    for (const [key, line] of Object.entries(SAY)) assert.doesNotMatch(line, TECH, `${key}: ${line}`);
+    for (const [key, line] of plain) assert.doesNotMatch(line, TECH, `${key}: ${line}`);
   });
 
-  it('are used, every one', () => {
+  it('are used, every one', async () => {
+    const { get } = await openWindow();
     const code = JS.filter((f) => f !== 'words.js').map(read).join('\n');
-    const block = read('words.js');
-    for (const [, key] of block.matchAll(/^ {2}(\w+): '/gm)) assert.match(code, new RegExp(`SAY\\.${key}\\b`), `SAY.${key}`);
-    for (const [, key] of block.matchAll(/^ {4}(\w+): '/gm)) assert.match(code, new RegExp(`own\\.${key}\\b`), `SAY.owner.${key}`);
+    const { owner, setup, ...SAY } = get('SAY');
+    const unused = (name, words) => Object.keys(words).filter((key) => !new RegExp(`\\b${name}\\.${key}\\b`).test(code)).map((key) => `${name}.${key}`);
+    assert.deepEqual([...unused('SAY', SAY), ...unused('own', owner).filter((key) => !code.includes(key.replace('own', 'SAY.owner'))), ...unused('say', setup).filter((key) => !code.includes(key.replace('say', 'SAY.setup')))], []);
   });
 });
 
@@ -453,7 +457,7 @@ describe('the pages main.js can turn to', () => {
     const { get } = await openWindow();
     for (const name of ['home', 'help', 'owner']) assert.ok(get('Pages')[name], name);
   });
-  it('the setup pages are here', { todo: 'built next, one page-*.js each; until then they open Home' }, async () => {
+  it('the setup pages are here', async () => {
     const { get } = await openWindow();
     for (const name of ['setup', 'does', 'sign', 'name', 'printer', 'screen', 'tv', 'hours', 'off', 'check']) assert.ok(get('Pages')[name], name);
   });

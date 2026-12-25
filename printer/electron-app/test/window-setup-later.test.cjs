@@ -1,0 +1,261 @@
+'use strict';
+// "Set up this computer" on a computer that is set up already (static/window/page-setup.js, page-question.js):
+// a list, one thing at a time, and "Saved" only when it is. And the check at the end, "Is it ready for club?".
+// The page's real scripts on a made-up computer; the first time is in window-setup.test.cjs.
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const { setUp, answers, newComputer, computer, words, plain } = require('./window-computer.cjs');
+const { told } = require('./window-states.cjs');
+
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+
+describe('later: a list, and one thing at a time', () => {
+  it('lists what is set, for the jobs this computer has', async () => {
+    const both = await setUp(computer());
+    assert.equal(both.title(), 'Set up this computer');
+    assert.deepEqual(both.page().querySelector('.rows').querySelectorAll('button').map((b) => words(b)), [
+      'What it doesPrints name tags and runs a TV', 'Sign inSigned in', 'Its nameCheck-in desk', 'Label printerD450 BT', 'On the TVLobby screen',
+      'Which TVLobby TV, number 2', 'Hours4:00 pm to 8:00 pm, on club nights', 'After clubThis computer stays on']);
+    assert.match(both.all(), /Right now: Ready to print name tags\./);
+    const print = await setUp(computer({ roles: { print: true, display: false }, signedIn: 'out', printerName: '' }));
+    assert.deepEqual(print.page().querySelectorAll('[data-bad="yes"]').map((b) => words(b)), ['Sign inNot signed in', 'Label printerNone chosen yet']);
+    assert.equal(print.row('tv'), undefined);
+    await print.turn('hours');                            // a question about a job it does not have
+    assert.equal(print.at(), 'setup');
+  });
+
+  it('a tap, a change and Done saves that one thing, says so, and is back at the list; Back and Escape save nothing', async () => {
+    for (const [q, change, patch] of /** @type {[string, (w: any) => any, any][]} */ ([
+      ['name', (w) => w.type('name', 'Gym'), { name: 'Gym' }],
+      ['printer', (w) => w.pick('HP LaserJet 400'), { printerName: 'HP LaserJet 400' }],
+      ['screen', (w) => w.pick('journey'), { screen: 'journey' }],
+      ['tv', (w) => w.pick('1'), { monitorId: 1 }],
+      ['hours', (w) => w.key_('to +').click(), { hours: { start: '16:00', end: '20:15' } }],
+      ['off', (w) => w.pick('yes'), { offAfterClub: true }],
+      ['does', (w) => w.pick('display'), { print: true, display: false }],
+    ])) {
+      const pc = computer();
+      const w = await setUp(pc);
+      await w.row(q).click();
+      assert.equal(w.at(), q);
+      assert.match(w.all(), /Not saved until you press Done\./);
+      assert.doesNotMatch(w.all(), /Step \d/);
+      for (const leave of [() => w.press('Back'), () => w.key('Escape')]) {
+        await change(w);
+        assert.deepEqual(pc.saved, [], `${q} was saved before Done`);
+        await leave();
+        assert.deepEqual([w.at(), pc.saved.length, w.told()], ['setup', 0, null], q);
+        await w.row(q).click();
+      }
+      await change(w);
+      await w.send();
+      assert.deepEqual(plain(pc.saved), [patch]);
+      assert.deepEqual([w.at(), w.told()], ['setup', { say: 'Saved.', role: 'status' }], q);
+      await w.row(q).click();
+      await w.send();                                     // nothing changed: nothing is saved, and nothing says so
+      assert.deepEqual([w.at(), pc.saved.length, w.told()], ['setup', 1, null], q);
+    }
+  });
+
+  it('what main.js did not take is said in red, and nothing says "Saved"', async () => {
+    const pc = computer({ refuse: 'It could not be saved. Try again.' });
+    const w = await setUp(pc, 'name', 'setup');
+    await w.type('name', 'Gym');
+    await w.send();
+    assert.deepEqual([w.at(), w.told()], ['name', { say: pc.refuse, role: 'alert' }]);
+    assert.equal(w.key_('name').value, 'Gym');
+    pc.save = async () => { throw new Error('gone'); };
+    await w.send();
+    assert.equal(w.told().say, 'That did not work. Try again.');
+  });
+
+  it('opened from the first page, it goes back to the first page, and that says "Saved."', async () => {
+    const w = await setUp(computer(), 'name');
+    await w.type('name', 'Gym');
+    await w.send();
+    assert.deepEqual([w.at(), w.told().say], ['home', 'Saved.']);
+  });
+
+  it('taking the name tags away says what happens before anything is pressed; a no puts it back', async () => {
+    const pc = computer({ refuse: 'Nothing was changed.' });
+    const w = await setUp(pc, 'does', 'setup');
+    assert.doesNotMatch(w.all(), /will not print here/);
+    await w.pick('print');
+    assert.match(w.all(), /Name tags will not print here any more\. The app asks once more, then it closes and opens again by itself\./);
+    await w.send();                                       // main.js asked, and the person said no
+    assert.deepEqual([w.at(), w.chosen(), w.told().say], ['does', ['print', 'display'], 'Nothing was changed.']);
+    assert.doesNotMatch(w.all(), /will not print here/);
+    pc.refuse = '';
+    await w.pick('print');
+    await w.send();
+    assert.match(w.all(), /The app closes now and opens again by itself\./);
+    assert.equal(w.page().querySelector('form').querySelectorAll('button').length, 0);
+    const tv = await setUp(computer(), 'does');           // the TV going is no such thing
+    await tv.pick('display');
+    assert.doesNotMatch(tv.all(), /will not print here/);
+  });
+
+  it('a job that is added still needs its printer or its TV: that question comes next', async () => {
+    const w = await setUp(computer({ roles: { print: false, display: true }, printerName: '' }), 'does', 'setup');
+    await w.pick('print');
+    await w.send();
+    assert.deepEqual([w.at(), w.told().say], ['printer', 'Saved.']);
+    await w.send();
+    assert.equal(w.at(), 'setup');
+    const tv = await setUp(computer({ roles: { print: true, display: false }, monitorId: null }), 'does', 'setup');
+    await tv.pick('display');
+    await tv.send();
+    assert.equal(tv.at(), 'tv');
+  });
+
+  it('a page that was left never turns the window when its answer comes at last, and two presses are one', async () => {
+    let done;
+    const pc = computer();
+    pc.save = () => new Promise((r) => { done = r; });
+    const w = await setUp(pc, 'name', 'setup');
+    await w.type('name', 'Gym');
+    w.send();
+    w.send();
+    await wait(5);
+    assert.equal(w.did.saves.length, 1);
+    await w.press('Close');
+    done({ ok: true, say: 'Saved.', restarts: false, state: await pc.state() });
+    await wait(5);
+    assert.equal(w.at(), 'home');
+  });
+
+  it('a page starts from what is so now, not from what was so when the window opened; what is half typed stays', async () => {
+    const pc = computer();
+    const w = await setUp(pc, 'home');
+    pc.is.name = 'Changed elsewhere';
+    await w.turn('setup');
+    assert.match(words(w.row('name')), /Changed elsewhere/);
+    await w.row('name').click();
+    await w.type('name', 'half typ');
+    pc.is.name = 'And again';
+    await w.state(told('both:printing'));
+    assert.equal(w.key_('name').value, 'half typ');
+    // The answer about this computer comes late, when the person is typing already.
+    const { state } = pc;
+    await w.turn('setup');
+    let answer = () => {};
+    pc.state = () => new Promise((r) => { answer = () => r({ ...structuredClone(pc.is), name: 'Late news' }); });
+    await w.turn('name');
+    await w.type('name', 'half typ');
+    answer();
+    await wait(5);
+    assert.equal(w.key_('name').value, 'half typ');
+    pc.state = state;
+  });
+
+  it('when nothing can be read, no page asks about nothing; and once it can, the page is there', async () => {
+    const pc = computer();
+    const { state } = pc;
+    pc.state = async () => { throw new Error('gone'); };
+    for (const page of ['setup', 'does', 'printer', 'check']) assert.match((await setUp(pc, page)).all(), /This part did not load/, page);
+    const w = await setUp(pc, 'name');
+    pc.state = state;
+    await w.turn('name');
+    assert.equal(w.key_('name').value, 'Check-in desk');
+  });
+});
+
+describe('is it ready for club?', () => {
+  const lines = (w) => w.page().querySelectorAll('.job').map((row) => [row.getAttribute('data-level'), words(row)]);
+
+  it('checks the sign-in, the printer and the TV, and offers a way to put each one right', async () => {
+    const good = await setUp(computer(), 'check', 'setup');
+    assert.deepEqual(lines(good), [['ready', 'Sign in: Signed in.'], ['ready', 'Label printer: D450 BT is chosen.'], ['ready', 'Which TV: Lobby TV is connected.']]);
+    // Windows knows the printer, and the app knows more: it is not connected.
+    await good.state(told('both:off'));
+    const { level, text } = told('both:off').answer.rows.find((row) => row.job === 'Label printer');
+    assert.deepEqual(lines(good)[1], [level, `Label printer: ${text}`]);
+    const bad = await setUp(computer({ signedIn: 'out', printerName: 'Old D450', monitorId: null, monitorGone: true }), 'check', 'setup');
+    assert.deepEqual(lines(bad), [
+      ['stopped', 'Sign in: Signed out. Name tags will not print until someone signs in.Sign in'],
+      ['stopped', 'Label printer: Old D450 is chosen, but Windows does not know it.Choose another'],
+      ['look', 'Which TV: It is not connected now. Is it on, and is its cable in?Choose another']]);
+    await bad.press('Choose another');
+    assert.equal(bad.at(), 'printer');
+    await bad.pick('D450 BT');
+    await bad.send();
+    assert.equal(bad.at(), 'check');
+    assert.equal(lines(bad)[1][0], 'ready');
+  });
+
+  it('never says ready for a thing it does not know', async () => {
+    const wrong = await setUp(computer({ printerName: 'Fax' }), 'check');
+    assert.deepEqual(lines(wrong)[1], ['look', 'Label printer: Fax is chosen, and it is not a printer.Choose another']);
+    const unsure = await setUp(computer({ signedIn: 'not known' }), 'check');
+    assert.deepEqual(lines(unsure)[0], ['unknown', 'Sign in: The app is still checking.']);
+    const pc = computer();
+    pc.printersNow = async () => { throw new Error('gone'); };
+    assert.deepEqual(lines(await setUp(pc, 'check'))[1], ['unknown', 'Label printer: The app is still checking.']);
+  });
+
+  it('the sign-in that comes through while the page is open is seen', async () => {
+    const pc = computer({ signedIn: 'not known' });
+    const w = await setUp(pc, 'check');
+    pc.is.signedIn = 'in';
+    await w.state(told('both:printing'));
+    assert.deepEqual(lines(w)[0], ['ready', 'Sign in: Signed in.']);
+  });
+
+  it('a computer that only runs a TV has no printer to check and no tag to send', async () => {
+    const tv = await setUp(computer({ roles: { print: false, display: true } }), 'check');
+    assert.deepEqual(lines(tv).map(([, line]) => line), ['Sign in: Signed in.', 'Which TV: Lobby TV is connected.']);
+    assert.equal(tv.button('Print a test tag'), null);
+    await tv.press('Done');
+    assert.equal(tv.at(), 'home');
+  });
+
+  it('a test tag is only sent when a person presses it; Yes ends it, No opens the help card', async () => {
+    const w = await setUp(newComputer());
+    await answers(w);
+    await w.send();
+    await w.enter();                                      // Enter on the title is no press on the button
+    assert.deepEqual(w.did.acts, []);
+    await w.press('Print a test tag');
+    assert.deepEqual(w.did.acts, [['print-test-tag']]);
+    assert.match(w.all(), /A test tag was sent\. Did a tag come out\?/);
+    await w.state(told('both:printing'));
+    assert.match(w.all(), /Did a tag come out\?/);
+    await w.press('No');
+    assert.equal(w.title(), 'The tags stopped coming out.');
+    await w.turn('check');
+    await w.press('Print a test tag');
+    await w.press('Yes');
+    assert.equal(w.at(), 'home');
+  });
+
+  it('a test tag that was not sent says why, and can be tried again', async () => {
+    const w = await setUp(computer(), 'check', '', { act: () => ({ ok: false, say: 'The part that prints is still starting. Try again in a minute.', page: '', card: '' }) });
+    await w.press('Print a test tag');
+    assert.deepEqual(w.told(), { say: 'The part that prints is still starting. Try again in a minute.', role: 'alert' });
+    assert.ok(w.button('Print a test tag'));
+    assert.doesNotMatch(w.all(), /Did a tag come out/);
+  });
+
+  it('right after Finish the last state is still the old one: the page does not say "not set up" over it', async () => {
+    const w = await setUp(newComputer());
+    const { sentence } = told('both:hello').answer;
+    await w.state(told('both:hello'));
+    await answers(w);
+    await w.send();
+    assert.equal(w.title(), 'Is it ready for club?');
+    await w.state(told('both:hello'));
+    assert.ok(sentence && !w.all().includes(sentence), sentence);
+    await w.state(told('both:ready'));
+    assert.ok(w.all().includes(told('both:ready').answer.sentence));
+  });
+
+  it('never closes by itself', async () => {
+    const w = await setUp(newComputer());
+    await answers(w);
+    await w.send();
+    await wait(1200);
+    assert.equal(w.title(), 'Is it ready for club?');
+    await w.press('Not now');
+    assert.equal(w.at(), 'home');
+  });
+});

@@ -1,0 +1,165 @@
+// "Set up this computer" (docs/rules/printer-app.md, "the window's page"): the list of what is set, where a
+// tap changes one thing; and "Check it over", which is two pages in one:
+//
+//   the first time, before Finish   all the answers, each a tap away from being changed, and Finish
+//   from then on                    is it ready for club? Signed in, the printer, the TV; then a test tag,
+//                                   which a person sends and a person answers for: nobody can see it from here
+//
+// Neither ever closes by itself.
+'use strict';
+
+/**
+ * The lines of what is set. Each opens its own question, and comes back to `card`. `instead`: something else in
+ * the place of a line, by the name of its question.
+ */
+const settingRows = (app, card, instead = {}) => el('ul', { class: 'rows' }, Setup.rows().map(({ q, label, value, bad }) => el('li', {}, instead[q] ||
+  el('button', { type: 'button', class: 'row', 'data-key': q, 'data-bad': bad ? 'yes' : 'no', click: () => app.go(q, card) },
+    el('span', { class: 'row-label' }, label), el('span', { class: 'row-value' }, bad && mark('stopped'), el('span', {}, value)), drawing('span', { class: 'go' }, '<svg viewBox="0 0 12 20"><path d="M2 2l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>')))));
+
+Pages.setup = {
+  layout: 'side',
+  turn: () => Setup.turn('setup'),
+  open(app, card) {
+    if (!Setup.now) return unread(app, 'setup', card);
+    const say = SAY.setup;
+    const now = followNow();
+    const place = el('div', { id: 'told' }, el('p', { class: 'see' }, say.tapLine));     // or what came of the last change
+    const page = {
+      root: sheetPage(app, 'setup list', say.title, now, el('div', { class: 'q' }, place, el('div', { class: 'q-body' }, settingRows(app, 'setup')),
+        el('div', { class: 'q-foot' }, button(say.checkIt, () => app.go('check', 'setup'))))),
+      show: 'laptop', said: null, gone: false,
+      changed: now.set,
+      tell(answered) { page.said = answered; place.replaceChildren(told(answered)); },
+      left() { page.gone = true; },
+    };
+    return freshen(app, 'setup', card, page);
+  },
+};
+
+/** The first time, before Finish. */
+function reviewPage(app, card) {
+  const say = SAY.setup;
+  const { print, signed, launchOnBoot } = Setup.data();
+  const top = countSteps('check');
+  const place = el('div', { id: 'told' });
+  const boot = el('input', { type: 'checkbox', 'data-key': 'boot' });
+  boot.checked = launchOnBoot;
+  boot.addEventListener('change', () => { page.touched = true; Setup.answer({ launchOnBoot: boot.checked }); });
+  const send = sendButton(say.finish);
+  const back = button(say.back, () => page.back());
+  const wait = el('p', { role: 'status' });
+  const body = el('div', { class: 'q-body' }, el('label', { class: 'check' }, boot, el('span', {}, SAY.owner.boot)));
+  // Without the passphrase nothing would print: that line is a red box, with the way to put it right in it.
+  body.prepend(settingRows(app, 'check', !signed && print ? { sign: el('div', { class: 'alarm' }, mark('stopped'), el('b', {}, say.skipTags), button(SAY.signIn, () => app.go('sign', 'check'), { look: 'small' })) } : {}));
+  let busy = false;
+  /** While main.js is at it nothing here can be changed, and the page says so. */
+  const still = (on) => { busy = body.inert = back.inert = send.inert = on; wait.textContent = on ? say.finishing : ''; };
+  async function finish() {
+    if (busy) return;
+    still(true);
+    page.touched = true;
+    page.tell(null);
+    const answered = await Setup.finish(app.kvbc);
+    still(false);
+    if (page.gone) return;
+    // Set up now. When it was already (Finish pressed again after the page was left), there is nothing to say.
+    if (answered.ok || !Setup.first()) { app.go('check', '', answered.ok ? answered : null); return; }
+    page.tell(answered);
+    send.focus();
+  }
+  const form = el('form', { class: 'q' }, body, place, el('div', { class: 'q-foot' }, back, wait, send));
+  form.addEventListener('submit', (event) => { event.preventDefault(); finish(); });
+  const page = {
+    root: sheetPage(app, 'setup review', say.check, top, form), show: 'laptop', name: Setup.data().name, said: null, gone: false, touched: false,
+    tell(answered) { page.said = answered; place.replaceChildren(...[told(answered)].filter(Boolean)); },
+    left() { page.gone = true; },
+    back: () => { if (!busy) app.go(Setup.before('check')); },
+  };
+  page.root.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.repeat && event.target === page.root.querySelector('h1')) finish(); });
+  return freshen(app, 'check', card, page);
+}
+
+/** From then on: is it ready for club? */
+function readyPage(app, card) {
+  const say = SAY.setup;
+  const home = card === 'setup' ? 'setup' : 'home';
+  const now = followNow();
+  const heard = el('p', { class: 'see', role: 'status' });       // what Finish said
+  const list = el('ul', { class: 'jobs-check' });
+  const tag = el('div', { class: 'tag-check' });
+  const place = el('div', { id: 'told' });
+  let printers = null;
+  let asking = false;
+  let state = app.state;
+  const { roles } = Setup.now;
+  const change = (q, label) => button(label, () => app.go(q, 'check'), { look: 'small', key: q });
+
+  function signedIn() {
+    const { signedIn: is } = Setup.now;
+    if (is === 'in') return jobRow('ready', say.rowSign, say.readyIn);
+    if (is !== 'out') return jobRow('unknown', say.rowSign, say.readyWait);
+    return jobRow(roles.print ? 'stopped' : 'look', say.rowSign, roles.print ? say.readyOut : say.readyOutTv, change('sign', SAY.signIn));
+  }
+  function printer() {
+    const name = Setup.now.printerName;
+    if (!name) return jobRow('stopped', say.rowPrinter, say.isNone, change('printer', say.choose));
+    if (!printers) return jobRow('unknown', say.rowPrinter, say.readyWait);
+    const found = printers.find((p) => p.name === name);
+    if (!found) return jobRow('stopped', say.rowPrinter, fill(say.readyPrinterGone, { name }), change('printer', say.chooseOther));
+    if (found.kind !== 'label') return jobRow('look', say.rowPrinter, fill(found.kind === 'sheet' ? say.readyPrinterPaper : say.readyPrinterOther, { name }), change('printer', say.chooseOther));
+    // Windows knows it; what the app knows about it besides (not connected, jammed, out of labels) is on the first page.
+    const trouble = state.answer.rows.find((row) => row.job === say.rowPrinter && ['stopped', 'look'].includes(row.level));
+    return trouble ? jobRow(trouble.level, say.rowPrinter, trouble.text) : jobRow('ready', say.rowPrinter, fill(say.readyPrinter, { name }));
+  }
+  function tv() {
+    const { monitors, monitorId, monitorGone } = Setup.now;
+    const here = monitors.find((m) => m.id === monitorId);
+    if (here) return jobRow('ready', say.rowTv, fill(say.readyTv, { name: here.label }));
+    return jobRow('look', say.rowTv, monitorGone ? say.readyTvGone : say.isNone, change('tv', monitorGone ? say.chooseOther : say.choose));
+  }
+
+  const redraw = redrawer(() => page.root.querySelector('h1'));
+  async function sendTag() {
+    page.tell(null);
+    const answered = await app.act('print-test-tag');
+    if (!answered || page.gone) return;
+    asking = answered.ok;
+    if (!answered.ok) page.tell(answered);
+    draw();
+  }
+  function draw() {
+    redraw(list, [Setup.now, printers, state.answer.rows], () => [signedIn(), roles.print && printer(), roles.display && tv()]);
+    redraw(tag, asking, () => (!roles.print ? [] : asking
+      ? [el('p', { class: 'ask', role: 'status' }, SAY.askTag), el('div', { class: 'btns' }, button(SAY.yes, () => app.go(home), { look: 'main' }), button(SAY.no, () => app.go('help', 'stopped')))]
+      : [el('p', { class: 'ask' }, say.tryTag), el('div', { class: 'btns' }, button(SAY.testTag, sendTag, { look: 'main', key: 'tag' }))]));
+  }
+
+  const page = {
+    root: sheetPage(app, 'setup ready', say.ready, now, el('div', { class: 'q' }, el('div', { class: 'q-body' }, heard, list, tag), place,
+      el('div', { class: 'q-foot' }, button(roles.print ? say.notNow : say.done, () => app.go(home), { look: roles.print ? '' : 'main', key: 'leave' })))),
+    show: roles.print ? 'printer' : 'tv', gone: false, touched: true,          // it draws itself again, so it is never opened again
+    changed(next) {
+      const other = next.answer.id !== state.answer.id;
+      state = next;
+      if (next.answer.id !== 'hello') now.set(next);       // right after Finish the last state is still the old one: "not set up"
+      draw();
+      app.fit();
+      if (other) Setup.load(app.kvbc).then(() => { if (!page.gone) draw(); });     // the sign-in can come through while this page is open
+    },
+    tell(answered) {
+      if (answered && answered.ok) heard.textContent = answered.say;            // main.js's own sentence: it may still have something missing
+      else place.replaceChildren(...[told(answered)].filter(Boolean));
+    },
+    left() { page.gone = true; },
+    back: () => app.go(home),
+  };
+  draw();
+  Promise.all([app.kvbc.setup.printers().catch(() => null), Setup.load(app.kvbc)]).then(([got]) => { printers = Array.isArray(got) ? got : null; if (!page.gone) { draw(); app.fit(); } });
+  return page;
+}
+
+Pages.check = {
+  layout: 'side',
+  turn: () => Setup.turn('check'),
+  open: (app, card) => (!Setup.now ? unread(app, 'check', card) : Setup.first() ? reviewPage(app, card) : readyPage(app, card)),
+};

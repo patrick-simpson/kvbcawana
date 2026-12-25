@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { computer } = require('./window-computer.cjs');
 
 const WINDOW = path.join(__dirname, '..', 'static', 'window');
 const read = (file) => fs.readFileSync(path.join(WINDOW, file), 'utf8');
@@ -88,7 +89,8 @@ const scripts = () => [...read('index.html').matchAll(/<script src="([^"]+)"><\/
 
 /**
  * Open the page.
- * @param {{ act?: (name: string, value: any) => any, signIn?: (passphrase: string) => any, owner?: () => any, save?: (patch: any) => any }} [how]
+ * @param {{ act?: (name: string, value: any) => any, signIn?: (passphrase: string) => any, owner?: () => any, save?: (patch: any) => any, pc?: any }} [how]
+ *   `pc`: the computer that the setup pages are about (window-computer.cjs)
  */
 async function openWindow(how = {}) {
   const doc = /** @type {any} */ ({ createElement: (tag) => new Node_(tag, doc), on: {}, addEventListener(name, fn) { (doc.on[name] ||= []).push(fn); }, fonts: { load: async () => [] }, activeElement: null, hidden: false });
@@ -97,12 +99,17 @@ async function openWindow(how = {}) {
   doc.querySelector = (selector) => doc.body.querySelector(selector);
   doc.getElementById = (id) => doc.body.querySelector(`#${id}`);
   const did = { acts: [], signIns: [], saves: [], ready: 0 };
+  const pc = how.pc || computer();
   const told = {};
   const kvbc = {
     ready: () => { did.ready += 1; }, onState: (fn) => { told.state = fn; }, onPage: (fn) => { told.page = fn; },
     act: async (...asked) => { did.acts.push(asked); return how.act ? how.act(...asked) : { ok: true, say: '', page: '', card: '' }; },
     owner: async () => (how.owner ? how.owner() : { rows: [], startWithWindows: 'off', fullReset: '', checkinUrl: '' }),
-    setup: { signIn: async (passphrase) => { did.signIns.push(passphrase); return how.signIn ? how.signIn(passphrase) : { ok: true, say: '' }; }, save: async (patch) => { did.saves.push(patch); return how.save ? how.save(patch) : { ok: true, say: '' }; } },
+    setup: {
+      state: () => pc.state(), printers: () => pc.printersNow(), finish: (choices) => pc.finish(choices), identify: async () => { pc.identified += 1; },
+      signIn: async (passphrase) => { did.signIns.push(passphrase); return (how.signIn || pc.signIn)(passphrase); },
+      save: async (patch) => { did.saves.push(patch); return (how.save || pc.save)(patch); },
+    },
   };
   const window = { kvbc, innerWidth: 920, innerHeight: 640, addEventListener() {} };
   const context = vm.createContext({
