@@ -1274,9 +1274,11 @@ let printRoleStarted = false;
  * Everything the printer app did at launch, now only when the print role is
  * on: the port check, the check-in extension, the server,
  * the release ping, the check-in page, the old-shortcut offer.
- * `fromWizard`: the role was just turned on (the printer is already chosen).
+ * `turnedOn`: the role was just turned on, by the setup or from afar, in an app that was running already:
+ * the check-in page does not come up by itself over the window that asks to print a test tag. That page
+ * has a button for it (static/window/page-setup.js).
  */
-async function startPrintRole({ fromWizard = false } = {}) {
+async function startPrintRole({ turnedOn = false } = {}) {
   if (printRoleStarted) return;
   printRoleStarted = true;
 
@@ -1320,13 +1322,13 @@ async function startPrintRole({ fromWizard = false } = {}) {
       sleep: (ms) => new Promise(r => setTimeout(r, ms)),
       log: (m) => console.log(m),
     }).catch((e) => console.warn('[chrome] restart failed:', e && e.message));
-  } else if (!(isAutoStart || process.argv.includes('--updated')) || fromWizard) {
+  } else if (!turnedOn && !(isAutoStart || process.argv.includes('--updated'))) {
     // On login-item auto-start stay silent; only open the browser when a
-    // person launched the app (or just finished setting it up). The installer
+    // person launched the app. The installer
     // relaunches after an update with --updated and no --auto-start: that is
     // not a person opening the app, and a second check-in tab in front of the
     // one in use would lose its walk-in and checked-out lists.
-    openExternalSafely(config.checkinUrl, fromWizard ? 'setup' : 'startup');
+    openExternalSafely(config.checkinUrl, 'startup');
   }
 
   // Not awaited: on an unattended start (an update's relaunch, Windows'
@@ -1394,7 +1396,7 @@ async function applyRoles(next, { fromWizard = false } = {}) {
   console.log('[roles] now', JSON.stringify(roles));
   const relaunch = before.print && !roles.print;
   if (!relaunch) {
-    if (roles.print && !printRoleStarted) await startPrintRole({ fromWizard });
+    if (roles.print && !printRoleStarted) await startPrintRole({ turnedOn: true });
     if (roles.display && !display.isRunning()) display.start({ firstRun: fromWizard });
   }
   if (!roles.display && display.isRunning()) display.stop();

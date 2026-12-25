@@ -48,3 +48,25 @@ describe('the job of printing begins', () => {
     assert.deepEqual(w.did, ['screen']);
   });
 });
+
+describe('the check-in page opens by itself', () => {
+  const opened = (w) => w.did.filter((d) => /^(browser|chrome|window)/.test(d));
+  const PAGE = 'https://awana.example.org/checkin';
+
+  it('when a person opens the app, and not at Windows\' start or after an update', async () => {
+    for (const [argv, want] of [[[], [`browser ${PAGE} startup`]], [['--auto-start'], []], [['--updated'], []]]) {
+      const w = world({ argv });
+      await w.startPrintRole();
+      assert.deepEqual(opened(w), want, argv.join());
+    }
+  });
+
+  it('not when the setup in the window has just turned the job on, the first time or later', async () => {
+    for (const how of [{ fromWizard: true }, undefined]) {
+      const w = world({ roles: { print: false, setupDone: false } });
+      await w.applyRoles({ print: true, display: false, setupDone: true }, how);
+      assert.ok(w.did.includes('server'));
+      assert.deepEqual(opened(w), []);
+    }
+  });
+});

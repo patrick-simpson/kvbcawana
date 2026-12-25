@@ -228,6 +228,28 @@ describe('is it ready for club?', () => {
     assert.equal(w.at(), 'home');
   });
 
+  it('the way to the check-in page is there once tags can print, in the first page\'s words, and not before', async () => {
+    const w = await setUp(newComputer());
+    await answers(w);
+    await w.send();
+    assert.equal(w.title(), 'Is it ready for club?');
+    const { label } = told('both:ready').answer.button;
+    for (const name of ['both:hello', 'both:off', 'both:out']) {
+      await w.state(told(name));
+      assert.equal(w.button(label), null, name);
+      assert.equal(w.page().querySelector('.q-foot').querySelectorAll('button').length, 1, `${name}: only the way out`);
+    }
+    await w.state(told('both:ready'));
+    assert.deepEqual(w.did.acts, [], 'nothing opens by itself');
+    await w.press(label);
+    assert.deepEqual(plain(w.did.acts), [['open-checkin']]);
+    assert.equal(w.title(), 'Is it ready for club?', 'the test tag is still asked for');
+    assert.ok(w.button('Print a test tag'));
+    const tv = await setUp(computer({ roles: { print: false, display: true } }), 'check');
+    assert.equal(tv.button(label), null);
+    assert.equal(tv.page().querySelector('.q-foot').querySelectorAll('button').length, 1);
+  });
+
   it('a test tag that was not sent says why, and can be tried again', async () => {
     const w = await setUp(computer(), 'check', '', { act: () => ({ ok: false, say: 'The part that prints is still starting. Try again in a minute.', page: '', card: '' }) });
     await w.press('Print a test tag');
