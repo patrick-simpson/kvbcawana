@@ -433,6 +433,18 @@ describe('from the app\'s own facts to the sentence', () => {
     assert.equal(say({ routeMissing: true }).sentence, 'One moment. Checking.');
     assert.equal(say({ routeMissing: true }, 2 * MIN).sentence, 'Name tags cannot come in. Use the paper sheet.');
   });
+  it('right after the passphrase was typed it does not say "signed out"', () => {
+    let now = NOW; let signedIn = false;
+    const f = createWindowFacts({
+      roles: () => ({ print: true, display: false, setupDone: true, name: 'Desk' }), serverState: () => ({ status: 'running' }), healthMisses: () => 0, tagSignIn: () => signedIn,
+      cloud: () => ({ station: true, jobs: { lastLeaseAt: NOW - 30 * MIN, printed: 0, failed: 0, signedOut: true, routeMissing: false, lastError: null, checkThePrinter: [] } }),
+    }, { now: () => now });
+    assert.equal(answer(f.read()).sentence, 'This computer is signed out.');
+    signedIn = true; now += 2000;
+    const a = answer(f.read());
+    assert.equal(a.sentence, 'One moment. Checking.');
+    assert.equal(row(a, 'Church sign-in').text, 'Checking.');
+  });
   // The real src/device-sync.js on a clock turned by hand, asked for `minutes`; `lost(n)`: its nth hello
   // gets no answer, or the one in `fault`. The window is open the whole time and reads every two seconds. `tags`: one is sent
   // to the printer every 5 seconds. Every sentence it said, in order.

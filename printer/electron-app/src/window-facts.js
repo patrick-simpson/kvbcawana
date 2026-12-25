@@ -212,6 +212,9 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *   4. main.js keeps the moment updateMachine.apply('downloaded') ran and hands it in as updateReadyAt.
  *      Without it a window opened later cannot know if a waiting update is a minute old or hours: then it
  *      only has its own line, and never says "Back in a minute."
+ *   5. After a good sign-in main.js lets the label puller ask at once, not at the end of its minute:
+ *      serverModule.afterWake() does it today (in signPrintServerIn()'s good answer). Without it the window
+ *      says "Checking." for up to a minute after the right passphrase.
  */
 const GETTERS = Object.freeze([
   'roles', 'version', 'serverState', 'startFailureKind', 'startGaveUp', 'healthMisses', 'health', 'tagSignIn',
@@ -224,6 +227,8 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
   const since = { station: null, update: null };
   // The asks that got no good answer: when the first and the newest were, with no good answer in between.
   let silence = null;
+  let tagsWereOut = false; // at the last read nobody was signed in for the tags
+  let tagsInSince = 0;     // and when that ended
   let readAt = null;       // when the facts were read last
   let updateBefore = NOT_KNOWN; // and what the update was doing then
   let lastLine = null;   // the last line of waiting tags that could be read, and when: {at, line}
@@ -316,13 +321,24 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
     // The app's own sign-in can be over while the tags' one still works: once tags are being taken, only
     // the tags' own sign-in counts.
     const tagSignIn = ask('tagSignIn');
-    const tagsOut = tagSignIn === false || jobs.signedOut === true || (station.state === 'signed-out' && cloud.station !== true);
+    const own = ask('appSignIn');
+    if (tagSignIn === true && tagsWereOut) tagsInSince = now;
+    if (typeof tagSignIn === 'boolean') tagsWereOut = !tagSignIn;
+    // "Signed out" from the label puller or the station is a word from their last ask, up to a minute ago.
+    // A sign-in that is newer (seen here, checked by the print server, or made in the setup window) has not
+    // been tried by them yet: not known, neither out nor in.
+    const saidOut = jobs.signedOut === true || (station.state === 'signed-out' && cloud.station !== true);
+    const signedInAt = Math.max(tagsInSince, ...[healthSync.state === 'ok' ? healthSync.checkedAt : 0, isObject(own) ? own.at : 0].map(moment).filter((at) => at !== NOT_KNOWN && at <= now));
+    const lastAsk = moment(jobs.lastLeaseAt);
+    const outIsOld = tagSignIn === true && (jobs.signedOut === true
+      ? lastAsk === NOT_KNOWN || signedInAt > lastAsk
+      : now - signedInAt < MINUTE);   // the station tries again every 30 s
+    const tagsOut = tagSignIn === false || (saidOut && !outIsOld);
     const taking = cloud.station === true ? 'taking'
       : station.state === 'refused' ? 'refused'
         : (cloud.station === false && ['waiting', 'signed-out'].includes(station.state)) || station.state === 'waiting' ? 'waiting' : NOT_KNOWN;
 
     // The app's own, as main.js deviceSession() has it: a print computer without one uses the tags'.
-    const own = ask('appSignIn');
     let app = NOT_KNOWN;
     if (device.state === 'signed-out') app = 'out';
     else if (isObject(own)) app = own.signedIn === true || (roles.print === true && tagSignIn === true) ? 'in' : (roles.print === true && tagSignIn !== false ? NOT_KNOWN : 'out');
@@ -394,7 +410,8 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
       signIn: {
         // in | out, the sign-in that fetches the tags: print-server/server/relay.js signedInToSync(), told
         // it is over by job-puller.js tick() (a 401), relay.js checkSyncSignIn() or main.js ensureStation().
-        tags: tagsOut ? 'out' : tagSignIn === true ? 'in' : NOT_KNOWN,
+        // Just signed in again, and none of them has tried it yet: not known.
+        tags: tagsOut ? 'out' : tagSignIn === true && !saidOut ? 'in' : NOT_KNOWN,
         // in | out, the app's own (the settings page and Cast): main.js deviceSession(), src/sync-session.js
         // status(), src/device-sync.js signedOut().
         app,

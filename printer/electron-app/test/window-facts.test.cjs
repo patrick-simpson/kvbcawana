@@ -305,12 +305,36 @@ describe('are the tags sent here printing', () => {
 describe('the two sign-ins are two facts', () => {
   it('the tags\' own sign-in decides about tags', () => {
     assert.equal(facts({ tagSignIn: false }).signIn.tags, 'out');
-    assert.equal(facts({ cloud: { station: true, jobs: { signedOut: true } } }).signIn.tags, 'out');
+    assert.equal(facts({ cloud: { station: true, jobs: { ...PULLER, signedOut: true } } }).signIn.tags, 'out');
     assert.equal(facts({ station: { state: 'signed-out' }, cloud: { station: false } }).signIn.tags, 'out');
     // The app's own sign-in is over, the tags still come.
     const f = facts({ station: { state: 'signed-out' }, device: { state: 'signed-out', at: new Date(CLUB).toISOString() } });
     assert.deepEqual(f.signIn, { tags: 'in', app: 'out' });
     assert.equal(facts({ tagSignIn: undefined, cloud: null, station: null }).signIn.tags, NOT_KNOWN);
+  });
+  it('signed out, signed in again: not "signed out" while the label puller has not tried it yet', () => {
+    let now = CLUB; let tagSignIn = false; let jobs = { ...PULLER, signedOut: true, lastLeaseAt: CLUB - 20 * MIN };
+    const f = createWindowFacts({ tagSignIn: () => tagSignIn, cloud: () => ({ station: true, jobs }) }, { now: () => now });
+    const next = (ms = 2000) => { now += ms; return f.read().signIn.tags; };
+    assert.equal(next(), 'out');
+    tagSignIn = true;                                         // the right passphrase
+    assert.equal(next(), NOT_KNOWN);
+    assert.equal(next(50 * 1000), NOT_KNOWN, 'it waits out its minute');
+    jobs = { ...jobs, signedOut: false, lastLeaseAt: now + 2000 };
+    assert.equal(next(), 'in');
+    jobs = { ...jobs, signedOut: true, lastLeaseAt: now + 2000 }; // and this time the service said no
+    assert.equal(next(), 'out');
+  });
+  it('the same when the window was opened after the sign-in, or the old one was never dropped', () => {
+    const jobs = (ms) => ({ cloud: { station: true, jobs: { ...PULLER, signedOut: true, lastLeaseAt: CLUB - ms } } });
+    const signedIn = (ms) => ({ appSignIn: { signedIn: true, at: new Date(CLUB - ms).toISOString() } });
+    assert.equal(facts({ ...jobs(40 * 1000), ...signedIn(10 * 1000) }).signIn.tags, NOT_KNOWN);
+    assert.equal(facts({ ...jobs(5 * 1000), ...signedIn(10 * 1000) }).signIn.tags, 'out', 'it was tried since, and refused');
+    assert.equal(facts({ ...jobs(40 * 1000), ...signedIn(9 * 24 * 60 * MIN) }).signIn.tags, 'out', 'an old sign-in is no news');
+    // A station that was never let in: it tries again every half minute.
+    const station = { station: { state: 'signed-out' }, cloud: { station: false } };
+    assert.equal(facts({ ...station, ...signedIn(10 * 1000) }).signIn.tags, NOT_KNOWN);
+    assert.equal(facts({ ...station, ...signedIn(2 * MIN) }).signIn.tags, 'out');
   });
   it('a print computer with no sign-in of the app\'s own uses the tags\' one, as main.js does', () => {
     assert.equal(facts({ appSignIn: { signedIn: false } }).signIn.app, 'in');
@@ -417,7 +441,7 @@ describe('the facts name places that exist', () => {
     assert.match(display, /return \{ running, settings: state\.settings, monitor: state\.display/);
   });
   it('in the print server, handed out in server.js', () => {
-    for (const name of ['cloudStatus:', 'syncSignIn:', 'printerRepairStatus:', 'isBusy:', 'tonightCheckins:']) assert.ok(server.includes(name), name);
+    for (const name of ['cloudStatus:', 'syncSignIn:', 'printerRepairStatus:', 'isBusy:', 'tonightCheckins:', 'afterWake:']) assert.ok(server.includes(name), name);
     assert.ok(read('../print-server/server/spooler.js').includes('let cachedPrinterCheck ='));
     const updates = read('../print-server/server/updates.js');
     const puller = read('../print-server/job-puller.js');
