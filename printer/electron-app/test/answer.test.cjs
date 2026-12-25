@@ -277,7 +277,7 @@ describe('a computer that only runs a TV', () => {
 });
 
 describe('"not known" is neither ready nor stopped', () => {
-  const NEEDED = [['server', 'state'], ['station', 'state'], ['signIn', 'tags'], ['internet', 'state'], ['printer', 'state'], ['labels', 'failing']];
+  const NEEDED = [['server', 'state'], ['station', 'state'], ['signIn', 'tags'], ['internet', 'state'], ['printer', 'state'], ['labels', 'failing'], ['labels', 'check'], ['labels', 'practice']];
   it('any one thing a tag needs that is not known: One moment. Checking.', () => {
     for (const [part, fact] of NEEDED) {
       const a = ask({ [part]: { [fact]: NOT_KNOWN } });
@@ -320,9 +320,11 @@ describe('"not known" is neither ready nor stopped', () => {
     'printer.state': ['ok', 'jam', NOT_KNOWN],
     'printer.fixing': ['no', 'yes'],
     'labels.failing': ['no', 'yes', 'date', 'key', NOT_KNOWN],
+    'labels.check': [0, 2, NOT_KNOWN],
+    'labels.practice': ['no', 'yes', NOT_KNOWN],
   };
   const BAD = { 'server.state': ['port taken', 'broken', 'stopped'], 'station.state': ['waiting', 'refused'], 'signIn.tags': ['out'], 'internet.state': ['gone', 'service'], 'labels.failing': ['date', 'key'] };
-  const FINE = { 'server.state': 'running', 'station.state': 'taking', 'signIn.tags': 'in', 'internet.state': 'ok', 'printer.state': 'ok', 'labels.failing': 'no' };
+  const FINE = { 'server.state': 'running', 'station.state': 'taking', 'signIn.tags': 'in', 'internet.state': 'ok', 'printer.state': 'ok', 'labels.failing': 'no', 'labels.check': 0, 'labels.practice': 'no' };
   /** Every mix of these values, on a computer where all the rest is well. How many there were. */
   function everyMix(values) {
     const keys = Object.keys(values);
@@ -354,7 +356,7 @@ describe('"not known" is neither ready nor stopped', () => {
     assert.equal(everyMix(VALUES), 7 * 4 * 3 * 4 * 12 * 3 * 3);
   });
   it('and with every word for what becomes of the tags', () => {
-    assert.equal(everyMix(TAGS), 3 * 2 * 2 * 2 * 3 * 2 * 5);
+    assert.equal(everyMix(TAGS), 3 * 2 * 2 * 2 * 3 * 2 * 5 * 3 * 3);
   });
 });
 
@@ -390,7 +392,7 @@ describe('from the app\'s own facts to the sentence', () => {
     assert.equal(a.looked, 'Looked at 5:39 pm.');
   });
   it('tags that are all refused are never "Ready", with everything else as it should be', () => {
-    const say = (jobs, ms = 0) => {
+    const say = (jobs, ms = 0, more = {}) => {
       let now = NOW;
       const iso = (at) => new Date(at).toISOString();
       const f = createWindowFacts({
@@ -398,13 +400,15 @@ describe('from the app\'s own facts to the sentence', () => {
         health: () => ({ at: now - 1000, body: { rehearsal: false, warnings: [], sync: { state: 'ok', checkedAt: iso(now - MIN) } } }), device: () => ({ state: 'ok', at: iso(now - 1000) }),
         cloud: () => ({ station: true, jobs: { lastLeaseAt: now, printed: 0, failed: 0, signedOut: false, routeMissing: false, lastError: null, checkThePrinter: [], ...jobs } }),
         printerLook: () => ({ checkedAt: now - 1000, printerStatus: 0, warnings: [], spooler: { unknown: false, count: 0, oldestAgeMs: null, errorStatuses: [] } }),
-        repair: () => ({ running: false, last: null }), repairAsked: () => false, busy: () => false, tagsToday: () => ({ count: 0 }), clubNights: () => null,
+        repair: () => ({ running: false, last: null }), repairAsked: () => false, busy: () => false, tagsToday: () => ({ count: 0 }), clubNights: () => null, ...more,
       }, { now: () => now });
       let a = answer(f.read());
       for (; now < NOW + ms;) { now += 2000; a = answer(f.read()); }
       return a;
     };
     assert.equal(say({}).sentence, 'Ready to print name tags.');
+    // The first minute after a start, before the once a minute call to the print server has an answer.
+    assert.equal(say({}, 0, { health: undefined }).sentence, 'One moment. Checking.');
     for (const [jobs, sentence] of [
       [{ failed: 14, lastError: 'stale-night' }, 'The date or time on this computer looks wrong.'],
       [{ failed: 14, lastError: 'PowerShell exited 1' }, 'Name tags are not printing.'],

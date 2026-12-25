@@ -318,7 +318,8 @@ function tagsStates(f, printer) {
 
   if (server.state === 'starting') return [{ id: 'starting' }];
   // Ready is said only when each thing a tag needs is KNOWN to be there.
-  const allThere = server.state === 'running' && station.state === 'taking' && signIn.tags === 'in' && internet.state === 'ok' && printer.id === 'printerok' && labels.failing === 'no';
+  const allThere = server.state === 'running' && station.state === 'taking' && signIn.tags === 'in' && internet.state === 'ok' && printer.id === 'printerok'
+    && labels.failing === 'no' && labels.check === 0 && labels.practice === 'no';
   if (!allThere) return [{ id: 'checking' }];
   if (labels.printing === 'yes') return known(labels.today) && labels.today > 0 ? [{ id: 'printingcount', count: labels.today }] : [{ id: 'printing' }];
   return [{ id: 'ready' }];

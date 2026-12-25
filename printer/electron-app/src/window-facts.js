@@ -163,7 +163,7 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *   startGaveUp      main.js startRetry.gaveUp() (src/server-watch.js)
  *   healthMisses     main.js `healthMisses` (watchServer)
  *   health           {at, body}: the last /health answer. main.js probeServer() gets it once a minute
- *                    and throws it away today: keep the body and the time
+ *                    and throws it away today: keep the body and the time (WIRING 3)
  *   tagSignIn        yes or no only: Boolean(serverModule.syncSignIn()) (print-server/server/relay.js).
  *                    Never the session itself
  *   appSignIn        main.js syncSession.status() (src/sync-session.js)
@@ -203,6 +203,8 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *   2. main.js asks the church service again (deviceSync.wake()) about 20 s after deviceSync went
  *      'offline' or 'error', again a minute after that, and about 20 s after the computer woke from sleep. By itself
  *      it asks again in 2 minutes, or in 15 on another day, and one lost ask proves nothing.
+ *   3. main.js asks /health right after the print server started, not only at the next once a minute call.
+ *      Practice mode is known from nowhere else, so until then nothing says "Ready".
  */
 const GETTERS = Object.freeze([
   'roles', 'version', 'serverState', 'startFailureKind', 'startGaveUp', 'healthMisses', 'health', 'tagSignIn',
