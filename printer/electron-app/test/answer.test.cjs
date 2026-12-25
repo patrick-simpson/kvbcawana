@@ -361,7 +361,9 @@ describe('"not known" is neither ready nor stopped', () => {
 describe('"Looked at" is the time of the look', () => {
   it('never the time of the asking, and nothing when there was no look today', () => {
     assert.equal(ask({ printer: { lookedAt: NOW - 10 * MIN, state: NOT_KNOWN } }).looked, 'Looked at 5:30 pm.');
-    assert.equal(row(ask({ printer: { lookedAt: NOW - 10 * MIN, state: NOT_KNOWN } }), 'Label printer').text, 'Not looked at since 5:30 pm.');
+    assert.equal(row(ask({ printer: { lookedAt: NOW - 10 * MIN, ageMs: 10 * MIN, state: NOT_KNOWN } }), 'Label printer').text, 'Not looked at since 5:30 pm.');
+    // Looked at half a minute ago, and Windows could not say: that is not "not looked at".
+    assert.equal(row(ask({ printer: { state: NOT_KNOWN } }), 'Label printer').text, 'Windows gave no clear answer about it.');
     assert.equal(ask({ printer: { lookedAt: NOT_KNOWN, state: NOT_KNOWN } }).looked, '');
     assert.equal(ask({ printer: { lookedAt: NOW - 3 * 24 * 60 * MIN, state: NOT_KNOWN } }).looked, '');
   });

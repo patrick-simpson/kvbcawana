@@ -118,9 +118,13 @@ describe('what is not known is said, never guessed', () => {
   });
 
   it('a number Windows never explained is not known, and never ok', () => {
-    const look = (printerStatus) => facts({ printerLook: { warnings: [], checkedAt: CLUB, printerStatus, spooler: null } }).printer.state;
+    const look = (printerStatus) => facts({ printerLook: { warnings: [], checkedAt: CLUB, printerStatus, spooler: { unknown: false, count: 0, errorStatuses: [], oldestAgeMs: null } } }).printer.state;
     for (const s of [null, undefined, 3, 12, 24, 99, -1, '0', NaN]) assert.equal(look(s), NOT_KNOWN, String(s));
     assert.equal(look(11), 'ok');
+    // The whole list of numbers that are no trouble: normal, manual feed, busy, printing, waiting, warming
+    // up, low, saving power. A new one here has to be read up on first.
+    assert.deepEqual([...Array(40).keys()].filter((s) => look(s) === 'ok'), [0, 6, 9, 10, 11, 14, 15, 16, 17, 18, 25]);
+    assert.deepEqual([19, 20].map(look), ['error', 'error'], 'nothing to print with, and a page it could not print');
   });
 });
 
@@ -141,7 +145,27 @@ describe('the printer', () => {
   it('a line nobody could read is a number that is not known, never zero', () => {
     const f = facts({ printerLook: { warnings: [], checkedAt: CLUB, printerStatus: 0, spooler: { unknown: true, count: null, errorStatuses: [] } } });
     assert.equal(f.labels.waiting, NOT_KNOWN);
-    assert.equal(f.printer.state, 'ok');
+    assert.equal(f.printer.state, NOT_KNOWN, 'half a look is not a look');
+  });
+  it('when the line cannot be read, what it said last still counts for three minutes, and no longer', () => {
+    let now = CLUB;
+    const readable = (o) => ({ warnings: [], checkedAt: now, printerStatus: 0, spooler: { unknown: false, count: 1, oldestAgeMs: null, errorStatuses: [], ...o } });
+    const unreadable = (o) => ({ warnings: [{ type: 'spoolerCheckFailed' }], checkedAt: now, printerStatus: 0, spooler: { unknown: true, count: null, oldestAgeMs: null, stuck: false, errorStatuses: [] }, ...o });
+    for (const [first, word] of [[{ oldestAgeMs: 2 * MIN }, 'stuck'], [{ count: 0 }, 'ok']]) {
+      now = CLUB;
+      let look = readable(first);
+      const f = createWindowFacts({ printerLook: () => look }, { now: () => now });
+      assert.equal(f.read().printer.state, word);
+      now += MIN; look = unreadable();
+      assert.equal(f.read().printer.state, word);
+      assert.equal(f.read().labels.waiting, NOT_KNOWN);
+      now += 2.5 * MIN; look = unreadable();
+      assert.equal(f.read().printer.state, NOT_KNOWN);
+      now += MIN; look = readable({ count: 0 });
+      assert.equal(f.read().printer.state, 'ok');
+      now += 1000; look = unreadable({ printerStatus: 8 });
+      assert.equal(f.read().printer.state, 'offline', 'what Windows says of the printer itself still counts');
+    }
   });
   it('the limits and the numbers are the print server\'s own', () => {
     const src = read('../print-server/server/spooler.js');

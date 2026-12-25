@@ -34,13 +34,14 @@ const INTERNET_MAX_MS = 20 * MINUTE;
 const HEALTH_MAX_MS = 3 * MINUTE;
 
 // Windows' own numbers for a printer (Get-Printer, PrinterStatus). The ones that name a trouble are
-// spooler.js PRINTER_STATUS_PROBLEMS plus four that it does not mention; a number in neither list is
-// 'not known'. "ok" means Windows sees no trouble: Windows has no way to say that the printer is on.
+// spooler.js PRINTER_STATUS_PROBLEMS plus six that it does not mention (19 = nothing left to print with,
+// 20 = it could not print the page); a number in neither list is 'not known'. "ok" means Windows sees no
+// trouble: Windows has no way to say that the printer is on.
 const PRINTER_TROUBLE = Object.freeze({
   1: 'paused', 2: 'error', 4: 'jam', 5: 'out', 7: 'paper', 8: 'offline',
-  13: 'offline', 21: 'error', 22: 'error', 23: 'open',
+  13: 'offline', 19: 'error', 20: 'error', 21: 'error', 22: 'error', 23: 'open',
 });
-const PRINTER_OK = new Set([0, 6, 9, 10, 11, 14, 15, 16, 17, 18, 19, 20, 25]);
+const PRINTER_OK = new Set([0, 6, 9, 10, 11, 14, 15, 16, 17, 18, 25]);
 
 const SCREEN_IDS = ['lobby', 'projector', 'journey', 'classroom', 'cast'];
 const SCREEN_REASONS = ['manual', 'schedule', 'hidden', 'off', 'always', 'black', 'preview'];
@@ -64,8 +65,16 @@ function shortName(v) {
 
 // ── the label printer ────────────────────────────────────────────────────────
 
-/** What the last look at the printer said. `look` is spooler.js cachedPrinterCheck, as it is. */
-function printerState(look, now) {
+/** Windows' own line of waiting tags as the look found it, or null: nobody could read it. */
+const lineOf = (look) => (isObject(look.spooler) && look.spooler.unknown !== true ? look.spooler : null);
+
+/**
+ * What the last look at the printer said. `look` is spooler.js cachedPrinterCheck, as it is; `before` is
+ * the last line of waiting tags that could be read, {at, line}. A printer that is off often shows only
+ * there, so a look that could not read the line is half a look: the line before it still counts while it
+ * is not too old, and after that nobody knows.
+ */
+function printerState(look, now, before) {
   if (!isObject(look)) return NOT_KNOWN;
   const at = moment(look.checkedAt);
   if (at === NOT_KNOWN || now - at > PRINTER_LOOK_MAX_MS || at - now > MINUTE) return NOT_KNOWN;
@@ -75,11 +84,10 @@ function printerState(look, now) {
   if (types.has('printerCheckFailed')) return NOT_KNOWN;
   const status = typeof look.printerStatus === 'number' ? look.printerStatus : NaN;
   if (Object.hasOwn(PRINTER_TROUBLE, status)) return PRINTER_TROUBLE[status];
-  const line = look.spooler;
-  if (isObject(line) && line.unknown !== true) {
-    if (Array.isArray(line.errorStatuses) && line.errorStatuses.length) return 'stuck';
-    if (typeof line.oldestAgeMs === 'number' && line.oldestAgeMs >= STUCK_MS) return 'stuck';
-  }
+  const line = lineOf(look) || (before && now - before.at <= PRINTER_LOOK_MAX_MS && before.at <= at ? before.line : null);
+  if (!line) return NOT_KNOWN;
+  if (Array.isArray(line.errorStatuses) && line.errorStatuses.length) return 'stuck';
+  if (typeof line.oldestAgeMs === 'number' && line.oldestAgeMs >= STUCK_MS) return 'stuck';
   return PRINTER_OK.has(status) ? 'ok' : NOT_KNOWN;
 }
 
@@ -165,7 +173,7 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *                    job-puller.js status(), with the four in WIRING 1 below: NOT HANDED OUT YET
  *   bell             main.js screenBell.status() (print-server/station-wake.js), screen computers only
  *   printerName      main.js currentConfig.printerName
- *   printerLook      print-server/server/spooler.js `cachedPrinterCheck`: NOT HANDED OUT YET
+ *   printerLook      print-server/server/spooler.js `cachedPrinterCheck`, the whole object: NOT HANDED OUT YET
  *   repair           serverModule.printerRepairStatus() (print-server/server/printer-repair.js)
  *   repairAsked      main.js `printerRepairRunning` (fixPrinterConnection)
  *   busy             main.js serverBusy()
@@ -207,6 +215,7 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
   const since = { station: null, update: null };
   // The asks that got no good answer: when the first and the newest were, with no good answer in between.
   let silence = null;
+  let lastLine = null;   // the last line of waiting tags that could be read, and when: {at, line}
 
   // Is this computer printing the tags it is given? The label puller counts the ones that printed and
   // the ones that did not, but not in which order; `tried` is what it had counted at the last read.
@@ -311,12 +320,13 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
     // ── the printer ──
     const look = askObject('printerLook');
     const lookedAt = moment(look.checkedAt);
-    const line = isObject(look.spooler) && look.spooler.unknown !== true ? look.spooler : {};
+    const line = lineOf(look);
+    if (line && lookedAt !== NOT_KNOWN) lastLine = { at: lookedAt, line };
     const repair = askObject('repair');
     const lastFix = isObject(repair.last) ? repair.last : {};
     const asked = ask('repairAsked');
     const fixing = repair.running === true || asked === true ? 'yes' : (repair.running === false && asked !== undefined ? 'no' : NOT_KNOWN);
-    const printer = printerState(look, now);
+    const printer = printerState(look, now, lastLine);
 
     // ── the screen ──
     const info = askObject('displayInfo');
@@ -399,7 +409,7 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
 
       labels: {
         printing: yesNo(ask('busy')),                      // yes | no: main.js serverBusy(), print-server/server/http.js isBusy()
-        waiting: count(line.count),                        // in Windows' own line at the last look: spooler.js summarizeSpoolerJobs()
+        waiting: count(line ? line.count : undefined),                        // in Windows' own line at the last look: spooler.js summarizeSpoolerJobs()
         check: count(Array.isArray(jobs.checkThePrinter) ? jobs.checkThePrinter.length : undefined), // sent, and nobody knows if they came out: job-puller.js status()
         // no | yes | date | key, did the last tag sent here fail, with none printed since: job-puller.js
         // failJob(). date = refused because its night is not this computer's (a wrong date, time or time

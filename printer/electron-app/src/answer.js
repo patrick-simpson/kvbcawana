@@ -28,7 +28,7 @@
 'use strict';
 
 const help = require('../static/help.json');
-const { NOT_KNOWN } = require('./window-facts');
+const { NOT_KNOWN, PRINTER_LOOK_MAX_MS } = require('./window-facts');
 
 const LEVELS = Object.freeze(['ready', 'waiting', 'working', 'look', 'stopped']);
 
@@ -102,6 +102,7 @@ const WORDS = {
     stuck: { sentence: 'Look at the label printer.', small: 'A tag was sent to it and has not printed.', row: 'A tag is stuck in line.' },
     printerchecking: { row: 'Not looked at yet.' },
     printerold: { row: 'Not looked at since {time}.' },
+    printerunsure: { row: 'Windows gave no clear answer about it.' },
     printerok: { row: 'Windows sees nothing wrong with it.' },
 
     // the internet and the sign-in, on a computer that prints
@@ -209,6 +210,7 @@ const STATES = {
   stuck: badPrinter(),
   printerchecking: { level: 'working' },
   printerold: { level: 'working' },
+  printerunsure: { level: 'working' },
   printerok: { level: 'ready' },
 
   netgone: { level: 'stopped', button: LOOK_AGAIN },
@@ -282,6 +284,7 @@ function printerState(f) {
     const failed = p.lastFix === 'failed' && known(p.lastFixAt) && f.at - p.lastFixAt < FIX_FAILED_MS;
     return { id: failed && (id === 'off' || id === 'missing') ? 'stilloff' : id };
   }
+  if (known(p.ageMs) && p.ageMs <= PRINTER_LOOK_MAX_MS) return { id: 'printerunsure' }; // it was looked at just now
   const time = lookedToday(f);
   return time ? { id: 'printerold', time } : { id: 'printerchecking' };
 }
