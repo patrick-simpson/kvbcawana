@@ -441,6 +441,10 @@ function createPrinterRepair(deps) {
     }
     const wasReady = probeReady(before);
     const done = () => finish(wasReady ? 'was-fine' : 'fixed');
+    // Windows calls the printer ready but a label failed lately: "ready" is not the end of an automatic
+    // repair, the stronger steps still come (a manual one climbs the whole ladder anyway).
+    const failing = !manual && recentFailureNow();
+    const goOn = (next) => wasReady && failing && level >= next;
     let stopReason = null;   // the first step Windows refused, if nothing deeper ran
 
     // Step 1: Bluetooth off and on.
@@ -451,7 +455,7 @@ function createPrinterRepair(deps) {
         step('this computer has no Bluetooth the app can switch'); stopReason = 'no-radio';
       } else if (!radio.ok) { step(`Windows said: ${radio.access}`); stopReason = 'denied'; } else {
         if (radio.resumed) step('turned off "use printer offline"');
-        if (await waitReady(name, step)) return done();
+        if (await waitReady(name, step)) { if (!goOn(LEVEL.wake)) return done(); step('Windows says the printer is ready, but a label failed lately: going on to the next step'); }
       }
     }
     if (level < LEVEL.wake) return finish(stopReason || 'still-offline');
@@ -464,7 +468,7 @@ function createPrinterRepair(deps) {
       if (w.restarted) step(`sent ${w.restarted} stuck label${w.restarted === 1 ? '' : 's'} again`);
     }
     try { if (deps.restartHelper) { deps.restartHelper(); step('restarted the app\'s print helper'); } } catch { /* never in the way */ }
-    if (await waitReady(name, step)) return done();
+    if (await waitReady(name, step)) { if (!goOn(LEVEL.full)) return done(); step('Windows says the printer is ready, but a label failed lately: going on to the next step'); }
     if (level < LEVEL.full) return finish('still-offline');
 
     // Step 3: the full reset, once its one-time setup is done.
@@ -491,7 +495,10 @@ function createPrinterRepair(deps) {
     }).then((r) => {
       running = null;
       const good = r.outcome === 'fixed' || r.outcome === 'was-fine';
-      if (good) { autoTries = 0; lastFailureAt = null; }
+      // An automatic repair that found the printer ready while a label failed lately did not fix
+      // those labels: the count and the failed label stay, so the next try is a stronger one.
+      const notTheCause = trigger !== 'manual' && r.outcome === 'was-fine' && recentFailureNow();
+      if (good && !notTheCause) { autoTries = 0; lastFailureAt = null; }
       if (trigger === 'manual') autoTries = 0;
       else if (r.outcome === 'fixed') alert('Label printer reconnected', 'The app reset the connection and the label printer is back. Labels waiting will print now.');
       else if (!good && r.outcome !== 'not-bluetooth' && autoTries >= AUTO_TRIES_MAX) {
@@ -504,6 +511,9 @@ function createPrinterRepair(deps) {
 
   /** A label did not print (a definite failure): remember it for the next look. */
   function noteFailure() { lastFailureAt = now(); }
+  /** A label went to the printer without error: the failed label is no longer "lately". */
+  function noteSuccess() { lastFailureAt = null; }
+  function recentFailureNow() { return lastFailureAt != null && now() - lastFailureAt < FAILURE_FRESH_MS; }
 
   /**
    * After each printer check: start a repair by itself when there is a reason.
@@ -514,7 +524,7 @@ function createPrinterRepair(deps) {
     const warnings = s.warnings || [];
     const sp = s.spooler || {};
     const errs = (sp.errorStatuses || []).join(',').toLowerCase();
-    const recentFailure = lastFailureAt != null && t - lastFailureAt < FAILURE_FRESH_MS;
+    const recentFailure = recentFailureNow();
     const wanted = repairWanted({
       offline: warnings.some((w) => w && w.type === 'printerOffline'),
       backlog: !!sp.stuck && /offline|error|blocked/.test(errs),
@@ -578,7 +588,7 @@ function createPrinterRepair(deps) {
     return [{ type: 'printerRepairFailed', message: `The app tried ${AUTO_TRIES_MAX} times to reconnect the label printer (Bluetooth, then deeper resets) and it is still not ready. ${last.message}` }];
   }
 
-  return { repair, afterCheck, noteFailure, status, warnings, checkFullReset, setupFullReset };
+  return { repair, afterCheck, noteFailure, noteSuccess, status, warnings, checkFullReset, setupFullReset };
 }
 
 module.exports = {

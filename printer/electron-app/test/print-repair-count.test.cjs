@@ -42,3 +42,55 @@ describe('the repair count goes back to 0 only when no label failed lately', () 
     assert.equal(r.status().autoTries, 0);
   });
 });
+
+describe('the count and the failed label (a printer Windows calls ready while labels fail)', () => {
+  const READY = { found: true, status: 3, workOffline: false, port: 'COM5', bluetooth: true, devices: [], radio: 'On' };
+  function rig() {
+    let t = 1_000_000;
+    const ran = [];
+    const state = { probe: READY };
+    const kinds2 = new Map([[repairMod.RADIO_SCRIPT, 'radio'], [repairMod.PROBE_SCRIPT, 'probe'], [repairMod.WAKE_SCRIPT, 'wake']]);
+    const r = repairMod.createPrinterRepair({
+      runPowerShell: async (args) => {
+        const kind = kinds2.get(Buffer.from(args[1], 'base64').toString('utf16le'));
+        if (kind !== 'probe') ran.push(kind);
+        if (kind === 'radio') return JSON.stringify({ ok: true, access: 'Allowed', before: 'On', after: 'On', resumed: false });
+        if (kind === 'wake') return JSON.stringify({ port: 'COM5', opened: true, restarted: 0 });
+        return JSON.stringify(state.probe);
+      },
+      printerName: () => 'D450', platform: 'win32', now: () => t,
+      sleep: async (ms) => { t += ms; }, tuning: { offMs: 10, waitMs: 9000, pollMs: 3000 },
+    });
+    return { r, ran, state, advance: (ms) => { t += ms; } };
+  }
+  it('a repair that finds the printer ready while a label failed keeps the count, and the next try is the stronger one', async () => {
+    const { r, ran, advance } = rig();
+    r.noteFailure();
+    await r.afterCheck(HEALTHY);
+    assert.equal(r.status().last.outcome, 'was-fine');
+    assert.equal(r.status().autoTries, 1, 'ready is not the end while a label failed');
+    advance(5 * 60 * 1000 + 1); r.noteFailure();
+    await r.afterCheck(HEALTHY);
+    assert.equal(r.status().autoTries, 2);
+    advance(5 * 60 * 1000 + 1); r.noteFailure();
+    await r.afterCheck(HEALTHY);
+    assert.equal(r.status().autoTries, 3);
+    assert.ok(ran.includes('wake'), 'the third try goes on past ready to the wake step');
+  });
+  it('a printer that comes back and prints again gets its count back, so the next drop is repaired again', async () => {
+    const { r, state, advance, ran } = rig();
+    state.probe = OFFLINE;
+    for (let i = 0; i < 4; i++) { await r.afterCheck(DOWN); advance(5 * 60 * 1000 + 1); }
+    assert.equal(r.status().autoTries, 4);
+    r.noteFailure();
+    state.probe = READY;
+    r.noteSuccess();                     // a label printed
+    r.afterCheck(HEALTHY);
+    assert.equal(r.status().autoTries, 0);
+    ran.length = 0;
+    state.probe = OFFLINE;
+    await r.afterCheck(DOWN);            // the second drop
+    assert.equal(r.status().autoTries, 1);
+    assert.ok(ran.includes('radio'));
+  });
+});
