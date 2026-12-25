@@ -206,7 +206,7 @@ function create(o) {
       // clicked. (On Windows this also keeps it out of the taskbar.)
       focusable: false,
       title: 'KVBC Awana: a small card',
-      webPreferences: { preload: staticFile('corner-preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
+      webPreferences: { preload: staticFile('corner-preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
     });
     const mine = win;
     mine.on('closed', () => { if (win === mine) { win = null; ready = false; } });

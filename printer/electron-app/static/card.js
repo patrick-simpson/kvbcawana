@@ -32,7 +32,7 @@
     $('later').textContent = card.later || '';
     $('later').hidden = !card.later;
     // The window is as tall as the card, and never taller than 150.
-    requestAnimationFrame(() => window.corner.size(Math.ceil($('card').getBoundingClientRect().height)));
+    setTimeout(() => window.corner.size(Math.ceil($("card").getBoundingClientRect().height)), 20);
   }
   $('main').addEventListener('click', () => window.corner.press('main'));
   $('later').addEventListener('click', () => window.corner.press('later'));
