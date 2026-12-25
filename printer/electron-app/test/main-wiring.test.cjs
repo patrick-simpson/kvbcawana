@@ -105,6 +105,19 @@ describe('the repair installer download', () => {
     // a refused or timed-out download deletes the partial file and its folder
     assert.match(body, /const fail = [\s\S]*request\.abort\(\)[\s\S]*fs\.unlinkSync\(dest\)[\s\S]*removeRepairDir/);
   });
+  it('a repair that failed says what to do in a box that holds up nothing, and the fault goes to the log', () => {
+    const at = main.indexOf('function sayRepairFailed');
+    const asked = []; const logged = [];
+    const say = new Function('dialog', 'APP_NAME', 'REPAIR_INSTALLER_URL', 'console', `${main.slice(at, main.indexOf('\n}\n', at) + 3)} return sayRepairFailed;`)(
+      { showMessageBox: (box) => { asked.push(box); return Promise.reject(new Error('closed')); } }, 'KVBC Awana', 'https://church.example/app', { error: (...a) => logged.push(a.join(' ')) });
+    assert.equal(say('HTTP 503'), undefined);
+    assert.equal(asked.length, 1);
+    assert.equal(asked[0].message, 'The repair did not work. Nothing was changed.');
+    assert.match(asked[0].detail, /https:\/\/church\.example\/app$/);
+    assert.doesNotMatch(JSON.stringify(asked[0]), /503/, 'no raw fault on the screen');
+    assert.match(logged[0], /HTTP 503/);
+    assert.equal((main.match(/sayRepairFailed\(/g) || []).length, 4, 'the feed, the folder and the download all say it');
+  });
   it('checks the installer\'s sha512 against the feed before it is opened', () => {
     const i = main.indexOf('function downloadRepairInstaller');
     const fn = main.slice(i, main.indexOf('function probeServer', i));
@@ -325,7 +338,7 @@ describe('the tray menu is grouped (owner 2026-11-08: "redesign the context menu
     // The question itself, and that one box is up at a time: test/quit-question.test.cjs. That it is asked: test/main-window.test.cjs.
     for (const dir of ['.', 'src', 'src/display']) {
       for (const f of fs.readdirSync(path.join(__dirname, '..', dir)).filter((n) => /\.c?js$/.test(n))) {
-        assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', dir, f), 'utf8'), /showMessageBoxSync/, `${dir}/${f}: a box that waits must not hold up the tags`);
+        assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', dir, f), 'utf8'), /showMessageBoxSync|showErrorBox/, `${dir}/${f}: a box that waits must not hold up the tags`);
       }
     }
     assert.match(main, /createQuitQuestion\(\{\n  wanted: \(\) => roles\.print === true,\n  ask: \(box\) => dialog\.showMessageBox\(box\),/);

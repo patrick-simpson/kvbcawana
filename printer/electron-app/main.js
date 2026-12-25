@@ -861,8 +861,8 @@ function offerRepairInstall(errMessage, message) {
   dialog.showMessageBox({
     type: 'error',
     title: `${APP_NAME}: the update needs repair`,
-    message: message || 'The last update looks interrupted — part of the app is missing, and labels canNOT print until it is repaired.',
-    detail: 'Fix: reinstall from the latest full installer. Your settings, roster and history are kept.\n\nTechnical detail: ' + errMessage,
+    message: message || 'The last update was cut short and part of the app is missing. No name tags can print until it is repaired.',
+    detail: 'Repair now gets the whole app again. The settings, the list and the print history are kept.\n\nFor the person who looks after it: ' + errMessage,
     buttons: ['Repair now (download installer)', 'Open releases page', 'Close'],
     defaultId: 0,
     cancelId: 2,
@@ -910,13 +910,22 @@ function fetchRepairFeed() {
   });
 }
 
+// The repair did not happen: what to do, in plain words; the fault itself goes to the log.
+// Name tags may be printing meanwhile, so this box must not hold up the app.
+function sayRepairFailed(why) {
+  console.error('[repair] The installer was not run:', why);
+  dialog.showMessageBox({
+    type: 'warning', title: APP_NAME,
+    message: 'The repair did not work. Nothing was changed.',
+    detail: 'Check the internet, then try again. Or open this address in a browser and run the file it gives you:\n' + REPAIR_INSTALLER_URL,
+    buttons: ['OK'],
+  }).catch(() => {});
+}
+
 function downloadAndRunRepairInstaller() {
   fetchRepairFeed().then(
     (feedText) => downloadRepairInstaller(feedText),
-    (err) => dialog.showErrorBox(
-      'Repair not started',
-      'The update feed could not be read, so the installer cannot be checked (' + ((err && err.message) || err) + ').\n\nDownload it manually instead:\n' + REPAIR_INSTALLER_URL
-    )
+    (err) => sayRepairFailed('the update feed could not be read, so the installer cannot be checked (' + ((err && err.message) || err) + ')')
   );
 }
 
@@ -925,7 +934,7 @@ function downloadRepairInstaller(feedText) {
   // fixed name in the shared temp folder that something else could own or swap.
   let where;
   try { where = repairInstaller.makeRepairPath(os.tmpdir()); } catch (e) {
-    dialog.showErrorBox('Repair download failed', ((e && e.message) || 'could not make a temp folder') + '\n\nDownload it manually instead:\n' + REPAIR_INSTALLER_URL);
+    sayRepairFailed((e && e.message) || 'could not make a temp folder');
     return;
   }
   const dest = where.file;
@@ -946,10 +955,7 @@ function downloadRepairInstaller(feedText) {
     try { file.destroy(); } catch { /* ignore */ }
     try { fs.unlinkSync(dest); } catch { /* a half file must never be run */ }
     repairInstaller.removeRepairDir(where.dir);
-    dialog.showErrorBox(
-      'Repair download failed',
-      why + '\n\nDownload it manually instead:\n' + REPAIR_INSTALLER_URL
-    );
+    sayRepairFailed(why);
   };
   // A full disk or a locked temp file is an 'error' on the stream; with no
   // listener it would be an uncaught exception in the main process.
