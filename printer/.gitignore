@@ -48,7 +48,6 @@ households*.csv
 
 # config.json holds pusherSecret and phonePin
 config.json
-!electron-app/renderer/*config*.json
 
 # Check-in history, attendance and the event replay buffer (names + timestamps)
 print-history.json

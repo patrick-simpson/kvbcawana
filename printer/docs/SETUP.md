@@ -4,7 +4,7 @@ First-time setup, after the install in [the README](../README.md#install). Probl
 
 ## 1. First start, and updates
 
-The app opens its window on the setup at the first start: what this computer does (print name tags, run a TV, or both), the church passphrase (which signs this computer in to the sync service), a name for the computer, then the label printer (name tags) and the screen, TV and hours (a TV). Later, tray → *Set up this computer...* opens the same pages as a list, and each saves only itself. The app then lives in the system tray and starts with Windows. Start with Windows is one setting for both roles; the tray, *Screen settings...* and the app's window all set it.
+The app opens its window on the setup at the first start: what this computer does (print name tags, run a TV, or both), the church passphrase (which signs this computer in to the sync service), a name for the computer, then the label printer (name tags) and the screen, TV and hours (a TV). Later, tray → *App* → *Set up this computer...* opens the same pages as a list, and each saves only itself. The app then lives in the system tray and starts with Windows. Start with Windows is one setting for both roles; the tray, *Screen settings...* and the app's window all set it.
 
 A laptop upgrading from an 8.x install is a print server with the screen off and setup done, so it never sees the setup or the screen. The print server listens only on this computer, so Windows has nothing to ask about the network.
 
@@ -55,7 +55,7 @@ What Printing holds (the church-wide settings work from any device; *At the lapt
   print failures (shown only when a tag failed).
 - **This laptop’s sign-in** (At the laptop): this laptop's own sign-in. If the church passphrase is
   ever changed, sign the laptop in again here with the new one. (A computer
-  that has never been signed in is signed in in the app's own window: tray →
+  that has never been signed in is signed in in the app's own window: tray → *App* →
   *Set up this computer...*.) Signing in installs the church's display key, so
   names go out sealed; there is no key to generate or paste any more.
 - **Printers**: the label printer and the backup ("if it fails, print on").

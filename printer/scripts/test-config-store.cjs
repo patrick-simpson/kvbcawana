@@ -114,7 +114,7 @@ console.log('\nconfig-store: merge semantics');
   const before = serverOwnedConfig();
   fs.writeFileSync(p, JSON.stringify(before, null, 2));
 
-  // Exactly what electron-app/renderer/components/SetupWizard.jsx sends.
+  // The three keys the app's setup window saves (electron-app/src/setup-wizard.js).
   const patch = { printerName: 'Backup Printer', checkinUrl: before.checkinUrl, launchOnBoot: true };
   const merged = store.saveConfig(p, patch);
   const onDisk = JSON.parse(fs.readFileSync(p, 'utf8'));
@@ -213,7 +213,7 @@ console.log('config-store: durability');
     /\n {2}"/.test(fs.readFileSync(p, 'utf8')));
 
   // An undefined/null patch must be a no-op read-write, not a wipe. main.js
-  // passes whatever the renderer sent, and IPC can deliver undefined.
+  // passes whatever a page sent, and IPC can deliver undefined.
   const untouched = store.saveConfig(p, undefined);
   check('an empty patch preserves the existing config',
     untouched.phonePin === '1111' && untouched.printerName === 'P');
@@ -235,24 +235,22 @@ console.log('config-store: nobody bypasses the store');
   check('main.js never writes CONFIG_PATH directly',
     !/writeFileSync\(\s*CONFIG_PATH/.test(mainSrc),
     'a direct write to CONFIG_PATH is the exact bug this file guards');
-  check('the save-config IPC handler acts on the merged result',
-    /const config = saveConfig\(patch\)/.test(mainSrc),
-    'it must not pass the renderer patch to startServer/buildTray');
+  // 13.0.0: the page-facing 'save-config' handler and its filter (wizardPatch) are gone. The one window
+  // names what it saves in src/setup-wizard.js (each value checked there, tested in
+  // electron-app/test/setup-wizard.test.cjs) and main.js merges it through the store.
+  check('main.js hands no page the config and has no save-config handler',
+    !/get-config|save-config|rendererView|wizardPatch/.test(mainSrc));
+  check('main.js merges every change through the store (applyConfig)',
+    /function applyConfig\(patch\) \{\n  currentConfig = saveConfig\(patch\);/.test(mainSrc));
 
   const wizardSrc = fs.readFileSync(
-    path.join(__dirname, '..', 'electron-app', 'renderer', 'components', 'SetupWizard.jsx'), 'utf8');
-  check('the setup wizard renders from the merged config it gets back',
-    /onSaved\(result\.config \|\| config\)/.test(wizardSrc));
-}
-
-{
-  const w = store.wizardPatch({ printerName: 'Zebra', checkinUrl: 'https://x.test/', launchOnBoot: false, pin: '1234', syncSession: 'v1.x', schedule: {} });
-  check('the wizard patch keeps only its own three keys',
-    JSON.stringify(Object.keys(w).sort()) === JSON.stringify(['checkinUrl', 'launchOnBoot', 'printerName']), JSON.stringify(w));
-  check('...and drops a key of the wrong type', JSON.stringify(store.wizardPatch({ printerName: 5, launchOnBoot: 'yes' })) === '{}');
-  check('...and anything that is not an object', JSON.stringify(store.wizardPatch(null)) === '{}' && JSON.stringify(store.wizardPatch('x')) === '{}');
-  check('the save-config IPC handler filters the renderer patch',
-    /configStore\.wizardPatch\(rawPatch\)/.test(fs.readFileSync(path.join(__dirname, '..', 'electron-app', 'main.js'), 'utf8')));
+    path.join(__dirname, '..', 'electron-app', 'src', 'setup-wizard.js'), 'utf8');
+  const saved = new Set();
+  for (const m of wizardSrc.matchAll(/deps\.saveConfig\(\{ (\w+)[ :,}]/g)) saved.add(m[1]);
+  check('the setup window saves only its own three keys, one at a time',
+    JSON.stringify([...saved].sort()) === JSON.stringify(['checkinUrl', 'launchOnBoot', 'printerName']), JSON.stringify([...saved]));
+  check('...and the first-time save is the one object of those three',
+    /deps\.saveConfig\(config\);/.test(wizardSrc) && /Object\.assign\(config, \{ printerName: c\.printerName, checkinUrl: url \}\)/.test(wizardSrc));
 }
 
 // ── The check-in page (owner 2026-11-29) ─────────────────────────────────────
@@ -313,11 +311,12 @@ console.log('config-store: the check-in page moves to the church\'s');
   check('main.js moves the address at start', moved > 0);
   check('...before it reads the config for the tray and the print server',
     moved > 0 && moved < mainSrc.indexOf('const config = loadConfig() || {};\n  currentConfig = config;\n  applyLoginItemSettings(config);'));
-  const html = fs.readFileSync(path.join(__dirname, '..', 'electron-app', 'static', 'setup.html'), 'utf8');
-  check('the wizard\'s default is the church\'s page', html.includes(`const DEFAULT_CHECKIN = '${NEW}';`));
-  check('...and its words no longer send people to TwoTimTwo', !/TwoTimTwo's check-in page/.test(html));
-  const jsx = fs.readFileSync(path.join(__dirname, '..', 'electron-app', 'renderer', 'components', 'SetupWizard.jsx'), 'utf8');
-  check('the status window\'s wizard defaults to the church\'s page', jsx.includes(`const DEFAULT_URL = '${NEW}';`));
+  const wiz = fs.readFileSync(path.join(__dirname, '..', 'electron-app', 'src', 'setup-wizard.js'), 'utf8');
+  check('the setup window\'s default is the church\'s page (the store\'s CHECKIN_URL, checked above)',
+    /const \{ CHECKIN_URL \} = require\('\.\/config-store'\);/.test(wiz) && /checkinUrl: cfg\.checkinUrl \|\| CHECKIN_URL,/.test(wiz));
+  const winDir = path.join(__dirname, '..', 'electron-app', 'static', 'window');
+  const winText = fs.readdirSync(winDir).filter((n) => /\.(js|html)$/.test(n)).map((n) => fs.readFileSync(path.join(winDir, n), 'utf8')).join('\n');
+  check('...and the window\'s words no longer send people to TwoTimTwo', !/TwoTimTwo's check-in page/.test(winText));
 }
 
 console.log('');

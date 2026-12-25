@@ -125,6 +125,13 @@ describe('what the pages start from', () => {
     assert.equal(cast.castOn, true);
     assert.equal(cast.screen, 'projector');
   });
+  // The old setup page (13.0.0 took it out) said "Cast is on" only while the Display job was on too
+  // (castOn = roles.display && screen === 'cast'), and a computer that had lost the TV job but last had Cast
+  // chose a screen like any other. state() here reads the screen alone. TODO for the owner of src/setup-wizard.js.
+  it('a computer whose TV job is off, but that last had Cast, is not told that Cast is on the TV', { todo: 'castOn ignores roles.display' }, () => {
+    const off = load({ screenId: 'cast', roles: { print: true, display: false } }).setup.state();
+    assert.equal(off.castOn, false);
+  });
   it('the printers: the label printer first, marked, and never one picked quietly', async () => {
     const list = await load(NEW).setup.printers();
     assert.deepEqual(list.map((p) => p.name), ['D450', 'HP LaserJet 400', 'Fax']);
@@ -371,12 +378,13 @@ describe('the words', () => {
 });
 
 // This check used to sit in site/test/checkin-words.test.mjs. It reads a file that belongs to the app,
-// so after a way-back release (the 12.11.1 setup.html) the site job went red. Here it goes back with the app.
-describe('setup.html words', () => {
-  it('uses the shared passphrase hint and does not send a person to the settings page for the passphrase', () => {
+// so after a way-back release the site job went red. Here it goes back with the app.
+// (13.0.0: the words are the window's, static/window/words.js; the old setup.html is gone.)
+describe('the window\'s passphrase words', () => {
+  it('say who knows it and do not send a person to the settings page for it', () => {
     const fs = require('node:fs');
-    const setup = fs.readFileSync(path.join(__dirname, '..', 'static', 'setup.html'), 'utf8');
-    assert.ok(setup.includes('Type the church passphrase. Ask a director if you don\'t know it.'));
-    assert.ok(!/can be found and changed from/.test(setup));
+    const words = fs.readFileSync(path.join(__dirname, '..', 'static', 'window', 'words.js'), 'utf8');
+    assert.ok(words.includes('Ask a director if you do not know it.'));
+    assert.ok(!/can be found and changed from/.test(words));
   });
 });

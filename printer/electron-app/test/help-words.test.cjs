@@ -94,9 +94,11 @@ describe('the documents name only buttons and places that exist (written-help-5)
     assert.doesNotMatch(t, /port 3456 isn't blocked/i);
   });
 
-  it('the wizard does not promise Chrome opens by itself when the computer starts', () => {
-    const html = fs.readFileSync(path.join(__dirname, '..', 'static', 'setup.html'), 'utf8');
-    assert.doesNotMatch(html, /Opens in Chrome when the computer starts/);
+  it('the window does not promise Chrome opens by itself when the computer starts', () => {
+    for (const f of fs.readdirSync(path.join(__dirname, '..', 'static', 'window')).filter((n) => /\.(js|html)$/.test(n))) {
+      const text = fs.readFileSync(path.join(__dirname, '..', 'static', 'window', f), 'utf8');
+      assert.doesNotMatch(text, /Opens in Chrome when the computer starts/, f);
+    }
   });
 });
 

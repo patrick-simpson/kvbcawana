@@ -8,7 +8,8 @@ const path = require('path');
 
 const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
 const display = fs.readFileSync(path.join(__dirname, '..', 'src', 'display', 'display.js'), 'utf8');
-const setup = fs.readFileSync(path.join(__dirname, '..', 'static', 'setup.html'), 'utf8');
+const page = fs.readFileSync(path.join(__dirname, '..', 'static', 'window', 'index.html'), 'utf8');
+const signing = fs.readFileSync(path.join(__dirname, '..', 'static', 'window', 'bits.js'), 'utf8');
 const preload = fs.readFileSync(path.join(__dirname, '..', 'static', 'window', 'preload.cjs'), 'utf8');
 
 describe('main.js keeps the roles apart', () => {
@@ -72,13 +73,14 @@ describe('the setup', () => {
   });
 
   it('a strict CSP and the brand kit from the print server\'s mirror', () => {
-    assert.match(setup, /Content-Security-Policy" content="default-src 'none';/);
-    assert.match(setup, /href="\.\.\/\.\.\/print-server\/public\/brand\/fonts\.css"/);
+    assert.match(page, /Content-Security-Policy" content="default-src 'none';/);
+    // static/window is one folder deeper than static: three up is printer/ in development and resources/ installed.
+    assert.match(page, /href="\.\.\/\.\.\/\.\.\/print-server\/public\/brand\/fonts\.css"/);
     assert.ok(fs.existsSync(path.join(__dirname, '..', '..', 'print-server', 'public', 'brand', 'fonts.css')));
   });
 
   it('never stores the passphrase: main.js only hands it through', () => {
-    assert.match(setup, /\$\('pass'\)\.value = '';/);
+    assert.match(signing, /box\.value = '';/);
     assert.doesNotMatch(main, /(saveConfig|applyConfig)\(\{[^}]*passphrase/);
     assert.doesNotMatch(main, /(let|const|var) \w*[pP]assphrase/, 'no copy of it is kept');
     assert.doesNotMatch(main, /console\.\w+\([^)]*passphrase/);
@@ -131,8 +133,8 @@ describe('the old windows are gone (13.0.0)', () => {
     assert.doesNotMatch(main, /statusHandle|createSetupWindow|setupWindow|openWizard|createSetupWizard|preload\.js'|'dist'/);
     assert.equal((main.match(/new BrowserWindow\(/g) || []).length, 1, 'only the hidden one that lists the printers');
     assert.equal((main.match(/createAppWindow\(/g) || []).length, 1);
-    // What is left over ipcMain in this file is the local half of the /settings hook.
-    assert.deepEqual([...main.matchAll(/ipcMain\.(?:handle|on)\('([^']+)'/g)].map((m) => m[1]), ['roles:get', 'roles:set']);
+    // Every call of the window is answered in src/app-window.js (tested above): main.js has no ipcMain of its own.
+    assert.doesNotMatch(main, /ipcMain|roles:get|roles:set|deviceSnapshot|fromOwnPage/);
   });
 });
 

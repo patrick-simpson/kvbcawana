@@ -4,7 +4,7 @@
 // state together and a stale field (an old download error above all) can
 // never outlive the event that made it untrue. No Electron, no timers.
 //
-// The state object (the one main.js shows in the tray and the status window,
+// The state object (the one main.js shows in the tray and the window's foot,
 // and src/update-progress.js turns into the word /settings shows):
 //   checking     a feed check is running
 //   available    version being downloaded, or already downloaded
@@ -15,7 +15,7 @@
 //
 // Events (main.js maps electron-updater onto them):
 //   checking, available {version}, not-available, progress {percent...},
-//   downloaded {version}, error, plus the two for the status window's own
+//   downloaded {version}, error, plus the two for the window's
 //   "check now": check-requested (forget "up to date") and check-failed (the
 //   check could not reach the feed: stop spinning, say nothing).
 
@@ -85,7 +85,7 @@ function transition(state, event, payload, { downloading = false } = {}) {
 const ENDS_DOWNLOAD = new Set(['not-available', 'downloaded', 'error']);
 
 // A holder with ONE long-lived state object (main.js passes it around by
-// reference: the status window's IPC, the /settings report), updated in place.
+// reference: the window's facts, the /settings report), updated in place.
 function createUpdateState({ progress = createProgress() } = {}) {
   const state = initialState();
   function apply(event, payload) {
