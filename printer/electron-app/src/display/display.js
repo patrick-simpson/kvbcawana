@@ -365,7 +365,10 @@ function createDisplay(opts) {
     // on a one-monitor PC, must not bury the window they are working in. Only then:
     // this runs every minute, and Settings left open jumped in front of the Cast
     // controls each time.
-    else if ((hidden || moved) && config && !config.isDestroyed() && config.isVisible()) config.moveTop();
+    else if (hidden || moved) {
+      if (config && !config.isDestroyed() && config.isVisible()) config.moveTop();
+      if (opts.onShown) opts.onShown(); // the app's own window (main.js)
+    }
     updateTray();
   }
 
@@ -1088,6 +1091,16 @@ function createDisplay(opts) {
       castReset();
       return true;
     }, () => false);
+  }
+
+  /** The Cast control window to the front. False when there is none. */
+  function openCastControls() {
+    const w = castDesk.window();
+    if (!w) return false;
+    if (w.isMinimized()) w.restore();
+    w.show();
+    w.focus();
+    return true;
   }
 
   /**
@@ -1907,7 +1920,7 @@ function createDisplay(opts) {
   /** For the tray tooltip and the /settings hook. */
   function info() {
     if (!running) loadState();
-    return { running, settings: state.settings, monitor: state.display, status: running ? statusLine() : null };
+    return { running, settings: state.settings, monitor: state.display, status: running ? statusLine() : null, castReturn: state.castReturn };
   }
 
   /**
@@ -1935,7 +1948,7 @@ function createDisplay(opts) {
     start, stop, isRunning: () => running, facts, calendar,
     menuItems, menuGroups, statusLine, requestShow, openConfigurator, openChooser,
     hideScreen, followHours, reloadScreen, cancelShutdown,
-    prepareInstall, cancelInstall, beforeQuit, configure, showScreen, castOn, castOff, castReset, askCastReset, castKick, info, log,
+    prepareInstall, cancelInstall, beforeQuit, configure, showScreen, castOn, castOff, castReset, askCastReset, castKick, openCastControls, info, log,
   };
 }
 

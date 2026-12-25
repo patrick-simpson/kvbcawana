@@ -4,53 +4,53 @@
 // address, file, command, printer name or text ever comes from the window. Electron-free
 // (test/window-actions.test.cjs).
 //
-// `today`: the function that does it now, as [file, function]; or 'new' when no function does, with
-// `note` saying where the piece is. `needs`: the job this computer must have ('print' or 'screen').
+// `needs`: the job this computer must have ('print' or 'screen'). `values`: its own short list of values.
+// src/window-do.js does each of them and says what came of it (its test keeps the two lists the same).
 // What a button SAYS is in src/answer.js (WORDS), with every other word.
+// PAGES: the pages the window has. It may only be turned to one of these.
 'use strict';
 
 const help = require('../static/help.json');
 const { CHOOSABLE } = require('./display/screens');
 
-const MAIN = 'main.js';
-const DISPLAY = 'src/display/display.js';
-
+const PAGES = Object.freeze(['home', 'help', 'owner', 'setup', 'does', 'sign', 'name', 'printer', 'screen', 'tv', 'hours', 'off', 'check']);
 const HELP_CARDS = Object.freeze(['paper', ...help.problems.map((p) => p.id)]);
 
 const ACTIONS = Object.freeze({
   // ── name tags ──
-  'open-checkin': { today: [MAIN, 'openExternalSafely'], needs: 'print', note: 'with config.checkinUrl, never an address from the window' },
-  'print-missing-tag': { today: [MAIN, 'openExternalSafely'], needs: 'print', note: 'opens the check-in page, where + has Reprint a name tag' },
-  'print-test-tag': { today: 'new', needs: 'print', note: 'the old status window asks the print server itself (renderer/components/StatusPanel.jsx printTestLabel)' },
-  'fix-printer': { today: [MAIN, 'fixPrinterConnection'], needs: 'print' },
-  'looked-at-printer': { today: [MAIN, 'stationClick'], needs: 'print', note: "with 'clear-check'" },
-  'start-printing': { today: [MAIN, 'startServer'], needs: 'print' },
-  'allow-full-reset': { today: [MAIN, 'setUpFullPrinterReset'], needs: 'print' },
+  'open-checkin': { needs: 'print' },
+  'print-missing-tag': { needs: 'print' },     // opens the check-in page, where + has Reprint a name tag
+  'print-test-tag': { needs: 'print' },
+  'fix-printer': { needs: 'print' },
+  'looked-at-printer': { needs: 'print' },
+  'start-printing': { needs: 'print' },
+  'allow-full-reset': { needs: 'print' },
   // ── this computer ──
-  'sign-in': { today: [MAIN, 'openWizard'] },
-  'set-up': { today: [MAIN, 'openWizard'] },
-  'look-again': { today: 'new', note: "the print server's afterWake() looks at the printer again and asks for tags; src/device-sync.js wake() asks the church service. main.js calls them only after sleep" },
-  'install-update': { today: [MAIN, 'installUpdateNow'] },
-  'look-for-update': { today: 'new', note: "written inside main.js statusHandle('check-for-updates')" },
-  'open-log': { today: [MAIN, 'openTheLog'] },
-  'open-settings-page': { today: [MAIN, 'openExternalSafely'], note: 'with SETTINGS_URL, never an address from the window' },
-  'start-with-windows': { today: [MAIN, 'setAutostart'], values: Object.freeze(['on', 'off']) },
-  // ── help, inside the window itself ──
-  'show-paper-way': { today: 'new', note: 'static/help.json paper' },
-  'show-help': { today: 'new', values: HELP_CARDS, note: 'static/help.json problems' },
+  'sign-in': {},
+  'set-up': {},
+  'look-again': {},
+  'install-update': {},
+  'look-for-update': {},
+  'open-log': {},
+  'open-settings-page': {},
+  'start-with-windows': { values: Object.freeze(['on', 'off']) },
+  // ── help, inside the window itself (static/help.json) ──
+  'show-paper-way': {},
+  'show-help': { values: HELP_CARDS },
   // ── the TV ──
-  'show-screen': { today: [DISPLAY, 'requestShow'], needs: 'screen' },
-  'hide-screen': { today: [DISPLAY, 'hideScreen'], needs: 'screen' },
-  'follow-hours': { today: [DISPLAY, 'followHours'], needs: 'screen' },
-  'choose-screen': { today: [DISPLAY, 'configure'], needs: 'screen', values: Object.freeze(CHOOSABLE.map((s) => s.id)), note: 'with {screen}' },
-  'choose-tv': { today: [DISPLAY, 'openChooser'], needs: 'screen' },
-  'reload-screen': { today: [DISPLAY, 'reloadScreen'], needs: 'screen' },
-  'keep-computer-on': { today: [DISPLAY, 'cancelShutdown'], needs: 'screen' },
-  'open-screen-settings': { today: [DISPLAY, 'openConfigurator'], needs: 'screen' },
-  'start-cast': { today: [DISPLAY, 'castOn'], needs: 'screen' },
-  'stop-cast': { today: [DISPLAY, 'castOff'], needs: 'screen' },
-  'clear-cast': { today: [DISPLAY, 'askCastReset'], needs: 'screen' },
-  'disconnect-visitor': { today: [DISPLAY, 'castKick'], needs: 'screen' },
+  'show-screen': { needs: 'screen' },
+  'hide-screen': { needs: 'screen' },
+  'follow-hours': { needs: 'screen' },
+  'choose-screen': { needs: 'screen', values: Object.freeze(CHOOSABLE.map((s) => s.id)) },
+  'choose-tv': { needs: 'screen' },
+  'reload-screen': { needs: 'screen' },
+  'keep-computer-on': { needs: 'screen' },
+  'open-screen-settings': { needs: 'screen' },
+  'start-cast': { needs: 'screen' },
+  'stop-cast': { needs: 'screen' },
+  'open-cast-controls': { needs: 'screen' },
+  'clear-cast': { needs: 'screen' },
+  'disconnect-visitor': { needs: 'screen' },
 });
 for (const a of Object.values(ACTIONS)) Object.freeze(a);
 
@@ -73,4 +73,4 @@ function checkAction(name, value, roles) {
   return value === undefined || value === null ? { ok: true, name, value: null } : NO;
 }
 
-module.exports = { ACTIONS, HELP_CARDS, checkAction };
+module.exports = { ACTIONS, HELP_CARDS, PAGES, checkAction };

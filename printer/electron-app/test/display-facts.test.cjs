@@ -124,6 +124,33 @@ describe('what the TV does right now', () => {
   });
 });
 
+describe('the app\'s own window beside a screen', () => {
+  it('is told when a screen comes up or moves, and not every minute', async () => {
+    let shown = 0;
+    start(CLUB_NIGHT, { opts: { onShown: () => { shown += 1; } } });
+    await drawn(w.tv());
+    await pass(2 * S);
+    const first = shown;
+    expect(first > 0).toBe(true);
+    await pass(3 * MIN);
+    expect(shown).toBe(first);
+    w.display.showScreen('projector');
+    await drawn(w.tv());
+    await pass(2 * S);
+    expect(shown > first).toBe(true);
+  });
+
+  it('the Cast controls come to the front when asked, and there are none without Cast', async () => {
+    start(THURSDAY, { state: { settings: { screen: 'cast' }, castReturn: 'lobby' } });
+    const desk = w.window('Cast control');
+    desk.calls.length = 0;
+    expect(w.display.openCastControls()).toBe(true);
+    expect(desk.calls).toEqual(['show', 'focus']);
+    w.display.castOff();
+    expect(w.display.openCastControls()).toBe(false);
+  });
+});
+
 describe('what the window can ask', () => {
   it('put away, follow its hours, load again: the same as the tray menu', async () => {
     start(CLUB_NIGHT);
