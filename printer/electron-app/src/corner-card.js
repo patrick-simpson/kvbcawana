@@ -43,6 +43,7 @@ const POLL_MS = 5 * 1000;
 const PRESS_GAP_MS = 2000;              // a second press of the same button inside this is ignored
 const MAX_WIDTH = 380;
 const MAX_HEIGHT = 150;
+const MAX_HEIGHT_FLAT = 190;            // the flat card has no picture to keep it short: two lines of title and of small line must never be cut
 const MARGIN = 16;
 const PRESS_GUARD_MS = 600;             // a finger already on its way to a tile when the card pops up
 const FLAT_BELOW = 1500;                // a work area narrower than this gets the flat card: no picture
@@ -224,7 +225,7 @@ function create(o) {
     if (!win || win.isDestroyed()) return;
     const wa = workArea();
     const width = widthFor(wa);
-    const h = Math.max(60, Math.min(MAX_HEIGHT, Math.round(height || win.getContentSize()[1] || 120)));
+    const h = Math.max(60, Math.min(flat() ? MAX_HEIGHT_FLAT : MAX_HEIGHT, Math.round(height || win.getContentSize()[1] || 120)));
     win.setBounds({ x: wa.x + wa.width - width - MARGIN, y: wa.y + wa.height - h - MARGIN, width, height: h });
   }
 
@@ -363,4 +364,4 @@ function create(o) {
   };
 }
 
-module.exports = { decide, hush, create, kindOf, mainMonitorIsTv, emptyMemory, CARD_WORDS, PRESS_GUARD_MS, FLAT_BELOW, widthFor, KIND_OF, LOOK, HOLD_MS, HUSH_MS, UPDATED_MS, POLL_MS, MAX_WIDTH, MAX_HEIGHT };
+module.exports = { decide, hush, create, kindOf, mainMonitorIsTv, emptyMemory, CARD_WORDS, PRESS_GUARD_MS, FLAT_BELOW, widthFor, KIND_OF, LOOK, HOLD_MS, HUSH_MS, UPDATED_MS, POLL_MS, MAX_WIDTH, MAX_HEIGHT, MAX_HEIGHT_FLAT };

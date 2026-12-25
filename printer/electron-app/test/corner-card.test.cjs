@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { answer } = require('../src/answer');
 const { nothingKnown } = require('../src/window-facts');
-const { decide, hush, create, emptyMemory, widthFor, CARD_WORDS, HOLD_MS, HUSH_MS, UPDATED_MS, MAX_WIDTH, MAX_HEIGHT, PRESS_GUARD_MS, FLAT_BELOW } = require('../src/corner-card');
+const { decide, hush, create, emptyMemory, widthFor, CARD_WORDS, HOLD_MS, HUSH_MS, UPDATED_MS, MAX_WIDTH, MAX_HEIGHT, MAX_HEIGHT_FLAT, PRESS_GUARD_MS, FLAT_BELOW } = require('../src/corner-card');
 
 const MIN = 60 * 1000;
 const NOW = Date.UTC(2027, 0, 6, 22, 40);
@@ -319,14 +319,14 @@ describe('the small card\'s window', () => {
     assert.equal(w.calls.some((x) => x[0] === 'focus' || x[0] === 'show'), false);
   });
 
-  it('sits in the bottom right corner of the main monitor, at most 380 x 150, inside its work area', () => {
+  it('sits in the bottom right corner of the main monitor, at most 380 x 150 (190 tall when flat), inside its work area', () => {
     for (const wa of [{ x: 0, y: 0, width: 1366, height: 728 }, { x: 0, y: 0, width: 1920, height: 1032 }]) {
       const c = makeCard({ wa });
       c.at(0); c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
       const w = c.made[0];
       w.ipcHandlers['corner:size']({ sender: w.webContents }, 400);
       const b = w.bounds;
-      assert.ok(b.width <= 380 && b.height <= 150, JSON.stringify(b));
+      assert.ok(b.width <= 380 && b.height <= (wa.width < FLAT_BELOW ? MAX_HEIGHT_FLAT : 150), JSON.stringify(b));
       assert.ok(b.x + b.width <= wa.width && b.y + b.height <= wa.height);
       assert.ok(b.x > wa.width / 2 && b.y > wa.height / 2);
     }
@@ -360,6 +360,16 @@ describe('the small card\'s window', () => {
     c.at(HOLD_MS + PRESS_GUARD_MS + 10);
     w.ipcHandlers['corner:press']({ sender: w.webContents }, 'main');
     assert.deepEqual(c.acts, [['fix-printer', null]]);
+  });
+
+  it('lets the flat card be taller than 150, so two lines of words and two of small line are not cut', () => {
+    const c = makeCard({ wa: { x: 0, y: 0, width: 1280, height: 800 } });
+    c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
+    const w = c.made[0];
+    w.ipcHandlers['corner:size']({ sender: w.webContents }, 168);
+    assert.equal(w.bounds.height, 168);
+    w.ipcHandlers['corner:size']({ sender: w.webContents }, 400);
+    assert.equal(w.bounds.height, MAX_HEIGHT_FLAT);
   });
 
   it('asks for the flat card (no picture, the small line kept) on a work area narrower than 1500, and not on a wide one', () => {
