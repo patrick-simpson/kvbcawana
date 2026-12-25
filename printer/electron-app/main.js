@@ -33,6 +33,7 @@ const { createAppWindow } = require('./src/app-window');
 const { createWindowFacts, nothingKnown, tagsTodayFrom } = require('./src/window-facts');
 const { answer, about } = require('./src/answer');
 const { createWindowDo, pageFor } = require('./src/window-do');
+const { trayLook } = require('./src/tray-look');
 const { ownerRows } = require('./src/owner-rows');
 const { createAskAgain } = require('./src/ask-again');
 const { createNotices, NOTICES } = require('./src/notices');
@@ -131,6 +132,7 @@ let appWindow = null;     // src/app-window.js: THE window
 let windowFacts = null;   // src/window-facts.js: what it is made from
 let setup = null;         // src/setup-wizard.js: what answers its setup pages
 let askAgain = null;      // src/ask-again.js: the second ask that tells a blip from an outage
+let trayNow = { line: '', trouble: false }; // src/tray-look.js: the window's sentence, for the icon near the clock
 let syncSession = null;   // src/sync-session.js
 let syncClient = null;    // print-server/sync-client.js (loaded in app.whenReady)
 let deviceSync = null;    // src/device-sync.js: this computer's row on /settings
@@ -453,11 +455,32 @@ function windowState(facts) {
 
 // ─── Tray ─────────────────────────────────────────────────────────────────────
 
-function buildTray(config) {
+/** The picture near the clock: the printer, with a warning sign while something needs a person. */
+function trayPicture(trouble) {
+  if (trouble) {
+    // One picture in the sizes Windows asks for at 100, 125, 150 and 200 percent (scripts/make-trouble-icon.cjs).
+    const picture = nativeImage.createEmpty();
+    for (const size of [16, 20, 24, 32]) {
+      const file = path.join(__dirname, 'build', `icon-trouble-${size}.png`);
+      if (fs.existsSync(file)) picture.addRepresentation({ scaleFactor: size / 16, width: size, height: size, buffer: fs.readFileSync(file) });
+    }
+    if (!picture.isEmpty()) return picture;
+  }
   const iconPath = getIconPath();
-  const icon = iconPath
-    ? nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 })
-    : nativeImage.createEmpty();
+  return iconPath ? nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 }) : nativeImage.createEmpty();
+}
+
+/** The tray says what the window says. Looked at every few seconds, painted only when it changed. */
+function lookForTray() {
+  let next = { line: '', trouble: false };
+  try { const facts = windowFacts.read(); next = trayLook(facts, answer(facts)); } catch { /* nothing to say yet */ }
+  if (next.line === trayNow.line && next.trouble === trayNow.trouble) return;
+  trayNow = next;
+  refreshTray();
+}
+
+function buildTray(config) {
+  const icon = trayPicture(trayNow.trouble);
 
   if (!tray) {
     tray = new Tray(icon);
@@ -470,17 +493,20 @@ function buildTray(config) {
   const failed = roles.print && serverState.status === 'failed';
   const named = roles.name ? `${APP_NAME}: ${roles.name}` : APP_NAME;
   const tip = [named];
+  const up = roles.display && display && display.isRunning() ? display.statusLine() : '';
   if (failed) tip.push('Name tags are not printing. Click to see why.');
-  else if (roles.print) tip.push(`Printing to ${config.printerName || 'the system default printer'}`);
-  if (roles.display && display && display.isRunning()) tip.push(display.statusLine());
-  if (!roles.setupDone) tip.push('Not set up yet. Click to set it up.');
+  else if (!roles.setupDone) tip.push('Not set up yet. Click to set it up.');
+  else if (trayNow.line && (roles.print || trayNow.trouble)) tip.push(trayNow.line); // a TV computer's own line says more
+  if (up) tip.push(up);
   // This computer's row on /settings (src/device-sync.js).
   const dev = deviceSync ? deviceSync.status() : null;
-  if (dev && dev.state === 'signed-out') tip.push('Signed out. Click to sign in.');
-  if (dev && dev.pending) tip.push('Print server off once the last label prints');
+  if (dev && dev.state === 'signed-out' && !/signed (out|in)/.test(trayNow.line)) tip.push('Signed out. Click to sign in.');
+  if (dev && dev.pending) tip.push('Name tags turn off once the last label prints');
   if (updateState.downloaded) tip.push('Update ready, restarting...');
   else if (updateState.progressLine) tip.push(updateState.progressLine);
-  // Windows cuts a tray tooltip at 127 characters.
+  // Windows cuts a tray tooltip at 127 characters: the last lines go, not half a word.
+  while (tip.length > 2 && tip.join('\n').length > 127) tip.pop();
+  if (tip.join('\n').length > 127) tip[0] = APP_NAME;
   tray.setToolTip(tip.join('\n').slice(0, 127));
 
   // Owner 2026-11-08: the menu was messy. Native Windows menu kept; short
@@ -497,7 +523,7 @@ function buildTray(config) {
   if (roles.name) template.push({ label: roles.name, enabled: false });
   const statusLines = [];
   if (groups) statusLines.push(groups.status);
-  if (roles.print && !failed) statusLines.push(`Printing to ${config.printerName || 'the system default printer'}`);
+  if (roles.print && !failed && roles.setupDone && trayNow.line) statusLines.push(trayNow.line);
   for (const line of statusLines.slice(0, 2)) template.push({ label: line, enabled: false });
 
   // Warnings, always top-level.
@@ -1828,6 +1854,8 @@ async function appReady() {
     updateReadyAt: () => updateReady.at,
     installing: () => installInFlight,
   });
+  lookForTray();
+  setInterval(lookForTray, 5000).unref?.();
   setup = createSetup({
     staticDir: path.join(__dirname, 'static'),
     roles: () => roles,

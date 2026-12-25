@@ -10,6 +10,7 @@ const vm = require('vm');
 const { createWindowFacts, tagsTodayFrom, GETTERS, NOT_KNOWN } = require('../src/window-facts');
 const { answer } = require('../src/answer');
 const { pageFor } = require('../src/window-do');
+const { trayLook } = require('../src/tray-look');
 const stationFace = require('../src/station');
 
 const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
@@ -200,8 +201,8 @@ describe('the tray', () => {
     const ctx = {
       APP_NAME: 'KVBC Awana', PORT: 3456, SETTINGS_URL: 'https://s.test', process: { platform: 'win32' }, console: quiet,
       roles: { print: true, display: false, setupDone: true, name: 'Check-in desk', ...roles },
-      getIconPath: () => null, nativeImage: { createEmpty: () => ({}) }, tray: null,
-      Tray: class { on(ev, f) { handlers[ev] = f; } setToolTip(t) { did.tip = t; } setContextMenu() {} setImage() {} },
+      trayPicture: (trouble) => (trouble ? 'warning sign' : 'printer'), trayNow: { line: 'Ready to print name tags.', trouble: false }, tray: null,
+      Tray: class { on(ev, f) { handlers[ev] = f; } setToolTip(t) { did.tip = t; } setContextMenu() {} setImage(i) { did.image = i; } constructor(i) { did.image = i; } },
       Menu: { buildFromTemplate: (t) => { template = t; return t; } },
       serverState: { status: 'running' }, display: null, deviceSync: { status: () => dev }, deviceSession: () => null, updateState: { upToDate: true }, autoUpdater: { checkForUpdates: call('check') },
       stationFace, stationView: () => station, stationClick: call('station'), printerRepairRunning: false, fullResetState: 'ready', fullResetSettingUp: false,
@@ -238,6 +239,58 @@ describe('the tray', () => {
     assert.equal(down.press('⚠ Name tags are not printing'), 'window home');
     assert.equal(down.press('▶ Start printing'), 'startPrinting');
     assert.ok(!down.labels.some((l) => /EADDR/.test(l)) && !/EADDR/.test(down.did.tip || ''));
+  });
+
+  it('it says what the window says, with a warning sign while something needs a person', () => {
+    const good = tray();
+    assert.equal(good.did.tip, 'KVBC Awana: Check-in desk\nReady to print name tags.');
+    assert.equal(good.did.image, 'printer');
+    assert.ok(good.labels.includes('Ready to print name tags.'));
+    assert.ok(!good.labels.some((l) => l.startsWith('Printing to')), 'that said nothing about whether a tag can print');
+    const bad = tray({ over: { trayNow: { line: 'No internet. Use the paper sheet.', trouble: true } } });
+    assert.equal(bad.did.tip, 'KVBC Awana: Check-in desk\nNo internet. Use the paper sheet.');
+    assert.equal(bad.did.image, 'warning sign');
+    const tv = { isRunning: () => true, statusLine: () => 'Lobby screen until 8:00 pm', menuGroups: () => ({ status: 'Showing: x', warnings: [], settingsItem: { label: 's' }, screen: [], cast: [] }) };
+    const only = (trayNow) => tray({ roles: { print: false, display: true }, over: { display: tv, trayNow, deviceSession: () => ({}) } }).did.tip.split('\n').slice(1);
+    assert.deepEqual(only({ line: 'The lobby screen is up.', trouble: false }), ['Lobby screen until 8:00 pm'], 'the TV computer says it once');
+    assert.deepEqual(only({ line: 'The app cannot find the TV.', trouble: true }), ['The app cannot find the TV.', 'Lobby screen until 8:00 pm']);
+    assert.deepEqual(tray({ dev: { state: 'signed-out' }, over: { trayNow: { line: 'This computer is signed out.', trouble: true } } }).did.tip.split('\n').length, 2, 'said once');
+  });
+
+  it('Windows cuts a long tip at 127 characters: whole lines go, the trouble stays', () => {
+    const { tip } = tray({ roles: { name: 'The computer at the check-in desk by the big front door' }, over: { trayNow: { line: 'Tags from the check-in page cannot come in. Use the paper sheet.', trouble: true }, updateState: { progressLine: 'Downloading update v13.0.1, 12 of 90 MB' } } }).did;
+    assert.ok(tip.length <= 127);
+    assert.match(tip, /Use the paper sheet\.$/);
+  });
+
+  it('it looks by itself and paints only what changed; a fault while looking is no news', () => {
+    let painted = 0;
+    let says = { id: 'ready', level: 'ready', sentence: 'Ready.' };
+    const ctx = { windowFacts: { read: () => { if (!says) throw new Error('x'); return { night: { phase: 'club' } }; } }, answer: () => says, trayLook, refreshTray: () => { painted += 1; } };
+    const look = run(`let trayNow = { line: '', trouble: false };\n${fn('function lookForTray(')}`, ctx, '() => { lookForTray(); return { ...trayNow }; }');
+    assert.deepEqual({ ...look() }, { line: 'Ready.', trouble: false });
+    look(); look();
+    assert.equal(painted, 1);
+    says = { id: 'off', level: 'look', sentence: 'The label printer is not connected.' };
+    assert.equal(look().trouble, true);
+    assert.equal(painted, 2);
+    says = null;
+    assert.deepEqual({ ...look() }, { line: '', trouble: false });
+    assert.match(main, /lookForTray\(\);\n  setInterval\(lookForTray, 5000\)/);
+  });
+
+  it('the warning sign has a picture for each size of Windows, and without its files the plain one stays', () => {
+    const made = (files) => {
+      const parts = [];
+      const image = { addRepresentation: (r) => parts.push(r), isEmpty: () => !parts.length };
+      const ctx = { fs: { existsSync: () => files, readFileSync: (f) => path.basename(f) }, path, __dirname: 'app', getIconPath: () => 'icon.png', nativeImage: { createEmpty: () => image, createFromPath: () => ({ resize: () => 'plain' }) } };
+      return { picture: run(fn('function trayPicture('), ctx, 'trayPicture'), parts, image };
+    };
+    const has = made(true);
+    assert.equal(has.picture(true), has.image);
+    assert.deepEqual(has.parts.map((p) => [p.scaleFactor, p.width, p.buffer]), [[1, 16, 'icon-trouble-16.png'], [1.25, 20, 'icon-trouble-20.png'], [1.5, 24, 'icon-trouble-24.png'], [2, 32, 'icon-trouble-32.png']]);
+    assert.equal(has.picture(false), 'plain');
+    assert.equal(made(false).picture(true), 'plain');
   });
 
   it('Quit only asks to quit: the question is asked where every way of quitting comes by', () => {
