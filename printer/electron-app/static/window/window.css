@@ -95,7 +95,7 @@ form label { display: block; } form input { display: block; width: 100%; height:
 /* ── home ── */
 .home { top: calc(var(--table) + 44px); } .home-in { max-width: 1080px; margin: 0 auto; padding: 0 40px 6px; }
 .home h1 { display: flex; gap: 12px; font: 400 clamp(29px, 3.7vw, 42px)/1.14 var(--shout); text-wrap: balance; } .home h1 .mark { margin-top: .02em; }
-.home .small { margin-top: 5px; color: var(--read); font-size: 17.5px; line-height: 1.4; text-wrap: pretty; }
+.home .small { min-height: 1.4em; margin-top: 5px; color: var(--read); font-size: 17.5px; line-height: 1.4; text-wrap: pretty; }
 .cols { display: grid; grid-template: 'do jobs' auto / minmax(0, 1fr) minmax(0, 1fr); gap: 14px 40px; margin-top: 14px; align-items: start; }
 .do { grid-area: do; } .jobs { grid-area: jobs; } .until { grid-area: until; }
 [data-until=yes] .cols { grid-template: 'do until' auto 'jobs until' 1fr / minmax(0, 1fr) minmax(0, 384px); gap: 10px 36px; }
@@ -105,6 +105,8 @@ form label { display: block; } form input { display: block; width: 100%; height:
 .jobs ul { display: grid; } .job { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: center; min-height: 32px; padding: 3px 0; line-height: 1.32; }
 .job .mark { width: 20px; height: 20px; } .job p { flex: 1 1 150px; min-width: 0; color: var(--read); } .job b { color: var(--ink); } .job .btn { flex: none; margin: 3px 0 0 auto; }
 .job .link { flex: none; margin: -7px 0; }
+/* ready or printing: the line about the name tags has room for two lines either way, so nothing moves for a tag */
+[data-fine=yes] .job:first-child { min-height: calc(2 * 1.32em + 6px); }
 .sign { display: flex; gap: 14px; align-items: flex-end; } .sign label { flex: 1; } .sign label span { display: block; margin-bottom: 4px; font-weight: 700; } .sign input { height: 54px; } .sign + .btns { margin-top: 14px; }
 .foot { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 22px; height: 44px; padding: 0 max(24px, 50vw - 500px) 0 max(40px, 50vw - 500px); background: var(--paper); color: var(--soft); font-size: 15px; } .foot p:first-child { flex: 1; } .foot b { margin-right: 14px; color: var(--read); }
 

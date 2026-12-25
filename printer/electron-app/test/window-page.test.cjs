@@ -140,6 +140,30 @@ describe('home shows the answer, whatever it is', () => {
     assert.match(w.doc.getElementById('news').textContent, /^The label printer is not connected\./);
   });
 
+  it('while a tag prints nothing moves: the table stands where it stood, and the printer does not stir', async () => {
+    const w = await openWindow({ motion: true });
+    await w.state(told('both:ready'));
+    // The words as high as the stylesheet makes them at 920 x 640: a line has about 48 letters, and is 21 points high.
+    const lines = (node) => Math.ceil(words(node).length / 48) * 21;
+    const roomForTwo = /\[data-fine=yes\] \.job:first-child \{ min-height: calc\(2 \* 1\.32em/.test(css) && /\.home \.small \{ min-height: 1\.4em;/.test(css);
+    Object.defineProperty(w.page().querySelector('.home-in'), 'offsetHeight', { get() {
+      const [first, ...others] = this.querySelectorAll('.job');
+      const fine = roomForTwo && this.closest('.home').getAttribute('data-fine') === 'yes';
+      const small = this.querySelector('.small');
+      return 90 + (small ? 30 : 0) + Math.max(lines(first), fine ? 42 : 0) + others.reduce((sum, row) => sum + lines(row), 0);
+    } });
+    const seen = [];
+    for (const name of ['both:ready', 'both:printingcount', 'both:printing', 'both:ready']) {
+      await w.state(told(name));
+      seen.push(w.doc.body.style['--table']);
+    }
+    assert.ok(Number.parseInt(seen[0], 10) < 374, 'the words are too few to say anything about the table');
+    assert.deepEqual(seen, Array(4).fill(seen[0]));
+    assert.equal(w.did.moves, 0);
+    await w.state(told('both:off'));                                        // something is wrong: that may be seen
+    assert.ok(w.did.moves > 0);
+  });
+
   it('the keyboard stays where it is while the state changes around it', async () => {
     const w = await openWindow();
     await w.state(told('both:ready'));

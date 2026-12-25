@@ -93,16 +93,17 @@ const scripts = () => [...read('index.html').matchAll(/<script src="([^"]+)"><\/
 
 /**
  * Open the page.
- * @param {{ act?: (name: string, value: any) => any, signIn?: (passphrase: string) => any, owner?: () => any, save?: (patch: any) => any, pc?: any }} [how]
+ * @param {{ act?: (name: string, value: any) => any, signIn?: (passphrase: string) => any, owner?: () => any, save?: (patch: any) => any, pc?: any, motion?: boolean }} [how]
  *   `pc`: the computer that the setup pages are about (window-computer.cjs)
+ *   `motion`: this person has not asked for less motion. `did.moves` counts each small move that was started.
  */
 async function openWindow(how = {}) {
-  const doc = /** @type {any} */ ({ createElement: (tag) => new Node_(tag, doc), on: {}, addEventListener(name, fn) { (doc.on[name] ||= []).push(fn); }, fonts: { load: async () => [] }, activeElement: null, hidden: false });
+  const doc = /** @type {any} */ ({ createElement: (tag) => { const node = new Node_(tag, doc); if (how.motion) node.animate = () => { did.moves += 1; }; return node; }, on: {}, addEventListener(name, fn) { (doc.on[name] ||= []).push(fn); }, fonts: { load: async () => [] }, activeElement: null, hidden: false });
+  const did = { acts: [], signIns: [], saves: [], ready: 0, moves: 0 };
   doc.body = new Node_('body', doc);
   build(read('index.html'), doc);
   doc.querySelector = (selector) => doc.body.querySelector(selector);
   doc.getElementById = (id) => doc.body.querySelector(`#${id}`);
-  const did = { acts: [], signIns: [], saves: [], ready: 0 };
   const pc = how.pc || computer();
   const told = {};
   const kvbc = {
@@ -117,7 +118,7 @@ async function openWindow(how = {}) {
   };
   const window = { kvbc, innerWidth: 920, innerHeight: 640, addEventListener() {} };
   const context = vm.createContext({
-    window, document: doc, matchMedia: () => ({ matches: true }), requestAnimationFrame: (fn) => fn(), console,
+    window, document: doc, matchMedia: () => ({ matches: !how.motion }), requestAnimationFrame: (fn) => fn(), console,
     fetch: async (url) => ({ json: async () => JSON.parse(fs.readFileSync(path.join(WINDOW, url), 'utf8')) }),
   });
   for (const file of scripts()) vm.runInContext(read(file), context, { filename: file });

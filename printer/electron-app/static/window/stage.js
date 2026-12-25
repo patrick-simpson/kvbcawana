@@ -43,7 +43,7 @@ const Stage = (() => {
       [thing.style.width, thing.style.height] = SIZES[id].map((n) => `${n}px`);
       stage.prepend(paint);
       stage.append(thing);
-      parts[id] = { thing, paint, drawn: '' };
+      parts[id] = { thing, paint, drawn: '', look: '' };
     }
     for (const id of ['printer', 'tv']) { chips[id] = el('div', { class: 'chip', 'data-on': 'no' }); stage.append(chips[id]); }
   }
@@ -55,12 +55,15 @@ const Stage = (() => {
     const key = JSON.stringify(about);
     const part = parts[id];
     if (part.drawn === key) return;
-    const first = !part.drawn;
+    // A tag that goes out is no change of the printer: a thing that stirs for every child draws the eye all evening.
+    const look = JSON.stringify(about, (name, value) => (name === 'tag' ? undefined : value));
+    const moves = part.look !== '' && part.look !== look;
     part.drawn = key;
+    part.look = look;
     part.thing.innerHTML = { printer: printerArt, tv: tvArt, sheet: sheetArt, star: starArt, lock: lockArt, laptop: laptopArt, clock: clockArt }[id](...about);
     if (id === 'laptop' && name) part.thing.querySelector('[data-name]').textContent = name;
     // The name and the clock follow what a person is typing or pressing right now: no move for each letter.
-    if (!first && id !== 'laptop' && id !== 'clock') settle(part.thing.firstElementChild);
+    if (moves && id !== 'laptop' && id !== 'clock') settle(part.thing.firstElementChild);
   }
 
   /** One small settling move, when a drawing changes. None for a person who asked for less motion. */

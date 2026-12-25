@@ -5,7 +5,10 @@
 // is in it changed, so a new state never takes the keyboard, or a half typed passphrase, away from anybody.
 'use strict';
 
-/** A tag going out is a normal evening: these three look the same but for the sentence. */
+/**
+ * A tag going out is a normal evening: these three look the same but for the sentence. Their words take the same
+ * room too, whichever of them there are (data-fine, window.css), so the table and the buttons stay where they are.
+ */
 const PRINTING_IS_FINE = ['ready', 'printing', 'printingcount'];
 const SIGN_IN_HERE = ['signedout', 'castout'];
 /** Buttons that are there, but that nobody has to press: white, not yellow. */
@@ -106,8 +109,9 @@ Pages.home = {
     function draw() {
       const { answer, scene, about } = state;
       const level = sentenceMark(state);
-      redraw(answerBox, [level, answer.sentence, answer.small], () => [
-        el('h1', { tabindex: '-1' }, mark(level), el('span', {}, answer.sentence)), answer.small && el('p', { class: 'small' }, answer.small)]);
+      const fine = PRINTING_IS_FINE.includes(answer.id);
+      redraw(answerBox, [level, answer.sentence, answer.small, fine], () => [
+        el('h1', { tabindex: '-1' }, mark(level), el('span', {}, answer.sentence)), (answer.small || fine) && el('p', { class: 'small' }, answer.small)]);
       if (scene.mood !== 'calm') asking = false;             // trouble says enough by itself
       redraw(doBox, [asking, answer.id, answer.button, answer.second, answer.until.length, answer.rows.length, mayCast(state), castIsUp(state)], () => whatToDo(state));
       redraw(toldPlace, toldNow, () => told(toldNow));
@@ -117,6 +121,7 @@ Pages.home = {
       redraw(foot, [about, answer.looked], () => [el('p', {}, about.name && el('b', {}, about.name), answer.looked),
         el('p', {}, about.updateLine || (about.version && `Version ${about.version}`)), link(SAY.forOwner, () => app.go('owner'), { key: 'owner' })]);
       root.dataset.until = answer.until.length ? 'yes' : 'no';
+      root.dataset.fine = fine ? 'yes' : 'no';
       root.dataset.buttons = answer.button || answer.second || asking ? 'yes' : 'no';
       app.fit();
     }
