@@ -125,6 +125,26 @@ describe('the check-in page opens by itself', () => {
     }
   });
 
+  it('the church\'s page, on a TV computer that was given the name tag job later: nobody ever saved an address there', async () => {
+    const store = require('../src/config-store');
+    const { isSafeExternalUrl } = require('../src/safe-url');
+    const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'awana-print-role-'));
+    try {
+      const file = path.join(dir, 'config.json');
+      store.saveConfig(file, { launchOnBoot: true });    // the first setup, a TV and nothing else
+      assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { launchOnBoot: true });
+      store.saveConfig(file, { printerName: 'D450' });   // the setup's printer page, after the job was turned on
+      const start = async (more) => {
+        const w = world({ config: store.loadConfig(file), ...more });
+        w.ctx.isSafeExternalUrl = isSafeExternalUrl;
+        await w.startPrintRole();
+        return opened(w);
+      };
+      assert.deepEqual(await start(), [`browser ${store.CHECKIN_URL} startup`]);
+      assert.deepEqual(await start({ extension: 'updated', argv: ['--updated'] }), [`chrome again ${store.CHECKIN_URL}`]);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+
   it('not when the setup in the window has just turned the job on, the first time or later', async () => {
     for (const how of [{ fromWizard: true }, undefined]) {
       const w = world({ roles: { print: false, setupDone: false } });

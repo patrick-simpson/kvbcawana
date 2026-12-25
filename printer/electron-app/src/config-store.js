@@ -48,11 +48,15 @@ function parseConfig(text) {
 // The config on disk, or null when there is none to be read. A file that
 // cannot be read is restored from its .bak when that parses; the restored
 // config is returned. Nothing is moved aside here: reading never destroys.
+// A config with no check-in page at all reads as the church's: a TV computer that was given the name tag job
+// later never had one saved (13.0.0), and at every start by a person the app said that the address does not
+// look right, about one that nobody had typed. The next save writes it into the file.
 function loadConfig(configPath) {
-  return migrateConfig(readConfig(configPath));
+  const cfg = migrateConfig(readConfig(configPath));
+  return cfg && !cfg.checkinUrl ? { ...cfg, checkinUrl: CHECKIN_URL } : cfg;
 }
 
-// The file as it is on disk (loadConfig lays the check-in page move over it).
+// The file as it is on disk (loadConfig lays the check-in page over it).
 function readConfig(configPath) {
   let text;
   try { text = fs.readFileSync(configPath, 'utf8'); } catch { return null; }
