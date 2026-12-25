@@ -316,6 +316,56 @@ describe('the window before its page has drawn (display-4)', () => {
   });
 });
 
+describe('the monitor has a name on every screen, Cast too: titles and the tray', () => {
+  const { SCREENS } = require('../src/display/screens');
+  /** Everything that names it right now. The tray asks for these at every change, so none of them may ever throw. */
+  const words = () => {
+    const g = w.display.menuGroups();
+    w.display.openChooser();
+    const titles = w.windows.filter((win) => !win.dead).map((win) => win.title || win.options.title);
+    return [...g.warnings, ...g.screen].map((x) => x.label).concat(titles).filter(Boolean);
+  };
+
+  for (const id of Object.keys(SCREENS)) {
+    it(`${id}: on its TV, with the TV gone, with none chosen, and set up in a window`, async () => {
+      const day = id === 'cast' ? '2026-11-12T17:00:00' : CLUB_NIGHT; // Cast goes off by itself on a club night
+      const state = { settings: { screen: id }, castReturn: 'lobby' };
+      const seen = [];
+      let trayFaults = 0;
+      const how = { state, opts: { onChange: () => { try { w.display.menuGroups(); } catch { trayFaults += 1; } } } };
+      start(day, how);
+      await drawn(w.tv());
+      seen.push(...words());
+      w.unplug();
+      await pass(20 * S);
+      expect(/ is not connected \(it will move there when it is\)$/.test(w.tv().title)).toBe(true);
+      const gone = words();
+      expect(gone.filter((x) => / not found: showing in a window$/.test(x)).length).toBe(1);
+      seen.push(...gone);
+      w.display.menuGroups().screen.find((x) => /^Set up on this screen/.test(x.label)).click();
+      expect(/setting up/.test(w.tv().title)).toBe(true);
+      seen.push(...words());
+      await over();
+      start(day, { ...how, state: { ...state, display: null } });
+      await drawn(w.tv());
+      const none = words();
+      expect(none.filter((x) => /^No monitor chosen for .+ yet$/.test(x)).length).toBe(1);
+      seen.push(...none);
+      expect([trayFaults, seen.filter((x) => /undefined|null/.test(x))]).toEqual([0, []]);
+    });
+  }
+
+  it('Cast\'s says that it is Cast\'s', async () => {
+    start('2026-11-12T17:00:00', { state: { settings: { screen: 'cast' }, castReturn: 'lobby' } });
+    await drawn(w.tv());
+    expect(w.display.menuGroups().screen.some((x) => x.label === 'Choose the TV for Cast...')).toBe(true);
+    w.unplug();
+    await pass(20 * S);
+    expect(w.display.menuGroups().warnings.map((x) => x.label)).toEqual(['The TV for Cast not found: showing in a window']);
+    expect(w.tv().title).toBe('KVBC Awana: the TV for Cast is not connected (it will move there when it is)');
+  });
+});
+
 describe('a page that cannot load (display-5, windows-8)', () => {
   const fs = require('node:fs');
   const path = require('node:path');

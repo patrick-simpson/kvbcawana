@@ -48,8 +48,8 @@ const SOURCES_EVERY_MS = 60 * 60 * 1000; // re-read the schedule and feed hourly
 const RETRY_LOAD_MS = 30 * 1000;
 const CURSOR_IDLE_MS = 3000;
 const TV_GONE_MS = 15 * 1000; // how long a TV that Windows lost may take to come back
-// What the volunteer calls the monitor it goes on, in titles and the tray.
-const WHERE = { lobby: 'the lobby TV', projector: 'the projector', journey: 'the Journey screen', classroom: 'the downstairs classroom screen' };
+// What the volunteer calls the monitor it goes on, in titles and the tray: one for every screen of screens.js.
+const WHERE = { lobby: 'the lobby TV', projector: 'the projector', journey: 'the Journey screen', classroom: 'the downstairs classroom screen', cast: 'the TV for Cast' };
 const IPC_HANDLES = ['configure:get', 'configure:set', 'cast:session', 'cast:preview', 'cast:idle', 'cast:slides', 'cast:convert-slides', 'cast:convert-remote', 'cast:import-deck', 'cast:monitors', 'cast:set-monitors', 'cast:identify', 'cast:clicker'];
 const IPC_EVENTS = ['card:cancel', 'chooser:choose', 'chooser:cancel', 'configure:choose-monitor', 'configure:reload-screen',
   'configure:reload-settings', 'configure:open-log', 'configure:cancel-shutdown'];
