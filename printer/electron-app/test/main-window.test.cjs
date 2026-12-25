@@ -324,20 +324,20 @@ describe('the small card in the corner', () => {
     assert.equal(shows({ night: 'club', up: 'yes', tv: NOT_KNOWN, roles: { display: true } }), null, 'it may only have blinked');
   });
 
-  it('a press goes the checked way of the window, and the page it answers with is opened', async () => {
+  it('a press goes the checked way of the window, and what it answers goes to the card: main.js opens nothing by itself', async () => {
     const did = [];
     const object = `(${piece('corner = createCornerCard({', '\n  });\n').replace('corner = createCornerCard(', '')}\n})`;
     let answered = { ok: true, say: '', page: 'sign', card: '' };
     const ctx = { screen: 'the screen', BrowserWindow: 'a window', cardFacts() {}, path, __dirname: 'app', console: quiet, openWindow: (...a) => did.push(['window', ...a]), windowDo: { do: async (...a) => { did.push(['do', ...a]); return answered; } } };
     const given = run('', ctx, object);
-    assert.equal(await given.act('sign-in', null), null, 'done: the card does not open it a second time');
-    assert.deepEqual(did, [['do', 'sign-in', null], ['window', 'sign', '']]);
-    did.length = 0;
-    answered = { ok: false, say: 'x', page: '', card: '' };
-    assert.equal(await given.act('fix-printer', null), answered, 'what it says goes back to the card');
-    assert.deepEqual(did, [['do', 'fix-printer', null]], 'no page: no window over the check-in page');
-    given.open('home');
-    assert.deepEqual(did[1], ['window', 'home', undefined]);
+    for (const one of [answered, { ok: false, say: 'x', page: 'printer', card: '' }, { ok: false, say: 'x', page: '', card: '' }]) {
+      did.length = 0;
+      answered = one;
+      assert.equal(await given.act('fix-printer', null), one);
+      assert.deepEqual(did, [['do', 'fix-printer', null]], 'the card alone knows how late the answer is');
+    }
+    given.open('home', '');
+    assert.deepEqual(did[1], ['window', 'home', '']);
     assert.equal(given.read, ctx.cardFacts);
     for (const file of ['card.html', 'corner-preload.cjs']) assert.ok(fs.existsSync(path.join(__dirname, '..', given.staticFile(file).replace(/^app/, ''))), file);
   });

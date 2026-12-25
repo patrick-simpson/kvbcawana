@@ -1,4 +1,4 @@
-/* The small card: the design's small card (design/things, corner()), made to fit 380 x 150. Paper, navy
+/* The small card: the design's small card (design/things, corner()), 380 wide and as tall as its words, 190 at most. Paper, navy
    rim and hard shadow, a colored plate with the thing on it, ink on orange for the main button. */
 :root { --ink: #231F20; --navy: #1D3263; --paper: #F7F9FC; --orange: #FAA41D; --orange-deep: #C97A08; --rule: #B9C7DA;
   --red: #B82B32; --yellow: #FCB614; --green: #277A43; --blue: #34569A; }

@@ -75,6 +75,15 @@ describe('the pictures of the cards (cards-6)', () => {
     assert.match(src, /PLAIN = \{/);
     assert.doesNotMatch(src, /#2F8A4E|#12162A|#434F70/);
   });
+  it('while it is being put right: the window\'s own calm color, and no cross', () => {
+    const window = {};
+    require('vm').runInNewContext(src, { window });
+    const cross = 'M11 11l16 16M27 11L11 27';
+    const [bad, work] = ['bad', 'work'].map((tone) => window.cardArt.svg('printer', tone, 'printer'));
+    assert.ok(bad.includes('#F04A4B') && bad.includes(cross));
+    assert.ok(work.includes('#1DB6D9') && !work.includes('#F04A4B') && !work.includes(cross) && !work.includes('<text'));
+    assert.match(read('window/window.css'), /\.paint\[data-tone=work\] \{ color: #1DB6D9; \}/, 'the color the window wears then');
+  });
   it('gives every trouble a sign besides the splat color', () => {
     assert.match(src, /sign\('\?'\)/);
     assert.match(src, /sign\('x'\)/);

@@ -7,7 +7,8 @@ const fs = require('fs');
 const path = require('path');
 const { answer } = require('../src/answer');
 const { nothingKnown } = require('../src/window-facts');
-const { decide, hush, create, emptyMemory, widthFor, CARD_WORDS, HOLD_MS, HUSH_MS, UPDATED_MS, MAX_WIDTH, MAX_HEIGHT, MAX_HEIGHT_FLAT, PRESS_GUARD_MS, FLAT_BELOW } = require('../src/corner-card');
+const { decide, hush, create, emptyMemory, widthFor, CARD_WORDS, HOLD_MS, HUSH_MS, UPDATED_MS, MAX_WIDTH, MAX_HEIGHT, OPEN_WITHIN_MS, TASKBAR_ROOM, PRESS_GUARD_MS, FLAT_BELOW } = require('../src/corner-card');
+const { SAY } = require('../src/window-do');
 
 const MIN = 60 * 1000;
 const NOW = Date.UTC(2027, 0, 6, 22, 40);
@@ -49,6 +50,8 @@ function run(steps) {
 
 const GONE = { internet: { state: 'gone', since: NOW - 2 * MIN, lastTry: NOW - 1000 } };
 const FIXING = { printer: { state: 'offline', fixing: 'yes' } };
+const STARTING = { server: { state: 'starting' } };
+const STILL_OFF = { printer: { state: 'offline', lastFix: 'failed', lastFixAt: NOW } };
 
 describe('when the small card shows', () => {
   it('is quiet for the first 30 seconds of a trouble, then shows', () => {
@@ -256,6 +259,28 @@ describe('when the small card shows', () => {
     assert.equal(run([[0, {}, { printer: { state: 'offline', fixing: 'yes' } }], [HOLD_MS, {}, { printer: { state: 'offline', fixing: 'yes' } }]]).card, null);
   });
 
+  it('while it is being put right the card is calm: another tone, and nothing that says "cannot"', () => {
+    const shown = run([[0, {}], [HOLD_MS, {}]]);
+    assert.equal(shown.card.tone, 'bad');
+    assert.equal(decide(shown.memory, look({}, FIXING, NOW + HOLD_MS + 1000)).card.tone, 'work');
+    const tags = run([[0, {}, STOPPED], [HOLD_MS, {}, STOPPED]]);
+    assert.equal(tags.card.tone, 'bad');
+    assert.equal(decide(tags.memory, look({}, STARTING, NOW + HOLD_MS + 1000)).card.tone, 'work');
+  });
+
+  it('a start that somebody pressed for keeps the card of name tags, so that how it went can be read there', () => {
+    const shown = run([[0, {}, STOPPED], [HOLD_MS, {}, STOPPED]]);
+    const starting = decide(shown.memory, look({}, STARTING, NOW + HOLD_MS + 1000));
+    assert.deepEqual([starting.card.kind, starting.card.title, starting.card.main], ['tags', answer(facts(STARTING)).sentence, null]);
+    // It did not work: the card is there at once, not after another 30 seconds.
+    assert.equal(decide(starting.memory, look({}, STOPPED, NOW + HOLD_MS + 7000)).card.title, 'Name tags are not printing.');
+    // It worked: the card goes.
+    assert.equal(decide(starting.memory, look({}, {}, NOW + HOLD_MS + 7000)).card, null);
+    // Every start of the app is one too: no card for it.
+    assert.equal(run([[0, {}, STARTING], [HOLD_MS, {}, STARTING], [2 * HOLD_MS, {}, STARTING]]).card, null);
+    assert.equal(run([[0, {}, STOPPED], [1000, {}, STARTING], [HOLD_MS + 1000, {}, STARTING]]).card, null);
+  });
+
   it('says the app was updated for two minutes, once, and only when nothing is wrong', () => {
     const at = NOW - 10 * 1000;
     const quiet = decide(emptyMemory(), look({ updatedAt: at }, {}));
@@ -303,8 +328,10 @@ function fakes(wa = { x: 0, y: 0, width: 1366, height: 728 }) {
     isDestroyed() { return this.destroyed; }
     destroy() { this.destroyed = true; }
   }
-  const screen = { getPrimaryDisplay: () => ({ id: 1, workArea: wa }), getAllDisplays: () => [{ id: 1 }] };
-  return { made, BrowserWindow, screen };
+  // A monitor with the usual 48 px taskbar under its work area.
+  const bounds = { x: wa.x, y: wa.y, width: wa.width, height: wa.height + 48 };
+  const screen = { getPrimaryDisplay: () => ({ id: 1, workArea: wa, bounds }), getAllDisplays: () => [{ id: 1 }] };
+  return { made, BrowserWindow, screen, bounds };
 }
 
 function makeCard(extra = {}) {
@@ -341,16 +368,37 @@ describe('the small card\'s window', () => {
     assert.equal(w.calls.some((x) => x[0] === 'focus' || x[0] === 'show'), false);
   });
 
-  it('sits in the bottom right corner of the main monitor, at most 380 x 150 (190 tall when flat), inside its work area', () => {
+  it('sits in the bottom right corner of the main monitor, at most 380 x 190, inside its work area', () => {
     for (const wa of [{ x: 0, y: 0, width: 1366, height: 728 }, { x: 0, y: 0, width: 1920, height: 1032 }]) {
       const c = makeCard({ wa });
       c.at(0); c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
       const w = c.made[0];
       w.ipcHandlers['corner:size']({ sender: w.webContents }, 400);
       const b = w.bounds;
-      assert.ok(b.width <= 380 && b.height <= (wa.width < FLAT_BELOW ? MAX_HEIGHT_FLAT : 150), JSON.stringify(b));
+      assert.ok(b.width <= 380 && b.height <= 190, JSON.stringify(b));
       assert.ok(b.x + b.width <= wa.width && b.y + b.height <= wa.height);
       assert.ok(b.x > wa.width / 2 && b.y > wa.height / 2);
+    }
+  });
+
+  // In a real test the taskbar of a touch screen (72 px, over the work area Windows had named) cut through its buttons.
+  it('its foot stays 80 px above the bottom of the monitor, whatever the taskbar does', () => {
+    for (const [area, bounds, foot] of [
+      [{ x: 0, y: 0, width: 1600, height: 1067 }, { x: 0, y: 0, width: 1600, height: 1067 }, 987],     // a taskbar that hides
+      [{ x: 0, y: 0, width: 1920, height: 1032 }, { x: 0, y: 0, width: 1920, height: 1080 }, 1000],
+      [{ x: 0, y: 0, width: 1600, height: 900 }, { x: 0, y: 0, width: 1600, height: 1067 }, 884],      // more than 80 is taken already
+      [{ x: -1920, y: 200, width: 1920, height: 1080 }, { x: -1920, y: 200, width: 1920, height: 1080 }, 1200],
+    ]) {
+      const c = makeCard({ wa: area });
+      Object.assign(c.bounds, bounds);
+      c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
+      const w = c.made[0];
+      assert.equal(w.bounds.y + w.bounds.height, foot, 'as it comes up');
+      for (const height of [100, 143, 190]) {
+        w.ipcHandlers['corner:size']({ sender: w.webContents }, height);
+        assert.deepEqual([w.bounds.y + w.bounds.height, w.bounds.height], [foot, height]);
+        assert.ok(bounds.y + bounds.height - foot >= TASKBAR_ROOM);
+      }
     }
   });
 
@@ -384,14 +432,17 @@ describe('the small card\'s window', () => {
     assert.deepEqual(c.acts, [['fix-printer', null]]);
   });
 
-  it('lets the flat card be taller than 150, so two lines of words and two of small line are not cut', () => {
-    const c = makeCard({ wa: { x: 0, y: 0, width: 1280, height: 800 } });
-    c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
-    const w = c.made[0];
-    w.ipcHandlers['corner:size']({ sender: w.webContents }, 168);
-    assert.equal(w.bounds.height, 168);
-    w.ipcHandlers['corner:size']({ sender: w.webContents }, 400);
-    assert.equal(w.bounds.height, MAX_HEIGHT_FLAT);
+  it('is as tall as its words need, flat or with its picture, up to 190', () => {
+    for (const width of [1280, 1920]) {
+      const c = makeCard({ wa: { x: 0, y: 0, width, height: 800 } });
+      c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
+      const w = c.made[0];
+      for (const [says, want] of [[168, 168], [186, 186], [400, MAX_HEIGHT]]) {
+        w.ipcHandlers['corner:size']({ sender: w.webContents }, says);
+        assert.equal(w.bounds.height, want);
+      }
+    }
+    assert.equal(MAX_HEIGHT, 190);
   });
 
   it('asks for the flat card (no picture, the small line kept) on a work area narrower than 1500, and not on a wide one', () => {
@@ -430,13 +481,14 @@ describe('the small card\'s window', () => {
     assert.equal(c.acts.length, 1);
   });
 
-  it('turns the window to the page a button gives back (Sign in opens it at sign)', async () => {
+  it('turns the window to the page a button gives back at once (Sign in opens it at sign)', async () => {
     for (const [gives, want] of [
       [{ ok: true, page: 'sign' }, [['sign', '']]],
       [Promise.resolve({ ok: true, page: 'printer', card: 'fix' }), [['printer', 'fix']]],
-      [{ ok: false, say: 'It did not start. Restart this computer.' }, [['home', '']]],
+      [{ ok: false, say: 'It did not start. Restart this computer.' }, []],
       [{ ok: true, say: '' }, []],
       [undefined, []],
+      [{ then: (_, failed) => failed(new Error('x')) }, []],
     ]) {
       const c = makeCard({ gives });
       c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
@@ -445,6 +497,126 @@ describe('the small card\'s window', () => {
       await new Promise((r) => setImmediate(r));
       assert.deepEqual(c.opens, want);
     }
+  });
+
+  // The window takes the keyboard. "Fix it" can take a minute, and by then somebody types a child's name.
+  describe('an answer that comes after the press', () => {
+    const turn = () => new Promise((r) => { setImmediate(r); });
+    const drawn = (c) => { const w = c.made.at(-1); const s = w.sent.at(-1)[1]; return [s.title, s.body, s.main && s.main.label]; };
+    /** A card with its button pressed at 0 s: `answers(ms, r, patch)` is its answer, so many ms later. */
+    async function pressed(trouble = OFF) {
+      let give = null;
+      const c = makeCard({ gives: new Promise((r) => { give = r; }) });
+      const facts2 = (t) => answer(facts(t));
+      c.set({ answer: facts2(trouble) });
+      c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
+      c.made[0].handlers['did-finish-load']();
+      c.press = (which, ms) => { c.at(HOLD_MS + ms); c.card._press(which); };
+      c.look = (t, ms) => { c.at(HOLD_MS + ms); c.set({ answer: facts2(t) }); return c.card.evaluate(); };
+      c.press('main', 1000);
+      assert.equal(c.acts.length, 1);
+      c.answers = async (ms, r, t = trouble) => { c.at(HOLD_MS + 1000 + ms); c.set({ answer: facts2(t) }); give(r); await turn(); };
+      return c;
+    }
+    const PAGE = { ok: false, say: SAY['not-found'], page: 'printer', card: '' };
+
+    it('opens the window within two seconds of the press, and never later', async () => {
+      for (const [ms, opens] of [[0, 1], [1000, 1], [OPEN_WITHIN_MS, 1], [OPEN_WITHIN_MS + 1, 0], [5000, 0], [60000, 0], [10 * MIN, 0]]) {
+        const c = await pressed();
+        await c.answers(ms, PAGE);
+        assert.deepEqual(c.opens, opens ? [['printer', '']] : [], `${ms} ms`);
+        for (const later of [5000, 60000]) c.look(OFF, 1000 + ms + later);
+        assert.equal(c.opens.length, opens, 'and nothing opens afterwards');
+      }
+    });
+
+    it('the late one stands on the card, with "Show me" for its page, which opens only when it is pressed', async () => {
+      const c = await pressed();
+      await c.answers(60000, PAGE);
+      assert.deepEqual(drawn(c), ['The label printer is not connected.', SAY['not-found'], 'Show me']);
+      c.press('main', 70000);
+      assert.deepEqual(c.opens, [['printer', '']]);
+      assert.equal(c.acts.length, 1, 'the button did not try the printer once more');
+      c.look(OFF, 71000);
+      assert.deepEqual(drawn(c), ['The label printer is not connected.', 'Turn it on, then press Fix it.', 'Fix it'], 'then the card is as before');
+    });
+
+    it('a sentence with no page is read on the card, however soon it comes, and the window stays shut', async () => {
+      for (const ms of [500, 7000]) {
+        const c = await pressed(STOPPED);
+        c.look(STARTING, 1200);
+        assert.deepEqual(drawn(c), ['Starting. One moment.', 'The part that prints is getting ready.', null]);
+        await c.answers(ms, { ok: false, say: SAY.notStarted, page: '', card: '' }, STOPPED);
+        assert.deepEqual(drawn(c), ['Name tags are not printing.', 'It did not start. Restart this computer.', 'Start printing']);
+        assert.deepEqual(c.opens, []);
+        assert.equal(c.made.length, 1, 'the same card all the time');
+      }
+    });
+
+    it('does not say the same words twice', async () => {
+      const c = await pressed();
+      await c.answers(40000, { ok: false, say: SAY['still-offline'] }, STILL_OFF);
+      assert.deepEqual(drawn(c), ['Still not connected.', 'Turn the printer off and on, then try again.', 'Try again']);
+    });
+
+    it('stands there until the trouble changes: over, another one, being fixed again, or 10 minutes later', async () => {
+      const kept = async () => { const c = await pressed(); await c.answers(40000, { ok: false, say: SAY.denied }, STILL_OFF); return c; };
+      let c = await kept();
+      assert.equal(c.look(STILL_OFF, 5 * MIN).body, SAY.denied);
+      assert.equal(c.look(OFF, 11 * MIN).body, 'Turn it on, then press Fix it.');
+      c = await kept();
+      assert.equal(c.look(FIXING, 60000).body, 'Write tags by hand until it is back.');
+      assert.equal(c.look(STILL_OFF, 65000).body, answer(facts(STILL_OFF)).small, 'that was the try before it');
+      c = await kept();
+      assert.equal(c.look({}, 60000), null);
+      c.look(OFF, 65000);
+      assert.equal(c.look(OFF, 65000 + HOLD_MS).body, 'Turn it on, then press Fix it.');
+      c = await kept();
+      c.look(SIGNED_OUT, 60000);
+      assert.equal(c.look(SIGNED_OUT, 60000 + HOLD_MS).body, answer(facts(SIGNED_OUT)).small);
+    });
+
+    it('goes with the next press and with "Not now", also one that was still on its way', async () => {
+      let c = await pressed();
+      await c.answers(40000, { ok: false, say: SAY.denied }, STILL_OFF);
+      c.press('main', 50000);
+      assert.equal(c.card.evaluate().body, answer(facts(STILL_OFF)).small);
+      c = await pressed();
+      await c.answers(40000, { ok: false, say: SAY.denied }, STILL_OFF);
+      c.press('later', 50000);
+      assert.equal(c.card.current(), null);
+      assert.equal(c.look(STILL_OFF, 50000 + HUSH_MS + 1000).body, answer(facts(STILL_OFF)).small);
+      c = await pressed();
+      c.press('later', 2000);
+      await c.answers(1500, PAGE);
+      assert.deepEqual([c.opens, c.card.current()], [[], null], 'sent away: it opens nothing and does not come back');
+    });
+
+    it('"The printer is back." is no line for a card that says it is not connected', async () => {
+      const c = await pressed();
+      await c.answers(20000, { ok: true, say: SAY.fixed, page: '', card: '' });
+      assert.equal(c.card.current().body, 'Turn it on, then press Fix it.');
+      c.look({}, 25000);
+      assert.equal(c.card.current(), null);
+    });
+
+    it('is forgotten when main.js says that its question was answered', async () => {
+      const BLOCKED = { server: { state: 'port taken', gaveUp: 'no' } };
+      const c = await pressed(BLOCKED);
+      await c.answers(900, { ok: false, say: SAY.inTheWay });
+      assert.deepEqual([c.card.current().body, c.opens], [SAY.inTheWay, []]);
+      c.card.forget();
+      assert.equal(c.card.evaluate().body, answer(facts(BLOCKED)).small);
+    });
+
+    it('a card whose button changes is drawn again', async () => {
+      const c = await pressed();
+      const { sent } = c.made[0];
+      const before = sent.length;
+      await c.answers(40000, { ok: false, say: '', page: 'owner', card: '' });
+      assert.equal(sent.length, before + 1);
+      assert.deepEqual(drawn(c), ['The label printer is not connected.', 'Turn it on, then press Fix it.', 'Show me']);
+    });
   });
 
   it('"Not now" takes the card away and keeps it away', () => {
@@ -466,7 +638,7 @@ describe('the small card\'s window', () => {
     const w = c.made[0];
     w.ipcHandlers['corner:press']({ sender: w.webContents }, 'main');
     assert.equal(c.opened(), 1);
-    assert.deepEqual(c.opens, [['home']]);
+    assert.deepEqual(c.opens, [['home', '']]);
     assert.deepEqual(c.acts, []);
   });
 });

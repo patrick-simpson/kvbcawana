@@ -766,7 +766,7 @@ async function resolvePortConflict({ asked = false } = {}) {
 /** "Start printing", from the window and the tray. When another program is in the way, the person is asked first. */
 async function startPrinting() {
   if (startFailureKind === 'listen' && await resolvePortConflict({ asked: true })) return 'in the way';
-  startServer(currentConfig || loadConfig() || {});
+  startServer(currentConfig || loadConfig() || {}, { stay: true });
   return 'started';
 }
 
@@ -805,6 +805,8 @@ function startServer(config, opts) {
   if (!roles.print) return;  // a display-only computer runs no print server
   // The watchdog's quiet retry of a failed listen counts itself; any other start (a person's click,
   // the launch, the restart of a hung server) starts the count over.
+  // `stay`: a start that fails brings no window up. It is long after the launch, somebody may be typing on
+  // the check-in page, and the notice says it, with the small card or the place where it was asked for.
   const quietly = Boolean(opts && opts.retry === true);
   if (quietly) startRetry.begin(); else startRetry.reset();
   // The caller's copy of config.json can be old: the settings page saves a new printer straight
@@ -901,7 +903,7 @@ function startServer(config, opts) {
     if (startFailureKind !== 'start' || !offerRepairInstall(text.split('\n')[0].slice(0, 300))) {
       // The window says what is so and what to do; the fault itself is under "For the owner" and in the log.
       notices.tell(NOTICES.stopped);
-      openWindow('home');
+      if (!(opts && opts.stay)) openWindow('home');
     }
   }
   if (currentConfig) buildTray(currentConfig);
@@ -1108,7 +1110,7 @@ async function watchServer() {
   serverState = { status: 'failed', error: 'The print server stopped answering and is being restarted.' };
   if (currentConfig) buildTray(currentConfig);
   notices.tell(NOTICES.hung);
-  startServer(currentConfig || loadConfig() || {});
+  startServer(currentConfig || loadConfig() || {}, { stay: true });
 }
 setInterval(() => { watchServer().catch((e) => console.warn('[server] health probe failed:', e.message)); }, 60_000).unref?.();
 
@@ -1945,18 +1947,14 @@ async function appReady() {
     idleSeconds: () => powerMonitor.getSystemIdleTime(),
     log: (m) => console.log(m),
   });
-  // 4. The small card. A press on it goes the same checked way as one in the window. startPrintRole starts it.
+  // 4. The small card. A press on it goes the same checked way as one in the window. What it answers goes
+  // back to the card, which alone decides whether the window opens (never for an answer that comes late).
   corner = createCornerCard({
     screen,
     BrowserWindow,
     read: cardFacts,
-    act: async (name, value) => {
-      const did = await windowDo.do(name, value);
-      if (!did.page) return did;       // a sentence, if any, is the card's to deal with
-      openWindow(did.page, did.card);
-      return null;
-    },
-    open: (page, card) => openWindow(page, card),
+    act: windowDo.do,
+    open: openWindow,
     staticFile: (name) => path.join(__dirname, 'static', name),
     log: (...a) => console.log(...a),
   });

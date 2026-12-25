@@ -19,7 +19,7 @@
     main.textContent = card.main ? card.main.label : '';
     $('later').textContent = card.later || '';
     $('later').hidden = !card.later;
-    // The window is as tall as the card, and never taller than 150.
+    // The window is as tall as the card, and never taller than 190.
     setTimeout(() => window.corner.size(Math.ceil($("card").getBoundingClientRect().height)), 20);
   }
   $('main').addEventListener('click', () => window.corner.press('main'));

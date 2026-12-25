@@ -61,7 +61,7 @@ ${piece('const RESTART_WAIT_MS', '\n// ─── Print server ──')}
 ${piece('let repairOffered = false;', '\n// Downloads the full installer')}
 ${fn('function sayRepairFailed(')}
 ${piece('let healthMisses = 0;\nasync function watchServer() {', '\nsetInterval(')}
-this.main = { sayRepairFailed, restartPrinting, restartFromTray, startServer, watchServer, state: () => serverState, kind: () => startFailureKind, retry: startRetry, misses: () => healthMisses };`, ctx);
+this.main = { sayRepairFailed, startPrinting, restartPrinting, restartFromTray, startServer, watchServer, state: () => serverState, kind: () => startFailureKind, retry: startRetry, misses: () => healthMisses };`, ctx);
   const facts = createWindowFacts({ roles: () => ctx.roles, serverState: ctx.main.state, startFailureKind: ctx.main.kind, startGaveUp: () => ctx.main.retry.gaveUp(), healthMisses: ctx.main.misses });
   const count = (what) => did.filter((d) => d === what).length;
   return { ...ctx.main, ctx, did, starts, boxes, count, word: () => ctx.main.state().status, says: () => answer(facts.read()).id };
@@ -196,6 +196,26 @@ describe('a print server that cannot start', () => {
       assert.deepEqual([r.boxes.length, r.word(), r.says(), r.count('notice stopped'), r.count('window home')], [0, 'failed', 'stopped', 1, 1]);
       assert.equal(r.did.filter((d) => d.startsWith('notice ') || d.startsWith('window ')).join(), 'notice stopped,window home', 'and never the fault itself');
     }
+  });
+
+  it('long after the launch it brings no window up over the check-in page: a press, and a hung one', async () => {
+    let bad = false;
+    const r = rig({ over: { print: { applySavedConfig() { if (bad) throw new TypeError('x'); } } } });
+    r.startServer({});
+    r.starts[0].up();
+    await turn();
+    bad = true;
+    assert.equal(await r.startPrinting(), 'started');
+    assert.deepEqual([r.word(), r.count('notice stopped'), r.count('window home')], ['failed', 1, 0]);
+    bad = false;
+    r.startServer({});
+    r.starts[1].up();
+    await turn();
+    bad = true;
+    r.ctx.probeServer = async () => false;
+    await r.watchServer();
+    await r.watchServer();
+    assert.deepEqual([r.word(), r.count('notice hung'), r.count('notice stopped'), r.count('window home')], ['failed', 1, 2, 0]);
   });
 
   it('a part that is only asked for later and is not there is the same damage', () => {
