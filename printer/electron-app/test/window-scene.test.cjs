@@ -72,6 +72,7 @@ describe('each trouble looks like itself', () => {
     ['it is being fixed', [{ printer: { state: 'offline', fixing: 'yes' } }], 'working', 'printer', 'work Waiting', 'good On'],
     ['the part that prints stopped', [{ server: { state: 'stopped' } }], 'stopped', 'printer', 'bad Stopped', 'good On'],
     ['the last tag did not print', [{ labels: { failing: 'yes' } }], 'stopped', 'printer', 'bad Stopped', 'good On'],
+    ['a jam, which is why it did not print', [{ labels: { failing: 'yes' }, printer: { state: 'jam' } }], 'look', 'printer', 'look Look', 'good On'],
     ['signed out', [{ signIn: { tags: 'out' } }], 'stopped', 'lock', 'none Waiting', 'good On'],
     ['no internet on a club night', [GONE], 'stopped', 'sheet', 'none Waiting', 'good On'],
     ['no internet on another day', [GONE, { night: { today: 'no', phase: 'another day' } }], 'stopped', 'laptop', 'none Waiting', 'good On'],

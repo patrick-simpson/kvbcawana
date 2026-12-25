@@ -59,11 +59,11 @@ function printerScene(facts, answer, rowsOf) {
   const drawn = (tone, word, wordTone = tone, tag = 'none') => ({ thing: { tone, kind, tag }, chip: { word, tone: wordTone } });
 
   if (answer.id === 'updating') return drawn('none', 'Waiting');
-  // The part of the app that prints is not there, or the last tag did not print.
-  if (['stopped', 'broken', 'port taken'].includes(server.state) || labels.failing === 'yes') return drawn('bad', 'Stopped');
+  if (['stopped', 'broken', 'port taken'].includes(server.state)) return drawn('bad', 'Stopped'); // the part of the app that prints
   if (printer.fixing === 'yes') return drawn('work', 'Waiting');
   // A try to bring it back just failed: worse than "not connected", and it must look so.
   if (own === 'look') return drawn(answer.id === 'stilloff' ? 'bad' : 'look', 'Look');
+  if (labels.failing === 'yes') return drawn('bad', 'Stopped'); // nothing wrong with it, and the last tag did not print
   if (tags === 'stopped') return drawn('none', 'Waiting');     // for the internet, for a sign-in: not its fault
   if (tags === 'look') return drawn('look', 'Look', 'look', labels.check !== NOT_KNOWN && labels.check > 0 ? 'asked' : 'none');
   // Its colors: only when the answer calls both the printer and the tags fine, or a tag is going out.
