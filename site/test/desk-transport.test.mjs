@@ -548,6 +548,13 @@ describe('the print status line', () => {
   it('says printed, queued, or check the printer', () => {
     assert.deepEqual(printLabel({ stations: stations(), queued: 0, leased: 0, claims: { printed: 7 } }, NOW), { kind: 'ok', text: 'Printed 7' });
     assert.deepEqual(printLabel({ stations: stations(), queued: 2, leased: 1, claims: { printed: 7 } }, NOW), { kind: 'queued', text: '3 labels queued' });
+    // The last label's time (13.0.0), Eastern Time, a time only; a station on an older app sends none.
+    const at = new Date(NOW - 20 * 60 * 1000);
+    const eastern = at.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).replace(/\s?([AP])M$/i, (_, m) => ` ${m.toLowerCase()}m`);
+    assert.equal(printLabel({ stations: stations({ lastLabelAt: at.toISOString() }), claims: { printed: 7 } }, NOW).text, `Printed 7. Last label ${eastern}`);
+    assert.match(eastern, /^\d{1,2}:\d\d [ap]m$/);
+    assert.equal(printLabel({ stations: stations({ lastLabelAt: new Date(NOW - 13 * 3600 * 1000).toISOString() }), claims: { printed: 7 } }, NOW).text, 'Printed 7', 'a time from another day is not shown');
+    assert.equal(printLabel({ stations: stations({ lastLabelAt: 'Ava Stone' }), claims: { printed: 7 } }, NOW).text, 'Printed 7');
     assert.equal(printLabel({ stations: stations({ printer: { state: 'paper' } }) }, NOW).kind, 'check');
     assert.match(printLabel({ stations: stations({ printer: { state: 'paper' } }) }, NOW).text, /out of labels/);
     assert.equal(printLabel({ stations: stations(), checkThePrinter: ['abc'] }, NOW).kind, 'check');

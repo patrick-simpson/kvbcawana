@@ -1,6 +1,6 @@
 // The registered print stations (stations.js).
 import { describe, expect, it } from 'vitest';
-import { STATIONS_MAX, Stations, cleanPrinter } from '../src/stations.js';
+import { STATIONS_MAX, Stations, cleanLastLabel, cleanPrinter } from '../src/stations.js';
 import { fakeClock, makeStation, memoryStore, sealJob } from './helpers.js';
 
 function setup() {
@@ -86,6 +86,36 @@ describe('heartbeat bookkeeping', () => {
     expect(puts).toBe(2);
     expect((await stations.list())[0]).toMatchObject({ printer: { state: 'paper', detail: 'Out of labels' } });
     expect(await stations.touch('station-nope0000')).toBe(false);
+  });
+
+  it('keeps the time of the last label as a time only, and a label time alone never forces a write', async () => {
+    const { stations, clock, storage } = setup();
+    await stations.register((await makeStation()).body);
+    await stations.touch('station-aaaaaaaa', { state: 'ok' });   // the first write
+    let puts = 0;
+    const put = storage.put;
+    storage.put = async (...a) => { puts += 1; return put(...a); };
+    clock.tick(5000);
+    const t1 = new Date(clock.now() - 1000).toISOString();
+    await stations.touch('station-aaaaaaaa', { state: 'ok' }, { lastLabelAt: t1 });
+    expect(puts).toBe(0);
+    expect((await stations.list())[0].lastLabelAt).toBe(t1);
+    clock.tick(61000);
+    await stations.touch('station-aaaaaaaa', { state: 'ok' }, { lastLabelAt: t1 });   // the usual once-a-minute write carries it
+    expect(puts).toBe(1);
+    // an older time never replaces a newer one, and a report without it (a 12.11.1 app) keeps it
+    await stations.touch('station-aaaaaaaa', { state: 'ok' }, { lastLabelAt: new Date(clock.now() - 3600000).toISOString() });
+    await stations.touch('station-aaaaaaaa', { state: 'ok' });
+    expect((await stations.list())[0].lastLabelAt).toBe(t1);
+  });
+
+  it('cleans the label time: an exact UTC time, not in the future, not old; anything else is nothing', () => {
+    const now = Date.parse('2026-12-23T23:30:00Z');
+    expect(cleanLastLabel('2026-12-23T23:14:05.123Z', now)).toBe('2026-12-23T23:14:05.123Z');
+    expect(cleanLastLabel('2026-12-23T23:14:05Z', now)).toBe('2026-12-23T23:14:05.000Z');
+    expect(cleanLastLabel('2026-12-24T00:30:00Z', now)).toBeNull();
+    expect(cleanLastLabel('2026-12-20T23:14:05Z', now)).toBeNull();
+    for (const bad of [undefined, null, 5, 'Ava Stone', '6:14 pm', '2026-12-23', { a: 1 }]) expect(cleanLastLabel(bad, now)).toBeNull();
   });
 
   it('keeps a printer report to fixed words and a short plain detail', () => {

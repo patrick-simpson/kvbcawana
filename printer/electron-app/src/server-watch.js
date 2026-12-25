@@ -79,4 +79,118 @@ function createStartRetry(max = RETRY_MAX) {
   };
 }
 
-module.exports = { isPortFree, findPortOwner, createStartRetry, RETRY_MAX };
+// ─── "Stop it and continue" ───────────────────────────────────────────────────────────────────
+// The box in main.js resolvePortConflict. A click must always end in one of: the other program
+// stopped and the server started; the port already free and the server started; or a box that says
+// what is in the way. (It used to do nothing, in silence, when the second look timed out, when the
+// port had freed up, or when another program held it by then.)
+
+/** The listener's process number from `netstat -ano -p TCP` text, or null. @param {string} text @param {number} port */
+function parseNetstatOwner(text, port) {
+  const want = `:${Number(port)}`;
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const cols = line.trim().split(/\s+/);
+    if (cols.length < 5 || !/^TCP$/i.test(cols[0]) || !/^LISTENING$/i.test(cols[3])) continue;
+    if (!cols[1].endsWith(want)) continue;
+    const pid = Number(cols[4]);
+    if (Number.isInteger(pid) && pid > 0) return pid;
+  }
+  return null;
+}
+
+/** The program name from `tasklist /FO CSV /NH` text (first column), or ''. */
+function parseTasklistName(text) {
+  const m = /^\s*"([^"]+)"/.exec(String(text || '').split(/\r?\n/).find((l) => l.trim().startsWith('"')) || '');
+  return m ? m[1] : '';
+}
+
+/** "Node.EXE" and "node" are the same program. */
+const programKey = (name) => String(name || '').toLowerCase().replace(/\.exe$/, '');
+
+function runQuick(run, cmd, args, timeout) {
+  return new Promise((resolve) => {
+    try { run(cmd, args, { timeout, windowsHide: true }, (err, stdout) => resolve(err ? null : String(stdout || ''))); } catch { resolve(null); }
+  });
+}
+
+/**
+ * The second, quick look at who holds the port: netstat, then tasklist (about 0.1 s and 0.5 s here; the
+ * PowerShell look took 4 to 10 s and sometimes timed out). {pid, name}, or null when it cannot be told.
+ */
+async function findPortOwnerQuick(port, run = execFile) {
+  const net = await runQuick(run, 'netstat', ['-ano', '-p', 'TCP'], 5000);
+  const pid = net == null ? null : parseNetstatOwner(net, port);
+  if (!pid) return null;
+  const tl = await runQuick(run, 'tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], 5000);
+  const name = tl == null ? '' : parseTasklistName(tl);
+  return name ? { pid, name } : null;
+}
+
+/**
+ * The first look, the one that names the program in the box: the quick one, and the slow PowerShell one
+ * only when the quick one finds nobody (that one took 5 to 10 s under load and sometimes timed out).
+ */
+async function findPortOwnerFirst(port, run = execFile) {
+  return (await findPortOwnerQuick(port, run)) || (await findPortOwner(port, run));
+}
+
+/**
+ * What a click on "Stop it and continue" should do, and the program found now (or null).
+ * `owner` is who the box named.
+ */
+async function decide(owner, deps) {
+  if (deps.serverRunning()) return { what: 'already-running', now: null };
+  if (await deps.isPortFree()) return { what: 'port-free', now: null };
+  const now = await deps.lookNow();
+  // Our own server may have taken the port while the look ran: what it found can be the app itself.
+  if (deps.serverRunning()) return { what: 'already-running', now: null };
+  if (!now) return { what: 'cannot-tell', now: null };
+  // The box did not know the program but this look does: ask again, with its name.
+  if (!owner) return { what: 'ask-again', now };
+  // Stop it only when the number AND the name are the ones the box named: numbers get reused.
+  if (now.pid === owner.pid && programKey(now.name) === programKey(owner.name)) return { what: 'same-program', now };
+  return { what: 'other-program', now };
+}
+
+/**
+ * @param {{pid:number,name:string}|null} owner
+ * @param {{ serverRunning: () => boolean, isPortFree: () => Promise<boolean>, lookNow: () => Promise<{pid:number,name:string}|null> }} deps
+ * @returns {Promise<'already-running'|'port-free'|'same-program'|'other-program'|'ask-again'|'cannot-tell'>}
+ */
+async function decideStopIt(owner, deps) {
+  return (await decide(owner, deps)).what;
+}
+
+/**
+ * Stop the program, then look at the port instead of trusting the answer of taskkill (with /T it can
+ * answer with an error when a helper had already closed itself, though everything is gone).
+ */
+async function stopThenStart(program, deps) {
+  deps.stop(program);
+  await deps.wait(1500);
+  if (deps.serverRunning()) return; // the server got the port during the wait: leave it alone
+  if (await deps.isPortFree()) { deps.start(); return; }
+  deps.say(`${program.name} (PID ${program.pid}) could not be stopped. Close it by hand, then start this app again.`);
+}
+
+/**
+ * Do it. deps adds: stop(owner), start(), wait(ms), say(message) (a box), ask(program) -> Promise<boolean>
+ * (the question again, with the program named). Returns the decision. Every path but 'already-running'
+ * either starts the server or says why not.
+ */
+async function stopItAndContinue(owner, deps) {
+  const { what, now } = await decide(owner, deps);
+  if (what === 'port-free') { deps.start(); return what; }
+  if (what === 'same-program') { await stopThenStart(owner, deps); return what; }
+  if (what === 'ask-again') {
+    // A yes goes through the whole decision again with the program the box named: the box may have
+    // sat on screen while the program closed, changed or our own server started.
+    if (typeof deps.ask === 'function' && await deps.ask(now)) await stopItAndContinue(now, deps);
+    return what;
+  }
+  if (what === 'other-program') deps.say(`${now.name} (PID ${now.pid}) is using the print server's port now. Nothing was stopped. Close it, then start this app again.`);
+  else if (what === 'cannot-tell') deps.say('The app could not tell which program is using the print server\'s port, so it stopped nothing. Restart the computer, or ask the person who looks after the check-in laptop.');
+  return what;
+}
+
+module.exports = { isPortFree, findPortOwner, findPortOwnerQuick, findPortOwnerFirst, parseNetstatOwner, parseTasklistName, decideStopIt, stopItAndContinue, createStartRetry, RETRY_MAX };

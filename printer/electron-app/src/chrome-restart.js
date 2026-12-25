@@ -4,6 +4,7 @@
 // Chrome's half. Since 10.0.0 (the extension retired) it runs once: on the
 // launch that replaced the 9.x extension with the stub (src/extension-sync.js),
 // so the Chrome that comes back stops running the old code.
+// Since 13.0.0 Chrome restarts only when the extension itself changed, not with every update.
 //
 // Chrome is closed outright (every window, owner's choice) and reopened on the
 // check-in page only. Closed with /F, Chrome would offer "Restore pages?" on

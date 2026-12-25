@@ -228,7 +228,7 @@ function createJobPuller(o) {
   const inFlight = new Set();
   let pausedUntil = 0;
   let lastHelloAt = 0;
-  const stats = { lastLeaseAt: 0, printed: 0, failed: 0, dropped: 0, duplicates: 0, signedOut: false, routeMissing: false, lastError: '' };
+  const stats = { lastLeaseAt: 0, lastLabelAt: 0, printed: 0, failed: 0, dropped: 0, duplicates: 0, signedOut: false, routeMissing: false, lastError: '' };
 
   // What the printer itself is saying (Windows' own status, a stuck queue), or null: nothing wrong, or
   // not known, and then the heartbeat says what it always said. The station's cached look at the
@@ -252,15 +252,18 @@ function createJobPuller(o) {
   // What every heartbeat adds (routes.md 10.3): this app's version and the church
   // settings rev it has applied, so /settings can tell a station that cannot follow
   // a runtime switch, or one that has not applied the newest church settings.
+  // It also carries the time the last label really came out (a time only, never a name: the check-in
+  // page's printer line says "Last label 6:14 pm"). Inside the heartbeat that is sent anyway.
   const extras = () => {
-    if (typeof o.heartbeatExtras !== 'function') return {};
+    const out = {};
+    if (stats.lastLabelAt) out.lastLabelAt = new Date(stats.lastLabelAt).toISOString();
+    if (typeof o.heartbeatExtras !== 'function') return out;
     try {
       const x = o.heartbeatExtras() || {};
-      const out = {};
       if (typeof x.version === 'string' && /^\d{1,4}\.\d{1,5}\.\d{1,6}$/.test(x.version)) out.version = x.version;
       if (Number.isInteger(x.churchRev) && x.churchRev >= 0) out.churchRev = x.churchRev;
       return out;
-    } catch { return {}; }
+    } catch { return out; }
   };
 
   const call = (p, opts = {}) => {
@@ -463,6 +466,9 @@ function createJobPuller(o) {
     if (res.status >= 200 && res.status < 300 && !(body && body.success === false)) {
       journal.set(id, { state: 'printed' });
       stats.printed++;
+      // A label that really came out: not a duplicate, and not /print-welcome (the youth page's check-in
+      // is the TV's welcome only, nothing goes to the printer).
+      if (rec.route !== '/print-welcome' && !(body && body.duplicate)) stats.lastLabelAt = now();
       // One more look at the printer soon: a printer that went off or ran out of labels with this
       // one is told to the desk within about half a minute (spooler.lookAtPrinterSoon).
       if (typeof o.afterLabel === 'function') { try { o.afterLabel(); } catch { /* never blocks the ack */ } }

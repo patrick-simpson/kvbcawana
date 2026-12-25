@@ -355,6 +355,8 @@ async function printLabel(pngPath, printerName) {
     const t0 = Date.now();
     const how = await printImage(pngPath, printerName);
     lastLabelBackup = null;
+    // A label that went out: a failed one from a few minutes ago no longer counts against the printer.
+    try { $printerRepair.printerRepair.noteSuccess(); } catch { /* never in the way */ }
     // `ms` and `warm` are for the timings only (print-timings.js).
     return { via: 'label', ms: Date.now() - t0, warm: how === 'warm' ? true : how === 'cold' ? false : null };
   } catch (e) {

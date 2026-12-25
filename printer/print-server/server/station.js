@@ -73,7 +73,7 @@ let cloudImporting = false;
  */
 function afterWake() {
   try {
-    $spooler.cachedPrinterCheck.checkedAt = 0;
+    $spooler.lookAgain(true);
     const look = $spooler.checkPrinterWarnings();
     if (look && look.catch) look.catch(() => {});
   } catch { /* the 60 s look is the backup */ }

@@ -21,6 +21,7 @@ Object.defineProperties(exports, {
   clearPrintQueue: { enumerable: true, get: () => clearPrintQueue },
   lookAtPrinterSoon: { enumerable: true, get: () => lookAtPrinterSoon },
   parseClearQueueResult: { enumerable: true, get: () => parseClearQueueResult },
+  lookAgain: { enumerable: true, get: () => lookAgain },
   printerStateFromCheck: { enumerable: true, get: () => printerStateFromCheck },
   PRINTER_STATUS_PROBLEMS: { enumerable: true, get: () => PRINTER_STATUS_PROBLEMS },
   printerSetupWarnings: { enumerable: true, get: () => printerSetupWarnings },
@@ -82,7 +83,11 @@ const PRINTER_STATE_WORDS = {
   8: ['offline', 'Windows says it is offline'],
 };
 function printerStateFromCheck(check, now = Date.now()) {
-  if (!check || !check.checkedAt || now - check.checkedAt > PRINTER_STATE_STALE_MS) return null;
+  // checkedAt 0 means "look again" (lookAgain), not "nothing is known": the last look still counts
+  // (lookedAt) until a new one is in, so a repair that did not help or a wake from sleep never turns
+  // an offline printer into "ok" on the desk for a minute.
+  const at = check ? (check.checkedAt || check.lookedAt) : 0;
+  if (!at || now - at > PRINTER_STATE_STALE_MS) return null;
   const word = PRINTER_STATE_WORDS[Number(check.printerStatus)];
   if (word) return { state: word[0], detail: word[1] };
   const s = check.spooler;
@@ -313,6 +318,17 @@ async function checkPrinterWarnings() {
   return cachedPrinterCheck.warnings;
 }
 
+/**
+ * Look at the printer again at the next chance, but keep sending the last known state until that look is in.
+ * After waking from sleep (`fromNow`) the last word counts from this moment, so a sleep longer than the
+ * three minute limit does not turn an offline printer into "ok" for the first beat; the limit still ends
+ * it when no new look comes.
+ */
+function lookAgain(fromNow) {
+  cachedPrinterCheck.checkedAt = 0;
+  if (fromNow && cachedPrinterCheck.lookedAt) cachedPrinterCheck.lookedAt = Date.now();
+}
+
 async function probePrinterWarnings(now) {
   const warnings = [];
   const csvPath = $config.CSV_FILE;
@@ -382,13 +398,13 @@ async function probePrinterWarnings(now) {
     }
   }
 
-  cachedPrinterCheck = { warnings, checkedAt: now, spooler, printerStatus };
+  cachedPrinterCheck = { warnings, checkedAt: now, lookedAt: now, spooler, printerStatus };
   // The Bluetooth repair (printer-repair.js) decides from this look whether to reconnect
   // the printer by itself. Windows only, never awaited: /health is not held by a repair.
   if (process.platform === 'win32' && !$config.CUPS_BACKEND) {
     try {
       const started = $printerRepair.printerRepair.afterCheck({ warnings, spooler, clubEvening: $station.inStationWindow() });
-      if (started) started.then(() => { cachedPrinterCheck.checkedAt = 0; }, () => {});
+      if (started) started.then(() => lookAgain(), () => {});
     } catch (e) { /* the repair never breaks the check */ }
   }
   return warnings;

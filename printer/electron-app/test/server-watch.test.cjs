@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
-const { isPortFree, findPortOwner, createStartRetry, RETRY_MAX } = require('../src/server-watch');
+const { isPortFree, findPortOwner, createStartRetry, RETRY_MAX, decideStopIt, stopItAndContinue, findPortOwnerFirst, findPortOwnerQuick, parseNetstatOwner, parseTasklistName } = require('../src/server-watch');
 
 const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
 
@@ -54,7 +54,7 @@ describe('who holds the port is asked off the main thread', () => {
 
   it('main.js uses these, waits for the owner, and no longer asks on its own thread', () => {
     assert.match(main, /require\('\.\/src\/server-watch'\)/);
-    assert.match(main, /const owner = await serverWatch\.findPortOwner\(PORT\);/);
+    assert.match(main, /const owner = await serverWatch\.findPortOwnerFirst\(PORT\);/);
     assert.match(main, /await serverWatch\.isPortFree\(PORT\)/);
     assert.doesNotMatch(main, /Get-NetTCPConnection/);
     assert.doesNotMatch(main, /probe\.listen\(port, '0\.0\.0\.0'\)/);
@@ -103,5 +103,149 @@ describe('a print server that could not listen is started again by the watchdog'
     assert.match(main, /startServer\(currentConfig \|\| loadConfig\(\) \|\| \{\}, \{ retry: true \}\)/);
     assert.match(main, /if \(startRetry\.failureNotice\(\)\) \{/);
     assert.match(main, /if \(startRetry\.running\(\)\) \{/);
+  });
+});
+
+describe('"Stop it and continue" always ends somewhere a person can see', () => {
+  const NODE = { pid: 4242, name: 'node' };
+  function rig(over = {}) {
+    const calls = [];
+    const gone = { free: false };
+    const deps = {
+      serverRunning: () => false,
+      isPortFree: async () => gone.free,
+      lookNow: async () => ({ pid: 4242, name: 'node.exe' }),
+      stop: (o) => { calls.push(['stop', o.pid]); gone.free = true; return true; },
+      wait: async () => {},
+      start: () => calls.push(['start']),
+      say: (m) => calls.push(['say', m]),
+      ...over,
+    };
+    return { deps, calls };
+  }
+  it('cannot be told: nothing is stopped and a box says so', async () => {
+    const { deps, calls } = rig({ lookNow: async () => null });
+    assert.equal(await stopItAndContinue(NODE, deps), 'cannot-tell');
+    assert.deepEqual(calls.map((c) => c[0]), ['say']);
+    assert.match(calls[0][1], /could not tell/);
+  });
+  it('the port is free: the server starts, nothing is stopped', async () => {
+    const { deps, calls } = rig({ isPortFree: async () => true });
+    assert.equal(await stopItAndContinue(NODE, deps), 'port-free');
+    assert.deepEqual(calls, [['start']]);
+  });
+  it('another program holds it now: nothing is stopped and a box says so', async () => {
+    const { deps, calls } = rig({ lookNow: async () => ({ pid: 999, name: 'chrome.exe' }) });
+    assert.equal(await stopItAndContinue(NODE, deps), 'other-program');
+    assert.deepEqual(calls.map((c) => c[0]), ['say']);
+    // the same number with another name is another program too
+    const b = rig({ lookNow: async () => ({ pid: 4242, name: 'chrome.exe' }) });
+    assert.equal(await stopItAndContinue(NODE, b.deps), 'other-program');
+    assert.deepEqual(b.calls.map((c) => c[0]), ['say']);
+  });
+  it('the same program (number and name): stopped, then the server starts', async () => {
+    const { deps, calls } = rig();
+    assert.equal(await stopItAndContinue(NODE, deps), 'same-program');
+    assert.deepEqual(calls, [['stop', 4242], ['start']]);
+  });
+  it('a program that will not stop is said out loud, and the server is not started on top of it', async () => {
+    const { deps, calls } = rig({ stop: () => false });
+    await stopItAndContinue(NODE, deps);
+    assert.deepEqual(calls.map((c) => c[0]), ['say']);
+  });
+  it('taskkill answers an error but the port is free: the server starts', async () => {
+    const { deps, calls } = rig({ stop: () => false, isPortFree: (() => { let n = 0; return async () => ++n > 1; })() });
+    assert.equal(await stopItAndContinue(NODE, deps), 'same-program');
+    assert.deepEqual(calls, [['start']]);
+  });
+  it('the server got the port while waiting after the stop: it is left alone', async () => {
+    let running = false;
+    const { deps, calls } = rig({ serverRunning: () => running, wait: async () => { running = true; } });
+    await stopItAndContinue(NODE, deps);
+    assert.deepEqual(calls, [['stop', 4242]]);
+  });
+  it('the same name but another number is another program: nothing is stopped', async () => {
+    const { deps, calls } = rig({ lookNow: async () => ({ pid: 999, name: 'node.exe' }) });
+    assert.equal(await stopItAndContinue(NODE, deps), 'other-program');
+    assert.deepEqual(calls.map((c) => c[0]), ['say']);
+    assert.match(calls[0][1], /node\.exe \(PID 999\)/);
+  });
+  it('the box could not name it but the second look can: asked again with its name', async () => {
+    const asked = [];
+    const { deps, calls } = rig({ ask: async (p) => { asked.push(p); return true; } });
+    assert.equal(await stopItAndContinue(null, deps), 'ask-again');
+    assert.deepEqual(asked, [{ pid: 4242, name: 'node.exe' }]);
+    assert.deepEqual(calls, [['stop', 4242], ['start']]);
+    const no = rig({ ask: async () => false });
+    await stopItAndContinue(null, no.deps);
+    assert.deepEqual(no.calls, []);
+  });
+  it('the second box answered yes after the program changed: nothing is stopped', async () => {
+    let looks = 0;
+    const { deps, calls } = rig({ ask: async () => true, lookNow: async () => (++looks === 1 ? { pid: 4242, name: 'node.exe' } : { pid: 999, name: 'chrome.exe' }) });
+    assert.equal(await stopItAndContinue(null, deps), 'ask-again');
+    assert.equal(looks, 2);
+    assert.deepEqual(calls.map((c) => c[0]), ['say']);
+    const gone = rig({ ask: async () => true, lookNow: (() => { let n = 0; return async () => (++n === 1 ? { pid: 4242, name: 'node.exe' } : null); })() });
+    await stopItAndContinue(null, gone.deps);
+    assert.deepEqual(gone.calls.map((c) => c[0]), ['say']);
+  });
+  it('our own server came up during the look: no box, nothing stopped', async () => {
+    let running = false;
+    const { deps, calls } = rig({ serverRunning: () => running, lookNow: async () => { running = true; return { pid: 4242, name: 'KVBC Awana.exe' }; } });
+    assert.equal(await stopItAndContinue(null, deps), 'already-running');
+    assert.deepEqual(calls, []);
+  });
+  it('the first look is the quick one, the slow one only when it finds nobody', async () => {
+    const seen = [];
+    const run = (cmd, args, o, cb) => {
+      seen.push(cmd);
+      if (cmd === 'netstat') cb(null, '  TCP    127.0.0.1:3456    0.0.0.0:0    LISTENING    77\r\n');
+      else cb(null, '"node.exe","77","Console","1","50,000 K"\r\n');
+    };
+    assert.deepEqual(await findPortOwnerFirst(3456, run), { pid: 77, name: 'node.exe' });
+    assert.deepEqual(seen, ['netstat', 'tasklist']);
+    const run2 = (cmd, a, o, cb) => cb(null, cmd === 'powershell' ? '{"pid":5,"name":"x"}' : '');
+    assert.deepEqual(await findPortOwnerFirst(3456, run2), { pid: 5, name: 'x' });
+  });
+  it('the server already runs: nothing happens and no lookup is made', async () => {
+    let looked = 0;
+    const { deps, calls } = rig({ serverRunning: () => true, isPortFree: async () => { looked++; return false; }, lookNow: async () => { looked++; return null; } });
+    assert.equal(await decideStopIt(NODE, deps), 'already-running');
+    assert.equal(await stopItAndContinue(NODE, deps), 'already-running');
+    assert.equal(looked, 0);
+    assert.deepEqual(calls, []);
+  });
+  it('the first look found nobody by name and no second look either: not stopped blind', async () => {
+    const { deps, calls } = rig({ lookNow: async () => null });
+    assert.equal(await stopItAndContinue(null, deps), 'cannot-tell');
+    assert.deepEqual(calls.map((c) => c[0]), ['say']);
+  });
+});
+
+describe('the quick second look (netstat, then tasklist)', () => {
+  const NETSTAT = [
+    'Active Connections', '',
+    '  Proto  Local Address          Foreign Address        State           PID',
+    '  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       1100',
+    '  TCP    127.0.0.1:3456         0.0.0.0:0              LISTENING       4242',
+    '  TCP    127.0.0.1:34560        0.0.0.0:0              LISTENING       7',
+    '  TCP    127.0.0.1:3456         127.0.0.1:50000        ESTABLISHED     9',
+  ].join('\r\n');
+  it('reads the listener on exactly that port', () => {
+    assert.equal(parseNetstatOwner(NETSTAT, 3456), 4242);
+    assert.equal(parseNetstatOwner(NETSTAT, 3457), null);
+    assert.equal(parseNetstatOwner('', 3456), null);
+    assert.equal(parseTasklistName('"node.exe","4242","Console","1","50,000 K"\r\n'), 'node.exe');
+    assert.equal(parseTasklistName('INFO: No tasks are running which match the specified criteria.'), '');
+  });
+  it('asks netstat then tasklist, with short limits, and never throws', async () => {
+    const seen = [];
+    const run = (cmd, args, opts, cb) => { seen.push([cmd, opts.timeout]); setImmediate(() => cb(null, cmd === 'netstat' ? NETSTAT : '"node.exe","4242","Console","1","1 K"')); };
+    assert.deepEqual(await findPortOwnerQuick(3456, run), { pid: 4242, name: 'node.exe' });
+    assert.deepEqual(seen.map((s) => s[0]), ['netstat', 'tasklist']);
+    assert.ok(seen.every((s) => s[1] <= 5000));
+    assert.equal(await findPortOwnerQuick(3456, (c, a, o, cb) => cb(new Error('x'))), null);
+    assert.equal(await findPortOwnerQuick(3456, () => { throw new Error('x'); }), null);
   });
 });
