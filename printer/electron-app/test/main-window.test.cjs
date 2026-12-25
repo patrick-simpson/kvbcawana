@@ -280,18 +280,26 @@ describe('the tray', () => {
     assert.match(main, /lookForTray\(\);\n  setInterval\(lookForTray, 5000\)/);
   });
 
-  it('the warning sign has a picture for each size of Windows, and without its files the plain one stays', () => {
-    const made = (files) => {
-      const parts = [];
-      const image = { addRepresentation: (r) => parts.push(r), isEmpty: () => !parts.length };
-      const ctx = { fs: { existsSync: () => files, readFileSync: (f) => path.basename(f) }, path, __dirname: 'app', getIconPath: () => 'icon.png', nativeImage: { createEmpty: () => image, createFromPath: () => ({ resize: () => 'plain' }) } };
-      return { picture: run(fn('function trayPicture('), ctx, 'trayPicture'), parts, image };
+  it('both pictures are one file in the size of the main monitor\'s scaling, and without its files the plain one stays', () => {
+    const paint = ({ scaleFactor = 1, files = true, trouble = false } = {}) => {
+      const image = (is) => ({ is, isEmpty: () => is === '', resize: ({ width }) => image(is && `${is} at ${width}`) });
+      const set = [];
+      const ctx = {
+        path, __dirname: 'app', getIconPath: () => 'icon.png', trayImage: require('../src/tray-picture').trayImage, trayNow: { trouble }, tray: { setImage: (i) => set.push(i.is) },
+        require: () => ({ screen: { getPrimaryDisplay: () => ({ scaleFactor }) } }),
+        nativeImage: { createEmpty: () => image(''), createFromPath: (f) => image(files || !/trouble/.test(f) ? path.basename(f) : '') }, // no addRepresentation: it came out blurred
+      };
+      run(fn('function trayPicture(') + fn('function paintTray('), ctx, 'paintTray')();
+      return set.join();
     };
-    const has = made(true);
-    assert.equal(has.picture(true), has.image);
-    assert.deepEqual(has.parts.map((p) => [p.scaleFactor, p.width, p.buffer]), [[1, 16, 'icon-trouble-16.png'], [1.25, 20, 'icon-trouble-20.png'], [1.5, 24, 'icon-trouble-24.png'], [2, 32, 'icon-trouble-32.png']]);
-    assert.equal(has.picture(false), 'plain');
-    assert.equal(made(false).picture(true), 'plain');
+    assert.deepEqual([1, 1.25, 1.5, 2].map((scaleFactor) => paint({ scaleFactor, trouble: true })), [16, 20, 24, 32].map((n) => `icon-trouble-${n}.png`));
+    assert.deepEqual([1, 1.25, 1.5, 2].map((scaleFactor) => paint({ scaleFactor })), [16, 20, 24, 32].map((n) => `icon.png at ${n}`));
+    assert.equal(paint({ scaleFactor: 1.5, trouble: true, files: false }), 'icon.png at 24');
+  });
+
+  it('it is painted again when the scaling changes, and nothing happens before there is one', () => {
+    assert.match(main, /\n  screen\.on\('display-metrics-changed', paintTray\);\n/);
+    run(fn('function paintTray('), { tray: null }, 'paintTray')();
   });
 
   it('Quit only asks to quit: the question is asked where every way of quitting comes by', () => {

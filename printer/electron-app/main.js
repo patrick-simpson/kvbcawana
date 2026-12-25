@@ -34,6 +34,7 @@ const { createWindowFacts, nothingKnown, tagsTodayFrom } = require('./src/window
 const { answer, about } = require('./src/answer');
 const { createWindowDo, pageFor } = require('./src/window-do');
 const { trayLook } = require('./src/tray-look');
+const { trayImage } = require('./src/tray-picture');
 const { ownerRows } = require('./src/owner-rows');
 const { createAskAgain } = require('./src/ask-again');
 const { createNotices, NOTICES } = require('./src/notices');
@@ -457,17 +458,17 @@ function windowState(facts) {
 
 /** The picture near the clock: the printer, with a warning sign while something needs a person. */
 function trayPicture(trouble) {
-  if (trouble) {
-    // One picture in the sizes Windows asks for at 100, 125, 150 and 200 percent (scripts/make-trouble-icon.cjs).
-    const picture = nativeImage.createEmpty();
-    for (const size of [16, 20, 24, 32]) {
-      const file = path.join(__dirname, 'build', `icon-trouble-${size}.png`);
-      if (fs.existsSync(file)) picture.addRepresentation({ scaleFactor: size / 16, width: size, height: size, buffer: fs.readFileSync(file) });
-    }
-    if (!picture.isEmpty()) return picture;
-  }
-  const iconPath = getIconPath();
-  return iconPath ? nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 }) : nativeImage.createEmpty();
+  // One file in the size that Windows asks for at the main monitor's scaling (src/tray-picture.js).
+  const { scaleFactor } = require('electron').screen.getPrimaryDisplay();
+  const picture = (sign) => trayImage(nativeImage, path.join(__dirname, 'build'), scaleFactor, sign);
+  const sign = trouble ? picture(true) : null;
+  if (sign && !sign.isEmpty()) return sign;
+  return getIconPath() ? picture(false) : nativeImage.createEmpty();
+}
+
+/** Another scaling, or another main monitor: the picture in its size. */
+function paintTray() {
+  if (tray) tray.setImage(trayPicture(trayNow.trouble));
 }
 
 /** The tray says what the window says. Looked at every few seconds, painted only when it changed. */
@@ -1916,6 +1917,7 @@ async function appReady() {
   });
   lookForTray();
   setInterval(lookForTray, 5000).unref?.();
+  screen.on('display-metrics-changed', paintTray);
   setup = createSetup({
     staticDir: path.join(__dirname, 'static'),
     roles: () => roles,
