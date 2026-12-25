@@ -1,0 +1,463 @@
+'use strict';
+// How main.js opens the one window and answers it (13.0.0). main.js cannot run without Electron and must never
+// start a print server here, so its own pieces are run one at a time, cut out of the file, with stand-ins for
+// everything around them.
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { createWindowFacts, tagsTodayFrom, GETTERS, NOT_KNOWN } = require('../src/window-facts');
+const { answer } = require('../src/answer');
+const { pageFor } = require('../src/window-do');
+const { trayLook } = require('../src/tray-look');
+const stationFace = require('../src/station');
+
+const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+/** The text of main.js from `a` up to (not with) `b`. */
+function piece(a, b) {
+  const i = main.indexOf(a);
+  const j = main.indexOf(b, i + a.length);
+  assert.ok(i >= 0 && j > i, `${a} ... ${b}`);
+  assert.equal(main.indexOf(a, i + 1), -1, `twice: ${a}`);
+  return main.slice(i, j);
+}
+/** One function of main.js by its first line, up to the line that closes it. */
+const fn = (head) => `${piece(head, '\n}\n')}\n}\n`;
+function run(code, ctx, out) {
+  vm.createContext(ctx);
+  vm.runInContext(`${code}\nthis.__out = ${out};`, ctx);
+  return ctx.__out;
+}
+const quiet = { log() {}, warn() {}, error() {} };
+
+describe('what the window is made from', () => {
+  const object = piece('windowFacts = createWindowFacts({', '\n  });\n').replace('windowFacts = createWindowFacts(', '(');
+  const getters = (ctx) => run('', ctx, `${object}\n})`);
+
+  it('main.js hands in each thing the facts ask for, by its name, and no other', () => {
+    assert.deepEqual(Object.keys(getters({})).sort(), [...GETTERS].sort());
+  });
+
+  it('before anything has started, nothing is claimed', () => {
+    const get = getters({ roles: { print: true, display: true, setupDone: true }, app: { getVersion: () => '13.0.0' }, serverState: { status: 'starting' }, serverModule: null, display: null, syncSession: null, deviceSync: null, screenBell: null, loadConfig: () => null, updateState: {}, updateReady: { at: null }, lastHealth: null, stationState: { state: 'off' } });
+    const f = createWindowFacts(get).read();
+    assert.deepEqual([f.signIn.tags, f.station.state, f.internet.state, f.printer.state, f.labels.today, f.screen.up, f.update.state], Array(7).fill(NOT_KNOWN));
+    assert.equal(answer(f).id, 'starting');
+  });
+
+  it('a good evening comes out as "Ready", and no child\'s name comes with it', () => {
+    const now = Date.now();
+    const NAME = 'Zebulon Testchild';
+    const rows = [{ firstName: NAME, timestamp: new Date(now - 5000).toISOString(), cloudCheckin: true }, { firstName: NAME, timestamp: new Date(now - 9000).toISOString() }];
+    const updateState = { upToDate: true };
+    const get = getters({
+      roles: { print: true, display: false, setupDone: true, name: 'Check-in desk' }, app: { getVersion: () => '13.0.0' },
+      serverState: { status: 'running' }, startFailureKind: null, startRetry: { gaveUp: () => false }, healthMisses: 0,
+      lastHealth: { at: now, body: { rehearsal: false, sync: { state: 'ok', checkedAt: new Date(now).toISOString() }, warnings: [] } },
+      serverModule: {
+        syncSignIn: () => ({ url: 'https://x.test', session: NAME }), cloudStatus: () => ({ station: true, jobs: { printed: 2, failed: 0, answeredAt: now, silentSince: 0, failedAt: 0, staleNightAt: 0, checkThePrinter: [] } }),
+        printerLook: () => ({ checkedAt: new Date(now).toISOString(), printerStatus: 0, warnings: [], spooler: { count: 0, errorStatuses: [] } }),
+        printerRepairStatus: () => ({ running: false, last: null }), tonightCheckins: () => ({ entries: rows, active: rows }), clubNights: () => [],
+      },
+      syncSession: { status: () => ({ signedIn: true }) }, deviceSync: { status: () => ({ state: 'ok', at: now }) }, stationState: { state: 'ready' }, screenBell: null,
+      loadConfig: () => ({ printerName: 'D450 4x2' }), printerRepairRunning: false, serverBusy: () => false, tagsTodayFrom, testTagAt: null,
+      display: { facts: () => undefined, calendar: () => ({ schedule: null, feed: null }) }, updateState, updateReady: { at: null }, installInFlight: false,
+    });
+    const f = createWindowFacts(get).read();
+    assert.equal(answer(f).id, 'ready', JSON.stringify(answer(f)));
+    assert.equal(f.labels.today, 2);
+    assert.doesNotMatch(JSON.stringify(f), /Zebulon/);
+  });
+
+  it('only a count and two times leave the evening\'s list', () => {
+    const rows = [{ name: 'A', timestamp: 't3', cloudCheckin: true }, { name: 'B', timestamp: 't2' }, { name: 'A', timestamp: 't1' }];
+    assert.deepEqual(tagsTodayFrom({ entries: rows, active: rows.slice(0, 2) }), { count: 2, lastAt: 't3', otherAt: 't2' });
+    assert.deepEqual(tagsTodayFrom({ entries: [], active: [] }), { count: 0, lastAt: null, otherAt: null });
+  });
+
+  it('what the print server says is kept with its time, and only while it is ours that runs', async () => {
+    for (const [status, reply, ok, kept] of [
+      ['running', { ok: true, body: { rehearsal: false } }, true, true],
+      ['running', { ok: true, body: null }, true, false],
+      ['failed', { ok: true, body: { rehearsal: false } }, true, false], // another copy of the app, or another program
+      ['running', { ok: false, body: null }, false, false],
+    ]) {
+      const ctx = { askHealth: async () => reply, PORT: 1, serverState: { status }, windowChanged() {}, Date };
+      const probe = run(`let lastHealth = null;\n${fn('async function probeServer(')}`, ctx, '({ probe: probeServer, last: () => lastHealth })');
+      assert.equal(await probe.probe(), ok);
+      assert.equal(Boolean(probe.last()), kept, JSON.stringify([status, reply]));
+      if (kept) assert.ok(Date.now() - probe.last().at < 5000);
+    }
+    assert.match(main, /probeServer\(5000\)\.catch\(\(\) => \{\}\);\n\s+\/\/ It took the watchdog/, 'asked right after the start, not at the next minute');
+    assert.match(main, /lastHealth = null; {3}\/\/ what the one before it said/);
+  });
+
+  it('since when an update waits: the first time the updater said so, not the latest', () => {
+    const code = piece("    if (updateReady.version !== updateState.downloaded)", '\n');
+    const ctx = { updateState: { downloaded: '13.0.1' }, Date: { now: () => ctx.t }, t: 100 };
+    const step = run(`let updateReady = { version: null, at: null };\nfunction step() {\n${code}\nreturn updateReady.at; }`, ctx, 'step');
+    assert.equal(step(), 100);
+    ctx.t = 700;
+    assert.equal(step(), 100);
+    ctx.updateState.downloaded = '13.0.2';
+    assert.equal(step(), 700);
+  });
+});
+
+describe('opening it', () => {
+  function opener({ setupDone = true, isOpen = false, id = 'ready' } = {}) {
+    const asked = [];
+    const ctx = { roles: { setupDone }, appWindow: { isOpen: () => isOpen, open: (to) => asked.push(to) }, answer: () => { if (!id) throw new Error('x'); return { id }; }, windowFacts: { read: () => ({}) }, pageFor };
+    const f = run(fn('function openWindow(') + fn('function openAtTrouble('), ctx, '({ openWindow, openAtTrouble })');
+    return { ...f, pages: () => asked.map((a) => a.page) };
+  }
+
+  it('without a page it stays where the person is; a computer that is not set up starts at the setup', () => {
+    const w = opener();
+    w.openWindow(); w.openWindow('sign');
+    assert.deepEqual(w.pages(), ['', 'sign']);
+    const fresh = opener({ setupDone: false });
+    fresh.openWindow();
+    assert.deepEqual(fresh.pages(), ['setup']);
+    const half = opener({ setupDone: false, isOpen: true });
+    half.openWindow();
+    assert.deepEqual(half.pages(), [''], 'the page somebody is typing on is not taken away');
+  });
+
+  it('a notice opens it on the page that what is wrong needs', () => {
+    for (const [id, page] of [['signedout', 'sign'], ['unset', 'printer'], ['off', 'home'], ['check', 'home'], ['hello', 'setup'], [null, 'home']]) {
+      const w = opener({ id });
+      w.openAtTrouble();
+      assert.deepEqual(w.pages(), [page], String(id));
+    }
+  });
+
+  it('every notice goes through src/notices.js, so none is without its click', () => {
+    assert.doesNotMatch(main, /new Notification\(/);
+    assert.match(main, /const notices = createNotices\(\{ Notification, open: openAtTrouble,/);
+    assert.match(main, /setOpsAlertHandler\(\(\{ title, body \}\) => notices\.tell\(\{ title, body \}\)\)/);
+    assert.doesNotMatch(main, /notices\.tell\([^)]*(message|error)/i, 'never a fault\'s own text');
+  });
+});
+
+describe('what the window and the rest of the app tell each other', () => {
+  const object = `(${piece('appWindow = createAppWindow({', '\n  });\n').replace('appWindow = createAppWindow(', '')}\n})`;
+  function hooks(over = {}) {
+    const did = [];
+    const call = (name, back) => (...a) => { did.push([name, ...a].join(' ')); return back; };
+    const ctx = {
+      userData: 'u', __dirname: 'app', path, getIconPath: () => '', console: quiet, ownerPage() {}, nothingKnown: () => 'nothing', windowState: (f) => ({ from: f }),
+      windowFacts: { read: () => 'facts' }, windowDo: { do: call('do') }, setup: { windowClosed: call('closed') }, askAgain: { windowOpened: call('opened') },
+      windowFailed: call('failed'), powerMonitor: { getSystemIdleTime: () => 7 }, roles: { display: true }, display: { info: () => ({ monitor: { id: 2 } }) },
+      screen: { getAllDisplays: () => [{ id: 1 }, { id: 2 }] }, findDisplay: (all, saved) => all.find((d) => d.id === saved.id) || null, ...over,
+    };
+    return { given: run('', ctx, object), did, ctx };
+  }
+
+  it('closing it drops the typed passphrase, opening it asks the church service, and one that cannot open is told', () => {
+    const { given, did } = hooks();
+    given.closed(); given.opened(); given.failed(); given.act('look-again');
+    assert.deepEqual(did, ['closed', 'opened', 'failed', 'do look-again']);
+    assert.deepEqual([given.read(), given.broken()], [{ from: 'facts' }, { from: 'nothing' }].map((o) => ({ ...o })));
+    assert.equal(given.idleSeconds(), 7);
+  });
+
+  it('it knows the monitor of the TV, and only on a computer that has one', () => {
+    assert.equal(hooks().given.tvMonitor(), 2);
+    assert.equal(hooks({ roles: { display: false } }).given.tvMonitor(), null);
+    assert.equal(hooks({ display: { info: () => ({ monitor: { id: 9 } }) } }).given.tvMonitor(), null, 'unplugged');
+  });
+
+  it('a TV screen that comes up, and an ask of the church service that is over, are told on', () => {
+    const did = [];
+    const ctx = { appWindow: { keepInFront: () => did.push('front') }, askAgain: { heard: () => did.push('heard') }, refreshTray() {}, console: quiet };
+    const { onShown, onStatus } = run('', ctx, `{ ${piece('onShown: () =>', '\n')}\n${piece('onStatus: (st) =>', '\n')} }`);
+    onShown(); onStatus({ state: 'offline' });
+    assert.deepEqual(did, ['front', 'heard']);
+    // before there is a window, and before anybody asks again: nothing, and no fault
+    Object.assign(ctx, { appWindow: null, askAgain: null });
+    onShown(); onStatus({ state: 'offline' });
+    assert.equal(did.length, 2);
+  });
+
+  it('a test tag that went well keeps its time, and the window hears of it', () => {
+    let told = 0;
+    const ctx = { Date, windowChanged: () => { told += 1; } };
+    const { sent, at } = run(`let testTagAt = null;\nconst o = { ${piece('testTagSent: () =>', '\n')} };`, ctx, '{ sent: o.testTagSent, at: () => testTagAt }');
+    assert.equal(at(), null);
+    sent();
+    assert.ok(Date.now() - at() < 5000);
+    assert.equal(told, 1);
+  });
+});
+
+describe('the tray', () => {
+  function tray({ roles = {}, over = {}, config = { printerName: 'D450', checkinUrl: 'https://x.test' }, dev = { state: 'ok' }, station = { station: 'ready', history: 'ready', check: 0 } } = {}) {
+    const did = [];
+    const call = (name) => (...args) => { did.push(args.length ? `${name} ${args.join(' ')}` : name); return Promise.resolve(); };
+    let template = null;
+    const handlers = {};
+    const ctx = {
+      APP_NAME: 'KVBC Awana', PORT: 3456, SETTINGS_URL: 'https://s.test', process: { platform: 'win32' }, console: quiet,
+      roles: { print: true, display: false, setupDone: true, name: 'Check-in desk', ...roles },
+      trayPicture: (trouble) => (trouble ? 'warning sign' : 'printer'), trayNow: { line: 'Ready to print name tags.', trouble: false }, tray: null,
+      Tray: class { on(ev, f) { handlers[ev] = f; } setToolTip(t) { did.tip = t; } setContextMenu() {} setImage(i) { did.image = i; } constructor(i) { did.image = i; } },
+      Menu: { buildFromTemplate: (t) => { template = t; return t; } },
+      serverState: { status: 'running' }, display: null, deviceSync: { status: () => dev }, deviceSession: () => null, updateState: { upToDate: true }, autoUpdater: { checkForUpdates: call('check') },
+      stationFace, stationView: () => station, stationClick: call('station'), printerRepairRunning: false, fullResetState: 'ready', fullResetSettingUp: false,
+      app: { isPackaged: true, getVersion: () => '13.0.0', quit: call('quit') }, autostartOn: () => true, setAutostart: call('autostart'), openTheLog: call('log'),
+      openWindow: (page = '') => did.push(`window ${page}`.trim()), startPrinting: call('startPrinting'), fixPrinterConnection: call('fix'), setUpFullPrinterReset: call('reset'), openExternalSafely: call('browser'), windowChanged: () => { did.changed = true; },
+      ...over,
+    };
+    run(piece('function buildTray(config) {', '\n// Asked by every way a person can quit'), ctx, 'buildTray')(config);
+    const items = [];
+    (function walk(list) { for (const i of list) { items.push(i); if (i.submenu) walk(i.submenu); } })(template);
+    const press = (label) => { const i = items.find((x) => x.label && x.label.startsWith(label)); assert.ok(i && i.click, label); did.length = 0; i.click({ checked: true }); return did[0]; };
+    return { did, template, items, press, handlers, labels: items.map((i) => i.label).filter(Boolean) };
+  }
+
+  it('a click opens the window, on a computer that prints, a TV computer and one that is not set up', () => {
+    for (const roles of [{}, { print: false, display: true }, { print: false, display: false, setupDone: false }]) {
+      const t = tray({ roles });
+      t.did.length = 0;
+      t.handlers.click();
+      assert.deepEqual([...t.did], ['window']);
+      assert.deepEqual(Object.keys(t.handlers), ['click']);
+      assert.equal(t.template[0].label, 'Open KVBC Awana');
+      assert.equal(t.press('Open KVBC Awana'), 'window');
+      assert.equal(t.did.changed, true);
+    }
+  });
+
+  it('what is wrong opens it on its own page', () => {
+    assert.equal(tray({ roles: { setupDone: false, print: false } }).press('Set up this computer...'), 'window setup');
+    assert.equal(tray().press('Set up this computer...'), 'window setup');
+    assert.equal(tray({ dev: { state: 'signed-out' } }).press('⚠ This computer is signed out'), 'window sign');
+    assert.equal(tray({ config: {} }).press('⚠ No label printer is chosen'), 'window printer');
+    const down = tray({ over: { serverState: { status: 'failed', error: 'EADDRINUSE' } } });
+    assert.equal(down.press('⚠ Name tags are not printing'), 'window home');
+    assert.equal(down.press('▶ Start printing'), 'startPrinting');
+    assert.ok(!down.labels.some((l) => /EADDR/.test(l)) && !/EADDR/.test(down.did.tip || ''));
+  });
+
+  it('it says what the window says, with a warning sign while something needs a person', () => {
+    const good = tray();
+    assert.equal(good.did.tip, 'KVBC Awana: Check-in desk\nReady to print name tags.');
+    assert.equal(good.did.image, 'printer');
+    assert.ok(good.labels.includes('Ready to print name tags.'));
+    assert.ok(!good.labels.some((l) => l.startsWith('Printing to')), 'that said nothing about whether a tag can print');
+    const bad = tray({ over: { trayNow: { line: 'No internet. Use the paper sheet.', trouble: true } } });
+    assert.equal(bad.did.tip, 'KVBC Awana: Check-in desk\nNo internet. Use the paper sheet.');
+    assert.equal(bad.did.image, 'warning sign');
+    const tv = { isRunning: () => true, statusLine: () => 'Lobby screen until 8:00 pm', menuGroups: () => ({ status: 'Showing: x', warnings: [], settingsItem: { label: 's' }, screen: [], cast: [] }) };
+    const only = (trayNow) => tray({ roles: { print: false, display: true }, over: { display: tv, trayNow, deviceSession: () => ({}) } }).did.tip.split('\n').slice(1);
+    assert.deepEqual(only({ line: 'The lobby screen is up.', trouble: false }), ['Lobby screen until 8:00 pm'], 'the TV computer says it once');
+    assert.deepEqual(only({ line: 'The app cannot find the TV.', trouble: true }), ['The app cannot find the TV.', 'Lobby screen until 8:00 pm']);
+    assert.deepEqual(tray({ dev: { state: 'signed-out' }, over: { trayNow: { line: 'This computer is signed out.', trouble: true } } }).did.tip.split('\n').length, 2, 'said once');
+  });
+
+  it('Windows cuts a long tip at 127 characters: whole lines go, the trouble stays', () => {
+    const { tip } = tray({ roles: { name: 'The computer at the check-in desk by the big front door' }, over: { trayNow: { line: 'Tags from the check-in page cannot come in. Use the paper sheet.', trouble: true }, updateState: { progressLine: 'Downloading update v13.0.1, 12 of 90 MB' } } }).did;
+    assert.ok(tip.length <= 127);
+    assert.match(tip, /Use the paper sheet\.$/);
+  });
+
+  it('it looks by itself and paints only what changed; a fault while looking is no news', () => {
+    let painted = 0;
+    let says = { id: 'ready', level: 'ready', sentence: 'Ready.' };
+    const ctx = { windowFacts: { read: () => { if (!says) throw new Error('x'); return { night: { phase: 'club' } }; } }, answer: () => says, trayLook, refreshTray: () => { painted += 1; } };
+    const look = run(`let trayNow = { line: '', trouble: false };\n${fn('function lookForTray(')}`, ctx, '() => { lookForTray(); return { ...trayNow }; }');
+    assert.deepEqual({ ...look() }, { line: 'Ready.', trouble: false });
+    look(); look();
+    assert.equal(painted, 1);
+    says = { id: 'off', level: 'look', sentence: 'The label printer is not connected.' };
+    assert.equal(look().trouble, true);
+    assert.equal(painted, 2);
+    says = null;
+    assert.deepEqual({ ...look() }, { line: '', trouble: false });
+    assert.match(main, /lookForTray\(\);\n  setInterval\(lookForTray, 5000\)/);
+  });
+
+  it('the warning sign has a picture for each size of Windows, and without its files the plain one stays', () => {
+    const made = (files) => {
+      const parts = [];
+      const image = { addRepresentation: (r) => parts.push(r), isEmpty: () => !parts.length };
+      const ctx = { fs: { existsSync: () => files, readFileSync: (f) => path.basename(f) }, path, __dirname: 'app', getIconPath: () => 'icon.png', nativeImage: { createEmpty: () => image, createFromPath: () => ({ resize: () => 'plain' }) } };
+      return { picture: run(fn('function trayPicture('), ctx, 'trayPicture'), parts, image };
+    };
+    const has = made(true);
+    assert.equal(has.picture(true), has.image);
+    assert.deepEqual(has.parts.map((p) => [p.scaleFactor, p.width, p.buffer]), [[1, 16, 'icon-trouble-16.png'], [1.25, 20, 'icon-trouble-20.png'], [1.5, 24, 'icon-trouble-24.png'], [2, 32, 'icon-trouble-32.png']]);
+    assert.equal(has.picture(false), 'plain');
+    assert.equal(made(false).picture(true), 'plain');
+  });
+
+  it('Quit only asks to quit: the question is asked where every way of quitting comes by', () => {
+    assert.equal(tray().press('Quit'), 'quit');
+  });
+});
+
+describe('quitting', () => {
+  function quit({ isQuitting = false, print = true } = {}) {
+    let handler = null;
+    const did = [];
+    const ctx = {
+      app: { isQuitting, on: (ev, f) => { if (ev === 'before-quit') handler = f; } }, roles: { print }, quitQuestion: { asked: () => did.push('asked') }, askAgain: { stop() {} },
+      display: { beforeQuit: () => did.push('display') }, screenBell: null, serverModule: { stopListening: () => did.push('server') }, serverInstance: null, pdfWindow: null,
+    };
+    run(piece("app.on('before-quit'", '\n});\n') + '\n});', ctx, 'null');
+    let stopped = false;
+    handler({ preventDefault: () => { stopped = true; } });
+    return { stopped, did, isQuitting: ctx.app.isQuitting };
+  }
+
+  it('a person on a computer that prints is asked, and until the answer nothing stops', () => {
+    assert.deepEqual(quit(), { stopped: true, did: ['asked'], isQuitting: false });
+  });
+
+  it('an update, a repair, a changed job and a TV computer just quit', () => {
+    assert.deepEqual(quit({ isQuitting: true }), { stopped: false, did: ['display', 'server'], isQuitting: true });
+    assert.deepEqual(quit({ print: false }), { stopped: false, did: ['display', 'server'], isQuitting: true });
+  });
+});
+
+describe('"Fix it"', () => {
+  /** The real repairLabelPrinter() on a printer that is off; `back`: what Windows says of it afterwards. Every sentence of the window, in order. */
+  async function press(outcome, { back = 0, look = null } = {}) {
+    const did = [];
+    const said = [];
+    const now = Date.now();
+    const iso = new Date(now).toISOString();
+    let printer = { checkedAt: now, printerStatus: 8 };
+    let last = null;
+    let running = () => false;
+    const facts = createWindowFacts({
+      roles: () => ({ print: true, display: false, setupDone: true }), serverState: () => ({ status: 'running' }), healthMisses: () => 0, tagSignIn: () => true, busy: () => false,
+      health: () => ({ at: now, body: { rehearsal: false, warnings: [], sync: { state: 'ok', checkedAt: iso } } }), device: () => ({ state: 'ok', at: iso }),
+      cloud: () => ({ station: true, jobs: { printed: 0, failed: 0, answeredAt: now, silentSince: 0, failedAt: 0, staleNightAt: 0, checkThePrinter: [] } }),
+      printerLook: () => ({ warnings: [], spooler: { unknown: false, count: 0, errorStatuses: [] }, ...printer }), repair: () => ({ running: false, last }), repairAsked: () => running(),
+    });
+    const window = () => { const s = answer(facts.read()).sentence; if (said.at(-1) !== s) said.push(s); };
+    const later = async () => { window(); await new Promise((r) => { setImmediate(r); }); window(); };
+    const ctx = {
+      console: quiet, refreshTray: window, lookFullPrinterReset: later,
+      serverModule: {
+        repairPrinter: async () => { await later(); if (!outcome) throw new Error('x'); last = { at: new Date().toISOString(), outcome, trigger: 'manual' }; return last; },
+        lookAtPrinterNow: async () => { did.push('look'); printer.checkedAt = 0; await later(); if (look) look(); printer = { checkedAt: Date.now(), printerStatus: back }; },
+      },
+    };
+    const it = run(`let printerRepairRunning = false;\n${fn('async function repairLabelPrinter(')}`, ctx, '({ fix: repairLabelPrinter, running: () => printerRepairRunning })');
+    running = it.running;
+    window();
+    const r = await it.fix();
+    window();
+    return { said, did, outcome: r.outcome, running: it.running() };
+  }
+  const OFF = 'The label printer is not connected.';
+  const FIXING = 'Fixing the printer.';
+
+  it('that worked goes straight to what is so: a new look is taken first, and never "not connected" again', async () => {
+    for (const outcome of ['fixed', 'was-fine']) {
+      assert.deepEqual(await press(outcome), { said: [OFF, FIXING, 'Ready to print name tags.'], did: ['look'], outcome, running: false });
+    }
+    assert.deepEqual((await press('fixed', { back: 5 })).said, [OFF, FIXING, 'The label printer is out of labels.'], 'what is so, not what the repair hoped');
+  });
+
+  it('that did not work says so at once: no new look, which could start the app\'s own repair over it', async () => {
+    assert.deepEqual(await press('still-offline'), { said: [OFF, FIXING, 'Still not connected.'], did: [], outcome: 'still-offline', running: false });
+    const broke = await press(null);
+    assert.deepEqual([broke.outcome, broke.did, broke.running], ['error', [], false]);
+  });
+
+  it('a look that fails does not leave the button away for ever', async () => {
+    const r = await press('fixed', { look: () => { throw new Error('x'); } });
+    assert.deepEqual([r.outcome, r.running], ['fixed', false]);
+  });
+
+  it('the print server hands that look out', () => {
+    assert.match(fs.readFileSync(path.join(__dirname, '../../print-server/server.js'), 'utf8'), /lookAtPrinterNow: \$spooler\.lookAtPrinterNow,/);
+  });
+});
+
+describe('what the window asks of the part that prints', () => {
+  function world(over = {}) {
+    const posts = [];
+    const said = [];
+    const ctx = {
+      roles: { print: true }, serverInstance: { ready: Promise.resolve() }, serverState: { status: 'running' }, PORT: 3456, setTimeout: (f, ms) => { const t = setTimeout(f, Math.min(ms, 20)); return t; }, clearTimeout,
+      postLocal: async (port, where, data) => { posts.push([port, where, data]); return ctx.reply; }, reply: { status: 200, body: { ok: false, stages: [{ stage: 'print', passed: true }, { stage: 'live channel', passed: false }] } },
+      syncSession: { syncUrl: async () => 'https://sync.test' }, console: { log: (...a) => said.push(a.join(' ')), warn: (...a) => said.push(a.join(' ')) }, Promise,
+      ...over,
+    };
+    const f = run(fn('async function printPartReady(') + fn('async function sendTestTag(') + fn('async function signPrintServerIn('), ctx, '({ sendTestTag, signPrintServerIn })');
+    return { ...f, posts, said };
+  }
+
+  it('a test tag: only the printing itself decides, and no answer in time is not a no', async () => {
+    const good = world();
+    assert.equal(await good.sendTestTag(), 'sent', 'the live channel is another matter');
+    assert.deepEqual(JSON.parse(JSON.stringify(good.posts)), [[3456, '/canary', {}]]);
+    assert.equal(await world({ reply: { status: 200, body: { ok: true, stages: [{ stage: 'print', passed: false, detail: 'x' }] } } }).sendTestTag(), 'bad');
+    assert.equal(await world({ reply: { status: 500, body: null } }).sendTestTag(), 'bad');
+    assert.equal(await world({ reply: { status: 0, body: null } }).sendTestTag(), 'unsure');
+  });
+
+  it('nothing is sent to a part that is not running', async () => {
+    for (const [over, word] of [
+      [() => ({ serverState: { status: 'failed' } }), 'bad'],
+      [() => ({ serverInstance: null }), 'bad'],
+      [() => ({ serverState: { status: 'starting' }, serverInstance: { ready: new Promise(() => {}) } }), 'starting'],
+      [() => ({ serverInstance: { ready: Promise.reject(new Error('busy')) } }), 'bad'],
+    ]) {
+      const w = world(over());
+      assert.equal(await w.sendTestTag(), word);
+      assert.deepEqual(w.posts, []);
+      assert.deepEqual({ ...(await w.signPrintServerIn('correct horse')) }, { ok: false, reason: 'not-started' });
+      assert.deepEqual(w.posts, []);
+    }
+  });
+
+  it('its sign-in says what came of it, and the passphrase goes there and nowhere else', async () => {
+    const good = world({ reply: { status: 200, body: { ok: true } } });
+    assert.deepEqual({ ...(await good.signPrintServerIn('correct horse')) }, { ok: true });
+    assert.deepEqual(JSON.parse(JSON.stringify(good.posts)), [[3456, '/config/sync-login', { passphrase: 'correct horse', url: 'https://sync.test' }]]);
+    assert.doesNotMatch(good.said.join(), /correct horse/);
+    for (const [over, reason] of [[{ reply: { status: 401, body: { error: 'correct horse' } } }, 'refused'], [{ reply: { status: 0, body: null } }, 'unreachable'], [{ syncSession: { syncUrl: async () => null } }, 'unreachable']]) {
+      const w = world(over);
+      assert.deepEqual({ ...(await w.signPrintServerIn('correct horse')) }, { ok: false, reason });
+      assert.doesNotMatch(w.said.join(), /correct horse/);
+    }
+  });
+
+  it('after a good sign-in everything that waited asks at once', () => {
+    const did = [];
+    const ctx = { roles: { print: true }, serverModule: { afterWake: () => did.push('tags') }, startStationLoop: () => did.push('loop'), ensureStation: async () => { did.push('station'); }, deviceSync: { start: () => did.push('settings') }, screenBell: { reopen: () => did.push('bell') }, refreshTray: () => did.push('tray') };
+    run(fn('function signedInNow('), ctx, 'signedInNow')();
+    assert.deepEqual(did, ['tags', 'loop', 'station', 'settings', 'bell', 'tray']);
+  });
+
+  it('a new printer is used at once, and nothing is started again', async () => {
+    const did = [];
+    const ctx = { roles: { print: true }, currentConfig: null, saveConfig: (p) => { did.push(['saved', { ...p }]); return { printerName: 'New', ...p }; }, applyLoginItemSettings: () => did.push('login'), serverModule: { applySavedConfig: (c) => did.push(['told', c.printerName]), afterWake: () => did.push('look') }, refreshTray() {} };
+    const apply = run(fn('function applyConfig('), ctx, 'applyConfig');
+    apply({ printerName: 'New' });
+    assert.deepEqual(did, [['saved', { printerName: 'New' }], ['told', 'New'], 'look']);
+    did.length = 0;
+    apply({ launchOnBoot: false });
+    assert.deepEqual(did, [['saved', { launchOnBoot: false }], 'login', ['told', 'New']]);
+    assert.doesNotMatch(fn('function applyConfig('), /startServer/);
+  });
+
+  it('Start printing asks about the program in the way, also when Windows started the app by itself', async () => {
+    for (const [kind, busy, word, started] of [['listen', true, 'in the way', 0], ['listen', false, 'started', 1], ['start', true, 'started', 1], [null, true, 'started', 1]]) {
+      let starts = 0;
+      const asked = [];
+      const ctx = { startFailureKind: kind, resolvePortConflict: async (o) => { asked.push(o); return busy; }, startServer: () => { starts += 1; }, currentConfig: {}, loadConfig: () => ({}) };
+      assert.equal(await run(fn('async function startPrinting('), ctx, 'startPrinting')(), word);
+      assert.equal(starts, started);
+      if (kind === 'listen') assert.equal(asked[0].asked, true);
+    }
+    assert.match(main, /if \(isAutoStart && !asked\) \{/);
+  });
+});

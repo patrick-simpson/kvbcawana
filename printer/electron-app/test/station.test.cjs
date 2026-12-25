@@ -82,8 +82,9 @@ describe('main.js wires the station safely', () => {
   });
 
   it('the history key is opened with the passphrase at setup, then the passphrase is dropped', () => {
-    assert.match(main, /unlockHistoryKey\(pendingPassphrase\)/);
-    assert.match(main, /pendingPassphrase = null;\n  \/\/ A new sign-in/);
+    assert.match(main, /printSignIn: signPrintServerIn,\n    openHistory: unlockHistoryKey,\n    signedInNow,/);
+    // Who drops it, and when: test/setup-wizard.test.cjs.
+    assert.match(main, /stationKeys\.unlockHistory\(\{[^}]*passphrase \}\)/);
   });
 
   it('the tray offers the import and the check-printer clear through the server module', () => {

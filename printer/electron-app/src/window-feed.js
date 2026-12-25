@@ -16,9 +16,11 @@
 // How main.js uses it:
 //   const feed = createWindowFeed({ read: () => answer(facts.read()), broken: () => answer(nothingKnown()),
 //                                   send: (a) => win.webContents.send('answer', a) });
-//   win 'show', 'restore' and its page's 'did-finish-load' -> feed.seen()
-//   win 'hide', 'minimize' and 'closed'                    -> feed.unseen()
-//   refreshTray(), and wherever a fact changes             -> feed.changed()
+//   win 'show' and 'restore'            -> feed.seen()
+//   its page's 'did-finish-load'        -> feed.seen(), but only when win.isVisible() and not win.isMinimized():
+//                                          a page may load in a window nobody sees yet
+//   win 'hide', 'minimize' and 'closed' -> feed.unseen()
+//   refreshTray(), and wherever a fact changes -> feed.changed()
 'use strict';
 
 const MIN_GAP_MS = 500;   // never more than twice a second

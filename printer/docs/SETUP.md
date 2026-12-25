@@ -4,11 +4,11 @@ First-time setup, after the install in [the README](../README.md#install). Probl
 
 ## 1. First start, and updates
 
-The app opens its setup wizard on first start: the role (print server, screen, or both), the church passphrase (which signs this computer in to the sync service), a name for the computer, then the printer (print server) and the screen, monitor and hours (screen). The app then lives in the system tray and starts with Windows. Start with Windows is one setting for both roles; the tray, *Screen settings...* and the wizard all set it.
+The app opens its window on the setup at the first start: what this computer does (print name tags, run a TV, or both), the church passphrase (which signs this computer in to the sync service), a name for the computer, then the label printer (name tags) and the screen, TV and hours (a TV). Later, tray → *Set up this computer...* opens the same pages as a list, and each saves only itself. The app then lives in the system tray and starts with Windows. Start with Windows is one setting for both roles; the tray, *Screen settings...* and the app's window all set it.
 
-A laptop upgrading from an 8.x install is a print server with the screen off and setup done, so it never sees the wizard or the screen. The print server listens only on this computer, so Windows has nothing to ask about the network.
+A laptop upgrading from an 8.x install is a print server with the screen off and setup done, so it never sees the setup or the screen. The print server listens only on this computer, so Windows has nothing to ask about the network.
 
-The tray's **Settings page...** opens the one settings page (awana.kvbchurch.org/settings). The status window (tray, Printing, *Print server status...*) can print a test label. A computer that also runs a screen has a second tray item, **Screen settings...** (*Display settings...* before version 13): that one is for the screen, not the settings page.
+The tray's **Settings page...** opens the one settings page (awana.kvbchurch.org/settings). One click on the tray icon opens the app's own window: what this computer is doing, what to do when something is wrong, and a test tag. A computer that also runs a screen has a second tray item, **Screen settings...** (*Display settings...* before version 13): that one is for the screen, not the settings page.
 
 **Updates.** The app checks the update feed at awana.kvbchurch.org/updates/printer/ on every launch and every ten minutes after that, so a release reaches a laptop within about ten minutes. Nothing needs setting up.
 
@@ -55,7 +55,7 @@ What Printing holds (the church-wide settings work from any device; *At the lapt
   print failures (shown only when a tag failed).
 - **This laptop’s sign-in** (At the laptop): this laptop's own sign-in. If the church passphrase is
   ever changed, sign the laptop in again here with the new one. (A computer
-  that has never been signed in is signed in by the app's setup wizard: tray →
+  that has never been signed in is signed in in the app's own window: tray →
   *Set up this computer...*.) Signing in installs the church's display key, so
   names go out sealed; there is no key to generate or paste any more.
 - **Printers**: the label printer and the backup ("if it fails, print on").
@@ -78,7 +78,7 @@ What Printing holds (the church-wide settings work from any device; *At the lapt
   line of text, nothing recorded).
 
 One thing is not on the page on purpose: the **check-in URL** is set in the
-app's setup wizard (tray → *Set up this computer...*), because it is handed to
+app's own window (*For the owner*), because it is handed to
 the Windows shell.
 
 ## 4. Phone check-in

@@ -32,7 +32,7 @@ function createPowerHold(o) {
 /**
  * What to do when Windows says the computer woke up. Each step is independent: one that throws
  * never stops the others, and none of them prints.
- * @param {{ server?: any, bell?: any, station?: () => void, hold?: any, log?: (m: string) => void }} t
+ * @param {{ server?: any, bell?: any, station?: () => void, askAgain?: any, hold?: any, log?: (m: string) => void }} t
  */
 function afterResume(t) {
   const log = t.log || (() => {});
@@ -41,6 +41,7 @@ function afterResume(t) {
     () => t.server && typeof t.server.afterWake === 'function' && t.server.afterWake(),
     () => t.bell && typeof t.bell.reopen === 'function' && t.bell.reopen(),
     () => t.station && t.station(),
+    () => t.askAgain && t.askAgain.woke(),   // the network needs a moment: 20 s (src/ask-again.js)
     () => t.hold && t.hold.update(),
   ];
   for (const s of steps) { try { s(); } catch (e) { log(`[power] ${e && e.message}`); } }

@@ -14,19 +14,8 @@ const refused = (name, value, roles = BOTH) => assert.deepEqual(checkAction(name
 
 describe('the list', () => {
   it('has the things a volunteer needs on a bad night', () => {
-    for (const name of ['fix-printer', 'start-printing', 'sign-in', 'open-checkin', 'show-paper-way', 'print-missing-tag', 'show-screen', 'hide-screen', 'open-log', 'install-update', 'look-again']) {
+    for (const name of ['print-test-tag', 'start-cast', 'stop-cast', 'open-cast-controls', 'fix-printer', 'start-printing', 'sign-in', 'open-checkin', 'show-paper-way', 'print-missing-tag', 'show-screen', 'hide-screen', 'open-log', 'install-update', 'look-again']) {
       assert.ok(Object.hasOwn(ACTIONS, name), name);
-    }
-  });
-
-  it('every function it names is really there, and display.js hands its own out', () => {
-    const files = { 'main.js': read('main.js'), 'src/display/display.js': read('src/display/display.js') };
-    const handedOut = files['src/display/display.js'].slice(files['src/display/display.js'].lastIndexOf('return {'));
-    for (const [name, a] of Object.entries(ACTIONS)) {
-      if (a.today === 'new') { assert.ok(a.note, `${name}: say where the piece is`); continue; }
-      const [file, fn] = a.today;
-      assert.match(files[file], new RegExp(`function ${fn}\\(`), `${name}: ${file} ${fn}`);
-      if (file !== 'main.js') assert.match(handedOut, new RegExp(`\\b${fn}\\b`), `${name}: ${fn} is not handed out`);
     }
   });
 

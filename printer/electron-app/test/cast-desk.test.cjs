@@ -262,7 +262,7 @@ describe('cast desk: closing it by hand asks first', () => {
     const e = fakeElectron([D(1, 0), D(2, 1920)], 1);
     const asked = [];
     let calls = 0;
-    const dialog = { showMessageBoxSync: (win, o) => { asked.push(o); return answer; } };
+    const dialog = { showMessageBox: async (win, o) => { asked.push(o); return { response: await answer }; } };
     const d = createCastDesk({ BrowserWindow: e.BrowserWindow, screen: e.screen, shell: e.shell, dialog, preload: '/p.cjs', log: () => {}, tvDisplayId: () => 2,
       onClosedByHand: () => { calls += 1; } });
     d.set(true);
@@ -292,6 +292,29 @@ describe('cast desk: closing it by hand asks first', () => {
     t.d.set(false);
     assert.equal(t.asked.length, 0);
   });
+  it('the app does not wait for the answer (the name tags go on), and one box is up at a time', async () => {
+    let say;
+    const t = make(new Promise((r) => { say = r; }));
+    t.e.made[0].close();
+    t.e.made[0].close();
+    assert.equal(t.asked.length, 1);
+    assert.equal(t.d.isOpen(), true, 'nothing closes before the answer');
+    say(1);
+    await new Promise((r) => setTimeout(r, 5));
+    t.e.made[0].close();
+    assert.equal(t.asked.length, 2, 'asked again the next time');
+  });
+  it('Cast went off while the box was up: a late yes closes nothing and turns nothing off', async () => {
+    let say;
+    const t = make(new Promise((r) => { say = r; }));
+    t.e.made[0].close();
+    t.d.set(false);
+    t.d.set(true);
+    say(0);
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(t.d.isOpen(), true, 'the new controls stay');
+    assert.equal(t.calls(), 0);
+  });
 });
 
 describe('cast desk: the app quitting or installing an update closes it without asking (IP-20261202-03)', () => {
@@ -299,7 +322,7 @@ describe('cast desk: the app quitting or installing an update closes it without 
     const e = fakeElectron([D(1, 0), D(2, 1920)], 1);
     const asked = [];
     let calls = 0;
-    const dialog = { showMessageBoxSync: (win, o) => { asked.push(o); return 1; } };
+    const dialog = { showMessageBox: async (win, o) => { asked.push(o); return { response: 1 }; } };
     const d = createCastDesk({ BrowserWindow: e.BrowserWindow, screen: e.screen, shell: e.shell, dialog, preload: '/p.cjs', log: () => {}, tvDisplayId: () => 2,
       onClosedByHand: () => { calls += 1; } });
     d.set(true);

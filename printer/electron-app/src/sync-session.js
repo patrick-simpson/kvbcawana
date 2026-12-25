@@ -57,16 +57,17 @@ function createSyncSession({ userData, safeStorage, syncClient, fetchFn }) {
 
   /**
    * Signs in with the passphrase. Never throws.
-   * @returns {Promise<{ ok: true, url: string, kept: string } | { ok: false, error: string, triesLeft?: number }>}
+   * `reason`: one word for the setup page to say in its own words (src/setup-wizard.js refusal()).
+   * @returns {Promise<{ ok: true, url: string, kept: string } | { ok: false, reason: string, error: string, triesLeft?: number }>}
    */
   async function signIn(passphrase) {
-    if (!syncClient.normalizeSyncPassphrase(passphrase)) return { ok: false, error: 'Type the passphrase first.' };
+    if (!syncClient.normalizeSyncPassphrase(passphrase)) return { ok: false, reason: 'empty', error: 'Type the passphrase first.' };
     const url = await syncUrl();
-    if (url === null) return { ok: false, error: 'Could not reach awana.kvbchurch.org. Check this computer\'s internet connection.' };
-    if (url === '') return { ok: false, error: 'The church service is not set up yet.' };
+    if (url === null) return { ok: false, reason: 'unreachable', error: 'Could not reach awana.kvbchurch.org. Check this computer\'s internet connection.' };
+    if (url === '') return { ok: false, reason: 'not-set-up', error: 'The church service is not set up yet.' };
     const r = await syncClient.syncLogin(url, passphrase, { fetchFn });
     if (!r.ok) {
-      const out = { ok: false, error: r.error || 'The sign-in did not work.' };
+      const out = { ok: false, reason: r.reason || 'failed', error: r.error || 'The sign-in did not work.' };
       if (r.triesLeft !== undefined) out.triesLeft = r.triesLeft;
       return out;
     }
@@ -74,7 +75,7 @@ function createSyncSession({ userData, safeStorage, syncClient, fetchFn }) {
     try {
       kept = save({ url, session: r.session, at: new Date().toISOString() });
     } catch (e) {
-      return { ok: false, error: `Signed in, but this computer could not keep the sign-in: ${e.message}` };
+      return { ok: false, reason: 'keep', error: `Signed in, but this computer could not keep the sign-in: ${e.message}` };
     }
     return { ok: true, url, kept };
   }

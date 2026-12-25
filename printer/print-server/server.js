@@ -60,7 +60,7 @@ module.exports = {
   singlePublisherSilent: $station.singlePublisherSilent, cloudStatus: $station.cloudStatus, clearCheckThePrinter: $station.clearCheckThePrinter, importLaptopHistory: $station.importLaptopHistory, mergeAttendance: $station.mergeAttendance,
   app, startListening: $lifecycle.startListening, stopListening: $lifecycle.stopListening, isBusy: $http.isBusy, resetRelayForTest: $relay.resetRelayForTest, setLatestVersion: $updates.setLatestVersion, setOpsAlertHandler: $eventBuffer.setOpsAlertHandler,
   // The tray's "Fix the label printer connection" (printer-repair.js).
-  repairPrinter: () => $printerRepair.printerRepair.repair('manual'), printerRepairStatus: () => $printerRepair.printerRepair.status(),
+  repairPrinter: () => $printerRepair.printerRepair.repair('manual'), printerRepairStatus: () => $printerRepair.printerRepair.status(), lookAtPrinterNow: $spooler.lookAtPrinterNow,
   checkFullPrinterReset: () => $printerRepair.printerRepair.checkFullReset(), setupFullPrinterReset: () => $printerRepair.printerRepair.setupFullReset(),
   // For the Electron shell: this module is require-cached across settings
   // saves, so the shell pushes the freshly merged config.json and printer
@@ -71,6 +71,9 @@ module.exports = {
   // reads this computer's print-server sign-in here, never from config.json.
   useSecretStorage: $config.useSecretStorage,
   syncSignIn: () => ($relay.signedInToSync() ? { url: $config.config.syncUrl, session: $config.config.syncSession } : null),
+  // For the app's one window (electron-app/src/window-facts.js): the last look at the label printer, as it
+  // is, and this church's club nights. No name in either.
+  printerLook: () => $spooler.cachedPrinterCheck, clubNights: () => $config.churchConfig.clubNights,
   // Pure helpers exported for scripts/test-server-helpers.cjs — they carry
   // the assumptions about TwoTimTwo's real /clubber/csv export format.
   parseCSV: $clubbers.parseCSV, normalizeHeader: $clubbers.normalizeHeader, findClubberIn: $clubbers.findClubberIn, parseNoPhoto: $eligibility.parseNoPhoto, noPhotoFor: $eligibility.noPhotoFor,
