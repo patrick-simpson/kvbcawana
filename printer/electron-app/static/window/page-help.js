@@ -15,7 +15,8 @@ const Help = {
    * in the step, on a computer that has the job for it; any other name is bold words. `press` left out: words only.
    */
   text(step, state, press) {
-    return step.split(/(\[\[\w+\]\]\.?)/).filter(Boolean).map((part) => {
+    // "tap +" stays on one line: a + alone at the start of a line is easy to miss.
+    return step.replace(' [[plus]]', '\u00a0[[plus]]').split(/(\[\[\w+\]\]\.?)/).filter(Boolean).map((part) => {
       const found = /^\[\[(\w+)\]\](\.?)$/.exec(part);
       if (!found) return whole(part);
       const name = HELP.names[found[1]];

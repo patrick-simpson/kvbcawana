@@ -49,8 +49,8 @@ const mark = (name) => drawing('span', { class: 'mark' }, MARKS[name] || MARKS.u
 const button = (label, press, { look = '', key = label, ...more } = {}) =>
   el('button', { type: 'button', class: `btn ${look}`.trim(), 'data-key': key, click: press, ...more }, el('span', {}, label));
 
-/** Words in which "sign-in" and "tap +" are never broken over two lines. */
-const whole = (text) => (typeof text === 'string' ? text.replace(/(\w)-(\w)/g, '$1-\u2060$2').replace(/ \+/g, '\u00a0+') : text);
+/** Words in which "sign-in" is never broken over two lines. */
+const whole = (text) => (typeof text === 'string' ? text.replace(/(\w)-(\w)/g, '$1-\u2060$2') : text);
 
 /** The quietest button: underlined words. */
 const link = (label, press, { key = label, ...more } = {}) => el('button', { type: 'button', class: 'link', 'data-key': key, click: press, ...more }, label);

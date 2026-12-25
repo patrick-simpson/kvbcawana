@@ -20,7 +20,7 @@ const roles = ({ scene }) => ({ print: Boolean(scene.printer), display: Boolean(
 const everyState = Object.keys(KINDS).flatMap((kind) => Object.keys(ONE).map((id) => `${kind}:${id}`)).filter((name) => name !== 'print:shutdown');
 /** 'open-cast-controls' comes with the wiring (src/window-do.js); this exception can go once both are in one place. */
 const taken = (action, value, has) => checkAction(action, value, has).ok || (action === 'open-cast-controls' && !Object.hasOwn(ACTIONS, action) && has.display);
-const words = (node) => node.textContent.replace(/\u2060/g, '');
+const words = (node) => node.textContent.replace(/\u2060/g, '').replace(/\u00a0/g, ' ');
 
 describe('the page is locked to its own files, and small enough to read', () => {
   it('a strict policy, no script or style written into the page, and only files of the app', () => {

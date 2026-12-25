@@ -77,11 +77,13 @@ const Stage = (() => {
   /** Where the things stand on Home: { id: [middle, size] }. */
   function homePlaces(scene, unit, compact) {
     const three = scene.front !== 'printer' && scene.printer;                 // something stands on the left too
-    const at = compact ? { front: three ? 0.63 : 0.57, left: 0.44, right: 0.84 } : { front: 0.5, left: 0.145, right: 0.86 };
-    if (scene.solo && scene[scene.front]) return { [scene.front]: [at.front, FRONT[scene.front] * unit] };
+    const at = compact ? { front: three ? 0.64 : 0.57, left: 0.425, right: 0.86 } : { front: 0.5, left: 0.145, right: 0.86 };
+    const size = { ...FRONT, laptop: three && compact ? 0.88 : FRONT.laptop };   // it is wide, and must not stand over the printer
+    if (scene.solo && scene[scene.front]) return { [scene.front]: [at.front, size[scene.front] * unit] };
     const pair = scene.printer && scene.tv && ['calm', 'unknown'].includes(scene.mood) && ['printer', 'tv'].includes(scene.front);
-    if (pair) return { printer: [compact ? 0.5 : 0.36, 0.98 * unit], tv: [compact ? 0.82 : 0.78, 0.9 * unit] };
-    const places = { [scene.front]: [at.front, FRONT[scene.front] * unit] };
+    if (pair && compact) return { printer: [0.5, 0.8 * unit], tv: [0.82, 0.68 * unit] };
+    if (pair) return { printer: [0.36, 0.98 * unit], tv: [0.78, 0.9 * unit] };
+    const places = { [scene.front]: [at.front, size[scene.front] * unit] };
     if (three) places.printer = [at.left, BEHIND.printer * unit];
     if (scene.front !== 'tv' && scene.tv) places.tv = [at.right, BEHIND.tv * unit];
     return places;
@@ -130,7 +132,7 @@ const Stage = (() => {
       const on = Boolean(place) && (scene[id] !== null || !['printer', 'tv'].includes(id));
       thing.dataset.on = paint.dataset.on = on ? 'yes' : 'no';
       if (!on) continue;
-      dress(id, scene, how.name);
+      dress(id, scene, how.name.length > 20 ? '' : how.name);   // a longer name would be too small to read; it is at the foot
       const [x, scale] = place;
       const [w, h] = SIZES[id];
       const [pw, ph] = PAINT[id];
