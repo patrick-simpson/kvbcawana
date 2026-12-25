@@ -1,0 +1,387 @@
+// The facts behind the one window (docs/rules/printer-app.md, "facts, answer, actions"): one plain
+// object made from what the app ALREADY knows, read fresh each time. src/answer.js turns it into the
+// one sentence a volunteer reads; src/window-feed.js decides when that is sent. Electron-free: main.js
+// hands in small getter functions, one per place that knows something (test/window-facts.test.cjs).
+//
+// The rules of this file:
+//   - A fact nobody can tell right now is the words 'not known' (NOT_KNOWN). Never a guess, never a
+//     default. A getter that is missing, throws, or gives something odd is 'not known' too.
+//   - Every state is a WORD, never true or false, so 'not known' can never pass for a yes.
+//   - An old look is not a look: past its age limit it is 'not known' again.
+//   - Nothing private comes through. Only words from the fixed lists here, numbers, times, and three
+//     short names people chose themselves (this computer, the printer, the TV). Never a child's name,
+//     a session, a key, an address or an error's own text, whatever a getter hands over.
+//   - It asks nothing of the internet or the printer, and starts no timer. A read costs next to
+//     nothing (two getters look at a small file), so src/window-feed.js may read while the window is open.
+//
+// Beside each fact: the file and the function that knows it today. "NOT HANDED OUT YET" means that file
+// knows it but gives main.js no way to ask; until it does, the fact reads 'not known'.
+'use strict';
+
+const { zonedParts, clubNightToday, nextClubNight, DEFAULT_TIMEZONE } = require('./display/clubNight');
+const { hoursMinutes, parseClock } = require('./display/settings');
+
+const NOT_KNOWN = 'not known';
+
+const MINUTE = 60 * 1000;
+// print-server/server/spooler.js PRINTER_STATE_STALE_MS and SPOOLER_STUCK_MS (the test compares them).
+const PRINTER_LOOK_MAX_MS = 3 * MINUTE;
+const STUCK_MS = 90 * 1000;
+// The app talks to the church service every 2 minutes on a club evening and every 15 the rest of the
+// week (src/device-sync.js). Older than this, what it heard says nothing about now.
+const INTERNET_MAX_MS = 20 * MINUTE;
+// The last /health answer; main.js watchServer() asks once a minute.
+const HEALTH_MAX_MS = 3 * MINUTE;
+
+// Windows' own numbers for a printer (Get-Printer, PrinterStatus). The ones that name a trouble are
+// spooler.js PRINTER_STATUS_PROBLEMS plus four that it does not mention; a number in neither list is
+// 'not known'. "ok" means Windows sees no trouble: Windows has no way to say that the printer is on.
+const PRINTER_TROUBLE = Object.freeze({
+  1: 'paused', 2: 'error', 4: 'jam', 5: 'out', 7: 'paper', 8: 'offline',
+  13: 'offline', 21: 'error', 22: 'error', 23: 'open',
+});
+const PRINTER_OK = new Set([0, 6, 9, 10, 11, 14, 15, 16, 17, 18, 19, 20, 25]);
+
+const SCREEN_IDS = ['lobby', 'projector', 'journey', 'classroom', 'cast'];
+const SCREEN_REASONS = ['manual', 'schedule', 'hidden', 'off', 'always', 'black', 'preview'];
+
+const isObject = (v) => v !== null && typeof v === 'object';
+const yesNo = (v) => (v === true ? 'yes' : v === false ? 'no' : NOT_KNOWN);
+const oneOf = (list, v) => (list.includes(v) ? v : NOT_KNOWN);
+const count = (v) => (Number.isInteger(v) && v >= 0 ? v : NOT_KNOWN);
+/** A moment as milliseconds, from a number or an ISO text. */
+function moment(v) {
+  const ms = typeof v === 'number' ? v : (typeof v === 'string' ? Date.parse(v) : NaN);
+  return Number.isFinite(ms) && ms > 0 ? ms : NOT_KNOWN;
+}
+/** A short name a person chose: one line, no control characters, never long. */
+function shortName(v) {
+  if (typeof v !== 'string') return NOT_KNOWN;
+  // eslint-disable-next-line no-control-regex
+  const s = v.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 60);
+  return s || NOT_KNOWN;
+}
+
+// ── the label printer ────────────────────────────────────────────────────────
+
+/** What the last look at the printer said. `look` is spooler.js cachedPrinterCheck, as it is. */
+function printerState(look, now) {
+  if (!isObject(look)) return NOT_KNOWN;
+  const at = moment(look.checkedAt);
+  if (at === NOT_KNOWN || now - at > PRINTER_LOOK_MAX_MS || at - now > MINUTE) return NOT_KNOWN;
+  const types = new Set((Array.isArray(look.warnings) ? look.warnings : []).map((w) => (isObject(w) ? w.type : '')));
+  if (types.has('printerUnset')) return 'unset';
+  if (types.has('printerNotFound')) return 'missing';
+  if (types.has('printerCheckFailed')) return NOT_KNOWN;
+  const status = typeof look.printerStatus === 'number' ? look.printerStatus : NaN;
+  if (Object.hasOwn(PRINTER_TROUBLE, status)) return PRINTER_TROUBLE[status];
+  const line = look.spooler;
+  if (isObject(line) && line.unknown !== true) {
+    if (Array.isArray(line.errorStatuses) && line.errorStatuses.length) return 'stuck';
+    if (typeof line.oldestAgeMs === 'number' && line.oldestAgeMs >= STUCK_MS) return 'stuck';
+  }
+  return PRINTER_OK.has(status) ? 'ok' : NOT_KNOWN;
+}
+
+// ── the club night ───────────────────────────────────────────────────────────
+
+const PHASES = ['before', 'check-in', 'club', 'pickup', 'after'];
+
+/**
+ * The marks between the parts of the evening, in minutes of the day, each from the one place that has
+ * it, or null. In order: check-in opens, club starts, pickup starts, the night is over.
+ */
+function eveningMarks({ schedule, clubNights }, dateKey, weekday) {
+  const row = Array.isArray(clubNights) ? clubNights.find((n) => isObject(n) && n.dow === weekday) : null;
+  const special = isObject(schedule) && isObject(schedule.specialDates) ? schedule.specialDates[dateKey] : null;
+  const ownNight = isObject(special) && Array.isArray(special.windows) && special.windows.length > 0;
+  const windows = ownNight ? special.windows : (isObject(schedule) && Array.isArray(schedule.windows) ? schedule.windows : []);
+  const closing = windows.find((w) => isObject(w) && w.deck === 'closing');
+  // A special meeting has its own times: the usual start and the usual printing hours say nothing about it.
+  const start = ownNight ? null : (isObject(schedule) && isObject(schedule.meeting) ? parseClock(schedule.meeting.start) : null);
+  return [
+    row && !ownNight ? parseClock(row.start) : null,
+    start,
+    closing ? parseClock(closing.end) : null,
+    row && !ownNight ? parseClock(row.end) : null,
+  ];
+}
+
+/** Which part of the evening it is: only when both marks around `minutes` are really known. */
+function phaseAt(marks, minutes) {
+  let last = -1;
+  marks.forEach((m, i) => { if (m !== null && m <= minutes) last = i; });
+  let next = marks.length;
+  for (let i = marks.length - 1; i >= 0; i--) if (marks[i] !== null && marks[i] > minutes) next = i;
+  return next === last + 1 ? PHASES[last + 1] : NOT_KNOWN;
+}
+
+function nightFacts({ schedule, feed, clubNights }, now) {
+  const date = new Date(now);
+  const sources = { schedule: isObject(schedule) ? schedule : null, feed: isObject(feed) ? feed : null };
+  const zone = sources.schedule && typeof sources.schedule.timezone === 'string' ? sources.schedule.timezone : DEFAULT_TIMEZONE;
+  const { dateKey, weekday, minutes } = zonedParts(date, zone);
+  let today = NOT_KNOWN;
+  // With the schedule, THE club-night rule decides (src/display/clubNight.js). Without it only the
+  // printing hours' weekday is known: enough to say "not tonight", never enough to say "tonight" (a
+  // Wednesday off is only in the calendar).
+  if (sources.schedule) today = clubNightToday(date, sources) ? 'yes' : 'no';
+  else if (Array.isArray(clubNights) && clubNights.length && !clubNights.some((n) => isObject(n) && n.dow === weekday)) today = 'no';
+  const next = sources.schedule ? nextClubNight(date, sources) : null;
+  return {
+    // The date and the minute of the day on the church's clock.
+    date: dateKey,
+    minutes,
+    // yes | no: is there club today. src/display/clubNight.js clubNightToday(), from display.js `sources`.
+    today,
+    // before | check-in | club | pickup | after | another day.
+    phase: today === 'no' ? 'another day' : today === 'yes' ? phaseAt(eveningMarks({ schedule: sources.schedule, clubNights }, dateKey, weekday), minutes) : NOT_KNOWN,
+    // The next club night, YYYY-MM-DD. src/display/clubNight.js nextClubNight().
+    next: next || NOT_KNOWN,
+  };
+}
+
+// ── the whole ────────────────────────────────────────────────────────────────
+
+/**
+ * @param {Record<string, () => any>} get  the getters below; every one may be missing
+ * @param {{ now?: () => number }} [deps]
+ *
+ * What main.js hands in (the test keeps this list and the code the same):
+ *   roles            main.js `roles` (src/roles.js)
+ *   version          main.js app.getVersion()
+ *   serverState      main.js `serverState` (startServer, watchServer)
+ *   startFailureKind main.js `startFailureKind` (startServer)
+ *   startGaveUp      main.js startRetry.gaveUp() (src/server-watch.js)
+ *   healthMisses     main.js `healthMisses` (watchServer)
+ *   health           {at, body}: the last /health answer. main.js probeServer() gets it once a minute
+ *                    and throws it away today: keep the body and the time
+ *   tagSignIn        yes or no only: Boolean(serverModule.syncSignIn()) (print-server/server/relay.js).
+ *                    Never the session itself
+ *   appSignIn        main.js syncSession.status() (src/sync-session.js)
+ *   device           main.js deviceSync.status() (src/device-sync.js)
+ *   station          main.js `stationState` (ensureStation)
+ *   cloud            serverModule.cloudStatus() (print-server/server/station.js)
+ *   bell             main.js screenBell.status() (print-server/station-wake.js), screen computers only
+ *   printerName      main.js currentConfig.printerName
+ *   printerLook      print-server/server/spooler.js `cachedPrinterCheck`: NOT HANDED OUT YET
+ *   repair           serverModule.printerRepairStatus() (print-server/server/printer-repair.js)
+ *   repairAsked      main.js `printerRepairRunning` (fixPrinterConnection)
+ *   busy             main.js serverBusy()
+ *   tagsToday        {count, lastAt} and nothing else, from serverModule.tonightCheckins().entries
+ *                    (print-server/server/tonight-count.js): how many rows, and the first row's
+ *                    timestamp. The rows hold children's names: they never leave that getter
+ *   displayInfo      main.js display.info() (src/display/display.js)
+ *   displayFacts     src/display/display.js, NOT HANDED OUT YET: {up, reason, manualUntil, tv, page,
+ *                    shutdownAt}, see "the screen" below
+ *   schedule, feed   src/display/display.js `sources`: NOT HANDED OUT YET
+ *   clubNights       print-server/server/config.js churchConfig.clubNights: NOT HANDED OUT YET
+ *   update           main.js `updateState` (src/update-state.js)
+ *   installing       main.js `installInFlight` (performQuitAndInstall)
+ */
+const GETTERS = Object.freeze([
+  'roles', 'version', 'serverState', 'startFailureKind', 'startGaveUp', 'healthMisses', 'health', 'tagSignIn',
+  'appSignIn', 'device', 'station', 'cloud', 'bell', 'printerName', 'printerLook', 'repair', 'repairAsked', 'busy',
+  'tagsToday', 'displayInfo', 'displayFacts', 'schedule', 'feed', 'clubNights', 'update', 'installing',
+]);
+
+function createWindowFacts(get, { now: clock = Date.now } = {}) {
+  // Since when something has been so, for the short waits in answer.js (a blip is not an outage).
+  const since = { internet: null, station: null, update: null };
+  const held = (key, on, at) => {
+    if (!on) { since[key] = null; return NOT_KNOWN; }
+    if (since[key] === null || since[key] > at) since[key] = at;
+    return since[key];
+  };
+
+  function read() {
+    const now = clock();
+    const ask = (name) => {
+      try { return typeof get[name] === 'function' ? get[name]() : undefined; } catch { return undefined; }
+    };
+    const askObject = (name) => { const v = ask(name); return isObject(v) ? v : {}; };
+
+    const roles = askObject('roles');
+    const setUp = yesNo(roles.setupDone);
+    const cloud = askObject('cloud');
+    const jobs = isObject(cloud.jobs) ? cloud.jobs : {};
+    const station = askObject('station');
+    const device = askObject('device');
+    const healthAnswer = askObject('health');
+    const healthAt = moment(healthAnswer.at);
+    const healthFresh = healthAt !== NOT_KNOWN && now - healthAt <= HEALTH_MAX_MS && isObject(healthAnswer.body);
+    const health = healthFresh ? healthAnswer.body : {};
+    const healthSync = isObject(health.sync) ? health.sync : {};
+    const healthTypes = new Set((Array.isArray(health.warnings) ? health.warnings : []).map((w) => (isObject(w) ? w.type : '')));
+
+    // ── the internet: the newest word wins ──
+    const heard = [];
+    const hear = (word, at) => { if (at !== NOT_KNOWN && at <= now + MINUTE) heard.push({ word, at }); };
+    if (device.state === 'ok' || device.state === 'signed-out') hear('ok', moment(device.at)); // "signed out" is an answer too
+    if (device.state === 'offline') hear('gone', moment(device.at));
+    if (healthSync.state === 'ok') hear('ok', moment(healthSync.checkedAt));
+    if (healthSync.state === 'unreachable') hear('service', moment(healthSync.checkedAt));
+    if (healthTypes.has('syncRelay')) hear('service', healthAt);
+    if (station.state === 'waiting' && station.error === 'unreachable') hear('gone', now - 30 * 1000); // tried every 30 s
+    if (askObject('bell').open === true) hear('ok', now); // an open line answers within 70 s or is closed
+    const fresh = heard.filter((h) => now - h.at <= INTERNET_MAX_MS);
+    const newestOk = Math.max(0, ...fresh.filter((h) => h.word === 'ok').map((h) => h.at));
+    const bad = fresh.filter((h) => h.word !== 'ok' && h.at >= newestOk);
+    const internet = bad.length ? (bad.some((h) => h.word === 'gone') ? 'gone' : 'service') : (newestOk ? 'ok' : NOT_KNOWN);
+
+    // ── the tags' own sign-in, and whether this computer is taking the church's tags ──
+    // The app's own sign-in can be over while the tags' one still works: once tags are being taken, only
+    // the tags' own sign-in counts.
+    const tagSignIn = ask('tagSignIn');
+    const tagsOut = tagSignIn === false || jobs.signedOut === true || (station.state === 'signed-out' && cloud.station !== true);
+    const taking = cloud.station === true ? 'taking'
+      : station.state === 'refused' ? 'refused'
+        : (cloud.station === false && ['waiting', 'signed-out'].includes(station.state)) || station.state === 'waiting' ? 'waiting' : NOT_KNOWN;
+
+    // The app's own, as main.js deviceSession() has it: a print computer without one uses the tags'.
+    const own = ask('appSignIn');
+    let app = NOT_KNOWN;
+    if (device.state === 'signed-out') app = 'out';
+    else if (isObject(own)) app = own.signedIn === true || (roles.print === true && tagSignIn === true) ? 'in' : (roles.print === true && tagSignIn !== false ? NOT_KNOWN : 'out');
+
+    // ── the part of the app that prints ──
+    const serverState = askObject('serverState');
+    const failureKind = ask('startFailureKind');
+    const misses = ask('healthMisses');
+    let server = NOT_KNOWN;
+    if (serverState.status === 'starting') server = 'starting';
+    else if (serverState.status === 'running') server = misses === 0 ? 'running' : (misses > 0 ? 'hung' : NOT_KNOWN);
+    else if (serverState.status === 'failed') server = failureKind === 'listen' ? 'port taken' : failureKind === 'start' ? 'broken' : 'stopped';
+
+    // ── the printer ──
+    const look = askObject('printerLook');
+    const lookedAt = moment(look.checkedAt);
+    const line = isObject(look.spooler) && look.spooler.unknown !== true ? look.spooler : {};
+    const repair = askObject('repair');
+    const lastFix = isObject(repair.last) ? repair.last : {};
+    const asked = ask('repairAsked');
+    const fixing = repair.running === true || asked === true ? 'yes' : (repair.running === false && asked !== undefined ? 'no' : NOT_KNOWN);
+    const printer = printerState(look, now);
+
+    // ── the screen ──
+    const info = askObject('displayInfo');
+    const settings = isObject(info.settings) ? info.settings : {};
+    const hours = isObject(settings.hours) && parseClock(settings.hours.start) !== null && parseClock(settings.hours.end) !== null
+      ? hoursMinutes(settings.hours) : null;
+    const shown = askObject('displayFacts');
+
+    // ── the update ──
+    const u = ask('update');
+    const installing = ask('installing');
+    let update = NOT_KNOWN;
+    if (installing === true) update = 'installing';
+    else if (isObject(u)) update = u.downloaded ? 'ready' : u.available ? 'downloading' : u.error ? 'error' : u.checking ? 'checking' : u.upToDate ? 'up to date' : NOT_KNOWN;
+
+    const tagsToday = askObject('tagsToday');
+    const roster = isObject(cloud.bundles) && isObject(cloud.bundles.roster) ? cloud.bundles.roster : {};
+    const list = isObject(health.csv) ? health.csv : {};
+
+    return {
+      at: now,
+
+      computer: {
+        setUp,                                             // yes | no: main.js `roles` (src/roles.js), written by finishSetup()
+        name: shortName(roles.name),                       // "Check-in desk": the same
+        tags: setUp === 'no' ? 'no' : yesNo(roles.print),  // yes | no, does it print name tags: the same
+        screen: setUp === 'no' ? 'no' : yesNo(roles.display), // yes | no, does it run a TV: the same
+        version: shortName(ask('version')),                // main.js app.getVersion()
+      },
+
+      server: {
+        // running | starting | hung | port taken | broken | stopped. main.js startServer() and watchServer().
+        // hung = it says running and missed the last once-a-minute call; the second miss restarts it.
+        // port taken = another program holds its place, tried again each minute; broken = its files did not load.
+        state: server,
+        gaveUp: yesNo(ask('startGaveUp')),                 // yes | no, the tries ran out: src/server-watch.js createStartRetry()
+      },
+
+      signIn: {
+        // in | out, the sign-in that fetches the tags: print-server/server/relay.js signedInToSync(), told
+        // it is over by job-puller.js tick() (a 401), relay.js checkSyncSignIn() or main.js ensureStation().
+        tags: tagsOut ? 'out' : tagSignIn === true ? 'in' : NOT_KNOWN,
+        // in | out, the app's own (the settings page and Cast): main.js deviceSession(), src/sync-session.js
+        // status(), src/device-sync.js signedOut().
+        app,
+      },
+
+      station: {
+        // taking | waiting | refused, is this computer taking the church's tags: main.js ensureStation(),
+        // print-server/server/station.js cloudStatus(). refused = Windows cannot keep the key.
+        state: taking,
+        since: held('station', taking === 'waiting', now),  // when it was first seen waiting: this file
+      },
+
+      internet: {
+        // ok | gone | service, from the newest word of: src/device-sync.js failed() (gone = nothing answered),
+        // print-server/server/relay.js checkSyncSignIn() and its breaker (service = the church service did not
+        // answer), main.js ensureStation(), print-server/station-wake.js. Up to 2 minutes behind on a club
+        // evening, 15 on other days. job-puller.js asks every 5 s but does not keep whether it was answered.
+        state: internet,
+        since: held('internet', internet === 'gone' || internet === 'service', Math.min(now, ...bad.map((h) => h.at))), // this file
+      },
+
+      printer: {
+        name: shortName(ask('printerName')),               // main.js currentConfig.printerName (config.json)
+        // ok | offline | missing | unset | out | paper | jam | open | paused | error | stuck. The last look:
+        // print-server/server/spooler.js probePrinterWarnings(), once a minute and about 20 s after a tag.
+        state: printer,
+        lookedAt,                                          // when that look was taken: the same
+        ageMs: lookedAt === NOT_KNOWN ? NOT_KNOWN : Math.max(0, now - lookedAt), // how old it is: this file
+        fixing,                                            // yes | no: main.js fixPrinterConnection(), printer-repair.js
+        // worked | failed, the last try to bring it back, and when: print-server/printer-repair.js status().last.
+        lastFix: typeof lastFix.outcome !== 'string' ? NOT_KNOWN : ['fixed', 'was-fine'].includes(lastFix.outcome) ? 'worked' : 'failed',
+        lastFixAt: moment(lastFix.at),
+      },
+
+      labels: {
+        printing: yesNo(ask('busy')),                      // yes | no: main.js serverBusy(), print-server/server/http.js isBusy()
+        waiting: count(line.count),                        // in Windows' own line at the last look: spooler.js summarizeSpoolerJobs()
+        check: count(Array.isArray(jobs.checkThePrinter) ? jobs.checkThePrinter.length : undefined), // sent, and nobody knows if they came out: job-puller.js status()
+        today: count(tagsToday.count),                     // check-in tags sent to the printer today: tonight-count.js tonightCheckins()
+        lastAt: moment(tagsToday.lastAt),                  // when the last of those was sent: the same
+        practice: yesNo(health.rehearsal),                 // yes | no, every tag says TEST: config-routes.js isRehearsalActive()
+      },
+
+      children: {
+        count: count(list.count),                          // on the list: print-server/server/updates.js /health csv.count
+        readAt: moment(roster.at),                         // when this app last took in the list: job-puller.js createBundleSync()
+      },
+
+      screen: {
+        id: oneOf(SCREEN_IDS, settings.screen),            // which screen: src/display/display.js info()
+        cast: SCREEN_IDS.includes(settings.screen) ? yesNo(settings.screen === 'cast') : NOT_KNOWN, // yes | no: the same
+        from: hours ? hours.openMin : NOT_KNOWN,           // its hours, in minutes of the day: the same
+        until: hours ? hours.closeMin : NOT_KNOWN,
+        tvName: isObject(info.monitor) ? shortName(info.monitor.label) : NOT_KNOWN, // the TV that was chosen: the same
+        up: yesNo(shown.up),                               // yes | no: display.js openLobby(), closeLobby(). NOT HANDED OUT YET, as the rest here
+        why: oneOf(SCREEN_REASONS, shown.reason),          // display.js evaluate(), the reason it logs (visibility.js)
+        shownUntil: moment(shown.manualUntil),             // "Show now" ends then: display.js state.overrides.manualUntil
+        tv: oneOf(['there', 'gone', 'none chosen'], shown.tv), // display.js place(), `placedAs` with a saved TV or none
+        page: oneOf(['ok', 'loading', 'failed'], shown.page),  // display.js did-fail-load and showOffline()
+        turnsOffAt: moment(shown.shutdownAt),              // the two-minute card is up: display.js `warning`.deadline
+      },
+
+      update: {
+        // up to date | checking | downloading | ready | installing | error. src/update-state.js, main.js
+        // performQuitAndInstall(). ready = it goes in by itself once no tag is printing (a minute at most).
+        state: update,
+        percent: isObject(u) ? count(u.percent) : NOT_KNOWN, // src/update-progress.js percent()
+        since: held('update', update === 'ready' || update === 'installing', now), // this file
+      },
+
+      night: nightFacts({ schedule: ask('schedule'), feed: ask('feed'), clubNights: ask('clubNights') }, now),
+    };
+  }
+
+  return { read };
+}
+
+/** The facts when nothing at all can be told (a start, or a fault while reading). */
+const nothingKnown = (now = Date.now()) => createWindowFacts({}, { now: () => now }).read();
+
+module.exports = { createWindowFacts, nothingKnown, NOT_KNOWN, GETTERS, PHASES, PRINTER_LOOK_MAX_MS, STUCK_MS };

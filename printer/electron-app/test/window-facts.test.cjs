@@ -1,0 +1,307 @@
+'use strict';
+// The facts behind the one window (src/window-facts.js): what is known, what is 'not known', and
+// nothing private. Electron-free: every getter here is a made-up one.
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { createWindowFacts, nothingKnown, NOT_KNOWN, GETTERS, PHASES, PRINTER_LOOK_MAX_MS, STUCK_MS } = require('../src/window-facts');
+
+const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8').replace(/\r\n/g, '\n');
+const MIN = 60 * 1000;
+// Wednesday, January 6, 2027, 6:14 pm at the church.
+const CLUB = Date.UTC(2027, 0, 6, 23, 14);
+const at = (hhmm, day = 6) => { const [h, m] = hhmm.split(':').map(Number); return Date.UTC(2027, 0, day, h + 5, m); };
+const SCHEDULE = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'shared', 'schedule.json'), 'utf8'));
+const CLUB_NIGHTS = JSON.parse(read('../print-server/church-config.json')).clubNights;
+
+/** A check-in computer with a TV on a good club night. `change` replaces getters by value. */
+function facts(change = {}, now = CLUB) {
+  const values = {
+    roles: { print: true, display: true, name: 'Check-in desk', setupDone: true },
+    version: '13.0.0',
+    serverState: { status: 'running', error: null },
+    startFailureKind: null,
+    startGaveUp: false,
+    healthMisses: 0,
+    health: { at: now - 20000, body: { warnings: [], rehearsal: false, csv: { count: 84 }, sync: { state: 'ok', checkedAt: new Date(now - 5 * MIN).toISOString() } } },
+    tagSignIn: true,
+    appSignIn: { signedIn: true },
+    device: { state: 'ok', at: new Date(now - MIN).toISOString() },
+    station: { state: 'ready', error: '' },
+    cloud: { station: true, jobs: { signedOut: false, checkThePrinter: [] }, bundles: { roster: { at: now - 60 * MIN, night: '2027-01-06' } } },
+    bell: { open: true },
+    printerName: 'D450 label printer',
+    printerLook: { warnings: [], checkedAt: now - 30000, printerStatus: 0, spooler: { unknown: false, count: 0, oldestAgeMs: null, stuck: false, errorStatuses: [] } },
+    repair: { running: false, last: null },
+    repairAsked: false,
+    busy: false,
+    tagsToday: { count: 12, lastAt: new Date(now - 2 * MIN).toISOString() },
+    displayInfo: { running: true, settings: { screen: 'lobby', hours: { start: '16:00', end: '20:00' } }, monitor: { id: 2, label: 'LG TV' } },
+    displayFacts: { up: true, reason: 'schedule', manualUntil: 0, tv: 'there', page: 'ok', shutdownAt: null },
+    schedule: SCHEDULE,
+    feed: null,
+    clubNights: CLUB_NIGHTS,
+    update: { upToDate: true, downloaded: null, available: null, error: null, percent: null },
+    installing: false,
+    ...change,
+  };
+  const get = {};
+  for (const [k, v] of Object.entries(values)) get[k] = typeof v === 'function' ? v : () => v;
+  return createWindowFacts(get, { now: () => now }).read();
+}
+const leaves = (o, p = '') => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? leaves(v, `${p}${k}.`) : [[`${p}${k}`, v]]));
+
+describe('a good club night', () => {
+  it('every fact is known, and each one says what is true', () => {
+    const f = facts();
+    const unknown = leaves(f).filter(([, v]) => v === NOT_KNOWN).map(([k]) => k);
+    // Only what is not going on right now: no waiting station, outage, repair, update, Show now or shutdown.
+    assert.deepEqual(unknown.sort(), ['internet.since', 'printer.lastFix', 'printer.lastFixAt', 'screen.shownUntil', 'screen.turnsOffAt', 'station.since', 'update.percent', 'update.since']);
+    assert.deepEqual(f.computer, { setUp: 'yes', name: 'Check-in desk', tags: 'yes', screen: 'yes', version: '13.0.0' });
+    assert.equal(f.server.state, 'running');
+    assert.equal(f.internet.state, 'ok');
+    assert.equal(f.station.state, 'taking');
+    assert.equal(f.printer.state, 'ok');
+    assert.equal(f.printer.ageMs, 30000);
+    assert.equal(f.labels.today, 12);
+    assert.equal(f.children.count, 84);
+    assert.equal(f.screen.up, 'yes');
+    assert.equal(f.screen.from, 16 * 60);
+    assert.equal(f.night.phase, 'club');
+  });
+
+  it('no fact is ever true, false, null or undefined: a word that is not known cannot pass for a yes', () => {
+    for (const f of [facts(), facts({ busy: 'odd', roles: null, cloud: 7 }), nothingKnown(CLUB)]) {
+      for (const [k, v] of leaves(f)) assert.ok(typeof v === 'string' || Number.isFinite(v), `${k} is ${v}`);
+    }
+  });
+});
+
+describe('what is not known is said, never guessed', () => {
+  it('with no getter at all only the clock is known', () => {
+    const f = nothingKnown(CLUB);
+    const known = leaves(f).filter(([, v]) => v !== NOT_KNOWN).map(([k]) => k);
+    assert.deepEqual(known.sort(), ['at', 'night.date', 'night.minutes']);
+  });
+
+  it('a getter that is missing, throws or answers nonsense takes down its own facts and nothing else', () => {
+    for (const name of GETTERS) {
+      for (const bad of [undefined, null, 'x', 42, [], {}, () => { throw new Error('no'); }]) {
+        let f;
+        assert.doesNotThrow(() => { f = facts({ [name]: bad }); }, name);
+        assert.equal(f.at, CLUB);
+        if (!['serverState', 'healthMisses'].includes(name)) assert.equal(f.server.state, 'running', name);
+        if (!['printerLook'].includes(name)) assert.equal(f.printer.state, 'ok', name);
+      }
+    }
+  });
+
+  it('the list of getters in the code is the list the reader asks', () => {
+    const src = read('src/window-facts.js');
+    const asked = new Set([...src.matchAll(/ask(?:Object)?\('(\w+)'\)/g)].map((m) => m[1]));
+    assert.deepEqual([...asked].sort(), [...GETTERS].sort());
+  });
+
+  it('an old look at the printer is not a look', () => {
+    const look = (age) => ({ warnings: [], checkedAt: CLUB - age, printerStatus: 0, spooler: { unknown: false, count: 0, errorStatuses: [], oldestAgeMs: null } });
+    assert.equal(facts({ printerLook: look(PRINTER_LOOK_MAX_MS - 1000) }).printer.state, 'ok');
+    const old = facts({ printerLook: look(PRINTER_LOOK_MAX_MS + 1000) });
+    assert.equal(old.printer.state, NOT_KNOWN);
+    assert.equal(old.printer.lookedAt, CLUB - PRINTER_LOOK_MAX_MS - 1000, 'when it was taken stays true');
+    // 0 is how the print server says "look again" (after sleep, after a repair).
+    assert.equal(facts({ printerLook: { ...look(0), checkedAt: 0 } }).printer.state, NOT_KNOWN);
+    assert.equal(facts({ printerLook: { ...look(0), checkedAt: 0 } }).printer.lookedAt, NOT_KNOWN);
+  });
+
+  it('a number Windows never explained is not known, and never ok', () => {
+    const look = (printerStatus) => facts({ printerLook: { warnings: [], checkedAt: CLUB, printerStatus, spooler: null } }).printer.state;
+    for (const s of [null, undefined, 3, 12, 24, 99, -1, '0', NaN]) assert.equal(look(s), NOT_KNOWN, String(s));
+    assert.equal(look(11), 'ok');
+  });
+});
+
+describe('the printer', () => {
+  const state = (over) => facts({ printerLook: { warnings: [], checkedAt: CLUB, printerStatus: 0, spooler: { unknown: false, count: 0, errorStatuses: [], oldestAgeMs: null }, ...over } }).printer.state;
+  it('says what Windows says, in its own word', () => {
+    assert.deepEqual([1, 2, 4, 5, 7, 8].map((printerStatus) => state({ printerStatus })), ['paused', 'error', 'jam', 'out', 'paper', 'offline']);
+    assert.equal(state({ warnings: [{ type: 'printerUnset' }] }), 'unset');
+    assert.equal(state({ warnings: [{ type: 'printerNotFound' }], printerStatus: null }), 'missing');
+    assert.equal(state({ warnings: [{ type: 'printerCheckFailed' }] }), NOT_KNOWN);
+  });
+  it('a tag that sits in the line is stuck; three that are on their way are not', () => {
+    const line = (o) => ({ spooler: { unknown: false, count: 3, oldestAgeMs: 4000, errorStatuses: [], ...o } });
+    assert.equal(state(line({})), 'ok');
+    assert.equal(state(line({ oldestAgeMs: STUCK_MS })), 'stuck');
+    assert.equal(state(line({ errorStatuses: ['PaperOut'] })), 'stuck');
+  });
+  it('a line nobody could read is a number that is not known, never zero', () => {
+    const f = facts({ printerLook: { warnings: [], checkedAt: CLUB, printerStatus: 0, spooler: { unknown: true, count: null, errorStatuses: [] } } });
+    assert.equal(f.labels.waiting, NOT_KNOWN);
+    assert.equal(f.printer.state, 'ok');
+  });
+  it('the limits and the numbers are the print server\'s own', () => {
+    const src = read('../print-server/server/spooler.js');
+    assert.match(src, /const PRINTER_STATE_STALE_MS = 3 \* 60 \* 1000;/);
+    assert.equal(PRINTER_LOOK_MAX_MS, 3 * 60 * 1000);
+    assert.match(src, new RegExp(`const SPOOLER_STUCK_MS = ${STUCK_MS};`));
+    const table = /const PRINTER_STATUS_PROBLEMS = \{([^}]*)\}/.exec(src)[1];
+    for (const n of [...table.matchAll(/(\d+):/g)].map((m) => Number(m[1]))) assert.notEqual(state({ printerStatus: n }), 'ok', `status ${n}`);
+    for (const t of ['printerUnset', 'printerNotFound', 'printerCheckFailed']) assert.ok(src.includes(`'${t}'`), t);
+  });
+});
+
+describe('the part of the app that prints', () => {
+  const state = (o) => facts(o).server.state;
+  it('running, starting, hung, port taken, broken and stopped are told apart', () => {
+    assert.equal(state({ serverState: { status: 'starting' } }), 'starting');
+    assert.equal(state({ healthMisses: 1 }), 'hung');
+    assert.equal(state({ serverState: { status: 'failed' }, startFailureKind: 'listen' }), 'port taken');
+    assert.equal(state({ serverState: { status: 'failed' }, startFailureKind: 'start' }), 'broken');
+    assert.equal(state({ serverState: { status: 'failed' }, startFailureKind: null }), 'stopped');
+    assert.equal(state({ serverState: { status: 'odd' } }), NOT_KNOWN);
+  });
+});
+
+describe('the internet', () => {
+  const ago = (ms) => new Date(CLUB - ms).toISOString();
+  const quiet = { bell: null, health: null, device: { state: 'off' } };
+  const state = (o) => facts({ ...quiet, ...o }).internet.state;
+  it('the newest word wins', () => {
+    const sync = (s, ms) => ({ at: CLUB - 1000, body: { sync: { state: s, checkedAt: ago(ms) } } });
+    assert.equal(state({ device: { state: 'offline', at: ago(MIN) }, health: sync('ok', 5 * MIN) }), 'gone');
+    assert.equal(state({ device: { state: 'offline', at: ago(5 * MIN) }, health: sync('ok', MIN) }), 'ok');
+    assert.equal(state({ health: sync('unreachable', MIN) }), 'service');
+    assert.equal(state({ device: { state: 'ok', at: ago(MIN) }, health: { at: CLUB - 5000, body: { warnings: [{ type: 'syncRelay' }] } } }), 'service');
+    assert.equal(state({ station: { state: 'waiting', error: 'unreachable' } }), 'gone');
+    assert.equal(state({ device: { state: 'signed-out', at: ago(MIN) } }), 'ok', 'signed out is an answer from the service');
+  });
+  it('a word from too long ago says nothing', () => {
+    assert.equal(state({}), NOT_KNOWN);
+    assert.equal(state({ device: { state: 'ok', at: ago(25 * MIN) } }), NOT_KNOWN);
+    assert.equal(state({ device: { state: 'offline', at: ago(25 * MIN) } }), NOT_KNOWN);
+  });
+  it('that the puller asked is not proof that anyone answered', () => {
+    assert.equal(state({ cloud: { station: true, jobs: { lastLeaseAt: CLUB } } }), NOT_KNOWN);
+  });
+  it('an outage keeps the time it began, and forgets it when the internet is back', () => {
+    let now = CLUB; let device = { state: 'offline', at: ago(0) };
+    const f = createWindowFacts({ device: () => device }, { now: () => now });
+    assert.equal(f.read().internet.since, CLUB);
+    now += 2 * MIN; device = { state: 'offline', at: new Date(now).toISOString() };
+    assert.equal(f.read().internet.since, CLUB);
+    now += MIN; device = { state: 'ok', at: new Date(now).toISOString() };
+    assert.equal(f.read().internet.since, NOT_KNOWN);
+    now += MIN; device = { state: 'offline', at: new Date(now).toISOString() };
+    assert.equal(f.read().internet.since, now);
+  });
+});
+
+describe('the two sign-ins are two facts', () => {
+  it('the tags\' own sign-in decides about tags', () => {
+    assert.equal(facts({ tagSignIn: false }).signIn.tags, 'out');
+    assert.equal(facts({ cloud: { station: true, jobs: { signedOut: true } } }).signIn.tags, 'out');
+    assert.equal(facts({ station: { state: 'signed-out' }, cloud: { station: false } }).signIn.tags, 'out');
+    // The app's own sign-in is over, the tags still come.
+    const f = facts({ station: { state: 'signed-out' }, device: { state: 'signed-out', at: new Date(CLUB).toISOString() } });
+    assert.deepEqual(f.signIn, { tags: 'in', app: 'out' });
+    assert.equal(facts({ tagSignIn: undefined, cloud: null, station: null }).signIn.tags, NOT_KNOWN);
+  });
+  it('a print computer with no sign-in of the app\'s own uses the tags\' one, as main.js does', () => {
+    assert.equal(facts({ appSignIn: { signedIn: false } }).signIn.app, 'in');
+    assert.equal(facts({ appSignIn: { signedIn: false }, roles: { print: false, display: true, setupDone: true }, tagSignIn: undefined }).signIn.app, 'out');
+    assert.match(read('main.js'), /if \(own\) return \{ url: own\.url, session: own\.session \};\n {2}if \(roles\.print && syncClient\)/);
+  });
+});
+
+describe('the clock and the club night', () => {
+  const phase = (hhmm, o = {}, day = 6) => facts(o, at(hhmm, day)).night.phase;
+  it('the parts of the evening come from the schedule and the printing hours', () => {
+    assert.deepEqual(['15:00', '17:29', '17:30', '17:59', '18:00', '19:34', '19:35', '19:59', '20:00', '22:00'].map((t) => phase(t)),
+      ['before', 'before', 'check-in', 'check-in', 'club', 'club', 'pickup', 'pickup', 'after', 'after']);
+    assert.equal(phase('18:30', {}, 7), 'another day');
+    assert.deepEqual(PHASES, ['before', 'check-in', 'club', 'pickup', 'after']);
+  });
+  it('a mark nobody has makes the part beside it not known, and only that', () => {
+    assert.deepEqual(['15:00', '17:45', '18:30', '19:45', '21:00'].map((t) => phase(t, { clubNights: undefined })), [NOT_KNOWN, NOT_KNOWN, 'club', NOT_KNOWN, NOT_KNOWN]);
+    const noClosing = { ...SCHEDULE, windows: SCHEDULE.windows.filter((w) => w.deck !== 'closing') };
+    assert.deepEqual(['17:45', '18:30', '19:45', '21:00'].map((t) => phase(t, { schedule: noClosing })), ['check-in', NOT_KNOWN, NOT_KNOWN, 'after']);
+  });
+  it('without the schedule a Wednesday is not called a club night, but a Thursday is not one', () => {
+    assert.equal(phase('18:30', { schedule: null }), NOT_KNOWN);
+    assert.equal(phase('18:30', { schedule: null }, 7), 'another day');
+    assert.equal(facts({ schedule: null, clubNights: null }).night.today, NOT_KNOWN);
+  });
+  it('a Wednesday off in the calendar is another day, and the next night is the one after it', () => {
+    const feed = { generatedAt: '2027-01-05T09:00:00Z', events: [{ date: '2027-01-06', kind: 'club', isCancelled: true }, { date: '2027-01-13', kind: 'club' }] };
+    const f = facts({ feed });
+    assert.equal(f.night.phase, 'another day');
+    assert.equal(f.night.next, '2027-01-13');
+  });
+  it('a special meeting does not borrow the usual times', () => {
+    const special = { ...SCHEDULE, specialDates: { '2027-01-06': { windows: [{ kind: 'slideshow', deck: 'opening', start: '16:00', end: '16:05' }] } } };
+    assert.equal(facts({ schedule: special }).night.today, 'yes');
+    assert.equal(phase('18:30', { schedule: special }), NOT_KNOWN);
+  });
+});
+
+describe('nothing private comes through', () => {
+  it('names, sessions, keys and error texts a getter hands over are left behind', () => {
+    const SECRET = 'Zebulon Testchild';
+    const poison = { firstName: SECRET, session: SECRET, error: SECRET, message: SECRET, detail: SECRET, url: SECRET, label: SECRET };
+    const f = facts({
+      serverState: { status: 'failed', ...poison }, station: { state: 'waiting', ...poison }, device: { state: 'error', at: 'x', ...poison },
+      tagSignIn: SECRET, appSignIn: { signedIn: true, ...poison }, tagsToday: { count: 3, lastAt: SECRET, entries: [poison], ...poison },
+      cloud: { station: true, stationId: SECRET, jobs: { lastError: SECRET, checkThePrinter: [SECRET] }, ...poison },
+      printerLook: { checkedAt: CLUB, printerStatus: 8, warnings: [{ type: SECRET, message: SECRET }], spooler: { count: 1, errorStatuses: [SECRET] } },
+      repair: { running: false, last: { outcome: SECRET, message: SECRET, steps: [SECRET], at: SECRET } },
+      health: { at: CLUB, body: { warnings: [poison], printer: SECRET, sync: poison, csv: poison, rehearsal: SECRET } },
+      displayFacts: { up: SECRET, reason: SECRET, tv: SECRET, page: SECRET }, update: { error: SECRET, available: SECRET }, busy: SECRET, bell: poison,
+    });
+    assert.ok(!JSON.stringify(f).includes('Zebulon'), JSON.stringify(f));
+    assert.equal(f.labels.check, 1, 'only how many');
+  });
+  it('a chosen name is one short line', () => {
+    const f = facts({ roles: { print: true, display: false, setupDone: true, name: `  Desk\n\u0007${'x'.repeat(200)}` } });
+    assert.ok(f.computer.name.length <= 60);
+    // eslint-disable-next-line no-control-regex
+    assert.doesNotMatch(f.computer.name, /[\u0000-\u001f]/);
+  });
+});
+
+describe('the update', () => {
+  it('is one word, with the time a ready one was first seen', () => {
+    const state = (u, installing = false) => facts({ update: u, installing }).update.state;
+    assert.equal(state({ upToDate: true }), 'up to date');
+    assert.equal(state({ available: '13.0.1' }), 'downloading');
+    assert.equal(state({ downloaded: '13.0.1', available: '13.0.1' }), 'ready');
+    assert.equal(state({ downloaded: '13.0.1' }, true), 'installing');
+    assert.equal(state({ error: 'x' }), 'error');
+    assert.equal(state({}), NOT_KNOWN);
+    assert.equal(facts({ update: { downloaded: '13.0.1' } }).update.since, CLUB);
+  });
+});
+
+describe('the facts name places that exist', () => {
+  // The comments beside the facts say who knows each one today. If one of these is renamed, the
+  // wiring in main.js would quietly go 'not known': fail here instead.
+  const main = read('main.js');
+  const display = read('src/display/display.js');
+  const server = read('../print-server/server.js');
+  it('in main.js', () => {
+    for (const name of ['let roles =', 'let serverState =', 'let startFailureKind =', 'let healthMisses =', 'const startRetry =', 'let stationState =',
+      'let printerRepairRunning =', 'let installInFlight =', 'const updateState =', 'function serverBusy(', 'function probeServer(', 'function deviceSession(', 'let currentConfig =']) {
+      assert.ok(main.includes(name), name);
+    }
+  });
+  it('in display.js', () => {
+    for (const name of ['let placedAs', 'function info()', 'let sources =', 'function evaluate(', 'function showOffline(', 'let warning =', 'state.overrides']) assert.ok(display.includes(name), name);
+    assert.match(display, /return \{ running, settings: state\.settings, monitor: state\.display/);
+  });
+  it('in the print server, handed out in server.js', () => {
+    for (const name of ['cloudStatus:', 'syncSignIn:', 'printerRepairStatus:', 'isBusy:', 'tonightCheckins:']) assert.ok(server.includes(name), name);
+    assert.ok(read('../print-server/server/spooler.js').includes('let cachedPrinterCheck ='));
+    const updates = read('../print-server/server/updates.js');
+    for (const name of ['rehearsal:', 'csv: {', 'warnings,', "type: 'syncRelay'", 'checkedAt:']) assert.ok(updates.includes(name), name);
+  });
+});
