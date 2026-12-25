@@ -93,7 +93,10 @@ describe('mission control: alerts', () => {
   const ids = (o) => alertsFrom(o, now).map((a) => a.id);
 
   it('a healthy night has none', () => expect(ids(ok)).toEqual([]));
-  it('CHECK THE PRINTER', () => expect(ids({ ...ok, print: { ...ok.print, checkThePrinter: 2 } })).toContain('check-printer'));
+  it('CHECK THE PRINTER, with the two buttons that clear it from anywhere', () => {
+    const a = alertsFrom({ ...ok, print: { ...ok.print, checkThePrinter: 2 } }, now).find((x) => x.id === 'check-printer');
+    expect(a.text).toBe('CHECK THE PRINTER: 2 labels may not have come out. Look at it, then press “I looked at it” below or on the check-in page.');
+  });
   it('no station for 2 minutes while the window is open', () => {
     const stale = { ...ok, print: { ...ok.print, stations: [{ ...ok.print.stations[0], lastSeenAt: new Date(now - 180000).toISOString() }] } };
     expect(ids(stale)).toContain('no-station');

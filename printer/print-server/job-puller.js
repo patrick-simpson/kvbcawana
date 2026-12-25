@@ -100,6 +100,8 @@ const STALE_NIGHT_SHOWN_MS = 10 * 60 * 1000;
 const STALE_NIGHT_DETAIL = "Labels refused: this laptop's date or time looks wrong";
 const MALFORMED = new Set(['no-payload', 'bundle-id-mismatch', 'route-not-allowed', 'stale-night']);
 const HELLO_MS = 30 * 1000;
+/** How long after the start the beat may leave the printer out: the first look at it, and the one a minute later. */
+const FIRST_LOOK_MS = 90 * 1000;
 const HEARTBEAT_MS = 20 * 1000;
 const LOCAL_TIMEOUT_MS = 60 * 1000;
 const JOURNAL_KEEP_MS = 4 * 24 * 60 * 60 * 1000;
@@ -213,6 +215,7 @@ function createJournal(file, now = Date.now) {
  *   onChurch?: (rev: number, switchesRev: number) => any,
  *   heartbeatExtras?: () => ({ version?: string, churchRev?: number }),
  *   printerState?: () => ({ state: 'offline'|'paper'|'error', detail?: string } | null),
+ *   printerLooked?: () => boolean,
  *   afterLabel?: () => any,
  *   turns?: { take: () => string, wait: (token: string) => Promise<any>, release: (token: string) => void },
  * }} o
@@ -246,6 +249,10 @@ function createJobPuller(o) {
       return typeof p.detail === 'string' && p.detail ? { state: p.state, detail: p.detail.slice(0, 80) } : { state: p.state };
     } catch { return null; }
   };
+  // Just started and nobody has looked at the printer yet: "ok" would be a guess, and it would wipe the
+  // "offline" the desk knew before the restart.
+  const madeAt = now();
+  const notLookedYet = () => typeof o.printerLooked === 'function' && now() - madeAt < FIRST_LOOK_MS && !o.printerLooked();
   const busyReport = () => printerProblem() || { state: 'busy', detail: 'printing' };
   let lastHelloSig = '';
 
@@ -470,7 +477,8 @@ function createJobPuller(o) {
       // is the TV's welcome only, nothing goes to the printer).
       if (rec.route !== '/print-welcome' && !(body && body.duplicate)) stats.lastLabelAt = now();
       // One more look at the printer soon: a printer that went off or ran out of labels with this
-      // one is told to the desk within about half a minute (spooler.lookAtPrinterSoon).
+      // one is told to the desk within about half a minute, on a quiet day too (spooler.lookAtPrinterSoon
+      // asks for a round when that look is in).
       if (typeof o.afterLabel === 'function') { try { o.afterLabel(); } catch { /* never blocks the ack */ } }
       if (typeof o.onPrinted === 'function') {
         try { await o.onPrinted({ jobId: id, record: rec, night, result: body }); } catch (e) { log(`[jobs] after-print hook: ${logError(e)}`); }
@@ -501,17 +509,18 @@ function createJobPuller(o) {
 
   async function hello(force) {
     const every = typeof o.helloMs === 'function' ? o.helloMs() : HELLO_MS;
-    const problem = printerProblem();
-    // A change in what the printer says goes out at once, not at the next half minute.
-    const sig = problem ? `${problem.state}|${problem.detail || ''}` : '';
+    // What Windows says about the printer comes first (it says why); then a label that may not have
+    // come out; else ok. A printer that is not known stays ok, as it always was, but not before the first
+    // look after a start is in: till then the beat has no `printer`, and the Worker keeps its last word.
+    const printer = printerProblem()
+      || (journal.unchecked().length ? { state: 'error', detail: 'A label may not have come out' } : null)
+      || (notLookedYet() ? null : { state: 'ok' });
+    // A change of word goes out at once, not at the next half minute (or, in quiet hours, five minutes).
+    const sig = printer ? `${printer.state}|${printer.detail || ''}` : '';
     if (!force && now() - lastHelloAt < every && sig === lastHelloSig) return;
     lastHelloAt = now();
     lastHelloSig = sig;
-    const check = journal.unchecked().length > 0;
-    // What Windows says about the printer comes first (it says why); then a label that may not have
-    // come out; else ok. A printer that is not known stays ok, as it always was.
-    const printer = problem || (check ? { state: 'error', detail: 'A label may not have come out' } : { state: 'ok' });
-    await call('/v1/print/heartbeat', { method: 'POST', body: { printer, ...extras() } });
+    await call('/v1/print/heartbeat', { method: 'POST', body: { ...(printer ? { printer } : {}), ...extras() } });
   }
 
   /** One round: acks owed, hello, lease, run. Never throws. */

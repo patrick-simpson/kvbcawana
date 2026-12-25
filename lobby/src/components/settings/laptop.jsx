@@ -43,14 +43,19 @@ export function StatusCard({ health, api, onRefresh }) {
     if (r.ok && Array.isArray(r.data)) setRows(r.data);
     else if (!r.ok) setNote({ bad: true, text: r.error });
   });
+  // The label is judged by the print step alone: the other steps (the screens' live channel, the display key)
+  // also fail on a laptop that is signed out, with the TEST label in the person's hand. No refresh after it:
+  // that takes this whole card away and draws it new, and the answer was gone before anyone could read it.
   const testPrint = () => run('print', async () => {
     const r = await api('/canary', { method: 'POST', body: {} });
     if (!r.ok) return setNote({ bad: true, text: r.error });
-    const failed = Array.isArray(r.data?.stages) ? r.data.stages.filter((s) => s.passed === false || s.ok === false) : [];
-    setNote(failed.length || r.data?.ok === false
-      ? { bad: true, text: 'The test label did not print cleanly. Run the diagnostics for the details.' }
-      : { text: 'A test label is on its way to the printer.' });
-    onRefresh();
+    const stages = Array.isArray(r.data?.stages) ? r.data.stages : [];
+    const print = stages.find((s) => s.stage === 'print');
+    if (print ? print.passed === false : r.data?.ok === false) {
+      setNote({ bad: true, text: 'The test label did not print cleanly. Run the diagnostics for the details.' });
+    } else if (stages.some((s) => s.passed === false)) {
+      setNote({ bad: true, text: `The test label is on its way to the printer. The screens did not hear about it: ${health.sync?.signedIn === false ? 'check This laptop’s sign-in below.' : 'press Refresh to see why.'}` });
+    } else setNote({ text: 'A test label is on its way to the printer.' });
   });
   const clearQueue = () => run('clear', async () => {
     if (!window.confirm('Clear every waiting label on this printer?\n\nAny label still waiting will NOT print. If the printer is only off, turn it on and wait before you clear. Use this after a jam or a roll that ran out, once the printer is fixed.')) return;

@@ -51,14 +51,19 @@ export const READ_TIMEOUT_MS = 60 * 1000;
 export const STATION_QUIET_MS = 2 * 60 * 1000;
 /** What the print computer says while its own CHECK THE PRINTER latch is up (worker/src/stations.js LATCH_DETAIL). */
 const LATCH_DETAIL = 'A label may not have come out';
+/** What it says for ten minutes after refusing a check-in's label because the night is not its own (job-puller.js STALE_NIGHT_DETAIL). */
+const WRONG_DATE_DETAIL = "Labels refused: this laptop's date or time looks wrong";
 
 // What to do for each printer warning (the desk's tap-the-line steps). Short and plain: a volunteer in a rush reads these.
-// The last step of each says how to print the name tag again, from the + menu.
+// The last step of most says how to print the name tag again, from the + menu.
 const AGAIN = 'To print a name tag again, tap + and choose Reprint a name tag.';
 const HELP_PAPER = Object.freeze(['The printer is out of labels.', 'Put a new roll of labels in the printer.', AGAIN]);
 const HELP_OFFLINE = Object.freeze(['The printer is not answering.', 'Check that the printer is turned on and its light is on. Give it a minute to connect.', AGAIN]);
 const HELP_ERROR = Object.freeze(['The printer needs a look.', 'Look at the printer. Is the lid open or a label stuck?', AGAIN]);
 const HELP_MAYBE = Object.freeze(['A name tag may not have come out.', 'Look at the printer. Is the tag there?', 'If it is, tap I looked at it. If not, print it again.', AGAIN]);
+// No reprint step here: a refused label was never in the laptop's own list, so a reprint finds nothing, or an old week's tag.
+// The last step means what a printed tag's icons say; this page's code never names that field (site/test/checkin-page.test.mjs).
+const HELP_WRONG_DATE = Object.freeze(['Name tags for check-ins will not print until it is right.', 'Fix the date, time and time zone on the laptop, or ask the person who looks after it.', 'Until then write the tags by hand. Ask the parent what the child must not eat or touch.']);
 const HELP_DEAD = Object.freeze(['A name tag could not print after a few tries.', AGAIN]);
 const HELP_QUIET = Object.freeze(['The print computer has not answered lately.', 'Check that the check-in laptop is on and awake.', 'Look for the KVBC Awana icon near the clock on the laptop.', 'Name tags that are waiting print when it is back.']);
 const HELP_NO_STATION = Object.freeze(['No print computer is set up for check-in.', 'Ask the person who looks after the check-in laptop.']);
@@ -109,14 +114,15 @@ export function refusalWords(reason) {
  * @param {number} nowMs
  * @param {Record<string, string>} [names] job id to the child's first name, kept only in the page's memory
  * (the Worker never knows a name). With it, "a label may not have come out" says whose tag to look at.
- * `clear`: the warning is the kind "I looked at it" clears (POST /v1/print/looked).
+ * `clear`: the warning is the kind "I looked at it" clears (POST /v1/print/looked), and `jobIds` the jobs it is
+ * about: what the page sends back, so a label that went wrong since is not cleared unseen. Empty = only a laptop's own word.
  * `help`: what to do, in short plain steps, on every warning (the page shows them when the line is tapped).
- * @returns {{ kind: 'ok'|'queued'|'check'|'unknown', text: string, clear?: boolean, help?: string[] }}
+ * @returns {{ kind: 'ok'|'queued'|'check'|'unknown', text: string, clear?: boolean, jobIds?: string[], help?: string[] }}
  */
 export function printLabel(status, nowMs, names = {}) {
   if (!status || typeof status !== 'object') return { kind: 'unknown', text: 'Printer status unknown' };
-  /** A warning: its line, the steps to take (what the page shows when the line is tapped), and whether "I looked at it" clears it. */
-  const check = (/** @type {string} */ text, /** @type {string[]} */ help, clear = false) => ({ kind: /** @type {const} */ ('check'), text, help, ...(clear ? { clear: true } : {}) });
+  /** A warning: its line and the steps to take (what the page shows when the line is tapped). */
+  const check = (/** @type {string} */ text, /** @type {string[]} */ help) => ({ kind: /** @type {const} */ ('check'), text, help });
   const stations = Array.isArray(status.stations) ? status.stations : [];
   if (!stations.length) return check('No print station is set up: check the printer computer', HELP_NO_STATION);
   // A bad word only counts from a station heard from lately. The Worker keeps a station's
@@ -124,6 +130,10 @@ export function printLabel(status, nowMs, names = {}) {
   const heardLately = (/** @type {any} */ s) => nowMs - Date.parse(s.lastSeenAt || '') <= STATION_QUIET_MS;
   // The print computer's own "a label may not have come out" is the check-the-printer case below, not a plain error.
   const isLatch = (/** @type {any} */ s) => s.printer.state === 'error' && s.printer.detail === LATCH_DETAIL;
+  // Not the printer at all: said first, or people look for an open lid while no check-in gets a tag.
+  if (stations.some((/** @type {any} */ s) => s && s.printer && s.printer.state === 'error' && s.printer.detail === WRONG_DATE_DETAIL && heardLately(s))) {
+    return check('The check-in laptop has the wrong date or time', HELP_WRONG_DATE);
+  }
   const bad = stations.find((/** @type {any} */ s) => s && s.printer && ['offline', 'error', 'paper'].includes(s.printer.state) && !isLatch(s) && heardLately(s));
   if (bad) {
     const state = bad.printer.state;
@@ -136,7 +146,7 @@ export function printLabel(status, nowMs, names = {}) {
     const text = !known ? 'Check the printer: a label may not have come out'
       : who.length === 1 ? `Check ${who[0]}’s tag`
         : `Check the tags for ${who.slice(0, -1).join(', ')} and ${who[who.length - 1]}`;
-    return check(text, HELP_MAYBE, true);
+    return { ...check(text, HELP_MAYBE), clear: true, jobIds: ids };
   }
   if (status.dead > 0) return check('Check the printer: a label could not print', HELP_DEAD);
   const seen = stations.map((/** @type {any} */ s) => Date.parse(s.lastSeenAt || '')).filter(Number.isFinite);
@@ -148,7 +158,8 @@ export function printLabel(status, nowMs, names = {}) {
   }
   if (waiting) return { kind: 'queued', text: `${waiting} label${waiting === 1 ? '' : 's'} queued` };
   const printed = status.claims && Number.isFinite(status.claims.printed) ? status.claims.printed : status.done || 0;
-  const last = lastLabelWords(stations, nowMs);
+  // Only from a station heard from lately: one that stopped keeps its last time, while another prints on.
+  const last = lastLabelWords(stations.filter(heardLately), nowMs);
   return { kind: 'ok', text: (printed ? `Printed ${printed}` : 'Printer ready') + (last ? `. ${last}` : '') };
 }
 
@@ -432,12 +443,12 @@ export function createDesk({ cc, fetch: fetchFn, store, base = DESK_API, now = D
   const families = () => get('/v1/desk/families');
   const printStatus = () => get('/v1/print/status');
   /**
-   * "I looked at it": the service stops saying CHECK THE PRINTER, for one job or all. Never throws on a
-   * refusal: returns false (the page keeps its line and says so).
-   * @param {string} [jobId]
+   * "I looked at it": the service stops saying CHECK THE PRINTER for the jobs the line showed (printLabel's
+   * `jobIds`). Never throws on a refusal: returns false (the page keeps its line and says so).
+   * @param {string[]} jobIds
    */
-  async function looked(jobId) {
-    const r = await request('POST', '/v1/print/looked', jobId ? { jobId } : {});
+  async function looked(jobIds) {
+    const r = await request('POST', '/v1/print/looked', { jobIds });
     return r.status === 200;
   }
   /** The Worker's own tonight count (routes.md `GET /v1/desk/tonight`, P5): null until that route exists. */

@@ -3,6 +3,7 @@
 // shapes: every seal is the browser's, and the tests open them with the
 // station's and the history key's own private keys to prove what is inside.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it, before, mock } from 'node:test';
 import * as cc from '../../shared/cloud-crypto.js';
 import { mergeChurch, sanitizeChurch } from '../../shared/churchSettings.js';
@@ -555,6 +556,9 @@ describe('the print status line', () => {
     assert.match(eastern, /^\d{1,2}:\d\d [ap]m$/);
     assert.equal(printLabel({ stations: stations({ lastLabelAt: new Date(NOW - 13 * 3600 * 1000).toISOString() }), claims: { printed: 7 } }, NOW).text, 'Printed 7', 'a time from another day is not shown');
     assert.equal(printLabel({ stations: stations({ lastLabelAt: 'Ava Stone' }), claims: { printed: 7 } }, NOW).text, 'Printed 7');
+    // a print computer that stopped, while one on an older app (it sends no time) prints the rest of the night
+    const stopped = { stationId: 'old', name: 'old', lastSeenAt: new Date(NOW - 40 * 60000).toISOString(), printer: { state: 'ok' }, lastLabelAt: new Date(NOW - 41 * 60000).toISOString() };
+    assert.equal(printLabel({ stations: [stopped, ...stations()], claims: { printed: 7 } }, NOW).text, 'Printed 7');
     assert.equal(printLabel({ stations: stations({ printer: { state: 'paper' } }) }, NOW).kind, 'check');
     assert.match(printLabel({ stations: stations({ printer: { state: 'paper' } }) }, NOW).text, /out of labels/);
     assert.equal(printLabel({ stations: stations(), checkThePrinter: ['abc'] }, NOW).kind, 'check');
@@ -563,16 +567,17 @@ describe('the print status line', () => {
     assert.equal(printLabel({ stations: stations({ lastSeenAt: new Date(NOW - 5 * 60000).toISOString() }), queued: 1 }, NOW).kind, 'check');
     assert.equal(printLabel(null, NOW).kind, 'unknown');
   });
-  it('"I looked at it" posts to the one session route, for all or one job, and says whether it took', async () => {
+  it('"I looked at it" posts the jobs the line showed to the one session route, and says whether it took', async () => {
     const w = worker({ check: (path, body, ww) => (path === '/v1/print/looked' && ww.refuseLooked ? new Response('{}', { status: 400 }) : null) });
     const { desk } = make(w);
     await desk.signIn(PASS);
-    assert.equal(await desk.looked(), true);
-    assert.equal(await desk.looked('abc'), true);
+    assert.equal(await desk.looked(['abc', 'def']), true);
+    assert.equal(await desk.looked([]), true);
     const posts = w.calls.filter((c) => c.path === '/v1/print/looked');
-    assert.deepEqual(posts.map((c) => c.body), [{}, { jobId: 'abc' }]);
+    // An empty list is sent as one: a post with no list at all would clear everything.
+    assert.deepEqual(posts.map((c) => c.body), [{ jobIds: ['abc', 'def'] }, { jobIds: [] }]);
     w.refuseLooked = true;
-    assert.equal(await desk.looked(), false);
+    assert.equal(await desk.looked([]), false);
   });
   it('every warning carries short plain steps, and ok or queued carry none', () => {
     const lines = [
@@ -601,7 +606,7 @@ describe('the print status line', () => {
   it('a label that may not have come out says whose tag to look at, from names kept in the page, and can be cleared', () => {
     const base = { stations: stations(), queued: 0, leased: 0, claims: { printed: 2 } };
     const one = printLabel({ ...base, checkThePrinter: ['a'] }, NOW, { a: 'Ava' });
-    assert.deepEqual({ kind: one.kind, text: one.text, clear: one.clear }, { kind: 'check', text: 'Check Ava’s tag', clear: true });
+    assert.deepEqual({ kind: one.kind, text: one.text, clear: one.clear, jobIds: one.jobIds }, { kind: 'check', text: 'Check Ava’s tag', clear: true, jobIds: ['a'] });
     assert.equal(printLabel({ ...base, checkThePrinter: ['a', 'b'] }, NOW, { a: 'Ava', b: 'Noah' }).text, 'Check the tags for Ava and Noah');
     assert.equal(printLabel({ ...base, checkThePrinter: ['a', 'b', 'c'] }, NOW, { a: 'Ava', b: 'Noah', c: 'Maya' }).text, 'Check the tags for Ava, Noah and Maya');
     // a job this page does not know (another computer, a reload): no guessing
@@ -610,9 +615,32 @@ describe('the print status line', () => {
     // the laptop's own latch with no job to point at is the same warning, and clearable
     const latch = stations({ printer: { state: 'error', detail: 'A label may not have come out' } });
     const l = printLabel({ stations: latch }, NOW);
-    assert.deepEqual({ kind: l.kind, text: l.text, clear: l.clear }, { kind: 'check', text: 'Check the printer: a label may not have come out', clear: true });
+    assert.deepEqual({ kind: l.kind, text: l.text, clear: l.clear, jobIds: l.jobIds }, { kind: 'check', text: 'Check the printer: a label may not have come out', clear: true, jobIds: [] });
     // other warnings are not cleared by looking
     assert.equal(printLabel({ stations: stations({ printer: { state: 'paper' } }) }, NOW).clear, undefined);
+  });
+  it('a print computer with the wrong date or time says so, with its own steps and not the printer\'s', () => {
+    // The sentence is the print computer's own (job-puller.js): the page knows it by its exact words.
+    const puller = readFileSync(new URL('../../printer/print-server/job-puller.js', import.meta.url), 'utf8');
+    const said = /const STALE_NIGHT_DETAIL = "([^"]+)";/.exec(puller);
+    assert.ok(said, 'the sentence is still a constant in job-puller.js');
+    const wrong = { state: 'error', detail: said[1] };
+    const l = printLabel({ stations: stations({ printer: wrong }), queued: 2, dead: 3 }, NOW);
+    assert.deepEqual(l, {
+      kind: 'check',
+      text: 'The check-in laptop has the wrong date or time',
+      help: [
+        'Name tags for check-ins will not print until it is right.',
+        'Fix the date, time and time zone on the laptop, or ask the person who looks after it.',
+        'Until then write the tags by hand. Ask the parent what the child must not eat or touch.',
+      ],
+    });
+    // said before another laptop's printer: this one refuses every check-in it takes
+    const both = [{ stationId: 'b', name: 'b', lastSeenAt: new Date(NOW - 10000).toISOString(), printer: { state: 'paper' } }, ...stations({ printer: wrong })];
+    assert.equal(printLabel({ stations: both }, NOW).text, l.text);
+    // not from a laptop that was switched off days ago, and any other error is still the printer's
+    assert.equal(printLabel({ stations: stations({ printer: wrong, lastSeenAt: new Date(NOW - 5 * 60000).toISOString() }) }, NOW).text, 'The print computer has not answered lately');
+    assert.equal(printLabel({ stations: stations({ printer: { state: 'error', detail: 'Paper jam' } }) }, NOW).text, 'Check the printer (error)');
   });
   it('counts a bad printer only from a station heard from in the last 2 minutes', () => {
     const old = new Date(NOW - 5 * 60000).toISOString();
