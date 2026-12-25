@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' file:; font-src file:; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' file:; font-src file:; script-src 'unsafe-inline' file:">
 <title>Shutting down</title>
 <!-- The small card's look (design/things, corner()), 380 x 96: paper, a navy rim, a plate with the
-     computer on it, ink on orange. Its words are src/answer.js's ("Turns off at 8:05 pm." and the button
+     computer on it (the design's own, on a paint splat), ink on orange. Its words are src/answer.js's ("Turns off at 8:05 pm." and the button
      "Not tonight"); the countdown and "Shutting down" are this card's own. Same two calls as before. -->
 <link rel="stylesheet" href="../../../print-server/public/brand/fonts.css">
 <style>
@@ -14,30 +14,31 @@
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); color: var(--ink); font: 500 15px/1.25 var(--read); -webkit-user-select: none; user-select: none; }
-  body { border: 3px solid var(--navy); display: grid; grid-template-columns: 56px 1fr auto; align-items: stretch; }
-  .plate { background: var(--blue); display: grid; place-items: center; }
-  .plate svg { width: 36px; height: 36px; display: block; }
-  .words { align-self: center; padding: 0 8px 4px 12px; min-width: 0; }
-  .label { margin: 0; font: 400 16px/1.1 var(--shout); }
-  .time { margin: 3px 0 0; font: 700 20px/1.1 var(--read); font-variant-numeric: tabular-nums; }
+  /* The sentence has the whole width beside the picture, so "Turns off at 10:45 pm." never breaks; the
+     countdown and the button share the line under it. */
+  body { border: 3px solid var(--navy); display: grid; grid-template-columns: 76px 1fr auto; grid-template-rows: auto 1fr; align-items: center; }
+  .plate { grid-row: 1 / 3; display: grid; place-items: center; padding-left: 4px; }
+  .plate svg { width: 72px; display: block; overflow: visible; }
+  .label { grid-column: 2 / 4; margin: 0; padding: 8px 12px 0 6px; font: 400 16px/1.1 var(--shout); white-space: nowrap; }
+  .time { grid-column: 2; margin: 0; padding-left: 6px; font: 700 20px/1.1 var(--read); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .time small { font-size: 15px; font-weight: 500; color: #3D4454; margin-left: 5px; }
-  .go { align-self: center; margin-right: 12px; font: 400 19px/1 var(--label); letter-spacing: .05em; text-transform: uppercase; color: var(--ink); background: var(--orange);
+  .go { grid-column: 3; grid-row: 2; align-self: center; margin-right: 12px; margin-bottom: 6px; font: 400 19px/1 var(--label); letter-spacing: .05em; text-transform: uppercase; color: var(--ink); background: var(--orange);
     border: 0; border-radius: 22px; box-shadow: 0 3px 0 var(--orange-deep); height: 44px; padding: 3px 16px 0; cursor: pointer; white-space: nowrap; }
   .go:active { transform: translateY(2px); box-shadow: none; }
   .go:focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
-  .bar { position: fixed; left: 3px; right: 3px; bottom: 3px; height: 4px; background: #D6DEEA; }
+  .bar { position: fixed; left: 12px; right: 12px; bottom: 6px; height: 4px; border-radius: 2px; overflow: hidden; background: #D6DEEA; }
   .bar i { display: block; height: 100%; width: 100%; background: var(--blue); transform-origin: left; }
 </style>
 </head>
 <body>
-  <div class="plate" aria-hidden="true"><svg viewBox="0 0 44 44"><rect x="8" y="9" width="28" height="19" rx="3" fill="#fff"/><rect x="11" y="12" width="22" height="13" rx="1.5" fill="#34569A"/><path d="M4 32h36l-3 5H7z" fill="#fff"/></svg></div>
-  <div class="words">
-    <p class="label" id="label"></p>
-    <p class="time" id="time"></p>
-  </div>
+  <div class="plate" aria-hidden="true" id="plate"></div>
+  <p class="label" id="label"></p>
+  <p class="time" id="time"></p>
   <button class="go" id="cancel" type="button">Not tonight</button>
   <div class="bar"><i id="fill"></i></div>
+<script src="../card-art.js"></script>
 <script>
+  document.getElementById('plate').innerHTML = window.cardArt.svg('laptop');
   const q = new URLSearchParams(location.search);
   const deadline = Number(q.get('deadline')) || Date.now() + 120000;
   const total = Math.max(1000, deadline - Date.now());
@@ -45,7 +46,8 @@
   const time = document.getElementById('time');
   const fill = document.getElementById('fill');
   const cancel = document.getElementById('cancel');
-  label.textContent = `Turns off at ${q.get('at') || 'the set time'}.`;
+  // A non-breaking space before am or pm: "pm." never falls on a line of its own.
+  label.textContent = `Turns off at ${(q.get('at') || 'the set time').replace(/ (am|pm)$/i, '\u00a0$1')}.`;
   let done = false;
   function tick() {
     if (done) return;
