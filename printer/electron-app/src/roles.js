@@ -25,7 +25,7 @@
 // THE HOOK FOR /settings (ROADMAP.md#kvbc-awana-one-app: "each computer registers as a
 // device, kind `computer`"): this file is the one record of a computer's
 // roles and name. main.js applies a change live through applyRoles(): the
-// wizard, IPC 'roles:set' and the /settings registration (device-sync.js) all
+// setup window and the /settings registration (device-sync.js) both
 // take that one path. Nothing here talks to the network.
 'use strict';
 

@@ -486,10 +486,15 @@ async function main() {
     check('the dashboard page is gone and the server serves none', !fs.existsSync(path.join(__dirname, '..', 'print-server', 'public', 'index.html')));
     check('no Chrome extension ships with the app any more (10.0.0)', !fs.existsSync(path.join(__dirname, '..', 'chrome-extension')));
     const tray = read('electron-app', 'main.js');
-    check('the app\'s tray and status window open the settings page', tray.includes(`const SETTINGS_URL = '${URL_}'`)
-      && /openExternalSafely\(SETTINGS_URL, 'tray menu'\)/.test(tray) && /statusHandle\('open-settings'/.test(tray));
+    // 13.0.0: the status window is the one window; its button 'open-settings-page' (src/window-actions.js) is
+    // answered by main.js's openSettingsPage, which opens the same address.
+    const windowDir = path.join(__dirname, '..', 'electron-app', 'static', 'window');
+    const windowText = fs.readdirSync(windowDir).filter((n) => /\.(js|html)$/.test(n)).map((n) => fs.readFileSync(path.join(windowDir, n), 'utf8')).join('\n');
+    check('the app\'s tray and window open the settings page', tray.includes(`const SETTINGS_URL = '${URL_}'`)
+      && /openExternalSafely\(SETTINGS_URL, 'tray menu'\)/.test(tray) && /openSettingsPage: \(\) => openExternalSafely\(SETTINGS_URL, 'the window'\)/.test(tray)
+      && /'open-settings-page'/.test(read('electron-app', 'src', 'window-actions.js')));
     check('the app no longer offers a firewall rule or a LAN address for phones', !/FIREWALL_RULE|enable-phone-checkin|get-lan-address/.test(tray)
-      && !/enablePhone|getLanAddress|:3456\/phone/.test(read('electron-app', 'renderer', 'components', 'StatusPanel.jsx')));
+      && !/enablePhone|getLanAddress|:3456\/phone/.test(windowText));
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);

@@ -43,9 +43,14 @@ for (const { kit } of Object.values(COPIES)) {
 }
 
 // ...and every consumer's build makes them first.
+// `script` may be a list: any one of them is enough (the app's installer build is `predist` since 13.0.0;
+// the 12.11.1 code that docs/rules/printer.md's way back puts in again has `prebuild:renderer`).
 const pkgStep = (file, script, app) => {
-  const cmd = JSON.parse(readFileSync(path.join(ROOT, file), 'utf8')).scripts?.[script] ?? '';
-  if (!cmd.includes(`family-assets.mjs ${app}`)) problems.push(`${file} script "${script}" does not run scripts/family-assets.mjs ${app}`);
+  const scripts = JSON.parse(readFileSync(path.join(ROOT, file), 'utf8')).scripts ?? {};
+  const names = [].concat(script);
+  if (!names.some((n) => (scripts[n] ?? '').includes(`family-assets.mjs ${app}`))) {
+    problems.push(`${file} script ${names.map((n) => `"${n}"`).join(' or ')} does not run scripts/family-assets.mjs ${app}`);
+  }
 };
 const textStep = (file, re, what) => {
   if (!re.test(readFileSync(path.join(ROOT, file), 'utf8'))) problems.push(`${file} no longer ${what}`);
@@ -53,7 +58,7 @@ const textStep = (file, re, what) => {
 pkgStep('journey/package.json', 'pretest', 'journey');
 pkgStep('classroom/package.json', 'pretest', 'classroom');
 pkgStep('printer/package.json', 'pretest', 'printer');
-pkgStep('printer/electron-app/package.json', 'prebuild:renderer', 'printer');
+pkgStep('printer/electron-app/package.json', ['predist', 'prebuild:renderer'], 'printer');
 pkgStep('printer/electron-app/package.json', 'predev', 'printer');
 pkgStep('printer/electron-app/package.json', 'pretest', 'printer');
 pkgStep('printer/print-server/package.json', 'prestart', 'printer');

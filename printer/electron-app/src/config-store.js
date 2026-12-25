@@ -8,7 +8,7 @@
 // the slides token, old phonePin/lanAccess leftovers), the operator schedule, and
 // assorted preferences (historyRetentionDays, connectCard,
 // connectCardAutoFirstTimer, connectCardGreeting, worksheetPrinter,
-// firstTimerInverted, labelFooter, labelTemplates). The Electron setup wizard
+// firstTimerInverted, labelFooter, labelTemplates). The app's setup window
 // owns exactly three:
 // printerName, checkinUrl, launchOnBoot.
 //
@@ -98,22 +98,6 @@ function saveConfig(configPath, patch) {
   return merged;
 }
 
-/**
- * What the setup wizard may change: its own three keys, each of the right
- * type. The renderer is a web page; whatever else it sends (PIN, sync
- * session, display key, schedule) is dropped, never merged into config.json.
- * @param {unknown} patch
- * @returns {{printerName?: string, checkinUrl?: string, launchOnBoot?: boolean}}
- */
-function wizardPatch(patch) {
-  const p = patch && typeof patch === 'object' ? /** @type {Record<string, unknown>} */ (patch) : {};
-  const out = {};
-  if (typeof p.printerName === 'string' && p.printerName.length <= 200) out.printerName = p.printerName;
-  if (typeof p.checkinUrl === 'string' && p.checkinUrl.length <= 2000) out.checkinUrl = p.checkinUrl;
-  if (typeof p.launchOnBoot === 'boolean') out.launchOnBoot = p.launchOnBoot;
-  return out;
-}
-
 // ── The check-in page (owner 2026-11-29) ──────────────────────────────────────
 // The app opens the check-in page in Chrome at start and from the tray. Until
 // now its default was TwoTimTwo's own check-in page, but since KVBC Awana
@@ -145,7 +129,7 @@ function migrateConfig(cfg) {
 /**
  * Called once at start: writes the move to the church's check-in page into
  * config.json (a merge, like every other write), so the print server and the
- * status window read the new address too. True when it wrote.
+ * window read the new address too. True when it wrote.
  * @param {string} configPath
  */
 function migrateConfigFile(configPath) {
@@ -155,20 +139,4 @@ function migrateConfigFile(configPath) {
   return true;
 }
 
-/**
- * The copy of the config the status window's page may see: everything but the sign-in
- * secrets (the sync session, the display key and any other secret-looking key). The page
- * only reads the check-in address, the printer and the start-with-Windows choice.
- * @param {any} config
- */
-function rendererView(config) {
-  if (!config || typeof config !== 'object') return config;
-  const out = {};
-  for (const [k, v] of Object.entries(config)) {
-    if (/session|secret|key|token|password|passphrase|^pin$/i.test(k)) continue;
-    out[k] = v;
-  }
-  return out;
-}
-
-module.exports = { rendererView, loadConfig, saveConfig, wizardPatch, CHECKIN_URL, isOldCheckinUrl, migrateConfig, migrateConfigFile };
+module.exports = { loadConfig, saveConfig, CHECKIN_URL, isOldCheckinUrl, migrateConfig, migrateConfigFile };

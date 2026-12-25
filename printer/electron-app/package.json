@@ -8,21 +8,17 @@
     "dev": "electron .",
     "pretest": "node ../../scripts/family-assets.mjs printer",
     "test": "node --test \"test/*.test.cjs\"",
-    "prebuild:renderer": "node ../../scripts/family-assets.mjs printer",
-    "build:renderer": "vite build --config renderer/vite.config.js",
-    "build": "npm run build:renderer && electron-builder --win --x64",
-    "dist": "npm run build:renderer && electron-builder --win --x64 --publish never"
+    "prebuild": "node ../../scripts/family-assets.mjs printer",
+    "build": "electron-builder --win --x64",
+    "predist": "node ../../scripts/family-assets.mjs printer",
+    "dist": "electron-builder --win --x64 --publish never"
   },
   "dependencies": {
     "electron-updater": "^6.8.9"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "^5.0.0",
     "electron": "^44.5.0",
-    "electron-builder": "^26.15.3",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "vite": "^6.2.0"
+    "electron-builder": "^26.15.3"
   },
   "build": {
     "appId": "com.kvbc.awana-label-printer",
@@ -52,12 +48,9 @@
     },
     "files": [
       "main.js",
-      "preload.js",
       "src/**",
       "!src/**/*.test.*",
       "static/**",
-      "dist/index.html",
-      "dist/assets/**",
       "build/icon.png",
       "build/icon-trouble-*.png"
     ],

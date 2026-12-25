@@ -10,7 +10,7 @@
 // notice open that window. Signed in,
 // the computer is a row on awana.kvbchurch.org/settings (src/device-sync.js),
 // which can change its roles and display hours from any device.
-const { app, BrowserWindow, Tray, Menu, ipcMain, shell, nativeImage, dialog, Notification, safeStorage, net: electronNet } = require('electron');
+const { app, BrowserWindow, Tray, Menu, shell, nativeImage, dialog, Notification, safeStorage, net: electronNet } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const net = require('net');
@@ -1632,7 +1632,7 @@ function deviceSession() {
 /**
  * A change from /settings, through the paths the setup and the Settings
  * window take: the hours through display.configure, the roles through the
- * same check and applyRoles() as the setup and 'roles:set' (print off
+ * same check and applyRoles() as the setup window's own save (print off
  * restarts the app). device-sync.js never asks for print off while the print
  * server is busy; the check here refuses it anyway if a label started since.
  */
@@ -1647,38 +1647,6 @@ async function applyDeviceSettings(s) {
   await applyRoles(check.roles);
   return { ok: true };
 }
-
-// The local half of the same hook: what this computer is, and a change to
-// it, through the same check and the same applyRoles() the setup uses.
-// Answered only to this app's own file:// windows, never to the remote
-// screens in persist:lobby.
-function deviceSnapshot() {
-  const d = display.info();
-  return {
-    kind: 'computer',
-    name: roles.name,
-    roles: { print: roles.print, display: roles.display },
-    setupDone: roles.setupDone,
-    display: { screen: d.settings.screen, hours: d.settings.hours },
-    version: app.getVersion(),
-    sync: syncSession ? syncSession.status() : { signedIn: false },
-    settings: deviceSync ? deviceSync.status() : null,
-  };
-}
-// The app's own page (a file: page) in its top frame, as fromStatusWindow requires (PRT2-SEC-07).
-const fromOwnPage = (event) => {
-  const frame = event.senderFrame;
-  if (frame && frame.parent) return false;
-  return String(frame && frame.url || event.sender.getURL()).startsWith('file:');
-};
-ipcMain.handle('roles:get', (event) => (fromOwnPage(event) ? deviceSnapshot() : null));
-ipcMain.handle('roles:set', async (event, patch) => {
-  if (!fromOwnPage(event)) return { ok: false, error: 'not allowed' };
-  const check = rolesStore.checkRolesChange(roles, patch, { printing: serverBusy() });
-  if (!check.ok) return check;
-  await applyRoles(check.roles);
-  return { ok: true, device: deviceSnapshot() };
-});
 
 /** Awana Lobby Display goes once its hand-off is applied; tried each start until it is gone. */
 function removeOldAppIfHandedOff() {

@@ -947,7 +947,7 @@ The laptop keeps its own check-in and its own label path. What moved is the lapt
   3. The dashboard and the LAN phone page retired: `print-server/public/index.html` deleted; `/phone` and `/phone/ym` removed; the server binds 127.0.0.1 only and a loopback gate refuses any other socket (the PIN gate, rate limiter, `resolveBindHost`, `lanAccess`, `AWANA_BIND_HOST` and the config's `allowedOrigins` are gone; "our own page" in the CORS rule is a loopback host); `GET /` answers a tiny page that links to /settings; the app's firewall button, "Phones" address and LAN IPC are gone and its tray and status window open /settings; the extension's popup and options point only there. `phone.html` and its `site/build.mjs` step (`/checkin`) are untouched.
   4. Tests, `CLAUDE.md`, the printer docs, `CLAUDE.md`, the public site's claims and this file.
 - **Secrets.** The display key, the publish token and the display login are never read, minted or set from the page (their routes are not in the table; POST /config refuses their keys from it). The sync sign-in keeps the model the page already used: the page's sync session, confirmed by the print server with the sync service it is already configured for (`config.syncUrl`, which a dropped sign-in keeps, so a computer signed out by a passphrase change can be signed back in from the page's own fresh session). The page then sends only the passphrase, and the print server signs in to `config.syncUrl`, never an address the page names. A computer with no service on record is signed in by the app's setup wizard ("Set up this computer...", the same route with no Origin). Sign-out is removed.
-- **Not moved, on purpose.** The check-in URL stays in the app's setup wizard (it is handed to the Windows shell). The extension folder stays in the tray ("Open Chrome extension folder"; the path holds the Windows user name). Tonight at a glance, the roster count, the welcome-screen privacy card, the count check card, the update banner and "Update now", and the what's-new card were read-only monitoring or duplicated elsewhere (the screens show the count, `/health`'s warnings carry every fault, the app updates itself every 10 minutes, the release notes are a /settings card): they went with the page.
+- **Not moved, on purpose.** The check-in URL stays in the app's own window, page *For the owner* (it is handed to the Windows shell). The extension folder stays in the tray ("Open Chrome extension folder"; the path holds the Windows user name). Tonight at a glance, the roster count, the welcome-screen privacy card, the count check card, the update banner and "Update now", and the what's-new card were read-only monitoring or duplicated elsewhere (the screens show the count, `/health`'s warnings carry every fault, the app updates itself every 10 minutes, the release notes are a /settings card): they went with the page.
 
 ### Inventory (2026-10-12): every dashboard feature, and where it goes
 
@@ -975,7 +975,7 @@ Read off `printer/print-server/public/index.html` (every `fetch` it makes) again
 | Allowed origins | POST /config `allowedOrigins` | no control on the dashboard | **removed** from the page's reach (it existed for the LAN phone page) |
 | Display key (generate, copy, clear) | POST /config `displayKey`, /config/display-key/generate | dashboard only | **removed**: the sync sign-in installs the service's key and is the only pipe; the warnings now say "sign this computer in" |
 | Publish token, lobby slides paste-and-publish | POST /config/slides-token/generate, GET and POST /api/lobby-slides | dashboard only | **removed**: the slide editor on /settings publishes through the sync service; a token already on the laptop still works as the page's fallback proof |
-| Check-in URL | POST /config `checkinUrl` | dashboard only | **kept in the app's setup wizard** ("Set up this computer..."), not on /settings: it is handed to the Windows shell |
+| Check-in URL | POST /config `checkinUrl` | dashboard only | **kept in the app's own window** (*For the owner*), not on /settings: it is handed to the Windows shell |
 | Extension folder path | GET /health `extension.folder` (loopback only) | dashboard only | **kept in the tray** ("Open Chrome extension folder"); the path holds the Windows user name and is never sent to a web page |
 | History retention, fleet config URL | POST /config | no control on the dashboard | unchanged (config only) |
 | Tonight at a glance, roster count, welcome-screen privacy card, count check, update banner and "Update now", what's new | GET /stats/tonight, /roster-status, /reconcile, /whats-new, POST /update-now | dashboard only | **removed** (read-only monitoring: the screens show the count, /health's warnings carry every fault, the app updates itself every 10 minutes, release notes are a /settings card) |
@@ -1065,21 +1065,22 @@ Awana") has the rules.
   name, setupDone}`, decided once on the first v9 start and written: a saved
   file, else the hand-off (display), else printer data in userData (print
   server, display off, setup done: the check-in laptop), else new (the
-  wizard). `checkRolesChange` is the one check for a change, `applyRoles` in
+  setup). `checkRolesChange` is the one check for a change, `applyRoles` in
   main.js the one path; print off restarts the app.
 - **The display** (`src/display/`): the sound room app's pure modules and
   their tests (node:test now, `npm run test:app` in printer/, part of
   `npm test`), and `display.js`, its main process as `createDisplay()` with
   start/stop. Hours per computer: `settings.hours` (default 17:00-20:00), in
-  the wizard and its Settings window. Its files are in
+  the setup and its Settings window. Its files are in
   `userData\display\`; its profile is still `persist:lobby`.
 - **Updates**: every 10 minutes, installed right away for every role; the
   display marks the relaunch quiet (`prepareInstall`).
-- **The wizard** (`src/setup-wizard.js`, `static/setup.html`,
-  `static/setup-preload.cjs`): role, passphrase, name, printer, screen +
-  monitor + hours. The session is `sync-session.bin`, safeStorage-encrypted
-  (`src/sync-session.js`); the passphrase is held in memory only until the
-  wizard closes, to sign the print server in too.
+- **The setup** (`src/setup-wizard.js`, answered to the setup pages of the
+  one window, `static/window/`; since 13.0.0 it has no window of its own):
+  role, passphrase, name, printer, screen + monitor + hours. The session is
+  `sync-session.bin`, safeStorage-encrypted (`src/sync-session.js`); the
+  passphrase is held in memory only until the window closes, to sign the
+  print server in too.
 - **The hand-off**: `%APPDATA%\awana-label-printer\handoff.json` (KVBC
   Awana's own userData). Written by the sound room app 2.1.0
   (`lobby/desktop/src/handoff.js`) once the printer feed is 9.0.0 or later; it
@@ -1097,12 +1098,12 @@ Awana") has the rules.
   `displayFrom`, `displayUntil`, reconciled against the last agreed copy
   (`device-sync.json`) as a lobby TV does. A change from /settings goes
   through `applyDeviceSettings` in main.js (the display's `configure` for
-  the hours, `checkRolesChange` + `applyRoles` for the roles: the wizard's
-  and `roles:set`'s path; print off restarts the app); a change made here
-  (the wizard, the display's Settings window) is PUT up within seconds.
-  Renames go both ways. Its bearer is the wizard's session, else on a print
+  the hours, `checkRolesChange` + `applyRoles` for the roles: the setup's
+  path; print off restarts the app); a change made here
+  (the setup, the display's Settings window) is PUT up within seconds.
+  Renames go both ways. Its bearer is the setup's session, else on a print
   server the print server's own sign-in (config.json), so the 8.x laptop is
-  listed without the wizard. 401: it stops, the tray says "signed out", and
+  listed without the setup. 401: it stops, the tray says "signed out", and
   it resumes when a different session appears.
 - **Never off mid-print.** `print-server/server.js` exports `isBusy()` (a
   printing request still open, a job on the printer chain, a stretch

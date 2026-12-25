@@ -15,8 +15,16 @@ describe('the installer stays small', () => {
     const files = pkg.build.files;
     assert.ok(!files.includes('dist/**'));
     assert.ok(!files.some((f) => /^dist\/?(\*\*)?(\/\*\*)?$/.test(f)));
-    assert.ok(files.includes('dist/index.html'));
-    assert.ok(files.includes('dist/assets/**'));
+  });
+
+  it('no build output is packed at all: no dist line, and no build step before electron-builder (13.0.0)', () => {
+    assert.ok(!pkg.build.files.some((f) => /dist/.test(f)));
+    assert.ok(!pkg.build.files.includes('preload.js'), 'the one window\'s preload is static/window/preload.cjs');
+    for (const name of ['build', 'dist']) assert.match(pkg.scripts[name], /^electron-builder --win --x64/);
+    assert.ok(!Object.keys(pkg.scripts).some((n) => /renderer/.test(n)));
+    for (const dep of ['react', 'react-dom', 'vite', '@vitejs/plugin-react']) {
+      assert.ok(!(pkg.dependencies || {})[dep] && !(pkg.devDependencies || {})[dep], dep);
+    }
   });
 
   it('the app loads its page from static/window, which is packed', () => {

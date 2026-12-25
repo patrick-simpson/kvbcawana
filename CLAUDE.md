@@ -130,7 +130,7 @@ Code comments, tests and docs cite sections as `CLAUDE.md "Section name"`. Each 
 - `journey-remote.md`: Invariants: room sync (`public/src/sync.js`, test `test/sync.test.mjs`); Invariants: phone remote (owner 2026-10-13; `public/remote/`, `src/schedule/28-phone-remote.js`, `public/src/sync.js`; Worker `worker/src/routes.md` 10.9)
 - `classroom.md`: App: classroom/ — downstairs classroom screen; classroom: Purpose and schedule; classroom: Checks; classroom: Look; classroom: The black board (owner 2026-10-18); classroom: The Sparks remote (owner 2026-10-18); classroom: Welcomes and privacy (owner 2026-10-17)
 - `printer.md`: App: printer/ — KVBC Awana (print server, Windows app), public site; printer: Purpose; Identifiers: brand vs internal (never conflate); printer: Workflow / checks; Releasing the Windows app; Privacy / realtime invariants — DO NOT relax; printer: Where things are
-- `printer-app.md`: KVBC Awana (9.0.0): roles, display, wizard (`electron-app/`); Print server structure (`print-server/`); Online-only server + settings page (`security.js`, `server/http.js`, `server/config-routes.js`)
+- `printer-app.md`: KVBC Awana (9.0.0): roles, display, setup (`electron-app/`); Print server structure (`print-server/`); Online-only server + settings page (`security.js`, `server/http.js`, `server/config-routes.js`)
 - `labels.md`: Labels
 - `checkin.md`: Tonight's count (P5: one function); Phone actions (gone in 10.0.0) and the check-in page; Check-in STATION (P2, `ROADMAP.md#online-check-in`; contract `worker/src/routes.md`)
 - `website.md`: Public website (root React app: awana.kvbchurch.org `/` and `/help`); The reel (the film, the home page's finale; `reel/`, guide `reel/README.md`)

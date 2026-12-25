@@ -16,8 +16,8 @@
 //      kept in userData\device-sync.json), exactly as the lobby TV's
 //      reconcileScreen does: the Worker's copy moved on (someone changed it
 //      on /settings) -> applied here, through main.js's applyRoles (the path
-//      the wizard and roles:set take; print off restarts the app); otherwise
-//      this computer's moved on (the wizard, the display's Settings window) ->
+//      the setup window takes; print off restarts the app); otherwise
+//      this computer's moved on (the setup window, the display's Settings window) ->
 //      PUT up. A change made here is also sent within seconds (nudge()).
 //
 // NEVER TURN THE PRINT SERVER OFF MID-PRINT (owner, 2026-10-11). A change

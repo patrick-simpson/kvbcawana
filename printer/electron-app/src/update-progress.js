@@ -1,5 +1,5 @@
 'use strict';
-// Update download progress, shown in the tray and the status window, and
+// Update download progress, shown in the tray and the window's foot, and
 // this computer's app version and update for its /settings row (below).
 // Pure: no Electron, no timers. main.js feeds it electron-updater's
 // 'download-progress' payload ({percent, transferred, total, bytesPerSecond})

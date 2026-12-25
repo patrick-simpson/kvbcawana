@@ -1,18 +1,17 @@
 #!/usr/bin/env node
 // The operator surfaces in the brand kit: the phone page (the source of
-// awana.kvbchurch.org/checkin) and the Windows status window and setup wizard.
-// (The print dashboard these checks were written for is retired, Online only,
-// 2026-10-12: its tools are the settings page's, tested in the lobby. The file
-// keeps its old name because phone.html and brand.css point at it.)
+// awana.kvbchurch.org/checkin), and the Windows app's one window as far as it
+// loads the kit. (The print dashboard these checks were written for is retired,
+// Online only, 2026-10-12: its tools are the settings page's, tested in the
+// lobby. Since 13.0.0 the Windows status window and the setup wizard's window
+// are gone too: their checks are in electron-app/test, see the end of this
+// header. The file keeps its old name because phone.html points at it.)
 //
 // Source-level, like the club-list checks in test-leaders.cjs: these pages are
-// plain DOM (and a React bundle) with no headless browser here, so the claims
-// that quietly stop being true are pinned against the shipped files instead.
-// Where a claim is about the DOM, the page's markup is parsed with jsdom (its
-// own scripts NOT run) and the page's shipped functions are run against it.
-// The header chip is the exception: it is drawn from /health, so the page's
-// own scripts DO run (fetch stubbed), and the status window's real component
-// is bundled and rendered.
+// plain DOM with no headless browser here, so the claims that quietly stop
+// being true are pinned against the shipped files instead. Where a claim is
+// about the DOM, the page's markup is parsed with jsdom (its own scripts NOT
+// run) and the page's shipped functions are run against it.
 //
 // WHAT THIS GUARDS
 //
@@ -31,13 +30,29 @@
 // * A focus ring you can see: 3:1 against every surface a control sits on.
 // * The phone page loads only the kit under /brand/: site/build.mjs rewrites
 //   exactly those paths to /checkin/brand/, so anything else would 404 there.
-// * The stepped chip geometry (print-server/public/step-chip.js, the one copy
-//   the status window draws with) keeps its silhouette.
-// * The chip says what /health says: PRINTER / ONLINE while the server
-//   answers, PROBLEM when a warning means nothing is coming out of the printer
-//   (printerNotFound, spoolerBacklog), OFFLINE when it does not answer, and
-//   back again when things recover. The status window draws it in
-//   StatusPanel.jsx, which is run through the scenes.
+// * The stepped chip geometry (print-server/public/step-chip.js) keeps its
+//   silhouette.
+//
+// WHERE THE STATUS WINDOW'S AND THE WIZARD'S CHECKS WENT (13.0.0). The window
+// is src/answer.js (the words and the buttons), src/window-scene.js (what may
+// be drawn) and static/window/, tested in electron-app/test:
+// * "the chip says what /health says" (PROBLEM for printerNotFound,
+//   spoolerBacklog and printerOffline, OFFLINE when the server does not
+//   answer, SIGNED OUT, a failed start): answer.test.cjs ('one thing wrong',
+//   'from the app's own facts to the sentence') and window-facts.test.cjs.
+// * "the status window says how to sign back in" and "get-server-state hands
+//   the station state": answer.test.cjs ('signed out ...') and
+//   window-facts.test.cjs, with the tray's own item in station.test.cjs.
+// * "one hot button per window": the answer gives ONE main button and the
+//   other job a small one (answer.test.cjs, window-page.test.cjs 'every press').
+// * "a focus ring you can see", "the kit's files exist", "electron-builder
+//   ships the print server's public folder": window-chrome.test.cjs.
+// * "every colour fallback is the kit's": the window has no kit fallbacks, it
+//   keeps its own colors in window.css; the phone page's stay checked here.
+//
+// KEEP print-server/public/step-chip.js while site/updates/printer/last-good.txt
+// names a 12.x release: the way back (docs/rules/printer.md, Going back) keeps
+// today's public folder and the 12.11.1 renderer imports that file.
 //
 // Run: npm run test:dashboard
 
@@ -46,7 +61,7 @@
 require('./print-safety.cjs');   // FIRST: no test ever prints on a real printer (owner 2026-12-11)
 const fs = require('fs');
 const path = require('path');
-const { JSDOM, VirtualConsole } = require('jsdom');
+const { JSDOM } = require('jsdom');
 
 let passed = 0;
 let failed = 0;
@@ -174,7 +189,6 @@ function resolveColour(value, vars, depth = 0) {
 
 const SURFACES = {
   phone: read('print-server', 'public', 'phone.html'),
-  'status window': read('electron-app', 'renderer', 'brand.css'),
 };
 
 console.log('surfaces chrome: every colour fallback is the kit’s own value');
@@ -192,13 +206,12 @@ console.log('surfaces chrome: every colour fallback is the kit’s own value');
   // The font fallbacks are the kit's too, and they are what a page draws in
   // when the kit's stylesheet has not arrived (or the WOFF2 is refused): each
   // surface's shout stack must start with the family tokens.css names, and no
-  // surface (nor the chip script the window draws with) may still name the face
+  // surface (nor the chip script) may still name the face
   // the kit dropped.
   const kitShout = (TOKENS['--brand-font-display'] || '').match(/^'([^']+)'/);
   check('the kit’s shout family is readable from tokens.css', !!kitShout && kitShout[1] === 'Paytone One',
     TOKENS['--brand-font-display']);
   const chipScript = read('print-server', 'public', 'step-chip.js');
-  const chipView = read('electron-app', 'renderer', 'components', 'StepChip.jsx');
   for (const [name, src] of Object.entries(SURFACES)) {
     const shout = src.match(/--f-shout:\s*var\(--brand-font-display,\s*'([^']+)'/);
     check(`the ${name}’s shout fallback is the kit’s (${kitShout && kitShout[1]})`,
@@ -207,8 +220,6 @@ console.log('surfaces chrome: every colour fallback is the kit’s own value');
   }
   check('the chip script measures and falls back in the kit’s shout, not the one it dropped',
     chipScript.includes(`(family || '${kitShout && kitShout[1]}')`) && !/galindo/i.test(chipScript));
-  check('the window’s chip waits for the kit’s shout before it measures',
-    chipView.includes(`load?.('400 24px "${kitShout && kitShout[1]}"')`) && !/galindo/i.test(chipView));
 }
 
 console.log('\nsurfaces chrome: nothing the scripts use went missing');
@@ -221,36 +232,18 @@ for (const name of ['phone']) {
   check(`every element the ${name} looks up exists (${used.length} ids)`, used.length > 0 && missing.length === 0,
     `missing: ${missing.join(', ')}`);
 }
-{
-  // The /health warning rule: {type, message} objects render their message.
-  const status = read('electron-app', 'renderer', 'components', 'StatusPanel.jsx');
-  check('the status window renders w.message', /\{w\.message \|\| w\.type\}/.test(status));
-  check('the status window says how to sign back in to cloud printing',
-    status.includes("Labels won't print. Sign in again from the tray: App → Set up this computer…")
-    && /serverState\?\.station === 'signed-out'/.test(status));
-  const mainSrc = read('electron-app', 'main.js');
-  check('get-server-state hands the status window the station state',
-    /statusHandle\('get-server-state', \(\) => \(\{[^}]*station: stationState\.state,/.test(mainSrc));
-}
-
 console.log('\nsurfaces chrome: one hot button per surface');
 {
   // Counted as the stylesheet sees them: every element the hot selector
   // matches, whatever else its class list says and in whatever order
   // (`btn btn-hot btn-sm` is the page's own house spelling for a small
   // button), plus any class list a script could hand out at run time.
-  const count = (src, re) => (src.match(re) || []).length;
   const phone = domOf(SURFACES.phone).document;
   const phoneHot = [...phone.querySelectorAll('.btn.hot')];
   check('the phone page has exactly one hot button (Print leader tag)',
     phoneHot.length === 1 && phoneHot[0].id === 'leader-print', phoneHot.map((b) => b.outerHTML.slice(0, 80)).join(' | '));
   const phoneScripted = classLiterals(inlineScripts(SURFACES.phone)).filter((t) => t.split(/\s+/).includes('hot'));
   check('no phone-page script builds a second hot button', phoneScripted.length === 0, JSON.stringify(phoneScripted));
-  const wizard = read('electron-app', 'renderer', 'components', 'SetupWizard.jsx');
-  const status = read('electron-app', 'renderer', 'components', 'StatusPanel.jsx');
-  check('the setup wizard has exactly one hot button (Save & Start)', count(wizard, /btn-hot/g) === 1);
-  check('the status window has exactly one hot button (Open Check-in Page)', count(status, /btn-hot/g) === 1
-    && /btn-hot btn-block" onClick=\{\(\) => window\.awana\.openCheckinPage/.test(status));
 }
 
 console.log('\nsurfaces chrome: the phone page keeps exactly one sheet up');
@@ -288,7 +281,6 @@ console.log('\nsurfaces chrome: a focus ring you can see (3:1 against what it si
   // is read against is the field behind it, not the control's own fill.
   const ON = {
     phone: { card: '#ffffff', page: 'var(--page)', header: 'var(--c-blue)', 'leader chip': 'var(--c-cream)' },
-    'status window': { card: '#ffffff', page: 'var(--page)', 'failure notice': 'var(--c-sparks-tint)' },
   };
   for (const [name, css] of Object.entries(SURFACES)) {
     const vars = cssVars(css);
@@ -335,29 +327,12 @@ console.log('\nsurfaces chrome: the phone page loads only the kit under /brand/'
   check('site/checkin/checkin-page.mjs still makes /checkin from phone.html and its kit', /replaceAll\('"\/brand\/', '"\/checkin\/brand\/'\)/.test(checkinPage));
 }
 
-console.log('\nsurfaces chrome: the Windows windows ship their own copy of the kit');
+console.log('\nsurfaces chrome: the app ships what the print server\'s own mirror holds');
 {
-  const css = SURFACES['status window'];
-  const urls = [...css.matchAll(/@import '([^']+)'|url\('([^']+)'\)/g)].map((m) => (m[1] || m[2]).split('#')[0]);
-  const base = path.join(root, 'electron-app', 'renderer');
-  const missing = urls.filter((u) => !fs.existsSync(path.resolve(base, u)));
-  check('the renderer imports the kit from the print server’s mirror',
-    urls.length > 0 && urls.every((u) => u.startsWith('../../print-server/public/brand/')), JSON.stringify(urls));
-  check('every file it names exists', missing.length === 0, missing.join(', '));
-  const vite = read('electron-app', 'renderer', 'vite.config.js');
-  check('Vite emits the fonts as files, never data: URIs the CSP would refuse', /assetsInlineLimit: 0/.test(vite));
-  const html = read('electron-app', 'renderer', 'index.html');
-  check('the window may reach its own print server (the status poll and the test print)',
-    /connect-src 'self' http:\/\/localhost:3456/.test(html));
   const pkg = JSON.parse(read('electron-app', 'package.json'));
-  check('electron-builder ships the renderer bundle (index.html and its assets)',
-    (pkg.build.files || []).includes('dist/index.html') && (pkg.build.files || []).includes('dist/assets/**'));
   const res = (pkg.build.extraResources || []).find((r) => r.to === 'print-server');
-  check('electron-builder ships the print server’s public folder (the mirror and step-chip.js)',
+  check('electron-builder ships the print server\'s public folder (the mirror, which the window loads its kit from)',
     !!res && (res.filter || []).includes('public/**'));
-  const tab = read('electron-app', 'renderer', 'components', 'CornerTab.jsx');
-  check('the window’s corner tab is drawn inline from the kit’s shape (a file:// mask would not load)',
-    /brand\/shapes\/tab-b-sparks\.svg\?raw/.test(tab) && /preserveAspectRatio="none"/.test(tab));
 }
 
 console.log('\nsurfaces chrome: the stepped chip');
@@ -377,147 +352,5 @@ console.log('\nsurfaces chrome: the stepped chip');
   check('chip text is escaped', !/<b>/.test(StepChip.svg('<b>', '"x"')) && /&lt;b&gt;/.test(StepChip.svg('<b>', 'x')));
 }
 
-// ── The chip says what /health says ─────────────────────────────────────────
-// The header chip is the status line at the top of the status window. A chip
-// that stays blank, or stays OFFLINE after the server comes back, would pass
-// every static check above, so the window is RUN here.
-//
-// Each scene follows the last, so a chip that never leaves a state (PROBLEM
-// after the printer is back, OFFLINE after the server is) fails too. Only printerNotFound, spoolerBacklog and
-// printerOffline mean nothing is printing; any other warning is "attention", and the chip stays ONLINE.
-const HEALTHY = { status: 'ok', version: '6.16.0', printer: 'Zebra ZD421', uptime: 3600, warnings: [] };
-const answers = (body) => () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
-const warns = (...warnings) => answers({ ...HEALTHY, warnings });
-const noAnswer = () => Promise.reject(new TypeError('Failed to fetch'));
-const CHIP_SCENES = [
-  ['a healthy server', answers(HEALTHY), 'online'],
-  ['a missing printer', warns({ type: 'printerNotFound', message: 'Printer "Zebra ZD421" not found' }), 'problem'],
-  ['a printer Windows calls offline', warns({ type: 'printerOffline', message: 'Windows says the label printer "D450" is offline' }), 'problem'],
-  ['a printer check that failed (still printing)',
-    warns({ type: 'printerCheckFailed', message: 'Could not check printer status' }), 'online'],
-  ['a jammed print queue beside a stale roster',
-    warns({ type: 'csvStale', message: 'Roster is 3 days old' }, { type: 'spoolerBacklog', message: '4 jobs waiting' }), 'problem'],
-  ['a bare-string warning from an older server', warns('Roster is stale'), 'online'],
-  ['no answer at all', noAnswer, 'offline'],
-  ['the server back again', answers(HEALTHY), 'online'],
-];
-const CHIP = {
-  online: { word: 'ONLINE', say: 'Printer online', plate: 'var(--c-plate)' },
-  problem: { word: 'PROBLEM', say: 'Printer problem, see the warnings', plate: 'var(--c-hot-deep)' },
-  offline: { word: 'OFFLINE', say: 'Print server offline', plate: 'var(--bad)' },
-  signedOut: { word: 'SIGNED OUT', say: 'Signed out of cloud printing', plate: 'var(--bad)' },
-};
-
-// A jsdom console that keeps the page's own errors (an uncaught throw in its
-// scripts) and drops "Not implemented" (jsdom has no canvas, so step-chip.js
-// measures by its rough table, which is what it is for).
-function pageConsole() {
-  const errors = [];
-  const virtualConsole = new VirtualConsole();
-  virtualConsole.on('jsdomError', (e) => { if (!/^Not implemented:/.test(e.message)) errors.push(e.message); });
-  return { errors, virtualConsole };
-}
-
-// The status window's own StatusPanel.jsx, bundled the way Vite builds it
-// (React, the kit's SVGs, `?raw` for the corner tab), as one script to run
-// inside a jsdom window. esbuild is Vite's own, found through Vite.
-async function statusWindowBundle() {
-  const esbuild = require(require.resolve('esbuild', { paths: [path.dirname(require.resolve('vite/package.json'))] }));
-  const raw = {
-    name: 'raw',
-    setup(build) {
-      build.onResolve({ filter: /\?raw$/ }, (a) => ({ path: path.resolve(a.resolveDir, a.path.replace(/\?raw$/, '')), namespace: 'raw' }));
-      build.onLoad({ filter: /.*/, namespace: 'raw' }, (a) => ({ contents: fs.readFileSync(a.path, 'utf8'), loader: 'text' }));
-    },
-  };
-  const out = await esbuild.build({
-    stdin: {
-      contents: "import React from 'react'; import { createRoot } from 'react-dom/client';"
-        + " import StatusPanel from './components/StatusPanel.jsx'; export { React, createRoot, StatusPanel };",
-      resolveDir: path.join(root, 'electron-app', 'renderer'),
-      loader: 'jsx',
-    },
-    bundle: true,
-    format: 'iife',
-    globalName: 'StatusHarness',
-    jsx: 'automatic',
-    define: { 'process.env.NODE_ENV': '"production"' },
-    loader: { '.svg': 'dataurl' },
-    plugins: [raw],
-    write: false,
-    logLevel: 'silent',
-  });
-  return out.outputFiles[0].text;
-}
-
-// One status window, rendered fresh (it polls every 5 s, so one scene per
-// window), read once its first /health poll has landed. The poll asks the
-// main process for its view straight after setting the health state, and
-// React renders on this window's own timers, so one timer after that call
-// reads the committed chip.
-async function statusWindowChip(bundle, health, serverState) {
-  const { errors, virtualConsole } = pageConsole();
-  const { window: win } = new JSDOM('<!doctype html><div id="root"></div>',
-    { runScripts: 'outside-only', url: 'file:///C:/app/dist/index.html', virtualConsole });
-  let polled;
-  const donePolling = new Promise((r) => { polled = r; });
-  win.fetch = () => health();
-  win.awana = {
-    getServerState: () => { polled(); return Promise.resolve(serverState); },
-  };
-  try {
-    win.eval(bundle);
-    const { React, createRoot, StatusPanel } = win.StatusHarness;
-    createRoot(win.document.getElementById('root')).render(React.createElement(StatusPanel,
-      { config: { printerName: 'Zebra ZD421', checkinUrl: 'https://example.twotimtwo.com/clubber/checkin' }, onReset() {} }));
-    let giveUp;
-    await Promise.race([donePolling, new Promise((r) => { giveUp = setTimeout(r, 5000); })]);
-    clearTimeout(giveUp);
-    await new Promise((r) => win.setTimeout(r, 20));
-    const chip = win.document.querySelector('.app-header .step-chip, .app-header .chip-fallback');
-    const plate = chip && chip.querySelector('path');
-    return { label: chip && chip.getAttribute('aria-label'), plate: plate && plate.getAttribute('style'), errors };
-  } catch (e) {
-    errors.push(e && e.message);
-    return { label: null, plate: null, errors };
-  } finally {
-    win.close();
-  }
-}
-
-async function chipSections() {
-  console.log('\nsurfaces chrome: the header chip says what /health says (the status window)');
-  let bundle = null;
-  try {
-    bundle = await statusWindowBundle();
-  } catch (e) {
-    check('StatusPanel.jsx bundles for the check', false, e && e.message);
-    return;
-  }
-  const scenes = [
-    ...CHIP_SCENES.map(([scene, health, state]) => [scene, health, state, { status: 'running', error: null }]),
-    ['the main process says the server failed to start', answers(HEALTHY), 'offline',
-      { status: 'failed', error: 'Error: listen EADDRINUSE: address already in use :::3456' }],
-    // Owner 2026-11-29: cloud printing is the only way labels arrive, so a
-    // signed-out station is not ONLINE.
-    ['the computer is signed out of cloud printing', answers(HEALTHY), 'signedOut',
-      { status: 'running', error: null, station: 'signed-out' }],
-    ['cloud printing is signed in and ready', answers(HEALTHY), 'online',
-      { status: 'running', error: null, station: 'ready' }],
-  ];
-  for (const [scene, health, state, serverState] of scenes) {
-    const want = CHIP[state];
-    const got = await statusWindowChip(bundle, health, serverState);
-    check(`status window, ${scene}: the header chip reads PRINTER / ${want.word}`,
-      got.label === `PRINTER ${want.word}` && new RegExp(`fill:\\s*${want.plate.replace(/[()]/g, '\\$&')}`).test(got.plate || '')
-      && got.errors.length === 0,
-      `${JSON.stringify(got.label)} on ${JSON.stringify(got.plate)}${got.errors.length ? `; ${got.errors.join('; ')}` : ''}`);
-  }
-}
-
-chipSections()
-  .catch((e) => check('the header chip checks ran to the end', false, e && e.stack))
-  .then(() => {
-    console.log(`\n${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
-  });
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed > 0 ? 1 : 0);
