@@ -86,11 +86,11 @@
   "paper": {
     "title": "A child at the door always gets a tag.",
     "steps": [
-      "Write the first name and the club on a blank tag.",
+      "Blank tags are at the check-in desk. Write the first name and the club on one.",
       "Ask the parent about allergies. Write them on the tag.",
       "Check off the child on the paper sign-in sheet.",
       "A new child: write the name at the bottom of the sheet, with a parent's phone number.",
-      "After club, a leader keys the sheet in."
+      "After club, give the sheet to a director to type in."
     ]
   },
   "problems": [
@@ -124,7 +124,7 @@
       "see": "The check-in page will not load.",
       "steps": [
         "Do not wait. [[byhand]] now.",
-        "When the internet is back, your leader keys the sheet in.",
+        "When the internet is back, give the sheet to a director to type in.",
         "Extra tags that come out later: throw them away."
       ],
       "note": "Phones on mobile data can still check in, but no tags come out. Use paper too.",

@@ -260,6 +260,14 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
     assert.equal(help.names.byhand.action, 'show-paper-way');
   });
 
+  it('the paper way says where the blank tags are, as NIGHT-OF.md has it, and who types the sheet in', () => {
+    const { steps } = help.paper;
+    assert.match(steps[0], /Blank tags are at the check-in desk/);
+    assert.match(read('docs/NIGHT-OF.md').replace(/\s+/g, ' '), /Keep this kit at the desk every week:.*\*\*Blank name tags\*\*/);
+    assert.match(steps[4], /give the sheet to a director to type in/);
+    for (const line of allText()) assert.doesNotMatch(line, /a leader|your leader|keys? the/i, line);
+  });
+
   it('the words are plain: no technical words, no dashes as punctuation, no long sentences', () => {
     const TECH = /\b(port|server|log|logs|IPC|cache|queue|sync|worker|cloud|URL|localhost|API|HTTP)\b/i;
     for (const line of allText()) {
