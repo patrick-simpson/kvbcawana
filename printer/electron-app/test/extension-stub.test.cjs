@@ -186,10 +186,10 @@ describe('the check-in extension (12.10.0)', () => {
     assert.equal(fs.readFileSync(path.join(target, 'manifest.json'), 'utf8'), 'x');
   });
 
-  it('an update\'s relaunch (--updated) does not open a second check-in tab; a person or the setup still does', () => {
+  it('an update\'s relaunch (--updated) does not open a second check-in tab, nor does the setup; a person\'s start still does', () => {
     const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-    assert.match(main, /else if \(!\(isAutoStart \|\| process\.argv\.includes\('--updated'\)\) \|\| fromWizard\) \{/);
-    assert.match(main, /openExternalSafely\(config\.checkinUrl, fromWizard \? 'setup' : 'startup'\)/);
+    assert.match(main, /else if \(!turnedOn && !\(isAutoStart \|\| process\.argv\.includes\('--updated'\)\)\) \{/);
+    assert.match(main, /openExternalSafely\(config\.checkinUrl, 'startup'\)/);
   });
 
   it('main.js installs it and restarts Chrome only when its files changed; the package ships it', () => {

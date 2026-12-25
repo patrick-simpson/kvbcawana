@@ -103,11 +103,17 @@ describe('what the pages start from', () => {
     assert.deepEqual(s, {
       first: false, roles: { print: true, display: true }, name: 'Check-in desk', suggestedName: '', signedIn: 'in',
       printerName: 'D450', checkinUrl: 'https://awana.kvbchurch.org/checkin', screen: 'lobby', castOn: false,
-      screens: ['lobby', 'projector', 'journey', 'classroom'].map((id) => ({ id, hours: { start: '16:00', end: '20:00' } })),
+      screens: ['lobby', 'projector', 'journey', 'classroom'].map((id) => ({ id, hours: { start: '16:00', end: '20:00' }, offAfterClub: id === 'classroom' })),
       monitors: [{ id: 1, n: 1, label: 'Desk', size: '1920 x 1080', primary: true }, { id: 7, n: 2, label: 'Lobby TV', size: '1920 x 1080', primary: false }],
       monitorId: 7, monitorGone: false, hours: { start: '16:00', end: '20:00' }, offAfterClub: false, launchOnBoot: true,
     });
     assert.ok(!JSON.stringify(s).includes('a-secret'));
+  });
+  it('a screen says what it comes with: exactly what choosing it sets', () => {
+    for (const { id, hours, offAfterClub } of load().setup.state().screens) {
+      const set = settingsForScreen({ screen: id === 'lobby' ? 'journey' : 'lobby' }, id);
+      assert.deepEqual([set.hours, set.shutdown.enabled], [hours, offAfterClub], id);
+    }
   });
   it('a new computer: nothing is chosen, and the passphrase is still to be typed', () => {
     const s = load(NEW).setup.state();
@@ -253,7 +259,8 @@ describe('one page of a computer that is set up', () => {
     assert.deepEqual(yes.names(), ['ask', 'roles']);
 
     const no = load({ answer: false });
-    assert.equal((await no.setup.save({ print: false, display: true })).ok, false);
+    const kept = await no.setup.save({ print: false, display: true });
+    assert.deepEqual([kept.ok, kept.say, kept.restarts, kept.state.roles], [true, 'Nothing was changed.', false, { print: true, display: true }]);
     assert.deepEqual(no.names(), ['ask']);
 
     const busy = load();

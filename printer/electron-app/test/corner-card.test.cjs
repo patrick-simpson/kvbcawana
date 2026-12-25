@@ -136,6 +136,28 @@ describe('when the small card shows', () => {
       assert.deepEqual([a.card, b.card, c.card], [null, null, null]);
       assert.equal(decide(c.memory, look({}, OFF, NOW + HOLD_MS + 75 * 1000)).card, null);
     });
+    it('when nobody can tell whether there is club, it holds until a tag is really waiting', () => {
+      const unsure = { night: 'not known', tagsWaiting: 0 };
+      const pressed = (kindOf, patch) => {
+        const shown = decide(decide(emptyMemory(), look(patch, kindOf)).memory, look(patch, kindOf, NOW + HOLD_MS));
+        return hush(shown.memory, shown.card, NOW + HOLD_MS);
+      };
+      const at = (ms, patch, trouble = OFF, m = pressed(OFF, unsure)) => decide(m, look(patch, trouble, NOW + HOLD_MS + ms));
+      const late = at(3 * 60 * MIN, unsure);
+      assert.deepEqual([late.card, late.wakeAt], [null, null], 'and no timer for a moment that is over');
+      // The app fixing it, and one look that says nothing, are not a tag.
+      const m = [[4 * 60 * MIN, FIXING], [4 * 60 * MIN + 5000, { printer: { state: 'not known' } }]].reduce((mem, [t, trouble]) => at(t, unsure, trouble, mem).memory, late.memory);
+      const again = at(4 * 60 * MIN + 10000, unsure, OFF, m);
+      assert.equal(at(4 * 60 * MIN + 60000, unsure, OFF, again.memory).card, null);
+      assert.equal(at(5 * 60 * MIN, { ...unsure, tagsWaiting: 1 }).card.kind, 'printer');
+      assert.equal(at(5 * MIN, { ...unsure, tagsWaiting: 1 }).card, null, 'its 15 minutes hold with a tag too');
+      // Nobody could count the tags: the 15 minutes, not the evening. The same on an evening that is known.
+      for (const patch of [{ night: 'not known' }, { night: 'club', tagsWaiting: 0 }]) assert.equal(at(HUSH_MS + 1000, patch).card.kind, 'printer');
+      // Only the printer is off between clubs. Signed out, no tag could ever wait here to say that there is club.
+      for (const [trouble, kind] of [[SIGNED_OUT, 'signin'], [CHECK, 'check'], [STOPPED, 'tags']]) {
+        assert.equal(at(HUSH_MS + 1000, unsure, trouble, pressed(trouble, unsure)).card.kind, kind);
+      }
+    });
     it('one look that is not known for a few seconds does not end it', () => {
       const cards = afterNotNow([[10 * 1000, { printer: { state: 'not known' } }], [15 * 1000, OFF], [95 * 1000, OFF]]);
       assert.deepEqual(cards, [null, null, null]);

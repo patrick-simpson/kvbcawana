@@ -88,6 +88,7 @@ function readyPage(app, card) {
   const list = el('ul', { class: 'jobs-check' });
   const tag = el('div', { class: 'tag-check' });
   const place = el('div', { id: 'told' });
+  const desk = el('div');                                        // on to the check-in page, once tags can print
   let printers = null;
   let asking = false;
   let state = app.state;
@@ -132,11 +133,14 @@ function readyPage(app, card) {
     redraw(tag, asking, () => (!roles.print ? [] : asking
       ? [el('p', { class: 'ask', role: 'status' }, SAY.askTag), el('div', { class: 'btns' }, button(SAY.yes, () => app.go(home), { look: 'main' }), button(SAY.no, () => app.go('help', 'stopped')))]
       : [el('p', { class: 'ask' }, say.tryTag), el('div', { class: 'btns' }, button(SAY.testTag, sendTag, { look: 'main', key: 'tag' }))]));
+    const next = state.answer.button;                             // the first page's own button, with its words
+    const ready = next && next.action === 'open-checkin' ? next.label : '';
+    redraw(desk, ready, () => (ready ? [button(ready, () => app.act(next.action), { key: next.action })] : []));
   }
 
   const page = {
     root: sheetPage(app, 'setup ready', say.ready, now, el('div', { class: 'q' }, el('div', { class: 'q-body' }, heard, list), tag, place,
-      el('div', { class: 'q-foot' }, button(roles.print ? say.notNow : say.done, () => app.go(home), { look: roles.print ? '' : 'main', key: 'leave' })))),
+      el('div', { class: 'q-foot' }, button(roles.print ? say.notNow : say.done, () => app.go(home), { look: roles.print ? '' : 'main', key: 'leave' }), desk))),
     show: roles.print ? 'printer' : 'tv', gone: false, touched: true,          // it draws itself again, so it is never opened again
     changed(next) {
       const other = next.answer.id !== state.answer.id;

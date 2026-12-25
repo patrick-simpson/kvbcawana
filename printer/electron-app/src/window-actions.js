@@ -24,6 +24,7 @@ const ACTIONS = Object.freeze({
   'fix-printer': { needs: 'print' },
   'looked-at-printer': { needs: 'print' },
   'start-printing': { needs: 'print' },
+  'restart-printing': { needs: 'print' },      // also when it runs: "For the owner"
   'allow-full-reset': { needs: 'print' },
   // ── this computer ──
   'sign-in': {},

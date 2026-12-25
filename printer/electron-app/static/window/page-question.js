@@ -85,7 +85,7 @@ const question = (name, { title, show, layout = 'side' }, ask) => ({
       if (page.gone) return;
       if (!answered.ok) { if (q.refused) q.refused(); page.tell(answered); return; }
       if (answered.restarts) { form.replaceChildren(told(answered)); return; }    // the app closes now: nothing is left to press
-      const open = 'print' in given.patch ? Setup.missing() : '';                 // a new job that still needs its printer or its TV
+      const open = 'print' in given.patch && same(given.patch) ? Setup.missing() : ''; // a new job that still needs its printer or its TV
       app.go(open || home, open ? card : '', answered);
     }
     async function press() {
@@ -261,7 +261,6 @@ Pages.hours = question('hours', { title: SAY.setup.hours, show: 'clock' }, (page
 // ── after club ──
 Pages.off = question('off', { title: SAY.setup.off, show: 'laptop' }, (page) => {
   const say = SAY.setup;
-  const is = Setup.data().offAfterClub;
-  const list = picks('radio', [{ value: 'yes', title: say.offYes, more: say.offMore }, { value: 'no', title: say.offNo }], [is === true ? 'yes' : is === false ? 'no' : ''], () => page.touch());
+  const list = picks('radio', [{ value: 'yes', title: say.offYes, more: say.offMore }, { value: 'no', title: say.offNo }], [Setup.off() ? 'yes' : 'no'], () => page.touch());
   return { body: [list.root], answer: () => (list.chosen[0] ? { patch: { offAfterClub: list.chosen[0] === 'yes' } } : { say: say.offFirst }) };
 });

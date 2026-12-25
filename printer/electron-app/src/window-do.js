@@ -15,6 +15,7 @@
 const { checkAction } = require('./window-actions');
 
 const START_WAIT_MS = 6000;    // "Start printing": so long for a good start before the window says "Starting."
+const RESTART_WAIT_MS = 30 * 1000;   // "Restart printing" is answered when it is over: a busy port is tried for 20 s
 
 const SAY = Object.freeze({
   no: 'That did not work. Try again.',
@@ -31,6 +32,7 @@ const SAY = Object.freeze({
   runningAlready: 'That part of the app is running.',
   inTheWay: 'Another program is in the way. Answer the question on the screen.',
   notStarted: 'It did not start. Restart this computer.',
+  tagFirst: 'A name tag is still printing, so nothing was restarted. Try again in a minute.',
   // the label printer: what came of "Fix it", by the outcome of print-server/printer-repair.js
   fixing: 'The app is fixing the printer already.',
   fixed: 'The printer is back.',
@@ -91,6 +93,7 @@ const pageFor = (answerId) => (Object.hasOwn(PAGE_FOR, answerId) ? PAGE_FOR[answ
  *   lookedAtPrinter: () => void,
  *   printing: () => 'running' | 'starting' | 'failed',   the part that prints, right now
  *   startPrinting: () => Promise<'started' | 'in the way'>,   in the way: another program is, and the person is asked
+ *   restartPrinting: () => Promise<'started' | 'in the way' | 'busy'>,   after the tag that prints; busy: one still does
  *   setUpFullReset: () => Promise<{ ok?: boolean, outcome?: string } | null>,
  *   lookAgain: () => void,
  *   update: () => any,                                   src/update-state.js's state
@@ -110,12 +113,19 @@ function createWindowDo(deps) {
   const onCast = () => deps.display().info().settings.screen === 'cast';
   let testing = false;
 
+  /** The part that prints was started: its word once it is up or has failed, or 'starting' when the time is over. */
+  const cameUp = async (ms) => {
+    for (const end = now() + ms; now() < end && deps.printing() === 'starting';) await wait(250);
+    return deps.printing();
+  };
+
   const openCheckin = (say) => (deps.openCheckin() ? done(say) : no(SAY.noAddress, 'owner'));
 
   const DO = {
     'open-checkin': () => openCheckin(''),
     'print-missing-tag': () => openCheckin(SAY.reprint),
     'print-test-tag': async () => {
+      if (!deps.printerName()) return no(SAY['no-printer'], 'printer');
       if (testing) return no(SAY.testGoing);
       testing = true;
       try {
@@ -137,9 +147,15 @@ function createWindowDo(deps) {
     'start-printing': async () => {
       if (deps.printing() === 'running') return done(SAY.runningAlready);
       if (await deps.startPrinting() === 'in the way') return no(SAY.inTheWay);
-      for (const end = now() + START_WAIT_MS; now() < end && deps.printing() === 'starting';) await wait(250);
-      const word = deps.printing();
+      const word = await cameUp(START_WAIT_MS);
       return word === 'running' ? done(SAY.running) : word === 'starting' ? done() : no(SAY.notStarted);
+    },
+    'restart-printing': async () => {
+      const how = await deps.restartPrinting();
+      if (how === 'busy') return no(SAY.tagFirst);
+      if (how === 'in the way') return no(SAY.inTheWay);
+      const word = await cameUp(RESTART_WAIT_MS);
+      return word === 'running' ? done(SAY.running) : no(word === 'starting' ? SAY.testStarting : SAY.notStarted);
     },
     'allow-full-reset': async () => {
       const r = await deps.setUpFullReset();

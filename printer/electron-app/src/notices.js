@@ -12,6 +12,7 @@ const NOTICES = Object.freeze({
   stopped: { title: 'Name tags cannot print', body: 'The part of the app that prints did not start. Click here to see what to do.' },
   hung: { title: 'Name tags stopped for a moment', body: 'The app is starting them again by itself.' },
   back: { title: 'Name tags can print again', body: 'The part of the app that prints is running.' },
+  busy: { title: 'Nothing was restarted', body: 'A name tag is still printing. Try again in a minute.' },
   check: { title: 'Check the printer', body: 'A name tag may not have come out.' },
 });
 

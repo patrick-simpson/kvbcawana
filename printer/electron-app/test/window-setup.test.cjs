@@ -36,7 +36,7 @@ describe('the first time: one question on a page', () => {
   it('nothing is chosen for anybody, and a question without an answer says what is missing, out loud', async () => {
     const pc = newComputer({ printers: PRINTERS.map((p) => ({ ...p, likely: false })) });
     const w = await setUp(pc);
-    for (const [page, missing] of [['does', 'Tap the printer, the TV, or both.'], ['sign', 'Type the passphrase first.'], ['name', 'Type a name first.'], ['printer', 'Tap the label printer first.'], ['screen', 'Tap one of the screens first.'], ['tv', 'Tap the TV first.'], ['off', 'Tap yes or no.']]) {
+    for (const [page, missing] of [['does', 'Tap the printer, the TV, or both.'], ['sign', 'Type the passphrase first.'], ['name', 'Type a name first.'], ['printer', 'Tap the label printer first.'], ['screen', 'Tap one of the screens first.'], ['tv', 'Tap the TV first.']]) {
       await answers(w, { stop: page });
       assert.deepEqual(w.chosen().filter(Boolean), [], page);
       await w.send();
@@ -44,6 +44,34 @@ describe('the first time: one question on a page', () => {
       assert.deepEqual(w.told(), { say: missing, role: 'alert' });
     }
     assert.equal(pc.finished, null);
+  });
+
+  it('after club starts from what the chosen screen comes with; another screen asks again only when that differs', async () => {
+    const pc = newComputer();
+    const w = await setUp(pc);
+    await answers(w, { stop: 'off' });
+    assert.deepEqual(w.chosen(), ['no'], 'the lobby screen leaves its computer on');
+    await w.pick('yes');
+    await w.send();
+    const change = async (screen) => { await w.row('screen').click(); await w.pick(screen); await w.send(); };
+    await change('projector');
+    assert.equal(w.at(), 'hours');
+    await w.send();
+    assert.equal(w.at(), 'check', 'the yes is still the answer');
+    await change('classroom');
+    await w.send();
+    assert.deepEqual([w.at(), w.chosen()], ['off', ['yes']], 'the classroom turns its computer off');
+    await w.send();
+    await change('lobby');
+    await w.send();
+    assert.deepEqual([w.at(), w.chosen()], ['off', ['no']]);
+    await w.send();
+    await w.send();
+    assert.equal(pc.finished.offAfterClub, false);
+    // Later it starts from what is set, whatever the screen comes with.
+    for (const [screen, offAfterClub, is] of [['classroom', false, 'no'], ['lobby', true, 'yes']]) {
+      assert.deepEqual((await setUp(computer({ screen, offAfterClub }), 'off')).chosen(), [is]);
+    }
   });
 
   it('Enter goes on from the question itself; a key held down answers one question, not all of them', async () => {
@@ -149,6 +177,8 @@ describe('the first time: one question on a page', () => {
     await w.send();
     assert.equal(w.at(), 'hours');
     assert.equal(w.key_('from').value, '5:00 pm');
+    await w.send();
+    assert.equal(w.at(), 'off', 'the classroom turns its computer off, the lobby does not');
     await w.send();
     assert.equal(w.at(), 'check');
     assert.match(words(w.row('hours')), /5:00 pm to 8:00 pm/);

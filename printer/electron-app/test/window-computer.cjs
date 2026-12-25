@@ -22,7 +22,7 @@ function computer({ printers = PRINTERS, refuse = '', ...is } = {}) {
     is: {
       first: false, roles: { print: true, display: true }, name: 'Check-in desk', suggestedName: '', signedIn: 'in',
       printerName: 'D450 BT', checkinUrl: 'https://awana.example.org/checkin', screen: 'lobby', castOn: false,
-      screens: ['lobby', 'projector', 'journey', 'classroom'].map((id) => ({ id, hours: id === 'classroom' ? { start: '17:00', end: '20:00' } : HOURS })),
+      screens: ['lobby', 'projector', 'journey', 'classroom'].map((id) => ({ id, hours: id === 'classroom' ? { start: '17:00', end: '20:00' } : HOURS, offAfterClub: id === 'classroom' })),
       monitors: [DESK, LOBBY_TV], monitorId: 7, monitorGone: false, hours: HOURS, offAfterClub: false, launchOnBoot: true, ...is,
     },
     state: async () => structuredClone(pc.is),

@@ -21,7 +21,7 @@ Pages.owner = {
     const { scene } = app.state;
 
     const root = sheetPage(app, 'owner', own.title, null, el('p', { class: 'see' }, own.under), facts,
-      el('div', { class: 'btns' }, scene.printer && small(own.restart, 'start-printing'), small(own.update, 'look-for-update'), small(own.log, 'open-log'), small(own.settings, 'open-settings-page')),
+      el('div', { class: 'btns' }, scene.printer && small(own.restart, 'restart-printing'), small(own.update, 'look-for-update'), small(own.log, 'open-log'), small(own.settings, 'open-settings-page')),
       toldPlace, more);
 
     /** The check-in page's address, and a box to change it. */

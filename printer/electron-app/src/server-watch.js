@@ -8,7 +8,8 @@
 //    the main thread (4 to 10 s: the tray, the TV and the settings window all waited).
 //  * createStartRetry: a server that could not listen (the port stayed busy through its own tries) is
 //    started again by the once-a-minute watchdog, quietly, up to a cap: one notice when it failed (the
-//    first time, by main.js), one when it is back.
+//    first time, by main.js), one when it is back. While one runs (about 20 s), what the app says stays
+//    "failed": a try is not a start.
 
 const net = require('net');
 const { execFile } = require('child_process');
@@ -63,19 +64,24 @@ const RETRY_MAX = 20;
  */
 function createStartRetry(max = RETRY_MAX) {
   let tries = 0;
+  // A retry is going on. The word stays 'failed' meanwhile, so the word cannot say it.
+  let inFlight = false;
   return {
-    /** Should the watchdog start the server again now? */
-    shouldRetry(status, kind) { return status === 'failed' && kind === 'listen' && tries < max; },
+    /** Should the watchdog start the server again now? Never while a retry is still going on. */
+    shouldRetry(status, kind) { return !inFlight && status === 'failed' && kind === 'listen' && tries < max; },
     /** The watchdog is starting it again. */
-    begin() { tries += 1; return tries; },
+    begin() { tries += 1; inFlight = true; return tries; },
+    /** That retry did not come up. */
+    ended() { inFlight = false; },
     /** A start a person asked for (or the watchdog's own restart of a hung server): the count starts over. */
-    reset() { tries = 0; },
+    reset() { tries = 0; inFlight = false; },
     /** Say "labels cannot print" for this failure? Only the first one: a retry that fails again stays quiet. */
     failureNotice() { return tries === 0; },
     /** The server is listening: true when it took retries to get here (say it is back), and the count starts over. */
-    running() { const was = tries > 0; tries = 0; return was; },
+    running() { const was = tries > 0; tries = 0; inFlight = false; return was; },
     tries: () => tries,
-    gaveUp: () => tries >= max,
+    /** The last try has failed too: nothing starts it by itself any more. */
+    gaveUp: () => !inFlight && tries >= max,
   };
 }
 

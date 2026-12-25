@@ -22,7 +22,8 @@
 //
 // The rules (decide):
 //   - Only on a computer that prints.
-//   - Never while the one window is open and seen (it says the same, bigger).
+//   - Never while the one window is in front (it says the same, bigger). Open behind the check-in page does
+//     not count: "Open check-in" leaves it there.
 //   - Never on a TV's monitor (with two monitors: the TV's is the main one, its screen up or not), nor on
 //     a computer with one monitor that is showing a screen.
 //   - Outside the club evening (another day, or after pickup) the printer, signed out and check cards show
@@ -34,6 +35,9 @@
 //   - "Not now" keeps it away for that trouble for 15 minutes. It is forgotten early only when the answer
 //     says all is well (ready or printing). Fixing, starting, checking, a worse trouble or a lost ask do
 //     not end it: the app repairs the printer by itself every few minutes during club.
+//   - When nobody can tell whether there is club (a computer that only prints has no calendar, `night` is
+//     'not known'), "Not now" about the printer holds until a tag is really waiting for it. With no club
+//     nobody turns it on; with club the first child's tag brings the card back.
 'use strict';
 
 const HOLD_MS = 30 * 1000;
@@ -130,9 +134,10 @@ function decide(memory, input) {
   // is kept for its 15 minutes, unless the answer says all is well (a look that is not known, a printer
   // being fixed, a worse trouble, the internet gone for a while: none of those is the printer fixed).
   for (const kind of Object.keys(next.since)) if (kind !== trouble) delete next.since[kind];
+  const untilATag = input.night === 'not known' && input.tagsWaiting === 0;
+  const hushed = (kind) => Number.isFinite(next.hushed[kind]) && (next.hushed[kind] > now || (kind === 'printer' && untilATag));
   for (const kind of Object.keys(next.hushed)) {
-    const expired = !(Number.isFinite(next.hushed[kind]) && next.hushed[kind] > now);
-    if (expired || !input.prints || (answer && ALL_WELL.includes(answer.id))) delete next.hushed[kind];
+    if ((kind === trouble && !hushed(kind)) || !input.prints || (answer && ALL_WELL.includes(answer.id))) delete next.hushed[kind];
   }
   if (trouble && !Number.isFinite(next.since[trouble])) next.since[trouble] = now;
 
@@ -149,7 +154,7 @@ function decide(memory, input) {
   if (place && trouble && !quiet) {
     const lasted = now - next.since[trouble];
     if (lasted < HOLD_MS) wakeAt = next.since[trouble] + HOLD_MS;
-    else if (!(Number.isFinite(next.hushed[trouble]) && next.hushed[trouble] > now)) {
+    else if (!hushed(trouble)) {
       const fixing = answer.id === 'fixing';
       card = {
         kind: trouble,
@@ -160,7 +165,7 @@ function decide(memory, input) {
         main: !fixing && answer.button ? { action: answer.button.action, value: answer.button.value ?? null, label: answer.button.label } : null,
         later: CARD_WORDS.later,
       };
-    } else wakeAt = next.hushed[trouble];
+    } else if (next.hushed[trouble] > now) wakeAt = next.hushed[trouble];
   }
   // News: the app was updated. Only when nothing is wrong, and only for two minutes.
   const news = Number.isFinite(input.updatedAt) && now - input.updatedAt >= 0 && now - input.updatedAt < UPDATED_MS && next.updatedHushed !== input.updatedAt;

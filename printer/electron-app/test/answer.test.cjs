@@ -347,6 +347,20 @@ describe('"not known" is neither ready nor stopped', () => {
     assert.equal(row(a, 'This computer').action.action, 'install-update');
   });
 
+  it('while an update goes in no row is green or red: the tags and the TV come back, what is wrong keeps its words', () => {
+    const rows = (...patches) => ask(...patches, { update: { state: 'installing' } }).rows.map((r) => [r.job, r.level, r.text]);
+    const here = ['This computer', 'working', 'A new version is going in.'];
+    const seen = 'Windows sees nothing wrong with it.';
+    assert.deepEqual(rows(), [['Name tags', 'waiting', 'Back in a minute.'], ['Label printer', 'waiting', seen], ['Lobby screen', 'waiting', 'Back in a minute.'], here]);
+    assert.deepEqual(rows({ labels: { printing: 'yes' }, screen: { page: 'loading' } }), rows());
+    assert.deepEqual(rows(TV, { screen: { id: 'cast', cast: 'yes' } }), [['Cast', 'waiting', 'Back in a minute.'], here]);
+    assert.deepEqual(rows({ server: { state: 'port taken' }, printer: { state: 'out' }, screen: { up: 'no', why: 'hidden' } }), [
+      ['Name tags', 'waiting', 'Stopped. Another program is in the way.'], ['Label printer', 'waiting', 'Out of labels.'],
+      ['Lobby screen', 'waiting', 'Put away until the next club night.'], here]);
+    // Not before: a version that is only on its way changes no row.
+    assert.equal(row(ask({ update: { state: 'downloading' } }), 'Lobby screen').level, 'ready');
+  });
+
   it('an update that only waits to go in hides nothing that stopped; one that is going in speaks first', () => {
     const stopped = { server: { state: 'port taken' } };
     const waiting = ask(stopped, { update: { state: 'ready', since: NOW - MIN } });

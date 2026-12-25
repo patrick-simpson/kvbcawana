@@ -184,7 +184,8 @@ function createSetup(deps) {
       // While Cast is on: the screen that comes back after it.
       screen: !castOn ? d.settings.screen : CHOOSABLE.some((s) => s.id === d.castReturn) ? d.castReturn : 'lobby',
       castOn,
-      screens: CHOOSABLE.map(({ id, defaults }) => ({ id, hours: { ...(defaults ? defaults.hours : DEFAULT_HOURS) } })),
+      // What a screen comes with when it is chosen (src/display/settings.js settingsForScreen()).
+      screens: CHOOSABLE.map(({ id, defaults }) => ({ id, hours: { ...(defaults ? defaults.hours : DEFAULT_HOURS) }, offAfterClub: Boolean(defaults) })),
       monitors: monitors(),
       monitorId: here ? here.id : null,
       monitorGone: Boolean(d.monitor && !here),
@@ -241,7 +242,7 @@ function createSetup(deps) {
       if (print === before.print && display === before.display) return yes();
       const off = before.print && !print;
       if (off && deps.printing()) return no(SAY.printing);
-      if (off && !(await deps.ask({ message: 'Stop printing name tags on this computer?', detail: 'The app closes and opens again by itself. Everything else here stays as it is.', yes: 'Stop printing' }))) return no(SAY.nothing);
+      if (off && !(await deps.ask({ message: 'Stop printing name tags on this computer?', detail: 'The app closes and opens again by itself. Everything else here stays as it is.', yes: 'Stop printing' }))) return yes(SAY.nothing); // their own no is no mistake
       const check = checkRolesChange(deps.roles(), { print, display }, { printing: deps.printing() });
       if (!check.ok) return no(SAY.printing); // the only refusal left: one started while the question was up
       const { relaunch } = await deps.applyRoles(check.roles);

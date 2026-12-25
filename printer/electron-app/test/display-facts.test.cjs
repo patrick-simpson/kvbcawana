@@ -88,6 +88,7 @@ describe('what the TV does right now', () => {
     expect([facts().tv, screen().tv]).toEqual([null, NOT_KNOWN]);
     await pass(16 * S);
     expect(facts().tv).toBe('gone');
+    expect(screen().up).toBe('yes'); // its page is a window on the other monitor now: main.js cardFacts counts on both
     w.plugIn();
     expect(facts().tv).toBe('there');
   });

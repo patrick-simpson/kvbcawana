@@ -68,13 +68,12 @@ const Setup = (() => {
     return { print: now.roles.print, display: now.roles.display, name: now.name, printerName: now.printerName, screen: now.screen, monitorId: now.monitorId, hours: now.hours, offAfterClub: now.offAfterClub, signed: now.signedIn === 'in' };
   }
 
+  /** What a screen comes with: its hours, and if its computer goes off after club. */
+  const comesWith = (id) => now.screens.find((s) => s.id === id) || now;
   /** The hours to start from: the ones that are set, else what the chosen screen comes with. */
-  function hours() {
-    const d = data();
-    if (d.hours || !first()) return d.hours;
-    const own = now.screens.find((s) => s.id === d.screen);
-    return own ? own.hours : now.hours;
-  }
+  const hours = () => data().hours || comesWith(data().screen).hours;
+  /** Off after club, in the same way. */
+  const off = () => data().offAfterClub ?? comesWith(data().screen).offAfterClub;
 
   /**
    * The lines of the list: { q, label, value, bad }. `q` is the question a line opens.
@@ -101,7 +100,7 @@ const Setup = (() => {
 
   return {
     get now() { return now; },
-    first, trail, data, hours, rows,
+    first, trail, data, hours, off, rows,
     /** Ask main.js what is so. A lost answer keeps the last one. */
     async load(kvbc) { try { take(await kvbc.setup.state()); } catch { /* the pages say that it did not load */ } return now; },
 
@@ -119,8 +118,12 @@ const Setup = (() => {
 
     // ── the first time ──
     answer(patch) {
-      // Each screen comes with its own hours: another screen, and the hours are asked again.
-      if (patch.screen !== undefined && patch.screen !== draft.screen) draft.hours = null;
+      // Each screen comes with its own hours: another screen, and the hours are asked again. So is "off after
+      // club?" when the two differ in it.
+      if (patch.screen !== undefined && patch.screen !== draft.screen) {
+        draft.hours = null;
+        if (comesWith(patch.screen).offAfterClub !== comesWith(draft.screen).offAfterClub) draft.offAfterClub = null;
+      }
       Object.assign(draft, patch);
     },
     before(name) { const list = trail(); return list[list.indexOf(name) - 1] || 'home'; },

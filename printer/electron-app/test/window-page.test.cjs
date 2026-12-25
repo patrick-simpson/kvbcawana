@@ -389,7 +389,7 @@ describe('for the owner', () => {
     await w.press('For the owner');
     for (const line of ['Version', '13.0.0', 'http://localhost:3456', 'https://awana.example.org/checkin']) assert.ok(words(w.page()).includes(line), line);
     for (const label of ['Restart printing', 'Look for an update', 'Open the log', 'Open the settings page', 'Update it']) await w.press(label);
-    assert.deepEqual(w.did.acts.map(([action]) => action), ['start-printing', 'look-for-update', 'open-log', 'open-settings-page', 'allow-full-reset']);
+    assert.deepEqual(w.did.acts.map(([action]) => action), ['restart-printing', 'look-for-update', 'open-log', 'open-settings-page', 'allow-full-reset']);
     for (const [action, value] of w.did.acts) assert.ok(checkAction(action, value, { print: true, display: true }).ok, action);
   });
 
