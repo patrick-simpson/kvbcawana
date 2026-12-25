@@ -160,14 +160,14 @@ test("a KVBC Awana computer's display log: read from afar, times in Eastern, the
   await dialog.getByRole('tab', { name: 'Screens', exact: true }).click();
   await dialog.getByRole('button', { name: 'Open settings for Classroom PC' }).click();
   const row = dialog.locator(`[data-screen="${PC}"]`);
-  await row.getByRole('button', { name: 'Show the display log' }).click();
+  await row.getByRole('button', { name: 'Show this computer’s log' }).click();
   await expect(row).toContainText('Nothing yet.');
   page.w.logs = { [PC]: { at: now, lines: [
     '2026-10-22T22:00:05.000Z screen opened classroom',
     '2026-10-22T22:01:10.000Z pen watch: SMART Ink {"processes":["SMARTInk"],"windows":["|Toolbar|300x60"],"lifted":false}',
   ] } };
   await row.getByRole('button', { name: 'Read it again' }).click();
-  const list = row.getByRole('list', { name: 'Display log for Classroom PC' });
+  const list = row.getByRole('list', { name: 'Log for Classroom PC' });
   await expect(list.getByRole('listitem')).toHaveCount(2);
   await expect(list).toContainText('Thu 6:00:05 PM');
   await expect(list).toContainText('screen opened classroom');
