@@ -166,11 +166,11 @@ describe('show-screen from a phone (Send to a TV, owner 2026-12-09; 12.7.0)', ()
     assert.match(fn, /if \(!CHOOSABLE\.some\(\(s\) => s\.id === id\)\) \{/);
   });
 
-  it('logged in display.log, Cast turned off first, then display.showScreen(id) (the same screen up is left alone)', () => {
+  it('logged in display.log, then display.showScreen(id) and nothing else to the TV: a Cast gives way to it in one change (13.0.0)', () => {
     assert.match(fn, /display\.log\('screen from a phone:', id\);/);
-    const off = fn.indexOf("if (display.info().settings.screen === 'cast') display.castOff();");
-    const show = fn.indexOf('display.showScreen(id, { keepSettings: true })');
-    assert.ok(off > 0 && show > off, 'castOff before showScreen');
+    // castOff first went by the screen before Cast: outside the hours, the Windows desktop. display-tv.test.cjs looks at the TV.
+    assert.deepEqual([...fn.matchAll(/display\.(\w+)\(/g)].map((m) => m[1]), ['log', 'showScreen']);
+    assert.match(fn, /display\.showScreen\(id, \{ keepSettings: true \}\)/);
     assert.match(fn, /refreshTray\(\);/);
   });
 

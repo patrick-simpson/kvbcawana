@@ -1,6 +1,8 @@
 'use strict';
 // What the TV does when something goes wrong or somebody far away asks for a screen: the real
 // display.js against the stand-in Electron in display-world.cjs, on a clock the test moves.
+const fs = require('node:fs');
+const path = require('node:path');
 const { describe, it, afterEach, mock } = require('node:test');
 const { expect } = require('./expect.cjs');
 const { at, world } = require('./display-world.cjs');
@@ -49,6 +51,16 @@ afterEach(() => {
 });
 
 const CLUB_NIGHT = '2026-11-11T18:20:00'; // a Wednesday with club
+
+/** A phone's Send to a TV, as it reaches this computer: main.js's own onAction, on this display. */
+function sentFromPhone(id) {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const from = main.indexOf('(action, data) => {', main.indexOf('    onAction: '));
+  const body = main.slice(from, main.indexOf('\n    },\n', from) + '\n    }'.length);
+  const onAction = new Function('roles', 'display', 'CHOOSABLE', 'refreshTray', 'console', `return ${body}`)(
+    { display: true }, w.display, require('../src/display/screens').CHOOSABLE, () => {}, { log() {} });
+  onAction('show-screen', { screen: id });
+}
 
 describe('a page that stops answering (display-2)', () => {
   const { createHeartbeat, BEAT_MS, LATE_MS, MISSES, MISSES_CAST } = require('../src/display/heartbeat');
@@ -387,8 +399,7 @@ describe('a screen sent from a phone outside club hours (display-3)', () => {
 
   it('Cast was up on a Sunday: the lobby sent from the phone takes its place', async () => {
     start(SUNDAY, { state: { settings: { screen: 'cast' }, castReturn: 'lobby' } });
-    w.display.castOff(); // main.js does this first
-    expect(fromPhone('lobby')).toBe('shown');
+    expect(fromPhone('lobby')).toBe('switched');
     await pass(5 * MIN);
     expect(w.tv().webContents.loads).toEqual(['https://awana.kvbchurch.org/lobby/index.html']);
   });
@@ -713,17 +724,33 @@ describe('from one screen to the next without the Windows desktop (display-1)', 
     expect(Object.hasOwn(w.saved(), 'handover')).toBe(false);
   });
 
-  it('a phone in the middle of a Cast on a club night: one change, straight to its screen', async () => {
-    await up();
-    w.display.castOn();
-    const cast = await drawn(w.tv());
-    await pass(3 * S);
-    w.display.castOff(); // main.js does this first
-    w.display.showScreen('projector', { keepSettings: true });
-    expect(w.seen()).toBe(cast);
-    await drawn(w.tv());
-    await pass(3 * S);
-    expect([address(), cast.dead, w.windows.filter((win) => !win.dead).length]).toEqual([PROJECTOR, true, 1]);
+  it('a phone in the middle of a Cast, in the hours and outside them: straight to its screen, the desktop never in between', async () => {
+    const hours = { start: '16:30', end: '20:30' };
+    const shutdown = { enabled: false, at: '20:45' };
+    for (const iso of [CLUB_NIGHT, SUNDAY]) {
+      // The lobby is what Cast was turned on over; the classroom is black outside its hours.
+      for (const [id, page] of [['projector', PROJECTOR], ['lobby', LOBBY], ['classroom', 'https://awana.kvbchurch.org/classroom/']]) {
+        const said = [];
+        start(iso, { state: { settings: { screen: 'lobby', hours, shutdown } }, opts: { onCast: (on) => said.push(on) } });
+        if (w.tv()) { await drawn(w.tv()); await pass(3 * S); }
+        w.display.castOn();
+        const cast = await drawn(w.tv());
+        await pass(3 * S);
+        expect(w.seen()).toBe(cast);
+        sentFromPhone(id);
+        // What the visitor had up is gone at once; the black window keeps the TV while the page loads.
+        expect([cast.webContents.crashed, said]).toEqual([1, [true, false]]);
+        for (let i = 0; i < 8; i += 1) { expect(w.seen()).toBe(cast); await pass(500, 100); }
+        await drawn(w.tv());
+        for (let i = 0; i < 30; i += 1) { expect(Boolean(w.seen())).toBe(true); await pass(100, 20); }
+        // (The one window beside it is the Screen's: Cast's and its controls are gone.)
+        expect([address(), cast.dead, w.windows.filter((win) => !win.dead).length, said]).toEqual([page, true, 1, [true, false]]);
+        expect([w.saved().settings.hours, w.saved().settings.shutdown]).toEqual([hours, shutdown]);
+        await pass(5 * MIN, 5 * S);
+        expect(address()).toBe(page);
+        await over();
+      }
+    }
   });
 
   it('the setup window chooses another screen: no desktop either', async () => {
