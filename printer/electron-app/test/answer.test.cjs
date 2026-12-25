@@ -509,6 +509,41 @@ describe('from the app\'s own facts to the sentence', () => {
     assert.equal(say({ routeMissing: true }).sentence, 'One moment. Checking.');
     assert.equal(say({ routeMissing: true }, 2 * MIN).sentence, 'Tags from the check-in page cannot come in. Use the paper sheet.');
   });
+  it('a church service that refuses every ask for tags is never "Ready", with all its other answers fine', async () => {
+    // The real label puller, asking every 5 seconds; the service answers well for a minute, then this, then well again.
+    for (const [status, sentence, small] of [
+      [500, SERVICE, 'The church service is not answering. The app keeps trying.'], [503, SERVICE], [429, SERVICE], [404, SERVICE],
+      [403, 'Name tags are not coming in yet.', 'The church service has not let this computer in. The app keeps trying.'],
+    ]) {
+      let now = NOW;
+      let next = 200;
+      const jp = require('../../print-server/job-puller.js');
+      const puller = jp.createJobPuller({
+        signedIn: () => ({ base: 'https://w.test/api', session: 'made-up' }), stationId: () => 'dev-0123456789abcdef', ring: async () => null, localBase: 'http://127.0.0.1:1', log: () => {},
+        now: () => now, journal: jp.createJournal(null, () => now), fetchFn: async () => { throw new Error('nothing is printed here'); },
+        request: async (base, p) => (p.startsWith('/v1/print/next') && next !== 200 ? { ok: false, status: next, body: null } : { ok: true, status: 200, body: { ok: true, jobs: [] } }),
+      });
+      const iso = (at) => new Date(at).toISOString();
+      const f = createWindowFacts({
+        roles: () => ({ print: true, display: false, setupDone: true, name: 'Desk' }), serverState: () => ({ status: 'running' }), healthMisses: () => 0, tagSignIn: () => true, busy: () => false,
+        health: () => ({ at: now - 1000, body: { rehearsal: false, warnings: [], sync: { state: 'ok', checkedAt: iso(now - 1000) } } }), device: () => ({ state: 'ok', at: iso(now - 1000) }),
+        cloud: () => ({ station: true, jobs: puller.status() }), printerLook: () => ({ checkedAt: now - 1000, printerStatus: 0, warnings: [], spooler: { unknown: false, count: 0, errorStatuses: [] } }),
+        repair: () => ({ running: false, last: null }), repairAsked: () => false, tagsToday: () => ({ count: 0 }),
+      }, { now: () => now });
+      const said = [];
+      for (let s = 0; s <= 31 * 60; s += 1, now += 1000) {
+        next = s >= 60 && s < 30 * 60 ? status : 200;
+        if (s % 5 === 0) await puller.tick();
+        if (s % 2) continue;
+        const a = answer(f.read());
+        if (!said.length || said.at(-1).sentence !== a.sentence) said.push({ s, sentence: a.sentence, small: a.small, until: a.until });
+      }
+      assert.deepEqual(said.map((x) => x.sentence), [READY, MOMENT, sentence, READY], `${status}: ${JSON.stringify(said)}`);
+      assert.ok(said[1].s <= 62 && said[2].s <= 125 && said[3].s <= 30 * 60 + 62, `${status}: ${JSON.stringify(said.map((x) => x.s))}`);
+      assert.deepEqual(said[2].until, PAPER_STEPS);
+      if (small) assert.equal(said[2].small, small);
+    }
+  });
   it('right after the passphrase was typed it does not say "signed out"', () => {
     let now = NOW; let signedIn = false;
     const f = createWindowFacts({

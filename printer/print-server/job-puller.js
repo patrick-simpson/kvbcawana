@@ -228,7 +228,7 @@ function createJobPuller(o) {
   const inFlight = new Set();
   let pausedUntil = 0;
   let lastHelloAt = 0;
-  const stats = { lastLeaseAt: 0, lastLabelAt: 0, printed: 0, failed: 0, dropped: 0, duplicates: 0, signedOut: false, routeMissing: false, lastError: '' };
+  const stats = { lastLeaseAt: 0, lastLabelAt: 0, printed: 0, failed: 0, dropped: 0, duplicates: 0, signedOut: false, routeMissing: false, notLetIn: false, lastError: '' };
 
   // What the printer itself is saying (Windows' own status, a stuck queue), or null: nothing wrong, or
   // not known, and then the heartbeat says what it always said. The station's cached look at the
@@ -240,7 +240,8 @@ function createJobPuller(o) {
   // For the app's window (electron-app/src/window-facts.js, WIRING 1), times only. The counts above count
   // JOBS, not paper, so they cannot say whether tags come out or whether the service answers.
   let answeredAt = 0;    // when the service last answered the ask for tags
-  let silentSince = 0;   // the first ask since then that got no answer at all, 0 when none
+  let silentSince = 0;   // the first ask since then that got no answer at all, 0 when none or when one was answered since
+  let refusedSince = 0;  // the first ask since then that was answered with a fault or a refusal, 0 when none (signed out is `signedOut`)
   let failedAt = 0;      // when a tag last failed here with no paper since, 0 when none
   const printerProblem = () => {
     if (staleNightAt && now() - staleNightAt < STALE_NIGHT_SHOWN_MS) return { state: 'error', detail: STALE_NIGHT_DETAIL };
@@ -530,6 +531,16 @@ function createJobPuller(o) {
     await call('/v1/print/heartbeat', { method: 'POST', body: { printer, ...extras() } });
   }
 
+  /** What the ask for tags heard, for the window. Only this ask says whether tags can come in: the service's other answers may be fine. */
+  function heard(r) {
+    if (r.status === 0) { silentSince = silentSince || now(); return; }
+    silentSince = 0;
+    stats.notLetIn = r.status === 403;   // it does not know this station: main.js registers it again
+    const good = r.ok && r.body;         // a web page is not the service
+    if (good) answeredAt = now();
+    refusedSince = good || r.status === 401 ? 0 : refusedSince || now();
+  }
+
   /** One round: acks owed, hello, lease, run. Never throws. */
   async function tick() {
     try {
@@ -540,7 +551,7 @@ function createJobPuller(o) {
       if (now() < pausedUntil) return { wait: Math.min(IDLE_MS, pausedUntil - now()) || BUSY_MS, handled: 0 };
       const r = await call(`/v1/print/next?max=${LEASE_BATCH}`, { method: 'GET' });
       stats.lastLeaseAt = now();
-      if (r.ok) { answeredAt = now(); silentSince = 0; } else if (r.status === 0 && !silentSince) silentSince = now();
+      heard(r);
       if (r.status === 401) { stats.signedOut = true; return { wait: SIGNED_OUT_MS, handled: 0 }; }
       if (r.status === 404 || r.status === 405 || r.status === 501) { stats.routeMissing = true; return { wait: ROUTE_MISSING_MS, handled: 0 }; }
       stats.routeMissing = false;
@@ -584,7 +595,7 @@ function createJobPuller(o) {
       signedOut: stats.signedOut, routeMissing: stats.routeMissing, lastError: stats.lastError || null,
       // Jobs that went to the printer and may not have come out.
       checkThePrinter: journal.unchecked(),
-      answeredAt, silentSince, failedAt, staleNightAt,
+      answeredAt, silentSince, refusedSince, notLetIn: stats.notLetIn, failedAt, staleNightAt,
     };
   }
 

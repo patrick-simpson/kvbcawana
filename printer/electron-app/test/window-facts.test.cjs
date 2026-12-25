@@ -494,6 +494,31 @@ describe('are the tags sent here printing', () => {
     assert.equal(f.internet.state, 'service');
     assert.equal(facts(jobs({ routeMissing: true, signedOut: true })).internet.state, 'ok', 'signed out: it has not asked since');
   });
+  it('nor is one that answers the ask for tags with a fault (503), while everything else it answers is fine', () => {
+    const f = (o) => facts({ ...jobs({ answeredAt: CLUB - 4 * MIN, silentSince: 0, refusedSince: CLUB - 3 * MIN, notLetIn: false, ...o }), device: { state: 'ok', at: new Date(CLUB - 1000).toISOString() } });
+    assert.deepEqual(f().internet, { state: 'service', since: CLUB - 3 * MIN, lastTry: CLUB - 3000 });
+    assert.equal(f().station.state, 'taking');
+    assert.equal(f({ refusedSince: 0, answeredAt: CLUB - 3000 }).internet.state, 'ok', 'over');
+    assert.deepEqual([f({ refusedSince: CLUB - 3000 }).internet.since, f({ refusedSince: CLUB - 3000 }).internet.lastTry], [CLUB - 3000, CLUB - 3000], 'one refused ask is one');
+    assert.equal(f({ signedOut: true }).internet.state, 'ok', 'signed out: it has not asked since');
+    // It answered a moment ago, and this one ask got nothing: that is not "No internet", unless another place that asks says so.
+    assert.equal(f({ silentSince: CLUB - 3000 }).internet.state, 'service');
+    assert.equal(facts({ ...jobs({ refusedSince: CLUB - 3 * MIN, silentSince: CLUB - 3000 }), device: { state: 'offline', at: new Date(CLUB - 1000).toISOString() } }).internet.state, 'gone');
+    // The clock was put back an hour: the refusal seems to come from later today, and it is not over.
+    assert.equal(f({ refusedSince: CLUB + 60 * MIN }).internet.state, 'service');
+  });
+  it('an outage that was over before the refusal is not part of it', () => {
+    const lost = { state: 'offline', at: new Date(CLUB - 5 * MIN).toISOString() };
+    const f = facts({ ...jobs({ answeredAt: CLUB - 8000, refusedSince: CLUB - 3000 }), device: lost, bell: null, health: null });
+    assert.deepEqual(f.internet, { state: 'service', since: CLUB - 3000, lastTry: CLUB - 3000 });
+  });
+  it('403: the service is there, and has not let this computer in', () => {
+    const f = (o) => facts(jobs({ answeredAt: CLUB - 4 * MIN, silentSince: 0, refusedSince: CLUB - 3 * MIN, notLetIn: true, ...o }));
+    assert.deepEqual([f().station, f().internet.state], [{ state: 'waiting', since: CLUB - 3 * MIN }, 'ok']);
+    assert.equal(f({ signedOut: true }).station.state, 'taking', 'signed out says it already');
+    assert.equal(f({ silentSince: CLUB - 3000 }).station.state, 'waiting', 'no answer does not let it in');
+    assert.equal(f({ refusedSince: 0, notLetIn: false }).station.state, 'taking');
+  });
 });
 
 describe('the last try to bring the printer back', () => {
@@ -657,7 +682,7 @@ describe('the facts name places that exist', () => {
     const puller = read('../print-server/job-puller.js');
     assert.match(puller, /printed: stats\.printed, failed: stats\.failed/);
     assert.match(puller, /signedOut: stats\.signedOut, routeMissing: stats\.routeMissing, lastError: stats\.lastError/);
-    assert.match(puller, /answeredAt, silentSince, failedAt, staleNightAt,\n {4}\};/); // test/puller-times.test.cjs
+    assert.match(puller, /answeredAt, silentSince, refusedSince, notLetIn: stats\.notLetIn, failedAt, staleNightAt,\n {4}\};/); // test/puller-times.test.cjs
     // What a failure is ended by: a row of another kind, and a repair that says who asked and what came of it.
     assert.ok(read('../print-server/server/history.js').includes('entry.cloudCheckin ? { cloudCheckin: true } : {}'));
     const repair = read('../print-server/printer-repair.js');

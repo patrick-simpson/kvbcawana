@@ -178,7 +178,7 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *   device           main.js deviceSync.status() (src/device-sync.js)
  *   station          main.js `stationState` (ensureStation)
  *   cloud            serverModule.cloudStatus() (print-server/server/station.js). Its `jobs` is
- *                    job-puller.js status(), with the four times in WIRING 1 below
+ *                    job-puller.js status(), with what WIRING 1 below adds
  *   bell             main.js screenBell.status() (print-server/station-wake.js), screen computers only
  *   printerName      main.js currentConfig.printerName
  *   printerLook      serverModule.printerLook(): print-server/server/spooler.js `cachedPrinterCheck`, as it is
@@ -207,12 +207,17 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *
  * WIRING: what the app does for these facts, and what goes wrong without it. All of it is in place (13.0.0).
  * Conditions, not wishes: without one of them a sentence comes late, or says "Checking." for longer than it should.
- *   1. print-server/job-puller.js status() hands out four times (test/puller-times.test.cjs). It asks every
- *      5 s, so they settle most questions both ways.
- *        answeredAt    when the service last answered the ask for tags: now() where tick() has r.ok.
+ *   1. print-server/job-puller.js status() hands out five times and one yes or no (test/puller-times.test.cjs).
+ *      It asks every 5 s, so they settle most questions both ways.
+ *        answeredAt    when the service last answered the ask for tags: a good answer (heard()).
  *                      Without it a service that refuses only this computer's row on the settings page
  *                      (its list is full) reads as 'service' between two tags, though tags come in
- *        silentSince   the first ask since then that got no answer at all (r.status 0), else 0
+ *        silentSince   the first ask since then that got no answer at all (r.status 0), else 0, also once one
+ *                      was answered, well or not
+ *        refusedSince  the first ask since then that was answered with a fault or a refusal (500, 503, 429,
+ *                      403, 404), else 0. Not 401: that is signedOut. Without it a service that answers
+ *                      everything but the ask for tags reads "Ready" while no tag can come in
+ *        notLetIn      true: the last answer was 403, this computer is not on the service's list of stations
  *        failedAt      when a tag last failed here with no paper since, else 0. Not where stats.failed and
  *                      stats.printed go up: those count jobs, not paper.
  *                      now(): the print route answered 5xx (or 2xx with success false: a batch of leader
@@ -369,12 +374,22 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
     // hands its tags straight to this computer, and that is just what a desk uses while the service is down.
     if (moment(tagsToday.lastAt) !== moment(tagsToday.otherAt)) hear('ok', moment(tagsToday.lastAt));
     hear('ok', moment(jobs.answeredAt));
-    if (moment(jobs.silentSince) !== NOT_KNOWN) { hear('gone', jobs.silentSince); hear('gone', moment(jobs.lastLeaseAt)); }
-    // The church service answers, but not the ask for tags: whatever else it answers, no tag comes in.
-    const noRoute = jobs.routeMissing === true && jobs.signedOut !== true;
-    if (noRoute) hear('service', moment(jobs.lastLeaseAt) === NOT_KNOWN ? now : jobs.lastLeaseAt);
+    // The church service answers, but not the ask for tags (a fault, or it has no such route): whatever else it
+    // answers from then on, no tag comes in, so no good word from after the first refusal counts. It did answer,
+    // so an ask of that run that got nothing is not "No internet" yet: src/device-sync.js says that. A 403 is
+    // not the service but this computer: that is `station` below.
+    const lastAsk = moment(jobs.lastLeaseAt);
+    const refusedSince = jobs.signedOut === true ? NOT_KNOWN : moment(jobs.refusedSince);
+    const notLetIn = jobs.notLetIn === true && refusedSince !== NOT_KNOWN;
+    let okUntil = Infinity;
+    if (!notLetIn && (refusedSince !== NOT_KNOWN || (jobs.routeMissing === true && jobs.signedOut !== true))) {
+      const newest = lastAsk === NOT_KNOWN ? now : lastAsk;
+      okUntil = refusedSince === NOT_KNOWN ? 0 : Math.min(refusedSince, newest); // a clock set back: never later than the newest ask
+      hear('service', okUntil || newest);
+      hear('service', newest);
+    } else if (moment(jobs.silentSince) !== NOT_KNOWN) { hear('gone', jobs.silentSince); hear('gone', lastAsk); }
     const fresh = heard.filter((h) => now - h.at <= INTERNET_MAX_MS);
-    const newestOk = noRoute ? 0 : Math.max(0, ...fresh.filter((h) => h.word === 'ok').map((h) => h.at));
+    const newestOk = Math.max(0, ...fresh.filter((h) => h.word === 'ok' && h.at <= okUntil).map((h) => h.at));
     const bad = fresh.filter((h) => h.word !== 'ok' && h.at >= newestOk);
     if (!bad.length || (silence && silence.from < newestOk)) silence = null;
     if (bad.length) {
@@ -395,14 +410,13 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
     // been tried by them yet: not known, neither out nor in.
     const saidOut = jobs.signedOut === true || (station.state === 'signed-out' && cloud.station !== true);
     const signedInAt = Math.max(tagsInSince, ...[healthSync.state === 'ok' ? healthSync.checkedAt : 0, isObject(own) ? own.at : 0].map(moment).filter((at) => at !== NOT_KNOWN && at <= now));
-    const lastAsk = moment(jobs.lastLeaseAt);
     const outIsOld = tagSignIn === true && (jobs.signedOut === true
       ? lastAsk === NOT_KNOWN || signedInAt > lastAsk
       : now - signedInAt < MINUTE);   // the station tries again every 30 s
     const tagsOut = tagSignIn === false || (saidOut && !outIsOld);
-    const taking = cloud.station === true ? 'taking'
+    const taking = cloud.station === true && !notLetIn ? 'taking'
       : station.state === 'refused' ? 'refused'
-        : (cloud.station === false && ['waiting', 'signed-out'].includes(station.state)) || station.state === 'waiting' ? 'waiting' : NOT_KNOWN;
+        : notLetIn || (cloud.station === false && ['waiting', 'signed-out'].includes(station.state)) || station.state === 'waiting' ? 'waiting' : NOT_KNOWN;
 
     // The app's own, as main.js deviceSession() has it: a print computer without one uses the tags'.
     let app = NOT_KNOWN;
@@ -485,16 +499,17 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
 
       station: {
         // taking | waiting | refused, is this computer taking the church's tags: main.js ensureStation(),
-        // print-server/server/station.js cloudStatus(). refused = Windows cannot keep the key.
+        // print-server/server/station.js cloudStatus(). refused = Windows cannot keep the key. waiting = the
+        // service has not let it in, or does so no more (job-puller.js notLetIn: taken off its list).
         state: taking,
-        since: held('station', taking === 'waiting', now),  // when it was first seen waiting: this file
+        since: held('station', taking === 'waiting', notLetIn ? Math.min(refusedSince, now) : now), // the puller's own time, or when it was first seen waiting: this file
       },
 
       internet: {
         // ok | gone | service, from the newest word of: src/device-sync.js failed() (gone = nothing answered,
         // service = it answered with a fault),
         // print-server/server/relay.js checkSyncSignIn() and its breaker (service = the church service did not
-        // answer), job-puller.js tick() (service = it has no answer to the ask for tags), main.js
+        // answer), job-puller.js heard() (service = it refuses the ask for tags), main.js
         // ensureStation(), print-server/station-wake.js, and a check-in that came from the check-in page. Up to
         // 2 minutes behind on a club evening, 15 on other days, until WIRING 1 is done.
         state: internet,

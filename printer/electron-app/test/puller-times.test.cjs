@@ -1,7 +1,7 @@
 'use strict';
-// The four times the label puller hands out for the app's window (src/window-facts.js, WIRING 1): when the
-// service answered, since when it does not, when a tag failed with no paper since, and when one was refused
-// for its night. The puller (print-server/job-puller.js) runs here with stand-ins: no print server, no printer, no network.
+// The times the label puller hands out for the app's window (src/window-facts.js, WIRING 1): when the
+// service answered, since when it does not or refuses, when a tag failed with no paper since, and when one was
+// refused for its night. The puller (print-server/job-puller.js) runs here with stand-ins: no print server, no printer, no network.
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const jp = require('../../print-server/job-puller.js');
@@ -38,7 +38,7 @@ async function rig() {
     await puller.tick();
     const s = puller.status();
     const min = (k) => (s[k] ? (s[k] - START) / 60000 : 0);
-    return { answered: min('answeredAt'), silent: min('silentSince'), failed: min('failedAt'), stale: min('staleNightAt') };
+    return { answered: min('answeredAt'), silent: min('silentSince'), refused: min('refusedSince'), notLetIn: s.notLetIn, failed: min('failedAt'), stale: min('staleNightAt') };
   };
   return { w, puller };
 }
@@ -48,8 +48,8 @@ const GOOD = { status: 200, body: { success: true } };
 describe('when the service answered', () => {
   it('is nothing before the first ask, then the time of each good answer', async () => {
     const { w, puller } = await rig();
-    const { answeredAt, silentSince, failedAt, staleNightAt } = puller.status();
-    assert.deepEqual([answeredAt, silentSince, failedAt, staleNightAt], [0, 0, 0, 0]);
+    const { answeredAt, silentSince, refusedSince, notLetIn, failedAt, staleNightAt } = puller.status();
+    assert.deepEqual([answeredAt, silentSince, refusedSince, notLetIn, failedAt, staleNightAt], [0, 0, 0, false, 0, 0]);
     assert.equal((await w.round()).answered, 1);
     assert.equal((await w.round()).answered, 2);
   });
@@ -70,6 +70,46 @@ describe('when the service answered', () => {
       const s = await w.round();
       assert.deepEqual([s.answered, s.silent], [1, 0], String(status));
     }
+  });
+});
+
+describe('since when the service refuses the ask for tags', () => {
+  const answers = (w, status, body = null) => { w.next = status === 200 && body ? null : { ok: status === 200, status, body }; return w.round(); };
+  it('a fault, "too many today" or a refusal: the first ask that got one stays, until a good answer', async () => {
+    for (const status of [500, 503, 429, 403, 404]) {
+      const { w } = await rig();
+      await w.round();
+      const three = [await answers(w, status), await answers(w, status), await answers(w, 500)];
+      assert.deepEqual(three.map((s) => [s.answered, s.refused, s.silent]), Array(3).fill([1, 2, 0]), String(status));
+      w.next = null;
+      const back = await w.round();
+      assert.deepEqual([back.answered, back.refused, back.notLetIn], [5, 0, false], String(status));
+    }
+  });
+  it('an answer that is not the service\'s own (a web page) is no good answer', async () => {
+    const { w } = await rig();
+    await w.round();
+    assert.deepEqual([(await answers(w, 200)).answered, (await answers(w, 200)).refused], [1, 2]);
+  });
+  it('403 is this computer, not the service: it is not on the list of stations', async () => {
+    const { w } = await rig();
+    assert.equal((await answers(w, 403)).notLetIn, true);
+    assert.equal((await answers(w, 0)).notLetIn, true, 'no answer does not say that it was let in');
+    assert.equal((await answers(w, 503)).notLetIn, false);
+  });
+  it('no answer between two refusals does not end them; an answer ends the silence, a good one or not', async () => {
+    const { w } = await rig();
+    await w.round();
+    const seen = [];
+    for (const status of [503, 0, 503]) { const s = await answers(w, status); seen.push([s.refused, s.silent]); }
+    assert.deepEqual(seen, [[2, 0], [2, 3], [2, 0]]);
+  });
+  it('signed out is a word of its own, and what was before it says nothing about after', async () => {
+    const { w, puller } = await rig();
+    await answers(w, 503);
+    assert.equal((await answers(w, 401)).refused, 0);
+    assert.equal(puller.status().signedOut, true);
+    assert.equal((await answers(w, 503)).refused, 3);
   });
 });
 
