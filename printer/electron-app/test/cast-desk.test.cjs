@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { createCastDesk, deskDisplay, monitorChoices, DESK_URL, DESK_TITLE } = require('../src/display/cast-desk');
 const { castHostAllowed } = require('../src/display/screens');
+const { waitFor } = require('./expect.cjs');
 
 const D = (id, x) => ({ id, bounds: { x, y: 0, width: 1920, height: 1080 }, workArea: { x, y: 0, width: 1920, height: 1040 } });
 
@@ -235,7 +236,7 @@ describe('cast desk: closing it by hand turns Cast off', () => {
     d.set(true);
     e.made[0].close();
     assert.equal(calls, 0, 'not inside the window\'s own close');
-    await new Promise((r) => setTimeout(r, 5));
+    await waitFor(() => calls === 1, 'the close-by-hand call');
     assert.equal(calls, 1);
     assert.equal(openWhenCalled, false, 'the window is already gone');
     // Cast on again, then the APP closes it (Cast off, a monitor unplugged): no call.
@@ -282,7 +283,7 @@ describe('cast desk: closing it by hand asks first', () => {
   it('Turn Cast off: the window closes and Cast goes off', async () => {
     const t = make(0);
     t.e.made[0].close();
-    await new Promise((r) => setTimeout(r, 5));
+    await waitFor(() => t.calls() === 1, 'Cast going off');
     assert.equal(t.d.isOpen(), false);
     assert.equal(t.calls(), 1);
   });

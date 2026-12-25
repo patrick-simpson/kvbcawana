@@ -28,4 +28,15 @@ function expect(actual) {
   return api;
 }
 
-module.exports = { expect };
+// Wait for the thing itself, not for a guessed number of milliseconds: a fixed pause that is long enough on
+// a quiet laptop fails on a busy one (a release's own test job must not fail by chance). The limit is only
+// there so a real failure ends with a message instead of hanging.
+async function waitFor(check, what = 'the thing the test waits for', limitMs = 10000) {
+  const t0 = Date.now();
+  while (!check()) {
+    if (Date.now() - t0 > limitMs) assert.fail(`gave up after ${limitMs} ms waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 2));
+  }
+}
+
+module.exports = { expect, waitFor };

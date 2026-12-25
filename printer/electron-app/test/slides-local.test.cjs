@@ -9,6 +9,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
+const { waitFor } = require('./expect.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -200,7 +201,10 @@ describe('exportPdf', () => {
     const { s, runs } = make({ script: (run, n) => (n === 1 ? { wait: first } : {}) });
     const a = s.exportPdf(deck(), 'pptx');
     const b = s.exportPdf(deck(), 'odp');
-    await new Promise((r) => setTimeout(r, 30));
+    // Wait until the first PowerShell has really started (a busy laptop can take longer than any fixed pause),
+    // then give the queue a few turns in which a wrong second start would show.
+    await waitFor(() => runs.length >= 1, 'the first PowerShell to start');
+    for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r));
     assert.equal(runs.length, 1, 'the second waits its turn');
     release();
     await a; await b;
