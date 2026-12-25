@@ -139,6 +139,49 @@ describe('a page that stops answering (display-2)', () => {
     expect(w.tv().webContents.crashed).toBe(0);
   });
 
+  describe('one monitor: the Cast controls keep the front and the keyboard when the TV\'s page is loaded again (seam-tv-4)', () => {
+    const { LAPTOP } = require('./display-world.cjs');
+    async function castUp() {
+      start('2026-11-12T17:00:00', { displays: [LAPTOP], state: { display: null, settings: { screen: 'cast' }, castReturn: 'lobby' } });
+      const tv = await drawn(w.tv());
+      const desk = w.window('Cast control');
+      desk.emit('ready-to-show');
+      expect([w.seen(LAPTOP) === desk, w.focused === desk, tv.visible, tv.full]).toEqual([true, true, true, true]);
+      return { tv, desk };
+    }
+
+    it('after a page that froze, and after the third crash, when the card comes', async () => {
+      const { tv, desk } = await castUp();
+      for (const loads of [2, 3, 4]) {
+        tv.webContents.frozen = true;
+        await pass(90 * S);
+        expect([tv.webContents.crashed, tv.webContents.loads.length]).toEqual([loads - 1, loads]);
+        expect([w.seen(LAPTOP) === desk, w.focused === desk]).toEqual([true, true]);
+      }
+      expect(tv.webContents.url).toBe('file:///offline.html?card=church');
+    });
+
+    it('someone who then clicks on the TV\'s page has it', async () => {
+      const { tv } = await castUp();
+      tv.webContents.forcefullyCrashRenderer();
+      await pass(4 * S);
+      tv.takeFront(); // one second later
+      expect([w.seen(LAPTOP) === tv, w.focused === tv]).toEqual([true, true]);
+      tv.webContents.forcefullyCrashRenderer(); // and it is his own page that ends now
+      await pass(20 * S);
+      expect(w.focused).toBe(tv);
+    });
+
+    it('nobody at this app: no window of ours asks for the keyboard', async () => {
+      const { tv, desk } = await castUp();
+      w.focused = null; // somebody types in another program
+      desk.calls.length = 0;
+      tv.webContents.forcefullyCrashRenderer();
+      await pass(20 * S);
+      expect(desk.calls).toEqual([]);
+    });
+  });
+
   it('a page waiting on one of its own Windows boxes is left alone', async () => {
     start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
     const tv = await drawn(w.tv());

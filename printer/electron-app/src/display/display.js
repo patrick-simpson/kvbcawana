@@ -495,8 +495,8 @@ function createDisplay(opts) {
       while (crashes.length && t - crashes[0] > 10 * 60 * 1000) crashes.shift();
       crashes.push(t);
       log(why, details, `(${crashes.length} in the last 10 minutes)`);
-      if (crashes.length >= 3) { showOffline(wc, true); return; }
-      later(() => { if (lobby === thisWindow && !lobby.isDestroyed()) lobby.loadURL(pageUrl()); }, 3000 * crashes.length);
+      if (crashes.length >= 3) { giveBackFront(thisWindow); showOffline(wc, true); return; }
+      later(() => { if (lobby === thisWindow && !lobby.isDestroyed()) { giveBackFront(thisWindow); lobby.loadURL(pageUrl()); } }, 3000 * crashes.length);
     };
     let hungTimer = null;
     wc.on('render-process-gone', (_e, details) => {
@@ -570,6 +570,20 @@ function createDisplay(opts) {
     coming = false;
     if (!inTime) log('the page has not drawn itself yet: shown as it is');
     try { putUp(); } finally { stage.giveWay(win); }
+  }
+
+  /**
+   * Called right before a page is loaded into a window whose page has ended: Electron then
+   * brings that window to the front and gives it the keyboard (seen in Electron 44). On a
+   * computer with one monitor that hid the Cast controls behind the TV's page. Whichever
+   * window of ours had them gets them back.
+   */
+  function giveBackFront(win) {
+    const had = BrowserWindow.getFocusedWindow();
+    if (!had || had === win) return;
+    const back = () => { if (!had.isDestroyed() && had.isVisible()) had.focus(); };
+    win.once('focus', back);
+    later(() => win.removeListener('focus', back), 5000); // from then on it is a person's click
   }
 
   /**
