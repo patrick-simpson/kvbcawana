@@ -33,6 +33,7 @@ describe('which printer', () => {
     await w.pick('HP LaserJet 400');
     assert.deepEqual(w.chosen(), ['HP LaserJet 400'], 'the label printer above is still chosen too');
     assert.match(w.all(), /Name tags need the label printer/);
+    assert.equal(w.doc.scrolledTo, w.key_('pick HP LaserJet 400').parent, 'the warning takes room: what was tapped stays in sight');
     await w.pick('Fax');
     assert.match(w.all(), /No tag would come out of it/);
     await w.pick('D450 BT');
@@ -49,6 +50,9 @@ describe('which printer', () => {
     await answers(w, { stop: 'printer' });
     assert.match(w.all(), /No label printer was found\.1Turn the label printer on\.2Wait ten seconds\.3Press Look again\./);
     assert.deepEqual(w.chosen(), []);
+    assert.doesNotMatch(w.all(), /printer on first/, 'the same thing twice');
+    await w.press('Look again');
+    assert.deepEqual(w.told(), { say: 'Looked again. There is still no label printer.', role: 'alert' });
     pc.printers = PRINTERS;
     await w.press('Look again');
     assert.doesNotMatch(w.all(), /No label printer was found/);
@@ -79,6 +83,7 @@ describe('the TV', () => {
     const w = await setUp(pc, 'screen', 'setup');
     assert.match(w.all(), /Cast is on the TV now, so this stays as it is\./);
     assert.equal(w.page().querySelectorAll('input').length, 0);
+    assert.doesNotMatch(w.all(), /Not saved until/, 'there is nothing to save');
     await w.send();
     assert.equal(w.at(), 'setup');
     assert.match(words(w.row('screen')), /Cast for now\. After it: Projector screen/);

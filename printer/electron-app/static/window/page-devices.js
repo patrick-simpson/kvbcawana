@@ -19,7 +19,7 @@ Pages.printer = question('printer', { title: SAY.setup.printer, show: 'printer' 
   const kindOf = (name) => ((list || []).find((p) => p.name === name) || { kind: '' }).kind;
   const more = (p) => [p.likely && say.likely, !page.first && p.chosen && say.inUse].filter(Boolean).join(' ') || { label: say.labelKind, sheet: say.sheetKind, other: say.otherKind }[p.kind];
   /** The picture: the real one while it is about the printer in use, else a plain one of its kind. */
-  page.scene = (scene) => (scene.printer && picked === current ? scene : { ...scene, printer: { tone: 'none', kind: /d450/i.test(picked) ? 'd450' : 'other', tag: 'none' } });
+  page.scene = (scene) => (scene.printer && picked && picked === current ? scene : { ...scene, printer: { tone: 'none', kind: /d450/i.test(picked) ? 'd450' : 'other', tag: 'none' } });
 
   function choose(name) {
     picked = name;
@@ -32,18 +32,24 @@ Pages.printer = question('printer', { title: SAY.setup.printer, show: 'printer' 
   function draw() {
     if (!list) { place.replaceChildren(failed ? el('div', { class: 'btns' }, lookAgain('')) : el('p', { class: 'see', role: 'status' }, say.looking)); return; }
     const make = (some) => {
-      const one = picks('radio', some.map((p) => ({ value: p.name, title: p.name, more: more(p) })), [picked], () => { page.touch(); choose(one.chosen[0]); page.app.fit(); });
+      const one = picks('radio', some.map((p) => ({ value: p.name, title: p.name, more: more(p) })), [picked], (box) => {
+        page.touch();
+        choose(one.chosen[0]);
+        page.app.fit();
+        box.closest('.pick').scrollIntoView({ block: 'nearest' });      // a warning under the list takes room from it
+      });
       lists.push(one);
       return one.root;
     };
     lists = [];
+    const on = el('p', { class: 'see' }, say.printerOn);
     const labels = list.filter((p) => p.kind === 'label');
     const others = list.filter((p) => p.kind !== 'label');
     const gone = !page.first && current && !list.some((p) => p.name === current);
     place.replaceChildren(...[
       gone && el('p', { class: 'careful' }, mark('look'), el('span', {}, fill(say.printerGone, { name: current }))),
       ...(labels.length > 0
-        ? [make(labels), el('div', { class: 'again' }, el('p', {}, say.notInList), lookAgain('small'))]
+        ? [on, make(labels), el('div', { class: 'again' }, el('p', {}, say.notInList), lookAgain('small'))]
         : [el('p', { class: 'none' }, mark('stopped'), el('b', {}, say.noPrinter)), steps([say.turnOn, say.wait, say.pressLook]), el('div', { class: 'btns' }, lookAgain('')), el('p', { class: 'or' }, say.stillNot)]),
       others.length > 0 && el('details', { class: 'others', open: others.some((p) => p.name === picked) }, el('summary', {}, say.others), make(others)),
     ].filter(Boolean));
@@ -59,8 +65,8 @@ Pages.printer = question('printer', { title: SAY.setup.printer, show: 'printer' 
     failed = !Array.isArray(got);
     if (failed) page.tell({ ok: false, say: SAY.failed });
     else {
-      if (again) page.tell({ ok: true, say: say.looked });
       list = got;
+      if (again) page.tell(list.some((p) => p.kind === 'label') ? { ok: true, say: say.looked } : { ok: false, say: say.stillNone });
       // Nobody has chosen: the one that is in use, else the only likely one, else nothing.
       if (!list.some((p) => p.name === picked)) picked = '';
       const likely = list.filter((p) => p.likely);
@@ -75,7 +81,7 @@ Pages.printer = question('printer', { title: SAY.setup.printer, show: 'printer' 
   draw();
   search(false);
   return {
-    body: [el('p', { class: 'see' }, say.printerOn), place],
+    body: [place],
     note: warn,
     answer: () => (picked ? { patch: { printerName: picked } } : { say: say.printerFirst }),
     refused: () => { search(false); },

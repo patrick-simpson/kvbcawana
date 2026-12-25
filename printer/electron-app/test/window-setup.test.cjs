@@ -264,10 +264,24 @@ describe('the picture beside a question', () => {
     assert.deepEqual(w.chosen(), []);
   });
 
+  it('the printer has its colors while the page is about the one in use, and is plain for any other and for none', async () => {
+    const inColor = (w) => drawn(w, 'printer').html.includes(w.get('IN_COLOR').body);
+    const w = await setUp(computer(), 'printer');
+    assert.equal(inColor(w), true);
+    await w.pick('HP LaserJet 400');
+    assert.equal(inColor(w), false);
+    const none = await setUp(computer({ printerName: '', printers: PRINTERS.slice(1) }), 'printer');
+    assert.equal(inColor(none), false);
+  });
+
   it('the computer wears the name that is typed, and the clock shows the hours that are set', async () => {
     const w = await setUp(computer(), 'name');
     await w.type('name', 'Gym');
     assert.equal(drawn(w, 'laptop').querySelector('[data-name]').textContent, 'Gym');
+    // The first time too, on the pages after it: main.js knows no name yet.
+    const f = await setUp(newComputer());
+    await answers(f, { stop: 'off' });
+    assert.equal(drawn(f, 'laptop').querySelector('[data-name]').textContent, 'Lobby');
     await w.turn('hours');
     const before = drawn(w, 'clock').html;
     await w.key_('to +').click();

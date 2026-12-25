@@ -24,13 +24,14 @@ function countSteps(name) {
  * The page of one question.
  * @param {string} name
  * @param {{ title: string, show?: string, layout?: string }} how
- * @param {(page: any) => any} ask   makes what is asked, and gives { body, note, answer, refused, skip }:
+ * @param {(page: any) => any} ask   makes what is asked, and gives { body, note, answer, refused, skip, nothing }:
  *   body       what stands under the title; it scrolls when there is too much of it
  *   note       what has to stay in sight under it, such as a warning. May be left out.
  *   answer()   { patch } with what was chosen, in kvbc.setup.save's names; { say } when something is missing;
  *              { said } when it is done already (the passphrase); null for nothing. May be a promise.
  *   refused()  main.js said no to it. May be left out.
  *   skip       a quiet way past the question: { label, more, patch }. May be left out.
+ *   nothing    true when there is nothing to choose now, so nothing to save either. May be left out.
  * `page` is what window.js gets (bits.js, Pages), with { app, card, first (is it the first time?), tell, touch, count } for the question.
  */
 const question = (name, { title, show, layout = 'side' }, ask) => ({
@@ -49,7 +50,7 @@ const question = (name, { title, show, layout = 'side' }, ask) => ({
     let busy = false;
 
     const page = {
-      app, card, first, show, send, said: null, gone: false, touched: false,
+      app, card, first, show, send, name: Setup.data().name, said: null, gone: false, touched: false,
       changed(state) { top.set(state); if (page.watch) page.watch(state); },
       tell(answered) { page.said = answered; place.replaceChildren(...[told(answered)].filter(Boolean)); app.fit(); },
       /** Something was chosen or typed: an old "that is missing" is over. */
@@ -96,7 +97,7 @@ const question = (name, { title, show, layout = 'side' }, ask) => ({
     const q = ask(page);
     body.append(...[q.body].flat(2).filter(Boolean));
     if (q.skip) body.append(el('div', { class: 'skip' }, link(q.skip.label, () => onward(q.skip.patch)), el('p', {}, q.skip.more)));
-    form.append(body, q.note || '', place, el('div', { class: 'q-foot' }, button(say.back, back), !first && el('p', {}, say.untilDone), send));
+    form.append(body, q.note || '', place, el('div', { class: 'q-foot' }, button(say.back, back), !first && !q.nothing && el('p', {}, say.untilDone), send));
     form.addEventListener('submit', (event) => { event.preventDefault(); press(); });
 
     page.root = layout === 'both'
@@ -199,7 +200,7 @@ Pages.screen = question('screen', { title: SAY.setup.screen, show: 'tv' }, (page
   // Cast was put on or stopped while this page was open: ask again what is so.
   page.watch = (state) => { if (castIsUp(state) !== was && !page.touched) freshen(page.app, 'screen', page.card, page); };
   if (castOn) {
-    return { body: [el('p', { class: 'careful' }, mark('look'), el('span', {}, el('b', {}, say.castOn), ' ', say.castMore))], answer: () => ({ patch: {} }) };
+    return { body: [el('p', { class: 'careful' }, mark('look'), el('span', {}, el('b', {}, say.castOn), ' ', say.castMore))], answer: () => ({ patch: {} }), nothing: true };
   }
   const list = picks('radio', screens.map(({ id }) => ({ value: id, title: say.screens[id][0], more: say.screens[id][1], picture: `<svg viewBox="0 0 370 208">${screenArt(id)}</svg>` })), [Setup.data().screen], () => page.touch());
   return { body: [list.root], answer: () => (list.chosen[0] ? { patch: { screen: list.chosen[0] } } : { say: say.screenFirst }) };

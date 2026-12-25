@@ -233,6 +233,7 @@ describe('is it ready for club?', () => {
     await w.press('Print a test tag');
     assert.deepEqual(w.told(), { say: 'The part that prints is still starting. Try again in a minute.', role: 'alert' });
     assert.ok(w.button('Print a test tag'));
+    assert.equal(w.button('Print a test tag').closest('.q-body'), null, 'in a small window the lines scroll, and the button stays in sight');
     assert.doesNotMatch(w.all(), /Did a tag come out/);
   });
 

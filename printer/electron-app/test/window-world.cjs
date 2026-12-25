@@ -24,6 +24,9 @@ function matches(node, selector) {
 class Node_ {
   constructor(tag, doc) {
     Object.assign(this, { tag, doc, attrs: {}, kids: [], words: '', html: '', on: {}, parent: null, value: '', checked: false, offsetHeight: 0, offsetWidth: 0, offsetLeft: 0 });
+    // Node prints a whole element when a test about it fails. Following these three from element to element it
+    // never ends: one failed test took 70 GB of memory (Dec 25 2026). Hidden, it prints the one element.
+    for (const key of ['doc', 'parent', 'kids']) Object.defineProperty(this, key, { value: this[key], writable: true, enumerable: false });
     this.style = { setProperty(name, value) { this[name] = value; } };
     this.dataset = new Proxy(this.attrs, {
       get: (attrs, key) => attrs[`data-${String(key)}`],
@@ -59,6 +62,7 @@ class Node_ {
   contains(node) { for (let n = node; n; n = n.parent) if (n === this) return true; return false; }
   closest(selector) { for (let n = this; n; n = n.parent) if (matches(n, selector)) return n; return null; }
   focus() { this.doc.activeElement = this; }
+  scrollIntoView() { this.doc.scrolledTo = this; }
   get all() { return this.kids.flatMap((k) => [k, ...k.all]); }
   querySelectorAll(selector) {
     const [last, ...above] = selector.trim().split(/\s+/).reverse();

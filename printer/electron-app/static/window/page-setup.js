@@ -27,7 +27,7 @@ Pages.setup = {
     const page = {
       root: sheetPage(app, 'setup list', say.title, now, el('div', { class: 'q' }, place, el('div', { class: 'q-body' }, settingRows(app, 'setup')),
         el('div', { class: 'q-foot' }, button(say.checkIt, () => app.go('check', 'setup'))))),
-      show: 'laptop', said: null, gone: false,
+      show: 'laptop', name: Setup.data().name, said: null, gone: false,
       changed: now.set,
       tell(answered) { page.said = answered; place.replaceChildren(told(answered)); },
       left() { page.gone = true; },
@@ -135,7 +135,7 @@ function readyPage(app, card) {
   }
 
   const page = {
-    root: sheetPage(app, 'setup ready', say.ready, now, el('div', { class: 'q' }, el('div', { class: 'q-body' }, heard, list, tag), place,
+    root: sheetPage(app, 'setup ready', say.ready, now, el('div', { class: 'q' }, el('div', { class: 'q-body' }, heard, list), tag, place,
       el('div', { class: 'q-foot' }, button(roles.print ? say.notNow : say.done, () => app.go(home), { look: roles.print ? '' : 'main', key: 'leave' })))),
     show: roles.print ? 'printer' : 'tv', gone: false, touched: true,          // it draws itself again, so it is never opened again
     changed(next) {

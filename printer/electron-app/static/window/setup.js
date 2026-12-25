@@ -164,13 +164,13 @@ const Setup = (() => {
  * @param {'radio' | 'checkbox'} type
  * @param {Array<{ value: string, title: string, more?: string, picture?: string }>} list   `picture`: one of our own drawings
  * @param {string[]} chosen
- * @param {() => void} changed
+ * @param {(box: any) => void} changed   gets the button or box that was tapped
  */
 function picks(type, list, chosen, changed) {
   const boxes = list.map(({ value }) => {
     const box = el('input', { type, name: 'pick', value, 'data-key': `pick ${value}` });
     box.checked = chosen.includes(value);
-    box.addEventListener('change', () => { if (type === 'radio') for (const other of boxes) other.checked = other === box; changed(); });
+    box.addEventListener('change', () => { if (type === 'radio') for (const other of boxes) other.checked = other === box; changed(box); });
     return box;
   });
   const root = el('div', { class: 'picks', role: type === 'radio' ? 'radiogroup' : 'group', 'aria-labelledby': 'title' }, list.map(({ title, more, picture }, i) => el('label', { class: 'pick' },
