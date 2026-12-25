@@ -53,6 +53,7 @@ function server({ online = true, health = HEALTH, config = CONFIG, canary = null
         ? res({ confirmed: true, printed: [{ name: 'Maya R' }, { name: 'Zed Q' }] })
         : res({ confirmed: false, count: 2, rows: [{ name: 'Maya R', clubName: 'Sparks' }, { name: 'Zed Q', clubName: 'T&T' }] });
     }
+    if (path === '/printer/clear-queue') return res({ ok: true, removed: 2, failed: 0 });
     if (path === '/rehearsal') { rehearsal = JSON.parse(init.body).on === true; return res({ ok: true, rehearsal }); }
     if (path === '/config/sync-login') return res({ ok: true, kid: 'abc', changedKey: false });
     if (path === '/failures') return res([{ name: 'Maya R', club: 'Sparks', at: '2026-10-14T23:00:00Z', error: 'Printer offline' }]);
@@ -316,6 +317,22 @@ describe('At the laptop', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Reprint this stretch' }));
     expect(await screen.findByText('Enter both a start and an end time, like 6:30.')).toBeTruthy();
     expect(s.calls.some((c) => c.path === '/reprint-range')).toBe(false);
+  });
+
+  it('keeps the answer on the card after the laptop was asked again', async () => {
+    signIn();
+    const s = server();
+    vi.stubGlobal('fetch', s.fn);
+    vi.stubGlobal('confirm', () => true);
+    render(<LaptopSection />);
+    openIt();
+    const asked = () => s.calls.filter((c) => c.path === '/health').length;
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear waiting labels' }));
+    await waitFor(() => expect(asked()).toBe(2));
+    expect(await screen.findByText('Cleared 2 waiting labels.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Rehearsal mode' }));
+    await screen.findByRole('button', { name: 'Turn rehearsal mode off' });
+    expect(screen.getByText('Rehearsal mode is on. Turn it off before real check-ins.')).toBeTruthy();
   });
 
   it('arms rehearsal mode only after a confirm, and turns it off without one', async () => {

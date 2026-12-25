@@ -131,7 +131,7 @@ function LabelPreviewCard({ api }) {
   );
 }
 
-function Found({ health, onRefresh, paused }) {
+function Found({ health, onRefresh, onLook, paused }) {
   const { api, signedIn, proof, problem } = useLaptopApi();
   const clubs = useClubs(api);
   const [cfg, setCfg] = useState(/** @type {any} */ (null));
@@ -156,7 +156,7 @@ function Found({ health, onRefresh, paused }) {
   const connected = Boolean(proof) && !problem;
   return (
     <>
-      <StatusCard health={health} api={api} onRefresh={onRefresh} />
+      <StatusCard health={health} api={api} onRefresh={onRefresh} onLook={onLook} />
       {!connected && <ConnectCard problem={problem} signedIn={signedIn} />}
       {connected && health.sync?.signedIn === false && <SyncSignInCard health={health} api={api} onRefresh={onRefresh} />}
       {connected && <LookedCard api={api} />}
@@ -192,7 +192,10 @@ export default function AtTheLaptop({ paused = false }) {
     probePrintServer().then((p) => { if (live) setProbe(p); });
     return () => { live = false; };
   }, [open, round]);
-  const look = () => { setProbe(null); setRound((n) => n + 1); };
+  /** Asked again with everything still up: a card that just said "Cleared 2 waiting labels." keeps its answer. */
+  const refresh = () => setRound((n) => n + 1);
+  /** A person asked to look again: the cards go, and come back with what is found. */
+  const look = () => { setProbe(null); refresh(); };
 
   return (
     <details className="advanced-fields panel-fold at-laptop" onToggle={(e) => setOpen(e.currentTarget.open)} data-testid="at-the-laptop">
@@ -209,7 +212,7 @@ export default function AtTheLaptop({ paused = false }) {
           </div>
         </div>
       )}
-      {open && probe?.found && <Found health={probe.health} onRefresh={look} paused={paused} />}
+      {open && probe?.found && <Found health={probe.health} onRefresh={refresh} onLook={look} paused={paused} />}
     </details>
   );
 }
