@@ -309,6 +309,31 @@ describe('home shows the answer, whatever it is', () => {
   });
 });
 
+describe('stopping Cast', () => {
+  it('is one press away on Home whatever else is wrong, and there is never more than one button for it', async () => {
+    let seen = 0;
+    for (const kind of ['both', 'tv']) for (const trouble of [...Object.keys(ONE), 'offline+off', 'jam+check+practice']) {
+      const name = `${kind}:caston+${trouble}`;
+      const { answer, scene } = told(name);
+      if (!scene.tv || scene.tv.name !== 'Cast' || answer.id === 'updating') continue;
+      const w = await openWindow();
+      await w.state(told(name));
+      const stops = w.page().querySelectorAll('button').filter((b) => ['Stop', 'Stop Cast'].includes(b.textContent));
+      assert.equal(stops.length, 1, `${name}: ${words(w.page())}`);
+      await stops[0].click();
+      assert.deepEqual(w.did.acts, [['stop-cast']], name);
+      if (stops[0].textContent === 'Stop Cast') seen += 1;
+    }
+    assert.ok(seen > 5, 'the troubles that hide the button are not here');
+    // Without Cast there is nothing to stop; and nothing that is pressed during an update would last.
+    for (const name of ['both:offline', 'tv:up', 'print:off', 'both:caston+updating']) {
+      const w = await openWindow();
+      await w.state(told(name));
+      assert.equal(w.button('Stop Cast'), null, name);
+    }
+  });
+});
+
 describe('what comes from outside is only ever words', () => {
   it('the TV\'s name and this computer\'s name cannot become a part of the page', async () => {
     const w = await openWindow({ owner: () => ({ rows: [['TV', '<img src=x>']], startWithWindows: 'on', fullReset: '', checkinUrl: '<b>' }) });

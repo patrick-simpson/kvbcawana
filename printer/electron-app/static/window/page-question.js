@@ -196,11 +196,23 @@ Pages.name = question('name', { title: SAY.setup.name, show: 'laptop' }, (page) 
 Pages.screen = question('screen', { title: SAY.setup.screen, show: 'tv' }, (page) => {
   const say = SAY.setup;
   const { castOn, screens } = Setup.now;
-  const was = castIsUp(page.app.state);
+  const was = castIsChosen(page.app.state);
   // Cast was put on or stopped while this page was open: ask again what is so.
-  page.watch = (state) => { if (castIsUp(state) !== was && !page.touched) freshen(page.app, 'screen', page.card, page); };
+  page.watch = (state) => { if (castIsChosen(state) !== was && !page.touched) freshen(page.app, 'screen', page.card, page); };
   if (castOn) {
-    return { body: [el('p', { class: 'careful' }, mark('look'), el('span', {}, el('b', {}, say.castOn), ' ', say.castMore))], answer: () => ({ patch: {} }), nothing: true };
+    /** Stop it right here, and then this page has the screens to choose from. */
+    async function stop() {
+      const answered = await page.app.act('stop-cast');
+      if (!answered || page.gone) return;
+      if (!answered.ok) { page.tell(answered); return; }
+      await Setup.load(page.app.kvbc);
+      if (!page.gone) page.app.go('screen', page.card, answered);
+    }
+    return {
+      body: [el('p', { class: 'careful' }, mark('look'), el('span', {}, el('b', {}, say.castOn), !page.first && ` ${say.castMore}`)),
+        !page.first && el('div', { class: 'btns' }, button(SAY.stopCast, stop, { key: 'stop-cast' }))],
+      answer: () => ({ patch: {} }), nothing: true,
+    };
   }
   const list = picks('radio', screens.map(({ id }) => ({ value: id, title: say.screens[id][0], more: say.screens[id][1], picture: `<svg viewBox="0 0 370 208">${screenArt(id)}</svg>` })), [Setup.data().screen], () => page.touch());
   return { body: [list.root], answer: () => (list.chosen[0] ? { patch: { screen: list.chosen[0] } } : { say: say.screenFirst }) };

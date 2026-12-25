@@ -82,6 +82,7 @@ Pages.home = {
         PRINTING_IS_FINE.includes(answer.id) && link(SAY.testTag, () => press('print-test-tag'), { key: 'print-test-tag' }),
         visitor,
         castIsUp(state) && link(SAY.controls, () => press('open-cast-controls'), { key: 'open-cast-controls' }),
+        mayStopCast(state) && link(SAY.stopCast, () => press('stop-cast'), { key: 'stop-cast' }),
       ].filter(Boolean);
       if (SIGN_IN_HERE.includes(answer.id)) rows.push(form, second && el('div', { class: 'btns' }, second));
       else if (PRINTING_IS_FINE.includes(answer.id)) {
@@ -113,7 +114,7 @@ Pages.home = {
       redraw(answerBox, [level, answer.sentence, answer.small, fine], () => [
         el('h1', { tabindex: '-1' }, mark(level), el('span', {}, answer.sentence)), (answer.small || fine) && el('p', { class: 'small' }, answer.small)]);
       if (scene.mood !== 'calm') asking = false;             // trouble says enough by itself
-      redraw(doBox, [asking, answer.id, answer.button, answer.second, answer.until.length, answer.rows.length, mayCast(state), castIsUp(state)], () => whatToDo(state));
+      redraw(doBox, [asking, answer.id, answer.button, answer.second, answer.until.length, answer.rows.length, mayCast(state), castIsUp(state), mayStopCast(state)], () => whatToDo(state));
       redraw(toldPlace, toldNow, () => told(toldNow));
       redraw(jobsBox, [answer.rows, answer.id, answer.button, answer.second, mayCast(state)], () => jobs(state));
       redraw(untilBox, [answer.until, answer.second], () => (answer.until.length
@@ -141,6 +142,19 @@ Pages.home = {
 
 /** Cast is on the TV now, so its controls can be opened. */
 const castIsUp = ({ scene }) => Boolean(scene.tv) && scene.tv.shows === 'cast';
+
+/** Cast is what this TV is for right now, whether anything of it can be seen or not. */
+const castIsChosen = ({ scene }) => Boolean(scene.tv) && scene.tv.name === 'Cast';
+
+/**
+ * Cast can be stopped whatever else is wrong: with a line of its own when no button does it already. One job
+ * alone has no line in the list, so its button there does not count.
+ */
+function mayStopCast(state) {
+  const { button: first, second, rows, id } = state.answer;
+  const there = [first, second, ...(rows.length > 1 ? rows.map((row) => row.action) : [])];
+  return castIsChosen(state) && id !== 'updating' && !there.some((a) => a && a.action === 'stop-cast');
+}
 
 /** Cast can be put on: this computer has a TV, nothing is wrong, and Cast is not on already. */
 function mayCast({ answer, scene }) {

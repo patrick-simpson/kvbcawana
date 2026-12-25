@@ -88,6 +88,22 @@ describe('the TV', () => {
     assert.equal(w.at(), 'setup');
     assert.match(words(w.row('screen')), /Cast for now\. After it: Projector screen/);
     assert.deepEqual(pc.saved, []);
+    // It can be stopped right there, also when nothing of it is on the TV, and then the page has the screens.
+    const stopped = computer({ castOn: true, screen: 'projector' });
+    let says = { ok: false, say: 'That did not work. Try again.', page: '', card: '' };
+    const s = await setUp(stopped, 'screen', 'setup', { act: () => { if (says.ok) stopped.is.castOn = false; return says; } });
+    await s.state(told('both:caston+tvgone'));
+    assert.doesNotMatch(s.all(), /first page/, 'the button is not always there');
+    await s.press('Stop Cast');
+    assert.deepEqual(s.did.acts, [['stop-cast']]);
+    assert.equal(s.told().say, 'That did not work. Try again.');
+    assert.equal(s.page().querySelectorAll('input').length, 0);
+    says = { ok: true, say: '', page: '', card: '' };
+    await s.press('Stop Cast');
+    assert.equal(s.at(), 'screen');
+    assert.deepEqual(s.chosen(), ['projector']);
+    await s.send();
+    assert.equal(s.at(), 'setup');
     // It is stopped while the page is open: then there is something to choose.
     await w.state(told('both:caston'));
     await w.turn('screen');
