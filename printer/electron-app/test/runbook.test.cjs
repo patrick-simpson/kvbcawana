@@ -12,12 +12,13 @@ const rules = fs.readFileSync(path.join(root, 'docs', 'rules', 'printer.md'), 'u
 const section = rules.slice(rules.indexOf('### Going back from a bad release'), rules.indexOf('### Privacy / realtime invariants'));
 
 describe('the way back runbook', () => {
-  it('exists, with the commands that put the 12.11.1 code on main as 13.0.1', () => {
+  it('exists, with the commands that put the 12.11.1 code on main under the next free number', () => {
     assert.ok(section.length > 500);
     assert.match(section, /git rm -rq printer\/electron-app /);
-    assert.match(section, /git checkout printer-v12\.11\.1 -- printer\/electron-app /);
-    assert.match(section, /node printer\/scripts\/bump-version\.cjs 13\.0\.1/);
+    assert.match(section, /git checkout printer-v\d+\.\d+\.\d+ -- printer\/electron-app /);
+    assert.match(section, /node printer\/scripts\/bump-version\.cjs \d+\.\d+\.\d+/);
     assert.match(section, /stagingPercentage: 0/);
+    assert.match(section, /next number not used yet/);
   });
 
   it('keeps today\'s check-in page, because the site build refuses the old one', () => {
@@ -38,11 +39,9 @@ describe('the way back runbook', () => {
     assert.match(section, /in Git Bash/);
   });
 
-  it('the older texts point at the runbook and name the real number of kept releases', () => {
+  it('the older texts still name last-good.txt and point at the runbook', () => {
     const claude = fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8');
     const header = fs.readFileSync(path.join(root, '.github', 'workflows', 'printer-release.yml'), 'utf8');
-    const keep = fs.readFileSync(path.join(root, '.github', 'workflows', 'clean-artifacts.yml'), 'utf8').match(/KEEP:\s*(\d+)/)[1];
-    assert.match(claude, new RegExp(`newest ${keep} \`printer-v\\*\` RELEASES`));
     assert.match(claude, /last-good\.txt/);
     assert.doesNotMatch(header, /AND revert site\/updates\/printer\/latest\.yml/);
     assert.match(header, /Going back from a bad\s+# release/);

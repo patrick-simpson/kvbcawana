@@ -117,6 +117,8 @@ jobs:
             while IFS= read -r f; do
               # A note at the top level (ROADMAP.md#cloud-check-in, CLAUDE.md) is read by no
               # suite. (In a case pattern * also matches "/", so this is a test.)
+              # Two notes ARE read: the printer's runbook test reads CLAUDE.md and docs/rules/printer.md.
+              if [[ "$f" == CLAUDE.md || "$f" == docs/rules/printer.md ]]; then printer=true; continue; fi
               if [[ "$f" != */* && "$f" == *.md ]]; then continue; fi
               if [[ "$f" == docs/rules/*.md ]]; then continue; fi  # the project rules CLAUDE.md points to
               case "$f" in
@@ -131,6 +133,7 @@ jobs:
               esac
               case "$f" in
                 worker/src/*|worker/migrations/*|worker/test/rig.js|worker/test/helpers.js|worker/test/fixtures.js|worker/test/d1stub.js|worker/package.json|worker/package-lock.json|lobby/src/lib/calendarParse.js|lobby/src/lib/envelope.js|lobby/src/lib/settingRules.js|lobby/src/lib/sharedSettings.js|lobby/src/lib/slides.js|lobby/src/lib/syncSpecs.js|shared/journeyRemote.js|shared/sendToTv.js|shared/text.js|shared/sync-protocol.js|shared/brand/*|shared/cloud-crypto.js|shared/cloud-vectors.json|shared/tonight.js|shared/pickup.js|shared/clubs.js|shared/clubNight.js|shared/schedule.json|shared/churchSettings.js|lobby/src/lib/printServer.js|lobby/src/components/settings/laptop*.jsx|site/build.mjs|site/tools/email/mailhtml.js) printer=true ;;
+                .github/workflows/release-app.yml|.github/workflows/printer-release.yml|.github/workflows/promote-feed.yml|.github/workflows/clean-artifacts.yml|.github/workflows/delete-release.yml|.github/scripts/*|site/updates/printer/*) printer=true ;;  # read by electron-app/test (runbook, clean-releases, promote, package-size, upgrade-test)
                 lobby/src/components/settings/ChurchCards.jsx|lobby/src/lib/toolJobs.js) printer=true ;;  # printer/scripts/test-leaders.cjs and test-custom-label.cjs read these two lobby files
                 lobby/*|journey/*|classroom/*|site/updates/*|site/cast-site/*|.github/workflows/*) ;;  # site/cast-site: Cast's own Pages project, read by no printer suite
                 *) printer=true ;;
