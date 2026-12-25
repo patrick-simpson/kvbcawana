@@ -209,6 +209,42 @@ describe('the TV goes away for a moment (display-7)', () => {
     expect(w.window('Cast control')).not.toBe(desk);
   });
 
+  it('it blinks while Cast is still coming up: the controls stay open, and nothing lands on them (seam-tv-6)', async () => {
+    for (const drawnWhile of ['gone', 'back']) {
+      start('2026-11-12T17:00:00', { state: { settings: { screen: 'lobby' } } });
+      w.display.castOn();
+      const desk = w.window('Cast control');
+      expect(Boolean(desk)).toBe(true);
+      const tv = w.tv();
+      await pass(1 * S);
+      w.unplug();
+      if (drawnWhile === 'gone') await drawn(tv);
+      await pass(5 * S);
+      expect([w.window('Cast control') === desk, tv.visible]).toEqual([true, false]);
+      w.plugIn();
+      if (drawnWhile === 'back') await drawn(tv);
+      expect([w.window('Cast control') === desk, w.seen(TV) === tv, tv.full, tv.bounds.x, tv.webContents.loads.length]).toEqual([true, true, true, 1920, 1]);
+      await over();
+    }
+  });
+
+  it('gone for good while Cast is still coming up: a window on the main monitor, and controls made for one monitor', async () => {
+    start('2026-11-12T17:00:00', { state: { settings: { screen: 'lobby' } } });
+    w.display.castOn();
+    const desk = w.window('Cast control');
+    const tv = w.tv();
+    await pass(1 * S);
+    w.unplug();
+    await pass(2 * S);
+    await drawn(tv);
+    await pass(14 * S);
+    expect([tv.visible, w.window('Cast control') === desk]).toEqual([false, true]);
+    await pass(2 * S);
+    expect([tv.visible, tv.full, tv.bounds.x < 1920]).toEqual([true, false, true]);
+    const now = w.window('Cast control');
+    expect([Boolean(now), now === desk, desk.dead]).toEqual([true, false, true]);
+  });
+
   it('Screen settings left open does not jump in front every minute, only when a screen comes up', async () => {
     const tv = await open({ settings: { screen: 'lobby' } });
     w.display.openConfigurator();

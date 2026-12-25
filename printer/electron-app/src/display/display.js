@@ -1667,9 +1667,13 @@ function createDisplay(opts) {
 
   const onDisplaysChanged = (ev) => () => {
     log('displays changed', ev);
+    // The TV is gone while its page is still on the way to it: once drawn, that page waits
+    // for the TV like one that was up there (putUp).
+    const onItsWay = coming && Boolean(state.display) && !target().fullscreen;
+    if (onItsWay) placedAs = 'fullscreen';
     place();
     // While a lost TV is given its time, the Cast controls stay as they are too.
-    if (!tvWait) castDesk.refresh();
+    if (!tvWait && !onItsWay) castDesk.refresh();
     if (!state.display && screen.getAllDisplays().length > 1 && !choosers.size) openChooser();
   };
   const screenListeners = ['display-added', 'display-removed', 'display-metrics-changed'].map((ev) => [ev, onDisplaysChanged(ev)]);
