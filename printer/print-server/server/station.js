@@ -241,6 +241,8 @@ function configureCloud(opts) {
     heartbeatExtras: () => ({ version: $config.SERVER_VERSION, churchRev: churchSyncInstance().appliedRev() }),
     // What Windows says about the label printer, from the last look (spooler.js), to the desk.
     printerState: () => $spooler.printerStateFromCheck($spooler.cachedPrinterCheck),
+    // False until the first look after a start is in: till then the beat leaves the printer out.
+    printerLooked: () => $spooler.printerLooked(),
     afterLabel: () => $spooler.lookAtPrinterSoon(),
     // A check-in made on TwoTimTwo's own page: the Worker cannot seal a history
     // row for it, so the station that prints it does.

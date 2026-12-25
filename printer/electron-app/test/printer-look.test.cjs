@@ -4,6 +4,7 @@
 // stand-ins put in Node's module cache BEFORE it loads: no settings file, no PowerShell, no printer.
 const { afterEach, beforeEach, describe, it, mock } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -30,7 +31,7 @@ const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(
 beforeEach(() => {
   mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.parse('2026-12-22T15:00:00.000Z') });
   Object.assign(world, { rows: [{ Name: 'Fake', PrinterStatus: 0 }], looks: 0, kicks: 0, repairs: 0, answer: null });
-  Object.assign(spooler.cachedPrinterCheck, { checkedAt: 0, lookedAt: 0, kept: null, printerStatus: null, spooler: null });
+  Object.assign(spooler.cachedPrinterCheck, { warnings: [], checkedAt: 0, lookedAt: 0, kept: null, printerStatus: null, spooler: null });
 });
 afterEach(() => mock.timers.reset());
 
@@ -68,5 +69,50 @@ describe('the look after a label', () => {
     answer();
     await settle();
     assert.ok(world.kicks >= 1);
+  });
+});
+
+describe('the first look, right when the app starts', () => {
+  it('is taken at once and told at once, so a restart never turns an offline printer into a ready one', async () => {
+    world.rows = [{ Name: 'Fake', PrinterStatus: 8 }];
+    spooler.startPrinterCheckTimer();
+    await settle();
+    assert.equal(world.looks, 1);
+    assert.deepEqual(word(), OFFLINE);
+    assert.equal(world.kicks, 1);
+  });
+
+  it('a look Windows did not answer is not a look: the desk keeps the word it had', async () => {
+    assert.equal(spooler.printerLooked(), false);
+    world.rows = null;
+    spooler.startPrinterCheckTimer();
+    await settle();
+    assert.equal(world.looks, 1);
+    assert.equal(spooler.printerLooked(), false);
+    world.rows = [{ Name: 'Fake', PrinterStatus: 0 }];
+    mock.timers.tick(60000);
+    await settle();
+    assert.equal(spooler.printerLooked(), true);
+    const st = fs.readFileSync(path.join(dir, 'station.js'), 'utf8');
+    assert.match(st, /printerLooked: \(\) => \$spooler\.printerLooked\(\),/);
+  });
+
+  it('counts for the desk only: the next one who asks, and the timer a minute later, look again', async () => {
+    spooler.startPrinterCheckTimer();
+    await settle();
+    assert.ok(spooler.cachedPrinterCheck.lookedAt > 0);
+    world.rows = [];
+    const warnings = await spooler.checkPrinterWarnings();
+    assert.equal(world.looks, 2);
+    assert.ok(warnings.some((w) => w.type === 'printerNotFound'));
+    mock.timers.tick(60000);
+    await settle();
+    assert.equal(world.looks, 3);
+  });
+
+  it('starts no repair: Windows may call the printer offline for a moment while the computer starts', () => {
+    const src = fs.readFileSync(path.join(dir, 'spooler.js'), 'utf8');
+    assert.match(src, /probePrinterWarnings\(Date\.now\(\), true\)/);
+    assert.match(src, /if \(!first && process\.platform === 'win32' && !\$config\.CUPS_BACKEND\)/);
   });
 });

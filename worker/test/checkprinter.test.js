@@ -321,3 +321,19 @@ describe('the laptop’s own sentences come through whole', () => {
     expect(await d.text()).toBe('Check the printer: a label may not have come out');
   });
 });
+
+describe('the app on the laptop starts again (an update, a reboot)', () => {
+  it('a beat that says nothing of the printer keeps what the desk knew, until the first look is told', async () => {
+    const d = await desk();
+    const [a] = d.laptops;
+    await d.beat(a, OFFLINE);
+    const before = await d.text();
+    d.t.clock.tick(60 * 1000);
+    await d.register(a);
+    await d.beat(a, undefined, { version: '13.0.0' });
+    const line = await d.line();
+    expect([line.kind, line.text]).toEqual(['check', before]);
+    await d.beat(a, OK);
+    expect((await d.line()).kind).toBe('ok');
+  });
+});

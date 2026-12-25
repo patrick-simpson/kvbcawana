@@ -81,3 +81,33 @@ describe('the desk is told on a quiet day too (the next round is five minutes aw
     assert.match(st, /cloudNudge = null;\s*cloudAsk = null;/);
   });
 });
+
+describe('the app has just started: nobody has looked at the printer yet', () => {
+  const starting = (looked) => rig({ printerLooked: () => looked.now, heartbeatExtras: () => ({ version: '13.0.0' }) });
+  it('the first beat says nothing of the printer, so the desk keeps what it knew; then the first look is told at once', async () => {
+    for (const [said, told] of [[OFFLINE, OFFLINE], [null, { state: 'ok' }]]) {
+      const looked = { now: false };
+      const r = starting(looked);
+      assert.deepEqual(await r.round(), [undefined]);
+      assert.deepEqual(r.hellos[0], { version: '13.0.0' }, 'the rest of the beat goes out as ever');
+      assert.deepEqual(await r.round(), [], 'still looking: nothing to say');
+      Object.assign(looked, { now: true });
+      r.said = said;
+      assert.deepEqual(await r.round(), [told]);
+      assert.deepEqual(await r.round(), []);
+    }
+  });
+
+  it('a label that may not have come out before the restart is said all the same', async () => {
+    const r = starting({ now: false });
+    r.wentWrong('job-a');
+    assert.deepEqual(await r.round(), [LATCH]);
+  });
+
+  it('a look that never comes holds the word back for a minute and a half at most', async () => {
+    const r = starting({ now: false });
+    assert.deepEqual(await r.round(), [undefined]);
+    r.clock += 90000;
+    assert.deepEqual(await r.round(), [{ state: 'ok' }]);
+  });
+});
