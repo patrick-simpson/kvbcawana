@@ -24,8 +24,9 @@ const Stage = (() => {
   const PLAIN = { printer: { tone: 'none', kind: 'other', tag: 'none' }, tv: { tone: 'none', shows: 'unknown', name: '' } };
 
   let stage;
-  const parts = {};   // for each thing: { thing, paint, drawn }
+  const parts = {};   // for each thing: { thing, paint, drawn, look }
   const chips = {};
+  const coming = [];  // what this draw puts on the table that was not there
 
   const between = (low, value, high) => Math.min(high, Math.max(low, value));
 
@@ -48,6 +49,15 @@ const Stage = (() => {
     for (const id of ['printer', 'tv']) { chips[id] = el('div', { class: 'chip', 'data-on': 'no' }); stage.append(chips[id]); }
   }
 
+  /**
+   * Put one part of the picture in its place. A part that was not there is seen only once it stands there
+   * (`draw` ends with that; window.css moves only what can be seen), so nothing flies in from a corner.
+   */
+  function put(node, x, y, more = '') {
+    node.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)${more}`;
+    if (node.dataset.on !== 'yes') coming.push(node);
+  }
+
   /** The drawing of one thing, made again only when something about it changed. */
   function dress(id, scene, name, clock) {
     const stopped = id === 'printer' && scene.front === 'printer' && Boolean(scene.chips.printer) && scene.chips.printer.word === 'Stopped';
@@ -63,7 +73,7 @@ const Stage = (() => {
     part.thing.innerHTML = { printer: printerArt, tv: tvArt, sheet: sheetArt, star: starArt, lock: lockArt, laptop: laptopArt, clock: clockArt }[id](...about);
     if (id === 'laptop' && name) part.thing.querySelector('[data-name]').textContent = name;
     // The name and the clock follow what a person is typing or pressing right now: no move for each letter.
-    if (moves && id !== 'laptop' && id !== 'clock') settle(part.thing.firstElementChild);
+    if (moves && part.thing.dataset.on === 'yes' && id !== 'laptop' && id !== 'clock') settle(part.thing.firstElementChild);
   }
 
   /** One small settling move, when a drawing changes. None for a person who asked for less motion. */
@@ -112,8 +122,7 @@ const Stage = (() => {
     const [x, scale] = place;
     const left = between(8, x * width - node.offsetWidth / 2, width - node.offsetWidth - 8);
     const top = table + 6 - SIZES[id][1] * scale - node.offsetHeight - 8;
-    node.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
-    node.dataset.on = 'yes';
+    put(node, left, top);
   }
 
   /**
@@ -142,20 +151,22 @@ const Stage = (() => {
     for (const [id, { thing, paint }] of Object.entries(parts)) {
       const place = places[id];
       const on = Boolean(place) && (scene[id] !== null || !['printer', 'tv'].includes(id));
-      thing.dataset.on = paint.dataset.on = on ? 'yes' : 'no';
-      if (!on) continue;
+      if (!on) { thing.dataset.on = paint.dataset.on = 'no'; continue; }
       dress(id, scene, how.name.length > 20 ? '' : how.name, how.clock);   // a longer name would be too small to read; it is at the foot
       const [x, scale] = place;
       const [w, h] = SIZES[id];
       const [pw, ph] = PAINT[id];
       paint.dataset.tone = toneOf(id, scene);
       thing.dataset.front = id === scene.front || layout === 'side' ? 'yes' : 'no';
-      thing.style.transform = `translate(${(x * width - w / 2).toFixed(1)}px, ${(table + 6 - h).toFixed(1)}px) scale(${scale.toFixed(3)})`;
+      put(thing, x * width - w / 2, table + 6 - h, ` scale(${scale.toFixed(3)})`);
       // The paint stays under the table's edge and below the buttons at the top.
       const splash = Math.min(scale, (room + 6) / (ph * 0.95), layout === 'side' ? (how.side * 1.06) / pw : Infinity);
-      paint.style.transform = `translate(${(x * width - pw / 2).toFixed(1)}px, ${(table + 6 - ph * 0.95).toFixed(1)}px) scale(${splash.toFixed(3)})`;
+      put(paint, x * width - pw / 2, table + 6 - ph * 0.95, ` scale(${splash.toFixed(3)})`);
     }
     for (const id of ['printer', 'tv']) chip(id, scene, signs ? places[id] : null, table, width, unit);
+    if (coming.length === 0) return;
+    void stage.offsetWidth;                                       // the browser takes the places in, still unseen
+    for (const node of coming.splice(0)) node.dataset.on = 'yes';
   }
 
   return { build, draw, things: parts };

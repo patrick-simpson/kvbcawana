@@ -41,8 +41,9 @@ h1, h2, p, ol, ul, dl, dd { margin: 0; padding: 0; } ol, ul { list-style: none; 
 .ground-back { fill: var(--sun); } .ground-front { fill: var(--orange); }
 
 /* ── the things ── */
-.thing, .paint, .chip { position: absolute; left: 0; top: 0; opacity: 0; transition: transform 250ms ease-out, opacity 200ms; }
-.thing[data-on=yes], .chip[data-on=yes], .paint[data-on=yes] { opacity: 1; }
+/* what cannot be seen is put in its place at once (stage.js, put); only what stands there already moves */
+.thing, .paint, .chip { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity 200ms; }
+.thing[data-on=yes], .chip[data-on=yes], .paint[data-on=yes] { opacity: 1; transition: transform 250ms ease-out, opacity 200ms; }
 .thing { transform-origin: 50% 100%; } .paint { transform-origin: 50% 95%; }
 .thing[data-on=yes] { pointer-events: auto; cursor: pointer; } .thing[data-front=yes] { z-index: 1; }
 .art, .paint svg { display: block; overflow: visible; } .art { transform-origin: 50% 100%; } .paint svg { width: 100%; height: 100%; }

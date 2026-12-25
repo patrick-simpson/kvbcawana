@@ -164,6 +164,45 @@ describe('home shows the answer, whatever it is', () => {
     assert.ok(w.did.moves > 0);
   });
 
+  it('nothing flies in from a corner: what was not there is put in its place before it can be seen', async () => {
+    const w = await openWindow();
+    const stage = w.doc.querySelector('.stage');
+    // What the browser knows each time the page lets it take the places in: [is it seen, where does it stand].
+    const taken = [];
+    Object.defineProperty(stage, 'offsetWidth', { get() { taken.push(new Map(stage.children.map((n) => [n, [n.dataset.on, n.style.transform]]))); return 920; } });
+    const showing = () => stage.children.filter((n) => n.dataset.on === 'yes');
+    let came = 0;
+    for (const go of [() => w.state(told('both:ready')), () => w.state(told('both:signedout')), () => w.turn('help', 'paper'), () => w.turn('home'), () => w.state(told('both:off')), () => w.state(told('both:ready'))]) {
+      const before = showing();
+      taken.length = 0;
+      await go();
+      for (const n of showing().filter((x) => !before.includes(x))) {
+        came += 1;
+        assert.ok(taken.some((map) => map.get(n)[0] === 'no' && map.get(n)[1] === n.style.transform), `${n.className} ${n.dataset.thing || ''} was seen on its way`);
+      }
+    }
+    assert.ok(came > 10, 'hardly anything came: this proves nothing');
+    // Only what can be seen moves; and the window opens, and changes its size, with everything in its place.
+    assert.match(css, /\n\.thing, \.paint, \.chip \{[^}]*transition: opacity 200ms; \}/);
+    assert.doesNotMatch(read('window.js'), /requestAnimationFrame/);
+  });
+
+  it('the window opens with everything in its place, and dragging its edge moves nothing slowly', async () => {
+    const w = await openWindow();
+    const seen = [];
+    const { body } = w.doc;
+    Object.defineProperty(body, 'offsetWidth', { get() { seen.push([body.dataset.still, body.style['--table']]); return 920; } });
+    await w.state(told('both:ready'));
+    assert.deepEqual(seen, [['yes', body.style['--table']]]);
+    assert.equal(body.dataset.still, 'no');
+    await w.state(told('both:off'));
+    assert.equal(seen.length, 1);                                           // anything else may take its quarter second
+    w.resize(720, 560);
+    assert.deepEqual(seen[1], ['yes', body.style['--table']]);
+    assert.notEqual(seen[1][1], seen[0][1]);
+    assert.equal(body.dataset.still, 'no');
+  });
+
   it('the keyboard stays where it is while the state changes around it', async () => {
     const w = await openWindow();
     await w.state(told('both:ready'));

@@ -116,9 +116,10 @@ async function openWindow(how = {}) {
       save: async (patch) => { did.saves.push(patch); return (how.save || pc.save)(patch); },
     },
   };
-  const window = { kvbc, innerWidth: 920, innerHeight: 640, addEventListener() {} };
+  const onWindow = {};
+  const window = { kvbc, innerWidth: 920, innerHeight: 640, addEventListener(name, fn) { (onWindow[name] ||= []).push(fn); } };
   const context = vm.createContext({
-    window, document: doc, matchMedia: () => ({ matches: !how.motion }), requestAnimationFrame: (fn) => fn(), console,
+    window, document: doc, matchMedia: () => ({ matches: !how.motion }), console,
     fetch: async (url) => ({ json: async () => JSON.parse(fs.readFileSync(path.join(WINDOW, url), 'utf8')) }),
   });
   for (const file of scripts()) vm.runInContext(read(file), context, { filename: file });
@@ -130,6 +131,7 @@ async function openWindow(how = {}) {
     state: async (state) => { told.state(state); await settle(); },
     turn: async (name, card = '') => { told.page({ page: name, card }); await settle(); },
     press: async (words) => { const b = button(words); if (!b) throw new Error(`no button "${words}" on the page: ${page().textContent}`); await b.click(); },
+    resize: (width, height) => { Object.assign(window, { innerWidth: width, innerHeight: height }); for (const fn of onWindow.resize || []) fn(); },
     key: async (key) => { for (const fn of doc.on.keydown || []) fn({ key }); await settle(); },
     /** Something the scripts made, by its name (const and let are not on the context itself). */
     get: (name) => vm.runInContext(name, context),

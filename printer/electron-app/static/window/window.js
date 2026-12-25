@@ -107,13 +107,21 @@ const app = (() => {
     if (!first) news.textContent = `${answer.sentence} ${answer.small}`;
   }
 
+  /** Without the quarter second of moving: the window as it opens, and while somebody drags its edge. */
+  function still(work) {
+    document.body.dataset.still = 'yes';
+    work();
+    void document.body.offsetWidth;            // the browser takes the new places in while nothing may move
+    document.body.dataset.still = 'no';
+  }
+
   function show(next) {
     const first = !state;
     state = next;
     document.body.dataset.mood = next.scene.mood;
     document.body.dataset.front = next.scene.front;
     tell(next);
-    if (first) { go(at.page, at.card); return; }
+    if (first) { still(() => go(at.page, at.card)); return; }
     if (page.changed) page.changed(next);
     fit();
   }
@@ -145,7 +153,7 @@ const app = (() => {
     const stage = document.querySelector('.stage');
     Stage.build(stage);
     stage.addEventListener('click', tapped);
-    window.addEventListener('resize', () => { document.body.dataset.still = 'yes'; fit(); requestAnimationFrame(() => { document.body.dataset.still = 'no'; }); });
+    window.addEventListener('resize', () => still(fit));
     document.addEventListener('visibilitychange', () => { if (document.hidden && page && page.away) page.away(); });
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || at.page === 'home' || !page || event.defaultPrevented) return;
