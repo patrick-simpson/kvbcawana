@@ -3,6 +3,8 @@
 // The job puller runs here with stand-ins: no print server, no printer, no network, a clock moved by hand.
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const jp = require('../../print-server/job-puller.js');
 
 const LATCH = { state: 'error', detail: 'A label may not have come out' };
@@ -51,5 +53,31 @@ describe('a label that may not have come out is told at the next round, not at t
     assert.deepEqual(await r.round(), []);
     r.said = null;
     assert.deepEqual(await r.round(), [LATCH]);
+  });
+});
+
+describe('the desk is told on a quiet day too (the next round is five minutes away)', () => {
+  it('a kick during the wait runs the round now, and its hello carries the changed word', async () => {
+    const r = rig();
+    const timers = [];
+    const stop = jp.startJobPuller({ puller: r.puller, idleMs: () => jp.QUIET_IDLE_MS, setTimeoutFn: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeoutFn: () => {} });
+    await timers.at(-1).fn();
+    assert.equal(timers.at(-1).ms, jp.QUIET_IDLE_MS);
+    assert.equal(r.hellos.length, 1);
+    r.said = OFFLINE;
+    r.clock += 25000;
+    stop.kick();
+    assert.equal(timers.at(-1).ms, 0);
+    await timers.at(-1).fn();
+    assert.deepEqual(r.hellos.map((h) => h.printer), [{ state: 'ok' }, OFFLINE]);
+    stop();
+  });
+
+  it('the station wires it: a look that is in, and the click that clears a label at the laptop, ask for that round', () => {
+    const st = fs.readFileSync(path.join(__dirname, '..', '..', 'print-server', 'server', 'station.js'), 'utf8');
+    assert.match(st, /cloudAsk = \(\) => stopPull\.kick\(\);/);
+    assert.match(st, /function askNow\(\) \{\s*try \{ if \(cloudAsk\) cloudAsk\(\); \} catch/);
+    assert.match(st, /puller\.clearChecks\(\);\s*askNow\(\);/);
+    assert.match(st, /cloudNudge = null;\s*cloudAsk = null;/);
   });
 });

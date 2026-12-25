@@ -53,7 +53,9 @@ function startPrinterCheckTimer() {
 // One extra look after a label (the desk learns of a printer that went off or ran out of labels
 // within about half a minute, not only at the next minute mark): ~20 s after a label came out,
 // and never more than one extra look in 30 s. A look is the same probe as the timer's, so it
-// costs the same two PowerShell starts, and never runs twice at once.
+// costs the same two PowerShell starts, and never runs twice at once. Once it is in, the station's
+// puller is asked for a round (one request), whose hello says a changed word: on a quiet day its next
+// round would be up to five minutes away.
 const LOOK_AFTER_LABEL_MS = 20000;
 const LOOK_GAP_MS = 30000;
 let lookTimer = null;
@@ -64,8 +66,9 @@ function lookAtPrinterSoon() {
   lookTimer = setTimeout(() => {
     lookTimer = null;
     lastLookAt = Date.now();
-    if (printerCheckInFlight) return;
-    printerCheckInFlight = probePrinterWarnings(Date.now()).catch(() => {}).finally(() => { printerCheckInFlight = null; });
+    if (!printerCheckInFlight) printerCheckInFlight = probePrinterWarnings(Date.now()).catch(() => {}).finally(() => { printerCheckInFlight = null; });
+    const tell = () => $station.askNow();
+    printerCheckInFlight.then(tell, tell);
   }, wait);
   if (lookTimer.unref) lookTimer.unref();
 }

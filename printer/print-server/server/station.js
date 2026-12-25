@@ -43,6 +43,7 @@ Object.defineProperties(exports, {
   stopChurchSync: { enumerable: true, get: () => stopChurchSync },
   stopCloud: { enumerable: true, get: () => stopCloud },
   afterWake: { enumerable: true, get: () => afterWake },
+  askNow: { enumerable: true, get: () => askNow },
   stationQuiet: { enumerable: true, get: () => stationQuiet },
   inStationWindow: { enumerable: true, get: () => inStationWindow },
 });
@@ -64,7 +65,17 @@ const CLOUD_ATTENDANCE_MS = 30 * 60 * 1000;
 let cloudStop = null;
 // What the computer waking from sleep nudges (afterWake): the wake-up socket and the puller.
 let cloudNudge = null;
+// The puller's next round, now (askNow).
+let cloudAsk = null;
 let cloudImporting = false;
+
+/**
+ * There may be something new to tell the check-in desk (a look at the printer is in, a label was looked at):
+ * the puller's next round, which starts with its hello, runs now instead of in up to five minutes. Never throws.
+ */
+function askNow() {
+  try { if (cloudAsk) cloudAsk(); } catch { /* the next round tells it */ }
+}
 
 /**
  * The computer woke from sleep (main.js, powerMonitor 'resume'): what it knew about the printer and the
@@ -194,6 +205,7 @@ function stopCloud() {
   if (cloudStop) { try { cloudStop(); } catch { /* best effort */ } }
   cloudStop = null;
   cloudNudge = null;
+  cloudAsk = null;
   $config.cloudStation = null;
 }
 
@@ -260,6 +272,7 @@ function configureCloud(opts) {
     const extrasEvery = setInterval(() => { sendStationExtras().catch(() => {}); }, STATION_EXTRAS_EVERY_MS);
     for (const t of [first, every, extrasFirst, extrasEvery]) if (t.unref) t.unref();
     cloudNudge = () => { wake.reopen(); stopPull.kick(); };
+    cloudAsk = () => stopPull.kick();
     cloudStop = () => { stopPull(); wake.stop(); clearTimeout(first); clearInterval(every); clearTimeout(extrasFirst); clearInterval(extrasEvery); };
   }
   console.log(`[station] This computer is print station ${opts.stationId}: print jobs come from the service; the tally and pickup list are the service's to publish.`);
@@ -367,7 +380,9 @@ function singlePublisherSilent() {
 
 /** "I looked at the printer": clears the CHECK THE PRINTER warning. */
 function clearCheckThePrinter() {
-  if ($config.cloudStation) $config.cloudStation.puller.clearChecks();
+  if (!$config.cloudStation) return;
+  $config.cloudStation.puller.clearChecks();
+  askNow();   // the desk's line clears now too
 }
 
 function cloudStatus() {

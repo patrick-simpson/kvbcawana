@@ -470,7 +470,8 @@ function createJobPuller(o) {
       // is the TV's welcome only, nothing goes to the printer).
       if (rec.route !== '/print-welcome' && !(body && body.duplicate)) stats.lastLabelAt = now();
       // One more look at the printer soon: a printer that went off or ran out of labels with this
-      // one is told to the desk within about half a minute (spooler.lookAtPrinterSoon).
+      // one is told to the desk within about half a minute, on a quiet day too (spooler.lookAtPrinterSoon
+      // asks for a round when that look is in).
       if (typeof o.afterLabel === 'function') { try { o.afterLabel(); } catch { /* never blocks the ack */ } }
       if (typeof o.onPrinted === 'function') {
         try { await o.onPrinted({ jobId: id, record: rec, night, result: body }); } catch (e) { log(`[jobs] after-print hook: ${logError(e)}`); }
