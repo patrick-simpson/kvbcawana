@@ -203,6 +203,23 @@ describe('home shows the answer, whatever it is', () => {
     assert.equal(body.dataset.still, 'no');
   });
 
+  it('the button for a missing tag says before it is pressed that the tag is asked for on the check-in page', async () => {
+    const phone = fs.readFileSync(path.resolve(__dirname, '../../print-server/public/phone.html'), 'utf8');
+    assert.match(phone, /<h3>Reprint a name tag<\/h3>/);
+    const says = /check-in page.*\+.*Reprint a name tag/;
+    const w = await openWindow();
+    await w.state(told('both:ready'));
+    assert.doesNotMatch(words(w.page()), says);
+    for (const name of ['both:check', 'print:checkmany']) {
+      await w.state(told(name));
+      assert.ok(w.page().querySelector('[data-key="print-missing-tag"]'), name);
+      assert.match(words(w.page().querySelector('.do')), says, name);
+      await w.turn('help', 'check');                                        // and so does the card about it
+      assert.match(words(w.page().querySelector('.steps')), says);
+      await w.turn('home');
+    }
+  });
+
   it('the keyboard stays where it is while the state changes around it', async () => {
     const w = await openWindow();
     await w.state(told('both:ready'));

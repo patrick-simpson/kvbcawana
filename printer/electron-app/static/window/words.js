@@ -14,6 +14,7 @@ const SAY = Object.freeze({
 
   // home
   noTag: 'No tag?',
+  missingHint: 'For a missing tag, the check-in page opens. Tap + there, then Reprint a name tag.',
   testTag: 'Print a test tag',
   until: 'Until then',
   visiting: 'Is a visitor showing slides?',

@@ -102,7 +102,7 @@ form label { display: block; } form input { display: block; width: 100%; height:
 [data-until=yes] .cols { grid-template: 'do until' auto 'jobs until' 1fr / minmax(0, 1fr) minmax(0, 384px); gap: 10px 36px; }
 [data-until=no] .until { display: none; } [data-buttons=no][data-until=no] .cols { grid-template: 'jobs' auto / minmax(0, 1fr); } [data-buttons=no][data-until=no] .do { display: none; }
 .until-head { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin-bottom: 8px; } .until h2 { font: 400 19px/1.2 var(--label); letter-spacing: .05em; text-transform: uppercase; color: var(--words); }
-.do .btns + .btns { margin-top: 12px; } .ask { margin-bottom: 12px; font: 400 21px/1.25 var(--shout); text-wrap: balance; }
+.do .btns + .btns { margin-top: 12px; } .hint { margin-top: 10px; color: var(--read); font-size: 15px; line-height: 1.35; text-wrap: pretty; } .ask { margin-bottom: 12px; font: 400 21px/1.25 var(--shout); text-wrap: balance; }
 .jobs ul { display: grid; } .job { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: center; min-height: 32px; padding: 3px 0; line-height: 1.32; }
 .job .mark { width: 20px; height: 20px; } .job p { flex: 1 1 150px; min-width: 0; color: var(--read); } .job b { color: var(--ink); } .job .btn { flex: none; margin: 3px 0 0 auto; }
 .job .link { flex: none; margin: -7px 0; }

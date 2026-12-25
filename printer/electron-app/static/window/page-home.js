@@ -90,6 +90,8 @@ Pages.home = {
       else if (PRINTING_IS_FINE.includes(answer.id)) {
         rows.push(el('div', { class: 'btns' }, first, button(SAY.noTag, () => app.go('help', 'one'), { look: 'big' })));
       } else if (first || second) rows.push(el('div', { class: 'btns' }, first, second));
+      // This button does not print by itself: the child is picked on the check-in page.
+      if ([answer.button, answer.second].some((a) => a && a.action === 'print-missing-tag')) rows.push(el('p', { class: 'hint' }, SAY.missingHint));
       return [...rows, quiet.length > 0 && el('div', { class: 'quiet' }, quiet), toldPlace];
     }
 

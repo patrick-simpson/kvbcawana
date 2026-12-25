@@ -138,7 +138,7 @@
       "steps": [
         "A tag was sent. The app cannot tell if it came out.",
         "Count the tags against the children.",
-        "Is one missing? Click [[missingtag]].",
+        "Is one missing? Click [[missingtag]]. On the check-in page, tap [[plus]], then find [[reprintcard]].",
         "Then click [[lookedat]]. The note goes away."
       ],
       "sheet": false
