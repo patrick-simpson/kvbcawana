@@ -10,6 +10,8 @@
  * room too, whichever of them there are (data-fine, window.css), so the table and the buttons stay where they are.
  */
 const PRINTING_IS_FINE = ['ready', 'printing', 'printingcount'];
+/** "Did a tag come out?" stays up through these: the printer goes quiet for a moment, and the app looks again. */
+const CAN_STILL_ASK = [...PRINTING_IS_FINE, 'checking', 'starting'];
 const SIGN_IN_HERE = ['signedout', 'castout'];
 /** Buttons that are there, but that nobody has to press: white, not yellow. */
 const NO_HURRY = ['hide-screen', 'reload-screen', 'look-again'];
@@ -108,12 +110,12 @@ Pages.home = {
     }
 
     function draw() {
-      const { answer, scene, about } = state;
+      const { answer, about } = state;
       const level = sentenceMark(state);
       const fine = PRINTING_IS_FINE.includes(answer.id);
       redraw(answerBox, [level, answer.sentence, answer.small, fine], () => [
         el('h1', { tabindex: '-1' }, mark(level), el('span', {}, answer.sentence)), (answer.small || fine) && el('p', { class: 'small' }, answer.small)]);
-      if (scene.mood !== 'calm') asking = false;             // trouble says enough by itself
+      if (!CAN_STILL_ASK.includes(answer.id)) asking = false;             // trouble says enough by itself
       redraw(doBox, [asking, answer.id, answer.button, answer.second, answer.until.length, answer.rows.length, mayCast(state), castIsUp(state), mayStopCast(state)], () => whatToDo(state));
       redraw(toldPlace, toldNow, () => told(toldNow));
       redraw(jobsBox, [answer.rows, answer.id, answer.button, answer.second, mayCast(state)], () => jobs(state));
@@ -132,7 +134,7 @@ Pages.home = {
       tell: say,
       changed(next) {
         // An old "that worked" or "that did not" is over once something else is true.
-        if (next.answer.id !== state.answer.id) { toldNow = null; if (!PRINTING_IS_FINE.includes(next.answer.id)) asking = false; }
+        if (next.answer.id !== state.answer.id) toldNow = null;
         state = next;
         draw();
       },

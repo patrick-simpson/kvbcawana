@@ -271,8 +271,20 @@ describe('home shows the answer, whatever it is', () => {
     assert.equal(words(w.page().querySelector('h1')), 'The tags stopped coming out.');
     await w.turn('home');
     await w.press('Print a test tag');
-    await w.state(told('print:out'));
-    assert.doesNotMatch(words(w.page()), /Did a tag come out/);
+    // The printer goes quiet for a moment while a tag comes out, and the app looks again: the question waits.
+    for (const quiet of ['print:printing', 'print:checking', 'print:starting', 'print:ready']) {
+      await w.state(told(quiet));
+      assert.match(words(w.page()), /Did a tag come out/, quiet);
+      assert.ok(w.button('No'), quiet);
+    }
+    for (const trouble of ['print:out', 'print:fixing', 'print:offline', 'print:shutdown']) {
+      await w.state(told(trouble));
+      assert.doesNotMatch(words(w.page()), /Did a tag come out/, trouble);
+      await w.state(told('print:ready'));
+      assert.doesNotMatch(words(w.page()), /Did a tag come out/, 'it is over, and does not come back');
+      await w.press('Print a test tag');
+      assert.match(words(w.page()), /Did a tag come out/);
+    }
   });
 
   it('a wrong passphrase says so in red, is not kept, and what is typed is not lost to a new state', async () => {
