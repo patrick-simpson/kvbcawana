@@ -446,7 +446,8 @@ function cardFacts() {
     prints: roles.print === true && roles.setupDone === true && !(quiet && CAN_WAIT.has(says.id)),
     answer: says,
     windowSeen: appWindow.inFront(), // left open behind the check-in page it tells nobody anything
-    screenUp: facts.screen.up === 'yes',
+    // With the TV gone its page is only a window on this monitor, the one with the check-in page.
+    screenUp: facts.screen.up === 'yes' && facts.screen.tv !== 'gone',
     screenMonitorId: tvMonitorId() ?? undefined,
     shutdownCardUp: Number.isFinite(facts.screen.turnsOffAt),
     night: quiet ? 'another day' : facts.night.phase,

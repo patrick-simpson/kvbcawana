@@ -206,10 +206,10 @@ describe('what the window and the rest of the app tell each other', () => {
 
 describe('the small card in the corner', () => {
   /** What the card goes by. `facts`, `id` (the answer), and what this computer is. */
-  function card({ id = 'off', night = 'club', up = 'no', turnsOffAt = NOT_KNOWN, waiting = 0, roles = {}, seen = false, clubHours = true } = {}) {
+  function card({ id = 'off', night = 'club', up = 'no', tv = 'there', turnsOffAt = NOT_KNOWN, waiting = 0, roles = {}, seen = false, clubHours = true } = {}) {
     const ctx = {
       roles: { print: true, display: false, setupDone: true, ...roles }, answer: () => ({ id }), CAN_WAIT, nobodyDue, serverModule: { inStationWindow: () => clubHours }, appWindow: { inFront: () => seen }, updatedAt: null,
-      windowFacts: { read: () => ({ night: { phase: night }, screen: { up, turnsOffAt }, labels: { waiting } }) },
+      windowFacts: { read: () => ({ night: { phase: night }, screen: { up, tv, turnsOffAt }, labels: { waiting } }) },
       require: () => ({ screen: { getAllDisplays: () => [{ id: 1 }, { id: 2 }] } }), display: { info: () => ({ monitor: { id: 2 } }) }, findDisplay: (all, saved) => all.find((d) => d.id === saved.id) || null,
     };
     return { ...run(fn('function tvMonitorId(') + fn('function inClubHours(') + fn('function cardFacts('), ctx, 'cardFacts')() };
@@ -319,6 +319,9 @@ describe('the small card in the corner', () => {
     assert.equal(shows({ night: 'another day', waiting: 2 }), null);
     assert.equal(shows({ night: 'club' }), 'fix-printer');
     assert.equal(shows({ night: 'club', up: 'yes', roles: { display: true } }), null, 'one monitor, and the screen is on it');
+    // The TV's cable is out: its page is a window on the laptop, and no tag can print there either.
+    assert.equal(shows({ night: 'club', up: 'yes', tv: 'gone', roles: { display: true } }), 'fix-printer', 'one monitor left, and it is not the TV');
+    assert.equal(shows({ night: 'club', up: 'yes', tv: NOT_KNOWN, roles: { display: true } }), null, 'it may only have blinked');
   });
 
   it('a press goes the checked way of the window, and the page it answers with is opened', async () => {
