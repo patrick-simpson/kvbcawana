@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SyncCore } from '../src/sync.js';
-import { CAST_BYTES_MAX, CAST_UPLOAD_QUIET_MS, CAST_CONVERTS_PER_HOUR, CAST_FILES_MAX, CAST_FILES_PER_HOUR, FAMILY_YOUTUBE_PER_HOUR, JOIN_FAILS_MAX, JOIN_NET_FAILS_MAX, TOKEN_TTL_MS } from '../src/cast.js';
+import { CAST_RESUME_MS, CAST_TV_SEEN_MS, CAST_BYTES_MAX, CAST_UPLOAD_QUIET_MS, CAST_CONVERTS_PER_HOUR, CAST_FILES_MAX, CAST_FILES_PER_HOUR, FAMILY_YOUTUBE_PER_HOUR, JOIN_FAILS_MAX, JOIN_NET_FAILS_MAX, TOKEN_TTL_MS } from '../src/cast.js';
 import { memoryStore, signInV2 } from './helpers.js';
 import { CLASSROOM_CLIP_PART_BYTES, CLASSROOM_FILE_PART_BYTES, fileLinkFrom, sanitizeButtons, sanitizeClassroomPress, sanitizeSignal, CAST_POINTER_PER_MIN, CAST_NOTES_MAX_BYTES } from '../../shared/classroomRemote.js';
 
@@ -1842,5 +1842,115 @@ describe('Cast: the pointer for slides', () => {
   it('the classroom room has no pointer route', async () => {
     const s = await setup();
     expect((await s.call('POST', '/v1/classroom/pointer', { x: 0.5, y: 0.5, on: true })).status).toBe(404);
+  });
+});
+
+// KVBC Awana 13 (cast-app-1): the same room comes back when the TV page reloads, the app updates or
+// the page crashes; only turning Cast off (a hard close) clears at once.
+describe('Cast: the room survives the TV page coming back', () => {
+  const putUp = async (s, token) => {
+    const text = (await s.call('POST', '/v1/cast/press', { action: 'item', data: { item: { id: 'bplaceholder', kind: 'timer', seconds: 300, title: 'Starting soon' } } }, { auth: '', cast: token }));
+    expect(text.status).toBe(200);
+  };
+
+  it('open with resume after a soft close gives the same code, keeps the presenter and what is up', async () => {
+    const s = await setup();
+    const { code } = (await s.call('POST', '/v1/cast/open', {})).body;
+    const token = (await s.call('POST', '/v1/cast/join', { code }, { auth: '' })).body.token;
+    await putUp(s, token);
+    expect((await s.call('POST', '/v1/cast/close', { soft: true })).body.soft).toBe(true);
+    s.tick(60 * 1000);
+    const again = await s.call('POST', '/v1/cast/open', { resume: true });
+    expect(again.body).toMatchObject({ ok: true, code, resumed: true });
+    // The presenter's token still works and the TV picture is still up.
+    const st = await s.call('GET', '/v1/cast/state', undefined, { auth: '', cast: token });
+    expect(st.status).toBe(200);
+    expect(st.body.stage.show?.button.kind).toBe('timer');
+    expect((await s.call('GET', '/v1/cast/screen')).body.presenter).toBe(true);
+  });
+
+  it('a crash that sent no goodbye resumes while the TV was read lately, and opens fresh when it was not', async () => {
+    const s = await setup();
+    const { code } = (await s.call('POST', '/v1/cast/open', {})).body;
+    s.tick(CAST_TV_SEEN_MS - 1000);
+    expect((await s.call('POST', '/v1/cast/open', { resume: true })).body).toMatchObject({ code, resumed: true });
+    s.tick(CAST_TV_SEEN_MS + 1000);
+    const late = (await s.call('POST', '/v1/cast/open', { resume: true })).body;
+    expect(late.resumed).toBeUndefined();
+    expect(late.code).not.toBe(code);
+  });
+
+  it('a plain open (an older page) is a fresh room, with everything cleared, as before', async () => {
+    const s = await setup();
+    const { code } = (await s.call('POST', '/v1/cast/open', {})).body;
+    const token = (await s.call('POST', '/v1/cast/join', { code }, { auth: '' })).body.token;
+    await s.call('POST', '/v1/cast/close', { soft: true });
+    const fresh = (await s.call('POST', '/v1/cast/open', {})).body;
+    expect(fresh.code).not.toBe(code);
+    expect((await s.call('GET', '/v1/cast/state', undefined, { auth: '', cast: token })).status).toBe(401);
+  });
+
+  it('a soft close only waits: joining is refused for now, and after the time is up the next read clears the room', async () => {
+    const s = await setup();
+    const { code } = (await s.call('POST', '/v1/cast/open', {})).body;
+    await s.call('POST', '/v1/cast/close', { soft: true });
+    const join = await s.call('POST', '/v1/cast/join', { code }, { auth: '' });
+    expect(join.status).toBe(503);
+    expect(join.body.reason).toBe('closing');
+    s.tick(CAST_RESUME_MS + 1000);
+    expect((await s.call('GET', '/v1/cast/screen')).body.code).toBeNull();
+    // Too late to resume: a fresh room.
+    const late = (await s.call('POST', '/v1/cast/open', { resume: true })).body;
+    expect(late.resumed).toBeUndefined();
+    expect(late.code).not.toBe(code);
+  });
+
+  it('a hard close clears at once, is final, and a soft close arriving after it does nothing', async () => {
+    const s = await setup();
+    const { code } = (await s.call('POST', '/v1/cast/open', {})).body;
+    const token = (await s.call('POST', '/v1/cast/join', { code }, { auth: '' })).body.token;
+    await putUp(s, token);
+    await s.call('POST', '/v1/cast/close', {});
+    expect((await s.call('GET', '/v1/cast/screen')).body.code).toBeNull();
+    expect((await s.call('POST', '/v1/cast/close', { soft: true })).body.soft).toBeUndefined();
+    // Cast is off: resume has nothing to bring back, and nobody can join.
+    expect((await s.call('POST', '/v1/cast/join', { code }, { auth: '' })).status).toBe(403);
+    const res = (await s.call('POST', '/v1/cast/open', { resume: true })).body;
+    expect(res.resumed).toBeUndefined();
+    expect((await s.call('GET', '/v1/cast/state', undefined, { auth: '', cast: token })).status).toBe(401);
+  });
+
+  it('a hard close after a soft one still clears at once', async () => {
+    const s = await setup();
+    const { code } = (await s.call('POST', '/v1/cast/open', {})).body;
+    const token = (await s.call('POST', '/v1/cast/join', { code }, { auth: '' })).body.token;
+    await putUp(s, token);
+    await s.call('POST', '/v1/cast/close', { soft: true });
+    await s.call('POST', '/v1/cast/close', {});
+    expect((await s.call('POST', '/v1/cast/open', { resume: true })).body.resumed).toBeUndefined();
+  });
+});
+
+// KVBC Awana 13 (cast-app-2): the TV's read says when a presenter or the desk last pressed, so a slide
+// left up can stop counting as use.
+describe('Cast: touchedAt on the TV\'s read', () => {
+  it('is the last press by a presenter or the desk, never the TV putting a video away', async () => {
+    const s = await setup();
+    const { code } = (await s.call('POST', '/v1/cast/open', {})).body;
+    expect((await s.call('GET', '/v1/cast/screen')).body.touchedAt).toBe(0);
+    const token = (await s.call('POST', '/v1/cast/join', { code }, { auth: '' })).body.token;
+    s.tick(5000);
+    const item = { action: 'item', data: { item: { id: 'bplaceholder', kind: 'timer', seconds: 300, title: 'Starting soon' } } };
+    expect((await s.call('POST', '/v1/cast/press', item, { auth: '', cast: token })).status).toBe(200);
+    const first = (await s.call('GET', '/v1/cast/screen')).body.touchedAt;
+    expect(first).toBeGreaterThan(0);
+    s.tick(2 * 60 * 60 * 1000);
+    // The TV itself taking a video down is not someone being there.
+    await s.call('POST', '/v1/cast/screen/back', {});
+    expect((await s.call('GET', '/v1/cast/screen')).body.touchedAt).toBe(first);
+    // The desk's press is.
+    s.tick(1000);
+    expect((await s.call('POST', '/v1/cast/desk/press', { action: 'black', data: { on: true } })).status).toBe(200);
+    expect((await s.call('GET', '/v1/cast/screen')).body.touchedAt).toBe(first + 2 * 60 * 60 * 1000 + 1000);
   });
 });

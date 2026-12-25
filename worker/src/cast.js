@@ -160,6 +160,10 @@ const FAILS_KEY = 'cast:fails';
 /** Networks remembered in one window's count (a scan from more is still counted overall). */
 const FAILS_NETS_MAX = 200;
 export const CODE_DIGITS = 6;
+/** The TV page unloaded (a reload, an update, a crash): its room waits this long for it to come back. */
+export const CAST_RESUME_MS = 3 * 60 * 1000;
+/** A TV last read this recently (it reads every 2 minutes while idle) may be resumed after a crash that sent no goodbye. */
+export const CAST_TV_SEEN_MS = 5 * 60 * 1000;
 /** A presenter quiet this long no longer holds the room (the next one may join). */
 export const PRESENTER_IDLE_MS = 30 * 60 * 1000;
 export const YOUTUBE_PER_HOUR = 60;
@@ -246,6 +250,10 @@ export class Cast {
     this.fetchFn = fetchFn || ((u, i) => fetch(u, i));
     /** When each presenter token was last used (hash -> ms), memory only. @type {Map<string, number>} */
     this.seen = new Map();
+    /** When a presenter or the desk last pressed anything (ms), memory only: the TV page's "was anyone here lately". */
+    this.pressAt = 0;
+    /** When the TV page last read the room (ms), memory only: a Worker restart means a fresh room, as before. */
+    this.tvSeenAt = 0;
     /** YouTube searches this hour, and answers kept a while. */
     this.searches = { n: 0, since: 0 };
     /** The family calendar's own count (FAMILY_YOUTUBE_PER_HOUR). */
@@ -264,6 +272,7 @@ export class Cast {
       storage, now, ring, fetchFn,
       room: { what: 'cast', buttonsKey: 'cast:buttons', stageKey: 'cast:stage', filePrefix: 'castmeta:', partPrefix: 'castpart:', cast: true },
     });
+    this.engine.onPress = (/** @type {string} */ who) => { if (who === DESK || /^[0-9a-f]{64}$/.test(who)) this.pressAt = this.now(); };
     // A file's speaker notes go with it, however it goes (the room cleared, an eviction).
     this.engine.onFileDeleted = (/** @type {string} */ id) => storage.delete(NOTES_PREFIX + id);
     /** Per presenter token this hour (hash -> counts), memory only. @type {Map<string, { since: number, files: number, converts: number }>} */
@@ -395,7 +404,7 @@ export class Cast {
 
   /**
    * @returns {Promise<{ code: string | null, at: number, tokens: { hash: string, at: number }[], revealAt: number,
-   *   pass: { hash: string, at: number, by: string } | null, passed: { hash: string, at: number }[], localSlides: boolean }>}
+   *   pass: { hash: string, at: number, by: string } | null, passed: { hash: string, at: number }[], localSlides: boolean, closing: number }>}
    */
   async roomDoc() {
     const d = await this.storage.get(ROOM_KEY);
@@ -409,6 +418,8 @@ export class Cast {
       passed: Array.isArray(d?.passed) ? d.passed.filter((/** @type {any} */ x) => typeof x?.hash === 'string') : [],
       // The lobby computer can make slides itself (POST /v1/cast/open {localSlides}): kept with the room.
       localSlides: d?.localSlides === true,
+      // Set by a soft close (the TV page unloaded): when. 0 = not closing.
+      closing: Number(d?.closing) || 0,
     };
   }
 
@@ -430,23 +441,56 @@ export class Cast {
   }
 
   /**
-   * POST /v1/cast/open {localSlides?} (the Cast screen): a fresh code; whatever was up and every
-   * token goes. `localSlides: true` = this computer can make slides from a PowerPoint itself
+   * POST /v1/cast/open {localSlides?, resume?} (the Cast screen): a fresh code; whatever was up and
+   * every token goes. `localSlides: true` = this computer can make slides from a PowerPoint itself
    * (owner 2026-11-29); a room opened without it has none.
+   * `resume: true` (the page reloading, the app updating or restarting, a crash): the SAME room
+   * comes back (code, tokens, files, what is up) when it was never closed for real and the TV was
+   * seen lately (or only softly closed, within CAST_RESUME_MS). Anything else opens fresh, as ever.
    * @param {any} [body]
    */
   async open(body) {
+    const t = this.now();
+    if (body?.resume === true) {
+      const room = await this.roomDoc();
+      const away = room.closing ? t - room.closing <= CAST_RESUME_MS : this.tvSeenAt > 0 && t - this.tvSeenAt <= CAST_TV_SEEN_MS;
+      if (room.code && away) {
+        const localSlides = body?.localSlides === true;
+        this.tvSeenAt = t;
+        if (room.closing || room.localSlides !== localSlides) await this.storage.put(ROOM_KEY, { ...room, closing: 0, localSlides });
+        return json({ ok: true, code: room.code, resumed: true });
+      }
+    }
     await this.clear();
-    const room = { code: newCode(), at: this.now(), tokens: [], ...(body?.localSlides === true ? { localSlides: true } : {}) };
+    const room = { code: newCode(), at: t, tokens: [], ...(body?.localSlides === true ? { localSlides: true } : {}) };
     await this.storage.put(ROOM_KEY, room);
+    this.tvSeenAt = t;
     return json({ ok: true, code: room.code });
   }
 
-  /** POST /v1/cast/close (the Cast screen, KVBC Awana turning Cast off): no code, nothing kept. */
-  async close() {
+  /**
+   * POST /v1/cast/close {soft?} (the Cast screen, KVBC Awana turning Cast off): no code, nothing kept.
+   * `soft: true` (the TV page unloading: it cannot tell a reload from a quit) only marks the room
+   * closing for CAST_RESUME_MS; a page that comes back resumes it, else the next read clears it
+   * (`settle`). A soft close never beats a hard one: with no room open it does nothing.
+   * @param {any} [body]
+   */
+  async close(body) {
+    if (body?.soft === true) {
+      const room = await this.roomDoc();
+      if (!room.code) return json({ ok: true });
+      if (!room.closing) await this.storage.put(ROOM_KEY, { ...room, closing: this.now() });
+      return json({ ok: true, soft: true });
+    }
     await this.clear();
     await this.storage.put(ROOM_KEY, { code: null, at: this.now(), tokens: [] });
     return json({ ok: true });
+  }
+
+  /** A soft-closed room whose time is up is closed for real now (lazy: no alarm). Called before the reads that matter. */
+  async settle() {
+    const room = await this.roomDoc();
+    if (room.code && room.closing && this.now() - room.closing > CAST_RESUME_MS) await this.close();
   }
 
   /** This window's wrong codes (stored). @returns {Promise<{ since: number, n: number, nets: Record<string, number> }>} */
@@ -472,8 +516,10 @@ export class Cast {
     const hash = await hashOf(token);
     const fails = await this.failsDoc();
     if ((fails.nets[net] || 0) >= JOIN_NET_FAILS_MAX) return fail('Too many wrong codes. Wait a few minutes, then try again.', 429, { reason: 'locked', retryAfterMs: JOIN_WINDOW_MS - (t - fails.since) });
+    await this.settle();
     const room = await this.roomDoc();
     if (!room.code) return fail('Cast is not turned on. Turn it on from the lobby computer, then use the code it shows.', 403, { reason: 'off' });
+    if (room.closing) return fail('The TV is starting again. Wait a moment, then try again.', 503, { reason: 'closing', retryAfterMs: Math.max(1000, CAST_RESUME_MS - (t - room.closing)) });
     const refused = () => fail('That code did not connect. Check the numbers on the TV and try again. If they are right, someone is still connected. They can tap Pass the remote, or Disconnect. If that was you on another page or device, go back to it, or ask the church\u2019s tech helper to disconnect it.', 403, { reason: 'refused' });
     // A live pass code: the presenter's spot changes hands (whoever presents now is let go).
     const pass = room.pass && t - room.pass.at <= CAST_PASS_TTL_MS && room.tokens.some((x) => x.hash === room.pass?.by) ? room.pass : null;
@@ -517,6 +563,7 @@ export class Cast {
   async tokenOf(request) {
     const raw = (request.headers.get('X-Cast-Token') || '').trim();
     if (!TOKEN_RE.test(raw)) return null;
+    await this.settle();
     const room = await this.roomDoc();
     if (!room.code) return null;
     const hash = await hashOf(raw);
@@ -1012,10 +1059,12 @@ export class Cast {
    * 2 minutes otherwise; a join rings it so it reads at once).
    */
   async screen() {
+    await this.settle();
+    this.tvSeenAt = this.now();
     const room = await this.roomDoc();
     const res = await this.engine.readStage(true);
     const body = await res.json();
-    return json({ ...body, code: room.code, revealAt: room.revealAt, presenter: this.presenterLive(room, this.now()), house: sanitizeHouse(await this.houseDoc()) });
+    return json({ ...body, code: room.code, revealAt: room.revealAt, touchedAt: this.pressAt, presenter: this.presenterLive(room, this.now()), house: sanitizeHouse(await this.houseDoc()) });
   }
 
   /* ── PowerPoint into slides ── */
@@ -1337,7 +1386,7 @@ export function mountCast(registry, core) {
   const presenter = presenterGuard(core);
   // The Cast screen (signed in).
   registry.add('POST', '/v1/cast/open', 'session', async ({ body }) => c().open(await body()));
-  registry.add('POST', '/v1/cast/close', 'session', async () => c().close());
+  registry.add('POST', '/v1/cast/close', 'session', async ({ body }) => c().close(await body()));
   registry.add('GET', '/v1/cast/screen', 'session', async () => c().screen());
   registry.add('GET', '/v1/cast/screen/files/:id', 'session', async ({ params }) => c().readFile(params.id));
   registry.add('POST', '/v1/cast/screen/now', 'session', async ({ body }) => c().engine.putNow(await body()));

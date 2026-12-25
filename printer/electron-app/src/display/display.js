@@ -83,6 +83,9 @@ function createDisplay(opts) {
   const dir = path.join(opts.userData, 'display');
   const statePath = path.join(dir, 'state.json');
   const sourcesPath = path.join(dir, 'sources.json');
+  // The club night whose opening already ended Cast (castEndedFor below): its own small file,
+  // because state.json is rewritten by older apps and must not gain fields (KVBC Awana 13).
+  const castEndedPath = path.join(dir, 'cast-ended.json');
   const logPath = path.join(dir, 'display.log');
   const staticFile = (name) => path.join(opts.staticDir, name);
 
@@ -156,7 +159,7 @@ function createDisplay(opts) {
   });
   // Clicker mode (owner 2026-12-02, cast-clicker.js): the church's clicker drives Cast's Next /
   // Back / Black whichever window has focus. Never left on: see stop() callers.
-  const castClicker = createCastClicker({ globalShortcut, log });
+  const castClicker = createCastClicker({ globalShortcut, log, onChange: () => updateTray() });
 
   let running = false;
   // The downstairs classroom's black board: SMART Ink's toolbar coming up (a
@@ -492,8 +495,14 @@ function createDisplay(opts) {
   const currentWindow = () => displayWindow(now(), sources, hours());
   let lastReason = null;
   // The club night (its dateKey) whose opening already ended a Cast left on from earlier.
-  // Memory only. A Cast switched on by hand during the window is not ended again.
+  // A Cast switched on by hand during the window is not ended again. Kept in cast-ended.json
+  // too, so an update or a restart inside the window does not end that Cast (loadState).
   let castEndedFor = null;
+  function markCastEnded(dateKey) {
+    if (castEndedFor === dateKey) return;
+    castEndedFor = dateKey;
+    writeJson(castEndedPath, { dateKey });
+  }
 
   /**
    * The schedule itself has the screen up right now (inside the window and
@@ -531,7 +540,7 @@ function createDisplay(opts) {
     // when the club night's window opens and Cast is the chosen screen, turn it off as the
     // tray would. castOff re-runs evaluate with the earlier screen chosen, so stop here.
     if (win.inWindow && state.settings.screen === 'cast' && castEndedFor !== win.dateKey && !SMOKE) {
-      castEndedFor = win.dateKey;
+      markCastEnded(win.dateKey);
       log('cast off: club night');
       castOff();
       return;
@@ -781,7 +790,7 @@ function createDisplay(opts) {
     state.castReturn = state.settings.screen;
     // Cast switched on by hand inside a club night's window stays on for that night.
     const w = currentWindow();
-    if (w.inWindow) castEndedFor = w.dateKey;
+    if (w.inWindow) markCastEnded(w.dateKey);
     saveState();
     log('cast on (was', state.castReturn, ')');
     showScreen('cast');
@@ -791,6 +800,7 @@ function createDisplay(opts) {
   /** Cast off: back to the screen before it; main.js closes the room (no code, nothing kept). */
   function castOff() {
     castClicker.stop('cast off');
+    sweepSlideFolders();
     if (state.settings.screen !== 'cast') return;
     const back = typeof state.castReturn === 'string' && state.castReturn !== 'cast' ? state.castReturn : 'lobby';
     log('cast off, back to', back);
@@ -1224,6 +1234,11 @@ function createDisplay(opts) {
     });
   }
 
+  /** A presenter's deck left unscrambled in the temp folder by a crash or an update goes (slides-local.js sweepWorkDirs). */
+  function sweepSlideFolders() {
+    try { if (typeof slides.sweepOld === 'function') slides.sweepOld(); } catch { /* best effort */ }
+  }
+
   /** { local } for the TV page and the desk: can this computer make slides itself? */
   async function castSlides(event) {
     if (!fromCastTv(event) && !fromDesk(event)) return { local: false };
@@ -1406,6 +1421,9 @@ function createDisplay(opts) {
         { label: 'Cast (screen sharing)', type: 'checkbox', checked: state.settings.screen === 'cast', click: () => (state.settings.screen === 'cast' ? castOff() : castOn()) },
         { label: 'Clear the TV and show the code', enabled: state.settings.screen === 'cast', click: askCastReset },
         { label: 'Disconnect the presenter', enabled: state.settings.screen === 'cast', click: castKick },
+        // Clicker mode takes PageDown, PageUp, B and . from every program: while it is on, the
+        // tray says so, and one click gives the keys back.
+        ...(castClicker.isOn() ? [{ label: 'Clicker is on (click to turn off)', type: 'checkbox', checked: true, click: () => castClicker.stop('turned off from the tray', { tell: 'tray' }) }] : []),
       ],
     };
   }
@@ -1496,6 +1514,8 @@ function createDisplay(opts) {
       saveState();
     }
     sources = { schedule: null, feed: null, fetchedAt: 0, ...readJson(sourcesPath, {}) };
+    const ended = readJson(castEndedPath, null);
+    castEndedFor = ended && typeof ended.dateKey === 'string' ? ended.dateKey : null;
   }
 
   /** @param {{ firstRun?: boolean }} [how]  firstRun: the role was just turned on (the wizard) */
@@ -1513,6 +1533,7 @@ function createDisplay(opts) {
       process.on('unhandledRejection', (reason) => { log('unhandled rejection', reason instanceof Error ? reason : new Error(String(reason))); });
     }
     loadState();
+    sweepSlideFolders();
     wireSession();
     wireIpc();
     log(`start ${opts.version()}`, { site: SITE, argv: process.argv.slice(1), clockOffset: CLOCK_OFFSET });

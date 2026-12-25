@@ -29,6 +29,7 @@
 
 const { spawn: realSpawn, execFile: realExecFile } = require('node:child_process');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -41,6 +42,15 @@ const SLIDES_MAX = 40 * 1024 * 1024;
 /** The phone's scrambled upload: the file plus a 12-byte IV and a 16-byte tag. */
 const UPLOAD_MAX = SLIDES_MAX + 28;
 const EXPORT_TIMEOUT_MS = 90000;
+/** A phone's PowerPoint gets less: the Worker gives it 150 s in all (worker/src/cast.js
+ * LOCAL_DEADLINE_MS), and one that has not finished in 45 s will not finish soon. The cloud
+ * starts from zero, so the sooner it is told the better. */
+const PHONE_TIMEOUT_MS = 45000;
+/** A phone's job that has waited this long behind another PowerPoint job (the desk's import
+ * runs up to 240 s) is handed to the cloud at once instead of at the Worker's 150 s. */
+const PHONE_QUEUE_WAIT_MS = 20000;
+/** A 'no PowerPoint' answer is asked again after this long (a 'yes' is kept). */
+const NO_POWERPOINT_RECHECK_MS = 30000;
 /** After PowerShell's 'exit', how long its output may still be arriving before 'close' (a
  * grandchild holding the pipes would otherwise keep 'close' away for ever). */
 const CLOSE_GRACE_MS = 250;
@@ -127,6 +137,36 @@ async function killStrays({ running, before, list, kill, log, what }) {
   if (strays.length) log(`${what}: stopped ${strays.length} PowerPoint that hung before it was named`);
 }
 
+/** The working folders this app makes under the temp folder: mkdtemp's name plus 6 characters
+ * (slides-local.js 'kvbc-slides-', deck-import.js 'kvbc-deck-'). Nothing else matches. */
+const WORK_DIR_RE = /^kvbc-(slides|deck)-[A-Za-z0-9]{6}$/;
+const WORK_DIR_MAX_AGE_MS = 10 * 60 * 1000;
+
+/**
+ * A presenter's deck is unscrambled into one of those folders for PowerPoint, and removed
+ * in a `finally`. A crash or an update in the middle skips that, so at the display's start
+ * and at Cast off any such folder older than 10 minutes is removed (a job takes 4 minutes at
+ * the very most). Exact names only, real folders only (a link is never followed), never
+ * logs a name. Returns how many went. Never throws.
+ * @param {string} tmpDir @param {number} [now] @param {number} [maxAgeMs]
+ */
+function sweepWorkDirs(tmpDir, now = Date.now(), maxAgeMs = WORK_DIR_MAX_AGE_MS) {
+  let removed = 0;
+  let names = [];
+  try { names = fs.readdirSync(tmpDir); } catch { return 0; }
+  for (const name of names) {
+    if (!WORK_DIR_RE.test(name)) continue;
+    const dir = path.join(tmpDir, name);
+    try {
+      const st = fs.lstatSync(dir);
+      if (!st.isDirectory() || st.isSymbolicLink() || now - st.mtimeMs < maxAgeMs) continue;
+      fs.rmSync(dir, { recursive: true, force: true });
+      removed += 1;
+    } catch { /* locked (PowerPoint still has the file) or gone */ }
+  }
+  return removed;
+}
+
 class SlidesFailure extends Error {
   /** @param {string} reason @param {string} message */
   constructor(reason, message) { super(message); this.reason = reason; }
@@ -200,18 +240,28 @@ function createSlidesLocal(deps = {}) {
   const fetchFn = deps.fetch || ((...a) => globalThis.fetch(...a));
   const listPowerPoint = deps.listPowerPoint || (() => powerPointPids(execFile, platform));
   const closeGraceMs = deps.closeGraceMs ?? CLOSE_GRACE_MS;
+  const now = deps.now || (() => Date.now());
+  const phoneQueueWaitMs = deps.phoneQueueWaitMs ?? PHONE_QUEUE_WAIT_MS;
   /** @type {Promise<boolean> | null} */
   let available = null;
+  let availableYes = false;
+  let availableAt = 0;
   let chain = Promise.resolve();
 
-  /** True when Microsoft PowerPoint is installed (HKCR\PowerPoint.Application\CurVer); asked once. */
+  /** True when Microsoft PowerPoint is installed (HKCR\\PowerPoint.Application\\CurVer). A 'yes'
+   * is kept for good; a 'no' (or a registry call that timed out) is asked again after 30 s,
+   * so a PowerPoint installed or repaired later is noticed without restarting the app. */
   function powerPointAvailable() {
-    if (!available) {
-      available = platform !== 'win32' ? Promise.resolve(false) : new Promise((resolve) => {
+    if (!available || (!availableYes && now() - availableAt >= NO_POWERPOINT_RECHECK_MS)) {
+      availableAt = now();
+      availableYes = false;
+      const asked = platform !== 'win32' ? Promise.resolve(false) : new Promise((resolve) => {
         try {
           execFile('reg', ['query', 'HKCR\\PowerPoint.Application\\CurVer'], { windowsHide: true, timeout: 10000 }, (err) => resolve(!err));
         } catch { resolve(false); }
       });
+      available = asked;
+      asked.then((yes) => { if (available === asked) availableYes = yes === true; });
     }
     return available;
   }
@@ -286,8 +336,27 @@ function createSlidesLocal(deps = {}) {
    * @param {{ timeoutMs?: number }} [o]
    * @returns {Promise<Uint8Array>}
    */
-  function exportPdf(bytes, ext, { timeoutMs = deps.timeoutMs || EXPORT_TIMEOUT_MS } = {}) {
-    return queued(async () => {
+  function exportPdf(bytes, ext, { timeoutMs = deps.timeoutMs || EXPORT_TIMEOUT_MS, maxWaitMs = 0 } = {}) {
+    // maxWaitMs (a phone's job): when the job has not started after this long, because a
+    // desk import or another job holds the one PowerPoint, answer 'busy' now. The Worker
+    // then gives the job to the cloud at once instead of at its 150 s. The job, when its
+    // turn finally comes, sees it was given up and does nothing.
+    let abandoned = false;
+    let started = false;
+    let waitTimer = null;
+    const gaveUp = maxWaitMs > 0 ? new Promise((_, reject) => {
+      waitTimer = setTimeout(() => {
+        if (started) return;
+        abandoned = true;
+        log(`slides: a job waited over ${Math.round(maxWaitMs / 1000)} s behind another PowerPoint job`);
+        reject(new SlidesFailure('busy', 'PowerPoint is busy with another file.'));
+      }, maxWaitMs);
+    }) : null;
+    if (gaveUp) gaveUp.catch(() => {});
+    const run = queued(async () => {
+      started = true;
+      clearTimeout(waitTimer);
+      if (abandoned) throw new SlidesFailure('busy', 'PowerPoint is busy with another file.');
       if (!KINDS.includes(ext)) throw new SlidesFailure('type', 'That file is not a PowerPoint.');
       if (!(await powerPointAvailable())) throw new SlidesFailure('no-powerpoint', 'PowerPoint is not installed here.');
       const dir = await fsp.mkdtemp(path.join(tempDir, 'kvbc-slides-'));
@@ -308,6 +377,9 @@ function createSlidesLocal(deps = {}) {
         await fsp.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }).catch(() => log('slides: could not delete the working folder'));
       }
     });
+    if (!gaveUp) return run;
+    run.then(() => clearTimeout(waitTimer), () => clearTimeout(waitTimer));
+    return Promise.race([run, gaveUp]);
   }
 
   /**
@@ -360,7 +432,7 @@ function createSlidesLocal(deps = {}) {
       // PowerPoint draws it (IP-20261202-02): never opened here; the cloud's sandboxed job,
       // with no network, makes it.
       if (linksOutside(file)) throw new SlidesFailure('type', 'The PowerPoint links to files outside it.');
-      const pdf = await exportPdf(file, 'pptx');
+      const pdf = await exportPdf(file, 'pptx', { timeoutMs: deps.timeoutMs || PHONE_TIMEOUT_MS, maxWaitMs: phoneQueueWaitMs });
       // The speaker notes, sealed with the same key, BEFORE the slides (the cloud job's
       // order); optional: a notes problem never stops the slides.
       try {
@@ -387,10 +459,17 @@ function createSlidesLocal(deps = {}) {
   }
 
   // queued is handed to deck-import.js too, so every PowerPoint job waits its turn.
-  return { powerPointAvailable, exportPdf, convertSlides, convertRemote, queued };
+  /** Remove old working folders (see sweepWorkDirs); logs only a count. */
+  function sweepOld() {
+    const n = sweepWorkDirs(tempDir, now());
+    if (n) log(`slides: removed ${n} old working folder${n === 1 ? '' : 's'} left behind`);
+    return n;
+  }
+
+  return { powerPointAvailable, exportPdf, convertSlides, convertRemote, queued, sweepOld };
 }
 
 module.exports = {
   createSlidesLocal, openUpload, kindOf, magic, powerPointPids, killStrays,
-  EXPORT_PS, CLOSE_GRACE_MS, PDF_MAX, SLIDES_MAX, EXPORT_TIMEOUT_MS, CONV_ID_RE, SlidesFailure,
+  EXPORT_PS, sweepWorkDirs, WORK_DIR_RE, CLOSE_GRACE_MS, PDF_MAX, SLIDES_MAX, EXPORT_TIMEOUT_MS, PHONE_TIMEOUT_MS, PHONE_QUEUE_WAIT_MS, CONV_ID_RE, SlidesFailure,
 };

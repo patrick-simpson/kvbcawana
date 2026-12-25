@@ -804,7 +804,7 @@ export function tvWords({ stage, now, screenOnline }, opts = {}) {
     return screenOnline
       // Nothing up: the TV is on its house slide (the church logo; owner 2026-11-11).
       ? { main: opts.short ? 'Nothing yet: the house slide' : 'Nothing yet. The TV is showing the church logo.', sub: '', online: true }
-      : { main: 'The TV is not answering right now.', sub: 'It may be turning on. Anything you send will show when it does.', online: false };
+      : { main: 'The TV is not answering right now.', sub: 'The TV may be starting again. Keep this page open. Anything you send will show when it does.', online: false };
   }
   const mine = now && now.button === shown.id ? now : null;
   let sub = '';
@@ -1111,15 +1111,25 @@ export const TV_POLL_IN_USE_MS = 30 * 1000;
 /** The TV's backup read when nobody is connected and nothing is up (the doorbell still reads at once). */
 export const TV_POLL_IDLE_MS = 120 * 1000;
 
+/** Something left up on the TV counts as use only while a presenter or the desk was there this recently. */
+export const CAST_SHOW_STALE_MS = 90 * 60 * 1000;
+
 /**
- * Whether Cast is in use now: something on the TV, a presenter connected, or the code
- * being shown (asked for within revealMs). A click or key on the TV counts too, but the
- * page notes that itself.
- * @param {{ stage?: any, presenter?: boolean, revealAt?: number, now: number, revealMs: number }} s
+ * Whether Cast is in use now: a presenter connected, something on the TV that a presenter or
+ * the desk put up or pressed within CAST_SHOW_STALE_MS (`touchedAt`: the Worker's last press, 0
+ * when it does not say; the stage's own `at` counts too), a video playing, or the code being
+ * shown (asked for within revealMs). A click or key on the TV counts too, but the page notes
+ * that itself. A slide left up by someone who has gone home is NOT use (KVBC Awana 13), so
+ * the hour unused can turn Cast off and clear the room.
+ * @param {{ stage?: any, presenter?: boolean, revealAt?: number, now: number, revealMs: number, touchedAt?: number, playing?: boolean }} s
  */
-export function castInUse({ stage, presenter, revealAt, now, revealMs }) {
-  if (stage && stage.show) return true;
-  if (presenter === true) return true;
+export function castInUse({ stage, presenter, revealAt, now, revealMs, touchedAt, playing }) {
+  if (presenter === true || playing === true) return true;
+  if (stage && stage.show) {
+    const at = Math.max(Number(touchedAt) || 0, Number(stage.show.at) || 0);
+    // No time at all (an older Worker): as before, up means in use.
+    if (!at || now - at < CAST_SHOW_STALE_MS) return true;
+  }
   const at = Number(revealAt) || 0;
   return at > 0 && now - at < revealMs;
 }

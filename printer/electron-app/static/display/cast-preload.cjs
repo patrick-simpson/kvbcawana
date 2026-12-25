@@ -40,6 +40,12 @@ if (window.location.origin === 'https://cast.kvbchurch.org') {
       ipcRenderer.removeAllListeners('cast:clicker-key');
       ipcRenderer.on('cast:clicker-key', (_event, press) => { if (press === 'next' || press === 'back' || press === 'black') fn(press); });
     },
+    // Clicker mode ended by the app (the tray, or 30 minutes with no press): fn('tray' | 'idle').
+    onClickerOff: (fn) => {
+      if (typeof fn !== 'function') return;
+      ipcRenderer.removeAllListeners('cast:clicker-off');
+      ipcRenderer.on('cast:clicker-off', (_event, why) => fn(why === 'idle' ? 'idle' : 'tray'));
+    },
     // 'mica' when the desk window has the Mica material, else ''.
     material: (process.argv.find((a) => a.startsWith('--awana-cast-material=')) || '').slice('--awana-cast-material='.length) === 'mica' ? 'mica' : '',
   });

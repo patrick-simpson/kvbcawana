@@ -770,7 +770,7 @@ describe('display: Cast on and off (real createDisplay with a stand-in Electron)
     });
     const saved = () => JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
     const logText = () => { try { return fs.readFileSync(path.join(dir, 'display.log'), 'utf8'); } catch { return ''; } };
-    return { display, casts, saved, logText };
+    return { display, casts, saved, logText, userData };
   }
 
   it('Cast on then off leaves the classroom computer\'s changed hours and shutdown exactly as they were', () => {
@@ -842,6 +842,53 @@ describe('display: Cast on and off (real createDisplay with a stand-in Electron)
       expect(saved().settings.screen).toBe('cast');
       expect(casts).toEqual([true]);
     } finally { display.stop(); clock.mock.restore(); }
+  });
+
+  it('Cast that already ended tonight, or was turned on by hand tonight, is not ended again by a restart inside the window (KVBC Awana 13)', () => {
+    const clock = mock.method(Date, 'now', () => at('2026-11-11T16:30:00'));
+    const first = setup({ settings: { screen: 'lobby' } });
+    let second;
+    try {
+      first.display.start();
+      first.display.castOn(); // by hand, in the window: stays on for the night
+      first.display.stop(); // an update, a crash, a restart
+      expect(fs.existsSync(path.join(first.userData, 'display', 'cast-ended.json'))).toBe(true);
+      const casts = [];
+      const { createDisplay } = loadDisplayModule();
+      second = createDisplay({
+        userData: first.userData, staticDir: first.userData, iconPath: '', isPackaged: false, version: () => '0.0.0', quietStart: true,
+        getAutostart: () => false, setAutostart() {}, onChange() {}, onCast: (on) => casts.push(on),
+      });
+      second.start();
+      second.requestShow();
+      expect(second.info().settings.screen).toBe('cast');
+      expect(casts).toEqual([]);
+      // Nothing new went into state.json.
+      second.stop();
+      const state = JSON.parse(fs.readFileSync(path.join(first.userData, 'display', 'state.json'), 'utf8'));
+      expect(state.castEndedFor).toBe(undefined); // nothing new in state.json
+    } finally { first.display.stop(); if (second) second.stop(); clock.mock.restore(); }
+  });
+
+  it('a Cast left on past an earlier night is still ended when a new club night opens', () => {
+    let nowMs = at('2026-11-11T16:30:00');
+    const clock = mock.method(Date, 'now', () => nowMs);
+    const a = setup({ settings: { screen: 'lobby' } });
+    let b;
+    try {
+      a.display.start();
+      a.display.castOn();
+      a.display.stop();
+      nowMs = at('2026-11-18T16:05:00'); // the next Wednesday
+      const casts = [];
+      const { createDisplay } = loadDisplayModule();
+      b = createDisplay({
+        userData: a.userData, staticDir: a.userData, iconPath: '', isPackaged: false, version: () => '0.0.0', quietStart: true,
+        getAutostart: () => false, setAutostart() {}, onChange() {}, onCast: (on) => casts.push(on),
+      });
+      b.start();
+      expect(casts).toEqual([false]);
+    } finally { a.display.stop(); if (b) b.stop(); clock.mock.restore(); }
   });
 
   it('Cast turned on again by hand after the window ended it stays on', () => {

@@ -14,7 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { crc32, deflateRawSync } = require('node:zlib');
 const { webcrypto } = require('node:crypto');
-const { createSlidesLocal, openUpload, kindOf, EXPORT_PS, PDF_MAX } = require('../src/display/slides-local');
+const { createSlidesLocal, openUpload, kindOf, sweepWorkDirs, EXPORT_PS, PDF_MAX } = require('../src/display/slides-local');
 const notesPort = require('../src/display/pptx-notes');
 
 const subtle = webcrypto.subtle;
@@ -206,6 +206,41 @@ describe('exportPdf', () => {
     await a; await b;
     assert.equal(runs.length, 2);
     assert.ok(runs[1].opts.env.AWANA_SLIDES_IN.endsWith('in.odp'));
+  });
+  it('a job that waits over its limit behind another is answered busy at once; its turn then does nothing', async () => {
+    let release;
+    const first = new Promise((r) => { release = r; });
+    const { s, runs } = make({ script: (run, n) => (n === 1 ? { wait: first } : {}) });
+    const a = s.exportPdf(deck(), 'pptx');
+    const b = s.exportPdf(deck(), 'pptx', { maxWaitMs: 40 });
+    const t0 = Date.now();
+    await assert.rejects(b, (e) => e.reason === 'busy');
+    assert.ok(Date.now() - t0 < 1000, 'answered long before the first job ended');
+    release();
+    await a;
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(runs.length, 1, 'PowerPoint is never asked for the job that was given up');
+  });
+  it('a job whose turn comes inside its limit runs normally', async () => {
+    const { s, runs } = make();
+    assert.ok((await s.exportPdf(deck(), 'pptx', { maxWaitMs: 500 })).length > 0);
+    assert.equal(runs.length, 1);
+  });
+  it('powerPointAvailable keeps a yes but asks again after a no (a PowerPoint installed later is noticed)', async () => {
+    let t = 1000;
+    let installed = false;
+    let calls = 0;
+    const s = createSlidesLocal({ platform: 'win32', now: () => t, execFile: (c, a, o, cb) => { calls++; cb(installed ? null : new Error('none'), '', ''); } });
+    assert.equal(await s.powerPointAvailable(), false);
+    assert.equal(await s.powerPointAvailable(), false);
+    assert.equal(calls, 1, 'a no is not asked again at once');
+    installed = true;
+    t += 31000;
+    assert.equal(await s.powerPointAvailable(), true);
+    installed = false;
+    t += 600000;
+    assert.equal(await s.powerPointAvailable(), true);
+    assert.equal(calls, 2, 'a yes is kept');
   });
   it('powerPointAvailable reads HKCR\\PowerPoint.Application\\CurVer once; never on another system', async () => {
     const calls = [];
@@ -414,6 +449,28 @@ describe('the phone\'s upload (convertRemote)', () => {
     const c = server({ job: await scramble(deck(), key), key, resultStatus: 409 });
     assert.equal((await make({ fetch: c.fetch }).s.convertRemote(ID, { base: BASE, session: 's' })).ok, false);
     assert.equal(c.calls.at(-1).url, `${URL0}/failed`);
+  });
+  it('a phone job queued behind a long desk job goes straight back to the cloud, and gets the shorter time-out', async () => {
+    const key = newKey();
+    const srv = server({ job: await scramble(deck(), key), key });
+    let release;
+    const hold = new Promise((r) => { release = r; });
+    const tempDir = tempRoot();
+    const fake = fakeSpawner((run, n) => (n === 1 ? { wait: hold } : {}));
+    const s = createSlidesLocal({ platform: 'win32', tempDir, spawn: fake.spawn, execFile: yes, fetch: srv.fetch, phoneQueueWaitMs: 40 });
+    const desk = s.exportPdf(deck(), 'pptx');
+    const r = await s.convertRemote(ID, { base: BASE, session: 's' });
+    assert.deepEqual(r, { ok: false, reason: 'busy' });
+    assert.equal(srv.calls.at(-1).url, `${URL0}/failed`, 'the cloud is told at once');
+    release();
+    await desk;
+    assert.equal(fake.runs.length, 1);
+  });
+  it('the phone gets 45 s, the desk 90 s', () => {
+    const { PHONE_TIMEOUT_MS, EXPORT_TIMEOUT_MS } = require('../src/display/slides-local');
+    assert.equal(PHONE_TIMEOUT_MS, 45000);
+    assert.equal(EXPORT_TIMEOUT_MS, 90000);
+    assert.ok(PHONE_TIMEOUT_MS < 150000 / 2);
   });
   it('a job that is not waiting (404) is left alone; a bad id, no sign-in or another address asks nothing', async () => {
     const key = newKey();
@@ -662,5 +719,41 @@ describe('the end of a PowerShell run (IP-20261202-14)', () => {
     assert.deepEqual(await powerPointPids((c, a, o, cb) => cb(null, 'INFO: No tasks are running which match the specified criteria.\r\n', ''), 'win32'), []);
     assert.equal(await powerPointPids((c, a, o, cb) => cb(new Error('no')), 'win32'), null);
     assert.deepEqual(await powerPointPids(() => { throw new Error('asked'); }, 'linux'), []);
+  });
+});
+
+describe('old working folders (a crash or an update left a presenter\'s deck in the temp folder)', () => {
+  const OLD = Date.now() - 30 * 60 * 1000;
+  function folder(root, name, ageMs) {
+    const d = path.join(root, name);
+    fs.mkdirSync(d);
+    fs.writeFileSync(path.join(d, 'in.pptx'), 'x');
+    const t = new Date(Date.now() - ageMs);
+    fs.utimesSync(d, t, t);
+    return d;
+  }
+  it('removes an old kvbc-slides- and kvbc-deck- folder, keeps a new one and anything else', () => {
+    const root = tempRoot();
+    const oldA = folder(root, 'kvbc-slides-Ab3dE9', 30 * 60000);
+    const oldB = folder(root, 'kvbc-deck-Zz9Yy1', 11 * 60000);
+    const fresh = folder(root, 'kvbc-slides-Qq1Ww2', 2 * 60000);
+    const other = folder(root, 'someone-elses-Ab3dE9', 30 * 60000);
+    const near = folder(root, 'kvbc-slides-Ab3dE9-extra', 30 * 60000);
+    const bare = folder(root, 'kvbc-slides-', 30 * 60000);
+    const aFile = path.join(root, 'kvbc-deck-Ff0Gg1');
+    fs.writeFileSync(aFile, 'not a folder');
+    fs.utimesSync(aFile, new Date(OLD), new Date(OLD));
+    assert.equal(sweepWorkDirs(root), 2);
+    assert.equal(fs.existsSync(oldA), false);
+    assert.equal(fs.existsSync(oldB), false);
+    for (const keep of [fresh, other, near, bare, aFile]) assert.equal(fs.existsSync(keep), true, keep);
+  });
+  it('a missing temp folder is no error; the app\'s sweepOld logs a count and never a name', () => {
+    assert.equal(sweepWorkDirs(path.join(os.tmpdir(), 'no-such-folder-' + Date.now())), 0);
+    const { s, tempDir, logs } = make();
+    folder(tempDir, 'kvbc-slides-Ab3dE9', 30 * 60000);
+    assert.equal(s.sweepOld(), 1);
+    assert.ok(logs.some((l) => /removed 1 old working folder/.test(l)));
+    assert.ok(!logs.join('\n').includes('Ab3dE9'));
   });
 });
