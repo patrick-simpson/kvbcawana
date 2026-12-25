@@ -445,7 +445,7 @@ function cardFacts() {
   return {
     prints: roles.print === true && roles.setupDone === true && !(quiet && CAN_WAIT.has(says.id)),
     answer: says,
-    windowSeen: appWindow.isSeen(),
+    windowSeen: appWindow.inFront(), // left open behind the check-in page it tells nobody anything
     screenUp: facts.screen.up === 'yes',
     screenMonitorId: tvMonitorId() ?? undefined,
     shutdownCardUp: Number.isFinite(facts.screen.turnsOffAt),

@@ -94,6 +94,8 @@ function createAppWindow(deps) {
 
   const alive = () => Boolean(win && !win.isDestroyed());
   const isSeen = () => alive() && win.isVisible() && !win.isMinimized();
+  /** The one a person has in front of them. Windows calls a window visible also when Chrome lies all over it. */
+  const inFront = () => isSeen() && win.isFocused();
   const send = (channel, value) => { if (alive() && ready) win.webContents.send(channel, value); };
   const feed = createWindowFeed({ read: deps.read, broken: deps.broken, send: (s) => send('window:state', s), now, log });
 
@@ -228,7 +230,7 @@ function createAppWindow(deps) {
    * working in comes back to the front, but not one that was left open and forgotten.
    */
   function keepInFront() {
-    if (isSeen() && win.isFocused() && (deps.idleSeconds ? deps.idleSeconds() : 0) < 60) win.moveTop();
+    if (inFront() && (deps.idleSeconds ? deps.idleSeconds() : 0) < 60) win.moveTop();
   }
 
   // ── who may speak to it ──
@@ -277,7 +279,7 @@ function createAppWindow(deps) {
 
   return {
     open,
-    isSeen,
+    inFront,
     keepInFront,
     isOpen: alive,
     /** A fact changed (src/window-feed.js: sent only when it is seen and the answer differs). */

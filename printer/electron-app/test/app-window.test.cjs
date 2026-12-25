@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { decide, emptyMemory, HOLD_MS } = require('../src/corner-card');
 
 const PAGE = path.resolve('/app/static/window/index.html');
 const PAGE_URL = pathToFileURL(PAGE).href;
@@ -233,8 +234,26 @@ describe('it costs nothing while nobody sees it', () => {
       const closed = pc.reads;
       wait(10000);
       assert.equal(pc.reads, closed);
-      assert.equal(pc.win.isSeen(), false);
+      assert.equal(pc.win.inFront(), false);
     } finally { mock.timers.reset(); }
+  });
+  it('left open behind the check-in page it is not in front: then the small card has to say it', () => {
+    const pc = load();
+    /** Name tags stopped, and the window as it is now: does the small card come after its 30 seconds? */
+    const card = () => {
+      const input = { prints: true, answer: { id: 'stopped', sentence: 'x', small: '' }, windowSeen: pc.win.inFront(), monitorCount: 1, primaryId: 1, screenUp: false, night: 'club' };
+      return Boolean(decide(decide(emptyMemory(), { ...input, now: 0 }).memory, { ...input, now: HOLD_MS }).card);
+    };
+    assert.equal(card(), true); // no window at all
+    pc.win.open();
+    const w = pc.up();
+    assert.equal(card(), false);
+    w.focused = false; // "Open check-in": Chrome lies over it, and Windows still calls it visible
+    assert.deepEqual([w.isVisible(), w.isMinimized(), card()], [true, false, true]);
+    pc.win.open(); // a click on the icon near the clock
+    assert.equal(card(), false);
+    w.minimize();
+    assert.equal(card(), true);
   });
   it('when the answer cannot be read it says it is checking, also in its first word', () => {
     const pc = load();

@@ -22,7 +22,8 @@
 //
 // The rules (decide):
 //   - Only on a computer that prints.
-//   - Never while the one window is open and seen (it says the same, bigger).
+//   - Never while the one window is in front (it says the same, bigger). Open behind the check-in page does
+//     not count: "Open check-in" leaves it there.
 //   - Never on a TV's monitor (with two monitors: the TV's is the main one, its screen up or not), nor on
 //     a computer with one monitor that is showing a screen.
 //   - Outside the club evening (another day, or after pickup) the printer, signed out and check cards show

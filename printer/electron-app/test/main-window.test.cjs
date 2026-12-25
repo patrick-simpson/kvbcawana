@@ -208,7 +208,7 @@ describe('the small card in the corner', () => {
   /** What the card goes by. `facts`, `id` (the answer), and what this computer is. */
   function card({ id = 'off', night = 'club', up = 'no', turnsOffAt = NOT_KNOWN, waiting = 0, roles = {}, seen = false, clubHours = true } = {}) {
     const ctx = {
-      roles: { print: true, display: false, setupDone: true, ...roles }, answer: () => ({ id }), CAN_WAIT, nobodyDue, serverModule: { inStationWindow: () => clubHours }, appWindow: { isSeen: () => seen }, updatedAt: null,
+      roles: { print: true, display: false, setupDone: true, ...roles }, answer: () => ({ id }), CAN_WAIT, nobodyDue, serverModule: { inStationWindow: () => clubHours }, appWindow: { inFront: () => seen }, updatedAt: null,
       windowFacts: { read: () => ({ night: { phase: night }, screen: { up, turnsOffAt }, labels: { waiting } }) },
       require: () => ({ screen: { getAllDisplays: () => [{ id: 1 }, { id: 2 }] } }), display: { info: () => ({ monitor: { id: 2 } }) }, findDisplay: (all, saved) => all.find((d) => d.id === saved.id) || null,
     };
@@ -269,7 +269,7 @@ describe('the small card in the corner', () => {
       const wednesday = new Date(from - 5 * 60 * MIN).getUTCDay() === 3;
       const minute = () => ((now - 5 * 60 * MIN) / MIN) % (24 * 60);
       const serverModule = { inStationWindow: () => wednesday && minute() >= 15.5 * 60 && minute() < 22 * 60 };
-      const ctx = { roles, answer, CAN_WAIT, nobodyDue, trayLook, serverModule, appWindow: { isSeen: () => false }, updatedAt: null, windowFacts: facts, refreshTray() {}, trayNow: { line: '', trouble: false } };
+      const ctx = { roles, answer, CAN_WAIT, nobodyDue, trayLook, serverModule, appWindow: { inFront: () => false }, updatedAt: null, windowFacts: facts, refreshTray() {}, trayNow: { line: '', trouble: false } };
       const { cardFacts, lookForTray } = run(['tvMonitorId', 'inClubHours', 'cardFacts', 'lookForTray'].map((n) => fn(`function ${n}(`)).join(''), ctx, '({ cardFacts, lookForTray })');
       let memory = emptyMemory();
       let up = null;
