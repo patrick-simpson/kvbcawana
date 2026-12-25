@@ -1,5 +1,6 @@
 // CHECK THE PRINTER on the desk's line, end to end: the real stations, print queue and routes, and the
 // check-in page's own line (site/checkin/desk-transport.js printLabel), with a pretend laptop.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { printLabel } from '../../site/checkin/desk-transport.js';
 import { sealJob } from './helpers.js';
@@ -304,5 +305,19 @@ describe('"Last label 6:14 pm" after going back to the app before', () => {
     const later = new Date(d.t.clock.now()).toISOString();
     await d.beat(a, OK, { version: '13.0.1', lastLabelAt: later });
     expect(await d.text()).toBe('Printer ready. Last label 6:40 pm');
+  });
+});
+
+describe('the laptop’s own sentences come through whole', () => {
+  it('a wrong date or time, and a label that may not have come out, by the words in job-puller.js', async () => {
+    const puller = readFileSync(new URL('../../printer/print-server/job-puller.js', import.meta.url), 'utf8');
+    const wrongDate = /const STALE_NIGHT_DETAIL = "([^"]+)";/.exec(puller)[1];
+    expect(puller).toContain(`{ state: 'error', detail: '${LATCH.detail}' }`);
+    const d = await desk();
+    const [a] = d.laptops;
+    await d.beat(a, { state: 'error', detail: wrongDate });
+    expect(await d.text()).toBe('The check-in laptop has the wrong date or time');
+    await d.beat(a, LATCH);
+    expect(await d.text()).toBe('Check the printer: a label may not have come out');
   });
 });

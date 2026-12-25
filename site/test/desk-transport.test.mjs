@@ -3,6 +3,7 @@
 // shapes: every seal is the browser's, and the tests open them with the
 // station's and the history key's own private keys to prove what is inside.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it, before, mock } from 'node:test';
 import * as cc from '../../shared/cloud-crypto.js';
 import { mergeChurch, sanitizeChurch } from '../../shared/churchSettings.js';
@@ -617,6 +618,29 @@ describe('the print status line', () => {
     assert.deepEqual({ kind: l.kind, text: l.text, clear: l.clear, jobIds: l.jobIds }, { kind: 'check', text: 'Check the printer: a label may not have come out', clear: true, jobIds: [] });
     // other warnings are not cleared by looking
     assert.equal(printLabel({ stations: stations({ printer: { state: 'paper' } }) }, NOW).clear, undefined);
+  });
+  it('a print computer with the wrong date or time says so, with its own steps and not the printer\'s', () => {
+    // The sentence is the print computer's own (job-puller.js): the page knows it by its exact words.
+    const puller = readFileSync(new URL('../../printer/print-server/job-puller.js', import.meta.url), 'utf8');
+    const said = /const STALE_NIGHT_DETAIL = "([^"]+)";/.exec(puller);
+    assert.ok(said, 'the sentence is still a constant in job-puller.js');
+    const wrong = { state: 'error', detail: said[1] };
+    const l = printLabel({ stations: stations({ printer: wrong }), queued: 2, dead: 3 }, NOW);
+    assert.deepEqual(l, {
+      kind: 'check',
+      text: 'The check-in laptop has the wrong date or time',
+      help: [
+        'Name tags for check-ins will not print until it is right.',
+        'Fix the date, time and time zone on the laptop, or ask the person who looks after it.',
+        'Until then write the tags by hand. Ask the parent what the child must not eat or touch.',
+      ],
+    });
+    // said before another laptop's printer: this one refuses every check-in it takes
+    const both = [{ stationId: 'b', name: 'b', lastSeenAt: new Date(NOW - 10000).toISOString(), printer: { state: 'paper' } }, ...stations({ printer: wrong })];
+    assert.equal(printLabel({ stations: both }, NOW).text, l.text);
+    // not from a laptop that was switched off days ago, and any other error is still the printer's
+    assert.equal(printLabel({ stations: stations({ printer: wrong, lastSeenAt: new Date(NOW - 5 * 60000).toISOString() }) }, NOW).text, 'The print computer has not answered lately');
+    assert.equal(printLabel({ stations: stations({ printer: { state: 'error', detail: 'Paper jam' } }) }, NOW).text, 'Check the printer (error)');
   });
   it('counts a bad printer only from a station heard from in the last 2 minutes', () => {
     const old = new Date(NOW - 5 * 60000).toISOString();
