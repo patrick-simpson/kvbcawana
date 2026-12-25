@@ -225,6 +225,74 @@ describe('a print server that cannot start', () => {
   });
 });
 
+describe('the question about another program in the way', () => {
+  /** main.js's own resolvePortConflict and startPrinting, with a port that is taken and a box that waits in `boxes` for its answer. */
+  function question({ isAutoStart = false, watch = {} } = {}) {
+    const boxes = [];
+    const did = [];
+    const ctx = {
+      APP_NAME: 'KVBC Awana', PORT: 3456, process: { platform: 'win32' }, console: { warn() {} }, isAutoStart, setTimeout, startFailureKind: 'listen', currentConfig: {}, loadConfig: () => ({}),
+      serverState: { status: 'failed' }, stopPortOwner() {}, startServer: () => did.push('start'), corner: { forget: () => did.push('forget') },
+      serverWatch: { isPortFree: async () => false, findPortOwnerFirst: async () => ({ pid: 7, name: 'old.exe' }), findPortOwnerQuick: async () => null, stopItAndContinue: async () => { did.push('stop it'); }, ...watch },
+      dialog: { showMessageBox: (box) => new Promise((answer, fail) => { boxes.push({ ...box, answer: (n) => answer({ response: n }), fail }); }) },
+    };
+    vm.createContext(ctx);
+    vm.runInContext(`${piece('let portQuestion = null;', '\n/** "Start printing", from the window')}${fn('async function startPrinting(')}\nthis.out = { startPrinting, resolvePortConflict };`, ctx);
+    return { ...ctx.out, boxes, did };
+  }
+  const settled = async () => { for (let i = 0; i < 5; i++) await turn(); };
+
+  it('is asked once: while it is open a press brings no second one, however many there are', async () => {
+    const q = question();
+    // Two at the same moment (the window and the tray), then one more while it is open.
+    assert.deepEqual(await Promise.all([q.startPrinting(), q.startPrinting()]), ['in the way', 'in the way']);
+    assert.equal(await q.startPrinting(), 'in the way');
+    assert.equal(q.boxes.length, 1);
+    q.boxes[0].answer(1);
+    await settled();
+    assert.deepEqual(q.did, ['forget'], 'left alone, and the small card no longer says that there is a question');
+    await q.startPrinting();
+    assert.equal(q.boxes.length, 2, 'the next press may ask again');
+    q.boxes[1].fail(new Error('x'));
+    await settled();
+    await q.startPrinting();
+    assert.equal(q.boxes.length, 3, 'also after a box that could not be shown');
+  });
+
+  it('the one of the launch counts too, and one stays one while its answer is carried out', async () => {
+    let over = null;
+    const q = question({ watch: { stopItAndContinue: () => new Promise((r) => { over = r; }) } });
+    await q.resolvePortConflict();
+    await q.startPrinting();
+    assert.equal(q.boxes.length, 1);
+    q.boxes[0].answer(0);
+    await settled();
+    await q.startPrinting();
+    assert.equal(q.boxes.length, 1, 'it is stopping the program, or asks again with its name');
+    over();
+    await settled();
+    await q.startPrinting();
+    assert.equal(q.boxes.length, 2);
+  });
+
+  it('a port that is free again is just used, with the question still open', async () => {
+    let free = false;
+    const q = question({ watch: { isPortFree: async () => free } });
+    await q.startPrinting();
+    free = true;
+    assert.equal(await q.startPrinting(), 'started');
+    assert.deepEqual([q.boxes.length, q.did], [1, ['start']]);
+  });
+
+  it('Windows\' own start still asks nothing', async () => {
+    const q = question({ isAutoStart: true });
+    assert.equal(await q.resolvePortConflict(), true);
+    assert.equal(q.boxes.length, 0);
+    await q.startPrinting();
+    assert.equal(q.boxes.length, 1, 'a person who presses is asked');
+  });
+});
+
 describe('"Restart printing"', () => {
   /** One that runs, with a clock of its own: `tags(ms)` says whether a tag is printing then. */
   async function running(tags = () => false) {

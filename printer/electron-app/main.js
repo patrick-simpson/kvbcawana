@@ -709,7 +709,11 @@ function stopPortOwner(owner) {
   }
 }
 
-/** Is another program in the way? Says so (true), and asks a person who is there whether to stop it. */
+/**
+ * Is another program in the way? Says so (true), and asks a person who is there whether to stop it. One
+ * question at a time: while it is open (or what follows the answer still goes on), a press brings no second one.
+ */
+let portQuestion = null;
 async function resolvePortConflict({ asked = false } = {}) {
   if (process.platform !== 'win32') return false;
   if (await serverWatch.isPortFree(PORT)) return false;
@@ -724,11 +728,12 @@ async function resolvePortConflict({ asked = false } = {}) {
     console.warn(`[port] Port ${PORT} is in use by ${desc}; auto-start continues without the dialog.`);
     return true;
   }
+  if (portQuestion) return true;   // looked at after the two asks above: two presses may be here at once
   // The box is shown beside the start, never in front of it: after an update nobody is at the
   // desk to click, and a start that waited for the click held back the server, the TV and this
   // computer's settings row. The server starts at once (and the watchdog retries it each minute);
   // a click on "Stop it" stops the other program and starts the server again.
-  dialog.showMessageBox({
+  portQuestion = dialog.showMessageBox({
     type: 'warning',
     title: APP_NAME,
     message: `Name tags cannot print. Another program is in the way: ${desc}.`,
@@ -759,7 +764,10 @@ async function resolvePortConflict({ asked = false } = {}) {
       start: () => startServer(loadConfig() || {}),
       say: (message) => dialog.showMessageBox({ type: 'warning', title: APP_NAME, message, buttons: ['OK'] }).catch(() => {}),
     });
-  }).catch((e) => console.warn('[port] The question box failed:', e && e.message));
+  }).catch((e) => console.warn('[port] The question box failed:', e && e.message)).finally(() => {
+    portQuestion = null;
+    if (corner) corner.forget();   // "Answer the question on the screen." is no longer so
+  });
   return true;
 }
 
