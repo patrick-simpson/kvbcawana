@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { answer } = require('../src/answer');
 const { nothingKnown } = require('../src/window-facts');
-const { decide, hush, create, emptyMemory, widthFor, CARD_WORDS, HOLD_MS, HUSH_MS, UPDATED_MS, MAX_WIDTH, MAX_HEIGHT, PRESS_GUARD_MS, FLAT_BELOW } = require('../src/corner-card');
+const { decide, hush, create, emptyMemory, widthFor, CARD_WORDS, HOLD_MS, HUSH_MS, UPDATED_MS, MAX_WIDTH, MAX_HEIGHT, MAX_HEIGHT_FLAT, PRESS_GUARD_MS, FLAT_BELOW } = require('../src/corner-card');
 
 const MIN = 60 * 1000;
 const NOW = Date.UTC(2027, 0, 6, 22, 40);
@@ -309,13 +309,13 @@ function fakes(wa = { x: 0, y: 0, width: 1366, height: 728 }) {
 
 function makeCard(extra = {}) {
   const f = fakes(extra.wa);
-  let t = NOW; const acts = []; let opened = 0; let input = { prints: true, answer: answer(facts(OFF)), windowSeen: false, screenUp: false, updatedAt: null };
+  let t = NOW; const acts = []; let opened = 0; const opens = []; let input = { prints: true, answer: answer(facts(OFF)), windowSeen: false, screenUp: false, updatedAt: null };
   const timers = { setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {} };
   const card = create({
-    screen: f.screen, BrowserWindow: f.BrowserWindow, read: () => input, act: (n, v) => acts.push([n, v]), open: () => { opened++; },
+    screen: f.screen, BrowserWindow: f.BrowserWindow, read: () => input, act: (n, v) => { acts.push([n, v]); return extra.gives; }, open: (...a) => { opened++; opens.push(a); },
     staticFile: (n) => 'static/' + n, now: () => t, ...timers,
   });
-  return { ...f, card, acts, opened: () => opened, at: (ms) => { t = NOW + ms; }, set: (p) => { input = { ...input, ...p }; } };
+  return { ...f, card, acts, opens, opened: () => opened, at: (ms) => { t = NOW + ms; }, set: (p) => { input = { ...input, ...p }; } };
 }
 
 describe('the small card\'s window', () => {
@@ -341,14 +341,14 @@ describe('the small card\'s window', () => {
     assert.equal(w.calls.some((x) => x[0] === 'focus' || x[0] === 'show'), false);
   });
 
-  it('sits in the bottom right corner of the main monitor, at most 380 x 150, inside its work area', () => {
+  it('sits in the bottom right corner of the main monitor, at most 380 x 150 (190 tall when flat), inside its work area', () => {
     for (const wa of [{ x: 0, y: 0, width: 1366, height: 728 }, { x: 0, y: 0, width: 1920, height: 1032 }]) {
       const c = makeCard({ wa });
       c.at(0); c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
       const w = c.made[0];
       w.ipcHandlers['corner:size']({ sender: w.webContents }, 400);
       const b = w.bounds;
-      assert.ok(b.width <= 380 && b.height <= 150, JSON.stringify(b));
+      assert.ok(b.width <= 380 && b.height <= (wa.width < FLAT_BELOW ? MAX_HEIGHT_FLAT : 150), JSON.stringify(b));
       assert.ok(b.x + b.width <= wa.width && b.y + b.height <= wa.height);
       assert.ok(b.x > wa.width / 2 && b.y > wa.height / 2);
     }
@@ -384,7 +384,17 @@ describe('the small card\'s window', () => {
     assert.deepEqual(c.acts, [['fix-printer', null]]);
   });
 
-  it('asks for the flat card (no small line) on a work area narrower than 1500, and not on a wide one', () => {
+  it('lets the flat card be taller than 150, so two lines of words and two of small line are not cut', () => {
+    const c = makeCard({ wa: { x: 0, y: 0, width: 1280, height: 800 } });
+    c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
+    const w = c.made[0];
+    w.ipcHandlers['corner:size']({ sender: w.webContents }, 168);
+    assert.equal(w.bounds.height, 168);
+    w.ipcHandlers['corner:size']({ sender: w.webContents }, 400);
+    assert.equal(w.bounds.height, MAX_HEIGHT_FLAT);
+  });
+
+  it('asks for the flat card (no picture, the small line kept) on a work area narrower than 1500, and not on a wide one', () => {
     for (const [width, flat] of [[1366, true], [FLAT_BELOW - 1, true], [FLAT_BELOW, false], [1920, false]]) {
       const c = makeCard({ wa: { x: 0, y: 0, width, height: 800 } });
       c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
@@ -420,6 +430,23 @@ describe('the small card\'s window', () => {
     assert.equal(c.acts.length, 1);
   });
 
+  it('turns the window to the page a button gives back (Sign in opens it at sign)', async () => {
+    for (const [gives, want] of [
+      [{ ok: true, page: 'sign' }, [['sign', '']]],
+      [Promise.resolve({ ok: true, page: 'printer', card: 'fix' }), [['printer', 'fix']]],
+      [{ ok: false, say: 'It did not start. Restart this computer.' }, [['home', '']]],
+      [{ ok: true, say: '' }, []],
+      [undefined, []],
+    ]) {
+      const c = makeCard({ gives });
+      c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
+      const w = c.made[0];
+      w.ipcHandlers['corner:press']({ sender: w.webContents }, 'main');
+      await new Promise((r) => setImmediate(r));
+      assert.deepEqual(c.opens, want);
+    }
+  });
+
   it('"Not now" takes the card away and keeps it away', () => {
     const c = makeCard();
     c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
@@ -439,6 +466,7 @@ describe('the small card\'s window', () => {
     const w = c.made[0];
     w.ipcHandlers['corner:press']({ sender: w.webContents }, 'main');
     assert.equal(c.opened(), 1);
+    assert.deepEqual(c.opens, [['home']]);
     assert.deepEqual(c.acts, []);
   });
 });

@@ -47,9 +47,10 @@ const POLL_MS = 5 * 1000;
 const PRESS_GAP_MS = 2000;              // a second press of the same button inside this is ignored
 const MAX_WIDTH = 380;
 const MAX_HEIGHT = 150;
+const MAX_HEIGHT_FLAT = 190;            // the flat card has no picture to keep it short: two lines of title and of small line must never be cut
 const MARGIN = 16;
 const PRESS_GUARD_MS = 600;             // a finger already on its way to a tile when the card pops up
-const FLAT_BELOW = 1500;                // a work area narrower than this gets the flat card: no small line
+const FLAT_BELOW = 1500;                // a work area narrower than this gets the flat card: no picture
 
 // Which trouble each answer id of src/answer.js is. `fixing` is the printer being fixed right now: it is
 // a card only when the printer's own card is already up, to say so (and to take its buttons away).
@@ -198,7 +199,7 @@ function hush(memory, card, now, updatedAt) {
  *   read: () => { prints: boolean, answer: any, windowSeen: boolean, screenUp: boolean, screenMonitorId?: any, shutdownCardUp?: boolean, updatedAt?: number|null,
  *                 night?: string (facts.night.phase), tagsWaiting?: number (facts.labels.waiting) },
  *   act: (name: string, value?: string|null) => any,
- *   open?: () => void,
+ *   open?: (page: string, card?: string) => void,   // main.js: (page, card) => openWindow(page, card); 'home' for "Show me"
  *   staticFile: (name: string) => string,
  *   now?: () => number, log?: (...a: any[]) => void,
  *   setTimeout?: any, clearTimeout?: any, setInterval?: any, clearInterval?: any,
@@ -229,7 +230,7 @@ function create(o) {
     if (!win || win.isDestroyed()) return;
     const wa = workArea();
     const width = widthFor(wa);
-    const h = Math.max(60, Math.min(MAX_HEIGHT, Math.round(height || win.getContentSize()[1] || 120)));
+    const h = Math.max(60, Math.min(flat() ? MAX_HEIGHT_FLAT : MAX_HEIGHT, Math.round(height || win.getContentSize()[1] || 120)));
     win.setBounds({ x: wa.x + wa.width - width - MARGIN, y: wa.y + wa.height - h - MARGIN, width, height: h });
   }
 
@@ -305,10 +306,15 @@ function create(o) {
     try {
       if (card.kind === 'updated') {
         memory = hush(memory, card, at, updatedAt);
-        if (o.open) o.open();
+        if (o.open) o.open('home');
       } else {
-        const done = act(card.main.action, card.main.value);
-        if (done && typeof done.catch === 'function') done.catch((err) => log('corner card: action failed', err && err.message));
+        // What the button gives back is not thrown away: { ok, say, page, card } (WINDOW.md). A page to go to
+        // opens the window there; a sentence the card has no line for opens it at home, where it can be read.
+        Promise.resolve(act(card.main.action, card.main.value)).then((r) => {
+          if (!r || typeof r !== 'object' || !o.open) return;
+          if (typeof r.page === 'string' && r.page) o.open(r.page, typeof r.card === 'string' ? r.card : '');
+          else if (r.ok === false && typeof r.say === 'string' && r.say) o.open('home', '');
+        }).catch((err) => log('corner card: action failed', err && err.message));
       }
     } catch (err) { log('corner card: action failed', err && err.message); }
     // Look again soon: the answer changes at once (fixing, or gone).
@@ -363,4 +369,4 @@ function create(o) {
   };
 }
 
-module.exports = { decide, hush, create, kindOf, mainMonitorIsTv, emptyMemory, CARD_WORDS, PRESS_GUARD_MS, FLAT_BELOW, widthFor, KIND_OF, LOOK, HOLD_MS, HUSH_MS, UPDATED_MS, POLL_MS, MAX_WIDTH, MAX_HEIGHT };
+module.exports = { decide, hush, create, kindOf, mainMonitorIsTv, emptyMemory, CARD_WORDS, PRESS_GUARD_MS, FLAT_BELOW, widthFor, KIND_OF, LOOK, HOLD_MS, HUSH_MS, UPDATED_MS, POLL_MS, MAX_WIDTH, MAX_HEIGHT, MAX_HEIGHT_FLAT };
