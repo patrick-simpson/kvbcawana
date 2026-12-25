@@ -253,7 +253,8 @@ describe('one page of a computer that is set up', () => {
     assert.deepEqual(yes.names(), ['ask', 'roles']);
 
     const no = load({ answer: false });
-    assert.equal((await no.setup.save({ print: false, display: true })).ok, false);
+    const kept = await no.setup.save({ print: false, display: true });
+    assert.deepEqual([kept.ok, kept.say, kept.restarts, kept.state.roles], [true, 'Nothing was changed.', false, { print: true, display: true }]);
     assert.deepEqual(no.names(), ['ask']);
 
     const busy = load();

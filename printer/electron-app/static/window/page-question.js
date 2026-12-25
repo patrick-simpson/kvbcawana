@@ -85,7 +85,7 @@ const question = (name, { title, show, layout = 'side' }, ask) => ({
       if (page.gone) return;
       if (!answered.ok) { if (q.refused) q.refused(); page.tell(answered); return; }
       if (answered.restarts) { form.replaceChildren(told(answered)); return; }    // the app closes now: nothing is left to press
-      const open = 'print' in given.patch ? Setup.missing() : '';                 // a new job that still needs its printer or its TV
+      const open = 'print' in given.patch && same(given.patch) ? Setup.missing() : ''; // a new job that still needs its printer or its TV
       app.go(open || home, open ? card : '', answered);
     }
     async function press() {

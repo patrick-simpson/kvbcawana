@@ -76,14 +76,14 @@ describe('later: a list, and one thing at a time', () => {
     assert.deepEqual([w.at(), w.told().say], ['home', 'Saved.']);
   });
 
-  it('taking the name tags away says what happens before anything is pressed; a no puts it back', async () => {
-    const pc = computer({ refuse: 'Nothing was changed.' });
+  it('taking the name tags away says what happens before anything is pressed; when main.js says no it is put back', async () => {
+    const pc = computer({ refuse: 'A name tag is printing right now. Try again when it is done.' });
     const w = await setUp(pc, 'does', 'setup');
     assert.doesNotMatch(w.all(), /will not print here/);
     await w.pick('print');
     assert.match(w.all(), /Name tags will not print here any more\. The app asks once more, then it closes and opens again by itself\./);
-    await w.send();                                       // main.js asked, and the person said no
-    assert.deepEqual([w.at(), w.chosen(), w.told().say], ['does', ['print', 'display'], 'Nothing was changed.']);
+    await w.send();
+    assert.deepEqual([w.at(), w.chosen(), w.told()], ['does', ['print', 'display'], { say: pc.refuse, role: 'alert' }]);
     assert.doesNotMatch(w.all(), /will not print here/);
     pc.refuse = '';
     await w.pick('print');
@@ -93,6 +93,18 @@ describe('later: a list, and one thing at a time', () => {
     const tv = await setUp(computer(), 'does');           // the TV going is no such thing
     await tv.pick('display');
     assert.doesNotMatch(tv.all(), /will not print here/);
+  });
+
+  it('the person\'s own no to the question is no mistake: back to the list, said quietly, and nothing else is asked', async () => {
+    for (const is of [{}, { printerName: '' }]) {           // the second still has no printer, and that is not what was asked
+      const pc = computer(is);
+      const w = await setUp(pc, 'does', 'setup');
+      pc.save = async () => ({ ok: true, say: 'Nothing was changed.', restarts: false, state: await pc.state() });
+      await w.pick('print');
+      await w.send();
+      assert.deepEqual([w.at(), w.told()], ['setup', { say: 'Nothing was changed.', role: 'status' }]);
+      assert.match(words(w.row('does')), /Prints name tags and runs a TV/);
+    }
   });
 
   it('a job that is added still needs its printer or its TV: that question comes next', async () => {
