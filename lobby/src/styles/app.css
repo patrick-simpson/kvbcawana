@@ -154,6 +154,14 @@ html, body, #root {
   background: #0d1220;
   color: var(--text-on-glass);
 }
+/* Until the page has drawn itself (React fills the empty #root), a TV shows
+   the lobby's own sky, the color KVBC Awana gives the window around it
+   (printer/electron-app/src/display/screens.js), not the dark ground above:
+   the TV went nearly black for a moment each time the lobby opened or picked
+   up a new version. Nothing changes once the page is up. tvGround.test.js. */
+#root:empty {
+  background: var(--brand-sky);
+}
 
 /* Full-bleed stage that fills the display. dvh tracks the real visible
    height on phones, where the browser chrome eats into 100vh. */

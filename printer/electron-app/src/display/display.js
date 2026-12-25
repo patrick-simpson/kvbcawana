@@ -20,7 +20,7 @@
 // modules beside this file; this file only wires them to Electron.
 'use strict';
 
-const { BrowserWindow, WebContentsView, dialog, globalShortcut, ipcMain, net, powerMonitor, powerSaveBlocker, screen, session, shell } = require('electron');
+const { BrowserWindow, WebContentsView, dialog, globalShortcut, ipcMain, net, powerMonitor, powerSaveBlocker, screen, session, shell, systemPreferences } = require('electron');
 const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -39,11 +39,15 @@ const { shutdownDeadline, shutdownStep } = require('./shutdown');
 const { createPenWatch } = require('./pen-watch');
 const { createInkClear, HUSH_MS } = require('./ink-clear');
 const { previewOpenUntil, PREVIEW_POLL_MS } = require('./classroom-preview');
+const { ANSWER_MS, BEAT_MS, createHeartbeat } = require('./heartbeat');
+const { AGAIN_MS, leaveAs } = require('./handover');
+const { createStage } = require('./stage');
 
 const APP_NAME = 'KVBC Awana';
 const SOURCES_EVERY_MS = 60 * 60 * 1000; // re-read the schedule and feed hourly
 const RETRY_LOAD_MS = 30 * 1000;
 const CURSOR_IDLE_MS = 3000;
+const TV_GONE_MS = 15 * 1000; // how long a TV that Windows lost may take to come back
 // What the volunteer calls the monitor it goes on, in titles and the tray.
 const WHERE = { lobby: 'the lobby TV', projector: 'the projector', journey: 'the Journey screen', classroom: 'the downstairs classroom screen' };
 const IPC_HANDLES = ['configure:get', 'configure:set', 'cast:session', 'cast:preview', 'cast:idle', 'cast:slides', 'cast:convert-slides', 'cast:convert-remote', 'cast:import-deck', 'cast:monitors', 'cast:set-monitors', 'cast:identify', 'cast:clicker'];
@@ -242,7 +246,7 @@ function createDisplay(opts) {
       sources.fetchedAt = Date.now();
       writeJson(sourcesPath, sources);
     }
-    evaluate();
+    evaluate(true);
   }
 
   /* ── The screen's window ────────────────────────────────────────── */
@@ -253,6 +257,17 @@ function createDisplay(opts) {
   let retryTimer = null;
   let closingByApp = false;
   let placedAs = null; // 'fullscreen' | 'windowed'
+  let tvWait = null; // running while the TV is gone and its page waits out of sight
+  let cardsShown = 0; // how often this window's page had to give way to the card
+  let coming = false; // `lobby` is loading out of sight: it goes up once its page has drawn itself
+  // The screen before, still on the TV while the next one loads (13.0.0, handover.js, stage.js).
+  // `"handover": false` in state.json, written there by hand, brings back the way until 13:
+  // the old screen closes first. The app itself never writes it.
+  const stage = createStage({
+    later: (fn, ms) => later(fn, ms),
+    calm: () => { try { return systemPreferences.getAnimationSettings().prefersReducedMotion; } catch { return false; } },
+  });
+  const handoverOn = () => state.handover !== false && !SMOKE;
   // "Set up on this screen": the page in a normal window on the booth's main
   // monitor, so the display login, file pickers and Save dialogs are where the
   // volunteer is sitting instead of on the lobby TV. Ends with the showing.
@@ -262,7 +277,8 @@ function createDisplay(opts) {
    * Where the screen goes: the remembered monitor, full screen. With nothing
    * remembered and only one monitor, that one. Otherwise (the TV is off or
    * unplugged, or nobody has picked yet) a normal window on the main screen,
-   * so someone notices; it moves to the TV the moment Windows sees it.
+   * so someone notices; it moves to the TV the moment Windows sees it. A TV that
+   * was up a moment ago gets TV_GONE_MS first (place).
    */
   function target() {
     if (setupMode) return { display: screen.getPrimaryDisplay(), fullscreen: false };
@@ -275,14 +291,41 @@ function createDisplay(opts) {
 
   /** @param {boolean} [focus]  a person asked for it; the scheduled open never steals focus from the booth */
   function place(focus = false) {
+    // The next page is still drawing itself, or the old one is just fading away: comeUp puts it
+    // in its place. A person who asks for it gets it now. And with the TV gone, the old one
+    // must not land on the main monitor.
+    if (focus) coming = false;
+    if (focus || !target().fullscreen) stage.drop();
+    if (!coming && !stage.covering()) putUp(focus);
+  }
+
+  function putUp(focus = false) {
     if (!lobby || lobby.isDestroyed()) return;
     const { display, fullscreen } = target();
+    // The TV went away under its page (switched off, another input, a loose cable). Often
+    // it is back in a second: the page waits out of sight, still running, instead of
+    // landing on the check-in page or the Cast controls someone is using. Not when a
+    // person asked to see it.
+    if (!fullscreen && placedAs === 'fullscreen' && state.display && !setupMode && !focus) {
+      if (tvWait) return;
+      log('the TV is gone: its page waits');
+      lobby.hide();
+      tvWait = later(() => { tvWait = null; placedAs = null; place(); castDesk.refresh(); }, TV_GONE_MS);
+      updateTray();
+      return;
+    }
+    clearTimeout(tvWait);
+    tvWait = null;
+    // Asked first: Windows calls a hidden window visible as soon as it leaves full screen.
+    const hidden = !lobby.isVisible();
+    let moved = false;
     const wa = display.workArea;
     if (fullscreen) {
       const b = display.bounds;
       const current = lobby.getBounds();
       const onIt = lobby.isFullScreen() && current.x === b.x && current.y === b.y && current.width === b.width && current.height === b.height;
       if (!onIt) {
+        moved = true;
         if (lobby.isFullScreen()) lobby.setFullScreen(false);
         lobby.setBounds(b);
         lobby.setFullScreen(true);
@@ -293,11 +336,13 @@ function createDisplay(opts) {
       // monitor: on a one-screen PC, topmost would lock the volunteer out of
       // every other window.
       lobby.setAlwaysOnTop(screen.getAllDisplays().length > 1 && display.id !== screen.getPrimaryDisplay().id, 'screen-saver');
+      stage.keepInFront();
       lobby.setTitle(APP_NAME);
       placedAs = 'fullscreen';
     } else {
       lobby.setAlwaysOnTop(false);
       if (placedAs !== 'windowed') {
+        moved = true;
         if (lobby.isFullScreen()) lobby.setFullScreen(false);
         const width = Math.min(1280, Math.round(wa.width * 0.8));
         const height = Math.round(width * 9 / 16);
@@ -310,13 +355,16 @@ function createDisplay(opts) {
           : `${APP_NAME}: choose ${where()} from the tray icon`);
       placedAs = 'windowed';
     }
-    if (!lobby.isVisible()) {
+    if (hidden) {
       if (focus) lobby.show(); else lobby.showInactive();
+      stage.keepInFront();
     }
     if (focus) lobby.focus();
     // A screen (re)opened while someone is in Settings, say on switching screens
-    // on a one-monitor PC, must not bury the window they are working in.
-    else if (config && !config.isDestroyed() && config.isVisible()) config.moveTop();
+    // on a one-monitor PC, must not bury the window they are working in. Only then:
+    // this runs every minute, and Settings left open jumped in front of the Cast
+    // controls each time.
+    else if ((hidden || moved) && config && !config.isDestroyed() && config.isVisible()) config.moveTop();
     updateTray();
   }
 
@@ -330,15 +378,53 @@ function createDisplay(opts) {
     addEventListener('mousemove', wake, true); addEventListener('mousedown', wake, true); wake();
   })();`;
 
-  function showOffline(wc) {
-    wc.loadFile(staticFile('offline.html')).catch(() => {});
+  /** The card that stands in for a page that cannot load (screens.js `card`), until it can. */
+  function showOffline(wc, crashed = false) {
+    const show = () => { wc.loadFile(staticFile('offline.html'), { query: { card: urls().screen.card } }).catch(() => {}); };
+    show();
+    // From a window's second failed load on, the card comes up without its words (seen in
+    // Electron 44). Loaded once more a moment later, it has them.
+    cardsShown += 1;
+    if (cardsShown > 1) later(() => { if (cardUp(wc)) show(); }, 1500);
+    tryAgainLater(wc, crashed);
+  }
+
+  /** The card is what the TV shows: not another screen since, nor "Reload the screen". */
+  const cardUp = (wc) => Boolean(lobby) && !lobby.isDestroyed() && lobby.webContents === wc && !isSitePage(wc.getURL());
+
+  /**
+   * The next try. The card stays still meanwhile: the address is asked out of sight, and the
+   * TV goes to it only once it answers. After three crashes the page is simply loaded: its
+   * address was never the trouble, and with no internet it may still open from its saved copy.
+   * While the screen before still has the TV the tries come quickly: a page that answers
+   * before the card gets the TV (KEEP_MS) goes up as if nothing had happened.
+   */
+  function tryAgainLater(wc, crashed) {
     clearTimeout(retryTimer);
-    retryTimer = setTimeout(() => { if (lobby && !lobby.isDestroyed()) lobby.loadURL(pageUrl()); }, RETRY_LOAD_MS);
+    const soon = !crashed && coming && stage.working();
+    retryTimer = setTimeout(async () => {
+      if (!cardUp(wc)) return;
+      const go = crashed || await addressAnswers(pageUrl());
+      if (!cardUp(wc)) return;
+      if (go) lobby.loadURL(pageUrl()); else tryAgainLater(wc, false);
+    }, soon ? AGAIN_MS : RETRY_LOAD_MS);
+  }
+
+  async function addressAnswers(url) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15_000);
+    try {
+      const res = await session.fromPartition('persist:lobby').fetch(url, { signal: ctrl.signal, cache: 'no-store' });
+      await res.text();
+      return res.ok;
+    } catch { return false; } finally { clearTimeout(timer); }
   }
 
   function openLobby() {
     if (lobby && !lobby.isDestroyed()) { place(); return; }
-    placedAs = null;
+    // (The screen before still has the TV: the next one takes its place there.)
+    if (!stage.covering()) placedAs = null;
+    cardsShown = 0;
     lobby = new BrowserWindow({
       show: false,
       title: APP_NAME,
@@ -361,12 +447,17 @@ function createDisplay(opts) {
         ...(urls().screen.id === 'cast' ? { preload: staticFile('cast-preload.cjs') } : {}),
       },
     });
+    pageAlive();
     const wc = lobby.webContents;
+    // A window that has given its place to the next screen (stepAside) is only a picture on
+    // the TV: nothing its page still does counts.
+    const thisWindow = lobby;
     wc.setWindowOpenHandler(({ url }) => {
       openExternalIfSafe(shell, url);
       return { action: 'deny' };
     });
     wc.on('will-navigate', (event, url) => {
+      if (lobby !== thisWindow) { event.preventDefault(); return; }
       if (isSitePage(url)) return;
       event.preventDefault();
       openExternalIfSafe(shell, url);
@@ -382,38 +473,45 @@ function createDisplay(opts) {
       wc.executeJavaScript(CURSOR_JS).catch(() => {});
     });
     wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
-      if (!isMainFrame || code === -3 /* aborted by a newer load */) return;
+      if (!isMainFrame || code === -3 /* aborted by a newer load */ || lobby !== thisWindow) return;
       log('page failed to load', code, desc, url);
       showOffline(wc);
     });
     // A 404 or 5xx from Pages is a failed load too, never a page to sit on.
     wc.on('did-navigate', (_e, url, code) => {
-      if (code >= 400 && isSitePage(url)) {
+      if (code >= 400 && isSitePage(url) && lobby === thisWindow) {
         log('page answered', code, url);
         showOffline(wc);
       }
     });
     // A crashed page is reloaded after a short wait, then longer waits; after
     // three crashes in ten minutes the offline card takes the screen and its
-    // 30 s retry carries on. A page that HANGS is given 20 s and then
-    // reloaded the same way.
-    const thisWindow = lobby;
+    // 30 s retry carries on. A page that HANGS is given 20 s and then ended,
+    // which is a crash like any other: a stuck page cannot be loaded over, its
+    // old address stays up (seen in Electron 44, 13.0.0).
     const crashes = [];
     const reloadAfterCrash = (why, details) => {
       const t = Date.now();
       while (crashes.length && t - crashes[0] > 10 * 60 * 1000) crashes.shift();
       crashes.push(t);
       log(why, details, `(${crashes.length} in the last 10 minutes)`);
-      if (crashes.length >= 3) { showOffline(wc); return; }
+      if (crashes.length >= 3) { showOffline(wc, true); return; }
       later(() => { if (lobby === thisWindow && !lobby.isDestroyed()) lobby.loadURL(pageUrl()); }, 3000 * crashes.length);
     };
-    wc.on('render-process-gone', (_e, details) => reloadAfterCrash('page crashed', details));
     let hungTimer = null;
+    wc.on('render-process-gone', (_e, details) => {
+      // The stuck page is gone: never end the fresh one for it.
+      clearTimeout(hungTimer);
+      hungTimer = null;
+      if (lobby !== thisWindow) return;
+      pageAlive();
+      reloadAfterCrash('page crashed', details);
+    });
     wc.on('unresponsive', () => {
       clearTimeout(hungTimer);
       hungTimer = setTimeout(() => {
         hungTimer = null;
-        if (lobby === thisWindow && !lobby.isDestroyed()) reloadAfterCrash('page hung for 20 s', {});
+        if (lobby === thisWindow && !lobby.isDestroyed()) endPage('page hung for 20 s');
       }, 20_000);
     });
     wc.on('responsive', () => { clearTimeout(hungTimer); hungTimer = null; });
@@ -423,7 +521,7 @@ function createDisplay(opts) {
     // Closing it by hand (Alt+F4, or the window's X while it is windowed) is
     // the tray's Hide: gone until the next club night.
     lobby.on('close', (event) => {
-      if (closingByApp) return;
+      if (closingByApp || lobby !== thisWindow) return;
       // The setup window's X means "done setting up", never "hide tonight".
       if (setupMode) {
         event.preventDefault();
@@ -450,12 +548,62 @@ function createDisplay(opts) {
       penWatch.stop();
       updateTray();
     });
-    lobby.once('ready-to-show', () => place());
-    // A page that hangs before its first paint still gets a window.
-    later(() => { if (lobby && !lobby.isDestroyed() && !lobby.isVisible()) place(); }, 10_000);
+    if (handoverOn()) {
+      coming = true;
+      stage.drawn(lobby).then((inTime) => comeUp(thisWindow, inTime));
+    } else {
+      lobby.once('ready-to-show', () => place());
+      // A page that hangs before its first paint still gets a window.
+      later(() => { if (lobby && !lobby.isDestroyed() && !lobby.isVisible()) place(); }, 10_000);
+    }
     lobby.loadURL(pageUrl());
     log('screen opened', urls().screen.id);
     if (urls().screen.id === 'classroom' && !SMOKE) penWatch.start();
+  }
+
+  /**
+   * The page in `win` has drawn itself, or has had its time (`inTime` false: it goes up as it
+   * is). It goes up under the screen before, if one still has the TV, which then fades away.
+   */
+  function comeUp(win, inTime) {
+    if (!coming || lobby !== win || win.isDestroyed()) return;
+    coming = false;
+    if (!inTime) log('the page has not drawn itself yet: shown as it is');
+    try { putUp(); } finally { stage.giveWay(win); }
+  }
+
+  /**
+   * Is the page still alive? Asked every BEAT_MS while a screen is up (heartbeat.js): a
+   * page that stops answering is ended, and the crash path above loads it again (three
+   * times in ten minutes at most, like any crash).
+   */
+  const heartbeat = createHeartbeat();
+  let question = null; // the one waiting for its answer
+  function pageAlive() { question = null; heartbeat.answered(); }
+  function endPage(why) {
+    log(why);
+    lobby.webContents.forcefullyCrashRenderer();
+  }
+  function askPage() {
+    if (!heartbeat.round(Date.now())) return;
+    // Not while somebody is at it: setting up, or one of the page's own Windows boxes is
+    // open (it locks the window, and the page waits for the answer). The frame is asked,
+    // because webContents waits for a page that is still loading; before the first page
+    // has arrived (a slow line), or right after a crash, there is nobody to answer.
+    let frame = null;
+    try {
+      if (lobby && !lobby.isDestroyed() && !setupMode && lobby.isEnabled() && lobby.webContents.mainFrame.url) frame = lobby.webContents.mainFrame;
+    } catch { /* a page that is gone throws when it is looked at */ }
+    if (!frame) { pageAlive(); return; }
+    const mine = {};
+    question = mine;
+    const answer = () => { if (question === mine) pageAlive(); };
+    // A refusal is an answer too: the page is just changing.
+    try { frame.executeJavaScript('1').then(answer, answer); } catch { answer(); }
+    later(() => {
+      if (question !== mine || !lobby || lobby.isDestroyed()) return;
+      if (heartbeat.miss(urls().screen.id === 'cast')) endPage('page stopped answering');
+    }, ANSWER_MS);
   }
 
   /**
@@ -475,19 +623,71 @@ function createDisplay(opts) {
     blocker = -1;
   }
 
-  function closeLobby() {
+  /** What ends with a showing, whether its window closes now or gives way to the next screen's. */
+  function endShowing() {
     clearTimeout(retryTimer);
+    clearTimeout(tvWait);
+    tvWait = null;
     setupMode = false;
+    coming = false;
     penWatch.stop();
-    if (!lobby || lobby.isDestroyed()) return;
     // Chromium writes localStorage lazily: commit tonight's login, tally and
     // seen-set before the page goes, so a reboot or power cut loses nothing.
-    try { lobby.webContents.session.flushStorageData(); } catch { /* best effort */ }
+    try { if (lobby) lobby.webContents.session.flushStorageData(); } catch { /* best effort */ }
+  }
+
+  /**
+   * Another screen was chosen (13.0.0): the one that is up keeps the TV until the next has
+   * drawn itself (handover.js leaveAs), where until 13 it closed first and the Windows
+   * desktop showed. evaluate() then opens the next one, or closes them both.
+   * @param {string} from  the screen that is up
+   */
+  function stepAside(from) {
+    // Changed again before the last choice was up: the screen before it still has the TV.
+    const held = coming || !lobby ? stage.held() : null;
+    const win = held ? held.win : lobby;
+    const next = target();
+    const how = leaveAs({
+      on: handoverOn(),
+      up: win && win.isVisible() && win.isFullScreen() ? win.getBounds() : null,
+      target: next.fullscreen ? next.display.bounds : null,
+      from: held ? held.id : from,
+      to: state.settings.screen,
+    });
+    if (how === 'cut') { closeLobby(); return; }
+    endShowing();
+    const old = lobby;
+    lobby = null;
+    if (!held) stage.hold(win, from);
+    else if (old && !old.isDestroyed()) old.destroy(); // it never came up
+    if (how === 'dark') stage.darken();
+  }
+
+  function closeLobby() {
+    stage.drop();
+    endShowing();
+    if (!lobby || lobby.isDestroyed()) return;
     closingByApp = true;
     try { lobby.destroy(); } finally { closingByApp = false; }
     lobby = null;
     placedAs = null;
     log('screen closed');
+  }
+
+  /**
+   * The clock closed the screen (13.0.0): it fades away in 0.6 s, where until 13 it was cut
+   * off. Closed for everybody else from the first moment on, as in stepAside. A person's Hide
+   * is closeLobby, at once; so is anything not filling its monitor, or still loading.
+   */
+  function fadeLobby() {
+    if (stage.leaving()) return; // the clock asked again meanwhile (the calendar on the hour, then the minute)
+    if (!handoverOn() || coming || !lobby || lobby.isDestroyed() || !lobby.isVisible() || !lobby.isFullScreen()) { closeLobby(); return; }
+    endShowing();
+    stage.hold(lobby, state.settings.screen);
+    lobby = null;
+    placedAs = null;
+    log('screen closed');
+    stage.leave();
   }
 
   /* ── The clock ──────────────────────────────────────────────────── */
@@ -523,6 +723,7 @@ function createDisplay(opts) {
   function requestShow() {
     if (!running) return;
     const t = now();
+    blackDismissed = false; // Cast and the classroom's black, put away and asked for again, are back to stay
     if (!scheduledNow(t)) {
       state.overrides = showNow(state.overrides, t.getTime());
       saveState();
@@ -531,8 +732,11 @@ function createDisplay(opts) {
     if (lobby && !lobby.isDestroyed()) place(true);
   }
 
-  /** The whole rule, re-asked every minute on the minute and after anything changes. */
-  function evaluate() {
+  /**
+   * The whole rule, re-asked every minute on the minute and after anything changes.
+   * @param {boolean} [byClock]  nobody did anything: the minute tick, or the hourly look at the calendar
+   */
+  function evaluate(byClock = false) {
     if (!running) return;
     const t = now();
     const win = displayWindow(t, sources, hours());
@@ -560,7 +764,7 @@ function createDisplay(opts) {
     // closing it by hand or Hide in the tray puts it away (like the classroom's black).
     if (!visible && reason === 'off' && urls().screen.always && !blackDismissed && !SMOKE) { visible = true; reason = 'always'; }
     if (reason !== lastReason) { log('state', reason, win.dateKey); lastReason = reason; }
-    if (visible) openLobby(); else closeLobby();
+    if (visible) openLobby(); else if (byClock) fadeLobby(); else closeLobby();
     const clubNightAhead = nextClubNight(t, sources, 60, hours()) === win.dateKey && win.minutes < hours().closeMin;
     // A PC asleep at the shutdown time never shuts down: an armed shutdown
     // keeps it awake past the close until its time comes.
@@ -580,7 +784,7 @@ function createDisplay(opts) {
     const ms = 60_000 - (now().getTime() % 60_000) + 150;
     tickTimer = setTimeout(() => {
       scheduleTick();
-      try { evaluate(); } catch (err) { log('evaluate failed', err); }
+      try { evaluate(true); } catch (err) { log('evaluate failed', err); }
     }, ms);
   }
 
@@ -741,15 +945,16 @@ function createDisplay(opts) {
       ? normalizeSettings({ ...state.settings, screen: screenFor(id).id })
       : settingsForScreen(state.settings, id);
     keepSettingsOnce = false;
-    if (next.screen === state.settings.screen) return;
-    const wasUp = Boolean(lobby);
+    const was = state.settings.screen;
+    if (next.screen === was) return;
+    const wasUp = Boolean(lobby) || stage.covering();
     state.settings = next;
     saveState();
     log('screen chosen', next.screen);
     // Cast on or off (the tray switch, or another screen chosen while it was up): its desk follows.
     castDesk.set(next.screen === 'cast');
     blackDismissed = false; // a screen chosen by hand comes up (Cast, the classroom's black)
-    if (wasUp) closeLobby();
+    if (wasUp) stepAside(was);
     evaluate();
     loadConfigScreen();
   }
@@ -761,7 +966,9 @@ function createDisplay(opts) {
    * alone (its page, and the deck opened in it, are not reloaded); the same screen
    * put away (closed by hand, the tray's Hide) comes back. With `keepSettings` (a
    * phone's Send to a TV, weekly review IP-20261216-01) the screen's defaults are NOT
-   * applied: a phone never changes this computer's hours or shutdown.
+   * applied: a phone never changes this computer's hours or shutdown. Outside those hours
+   * a phone's screen comes up for the tray's three hours (Show now), without taking the
+   * keyboard: until 13.0.0 the phone said "the TV switches" and nothing came up.
    * @param {string} id
    * @param {{keepSettings?: boolean}} [how]
    */
@@ -770,6 +977,12 @@ function createDisplay(opts) {
     // A Hide (or a Show) from the tray is let go, as Resume schedule does: the
     // screen is up whenever it is the chosen screen and nothing hides it.
     if (state.overrides !== NO_OVERRIDES) { state.overrides = NO_OVERRIDES; saveState(); }
+    // The classroom (black all day) and Cast are up whatever the hours.
+    const { id: next, always } = screenFor(id);
+    if (how && how.keepSettings && !currentWindow().inWindow && !always && next !== 'classroom') {
+      state.overrides = showNow(NO_OVERRIDES, now().getTime());
+      saveState();
+    }
     blackDismissed = false;
     if (settingsForScreen(state.settings, id).screen !== state.settings.screen) {
       keepSettingsOnce = Boolean(how && how.keepSettings);
@@ -1384,8 +1597,6 @@ function createDisplay(opts) {
   function menuGroups() {
     if (!running) return null;
     const t = now();
-    const win = displayWindow(t, sources, hours());
-    const { visible } = decideVisibility(win, state.overrides, t.getTime());
     const overridden = state.overrides.manualUntil > t.getTime() || state.overrides.hiddenForWindow != null;
     const warnings = [];
     if (lobby && placedAs === 'windowed') {
@@ -1406,7 +1617,8 @@ function createDisplay(opts) {
         })),
         { type: 'separator' },
         { label: 'Show now (for 3 hours)', enabled: !scheduledNow(t), click: requestShow },
-        { label: 'Hide until the next club night', enabled: visible, click: () => { state.overrides = hide(state.overrides, currentWindow()); blackDismissed = true; saveState(); evaluate(); } },
+        // Whatever is up can be put away: Cast and the classroom's black too, outside the hours.
+        { label: 'Hide until the next club night', enabled: Boolean(lobby), click: () => { state.overrides = hide(state.overrides, currentWindow()); blackDismissed = true; saveState(); evaluate(); } },
         { label: 'Resume schedule', enabled: overridden, click: () => { state.overrides = NO_OVERRIDES; saveState(); evaluate(); } },
         { type: 'separator' },
         setupMode
@@ -1446,7 +1658,8 @@ function createDisplay(opts) {
   const onDisplaysChanged = (ev) => () => {
     log('displays changed', ev);
     place();
-    castDesk.refresh();
+    // While a lost TV is given its time, the Cast controls stay as they are too.
+    if (!tvWait) castDesk.refresh();
     if (!state.display && screen.getAllDisplays().length > 1 && !choosers.size) openChooser();
   };
   const screenListeners = ['display-added', 'display-removed', 'display-metrics-changed'].map((ev) => [ev, onDisplaysChanged(ev)]);
@@ -1558,6 +1771,7 @@ function createDisplay(opts) {
     refreshSources();
     every(checkClassroomPreview, PREVIEW_POLL_MS);
     every(inkTick, 1000);
+    every(askPage, BEAT_MS);
     every(refreshSources, SOURCES_EVERY_MS);
 
     // First run with more than one monitor and none chosen: ask which one.
@@ -1626,10 +1840,17 @@ function createDisplay(opts) {
    * The wizard's choices (and, later, /settings'): screen, hours, and a
    * monitor by its Electron display id. Works whether or not the role is
    * running yet (state.json is the record).
+   *
+   * The TV is left alone unless its screen or its monitor really changed (13.0.0): until
+   * then every Finish, for a new name or a new sign-in, closed it and loaded it again. And
+   * Cast goes on and off by its own switch, never from here: while it is on the screen
+   * asked for is not taken, or Cast's controls and its room would stay behind without it.
    */
   function configure({ screen: screenId, hours: h, monitorId } = {}) {
     if (!running) loadState();
-    if (typeof screenId === 'string') state.settings = settingsForScreen(state.settings, screenId);
+    const was = state.settings.screen;
+    const castIsOn = running && was === 'cast';
+    if (!castIsOn && CHOOSABLE.some(({ id }) => id === screenId)) state.settings = settingsForScreen(state.settings, screenId);
     if (h && typeof h === 'object') state.settings = normalizeSettings({ ...state.settings, hours: h });
     if (monitorId != null) {
       const d = screen.getAllDisplays().find((x) => x.id === monitorId);
@@ -1637,10 +1858,17 @@ function createDisplay(opts) {
     }
     saveState();
     if (running) {
-      // A new screen or monitor reopens it; new hours alone (from /settings)
-      // only open or close it on the next evaluate, like setHours.
-      if (typeof screenId === 'string' || monitorId != null) { closeLobby(); evaluate(); loadConfigScreen(); }
-      else { evaluate(); pushConfigState(); }
+      if (state.settings.screen !== was) {
+        blackDismissed = false; // as setScreen: a screen chosen by hand comes up
+        stepAside(was);
+        evaluate();
+        loadConfigScreen();
+      } else {
+        // Another monitor: the page moves there as it is. New hours only open or close it.
+        if (monitorId != null) { place(); castDesk.refresh(); }
+        evaluate();
+        pushConfigState();
+      }
     }
     return state.settings;
   }

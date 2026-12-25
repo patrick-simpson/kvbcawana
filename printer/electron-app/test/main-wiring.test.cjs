@@ -67,6 +67,10 @@ describe('the wizard', () => {
     assert.ok(fs.existsSync(path.join(__dirname, '..', '..', 'print-server', 'public', 'brand', 'fonts.css')));
   });
 
+  it('is told when the screen\'s own monitor is not there now, so the only one left is not taken for a choice', () => {
+    assert.match(main, /monitorId: here \? here\.id : null, monitorGone: Boolean\(d\.monitor && !here\) \}/);
+  });
+
   it('never stores the passphrase: the field is cleared after a good sign-in', () => {
     assert.match(setup, /\$\('pass'\)\.value = '';/);
     assert.doesNotMatch(main, /saveConfig\(\{[^}]*passphrase/);
@@ -259,7 +263,8 @@ describe('the Cast desk follows Cast (11.0.0, owner 2026-11-09: a back-of-house 
   it('Cast on or off (the tray, or another screen chosen) opens or closes it; display changes re-place it; it comes back with the app', () => {
     const set = display.slice(display.indexOf('function setScreen(id)'), display.indexOf('function showScreen(id, how = {})'));
     assert.match(set, /castDesk\.set\(next\.screen === 'cast'\);/);
-    assert.match(display, /log\('displays changed', ev\);\n\s*place\(\);\n\s*castDesk\.refresh\(\);/);
+    // (13.0.0: not while a lost TV is given its time; display-tv.test.cjs runs that.)
+    assert.match(display, /log\('displays changed', ev\);\n\s*place\(\);\n\s*\/\/[^\n]*\n\s*if \(!tvWait\) castDesk\.refresh\(\);/);
     assert.match(display, /if \(!SMOKE\) castDesk\.set\(state\.settings\.screen === 'cast'\);/);
     const stop = display.slice(display.indexOf('function stop()'), display.indexOf('function prepareInstall()'));
     assert.match(stop, /castDesk\.set\(false\);/);

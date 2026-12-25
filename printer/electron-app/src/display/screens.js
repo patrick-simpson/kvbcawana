@@ -25,22 +25,30 @@
 // so its window may navigate within exactly that origin and folder (isScreenPage), and
 // only its window gets the sign-in bridge (castHostAllowed, static/display/cast-preload.cjs):
 // localStorage does not cross origins, so the app hands its own sign-in to that page.
+//
+// `background`: what the window shows before its page has drawn, so it is the page's own
+// first color: the lobby's sky, and black for the rest (Cast's TV page is black since
+// 2026-11-29).
+//
+// `card`: which card stands in while the page cannot load (static/display/offline.html):
+// 'club' (the lobby), 'dark' (black, for the rooms that are black between clubs) or
+// 'church' (Cast: visitors see it, so the church's own logo and not a word about Awana).
 'use strict';
 
 /** @typedef {'lobby' | 'projector' | 'journey' | 'classroom' | 'cast'} ScreenId */
-/** @typedef {{ id: ScreenId, name: string, short: string, dir: string, page: string, background: string, query?: Record<string, string>, always?: boolean, toggle?: boolean, defaults?: { hours: { start: string, end: string }, shutdownAt: string } }} Screen */
+/** @typedef {{ id: ScreenId, name: string, short: string, dir: string, page: string, background: string, card: 'club' | 'dark' | 'church', query?: Record<string, string>, always?: boolean, toggle?: boolean, defaults?: { hours: { start: string, end: string }, shutdownAt: string } }} Screen */
 
 /** @type {Record<ScreenId, Screen>} */
 const SCREENS = {
-  lobby: { id: 'lobby', name: 'Lobby check-in signage', short: 'the lobby', dir: '../lobby/', page: 'index.html', background: '#B3D0E7' },
-  projector: { id: 'projector', name: 'Projector: countdown and game time', short: 'the projector', dir: '../lobby/', page: 'countdown.html', background: '#000000' },
-  journey: { id: 'journey', name: 'Journey kiosk', short: 'Journey', dir: '../journey/', page: '', background: '#000000' },
+  lobby: { id: 'lobby', name: 'Lobby check-in signage', short: 'the lobby', dir: '../lobby/', page: 'index.html', background: '#B3D0E7', card: 'club' },
+  projector: { id: 'projector', name: 'Projector: countdown and game time', short: 'the projector', dir: '../lobby/', page: 'countdown.html', background: '#000000', card: 'dark' },
+  journey: { id: 'journey', name: 'Journey kiosk', short: 'Journey', dir: '../journey/', page: '', background: '#000000', card: 'dark' },
   classroom: {
-    id: 'classroom', name: 'Downstairs classroom', short: 'the downstairs classroom', dir: '../classroom/', page: '', background: '#000000',
+    id: 'classroom', name: 'Downstairs classroom', short: 'the downstairs classroom', dir: '../classroom/', page: '', background: '#000000', card: 'dark',
     defaults: { hours: { start: '16:00', end: '20:00' }, shutdownAt: '20:00' },
   },
   cast: {
-    id: 'cast', name: 'Cast (screen sharing)', short: 'Cast', dir: 'https://cast.kvbchurch.org/screen/', page: '', background: '#F6F2EA',
+    id: 'cast', name: 'Cast (screen sharing)', short: 'Cast', dir: 'https://cast.kvbchurch.org/screen/', page: '', background: '#000000', card: 'church',
     always: true, toggle: true,
   },
 };

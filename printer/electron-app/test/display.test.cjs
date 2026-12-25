@@ -575,8 +575,8 @@ describe('display: downloads and navigation are locked down (10.14.0)', () => {
     expect(src.includes("url.startsWith('file:')")).toBe(false);
     expect((src.match(/if \(isSitePage\(url\)\) return;/g) || []).length).toBe(2);
   });
-  it('a closed window clears its own hung and retry timers, and a hung reload only touches its own window', () => {
-    expect(src.includes('if (lobby === thisWindow && !lobby.isDestroyed()) reloadAfterCrash(')).toBe(true);
+  it('a closed window clears its own hung and retry timers, and ending a hung page only touches its own window', () => {
+    expect(src.includes("if (lobby === thisWindow && !lobby.isDestroyed()) endPage('page hung for 20 s');")).toBe(true);
     const closed = src.slice(src.indexOf("lobby.on('closed', () => {"));
     const body = closed.slice(0, closed.indexOf('lobby.once('));
     expect(body.includes('clearTimeout(hungTimer);')).toBe(true);
