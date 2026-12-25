@@ -85,7 +85,7 @@ run. The roster CSVs are overwritten by each sync and are never versioned.
 they came, for milestones and streaks) is **never pruned**. It has been written
 since 4.2.0 (2026-07-16). Pruning it later would make a child who returns after
 the cut count as a first-timer again, so it stays until a later release decides
-otherwise. The church service also keeps each night's check-ins, sealed, as the
+otherwise. The check-in website also keeps each night's check-ins, sealed, as the
 club's own record (`lobby/SECURITY.md`, Online check-in history). The uninstaller
 leaves the whole data folder (`%APPDATA%\awana-label-printer\`) in place.
 

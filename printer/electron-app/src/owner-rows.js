@@ -34,7 +34,7 @@ function ownerRows(f, more = {}) {
     add('Print history key', HISTORY[more.history] || '');
   }
   if (f.computer.screen === 'yes') add('The TV', known(f.screen.tvName) ? f.screen.tvName : 'None chosen', { yes: 'A screen is up', no: 'Nothing is up' }[f.screen.up] || '', known(f.screen.why) ? `Why: ${f.screen.why}` : '');
-  add('Church service', { ok: 'It answers', gone: 'No internet', service: 'It does not answer' }[f.internet.state] || '', known(f.internet.lastTry) ? `Last asked ${at(f.internet.lastTry)}` : '');
+  add('Check-in website', { ok: 'It answers', gone: 'No internet', service: 'It does not answer' }[f.internet.state] || '', known(f.internet.lastTry) ? `Last asked ${at(f.internet.lastTry)}` : '');
   if (more.logFile) add('Log', more.logFile);
   return rows;
 }

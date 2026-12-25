@@ -3,7 +3,7 @@
 Print this page and tape it near the check-in laptop. Setup is in [SETUP.md](SETUP.md); problems are in [TROUBLESHOOTING.md](../TROUBLESHOOTING.md).
 
 Check-in is **awana.kvbchurch.org/checkin**; the laptop's KVBC Awana prints
-the labels the check-in service sends it. A small Chrome helper (the KVBC Kids
+the labels the check-in website sends it. A small Chrome helper (the KVBC Kids
 Check-in Extension) also prints a tag when a child is checked in on
 TwoTimTwo's own page in this laptop's Chrome. The app keeps it up to date, and
 it must be loaded in Chrome once (SETUP.md, step 2).
@@ -59,8 +59,8 @@ the paper way too. Keep this kit at the desk every week:
 
 The drill:
 
-1. The moment /checkin cannot reach the service (it says so, or the
-   list stops loading), switch the desk to paper. Don't wait on it.
+1. The moment /checkin stops working (it says "No internet connection", or
+   the list stops loading), switch the desk to paper. Don't wait on it.
 2. Each child: tick them on their club's sheet and write their first name
    and club on a blank tag. Ask the parent about allergies and write them on
    the tag too: with no internet the labels' allergy icons are not there.
@@ -74,7 +74,8 @@ The drill:
 ## If printing stops
 
 1. Is the tray icon there? If not, double-click **KVBC Awana** again.
-   Jobs the service is holding print once it is back (each at most once).
+   Tags the check-in website is holding print once the app is back (each at
+   most once).
 2. Printer on, paper in, USB seated? The app retries by itself, and a
    backup printer (if one is set) takes over.
 3. The settings page (SETUP.md §3, in Chrome on this laptop) shows exactly

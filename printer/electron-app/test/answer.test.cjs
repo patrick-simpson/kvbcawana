@@ -187,7 +187,7 @@ describe('every two things wrong at once', () => {
     'not let in': [{ station: { state: 'waiting', since: NOW - 2 * MIN } }, /Not coming in yet/, 'look-again'],
     'signed out': [{ signIn: { tags: 'out' } }, /Church sign-in: Signed out\.$/],
     'no internet': [GONE, /Internet: Gone\./],
-    'the service is silent': [{ internet: { ...GONE.internet, state: 'service' } }, /The church service is not answering/],
+    'the service is silent': [{ internet: { ...GONE.internet, state: 'service' } }, /The check-in website is not answering/],
     'a wrong date': [{ labels: { failing: 'date' } }, /The date or time here looks wrong/, 'show-paper-way'],
     'a key that opens nothing': [{ labels: { failing: 'key' } }, /cannot open them/, 'show-paper-way'],
     'the last tag failed': [{ labels: { failing: 'yes' } }, /The last one did not print/, 'fix-printer'],
@@ -208,7 +208,7 @@ describe('every two things wrong at once', () => {
     'the page did not load': [{ screen: { page: 'failed' } }, /It could not load/, 'reload-screen'],
     'Cast signed out': [{ screen: { id: 'cast', cast: 'yes' }, signIn: { app: 'out' } }, /Cast: Waiting for someone to sign in/, 'sign-in'],
     'Cast with no internet': [merge({}, GONE, { screen: { id: 'cast', cast: 'yes' } }), /Cast: Waiting for the internet\.$/],
-    'Cast with the service silent': [merge({}, GONE, { internet: { state: 'service' }, screen: { id: 'cast', cast: 'yes' } }), /Cast: Waiting for the church service\.$/],
+    'Cast with the service silent': [merge({}, GONE, { internet: { state: 'service' }, screen: { id: 'cast', cast: 'yes' } }), /Cast: Waiting for the check-in website\.$/],
     'the app signed out': [{ signIn: { app: 'out' } }, /Signed out of the settings page/, 'sign-in'],
     'the update failed': [{ update: { state: 'error' } }, /A new version did not come down/],
     'updating': [{ update: { state: 'installing' } }, /A new version is going in/],
@@ -296,7 +296,7 @@ describe('Cast needs the church service and a sign-in', () => {
       assert.equal(a.sentence, sentence);
       assert.ok(a.suffers.includes('screen'));
       assert.deepEqual(row(a, 'Cast'), { job: 'Cast', level: 'look', text: 'Waiting for the internet.', action: null });
-      assert.equal(row(ask(base, CAST, SILENT), 'Cast').text, 'Waiting for the church service.');
+      assert.equal(row(ask(base, CAST, SILENT), 'Cast').text, 'Waiting for the check-in website.');
       // Another screen stays up by itself.
       assert.equal(row(ask(base, GONE), 'Lobby screen').level, 'ready');
     }
@@ -526,8 +526,8 @@ describe('from the app\'s own facts to the sentence', () => {
   it('a church service that refuses every ask for tags, or leaves it without an answer, is never "Ready", with all its other answers fine', async () => {
     // The real label puller, asking every 5 seconds; the service answers well for a minute, then this, then well again.
     for (const [status, sentence, small] of [
-      [500, SERVICE, 'The church service is not answering. The app keeps trying.'], [503, SERVICE], [429, SERVICE], [404, SERVICE], [0, SERVICE],
-      [403, 'Name tags are not coming in yet.', 'The church service has not let this computer in. The app keeps trying.'],
+      [500, SERVICE, 'The check-in website is not answering. The app keeps trying.'], [503, SERVICE], [429, SERVICE], [404, SERVICE], [0, SERVICE],
+      [403, 'Name tags are not coming in yet.', 'The check-in website has not let this computer in. The app keeps trying.'],
     ]) {
       let now = NOW;
       let next = 200;

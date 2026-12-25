@@ -52,8 +52,8 @@ laptop has no warning; then reprint from Printing → *Reprint a name tag* (or t
 **Phone shows a kid as not checked in when they are (or vice versa).**
 The page re-reads the list on its own, so check-ins made on other devices
 (and undos made on TwoTimTwo) appear by themselves. If a phone seems frozen
-anyway, its connection likely dropped; it catches up as soon as the service
-answers again.
+anyway, its connection likely dropped; it catches up as soon as the check-in
+website answers again.
 
 **Asked to sign in.** The phone page signs in with the church passphrase (the
 same word every screen types), not a PIN. "That is not the passphrase" means a
@@ -65,11 +65,11 @@ typo or an old one; too many wrong tries locks that phone out for a few minutes.
 
 ### TwoTimTwo changed its pages
 
-The sync service reads TwoTimTwo's pages (the check-in page, the report, the
+The check-in website reads TwoTimTwo's pages (its check-in page, the report, the
 roster). If TwoTimTwo ships new markup, /checkin may stop loading the list or
 check-ins may be refused with a reason. Use the paper sheet
 ([NIGHT-OF.md](docs/NIGHT-OF.md#paper-sheet-when-the-internet-is-down)) and
-report it: the service's readers need an update.
+report it: the check-in website needs an update.
 
 ### Labels print but look wrong
 
@@ -99,7 +99,7 @@ report it: the service's readers need an update.
 
 **Debug steps:**
 1. Is the KVBC Awana tray icon there, with the print role on? Launch it again if not.
-2. Is the laptop signed in to the sync service? The settings page → Printing →
+2. Is the laptop signed in to the check-in website? The settings page → Printing →
    At the laptop → *This laptop's sign-in*.
 3. The settings page → Printing → At the laptop shows the printer, its
    warnings and a list of the tags that failed tonight (shown only when one failed). **CHECK THE PRINTER** means a label
@@ -122,7 +122,7 @@ Before getting help, verify:
 - [ ] Printer is connected and appears in Windows Settings
 - [ ] Printer has paper
 - [ ] The KVBC Awana app is running (tray icon)
-- [ ] The laptop is signed in to the sync service (the settings page → Printing → At the laptop)
+- [ ] The laptop is signed in to the check-in website (the settings page → Printing → At the laptop)
 
 ## Still Stuck?
 

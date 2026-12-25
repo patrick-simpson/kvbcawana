@@ -1368,7 +1368,7 @@ async function signPrintServerIn(passphrase) {
   if (!url) return failed('unreachable');
   const { status } = await postLocal(PORT, '/config/sync-login', { passphrase, url }, 20 * 1000);
   if (status !== 200) return failed(status === 0 ? 'unreachable' : 'refused');
-  console.log('[setup] The print server is signed in to the church service.');
+  console.log('[setup] The print server is signed in to the check-in website.');
   return { ok: true };
 }
 
@@ -1603,7 +1603,7 @@ async function stationClick(action) {
     const { response } = await dialog.showMessageBox({
       type: 'question', title: APP_NAME, buttons: ['Import', 'Cancel'], defaultId: 1, cancelId: 1,
       message: 'Import this computer\'s history into the church\'s sealed history?',
-      detail: 'Print history and attendance on this computer are sealed with the church\'s history key and sent to the church service. Nothing is removed here, and running it again stores nothing twice.',
+      detail: 'Print history and attendance on this computer are sealed with the church\'s history key and sent to the check-in website. Nothing is removed here, and running it again stores nothing twice.',
     });
     if (response !== 0) return;
     const r = serverModule && serverModule.importLaptopHistory ? await serverModule.importLaptopHistory() : { ok: false, error: 'The print server is not running.' };

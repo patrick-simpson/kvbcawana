@@ -51,7 +51,7 @@ const SAY = Object.freeze({
   signedIn: 'Signed in.',
   wrong: 'That is not the passphrase.',
   locked: 'Too many wrong tries. Wait 15 minutes, then try again.',
-  unreachable: 'Could not reach the church service. Is the internet on?',
+  unreachable: 'Could not reach the check-in website, where this computer signs in. Is the internet on?',
   keep: 'The passphrase is right, but this computer could not keep the sign-in. Tell a director.',
   failed: 'The sign-in did not work. Try again in a few minutes.',
   tagsOut: 'The passphrase is right, but the part that prints is not signed in yet. Try again in a minute.',

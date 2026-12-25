@@ -205,7 +205,7 @@ describe('the first time: one question on a page', () => {
 
 describe('the passphrase', () => {
   it('wrong, no internet and half signed in each say their own words, and the box is empty again', async () => {
-    const says = ['That is not the passphrase. 2 tries left.', 'Could not reach the church service. Is the internet on?', 'The passphrase is right, but the part that prints is not signed in yet. Try again in a minute.'];
+    const says = ['That is not the passphrase. 2 tries left.', 'Could not reach the check-in website, where this computer signs in. Is the internet on?', 'The passphrase is right, but the part that prints is not signed in yet. Try again in a minute.'];
     for (const make of [() => newComputer(), () => computer({ signedIn: 'out' })]) {
       for (const say of says) {
         const pc = make();

@@ -65,7 +65,7 @@ function importResultText(r) {
     if (!r.rows) return 'There was nothing on this computer to import.';
     return `Imported ${r.rows} record${r.rows === 1 ? '' : 's'} (${r.stored || 0} new, ${r.duplicates || 0} already there). They are sealed: only the church's passphrase opens them.`;
   }
-  if (r && r.missing) return 'The church service cannot take the import yet. Nothing was lost: try again after the next update of the service.';
+  if (r && r.missing) return 'The check-in website cannot take the import yet. Nothing was lost: try again after its next update.';
   return (r && r.error) || 'The import did not work.';
 }
 

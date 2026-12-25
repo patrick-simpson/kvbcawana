@@ -345,9 +345,10 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
 
 describe('one word per thing in the app\'s own windows, tray and messages (one-family-2)', () => {
   // The app says "this computer", never "this PC" or "this laptop", and "the
-  // church service", never "the sync service", and "Screen settings", never "Display settings" (the screen job is "Screen"). Comments are the maintainer's
-  // and may use any word.
-  const BANNED = /\bthis pc\b|this laptop|print station|name tag printer|sync service|desk laptop|display settings/i;
+  // check-in website", never "the sync service" and never "the church service" (two people who read it for the
+  // first time took "the church service is not answering" for Sunday worship), and "Screen settings", never
+  // "Display settings" (the screen job is "Screen"). Comments are the maintainer's and may use any word.
+  const BANNED = /\bthis pc\b|this laptop|print station|name tag printer|sync service|church(\\?['’]s)? service|desk laptop|display settings/i;
   const APP = path.resolve(__dirname, '..');
   const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     if (e.name === 'node_modules' || e.name === 'dist' || e.name === 'test') return [];
@@ -372,10 +373,20 @@ describe('one word per thing in the app\'s own windows, tray and messages (one-f
       });
     }
     assert.deepEqual(hits, []);
+    assert.doesNotMatch(read('electron-app/static/help.json'), BANNED);
+  });
+
+  it('what a volunteer reads on paper has the app\'s word for the check-in website', () => {
+    for (const rel of ['docs/NIGHT-OF.md', 'TROUBLESHOOTING.md']) {
+      const text = read(rel).replace(/\s+/g, ' ');
+      assert.doesNotMatch(text, /(church(['’]s)?|sync|check-in) service\b/i, rel);
+      assert.match(text, /the check-in website/, rel);
+    }
   });
 
   it('the scan really catches a banned word and lets a comment through', () => {
     assert.ok(BANNED.test(withoutComments("label: 'Set up this PC'")));
+    for (const words of ["'The church service is not answering.'", "'Not reaching the church\\'s service.'"]) assert.ok(BANNED.test(words), words);
     assert.ok(!BANNED.test(withoutComments("// this PC was the old word\nconst a = 1;")));
   });
 });

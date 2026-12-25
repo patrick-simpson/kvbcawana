@@ -20,7 +20,8 @@
 //     what the other one causes by itself is left out (a tag that failed in a jammed printer).
 //   - With nothing wrong, a computer that prints speaks about name tags, and its TV has a row.
 //   - 'not known' is "One moment. Checking.": never ready, never stopped.
-//   - The internet or the church service is called gone only when two asks a minute apart got no answer.
+//   - The internet or the check-in website is called gone only when two asks a minute apart got no answer.
+//     ("The church service" was read as Sunday worship. The website is awana.kvbchurch.org, for a TV too.)
 //     One lost ask is "One moment. Checking.", however long ago it was.
 //
 // Every word a person reads is in WORDS and nowhere else: plain, short, calm and true. No dashes, no
@@ -70,10 +71,10 @@ const WORDS = {
     refused: { sentence: 'This computer cannot print name tags.', small: 'Windows cannot keep the church sign-in safe here. Tell a director.', row: 'This computer cannot print them.' },
     offline: { sentence: 'No internet. Use the paper sheet.', small: 'Name tags cannot print until it is back.', row: 'Waiting for the internet.' },
     offlineday: { sentence: 'No internet right now.', small: 'Name tags cannot print until it is back. The app keeps looking.', row: 'Waiting for the internet.' },
-    service: { sentence: 'Tags from the check-in page cannot come in. Use the paper sheet.', small: 'The church service is not answering. The app keeps trying.', row: 'Waiting for the church service.' },
-    serviceday: { sentence: 'The church service is not answering.', small: 'Tags from the check-in page cannot come in until it does. The app keeps trying.', row: 'Waiting for the church service.' },
+    service: { sentence: 'Tags from the check-in page cannot come in. Use the paper sheet.', small: 'The check-in website is not answering. The app keeps trying.', row: 'Waiting for the check-in website.' },
+    serviceday: { sentence: 'The check-in website is not answering.', small: 'Tags from the check-in page cannot come in until it does. The app keeps trying.', row: 'Waiting for the check-in website.' },
     signedout: { sentence: 'This computer is signed out.', small: 'Tags from the check-in page cannot come in until someone types the church passphrase.', row: 'Waiting for someone to sign in.' },
-    notready: { sentence: 'Name tags are not coming in yet.', small: 'The church service has not let this computer in. The app keeps trying.', row: 'Not coming in yet.' },
+    notready: { sentence: 'Name tags are not coming in yet.', small: 'The check-in website has not let this computer in. The app keeps trying.', row: 'Not coming in yet.' },
     wrongdate: { sentence: 'The date or time on this computer looks wrong.', small: 'It says {today}, {time}. Name tags cannot print until that is right.', row: 'Refused. The date or time here looks wrong.' },
     cannotopen: { sentence: 'Name tags are not printing.', small: 'This computer cannot open the ones sent to it. Tell a director.', row: 'They come in, but this computer cannot open them.' },
     failing: { sentence: 'Name tags are not printing.', small: 'The last one sent here did not print. Is the printer on, with labels in it?', row: 'The last one did not print.' },
@@ -107,20 +108,20 @@ const WORDS = {
 
     // the internet and the sign-in, on a computer that prints
     netgone: { row: 'Gone. The app keeps looking.' },
-    netservice: { row: 'The church service is not answering.' },
+    netservice: { row: 'The check-in website is not answering.' },
     netchecking: { row: 'Checking.' },
     keyout: { row: 'Signed out.' },
     keychecking: { row: 'Checking.' },
 
     // the TV
     tvoffline: { sentence: 'No internet right now.', small: 'Nothing new can reach the TV until it is back.', row: 'Gone. The app keeps looking.' },
-    tvservice: { sentence: 'The church service is not answering.', small: 'Nothing new can reach the TV until it does.', row: 'The church service is not answering.' },
+    tvservice: { sentence: 'The check-in website is not answering.', small: 'What the TV shows comes from there. Nothing new can reach the TV until it answers.', row: 'The check-in website is not answering.' },
     notv: { sentence: 'No TV is chosen yet.', small: '{Screen} shows in a window until you choose one.', row: 'No TV is chosen yet.' },
     tvgone: { sentence: 'The app cannot find the TV.', small: 'Is it on, and is its cable in? {Screen} shows in a window until then.', row: 'The TV is not found.' },
     page: { sentence: '{Screen} could not load.', small: 'It keeps trying by itself.', row: 'It could not load. It keeps trying.' },
     castout: { sentence: 'Cast needs this computer signed in.', small: 'A visitor cannot use the TV until then.', row: 'Waiting for someone to sign in.' },
     castoffline: { row: 'Waiting for the internet.' },
-    castservice: { row: 'Waiting for the church service.' },
+    castservice: { row: 'Waiting for the check-in website.' },
     tvchecking: { sentence: 'One moment. Checking.', small: 'Looking at the TV and the internet.', row: 'Checking.' },
     loading: { sentence: '{Screen} is loading.', small: '', row: 'Loading.' },
     caston: { sentence: 'Cast is on.', small: 'A visitor can put slides on the TV.', row: 'On. A visitor can use the TV.' },

@@ -16,8 +16,8 @@ const row = (rows, label) => (rows.find((r) => r[0] === label) || [])[1];
 describe('For the owner', () => {
   it('nothing known says "Not known", never a guess', () => {
     const rows = ownerRows(facts({ computer: { name: 'not known', version: 'not known', tags: 'yes', screen: 'no' } }));
-    assert.deepEqual(rows.map((r) => r[0]), ['Version', 'This computer', 'The part that prints', 'Label printer', 'Takes the church\'s tags', 'Print history key', 'Church service']);
-    for (const label of ['Version', 'The part that prints', 'Takes the church\'s tags', 'Print history key', 'Church service']) assert.equal(row(rows, label), 'Not known', label);
+    assert.deepEqual(rows.map((r) => r[0]), ['Version', 'This computer', 'The part that prints', 'Label printer', 'Takes the church\'s tags', 'Print history key', 'Check-in website']);
+    for (const label of ['Version', 'The part that prints', 'Takes the church\'s tags', 'Print history key', 'Check-in website']) assert.equal(row(rows, label), 'Not known', label);
   });
 
   it('says what helps on the phone', () => {
@@ -33,7 +33,7 @@ describe('For the owner', () => {
       ['Takes the church\'s tags', 'Yes'],
       ['Print history key', 'Open on this computer'],
       ['The TV', 'HDMI 2. A screen is up. Why: schedule'],
-      ['Church service', 'It answers'],
+      ['Check-in website', 'It answers'],
       ['Log', 'C:\\x\\awana.log'],
     ]);
   });
