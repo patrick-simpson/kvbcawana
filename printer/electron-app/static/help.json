@@ -1,40 +1,65 @@
 {
-  "_about": "The words of the 'What do I do now?' cards, written once. The window of KVBC Awana 13 shows them, the desk sheet is made from them, and electron-app/test/help-words.test.cjs checks them. [[key]] marks a button or menu name: it must be in names, and its text must still be in the file named in `in`. Each card is under 60 words. Made-up names only.",
+  "_about": "The words of the 'What do I do now?' cards, written once. The window of KVBC Awana 13 shows them (static/window/page-help.js), the desk sheet is made from them, and electron-app/test/help-words.test.cjs checks them. [[key]] marks a button's name: it must be in names, and its text must still be in the file named in `in`. A name with an `action` (src/window-actions.js) or a `page` is a button of the window itself: the card shows that button beside the step, on a computer that has the job for it. Each card is under 60 words. Made-up names only.",
   "names": {
-    "testlabel": {
-      "text": "Print a test label",
-      "in": "lobby/src/components/settings/laptop.jsx",
-      "where": "settings page, Printing, At the laptop"
+    "fixit": {
+      "text": "Fix it",
+      "in": "printer/electron-app/src/answer.js",
+      "where": "the KVBC Awana window",
+      "action": "fix-printer"
     },
-    "fixprinter": {
-      "text": "Fix the label printer connection",
-      "in": "printer/electron-app/main.js",
-      "where": "tray, Printing menu"
-    },
-    "printing": {
-      "text": "Printing",
-      "in": "printer/electron-app/main.js",
-      "where": "tray menu"
+    "testtag": {
+      "text": "Print a test tag",
+      "in": "printer/electron-app/src/answer.js",
+      "where": "the KVBC Awana window",
+      "action": "print-test-tag"
     },
     "opencheckin": {
-      "text": "Open Check-in Page",
-      "in": "printer/electron-app/main.js",
-      "where": "tray, Printing menu"
+      "text": "Open check-in",
+      "in": "printer/electron-app/src/answer.js",
+      "where": "the KVBC Awana window",
+      "action": "open-checkin"
     },
-    "setup": {
-      "text": "Set up this computer...",
-      "in": "printer/electron-app/main.js",
-      "where": "tray, App menu"
+    "missingtag": {
+      "text": "Print a missing tag",
+      "in": "printer/electron-app/src/answer.js",
+      "where": "the KVBC Awana window",
+      "action": "print-missing-tag"
     },
     "lookedat": {
       "text": "I looked at it",
-      "in": "lobby/src/components/settings/AtTheLaptop.jsx",
-      "where": "settings page, Printing, At the laptop"
+      "in": "printer/electron-app/src/answer.js",
+      "where": "the KVBC Awana window",
+      "action": "looked-at-printer"
     },
-    "clearwaiting": {
-      "text": "Clear waiting labels",
-      "in": "lobby/src/components/settings/laptop.jsx",
-      "where": "settings page, At the laptop"
+    "signin": {
+      "text": "Sign in",
+      "in": "printer/electron-app/src/answer.js",
+      "where": "the KVBC Awana window",
+      "action": "sign-in"
+    },
+    "byhand": {
+      "text": "Write tags by hand",
+      "in": "printer/electron-app/src/answer.js",
+      "where": "the KVBC Awana window",
+      "action": "show-paper-way"
+    },
+    "reload": {
+      "text": "Load it again",
+      "in": "printer/electron-app/src/answer.js",
+      "where": "the KVBC Awana window",
+      "action": "reload-screen"
+    },
+    "shownow": {
+      "text": "Show it now",
+      "in": "printer/electron-app/src/answer.js",
+      "where": "the KVBC Awana window",
+      "action": "show-screen"
+    },
+    "setup": {
+      "text": "Set up",
+      "in": "printer/electron-app/static/window/words.js",
+      "where": "the KVBC Awana window",
+      "page": "setup"
     },
     "plus": {
       "text": "+",
@@ -46,26 +71,16 @@
       "in": "printer/print-server/public/phone.html",
       "where": "check-in page, after tapping +"
     },
-    "screen": {
-      "text": "Screen",
-      "in": "printer/electron-app/src/display/display.js",
-      "where": "tray menu of a screen computer"
-    },
-    "reload": {
-      "text": "Reload the screen",
-      "in": "printer/electron-app/src/display/display.js",
-      "where": "tray, Screen menu"
-    },
-    "shownow": {
-      "text": "Show now (for 3 hours)",
-      "in": "printer/electron-app/src/display/display.js",
-      "where": "tray, Screen menu"
+    "clearwaiting": {
+      "text": "Clear waiting labels",
+      "in": "lobby/src/components/settings/laptop.jsx",
+      "where": "settings page, At the laptop"
     }
   },
   "before": [
     "Click the KVBC Awana icon near the clock. Not there? Click the little arrow by the clock.",
-    "Right-click it, point to [[printing]], then click [[opencheckin]]. Sign in with the church passphrase.",
-    "On the settings page, open Printing, then At the laptop, and click [[testlabel]]. A tag with the word TEST comes out.",
+    "Click [[opencheckin]]. Sign in with the church passphrase.",
+    "Click [[testtag]]. A tag with the word TEST comes out.",
     "No tag? Read the card called The tags stopped coming out."
   ],
   "paper": {
@@ -73,7 +88,7 @@
     "steps": [
       "Write the first name and the club on a blank tag.",
       "Ask the parent about allergies. Write them on the tag.",
-      "Tick the child on the paper sign-in sheet.",
+      "Check off the child on the paper sign-in sheet.",
       "A new child: write the name at the bottom of the sheet, with a parent's phone number.",
       "After club, a leader keys the sheet in."
     ]
@@ -85,10 +100,10 @@
       "see": "No tags come out.",
       "steps": [
         "Is the printer on, with labels in it?",
-        "Right-click the icon. Under [[printing]], click [[fixprinter]].",
-        "Click [[testlabel]]. No TEST tag? Use the paper way."
+        "Click [[fixit]].",
+        "Click [[testtag]].",
+        "No TEST tag? [[byhand]]."
       ],
-      "warning": "Do not click [[clearwaiting]] until the printer works. It throws away waiting tags.",
       "sheet": true
     },
     {
@@ -97,7 +112,7 @@
       "see": "A child is checked in, but their tag is missing.",
       "steps": [
         "Look in the printer and under the desk.",
-        "On the check-in page, tap [[plus]], then find [[reprintcard]].",
+        "Click [[missingtag]]. On the check-in page, tap [[plus]], then find [[reprintcard]].",
         "Type the first name. Tap the child's name.",
         "Still no tag? Write one by hand."
       ],
@@ -108,7 +123,7 @@
       "title": "The internet is down.",
       "see": "The check-in page will not load.",
       "steps": [
-        "Do not wait. Use the paper way now.",
+        "Do not wait. [[byhand]] now.",
         "When the internet is back, your leader keys the sheet in.",
         "Extra tags that come out later: throw them away."
       ],
@@ -119,35 +134,34 @@
     {
       "id": "check",
       "title": "It says Check the printer.",
-      "see": "A note says CHECK THE PRINTER.",
+      "see": "The window says Check the printer.",
       "steps": [
         "A tag was sent. The app cannot tell if it came out.",
         "Count the tags against the children.",
-        "Reprint any missing tag.",
-        "Then click [[lookedat]] under Printing, At the laptop.",
-        "Or click the tray item that says Check the printer. The note goes away."
+        "Is one missing? Click [[missingtag]].",
+        "Then click [[lookedat]]. The note goes away."
       ],
       "sheet": false
     },
     {
       "id": "signedout",
       "title": "It says signed out.",
-      "see": "The window says SIGNED OUT, or says tags will not print.",
+      "see": "The window says this computer is signed out.",
       "steps": [
-        "No tags print while it is signed out.",
-        "Right-click the icon, point to App, click [[setup]]. Type the church passphrase.",
-        "Do not know it? Use the paper way and ask a director."
+        "Tags cannot come in while it is signed out.",
+        "Click [[signin]]. Type the church passphrase.",
+        "Do not know it? [[byhand]] and ask a director."
       ],
       "sheet": false
     },
     {
       "id": "closed",
       "title": "The check-in page or the app closed.",
-      "see": "Chrome closed by itself, or the icon is gone.",
+      "see": "Chrome closed by itself, or KVBC Awana is gone.",
       "steps": [
         "The app updates itself, sometimes on club night. After some updates Chrome closes and opens again. Wait one minute.",
-        "No icon? Double-click KVBC Awana on the desktop.",
-        "Click [[opencheckin]] under [[printing]]. Sign in again if it asks."
+        "Is KVBC Awana still gone? Double-click it on the desktop.",
+        "Click [[opencheckin]]. Sign in again if it asks."
       ],
       "sheet": false
     },
@@ -156,10 +170,11 @@
       "title": "The printer is jammed or out of labels.",
       "see": "The printer will not move, or has no labels.",
       "steps": [
-        "Open the printer. Clear the jam or put in a roll.",
-        "Click [[testlabel]]. No TEST tag? Use the paper way."
+        "Open the printer. Clear the jam or put in a roll. Close it.",
+        "Click [[testtag]].",
+        "No TEST tag? [[byhand]]."
       ],
-      "warning": "Click [[clearwaiting]] only if old tags keep coming out in a pile.",
+      "warning": "Only if old tags come out in a pile: click [[clearwaiting]] on the settings page.",
       "sheet": false
     },
     {
@@ -167,8 +182,8 @@
       "title": "The TV shows the wrong thing.",
       "see": "A screen shows the wrong page, is frozen, or is dark.",
       "steps": [
-        "At the TV's computer, right-click the icon. Point to [[screen]] and pick the right one.",
-        "Frozen or wrong? Click [[reload]].",
+        "At the TV's computer, click [[setup]] and pick the right screen.",
+        "Frozen? Click [[reload]].",
         "Dark? Click [[shownow]]."
       ],
       "sheet": true,

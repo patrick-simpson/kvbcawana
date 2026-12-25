@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- KVBC Awana's one window. What it shows comes from src/answer.js and src/window-scene.js through
+     preload.cjs; what a press does is src/window-actions.js. The rules: docs/rules/printer-app.md,
+     "the window's page". No build step: open this folder and read. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>KVBC Awana</title>
+<link rel="stylesheet" href="../../../print-server/public/brand/fonts.css">
+<link rel="stylesheet" href="window.css">
+</head>
+<body data-page="home" data-layout="home" data-mood="unknown" data-front="printer" data-busy="no">
+<div class="scene" aria-hidden="true">
+  <div class="sky"></div>
+  <div class="ground"><svg viewBox="0 0 920 74" preserveAspectRatio="none"><path class="ground-back" d="M0,18 C110,12 210,20 330,14 C470,6 560,2 690,5 C790,7 870,5 920,0 V74 H0 Z"/><path class="ground-front" d="M0,30 C110,23 210,32 330,25 C470,16 560,13 690,16 C790,18 870,16 920,10 V74 H0 Z"/></svg></div>
+  <div class="stage"></div>
+</div>
+<div class="paper" aria-hidden="true"><svg class="wave" viewBox="0 0 920 40" preserveAspectRatio="none"><path d="M0,22 C130,14 240,30 380,24 C520,17 610,8 740,14 C820,18 880,16 920,10 V40 H0 Z"/></svg><svg class="sheet" viewBox="0 0 584 592" preserveAspectRatio="none"><path d="M60,10 C200,-3 380,15 584,4 V592 H18 C30,512 22,462 14,392 C4,302 20,252 26,162 C30,90 14,60 22,36 C27,18 40,12 60,10 Z"/></svg></div>
+<header>
+  <div class="drag"></div>
+  <div class="tab"><img src="../../../print-server/public/brand/logos/kvbc-awana-two-line-white.svg" alt="Kennebec Valley Baptist Church Awana Clubs" width="264" height="56"></div>
+  <nav class="top" aria-label="Window"></nav>
+</header>
+<div id="pages"></div>
+<p id="news" class="unseen" role="status" aria-live="polite"></p>
+<script src="shapes.js"></script>
+<script src="bits.js"></script>
+<script src="words.js"></script>
+<script src="screens.js"></script>
+<script src="art.js"></script>
+<script src="stage.js"></script>
+<script src="pictures.js"></script>
+<script src="page-home.js"></script>
+<script src="page-help.js"></script>
+<script src="page-owner.js"></script>
+<script src="setup.js"></script>
+<script src="page-question.js"></script>
+<script src="page-devices.js"></script>
+<script src="page-setup.js"></script>
+<!-- A new page: page-something.js adds itself to Pages (bits.js), and its script goes here, above window.js. -->
+<script src="window.js"></script>
+</body>
+</html>

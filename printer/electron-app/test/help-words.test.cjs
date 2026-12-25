@@ -217,6 +217,38 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
     const used = JSON.stringify(rest).match(/\[\[(\w+)\]\]/g) || [];
     assert.ok(used.length > 10);
     for (const u of used) assert.ok(help.names[u.slice(2, -2)], `${u} is not in names`);
+    // And none is left over from a step that is gone.
+    assert.deepEqual(Object.keys(help.names).filter((key) => !used.includes(`[[${key}]]`)), []);
+  });
+
+  it('a name that is a button of the window sends a real action, and says what that button says everywhere else', () => {
+    const { ACTIONS } = require('../src/window-actions');
+    const { WORDS } = require('../src/answer');
+    for (const [key, n] of Object.entries(help.names)) {
+      if (n.where !== 'the KVBC Awana window') { assert.ok(!n.action && !n.page, `${key} is not in the window, but the card would show it as a button`); continue; }
+      assert.ok(Boolean(n.action) !== Boolean(n.page), `${key}: one of action and page`);
+      if (n.page) { assert.equal(n.page, 'setup', key); continue; }
+      assert.ok(Object.hasOwn(ACTIONS, n.action), `${key}: ${n.action} is not in window-actions.js`);
+      assert.ok(!ACTIONS[n.action].values, `${key}: ${n.action} needs a value, and a card has none to give`);
+      assert.equal(n.text, WORDS.buttons[n.action], key);
+    }
+  });
+
+  it('no step sends anybody through the tray\'s menus, or to a page of settings for something the window does itself', () => {
+    for (const line of allText()) assert.doesNotMatch(line, /right-click|point to|\btray\b|\bmenu\b|under Printing|At the laptop/i, line);
+    // The settings page is named once: for the button that throws tags away, which the window does not have on purpose.
+    assert.deepEqual(help.problems.filter((p) => /settings page/.test(JSON.stringify(p))).map((p) => p.id), ['hardware']);
+  });
+
+  it('American words: children are checked off, not ticked', () => {
+    for (const line of allText()) assert.doesNotMatch(line, /\btick/i, line);
+  });
+
+  it('the paper way can be read out loud: five steps, no button names in them, and a button to it on every card that may end there', () => {
+    assert.equal(help.paper.steps.length, 5);
+    for (const step of help.paper.steps) assert.doesNotMatch(step, /\[\[|click|press/i, step);
+    for (const id of ['stopped', 'internet', 'signedout', 'hardware']) assert.match(help.problems.find((p) => p.id === id).steps.join(' '), /\[\[byhand\]\]/, id);
+    assert.equal(help.names.byhand.action, 'show-paper-way');
   });
 
   it('the words are plain: no technical words, no dashes as punctuation, no long sentences', () => {
@@ -350,11 +382,13 @@ describe('the troubleshooting guide says where the log is (words-1)', () => {
 });
 
 describe('every place that says "I looked at it" says where the button is (words-3)', () => {
-  it('help card, NIGHT-OF and TROUBLESHOOTING give the settings path and the tray item', () => {
+  it('the help card IS the button now (13.0); NIGHT-OF and TROUBLESHOOTING give the settings path and the tray item', () => {
     const help = JSON.parse(read('electron-app/static/help.json'));
     const card = help.problems.find((p) => p.id === 'check').steps.join(' ');
-    assert.match(card, /click \[\[lookedat\]\] under Printing, At the laptop\. Or click the tray item that says Check the printer\./);
-    assert.equal(help.names.lookedat.where, 'settings page, Printing, At the laptop');
+    assert.match(card, /Then click \[\[lookedat\]\]\. The note goes away\./);
+    // The card shows that button in the step (static/window/page-help.js), and it does it: no path to look for.
+    assert.equal(help.names.lookedat.action, 'looked-at-printer');
+    assert.equal(help.names.lookedat.where, 'the KVBC Awana window');
     for (const rel of ['docs/NIGHT-OF.md', 'TROUBLESHOOTING.md']) {
       const t = read(rel).replace(/\s+/g, ' ');
       assert.match(t, /\*I looked at it\* \(settings page, Printing, At the laptop\), or click the tray item that says Check the printer/, rel);
