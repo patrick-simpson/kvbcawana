@@ -121,6 +121,8 @@ export class Stations {
     if (mine && mine.version) station.version = mine.version;
     if (mine && mine.churchRev !== undefined) station.churchRev = mine.churchRev;
     if (mine && mine.lastLabelAt) station.lastLabelAt = mine.lastLabelAt;
+    // The app registers again every ten minutes: "I looked at it" holds until the laptop itself says ok.
+    if (mine && mine.looked) station.looked = true;
     if (mine) list[list.indexOf(mine)] = station; else list.push(station);
     this.doc.data.rev += 1;
     await this.doc.save();
