@@ -514,7 +514,9 @@ test('quiet hours come from the schedule: 5:30-8 PM, and an automatic run holds 
 });
 
 test('automatic mode: starts by itself after load with no press, saves everything, reports status', async () => {
-  const k = boot({ tuning: { autoStartMs: 30, autoTickMs: 20 } });
+  // Half a second against 15 ms: with 30 a busy computer was already past the start when it looked,
+  // and the failed test left the page's timers running, so the whole file hung (CI, 2026-12-25).
+  const k = boot({ tuning: { autoStartMs: 500, autoTickMs: 20 } });
   await wait(15);
   assert.equal(k.cdn.requests.length, 0, 'not in the boot rush');
   await until(() => saved(k.store, 'week-01-leader'), 4000, 'the automatic pass');
