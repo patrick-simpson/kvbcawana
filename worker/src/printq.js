@@ -331,16 +331,18 @@ export class PrintQueue {
    * CHECK THE PRINTER stop raising it (the ones `pick` names, or all). The jobs themselves
    * stay as they are (done): only the flag goes. Idempotent; a job that is gone is nothing to clear.
    * @param {(job: Job) => boolean} [pick] omit to clear every one
-   * @returns {Promise<number>} how many flags went
+   * @returns {Promise<{ cleared: number, stations: Set<string|null> }>} how many flags went, and whose labels they were
    */
   async looked(pick = () => true) {
     await this.load();
-    let n = 0;
+    let cleared = 0;
+    /** @type {Set<string|null>} */
+    const stations = new Set();
     for (const job of Object.values(this.jobs())) {
-      if (job.checkPrinter && pick(job)) { delete job.checkPrinter; n += 1; }
+      if (job.checkPrinter && pick(job)) { delete job.checkPrinter; stations.add(job.station); cleared += 1; }
     }
-    if (n) await this.doc.save();
-    return n;
+    if (cleared) await this.doc.save();
+    return { cleared, stations };
   }
 
   /** Counts for the status: never a tag, never a name. */

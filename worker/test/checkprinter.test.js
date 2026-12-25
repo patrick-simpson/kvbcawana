@@ -139,3 +139,67 @@ describe('the warning cleared at the laptop (the tray) reaches the desk', () => 
     expect((await d.line()).kind).toBe('ok');
   });
 });
+
+describe('a press made before the laptop has said its own word', () => {
+  it('holds: the word that comes with the next beat is the same label, already looked at', async () => {
+    const d = await desk();
+    const [a] = d.laptops;
+    await d.beat(a, OK);
+    await d.wentWrong(a, 'Ava');
+    expect(await d.press()).toEqual({ ok: true, cleared: 1, stations: 1 });
+    d.t.clock.tick(20000);
+    await d.beat(a, LATCH);
+    expect((await d.line()).kind).toBe('ok');
+    // cleared at the laptop, a label that goes wrong later shows
+    await d.beat(a, OK);
+    await d.wentWrong(a, 'Ben');
+    await d.beat(a, LATCH);
+    expect(await d.text()).toBe('Check Ben’s tag');
+  });
+
+  it('holds when the laptop is printing the next label, or its printer is off, at the moment of the press', async () => {
+    for (const word of [BUSY, OFFLINE]) {
+      const d = await desk();
+      const [a] = d.laptops;
+      await d.beat(a, LATCH);              // no job to point at: only the laptop's own word
+      expect(await d.text()).toBe('Check the printer: a label may not have come out');
+      await d.beat(a, word);               // the page still shows the line it drew
+      await d.register(a);
+      expect(await d.press()).toMatchObject({ cleared: 0, stations: 1 });
+      expect((await d.status()).stations[0].printer).toEqual(word);
+      await d.beat(a, LATCH);
+      expect((await d.line()).kind).toBe('ok');
+    }
+  });
+
+  it('marks only the laptop the label went wrong on', async () => {
+    const d = await desk(['station-aaaaaaaa', 'station-bbbbbbbb']);
+    const [a, b] = d.laptops;
+    await d.beat(a, OK);
+    await d.beat(b, OK);
+    await d.wentWrong(a, 'Ava');
+    expect(await d.press()).toMatchObject({ cleared: 1, stations: 1 });
+    await d.beat(a, LATCH);
+    expect((await d.line()).kind).toBe('ok');
+    await d.beat(b, LATCH);                // B's own label: nobody has looked at that one
+    expect((await d.line()).kind).toBe('check');
+  });
+
+  it('the marks are written only when they change', async () => {
+    const d = await desk();
+    const [a] = d.laptops;
+    await d.beat(a, LATCH);
+    await d.press();
+    await d.beat(a, LATCH);
+    let puts = 0;
+    const put = d.t.storage.put;
+    d.t.storage.put = async (...x) => { if (x[0] === 'stations') puts += 1; return put(...x); };
+    for (let i = 0; i < 5; i++) await d.beat(a, LATCH);
+    expect(puts).toBe(0);
+    await d.beat(a, OK);                   // the marks go: written at once, though the word it shows is ok before and after
+    expect(puts).toBe(1);
+    d.t.restart();
+    await d.beat(a, LATCH);
+    expect((await d.line()).kind).toBe('check');
+  });
+});

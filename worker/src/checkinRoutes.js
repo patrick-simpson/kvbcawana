@@ -115,9 +115,11 @@ export function mountCheckin(registry, core) {
     const b = await body();
     if (b.jobId !== undefined && !validJobId(b.jobId)) return fail('That is not a job id.', 400);
     await loadAll();
-    const cleared = await core.printq.looked((/** @type {any} */ job) => b.jobId === undefined || job.jobId === b.jobId);
-    const stations = b.jobId === undefined ? await core.stations.looked() : 0;
-    return json({ ok: true, cleared, stations });
+    const all = b.jobId === undefined;
+    const r = await core.printq.looked((/** @type {any} */ job) => all || job.jobId === b.jobId);
+    // The laptops those labels went wrong on, though their own word may not be here yet (it comes with the next beat).
+    const stations = await core.stations.looked((/** @type {string} */ id, /** @type {boolean} */ latched) => r.stations.has(id) || (all && latched));
+    return json({ ok: true, cleared: r.cleared, stations });
   });
 
   /** A reprint: sealed by a client like any job, `reprint:<uuid>`, and it bypasses the claims. */

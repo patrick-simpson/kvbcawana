@@ -501,16 +501,15 @@ function createJobPuller(o) {
 
   async function hello(force) {
     const every = typeof o.helloMs === 'function' ? o.helloMs() : HELLO_MS;
-    const problem = printerProblem();
-    // A change in what the printer says goes out at once, not at the next half minute.
-    const sig = problem ? `${problem.state}|${problem.detail || ''}` : '';
+    // What Windows says about the printer comes first (it says why); then a label that may not have
+    // come out; else ok. A printer that is not known stays ok, as it always was.
+    const printer = printerProblem()
+      || (journal.unchecked().length ? { state: 'error', detail: 'A label may not have come out' } : { state: 'ok' });
+    // A change of word goes out at once, not at the next half minute (or, in quiet hours, five minutes).
+    const sig = `${printer.state}|${printer.detail || ''}`;
     if (!force && now() - lastHelloAt < every && sig === lastHelloSig) return;
     lastHelloAt = now();
     lastHelloSig = sig;
-    const check = journal.unchecked().length > 0;
-    // What Windows says about the printer comes first (it says why); then a label that may not have
-    // come out; else ok. A printer that is not known stays ok, as it always was.
-    const printer = problem || (check ? { state: 'error', detail: 'A label may not have come out' } : { state: 'ok' });
     await call('/v1/print/heartbeat', { method: 'POST', body: { printer, ...extras() } });
   }
 
