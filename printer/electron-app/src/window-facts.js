@@ -193,7 +193,8 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *                    that getter
  *   displayInfo      main.js display.info() (src/display/display.js)
  *   displayFacts     src/display/display.js, NOT HANDED OUT YET: {up, reason, manualUntil, tv, page,
- *                    shutdownAt}, see "the screen" below
+ *                    shutdownAt}, see "the screen" below. All of them at once: with `tv` or `page` left out
+ *                    a screen that is up reads "Checking."
  *   schedule, feed   src/display/display.js `sources`: NOT HANDED OUT YET
  *   clubNights       print-server/server/config.js churchConfig.clubNights: NOT HANDED OUT YET
  *   update           main.js `updateState` (src/update-state.js)

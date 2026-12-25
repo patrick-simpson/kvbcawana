@@ -312,7 +312,17 @@ describe('"not known" is neither ready nor stopped', () => {
       assert.deepEqual([a.id, a.level, a.sentence], ['checking', 'working', 'One moment. Checking.'], `${part}.${fact}`);
     }
     assert.equal(answer(nothingKnown(NOW)).sentence, 'One moment. Checking.');
-    assert.equal(ask(TV, { screen: { up: NOT_KNOWN } }).sentence, 'One moment. Checking.');
+  });
+  it('the same for the TV, when it speaks and in its row: up, the page and the TV itself', () => {
+    const SCREENS = [{}, { why: 'manual', shownUntil: NOW + 60 * MIN }, { why: 'always' }, { id: 'classroom', why: 'black' }, { id: 'cast', cast: 'yes', why: 'always' }];
+    for (const screen of SCREENS) {
+      assert.notEqual(ask(TV, { screen }).id, 'tvchecking');
+      for (const fact of ['up', 'page', 'tv']) {
+        const a = ask(TV, { screen }, { screen: { [fact]: NOT_KNOWN } });
+        assert.deepEqual([a.id, a.level, a.sentence, a.rows.map((r) => [r.level, r.text])], ['tvchecking', 'working', 'One moment. Checking.', [['working', 'Checking.']]], `${fact} ${JSON.stringify(screen)}`);
+        assert.deepEqual(ask({ screen }, { screen: { [fact]: NOT_KNOWN } }).rows.slice(2).map((r) => r.text), ['Checking.'], fact);
+      }
+    }
   });
   it('a blip is a moment, not an outage', () => {
     assert.equal(ask({ internet: { state: 'gone', since: NOW - 20000, lastTry: NOW - 1000 } }).id, 'checking');
@@ -394,6 +404,28 @@ describe('"not known" is neither ready nor stopped', () => {
   }
   it('over every mix: ready only when all is known good, stopped only when something is known bad, and the worst one speaks', () => {
     assert.equal(everyMix(VALUES), 7 * 4 * 3 * 4 * 12 * 3 * 3);
+  });
+  it('the TV is ready only when it is up, its page is there and the TV too, and Cast can be used', () => {
+    const SCREEN = {
+      up: ['yes', 'no', NOT_KNOWN], page: ['ok', 'loading', 'failed', NOT_KNOWN], tv: ['there', 'gone', 'none chosen', NOT_KNOWN],
+      why: ['schedule', 'manual', 'always', 'black', 'hidden', 'off', NOT_KNOWN],
+    };
+    const REST = [{}, GONE, { internet: { ...GONE.internet, state: 'service' } }, { internet: { state: 'gone', since: NOW, lastTry: NOW } }, { internet: { state: NOT_KNOWN } }, { signIn: { app: 'out' } }, { signIn: { app: NOT_KNOWN } }];
+    let ready = 0;
+    for (const base of [{}, TV]) for (const cast of ['yes', 'no', NOT_KNOWN]) for (const rest of REST) {
+      for (const up of SCREEN.up) for (const page of SCREEN.page) for (const tv of SCREEN.tv) for (const why of SCREEN.why) {
+        const f = facts(merge({}, base, rest, { screen: { id: cast === 'yes' ? 'cast' : 'lobby', cast, up, page, tv, why } }));
+        const a = answer(f);
+        const mine = a.rows.filter((r) => r.job === (cast === 'yes' ? 'Cast' : 'Lobby screen'));
+        const what = JSON.stringify([f.screen, rest, a]);
+        assert.ok(mine.length > 0, what);
+        if (![a.level === 'ready' && base === TV, ...mine.map((r) => r.level === 'ready')].some(Boolean)) continue;
+        ready += 1;
+        assert.deepEqual([up, page, tv], ['yes', 'ok', 'there'], what);
+        if (cast === 'yes') assert.deepEqual([f.internet.state, f.signIn.app], ['ok', 'in'], what);
+      }
+    }
+    assert.ok(ready > 50, String(ready));
   });
   it('and with every word for what becomes of the tags', () => {
     assert.equal(everyMix(TAGS), 3 * 2 * 2 * 2 * 3 * 2 * 5 * 3 * 3);

@@ -346,6 +346,8 @@ function screenDoing(f) {
   const s = f.screen;
   if (s.up === 'yes') {
     if (s.page === 'loading') return { id: 'loading' };
+    // Shown is not seen: the page has to be there, and the TV it is on.
+    if (s.page !== 'ok' || s.tv !== 'there') return { id: 'tvchecking' };
     // A visitor can use it only with the church service there and this computer signed in to it.
     if (s.cast === 'yes') return { id: f.internet.state === 'ok' && f.signIn.app === 'in' ? 'caston' : 'tvchecking' };
     if (s.why === 'black') return { id: 'black' };
