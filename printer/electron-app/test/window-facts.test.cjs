@@ -5,7 +5,8 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { createWindowFacts, nothingKnown, NOT_KNOWN, GETTERS, PHASES, PRINTER_LOOK_MAX_MS, STUCK_MS } = require('../src/window-facts');
+const { createWindowFacts, nothingKnown, NOT_KNOWN, GETTERS, PHASES, PRINTER_LOOK_MAX_MS, STUCK_MS, WATCHED_MS } = require('../src/window-facts');
+const { LOOK_MS } = require('../src/window-feed');
 
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8').replace(/\r\n/g, '\n');
 const MIN = 60 * 1000;
@@ -215,7 +216,8 @@ describe('the internet', () => {
     let now = CLUB; let device = { state: 'offline', at: ago(0) };
     const f = createWindowFacts({ device: () => device }, { now: () => now });
     const times = () => { const { since, lastTry } = f.read().internet; return [since, lastTry]; };
-    const next = (ms, state) => { now += ms; if (state) device = { state, at: new Date(now).toISOString() }; return times(); };
+    // The window is open: it reads every two seconds.
+    const next = (ms, state) => { for (const end = now + ms; now < end;) { now += 2000; f.read(); } if (state) device = { state, at: new Date(now).toISOString() }; return times(); };
     assert.deepEqual(times(), [CLUB, CLUB]);
     assert.deepEqual(next(90 * 1000), [CLUB, CLUB], 'time that passes is not a second ask');
     assert.deepEqual(next(30 * 1000, 'offline'), [CLUB, CLUB + 2 * MIN]);
@@ -228,6 +230,18 @@ describe('the internet', () => {
     assert.equal(state({ device, health: ok5 }), 'service', 'the older good word does not stand');
     assert.equal(state({ device: { ...device, at: ago(6 * MIN) }, health: ok5 }), 'ok', 'a newer good word does');
     assert.equal(state({ device, health: ok5, tagsToday: { count: 1, lastAt: ago(3000) } }), 'ok', 'tags still come');
+  });
+  it('what it saw before the window was closed says nothing about now', () => {
+    let now = CLUB; let device = { state: 'offline', at: ago(0) }; let station = { state: 'waiting', error: 'refused-by-service' };
+    const f = createWindowFacts({ device: () => device, station: () => station, cloud: () => ({ station: false }) }, { now: () => now });
+    f.read();
+    now += 60 * MIN; device = { state: 'offline', at: new Date(now - 2000).toISOString() };
+    const later = f.read();
+    assert.deepEqual([later.internet.since, later.internet.lastTry], [now - 2000, now - 2000], 'a new blink, two seconds old');
+    assert.equal(later.station.since, now, 'let in and out again meanwhile, for all anyone knows');
+    now -= 30 * MIN;
+    assert.equal(f.read().station.since, now, 'a clock set back');
+    assert.ok(WATCHED_MS >= 3 * LOOK_MS, 'an open window reads far more often, so it forgets nothing');
   });
   it('two places that ask are two asks', () => {
     const f = facts({ ...quiet, tagsToday: null, device: { state: 'offline', at: ago(90 * 1000) }, health: { at: CLUB, body: { sync: { state: 'unreachable', checkedAt: ago(10 * 1000) } } } });
@@ -361,7 +375,7 @@ describe('nothing private comes through', () => {
 });
 
 describe('the update', () => {
-  it('is one word, with the time a ready one was first seen', () => {
+  it('is one word', () => {
     const state = (u, installing = false) => facts({ update: u, installing }).update.state;
     assert.equal(state({ upToDate: true }), 'up to date');
     assert.equal(state({ available: '13.0.1' }), 'downloading');
@@ -369,7 +383,20 @@ describe('the update', () => {
     assert.equal(state({ downloaded: '13.0.1' }, true), 'installing');
     assert.equal(state({ error: 'x' }), 'error');
     assert.equal(state({}), NOT_KNOWN);
-    assert.equal(facts({ update: { downloaded: '13.0.1' } }).update.since, CLUB);
+  });
+  it('how long it has been ready is told, or seen as it happens, and never counted from when the window opened', () => {
+    const ready = { downloaded: '13.0.1' };
+    assert.equal(facts({ update: ready }).update.since, NOT_KNOWN);
+    assert.equal(facts({ update: ready, updateReadyAt: CLUB - 3 * 60 * MIN }).update.since, CLUB - 3 * 60 * MIN);
+    let now = CLUB; let update = { available: '13.0.1' };
+    const f = createWindowFacts({ update: () => update }, { now: () => now });
+    f.read();
+    now += 2000; update = ready;
+    assert.equal(f.read().update.since, now);
+    now += 2000;
+    assert.equal(f.read().update.since, now - 2000);
+    now += 60 * MIN;   // the window was closed for an hour
+    assert.equal(f.read().update.since, NOT_KNOWN);
   });
 });
 

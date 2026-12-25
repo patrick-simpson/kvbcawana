@@ -30,6 +30,9 @@ const STUCK_MS = 90 * 1000;
 // The app talks to the church service every 2 minutes on a club evening and every 15 the rest of the
 // week (src/device-sync.js). Older than this, what it heard says nothing about now.
 const INTERNET_MAX_MS = 20 * MINUTE;
+// What this file saw by itself (since when, how often in a row) counts only while somebody keeps reading:
+// src/window-feed.js reads every 2 seconds while the window is seen, and not at all while it is closed.
+const WATCHED_MS = 10 * 1000;
 // The last /health answer; main.js watchServer() asks once a minute.
 const HEALTH_MAX_MS = 3 * MINUTE;
 
@@ -186,6 +189,7 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *   schedule, feed   src/display/display.js `sources`: NOT HANDED OUT YET
  *   clubNights       print-server/server/config.js churchConfig.clubNights: NOT HANDED OUT YET
  *   update           main.js `updateState` (src/update-state.js)
+ *   updateReadyAt    when it was downloaded: NOT HANDED OUT YET (WIRING 4)
  *   installing       main.js `installInFlight` (performQuitAndInstall)
  *
  * WIRING: what has to be done with it before a window is shown. Conditions, not wishes: without one of
@@ -201,15 +205,18 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *                      tags before the window opened is 'not known' until the next tag
  *        staleNight    true while staleNightAt is not 0. Without it a reprint hides a wrong date
  *   2. main.js asks the church service again (deviceSync.wake()) about 20 s after deviceSync went
- *      'offline' or 'error', again a minute after that, and about 20 s after the computer woke from sleep. By itself
- *      it asks again in 2 minutes, or in 15 on another day, and one lost ask proves nothing.
+ *      'offline' or 'error', again a minute after that, about 20 s after the computer woke from sleep, and
+ *      when the window is opened while the last ask had no good answer. By itself it asks again in 2 minutes, or in 15 on another day, and one lost ask proves nothing.
  *   3. main.js asks /health right after the print server started, not only at the next once a minute call.
  *      Practice mode is known from nowhere else, so until then nothing says "Ready".
+ *   4. main.js keeps the moment updateMachine.apply('downloaded') ran and hands it in as updateReadyAt.
+ *      Without it a window opened later cannot know if a waiting update is a minute old or hours: then it
+ *      only has its own line, and never says "Back in a minute."
  */
 const GETTERS = Object.freeze([
   'roles', 'version', 'serverState', 'startFailureKind', 'startGaveUp', 'healthMisses', 'health', 'tagSignIn',
   'appSignIn', 'device', 'station', 'cloud', 'bell', 'printerName', 'printerLook', 'repair', 'repairAsked', 'busy',
-  'tagsToday', 'displayInfo', 'displayFacts', 'schedule', 'feed', 'clubNights', 'update', 'installing',
+  'tagsToday', 'displayInfo', 'displayFacts', 'schedule', 'feed', 'clubNights', 'update', 'updateReadyAt', 'installing',
 ]);
 
 function createWindowFacts(get, { now: clock = Date.now } = {}) {
@@ -217,6 +224,8 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
   const since = { station: null, update: null };
   // The asks that got no good answer: when the first and the newest were, with no good answer in between.
   let silence = null;
+  let readAt = null;       // when the facts were read last
+  let updateBefore = NOT_KNOWN; // and what the update was doing then
   let lastLine = null;   // the last line of waiting tags that could be read, and when: {at, line}
 
   // Is this computer printing the tags it is given? The label puller counts the ones that printed and
@@ -249,6 +258,14 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
 
   function read() {
     const now = clock();
+    // Nobody read for a while (the window was closed, the computer slept): what went on is not known.
+    if (readAt === null || now < readAt || now - readAt > WATCHED_MS) {
+      since.station = null;
+      since.update = null;
+      silence = null;
+      updateBefore = NOT_KNOWN;
+    }
+    readAt = now;
     const ask = (name) => {
       try { return typeof get[name] === 'function' ? get[name]() : undefined; } catch { return undefined; }
     };
@@ -343,6 +360,14 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
     let update = NOT_KNOWN;
     if (installing === true) update = 'installing';
     else if (isObject(u)) update = u.downloaded ? 'ready' : u.available ? 'downloading' : u.error ? 'error' : u.checking ? 'checking' : u.upToDate ? 'up to date' : NOT_KNOWN;
+
+    // Since when it waits to go in: told, or seen by this file as it happened. Never "since the window opened".
+    const goingIn = (/** @type {string} */ word) => word === 'ready' || word === 'installing';
+    const readyAt = moment(ask('updateReadyAt'));
+    if (!goingIn(update)) since.update = null;
+    else if (readyAt !== NOT_KNOWN) since.update = readyAt;
+    else if (updateBefore !== NOT_KNOWN && !goingIn(updateBefore)) since.update = now;
+    updateBefore = update;
 
     const roster = isObject(cloud.bundles) && isObject(cloud.bundles.roster) ? cloud.bundles.roster : {};
     const list = isObject(health.csv) ? health.csv : {};
@@ -446,7 +471,7 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
         // performQuitAndInstall(). ready = it goes in by itself once no tag is printing (a minute at most).
         state: update,
         percent: isObject(u) ? count(u.percent) : NOT_KNOWN, // src/update-progress.js percent()
-        since: held('update', update === 'ready' || update === 'installing', now), // this file
+        since: since.update === null ? NOT_KNOWN : since.update, // when it was downloaded: main.js (WIRING 4), or this file if it saw it
       },
 
       night: nightFacts({ schedule: ask('schedule'), feed: ask('feed'), clubNights: ask('clubNights') }, now),
@@ -459,4 +484,4 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
 /** The facts when nothing at all can be told (a start, or a fault while reading). */
 const nothingKnown = (now = Date.now()) => createWindowFacts({}, { now: () => now }).read();
 
-module.exports = { createWindowFacts, nothingKnown, NOT_KNOWN, GETTERS, PHASES, PRINTER_LOOK_MAX_MS, STUCK_MS };
+module.exports = { createWindowFacts, nothingKnown, NOT_KNOWN, GETTERS, PHASES, PRINTER_LOOK_MAX_MS, STUCK_MS, WATCHED_MS };

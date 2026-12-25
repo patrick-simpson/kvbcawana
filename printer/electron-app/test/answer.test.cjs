@@ -301,6 +301,18 @@ describe('"not known" is neither ready nor stopped', () => {
     assert.equal(row(a, 'This computer').action.action, 'install-update');
   });
 
+  it('an update that only waits to go in hides nothing that stopped; one that is going in speaks first', () => {
+    const stopped = { server: { state: 'port taken' } };
+    const waiting = ask(stopped, { update: { state: 'ready', since: NOW - MIN } });
+    assert.equal(waiting.sentence, 'Name tags are not printing.');
+    assert.equal(row(waiting, 'This computer').text, 'A new version is going in.');
+    assert.equal(ask(stopped, { update: { state: 'installing' } }).id, 'updating');
+    // Downloaded nobody knows when: a line of its own with its button, and no "Back in a minute."
+    const old = ask({ update: { state: 'ready' } });
+    assert.equal(old.id, 'ready');
+    assert.deepEqual([row(old, 'This computer').text, row(old, 'This computer').action.action], ['A new version is ready to go in.', 'install-update']);
+  });
+
   // Every mix of the facts that matter, at every value they can have.
   const VALUES = {
     'server.state': ['running', 'starting', 'hung', 'port taken', 'broken', 'stopped', NOT_KNOWN],

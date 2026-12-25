@@ -363,7 +363,7 @@ function computerStates(f) {
   const u = f.update;
   const goingIn = u.state === 'installing' || (u.state === 'ready' && known(u.since) && f.at - u.since < UPDATE_SOON_MS);
   if (f.computer.setUp === 'no') out.push({ id: 'hello' });
-  if (goingIn) out.push({ id: 'updating' });
+  if (goingIn) out.push({ id: 'updating', begun: u.state === 'installing' });
   if (f.computer.setUp === 'yes' && f.computer.tags === 'no' && f.computer.screen === 'no') out.push({ id: 'nojob' });
   if (known(f.screen.turnsOffAt)) out.push({ id: 'shutdown', time: churchTime(f.screen.turnsOffAt).time });
   // The app's own sign-in being over stops neither tags (theirs is `signedout`) nor a TV: a row only.
@@ -417,8 +417,9 @@ function answer(f, words = WORDS) {
   const byId = (id) => speakers.find((j) => j.state.id === id);
   const byLevel = (level) => speakers.find((j) => levelOf(j.state) === level);
   const speaker = byId('hello')
-    || byId('updating')               // it is over in a minute, and nothing pressed now would last
+    || speakers.find((j) => j.state.begun) // the update: over in a minute, and nothing pressed now would last
     || byLevel('stopped')
+    || byId('updating')               // downloaded, and about to go in
     || byId('fixing')                 // someone just pressed Fix it, or the app did: say so
     || byLevel('look')
     || byId('shutdown')               // two minutes to say "not tonight"
