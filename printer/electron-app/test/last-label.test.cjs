@@ -25,9 +25,9 @@ async function rig(localAnswer) {
     now: () => clock,
     fetchFn: async () => ({ status: 200, json: async () => localAnswer }),
   });
-  const job = async (n) => {
+  const job = async (n, route = '/print-oneoff') => {
     const id = cc.newRowId();
-    const bundle = await cc.sealForStations([{ publicKey: station.publicKey }], { id, night: cc.churchNight(clock), kind: 'print-job', record: { route: '/print-oneoff', body: { firstName: 'Ava', lastName: 'Stone', clubName: 'Sparks' } } });
+    const bundle = await cc.sealForStations([{ publicKey: station.publicKey }], { id, night: cc.churchNight(clock), kind: 'print-job', record: { route, body: { firstName: 'Ava', lastName: 'Stone', clubName: 'Sparks' } } });
     return { jobId: id, kind: 'reprint', night: cc.churchNight(clock), bundle, leaseUntil: clock + 90000, attempt: 1, n };
   };
   // A later round: the clock moves a minute on, so the puller sends its heartbeat again.
@@ -63,6 +63,14 @@ describe('the heartbeat carries the time of the last label', () => {
     await r.puller.tick();
     await r.beat();
     assert.ok(!('lastLabelAt' in r.hellos.at(-1)));
+  });
+
+  it('a check-in that prints nothing (the youth page: the TV welcome only) does not move it', async () => {
+    const r = await rig({ success: true });
+    r.queue.push(await r.job(1, '/print-welcome'));
+    assert.equal((await r.puller.tick()).handled, 1);
+    await r.beat();
+    assert.ok(!('lastLabelAt' in r.hellos.at(-1)), 'no label came out, so no time');
   });
 
   it('it goes out in the heartbeat that is sent anyway: no extra request', async () => {

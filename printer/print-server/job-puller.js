@@ -466,7 +466,9 @@ function createJobPuller(o) {
     if (res.status >= 200 && res.status < 300 && !(body && body.success === false)) {
       journal.set(id, { state: 'printed' });
       stats.printed++;
-      if (!(body && body.duplicate)) stats.lastLabelAt = now();   // a label that really came out
+      // A label that really came out: not a duplicate, and not /print-welcome (the youth page's check-in
+      // is the TV's welcome only, nothing goes to the printer).
+      if (rec.route !== '/print-welcome' && !(body && body.duplicate)) stats.lastLabelAt = now();
       // One more look at the printer soon: a printer that went off or ran out of labels with this
       // one is told to the desk within about half a minute (spooler.lookAtPrinterSoon).
       if (typeof o.afterLabel === 'function') { try { o.afterLabel(); } catch { /* never blocks the ack */ } }
