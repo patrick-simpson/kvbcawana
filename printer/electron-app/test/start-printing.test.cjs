@@ -49,15 +49,16 @@ function rig({ load = null, over = {} } = {}) {
     console: { log() {}, warn() {}, error: (...a) => did.push(`log ${a.map((x) => (x && x.message) || x).join(' ')}`) },
     notices: { tell: (n) => did.push(`notice ${Object.keys(NOTICES).find((k) => NOTICES[k] === n)}`) },
     buildTray: () => did.push('tray'), openWindow: (page) => did.push(`window ${page}`), windowChanged() {}, probeServer: async () => true,
-    dialog: { showMessageBox: (box) => { boxes.push(box); return new Promise(() => {}); } }, shell: { openExternal() {} }, downloadAndRunRepairInstaller() {},
+    dialog: { showMessageBox: (box) => { boxes.push(box); return new Promise(() => {}); } }, shell: { openExternal() {} }, downloadAndRunRepairInstaller() {}, REPAIR_INSTALLER_URL: 'https://x.test',
     ...over.ctx,
   };
   vm.createContext(ctx);
   vm.runInContext(`let serverState = { status: 'starting', error: null };
 ${piece('let startFailureKind = null;', '\n// ─── Self-repair for a broken install')}
-${fn('function offerRepairInstall(')}
+${piece('let repairOffered = false;', '\n// Downloads the full installer')}
+${fn('function sayRepairFailed(')}
 ${piece('let healthMisses = 0;\nasync function watchServer() {', '\nsetInterval(')}
-this.main = { startServer, watchServer, state: () => serverState, kind: () => startFailureKind, retry: startRetry, misses: () => healthMisses };`, ctx);
+this.main = { sayRepairFailed, startServer, watchServer, state: () => serverState, kind: () => startFailureKind, retry: startRetry, misses: () => healthMisses };`, ctx);
   const facts = createWindowFacts({ roles: () => ctx.roles, serverState: ctx.main.state, startFailureKind: ctx.main.kind, startGaveUp: () => ctx.main.retry.gaveUp(), healthMisses: ctx.main.misses });
   const count = (what) => did.filter((d) => d === what).length;
   return { ...ctx.main, ctx, did, starts, boxes, count, word: () => ctx.main.state().status, says: () => answer(facts.read()).id };
@@ -135,5 +136,68 @@ describe('a quiet retry of a busy port', () => {
     assert.deepEqual([r.word(), r.count('notice stopped')], ['failed', 2], 'they asked, so they are told');
     await r.watchServer();
     assert.equal(r.starts.length, 4);
+  });
+});
+
+describe('a print server that cannot start', () => {
+  // The two messages as Node and @napi-rs/canvas say them after an update that was cut short.
+  const NATIVE = 'Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and node_modules directory.';
+  const faults = {
+    'a missing native part': () => new Error(NATIVE),
+    'a file cut off in the middle': () => new SyntaxError('Unexpected end of input'),
+    'a missing file': () => Object.assign(new Error("Cannot find module 'express'\nRequire stack:\n- server.js"), { code: 'MODULE_NOT_FOUND' }),
+  };
+  const cannotLoad = (fault) => rig({ load: () => { throw fault(); } });
+
+  for (const [what, fault] of Object.entries(faults)) {
+    it(`${what}: the repair is offered, and nothing waits for the click`, () => {
+      const r = cannotLoad(fault);
+      r.startServer({}); // the box never answers here: this must come back all the same
+      assert.equal(r.boxes.length, 1);
+      const box = r.boxes[0];
+      assert.match(box.message, /The last update was cut short and part of the app is missing\./);
+      assert.match(box.buttons[0], /^Repair now/);
+      const said = fault().message.split('\n')[0];
+      assert.ok(box.detail.endsWith(said), 'the fault, for the person who looks after it');
+      assert.ok(!`${box.title} ${box.message} ${box.buttons.join(' ')}`.includes(said));
+      assert.ok(r.did.some((d) => d.startsWith('log ') && d.includes(said)));
+      assert.deepEqual([r.word(), r.kind(), r.says()], ['failed', 'start', 'broken']);
+    });
+  }
+
+  it('once in a run; after that the window says it, and a repair that did not work may be tried again', () => {
+    const r = cannotLoad(faults['a missing native part']);
+    r.startServer({});
+    assert.equal(r.count('window home'), 0, 'the box is enough');
+    r.startServer({});
+    assert.deepEqual([r.boxes.length, r.count('window home'), r.count('notice stopped')], [1, 1, 1]);
+    r.sayRepairFailed('HTTP 503');
+    r.startServer({});
+    assert.equal(r.boxes.filter((b) => /^Repair now/.test(b.buttons[0])).length, 2);
+  });
+
+  it('it is not tried again by itself', async () => {
+    const r = cannotLoad(faults['a missing file']);
+    r.startServer({});
+    await r.watchServer();
+    assert.equal(r.did.filter((d) => d === 'load server.js').length, 1);
+  });
+
+  it('a fault after it loaded is no broken install: no repair is offered, the window says that it stopped', () => {
+    for (const over of [
+      { print: { applySavedConfig() { throw new TypeError('displayKey.trim is not a function'); } } },
+      { print: { startListening() { throw new RangeError('options.port should be >= 0 and < 65536.'); } } },
+    ]) {
+      const r = rig({ over });
+      r.startServer({});
+      assert.deepEqual([r.boxes.length, r.word(), r.says(), r.count('notice stopped'), r.count('window home')], [0, 'failed', 'stopped', 1, 1]);
+      assert.equal(r.did.filter((d) => d.startsWith('notice ') || d.startsWith('window ')).join(), 'notice stopped,window home', 'and never the fault itself');
+    }
+  });
+
+  it('a part that is only asked for later and is not there is the same damage', () => {
+    const r = rig({ over: { print: { startListening() { throw new Error(NATIVE); } } } });
+    r.startServer({});
+    assert.deepEqual([r.boxes.length, r.kind()], [1, 'start']);
   });
 });

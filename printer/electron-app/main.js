@@ -752,8 +752,9 @@ async function startPrinting() {
 
 // ─── Print server ─────────────────────────────────────────────────────────────
 
-// How the last start failed: 'listen' (the port stayed busy; the watchdog tries again) or 'start' (the
-// code could not load: its own box and the repair installer, never repeated). src/server-watch.js.
+// How the last start failed: 'listen' (the port stayed busy; the watchdog tries again), 'start' (the code
+// could not load: its own box and the repair installer) or 'settings' (it loaded, and then something else
+// stopped it, which installing it again would not cure). Only 'listen' is repeated. src/server-watch.js.
 let startFailureKind = null;
 const startRetry = serverWatch.createStartRetry();
 
@@ -780,6 +781,7 @@ function startServer(config, opts) {
   // N-API binaries, so the old "native module didn't load" failure mode is
   // gone — and if the server still fails, we show it loudly instead of
   // silently degrading to a feature-poor fallback like pre-5.0 builds did.
+  let loading = true;
   try {
     const fullServerDir = app.isPackaged
       ? path.join(process.resourcesPath, 'print-server')
@@ -787,6 +789,7 @@ function startServer(config, opts) {
     const fullServerPath = path.join(fullServerDir, 'server.js');
     if (config.printerName) process.env.PRINTER_NAME = config.printerName;
     serverModule = require(fullServerPath);
+    loading = false;
     // The require cache keeps this module alive across restarts, so its
     // load-time state (printer name from env, config.json snapshot) goes
     // stale the moment settings change — and is EMPTY when the server starts
@@ -835,18 +838,23 @@ function startServer(config, opts) {
       if (startRetry.failureNotice()) notices.tell(NOTICES.stopped);
     });
   } catch (e) {
-    serverState = { status: 'failed', error: `${e.message}\n${e.stack || ''}` };
-    startFailureKind = 'start';
+    const text = String((e && e.message) || e || 'unknown error');
+    serverState = { status: 'failed', error: `${text}\n${(e && e.stack) || ''}` };
+    startFailureKind = 'settings';
     startRetry.ended();
     console.error('[server] Print server failed to start:', e);
-    // A missing module inside resources/ is the signature of an interrupted
-    // or interleaved update (a half-copied node_modules) — not a bug the
-    // operator can screenshot their way out of. Offer the actual fix: pull
-    // the full installer from the latest release and run it. Settings,
-    // roster and history live in userData and survive the reinstall.
-    if (/cannot find module/i.test(e.message || '')) {
-      offerRepairInstall(e.message);
-    } else {
+    // Code that cannot be loaded is the signature of an interrupted or
+    // interleaved update: a missing file, a native part that is gone ("Cannot
+    // find native binding"), a file cut off in the middle (a SyntaxError) — not
+    // a bug the operator can screenshot their way out of. Offer the actual fix:
+    // pull the full installer from the latest release and run it. Settings,
+    // roster and history live in userData and survive the reinstall. Loading
+    // reads nothing of a person's that can make it throw (print-server
+    // config.js puts a damaged config.json right by itself); what comes after
+    // it does, so a fault there never says that the install is broken, unless
+    // it is a part that only then was asked for and is not there.
+    if (loading || /cannot find (module|native binding)/i.test(text)) startFailureKind = 'start';
+    if (startFailureKind !== 'start' || !offerRepairInstall(text.split('\n')[0].slice(0, 300))) {
       // The window says what is so and what to do; the fault itself is under "For the owner" and in the log.
       notices.tell(NOTICES.stopped);
       openWindow('home');
@@ -861,7 +869,12 @@ function startServer(config, opts) {
 const REPAIR_INSTALLER_URL =
   'https://awana.kvbchurch.org/download/kvbc-awana';
 
+// The box is shown beside the start, once in a run; false when it has been already. A repair that did
+// not work (sayRepairFailed) says to try again, so then it may be offered again.
+let repairOffered = false;
 function offerRepairInstall(errMessage, message) {
+  if (repairOffered) return false;
+  repairOffered = true;
   dialog.showMessageBox({
     type: 'error',
     title: `${APP_NAME}: the update needs repair`,
@@ -874,6 +887,7 @@ function offerRepairInstall(errMessage, message) {
     if (response === 0) downloadAndRunRepairInstaller();
     else if (response === 1) shell.openExternal('https://github.com/patrick-simpson/kvbcawana/releases');
   }).catch(() => { /* dialog dismissed */ });
+  return true;
 }
 
 // Downloads the full installer (Electron's net follows GitHub's redirects,
@@ -918,6 +932,7 @@ function fetchRepairFeed() {
 // Name tags may be printing meanwhile, so this box must not hold up the app.
 function sayRepairFailed(why) {
   console.error('[repair] The installer was not run:', why);
+  repairOffered = false;
   dialog.showMessageBox({
     type: 'warning', title: APP_NAME,
     message: 'The repair did not work. Nothing was changed.',
