@@ -1293,7 +1293,6 @@ async function startPrintRole({ turnedOn = false } = {}) {
   startServer(config);
   buildTray(config);
   startStationLoop();
-  corner.start();
   // The full printer reset's one-time setup (owner 2026-12-09): look, and offer it once.
   setTimeout(() => { offerFullPrinterReset().catch(() => {}); }, 20 * 1000).unref?.();
 
@@ -1391,6 +1390,7 @@ async function applyRoles(next, { fromWizard = false } = {}) {
   if (!relaunch) {
     if (roles.print && !printRoleStarted) await startPrintRole({ turnedOn: true });
     if (roles.display && !display.isRunning()) display.start({ firstRun: fromWizard });
+    if (roles.print) corner.start();   // after the screen, as at a start of the app (appReady)
   }
   if (!roles.display && display.isRunning()) display.stop();
   refreshTray();
@@ -1980,7 +1980,13 @@ async function appReady() {
     console.error('[roles] print server failed to start:', e);
     startFailed(e);   // the repair box too (shown once); the screen and settings row still start below
   }
-  if (roles.display) display.start();
+  try {
+    if (roles.display) display.start();
+  } finally {
+    // The small card after the screen: with one monitor and both jobs it cannot know before then that the
+    // TV picture is on this monitor, and "KVBC Awana was updated." stood on it for five seconds.
+    if (roles.print) corner.start();
+  }
   refreshTray();
 
   if (!roles.setupDone) openWindow('setup');

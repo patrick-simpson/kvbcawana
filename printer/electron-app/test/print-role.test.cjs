@@ -1,6 +1,6 @@
 'use strict';
-// What the app does when its job of printing name tags begins (main.js startPrintRole and applyRoles): at a
-// start of the app, and when the setup turns the job on. The two functions are cut out of main.js and run
+// What the app does when its job of printing name tags begins (main.js startPrintRole, applyRoles and the
+// step of appReady that starts the jobs): at a start of the app, and when the setup turns the job on. They are cut out of main.js and run
 // with stand-ins; no print server, no browser, no window.
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
@@ -30,16 +30,47 @@ function world({ config = { printerName: 'D450', checkinUrl: 'https://awana.exam
     rolesStore: { writeRoles: (dir, next) => next }, display: { isRunning: () => false, start: call('screen'), stop: call('screen off') }, refreshTray() {}, deviceSync: { nudge() {} },
   };
   vm.createContext(ctx);
-  vm.runInContext(`let printRoleStarted = false;\n${fn('async function startPrintRole(')}${fn('async function applyRoles(')}\nthis.out = { startPrintRole, applyRoles };`, ctx);
+  vm.runInContext(`let printRoleStarted = false;\n${fn('async function startPrintRole(')}${fn('async function applyRoles(')}
+const startFailed = () => {};
+async function launch() {\n${piece('  // 5. The roles.\n', '  refreshTray();\n\n  if (!roles.setupDone)')}}
+this.out = { startPrintRole, applyRoles, launch };`, ctx);
   return { ...ctx.out, did, ctx };
 }
 
 describe('the job of printing begins', () => {
-  it('the part that prints and the small card start, once', async () => {
+  it('the part that prints starts, once', async () => {
     const w = world();
     await w.startPrintRole();
     await w.startPrintRole();
-    assert.deepEqual(w.did.filter((d) => d === 'server' || d === 'card'), ['server', 'card']);
+    assert.deepEqual(w.did.filter((d) => d === 'server'), ['server']);
+  });
+
+  // With one monitor and both jobs "KVBC Awana was updated." stood on the TV picture for five seconds.
+  it('the small card comes after the screen, at a start of the app and when a job is turned on', async () => {
+    const order = (w) => w.did.filter((d) => /^(server|screen|card)$/.test(d));
+    for (const [roles, want] of [
+      [{ display: true }, ['server', 'screen', 'card']],
+      [{ display: false }, ['server', 'card']],
+      [{ print: false, display: true }, ['screen']],
+    ]) {
+      const w = world({ roles });
+      await w.launch();
+      assert.deepEqual(order(w), want);
+    }
+    const w = world({ roles: { print: false, setupDone: false } });
+    await w.applyRoles({ print: true, display: true, setupDone: true }, { fromWizard: true });
+    assert.deepEqual(order(w), ['server', 'screen', 'card']);
+  });
+
+  it('it comes all the same when the part that prints, or the screen, does not start', async () => {
+    let w = world({ roles: { display: true } });
+    w.ctx.startServer = () => { throw new Error('x'); };
+    await w.launch();
+    assert.deepEqual(w.did.filter((d) => /^(screen|card)$/.test(d)), ['screen', 'card']);
+    w = world({ roles: { display: true } });
+    w.ctx.display.start = () => { throw new Error('x'); };
+    await assert.rejects(w.launch());
+    assert.ok(w.did.includes('card'));
   });
 
   it('a TV computer has no small card', async () => {
@@ -55,13 +86,13 @@ describe('no label printer is chosen yet', () => {
   it('the window comes up at the page that chooses one, and nothing opens over it', async () => {
     const w = world({ config: NONE });
     await w.startPrintRole();
-    assert.deepEqual(w.did, ['server', 'card', 'window printer']);
+    assert.deepEqual(w.did, ['server', 'window printer']);
   });
 
   it('a computer that is not set up yet asks its own questions, one of them this', async () => {
     const w = world({ config: NONE, roles: { setupDone: false } });
     await w.startPrintRole();
-    assert.deepEqual(w.did, ['server', 'card']);
+    assert.deepEqual(w.did, ['server']);
   });
 });
 
