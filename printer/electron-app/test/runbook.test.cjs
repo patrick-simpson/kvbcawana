@@ -64,4 +64,11 @@ describe('the way back runbook', () => {
     const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     assert.doesNotMatch(main, /allowDowngrade/);
   });
+  it('the "What changed" list in ci.yml runs the printer tests for the lobby file they read', () => {
+    const ci = fs.readFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8');
+    const line = ci.split(/\r?\n/).find((l) => /lobby\/src\/components\/settings\/screens\.jsx\) printer=true/.test(l));
+    assert.ok(line, 'screens.jsx (read by help-words.test.cjs) must set printer=true');
+    // it must come before the catch-all that sets no flag for lobby/*
+    assert.ok(ci.indexOf(line) < ci.indexOf('lobby/*|journey/*|classroom/*|site/updates/*'));
+  });
 });
