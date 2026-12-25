@@ -392,7 +392,7 @@ const noAnswer = () => Promise.reject(new TypeError('Failed to fetch'));
 const CHIP_SCENES = [
   ['a healthy server', answers(HEALTHY), 'online'],
   ['a missing printer', warns({ type: 'printerNotFound', message: 'Printer "Zebra ZD421" not found' }), 'problem'],
-  ['a printer Windows calls offline', warns({ type: 'printerOffline', message: 'Windows says the name tag printer "D450" is offline' }), 'problem'],
+  ['a printer Windows calls offline', warns({ type: 'printerOffline', message: 'Windows says the label printer "D450" is offline' }), 'problem'],
   ['a printer check that failed (still printing)',
     warns({ type: 'printerCheckFailed', message: 'Could not check printer status' }), 'online'],
   ['a jammed print queue beside a stale roster',

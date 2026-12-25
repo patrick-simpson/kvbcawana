@@ -1182,7 +1182,7 @@ console.log('spooler backlog (#256) — a jam must not look healthy');
     check('...the printer', msg.includes('Brother QL-820NWB'), msg);
     check('...the oldest job’s age', /oldest 3m 12s/.test(msg), msg);
     check('...the spooler status', /status: PaperOut/.test(msg), msg);
-    check('...and points at the button, by the name it has on the settings page', /"Clear print queue"/.test(msg) && /At the laptop/.test(msg) && !/Diagnostics/.test(msg), msg);
+    check('...and points at the button, by the name it has on the settings page', /"Clear waiting labels"/.test(msg) && /At the laptop/.test(msg) && !/Diagnostics/.test(msg), msg);
   }
   {
     const s = summarizeSpoolerJobs([job(1000, 'Printing', 1), job(2000, 'Printing', 2), job(3000, 'Printing', 3)], NOW);

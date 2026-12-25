@@ -225,7 +225,7 @@ function spoolerBacklogMessage(printerName, s) {
   if (s.errorStatuses.length) detail.push(`status: ${s.errorStatuses.join(', ')}`);
   if (detail.length) parts.push(` (${detail.join(', ')})`);
   return parts.join('')
-    + '. Name tags are not coming out. Check the paper and the power, then press "Clear print queue" on the settings page (Printing, At the laptop, This laptop).';
+    + '. Name tags are not coming out. Check the paper and the power, then press "Clear waiting labels" on the settings page (Printing, At the laptop, This laptop).';
 }
 
 // Parses PS_CLEAR_QUEUE's output. null unless both counters came back as real
@@ -280,7 +280,7 @@ const PRINTER_STATUS_PROBLEMS = {
 function printerSetupWarnings(name, printers) {
   const chosen = String(name || '').trim();
   if (!chosen) {
-    return [{ type: 'printerUnset', message: 'No name tag printer is chosen, so labels go to the Windows default printer. Choose the label printer (the D450) on the settings page (Printing, At the laptop, Printers).' }];
+    return [{ type: 'printerUnset', message: 'No label printer is chosen, so labels go to the Windows default printer. Choose the D450 on the settings page (Printing, At the laptop, Printers).' }];
   }
   const out = [];
   if (printers === null) {
@@ -294,7 +294,7 @@ function printerSetupWarnings(name, printers) {
   }
   const problem = PRINTER_STATUS_PROBLEMS[Number(row.PrinterStatus)];
   if (problem) {
-    out.push({ type: 'printerOffline', message: `Windows says the name tag printer "${chosen}" is ${problem}. Tags already sent will print when it is back.` });
+    out.push({ type: 'printerOffline', message: `Windows says the label printer "${chosen}" is ${problem}. Tags already sent will print when it is back.` });
   }
   return out;
 }

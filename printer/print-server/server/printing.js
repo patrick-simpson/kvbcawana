@@ -379,5 +379,5 @@ async function printLabel(pngPath, printerName) {
 function printerFallbackWarnings() {
   if (!lastLabelBackup) return [];
   const at = new Date(lastLabelBackup.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return [{ type: 'printerFallback', message: `The name tag printer failed at ${at} (${lastLabelBackup.error}), so labels went to the backup "${lastLabelBackup.to}". Check it, then print a test label.` }];
+  return [{ type: 'printerFallback', message: `The label printer failed at ${at} (${lastLabelBackup.error}), so labels went to the backup "${lastLabelBackup.to}". Check it, then print a test label.` }];
 }
