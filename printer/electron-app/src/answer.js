@@ -16,7 +16,8 @@
 //   - The worst thing gets the sentence: stopped, then look. Between two equally bad ones the label
 //     printer comes first, then name tags, then the TV.
 //   - Two things wrong at once: the worse one is the sentence and has the big button; the other keeps
-//     its own row, with its own words and its own button.
+//     its own row, with its own words and its own button. A job with two things wrong has two rows. Only
+//     what the other one causes by itself is left out (a tag that failed in a jammed printer).
 //   - With nothing wrong, a computer that prints speaks about name tags, and its TV has a row.
 //   - 'not known' is "One moment. Checking.": never ready, never stopped.
 //   - The internet or the church service is called gone only when two asks a minute apart got no answer.
@@ -285,39 +286,54 @@ function printerState(f) {
   return time ? { id: 'printerold', time } : { id: 'printerchecking' };
 }
 
-function tagsState(f, printer) {
+// What is wrong with the tags that another job's row already tells.
+const TOLD_ELSEWHERE = new Set(['offline', 'offlineday', 'service', 'serviceday', 'signedout', 'waitprinter']);
+
+/** Everything there is to say about the tags, the worst first. The first is their row; the others keep one of their own. */
+function tagsStates(f, printer) {
   const { server, station, signIn, internet, labels } = f;
-  if (server.state === 'port taken') return { id: server.gaveUp === 'yes' ? 'blockedforgood' : 'blocked' };
-  if (server.state === 'broken' || server.state === 'stopped') return { id: server.state };
-  if (station.state === 'refused') return { id: 'refused' };
-  if (outage(f)) return { id: (internet.state === 'gone' ? 'offline' : 'service') + (quietTime(f) ? 'day' : '') };
-  if (signIn.tags === 'out') return { id: 'signedout' };
-  if (station.state === 'waiting' && lasted(f, station.since)) return { id: 'notready' };
+  const wrong = [];
+  if (server.state === 'port taken') wrong.push({ id: server.gaveUp === 'yes' ? 'blockedforgood' : 'blocked' });
+  if (server.state === 'broken' || server.state === 'stopped') wrong.push({ id: server.state });
+  if (station.state === 'refused') wrong.push({ id: 'refused' });
+  if (outage(f)) wrong.push({ id: (internet.state === 'gone' ? 'offline' : 'service') + (quietTime(f) ? 'day' : '') });
+  if (signIn.tags === 'out') wrong.push({ id: 'signedout' });
+  // Each of those keeps this computer from being let in: worth a word only when none of them is so.
+  if (!wrong.length && station.state === 'waiting' && lasted(f, station.since)) wrong.push({ id: 'notready' });
   if (labels.failing === 'date') {
     const here = churchTime(f.at);
-    return { id: 'wrongdate', today: dateWords(here.date), time: here.time };
+    wrong.push({ id: 'wrongdate', today: dateWords(here.date), time: here.time });
   }
-  if (labels.failing === 'key') return { id: 'cannotopen' };
-  if (printer.id === 'fixing') return { id: 'waitprinter', level: 'working' };
-  if (STATES[printer.id].level === 'look') return { id: 'waitprinter' };
+  if (labels.failing === 'key') wrong.push({ id: 'cannotopen' });
+  if (printer.id === 'fixing') wrong.push({ id: 'waitprinter', level: 'working' });
+  else if (STATES[printer.id].level === 'look') wrong.push({ id: 'waitprinter' });
   // Windows sees nothing wrong with the printer, and still the last tag did not print.
-  if (labels.failing === 'yes') return { id: 'failing' };
-  if (known(labels.check) && labels.check > 0) return { id: labels.check === 1 ? 'check' : 'checkmany', count: labels.check };
-  if (labels.practice === 'yes') return { id: 'practice' };
-  if (server.state === 'starting') return { id: 'starting' };
+  else if (labels.failing === 'yes') wrong.push({ id: 'failing' });
+  if (known(labels.check) && labels.check > 0) wrong.push({ id: labels.check === 1 ? 'check' : 'checkmany', count: labels.check });
+  if (labels.practice === 'yes') wrong.push({ id: 'practice' });
+  if (wrong.length) return wrong.filter((state, i) => i === 0 || !TOLD_ELSEWHERE.has(state.id));
+
+  if (server.state === 'starting') return [{ id: 'starting' }];
   // Ready is said only when each thing a tag needs is KNOWN to be there.
   const allThere = server.state === 'running' && station.state === 'taking' && signIn.tags === 'in' && internet.state === 'ok' && printer.id === 'printerok' && labels.failing === 'no';
-  if (!allThere) return { id: 'checking' };
-  if (labels.printing === 'yes') return known(labels.today) && labels.today > 0 ? { id: 'printingcount', count: labels.today } : { id: 'printing' };
-  return { id: 'ready' };
+  if (!allThere) return [{ id: 'checking' }];
+  if (labels.printing === 'yes') return known(labels.today) && labels.today > 0 ? [{ id: 'printingcount', count: labels.today }] : [{ id: 'printing' }];
+  return [{ id: 'ready' }];
 }
 
-function screenState(f) {
+/** The same for the TV: what is wrong with it, or else the one thing it is doing. */
+function screenStates(f) {
   const s = f.screen;
-  if (s.tv === 'gone') return { id: 'tvgone' };
-  if (s.tv === 'none chosen') return { id: 'notv' };
-  if (s.page === 'failed') return { id: 'page' };
-  if (s.cast === 'yes' && f.signIn.app === 'out') return { id: 'castout' };
+  const wrong = [];
+  if (s.tv === 'gone') wrong.push({ id: 'tvgone' });
+  if (s.tv === 'none chosen') wrong.push({ id: 'notv' });
+  if (s.page === 'failed') wrong.push({ id: 'page' });
+  if (s.cast === 'yes' && f.signIn.app === 'out') wrong.push({ id: 'castout' });
+  return wrong.length ? wrong : [screenDoing(f)];
+}
+
+function screenDoing(f) {
+  const s = f.screen;
   if (s.up === 'yes') {
     if (s.page === 'loading') return { id: 'loading' };
     if (s.cast === 'yes') return { id: 'caston' };
@@ -381,14 +397,14 @@ function answer(f, words = WORDS) {
   if (prints) {
     const printer = printerState(f);
     add('printer', printer);
-    add('tags', tagsState(f, printer));
+    for (const state of tagsStates(f, printer)) add('tags', state);
     if (noNet) add('internet', { id: f.internet.state === 'gone' ? 'netgone' : 'netservice' });
     else if (f.internet.state !== 'ok') add('internet', { id: 'netchecking' });
     if (f.signIn.tags !== 'in') add('signin', { id: f.signIn.tags === 'out' ? 'keyout' : 'keychecking' });
   }
   if (shows) {
     if (!prints && noNet) add('internet', { id: f.internet.state === 'gone' ? 'tvoffline' : 'tvservice' });
-    add(screen, screenState(f));
+    for (const state of screenStates(f)) add(screen, state);
   }
   for (const state of computerStates(f)) add('computer', state);
 
@@ -430,7 +446,7 @@ function answer(f, words = WORDS) {
     return { job: words.jobs[j.job], level: levelOf(j.state), text: rowText(j), action: none ? null : button(STATES[j.state.id].button) };
   });
   // Read in the order a person asks: do tags print, and if not, what is wrong?
-  if (prints) rows.splice(0, 2, rows[1], rows[0]);
+  if (prints) rows.splice(jobs.filter((j) => j.job === 'tags').length, 0, ...rows.splice(0, 1));
 
   const suffers = [prints && 'tags', shows && 'screen'].filter((job) => job && jobs.some((j) => (STATES[j.state.id].suffers || []).includes(job)));
   const byHand = prints && !quietTime(f) && jobs.some((j) => STATES[j.state.id].byHand);

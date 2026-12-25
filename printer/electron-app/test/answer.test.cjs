@@ -168,6 +168,92 @@ describe('two things wrong at once', () => {
   });
 });
 
+describe('every two things wrong at once', () => {
+  // Each: the facts, the words of its row, and what its button does, if there is something to press.
+  const TAG_FAULTS = {
+    'the printing stopped': [{ server: { state: 'stopped' } }, /Name tags: Stopped\.$/, 'start-printing'],
+    'another program in the way': [{ server: { state: 'port taken' } }, /Another program is in the way/, 'start-printing'],
+    'in the way for good': [{ server: { state: 'port taken', gaveUp: 'yes' } }, /Another program is in the way/, 'start-printing'],
+    'did not load': [{ server: { state: 'broken' } }, /Part of the app did not load/, 'start-printing'],
+    'the key is refused': [{ station: { state: 'refused' } }, /This computer cannot print them/, 'show-paper-way'],
+    'not let in': [{ station: { state: 'waiting', since: NOW - 2 * MIN } }, /Not coming in yet/, 'look-again'],
+    'signed out': [{ signIn: { tags: 'out' } }, /Church sign-in: Signed out\.$/],
+    'no internet': [GONE, /Internet: Gone\./],
+    'the service is silent': [{ internet: { ...GONE.internet, state: 'service' } }, /The church service is not answering/],
+    'a wrong date': [{ labels: { failing: 'date' } }, /The date or time here looks wrong/, 'show-paper-way'],
+    'a key that opens nothing': [{ labels: { failing: 'key' } }, /cannot open them/, 'show-paper-way'],
+    'the last tag failed': [{ labels: { failing: 'yes' } }, /The last one did not print/, 'fix-printer'],
+    'the printer is off': [{ printer: { state: 'offline' } }, /Label printer: Not connected\./, 'fix-printer'],
+    'the printer is missing': [{ printer: { state: 'missing' } }, /Windows cannot find it/, 'fix-printer'],
+    'no printer chosen': [{ printer: { state: 'unset' } }, /None chosen/, 'set-up'],
+    'out of labels': [{ printer: { state: 'out' } }, /Out of labels/, 'look-again'],
+    'jammed': [{ printer: { state: 'jam' } }, /Jammed/, 'look-again'],
+    'a stuck tag': [{ printer: { state: 'stuck' } }, /A tag is stuck in line/, 'fix-printer'],
+    'being fixed': [{ printer: { fixing: 'yes' } }, /Being fixed right now/],
+    'one tag to check': [{ labels: { check: 1 } }, /One tag may not have come out/, 'looked-at-printer'],
+    'two tags to check': [{ labels: { check: 2 } }, /2 tags may not have come out/, 'looked-at-printer'],
+    'practice': [{ labels: { practice: 'yes' } }, /Practice is on/, 'open-settings-page'],
+  };
+  const OTHER_FAULTS = {
+    'the TV is gone': [{ screen: { tv: 'gone' } }, /The TV is not found/, 'choose-tv'],
+    'no TV chosen': [{ screen: { tv: 'none chosen' } }, /No TV is chosen yet/, 'choose-tv'],
+    'the page did not load': [{ screen: { page: 'failed' } }, /It could not load/, 'reload-screen'],
+    'Cast signed out': [{ screen: { id: 'cast', cast: 'yes' }, signIn: { app: 'out' } }, /Cast: Waiting for someone to sign in/, 'sign-in'],
+    'the app signed out': [{ signIn: { app: 'out' } }, /Signed out of the settings page/, 'sign-in'],
+    'the update failed': [{ update: { state: 'error' } }, /A new version did not come down/],
+    'updating': [{ update: { state: 'installing' } }, /A new version is going in/],
+    'turning off': [{ screen: { turnsOffAt: Date.UTC(2027, 0, 7, 1, 15) } }, /Turns off at 8:15 pm/, 'keep-computer-on'],
+  };
+  // The only ones left out, each because the other one is why.
+  const STOPS = ['the printing stopped', 'another program in the way', 'in the way for good', 'did not load', 'the key is refused', 'signed out', 'no internet', 'the service is silent'];
+  const PRINTER = ['the printer is off', 'the printer is missing', 'no printer chosen', 'out of labels', 'jammed', 'a stuck tag', 'being fixed'];
+  const BECAUSE_OF = {
+    'not let in': STOPS,                 // it cannot be let in while one of these is so
+    'the last tag failed': PRINTER,      // that is why it failed
+    'the app signed out': ['signed out', 'Cast signed out'], // one passphrase, and that row asks for it
+    ...Object.fromEntries(PRINTER.filter((n) => n !== 'being fixed').map((n) => [n, ['being fixed']])),
+  };
+  const facetsOf = ([patch]) => Object.entries(patch).flatMap(([part, facts]) => Object.keys(facts).map((k) => `${part}.${k}`));
+
+  function pairs(faults, base) {
+    const names = Object.keys(faults);
+    let count = 0;
+    for (const one of names) {
+      for (const two of names) {
+        const both = one !== two && facetsOf(faults[one]).some((k) => facetsOf(faults[two]).includes(k)
+          && JSON.stringify(faults[one][0][k.split('.')[0]][k.split('.')[1]]) !== JSON.stringify(faults[two][0][k.split('.')[0]][k.split('.')[1]]));
+        if (both) continue;   // one fact cannot be two things at once
+        count += 1;
+        const a = ask(base, faults[one][0], faults[two][0]);
+        for (const [me, other] of [[one, two], [two, one]]) {
+          if ((BECAUSE_OF[me] || []).includes(other)) continue;
+          const [, words, action] = faults[me];
+          const mine = a.rows.filter((r) => words.test(`${r.job}: ${r.text}`));
+          assert.equal(mine.length, 1, `"${me}" with "${other}": ${a.sentence} ${JSON.stringify(a.rows.map((r) => `${r.job}: ${r.text}`))}`);
+          if (action) assert.ok([a.button, ...mine.map((r) => r.action)].some((b) => b && b.action === action), `"${me}" with "${other}" has no ${action}`);
+        }
+      }
+    }
+    return count;
+  }
+  it('on a computer that prints and runs a TV, both can be read, each with its button', () => {
+    assert.ok(pairs({ ...TAG_FAULTS, ...OTHER_FAULTS }, {}) > 600);
+  });
+  it('on one that only runs a TV too', () => {
+    assert.ok(pairs(OTHER_FAULTS, TV) > 40);
+  });
+  it('two tags to check while the roll is empty: the roll speaks, the tags keep their line', () => {
+    const a = ask(PRINT_ONLY, { printer: { state: 'out' }, labels: { check: 2, practice: 'yes' } });
+    assert.equal(a.sentence, 'The label printer is out of labels.');
+    assert.deepEqual(a.rows.map((r) => [r.job, r.text, r.action && r.action.label]), [
+      ['Name tags', 'Waiting for the printer.', null],
+      ['Name tags', '2 tags may not have come out.', 'I looked at it'],
+      ['Name tags', 'Practice is on. Every tag says TEST.', 'Open the settings page'],
+      ['Label printer', 'Out of labels.', null],
+    ]);
+  });
+});
+
 describe('a computer that only runs a TV', () => {
   it('says what the TV is doing, and never a word about name tags', () => {
     const say = (p) => ask(TV, p);
