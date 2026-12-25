@@ -141,8 +141,10 @@ copyBible(path.join(classroomOut, 'bible'));
   const PHONE_PUBLIC = path.join(ROOT, 'printer', 'print-server', 'public');
   mkdirSync(checkinOut, { recursive: true });
   cpSync(path.join(PHONE_PUBLIC, 'brand'), path.join(checkinOut, 'brand'), { recursive: true });
-  const { index, ym } = buildCheckinPages();
+  const { index, ym, build } = buildCheckinPages();
   writeFileSync(path.join(checkinOut, 'index.html'), index);
+  // What an open page asks every few minutes (phone.html: "An out-of-date page says so"). No-cache like the page.
+  writeFileSync(path.join(checkinOut, 'version.json'), JSON.stringify({ build }) + '\n');
   for (const [name, from] of Object.entries(CHECKIN_MODULES)) cpSync(from, path.join(checkinOut, name));
   // The youth leaders' page (7.10.0): Trek and Journey only, check-in only.
   mkdirSync(path.join(checkinOut, 'ym'), { recursive: true });

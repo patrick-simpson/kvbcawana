@@ -106,7 +106,8 @@ export function appStatusWords(a) {
   const update = state === 'downloading' ? `downloading update ${Number(a.update.percent) || 0}%`
     : state === 'ready' ? 'update ready, installing when idle'
       : state === 'error' ? 'update could not finish downloading'
-        : 'up to date';
+        : state === 'unknown' ? 'update state not known'
+          : 'up to date';
   return { version: `KVBC Awana ${a.version}`, update, warn: state === 'error' };
 }
 

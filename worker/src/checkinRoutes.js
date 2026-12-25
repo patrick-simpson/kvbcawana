@@ -13,6 +13,7 @@
 
 import { churchNight } from '../../shared/cloud-crypto.js';
 import { fail, json } from './http.js';
+import { LATCH_DETAIL } from './stations.js';
 import { LEASE_MAX, LEASE_MS, validJobId } from './printq.js';
 import { PRINT_JOB_KIND } from './adopt.js';
 
@@ -79,7 +80,11 @@ export function mountCheckin(registry, core) {
   /** Every 30 s (and during a print, every few seconds with the job id): the lease stays alive and the printer's state is noted. */
   const heartbeat = async (/** @type {string} */ stationId, /** @type {any} */ b) => {
     await loadAll();
+    // The laptop's own latch (CHECK THE PRINTER) went from up to ok: someone cleared it at the tray, so
+    // the Worker's per-job flags that raised the same warning go too (else the desk stays red).
+    const before = core.stations.get(stationId)?.printer;
     await core.stations.touch(stationId, b.printer, { version: b.version, churchRev: b.churchRev });
+    if (before && before.state === 'error' && before.detail === LATCH_DETAIL && b.printer && b.printer.state === 'ok') await core.printq.looked();
     if (b.jobId === undefined) return json({ ok: true });
     if (!validJobId(b.jobId)) return fail('That is not a job id.', 400);
     const r = await core.printq.heartbeat(b.jobId, stationId, lookup);
@@ -99,6 +104,20 @@ export function mountCheckin(registry, core) {
       cloudPrint: core.adopt.on,
       stations: (await core.stations.list()).map((s) => ({ stationId: s.stationId, name: s.name, lastSeenAt: s.lastSeenAt, printer: s.printer })),
     });
+  });
+
+  /**
+   * "I looked at it", from anywhere (the desk's printer line, the settings page): the flag that
+   * says CHECK THE PRINTER goes, for one job (`jobId`) or all. Never touches what was printed or
+   * the laptop's own journal; a laptop whose own latch is up shows ok until it says ok itself.
+   */
+  registry.add('POST', '/v1/print/looked', 'session', async ({ body }) => {
+    const b = await body();
+    if (b.jobId !== undefined && !validJobId(b.jobId)) return fail('That is not a job id.', 400);
+    await loadAll();
+    const cleared = await core.printq.looked(b.jobId);
+    const stations = b.jobId === undefined ? await core.stations.looked() : 0;
+    return json({ ok: true, cleared, stations });
   });
 
   /** A reprint: sealed by a client like any job, `reprint:<uuid>`, and it bypasses the claims. */

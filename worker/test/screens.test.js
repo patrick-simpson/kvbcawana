@@ -350,12 +350,21 @@ describe('a screen\'s own settings', () => {
     expect(list.find((x) => x.id === PC).status.app.version).toBe('9.4.0');
     // Another kind's shape, or junk, is ignored and the last one stays.
     await s.call('POST', '/v1/screens/hello', { id: TV, kind: 'lobby', status: { lessons: { saved: 1, total: 2 } } });
-    await s.call('POST', '/v1/screens/hello', { id: PC, kind: 'computer', status: { app: { version: '9.4.0', update: { state: 'exploded' } } } });
+    await s.call('POST', '/v1/screens/hello', { id: PC, kind: 'computer', status: { app: { update: { state: 'downloading' } } } });
     await s.call('POST', '/v1/screens/hello', { id: PC, kind: 'computer', status: { page: { build: 'abcdef1' } } });
     const again = (await s.call('GET', '/v1/screens')).body.screens;
     expect(again.find((x) => x.id === TV).status).toEqual({ page: { build: 'abcdef1' } });
     expect(again.find((x) => x.id === PC).status.app.update.state).toBe('downloading');
     expect((await s.storage.get('screens'))[TV].status).toEqual({ page: { build: 'abcdef1' } });
+  });
+
+  it("a computer on a newer app keeps its version when its update state is one this Worker does not know", async () => {
+    const PC = 'pc_hhhhhhhhhhhhhhhhhhhh';
+    const s = setup();
+    await s.signIn();
+    await s.call('POST', '/v1/screens/hello', { id: PC, kind: 'computer', status: { app: { version: '13.0.0', update: { state: 'staged' } } } });
+    const row = (await s.call('GET', '/v1/screens')).body.screens.find((x) => x.id === PC);
+    expect(row.status).toEqual({ app: { version: '13.0.0', update: { state: 'unknown', percent: null, at: null } } });
   });
 
   it("a computer's update reaches storage at once on a new state or ten points, else with the once-a-minute write", async () => {

@@ -83,7 +83,7 @@ function worker({ stations = [], params = 'v2', history = 'login', legacy = fals
       if (check) { const verdict = check(path, body, w); if (verdict) return verdict; }
       return json(200, body.recheck ? { ok: true, checkedIn: true, items: body.items } : { ok: true, checkedIn: true, items: { Bible: true, Friend: true }, jobId: body.tagJob ? body.tagJob.jobId : null, history: 'kept' });
     }
-    if (path === '/v1/desk/checkin' || path === '/v1/desk/undo' || path === '/v1/desk/checkout' || path === '/v1/print/reprint') {
+    if (path === '/v1/desk/checkin' || path === '/v1/desk/undo' || path === '/v1/desk/checkout' || path === '/v1/print/reprint' || path === '/v1/print/looked') {
       if (check) { const verdict = check(path, body, w); if (verdict) return verdict; }
       if (path === '/v1/desk/checkin') w.checkins.push(body);
       return json(200, path === '/v1/desk/checkin' ? { ok: true, already: false, jobId: body.job ? body.job.id : null, gen: 1, history: 'off' } : { ok: true });
@@ -555,6 +555,70 @@ describe('the print status line', () => {
     assert.equal(printLabel({ stations: [] }, NOW).kind, 'check');
     assert.equal(printLabel({ stations: stations({ lastSeenAt: new Date(NOW - 5 * 60000).toISOString() }), queued: 1 }, NOW).kind, 'check');
     assert.equal(printLabel(null, NOW).kind, 'unknown');
+  });
+  it('"I looked at it" posts to the one session route, for all or one job, and says whether it took', async () => {
+    const w = worker({ check: (path, body, ww) => (path === '/v1/print/looked' && ww.refuseLooked ? new Response('{}', { status: 400 }) : null) });
+    const { desk } = make(w);
+    await desk.signIn(PASS);
+    assert.equal(await desk.looked(), true);
+    assert.equal(await desk.looked('abc'), true);
+    const posts = w.calls.filter((c) => c.path === '/v1/print/looked');
+    assert.deepEqual(posts.map((c) => c.body), [{}, { jobId: 'abc' }]);
+    w.refuseLooked = true;
+    assert.equal(await desk.looked(), false);
+  });
+  it('every warning carries short plain steps, and ok or queued carry none', () => {
+    const lines = [
+      printLabel({ stations: stations({ printer: { state: 'paper' } }) }, NOW),
+      printLabel({ stations: stations({ printer: { state: 'offline' } }) }, NOW),
+      printLabel({ stations: stations({ printer: { state: 'error' } }) }, NOW),
+      printLabel({ stations: stations(), checkThePrinter: ['a'] }, NOW),
+      printLabel({ stations: stations(), dead: 1 }, NOW),
+      printLabel({ stations: stations({ lastSeenAt: new Date(NOW - 5 * 60000).toISOString() }) }, NOW),
+      printLabel({ stations: [] }, NOW),
+    ];
+    for (const l of lines) {
+      assert.equal(l.kind, 'check');
+      assert.ok(Array.isArray(l.help) && l.help.length >= 2, l.text);
+      for (const step of l.help) {
+        assert.ok(step.length <= 100, step);
+        assert.ok(!/ [-–—] |[–—]/.test(step), `no dash as punctuation: ${step}`);
+      }
+    }
+    assert.match(lines[0].help.join(' '), /new roll of labels/);
+    assert.match(lines[5].help.join(' '), /KVBC Awana icon/);
+    assert.match(lines[3].help.join(' '), /I looked at it/);
+    assert.equal(printLabel({ stations: stations(), queued: 1 }, NOW).help, undefined);
+    assert.equal(printLabel({ stations: stations() }, NOW).help, undefined);
+  });
+  it('a label that may not have come out says whose tag to look at, from names kept in the page, and can be cleared', () => {
+    const base = { stations: stations(), queued: 0, leased: 0, claims: { printed: 2 } };
+    const one = printLabel({ ...base, checkThePrinter: ['a'] }, NOW, { a: 'Ava' });
+    assert.deepEqual({ kind: one.kind, text: one.text, clear: one.clear }, { kind: 'check', text: 'Check Ava’s tag', clear: true });
+    assert.equal(printLabel({ ...base, checkThePrinter: ['a', 'b'] }, NOW, { a: 'Ava', b: 'Noah' }).text, 'Check the tags for Ava and Noah');
+    assert.equal(printLabel({ ...base, checkThePrinter: ['a', 'b', 'c'] }, NOW, { a: 'Ava', b: 'Noah', c: 'Maya' }).text, 'Check the tags for Ava, Noah and Maya');
+    // a job this page does not know (another computer, a reload): no guessing
+    assert.equal(printLabel({ ...base, checkThePrinter: ['a', 'zz'] }, NOW, { a: 'Ava' }).text, 'Check the printer: a label may not have come out');
+    assert.equal(printLabel({ ...base, checkThePrinter: ['a'] }, NOW).text, 'Check the printer: a label may not have come out');
+    // the laptop's own latch with no job to point at is the same warning, and clearable
+    const latch = stations({ printer: { state: 'error', detail: 'A label may not have come out' } });
+    const l = printLabel({ stations: latch }, NOW);
+    assert.deepEqual({ kind: l.kind, text: l.text, clear: l.clear }, { kind: 'check', text: 'Check the printer: a label may not have come out', clear: true });
+    // other warnings are not cleared by looking
+    assert.equal(printLabel({ stations: stations({ printer: { state: 'paper' } }) }, NOW).clear, undefined);
+  });
+  it('counts a bad printer only from a station heard from in the last 2 minutes', () => {
+    const old = new Date(NOW - 5 * 60000).toISOString();
+    // A quiet station that once said offline is not "Check the printer (offline)".
+    const quiet = printLabel({ stations: stations({ lastSeenAt: old, printer: { state: 'offline' } }) }, NOW);
+    assert.equal(quiet.text, 'The print computer has not answered lately');
+    // A second laptop that went quiet does not hide the good station.
+    const two = [...stations(), { stationId: 'old', name: 'old', lastSeenAt: old, printer: { state: 'offline' } }];
+    assert.deepEqual(printLabel({ stations: two, queued: 0, leased: 0, claims: { printed: 3 } }, NOW), { kind: 'ok', text: 'Printed 3' });
+    // A station that never reported a time is not heard from.
+    assert.equal(printLabel({ stations: stations({ lastSeenAt: null, printer: { state: 'paper' } }) }, NOW).text, 'The print computer has not answered lately');
+    // A station heard from just now still counts.
+    assert.match(printLabel({ stations: stations({ printer: { state: 'offline' } }) }, NOW).text, /offline/);
   });
 });
 

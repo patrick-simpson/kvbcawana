@@ -155,7 +155,7 @@
   .noclub-next { font-family: var(--f-label); font-size: clamp(20px, 5.5vw, 28px); letter-spacing: .04em; line-height: 1.2; color: var(--c-ink); text-wrap: balance; }
   .noclub-quip { max-width: 30ch; color: var(--ink-faint); font-size: 15px; line-height: 1.4; text-wrap: balance; }
   #main-screen.no-club .search .box, #main-screen.no-club .barf-btn, #main-screen.no-club .barf-alert, #main-screen.no-club #busy,
-  #main-screen.no-club #down-note, #main-screen.no-club #nohistory, #main-screen.no-club .statusline { display: none !important; }
+  #main-screen.no-club #down-note, #main-screen.no-club #nohistory, #main-screen.no-club .statusline, #main-screen.no-club .print-help { display: none !important; }
 
   /* ── Check out (owner 2026-10-15): a mode of this page. The big button at the top
      switches; in checkout mode the same place goes back to Check in. ── */
@@ -193,6 +193,14 @@
   .undo-btn { flex: none; border: none; cursor: pointer; min-height: 60px; min-width: 120px; padding: 0 22px; border-radius: 16px;
     background: var(--c-sun); color: var(--c-ink); font-family: var(--f-shout); font-size: 28px; }
   .undo-bar :focus-visible { outline-color: var(--c-sun); }
+  /* An out-of-date page (the site's build stamp moved on): one bar, one button. Shown only on the site's copy. */
+  .reload-bar { position: fixed; left: 50%; top: calc(8px + env(safe-area-inset-top)); translate: -50% 0; z-index: 18;
+    width: min(560px, calc(100vw - 24px)); display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 18px; border-radius: 20px;
+    background: var(--c-ink); color: #fff; font-weight: 700; font-size: 17px; line-height: 1.3; box-shadow: 0 8px 24px rgba(15,23,42,.3); }
+  .reload-bar[hidden] { display: none; }
+  .reload-bar span { flex: 1; min-width: 0; }
+  .reload-bar button { flex: none; border: none; cursor: pointer; min-height: 48px; padding: 0 20px; border-radius: 14px; background: var(--c-sun); color: var(--c-ink); font: inherit; font-weight: 800; }
+  .reload-bar :focus-visible { outline-color: var(--c-sun); }
   .undo-drain { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--c-sun); transform-origin: 0 50%; animation: undodrain 10s linear both; }
   @keyframes undodrain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
   body.has-undo .list { padding-bottom: calc(130px + env(safe-area-inset-bottom)); }
@@ -446,6 +454,11 @@
   .led.ok { color: var(--good); } .led.ok::before { background: var(--c-tnt); }
   .led.queued { color: var(--c-blue-deep); } .led.queued::before { background: var(--c-sun); }
   .led.check { color: var(--bad); } .led.check::before { background: var(--c-sparks); }
+  .led.tap { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+  .print-help { margin: 6px 4px 0; padding: 10px 12px 12px; border-radius: 12px; background: #FFF1F0; border: 2px solid var(--bad); font-size: 15px; }
+  .print-help ol { margin: 0 0 10px; padding-left: 22px; }
+  .print-help li { margin: 3px 0; }
+  .led-clear { min-height: 36px; padding: 4px 12px; border: 2px solid var(--bad); border-radius: 999px; background: #fff; color: var(--bad); font: inherit; font-weight: 800; cursor: pointer; }
   .pin .quiet { margin: 0; }
 </style>
 </head>
@@ -467,7 +480,7 @@
     <p id="pin-intro">Church passphrase</p>
     <input type="password" id="pin" autocomplete="off" placeholder="Passphrase" aria-label="Passphrase" style="letter-spacing:normal">
     <div class="err" id="pin-err" role="alert"></div>
-    <button class="btn" id="pin-btn" type="submit">Unlock</button>
+    <button class="btn" id="pin-btn" type="submit">Sign in</button>
     <p class="quiet">Type the church passphrase. Ask a director if you don't know it.</p>
   </form>
 </div>
@@ -487,7 +500,11 @@
     <p class="down-note" id="cached-note" role="status" hidden></p>
     <p class="down-note" id="down-note" role="status" hidden>This list is from a little while ago (the registration system could not be read just now). Trying again.</p>
     <p class="down-note bad" id="nohistory" role="status" hidden>Check-ins are paused: the service has no history key yet, so nothing could be recorded. Check children in on the registration system itself; the print station still prints them.</p>
-    <div class="statusline"><span class="led" id="print-led" role="status">Printer status unknown</span></div>
+    <div class="statusline"><span class="led" id="print-led" role="status">Printer status unknown</span><button type="button" class="led-clear" id="print-looked" hidden>I looked at it</button></div>
+    <div class="print-help" id="print-help" hidden>
+      <ol id="print-help-steps"></ol>
+      <button type="button" class="led-clear" id="print-again">Print a name tag again</button>
+    </div>
   </div>
   <div class="list" id="list" aria-live="polite"></div>
 </main>
@@ -575,6 +592,11 @@
 </div>
 
 <div class="toast" id="toast" role="status"></div>
+
+<div class="reload-bar" id="reload-bar" role="status" hidden>
+  <span>This page is out of date.</span>
+  <button id="reload-btn" type="button">Reload</button>
+</div>
 
 <div class="undo-bar" id="undo-bar" role="status" hidden>
   <span class="undo-msg" id="undo-msg"></span>
@@ -1164,7 +1186,7 @@ function showPinScreen(message) {
   clearNews();
   $('pin').value = '';
   $('pin-err').textContent = message || '';
-  $('pin-btn').textContent = 'Unlock';
+  $('pin-btn').textContent = 'Sign in';
   $('pin-btn').disabled = false;
 }
 // Signed out mid-night (the passphrase changed, or Sign out): stop everything, forget it all.
@@ -1236,11 +1258,11 @@ function unlock() {
     unlockInFlight = false;
     $('pin').value = '';
     btn.disabled = false;
-    btn.textContent = 'Unlock';
+    btn.textContent = 'Sign in';
     startSession();
   }).catch(function(e) {
     unlockInFlight = false;
-    btn.textContent = 'Unlock';
+    btn.textContent = 'Sign in';
     if (e && e.code === 'locked') { startPinCountdown(e.retryAfterSec || 900); return; }
     btn.disabled = false;
     $('pin-err').textContent = !e || !e.code ? 'This page could not load its check-in code. Reload it.'
@@ -2465,6 +2487,7 @@ function checkInMany(entries, family) {
       onState: function(status, left, why) { STATE[key] = { status: status, left: left, why: why }; paint(); },
       onDone: function(r) {
         keepPending(key, null);
+        rememberJob(r && r.jobId, k.name);
         k.checkedIn = true;
         LOCAL.at[key] = Date.now();
         rosterEpoch += 1;
@@ -2873,19 +2896,122 @@ function refreshAll() {
   });
 }
 // The print station, in one line: printed, queued, or check the printer.
+// Whose tag a print job was (job id to first name), in this page's memory only: the service never knows a name.
+var JOB_NAMES = {};
+function rememberJob(jobId, name) {
+  if (jobId && name) JOB_NAMES[jobId] = String(name).trim().split(/\s+/)[0];
+}
 function refreshStatus() {
   if (!unlockedState) return;
-  var led = $('print-led');
+  var led = $('print-led'), looked = $('print-looked');
   desk.printStatus().then(function(s) {
-    var l = printLabel(s, Date.now());
-    led.className = 'led ' + l.kind;
+    var l = printLabel(s, Date.now(), JOB_NAMES);
+    led.className = 'led ' + l.kind + (l.help ? ' tap' : '');
     led.textContent = l.text;
+    looked.hidden = !l.clear;
+    showPrintHelp(l.help);
   }, function(e) {
     if (e && e.code === 'signed-out') return;
     led.className = 'led check';
     led.textContent = e && e.code === 'unreachable' ? 'No connection: check the internet' : 'Printer status unknown';
+    looked.hidden = true;
+    showPrintHelp(null);
   });
 }
+// Tap the line: what to do, in short steps. It stays open while the warning lasts and goes with it.
+var printHelpOpen = false;
+function showPrintHelp(steps) {
+  var box = $('print-help'), list = $('print-help-steps');
+  $('print-led').setAttribute('role', steps ? 'button' : 'status');
+  $('print-led').tabIndex = steps ? 0 : -1;
+  $('print-led').setAttribute('aria-expanded', steps ? String(printHelpOpen) : 'false');
+  if (!steps) { printHelpOpen = false; box.hidden = true; return; }
+  list.textContent = '';
+  steps.forEach(function(t) { list.appendChild(el('li', null, t)); });
+  box.hidden = !printHelpOpen;
+}
+function togglePrintHelp() {
+  if ($('print-led').getAttribute('role') !== 'button') return;
+  printHelpOpen = !printHelpOpen;
+  $('print-help').hidden = !printHelpOpen;
+  $('print-led').setAttribute('aria-expanded', String(printHelpOpen));
+}
+$('print-led').addEventListener('click', togglePrintHelp);
+$('print-led').addEventListener('keydown', function(e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePrintHelp(); } });
+// The shortcut to the + menu's list of names: the way to print one tag again.
+$('print-again').addEventListener('click', function() { if (!$('menu-btn').hidden) $('menu-btn').click(); });
+// "I looked at it": the warning is cleared at the service, from any computer (the laptop's tray still works too).
+$('print-looked').addEventListener('click', function() {
+  var b = this;
+  b.disabled = true;
+  desk.looked().then(function(ok) {
+    b.disabled = false;
+    if (ok) JOB_NAMES = {};
+    else toast('Could not clear it. Try again.', 4000, null, null, 'bad');
+    refreshStatus();
+  }, function() { b.disabled = false; toast('Could not clear it. Try again.', 4000, null, null, 'bad'); });
+});
+// ── An out-of-date page says so ─────────────────────────────────────────────
+// The site stamps this page with a build id (<meta name="awana-build">) and serves the
+// same id at /checkin/version.json. A tab left open all week asks every 3 minutes; when the
+// answer is different the bar offers Reload, and the page reloads by itself only when
+// nothing is waiting, nobody has touched it for half a minute and it is before 5 pm.
+// No stamp (the print app's own copy, a dev server) means it never asks.
+var RELOAD_CHECK_MS = 3 * 60 * 1000;
+var RELOAD_IDLE_MS = 30 * 1000;
+var RELOAD_BEFORE_HOUR = 17;
+function reloadMayHappen(f) {
+  if (f.queueBusy || f.stateCount || f.opsCount || f.outCount || f.sheetOpen || f.undoShowing || f.search || f.typing) return false;
+  return f.idleMs >= RELOAD_IDLE_MS && f.hour < RELOAD_BEFORE_HOUR;
+}
+// The page the edge serves right now already carries this build id (the lobby's rule: fetch your own
+// HTML first, reload only if it has the new stamp). Else a half-deployed edge would reload the desk over and over.
+function pageCarriesBuild(text, build) {
+  return typeof text === 'string' && !!build && text.indexOf('<meta name="awana-build" content="' + build + '"') !== -1;
+}
+function pageIsStill() {
+  var a = document.activeElement;
+  return reloadMayHappen({
+    queueBusy: queueBusy(), stateCount: Object.keys(STATE).length, opsCount: Object.keys(OPS).length, outCount: Object.keys(OUT).length,
+    sheetOpen: !!openSheet || $('fampage').classList.contains('on'), undoShowing: !$('undo-bar').hidden,
+    search: !!$('search').value, typing: !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName),
+    idleMs: Date.now() - lastTouch, hour: new Date().getHours()
+  });
+}
+(function() {
+  var meta = document.querySelector('meta[name="awana-build"]'), mine = meta ? (meta.getAttribute('content') || '') : '';
+  if (!mine || !window.fetch) return;
+  var stale = false, lastLook = 0, newest = '', checking = false;
+  function reloadNow() { location.reload(); }
+  // The self-reload (never the Reload button): only once /checkin/ itself carries the new stamp.
+  function reloadIfEdgeAgrees() {
+    if (checking || !pageIsStill()) return;
+    checking = true;
+    fetch('/checkin/?awanaBuild=' + Date.now(), { cache: 'no-store' }).then(function(r) { return r.ok ? r.text() : ''; }).then(function(t) {
+      checking = false;
+      if (pageCarriesBuild(t, newest) && pageIsStill()) reloadNow();
+    }).catch(function() { checking = false; });
+  }
+  $('reload-btn').addEventListener('click', reloadNow);
+  function look() {
+    if (document.hidden && !stale) return;
+    lastLook = Date.now();
+    fetch('/checkin/version.json?awanaBuild=' + Date.now(), { cache: 'no-store' }).then(function(r) { return r.ok ? r.json() : null; }).then(function(j) {
+      var now = j && typeof j.build === 'string' ? j.build.trim() : '';
+      if (!now || now === mine) return;
+      stale = true;
+      newest = now;
+      $('reload-bar').hidden = false;
+      reloadIfEdgeAgrees();
+    }).catch(function() {});
+  }
+  // One timer: every 20 seconds it asks the idle test once the page knows it is old, and asks the site every 3 minutes.
+  setInterval(function() {
+    if (stale) { reloadIfEdgeAgrees(); return; }
+    if (Date.now() - lastLook >= RELOAD_CHECK_MS - 1000) look();
+  }, 20000);
+  document.addEventListener('visibilitychange', function() { if (!document.hidden) look(); });
+})();
 document.addEventListener('visibilitychange', function() {
   if (document.hidden || !unlockedState || !pollActive) return;
   scheduleRosterPoll(Math.max(0, busyUntil - Date.now()));
@@ -3643,7 +3769,8 @@ function reprintKid(k) {
   reprintBusy[key] = true;
   status.textContent = '';
   drawReprint();
-  desk.reprintTag({ name: k.name, clubberId: k.clubberId }).then(function() {
+  desk.reprintTag({ name: k.name, clubberId: k.clubberId }).then(function(r) {
+    rememberJob(r && r.jobId, k.name);
     delete reprintBusy[key];
     drawReprint();
     toast(k.name + '’s name tag sent to the printer.', 4000, null, null, 'good');

@@ -84,6 +84,16 @@ describe('At the laptop', () => {
     expect(s.calls.map((c) => c.path)).toEqual(['/health']);
   });
 
+  it('tells a browser that cannot reach the laptop to use Chrome or Edge', async () => {
+    const s = server({ online: false });
+    vi.stubGlobal('fetch', s.fn);
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15' });
+    render(<LaptopSection />);
+    openIt();
+    expect(await screen.findByText('This browser cannot reach the laptop’s tools. Use Chrome or Edge on the laptop.')).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+
   it('looks again on request', async () => {
     const s = server({ online: false });
     vi.stubGlobal('fetch', s.fn);

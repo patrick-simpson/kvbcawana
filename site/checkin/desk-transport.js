@@ -49,6 +49,19 @@ export const LEADERS_MAX = 80;
 export const READ_TIMEOUT_MS = 60 * 1000;
 /** A station not heard from for this long means "check the printer". */
 export const STATION_QUIET_MS = 2 * 60 * 1000;
+/** What the print computer says while its own CHECK THE PRINTER latch is up (worker/src/stations.js LATCH_DETAIL). */
+const LATCH_DETAIL = 'A label may not have come out';
+
+// What to do for each printer warning (the desk's tap-the-line steps). Short and plain: a volunteer in a rush reads these.
+// The last step of each says how to print the name tag again, from the + menu.
+const AGAIN = 'To print a name tag again, tap + and choose Reprint a name tag.';
+const HELP_PAPER = Object.freeze(['The printer is out of labels.', 'Put a new roll of labels in the printer.', AGAIN]);
+const HELP_OFFLINE = Object.freeze(['The printer is not answering.', 'Check that the printer is turned on and its light is on. Give it a minute to connect.', AGAIN]);
+const HELP_ERROR = Object.freeze(['The printer needs a look.', 'Look at the printer. Is the lid open or a label stuck?', AGAIN]);
+const HELP_MAYBE = Object.freeze(['A name tag may not have come out.', 'Look at the printer. Is the tag there?', 'If it is, tap I looked at it. If not, print it again.', AGAIN]);
+const HELP_DEAD = Object.freeze(['A name tag could not print after a few tries.', AGAIN]);
+const HELP_QUIET = Object.freeze(['The print computer has not answered lately.', 'Check that the check-in laptop is on and awake.', 'Look for the KVBC Awana icon near the clock on the laptop.', 'Name tags that are waiting print when it is back.']);
+const HELP_NO_STATION = Object.freeze(['No print computer is set up for check-in.', 'Ask the person who looks after the check-in laptop.']);
 
 const SESSION_RE = /^v1\.\d+\.\d+\.[A-Za-z0-9_-]{20,}$/;
 
@@ -94,22 +107,44 @@ export function refusalWords(reason) {
  * The print status in one line for the desk's footer. Pure.
  * @param {any} status GET /v1/print/status (or null before it has answered)
  * @param {number} nowMs
- * @returns {{ kind: 'ok'|'queued'|'check'|'unknown', text: string }}
+ * @param {Record<string, string>} [names] job id to the child's first name, kept only in the page's memory
+ * (the Worker never knows a name). With it, "a label may not have come out" says whose tag to look at.
+ * `clear`: the warning is the kind "I looked at it" clears (POST /v1/print/looked).
+ * `help`: what to do, in short plain steps, on every warning (the page shows them when the line is tapped).
+ * @returns {{ kind: 'ok'|'queued'|'check'|'unknown', text: string, clear?: boolean, help?: string[] }}
  */
-export function printLabel(status, nowMs) {
+export function printLabel(status, nowMs, names = {}) {
   if (!status || typeof status !== 'object') return { kind: 'unknown', text: 'Printer status unknown' };
+  /** A warning: its line, the steps to take (what the page shows when the line is tapped), and whether "I looked at it" clears it. */
+  const check = (/** @type {string} */ text, /** @type {string[]} */ help, clear = false) => ({ kind: /** @type {const} */ ('check'), text, help, ...(clear ? { clear: true } : {}) });
   const stations = Array.isArray(status.stations) ? status.stations : [];
-  if (!stations.length) return { kind: 'check', text: 'No print station is set up: check the printer computer' };
-  const bad = stations.find((/** @type {any} */ s) => s && s.printer && ['offline', 'error', 'paper'].includes(s.printer.state));
-  if (bad) return { kind: 'check', text: `Check the printer (${bad.printer.state === 'paper' ? 'out of labels' : bad.printer.state})` };
-  if ((status.checkThePrinter || []).length) return { kind: 'check', text: 'Check the printer: a label may not have come out' };
-  if (status.dead > 0) return { kind: 'check', text: 'Check the printer: a label could not print' };
+  if (!stations.length) return check('No print station is set up: check the printer computer', HELP_NO_STATION);
+  // A bad word only counts from a station heard from lately. The Worker keeps a station's
+  // last word for good, so a second or switched-off laptop would otherwise light the desk red.
+  const heardLately = (/** @type {any} */ s) => nowMs - Date.parse(s.lastSeenAt || '') <= STATION_QUIET_MS;
+  // The print computer's own "a label may not have come out" is the check-the-printer case below, not a plain error.
+  const isLatch = (/** @type {any} */ s) => s.printer.state === 'error' && s.printer.detail === LATCH_DETAIL;
+  const bad = stations.find((/** @type {any} */ s) => s && s.printer && ['offline', 'error', 'paper'].includes(s.printer.state) && !isLatch(s) && heardLately(s));
+  if (bad) {
+    const state = bad.printer.state;
+    return check(`Check the printer (${state === 'paper' ? 'out of labels' : state})`, state === 'paper' ? HELP_PAPER : state === 'offline' ? HELP_OFFLINE : HELP_ERROR);
+  }
+  const ids = Array.isArray(status.checkThePrinter) ? status.checkThePrinter : [];
+  if (ids.length || stations.some((/** @type {any} */ s) => s && s.printer && isLatch(s) && heardLately(s))) {
+    const who = [...new Set(ids.map((/** @type {string} */ id) => names[id]))];
+    const known = who.length > 0 && who.length <= 3 && who.every((n) => typeof n === 'string' && n);
+    const text = !known ? 'Check the printer: a label may not have come out'
+      : who.length === 1 ? `Check ${who[0]}’s tag`
+        : `Check the tags for ${who.slice(0, -1).join(', ')} and ${who[who.length - 1]}`;
+    return check(text, HELP_MAYBE, true);
+  }
+  if (status.dead > 0) return check('Check the printer: a label could not print', HELP_DEAD);
   const seen = stations.map((/** @type {any} */ s) => Date.parse(s.lastSeenAt || '')).filter(Number.isFinite);
   const waiting = (status.queued || 0) + (status.leased || 0) + (status.pendingToSeal || 0);
   if (!seen.length || nowMs - Math.max(...seen) > STATION_QUIET_MS) {
     return waiting
-      ? { kind: 'check', text: `Check the printer computer: ${waiting} label${waiting === 1 ? '' : 's'} waiting` }
-      : { kind: 'check', text: 'The print computer has not answered lately' };
+      ? check(`Check the printer computer: ${waiting} label${waiting === 1 ? '' : 's'} waiting`, HELP_QUIET)
+      : check('The print computer has not answered lately', HELP_QUIET);
   }
   if (waiting) return { kind: 'queued', text: `${waiting} label${waiting === 1 ? '' : 's'} queued` };
   const printed = status.claims && Number.isFinite(status.claims.printed) ? status.claims.printed : status.done || 0;
@@ -383,6 +418,15 @@ export function createDesk({ cc, fetch: fetchFn, store, base = DESK_API, now = D
   const seasonBody = () => (christmasNight ? { awanaSeason: 'christmas' } : {});
   const families = () => get('/v1/desk/families');
   const printStatus = () => get('/v1/print/status');
+  /**
+   * "I looked at it": the service stops saying CHECK THE PRINTER, for one job or all. Never throws on a
+   * refusal: returns false (the page keeps its line and says so).
+   * @param {string} [jobId]
+   */
+  async function looked(jobId) {
+    const r = await request('POST', '/v1/print/looked', jobId ? { jobId } : {});
+    return r.status === 200;
+  }
   /** The Worker's own tonight count (routes.md `GET /v1/desk/tonight`, P5): null until that route exists. */
   async function tonight() {
     const r = await request('GET', '/v1/desk/tonight', undefined, { timeoutMs: READ_TIMEOUT_MS });
@@ -823,7 +867,7 @@ export function createDesk({ cc, fetch: fetchFn, store, base = DESK_API, now = D
   });
 
   return {
-    signIn, restore, signOut, roster, families, printStatus, tonight, loadStations, checkIn, undo, checkout, oneOffTag, leaderTag, customLabel, reprintTag,
+    signIn, restore, signOut, roster, families, printStatus, looked, tonight, loadStations, checkIn, undo, checkout, oneOffTag, leaderTag, customLabel, reprintTag,
     barfInfo, barfLate, barfRecheck,
     recentAttendance, churchLeaders, rememberLeader, forgetLeader,
     get signedIn() { return !!session; },

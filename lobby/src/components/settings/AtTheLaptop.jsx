@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
-import { probePrintServer } from '../../lib/printServer.js';
+import { browserCanReachLaptop, probePrintServer } from '../../lib/printServer.js';
+import { syncAuthed } from '../../hooks/useSync.js';
 import { ConnectCard, LabelsCard, NightCard, PrintersCard, StatusCard, useLaptopApi } from './laptop.jsx';
 import { ReprintStretch, SyncSignInCard, useClubs } from './laptop-tools.jsx';
 import { PanelCard, Toggle } from './fields.jsx';
@@ -25,7 +26,8 @@ function LookedCard({ api }) {
   // The thank-you stays after the re-read empties the list (it used to vanish with the card).
   if ((!checks || checks.length === 0) && !note) return null;
   const clear = async () => {
-    const r = await api('/cloud/print-status/clear', { method: 'POST', body: {} });
+    // The service too, so the check-in desk's printer line clears; the laptop's answer is what this card shows.
+    const [r] = await Promise.all([api('/cloud/print-status/clear', { method: 'POST', body: {} }), syncAuthed('/v1/print/looked', { method: 'POST', body: {} })]);
     setNote(r.ok ? 'Cleared. Thank you for looking.' : r.error);
     if (r.ok) setRound((n) => n + 1);
   };
@@ -200,6 +202,7 @@ export default function AtTheLaptop({ paused = false }) {
       {open && probe && !probe.found && (
         <div className="laptop-away">
           <p className="laptop-away__lead">Open this page on the check-in laptop for the printer itself.</p>
+          {!browserCanReachLaptop() && <p className="hint">This browser cannot reach the laptop’s tools. Use Chrome or Edge on the laptop.</p>}
           <div className="field">
             <button type="button" className="ghost section-jump" onClick={look}>Look again</button>
             <span className="hint">On the laptop and still here? Check the KVBC Awana app is running (its tray icon), then look again. Chrome may also ask to let this site connect to devices on your computer: allow it.</span>

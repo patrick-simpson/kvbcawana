@@ -128,7 +128,7 @@ export function SyncSignInCard({ health, api, onRefresh }) {
       </p>
       <p className="hint">
         {out
-          ? 'Without it the screens, phone check-in (awana.kvbchurch.org/checkin) and the count do not hear this laptop’s check-ins. Labels still print. Type the church passphrase to sign it in again.'
+          ? 'Tags will not print from the check-in page or phones until this computer is signed in. Use the paper way, then type the church passphrase.'
           : 'It seals each check-in with the key the screens share and relays it. If the passphrase is ever changed, sign this laptop in again here.'}
       </p>
       {sync.error ? <p className="hint hint--warn">{sync.error}</p> : null}

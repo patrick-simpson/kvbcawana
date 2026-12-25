@@ -23,12 +23,14 @@ export const STATIONS_MAX = 10;
 export const SEEN_WRITE_MS = 60 * 1000;
 const STATION_ID_RE = /^[A-Za-z0-9._-]{8,64}$/;
 const KID_RE = /^[0-9a-f]{16}$/;
+/** What the print role says while its own CHECK THE PRINTER latch is up (job-puller.js hello). */
+export const LATCH_DETAIL = 'A label may not have come out';
 const PRINTER_STATES = ['ok', 'busy', 'offline', 'error', 'paper', 'unknown'];
 
 /**
  * @typedef {{ stationId: string, name: string, pub: string, kid: string, registeredAt: string,
  *   lastSeenAt: string|null, printer: { state: string, detail?: string }|null,
- *   version?: string, churchRev?: number }} Station
+ *   version?: string, churchRev?: number, looked?: boolean }} Station
  */
 
 /** An AES-GCM ciphertext's size on the pad ladder: the rung plus the 16-byte tag. */
@@ -141,8 +143,15 @@ export class Stations {
     const s = this.get(id);
     if (!s) return false;
     const t = this.now();
-    const clean = printer === undefined ? undefined : cleanPrinter(printer);
-    let changed = clean !== undefined && JSON.stringify(clean) !== JSON.stringify(s.printer);
+    let clean = printer === undefined ? undefined : cleanPrinter(printer);
+    // Someone pressed "I looked at it" from the desk or settings page: the laptop's own latch is still up
+    // (it only clears at the laptop), so its latch word is not an error again until it says ok.
+    let changed = false;
+    if (s.looked && clean) {
+      if (clean.state === 'error' && clean.detail === LATCH_DETAIL) clean = { state: 'ok' };
+      else if (clean.state === 'ok') { delete s.looked; changed = true; }
+    }
+    changed = changed || (clean !== undefined && JSON.stringify(clean) !== JSON.stringify(s.printer));
     const version = cleanVersion(report.version);
     if (version !== null && version !== s.version) { s.version = version; changed = true; }
     const churchRev = cleanRev(report.churchRev);
@@ -152,6 +161,20 @@ export class Stations {
     if (clean !== undefined) s.printer = clean;
     if (changed || stale) await this.doc.save();
     return true;
+  }
+
+  /**
+   * "I looked at it" (the desk or settings page): a station whose latch word is up shows ok
+   * from now, until it says ok itself. Returns how many stations were changed.
+   */
+  async looked() {
+    await this.load();
+    let n = 0;
+    for (const s of this.all()) {
+      if (s.printer && s.printer.state === 'error' && s.printer.detail === LATCH_DETAIL) { s.printer = { state: 'ok' }; s.looked = true; n += 1; }
+    }
+    if (n) await this.doc.save();
+    return n;
   }
 
   /** What sealForStations takes: every registered station's public key. @returns {{ publicKey: string }[]} */

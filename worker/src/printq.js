@@ -324,6 +324,23 @@ export class PrintQueue {
     return Object.values(this.jobs()).filter((j) => j.state === 'queued' && !j.bundle && j.raw).sort((a, b) => a.createdAt - b.createdAt);
   }
 
+  /**
+   * "I looked at it": someone has looked at the printer, so the jobs that raised
+   * CHECK THE PRINTER stop raising it (one job, or all). The jobs themselves stay
+   * as they are (done): only the flag goes. Idempotent; a job that is gone is nothing to clear.
+   * @param {string} [jobId] omit to clear every one
+   * @returns {Promise<number>} how many flags went
+   */
+  async looked(jobId) {
+    await this.load();
+    let n = 0;
+    for (const job of Object.values(this.jobs())) {
+      if (job.checkPrinter && (jobId === undefined || job.jobId === jobId)) { delete job.checkPrinter; n += 1; }
+    }
+    if (n) await this.doc.save();
+    return n;
+  }
+
   /** Counts for the status: never a tag, never a name. */
   async status() {
     await this.load();

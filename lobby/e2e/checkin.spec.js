@@ -175,7 +175,7 @@ async function stubSite(page, { kids, barf = true, simple = false } = {}) {
 async function signIn(page, where = '/checkin/') {
   await page.goto(`${ORIGIN}${where}`);
   await page.getByLabel('Passphrase').fill(PASS);
-  await page.getByRole('button', { name: 'Unlock' }).click();
+  await page.getByRole('button', { name: 'Sign in' }).click();
 }
 const search = (page) => page.getByLabel('Search by first or last name');
 
@@ -896,7 +896,7 @@ test('a wrong passphrase stays on the sign-in, and a signed-out session returns 
   await expect(page.locator('#pin-err')).toHaveText('That is not the passphrase.');
   await expect(page.locator('#main-screen')).toBeHidden();
   await page.getByLabel('Passphrase').fill(PASS);
-  await page.getByRole('button', { name: 'Unlock' }).click();
+  await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.locator('#list')).toContainText('families still to come', { timeout: 10_000 });
   // A reload takes up the session (this device has checked the history key once).
   await page.reload();
@@ -1891,7 +1891,7 @@ for (const [size, width, height] of [['the desk laptop', 1280, 720], ['the Surfa
       const { world } = await stubSite(page, { kids, barf: false, simple });
       world.busyFirst = false; world.households = households; world.awayReady = true;
       if (n === 90) await signIn(page); else await page.goto(`${ORIGIN}/checkin/`);
-      if (n !== 90 && await page.getByLabel('Passphrase').isVisible().catch(() => false)) await page.getByLabel('Passphrase').fill(PASS).then(() => page.getByRole('button', { name: 'Unlock' }).click());
+      if (n !== 90 && await page.getByLabel('Passphrase').isVisible().catch(() => false)) await page.getByLabel('Passphrase').fill(PASS).then(() => page.getByRole('button', { name: 'Sign in' }).click());
       await page.evaluate((on) => localStorage.setItem('awanaSimpleCheckin.v1', on ? 'on' : 'off'), simple);
       await expect(page.locator('.fam').first()).toBeVisible({ timeout: 10_000 });
       await page.evaluate(() => document.fonts.ready);
