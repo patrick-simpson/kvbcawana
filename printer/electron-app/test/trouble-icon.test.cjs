@@ -49,3 +49,34 @@ describe('the tray picture for trouble', () => {
     assert.ok(r2 > 200 && g2 < 120 && b2 < 80, `${[r2, g2, b2]}`);
   });
 });
+
+describe('the trouble picture at 16 and 20 px (cards-11)', () => {
+  const near = ([r, g, b], [R, G, B], d = 60) => Math.abs(r - R) < d && Math.abs(g - G) < d && Math.abs(b - B) < d;
+  const YELLOW = [252, 182, 20], INK = [35, 31, 32];
+  for (const [size, minWide] of [[16, 9], [20, 12]]) {
+    const { px } = decode(fs.readFileSync(path.join(build, `icon-trouble-${size}.png`)));
+    const row = (y) => Array.from({ length: size }, (_, x) => px(x, y));
+    it(`${size} px: the triangle is at least ${minWide} px wide at its base and mostly solid yellow`, () => {
+      let widest = 0; let yellow = 0;
+      for (let y = 0; y < size; y++) {
+        const cells = row(y).filter((c) => c[3] > 200);
+        const ys = cells.filter((c) => near(c, YELLOW)).length;
+        yellow += ys;
+        widest = Math.max(widest, ys);
+      }
+      assert.ok(widest >= minWide, `widest row of yellow ${widest}`);
+      assert.ok(yellow >= (size === 16 ? 28 : 45), `yellow pixels ${yellow}`);
+    });
+    it(`${size} px: the mark is whole pixels (${size === 16 ? 'one column' : 'two columns'} of ink with yellow on both sides) and a dot under it`, () => {
+      const width = size === 16 ? 1 : 2;
+      // Rows where a run of exactly `width` full ink pixels has full yellow on each side.
+      const rows = [];
+      for (let y = 0; y < size; y++) for (let x = 1; x + width < size; x++) {
+        const run = Array.from({ length: width }, (_, i) => px(x + i, y));
+        if (run.every((c) => c[3] === 255 && near(c, INK, 30)) && near(px(x - 1, y), YELLOW, 60) && near(px(x + width, y), YELLOW, 60)) rows.push([x, y]);
+      }
+      assert.ok(rows.length >= 4, `rows of mark: ${rows.length}`);
+      assert.equal(new Set(rows.map(([x]) => x)).size, 1, 'the mark is in one place');
+    });
+  }
+});

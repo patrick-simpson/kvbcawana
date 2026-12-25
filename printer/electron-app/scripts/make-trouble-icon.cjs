@@ -34,20 +34,50 @@ const scaled = (pts, k) => { const g = [0, 1].map((i) => pts.reduce((t, p) => t 
 // In build/icon.svg's 256 x 256 space.
 const OUTER = [[190, 112], [250, 236], [130, 236]];
 const INNER = scaled(OUTER, 0.7);
-const PICTURE = [
+const BASE = [
   [rrect(8, 8, 240, 240, 52), '#F15A28'],
   [rrect(30, 64, 176, 128, 18), '#FFFFFF'],
   [rrect(30, 64, 40, 128, 18), '#FFE8C2'],
   [rrect(52, 64, 18, 128, 0), '#FFE8C2'],
   [rrect(86, 98, 98, 20, 10), '#231F20'],
   [rrect(86, 130, 64, 12, 6), '#4C72B8'],
+];
+
+// 24 and 32 px: the triangle with a thick ink edge and a mark inside, as drawn in the 256 space.
+const BIG = [
+  ...BASE,
   [triangle(...OUTER), '#231F20'],
   [triangle(...INNER), '#FCB614'],
   [rrect(179, 168, 22, 34, 9), '#231F20'],
   [circle(190, 216, 12), '#231F20'],
-].map(([inside, color]) => ({ inside, rgb: hex(color) }));
+];
+
+// 16 and 20 px: drawn on their own, because the big one turns into a brown smudge there. The triangle is
+// 11 to 14 px wide, solid yellow inside a thin ink edge, and the mark is whole pixels: one column at 16 px,
+// two at 20, three rows tall, then a gap, then a one pixel dot. Given in pixels of the picture.
+const SMALL = {
+  16: { cols: 1, col: 9, bar: [8, 3], dot: 12 },
+  20: { cols: 2, col: 11, bar: [10, 4], dot: 15 },
+};
+function small(size) {
+  const u = 256 / size;
+  const { cols, col, bar, dot } = SMALL[size];
+  const apexX = (col + cols / 2) * u;
+  const outer = [[apexX, 80], [apexX + 94, 250], [apexX - 94, 250]];
+  const inner = scaled(outer, 0.86);
+  return [
+    ...BASE,
+    [triangle(...outer), '#231F20'],
+    [triangle(...inner), '#FCB614'],
+    [rrect(col * u, bar[0] * u, cols * u, bar[1] * u, 0), '#231F20'],
+    [rrect(col * u, dot * u, cols * u, u, 0), '#231F20'],
+  ];
+}
+const PICTURES = { 16: small(16), 20: small(20), 24: BIG, 32: BIG };
+const layers = (size) => (PICTURES[size] || BIG).map(([inside, color]) => ({ inside, rgb: hex(color) }));
 
 function render(size) {
+  const PICTURE = layers(size);
   const N = 8;
   const px = Buffer.alloc(size * size * 4);
   for (let y = 0; y < size; y++) {
