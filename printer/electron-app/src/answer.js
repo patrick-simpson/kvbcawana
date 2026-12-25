@@ -19,7 +19,8 @@
 //     its own row, with its own words and its own button.
 //   - With nothing wrong, a computer that prints speaks about name tags, and its TV has a row.
 //   - 'not known' is "One moment. Checking.": never ready, never stopped.
-//   - The internet or the church service has to be silent for a minute before it is called gone.
+//   - The internet or the church service is called gone only when two asks a minute apart got no answer.
+//     One lost ask is "One moment. Checking.", however long ago it was.
 //
 // Every word a person reads is in WORDS and nowhere else: plain, short, calm and true. No dashes, no
 // technical words. {names} are filled in below. A look may hand in its own table of the same shape.
@@ -32,6 +33,7 @@ const LEVELS = Object.freeze(['ready', 'waiting', 'working', 'look', 'stopped'])
 
 const MINUTE = 60 * 1000;
 const GRACE_MS = MINUTE;              // a blip is not an outage
+const APART_MS = 55 * 1000;           // two asks "a minute apart": a once a minute timer may come a moment early
 const UPDATE_SOON_MS = 4 * MINUTE;    // a downloaded update goes in within a minute; after this, it did not
 const FIX_FAILED_MS = 10 * MINUTE;    // "still not connected" is about a try just now, not last week's
 const CHURCH_ZONE = 'America/New_York';
@@ -255,7 +257,8 @@ const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, k) => String(value
 
 /** Has it been so long enough to say so? */
 const lasted = (f, since) => known(since) && f.at - since >= GRACE_MS;
-const outage = (f) => ['gone', 'service'].includes(f.internet.state) && lasted(f, f.internet.since);
+/** Two asks in a row, a minute apart, got no good answer. */
+const outage = ({ internet: n }) => ['gone', 'service'].includes(n.state) && known(n.since) && known(n.lastTry) && n.lastTry - n.since >= APART_MS;
 /** No children tonight: nobody needs the paper sheet. Not known counts as a night when they do, and a
  *  computer with the wrong date does not know which day it is. */
 const quietTime = (f) => (f.night.phase === 'another day' || f.night.phase === 'after') && f.labels.failing !== 'date';

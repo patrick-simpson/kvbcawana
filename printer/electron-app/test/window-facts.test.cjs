@@ -60,7 +60,7 @@ describe('a good club night', () => {
     const f = facts();
     const unknown = leaves(f).filter(([, v]) => v === NOT_KNOWN).map(([k]) => k);
     // Only what is not going on right now: no waiting station, outage, repair, update, Show now or shutdown.
-    assert.deepEqual(unknown.sort(), ['internet.since', 'printer.lastFix', 'printer.lastFixAt', 'screen.shownUntil', 'screen.turnsOffAt', 'station.since', 'update.percent', 'update.since']);
+    assert.deepEqual(unknown.sort(), ['internet.lastTry', 'internet.since', 'printer.lastFix', 'printer.lastFixAt', 'screen.shownUntil', 'screen.turnsOffAt', 'station.since', 'update.percent', 'update.since']);
     assert.deepEqual(f.computer, { setUp: 'yes', name: 'Check-in desk', tags: 'yes', screen: 'yes', version: '13.0.0' });
     assert.equal(f.server.state, 'running');
     assert.equal(f.internet.state, 'ok');
@@ -168,7 +168,7 @@ describe('the part of the app that prints', () => {
 
 describe('the internet', () => {
   const ago = (ms) => new Date(CLUB - ms).toISOString();
-  const quiet = { bell: null, health: null, device: { state: 'off' } };
+  const quiet = { bell: null, health: null, device: { state: 'off' }, tagsToday: null };
   const state = (o) => facts({ ...quiet, ...o }).internet.state;
   it('the newest word wins', () => {
     const sync = (s, ms) => ({ at: CLUB - 1000, body: { sync: { state: s, checkedAt: ago(ms) } } });
@@ -187,16 +187,31 @@ describe('the internet', () => {
   it('that the puller asked is not proof that anyone answered', () => {
     assert.equal(state({ cloud: { station: true, jobs: { lastLeaseAt: CLUB } } }), NOT_KNOWN);
   });
-  it('an outage keeps the time it began, and forgets it when the internet is back', () => {
+  it('keeps the first ask that got no answer and the newest one, and forgets both when one is answered', () => {
     let now = CLUB; let device = { state: 'offline', at: ago(0) };
     const f = createWindowFacts({ device: () => device }, { now: () => now });
-    assert.equal(f.read().internet.since, CLUB);
-    now += 2 * MIN; device = { state: 'offline', at: new Date(now).toISOString() };
-    assert.equal(f.read().internet.since, CLUB);
-    now += MIN; device = { state: 'ok', at: new Date(now).toISOString() };
-    assert.equal(f.read().internet.since, NOT_KNOWN);
-    now += MIN; device = { state: 'offline', at: new Date(now).toISOString() };
-    assert.equal(f.read().internet.since, now);
+    const times = () => { const { since, lastTry } = f.read().internet; return [since, lastTry]; };
+    const next = (ms, state) => { now += ms; if (state) device = { state, at: new Date(now).toISOString() }; return times(); };
+    assert.deepEqual(times(), [CLUB, CLUB]);
+    assert.deepEqual(next(90 * 1000), [CLUB, CLUB], 'time that passes is not a second ask');
+    assert.deepEqual(next(30 * 1000, 'offline'), [CLUB, CLUB + 2 * MIN]);
+    assert.deepEqual(next(MIN, 'ok'), [NOT_KNOWN, NOT_KNOWN]);
+    assert.deepEqual(next(MIN, 'offline'), [now, now]);
+  });
+  it('two places that ask are two asks', () => {
+    const f = facts({ ...quiet, tagsToday: null, device: { state: 'offline', at: ago(90 * 1000) }, health: { at: CLUB, body: { sync: { state: 'unreachable', checkedAt: ago(10 * 1000) } } } });
+    assert.deepEqual(f.internet, { state: 'gone', since: CLUB - 90 * 1000, lastTry: CLUB - 10 * 1000 });
+  });
+  it('a tag that went to the printer after the lost ask came from the service, so it is there', () => {
+    const lost = { device: { state: 'offline', at: ago(MIN) } };
+    assert.equal(state({ ...lost, tagsToday: { count: 3, lastAt: ago(4000) } }), 'ok');
+    assert.equal(state({ ...lost, tagsToday: { count: 3, lastAt: ago(2 * MIN) } }), 'gone');
+  });
+  it('the label puller settles it both ways once it says when it was answered', () => {
+    const jobs = (o) => ({ cloud: { station: true, jobs: { ...PULLER, ...o } } });
+    assert.equal(state({ device: { state: 'offline', at: ago(MIN) }, ...jobs({ answeredAt: CLUB - 3000, silentSince: 0 }) }), 'ok');
+    const f = facts({ ...quiet, ...jobs({ answeredAt: CLUB - 90 * 1000, silentSince: CLUB - 85 * 1000 }) });
+    assert.deepEqual(f.internet, { state: 'gone', since: CLUB - 85 * 1000, lastTry: CLUB - 3000 });
   });
 });
 

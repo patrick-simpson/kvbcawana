@@ -3,10 +3,12 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { answer, WORDS, STATES, LEVELS, PAPER_STEPS } = require('../src/answer');
 const { createWindowFacts, nothingKnown, NOT_KNOWN } = require('../src/window-facts');
 const { ACTIONS, HELP_CARDS, checkAction } = require('../src/window-actions');
+const { createDeviceSync } = require('../src/device-sync');
 
 const MIN = 60 * 1000;
 // Wednesday, January 6, 2027, 5:40 pm at the church.
@@ -33,7 +35,7 @@ function facts(patch = {}) {
 }
 const TV = { computer: { tags: 'no', screen: 'yes' }, signIn: { tags: NOT_KNOWN }, server: { state: NOT_KNOWN }, station: { state: NOT_KNOWN }, printer: { state: NOT_KNOWN, lookedAt: NOT_KNOWN } };
 const PRINT_ONLY = { computer: { screen: 'no' } };
-const GONE = { internet: { state: 'gone', since: NOW - 2 * MIN } };
+const GONE = { internet: { state: 'gone', since: NOW - 2 * MIN, lastTry: NOW - 1000 } };
 const merge = (...patches) => patches.reduce((a, p) => { for (const [k, v] of Object.entries(p)) a[k] = { ...a[k], ...v }; return a; }, {});
 const ask = (...patches) => answer(facts(merge({}, ...patches)));
 const row = (a, job) => a.rows.find((r) => r.job === job);
@@ -75,7 +77,7 @@ describe('one thing wrong', () => {
     ['jammed', { printer: { state: 'jam' } }, 'jam', 'look', 'The label printer is jammed.', 'look-again', 'hardware'],
     ['a stuck tag', { printer: { state: 'stuck' } }, 'stuck', 'look', 'Look at the label printer.', 'fix-printer', 'stopped'],
     ['no internet', GONE, 'offline', 'stopped', 'No internet. Use the paper sheet.', 'show-help', 'internet'],
-    ['the service is silent', { internet: { state: 'service', since: NOW - 2 * MIN } }, 'service', 'stopped', 'Name tags cannot come in. Use the paper sheet.', 'show-help', 'internet'],
+    ['the service is silent', { internet: { state: 'service', since: NOW - 2 * MIN, lastTry: NOW - 1000 } }, 'service', 'stopped', 'Name tags cannot come in. Use the paper sheet.', 'show-help', 'internet'],
     ['signed out', { signIn: { tags: 'out' } }, 'signedout', 'stopped', 'This computer is signed out.', 'sign-in', 'signedout'],
     ['stopped', { server: { state: 'stopped' } }, 'stopped', 'stopped', 'Name tags are not printing.', 'start-printing', 'stopped'],
     ['in the way', { server: { state: 'port taken' } }, 'blocked', 'stopped', 'Name tags are not printing.', 'start-printing', 'stopped'],
@@ -199,7 +201,9 @@ describe('"not known" is neither ready nor stopped', () => {
     assert.equal(ask(TV, { screen: { up: NOT_KNOWN } }).sentence, 'One moment. Checking.');
   });
   it('a blip is a moment, not an outage', () => {
-    assert.equal(ask({ internet: { state: 'gone', since: NOW - 20000 } }).id, 'checking');
+    assert.equal(ask({ internet: { state: 'gone', since: NOW - 20000, lastTry: NOW - 1000 } }).id, 'checking');
+    // One lost ask, ten minutes ago: nobody has asked again, so nobody knows.
+    assert.equal(ask({ internet: { state: 'gone', since: NOW - 10 * MIN, lastTry: NOW - 10 * MIN } }).id, 'checking');
     assert.equal(ask({ station: { state: 'waiting', since: NOW - 20000 } }).id, 'checking');
     assert.equal(ask({ server: { state: 'hung' } }).id, 'checking');
     assert.equal(ask({ server: { state: 'starting' } }).id, 'starting');
@@ -237,7 +241,7 @@ describe('"not known" is neither ready nor stopped', () => {
   function everyMix(values) {
     const keys = Object.keys(values);
     const pick = {};
-    const f = facts({ internet: { since: NOW - 5 * MIN }, station: { since: NOW - 5 * MIN } });
+    const f = facts({ internet: { since: NOW - 5 * MIN, lastTry: NOW - 1000 }, station: { since: NOW - 5 * MIN } });
     const now = (k) => { const [a, b] = k.split('.'); return f[a][b]; };
     let mixes = 0;
     const walk = (i) => {
@@ -324,6 +328,65 @@ describe('from the app\'s own facts to the sentence', () => {
     }
     assert.equal(say({ routeMissing: true }).sentence, 'One moment. Checking.');
     assert.equal(say({ routeMissing: true }, 2 * MIN).sentence, 'Name tags cannot come in. Use the paper sheet.');
+  });
+  // The real src/device-sync.js on a clock turned by hand, asked for `minutes`; `lost(n)`: its nth hello
+  // gets no answer. The window is open the whole time and reads every two seconds. `tags`: one is sent
+  // to the printer every 5 seconds. Every sentence it said, in order.
+  async function evening(t, { minutes, club = true, lost, tags = false }) {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: NOW });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kvbc-window-'));
+    const settled = async () => { for (let i = 0; i < 3; i++) await new Promise((done) => { setImmediate(done); }); };
+    let hellos = 0;
+    let down = false;
+    const device = await createDeviceSync({
+      userData: dir, deviceId: () => 'desk-1', session: () => ({ url: 'https://awana.kvbchurch.org/api', session: 'made-up' }), protocol: require('../../print-server/sync-protocol.js'),
+      request: async (base, p, o = {}) => {
+        if (p.endsWith('/hello')) { hellos += 1; down = lost(hellos); }
+        if (down) return { ok: false, status: 0, body: null };
+        const settings = { savedAt: '2027-01-01T00:00:00Z', settings: { printRole: true, displayRole: false } };
+        return { ok: true, status: 200, body: o.method === 'POST' ? { screen: { name: 'Desk' } } : { settings } };
+      },
+      name: () => 'Desk', setName: () => {}, local: () => ({ printRole: true, displayRole: false }), apply: async () => ({ ok: true }), busy: () => false, clubEvening: () => club, now: () => Date.now(),
+    });
+    const f = createWindowFacts({
+      roles: () => ({ print: true, display: false, setupDone: true, name: 'Desk' }), serverState: () => ({ status: 'running' }), healthMisses: () => 0, tagSignIn: () => true,
+      health: () => ({ at: Date.now() - 1000, body: { rehearsal: false, warnings: [], sync: { state: 'ok', checkedAt: new Date(NOW - 5 * MIN).toISOString() } } }), device: () => device.status(),
+      cloud: () => ({ station: true, jobs: { lastLeaseAt: Date.now(), printed: 0, failed: 0, signedOut: false, routeMissing: false, lastError: null, checkThePrinter: [] } }),
+      printerLook: () => ({ checkedAt: Date.now() - 1000, printerStatus: 0, warnings: [], spooler: { unknown: false, count: 0, oldestAgeMs: null, errorStatuses: [] } }),
+      repair: () => ({ running: false, last: null }), repairAsked: () => false, busy: () => false, clubNights: () => null,
+      tagsToday: () => ({ count: 9, lastAt: tags ? new Date(Date.now() - (Date.now() % 5000)).toISOString() : null }),
+    });
+    const said = [];
+    device.start();
+    for (let s = 0; s <= minutes * 60; s += 2) {
+      await settled();
+      const a = answer(f.read());
+      if (!said.length || said.at(-1).sentence !== a.sentence) said.push({ s, sentence: a.sentence });
+      t.mock.timers.tick(2000);
+    }
+    device.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+    return said;
+  }
+  const READY = 'Ready to print name tags.';
+  const MOMENT = 'One moment. Checking.';
+  it('one lost hello is a moment, on a club evening and on another day, and nobody is sent to paper', async (t) => {
+    const said = await evening(t, { minutes: 6, lost: (n) => n === 2 });
+    assert.deepEqual(said.map((x) => x.sentence), [READY, MOMENT, READY]);
+  });
+  it('the same on another day, when it asks again only after 15 minutes', async (t) => {
+    const said = await evening(t, { minutes: 32, club: false, lost: (n) => n === 2 });
+    assert.ok(said.every((x) => [READY, MOMENT].includes(x.sentence)), JSON.stringify(said));
+  });
+  it('while tags go to the printer a lost hello changes nothing', async (t) => {
+    const said = await evening(t, { minutes: 6, lost: (n) => n === 2, tags: true });
+    // A moment at most, until the next tag has gone.
+    assert.ok(said.every((x, i) => x.sentence === READY || (x.sentence === MOMENT && said[i + 1].s - x.s <= 6)), JSON.stringify(said));
+  });
+  it('an internet that is really gone is said at the second ask, and it ends when it is back', async (t) => {
+    const said = await evening(t, { minutes: 9, lost: (n) => n >= 2 && n <= 4 });
+    assert.deepEqual(said.map((x) => x.sentence), [READY, MOMENT, 'No internet. Use the paper sheet.', READY]);
+    assert.ok(Math.abs(said[2].s - 240) <= 4, JSON.stringify(said));
   });
   it('nothing handed in at all is a moment, not a fault', () => {
     assert.equal(answer(createWindowFacts({}).read()).level, 'working');

@@ -162,12 +162,7 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *   device           main.js deviceSync.status() (src/device-sync.js)
  *   station          main.js `stationState` (ensureStation)
  *   cloud            serverModule.cloudStatus() (print-server/server/station.js). Its `jobs` is
- *                    job-puller.js status(). NOT HANDED OUT YET, and read here the moment status() has them:
- *                      failedInARow  tags refused or failed since the last one that printed: +1 in failJob()
- *                                    and in handle()'s catch, 0 at stats.printed++
- *                      staleNight    true while staleNightAt is not 0
- *                    Without them a night that had both good and failed tags before the window opened is
- *                    'not known' until the next tag, and a reprint hides a wrong date for a moment
+ *                    job-puller.js status(), with the four in WIRING 1 below: NOT HANDED OUT YET
  *   bell             main.js screenBell.status() (print-server/station-wake.js), screen computers only
  *   printerName      main.js currentConfig.printerName
  *   printerLook      print-server/server/spooler.js `cachedPrinterCheck`: NOT HANDED OUT YET
@@ -184,6 +179,20 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *   clubNights       print-server/server/config.js churchConfig.clubNights: NOT HANDED OUT YET
  *   update           main.js `updateState` (src/update-state.js)
  *   installing       main.js `installInFlight` (performQuitAndInstall)
+ *
+ * WIRING: what has to be done with it before a window is shown. Conditions, not wishes: without one of
+ * them a sentence comes late, or says "Checking." for longer than it should.
+ *   1. print-server/job-puller.js status() hands out four things it knows and keeps to itself. They are
+ *      read here the moment they are there. It asks every 5 s, so they settle most questions both ways.
+ *        answeredAt    when the service last answered the ask for tags: now() where tick() has r.ok
+ *        silentSince   the first ask since then that got no answer at all (r.status 0), else 0
+ *        failedInARow  tags refused or failed since the last one that printed: +1 in failJob() and in
+ *                      handle()'s catch, 0 at stats.printed++. Without it a night with good and failed
+ *                      tags before the window opened is 'not known' until the next tag
+ *        staleNight    true while staleNightAt is not 0. Without it a reprint hides a wrong date
+ *   2. main.js asks the church service again (deviceSync.wake()) about 20 s after deviceSync went
+ *      'offline', again a minute after that, and about 20 s after the computer woke from sleep. By itself
+ *      it asks again in 2 minutes, or in 15 on another day, and one lost ask proves nothing.
  */
 const GETTERS = Object.freeze([
   'roles', 'version', 'serverState', 'startFailureKind', 'startGaveUp', 'healthMisses', 'health', 'tagSignIn',
@@ -193,7 +202,9 @@ const GETTERS = Object.freeze([
 
 function createWindowFacts(get, { now: clock = Date.now } = {}) {
   // Since when something has been so, for the short waits in answer.js (a blip is not an outage).
-  const since = { internet: null, station: null, update: null };
+  const since = { station: null, update: null };
+  // The asks that got no good answer: when the first and the newest were, with no good answer in between.
+  let silence = null;
 
   // Is this computer printing the tags it is given? The label puller counts the ones that printed and
   // the ones that did not, but not in which order; `tried` is what it had counted at the last read.
@@ -236,6 +247,7 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
     const jobs = isObject(cloud.jobs) ? cloud.jobs : {};
     const station = askObject('station');
     const device = askObject('device');
+    const tagsToday = askObject('tagsToday');
     const healthAnswer = askObject('health');
     const healthAt = moment(healthAnswer.at);
     const healthFresh = healthAt !== NOT_KNOWN && now - healthAt <= HEALTH_MAX_MS && isObject(healthAnswer.body);
@@ -253,11 +265,20 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
     if (healthTypes.has('syncRelay')) hear('service', healthAt);
     if (station.state === 'waiting' && station.error === 'unreachable') hear('gone', now - 30 * 1000); // tried every 30 s
     if (askObject('bell').open === true) hear('ok', now); // an open line answers within 70 s or is closed
-    const fresh = heard.filter((h) => now - h.at <= INTERNET_MAX_MS);
-    const newestOk = Math.max(0, ...fresh.filter((h) => h.word === 'ok').map((h) => h.at));
-    const bad = fresh.filter((h) => h.word !== 'ok' && h.at >= newestOk);
+    hear('ok', moment(tagsToday.lastAt));                 // a tag that went to the printer came from the service
+    hear('ok', moment(jobs.answeredAt));
+    if (moment(jobs.silentSince) !== NOT_KNOWN) { hear('gone', jobs.silentSince); hear('gone', moment(jobs.lastLeaseAt)); }
     // The church service answers, but not the ask for tags: whatever else it answers, no tag comes in.
-    if (jobs.routeMissing === true && jobs.signedOut !== true) bad.push({ word: 'service', at: now });
+    const noRoute = jobs.routeMissing === true && jobs.signedOut !== true;
+    if (noRoute) hear('service', moment(jobs.lastLeaseAt) === NOT_KNOWN ? now : jobs.lastLeaseAt);
+    const fresh = heard.filter((h) => now - h.at <= INTERNET_MAX_MS);
+    const newestOk = noRoute ? 0 : Math.max(0, ...fresh.filter((h) => h.word === 'ok').map((h) => h.at));
+    const bad = fresh.filter((h) => h.word !== 'ok' && h.at >= newestOk);
+    if (!bad.length || (silence && silence.from < newestOk)) silence = null;
+    if (bad.length) {
+      const times = bad.map((h) => h.at);
+      silence = { from: Math.min(...times, silence ? silence.from : Infinity), to: Math.max(...times, silence ? silence.to : 0) };
+    }
     const internet = bad.length ? (bad.some((h) => h.word === 'gone') ? 'gone' : 'service') : (newestOk ? 'ok' : NOT_KNOWN);
 
     // ── the tags' own sign-in, and whether this computer is taking the church's tags ──
@@ -308,7 +329,6 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
     if (installing === true) update = 'installing';
     else if (isObject(u)) update = u.downloaded ? 'ready' : u.available ? 'downloading' : u.error ? 'error' : u.checking ? 'checking' : u.upToDate ? 'up to date' : NOT_KNOWN;
 
-    const tagsToday = askObject('tagsToday');
     const roster = isObject(cloud.bundles) && isObject(cloud.bundles.roster) ? cloud.bundles.roster : {};
     const list = isObject(health.csv) ? health.csv : {};
 
@@ -351,10 +371,13 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
         // ok | gone | service, from the newest word of: src/device-sync.js failed() (gone = nothing answered),
         // print-server/server/relay.js checkSyncSignIn() and its breaker (service = the church service did not
         // answer), job-puller.js tick() (service = it has no answer to the ask for tags), main.js
-        // ensureStation(), print-server/station-wake.js. Up to 2 minutes behind on a club
-        // evening, 15 on other days. job-puller.js asks every 5 s but does not keep whether it was answered.
+        // ensureStation(), print-server/station-wake.js, and a tag that went to the printer. Up to 2 minutes
+        // behind on a club evening, 15 on other days, until WIRING 1 is done.
         state: internet,
-        since: held('internet', internet === 'gone' || internet === 'service', Math.min(now, ...bad.map((h) => h.at))), // this file
+        // While it is gone or service: the first ask that got no good answer, and the newest one. One lost
+        // ask is the same moment twice; answer.js says it is gone only when they are a minute apart. This file.
+        since: silence ? silence.from : NOT_KNOWN,
+        lastTry: silence ? silence.to : NOT_KNOWN,
       },
 
       printer: {
