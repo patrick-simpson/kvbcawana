@@ -419,11 +419,13 @@ describe('from the app\'s own facts to the sentence', () => {
       return a;
     };
     assert.equal(say({}).sentence, 'Ready to print name tags.');
+    // Counted as failed, and nobody says why: it may be a reprint this computer has no record of. Not "Ready", and not "Name tags are not printing."
+    assert.deepEqual([say({ failed: 5, lastError: 'No matching print history entry found' })].map((a) => [a.level, a.sentence, a.until]), [['working', 'One moment. Checking.', []]]);
     // The first minute after a start, before the once a minute call to the print server has an answer.
     assert.equal(say({}, 0, { health: undefined }).sentence, 'One moment. Checking.');
     for (const [jobs, sentence] of [
       [{ failed: 14, lastError: 'stale-night' }, 'The date or time on this computer looks wrong.'],
-      [{ failed: 14, lastError: 'PowerShell exited 1' }, 'Name tags are not printing.'],
+      [{ failed: 14, failedAt: NOW - MIN, lastError: 'PowerShell exited 1' }, 'Name tags are not printing.'],
       [{ failed: 14, lastError: 'cannot-open' }, 'Name tags are not printing.'],
     ]) {
       const a = say(jobs);
