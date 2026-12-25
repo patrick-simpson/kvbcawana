@@ -253,6 +253,16 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
     assert.match(screens, />Forget<\/button>/, 'the Forget button the documents name');
   });
 
+  it('the screen job is called Screen where people see it: the tray item, the window and the setup page say Screen settings (words-6)', () => {
+    const display = fs.readFileSync(path.join(PRINTER, 'electron-app', 'src', 'display', 'display.js'), 'utf8');
+    assert.match(display, /label: 'Screen settings\.\.\.'/);
+    assert.match(display, /title: `\$\{APP_NAME\}: Screen settings`/);
+    const page = read('electron-app/static/display/configure.html');
+    assert.match(page, /<title>KVBC Awana: Screen settings<\/title>/);
+    assert.doesNotMatch(read('docs/SETUP.md'), /Display settings/);
+    assert.match(read('docs/SETUP.md'), /\*\*Screen settings\.\.\.\*\*/);
+  });
+
   it('a step nobody has tried on the printer is listed as untried and is not in any card', () => {
     assert.ok(help.untried.length >= 2);
     const all = allText().join(' ');
@@ -277,9 +287,9 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
 
 describe('one word per thing in the app\'s own windows, tray and messages (one-family-2)', () => {
   // The app says "this computer", never "this PC" or "this laptop", and "the
-  // church service", never "the sync service". Comments are the maintainer's
+  // church service", never "the sync service", and "Screen settings", never "Display settings" (the screen job is "Screen"). Comments are the maintainer's
   // and may use any word.
-  const BANNED = /\bthis pc\b|this laptop|print station|name tag printer|sync service|desk laptop/i;
+  const BANNED = /\bthis pc\b|this laptop|print station|name tag printer|sync service|desk laptop|display settings/i;
   const APP = path.resolve(__dirname, '..');
   const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     if (e.name === 'node_modules' || e.name === 'dist' || e.name === 'test') return [];

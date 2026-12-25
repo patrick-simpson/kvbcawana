@@ -924,7 +924,7 @@ function createDisplay(opts) {
       y: wa.y + Math.round((wa.height - height) / 2),
       width, height, minWidth: 900, minHeight: 560,
       show: false,
-      title: `${APP_NAME}: Display settings`,
+      title: `${APP_NAME}: Screen settings`,
       icon: opts.iconPath,
       backgroundColor: '#F6F4EF',
       autoHideMenuBar: true,
@@ -1399,7 +1399,7 @@ function createDisplay(opts) {
     return {
       status: `Showing: ${statusLine()}`,
       warnings,
-      settingsItem: { label: 'Display settings...', click: openConfigurator },
+      settingsItem: { label: 'Screen settings...', click: openConfigurator },
       screen: [
         ...CHOOSABLE.map(({ id, name }) => ({
           label: name, type: 'radio', checked: state.settings.screen === id, click: () => setScreen(id),

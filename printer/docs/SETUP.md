@@ -8,7 +8,7 @@ The app opens its setup wizard on first start: the role (print server, display, 
 
 A laptop upgrading from an 8.x install is a print server with the display off and setup done, so it never sees the wizard or the display. The print server listens only on this computer, so Windows has nothing to ask about the network.
 
-The tray's **Settings page...** opens the one settings page (awana.kvbchurch.org/settings). The status window (tray, Printing, *Print server status...*) can print a test label. A computer that also runs a screen has a second tray item, **Display settings...**: that one is for the screen, not the settings page.
+The tray's **Settings page...** opens the one settings page (awana.kvbchurch.org/settings). The status window (tray, Printing, *Print server status...*) can print a test label. A computer that also runs a screen has a second tray item, **Screen settings...**: that one is for the screen, not the settings page.
 
 **Updates.** The app checks the update feed at awana.kvbchurch.org/updates/printer/ on every launch and every ten minutes after that, so a release reaches a laptop within about ten minutes. Nothing needs setting up.
 
