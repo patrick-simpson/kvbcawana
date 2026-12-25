@@ -76,7 +76,7 @@ function helpList(app) {
 
 /** What a page beside a picture has in common: the way back, the title, the answer in one line. */
 function sheetPage(app, name, title, now, ...inside) {
-  return el('main', { class: `page beside ${name}` }, el('div', { class: 'sheet-in' }, now && now.place, el('h1', { tabindex: '-1' }, title), ...inside));
+  return el('main', { class: `page beside ${name}` }, el('div', { class: 'sheet-in' }, now && now.place, el('h1', { tabindex: '-1', id: 'title' }, title), ...inside));
 }
 const backToCards = (app) => el('div', { class: 'after' }, button(SAY.back, () => app.go('help'), { look: 'small' }));
 

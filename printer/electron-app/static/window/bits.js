@@ -13,7 +13,7 @@
 function el(tag, attrs = {}, ...kids) {
   const node = document.createElement(tag);
   for (const [name, value] of Object.entries(attrs)) {
-    if (name === 'click') node.addEventListener('click', value);
+    if (name === 'click') { if (value) node.addEventListener('click', value); }
     else if (value !== null && value !== undefined && value !== false) node.setAttribute(name, value === true ? '' : String(value));
   }
   node.append(...kids.flat().filter((kid) => kid !== null && kid !== undefined && kid !== false && kid !== ''));
@@ -49,6 +49,12 @@ const mark = (name) => drawing('span', { class: 'mark' }, MARKS[name] || MARKS.u
 const button = (label, press, { look = '', key = label, ...more } = {}) =>
   el('button', { type: 'button', class: `btn ${look}`.trim(), 'data-key': key, click: press, ...more }, el('span', {}, label));
 
+/** The button a form is sent with: what Enter does too. */
+const sendButton = (label, look = 'main') => button(label, null, { look, key: 'send', type: 'submit' });
+
+/** A line of words.js with its {names} filled in. */
+const fill = (line, values) => line.replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? ''));
+
 /** Words in which "sign-in" is never broken over two lines. */
 const whole = (text) => (typeof text === 'string' ? text.replace(/(\w)-(\w)/g, '$1-\u2060$2') : text);
 
@@ -70,8 +76,53 @@ function told(answer) {
 }
 
 /**
+ * Draws boxes again, but only when what is in them changed, so a new state never takes the keyboard or a
+ * half typed word away. `redraw(box, about, make)`: `about` is everything the box shows, `make` gives its inside.
+ * The keyboard stays on the same button; when that is gone it goes to what `title()` gives.
+ */
+function redrawer(title) {
+  const drawn = new Map();
+  return (node, about, make) => {
+    const key = JSON.stringify(about);
+    if (drawn.get(node) === key) return;
+    drawn.set(node, key);
+    const on = node.contains(document.activeElement) ? document.activeElement : null;
+    const onKey = on && on.getAttribute('data-key');
+    node.replaceChildren(...[make()].flat().filter(Boolean));
+    if (!on) return;
+    const same = onKey && [...node.querySelectorAll('[data-key]')].find((x) => x.getAttribute('data-key') === onKey);
+    (same || title()).focus({ preventScroll: true });
+  };
+}
+
+/**
+ * Signing in with what is typed in `box`: gives a function that sends it once, however often it is pressed,
+ * and answers { ok, say }, or null while the last one is still going. `face`: the words of the button.
+ * The passphrase is never kept in the box, right or wrong.
+ */
+function signInWith(app, box, face) {
+  let going = false;
+  return async () => {
+    if (going) return null;
+    const typed = box.value;
+    if (!typed.trim()) { box.focus(); return { ok: false, say: SAY.typeFirst }; }
+    going = true;
+    const label = face.textContent;
+    face.textContent = SAY.signingIn;
+    const answered = await app.signIn(typed);
+    going = false;
+    face.textContent = label;
+    box.value = '';
+    if (answered.ok) return { ok: true, say: answered.say || SAY.signedIn };
+    box.focus();
+    return { ok: false, say: answered.say || SAY.failed };
+  };
+}
+
+/**
  * The window's pages, by name. Each page-*.js file adds one or more: Pages.name = { layout, open }.
- *   layout   'home', 'side' or 'strip' (stage.js), or a function of the card that gives one
+ *   layout   'home', 'side', 'both' or 'strip' (stage.js), or a function of the card that gives one
+ *   turn()   the name of another page to open instead, or ''. May be left out.
  *   open(app, card)  makes the page and gives { root, show, changed(state), tell(answered), left() }:
  *              root      its element
  *              show      for 'side': the thing that stands beside it ('printer', 'tv', 'sheet', 'lock', 'laptop')
@@ -80,7 +131,12 @@ function told(answer) {
  *                        { ok, say }: show it with told(). May be left out.
  *              left      called when the person goes to another page. May be left out.
  *              away      called when the window is hidden or minimized. May be left out.
+ *              back      what Escape does; without it, Escape goes Home. May be left out.
+ *              keyboard  what takes the keyboard when the page opens; without it, its title does.
+ *              tapped    called with the name of the thing in the picture that was clicked. May be left out.
+ *              scene, name, clock   what the picture shows here instead: scene(scene) gives another one,
+ *                        `name` stands on the laptop, `clock` { from, to } are the hands. May be left out.
  * `app` is window.js's: { state, kvbc, go(page, card), act(name, value), signIn(passphrase), fit() }.
- * @type {Record<string, { layout: string | ((card: string) => string), open: (app: any, card: string) => any }>}
+ * @type {Record<string, { layout: string | ((card: string) => string), turn?: () => string, open: (app: any, card: string) => any }>}
  */
 const Pages = {};

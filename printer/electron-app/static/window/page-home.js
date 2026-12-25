@@ -26,8 +26,6 @@ Pages.home = {
     let state = app.state;
     let toldNow = null;      // what came of the last press
     let asking = false;      // a test tag was sent: did it come out?
-    let signing = false;
-    const drawn = new Map();
 
     const box = (name, tag = 'div') => el(tag, { class: `box ${name}` });
     const answerBox = box('answer');
@@ -37,18 +35,7 @@ Pages.home = {
     const foot = box('foot', 'footer');
     const root = el('main', { class: 'page home' }, el('div', { class: 'home-in' }, answerBox, el('div', { class: 'cols' }, doBox, jobsBox, untilBox)), foot);
 
-    /** Draw one box again if `about` changed, and leave the keyboard where it was. */
-    function redraw(node, about, make) {
-      const key = JSON.stringify(about);
-      if (drawn.get(node) === key) return;
-      drawn.set(node, key);
-      const on = node.contains(document.activeElement) ? document.activeElement : null;
-      const onKey = on && on.getAttribute('data-key');
-      node.replaceChildren(...[make()].flat().filter(Boolean));
-      if (!on) return;
-      const same = onKey && [...node.querySelectorAll('[data-key]')].find((x) => x.getAttribute('data-key') === onKey);
-      (same || answerBox.querySelector('h1')).focus({ preventScroll: true });
-    }
+    const redraw = redrawer(() => answerBox.querySelector('h1'));
 
     async function press(action, value) {
       toldNow = null;
@@ -67,20 +54,12 @@ Pages.home = {
     const passBox = el('input', { type: 'password', name: 'passphrase', autocomplete: 'off', 'data-key': 'passphrase', 'aria-describedby': 'told' });
     const form = el('form', { class: 'sign' },
       el('label', {}, el('span', {}, SAY.passphrase), passBox),
-      el('button', { type: 'submit', class: 'btn main big', 'data-key': 'sign-in' }, el('span', {}, SAY.signIn)));
+      sendButton(SAY.signIn, 'main big'));
+    const send = signInWith(app, passBox, form.querySelector('.btn span'));
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
-      if (signing) return;
-      const typed = passBox.value;
-      if (!typed.trim()) { say({ ok: false, say: SAY.typeFirst }); passBox.focus(); return; }
-      signing = true;
-      form.querySelector('.btn span').textContent = SAY.signingIn;
-      const answered = await app.signIn(typed);
-      signing = false;
-      form.querySelector('.btn span').textContent = SAY.signIn;
-      passBox.value = '';                  // never kept, right or wrong
-      say(answered.ok ? { ok: true, say: answered.say || SAY.signedIn } : { ok: false, say: answered.say || SAY.failed });
-      if (!answered.ok) passBox.focus();
+      const answered = await send();
+      if (answered) say(answered);
     });
     const toldPlace = el('div', { id: 'told' });
     function say(what) { toldNow = what; draw(); }

@@ -31,7 +31,7 @@ Pages.owner = {
         button(own.change, () => { place.replaceChildren(form); box.value = url || ''; box.focus(); }, { look: 'small', key: 'address' }));
       const box = el('input', { type: 'text', inputmode: 'url', spellcheck: 'false', autocomplete: 'off', 'aria-label': own.address });
       const form = el('form', {}, el('label', {}, el('b', {}, own.address), box), el('div', { class: 'btns' },
-        el('button', { type: 'submit', class: 'btn main small' }, el('span', {}, own.save)), button(own.keep, () => { show(); place.querySelector('.btn').focus(); }, { look: 'small' })));
+        sendButton(own.save, 'main small'), button(own.keep, () => { show(); place.querySelector('.btn').focus(); }, { look: 'small' })));
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
         let saved;
