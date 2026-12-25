@@ -509,10 +509,10 @@ describe('from the app\'s own facts to the sentence', () => {
     assert.equal(say({ routeMissing: true }).sentence, 'One moment. Checking.');
     assert.equal(say({ routeMissing: true }, 2 * MIN).sentence, 'Tags from the check-in page cannot come in. Use the paper sheet.');
   });
-  it('a church service that refuses every ask for tags is never "Ready", with all its other answers fine', async () => {
+  it('a church service that refuses every ask for tags, or leaves it without an answer, is never "Ready", with all its other answers fine', async () => {
     // The real label puller, asking every 5 seconds; the service answers well for a minute, then this, then well again.
     for (const [status, sentence, small] of [
-      [500, SERVICE, 'The church service is not answering. The app keeps trying.'], [503, SERVICE], [429, SERVICE], [404, SERVICE],
+      [500, SERVICE, 'The church service is not answering. The app keeps trying.'], [503, SERVICE], [429, SERVICE], [404, SERVICE], [0, SERVICE],
       [403, 'Name tags are not coming in yet.', 'The church service has not let this computer in. The app keeps trying.'],
     ]) {
       let now = NOW;

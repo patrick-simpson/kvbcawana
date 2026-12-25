@@ -507,6 +507,17 @@ describe('are the tags sent here printing', () => {
     // The clock was put back an hour: the refusal seems to come from later today, and it is not over.
     assert.equal(f({ refusedSince: CLUB + 60 * MIN }).internet.state, 'service');
   });
+  it('nor is one that leaves the ask for tags without any answer, while the line to a TV is open or the settings page answers', () => {
+    const silent = jobs({ answeredAt: CLUB - 4 * MIN, silentSince: CLUB - 3 * MIN, refusedSince: 0, notLetIn: false });
+    const others = { bell: null, health: null, tagsToday: null, device: { state: 'off' } };
+    const service = { state: 'service', since: CLUB - 3 * MIN, lastTry: CLUB - 3000 };
+    assert.deepEqual(facts({ ...silent, ...others, bell: { open: true } }).internet, service);
+    assert.deepEqual(facts({ ...silent, ...others, device: { state: 'ok', at: new Date(CLUB - MIN).toISOString() } }).internet, service);
+    // Nobody was answered since: that is no internet. The same when the settings page's own ask was lost, whatever a line that is not closed yet says.
+    assert.deepEqual(facts({ ...silent, ...others }).internet, { ...service, state: 'gone' });
+    assert.deepEqual(facts({ ...silent, ...others, device: { state: 'ok', at: new Date(CLUB - 5 * MIN).toISOString() } }).internet, { ...service, state: 'gone' });
+    assert.equal(facts({ ...silent, ...others, bell: { open: true }, device: { state: 'offline', at: new Date(CLUB - MIN).toISOString() } }).internet.state, 'gone');
+  });
   it('an outage that was over before the refusal is not part of it', () => {
     const lost = { state: 'offline', at: new Date(CLUB - 5 * MIN).toISOString() };
     const f = facts({ ...jobs({ answeredAt: CLUB - 8000, refusedSince: CLUB - 3000 }), device: lost, bell: null, health: null });
