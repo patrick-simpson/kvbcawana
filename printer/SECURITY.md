@@ -9,13 +9,13 @@ does **not** protect against, and what you must check if you fork this repo.
 
 The print server (`print-server/server.js`) answers the computer it runs on and
 nobody else (Online only, owner 2026-10-11: the Wi-Fi phone page, its PIN and
-the print dashboard are gone). The rules live in one place —
-`print-server/security.js` — and are enforced by an app-level gate ahead of
+the print dashboard are gone). The rules live in one place,
+`print-server/security.js`, and are enforced by an app-level gate ahead of
 every route.
 
 | Caller | Trust | What it can reach |
 |---|---|---|
-| **Loopback** (`127.0.0.1`, `::1`) — the KVBC Awana app and its own loops (the station's job puller posting the jobs it leased) | Trusted | Everything |
+| **Loopback** (`127.0.0.1`, `::1`), meaning the KVBC Awana app and its own loops (the station's job puller posting the jobs it leased) | Trusted | Everything |
 | **awana.kvbchurch.org/settings**, in the laptop's own browser | Trusted only for a short route table, and only with proof | Printer settings and tools (no key, no token): see below |
 | **The LAN** | Not served | Nothing: the server does not listen there, and the gate refuses a non-loopback socket anyway |
 | **Any other website open in the volunteer's browser** | Untrusted | Nothing, unless its origin is on the allowlist |
@@ -77,7 +77,7 @@ Be clear-eyed about the limits:
 ## Data retention
 
 `print-history.json` is capped both by row count (`MAX_HISTORY`, 200) and by age
-(`historyRetentionDays`, default 60, clamped to 1–730). Pruning happens on read
+(`historyRetentionDays`, default 60, clamped to 1 to 730). Pruning happens on read
 as well as write, so lowering the setting shrinks an existing file on the next
 run. The roster CSVs are overwritten by each sync and are never versioned.
 
@@ -92,14 +92,15 @@ leaves the whole data folder (`%APPDATA%\awana-label-printer\`) in place.
 ### Before this computer leaves the church
 
 The data folder stays when the app is uninstalled. To clear a computer that is
-being given away, sold or thrown out: on the settings page, under Screens,
-forget this computer if it is listed; then use Windows' **Reset this PC** and
+being given away, sold or thrown out, use Windows' **Reset this PC** and
 choose **Remove everything**. That clears the roster, history, attendance, sign-in
-and Chrome in one go. (There is no button in the app that wipes the children's
+and Chrome in one go. Then, if the computer is listed on the settings page under
+Screens, press **Forget** on its row. Forget only takes it off that list; it clears
+nothing on the computer. (There is no button in the app that wipes the children's
 data: the roster is where the allergy sign on a tag is read from.)
 
 `leaders.json` (remembered leader name tags) holds **adult volunteers' names
-only** — no contact details, no birthdate, no attendance — one row each, capped
+only**, with no contact details, no birthdate and no attendance. It has one row each, capped
 at `LEADERS_MAX` (80, oldest print dropped first). It is deliberately not
 pruned by age, because a leader who volunteers once a season should still be one
 tap next season; instead a leader not printed for `LEADER_ACTIVE_DAYS` (270, one
@@ -108,11 +109,11 @@ It is reachable only from loopback (and the settings page's signed-in calls), li
 
 ## Where the sensitive files live
 
-`DATA_DIR` — everything the server writes:
+`DATA_DIR` is everything the server writes:
 
 - **Electron app** (the supported install): `%APPDATA%/awana-label-printer/`
   (`AWANA_DATA_DIR` is set to Electron's `userData` before the server loads).
-- **A bare `node server.js`** (development): `print-server/` itself — i.e. **inside the git
+- **A bare `node server.js`** (development): `print-server/` itself, which is **inside the git
   working tree**.
 
 That second case is why `.gitignore` covers `config.json`, `print-history.json`,
@@ -137,7 +138,7 @@ Work through this list before you run a fork in production.
    ```
    Anything real that shows up is in your history permanently until you rewrite
    it (`git filter-repo`) **and** rotate the exposed secret. Deleting the file
-   in a later commit is not enough — forks and clones keep the old objects.
+   in a later commit is not enough, because forks and clones keep the old objects.
 
 2. **Rotate anything the upstream repo might have seen.** Generate your own
    display key and sign in to your own sync service; never reuse a key or
@@ -155,11 +156,11 @@ Work through this list before you run a fork in production.
 5. **Keep the sanitizer contract intact.** `contract-vectors.json` is the
    canonical definition of what may ride the live channel, mirrored
    byte-identically into the display repo. Only first names ever go on the
-   wire — never last names, allergies, contact details or birth years. See
+   wire. Never last names, allergies, contact details or birth years. See
    `CONTRACT.md`.
 
 6. **Run the tests.** `npm test` includes `scripts/test-server-security.cjs`,
-   which asserts the properties above end to end — including that the server
+   which asserts the properties above end to end, including that the server
    is unreachable on the LAN however it is configured. If you change the
    middleware order, the bind or the settings page's output escaping, that suite
    is what tells you whether you broke the roster's protection.
@@ -170,7 +171,7 @@ Screens get their frames from the sync Worker's live channel, which this server
 feeds by relaying every frame it publishes (`events.setRelay`). Until
 2026-10-03 the channel was a **public** Pusher channel, whose app key anyone
 could read from a screen's page source; that is why the payload contract is
-PII-free (first names, club names, aggregate counts, birthday month/day —
+PII-free (first names, club names, aggregate counts and birthday month and day,
 nothing that identifies a child to a stranger) and why names are sealed with
 AES-256-GCM under the display key. Both rules stand on the new channel. The
 Pusher publisher is gone from this server (2026-10-12).

@@ -490,7 +490,7 @@ function DisplayLog({ screen }) {
     <div className="display-log">
       <div className="display-log__bar">
         <button type="button" className="secondary small" onClick={read} disabled={state === 'loading'}>
-          {state === 'loading' ? 'Reading…' : log ? 'Read it again' : 'Show the display log'}
+          {state === 'loading' ? 'Reading…' : log ? 'Read it again' : 'Show its log'}
         </button>
         {log && <label className="display-log__filter"><input type="checkbox" checked={penOnly} onChange={(e) => setPenOnly(e.target.checked)} /> Only the pen and SMART Ink</label>}
       </div>
@@ -503,7 +503,7 @@ function DisplayLog({ screen }) {
             {lines.length === 0
               ? <p className="hint">No lines about the pen or SMART Ink.</p>
               : (
-                <ol className="display-log__lines" aria-label={`Display log for ${screen.name}`}>
+                <ol className="display-log__lines" aria-label={`Log for ${screen.name}`}>
                   {lines.map((line, i) => {
                     const w = logLineWords(line);
                     return <li key={i}>{w.time && <time>{w.time}</time>}<span>{w.text}</span></li>;

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (...p) => readFileSync(path.join(ROOT, ...p), 'utf8');
+// (The setup wizard's half of this lives in printer/electron-app/test/setup-wizard.test.cjs, so it goes back with the app.)
 const HINT = 'Type the church passphrase. Ask a director if you don\'t know it.';
 
 describe('sign-in words', () => {
@@ -16,12 +17,6 @@ describe('sign-in words', () => {
     assert.ok(!/Unlock/.test(page), 'the page still says Unlock');
     assert.ok(page.includes('id="pin-btn" type="submit">Sign in<'));
     assert.ok(page.includes(HINT));
-  });
-
-  it('the setup wizard uses the same hint and does not send a person to the settings page for the passphrase', () => {
-    const setup = read('printer', 'electron-app', 'static', 'setup.html');
-    assert.ok(setup.includes(HINT));
-    assert.ok(!/can be found and changed from/.test(setup));
   });
 
   it('the settings card tells a signed-out computer that tags will not print', () => {

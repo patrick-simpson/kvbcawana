@@ -158,7 +158,7 @@
         </label>
         <label class="role display">
           <input type="checkbox" id="r-display">
-          <span class="tab">Display <span class="tick" aria-hidden="true"></span></span>
+          <span class="tab">Screen <span class="tick" aria-hidden="true"></span></span>
           <b>Puts a screen up</b>
           <span class="what">The lobby signage, the projector, Journey or the downstairs classroom, full screen on a TV or projector on club nights.</span>
         </label>
@@ -216,7 +216,7 @@
 
     <!-- 5. Screen -->
     <section class="step" data-step="screen" hidden>
-      <p class="kicker">Display</p>
+      <p class="kicker">Screen</p>
       <h2>Which screen, and where?</h2>
       <div class="group">
         <label class="field" for="screen">Screen</label>
@@ -379,7 +379,7 @@
 
   function renderSummary() {
     const rows = [];
-    const roles = [$('r-print').checked && 'Print server', $('r-display').checked && 'Display'].filter(Boolean).join(' and ');
+    const roles = [$('r-print').checked && 'Prints name tags', $('r-display').checked && 'Puts a screen up'].filter(Boolean).join(', ');
     rows.push(['This computer', $('name').value.trim() || state.hostname]);
     rows.push(['Does', roles]);
     rows.push(['Church service', signedIn ? 'Signed in' : 'Not signed in']);

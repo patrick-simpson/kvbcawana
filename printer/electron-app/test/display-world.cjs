@@ -153,7 +153,7 @@ function world(how) {
     });
   } finally { Module._load = real; }
 
-  const isTv = (win) => !/Display settings|Cast control|monitor|choose|shutting/i.test(win.options.title || '');
+  const isTv = (win) => !/Screen settings|Cast control|monitor|choose|shutting/i.test(win.options.title || '');
   return Object.assign(w, {
     display,
     started,

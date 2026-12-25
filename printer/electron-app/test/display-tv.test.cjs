@@ -197,10 +197,10 @@ describe('the TV goes away for a moment (display-7)', () => {
     expect(w.window('Cast control')).not.toBe(desk);
   });
 
-  it('Display settings left open does not jump in front every minute, only when a screen comes up', async () => {
+  it('Screen settings left open does not jump in front every minute, only when a screen comes up', async () => {
     const tv = await open({ settings: { screen: 'lobby' } });
     w.display.openConfigurator();
-    const settings = w.window('Display settings');
+    const settings = w.window('Screen settings');
     settings.visible = true;
     await pass(3 * MIN);
     expect(settings.calls.filter((c) => c === 'moveTop').length).toBe(0);

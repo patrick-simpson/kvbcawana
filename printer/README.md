@@ -2,7 +2,7 @@
 
 **Automatic label printing for TwoTimTwo.com check-in system**
 
-> Not affiliated with, endorsed by, or approved by Awana Clubs International, or by TwoTimTwo.com — a community-built tool that works alongside their systems. (Called "Awana Label Printer" before v5.9.0.)
+> Not affiliated with, endorsed by, or approved by Awana Clubs International, or by TwoTimTwo.com. It is a community-built tool that works alongside their systems. (Called "Awana Label Printer" before v5.9.0.)
 
 When a child checks in during club, automatically print a 4" × 2" label to your label printer with zero dialogs or manual steps.
 
@@ -25,8 +25,8 @@ No PowerShell, no Node.js install, no terminal window.
 
 - **Prints automatically** when a kid checks in at awana.kvbchurch.org/checkin (the desk, or a volunteer's phone) or on TwoTimTwo's own check-in page: the sync Worker hands this computer a sealed print job, and it prints within seconds.
 - **Name tags with a club picture** (owner 2026-12-22): the child's first name as large as it fits, a big black-and-white picture of the club's own (a different one each week for each child, from twelve a club), the club's official mark in white on a black hill, and a warning sign with a word under it for every allergy and for no photos. A church can switch back to the old tag on the settings page (Printing → Name tags and labels). The next bullet describes the old tag's pieces too.
-- **Enriched labels**: set in the Awana 2026-27 catalog's fonts (Paytone One, Londrina Solid, Figtree; Puggles and Cubbies in Comic Neue, Trek and Journey in Playfair Display — all bundled, so every PC prints the same label) with the club's TwoTimTwo logo or, when that can't be fetched, its official one-colour club mark; handbook group, allergy/birthday/no-photo icons, store-night share balances, Step Up Night, attendance milestones ("10th club night!"), and a "Go to:" line for late arrivals (from the dashboard's group schedule).
-- **Broadcasts the party**: the lobby welcome display and the countdown app's live per-club counts are fed from this server's live-channel events (first names only, ever — see CONTRACT.md).
+- **Enriched labels**: set in the Awana 2026-27 catalog's fonts (Paytone One, Londrina Solid, Figtree; Puggles and Cubbies in Comic Neue, Trek and Journey in Playfair Display; all of them are bundled, so every PC prints the same label) with the club's TwoTimTwo logo or, when that can't be fetched, its official one-colour club mark; handbook group, allergy/birthday/no-photo icons, store-night share balances, Step Up Night, attendance milestones ("10th club night!"), and a "Go to:" line for late arrivals (from the dashboard's group schedule).
+- **Broadcasts the party**: the lobby welcome display and the countdown app's live per-club counts are fed from this server's live-channel events (first names only, ever; see CONTRACT.md).
 - **Tells you when it's sick**: an end-to-end "Night Test" canary, visible print failures, CHECK THE PRINTER when a job's outcome is unknown, and a status card on the settings page (awana.kvbchurch.org/settings → Printing → At the laptop).
 
 ### With no internet
@@ -37,10 +37,10 @@ Nothing at church checks in or prints without the internet. The desk uses TwoTim
 
 ### Architecture
 
-- **KVBC Awana app** (`electron-app/`) - Windows installer, tray app and auto-updater. It runs the print server when the print role is on, and the lobby display when the display role is on.
+- **KVBC Awana app** (`electron-app/`): Windows installer, tray app and auto-updater. It runs the print server when the print role is on, and the lobby display when the display role is on.
 - **The Chrome extension** (retired in 10.0.0, back in 12.10.0): the sync Worker (`worker/`) reads TwoTimTwo (the roster, completed books, the youth check-out) and the app prints the jobs it leases; the extension prints a tag when a child is checked in on TwoTimTwo's own page in the laptop's Chrome. The app writes it into `%APPDATA%\awana-label-printer\chrome-extension` on every start; a new laptop loads it in Chrome once ([SETUP.md](docs/SETUP.md#2-the-check-in-extension-back-since-12100)).
-- **Node.js print server** - runs on the computer that has the print role, generates PDFs and prints silently. It answers only the computer it runs on: phones use awana.kvbchurch.org/checkin, and every setting is on awana.kvbchurch.org/settings ([SETUP.md](docs/SETUP.md#3-settings-awanakvbchurchorgsettings)).
-- **React web UI** (optional) - Simulator and configuration reference
+- **Node.js print server**: runs on the computer that has the print role, generates PDFs and prints silently. It answers only the computer it runs on: phones use awana.kvbchurch.org/checkin, and every setting is on awana.kvbchurch.org/settings ([SETUP.md](docs/SETUP.md#3-settings-awanakvbchurchorgsettings)).
+- **React web UI** (optional): Simulator and configuration reference
 
 ### Building it
 
@@ -54,10 +54,10 @@ The installed app needs no Node.js. To work on the code you need Node.js 22 or n
 
 ## Limitations
 
-- **Windows only** - the app requires Windows 10+ (a Raspberry Pi print station runs the server under CUPS)
-- **Printer must be Windows-compatible** - Uses Windows printer drivers
-- **TwoTimTwo.com structure** - If the site's HTML changes, the sync Worker's readers may need updates
-- **Online only** - the server is reachable from this computer alone, and check-in, printing and settings all need the internet; with none, the desk uses the paper sheet
+- **Windows only**: the app requires Windows 10+ (a Raspberry Pi print station runs the server under CUPS)
+- **Printer must be Windows-compatible**: Uses Windows printer drivers
+- **TwoTimTwo.com structure**: If the site's HTML changes, the sync Worker's readers may need updates
+- **Online only**: the server is reachable from this computer alone, and check-in, printing and settings all need the internet; with none, the desk uses the paper sheet
 
 ## Releases
 

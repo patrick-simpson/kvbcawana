@@ -8,7 +8,7 @@ The app opens its setup wizard on first start: the role (print server, display, 
 
 A laptop upgrading from an 8.x install is a print server with the display off and setup done, so it never sees the wizard or the display. The print server listens only on this computer, so Windows has nothing to ask about the network.
 
-The tray's **Settings page...** opens the one settings page (awana.kvbchurch.org/settings). The status window (tray, Printing, *Print server status...*) can print a test label. A computer that also runs a screen has a second tray item, **Display settings...**: that one is for the screen, not the settings page.
+The tray's **Settings page...** opens the one settings page (awana.kvbchurch.org/settings). The status window (tray, Printing, *Print server status...*) can print a test label. A computer that also runs a screen has a second tray item, **Screen settings...**: that one is for the screen, not the settings page.
 
 **Updates.** The app checks the update feed at awana.kvbchurch.org/updates/printer/ on every launch and every ten minutes after that, so a release reaches a laptop within about ten minutes. Nothing needs setting up.
 
@@ -49,18 +49,18 @@ prints: the desk uses the paper sheet ([NIGHT-OF.md](NIGHT-OF.md#paper-sheet-whe
 
 What Printing holds (the church-wide settings work from any device; *At the laptop* needs this computer):
 
-- **This laptop** — status and warnings, a test label, diagnostics, *Clear
+- **This laptop**: status and warnings, a test label, diagnostics, *Clear
   waiting labels*, the test tune, **Rehearsal mode** (every label a TEST label,
   nothing recorded, off by itself after 2 hours), and a list of tonight's
   print failures (shown only when a tag failed).
-- **This laptop’s sign-in** (At the laptop) — this laptop's own sign-in. If the church passphrase is
+- **This laptop’s sign-in** (At the laptop): this laptop's own sign-in. If the church passphrase is
   ever changed, sign the laptop in again here with the new one. (A computer
   that has never been signed in is signed in by the app's setup wizard: tray →
   *Set up this computer...*.) Signing in installs the church's display key, so
   names go out sealed; there is no key to generate or paste any more.
-- **Printers** — the name tag printer and the backup ("if it fails, print on").
-- **Labels** — the footer, the visitor palette, the trophy band and connect
-  cards; **Each club’s label** — each club's layout. Church-wide: saved in
+- **Printers**: the label printer and the backup ("if it fails, print on").
+- **Labels**: the footer, the visitor palette, the trophy band and connect
+  cards. **Each club’s label** is each club's layout. Church-wide: saved in
   the sync service and followed by the laptop. The musical printer and the
   update beacon stay with this laptop (At the laptop).
 - **Pickup list**, **Club night schedule** (the schedule and the late grace; the
@@ -68,11 +68,11 @@ What Printing holds (the church-wide settings work from any device; *At the lapt
   activity, place), filled in with the church's 2026-27 schedule until you
   change it; a late check-in's label gets a "Go to:" line naming where the club
   is now.
-- **Reprint a name tag** — tonight's checked-in children, a search box and a
+- **Reprint a name tag**: tonight's checked-in children, a search box and a
   *Reprint* on each (no passphrase; /checkin's + menu has the same). **Reprint this
   stretch** (a from and to time; it counts and names them first, and prints only
   when you confirm).
-- **Name tags and labels** — **Leader name tag** (remembered leaders, one tap to
+- **Name tags and labels**: **Leader name tag** (remembered leaders, one tap to
   reprint), **One-off name tag** (a lost tag, or a child who isn't checking in
   tonight; welcomed on the screens, never counted) and **Custom label** (one
   line of text, nothing recorded).
@@ -117,10 +117,10 @@ The roster, the allergy notes, guardian contacts and the history sit as plain fi
 
 ## 6. Before this computer leaves the church
 
-Uninstalling the app does not remove the children's records: they stay in `%APPDATA%\awana-label-printer\`. When a computer is given away, sold or thrown out, forget it on the settings page (under Screens, if it is listed), then use Windows' **Reset this PC** and choose **Remove everything**. See [SECURITY.md](../SECURITY.md#before-this-computer-leaves-the-church).
+Uninstalling the app does not remove the children's records: they stay in `%APPDATA%\awana-label-printer\`. When a computer is given away, sold or thrown out, use Windows' **Reset this PC** and choose **Remove everything**. That is what clears the children's records. Then, if the computer is listed on the settings page under Screens, press **Forget** on its row. Forget only takes it off that list; it clears nothing on the computer. See [SECURITY.md](../SECURITY.md#before-this-computer-leaves-the-church).
 
 ## 7. Church configuration
 
-`print-server/church-config.json` — check-in URL, club-night windows
-(when live broadcasts run), shares club ids, the live channel's name (`pusherChannel`). Baked
+`print-server/church-config.json` holds the check-in URL, the club-night windows
+(when live broadcasts run), the shared club ids and the live channel's name (`pusherChannel`). Baked
 KVBC defaults apply if the file is missing. Forks change this one file.

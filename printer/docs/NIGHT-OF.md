@@ -1,4 +1,4 @@
-# Night-of one-pager — club label printing
+# Night-of one-pager: club label printing
 
 Print this page and tape it near the check-in laptop. Setup is in [SETUP.md](SETUP.md); problems are in [TROUBLESHOOTING.md](../TROUBLESHOOTING.md).
 
@@ -10,17 +10,17 @@ it must be loaded in Chrome once (SETUP.md, step 2).
 
 ## Before doors open (5 minutes)
 
-1. **Start the app** — KVBC Awana starts with Windows; if its tray icon
+1. **Start the app.** KVBC Awana starts with Windows. If its tray icon
    (near the clock) is missing, double-click **KVBC Awana** on the desktop.
-2. **Open the check-in page** — **awana.kvbchurch.org/checkin** in any
-   browser at the desk, signed in with the church passphrase. The list of
+2. **Open the check-in page.** Go to **awana.kvbchurch.org/checkin** in any
+   browser at the desk, and sign in with the church passphrase. The list of
    families appears (the first read after a quiet week can take up to a
    minute: "Signing in to TwoTimTwo…").
-3. **Print a test label** — awana.kvbchurch.org/settings → Printing → At
+3. **Print a test label.** Go to awana.kvbchurch.org/settings → Printing → At
    the laptop → *Print a test label*. A label with a big **TEST** band comes
    out.
 4. **Glance at the settings page** (SETUP.md §3), in Chrome on this
-   laptop — At the laptop should say *Everything looks right*.
+   laptop. At the laptop should say *Everything looks right*.
 
 ## During check-in
 
@@ -42,8 +42,7 @@ it must be loaded in Chrome once (SETUP.md, step 2).
 - **CHECK THE PRINTER** on the tray or the settings page: a label went to the
   printer and the app could not tell whether it came out. Look at the
   printer, reprint if it is missing, then press *I looked at it* (settings page,
-  Printing, At the laptop), or click the tray item that says a label may not have
-  come out.
+  Printing, At the laptop), or click the tray item that says Check the printer.
 
 ## Paper sheet when the internet is down
 
@@ -74,12 +73,12 @@ The drill:
 
 ## If printing stops
 
-1. Is the tray icon there? If not, double-click **KVBC Awana** again —
-   jobs the service is holding print once it is back (each at most once).
+1. Is the tray icon there? If not, double-click **KVBC Awana** again.
+   Jobs the service is holding print once it is back (each at most once).
 2. Printer on, paper in, USB seated? The app retries by itself, and a
    backup printer (if one is set) takes over.
 3. The settings page (SETUP.md §3, in Chrome on this laptop) shows exactly
-   what's wrong — At the laptop, the *This laptop* card (its warnings, *Run
+   what's wrong. Open At the laptop and read the *This laptop* card (its warnings, *Run
    diagnostics*, and a list of the tags that failed tonight, shown only when
    one failed). It needs the internet. With none, the app's status window
    (tray → Printing → *Print server status...*) shows only whether the print

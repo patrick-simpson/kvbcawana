@@ -66,3 +66,14 @@ describe('setup wizard', () => {
     assert.equal(n, 1);
   });
 });
+
+// This check used to sit in site/test/checkin-words.test.mjs. It reads a file that belongs to the app,
+// so after a way-back release (the 12.11.1 setup.html) the site job went red. Here it goes back with the app.
+describe('setup.html words', () => {
+  it('uses the shared passphrase hint and does not send a person to the settings page for the passphrase', () => {
+    const fs = require('node:fs');
+    const setup = fs.readFileSync(path.join(__dirname, '..', 'static', 'setup.html'), 'utf8');
+    assert.ok(setup.includes('Type the church passphrase. Ask a director if you don\'t know it.'));
+    assert.ok(!/can be found and changed from/.test(setup));
+  });
+});

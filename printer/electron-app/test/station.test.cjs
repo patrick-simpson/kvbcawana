@@ -31,6 +31,9 @@ describe('the station in the tray', () => {
     const ready = stationMenuItems({ station: 'ready', history: 'ready', check: 0 });
     const imp = ready.find((i) => i.action === 'import-history');
     assert.equal(imp.enabled, true);
+    // One wording: the tray item and the question it opens (main.js) both say "this computer's history".
+    assert.equal(imp.label, 'Import this computer\'s history...');
+    assert.ok(main.includes('Import this computer\\\'s history into the church'));
     const locked = stationMenuItems({ station: 'ready', history: 'locked', check: 0 });
     assert.equal(locked.find((i) => i.action === 'import-history').enabled, false);
     assert.equal(locked.find((i) => i.action === 'wizard').action, 'wizard');

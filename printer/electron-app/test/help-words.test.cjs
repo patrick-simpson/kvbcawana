@@ -231,12 +231,50 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
     }
   });
 
-  it('a step nobody has tried on the printer is listed as untried and is not in any card', () => {
-    assert.ok(help.untried.length >= 2);
+  it('the volunteer documents use no dashes as punctuation (words-11)', () => {
+    // An em dash, an en dash, or a hyphen with a space on both sides in the middle of a line. A hyphen that starts
+    // a bullet is a list mark, and is not looked at. Rewrite the sentence; do not just swap the mark.
+    for (const rel of DOCS) {
+      read(rel).split(/\r?\n/).forEach((line, i) => {
+        const text = line.replace(/^\s*[-*]\s+/, '');
+        assert.doesNotMatch(text, /[\u2014\u2013]|\S - |\S -- /, `${rel}:${i + 1} has a dash: ${line.trim().slice(0, 100)}`);
+      });
+    }
+  });
+
+  it('the documents say Reset this PC clears the data and that Forget only takes the computer off the Screens list (words-5)', () => {
+    for (const rel of ['docs/SETUP.md', 'SECURITY.md']) {
+      const t = read(rel).replace(/\s+/g, ' ');
+      assert.match(t, /Reset this PC\*\* and choose \*\*Remove everything\*\*\./, rel);
+      assert.match(t, /press \*\*Forget\*\* on its row\. Forget only takes it off that list; it clears nothing on the computer/, rel);
+      assert.doesNotMatch(t, /forget (it|this computer)\b/i, `${rel} tells people to forget a computer as if that cleared it`);
+    }
+    const screens = fs.readFileSync(path.join(PRINTER, '..', 'lobby', 'src', 'components', 'settings', 'screens.jsx'), 'utf8');
+    assert.match(screens, />Forget<\/button>/, 'the Forget button the documents name');
+  });
+
+  it('the screen job is called Screen where people see it: the tray item, the window and the setup page say Screen settings (words-6)', () => {
+    const display = fs.readFileSync(path.join(PRINTER, 'electron-app', 'src', 'display', 'display.js'), 'utf8');
+    assert.match(display, /label: 'Screen settings\.\.\.'/);
+    assert.match(display, /title: `\$\{APP_NAME\}: Screen settings`/);
+    const page = read('electron-app/static/display/configure.html');
+    assert.match(page, /<title>KVBC Awana: Screen settings<\/title>/);
+    assert.doesNotMatch(read('docs/SETUP.md'), /Display settings/);
+    assert.match(read('docs/SETUP.md'), /\*\*Screen settings\.\.\.\*\*/);
+  });
+
+  it('a step nobody has tried on the printer is listed as untried, in a file that is not shipped, and is not in any card (words-10)', () => {
+    // The list used to sit inside static/help.json, which the installer ships and a help window reads.
+    assert.ok(!('untried' in help), 'the untried notes are in help.json again, where a screen can show them');
+    const notes = JSON.parse(read('docs/help-untried.json'));
+    assert.ok(notes.untried.length >= 2);
+    for (const note of notes.untried) assert.doesNotMatch(JSON.stringify(help), new RegExp(note.what.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+    assert.ok(!pkg.build.files.some((f) => /docs/.test(f)), 'docs/ is shipped in the installer');
     const all = allText().join(' ');
     assert.doesNotMatch(all, /bluetooth|pair\b|pairing/i);
     assert.doesNotMatch(all, /come out by themselves/i);
-    for (const u of help.untried) assert.ok(u.what && u.why);
+    for (const u of notes.untried) assert.ok(u.what && u.why);
   });
 
   it('is shipped inside the installer (static/** is in build.files)', () => {
@@ -255,9 +293,9 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
 
 describe('one word per thing in the app\'s own windows, tray and messages (one-family-2)', () => {
   // The app says "this computer", never "this PC" or "this laptop", and "the
-  // church service", never "the sync service". Comments are the maintainer's
+  // church service", never "the sync service", and "Screen settings", never "Display settings" (the screen job is "Screen"). Comments are the maintainer's
   // and may use any word.
-  const BANNED = /\bthis pc\b|this laptop|print station|name tag printer|sync service|desk laptop/i;
+  const BANNED = /\bthis pc\b|this laptop|print station|name tag printer|sync service|desk laptop|display settings/i;
   const APP = path.resolve(__dirname, '..');
   const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     if (e.name === 'node_modules' || e.name === 'dist' || e.name === 'test') return [];
@@ -294,10 +332,16 @@ describe('the troubleshooting guide says where the log is (words-1)', () => {
   it('does not claim the app shows no log, and names the Screens log', () => {
     const text = read('TROUBLESHOOTING.md').replace(/\s+/g, ' ');
     assert.doesNotMatch(text, /no log lines/i);
-    assert.match(text, /Computers part of .{1,60}Screens: find the row for the computer that runs the TV, then \*Show the display log\*/);
-    assert.doesNotMatch(text, /display log for a TV is at/i);
+    assert.match(text, /Computers part of .{1,60}Screens: find the row for that computer, then \*Show its log\*/);
+    assert.match(text, /For a computer that prints, it is the app's own log/);
+    assert.doesNotMatch(text, /display log for a TV is at|Show the display log/i);
     const screens = fs.readFileSync(path.resolve(PRINTER, '..', 'lobby/src/components/settings/screens.jsx'), 'utf8');
-    assert.match(screens, /Show the display log/);
+    // One true thing: a computer that prints sends the app's own log, so the button does not say "display".
+    assert.match(screens, /Show its log/);
+    assert.doesNotMatch(screens, /Show the display log/);
+    // The page is opened from the check-in laptop or a phone, so the button must not say where the person sits.
+    assert.doesNotMatch(screens, /Show this computer’s log/);
+    assert.doesNotMatch(text, /Show this computer’s log/);
     // the button is rendered only on computer rows, which sit under the "Computers" heading
     assert.match(screens, /screen\.kind === 'computer' && <DisplayLog/);
     assert.match(screens, /kind: 'computer', title: 'Computers'/);
@@ -308,12 +352,13 @@ describe('every place that says "I looked at it" says where the button is (words
   it('help card, NIGHT-OF and TROUBLESHOOTING give the settings path and the tray item', () => {
     const help = JSON.parse(read('electron-app/static/help.json'));
     const card = help.problems.find((p) => p.id === 'check').steps.join(' ');
-    assert.match(card, /click \[\[lookedat\]\] under Printing, At the laptop, or the tray item/);
+    assert.match(card, /click \[\[lookedat\]\] under Printing, At the laptop\. Or click the tray item that says Check the printer\./);
     assert.equal(help.names.lookedat.where, 'settings page, Printing, At the laptop');
     for (const rel of ['docs/NIGHT-OF.md', 'TROUBLESHOOTING.md']) {
       const t = read(rel).replace(/\s+/g, ' ');
-      assert.match(t, /\*I looked at it\* \(settings page, Printing, At the laptop\), or click the tray item that says a label may not have come out/, rel);
+      assert.match(t, /\*I looked at it\* \(settings page, Printing, At the laptop\), or click the tray item that says Check the printer/, rel);
     }
-    assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'station.js'), 'utf8'), /may not have come out \(click when checked\)/);
+    // The tray's own words start with the one phrase the three places use.
+    assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'station.js'), 'utf8'), /label: `⚠ Check the printer: /);
   });
 });

@@ -12,6 +12,13 @@ const printer = path.join(__dirname, '..', '..');
 // Any call whose first argument is the quoted name, so a renamed runner (run = execFile, a function taken as an
 // argument) is seen as well as a direct spawn('powershell').
 const LITERAL = /\w+\(\s*(['"`])(powershell|pwsh|lp)(?:\.exe)?\1/i;
+// The quoted name anywhere, for the print server, where a name held in a constant (const PS = 'powershell'; spawn(PS))
+// must not slip past the call-shaped check above.
+const QUOTED = /(['"`])(powershell|pwsh|lp)(?:\.exe)?\1/i;
+// Comments say these names all the time; they start nothing. A URL's // has no space before it, so it stays.
+const noComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+// The only two places cups.js may write the name lp: the one run call and the check of the name that sends it to the guard.
+const cupsAllowed = (t) => t.replace(/run\('lp',/, '').replace(/cmd === 'lp'/, '');
 
 function sources(dir, skip = () => false) {
   const out = [];
@@ -42,8 +49,13 @@ describe('every way to reach a printer goes through the real-print guard', () =>
   const app = [path.join(printer, 'electron-app', 'main.js'), ...sources(path.join(printer, 'electron-app', 'src'))];
 
   it('the print server never starts powershell, pwsh or lp by name (only real-print-guard.js names them; cups.js runs lp through lpCommand, checked below)', () => {
-    const SERVER_OK = new Set(['real-print-guard.js', 'cups.js']);
-    const bad = server.filter((f) => !SERVER_OK.has(path.basename(f)) && LITERAL.test(fs.readFileSync(f, 'utf8'))).map(rel);
+    const bad = server.filter((f) => {
+      const base = path.basename(f);
+      if (base === 'real-print-guard.js') return false;
+      const text = noComments(fs.readFileSync(f, 'utf8'));
+      // cups.js is searched too, apart from its one allowed text.
+      return QUOTED.test(base === 'cups.js' ? cupsAllowed(text) : text);
+    }).map(rel);
     assert.deepEqual(bad, [], 'use powerShellCommand() or lpCommand() from real-print-guard.js');
   });
 
@@ -76,5 +88,13 @@ describe('every way to reach a printer goes through the real-print guard', () =>
     assert.ok(LITERAL.test("await run(\"lp\", args)"));
     assert.ok(!LITERAL.test('spawn(run.cmd, run.args)'));
     assert.ok(!LITERAL.test("execFile('tasklist', [])"));
+  });
+
+  it('the print server check sees a name held in a constant, and a lp call in cups.js, but not comments or the allowed text', () => {
+    assert.ok(QUOTED.test("const PS = 'powershell.exe'; spawn(PS, a)"));
+    assert.ok(!QUOTED.test(noComments("// run('powershell', x)\n/* 'lp' */ const a = 1;")));
+    assert.ok(QUOTED.test(cupsAllowed(noComments("execFile('lp', ['x']);"))));
+    assert.ok(!QUOTED.test(cupsAllowed(noComments("const c = cmd === 'lp' ? lpCommand(args) : x;\nawait run('lp', lpArgs(a), 1);"))));
+    assert.ok(QUOTED.test(noComments("fetch('http://x'); const p = 'pwsh';")));
   });
 });
