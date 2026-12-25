@@ -277,6 +277,20 @@ exit 0
     const other = await cc.generateKeyPair();
     check('a bundle sealed to other stations only cannot be opened', await p2.handle(await makeJob(printRec(1, 'Ava', 'Stone', 'Sparks'), { to: [{ publicKey: other.publicKey }] })) === 'failed' && w2.acks.at(-1).error === 'cannot-open');
     check('a stale night is not printed', await p2.handle(await makeJob(printRec(1, 'Ava', 'Stone', 'Sparks'), { night: '2020-01-01' })) === 'failed' && w2.acks.at(-1).error === 'stale-night');
+    // A refused stale night is told to the desk at once, in the heartbeat, for ten minutes (13.0.0).
+    {
+      const w3 = makeWorker();
+      let skew = 0;
+      const { puller: p3 } = makePuller(w3, { now: () => Date.now() + skew });
+      await p3.handle(await makeJob(printRec(1, 'Ava', 'Stone', 'Sparks'), { night: '2020-01-01' }));
+      await sleep(40);
+      const told = w3.hellos.at(-1);
+      check('a stale night is told in a heartbeat at once, in fixed words', told && told.printer.state === 'error' && told.printer.detail === jp.STALE_NIGHT_DETAIL && !/Ava|Stone/.test(JSON.stringify(told)), JSON.stringify(told));
+      skew = jp.STALE_NIGHT_SHOWN_MS + 1000;
+      await p3.tick();
+      const later = w3.hellos.at(-1);
+      check('and it stops being told after ten minutes', later && later.printer.detail !== jp.STALE_NIGHT_DETAIL, JSON.stringify(later));
+    }
     const swapped = await makeJob(printRec(1, 'Ava', 'Stone', 'Sparks'));
     check('a bundle under another jobId is refused', await p2.handle({ ...swapped, jobId: cc.newRowId() }) === 'failed' && w2.acks.at(-1).error === 'bundle-id-mismatch');
     check('a job with nothing in it fails', await p2.handle({ jobId: cc.newRowId() }) === 'failed');
@@ -462,6 +476,63 @@ exit 0
     const w3 = makeWorker();
     const { puller: oldWorker } = makePuller(w3, { onChurch: () => { throw new Error('should not be called'); } });
     check('a Worker that sends no church field is fine (an older one)', (await oldWorker.tick()).wait === jp.IDLE_MS);
+  }
+
+  console.log('\njob puller: what the printer says goes out with the hello and the beats (printerState)');
+  {
+    let said = null;
+    const w = makeWorker();
+    const { puller, journal } = makePuller(w, { printerState: () => said, afterLabel: () => { looks++; } });
+    let looks = 0;
+    await puller.tick();
+    check('nothing wrong: the hello says ok, as it always did', w.hellos.at(-1).printer.state === 'ok' && w.hellos.length === 1, JSON.stringify(w.hellos));
+    await puller.tick();
+    check('and it is not sent again before the half minute', w.hellos.length === 1);
+    said = { state: 'offline', detail: 'Windows says it is offline' };
+    await puller.tick();
+    check('a printer that goes offline is told at once, with its words', w.hellos.length === 2 && w.hellos[1].printer.state === 'offline' && w.hellos[1].printer.detail === 'Windows says it is offline', JSON.stringify(w.hellos.at(-1)));
+    await puller.tick();
+    check('the same word is not repeated every tick', w.hellos.length === 2);
+    said = { state: 'paper', detail: 'Out of labels' };
+    await puller.tick();
+    check('a changed word is told again', w.hellos.length === 3 && w.hellos[2].printer.state === 'paper');
+    said = null;
+    await puller.tick();
+    check('and when the printer is fine again, ok goes out at once', w.hellos.length === 4 && w.hellos[3].printer.state === 'ok');
+    said = { state: 'bogus' };
+    await puller.tick();
+    check('a word the Worker does not know is never sent', w.hellos.length === 4);
+    const { puller: bad } = makePuller(makeWorker(), { printerState: () => { throw new Error('no'); } });
+    check('a hook that throws changes nothing', (await bad.tick()).wait === jp.IDLE_MS);
+
+    // A label that comes out asks for one more look; the unchecked-label word stays under a printer word.
+    const w2 = makeWorker();
+    fs.appendFileSync(path.join(dataDir, 'clubbers.csv'), '22,Jon,Pike,Sparks\n');
+    let said2 = null;
+    let looked = 0;
+    const { puller: p2 } = makePuller(w2, { printerState: () => said2, afterLabel: () => { looked++; } });
+    const job = await makeJob(printRec(22, 'Jon', 'Pike', 'Sparks'));
+    await p2.handle(job);
+    check('a label that came out asks for one more look at the printer', looked === 1, String(looked));
+    const w3 = makeWorker();
+    const j3 = jp.createJournal(null);
+    j3.begin('job-x', { route: '/print' }); j3.set('job-x', { state: 'unknown' });
+    const { puller: p3 } = makePuller(w3, { journal: j3, printerState: () => ({ state: 'offline', detail: 'Windows says it is offline' }) });
+    await p3.tick();
+    check('a printer word comes before "a label may not have come out", it says why', w3.hellos.at(-1).printer.state === 'offline');
+    const w4 = makeWorker();
+    const j4 = jp.createJournal(null);
+    j4.begin('job-y', { route: '/print' }); j4.set('job-y', { state: 'unknown' });
+    await makePuller(w4, { journal: j4, printerState: () => null }).puller.tick();
+    check('with nothing from the printer, the unchecked label still says error', w4.hellos.at(-1).printer.state === 'error');
+    // The beat that extends a lease says what the printer says, else busy.
+    const w5 = makeWorker();
+    fs.appendFileSync(path.join(dataDir, 'clubbers.csv'), '23,Kim,Roe,Sparks\n');
+    const { puller: p5 } = makePuller(w5, { fetchFn: async (...a) => { await sleep(80); return fetch(...a); }, printerState: () => ({ state: 'paper', detail: 'Out of labels' }) });
+    const j5 = await makeJob(printRec(23, 'Kim', 'Roe', 'Sparks'));
+    await p5.handle(j5);
+    const beat5 = w5.hellos.find((h) => h.jobId === j5.jobId);
+    check('the beat of a label printing says out of labels, not busy, and still carries the job id', beat5 && beat5.printer.state === 'paper', JSON.stringify(w5.hellos));
   }
 
   console.log('\njob puller: the printer gave no answer (outcomeUnknown) is unknown, never re-run');

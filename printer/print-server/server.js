@@ -54,7 +54,7 @@ const $lifecycle = require('./server/lifecycle');
 const app = $http.app;
 
 module.exports = {
-  configureCloud: $station.configureCloud, stopCloud: $station.stopCloud, stationQuiet: $station.stationQuiet,
+  configureCloud: $station.configureCloud, afterWake: $station.afterWake, inStationWindow: $station.inStationWindow, stopCloud: $station.stopCloud, stationQuiet: $station.stationQuiet,
   // The church settings from the Worker (church-sync.js) and the switch-aware gates.
   get churchSync() { return $station.churchSync; }, startChurchSync: $station.startChurchSync, stopChurchSync: $station.stopChurchSync,
   singlePublisherSilent: $station.singlePublisherSilent, cloudStatus: $station.cloudStatus, clearCheckThePrinter: $station.clearCheckThePrinter, importLaptopHistory: $station.importLaptopHistory, mergeAttendance: $station.mergeAttendance,
@@ -133,7 +133,7 @@ module.exports = {
   // Spooler backlog (#256). The verdict and both parsers are PURE so the one
   // piece of judgement here is exhaustively testable on a machine with no
   // Windows spooler at all — which is every CI runner this repo has.
-  summarizeSpoolerJobs: $spooler.summarizeSpoolerJobs, spoolerBacklogMessage: $spooler.spoolerBacklogMessage, parseClearQueueResult: $spooler.parseClearQueueResult,
+  summarizeSpoolerJobs: $spooler.summarizeSpoolerJobs, printerStateFromCheck: $spooler.printerStateFromCheck, spoolerBacklogMessage: $spooler.spoolerBacklogMessage, parseClearQueueResult: $spooler.parseClearQueueResult,
   SPOOLER_BACKLOG_JOBS: $spooler.SPOOLER_BACKLOG_JOBS, SPOOLER_STUCK_MS: $spooler.SPOOLER_STUCK_MS,
   // Exported for the golden-image suite (scripts/test-label-golden.cjs), which
   // has to render field combinations GET /preview cannot express — a visitor

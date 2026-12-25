@@ -87,6 +87,12 @@ function applySavedConfig(saved) {
     if (!(key in next)) delete $config.config[key];
   }
   Object.assign($config.config, next);
+  // The printer every label goes to is $config.PRINTER_NAME, a separate variable from
+  // config.printerName (config.js): without this line the settings page said "Saved. The next
+  // label prints there" and labels kept going to the old printer until the app restarted.
+  // A saved empty name means the Windows default printer. A file with no printerName at all
+  // (a Raspberry Pi station) keeps the name its environment gave it.
+  $config.setPrinterName('printerName' in next ? next.printerName : (process.env.PRINTER_NAME || ''));
   // Sealing is per-publish, so a key change takes effect immediately — a
   // volunteer fixing a name outage mid-event must not have to restart the server
   // that is currently printing labels.

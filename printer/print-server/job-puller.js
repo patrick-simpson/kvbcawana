@@ -95,6 +95,9 @@ const SIGNED_OUT_MS = 60 * 1000;
 const ROUTE_MISSING_MS = 60 * 1000;
 const FAIL_PAUSE_MS = 10 * 1000;
 /** Failure codes of a job that can never print, on any station: the Worker marks it dead at once. */
+// How long a refused stale night stays in the heartbeat, and the fixed sentence (never a name).
+const STALE_NIGHT_SHOWN_MS = 10 * 60 * 1000;
+const STALE_NIGHT_DETAIL = "Labels refused: this laptop's date or time looks wrong";
 const MALFORMED = new Set(['no-payload', 'bundle-id-mismatch', 'route-not-allowed', 'stale-night']);
 const HELLO_MS = 30 * 1000;
 const HEARTBEAT_MS = 20 * 1000;
@@ -209,6 +212,8 @@ function createJournal(file, now = Date.now) {
  *   onPrinted?: (info: { jobId: string, record: any, night: string, result: any }) => any,
  *   onChurch?: (rev: number, switchesRev: number) => any,
  *   heartbeatExtras?: () => ({ version?: string, churchRev?: number }),
+ *   printerState?: () => ({ state: 'offline'|'paper'|'error', detail?: string } | null),
+ *   afterLabel?: () => any,
  *   turns?: { take: () => string, wait: (token: string) => Promise<any>, release: (token: string) => void },
  * }} o
  */
@@ -224,6 +229,25 @@ function createJobPuller(o) {
   let pausedUntil = 0;
   let lastHelloAt = 0;
   const stats = { lastLeaseAt: 0, printed: 0, failed: 0, dropped: 0, duplicates: 0, signedOut: false, routeMissing: false, lastError: '' };
+
+  // What the printer itself is saying (Windows' own status, a stuck queue), or null: nothing wrong, or
+  // not known, and then the heartbeat says what it always said. The station's cached look at the
+  // printer, never a new one, and never a reason to hold a label (the child still gets one).
+  // A check-in job refused because its night is not this computer's night (a dead clock battery, a wrong
+  // date or time zone) is told to the desk AT ONCE, in the heartbeat, for a while: until now it was one
+  // log line and the desk only said the computer was slow. Cleared when a job's night matches again.
+  let staleNightAt = 0;
+  const printerProblem = () => {
+    if (staleNightAt && now() - staleNightAt < STALE_NIGHT_SHOWN_MS) return { state: 'error', detail: STALE_NIGHT_DETAIL };
+    if (typeof o.printerState !== 'function') return null;
+    try {
+      const p = o.printerState();
+      if (!p || !['offline', 'paper', 'error'].includes(p.state)) return null;
+      return typeof p.detail === 'string' && p.detail ? { state: p.state, detail: p.detail.slice(0, 80) } : { state: p.state };
+    } catch { return null; }
+  };
+  const busyReport = () => printerProblem() || { state: 'busy', detail: 'printing' };
+  let lastHelloSig = '';
 
   // What every heartbeat adds (routes.md 10.3): this app's version and the church
   // settings rev it has applied, so /settings can tell a station that cannot follow
@@ -302,6 +326,10 @@ function createJobPuller(o) {
   async function failJob(id, error) {
     stats.failed++;
     stats.lastError = String(error);
+    if (error === 'stale-night') {
+      staleNightAt = now();
+      hello(true).catch(() => {});   // the desk hears it now, not at the next half minute
+    }
     // A job no station could ever run (malformed) is not the printer's fault: no pause,
     // so the queue behind it moves on at once (and the Worker calls it dead at once).
     if (!MALFORMED.has(error)) pausedUntil = now() + FAIL_PAUSE_MS;
@@ -343,6 +371,7 @@ function createJobPuller(o) {
     delete rec.body.regen;
     const night = typeof rec.night === 'string' ? rec.night : cc.churchNight(now());
     if (CHECKIN_ROUTES.has(rec.route) && night !== cc.churchNight(now())) return failJob(id, 'stale-night');
+    if (CHECKIN_ROUTES.has(rec.route)) staleNightAt = 0;
     // Every /print this station pulls is a cloud check-in (the print server's own
     // duplicate rule), and a second generation (an undo, then a new check-in)
     // is a NEW tag: the Worker's gen and the journal below are what stop a
@@ -364,7 +393,7 @@ function createJobPuller(o) {
       if (same && same.jobId !== id && same.entry) {
         stats.duplicates++;
         journal.begin(id, { state: same.entry.state === 'printed' ? 'printed' : 'unknown', route: rec.route, night, dupOf: same.jobId });
-        log(`[jobs] ${id}: ${key} already has a tag (job ${same.jobId}); not printing a second`);
+        log(`[jobs] ${id}: this child already has a tag tonight (job ${same.jobId}); not printing a second`);
         await ack(id, same.entry.state === 'printed' ? 'printed' : 'already-spooled');
         return 'duplicate-key';
       }
@@ -395,7 +424,7 @@ function createJobPuller(o) {
     // nobody else can lease it either, and a label is never held for the network.
     if (leasedAt != null && now() - leasedAt >= leaseCheckMs) {
       let still = null;
-      try { still = await call('/v1/print/heartbeat', { method: 'POST', body: { printer: { state: 'busy', detail: 'printing' }, jobId: id, ...extras() } }); } catch { still = null; }
+      try { still = await call('/v1/print/heartbeat', { method: 'POST', body: { printer: busyReport(), jobId: id, ...extras() } }); } catch { still = null; }
       if (still && still.body && still.body.ok === false) {
         stats.dropped++;
         log(`[jobs] ${id}: waited too long in its batch and the lease is no longer ours (${still.body.reason}); not printing it here`);
@@ -406,7 +435,7 @@ function createJobPuller(o) {
     journal.begin(id, { route: rec.route, night, key });   // on disk BEFORE the printer is touched
     const beat = setIntervalFn(() => {
       // Extends the lease (90 s) while the printer works; {ok: false} cannot stop a print already sent.
-      call('/v1/print/heartbeat', { method: 'POST', body: { printer: { state: 'busy', detail: 'printing' }, jobId: id, ...extras() } })
+      call('/v1/print/heartbeat', { method: 'POST', body: { printer: busyReport(), jobId: id, ...extras() } })
         .then((r) => { if (r && r.body && r.body.ok === false) log(`[jobs] ${id}: the lease is gone (${r.body.reason}); the print carries on`); })
         .catch(() => {});
     }, heartbeatMs);
@@ -434,6 +463,9 @@ function createJobPuller(o) {
     if (res.status >= 200 && res.status < 300 && !(body && body.success === false)) {
       journal.set(id, { state: 'printed' });
       stats.printed++;
+      // One more look at the printer soon: a printer that went off or ran out of labels with this
+      // one is told to the desk within about half a minute (spooler.lookAtPrinterSoon).
+      if (typeof o.afterLabel === 'function') { try { o.afterLabel(); } catch { /* never blocks the ack */ } }
       if (typeof o.onPrinted === 'function') {
         try { await o.onPrinted({ jobId: id, record: rec, night, result: body }); } catch (e) { log(`[jobs] after-print hook: ${logError(e)}`); }
       }
@@ -463,10 +495,17 @@ function createJobPuller(o) {
 
   async function hello(force) {
     const every = typeof o.helloMs === 'function' ? o.helloMs() : HELLO_MS;
-    if (!force && now() - lastHelloAt < every) return;
+    const problem = printerProblem();
+    // A change in what the printer says goes out at once, not at the next half minute.
+    const sig = problem ? `${problem.state}|${problem.detail || ''}` : '';
+    if (!force && now() - lastHelloAt < every && sig === lastHelloSig) return;
     lastHelloAt = now();
+    lastHelloSig = sig;
     const check = journal.unchecked().length > 0;
-    await call('/v1/print/heartbeat', { method: 'POST', body: { printer: check ? { state: 'error', detail: 'A label may not have come out' } : { state: 'ok' }, ...extras() } });
+    // What Windows says about the printer comes first (it says why); then a label that may not have
+    // come out; else ok. A printer that is not known stays ok, as it always was.
+    const printer = problem || (check ? { state: 'error', detail: 'A label may not have come out' } : { state: 'ok' });
+    await call('/v1/print/heartbeat', { method: 'POST', body: { printer, ...extras() } });
   }
 
   /** One round: acks owed, hello, lease, run. Never throws. */
@@ -634,6 +673,7 @@ function startJobPuller({ puller, bundles, log, setTimeoutFn = setTimeout, clear
 module.exports = {
   JOB_PULL_ROUTES, jobPullAllowed, JOB_ID_RE,
   createJournal, createJobPuller, createBundleSync, startJobPuller,
+  STALE_NIGHT_SHOWN_MS, STALE_NIGHT_DETAIL,
   IDLE_MS, BUSY_MS, HELLO_MS, HEARTBEAT_MS, FAIL_PAUSE_MS, MALFORMED, LEASE_BATCH, LEASE_CHECK_MS, DRAW_AHEAD,
   BUNDLE_MS, QUIET_IDLE_MS, QUIET_HELLO_MS, QUIET_BUNDLE_MS,
 };

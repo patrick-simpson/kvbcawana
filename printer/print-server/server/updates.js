@@ -57,6 +57,14 @@ function isNewerVersion(candidate, current) {
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
   return false;
 }
+/** The warm helper's counters, numbers only (never its last problem's text). */
+function helperCounts() {
+  try {
+    const s = $printing.printHelper.status();
+    return { printed: s.printed || 0, errors: s.errors || 0, unknown: s.unknown || 0, fallbacks: s.fallbacks || 0, started: s.started || 0 };
+  } catch { return null; }
+}
+
 function setLatestVersion(ver) {
   if (isNewerVersion(ver, $config.SERVER_VERSION)) latestVersion = String(ver).trim();
 }
@@ -95,7 +103,7 @@ app.get('/health', async (req, res) => {
   if ($relay.signedInToSync() && Date.now() < $relay.relayBrokenUntil) {
     warnings.push({
       type: 'syncRelay',
-      message: `The sync service is not answering, so live frames are not reaching screens through it (next try in ${Math.max(1, Math.ceil(($relay.relayBrokenUntil - Date.now()) / 1000))} s). Labels still print. Check the internet connection.`,
+      message: `The check-in service is not answering (next try in ${Math.max(1, Math.ceil(($relay.relayBrokenUntil - Date.now()) / 1000))} s). Screens may not update, and name tags cannot print without internet. Check the internet connection, and use the paper sheet at the desk.`,
     });
   }
   // Every entry must be a {type, message} OBJECT. The settings page and the
@@ -109,13 +117,13 @@ app.get('/health', async (req, res) => {
   if ($relay.signedInToSync() && !keyState.configured) {
     warnings.push({
       type: 'displayKeyMissing',
-      message: "No display key is set, so children's first names are published unencrypted. Sign this computer in to the sync service (awana.kvbchurch.org/settings → Printing → At the laptop → This laptop’s sign-in): it installs the church's key.",
+      message: "No display key is set, so children's first names are published unencrypted. Sign this computer in to the sync service (awana.kvbchurch.org/settings: Printing, At the laptop, This laptop’s sign-in): it installs the church's key.",
     });
   }
   if ($config.config.displayKey && !keyState.configured) {
     warnings.push({
       type: 'displayKeyInvalid',
-      message: 'The saved display key is invalid, so names are going out in the clear. Sign this computer in to the sync service again (awana.kvbchurch.org/settings → Printing → At the laptop → This laptop’s sign-in): it installs the church\'s key.',
+      message: 'The saved display key is invalid, so names are going out in the clear. Sign this computer in to the sync service again (awana.kvbchurch.org/settings: Printing, At the laptop, This laptop’s sign-in): it installs the church\'s key.',
     });
   }
   // Rehearsal mode is never an error, but it must never be INVISIBLE either:
@@ -175,6 +183,8 @@ app.get('/health', async (req, res) => {
     // The label printer's Bluetooth repair: running, its last result (with each step), and
     // whether the automatic tries have given up (printer-repair.js).
     printerRepair: $printerRepair.printerRepair.status(),
+    // How long the last 200 labels took, and the warm helper's counts: numbers only (print-timings.js).
+    printTiming: { ...$printing.printTimings.summary(), helper: helperCounts() },
     musicalTune: { enabled: $config.config.musicalPrinter === true, last: $tunes.lastTune },
     // Windows spooler backlog (#256), as NUMBERS rather than prose, so the
     // Night Status card and any future UI don't have to parse a sentence.

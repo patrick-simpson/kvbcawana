@@ -101,6 +101,29 @@ function fakeWs() {
     check('stopped on quit', made[0].closed === true);
   }
 
+  console.log('\nafter the computer slept (13.0.0): reopen() drops the dead socket and opens a new one at once');
+  {
+    const c = clock();
+    const { FakeWs, made } = fakeWs();
+    const w = sw.startStationWake({
+      signedIn: () => ({ base: 'https://awana.kvbchurch.org/api', session: 'S' }), stationId: () => 'dev-0123456789abcdef',
+      onWake() {}, WebSocketImpl: FakeWs, setTimeoutFn: c.setT, clearTimeoutFn: c.clearT, now: c.now,
+    });
+    made[0].onopen();
+    check('one socket, open', made.length === 1 && w.status().open === true);
+    w.reopen();
+    check('reopen closes the old socket', made[0].closed === true);
+    check('...and opens a new one with no wait', made.length === 2, `${made.length}`);
+    made[0].onclose();
+    check('the old socket closing late does not open a third', made.length === 2, `${made.length}`);
+    made[1].onopen();
+    c.run(70 * 1000);
+    check('the new socket is kept alive as before', made.length === 2 && made[1].sent.includes('ping'), `${made.length}`);
+    w.stop();
+    w.reopen();
+    check('a stopped socket is not reopened', made.length === 2);
+  }
+
   console.log('\na ring kicks the puller; pings keep it alive; a quiet socket is reopened');
   {
     const c = clock();

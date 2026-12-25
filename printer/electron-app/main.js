@@ -32,6 +32,9 @@ const { createSyncSession } = require('./src/sync-session');
 const { createDeviceSync } = require('./src/device-sync');
 const { readLogTail } = require('./src/log-tail');
 const stationFace = require('./src/station');
+const serverWatch = require('./src/server-watch');
+const powerHold = require('./src/power-hold');
+const { createAppLog } = require('./src/app-log');
 const { findDisplay } = require('./src/display/displays');
 const { CHOOSABLE } = require('./src/display/screens');
 
@@ -75,6 +78,13 @@ function openExternalSafely(value, context) {
   return true;
 }
 
+/** The tray's "Open the log": the file in Notepad, or its folder when nothing has been written yet. */
+function openTheLog() {
+  appLog.flush();
+  const target = fs.existsSync(appLog.file) ? appLog.file : path.dirname(appLog.file);
+  shell.openPath(target).then((err) => { if (err) console.warn('[log] could not open it:', err); }).catch(() => {});
+}
+
 // Single instance lock — prevent two copies of the server running on port 3456
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -86,6 +96,12 @@ if (!gotLock) {
 // AWANA_DATA_DIR. A packaged app must never write inside resources/, so point
 // it at userData BEFORE the server module is ever required.
 process.env.AWANA_DATA_DIR = app.getPath('userData');
+
+// The app's own log (src/app-log.js): every console line also goes to awana.log, so a print computer
+// that had a bad night can be read the next morning. Started before anything else prints a line.
+const appLog = createAppLog({ file: path.join(app.getPath('userData'), 'awana.log') });
+appLog.install(console);
+process.on('exit', () => appLog.flush());
 
 const CONFIG_PATH = path.join(app.getPath('userData'), 'config.json');
 const PORT = 3456;
@@ -581,6 +597,7 @@ function buildTray(config) {
     click: (item) => setAutostart(item.checked),
   });
   if (roles.setupDone) appMenu.push({ label: 'Set up this computer...', click: () => openWizard() });
+  appMenu.push({ label: 'Open the log', click: () => openTheLog() });
   template.push({ label: 'App', submenu: appMenu });
 
   template.push({ type: 'separator' });
@@ -631,29 +648,8 @@ function setAutostart(on) {
 // boot. Detect the squatter, name it, and offer a one-click stop — the old
 // behaviour was five silent retries and then nothing.
 
-function isPortFree(port) {
-  return new Promise((resolve) => {
-    const probe = net.createServer();
-    probe.once('error', () => resolve(false));
-    probe.once('listening', () => probe.close(() => resolve(true)));
-    probe.listen(port, '0.0.0.0');
-  });
-}
-
-function findPortOwner(port) {
-  try {
-    const out = execFileSync('powershell', ['-NoProfile', '-Command', `
-      $c = Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-      if ($c) {
-        $p = Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue
-        @{ pid = $c.OwningProcess; name = $p.ProcessName } | ConvertTo-Json -Compress
-      }
-    `], { timeout: 10000, windowsHide: true }).toString().trim();
-    return out ? JSON.parse(out) : null;
-  } catch {
-    return null;
-  }
-}
+// isPortFree (the address the print server really uses, 127.0.0.1) and findPortOwner (off the
+// main thread) are in src/server-watch.js.
 
 function stopPortOwner(owner) {
   try {
@@ -668,8 +664,8 @@ function stopPortOwner(owner) {
 
 async function resolvePortConflict() {
   if (process.platform !== 'win32') return;
-  if (await isPortFree(PORT)) return;
-  const owner = findPortOwner(PORT);
+  if (await serverWatch.isPortFree(PORT)) return;
+  const owner = await serverWatch.findPortOwner(PORT);
   const desc = owner ? `${owner.name} (PID ${owner.pid})` : 'another program';
   if (isAutoStart) {
     // Nobody is at the keyboard on a login-item auto-start: a modal here held
@@ -683,7 +679,11 @@ async function resolvePortConflict() {
     } catch { /* no notifications here */ }
     return;
   }
-  const { response } = await dialog.showMessageBox({
+  // The box is shown beside the start, never in front of it: after an update nobody is at the
+  // desk to click, and a start that waited for the click held back the server, the TV and this
+  // computer's settings row. The server starts at once (and the watchdog retries it each minute);
+  // a click on "Stop it" stops the other program and starts the server again.
+  dialog.showMessageBox({
     type: 'warning',
     title: 'Port 3456 is in use',
     message: `The print server's port is being used by ${desc}.`,
@@ -691,18 +691,36 @@ async function resolvePortConflict() {
     buttons: ['Stop it and continue', 'Continue anyway'],
     defaultId: 0,
     cancelId: 1,
-  });
-  if (response === 0 && owner) {
+  }).then(async ({ response }) => {
+    if (response !== 0 || !owner) return;
+    // The box may have sat on screen while the watchdog started the server: then the port is ours
+    // and the old process number may belong to another program by now. Stop only the same program.
+    if (serverState.status === 'running') return;
+    const now = await serverWatch.findPortOwner(PORT);
+    if (!now || now.pid !== owner.pid || now.name !== owner.name) return;
     stopPortOwner(owner);
-    // Give the OS a moment to release the socket; the server also retries.
+    // Give the OS a moment to release the socket, then start again.
     await new Promise((r) => setTimeout(r, 1500));
-  }
+    startServer(loadConfig() || {});
+  }).catch((e) => console.warn('[port] The question box failed:', e && e.message));
 }
 
 // ─── Print server ─────────────────────────────────────────────────────────────
 
-function startServer(config) {
+// How the last start failed: 'listen' (the port stayed busy; the watchdog tries again) or 'start' (the
+// code could not load: its own box and the repair installer, never repeated). src/server-watch.js.
+let startFailureKind = null;
+const startRetry = serverWatch.createStartRetry();
+
+function startServer(config, opts) {
   if (!roles.print) return;  // a display-only computer runs no print server
+  // The watchdog's quiet retry of a failed listen counts itself; any other start (a person's click,
+  // the launch, the restart of a hung server) starts the count over.
+  if (opts && opts.retry === true) startRetry.begin(); else startRetry.reset();
+  // The caller's copy of config.json can be old: the settings page saves a new printer straight
+  // to the file. Restarting with the old copy put the previous printer back.
+  const onDisk = loadConfig();
+  if (onDisk) { config = onDisk; currentConfig = onDisk; }
   if (serverInstance) {
     // The server that is really bound, whichever listen attempt got there
     // (the object startListening() returns is only the first attempt's).
@@ -757,21 +775,33 @@ function startServer(config) {
     (started.ready || Promise.resolve(started)).then(() => {
       if (serverInstance !== started) return;   // restarted meanwhile
       serverState = { status: 'running', error: null };
+      startFailureKind = null;
       console.log('[server] Print server is listening on port', PORT);
       if (currentConfig) buildTray(currentConfig);
+      // It took the watchdog's retries to get here: say it is back, once.
+      if (startRetry.running()) {
+        try {
+          if (Notification.isSupported()) new Notification({ title: APP_NAME, body: 'The print server is running again. Labels print.' }).show();
+        } catch (e) { console.warn('[alert] Notification failed:', e.message); }
+      }
     }, (err) => {
       if (serverInstance !== started) return;
       serverState = { status: 'failed', error: err && err.message ? err.message : String(err) };
+      startFailureKind = 'listen';
       console.error('[server] Print server could not listen:', serverState.error);
       if (currentConfig) buildTray(currentConfig);
-      try {
-        if (Notification.isSupported()) {
-          new Notification({ title: `${APP_NAME}: labels cannot print`, body: serverState.error }).show();
-        }
-      } catch (e) { console.warn('[alert] Notification failed:', e.message); }
+      // Told once. A retry of the watchdog that fails again stays quiet.
+      if (startRetry.failureNotice()) {
+        try {
+          if (Notification.isSupported()) {
+            new Notification({ title: `${APP_NAME}: labels cannot print`, body: serverState.error }).show();
+          }
+        } catch (e) { console.warn('[alert] Notification failed:', e.message); }
+      }
     });
   } catch (e) {
     serverState = { status: 'failed', error: `${e.message}\n${e.stack || ''}` };
+    startFailureKind = 'start';
     console.error('[server] Print server failed to start:', e);
     // A missing module inside resources/ is the signature of an interrupted
     // or interleaved update (a half-copied node_modules) — not a bug the
@@ -963,6 +993,14 @@ function probeServer(timeoutMs = 2500) {
 // its green tray icon all evening.
 let healthMisses = 0;
 async function watchServer() {
+  // A server that could not listen (another program held the port) is tried again here, quietly,
+  // up to a cap; the first failure was told, and so will be the coming back (startServer).
+  if (roles.print && startRetry.shouldRetry(serverState.status, startFailureKind)) {
+    healthMisses = 0;
+    console.log(`[server] Print server is not running: starting it again (try ${startRetry.tries() + 1} of ${serverWatch.RETRY_MAX}).`);
+    startServer(currentConfig || loadConfig() || {}, { retry: true });
+    return;
+  }
   if (!roles.print || serverState.status !== 'running') { healthMisses = 0; return; }
   if (await probeServer(5000)) { healthMisses = 0; return; }
   healthMisses += 1;
@@ -1128,7 +1166,7 @@ async function startPrintRole({ fromWizard = false } = {}) {
 
   const oldBrandShortcuts = findOldBrandShortcuts();
 
-  await resolvePortConflict();
+  await resolvePortConflict(); // returns at once: the box, if any, is shown beside the start
 
   // The check-in extension goes in its folder before anything else here
   // (src/extension-sync.js); Chrome is restarted below when its files changed.
@@ -1724,7 +1762,13 @@ async function appReady() {
     // Every 2 minutes on the club evening, every 15 the rest of the week (owner 2026-11-03).
     clubEvening: () => require('./src/display/clubNight').clubEveningNow(new Date()),
     // The display log's tail for /settings (worker/src/routes.md 10.7a): display.js writes it here.
-    logTail: () => readLogTail(path.join(userData, 'display', 'display.log')),
+    // A computer that prints sends the app's log (the print server's lines are there); a screen only, the display's own.
+    logTail: () => {
+      const own = () => readLogTail(appLog.file);
+      const screen = () => readLogTail(path.join(userData, 'display', 'display.log'));
+      const first = roles.print ? own() : screen();
+      return first.length ? first : (roles.print ? screen() : own());
+    },
     onStatus: (st) => { console.log('[device]', st.state, st.pending ? `(held: ${JSON.stringify(st.pending)})` : ''); refreshTray(); },
     onSignedOut: (s) => {
       // The app's own sign-in is dropped, as a screen drops its session on a
@@ -1766,6 +1810,25 @@ async function appReady() {
       tag: '[device]',
       log: (m) => console.log(m),
     });
+  }
+  // A print computer stays awake in its club window (Windows' idle sleep only: a closed lid still
+  // sleeps), and after any sleep looks at the printer, the sockets and the sign-in again (13.0.0).
+  {
+    const { powerMonitor, powerSaveBlocker } = require('electron');
+    const hold = powerHold.createPowerHold({
+      blocker: powerSaveBlocker,
+      wanted: () => !!(roles.print && serverModule && typeof serverModule.inStationWindow === 'function' && serverModule.inStationWindow()),
+      log: (m) => console.log(m),
+    });
+    hold.update();
+    setInterval(() => hold.update(), 60_000).unref?.();
+    powerMonitor.on('resume', () => powerHold.afterResume({
+      server: roles.print ? serverModule : null,
+      bell: screenBell,
+      station: () => { if (roles.print && stationKeys) ensureStation().catch(() => {}); },
+      hold,
+      log: (m) => console.log(m),
+    }));
   }
   wizard = createSetupWizard({
     staticDir: path.join(__dirname, 'static'),

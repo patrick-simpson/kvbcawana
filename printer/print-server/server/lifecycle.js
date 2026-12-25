@@ -137,8 +137,8 @@ function recordBootVersionAndMaybeBeacon() {
   if (prev && typeof prev === 'string' && prev !== $config.SERVER_VERSION) {
     const entry = latestChangeEntry();
     const firstLine = entry ? String(entry.body).split('\n', 1)[0].slice(0, 180) : '';
-    $eventBuffer.fireOpsAlert('Club Label Printer updated to v' + $config.SERVER_VERSION,
-      firstLine || 'See the dashboard\u2019s "What\u2019s new" panel for details.');
+    $eventBuffer.fireOpsAlert('KVBC Awana was updated to ' + $config.SERVER_VERSION,
+      firstLine || 'The new version is running.');
   }
   if (shouldSendUpdateBeacon(prev, $config.SERVER_VERSION, $config.config.updateBeacon === true)) {
     console.log(`[update-beacon] Updated ${prev} → ${$config.SERVER_VERSION} and came back cleanly — publishing ops update-ok`);

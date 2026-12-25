@@ -77,7 +77,14 @@ case "$*" in
     done
     echo "eof $$" >> "$D/log"
     ;;
-  *) echo "spawn $*" >> "$D/log" ;;
+  *)
+    echo "spawn $*" >> "$D/log"
+    case "$(head -n 1 "$D/cold" 2>/dev/null)" in
+      sending-hang) echo "AWANA-SENDING"; exec sleep 30 ;;
+      hang) exec sleep 30 ;;
+      sending-ok) echo "AWANA-SENDING" ;;
+    esac
+    ;;
 esac
 exit 0
 ` });
@@ -295,6 +302,37 @@ exit 0
     check('the next label after the rest starts a new helper', count('start') === 1 && count('helper') === 1, logLines().join(' | '));
   }
 
+  console.log('\nthe one-shot PowerShell: a kill for time is unknown only after the script said it was sending');
+  {
+    const cfg = require(path.join(root, 'print-server', 'server', 'config.js')).config;
+    const setCold = (v) => fs.writeFileSync(path.join(D, 'cold'), v ? v + '\n' : '');
+    check('the script writes the marker (and flushes it) right before Print()', printing.LABEL_SCRIPT.includes(`[Console]::Out.WriteLine('${printing.PRINT_SENDING_MARK}'); [Console]::Out.Flush()\n$pd.Print()`), printing.LABEL_SCRIPT.slice(-160));
+    process.env.AWANA_PRINT_HELPER = '0';   // the helper is off: every label goes the one-shot way
+    printing.setScriptTimeoutForTests(500);
+    const saved = cfg.backupPrinterName;
+    cfg.backupPrinterName = 'Backup';
+    resetLog(); setCold('sending-hang');
+    const a = await settle(printing.printLabel(png('cold-a'), 'Fake'));
+    check('killed after the marker: the caller hears it may have printed', !a.ok && a.e.printOutcomeUnknown === true && /may or may not have printed/.test(a.e.message), a.ok ? 'printed' : a.e.message);
+    check('and nothing ran twice: one start, no retry, no backup printer', count('spawn') === 1, logLines().join(' | '));
+    resetLog(); setCold('hang');
+    cfg.backupPrinterName = '';
+    const b = await settle(printing.printLabel(png('cold-b'), 'Fake'));
+    check('killed before the marker: nothing reached the printer, a plain failure after its one retry', !b.ok && !b.e.printOutcomeUnknown && count('spawn') === 2, b.ok ? 'printed' : `${b.e.message} | ${logLines().join(' | ')}`);
+    resetLog(); setCold('sending-ok');
+    const logged = [];
+    const realLog = console.log;
+    console.log = (...x) => { logged.push(x.join(' ')); };
+    let c;
+    try { c = await settle(printing.printLabel(png('cold-c'), 'Fake')); } finally { console.log = realLog; }
+    check('a normal print still works', c.ok === true && count('spawn') === 1);
+    check('and the marker line never reaches the log', !logged.some((l) => l.includes(printing.PRINT_SENDING_MARK)), logged.join(' | '));
+    setCold(''); printing.setScriptTimeoutForTests(15000);
+    cfg.backupPrinterName = saved;
+    process.env.AWANA_PRINT_HELPER = '1';
+    fresh();
+  }
+
   console.log('\n/print: an unknown outcome is never a refusal a station job could re-run');
   {
     const listener = server.startListening();
@@ -306,7 +344,7 @@ exit 0
     check('a /print through the helper', ok.status === 200 && ok.body && ok.body.success === true && count('helper') === 1 && count('spawn') === 0, JSON.stringify(ok) + logLines().join(' | '));
     resetLog(); setModes('die');
     const r = await post('/print', { firstName: 'Eli', lastName: 'Stone', clubName: 'Cubbies', clubberId: '2' });
-    check('answers 500 with outcomeUnknown (job-puller.js: already-spooled, CHECK THE PRINTER)', r.status === 500 && r.body && r.body.outcomeUnknown === true, JSON.stringify(r));
+    check('answers 409 with outcomeUnknown: the extension never sends it again (anything under 500 is final), the job puller reads the flag first (already-spooled, CHECK THE PRINTER)', r.status === 409 && r.body && r.body.outcomeUnknown === true, JSON.stringify(r));
     check('and the label went to the printer once', count('helper') === 1 && count('spawn') === 0, logLines().join(' | '));
     const cfg = require(path.join(root, 'print-server', 'server', 'config.js')).config;
     await sleep(FAST.backoffMaxMs + 100); fresh();
@@ -348,6 +386,32 @@ exit 0
     const ms = Date.now() - t0;
     check('a process that printed through the helper exits by itself', out.status === 0 && /PRINTED 1/.test(out.stdout), `status ${out.status} ${out.signal || ''} ${String(out.stderr).slice(-300)}`);
     check('promptly (no idle helper holding it)', ms < 10000, `${ms} ms`);
+  }
+
+  console.log('\nthe last 200 label timings (print-timings.js): numbers only, p50 and p95');
+  {
+    const { createPrintTimings, KEEP } = require('../print-server/print-timings.js');
+    let saved = null;
+    const timers = [];
+    const t = createPrintTimings({ load: () => null, save: (text) => { saved = text; }, setTimer: (fn) => { timers.push(fn); return 1; } });
+    check('nothing yet: no numbers, no guess', t.summary().labels === 0 && t.summary().draw.p50 === null);
+    for (let i = 1; i <= 100; i++) t.record({ draw: i * 10, turn: 0, print: i * 100, warm: i % 4 !== 0 });
+    const sm = t.summary();
+    check('p50 and p95 of each step (nearest rank)', sm.draw.p50 === 500 && sm.draw.p95 === 950 && sm.print.p50 === 5000 && sm.print.p95 === 9500 && sm.turn.p95 === 0, JSON.stringify(sm));
+    check('warm and cold are counted', sm.warm === 75 && sm.cold === 25 && sm.labels === 100, JSON.stringify(sm));
+    for (let i = 0; i < 300; i++) t.record({ draw: 1, turn: 1, print: 1, warm: true });
+    check('only the last 200 are kept', t.summary().labels === KEEP && KEEP === 200);
+    check('saved once for all of that, after a pause', timers.length === 1 && saved === null);
+    timers[0]();
+    const file = JSON.parse(saved);
+    check('the file holds numbers and true or false, nothing else', Array.isArray(file.rows) && file.rows.length === 200
+      && file.rows.every((r) => Object.keys(r).sort().join() === 'draw,print,turn,warm' && ['number', 'boolean'].includes(typeof r.warm) && typeof r.draw === 'number'), saved.slice(0, 120));
+    const bad = createPrintTimings({ load: () => ({ rows: [{ draw: 5, name: 'Ava', warm: 'yes' }, { draw: -4 }, 'x', null] }), save: () => { throw new Error('disk full'); }, setTimer: (fn) => { fn(); return 1; } });
+    check('a loaded file is cleaned: unknown fields dropped, junk ignored', bad.summary().labels === 1 && !('name' in bad._rows()[0]) && bad._rows()[0].warm === null, JSON.stringify(bad._rows()));
+    check('a disk that will not save never throws', (() => { try { bad.record({ draw: 1 }); return true; } catch { return false; } })());
+    const src = (f) => fs.readFileSync(path.join(__dirname, '..', 'print-server', f), 'utf8');
+    check('check-in prints record it, a demo one does not, and /health shows it',
+      /!isDemo && sent\) \$printing\.printTimings\.record\(/.test(src('server/checkin-print.js')) && /printTiming: \{ \.\.\.\$printing\.printTimings\.summary\(\), helper: helperCounts\(\) \}/.test(src('server/updates.js')));
   }
 
   __suiteFinished = true;

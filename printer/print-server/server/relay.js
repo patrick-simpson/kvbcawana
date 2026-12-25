@@ -10,6 +10,7 @@ const $config = lazy('./config');
 const $http = lazy('./http');
 const $configRoutes = lazy('./config-routes');
 const $feedRoutes = lazy('./feed-routes');
+const $eventBuffer = lazy('./event-buffer');
 const app = $http.app;
 
 // What other modules (and server.js) read from this one; live bindings, so cycles are safe.
@@ -185,6 +186,9 @@ function enqueueRelay(event, body) {
   });
 }
 
+// The words of that notice. The fix is the setup window, which asks for the church passphrase.
+const SIGNED_OUT_NOTICE = 'The church passphrase was changed, so this computer cannot print check-in labels. Open the KVBC Awana icon near the clock and choose Set up this computer.';
+
 // One check at a time: a burst of 401s used to start one per frame, and each
 // that found the session gone rewrote config.json.
 let signInCheck = null;
@@ -208,6 +212,9 @@ async function checkSyncSignInNow() {
       writeConfigPatch((next) => { delete next.syncSession; });
     } catch (e) { console.warn('[sync] Could not clear the session:', e.message); }
     $feedRoutes.clearSettingsPageSessions();
+    // ONE notice, when the sign-in is lost (13.0.0): the session is gone now, so no later check runs this
+    // again. Fixed words, no name. The app shows it as a Windows notification.
+    $eventBuffer.fireOpsAlert('This computer needs to be signed in again', SIGNED_OUT_NOTICE);
     syncStatus = { state: 'signed-out', checkedAt: syncStatus.checkedAt, error: 'The passphrase was changed on another screen. Sign this computer in again with the new one.' };
   }
 }

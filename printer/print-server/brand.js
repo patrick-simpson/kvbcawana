@@ -553,14 +553,14 @@ function warnings() {
     const list = st.fonts.failed.map((f) => `${f} (${st.fonts.reasons[f]})`).join(', ');
     out.push({
       type: 'brandFonts',
-      message: `Label fonts did not load: ${list}. Labels still print, with the older Windows fonts for that text (a club whose own face did not load prints in the standard label fonts). Reinstall or update Club Label Printer to restore them.`,
+      message: `Some label fonts did not load: ${list}. Name tags still print, with the older Windows fonts for that text. Update or reinstall KVBC Awana to fix it.`,
     });
   }
   if (st.marks.failed.length) {
     const list = st.marks.failed.map((k) => `${MARK_NAMES[k] || k} (${st.marks.reasons[k]})`).join(', ');
     out.push({
       type: 'brandMarks',
-      message: `Official club marks did not load: ${list}. When TwoTimTwo's club image cannot be fetched, those labels print the club's letter badge instead. Reinstall or update Club Label Printer to restore them.`,
+      message: `Some club pictures did not load: ${list}. Those name tags print the club's letter instead. Update or reinstall KVBC Awana to fix it.`,
     });
   }
   return out;

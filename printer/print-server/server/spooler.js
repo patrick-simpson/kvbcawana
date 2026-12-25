@@ -19,7 +19,9 @@ Object.defineProperties(exports, {
   cachedPrinterCheck: { enumerable: true, get: () => cachedPrinterCheck },
   checkPrinterWarnings: { enumerable: true, get: () => checkPrinterWarnings },
   clearPrintQueue: { enumerable: true, get: () => clearPrintQueue },
+  lookAtPrinterSoon: { enumerable: true, get: () => lookAtPrinterSoon },
   parseClearQueueResult: { enumerable: true, get: () => parseClearQueueResult },
+  printerStateFromCheck: { enumerable: true, get: () => printerStateFromCheck },
   PRINTER_STATUS_PROBLEMS: { enumerable: true, get: () => PRINTER_STATUS_PROBLEMS },
   printerSetupWarnings: { enumerable: true, get: () => printerSetupWarnings },
   SPOOLER_BACKLOG_JOBS: { enumerable: true, get: () => SPOOLER_BACKLOG_JOBS },
@@ -31,7 +33,7 @@ Object.defineProperties(exports, {
 });
 
 // ── Enhanced health check ────────────────────────────────────────────────────
-let cachedPrinterCheck = { warnings: [], checkedAt: 0, spooler: null };
+let cachedPrinterCheck = { warnings: [], checkedAt: 0, spooler: null, printerStatus: null };
 const PRINTER_CHECK_INTERVAL = 60000; // 60 seconds
 // The probe in flight, if any: /health never waits on one that another
 // caller (or the timer) already started, and never starts a second.
@@ -44,6 +46,51 @@ let printerCheckInFlight = null;
 function startPrinterCheckTimer() {
   const t = setInterval(() => { checkPrinterWarnings().catch(() => {}); }, PRINTER_CHECK_INTERVAL);
   if (t.unref) t.unref();
+}
+
+// One extra look after a label (the desk learns of a printer that went off or ran out of labels
+// within about half a minute, not only at the next minute mark): ~20 s after a label came out,
+// and never more than one extra look in 30 s. A look is the same probe as the timer's, so it
+// costs the same two PowerShell starts, and never runs twice at once.
+const LOOK_AFTER_LABEL_MS = 20000;
+const LOOK_GAP_MS = 30000;
+let lookTimer = null;
+let lastLookAt = 0;
+function lookAtPrinterSoon() {
+  if (lookTimer) return;
+  const wait = Math.max(LOOK_AFTER_LABEL_MS, lastLookAt + LOOK_GAP_MS - Date.now());
+  lookTimer = setTimeout(() => {
+    lookTimer = null;
+    lastLookAt = Date.now();
+    if (printerCheckInFlight) return;
+    printerCheckInFlight = probePrinterWarnings(Date.now()).catch(() => {}).finally(() => { printerCheckInFlight = null; });
+  }, wait);
+  if (lookTimer.unref) lookTimer.unref();
+}
+
+// What the station tells the desk about the printer, from the last look: null (nothing wrong, or
+// not known: the desk keeps its "ready") or {state, detail} with the words the Worker allows.
+// Only Windows' own status or a stuck queue count. Three jobs waiting does not: a family of six
+// has that many for a moment. The detail is a fixed sentence, never a name.
+const PRINTER_STATE_STALE_MS = 3 * 60 * 1000;
+const PRINTER_STATE_WORDS = {
+  1: ['error', 'Windows says the printer is paused'],
+  2: ['error', 'Windows says the printer has an error'],
+  4: ['error', 'Paper jam'],
+  5: ['paper', 'Out of labels'],
+  7: ['paper', 'Paper problem'],
+  8: ['offline', 'Windows says it is offline'],
+};
+function printerStateFromCheck(check, now = Date.now()) {
+  if (!check || !check.checkedAt || now - check.checkedAt > PRINTER_STATE_STALE_MS) return null;
+  const word = PRINTER_STATE_WORDS[Number(check.printerStatus)];
+  if (word) return { state: word[0], detail: word[1] };
+  const s = check.spooler;
+  if (s && !s.unknown) {
+    if (s.errorStatuses && s.errorStatuses.length) return { state: 'error', detail: 'The print queue has an error' };
+    if (s.oldestAgeMs !== null && s.oldestAgeMs >= SPOOLER_STUCK_MS) return { state: 'error', detail: 'A label is stuck in the queue' };
+  }
+  return null;
 }
 
 // ── Windows spooler backlog (#256) ───────────────────────────────────────────
@@ -178,7 +225,7 @@ function spoolerBacklogMessage(printerName, s) {
   if (s.errorStatuses.length) detail.push(`status: ${s.errorStatuses.join(', ')}`);
   if (detail.length) parts.push(` (${detail.join(', ')})`);
   return parts.join('')
-    + '. Labels are NOT coming out — check paper and power, then clear the queue on the Diagnostics tab.';
+    + '. Name tags are not coming out. Check the paper and the power, then press "Clear print queue" on the settings page (Printing, At the laptop, This laptop).';
 }
 
 // Parses PS_CLEAR_QUEUE's output. null unless both counters came back as real
@@ -233,21 +280,21 @@ const PRINTER_STATUS_PROBLEMS = {
 function printerSetupWarnings(name, printers) {
   const chosen = String(name || '').trim();
   if (!chosen) {
-    return [{ type: 'printerUnset', message: 'No name tag printer is chosen, so labels go to Windows\' default printer. Pick the label printer (the D450) in Settings \u2192 Printer.' }];
+    return [{ type: 'printerUnset', message: 'No name tag printer is chosen, so labels go to the Windows default printer. Choose the label printer (the D450) on the settings page (Printing, At the laptop, Printers).' }];
   }
   const out = [];
   if (printers === null) {
-    out.push({ type: 'printerCheckFailed', message: 'Could not query printers' });
+    out.push({ type: 'printerCheckFailed', message: 'Could not check the printers on this computer.' });
     return out;
   }
   const row = (printers || []).find((p) => p && p.Name === chosen);
   if (!row) {
-    out.push({ type: 'printerNotFound', message: `Printer "${chosen}" not found` });
+    out.push({ type: 'printerNotFound', message: `The printer "${chosen}" is not on this computer. Turn it on and check its Bluetooth, or choose another on the settings page (Printing, At the laptop, Printers).` });
     return out;
   }
   const problem = PRINTER_STATUS_PROBLEMS[Number(row.PrinterStatus)];
   if (problem) {
-    out.push({ type: 'printerOffline', message: `Windows says the name tag printer "${chosen}" is ${problem}. Labels will wait in the queue until it is fixed.` });
+    out.push({ type: 'printerOffline', message: `Windows says the name tag printer "${chosen}" is ${problem}. Tags already sent will print when it is back.` });
   }
   return out;
 }
@@ -273,16 +320,16 @@ async function probePrinterWarnings(now) {
   // Check CSV
   try {
     if (!fs.existsSync(csvPath)) {
-      warnings.push({ type: 'csvMissing', message: 'clubbers.csv not found' });
+      warnings.push({ type: 'csvMissing', message: 'The list of children has not arrived yet.' });
     } else {
       const stat = fs.statSync(csvPath);
       const rows = $clubbers.parseCSV(fs.readFileSync(csvPath, 'utf8'));
       if (rows.length === 0) {
-        warnings.push({ type: 'csvEmpty', message: 'clubbers.csv has no data rows' });
+        warnings.push({ type: 'csvEmpty', message: 'The list of children is empty.' });
       }
       const ageHours = (now - stat.mtimeMs) / 3600000;
       if (ageHours > 24) {
-        warnings.push({ type: 'csvStale', message: `clubbers.csv is ${Math.round(ageHours)}h old` });
+        warnings.push({ type: 'csvStale', message: `The list of children is ${Math.round(ageHours)} hours old.` });
       }
       // A roster whose consent columns nobody can read is a silent consent
       // failure (every child prints photographable). Say so, with the values.
@@ -294,8 +341,15 @@ async function probePrinterWarnings(now) {
   // Check printer (Windows, and CUPS on the Linux print station; the spooler
   // backlog probe is Windows-only)
   let spooler = SPOOLER_UNKNOWN;
+  let printerStatus = null;
+  const statusIn = (rows) => {
+    const row = Array.isArray(rows) ? rows.find((p) => p && p.Name === $config.PRINTER_NAME) : null;
+    return row && Number.isFinite(Number(row.PrinterStatus)) ? Number(row.PrinterStatus) : null;
+  };
   if ($config.CUPS_BACKEND) {
-    warnings.push(...printerSetupWarnings($config.PRINTER_NAME, $config.PRINTER_NAME ? await $printing.cupsPrinterRows() : []));
+    const rows = $config.PRINTER_NAME ? await $printing.cupsPrinterRows() : [];
+    warnings.push(...printerSetupWarnings($config.PRINTER_NAME, rows));
+    printerStatus = statusIn(rows);
   } else if (process.platform === 'win32') {
     let printers = null;
     if ($config.PRINTER_NAME) {
@@ -307,6 +361,7 @@ async function probePrinterWarnings(now) {
     }
     const setup = printerSetupWarnings($config.PRINTER_NAME, printers);
     warnings.push(...setup);
+    printerStatus = statusIn(printers);
     const printerFound = !!$config.PRINTER_NAME && !setup.some((w) => w.type === 'printerNotFound' || w.type === 'printerCheckFailed');
 
     // The spooler probe (#256) sits OUTSIDE that try/catch so a queue failure
@@ -319,7 +374,7 @@ async function probePrinterWarnings(now) {
       if (spooler.unknown) {
         warnings.push({
           type: 'spoolerCheckFailed',
-          message: `Could not read the print queue for "${$config.PRINTER_NAME}" — the backlog is unknown, not zero.`,
+          message: `Could not read the print queue for "${$config.PRINTER_NAME}". The number of waiting jobs is not known.`,
         });
       } else if (spooler.stuck) {
         warnings.push({ type: 'spoolerBacklog', message: spoolerBacklogMessage($config.PRINTER_NAME, spooler) });
@@ -327,7 +382,7 @@ async function probePrinterWarnings(now) {
     }
   }
 
-  cachedPrinterCheck = { warnings, checkedAt: now, spooler };
+  cachedPrinterCheck = { warnings, checkedAt: now, spooler, printerStatus };
   // The Bluetooth repair (printer-repair.js) decides from this look whether to reconnect
   // the printer by itself. Windows only, never awaited: /health is not held by a repair.
   if (process.platform === 'win32' && !$config.CUPS_BACKEND) {

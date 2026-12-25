@@ -120,6 +120,15 @@ function startStationWake(o) {
       const s = ws; ws = null;
       if (s) { try { s.close(); } catch { /* already closed */ } }
     },
+    // The computer woke from sleep: the old socket is dead without knowing it. Close it and open a new one now.
+    reopen() {
+      if (stopped) return;
+      if (retryTimer) { clearT(retryTimer); retryTimer = null; }
+      const s = ws;
+      if (s) { ws = null; stats.open = false; if (pingTimer) { clearT(pingTimer); pingTimer = null; } try { s.close(); } catch { /* already closed */ } }
+      retryMs = RETRY_MIN_MS;
+      connect();
+    },
     status: () => ({ ...stats, supported: true }),
   };
 }

@@ -104,6 +104,20 @@ const PORT = Number(process.env.AWANA_TEST_PORT || require('./free-port.cjs')())
     check('and the file is there', fs.existsSync(bufferFile) && fs.statSync(bufferFile).isFile());
   }
 
+  // Last on purpose: these saves each copy the old file to config.json.bak, which the
+  // damaged-file blocks above read back.
+  console.log('\nthe printer picked on the settings page is the one the next label uses');
+  {
+    check('it starts on the printer the environment named', (await get('/health')).printer === 'Fake');
+    const r = await post('/config', { printerName: 'Front Desk Label' });
+    check('the save goes through', r.status === 200, JSON.stringify(r));
+    check('the very next label target is the new printer, no restart', (await get('/health')).printer === 'Front Desk Label');
+    const r2 = await post('/config', { lateGraceMin: 12 });
+    check('an unrelated save keeps the printer', r2.status === 200 && (await get('/health')).printer === 'Front Desk Label');
+    await post('/config', { printerName: '' });
+    check('choosing the Windows default printer clears it, even with a name in the environment', (await get('/health')).printer === '(default)');
+  }
+
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -5,7 +5,8 @@
 //
 // Scrubbed before it leaves the computer: the Windows user folder
 // (C:\Users\<name>\ becomes C:\Users\…\) and any session, passphrase or
-// Bearer value. Nothing in the display log names a child.
+// Bearer value, and " (clubber 123)" is taken out of every line, so a child's
+// number never leaves the computer (the file on the laptop keeps it).
 'use strict';
 
 const fs = require('fs');
@@ -14,6 +15,8 @@ const fs = require('fs');
 const LINES = 100;
 /** Each file is read from its end, at most this much. */
 const READ_BYTES = 64 * 1024;
+
+const CLUBBER_NUMBER = /\s*\(clubber \d+\)/gi;
 
 /** One line with the private parts taken out. @param {string} line */
 function scrubLine(line) {
@@ -56,7 +59,9 @@ function lastLines(file, bytes = READ_BYTES) {
 function readLogTail(file, n = LINES) {
   let lines = lastLines(file);
   if (lines.length < n) lines = [...lastLines(`${file}.1`), ...lines];
-  return lines.slice(-n).map(scrubLine);
+  // The print server's lines name a child by TwoTimTwo number, " (clubber 101)". The file on the laptop keeps it;
+  // what is sent leaves it out.  (Only here, never in scrubLine: the app log writes through scrubLine too.)
+  return lines.slice(-n).map((l) => scrubLine(l).replace(CLUBBER_NUMBER, ''));
 }
 
 module.exports = { LINES, READ_BYTES, scrubLine, readLogTail };
