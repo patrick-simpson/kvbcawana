@@ -63,7 +63,7 @@ const LOOK = Object.freeze({
   tags: { picture: 'printer', tone: 'bad' },
   signin: { picture: 'lock', tone: 'look' },
   check: { picture: 'printer', tone: 'look' },
-  updated: { picture: 'star', tone: 'good' },
+  updated: { picture: 'star', tone: 'look' },
 });
 
 // The update's news says only what is true on every computer, so it has no small line.
@@ -249,11 +249,11 @@ function create(o) {
       x: wa.x + wa.width - width - MARGIN, y: wa.y + wa.height - 120 - MARGIN, width, height: 120,
       useContentSize: true,
       frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
-      alwaysOnTop: true, skipTaskbar: true, show: false, backgroundColor: '#F7F9FC', hasShadow: false,
+      alwaysOnTop: true, skipTaskbar: true, show: false, backgroundColor: '#00000000', hasShadow: false,
       // The keyboard stays where it was: a card that is not focusable never takes it, not even when it is
       // clicked. (On Windows this also keeps it out of the taskbar.)
       focusable: false,
-      title: 'KVBC Awana: a small card',
+      title: 'KVBC Awana: a small card', transparent: true,
       webPreferences: { preload: staticFile('corner-preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
     });
     const mine = win;
