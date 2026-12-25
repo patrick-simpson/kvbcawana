@@ -24,11 +24,12 @@ function countSteps(name) {
  * The page of one question.
  * @param {string} name
  * @param {{ title: string, show?: string, layout?: string }} how
- * @param {(page: any) => any} ask   makes what is asked, and gives { body, note, answer, refused, skip, nothing }:
+ * @param {(page: any) => any} ask   makes what is asked, and gives { body, note, answer, after, refused, skip, nothing }:
  *   body       what stands under the title; it scrolls when there is too much of it
  *   note       what has to stay in sight under it, such as a warning. May be left out.
  *   answer()   { patch } with what was chosen, in kvbc.setup.save's names; { say } when something is missing;
  *              { said } when it is done already (the passphrase); null for nothing. May be a promise.
+ *   after      what stands under the line that says what came of a press. May be left out.
  *   refused()  main.js said no to it. May be left out.
  *   skip       a quiet way past the question: { label, more, patch }. May be left out.
  *   nothing    true when there is nothing to choose now, so nothing to save either. May be left out.
@@ -98,7 +99,7 @@ const question = (name, { title, show, layout = 'side' }, ask) => ({
     const q = ask(page);
     body.append(...[q.body].flat(2).filter(Boolean));
     if (q.skip) body.append(el('div', { class: 'skip' }, link(q.skip.label, () => onward(q.skip.patch)), el('p', {}, q.skip.more)));
-    form.append(body, q.note || '', place, el('div', { class: 'q-foot' }, button(say.back, back), !first && !q.nothing && el('p', {}, say.untilDone), send));
+    form.append(body, q.note || '', place, q.after || '', el('div', { class: 'q-foot' }, button(say.back, back), !first && !q.nothing && el('p', {}, say.untilDone), send));
     form.addEventListener('submit', (event) => { event.preventDefault(); press(); });
 
     page.root = layout === 'both'
@@ -158,7 +159,27 @@ Pages.sign = question('sign', { title: SAY.setup.sign, show: 'lock' }, (page) =>
   box.addEventListener('input', () => { box.setAttribute('aria-invalid', 'false'); page.touch(); });
   page.keyboard = box;
   const is = signed ? (page.first ? say.signRight : say.signIn) : !page.first && Setup.now.signedIn === 'not known' ? say.signUnsure : '';
+
+  // The answer to a passphrase can be "Press Start printing, then sign in again." That button is the first page's; here it is too.
+  const start = el('div', { class: 'btns start' });
+  function offer() {
+    const { button: first, second, rows } = page.app.state.answer;
+    const there = [first, second, ...rows.map((row) => row.action)].find((a) => a && a.action === 'start-printing');
+    const on = start.contains(document.activeElement);
+    start.replaceChildren(...(there ? [button(there.label, press, { look: 'small', key: there.action })] : []));
+    if (on) (start.querySelector('.btn') || box).focus();
+    page.app.fit();
+  }
+  async function press() {
+    const answered = await page.app.act('start-printing');
+    if (!answered || page.gone) return;
+    page.tell(answered);
+    if (answered.ok) start.replaceChildren();
+    box.focus();                                              // the passphrase is next, or the same button once more
+  }
+  page.watch = () => { if (start.children.length > 0) offer(); };
   return {
+    after: start,
     body: [el('p', { class: 'see', id: 'why' }, print ? say.signTags : say.signTv, is && el('b', { class: 'is' }, is)), box],
     skip: page.first && !signed && { label: say.skip, more: print ? say.skipTags : say.skipTv, patch: { skipped: true } },
     async answer() {
@@ -166,7 +187,7 @@ Pages.sign = question('sign', { title: SAY.setup.sign, show: 'lock' }, (page) =>
       const answered = await send();
       if (!answered) return null;
       await Setup.load(page.app.kvbc);
-      if (!answered.ok) { box.setAttribute('aria-invalid', 'true'); return { say: answered.say }; }
+      if (!answered.ok) { box.setAttribute('aria-invalid', 'true'); if (!page.gone) offer(); return { say: answered.say }; }
       return page.first ? { patch: { signed: true, skipped: false } } : { said: answered };
     },
   };

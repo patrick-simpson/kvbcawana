@@ -77,6 +77,48 @@ describe('which printer', () => {
   });
 });
 
+describe('the passphrase, while the part that prints is not running', () => {
+  const HALF = 'The passphrase is right, but the part that prints is not running. Press Start printing, then sign in again.';
+  it('the button it speaks of is right under the line, and the keyboard goes back to the passphrase', async () => {
+    const pc = computer({ signedIn: 'not known' });
+    pc.half = HALF;
+    let says = { ok: false, say: 'It did not start. Restart this computer.', page: '', card: '' };
+    const w = await setUp(pc, 'sign', 'setup', { act: () => says });
+    await w.state(told('both:stopped'));
+    assert.equal(w.button('Start printing'), null, 'nobody has asked for it yet');
+    await w.type('passphrase', pc.PASS);
+    await w.send();
+    assert.deepEqual(w.told(), { say: HALF, role: 'alert' });
+    w.button('Start printing').focus();
+    await w.press('Start printing');
+    assert.deepEqual(w.did.acts, [['start-printing']]);
+    assert.deepEqual(w.told(), { say: says.say, role: 'alert' });
+    assert.ok(w.button('Start printing'), 'it did not start, so it can be pressed again');
+    assert.equal(w.doc.activeElement, w.key_('passphrase'));
+    says = { ok: true, say: 'It is running.', page: '', card: '' };
+    pc.half = '';
+    await w.press('Start printing');
+    assert.deepEqual(w.told(), { say: 'It is running.', role: 'status' });
+    assert.equal(w.button('Start printing'), null);
+    await w.type('passphrase', pc.PASS);
+    await w.send();
+    assert.equal(w.at(), 'setup');
+    // It came back by itself while they read: the button goes, and the keyboard is not lost with it.
+    pc.half = HALF;
+    await w.turn('sign', 'setup');
+    await w.type('passphrase', pc.PASS);
+    await w.send();
+    w.button('Start printing').focus();
+    await w.state(told('both:ready'));
+    assert.equal(w.button('Start printing'), null);
+    assert.equal(w.doc.activeElement, w.key_('passphrase'));
+    // A passphrase that is simply wrong, with all well, offers nothing.
+    await w.type('passphrase', 'red');
+    await w.send();
+    assert.equal(w.button('Start printing'), null);
+  });
+});
+
 describe('what is said out loud', () => {
   it('a change is said once, also when the list draws itself again with something newer', async () => {
     const pc = computer();
