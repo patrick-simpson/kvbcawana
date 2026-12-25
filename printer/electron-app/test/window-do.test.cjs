@@ -104,6 +104,12 @@ describe('name tags', () => {
     }
   });
 
+  it('with no label printer chosen no test tag is sent: it says so and opens the page that chooses one', async () => {
+    const { w, r } = await press({ printerName: '' }, 'print-test-tag');
+    assert.deepEqual(r, { ok: false, say: 'No label printer is chosen yet.', page: 'printer', card: '' });
+    assert.deepEqual(w.calls, []);
+  });
+
   it('two quick presses are one test tag', async () => {
     const w = world();
     const [a, b] = await Promise.all([w.act.do('print-test-tag'), w.act.do('print-test-tag')]);

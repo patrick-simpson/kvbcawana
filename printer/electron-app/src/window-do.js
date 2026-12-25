@@ -125,6 +125,7 @@ function createWindowDo(deps) {
     'open-checkin': () => openCheckin(''),
     'print-missing-tag': () => openCheckin(SAY.reprint),
     'print-test-tag': async () => {
+      if (!deps.printerName()) return no(SAY['no-printer'], 'printer');
       if (testing) return no(SAY.testGoing);
       testing = true;
       try {
