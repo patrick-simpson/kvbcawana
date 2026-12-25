@@ -242,6 +242,17 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
     }
   });
 
+  it('the documents say Reset this PC clears the data and that Forget only takes the computer off the Screens list (words-5)', () => {
+    for (const rel of ['docs/SETUP.md', 'SECURITY.md']) {
+      const t = read(rel).replace(/\s+/g, ' ');
+      assert.match(t, /Reset this PC\*\* and choose \*\*Remove everything\*\*\./, rel);
+      assert.match(t, /press \*\*Forget\*\* on its row\. Forget only takes it off that list; it clears nothing on the computer/, rel);
+      assert.doesNotMatch(t, /forget (it|this computer)\b/i, `${rel} tells people to forget a computer as if that cleared it`);
+    }
+    const screens = fs.readFileSync(path.join(PRINTER, '..', 'lobby', 'src', 'components', 'settings', 'screens.jsx'), 'utf8');
+    assert.match(screens, />Forget<\/button>/, 'the Forget button the documents name');
+  });
+
   it('a step nobody has tried on the printer is listed as untried and is not in any card', () => {
     assert.ok(help.untried.length >= 2);
     const all = allText().join(' ');

@@ -117,7 +117,7 @@ The roster, the allergy notes, guardian contacts and the history sit as plain fi
 
 ## 6. Before this computer leaves the church
 
-Uninstalling the app does not remove the children's records: they stay in `%APPDATA%\awana-label-printer\`. When a computer is given away, sold or thrown out, forget it on the settings page (under Screens, if it is listed), then use Windows' **Reset this PC** and choose **Remove everything**. See [SECURITY.md](../SECURITY.md#before-this-computer-leaves-the-church).
+Uninstalling the app does not remove the children's records: they stay in `%APPDATA%\awana-label-printer\`. When a computer is given away, sold or thrown out, use Windows' **Reset this PC** and choose **Remove everything**. That is what clears the children's records. Then, if the computer is listed on the settings page under Screens, press **Forget** on its row. Forget only takes it off that list; it clears nothing on the computer. See [SECURITY.md](../SECURITY.md#before-this-computer-leaves-the-church).
 
 ## 7. Church configuration
 

@@ -92,10 +92,11 @@ leaves the whole data folder (`%APPDATA%\awana-label-printer\`) in place.
 ### Before this computer leaves the church
 
 The data folder stays when the app is uninstalled. To clear a computer that is
-being given away, sold or thrown out: on the settings page, under Screens,
-forget this computer if it is listed; then use Windows' **Reset this PC** and
+being given away, sold or thrown out, use Windows' **Reset this PC** and
 choose **Remove everything**. That clears the roster, history, attendance, sign-in
-and Chrome in one go. (There is no button in the app that wipes the children's
+and Chrome in one go. Then, if the computer is listed on the settings page under
+Screens, press **Forget** on its row. Forget only takes it off that list; it clears
+nothing on the computer. (There is no button in the app that wipes the children's
 data: the roster is where the allergy sign on a tag is read from.)
 
 `leaders.json` (remembered leader name tags) holds **adult volunteers' names
