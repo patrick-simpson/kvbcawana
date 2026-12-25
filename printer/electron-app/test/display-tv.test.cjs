@@ -414,7 +414,7 @@ describe('a screen sent from a phone outside club hours (display-3)', () => {
 
 describe('from one screen to the next without the Windows desktop (display-1)', () => {
   const { LAPTOP } = require('./display-world.cjs');
-  const { DRAWN_MS, FADE_MS, leaveAs, opacityAt } = require('../src/display/handover');
+  const { DRAWN_MS, FADE_MS, KEEP_MS, leaveAs, opacityAt } = require('../src/display/handover');
   const TV_RECT = { x: 1920, y: 0, width: 1920, height: 1080 };
   const PROJECTOR = 'https://awana.kvbchurch.org/lobby/countdown.html';
   const LOBBY = 'https://awana.kvbchurch.org/lobby/index.html';
@@ -492,17 +492,77 @@ describe('from one screen to the next without the Windows desktop (display-1)', 
     expect(w.logText().includes('has not drawn itself yet')).toBe(true);
   });
 
-  it('a page that cannot load is not waited for: its card is, and the TV goes to it', async () => {
+  /** Windows says there is nobody there; the app loads the card, and the card arrives (Electron 44 gives a file a 200). */
+  async function cannotLoad(win) {
+    win.emit('ready-to-show'); // the empty error page has painted
+    win.webContents.emit('did-fail-load', {}, -106, 'ERR_INTERNET_DISCONNECTED', win.webContents.url, true);
+    win.webContents.emit('did-navigate', {}, win.webContents.url, 200);
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+  }
+
+  it('a page that cannot load: the old screen keeps the TV for 10 seconds while the new one is tried again, then its card comes', async () => {
+    expect(KEEP_MS < DRAWN_MS).toBe(true); // or the card would go up unasked
+    const old = await up();
+    w.display.showScreen('projector');
+    await cannotLoad(w.tv());
+    await pass(KEEP_MS - S);
+    expect([w.seen() === old, old.opacity, old.webContents.crashed, address()]).toEqual([true, 1, 0, LOBBY]);
+    expect(w.fetched).toEqual([PROJECTOR, PROJECTOR, PROJECTOR]);
+    await pass(4 * S);
+    expect([address(), old.dead]).toEqual(['file:///offline.html?card=dark', true]);
+    expect(w.logText().includes('has not drawn itself yet')).toBe(false);
+    // From now on it is asked twice a minute, as whenever the card is up.
+    const asked = w.fetched.length;
+    await pass(5 * MIN);
+    expect(w.fetched.length - asked <= 10).toBe(true);
+  });
+
+  it('the page answers within those 10 seconds: nobody ever sees the card', async () => {
     const old = await up();
     w.display.showScreen('projector');
     const next = w.tv();
-    next.emit('ready-to-show'); // the empty error page has painted
-    next.webContents.emit('did-fail-load', {}, -106, 'ERR_INTERNET_DISCONNECTED', PROJECTOR, true);
+    await cannotLoad(next);
+    await pass(2 * S);
+    w.fetch = () => Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve('') });
+    await pass(2 * S);
+    expect([next.webContents.url, w.seen() === old]).toEqual([PROJECTOR, true]);
+    await drawn(next);
+    await pass(3 * S);
+    expect([address(), old.dead]).toEqual([PROJECTOR, true]);
+    await pass(MIN);
+    expect(next.webContents.loads).toEqual([PROJECTOR, 'file:///offline.html?card=dark', PROJECTOR]);
+  });
+
+  it('a site that answers with an error page: that page is never what the TV goes to', async () => {
+    const old = await up();
+    w.display.showScreen('projector');
+    const next = w.tv();
+    next.emit('ready-to-show');
+    next.webContents.emit('did-navigate', {}, PROJECTOR, 503); // and a slow computer is still at the card
     await pass(2 * S);
     expect(w.seen()).toBe(old);
     next.webContents.emit('did-navigate', {}, next.webContents.url, 200);
-    await pass(3 * S);
+    await pass(5 * S);
+    expect(w.seen()).toBe(old);
+    await pass(6 * S);
     expect([address(), old.dead]).toEqual(['file:///offline.html?card=dark', true]);
+  });
+
+  it('with nothing worth keeping on the TV the card comes at once', async () => {
+    // A screen that opens over the Windows desktop.
+    start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
+    await cannotLoad(w.tv());
+    expect(address()).toBe('file:///offline.html?card=club');
+    w.display.stop(); w = null; mock.timers.reset();
+    // Cast is off: its window is only black.
+    await up();
+    w.display.castOn();
+    await drawn(w.tv());
+    await pass(3 * S);
+    w.display.castOff();
+    await cannotLoad(w.tv());
+    await pass(3 * S);
+    expect(address()).toBe('file:///offline.html?card=club');
   });
 
   it('changed twice before the first was up: the TV goes from the old one straight to the last one', async () => {

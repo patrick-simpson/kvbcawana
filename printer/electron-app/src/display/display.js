@@ -40,7 +40,7 @@ const { createPenWatch } = require('./pen-watch');
 const { createInkClear, HUSH_MS } = require('./ink-clear');
 const { previewOpenUntil, PREVIEW_POLL_MS } = require('./classroom-preview');
 const { ANSWER_MS, BEAT_MS, createHeartbeat } = require('./heartbeat');
-const { leaveAs } = require('./handover');
+const { AGAIN_MS, leaveAs } = require('./handover');
 const { createStage } = require('./stage');
 
 const APP_NAME = 'KVBC Awana';
@@ -393,15 +393,18 @@ function createDisplay(opts) {
    * The next try. The card stays still meanwhile: the address is asked out of sight, and the
    * TV goes to it only once it answers. After three crashes the page is simply loaded: its
    * address was never the trouble, and with no internet it may still open from its saved copy.
+   * While the screen before still has the TV the tries come quickly: a page that answers
+   * before the card gets the TV (KEEP_MS) goes up as if nothing had happened.
    */
   function tryAgainLater(wc, crashed) {
     clearTimeout(retryTimer);
+    const soon = !crashed && coming && stage.working();
     retryTimer = setTimeout(async () => {
       if (!cardUp(wc)) return;
       const go = crashed || await addressAnswers(pageUrl());
       if (!cardUp(wc)) return;
       if (go) lobby.loadURL(pageUrl()); else tryAgainLater(wc, false);
-    }, RETRY_LOAD_MS);
+    }, soon ? AGAIN_MS : RETRY_LOAD_MS);
   }
 
   async function addressAnswers(url) {

@@ -12,7 +12,7 @@
 // life, so only a window about to close ever gets it.
 'use strict';
 
-const { CLOSE_MS, DRAWN_MS, FADE_MS, SETTLE_MS, STEP_MS, opacityAt } = require('./handover');
+const { CLOSE_MS, DRAWN_MS, FADE_MS, KEEP_MS, SETTLE_MS, STEP_MS, opacityAt } = require('./handover');
 
 // Has the page drawn itself? Loaded, its lettering and its first pictures there. Every wait has
 // its own limit: a picture that never comes must not hold the TV. It never waits for a frame,
@@ -37,11 +37,13 @@ const SETTLED = `new Promise((r) => requestAnimationFrame(() => requestAnimation
  *   later: display.js's timer (they all end with the display); calm: Windows is set to show no animations
  */
 function createStage({ later, calm = () => false }) {
-  /** @type {{ win: Electron.BrowserWindow, id: string } | null} */
+  /** @type {{ win: Electron.BrowserWindow, id: string, dark?: boolean } | null} */
   let before = null;
   let leaving = null; // the `before` that is fading at the end of the hours
   const wait = (ms) => new Promise((r) => { later(r, ms); });
   const covering = () => Boolean(before) && !before.win.isDestroyed();
+  // The screen before still shows its page: a window that went dark has nothing worth keeping.
+  const working = () => covering() && !before.dark;
   // Its window is in front on a TV of its own. (On a one-monitor computer the screen is an
   // ordinary window, and the next one simply comes up over it.)
   const inFront = () => covering() && before.win.isAlwaysOnTop();
@@ -73,20 +75,26 @@ function createStage({ later, calm = () => false }) {
 
   return {
     covering,
+    working,
     drop,
     /** The window of the screen before, and which screen that was; null when there is none. */
     held: () => (covering() ? { ...before } : null),
     /** @param {Electron.BrowserWindow} win @param {string} id */
     hold(win, id) { drop(); before = { win, id }; },
     /** Its page ends now; the window stays, in its plain color. */
-    darken() { try { if (covering()) before.win.webContents.forcefullyCrashRenderer(); } catch { /* it ended already */ } },
+    darken() {
+      if (!covering()) return;
+      before.dark = true;
+      try { before.win.webContents.forcefullyCrashRenderer(); } catch { /* it ended already */ }
+    },
     /** The next window was just placed or shown: the old one stays in front of it. */
     keepInFront() { if (inFront()) before.win.moveTop(); },
 
     /**
      * Resolves when the page in `win` has drawn itself: true, or false when it had DRAWN_MS
-     * and did not. A page that cannot load never arrives, so its card (offline.html) is what
-     * is waited for. Called before the page is loaded.
+     * and did not. A page that cannot load never arrives: its card (offline.html) does, and
+     * that counts only after KEEP_MS while the screen before is still there to look at.
+     * display.js tries the page again meanwhile. Called before the page is loaded.
      * @param {Electron.BrowserWindow} win
      * @returns {Promise<boolean>}
      */
@@ -96,6 +104,7 @@ function createStage({ later, calm = () => false }) {
         let page = 0; // counts the pages this window was given; only the newest one's answer counts
         let painted = false;
         let ready = false;
+        const since = Date.now();
         const limit = later(() => end(false), DRAWN_MS);
         const end = (/** @type {boolean} */ inTime) => {
           clearTimeout(limit);
@@ -103,10 +112,15 @@ function createStage({ later, calm = () => false }) {
           resolve(inTime);
         };
         const check = () => { if (painted && ready) end(true); };
-        const ask = () => {
+        const ask = (/** @type {any} */ _event, /** @type {string} */ url, /** @type {number} */ code) => {
           const mine = ++page;
           ready = false;
-          const answer = () => { if (page === mine) { ready = true; check(); } };
+          if (code >= 400) return; // the site's own error page: the card is on its way
+          const answer = async () => {
+            const card = url.startsWith('file:');
+            while (card && page === mine && working() && Date.now() - since < KEEP_MS) await wait(250);
+            if (page === mine) { ready = true; check(); }
+          };
           try { wc.mainFrame.executeJavaScript(DRAWN).then(answer, () => {}); } catch { /* it is gone: the next one is asked */ }
         };
         wc.on('did-navigate', ask);

@@ -10,6 +10,8 @@
 'use strict';
 
 const DRAWN_MS = 12 * 1000; // the longest the TV waits for the next page to draw itself
+const KEEP_MS = 10 * 1000; // how long the old screen stays when the next page cannot load, before its card gets the TV
+const AGAIN_MS = 3 * 1000; // how often the next page is tried again meanwhile
 const SETTLE_MS = 1000; // the longest wait for its first pictures once it is really up
 const FADE_MS = 700;
 const CLOSE_MS = 600; // at the end of the hours, when nothing comes after it
@@ -46,4 +48,4 @@ function opacityAt(ms, length = FADE_MS) {
   return 1 - k * k * (3 - 2 * k);
 }
 
-module.exports = { DRAWN_MS, SETTLE_MS, FADE_MS, CLOSE_MS, STEP_MS, leaveAs, opacityAt };
+module.exports = { DRAWN_MS, KEEP_MS, AGAIN_MS, SETTLE_MS, FADE_MS, CLOSE_MS, STEP_MS, leaveAs, opacityAt };
