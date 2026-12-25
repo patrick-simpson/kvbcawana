@@ -208,6 +208,15 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
     }
   });
 
+  it('a step for one kind of computer names a step that is there and a job the app has; every computer is left with one', () => {
+    const some = help.problems.filter((c) => c.needs);
+    assert.ok(some.length > 0);
+    for (const c of some) {
+      for (const [n, job] of Object.entries(c.needs)) assert.ok(c.steps[Number(n) - 1] && ['tags', 'screen'].includes(job), `${c.id}: ${n} ${job}`);
+      assert.ok(Object.keys(c.needs).length < c.steps.length, c.id);
+    }
+  });
+
   it('every button name used is in names, and is still the text of the file it names', () => {
     for (const [key, n] of Object.entries(help.names)) {
       const text = fs.readFileSync(path.join(REPO, n.in), 'utf8');

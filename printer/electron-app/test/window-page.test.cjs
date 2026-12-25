@@ -452,10 +452,25 @@ describe('Help', () => {
           await w.page().querySelector('.steps').querySelectorAll('button')[i].click();
         }
         for (const [action, value] of w.did.acts) assert.ok(checkAction(action, value, roles(state)).ok, `${name} ${card.id}: ${action}`);
-        if (name === 'tv:up' && card.id !== 'tv') assert.deepEqual(w.did.acts, [], `${card.id} offers a printer button on a TV computer`);
+        if (name === 'tv:up' && card.id !== 'tv') assert.deepEqual(w.did.acts, card.id === 'signedout' ? [['sign-in']] : [], `${card.id} offers a printer button on a TV computer`);
         if (name === 'both:check' && card.id === 'stopped') assert.deepEqual(w.did.acts, [['fix-printer'], ['print-test-tag']]);
       }
     }
+  });
+
+  it('a computer that only runs a TV is told how to sign in for Cast, and not to write tags by hand', async () => {
+    const w = await openWindow();
+    await w.state(told('tv:castout'));
+    await w.turn('help', 'signedout');
+    assert.match(words(w.page()), /Name tags and Cast need this computer signed in/);
+    assert.doesNotMatch(words(w.page()), /by hand|No tags/);
+    assert.deepEqual(w.page().querySelectorAll('.steps .n').map(words), ['1', '2', '3']);
+    await w.press('Sign in');
+    assert.deepEqual(w.did.acts, [['sign-in']]);
+    await w.state(told('both:signedout'));
+    await w.turn('help', 'signedout');
+    await w.press('Write tags by hand');
+    assert.equal(words(w.page().querySelector('h1')), help.paper.title);
   });
 
   it('the paper way is one tap from the list and from each card that needs it, and is a page of its own', async () => {

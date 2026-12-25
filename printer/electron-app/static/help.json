@@ -1,5 +1,5 @@
 {
-  "_about": "The words of the 'What do I do now?' cards, written once. The window of KVBC Awana 13 shows them (static/window/page-help.js), the desk sheet is made from them, and electron-app/test/help-words.test.cjs checks them. [[key]] marks a button's name: it must be in names, and its text must still be in the file named in `in`. A name with an `action` (src/window-actions.js) or a `page` is a button of the window itself: the card shows that button beside the step, on a computer that has the job for it. Each card is under 60 words. Made-up names only.",
+  "_about": "The words of the 'What do I do now?' cards, written once. The window of KVBC Awana 13 shows them (static/window/page-help.js), the desk sheet is made from them, and electron-app/test/help-words.test.cjs checks them. [[key]] marks a button's name: it must be in names, and its text must still be in the file named in `in`. A name with an `action` (src/window-actions.js) or a `page` is a button of the window itself: the card shows that button beside the step, on a computer that has the job for it. `needs` on a card: the number of a step, and the job a computer must have (`tags` or `screen`) for the window to show that step. Each card is under 60 words. Made-up names only.",
   "names": {
     "fixit": {
       "text": "Fix it",
@@ -146,12 +146,14 @@
     {
       "id": "signedout",
       "title": "It says signed out.",
-      "see": "The window says this computer is signed out.",
+      "see": "The window asks someone to sign in.",
       "steps": [
-        "Tags cannot come in while it is signed out.",
+        "Name tags and Cast need this computer signed in.",
         "Click [[signin]]. Type the church passphrase.",
-        "Do not know it? [[byhand]] and ask a director."
+        "Do not know it? Ask a director.",
+        "No tags coming out? [[byhand]] until then."
       ],
+      "needs": { "4": "tags" },
       "sheet": false
     },
     {

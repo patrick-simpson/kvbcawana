@@ -28,9 +28,16 @@ const Help = {
   works(name, { answer, scene }) {
     if (name.page) return Object.hasOwn(Pages, name.page);
     if (!name.action) return false;
+    if (name.action === 'sign-in') return true;                                                         // tags and Cast both need it
     if (name.action === 'looked-at-printer') return answer.id === 'check' || answer.id === 'checkmany';  // only when something asks
     return Boolean(['reload-screen', 'show-screen'].includes(name.action) ? scene.tv : scene.printer);
   },
+
+  /** The steps of a card for this computer: one about a job it does not have is left out (help.json `needs`). */
+  steps: (card, { scene }) => card.steps.filter((_, i) => {
+    const job = (card.needs || {})[i + 1];
+    return !job || Boolean({ tags: scene.printer, screen: scene.tv }[job]);
+  }),
 
   /** What is wrong right now, as a card: '' while nothing is. */
   now: ({ answer, scene }) => (scene.mood === 'calm' ? '' : answer.card),
@@ -115,11 +122,11 @@ function helpCard(app, id) {
     show: (wanted === 'printer' || wanted === 'tv') && !scene[wanted] ? 'laptop' : wanted,
     changed(state) {
       now.set(state);
-      const key = Object.values(HELP.names).map((name) => Help.works(name, state)).join();
+      const key = [Help.steps(card, state).length, ...Object.values(HELP.names).map((name) => Help.works(name, state))].join();
       if (key === was) return;
       was = key;
       const on = list.contains(document.activeElement) && document.activeElement.getAttribute('data-key');
-      list.replaceChildren(steps(card.steps.map((step) => Help.text(step, state, press))));
+      list.replaceChildren(steps(Help.steps(card, state).map((step) => Help.text(step, state, press))));
       if (on) (list.querySelector(`[data-key="${on}"]`) || list.closest('.sheet-in').querySelector('h1')).focus({ preventScroll: true });
     },
   };
