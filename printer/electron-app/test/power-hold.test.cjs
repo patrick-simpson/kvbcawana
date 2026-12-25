@@ -63,7 +63,7 @@ describe('after the computer wakes', () => {
   it('the print server answers it: a fresh printer look, the socket reopened, the puller kicked', () => {
     const st = fs.readFileSync(path.join(__dirname, '..', '..', 'print-server', 'server', 'station.js'), 'utf8').replace(/\r\n/g, '\n');
     const fn = st.slice(st.indexOf('function afterWake()'), st.indexOf('/** Add nights from sealed history'));
-    assert.match(fn, /cachedPrinterCheck\.checkedAt = 0;/);
+    assert.match(fn, /\$spooler\.lookAgain\(\);/);
     assert.match(fn, /checkPrinterWarnings\(\)/);
     assert.match(st, /cloudNudge = \(\) => \{ wake\.reopen\(\); stopPull\.kick\(\); \};/);
     assert.match(fs.readFileSync(path.join(__dirname, '..', '..', 'print-server', 'server.js'), 'utf8'), /afterWake: \$station\.afterWake, inStationWindow: \$station\.inStationWindow/);

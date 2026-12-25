@@ -556,7 +556,9 @@ app.post('/printer/clear-queue', async (req, res) => {
     const result = await $spooler.clearPrintQueue(target);
     if (!result) return res.status(500).json({ error: 'Could not clear the print queue' });
     // So the next /health tells the truth instead of a 60s-stale backlog.
+    // The queue is empty now: what the last look saw is no longer true, so it is dropped too.
     $spooler.cachedPrinterCheck.checkedAt = 0;
+    $spooler.cachedPrinterCheck.lookedAt = 0;
     console.log(`[queue] Cleared ${result.removed} job(s) on ${target}${result.failed ? `, ${result.failed} refused` : ''}`);
     return res.json({ ok: true, printer: target, removed: result.removed, failed: result.failed });
   } catch (e) {
