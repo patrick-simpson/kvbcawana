@@ -4,30 +4,9 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { scene, MOODS, FRONTS, TONES, CHIP_WORDS } = require('../src/window-scene');
 const { answer, STATES } = require('../src/answer');
-const { nothingKnown, NOT_KNOWN } = require('../src/window-facts');
+const { NOT_KNOWN } = require('../src/window-facts');
+const { facts, PRINT_ONLY, TV_ONLY, GONE, MIN, NOW } = require('./window-states.cjs');
 
-const MIN = 60 * 1000;
-const NOW = Date.UTC(2027, 0, 6, 23, 15); // Wednesday, January 6, 2027, 6:15 pm at the church
-
-/** A computer that prints and runs the lobby TV, on a good club night. `patches`: {part: {fact: value}}. */
-function facts(...patches) {
-  const f = nothingKnown(NOW);
-  const base = {
-    computer: { setUp: 'yes', name: 'Check-in desk', tags: 'yes', screen: 'yes', version: '13.0.0' },
-    server: { state: 'running', gaveUp: 'no' }, signIn: { tags: 'in', app: 'in' }, station: { state: 'taking' }, internet: { state: 'ok' },
-    printer: { name: 'D450 BT', state: 'ok', lookedAt: NOW - 30000, ageMs: 30000, fixing: 'no' },
-    labels: { printing: 'no', waiting: 0, check: 0, failing: 'no', today: 12, lastAt: NOW - MIN, practice: 'no' },
-    children: { count: 84, readAt: NOW - 24 * 60 * MIN },
-    screen: { id: 'lobby', cast: 'no', from: 16 * 60, until: 20 * 60, tvName: 'LG TV', up: 'yes', why: 'schedule', tv: 'there', page: 'ok' },
-    update: { state: 'up to date' },
-    night: { today: 'yes', phase: 'check-in', next: '2027-01-06', date: '2027-01-06', minutes: 18 * 60 + 15 },
-  };
-  for (const from of [base, ...patches]) for (const [k, v] of Object.entries(from)) Object.assign(f[k], v);
-  return f;
-}
-const PRINT_ONLY = { computer: { screen: 'no' }, screen: { id: NOT_KNOWN, up: NOT_KNOWN } };
-const TV_ONLY = { computer: { tags: 'no' }, printer: { name: NOT_KNOWN, state: NOT_KNOWN }, labels: { printing: NOT_KNOWN, failing: NOT_KNOWN, check: NOT_KNOWN, practice: NOT_KNOWN }, server: { state: NOT_KNOWN }, signIn: { tags: NOT_KNOWN } };
-const GONE = { internet: { state: 'gone', since: NOW - 3 * MIN, lastTry: NOW - 1000 } };
 const look = (...patches) => { const f = facts(...patches); const a = answer(f); return { ...scene(f, a), id: a.id }; };
 
 describe('all is well', () => {
