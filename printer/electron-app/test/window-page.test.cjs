@@ -397,6 +397,12 @@ describe('the picture draws nothing the app does not know', () => {
     assert.doesNotMatch(read('art.js').replace(/^\/\/.*$/gm, ''), /lamp|cord|plug/i);
   });
 
+  it('the names over the things can be read from across the desk: no smaller than 15 points, however low the picture is', () => {
+    assert.match(css, /\.chip-name \{[^}]*font-size: max\(\.62em, 15px\);/);
+    const word = Number(/between\((\d+), 24 \* unit/.exec(read('stage.js'))[1]);        // the smallest the word under it can be
+    assert.ok(word >= 15, String(word));
+  });
+
   it('a TV that is not known shows nothing, and no screen has words, a number or a clock on it', async () => {
     const { get } = await openWindow();
     const { scene: { tv } } = told('both:loading');

@@ -50,7 +50,7 @@ h1, h2, p, ol, ul, dl, dd { margin: 0; padding: 0; } ol, ul { list-style: none; 
 .paint[data-tone=good] { color: #58BD79; } .paint[data-tone=bad] { color: #F04A4B; } .paint[data-tone=look] { color: #FCB614; } .paint[data-tone=work] { color: #1DB6D9; } .paint[data-tone=none] { color: #8FA3C8; }
 .chip { z-index: 2; display: grid; justify-items: center; color: #fff; font-family: var(--shout); line-height: 1; white-space: nowrap; }
 .chip span { border: 2px solid #fff; border-radius: 1em; }
-.chip-name { padding: .3em .85em .36em; background: var(--navy); font-size: .62em; }
+.chip-name { padding: .3em .85em .36em; background: var(--navy); font-size: max(.62em, 15px); }
 .chip-word { margin-top: -2px; padding: .2em .7em .28em; }
 .chip[data-tone=good] .chip-word { background: var(--green); } .chip[data-tone=bad] .chip-word { background: var(--red); } .chip[data-tone=look] .chip-word { background: var(--sun); color: var(--ink); }
 .chip[data-tone=work] .chip-word { background: #1A6C8C; } .chip[data-tone=none] .chip-word { background: #4A5263; }
