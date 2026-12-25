@@ -53,6 +53,8 @@ const SCREEN_IDS = ['lobby', 'projector', 'journey', 'classroom', 'cast'];
 const SCREEN_REASONS = ['manual', 'schedule', 'hidden', 'off', 'always', 'black', 'preview'];
 
 const isObject = (v) => v !== null && typeof v === 'object';
+/** The church's date (YYYY-MM-DD) at a moment by this computer's clock: job-puller.js compares a tag's night with it. */
+const churchDate = (/** @type {number} */ ms) => zonedParts(new Date(ms), DEFAULT_TIMEZONE).dateKey;
 const yesNo = (v) => (v === true ? 'yes' : v === false ? 'no' : NOT_KNOWN);
 const oneOf = (list, v) => (list.includes(v) ? v : NOT_KNOWN);
 const count = (v) => (Number.isInteger(v) && v >= 0 ? v : NOT_KNOWN);
@@ -213,7 +215,9 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *                      disk). Never for a 4xx or a MALFORMED code: that is the job's own trouble.
  *                      0: a 2xx answer that sent paper: not /print-welcome, not `duplicate`, not `printed: 0`.
  *                      Without it a tag that failed is only ever 'not known', never "not printing"
- *        staleNight    true while staleNightAt is not 0. Without it a reprint hides a wrong date
+ *        staleNightAt  when a check-in was last refused for its night, 0 once one of the right night came: the
+ *                      puller's own variable, as it is. Not "still shown" (its ten minutes): while the date
+ *                      stays the same it is as wrong as it was. Without it a reprint hides a wrong date
  *   2. main.js asks the church service again (deviceSync.wake()) about 20 s after deviceSync went
  *      'offline' or 'error', again a minute after that, about 20 s after the computer woke from sleep, and
  *      when the window is opened while the last ask had no good answer. By itself it asks again in 2 minutes, or in 15 on another day, and one lost ask proves nothing.
@@ -249,6 +253,7 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
   // really failed (WIRING 1), a failure is a doubt, and nothing but paper or a repair ends it.
   let tried = null;    // what the puller had counted at the last read: {failed, error}
   let trouble = null;  // the newest failure: {at, word, printed}, `word` being what is known of it by now
+  let moved = 0;       // the refusal for a wrong date after which this computer had another date
   let sentBy = null;   // the print server's own count of tags at its last /health answer: {at, sent}
   let sentAfter = 0;   // a tag went to the printer some time after this moment, whoever sent it
   function failing(jobs, now, paper, fix) {
@@ -267,10 +272,18 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
     } else if (failed > before.failed || (error !== '' && error !== before.error)) {
       trouble = { at: now, word: noKey ? 'key' : error === 'stale-night' ? 'date' : NOT_KNOWN, printed };
     }
-    if (jobs.staleNight === true) return 'date';
-    if (!trouble) return 'no';
     // A key or a date is no longer what is wrong once a later job was taken, and until then no paper ends it.
-    if (['key', 'date'].includes(trouble.word) && printed !== trouble.printed) trouble.word = NOT_KNOWN;
+    if (trouble && ['key', 'date'].includes(trouble.word) && printed !== trouble.printed) trouble.word = NOT_KNOWN;
+    // Refused for its night: the date is wrong for as long as it is the one this computer had then. Another date
+    // is a clock put right, or another day: not known, until a tag of the right night came.
+    const refusedAt = typeof jobs.staleNightAt === 'number' ? jobs.staleNightAt : trouble && trouble.word === 'date' ? trouble.at : 0;
+    if (refusedAt > 0 && refusedAt !== moved) {
+      if (refusedAt <= now && churchDate(refusedAt) === churchDate(now)) return 'date';
+      moved = refusedAt;
+    }
+    if (trouble && trouble.word === 'date') trouble.word = NOT_KNOWN;
+    const none = refusedAt > 0 ? NOT_KNOWN : 'no';
+    if (!trouble) return none;
     if (['yes', NOT_KNOWN].includes(trouble.word)) {
       const later = (/** @type {any} */ at) => at >= trouble.at && at <= now; // a time to come: the clock was set back
       const fixed = later(moment(fix.at)) ? fix.outcome : '';
@@ -278,8 +291,9 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
       // Windows saw nothing wrong before the fix either: whether it helped, only the next tag can tell.
       else if (fixed === 'was-fine' && fix.trigger === 'manual') trouble.word = NOT_KNOWN;
     }
+    if (trouble.word === 'no') return none;
     const age = now - trouble.at;
-    return trouble.word === 'no' || (age >= 0 && age <= FAILED_MAX_MS) ? trouble.word : NOT_KNOWN;
+    return age >= 0 && age <= FAILED_MAX_MS ? trouble.word : NOT_KNOWN;
   }
   /** The moments a tag went to the printer, or after which one did, that the label puller need not know of. */
   function paperSeen(otherAt, health, healthAt) {
@@ -491,7 +505,7 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
         waiting: count(line ? line.count : undefined),                        // in Windows' own line at the last look: spooler.js summarizeSpoolerJobs()
         check: count(Array.isArray(jobs.checkThePrinter) ? jobs.checkThePrinter.length : undefined), // sent, and nobody knows if they came out: job-puller.js status()
         // no | yes | date | key, did a tag sent here fail, with no paper since: job-puller.js (WIRING 1). date =
-        // refused because its night is not this computer's (a wrong date or time); key = this computer's key
+        // refused because its night is not the date this computer had, and it still has that date; key = this computer's key
         // does not open it; yes = the printing itself. Paper since: the puller's word, a tag printed another way
         // (tagsToday.otherAt), or more tags in /health printTiming.helper.printed (up to a minute late; a tag
         // the slow way is not in it). A repair that brought the printer back ends it too (`repair`).

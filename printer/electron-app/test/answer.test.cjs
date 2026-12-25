@@ -432,6 +432,12 @@ describe('from the app\'s own facts to the sentence', () => {
       assert.deepEqual([a.level, a.sentence, a.until], ['stopped', sentence, PAPER_STEPS]);
       assert.notEqual(row(a, 'Name tags').level, 'ready');
     }
+    // The clock was put right since (a week behind, a day ahead): it does not show the right date and call it wrong.
+    for (const staleNightAt of [NOW - 7 * 24 * 60 * MIN, NOW + 24 * 60 * MIN]) {
+      const a = say({ failed: 1, failedAt: 0, staleNightAt, lastError: 'stale-night' });
+      assert.deepEqual([a.level, a.sentence, a.until], ['working', 'One moment. Checking.', []]);
+    }
+    assert.equal(say({ failed: 1, failedAt: 0, staleNightAt: NOW - MIN, lastError: 'stale-night' }).small, 'It says Wednesday, January 6, 5:40 pm. Name tags cannot print until that is right.');
     assert.equal(say({ routeMissing: true }).sentence, 'One moment. Checking.');
     assert.equal(say({ routeMissing: true }, 2 * MIN).sentence, 'Name tags cannot come in. Use the paper sheet.');
   });

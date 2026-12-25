@@ -378,8 +378,50 @@ describe('are the tags sent here printing', () => {
     assert.equal(again.step({ failed: 0, lastError: null }), NOT_KNOWN, 'the part that prints started again, with a new key perhaps');
     assert.equal(word({ failed: 3, printed: 0, failedAt: CLUB - MIN, lastError: 'no-station-key' }), 'key');
   });
-  it('a wrong date the puller tells of itself is said even when a reprint came out', () => {
-    assert.equal(word({ failed: 3, printed: 30, lastError: 'stale-night', failedAt: 0, staleNight: true }), 'date');
+  describe('refused for its night', () => {
+    const DAY = 24 * 60 * MIN;
+    const refusal = (w, told) => ({ failed: 1, lastError: 'stale-night', ...(told ? { failedAt: 0, staleNightAt: w.now + 1000 } : {}) });
+    for (const told of [true, false]) {
+      const how = told ? 'the puller says when' : 'only its counts';
+      it(`it is the date while the date stays what it was, all evening, and not one moment longer (${how})`, () => {
+        for (const [change, more] of [['a clock a week behind is put right', 7 * DAY], ['a clock a day ahead is put right', -DAY], ['another day comes', DAY]]) {
+          const w = open(told ? { failedAt: 0, staleNightAt: 0 } : {});
+          assert.equal(w.step(), 'no');
+          assert.equal(w.step(refusal(w, told)), 'date');
+          assert.equal(w.step({}, 60 * MIN), 'date', 'nobody touched the clock');
+          w.now += more;
+          assert.equal(w.step(), NOT_KNOWN, change);
+          assert.equal(w.step({}, 20 * MIN), NOT_KNOWN, `${change}, 20 minutes later`);
+          assert.equal(w.step({}, 5 * DAY), NOT_KNOWN, `${change}, five days later`);
+        }
+      });
+      it(`refused again with the new date: the date again (${how})`, () => {
+        const w = open(told ? { failedAt: 0, staleNightAt: 0 } : {});
+        w.step();
+        w.step(refusal(w, told));
+        w.now += DAY;
+        assert.equal(w.step(), NOT_KNOWN);
+        assert.equal(w.step({ ...refusal(w, told), failed: 2 }), 'date');
+      });
+    }
+    it('a tag of the right night ends it, a reprint and a test tag do not', () => {
+      const w = open({ failedAt: 0, staleNightAt: 0 });
+      w.step();
+      w.step(refusal(w, true));
+      w.tagsToday = { ...w.tagsToday, otherAt: new Date(w.now + 1000).toISOString() };
+      assert.equal(w.step({ printed: 13 }), 'date');
+      w.now += DAY;
+      assert.equal(w.step({ printed: 14 }), NOT_KNOWN);
+      assert.equal(w.step({ printed: 15, staleNightAt: 0 }), 'no');
+      assert.match(read('../print-server/job-puller.js'), /if \(CHECKIN_ROUTES\.has\(rec\.route\)\) staleNightAt = 0;/);
+    });
+    it('a printer that fails as well is still said once the date is right', () => {
+      const w = open({ failedAt: 0, staleNightAt: 0 });
+      w.step();
+      w.step(refusal(w, true));
+      w.now += DAY;
+      assert.equal(w.step({ failed: 2, failedAt: w.now + 1000, lastError: 'PowerShell exited 1' }), 'yes');
+    });
   });
   it('a service with no answer to the ask for tags is not a working one, whatever else it answers', () => {
     const f = facts(jobs({ routeMissing: true }));
