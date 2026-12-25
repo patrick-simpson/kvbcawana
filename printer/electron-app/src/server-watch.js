@@ -79,4 +79,84 @@ function createStartRetry(max = RETRY_MAX) {
   };
 }
 
-module.exports = { isPortFree, findPortOwner, createStartRetry, RETRY_MAX };
+// ─── "Stop it and continue" ───────────────────────────────────────────────────────────────────
+// The box in main.js resolvePortConflict. A click must always end in one of: the other program
+// stopped and the server started; the port already free and the server started; or a box that says
+// what is in the way. (It used to do nothing, in silence, when the second look timed out, when the
+// port had freed up, or when another program held it by then.)
+
+/** The listener's process number from `netstat -ano -p TCP` text, or null. @param {string} text @param {number} port */
+function parseNetstatOwner(text, port) {
+  const want = `:${Number(port)}`;
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const cols = line.trim().split(/\s+/);
+    if (cols.length < 5 || !/^TCP$/i.test(cols[0]) || !/^LISTENING$/i.test(cols[3])) continue;
+    if (!cols[1].endsWith(want)) continue;
+    const pid = Number(cols[4]);
+    if (Number.isInteger(pid) && pid > 0) return pid;
+  }
+  return null;
+}
+
+/** The program name from `tasklist /FO CSV /NH` text (first column), or ''. */
+function parseTasklistName(text) {
+  const m = /^\s*"([^"]+)"/.exec(String(text || '').split(/\r?\n/).find((l) => l.trim().startsWith('"')) || '');
+  return m ? m[1] : '';
+}
+
+/** "Node.EXE" and "node" are the same program. */
+const programKey = (name) => String(name || '').toLowerCase().replace(/\.exe$/, '');
+
+function runQuick(run, cmd, args, timeout) {
+  return new Promise((resolve) => {
+    try { run(cmd, args, { timeout, windowsHide: true }, (err, stdout) => resolve(err ? null : String(stdout || ''))); } catch { resolve(null); }
+  });
+}
+
+/**
+ * The second, quick look at who holds the port: netstat, then tasklist (about 0.1 s and 0.5 s here; the
+ * PowerShell look took 4 to 10 s and sometimes timed out). {pid, name}, or null when it cannot be told.
+ */
+async function findPortOwnerQuick(port, run = execFile) {
+  const net = await runQuick(run, 'netstat', ['-ano', '-p', 'TCP'], 5000);
+  const pid = net == null ? null : parseNetstatOwner(net, port);
+  if (!pid) return null;
+  const tl = await runQuick(run, 'tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], 5000);
+  const name = tl == null ? '' : parseTasklistName(tl);
+  return name ? { pid, name } : null;
+}
+
+/**
+ * What a click on "Stop it and continue" should do. `owner` is who the box named.
+ * @param {{pid:number,name:string}|null} owner
+ * @param {{ serverRunning: () => boolean, isPortFree: () => Promise<boolean>, lookNow: () => Promise<{pid:number,name:string}|null> }} deps
+ * @returns {Promise<'already-running'|'port-free'|'same-program'|'other-program'|'cannot-tell'>}
+ */
+async function decideStopIt(owner, deps) {
+  if (deps.serverRunning()) return 'already-running';
+  if (await deps.isPortFree()) return 'port-free';
+  const now = await deps.lookNow();
+  if (!now || !owner) return 'cannot-tell';
+  // Stop it only when the number AND the name are the ones the box named: numbers get reused.
+  if (now.pid === owner.pid && programKey(now.name) === programKey(owner.name)) return 'same-program';
+  return 'other-program';
+}
+
+/**
+ * Do it. deps adds: stop(owner) -> boolean, start(), wait(ms), say(message) (a box).
+ * Returns the decision. Every path but 'already-running' either starts the server or says why not.
+ */
+async function stopItAndContinue(owner, deps) {
+  const what = await decideStopIt(owner, deps);
+  if (what === 'port-free') { deps.start(); return what; }
+  if (what === 'same-program') {
+    if (deps.stop(owner)) { await deps.wait(1500); deps.start(); return what; }
+    deps.say(`${owner.name} (PID ${owner.pid}) could not be stopped. Close it by hand, then start this app again.`);
+    return what;
+  }
+  if (what === 'other-program') deps.say('A different program is using the print server\'s port now. Nothing was stopped. Close it, then start this app again.');
+  else if (what === 'cannot-tell') deps.say('The app could not tell which program is using the print server\'s port, so it stopped nothing. Restart the computer, or ask the owner.');
+  return what;
+}
+
+module.exports = { isPortFree, findPortOwner, findPortOwnerQuick, parseNetstatOwner, parseTasklistName, decideStopIt, stopItAndContinue, createStartRetry, RETRY_MAX };

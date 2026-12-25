@@ -692,16 +692,19 @@ async function resolvePortConflict() {
     defaultId: 0,
     cancelId: 1,
   }).then(async ({ response }) => {
-    if (response !== 0 || !owner) return;
-    // The box may have sat on screen while the watchdog started the server: then the port is ours
-    // and the old process number may belong to another program by now. Stop only the same program.
-    if (serverState.status === 'running') return;
-    const now = await serverWatch.findPortOwner(PORT);
-    if (!now || now.pid !== owner.pid || now.name !== owner.name) return;
-    stopPortOwner(owner);
-    // Give the OS a moment to release the socket, then start again.
-    await new Promise((r) => setTimeout(r, 1500));
-    startServer(loadConfig() || {});
+    if (response !== 0) return;
+    // The box may have sat on screen while the watchdog started the server, or the other program may
+    // be gone or changed. src/server-watch.js decides: it stops only the same program (number and
+    // name), starts the server when the port is free, and otherwise says what is in the way.
+    await serverWatch.stopItAndContinue(owner, {
+      serverRunning: () => serverState.status === 'running',
+      isPortFree: () => serverWatch.isPortFree(PORT),
+      lookNow: () => serverWatch.findPortOwnerQuick(PORT),
+      stop: stopPortOwner,
+      wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+      start: () => startServer(loadConfig() || {}),
+      say: (message) => dialog.showMessageBox({ type: 'warning', title: 'Port 3456 is in use', message, buttons: ['OK'] }).catch(() => {}),
+    });
   }).catch((e) => console.warn('[port] The question box failed:', e && e.message));
 }
 

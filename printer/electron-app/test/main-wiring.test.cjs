@@ -373,12 +373,14 @@ describe('the port question never holds the start', () => {
   it('the box is not awaited, and a click on "Stop it" starts the server again', () => {
     assert.match(fn, /dialog\.showMessageBox\(\{/);
     assert.doesNotMatch(fn, /await dialog\.showMessageBox/);
-    assert.match(fn, /stopPortOwner\(owner\);[\s\S]*startServer\(loadConfig\(\) \|\| \{\}\);/);
+    assert.match(fn, /stop: stopPortOwner,[\s\S]*start: \(\) => startServer\(loadConfig\(\) \|\| \{\}\)/);
   });
-  it('a late click stops nothing when the server already runs or the port has another owner now', () => {
+  it('a click goes through the tested decision, never a silent return', () => {
     const click = fn.slice(fn.indexOf('.then(async'));
-    assert.match(click, /serverState\.status === 'running'\) return;/);
-    assert.match(click, /findPortOwner\(PORT\)[\s\S]*now\.pid !== owner\.pid \|\| now\.name !== owner\.name\) return;[\s\S]*stopPortOwner\(owner\)/);
+    assert.match(click, /serverWatch\.stopItAndContinue\(owner, \{/);
+    assert.match(click, /lookNow: \(\) => serverWatch\.findPortOwnerQuick\(PORT\)/);
+    assert.match(click, /serverState\.status === 'running'/);
+    assert.match(click, /say: /);
   });
   it('the start goes on to the server, the TV and the settings row without waiting for a click', () => {
     assert.ok(fn.indexOf('.then(') > fn.indexOf('showMessageBox'));
