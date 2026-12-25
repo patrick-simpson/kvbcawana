@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SyncCore } from '../src/sync.js';
-import { CAST_RESUME_MS, CAST_TV_SEEN_MS, CAST_BYTES_MAX, CAST_UPLOAD_QUIET_MS, CAST_CONVERTS_PER_HOUR, CAST_FILES_MAX, CAST_FILES_PER_HOUR, FAMILY_YOUTUBE_PER_HOUR, JOIN_FAILS_MAX, JOIN_NET_FAILS_MAX, TOKEN_TTL_MS } from '../src/cast.js';
+import { CAST_RESUME_MS, CAST_TV_SAVE_MS, CAST_TV_SEEN_MS, CAST_BYTES_MAX, CAST_UPLOAD_QUIET_MS, CAST_CONVERTS_PER_HOUR, CAST_FILES_MAX, CAST_FILES_PER_HOUR, FAMILY_YOUTUBE_PER_HOUR, JOIN_FAILS_MAX, JOIN_NET_FAILS_MAX, TOKEN_TTL_MS } from '../src/cast.js';
 import { memoryStore, signInV2 } from './helpers.js';
 import { CLASSROOM_CLIP_PART_BYTES, CLASSROOM_FILE_PART_BYTES, fileLinkFrom, sanitizeButtons, sanitizeClassroomPress, sanitizeSignal, CAST_POINTER_PER_MIN, CAST_NOTES_MAX_BYTES } from '../../shared/classroomRemote.js';
 
@@ -14,13 +14,15 @@ const SDP = 'v=0\r\no=- 46117 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n';
 async function setup() {
   let t = Date.parse('2026-11-08T21:00:00Z');
   const frames = [];
-  const core = new SyncCore({
-    storage: memoryStore(),
+  const storage = memoryStore();
+  const made = () => new SyncCore({
+    storage,
     env: { INITIAL_PASSPHRASE: 'kennebec' },
     now: () => t,
     broadcast: (text) => { frames.push(JSON.parse(text)); return 1; },
     liveScreens: () => new Set(),
   });
+  let core = made();
   const session = (await signInV2(core)).body.session;
   const raw = (method, path, body, { auth = session, cast = '', type = 'application/json' } = {}) => core.handle(new Request(`https://sync.test${path}`, {
     method,
@@ -28,7 +30,9 @@ async function setup() {
     body: body === undefined ? undefined : (body instanceof Uint8Array ? body : JSON.stringify(body)),
   }), '10.0.0.9');
   const call = async (...a) => { const res = await raw(...a); return { status: res.status, body: await res.json() }; };
-  return { core, frames, session, raw, call, tick: (ms) => { t += ms; } };
+  /** The service slept (nobody asked it anything for a moment) or was deployed: its memory is gone, its storage is not. */
+  const sleep = () => { core = made(); };
+  return { core, frames, session, raw, call, storage, sleep, tick: (ms) => { t += ms; } };
 }
 
 describe('the tray\'s Show Cast code on an idle room (IP-20261111-07)', () => {
@@ -1878,6 +1882,73 @@ describe('Cast: the room survives the TV page coming back', () => {
     const late = (await s.call('POST', '/v1/cast/open', { resume: true })).body;
     expect(late.resumed).toBeUndefined();
     expect(late.code).not.toBe(code);
+  });
+
+  // seam-tv-2: a page that freezes is ended without a goodbye, after a minute in which nobody asked
+  // the service anything. It has slept by then.
+  it('the service slept meanwhile: the same room, the presenter still in, what is up still up', async () => {
+    const s = await setup();
+    const { code } = (await s.call('POST', '/v1/cast/open', { resume: true })).body;
+    const token = (await s.call('POST', '/v1/cast/join', { code }, { auth: '' })).body.token;
+    await putUp(s, token);
+    s.tick(10 * 60 * 1000);
+    await s.call('GET', '/v1/cast/screen'); // the last the TV asked
+    s.tick(90 * 1000);
+    s.sleep();
+    expect((await s.call('POST', '/v1/cast/open', { resume: true })).body).toMatchObject({ code, resumed: true });
+    s.sleep();
+    const st = await s.call('GET', '/v1/cast/state', undefined, { auth: '', cast: token });
+    expect(st.status).toBe(200);
+    expect(st.body.stage.show?.button.kind).toBe('timer');
+    // Coming back counts as being there: it freezes once more, before it read the room again.
+    s.tick(CAST_TV_SEEN_MS - 1000);
+    s.sleep();
+    expect((await s.call('POST', '/v1/cast/open', { resume: true })).body).toMatchObject({ code, resumed: true });
+  });
+
+  it('asleep or awake, a TV gone too long and a Cast turned off still start afresh', async () => {
+    for (const nap of [(s) => s.sleep(), () => {}]) {
+      const s = await setup();
+      const { code } = (await s.call('POST', '/v1/cast/open', { resume: true })).body;
+      const token = (await s.call('POST', '/v1/cast/join', { code }, { auth: '' })).body.token;
+      await s.call('GET', '/v1/cast/screen');
+      nap(s);
+      s.tick(CAST_TV_SEEN_MS + 1000);
+      const late = (await s.call('POST', '/v1/cast/open', { resume: true })).body;
+      expect([late.resumed, late.code === code]).toEqual([undefined, false]);
+      expect((await s.call('GET', '/v1/cast/state', undefined, { auth: '', cast: token })).status).toBe(401);
+      // Turned off and on again within the minute, for the next visitor.
+      const second = (await s.call('POST', '/v1/cast/join', { code: late.code }, { auth: '' })).body.token;
+      await s.call('GET', '/v1/cast/screen');
+      await s.call('POST', '/v1/cast/close', {});
+      nap(s);
+      s.tick(20 * 1000);
+      const next = (await s.call('POST', '/v1/cast/open', { resume: true })).body;
+      expect([next.resumed, next.code === late.code]).toEqual([undefined, false]);
+      expect((await s.call('GET', '/v1/cast/state', undefined, { auth: '', cast: second })).status).toBe(401);
+      expect((await s.call('POST', '/v1/cast/join', { code: next.code }, { auth: '' })).status).toBe(200);
+    }
+  });
+
+  it('the time the TV was seen is stored at most once a minute, also by a service that sleeps between two reads', async () => {
+    const s = await setup();
+    await s.call('POST', '/v1/cast/open', { resume: true });
+    const written = [];
+    const put = s.storage.put.bind(s.storage);
+    s.storage.put = (key, value) => { written.push(key); return put(key, value); };
+    for (const nap of [() => {}, () => s.sleep()]) {
+      written.length = 0;
+      for (let i = 0; i < 40; i += 1) { // twenty minutes in use
+        s.tick(30 * 1000);
+        nap();
+        await s.call('GET', '/v1/cast/screen');
+      }
+      expect(written).toEqual(Array.from({ length: 20 }, () => 'cast:tv-seen'));
+      // Somebody pressing quickly: the TV reads at every ring, and it is still one a minute.
+      written.length = 0;
+      for (let i = 0; i < 30; i += 1) { s.tick(CAST_TV_SAVE_MS / 30); nap(); await s.call('GET', '/v1/cast/screen'); }
+      expect(written).toEqual(['cast:tv-seen']);
+    }
   });
 
   it('a plain open (an older page) is a fresh room, with everything cleared, as before', async () => {

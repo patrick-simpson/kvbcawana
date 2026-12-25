@@ -6,7 +6,7 @@
 
 When a child checks in during club, automatically print a 4" × 2" label to your label printer with zero dialogs or manual steps.
 
-The Windows app is **KVBC Awana** (since 9.0.0): one app for every KVBC Awana computer. A computer runs the print server, the lobby display, or both.
+The Windows app is **KVBC Awana** (since 9.0.0): one app for every KVBC Awana computer. A computer runs the print server, the screen, or both.
 
 > **More docs:** [SETUP.md](docs/SETUP.md) (first-time setup, the settings page, phone check-in) ·
 > [NIGHT-OF.md](docs/NIGHT-OF.md) (print-and-tape checklist for club night) ·

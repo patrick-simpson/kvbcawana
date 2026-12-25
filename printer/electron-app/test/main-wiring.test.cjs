@@ -166,11 +166,11 @@ describe('show-screen from a phone (Send to a TV, owner 2026-12-09; 12.7.0)', ()
     assert.match(fn, /if \(!CHOOSABLE\.some\(\(s\) => s\.id === id\)\) \{/);
   });
 
-  it('logged in display.log, Cast turned off first, then display.showScreen(id) (the same screen up is left alone)', () => {
+  it('logged in display.log, then display.showScreen(id) and nothing else to the TV: a Cast gives way to it in one change (13.0.0)', () => {
     assert.match(fn, /display\.log\('screen from a phone:', id\);/);
-    const off = fn.indexOf("if (display.info().settings.screen === 'cast') display.castOff();");
-    const show = fn.indexOf('display.showScreen(id, { keepSettings: true })');
-    assert.ok(off > 0 && show > off, 'castOff before showScreen');
+    // castOff first went by the screen before Cast: outside the hours, the Windows desktop. display-tv.test.cjs looks at the TV.
+    assert.deepEqual([...fn.matchAll(/display\.(\w+)\(/g)].map((m) => m[1]), ['log', 'showScreen']);
+    assert.match(fn, /display\.showScreen\(id, \{ keepSettings: true \}\)/);
     assert.match(fn, /refreshTray\(\);/);
   });
 
@@ -264,7 +264,7 @@ describe('the Cast desk follows Cast (11.0.0, owner 2026-11-09: a back-of-house 
     const set = display.slice(display.indexOf('function setScreen(id)'), display.indexOf('function showScreen(id, how = {})'));
     assert.match(set, /castDesk\.set\(next\.screen === 'cast'\);/);
     // (13.0.0: not while a lost TV is given its time; display-tv.test.cjs runs that.)
-    assert.match(display, /log\('displays changed', ev\);\n\s*place\(\);\n\s*\/\/[^\n]*\n\s*if \(!tvWait\) castDesk\.refresh\(\);/);
+    assert.match(display, /\n\s*place\(\);\n\s*\/\/[^\n]*\n\s*if \(!tvWait && !onItsWay\) castDesk\.refresh\(\);/);
     assert.match(display, /if \(!SMOKE\) castDesk\.set\(state\.settings\.screen === 'cast'\);/);
     const stop = display.slice(display.indexOf('function stop()'), display.indexOf('function prepareInstall()'));
     assert.match(stop, /castDesk\.set\(false\);/);

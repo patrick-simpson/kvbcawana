@@ -15,6 +15,7 @@
 //                               black over it, owner 2026-11-11, the Black button)
 //   castmeta:<id> / castpart:   the room's uploaded files
 //   cast:room                   {code, at, tokens: [{hash, at}]}
+//   cast:tv-seen                when the TV page last read the room (ms), at most once a minute
 // Opening (a new code) or closing the room clears the stage, every file and every
 // token: nothing a guest put up outlives their session.
 //   cast:lineup                 {rev, savedAt, entries: [{id, item}], on, button}: the
@@ -125,6 +126,8 @@ import {
 } from '../../shared/classroomRemote.js';
 
 const ROOM_KEY = 'cast:room';
+/** When the TV page last read the room. Its own key: writing it can never undo a join on `cast:room`. */
+const TV_SEEN_KEY = 'cast:tv-seen';
 /** The house slide's line: church-wide, kept across rooms. */
 const HOUSE_KEY = 'cast:house';
 
@@ -164,6 +167,8 @@ export const CODE_DIGITS = 6;
 export const CAST_RESUME_MS = 3 * 60 * 1000;
 /** A TV last read this recently (it reads every 2 minutes while idle) may be resumed after a crash that sent no goodbye. */
 export const CAST_TV_SEEN_MS = 5 * 60 * 1000;
+/** That time is stored at most this often: 1,440 writes a day with a TV on Cast all day, of the free plan's 100,000. */
+export const CAST_TV_SAVE_MS = 60 * 1000;
 /** A presenter quiet this long no longer holds the room (the next one may join). */
 export const PRESENTER_IDLE_MS = 30 * 60 * 1000;
 export const YOUTUBE_PER_HOUR = 60;
@@ -252,7 +257,7 @@ export class Cast {
     this.seen = new Map();
     /** When a presenter or the desk last pressed anything (ms), memory only: the TV page's "was anyone here lately". */
     this.pressAt = 0;
-    /** When the TV page last read the room (ms), memory only: a Worker restart means a fresh room, as before. */
+    /** When the TV page last read the room (ms). In storage too (sawTv): this memory is gone whenever the service sleeps. */
     this.tvSeenAt = 0;
     /** YouTube searches this hour, and answers kept a while. */
     this.searches = { n: 0, since: 0 };
@@ -452,20 +457,31 @@ export class Cast {
   async open(body) {
     const t = this.now();
     if (body?.resume === true) {
+      const seenAt = Math.max(this.tvSeenAt, Number(await this.storage.get(TV_SEEN_KEY)) || 0);
       const room = await this.roomDoc();
-      const away = room.closing ? t - room.closing <= CAST_RESUME_MS : this.tvSeenAt > 0 && t - this.tvSeenAt <= CAST_TV_SEEN_MS;
+      const away = room.closing ? t - room.closing <= CAST_RESUME_MS : seenAt > 0 && t - seenAt <= CAST_TV_SEEN_MS;
       if (room.code && away) {
         const localSlides = body?.localSlides === true;
-        this.tvSeenAt = t;
         if (room.closing || room.localSlides !== localSlides) await this.storage.put(ROOM_KEY, { ...room, closing: 0, localSlides });
+        await this.sawTv();
         return json({ ok: true, code: room.code, resumed: true });
       }
     }
     await this.clear();
     const room = { code: newCode(), at: t, tokens: [], ...(body?.localSlides === true ? { localSlides: true } : {}) };
     await this.storage.put(ROOM_KEY, room);
-    this.tvSeenAt = t;
+    await this.sawTv();
     return json({ ok: true, code: room.code });
+  }
+
+  /**
+   * The TV page is there. Whether a minute has passed is judged from the STORED time: judged from
+   * memory, an object that sleeps between two reads would write on every one of them.
+   */
+  async sawTv() {
+    const t = this.now();
+    this.tvSeenAt = t;
+    if (t - (Number(await this.storage.get(TV_SEEN_KEY)) || 0) >= CAST_TV_SAVE_MS) await this.storage.put(TV_SEEN_KEY, t);
   }
 
   /**
@@ -1060,7 +1076,7 @@ export class Cast {
    */
   async screen() {
     await this.settle();
-    this.tvSeenAt = this.now();
+    await this.sawTv();
     const room = await this.roomDoc();
     const res = await this.engine.readStage(true);
     const body = await res.json();

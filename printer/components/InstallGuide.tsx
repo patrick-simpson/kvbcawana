@@ -73,7 +73,7 @@ export const InstallGuide: React.FC = () => {
             <p>
               The app is <strong>KVBC Awana</strong>, one app for every computer at club (it was called
               Club Label Printer until version 9). Its setup asks what this computer is for: choose{' '}
-              <strong>Print server</strong> (add <strong>Display</strong> too if this PC also puts a screen
+              <strong>Print server</strong> (add <strong>Screen</strong> too if this computer also puts a screen
               on a TV), type the church passphrase, give the computer a name, pick your label printer and
               confirm your church’s check-in address. The app then lives in the system tray (near the
               clock), starts automatically when the PC boots, prints a test label on demand, and{' '}

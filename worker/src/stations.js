@@ -25,12 +25,15 @@ const STATION_ID_RE = /^[A-Za-z0-9._-]{8,64}$/;
 const KID_RE = /^[0-9a-f]{16}$/;
 /** What the print role says while its own CHECK THE PRINTER latch is up (job-puller.js hello). */
 export const LATCH_DETAIL = 'A label may not have come out';
+const isLatch = (/** @type {any} */ p) => !!p && p.state === 'error' && p.detail === LATCH_DETAIL;
 const PRINTER_STATES = ['ok', 'busy', 'offline', 'error', 'paper', 'unknown'];
 
 /**
  * @typedef {{ stationId: string, name: string, pub: string, kid: string, registeredAt: string,
  *   lastSeenAt: string|null, printer: { state: string, detail?: string }|null,
- *   version?: string, churchRev?: number, looked?: boolean, lastLabelAt?: string }} Station
+ *   version?: string, churchRev?: number, latched?: boolean, looked?: boolean, lastLabelAt?: string }} Station
+ * `latched`: the laptop has said a label may not have come out, and has not said ok since.
+ * `looked`: someone pressed "I looked at it", so that word shows as ok until the laptop says ok itself.
  */
 
 /** An AES-GCM ciphertext's size on the pad ladder: the rung plus the 16-byte tag. */
@@ -121,6 +124,9 @@ export class Stations {
     if (mine && mine.version) station.version = mine.version;
     if (mine && mine.churchRev !== undefined) station.churchRev = mine.churchRev;
     if (mine && mine.lastLabelAt) station.lastLabelAt = mine.lastLabelAt;
+    // The app registers again every ten minutes: "I looked at it" holds until the laptop itself says ok.
+    if (mine && mine.latched) station.latched = true;
+    if (mine && mine.looked) station.looked = true;
     if (mine) list[list.indexOf(mine)] = station; else list.push(station);
     this.doc.data.rev += 1;
     await this.doc.save();
@@ -159,19 +165,28 @@ export class Stations {
     if (!s) return false;
     const t = this.now();
     let clean = printer === undefined ? undefined : cleanPrinter(printer);
-    // Someone pressed "I looked at it" from the desk or settings page: the laptop's own latch is still up
-    // (it only clears at the laptop), so its latch word is not an error again until it says ok.
+    // The laptop's own latch only clears at the laptop: it is up from its first word until ok (busy, offline
+    // and paper only stand in front of it). Once someone pressed "I looked at it" from the desk or settings
+    // page, that word is not an error again until then.
     let changed = false;
-    if (s.looked && clean) {
-      if (clean.state === 'error' && clean.detail === LATCH_DETAIL) clean = { state: 'ok' };
-      else if (clean.state === 'ok') { delete s.looked; changed = true; }
+    if (clean && clean.state === 'ok') {
+      if (s.latched || s.looked) { delete s.latched; delete s.looked; changed = true; }
+    } else if (isLatch(clean)) {
+      if (!s.latched) { s.latched = true; changed = true; }
+      if (s.looked) clean = { state: 'ok' };
     }
     changed = changed || (clean !== undefined && JSON.stringify(clean) !== JSON.stringify(s.printer));
     const version = cleanVersion(report.version);
-    if (version !== null && version !== s.version) { s.version = version; changed = true; }
+    const lastLabelAt = cleanLastLabel(report.lastLabelAt, t);
+    if (version !== null && version !== s.version) {
+      s.version = version;
+      changed = true;
+      // Another version that sends no label time (gone back to an app before 13.0.0, which never does): the
+      // old time would stand still on the desk while labels print. A 13.x shows one again with its next label.
+      if (lastLabelAt === null) delete s.lastLabelAt;
+    }
     const churchRev = cleanRev(report.churchRev);
     if (churchRev !== null && churchRev !== s.churchRev) { s.churchRev = churchRev; changed = true; }
-    const lastLabelAt = cleanLastLabel(report.lastLabelAt, t);
     if (lastLabelAt !== null && (!s.lastLabelAt || lastLabelAt > s.lastLabelAt)) s.lastLabelAt = lastLabelAt;
     const stale = !s.lastSeenAt || t - Date.parse(s.lastSeenAt) >= SEEN_WRITE_MS;
     s.lastSeenAt = new Date(t).toISOString();
@@ -181,14 +196,19 @@ export class Stations {
   }
 
   /**
-   * "I looked at it" (the desk or settings page): a station whose latch word is up shows ok
-   * from now, until it says ok itself. Returns how many stations were changed.
+   * "I looked at it" (the desk or settings page): the stations `pick` names show their latch word as ok
+   * from now, until they say ok themselves. A quick press comes before that word does (it rides the next
+   * beat), so a station whose job was just cleared is named too. Returns how many stations were changed.
+   * @param {(stationId: string, latched: boolean) => boolean} pick
    */
-  async looked() {
+  async looked(pick) {
     await this.load();
     let n = 0;
     for (const s of this.all()) {
-      if (s.printer && s.printer.state === 'error' && s.printer.detail === LATCH_DETAIL) { s.printer = { state: 'ok' }; s.looked = true; n += 1; }
+      if (s.looked || !pick(s.stationId, !!s.latched || isLatch(s.printer))) continue;
+      if (isLatch(s.printer)) s.printer = { state: 'ok' };
+      s.looked = true;
+      n += 1;
     }
     if (n) await this.doc.save();
     return n;

@@ -13,8 +13,7 @@
 
 import { churchNight } from '../../shared/cloud-crypto.js';
 import { fail, json } from './http.js';
-import { LATCH_DETAIL } from './stations.js';
-import { LEASE_MAX, LEASE_MS, validJobId } from './printq.js';
+import { JOBS_MAX, LEASE_MAX, LEASE_MS, validJobId } from './printq.js';
 import { PRINT_JOB_KIND } from './adopt.js';
 
 const RESULTS = ['printed', 'already-spooled'];
@@ -58,12 +57,12 @@ export function mountCheckin(registry, core) {
   registry.add('GET', '/v1/print/next', 'station', ({ url, stationId }) => next(/** @type {string} */ (stationId), url.searchParams.get('max')));
 
   /** A station says a label is out ('printed') or was already spooled by an earlier try. */
-  const done = async (/** @type {any} */ b) => {
+  const done = async (/** @type {string} */ stationId, /** @type {any} */ b) => {
     if (!validJobId(b.jobId)) return fail('That is not a job id.', 400);
     const result = b.result === undefined ? 'printed' : b.result;
     if (!RESULTS.includes(result)) return fail('result is printed or already-spooled.', 400);
     await loadAll();
-    const r = await core.printq.done(b.jobId, result);
+    const r = await core.printq.done(b.jobId, result, stationId);
     // The claim is printed only if the job still belongs to its gen.
     if (r.known && !r.already && r.tag && r.night) await core.ledger.markPrinted(r.night, r.tag, /** @type {number} */ (r.gen));
     return json({ ok: true, already: r.already, ...(result === 'already-spooled' ? { checkThePrinter: true } : {}) });
@@ -74,17 +73,18 @@ export function mountCheckin(registry, core) {
     const r = await core.printq.failed(b.jobId, b.error);
     return json({ ok: true, state: r.state ?? null });
   };
-  registry.add('POST', '/v1/print/done', 'station', async ({ body }) => done(await body()));
+  registry.add('POST', '/v1/print/done', 'station', async ({ stationId, body }) => done(/** @type {string} */ (stationId), await body()));
   registry.add('POST', '/v1/print/failed', 'station', async ({ body }) => failed(await body()));
 
   /** Every 30 s (and during a print, every few seconds with the job id): the lease stays alive and the printer's state is noted. */
   const heartbeat = async (/** @type {string} */ stationId, /** @type {any} */ b) => {
     await loadAll();
-    // The laptop's own latch (CHECK THE PRINTER) went from up to ok: someone cleared it at the tray, so
-    // the Worker's per-job flags that raised the same warning go too (else the desk stays red).
-    const before = core.stations.get(stationId)?.printer;
     await core.stations.touch(stationId, b.printer, { version: b.version, churchRev: b.churchRev, lastLabelAt: b.lastLabelAt });
-    if (before && before.state === 'error' && before.detail === LATCH_DETAIL && b.printer && b.printer.state === 'ok') await core.printq.looked();
+    // A laptop says ok only when no label of its own is waiting to be looked at (job-puller.js hello, every
+    // version): someone cleared it at the tray, or there was none. So the flags of the jobs IT printed go too,
+    // else the desk stays red. Its words before that do not matter (off, out of labels and printing are said
+    // ahead of the label), and another laptop's labels are left alone: nobody has looked at those.
+    if (b.printer && b.printer.state === 'ok') await core.printq.looked((/** @type {any} */ job) => job.station === stationId);
     if (b.jobId === undefined) return json({ ok: true });
     if (!validJobId(b.jobId)) return fail('That is not a job id.', 400);
     const r = await core.printq.heartbeat(b.jobId, stationId, lookup);
@@ -108,16 +108,25 @@ export function mountCheckin(registry, core) {
 
   /**
    * "I looked at it", from anywhere (the desk's printer line, the settings page): the flag that
-   * says CHECK THE PRINTER goes, for one job (`jobId`) or all. Never touches what was printed or
-   * the laptop's own journal; a laptop whose own latch is up shows ok until it says ok itself.
+   * says CHECK THE PRINTER goes, for the jobs the page's line was about (`jobIds`; an empty list = the
+   * line showed only a laptop's own word), or for all when no list came (the settings page, and a
+   * check-in page opened before 13.0.0). A label nobody has been shown yet keeps its flag. Never
+   * touches what was printed or the laptop's own journal; a laptop whose own latch is up shows ok
+   * until it says ok itself.
    */
   registry.add('POST', '/v1/print/looked', 'session', async ({ body }) => {
     const b = await body();
-    if (b.jobId !== undefined && !validJobId(b.jobId)) return fail('That is not a job id.', 400);
+    const all = b.jobIds === undefined && b.jobId === undefined;
+    const ids = b.jobIds === undefined ? [b.jobId] : b.jobIds;
+    if (!all && !(Array.isArray(ids) && ids.length <= JOBS_MAX && ids.every(validJobId))) return fail('That is not a job id.', 400);
     await loadAll();
-    const cleared = await core.printq.looked(b.jobId);
-    const stations = b.jobId === undefined ? await core.stations.looked() : 0;
-    return json({ ok: true, cleared, stations });
+    const r = await core.printq.looked((/** @type {any} */ job) => all || ids.includes(job.jobId));
+    // Which laptops' own word is hidden with it: those the labels went wrong on, though that word may not be
+    // here yet (it comes with the next beat), and, for all or an empty list, any whose word is up. Never one
+    // with another label still to be looked at.
+    const own = all || !ids.length;
+    const stations = await core.stations.looked((/** @type {string} */ id, /** @type {boolean} */ latched) => !r.left.has(id) && (r.stations.has(id) || (own && latched)));
+    return json({ ok: true, cleared: r.cleared, stations });
   });
 
   /** A reprint: sealed by a client like any job, `reprint:<uuid>`, and it bypasses the claims. */

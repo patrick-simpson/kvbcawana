@@ -495,8 +495,8 @@ function createDisplay(opts) {
       while (crashes.length && t - crashes[0] > 10 * 60 * 1000) crashes.shift();
       crashes.push(t);
       log(why, details, `(${crashes.length} in the last 10 minutes)`);
-      if (crashes.length >= 3) { showOffline(wc, true); return; }
-      later(() => { if (lobby === thisWindow && !lobby.isDestroyed()) lobby.loadURL(pageUrl()); }, 3000 * crashes.length);
+      if (crashes.length >= 3) { giveBackFront(thisWindow); showOffline(wc, true); return; }
+      later(() => { if (lobby === thisWindow && !lobby.isDestroyed()) { giveBackFront(thisWindow); lobby.loadURL(pageUrl()); } }, 3000 * crashes.length);
     };
     let hungTimer = null;
     wc.on('render-process-gone', (_e, details) => {
@@ -570,6 +570,20 @@ function createDisplay(opts) {
     coming = false;
     if (!inTime) log('the page has not drawn itself yet: shown as it is');
     try { putUp(); } finally { stage.giveWay(win); }
+  }
+
+  /**
+   * Called right before a page is loaded into a window whose page has ended: Electron then
+   * brings that window to the front and gives it the keyboard (seen in Electron 44). On a
+   * computer with one monitor that hid the Cast controls behind the TV's page. Whichever
+   * window of ours had them gets them back.
+   */
+  function giveBackFront(win) {
+    const had = BrowserWindow.getFocusedWindow();
+    if (!had || had === win) return;
+    const back = () => { if (!had.isDestroyed() && had.isVisible()) had.focus(); };
+    win.once('focus', back);
+    later(() => win.removeListener('focus', back), 5000); // from then on it is a person's click
   }
 
   /**
@@ -761,7 +775,7 @@ function createDisplay(opts) {
     if (win.inWindow) blackDismissed = false;
     if (!visible && reason === 'off' && urls().screen.id === 'classroom' && !blackDismissed && !SMOKE) { visible = true; reason = 'black'; }
     // A screen that is up whenever it is chosen (`always`: Cast), whatever the hours say;
-    // closing it by hand or Hide in the tray puts it away (like the classroom's black).
+    // closing its window by hand puts it away (like the classroom's black).
     if (!visible && reason === 'off' && urls().screen.always && !blackDismissed && !SMOKE) { visible = true; reason = 'always'; }
     if (reason !== lastReason) { log('state', reason, win.dateKey); lastReason = reason; }
     if (visible) openLobby(); else if (byClock) fadeLobby(); else closeLobby();
@@ -956,6 +970,8 @@ function createDisplay(opts) {
     blackDismissed = false; // a screen chosen by hand comes up (Cast, the classroom's black)
     if (wasUp) stepAside(was);
     evaluate();
+    // Here and not in castOff: the Screen menu and the Screen settings window come this way too.
+    if (was === 'cast') closeCastRoom();
     loadConfigScreen();
   }
 
@@ -1010,15 +1026,22 @@ function createDisplay(opts) {
     if (opts.onCast) { try { opts.onCast(true); } catch { /* best effort */ } }
   }
 
-  /** Cast off: back to the screen before it; main.js closes the room (no code, nothing kept). */
+  /** Cast off: back to the screen before it (setScreen closes the room). */
   function castOff() {
     castClicker.stop('cast off');
-    sweepSlideFolders();
     if (state.settings.screen !== 'cast') return;
     const back = typeof state.castReturn === 'string' && state.castReturn !== 'cast' ? state.castReturn : 'lobby';
     log('cast off, back to', back);
     keepSettingsOnce = true;
     setScreen(back);
+  }
+
+  /**
+   * Cast has gone off, whichever way: main.js closes the room (no code, nothing kept), so the
+   * next visitor never gets the last one's slides, nor finds the last one still in charge.
+   */
+  function closeCastRoom() {
+    sweepSlideFolders();
     if (opts.onCast) { try { opts.onCast(false); } catch { /* best effort */ } }
   }
 
@@ -1617,8 +1640,9 @@ function createDisplay(opts) {
         })),
         { type: 'separator' },
         { label: 'Show now (for 3 hours)', enabled: !scheduledNow(t), click: requestShow },
-        // Whatever is up can be put away: Cast and the classroom's black too, outside the hours.
-        { label: 'Hide until the next club night', enabled: Boolean(lobby), click: () => { state.overrides = hide(state.overrides, currentWindow()); blackDismissed = true; saveState(); evaluate(); } },
+        // Whatever is up can be put away, the classroom's black too, outside the hours. Not Cast: a
+        // visitor would lose their slides and their place. Its own switch ends it, Black blanks the TV.
+        { label: 'Hide until the next club night', enabled: Boolean(lobby) && state.settings.screen !== 'cast', click: () => { state.overrides = hide(state.overrides, currentWindow()); blackDismissed = true; saveState(); evaluate(); } },
         { label: 'Resume schedule', enabled: overridden, click: () => { state.overrides = NO_OVERRIDES; saveState(); evaluate(); } },
         { type: 'separator' },
         setupMode
@@ -1626,7 +1650,7 @@ function createDisplay(opts) {
           : { label: 'Set up on this screen (in a window)', click: () => { setupMode = true; requestShow(); place(true); } },
         { label: `Choose ${where()}...`, click: openChooser },
         { label: 'Reload the screen', enabled: Boolean(lobby), click: () => lobby?.loadURL(pageUrl()) },
-        { label: 'Open the display log', click: () => shell.openPath(logPath) },
+        { label: 'Open the screen log', click: () => shell.openPath(logPath) },
       ],
       cast: [
         // Cast (owner 2026-11-08: "enabled by right clicking on the icon in the task bar").
@@ -1657,9 +1681,13 @@ function createDisplay(opts) {
 
   const onDisplaysChanged = (ev) => () => {
     log('displays changed', ev);
+    // The TV is gone while its page is still on the way to it: once drawn, that page waits
+    // for the TV like one that was up there (putUp).
+    const onItsWay = coming && Boolean(state.display) && !target().fullscreen;
+    if (onItsWay) placedAs = 'fullscreen';
     place();
     // While a lost TV is given its time, the Cast controls stay as they are too.
-    if (!tvWait) castDesk.refresh();
+    if (!tvWait && !onItsWay) castDesk.refresh();
     if (!state.display && screen.getAllDisplays().length > 1 && !choosers.size) openChooser();
   };
   const screenListeners = ['display-added', 'display-removed', 'display-metrics-changed'].map((ev) => [ev, onDisplaysChanged(ev)]);
@@ -1808,6 +1836,8 @@ function createDisplay(opts) {
     powerMonitor.removeListener('unlock-screen', onUnlock);
     unwireIpc();
     running = false;
+    // Never for a quit or an update (beforeQuit): the same room comes back after those.
+    if (state.settings.screen === 'cast') closeCastRoom();
   }
 
   /** The installer's relaunch has no --auto-start: mark it quiet first. */

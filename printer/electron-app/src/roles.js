@@ -178,7 +178,7 @@ function checkRolesChange(current, patch, { printing = false } = {}) {
     deviceId: current.deviceId,
   });
   if (next.setupDone && !next.print && !next.display) {
-    return { ok: false, error: 'Choose at least one: print server or display.' };
+    return { ok: false, error: 'Choose at least one: print server or screen.' };
   }
   if (current.print && !next.print && printing) {
     return { ok: false, error: 'This computer is printing right now. Try again when it is done.' };

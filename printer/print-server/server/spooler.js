@@ -22,6 +22,7 @@ Object.defineProperties(exports, {
   lookAtPrinterSoon: { enumerable: true, get: () => lookAtPrinterSoon },
   parseClearQueueResult: { enumerable: true, get: () => parseClearQueueResult },
   lookAgain: { enumerable: true, get: () => lookAgain },
+  printerLooked: { enumerable: true, get: () => printerLooked },
   printerStateFromCheck: { enumerable: true, get: () => printerStateFromCheck },
   keptWord: { enumerable: true, get: () => keptWord },
   PRINTER_STATUS_PROBLEMS: { enumerable: true, get: () => PRINTER_STATUS_PROBLEMS },
@@ -48,12 +49,26 @@ let printerCheckInFlight = null;
 function startPrinterCheckTimer() {
   const t = setInterval(() => { checkPrinterWarnings().catch(() => {}); }, PRINTER_CHECK_INTERVAL);
   if (t.unref) t.unref();
+  firstLook();
+}
+
+// One look right at the start, for the check-in desk: until it is in, the station's beat says nothing of
+// the printer (job-puller.js), so a restart never shows an offline printer as ready. It starts no
+// automatic repair (Windows may call the printer offline for a moment while the computer starts), and
+// lookAgain leaves the timer and /health to take their own first look as ever.
+function firstLook() {
+  if (printerCheckInFlight) return;
+  const done = () => { lookAgain(); return cachedPrinterCheck.warnings; };
+  printerCheckInFlight = probePrinterWarnings(Date.now(), true).then(done, done).finally(() => { printerCheckInFlight = null; });
+  printerCheckInFlight.then(() => $station.askNow());
 }
 
 // One extra look after a label (the desk learns of a printer that went off or ran out of labels
 // within about half a minute, not only at the next minute mark): ~20 s after a label came out,
 // and never more than one extra look in 30 s. A look is the same probe as the timer's, so it
-// costs the same two PowerShell starts, and never runs twice at once.
+// costs the same two PowerShell starts, and never runs twice at once. Once it is in, the station's
+// puller is asked for a round (one request), whose hello says a changed word: on a quiet day its next
+// round would be up to five minutes away.
 const LOOK_AFTER_LABEL_MS = 20000;
 const LOOK_GAP_MS = 30000;
 let lookTimer = null;
@@ -64,8 +79,9 @@ function lookAtPrinterSoon() {
   lookTimer = setTimeout(() => {
     lookTimer = null;
     lastLookAt = Date.now();
-    if (printerCheckInFlight) return;
-    printerCheckInFlight = probePrinterWarnings(Date.now()).catch(() => {}).finally(() => { printerCheckInFlight = null; });
+    if (!printerCheckInFlight) printerCheckInFlight = probePrinterWarnings(Date.now()).catch(() => {}).finally(() => { printerCheckInFlight = null; });
+    const tell = () => $station.askNow();
+    printerCheckInFlight.then(tell, tell);
   }, wait);
   if (lookTimer.unref) lookTimer.unref();
 }
@@ -99,6 +115,14 @@ function printerStateFromCheck(check, now = Date.now()) {
     if (s.oldestAgeMs !== null && s.oldestAgeMs >= SPOOLER_STUCK_MS) return { state: 'error', detail: 'A label is stuck in the queue' };
   }
   return null;
+}
+
+/**
+ * True once a look at the printer has been answered. One that Windows did not answer (a slow start of the
+ * computer) is not a look: the desk keeps the word it had, not a guess (station.js, job-puller.js printerLooked).
+ */
+function printerLooked(check = cachedPrinterCheck) {
+  return !!(check.checkedAt || check.lookedAt) && !(check.warnings || []).some((w) => w.type === 'printerCheckFailed');
 }
 
 /** The word to carry over a look that Windows did not answer: the last one, with the time it was really seen. */
@@ -341,7 +365,7 @@ function lookAgain(fromNow) {
   }
 }
 
-async function probePrinterWarnings(now) {
+async function probePrinterWarnings(now, first) {
   const warnings = [];
   const csvPath = $config.CSV_FILE;
 
@@ -414,7 +438,7 @@ async function probePrinterWarnings(now) {
   cachedPrinterCheck = { warnings, checkedAt: now, lookedAt: now, spooler, printerStatus, kept: noAnswer ? keptWord(cachedPrinterCheck, now) : null };
   // The Bluetooth repair (printer-repair.js) decides from this look whether to reconnect
   // the printer by itself. Windows only, never awaited: /health is not held by a repair.
-  if (process.platform === 'win32' && !$config.CUPS_BACKEND) {
+  if (!first && process.platform === 'win32' && !$config.CUPS_BACKEND) {
     try {
       const started = $printerRepair.printerRepair.afterCheck({ warnings, spooler, clubEvening: $station.inStationWindow() });
       if (started) started.then(() => lookAgain(), () => {});

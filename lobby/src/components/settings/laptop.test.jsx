@@ -18,7 +18,7 @@ const SESSION = 'v1.1.1700000000000.settingspagesettingspagesettings';
 const signIn = () => localStorage.setItem('awanaSyncSession.v1', SESSION);
 
 /** A stand-in print server: routes by method and path, remembers what it was sent. */
-function server({ online = true, health = HEALTH, config = CONFIG } = {}) {
+function server({ online = true, health = HEALTH, config = CONFIG, canary = null } = {}) {
   const calls = [];
   let rehearsal = Boolean(health.rehearsal);
   const fn = vi.fn(async (url, init = {}) => {
@@ -39,6 +39,7 @@ function server({ online = true, health = HEALTH, config = CONFIG } = {}) {
     if (path === '/config/schedule' && method === 'POST') return res({ ok: true });
     if (path === '/history/today') return res([{ firstName: 'Maya', lastName: 'R', clubName: 'Sparks', timestamp: '2026-10-14T23:00:00Z' }]);
     if (path === '/reprint') return res({ success: true });
+    if (path === '/canary' && canary) return res(canary);
     if (path === '/diagnostics') return res([{ test: 'Server running', passed: true, detail: 'v8.3.0' }, { test: 'Printer detected', passed: false, detail: 'none' }]);
     if (path.startsWith('/preview')) return res({});
     if (path === '/clubs') return res({ clubs: ['Puggles', 'Sparks', 'T&T'] });
@@ -229,6 +230,35 @@ describe('At the laptop', () => {
     expect(within(list).getByText('Printer detected')).toBeTruthy();
     expect(within(list).getByText('failed')).toBeTruthy();
     expect(within(list).getByText('passed')).toBeTruthy();
+  });
+
+  describe('the test label is judged by its printing alone', () => {
+    const stages = (print, channel, key) => [
+      { stage: 'print', passed: print, detail: 'x' }, { stage: 'live channel', passed: channel, detail: 'x' }, { stage: 'display key', passed: key, detail: 'x' },
+    ];
+    /** Press the button on a laptop whose test label came back like this; the note it shows. */
+    const press = async (list, { sync = HEALTH.sync, ok = list.every((s) => s.passed) } = {}) => {
+      signIn();
+      vi.stubGlobal('fetch', server({ health: { ...HEALTH, sync }, canary: { ok, ...(list.length ? { stages: list } : {}) } }).fn);
+      render(<LaptopSection />);
+      openIt();
+      fireEvent.click(await screen.findByRole('button', { name: 'Print a test label' }));
+      return (await screen.findByText(/test label (is on its way|did not print)/)).textContent;
+    };
+
+    it('all well', async () => expect(await press(stages(true, true, true))).toBe('A test label is on its way to the printer.'));
+    it('printed, and the laptop is signed out: never "did not print", and the sign-in card is really below', async () => {
+      expect(await press(stages(true, false, false), { sync: { signedIn: false, state: 'signed-out' } }))
+        .toBe('The test label is on its way to the printer. The screens did not hear about it: check This laptop’s sign-in below.');
+      expect(screen.getByText('This laptop’s sign-in')).toBeTruthy();
+    });
+    it('printed and signed in, but nothing reached the screens: Refresh shows what is wrong', async () => {
+      expect(await press(stages(true, false, false)))
+        .toBe('The test label is on its way to the printer. The screens did not hear about it: press Refresh to see why.');
+      expect(screen.queryByText('This laptop’s sign-in')).toBeNull();
+    });
+    it('not printed', async () => expect(await press(stages(false, true, true))).toMatch(/^The test label did not print cleanly/));
+    it('an answer without stages goes by its ok', async () => expect(await press([], { ok: false })).toMatch(/^The test label did not print cleanly/));
   });
 
   it('has no dashboard, no PIN and no keys: the page is the only place', async () => {
