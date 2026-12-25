@@ -119,7 +119,9 @@ const WORDS = {
     tvgone: { sentence: 'The app cannot find the TV.', small: 'Is it on, and is its cable in? {Screen} shows in a window until then.', row: 'The TV is not found.' },
     page: { sentence: '{Screen} could not load.', small: 'It keeps trying by itself.', row: 'It could not load. It keeps trying.' },
     castout: { sentence: 'Cast needs this computer signed in.', small: 'A visitor cannot use the TV until then.', row: 'Waiting for someone to sign in.' },
-    tvchecking: { sentence: 'One moment. Checking.', small: 'Looking at the TV.', row: 'Checking.' },
+    castoffline: { row: 'Waiting for the internet.' },
+    castservice: { row: 'Waiting for the church service.' },
+    tvchecking: { sentence: 'One moment. Checking.', small: 'Looking at the TV and the internet.', row: 'Checking.' },
     loading: { sentence: '{Screen} is loading.', small: '', row: 'Loading.' },
     caston: { sentence: 'Cast is on.', small: 'A visitor can put slides on the TV.', row: 'On. A visitor can use the TV.' },
     castaway: { sentence: 'Cast is put away.', small: '', row: 'Put away.' },
@@ -225,6 +227,8 @@ const STATES = {
   tvgone: badTv({ button: ['choose-tv'] }),
   page: badTv({ button: ['reload-screen'] }),
   castout: badTv({ button: ['sign-in'], card: 'signedout' }),
+  castoffline: { level: 'look', suffers: ['screen'] },
+  castservice: { level: 'look', suffers: ['screen'] },
   tvchecking: { level: 'working', button: LOOK_AGAIN },
   loading: { level: 'working', button: ['reload-screen'], card: 'tv' },
   caston: { level: 'ready', button: ['stop-cast'] },
@@ -333,6 +337,8 @@ function screenStates(f) {
   if (s.tv === 'none chosen') wrong.push({ id: 'notv' });
   if (s.page === 'failed') wrong.push({ id: 'page' });
   if (s.cast === 'yes' && f.signIn.app === 'out') wrong.push({ id: 'castout' });
+  // A visitor's slides come through the church service. "Put away" stays "Put away".
+  if (s.cast === 'yes' && s.up !== 'no' && outage(f)) wrong.push({ id: f.internet.state === 'gone' ? 'castoffline' : 'castservice' });
   return wrong.length ? wrong : [screenDoing(f)];
 }
 
@@ -340,7 +346,8 @@ function screenDoing(f) {
   const s = f.screen;
   if (s.up === 'yes') {
     if (s.page === 'loading') return { id: 'loading' };
-    if (s.cast === 'yes') return { id: 'caston' };
+    // A visitor can use it only with the church service there and this computer signed in to it.
+    if (s.cast === 'yes') return { id: f.internet.state === 'ok' && f.signIn.app === 'in' ? 'caston' : 'tvchecking' };
     if (s.why === 'black') return { id: 'black' };
     if (s.why === 'manual' && known(s.shownUntil)) return { id: 'upuntil', until: churchTime(s.shownUntil).time };
     if (s.why === 'schedule' && known(s.until)) return { id: 'upuntil', until: clock(s.until) };

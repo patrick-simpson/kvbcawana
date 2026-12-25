@@ -199,6 +199,8 @@ describe('every two things wrong at once', () => {
     'no TV chosen': [{ screen: { tv: 'none chosen' } }, /No TV is chosen yet/, 'choose-tv'],
     'the page did not load': [{ screen: { page: 'failed' } }, /It could not load/, 'reload-screen'],
     'Cast signed out': [{ screen: { id: 'cast', cast: 'yes' }, signIn: { app: 'out' } }, /Cast: Waiting for someone to sign in/, 'sign-in'],
+    'Cast with no internet': [merge({}, GONE, { screen: { id: 'cast', cast: 'yes' } }), /Cast: Waiting for the internet\.$/],
+    'Cast with the service silent': [merge({}, GONE, { internet: { state: 'service' }, screen: { id: 'cast', cast: 'yes' } }), /Cast: Waiting for the church service\.$/],
     'the app signed out': [{ signIn: { app: 'out' } }, /Signed out of the settings page/, 'sign-in'],
     'the update failed': [{ update: { state: 'error' } }, /A new version did not come down/],
     'updating': [{ update: { state: 'installing' } }, /A new version is going in/],
@@ -207,10 +209,11 @@ describe('every two things wrong at once', () => {
   // The only ones left out, each because the other one is why.
   const STOPS = ['the printing stopped', 'another program in the way', 'in the way for good', 'did not load', 'the key is refused', 'signed out', 'no internet', 'the service is silent'];
   const PRINTER = ['the printer is off', 'the printer is missing', 'no printer chosen', 'out of labels', 'jammed', 'a stuck tag', 'being fixed'];
+  const CAST_OUT = ['Cast with no internet', 'Cast with the service silent'];
   const BECAUSE_OF = {
-    'not let in': STOPS,                 // it cannot be let in while one of these is so
+    'not let in': [...STOPS, ...CAST_OUT], // it cannot be let in while one of these is so
     'the last tag failed': PRINTER,      // that is why it failed
-    'the app signed out': ['signed out', 'Cast signed out'], // one passphrase, and that row asks for it
+    'the app signed out': ['signed out', 'Cast signed out', ...CAST_OUT], // one passphrase, and that row asks for it
     ...Object.fromEntries(PRINTER.filter((n) => n !== 'being fixed').map((n) => [n, ['being fixed']])),
   };
   const facetsOf = ([patch]) => Object.entries(patch).flatMap(([part, facts]) => Object.keys(facts).map((k) => `${part}.${k}`));
@@ -273,6 +276,31 @@ describe('a computer that only runs a TV', () => {
       assert.equal(a.looked, '', 'there is no printer to look at');
       assert.ok(!a.suffers.includes('tags'));
     }
+  });
+});
+
+describe('Cast needs the church service and a sign-in', () => {
+  const CAST = { screen: { id: 'cast', cast: 'yes', why: 'always' } };
+  const SILENT = { internet: { ...GONE.internet, state: 'service' } };
+  it('with neither the internet nor the service it never says that a visitor can use the TV', () => {
+    for (const [base, sentence] of [[{}, 'No internet. Use the paper sheet.'], [TV, 'No internet right now.']]) {
+      const a = ask(base, CAST, GONE);
+      assert.equal(a.sentence, sentence);
+      assert.ok(a.suffers.includes('screen'));
+      assert.deepEqual(row(a, 'Cast'), { job: 'Cast', level: 'look', text: 'Waiting for the internet.', action: null });
+      assert.equal(row(ask(base, CAST, SILENT), 'Cast').text, 'Waiting for the church service.');
+      // Another screen stays up by itself.
+      assert.equal(row(ask(base, GONE), 'Lobby screen').level, 'ready');
+    }
+    assert.equal(row(ask(TV, CAST, GONE, { screen: { up: 'no', why: 'off' } }), 'Cast').text, 'Put away.');
+  });
+  it('one lost ask, an internet or a sign-in nobody can tell: Checking', () => {
+    for (const p of [{ internet: { state: 'gone', since: NOW - 1000, lastTry: NOW - 1000 } }, { internet: { state: NOT_KNOWN } }, { signIn: { app: NOT_KNOWN } }]) {
+      const a = ask(TV, CAST, p);
+      assert.deepEqual([a.level, a.sentence, row(a, 'Cast').level, row(a, 'Cast').text], ['working', 'One moment. Checking.', 'working', 'Checking.']);
+      assert.equal(row(ask(CAST, p), 'Cast').text, 'Checking.');
+    }
+    assert.equal(ask(TV, CAST).sentence, 'Cast is on.');
   });
 });
 
@@ -570,7 +598,7 @@ describe('the table behind it', () => {
         assert.ok(WORDS.buttons[b[2] || b[0]], `${id}: ${b} has no words`);
       }
       // Something wrong always offers something to do, in the big button or in another job's.
-      if (s.level === 'look' || s.level === 'stopped') assert.ok(s.button || id === 'waitprinter', id);
+      if (s.level === 'look' || s.level === 'stopped') assert.ok(s.button || ['waitprinter', 'castoffline', 'castservice'].includes(id), id);
     }
     for (const name of Object.keys(WORDS.buttons)) assert.ok(Object.hasOwn(ACTIONS, name) || Object.values(STATES).some((s) => [s.button, s.second].some((b) => b && b[2] === name)), name);
   });
