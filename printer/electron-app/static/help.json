@@ -182,12 +182,14 @@
     {
       "id": "tv",
       "title": "The TV shows the wrong thing.",
-      "see": "A screen shows the wrong page, is frozen, or is dark.",
+      "see": "A screen is wrong, frozen or dark.",
       "steps": [
-        "At the TV's computer, click [[setup]] and pick the right screen.",
+        "Does another computer run that TV? Ask a director to look at it.",
+        "Wrong page? Click [[setup]] and pick the right screen.",
         "Frozen? Click [[reload]].",
-        "Dark? Click [[shownow]]."
+        "Dark? Click [[shownow]]. It puts the screen on the TV. Nothing else changes."
       ],
+      "needs": { "2": "screen", "3": "screen", "4": "screen" },
       "sheet": true,
       "sheetTitle": "The TV is wrong."
     }

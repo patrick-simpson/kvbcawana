@@ -473,6 +473,18 @@ describe('Help', () => {
     assert.equal(words(w.page().querySelector('h1')), help.paper.title);
   });
 
+  it('nobody at the desk is sent to the TV\'s computer: they ask a director, and only a TV computer has the buttons', async () => {
+    for (const [name, steps, buttons] of [['print:ready', 1, []], ['both:ready', 4, ['Set up', 'Load it again', 'Show it now']], ['tv:up', 4, ['Set up', 'Load it again', 'Show it now']]]) {
+      const w = await openWindow();
+      await w.state(told(name));
+      await w.turn('help', 'tv');
+      assert.match(words(w.page().querySelector('.steps li')), /another computer.*Ask a director/);
+      assert.equal(w.page().querySelectorAll('.steps .n').length, steps, name);
+      assert.deepEqual(w.page().querySelector('.steps').querySelectorAll('button').map((b) => b.textContent), buttons, name);
+      if (steps === 4) assert.match(words(w.page()), /Show it now.? It puts the screen on the TV\. Nothing else changes\./);
+    }
+  });
+
   it('the paper way is one tap from the list and from each card that needs it, and is a page of its own', async () => {
     const w = await openWindow();
     await w.state(told('both:offline'));
