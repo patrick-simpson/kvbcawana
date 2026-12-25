@@ -48,6 +48,7 @@ function rig({ load = null, over = {} } = {}) {
     require: (file) => { did.push(`load ${path.basename(file)}`); return load ? load(print) : print; },
     console: { log() {}, warn() {}, error: (...a) => did.push(`log ${a.map((x) => (x && x.message) || x).join(' ')}`) },
     notices: { tell: (n) => did.push(`notice ${Object.keys(NOTICES).find((k) => NOTICES[k] === n)}`) },
+    serverBusy: () => false, resolvePortConflict: async () => false, setTimeout, Date,
     buildTray: () => did.push('tray'), openWindow: (page) => did.push(`window ${page}`), windowChanged() {}, probeServer: async () => true,
     dialog: { showMessageBox: (box) => { boxes.push(box); return new Promise(() => {}); } }, shell: { openExternal() {} }, downloadAndRunRepairInstaller() {}, REPAIR_INSTALLER_URL: 'https://x.test',
     ...over.ctx,
@@ -55,10 +56,12 @@ function rig({ load = null, over = {} } = {}) {
   vm.createContext(ctx);
   vm.runInContext(`let serverState = { status: 'starting', error: null };
 ${piece('let startFailureKind = null;', '\n// ─── Self-repair for a broken install')}
+${fn('async function startPrinting(')}
+${piece('const RESTART_WAIT_MS', '\n// ─── Print server ──')}
 ${piece('let repairOffered = false;', '\n// Downloads the full installer')}
 ${fn('function sayRepairFailed(')}
 ${piece('let healthMisses = 0;\nasync function watchServer() {', '\nsetInterval(')}
-this.main = { sayRepairFailed, startServer, watchServer, state: () => serverState, kind: () => startFailureKind, retry: startRetry, misses: () => healthMisses };`, ctx);
+this.main = { sayRepairFailed, restartPrinting, restartFromTray, startServer, watchServer, state: () => serverState, kind: () => startFailureKind, retry: startRetry, misses: () => healthMisses };`, ctx);
   const facts = createWindowFacts({ roles: () => ctx.roles, serverState: ctx.main.state, startFailureKind: ctx.main.kind, startGaveUp: () => ctx.main.retry.gaveUp(), healthMisses: ctx.main.misses });
   const count = (what) => did.filter((d) => d === what).length;
   return { ...ctx.main, ctx, did, starts, boxes, count, word: () => ctx.main.state().status, says: () => answer(facts.read()).id };
@@ -199,5 +202,75 @@ describe('a print server that cannot start', () => {
     const r = rig({ over: { print: { startListening() { throw new Error(NATIVE); } } } });
     r.startServer({});
     assert.deepEqual([r.boxes.length, r.kind()], [1, 'start']);
+  });
+});
+
+describe('"Restart printing"', () => {
+  /** One that runs, with a clock of its own: `tags(ms)` says whether a tag is printing then. */
+  async function running(tags = () => false) {
+    let t = 0;
+    const r = rig({ over: { ctx: { Date: { now: () => t }, setTimeout: (f, ms) => { t += ms; setImmediate(f); }, serverBusy: () => tags(t) } } });
+    r.startServer({});
+    r.starts[0].up();
+    await turn();
+    assert.equal(r.word(), 'running');
+    r.did.length = 0;
+    return { ...r, at: () => t };
+  }
+
+  it('stops the one that runs and starts it again', async () => {
+    const r = await running();
+    assert.equal(await r.restartPrinting(), 'started');
+    assert.deepEqual([r.count('stopped'), r.starts.length, r.word()], [1, 2, 'starting']);
+    r.starts[1].up();
+    await turn();
+    assert.equal(r.word(), 'running');
+  });
+
+  it('never while a tag is printing: it waits for it, and restarts right after', async () => {
+    let seen = null;
+    const r = await running((t) => t < 4000);
+    const over = r.restartPrinting().then((how) => { seen = how; });
+    await turn();
+    assert.deepEqual([r.count('stopped'), r.starts.length], [0, 1]);
+    await over;
+    assert.deepEqual([seen, r.count('stopped'), r.starts.length], ['started', 1, 2]);
+    assert.ok(r.at() >= 4000 && r.at() <= 5000, String(r.at()));
+  });
+
+  it('after a minute of tags nothing is restarted, and the tray says so', async () => {
+    const r = await running(() => true);
+    assert.equal(await r.restartPrinting(), 'busy');
+    assert.ok(r.at() >= 60000 && r.at() <= 62000, String(r.at()));
+    assert.deepEqual([r.count('stopped'), r.starts.length, r.word()], [0, 1, 'running']);
+    r.restartFromTray();
+    for (let i = 0; i < 500 && !r.count('notice busy'); i++) await turn();
+    assert.equal(r.count('notice busy'), 1);
+    assert.equal(r.starts.length, 1);
+  });
+
+  it('two presses are one restart, and the next one works again', async () => {
+    const r = await running((t) => t < 3000);
+    assert.deepEqual(await Promise.all([r.restartPrinting(), r.restartPrinting()]), ['started', 'started']);
+    assert.equal(r.starts.length, 2);
+    await r.restartPrinting();
+    assert.equal(r.starts.length, 3);
+  });
+
+  it('a call the one before it did not answer is not counted against the new one', async () => {
+    const r = await running();
+    let answer = null;
+    r.ctx.probeServer = () => new Promise((resolve) => { answer = resolve; });
+    let watching = r.watchServer();
+    answer(false);
+    await watching;
+    assert.equal(r.misses(), 1);
+    watching = r.watchServer();
+    await r.restartPrinting();
+    assert.equal(r.misses(), 0);
+    answer(false);
+    await watching;
+    assert.equal(r.misses(), 0, 'also one that was still on its way');
+    assert.equal(r.starts.length, 2, 'and it is not started once more');
   });
 });

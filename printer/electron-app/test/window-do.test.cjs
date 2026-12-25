@@ -11,7 +11,7 @@ const help = require('../static/help.json');
 const BOTH = { setupDone: true, print: true, display: true };
 
 function world(over = {}) {
-  const w = { calls: [], roles: BOTH, printerName: 'D450', address: true, tag: 'sent', fix: { outcome: 'fixed' }, printing: ['failed', 'starting', 'running'], start: 'started', reset: { ok: true }, u: {}, feed: {}, canUpdate: true, installed: true, screen: 'lobby', up: true, shutdown: true, signedIn: true, desk: true, t: 0, install: 'now' };
+  const w = { calls: [], roles: BOTH, printerName: 'D450', address: true, tag: 'sent', fix: { outcome: 'fixed' }, printing: ['failed', 'starting', 'running'], start: 'started', restart: 'started', reset: { ok: true }, u: {}, feed: {}, canUpdate: true, installed: true, screen: 'lobby', up: true, shutdown: true, signedIn: true, desk: true, t: 0, install: 'now' };
   Object.assign(w, over);
   const call = (name, value) => (...args) => { w.calls.push(args.length ? [name, ...args] : name); return typeof value === 'function' ? value() : value; };
   const words = [...w.printing];
@@ -26,6 +26,7 @@ function world(over = {}) {
     lookedAtPrinter: call('looked'),
     printing: () => (words.length > 1 ? words.shift() : words[0]),
     startPrinting: call('start', () => Promise.resolve(w.start)),
+    restartPrinting: call('restart', () => Promise.resolve(w.restart)),
     setUpFullReset: call('reset', () => Promise.resolve(w.reset)),
     lookAgain: call('lookAgain'),
     update: () => w.u,
@@ -141,6 +142,19 @@ describe('name tags', () => {
     assert.ok(slow.w.t >= 6000 && slow.w.t < 7000, String(slow.w.t));
     assert.equal((await press({ printing: ['failed'] }, 'start-printing')).r.say, SAY.notStarted);
     assert.equal((await press({ start: 'in the way' }, 'start-printing')).r.say, SAY.inTheWay);
+  });
+
+  it('Restart printing is a restart, also of a part that runs, and says how it ended', async () => {
+    const good = await press({ printing: ['starting', 'starting', 'running'] }, 'restart-printing');
+    assert.deepEqual([good.w.calls, good.r.ok, good.r.say], [['restart'], true, 'Name tags can print again.']);
+    const bad = await press({ printing: ['starting', 'failed'] }, 'restart-printing');
+    assert.deepEqual([bad.r.ok, bad.r.say], [false, SAY.notStarted]);
+    const slow = await press({ printing: ['starting'] }, 'restart-printing');
+    assert.deepEqual([slow.r.ok, slow.r.say], [false, SAY.testStarting]);
+    assert.ok(slow.w.t >= 25000 && slow.w.t <= 31000, `a busy port is tried for 20 s: ${slow.w.t}`);
+    const tag = await press({ restart: 'busy', printing: ['running'] }, 'restart-printing');
+    assert.deepEqual([tag.r.ok, tag.r.say], [false, SAY.tagFirst], 'never "can print again" for a restart that was none');
+    assert.equal((await press({ restart: 'in the way' }, 'restart-printing')).r.say, SAY.inTheWay);
   });
 
   it('the full reset: done, not allowed, or not worked', async () => {

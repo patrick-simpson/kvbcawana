@@ -207,7 +207,7 @@ describe('the tray', () => {
       serverState: { status: 'running' }, display: null, deviceSync: { status: () => dev }, deviceSession: () => null, updateState: { upToDate: true }, autoUpdater: { checkForUpdates: call('check') },
       stationFace, stationView: () => station, stationClick: call('station'), printerRepairRunning: false, fullResetState: 'ready', fullResetSettingUp: false,
       app: { isPackaged: true, getVersion: () => '13.0.0', quit: call('quit') }, autostartOn: () => true, setAutostart: call('autostart'), openTheLog: call('log'),
-      openWindow: (page = '') => did.push(`window ${page}`.trim()), startPrinting: call('startPrinting'), fixPrinterConnection: call('fix'), setUpFullPrinterReset: call('reset'), openExternalSafely: call('browser'), windowChanged: () => { did.changed = true; },
+      openWindow: (page = '') => did.push(`window ${page}`.trim()), startPrinting: call('startPrinting'), restartFromTray: call('restart'), fixPrinterConnection: call('fix'), setUpFullPrinterReset: call('reset'), openExternalSafely: call('browser'), windowChanged: () => { did.changed = true; },
       ...over,
     };
     run(piece('function buildTray(config) {', '\n// Asked by every way a person can quit'), ctx, 'buildTray')(config);
@@ -238,6 +238,7 @@ describe('the tray', () => {
     const down = tray({ over: { serverState: { status: 'failed', error: 'EADDRINUSE' } } });
     assert.equal(down.press('⚠ Name tags are not printing'), 'window home');
     assert.equal(down.press('▶ Start printing'), 'startPrinting');
+    assert.match(tray().press('Restart the part that prints'), /^restart/);
     assert.ok(!down.labels.some((l) => /EADDR/.test(l)) && !/EADDR/.test(down.did.tip || ''));
   });
 
@@ -377,6 +378,18 @@ describe('"Fix it"', () => {
 
   it('the print server hands that look out', () => {
     assert.match(fs.readFileSync(path.join(__dirname, '../../print-server/server.js'), 'utf8'), /lookAtPrinterNow: \$spooler\.lookAtPrinterNow,/);
+  });
+});
+
+describe('what the buttons need', () => {
+  it('main.js hands in everything src/window-do.js asks for', () => {
+    const asks = new Set([...fs.readFileSync(path.join(__dirname, '../src/window-do.js'), 'utf8').matchAll(/\bdeps\.(\w+)/g)].map((m) => m[1]));
+    for (const own of ['now', 'wait']) asks.delete(own);
+    const f = () => {};
+    const ctx = { createWindowDo: (deps) => deps, openTheLog: f, sendTestTag: f, repairLabelPrinter: f, startPrinting: f, restartPrinting: f, runFullPrinterResetSetup: f, lookAgain: f, lookForUpdate: f, installFromWindow: f };
+    const given = run(fn('function createDo('), ctx, 'createDo')();
+    assert.ok(asks.size >= 20);
+    for (const name of asks) assert.equal(typeof given[name], 'function', name);
   });
 });
 

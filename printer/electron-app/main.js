@@ -567,9 +567,10 @@ function buildTray(config) {
       ...stationItems.filter((i) => !isWarning(i)).map(stationItem),
       {
         // The easy button. When the server is down this (re)starts it in one
-        // click; when it's up, it's a harmless restart for "when in doubt".
+        // click; when it's up, it's a harmless restart for "when in doubt",
+        // after the tag that is printing.
         label: failed ? '▶ Start printing' : 'Restart the part that prints',
-        click: () => { startPrinting().catch((e) => console.warn('[server]', e && e.message)); }
+        click: failed ? () => { startPrinting().catch((e) => console.warn('[server]', e && e.message)); } : restartFromTray
       },
       {
         // Owner 2026-12-09: switches the laptop's Bluetooth off and on and waits for the
@@ -750,6 +751,29 @@ async function startPrinting() {
   return 'started';
 }
 
+/**
+ * "Restart printing", from the window and the tray: Start printing, but never under a name tag that is
+ * printing or waiting its turn. After a minute of waiting nothing is restarted: 'busy'. Pressed twice (or in
+ * both places) it is one restart.
+ */
+const RESTART_WAIT_MS = 60 * 1000;
+let restarting = null;
+function restartPrinting() {
+  const go = async () => {
+    for (const end = Date.now() + RESTART_WAIT_MS; serverBusy();) {
+      if (Date.now() >= end) return 'busy';
+      await new Promise((r) => { setTimeout(r, 1000); });
+    }
+    return startPrinting();
+  };
+  if (!restarting) restarting = go().finally(() => { restarting = null; });
+  return restarting;
+}
+
+function restartFromTray() {
+  restartPrinting().then((how) => { if (how === 'busy') notices.tell(NOTICES.busy); }, (e) => console.warn('[server]', e && e.message));
+}
+
 // ─── Print server ─────────────────────────────────────────────────────────────
 
 // How the last start failed: 'listen' (the port stayed busy; the watchdog tries again), 'start' (the code
@@ -776,6 +800,7 @@ function startServer(config, opts) {
     serverInstance = null;
   }
   lastHealth = null;   // what the one before it said is not about this one
+  healthMisses = 0;    // nor are the calls it did not answer
   // The FULL print server (roster enrichment, dedup, history, live-channel relay,
   // phone check-in) is the ONLY server. @napi-rs/canvas ships prebuilt
   // N-API binaries, so the old "native module didn't load" failure mode is
@@ -1053,7 +1078,9 @@ async function watchServer() {
     return;
   }
   if (!roles.print || serverState.status !== 'running') { healthMisses = 0; return; }
+  const asked = serverInstance;
   if (await probeServer(5000)) { healthMisses = 0; return; }
+  if (serverInstance !== asked) return;   // restarted while it was asked: that was the one before
   healthMisses += 1;
   windowChanged();
   console.warn(`[server] /health did not answer (${healthMisses} in a row)`);
@@ -1159,6 +1186,7 @@ function createDo() {
     lookedAtPrinter: () => { stationClick('clear-check').catch(() => {}); },
     printing: () => (serverState.status === 'running' && healthMisses === 0 ? 'running' : serverState.status === 'starting' ? 'starting' : 'failed'),
     startPrinting,
+    restartPrinting,
     setUpFullReset: runFullPrinterResetSetup,
     lookAgain,
     update: () => updateState,
