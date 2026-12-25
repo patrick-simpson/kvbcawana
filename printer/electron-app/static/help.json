@@ -174,19 +174,5 @@
       "sheet": true,
       "sheetTitle": "The TV is wrong."
     }
-  ],
-  "untried": [
-    {
-      "what": "How to pair the Bluetooth label printer in Windows before the wizard's printer step, and what to do when it is not listed.",
-      "why": "Nobody has tried the steps on the printer."
-    },
-    {
-      "what": "Tags that were waiting come out by themselves when the printer is turned on again.",
-      "why": "Read in the code, never seen on the printer. It is the reason Clear waiting labels is a last step."
-    },
-    {
-      "what": "The Chrome developer mode warning after loading the extension.",
-      "why": "Never looked at on the church laptop."
-    }
   ]
 }

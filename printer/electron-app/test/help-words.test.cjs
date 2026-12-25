@@ -263,12 +263,18 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
     assert.match(read('docs/SETUP.md'), /\*\*Screen settings\.\.\.\*\*/);
   });
 
-  it('a step nobody has tried on the printer is listed as untried and is not in any card', () => {
-    assert.ok(help.untried.length >= 2);
+  it('a step nobody has tried on the printer is listed as untried, in a file that is not shipped, and is not in any card (words-10)', () => {
+    // The list used to sit inside static/help.json, which the installer ships and a help window reads.
+    assert.ok(!('untried' in help), 'the untried notes are in help.json again, where a screen can show them');
+    const notes = JSON.parse(read('docs/help-untried.json'));
+    assert.ok(notes.untried.length >= 2);
+    for (const note of notes.untried) assert.doesNotMatch(JSON.stringify(help), new RegExp(note.what.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+    assert.ok(!pkg.build.files.some((f) => /docs/.test(f)), 'docs/ is shipped in the installer');
     const all = allText().join(' ');
     assert.doesNotMatch(all, /bluetooth|pair\b|pairing/i);
     assert.doesNotMatch(all, /come out by themselves/i);
-    for (const u of help.untried) assert.ok(u.what && u.why);
+    for (const u of notes.untried) assert.ok(u.what && u.why);
   });
 
   it('is shipped inside the installer (static/** is in build.files)', () => {
