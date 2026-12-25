@@ -90,7 +90,7 @@
       "Ask the parent about allergies. Write them on the tag.",
       "Check off the child on the paper sign-in sheet.",
       "A new child: write the name at the bottom of the sheet, with a parent's phone number.",
-      "After club, give the sheet to a director to type in."
+      "After club, a director types the sheet in."
     ]
   },
   "problems": [
@@ -124,7 +124,7 @@
       "see": "The check-in page will not load.",
       "steps": [
         "Do not wait. [[byhand]] now.",
-        "When the internet is back, give the sheet to a director to type in.",
+        "When the internet is back, a director types the sheet in.",
         "Extra tags that come out later: throw them away."
       ],
       "note": "Phones on mobile data can still check in, but no tags come out. Use paper too.",

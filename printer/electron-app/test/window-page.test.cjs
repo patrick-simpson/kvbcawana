@@ -553,6 +553,8 @@ describe('Help', () => {
     await w.press('Write tags by hand');
     assert.equal(words(w.page().querySelector('h1')), help.paper.title);
     for (const step of help.paper.steps) assert.ok(words(w.page()).includes(step), step);
+    // Nothing has a size in here. Measured in a real window at 720 x 560 and 860 x 610: all five steps and the way back, with no scrolling.
+    assert.match(css, /@media \(max-height: 630px\) \{ \.steps\.large \{ [^}]*font-size: 19px; \} \}/);
     assert.match(css, /\.steps\.large \{[^}]*font-size: clamp\(22px/);
   });
 

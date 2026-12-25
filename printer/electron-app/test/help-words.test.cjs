@@ -264,7 +264,7 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
     const { steps } = help.paper;
     assert.match(steps[0], /Blank tags are at the check-in desk/);
     assert.match(read('docs/NIGHT-OF.md').replace(/\s+/g, ' '), /Keep this kit at the desk every week:.*\*\*Blank name tags\*\*/);
-    assert.match(steps[4], /give the sheet to a director to type in/);
+    assert.match(steps[4], /a director types the sheet in/);
     for (const line of allText()) assert.doesNotMatch(line, /a leader|your leader|keys? the/i, line);
   });
 

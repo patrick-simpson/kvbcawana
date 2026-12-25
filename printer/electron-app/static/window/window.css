@@ -180,6 +180,7 @@ form label { display: block; } form input { display: block; width: 100%; height:
 }
 @media (max-height: 600px) { .help .cards { gap: 9px; } .card .picture { width: 92px; } .card em { position: absolute; left: 7px; top: 6px; margin: 0; }   /* on the picture: the title needs the room */
   .sheet-in { padding-top: 18px; } .steps.large { margin-top: 10px; } }
+@media (max-height: 630px) { .steps.large { gap: .5em; font-size: 19px; } }   /* writing tags by hand: all five steps and the way back, with no scrolling */
 
 /* a person who asked for less motion gets none; nor does a window that is being resized */
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
