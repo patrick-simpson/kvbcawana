@@ -42,12 +42,30 @@ describe('the turning-off card (cards-6, cards-12)', () => {
   });
 });
 
+describe('the flat card (cards2-2)', () => {
+  const css = read('card.css');
+  it('saves its height by leaving the picture out, and never hides the small line', () => {
+    assert.match(css, /\.flat \.pane \{ display: none; \}/);
+    assert.match(css, /\.flat \{ grid-template-columns: 1fr; \}/);
+    assert.doesNotMatch(css, /\.flat p/);
+  });
+});
+
 describe('Screen settings (cards-8)', () => {
   it('lets the two time boxes shrink, so From, box, to, box fit the 360 px column', () => {
     const html = read('display/configure.html');
     const rule = html.match(/\.time input \{([^}]*)\}/)[1];
     assert.match(rule, /min-width: 0/);
     assert.match(rule, /flex: 1 1 0/);
+  });
+  it('keeps "PM" in the time boxes: a 15 px type and the clock button close to the time', () => {
+    const html = read('display/configure.html');
+    const rule = html.match(/\.time input \{([^}]*)\}/)[1];
+    assert.match(rule, /font: 500 15px/);
+    const pick = html.match(/\.time input::-webkit-calendar-picker-indicator \{([^}]*)\}/);
+    assert.ok(pick, 'the clock button is moved in');
+    assert.match(pick[1], /margin-inline-start: 2px/);
+    assert.match(pick[1], /padding: 0/);
   });
 });
 

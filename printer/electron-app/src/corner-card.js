@@ -45,7 +45,7 @@ const MAX_WIDTH = 380;
 const MAX_HEIGHT = 150;
 const MARGIN = 16;
 const PRESS_GUARD_MS = 600;             // a finger already on its way to a tile when the card pops up
-const FLAT_BELOW = 1500;                // a work area narrower than this gets the flat card: no small line
+const FLAT_BELOW = 1500;                // a work area narrower than this gets the flat card: no picture
 
 // Which trouble each answer id of src/answer.js is. `fixing` is the printer being fixed right now: it is
 // a card only when the printer's own card is already up, to say so (and to take its buttons away).

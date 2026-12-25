@@ -8,7 +8,7 @@
   }
   function show(card) {
     $('card').dataset.tone = card.tone || 'bad';
-    // A narrow screen gets the flat card: the sentence and the two buttons, no small line.
+    // A narrow screen gets the flat card: no picture, so the words keep the whole width: the sentence, the small line and the two buttons.
     $('card').classList.toggle('flat', card.flat === true);
     $('txt').setAttribute('role', card.tone === 'bad' ? 'alert' : 'status');
     draw(card);

@@ -362,7 +362,7 @@ describe('the small card\'s window', () => {
     assert.deepEqual(c.acts, [['fix-printer', null]]);
   });
 
-  it('asks for the flat card (no small line) on a work area narrower than 1500, and not on a wide one', () => {
+  it('asks for the flat card (no picture, the small line kept) on a work area narrower than 1500, and not on a wide one', () => {
     for (const [width, flat] of [[1366, true], [FLAT_BELOW - 1, true], [FLAT_BELOW, false], [1920, false]]) {
       const c = makeCard({ wa: { x: 0, y: 0, width, height: 800 } });
       c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();

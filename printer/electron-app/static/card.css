@@ -12,7 +12,12 @@ h1, p { margin: 0; }
 .txt { padding: 11px 12px 12px 8px; min-width: 0; }
 h1 { font: 400 18px/1.12 'Paytone One', 'Arial Rounded MT Bold', 'Segoe UI', sans-serif; text-wrap: balance; }
 p { margin-top: 3px; font-size: 15px; line-height: 1.28; color: #3D4454; text-wrap: pretty; }
-p:empty, .flat p { display: none; }
+p:empty { display: none; }
+/* The flat card (a screen under 1500 px wide) saves its height by leaving the picture out, not the line that
+   says what to do: the words get the whole 380 px. */
+.flat { grid-template-columns: 1fr; }
+.flat .pane { display: none; }
+.flat .txt { padding: 10px 14px 11px; }
 .flat .btns { margin-top: 8px; }
 .btns { display: flex; gap: 8px; margin-top: 9px; }
 .btns [hidden] { display: none; }
