@@ -437,6 +437,13 @@ describe('Help', () => {
     assert.match(words(w.page()), /Right now: Ready to print name tags\./);
   });
 
+  it('the card for right now never runs into the one under it: its row grows, and in a low window its sign is on the picture', () => {
+    // Nothing has a size in here. Measured in a real window at 720 x 560: "The printer is jammed or out of labels" with its sign.
+    assert.match(css, /\.cards \{[^}]*grid-template: repeat\(3, minmax\(min-content, 1fr\)\)/);
+    assert.match(css, /\.card \{ position: relative;/);
+    assert.match(/@media \(max-height: 600px\) \{([\s\S]*?)\n\}|@media \(max-height: 600px\)([\s\S]*?)\n\n/.exec(css)[0], /\.card em \{ position: absolute;/);
+  });
+
   it('a TV computer has the TV\'s card first', async () => {
     const w = await openWindow();
     await w.state(told('tv:up'));
