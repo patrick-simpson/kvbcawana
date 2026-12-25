@@ -382,12 +382,12 @@ describe('the small card\'s window', () => {
   });
 
   // In a real test the taskbar of a touch screen (72 px, over the work area Windows had named) cut through its buttons.
-  it('its foot stays 80 px above the bottom of the monitor, whatever the taskbar does', () => {
+  it('its foot stays 80 px and a little above the bottom of the monitor, whatever the taskbar does', () => {
     for (const [area, bounds, foot] of [
-      [{ x: 0, y: 0, width: 1600, height: 1067 }, { x: 0, y: 0, width: 1600, height: 1067 }, 987],     // a taskbar that hides
-      [{ x: 0, y: 0, width: 1920, height: 1032 }, { x: 0, y: 0, width: 1920, height: 1080 }, 1000],
+      [{ x: 0, y: 0, width: 1600, height: 1067 }, { x: 0, y: 0, width: 1600, height: 1067 }, 985],     // a taskbar that hides
+      [{ x: 0, y: 0, width: 1920, height: 1032 }, { x: 0, y: 0, width: 1920, height: 1080 }, 998],
       [{ x: 0, y: 0, width: 1600, height: 900 }, { x: 0, y: 0, width: 1600, height: 1067 }, 884],      // more than 80 is taken already
-      [{ x: -1920, y: 200, width: 1920, height: 1080 }, { x: -1920, y: 200, width: 1920, height: 1080 }, 1200],
+      [{ x: -1920, y: 200, width: 1920, height: 1080 }, { x: -1920, y: 200, width: 1920, height: 1080 }, 1198],
     ]) {
       const c = makeCard({ wa: area });
       Object.assign(c.bounds, bounds);
@@ -397,7 +397,7 @@ describe('the small card\'s window', () => {
       for (const height of [100, 143, 190]) {
         w.ipcHandlers['corner:size']({ sender: w.webContents }, height);
         assert.deepEqual([w.bounds.y + w.bounds.height, w.bounds.height], [foot, height]);
-        assert.ok(bounds.y + bounds.height - foot >= TASKBAR_ROOM);
+        assert.ok(bounds.y + bounds.height - foot >= TASKBAR_ROOM && TASKBAR_ROOM > 80);
       }
     }
   });

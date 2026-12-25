@@ -58,8 +58,9 @@ const MAX_WIDTH = 380;
 const MAX_HEIGHT = 190;                 // about 140 as a rule; two lines of title and three of the longest answer are never cut
 const MARGIN = 16;
 // A taskbar that hides, or the taller one a touch screen brings up, comes over the work area Windows named,
-// and over the card: its foot stays this far above the bottom of the monitor.
-const TASKBAR_ROOM = 80;
+// and over the card: its foot stays 80 px above the bottom of the monitor, and 2 more for what Windows rounds
+// at 125 and 150 percent (the window comes out a pixel taller than it was asked to be).
+const TASKBAR_ROOM = 82;
 const PRESS_GUARD_MS = 600;             // a finger already on its way to a tile when the card pops up
 const FLAT_BELOW = 1500;                // a work area narrower than this gets the flat card: no picture
 
