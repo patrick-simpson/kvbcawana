@@ -319,12 +319,13 @@ describe('every place that says "I looked at it" says where the button is (words
   it('help card, NIGHT-OF and TROUBLESHOOTING give the settings path and the tray item', () => {
     const help = JSON.parse(read('electron-app/static/help.json'));
     const card = help.problems.find((p) => p.id === 'check').steps.join(' ');
-    assert.match(card, /click \[\[lookedat\]\] under Printing, At the laptop, or the tray item/);
+    assert.match(card, /click \[\[lookedat\]\] under Printing, At the laptop\. Or click the tray item that says Check the printer\./);
     assert.equal(help.names.lookedat.where, 'settings page, Printing, At the laptop');
     for (const rel of ['docs/NIGHT-OF.md', 'TROUBLESHOOTING.md']) {
       const t = read(rel).replace(/\s+/g, ' ');
-      assert.match(t, /\*I looked at it\* \(settings page, Printing, At the laptop\), or click the tray item that says a label may not have come out/, rel);
+      assert.match(t, /\*I looked at it\* \(settings page, Printing, At the laptop\), or click the tray item that says Check the printer/, rel);
     }
-    assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'station.js'), 'utf8'), /may not have come out \(click when checked\)/);
+    // The tray's own words start with the one phrase the three places use.
+    assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'station.js'), 'utf8'), /label: `⚠ Check the printer: /);
   });
 });

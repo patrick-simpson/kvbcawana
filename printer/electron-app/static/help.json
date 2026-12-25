@@ -122,9 +122,10 @@
       "see": "A note says CHECK THE PRINTER.",
       "steps": [
         "A tag was sent. The app cannot tell if it came out.",
-        "Count the tags against the children checked in.",
-        "Reprint any tag that is missing.",
-        "Then click [[lookedat]] under Printing, At the laptop, or the tray item. The note goes away."
+        "Count the tags against the children.",
+        "Reprint any missing tag.",
+        "Then click [[lookedat]] under Printing, At the laptop.",
+        "Or click the tray item that says Check the printer. The note goes away."
       ],
       "sheet": false
     },
