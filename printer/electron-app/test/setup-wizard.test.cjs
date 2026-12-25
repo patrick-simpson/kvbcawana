@@ -1,16 +1,19 @@
 'use strict';
 // setup-wizard.js: what answers the setup pages of the one window (window.kvbc.setup). The real module on a
 // stand-in computer: made-up names, a stand-in Windows, no print server and nothing over the internet.
-const { describe, it, mock } = require('node:test');
+const { afterEach, describe, it, mock } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
 const Module = require('node:module');
 const path = require('node:path');
 const { normalizeSettings, settingsForScreen } = require('../src/display/settings');
+const { at, world } = require('./display-world.cjs');
 
 const PASS = 'blue-canoe'; // made up
 const TV = { id: 7, label: 'Lobby TV', bounds: { x: 1920, y: 0, width: 1920, height: 1080 } };
 
-function load({ roles = {}, config = {}, screenId = 'lobby', monitor = TV, tagsIn = true, historyIn = true, appIn = true, answer = true } = {}) {
+function load({ roles = {}, config = {}, screenId = 'lobby', monitor = TV, tagsIn = true, historyIn = true, appIn = true, answer = true, display = null } = {}) {
   const made = [];
   class FakeWin {
     constructor(o) { this.o = o; this.on_ = {}; this.destroyed = false; made.push(this); }
@@ -43,7 +46,7 @@ function load({ roles = {}, config = {}, screenId = 'lobby', monitor = TV, tagsI
     staticDir: '/s',
     roles: () => pc.roles,
     config: () => pc.config,
-    display: () => ({
+    display: () => display || ({
       info: () => ({ settings: pc.settings, monitor: pc.monitor, castReturn: 'projector' }),
       configure: (c) => { pc.did('tv', c); if (c.screen) pc.settings = settingsForScreen(pc.settings, c.screen); },
     }),
@@ -56,6 +59,7 @@ function load({ roles = {}, config = {}, screenId = 'lobby', monitor = TV, tagsI
     openHistory: async (p) => { pc.passes.push(['history', p]); return historyIn === true ? { ok: true } : { ok: false, reason: historyIn }; },
     signedInNow: () => pc.did('signed in'),
     applyRoles: async (next, how) => {
+      if (pc.apply) return pc.apply(next, how);
       if (pc.applyFails) throw new Error('EPERM: C:\\Users\\someone');
       const relaunch = pc.roles.print && !next.print;
       pc.roles = next; pc.did('roles', next, how); return { relaunch };
@@ -131,18 +135,95 @@ describe('what the pages start from', () => {
     assert.equal(cast.castOn, true);
     assert.equal(cast.screen, 'projector');
   });
-  // The old setup page (13.0.0 took it out) said "Cast is on" only while the Display job was on too
-  // (castOn = roles.display && screen === 'cast'), and a computer that had lost the TV job but last had Cast
-  // chose a screen like any other. state() here reads the screen alone. TODO for the owner of src/setup-wizard.js.
-  it('a computer whose TV job is off, but that last had Cast, is not told that Cast is on the TV', { todo: 'castOn ignores roles.display' }, () => {
+  it('a computer whose TV job is off, but that last had Cast, is not told that Cast is on the TV', () => {
     const off = load({ screenId: 'cast', roles: { print: true, display: false } }).setup.state();
     assert.equal(off.castOn, false);
+    assert.equal(off.screen, 'projector', 'a screen that can be chosen, and never Cast');
   });
   it('the printers: the label printer first, marked, and never one picked quietly', async () => {
     const list = await load(NEW).setup.printers();
     assert.deepEqual(list.map((p) => p.name), ['D450', 'HP LaserJet 400', 'Fax']);
     assert.ok(list.every((p) => p.chosen === false));
     assert.equal(list[0].likely, true);
+  });
+});
+
+// The whole way: these setup pages, main.js's own applyRoles and the real display.js on a stand-in Electron.
+describe('the TV job is turned on again on a computer whose TV last showed Cast', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const applyRoles = main.slice(main.indexOf('async function applyRoles('), main.indexOf('\n}\n', main.indexOf('async function applyRoles(')) + 2);
+  const ERRORS = ['uncaughtException', 'unhandledRejection'];
+  let w = null;
+  let before = null;
+  function computer({ setupDone = true, castReturn = 'projector', print = true } = {}) {
+    before = ERRORS.map((e) => [e, new Set(process.listeners(e))]);
+    mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: at('2026-11-12T17:00:00') });   // no club: nothing but a person ends Cast
+    const casts = [];
+    w = world({ state: { settings: { screen: 'cast', hours: { start: '16:00', end: '20:00' } }, castReturn }, opts: { onCast: (on) => casts.push(on) } });
+    const pc = load({ roles: { print, display: false, setupDone, name: setupDone ? 'Lobby' : '' }, display: w.display });
+    const ctx = vm.createContext({
+      roles: pc.roles, rolesStore: { writeRoles: (_, next) => next }, app: { getPath: () => '', relaunch: () => { pc.relaunched = true; }, quit() {} }, console: { log() {} }, printRoleStarted: true, corner: { start() {} },
+      display: w.display, refreshTray() {}, deviceSync: null, setTimeout: (f) => f(), process: { argv: [] },
+    });
+    vm.runInContext(applyRoles, ctx);
+    pc.apply = async (next, how) => { const r = await ctx.applyRoles(next, how); pc.roles = ctx.roles; return r; };
+    return Object.assign(pc, { casts, shows: () => (w.tv() ? new URL(w.tv().webContents.url).pathname : null) });
+  }
+  const PAGE = { projector: '/lobby/countdown.html', journey: '/journey/', lobby: '/lobby/' };
+  const isOn = (pc, id) => assert.ok(pc.shows() && pc.shows().startsWith(PAGE[id]), `${id}: ${pc.shows()}`);
+  afterEach(() => {
+    if (w) w.display.stop();
+    w = null;
+    mock.timers.reset();
+    for (const [e, was] of before) for (const f of process.listeners(e)) if (!was.has(f)) process.removeListener(e, f);
+  });
+
+  it('Done: the screen before Cast comes up, not Cast, and then another one can be chosen', async () => {
+    const pc = computer();
+    const r = await pc.setup.save({ print: true, display: true });
+    assert.deepEqual([r.ok, r.state.castOn, r.state.screen], [true, false, 'projector']);
+    isOn(pc, 'projector');
+    assert.equal(w.window('Cast control'), undefined, 'no controls for a Cast that is over');
+    assert.ok(!pc.casts.includes(true));
+    const chosen = await pc.setup.save({ screen: 'journey' });
+    assert.deepEqual([chosen.ok, chosen.state.screen, w.saved().settings.screen], [true, 'journey', 'journey']);
+    isOn(pc, 'journey');
+  });
+
+  it('a computer that Windows started shows it now too, not at the next club', async () => {
+    const pc = computer({ castReturn: 'journey' });   // nobody opened this app by hand: display-world's quietStart
+    await pc.setup.save({ print: true, display: true });
+    isOn(pc, 'journey');
+  });
+
+  it('Finish, the first time: the screen that the person picked comes up', async () => {
+    const pc = computer({ setupDone: false });
+    assert.deepEqual([pc.setup.state().castOn, pc.setup.state().screen], [false, 'projector']);
+    const r = await pc.setup.finish({ print: true, printerName: 'D450', display: true, name: 'Lobby', screen: 'journey', hours: { start: '16:00', end: '20:00' }, offAfterClub: false });
+    assert.equal(r.ok, true);
+    isOn(pc, 'journey');
+    assert.equal(w.saved().settings.screen, 'journey');
+  });
+
+  it('a screen nobody knows any more is the lobby, and so it is after the app closed and opened again', async () => {
+    const pc = computer({ castReturn: null });
+    await pc.setup.save({ print: false, display: true });
+    assert.equal(pc.relaunched, true);
+    assert.equal(w.display.isRunning(), false);
+    assert.equal(w.saved().settings.screen, 'lobby');
+    w.display.start({ firstRun: true });   // opened again by a person, not by Windows
+    isOn(pc, 'lobby');
+  });
+
+  it('while the TV job is on, Cast is on: no screen is taken, and nothing else ends it', async () => {
+    const pc = computer();
+    pc.roles.display = true;
+    w.display.start();
+    assert.equal(pc.setup.state().castOn, true);
+    assert.deepEqual([(await pc.setup.save({ screen: 'journey' })).say, w.saved().settings.screen], [pc.SAY.castOn, 'cast']);
+    await pc.setup.save({ name: 'Lobby TV' });
+    w.display.forgetCast();
+    assert.equal(w.saved().settings.screen, 'cast');
   });
 });
 

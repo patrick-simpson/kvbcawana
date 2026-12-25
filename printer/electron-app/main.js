@@ -1396,6 +1396,8 @@ async function applyRoles(next, { fromWizard = false } = {}) {
   roles = rolesStore.writeRoles(app.getPath('userData'), next);
   console.log('[roles] now', JSON.stringify(roles));
   const relaunch = before.print && !roles.print;
+  // Cast that was up when the TV job was turned off does not come back with it, also not after a relaunch.
+  if (roles.display && !before.display) display.forgetCast();
   if (!relaunch) {
     if (roles.print && !printRoleStarted) await startPrintRole({ turnedOn: true });
     if (roles.display && !display.isRunning()) display.start({ firstRun: fromWizard });

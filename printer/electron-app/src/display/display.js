@@ -1066,7 +1066,7 @@ function createDisplay(opts) {
   function castOff() {
     castClicker.stop('cast off');
     if (state.settings.screen !== 'cast') return;
-    const back = typeof state.castReturn === 'string' && state.castReturn !== 'cast' ? state.castReturn : 'lobby';
+    const back = screenBefore();
     log('cast off, back to', back);
     keepSettingsOnce = true;
     setScreen(back);
@@ -1138,6 +1138,24 @@ function createDisplay(opts) {
     if (state.settings.screen !== 'cast') return;
     log('cast: disconnect the presenter');
     if (opts.onCastKick) { try { opts.onCastKick(); } catch { /* best effort */ } }
+  }
+
+  /** The screen that was up before Cast, and comes back after it. */
+  function screenBefore() {
+    return typeof state.castReturn === 'string' && state.castReturn !== 'cast' ? state.castReturn : 'lobby';
+  }
+
+  /**
+   * The TV job is turned on again on a computer that showed Cast when it was turned off. That Cast is over (its
+   * room was closed then, stop()): the screen before it is the chosen one again, with the hours as they are, and
+   * the setup can choose another. Until 13.0.0 Cast came up by itself, and the setup offered no screen.
+   */
+  function forgetCast() {
+    if (running) return;
+    loadState();
+    if (state.settings.screen !== 'cast') return;
+    state.settings = normalizeSettings({ ...state.settings, screen: screenFor(screenBefore()).id });
+    saveState();
   }
 
   /** New hours apply at once: the screen opens or closes on the next evaluate. */
@@ -1981,7 +1999,7 @@ function createDisplay(opts) {
     start, stop, isRunning: () => running, facts, calendar,
     menuItems, menuGroups, statusLine, requestShow, openConfigurator, openChooser,
     hideScreen, followHours, reloadScreen, cancelShutdown,
-    prepareInstall, cancelInstall, beforeQuit, configure, showScreen, castOn, castOff, castReset, askCastReset, castKick, openCastControls, info, log,
+    prepareInstall, cancelInstall, beforeQuit, configure, showScreen, castOn, castOff, forgetCast, castReset, askCastReset, castKick, openCastControls, info, log,
   };
 }
 

@@ -169,7 +169,10 @@ function createSetup(deps) {
     const roles = deps.roles();
     const cfg = deps.config() || {};
     const d = deps.display().info();
-    const castOn = d.settings.screen === 'cast';
+    // Cast is on only while the TV job is. A computer that had Cast when that job was turned off chooses a
+    // screen like any other (display.js forgetCast).
+    const lastCast = d.settings.screen === 'cast';
+    const castOn = lastCast && roles.display === true;
     const here = findDisplay(screen.getAllDisplays(), d.monitor);
     return {
       first: roles.setupDone !== true,
@@ -181,8 +184,8 @@ function createSetup(deps) {
       signedIn: roles.setupDone === true ? deps.signedIn() : (pending ? 'in' : 'out'),
       printerName: cfg.printerName || '',
       checkinUrl: cfg.checkinUrl || CHECKIN_URL,
-      // While Cast is on: the screen that comes back after it.
-      screen: !castOn ? d.settings.screen : CHOOSABLE.some((s) => s.id === d.castReturn) ? d.castReturn : 'lobby',
+      // With Cast: the screen that comes back after it.
+      screen: !lastCast ? d.settings.screen : CHOOSABLE.some((s) => s.id === d.castReturn) ? d.castReturn : 'lobby',
       castOn,
       // What a screen comes with when it is chosen (src/display/settings.js settingsForScreen()).
       screens: CHOOSABLE.map(({ id, defaults }) => ({ id, hours: { ...(defaults ? defaults.hours : DEFAULT_HOURS) }, offAfterClub: Boolean(defaults) })),
@@ -245,7 +248,8 @@ function createSetup(deps) {
       if (off && !(await deps.ask({ message: 'Stop printing name tags on this computer?', detail: 'The app closes and opens again by itself. Everything else here stays as it is.', yes: 'Stop printing' }))) return yes(SAY.nothing); // their own no is no mistake
       const check = checkRolesChange(deps.roles(), { print, display }, { printing: deps.printing() });
       if (!check.ok) return no(SAY.printing); // the only refusal left: one started while the question was up
-      const { relaunch } = await deps.applyRoles(check.roles);
+      // As Finish does: somebody who turns the TV job on here wants to see the screen come up now, not at the next club.
+      const { relaunch } = await deps.applyRoles(check.roles, { fromWizard: display && !before.display });
       return relaunch ? yes(SAY.restarts, { restarts: true }) : yes();
     },
     name: async ({ name }) => {
@@ -268,7 +272,7 @@ function createSetup(deps) {
     },
     screen: async ({ screen: id }) => {
       if (!CHOOSABLE.some((s) => s.id === id)) return no(SAY.nothing);
-      if (deps.display().info().settings.screen === 'cast') return no(SAY.castOn);
+      if (state().castOn) return no(SAY.castOn);
       deps.display().configure({ screen: id });
       return yes();
     },

@@ -27,7 +27,7 @@ function world({ config = { printerName: 'D450', checkinUrl: 'https://awana.exam
     startServer: call('server'), buildTray() {}, startStationLoop() {}, corner: { start: call('card') }, offerFullPrinterReset: async () => {}, setTimeout: () => ({}),
     app: { isPackaged: true, getPath: () => 'u' }, isSafeExternalUrl: () => true, chromeRestart: { restartChrome: async (o) => { did.push(`chrome again ${o.url}`); } }, execFileSync() {}, spawn() {}, fs, shell: {},
     openWindow: call('window'), openExternalSafely: call('browser'), console: { log() {}, warn() {}, error() {} },
-    rolesStore: { writeRoles: (dir, next) => next }, display: { isRunning: () => false, start: call('screen'), stop: call('screen off') }, refreshTray() {}, deviceSync: { nudge() {} },
+    rolesStore: { writeRoles: (dir, next) => next }, display: { isRunning: () => false, forgetCast() {}, start: call('screen'), stop: call('screen off') }, refreshTray() {}, deviceSync: { nudge() {} },
   };
   vm.createContext(ctx);
   vm.runInContext(`let printRoleStarted = false;\n${fn('async function startPrintRole(')}${fn('async function applyRoles(')}
@@ -77,6 +77,23 @@ describe('the job of printing begins', () => {
     const w = world({ roles: { print: false, display: false } });
     await w.applyRoles({ print: false, display: true, setupDone: true });
     assert.deepEqual(w.did, ['screen']);
+  });
+});
+
+describe('the TV job is turned on again', () => {
+  it('a Cast that was up when it was turned off is over first, also when the app has to open again', async () => {
+    const cast = async (before, next) => {
+      const w = world({ roles: before });
+      w.ctx.app.relaunch = () => {};
+      w.ctx.display.forgetCast = () => { w.did.push('forget cast'); };
+      await w.applyRoles({ setupDone: true, ...next });
+      return w.did.filter((d) => /cast|screen/.test(d));
+    };
+    assert.deepEqual(await cast({ print: true, display: false }, { print: true, display: true }), ['forget cast', 'screen']);
+    assert.deepEqual(await cast({ print: true, display: false }, { print: false, display: true }), ['forget cast'], 'the app opens again, and the screen with it');
+    // A new name, or the other job: Cast stays.
+    assert.deepEqual(await cast({ print: true, display: true }, { print: true, display: true, name: 'Lobby' }), ['screen']);
+    assert.deepEqual(await cast({ print: true, display: false }, { print: true, display: false, name: 'Desk' }), []);
   });
 });
 
