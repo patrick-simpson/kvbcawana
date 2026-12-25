@@ -323,7 +323,11 @@ describe('the tray menu is grouped (owner 2026-11-08: "redesign the context menu
 
   it('asks before Quit on a print computer, by every way a person quits (owner 2026-11-29)', () => {
     // The question itself, and that one box is up at a time: test/quit-question.test.cjs. That it is asked: test/main-window.test.cjs.
-    assert.doesNotMatch(main, /showMessageBoxSync/, 'a box that waits must not hold up the tags');
+    for (const dir of ['.', 'src', 'src/display']) {
+      for (const f of fs.readdirSync(path.join(__dirname, '..', dir)).filter((n) => /\.c?js$/.test(n))) {
+        assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', dir, f), 'utf8'), /showMessageBoxSync/, `${dir}/${f}: a box that waits must not hold up the tags`);
+      }
+    }
     assert.match(main, /createQuitQuestion\(\{\n  wanted: \(\) => roles\.print === true,\n  ask: \(box\) => dialog\.showMessageBox\(box\),/);
     // The three that are no person quitting say so first.
     for (const [from, to] of [['function performQuitAndInstall(', 'autoUpdater.quitAndInstall('], ['return shell.openPath(dest)', 'app.quit();'], ['app.relaunch({', 'app.quit();']]) {

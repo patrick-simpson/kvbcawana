@@ -108,8 +108,8 @@ function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, 
   let dismissed = false;
   let closingByApp = false;
   // The app is quitting or installing an update (IP-20261202-03): Windows closes this window
-  // then, never asked (a synchronous box would hold the whole app, print server included, at an
-  // unattended PC) and never as "closed by hand" (Cast stays the chosen screen).
+  // then, never asked (nobody may be there to answer) and never as "closed by hand" (Cast stays the
+  // chosen screen).
   let appQuitting = false;
 
   const where = () => deskDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), tvDisplayId(), chosenDeskId());
@@ -173,12 +173,20 @@ function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, 
     });
     // The window keeps its own name in the taskbar, whatever the page calls itself.
     win.on('page-title-updated', (event) => event.preventDefault());
+    const me = win;
+    let asking = false;
+    let sure = false;
     win.on('close', (event) => {
       if (closingByApp) return;
       if (appQuitting) { log('cast desk closed: the app is quitting'); return; }
       // Are you sure? (11.8.0) Windows' own message box, on this window; Keep Cast on is the default.
-      if (dialog && typeof dialog.showMessageBoxSync === 'function') {
-        const choice = dialog.showMessageBoxSync(win, {
+      // Beside the work, never in front of it (13.0.0): a box the app waits for holds up the name tags on
+      // a computer that prints too. So this close is put off, and done after a yes.
+      if (!sure && dialog && typeof dialog.showMessageBox === 'function') {
+        event.preventDefault();
+        if (asking) return;
+        asking = true;
+        Promise.resolve(dialog.showMessageBox(me, {
           type: 'question',
           title: DESK_TITLE,
           message: 'Turn Cast off?',
@@ -187,12 +195,14 @@ function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, 
           defaultId: 1,
           cancelId: 1,
           noLink: true,
-        });
-        if (choice !== 0) {
-          if (event && typeof event.preventDefault === 'function') event.preventDefault();
-          log('cast desk close: kept Cast on');
-          return;
-        }
+        })).then(({ response }) => {
+          asking = false;
+          if (response !== 0) { log('cast desk close: kept Cast on'); return; }
+          if (me.isDestroyed()) return;   // Cast went off some other way while the box was up
+          sure = true;
+          me.close();
+        }).catch((e) => { asking = false; log('cast desk close: the question could not be shown', e && e.message); });
+        return;
       }
       dismissed = true;
       log('cast desk closed by hand: Cast goes off');
@@ -200,7 +210,6 @@ function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, 
       // not happen inside this window's own close.
       setTimeout(() => { try { onClosedByHand(); } catch { /* best effort */ } }, 0);
     });
-    const me = win;
     // Closed however (by hand or by the app): clicker mode's keys go back (display.js).
     win.on('closed', () => { if (win === me) win = null; try { onClosed(); } catch { /* best effort */ } });
     win.once('ready-to-show', () => {
