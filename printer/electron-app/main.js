@@ -33,8 +33,9 @@ const { createAppWindow } = require('./src/app-window');
 const { createWindowFacts, nothingKnown, tagsTodayFrom } = require('./src/window-facts');
 const { answer, about } = require('./src/answer');
 const { createWindowDo, pageFor } = require('./src/window-do');
-const { trayLook } = require('./src/tray-look');
+const { trayLook, CAN_WAIT } = require('./src/tray-look');
 const { trayImage } = require('./src/tray-picture');
+const { create: createCornerCard } = require('./src/corner-card');
 const { ownerRows } = require('./src/owner-rows');
 const { createAskAgain } = require('./src/ask-again');
 const { createNotices, NOTICES } = require('./src/notices');
@@ -118,6 +119,8 @@ process.on('exit', () => appLog.flush());
 const CONFIG_PATH = path.join(app.getPath('userData'), 'config.json');
 const PORT = 3456;
 const isAutoStart = process.argv.includes('--auto-start');
+// The installer starts the app with --updated: when, or null (the small card's "was updated").
+const updatedAt = process.argv.includes('--updated') ? Date.now() : null;
 // Where every setting and tool lives now that the print dashboard (and the
 // Wi-Fi phone page, and the firewall rule it needed) is retired: the one
 // settings page, opened in Chrome on this computer, which finds the print
@@ -133,6 +136,7 @@ let appWindow = null;     // src/app-window.js: THE window
 let windowFacts = null;   // src/window-facts.js: what it is made from
 let setup = null;         // src/setup-wizard.js: what answers its setup pages
 let askAgain = null;      // src/ask-again.js: the second ask that tells a blip from an outage
+let corner = null;        // src/corner-card.js: the small card over the check-in page, on a computer that prints
 let trayNow = { line: '', trouble: false }; // src/tray-look.js: the window's sentence, for the icon near the clock
 let syncSession = null;   // src/sync-session.js
 let syncClient = null;    // print-server/sync-client.js (loaded in app.whenReady)
@@ -432,6 +436,31 @@ function openAtTrouble() {
   let id = '';
   try { id = answer(windowFacts.read()).id; } catch { id = ''; }
   openWindow(pageFor(id));
+}
+
+/** The Electron id of the monitor the TV is, or null (no such job, or it is not there). */
+function tvMonitorId() {
+  const tv = roles.display ? findDisplay(require('electron').screen.getAllDisplays(), display.info().monitor) : null;
+  return tv ? tv.id : null;
+}
+
+/** What the small card goes by (src/corner-card.js): the window's own facts and answer, looked at once. */
+function cardFacts() {
+  const facts = windowFacts.read();
+  const says = answer(facts);
+  // The label printer is off between clubs: on such a day the card would come back every 15 minutes all week.
+  const canWait = facts.night.phase === 'another day' && CAN_WAIT.has(says.id);
+  return {
+    prints: roles.print === true && roles.setupDone === true && !canWait,
+    answer: says,
+    windowSeen: appWindow.isSeen(),
+    screenUp: facts.screen.up === 'yes',
+    screenMonitorId: tvMonitorId() ?? undefined,
+    shutdownCardUp: Number.isFinite(facts.screen.turnsOffAt),
+    night: facts.night.phase,
+    tagsWaiting: facts.labels.waiting,
+    updatedAt,
+  };
 }
 
 /** Could not come up at all (its page is missing, or crashed twice). Everything else goes on. */
@@ -1269,6 +1298,7 @@ async function startPrintRole({ fromWizard = false } = {}) {
   startServer(config);
   buildTray(config);
   startStationLoop();
+  corner.start();
   // The full printer reset's one-time setup (owner 2026-12-09): look, and offer it once.
   setTimeout(() => { offerFullPrinterReset().catch(() => {}); }, 20 * 1000).unref?.();
 
@@ -1947,15 +1977,25 @@ async function appReady() {
     act: windowDo.do,
     setup,
     owner: ownerPage,
-    tvMonitor: () => {
-      const tv = roles.display ? findDisplay(screen.getAllDisplays(), display.info().monitor) : null;
-      return tv ? tv.id : null;
-    },
+    tvMonitor: tvMonitorId,
     opened: () => askAgain.windowOpened(),
     closed: () => setup.windowClosed(),
     failed: windowFailed,
     idleSeconds: () => powerMonitor.getSystemIdleTime(),
     log: (m) => console.log(m),
+  });
+  // 4. The small card. A press on it goes the same checked way as one in the window. startPrintRole starts it.
+  corner = createCornerCard({
+    screen,
+    BrowserWindow,
+    read: cardFacts,
+    act: async (name, value) => {
+      const { page, card } = await windowDo.do(name, value);
+      if (page) openWindow(page, card);
+    },
+    open: () => openWindow(),
+    staticFile: (name) => path.join(__dirname, 'static', name),
+    log: (...a) => console.log(...a),
   });
 
   // The check-in page (owner 2026-11-29): a computer still set to TwoTimTwo's
@@ -1970,7 +2010,7 @@ async function appReady() {
   applyLoginItemSettings(config);
   buildTray(config);
 
-  // 4. The roles.
+  // 5. The roles.
   // A print server that fails to start must not keep the display, the setup
   // or /settings from starting.
   try {
@@ -1984,7 +2024,7 @@ async function appReady() {
 
   if (!roles.setupDone) openWindow('setup');
   removeOldAppIfHandedOff();
-  // 5. This computer's row on /settings (does nothing until it is signed in
+  // 6. This computer's row on /settings (does nothing until it is signed in
   // and set up, then says hello every two minutes).
   deviceSync.start();
 }
@@ -2016,6 +2056,7 @@ app.on('before-quit', (event) => {
   if (!app.isQuitting && roles.print) { event.preventDefault(); quitQuestion.asked(); return; }
   app.isQuitting = true;
   if (askAgain) askAgain.stop();
+  if (corner) corner.stop();
   if (display) display.beforeQuit();
   if (screenBell) screenBell.stop();
   if (serverModule && serverModule.stopListening) serverModule.stopListening();

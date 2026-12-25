@@ -10,7 +10,8 @@ const vm = require('vm');
 const { createWindowFacts, tagsTodayFrom, GETTERS, NOT_KNOWN } = require('../src/window-facts');
 const { answer } = require('../src/answer');
 const { pageFor } = require('../src/window-do');
-const { trayLook } = require('../src/tray-look');
+const { trayLook, CAN_WAIT } = require('../src/tray-look');
+const { decide, emptyMemory } = require('../src/corner-card');
 const stationFace = require('../src/station');
 
 const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
@@ -150,9 +151,9 @@ describe('what the window and the rest of the app tell each other', () => {
       userData: 'u', __dirname: 'app', path, getIconPath: () => '', console: quiet, ownerPage() {}, nothingKnown: () => 'nothing', windowState: (f) => ({ from: f }),
       windowFacts: { read: () => 'facts' }, windowDo: { do: call('do') }, setup: { windowClosed: call('closed') }, askAgain: { windowOpened: call('opened') },
       windowFailed: call('failed'), powerMonitor: { getSystemIdleTime: () => 7 }, roles: { display: true }, display: { info: () => ({ monitor: { id: 2 } }) },
-      screen: { getAllDisplays: () => [{ id: 1 }, { id: 2 }] }, findDisplay: (all, saved) => all.find((d) => d.id === saved.id) || null, ...over,
+      require: () => ({ screen: { getAllDisplays: () => [{ id: 1 }, { id: 2 }] } }), findDisplay: (all, saved) => all.find((d) => d.id === saved.id) || null, ...over,
     };
-    return { given: run('', ctx, object), did, ctx };
+    return { given: run(fn('function tvMonitorId('), ctx, object), did, ctx };
   }
 
   it('closing it drops the typed passphrase, opening it asks the church service, and one that cannot open is told', () => {
@@ -189,6 +190,79 @@ describe('what the window and the rest of the app tell each other', () => {
     sent();
     assert.ok(Date.now() - at() < 5000);
     assert.equal(told, 1);
+  });
+});
+
+describe('the small card in the corner', () => {
+  /** What the card goes by. `facts`, `id` (the answer), and what this computer is. */
+  function card({ id = 'off', night = 'club', up = 'no', turnsOffAt = NOT_KNOWN, waiting = 0, roles = {}, seen = false } = {}) {
+    const ctx = {
+      roles: { print: true, display: false, setupDone: true, ...roles }, answer: () => ({ id }), CAN_WAIT, appWindow: { isSeen: () => seen }, updatedAt: null,
+      windowFacts: { read: () => ({ night: { phase: night }, screen: { up, turnsOffAt }, labels: { waiting } }) },
+      require: () => ({ screen: { getAllDisplays: () => [{ id: 1 }, { id: 2 }] } }), display: { info: () => ({ monitor: { id: 2 } }) }, findDisplay: (all, saved) => all.find((d) => d.id === saved.id) || null,
+    };
+    return { ...run(fn('function tvMonitorId(') + fn('function cardFacts('), ctx, 'cardFacts')() };
+  }
+
+  it('hears what the window says, and each thing it has to keep out of the way of', () => {
+    assert.deepEqual({ ...card(), answer: 0 }, { prints: true, answer: 0, windowSeen: false, screenUp: false, screenMonitorId: undefined, shutdownCardUp: false, night: 'club', tagsWaiting: 0, updatedAt: null });
+    assert.equal(card().answer.id, 'off');
+    const all = card({ seen: true, up: 'yes', turnsOffAt: 1000, waiting: 3, roles: { display: true } });
+    assert.deepEqual([all.windowSeen, all.screenUp, all.shutdownCardUp, all.tagsWaiting, all.screenMonitorId], [true, true, true, 3, 2]);
+  });
+
+  it('is only for a computer that prints and is set up, and not for what can wait on a day with no club', () => {
+    assert.equal(card({ roles: { print: false } }).prints, false);
+    assert.equal(card({ roles: { setupDone: false } }).prints, false);
+    for (const id of ['off', 'missing', 'stilloff']) {
+      assert.deepEqual([card({ id, night: 'another day' }).prints, card({ id }).prints, card({ id, night: NOT_KNOWN }).prints], [false, true, true], id);
+    }
+    assert.equal(card({ id: 'stopped', night: 'another day' }).prints, true, 'name tags that cannot print never wait');
+  });
+
+  it('with the printer off all week it stays away, and on a club evening it comes after 30 seconds', () => {
+    const shows = (over) => {
+      const input = { ...card(over), answer: { id: 'off', sentence: 'x', small: '', button: { action: 'fix-printer', label: 'Fix it' } }, monitorCount: 1, primaryId: 1 };
+      let memory = emptyMemory();
+      let seen = null;
+      for (let now = 0; now <= 40000; now += 5000) ({ memory, card: seen } = decide(memory, { ...input, now }));
+      return seen && seen.main.action;
+    };
+    assert.equal(shows({ night: 'another day', waiting: 2 }), null);
+    assert.equal(shows({ night: 'club' }), 'fix-printer');
+    assert.equal(shows({ night: 'club', up: 'yes', roles: { display: true } }), null, 'one monitor, and the screen is on it');
+  });
+
+  it('a press goes the checked way of the window, and the page it answers with is opened', async () => {
+    const did = [];
+    const object = `(${piece('corner = createCornerCard({', '\n  });\n').replace('corner = createCornerCard(', '')}\n})`;
+    let answered = { ok: true, say: '', page: 'sign', card: '' };
+    const ctx = { screen: 'the screen', BrowserWindow: 'a window', cardFacts() {}, path, __dirname: 'app', console: quiet, openWindow: (...a) => did.push(['window', ...a]), windowDo: { do: async (...a) => { did.push(['do', ...a]); return answered; } } };
+    const given = run('', ctx, object);
+    await given.act('sign-in', null);
+    assert.deepEqual(did, [['do', 'sign-in', null], ['window', 'sign', '']]);
+    did.length = 0;
+    answered = { ok: false, say: 'x', page: '', card: '' };
+    await given.act('fix-printer', null);
+    assert.deepEqual(did, [['do', 'fix-printer', null]], 'no page: no window over the check-in page');
+    given.open();
+    assert.deepEqual(did[1], ['window']);
+    assert.equal(given.read, ctx.cardFacts);
+    for (const file of ['card.html', 'corner-preload.cjs']) assert.ok(fs.existsSync(path.join(__dirname, '..', given.staticFile(file).replace(/^app/, ''))), file);
+  });
+
+  it('"was updated" is said by the start that the installer made, and by no other', () => {
+    const at = (argv) => run(piece('const updatedAt =', '\n'), { process: { argv }, Date }, 'updatedAt');
+    assert.ok(Date.now() - at(['app', '--updated']) < 5000);
+    assert.equal(at(['app', '--auto-start']), null);
+  });
+
+  it('it closing, or the window, does not end the app', () => {
+    let handler = null;
+    const app = { isQuitting: false, on: (ev, f) => { handler = f; }, quit: () => assert.fail('it quit') };
+    run(`${piece("app.on('window-all-closed'", '\n});\n')}\n});`, { app }, 'null');
+    handler();
+    assert.equal(app.isQuitting, false);
   });
 });
 
@@ -312,7 +386,7 @@ describe('quitting', () => {
     let handler = null;
     const did = [];
     const ctx = {
-      app: { isQuitting, on: (ev, f) => { if (ev === 'before-quit') handler = f; } }, roles: { print }, quitQuestion: { asked: () => did.push('asked') }, askAgain: { stop() {} },
+      app: { isQuitting, on: (ev, f) => { if (ev === 'before-quit') handler = f; } }, roles: { print }, quitQuestion: { asked: () => did.push('asked') }, askAgain: { stop() {} }, corner: { stop: () => did.push('card') },
       display: { beforeQuit: () => did.push('display') }, screenBell: null, serverModule: { stopListening: () => did.push('server') }, serverInstance: null, pdfWindow: null,
     };
     run(piece("app.on('before-quit'", '\n});\n') + '\n});', ctx, 'null');
@@ -326,8 +400,8 @@ describe('quitting', () => {
   });
 
   it('an update, a repair, a changed job and a TV computer just quit', () => {
-    assert.deepEqual(quit({ isQuitting: true }), { stopped: false, did: ['display', 'server'], isQuitting: true });
-    assert.deepEqual(quit({ print: false }), { stopped: false, did: ['display', 'server'], isQuitting: true });
+    assert.deepEqual(quit({ isQuitting: true }), { stopped: false, did: ['card', 'display', 'server'], isQuitting: true });
+    assert.deepEqual(quit({ print: false }), { stopped: false, did: ['card', 'display', 'server'], isQuitting: true });
   });
 });
 
