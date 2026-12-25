@@ -142,6 +142,8 @@ async function decide(owner, deps) {
   if (deps.serverRunning()) return { what: 'already-running', now: null };
   if (await deps.isPortFree()) return { what: 'port-free', now: null };
   const now = await deps.lookNow();
+  // Our own server may have taken the port while the look ran: what it found can be the app itself.
+  if (deps.serverRunning()) return { what: 'already-running', now: null };
   if (!now) return { what: 'cannot-tell', now: null };
   // The box did not know the program but this look does: ask again, with its name.
   if (!owner) return { what: 'ask-again', now };
@@ -181,7 +183,9 @@ async function stopItAndContinue(owner, deps) {
   if (what === 'port-free') { deps.start(); return what; }
   if (what === 'same-program') { await stopThenStart(owner, deps); return what; }
   if (what === 'ask-again') {
-    if (typeof deps.ask === 'function' && await deps.ask(now)) await stopThenStart(now, deps);
+    // A yes goes through the whole decision again with the program the box named: the box may have
+    // sat on screen while the program closed, changed or our own server started.
+    if (typeof deps.ask === 'function' && await deps.ask(now)) await stopItAndContinue(now, deps);
     return what;
   }
   if (what === 'other-program') deps.say(`${now.name} (PID ${now.pid}) is using the print server's port now. Nothing was stopped. Close it, then start this app again.`);

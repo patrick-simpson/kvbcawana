@@ -180,6 +180,22 @@ describe('"Stop it and continue" always ends somewhere a person can see', () => 
     await stopItAndContinue(null, no.deps);
     assert.deepEqual(no.calls, []);
   });
+  it('the second box answered yes after the program changed: nothing is stopped', async () => {
+    let looks = 0;
+    const { deps, calls } = rig({ ask: async () => true, lookNow: async () => (++looks === 1 ? { pid: 4242, name: 'node.exe' } : { pid: 999, name: 'chrome.exe' }) });
+    assert.equal(await stopItAndContinue(null, deps), 'ask-again');
+    assert.equal(looks, 2);
+    assert.deepEqual(calls.map((c) => c[0]), ['say']);
+    const gone = rig({ ask: async () => true, lookNow: (() => { let n = 0; return async () => (++n === 1 ? { pid: 4242, name: 'node.exe' } : null); })() });
+    await stopItAndContinue(null, gone.deps);
+    assert.deepEqual(gone.calls.map((c) => c[0]), ['say']);
+  });
+  it('our own server came up during the look: no box, nothing stopped', async () => {
+    let running = false;
+    const { deps, calls } = rig({ serverRunning: () => running, lookNow: async () => { running = true; return { pid: 4242, name: 'KVBC Awana.exe' }; } });
+    assert.equal(await stopItAndContinue(null, deps), 'already-running');
+    assert.deepEqual(calls, []);
+  });
   it('the first look is the quick one, the slow one only when it finds nobody', async () => {
     const seen = [];
     const run = (cmd, args, o, cb) => {
