@@ -514,11 +514,12 @@ function createPrinterRepair(deps) {
     const warnings = s.warnings || [];
     const sp = s.spooler || {};
     const errs = (sp.errorStatuses || []).join(',').toLowerCase();
+    const recentFailure = lastFailureAt != null && t - lastFailureAt < FAILURE_FRESH_MS;
     const wanted = repairWanted({
       offline: warnings.some((w) => w && w.type === 'printerOffline'),
       backlog: !!sp.stuck && /offline|error|blocked/.test(errs),
       jobsWaiting: Number(sp.count) > 0,
-      recentFailure: lastFailureAt != null && t - lastFailureAt < FAILURE_FRESH_MS,
+      recentFailure,
       clubEvening: !!s.clubEvening,
       now: t, lastAutoAt, autoTries, notBluetoothUntil, running: !!running,
     });
@@ -526,8 +527,9 @@ function createPrinterRepair(deps) {
       // The printer came back by itself (switched on, Windows reconnected it): the count of tries
       // starts over, so the next real drop gets its repairs again and /health stops saying it gave
       // up. Only a look that shows the printer found and ready, the queue readable and not stuck,
-      // and no repair running. (A label that failed in the last minutes is left to the check above.)
-      if (autoTries > 0 && !running && !sp.stuck && !warnings.some((w) => w && NOT_HEALTHY_WARNINGS.has(w.type))) {
+      // and no repair running, and no label that failed lately (Windows can call the printer ready
+      // while labels still fail: then the repairs go on to their stronger steps).
+      if (autoTries > 0 && !running && !recentFailure && !sp.stuck && !warnings.some((w) => w && NOT_HEALTHY_WARNINGS.has(w.type))) {
         autoTries = 0;
       }
       return null;
