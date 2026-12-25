@@ -375,11 +375,12 @@ describe('the tray', () => {
       openWindow: (page = '') => did.push(`window ${page}`.trim()), startPrinting: call('startPrinting'), restartFromTray: call('restart'), fixPrinterConnection: call('fix'), setUpFullPrinterReset: call('reset'), openExternalSafely: call('browser'), windowChanged: () => { did.changed = true; },
       ...over,
     };
-    run(piece('function buildTray(config) {', '\n// Asked by every way a person can quit'), ctx, 'buildTray')(config);
+    const build = run(piece("let trayFault = '';", '\n// Asked by every way a person can quit'), ctx, 'buildTray');
+    build(config);
     const items = [];
     (function walk(list) { for (const i of list) { items.push(i); if (i.submenu) walk(i.submenu); } })(template);
     const press = (label) => { const i = items.find((x) => x.label && x.label.startsWith(label)); assert.ok(i && i.click, label); did.length = 0; i.click({ checked: true }); return did[0]; };
-    return { did, template, items, press, handlers, labels: items.map((i) => i.label).filter(Boolean) };
+    return { did, template, items, press, handlers, labels: items.map((i) => i.label).filter(Boolean), again: () => { template = null; did.changed = false; build(config); return template; } };
   }
 
   it('a click opens the window, on a computer that prints, a TV computer and one that is not set up', () => {
@@ -393,6 +394,24 @@ describe('the tray', () => {
       assert.equal(t.press('Open KVBC Awana'), 'window');
       assert.equal(t.did.changed, true);
     }
+  });
+
+  it('a menu that cannot be made stops nothing: it stays as it was, the window is told all the same, and the log says why, once', () => {
+    let bad = false;
+    const faults = [];
+    const tv = { isRunning: () => true, statusLine: () => 'x', menuGroups: () => { if (bad) throw new TypeError('no name'); return { status: 'Showing: x', warnings: [], settingsItem: { label: 's' }, screen: [], cast: [] }; } };
+    const t = tray({ roles: { display: true }, over: { display: tv, deviceSession: () => ({}), console: { ...quiet, error: (...a) => faults.push(a.map(String).join(' ')) } } });
+    bad = true;
+    assert.deepEqual([t.again(), t.did.changed], [null, true]);
+    t.again();
+    assert.deepEqual(faults, ['[tray] The menu could not be made: TypeError: no name']);
+    bad = false;
+    assert.ok(t.again().length > 5, 'the next one works');
+    bad = true;
+    t.again();
+    assert.equal(faults.length, 2, 'news again');
+    // Every way to a new menu goes through the one that catches.
+    assert.equal(main.split('makeTray(').length, 3);
   });
 
   it('what is wrong opens it on its own page', () => {

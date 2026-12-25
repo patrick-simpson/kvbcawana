@@ -497,7 +497,25 @@ function lookForTray() {
   refreshTray();
 }
 
+let trayFault = '';   // why the last menu could not be made, '' when it was
+/**
+ * The icon near the clock and its menu, made or made again. Never throws: who calls it may be putting a new
+ * version in, starting the part that prints or fixing the printer, and none of those may stop halfway because
+ * of a menu. A menu that cannot be made stays as it was, and the log says why (once, until one works again).
+ */
 function buildTray(config) {
+  try {
+    makeTray(config);
+    trayFault = '';
+  } catch (e) {
+    const what = String((e && e.message) || e);
+    if (what !== trayFault) console.error('[tray] The menu could not be made:', e);
+    trayFault = what;
+  }
+  windowChanged();   // whatever changed the menu may change the window too
+}
+
+function makeTray(config) {
   const icon = trayPicture(trayNow.trouble);
 
   if (!tray) {
@@ -662,7 +680,6 @@ function buildTray(config) {
   });
 
   tray.setContextMenu(Menu.buildFromTemplate(template));
-  windowChanged();   // whatever changed the menu may change the window too
 }
 
 // Asked by every way a person can quit; an update, a repair and a changed job set app.isQuitting first.
