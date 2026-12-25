@@ -761,7 +761,7 @@ function createDisplay(opts) {
     if (win.inWindow) blackDismissed = false;
     if (!visible && reason === 'off' && urls().screen.id === 'classroom' && !blackDismissed && !SMOKE) { visible = true; reason = 'black'; }
     // A screen that is up whenever it is chosen (`always`: Cast), whatever the hours say;
-    // closing it by hand or Hide in the tray puts it away (like the classroom's black).
+    // closing its window by hand puts it away (like the classroom's black).
     if (!visible && reason === 'off' && urls().screen.always && !blackDismissed && !SMOKE) { visible = true; reason = 'always'; }
     if (reason !== lastReason) { log('state', reason, win.dateKey); lastReason = reason; }
     if (visible) openLobby(); else if (byClock) fadeLobby(); else closeLobby();
@@ -1626,8 +1626,9 @@ function createDisplay(opts) {
         })),
         { type: 'separator' },
         { label: 'Show now (for 3 hours)', enabled: !scheduledNow(t), click: requestShow },
-        // Whatever is up can be put away: Cast and the classroom's black too, outside the hours.
-        { label: 'Hide until the next club night', enabled: Boolean(lobby), click: () => { state.overrides = hide(state.overrides, currentWindow()); blackDismissed = true; saveState(); evaluate(); } },
+        // Whatever is up can be put away, the classroom's black too, outside the hours. Not Cast: a
+        // visitor would lose their slides and their place. Its own switch ends it, Black blanks the TV.
+        { label: 'Hide until the next club night', enabled: Boolean(lobby) && state.settings.screen !== 'cast', click: () => { state.overrides = hide(state.overrides, currentWindow()); blackDismissed = true; saveState(); evaluate(); } },
         { label: 'Resume schedule', enabled: overridden, click: () => { state.overrides = NO_OVERRIDES; saveState(); evaluate(); } },
         { type: 'separator' },
         setupMode

@@ -935,28 +935,50 @@ describe('leaving Cast closes the visitor\'s room, once, whichever way (seam-tv-
   });
 });
 
-describe('"Hide until the next club night" works whenever something is up (code-shape-4)', () => {
+describe('"Hide until the next club night" works whenever something is up (code-shape-4), Cast excepted (seam-tv-3)', () => {
   const item = (label) => w.display.menuGroups().screen.find((x) => String(x.label).startsWith(label));
   const HOURS = 60 * MIN;
 
-  it('Cast, and the classroom\'s black screen, on a day with no club; asked for again, it stays', async () => {
-    for (const screen of ['cast', 'classroom']) {
-      start('2026-11-12T09:00:00', { state: { settings: { screen }, castReturn: 'lobby' } });
-      const tv = await drawn(w.tv());
-      expect(item('Hide').enabled).toBe(true);
-      item('Hide').click();
-      expect([tv.dead, w.tv(), item('Hide').enabled]).toEqual([true, undefined, false]);
-      await pass(5 * MIN, 10 * S);
-      expect(w.tv()).toBe(undefined);
-      item('Show now').click();
-      expect([Boolean(w.tv()), item('Hide').enabled]).toEqual([true, true]);
+  it('the classroom\'s black screen, on a day with no club; asked for again, it stays', async () => {
+    start('2026-11-12T09:00:00', { state: { settings: { screen: 'classroom' } } });
+    const tv = await drawn(w.tv());
+    expect(item('Hide').enabled).toBe(true);
+    item('Hide').click();
+    expect([tv.dead, w.tv(), item('Hide').enabled]).toEqual([true, undefined, false]);
+    await pass(5 * MIN, 10 * S);
+    expect(w.tv()).toBe(undefined);
+    item('Show now').click();
+    expect([Boolean(w.tv()), item('Hide').enabled]).toEqual([true, true]);
+  });
+
+  it('not while Cast is on, any day: a visitor keeps their slides and their place. Cast off, and it is back', async () => {
+    for (const iso of ['2026-11-12T09:00:00', CLUB_NIGHT]) {
+      start(iso, { state: { settings: { screen: 'classroom' } } });
       await drawn(w.tv());
-      const back = w.tv();
-      back.enabled = false; // the heartbeat asks nothing, so the clock can run fast
-      if (screen === 'cast') await pass(3 * HOURS + 5 * MIN, MIN); // past the three hours
-      expect([w.tv() === back, item('Hide').enabled]).toEqual([true, true]);
+      expect(item('Hide').enabled).toBe(true);
+      w.display.castOn();
+      expect(item('Hide').enabled).toBe(false); // from the first moment, its page still loading
+      await drawn(w.tv());
+      await pass(3 * S);
+      expect(item('Hide').enabled).toBe(false);
+      w.display.castOff();
+      expect(item('Hide').enabled).toBe(true);
       await over();
     }
+  });
+
+  it('a Cast window closed by hand (Alt+F4) stays away and says so; asked for again, it stays', async () => {
+    start('2026-11-12T09:00:00', { state: { settings: { screen: 'cast' }, castReturn: 'lobby' } });
+    const tv = await drawn(w.tv());
+    tv.emit('close', { preventDefault() {} });
+    tv.destroy();
+    await pass(5 * MIN, 10 * S);
+    expect([w.tv(), item('Hide').enabled, w.display.statusLine()]).toEqual([undefined, false, 'Cast: put away until it is switched on again']);
+    item('Show now').click();
+    const back = await drawn(w.tv());
+    back.enabled = false; // the heartbeat asks nothing, so the clock can run fast
+    await pass(3 * HOURS + 5 * MIN, MIN); // past the three hours
+    expect(w.tv()).toBe(back);
   });
 
   it('nothing up, nothing to hide; on a club night as before', async () => {
