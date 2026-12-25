@@ -761,7 +761,8 @@ function startServer(config, opts) {
   if (!roles.print) return;  // a display-only computer runs no print server
   // The watchdog's quiet retry of a failed listen counts itself; any other start (a person's click,
   // the launch, the restart of a hung server) starts the count over.
-  if (opts && opts.retry === true) startRetry.begin(); else startRetry.reset();
+  const quietly = Boolean(opts && opts.retry === true);
+  if (quietly) startRetry.begin(); else startRetry.reset();
   // The caller's copy of config.json can be old: the settings page saves a new printer straight
   // to the file. Restarting with the old copy put the previous printer back.
   const onDisk = loadConfig();
@@ -808,8 +809,9 @@ function startServer(config, opts) {
     // "running" is said only once it is true. Until 7.11.1 the tray said
     // Running the moment the module loaded, and a port still held by a
     // previous instance left labels unprintable behind a green tray icon,
-    // with the failure on a console no packaged app shows.
-    serverState = { status: 'starting', error: null };
+    // with the failure on a console no packaged app shows. A quiet retry is no
+    // start yet: until it really listens, name tags are still not printing.
+    if (!quietly) serverState = { status: 'starting', error: null };
     console.log('[server] Print server starting from', fullServerDir);
     const started = serverInstance;
     (started.ready || Promise.resolve(started)).then(() => {
@@ -826,6 +828,7 @@ function startServer(config, opts) {
       if (serverInstance !== started) return;
       serverState = { status: 'failed', error: err && err.message ? err.message : String(err) };
       startFailureKind = 'listen';
+      startRetry.ended();
       console.error('[server] Print server could not listen:', serverState.error);
       if (currentConfig) buildTray(currentConfig);
       // Told once. A retry of the watchdog that fails again stays quiet.
@@ -834,6 +837,7 @@ function startServer(config, opts) {
   } catch (e) {
     serverState = { status: 'failed', error: `${e.message}\n${e.stack || ''}` };
     startFailureKind = 'start';
+    startRetry.ended();
     console.error('[server] Print server failed to start:', e);
     // A missing module inside resources/ is the signature of an interrupted
     // or interleaved update (a half-copied node_modules) — not a bug the

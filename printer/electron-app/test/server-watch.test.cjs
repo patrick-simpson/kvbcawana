@@ -68,10 +68,23 @@ describe('a print server that could not listen is started again by the watchdog'
     assert.equal(r.shouldRetry('failed', 'start'), false, 'a start that threw has its own box and the repair installer');
     assert.equal(r.shouldRetry('running', 'listen'), false);
     assert.equal(r.shouldRetry('starting', 'listen'), false);
-    for (let i = 0; i < 3; i++) { assert.equal(r.shouldRetry('failed', 'listen'), true); r.begin(); }
+    for (let i = 0; i < 3; i++) { assert.equal(r.shouldRetry('failed', 'listen'), true); r.begin(); assert.equal(r.gaveUp(), false); r.ended(); }
     assert.equal(r.shouldRetry('failed', 'listen'), false, 'the cap');
     assert.equal(r.gaveUp(), true);
     assert.equal(RETRY_MAX, 20);
+  });
+
+  it('one retry at a time: the word stays failed while one runs, so the retry itself keeps count', () => {
+    const r = createStartRetry();
+    r.begin();
+    assert.equal(r.shouldRetry('failed', 'listen'), false);
+    r.ended();
+    assert.equal(r.shouldRetry('failed', 'listen'), true);
+    for (const over of ['reset', 'running']) {
+      r.begin();
+      r[over]();
+      assert.equal(r.shouldRetry('failed', 'listen'), true, over);
+    }
   });
 
   it('one notice when it fails, one when it is back, nothing in between', () => {
