@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- The small card (src/corner-card.js): one card in the bottom corner of the main monitor. Its words
+     come from src/answer.js; this page only draws them. Fonts are the print server's copy of the kit,
+     as in display/offline.html; without it the words are still there in Windows' own font. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src file:; font-src file:; img-src file:; script-src file:">
+<title>KVBC Awana</title>
+<link rel="stylesheet" href="../../print-server/public/brand/fonts.css">
+<link rel="stylesheet" href="card.css">
+</head>
+<body>
+  <main class="card" id="card" data-tone="bad" aria-live="polite">
+    <div class="pane" id="pane" aria-hidden="true"></div>
+    <div class="txt" id="txt" role="status">
+      <h1 id="title"></h1>
+      <p id="body"></p>
+      <div class="btns">
+        <button type="button" class="go" id="main" tabindex="-1"></button>
+        <button type="button" class="no" id="later" tabindex="-1"></button>
+      </div>
+    </div>
+  </main>
+  <script src="card.js"></script>
+</body>
+</html>
