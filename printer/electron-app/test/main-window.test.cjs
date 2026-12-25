@@ -11,8 +11,8 @@ const { createWindowFacts, tagsTodayFrom, GETTERS, NOT_KNOWN } = require('../src
 const { createQuitQuestion } = require('../src/quit-question');
 const { answer } = require('../src/answer');
 const { pageFor } = require('../src/window-do');
-const { trayLook, CAN_WAIT } = require('../src/tray-look');
-const { decide, emptyMemory } = require('../src/corner-card');
+const { trayLook, nobodyDue, CAN_WAIT } = require('../src/tray-look');
+const { decide, hush, emptyMemory } = require('../src/corner-card');
 const stationFace = require('../src/station');
 const { facts: made } = require('./window-states.cjs');
 
@@ -206,13 +206,13 @@ describe('what the window and the rest of the app tell each other', () => {
 
 describe('the small card in the corner', () => {
   /** What the card goes by. `facts`, `id` (the answer), and what this computer is. */
-  function card({ id = 'off', night = 'club', up = 'no', turnsOffAt = NOT_KNOWN, waiting = 0, roles = {}, seen = false } = {}) {
+  function card({ id = 'off', night = 'club', up = 'no', turnsOffAt = NOT_KNOWN, waiting = 0, roles = {}, seen = false, clubHours = true } = {}) {
     const ctx = {
-      roles: { print: true, display: false, setupDone: true, ...roles }, answer: () => ({ id }), CAN_WAIT, appWindow: { isSeen: () => seen }, updatedAt: null,
+      roles: { print: true, display: false, setupDone: true, ...roles }, answer: () => ({ id }), CAN_WAIT, nobodyDue, serverModule: { inStationWindow: () => clubHours }, appWindow: { isSeen: () => seen }, updatedAt: null,
       windowFacts: { read: () => ({ night: { phase: night }, screen: { up, turnsOffAt }, labels: { waiting } }) },
       require: () => ({ screen: { getAllDisplays: () => [{ id: 1 }, { id: 2 }] } }), display: { info: () => ({ monitor: { id: 2 } }) }, findDisplay: (all, saved) => all.find((d) => d.id === saved.id) || null,
     };
-    return { ...run(fn('function tvMonitorId(') + fn('function cardFacts('), ctx, 'cardFacts')() };
+    return { ...run(fn('function tvMonitorId(') + fn('function inClubHours(') + fn('function cardFacts('), ctx, 'cardFacts')() };
   }
 
   it('hears what the window says, and each thing it has to keep out of the way of', () => {
@@ -229,6 +229,83 @@ describe('the small card in the corner', () => {
       assert.deepEqual([card({ id, night: 'another day' }).prints, card({ id }).prints, card({ id, night: NOT_KNOWN }).prints], [false, true, true], id);
     }
     assert.equal(card({ id: 'stopped', night: 'another day' }).prints, true, 'name tags that cannot print never wait');
+  });
+
+  it('outside the club hours nobody is due: what can wait waits there too, unless it is a special meeting', () => {
+    for (const night of [NOT_KNOWN, 'before', 'after']) {
+      const day = card({ night, clubHours: false });
+      assert.deepEqual([day.prints, day.night], [false, 'another day'], night);
+      const signedOut = card({ id: 'signedout', night, clubHours: false, waiting: 1 });
+      assert.deepEqual([signedOut.prints, signedOut.night, signedOut.tagsWaiting], [true, 'another day', 1], 'worth a card only for a tag that waits');
+      assert.deepEqual([card({ night }).prints, card({ night }).night], [true, night]);
+    }
+    for (const night of ['check-in', 'club', 'pickup']) assert.deepEqual([card({ night, clubHours: false }).prints, card({ night, clubHours: false }).night], [true, night]);
+    // A Saturday the calendar knows as a club day: the usual hours say nothing about it.
+    assert.equal(nobodyDue({ night: { today: 'yes', phase: NOT_KNOWN } }, false), false);
+    // Nobody to ask for the hours (no print server, or an older one): nothing is kept quiet.
+    for (const serverModule of [null, {}, { inStationWindow: () => { throw new Error('x'); } }]) {
+      assert.equal(run(fn('function inClubHours('), { serverModule }, 'inClubHours')(), true);
+    }
+  });
+
+  // An 8.x check-in laptop is this kind: it only prints, so it has no calendar and cannot tell a Wednesday off.
+  describe('a computer that only prints, its label printer off, and "Not now" a minute after every card', () => {
+    const station = fs.readFileSync(path.join(__dirname, '..', '..', 'print-server', 'server', 'station.js'), 'utf8');
+    const MIN = 60 * 1000;
+    const at = (day, time) => Date.parse(`${day}T${time}:00-05:00`); // Eastern, in winter
+    /** The real facts, answer, main.js and card from `from` to `to`. Returns when a card came up, and the warning sign's minutes. */
+    function evening(from, to, waitingFrom = Infinity) {
+      let now = from;
+      const roles = { print: true, display: false, setupDone: true, name: 'Check-in desk' };
+      const iso = (ms) => new Date(ms).toISOString();
+      const facts = createWindowFacts({
+        roles: () => roles, version: () => '13.0.0', serverState: () => ({ status: 'running' }), startGaveUp: () => false, healthMisses: () => 0,
+        health: () => ({ at: now, body: { rehearsal: false, sync: { state: 'ok', checkedAt: iso(now) }, warnings: [] } }), tagSignIn: () => true, appSignIn: () => ({ signedIn: true }), device: () => ({ state: 'ok', at: now }),
+        station: () => ({ state: 'ready' }), cloud: () => ({ station: true, jobs: { printed: 0, failed: 0, answeredAt: now, silentSince: 0, failedAt: 0, staleNightAt: 0, checkThePrinter: [] } }),
+        printerName: () => 'D450 4x2', printerLook: () => ({ checkedAt: iso(now - 20000), printerStatus: 8, warnings: [], spooler: { count: now >= waitingFrom ? 1 : 0, errorStatuses: [] } }),
+        repair: () => ({ running: false, last: null }), repairAsked: () => false, busy: () => false, tagsToday: () => ({ count: 0, lastAt: null, otherAt: null }),
+        clubNights: () => [{ dow: 3, start: '17:30', end: '20:00' }], update: () => ({ upToDate: true }), installing: () => false,
+      }, { now: () => now });
+      const wednesday = new Date(from - 5 * 60 * MIN).getUTCDay() === 3;
+      const minute = () => ((now - 5 * 60 * MIN) / MIN) % (24 * 60);
+      const serverModule = { inStationWindow: () => wednesday && minute() >= 15.5 * 60 && minute() < 22 * 60 };
+      const ctx = { roles, answer, CAN_WAIT, nobodyDue, trayLook, serverModule, appWindow: { isSeen: () => false }, updatedAt: null, windowFacts: facts, refreshTray() {}, trayNow: { line: '', trouble: false } };
+      const { cardFacts, lookForTray } = run(['tvMonitorId', 'inClubHours', 'cardFacts', 'lookForTray'].map((n) => fn(`function ${n}(`)).join(''), ctx, '({ cardFacts, lookForTray })');
+      let memory = emptyMemory();
+      let up = null;
+      const came = [];
+      let signs = 0;
+      for (; now < to; now += 15 * 1000) {
+        const input = cardFacts();
+        const out = decide(memory, { ...input, now, monitorCount: 1, primaryId: 1 });
+        memory = out.memory;
+        assert.ok(out.wakeAt === null || out.wakeAt > now, 'never told to look again in the past');
+        if (!out.card) up = null;
+        else if (up === null) { up = now; came.push(iso(now - 5 * 60 * MIN).slice(11, 16)); }
+        if (out.card && now - up >= MIN) { memory = hush(memory, out.card, now, null); up = null; }
+        lookForTray();
+        if (ctx.trayNow.trouble) signs += 1;
+      }
+      return { came, signs: signs / 4 };
+    }
+
+    it('the hours are the print server\'s own: two before club and two after', () => {
+      assert.match(station, /const STATION_WINDOW_LEAD_MIN = 120;\r?\nconst STATION_WINDOW_GRACE_MIN = 120;/);
+    });
+    it('a day with no club: no card and no warning sign', () => {
+      assert.deepEqual(evening(at('2026-12-31', '08:00'), at('2026-12-31', '20:00')), { came: [], signs: 0 });
+    });
+    it('a Wednesday with no club: one card, when the club hours begin, and no sign before them', () => {
+      const { came, signs } = evening(at('2026-12-30', '08:00'), at('2026-12-30', '23:30'));
+      assert.deepEqual(came, ['15:30']);
+      assert.equal(signs, 6.5 * 60, 'the sign is there from 3:30 to 10 pm and at no other time');
+    });
+    it('a club Wednesday: nothing in the daytime and nothing late, and the first tag that waits brings the card back', () => {
+      assert.deepEqual(evening(at('2027-01-06', '08:00'), at('2027-01-06', '15:30')).came, []);
+      assert.deepEqual(evening(at('2027-01-06', '22:00'), at('2027-01-06', '23:45')).came, []);
+      const { came } = evening(at('2027-01-06', '15:30'), at('2027-01-06', '18:20'), at('2027-01-06', '17:40'));
+      assert.deepEqual(came, ['15:30', '17:40', '17:56', '18:12'], 'and from then on every 15 minutes, as on any club evening');
+    });
   });
 
   it('with the printer off all week it stays away, and on a club evening it comes after 30 seconds', () => {
@@ -352,14 +429,17 @@ describe('the tray', () => {
   it('it looks by itself and paints only what changed; a fault while looking is no news', () => {
     let painted = 0;
     let says = { id: 'ready', level: 'ready', sentence: 'Ready.' };
-    const ctx = { windowFacts: { read: () => { if (!says) throw new Error('x'); return { night: { phase: 'club' } }; } }, answer: () => says, trayLook, refreshTray: () => { painted += 1; } };
-    const look = run(`let trayNow = { line: '', trouble: false };\n${fn('function lookForTray(')}`, ctx, '() => { lookForTray(); return { ...trayNow }; }');
+    let clubHours = true;
+    const ctx = { windowFacts: { read: () => { if (!says) throw new Error('x'); return { night: { phase: NOT_KNOWN } }; } }, answer: () => says, trayLook, serverModule: { inStationWindow: () => clubHours }, refreshTray: () => { painted += 1; } };
+    const look = run(`let trayNow = { line: '', trouble: false };\n${fn('function inClubHours(')}${fn('function lookForTray(')}`, ctx, '() => { lookForTray(); return { ...trayNow }; }');
     assert.deepEqual({ ...look() }, { line: 'Ready.', trouble: false });
     look(); look();
     assert.equal(painted, 1);
     says = { id: 'off', level: 'look', sentence: 'The label printer is not connected.' };
     assert.equal(look().trouble, true);
     assert.equal(painted, 2);
+    clubHours = false;
+    assert.deepEqual({ ...look() }, { line: 'The label printer is not connected.', trouble: false }, 'said, not warned about');
     says = null;
     assert.deepEqual({ ...look() }, { line: '', trouble: false });
     assert.match(main, /lookForTray\(\);\n  setInterval\(lookForTray, 5000\)/);

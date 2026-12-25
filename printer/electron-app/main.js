@@ -34,7 +34,7 @@ const { createWindowFacts, nothingKnown, tagsTodayFrom } = require('./src/window
 const { answer, about } = require('./src/answer');
 const { scene } = require('./src/window-scene');
 const { createWindowDo, pageFor } = require('./src/window-do');
-const { trayLook, CAN_WAIT } = require('./src/tray-look');
+const { trayLook, nobodyDue, CAN_WAIT } = require('./src/tray-look');
 const { trayImage } = require('./src/tray-picture');
 const { create: createCornerCard } = require('./src/corner-card');
 const { ownerRows } = require('./src/owner-rows');
@@ -431,20 +431,25 @@ function tvMonitorId() {
   return tv ? tv.id : null;
 }
 
+/** The usual club hours, as the print server has them (Wednesday 3:30 to 10 pm). Nobody to ask: yes, so nothing is kept quiet. */
+function inClubHours() {
+  try { return serverModule.inStationWindow() !== false; } catch { return true; }
+}
+
 /** What the small card goes by (src/corner-card.js): the window's own facts and answer, looked at once. */
 function cardFacts() {
   const facts = windowFacts.read();
   const says = answer(facts);
-  // The label printer is off between clubs: on such a day the card would come back every 15 minutes all week.
-  const canWait = facts.night.phase === 'another day' && CAN_WAIT.has(says.id);
+  // The label printer is off between clubs: the card would come back every 15 minutes all week.
+  const quiet = nobodyDue(facts, inClubHours());
   return {
-    prints: roles.print === true && roles.setupDone === true && !canWait,
+    prints: roles.print === true && roles.setupDone === true && !(quiet && CAN_WAIT.has(says.id)),
     answer: says,
     windowSeen: appWindow.isSeen(),
     screenUp: facts.screen.up === 'yes',
     screenMonitorId: tvMonitorId() ?? undefined,
     shutdownCardUp: Number.isFinite(facts.screen.turnsOffAt),
-    night: facts.night.phase,
+    night: quiet ? 'another day' : facts.night.phase,
     tagsWaiting: facts.labels.waiting,
     updatedAt,
   };
@@ -486,7 +491,7 @@ function paintTray() {
 /** The tray says what the window says. Looked at every few seconds, painted only when it changed. */
 function lookForTray() {
   let next = { line: '', trouble: false };
-  try { const facts = windowFacts.read(); next = trayLook(facts, answer(facts)); } catch { /* nothing to say yet */ }
+  try { const facts = windowFacts.read(); next = trayLook(facts, answer(facts), inClubHours()); } catch { /* nothing to say yet */ }
   if (next.line === trayNow.line && next.trouble === trayNow.trouble) return;
   trayNow = next;
   refreshTray();

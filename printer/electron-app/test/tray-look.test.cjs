@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { trayLook, CAN_WAIT } = require('../src/tray-look');
 const { STATES } = require('../src/answer');
 
-const look = (id, level, phase = 'club', sentence = 'x') => trayLook({ night: { phase } }, { id, level, sentence });
+const look = (id, level, phase = 'club', sentence = 'x', clubHours = undefined) => trayLook({ night: { phase } }, { id, level, sentence }, clubHours);
 
 describe('the icon near the clock', () => {
   it('says the window\'s own sentence', () => {
@@ -31,5 +31,14 @@ describe('the icon near the clock', () => {
       for (const phase of ['before', 'check-in', 'club', 'pickup', 'after', 'not known']) assert.equal(look(id, STATES[id].level, phase).trouble, true, `${id} ${phase}`);
     }
     for (const id of ['signedout', 'broken', 'unset', 'check', 'jam', 'wrongdate', 'castout']) assert.equal(look(id, STATES[id].level, 'another day').trouble, true, id);
+  });
+
+  it('the same outside the club hours: a computer that only prints cannot tell a Wednesday with no club', () => {
+    for (const phase of ['not known', 'before', 'after']) {
+      assert.equal(look('off', 'look', phase, 'x', false).trouble, false, phase);
+      assert.equal(look('off', 'look', phase, 'x', true).trouble, true, phase);
+      assert.equal(look('signedout', 'stopped', phase, 'x', false).trouble, true, phase);
+    }
+    for (const phase of ['check-in', 'club', 'pickup']) assert.equal(look('off', 'look', phase, 'x', false).trouble, true, phase);
   });
 });
