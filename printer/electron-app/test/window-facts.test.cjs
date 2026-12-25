@@ -243,6 +243,17 @@ describe('the internet', () => {
     assert.equal(f.read().station.since, now, 'a clock set back');
     assert.ok(WATCHED_MS >= 3 * LOOK_MS, 'an open window reads far more often, so it forgets nothing');
   });
+  it('while the part that prints does not run, no tag is asked for: that wait is not the service\'s', () => {
+    let now = CLUB; let serverState = { status: 'failed' };
+    const f = createWindowFacts({ roles: () => ({ setupDone: true, print: true }), serverState: () => serverState, startFailureKind: () => 'listen', station: () => ({ state: 'waiting' }), cloud: () => ({ station: false }) }, { now: () => now });
+    for (const end = now + 10 * MIN; now < end; now += 2000) f.read();
+    assert.deepEqual([f.read().station.state, f.read().station.since], ['waiting', NOT_KNOWN]);
+    serverState = { status: 'starting' };
+    assert.equal(f.read().station.since, NOT_KNOWN);
+    // It listens again: main.js asks at once, and "The check-in website has not let this computer in." never flashes by.
+    serverState = { status: 'running' };
+    assert.equal(f.read().station.since, now);
+  });
   it('two places that ask are two asks', () => {
     const f = facts({ ...quiet, tagsToday: null, device: { state: 'offline', at: ago(90 * 1000) }, health: { at: CLUB, body: { sync: { state: 'unreachable', checkedAt: ago(10 * 1000) } } } });
     assert.deepEqual(f.internet, { state: 'gone', since: CLUB - 90 * 1000, lastTry: CLUB - 10 * 1000 });

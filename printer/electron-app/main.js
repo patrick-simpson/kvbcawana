@@ -904,6 +904,8 @@ function startServer(config, opts) {
       startFailureKind = null;
       console.log('[server] Print server is listening on port', PORT);
       if (currentConfig) buildTray(currentConfig);
+      // Name tags are taken from the service only now (ensureStation): those that waited come out within seconds.
+      ensureStation().catch(() => {});
       // Asked now, not at the next minute: practice mode is known from nowhere else, and "Ready" waits for it.
       probeServer(5000).catch(() => {});
       // It took the watchdog's retries to get here: say it is back, once.
@@ -913,6 +915,7 @@ function startServer(config, opts) {
       serverState = { status: 'failed', error: err && err.message ? err.message : String(err) };
       startFailureKind = 'listen';
       startRetry.ended();
+      stopTakingTags();
       console.error('[server] Print server could not listen:', serverState.error);
       if (currentConfig) buildTray(currentConfig);
       // Told once. A retry of the watchdog that fails again stays quiet.
@@ -923,6 +926,7 @@ function startServer(config, opts) {
     serverState = { status: 'failed', error: `${text}\n${(e && e.stack) || ''}` };
     startFailureKind = 'settings';
     startRetry.ended();
+    stopTakingTags();
     console.error('[server] Print server failed to start:', e);
     // Code that cannot be loaded is the signature of an interrupted or
     // interleaved update: a missing file, a native part that is gone ("Cannot
@@ -1472,7 +1476,13 @@ function setStation(next) {
   if (changed) { console.log('[station]', stationState.state, stationState.error); refreshTray(); }
 }
 
-/** Make the key, register it, and put the print server in cloud mode. Never throws. */
+const NOT_RUNNING = 'the print server is not running';
+/**
+ * Make the key, register it, and put the print server in cloud mode. Never throws. Cloud mode takes the name
+ * tags from the service and posts each to this computer's own port, once: with nobody there, or another
+ * program, the service was told that the tag is printed or dead, and the child had none. So tags are taken
+ * only while our own print server really listens; until then they wait at the service (startServer).
+ */
 async function ensureStation() {
   if (!roles.print || !stationKeys || ensureStation.running) return;
   ensureStation.running = true;
@@ -1484,7 +1494,7 @@ async function ensureStation() {
     roles = rolesStore.ensureDeviceId(app.getPath('userData'), roles);
     const r = await stationKeys.register({ base: s.url, session: s.session, stationId: roles.deviceId, name: roles.name || os.hostname() });
     if (!r.ok) { setStation({ state: r.reason === 'signed-out' ? 'signed-out' : 'waiting', error: r.reason }); return; }
-    if (serverModule && serverModule.configureCloud && !ensureStation.configured) {
+    if (serverModule && serverModule.configureCloud && !ensureStation.configured && serverState.status === 'running') {
       const c = serverModule.configureCloud({
         stationId: roles.deviceId,
         ring: () => stationKeys.ring(),
@@ -1493,11 +1503,18 @@ async function ensureStation() {
       });
       ensureStation.configured = c && c.ok === true;
     }
-    setStation({ state: ensureStation.configured ? 'ready' : 'waiting', error: ensureStation.configured ? '' : 'the print server is not running' });
+    setStation({ state: ensureStation.configured ? 'ready' : 'waiting', error: ensureStation.configured ? '' : NOT_RUNNING });
   } catch (e) {
     console.warn('[station]', e && e.message);
     setStation({ state: 'waiting', error: e && e.message });
   } finally { ensureStation.running = false; }
+}
+
+/** The part that prints did not start: no name tag is taken any more. It listens again: ensureStation(). */
+function stopTakingTags() {
+  if (serverModule && serverModule.stopCloud) serverModule.stopCloud();
+  ensureStation.configured = false;
+  if (stationState.state === 'ready') setStation({ state: 'waiting', error: NOT_RUNNING });
 }
 
 /** The passphrase is at hand (the setup pages): open the history key with it and keep it. Never throws. {ok, reason} */

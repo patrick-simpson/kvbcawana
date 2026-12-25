@@ -506,7 +506,9 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
         // print-server/server/station.js cloudStatus(). refused = Windows cannot keep the key. waiting = the
         // service has not let it in, or does so no more (job-puller.js notLetIn: taken off its list).
         state: taking,
-        since: held('station', taking === 'waiting', notLetIn ? Math.min(refusedSince, now) : now), // the puller's own time, or when it was first seen waiting: this file
+        // The puller's own time, or when it was first seen waiting: this file. While the part that prints does not
+        // run no tag is asked for (main.js ensureStation()), and that is not the service's doing: not counted.
+        since: held('station', taking === 'waiting' && !['starting', 'port taken', 'broken', 'stopped'].includes(server), notLetIn ? Math.min(refusedSince, now) : now),
       },
 
       internet: {

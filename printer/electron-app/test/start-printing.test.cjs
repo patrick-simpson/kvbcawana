@@ -39,11 +39,13 @@ function rig({ load = null, over = {} } = {}) {
       return one;
     },
     stopListening: () => did.push('stopped'),
+    configureCloud: () => { did.push('takes tags'); return { ok: true }; },
+    stopCloud: () => did.push('takes no tags'),
     ...over.print,
   };
   const ctx = {
     APP_NAME: 'KVBC Awana', PORT: 3456, NOTICES, serverWatch, path, __dirname, process: { env: {}, resourcesPath: 'resources' }, Promise,
-    roles: { print: true, display: false, setupDone: true }, app: { isPackaged: true }, updateState: {}, safeStorage: {},
+    roles: { print: true, display: false, setupDone: true }, app: { isPackaged: true, getPath: () => 'data' }, updateState: {}, safeStorage: {},
     loadConfig: () => ({ printerName: 'D450' }), currentConfig: null, serverModule: null, serverInstance: null, lastHealth: null,
     require: (file) => { did.push(`load ${path.basename(file)}`); return load ? load(print) : print; },
     console: { log() {}, warn() {}, error: (...a) => did.push(`log ${a.map((x) => (x && x.message) || x).join(' ')}`) },
@@ -51,17 +53,22 @@ function rig({ load = null, over = {} } = {}) {
     serverBusy: () => false, resolvePortConflict: async () => false, setTimeout, Date,
     buildTray: () => did.push('tray'), openWindow: (page) => did.push(`window ${page}`), windowChanged() {}, probeServer: async () => true,
     dialog: { showMessageBox: (box) => { boxes.push(box); return new Promise(() => {}); } }, shell: { openExternal() {} }, downloadAndRunRepairInstaller() {}, REPAIR_INSTALLER_URL: 'https://x.test',
+    // This computer as a print station: signed in, and let in at once.
+    stationKeys: { ensure: async () => ({ ok: true }), register: async () => ({ ok: true }) }, deviceSession: () => ({ url: 'https://x.test', session: 's' }),
+    rolesStore: { ensureDeviceId: (_dir, r) => r }, os: { hostname: () => 'desk' }, refreshTray() {},
     ...over.ctx,
   };
   vm.createContext(ctx);
   vm.runInContext(`let serverState = { status: 'starting', error: null };
+let stationState = { state: 'off', error: '' };
+${piece('function setStation(next) {', '\n/** The passphrase is at hand')}
 ${piece('let startFailureKind = null;', '\n// ─── Self-repair for a broken install')}
 ${fn('async function startPrinting(')}
 ${piece('const RESTART_WAIT_MS', '\n// ─── Print server ──')}
 ${piece('let repairOffered = false;', '\n// Downloads the full installer')}
 ${fn('function sayRepairFailed(')}
 ${piece('let healthMisses = 0;\nasync function watchServer() {', '\nsetInterval(')}
-this.main = { sayRepairFailed, startPrinting, restartPrinting, restartFromTray, startServer, watchServer, state: () => serverState, kind: () => startFailureKind, retry: startRetry, misses: () => healthMisses };`, ctx);
+this.main = { sayRepairFailed, startPrinting, restartPrinting, restartFromTray, startServer, watchServer, ensureStation, station: () => stationState, state: () => serverState, kind: () => startFailureKind, retry: startRetry, misses: () => healthMisses };`, ctx);
   const facts = createWindowFacts({ roles: () => ctx.roles, serverState: ctx.main.state, startFailureKind: ctx.main.kind, startGaveUp: () => ctx.main.retry.gaveUp(), healthMisses: ctx.main.misses });
   const count = (what) => did.filter((d) => d === what).length;
   return { ...ctx.main, ctx, did, starts, boxes, count, word: () => ctx.main.state().status, says: () => answer(facts.read()).id };
@@ -139,6 +146,74 @@ describe('a quiet retry of a busy port', () => {
     assert.deepEqual([r.word(), r.count('notice stopped')], ['failed', 2], 'they asked, so they are told');
     await r.watchServer();
     assert.equal(r.starts.length, 4);
+  });
+});
+
+describe('name tags are taken from the service only while our own print server listens', () => {
+  // Taken in any other moment each one is posted once, to a closed port or to another program, and the service
+  // is told that it is printed, or dead: the child has no tag, and none comes when printing is back.
+  const tags = (r) => r.did.filter((d) => /^takes/.test(d));
+
+  it('not while it starts, not while another program holds its place, and at once when it listens', async () => {
+    const r = rig();
+    r.startServer({});
+    await r.ensureStation();
+    assert.deepEqual([tags(r), { ...r.station() }], [[], { state: 'waiting', error: 'the print server is not running' }], 'still starting');
+    r.starts[0].down();
+    await turn();
+    await r.ensureStation();   // the station's own round, every half minute
+    assert.deepEqual([r.says(), tags(r).includes('takes tags')], ['blocked', false], 'they wait at the service');
+    await r.watchServer();
+    await r.ensureStation();
+    assert.equal(tags(r).includes('takes tags'), false, 'nor during a quiet retry');
+    r.starts[1].up();
+    await turn();
+    assert.deepEqual([r.word(), tags(r).at(-1), r.station().state], ['running', 'takes tags', 'ready'], 'nobody has to wait for the next round');
+  });
+
+  it('one that was asked for while it started counts once it listens', async () => {
+    let letIn = null;
+    const r = rig({ over: { ctx: { stationKeys: { ensure: async () => ({ ok: true }), register: () => new Promise((y) => { letIn = y; }) } } } });
+    r.startServer({});
+    const asked = r.ensureStation();
+    r.starts[0].up();
+    await turn();
+    letIn({ ok: true });
+    await asked;
+    assert.deepEqual(tags(r), ['takes tags']);
+  });
+
+  it('a restart that fails lets go of them, and the one after it takes them again', async () => {
+    for (const how of ['the port', 'a fault']) {
+      let bad = false;
+      const r = rig({ over: { print: { applySavedConfig() { if (bad) throw new TypeError('x'); } } } });
+      r.startServer({});
+      r.starts[0].up();
+      await turn();
+      assert.deepEqual([tags(r), r.station().state], [['takes tags'], 'ready'], how);
+      bad = how === 'a fault';
+      r.startServer({});
+      if (!bad) { r.starts[1].down(); await turn(); }
+      assert.deepEqual([r.word(), tags(r), r.station().state], ['failed', ['takes tags', 'takes no tags'], 'waiting'], how);
+      await r.ensureStation();
+      assert.equal(tags(r).length, 2, how);
+      bad = false;
+      r.startServer({});
+      r.starts.at(-1).up();
+      await turn();
+      assert.deepEqual([tags(r).at(-1), r.station().state], ['takes tags', 'ready'], how);
+    }
+  });
+
+  it('a restart that works leaves the one that asks for them as it is', async () => {
+    const r = rig();
+    r.startServer({});
+    r.starts[0].up();
+    await turn();
+    r.startServer({});
+    r.starts[1].up();
+    await turn();
+    assert.deepEqual(tags(r), ['takes tags']);
   });
 });
 
