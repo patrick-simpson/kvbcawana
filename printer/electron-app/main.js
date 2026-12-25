@@ -665,7 +665,7 @@ function stopPortOwner(owner) {
 async function resolvePortConflict() {
   if (process.platform !== 'win32') return;
   if (await serverWatch.isPortFree(PORT)) return;
-  const owner = await serverWatch.findPortOwner(PORT);
+  const owner = await serverWatch.findPortOwnerFirst(PORT);
   const desc = owner ? `${owner.name} (PID ${owner.pid})` : 'another program';
   if (isAutoStart) {
     // Nobody is at the keyboard on a login-item auto-start: a modal here held
@@ -701,6 +701,15 @@ async function resolvePortConflict() {
       isPortFree: () => serverWatch.isPortFree(PORT),
       lookNow: () => serverWatch.findPortOwnerQuick(PORT),
       stop: stopPortOwner,
+      ask: (program) => dialog.showMessageBox({
+        type: 'warning',
+        title: 'Port 3456 is in use',
+        message: `${program.name} (PID ${program.pid}) is using the print server's port.`,
+        detail: 'Stop it so this app can take over?',
+        buttons: ['Stop it and continue', 'Continue anyway'],
+        defaultId: 0,
+        cancelId: 1,
+      }).then((r) => r.response === 0).catch(() => false),
       wait: (ms) => new Promise((r) => setTimeout(r, ms)),
       start: () => startServer(loadConfig() || {}),
       say: (message) => dialog.showMessageBox({ type: 'warning', title: 'Port 3456 is in use', message, buttons: ['OK'] }).catch(() => {}),

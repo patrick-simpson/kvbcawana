@@ -127,36 +127,66 @@ async function findPortOwnerQuick(port, run = execFile) {
 }
 
 /**
- * What a click on "Stop it and continue" should do. `owner` is who the box named.
- * @param {{pid:number,name:string}|null} owner
- * @param {{ serverRunning: () => boolean, isPortFree: () => Promise<boolean>, lookNow: () => Promise<{pid:number,name:string}|null> }} deps
- * @returns {Promise<'already-running'|'port-free'|'same-program'|'other-program'|'cannot-tell'>}
+ * The first look, the one that names the program in the box: the quick one, and the slow PowerShell one
+ * only when the quick one finds nobody (that one took 5 to 10 s under load and sometimes timed out).
  */
-async function decideStopIt(owner, deps) {
-  if (deps.serverRunning()) return 'already-running';
-  if (await deps.isPortFree()) return 'port-free';
-  const now = await deps.lookNow();
-  if (!now || !owner) return 'cannot-tell';
-  // Stop it only when the number AND the name are the ones the box named: numbers get reused.
-  if (now.pid === owner.pid && programKey(now.name) === programKey(owner.name)) return 'same-program';
-  return 'other-program';
+async function findPortOwnerFirst(port, run = execFile) {
+  return (await findPortOwnerQuick(port, run)) || (await findPortOwner(port, run));
 }
 
 /**
- * Do it. deps adds: stop(owner) -> boolean, start(), wait(ms), say(message) (a box).
- * Returns the decision. Every path but 'already-running' either starts the server or says why not.
+ * What a click on "Stop it and continue" should do, and the program found now (or null).
+ * `owner` is who the box named.
+ */
+async function decide(owner, deps) {
+  if (deps.serverRunning()) return { what: 'already-running', now: null };
+  if (await deps.isPortFree()) return { what: 'port-free', now: null };
+  const now = await deps.lookNow();
+  if (!now) return { what: 'cannot-tell', now: null };
+  // The box did not know the program but this look does: ask again, with its name.
+  if (!owner) return { what: 'ask-again', now };
+  // Stop it only when the number AND the name are the ones the box named: numbers get reused.
+  if (now.pid === owner.pid && programKey(now.name) === programKey(owner.name)) return { what: 'same-program', now };
+  return { what: 'other-program', now };
+}
+
+/**
+ * @param {{pid:number,name:string}|null} owner
+ * @param {{ serverRunning: () => boolean, isPortFree: () => Promise<boolean>, lookNow: () => Promise<{pid:number,name:string}|null> }} deps
+ * @returns {Promise<'already-running'|'port-free'|'same-program'|'other-program'|'ask-again'|'cannot-tell'>}
+ */
+async function decideStopIt(owner, deps) {
+  return (await decide(owner, deps)).what;
+}
+
+/**
+ * Stop the program, then look at the port instead of trusting the answer of taskkill (with /T it can
+ * answer with an error when a helper had already closed itself, though everything is gone).
+ */
+async function stopThenStart(program, deps) {
+  deps.stop(program);
+  await deps.wait(1500);
+  if (deps.serverRunning()) return; // the server got the port during the wait: leave it alone
+  if (await deps.isPortFree()) { deps.start(); return; }
+  deps.say(`${program.name} (PID ${program.pid}) could not be stopped. Close it by hand, then start this app again.`);
+}
+
+/**
+ * Do it. deps adds: stop(owner), start(), wait(ms), say(message) (a box), ask(program) -> Promise<boolean>
+ * (the question again, with the program named). Returns the decision. Every path but 'already-running'
+ * either starts the server or says why not.
  */
 async function stopItAndContinue(owner, deps) {
-  const what = await decideStopIt(owner, deps);
+  const { what, now } = await decide(owner, deps);
   if (what === 'port-free') { deps.start(); return what; }
-  if (what === 'same-program') {
-    if (deps.stop(owner)) { await deps.wait(1500); deps.start(); return what; }
-    deps.say(`${owner.name} (PID ${owner.pid}) could not be stopped. Close it by hand, then start this app again.`);
+  if (what === 'same-program') { await stopThenStart(owner, deps); return what; }
+  if (what === 'ask-again') {
+    if (typeof deps.ask === 'function' && await deps.ask(now)) await stopThenStart(now, deps);
     return what;
   }
-  if (what === 'other-program') deps.say('A different program is using the print server\'s port now. Nothing was stopped. Close it, then start this app again.');
-  else if (what === 'cannot-tell') deps.say('The app could not tell which program is using the print server\'s port, so it stopped nothing. Restart the computer, or ask the owner.');
+  if (what === 'other-program') deps.say(`${now.name} (PID ${now.pid}) is using the print server's port now. Nothing was stopped. Close it, then start this app again.`);
+  else if (what === 'cannot-tell') deps.say('The app could not tell which program is using the print server\'s port, so it stopped nothing. Restart the computer, or ask the person who looks after the check-in laptop.');
   return what;
 }
 
-module.exports = { isPortFree, findPortOwner, findPortOwnerQuick, parseNetstatOwner, parseTasklistName, decideStopIt, stopItAndContinue, createStartRetry, RETRY_MAX };
+module.exports = { isPortFree, findPortOwner, findPortOwnerQuick, findPortOwnerFirst, parseNetstatOwner, parseTasklistName, decideStopIt, stopItAndContinue, createStartRetry, RETRY_MAX };
