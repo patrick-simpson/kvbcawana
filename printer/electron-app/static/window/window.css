@@ -76,8 +76,8 @@ h1, h2, p, ol, ul, dl, dd { margin: 0; padding: 0; } ol, ul { list-style: none; 
 .btn:focus-visible, .link:focus-visible, .card:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .top .btn:focus-visible { outline-color: #fff; }
 h1:focus { outline: none; }                   /* a new page's title takes the keyboard so that it is read out; it is no button */
-/* while main.js works on the last press: the buttons say "wait", and a second press does nothing */
-[data-busy=yes] .btn, [data-busy=yes] .link { cursor: progress; } [data-busy=yes] .btn > span { opacity: .75; }
+/* while main.js works on a press */
+[data-busy=yes], [data-busy=yes] .btn, [data-busy=yes] .link { cursor: progress; }
 .link { min-height: 44px; padding: 8px 2px; border: 0; background: none; color: var(--words); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: left; } .link:hover { color: var(--ink); }
 .quiet { display: flex; flex-wrap: wrap; gap: 0 26px; margin-top: 6px; }
 

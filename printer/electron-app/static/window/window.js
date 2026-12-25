@@ -18,7 +18,7 @@ const app = (() => {
   let state = null;                 // the last { answer, scene, about }
   let at = { page: 'home', card: '' };
   let page = null;                  // what Pages[at.page].open() gave
-  let busy = false;
+  const going = new Set();          // the presses main.js is still busy with ("Fix it" can take two minutes)
   let said = '';
 
   /** The page and card to show for what was asked: anything unknown is Home. */
@@ -66,19 +66,27 @@ const app = (() => {
     Stage.draw(state.scene, { layout, table, width, height, side: paper.offsetLeft || Math.round(width * 0.365), show: page.show, name: state.about.name || '' });
   }
 
-  /** One press at a time. Gives what main.js answered, or null when something was still going on. */
+  /**
+   * Send the name of what was pressed. Gives what main.js answered, or null when there is nothing left to
+   * say: the same press is still going on, or the window turned to another page. While one thing is going on,
+   * everything else still works.
+   */
   async function act(name, value) {
     if (name === 'show-paper-way') { go('help', 'paper'); return null; }   // these two are pages of this window
     if (name === 'show-help') { go('help', value); return null; }
-    if (busy) return null;
-    busy = true;
+    if (going.has(name)) return null;
+    going.add(name);
     document.body.dataset.busy = 'yes';
+    const from = page;
     let answered;
     try { answered = await (value === null || value === undefined ? kvbc.act(name) : kvbc.act(name, value)); } catch { answered = null; }
-    busy = false;
-    document.body.dataset.busy = 'no';
+    going.delete(name);
+    document.body.dataset.busy = going.size > 0 ? 'yes' : 'no';
     if (!answered) return { ok: false, say: SAY.failed };
-    if (answered.page) { go(answered.page, answered.card, answered); return null; }
+    if (answered.page) {
+      if (page === from) go(answered.page, answered.card, answered);     // never takes a page away that was opened meanwhile
+      return null;
+    }
     return answered;
   }
 

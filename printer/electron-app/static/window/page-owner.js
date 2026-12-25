@@ -11,7 +11,12 @@ Pages.owner = {
     const more = el('div');
     const toldPlace = el('div', { class: 'told-place' });
     const say = (answered) => toldPlace.replaceChildren(...[told(answered)].filter(Boolean));
-    async function press(name, value) { say(null); say(await app.act(name, value)); }
+    async function press(name, value) {
+      say(null);
+      const answered = await app.act(name, value);
+      say(answered);
+      if (name === 'allow-full-reset' && answered && answered.ok) read();   // its line says something else now
+    }
     const small = (label, name) => button(label, () => press(name), { look: 'small', key: name });
     const { scene } = app.state;
 

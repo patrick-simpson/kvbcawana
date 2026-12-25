@@ -150,7 +150,7 @@ describe('home shows the answer, whatever it is', () => {
     assert.equal(w.doc.activeElement, w.page().querySelector('h1'));
   });
 
-  it('a press says what came of it; a second press waits for the first', async () => {
+  it('a press says what came of it; the same press twice is one press', async () => {
     let done;
     const w = await openWindow({ act: () => new Promise((r) => { done = r; }) });
     await w.state(told('both:off'));
@@ -165,6 +165,21 @@ describe('home shows the answer, whatever it is', () => {
     assert.equal(line.getAttribute('role'), 'alert');
     await w.state(told('both:ready'));
     assert.equal(w.page().querySelector('.told'), null, 'an old "did not work" stays up when all is well');
+  });
+
+  it('while the printer is being fixed the other buttons work, and nobody is taken away from the page they opened', async () => {
+    let done;
+    const w = await openWindow({ act: (name) => (name === 'fix-printer' ? new Promise((r) => { done = r; }) : { ok: true, say: '', page: '', card: '' }) });
+    await w.state(told('both:off'));
+    w.button('Fix it').click();
+    await new Promise((r) => setTimeout(r, 5));
+    await w.press('Take it down');
+    assert.deepEqual(w.did.acts, [['fix-printer'], ['hide-screen']]);
+    await w.press('Write tags by hand');
+    done({ ok: false, say: 'The quick fixes did not help.', page: 'owner', card: '' });
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(w.doc.body.getAttribute('data-page'), 'help');
+    assert.equal(words(w.page().querySelector('h1')), help.paper.title);
   });
 
   it('what came of a press is said on the page it turns to, not lost on the way', async () => {

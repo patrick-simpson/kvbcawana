@@ -53,10 +53,9 @@ Pages.home = {
     async function press(action, value) {
       toldNow = null;
       const answered = await app.act(action, value);
-      if (!answered) return;               // it was already busy
-      toldNow = answered.say ? answered : null;
-      asking = action === 'print-test-tag' && answered.ok;
-      if (asking) toldNow = null;
+      if (!answered) return;               // it is doing that already, or the window turned to another page
+      if (action === 'print-test-tag' && answered.ok) asking = true;
+      else toldNow = answered.say ? answered : null;
       draw();
     }
     /** The button for one of the answer's actions. */
