@@ -20,6 +20,14 @@ describe('a failed start', () => {
     assert.match(main, /if \(!autoUpdater \|\| !app\.isPackaged \|\| updaterStarted\) return;\n  updaterStarted = true;/);
   });
 
+  it('a failure while the print part starts reaches the repair box too, and the screen still starts', () => {
+    const i = main.indexOf("console.error('[roles] print server failed to start:', e);");
+    assert.ok(i > 0);
+    const after = main.slice(i, i + 400);
+    assert.match(after, /startFailed\(e\);/);
+    assert.ok(after.indexOf('startFailed(e)') < after.indexOf('if (roles.display) display.start();'));
+  });
+
   function run(error, calls = []) {
     const start = main.indexOf('let startFailureShown');
     const end = main.indexOf('async function appReady');

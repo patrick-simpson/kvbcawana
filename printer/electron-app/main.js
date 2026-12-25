@@ -1882,7 +1882,10 @@ async function appReady() {
   // or /settings from starting.
   try {
     if (roles.print) await startPrintRole();
-  } catch (e) { console.error('[roles] print server failed to start:', e); }
+  } catch (e) {
+    console.error('[roles] print server failed to start:', e);
+    startFailed(e);   // the repair box too (shown once); the screen and settings row still start below
+  }
   if (roles.display) display.start();
   refreshTray();
 
