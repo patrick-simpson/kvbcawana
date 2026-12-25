@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { answer } = require('../src/answer');
 const { nothingKnown } = require('../src/window-facts');
-const { decide, hush, create, emptyMemory, HOLD_MS, HUSH_MS, UPDATED_MS, MAX_WIDTH, MAX_HEIGHT } = require('../src/corner-card');
+const { decide, hush, create, emptyMemory, widthFor, CARD_WORDS, HOLD_MS, HUSH_MS, UPDATED_MS, MAX_WIDTH, MAX_HEIGHT, PRESS_GUARD_MS, FLAT_BELOW } = require('../src/corner-card');
 
 const MIN = 60 * 1000;
 const NOW = Date.UTC(2027, 0, 6, 22, 40);
@@ -46,6 +46,9 @@ function run(steps) {
   for (const [t, patch, trouble] of steps) { out = decide(memory, look(patch, trouble, NOW + t)); memory = out.memory; }
   return out;
 }
+
+const GONE = { internet: { state: 'gone', since: NOW - 2 * MIN, lastTry: NOW - 1000 } };
+const FIXING = { printer: { state: 'offline', fixing: 'yes' } };
 
 describe('when the small card shows', () => {
   it('is quiet for the first 30 seconds of a trouble, then shows', () => {
@@ -97,6 +100,90 @@ describe('when the small card shows', () => {
     const one = { monitorCount: 1, screenUp: true };
     assert.equal(run([[0, one], [HOLD_MS, one]]).card, null);
     assert.equal(run([[0, { monitorCount: 1, screenUp: false }], [HOLD_MS, { monitorCount: 1, screenUp: false }]]).card.kind, 'printer');
+  });
+
+  // cards-2: "Not now" lasts its 15 minutes on the very night the card is for.
+  describe('"Not now" lasts until its 15 minutes are up', () => {
+    /** The card is up at HOLD_MS and Not now is pressed there; then looks [[ms after that, trouble]]. Returns the card of each. */
+    function afterNotNow(looks, pressedWhile = OFF) {
+      let m = decide(emptyMemory(), look({}, pressedWhile, NOW)).memory;
+      const shown = decide(m, look({}, pressedWhile, NOW + HOLD_MS));
+      assert.ok(shown.card);
+      m = hush(shown.memory, shown.card, NOW + HOLD_MS);
+      return looks.map(([t, trouble]) => {
+        const out = decide(m, look({}, trouble, NOW + HOLD_MS + t));
+        m = out.memory;
+        return out.card;
+      });
+    }
+    it('the app repairing the printer by itself every 5 minutes does not bring the card back', () => {
+      const cards = afterNotNow([[60 * 1000, OFF], [4 * MIN, FIXING], [4 * MIN + 30 * 1000, OFF], [5 * MIN, OFF], [9 * MIN, FIXING], [10 * MIN, OFF], [14 * MIN, OFF]]);
+      assert.deepEqual(cards, [null, null, null, null, null, null, null]);
+    });
+    it('and it comes back after the 15 minutes if the printer is still off', () => {
+      const cards = afterNotNow([[5 * MIN, FIXING], [6 * MIN, { printer: { state: 'offline' } }], [HUSH_MS + 1000, OFF]]);
+      assert.equal(cards[2].kind, 'printer');
+    });
+    it('Not now pressed while it says Fixing the printer holds too', () => {
+      let m = decide(emptyMemory(), look({}, OFF, NOW)).memory;
+      const shown = decide(m, look({}, OFF, NOW + HOLD_MS));
+      const fixing = decide(shown.memory, look({}, FIXING, NOW + HOLD_MS + 1000));
+      assert.equal(fixing.card.kind, 'printer');
+      m = hush(fixing.memory, fixing.card, NOW + HOLD_MS + 1000);
+      const a = decide(m, look({}, FIXING, NOW + HOLD_MS + 2000));
+      const b = decide(a.memory, look({}, FIXING, NOW + HOLD_MS + 7000));
+      const c = decide(b.memory, look({}, OFF, NOW + HOLD_MS + 12 * 1000));
+      assert.deepEqual([a.card, b.card, c.card], [null, null, null]);
+      assert.equal(decide(c.memory, look({}, OFF, NOW + HOLD_MS + 75 * 1000)).card, null);
+    });
+    it('one look that is not known for a few seconds does not end it', () => {
+      const cards = afterNotNow([[10 * 1000, { printer: { state: 'not known' } }], [15 * 1000, OFF], [95 * 1000, OFF]]);
+      assert.deepEqual(cards, [null, null, null]);
+    });
+    it('a worse trouble for a moment, or the internet gone for a while, does not end it', () => {
+      const worse = { ...OFF, ...SIGNED_OUT };
+      assert.deepEqual(afterNotNow([[10 * 1000, worse], [20 * 1000, OFF], [60 * 1000, OFF]]), [null, null, null]);
+      const gone = { ...OFF, ...GONE };
+      assert.deepEqual(afterNotNow([[MIN, gone], [5 * MIN, gone], [6 * MIN, OFF], [7 * MIN, OFF]]), [null, null, null, null]);
+    });
+    it('a printer that is really fixed does end it: broken again is a new trouble with its 30 seconds', () => {
+      let m = decide(emptyMemory(), look({}, OFF, NOW)).memory;
+      const shown = decide(m, look({}, OFF, NOW + HOLD_MS));
+      m = hush(shown.memory, shown.card, NOW + HOLD_MS);
+      m = decide(m, look({}, {}, NOW + HOLD_MS + 5000)).memory;
+      assert.deepEqual(m.hushed, {});
+      const again = decide(m, look({}, OFF, NOW + HOLD_MS + 8000));
+      assert.equal(again.card, null);
+      assert.ok(decide(again.memory, look({}, OFF, NOW + HOLD_MS + 8000 + HOLD_MS)).card);
+    });
+  });
+
+  // cards-3: the printer is off between clubs.
+  it('between clubs only a tag that is really waiting brings the card, and the news card stays', () => {
+    const day = { night: 'another day' };
+    for (const trouble of [OFF, SIGNED_OUT, CHECK]) {
+      assert.equal(run([[0, day, trouble], [HOLD_MS, day, trouble], [16 * MIN, day, trouble]]).card, null);
+      const waiting = { ...day, tagsWaiting: 1 };
+      assert.ok(run([[0, waiting, trouble], [HOLD_MS, waiting, trouble]]).card);
+    }
+    assert.equal(run([[0, { night: 'after' }], [HOLD_MS, { night: 'after' }]]).card, null);
+    // The club evening, and a night that is not known, are as before.
+    for (const night of ['before', 'check-in', 'club', 'pickup', 'not known', undefined]) {
+      assert.equal(run([[0, { night }], [HOLD_MS, { night }]]).card.kind, 'printer', String(night));
+    }
+    // Name tags that are not printing is not about the battery.
+    assert.equal(run([[0, day, STOPPED], [HOLD_MS, day, STOPPED]]).card.kind, 'tags');
+    assert.equal(decide(emptyMemory(), look({ night: 'another day', updatedAt: NOW - 5000 }, {})).card.kind, 'updated');
+  });
+
+  // cards-4: a TV's monitor, up or not.
+  it('never shows on the main monitor when that is the TV\'s, whether or not its screen is up now', () => {
+    for (const screenUp of [true, false]) {
+      const two = { monitorCount: 2, primaryId: 7, screenUp, screenMonitorId: 7 };
+      assert.equal(run([[0, two], [HOLD_MS, two]]).card, null, `up ${screenUp}`);
+    }
+    const other = { monitorCount: 2, primaryId: 7, screenUp: false, screenMonitorId: 9 };
+    assert.equal(run([[0, other], [HOLD_MS, other]]).card.kind, 'printer');
   });
 
   it('keeps out of the shutdown card\'s corner', () => {
@@ -245,6 +332,46 @@ describe('the small card\'s window', () => {
     }
   });
 
+  // cards-1: a narrow work area must not cut the card.
+  it('is 380 wide on every work area from 1093 up, and never wider than the work area less its margins', () => {
+    for (const width of [1093, 1280, 1366, 1536, 1920, 2560]) {
+      assert.equal(widthFor({ width }), 380, String(width));
+      const c = makeCard({ wa: { x: 0, y: 0, width, height: 720 } });
+      c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
+      const w = c.made[0];
+      w.ipcHandlers['corner:size']({ sender: w.webContents }, 143);
+      assert.equal(w.bounds.width, 380);
+      assert.ok(w.bounds.x >= 0 && w.bounds.x + w.bounds.width <= width, JSON.stringify(w.bounds));
+      assert.ok(w.bounds.height >= 143);
+    }
+    assert.ok(widthFor({ width: 300 }) <= 300 - 32);
+  });
+
+  // cards-5: a finger on its way to a tile, and a flatter card on a narrow screen.
+  it('ignores a press in the first moments after it appears, and takes the next one', () => {
+    const c = makeCard();
+    c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
+    const w = c.made[0];
+    w.ipcHandlers['corner:size']({ sender: w.webContents }, 143);        // shown now
+    w.ipcHandlers['corner:press']({ sender: w.webContents }, 'main');
+    w.ipcHandlers['corner:press']({ sender: w.webContents }, 'later');
+    assert.deepEqual(c.acts, []);
+    assert.equal(w.destroyed, false);
+    c.at(HOLD_MS + PRESS_GUARD_MS + 10);
+    w.ipcHandlers['corner:press']({ sender: w.webContents }, 'main');
+    assert.deepEqual(c.acts, [['fix-printer', null]]);
+  });
+
+  it('asks for the flat card (no small line) on a work area narrower than 1500, and not on a wide one', () => {
+    for (const [width, flat] of [[1366, true], [FLAT_BELOW - 1, true], [FLAT_BELOW, false], [1920, false]]) {
+      const c = makeCard({ wa: { x: 0, y: 0, width, height: 800 } });
+      c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
+      const w = c.made[0];
+      w.handlers['did-finish-load']();
+      assert.equal(w.sent[0][1].flat, flat, String(width));
+    }
+  });
+
   it('sends the answer\'s words once the page has loaded, and takes the card away when the trouble is over', () => {
     const c = makeCard();
     c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
@@ -291,6 +418,32 @@ describe('the small card\'s window', () => {
     w.ipcHandlers['corner:press']({ sender: w.webContents }, 'main');
     assert.equal(c.opened(), 1);
     assert.deepEqual(c.acts, []);
+  });
+});
+
+describe('the words of the card that are its own', () => {
+  const strings = (o) => (typeof o === 'string' ? [o] : Object.values(o).flatMap(strings));
+  const own = strings(CARD_WORDS).filter(Boolean);
+  it('are plain, short and calm, like the words of answer.js', () => {
+    assert.ok(own.length >= 4);
+    for (const line of own) {
+      assert.doesNotMatch(line, /[\u2013\u2014]| - |!|\u2026|\.\.\./, line);
+      assert.doesNotMatch(line, /\b(server|log|queue|sync|error|failed|offline|station|window)\b/i, line);
+      assert.ok(line.split(/\s+/).length <= 8, line);
+    }
+  });
+  it('say nothing that is true on one computer and not another (a laptop that only prints has no TV)', () => {
+    assert.equal(CARD_WORDS.updated.small, '');
+    for (const line of own) assert.doesNotMatch(line, /\bTV\b|printer/i, line);
+  });
+  it('hold every word the card page shows that the answer does not (Close is one)', () => {
+    assert.equal(CARD_WORDS.close, 'Close');
+    const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'corner-card.js'), 'utf8');
+    const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\/\/.*$/gm, '');
+    const quoted = [...code.matchAll(/'([^'\n]*)'/g)].map((m) => m[1]).filter((t) => /^[A-Z][a-z]+( [a-z]+)*\.?$/.test(t) && t.includes(' ') || /^(Close|Show me|Not now)$/.test(t));
+    assert.deepEqual(quoted.filter((t) => !/^(Close|Show me|Not now|KVBC Awana was updated\.)$/.test(t)), []);
+    // The three words are in the table, not strewn about the code below it.
+    assert.equal(quoted.filter((t) => /^(Close|Show me|Not now)$/.test(t)).length, 3);
   });
 });
 

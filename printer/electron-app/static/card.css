@@ -14,7 +14,8 @@ h1, p { margin: 0; }
 .txt { padding: 10px 12px 11px 12px; min-width: 0; }
 h1 { font: 400 18px/1.12 'Paytone One', 'Arial Rounded MT Bold', 'Segoe UI', sans-serif; text-wrap: balance; }
 p { margin-top: 3px; font-size: 15px; line-height: 1.28; color: #3D4454; text-wrap: pretty; }
-p:empty { display: none; }
+p:empty, .flat p { display: none; }
+.flat .btns { margin-top: 8px; }
 .btns { display: flex; gap: 8px; margin-top: 9px; }
 .btns [hidden] { display: none; }
 button { font: 400 20px/1 'Londrina Solid', 'Arial Narrow', 'Segoe UI', sans-serif; letter-spacing: .04em; text-transform: uppercase; height: 44px; padding: 3px 16px 0;

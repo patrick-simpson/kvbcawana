@@ -8,9 +8,10 @@
 //   Check the printer                   [I looked at it] check, checkmany
 //   The app was updated                 [Show me]        an event, not a trouble
 //
-// Every word on it is src/answer.js's own (its sentence, its small line, its button's label). The two
-// little exceptions are CARD_WORDS below ("Not now", and what the update says); they are the only words
-// of this file and the lead may move them into answer.js's WORDS.
+// Every word on it is src/answer.js's own (its sentence, its small line, its button's label). The few
+// exceptions are CARD_WORDS below ("Not now", "Close", and what the update says); they are the only words
+// of this file, test/corner-card.test.cjs holds them to the same rules as answer.js's WORDS, and the lead
+// may move them into answer.js's WORDS (it is the wire lane's file).
 //
 // Two halves:
 //   decide(memory, input)  pure (test/corner-card.test.cjs): whether a card shows, and which. No clock,
@@ -22,12 +23,17 @@
 // The rules (decide):
 //   - Only on a computer that prints.
 //   - Never while the one window is open and seen (it says the same, bigger).
-//   - Never on a TV's monitor, nor on a computer with one monitor that is showing a screen.
+//   - Never on a TV's monitor (with two monitors: the TV's is the main one, its screen up or not), nor on
+//     a computer with one monitor that is showing a screen.
+//   - Outside the club evening (another day, or after pickup) the printer, signed out and check cards show
+//     only when a tag is really waiting: the label printer runs on a battery and is off between clubs.
 //   - Never while the shutdown card sits in the same corner.
 //   - Only when the trouble has lasted 30 seconds (a printer that blinks, a lost ask, a restart).
 //   - One card at a time: the worst thing, the one sentence of the answer.
 //   - It goes away by itself when the trouble is over.
-//   - "Not now" keeps it away for that trouble for 15 minutes. Gone and back is a new trouble.
+//   - "Not now" keeps it away for that trouble for 15 minutes. It is forgotten early only when the answer
+//     says all is well (ready or printing). Fixing, starting, checking, a worse trouble or a lost ask do
+//     not end it: the app repairs the printer by itself every few minutes during club.
 'use strict';
 
 const HOLD_MS = 30 * 1000;
@@ -38,6 +44,8 @@ const PRESS_GAP_MS = 2000;              // a second press of the same button ins
 const MAX_WIDTH = 380;
 const MAX_HEIGHT = 150;
 const MARGIN = 16;
+const PRESS_GUARD_MS = 600;             // a finger already on its way to a tile when the card pops up
+const FLAT_BELOW = 1500;                // a work area narrower than this gets the flat card: no small line
 
 // Which trouble each answer id of src/answer.js is. `fixing` is the printer being fixed right now: it is
 // a card only when the printer's own card is already up, to say so (and to take its buttons away).
@@ -58,27 +66,47 @@ const LOOK = Object.freeze({
   updated: { picture: 'star', tone: 'good' },
 });
 
+// The update's news says only what is true on every computer, so it has no small line.
 const CARD_WORDS = Object.freeze({
   later: 'Not now',
-  updated: { sentence: 'KVBC Awana was updated.', small: 'The window shows the printer and the TV.', button: 'Show me' },
+  close: 'Close',
+  updated: { sentence: 'KVBC Awana was updated.', small: '', button: 'Show me' },
 });
+
+// The answers that say all is well: only these end a "Not now" early.
+const ALL_WELL = Object.freeze(['ready', 'printing', 'printingcount']);
+// The parts of the evening when a church computer may be asked about its printer; elsewhere only a tag
+// that is really waiting makes it worth a card.
+const QUIET_NIGHTS = Object.freeze(['another day', 'after']);
+// The kinds that are about the label printer and the sign-in, which are quiet between clubs.
+const QUIET_KINDS = Object.freeze(['printer', 'signin', 'check']);
+
+/** The card is as wide as it can be up to 380: every card measured 142 px tall at that width, and none is
+ *  cut off on a 1280 px work area (a 1080p laptop at 150 percent). */
+const widthFor = (wa) => Math.min(MAX_WIDTH, Math.max(200, wa.width - 2 * MARGIN));
 
 const emptyMemory = () => ({ since: {}, hushed: {}, shown: null, updatedHushed: 0 });
 
-/** The trouble an answer is about, or null. `shown` is the kind whose card is up now. */
-function kindOf(answer, shown) {
+/** The trouble an answer is about, or null. `memory` says whether the printer's trouble is already known
+ *  (its card is up, its 30 seconds are running or it was sent away with "Not now"): then fixing is it. */
+function kindOf(answer, memory = {}, now = 0) {
   if (!answer || typeof answer.id !== 'string') return null;
   if (Object.hasOwn(KIND_OF, answer.id)) return KIND_OF[answer.id];
-  if (answer.id === 'fixing' && shown === 'printer') return 'printer';
+  if (answer.id === 'fixing') {
+    const held = memory.shown === 'printer'
+      || Number.isFinite(memory.since && memory.since.printer)
+      || (Number.isFinite(memory.hushed && memory.hushed.printer) && memory.hushed.printer > now);
+    if (held) return 'printer';
+  }
   return null;
 }
 
 /** Is this computer's main monitor the one a screen (a TV) is on? */
 function mainMonitorIsTv({ monitorCount, primaryId, screenUp, screenMonitorId }) {
-  if (!screenUp) return false;
-  if (!(monitorCount > 1)) return true;                          // one monitor, showing a screen
+  if (!(monitorCount > 1)) return Boolean(screenUp);              // one monitor: only while it shows a screen
+  // Two or more: the TV's monitor is the main one whether or not its screen is up at this moment.
   if (screenMonitorId === undefined || screenMonitorId === null) return false;
-  return screenMonitorId === primaryId;                           // the TV is the main monitor
+  return screenMonitorId === primaryId;
 }
 
 /**
@@ -87,7 +115,8 @@ function mainMonitorIsTv({ monitorCount, primaryId, screenUp, screenMonitorId })
  *   now: number, prints: boolean, answer: any, windowSeen: boolean,
  *   monitorCount: number, primaryId: any, screenUp: boolean, screenMonitorId: any,
  *   shutdownCardUp: boolean, updatedAt: number|null,
- * }} input
+ *   night?: string, tagsWaiting?: number,
+ * }} input   night: facts.night.phase; tagsWaiting: facts.labels.waiting (both from the facts; left out = not known)
  * @returns {{ memory: any, card: null | { kind: string, id: string, picture: string, tone: string, title: string, body: string,
  *   main: null | {action: string, value: string|null, label: string}, later: string }, wakeAt: number|null }}
  */
@@ -95,12 +124,20 @@ function decide(memory, input) {
   const { now } = input;
   const next = { since: { ...memory.since }, hushed: { ...memory.hushed }, shown: memory.shown, updatedHushed: memory.updatedHushed || 0 };
   const answer = input.answer;
-  const trouble = input.prints ? kindOf(answer, memory.shown) : null;
+  const trouble = input.prints ? kindOf(answer, memory, now) : null;
 
-  // A trouble that is over is forgotten, with its "Not now": the next one is a new trouble.
+  // A trouble that is over is forgotten: the next one is a new trouble with its 30 seconds. Its "Not now"
+  // is kept for its 15 minutes, unless the answer says all is well (a look that is not known, a printer
+  // being fixed, a worse trouble, the internet gone for a while: none of those is the printer fixed).
   for (const kind of Object.keys(next.since)) if (kind !== trouble) delete next.since[kind];
-  for (const kind of Object.keys(next.hushed)) if (kind !== trouble) delete next.hushed[kind];
+  for (const kind of Object.keys(next.hushed)) {
+    const expired = !(Number.isFinite(next.hushed[kind]) && next.hushed[kind] > now);
+    if (expired || !input.prints || (answer && ALL_WELL.includes(answer.id))) delete next.hushed[kind];
+  }
   if (trouble && !Number.isFinite(next.since[trouble])) next.since[trouble] = now;
+
+  // Between clubs, a printer that is off is the usual thing: a card only for a tag that is really waiting.
+  const quiet = QUIET_KINDS.includes(trouble) && QUIET_NIGHTS.includes(input.night) && !(input.tagsWaiting > 0);
 
   const place = input.prints
     && !input.windowSeen
@@ -109,7 +146,7 @@ function decide(memory, input) {
 
   let card = null;
   let wakeAt = null;
-  if (place && trouble) {
+  if (place && trouble && !quiet) {
     const lasted = now - next.since[trouble];
     if (lasted < HOLD_MS) wakeAt = next.since[trouble] + HOLD_MS;
     else if (!(Number.isFinite(next.hushed[trouble]) && next.hushed[trouble] > now)) {
@@ -131,7 +168,7 @@ function decide(memory, input) {
     card = {
       kind: 'updated', id: 'updated', ...LOOK.updated,
       title: CARD_WORDS.updated.sentence, body: CARD_WORDS.updated.small,
-      main: { action: 'open-window', value: null, label: CARD_WORDS.updated.button }, later: 'Close',
+      main: { action: 'open-window', value: null, label: CARD_WORDS.updated.button }, later: CARD_WORDS.close,
     };
     wakeAt = input.updatedAt + UPDATED_MS;
   }
@@ -153,7 +190,8 @@ function hush(memory, card, now, updatedAt) {
 /**
  * @param {{
  *   screen: any, BrowserWindow: any,
- *   read: () => { prints: boolean, answer: any, windowSeen: boolean, screenUp: boolean, screenMonitorId?: any, shutdownCardUp?: boolean, updatedAt?: number|null },
+ *   read: () => { prints: boolean, answer: any, windowSeen: boolean, screenUp: boolean, screenMonitorId?: any, shutdownCardUp?: boolean, updatedAt?: number|null,
+ *                 night?: string (facts.night.phase), tagsWaiting?: number (facts.labels.waiting) },
  *   act: (name: string, value?: string|null) => any,
  *   open?: () => void,
  *   staticFile: (name: string) => string,
@@ -178,9 +216,10 @@ function create(o) {
   let showTimer = null;
   let lastPress = { which: '', at: 0 };
   let updatedAt = null;
+  let shownAt = null;       // when the card came up: presses in the first moments are ignored
 
   const workArea = () => screen.getPrimaryDisplay().workArea;
-  const widthFor = (wa) => Math.max(340, Math.min(MAX_WIDTH, Math.round(wa.width * 0.26)));
+  const flat = () => workArea().width < FLAT_BELOW;
   function place(height) {
     if (!win || win.isDestroyed()) return;
     const wa = workArea();
@@ -190,7 +229,16 @@ function create(o) {
   }
 
   function send() {
-    if (win && !win.isDestroyed() && ready && card) win.webContents.send('corner:show', { ...card });
+    if (win && !win.isDestroyed() && ready && card) {
+      // A card that changes under a finger is a new card: the press guard starts again.
+      if (shownAt !== null) shownAt = now();
+      win.webContents.send('corner:show', { ...card, flat: flat() });
+    }
+  }
+  function reveal(mine) {
+    mine.setAlwaysOnTop(true, 'screen-saver');
+    mine.showInactive();
+    shownAt = now();
   }
 
   function openWindow() {
@@ -209,7 +257,7 @@ function create(o) {
       webPreferences: { preload: staticFile('corner-preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
     });
     const mine = win;
-    mine.on('closed', () => { if (win === mine) { win = null; ready = false; } });
+    mine.on('closed', () => { if (win === mine) { win = null; ready = false; shownAt = null; } });
     mine.webContents.on('did-finish-load', () => { ready = true; send(); });
     // A card is never a place to browse to.
     mine.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -218,29 +266,27 @@ function create(o) {
     mine.webContents.ipc.on('corner:size', (event, h) => {
       if (!fromCard(event) || !Number.isFinite(h)) return;
       place(h);
-      if (!mine.isVisible()) {
-        mine.setAlwaysOnTop(true, 'screen-saver');
-        mine.showInactive();
-      }
+      if (!mine.isVisible()) reveal(mine);
     });
     mine.webContents.ipc.on('corner:press', (event, which) => { if (fromCard(event)) press(which); });
     mine.loadFile(staticFile('card.html'));
     // If the page never says how tall it is, show it anyway.
     showTimer = timers.setTimeout(() => {
       showTimer = null;
-      if (win === mine && !mine.isDestroyed() && !mine.isVisible()) { place(120); mine.setAlwaysOnTop(true, 'screen-saver'); mine.showInactive(); }
+      if (win === mine && !mine.isDestroyed() && !mine.isVisible()) { place(120); reveal(mine); }
     }, 1500);
   }
 
   function closeWindow() {
     if (showTimer) { timers.clearTimeout(showTimer); showTimer = null; }
     if (win && !win.isDestroyed()) win.destroy();
-    win = null; ready = false;
+    win = null; ready = false; shownAt = null;
   }
 
   function press(which) {
     if (!card) return;
     const at = now();
+    if (shownAt !== null && at - shownAt < PRESS_GUARD_MS) return;
     if (lastPress.which === which && at - lastPress.at < PRESS_GAP_MS) return;
     lastPress = { which, at };
     if (which === 'later') {
@@ -280,6 +326,8 @@ function create(o) {
       now: now(), prints: facts.prints === true, answer: facts.answer, windowSeen: facts.windowSeen === true,
       monitorCount: wa.length || 1, primaryId: primary && primary.id, screenUp: facts.screenUp === true, screenMonitorId: facts.screenMonitorId,
       shutdownCardUp: facts.shutdownCardUp === true, updatedAt,
+      night: typeof facts.night === 'string' ? facts.night : undefined,
+      tagsWaiting: Number.isFinite(facts.tagsWaiting) ? facts.tagsWaiting : undefined,
     });
     memory = out.memory;
     const was = card;
@@ -310,4 +358,4 @@ function create(o) {
   };
 }
 
-module.exports = { decide, hush, create, kindOf, mainMonitorIsTv, emptyMemory, CARD_WORDS, KIND_OF, LOOK, HOLD_MS, HUSH_MS, UPDATED_MS, POLL_MS, MAX_WIDTH, MAX_HEIGHT };
+module.exports = { decide, hush, create, kindOf, mainMonitorIsTv, emptyMemory, CARD_WORDS, PRESS_GUARD_MS, FLAT_BELOW, widthFor, KIND_OF, LOOK, HOLD_MS, HUSH_MS, UPDATED_MS, POLL_MS, MAX_WIDTH, MAX_HEIGHT };
