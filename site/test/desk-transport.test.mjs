@@ -555,6 +555,9 @@ describe('the print status line', () => {
     assert.match(eastern, /^\d{1,2}:\d\d [ap]m$/);
     assert.equal(printLabel({ stations: stations({ lastLabelAt: new Date(NOW - 13 * 3600 * 1000).toISOString() }), claims: { printed: 7 } }, NOW).text, 'Printed 7', 'a time from another day is not shown');
     assert.equal(printLabel({ stations: stations({ lastLabelAt: 'Ava Stone' }), claims: { printed: 7 } }, NOW).text, 'Printed 7');
+    // a print computer that stopped, while one on an older app (it sends no time) prints the rest of the night
+    const stopped = { stationId: 'old', name: 'old', lastSeenAt: new Date(NOW - 40 * 60000).toISOString(), printer: { state: 'ok' }, lastLabelAt: new Date(NOW - 41 * 60000).toISOString() };
+    assert.equal(printLabel({ stations: [stopped, ...stations()], claims: { printed: 7 } }, NOW).text, 'Printed 7');
     assert.equal(printLabel({ stations: stations({ printer: { state: 'paper' } }) }, NOW).kind, 'check');
     assert.match(printLabel({ stations: stations({ printer: { state: 'paper' } }) }, NOW).text, /out of labels/);
     assert.equal(printLabel({ stations: stations(), checkThePrinter: ['abc'] }, NOW).kind, 'check');

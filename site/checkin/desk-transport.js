@@ -149,7 +149,8 @@ export function printLabel(status, nowMs, names = {}) {
   }
   if (waiting) return { kind: 'queued', text: `${waiting} label${waiting === 1 ? '' : 's'} queued` };
   const printed = status.claims && Number.isFinite(status.claims.printed) ? status.claims.printed : status.done || 0;
-  const last = lastLabelWords(stations, nowMs);
+  // Only from a station heard from lately: one that stopped keeps its last time, while another prints on.
+  const last = lastLabelWords(stations.filter(heardLately), nowMs);
   return { kind: 'ok', text: (printed ? `Printed ${printed}` : 'Printer ready') + (last ? `. ${last}` : '') };
 }
 

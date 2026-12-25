@@ -283,3 +283,26 @@ describe('a press clears what the line showed, never a label nobody has seen', (
     expect(await d.press({ jobId: ava })).toMatchObject({ cleared: 1 });
   });
 });
+
+describe('"Last label 6:14 pm" after going back to the app before', () => {
+  it('the time goes when another version sends none, and labels printing do not make it look stuck', async () => {
+    const d = await desk();
+    const [a] = d.laptops;
+    const at = new Date(d.t.clock.now()).toISOString();
+    await d.beat(a, OK, { version: '13.0.0', lastLabelAt: at });
+    expect(await d.text()).toBe('Printer ready. Last label 6:00 pm');
+    // the same app, started again: it has printed nothing yet, so the time stands
+    await d.beat(a, OK, { version: '13.0.0' });
+    expect(await d.text()).toBe('Printer ready. Last label 6:00 pm');
+    d.t.clock.tick(40 * 60 * 1000);
+    await d.register(a);
+    await d.beat(a, OK, { version: '12.11.1' });
+    expect(await d.text()).toBe('Printer ready');
+    d.t.restart();
+    expect(await d.text()).toBe('Printer ready');
+    // a new version that does send a time shows it at once
+    const later = new Date(d.t.clock.now()).toISOString();
+    await d.beat(a, OK, { version: '13.0.1', lastLabelAt: later });
+    expect(await d.text()).toBe('Printer ready. Last label 6:40 pm');
+  });
+});

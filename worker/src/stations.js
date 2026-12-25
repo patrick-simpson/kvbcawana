@@ -177,10 +177,16 @@ export class Stations {
     }
     changed = changed || (clean !== undefined && JSON.stringify(clean) !== JSON.stringify(s.printer));
     const version = cleanVersion(report.version);
-    if (version !== null && version !== s.version) { s.version = version; changed = true; }
+    const lastLabelAt = cleanLastLabel(report.lastLabelAt, t);
+    if (version !== null && version !== s.version) {
+      s.version = version;
+      changed = true;
+      // Another version that sends no label time (gone back to an app before 13.0.0, which never does): the
+      // old time would stand still on the desk while labels print. A 13.x shows one again with its next label.
+      if (lastLabelAt === null) delete s.lastLabelAt;
+    }
     const churchRev = cleanRev(report.churchRev);
     if (churchRev !== null && churchRev !== s.churchRev) { s.churchRev = churchRev; changed = true; }
-    const lastLabelAt = cleanLastLabel(report.lastLabelAt, t);
     if (lastLabelAt !== null && (!s.lastLabelAt || lastLabelAt > s.lastLabelAt)) s.lastLabelAt = lastLabelAt;
     const stale = !s.lastSeenAt || t - Date.parse(s.lastSeenAt) >= SEEN_WRITE_MS;
     s.lastSeenAt = new Date(t).toISOString();
