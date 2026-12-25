@@ -325,6 +325,7 @@ function repairWanted(s) {
 const OUTCOME_WORDS = {
   fixed: 'The label printer is connected again.',
   'was-fine': 'Windows says the label printer is ready. Bluetooth was restarted anyway.',
+  'ready-labels-fail': 'Windows says the label printer is ready, but labels are not coming out. Turn the printer off and on, and check the roll of labels.',
   'still-offline': 'The app reset the connection, but Windows still says the label printer is offline. Turn the printer off and on, make sure it is charged, then try again.',
   'no-radio': 'This computer has no Bluetooth that the app can switch. Reconnect the printer in Windows Settings → Bluetooth & devices.',
   denied: 'Windows would not let the app switch Bluetooth (is airplane mode on?). Reconnect the printer in Windows Settings → Bluetooth & devices.',
@@ -440,10 +441,12 @@ function createPrinterRepair(deps) {
       return finish('not-bluetooth');
     }
     const wasReady = probeReady(before);
-    const done = () => finish(wasReady ? 'was-fine' : 'fixed');
     // Windows calls the printer ready but a label failed lately: "ready" is not the end of an automatic
-    // repair, the stronger steps still come (a manual one climbs the whole ladder anyway).
+    // repair, the stronger steps still come. A manual one (the tray's button) stops once Windows says ready.
     const failing = !manual && recentFailureNow();
+    // An automatic repair that ends with the printer ready while a label failed lately is not a good
+    // end: it has its own outcome and sentence, so the count stays and the notification still comes.
+    const done = () => finish(wasReady ? (failing ? 'ready-labels-fail' : 'was-fine') : 'fixed');
     const goOn = (next) => wasReady && failing && level >= next;
     let stopReason = null;   // the first step Windows refused, if nothing deeper ran
 
@@ -495,10 +498,9 @@ function createPrinterRepair(deps) {
     }).then((r) => {
       running = null;
       const good = r.outcome === 'fixed' || r.outcome === 'was-fine';
-      // An automatic repair that found the printer ready while a label failed lately did not fix
-      // those labels: the count and the failed label stay, so the next try is a stronger one.
-      const notTheCause = trigger !== 'manual' && r.outcome === 'was-fine' && recentFailureNow();
-      if (good && !notTheCause) { autoTries = 0; lastFailureAt = null; }
+      // An automatic repair that found the printer ready while a label failed lately ('ready-labels-fail')
+      // did not fix those labels: not good, so the count and the failed label stay and the next try is a stronger one.
+      if (good) { autoTries = 0; lastFailureAt = null; }
       if (trigger === 'manual') autoTries = 0;
       else if (r.outcome === 'fixed') alert('Label printer reconnected', 'The app reset the connection and the label printer is back. Labels waiting will print now.');
       else if (!good && r.outcome !== 'not-bluetooth' && autoTries >= AUTO_TRIES_MAX) {
@@ -585,7 +587,7 @@ function createPrinterRepair(deps) {
   /** /health: one {type, message} warning while automatic repairs have given up. */
   function warnings() {
     if (autoTries < AUTO_TRIES_MAX || !last) return [];
-    return [{ type: 'printerRepairFailed', message: `The app tried ${AUTO_TRIES_MAX} times to reconnect the label printer (Bluetooth, then deeper resets) and it is still not ready. ${last.message}` }];
+    return [{ type: 'printerRepairFailed', message: `The app tried ${AUTO_TRIES_MAX} times to reconnect the label printer (Bluetooth, then deeper resets) and ${last.outcome === 'ready-labels-fail' ? 'labels are still not coming out.' : 'it is still not ready.'} ${last.message}` }];
   }
 
   return { repair, afterCheck, noteFailure, noteSuccess, status, warnings, checkFullReset, setupFullReset };

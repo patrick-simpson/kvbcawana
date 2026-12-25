@@ -67,7 +67,7 @@ describe('the count and the failed label (a printer Windows calls ready while la
     const { r, ran, advance } = rig();
     r.noteFailure();
     await r.afterCheck(HEALTHY);
-    assert.equal(r.status().last.outcome, 'was-fine');
+    assert.equal(r.status().last.outcome, 'ready-labels-fail');
     assert.equal(r.status().autoTries, 1, 'ready is not the end while a label failed');
     advance(5 * 60 * 1000 + 1); r.noteFailure();
     await r.afterCheck(HEALTHY);
@@ -76,6 +76,31 @@ describe('the count and the failed label (a printer Windows calls ready while la
     await r.afterCheck(HEALTHY);
     assert.equal(r.status().autoTries, 3);
     assert.ok(ran.includes('wake'), 'the third try goes on past ready to the wake step');
+  });
+  it('four tries, the full reset set up and the printer ready: its own sentence, one notification, no contradiction', async () => {
+    let t = 1_000_000;
+    const alerts = [];
+    const kinds3 = new Map([[repairMod.RADIO_SCRIPT, 'radio'], [repairMod.PROBE_SCRIPT, 'probe'], [repairMod.WAKE_SCRIPT, 'wake'], [repairMod.FULL_RUN_SCRIPT, 'full']]);
+    const r = repairMod.createPrinterRepair({
+      runPowerShell: async (args) => {
+        const kind = kinds3.get(Buffer.from(args[1], 'base64').toString('utf16le'));
+        if (kind === 'radio') return JSON.stringify({ ok: true, access: 'Allowed', before: 'On', after: 'On', resumed: false });
+        if (kind === 'wake') return JSON.stringify({ port: 'COM5', opened: true, restarted: 0 });
+        if (kind === 'full') return JSON.stringify({ started: true, steps: [] });
+        return JSON.stringify({ ...READY, fullReset: repairMod.FULL_RESET_VERSION });
+      },
+      printerName: () => 'D450', platform: 'win32', now: () => t, alert: (title, body) => alerts.push([title, body]),
+      sleep: async (ms) => { t += ms; }, tuning: { offMs: 10, waitMs: 9000, pollMs: 3000 },
+    });
+    for (let i = 0; i < repairMod.AUTO_TRIES_MAX; i++) { r.noteFailure(); await r.afterCheck(HEALTHY); t += 5 * 60 * 1000 + 1; }
+    assert.equal(r.status().autoTries, repairMod.AUTO_TRIES_MAX);
+    assert.equal(r.status().last.outcome, 'ready-labels-fail');
+    assert.equal(alerts.length, 1, 'the "still not connected" notification comes');
+    assert.match(alerts[0][1], /labels are not coming out/);
+    const w = r.warnings();
+    assert.equal(w.length, 1);
+    assert.doesNotMatch(w[0].message, /still not ready/);
+    assert.match(w[0].message, /labels are still not coming out/);
   });
   it('a printer that comes back and prints again gets its count back, so the next drop is repaired again', async () => {
     const { r, state, advance, ran } = rig();
