@@ -22,7 +22,7 @@ function facts(patch = {}) {
     station: { state: 'taking' },
     internet: { state: 'ok' },
     printer: { name: 'D450', state: 'ok', lookedAt: NOW - 30000, ageMs: 30000, fixing: 'no' },
-    labels: { printing: 'no', waiting: 0, check: 0, today: 0, practice: 'no' },
+    labels: { printing: 'no', waiting: 0, check: 0, failing: 'no', today: 0, practice: 'no' },
     children: { count: 84, readAt: NOW - 24 * 60 * MIN },
     screen: { id: 'lobby', cast: 'no', from: 16 * 60, until: 20 * 60, tvName: 'LG TV', up: 'yes', why: 'schedule', tv: 'there', page: 'ok' },
     update: { state: 'up to date' },
@@ -83,6 +83,9 @@ describe('one thing wrong', () => {
     ['did not load', { server: { state: 'broken' } }, 'broken', 'stopped', 'Name tags are not printing.', 'start-printing', 'stopped'],
     ['the key is refused', { station: { state: 'refused' } }, 'refused', 'stopped', 'This computer cannot print name tags.', 'show-paper-way', 'paper'],
     ['not let in', { station: { state: 'waiting', since: NOW - 2 * MIN } }, 'notready', 'stopped', 'Name tags are not coming in yet.', 'look-again', 'stopped'],
+    ['refused for its date', { labels: { failing: 'date' } }, 'wrongdate', 'stopped', 'The date or time on this computer looks wrong.', 'show-paper-way', 'paper'],
+    ['a key that opens nothing', { labels: { failing: 'key' } }, 'cannotopen', 'stopped', 'Name tags are not printing.', 'show-paper-way', 'paper'],
+    ['the last tag failed', { labels: { failing: 'yes' } }, 'failing', 'stopped', 'Name tags are not printing.', 'fix-printer', 'stopped'],
     ['check the printer', { labels: { check: 1 } }, 'check', 'look', 'Check the printer.', 'looked-at-printer', 'check'],
     ['practice', { labels: { practice: 'yes' } }, 'practice', 'look', 'Practice is on.', 'open-settings-page', ''],
     ['the TV is gone', { screen: { tv: 'gone' } }, 'tvgone', 'look', 'The app cannot find the TV.', 'choose-tv', 'tv'],
@@ -100,12 +103,23 @@ describe('one thing wrong', () => {
   it('while tags cannot print on a club night, the paper way is there: the help cards\' own steps', () => {
     const help = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'static', 'help.json'), 'utf8'));
     assert.deepEqual(PAPER_STEPS.length, help.paper.steps.length);
-    for (const patch of [GONE, { signIn: { tags: 'out' } }, { server: { state: 'stopped' } }, { printer: { state: 'offline' } }, { printer: { fixing: 'yes' } }]) {
+    for (const patch of [GONE, { signIn: { tags: 'out' } }, { server: { state: 'stopped' } }, { printer: { state: 'offline' } }, { printer: { fixing: 'yes' } }, { labels: { failing: 'date' } }, { labels: { failing: 'key' } }, { labels: { failing: 'yes' } }]) {
       const a = ask(patch);
       assert.deepEqual(a.until, PAPER_STEPS);
       assert.ok(a.suffers.includes('tags'));
     }
     assert.deepEqual(ask({ labels: { check: 1 } }).until, [], 'tags still print');
+  });
+  it('a wrong date is shown as this computer has it, so a person can see what to put right', () => {
+    const a = ask({ labels: { failing: 'date' } });
+    assert.equal(a.small, 'It says Wednesday, January 6, 5:40 pm. Name tags cannot print until that is right.');
+    assert.equal(row(a, 'Name tags').text, 'Refused. The date or time here looks wrong.');
+    // Its own clock says there is no club today: the paper way is there all the same.
+    assert.deepEqual(ask({ labels: { failing: 'date' }, night: { today: 'no', phase: 'another day' } }).until, PAPER_STEPS);
+  });
+  it('a jam is why the tag failed: the jam speaks', () => {
+    assert.equal(ask({ labels: { failing: 'yes' }, printer: { state: 'jam' } }).id, 'jam');
+    assert.equal(ask({ labels: { failing: 'date' }, printer: { state: 'jam' } }).id, 'wrongdate', 'refused before it reached the printer');
   });
   it('with no children tonight it sends nobody to the paper sheet', () => {
     const a = ask(GONE, { night: { today: 'no', phase: 'another day' } });
@@ -175,7 +189,7 @@ describe('a computer that only runs a TV', () => {
 });
 
 describe('"not known" is neither ready nor stopped', () => {
-  const NEEDED = [['server', 'state'], ['station', 'state'], ['signIn', 'tags'], ['internet', 'state'], ['printer', 'state']];
+  const NEEDED = [['server', 'state'], ['station', 'state'], ['signIn', 'tags'], ['internet', 'state'], ['printer', 'state'], ['labels', 'failing']];
   it('any one thing a tag needs that is not known: One moment. Checking.', () => {
     for (const [part, fact] of NEEDED) {
       const a = ask({ [part]: { [fact]: NOT_KNOWN } });
@@ -207,31 +221,50 @@ describe('"not known" is neither ready nor stopped', () => {
     'printer.fixing': ['no', 'yes', NOT_KNOWN],
     'screen.tv': ['there', 'gone', NOT_KNOWN],
   };
-  const BAD = { 'server.state': ['port taken', 'broken', 'stopped'], 'station.state': ['waiting', 'refused'], 'signIn.tags': ['out'], 'internet.state': ['gone', 'service'] };
-  const FINE = { 'server.state': 'running', 'station.state': 'taking', 'signIn.tags': 'in', 'internet.state': 'ok', 'printer.state': 'ok' };
-  it('over every mix: ready only when all is known good, stopped only when something is known bad, and the worst one speaks', () => {
-    const keys = Object.keys(VALUES);
+  // The same with what becomes of the tags, and fewer of the rest.
+  const TAGS = {
+    'server.state': ['running', 'stopped', NOT_KNOWN],
+    'station.state': ['taking', 'waiting'],
+    'signIn.tags': ['in', 'out'],
+    'internet.state': ['ok', 'gone'],
+    'printer.state': ['ok', 'jam', NOT_KNOWN],
+    'printer.fixing': ['no', 'yes'],
+    'labels.failing': ['no', 'yes', 'date', 'key', NOT_KNOWN],
+  };
+  const BAD = { 'server.state': ['port taken', 'broken', 'stopped'], 'station.state': ['waiting', 'refused'], 'signIn.tags': ['out'], 'internet.state': ['gone', 'service'], 'labels.failing': ['date', 'key'] };
+  const FINE = { 'server.state': 'running', 'station.state': 'taking', 'signIn.tags': 'in', 'internet.state': 'ok', 'printer.state': 'ok', 'labels.failing': 'no' };
+  /** Every mix of these values, on a computer where all the rest is well. How many there were. */
+  function everyMix(values) {
+    const keys = Object.keys(values);
     const pick = {};
-    const base = facts({ internet: { since: NOW - 5 * MIN }, station: { since: NOW - 5 * MIN } });
+    const f = facts({ internet: { since: NOW - 5 * MIN }, station: { since: NOW - 5 * MIN } });
+    const now = (k) => { const [a, b] = k.split('.'); return f[a][b]; };
     let mixes = 0;
     const walk = (i) => {
-      if (i < keys.length) { for (const v of VALUES[keys[i]]) { pick[keys[i]] = v; walk(i + 1); } return; }
+      if (i < keys.length) { for (const v of values[keys[i]]) { pick[keys[i]] = v; walk(i + 1); } return; }
       mixes += 1;
-      const f = structuredClone(base);
       for (const k of keys) { const [a, b] = k.split('.'); f[a][b] = pick[k]; }
       const a = answer(f);
-      const said = JSON.stringify(pick);
-      if (a.id === 'ready') for (const [k, v] of Object.entries(FINE)) assert.equal(pick[k], v, said);
-      const bad = Object.entries(BAD).some(([k, list]) => list.includes(pick[k]));
-      assert.equal(a.level === 'stopped', bad, said);
+      const check = (ok, more = '') => { if (!ok) assert.fail(`${JSON.stringify(pick)} ${a.id} ${more}`); };
+      if (a.id === 'ready') for (const [k, v] of Object.entries(FINE)) check(now(k) === v, k);
+      // A failed tag is the printer's doing while Windows sees something wrong there, or it is being fixed.
+      const printerFine = ['ok', NOT_KNOWN].includes(now('printer.state')) && now('printer.fixing') !== 'yes';
+      const bad = Object.entries(BAD).some(([k, list]) => list.includes(now(k))) || (now('labels.failing') === 'yes' && printerFine);
+      check((a.level === 'stopped') === bad);
       // Nothing worse than the sentence hides in a row, except while the printer is being fixed.
-      if (a.id !== 'fixing') for (const r of a.rows) assert.ok(LEVELS.indexOf(r.level) <= Math.max(LEVELS.indexOf('working'), LEVELS.indexOf(a.level)), said);
+      if (a.id !== 'fixing') for (const r of a.rows) check(LEVELS.indexOf(r.level) <= Math.max(LEVELS.indexOf('working'), LEVELS.indexOf(a.level)), r.text);
       const seen = [a.sentence, a.small, a.looked, ...a.rows.map((r) => r.text)].join(' ');
-      assert.ok(a.sentence && !/[{}]|not known|undefined|null|NaN/.test(seen), `${said}: ${seen}`);
-      assert.ok(a.rows.every((r) => r.job && r.text), said);
+      check(a.sentence && !/[{}]|not known|undefined|null|NaN/.test(seen), seen);
+      check(a.rows.every((r) => r.job && r.text));
     };
     walk(0);
-    assert.equal(mixes, 7 * 4 * 3 * 4 * 12 * 3 * 3);
+    return mixes;
+  }
+  it('over every mix: ready only when all is known good, stopped only when something is known bad, and the worst one speaks', () => {
+    assert.equal(everyMix(VALUES), 7 * 4 * 3 * 4 * 12 * 3 * 3);
+  });
+  it('and with every word for what becomes of the tags', () => {
+    assert.equal(everyMix(TAGS), 3 * 2 * 2 * 2 * 3 * 2 * 5);
   });
 });
 
@@ -263,6 +296,34 @@ describe('from the app\'s own facts to the sentence', () => {
     assert.equal(a.sentence, 'The label printer is not connected.');
     assert.equal(row(a, 'Label printer').text, 'Not connected. 2 in line.');
     assert.equal(a.looked, 'Looked at 5:39 pm.');
+  });
+  it('tags that are all refused are never "Ready", with everything else as it should be', () => {
+    const say = (jobs, ms = 0) => {
+      let now = NOW;
+      const iso = (at) => new Date(at).toISOString();
+      const f = createWindowFacts({
+        roles: () => ({ print: true, display: false, setupDone: true, name: 'Desk' }), serverState: () => ({ status: 'running' }), healthMisses: () => 0, tagSignIn: () => true,
+        health: () => ({ at: now - 1000, body: { rehearsal: false, warnings: [], sync: { state: 'ok', checkedAt: iso(now - MIN) } } }), device: () => ({ state: 'ok', at: iso(now - 1000) }),
+        cloud: () => ({ station: true, jobs: { lastLeaseAt: now, printed: 0, failed: 0, signedOut: false, routeMissing: false, lastError: null, checkThePrinter: [], ...jobs } }),
+        printerLook: () => ({ checkedAt: now - 1000, printerStatus: 0, warnings: [], spooler: { unknown: false, count: 0, oldestAgeMs: null, errorStatuses: [] } }),
+        repair: () => ({ running: false, last: null }), repairAsked: () => false, busy: () => false, tagsToday: () => ({ count: 0 }), clubNights: () => null,
+      }, { now: () => now });
+      let a = answer(f.read());
+      for (; now < NOW + ms;) { now += 2000; a = answer(f.read()); }
+      return a;
+    };
+    assert.equal(say({}).sentence, 'Ready to print name tags.');
+    for (const [jobs, sentence] of [
+      [{ failed: 14, lastError: 'stale-night' }, 'The date or time on this computer looks wrong.'],
+      [{ failed: 14, lastError: 'PowerShell exited 1' }, 'Name tags are not printing.'],
+      [{ failed: 14, lastError: 'cannot-open' }, 'Name tags are not printing.'],
+    ]) {
+      const a = say(jobs);
+      assert.deepEqual([a.level, a.sentence, a.until], ['stopped', sentence, PAPER_STEPS]);
+      assert.notEqual(row(a, 'Name tags').level, 'ready');
+    }
+    assert.equal(say({ routeMissing: true }).sentence, 'One moment. Checking.');
+    assert.equal(say({ routeMissing: true }, 2 * MIN).sentence, 'Name tags cannot come in. Use the paper sheet.');
   });
   it('nothing handed in at all is a moment, not a fault', () => {
     assert.equal(answer(createWindowFacts({}).read()).level, 'working');

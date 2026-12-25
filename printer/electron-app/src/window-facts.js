@@ -161,7 +161,13 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *   appSignIn        main.js syncSession.status() (src/sync-session.js)
  *   device           main.js deviceSync.status() (src/device-sync.js)
  *   station          main.js `stationState` (ensureStation)
- *   cloud            serverModule.cloudStatus() (print-server/server/station.js)
+ *   cloud            serverModule.cloudStatus() (print-server/server/station.js). Its `jobs` is
+ *                    job-puller.js status(). NOT HANDED OUT YET, and read here the moment status() has them:
+ *                      failedInARow  tags refused or failed since the last one that printed: +1 in failJob()
+ *                                    and in handle()'s catch, 0 at stats.printed++
+ *                      staleNight    true while staleNightAt is not 0
+ *                    Without them a night that had both good and failed tags before the window opened is
+ *                    'not known' until the next tag, and a reprint hides a wrong date for a moment
  *   bell             main.js screenBell.status() (print-server/station-wake.js), screen computers only
  *   printerName      main.js currentConfig.printerName
  *   printerLook      print-server/server/spooler.js `cachedPrinterCheck`: NOT HANDED OUT YET
@@ -188,6 +194,29 @@ const GETTERS = Object.freeze([
 function createWindowFacts(get, { now: clock = Date.now } = {}) {
   // Since when something has been so, for the short waits in answer.js (a blip is not an outage).
   const since = { internet: null, station: null, update: null };
+
+  // Is this computer printing the tags it is given? The label puller counts the ones that printed and
+  // the ones that did not, but not in which order; `tried` is what it had counted at the last read.
+  let tried = null;
+  let tagsWord = NOT_KNOWN;
+  function failing(jobs) {
+    const failed = count(jobs.failed);
+    const printed = count(jobs.printed);
+    if (failed === NOT_KNOWN || printed === NOT_KNOWN) return NOT_KNOWN;
+    // Only which of these it is: the text itself may hold anything, and it is never cleared.
+    const error = typeof jobs.lastError === 'string' ? jobs.lastError : '';
+    const why = error === 'stale-night' ? 'date' : ['cannot-open', 'no-station-key'].includes(error) ? 'key' : 'yes';
+    const before = tried && tried.failed <= failed && tried.printed <= printed ? tried : null; // fewer = a new puller
+    tried = { failed, printed, error };
+    if (jobs.staleNight === true) return 'date';
+    const row = count(jobs.failedInARow);
+    if (row !== NOT_KNOWN) return row > 0 ? why : 'no';
+    const bad = before ? failed > before.failed || error !== before.error : failed > 0 || error !== '';
+    const good = before ? printed > before.printed : printed > 0;
+    if (bad) tagsWord = good ? NOT_KNOWN : why;   // both since the last read: nobody knows which came last
+    else if (good || !before) tagsWord = 'no';
+    return tagsWord;
+  }
   const held = (key, on, at) => {
     if (!on) { since[key] = null; return NOT_KNOWN; }
     if (since[key] === null || since[key] > at) since[key] = at;
@@ -227,6 +256,8 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
     const fresh = heard.filter((h) => now - h.at <= INTERNET_MAX_MS);
     const newestOk = Math.max(0, ...fresh.filter((h) => h.word === 'ok').map((h) => h.at));
     const bad = fresh.filter((h) => h.word !== 'ok' && h.at >= newestOk);
+    // The church service answers, but not the ask for tags: whatever else it answers, no tag comes in.
+    if (jobs.routeMissing === true && jobs.signedOut !== true) bad.push({ word: 'service', at: now });
     const internet = bad.length ? (bad.some((h) => h.word === 'gone') ? 'gone' : 'service') : (newestOk ? 'ok' : NOT_KNOWN);
 
     // ── the tags' own sign-in, and whether this computer is taking the church's tags ──
@@ -319,7 +350,8 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
       internet: {
         // ok | gone | service, from the newest word of: src/device-sync.js failed() (gone = nothing answered),
         // print-server/server/relay.js checkSyncSignIn() and its breaker (service = the church service did not
-        // answer), main.js ensureStation(), print-server/station-wake.js. Up to 2 minutes behind on a club
+        // answer), job-puller.js tick() (service = it has no answer to the ask for tags), main.js
+        // ensureStation(), print-server/station-wake.js. Up to 2 minutes behind on a club
         // evening, 15 on other days. job-puller.js asks every 5 s but does not keep whether it was answered.
         state: internet,
         since: held('internet', internet === 'gone' || internet === 'service', Math.min(now, ...bad.map((h) => h.at))), // this file
@@ -342,6 +374,10 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
         printing: yesNo(ask('busy')),                      // yes | no: main.js serverBusy(), print-server/server/http.js isBusy()
         waiting: count(line.count),                        // in Windows' own line at the last look: spooler.js summarizeSpoolerJobs()
         check: count(Array.isArray(jobs.checkThePrinter) ? jobs.checkThePrinter.length : undefined), // sent, and nobody knows if they came out: job-puller.js status()
+        // no | yes | date | key, did the last tag sent here fail, with none printed since: job-puller.js
+        // failJob(). date = refused because its night is not this computer's (a wrong date, time or time
+        // zone); key = this computer's key does not open it; yes = anything else, the printing itself above all.
+        failing: failing(jobs),
         today: count(tagsToday.count),                     // check-in tags sent to the printer today: tonight-count.js tonightCheckins()
         lastAt: moment(tagsToday.lastAt),                  // when the last of those was sent: the same
         practice: yesNo(health.rehearsal),                 // yes | no, every tag says TEST: config-routes.js isRehearsalActive()

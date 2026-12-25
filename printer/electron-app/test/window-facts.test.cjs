@@ -15,6 +15,9 @@ const at = (hhmm, day = 6) => { const [h, m] = hhmm.split(':').map(Number); retu
 const SCHEDULE = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'shared', 'schedule.json'), 'utf8'));
 const CLUB_NIGHTS = JSON.parse(read('../print-server/church-config.json')).clubNights;
 
+/** What job-puller.js status() hands out on a good night. */
+const PULLER = { lastLeaseAt: CLUB - 3000, printed: 12, failed: 0, dropped: 0, duplicates: 0, inFlight: 0, signedOut: false, routeMissing: false, lastError: null, checkThePrinter: [] };
+
 /** A check-in computer with a TV on a good club night. `change` replaces getters by value. */
 function facts(change = {}, now = CLUB) {
   const values = {
@@ -29,7 +32,7 @@ function facts(change = {}, now = CLUB) {
     appSignIn: { signedIn: true },
     device: { state: 'ok', at: new Date(now - MIN).toISOString() },
     station: { state: 'ready', error: '' },
-    cloud: { station: true, jobs: { signedOut: false, checkThePrinter: [] }, bundles: { roster: { at: now - 60 * MIN, night: '2027-01-06' } } },
+    cloud: { station: true, jobs: PULLER, bundles: { roster: { at: now - 60 * MIN, night: '2027-01-06' } } },
     bell: { open: true },
     printerName: 'D450 label printer',
     printerLook: { warnings: [], checkedAt: now - 30000, printerStatus: 0, spooler: { unknown: false, count: 0, oldestAgeMs: null, stuck: false, errorStatuses: [] } },
@@ -197,6 +200,48 @@ describe('the internet', () => {
   });
 });
 
+describe('are the tags sent here printing', () => {
+  const jobs = (o) => ({ cloud: { station: true, jobs: { ...PULLER, ...o } } });
+  const word = (o) => facts(jobs(o)).labels.failing;
+  it('none printed since one failed: yes, and why when the puller has its own word for it', () => {
+    assert.equal(word({}), 'no');
+    assert.equal(word({ failed: 0, printed: 0 }), 'no');
+    assert.equal(word({ failed: 14, printed: 0, lastError: 'stale-night' }), 'date');
+    assert.equal(word({ failed: 14, printed: 0, lastError: 'cannot-open' }), 'key');
+    assert.equal(word({ failed: 14, printed: 0, lastError: 'PowerShell exited 1' }), 'yes');
+    // handle() keeps an error (a full disk, say) without counting it as failed.
+    assert.equal(word({ failed: 0, printed: 0, lastError: 'Error at job-puller.js:140' }), 'yes');
+  });
+  it('some of each, and nobody saw which came last: not known, never a guess', () => {
+    assert.equal(word({ failed: 1, printed: 30, lastError: 'HTTP 500' }), NOT_KNOWN);
+    assert.equal(word({ failed: undefined }), NOT_KNOWN);
+    assert.equal(facts({ cloud: { station: false } }).labels.failing, NOT_KNOWN);
+  });
+  it('follows the counts: a failure says so, the next tag that prints ends it, an old error means nothing', () => {
+    let j = { ...PULLER, failed: 1, printed: 30, lastError: 'HTTP 500' };
+    const f = createWindowFacts({ cloud: () => ({ station: true, jobs: j }) }, { now: () => CLUB });
+    const next = (o) => { j = { ...j, ...o }; return f.read().labels.failing; };
+    assert.equal(next({}), NOT_KNOWN);
+    assert.equal(next({ printed: 31 }), 'no');
+    assert.equal(next({}), 'no', 'the old error is still there');
+    assert.equal(next({ failed: 2 }), 'yes', 'the same error again');
+    assert.equal(next({}), 'yes', 'until a tag prints');
+    assert.equal(next({ failed: 3, printed: 32 }), NOT_KNOWN, 'one of each in between');
+    assert.equal(next({ printed: 33 }), 'no');
+    assert.equal(next({ failed: 0, printed: 0, lastError: null }), 'no', 'the part that prints started again');
+  });
+  it('takes the puller\'s own word for the order once it hands that out', () => {
+    assert.equal(word({ failed: 1, printed: 30, lastError: 'HTTP 500', failedInARow: 0 }), 'no');
+    assert.equal(word({ failed: 3, printed: 30, lastError: 'HTTP 500', failedInARow: 2 }), 'yes');
+    assert.equal(word({ failed: 3, printed: 30, lastError: 'stale-night', failedInARow: 0, staleNight: true }), 'date', 'a reprint came out, the date is still wrong');
+  });
+  it('a service with no answer to the ask for tags is not a working one, whatever else it answers', () => {
+    const f = facts(jobs({ routeMissing: true }));
+    assert.equal(f.internet.state, 'service');
+    assert.equal(facts(jobs({ routeMissing: true, signedOut: true })).internet.state, 'ok', 'signed out: it has not asked since');
+  });
+});
+
 describe('the two sign-ins are two facts', () => {
   it('the tags\' own sign-in decides about tags', () => {
     assert.equal(facts({ tagSignIn: false }).signIn.tags, 'out');
@@ -302,6 +347,10 @@ describe('the facts name places that exist', () => {
     for (const name of ['cloudStatus:', 'syncSignIn:', 'printerRepairStatus:', 'isBusy:', 'tonightCheckins:']) assert.ok(server.includes(name), name);
     assert.ok(read('../print-server/server/spooler.js').includes('let cachedPrinterCheck ='));
     const updates = read('../print-server/server/updates.js');
+    const puller = read('../print-server/job-puller.js');
+    assert.match(puller, /printed: stats\.printed, failed: stats\.failed/);
+    assert.match(puller, /signedOut: stats\.signedOut, routeMissing: stats\.routeMissing, lastError: stats\.lastError/);
+    for (const code of ["'stale-night'", "'cannot-open'", "'no-station-key'"]) assert.ok(puller.includes(code), code);
     for (const name of ['rehearsal:', 'csv: {', 'warnings,', "type: 'syncRelay'", 'checkedAt:']) assert.ok(updates.includes(name), name);
   });
 });

@@ -71,6 +71,9 @@ const WORDS = {
     serviceday: { sentence: 'The church service is not answering.', small: 'Name tags cannot print until it does. The app keeps trying.', row: 'Waiting for the church service.' },
     signedout: { sentence: 'This computer is signed out.', small: 'Name tags cannot print until someone types the church passphrase.', row: 'Waiting for someone to sign in.' },
     notready: { sentence: 'Name tags are not coming in yet.', small: 'The church service has not let this computer in. The app keeps trying.', row: 'Not coming in yet.' },
+    wrongdate: { sentence: 'The date or time on this computer looks wrong.', small: 'It says {today}, {time}. Name tags cannot print until that is right.', row: 'Refused. The date or time here looks wrong.' },
+    cannotopen: { sentence: 'Name tags are not printing.', small: 'This computer cannot open the ones sent to it. Tell a director.', row: 'They come in, but this computer cannot open them.' },
+    failing: { sentence: 'Name tags are not printing.', small: 'The last one sent here did not print. Is the printer on, with labels in it?', row: 'The last one did not print.' },
     waitprinter: { row: 'Waiting for the printer.' },
     check: { sentence: 'Check the printer.', small: 'A tag was sent, and the app cannot tell if it came out.', row: 'One tag may not have come out.' },
     checkmany: { sentence: 'Check the printer.', small: '{count} tags were sent, and the app cannot tell if they came out.', row: '{count} tags may not have come out.' },
@@ -176,6 +179,9 @@ const STATES = {
   serviceday: noTags({ suffers: ['tags', 'screen'], button: LOOK_AGAIN, second: null, card: 'internet' }),
   signedout: noTags({ button: ['sign-in'], card: 'signedout' }),
   notready: noTags({ button: LOOK_AGAIN }),
+  wrongdate: noTags({ button: BY_HAND, second: null, card: 'paper' }),
+  cannotopen: noTags({ button: BY_HAND, second: null, card: 'paper' }),
+  failing: noTags({ button: FIX }),
   waitprinter: { level: 'look', suffers: ['tags'] },
   check: { level: 'look', button: ['looked-at-printer'], second: ['print-missing-tag'], card: 'check' },
   checkmany: { level: 'look', button: ['looked-at-printer'], second: ['print-missing-tag'], card: 'check' },
@@ -250,8 +256,9 @@ const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, k) => String(value
 /** Has it been so long enough to say so? */
 const lasted = (f, since) => known(since) && f.at - since >= GRACE_MS;
 const outage = (f) => ['gone', 'service'].includes(f.internet.state) && lasted(f, f.internet.since);
-/** No children tonight: nobody needs the paper sheet. Not known counts as a night when they do. */
-const quietTime = (f) => f.night.phase === 'another day' || f.night.phase === 'after';
+/** No children tonight: nobody needs the paper sheet. Not known counts as a night when they do, and a
+ *  computer with the wrong date does not know which day it is. */
+const quietTime = (f) => (f.night.phase === 'another day' || f.night.phase === 'after') && f.labels.failing !== 'date';
 /** When the printer was looked at, as "6:14 pm", if that was today; else ''. */
 function lookedToday(f) {
   if (!known(f.printer.lookedAt)) return '';
@@ -283,13 +290,20 @@ function tagsState(f, printer) {
   if (outage(f)) return { id: (internet.state === 'gone' ? 'offline' : 'service') + (quietTime(f) ? 'day' : '') };
   if (signIn.tags === 'out') return { id: 'signedout' };
   if (station.state === 'waiting' && lasted(f, station.since)) return { id: 'notready' };
+  if (labels.failing === 'date') {
+    const here = churchTime(f.at);
+    return { id: 'wrongdate', today: dateWords(here.date), time: here.time };
+  }
+  if (labels.failing === 'key') return { id: 'cannotopen' };
   if (printer.id === 'fixing') return { id: 'waitprinter', level: 'working' };
   if (STATES[printer.id].level === 'look') return { id: 'waitprinter' };
+  // Windows sees nothing wrong with the printer, and still the last tag did not print.
+  if (labels.failing === 'yes') return { id: 'failing' };
   if (known(labels.check) && labels.check > 0) return { id: labels.check === 1 ? 'check' : 'checkmany', count: labels.check };
   if (labels.practice === 'yes') return { id: 'practice' };
   if (server.state === 'starting') return { id: 'starting' };
   // Ready is said only when each thing a tag needs is KNOWN to be there.
-  const allThere = server.state === 'running' && station.state === 'taking' && signIn.tags === 'in' && internet.state === 'ok' && printer.id === 'printerok';
+  const allThere = server.state === 'running' && station.state === 'taking' && signIn.tags === 'in' && internet.state === 'ok' && printer.id === 'printerok' && labels.failing === 'no';
   if (!allThere) return { id: 'checking' };
   if (labels.printing === 'yes') return known(labels.today) && labels.today > 0 ? { id: 'printingcount', count: labels.today } : { id: 'printing' };
   return { id: 'ready' };
