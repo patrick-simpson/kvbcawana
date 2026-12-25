@@ -184,7 +184,8 @@ function createSetup(deps) {
       // While Cast is on: the screen that comes back after it.
       screen: !castOn ? d.settings.screen : CHOOSABLE.some((s) => s.id === d.castReturn) ? d.castReturn : 'lobby',
       castOn,
-      screens: CHOOSABLE.map(({ id, defaults }) => ({ id, hours: { ...(defaults ? defaults.hours : DEFAULT_HOURS) } })),
+      // What a screen comes with when it is chosen (src/display/settings.js settingsForScreen()).
+      screens: CHOOSABLE.map(({ id, defaults }) => ({ id, hours: { ...(defaults ? defaults.hours : DEFAULT_HOURS) }, offAfterClub: Boolean(defaults) })),
       monitors: monitors(),
       monitorId: here ? here.id : null,
       monitorGone: Boolean(d.monitor && !here),
