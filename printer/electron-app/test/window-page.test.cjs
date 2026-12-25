@@ -1,0 +1,445 @@
+'use strict';
+// The one window's page (static/window/). Its real scripts run in window-world.cjs, on the real answers of
+// src/answer.js: every sentence is up, every button sends a name the app knows, and nothing is claimed.
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { openWindow, scripts, read, WINDOW } = require('./window-world.cjs');
+const { told, ONE, KINDS } = require('./window-states.cjs');
+const { ACTIONS, checkAction } = require('../src/window-actions');
+const { STATES } = require('../src/answer');
+const help = require('../static/help.json');
+
+const FILES = fs.readdirSync(WINDOW).filter((f) => f !== 'preload.cjs');
+const JS = FILES.filter((f) => f.endsWith('.js'));
+const css = read('window.css');
+const html = read('index.html');
+const roles = ({ scene }) => ({ print: Boolean(scene.printer), display: Boolean(scene.tv) });
+// Only a computer with a TV turns itself off after club.
+const everyState = Object.keys(KINDS).flatMap((kind) => Object.keys(ONE).map((id) => `${kind}:${id}`)).filter((name) => name !== 'print:shutdown');
+/** 'open-cast-controls' comes with the wiring (src/window-do.js); this exception can go once both are in one place. */
+const taken = (action, value, has) => checkAction(action, value, has).ok || (action === 'open-cast-controls' && !Object.hasOwn(ACTIONS, action) && has.display);
+const words = (node) => node.textContent.replace(/\u2060/g, '');
+
+describe('the page is locked to its own files, and small enough to read', () => {
+  it('a strict policy, no script or style written into the page, and only files of the app', () => {
+    const policy = /Content-Security-Policy" content="([^"]+)"/.exec(html)[1];
+    assert.match(policy, /^default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'$/);
+    assert.doesNotMatch(html, /<script(?! src=")|<style|\son\w+=|\sstyle=|https?:/);
+    for (const [, file] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
+      const real = file.startsWith('../../../print-server/public/brand/')
+        ? path.resolve(WINDOW, '../../../../shared/brand', file.slice('../../../print-server/public/brand/'.length)) : path.join(WINDOW, file);
+      assert.ok(fs.existsSync(real), file);
+    }
+    // A style or a handler inside a drawing would be stopped by the policy, and the drawing would be wrong.
+    for (const file of JS) assert.doesNotMatch(read(file).replace(/^\s*(\/\/|\*).*$/gm, ''), /\sstyle="|<style|\son(click|load|error)="|https?:|eval\(|new Function/, file);
+  });
+
+  it('every script is on the page, window.js last, and each file says at its top what it is and stays short', () => {
+    assert.deepEqual([...scripts()].sort(), [...JS].sort());
+    assert.equal(scripts().at(-1), 'window.js');
+    for (const file of FILES) {
+      assert.match(read(file), /^(\/\/|\/\*|<!doctype html>\n<!--)/, `${file} does not say what it is`);
+      assert.ok(read(file).split('\n').length <= 400, `${file} is too long to read`);
+    }
+  });
+
+  it('the kit\'s shapes are the kit\'s, and the logo is the two-line one', async () => {
+    const { get } = await openWindow();
+    const kit = (file) => / d="([^"]+)"/.exec(fs.readFileSync(path.resolve(WINDOW, '../../../../shared/brand', file), 'utf8'))[1];
+    assert.deepEqual({ ...get('SHAPES') }, { blob: kit('shapes/tip-blob.svg'), tab: kit('shapes/tab-c-journey.svg'), star: kit('shapes/starburst.svg'), sparkle: kit('doodles/sparkle-4pt.svg') });
+    assert.match(html, /logos\/kvbc-awana-two-line-white\.svg" alt="[^"]+" width="264"/);   // at least 260 wide (docs/rules/brand-kit.md)
+    assert.doesNotMatch(FILES.map(read).join('\n'), /stacked/);
+  });
+
+  it('only transform and opacity move, a quarter of a second at most, and nothing loops or waits', () => {
+    assert.doesNotMatch(css, /@keyframes|animation|infinite|will-change/);
+    for (const [, list] of css.matchAll(/transition: ([^;}]+)/g)) {
+      if (list === 'none !important') continue;
+      for (const one of list.split(/,\s*/)) assert.match(one, /^(transform|opacity) (\d+)ms/, one);
+      for (const [, ms] of list.matchAll(/(\d+)ms/g)) assert.ok(Number(ms) <= 250, list);
+    }
+    assert.match(css, /prefers-reduced-motion: reduce/);
+    for (const file of JS) assert.doesNotMatch(read(file), /setInterval|setTimeout|\bAudio\b/, file);
+    assert.match(read('stage.js'), /prefers-reduced-motion: reduce\)'\)\.matches\) return/);
+  });
+
+  it('the help cards can be read by the page in the installed app (the switch that allows it is not turned off)', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+    assert.notEqual(pkg.build.electronFuses.grantFileProtocolExtraPrivileges, false, 'page-help.js reads ../help.json with fetch(), which needs it');
+    assert.ok(pkg.build.files.includes('static/**'));
+  });
+});
+
+describe('home shows the answer, whatever it is', () => {
+  it('there is a made-up night for every answer that can be the sentence', () => {
+    const seen = new Set(everyState.map((name) => told(name).answer.id));
+    const { WORDS } = require('../src/answer');
+    assert.deepEqual(Object.keys(STATES).filter((id) => WORDS.say[id].sentence && !seen.has(id)), []);
+  });
+
+  it('the sentence, the small line, each job, its button and the steps by hand are all there', async () => {
+    const w = await openWindow();
+    for (const name of [...everyState, 'both:offline+off', 'both:signedout+page', 'both:jam+check+notv', 'print:stopped+check']) {
+      const state = told(name);
+      const { answer } = state;
+      await w.state(state);
+      assert.equal(words(w.page().querySelector('h1')), answer.sentence, name);
+      const all = words(w.page());
+      if (answer.small) assert.ok(all.includes(answer.small), `${name}: ${answer.small}`);
+      // One line that only says the sentence again is not said twice.
+      if (answer.rows.length > 1) for (const row of answer.rows) assert.ok(all.includes(`${row.job}: ${row.text}`), `${name}: ${row.text}`);
+      for (const step of answer.until) assert.ok(all.includes(step), `${name}: ${step}`);
+      if (answer.looked) assert.ok(all.includes(answer.looked), name);
+      const signHere = ['signedout', 'castout'].includes(answer.id);
+      for (const b of [answer.button, answer.second, ...answer.rows.map((row) => row.action)].filter(Boolean)) {
+        if (answer.id === 'updating' || (signHere && b.action === 'sign-in')) continue;
+        assert.ok(w.button(b.label), `${name}: no "${b.label}"`);
+      }
+      assert.equal(w.page().querySelectorAll('input').length, signHere ? 1 : 0, `${name}: the passphrase box`);
+    }
+  });
+
+  it('every press on it sends a name the app takes from this computer, or turns to a page', async () => {
+    for (const name of [...everyState, 'both:offline+failing', 'both:off+tvgone', 'both:jam+check+notv']) {
+      const state = told(name);
+      const w = await openWindow();
+      await w.state(state);
+      const count = w.page().querySelectorAll('button').length;
+      for (let i = 0; i < count; i++) {
+        await w.turn('home');
+        await w.page().querySelectorAll('button')[i].click();
+      }
+      for (const [action, value] of w.did.acts) assert.ok(taken(action, value, roles(state)), `${name}: ${action} ${value}`);
+      const big = state.answer.button;
+      if (big && !['show-help', 'show-paper-way', 'sign-in'].includes(big.action)) assert.ok(w.did.acts.some(([action, value]) => action === big.action && (value || null) === big.value), `${name}: ${big.action} was never sent`);
+    }
+  });
+
+  it('"No tag?" is one tap away while tags print, and opens the card for one missing tag', async () => {
+    for (const name of ['both:ready', 'print:ready', 'both:printing', 'both:printingcount']) {
+      const w = await openWindow();
+      await w.state(told(name));
+      await w.press('No tag?');
+      assert.equal(words(w.page().querySelector('h1')), help.problems.find((p) => p.id === 'one').title);
+    }
+    const tv = await openWindow();
+    await tv.state(told('tv:up'));
+    assert.equal(tv.button('No tag?'), null);
+  });
+
+  it('while a tag prints the buttons stay the very same ones, and nothing is said to a screen reader', async () => {
+    const w = await openWindow();
+    await w.state(told('both:ready'));
+    const before = w.page().querySelector('.do').querySelectorAll('button').map((b) => b.textContent);
+    await w.state(told('both:printingcount'));
+    assert.deepEqual(w.page().querySelector('.do').querySelectorAll('button').map((b) => b.textContent), before);
+    assert.equal(w.doc.getElementById('news').textContent, '');
+    await w.state(told('both:off'));
+    assert.match(w.doc.getElementById('news').textContent, /^The label printer is not connected\./);
+  });
+
+  it('the keyboard stays where it is while the state changes around it', async () => {
+    const w = await openWindow();
+    await w.state(told('both:ready'));
+    w.button('Open check-in').focus();
+    await w.state(told('both:printingcount'));
+    assert.equal(w.doc.activeElement, w.button('Open check-in'));
+    await w.state(told('both:off'));                                        // that button is gone: the sentence has it
+    assert.equal(w.doc.activeElement, w.page().querySelector('h1'));
+  });
+
+  it('a press says what came of it; a second press waits for the first', async () => {
+    let done;
+    const w = await openWindow({ act: () => new Promise((r) => { done = r; }) });
+    await w.state(told('both:off'));
+    w.button('Fix it').click();
+    w.button('Fix it').click();
+    await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual(w.did.acts, [['fix-printer']]);
+    done({ ok: false, say: 'It could not be fixed.', page: '', card: '' });
+    await new Promise((r) => setTimeout(r, 5));
+    const line = w.page().querySelector('.told');
+    assert.equal(line.textContent, 'It could not be fixed.');
+    assert.equal(line.getAttribute('role'), 'alert');
+    await w.state(told('both:ready'));
+    assert.equal(w.page().querySelector('.told'), null, 'an old "did not work" stays up when all is well');
+  });
+
+  it('what came of a press is said on the page it turns to, not lost on the way', async () => {
+    const w = await openWindow({ act: () => ({ ok: false, say: 'The address does not look right.', page: 'owner', card: '' }) });
+    await w.state(told('both:ready'));
+    await w.press('Open check-in');
+    assert.equal(w.doc.body.getAttribute('data-page'), 'owner');
+    assert.equal(w.page().querySelector('.told').textContent, 'The address does not look right.');
+    // A setup page that is not built opens Home, and Home says it.
+    const h = await openWindow({ act: () => ({ ok: false, say: 'Windows does not know this printer.', page: 'no such page', card: '' }) });
+    await h.state(told('both:off'));
+    await h.press('Fix it');
+    assert.equal(h.page().querySelector('.told').textContent, 'Windows does not know this printer.');
+  });
+
+  it('after a test tag it asks if one came out. Yes ends it, No opens the card, trouble ends it too', async () => {
+    const w = await openWindow();
+    await w.state(told('print:ready'));
+    await w.press('Print a test tag');
+    assert.deepEqual(w.did.acts, [['print-test-tag']]);
+    assert.match(words(w.page()), /A test tag was sent\. Did a tag come out\?/);
+    await w.press('Yes');
+    assert.ok(w.button('Open check-in'));
+    await w.press('Print a test tag');
+    await w.press('No');
+    assert.equal(words(w.page().querySelector('h1')), 'The tags stopped coming out.');
+    await w.turn('home');
+    await w.press('Print a test tag');
+    await w.state(told('print:out'));
+    assert.doesNotMatch(words(w.page()), /Did a tag come out/);
+  });
+
+  it('a wrong passphrase says so in red, is not kept, and what is typed is not lost to a new state', async () => {
+    const w = await openWindow({ signIn: () => ({ ok: false, say: 'That is not the passphrase. Try again.' }) });
+    await w.state(told('both:signedout'));
+    const box = w.page().querySelector('input');
+    assert.equal(box.getAttribute('type'), 'password');
+    box.value = 'half typed';
+    box.focus();
+    await w.state(told('both:signedout+tvgone'));
+    assert.equal(w.page().querySelector('input'), box);
+    assert.equal(box.value, 'half typed');
+    assert.equal(w.doc.activeElement, box);
+    await w.page().querySelector('form').press('submit');
+    assert.deepEqual(w.did.signIns, ['half typed']);
+    assert.equal(box.value, '');
+    assert.equal(w.page().querySelector('.told').getAttribute('data-ok'), 'no');
+  });
+
+  it('a visitor can have the TV when nothing is wrong, on both kinds of TV computer, and Cast that is on can be stopped', async () => {
+    for (const name of ['tv:up', 'both:ready', 'tv:darkuntil']) {
+      const w = await openWindow();
+      await w.state(told(name));
+      await w.press('Let a visitor use the TV');
+      assert.deepEqual(w.did.acts, [['start-cast']], name);
+    }
+    for (const name of ['tv:caston', 'tv:tvgone', 'print:ready', 'both:off']) {
+      const w = await openWindow();
+      await w.state(told(name));
+      assert.equal(w.button('Let a visitor use the TV'), null, name);
+      assert.equal(Boolean(w.button('Open the Cast controls')), name === 'tv:caston', name);
+      if (name === 'tv:caston') { await w.press('Open the Cast controls'); await w.press('Stop'); assert.deepEqual(w.did.acts, [['open-cast-controls'], ['stop-cast']]); }
+    }
+  });
+});
+
+describe('what comes from outside is only ever words', () => {
+  it('the TV\'s name and this computer\'s name cannot become a part of the page', async () => {
+    const w = await openWindow({ owner: () => ({ rows: [['TV', '<img src=x>']], startWithWindows: 'on', fullReset: '', checkinUrl: '<b>' }) });
+    const state = told('both:upuntil');
+    state.about.name = '<img src=x onerror=1>';
+    state.answer.rows[2].text = 'Up now on the <script>.';
+    await w.state(state);
+    assert.ok(words(w.page()).includes('<script>'));
+    assert.ok(words(w.page()).includes('<img src=x onerror=1>'));
+    await w.turn('owner');
+    assert.ok(words(w.page()).includes('<img src=x>'));
+    // The only HTML ever set is a drawing of our own: art.js, screens.js, pictures.js, the marks and the sky.
+    const sets = JS.flatMap((f) => [...read(f).matchAll(/(innerHTML|outerHTML|insertAdjacentHTML|document\.write)/g)].map((m) => `${f} ${m[1]}`));
+    assert.deepEqual(sets, ['bits.js innerHTML', 'stage.js innerHTML', 'stage.js insertAdjacentHTML', 'stage.js innerHTML']);
+    assert.match(read('art.js'), /data-name=""/);
+    assert.match(read('stage.js'), /querySelector\('\[data-name\]'\)\.textContent = name/);
+  });
+});
+
+describe('the picture draws nothing the app does not know', () => {
+  it('a printer has its colors only when it is known to be well, and only a D450 has that name on it', async () => {
+    const { get } = await openWindow();
+    const printer = get('printerArt');
+    const plain = printer({ tone: 'none', kind: 'd450', tag: 'none' }, false);
+    for (const tone of ['bad', 'look', 'work']) assert.equal(printer({ tone, kind: 'd450', tag: 'none' }, false), plain, tone);
+    assert.notEqual(printer({ tone: 'good', kind: 'd450', tag: 'none' }, false), plain);
+    assert.match(plain, /D450/);
+    for (const tone of ['good', 'none']) assert.doesNotMatch(printer({ tone, kind: 'other', tag: 'none' }, false), /<text/);
+    assert.doesNotMatch(read('art.js').replace(/^\/\/.*$/gm, ''), /lamp|cord|plug/i);
+  });
+
+  it('a TV that is not known shows nothing, and no screen has words, a number or a clock on it', async () => {
+    const { get } = await openWindow();
+    const { scene: { tv } } = told('both:loading');
+    assert.equal(tv.shows, 'unknown');
+    for (const shows of ['lobby', 'projector', 'journey', 'classroom', 'cast', 'dark', 'unknown']) assert.doesNotMatch(get('screenArt')(shows), /<text|<image/, shows);
+    assert.equal(get('screenArt')('something new'), get('screenArt')('unknown'));
+  });
+
+  it('the scene stands up for every state: the things of this computer and no others', async () => {
+    const w = await openWindow();
+    for (const name of everyState) {
+      const state = told(name);
+      await w.state(state);
+      const on = (id) => w.doc.querySelector(`[data-thing="${id}"]`).getAttribute('data-on') === 'yes';
+      assert.equal(on(state.scene.front), true, name);
+      if (!state.scene.printer) assert.equal(on('printer'), false, name);
+      if (!state.scene.tv) assert.equal(on('tv'), false, name);
+      assert.equal(w.doc.body.getAttribute('data-mood'), state.scene.mood);
+    }
+    for (const mood of ['calm', 'working', 'look', 'stopped', 'unknown']) assert.match(css, new RegExp(`\\[data-mood=${mood}\\] \\{ --sky`));
+  });
+});
+
+describe('Help', () => {
+  const cards = (w) => w.page().querySelectorAll('.card').map((c) => c.getAttribute('data-key'));
+
+  it('the card for what is wrong comes first and says so; then the paper way', async () => {
+    const w = await openWindow();
+    await w.state(told('both:jam'));
+    await w.press('Help');
+    assert.deepEqual(cards(w).slice(0, 2), ['hardware', 'paper']);
+    assert.equal(cards(w).length, 9);
+    assert.match(words(w.page().querySelector('[data-now="yes"]')), /^Right now/);
+    assert.match(words(w.page()), /Right now: The label printer is jammed\./);
+    await w.state(told('both:ready'));                                      // it was fixed while they read
+    assert.equal(cards(w)[0], 'paper');
+    assert.equal(w.page().querySelector('[data-now="yes"]'), null);
+    assert.match(words(w.page()), /Right now: Ready to print name tags\./);
+  });
+
+  it('a TV computer has the TV\'s card first', async () => {
+    const w = await openWindow();
+    await w.state(told('tv:up'));
+    await w.turn('help');
+    assert.equal(cards(w)[0], 'tv');
+  });
+
+  it('every card opens from the list, says all its steps, and has a way back', async () => {
+    const w = await openWindow();
+    await w.state(told('both:off'));
+    const plain = (step) => step.replace(/\[\[(\w+)\]\]\.?/g, (_, key) => help.names[key].text).replace(/\s+/g, ' ');
+    for (const card of help.problems) {
+      await w.turn('help');
+      await w.page().querySelector(`[data-key="${card.id}"]`).click();
+      assert.equal(words(w.page().querySelector('h1')), card.title);
+      const said = words(w.page()).replace(/\./g, '');
+      for (const line of [...card.steps, card.see, card.warning, card.note].filter(Boolean)) assert.ok(said.includes(plain(line).replace(/\./g, '')), `${card.id}: ${line}`);
+      await w.press('All help cards');
+      assert.equal(cards(w).length, 9);
+    }
+  });
+
+  it('a step\'s button is there when this computer has the job, sends a name the app takes, and is bold words when it has not', async () => {
+    for (const name of ['both:check', 'print:out', 'tv:up', 'both:ready']) {
+      const state = told(name);
+      for (const card of help.problems) {
+        const w = await openWindow();
+        await w.state(state);
+        await w.turn('help', card.id);
+        const count = w.page().querySelectorAll('.steps')[0].querySelectorAll('button').length;
+        for (let i = 0; i < count; i++) {
+          await w.turn('help', card.id);
+          await w.page().querySelector('.steps').querySelectorAll('button')[i].click();
+        }
+        for (const [action, value] of w.did.acts) assert.ok(checkAction(action, value, roles(state)).ok, `${name} ${card.id}: ${action}`);
+        if (name === 'tv:up' && card.id !== 'tv') assert.deepEqual(w.did.acts, [], `${card.id} offers a printer button on a TV computer`);
+        if (name === 'both:check' && card.id === 'stopped') assert.deepEqual(w.did.acts, [['fix-printer'], ['print-test-tag']]);
+      }
+    }
+  });
+
+  it('the paper way is one tap from the list and from each card that needs it, and is a page of its own', async () => {
+    const w = await openWindow();
+    await w.state(told('both:offline'));
+    await w.turn('help', 'internet');
+    await w.press('Write tags by hand');
+    assert.equal(words(w.page().querySelector('h1')), help.paper.title);
+    for (const step of help.paper.steps) assert.ok(words(w.page()).includes(step), step);
+    assert.match(css, /\.steps\.large \{[^}]*font-size: clamp\(22px/);
+  });
+
+  it('an unknown card is the list, an unknown page is Home, and Escape goes Home', async () => {
+    const w = await openWindow();
+    await w.state(told('both:off'));
+    await w.turn('help', 'nothing-like-it');
+    assert.equal(cards(w).length, 9);
+    await w.key('Escape');
+    assert.equal(w.doc.body.getAttribute('data-page'), 'home');
+    await w.turn('__proto__');
+    assert.equal(w.doc.body.getAttribute('data-page'), 'home');
+  });
+});
+
+describe('for the owner', () => {
+  const given = { rows: [['Version', '13.0.0'], ['Print server', 'http://localhost:3456']], startWithWindows: 'on', fullReset: 'old', checkinUrl: 'https://awana.example.org/checkin' };
+
+  it('shows what it is given, and its buttons send names the app takes', async () => {
+    const w = await openWindow({ owner: () => given });
+    await w.state(told('both:ready'));
+    await w.press('For the owner');
+    for (const line of ['Version', '13.0.0', 'http://localhost:3456', 'https://awana.example.org/checkin']) assert.ok(words(w.page()).includes(line), line);
+    for (const label of ['Restart printing', 'Look for an update', 'Open the log', 'Open the settings page', 'Update it']) await w.press(label);
+    assert.deepEqual(w.did.acts.map(([action]) => action), ['start-printing', 'look-for-update', 'open-log', 'open-settings-page', 'allow-full-reset']);
+    for (const [action, value] of w.did.acts) assert.ok(checkAction(action, value, { print: true, display: true }).ok, action);
+  });
+
+  it('starting with Windows goes back to what is so when it could not be changed', async () => {
+    const w = await openWindow({ owner: () => given, act: () => ({ ok: false, say: 'Windows did not take it.', page: '', card: '' }) });
+    await w.state(told('tv:up'));
+    await w.turn('owner');
+    const box = w.page().querySelector('input');
+    assert.equal(box.checked, true);
+    box.checked = false;
+    await box.press('change');
+    assert.deepEqual(w.did.acts, [['start-with-windows', 'off']]);
+    assert.equal(box.checked, true);
+    assert.ok(ACTIONS['start-with-windows'].values.includes('off'));
+    assert.equal(w.button('Restart printing'), null, 'a TV computer has nothing to restart');
+  });
+
+  it('the check-in page\'s address can be changed, and is only shown as changed when it was', async () => {
+    let answer = { ok: false, say: 'That is not a web address.' };
+    const w = await openWindow({ owner: () => given, save: () => answer });
+    await w.state(told('print:ready'));
+    await w.turn('owner');
+    await w.press('Change it');
+    const box = w.page().querySelector('form').querySelector('input');
+    assert.equal(box.value, given.checkinUrl);
+    box.value = ' https://new.example.org/checkin ';
+    await w.page().querySelector('form').press('submit');
+    assert.equal(JSON.stringify(w.did.saves), JSON.stringify([{ checkinUrl: 'https://new.example.org/checkin' }]));
+    assert.ok(w.page().querySelector('form'), 'the box closed on an address that was refused');
+    answer = { ok: true, say: '' };
+    await w.page().querySelector('form').press('submit');
+    assert.equal(w.page().querySelector('form'), null);
+    assert.ok(words(w.page()).includes('https://new.example.org/checkin'));
+  });
+});
+
+describe('the window\'s own words', () => {
+  it('are plain and short, promise nothing, and name no thing the app cannot know', async () => {
+    const { get } = await openWindow();
+    const { owner, ...SAY } = get('SAY');
+    const TECH = /\b(port|server|log|cache|queue|sync|worker|cloud|URL|localhost|API|HTTP|Bluetooth)\b/i;
+    for (const [key, line] of [...Object.entries(SAY), ...Object.entries(owner)]) {
+      assert.doesNotMatch(line, /[\u2014\u2013]| - |!/, `${key}: ${line}`);
+      for (const sentence of line.split(/(?<=[.?])\s+/)) assert.ok(sentence.split(/\s+/).length <= 18, `${key}: ${sentence}`);
+      // The drawings' own wrong lines (WINDOW.md, 4) must not come back.
+      assert.doesNotMatch(line, /printer is (on|off)\b|will print when|none are lost|come out by themselves|\btick\b|printed\b/i, `${key}: ${line}`);
+    }
+    for (const [key, line] of Object.entries(SAY)) assert.doesNotMatch(line, TECH, `${key}: ${line}`);
+  });
+
+  it('are used, every one', () => {
+    const code = JS.filter((f) => f !== 'words.js').map(read).join('\n');
+    const block = read('words.js');
+    for (const [, key] of block.matchAll(/^ {2}(\w+): '/gm)) assert.match(code, new RegExp(`SAY\\.${key}\\b`), `SAY.${key}`);
+    for (const [, key] of block.matchAll(/^ {4}(\w+): '/gm)) assert.match(code, new RegExp(`own\\.${key}\\b`), `SAY.owner.${key}`);
+  });
+});
+
+describe('the pages main.js can turn to', () => {
+  it('home, help and owner are here', async () => {
+    const { get } = await openWindow();
+    for (const name of ['home', 'help', 'owner']) assert.ok(get('Pages')[name], name);
+  });
+  it('the setup pages are here', { todo: 'built next, one page-*.js each; until then they open Home' }, async () => {
+    const { get } = await openWindow();
+    for (const name of ['setup', 'does', 'sign', 'name', 'printer', 'screen', 'tv', 'hours', 'off', 'check']) assert.ok(get('Pages')[name], name);
+  });
+});

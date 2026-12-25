@@ -18,6 +18,7 @@ const SAY = Object.freeze({
   until: 'Until then',
   visiting: 'Is a visitor showing slides?',
   visitor: 'Let a visitor use the TV',
+  controls: 'Open the Cast controls',
   forOwner: 'For the owner',
   passphrase: 'The church passphrase',
   signIn: 'Sign in',
