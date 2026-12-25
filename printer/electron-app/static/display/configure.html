@@ -65,8 +65,10 @@
   .switch input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
   .switch input:checked { background: var(--blue); }
   .switch input:checked::after { transform: translateX(20px); }
-  .time { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
-  .time input { font: 500 16px var(--read); min-height: 44px; padding: 5px 10px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); }
+  /* From, box, to, box must fit the 360 px column with its scroll bar: the boxes share what is left. */
+  .time { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  .time label { flex: none; }
+  .time input { flex: 1 1 0; min-width: 0; font: 500 16px var(--read); min-height: 44px; padding: 5px 6px 5px 8px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); }
   .time input:disabled { opacity: .5; }
   .warn { margin-top: 12px; padding: 10px 12px 10px 14px; border-radius: 14px; background: var(--navy); color: #fff; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; }
   .bad { color: var(--bad); }
