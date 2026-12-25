@@ -332,13 +332,16 @@ describe('the troubleshooting guide says where the log is (words-1)', () => {
   it('does not claim the app shows no log, and names the Screens log', () => {
     const text = read('TROUBLESHOOTING.md').replace(/\s+/g, ' ');
     assert.doesNotMatch(text, /no log lines/i);
-    assert.match(text, /Computers part of .{1,60}Screens: find the row for that computer, then \*Show this computer’s log\*/);
+    assert.match(text, /Computers part of .{1,60}Screens: find the row for that computer, then \*Show its log\*/);
     assert.match(text, /For a computer that prints, it is the app's own log/);
     assert.doesNotMatch(text, /display log for a TV is at|Show the display log/i);
     const screens = fs.readFileSync(path.resolve(PRINTER, '..', 'lobby/src/components/settings/screens.jsx'), 'utf8');
     // One true thing: a computer that prints sends the app's own log, so the button does not say "display".
-    assert.match(screens, /Show this computer’s log/);
+    assert.match(screens, /Show its log/);
     assert.doesNotMatch(screens, /Show the display log/);
+    // The page is opened from the check-in laptop or a phone, so the button must not say where the person sits.
+    assert.doesNotMatch(screens, /Show this computer’s log/);
+    assert.doesNotMatch(text, /Show this computer’s log/);
     // the button is rendered only on computer rows, which sit under the "Computers" heading
     assert.match(screens, /screen\.kind === 'computer' && <DisplayLog/);
     assert.match(screens, /kind: 'computer', title: 'Computers'/);

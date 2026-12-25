@@ -490,7 +490,7 @@ function DisplayLog({ screen }) {
     <div className="display-log">
       <div className="display-log__bar">
         <button type="button" className="secondary small" onClick={read} disabled={state === 'loading'}>
-          {state === 'loading' ? 'Reading…' : log ? 'Read it again' : 'Show this computer’s log'}
+          {state === 'loading' ? 'Reading…' : log ? 'Read it again' : 'Show its log'}
         </button>
         {log && <label className="display-log__filter"><input type="checkbox" checked={penOnly} onChange={(e) => setPenOnly(e.target.checked)} /> Only the pen and SMART Ink</label>}
       </div>
