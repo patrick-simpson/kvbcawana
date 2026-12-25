@@ -646,14 +646,18 @@ describe('the facts name places that exist', () => {
   it('in display.js', () => {
     for (const name of ['let placedAs', 'function info()', 'let sources =', 'function evaluate(', 'function showOffline(', 'let warning =', 'state.overrides']) assert.ok(display.includes(name), name);
     assert.match(display, /return \{ running, settings: state\.settings, monitor: state\.display/);
+    // Handed out for the facts (test/display-facts.test.cjs says what is in them).
+    assert.match(display.slice(display.lastIndexOf('return {')), /isRunning: \(\) => running, facts, calendar,/);
   });
   it('in the print server, handed out in server.js', () => {
-    for (const name of ['cloudStatus:', 'syncSignIn:', 'printerRepairStatus:', 'isBusy:', 'tonightCheckins:', 'afterWake:']) assert.ok(server.includes(name), name);
+    for (const name of ['cloudStatus:', 'syncSignIn:', 'printerRepairStatus:', 'isBusy:', 'tonightCheckins:', 'afterWake:',
+      'printerLook: () => $spooler.cachedPrinterCheck', 'clubNights: () => $config.churchConfig.clubNights']) assert.ok(server.includes(name), name);
     assert.ok(read('../print-server/server/spooler.js').includes('let cachedPrinterCheck ='));
     const updates = read('../print-server/server/updates.js');
     const puller = read('../print-server/job-puller.js');
     assert.match(puller, /printed: stats\.printed, failed: stats\.failed/);
     assert.match(puller, /signedOut: stats\.signedOut, routeMissing: stats\.routeMissing, lastError: stats\.lastError/);
+    assert.match(puller, /answeredAt, silentSince, failedAt, staleNightAt,\n {4}\};/); // test/puller-times.test.cjs
     // What a failure is ended by: a row of another kind, and a repair that says who asked and what came of it.
     assert.ok(read('../print-server/server/history.js').includes('entry.cloudCheckin ? { cloudCheckin: true } : {}'));
     const repair = read('../print-server/printer-repair.js');

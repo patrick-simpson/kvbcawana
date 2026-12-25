@@ -178,10 +178,10 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *   device           main.js deviceSync.status() (src/device-sync.js)
  *   station          main.js `stationState` (ensureStation)
  *   cloud            serverModule.cloudStatus() (print-server/server/station.js). Its `jobs` is
- *                    job-puller.js status(), with the four in WIRING 1 below: NOT HANDED OUT YET
+ *                    job-puller.js status(), with the four times in WIRING 1 below
  *   bell             main.js screenBell.status() (print-server/station-wake.js), screen computers only
  *   printerName      main.js currentConfig.printerName
- *   printerLook      print-server/server/spooler.js `cachedPrinterCheck`, the whole object: NOT HANDED OUT YET
+ *   printerLook      serverModule.printerLook(): print-server/server/spooler.js `cachedPrinterCheck`, as it is
  *   repair           serverModule.printerRepairStatus() (print-server/server/printer-repair.js)
  *   repairAsked      main.js `printerRepairRunning` (fixPrinterConnection)
  *   busy             main.js serverBusy()
@@ -194,19 +194,21 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *   testTagAt        main.js: when the last test tag from the window went out well, or null. On its own, never
  *                    mixed into `otherAt`: that one is also compared with `lastAt`
  *   displayInfo      main.js display.info() (src/display/display.js)
- *   displayFacts     src/display/display.js, NOT HANDED OUT YET: {up, reason, manualUntil, tv, page,
+ *   displayFacts     main.js display.facts() (src/display/display.js): {up, reason, manualUntil, tv, page,
  *                    shutdownAt}, see "the screen" below. All of them at once: with `tv` or `page` left out
  *                    a screen that is up reads "Checking."
- *   schedule, feed   src/display/display.js `sources`: NOT HANDED OUT YET
- *   clubNights       print-server/server/config.js churchConfig.clubNights: NOT HANDED OUT YET
+ *   schedule, feed   main.js display.calendar() (src/display/display.js `sources`). A computer that only prints
+ *                    has neither, and the print server only knows the weekday and its printing hours: there the
+ *                    part of a club evening stays 'not known'. Nothing is asked of the internet for it
+ *   clubNights       serverModule.clubNights() (print-server/server/config.js churchConfig.clubNights)
  *   update           main.js `updateState` (src/update-state.js)
  *   updateReadyAt    when it was downloaded: NOT HANDED OUT YET (WIRING 4)
  *   installing       main.js `installInFlight` (performQuitAndInstall)
  *
  * WIRING: what has to be done with it before a window is shown. Conditions, not wishes: without one of
  * them a sentence comes late, or says "Checking." for longer than it should.
- *   1. print-server/job-puller.js status() hands out four things it knows and keeps to itself. They are
- *      read here the moment they are there. It asks every 5 s, so they settle most questions both ways.
+ *   1. print-server/job-puller.js status() hands out four times (test/puller-times.test.cjs). It asks every
+ *      5 s, so they settle most questions both ways.
  *        answeredAt    when the service last answered the ask for tags: now() where tick() has r.ok.
  *                      Without it a service that refuses only this computer's row on the settings page
  *                      (its list is full) reads as 'service' between two tags, though tags come in
@@ -540,7 +542,7 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
         from: hours ? hours.openMin : NOT_KNOWN,           // its hours, in minutes of the day: the same
         until: hours ? hours.closeMin : NOT_KNOWN,
         tvName: isObject(info.monitor) ? shortName(info.monitor.label) : NOT_KNOWN, // the TV that was chosen: the same
-        up: yesNo(shown.up),                               // yes | no: display.js openLobby(), closeLobby(). NOT HANDED OUT YET, as the rest here
+        up: yesNo(shown.up),                               // yes | no: display.js facts(), as the rest here; openLobby(), closeLobby()
         why: oneOf(SCREEN_REASONS, shown.reason),          // display.js evaluate(), the reason it logs (visibility.js)
         shownUntil: moment(shown.manualUntil),             // "Show now" ends then: display.js state.overrides.manualUntil
         tv: oneOf(['there', 'gone', 'none chosen'], shown.tv), // display.js place(), `placedAs` with a saved TV or none

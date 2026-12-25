@@ -237,6 +237,11 @@ function createJobPuller(o) {
   // date or time zone) is told to the desk AT ONCE, in the heartbeat, for a while: until now it was one
   // log line and the desk only said the computer was slow. Cleared when a job's night matches again.
   let staleNightAt = 0;
+  // For the app's window (electron-app/src/window-facts.js, WIRING 1), times only. The counts above count
+  // JOBS, not paper, so they cannot say whether tags come out or whether the service answers.
+  let answeredAt = 0;    // when the service last answered the ask for tags
+  let silentSince = 0;   // the first ask since then that got no answer at all, 0 when none
+  let failedAt = 0;      // when a tag last failed here with no paper since, 0 when none
   const printerProblem = () => {
     if (staleNightAt && now() - staleNightAt < STALE_NIGHT_SHOWN_MS) return { state: 'error', detail: STALE_NIGHT_DETAIL };
     if (typeof o.printerState !== 'function') return null;
@@ -326,7 +331,8 @@ function createJobPuller(o) {
     }
   }
 
-  async function failJob(id, error) {
+  /** `thisComputer`: what failed is the printing or the key here, not the job itself (a reprint nobody has a record of). */
+  async function failJob(id, error, thisComputer) {
     stats.failed++;
     stats.lastError = String(error);
     if (error === 'stale-night') {
@@ -336,6 +342,7 @@ function createJobPuller(o) {
     // A job no station could ever run (malformed) is not the printer's fault: no pause,
     // so the queue behind it moves on at once (and the Worker calls it dead at once).
     if (!MALFORMED.has(error)) pausedUntil = now() + FAIL_PAUSE_MS;
+    if (thisComputer && !MALFORMED.has(error)) failedAt = now();
     await ack(id, 'failed', error);
     return 'failed';
   }
@@ -353,7 +360,7 @@ function createJobPuller(o) {
     return 'already-spooled';
   }
 
-  async function handleOne(job, turn, leasedAt) {
+  async function handleOne(job, turn, leasedAt, at) {
     const id = job.jobId;
     const prior = journal.get(id);
     if (prior) return priorJob(id, prior);
@@ -362,8 +369,10 @@ function createJobPuller(o) {
       await ack(id, 'failed', 'undone');
       return 'dropped';
     }
+    at.trying = true;
     const opened = await openJob(job);
-    if (!opened.ok) return failJob(id, opened.error);
+    at.trying = false;
+    if (!opened.ok) return failJob(id, opened.error, true);
     const rec = opened.record;
     if (!rec.body || typeof rec.body !== 'object' || Array.isArray(rec.body) || !jobPullAllowed('POST', rec.route)) {
       return failJob(id, 'route-not-allowed');
@@ -435,7 +444,9 @@ function createJobPuller(o) {
       }
     }
 
+    at.trying = true;
     journal.begin(id, { route: rec.route, night, key });   // on disk BEFORE the printer is touched
+    at.trying = false;
     const beat = setIntervalFn(() => {
       // Extends the lease (90 s) while the printer works; {ok: false} cannot stop a print already sent.
       call('/v1/print/heartbeat', { method: 'POST', body: { printer: busyReport(), jobId: id, ...extras() } })
@@ -468,7 +479,10 @@ function createJobPuller(o) {
       stats.printed++;
       // A label that really came out: not a duplicate, and not /print-welcome (the youth page's check-in
       // is the TV's welcome only, nothing goes to the printer).
-      if (rec.route !== '/print-welcome' && !(body && body.duplicate)) stats.lastLabelAt = now();
+      if (rec.route !== '/print-welcome' && !(body && body.duplicate)) {
+        stats.lastLabelAt = now();
+        if (!(body && body.printed === 0)) failedAt = 0;
+      }
       // One more look at the printer soon: a printer that went off or ran out of labels with this
       // one is told to the desk within about half a minute (spooler.lookAtPrinterSoon).
       if (typeof o.afterLabel === 'function') { try { o.afterLabel(); } catch { /* never blocks the ack */ } }
@@ -480,7 +494,7 @@ function createJobPuller(o) {
     }
     // A definite refusal: nothing went to the printer, so the job may run again.
     journal.remove(id);
-    return failJob(id, (body && body.error) || `HTTP ${res.status}`);
+    return failJob(id, (body && body.error) || `HTTP ${res.status}`, !(res.status >= 400 && res.status < 500));
   }
 
   /**
@@ -492,8 +506,10 @@ function createJobPuller(o) {
     if (typeof id !== 'string' || !JOB_ID_RE.test(id)) return 'invalid';
     if (inFlight.has(id)) { stats.duplicates++; return 'duplicate-in-flight'; }
     inFlight.add(id);
-    try { return await handleOne(job, turn, leasedAt); } catch (e) {
+    const at = { trying: false };   // in a step before the print route: a throw there (a full disk) is a tag that did not print
+    try { return await handleOne(job, turn, leasedAt, at); } catch (e) {
       stats.lastError = logError(e);
+      if (at.trying) failedAt = now();
       log(`[jobs] ${id}: ${logError(e)}`);
       return 'error';
     } finally { inFlight.delete(id); }
@@ -524,6 +540,7 @@ function createJobPuller(o) {
       if (now() < pausedUntil) return { wait: Math.min(IDLE_MS, pausedUntil - now()) || BUSY_MS, handled: 0 };
       const r = await call(`/v1/print/next?max=${LEASE_BATCH}`, { method: 'GET' });
       stats.lastLeaseAt = now();
+      if (r.ok) { answeredAt = now(); silentSince = 0; } else if (r.status === 0 && !silentSince) silentSince = now();
       if (r.status === 401) { stats.signedOut = true; return { wait: SIGNED_OUT_MS, handled: 0 }; }
       if (r.status === 404 || r.status === 405 || r.status === 501) { stats.routeMissing = true; return { wait: ROUTE_MISSING_MS, handled: 0 }; }
       stats.routeMissing = false;
@@ -567,6 +584,7 @@ function createJobPuller(o) {
       signedOut: stats.signedOut, routeMissing: stats.routeMissing, lastError: stats.lastError || null,
       // Jobs that went to the printer and may not have come out.
       checkThePrinter: journal.unchecked(),
+      answeredAt, silentSince, failedAt, staleNightAt,
     };
   }
 

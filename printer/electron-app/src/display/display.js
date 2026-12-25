@@ -260,6 +260,7 @@ function createDisplay(opts) {
   let tvWait = null; // running while the TV is gone and its page waits out of sight
   let cardsShown = 0; // how often this window's page had to give way to the card
   let coming = false; // `lobby` is loading out of sight: it goes up once its page has drawn itself
+  let pageIs = 'loading'; // loading | ok | failed: the page in `lobby`, for facts()
   // The screen before, still on the TV while the next one loads (13.0.0, handover.js, stage.js).
   // `"handover": false` in state.json, written there by hand, brings back the way until 13:
   // the old screen closes first. The app itself never writes it.
@@ -380,6 +381,7 @@ function createDisplay(opts) {
 
   /** The card that stands in for a page that cannot load (screens.js `card`), until it can. */
   function showOffline(wc, crashed = false) {
+    pageIs = 'failed';
     const show = () => { wc.loadFile(staticFile('offline.html'), { query: { card: urls().screen.card } }).catch(() => {}); };
     show();
     // From a window's second failed load on, the card comes up without its words (seen in
@@ -425,6 +427,7 @@ function createDisplay(opts) {
     // (The screen before still has the TV: the next one takes its place there.)
     if (!stage.covering()) placedAs = null;
     cardsShown = 0;
+    pageIs = 'loading';
     lobby = new BrowserWindow({
       show: false,
       title: APP_NAME,
@@ -479,10 +482,11 @@ function createDisplay(opts) {
     });
     // A 404 or 5xx from Pages is a failed load too, never a page to sit on.
     wc.on('did-navigate', (_e, url, code) => {
-      if (code >= 400 && isSitePage(url) && lobby === thisWindow) {
+      if (!isSitePage(url) || lobby !== thisWindow) return; // the card is no page
+      if (code >= 400) {
         log('page answered', code, url);
         showOffline(wc);
-      }
+      } else pageIs = 'ok';
     });
     // A crashed page is reloaded after a short wait, then longer waits; after
     // three crashes in ten minutes the offline card takes the screen and its
@@ -505,6 +509,7 @@ function createDisplay(opts) {
       hungTimer = null;
       if (lobby !== thisWindow) return;
       pageAlive();
+      pageIs = 'loading';
       reloadAfterCrash('page crashed', details);
     });
     wc.on('unresponsive', () => {
@@ -732,6 +737,30 @@ function createDisplay(opts) {
     if (lobby && !lobby.isDestroyed()) place(true);
   }
 
+  /** "Hide until the next club night": whatever is up is put away, Cast and the classroom's black too, outside the hours. */
+  function hideScreen() {
+    if (!running) return;
+    state.overrides = hide(state.overrides, currentWindow());
+    blackDismissed = true;
+    saveState();
+    evaluate();
+  }
+
+  /** "Resume schedule": what a person asked for (Show now, Hide) is let go. */
+  function followHours() {
+    if (!running) return;
+    state.overrides = NO_OVERRIDES;
+    saveState();
+    evaluate();
+  }
+
+  /** "Reload the screen". False when nothing is up. */
+  function reloadScreen() {
+    if (!running || !lobby || lobby.isDestroyed()) return false;
+    lobby.loadURL(pageUrl());
+    return true;
+  }
+
   /**
    * The whole rule, re-asked every minute on the minute and after anything changes.
    * @param {boolean} [byClock]  nobody did anything: the minute tick, or the hourly look at the calendar
@@ -850,11 +879,12 @@ function createDisplay(opts) {
     updateTray();
   }
 
-  /** "Not tonight": the card's Cancel, or the tray's. Holds for this night only. */
+  /** "Not tonight": the card's Cancel, the tray's, or the window's. Holds for this night only. False when none was coming. */
   function cancelShutdown() {
-    if (!warning) return;
+    if (!warning) return false;
     cancelledFor = warning.dateKey;
     stopWarning('cancelled for tonight');
+    return true;
   }
 
   function shutDownNow() {
@@ -1618,14 +1648,14 @@ function createDisplay(opts) {
         { type: 'separator' },
         { label: 'Show now (for 3 hours)', enabled: !scheduledNow(t), click: requestShow },
         // Whatever is up can be put away: Cast and the classroom's black too, outside the hours.
-        { label: 'Hide until the next club night', enabled: Boolean(lobby), click: () => { state.overrides = hide(state.overrides, currentWindow()); blackDismissed = true; saveState(); evaluate(); } },
-        { label: 'Resume schedule', enabled: overridden, click: () => { state.overrides = NO_OVERRIDES; saveState(); evaluate(); } },
+        { label: 'Hide until the next club night', enabled: Boolean(lobby), click: hideScreen },
+        { label: 'Resume schedule', enabled: overridden, click: followHours },
         { type: 'separator' },
         setupMode
           ? { label: `Back to ${where()}`, click: () => { setupMode = false; placedAs = null; place(true); } }
           : { label: 'Set up on this screen (in a window)', click: () => { setupMode = true; requestShow(); place(true); } },
         { label: `Choose ${where()}...`, click: openChooser },
-        { label: 'Reload the screen', enabled: Boolean(lobby), click: () => lobby?.loadURL(pageUrl()) },
+        { label: 'Reload the screen', enabled: Boolean(lobby), click: reloadScreen },
         { label: 'Open the display log', click: () => shell.openPath(logPath) },
       ],
       cast: [
@@ -1846,12 +1876,13 @@ function createDisplay(opts) {
    * Cast goes on and off by its own switch, never from here: while it is on the screen
    * asked for is not taken, or Cast's controls and its room would stay behind without it.
    */
-  function configure({ screen: screenId, hours: h, monitorId } = {}) {
+  function configure({ screen: screenId, hours: h, monitorId, offAfterClub } = {}) {
     if (!running) loadState();
     const was = state.settings.screen;
     const castIsOn = running && was === 'cast';
     if (!castIsOn && CHOOSABLE.some(({ id }) => id === screenId)) state.settings = settingsForScreen(state.settings, screenId);
     if (h && typeof h === 'object') state.settings = normalizeSettings({ ...state.settings, hours: h });
+    if (typeof offAfterClub === 'boolean') state.settings = normalizeSettings({ ...state.settings, shutdown: { ...state.settings.shutdown, enabled: offAfterClub } });
     if (monitorId != null) {
       const d = screen.getAllDisplays().find((x) => x.id === monitorId);
       if (d) state.display = rememberDisplay(d);
@@ -1879,9 +1910,31 @@ function createDisplay(opts) {
     return { running, settings: state.settings, monitor: state.display, status: running ? statusLine() : null };
   }
 
+  /**
+   * What the TV does right now, for the app's one window (src/window-facts.js displayFacts). Undefined when
+   * there is nobody to ask. Cheap: nothing is asked of the page or of the internet.
+   */
+  function facts() {
+    if (!running) return undefined;
+    const up = Boolean(lobby) && !lobby.isDestroyed();
+    return {
+      up,
+      reason: lastReason,
+      manualUntil: state.overrides.manualUntil,
+      // Its monitor blinked a moment ago (place): nobody knows yet whether it is gone.
+      tv: tvWait ? null : setupMode || target().fullscreen ? 'there' : state.display ? 'gone' : 'none chosen',
+      page: !up ? null : pageIs === 'ok' && coming ? 'loading' : pageIs,
+      shutdownAt: warning ? warning.deadline : null,
+    };
+  }
+
+  /** The church's schedule and calendar as this display has them; without the role there are none here. */
+  const calendar = () => (running ? { schedule: sources.schedule, feed: sources.feed } : { schedule: null, feed: null });
+
   return {
-    start, stop, isRunning: () => running,
+    start, stop, isRunning: () => running, facts, calendar,
     menuItems, menuGroups, statusLine, requestShow, openConfigurator, openChooser,
+    hideScreen, followHours, reloadScreen, cancelShutdown,
     prepareInstall, cancelInstall, beforeQuit, configure, showScreen, castOn, castOff, castReset, askCastReset, castKick, info, log,
   };
 }
