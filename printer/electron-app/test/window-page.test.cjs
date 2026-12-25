@@ -121,6 +121,9 @@ describe('home shows the answer, whatever it is', () => {
     for (const name of ['both:ready', 'print:ready', 'both:printing', 'both:printingcount']) {
       const w = await openWindow();
       await w.state(told(name));
+      const button = w.button('No tag?');
+      const hint = w.page().querySelector(`#${button.getAttribute('aria-describedby')}`);
+      assert.equal(words(hint), 'No tag? shows what to do when a tag did not come out.');       // it does not print one
       await w.press('No tag?');
       assert.equal(words(w.page().querySelector('h1')), help.problems.find((p) => p.id === 'one').title);
     }

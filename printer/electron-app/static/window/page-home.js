@@ -88,7 +88,8 @@ Pages.home = {
       ].filter(Boolean);
       if (SIGN_IN_HERE.includes(answer.id)) rows.push(form, second && el('div', { class: 'btns' }, second));
       else if (PRINTING_IS_FINE.includes(answer.id)) {
-        rows.push(el('div', { class: 'btns' }, first, button(SAY.noTag, () => app.go('help', 'one'), { look: 'big' })));
+        rows.push(el('div', { class: 'btns' }, first, button(SAY.noTag, () => app.go('help', 'one'), { look: 'big', 'aria-describedby': 'no-tag' })),
+          el('p', { class: 'hint', id: 'no-tag' }, el('b', {}, SAY.noTag), ' ', SAY.noTagHint));
       } else if (first || second) rows.push(el('div', { class: 'btns' }, first, second));
       // This button does not print by itself: the child is picked on the check-in page.
       if ([answer.button, answer.second].some((a) => a && a.action === 'print-missing-tag')) rows.push(el('p', { class: 'hint' }, SAY.missingHint));
