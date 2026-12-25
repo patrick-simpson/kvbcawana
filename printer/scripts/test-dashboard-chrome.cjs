@@ -50,6 +50,10 @@
 // * "every colour fallback is the kit's": the window has no kit fallbacks, it
 //   keeps its own colors in window.css; the phone page's stay checked here.
 //
+// KEEP print-server/public/step-chip.js while site/updates/printer/last-good.txt
+// names a 12.x release: the way back (docs/rules/printer.md, Going back) keeps
+// today's public folder and the 12.11.1 renderer imports that file.
+//
 // Run: npm run test:dashboard
 
 'use strict';

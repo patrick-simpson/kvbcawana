@@ -34,6 +34,11 @@ describe('the way back runbook', () => {
     assert.match(section, /dist\/assets\/\*\*/);
   });
 
+  it('keeps step-chip.js, which the 12.11.1 renderer imports on the way back', () => {
+    assert.ok(fs.existsSync(path.join(root, 'printer', 'print-server', 'public', 'step-chip.js')));
+    assert.match(rules, /Keep `printer\/print-server\/public\/step-chip\.js`/);
+  });
+
   it('restores the update-progress test from main and says to use Git Bash', () => {
     assert.match(section, /git checkout main -- printer\/electron-app\/test\/update-progress\.test\.cjs\n/);
     assert.match(section, /in Git Bash/);
