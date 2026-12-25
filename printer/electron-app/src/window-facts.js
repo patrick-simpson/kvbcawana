@@ -14,8 +14,8 @@
 //   - It asks nothing of the internet or the printer, and starts no timer. A read costs next to
 //     nothing (two getters look at a small file), so src/window-feed.js may read while the window is open.
 //
-// Beside each fact: the file and the function that knows it today. "NOT HANDED OUT YET" means that file
-// knows it but gives main.js no way to ask; until it does, the fact reads 'not known'.
+// Beside each fact: the file and the function that knows it. main.js hands them in where it makes
+// `windowFacts` (test/main-window.test.cjs keeps that list and GETTERS the same).
 'use strict';
 
 const { zonedParts, clubNightToday, nextClubNight, DEFAULT_TIMEZONE } = require('./display/clubNight');
@@ -170,8 +170,8 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *   startFailureKind main.js `startFailureKind` (startServer)
  *   startGaveUp      main.js startRetry.gaveUp() (src/server-watch.js)
  *   healthMisses     main.js `healthMisses` (watchServer)
- *   health           {at, body}: the last /health answer. main.js probeServer() gets it once a minute
- *                    and throws it away today: keep the body and the time (WIRING 3)
+ *   health           {at, body}: the last /health answer, main.js `lastHealth` (probeServer, once a minute
+ *                    and right after a start, WIRING 3)
  *   tagSignIn        yes or no only: Boolean(serverModule.syncSignIn()) (print-server/server/relay.js).
  *                    Never the session itself
  *   appSignIn        main.js syncSession.status() (src/sync-session.js)
@@ -202,11 +202,11 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *                    part of a club evening stays 'not known'. Nothing is asked of the internet for it
  *   clubNights       serverModule.clubNights() (print-server/server/config.js churchConfig.clubNights)
  *   update           main.js `updateState` (src/update-state.js)
- *   updateReadyAt    when it was downloaded: NOT HANDED OUT YET (WIRING 4)
+ *   updateReadyAt    main.js `updateReady`: when it was downloaded (WIRING 4)
  *   installing       main.js `installInFlight` (performQuitAndInstall)
  *
- * WIRING: what has to be done with it before a window is shown. Conditions, not wishes: without one of
- * them a sentence comes late, or says "Checking." for longer than it should.
+ * WIRING: what the app does for these facts, and what goes wrong without it. All of it is in place (13.0.0).
+ * Conditions, not wishes: without one of them a sentence comes late, or says "Checking." for longer than it should.
  *   1. print-server/job-puller.js status() hands out four times (test/puller-times.test.cjs). It asks every
  *      5 s, so they settle most questions both ways.
  *        answeredAt    when the service last answered the ask for tags: now() where tick() has r.ok.
@@ -224,16 +224,17 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  *                      puller's own variable, as it is. Not "still shown" (its ten minutes): while the date
  *                      stays the same it is as wrong as it was. Without it a reprint hides a wrong date, and
  *                      a clock put right before the window was first opened is still called wrong
- *   2. main.js asks the church service again (deviceSync.wake()) about 20 s after deviceSync went
+ *   2. src/ask-again.js asks the church service again (deviceSync.wake()) about 20 s after deviceSync went
  *      'offline' or 'error', again a minute after that, about 20 s after the computer woke from sleep, and
- *      when the window is opened while the last ask had no good answer. By itself it asks again in 2 minutes, or in 15 on another day, and one lost ask proves nothing.
+ *      when the window is opened while the last ask had no good answer. By itself deviceSync asks again in
+ *      2 minutes, or in 15 on another day, and one lost ask proves nothing.
  *   3. main.js asks /health right after the print server started, not only at the next once a minute call.
  *      Practice mode is known from nowhere else, so until then nothing says "Ready".
  *   4. main.js keeps the moment updateMachine.apply('downloaded') ran and hands it in as updateReadyAt.
  *      Without it a window opened later cannot know if a waiting update is a minute old or hours: then it
  *      only has its own line, and never says "Back in a minute."
  *   5. After a good sign-in main.js lets the label puller ask at once, not at the end of its minute:
- *      serverModule.afterWake() does it today (in signPrintServerIn()'s good answer). Without it the window
+ *      serverModule.afterWake() does it (in signPrintServerIn()'s good answer). Without it the window
  *      says "Checking." for up to a minute after the right passphrase.
  *   6. A test tag asked for in the window (print-test-tag) keeps the time of its own good answer and hands it
  *      in as testTagAt. The count in /health cannot say it: a test tag between two of its answers may have
@@ -565,7 +566,16 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
   return { read };
 }
 
+/**
+ * What main.js may hand on of the print server's tonightCheckins(): a count and two times (`tagsToday` above).
+ * Never one of its rows: they hold children's names.
+ */
+function tagsTodayFrom({ active, entries }) {
+  const other = entries.find((e) => !e.cloudCheckin);
+  return { count: active.length, lastAt: entries.length ? entries[0].timestamp : null, otherAt: other ? other.timestamp : null };
+}
+
 /** The facts when nothing at all can be told (a start, or a fault while reading). */
 const nothingKnown = (now = Date.now()) => createWindowFacts({}, { now: () => now }).read();
 
-module.exports = { createWindowFacts, nothingKnown, NOT_KNOWN, GETTERS, PHASES, PRINTER_LOOK_MAX_MS, STUCK_MS, WATCHED_MS, FAILED_MAX_MS };
+module.exports = { createWindowFacts, nothingKnown, tagsTodayFrom, NOT_KNOWN, GETTERS, PHASES, PRINTER_LOOK_MAX_MS, STUCK_MS, WATCHED_MS, FAILED_MAX_MS };

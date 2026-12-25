@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { answer, WORDS, STATES, LEVELS, PAPER_STEPS } = require('../src/answer');
+const { answer, about, WORDS, STATES, LEVELS, PAPER_STEPS } = require('../src/answer');
 const { createWindowFacts, nothingKnown, NOT_KNOWN } = require('../src/window-facts');
 const { ACTIONS, HELP_CARDS, checkAction } = require('../src/window-actions');
 const { createDeviceSync } = require('../src/device-sync');
@@ -630,6 +630,17 @@ describe('the words', () => {
     own.buttons['open-checkin'] = 'Check in';
     const a = answer(facts(), own);
     assert.deepEqual([a.sentence, a.button.label], ['All set.', 'Check in']);
+  });
+});
+
+describe('the foot of the window', () => {
+  it('"up to date" only when the app looked and found nothing newer', () => {
+    const line = (patch) => about(facts(patch)).updateLine;
+    assert.equal(line(), 'Version 13.0.0, up to date');
+    for (const state of [NOT_KNOWN, 'checking', 'error', 'constructor']) assert.equal(line({ update: { state } }), 'Version 13.0.0', state);
+    assert.equal(line({ update: { state: 'downloading' } }), 'Version 13.0.0. A new version is on its way.');
+    assert.deepEqual(about(nothingKnown(NOW)), { name: '', version: '', updateLine: '' });
+    assert.equal(about(facts()).name, 'Check-in desk');
   });
 });
 

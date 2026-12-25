@@ -143,6 +143,16 @@ const WORDS = {
   heretoday: '{count} checked in here today, the last at {time}.',
   inline: '{count} in line.',
 
+  // The line at the foot of the window, by what the update is doing (about()). Up to date is said only when
+  // the app looked and found nothing newer.
+  about: {
+    version: 'Version {version}',
+    'up to date': 'Version {version}, up to date',
+    downloading: 'Version {version}. A new version is on its way.',
+    ready: 'Version {version}. A new version is ready to go in.',
+    installing: 'Version {version}. A new version is going in.',
+  },
+
   // What each button says, by its action (src/window-actions.js) or by the third word in STATES.
   buttons: {
     'open-checkin': 'Open check-in', 'print-missing-tag': 'Print a missing tag', 'print-test-tag': 'Print a test tag',
@@ -481,4 +491,12 @@ function answer(f, words = WORDS) {
   };
 }
 
-module.exports = { answer, WORDS, STATES, LEVELS, PAPER_STEPS };
+/** For the foot of the window: whose computer it is, and its version. '' where that is not known. */
+function about(f, words = WORDS) {
+  const word = (v) => (known(v) ? v : '');
+  const version = word(f.computer.version);
+  const line = Object.hasOwn(words.about, f.update.state) ? words.about[f.update.state] : words.about.version;
+  return { name: word(f.computer.name), version, updateLine: version ? fill(line, { version }) : '' };
+}
+
+module.exports = { answer, about, WORDS, STATES, LEVELS, PAPER_STEPS, churchTime };
