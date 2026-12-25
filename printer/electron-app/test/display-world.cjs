@@ -36,22 +36,27 @@ class Page extends EventEmitter {
     this.crashed = 0;
     this.session = fake();
     this.arrived = true; // false: the line is so slow that no page is there yet
+    this.ended = false;
+    this.takesFront = () => {};
     const page = this;
     this.mainFrame = {
       get url() { return page.arrived ? page.url : ''; },
       executeJavaScript: () => (page.frozen || !page.arrived ? new Promise(() => {}) : Promise.resolve(1)),
     };
   }
-  loadURL(url) { this.url = url; this.loads.push(url); return Promise.resolve(); }
+  /** Electron 44, seen for real: a page loaded where one had ended puts its window in front, with the keyboard. */
+  anew() { if (this.ended) { this.ended = false; this.takesFront(); } }
+  loadURL(url) { this.url = url; this.loads.push(url); this.anew(); return Promise.resolve(); }
   loadFile(file, how = {}) {
     const q = new URLSearchParams(how.query || {}).toString();
     this.url = `file:///${path.basename(file)}${q ? `?${q}` : ''}`;
     this.loads.push(this.url);
+    this.anew();
     return Promise.resolve();
   }
   getURL() { return this.url; }
   getTitle() { return ''; }
-  forcefullyCrashRenderer() { this.crashed += 1; this.frozen = false; this.emit('render-process-gone', {}, { reason: 'killed' }); }
+  forcefullyCrashRenderer() { this.crashed += 1; this.frozen = false; this.ended = true; this.emit('render-process-gone', {}, { reason: 'killed' }); }
   insertCSS() { return Promise.resolve(''); }
   executeJavaScript() { return Promise.resolve(); }
   setWindowOpenHandler() {}
@@ -65,6 +70,7 @@ function world(how) {
   w.opened = []; // addresses sent to the computer's own browser
   w.calm = false; // Windows set to show no animations
   w.answers = new Map(); // what the app answers a page on each channel (ipcMain.handle)
+  w.focused = null; // the window of ours that has the keyboard
   let height = 0; // whatever was put in front last is the highest
   class BrowserWindow extends EventEmitter {
     constructor(options) {
@@ -81,11 +87,14 @@ function world(how) {
       this.opacity = 1;
       this.opacities = [];
       this.webContents = new Page();
+      this.webContents.takesFront = () => this.takeFront();
       this.contentView = { addChildView() {} };
       w.windows.push(this);
     }
     isDestroyed() { return this.dead; }
-    destroy() { if (this.dead) return; this.dead = true; this.visible = false; this.emit('closed'); }
+    destroy() { if (this.dead) return; this.dead = true; this.visible = false; if (w.focused === this) w.focused = null; this.emit('closed'); }
+    static getFocusedWindow() { return w.focused; }
+    takeFront() { this.height = ++height; if (w.focused !== this) { w.focused = this; this.emit('focus'); } }
     isVisible() { return this.visible; }
     isMinimized() { return false; }
     isEnabled() { return this.enabled; }
@@ -102,10 +111,10 @@ function world(how) {
     isAlwaysOnTop() { return this.onTop; }
     setOpacity(o) { this.opacity = o; this.opacities.push(o); }
     setTitle(title) { this.title = title; }
-    show() { this.calls.push('show'); this.visible = true; this.height = ++height; }
+    show() { this.calls.push('show'); this.visible = true; this.takeFront(); }
     showInactive() { this.calls.push('showInactive'); this.visible = true; this.height = ++height; }
     hide() { this.calls.push('hide'); this.visible = false; }
-    focus() { this.calls.push('focus'); }
+    focus() { this.calls.push('focus'); this.takeFront(); }
     moveTop() { this.calls.push('moveTop'); this.height = ++height; }
     loadURL(url) { return this.webContents.loadURL(url); }
     loadFile(file, options) { return this.webContents.loadFile(file, options); }

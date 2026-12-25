@@ -1,6 +1,8 @@
 'use strict';
 // What the TV does when something goes wrong or somebody far away asks for a screen: the real
 // display.js against the stand-in Electron in display-world.cjs, on a clock the test moves.
+const fs = require('node:fs');
+const path = require('node:path');
 const { describe, it, afterEach, mock } = require('node:test');
 const { expect } = require('./expect.cjs');
 const { at, world } = require('./display-world.cjs');
@@ -49,6 +51,16 @@ afterEach(() => {
 });
 
 const CLUB_NIGHT = '2026-11-11T18:20:00'; // a Wednesday with club
+
+/** A phone's Send to a TV, as it reaches this computer: main.js's own onAction, on this display. */
+function sentFromPhone(id) {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const from = main.indexOf('(action, data) => {', main.indexOf('    onAction: '));
+  const body = main.slice(from, main.indexOf('\n    },\n', from) + '\n    }'.length);
+  const onAction = new Function('roles', 'display', 'CHOOSABLE', 'refreshTray', 'console', `return ${body}`)(
+    { display: true }, w.display, require('../src/display/screens').CHOOSABLE, () => {}, { log() {} });
+  onAction('show-screen', { screen: id });
+}
 
 describe('a page that stops answering (display-2)', () => {
   const { createHeartbeat, BEAT_MS, LATE_MS, MISSES, MISSES_CAST } = require('../src/display/heartbeat');
@@ -127,6 +139,49 @@ describe('a page that stops answering (display-2)', () => {
     expect(w.tv().webContents.crashed).toBe(0);
   });
 
+  describe('one monitor: the Cast controls keep the front and the keyboard when the TV\'s page is loaded again (seam-tv-4)', () => {
+    const { LAPTOP } = require('./display-world.cjs');
+    async function castUp() {
+      start('2026-11-12T17:00:00', { displays: [LAPTOP], state: { display: null, settings: { screen: 'cast' }, castReturn: 'lobby' } });
+      const tv = await drawn(w.tv());
+      const desk = w.window('Cast control');
+      desk.emit('ready-to-show');
+      expect([w.seen(LAPTOP) === desk, w.focused === desk, tv.visible, tv.full]).toEqual([true, true, true, true]);
+      return { tv, desk };
+    }
+
+    it('after a page that froze, and after the third crash, when the card comes', async () => {
+      const { tv, desk } = await castUp();
+      for (const loads of [2, 3, 4]) {
+        tv.webContents.frozen = true;
+        await pass(90 * S);
+        expect([tv.webContents.crashed, tv.webContents.loads.length]).toEqual([loads - 1, loads]);
+        expect([w.seen(LAPTOP) === desk, w.focused === desk]).toEqual([true, true]);
+      }
+      expect(tv.webContents.url).toBe('file:///offline.html?card=church');
+    });
+
+    it('someone who then clicks on the TV\'s page has it', async () => {
+      const { tv } = await castUp();
+      tv.webContents.forcefullyCrashRenderer();
+      await pass(4 * S);
+      tv.takeFront(); // one second later
+      expect([w.seen(LAPTOP) === tv, w.focused === tv]).toEqual([true, true]);
+      tv.webContents.forcefullyCrashRenderer(); // and it is his own page that ends now
+      await pass(20 * S);
+      expect(w.focused).toBe(tv);
+    });
+
+    it('nobody at this app: no window of ours asks for the keyboard', async () => {
+      const { tv, desk } = await castUp();
+      w.focused = null; // somebody types in another program
+      desk.calls.length = 0;
+      tv.webContents.forcefullyCrashRenderer();
+      await pass(20 * S);
+      expect(desk.calls).toEqual([]);
+    });
+  });
+
   it('a page waiting on one of its own Windows boxes is left alone', async () => {
     start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } } });
     const tv = await drawn(w.tv());
@@ -195,6 +250,42 @@ describe('the TV goes away for a moment (display-7)', () => {
     w.unplug();
     await pass(16 * S); // gone for good: the one made for the second monitor closes
     expect(w.window('Cast control')).not.toBe(desk);
+  });
+
+  it('it blinks while Cast is still coming up: the controls stay open, and nothing lands on them (seam-tv-6)', async () => {
+    for (const drawnWhile of ['gone', 'back']) {
+      start('2026-11-12T17:00:00', { state: { settings: { screen: 'lobby' } } });
+      w.display.castOn();
+      const desk = w.window('Cast control');
+      expect(Boolean(desk)).toBe(true);
+      const tv = w.tv();
+      await pass(1 * S);
+      w.unplug();
+      if (drawnWhile === 'gone') await drawn(tv);
+      await pass(5 * S);
+      expect([w.window('Cast control') === desk, tv.visible]).toEqual([true, false]);
+      w.plugIn();
+      if (drawnWhile === 'back') await drawn(tv);
+      expect([w.window('Cast control') === desk, w.seen(TV) === tv, tv.full, tv.bounds.x, tv.webContents.loads.length]).toEqual([true, true, true, 1920, 1]);
+      await over();
+    }
+  });
+
+  it('gone for good while Cast is still coming up: a window on the main monitor, and controls made for one monitor', async () => {
+    start('2026-11-12T17:00:00', { state: { settings: { screen: 'lobby' } } });
+    w.display.castOn();
+    const desk = w.window('Cast control');
+    const tv = w.tv();
+    await pass(1 * S);
+    w.unplug();
+    await pass(2 * S);
+    await drawn(tv);
+    await pass(14 * S);
+    expect([tv.visible, w.window('Cast control') === desk]).toEqual([false, true]);
+    await pass(2 * S);
+    expect([tv.visible, tv.full, tv.bounds.x < 1920]).toEqual([true, false, true]);
+    const now = w.window('Cast control');
+    expect([Boolean(now), now === desk, desk.dead]).toEqual([true, false, true]);
   });
 
   it('Screen settings left open does not jump in front every minute, only when a screen comes up', async () => {
@@ -387,8 +478,7 @@ describe('a screen sent from a phone outside club hours (display-3)', () => {
 
   it('Cast was up on a Sunday: the lobby sent from the phone takes its place', async () => {
     start(SUNDAY, { state: { settings: { screen: 'cast' }, castReturn: 'lobby' } });
-    w.display.castOff(); // main.js does this first
-    expect(fromPhone('lobby')).toBe('shown');
+    expect(fromPhone('lobby')).toBe('switched');
     await pass(5 * MIN);
     expect(w.tv().webContents.loads).toEqual(['https://awana.kvbchurch.org/lobby/index.html']);
   });
@@ -713,17 +803,33 @@ describe('from one screen to the next without the Windows desktop (display-1)', 
     expect(Object.hasOwn(w.saved(), 'handover')).toBe(false);
   });
 
-  it('a phone in the middle of a Cast on a club night: one change, straight to its screen', async () => {
-    await up();
-    w.display.castOn();
-    const cast = await drawn(w.tv());
-    await pass(3 * S);
-    w.display.castOff(); // main.js does this first
-    w.display.showScreen('projector', { keepSettings: true });
-    expect(w.seen()).toBe(cast);
-    await drawn(w.tv());
-    await pass(3 * S);
-    expect([address(), cast.dead, w.windows.filter((win) => !win.dead).length]).toEqual([PROJECTOR, true, 1]);
+  it('a phone in the middle of a Cast, in the hours and outside them: straight to its screen, the desktop never in between', async () => {
+    const hours = { start: '16:30', end: '20:30' };
+    const shutdown = { enabled: false, at: '20:45' };
+    for (const iso of [CLUB_NIGHT, SUNDAY]) {
+      // The lobby is what Cast was turned on over; the classroom is black outside its hours.
+      for (const [id, page] of [['projector', PROJECTOR], ['lobby', LOBBY], ['classroom', 'https://awana.kvbchurch.org/classroom/']]) {
+        const said = [];
+        start(iso, { state: { settings: { screen: 'lobby', hours, shutdown } }, opts: { onCast: (on) => said.push(on) } });
+        if (w.tv()) { await drawn(w.tv()); await pass(3 * S); }
+        w.display.castOn();
+        const cast = await drawn(w.tv());
+        await pass(3 * S);
+        expect(w.seen()).toBe(cast);
+        sentFromPhone(id);
+        // What the visitor had up is gone at once; the black window keeps the TV while the page loads.
+        expect([cast.webContents.crashed, said]).toEqual([1, [true, false]]);
+        for (let i = 0; i < 8; i += 1) { expect(w.seen()).toBe(cast); await pass(500, 100); }
+        await drawn(w.tv());
+        for (let i = 0; i < 30; i += 1) { expect(Boolean(w.seen())).toBe(true); await pass(100, 20); }
+        // (The one window beside it is the Screen's: Cast's and its controls are gone.)
+        expect([address(), cast.dead, w.windows.filter((win) => !win.dead).length, said]).toEqual([page, true, 1, [true, false]]);
+        expect([w.saved().settings.hours, w.saved().settings.shutdown]).toEqual([hours, shutdown]);
+        await pass(5 * MIN, 5 * S);
+        expect(address()).toBe(page);
+        await over();
+      }
+    }
   });
 
   it('the setup window chooses another screen: no desktop either', async () => {
@@ -813,28 +919,145 @@ describe('"Set up this computer" on a computer whose TV is up (code-shape-4, win
   });
 });
 
-describe('"Hide until the next club night" works whenever something is up (code-shape-4)', () => {
+describe('leaving Cast closes the visitor\'s room, once, whichever way (seam-tv-1)', () => {
+  const { LAPTOP, TV } = require('./display-world.cjs');
+  const { CHOOSABLE } = require('../src/display/screens');
+  const SUNDAY = '2026-11-08T17:00:00'; // no club in these tests' calendar
+  let said = [];
+  let sweeps = 0;
+  /** Cast was turned on over the lobby and is on the TV. */
+  async function castUp(iso = SUNDAY) {
+    said = [];
+    sweeps = 0;
+    start(iso, { state: { settings: { screen: 'lobby' } }, opts: { onCast: (on) => said.push(on), slidesLocal: { sweepOld: () => { sweeps += 1; } } } });
+    if (w.tv()) { await drawn(w.tv()); await pass(3 * S); }
+    w.display.castOn();
+    const tv = await drawn(w.tv());
+    await pass(3 * S);
+    sweeps = 0; // the one at the start is over
+    return tv;
+  }
+  const menu = (id) => w.display.menuGroups().screen.find((x) => x.label === CHOOSABLE.find((s) => s.id === id).name).click();
+  const settingsWindow = (patch) => {
+    w.display.openConfigurator();
+    const win = w.window('Screen settings');
+    w.answers.get('configure:set')({ sender: win.webContents, senderFrame: { parent: null } }, patch);
+  };
+
+  it('the Cast switch, the Screen menu, the Screen settings window: in the hours and outside them', async () => {
+    for (const iso of [SUNDAY, CLUB_NIGHT]) {
+      for (const [leave, screen] of [
+        [() => w.display.castOff(), 'lobby'],
+        [() => menu('projector'), 'projector'],
+        [() => menu('lobby'), 'lobby'],
+        [() => settingsWindow({ screen: 'projector' }), 'projector'],
+      ]) {
+        await castUp(iso);
+        expect(said).toEqual([true]);
+        leave();
+        expect([w.display.info().settings.screen, said, sweeps]).toEqual([screen, [true, false], 1]);
+        await pass(2 * MIN, 5 * S);
+        expect(said).toEqual([true, false]);
+        // And on again for the next visitor.
+        w.display.castOn();
+        expect(said).toEqual([true, false, true]);
+        await over();
+      }
+    }
+  });
+
+  it('what a visitor had up is gone before the room is closed, and the same choice again closes nothing', async () => {
+    const order = [];
+    const tv = await castUp();
+    const crash = tv.webContents.forcefullyCrashRenderer.bind(tv.webContents);
+    tv.webContents.forcefullyCrashRenderer = () => { order.push('page ended'); crash(); };
+    tv.on('closed', () => order.push('page ended'));
+    said.push = (on) => { order.push(`onCast ${on}`); return Array.prototype.push.call(said, on); };
+    settingsWindow({ screen: 'cast' });
+    expect(order).toEqual([]);
+    menu('projector');
+    expect([order[0], order.at(-1), said]).toEqual(['page ended', 'onCast false', [true, false]]);
+    menu('projector');
+    expect(said).toEqual([true, false]);
+  });
+
+  it('the display job turned off for this computer closes it too, once', async () => {
+    await castUp();
+    w.display.stop();
+    expect([said, sweeps]).toEqual([[true, false], 1]);
+    w.display.stop(); // it is off already
+    expect(said).toEqual([true, false]);
+    // Setup then chooses the projector: there is no room left to close.
+    expect(w.display.configure({ screen: 'projector', monitorId: TV.id }).screen).toBe('projector');
+    expect(said).toEqual([true, false]);
+  });
+
+  it('a computer that shows another screen says nothing when its display job is turned off', async () => {
+    const heard = [];
+    start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } }, opts: { onCast: (on) => heard.push(on) } });
+    w.display.stop();
+    expect(heard).toEqual([]);
+  });
+
+  it('a quit, an update, a crashed page and a TV that goes away keep the room for the same visitor', async () => {
+    const tv = await castUp();
+    tv.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+    await pass(5 * S);
+    w.unplug();
+    await pass(20 * S);
+    w.plugIn();
+    await pass(2 * S);
+    expect([w.tv() === tv, w.seen(LAPTOP) === tv]).toEqual([true, false]);
+    w.display.prepareInstall();
+    w.display.beforeQuit();
+    expect([said, sweeps]).toEqual([[true], 0]);
+  });
+});
+
+describe('"Hide until the next club night" works whenever something is up (code-shape-4), Cast excepted (seam-tv-3)', () => {
   const item = (label) => w.display.menuGroups().screen.find((x) => String(x.label).startsWith(label));
   const HOURS = 60 * MIN;
 
-  it('Cast, and the classroom\'s black screen, on a day with no club; asked for again, it stays', async () => {
-    for (const screen of ['cast', 'classroom']) {
-      start('2026-11-12T09:00:00', { state: { settings: { screen }, castReturn: 'lobby' } });
-      const tv = await drawn(w.tv());
-      expect(item('Hide').enabled).toBe(true);
-      item('Hide').click();
-      expect([tv.dead, w.tv(), item('Hide').enabled]).toEqual([true, undefined, false]);
-      await pass(5 * MIN, 10 * S);
-      expect(w.tv()).toBe(undefined);
-      item('Show now').click();
-      expect([Boolean(w.tv()), item('Hide').enabled]).toEqual([true, true]);
+  it('the classroom\'s black screen, on a day with no club; asked for again, it stays', async () => {
+    start('2026-11-12T09:00:00', { state: { settings: { screen: 'classroom' } } });
+    const tv = await drawn(w.tv());
+    expect(item('Hide').enabled).toBe(true);
+    item('Hide').click();
+    expect([tv.dead, w.tv(), item('Hide').enabled]).toEqual([true, undefined, false]);
+    await pass(5 * MIN, 10 * S);
+    expect(w.tv()).toBe(undefined);
+    item('Show now').click();
+    expect([Boolean(w.tv()), item('Hide').enabled]).toEqual([true, true]);
+  });
+
+  it('not while Cast is on, any day: a visitor keeps their slides and their place. Cast off, and it is back', async () => {
+    for (const iso of ['2026-11-12T09:00:00', CLUB_NIGHT]) {
+      start(iso, { state: { settings: { screen: 'classroom' } } });
       await drawn(w.tv());
-      const back = w.tv();
-      back.enabled = false; // the heartbeat asks nothing, so the clock can run fast
-      if (screen === 'cast') await pass(3 * HOURS + 5 * MIN, MIN); // past the three hours
-      expect([w.tv() === back, item('Hide').enabled]).toEqual([true, true]);
+      expect(item('Hide').enabled).toBe(true);
+      w.display.castOn();
+      expect(item('Hide').enabled).toBe(false); // from the first moment, its page still loading
+      await drawn(w.tv());
+      await pass(3 * S);
+      expect(item('Hide').enabled).toBe(false);
+      w.display.castOff();
+      expect(item('Hide').enabled).toBe(true);
       await over();
     }
+  });
+
+  it('a Cast window closed by hand (Alt+F4) stays away and says so; asked for again, it stays', async () => {
+    start('2026-11-12T09:00:00', { state: { settings: { screen: 'cast' }, castReturn: 'lobby' } });
+    const tv = await drawn(w.tv());
+    tv.emit('close', { preventDefault() {} });
+    tv.destroy();
+    await pass(5 * MIN, 10 * S);
+    expect([w.tv(), item('Hide').enabled, w.display.statusLine()]).toEqual([undefined, false, 'Cast: put away until it is switched on again']);
+    item('Show now').click();
+    const back = await drawn(w.tv());
+    back.enabled = false; // the heartbeat asks nothing, so the clock can run fast
+    await pass(3 * HOURS + 5 * MIN, MIN); // past the three hours
+    expect(w.tv()).toBe(back);
   });
 
   it('nothing up, nothing to hide; on a club night as before', async () => {

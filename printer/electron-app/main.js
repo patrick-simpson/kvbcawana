@@ -1790,7 +1790,8 @@ async function appReady() {
     },
     // An action from afar. Send to a TV (owner 2026-12-09; 12.6.0, docs/SEND-TO-TV.md):
     // a phone picked this computer's TV for a screen. Display role only; a Cast that is
-    // on is turned off first (its room closes, as the tray's switch does); the same
+    // on gives way to it in one change (showScreen closes its room), never castOff first:
+    // that went by the screen before Cast, the Windows desktop outside the hours. The same
     // screen already up is left alone (display.showScreen never reloads it). Shown
     // WITHOUT the screen's defaults (`keepSettings`, IP-20261216-01): a phone never
     // changes this computer's hours or its shutdown.
@@ -1800,7 +1801,6 @@ async function appReady() {
       const id = data && data.screen;
       if (!CHOOSABLE.some((s) => s.id === id)) { console.log('[device] show-screen: not a screen here:', id); return; }
       display.log('screen from a phone:', id);
-      if (display.info().settings.screen === 'cast') display.castOff();
       console.log('[device] show-screen:', id, display.showScreen(id, { keepSettings: true }));
       refreshTray();
     },
