@@ -55,7 +55,7 @@ function stationMenuItems({ station, history, check, error }) {
   } else if (history === 'none') {
     items.push({ label: 'The church has no history key yet', enabled: false });
   }
-  items.push({ label: 'Import laptop history...', enabled: history === 'ready', action: 'import-history' });
+  items.push({ label: 'Import this computer\'s history...', enabled: history === 'ready', action: 'import-history' });
   return items;
 }
 
