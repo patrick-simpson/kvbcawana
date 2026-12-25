@@ -318,8 +318,16 @@ async function checkPrinterWarnings() {
   return cachedPrinterCheck.warnings;
 }
 
-/** Look at the printer again at the next chance, but keep sending the last known state until that look is in. */
-function lookAgain() { cachedPrinterCheck.checkedAt = 0; }
+/**
+ * Look at the printer again at the next chance, but keep sending the last known state until that look is in.
+ * After waking from sleep (`fromNow`) the last word counts from this moment, so a sleep longer than the
+ * three minute limit does not turn an offline printer into "ok" for the first beat; the limit still ends
+ * it when no new look comes.
+ */
+function lookAgain(fromNow) {
+  cachedPrinterCheck.checkedAt = 0;
+  if (fromNow && cachedPrinterCheck.lookedAt) cachedPrinterCheck.lookedAt = Date.now();
+}
 
 async function probePrinterWarnings(now) {
   const warnings = [];

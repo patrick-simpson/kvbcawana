@@ -27,6 +27,32 @@ describe('the last known printer state is kept until a new look is in', () => {
     } finally { Object.assign(spooler.cachedPrinterCheck, before); }
   });
 
+  it('after waking from a long sleep the last word still counts, from the moment of waking', () => {
+    const before = spooler.cachedPrinterCheck;
+    const snap = { ...before };
+    try {
+      // The last look was two hours ago and said offline.
+      const twoHours = Date.now() - 2 * 3600 * 1000;
+      Object.assign(spooler.cachedPrinterCheck, { checkedAt: twoHours, lookedAt: twoHours, printerStatus: 8, spooler: null });
+      spooler.lookAgain(true);
+      assert.deepEqual(spooler.printerStateFromCheck(spooler.cachedPrinterCheck, Date.now()), OFFLINE);
+      // and it still ends: no new look for three minutes says nothing
+      assert.equal(spooler.printerStateFromCheck(spooler.cachedPrinterCheck, Date.now() + 181000), null);
+      // a plain lookAgain (a repair ended) does not move the time
+      Object.assign(spooler.cachedPrinterCheck, { checkedAt: twoHours, lookedAt: twoHours });
+      spooler.lookAgain();
+      assert.equal(spooler.printerStateFromCheck(spooler.cachedPrinterCheck, Date.now()), null);
+    } finally { Object.assign(spooler.cachedPrinterCheck, snap); }
+  });
+
+  it('the pieces that keep the word are in the code: a look stores lookedAt, a repair that ends only asks again', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const src = fs.readFileSync(path.join(__dirname, '../../print-server/server/spooler.js'), 'utf8');
+    assert.match(src, /cachedPrinterCheck = \{ warnings, checkedAt: now, lookedAt: now,/);
+    assert.match(src, /started\.then\(\(\) => lookAgain\(\)/);
+  });
+
   it('it does not stick: after three minutes with no new look it says nothing, and nothing known says nothing', () => {
     assert.equal(spooler.printerStateFromCheck({ checkedAt: 0, lookedAt: NOW - 181000, printerStatus: 8 }, NOW), null);
     assert.equal(spooler.printerStateFromCheck({ checkedAt: 0, printerStatus: 8 }, NOW), null);
