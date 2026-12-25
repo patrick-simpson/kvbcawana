@@ -396,9 +396,10 @@ describe('the tray menu is grouped (owner 2026-11-08: "redesign the context menu
 
 describe('the port question never holds the start', () => {
   const fn = main.slice(main.indexOf('async function resolvePortConflict('), main.indexOf('/** "Start printing"'));
+  // What it does, run for real with made-up boxes: test/start-printing.test.cjs.
   it('the box is not awaited, and a click on "Stop it" starts the server again', () => {
-    assert.match(fn, /dialog\.showMessageBox\(\{/);
-    assert.doesNotMatch(fn, /await dialog\.showMessageBox/);
+    assert.match(fn, /\n  ask\(desc, /);
+    assert.doesNotMatch(fn, /await ask\(/);
     assert.match(fn, /stop: stopPortOwner,[\s\S]*start: \(\) => startServer\(loadConfig\(\) \|\| \{\}\)/);
   });
   it('a click goes through the tested decision, never a silent return', () => {
@@ -407,7 +408,7 @@ describe('the port question never holds the start', () => {
     assert.match(click, /lookNow: \(\) => serverWatch\.findPortOwnerQuick\(PORT\)/);
     assert.match(click, /serverState\.status === 'running'/);
     assert.match(click, /say: /);
-    assert.match(click, /ask: \(program\) => dialog\.showMessageBox\(/, 'without the second question a yes would end in silence');
+    assert.match(click, /ask: \(program\) => ask\(/, 'without the second question a yes would end in silence');
   });
   it('the start goes on to the server, the TV and the settings row without waiting for a click', () => {
     assert.ok(fn.indexOf('.then(') > fn.indexOf('showMessageBox'));

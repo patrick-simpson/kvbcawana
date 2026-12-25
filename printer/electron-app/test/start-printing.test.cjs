@@ -226,37 +226,84 @@ describe('a print server that cannot start', () => {
 });
 
 describe('the question about another program in the way', () => {
-  /** main.js's own resolvePortConflict and startPrinting, with a port that is taken and a box that waits in `boxes` for its answer. */
-  function question({ isAutoStart = false, watch = {} } = {}) {
+  /**
+   * main.js's own resolvePortConflict and startPrinting, with a port that is taken and a box that waits in `boxes` for its answer.
+   * One that is taken away answers as Windows' does: as if it was cancelled. `up()`: the boxes on the screen, by their place in `boxes`.
+   */
+  function question({ isAutoStart = false, watch = {}, ...more } = {}) {
     const boxes = [];
     const did = [];
     const ctx = {
       APP_NAME: 'KVBC Awana', PORT: 3456, process: { platform: 'win32' }, console: { warn() {} }, isAutoStart, setTimeout, startFailureKind: 'listen', currentConfig: {}, loadConfig: () => ({}),
       serverState: { status: 'failed' }, stopPortOwner() {}, startServer: () => did.push('start'), corner: { forget: () => did.push('forget') },
       serverWatch: { isPortFree: async () => false, findPortOwnerFirst: async () => ({ pid: 7, name: 'old.exe' }), findPortOwnerQuick: async () => null, stopItAndContinue: async () => { did.push('stop it'); }, ...watch },
-      dialog: { showMessageBox: (box) => new Promise((answer, fail) => { boxes.push({ ...box, answer: (n) => answer({ response: n }), fail }); }) },
+      AbortController,
+      dialog: {
+        showMessageBox: (box) => new Promise((answer, fail) => {
+          const one = { ...box, up: true, answer: (n) => { one.up = false; answer({ response: n }); }, fail: (e) => { one.up = false; fail(e); } };
+          if (box.signal) box.signal.addEventListener('abort', () => { if (one.up) one.answer(box.cancelId); });
+          boxes.push(one);
+        }),
+      },
+      ...more,
     };
     vm.createContext(ctx);
     vm.runInContext(`${piece('let portQuestion = null;', '\n/** "Start printing", from the window')}${fn('async function startPrinting(')}\nthis.out = { startPrinting, resolvePortConflict };`, ctx);
-    return { ...ctx.out, boxes, did };
+    return { ...ctx.out, boxes, did, up: () => boxes.flatMap((b, i) => (b.up ? [i] : [])) };
   }
   const settled = async () => { for (let i = 0; i < 5; i++) await turn(); };
 
-  it('is asked once: while it is open a press brings no second one, however many there are', async () => {
+  it('there is one box, however many presses; a press takes the one that waits away and brings it anew, in front', async () => {
     const q = question();
-    // Two at the same moment (the window and the tray), then one more while it is open.
+    // Two at the same moment (the window and the tray) are one question.
     assert.deepEqual(await Promise.all([q.startPrinting(), q.startPrinting()]), ['in the way', 'in the way']);
+    assert.deepEqual([q.boxes.length, q.up()], [1, [0]]);
+    // The check-in page was clicked and lies over it: the next press must not only say that there is a question.
     assert.equal(await q.startPrinting(), 'in the way');
-    assert.equal(q.boxes.length, 1);
-    q.boxes[0].answer(1);
     await settled();
-    assert.deepEqual(q.did, ['forget'], 'left alone, and the small card no longer says that there is a question');
+    assert.deepEqual([q.boxes.length, q.up()], [2, [1]]);
+    assert.equal(q.boxes[1].message, q.boxes[0].message);
+    await Promise.all([q.startPrinting(), q.startPrinting()]);
+    await settled();
+    assert.deepEqual([q.boxes.length, q.up()], [3, [2]], 'two at once, with one open, bring one too');
+    assert.deepEqual(q.did, [], 'and there still is a question: the small card goes on saying so');
+    q.boxes[2].answer(1);
+    await settled();
+    assert.deepEqual([q.did, q.up()], [['forget'], []], 'left alone, and the small card no longer says that there is a question');
     await q.startPrinting();
-    assert.equal(q.boxes.length, 2, 'the next press may ask again');
-    q.boxes[1].fail(new Error('x'));
+    assert.deepEqual(q.up(), [3], 'the next press may ask again');
+    q.boxes[3].fail(new Error('x'));
     await settled();
     await q.startPrinting();
-    assert.equal(q.boxes.length, 3, 'also after a box that could not be shown');
+    assert.deepEqual(q.up(), [4], 'also after a box that could not be shown');
+  });
+
+  it('nothing waits for the click, and "Stop it" stops that program and starts the part that prints', async () => {
+    const old = { pid: 7, name: 'old.exe' };
+    const stopped = [];
+    const q = question({
+      watch: { stopItAndContinue: serverWatch.stopItAndContinue, findPortOwnerQuick: async () => old, isPortFree: async () => stopped.length > 0 },
+      stopPortOwner: (o) => stopped.push(o), setTimeout: (f) => setImmediate(f),
+    });
+    assert.equal(await q.resolvePortConflict(), true, 'here already, with the box still open');
+    assert.deepEqual([q.up(), stopped, q.did], [[0], [], []]);
+    q.boxes[0].answer(0);
+    for (let i = 0; i < 4; i++) await settled();
+    assert.deepEqual([stopped, q.did, q.boxes.length], [[old], ['start', 'forget'], 1]);
+  });
+
+  it('"Stop it" on the new box is done, once; a click that the old one took as it went is not', async () => {
+    const q = question();
+    await q.startPrinting();
+    const old = q.boxes[0];
+    old.up = false;   // clicked just now: Windows has the answer, the app not yet
+    await q.startPrinting();
+    old.answer(0);
+    await settled();
+    assert.deepEqual([q.did, q.up()], [[], [1]], 'the question is still there');
+    q.boxes[1].answer(0);
+    await settled();
+    assert.deepEqual(q.did, ['stop it', 'forget']);
   });
 
   it('the one of the launch counts too, and one stays one while its answer is carried out', async () => {
@@ -264,15 +311,34 @@ describe('the question about another program in the way', () => {
     const q = question({ watch: { stopItAndContinue: () => new Promise((r) => { over = r; }) } });
     await q.resolvePortConflict();
     await q.startPrinting();
-    assert.equal(q.boxes.length, 1);
-    q.boxes[0].answer(0);
+    await settled();
+    assert.deepEqual([q.boxes.length, q.up()], [2, [1]], 'the check-in page opens over the one of the launch');
+    q.boxes[1].answer(0);
     await settled();
     await q.startPrinting();
-    assert.equal(q.boxes.length, 1, 'it is stopping the program, or asks again with its name');
+    assert.deepEqual([q.boxes.length, q.up()], [2, []], 'it is stopping the program');
     over();
     await settled();
+    assert.deepEqual(q.did, ['forget']);
     await q.startPrinting();
-    assert.equal(q.boxes.length, 2);
+    assert.deepEqual(q.up(), [2]);
+  });
+
+  it('the second box, which asks again with the program\'s name, comes to the front the same way', async () => {
+    const old = { pid: 7, name: 'old.exe' };
+    let first = null;   // who holds the port cannot be told at first
+    const q = question({ watch: { stopItAndContinue: serverWatch.stopItAndContinue, findPortOwnerFirst: async () => first, findPortOwnerQuick: async () => old } });
+    await q.startPrinting();
+    assert.match(q.boxes[0].message, /in the way: another program\.$/);
+    q.boxes[0].answer(0);
+    await settled();
+    assert.deepEqual(q.up(), [1]);
+    assert.match(q.boxes[1].message, /in the way: old\.exe \(PID 7\)\.$/);
+    first = old;
+    await q.startPrinting();
+    await settled();
+    assert.deepEqual([q.boxes.length, q.up(), q.did], [3, [2], []]);
+    assert.match(q.boxes[2].message, /old\.exe \(PID 7\)\.$/);
   });
 
   it('a port that is free again is just used, with the question still open', async () => {

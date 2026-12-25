@@ -710,10 +710,13 @@ function stopPortOwner(owner) {
 
 /**
  * Is another program in the way? Says so (true), and asks a person who is there whether to stop it. One
- * question at a time: while it is open (or what follows the answer still goes on), a press brings no second one.
+ * question at a time. A press while its box waits for a click takes that box away and brings a new one: the
+ * old one can lie behind the check-in page, where nobody sees it, and a box cannot be called to the front.
+ * While the answer is being carried out a press brings nothing.
  */
-let portQuestion = null;
+let portQuestion = null;   // { box }: what takes the box away (an AbortController), null while the answer is carried out
 async function resolvePortConflict({ asked = false } = {}) {
+  const before = portQuestion;   // the one that was there when the person pressed
   if (process.platform !== 'win32') return false;
   if (await serverWatch.isPortFree(PORT)) return false;
   const owner = await serverWatch.findPortOwnerFirst(PORT);
@@ -727,21 +730,36 @@ async function resolvePortConflict({ asked = false } = {}) {
     console.warn(`[port] Port ${PORT} is in use by ${desc}; auto-start continues without the dialog.`);
     return true;
   }
-  if (portQuestion) return true;   // looked at after the two asks above: two presses may be here at once
+  if (portQuestion) {
+    // One that came during the two looks above (two presses at once) is in front already.
+    if (portQuestion !== before || !portQuestion.box) return true;
+    portQuestion.box.abort();
+  }
+  const mine = { box: null };
+  portQuestion = mine;
+  /** The box, about this program: true for "Stop it". One that was taken away says nothing any more. */
+  const ask = async (program, detail) => {
+    mine.box = new AbortController();
+    try {
+      const { response } = await dialog.showMessageBox({
+        type: 'warning',
+        title: APP_NAME,
+        message: `Name tags cannot print. Another program is in the way: ${program}.`,
+        detail,
+        buttons: ['Stop it', 'Leave it'],
+        defaultId: 0,
+        cancelId: 1,
+        signal: mine.box.signal,
+      });
+      return response === 0 && portQuestion === mine;
+    } finally { mine.box = null; }
+  };
   // The box is shown beside the start, never in front of it: after an update nobody is at the
   // desk to click, and a start that waited for the click held back the server, the TV and this
   // computer's settings row. The server starts at once (and the watchdog retries it each minute);
   // a click on "Stop it" stops the other program and starts the server again.
-  portQuestion = dialog.showMessageBox({
-    type: 'warning',
-    title: APP_NAME,
-    message: `Name tags cannot print. Another program is in the way: ${desc}.`,
-    detail: 'This is usually an older copy of this app that is still running. Stop it, so that name tags can print?',
-    buttons: ['Stop it', 'Leave it'],
-    defaultId: 0,
-    cancelId: 1,
-  }).then(async ({ response }) => {
-    if (response !== 0) return;
+  ask(desc, 'This is usually an older copy of this app that is still running. Stop it, so that name tags can print?').then(async (yes) => {
+    if (!yes) return;
     // The box may have sat on screen while the watchdog started the server, or the other program may
     // be gone or changed. src/server-watch.js decides: it stops only the same program (number and
     // name), starts the server when the port is free, and otherwise says what is in the way.
@@ -750,20 +768,13 @@ async function resolvePortConflict({ asked = false } = {}) {
       isPortFree: () => serverWatch.isPortFree(PORT),
       lookNow: () => serverWatch.findPortOwnerQuick(PORT),
       stop: stopPortOwner,
-      ask: (program) => dialog.showMessageBox({
-        type: 'warning',
-        title: APP_NAME,
-        message: `Name tags cannot print. Another program is in the way: ${program.name} (PID ${program.pid}).`,
-        detail: 'Stop it, so that name tags can print?',
-        buttons: ['Stop it', 'Leave it'],
-        defaultId: 0,
-        cancelId: 1,
-      }).then((r) => r.response === 0).catch(() => false),
+      ask: (program) => ask(`${program.name} (PID ${program.pid})`, 'Stop it, so that name tags can print?').catch(() => false),
       wait: (ms) => new Promise((r) => setTimeout(r, ms)),
       start: () => startServer(loadConfig() || {}),
       say: (message) => dialog.showMessageBox({ type: 'warning', title: APP_NAME, message, buttons: ['OK'] }).catch(() => {}),
     });
   }).catch((e) => console.warn('[port] The question box failed:', e && e.message)).finally(() => {
+    if (portQuestion !== mine) return;   // a press asked it anew: that one is the question now
     portQuestion = null;
     if (corner) corner.forget();   // "Answer the question on the screen." is no longer so
   });
