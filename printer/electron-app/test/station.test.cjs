@@ -17,7 +17,7 @@ describe('the station in the tray', () => {
 
   it('a computer that cannot keep a key safely says so and offers nothing', () => {
     const items = stationMenuItems({ station: 'refused', error: 'This computer cannot keep a secret key safely', history: 'locked', check: 0 });
-    assert.match(items[0].label, /cannot be a print station/);
+    assert.match(items[0].label, /cannot print the church/);
     assert.ok(items.every((i) => !i.action));
     assert.match(stationSummary({ station: 'refused' }), /refused/);
   });
@@ -49,7 +49,7 @@ describe('the station in the tray', () => {
 
   it('the import result is in plain words', () => {
     assert.match(importResultText({ ok: true, rows: 12, stored: 10, duplicates: 2 }), /Imported 12 records \(10 new, 2 already there\)/);
-    assert.match(importResultText({ ok: true, rows: 0 }), /nothing on this laptop/);
+    assert.match(importResultText({ ok: true, rows: 0 }), /nothing on this computer/);
     assert.match(importResultText({ ok: false, missing: true, error: 'x' }), /cannot take the import yet/);
     assert.equal(importResultText({ ok: false, error: 'This computer is not signed in.' }), 'This computer is not signed in.');
   });

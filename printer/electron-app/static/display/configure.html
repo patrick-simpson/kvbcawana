@@ -78,7 +78,7 @@
     <div class="status" id="status" aria-live="polite">&nbsp;</div>
 
     <section>
-      <h2 id="screen-h">Screen on this PC</h2>
+      <h2 id="screen-h">Screen on this computer</h2>
       <div class="options" role="radiogroup" aria-labelledby="screen-h" id="screens"></div>
       <p class="hint" id="screen-when">&nbsp;</p>
     </section>
@@ -106,7 +106,7 @@
     <section>
       <h2>Shut down</h2>
       <label class="switch">
-        <span>Shut this PC down on club nights</span>
+        <span>Shut this computer down on club nights</span>
         <input type="checkbox" id="sd-on" role="switch">
       </label>
       <div class="time">
@@ -177,7 +177,7 @@
 
     const m = $('monitor');
     m.classList.toggle('none', !state.monitor);
-    m.textContent = state.monitor || (state.monitors > 1 ? 'None chosen yet' : 'This PC\u2019s only screen');
+    m.textContent = state.monitor || (state.monitors > 1 ? 'None chosen yet' : 'This computer\u2019s only screen');
 
     $('sd-on').checked = state.settings.shutdown.enabled;
     if (document.activeElement !== $('sd-at')) $('sd-at').value = state.settings.shutdown.at;

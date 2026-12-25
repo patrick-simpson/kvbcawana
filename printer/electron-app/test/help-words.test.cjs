@@ -1,0 +1,319 @@
+'use strict';
+// The words volunteers and the owner read in the documents must match what the
+// app does. These tests read the files as text (nothing starts, nothing prints).
+// Each one is a mistake that was really made once; the finding is named beside it.
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+
+const PRINTER = path.resolve(__dirname, '..', '..');
+const read = (rel) => fs.readFileSync(path.join(PRINTER, rel), 'utf8');
+const DOCS = ['docs/NIGHT-OF.md', 'docs/SETUP.md', 'TROUBLESHOOTING.md', 'README.md', 'SECURITY.md'];
+
+describe('the documents agree the Chrome extension is back (written-help-2)', () => {
+  it('no document says there is no extension, nothing to load, or that removing it is harmless', () => {
+    for (const rel of DOCS) {
+      const text = read(rel).replace(/\s+/g, ' ');
+      assert.doesNotMatch(text, /no Chrome extension/i, `${rel} says there is no Chrome extension`);
+      assert.doesNotMatch(text, /nothing to load in Chrome/i, `${rel} says there is nothing to load`);
+      assert.doesNotMatch(text, /it is harmless, and you may remove it/i, `${rel} says to remove it`);
+      assert.doesNotMatch(text, /remove it whenever you like/i, `${rel} says to remove it`);
+      assert.doesNotMatch(text, /with it gone/i, `${rel} says the extension is gone`);
+    }
+  });
+
+  it('the setup guide tells a new laptop to load the extension folder the app writes', () => {
+    const setup = read('docs/SETUP.md').replace(/\s+/g, ' ');
+    assert.match(setup, /load it in Chrome once/i);
+    assert.match(setup, /Load unpacked/);
+    assert.match(setup, /%APPDATA%\\awana-label-printer\\chrome-extension/);
+    const guide = read('components/InstallGuide.tsx').replace(/\s+/g, ' ');
+    assert.match(guide, /chrome-extension/);
+  });
+
+  it('the pages say Chrome restarts after an update that changes the extension, not once and not every update (words-2)', () => {
+    const guide = read('components/InstallGuide.tsx').replace(/\s+/g, ' ');
+    assert.doesNotMatch(guide, /restarts Chrome once/);
+    assert.doesNotMatch(guide, /after every update/);
+    assert.match(guide, /restarts Chrome after an update that changes the extension/);
+    for (const rel of ['docs/SETUP.md', 'TROUBLESHOOTING.md']) {
+      const t = read(rel).replace(/\s+/g, ' ');
+      assert.doesNotMatch(t, /(After every app update|Every app update changes)/, `${rel} says every update restarts Chrome`);
+      assert.match(t, /update (that )?changes the extension/, rel);
+    }
+    assert.match(read('electron-app/static/help.json'), /After some updates Chrome closes/);
+  });
+
+  it('SECURITY.md names the one extension origin that may call POST /print', () => {
+    const sec = read('SECURITY.md').replace(/\s+/g, ' ');
+    assert.match(sec, /exactly one extension origin/);
+    // the code really does that: the id and the route
+    const security = read('print-server/security.js');
+    assert.match(security, /EXTENSION_ORIGIN/);
+    assert.match(security, /POST \/print|extensionRoute/);
+  });
+});
+
+describe('the documents name only buttons and places that exist (written-help-5)', () => {
+  const tray = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const cards = fs.readFileSync(path.resolve(PRINTER, '..', 'lobby/src/components/settings/ChurchCards.jsx'), 'utf8');
+
+  it('the reprint card is called Reprint a name tag, never Tonight\'s prints', () => {
+    assert.match(cards, /title="Reprint a name tag"/);
+    for (const rel of DOCS) assert.doesNotMatch(read(rel), /Tonight[’']s prints/, `${rel} names a card that has no such title`);
+  });
+
+  it('Print failures tonight is not named as a place: it is only a label for a list that shows when a tag failed', () => {
+    for (const rel of DOCS) assert.doesNotMatch(read(rel), /\*Print\s+failures tonight\*/, rel);
+  });
+
+  it('the tray item is Settings page..., and the install steps use that name', () => {
+    assert.match(tray, /label: 'Settings page\.\.\.'/);
+    const guide = read('components/InstallGuide.tsx');
+    assert.doesNotMatch(guide, /tray’s <strong>Settings<\/strong>/);
+    assert.match(guide, /<strong>Settings page\.\.\.<\/strong>/);
+    assert.doesNotMatch(read('docs/SETUP.md'), /tray's \*\*Settings \(/);
+  });
+
+  it('the update words are the ones the tray shows, and the wait is the ten-minute check, not a minute or two', () => {
+    assert.match(tray, /label: 'Update ready, restarting\.\.\.'/);
+    for (const rel of DOCS) {
+      const text = read(rel);
+      assert.doesNotMatch(text, /Updating to vX/, `${rel} quotes text the tray never shows`);
+      assert.doesNotMatch(text, /within a minute or two/, `${rel} promises an update faster than the ten-minute check`);
+    }
+  });
+
+  it('TROUBLESHOOTING sends nobody to log lines, netstat or npm run dev: none of them can be found or used', () => {
+    const t = read('TROUBLESHOOTING.md');
+    assert.doesNotMatch(t, /netstat/);
+    assert.doesNotMatch(t, /POST \/print/);
+    assert.doesNotMatch(t, /DYMO LabelWriter 450/);
+    assert.doesNotMatch(t, /npm run dev/);
+    assert.doesNotMatch(t, /port 3456 isn't blocked/i);
+  });
+
+  it('the wizard does not promise Chrome opens by itself when the computer starts', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'static', 'setup.html'), 'utf8');
+    assert.doesNotMatch(html, /Opens in Chrome when the computer starts/);
+  });
+});
+
+describe('one checklist line and no wrong numbers in the README (written-help-6)', () => {
+  it('the release steps ask whether the help changed', () => {
+    const rules = fs.readFileSync(path.resolve(PRINTER, '..', 'docs/rules/printer.md'), 'utf8');
+    assert.match(rules, /did this release change what the help says\?/);
+  });
+
+  it('the README names the dependencies and the print resolution the code really has', () => {
+    const readme = read('README.md');
+    const server = JSON.parse(read('print-server/package.json'));
+    assert.ok(server.dependencies['@napi-rs/canvas'] && server.dependencies.express);
+    assert.doesNotMatch(readme, /puppeteer/i);
+    assert.doesNotMatch(readme, /300 DPI/);
+    assert.match(readme, /203 DPI/);
+    assert.match(readme, new RegExp(`Node\\.js ${String(server.engines.node).replace(/\D/g, '')} or newer`));
+  });
+});
+
+describe('the public Test connection button promises only what it proves (written-help-7)', () => {
+  const guide = read('components/InstallGuide.tsx').replace(/\s+/g, ' ');
+  it('it no longer says everything is wired up or shows a green Connected for any answer', () => {
+    assert.doesNotMatch(guide, /wired up/);
+    assert.doesNotMatch(guide, /Connected: /);
+  });
+  it('it says plainly that it does not check the sign-in or the label printer', () => {
+    assert.match(guide, /does not check the sign-in or the label printer/);
+  });
+  it('on a failure it sends the helper to the check-in computer, not "this computer"', () => {
+    assert.match(guide, /Open this page on the check-in computer/);
+    assert.doesNotMatch(guide, /running on this computer as a print server/);
+  });
+});
+
+describe('the split case is written down (written-help-4)', () => {
+  it('NIGHT-OF and SETUP both say that phones can check in while the laptop prints nothing, and to use paper', () => {
+    const night = read('docs/NIGHT-OF.md').replace(/\s+/g, ' ');
+    assert.match(night, /laptop loses the internet but the phones still have it/);
+    assert.match(night, /use the paper way too/);
+    const setup = read('docs/SETUP.md').replace(/\s+/g, ' ');
+    assert.match(setup, /no internet on the laptop, the page still checks children in from a phone, but nothing prints/);
+  });
+});
+
+describe('somebody is told what to do about the check-in laptop\'s disk (safety-3)', () => {
+  it('SETUP has the steps and the recovery key warning, and SECURITY links to them', () => {
+    const setup = read('docs/SETUP.md').replace(/\s+/g, ' ');
+    assert.match(setup, /## 5\. Lock the disk on the check-in laptop/);
+    assert.match(setup, /Device encryption/);
+    assert.match(setup, /BitLocker/);
+    assert.match(setup, /recovery key/);
+    assert.match(setup, /Not only on this laptop/);
+    const sec = read('SECURITY.md').replace(/\s+/g, ' ');
+    assert.match(sec, /SETUP\.md#5-lock-the-disk-on-the-check-in-laptop/);
+  });
+  it('the anchor SECURITY links to is a real heading', () => {
+    const slug = (h) => h.toLowerCase().replace(/[^a-z0-9 -]/g, '').replace(/ /g, '-');
+    const heads = read('docs/SETUP.md').split(/\r?\n/).filter((l) => l.startsWith('## ')).map((l) => slug(l.slice(3)));
+    assert.ok(heads.includes('5-lock-the-disk-on-the-check-in-laptop'), heads.join(', '));
+  });
+});
+
+describe('what is kept, and how to clear a computer that leaves (safety-4)', () => {
+  it('SECURITY lists attendance.json under data at rest and under retention', () => {
+    const sec = read('SECURITY.md').replace(/\s+/g, ' ');
+    assert.match(sec, /`attendance\.json` and `leaders\.json` are plain files/);
+    assert.match(sec, /`attendance\.json` \(the attendance ledger[^)]*\) is \*\*never pruned\*\*/);
+    assert.match(sec, /### Before this computer leaves the church/);
+    assert.match(sec, /Reset this PC/);
+  });
+  it('the ledger really is never pruned (the sentence is true)', () => {
+    const ledger = read('print-server/server/ledger.js');
+    assert.match(ledger, /dates\[\] per kid/);
+    assert.match(ledger, /dates\[\] is never pruned/);
+    assert.doesNotMatch(ledger.replace(/^\s*\/\/.*$/gm, ''), /prune|slice\(-/i);
+  });
+  it('SETUP points at that note, and the anchor is a real heading', () => {
+    const setup = read('docs/SETUP.md');
+    assert.match(setup, /SECURITY\.md#before-this-computer-leaves-the-church/);
+    assert.match(setup, /## 6\. Before this computer leaves the church/);
+  });
+});
+
+describe('static/help.json: the eight problem cards (written-help-1)', () => {
+  const help = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'static', 'help.json'), 'utf8'));
+  const REPO = path.resolve(PRINTER, '..');
+  const expand = (s) => s.replace(/\[\[(\w+)\]\]/g, (_, k) => {
+    assert.ok(help.names[k], `[[${k}]] is not in names`);
+    return help.names[k].text;
+  });
+  const cardText = (c) => [c.title, c.see, ...c.steps, c.warning, c.note].filter(Boolean).map(expand);
+  const allText = () => [
+    ...help.before, help.paper.title, ...help.paper.steps, ...help.problems.flatMap(cardText),
+  ].map(expand);
+
+  it('has the eight cards in the planned order, and the paper way comes before them', () => {
+    assert.deepEqual(help.problems.map((p) => p.id),
+      ['stopped', 'one', 'internet', 'check', 'signedout', 'closed', 'hardware', 'tv']);
+    const keys = Object.keys(help);
+    assert.ok(keys.indexOf('paper') < keys.indexOf('problems'));
+    assert.match(help.paper.title, /always gets a tag/);
+  });
+
+  it('every card is under 60 words', () => {
+    for (const c of help.problems) {
+      const words = cardText(c).join(' ').split(/\s+/).filter(Boolean).length;
+      assert.ok(words < 60, `${c.id} has ${words} words`);
+    }
+  });
+
+  it('every button name used is in names, and is still the text of the file it names', () => {
+    for (const [key, n] of Object.entries(help.names)) {
+      const text = fs.readFileSync(path.join(REPO, n.in), 'utf8');
+      assert.ok(text.includes(n.text), `${key}: "${n.text}" is no longer in ${n.in}`);
+    }
+    const { _about, ...rest } = help;
+    const used = JSON.stringify(rest).match(/\[\[(\w+)\]\]/g) || [];
+    assert.ok(used.length > 10);
+    for (const u of used) assert.ok(help.names[u.slice(2, -2)], `${u} is not in names`);
+  });
+
+  it('the words are plain: no technical words, no dashes as punctuation, no long sentences', () => {
+    const TECH = /\b(port|server|log|logs|IPC|cache|queue|sync|worker|cloud|URL|localhost|API|HTTP)\b/i;
+    for (const line of allText()) {
+      assert.doesNotMatch(line, TECH, line);
+      assert.doesNotMatch(line, /[\u2014\u2013]| - /, `dash in: ${line}`);
+      for (const sentence of line.split(/(?<=[.?!])\s+/)) {
+        const n = sentence.split(/\s+/).filter(Boolean).length;
+        assert.ok(n <= 18, `${n} words: ${sentence}`);
+      }
+    }
+  });
+
+  it('a step nobody has tried on the printer is listed as untried and is not in any card', () => {
+    assert.ok(help.untried.length >= 2);
+    const all = allText().join(' ');
+    assert.doesNotMatch(all, /bluetooth|pair\b|pairing/i);
+    assert.doesNotMatch(all, /come out by themselves/i);
+    for (const u of help.untried) assert.ok(u.what && u.why);
+  });
+
+  it('is shipped inside the installer (static/** is in build.files)', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+    assert.ok(pkg.build.files.includes('static/**'));
+  });
+
+  it('the check-in page really has a Reprint a name tag section, and its names are tapped, not a Reprint button', () => {
+    const phone = fs.readFileSync(path.join(PRINTER, 'print-server/public/phone.html'), 'utf8');
+    assert.match(phone, /<h3>Reprint a name tag<\/h3>/);
+    const one = help.problems.find((p) => p.id === 'one').steps.join(' ');
+    assert.match(one, /Tap the child's name/);
+    assert.doesNotMatch(one, /Tap \[\[reprint\]\]/);
+  });
+});
+
+describe('one word per thing in the app\'s own windows, tray and messages (one-family-2)', () => {
+  // The app says "this computer", never "this PC" or "this laptop", and "the
+  // church service", never "the sync service". Comments are the maintainer's
+  // and may use any word.
+  const BANNED = /\bthis pc\b|this laptop|print station|name tag printer|sync service|desk laptop/i;
+  const APP = path.resolve(__dirname, '..');
+  const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    if (e.name === 'node_modules' || e.name === 'dist' || e.name === 'test') return [];
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) return files(p);
+    return /\.(js|cjs|mjs|jsx|html)$/.test(e.name) ? [p] : [];
+  });
+  const withoutComments = (s) => s
+    .replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ''))
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ''))
+    .split('\n').map((l) => l.replace(/(^|[^:'"`\\])\/\/.*$/, '$1')).join('\n');
+
+  it('finds the files it is meant to scan', () => {
+    assert.ok(files(APP).length > 40);
+  });
+
+  it('no banned word in anything the app shows or says', () => {
+    const hits = [];
+    for (const f of files(APP)) {
+      withoutComments(fs.readFileSync(f, 'utf8')).split('\n').forEach((l, i) => {
+        if (BANNED.test(l)) hits.push(`${path.relative(APP, f)}:${i + 1}: ${l.trim().slice(0, 120)}`);
+      });
+    }
+    assert.deepEqual(hits, []);
+  });
+
+  it('the scan really catches a banned word and lets a comment through', () => {
+    assert.ok(BANNED.test(withoutComments("label: 'Set up this PC'")));
+    assert.ok(!BANNED.test(withoutComments("// this PC was the old word\nconst a = 1;")));
+  });
+});
+
+describe('the troubleshooting guide says where the log is (words-1)', () => {
+  it('does not claim the app shows no log, and names the Screens log', () => {
+    const text = read('TROUBLESHOOTING.md').replace(/\s+/g, ' ');
+    assert.doesNotMatch(text, /no log lines/i);
+    assert.match(text, /Computers part of .{1,60}Screens: find the row for the computer that runs the TV, then \*Show the display log\*/);
+    assert.doesNotMatch(text, /display log for a TV is at/i);
+    const screens = fs.readFileSync(path.resolve(PRINTER, '..', 'lobby/src/components/settings/screens.jsx'), 'utf8');
+    assert.match(screens, /Show the display log/);
+    // the button is rendered only on computer rows, which sit under the "Computers" heading
+    assert.match(screens, /screen\.kind === 'computer' && <DisplayLog/);
+    assert.match(screens, /kind: 'computer', title: 'Computers'/);
+  });
+});
+
+describe('every place that says "I looked at it" says where the button is (words-3)', () => {
+  it('help card, NIGHT-OF and TROUBLESHOOTING give the settings path and the tray item', () => {
+    const help = JSON.parse(read('electron-app/static/help.json'));
+    const card = help.problems.find((p) => p.id === 'check').steps.join(' ');
+    assert.match(card, /click \[\[lookedat\]\] under Printing, At the laptop, or the tray item/);
+    assert.equal(help.names.lookedat.where, 'settings page, Printing, At the laptop');
+    for (const rel of ['docs/NIGHT-OF.md', 'TROUBLESHOOTING.md']) {
+      const t = read(rel).replace(/\s+/g, ' ');
+      assert.match(t, /\*I looked at it\* \(settings page, Printing, At the laptop\), or click the tray item that says a label may not have come out/, rel);
+    }
+    assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'station.js'), 'utf8'), /may not have come out \(click when checked\)/);
+  });
+});

@@ -63,7 +63,7 @@ function createSyncSession({ userData, safeStorage, syncClient, fetchFn }) {
     if (!syncClient.normalizeSyncPassphrase(passphrase)) return { ok: false, error: 'Type the passphrase first.' };
     const url = await syncUrl();
     if (url === null) return { ok: false, error: 'Could not reach awana.kvbchurch.org. Check this computer\'s internet connection.' };
-    if (url === '') return { ok: false, error: 'The sync service is not set up yet.' };
+    if (url === '') return { ok: false, error: 'The church service is not set up yet.' };
     const r = await syncClient.syncLogin(url, passphrase, { fetchFn });
     if (!r.ok) {
       const out = { ok: false, error: r.error || 'The sign-in did not work.' };

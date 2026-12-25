@@ -53,10 +53,10 @@ export function StatusCard({ health, api, onRefresh }) {
     onRefresh();
   });
   const clearQueue = () => run('clear', async () => {
-    if (!window.confirm('Clear every waiting print job on this printer?\n\nAny label still in the queue will NOT print. Use this after a jam or a paper-out, once the printer is fixed.')) return;
+    if (!window.confirm('Clear every waiting label on this printer?\n\nAny label still waiting will NOT print. If the printer is only off, turn it on and wait before you clear. Use this after a jam or a roll that ran out, once the printer is fixed.')) return;
     const r = await api('/printer/clear-queue', { method: 'POST', body: { confirm: true } });
     if (!r.ok) return setNote({ bad: true, text: r.error });
-    setNote({ text: `Removed ${r.data.removed} waiting job${r.data.removed === 1 ? '' : 's'}${r.data.failed ? ` (${r.data.failed} could not be removed)` : ''}.` });
+    setNote({ text: `Cleared ${r.data.removed} waiting label${r.data.removed === 1 ? '' : 's'}${r.data.failed ? ` (${r.data.failed} could not be cleared)` : ''}.` });
     onRefresh();
   });
   const tune = () => run('tune', async () => {
@@ -99,7 +99,7 @@ export function StatusCard({ health, api, onRefresh }) {
       <div className="laptop-actions">
         <button type="button" className="ghost" onClick={testPrint} disabled={busy !== ''}>Print a test label</button>
         <button type="button" className="ghost" onClick={diagnostics} disabled={busy !== ''}>Run diagnostics</button>
-        <button type="button" className="ghost" onClick={clearQueue} disabled={busy !== ''}>Clear print queue</button>
+        <button type="button" className="ghost" onClick={clearQueue} disabled={busy !== ''}>Clear waiting labels</button>
         <button type="button" className="ghost" onClick={rehearsal} disabled={busy !== ''} aria-pressed={Boolean(health.rehearsal)}>
           {health.rehearsal ? 'Turn rehearsal mode off' : 'Rehearsal mode'}
         </button>
@@ -144,7 +144,7 @@ export function PrintersCard({ cfg, printers, save }) {
   return (
     <PanelCard title="Printers" tab="var(--brand-sparks)">
       <div className="field">
-        <label htmlFor={`${id}-tag`}>Name tag printer</label>
+        <label htmlFor={`${id}-tag`}>Label printer</label>
         <select id={`${id}-tag`} value={cfg.printerName || ''} onChange={pick('printerName')}>
           <option value="">{printers ? 'Windows default printer' : 'Could not list the printers'}</option>
           {tag.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -157,7 +157,7 @@ export function PrintersCard({ cfg, printers, save }) {
           <option value="">(no backup)</option>
           {backup.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
-        <span className="hint">Takes over when the name tag printer is offline.</span>
+        <span className="hint">Takes over when the label printer is offline.</span>
       </div>
       <Note note={note} />
     </PanelCard>

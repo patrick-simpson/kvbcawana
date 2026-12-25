@@ -187,7 +187,7 @@ export default function StatusPanel({ config, onReset }) {
 
         {/* Status card */}
         <div className="card">
-          <CornerTab>This PC</CornerTab>
+          <CornerTab>This computer</CornerTab>
           <div className="card-pad">
             <Row label="Printer"  value={health?.printer || config.printerName} />
             <Row label="Server"   value={SERVER} mono />

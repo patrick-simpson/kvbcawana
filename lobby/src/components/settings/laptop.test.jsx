@@ -80,7 +80,7 @@ describe('At the laptop', () => {
     render(<LaptopSection />);
     openIt();
     expect(await screen.findByText('Open this page on the check-in laptop for the printer itself.')).toBeTruthy();
-    expect(screen.queryByLabelText('Name tag printer')).toBeNull();
+    expect(screen.queryByLabelText('Label printer')).toBeNull();
     expect(s.calls.map((c) => c.path)).toEqual(['/health']);
   });
 
@@ -111,7 +111,7 @@ describe('At the laptop', () => {
     expect(await screen.findByText('The printer is out of labels')).toBeTruthy();
     expect(screen.getByText('Connect to the printer')).toBeTruthy();
     expect(screen.getByText(/Sign in under Account & app/)).toBeTruthy();
-    expect(screen.queryByLabelText('Name tag printer')).toBeNull();
+    expect(screen.queryByLabelText('Label printer')).toBeNull();
     expect(screen.queryByText(/publish token/i)).toBeNull();
     expect(s.calls.map((c) => c.path)).toEqual(['/health']);
   });
@@ -122,7 +122,7 @@ describe('At the laptop', () => {
     vi.stubGlobal('fetch', s.fn);
     render(<LaptopSection />);
     openIt();
-    expect((await screen.findByLabelText('Name tag printer')).value).toBe('Dock');
+    expect((await screen.findByLabelText('Label printer')).value).toBe('Dock');
     expect(s.calls.find((c) => c.path === '/config').headers.Authorization).toBe(`Sync ${SESSION}`);
   });
 
@@ -134,7 +134,7 @@ describe('At the laptop', () => {
     openIt();
     expect(await screen.findByText(/Sign in to the settings page again/)).toBeTruthy();
     expect(screen.queryByText(/publish token/i)).toBeNull();
-    expect(screen.queryByLabelText('Name tag printer')).toBeNull();
+    expect(screen.queryByLabelText('Label printer')).toBeNull();
   });
 
   it('signed in: the printer, labels, pickup list, schedule and tonight', async () => {
@@ -143,7 +143,7 @@ describe('At the laptop', () => {
     vi.stubGlobal('fetch', s.fn);
     render(<LaptopSection />);
     openIt();
-    const tag = await screen.findByLabelText('Name tag printer');
+    const tag = await screen.findByLabelText('Label printer');
     expect(tag.value).toBe('Dock');
     expect(screen.queryByRole('textbox', { name: 'Label footer' })).toBeNull();   // the new name tags have no footer line
     expect(screen.getByRole('checkbox', { name: 'Sparks' }).checked).toBe(true);
@@ -175,7 +175,7 @@ describe('At the laptop', () => {
     vi.stubGlobal('fetch', s.fn);
     render(<LaptopSection />);
     openIt();
-    fireEvent.change(await screen.findByLabelText('Name tag printer'), { target: { value: 'Spare' } });
+    fireEvent.change(await screen.findByLabelText('Label printer'), { target: { value: 'Spare' } });
     await waitFor(() => expect(s.calls.some((c) => c.method === 'POST' && c.path === '/config')).toBe(true));
     const post = s.calls.find((c) => c.method === 'POST' && c.path === '/config');
     expect(post.body).toEqual({ printerName: 'Spare' });
@@ -236,7 +236,7 @@ describe('At the laptop', () => {
     vi.stubGlobal('fetch', server().fn);
     render(<LaptopSection />);
     openIt();
-    await screen.findByLabelText('Name tag printer');
+    await screen.findByLabelText('Label printer');
     expect(screen.queryByText('PIN and keys')).toBeNull();
     expect(screen.queryByRole('link', { name: /print dashboard/i })).toBeNull();
     expect(document.body.innerHTML).not.toMatch(/localhost:3456\/#/);
@@ -357,7 +357,7 @@ describe('At the laptop', () => {
     vi.stubGlobal('fetch', server().fn);
     render(<LaptopSection />);
     openIt();
-    await screen.findByLabelText('Name tag printer');
+    await screen.findByLabelText('Label printer');
     expect(screen.queryByText('This laptop’s sign-in')).toBeNull();
     expect(screen.queryByLabelText('Church passphrase')).toBeNull();
   });

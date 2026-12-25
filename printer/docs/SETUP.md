@@ -8,26 +8,30 @@ The app opens its setup wizard on first start: the role (print server, display, 
 
 A laptop upgrading from an 8.x install is a print server with the display off and setup done, so it never sees the wizard or the display. The print server listens only on this computer, so Windows has nothing to ask about the network.
 
-The tray's **Settings (awana.kvbchurch.org/settings)** opens the one settings page, and its status window can print a test label.
+The tray's **Settings page...** opens the one settings page (awana.kvbchurch.org/settings). The status window (tray, Printing, *Print server status...*) can print a test label. A computer that also runs a screen has a second tray item, **Display settings...**: that one is for the screen, not the settings page.
 
 **Updates.** The app checks the update feed at awana.kvbchurch.org/updates/printer/ on every launch and every ten minutes after that, so a release reaches a laptop within about ten minutes. Nothing needs setting up.
 
-Updates install themselves within a minute or two of a release going out, **deliberately even mid-club-night**, since a release that ships while a club is running is almost always an urgent fix. A print server waits only while a label is in flight (a printing request still open, a job on the printer chain, a stretch reprint), capped at a minute; a display-only computer waits five seconds. The tray icon shows "Updating to vX… restarting" for those few seconds. The print server comes back up on its own within seconds; nobody needs to touch the laptop.
+Updates install themselves once downloaded, usually within about ten to twelve minutes of a release going out (the ten-minute check, the download, then up to a minute of waiting for a label), **deliberately even mid-club-night**, since a release that ships while a club is running is almost always an urgent fix. A print server waits only while a label is in flight (a printing request still open, a job on the printer chain, a stretch reprint), capped at a minute; a display-only computer waits five seconds. The tray menu shows "Update ready, restarting..." for those few seconds. The print server comes back up on its own within seconds; nobody needs to touch the laptop.
 
-## 2. No Chrome extension (since 10.0.0)
+## 2. The check-in extension (back since 12.10.0)
 
-There is nothing to load in Chrome. Check-in is **awana.kvbchurch.org/checkin**
-(§4); the sync service reads TwoTimTwo for the check-in work the extension used to do
-(check-ins made on TwoTimTwo's own page, the roster and completed books, the
-meeting report's award slips, the Trek and Journey check-out at 7:15 pm and
-hand check-outs on TwoTimTwo's Checkout page), and this computer prints the
-jobs it leases.
+Check-in is **awana.kvbchurch.org/checkin** (§4); the sync service reads
+TwoTimTwo for the roster, the completed books, the meeting report's award slips
+and the Trek and Journey check-out, and this computer prints the jobs it
+leases.
 
-A laptop that had the old extension needs nothing done: on its first 10.x
-launch the app turns the folder Chrome loaded it from
-(`%APPDATA%\awana-label-printer\chrome-extension`) into a stub that does
-nothing and restarts Chrome once. The entry may stay in `chrome://extensions`;
-remove it whenever you like.
+A check-in made on TwoTimTwo's own page, in this laptop's Chrome, prints a tag
+only through the KVBC Kids Check-in Extension. The app writes it into
+`%APPDATA%\awana-label-printer\chrome-extension` on every start and keeps it up
+to date. **On a new or replacement laptop, load it in Chrome once:** open
+`chrome://extensions`, turn on Developer mode, choose Load unpacked and pick
+that folder. A laptop that already had it needs nothing done. Do not remove it
+from `chrome://extensions`: without it, a check-in made on TwoTimTwo's own page
+prints nothing.
+
+When an app update changes the extension, the app closes Chrome and opens it
+again so the new version loads. An update that does not change it leaves Chrome alone.
 
 ## 3. Settings: awana.kvbchurch.org/settings
 
@@ -46,8 +50,9 @@ prints: the desk uses the paper sheet ([NIGHT-OF.md](NIGHT-OF.md#paper-sheet-whe
 What Printing holds (the church-wide settings work from any device; *At the laptop* needs this computer):
 
 - **This laptop** — status and warnings, a test label, diagnostics, *Clear
-  print queue*, the test tune, **Rehearsal mode** (every label a TEST label,
-  nothing recorded, off by itself after 2 hours), and tonight's print failures.
+  waiting labels*, the test tune, **Rehearsal mode** (every label a TEST label,
+  nothing recorded, off by itself after 2 hours), and a list of tonight's
+  print failures (shown only when a tag failed).
 - **This laptop’s sign-in** (At the laptop) — this laptop's own sign-in. If the church passphrase is
   ever changed, sign the laptop in again here with the new one. (A computer
   that has never been signed in is signed in by the app's setup wizard: tray →
@@ -91,8 +96,9 @@ The page's **+** menu prints a **walk-in name tag** (welcomed, never counted),
 a **leader tag** (never counted) and a **custom label**, each a sealed job to
 the print stations. The Tonight list shows who is checked in, with Undo
 check-in. How volunteers use it on club night is in [NIGHT-OF.md](NIGHT-OF.md).
-With the laptop off the page still checks children in, but nothing prints until
-the laptop is back.
+With the laptop off, or with no internet on the laptop, the page still checks
+children in from a phone, but nothing prints until the laptop is back. Use the
+paper way for those children ([NIGHT-OF.md](NIGHT-OF.md#paper-sheet-when-the-internet-is-down)).
 
 Leaders who have had a tag printed are remembered in the church settings
 (names only, no contact details) and offered back as chips on /checkin and the
@@ -101,7 +107,19 @@ settings page. Every club list reads the one club table (`shared/clubs.js`).
 See [SECURITY.md](../SECURITY.md) for the full trust model, what it
 deliberately does not defend against, and the fork checklist.
 
-## 5. Church configuration
+## 5. Lock the disk on the check-in laptop
+
+The roster, the allergy notes, guardian contacts and the history sit as plain files on this laptop. If the laptop is stolen and its disk is not encrypted, anyone can read them. Do this once, well before a club night:
+
+1. Open Windows Settings, Privacy & security, **Device encryption** and turn it on. On Windows 11 Pro there may be no such page: search the Start menu for **BitLocker** and turn it on for drive C.
+2. When Windows shows the **recovery key**, save it where the church can find it (printed and kept in the church office, or on the Microsoft account page the laptop signs in to). Not only on this laptop. Without it, a laptop that asks for the key on a club night stays locked.
+3. The app does not check this for you. Look once a season.
+
+## 6. Before this computer leaves the church
+
+Uninstalling the app does not remove the children's records: they stay in `%APPDATA%\awana-label-printer\`. When a computer is given away, sold or thrown out, forget it on the settings page (under Screens, if it is listed), then use Windows' **Reset this PC** and choose **Remove everything**. See [SECURITY.md](../SECURITY.md#before-this-computer-leaves-the-church).
+
+## 7. Church configuration
 
 `print-server/church-config.json` — check-in URL, club-night windows
 (when live broadcasts run), shares club ids, the live channel's name (`pusherChannel`). Baked

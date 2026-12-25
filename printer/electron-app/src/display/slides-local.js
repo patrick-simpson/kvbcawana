@@ -444,7 +444,7 @@ function createSlidesLocal(deps = {}) {
       } catch { log('slides: the notes could not be sent; the slides go up without them'); }
       const put = await call('/result', { method: 'PUT', headers: { 'Content-Type': 'application/pdf' }, body: pdf });
       log(`slides: sent the slides, ${pdf.length} bytes: HTTP ${put.status}`);
-      if (!put.ok) throw new SlidesFailure('convert', `The sync service did not take the PDF (HTTP ${put.status}).`);
+      if (!put.ok) throw new SlidesFailure('convert', `The church service did not take the PDF (HTTP ${put.status}).`);
       return { ok: true };
     } catch (e) {
       const reason = e instanceof SlidesFailure ? e.reason : 'convert';

@@ -9,17 +9,19 @@ Having issues with KVBC Awana's label printing? This guide covers common problem
 This is Windows being cautious about a new community-built app — the installer is not signed with a
 paid certificate. Click **More info**, then **Run anyway** (the install steps are in the [README](README.md#install)). It only appears on first install.
 
-After that the app updates itself, including mid-club-night (how it does so is in [SETUP.md §1](docs/SETUP.md#1-first-start-and-updates)). If you'd rather it not surprise you, watch the tray icon — it shows "Updating to vX… restarting" for the few seconds before it happens.
+If there is no **Run anyway** button, Windows 11's Smart App Control is probably blocking the installer. Ask a director first, then open Windows Security, App & browser control, Smart App Control settings, choose **Off** and run the installer again.
+
+After that the app updates itself, including mid-club-night (how it does so is in [SETUP.md §1](docs/SETUP.md#1-first-start-and-updates)). If you'd rather it not surprise you, watch the tray menu: under App it shows "Update ready, restarting..." for the few seconds before it happens.
 
 ### Phones can't open the check-in page
 
 Phones use **awana.kvbchurch.org/checkin** on any network. There is no address to find on the laptop, no PIN and no Wi-Fi setting any more: the print server listens only on the laptop itself (owner, 2026-10-11: online only), so an old bookmark to `http://<laptop-ip>:3456/phone` will not load. Send the phone to awana.kvbchurch.org/checkin instead. If that page itself will not load, the phone has no internet; check it is on the church Wi-Fi or mobile data.
 
-**With no internet at the church** nothing checks in or prints (since 10.0.0 there is no Chrome extension on the laptop): use the paper sheet ([NIGHT-OF.md](docs/NIGHT-OF.md#paper-sheet-when-the-internet-is-down)).
+**With no internet at the church** nothing checks in or prints: use the paper sheet ([NIGHT-OF.md](docs/NIGHT-OF.md#paper-sheet-when-the-internet-is-down)).
 
-### The old Chrome extension is still listed in Chrome
+### A check-in made on TwoTimTwo's own page printed nothing
 
-KVBC Awana 10.0.0 retired the "KVBC Kids Check-in Extension". On its first launch it empties the folder Chrome loaded the extension from (`%APPDATA%\awana-label-printer\chrome-extension`), leaving a stub that does nothing, and restarts Chrome once so the old code stops. The entry may stay in `chrome://extensions`; it is harmless, and you may remove it.
+The "KVBC Kids Check-in Extension" prints that tag. The app keeps its folder (`%APPDATA%\awana-label-printer\chrome-extension`) up to date, but Chrome has to load it once: open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick that folder (a new or replacement laptop needs this). Do not remove it from `chrome://extensions`. After an app update that changes the extension, the app closes Chrome and opens it again so the new version loads.
 
 ### "Port 3456 is in use" dialog at startup
 
@@ -85,15 +87,9 @@ report it: the service's readers need an update.
 
 ### "Connection refused" or "Server not reachable"
 
-**Problem:** The settings page or the test button says the print server can't be reached.
+**Problem:** The settings page says the print server can't be reached.
 
-**Solution:**
-1. Make sure the KVBC Awana app is running (its tray icon); launch it again if not
-2. Check that port 3456 isn't blocked:
-   ```powershell
-   netstat -ano | findstr 3456
-   ```
-   If something else is using it, close that application
+**Solution:** Make sure the KVBC Awana app is running (its tray icon, near the clock). Launch it again from the desktop if the icon is missing. Open the settings page in Chrome on this same computer: opened on another device, *At the laptop* can only say to use the check-in computer.
 
 ---
 
@@ -106,29 +102,16 @@ report it: the service's readers need an update.
 2. Is the laptop signed in to the sync service? The settings page → Printing →
    At the laptop → *This laptop's sign-in*.
 3. The settings page → Printing → At the laptop shows the printer, its
-   warnings and *Print failures tonight*. **CHECK THE PRINTER** means a label
+   warnings and a list of the tags that failed tonight (shown only when one failed). **CHECK THE PRINTER** means a label
    was sent and its outcome is unknown: look, reprint if it is missing, then
-   press *I looked at it*.
+   press *I looked at it* (settings page, Printing, At the laptop), or click the tray
+   item that says a label may not have come out.
 
 ---
 
 ## General Debugging
 
-### How to check server logs
-
-The app's status window (tray icon → *Print server status...*) and awana.kvbchurch.org/settings → Printing → At the laptop → *Run diagnostics* show what it is doing. Look for:
-- `Printer: DYMO LabelWriter 450` → Printer is configured
-- `POST /print` → Someone just tried to print
-- `Error: ...` → Something went wrong
-
----
-
-### How to test locally without TwoTimTwo
-
-1. Open the React app: Run `npm run dev` in a terminal
-2. You'll see a simulator with fake check-in data
-3. Click "Check In" to try the simulator
-4. The Test Connection button verifies the server is running
+The app's status window (tray icon → Printing → *Print server status...*) shows whether the print server is running and which printer it uses. awana.kvbchurch.org/settings → Printing → At the laptop → *Run diagnostics* lists four checks: server running, printer detected, roster loaded, label drawn. The display log is on the Computers part of awana.kvbchurch.org/settings → Screens: find the row for the computer that runs the TV, then *Show the display log*.
 
 ---
 
@@ -139,7 +122,6 @@ Before getting help, verify:
 - [ ] Printer is connected and appears in Windows Settings
 - [ ] Printer has paper
 - [ ] The KVBC Awana app is running (tray icon)
-- [ ] No other application is using port 3456
 - [ ] The laptop is signed in to the sync service (the settings page → Printing → At the laptop)
 
 ## Still Stuck?

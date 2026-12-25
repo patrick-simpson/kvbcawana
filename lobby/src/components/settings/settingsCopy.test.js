@@ -66,3 +66,19 @@ describe('settings copy: no stale words (comments excluded)', () => {
     expect(hits).toEqual([]);
   });
 });
+
+// one-family-2: one word per thing. The printer is "the label printer", the
+// church's own service is "the church service", and a computer is never "this
+// PC" or the "desk laptop". (The page still says "laptop" for the check-in
+// computer: that is the name of the At the laptop section and a larger change.)
+const ONE_WORD = /\bthis PC\b|name tag printer|print station|desk laptop|\bDisplay (from|until)\b/i;
+
+describe('settings copy: one word per thing (comments excluded)', () => {
+  for (const file of SOURCES) {
+    it(relative(ROOT, file), () => {
+      const code = withoutComments(readFileSync(file, 'utf8'));
+      const hit = code.split('\n').map((l, i) => ({ l, n: i + 1 })).filter(({ l }) => ONE_WORD.test(l));
+      expect(hit.map(({ n, l }) => `${n}: ${l.trim()}`)).toEqual([]);
+    });
+  }
+});

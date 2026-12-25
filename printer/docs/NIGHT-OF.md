@@ -2,9 +2,11 @@
 
 Print this page and tape it near the check-in laptop. Setup is in [SETUP.md](SETUP.md); problems are in [TROUBLESHOOTING.md](../TROUBLESHOOTING.md).
 
-Since KVBC Awana 10.0.0 there is no Chrome extension and no widget on the
-TwoTimTwo page. Check-in is **awana.kvbchurch.org/checkin**; the laptop's
-KVBC Awana prints the labels the check-in service sends it.
+Check-in is **awana.kvbchurch.org/checkin**; the laptop's KVBC Awana prints
+the labels the check-in service sends it. A small Chrome helper (the KVBC Kids
+Check-in Extension) also prints a tag when a child is checked in on
+TwoTimTwo's own page in this laptop's Chrome. The app keeps it up to date, and
+it must be loaded in Chrome once (SETUP.md, step 2).
 
 ## Before doors open (5 minutes)
 
@@ -25,8 +27,9 @@ KVBC Awana prints the labels the check-in service sends it.
 - Labels print by themselves, within seconds, when a child is checked in at
   /checkin (the desk or a volunteer's phone) or on TwoTimTwo's own check-in
   page.
-- **Label didn't print?** The settings page → Printing → *Tonight's
-  prints* (the passphrase opens the names) → **Reprint**.
+- **Label didn't print?** The settings page → Printing → *Reprint a name
+  tag*: find the child and press **Reprint**. (/checkin's **+** menu has the
+  same.)
 - **Kid not in the system?** /checkin → **+** → *Walk-in name tag*: type
   the first name, pick a club, print. They are greeted on the screens and
   never counted.
@@ -38,12 +41,17 @@ KVBC Awana prints the labels the check-in service sends it.
   printed before come back as chips; the **×** forgets one.
 - **CHECK THE PRINTER** on the tray or the settings page: a label went to the
   printer and the app could not tell whether it came out. Look at the
-  printer, reprint if it is missing, then press *I looked at it*.
+  printer, reprint if it is missing, then press *I looked at it* (settings page,
+  Printing, At the laptop), or click the tray item that says a label may not have
+  come out.
 
 ## Paper sheet when the internet is down
 
 Nothing checks in or prints without the internet: /checkin, TwoTimTwo and
-the print jobs all go through it. Keep this kit at the desk every week:
+the print jobs all go through it. One case looks different: the laptop loses
+the internet but the phones still have it (mobile data). /checkin then says
+the child is checked in, and no tag comes out. If tags stop coming out, use
+the paper way too. Keep this kit at the desk every week:
 
 - **TwoTimTwo's paper sign-in sheet**, printed beforehand while online:
   TwoTimTwo's Print Form page (`/clubber/checkin_form`, grouped by club),
@@ -71,9 +79,11 @@ The drill:
 2. Printer on, paper in, USB seated? The app retries by itself, and a
    backup printer (if one is set) takes over.
 3. The settings page (SETUP.md §3, in Chrome on this laptop) shows exactly
-   what's wrong — At the laptop (warnings, *Run diagnostics*) and *Print
-   failures tonight*. With no internet use the app's status window (tray →
-   *Print server status...*). Then
+   what's wrong — At the laptop, the *This laptop* card (its warnings, *Run
+   diagnostics*, and a list of the tags that failed tonight, shown only when
+   one failed). It needs the internet. With none, the app's status window
+   (tray → Printing → *Print server status...*) shows only whether the print
+   server is running, its printer, and a test label. Then
    [TROUBLESHOOTING.md](../TROUBLESHOOTING.md).
 
 **The screen never blocks the door.** Worst case: the paper sheet above.

@@ -31,33 +31,26 @@ No PowerShell, no Node.js install, no terminal window.
 
 ### With no internet
 
-Nothing at church checks in or prints without the internet (since 10.0.0 there is no Chrome extension on the laptop). The desk uses TwoTimTwo's paper sign-in sheet and hand-written name tags, and the sheet is keyed into TwoTimTwo when the connection is back ([NIGHT-OF.md](docs/NIGHT-OF.md#paper-sheet-when-the-internet-is-down)).
+Nothing at church checks in or prints without the internet. The desk uses TwoTimTwo's paper sign-in sheet and hand-written name tags, and the sheet is keyed into TwoTimTwo when the connection is back ([NIGHT-OF.md](docs/NIGHT-OF.md#paper-sheet-when-the-internet-is-down)).
 
 ## Technical Details
 
 ### Architecture
 
 - **KVBC Awana app** (`electron-app/`) - Windows installer, tray app and auto-updater. It runs the print server when the print role is on, and the lobby display when the display role is on.
-- **No Chrome extension** since 10.0.0: the sync Worker (`worker/`) reads TwoTimTwo (check-ins made there, the roster, completed books, the youth check-out) and the app prints the jobs it leases. On its first 10.x launch the app empties the old extension's folder and restarts Chrome once.
+- **The Chrome extension** (retired in 10.0.0, back in 12.10.0): the sync Worker (`worker/`) reads TwoTimTwo (the roster, completed books, the youth check-out) and the app prints the jobs it leases; the extension prints a tag when a child is checked in on TwoTimTwo's own page in the laptop's Chrome. The app writes it into `%APPDATA%\awana-label-printer\chrome-extension` on every start; a new laptop loads it in Chrome once ([SETUP.md](docs/SETUP.md#2-the-check-in-extension-back-since-12100)).
 - **Node.js print server** - runs on the computer that has the print role, generates PDFs and prints silently. It answers only the computer it runs on: phones use awana.kvbchurch.org/checkin, and every setting is on awana.kvbchurch.org/settings ([SETUP.md](docs/SETUP.md#3-settings-awanakvbchurchorgsettings)).
 - **React web UI** (optional) - Simulator and configuration reference
 
-### Dependencies
+### Building it
 
-- Node.js 18+ LTS
-- npm packages:
-  - `express` - Web server
-  - `pdf-to-printer` - Silent printing to Windows printers
-  - `puppeteer` - HTML-to-PDF rendering
-  - `cors` - Cross-origin requests
-
-Total install size: ~300 MB (Puppeteer/Chromium is large, but one-time download)
+The installed app needs no Node.js. To work on the code you need Node.js 22 or newer (see the root `CLAUDE.md` for the commands). The print server uses `express` and `@napi-rs/canvas` and hands each label to Windows through PowerShell; there is no separate browser download.
 
 ### Label Format
 
 - **Size:** 4 inches wide × 2 inches tall
-- **Content:** First name (large), Last name, Club logo (if available), KVBC footer
-- **Print quality:** 300 DPI
+- **Content:** see "What it does on club night" above
+- **Print quality:** 203 DPI (the label printer's own)
 
 ## Limitations
 
@@ -77,7 +70,7 @@ Built with:
 - [React](https://react.dev/) for the UI
 - [Vite](https://vitejs.dev/) for fast builds
 - [Express.js](https://expressjs.com/) for the print server
-- [pdf-to-printer](https://github.com/npm2s/pdf-to-printer) for Windows printing
+- [@napi-rs/canvas](https://github.com/Brooooooklyn/canvas) for drawing the labels
 
 ## License
 
