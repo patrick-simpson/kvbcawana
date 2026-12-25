@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { createWindowFacts, tagsTodayFrom, GETTERS, NOT_KNOWN } = require('../src/window-facts');
+const { createQuitQuestion } = require('../src/quit-question');
 const { answer } = require('../src/answer');
 const { pageFor } = require('../src/window-do');
 const { trayLook, CAN_WAIT } = require('../src/tray-look');
@@ -392,18 +393,40 @@ describe('the tray', () => {
 });
 
 describe('quitting', () => {
-  function quit({ isQuitting = false, print = true } = {}) {
+  /** Everything main.js does at 'before-quit'. `more`: what else is in main.js then. */
+  function world({ isQuitting = false, print = true, ...more } = {}) {
     let handler = null;
     const did = [];
     const ctx = {
       app: { isQuitting, on: (ev, f) => { if (ev === 'before-quit') handler = f; } }, roles: { print }, quitQuestion: { asked: () => did.push('asked') }, askAgain: { stop() {} }, corner: { stop: () => did.push('card') },
-      display: { beforeQuit: () => did.push('display') }, screenBell: null, serverModule: { stopListening: () => did.push('server') }, serverInstance: null, pdfWindow: null,
+      display: { beforeQuit: () => did.push('display') }, screenBell: null, serverModule: { stopListening: () => did.push('server') }, serverInstance: null, pdfWindow: null, ...more,
     };
     run(piece("app.on('before-quit'", '\n});\n') + '\n});', ctx, 'null');
+    return { ctx, did, handler };
+  }
+  function quit(how) {
+    const { ctx, did, handler } = world(how);
     let stopped = false;
     handler({ preventDefault: () => { stopped = true; } });
     return { stopped, did, isQuitting: ctx.app.isQuitting };
   }
+
+  it('a person who answers "Quit" is asked once, and then the app really quits', async () => {
+    const asked = [];
+    const { ctx, did, handler } = world();
+    ctx.createQuitQuestion = createQuitQuestion;
+    ctx.dialog = { showMessageBox: async () => { asked.push('box'); return { response: asked.length === 1 ? 0 : 1 }; } };
+    ctx.app.quit = () => {                                    // Electron asks 'before-quit' first, each time
+      let stopped = false;
+      handler({ preventDefault: () => { stopped = true; } });
+      if (!stopped) did.push('gone');
+    };
+    ctx.quitQuestion = run(`${piece('const quitQuestion = createQuitQuestion({', '\n});\n').replace('const quitQuestion =', 'const real =')}\n});`, ctx, 'real');
+    ctx.app.quit();
+    for (let i = 0; i < 5; i++) await null;
+    assert.deepEqual(asked, ['box']);
+    assert.deepEqual(did, ['card', 'display', 'server', 'gone']);
+  });
 
   it('a person on a computer that prints is asked, and until the answer nothing stops', () => {
     assert.deepEqual(quit(), { stopped: true, did: ['asked'], isQuitting: false });
@@ -482,6 +505,70 @@ describe('what the buttons need', () => {
     const given = run(fn('function createDo('), ctx, 'createDo')();
     assert.ok(asks.size >= 20);
     for (const name of asks) assert.equal(typeof given[name], 'function', name);
+  });
+});
+
+describe('"Put it in now"', () => {
+  function world({ downloaded = '13.0.1', busy = 0 } = {}) {
+    const did = [];
+    const timers = [];
+    const ctx = {
+      roles: { print: true }, serverModule: { isBusy: () => { const now = busy > 0; busy -= 1; return now; } }, updateState: { downloaded }, console: quiet,
+      performQuitAndInstall: () => did.push('goes in'), installUpdateNow: () => did.push(downloaded ? 'goes in' : 'waits for it'), setTimeout: (f, ms) => { timers.push([f, ms]); }, AUTO_INSTALL_GRACE_MS: 5000, AUTO_INSTALL_BUSY_CAP_MS: 60000, AUTO_INSTALL_POLL_MS: 1000,
+    };
+    const press = run(fn('function serverBusy(') + fn('function scheduleAutoInstall(') + fn('function installFromWindow('), ctx, 'installFromWindow');
+    return { press, did, timers, next: () => { const [f, ms] = timers.shift(); f(); return ms; } };
+  }
+
+  it('waits for the tag that is printing, and goes in right after it', () => {
+    const w = world({ busy: 3 });                             // asked by the button, by the wait, and once more
+    assert.equal(w.press(), 'after');
+    assert.deepEqual(w.did, []);
+    assert.equal(w.next(), 1000);
+    assert.deepEqual(w.did, [], 'it still prints');
+    w.next();
+    assert.deepEqual([w.did, w.timers.length], [['goes in'], 0]);
+  });
+
+  it('with nothing printing it goes in once the window has said so; one that is not here yet is waited for', () => {
+    const w = world();
+    assert.equal(w.press(), 'now');
+    assert.deepEqual(w.did, []);
+    assert.equal(w.next(), 1500);
+    assert.deepEqual(w.did, ['goes in']);
+    const early = world({ downloaded: '' });
+    assert.equal(early.press(), 'later');
+    assert.deepEqual([early.did, early.timers.length], [['waits for it'], 0]);
+  });
+});
+
+describe('what the setup in the window is given', () => {
+  const given = (ctx, more = '') => run(`${more}\nlet setup;\n${piece('  setup = createSetup({', '\n  });\n')}\n  });`, {
+    createSetup: (deps) => deps, path, __dirname: 'app', os: {}, console: quiet,
+    listPrinters() {}, serverBusy() {}, signPrintServerIn() {}, unlockHistoryKey() {}, signedInNow() {}, applyRoles() {}, applyConfig() {}, askInBox() {}, ...ctx,
+  }, 'setup');
+
+  it('what it saves goes to config.json and to what is running, and no second print server is started', () => {
+    const did = [];
+    const setup = given({
+      applyConfig: undefined, roles: { print: true }, currentConfig: null, saveConfig: (p) => { did.push('saved'); return p; }, applyLoginItemSettings() {}, refreshTray() {}, startServer: () => did.push('started'),
+      serverModule: { applySavedConfig: ({ printerName }) => did.push(`told ${printerName}`) },
+    }, fn('function applyConfig('));
+    setup.saveConfig({ printerName: 'New' });
+    assert.deepEqual(did, ['saved', 'told New']);
+  });
+
+  it('"signed in" is what the app really knows, for the jobs this computer has', () => {
+    const text = fs.readFileSync(path.join(__dirname, '../src/setup-wizard.js'), 'utf8');
+    const at = text.indexOf('function signedInWord(');
+    const signedInWord = run(text.slice(at, text.indexOf('\n}\n', at) + 3), {}, 'signedInWord');
+    const word = (tags, app, { print = true, history = 'ready' } = {}) => given({ signedInWord, roles: { print }, windowFacts: { read: () => ({ signIn: { tags, app } }) }, stationView: () => ({ history }) }).signedIn();
+    assert.equal(word('in', 'in'), 'in');
+    assert.equal(word('out', 'in'), 'out');
+    assert.equal(word('in', 'out'), 'out');
+    assert.equal(word(NOT_KNOWN, 'in'), 'not known');
+    assert.equal(word('in', 'in', { history: 'locked' }), 'not known');
+    assert.equal(word(NOT_KNOWN, 'in', { print: false, history: 'locked' }), 'in');
   });
 });
 

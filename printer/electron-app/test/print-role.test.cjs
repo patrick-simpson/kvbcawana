@@ -49,6 +49,22 @@ describe('the job of printing begins', () => {
   });
 });
 
+describe('no label printer is chosen yet', () => {
+  const NONE = { checkinUrl: 'https://awana.example.org/checkin' };
+
+  it('the window comes up at the page that chooses one, and nothing opens over it', async () => {
+    const w = world({ config: NONE });
+    await w.startPrintRole();
+    assert.deepEqual(w.did, ['server', 'card', 'window printer']);
+  });
+
+  it('a computer that is not set up yet asks its own questions, one of them this', async () => {
+    const w = world({ config: NONE, roles: { setupDone: false } });
+    await w.startPrintRole();
+    assert.deepEqual(w.did, ['server', 'card']);
+  });
+});
+
 describe('the check-in page opens by itself', () => {
   const opened = (w) => w.did.filter((d) => /^(browser|chrome|window)/.test(d));
   const PAGE = 'https://awana.example.org/checkin';
