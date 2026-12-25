@@ -58,7 +58,8 @@
       "static/**",
       "dist/index.html",
       "dist/assets/**",
-      "build/icon.png"
+      "build/icon.png",
+      "build/icon-trouble-*.png"
     ],
     "extraResources": [
       {
