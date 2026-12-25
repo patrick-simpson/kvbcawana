@@ -2901,6 +2901,8 @@ var JOB_NAMES = {};
 function rememberJob(jobId, name) {
   if (jobId && name) JOB_NAMES[jobId] = String(name).trim().split(/\s+/)[0];
 }
+// The jobs the line on the screen is about: what "I looked at it" clears, and nothing that went wrong since.
+var lineJobs = [];
 function refreshStatus() {
   if (!unlockedState) return;
   var led = $('print-led'), looked = $('print-looked');
@@ -2909,6 +2911,7 @@ function refreshStatus() {
     led.className = 'led ' + l.kind + (l.help ? ' tap' : '');
     led.textContent = l.text;
     looked.hidden = !l.clear;
+    lineJobs = l.jobIds || [];
     showPrintHelp(l.help);
   }, function(e) {
     if (e && e.code === 'signed-out') return;
@@ -2941,12 +2944,13 @@ $('print-led').addEventListener('keydown', function(e) { if (e.key === 'Enter' |
 // The shortcut to the + menu's list of names: the way to print one tag again.
 $('print-again').addEventListener('click', function() { if (!$('menu-btn').hidden) $('menu-btn').click(); });
 // "I looked at it": the warning is cleared at the service, from any computer (the laptop's tray still works too).
+// Only the tags it was about are forgotten: a label still waiting to print can need its name later.
 $('print-looked').addEventListener('click', function() {
-  var b = this;
+  var b = this, ids = lineJobs;
   b.disabled = true;
-  desk.looked().then(function(ok) {
+  desk.looked(ids).then(function(ok) {
     b.disabled = false;
-    if (ok) JOB_NAMES = {};
+    if (ok) ids.forEach(function(id) { delete JOB_NAMES[id]; });
     else toast('Could not clear it. Try again.', 4000, null, null, 'bad');
     refreshStatus();
   }, function() { b.disabled = false; toast('Could not clear it. Try again.', 4000, null, null, 'bad'); });

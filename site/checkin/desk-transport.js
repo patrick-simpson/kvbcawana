@@ -109,14 +109,15 @@ export function refusalWords(reason) {
  * @param {number} nowMs
  * @param {Record<string, string>} [names] job id to the child's first name, kept only in the page's memory
  * (the Worker never knows a name). With it, "a label may not have come out" says whose tag to look at.
- * `clear`: the warning is the kind "I looked at it" clears (POST /v1/print/looked).
+ * `clear`: the warning is the kind "I looked at it" clears (POST /v1/print/looked), and `jobIds` the jobs it is
+ * about: what the page sends back, so a label that went wrong since is not cleared unseen. Empty = only a laptop's own word.
  * `help`: what to do, in short plain steps, on every warning (the page shows them when the line is tapped).
- * @returns {{ kind: 'ok'|'queued'|'check'|'unknown', text: string, clear?: boolean, help?: string[] }}
+ * @returns {{ kind: 'ok'|'queued'|'check'|'unknown', text: string, clear?: boolean, jobIds?: string[], help?: string[] }}
  */
 export function printLabel(status, nowMs, names = {}) {
   if (!status || typeof status !== 'object') return { kind: 'unknown', text: 'Printer status unknown' };
-  /** A warning: its line, the steps to take (what the page shows when the line is tapped), and whether "I looked at it" clears it. */
-  const check = (/** @type {string} */ text, /** @type {string[]} */ help, clear = false) => ({ kind: /** @type {const} */ ('check'), text, help, ...(clear ? { clear: true } : {}) });
+  /** A warning: its line and the steps to take (what the page shows when the line is tapped). */
+  const check = (/** @type {string} */ text, /** @type {string[]} */ help) => ({ kind: /** @type {const} */ ('check'), text, help });
   const stations = Array.isArray(status.stations) ? status.stations : [];
   if (!stations.length) return check('No print station is set up: check the printer computer', HELP_NO_STATION);
   // A bad word only counts from a station heard from lately. The Worker keeps a station's
@@ -136,7 +137,7 @@ export function printLabel(status, nowMs, names = {}) {
     const text = !known ? 'Check the printer: a label may not have come out'
       : who.length === 1 ? `Check ${who[0]}’s tag`
         : `Check the tags for ${who.slice(0, -1).join(', ')} and ${who[who.length - 1]}`;
-    return check(text, HELP_MAYBE, true);
+    return { ...check(text, HELP_MAYBE), clear: true, jobIds: ids };
   }
   if (status.dead > 0) return check('Check the printer: a label could not print', HELP_DEAD);
   const seen = stations.map((/** @type {any} */ s) => Date.parse(s.lastSeenAt || '')).filter(Number.isFinite);
@@ -432,12 +433,12 @@ export function createDesk({ cc, fetch: fetchFn, store, base = DESK_API, now = D
   const families = () => get('/v1/desk/families');
   const printStatus = () => get('/v1/print/status');
   /**
-   * "I looked at it": the service stops saying CHECK THE PRINTER, for one job or all. Never throws on a
-   * refusal: returns false (the page keeps its line and says so).
-   * @param {string} [jobId]
+   * "I looked at it": the service stops saying CHECK THE PRINTER for the jobs the line showed (printLabel's
+   * `jobIds`). Never throws on a refusal: returns false (the page keeps its line and says so).
+   * @param {string[]} jobIds
    */
-  async function looked(jobId) {
-    const r = await request('POST', '/v1/print/looked', jobId ? { jobId } : {});
+  async function looked(jobIds) {
+    const r = await request('POST', '/v1/print/looked', { jobIds });
     return r.status === 200;
   }
   /** The Worker's own tonight count (routes.md `GET /v1/desk/tonight`, P5): null until that route exists. */

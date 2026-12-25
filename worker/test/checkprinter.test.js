@@ -203,3 +203,83 @@ describe('a press made before the laptop has said its own word', () => {
     expect((await d.line()).kind).toBe('check');
   });
 });
+
+describe('a press clears what the line showed, never a label nobody has seen', () => {
+  it('Ben’s tag went wrong after the line was drawn: he is asked for next', async () => {
+    const d = await desk();
+    const [a] = d.laptops;
+    const ava = await d.wentWrong(a, 'Ava');
+    await d.beat(a, LATCH);
+    const drawn = await d.line();
+    expect(drawn).toMatchObject({ text: 'Check Ava’s tag', jobIds: [ava] });
+    d.t.clock.tick(10000);
+    const ben = await d.wentWrong(a, 'Ben');
+    expect(await d.press({ jobIds: drawn.jobIds })).toEqual({ ok: true, cleared: 1, stations: 0 });
+    expect(await d.text()).toBe('Check Ben’s tag');
+    d.t.clock.tick(120000);
+    await d.beat(a, LATCH);
+    const next = await d.line();
+    expect(next).toMatchObject({ text: 'Check Ben’s tag', jobIds: [ben] });
+    // the last one: now the laptop's own word goes too, though it is still up there
+    expect(await d.press({ jobIds: next.jobIds })).toEqual({ ok: true, cleared: 1, stations: 1 });
+    await d.beat(a, LATCH);
+    expect((await d.line()).kind).toBe('ok');
+  });
+
+  it('a press for a label another desk already cleared changes nothing', async () => {
+    const d = await desk();
+    const [a] = d.laptops;
+    const ava = await d.wentWrong(a, 'Ava');
+    await d.press({ jobIds: [ava] });
+    await d.wentWrong(a, 'Ben');
+    expect(await d.press({ jobIds: [ava] })).toEqual({ ok: true, cleared: 0, stations: 0 });
+    expect(await d.text()).toBe('Check Ben’s tag');
+  });
+
+  it('an empty list is the laptop’s own word alone, and not while one of its labels is still to be looked at', async () => {
+    const d = await desk(['station-aaaaaaaa', 'station-bbbbbbbb']);
+    const [a, b] = d.laptops;
+    await d.beat(a, LATCH);
+    await d.beat(b, LATCH);
+    const drawn = await d.line();
+    expect(drawn).toMatchObject({ text: 'Check the printer: a label may not have come out', jobIds: [] });
+    await d.wentWrong(b, 'Ben');           // since the line was drawn
+    expect(await d.press({ jobIds: drawn.jobIds })).toEqual({ ok: true, cleared: 0, stations: 1 });
+    expect(await d.text()).toBe('Check Ben’s tag');
+    expect((await d.status()).stations.map((s) => s.printer.state)).toEqual(['ok', 'error']);
+  });
+
+  it('with two laptops, a press for one laptop’s label leaves the other laptop’s own word up', async () => {
+    const d = await desk(['station-aaaaaaaa', 'station-bbbbbbbb']);
+    const [a, b] = d.laptops;
+    const ava = await d.wentWrong(a, 'Ava');
+    await d.beat(a, LATCH);
+    await d.beat(b, LATCH);
+    expect(await d.press({ jobIds: [ava] })).toMatchObject({ cleared: 1, stations: 1 });
+    expect(await d.line()).toMatchObject({ kind: 'check', jobIds: [] });
+  });
+
+  it('no list, or no body at all, still means everything: a page from before 13.0.0, and the settings page', async () => {
+    for (const body of [{}, undefined]) {
+      const d = await desk();
+      const [a] = d.laptops;
+      await d.wentWrong(a, 'Ava');
+      await d.wentWrong(a, 'Ben');
+      await d.beat(a, LATCH);
+      expect((await d.t.call('POST', '/v1/print/looked', body)).body).toEqual({ ok: true, cleared: 2, stations: 1 });
+      await d.beat(a, LATCH);
+      expect((await d.line()).kind).toBe('ok');
+    }
+  });
+
+  it('one job by its id still works, and anything that is not a list of job ids is refused', async () => {
+    const d = await desk();
+    const [a] = d.laptops;
+    const ava = await d.wentWrong(a, 'Ava');
+    for (const bad of [{ jobIds: null }, { jobIds: ava }, { jobIds: ['Ava Stone'] }, { jobIds: [ava, null] }, { jobId: null }, { jobIds: Array(601).fill(ava) }]) {
+      expect((await d.t.call('POST', '/v1/print/looked', bad)).status, JSON.stringify(bad).slice(0, 60)).toBe(400);
+    }
+    expect(await d.text()).toBe('Check Ava’s tag');
+    expect(await d.press({ jobId: ava })).toMatchObject({ cleared: 1 });
+  });
+});

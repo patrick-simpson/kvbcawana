@@ -13,7 +13,7 @@
 
 import { churchNight } from '../../shared/cloud-crypto.js';
 import { fail, json } from './http.js';
-import { LEASE_MAX, LEASE_MS, validJobId } from './printq.js';
+import { JOBS_MAX, LEASE_MAX, LEASE_MS, validJobId } from './printq.js';
 import { PRINT_JOB_KIND } from './adopt.js';
 
 const RESULTS = ['printed', 'already-spooled'];
@@ -108,17 +108,24 @@ export function mountCheckin(registry, core) {
 
   /**
    * "I looked at it", from anywhere (the desk's printer line, the settings page): the flag that
-   * says CHECK THE PRINTER goes, for one job (`jobId`) or all. Never touches what was printed or
-   * the laptop's own journal; a laptop whose own latch is up shows ok until it says ok itself.
+   * says CHECK THE PRINTER goes, for the jobs the page's line was about (`jobIds`; an empty list = the
+   * line showed only a laptop's own word), or for all when no list came (the settings page, and a
+   * check-in page opened before 13.0.0). A label nobody has been shown yet keeps its flag. Never
+   * touches what was printed or the laptop's own journal; a laptop whose own latch is up shows ok
+   * until it says ok itself.
    */
   registry.add('POST', '/v1/print/looked', 'session', async ({ body }) => {
     const b = await body();
-    if (b.jobId !== undefined && !validJobId(b.jobId)) return fail('That is not a job id.', 400);
+    const all = b.jobIds === undefined && b.jobId === undefined;
+    const ids = b.jobIds === undefined ? [b.jobId] : b.jobIds;
+    if (!all && !(Array.isArray(ids) && ids.length <= JOBS_MAX && ids.every(validJobId))) return fail('That is not a job id.', 400);
     await loadAll();
-    const all = b.jobId === undefined;
-    const r = await core.printq.looked((/** @type {any} */ job) => all || job.jobId === b.jobId);
-    // The laptops those labels went wrong on, though their own word may not be here yet (it comes with the next beat).
-    const stations = await core.stations.looked((/** @type {string} */ id, /** @type {boolean} */ latched) => r.stations.has(id) || (all && latched));
+    const r = await core.printq.looked((/** @type {any} */ job) => all || ids.includes(job.jobId));
+    // Which laptops' own word is hidden with it: those the labels went wrong on, though that word may not be
+    // here yet (it comes with the next beat), and, for all or an empty list, any whose word is up. Never one
+    // with another label still to be looked at.
+    const own = all || !ids.length;
+    const stations = await core.stations.looked((/** @type {string} */ id, /** @type {boolean} */ latched) => !r.left.has(id) && (r.stations.has(id) || (own && latched)));
     return json({ ok: true, cleared: r.cleared, stations });
   });
 
