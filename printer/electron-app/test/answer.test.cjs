@@ -1,0 +1,330 @@
+'use strict';
+// The one answer (src/answer.js): what it says, that it is true, and that its words are plain.
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { answer, WORDS, STATES, LEVELS, PAPER_STEPS } = require('../src/answer');
+const { createWindowFacts, nothingKnown, NOT_KNOWN } = require('../src/window-facts');
+const { ACTIONS, HELP_CARDS, checkAction } = require('../src/window-actions');
+
+const MIN = 60 * 1000;
+// Wednesday, January 6, 2027, 5:40 pm at the church.
+const NOW = Date.UTC(2027, 0, 6, 22, 40);
+
+/** A computer that prints and runs the lobby TV, on a good club night. `patch`: {part: {fact: value}}. */
+function facts(patch = {}) {
+  const f = nothingKnown(NOW);
+  const base = {
+    computer: { setUp: 'yes', name: 'Check-in desk', tags: 'yes', screen: 'yes', version: '13.0.0' },
+    server: { state: 'running', gaveUp: 'no' },
+    signIn: { tags: 'in', app: 'in' },
+    station: { state: 'taking' },
+    internet: { state: 'ok' },
+    printer: { name: 'D450', state: 'ok', lookedAt: NOW - 30000, ageMs: 30000, fixing: 'no' },
+    labels: { printing: 'no', waiting: 0, check: 0, today: 0, practice: 'no' },
+    children: { count: 84, readAt: NOW - 24 * 60 * MIN },
+    screen: { id: 'lobby', cast: 'no', from: 16 * 60, until: 20 * 60, tvName: 'LG TV', up: 'yes', why: 'schedule', tv: 'there', page: 'ok' },
+    update: { state: 'up to date' },
+    night: { today: 'yes', phase: 'check-in', next: '2027-01-06', date: '2027-01-06', minutes: 17 * 60 + 40 },
+  };
+  for (const from of [base, patch]) for (const [k, v] of Object.entries(from)) Object.assign(f[k], v);
+  return f;
+}
+const TV = { computer: { tags: 'no', screen: 'yes' }, signIn: { tags: NOT_KNOWN }, server: { state: NOT_KNOWN }, station: { state: NOT_KNOWN }, printer: { state: NOT_KNOWN, lookedAt: NOT_KNOWN } };
+const PRINT_ONLY = { computer: { screen: 'no' } };
+const GONE = { internet: { state: 'gone', since: NOW - 2 * MIN } };
+const merge = (...patches) => patches.reduce((a, p) => { for (const [k, v] of Object.entries(p)) a[k] = { ...a[k], ...v }; return a; }, {});
+const ask = (...patches) => answer(facts(merge({}, ...patches)));
+const row = (a, job) => a.rows.find((r) => r.job === job);
+
+describe('all is well', () => {
+  it('a check-in computer is ready, and its TV has a row', () => {
+    const a = ask();
+    assert.deepEqual([a.id, a.level, a.sentence], ['ready', 'ready', 'Ready to print name tags.']);
+    assert.equal(a.small, '84 children on the list, read Tuesday, January 5.');
+    assert.deepEqual(a.suffers, []);
+    assert.deepEqual(a.until, []);
+    assert.deepEqual(a.button, { action: 'open-checkin', value: null, label: 'Open check-in' });
+    assert.equal(a.second.action, 'print-test-tag');
+    assert.equal(a.looked, 'Looked at 5:39 pm.');
+    assert.deepEqual(a.rows, [
+      { job: 'Name tags', level: 'ready', text: 'None yet today.', action: null },
+      { job: 'Label printer', level: 'ready', text: 'Windows sees nothing wrong with it.', action: null },
+      { job: 'Lobby screen', level: 'ready', text: 'Up now on the LG TV, until 8:00 pm.', action: { action: 'hide-screen', value: null, label: 'Take it down' } },
+    ]);
+  });
+  it('says how many went to the printer, and never that they came out', () => {
+    const a = ask({ labels: { today: 12, lastAt: NOW - 2 * MIN } });
+    assert.equal(row(a, 'Name tags').text, '12 sent to the printer today, the last at 5:38 pm.');
+    assert.equal(ask({ labels: { today: 12, printing: 'yes' } }).small, '12 so far today.');
+  });
+  it('on another day it names the next club night, and before the list is in it says so', () => {
+    assert.equal(ask({ night: { today: 'no', phase: 'another day', next: '2027-01-13' } }).small, 'The next club night is Wednesday, January 13.');
+    assert.equal(ask({ children: { count: 0 } }).small, 'The list of children has not come in yet.');
+    assert.equal(ask({ children: { count: NOT_KNOWN } }).small, '');
+  });
+});
+
+describe('one thing wrong', () => {
+  const cases = [
+    ['the printer is off', { printer: { state: 'offline' } }, 'off', 'look', 'The label printer is not connected.', 'fix-printer', 'stopped'],
+    ['the printer is off after a try', { printer: { state: 'offline', lastFix: 'failed', lastFixAt: NOW - MIN } }, 'stilloff', 'look', 'Still not connected.', 'fix-printer', 'stopped'],
+    ['being fixed', { printer: { state: 'offline', fixing: 'yes' } }, 'fixing', 'working', 'Fixing the printer.', 'show-paper-way', 'stopped'],
+    ['out of labels', { printer: { state: 'out' } }, 'out', 'look', 'The label printer is out of labels.', 'look-again', 'hardware'],
+    ['jammed', { printer: { state: 'jam' } }, 'jam', 'look', 'The label printer is jammed.', 'look-again', 'hardware'],
+    ['a stuck tag', { printer: { state: 'stuck' } }, 'stuck', 'look', 'Look at the label printer.', 'fix-printer', 'stopped'],
+    ['no internet', GONE, 'offline', 'stopped', 'No internet. Use the paper sheet.', 'show-help', 'internet'],
+    ['the service is silent', { internet: { state: 'service', since: NOW - 2 * MIN } }, 'service', 'stopped', 'Name tags cannot come in. Use the paper sheet.', 'show-help', 'internet'],
+    ['signed out', { signIn: { tags: 'out' } }, 'signedout', 'stopped', 'This computer is signed out.', 'sign-in', 'signedout'],
+    ['stopped', { server: { state: 'stopped' } }, 'stopped', 'stopped', 'Name tags are not printing.', 'start-printing', 'stopped'],
+    ['in the way', { server: { state: 'port taken' } }, 'blocked', 'stopped', 'Name tags are not printing.', 'start-printing', 'stopped'],
+    ['in the way for good', { server: { state: 'port taken', gaveUp: 'yes' } }, 'blockedforgood', 'stopped', 'Name tags are not printing.', 'start-printing', 'stopped'],
+    ['did not load', { server: { state: 'broken' } }, 'broken', 'stopped', 'Name tags are not printing.', 'start-printing', 'stopped'],
+    ['the key is refused', { station: { state: 'refused' } }, 'refused', 'stopped', 'This computer cannot print name tags.', 'show-paper-way', 'paper'],
+    ['not let in', { station: { state: 'waiting', since: NOW - 2 * MIN } }, 'notready', 'stopped', 'Name tags are not coming in yet.', 'look-again', 'stopped'],
+    ['check the printer', { labels: { check: 1 } }, 'check', 'look', 'Check the printer.', 'looked-at-printer', 'check'],
+    ['practice', { labels: { practice: 'yes' } }, 'practice', 'look', 'Practice is on.', 'open-settings-page', ''],
+    ['the TV is gone', { screen: { tv: 'gone' } }, 'tvgone', 'look', 'The app cannot find the TV.', 'choose-tv', 'tv'],
+    ['the page did not load', { screen: { page: 'failed' } }, 'page', 'look', 'The lobby screen could not load.', 'reload-screen', 'tv'],
+    ['not set up', { computer: { setUp: 'no', tags: 'no', screen: 'no' } }, 'hello', 'look', 'This computer is not set up.', 'set-up', ''],
+    ['updating', { update: { state: 'installing' } }, 'updating', 'working', 'Updating. Back in a minute.', null, 'closed'],
+    ['turning off', { screen: { turnsOffAt: Date.UTC(2027, 0, 7, 1, 15) } }, 'shutdown', 'waiting', 'This computer turns off at 8:15 pm.', 'keep-computer-on', ''],
+  ];
+  for (const [name, patch, id, level, sentence, action, card] of cases) {
+    it(name, () => {
+      const a = ask(patch);
+      assert.deepEqual([a.id, a.level, a.sentence, a.button && a.button.action, a.card], [id, level, sentence, action, card]);
+    });
+  }
+  it('while tags cannot print on a club night, the paper way is there: the help cards\' own steps', () => {
+    const help = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'static', 'help.json'), 'utf8'));
+    assert.deepEqual(PAPER_STEPS.length, help.paper.steps.length);
+    for (const patch of [GONE, { signIn: { tags: 'out' } }, { server: { state: 'stopped' } }, { printer: { state: 'offline' } }, { printer: { fixing: 'yes' } }]) {
+      const a = ask(patch);
+      assert.deepEqual(a.until, PAPER_STEPS);
+      assert.ok(a.suffers.includes('tags'));
+    }
+    assert.deepEqual(ask({ labels: { check: 1 } }).until, [], 'tags still print');
+  });
+  it('with no children tonight it sends nobody to the paper sheet', () => {
+    const a = ask(GONE, { night: { today: 'no', phase: 'another day' } });
+    assert.equal(a.sentence, 'No internet right now.');
+    assert.deepEqual(a.until, []);
+    assert.doesNotMatch(JSON.stringify(a), /paper sheet/);
+    // Not known which night it is: the paper sheet, to be safe.
+    assert.equal(ask(GONE, { night: { today: NOT_KNOWN, phase: NOT_KNOWN } }).sentence, 'No internet. Use the paper sheet.');
+  });
+});
+
+describe('two things wrong at once', () => {
+  it('no internet and the printer off: the internet is the sentence, the printer keeps its row and its button', () => {
+    const a = ask(GONE, { printer: { state: 'offline' }, labels: { waiting: 3 } });
+    assert.equal(a.sentence, 'No internet. Use the paper sheet.');
+    assert.deepEqual(row(a, 'Label printer'), { job: 'Label printer', level: 'look', text: 'Not connected. 3 in line.', action: { action: 'fix-printer', value: null, label: 'Fix it' } });
+    assert.deepEqual(row(a, 'Internet'), { job: 'Internet', level: 'stopped', text: 'Gone. The app keeps looking.', action: { action: 'look-again', value: null, label: 'Look again' } });
+  });
+  it('the printer off and the TV gone: the printer speaks, the TV has its button', () => {
+    const a = ask({ printer: { state: 'offline' }, screen: { tv: 'gone' } });
+    assert.equal(a.id, 'off');
+    assert.deepEqual(a.suffers, ['tags', 'screen']);
+    assert.equal(row(a, 'Lobby screen').action.action, 'choose-tv');
+    assert.equal(row(a, 'Name tags').text, 'Waiting for the printer.');
+  });
+  it('signed out with the printer off: signing in comes first, Fix it is in its row', () => {
+    const a = ask({ signIn: { tags: 'out' }, printer: { state: 'offline' } });
+    assert.equal(a.id, 'signedout');
+    assert.equal(row(a, 'Label printer').action.action, 'fix-printer');
+  });
+  it('signed out with no internet: nobody can sign in now, so the row says it and offers nothing', () => {
+    const a = ask(GONE, { signIn: { tags: 'out' } });
+    assert.equal(a.id, 'offline');
+    assert.deepEqual(row(a, 'Church sign-in'), { job: 'Church sign-in', level: 'stopped', text: 'Signed out.', action: null });
+  });
+  it('name tags stopped and the TV gone: stopped wins', () => {
+    assert.equal(ask({ server: { state: 'stopped' }, screen: { tv: 'gone' } }).id, 'stopped');
+  });
+  it('the printer fine and the TV gone: the TV speaks, and check-in is still one press away', () => {
+    const a = ask({ screen: { tv: 'gone' } });
+    assert.equal(a.id, 'tvgone');
+    assert.deepEqual(a.suffers, ['screen']);
+    assert.equal(row(a, 'Name tags').action.action, 'open-checkin');
+  });
+});
+
+describe('a computer that only runs a TV', () => {
+  it('says what the TV is doing, and never a word about name tags', () => {
+    const say = (p) => ask(TV, p);
+    assert.deepEqual([say({}).sentence, say({}).small], ['The lobby screen is up.', 'On the LG TV until 8:00 pm.']);
+    const soon = say({ screen: { up: 'no', why: 'off' }, night: { minutes: 15 * 60, phase: 'before' } });
+    assert.deepEqual([soon.level, soon.sentence, soon.small, soon.button.action], ['waiting', 'The lobby screen comes on at 4:00 pm.', 'On the LG TV until 8:00 pm. Club nights only.', 'show-screen']);
+    assert.equal(say({ screen: { up: 'no', why: 'off' }, night: { today: 'no', next: '2027-01-13', phase: 'another day' } }).small, 'It comes on by itself Wednesday, January 13 at 4:00 pm.');
+    assert.equal(say({ screen: { up: 'no', why: 'hidden' } }).sentence, 'The lobby screen is put away.');
+    assert.equal(say({ screen: { up: 'yes', why: 'manual', shownUntil: Date.UTC(2027, 0, 7, 2, 0) } }).small, 'On the LG TV until 9:00 pm.');
+    assert.equal(say({ screen: { id: 'classroom', up: 'yes', why: 'black' } }).sentence, 'The downstairs screen is black for now.');
+    assert.equal(say({ screen: { id: 'cast', cast: 'yes', why: 'always' } }).sentence, 'Cast is on.');
+    assert.equal(say({ screen: { id: 'cast', cast: 'yes', why: 'always' }, signIn: { app: 'out' } }).id, 'castout');
+    assert.equal(say(GONE).sentence, 'No internet right now.');
+    for (const p of [{}, GONE, { screen: { tv: 'gone' } }, { screen: { up: NOT_KNOWN } }]) {
+      const a = say(p);
+      assert.doesNotMatch(JSON.stringify([a.sentence, a.small, a.rows, a.until]), /name tag|label printer|paper/i);
+      assert.equal(a.looked, '', 'there is no printer to look at');
+      assert.ok(!a.suffers.includes('tags'));
+    }
+  });
+});
+
+describe('"not known" is neither ready nor stopped', () => {
+  const NEEDED = [['server', 'state'], ['station', 'state'], ['signIn', 'tags'], ['internet', 'state'], ['printer', 'state']];
+  it('any one thing a tag needs that is not known: One moment. Checking.', () => {
+    for (const [part, fact] of NEEDED) {
+      const a = ask({ [part]: { [fact]: NOT_KNOWN } });
+      assert.deepEqual([a.id, a.level, a.sentence], ['checking', 'working', 'One moment. Checking.'], `${part}.${fact}`);
+    }
+    assert.equal(answer(nothingKnown(NOW)).sentence, 'One moment. Checking.');
+    assert.equal(ask(TV, { screen: { up: NOT_KNOWN } }).sentence, 'One moment. Checking.');
+  });
+  it('a blip is a moment, not an outage', () => {
+    assert.equal(ask({ internet: { state: 'gone', since: NOW - 20000 } }).id, 'checking');
+    assert.equal(ask({ station: { state: 'waiting', since: NOW - 20000 } }).id, 'checking');
+    assert.equal(ask({ server: { state: 'hung' } }).id, 'checking');
+    assert.equal(ask({ server: { state: 'starting' } }).id, 'starting');
+  });
+  it('an update that did not go in stops saying "back in a minute"', () => {
+    assert.equal(ask({ update: { state: 'ready', since: NOW - MIN } }).id, 'updating');
+    const a = ask({ update: { state: 'ready', since: NOW - 5 * MIN } });
+    assert.equal(a.id, 'ready');
+    assert.equal(row(a, 'This computer').action.action, 'install-update');
+  });
+
+  // Every mix of the facts that matter, at every value they can have.
+  const VALUES = {
+    'server.state': ['running', 'starting', 'hung', 'port taken', 'broken', 'stopped', NOT_KNOWN],
+    'station.state': ['taking', 'waiting', 'refused', NOT_KNOWN],
+    'signIn.tags': ['in', 'out', NOT_KNOWN],
+    'internet.state': ['ok', 'gone', 'service', NOT_KNOWN],
+    'printer.state': ['ok', 'offline', 'missing', 'unset', 'out', 'paper', 'jam', 'open', 'paused', 'error', 'stuck', NOT_KNOWN],
+    'printer.fixing': ['no', 'yes', NOT_KNOWN],
+    'screen.tv': ['there', 'gone', NOT_KNOWN],
+  };
+  const BAD = { 'server.state': ['port taken', 'broken', 'stopped'], 'station.state': ['waiting', 'refused'], 'signIn.tags': ['out'], 'internet.state': ['gone', 'service'] };
+  const FINE = { 'server.state': 'running', 'station.state': 'taking', 'signIn.tags': 'in', 'internet.state': 'ok', 'printer.state': 'ok' };
+  it('over every mix: ready only when all is known good, stopped only when something is known bad, and the worst one speaks', () => {
+    const keys = Object.keys(VALUES);
+    const pick = {};
+    const base = facts({ internet: { since: NOW - 5 * MIN }, station: { since: NOW - 5 * MIN } });
+    let mixes = 0;
+    const walk = (i) => {
+      if (i < keys.length) { for (const v of VALUES[keys[i]]) { pick[keys[i]] = v; walk(i + 1); } return; }
+      mixes += 1;
+      const f = structuredClone(base);
+      for (const k of keys) { const [a, b] = k.split('.'); f[a][b] = pick[k]; }
+      const a = answer(f);
+      const said = JSON.stringify(pick);
+      if (a.id === 'ready') for (const [k, v] of Object.entries(FINE)) assert.equal(pick[k], v, said);
+      const bad = Object.entries(BAD).some(([k, list]) => list.includes(pick[k]));
+      assert.equal(a.level === 'stopped', bad, said);
+      // Nothing worse than the sentence hides in a row, except while the printer is being fixed.
+      if (a.id !== 'fixing') for (const r of a.rows) assert.ok(LEVELS.indexOf(r.level) <= Math.max(LEVELS.indexOf('working'), LEVELS.indexOf(a.level)), said);
+      const seen = [a.sentence, a.small, a.looked, ...a.rows.map((r) => r.text)].join(' ');
+      assert.ok(a.sentence && !/[{}]|not known|undefined|null|NaN/.test(seen), `${said}: ${seen}`);
+      assert.ok(a.rows.every((r) => r.job && r.text), said);
+    };
+    walk(0);
+    assert.equal(mixes, 7 * 4 * 3 * 4 * 12 * 3 * 3);
+  });
+});
+
+describe('"Looked at" is the time of the look', () => {
+  it('never the time of the asking, and nothing when there was no look today', () => {
+    assert.equal(ask({ printer: { lookedAt: NOW - 10 * MIN, state: NOT_KNOWN } }).looked, 'Looked at 5:30 pm.');
+    assert.equal(row(ask({ printer: { lookedAt: NOW - 10 * MIN, state: NOT_KNOWN } }), 'Label printer').text, 'Not looked at since 5:30 pm.');
+    assert.equal(ask({ printer: { lookedAt: NOT_KNOWN, state: NOT_KNOWN } }).looked, '');
+    assert.equal(ask({ printer: { lookedAt: NOW - 3 * 24 * 60 * MIN, state: NOT_KNOWN } }).looked, '');
+  });
+  it('midnight and noon read as a person says them', () => {
+    const at = (h, m) => ask(TV, { screen: { up: 'yes', why: 'schedule', until: h * 60 + m } }).small;
+    assert.equal(at(12, 5), 'On the LG TV until 12:05 pm.');
+    assert.equal(at(0, 30), 'On the LG TV until 12:30 am.');
+    assert.equal(at(24, 0), 'On the LG TV until 12:00 am.');
+  });
+});
+
+describe('from the app\'s own facts to the sentence', () => {
+  it('a label printer Windows calls offline', () => {
+    const f = createWindowFacts({
+      roles: () => ({ print: true, display: false, setupDone: true, name: 'Desk' }),
+      serverState: () => ({ status: 'running' }), healthMisses: () => 0, tagSignIn: () => true, appSignIn: () => ({ signedIn: true }),
+      device: () => ({ state: 'ok', at: new Date(NOW - MIN).toISOString() }), cloud: () => ({ station: true, jobs: { signedOut: false, checkThePrinter: [] } }),
+      printerLook: () => ({ checkedAt: NOW - 10000, printerStatus: 8, warnings: [], spooler: { unknown: false, count: 2, oldestAgeMs: 5000, errorStatuses: [] } }),
+      repair: () => ({ running: false, last: null }), repairAsked: () => false, busy: () => false,
+    }, { now: () => NOW }).read();
+    const a = answer(f);
+    assert.equal(a.sentence, 'The label printer is not connected.');
+    assert.equal(row(a, 'Label printer').text, 'Not connected. 2 in line.');
+    assert.equal(a.looked, 'Looked at 5:39 pm.');
+  });
+  it('nothing handed in at all is a moment, not a fault', () => {
+    assert.equal(answer(createWindowFacts({}).read()).level, 'working');
+  });
+});
+
+describe('the words', () => {
+  const strings = (o) => (typeof o === 'string' ? [o] : Object.values(o).flatMap(strings));
+  const all = strings(WORDS);
+  it('are plain: no technical words, no old names, no dashes, no long sentences', () => {
+    const TECH = /\b(port|server|log|logs|IPC|cache|queue|sync|worker|cloud|URL|localhost|API|HTTP|spooler|process|error|failed|offline|relay|station)\b/i;
+    const OLD = /this pc\b|this laptop|print station|name tag printer|sync service|desk laptop/i;
+    assert.ok(all.length > 150, 'reads the whole table');
+    for (const line of all) {
+      assert.doesNotMatch(line, TECH, line);
+      assert.doesNotMatch(line, OLD, line);
+      assert.doesNotMatch(line, /[\u2013\u2014]| - |!|\u2026|\.\.\./, line);
+      for (const s of line.split(/[.?]\s/)) assert.ok(s.split(/\s+/).filter(Boolean).length <= 18, line);
+    }
+  });
+  it('never promise what nobody has seen happen', () => {
+    // help.json `untried`: tags that waited coming out by themselves. So nothing here says they will, or that none are lost.
+    for (const line of all) assert.doesNotMatch(line, /\blost\b|come out by themselves|will print|came out at/i, line);
+    // The app cannot see the paper: it says "sent to the printer".
+    for (const line of all) assert.doesNotMatch(line, /\{count\} printed/i, line);
+  });
+  it('are all in the one table: the code below it holds none', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'answer.js'), 'utf8').replace(/\r\n/g, '\n');
+    const code = src.slice(src.indexOf('const STATES = {')).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const texts = [...code.matchAll(/'([^'\n]*)'/g)].map((m) => m[1]).filter((t) => /[a-z] [a-z]|[A-Z][a-z]+ /.test(t));
+    assert.deepEqual([...new Set(texts)].sort(), ['another day', 'none chosen', 'port taken'], 'only the names of facts');
+  });
+  it('another look may hand in its own', () => {
+    const own = structuredClone(WORDS);
+    own.say.ready.sentence = 'All set.';
+    own.buttons['open-checkin'] = 'Check in';
+    const a = answer(facts(), own);
+    assert.deepEqual([a.sentence, a.button.label], ['All set.', 'Check in']);
+  });
+});
+
+describe('the table behind it', () => {
+  it('every state has its words, a level, a help card that exists and buttons the app will take', () => {
+    assert.deepEqual(Object.keys(STATES).sort(), Object.keys(WORDS.say).sort());
+    const roles = { print: true, display: true };
+    for (const [id, s] of Object.entries(STATES)) {
+      assert.ok(LEVELS.includes(s.level), id);
+      assert.ok(WORDS.say[id].row, `${id} has no words for its row`);
+      if (s.card) assert.ok(HELP_CARDS.includes(s.card), `${id}: ${s.card}`);
+      for (const b of [s.button, s.second]) {
+        if (!b) continue;
+        assert.ok(checkAction(b[0], b[1], roles).ok, `${id}: ${b}`);
+        assert.ok(WORDS.buttons[b[2] || b[0]], `${id}: ${b} has no words`);
+      }
+      // Something wrong always offers something to do, in the big button or in another job's.
+      if (s.level === 'look' || s.level === 'stopped') assert.ok(s.button || id === 'waitprinter', id);
+    }
+    for (const name of Object.keys(WORDS.buttons)) assert.ok(Object.hasOwn(ACTIONS, name) || Object.values(STATES).some((s) => [s.button, s.second].some((b) => b && b[2] === name)), name);
+  });
+  it('a computer never gets a button for a job it does not have', () => {
+    const check = (a, roles) => { for (const b of [a.button, a.second, ...a.rows.map((r) => r.action)]) if (b) assert.ok(checkAction(b.action, b.value, roles).ok, `${a.id}: ${b.action}`); };
+    for (const p of [{}, GONE, { screen: { tv: 'gone' } }, { screen: { page: 'failed' } }, { screen: { up: 'no', why: 'off' } }, { update: { state: 'ready', since: 1 } }, { screen: { up: NOT_KNOWN } }]) check(ask(TV, p), { print: false, display: true });
+    for (const p of [{}, GONE, { signIn: { tags: 'out' } }, { printer: { state: 'offline' } }, { labels: { check: 2 } }, { server: { state: 'stopped' } }, { printer: { state: NOT_KNOWN } }]) check(ask(PRINT_ONLY, p), { print: true, display: false });
+  });
+});
