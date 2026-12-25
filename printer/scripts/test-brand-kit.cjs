@@ -6,7 +6,7 @@
 //      the one canonical kit (shared/brand/) that
 //      scripts/family-assets.mjs makes before every test run, dev start and
 //      packaging (npm test's pretest, print-server's prestart, electron-app's
-//      predev / prebuild:renderer, release-app.yml). Here it must exist and be
+//      predev / prebuild / predist, release-app.yml). Here it must exist and be
 //      byte-identical to the canonical kit: no missing file, no extra file, no
 //      changed byte, no CR line ending.
 //   2. PACKAGING. The installer ships the kit because electron-builder's
@@ -134,8 +134,9 @@ async function main() {
     const COPY = 'family-assets.mjs printer';
     const scripts = (file) => JSON.parse(fs.readFileSync(path.join(REPO, file), 'utf8')).scripts || {};
     check('npm test copies the kit first (printer pretest)', /family-assets\.mjs printer/.test(scripts('package.json').pretest || ''), COPY);
-    check('electron-app copies it before the renderer build and the installer (prebuild:renderer)',
-      /family-assets\.mjs printer/.test(scripts('electron-app/package.json')['prebuild:renderer'] || ''), COPY);
+    check('electron-app copies it before the installer is built (prebuild and predist; the renderer build is gone, 13.0.0)',
+      /family-assets\.mjs printer/.test(scripts('electron-app/package.json').prebuild || '')
+      && /family-assets\.mjs printer/.test(scripts('electron-app/package.json').predist || ''), COPY);
     check('...before a dev start (electron-app predev)', /family-assets\.mjs printer/.test(scripts('electron-app/package.json').predev || ''), COPY);
     check('...and before a bare server start (print-server prestart)', /family-assets\.mjs printer/.test(scripts('print-server/package.json').prestart || ''), COPY);
     check('no filter excludes the kit', !filter.some((f) => /^!/.test(f) && /public|brand|\.ttf|\.svg/.test(f)),
