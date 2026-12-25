@@ -509,36 +509,48 @@ describe('what the buttons need', () => {
 });
 
 describe('"Put it in now"', () => {
-  function world({ downloaded = '13.0.1', busy = 0 } = {}) {
+  /** `busy`: how often the part that prints says that a tag is printing. */
+  function world({ downloaded = '13.0.1', busy = [], print = true } = {}) {
     const did = [];
     const timers = [];
     const ctx = {
-      roles: { print: true }, serverModule: { isBusy: () => { const now = busy > 0; busy -= 1; return now; } }, updateState: { downloaded }, console: quiet,
-      performQuitAndInstall: () => did.push('goes in'), installUpdateNow: () => did.push(downloaded ? 'goes in' : 'waits for it'), setTimeout: (f, ms) => { timers.push([f, ms]); }, AUTO_INSTALL_GRACE_MS: 5000, AUTO_INSTALL_BUSY_CAP_MS: 60000, AUTO_INSTALL_POLL_MS: 1000,
+      roles: { print }, serverModule: { isBusy: () => busy.shift() === true }, updateState: { downloaded }, console: quiet, autoUpdater: { once: () => did.push('a listener of its own'), checkForUpdates: async () => { did.push('looks'); } },
+      performQuitAndInstall: () => did.push('goes in'), setTimeout: (f, ms) => { timers.push([f, ms]); }, AUTO_INSTALL_GRACE_MS: 5000, AUTO_INSTALL_BUSY_CAP_MS: 60000, AUTO_INSTALL_POLL_MS: 1000,
     };
     const press = run(fn('function serverBusy(') + fn('function scheduleAutoInstall(') + fn('function installFromWindow('), ctx, 'installFromWindow');
     return { press, did, timers, next: () => { const [f, ms] = timers.shift(); f(); return ms; } };
   }
 
   it('waits for the tag that is printing, and goes in right after it', () => {
-    const w = world({ busy: 3 });                             // asked by the button, by the wait, and once more
+    const w = world({ busy: [true, true, true] });
     assert.equal(w.press(), 'after');
-    assert.deepEqual(w.did, []);
-    assert.equal(w.next(), 1000);
+    assert.deepEqual([w.next(), w.next()], [1500, 1000]);
     assert.deepEqual(w.did, [], 'it still prints');
     w.next();
     assert.deepEqual([w.did, w.timers.length], [['goes in'], 0]);
   });
 
-  it('with nothing printing it goes in once the window has said so; one that is not here yet is waited for', () => {
+  it('with nothing printing it goes in once the window has said so, but not under a tag that began meanwhile', () => {
     const w = world();
     assert.equal(w.press(), 'now');
     assert.deepEqual(w.did, []);
     assert.equal(w.next(), 1500);
     assert.deepEqual(w.did, ['goes in']);
-    const early = world({ downloaded: '' });
-    assert.equal(early.press(), 'later');
-    assert.deepEqual([early.did, early.timers.length], [['waits for it'], 0]);
+    const began = world({ busy: [false, true] });
+    assert.equal(began.press(), 'now');
+    began.next();
+    assert.deepEqual(began.did, []);
+    began.next();
+    assert.deepEqual(began.did, ['goes in']);
+    const tv = world({ print: false });
+    assert.equal(tv.press(), 'now');
+    assert.deepEqual([tv.next(), tv.next(), tv.did], [1500, 5000, ['goes in']]);
+  });
+
+  it('one that is not here yet is looked for, and goes in the way every update does, after a tag', () => {
+    const w = world({ downloaded: '' });
+    assert.equal(w.press(), 'later');
+    assert.deepEqual([w.did, w.timers.length], [['looks'], 0]);
   });
 });
 

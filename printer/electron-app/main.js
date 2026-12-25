@@ -379,20 +379,6 @@ function setupAutoUpdater() {
   setInterval(check, UPDATE_EVERY_MS);
 }
 
-function installUpdateNow() {
-  if (!autoUpdater) return;
-  if (updateState.downloaded) {
-    // A person asked: install immediately, no grace.
-    performQuitAndInstall(`Manual install requested for v${updateState.downloaded}`);
-  } else {
-    // Not downloaded yet — kick a check; install the moment it lands.
-    autoUpdater.once('update-downloaded', () => {
-      performQuitAndInstall('Manual install requested — download just finished');
-    });
-    autoUpdater.checkForUpdates().catch(() => { /* offline */ });
-  }
-}
-
 // ─── Windows ─────────────────────────────────────────────────────────────────
 
 function getIconPath() {
@@ -1191,10 +1177,12 @@ async function lookForUpdate() {
 
 /** "Put it in now": 'now', 'after' the tag that is printing (a minute at most), or 'later', when it is here. */
 function installFromWindow() {
-  if (!updateState.downloaded) { installUpdateNow(); return 'later'; }
-  if (serverBusy()) { scheduleAutoInstall({ version: updateState.downloaded }); return 'after'; }
-  setTimeout(installUpdateNow, 1500);   // the window says so first
-  return 'now';
+  // Not here yet: look now. 'update-downloaded' puts it in as it lands.
+  if (!updateState.downloaded) { if (autoUpdater) autoUpdater.checkForUpdates().catch(() => { /* offline */ }); return 'later'; }
+  // The window says so first. A tag that starts printing meanwhile is waited for too.
+  const how = serverBusy() ? 'after' : 'now';
+  setTimeout(() => scheduleAutoInstall({ version: updateState.downloaded }), 1500);
+  return how;
 }
 
 function createDo() {
