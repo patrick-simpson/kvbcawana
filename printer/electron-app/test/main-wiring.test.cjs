@@ -386,6 +386,7 @@ describe('the port question never holds the start', () => {
     assert.match(click, /lookNow: \(\) => serverWatch\.findPortOwnerQuick\(PORT\)/);
     assert.match(click, /serverState\.status === 'running'/);
     assert.match(click, /say: /);
+    assert.match(click, /ask: \(program\) => dialog\.showMessageBox\(/, 'without the second question a yes would end in silence');
   });
   it('the start goes on to the server, the TV and the settings row without waiting for a click', () => {
     assert.ok(fn.indexOf('.then(') > fn.indexOf('showMessageBox'));

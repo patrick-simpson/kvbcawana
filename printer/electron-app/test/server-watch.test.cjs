@@ -223,6 +223,16 @@ describe('"Stop it and continue" always ends somewhere a person can see', () => 
   });
 });
 
+describe('the app itself', () => {
+  it('is never named and never stopped, also while its status does not say running yet', async () => {
+    const did = [];
+    const deps = { serverRunning: () => false, isPortFree: async () => false, lookNow: async () => ({ pid: process.pid, name: 'KVBC Awana.exe' }),
+      stop: () => did.push('stop'), start: () => did.push('start'), wait: async () => {}, say: () => did.push('say'), ask: async () => { did.push('ask'); return true; } };
+    for (const owner of [null, { pid: process.pid, name: 'KVBC Awana' }]) assert.equal(await stopItAndContinue(owner, deps), 'already-running');
+    assert.deepEqual(did, []);
+  });
+});
+
 describe('the quick second look (netstat, then tasklist)', () => {
   const NETSTAT = [
     'Active Connections', '',
@@ -235,6 +245,10 @@ describe('the quick second look (netstat, then tasklist)', () => {
   it('reads the listener on exactly that port', () => {
     assert.equal(parseNetstatOwner(NETSTAT, 3456), 4242);
     assert.equal(parseNetstatOwner(NETSTAT, 3457), null);
+    // A program on every address is not the one in the way when another holds 127.0.0.1.
+    const everywhere = '  TCP    0.0.0.0:3456           0.0.0.0:0              LISTENING       55';
+    assert.equal(parseNetstatOwner(`${everywhere}\r\n${NETSTAT}`, 3456), 4242);
+    assert.equal(parseNetstatOwner(everywhere, 3456), 55);
     assert.equal(parseNetstatOwner('', 3456), null);
     assert.equal(parseTasklistName('"node.exe","4242","Console","1","50,000 K"\r\n'), 'node.exe');
     assert.equal(parseTasklistName('INFO: No tasks are running which match the specified criteria.'), '');

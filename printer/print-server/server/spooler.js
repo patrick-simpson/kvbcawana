@@ -23,6 +23,7 @@ Object.defineProperties(exports, {
   parseClearQueueResult: { enumerable: true, get: () => parseClearQueueResult },
   lookAgain: { enumerable: true, get: () => lookAgain },
   printerStateFromCheck: { enumerable: true, get: () => printerStateFromCheck },
+  keptWord: { enumerable: true, get: () => keptWord },
   PRINTER_STATUS_PROBLEMS: { enumerable: true, get: () => PRINTER_STATUS_PROBLEMS },
   printerSetupWarnings: { enumerable: true, get: () => printerSetupWarnings },
   SPOOLER_BACKLOG_JOBS: { enumerable: true, get: () => SPOOLER_BACKLOG_JOBS },
@@ -88,6 +89,8 @@ function printerStateFromCheck(check, now = Date.now()) {
   // an offline printer into "ok" on the desk for a minute.
   const at = check ? (check.checkedAt || check.lookedAt) : 0;
   if (!at || now - at > PRINTER_STATE_STALE_MS) return null;
+  // A look that Windows did not answer is not a look: the word before it goes on, up to the same limit.
+  if (check.kept) return now - check.kept.at > PRINTER_STATE_STALE_MS ? null : { state: check.kept.state, detail: check.kept.detail };
   const word = PRINTER_STATE_WORDS[Number(check.printerStatus)];
   if (word) return { state: word[0], detail: word[1] };
   const s = check.spooler;
@@ -96,6 +99,12 @@ function printerStateFromCheck(check, now = Date.now()) {
     if (s.oldestAgeMs !== null && s.oldestAgeMs >= SPOOLER_STUCK_MS) return { state: 'error', detail: 'A label is stuck in the queue' };
   }
   return null;
+}
+
+/** The word to carry over a look that Windows did not answer: the last one, with the time it was really seen. */
+function keptWord(before, now = Date.now()) {
+  const word = printerStateFromCheck(before, now);
+  return word ? { ...word, at: before.kept ? before.kept.at : (before.checkedAt || before.lookedAt) } : null;
 }
 
 // ── Windows spooler backlog (#256) ───────────────────────────────────────────
@@ -326,7 +335,10 @@ async function checkPrinterWarnings() {
  */
 function lookAgain(fromNow) {
   cachedPrinterCheck.checkedAt = 0;
-  if (fromNow && cachedPrinterCheck.lookedAt) cachedPrinterCheck.lookedAt = Date.now();
+  if (fromNow && cachedPrinterCheck.lookedAt) {
+    cachedPrinterCheck.lookedAt = Date.now();
+    if (cachedPrinterCheck.kept) cachedPrinterCheck.kept.at = cachedPrinterCheck.lookedAt;
+  }
 }
 
 async function probePrinterWarnings(now) {
@@ -398,7 +410,8 @@ async function probePrinterWarnings(now) {
     }
   }
 
-  cachedPrinterCheck = { warnings, checkedAt: now, lookedAt: now, spooler, printerStatus };
+  const noAnswer = warnings.some((w) => w.type === 'printerCheckFailed');
+  cachedPrinterCheck = { warnings, checkedAt: now, lookedAt: now, spooler, printerStatus, kept: noAnswer ? keptWord(cachedPrinterCheck, now) : null };
   // The Bluetooth repair (printer-repair.js) decides from this look whether to reconnect
   // the printer by itself. Windows only, never awaited: /health is not held by a repair.
   if (process.platform === 'win32' && !$config.CUPS_BACKEND) {

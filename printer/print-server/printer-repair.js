@@ -504,7 +504,7 @@ function createPrinterRepair(deps) {
       if (trigger === 'manual') autoTries = 0;
       else if (r.outcome === 'fixed') alert('Label printer reconnected', 'The app reset the connection and the label printer is back. Labels waiting will print now.');
       else if (!good && r.outcome !== 'not-bluetooth' && autoTries >= AUTO_TRIES_MAX) {
-        alert('Label printer still not connected', `${r.message} (tray icon → Printing → Fix the label printer connection)`);
+        alert(r.outcome === 'ready-labels-fail' ? 'Labels are not coming out' : 'Label printer still not connected', `${r.message} (tray icon → Printing → Fix the label printer connection)`);
       }
       return r;
     });

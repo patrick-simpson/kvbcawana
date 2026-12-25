@@ -85,17 +85,24 @@ function createStartRetry(max = RETRY_MAX) {
 // what is in the way. (It used to do nothing, in silence, when the second look timed out, when the
 // port had freed up, or when another program held it by then.)
 
-/** The listener's process number from `netstat -ano -p TCP` text, or null. @param {string} text @param {number} port */
+/**
+ * The listener's process number from `netstat -ano -p TCP` text, or null. The print server uses 127.0.0.1,
+ * so whoever listens there is the one in the way; another address counts only when nobody does.
+ * @param {string} text @param {number} port
+ */
 function parseNetstatOwner(text, port) {
   const want = `:${Number(port)}`;
+  let elsewhere = null;
   for (const line of String(text || '').split(/\r?\n/)) {
     const cols = line.trim().split(/\s+/);
     if (cols.length < 5 || !/^TCP$/i.test(cols[0]) || !/^LISTENING$/i.test(cols[3])) continue;
     if (!cols[1].endsWith(want)) continue;
     const pid = Number(cols[4]);
-    if (Number.isInteger(pid) && pid > 0) return pid;
+    if (!Number.isInteger(pid) || pid <= 0) continue;
+    if (cols[1] === `127.0.0.1${want}`) return pid;
+    if (elsewhere === null) elsewhere = pid;
   }
-  return null;
+  return elsewhere;
 }
 
 /** The program name from `tasklist /FO CSV /NH` text (first column), or ''. */
@@ -143,7 +150,7 @@ async function decide(owner, deps) {
   if (await deps.isPortFree()) return { what: 'port-free', now: null };
   const now = await deps.lookNow();
   // Our own server may have taken the port while the look ran: what it found can be the app itself.
-  if (deps.serverRunning()) return { what: 'already-running', now: null };
+  if (deps.serverRunning() || (now && now.pid === process.pid)) return { what: 'already-running', now: null };
   if (!now) return { what: 'cannot-tell', now: null };
   // The box did not know the program but this look does: ask again, with its name.
   if (!owner) return { what: 'ask-again', now };

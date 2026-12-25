@@ -80,10 +80,12 @@ describe('the count and the failed label (a printer Windows calls ready while la
   it('four tries, the full reset set up and the printer ready: its own sentence, one notification, no contradiction', async () => {
     let t = 1_000_000;
     const alerts = [];
+    const steps = [];
     const kinds3 = new Map([[repairMod.RADIO_SCRIPT, 'radio'], [repairMod.PROBE_SCRIPT, 'probe'], [repairMod.WAKE_SCRIPT, 'wake'], [repairMod.FULL_RUN_SCRIPT, 'full']]);
     const r = repairMod.createPrinterRepair({
       runPowerShell: async (args) => {
         const kind = kinds3.get(Buffer.from(args[1], 'base64').toString('utf16le'));
+        steps.push(kind);
         if (kind === 'radio') return JSON.stringify({ ok: true, access: 'Allowed', before: 'On', after: 'On', resumed: false });
         if (kind === 'wake') return JSON.stringify({ port: 'COM5', opened: true, restarted: 0 });
         if (kind === 'full') return JSON.stringify({ started: true, steps: [] });
@@ -95,7 +97,9 @@ describe('the count and the failed label (a printer Windows calls ready while la
     for (let i = 0; i < repairMod.AUTO_TRIES_MAX; i++) { r.noteFailure(); await r.afterCheck(HEALTHY); t += 5 * 60 * 1000 + 1; }
     assert.equal(r.status().autoTries, repairMod.AUTO_TRIES_MAX);
     assert.equal(r.status().last.outcome, 'ready-labels-fail');
-    assert.equal(alerts.length, 1, 'the "still not connected" notification comes');
+    assert.ok(steps.includes('full'), 'the last try goes on to the full reset although Windows says ready');
+    assert.equal(alerts.length, 1, 'one notification comes');
+    assert.equal(alerts[0][0], 'Labels are not coming out', 'its title says what is wrong: Windows calls the printer connected');
     assert.match(alerts[0][1], /labels are not coming out/);
     const w = r.warnings();
     assert.equal(w.length, 1);

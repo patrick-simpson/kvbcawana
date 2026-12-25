@@ -45,12 +45,28 @@ describe('the last known printer state is kept until a new look is in', () => {
     } finally { Object.assign(spooler.cachedPrinterCheck, snap); }
   });
 
+  it('a look that Windows did not answer keeps the last word, for three minutes from when it was really seen', () => {
+    const offline = { checkedAt: NOW, lookedAt: NOW, spooler: null, printerStatus: 8 };
+    const kept = spooler.keptWord(offline, NOW + 60000);
+    assert.deepEqual(kept, { ...OFFLINE, at: NOW });
+    const noAnswer = { checkedAt: NOW + 60000, lookedAt: NOW + 60000, spooler: { unknown: true }, printerStatus: null, kept };
+    assert.deepEqual(spooler.printerStateFromCheck(noAnswer, NOW + 90000), OFFLINE);
+    // Three looks in a row without an answer do not stretch it: the time stays the real one.
+    assert.equal(spooler.keptWord(noAnswer, NOW + 120000).at, NOW);
+    assert.equal(spooler.printerStateFromCheck({ ...noAnswer, checkedAt: NOW + 170000, lookedAt: NOW + 170000 }, NOW + 181000), null);
+    // A printer that was fine has no word to keep, and choosing another printer (lookedAt 0) forgets it.
+    assert.equal(spooler.keptWord({ checkedAt: NOW, lookedAt: NOW, spooler: null, printerStatus: 0 }, NOW + 1000), null);
+    assert.equal(spooler.printerStateFromCheck({ ...noAnswer, checkedAt: 0, lookedAt: 0 }, NOW + 61000), null);
+  });
+
   it('the pieces that keep the word are in the code: a look stores lookedAt, a repair that ends only asks again', () => {
     const fs = require('node:fs');
     const path = require('node:path');
     const src = fs.readFileSync(path.join(__dirname, '../../print-server/server/spooler.js'), 'utf8');
     assert.match(src, /cachedPrinterCheck = \{ warnings, checkedAt: now, lookedAt: now,/);
     assert.match(src, /started\.then\(\(\) => lookAgain\(\)/);
+    assert.match(src, /const noAnswer = warnings\.some\(\(w\) => w\.type === 'printerCheckFailed'\);/);
+    assert.match(src, /kept: noAnswer \? keptWord\(cachedPrinterCheck, now\) : null/);
   });
 
   it('it does not stick: after three minutes with no new look it says nothing, and nothing known says nothing', () => {
