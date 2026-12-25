@@ -17,11 +17,22 @@ Pages.owner = {
       say(answered);
       if (name === 'allow-full-reset' && answered && answered.ok) read();   // its line says something else now
     }
-    const small = (label, name) => button(label, () => press(name), { look: 'small', key: name });
+    /** A restart waits for a tag that is printing, a minute at most: the page says so until the answer is here. */
+    let restarting = false;
+    async function restart() {
+      if (restarting) return;
+      restarting = true;
+      say(null);
+      app.kvbc.owner().then((now) => { if (restarting && now && now.tagPrinting) say({ ok: true, say: own.tagFirst }); }, () => {});
+      const answered = await app.act('restart-printing');
+      restarting = false;
+      say(answered);
+    }
+    const small = (label, name, does = () => press(name)) => button(label, does, { look: 'small', key: name });
     const { scene } = app.state;
 
     const root = sheetPage(app, 'owner', own.title, null, el('p', { class: 'see' }, own.under), facts,
-      el('div', { class: 'btns' }, scene.printer && small(own.restart, 'restart-printing'), small(own.update, 'look-for-update'), small(own.log, 'open-log'), small(own.settings, 'open-settings-page')),
+      el('div', { class: 'btns' }, scene.printer && small(own.restart, 'restart-printing', restart), small(own.update, 'look-for-update'), small(own.log, 'open-log'), small(own.settings, 'open-settings-page')),
       toldPlace, more);
 
     /** The check-in page's address, and a box to change it. */

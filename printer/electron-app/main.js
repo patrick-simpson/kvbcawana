@@ -1232,6 +1232,7 @@ function ownerPage() {
       history: stationView().history, logFile: appLog.file,
     }),
     startWithWindows: autostartOn() ? 'on' : 'off',
+    tagPrinting: serverBusy(),   // what "Restart printing" would wait for, right now
     fullReset: { ready: 'ready', 'not-set-up': 'set up', old: 'old' }[fullResetState] || '',
     checkinUrl: config.checkinUrl || configStore.CHECKIN_URL,
   };

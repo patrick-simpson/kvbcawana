@@ -637,6 +637,19 @@ describe('"Put it in now"', () => {
   });
 });
 
+describe('"For the owner"', () => {
+  it('says whether a tag is printing right now, by the same word that "Restart printing" waits for', () => {
+    for (const busy of [true, false]) {
+      const ctx = {
+        loadConfig: () => ({}), ownerRows: () => [], windowFacts: { read() {} }, PORT: 3456, serverState: {}, stationState: {}, stationView: () => ({}), appLog: {},
+        autostartOn: () => true, fullResetState: 'ready', configStore: { CHECKIN_URL: 'x' }, serverBusy: () => busy,
+      };
+      assert.equal(run(fn('function ownerPage('), ctx, 'ownerPage')().tagPrinting, busy);
+    }
+    assert.match(fn('function restartPrinting('), /serverBusy\(\)/);
+  });
+});
+
 describe('what the setup in the window is given', () => {
   const given = (ctx, more = '') => run(`${more}\nlet setup;\n${piece('  setup = createSetup({', '\n  });\n')}\n  });`, {
     createSetup: (deps) => deps, path, __dirname: 'app', os: {}, console: quiet,

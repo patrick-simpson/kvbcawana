@@ -581,6 +581,26 @@ describe('for the owner', () => {
     for (const [action, value] of w.did.acts) assert.ok(checkAction(action, value, { print: true, display: true }).ok, action);
   });
 
+  it('Restart printing says at once that it waits for the tag that is printing, and then how it went', async () => {
+    const WAITS = 'Waiting for the tag that is printing.';
+    for (const tagPrinting of [true, false]) {
+      const over = [];
+      const w = await openWindow({ owner: () => ({ ...given, tagPrinting }), act: () => new Promise((r) => { over.push(r); }) });
+      await w.state(told('print:ready'));
+      await w.turn('owner');
+      const press = async () => { w.button('Restart printing').click(); await new Promise((r) => { setTimeout(r, 5); }); };   // its answer is not waited for
+      await press();
+      assert.equal(words(w.page()).includes(WAITS), tagPrinting, 'only when one is printing');
+      await press();
+      assert.deepEqual([w.did.acts.length, words(w.page()).includes(WAITS)], [1, tagPrinting], 'a second press changes nothing');
+      over[0]({ ok: true, say: 'Name tags can print again.', page: '', card: '' });
+      await new Promise((r) => { setTimeout(r, 5); });
+      assert.ok(words(w.page()).includes('Name tags can print again.') && !words(w.page()).includes(WAITS));
+      await press();
+      assert.equal(w.did.acts.length, 2, 'and the next one works');
+    }
+  });
+
   it('starting with Windows goes back to what is so when it could not be changed', async () => {
     const w = await openWindow({ owner: () => given, act: () => ({ ok: false, say: 'Windows did not take it.', page: '', card: '' }) });
     await w.state(told('tv:up'));

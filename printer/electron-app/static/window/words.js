@@ -44,6 +44,7 @@ const SAY = Object.freeze({
     title: 'For the owner',
     under: 'Nobody needs this page on a club night.',
     restart: 'Restart printing',
+    tagFirst: 'Waiting for the tag that is printing.',
     update: 'Look for an update',
     log: 'Open the log',
     settings: 'Open the settings page',
