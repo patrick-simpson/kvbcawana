@@ -198,6 +198,13 @@ describe('the internet', () => {
     assert.deepEqual(next(MIN, 'ok'), [NOT_KNOWN, NOT_KNOWN]);
     assert.deepEqual(next(MIN, 'offline'), [now, now]);
   });
+  it('an answer that is a fault (a broken service, or no more asks allowed today) is a word too, and not a good one', () => {
+    const device = { state: 'error', at: ago(10 * 1000), error: 'Saying hello: HTTP 503' };
+    const ok5 = { at: CLUB - 1000, body: { sync: { state: 'ok', checkedAt: ago(5 * MIN) } } };
+    assert.equal(state({ device, health: ok5 }), 'service', 'the older good word does not stand');
+    assert.equal(state({ device: { ...device, at: ago(6 * MIN) }, health: ok5 }), 'ok', 'a newer good word does');
+    assert.equal(state({ device, health: ok5, tagsToday: { count: 1, lastAt: ago(3000) } }), 'ok', 'tags still come');
+  });
   it('two places that ask are two asks', () => {
     const f = facts({ ...quiet, tagsToday: null, device: { state: 'offline', at: ago(90 * 1000) }, health: { at: CLUB, body: { sync: { state: 'unreachable', checkedAt: ago(10 * 1000) } } } });
     assert.deepEqual(f.internet, { state: 'gone', since: CLUB - 90 * 1000, lastTry: CLUB - 10 * 1000 });

@@ -184,14 +184,16 @@ function nightFacts({ schedule, feed, clubNights }, now) {
  * them a sentence comes late, or says "Checking." for longer than it should.
  *   1. print-server/job-puller.js status() hands out four things it knows and keeps to itself. They are
  *      read here the moment they are there. It asks every 5 s, so they settle most questions both ways.
- *        answeredAt    when the service last answered the ask for tags: now() where tick() has r.ok
+ *        answeredAt    when the service last answered the ask for tags: now() where tick() has r.ok.
+ *                      Without it a service that refuses only this computer's row on the settings page
+ *                      (its list is full) reads as 'service' between two tags, though tags come in
  *        silentSince   the first ask since then that got no answer at all (r.status 0), else 0
  *        failedInARow  tags refused or failed since the last one that printed: +1 in failJob() and in
  *                      handle()'s catch, 0 at stats.printed++. Without it a night with good and failed
  *                      tags before the window opened is 'not known' until the next tag
  *        staleNight    true while staleNightAt is not 0. Without it a reprint hides a wrong date
  *   2. main.js asks the church service again (deviceSync.wake()) about 20 s after deviceSync went
- *      'offline', again a minute after that, and about 20 s after the computer woke from sleep. By itself
+ *      'offline' or 'error', again a minute after that, and about 20 s after the computer woke from sleep. By itself
  *      it asks again in 2 minutes, or in 15 on another day, and one lost ask proves nothing.
  */
 const GETTERS = Object.freeze([
@@ -260,6 +262,7 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
     const hear = (word, at) => { if (at !== NOT_KNOWN && at <= now + MINUTE) heard.push({ word, at }); };
     if (device.state === 'ok' || device.state === 'signed-out') hear('ok', moment(device.at)); // "signed out" is an answer too
     if (device.state === 'offline') hear('gone', moment(device.at));
+    if (device.state === 'error') hear('service', moment(device.at)); // it answered with a fault, or with "too many today"
     if (healthSync.state === 'ok') hear('ok', moment(healthSync.checkedAt));
     if (healthSync.state === 'unreachable') hear('service', moment(healthSync.checkedAt));
     if (healthTypes.has('syncRelay')) hear('service', healthAt);
@@ -368,7 +371,8 @@ function createWindowFacts(get, { now: clock = Date.now } = {}) {
       },
 
       internet: {
-        // ok | gone | service, from the newest word of: src/device-sync.js failed() (gone = nothing answered),
+        // ok | gone | service, from the newest word of: src/device-sync.js failed() (gone = nothing answered,
+        // service = it answered with a fault),
         // print-server/server/relay.js checkSyncSignIn() and its breaker (service = the church service did not
         // answer), job-puller.js tick() (service = it has no answer to the ask for tags), main.js
         // ensureStation(), print-server/station-wake.js, and a tag that went to the printer. Up to 2 minutes

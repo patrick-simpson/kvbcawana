@@ -330,9 +330,9 @@ describe('from the app\'s own facts to the sentence', () => {
     assert.equal(say({ routeMissing: true }, 2 * MIN).sentence, 'Name tags cannot come in. Use the paper sheet.');
   });
   // The real src/device-sync.js on a clock turned by hand, asked for `minutes`; `lost(n)`: its nth hello
-  // gets no answer. The window is open the whole time and reads every two seconds. `tags`: one is sent
+  // gets no answer, or the one in `fault`. The window is open the whole time and reads every two seconds. `tags`: one is sent
   // to the printer every 5 seconds. Every sentence it said, in order.
-  async function evening(t, { minutes, club = true, lost, tags = false }) {
+  async function evening(t, { minutes, club = true, lost, tags = false, fault = { ok: false, status: 0, body: null } }) {
     t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: NOW });
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kvbc-window-'));
     const settled = async () => { for (let i = 0; i < 3; i++) await new Promise((done) => { setImmediate(done); }); };
@@ -342,7 +342,7 @@ describe('from the app\'s own facts to the sentence', () => {
       userData: dir, deviceId: () => 'desk-1', session: () => ({ url: 'https://awana.kvbchurch.org/api', session: 'made-up' }), protocol: require('../../print-server/sync-protocol.js'),
       request: async (base, p, o = {}) => {
         if (p.endsWith('/hello')) { hellos += 1; down = lost(hellos); }
-        if (down) return { ok: false, status: 0, body: null };
+        if (down) return fault;
         const settings = { savedAt: '2027-01-01T00:00:00Z', settings: { printRole: true, displayRole: false } };
         return { ok: true, status: 200, body: o.method === 'POST' ? { screen: { name: 'Desk' } } : { settings } };
       },
@@ -387,6 +387,10 @@ describe('from the app\'s own facts to the sentence', () => {
     const said = await evening(t, { minutes: 9, lost: (n) => n >= 2 && n <= 4 });
     assert.deepEqual(said.map((x) => x.sentence), [READY, MOMENT, 'No internet. Use the paper sheet.', READY]);
     assert.ok(Math.abs(said[2].s - 240) <= 4, JSON.stringify(said));
+  });
+  it('a church service that answers with faults is said too: a moment first, then what is wrong', async (t) => {
+    const said = await evening(t, { minutes: 9, lost: (n) => n >= 2 && n <= 4, fault: { ok: false, status: 429, body: null } });
+    assert.deepEqual(said.map((x) => x.sentence), [READY, MOMENT, 'Name tags cannot come in. Use the paper sheet.', READY]);
   });
   it('nothing handed in at all is a moment, not a fault', () => {
     assert.equal(answer(createWindowFacts({}).read()).level, 'working');
