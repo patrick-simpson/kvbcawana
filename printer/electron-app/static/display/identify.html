@@ -2,29 +2,35 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' file:; font-src file:; script-src 'unsafe-inline'">
 <title>Monitor</title>
 <!-- The Cast control window's Identify (owner 2026-11-29, 11.7.0): this monitor's number,
-     as on the tray's "Choose monitor" cards, for three seconds. No buttons, no clicks. -->
+     as on the tray's "Choose monitor" cards, for three seconds. No buttons, no clicks. In the look of
+     the "which TV" card: a TV with the number on it, seen from across a room. -->
+<link rel="stylesheet" href="../../../print-server/public/brand/fonts.css">
 <style>
-  :root { --orange: #FAA41D; --deep: #C97A08; }
+  :root { --ink: #231F20; --orange: #FAA41D; --shout: 'Paytone One', 'Arial Rounded MT Bold', 'Segoe UI', sans-serif; --read: 'Figtree', 'Segoe UI', system-ui, sans-serif; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, sans-serif; background: var(--orange); color: #fff; cursor: default; }
-  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 20px; text-align: center; -webkit-user-select: none; user-select: none; }
-  .n { font-size: 150px; line-height: 1; font-weight: 900; text-shadow: 6px 7px 0 var(--deep); }
-  .label { font-size: 20px; font-weight: 700; }
-  .size { font-size: 15px; opacity: .9; }
-  .role { font-size: 15px; font-weight: 700; background: rgba(0,0,0,.18); border-radius: 999px; padding: 3px 14px; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; background: var(--orange); color: var(--ink); cursor: default; overflow: hidden; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px; text-align: center; -webkit-user-select: none; user-select: none; font: 700 24px/1.2 var(--read); }
+  .tv { width: 250px; } .tv svg { display: block; width: 100%; height: auto; overflow: visible; } .tv text { font-family: var(--shout); }
+  .label { margin-top: 6px; }
+  .size { font-size: 18px; font-weight: 500; }
+  .role { font-size: 18px; font-weight: 700; background: var(--ink); color: #fff; border-radius: 999px; padding: 2px 16px; }
 </style>
 </head>
 <body>
-  <div class="n" id="n"></div>
+  <div class="tv" aria-hidden="true"><svg viewBox="0 0 160 120"><rect x="9" y="9" width="148" height="88" rx="9" fill="#C97A08"/><rect x="6" y="6" width="148" height="88" rx="9" fill="#231F20"/><rect x="12" y="12" width="136" height="76" rx="4" fill="#34569A"/><text id="tvn" x="83" y="80" text-anchor="middle" font-size="76" fill="#1D3263"></text><text id="tvn2" x="80" y="77" text-anchor="middle" font-size="76" fill="#fff"></text><rect x="72" y="94" width="16" height="11" fill="#3B3F52"/><path d="M52 105h56a5 5 0 0 1 5 5v6H47v-6a5 5 0 0 1 5-5z" fill="#231F20"/></svg></div>
   <div class="label" id="label"></div>
   <div class="size" id="size"></div>
   <div class="role" id="role" hidden></div>
 <script>
   const q = new URLSearchParams(location.search);
-  document.getElementById('n').textContent = q.get('n') || '?';
+  const n = q.get('n') || '?';
+  document.getElementById('tvn').textContent = n;
+  document.getElementById('tvn2').textContent = n;
+  document.title = `Monitor ${n}`;
   document.getElementById('label').textContent = q.get('label') || '';
   document.getElementById('size').textContent = q.get('size') || '';
   const role = q.get('role') || '';
