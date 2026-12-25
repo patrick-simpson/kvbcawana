@@ -13,6 +13,7 @@ const { pageFor } = require('../src/window-do');
 const { trayLook, CAN_WAIT } = require('../src/tray-look');
 const { decide, emptyMemory } = require('../src/corner-card');
 const stationFace = require('../src/station');
+const { facts: made } = require('./window-states.cjs');
 
 const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
 /** The text of main.js from `a` up to (not with) `b`. */
@@ -45,6 +46,15 @@ describe('what the window is made from', () => {
     const f = createWindowFacts(get).read();
     assert.deepEqual([f.signIn.tags, f.station.state, f.internet.state, f.printer.state, f.labels.today, f.screen.up, f.update.state], Array(7).fill(NOT_KNOWN));
     assert.equal(answer(f).id, 'starting');
+  });
+
+  it('the window gets the answer, the drawing and what this computer is, and a file that is missing stops the start', () => {
+    const taken = ['{ answer, about }', '{ scene }'].map((what) => main.split('\n').find((line) => line.startsWith(`const ${what} = require('./src/`)));
+    assert.ok(taken.every(Boolean), 'both are taken in at the top, with nothing around them');
+    const windowState = run(`${taken.join('\n')}\n${fn('function windowState(facts) {')}`, { require: (file) => require(path.join('..', file)) }, 'windowState');
+    const state = windowState(made());
+    assert.deepEqual(Object.keys(state), ['answer', 'scene', 'about']);
+    assert.deepEqual([state.answer.id, state.scene.printer.kind, state.scene.tv.shows], ['ready', 'd450', 'lobby']);
   });
 
   it('a good evening comes out as "Ready", and no child\'s name comes with it', () => {

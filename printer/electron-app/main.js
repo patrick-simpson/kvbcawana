@@ -32,6 +32,7 @@ const { createSetup, signedInWord } = require('./src/setup-wizard');
 const { createAppWindow } = require('./src/app-window');
 const { createWindowFacts, nothingKnown, tagsTodayFrom } = require('./src/window-facts');
 const { answer, about } = require('./src/answer');
+const { scene } = require('./src/window-scene');
 const { createWindowDo, pageFor } = require('./src/window-do');
 const { trayLook, CAN_WAIT } = require('./src/tray-look');
 const { trayImage } = require('./src/tray-picture');
@@ -472,10 +473,6 @@ function windowFailed() {
 }
 
 const notices = createNotices({ Notification, open: openAtTrouble, log: (m) => console.warn(m) });
-
-// What may be drawn, from the facts and the answer (src/window-scene.js).
-let scene = () => null;
-try { ({ scene } = require('./src/window-scene')); } catch (e) { console.error('[window] no drawing:', e && e.message); }
 
 /** Everything the window shows, from one look at the facts. */
 function windowState(facts) {
