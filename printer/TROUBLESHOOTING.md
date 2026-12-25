@@ -6,7 +6,7 @@ Having issues with KVBC Awana's label printing? This guide covers common problem
 
 ### SmartScreen "Windows protected your PC"
 
-This is Windows being cautious about a new community-built app — the installer is not signed with a
+This is Windows being cautious about a new community-built app. The installer is not signed with a
 paid certificate. Click **More info**, then **Run anyway** (the install steps are in the [README](README.md#install)). It only appears on first install.
 
 If there is no **Run anyway** button, Windows 11's Smart App Control is probably blocking the installer. Ask a director first, then open Windows Security, App & browser control, Smart App Control settings, choose **Off** and run the installer again.
@@ -31,7 +31,7 @@ Task Manager's **Startup apps** tab and turn it off.
 
 ### "Server failed to start" error box
 
-Labels cannot print in this state — the app shows the error instead of degrading silently.
+Labels cannot print in this state. The app shows the error instead of quietly doing less.
 Send a screenshot of the message to your administrator, or check
 `%APPDATA%\awana-label-printer\` for config problems. Reinstalling the latest
 release is safe: your roster and settings live in `%APPDATA%\awana-label-printer`, not in the
@@ -42,20 +42,20 @@ install folder. (That folder is still named after the app's pre-v5.9.0 name,
 
 ## Phone check-in problems
 
-**Phone can't open the page** — see [Phones can't open the check-in page](#phones-cant-open-the-check-in-page) above.
+**Phone can't open the page**: see [Phones can't open the check-in page](#phones-cant-open-the-check-in-page) above.
 
-**A check-in worked but no label came out** — the label prints on the
+**A check-in worked but no label came out.** The label prints on the
 laptop running KVBC Awana as a print server, signed in with the passphrase.
 Check its tray icon is there and the settings page → Printing → At the
 laptop has no warning; then reprint from Printing → *Reprint a name tag* (or the + menu on /checkin).
 
-**Phone shows a kid as not checked in when they are (or vice versa)** —
-the page re-reads the list on its own, so check-ins made on other devices
+**Phone shows a kid as not checked in when they are (or vice versa).**
+The page re-reads the list on its own, so check-ins made on other devices
 (and undos made on TwoTimTwo) appear by themselves. If a phone seems frozen
 anyway, its connection likely dropped; it catches up as soon as the service
 answers again.
 
-**Asked to sign in** — the phone page signs in with the church passphrase (the
+**Asked to sign in.** The phone page signs in with the church passphrase (the
 same word every screen types), not a PIN. "That is not the passphrase" means a
 typo or an old one; too many wrong tries locks that phone out for a few minutes.
 
@@ -95,7 +95,7 @@ report it: the service's readers need an update.
 
 ### No label prints at all
 
-**Problem:** Child checks in, but nothing happens - no print, no dialog.
+**Problem:** Child checks in, but nothing happens: no print and no dialog.
 
 **Debug steps:**
 1. Is the KVBC Awana tray icon there, with the print role on? Launch it again if not.

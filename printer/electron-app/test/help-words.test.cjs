@@ -231,6 +231,17 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
     }
   });
 
+  it('the volunteer documents use no dashes as punctuation (words-11)', () => {
+    // An em dash, an en dash, or a hyphen with a space on both sides in the middle of a line. A hyphen that starts
+    // a bullet is a list mark, and is not looked at. Rewrite the sentence; do not just swap the mark.
+    for (const rel of DOCS) {
+      read(rel).split(/\r?\n/).forEach((line, i) => {
+        const text = line.replace(/^\s*[-*]\s+/, '');
+        assert.doesNotMatch(text, /[\u2014\u2013]|\S - |\S -- /, `${rel}:${i + 1} has a dash: ${line.trim().slice(0, 100)}`);
+      });
+    }
+  });
+
   it('a step nobody has tried on the printer is listed as untried and is not in any card', () => {
     assert.ok(help.untried.length >= 2);
     const all = allText().join(' ');
