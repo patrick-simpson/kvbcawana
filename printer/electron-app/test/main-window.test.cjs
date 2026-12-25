@@ -140,6 +140,57 @@ describe('opening it', () => {
   });
 });
 
+describe('what the window and the rest of the app tell each other', () => {
+  const object = `(${piece('appWindow = createAppWindow({', '\n  });\n').replace('appWindow = createAppWindow(', '')}\n})`;
+  function hooks(over = {}) {
+    const did = [];
+    const call = (name, back) => (...a) => { did.push([name, ...a].join(' ')); return back; };
+    const ctx = {
+      userData: 'u', __dirname: 'app', path, getIconPath: () => '', console: quiet, ownerPage() {}, nothingKnown: () => 'nothing', windowState: (f) => ({ from: f }),
+      windowFacts: { read: () => 'facts' }, windowDo: { do: call('do') }, setup: { windowClosed: call('closed') }, askAgain: { windowOpened: call('opened') },
+      windowFailed: call('failed'), powerMonitor: { getSystemIdleTime: () => 7 }, roles: { display: true }, display: { info: () => ({ monitor: { id: 2 } }) },
+      screen: { getAllDisplays: () => [{ id: 1 }, { id: 2 }] }, findDisplay: (all, saved) => all.find((d) => d.id === saved.id) || null, ...over,
+    };
+    return { given: run('', ctx, object), did, ctx };
+  }
+
+  it('closing it drops the typed passphrase, opening it asks the church service, and one that cannot open is told', () => {
+    const { given, did } = hooks();
+    given.closed(); given.opened(); given.failed(); given.act('look-again');
+    assert.deepEqual(did, ['closed', 'opened', 'failed', 'do look-again']);
+    assert.deepEqual([given.read(), given.broken()], [{ from: 'facts' }, { from: 'nothing' }].map((o) => ({ ...o })));
+    assert.equal(given.idleSeconds(), 7);
+  });
+
+  it('it knows the monitor of the TV, and only on a computer that has one', () => {
+    assert.equal(hooks().given.tvMonitor(), 2);
+    assert.equal(hooks({ roles: { display: false } }).given.tvMonitor(), null);
+    assert.equal(hooks({ display: { info: () => ({ monitor: { id: 9 } }) } }).given.tvMonitor(), null, 'unplugged');
+  });
+
+  it('a TV screen that comes up, and an ask of the church service that is over, are told on', () => {
+    const did = [];
+    const ctx = { appWindow: { keepInFront: () => did.push('front') }, askAgain: { heard: () => did.push('heard') }, refreshTray() {}, console: quiet };
+    const { onShown, onStatus } = run('', ctx, `{ ${piece('onShown: () =>', '\n')}\n${piece('onStatus: (st) =>', '\n')} }`);
+    onShown(); onStatus({ state: 'offline' });
+    assert.deepEqual(did, ['front', 'heard']);
+    // before there is a window, and before anybody asks again: nothing, and no fault
+    Object.assign(ctx, { appWindow: null, askAgain: null });
+    onShown(); onStatus({ state: 'offline' });
+    assert.equal(did.length, 2);
+  });
+
+  it('a test tag that went well keeps its time, and the window hears of it', () => {
+    let told = 0;
+    const ctx = { Date, windowChanged: () => { told += 1; } };
+    const { sent, at } = run(`let testTagAt = null;\nconst o = { ${piece('testTagSent: () =>', '\n')} };`, ctx, '{ sent: o.testTagSent, at: () => testTagAt }');
+    assert.equal(at(), null);
+    sent();
+    assert.ok(Date.now() - at() < 5000);
+    assert.equal(told, 1);
+  });
+});
+
 describe('the tray', () => {
   function tray({ roles = {}, over = {}, config = { printerName: 'D450', checkinUrl: 'https://x.test' }, dev = { state: 'ok' }, station = { station: 'ready', history: 'ready', check: 0 } } = {}) {
     const did = [];
