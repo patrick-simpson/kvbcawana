@@ -196,10 +196,11 @@ export class PrintQueue {
    * The label is out. Idempotent: a job already done, or one that is gone
    * (undone, purged), answers ok. `already-spooled` raises "check the printer".
    * Returns the job's claim (tag, gen) so the caller can mark it printed.
-   * @param {string} jobId @param {'printed'|'already-spooled'} [result]
+   * `station` is the one that says so: the label is in ITS printer, whoever holds the lease by now.
+   * @param {string} jobId @param {'printed'|'already-spooled'} [result] @param {string} [station]
    * @returns {Promise<{ ok: true, already: boolean, known: boolean, tag?: string|null, gen?: number|null, night?: string }>}
    */
-  async done(jobId, result = 'printed') {
+  async done(jobId, result = 'printed', station = undefined) {
     await this.load();
     const job = this.jobs()[jobId];
     if (!job) return { ok: true, already: true, known: false };
@@ -208,6 +209,7 @@ export class PrintQueue {
     job.doneAt = this.now();
     job.result = result === 'already-spooled' ? 'already-spooled' : 'printed';
     if (job.result === 'already-spooled') job.checkPrinter = true;
+    if (station) job.station = station;
     job.bundle = null;
     job.raw = null;
     await this.doc.save();
@@ -326,16 +328,16 @@ export class PrintQueue {
 
   /**
    * "I looked at it": someone has looked at the printer, so the jobs that raised
-   * CHECK THE PRINTER stop raising it (one job, or all). The jobs themselves stay
-   * as they are (done): only the flag goes. Idempotent; a job that is gone is nothing to clear.
-   * @param {string} [jobId] omit to clear every one
+   * CHECK THE PRINTER stop raising it (the ones `pick` names, or all). The jobs themselves
+   * stay as they are (done): only the flag goes. Idempotent; a job that is gone is nothing to clear.
+   * @param {(job: Job) => boolean} [pick] omit to clear every one
    * @returns {Promise<number>} how many flags went
    */
-  async looked(jobId) {
+  async looked(pick = () => true) {
     await this.load();
     let n = 0;
     for (const job of Object.values(this.jobs())) {
-      if (job.checkPrinter && (jobId === undefined || job.jobId === jobId)) { delete job.checkPrinter; n += 1; }
+      if (job.checkPrinter && pick(job)) { delete job.checkPrinter; n += 1; }
     }
     if (n) await this.doc.save();
     return n;

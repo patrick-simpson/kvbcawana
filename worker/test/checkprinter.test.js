@@ -65,3 +65,77 @@ describe('"I looked at it" holds until the laptop says ok itself', () => {
     expect((await d.line()).kind).toBe('check');
   });
 });
+
+describe('the warning cleared at the laptop (the tray) reaches the desk', () => {
+  it('also when the desk had pressed once earlier that evening', async () => {
+    const d = await desk();
+    const [a] = d.laptops;
+    await d.wentWrong(a, 'Ava');
+    await d.beat(a, LATCH);
+    await d.press();
+    await d.beat(a, LATCH);
+    await d.wentWrong(a, 'Ben');
+    await d.beat(a, LATCH);
+    expect(await d.text()).toBe('Check Ben’s tag');
+    await d.beat(a, OK);   // the tray click
+    expect((await d.line()).kind).toBe('ok');
+  });
+
+  it('also when the printer was off, out of labels or printing in between, or its word never got through', async () => {
+    for (const between of [[LATCH, OFFLINE], [LATCH, PAPER], [LATCH, BUSY], [OFFLINE], [BUSY], []]) {
+      const d = await desk();
+      const [a] = d.laptops;
+      await d.wentWrong(a, 'Ava');
+      for (const word of between) await d.beat(a, word);
+      expect((await d.line()).kind).toBe('check');
+      expect((await d.status()).checkThePrinter).toHaveLength(1);
+      await d.beat(a, OK);
+      expect((await d.line()).kind, JSON.stringify(between)).toBe('ok');
+    }
+  });
+
+  it('a beat that is not ok, or says nothing of the printer, clears nothing', async () => {
+    const d = await desk();
+    const [a] = d.laptops;
+    await d.wentWrong(a, 'Ava');
+    for (const word of [undefined, LATCH, BUSY, OFFLINE, LATCH]) await d.beat(a, word);
+    expect(await d.text()).toBe('Check Ava’s tag');
+  });
+
+  it('with two print laptops, only the labels of the one that was looked at', async () => {
+    const d = await desk(['station-aaaaaaaa', 'station-bbbbbbbb']);
+    const [a, b] = d.laptops;
+    await d.beat(a, OK);
+    await d.wentWrong(b, 'Cam');
+    await d.beat(b, LATCH);
+    await d.press();                       // B was pressed away once earlier: its own word stays hidden
+    await d.wentWrong(b, 'Ben');
+    await d.wentWrong(a, 'Ava');
+    await d.beat(a, LATCH);
+    await d.beat(b, LATCH);
+    expect(await d.text()).toBe('Check the tags for Ben and Ava');
+    await d.beat(a, OK);                   // the tray click on A
+    expect(await d.text()).toBe('Check Ben’s tag');
+    for (let i = 0; i < 6; i++) { d.t.clock.tick(30000); await d.beat(b, LATCH); await d.beat(a, OK); }
+    expect(await d.text()).toBe('Check Ben’s tag');
+    await d.beat(b, OK);
+    expect((await d.line()).kind).toBe('ok');
+  });
+
+  it('a label whose lease ran out before the laptop answered still belongs to that laptop', async () => {
+    const d = await desk(['station-aaaaaaaa', 'station-bbbbbbbb']);
+    const [a, b] = d.laptops;
+    const { bundle } = await sealJob(d.laptops, { name: 'sealed' }, { night: NIGHT });
+    const jobId = `reprint:${crypto.randomUUID()}`;
+    await d.t.call('POST', '/v1/print/reprint', { jobId, bundle });
+    await a.call('GET', '/v1/print/next?max=10');
+    d.t.clock.tick(91000);
+    await b.call('GET', '/v1/print/next?max=10');   // B holds it now; A had it in the printer all along
+    await a.call('POST', '/v1/print/done', { jobId, result: 'already-spooled' });
+    d.names[jobId] = 'Ava';
+    await d.beat(b, OK);
+    expect(await d.text()).toBe('Check Ava’s tag');
+    await d.beat(a, OK);
+    expect((await d.line()).kind).toBe('ok');
+  });
+});
