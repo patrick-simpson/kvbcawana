@@ -287,13 +287,13 @@ function fakes(wa = { x: 0, y: 0, width: 1366, height: 728 }) {
 
 function makeCard(extra = {}) {
   const f = fakes(extra.wa);
-  let t = NOW; const acts = []; let opened = 0; let input = { prints: true, answer: answer(facts(OFF)), windowSeen: false, screenUp: false, updatedAt: null };
+  let t = NOW; const acts = []; let opened = 0; const opens = []; let input = { prints: true, answer: answer(facts(OFF)), windowSeen: false, screenUp: false, updatedAt: null };
   const timers = { setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {} };
   const card = create({
-    screen: f.screen, BrowserWindow: f.BrowserWindow, read: () => input, act: (n, v) => acts.push([n, v]), open: () => { opened++; },
+    screen: f.screen, BrowserWindow: f.BrowserWindow, read: () => input, act: (n, v) => { acts.push([n, v]); return extra.gives; }, open: (...a) => { opened++; opens.push(a); },
     staticFile: (n) => 'static/' + n, now: () => t, ...timers,
   });
-  return { ...f, card, acts, opened: () => opened, at: (ms) => { t = NOW + ms; }, set: (p) => { input = { ...input, ...p }; } };
+  return { ...f, card, acts, opens, opened: () => opened, at: (ms) => { t = NOW + ms; }, set: (p) => { input = { ...input, ...p }; } };
 }
 
 describe('the small card\'s window', () => {
@@ -398,6 +398,23 @@ describe('the small card\'s window', () => {
     assert.equal(c.acts.length, 1);
   });
 
+  it('turns the window to the page a button gives back (Sign in opens it at sign)', async () => {
+    for (const [gives, want] of [
+      [{ ok: true, page: 'sign' }, [['sign', '']]],
+      [Promise.resolve({ ok: true, page: 'printer', card: 'fix' }), [['printer', 'fix']]],
+      [{ ok: false, say: 'It did not start. Restart this computer.' }, [['home', '']]],
+      [{ ok: true, say: '' }, []],
+      [undefined, []],
+    ]) {
+      const c = makeCard({ gives });
+      c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
+      const w = c.made[0];
+      w.ipcHandlers['corner:press']({ sender: w.webContents }, 'main');
+      await new Promise((r) => setImmediate(r));
+      assert.deepEqual(c.opens, want);
+    }
+  });
+
   it('"Not now" takes the card away and keeps it away', () => {
     const c = makeCard();
     c.card.evaluate(); c.at(HOLD_MS); c.card.evaluate();
@@ -417,6 +434,7 @@ describe('the small card\'s window', () => {
     const w = c.made[0];
     w.ipcHandlers['corner:press']({ sender: w.webContents }, 'main');
     assert.equal(c.opened(), 1);
+    assert.deepEqual(c.opens, [['home']]);
     assert.deepEqual(c.acts, []);
   });
 });
