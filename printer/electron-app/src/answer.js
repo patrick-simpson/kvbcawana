@@ -142,6 +142,8 @@ const WORDS = {
   nonetoday: 'None yet today.',
   heretoday: '{count} checked in here today, the last at {time}.',
   inline: '{count} in line.',
+  // On the rows of the tags and the TV while an update goes in.
+  back: 'Back in a minute.',
 
   // The line at the foot of the window, by what the update is doing (about()). Up to date is said only when
   // the app looked and found nothing newer.
@@ -456,7 +458,12 @@ function answer(f, words = WORDS) {
     else if (known(children.count)) small = fill(words.listundated, { count: children.count });
   }
 
+  // An update stops the tags and the TV for a minute: until the app is back no row is green, none is red,
+  // and what was going well says that it comes back. What is wrong keeps its words: it still is.
+  const updating = main.id === 'updating';
+  const comesBack = ({ job, state }) => updating && (job === 'tags' || job === screen) && ['ready', 'working'].includes(levelOf(state));
   const rowText = ({ job, state }) => {
+    if (comesBack({ job, state })) return words.back;
     if (state.id === 'ready' && labels.today === 0) return words.nonetoday;
     if (state.id === 'ready' && known(labels.today) && known(labels.lastAt)) return fill(words.heretoday, { count: labels.today, time: churchTime(labels.lastAt).time });
     // How many tags are in line is worth saying only when the printer is not taking them.
@@ -467,7 +474,7 @@ function answer(f, words = WORDS) {
     // The one that speaks has its button big; each other job has its own in its row. Nobody can sign in
     // while the internet is gone.
     const none = j === speaker || (noNet && j.state.id === 'keyout');
-    return { job: words.jobs[j.job], level: levelOf(j.state), text: rowText(j), action: none ? null : button(STATES[j.state.id].button) };
+    return { job: words.jobs[j.job], level: updating && j !== speaker ? 'waiting' : levelOf(j.state), text: rowText(j), action: none ? null : button(STATES[j.state.id].button) };
   });
   // Read in the order a person asks: do tags print, and if not, what is wrong?
   if (prints) rows.splice(jobs.filter((j) => j.job === 'tags').length, 0, ...rows.splice(0, 1));
