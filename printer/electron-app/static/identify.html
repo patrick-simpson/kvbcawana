@@ -5,16 +5,17 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' file:; font-src file:; script-src 'unsafe-inline'">
 <title>Monitor</title>
 <!-- The setup's Identify: this monitor's number for four seconds, on the TV of the "which TV" card.
-     220 x 220, no buttons, no clicks. -->
+     220 x 220, no buttons, no clicks. The TV is cropped close (no foot) and the number fills its screen:
+     it is read from across a room. -->
 <link rel="stylesheet" href="../../print-server/public/brand/fonts.css">
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: #FAA41D; overflow: hidden; -webkit-user-select: none; user-select: none; }
   body { display: flex; align-items: center; justify-content: center; }
-  svg { display: block; width: 196px; height: auto; overflow: visible; } text { font-family: 'Paytone One', 'Arial Rounded MT Bold', 'Segoe UI', sans-serif; }
+  svg { display: block; width: 212px; height: auto; overflow: visible; } text { font-family: 'Paytone One', 'Arial Rounded MT Bold', 'Segoe UI', sans-serif; }
 </style>
 </head>
-<body><svg viewBox="0 0 160 120" aria-hidden="true"><rect x="9" y="9" width="148" height="88" rx="9" fill="#C97A08"/><rect x="6" y="6" width="148" height="88" rx="9" fill="#231F20"/><rect x="12" y="12" width="136" height="76" rx="4" fill="#34569A"/><text id="a" x="83" y="80" text-anchor="middle" font-size="76" fill="#1D3263"></text><text id="b" x="80" y="77" text-anchor="middle" font-size="76" fill="#fff"></text><rect x="72" y="94" width="16" height="11" fill="#3B3F52"/><path d="M52 105h56a5 5 0 0 1 5 5v6H47v-6a5 5 0 0 1 5-5z" fill="#231F20"/></svg>
+<body><svg viewBox="4 4 156 93" aria-hidden="true"><rect x="9" y="9" width="148" height="88" rx="9" fill="#C97A08"/><rect x="6" y="6" width="148" height="88" rx="9" fill="#231F20"/><rect x="12" y="12" width="136" height="76" rx="4" fill="#34569A"/><text id="a" x="83" y="87" text-anchor="middle" font-size="100" fill="#1D3263"></text><text id="b" x="80" y="84" text-anchor="middle" font-size="100" fill="#fff"></text></svg>
 <script>
   const n = new URLSearchParams(location.search).get('n') || '?';
   document.getElementById('a').textContent = n; document.getElementById('b').textContent = n;
