@@ -4,11 +4,11 @@ First-time setup, after the install in [the README](../README.md#install). Probl
 
 ## 1. First start, and updates
 
-The app opens its setup wizard on first start: the role (print server, display, or both), the church passphrase (which signs this computer in to the sync service), a name for the computer, then the printer (print server) and the screen, monitor and hours (display). The app then lives in the system tray and starts with Windows. Start with Windows is one setting for both roles; the tray, the display's Settings and the wizard all set it.
+The app opens its setup wizard on first start: the role (print server, screen, or both), the church passphrase (which signs this computer in to the sync service), a name for the computer, then the printer (print server) and the screen, monitor and hours (screen). The app then lives in the system tray and starts with Windows. Start with Windows is one setting for both roles; the tray, *Screen settings...* and the wizard all set it.
 
-A laptop upgrading from an 8.x install is a print server with the display off and setup done, so it never sees the wizard or the display. The print server listens only on this computer, so Windows has nothing to ask about the network.
+A laptop upgrading from an 8.x install is a print server with the screen off and setup done, so it never sees the wizard or the screen. The print server listens only on this computer, so Windows has nothing to ask about the network.
 
-The tray's **Settings page...** opens the one settings page (awana.kvbchurch.org/settings). The status window (tray, Printing, *Print server status...*) can print a test label. A computer that also runs a screen has a second tray item, **Screen settings...**: that one is for the screen, not the settings page.
+The tray's **Settings page...** opens the one settings page (awana.kvbchurch.org/settings). The status window (tray, Printing, *Print server status...*) can print a test label. A computer that also runs a screen has a second tray item, **Screen settings...** (*Display settings...* before version 13): that one is for the screen, not the settings page.
 
 **Updates.** The app checks the update feed at awana.kvbchurch.org/updates/printer/ on every launch and every ten minutes after that, so a release reaches a laptop within about ten minutes. Nothing needs setting up.
 
@@ -36,7 +36,7 @@ again so the new version loads. An update that does not change it leaves Chrome 
 ## 3. Settings: awana.kvbchurch.org/settings
 
 Everything is set on the one settings page. Open it in Chrome **on this
-computer** (the tray's *Settings* opens it): the **Printing** section's *At the laptop* card
+computer** (the tray's *Settings page...* opens it): the **Printing** section's *At the laptop* card
 finds the print server on `localhost:3456` by itself, after you sign in under
 Account & app with the church passphrase. Chrome may ask once to let the site
 connect to devices on your computer: allow it. Opened on any other device, *At
@@ -73,7 +73,7 @@ What Printing holds (the church-wide settings work from any device; *At the lapt
   stretch** (a from and to time; it counts and names them first, and prints only
   when you confirm).
 - **Name tags and labels**: **Leader name tag** (remembered leaders, one tap to
-  reprint), **One-off name tag** (a lost tag, or a child who isn't checking in
+  reprint), **Walk-in name tag** (a lost tag, or a child who isn't checking in
   tonight; welcomed on the screens, never counted) and **Custom label** (one
   line of text, nothing recorded).
 

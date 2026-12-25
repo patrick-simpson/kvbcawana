@@ -545,7 +545,7 @@ export function NameTagsCard({ church }) {
     const f = first.replace(/\s+/g, ' ').trim();
     if (!f) return say('oneoff', { bad: true, text: 'Type the child’s first name first.' });
     if (!oneOffClub) return say('oneoff', { bad: true, text: 'Pick the child’s club.' });
-    if (!window.confirm(`Print a one-off tag for ${f}?`)) return null;
+    if (!window.confirm(`Print a walk-in tag for ${f}?`)) return null;
     return run('oneoff', oneOffRecord({ firstName: f, clubName: oneOffClub }), () => setFirst(''), `Sent ${f}’s tag: welcomed on the screens, not counted.`);
   };
   const custom = () => {

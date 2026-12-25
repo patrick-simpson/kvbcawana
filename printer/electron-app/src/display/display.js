@@ -1626,7 +1626,7 @@ function createDisplay(opts) {
           : { label: 'Set up on this screen (in a window)', click: () => { setupMode = true; requestShow(); place(true); } },
         { label: `Choose ${where()}...`, click: openChooser },
         { label: 'Reload the screen', enabled: Boolean(lobby), click: () => lobby?.loadURL(pageUrl()) },
-        { label: 'Open the display log', click: () => shell.openPath(logPath) },
+        { label: 'Open the screen log', click: () => shell.openPath(logPath) },
       ],
       cast: [
         // Cast (owner 2026-11-08: "enabled by right clicking on the icon in the task bar").

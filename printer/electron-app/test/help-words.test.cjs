@@ -259,7 +259,8 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
     assert.match(display, /title: `\$\{APP_NAME\}: Screen settings`/);
     const page = read('electron-app/static/display/configure.html');
     assert.match(page, /<title>KVBC Awana: Screen settings<\/title>/);
-    assert.doesNotMatch(read('docs/SETUP.md'), /Display settings/);
+    // The one mention is for computers still on 12.11.1, whose tray item has the old name.
+    assert.doesNotMatch(read('docs/SETUP.md').replace('*Display settings...* before version 13', ''), /Display settings/);
     assert.match(read('docs/SETUP.md'), /\*\*Screen settings\.\.\.\*\*/);
   });
 

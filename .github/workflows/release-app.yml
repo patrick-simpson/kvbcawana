@@ -604,11 +604,23 @@ jobs:
       # A step that hangs must FAIL (which continue-on-error forgives), not run
       # into the job's timeout: a cancelled job is not forgiven, `release` would
       # be skipped after the tag exists, and `cleanup` would delete the installers.
+      # Start from what the computers run: the version the feed names now (after 13.0.0 that is
+      # 13.0.0, so 13.0.1 is tried as 13.0.0 to 13.0.1). When the feed names this release itself,
+      # cannot be read, or its installer cannot be downloaded, start from the last good one.
       - name: Download the last good installer
         timeout-minutes: 10
         shell: bash
         run: |
           tag="$(tr -d '\r\n ' < site/updates/printer/last-good.txt)"
+          feed="$(sed -n 's/^version: *//p' site/updates/printer/latest.yml | head -n 1 | tr -d "\r\n '\"")"
+          if [[ "$feed" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$feed" != "${{ inputs.version }}" && "printer-v$feed" != "$tag" ]]; then
+            echo "The feed names $feed: trying that first"
+            if gh release download "printer-v$feed" --repo "$GITHUB_REPOSITORY" --pattern 'KVBC-Awana-Setup.exe' --dir old-installer; then
+              echo "OLD_VERSION=$feed" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            echo "::warning::Could not download printer-v$feed; starting from the last good one"
+          fi
           echo "Last good: $tag"
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'KVBC-Awana-Setup.exe' --dir old-installer
           echo "OLD_VERSION=${tag#printer-v}" >> "$GITHUB_ENV"

@@ -111,7 +111,7 @@ report it: the service's readers need an update.
 
 ## General Debugging
 
-The app's status window (tray icon → Printing → *Print server status...*) shows whether the print server is running and which printer it uses. awana.kvbchurch.org/settings → Printing → At the laptop → *Run diagnostics* lists four checks: server running, printer detected, roster loaded, label drawn. The log of a computer is on the Computers part of awana.kvbchurch.org/settings → Screens: find the row for that computer, then *Show its log*. For a computer that prints, it is the app's own log, which has the print lines. For a computer that only runs a screen, it is the screen's log.
+The app's status window (tray icon → Printing → *Print server status...*) shows whether the print server is running and which printer it uses. awana.kvbchurch.org/settings → Printing → At the laptop → *Run diagnostics* lists four checks: server running, printer detected, roster loaded, label drawn. The log of a computer is on the Computers part of awana.kvbchurch.org/settings → Screens: find the row for that computer, then *Show its log*. For a computer that prints, it is the app's own log, which has the print lines (from version 13; before that, a computer that only prints shows *Nothing yet*). For a computer that only runs a screen, it is the screen's log.
 
 ---
 
@@ -130,7 +130,7 @@ If none of these solutions work:
 
 1. **Collect information:**
    - Screenshot of the error message
-   - The settings page's Laptop → *Run diagnostics* list
+   - The settings page's Printing, At the laptop, *Run diagnostics* list
    - Windows printer name (Settings → Printers & scanners)
 
 2. **Check the GitHub issues:** https://github.com/patrick-simpson/kvbcawana/issues

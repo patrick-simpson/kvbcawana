@@ -29,7 +29,7 @@ Lift a pen from the SMART Board's tray while the Cubbies card, Sparks Large Grou
 
 1. On the classroom PC, right-click the KVBC Awana icon by the clock and choose **Show now (for 3 hours)**. On a day without club the screen just stays black; that is fine for this test.
 2. Lift the black pen and write something: the SMART Ink toolbar should come up, and the writing should be white.
-3. Put the pen back. Right-click the KVBC Awana icon → **Open the display log**. Near the bottom, lines starting `pen watch:` should say `"lifted":true` for the moment you lifted the pen. If they don't, send the owner those lines (they name SMART Ink's windows, nothing else).
+3. Put the pen back. Right-click the KVBC Awana icon → **Open the screen log** (**Open the display log** before version 13). Near the bottom, lines starting `pen watch:` should say `"lifted":true` for the moment you lifted the pen. If they don't, send the owner those lines (they name SMART Ink's windows, nothing else).
 4. On the next club night, between 6:05 and 6:58, lift a pen once to see the Cubbies card go black, then tap **Show the card again**.
 
 ## The Sparks remote (videos, pictures, PDFs and text)
