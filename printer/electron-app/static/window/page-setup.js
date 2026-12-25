@@ -29,7 +29,7 @@ Pages.setup = {
         el('div', { class: 'q-foot' }, button(say.checkIt, () => app.go('check', 'setup'))))),
       show: 'laptop', name: Setup.data().name, said: null, gone: false,
       changed: now.set,
-      tell(answered) { page.said = answered; place.replaceChildren(told(answered)); },
+      tell(answered) { page.said = answered; tellIn(place, answered); },
       left() { page.gone = true; },
     };
     return freshen(app, 'setup', card, page);
@@ -71,7 +71,7 @@ function reviewPage(app, card) {
   form.addEventListener('submit', (event) => { event.preventDefault(); finish(); });
   const page = {
     root: sheetPage(app, 'setup review', say.check, top, form), show: 'laptop', name: Setup.data().name, said: null, gone: false, touched: false,
-    tell(answered) { page.said = answered; place.replaceChildren(...[told(answered)].filter(Boolean)); },
+    tell(answered) { page.said = answered; tellIn(place, answered); },
     left() { page.gone = true; },
     back: () => { if (!busy) app.go(Setup.before('check')); },
   };
@@ -84,7 +84,7 @@ function readyPage(app, card) {
   const say = SAY.setup;
   const home = card === 'setup' ? 'setup' : 'home';
   const now = followNow();
-  const heard = el('p', { class: 'see', role: 'status' });       // what Finish said
+  const heard = el('p', { class: 'see' });                       // what Finish said
   const list = el('ul', { class: 'jobs-check' });
   const tag = el('div', { class: 'tag-check' });
   const place = el('div', { id: 'told' });
@@ -126,11 +126,12 @@ function readyPage(app, card) {
     asking = answered.ok;
     if (!answered.ok) page.tell(answered);
     draw();
+    if (asking) aloud(SAY.askTag);
   }
   function draw() {
     redraw(list, [Setup.now, printers, state.answer.rows], () => [signedIn(), roles.print && printer(), roles.display && tv()]);
     redraw(tag, asking, () => (!roles.print ? [] : asking
-      ? [el('p', { class: 'ask', role: 'status' }, SAY.askTag), el('div', { class: 'btns' }, button(SAY.yes, () => app.go(home), { look: 'main' }), button(SAY.no, () => app.go('help', 'stopped')))]
+      ? [el('p', { class: 'ask' }, SAY.askTag), el('div', { class: 'btns' }, button(SAY.yes, () => app.go(home), { look: 'main' }), button(SAY.no, () => app.go('help', 'stopped')))]
       : [el('p', { class: 'ask' }, say.tryTag), el('div', { class: 'btns' }, button(SAY.testTag, sendTag, { look: 'main', key: 'tag' }))]));
   }
 
@@ -147,8 +148,8 @@ function readyPage(app, card) {
       if (other) Setup.load(app.kvbc).then(() => { if (!page.gone) draw(); });     // the sign-in can come through while this page is open
     },
     tell(answered) {
-      if (answered && answered.ok) heard.textContent = answered.say;            // main.js's own sentence: it may still have something missing
-      else place.replaceChildren(...[told(answered)].filter(Boolean));
+      if (answered && answered.ok) { heard.textContent = answered.say; aloud(answered.say); }      // main.js's own sentence: it may still have something missing
+      else tellIn(place, answered);
     },
     left() { page.gone = true; },
     back: () => app.go(home),

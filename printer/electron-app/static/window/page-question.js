@@ -52,7 +52,7 @@ const question = (name, { title, show, layout = 'side' }, ask) => ({
     const page = {
       app, card, first, show, send, name: Setup.data().name, said: null, gone: false, touched: false,
       changed(state) { top.set(state); if (page.watch) page.watch(state); },
-      tell(answered) { page.said = answered; place.replaceChildren(...[told(answered)].filter(Boolean)); app.fit(); },
+      tell(answered) { page.said = answered; tellIn(place, answered); app.fit(); },
       /** Something was chosen or typed: an old "that is missing" is over. */
       touch() { page.touched = true; page.tell(null); },
       count: (jobs) => first && top.show(jobs),
@@ -83,6 +83,7 @@ const question = (name, { title, show, layout = 'side' }, ask) => ({
       if (same(given.patch)) { back(); return; }
       const answered = await Setup.save(app.kvbc, given.patch);
       if (page.gone) return;
+      if (answered.restarts) aloud(answered.say);
       if (!answered.ok) { if (q.refused) q.refused(); page.tell(answered); return; }
       if (answered.restarts) { form.replaceChildren(told(answered)); return; }    // the app closes now: nothing is left to press
       const open = 'print' in given.patch ? Setup.missing() : '';                 // a new job that still needs its printer or its TV

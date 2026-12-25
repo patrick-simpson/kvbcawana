@@ -72,7 +72,24 @@ const steps = (list, look = '') => el('ol', { class: `steps ${look}`.trim() },
 /** What came of a press: quiet when it worked, red with its own mark when it did not. Null when there is nothing to say. */
 function told(answer) {
   if (!answer || !answer.say) return null;
-  return el('p', { class: 'told', 'data-ok': answer.ok ? 'yes' : 'no', role: answer.ok ? 'status' : 'alert' }, mark(answer.ok ? 'ready' : 'stopped'), el('span', {}, answer.say));
+  return el('p', { class: 'told', 'data-ok': answer.ok ? 'yes' : 'no' }, mark(answer.ok ? 'ready' : 'stopped'), el('span', {}, answer.say));
+}
+
+/**
+ * For a screen reader. A line that comes onto the page with a role of its own is often not read, and the same
+ * words twice are read once. So the words go into one of two places that are always there (index.html), put in
+ * anew each time: `calm` ones wait their turn, the others are said at once.
+ */
+function aloud(words, calm = true) {
+  document.getElementById(calm ? 'news' : 'alarm').replaceChildren(el('span', {}, words));
+}
+
+/** Show in `place` what came of a press, and say it. A page that is only drawn again shows it, and does not say it twice. */
+function tellIn(place, answer) {
+  const line = told(answer);
+  place.replaceChildren(...(line ? [line] : []));
+  if (line && answer !== tellIn.last) aloud(answer.say, answer.ok);
+  tellIn.last = answer;
 }
 
 /**
@@ -128,7 +145,7 @@ function signInWith(app, box, face) {
  *              show      for 'side': the thing that stands beside it ('printer', 'tv', 'sheet', 'lock', 'laptop')
  *              changed   called with every new state, and once at the start. May be left out.
  *              tell      called when a press somewhere else turned the window here and has something to say,
- *                        { ok, say }: show it with told(). May be left out.
+ *                        { ok, say }: show it with tellIn(). May be left out.
  *              left      called when the person goes to another page. May be left out.
  *              away      called when the window is hidden or minimized. May be left out.
  *              back      what Escape does; without it, Escape goes Home. May be left out.

@@ -109,8 +109,7 @@ function helpCard(app, id) {
     if (name.page) { app.go(name.page); return; }
     const answered = await app.act(name.action);
     // "Sent", never "printed": the app cannot see the paper.
-    const line = told(answered && name.action === 'print-test-tag' && answered.ok ? { ok: true, say: SAY.sentTag } : answered);
-    if (line) toldPlace.replaceChildren(line);
+    tellIn(toldPlace, answered && name.action === 'print-test-tag' && answered.ok ? { ok: true, say: SAY.sentTag } : answered);
   }
   let was = '';
   const wanted = STANDS_THERE[id] || 'printer';

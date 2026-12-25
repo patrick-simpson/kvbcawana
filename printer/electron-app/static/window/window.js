@@ -12,7 +12,6 @@ const app = (() => {
   const TABLE_TIGHT = 118;          // but for the few evenings when everything is wrong at once
   const main = document.getElementById('pages');
   const top = document.querySelector('.top');
-  const news = document.getElementById('news');
   const paper = document.querySelector('.paper');
 
   let state = null;                 // the last { answer, scene, about }
@@ -31,6 +30,7 @@ const app = (() => {
     const to = known(name);
     at = { page: known((Pages[to].turn && Pages[to].turn()) || to), card: String(card || '') };
     if (page && page.left) page.left();
+    document.getElementById('alarm').replaceChildren();        // it was about the page before
     page = Pages[at.page].open(api, at.card);
     main.replaceChildren(page.root);
     document.body.dataset.page = at.page;
@@ -104,7 +104,7 @@ const app = (() => {
     if (words === said) return;
     const first = said === '';
     said = words;
-    if (!first) news.textContent = `${answer.sentence} ${answer.small}`;
+    if (!first) aloud(`${answer.sentence} ${answer.small}`);
   }
 
   /** Without the quarter second of moving: the window as it opens, and while somebody drags its edge. */

@@ -206,6 +206,34 @@ describe('home shows the answer, whatever it is', () => {
     assert.equal(body.dataset.still, 'no');
   });
 
+  it('what came of a press is said to a screen reader each time, in a place that was there already', async () => {
+    // A line that comes with its own role is often not read, so no line has one; the two places stand in index.html.
+    assert.match(html, /<div id="pages"><\/div>\n<p id="news" class="unseen" role="status" aria-live="polite"><\/p>\n<p id="alarm" class="unseen" role="alert"><\/p>/);
+    const w = await openWindow({ signIn: () => ({ ok: false, say: 'That is not the passphrase. Try again.' }), act: () => ({ ok: true, say: 'Looking now.', page: '', card: '' }) });
+    const [alarm, news] = ['alarm', 'news'].map((id) => w.doc.getElementById(id));
+    let said = [];
+    for (const place of [alarm, news]) { const put = place.replaceChildren; place.replaceChildren = (...kids) => { put.call(place, ...kids); if (words(place)) said.push(`${place.getAttribute('role')}: ${words(place)}`); }; }
+    await w.state(told('both:signedout'));
+    assert.deepEqual(said, [], 'the title is read when the window opens');
+    for (const typed of ['red', 'blue']) {                                  // wrong twice, in the same words
+      w.page().querySelector('input').value = typed;
+      await w.page().querySelector('form').press('submit');
+    }
+    assert.deepEqual(said, Array(2).fill('alert: That is not the passphrase. Try again.'));
+    assert.equal(w.page().querySelector('.told').getAttribute('role'), null);
+    await w.turn('help');
+    assert.equal(words(alarm), '', 'the page it was about is gone');
+    await w.state(told('both:ready'));
+    await w.turn('home');
+    said = [];
+    await w.press('Print a test tag');
+    assert.deepEqual(said, ['status: A test tag was sent. Did a tag come out?']);
+    await w.press('Yes');
+    await w.press('Open check-in');
+    await w.press('Open check-in');
+    assert.deepEqual(said.slice(1), Array(2).fill('status: Looking now.'));
+  });
+
   it('the button for a missing tag says before it is pressed that the tag is asked for on the check-in page', async () => {
     const phone = fs.readFileSync(path.resolve(__dirname, '../../print-server/public/phone.html'), 'utf8');
     assert.match(phone, /<h3>Reprint a name tag<\/h3>/);
@@ -245,7 +273,7 @@ describe('home shows the answer, whatever it is', () => {
     await new Promise((r) => setTimeout(r, 5));
     const line = w.page().querySelector('.told');
     assert.equal(line.textContent, 'It could not be fixed.');
-    assert.equal(line.getAttribute('role'), 'alert');
+    assert.equal(words(w.doc.getElementById('alarm')), words(line));
     await w.state(told('both:ready'));
     assert.equal(w.page().querySelector('.told'), null, 'an old "did not work" stays up when all is well');
   });

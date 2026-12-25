@@ -77,6 +77,24 @@ describe('which printer', () => {
   });
 });
 
+describe('what is said out loud', () => {
+  it('a change is said once, also when the list draws itself again with something newer', async () => {
+    const pc = computer();
+    const { save } = pc;
+    pc.save = async (patch) => { const answered = await save(patch); pc.is.signedIn = 'out'; return answered; };      // the sign-in is lost at that moment
+    const w = await setUp(pc, 'name', 'setup');
+    let times = 0;
+    const news = w.doc.getElementById('news');
+    const put = news.replaceChildren;
+    news.replaceChildren = (...kids) => { put.call(news, ...kids); times += words(news) === 'Saved.' ? 1 : 0; };
+    await w.type('name', 'Gym');
+    await w.send();
+    assert.match(words(w.row('sign')), /Not signed in/, 'the list was not drawn again: this proves nothing');
+    assert.deepEqual(w.told(), { say: 'Saved.', role: 'status' });
+    assert.equal(times, 1);
+  });
+});
+
 describe('the TV', () => {
   it('while Cast is on the page says so, offers nothing, and Cast is left alone', async () => {
     const pc = computer({ castOn: true, screen: 'projector' });

@@ -46,9 +46,10 @@ Pages.home = {
       toldNow = null;
       const answered = await app.act(action, value);
       if (!answered) return;               // it is doing that already, or the window turned to another page
-      if (action === 'print-test-tag' && answered.ok) asking = true;
-      else toldNow = answered.say ? answered : null;
+      if (action !== 'print-test-tag' || !answered.ok) { say(answered); return; }
+      asking = true;
       draw();
+      aloud(SAY.askTag);
     }
     /** The button for one of the answer's actions. */
     const actionButton = (a, look) => button(a.label, () => press(a.action, a.value), { look, key: a.action });
@@ -67,7 +68,12 @@ Pages.home = {
       if (answered) say(answered);
     });
     const toldPlace = el('div', { id: 'told' });
-    function say(what) { toldNow = what; draw(); }
+    /** What came of a press. It is said each time: the same wrong passphrase twice, too. */
+    function say(what) {
+      toldNow = what.say ? what : null;
+      draw();
+      if (toldNow) aloud(what.say, what.ok);
+    }
 
     // ── the boxes ──
     function whatToDo({ answer, scene }) {
