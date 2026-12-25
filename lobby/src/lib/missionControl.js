@@ -120,7 +120,7 @@ export function alertsFrom(overview, now = Date.now()) {
   /** @type {any[]} */
   const stations = Array.isArray(print.stations) ? print.stations : [];
   const checks = Array.isArray(print.checkThePrinter) ? print.checkThePrinter.length : Number(print.checkThePrinter) || 0;
-  if (checks > 0) out.push({ id: 'check-printer', tone: 'bad', text: `CHECK THE PRINTER: ${checks} label${checks === 1 ? '' : 's'} may not have come out. Look at it, then press “I looked at it” on the check-in laptop.` });
+  if (checks > 0) out.push({ id: 'check-printer', tone: 'bad', text: `CHECK THE PRINTER: ${checks} label${checks === 1 ? '' : 's'} may not have come out. Look at it, then press “I looked at it” below or on the check-in page.` });
   /** @type {number[]} */
   const seen = stations.map((/** @type {any} */ s) => atMs(s.lastSeenAt)).filter((/** @type {number | null} */ t) => t !== null);
   if (overview.window?.open && !seen.some((t) => now - t <= STATION_GONE_MS)) {
