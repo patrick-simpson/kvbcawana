@@ -239,14 +239,14 @@ describe('the small card in the corner', () => {
     let answered = { ok: true, say: '', page: 'sign', card: '' };
     const ctx = { screen: 'the screen', BrowserWindow: 'a window', cardFacts() {}, path, __dirname: 'app', console: quiet, openWindow: (...a) => did.push(['window', ...a]), windowDo: { do: async (...a) => { did.push(['do', ...a]); return answered; } } };
     const given = run('', ctx, object);
-    await given.act('sign-in', null);
+    assert.equal(await given.act('sign-in', null), null, 'done: the card does not open it a second time');
     assert.deepEqual(did, [['do', 'sign-in', null], ['window', 'sign', '']]);
     did.length = 0;
     answered = { ok: false, say: 'x', page: '', card: '' };
-    await given.act('fix-printer', null);
+    assert.equal(await given.act('fix-printer', null), answered, 'what it says goes back to the card');
     assert.deepEqual(did, [['do', 'fix-printer', null]], 'no page: no window over the check-in page');
-    given.open();
-    assert.deepEqual(did[1], ['window']);
+    given.open('home');
+    assert.deepEqual(did[1], ['window', 'home', undefined]);
     assert.equal(given.read, ctx.cardFacts);
     for (const file of ['card.html', 'corner-preload.cjs']) assert.ok(fs.existsSync(path.join(__dirname, '..', given.staticFile(file).replace(/^app/, ''))), file);
   });

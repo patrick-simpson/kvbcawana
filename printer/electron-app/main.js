@@ -1990,10 +1990,12 @@ async function appReady() {
     BrowserWindow,
     read: cardFacts,
     act: async (name, value) => {
-      const { page, card } = await windowDo.do(name, value);
-      if (page) openWindow(page, card);
+      const did = await windowDo.do(name, value);
+      if (!did.page) return did;       // a sentence, if any, is the card's to deal with
+      openWindow(did.page, did.card);
+      return null;
     },
-    open: () => openWindow(),
+    open: (page, card) => openWindow(page, card),
     staticFile: (name) => path.join(__dirname, 'static', name),
     log: (...a) => console.log(...a),
   });
