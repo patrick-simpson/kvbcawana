@@ -30,7 +30,7 @@ export function ConnectCard({ problem, signedIn }) {
   );
 }
 
-export function StatusCard({ health, api, onRefresh }) {
+export function StatusCard({ health, api, onRefresh, onLook }) {
   const [note, setNote] = useState(null);
   const [rows, setRows] = useState(null);
   const [busy, setBusy] = useState('');
@@ -44,8 +44,9 @@ export function StatusCard({ health, api, onRefresh }) {
     else if (!r.ok) setNote({ bad: true, text: r.error });
   });
   // The label is judged by the print step alone: the other steps (the screens' live channel, the display key)
-  // also fail on a laptop that is signed out, with the TEST label in the person's hand. No refresh after it:
-  // that takes this whole card away and draws it new, and the answer was gone before anyone could read it.
+  // also fail on a laptop that is signed out, with the TEST label in the person's hand. An answer stays on
+  // this card until the next press: onRefresh asks the laptop again without taking the card away (onLook,
+  // the Refresh button, does take it away and draws it new).
   const testPrint = () => run('print', async () => {
     const r = await api('/canary', { method: 'POST', body: {} });
     if (!r.ok) return setNote({ bad: true, text: r.error });
@@ -94,7 +95,7 @@ export function StatusCard({ health, api, onRefresh }) {
             KVBC Awana {health.version}, printing to {health.printer}.
           </span>
         </div>
-        <button type="button" className="ghost" onClick={onRefresh}>Refresh</button>
+        <button type="button" className="ghost" onClick={onLook}>Refresh</button>
       </div>
       {summary.lines.length > 0 && (
         <ul className="laptop-warnings">
