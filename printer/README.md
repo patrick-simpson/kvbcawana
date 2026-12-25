@@ -17,7 +17,7 @@ The Windows app is **KVBC Awana** (since 9.0.0): one app for every KVBC Awana co
 
 1. **[Download KVBC-Awana-Setup.exe](https://awana.kvbchurch.org/download/kvbc-awana)** (if SmartScreen shows "Windows protected your PC", click **More info → Run anyway**; see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#smartscreen-windows-protected-your-pc))
 2. Double-click to install (one-click, per-user, no admin needed)
-3. The app launches and opens its setup wizard. Continue with [SETUP.md](docs/SETUP.md).
+3. The app launches and opens its window on the setup. Continue with [SETUP.md](docs/SETUP.md).
 
 No PowerShell, no Node.js install, no terminal window.
 

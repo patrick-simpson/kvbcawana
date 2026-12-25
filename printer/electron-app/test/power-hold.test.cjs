@@ -48,9 +48,10 @@ describe('after the computer wakes', () => {
       server: { afterWake: () => calls.push('server') },
       bell: { reopen: () => calls.push('bell') },
       station: () => calls.push('station'),
+      askAgain: { woke: () => calls.push('ask again') },
       hold: { update: () => calls.push('hold') },
     });
-    assert.deepEqual(calls, ['server', 'bell', 'station', 'hold']);
+    assert.deepEqual(calls, ['server', 'bell', 'station', 'ask again', 'hold']);
   });
 
   it('one step failing does not stop the rest, and missing parts are fine (a display-only computer)', () => {
@@ -73,5 +74,9 @@ describe('after the computer wakes', () => {
     assert.match(main, /wanted: \(\) => !!\(roles\.print && serverModule && typeof serverModule\.inStationWindow === 'function' && serverModule\.inStationWindow\(\)\)/);
     assert.match(main, /powerMonitor\.on\('resume', \(\) => powerHold\.afterResume\(\{/);
     assert.match(main, /server: roles\.print \? serverModule : null,/);
+    // The second ask of src/ask-again.js: after sleep, after a bad answer, and when the window opens.
+    assert.match(main, /ensureStation\(\)\.catch\(\(\) => \{\}\); \},\n      askAgain,/);
+    assert.match(main, /refreshTray\(\); if \(askAgain\) askAgain\.heard\(\); \},/);
+    assert.match(main, /opened: \(\) => askAgain\.windowOpened\(\),/);
   });
 });

@@ -4,15 +4,16 @@
 // Each computer has roles (src/roles.js, roles.json in userData): the PRINT
 // SERVER (everything that was the printer app; it runs only while print is
 // on) and the DISPLAY (the sound room app's main process,
-// src/display/display.js; it runs only while display is on). The first-run
-// wizard (src/setup-wizard.js) sets them; the tray reopens it. Signed in,
+// src/display/display.js; it runs only while display is on). It has ONE window
+// (src/app-window.js): what this computer is doing, help, and the setup
+// (src/setup-wizard.js answers it). The tray, opening the app again and every
+// notice open that window. Signed in,
 // the computer is a row on awana.kvbchurch.org/settings (src/device-sync.js),
 // which can change its roles and display hours from any device.
 const { app, BrowserWindow, Tray, Menu, ipcMain, shell, nativeImage, dialog, Notification, safeStorage, net: electronNet } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const net = require('net');
-const http = require('http');
 const os = require('os');
 const crypto = require('crypto');
 const { execFile, execFileSync, spawn } = require('child_process');
@@ -27,7 +28,16 @@ const handoff = require('./src/handoff');
 const repairInstaller = require('./src/repair-installer');
 const oldApp = require('./src/old-app');
 const { createDisplay } = require('./src/display/display');
-const { createSetupWizard } = require('./src/setup-wizard');
+const { createSetup, signedInWord } = require('./src/setup-wizard');
+const { createAppWindow } = require('./src/app-window');
+const { createWindowFacts, nothingKnown, tagsTodayFrom } = require('./src/window-facts');
+const { answer, about } = require('./src/answer');
+const { createWindowDo, pageFor } = require('./src/window-do');
+const { ownerRows } = require('./src/owner-rows');
+const { createAskAgain } = require('./src/ask-again');
+const { createNotices, NOTICES } = require('./src/notices');
+const { createQuitQuestion } = require('./src/quit-question');
+const { askHealth, postLocal } = require('./src/local-server');
 const { createSyncSession } = require('./src/sync-session');
 const { createDeviceSync } = require('./src/device-sync');
 const { readLogTail } = require('./src/log-tail');
@@ -67,11 +77,11 @@ const { isSafeExternalUrl } = require('./src/safe-url');
 function openExternalSafely(value, context) {
   if (!isSafeExternalUrl(value)) {
     console.error(`[security] Refusing to open unsafe URL from ${context}:`, value);
-    dialog.showErrorBox(
-      `${APP_NAME}: blocked link`,
-      'The configured check-in address is not a valid web address, so it was not opened.\n\n'
-      + 'Open "Set up this computer..." from the tray icon and set the check-in page URL (it should start with https://).'
-    );
+    dialog.showMessageBox({
+      type: 'warning', title: APP_NAME,
+      message: 'The address of the check-in page does not look right, so it was not opened.',
+      detail: 'It has to start with https://. A director can change it in the KVBC Awana window.',
+    }).then(() => openWindow('owner')).catch(() => {});
     return false;
   }
   shell.openExternal(value);
@@ -105,7 +115,6 @@ process.on('exit', () => appLog.flush());
 
 const CONFIG_PATH = path.join(app.getPath('userData'), 'config.json');
 const PORT = 3456;
-const isDev = process.env.NODE_ENV === 'development';
 const isAutoStart = process.argv.includes('--auto-start');
 // Where every setting and tool lives now that the print dashboard (and the
 // Wi-Fi phone page, and the firewall rule it needed) is retired: the one
@@ -118,7 +127,10 @@ let tray = null;
 // app.whenReady below; until then nothing runs.
 let roles = rolesStore.normalizeRoles(null);
 let display = null;       // src/display/display.js, created once; runs only while roles.display
-let wizard = null;        // src/setup-wizard.js
+let appWindow = null;     // src/app-window.js: THE window
+let windowFacts = null;   // src/window-facts.js: what it is made from
+let setup = null;         // src/setup-wizard.js: what answers its setup pages
+let askAgain = null;      // src/ask-again.js: the second ask that tells a blip from an outage
 let syncSession = null;   // src/sync-session.js
 let syncClient = null;    // print-server/sync-client.js (loaded in app.whenReady)
 let deviceSync = null;    // src/device-sync.js: this computer's row on /settings
@@ -130,15 +142,17 @@ let stationState = { state: 'off', error: '' };
 let historyNone = false;   // the church has no history key yet
 let stationLoop = null;
 let stationChecked = 0;    // CHECK THE PRINTER count last announced
-let setupWindow = null;   // the print server's status window (renderer/), print role only
 let pdfWindow = null;  // hidden window used for printer enumeration
 let serverInstance = null;
 let serverModule = null;
 let currentConfig = null;
-// Surfaced in the tray and settings window — a broken server must be SEEN,
+// Surfaced in the tray and the window — a broken server must be SEEN,
 // never silently degraded (the old slim-fallback path hid exactly this).
 let serverState = { status: 'starting', error: null };
-// Full update lifecycle, surfaced in the tray AND the settings window so
+let lastHealth = null;                       // {at, body}: what the print server's /health last said
+let testTagAt = null;                        // when a test tag from the window last went out well
+let updateReady = { version: null, at: null }; // which update waits to go in, and since when
+// Full update lifecycle, surfaced in the tray AND the window so
 // "is this thing updating itself?" is answerable at a glance:
 //   checking → available (downloading, percent) → downloaded (restart to apply)
 // upToDate is set by an explicit check that found nothing, so the UI can say
@@ -208,6 +222,11 @@ try {
 // any event handler: no-ops until the initial buildTray has run.
 function refreshTray() {
   if (tray && currentConfig) buildTray(currentConfig);
+}
+
+/** Something the window shows may have changed. Costs nothing while nobody sees it (src/window-feed.js). */
+function windowChanged() {
+  if (appWindow) appWindow.changed();
 }
 
 // The operator's reversed policy: a mid-club release only ever happens
@@ -321,14 +340,15 @@ function setupAutoUpdater() {
     reportUpdate();
   });
   autoUpdater.on('download-progress', (p) => {
-    // The status window polls get-server-state; the tray is repainted at most
-    // about once a second (the module decides).
+    // The tray is repainted at most about once a second (the module decides).
     const { repaint } = updateMachine.apply('progress', p);
     if (repaint) refreshTray();
     reportUpdate();
   });
   autoUpdater.on('update-downloaded', (info) => {
     updateMachine.apply('downloaded', info);
+    // The updater says so again at every look until it is in: the first time counts.
+    if (updateReady.version !== updateState.downloaded) updateReady = { version: updateState.downloaded, at: Date.now() };
     refreshTray();  // shows "Updating to vX… restarting"
     reportUpdate();
     scheduleAutoInstall(info);
@@ -354,7 +374,7 @@ function setupAutoUpdater() {
 function installUpdateNow() {
   if (!autoUpdater) return;
   if (updateState.downloaded) {
-    // An explicit human/operator ask — install immediately, no grace.
+    // A person asked: install immediately, no grace.
     performQuitAndInstall(`Manual install requested for v${updateState.downloaded}`);
   } else {
     // Not downloaded yet — kick a check; install the moment it lands.
@@ -393,43 +413,42 @@ function getPdfWindow() {
   return pdfWindow;
 }
 
-function createSetupWindow() {
-  if (setupWindow) { setupWindow.focus(); return; }
+// ── The one window (src/app-window.js) ──
 
-  setupWindow = new BrowserWindow({
-    width: 520,
-    height: 560,
-    resizable: false,
-    title: `${APP_NAME}: print server`,
-    icon: getIconPath() || undefined,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      // The preload uses only contextBridge and ipcRenderer, which a sandboxed preload has.
-      sandbox: true
-    }
-  });
+/**
+ * Bring it up on `page` (src/window-actions.js PAGES). Without a page it stays where the person is; a new one
+ * starts at home, or at the setup on a computer that is not set up yet.
+ */
+function openWindow(page = '', card = '') {
+  if (!appWindow) return;
+  appWindow.open({ page: page || (roles.setupDone || appWindow.isOpen() ? '' : 'setup'), card });
+}
 
-  // Locked to its own page (10.14.0): the status window never navigates anywhere else
-  // and never opens a window of its own; an https link goes to the system browser.
-  const swc = setupWindow.webContents;
-  swc.on('will-navigate', (event, url) => {
-    event.preventDefault();
-    if (isSafeExternalUrl(url) && /^https:/i.test(url)) shell.openExternal(url);
-  });
-  swc.setWindowOpenHandler(({ url }) => {
-    if (isSafeExternalUrl(url) && /^https:/i.test(url)) shell.openExternal(url);
-    return { action: 'deny' };
-  });
+/** The page that what is wrong right now needs: what a click on a notice wants to see. */
+function openAtTrouble() {
+  let id = '';
+  try { id = answer(windowFacts.read()).id; } catch { id = ''; }
+  openWindow(pageFor(id));
+}
 
-  if (isDev) {
-    setupWindow.loadURL('http://localhost:5173');
-  } else {
-    setupWindow.loadFile(path.join(__dirname, 'dist', 'index.html'));
-  }
+/** Could not come up at all (its page is missing, or crashed twice). Everything else goes on. */
+function windowFailed() {
+  dialog.showMessageBox({
+    type: 'warning', title: APP_NAME, message: 'The KVBC Awana window could not open.',
+    detail: 'Name tags and the TV go on as they are. Click the icon near the clock with the right mouse button for the menu.',
+  }).catch(() => {});
+}
 
-  setupWindow.on('closed', () => { setupWindow = null; });
+const notices = createNotices({ Notification, open: openAtTrouble, log: (m) => console.warn(m) });
+
+// What may be drawn, from the facts and the answer (src/window-scene.js).
+let scene = () => null;
+try { ({ scene } = require('./src/window-scene')); } catch (e) { console.error('[window] no drawing:', e && e.message); }
+
+/** Everything the window shows, from one look at the facts. */
+function windowState(facts) {
+  const says = answer(facts);
+  return { answer: says, scene: scene(facts, says), about: about(facts) };
 }
 
 // ─── Tray ─────────────────────────────────────────────────────────────────────
@@ -442,17 +461,8 @@ function buildTray(config) {
 
   if (!tray) {
     tray = new Tray(icon);
-    // One click: the print server's status window, or (a display-only
-    // computer) the menu; a double-click on a display opens its Settings, as
-    // the sound room app did. A computer not yet set up opens the wizard.
-    tray.on('click', () => {
-      if (!roles.setupDone) openWizard();
-      else if (roles.print) createSetupWindow();
-      else tray.popUpContextMenu();
-    });
-    tray.on('double-click', () => {
-      if (roles.display && !roles.print && display) display.openConfigurator();
-    });
+    // One click: the window, on a computer that prints, a TV computer and one not set up.
+    tray.on('click', () => openWindow());
   } else {
     tray.setImage(icon);
   }
@@ -460,13 +470,13 @@ function buildTray(config) {
   const failed = roles.print && serverState.status === 'failed';
   const named = roles.name ? `${APP_NAME}: ${roles.name}` : APP_NAME;
   const tip = [named];
-  if (failed) tip.push('PRINT SERVER NOT RUNNING: click to start it');
+  if (failed) tip.push('Name tags are not printing. Click to see why.');
   else if (roles.print) tip.push(`Printing to ${config.printerName || 'the system default printer'}`);
   if (roles.display && display && display.isRunning()) tip.push(display.statusLine());
-  if (!roles.setupDone) tip.push('Not set up yet: click to set it up');
+  if (!roles.setupDone) tip.push('Not set up yet. Click to set it up.');
   // This computer's row on /settings (src/device-sync.js).
   const dev = deviceSync ? deviceSync.status() : null;
-  if (dev && dev.state === 'signed-out') tip.push('Signed out: /settings cannot reach it');
+  if (dev && dev.state === 'signed-out') tip.push('Signed out. Click to sign in.');
   if (dev && dev.pending) tip.push('Print server off once the last label prints');
   if (updateState.downloaded) tip.push('Update ready, restarting...');
   else if (updateState.progressLine) tip.push(updateState.progressLine);
@@ -483,7 +493,8 @@ function buildTray(config) {
     : { label: item.label, enabled: false });
   const isWarning = (item) => item.label.startsWith('⚠');
 
-  const template = [{ label: named, enabled: false }];
+  const template = [{ label: `Open ${APP_NAME}`, click: () => openWindow() }];
+  if (roles.name) template.push({ label: roles.name, enabled: false });
   const statusLines = [];
   if (groups) statusLines.push(groups.status);
   if (roles.print && !failed) statusLines.push(`Printing to ${config.printerName || 'the system default printer'}`);
@@ -491,23 +502,25 @@ function buildTray(config) {
 
   // Warnings, always top-level.
   if (!roles.setupDone) {
-    template.push({ label: 'Set up this computer...', click: () => openWizard() });
+    template.push({ label: 'Set up this computer...', click: () => openWindow('setup') });
   }
   if (dev && dev.state === 'signed-out') {
-    template.push({ label: '⚠ Signed out of the settings page: sign in again...', click: () => openWizard() });
+    template.push({ label: '⚠ This computer is signed out: sign in...', click: () => openWindow('sign') });
   }
   // Cast takes this computer's own sign-in (not the lobby page's). Without one its TV
   // screen can only say "needs to be signed in", so say where to do it, here and in the
   // Cast menu (owner 2026-11-11: "there's no option to sign it in").
   const castNeedsSignIn = Boolean(groups && roles.setupDone && roles.display && !(dev && dev.state === 'signed-out') && !deviceSession());
-  const castSignIn = { label: '⚠ Cast needs this computer signed in: sign in...', click: () => openWizard() };
+  const castSignIn = { label: '⚠ Cast needs this computer signed in: sign in...', click: () => openWindow('sign') };
   if (castNeedsSignIn) template.push(castSignIn);
   if (failed) {
-    template.push({ label: '⚠ Print server NOT RUNNING — open its status', click: () => createSetupWindow() });
+    template.push({ label: '⚠ Name tags are not printing: see why...', click: () => openWindow('home') });
+  } else if (roles.print && roles.setupDone && !config.printerName) {
+    template.push({ label: '⚠ No label printer is chosen: choose it...', click: () => openWindow('printer') });
   }
   for (const item of stationItems.filter(isWarning)) template.push(stationItem(item));
   if (dev && dev.pending) {
-    template.push({ label: 'Print server turns off once the last label prints', enabled: false });
+    template.push({ label: 'Name tags turn off once the last label prints', enabled: false });
   }
   if (groups) template.push(...groups.warnings);
 
@@ -516,7 +529,7 @@ function buildTray(config) {
   if (groups) {
     template.push(groups.settingsItem);
     template.push({ label: 'Screen', submenu: groups.screen });
-    if (castNeedsSignIn) groups.cast.unshift({ label: 'Sign this computer in (needed for Cast)...', click: () => openWizard() }, { type: 'separator' });
+    if (castNeedsSignIn) groups.cast.unshift({ label: 'Sign this computer in (needed for Cast)...', click: () => openWindow('sign') }, { type: 'separator' });
     template.push({ label: 'Cast', submenu: groups.cast });
     template.push({ type: 'separator' });
   }
@@ -529,8 +542,8 @@ function buildTray(config) {
       {
         // The easy button. When the server is down this (re)starts it in one
         // click; when it's up, it's a harmless restart for "when in doubt".
-        label: failed ? '▶ Start print server' : 'Restart print server',
-        click: () => startServer(currentConfig || loadConfig() || {})
+        label: failed ? '▶ Start printing' : 'Restart the part that prints',
+        click: () => { startPrinting().catch((e) => console.warn('[server]', e && e.message)); }
       },
       {
         // Owner 2026-12-09: switches the laptop's Bluetooth off and on and waits for the
@@ -555,10 +568,6 @@ function buildTray(config) {
         click: () => openExternalSafely(config.checkinUrl, 'tray menu')
       });
     }
-    printing.push({
-      label: config.printerName ? 'Print server status...' : 'Finish print server setup…',
-      click: () => createSetupWindow()
-    });
     template.push({ label: 'Printing', submenu: printing });
     template.push({
       // Printer, labels, name tags, schedule, diagnostics: all on the one page.
@@ -586,7 +595,7 @@ function buildTray(config) {
       appMenu.push({ label: 'Checking for updates…', enabled: false });
     } else {
       appMenu.push({
-        label: updateState.upToDate ? `✓ Up to date — check again` : 'Check for updates',
+        label: updateState.upToDate ? '✓ Up to date. Check again' : 'Check for updates',
         click: () => autoUpdater.checkForUpdates().catch(() => { /* offline */ })
       });
     }
@@ -596,39 +605,31 @@ function buildTray(config) {
     label: 'Start with Windows', type: 'checkbox', checked: autostartOn(), enabled: app.isPackaged,
     click: (item) => setAutostart(item.checked),
   });
-  if (roles.setupDone) appMenu.push({ label: 'Set up this computer...', click: () => openWizard() });
+  if (roles.setupDone) appMenu.push({ label: 'Set up this computer...', click: () => openWindow('setup') });
   appMenu.push({ label: 'Open the log', click: () => openTheLog() });
   template.push({ label: 'App', submenu: appMenu });
 
   template.push({ type: 'separator' });
   template.push({
     label: 'Quit',
-    click: () => {
-      // Quitting stops label printing for the night (owner 2026-11-29): ask first
-      // on a print computer; Cancel is the default. Display-only quits as before.
-      if (roles.print) {
-        const choice = dialog.showMessageBoxSync({
-          type: 'question',
-          title: APP_NAME,
-          message: `Quit ${APP_NAME}? Labels will stop printing until the app is opened again.`,
-          buttons: ['Quit', 'Cancel'],
-          defaultId: 1,
-          cancelId: 1,
-          noLink: true,
-        });
-        if (choice !== 0) return;
-      }
-      app.isQuitting = true;
-      app.quit();
-    }
+    // Quitting stops label printing for the night (owner 2026-11-29): 'before-quit' asks first.
+    click: () => app.quit()
   });
 
   tray.setContextMenu(Menu.buildFromTemplate(template));
+  windowChanged();   // whatever changed the menu may change the window too
 }
+
+// Asked by every way a person can quit; an update, a repair and a changed job set app.isQuitting first.
+const quitQuestion = createQuitQuestion({
+  wanted: () => roles.print === true,
+  ask: (box) => dialog.showMessageBox(box),
+  quit: () => { app.isQuitting = true; app.quit(); },
+});
 
 // ─── Start with Windows (both roles) ─────────────────────────────────────────
 // One login item for the whole app: config.json's launchOnBoot (default on),
-// the key the printer's wizard always owned. The display's "Start with
+// the key the printer's setup always owned. The display's "Start with
 // Windows" switch and the tray's checkbox write the same key.
 
 function autostartOn() {
@@ -662,22 +663,20 @@ function stopPortOwner(owner) {
   }
 }
 
-async function resolvePortConflict() {
-  if (process.platform !== 'win32') return;
-  if (await serverWatch.isPortFree(PORT)) return;
+/** Is another program in the way? Says so (true), and asks a person who is there whether to stop it. */
+async function resolvePortConflict({ asked = false } = {}) {
+  if (process.platform !== 'win32') return false;
+  if (await serverWatch.isPortFree(PORT)) return false;
   const owner = await serverWatch.findPortOwnerFirst(PORT);
   const desc = owner ? `${owner.name} (PID ${owner.pid})` : 'another program';
-  if (isAutoStart) {
+  if (isAutoStart && !asked) {
     // Nobody is at the keyboard on a login-item auto-start: a modal here held
-    // the whole boot, server included, until someone clicked. Say so in a
-    // notification and go on; the server's own start fails on the busy port,
-    // the tray shows it, and the watchdog retries every minute until the
-    // port is free or a person opens the app and resolves it.
+    // the whole boot, server included, until someone clicked. Go on; the
+    // server's own start fails on the busy port and says so once (startServer),
+    // the window shows it, and the watchdog retries every minute until the
+    // port is free or a person presses Start printing.
     console.warn(`[port] Port ${PORT} is in use by ${desc}; auto-start continues without the dialog.`);
-    try {
-      if (Notification.isSupported()) new Notification({ title: `${APP_NAME}: port in use`, body: `Port ${PORT} is being used by ${desc}. Open the app from the tray to stop it; labels cannot print until then.` }).show();
-    } catch { /* no notifications here */ }
-    return;
+    return true;
   }
   // The box is shown beside the start, never in front of it: after an update nobody is at the
   // desk to click, and a start that waited for the click held back the server, the TV and this
@@ -685,10 +684,10 @@ async function resolvePortConflict() {
   // a click on "Stop it" stops the other program and starts the server again.
   dialog.showMessageBox({
     type: 'warning',
-    title: 'Port 3456 is in use',
-    message: `The print server's port is being used by ${desc}.`,
-    detail: 'This is usually a previous Club print server still running (for example the old desktop shortcut\'s auto-start). Stop it so this app can take over?',
-    buttons: ['Stop it and continue', 'Continue anyway'],
+    title: APP_NAME,
+    message: `Name tags cannot print. Another program is in the way: ${desc}.`,
+    detail: 'This is usually an older copy of this app that is still running. Stop it, so that name tags can print?',
+    buttons: ['Stop it', 'Leave it'],
     defaultId: 0,
     cancelId: 1,
   }).then(async ({ response }) => {
@@ -703,18 +702,26 @@ async function resolvePortConflict() {
       stop: stopPortOwner,
       ask: (program) => dialog.showMessageBox({
         type: 'warning',
-        title: 'Port 3456 is in use',
-        message: `${program.name} (PID ${program.pid}) is using the print server's port.`,
-        detail: 'Stop it so this app can take over?',
-        buttons: ['Stop it and continue', 'Continue anyway'],
+        title: APP_NAME,
+        message: `Name tags cannot print. Another program is in the way: ${program.name} (PID ${program.pid}).`,
+        detail: 'Stop it, so that name tags can print?',
+        buttons: ['Stop it', 'Leave it'],
         defaultId: 0,
         cancelId: 1,
       }).then((r) => r.response === 0).catch(() => false),
       wait: (ms) => new Promise((r) => setTimeout(r, ms)),
       start: () => startServer(loadConfig() || {}),
-      say: (message) => dialog.showMessageBox({ type: 'warning', title: 'Port 3456 is in use', message, buttons: ['OK'] }).catch(() => {}),
+      say: (message) => dialog.showMessageBox({ type: 'warning', title: APP_NAME, message, buttons: ['OK'] }).catch(() => {}),
     });
   }).catch((e) => console.warn('[port] The question box failed:', e && e.message));
+  return true;
+}
+
+/** "Start printing", from the window and the tray. When another program is in the way, the person is asked first. */
+async function startPrinting() {
+  if (startFailureKind === 'listen' && await resolvePortConflict({ asked: true })) return 'in the way';
+  startServer(currentConfig || loadConfig() || {});
+  return 'started';
 }
 
 // ─── Print server ─────────────────────────────────────────────────────────────
@@ -740,6 +747,7 @@ function startServer(config, opts) {
     else serverInstance.close();
     serverInstance = null;
   }
+  lastHealth = null;   // what the one before it said is not about this one
   // The FULL print server (roster enrichment, dedup, history, live-channel relay,
   // phone check-in) is the ONLY server. @napi-rs/canvas ships prebuilt
   // N-API binaries, so the old "native module didn't load" failure mode is
@@ -758,22 +766,16 @@ function startServer(config, opts) {
     // before first-time setup. Push the current truth into the live module.
     if (serverModule.setPrinterName) serverModule.setPrinterName(config.printerName || '');
     // The sync session and display key are kept with safeStorage, never in config.json
-    // (10.14.0; the wizard's rule): plain text left there by an older version moves out
+    // (10.14.0): plain text left there by an older version moves out
     // on this first call. Before applySavedConfig, which lays them over config.json.
     if (serverModule.useSecretStorage) {
       try { serverModule.useSecretStorage({ safeStorage }); } catch (e) { console.warn('[secrets] could not start:', e && e.message); }
     }
     if (serverModule.applySavedConfig) serverModule.applySavedConfig(loadConfig() || {});
     // Operator alerts (#3 contract drift, etc.): the server decides WHEN,
-    // this shell decides HOW — a system notification, so it lands even when
-    // no settings tab is open. Guarded: notifications are best-effort.
-    if (serverModule.setOpsAlertHandler) {
-      serverModule.setOpsAlertHandler(({ title, body }) => {
-        try {
-          if (Notification.isSupported()) new Notification({ title, body }).show();
-        } catch (e) { console.warn('[alert] Notification failed:', e.message); }
-      });
-    }
+    // this shell decides HOW: a system notification, so it lands even when
+    // no window is open.
+    if (serverModule.setOpsAlertHandler) serverModule.setOpsAlertHandler(({ title, body }) => notices.tell({ title, body }));
     if (updateState.available) serverModule.setLatestVersion(updateState.available);
     serverInstance = serverModule.startListening();
     // The bind is asynchronous and retries a busy port for about 20 s, so
@@ -790,12 +792,10 @@ function startServer(config, opts) {
       startFailureKind = null;
       console.log('[server] Print server is listening on port', PORT);
       if (currentConfig) buildTray(currentConfig);
+      // Asked now, not at the next minute: practice mode is known from nowhere else, and "Ready" waits for it.
+      probeServer(5000).catch(() => {});
       // It took the watchdog's retries to get here: say it is back, once.
-      if (startRetry.running()) {
-        try {
-          if (Notification.isSupported()) new Notification({ title: APP_NAME, body: 'The print server is running again. Labels print.' }).show();
-        } catch (e) { console.warn('[alert] Notification failed:', e.message); }
-      }
+      if (startRetry.running()) notices.tell(NOTICES.back);
     }, (err) => {
       if (serverInstance !== started) return;
       serverState = { status: 'failed', error: err && err.message ? err.message : String(err) };
@@ -803,13 +803,7 @@ function startServer(config, opts) {
       console.error('[server] Print server could not listen:', serverState.error);
       if (currentConfig) buildTray(currentConfig);
       // Told once. A retry of the watchdog that fails again stays quiet.
-      if (startRetry.failureNotice()) {
-        try {
-          if (Notification.isSupported()) {
-            new Notification({ title: `${APP_NAME}: labels cannot print`, body: serverState.error }).show();
-          }
-        } catch (e) { console.warn('[alert] Notification failed:', e.message); }
-      }
+      if (startRetry.failureNotice()) notices.tell(NOTICES.stopped);
     });
   } catch (e) {
     serverState = { status: 'failed', error: `${e.message}\n${e.stack || ''}` };
@@ -823,11 +817,9 @@ function startServer(config, opts) {
     if (/cannot find module/i.test(e.message || '')) {
       offerRepairInstall(e.message);
     } else {
-      dialog.showErrorBox(
-        `${APP_NAME}: the print server failed to start`,
-        'Labels canNOT print until this is fixed.\n\n' + e.message +
-        '\n\nPlease send a screenshot of this message to your administrator.'
-      );
+      // The window says what is so and what to do; the fault itself is under "For the owner" and in the log.
+      notices.tell(NOTICES.stopped);
+      openWindow('home');
     }
   }
   if (currentConfig) buildTray(currentConfig);
@@ -987,15 +979,11 @@ function downloadRepairInstaller(feedText) {
 
 // True when something is actually answering on the server port — the ground
 // truth "is it running?", regardless of what this process thinks it started.
-function probeServer(timeoutMs = 2500) {
-  return new Promise((resolve) => {
-    const req = http.get(
-      { host: '127.0.0.1', port: PORT, path: '/health', timeout: timeoutMs },
-      (res) => { res.resume(); resolve(res.statusCode === 200); }
-    );
-    req.on('error', () => resolve(false));
-    req.on('timeout', () => { req.destroy(); resolve(false); });
-  });
+// What our own server says there is kept, with the time, for the window's facts.
+async function probeServer(timeoutMs = 2500) {
+  const { ok, body } = await askHealth(PORT, timeoutMs);
+  if (ok && body && serverState.status === 'running') { lastHealth = { at: Date.now(), body }; windowChanged(); }
+  return ok;
 }
 
 // The tray's word is checked against the port once a minute. Two misses in
@@ -1016,22 +1004,20 @@ async function watchServer() {
   if (!roles.print || serverState.status !== 'running') { healthMisses = 0; return; }
   if (await probeServer(5000)) { healthMisses = 0; return; }
   healthMisses += 1;
+  windowChanged();
   console.warn(`[server] /health did not answer (${healthMisses} in a row)`);
   if (healthMisses < 2) return;
   healthMisses = 0;
   serverState = { status: 'failed', error: 'The print server stopped answering and is being restarted.' };
   if (currentConfig) buildTray(currentConfig);
-  try {
-    if (Notification.isSupported()) new Notification({ title: APP_NAME, body: 'The print server stopped answering; restarting it.' }).show();
-  } catch (e) { console.warn('[alert] Notification failed:', e.message); }
+  notices.tell(NOTICES.hung);
   startServer(currentConfig || loadConfig() || {});
 }
 setInterval(() => { watchServer().catch((e) => console.warn('[server] health probe failed:', e.message)); }, 60_000).unref?.();
 
 // Launching the app is the operator's "make it work" gesture — every entry
-// point (fresh launch, second launch via the desktop shortcut, the Start
-// Server button) funnels through here: if nothing answers on the port, start
-// the server.
+// point (fresh launch, second launch via the desktop shortcut) funnels
+// through here: if nothing answers on the port, start the server.
 async function ensureServerRunning(context) {
   if (!roles.print) return false;
   if (await probeServer()) return true;
@@ -1040,106 +1026,120 @@ async function ensureServerRunning(context) {
   return false;
 }
 
-// ─── IPC handlers ─────────────────────────────────────────────────────────────
+// ─── What the window's buttons and pages do ───────────────────────────────────
+// src/window-do.js says which button does what and what it answers; these are the parts only main.js can do.
 
-// The status window's calls (preload.js) answer the status window alone (10.14.0):
-// the caller must be that window's own top frame, showing the app's own page (file:,
-// or the Vite dev server in development). Anything else (another window, an iframe,
-// a page it was somehow navigated to) gets nothing: get-config carries the sign-in.
-const STATUS_DENIED = {
-  'get-printers': () => [],
-  'get-config': () => null,
-};
-function fromStatusWindow(event) {
-  if (!setupWindow || setupWindow.isDestroyed() || event.sender !== setupWindow.webContents) return false;
-  const frame = event.senderFrame;
-  if (frame && frame.parent) return false;
-  const url = String((frame && frame.url) || event.sender.getURL() || '');
-  return url.startsWith('file:') || (isDev && url.startsWith('http://localhost:5173/'));
+/** Windows' printers (Electron's own list: no subprocess). */
+async function listPrinters() {
+  try {
+    const printers = await getPdfWindow().webContents.getPrintersAsync();
+    return printers.map((p) => ({ name: p.name }));
+  } catch { return []; }
 }
-function statusHandle(channel, fn) {
-  ipcMain.handle(channel, (event, ...args) => {
-    if (!fromStatusWindow(event)) {
-      console.warn(`[security] Refused ${channel} from a page that is not the status window`);
-      return (STATUS_DENIED[channel] || (() => ({ ok: false, error: 'not allowed' })))();
-    }
-    return fn(event, ...args);
+
+/** config.json, merged, and everything that runs is told. A new printer is used at once: nothing is restarted. */
+function applyConfig(patch) {
+  currentConfig = saveConfig(patch);
+  if ('launchOnBoot' in patch) applyLoginItemSettings(currentConfig);
+  if (roles.print && serverModule) {
+    if (serverModule.applySavedConfig) serverModule.applySavedConfig(currentConfig);
+    if ('printerName' in patch && serverModule.afterWake) serverModule.afterWake();   // look at the new one now
+  }
+  refreshTray();
+}
+
+/** The part that prints, once it has started: {ok}, or why not. A start takes up to half a minute (a busy port). */
+async function printPartReady() {
+  const started = serverInstance;
+  if (!roles.print || !started || serverState.status === 'failed') return false;
+  let timer = null;
+  const late = new Promise((r) => { timer = setTimeout(() => r(false), 30 * 1000); });
+  const ready = Promise.resolve(started.ready).then(() => true, () => false);
+  try { return await Promise.race([ready, late]); } finally { clearTimeout(timer); }
+}
+
+/** A test tag: the whole way through, as a check-in's. Only src/window-do.js asks, for a person who pressed. */
+async function sendTestTag() {
+  if (!(await printPartReady())) return serverState.status === 'starting' ? 'starting' : 'bad';
+  const { status, body } = await postLocal(PORT, '/canary', {}, 30 * 1000);
+  if (status === 0) return 'unsure';
+  const stage = body && Array.isArray(body.stages) ? body.stages.find((s) => s && s.stage === 'print') : null;
+  return stage && stage.passed === true ? 'sent' : 'bad';
+}
+
+/** "Look again": the printer, the tags and the church service, all of them now. */
+function lookAgain() {
+  if (roles.print) {
+    if (serverModule && serverModule.afterWake) serverModule.afterWake();
+    ensureStation().catch(() => {});
+    probeServer(5000).catch(() => {});
+  }
+  deviceSync.wake().catch(() => {});
+}
+
+/** checkForUpdates() resolves once the feed is read, so the updater's events have already set updateState. */
+async function lookForUpdate() {
+  updateMachine.apply('check-requested');
+  try { await autoUpdater.checkForUpdates(); } catch { updateMachine.apply('check-failed'); }
+  refreshTray();
+}
+
+/** "Put it in now": 'now', 'after' the tag that is printing (a minute at most), or 'later', when it is here. */
+function installFromWindow() {
+  if (!updateState.downloaded) { installUpdateNow(); return 'later'; }
+  if (serverBusy()) { scheduleAutoInstall({ version: updateState.downloaded }); return 'after'; }
+  setTimeout(installUpdateNow, 1500);   // the window says so first
+  return 'now';
+}
+
+function createDo() {
+  return createWindowDo({
+    roles: () => roles,
+    printerName: () => (loadConfig() || {}).printerName || '',
+    openCheckin: () => {
+      const url = (loadConfig() || {}).checkinUrl || configStore.CHECKIN_URL;
+      return isSafeExternalUrl(url) && openExternalSafely(url, 'the window');
+    },
+    openSettingsPage: () => openExternalSafely(SETTINGS_URL, 'the window'),
+    openLog: openTheLog,
+    testTag: sendTestTag,
+    testTagSent: () => { testTagAt = Date.now(); windowChanged(); },
+    fixPrinter: repairLabelPrinter,
+    lookedAtPrinter: () => { stationClick('clear-check').catch(() => {}); },
+    printing: () => (serverState.status === 'running' && healthMisses === 0 ? 'running' : serverState.status === 'starting' ? 'starting' : 'failed'),
+    startPrinting,
+    setUpFullReset: runFullPrinterResetSetup,
+    lookAgain,
+    update: () => updateState,
+    canUpdate: () => Boolean(autoUpdater && app.isPackaged),
+    lookForUpdate,
+    installUpdate: installFromWindow,
+    startWithWindows: (on) => { setAutostart(on); return app.isPackaged; },
+    display: () => display,
+    appSignedIn: () => Boolean(deviceSession()),
+    log: (m) => console.log(m),
   });
 }
 
-statusHandle('get-printers', async () => {
-  try {
-    // Use Electron's built-in printer enumeration — no subprocess, always works
-    const printers = await getPdfWindow().webContents.getPrintersAsync();
-    return printers.map(p => ({ name: p.name, isDefault: p.isDefault }));
-  } catch {
-    return [];
-  }
-});
+/** "For the owner". */
+function ownerPage() {
+  const config = loadConfig() || {};
+  return {
+    rows: ownerRows(windowFacts.read(), {
+      address: `http://localhost:${PORT}`, serverError: serverState.error, stationError: stationState.error,
+      history: stationView().history, logFile: appLog.file,
+    }),
+    startWithWindows: autostartOn() ? 'on' : 'off',
+    fullReset: { ready: 'ready', 'not-set-up': 'set up', old: 'old' }[fullResetState] || '',
+    checkinUrl: config.checkinUrl || configStore.CHECKIN_URL,
+  };
+}
 
-statusHandle('get-config', () => configStore.rendererView(loadConfig()));
-
-statusHandle('save-config', (event, rawPatch) => {
-  // Only the wizard's own keys, of the right type, ever reach config.json.
-  const patch = configStore.wizardPatch(rawPatch);
-  // Act on the MERGED config, not the renderer's patch — startServer needs the
-  // sync session and the PIN, and buildTray needs the printer name, none
-  // of which the setup wizard sends.
-  const config = saveConfig(patch);
-  currentConfig = config;
-  applyLoginItemSettings(config);
-  startServer(config);
-  buildTray(config);
-  // Close wizard shortly after so the renderer can show a success state
-  setTimeout(() => {
-    if (setupWindow) setupWindow.close();
-    openExternalSafely(config.checkinUrl, 'setup wizard');
-  }, 600);
-  // Hand back the merged config so the renderer's state matches what is on
-  // disk rather than the partial patch it sent.
-  return { success: true, config: configStore.rendererView(config) };
-});
-
-statusHandle('open-checkin-page', (event, url) => {
-  // Renderer-supplied URL: same validation, same reason.
-  openExternalSafely(url, 'open-checkin-page IPC');
-});
-
-statusHandle('get-server-state', () => ({
-  ...serverState,
-  version: app.getVersion(),
-  update: updateState,
-  station: stationState.state,  // 'signed-out' = cloud printing needs a sign-in: no labels arrive
-}));
-
-// The status window's Settings button (and the tray's): the one settings page.
-statusHandle('open-settings', () => openExternalSafely(SETTINGS_URL, 'status window'));
-
-statusHandle('install-update', () => { installUpdateNow(); return { ok: true }; });
-
-// The Settings window's "Start Server" button. Unconditional restart rather
-// than probe-first: the person clicking it believes the server is down, and a
-// restart of a healthy server is cheap and harmless.
-statusHandle('start-server', () => {
-  startServer(currentConfig || loadConfig() || {});
-  return { ...serverState };
-});
-
-// Explicit update check with a real answer. checkForUpdates() resolves after
-// the feed is fetched, so the event handlers above have already stamped
-// updateState by the time we return it.
-statusHandle('check-for-updates', async () => {
-  if (!autoUpdater || !app.isPackaged) {
-    return { supported: false, ...updateState };
-  }
-  updateMachine.apply('check-requested');
-  try {
-    await autoUpdater.checkForUpdates();
-  } catch (e) {
-    updateMachine.apply('check-failed');  // offline — leave upToDate false, no lie
-  }
-  return { supported: true, ...updateState };
-});
+/** A yes or no question in Windows' own box, beside the work. Cancel is the default and Esc. */
+function askInBox({ message, detail, yes }) {
+  return dialog.showMessageBox({ type: 'question', title: APP_NAME, message, detail, buttons: [yes, 'Cancel'], defaultId: 1, cancelId: 1, noLink: true })
+    .then(({ response }) => response === 0, () => false);
+}
 
 // ─── App lifecycle ────────────────────────────────────────────────────────────
 
@@ -1159,11 +1159,6 @@ const printServerDir = () => (app.isPackaged
   ? path.join(process.resourcesPath, 'print-server')
   : path.join(__dirname, '..', 'print-server'));
 
-// The passphrase typed in the wizard, held in memory only from a good
-// sign-in until the wizard closes, so finishing it can sign the print server
-// in too (its own /config/sync-login, which keeps its session in config.json
-// as every sign-in of its has). Never written anywhere by this app.
-let pendingPassphrase = null;
 let printRoleStarted = false;
 
 /**
@@ -1205,10 +1200,8 @@ async function startPrintRole({ fromWizard = false } = {}) {
     && !!config.printerName && isSafeExternalUrl(config.checkinUrl);
 
   if (!config.printerName) {
-    // A print server with no printer yet (the wizard was left before its
-    // printer step, or an old config without one): the print server's own
-    // setup.
-    if (roles.setupDone) createSetupWindow();
+    // A computer that prints with no printer yet (an old config without one).
+    if (roles.setupDone) openWindow('printer');
   } else if (restartChromeNow) {
     chromeRestart.restartChrome({
       url: String(config.checkinUrl).trim(),
@@ -1250,40 +1243,38 @@ async function offerShortcutCleanup(oldBrandShortcuts) {
   }
 }
 
-/** Never throws: the print server's own sign-in, with the wizard's passphrase. */
-function signPrintServerIn(passphrase) {
-  const started = serverInstance;
-  const ready = started && started.ready ? started.ready : Promise.resolve();
-  Promise.race([ready, new Promise((_, no) => setTimeout(() => no(new Error('the print server did not start')), 30000))])
-    .then(() => syncSession.syncUrl())
-    .then((url) => new Promise((resolve, reject) => {
-      if (!url) { reject(new Error('the church service could not be found')); return; }
-      const body = JSON.stringify({ passphrase, url });
-      // No Origin header: the server trusts a loopback request without one
-      // (isTrustedConfigOrigin), as it does curl on this machine.
-      const req = http.request({ host: '127.0.0.1', port: PORT, path: '/config/sync-login', method: 'POST', timeout: 20000,
-        headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, (res) => {
-        let text = '';
-        res.on('data', (c) => { text += c; });
-        res.on('end', () => (res.statusCode === 200 ? resolve() : reject(new Error(`HTTP ${res.statusCode} ${text.slice(0, 200)}`))));
-      });
-      req.on('error', reject);
-      req.on('timeout', () => req.destroy(new Error('timed out')));
-      req.end(body);
-    }))
-    .then(() => console.log('[setup] The print server is signed in to the church service.'))
-    .catch((e) => {
-      console.warn('[setup] The print server could not sign in:', e && e.message);
-      try {
-        if (Notification.isSupported()) new Notification({ title: APP_NAME, body: 'The print server could not sign in to the church service. Open "Set up this computer..." from the tray icon and sign in again.' }).show();
-      } catch { /* best effort */ }
-    });
+/**
+ * The print server's own sign-in, with the passphrase that was just typed (its /config/sync-login; it keeps
+ * its session with safeStorage). Never throws. The passphrase is only handed through: not kept, not logged.
+ * @returns {Promise<{ ok: boolean, reason?: 'not-started' | 'unreachable' | 'refused' }>}
+ */
+async function signPrintServerIn(passphrase) {
+  const failed = (reason) => { console.warn('[setup] The print server could not sign in:', reason); return { ok: false, reason }; };
+  if (!(await printPartReady())) return failed('not-started');
+  const url = await syncSession.syncUrl();
+  if (!url) return failed('unreachable');
+  const { status } = await postLocal(PORT, '/config/sync-login', { passphrase, url }, 20 * 1000);
+  if (status !== 200) return failed(status === 0 ? 'unreachable' : 'refused');
+  console.log('[setup] The print server is signed in to the church service.');
+  return { ok: true };
+}
+
+/** Everything that waits for a sign-in tries again now, not at the end of its own minute. */
+function signedInNow() {
+  if (roles.print) {
+    if (serverModule && serverModule.afterWake) serverModule.afterWake();
+    startStationLoop();
+    ensureStation().catch(() => {});
+  }
+  if (deviceSync) deviceSync.start();
+  if (screenBell) screenBell.reopen();
+  refreshTray();
 }
 
 /**
  * Applies a checked roles change (rolesStore.checkRolesChange) and starts or
- * stops what it switches. The ONE path for a role change: the wizard today,
- * /settings' computer device (ROADMAP.md#kvbc-awana-one-app) later, through 'roles:set'.
+ * stops what it switches. The ONE path for a role change: the setup pages and
+ * /settings' computer device (ROADMAP.md#kvbc-awana-one-app).
  * Turning print OFF restarts the app: the print server module, once loaded,
  * keeps club-night timers of its own that only a fresh process is rid of.
  */
@@ -1315,51 +1306,6 @@ async function applyRoles(next, { fromWizard = false } = {}) {
 // (print-server/server.js isBusy()). No print server, never busy.
 function serverBusy() {
   try { return Boolean(roles.print && serverModule && typeof serverModule.isBusy === 'function' && serverModule.isBusy()); } catch { return false; }
-}
-
-/** The wizard's Finish. Returns { ok, error? }; the wizard shows the error. */
-async function finishSetup(choices) {
-  const c = choices && typeof choices === 'object' ? choices : {};
-  const check = rolesStore.checkRolesChange(roles, {
-    print: c.print === true, display: c.display === true, name: typeof c.name === 'string' ? c.name : roles.name, setupDone: true,
-  }, { printing: serverBusy() });
-  if (!check.ok) return check;
-  const next = check.roles;
-  const launchOnBoot = c.launchOnBoot !== false;
-  let printerChanged = false;
-  try {
-    if (next.print) {
-      const printerName = typeof c.printerName === 'string' ? c.printerName.trim() : '';
-      const checkinUrl = typeof c.checkinUrl === 'string' ? c.checkinUrl.trim() : '';
-      if (!printerName) return { ok: false, error: 'Choose the label printer.' };
-      if (!isSafeExternalUrl(checkinUrl)) return { ok: false, error: 'The check-in page has to be a web address (https://...).' };
-      printerChanged = roles.print && (loadConfig() || {}).printerName !== printerName;
-      currentConfig = saveConfig({ printerName, checkinUrl, launchOnBoot });
-    } else {
-      currentConfig = saveConfig({ launchOnBoot });
-    }
-    applyLoginItemSettings(currentConfig);
-    if (next.display) {
-      display.configure({
-        screen: c.screen,
-        hours: c.hours,
-        monitorId: Number.isInteger(c.monitorId) ? c.monitorId : undefined,
-      });
-    }
-    await applyRoles(next, { fromWizard: true });
-  } catch (e) {
-    return { ok: false, error: `It could not be saved: ${e && e.message ? e.message : e}` };
-  }
-  if (roles.print && printerChanged) startServer(currentConfig);
-  if (roles.print && pendingPassphrase) {
-    signPrintServerIn(pendingPassphrase);
-    // The history key is opened with the passphrase now, once, and kept in safeStorage.
-    unlockHistoryKey(pendingPassphrase).then(() => { if (roles.print) { startStationLoop(); return ensureStation(); } }).catch(() => {});
-  }
-  pendingPassphrase = null;
-  // A new sign-in, or a first setup: on /settings now, not in two minutes.
-  if (deviceSync) deviceSync.start();
-  return { ok: true, roles };
 }
 
 // ─── Online check-in P2: this computer as a print station ────────────────────
@@ -1411,18 +1357,19 @@ async function ensureStation() {
   } finally { ensureStation.running = false; }
 }
 
-/** The passphrase is at hand (the wizard): open the history key with it and keep it. Never throws. */
+/** The passphrase is at hand (the setup pages): open the history key with it and keep it. Never throws. {ok, reason} */
 async function unlockHistoryKey(passphrase) {
-  if (!roles.print || !stationKeys) return;
+  if (!roles.print || !stationKeys) return { ok: false, reason: 'not-started' };
   try {
     const s = deviceSession();
-    if (!s) return;
+    if (!s) return { ok: false, reason: 'signed-out' };
     roles = rolesStore.ensureDeviceId(app.getPath('userData'), roles);
     const r = await stationKeys.unlockHistory({ base: s.url, session: s.session, stationId: roles.deviceId, passphrase });
     historyNone = !r.ok && r.reason === 'no-history-key';
     if (!r.ok && !historyNone) console.warn('[station] history key:', r.reason);
     refreshTray();
-  } catch (e) { console.warn('[station] history key:', e && e.message); }
+    return { ok: r.ok === true, reason: r.reason };
+  } catch (e) { console.warn('[station] history key:', e && e.message); return { ok: false, reason: 'failed' }; }
 }
 
 function startStationLoop() {
@@ -1435,11 +1382,7 @@ function startStationLoop() {
     if (stationState.state !== 'ready' || rounds % 20 === 0) ensureStation().catch(() => {});
     const check = stationView().check;
     if (check !== stationChecked) {
-      if (check > stationChecked) {
-        try {
-          if (Notification.isSupported()) new Notification({ title: APP_NAME, body: 'Check the printer: a label may not have come out.' }).show();
-        } catch { /* best effort */ }
-      }
+      if (check > stationChecked) notices.tell(NOTICES.check);
       stationChecked = check;
       refreshTray();
     }
@@ -1447,18 +1390,26 @@ function startStationLoop() {
   if (stationLoop.unref) stationLoop.unref();
 }
 
-// The tray's "Fix the label printer connection" (owner 2026-12-09): the print server's
-// Bluetooth repair, then Windows' own box with what happened, step by step.
+// "Fix it" in the window and the tray's "Fix the label printer connection" (owner 2026-12-09): the
+// print server's Bluetooth repair. Null: one is going on already.
 let printerRepairRunning = false;
-async function fixPrinterConnection() {
-  if (printerRepairRunning || !serverModule || typeof serverModule.repairPrinter !== 'function') return;
+async function repairLabelPrinter() {
+  if (printerRepairRunning) return null;
+  if (!serverModule || typeof serverModule.repairPrinter !== 'function') return { outcome: 'error', steps: [] };
   printerRepairRunning = true;
   refreshTray();
   let r = null;
-  try { r = await serverModule.repairPrinter(); } catch (e) { r = { outcome: 'error', message: String((e && e.message) || e), steps: [] }; }
+  try { r = await serverModule.repairPrinter(); } catch (e) { console.warn('[printer-repair]', e && e.message); r = { outcome: 'error', steps: [] }; }
   printerRepairRunning = false;
   await lookFullPrinterReset();
-  const good = r && (r.outcome === 'fixed' || r.outcome === 'was-fine');
+  return r;
+}
+
+/** From the tray: then Windows' own box with what happened, step by step. */
+async function fixPrinterConnection() {
+  const r = await repairLabelPrinter();
+  if (!r) return;
+  const good = r.outcome === 'fixed' || r.outcome === 'was-fine';
   dialog.showMessageBox({
     type: good ? 'info' : 'warning', title: APP_NAME,
     message: (r && r.message) || 'The repair could not run.',
@@ -1495,24 +1446,32 @@ async function offerFullPrinterReset() {
   });
   if (response === 0) await setUpFullPrinterReset();
 }
-async function setUpFullPrinterReset() {
-  if (fullResetSettingUp || !serverModule || typeof serverModule.setupFullPrinterReset !== 'function') return;
+/** Windows asks an administrator once. {ok, outcome}, or null: it is being asked already. */
+async function runFullPrinterResetSetup() {
+  if (fullResetSettingUp || !serverModule || typeof serverModule.setupFullPrinterReset !== 'function') return null;
   fullResetSettingUp = true;
   refreshTray();
   let r = null;
   try { r = await serverModule.setupFullPrinterReset(); } catch { r = { ok: false, outcome: 'failed' }; }
   fullResetSettingUp = false;
   await lookFullPrinterReset();
-  const words = r && r.ok
+  return r;
+}
+
+/** From the tray, and from the one-time offer: then Windows' own box with how it went. */
+async function setUpFullPrinterReset() {
+  const r = await runFullPrinterResetSetup();
+  if (!r) return;
+  const words = r.ok
     ? 'The full printer reset is set up. The app will use it by itself when the label printer drops and the quick fixes do not help.'
-    : (r && r.outcome === 'declined'
+    : (r.outcome === 'declined'
       ? 'Windows permission was not given, so the full reset is not set up. The quick fixes still run. Try again any time: tray icon → Printing → Set up the full printer reset.'
       : 'The full reset could not be set up. The quick fixes still run. Try again from the tray (Printing → Set up the full printer reset) with an administrator account.');
-  dialog.showMessageBox({ type: r && r.ok ? 'info' : 'warning', title: APP_NAME, message: words }).catch(() => {});
+  dialog.showMessageBox({ type: r.ok ? 'info' : 'warning', title: APP_NAME, message: words }).catch(() => {});
 }
 
 async function stationClick(action) {
-  if (action === 'wizard') { openWizard(); return; }
+  if (action === 'wizard') { openWindow('sign'); return; }
   if (action === 'clear-check') {
     if (serverModule && serverModule.clearCheckThePrinter) serverModule.clearCheckThePrinter();
     stationChecked = 0;
@@ -1531,15 +1490,6 @@ async function stationClick(action) {
   }
 }
 
-function openWizard() {
-  if (!wizard) return;
-  wizard.open();
-  wizard.onClosed(() => {
-    pendingPassphrase = null;
-    refreshTray();
-  });
-}
-
 // ─── This computer on /settings (src/device-sync.js) ─────────────────────────
 
 /** The four keys /settings keeps for a computer (SCREEN_SPECS.computer). */
@@ -1549,10 +1499,10 @@ function deviceSettings() {
 }
 
 /**
- * The bearer for the screen registry: the app's own sign-in (the wizard's,
+ * The bearer for the screen registry: the app's own sign-in (the setup's,
  * safeStorage), else, on a print server, the print server's own (an 8.x
- * laptop that never ran the wizard is still listed). None until setup is
- * done, so a computer half way through the wizard is never changed from
+ * laptop that never ran the setup is still listed). None until setup is
+ * done, so a computer half way through it is never changed from
  * outside.
  */
 function deviceSession() {
@@ -1570,9 +1520,9 @@ function deviceSession() {
 }
 
 /**
- * A change from /settings, through the paths the wizard and its Settings
+ * A change from /settings, through the paths the setup and the Settings
  * window take: the hours through display.configure, the roles through the
- * same check and applyRoles() as the wizard and 'roles:set' (print off
+ * same check and applyRoles() as the setup and 'roles:set' (print off
  * restarts the app). device-sync.js never asks for print off while the print
  * server is busy; the check here refuses it anyway if a label started since.
  */
@@ -1589,7 +1539,7 @@ async function applyDeviceSettings(s) {
 }
 
 // The local half of the same hook: what this computer is, and a change to
-// it, through the same check and the same applyRoles() the wizard uses.
+// it, through the same check and the same applyRoles() the setup uses.
 // Answered only to this app's own file:// windows, never to the remote
 // screens in persist:lobby.
 function deviceSnapshot() {
@@ -1667,8 +1617,8 @@ async function appReady() {
 
   // 1. What this computer is (src/roles.js), decided before anything writes
   // to userData: a roles.json, else the sound room's hand-off, else printer
-  // data from Club Label Printer 8.x (a print server, never the wizard or
-  // the display), else a new install (the wizard).
+  // data from Club Label Printer 8.x (a print server, never the setup or
+  // the display), else a new install (the setup).
   const pendingHandoff = handoff.readHandoff(userData);
   const decided = rolesStore.decideStartRoles({
     saved: rolesStore.readRoles(userData),
@@ -1701,6 +1651,8 @@ async function appReady() {
     setAutostart,
     // A change in the display's Settings window goes up to /settings too.
     onChange: () => { refreshTray(); if (deviceSync) deviceSync.nudge(); },
+    // A screen came up on this monitor: the window a person is working in stays in front of it.
+    onShown: () => { if (appWindow) appWindow.keepInFront(); },
     // Cast turned off from the tray (owner 2026-11-08): the room closes at once, so the
     // old code joins nothing and nothing a presenter put up is kept (routes.md 10.18).
     onCast: (on) => {
@@ -1781,7 +1733,7 @@ async function appReady() {
       const first = roles.print ? own() : screen();
       return first.length ? first : (roles.print ? screen() : own());
     },
-    onStatus: (st) => { console.log('[device]', st.state, st.pending ? `(held: ${JSON.stringify(st.pending)})` : ''); refreshTray(); },
+    onStatus: (st) => { console.log('[device]', st.state, st.pending ? `(held: ${JSON.stringify(st.pending)})` : ''); refreshTray(); if (askAgain) askAgain.heard(); },
     onSignedOut: (s) => {
       // The app's own sign-in is dropped, as a screen drops its session on a
       // 401; the print server's own (config.json) is the print server's.
@@ -1806,6 +1758,7 @@ async function appReady() {
     },
     log: (...a) => console.log(...a),
   });
+  askAgain = createAskAgain({ ask: () => deviceSync.wake(), state: () => deviceSync.status().state });
   // The ring for this computer's actions (the Worker rings `screen-action` with its
   // id when one is queued): a hello at once instead of at the next 2 or 15 minute
   // one, so a phone's Send to a TV shows at once (12.6.0; 10.8.0-10.12.x had it
@@ -1825,8 +1778,8 @@ async function appReady() {
   }
   // A print computer stays awake in its club window (Windows' idle sleep only: a closed lid still
   // sleeps), and after any sleep looks at the printer, the sockets and the sign-in again (13.0.0).
+  const { powerMonitor, powerSaveBlocker, screen } = require('electron');
   {
-    const { powerMonitor, powerSaveBlocker } = require('electron');
     const hold = powerHold.createPowerHold({
       blocker: powerSaveBlocker,
       wanted: () => !!(roles.print && serverModule && typeof serverModule.inStationWindow === 'function' && serverModule.inStationWindow()),
@@ -1838,40 +1791,81 @@ async function appReady() {
       server: roles.print ? serverModule : null,
       bell: screenBell,
       station: () => { if (roles.print && stationKeys) ensureStation().catch(() => {}); },
+      askAgain,
       hold,
       log: (m) => console.log(m),
     }));
   }
-  wizard = createSetupWizard({
+  // 3. The one window, and what it is made from. Each getter asks only what is known already; one that has
+  // nobody to ask yet throws or gives undefined, and that reads "not known" (src/window-facts.js GETTERS).
+  windowFacts = createWindowFacts({
+    roles: () => roles,
+    version: () => app.getVersion(),
+    serverState: () => serverState,
+    startFailureKind: () => startFailureKind,
+    startGaveUp: () => startRetry.gaveUp(),
+    healthMisses: () => healthMisses,
+    health: () => lastHealth,
+    tagSignIn: () => Boolean(serverModule.syncSignIn()),
+    appSignIn: () => syncSession.status(),
+    device: () => deviceSync.status(),
+    station: () => stationState,
+    cloud: () => serverModule.cloudStatus(),
+    bell: () => screenBell.status(),
+    printerName: () => loadConfig().printerName,
+    printerLook: () => serverModule.printerLook(),
+    repair: () => serverModule.printerRepairStatus(),
+    repairAsked: () => printerRepairRunning,
+    busy: () => (serverModule ? serverBusy() : undefined),
+    tagsToday: () => tagsTodayFrom(serverModule.tonightCheckins()),
+    testTagAt: () => testTagAt,
+    displayInfo: () => (roles.display ? display.info() : undefined),
+    displayFacts: () => display.facts(),
+    schedule: () => display.calendar().schedule,
+    feed: () => display.calendar().feed,
+    clubNights: () => serverModule.clubNights(),
+    update: () => updateState,
+    updateReadyAt: () => updateReady.at,
+    installing: () => installInFlight,
+  });
+  setup = createSetup({
     staticDir: path.join(__dirname, 'static'),
+    roles: () => roles,
+    config: () => loadConfig() || {},
+    display: () => display,
+    signedIn: () => signedInWord(windowFacts.read().signIn, roles.print, stationView().history),
+    hostname: () => os.hostname(),
+    printers: listPrinters,
+    printing: serverBusy,
+    appSignIn: (passphrase) => syncSession.signIn(passphrase),
+    printSignIn: signPrintServerIn,
+    openHistory: unlockHistoryKey,
+    signedInNow,
+    applyRoles,
+    saveConfig: applyConfig,
+    ask: askInBox,
+    log: (m) => console.log(m),
+  });
+  const windowDo = createDo();
+  appWindow = createAppWindow({
+    userData,
+    pageFile: path.join(__dirname, 'static', 'window', 'index.html'),
+    preload: path.join(__dirname, 'static', 'window', 'preload.cjs'),
     iconPath: getIconPath() || undefined,
-    state: () => {
-      const cfg = loadConfig() || {};
-      const d = display.info();
-      const { screen } = require('electron');
-      const here = findDisplay(screen.getAllDisplays(), d.monitor);
-      return {
-        version: app.getVersion(),
-        hostname: os.hostname(),
-        roles,
-        config: { printerName: cfg.printerName || '', checkinUrl: cfg.checkinUrl || '', launchOnBoot: cfg.launchOnBoot !== false },
-        display: { settings: d.settings, monitorId: here ? here.id : null, monitorGone: Boolean(d.monitor && !here) },
-        screens: CHOOSABLE.map(({ id, name, defaults }) => ({ id, name, ...(defaults ? { hours: defaults.hours } : {}) })),
-        sync: syncSession.status(),
-      };
+    read: () => windowState(windowFacts.read()),
+    broken: () => windowState(nothingKnown()),
+    act: windowDo.do,
+    setup,
+    owner: ownerPage,
+    tvMonitor: () => {
+      const tv = roles.display ? findDisplay(screen.getAllDisplays(), display.info().monitor) : null;
+      return tv ? tv.id : null;
     },
-    printers: async () => {
-      try {
-        const list = await getPdfWindow().webContents.getPrintersAsync();
-        return list.map((p) => ({ name: p.name, isDefault: p.isDefault }));
-      } catch { return []; }
-    },
-    signIn: async (passphrase) => {
-      const r = await syncSession.signIn(passphrase);
-      if (r.ok) pendingPassphrase = passphrase;
-      return r;
-    },
-    finish: finishSetup,
+    opened: () => askAgain.windowOpened(),
+    closed: () => setup.windowClosed(),
+    failed: windowFailed,
+    idleSeconds: () => powerMonitor.getSystemIdleTime(),
+    log: (m) => console.log(m),
   });
 
   // The check-in page (owner 2026-11-29): a computer still set to TwoTimTwo's
@@ -1886,7 +1880,7 @@ async function appReady() {
   applyLoginItemSettings(config);
   buildTray(config);
 
-  // 3. The roles.
+  // 4. The roles.
   // A print server that fails to start must not keep the display, the setup
   // or /settings from starting.
   try {
@@ -1898,9 +1892,9 @@ async function appReady() {
   if (roles.display) display.start();
   refreshTray();
 
-  if (!roles.setupDone) openWizard();
+  if (!roles.setupDone) openWindow('setup');
   removeOldAppIfHandedOff();
-  // 4. This computer's row on /settings (does nothing until it is signed in
+  // 5. This computer's row on /settings (does nothing until it is signed in
   // and set up, then says hello every two minutes).
   deviceSync.start();
 }
@@ -1910,15 +1904,12 @@ app.on('second-instance', (event, argv) => {
   // already running is not a person opening the app: nothing to show.
   if (Array.isArray(argv) && (argv.includes('--auto-start') || argv.includes('--autostart'))) return;
   // Opening the app again (the Start menu or the desktop icon) while it runs
-  // in the tray. A print server: almost always "it isn't printing", so make
-  // sure the server is actually up, then show its window. A display: "show
-  // it" (the sound room app's rule).
-  if (!roles.setupDone) { openWizard(); return; }
-  if (roles.print) {
-    ensureServerRunning('app relaunched');
-    createSetupWindow();
-  }
-  if (roles.display && display) display.requestShow();
+  // in the tray: the window, always. A print server: almost always "it isn't
+  // printing", so make sure the server is actually up. A display: "show it"
+  // too (the sound room app's rule), under the window on a one-monitor computer.
+  if (roles.setupDone && roles.print) ensureServerRunning('app relaunched').catch(() => {});
+  if (roles.setupDone && roles.display && display) display.requestShow();
+  openWindow();
 });
 
 // Keep process alive for the tray when all windows are closed
@@ -1928,8 +1919,13 @@ app.on('window-all-closed', () => {
   }
 });
 
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
+  // A person quits (the tray, a window's own menu): a computer that prints asks first, beside the work
+  // (src/quit-question.js). An update, a repair and a changed job set isQuitting before they quit, and
+  // Windows shutting down never comes here: none of those is asked.
+  if (!app.isQuitting && roles.print) { event.preventDefault(); quitQuestion.asked(); return; }
   app.isQuitting = true;
+  if (askAgain) askAgain.stop();
   if (display) display.beforeQuit();
   if (screenBell) screenBell.stop();
   if (serverModule && serverModule.stopListening) serverModule.stopListening();

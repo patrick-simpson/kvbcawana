@@ -19,9 +19,10 @@ describe('the installer stays small', () => {
     assert.ok(files.includes('dist/assets/**'));
   });
 
-  it('the app still loads its page from dist/index.html', () => {
+  it('the app loads its page from static/window, which is packed', () => {
     const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-    assert.match(main, /path\.join\(__dirname, 'dist', 'index\.html'\)/);
+    assert.match(main, /path\.join\(__dirname, 'static', 'window', 'index\.html'\)/);
+    assert.ok(pkg.build.files.includes('static/**') && pkg.build.files.includes('src/**'));
   });
 
   it('only English Chromium strings are packed', () => {

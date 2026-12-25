@@ -80,9 +80,9 @@ The drill:
 3. The settings page (SETUP.md §3, in Chrome on this laptop) shows exactly
    what's wrong. Open At the laptop and read the *This laptop* card (its warnings, *Run
    diagnostics*, and a list of the tags that failed tonight, shown only when
-   one failed). It needs the internet. With none, the app's status window
-   (tray → Printing → *Print server status...*) shows only whether the print
-   server is running, its printer, and a test label. Then
+   one failed). It needs the internet. With none, click the KVBC Awana icon
+   near the clock: the app's own window says what is wrong, has a test tag,
+   and has the help cards. Then
    [TROUBLESHOOTING.md](../TROUBLESHOOTING.md).
 
 **The screen never blocks the door.** Worst case: the paper sheet above.

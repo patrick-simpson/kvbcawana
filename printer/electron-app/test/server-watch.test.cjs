@@ -101,8 +101,8 @@ describe('a print server that could not listen is started again by the watchdog'
     assert.match(main, /startFailureKind = 'start'/);
     assert.match(main, /startRetry\.shouldRetry\(serverState\.status, startFailureKind\)/);
     assert.match(main, /startServer\(currentConfig \|\| loadConfig\(\) \|\| \{\}, \{ retry: true \}\)/);
-    assert.match(main, /if \(startRetry\.failureNotice\(\)\) \{/);
-    assert.match(main, /if \(startRetry\.running\(\)\) \{/);
+    assert.match(main, /if \(startRetry\.failureNotice\(\)\) notices\.tell\(NOTICES\.stopped\);/);
+    assert.match(main, /if \(startRetry\.running\(\)\) notices\.tell\(NOTICES\.back\);/);
   });
 });
 

@@ -123,7 +123,7 @@ describe('clicker mode: the wiring', () => {
     assert.match(display, /onClosed: \(\) => castClicker\.stop\('the controls window closed'\),/);
     assert.match(desk, /win\.on\('closed', \(\) => \{ if \(win === me\) win = null; try \{ onClosed\(\); \}/);
     assert.match(desk, /function close\(\) \{\n\s*try \{ onClosed\(\); \}/);
-    assert.match(read('main.js'), /app\.on\('before-quit', \(\) => \{[^]*?display\.beforeQuit\(\);/);
+    assert.match(read('main.js'), /app\.on\('before-quit', \(event\) => \{[^]*?display\.beforeQuit\(\);/);
   });
 
   it('the bridge: clicker(on) and onClicker(fn), only the three presses passed on', () => {

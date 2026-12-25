@@ -111,7 +111,7 @@ report it: the service's readers need an update.
 
 ## General Debugging
 
-The app's status window (tray icon → Printing → *Print server status...*) shows whether the print server is running and which printer it uses. awana.kvbchurch.org/settings → Printing → At the laptop → *Run diagnostics* lists four checks: server running, printer detected, roster loaded, label drawn. The log of a computer is on the Computers part of awana.kvbchurch.org/settings → Screens: find the row for that computer, then *Show its log*. For a computer that prints, it is the app's own log, which has the print lines. For a computer that only runs a screen, it is the screen's log.
+The app's own window (click the KVBC Awana icon near the clock) says whether name tags can print, what is wrong, and what to do. Its page *For the owner* names the version, the printer, and the reason when the part that prints did not start. awana.kvbchurch.org/settings → Printing → At the laptop → *Run diagnostics* lists four checks: server running, printer detected, roster loaded, label drawn. The log of a computer is on the Computers part of awana.kvbchurch.org/settings → Screens: find the row for that computer, then *Show its log*. For a computer that prints, it is the app's own log, which has the print lines. For a computer that only runs a screen, it is the screen's log.
 
 ---
 
