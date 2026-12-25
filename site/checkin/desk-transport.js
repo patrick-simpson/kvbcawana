@@ -148,7 +148,20 @@ export function printLabel(status, nowMs, names = {}) {
   }
   if (waiting) return { kind: 'queued', text: `${waiting} label${waiting === 1 ? '' : 's'} queued` };
   const printed = status.claims && Number.isFinite(status.claims.printed) ? status.claims.printed : status.done || 0;
-  return { kind: 'ok', text: printed ? `Printed ${printed}` : 'Printer ready' };
+  const last = lastLabelWords(stations, nowMs);
+  return { kind: 'ok', text: (printed ? `Printed ${printed}` : 'Printer ready') + (last ? `. ${last}` : '') };
+}
+
+/**
+ * "Last label 6:14 pm": the newest time a print computer said a label really came out (Eastern Time), only
+ * when it is from the last 12 hours. A time only. A computer on an older app sends none: then nothing.
+ * @param {any[]} stations @param {number} nowMs
+ */
+function lastLabelWords(stations, nowMs) {
+  const times = stations.map((/** @type {any} */ s) => Date.parse((s && s.lastLabelAt) || '')).filter((t) => Number.isFinite(t) && t <= nowMs + 5 * 60 * 1000 && nowMs - t < 12 * 60 * 60 * 1000);
+  if (!times.length) return '';
+  const when = new Date(Math.max(...times)).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
+  return `Last label ${when.replace(/\s?([AP])M$/i, (_, m) => ` ${m.toLowerCase()}m`)}`;
 }
 
 /** The small line under "No club tonight": kind and tiny, one per day (the owner likes a little humour). */

@@ -70,6 +70,22 @@ describe('stations over HTTP', () => {
   });
 });
 
+describe('the time of the last label', () => {
+  it('rides the heartbeat to the status as a time only, and a heartbeat without it is fine', async () => {
+    const t = await rig();
+    const st = await t.station();
+    await st.call('POST', '/v1/print/heartbeat', { printer: { state: 'ok' } });   // a 12.11.1 app
+    expect((await t.call('GET', '/v1/print/status')).body.stations[0]).not.toHaveProperty('lastLabelAt');
+    const at = new Date(t.clock.now() - 60000).toISOString();
+    expect((await st.call('POST', '/v1/print/heartbeat', { printer: { state: 'ok' }, lastLabelAt: at })).body).toEqual({ ok: true });
+    expect((await t.call('GET', '/v1/print/status')).body.stations[0].lastLabelAt).toBe(at);
+    // a name, or a made-up time, is refused quietly: nothing is stored from it
+    await st.call('POST', '/v1/print/heartbeat', { lastLabelAt: 'Ava Stone' });
+    await st.call('POST', '/v1/print/heartbeat', { lastLabelAt: '2099-01-01T00:00:00Z' });
+    expect((await t.call('GET', '/v1/print/status')).body.stations[0].lastLabelAt).toBe(at);
+  });
+});
+
 describe('the desk check-in', () => {
   it('claims, posts to TwoTimTwo, queues a job a station leases, opens, prints and completes', async () => {
     const t = await rig();

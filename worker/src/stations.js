@@ -30,7 +30,7 @@ const PRINTER_STATES = ['ok', 'busy', 'offline', 'error', 'paper', 'unknown'];
 /**
  * @typedef {{ stationId: string, name: string, pub: string, kid: string, registeredAt: string,
  *   lastSeenAt: string|null, printer: { state: string, detail?: string }|null,
- *   version?: string, churchRev?: number, looked?: boolean }} Station
+ *   version?: string, churchRev?: number, looked?: boolean, lastLabelAt?: string }} Station
  */
 
 /** An AES-GCM ciphertext's size on the pad ladder: the rung plus the 16-byte tag. */
@@ -58,6 +58,18 @@ export function cleanVersion(v) {
 /** The church-settings rev a station applied, or null. @param {unknown} v */
 export function cleanRev(v) {
   return Number.isInteger(v) && /** @type {number} */ (v) >= 0 && /** @type {number} */ (v) <= 1e9 ? /** @type {number} */ (v) : null;
+}
+
+/**
+ * The time of the last label that came out, as a heartbeat reports it: an ISO time (never a name), not
+ * in the future and not older than two days; else null. An app before 13.0.0 never sends it.
+ * @param {unknown} v @param {number} now
+ */
+export function cleanLastLabel(v, now) {
+  if (typeof v !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/.test(v)) return null;
+  const t = Date.parse(v);
+  if (!Number.isFinite(t) || t > now + 5 * 60 * 1000 || t < now - 2 * 24 * 60 * 60 * 1000) return null;
+  return new Date(t).toISOString();
 }
 
 export class Stations {
@@ -108,6 +120,7 @@ export class Stations {
     const station = { stationId, name, pub: body.pub, kid, registeredAt: mine ? mine.registeredAt : t, lastSeenAt: mine ? mine.lastSeenAt : null, printer: mine ? mine.printer : null };
     if (mine && mine.version) station.version = mine.version;
     if (mine && mine.churchRev !== undefined) station.churchRev = mine.churchRev;
+    if (mine && mine.lastLabelAt) station.lastLabelAt = mine.lastLabelAt;
     if (mine) list[list.indexOf(mine)] = station; else list.push(station);
     this.doc.data.rev += 1;
     await this.doc.save();
@@ -136,7 +149,9 @@ export class Stations {
    * A station's call came in: note when, and its printer (heartbeat), its app
    * version and the church-settings rev it applied (routes.md 10.3). Written
    * through at most every SEEN_WRITE_MS unless one of those changed.
-   * @param {string} id @param {any} [printer] @param {{ version?: unknown, churchRev?: unknown }} [report]
+   * The time of the last label rides the same heartbeat and the same throttled write: it never forces a
+   * write of its own (the free plan), so the page may see it up to a minute late.
+   * @param {string} id @param {any} [printer] @param {{ version?: unknown, churchRev?: unknown, lastLabelAt?: unknown }} [report]
    */
   async touch(id, printer, report = {}) {
     await this.load();
@@ -156,6 +171,8 @@ export class Stations {
     if (version !== null && version !== s.version) { s.version = version; changed = true; }
     const churchRev = cleanRev(report.churchRev);
     if (churchRev !== null && churchRev !== s.churchRev) { s.churchRev = churchRev; changed = true; }
+    const lastLabelAt = cleanLastLabel(report.lastLabelAt, t);
+    if (lastLabelAt !== null && (!s.lastLabelAt || lastLabelAt > s.lastLabelAt)) s.lastLabelAt = lastLabelAt;
     const stale = !s.lastSeenAt || t - Date.parse(s.lastSeenAt) >= SEEN_WRITE_MS;
     s.lastSeenAt = new Date(t).toISOString();
     if (clean !== undefined) s.printer = clean;
