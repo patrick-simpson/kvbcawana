@@ -956,6 +956,8 @@ function createDisplay(opts) {
     blackDismissed = false; // a screen chosen by hand comes up (Cast, the classroom's black)
     if (wasUp) stepAside(was);
     evaluate();
+    // Here and not in castOff: the Screen menu and the Screen settings window come this way too.
+    if (was === 'cast') closeCastRoom();
     loadConfigScreen();
   }
 
@@ -1010,15 +1012,22 @@ function createDisplay(opts) {
     if (opts.onCast) { try { opts.onCast(true); } catch { /* best effort */ } }
   }
 
-  /** Cast off: back to the screen before it; main.js closes the room (no code, nothing kept). */
+  /** Cast off: back to the screen before it (setScreen closes the room). */
   function castOff() {
     castClicker.stop('cast off');
-    sweepSlideFolders();
     if (state.settings.screen !== 'cast') return;
     const back = typeof state.castReturn === 'string' && state.castReturn !== 'cast' ? state.castReturn : 'lobby';
     log('cast off, back to', back);
     keepSettingsOnce = true;
     setScreen(back);
+  }
+
+  /**
+   * Cast has gone off, whichever way: main.js closes the room (no code, nothing kept), so the
+   * next visitor never gets the last one's slides, nor finds the last one still in charge.
+   */
+  function closeCastRoom() {
+    sweepSlideFolders();
     if (opts.onCast) { try { opts.onCast(false); } catch { /* best effort */ } }
   }
 
@@ -1808,6 +1817,8 @@ function createDisplay(opts) {
     powerMonitor.removeListener('unlock-screen', onUnlock);
     unwireIpc();
     running = false;
+    // Never for a quit or an update (beforeQuit): the same room comes back after those.
+    if (state.settings.screen === 'cast') closeCastRoom();
   }
 
   /** The installer's relaunch has no --auto-start: mark it quiet first. */

@@ -813,6 +813,101 @@ describe('"Set up this computer" on a computer whose TV is up (code-shape-4, win
   });
 });
 
+describe('leaving Cast closes the visitor\'s room, once, whichever way (seam-tv-1)', () => {
+  const { LAPTOP, TV } = require('./display-world.cjs');
+  const { CHOOSABLE } = require('../src/display/screens');
+  const SUNDAY = '2026-11-08T17:00:00'; // no club in these tests' calendar
+  let said = [];
+  let sweeps = 0;
+  /** Cast was turned on over the lobby and is on the TV. */
+  async function castUp(iso = SUNDAY) {
+    said = [];
+    sweeps = 0;
+    start(iso, { state: { settings: { screen: 'lobby' } }, opts: { onCast: (on) => said.push(on), slidesLocal: { sweepOld: () => { sweeps += 1; } } } });
+    if (w.tv()) { await drawn(w.tv()); await pass(3 * S); }
+    w.display.castOn();
+    const tv = await drawn(w.tv());
+    await pass(3 * S);
+    sweeps = 0; // the one at the start is over
+    return tv;
+  }
+  const menu = (id) => w.display.menuGroups().screen.find((x) => x.label === CHOOSABLE.find((s) => s.id === id).name).click();
+  const settingsWindow = (patch) => {
+    w.display.openConfigurator();
+    const win = w.window('Screen settings');
+    w.answers.get('configure:set')({ sender: win.webContents, senderFrame: { parent: null } }, patch);
+  };
+
+  it('the Cast switch, the Screen menu, the Screen settings window: in the hours and outside them', async () => {
+    for (const iso of [SUNDAY, CLUB_NIGHT]) {
+      for (const [leave, screen] of [
+        [() => w.display.castOff(), 'lobby'],
+        [() => menu('projector'), 'projector'],
+        [() => menu('lobby'), 'lobby'],
+        [() => settingsWindow({ screen: 'projector' }), 'projector'],
+      ]) {
+        await castUp(iso);
+        expect(said).toEqual([true]);
+        leave();
+        expect([w.display.info().settings.screen, said, sweeps]).toEqual([screen, [true, false], 1]);
+        await pass(2 * MIN, 5 * S);
+        expect(said).toEqual([true, false]);
+        // And on again for the next visitor.
+        w.display.castOn();
+        expect(said).toEqual([true, false, true]);
+        await over();
+      }
+    }
+  });
+
+  it('what a visitor had up is gone before the room is closed, and the same choice again closes nothing', async () => {
+    const order = [];
+    const tv = await castUp();
+    const crash = tv.webContents.forcefullyCrashRenderer.bind(tv.webContents);
+    tv.webContents.forcefullyCrashRenderer = () => { order.push('page ended'); crash(); };
+    tv.on('closed', () => order.push('page ended'));
+    said.push = (on) => { order.push(`onCast ${on}`); return Array.prototype.push.call(said, on); };
+    settingsWindow({ screen: 'cast' });
+    expect(order).toEqual([]);
+    menu('projector');
+    expect([order[0], order.at(-1), said]).toEqual(['page ended', 'onCast false', [true, false]]);
+    menu('projector');
+    expect(said).toEqual([true, false]);
+  });
+
+  it('the display job turned off for this computer closes it too, once', async () => {
+    await castUp();
+    w.display.stop();
+    expect([said, sweeps]).toEqual([[true, false], 1]);
+    w.display.stop(); // it is off already
+    expect(said).toEqual([true, false]);
+    // Setup then chooses the projector: there is no room left to close.
+    expect(w.display.configure({ screen: 'projector', monitorId: TV.id }).screen).toBe('projector');
+    expect(said).toEqual([true, false]);
+  });
+
+  it('a computer that shows another screen says nothing when its display job is turned off', async () => {
+    const heard = [];
+    start(CLUB_NIGHT, { state: { settings: { screen: 'lobby' } }, opts: { onCast: (on) => heard.push(on) } });
+    w.display.stop();
+    expect(heard).toEqual([]);
+  });
+
+  it('a quit, an update, a crashed page and a TV that goes away keep the room for the same visitor', async () => {
+    const tv = await castUp();
+    tv.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+    await pass(5 * S);
+    w.unplug();
+    await pass(20 * S);
+    w.plugIn();
+    await pass(2 * S);
+    expect([w.tv() === tv, w.seen(LAPTOP) === tv]).toEqual([true, false]);
+    w.display.prepareInstall();
+    w.display.beforeQuit();
+    expect([said, sweeps]).toEqual([[true], 0]);
+  });
+});
+
 describe('"Hide until the next club night" works whenever something is up (code-shape-4)', () => {
   const item = (label) => w.display.menuGroups().screen.find((x) => String(x.label).startsWith(label));
   const HOURS = 60 * MIN;
