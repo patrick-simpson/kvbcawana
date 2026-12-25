@@ -139,8 +139,22 @@ describe('the window\'s chrome', () => {
     for (const sky of skies) assert.ok(ratio('#FFFFFF', sky) >= 3, `white on ${sky}`);
   });
 
+  const tokens = fs.readFileSync(path.join(APP, '..', 'print-server', 'public', 'brand', 'tokens.css'), 'utf8');
+
+  // The window writes the kit's colors down by its own short names.
+  it('its colors are the brand kit\'s', () => {
+    const one = (text, name) => {
+      const found = [...text.matchAll(new RegExp(`--${name}:\\s*(#[0-9A-Fa-f]{6})\\s*;`, 'g'))].map((m) => m[1].toUpperCase());
+      assert.equal(found.length, 1, `--${name}: ${found.join()}`);
+      return found[0];
+    };
+    for (const [ours, kits] of Object.entries({
+      ink: 'brand-ink', deep: 'brand-blue-deep', orange: 'brand-orange', 'orange-deep': 'brand-orange-deep', sun: 'brand-sun',
+      red: 'brand-sparks-plate', green: 'brand-tnt-plate', words: 'brand-cubbies-deep',
+    })) assert.equal(one(css, ours), one(tokens, kits), `--${ours} is --${kits}`);
+  });
+
   it('the shout face is the kit\'s, and the one the kit dropped is named nowhere', () => {
-    const tokens = fs.readFileSync(path.join(APP, '..', 'print-server', 'public', 'brand', 'tokens.css'), 'utf8');
     const kit = tokens.match(/--brand-font-display:\s*'([^']+)'/)[1];
     assert.match(css, new RegExp(`--shout: '${kit}'`));
     for (const f of walk(path.join(APP, 'static', 'window')).filter((p) => /\.(css|js|html)$/.test(p))) {

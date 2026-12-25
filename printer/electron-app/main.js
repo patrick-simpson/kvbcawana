@@ -13,7 +13,6 @@
 const { app, BrowserWindow, Tray, Menu, shell, nativeImage, dialog, Notification, safeStorage, net: electronNet } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const net = require('net');
 const os = require('os');
 const crypto = require('crypto');
 const { execFile, execFileSync, spawn } = require('child_process');
