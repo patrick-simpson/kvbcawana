@@ -306,7 +306,7 @@ const BUILD_RE = /^[0-9a-f]{7,64}$/;
  *   downloading: boolean, waiting: boolean, paused: boolean, percent: number,
  *   currentWeek: number | null, lastSavedAt: string | null, error: string | null, auto: boolean,
  *   leaders: boolean, known: boolean, supported: boolean }} LessonsStatus
- * @typedef {{ version: string, update: { state: 'none' | 'downloading' | 'ready' | 'error', percent: number | null, at: string | null } }} AppStatus
+ * @typedef {{ version: string, update: { state: 'none' | 'downloading' | 'ready' | 'error' | 'unknown', percent: number | null, at: string | null } }} AppStatus
  * @typedef {{ build: string | null }} PageStatus
  * @typedef {{ lessons: LessonsStatus } | { app: AppStatus } | { page: PageStatus }} ScreenStatus
  */

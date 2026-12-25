@@ -58,7 +58,7 @@ test('with no print service it says to open the page on the check-in laptop', as
   const dialog = await openAtLaptop(page);
   await expect(dialog.getByText('Open this page on the check-in laptop for the printer itself.')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Look again' })).toBeVisible();
-  await expect(dialog.getByLabel('Name tag printer')).toHaveCount(0);
+  await expect(dialog.getByLabel('Label printer')).toHaveCount(0);
 });
 
 test('on the laptop: the printer, its pick saved with the page\'s sign-in, never a token', async ({ page }) => {
@@ -66,7 +66,7 @@ test('on the laptop: the printer, its pick saved with the page\'s sign-in, never
   await stubLaptop(page, { saved });
   const dialog = await openAtLaptop(page);
   await expect(dialog.getByText('Everything looks right')).toBeVisible();
-  const printer = dialog.getByLabel('Name tag printer');
+  const printer = dialog.getByLabel('Label printer');
   await expect(printer).toHaveValue('Dock');
   await printer.selectOption('Spare');
   await expect(dialog.getByText('Saved. The next label prints there.')).toBeVisible();

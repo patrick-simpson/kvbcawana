@@ -145,8 +145,8 @@ test('a KVBC Awana computer keeps at least one role, and its hours run forward',
   const row = dialog.locator(`[data-screen="${PC}"]`);
   await row.getByRole('checkbox', { name: 'Prints labels' }).click();
   await expect(row).toContainText('needs at least one role');
-  await row.getByLabel('Display from').fill('21:00');
-  await row.getByLabel('Display from').blur();
+  await row.getByLabel('Screen from').fill('21:00');
+  await row.getByLabel('Screen from').blur();
   await expect(row).toContainText('has to be before');
   expect(page.w.settings[PC].settings).toEqual(before);
 });
