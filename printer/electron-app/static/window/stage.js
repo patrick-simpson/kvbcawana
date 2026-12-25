@@ -5,6 +5,7 @@
 //   home    the things at the top of the window. Side by side while all is well; when something is wrong it
 //           stands in the middle, big, and the others stand small behind it.
 //   side    one thing on the left, beside a page of paper (Help cards, For the owner, Set up).
+//   both    the printer and the TV side by side, as things to choose from ("What is this computer for?").
 //   strip   a strip of sky and table over a page of paper, with nothing on it (the list of Help cards).
 //
 // Only `transform` and `opacity` move, for a quarter of a second, once. Nothing here has a timer.
@@ -14,11 +15,13 @@ const Stage = (() => {
   /** The room kept free at the top for the logo, Help, Set up and Windows' own buttons. */
   const TOP = 58;
   /** The paint behind each thing, for the thing at its own size. */
-  const PAINT = { printer: [440, 312], tv: [510, 340], sheet: [430, 330], star: [400, 270], lock: [330, 250], laptop: [480, 320] };
+  const PAINT = { printer: [440, 312], tv: [510, 340], sheet: [430, 330], star: [400, 270], lock: [330, 250], laptop: [480, 320], clock: [360, 300] };
   /** How big each thing stands when it is the one that matters. */
   const FRONT = { printer: 1.08, tv: 1, sheet: 0.95, star: 1.2, lock: 1.32, laptop: 1.08 };
   const BEHIND = { printer: 0.52, tv: 0.46 };
-  const BESIDE = { printer: 0.86, tv: 0.68, sheet: 0.76, star: 1.2, lock: 1.3, laptop: 0.78 };
+  const BESIDE = { printer: 0.86, tv: 0.68, sheet: 0.76, star: 1.2, lock: 1.3, laptop: 0.78, clock: 0.98 };
+  /** A thing this computer does not have yet, beside a question about it: plain, with nothing on it. */
+  const PLAIN = { printer: { tone: 'none', kind: 'other', tag: 'none' }, tv: { tone: 'none', shows: 'unknown', name: '' } };
 
   let stage;
   const parts = {};   // for each thing: { thing, paint, drawn }
@@ -46,17 +49,18 @@ const Stage = (() => {
   }
 
   /** The drawing of one thing, made again only when something about it changed. */
-  function dress(id, scene, name) {
-    const stopped = id === 'printer' && scene.front === 'printer' && scene.chips.printer.word === 'Stopped';
-    const about = { printer: [scene.printer, stopped], tv: [scene.tv], laptop: [name] }[id] || [];
+  function dress(id, scene, name, clock) {
+    const stopped = id === 'printer' && scene.front === 'printer' && Boolean(scene.chips.printer) && scene.chips.printer.word === 'Stopped';
+    const about = { printer: [scene.printer, stopped], tv: [scene.tv], laptop: [name], clock: [clock || { from: 0, to: 0 }] }[id] || [];
     const key = JSON.stringify(about);
     const part = parts[id];
     if (part.drawn === key) return;
     const first = !part.drawn;
     part.drawn = key;
-    part.thing.innerHTML = { printer: printerArt, tv: tvArt, sheet: sheetArt, star: starArt, lock: lockArt, laptop: laptopArt }[id](...about);
+    part.thing.innerHTML = { printer: printerArt, tv: tvArt, sheet: sheetArt, star: starArt, lock: lockArt, laptop: laptopArt, clock: clockArt }[id](...about);
     if (id === 'laptop' && name) part.thing.querySelector('[data-name]').textContent = name;
-    if (!first) settle(part.thing.firstElementChild);
+    // The name and the clock follow what a person is typing or pressing right now: no move for each letter.
+    if (!first && id !== 'laptop' && id !== 'clock') settle(part.thing.firstElementChild);
   }
 
   /** One small settling move, when a drawing changes. None for a person who asked for less motion. */
@@ -111,11 +115,12 @@ const Stage = (() => {
 
   /**
    * @param {any} scene   src/window-scene.js
-   * @param {{ layout: string, table: number, width: number, height: number, side: number, show?: string, name: string }} how
+   * @param {{ layout: string, table: number, width: number, height: number, side: number, show?: string, name: string, clock?: { from: number, to: number } }} how
    *   `side`: how wide the picture beside a page is. `show`: the thing that stands there. `name`: this computer's.
    */
-  function draw(scene, how) {
+  function draw(real, how) {
     const { layout, table, width } = how;
+    const scene = layout === 'side' || layout === 'both' ? { ...real, printer: real.printer || PLAIN.printer, tv: real.tv || PLAIN.tv } : real;
     document.body.style.setProperty('--table', `${table}px`);
     const room = table - TOP;
     const compact = layout === 'home' && table < 262;
@@ -125,6 +130,10 @@ const Stage = (() => {
     const unit = between(0.28, Math.min(across, (signs ? room - 62 : room) / 262), 1.7);
     let places = {};
     if (layout === 'home') places = homePlaces(scene, unit, compact);
+    if (layout === 'both') {
+      const size = between(0.28, Math.min(width / 920, room / 262), 1.5);
+      places = { printer: [0.27, 0.98 * size], tv: [0.73, 0.9 * size] };
+    }
     if (layout === 'side') places = { [how.show]: [how.side / 2 / width, BESIDE[how.show] * between(0.4, Math.min(how.side / 336, room / 330), 1.4)] };
 
     for (const [id, { thing, paint }] of Object.entries(parts)) {
@@ -132,7 +141,7 @@ const Stage = (() => {
       const on = Boolean(place) && (scene[id] !== null || !['printer', 'tv'].includes(id));
       thing.dataset.on = paint.dataset.on = on ? 'yes' : 'no';
       if (!on) continue;
-      dress(id, scene, how.name.length > 20 ? '' : how.name);   // a longer name would be too small to read; it is at the foot
+      dress(id, scene, how.name.length > 20 ? '' : how.name, how.clock);   // a longer name would be too small to read; it is at the foot
       const [x, scale] = place;
       const [w, h] = SIZES[id];
       const [pw, ph] = PAINT[id];

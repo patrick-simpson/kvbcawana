@@ -1,5 +1,5 @@
-// The real things, drawn: the label printer, the TV, the paper sheet, the padlock, this computer, a new
-// version. Flat paper shapes with a hard shadow. Each function takes what src/window-scene.js said about
+// The real things, drawn: the label printer, the TV, the paper sheet, the padlock, this computer, a clock, a
+// new version. Flat paper shapes with a hard shadow. Each function takes what src/window-scene.js said about
 // the thing and gives an SVG string; stage.js stands them on the table.
 //
 // Two rules (WINDOW.md 3 and 10):
@@ -12,7 +12,7 @@ const svg = (w, h, inside) => `<svg class="art" viewBox="0 0 ${w} ${h}" width="$
 const words = (x, y, size, text, fill, voice = 'shout', more = '') => `<text x="${x}" y="${y}" text-anchor="middle" class="svg-${voice}" font-size="${size}" fill="${fill}" ${more}>${text}</text>`;
 
 /** The size each thing is drawn at. Its feet are at the bottom. */
-const SIZES = Object.freeze({ printer: [320, 250], tv: [400, 280], sheet: [240, 290], star: [220, 220], lock: [160, 200], laptop: [360, 250] });
+const SIZES = Object.freeze({ printer: [320, 250], tv: [400, 280], sheet: [240, 290], star: [220, 220], lock: [160, 200], laptop: [360, 250], clock: [230, 250] });
 
 // ── the label printer ──
 const IN_COLOR = { lid: '#FFFFFF', lidShade: '#D3E1EF', body: '#E6EFF7', low: '#BFD2E5', rim: '#A9C0D9', slot: PAINTS.ink, knob: '#FFFFFF', knobInk: PAINTS.deep, feet: PAINTS.ink, word: '#2F4F8A', dots: [PAINTS.cyan, PAINTS.blue, PAINTS.red, PAINTS.green, '#047E71', '#8A649D'] };
@@ -74,8 +74,9 @@ const lockArt = () => svg(160, 200, `<path d="M42,104 V62 a38,38 0 0 1 76,0 V104
   <circle cx="80" cy="132" r="15" fill="${PAINTS.ink}"/><path d="M73,136 h14 l5,34 h-24 z" fill="${PAINTS.ink}"/>`);
 
 /** This computer. Its name goes on the paper label (stage.js sets it as text), when it has one. */
+const nameSize = (name) => Math.min(30, 290 / Math.max(1, name.length)).toFixed(1);
 function laptopArt(name) {
-  const label = `<g transform="translate(74,48) rotate(-3 106 42)"><rect x="6" y="6" width="212" height="84" rx="10" fill="${PAINTS.navy}" opacity=".35"/><rect width="212" height="84" rx="10" fill="#fff"/><path d="M0,10 Q0,0 10,0 H202 Q212,0 212,10 V26 H0 Z" fill="${PAINTS.deep}"/>${words(106, 20, 17, 'THIS COMPUTER', '#fff', 'label', 'letter-spacing="1.6"')}${words(106, 64, Math.min(30, 290 / Math.max(1, name.length)).toFixed(1), '', PAINTS.ink, 'shout', 'data-name=""')}</g>`;
+  const label = `<g transform="translate(74,48) rotate(-3 106 42)"><rect x="6" y="6" width="212" height="84" rx="10" fill="${PAINTS.navy}" opacity=".35"/><rect width="212" height="84" rx="10" fill="#fff"/><path d="M0,10 Q0,0 10,0 H202 Q212,0 212,10 V26 H0 Z" fill="${PAINTS.deep}"/>${words(106, 20, 17, 'THIS COMPUTER', '#fff', 'label', 'letter-spacing="1.6"')}${words(106, 64, nameSize(name), '', PAINTS.ink, 'shout', 'data-name=""')}</g>`;
   return svg(360, 250, `<path d="M60,0 H300 Q318,0 318,18 V206 H344 Q356,206 356,218 V232 Q356,250 338,250 H22 Q4,250 4,232 V218 Q4,206 16,206 H42 V18 Q42,0 60,0 Z" transform="translate(9,7)" fill="${PAINTS.navy}"/>
     <rect x="42" y="0" width="276" height="212" rx="18" fill="${PAINTS.ink}"/><rect x="54" y="12" width="252" height="188" rx="8" fill="${PAINTS.sky}"/>
     <svg x="54" y="12" width="252" height="188" viewBox="0 0 252 188"><g transform="translate(-20,-18) scale(1.8,1.5)" fill="#C9DFEF"><path d="${SHAPES.blob}"/></g><path d="M0,158 C60,148 110,168 160,156 C200,146 230,150 252,142 V188 H0 Z" fill="${PAINTS.sun}"/><path d="M0,168 C60,158 110,178 160,166 C200,156 230,160 252,152 V188 H0 Z" fill="${PAINTS.orange}"/></svg>
@@ -84,3 +85,20 @@ function laptopArt(name) {
 
 /** The splat of paint behind a thing. Its color is the tone (window.css). */
 const splatArt = () => `<svg viewBox="0 0 76.41 62.36" preserveAspectRatio="none"><g fill="currentColor"><path d="${SHAPES.blob}"/><circle cx="6.5" cy="8.5" r="2.5"/><circle cx="71.4" cy="55" r="1.9"/><circle cx="73.6" cy="9.6" r="1.2"/></g></svg>`;
+
+/** The hours a person picks, `from` and `to` in minutes of the day: two hour hands, and the time between them. */
+function clockArt({ from, to }) {
+  const angle = (min) => ((min / 60) % 12) * 30;
+  const at = (deg, r) => `${(115 + r * Math.sin((deg * Math.PI) / 180)).toFixed(1)},${(116 - r * Math.cos((deg * Math.PI) / 180)).toFixed(1)}`;
+  const [a, b] = [angle(from), angle(to)];
+  const long = to - from >= 12 * 60;
+  const between = long ? `<circle cx="115" cy="116" r="78" fill="${PAINTS.sun}"/>` : to > from ? `<path d="M115,116 L${at(a, 78)} A78,78 0 ${to - from > 6 * 60 ? 1 : 0} 1 ${at(b, 78)} Z" fill="${PAINTS.sun}"/>` : '';
+  const hand = (deg, fill) => `<rect x="110" y="62" width="10" height="60" rx="5" fill="${fill}" transform="rotate(${deg} 115 116)"/>`;
+  return svg(230, 250, `<rect x="46" y="212" width="30" height="38" rx="9" transform="rotate(24 61 231)" fill="${PAINTS.ink}"/><rect x="154" y="212" width="30" height="38" rx="9" transform="rotate(-24 169 231)" fill="${PAINTS.ink}"/>
+    <circle cx="124" cy="123" r="110" fill="${PAINTS.navy}"/><circle cx="115" cy="116" r="110" fill="${PAINTS.hot}"/><circle cx="115" cy="116" r="90" fill="#fff"/>${between}
+    ${Array.from({ length: 12 }, (_, i) => `<rect x="112" y="33" width="6" height="${i % 3 ? 10 : 18}" rx="3" fill="${PAINTS.ink}" transform="rotate(${i * 30} 115 116)"/>`).join('')}
+    ${hand(a, PAINTS.ink)}${hand(b, PAINTS.deep)}<circle cx="115" cy="116" r="10" fill="${PAINTS.ink}"/>`);
+}
+
+/** A little TV with its number on it, for "Which TV?": the numbers that stand on the real ones for a moment. */
+const numberedTv = (n) => `<svg viewBox="0 0 62 46"><path d="M25,34 h12 v8 h9 v4 H16 v-4 h9 z" fill="${PAINTS.ink}"/><rect width="62" height="37" rx="5" fill="${PAINTS.ink}"/><rect x="3" y="3" width="56" height="31" rx="2.5" fill="${PAINTS.sun}"/>${words(31, 28, 26, n, PAINTS.ink)}</svg>`;

@@ -28,7 +28,8 @@ const app = (() => {
   /** Turn to a page. `answered`: what came of the press that turned here, when there is something to say. */
   function go(name, card = '', answered = null) {
     if (!state) return;
-    at = { page: known(name), card: String(card || '') };
+    const to = known(name);
+    at = { page: known((Pages[to].turn && Pages[to].turn()) || to), card: String(card || '') };
     if (page && page.left) page.left();
     page = Pages[at.page].open(api, at.card);
     main.replaceChildren(page.root);
@@ -41,8 +42,8 @@ const app = (() => {
     if (page.changed) page.changed(state);
     if (answered && answered.say && page.tell) page.tell(answered);
     fit();
-    const title = main.querySelector('h1');
-    if (title) title.focus({ preventScroll: true });
+    const keyboard = page.keyboard || main.querySelector('h1');
+    if (keyboard) keyboard.focus({ preventScroll: true });
   }
 
   /** Make room for the words: the table stands as low as they let it, and the things as big as that allows. */
@@ -52,7 +53,7 @@ const app = (() => {
     const height = window.innerHeight;
     const layout = document.body.dataset.layout;
     let table = layout === 'side' ? Math.round(height * 0.74) : 106;
-    if (layout === 'home') {
+    if (layout === 'home' || layout === 'both') {
       const left = () => height - PAPER_WAVE - [...page.root.children].reduce((sum, part) => sum + part.offsetHeight, 0);
       page.root.dataset.tight = 'no';
       table = Math.max(TABLE_HIGH, left());
@@ -63,7 +64,10 @@ const app = (() => {
       page.root.dataset.scroll = left() < TABLE_TIGHT ? 'yes' : 'no';
       table = Math.round(Math.min(table, height * TABLE_LOW));
     }
-    Stage.draw(state.scene, { layout, table, width, height, side: paper.offsetLeft || Math.round(width * 0.365), show: page.show, name: state.about.name || '' });
+    Stage.draw(page.scene ? page.scene(state.scene) : state.scene, {
+      layout, table, width, height, side: paper.offsetLeft || Math.round(width * 0.365), show: page.show,
+      name: (page.name === undefined ? state.about.name : page.name) || '', clock: page.clock,
+    });
   }
 
   /**
@@ -122,7 +126,9 @@ const app = (() => {
   const MAY_PRESS = ['fix-printer', 'start-printing', 'look-again', 'reload-screen', 'set-up', 'choose-tv', 'show-screen'];
   function tapped(event) {
     const thing = event.target.closest('.thing');
-    if (!thing || at.page !== 'home') return;
+    if (!thing) return;
+    if (page.tapped) page.tapped(thing.dataset.thing);
+    if (at.page !== 'home') return;
     const trouble = state.scene.mood === 'look' || state.scene.mood === 'stopped';
     const big = state.answer.button;
     if (trouble && thing.dataset.front === 'yes') {
@@ -142,7 +148,8 @@ const app = (() => {
     window.addEventListener('resize', () => { document.body.dataset.still = 'yes'; fit(); requestAnimationFrame(() => { document.body.dataset.still = 'no'; }); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && page && page.away) page.away(); });
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && at.page !== 'home' && !event.defaultPrevented) go('home');
+      if (event.key !== 'Escape' || at.page === 'home' || !page || event.defaultPrevented) return;
+      if (page.back) page.back(); else go('home');
     });
     kvbc.onState(show);
     kvbc.onPage((to) => { if (!to) return; if (state) go(to.page, to.card); else at = { page: known(to.page), card: to.card || '' }; });
