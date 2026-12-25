@@ -28,7 +28,7 @@ function load(o = {}) {
   class FakeWin extends Emitter {
     constructor(opts) {
       super();
-      Object.assign(this, { opts, gone: false, visible: false, minimized: false, focused: false, did: [], bounds: { x: opts.x, y: opts.y, width: opts.width, height: opts.height } });
+      Object.assign(this, { opts, gone: false, visible: false, minimized: false, focused: false, did: [], bounds: { x: opts.x, y: opts.y, width: opts.width + (o.grows || 0), height: opts.height + (o.grows || 0) } });
       this.webContents = Object.assign(new Emitter(), {
         sent: [],
         setWindowOpenHandler: (f) => { this.openHandler = f; },
@@ -290,6 +290,17 @@ describe('its place', () => {
     pc.last().close();
     pc.win.open();
     assert.equal(pc.last().max, true);
+  });
+  it('does not grow by the few pixels Windows adds at every opening (seen at 125 and 150 percent)', () => {
+    const pc = load({ grows: 4 });
+    const kept = () => JSON.parse(fs.readFileSync(path.join(pc.dir, 'window.json'), 'utf8'));
+    fs.writeFileSync(path.join(pc.dir, 'window.json'), JSON.stringify({ ...at(120, 60, 960, 600), maximized: false }));
+    for (let i = 0; i < 5; i++) { pc.win.open(); pc.up().close(); }
+    assert.deepEqual(kept(), { ...at(120, 60, 960, 600), maximized: false });
+    pc.win.open();
+    pc.up().bounds = at(300, 60, 964, 604); // a person moved it
+    pc.last().close();
+    assert.deepEqual(kept(), { ...at(300, 60, 964, 604), maximized: false });
   });
   it('a place on a monitor that is gone, off the edge, on the TV, or no place at all is not used', () => {
     const { goodPlace, monitorFor } = load().mod;

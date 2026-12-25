@@ -25,11 +25,15 @@ const MIN = Object.freeze({ width: 720, height: 560 });
 /** So much of its top edge must be on a monitor, or nobody could take hold of the window. */
 const GRIP = Object.freeze({ width: 160, height: 32 });
 const PLACE_FILE = 'window.json';
-/** Windows' three buttons over the page's own sky. Dark, so they can be read on the sky and on paper. */
-const TITLE_BAR = Object.freeze({ color: '#00000000', symbolColor: '#231F20', height: 40 });
+/** Windows' three buttons over the page's own sky. White: every sky of static/window/window.css is dark enough for it. */
+const TITLE_BAR = Object.freeze({ color: '#00000000', symbolColor: '#FFFFFF', height: 40 });
+const SKY = '#34569A';   // the page's sky on a good night, so nothing flashes white before it has drawn
 const SHOW_ANYWAY_MS = 4000;
 const CRASH_AGAIN_MS = 60 * 1000;
 const NO_ANSWER = Object.freeze({ ok: false, say: 'That did not work. Try again.' });
+
+/** Windows makes a window some pixels bigger than it was asked for: at 150 percent 3 or 4 at every opening. */
+const SAME_PLACE = 12;
 
 const whole = (v) => typeof v === 'number' && Number.isFinite(v);
 
@@ -85,6 +89,8 @@ function createAppWindow(deps) {
   let turnTo = { page: 'home', card: '' };
   let showTimer = null;
   let crashedAt = -Infinity;
+  /** @type {any} */
+  let cameUpAt = null;     // the place it came up with, and the one that was asked for
 
   const alive = () => Boolean(win && !win.isDestroyed());
   const isSeen = () => alive() && win.isVisible() && !win.isMinimized();
@@ -98,7 +104,11 @@ function createAppWindow(deps) {
   function keepPlace() {
     if (!alive()) return;
     try {
-      const place = { ...win.getNormalBounds(), maximized: win.isMaximized() };
+      let at = win.getNormalBounds();
+      // Nobody moved it: the place that was asked for is kept, not the one Windows made of it. Else it grew at
+      // every opening.
+      if (cameUpAt && cameUpAt.asked && ['x', 'y', 'width', 'height'].every((k) => Math.abs(at[k] - cameUpAt.got[k]) <= SAME_PLACE)) at = cameUpAt.asked;
+      const place = { ...at, maximized: win.isMaximized() };
       fs.writeFileSync(`${placeFile}.tmp`, JSON.stringify(place));
       fs.renameSync(`${placeFile}.tmp`, placeFile);
     } catch (e) { log(`[window] could not keep its place: ${e && e.code}`); }
@@ -134,7 +144,7 @@ function createAppWindow(deps) {
       show: false,
       title: 'KVBC Awana',
       icon: deps.iconPath,
-      backgroundColor: '#F6F4EF',
+      backgroundColor: SKY,
       titleBarStyle: 'hidden',
       titleBarOverlay: { ...TITLE_BAR },
       webPreferences: {
@@ -148,6 +158,7 @@ function createAppWindow(deps) {
       },
     });
     win = mine;
+    cameUpAt = { asked: place, got: mine.getNormalBounds() };
     if (place && saved.maximized === true) mine.maximize();
     // No File menu (its Exit stopped the tags without asking). Copy, paste and select all are the page's own keys.
     mine.setMenu(null);
