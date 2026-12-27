@@ -746,7 +746,11 @@ function createDisplay(opts) {
     if (!running) return;
     const t = now();
     blackDismissed = false; // Cast and the classroom's black, put away and asked for again, are back to stay
-    if (!scheduledNow(t)) {
+    if (state.settings.screen === 'cast') {
+      // Cast is up for as long as it is chosen, so it needs no three hours: they outlived it, and the lobby stood on
+      // the TV of a Sunday service once Cast was switched off. Any left from before, or a Hide, are let go too.
+      if (state.overrides !== NO_OVERRIDES) { state.overrides = NO_OVERRIDES; saveState(); }
+    } else if (!scheduledNow(t)) {
       state.overrides = showNow(state.overrides, t.getTime());
       saveState();
     }

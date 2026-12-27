@@ -1111,6 +1111,25 @@ describe('"Hide until the next club night" works whenever something is up (code-
     expect(w.tv()).toBe(back);
   });
 
+  it('asking for Cast (the tray, the window, opening the app again) leaves nothing on the TV once Cast is off', async () => {
+    for (const before of [undefined, { hiddenForWindow: null, manualUntil: Date.parse('2026-11-15T11:00:00') }]) {
+      start('2026-11-15T09:00:00', { state: { settings: { screen: 'cast' }, castReturn: 'lobby', ...(before ? { overrides: before } : {}) } }); // a Sunday
+      const tv = await drawn(w.tv());
+      tv.emit('close', { preventDefault() {} });
+      tv.destroy();
+      await pass(MIN, 10 * S);
+      expect(w.tv()).toBe(undefined);
+      w.display.requestShow();
+      expect(Boolean(await drawn(w.tv()))).toBe(true); // put away by hand, it comes back
+      w.display.requestShow();                         // and asked for while it is up, it stays
+      expect([Boolean(w.tv()), w.saved().overrides.manualUntil]).toEqual([true, 0]);
+      w.display.castOff();
+      await pass(5 * MIN, 10 * S);
+      expect([w.tv(), w.saved().settings.screen]).toEqual([undefined, 'lobby']);
+      await over();
+    }
+  });
+
   it('nothing up, nothing to hide; on a club night as before', async () => {
     start('2026-11-10T15:00:00', { state: { settings: { screen: 'lobby' } } });
     expect(item('Hide').enabled).toBe(false);
