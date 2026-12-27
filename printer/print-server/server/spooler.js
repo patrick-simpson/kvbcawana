@@ -91,6 +91,10 @@ function lookAtPrinterSoon() {
 // not known: the desk keeps its "ready") or {state, detail} with the words the Worker allows.
 // Only Windows' own status or a stuck queue count. Three jobs waiting does not: a family of six
 // has that many for a moment. The detail is a fixed sentence, never a name.
+// The same troubles as the app's own window (electron-app/src/window-facts.js PRINTER_TROUBLE, compared in
+// electron-app/test/print-state.test.cjs), so the desk never says "ready" beside a window that says "not
+// connected". One is left to the window: no label printer chosen. The tag then goes to Windows' default
+// printer, which may well be the right one, and "Check the printer" would be the wrong advice at the desk.
 const PRINTER_STATE_STALE_MS = 3 * 60 * 1000;
 const PRINTER_STATE_WORDS = {
   1: ['error', 'Windows says the printer is paused'],
@@ -99,6 +103,12 @@ const PRINTER_STATE_WORDS = {
   5: ['paper', 'Out of labels'],
   7: ['paper', 'Paper problem'],
   8: ['offline', 'Windows says it is offline'],
+  13: ['offline', 'Windows says it is offline'],
+  19: ['error', 'Windows says the printer has an error'],
+  20: ['error', 'Windows says the printer has an error'],
+  21: ['error', 'Windows says the printer has an error'],
+  22: ['error', 'Windows says the printer has an error'],
+  23: ['error', 'The printer is open'],
 };
 function printerStateFromCheck(check, now = Date.now()) {
   // checkedAt 0 means "look again" (lookAgain), not "nothing is known": the last look still counts
@@ -108,6 +118,7 @@ function printerStateFromCheck(check, now = Date.now()) {
   if (!at || now - at > PRINTER_STATE_STALE_MS) return null;
   // A look that Windows did not answer is not a look: the word before it goes on, up to the same limit.
   if (check.kept) return now - check.kept.at > PRINTER_STATE_STALE_MS ? null : { state: check.kept.state, detail: check.kept.detail };
+  if ((check.warnings || []).some((w) => w.type === 'printerNotFound')) return { state: 'offline', detail: 'The printer is not connected' };
   const word = PRINTER_STATE_WORDS[Number(check.printerStatus)];
   if (word) return { state: word[0], detail: word[1] };
   const s = check.spooler;

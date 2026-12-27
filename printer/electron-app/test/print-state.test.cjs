@@ -4,9 +4,43 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const spooler = require('../../print-server/server/spooler.js');
+const { createWindowFacts, NOT_KNOWN } = require('../src/window-facts.js');
 
 const NOW = Date.parse('2026-12-23T19:05:00.000Z');
 const OFFLINE = { state: 'offline', detail: 'Windows says it is offline' };
+
+describe('the desk hears of the same troubles as the app\'s own window shows', () => {
+  // The window's word, and what the desk is told then.
+  const TOLD = { ok: null, [NOT_KNOWN]: null, paused: 'error', error: 'error', jam: 'error', open: 'error', stuck: 'error', out: 'paper', paper: 'paper', offline: 'offline', missing: 'offline' };
+  const both = (look) => {
+    const check = { warnings: [], checkedAt: NOW - 20000, lookedAt: NOW - 20000, printerStatus: 0, spooler: { count: 0, oldestAgeMs: null, errorStatuses: [], stuck: false, unknown: false }, ...look };
+    const word = spooler.printerStateFromCheck(check, NOW);
+    return { window: createWindowFacts({ printerLook: () => check }, { now: () => NOW }).read().printer.state, desk: word && word.state, detail: word ? word.detail : '' };
+  };
+
+  it('every status Windows has for a printer, one by one', () => {
+    const seen = new Set();
+    for (let printerStatus = 0; printerStatus <= 30; printerStatus += 1) {
+      const got = both({ printerStatus });
+      assert.ok(Object.hasOwn(TOLD, got.window), `${printerStatus}: ${got.window}`);
+      assert.equal(got.desk, TOLD[got.window], `status ${printerStatus} is "${got.window}" in the window`);
+      assert.ok(got.detail.length < 80);
+      seen.add(got.window);
+    }
+    assert.deepEqual(['paused', 'error', 'jam', 'open', 'out', 'paper', 'offline', 'ok'].filter((w) => !seen.has(w)), []);
+  });
+
+  it('a printer that is not on this computer at all (a D450 whose Bluetooth is gone), and a stuck tag', () => {
+    const gone = both({ printerStatus: null, spooler: { unknown: true }, warnings: [{ type: 'printerNotFound', message: 'The printer "Made-up D450" is not on this computer.' }] });
+    assert.deepEqual(gone, { window: 'missing', desk: 'offline', detail: 'The printer is not connected' });
+    assert.deepEqual([both({ spooler: { count: 1, oldestAgeMs: 95000, errorStatuses: [], stuck: true, unknown: false } })].map((x) => [x.window, x.desk]), [['stuck', 'error']]);
+  });
+
+  it('no printer chosen is the window\'s to say: the desk\'s steps are about a printer that has a fault', () => {
+    const got = both({ printerStatus: null, warnings: [{ type: 'printerUnset', message: 'No label printer is chosen.' }] });
+    assert.deepEqual([got.window, got.desk], ['unset', null]);
+  });
+});
 
 describe('the last known printer state is kept until a new look is in', () => {
   it('a look that says offline still says offline when the next look is asked for (after a repair, after waking)', () => {
