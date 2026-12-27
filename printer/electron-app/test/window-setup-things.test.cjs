@@ -141,6 +141,16 @@ describe('the passphrase, while the part that prints is not running', () => {
   });
 });
 
+describe('after club', () => {
+  it('each answer says what goes off: this computer, not the TV', async () => {
+    const w = await setUp(computer(), 'off', 'setup');
+    assert.deepEqual(w.page().querySelectorAll('.pick').map(words), [
+      'Yes, turn this computer offOnly the computer, not the TV. It says so first, and anyone can press Not tonight.',
+      'No, leave this computer on']);
+    assert.ok(Object.values(WORDS.buttons).includes('Not tonight'), 'the button it speaks of');
+  });
+});
+
 describe('what is said out loud', () => {
   it('a change is said once, also when the list draws itself again with something newer', async () => {
     const pc = computer();

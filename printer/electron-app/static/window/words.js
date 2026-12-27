@@ -157,9 +157,9 @@ const SAY = Object.freeze({
 
     // after club
     off: 'Turn this computer off after club?',
-    offYes: 'Yes, turn it off',
-    offMore: 'It says so first, and anyone can press Not tonight.',
-    offNo: 'No, leave it on',
+    offYes: 'Yes, turn this computer off',
+    offMore: 'Only the computer, not the TV. It says so first, and anyone can press Not tonight.',
+    offNo: 'No, leave this computer on',
     offFirst: 'Tap yes or no.',
 
     // the lines of the list
