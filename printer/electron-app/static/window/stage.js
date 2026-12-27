@@ -94,8 +94,9 @@ const Stage = (() => {
   /** Where the things stand on Home: { id: [middle, size] }. */
   function homePlaces(scene, unit, compact) {
     const three = scene.front !== 'printer' && scene.printer;                 // something stands on the left too
-    const at = compact ? { front: three ? 0.64 : 0.57, left: 0.425, right: 0.86 } : { front: 0.5, left: 0.145, right: 0.86 };
-    const size = { ...FRONT, laptop: three && compact ? 0.88 : FRONT.laptop };   // it is wide, and must not stand over the printer
+    // Beside the logo the wide ones are smaller, and the TV stands further off: neither may cover the printer.
+    const at = compact ? { front: !three ? 0.57 : scene.front === 'tv' ? 0.7 : 0.64, left: 0.425, right: 0.86 } : { front: 0.5, left: 0.145, right: 0.86 };
+    const size = three && compact ? { ...FRONT, laptop: 0.88, tv: 0.9 } : FRONT;
     if (scene.solo && scene[scene.front]) return { [scene.front]: [at.front, size[scene.front] * unit] };
     const pair = scene.printer && scene.tv && ['calm', 'unknown'].includes(scene.mood) && ['printer', 'tv'].includes(scene.front);
     if (pair && compact) return { printer: [0.5, 0.8 * unit], tv: [0.82, 0.68 * unit] };
