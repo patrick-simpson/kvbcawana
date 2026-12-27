@@ -189,7 +189,7 @@
         "Frozen? Click [[reload]].",
         "Dark? Click [[shownow]]. It puts the screen on the TV. Nothing else changes."
       ],
-      "needs": { "2": "screen", "3": "screen", "4": "screen" },
+      "needs": { "2": "screen", "3": "screen", "4": "shownow" },
       "sheet": true,
       "sheetTitle": "The TV is wrong."
     }

@@ -214,7 +214,7 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
     const some = help.problems.filter((c) => c.needs);
     assert.ok(some.length > 0);
     for (const c of some) {
-      for (const [n, job] of Object.entries(c.needs)) assert.ok(c.steps[Number(n) - 1] && ['tags', 'screen'].includes(job), `${c.id}: ${n} ${job}`);
+      for (const [n, job] of Object.entries(c.needs)) assert.ok(c.steps[Number(n) - 1] && ['tags', 'screen', 'shownow'].includes(job), `${c.id}: ${n} ${job}`);
       assert.ok(Object.keys(c.needs).length < c.steps.length, c.id);
     }
   });

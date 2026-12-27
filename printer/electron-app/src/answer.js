@@ -31,6 +31,7 @@
 
 const help = require('../static/help.json');
 const { NOT_KNOWN, PRINTER_LOOK_MAX_MS } = require('./window-facts');
+const { SCREENS } = require('./display/screens');
 
 const LEVELS = Object.freeze(['ready', 'waiting', 'working', 'look', 'stopped']);
 
@@ -130,7 +131,7 @@ const WORDS = {
     castaway: { sentence: 'Cast is put away.', small: '', row: 'Put away.' },
     up: { sentence: '{Screen} is up.', small: '', row: 'Up now.' },
     upuntil: { sentence: '{Screen} is up.', small: 'On {tv} until {until}.', row: 'Up now on {tv}, until {until}.' },
-    black: { sentence: '{Screen} is black for now.', small: 'It lights up by itself on club nights.', row: 'Black for now.' },
+    black: { sentence: '{Screen} is black for now.', small: 'It lights up by itself at {from} on club nights.', row: 'Black for now. It lights up at {from} on club nights.' },
     soon: { sentence: '{Screen} comes on at {from}.', small: 'On {tv} until {until}. Club nights only.', row: 'Comes on at {from} on {tv}.' },
     darkuntil: { sentence: '{Screen} is off.', small: 'It comes on by itself {date} at {from}.', row: 'Off until {date}.' },
     dark: { sentence: '{Screen} is off.', small: 'It comes on by itself on club nights.', row: 'Off for now.' },
@@ -251,7 +252,7 @@ const STATES = {
   castaway: { level: 'waiting', button: ['show-screen'], second: ['stop-cast'] },
   up: { level: 'ready', button: ['hide-screen'], second: ['reload-screen'], card: 'tv' },
   upuntil: { level: 'ready', button: ['hide-screen'], second: ['reload-screen'], card: 'tv' },
-  black: { level: 'waiting', button: ['show-screen'], card: 'tv' },
+  black: { level: 'waiting', card: 'tv' }, // no button: its page is black by its own clock, and nothing here lights it
   soon: { level: 'waiting', button: ['show-screen'], card: 'tv' },
   darkuntil: { level: 'waiting', button: ['show-screen'], card: 'tv' },
   dark: { level: 'waiting', button: ['show-screen'], card: 'tv' },
@@ -362,23 +363,30 @@ function screenStates(f) {
 
 function screenDoing(f) {
   const s = f.screen;
+  // The downstairs screen's page keeps hours of its own (screens.js `lit`): in front of the TV or not, it is black
+  // outside them. A look at it from the settings page (`preview`) is the one thing that lights it.
+  const lit = Object.hasOwn(SCREENS, s.id) ? SCREENS[s.id].lit : undefined;
+  const from = lit && known(s.from) ? Math.max(s.from, lit.from) : s.from;
+  const until = lit && known(s.until) ? Math.min(s.until, lit.until) : s.until;
   if (s.up === 'yes') {
     if (s.page === 'loading') return { id: 'loading' };
     // Shown is not seen: the page has to be there, and the TV it is on.
     if (s.page !== 'ok' || s.tv !== 'there') return { id: 'tvchecking' };
     // A visitor can use it only with the church service there and this computer signed in to it.
     if (s.cast === 'yes') return { id: f.internet.state === 'ok' && f.signIn.app === 'in' ? 'caston' : 'tvchecking' };
-    if (s.why === 'black') return { id: 'black' };
+    const { today, minutes } = f.night;
+    const black = lit && (today === 'no' || (today === 'yes' && known(minutes) && !(minutes >= lit.from && minutes < lit.until)));
+    if (s.why === 'black' || (black && s.why !== 'preview')) return { id: 'black', from: clock(SCREENS.classroom.lit.from) };
     if (s.why === 'manual' && known(s.shownUntil)) return { id: 'upuntil', until: churchTime(s.shownUntil).time };
-    if (s.why === 'schedule' && known(s.until)) return { id: 'upuntil', until: clock(s.until) };
+    if (s.why === 'schedule' && known(until)) return { id: 'upuntil', until: clock(until) };
     return { id: 'up' };
   }
   if (s.up === 'no') {
     if (s.cast === 'yes') return { id: 'castaway' };
     if (s.why === 'hidden') return { id: 'putaway' };
-    const hours = known(s.from) && known(s.until);
-    if (hours && f.night.today === 'yes' && f.night.minutes < s.from) return { id: 'soon', from: clock(s.from), until: clock(s.until) };
-    if (hours && known(f.night.next) && f.night.next !== f.night.date) return { id: 'darkuntil', from: clock(s.from), date: dateWords(f.night.next) };
+    const hours = known(from) && known(until);
+    if (hours && f.night.today === 'yes' && f.night.minutes < from) return { id: 'soon', from: clock(from), until: clock(until) };
+    if (hours && known(f.night.next) && f.night.next !== f.night.date) return { id: 'darkuntil', from: clock(from), date: dateWords(f.night.next) };
     return { id: 'dark' };
   }
   return { id: 'tvchecking' };

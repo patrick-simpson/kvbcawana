@@ -8,8 +8,12 @@
 // typed once signs in all of them). Pure: main.js hands it the site's lobby URL.
 //
 // `defaults` (optional): what choosing that screen sets on this computer
-// (settings.js settingsForScreen): the classroom's own hours (4:00 to 8:00 pm, black until its 6:30 card)
+// (settings.js settingsForScreen): the classroom's own hours (4:00 to 8:00 pm, black until its 6:00 card)
 // and its 8:00 pm shutdown, owner 2026-10-17. Changed afterwards, they stay.
+//
+// `lit` (optional, minutes of the day): a page that keeps hours of its own. Outside them, and on a day
+// with no club, it is black whatever the app does, so "Show it now" cannot light it. The same as
+// classroom/public/src/logic.js CUBBIES_AT and CLOSE_AT (test/answer.test.cjs compares them).
 //
 // The presentation screen (owner 2026-11-01) was REMOVED in 10.13.0 (owner 2026-11-09:
 // the presentation is over, its page archived): a computer that had it chosen falls
@@ -36,7 +40,7 @@
 'use strict';
 
 /** @typedef {'lobby' | 'projector' | 'journey' | 'classroom' | 'cast'} ScreenId */
-/** @typedef {{ id: ScreenId, name: string, short: string, dir: string, page: string, background: string, card: 'club' | 'dark' | 'church', query?: Record<string, string>, always?: boolean, toggle?: boolean, defaults?: { hours: { start: string, end: string }, shutdownAt: string } }} Screen */
+/** @typedef {{ id: ScreenId, name: string, short: string, dir: string, page: string, background: string, card: 'club' | 'dark' | 'church', query?: Record<string, string>, always?: boolean, toggle?: boolean, lit?: { from: number, until: number }, defaults?: { hours: { start: string, end: string }, shutdownAt: string } }} Screen */
 
 /** @type {Record<ScreenId, Screen>} */
 const SCREENS = {
@@ -45,6 +49,7 @@ const SCREENS = {
   journey: { id: 'journey', name: 'Journey kiosk', short: 'Journey', dir: '../journey/', page: '', background: '#000000', card: 'dark' },
   classroom: {
     id: 'classroom', name: 'Downstairs classroom', short: 'the downstairs classroom', dir: '../classroom/', page: '', background: '#000000', card: 'dark',
+    lit: { from: 18 * 60, until: 20 * 60 },
     defaults: { hours: { start: '16:00', end: '20:00' }, shutdownAt: '20:00' },
   },
   cast: {

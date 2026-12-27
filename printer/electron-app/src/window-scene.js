@@ -6,7 +6,8 @@
 //     front,    printer | tv | sheet | lock | laptop | star: the thing that comes forward
 //     solo,     true when this computer has only one thing (a printer, or a TV)
 //     printer,  null, or { tone, kind: d450 | other, tag: none | printing | asked }
-//     tv,       null, or { tone, shows: lobby | projector | journey | classroom | cast | dark | unknown, name }
+//     tv,       null, or { tone, shows: lobby | projector | journey | classroom | cast | dark | unknown, name, shownow }
+//               (shownow: false for a screen that lights up by its own clock, whatever anybody presses)
 //     chips }   { printer, tv }: null, or { word, tone }, the small sign over a thing
 //
 // The rules of this file:
@@ -21,6 +22,7 @@
 
 const { WORDS } = require('./answer');
 const { NOT_KNOWN } = require('./window-facts');
+const { SCREENS } = require('./display/screens');
 
 const MOODS = Object.freeze(['calm', 'working', 'look', 'stopped', 'unknown']);
 const FRONTS = Object.freeze(['printer', 'tv', 'sheet', 'lock', 'laptop', 'star']);
@@ -79,7 +81,8 @@ function tvScene(facts, answer, rowsOf) {
   const id = screen.id === NOT_KNOWN ? 'screen' : screen.id;
   const name = WORDS.jobs[id];
   const level = worst(rowsOf([name]));
-  const drawn = (tone, shows, word) => ({ thing: { tone, shows, name }, chip: { word, tone } });
+  const shownow = !(Object.hasOwn(SCREENS, id) && SCREENS[id].lit);
+  const drawn = (tone, shows, word) => ({ thing: { tone, shows, name, shownow }, chip: { word, tone } });
 
   if (answer.id === 'updating') return drawn('none', 'unknown', 'Waiting');
   if (level === 'look' || level === 'stopped') return drawn('look', 'unknown', 'Look');

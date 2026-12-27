@@ -16,7 +16,7 @@ describe('all is well', () => {
     assert.deepEqual(s, {
       mood: 'calm', front: 'printer', solo: false,
       printer: { tone: 'good', kind: 'd450', tag: 'none' },
-      tv: { tone: 'good', shows: 'lobby', name: 'Lobby screen' },
+      tv: { tone: 'good', shows: 'lobby', name: 'Lobby screen', shownow: true },
       chips: { printer: { word: 'Ready', tone: 'good' }, tv: { word: 'On', tone: 'good' } },
     });
   });

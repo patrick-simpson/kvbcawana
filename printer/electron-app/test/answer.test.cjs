@@ -7,6 +7,7 @@ const os = require('os');
 const path = require('path');
 const { answer, about, WORDS, STATES, LEVELS, PAPER_STEPS } = require('../src/answer');
 const { createWindowFacts, nothingKnown, NOT_KNOWN } = require('../src/window-facts');
+const { SCREENS } = require('../src/display/screens');
 const { ACTIONS, HELP_CARDS, checkAction } = require('../src/window-actions');
 const { createDeviceSync } = require('../src/device-sync');
 
@@ -284,6 +285,45 @@ describe('a computer that only runs a TV', () => {
       assert.equal(a.looked, '', 'there is no printer to look at');
       assert.ok(!a.suffers.includes('tags'));
     }
+  });
+});
+
+describe('the downstairs screen, whose page is black by a clock of its own', () => {
+  const DOWN = { screen: { id: 'classroom' } };
+  const at = (h, m = 0) => ({ night: { minutes: h * 60 + m } });
+  const say = (...p) => ask(TV, DOWN, ...p);
+
+  it('keeps the hours the page itself keeps (classroom/public/src/logic.js)', () => {
+    const logic = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'classroom', 'public', 'src', 'logic.js'), 'utf8');
+    const minutes = (name) => { const [, h, m] = new RegExp(`^export const ${name} = (\\d+) \\* (\\d+);`, 'm').exec(logic); return h * m; };
+    assert.deepEqual(SCREENS.classroom.lit, { from: minutes('CUBBIES_AT'), until: minutes('CLOSE_AT') });
+  });
+
+  it('is never called up while it is black, whoever put it there, and has no "Show it now", which would light nothing', () => {
+    const DAYTIME = { night: { today: 'no', next: '2027-01-13', phase: 'another day', minutes: 11 * 60 } };
+    const BLACK = [[{ screen: { why: 'black' } }, DAYTIME], [{ screen: { why: 'manual', shownUntil: NOW + 60 * MIN } }, DAYTIME],
+      [at(16, 30)], [at(17, 59)], [{ screen: { until: 21 * 60 } }, at(20)]];
+    for (const p of BLACK) {
+      const a = say(...p);
+      assert.deepEqual([a.id, a.level, a.sentence, a.small, a.button, a.second], ['black', 'waiting', 'The downstairs screen is black for now.', 'It lights up by itself at 6:00 pm on club nights.', null, null], JSON.stringify(p));
+      assert.deepEqual(row(ask(DOWN, ...p), 'Downstairs screen'), { job: 'Downstairs screen', level: 'waiting', text: 'Black for now. It lights up at 6:00 pm on club nights.', action: null });
+    }
+  });
+
+  it('is up from 6:00 to 8:00 pm on a club night, and for a look at it from the settings page', () => {
+    for (const p of [at(18), at(19, 59)]) assert.deepEqual([say(p).sentence, say(p).small], ['The downstairs screen is up.', 'On the LG TV until 8:00 pm.']);
+    assert.equal(say(at(18), { screen: { until: 21 * 60 } }).small, 'On the LG TV until 8:00 pm.', 'its page ends at 8, whatever the hours say');
+    assert.equal(say({ screen: { why: 'preview' } }, { night: { today: 'no', phase: 'another day' } }).sentence, 'The downstairs screen is up.');
+    assert.equal(say({ night: { today: NOT_KNOWN, minutes: NOT_KNOWN } }).sentence, 'The downstairs screen is up.', 'not known if it is a club night: as before');
+  });
+
+  it('put away by hand it can come back, and nobody is told that it lights up at 4', () => {
+    const away = say({ screen: { up: 'no', why: 'off' } }, at(15));
+    assert.deepEqual([away.sentence, away.button.action], ['The downstairs screen comes on at 6:00 pm.', 'show-screen']);
+  });
+
+  it('the other screens are as they were', () => {
+    for (const id of ['lobby', 'projector', 'journey']) assert.equal(ask(TV, { screen: { id, why: 'manual', shownUntil: NOW + 60 * MIN } }, { night: { today: 'no', phase: 'another day' } }).id, 'upuntil');
   });
 });
 

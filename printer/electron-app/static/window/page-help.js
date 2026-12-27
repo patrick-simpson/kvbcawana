@@ -36,7 +36,7 @@ const Help = {
   /** The steps of a card for this computer: one about a job it does not have is left out (help.json `needs`). */
   steps: (card, { scene }) => card.steps.filter((_, i) => {
     const job = (card.needs || {})[i + 1];
-    return !job || Boolean({ tags: scene.printer, screen: scene.tv }[job]);
+    return !job || Boolean({ tags: scene.printer, screen: scene.tv, shownow: scene.tv && scene.tv.shownow }[job]);
   }),
 
   /** What is wrong right now, as a card: '' while nothing is. */

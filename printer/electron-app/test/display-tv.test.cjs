@@ -1078,6 +1078,7 @@ describe('"Hide until the next club night" works whenever something is up (code-
     expect(w.tv()).toBe(undefined);
     item('Show now').click();
     expect([Boolean(w.tv()), item('Hide').enabled]).toEqual([true, true]);
+    expect(item('Show now')).toBe(undefined); // up and black by its page's clock: the item would light nothing
   });
 
   it('not while Cast is on, any day: a visitor keeps their slides and their place. Cast off, and it is back', async () => {

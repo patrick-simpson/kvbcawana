@@ -1703,7 +1703,9 @@ function createDisplay(opts) {
           label: name, type: 'radio', checked: state.settings.screen === id, click: () => setScreen(id),
         })),
         { type: 'separator' },
-        { label: 'Show now (for 3 hours)', enabled: !scheduledNow(t), click: requestShow },
+        // Not for a screen that is up and black by its page's own clock (the classroom, screens.js `lit`): it would
+        // light nothing. Put away by hand, it is how the black comes back over the Windows desktop.
+        ...(lobby && urls().screen.lit ? [] : [{ label: 'Show now (for 3 hours)', enabled: !scheduledNow(t), click: requestShow }]),
         // Whatever is up can be put away, the classroom's black too, outside the hours. Not Cast: a
         // visitor would lose their slides and their place. Its own switch ends it, Black blanks the TV.
         { label: 'Hide until the next club night', enabled: Boolean(lobby) && state.settings.screen !== 'cast', click: hideScreen },

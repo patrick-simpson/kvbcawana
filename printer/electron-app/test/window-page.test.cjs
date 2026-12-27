@@ -535,7 +535,9 @@ describe('Help', () => {
   });
 
   it('nobody at the desk is sent to the TV\'s computer: they ask a director, and only a TV computer has the buttons', async () => {
-    for (const [name, steps, buttons] of [['print:ready', 1, []], ['both:ready', 4, ['Set up', 'Load it again', 'Show it now']], ['tv:up', 4, ['Set up', 'Load it again', 'Show it now']]]) {
+    for (const [name, steps, buttons] of [['print:ready', 1, []], ['both:ready', 4, ['Set up', 'Load it again', 'Show it now']], ['tv:up', 4, ['Set up', 'Load it again', 'Show it now']],
+      // The downstairs screen is black by its own clock: "Dark? Click Show it now" would light nothing.
+      ['tv:black', 3, ['Set up', 'Load it again']], ['both:black', 3, ['Set up', 'Load it again']]]) {
       const w = await openWindow();
       await w.state(told(name));
       await w.turn('help', 'tv');
