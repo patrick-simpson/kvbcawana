@@ -33,7 +33,8 @@ function countSteps(name) {
  *   refused()  main.js said no to it. May be left out.
  *   skip       a quiet way past the question: { label, more, patch }. May be left out.
  *   nothing    true when there is nothing to choose now, so nothing to save either. May be left out.
- * `page` is what window.js gets (bits.js, Pages), with { app, card, first (is it the first time?), tell, touch, count } for the question.
+ * `page` is what window.js gets (bits.js, Pages), with { app, card, first (is it the first time?), tell, touch, count } for the question,
+ * and instead(press): one other thing has to be pressed first, so the question and its Done are away until instead(null).
  */
 const question = (name, { title, show, layout = 'side' }, ask) => ({
   layout,
@@ -49,6 +50,7 @@ const question = (name, { title, show, layout = 'side' }, ask) => ({
     const body = el('div', { class: 'q-body' });
     const form = el('form', { class: 'q' });
     let busy = false;
+    let before = null;             // what has to be pressed before this question can be answered (page.instead)
 
     const page = {
       app, card, first, show, send, name: Setup.data().name, said: null, gone: false, touched: false,
@@ -57,6 +59,7 @@ const question = (name, { title, show, layout = 'side' }, ask) => ({
       /** Something was chosen or typed: an old "that is missing" is over. */
       touch() { page.touched = true; page.tell(null); },
       count: (jobs) => first && top.show(jobs),
+      instead(other) { if (other !== before) { before = other; lay(); } },
       left() { page.gone = true; },
       back,
     };
@@ -93,13 +96,17 @@ const question = (name, { title, show, layout = 'side' }, ask) => ({
     async function press() {
       if (busy) return;
       busy = true;
-      try { await done(); } finally { busy = false; }
+      try { await (before ? before() : done()); } finally { busy = false; }
     }
 
     const q = ask(page);
     body.append(...[q.body].flat(2).filter(Boolean));
     if (q.skip) body.append(el('div', { class: 'skip' }, link(q.skip.label, () => onward(q.skip.patch)), el('p', {}, q.skip.more)));
-    form.append(body, q.note || '', place, q.after || '', el('div', { class: 'q-foot' }, button(say.back, back), !first && !q.nothing && el('p', {}, say.untilDone), send));
+    function lay() {
+      form.replaceChildren(...[!before && body, q.note, place, q.after, el('div', { class: 'q-foot' }, button(say.back, back),
+        !first && !q.nothing && !before && el('p', {}, say.untilDone), !before && send)].filter(Boolean));
+    }
+    lay();
     form.addEventListener('submit', (event) => { event.preventDefault(); press(); });
 
     page.root = layout === 'both'
@@ -160,24 +167,32 @@ Pages.sign = question('sign', { title: SAY.setup.sign, show: 'lock' }, (page) =>
   page.keyboard = box;
   const is = signed ? (page.first ? say.signRight : say.signIn) : !page.first && Setup.now.signedIn === 'not known' ? say.signUnsure : '';
 
-  // The answer to a passphrase can be "Press Start printing, then sign in again." That button is the first page's; here it is too.
+  // The answer to a passphrase can be "Press Start printing, then sign in again." That button is the first page's.
+  // Here it is too, and nothing else is until that part runs: a passphrase typed before could not be used.
   const start = el('div', { class: 'btns start' });
-  function offer() {
+  let asked = '';                                             // the answer that asked for that button
+  const itsButton = () => {
     const { button: first, second, rows } = page.app.state.answer;
-    const there = [first, second, ...rows.map((row) => row.action)].find((a) => a && a.action === 'start-printing');
-    const on = start.contains(document.activeElement);
-    start.replaceChildren(...(there ? [button(there.label, press, { look: 'small', key: there.action })] : []));
-    if (on) (start.querySelector('.btn') || box).focus();
+    return [first, second, ...rows.map((row) => row.action)].find((a) => a && a.action === 'start-printing' && asked.includes(a.label));
+  };
+  /** After each answer: that button and the keyboard on it, or the passphrase again. */
+  function next(said) {
+    asked = said;
+    const there = itsButton();
+    if (!there) asked = '';
+    start.replaceChildren(...(there ? [button(there.label, press, { look: 'main', key: there.action })] : []));
+    page.instead(there ? press : null);
+    box.setAttribute('aria-invalid', there || !said ? 'false' : 'true');
+    (there ? start.querySelector('.btn') : box).focus();
     page.app.fit();
   }
   async function press() {
     const answered = await page.app.act('start-printing');
     if (!answered || page.gone) return;
+    next(answered.ok ? '' : asked);
     page.tell(answered);
-    if (answered.ok) start.replaceChildren();
-    box.focus();                                              // the passphrase is next, or the same button once more
   }
-  page.watch = () => { if (start.children.length > 0) offer(); };
+  page.watch = () => { if (asked && !itsButton()) { next(''); page.tell(null); } };      // it runs again by itself
   return {
     after: start,
     body: [el('p', { class: 'see', id: 'why' }, print ? say.signTags : say.signTv, is && el('b', { class: 'is' }, is)), box],
@@ -187,7 +202,7 @@ Pages.sign = question('sign', { title: SAY.setup.sign, show: 'lock' }, (page) =>
       const answered = await send();
       if (!answered) return null;
       await Setup.load(page.app.kvbc);
-      if (!answered.ok) { box.setAttribute('aria-invalid', 'true'); if (!page.gone) offer(); return { say: answered.say }; }
+      if (!answered.ok) { if (!page.gone) next(answered.say); return { say: answered.say }; }
       return page.first ? { patch: { signed: true, skipped: false } } : { said: answered };
     },
   };
