@@ -413,7 +413,9 @@ function getPdfWindow() {
  * starts at home, or at the setup on a computer that is not set up yet.
  */
 function openWindow(page = '', card = '') {
-  if (!appWindow) return;
+  // No window: the app is still starting, or its start failed and there never will be one. Then the repair box
+  // is all there is to see, so whoever opens the app, clicks its notice or its icon gets it (again).
+  if (!appWindow) { sayStartFailed(); return; }
   appWindow.open({ page: page || (roles.setupDone || appWindow.isOpen() ? '' : 'setup'), card });
 }
 
@@ -955,7 +957,9 @@ const REPAIR_INSTALLER_URL =
   'https://awana.kvbchurch.org/download/kvbc-awana';
 
 // The box is shown beside the start, once in a run; false when it has been already. A repair that did
-// not work (sayRepairFailed) says to try again, so then it may be offered again.
+// not work (sayRepairFailed) says to try again, so then it may be offered again. So it may on an app that
+// has no window, once its box was closed: a person who opens the app must see something. Never while the box is
+// still up or the repair is on its way: two boxes, or the 245 MB a second time.
 let repairOffered = false;
 function offerRepairInstall(errMessage, message) {
   if (repairOffered) return false;
@@ -969,8 +973,9 @@ function offerRepairInstall(errMessage, message) {
     defaultId: 0,
     cancelId: 2,
   }).then(({ response }) => {
-    if (response === 0) downloadAndRunRepairInstaller();
-    else if (response === 1) shell.openExternal('https://github.com/patrick-simpson/kvbcawana/releases');
+    if (response === 0) { downloadAndRunRepairInstaller(); return; }
+    if (response === 1) shell.openExternal('https://github.com/patrick-simpson/kvbcawana/releases');
+    if (!appWindow) repairOffered = false;
   }).catch(() => { /* dialog dismissed */ });
   return true;
 }
@@ -1734,14 +1739,20 @@ function removeOldAppIfHandedOff() {
 // appReady() below, so a failure anywhere in it lands here, for every role.
 app.whenReady().then(appReady).catch(startFailed);
 
-let startFailureShown = false;
+let startFailureShown = '';   // the first line of what stopped the start, or '' = none did
 function startFailed(e) {
-  const text = String((e && e.message) || e || 'unknown error').split('\n')[0].slice(0, 300);
+  const text = String((e && e.message) || e || 'unknown error').split('\n')[0].slice(0, 300) || 'unknown error';
   console.error('[start] the app could not finish starting:', e);
   try { setupAutoUpdater(); } catch (err) { console.warn('[update] could not start after a failed start:', err && err.message); }
   if (startFailureShown) return;
-  startFailureShown = true;
-  offerRepairInstall(text, 'KVBC Awana could not finish starting. It is still looking for an update that may fix it. If nothing changes in 15 minutes, use Repair now.');
+  startFailureShown = text;
+  sayStartFailed();
+}
+
+/** The app could not finish starting: the repair box, in the same words each time. Nothing while no start failed. */
+function sayStartFailed() {
+  if (!startFailureShown) return;
+  offerRepairInstall(startFailureShown, 'KVBC Awana could not finish starting. It is still looking for an update that may fix it. If nothing changes in 15 minutes, use Repair now.');
 }
 
 async function appReady() {
