@@ -88,7 +88,7 @@ function readyPage(app, card) {
   const list = el('ul', { class: 'jobs-check' });
   const tag = el('div', { class: 'tag-check' });
   const place = el('div', { id: 'told' });
-  let printers = null;                                           // null: still looking. false: the list did not load
+  let printers = null;
   let asking = false;
   let state = app.state;
   const { roles } = Setup.now;
@@ -132,7 +132,7 @@ function readyPage(app, card) {
     const answered = await app.act(action, value);
     if (answered && !page.gone) page.tell(answered);
   }
-  /** Ask Windows which printers there are, and main.js what is so. */
+  /** Ask Windows which printers there are, and main.js what is so. `printers`: null while it looks, false when the list did not load. */
   async function look() {
     printers = null;
     draw();
