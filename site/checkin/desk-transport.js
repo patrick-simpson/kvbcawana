@@ -57,9 +57,12 @@ const WRONG_DATE_DETAIL = "Labels refused: this laptop's date or time looks wron
 // What to do for each printer warning (the desk's tap-the-line steps). Short and plain: a volunteer in a rush reads these.
 // The last step of most says how to print the name tag again, from the + menu.
 const AGAIN = 'To print a name tag again, tap + and choose Reprint a name tag.';
-const HELP_PAPER = Object.freeze(['The printer is out of labels.', 'Put a new roll of labels in the printer.', AGAIN]);
-const HELP_OFFLINE = Object.freeze(['The printer is not answering.', 'Check that the printer is turned on and its light is on. Give it a minute to connect.', AGAIN]);
-const HELP_ERROR = Object.freeze(['The printer needs a look.', 'Look at the printer. Is the lid open or a label stuck?', AGAIN]);
+// A printer that was off, out of labels or open often prints what was waiting by itself, and a reprint asked for
+// before that is a second tag for the same child: wait first. "May": a tag that failed for good never comes.
+const WAIT_FIRST = Object.freeze(['Then wait a minute. Tags sent before may still come out.', 'Is one still missing? Tap + and choose Reprint a name tag.']);
+const HELP_PAPER = Object.freeze(['The printer is out of labels.', 'Put a new roll of labels in the printer.', ...WAIT_FIRST]);
+const HELP_OFFLINE = Object.freeze(['The printer is not answering.', 'Check that the printer is turned on and its light is on. Give it a minute to connect.', ...WAIT_FIRST]);
+const HELP_ERROR = Object.freeze(['The printer needs a look.', 'Look at the printer. Is the lid open or a label stuck?', ...WAIT_FIRST]);
 const HELP_MAYBE = Object.freeze(['A name tag may not have come out.', 'Look at the printer. Is the tag there?', 'If it is, tap I looked at it. If not, print it again.', AGAIN]);
 // No reprint step here: a refused label was never in the laptop's own list, so a reprint finds nothing, or an old week's tag.
 // The last step means what a printed tag's icons say; this page's code never names that field (site/test/checkin-page.test.mjs).

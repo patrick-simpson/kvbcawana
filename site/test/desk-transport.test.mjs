@@ -597,6 +597,14 @@ describe('the print status line', () => {
         assert.ok(!/ [-–—] |[–—]/.test(step), `no dash as punctuation: ${step}`);
       }
     }
+    // Off, out of labels, or stuck: the tags that waited may print by themselves, so waiting comes before a reprint.
+    for (const l of lines.slice(0, 3)) {
+      const wait = l.help.findIndex((step) => /wait a minute/i.test(step));
+      const reprint = l.help.findIndex((step) => /Reprint a name tag/.test(step));
+      assert.ok(wait > 0 && reprint > wait, l.help.join(' | '));
+      assert.match(l.help[reprint], /still missing/);
+      assert.doesNotMatch(l.help.join(' '), /will (print|come)|by themselves/, 'nobody has seen that happen every time');
+    }
     assert.match(lines[0].help.join(' '), /new roll of labels/);
     assert.match(lines[5].help.join(' '), /KVBC Awana icon/);
     assert.match(lines[3].help.join(' '), /I looked at it/);
