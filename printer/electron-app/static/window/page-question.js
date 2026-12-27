@@ -247,7 +247,7 @@ Pages.screen = question('screen', { title: SAY.setup.screen, show: 'tv' }, (page
     }
     return {
       body: [el('p', { class: 'careful' }, mark('look'), el('span', {}, el('b', {}, say.castOn), !page.first && ` ${say.castMore}`)),
-        !page.first && el('div', { class: 'btns' }, button(SAY.stopCast, stop, { key: 'stop-cast' }))],
+        !page.first && el('div', { class: 'btns' }, button(SAY.stopCast, stop, { key: 'stop-cast', 'aria-describedby': 'cast-is' })), !page.first && el('p', { class: 'hint', id: 'cast-is' }, SAY.castIs)],
       answer: () => ({ patch: {} }), nothing: true,
     };
   }

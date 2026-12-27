@@ -419,14 +419,24 @@ describe('stopping Cast', () => {
       assert.equal(stops.length, 1, `${name}: ${words(w.page())}`);
       await stops[0].click();
       assert.deepEqual(w.did.acts, [['stop-cast']], name);
-      if (stops[0].textContent === 'Stop Cast') seen += 1;
+      if (stops[0].textContent !== 'Stop Cast') continue;
+      seen += 1;
+      const says = w.page().querySelector(`#${stops[0].getAttribute('aria-describedby')}`);
+      assert.equal(words(says), 'Cast is how a visitor shows slides on the TV. Stop Cast ends only that.', `${name}: a word nobody knows, and what the button does`);
     }
     assert.ok(seen > 5, 'the troubles that hide the button are not here');
+    // The question about a test tag does not hide it either.
+    const asked = await openWindow();
+    await asked.state(told('both:castaway'));
+    await asked.press('Print a test tag');
+    assert.ok(asked.button('Stop Cast') && asked.button('Yes'));
+    assert.equal(asked.button('Print a test tag'), null);
     // Without Cast there is nothing to stop; and nothing that is pressed during an update would last.
     for (const name of ['both:offline', 'tv:up', 'print:off', 'both:caston+updating']) {
       const w = await openWindow();
       await w.state(told(name));
       assert.equal(w.button('Stop Cast'), null, name);
+      assert.equal(w.page().querySelector('#cast-is'), null, name);
     }
   });
 });

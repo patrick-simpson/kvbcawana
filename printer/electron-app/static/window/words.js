@@ -22,6 +22,7 @@ const SAY = Object.freeze({
   visitor: 'Let a visitor use the TV',
   controls: 'Open the Cast controls',
   stopCast: 'Stop Cast',
+  castIs: 'Cast is how a visitor shows slides on the TV. Stop Cast ends only that.',
   forOwner: 'For the owner',
   passphrase: 'The church passphrase',
   signIn: 'Sign in',

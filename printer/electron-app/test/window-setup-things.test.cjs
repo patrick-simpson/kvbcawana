@@ -174,6 +174,7 @@ describe('the TV', () => {
     const pc = computer({ castOn: true, screen: 'projector' });
     const w = await setUp(pc, 'screen', 'setup');
     assert.match(w.all(), /Cast is on the TV now, so this stays as it is\./);
+    assert.match(w.all(), /Cast is how a visitor shows slides on the TV\./);
     assert.equal(w.page().querySelectorAll('input').length, 0);
     assert.doesNotMatch(w.all(), /Done saves this/, 'there is nothing to save');
     await w.send();
