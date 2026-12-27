@@ -1207,7 +1207,8 @@ async function sendTestTag() {
   const { status, body } = await postLocal(PORT, '/canary', {}, 30 * 1000);
   if (status === 0) return 'unsure';
   const stage = body && Array.isArray(body.stages) ? body.stages.find((s) => s && s.stage === 'print') : null;
-  return stage && stage.passed === true ? 'sent' : 'bad';
+  if (stage && stage.passed === true) return 'sent';
+  return stage && stage.outcomeUnknown === true ? 'unsure' : 'bad';
 }
 
 /** "Look again": the printer, the tags and the church service, all of them now. */

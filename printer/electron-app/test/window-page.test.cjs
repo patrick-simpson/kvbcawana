@@ -595,9 +595,9 @@ describe('for the owner', () => {
       assert.equal(words(w.page()).includes(WAITS), tagPrinting, 'only when one is printing');
       await press();
       assert.deepEqual([w.did.acts.length, words(w.page()).includes(WAITS)], [1, tagPrinting], 'a second press changes nothing');
-      over[0]({ ok: true, say: 'Name tags can print again.', page: '', card: '' });
+      over[0]({ ok: true, say: 'The part that prints is running again.', page: '', card: '' });
       await new Promise((r) => { setTimeout(r, 5); });
-      assert.ok(words(w.page()).includes('Name tags can print again.') && !words(w.page()).includes(WAITS));
+      assert.ok(words(w.page()).includes('The part that prints is running again.') && !words(w.page()).includes(WAITS));
       await press();
       assert.equal(w.did.acts.length, 2, 'and the next one works');
     }

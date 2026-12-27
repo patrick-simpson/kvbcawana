@@ -28,7 +28,7 @@ const SAY = Object.freeze({
   testStarting: 'The part that prints is still starting. Try again in a minute.',
   testGoing: 'One moment. A test tag is on its way.',
   looked: 'OK.',
-  running: 'Name tags can print again.',
+  running: 'The part that prints is running again.', // never that tags can print: the internet, a sign-in or the printer may still be missing
   runningAlready: 'That part of the app is running.',
   inTheWay: 'Another program is in the way. Answer the question on the screen.',
   notStarted: 'It did not start. Restart this computer.',

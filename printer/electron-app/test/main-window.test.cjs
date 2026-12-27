@@ -721,6 +721,8 @@ describe('what the window asks of the part that prints', () => {
     assert.equal(await world({ reply: { status: 200, body: { ok: true, stages: [{ stage: 'print', passed: false, detail: 'x' }] } } }).sendTestTag(), 'bad');
     assert.equal(await world({ reply: { status: 500, body: null } }).sendTestTag(), 'bad');
     assert.equal(await world({ reply: { status: 0, body: null } }).sendTestTag(), 'unsure');
+    const maybe = { stage: 'print', passed: false, detail: 'x', outcomeUnknown: true };
+    assert.equal(await world({ reply: { status: 200, body: { ok: false, stages: [maybe] } } }).sendTestTag(), 'unsure', 'it may have come out: never "did not go to the printer"');
   });
 
   it('nothing is sent to a part that is not running', async () => {

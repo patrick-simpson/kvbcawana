@@ -73,6 +73,26 @@ describe('what became of the last labels', () => {
     await other.print('Office printer');
     assert.equal(other.tagTimes.get().failedAt, 0);
   });
+  it('the test tag says when nobody knows if it came out, so the window never calls that "did not go to the printer"', async () => {
+    // canary.js as it is, with stand-ins for all it asks: nothing is drawn, printed or sent.
+    const stage = async (fault) => {
+      let route = null;
+      const parts = {
+        './config': { PRINTER_NAME: OURS, EVENT_CHANNEL: 'made-up' }, './event-buffer': {}, './label-look': { lookFor: () => ({}) }, './relay': { signedInToSync: () => true },
+        './label-render': { generateLabel: async () => ({ pngPath: 'made-up.png' }) }, './images': { dropLabelFiles() {} }, './tunes': { playTuneIfEnabled: async () => {} },
+        './http': { app: { post: (_, f) => { route = f; } } },
+        './printing': { printLabel: async () => { if (fault) throw fault; }, tagTimes: { failed() {} }, outcomeUnknownBody: vm.runInNewContext(`(${fn('function outcomeUnknownBody(').trim()})`) },
+      };
+      const near = { './lazy': (p) => parts[p], '../security': { isSafePrinterName: () => true }, '../events': { publish: async () => true, buildCanary() {}, buildRecap() {}, getDisplayKeyState: () => ({ configured: false }) } };
+      vm.runInNewContext(read('server/canary.js'), { require: (p) => near[p], console: { log() {} }, Date, String, Error });
+      let body = null;
+      await route({ body: {} }, { json: (b) => { body = JSON.parse(JSON.stringify(b)); } });
+      return body.stages.find((s) => s.stage === 'print');
+    };
+    assert.equal((await stage(null)).passed, true);
+    assert.deepEqual(await stage(new Error('no paper')), { stage: 'print', passed: false, detail: 'no paper' });
+    assert.deepEqual(await stage(Object.assign(new Error('no answer'), { printOutcomeUnknown: true })), { stage: 'print', passed: false, detail: 'no answer', outcomeUnknown: true });
+  });
   it('is told by the test tag and the check-in tag that could not be drawn, handed out, and cleared by "I looked at it"', () => {
     assert.match(read('server/canary.js'), /catch \(err\) \{\n\s+if \(!pngPath\) \$printing\.tagTimes\.failed\(\);/);
     assert.match(read('server/checkin-print.js'), /if \(!pngPath && !welcomeOnly\) \$printing\.tagTimes\.failed\(effectivePrinter\);/);

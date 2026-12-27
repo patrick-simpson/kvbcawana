@@ -96,6 +96,7 @@ const SAY = Object.freeze({
     signRight: 'You typed the right passphrase already. Press Next.',
     signIn: 'This computer is signed in. Type it again only if the passphrase has changed.',
     signUnsure: 'The app cannot tell right now if this computer is signed in. It does no harm to type it again.',
+    typeAgain: 'Now type the passphrase again.',
     skip: 'Skip for now',
     skipTags: 'Name tags will not print until someone signs in.',
     skipTv: 'A visitor cannot use the TV until someone signs in.',

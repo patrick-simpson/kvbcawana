@@ -98,7 +98,7 @@ describe('the passphrase, while the part that prints is not running', () => {
     says = { ok: true, say: 'It is running.', page: '', card: '' };
     pc.half = '';
     await w.press('Start printing');
-    assert.deepEqual(w.told(), { say: 'It is running.', role: 'status' });
+    assert.deepEqual(w.told(), { say: 'It is running. Now type the passphrase again.', role: 'status' }, 'the sign-in did not go through: it is not over yet');
     assert.equal(w.button('Start printing'), null);
     await w.type('passphrase', pc.PASS);
     await w.send();

@@ -173,7 +173,7 @@ Pages.sign = question('sign', { title: SAY.setup.sign, show: 'lock' }, (page) =>
   async function press() {
     const answered = await page.app.act('start-printing');
     if (!answered || page.gone) return;
-    page.tell(answered);
+    page.tell(answered.ok ? { ...answered, say: [answered.say, say.typeAgain].filter(Boolean).join(' ') } : answered);
     if (answered.ok) start.replaceChildren();
     box.focus();                                              // the passphrase is next, or the same button once more
   }

@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const { createWindowDo, pageFor, SAY } = require('../src/window-do');
 const { ACTIONS, PAGES } = require('../src/window-actions');
 const { STATES } = require('../src/answer');
+const { NOTICES } = require('../src/notices');
 const help = require('../static/help.json');
 
 const BOTH = { setupDone: true, print: true, display: true };
@@ -141,6 +142,8 @@ describe('name tags', () => {
 
   it('Start printing waits a moment and says how it went', async () => {
     assert.equal((await press({}, 'start-printing')).r.say, SAY.running);
+    // The part runs; the internet, a sign-in or the printer may still be missing. Only the window's own answer says "Ready".
+    assert.doesNotMatch(`${SAY.running} ${SAY.runningAlready} ${NOTICES.back.title}`, /can print/i);
     const already = await press({ printing: ['running'] }, 'start-printing');
     assert.deepEqual([already.r.say, already.w.calls], [SAY.runningAlready, []]);
     const slow = await press({ printing: ['failed', 'starting'] }, 'start-printing');
@@ -152,7 +155,7 @@ describe('name tags', () => {
 
   it('Restart printing is a restart, also of a part that runs, and says how it ended', async () => {
     const good = await press({ printing: ['starting', 'starting', 'running'] }, 'restart-printing');
-    assert.deepEqual([good.w.calls, good.r.ok, good.r.say], [['restart'], true, 'Name tags can print again.']);
+    assert.deepEqual([good.w.calls, good.r.ok, good.r.say], [['restart'], true, 'The part that prints is running again.']);
     const bad = await press({ printing: ['starting', 'failed'] }, 'restart-printing');
     assert.deepEqual([bad.r.ok, bad.r.say], [false, SAY.notStarted]);
     const slow = await press({ printing: ['starting'] }, 'restart-printing');
