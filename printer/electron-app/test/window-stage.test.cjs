@@ -38,6 +38,23 @@ const every = (from, to, by) => Array.from({ length: Math.floor((to - from) / by
 const SIZES = every(720, 1600, 40).flatMap((width) => every(118, 500, 8).map((table) => [width, table]));
 
 describe('where the things stand', () => {
+  it('no sign comes near the logo or goes up behind the buttons, in a window of any size', async () => {
+    const draw = await stand();
+    const states = [told('both:ready'), told('both:printingcount'), told('both:checking'), told('print:ready'), told('print:off'), screen('tv:up', 'Projector screen'), screen('tv:tvgone', 'Downstairs screen'), told('both:off'), told('both:tvgone'), told('both:off+tvgone')];
+    let seen = 0;
+    for (const state of states) for (const [width, table] of SIZES) {
+      const { signs } = draw(state, width, table);
+      assert.equal(signs.length > 0, table >= LOW);
+      for (const { name, left, top } of signs) {
+        const where = `${state.answer.id}: "${name}" at ${left}, ${top} in ${width} wide, table ${table}`;
+        assert.ok(left >= LOGO.right + 12 || top >= LOGO.bottom + 12, where);
+        assert.ok(top >= 48, where);
+        seen += 1;
+      }
+    }
+    assert.ok(seen > 1000);
+  });
+
   it('nothing stands in front of the printer, nor the printer in front of the TV', async () => {
     const draw = await stand();
     for (const name of ['both:ready', 'both:off', 'both:tvgone', 'both:page', 'both:off+tvgone']) for (const [width, table] of SIZES) {
