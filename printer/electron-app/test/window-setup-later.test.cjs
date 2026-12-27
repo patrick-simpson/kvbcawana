@@ -169,7 +169,7 @@ describe('is it ready for club?', () => {
     // Windows knows the printer, and the app knows more: it is not connected.
     await good.state(told('both:off'));
     const { level, text } = told('both:off').answer.rows.find((row) => row.job === 'Label printer');
-    assert.deepEqual(lines(good)[1], [level, `Label printer: ${text}`]);
+    assert.deepEqual(lines(good)[1], [level, `Label printer: ${text}Fix it`]);
     const bad = await setUp(computer({ signedIn: 'out', printerName: 'Old D450', monitorId: null, monitorGone: true }), 'check', 'setup');
     assert.deepEqual(lines(bad), [
       ['stopped', 'Sign in: Signed out. Name tags will not print until someone signs in.Sign in'],
@@ -188,9 +188,49 @@ describe('is it ready for club?', () => {
     assert.deepEqual(lines(wrong)[1], ['look', 'Label printer: Fax is chosen, and it is not a printer.Choose another']);
     const unsure = await setUp(computer({ signedIn: 'not known' }), 'check');
     assert.deepEqual(lines(unsure)[0], ['unknown', 'Sign in: The app is still checking.']);
+    // The list of printers that does not load: it says so, and it can be asked for again. It is no "still checking" that never ends.
     const pc = computer();
+    const { printersNow } = pc;
     pc.printersNow = async () => { throw new Error('gone'); };
-    assert.deepEqual(lines(await setUp(pc, 'check'))[1], ['unknown', 'Label printer: The app is still checking.']);
+    const w = await setUp(pc, 'check');
+    assert.deepEqual(lines(w)[1], ['look', 'Label printer: The list of printers did not load.Look again']);
+    await w.press('Look again');
+    assert.deepEqual(lines(w)[1], ['look', 'Label printer: The list of printers did not load.Look again']);
+    pc.printersNow = printersNow;
+    await w.press('Look again');
+    assert.deepEqual(lines(w)[1], ['ready', 'Label printer: D450 BT is chosen.']);
+  });
+
+  it('a printer in trouble has the same button here as on the first page, and the test tag is not the yellow one then', async () => {
+    const said = 'Fixing it now.';
+    for (const [name, label, sends] of [['both:off', 'Fix it', 'fix-printer'], ['both:off+offline', 'Fix it', 'fix-printer'], ['both:stilloff', 'Try again', 'fix-printer'], ['both:jam', 'Look again', 'look-again'], ['print:out+tvgone', 'Look again', 'look-again']]) {
+      const w = await setUp(computer(), 'check', '', { act: () => ({ ok: true, say: said, page: '', card: '' }) });
+      const yellow = () => w.button('Print a test tag').className.split(' ').includes('main');
+      assert.ok(yellow(), name);
+      await w.state(told(name));
+      assert.equal(yellow(), false, `${name}: no tag can come out now`);
+      await w.press(label);
+      assert.deepEqual(w.did.acts, [[sends]], name);
+      assert.ok(w.all().includes(said), name);
+      await w.state(told('both:fixing'));
+      assert.deepEqual(lines(w)[1], ['working', 'Label printer: Being fixed right now.'], 'not ready, and nothing to press meanwhile');
+      assert.equal(yellow(), false);
+      await w.state(told('both:ready'));
+      assert.deepEqual(lines(w)[1], ['ready', 'Label printer: D450 BT is chosen.'], name);
+      assert.ok(yellow(), name);
+    }
+    // The app says none is chosen: that is the question about the printer, not the whole list.
+    const none = await setUp(computer(), 'check');
+    await none.state(told('both:unset'));
+    await none.press('Choose the printer');
+    assert.equal(none.at(), 'printer');
+  });
+
+  it('a press that did not work says so under the list', async () => {
+    const w = await setUp(computer(), 'check', '', { act: () => ({ ok: false, say: 'The app is fixing it already. Give it a minute.', page: '', card: '' }) });
+    await w.state(told('both:off'));
+    await w.press('Fix it');
+    assert.deepEqual(w.told(), { say: 'The app is fixing it already. Give it a minute.', role: 'alert' });
   });
 
   it('the sign-in that comes through while the page is open is seen', async () => {

@@ -88,7 +88,7 @@ function readyPage(app, card) {
   const list = el('ul', { class: 'jobs-check' });
   const tag = el('div', { class: 'tag-check' });
   const place = el('div', { id: 'told' });
-  let printers = null;
+  let printers = null;                                           // null: still looking. false: the list did not load
   let asking = false;
   let state = app.state;
   const { roles } = Setup.now;
@@ -100,16 +100,24 @@ function readyPage(app, card) {
     if (is !== 'out') return jobRow('unknown', say.rowSign, say.readyWait);
     return jobRow(roles.print ? 'stopped' : 'look', say.rowSign, roles.print ? say.readyOut : say.readyOutTv, change('sign', SAY.signIn));
   }
+  /** What the app itself knows about the printer (not connected, jammed, out of labels), when that is not good. */
+  const trouble = () => state.answer.rows.find((row) => row.job === say.rowPrinter && row.level !== 'ready');
+  /** A test tag may well come out: it is worth the yellow button. */
+  const mayPrint = () => !trouble() || (trouble().level === 'working' && state.answer.id !== 'fixing');
+  /** That trouble in a line, with the button Home has for it. When the printer is what Home speaks of, it is Home's big one. */
+  function troubleRow({ level, text, action }) {
+    const does = action || (level === 'working' ? null : state.answer.button);
+    return jobRow(level, say.rowPrinter, text, does && (does.action === 'set-up' ? change('printer', does.label) : button(does.label, () => press(does), { look: 'small', key: 'printer' })));
+  }
   function printer() {
     const name = Setup.now.printerName;
     if (!name) return jobRow('stopped', say.rowPrinter, say.isNone, change('printer', say.choose));
-    if (!printers) return jobRow('unknown', say.rowPrinter, say.readyWait);
+    if (printers === null) return jobRow('unknown', say.rowPrinter, say.readyWait);
+    if (!printers) return trouble() ? troubleRow(trouble()) : jobRow('look', say.rowPrinter, say.printersUnread, button(say.lookAgain, look, { look: 'small', key: 'printer' }));
     const found = printers.find((p) => p.name === name);
     if (!found) return jobRow('stopped', say.rowPrinter, fill(say.readyPrinterGone, { name }), change('printer', say.chooseOther));
     if (found.kind !== 'label') return jobRow('look', say.rowPrinter, fill(found.kind === 'sheet' ? say.readyPrinterPaper : say.readyPrinterOther, { name }), change('printer', say.chooseOther));
-    // Windows knows it; what the app knows about it besides (not connected, jammed, out of labels) is on the first page.
-    const trouble = state.answer.rows.find((row) => row.job === say.rowPrinter && ['stopped', 'look'].includes(row.level));
-    return trouble ? jobRow(trouble.level, say.rowPrinter, trouble.text) : jobRow('ready', say.rowPrinter, fill(say.readyPrinter, { name }));
+    return trouble() ? troubleRow(trouble()) : jobRow('ready', say.rowPrinter, fill(say.readyPrinter, { name }));
   }
   function tv() {
     const { monitors, monitorId, monitorGone } = Setup.now;
@@ -119,6 +127,21 @@ function readyPage(app, card) {
   }
 
   const redraw = redrawer(() => page.root.querySelector('h1'));
+  async function press({ action, value }) {
+    page.tell(null);
+    const answered = await app.act(action, value);
+    if (answered && !page.gone) page.tell(answered);
+  }
+  /** Ask Windows which printers there are, and main.js what is so. */
+  async function look() {
+    printers = null;
+    draw();
+    const [got] = await Promise.all([app.kvbc.setup.printers().catch(() => null), Setup.load(app.kvbc)]);
+    if (page.gone) return;
+    printers = Array.isArray(got) && got;
+    draw();
+    app.fit();
+  }
   async function sendTag() {
     page.tell(null);
     const answered = await app.act('print-test-tag');
@@ -130,9 +153,9 @@ function readyPage(app, card) {
   }
   function draw() {
     redraw(list, [Setup.now, printers, state.answer.rows], () => [signedIn(), roles.print && printer(), roles.display && tv()]);
-    redraw(tag, asking, () => (!roles.print ? [] : asking
+    redraw(tag, [asking, mayPrint()], () => (!roles.print ? [] : asking
       ? [el('p', { class: 'ask' }, SAY.askTag), el('div', { class: 'btns' }, button(SAY.yes, () => app.go(home), { look: 'main' }), button(SAY.no, () => app.go('help', 'stopped')))]
-      : [el('p', { class: 'ask' }, say.tryTag), el('div', { class: 'btns' }, button(SAY.testTag, sendTag, { look: 'main', key: 'tag' }))]));
+      : [el('p', { class: 'ask' }, say.tryTag), el('div', { class: 'btns' }, button(SAY.testTag, sendTag, { look: mayPrint() ? 'main' : '', key: 'tag' }))]));
   }
 
   const page = {
@@ -154,8 +177,7 @@ function readyPage(app, card) {
     left() { page.gone = true; },
     back: () => app.go(home),
   };
-  draw();
-  Promise.all([app.kvbc.setup.printers().catch(() => null), Setup.load(app.kvbc)]).then(([got]) => { printers = Array.isArray(got) ? got : null; if (!page.gone) { draw(); app.fit(); } });
+  look();
   return page;
 }
 

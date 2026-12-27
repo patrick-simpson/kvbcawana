@@ -196,6 +196,7 @@ const SAY = Object.freeze({
     readyOutTv: 'Signed out. A visitor cannot use the TV until someone signs in.',
     readyWait: 'The app is still checking.',
     readyPrinter: '{name} is chosen.',
+    printersUnread: 'The list of printers did not load.',
     readyPrinterGone: '{name} is chosen, but Windows does not know it.',
     readyPrinterPaper: '{name} is chosen. It looks like a printer for sheets of paper.',
     readyPrinterOther: '{name} is chosen, and it is not a printer.',
