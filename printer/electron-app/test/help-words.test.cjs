@@ -76,6 +76,24 @@ describe('the documents name only buttons and places that exist (written-help-5)
     assert.doesNotMatch(read('docs/SETUP.md'), /tray's \*\*Settings \(/);
   });
 
+  it('the install steps and the troubleshooting guide name only buttons, boxes and questions version 13 has', () => {
+    const guide = read('components/InstallGuide.tsx').replace(/\s+/g, ' ');
+    for (const gone of ['Start print server', 'Restart print server', 'Start Server', '<strong>Print server</strong>', 'check-in address']) assert.ok(!guide.includes(gone), gone);
+    // "the item that begins with Start": the tray's own words, while the part that prints is down.
+    assert.match(guide, /choose <strong>Printing<\/strong>, then the item that begins with <strong>Start<\/strong>/);
+    assert.match(tray, /label: failed \? '▶ Start printing' : /);
+    assert.match(tray, /label: 'Printing', submenu/);
+    const t = read('TROUBLESHOOTING.md').replace(/\s+/g, ' ');
+    assert.doesNotMatch(t, /Port 3456 is in use|Stop it and continue|Server failed to start/);
+    const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    const { WORDS } = require('../src/answer');
+    assert.ok(t.includes('"Name tags cannot print. Another program is in the way: ..."') && main.includes('message: `Name tags cannot print. Another program is in the way: ${program}.`'));
+    assert.ok(t.includes('**Stop it** (**Leave it**') && main.includes("buttons: ['Stop it', 'Leave it']"));
+    assert.ok(t.includes(`"${WORDS.say.stopped.sentence}" in the window`) && t.includes(`Press **${WORDS.buttons['start-printing']}**`));
+    assert.ok(t.includes('"Part of the app did not load"') && WORDS.say.broken.small.startsWith('Part of the app did not load.'));
+    assert.ok(t.includes('"KVBC Awana: the update needs repair"') && main.includes('title: `${APP_NAME}: the update needs repair`') && main.includes("'Repair now (download installer)'"));
+  });
+
   it('the update words are the ones the tray shows, and the wait is the ten-minute check, not a minute or two', () => {
     assert.match(tray, /label: 'Update ready, restarting\.\.\.'/);
     for (const rel of DOCS) {

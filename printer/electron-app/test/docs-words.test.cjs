@@ -13,8 +13,9 @@ const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8');
 describe('the screen job is called Screen in the install words', () => {
   it('InstallGuide, SETUP, README and the role error', () => {
     const guide = read('printer', 'components', 'InstallGuide.tsx');
-    assert.match(guide, /<strong>Screen<\/strong>/);
-    assert.doesNotMatch(guide, /<strong>Display<\/strong>/);
+    // The setup's own three answers (13.0.0): not "Print server" and "Screen", which no page of it says any more.
+    assert.match(guide.replace(/\s+/g, ' '), /asks what this computer is for: printing name tags, running a TV, or both\./);
+    assert.doesNotMatch(guide, /<strong>(Screen|Display)<\/strong>/);
     assert.doesNotMatch(guide, /this PC also puts a screen/);
     const setup = read('printer', 'docs', 'SETUP.md');
     assert.doesNotMatch(setup, /print server, display, or both/);

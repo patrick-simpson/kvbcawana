@@ -23,17 +23,20 @@ Phones use **awana.kvbchurch.org/checkin** on any network. There is no address t
 
 The "KVBC Kids Check-in Extension" prints that tag. The app keeps its folder (`%APPDATA%\awana-label-printer\chrome-extension`) up to date, but Chrome has to load it once: open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick that folder (a new or replacement laptop needs this). Do not remove it from `chrome://extensions`. After an app update that changes the extension, the app closes Chrome and opens it again so the new version loads.
 
-### "Port 3456 is in use" dialog at startup
+### "Name tags cannot print. Another program is in the way: ..."
 
-Another print server is still running (a second copy of the app, or a leftover process).
-Click **Stop it and continue**. If it keeps coming back on every boot, find what starts it in
+An older copy of the app, or a leftover part of it, is still running.
+Click **Stop it** (**Leave it** changes nothing). When the app started with Windows there is no
+such box, only a Windows notice: open KVBC Awana and press **Start printing**, and the box
+comes. If it keeps coming back on every start of the computer, find what starts it in
 Task Manager's **Startup apps** tab and turn it off.
 
-### "Server failed to start" error box
+### "Name tags are not printing." in the window
 
-Labels cannot print in this state. The app shows the error instead of quietly doing less.
-Send a screenshot of the message to your administrator, or check
-`%APPDATA%\awana-label-printer\` for config problems. Reinstalling the latest
+Press **Start printing**. If it says "Part of the app did not load", or a box comes up with
+the title "KVBC Awana: the update needs repair", click **Repair now**: it gets the whole app again.
+If neither helps, restart the computer, then send a director a photo of what the window
+says under **For the owner**. Reinstalling the latest
 release is safe: your roster and settings live in `%APPDATA%\awana-label-printer`, not in the
 install folder. (That folder is still named after the app's pre-v5.9.0 name,
 "Awana Label Printer": renaming it would orphan the data.)

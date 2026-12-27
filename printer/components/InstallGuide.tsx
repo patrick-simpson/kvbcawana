@@ -72,20 +72,18 @@ export const InstallGuide: React.FC = () => {
             </div>
             <p>
               The app is <strong>KVBC Awana</strong>, one app for every computer at club (it was called
-              Club Label Printer until version 9). Its setup asks what this computer is for: choose{' '}
-              <strong>Print server</strong> (add <strong>Screen</strong> too if this computer also puts a screen
-              on a TV), type the church passphrase, give the computer a name, pick your label printer and
-              confirm your church’s check-in address. The app then lives in the system tray (near the
+              Club Label Printer until version 9). Its setup asks what this computer is for: printing name
+              tags, running a TV, or both. Then type the church passphrase, give the computer a name and pick
+              your label printer. The app then lives in the system tray (near the
               clock), starts automatically when the PC boots, prints a test label on demand, and{' '}
               <strong>updates itself</strong>, so there are no installers to re-run. A computer that already
-              ran Club Label Printer updates to KVBC Awana by itself and stays a print server, with no
+              ran Club Label Printer updates to KVBC Awana by itself and goes on printing, with no
               setup to redo.
             </p>
             <p className="kv-small">
-              Server not running for any reason? Launch <strong>KVBC Awana</strong> from the desktop
-              or Start menu again: every launch checks the server and starts it if it’s down. When it is down, the tray
-              menu also shows <strong>Start print server</strong> and the print server window shows <strong>Start Server</strong>.
-              (When it is running, the tray item says <strong>Restart print server</strong>.)
+              Name tags stopped? Open <strong>KVBC Awana</strong> again from the desktop or the Start menu. It
+              starts the part that prints if it has stopped. If that does not help, right-click the icon near the
+              clock, choose <strong>Printing</strong>, then the item that begins with <strong>Start</strong>.
             </p>
             <p className="kv-small">
               Settings live at <strong>awana.kvbchurch.org/settings</strong> (the tray’s <strong>Settings page...</strong>{' '}
