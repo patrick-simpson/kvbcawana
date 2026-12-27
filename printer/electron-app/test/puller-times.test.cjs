@@ -13,11 +13,11 @@ async function rig() {
   const station = await cc.generateKeyPair();
   const other = await cc.generateKeyPair();
   const ring = await cc.keyRing(await cc.importPrivateKey(station.privateJwk), station.publicKey);
-  const w = { now: START, next: null, print: { status: 200, body: { success: true } }, queue: [], full: false };
+  const w = { now: START, next: null, print: { status: 200, body: { success: true } }, queue: [], full: false, kept: 0 };
   const memory = jp.createJournal(null, () => w.now);
   const puller = jp.createJobPuller({
     signedIn: () => ({ base: 'https://w.test/api', session: 'made-up' }), stationId: () => 'dev-0123456789abcdef', ring: async () => ring,
-    localBase: 'http://127.0.0.1:1', heartbeatMs: 25, log: () => {}, now: () => w.now,
+    localBase: 'http://127.0.0.1:1', heartbeatMs: 25, log: () => {}, now: () => w.now, unsureInJournal: () => { w.kept += 1; },
     journal: { ...memory, begin: (...a) => { if (w.full) throw new Error('ENOSPC'); return memory.begin(...a); } },
     request: async (base, p) => {
       if (!p.startsWith('/v1/print/next')) return { ok: true, status: 200, body: { ok: true } };
@@ -148,6 +148,12 @@ describe('when a tag failed with no paper since', () => {
     const { w, puller } = await rig();
     assert.equal((await w.round('/print', { print: null })).failed, 0);
     assert.equal(puller.status().checkThePrinter.length, 1);
+    assert.equal(w.kept, 0);
+  });
+  it('one the printer itself gave no word about is in the journal, and tag-times.js is told to let it go', async () => {
+    const { w, puller } = await rig();
+    assert.equal((await w.round('/print', { print: { status: 409, body: { error: 'no word', outcomeUnknown: true } } })).failed, 0);
+    assert.deepEqual([puller.status().checkThePrinter.length, w.kept], [1, 1]);
   });
 });
 

@@ -41,6 +41,7 @@ function facts(change = {}, now = CLUB) {
     repairAsked: false,
     busy: false,
     tagsToday: { count: 12, lastAt: new Date(now - 2 * MIN).toISOString() },
+    tagTimes: { sentAt: now - 2 * MIN, failedAt: 0, unsure: 0 },
     displayInfo: { running: true, settings: { screen: 'lobby', hours: { start: '16:00', end: '20:00' } }, monitor: { id: 2, label: 'LG TV' } },
     displayFacts: { up: true, reason: 'schedule', manualUntil: 0, tv: 'there', page: 'ok', shutdownAt: null },
     schedule: SCHEDULE,
@@ -306,9 +307,10 @@ describe('are the tags sent here printing', () => {
 
   /** An open window, read again and again. `step` lets the time go by, changes what the getters say, then gives the word. */
   function open(first = {}) {
-    const w = { now: CLUB, jobs: { ...PULLER, ...first }, tagsToday: { count: 12, lastAt: new Date(CLUB - 2 * MIN).toISOString(), otherAt: null }, last: null, testTagAt: null, printed: 7, sent: 7, healthAt: CLUB };
+    const w = { now: CLUB, jobs: { ...PULLER, ...first }, tagTimes: { sentAt: 0, failedAt: 0, unsure: 0 }, tagsToday: { count: 12, lastAt: new Date(CLUB - 2 * MIN).toISOString(), otherAt: null }, last: null, testTagAt: null, printed: 7, sent: 7, healthAt: CLUB };
     const f = createWindowFacts({
       cloud: () => ({ station: true, jobs: w.jobs }), tagsToday: () => w.tagsToday, repair: () => ({ running: false, last: w.last }), testTagAt: () => w.testTagAt,
+      tagTimes: () => w.tagTimes,
       // main.js asks /health once a minute.
       health: () => { if (w.now - w.healthAt >= MIN) { w.healthAt = w.now; w.sent = w.printed; } return { at: w.healthAt, body: { printTiming: { labels: 200, helper: { printed: w.sent, errors: 1 } } } }; },
     }, { now: () => w.now });
@@ -416,7 +418,7 @@ describe('are the tags sent here printing', () => {
       assert.equal(repaired('still-offline'), during);
       assert.equal(repaired('was-fine'), during, 'by itself, and Windows had seen nothing wrong');
       assert.equal(repaired('ready-labels-fail'), during, 'Windows calls it ready, and the tag failed all the same');
-      assert.equal(repaired('was-fine', 'manual'), NOT_KNOWN, 'somebody pressed Fix it: only the next tag can tell');
+      assert.equal(repaired('was-fine', 'manual'), first.failedAt === 0 ? 'unsure' : NOT_KNOWN, 'somebody pressed Fix it: only the next tag can tell');
       assert.equal(repaired('fixed'), 'no');
       assert.equal(w.step({ failed: 2, ...(first.failedAt === 0 ? { failedAt: w.now + 1000 } : {}) }), during, 'the next tag failed all the same');
     });
@@ -424,8 +426,11 @@ describe('are the tags sent here printing', () => {
   it('two hours later a failure says nothing about now', () => {
     const w = open({ failed: 1, failedAt: CLUB - MIN, lastError: 'HTTP 500' });
     assert.equal(w.step(), 'yes');
-    assert.equal(w.step({}, FAILED_MAX_MS), NOT_KNOWN);
-    assert.equal(word({ failed: 1, failedAt: CLUB + 5 * MIN, lastError: 'HTTP 500' }), NOT_KNOWN, 'a clock set back');
+    assert.equal(w.step({}, FAILED_MAX_MS), 'unsure', 'only the next tag can tell');
+    assert.equal(w.step({}, 24 * 60 * MIN), 'unsure', 'the next day too');
+    w.testTagAt = w.now + 1000;
+    assert.equal(w.step(), 'no', 'and a test tag is one');
+    assert.equal(word({ failed: 1, failedAt: CLUB + 5 * MIN, lastError: 'HTTP 500' }), 'unsure', 'a clock set back');
     assert.match(read('../../worker/src/printq.js'), /JOB_TTL_MS = 2 \* 60 \* 60 \* 1000;/);
     assert.equal(FAILED_MAX_MS, 2 * 60 * MIN);
   });
@@ -441,6 +446,7 @@ describe('are the tags sent here printing', () => {
     again.step({ failed: 1, lastError: 'cannot-open' });
     assert.equal(again.step({ failed: 0, lastError: null }), NOT_KNOWN, 'the part that prints started again, with a new key perhaps');
     assert.equal(word({ failed: 3, printed: 0, failedAt: CLUB - MIN, lastError: 'no-station-key' }), 'key');
+    assert.equal(word({ failed: 3, printed: 0, failedAt: CLUB - 5 * 60 * MIN, lastError: 'no-station-key' }), 'key', 'five hours mend no key');
   });
   describe('refused for its night', () => {
     const DAY = 24 * 60 * MIN;
@@ -454,9 +460,12 @@ describe('are the tags sent here printing', () => {
           assert.equal(w.step(refusal(w, told)), 'date');
           assert.equal(w.step({}, 60 * MIN), 'date', 'nobody touched the clock');
           w.now += more;
-          assert.equal(w.step(), NOT_KNOWN, change);
-          assert.equal(w.step({}, 20 * MIN), NOT_KNOWN, `${change}, 20 minutes later`);
-          assert.equal(w.step({}, 5 * DAY), NOT_KNOWN, `${change}, five days later`);
+          const doubt = told ? 'unsure' : NOT_KNOWN;
+          assert.equal(w.step(), doubt, change);
+          assert.equal(w.step({}, 20 * MIN), doubt, `${change}, 20 minutes later`);
+          assert.equal(w.step({}, 5 * DAY), doubt, `${change}, five days later`);
+          w.testTagAt = w.now + 1000;
+          assert.equal(w.step(), 'no', `${change}, and a test tag came out`);
         }
       });
       it(`refused again with the new date: the date again (${how})`, () => {
@@ -464,18 +473,22 @@ describe('are the tags sent here printing', () => {
         w.step();
         w.step(refusal(w, told));
         w.now += DAY;
-        assert.equal(w.step(), NOT_KNOWN);
+        assert.equal(w.step(), told ? 'unsure' : NOT_KNOWN);
+        w.testTagAt = w.now + 1000;
+        assert.equal(w.step(), 'no');
         assert.equal(w.step({ ...refusal(w, told), failed: 2 }), 'date');
       });
     }
-    it('a tag of the right night ends it, a reprint and a test tag do not', () => {
+    it('with the same date a reprint and a test tag end nothing. A tag of the right night does', () => {
       const w = open({ failedAt: 0, staleNightAt: 0 });
       w.step();
       w.step(refusal(w, true));
       w.tagsToday = { ...w.tagsToday, otherAt: new Date(w.now + 1000).toISOString() };
       assert.equal(w.step({ printed: 13 }), 'date');
+      w.testTagAt = w.now + 1000;
+      assert.equal(w.step(), 'date');
       w.now += DAY;
-      assert.equal(w.step({ printed: 14 }), NOT_KNOWN);
+      assert.equal(w.step({ printed: 14 }), 'unsure', 'another date, and neither came out since');
       assert.equal(w.step({ printed: 15, staleNightAt: 0 }), 'no');
       assert.match(read('../print-server/job-puller.js'), /if \(CHECKIN_ROUTES\.has\(rec\.route\)\) staleNightAt = 0;/);
     });
@@ -484,12 +497,12 @@ describe('are the tags sent here printing', () => {
       w.step();
       assert.equal(w.step(refusal(w, true)), 'date');
       w.now += DAY;
-      assert.equal(w.step(), NOT_KNOWN);
+      assert.equal(w.step(), 'unsure');
       w.now -= DAY;
-      assert.equal(w.step(), NOT_KNOWN);
+      assert.equal(w.step(), 'unsure');
     });
-    it('a refusal from later today is a clock that was set back: not known', () => {
-      assert.equal(word({ failed: 1, failedAt: 0, staleNightAt: CLUB + 30 * MIN, lastError: 'stale-night' }), NOT_KNOWN);
+    it('a refusal from later today is a clock that was set back: only the next tag can tell', () => {
+      assert.equal(word({ failed: 1, failedAt: 0, staleNightAt: CLUB + 30 * MIN, lastError: 'stale-night' }), 'unsure');
       assert.equal(word({ failed: 1, failedAt: 0, staleNightAt: CLUB - 30 * MIN, lastError: 'stale-night' }), 'date');
     });
     it('a printer that fails as well is still said once the date is right', () => {
@@ -498,6 +511,66 @@ describe('are the tags sent here printing', () => {
       w.step(refusal(w, true));
       w.now += DAY;
       assert.equal(w.step({ failed: 2, failedAt: w.now + 1000, lastError: 'PowerShell exited 1' }), 'yes');
+    });
+  });
+  describe('a label that nobody took from the service (tagTimes): the check-in extension, a test tag, the settings page', () => {
+    const own = (w, o) => { w.tagTimes = { ...w.tagTimes, ...o }; return w.step(); };
+    const told = () => { const w = open({ failedAt: 0, staleNightAt: 0 }); assert.equal(w.step(), 'no'); return w; };
+    it('one that failed is said at once, though the label puller knows of no trouble', () => {
+      const w = told();
+      assert.equal(own(w, { failedAt: w.now + 1000 }), 'yes');
+      assert.equal(w.step({}, 60 * MIN), 'yes', 'an hour later too');
+      assert.equal(own(w, { sentAt: w.now + 1000, failedAt: 0 }), 'no', 'the next one came out');
+      assert.equal(own(w, { failedAt: w.now + 1000 }), 'yes', 'and the one after that did not');
+      assert.equal(w.step({}, FAILED_MAX_MS), 'unsure', 'two hours later only the next tag can tell');
+    });
+    it('one that went out on the backup printer did not fail', () => {
+      const w = told();
+      assert.equal(own(w, { sentAt: w.now + 1000 }), 'no');
+      w.last = { at: w.iso(), outcome: 'ready-labels-fail', trigger: 'automatic' };
+      assert.equal(w.step(), 'no', 'the app tried to mend the label printer after it: tags come out all the same');
+    });
+    it('one that came out ends what the label puller knows of, and a failure of its own is not one about a key', () => {
+      const w = told();
+      w.step({ failed: 1, failedAt: w.now + 1000, lastError: 'PowerShell exited 1' });
+      assert.equal(own(w, { sentAt: w.now + 1000 }), 'no');
+      const key = open({ failed: 1, failedAt: CLUB - 60 * MIN, lastError: 'cannot-open' });
+      assert.equal(key.step(), 'key');
+      assert.equal(own(key, { failedAt: key.now + 1000 }), 'key');
+      assert.equal(own(key, { sentAt: key.now + 1000, failedAt: 0 }), 'key', 'the extension needs no key');
+      assert.equal(own(key, { failedAt: key.now + 1000 }), 'key');
+      assert.equal(key.step({ failedAt: 0, printed: 13 }), 'yes', 'a job was opened, and the last tag of all did not print');
+    });
+    it('said also while the service has not let this computer in yet', () => {
+      const f = (tagTimes) => facts({ cloud: { station: false }, tagTimes }).labels;
+      assert.equal(f({ sentAt: 0, failedAt: CLUB - MIN, unsure: 0 }).failing, 'yes');
+      assert.equal(f({ sentAt: CLUB - MIN, failedAt: 0, unsure: 0 }).failing, NOT_KNOWN);
+      assert.equal(f({ sentAt: 0, failedAt: 0, unsure: 2 }).check, 2);
+      assert.equal(f({ sentAt: 0, failedAt: 0, unsure: 0 }).check, NOT_KNOWN);
+      assert.equal(facts({ tagTimes: undefined }).labels.failing, NOT_KNOWN, 'nobody to ask: never "no"');
+    });
+    it('one that may be on the paper is counted beside the ones the label puller keeps', () => {
+      const f = (jobsToCheck, unsure) => facts({ ...jobs({ checkThePrinter: jobsToCheck }), tagTimes: { sentAt: 0, failedAt: 0, unsure } }).labels.check;
+      assert.deepEqual([f([], 0), f([], 1), f(['j1'], 0), f(['j1'], 2)], [0, 1, 1, 3]);
+    });
+    it('a repair that found the printer ready while tags fail: "no" only once a tag came out', () => {
+      const w = told();
+      w.last = { at: w.iso(), outcome: 'ready-labels-fail', trigger: 'manual' };
+      assert.equal(w.step(), 'unsure', 'nobody knows of a tag that failed, and still');
+      w.testTagAt = w.now + 1000;
+      assert.equal(w.step(), 'no');
+    });
+    it('a clock that was set back: a test tag made after that ends it, one from a time to come does not', () => {
+      const w = told();
+      assert.equal(own(w, { failedAt: w.now + 1000 }), 'yes');
+      w.testTagAt = w.now - 1000;                // before the failure
+      w.now -= 60 * MIN;
+      assert.equal(w.step(), 'unsure');
+      assert.equal(w.step({}, 61 * MIN), 'yes', 'the clock has caught up, and that test tag is still from before');
+      w.now -= 60 * MIN;
+      w.step();
+      w.testTagAt = w.now + 1000;
+      assert.equal(w.step(), 'no');
     });
   });
   it('a service with no answer to the ask for tags is not a working one, whatever else it answers', () => {

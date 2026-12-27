@@ -19,7 +19,8 @@
 //     its own row, with its own words and its own button. A job with two things wrong has two rows. Only
 //     what the other one causes by itself is left out (a tag that failed in a jammed printer).
 //   - With nothing wrong, a computer that prints speaks about name tags, and its TV has a row.
-//   - 'not known' is "One moment. Checking.": never ready, never stopped.
+//   - 'not known' is "One moment. Checking.": never ready, never stopped. A doubt that no looking can end
+//     (a tag failed hours ago, and none was printed since) is not that: it is "Print a test tag."
 //   - The internet or the check-in website is called gone only when two asks a minute apart got no answer.
 //     ("The church service" was read as Sunday worship. The website is awana.kvbchurch.org, for a TV too.)
 //     One lost ask is "One moment. Checking.", however long ago it was.
@@ -79,6 +80,7 @@ const WORDS = {
     cannotopen: { sentence: 'Name tags are not printing.', small: 'This computer cannot open the ones sent to it. Tell a director.', row: 'They come in, but this computer cannot open them.' },
     failing: { sentence: 'Name tags are not printing.', small: 'The last one sent here did not print. Is the printer on, with labels in it?', row: 'The last one did not print.' },
     waitprinter: { row: 'Waiting for the printer.' },
+    testfirst: { sentence: 'Print a test tag.', small: 'The last tag sent here had trouble. A test tag shows if they print now.', row: 'The last one had trouble. Print a test tag to see.' },
     check: { sentence: 'Check the printer.', small: 'A tag was sent, and the app cannot tell if it came out.', row: 'One tag may not have come out.' },
     checkmany: { sentence: 'Check the printer.', small: '{count} tags were sent, and the app cannot tell if they came out.', row: '{count} tags may not have come out.' },
     practice: { sentence: 'Practice is on.', small: 'Every tag says TEST, and nobody is counted.', row: 'Practice is on. Every tag says TEST.' },
@@ -202,6 +204,7 @@ const STATES = {
   cannotopen: noTags({ button: BY_HAND, second: null, card: 'paper' }),
   failing: noTags({ button: FIX }),
   waitprinter: { level: 'look', suffers: ['tags'] },
+  testfirst: { level: 'look', button: ['print-test-tag'], second: ['open-checkin'], card: 'stopped' },
   check: { level: 'look', button: ['looked-at-printer'], second: ['print-missing-tag'], card: 'check' },
   checkmany: { level: 'look', button: ['looked-at-printer'], second: ['print-missing-tag'], card: 'check' },
   practice: { level: 'look', suffers: ['tags'], button: ['open-settings-page'] },
@@ -336,8 +339,10 @@ function tagsStates(f, printer) {
   if (server.state === 'starting') return [{ id: 'starting' }];
   // Ready is said only when each thing a tag needs is KNOWN to be there.
   const allThere = server.state === 'running' && station.state === 'taking' && signIn.tags === 'in' && internet.state === 'ok' && printer.id === 'printerok'
-    && labels.failing === 'no' && labels.check === 0 && labels.practice === 'no';
-  if (!allThere) return [{ id: 'checking' }];
+    && labels.check === 0 && labels.practice === 'no';
+  // Nothing the app could still look at tells whether the next tag prints: only a tag does, so it asks for one.
+  if (allThere && labels.failing === 'unsure') return [{ id: 'testfirst' }];
+  if (!allThere || labels.failing !== 'no') return [{ id: 'checking' }];
   if (labels.printing === 'yes') return known(labels.today) && labels.today > 0 ? [{ id: 'printingcount', count: labels.today }] : [{ id: 'printing' }];
   return [{ id: 'ready' }];
 }

@@ -321,6 +321,14 @@ describe('"not known" is neither ready nor stopped', () => {
     }
     assert.equal(answer(nothingKnown(NOW)).sentence, 'One moment. Checking.');
   });
+  it('a tag had trouble and only the next one can tell: it asks for a test tag, once all the rest is known good', () => {
+    const a = ask({ labels: { failing: 'unsure' } });
+    assert.deepEqual([a.id, a.level, a.sentence, a.button.action, a.second.action, a.until], ['testfirst', 'look', 'Print a test tag.', 'print-test-tag', 'open-checkin', []]);
+    assert.equal(row(a, 'Name tags').text, 'The last one had trouble. Print a test tag to see.');
+    for (const [part, fact] of NEEDED.filter(([, name]) => name !== 'failing')) assert.equal(ask({ labels: { failing: 'unsure' } }, { [part]: { [fact]: NOT_KNOWN } }).id, 'checking', `${part}.${fact}`);
+    assert.equal(ask({ labels: { failing: 'unsure', check: 1 } }).id, 'check', 'a tag that may be on the paper first');
+    assert.equal(ask({ labels: { failing: 'unsure' }, printer: { state: 'offline' } }).id, 'off');
+  });
   it('the same for the TV, when it speaks and in its row: up, the page and the TV itself', () => {
     const SCREENS = [{}, { why: 'manual', shownUntil: NOW + 60 * MIN }, { why: 'always' }, { id: 'classroom', why: 'black' }, { id: 'cast', cast: 'yes', why: 'always' }];
     for (const screen of SCREENS) {
@@ -391,7 +399,7 @@ describe('"not known" is neither ready nor stopped', () => {
     'internet.state': ['ok', 'gone'],
     'printer.state': ['ok', 'jam', NOT_KNOWN],
     'printer.fixing': ['no', 'yes'],
-    'labels.failing': ['no', 'yes', 'date', 'key', NOT_KNOWN],
+    'labels.failing': ['no', 'yes', 'date', 'key', 'unsure', NOT_KNOWN],
     'labels.check': [0, 2, NOT_KNOWN],
     'labels.practice': ['no', 'yes', NOT_KNOWN],
   };
@@ -450,7 +458,7 @@ describe('"not known" is neither ready nor stopped', () => {
     assert.ok(ready > 50, String(ready));
   });
   it('and with every word for what becomes of the tags', () => {
-    assert.equal(everyMix(TAGS), 3 * 2 * 2 * 2 * 3 * 2 * 5 * 3 * 3);
+    assert.equal(everyMix(TAGS), 3 * 2 * 2 * 2 * 3 * 2 * 6 * 3 * 3);
   });
 });
 
@@ -494,7 +502,7 @@ describe('from the app\'s own facts to the sentence', () => {
         health: () => ({ at: now - 1000, body: { rehearsal: false, warnings: [], sync: { state: 'ok', checkedAt: iso(now - MIN) } } }), device: () => ({ state: 'ok', at: iso(now - 1000) }),
         cloud: () => ({ station: true, jobs: { lastLeaseAt: now, printed: 0, failed: 0, signedOut: false, routeMissing: false, lastError: null, checkThePrinter: [], ...jobs } }),
         printerLook: () => ({ checkedAt: now - 1000, printerStatus: 0, warnings: [], spooler: { unknown: false, count: 0, oldestAgeMs: null, errorStatuses: [] } }),
-        repair: () => ({ running: false, last: null }), repairAsked: () => false, busy: () => false, tagsToday: () => ({ count: 0 }), clubNights: () => null, ...more,
+        repair: () => ({ running: false, last: null }), repairAsked: () => false, busy: () => false, tagsToday: () => ({ count: 0 }), tagTimes: () => ({ sentAt: 0, failedAt: 0, unsure: 0 }), clubNights: () => null, ...more,
       }, { now: () => now });
       let a = answer(f.read());
       for (; now < NOW + ms;) { now += 2000; a = answer(f.read()); }
@@ -514,14 +522,34 @@ describe('from the app\'s own facts to the sentence', () => {
       assert.deepEqual([a.level, a.sentence, a.until], ['stopped', sentence, PAPER_STEPS]);
       assert.notEqual(row(a, 'Name tags').level, 'ready');
     }
-    // The clock was put right since (a week behind, a day ahead): it does not show the right date and call it wrong.
+    // The clock was put right since (a week behind, a day ahead): it does not show the right date and call it wrong,
+    // and it does not say "Checking." for good either. Only a tag can tell.
     for (const staleNightAt of [NOW - 7 * 24 * 60 * MIN, NOW + 24 * 60 * MIN]) {
       const a = say({ failed: 1, failedAt: 0, staleNightAt, lastError: 'stale-night' });
-      assert.deepEqual([a.level, a.sentence, a.until], ['working', 'One moment. Checking.', []]);
+      assert.deepEqual([a.level, a.sentence, a.until], ['look', 'Print a test tag.', []]);
+      assert.equal(say({ failed: 1, failedAt: 0, staleNightAt, lastError: 'stale-night' }, 10 * MIN, { testTagAt: () => NOW + MIN }).sentence, READY, 'and it came out');
     }
     assert.equal(say({ failed: 1, failedAt: 0, staleNightAt: NOW - MIN, lastError: 'stale-night' }).small, 'It says Wednesday, January 6, 5:40 pm. Name tags cannot print until that is right.');
     assert.equal(say({ routeMissing: true }).sentence, 'One moment. Checking.');
     assert.equal(say({ routeMissing: true }, 2 * MIN).sentence, 'Tags from the check-in page cannot come in. Use the paper sheet.');
+  });
+  it('a test tag or a tag of the check-in extension that did not print is never "Ready", though the church service knows nothing of it', () => {
+    const say = (tagTimes, last = null) => answer(createWindowFacts({
+      roles: () => ({ print: true, display: false, setupDone: true, name: 'Desk' }), serverState: () => ({ status: 'running' }), healthMisses: () => 0, tagSignIn: () => true,
+      health: () => ({ at: NOW - 1000, body: { rehearsal: false, warnings: [], sync: { state: 'ok', checkedAt: new Date(NOW - MIN).toISOString() } } }), device: () => ({ state: 'ok', at: NOW - 1000 }),
+      cloud: () => ({ station: true, jobs: { lastLeaseAt: NOW, printed: 9, failed: 0, signedOut: false, routeMissing: false, lastError: null, failedAt: 0, staleNightAt: 0, checkThePrinter: [] } }),
+      printerLook: () => ({ checkedAt: NOW - 1000, printerStatus: 0, warnings: [], spooler: { unknown: false, count: 0, oldestAgeMs: null, errorStatuses: [] } }),
+      repair: () => ({ running: false, last }), repairAsked: () => false, busy: () => false, tagsToday: () => ({ count: 9 }), tagTimes: () => tagTimes,
+    }, { now: () => NOW }).read());
+    const at = NOW - 5 * MIN;
+    assert.equal(say({ sentAt: at, failedAt: 0, unsure: 0 }).sentence, READY);
+    const a = say({ sentAt: at - MIN, failedAt: at, unsure: 0 });
+    assert.deepEqual([a.id, a.level, a.until], ['failing', 'stopped', PAPER_STEPS]);
+    assert.equal(say({ sentAt: at, failedAt: 0, unsure: 1 }).id, 'check', 'nobody knows if it came out');
+    // Two hours later, or after a "Fix it" that found nothing wrong: only the next tag can tell, and the window says so.
+    assert.equal(say({ sentAt: 0, failedAt: NOW - 3 * 60 * MIN, unsure: 0 }).id, 'testfirst');
+    assert.equal(say({ sentAt: 0, failedAt: at, unsure: 0 }, { at: new Date(at + MIN).toISOString(), outcome: 'was-fine', trigger: 'manual' }).id, 'testfirst');
+    assert.equal(say({ sentAt: at + 2 * MIN, failedAt: 0, unsure: 0 }, { at: new Date(at + MIN).toISOString(), outcome: 'was-fine', trigger: 'manual' }).sentence, READY);
   });
   it('a church service that refuses every ask for tags, or leaves it without an answer, is never "Ready", with all its other answers fine', async () => {
     // The real label puller, asking every 5 seconds; the service answers well for a minute, then this, then well again.
@@ -542,7 +570,7 @@ describe('from the app\'s own facts to the sentence', () => {
         roles: () => ({ print: true, display: false, setupDone: true, name: 'Desk' }), serverState: () => ({ status: 'running' }), healthMisses: () => 0, tagSignIn: () => true, busy: () => false,
         health: () => ({ at: now - 1000, body: { rehearsal: false, warnings: [], sync: { state: 'ok', checkedAt: iso(now - 1000) } } }), device: () => ({ state: 'ok', at: iso(now - 1000) }),
         cloud: () => ({ station: true, jobs: puller.status() }), printerLook: () => ({ checkedAt: now - 1000, printerStatus: 0, warnings: [], spooler: { unknown: false, count: 0, errorStatuses: [] } }),
-        repair: () => ({ running: false, last: null }), repairAsked: () => false, tagsToday: () => ({ count: 0 }),
+        repair: () => ({ running: false, last: null }), repairAsked: () => false, tagsToday: () => ({ count: 0 }), tagTimes: () => ({ sentAt: 0, failedAt: 0, unsure: 0 }),
       }, { now: () => now });
       const said = [];
       for (let s = 0; s <= 31 * 60; s += 1, now += 1000) {
@@ -594,7 +622,7 @@ describe('from the app\'s own facts to the sentence', () => {
       health: () => ({ at: Date.now() - 1000, body: { rehearsal: false, warnings: [], sync: { state: 'ok', checkedAt: new Date(NOW - 5 * MIN).toISOString() } } }), device: () => device.status(),
       cloud: () => ({ station: true, jobs: { lastLeaseAt: Date.now(), printed: 0, failed: 0, signedOut: false, routeMissing: false, lastError: null, checkThePrinter: [] } }),
       printerLook: () => ({ checkedAt: Date.now() - 1000, printerStatus: 0, warnings: [], spooler: { unknown: false, count: 0, oldestAgeMs: null, errorStatuses: [] } }),
-      repair: () => ({ running: false, last: null }), repairAsked: () => false, busy: () => false, clubNights: () => null,
+      repair: () => ({ running: false, last: null }), repairAsked: () => false, busy: () => false, clubNights: () => null, tagTimes: () => ({ sentAt: 0, failedAt: 0, unsure: 0 }),
       tagsToday: () => {
         if (!extension) return { count: 9, lastAt: tags ? new Date(Date.now() - (Date.now() % 5000)).toISOString() : null };
         const at = new Date(Date.now() - (Date.now() % 40000)).toISOString();

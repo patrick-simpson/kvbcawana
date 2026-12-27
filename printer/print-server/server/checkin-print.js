@@ -456,6 +456,8 @@ async function performCheckinPrint(input) {
     // Log the error but keep the server alive — the next check-in must still work.
     // A jammed printer or corrupted PDF is not a reason to bring down the server.
     console.error('[print] Error:', err.message);
+    // The tag itself could not be made: printLabel() never heard of it (tag-times.js).
+    if (!pngPath && !welcomeOnly) $printing.tagTimes.failed(effectivePrinter);
     // A failed DEMO print is a training problem, not an operational one: it must
     // not appear in the history the dashboard shows, and must not raise an `ops`
     // print-failure event that makes the church think a real label was lost.

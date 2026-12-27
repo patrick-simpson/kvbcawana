@@ -70,7 +70,7 @@ describe('what the window is made from', () => {
       serverModule: {
         syncSignIn: () => ({ url: 'https://x.test', session: NAME }), cloudStatus: () => ({ station: true, jobs: { printed: 2, failed: 0, answeredAt: now, silentSince: 0, failedAt: 0, staleNightAt: 0, checkThePrinter: [] } }),
         printerLook: () => ({ checkedAt: new Date(now).toISOString(), printerStatus: 0, warnings: [], spooler: { count: 0, errorStatuses: [] } }),
-        printerRepairStatus: () => ({ running: false, last: null }), tonightCheckins: () => ({ entries: rows, active: rows }), clubNights: () => [],
+        printerRepairStatus: () => ({ running: false, last: null }), tonightCheckins: () => ({ entries: rows, active: rows }), tagTimes: () => ({ sentAt: now - 5000, failedAt: 0, unsure: 0 }), clubNights: () => [],
       },
       syncSession: { status: () => ({ signedIn: true }) }, deviceSync: { status: () => ({ state: 'ok', at: now }) }, stationState: { state: 'ready' }, screenBell: null,
       loadConfig: () => ({ printerName: 'D450 4x2' }), printerRepairRunning: false, serverBusy: () => false, tagsTodayFrom, testTagAt: null,
@@ -263,7 +263,7 @@ describe('the small card in the corner', () => {
         health: () => ({ at: now, body: { rehearsal: false, sync: { state: 'ok', checkedAt: iso(now) }, warnings: [] } }), tagSignIn: () => true, appSignIn: () => ({ signedIn: true }), device: () => ({ state: 'ok', at: now }),
         station: () => ({ state: 'ready' }), cloud: () => ({ station: true, jobs: { printed: 0, failed: 0, answeredAt: now, silentSince: 0, failedAt: 0, staleNightAt: 0, checkThePrinter: [] } }),
         printerName: () => 'D450 4x2', printerLook: () => ({ checkedAt: iso(now - 20000), printerStatus: 8, warnings: [], spooler: { count: now >= waitingFrom ? 1 : 0, errorStatuses: [] } }),
-        repair: () => ({ running: false, last: null }), repairAsked: () => false, busy: () => false, tagsToday: () => ({ count: 0, lastAt: null, otherAt: null }),
+        repair: () => ({ running: false, last: null }), repairAsked: () => false, busy: () => false, tagsToday: () => ({ count: 0, lastAt: null, otherAt: null }), tagTimes: () => ({ sentAt: 0, failedAt: 0, unsure: 0 }),
         clubNights: () => [{ dow: 3, start: '17:30', end: '20:00' }], update: () => ({ upToDate: true }), installing: () => false,
       }, { now: () => now });
       const wednesday = new Date(from - 5 * 60 * MIN).getUTCDay() === 3;
@@ -554,6 +554,7 @@ describe('"Fix it"', () => {
       roles: () => ({ print: true, display: false, setupDone: true }), serverState: () => ({ status: 'running' }), healthMisses: () => 0, tagSignIn: () => true, busy: () => false,
       health: () => ({ at: now, body: { rehearsal: false, warnings: [], sync: { state: 'ok', checkedAt: iso } } }), device: () => ({ state: 'ok', at: iso }),
       cloud: () => ({ station: true, jobs: { printed: 0, failed: 0, answeredAt: now, silentSince: 0, failedAt: 0, staleNightAt: 0, checkThePrinter: [] } }),
+      tagTimes: () => ({ sentAt: 0, failedAt: 0, unsure: 0 }),
       printerLook: () => ({ warnings: [], spooler: { unknown: false, count: 0, errorStatuses: [] }, ...printer }), repair: () => ({ running: false, last }), repairAsked: () => running(),
     });
     const window = () => { const s = answer(facts.read()).sentence; if (said.at(-1) !== s) said.push(s); };

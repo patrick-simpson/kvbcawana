@@ -1465,7 +1465,8 @@ function serverBusy() {
 // know stations yet changes nothing.
 
 function stationView() {
-  const check = serverModule && serverModule.cloudStatus ? ((serverModule.cloudStatus().jobs || {}).checkThePrinter || []).length : 0;
+  // The label puller's own, and those that nobody took from the service (print-server/tag-times.js).
+  const check = serverModule && serverModule.cloudStatus ? ((serverModule.cloudStatus().jobs || {}).checkThePrinter || []).length + serverModule.tagTimes().unsure : 0;
   const keys = stationKeys ? stationKeys.status() : { history: 'locked' };
   return { station: stationState.state, error: stationState.error, history: historyNone && keys.history !== 'ready' ? 'none' : keys.history, check };
 }
@@ -1954,6 +1955,7 @@ async function appReady() {
     busy: () => (serverModule ? serverBusy() : undefined),
     tagsToday: () => tagsTodayFrom(serverModule.tonightCheckins()),
     testTagAt: () => testTagAt,
+    tagTimes: () => serverModule.tagTimes(),
     displayInfo: () => (roles.display ? display.info() : undefined),
     displayFacts: () => display.facts(),
     schedule: () => display.calendar().schedule,

@@ -74,6 +74,8 @@ module.exports = {
   // For the app's one window (electron-app/src/window-facts.js): the last look at the label printer, as it
   // is, and this church's club nights. No name in either.
   printerLook: () => $spooler.cachedPrinterCheck, clubNights: () => $config.churchConfig.clubNights,
+  // When a label last went out and last failed, whoever asked for it (tag-times.js). No name either.
+  tagTimes: () => $printing.tagTimes.get(),
   // Pure helpers exported for scripts/test-server-helpers.cjs — they carry
   // the assumptions about TwoTimTwo's real /clubber/csv export format.
   parseCSV: $clubbers.parseCSV, normalizeHeader: $clubbers.normalizeHeader, findClubberIn: $clubbers.findClubberIn, parseNoPhoto: $eligibility.parseNoPhoto, noPhotoFor: $eligibility.noPhotoFor,

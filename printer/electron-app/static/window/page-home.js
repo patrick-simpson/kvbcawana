@@ -11,7 +11,7 @@
  */
 const PRINTING_IS_FINE = ['ready', 'printing', 'printingcount'];
 /** "Did a tag come out?" stays up through these: the printer goes quiet for a moment, and the app looks again. */
-const CAN_STILL_ASK = [...PRINTING_IS_FINE, 'checking', 'starting'];
+const CAN_STILL_ASK = [...PRINTING_IS_FINE, 'testfirst', 'checking', 'starting'];
 const SIGN_IN_HERE = ['signedout', 'castout'];
 /** Buttons that are there, but that nobody has to press: white, not yellow. */
 const NO_HURRY = ['hide-screen', 'reload-screen', 'look-again'];

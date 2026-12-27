@@ -43,6 +43,7 @@ app.post('/canary', async (req, res) => {
     await $printing.printLabel(pngPath, printerName);
     stages.push({ stage: 'print', passed: true, detail: `TEST label sent to ${printerName || 'default printer'}` });
   } catch (err) {
+    if (!pngPath) $printing.tagTimes.failed();   // the label itself could not be made: printLabel() never heard of it
     stages.push({ stage: 'print', passed: false, detail: err.message });
   } finally {
     $images.dropLabelFiles(pngPath);

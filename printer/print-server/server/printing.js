@@ -10,6 +10,7 @@ const cups = require('../cups');
 const { createPrintHelper, PRINT_PAGE_PS } = require('../print-helper');
 const { createPrintTurns } = require('../print-turn');
 const { createPrintTimings } = require('../print-timings');
+const { createTagTimes } = require('../tag-times');
 const fs    = require('fs');
 const path  = require('path');
 const $config = lazy('./config');
@@ -37,6 +38,7 @@ Object.defineProperties(exports, {
   printLabel: { enumerable: true, get: () => printLabel },
   runPowerShell: { enumerable: true, get: () => runPowerShell },
   sleep: { enumerable: true, get: () => sleep },
+  tagTimes: { enumerable: true, get: () => tagTimes },
   withPrinter: { enumerable: true, get: () => withPrinter },
 });
 
@@ -350,7 +352,23 @@ function printingTarget() {
 
 let lastLabelBackup = null;   // { at, error, to } when a print fell back; cleared by the next good print
 
+// What became of the last labels, for the app's window (tag-times.js): times and a number, never a name.
+const tagTimes = createTagTimes({ printerName: () => $config.PRINTER_NAME });
+
 async function printLabel(pngPath, printerName) {
+  try {
+    const sent = await printOnEither(pngPath, printerName);
+    tagTimes.out(printerName);
+    return sent;
+  } catch (e) {
+    if (e && e.printOutcomeUnknown) tagTimes.mayBeOut();
+    else tagTimes.failed(printerName);
+    throw e;
+  }
+}
+
+/** On the label printer, and on its backup when that fails. */
+async function printOnEither(pngPath, printerName) {
   try {
     const t0 = Date.now();
     const how = await printImage(pngPath, printerName);

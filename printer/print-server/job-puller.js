@@ -217,6 +217,7 @@ function createJournal(file, now = Date.now) {
  *   printerState?: () => ({ state: 'offline'|'paper'|'error', detail?: string } | null),
  *   printerLooked?: () => boolean,
  *   afterLabel?: () => any,
+ *   unsureInJournal?: () => any,
  *   turns?: { take: () => string, wait: (token: string) => Promise<any>, release: (token: string) => void },
  * }} o
  */
@@ -478,6 +479,7 @@ function createJobPuller(o) {
       // helper took the label and then went quiet, print-helper.js): it may be on the
       // paper. The same as no answer at all: never retried, CHECK THE PRINTER.
       journal.set(id, { state: 'unknown' });
+      if (typeof o.unsureInJournal === 'function') { try { o.unsureInJournal(); } catch { /* never blocks the ack */ } }
       log(`[jobs] ${id}: the printer gave no answer (${body.error || 'unknown'}); it may have printed: check the printer`);
       await ack(id, 'already-spooled');
       return 'unknown';

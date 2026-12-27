@@ -5,7 +5,7 @@
 //     whether a tag can print at all.
 //   - A tag going out is not news here: the words stay "Ready to print name tags."
 //   - While nobody is due here (a day with no club, or outside the club hours) what can wait is no warning sign:
-//     a printer that is switched off, no internet on another day. That is most of the week, and a sign that is
+//     a printer that is switched off, no internet on another day, a test tag to print. That is most of the week, and a sign that is
 //     always there is not seen on a club evening. The words still say it. The small card goes by the same rule
 //     (main.js cardFacts).
 'use strict';
@@ -13,7 +13,7 @@
 const { WORDS } = require('./answer');
 
 const TROUBLE = ['look', 'stopped'];
-const CAN_WAIT = new Set(['off', 'missing', 'stilloff', 'offlineday', 'serviceday', 'tvoffline', 'tvservice', 'tvgone']);
+const CAN_WAIT = new Set(['off', 'missing', 'stilloff', 'offlineday', 'serviceday', 'tvoffline', 'tvservice', 'tvgone', 'testfirst']);
 
 /**
  * Nobody is due here now: a day with no club, or a time outside the usual club hours. A computer that only prints

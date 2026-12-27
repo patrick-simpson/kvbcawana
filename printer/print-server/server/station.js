@@ -244,6 +244,8 @@ function configureCloud(opts) {
     // False until the first look after a start is in: till then the beat leaves the printer out.
     printerLooked: () => $spooler.printerLooked(),
     afterLabel: () => $spooler.lookAtPrinterSoon(),
+    // The journal keeps this one: counted there, no longer in tag-times.js too.
+    unsureInJournal: () => $printing.tagTimes.inJournal(),
     // A check-in made on TwoTimTwo's own page: the Worker cannot seal a history
     // row for it, so the station that prints it does.
     onPrinted: async (info) => {
@@ -382,6 +384,7 @@ function singlePublisherSilent() {
 
 /** "I looked at the printer": clears the CHECK THE PRINTER warning. */
 function clearCheckThePrinter() {
+  $printing.tagTimes.looked();
   if (!$config.cloudStation) return;
   $config.cloudStation.puller.clearChecks();
   askNow();   // the desk's line clears now too

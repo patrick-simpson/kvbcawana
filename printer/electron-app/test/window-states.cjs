@@ -56,6 +56,7 @@ const ONE = {
   wrongdate: { labels: { failing: 'date' } },
   cannotopen: { labels: { failing: 'key' } },
   failing: { labels: { failing: 'yes' } },
+  testfirst: { labels: { failing: 'unsure' } },
   check: { labels: { check: 1 } },
   checkmany: { labels: { check: 3 } },
   practice: { labels: { practice: 'yes' } },
