@@ -84,8 +84,12 @@ export function mountCheckin(registry, core) {
     // version): someone cleared it at the tray, or there was none. So the flags of the jobs IT printed go too,
     // else the desk stays red. Its words before that do not matter (off, out of labels and printing are said
     // ahead of the label), and another laptop's labels are left alone: nobody has looked at those.
-    if (b.printer && b.printer.state === 'ok') await core.printq.looked((/** @type {any} */ job) => job.station === stationId);
-    if (b.jobId === undefined) return json({ ok: true });
+    if (b.printer && b.printer.state === 'ok') await core.printq.settled(stationId);
+    if (b.jobId === undefined) {
+      // "I looked at it" was pressed at the desk or on the settings page: the laptop clears those jobs too.
+      const looked = core.printq.lookedFor(stationId);
+      return json({ ok: true, ...(looked.length ? { looked } : {}) });
+    }
     if (!validJobId(b.jobId)) return fail('That is not a job id.', 400);
     const r = await core.printq.heartbeat(b.jobId, stationId, lookup);
     return json(r.ok ? { ok: true, leaseUntil: r.leaseUntil } : { ok: false, reason: r.reason });
@@ -111,7 +115,8 @@ export function mountCheckin(registry, core) {
    * says CHECK THE PRINTER goes, for the jobs the page's line was about (`jobIds`; an empty list = the
    * line showed only a laptop's own word), or for all when no list came (the settings page, and a
    * check-in page opened before 13.0.0). A label nobody has been shown yet keeps its flag. Never
-   * touches what was printed or the laptop's own journal; a laptop whose own latch is up shows ok
+   * touches what was printed. The laptop's own journal is the laptop's: its next beat is told which jobs
+   * were looked at (an app before 13.0.0 does not listen), and a laptop whose own latch is up shows ok
    * until it says ok itself.
    */
   registry.add('POST', '/v1/print/looked', 'session', async ({ body }) => {

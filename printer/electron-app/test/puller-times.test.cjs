@@ -13,13 +13,14 @@ async function rig() {
   const station = await cc.generateKeyPair();
   const other = await cc.generateKeyPair();
   const ring = await cc.keyRing(await cc.importPrivateKey(station.privateJwk), station.publicKey);
-  const w = { now: START, next: null, print: { status: 200, body: { success: true } }, queue: [], full: false, kept: 0 };
+  const w = { now: START, next: null, print: { status: 200, body: { success: true } }, queue: [], full: false, kept: 0, looked: [], said: [], ids: [] };
   const memory = jp.createJournal(null, () => w.now);
   const puller = jp.createJobPuller({
     signedIn: () => ({ base: 'https://w.test/api', session: 'made-up' }), stationId: () => 'dev-0123456789abcdef', ring: async () => ring,
     localBase: 'http://127.0.0.1:1', heartbeatMs: 25, log: () => {}, now: () => w.now, unsureInJournal: () => { w.kept += 1; },
     journal: { ...memory, begin: (...a) => { if (w.full) throw new Error('ENOSPC'); return memory.begin(...a); } },
-    request: async (base, p) => {
+    request: async (base, p, o = {}) => {
+      if (p === '/v1/print/heartbeat' && !o.body.jobId) { w.said.push(o.body.printer.state); return { ok: true, status: 200, body: { ok: true, ...(w.looked.length ? { looked: w.looked } : {}) } }; }
       if (!p.startsWith('/v1/print/next')) return { ok: true, status: 200, body: { ok: true } };
       return w.next || { ok: true, status: 200, body: { jobs: w.queue.splice(0, 10) } };
     },
@@ -31,6 +32,7 @@ async function rig() {
     if (print !== undefined) w.print = print;
     if (route) {
       const id = cc.newRowId();
+      w.ids.push(id);
       const n = night || cc.churchNight(w.now);
       const bundle = await cc.sealForStations([{ publicKey: (forOther ? other : station).publicKey }], { id, night: n, kind: 'print-job', record: { route, body: { firstName: 'Ava', lastName: 'Stone', clubName: 'Sparks' } } });
       w.queue.push({ jobId: id, kind: 'checkin', night: n, bundle, leaseUntil: w.now + 90000, attempt: 1 });
@@ -154,6 +156,37 @@ describe('when a tag failed with no paper since', () => {
     const { w, puller } = await rig();
     assert.equal((await w.round('/print', { print: { status: 409, body: { error: 'no word', outcomeUnknown: true } } })).failed, 0);
     assert.deepEqual([puller.status().checkThePrinter.length, w.kept], [1, 1]);
+  });
+});
+
+describe('"I looked at it" pressed at the desk (the answer to the hello names the jobs)', () => {
+  const MAYBE = { status: 409, body: { error: 'no word', outcomeUnknown: true } };
+  it('clears exactly those here, and the next hello says ok; a tag that went wrong since is still asked about', async () => {
+    const { w, puller } = await rig();
+    await w.round('/print', { print: MAYBE });
+    await w.round('/print', { print: MAYBE });
+    const [ava, ben] = w.ids;
+    assert.deepEqual(puller.status().checkThePrinter, [ava, ben]);
+    w.looked = [ava];
+    await w.round();
+    assert.deepEqual(puller.status().checkThePrinter, [ben]);
+    await w.round();
+    assert.equal(w.said.at(-1), 'error', 'one is left');
+    w.looked = [ava, ben];
+    await w.round();
+    assert.deepEqual(puller.status().checkThePrinter, []);
+    await w.round();
+    assert.equal(w.said.at(-1), 'ok');
+  });
+  it('anything odd in that list changes nothing', async () => {
+    const { w, puller } = await rig();
+    await w.round('/print', { print: GOOD });
+    await w.round('/print', { print: MAYBE });
+    for (const looked of [['nobody', '__proto__', 'constructor', null, 7, {}], [w.ids[0]]]) {
+      w.looked = looked;
+      await w.round();
+      assert.equal(puller.status().checkThePrinter.length, 1, JSON.stringify(looked));
+    }
   });
 });
 

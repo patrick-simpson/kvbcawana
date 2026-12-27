@@ -51,7 +51,7 @@ export function validJobId(id) {
  * @typedef {{ jobId: string, kind: 'checkin'|'reprint', night: string, tag: string|null, gen: number|null,
  *   bundle: any|null, raw: any|null, state: 'queued'|'leased'|'done'|'dead', leaseUntil: number,
  *   station: string|null, leases: number, fails: number, createdAt: number, doneAt?: number,
- *   result?: string, lastError?: string, checkPrinter?: boolean, greeted?: boolean, early?: boolean }} Job
+ *   result?: string, lastError?: string, checkPrinter?: boolean, looked?: boolean, greeted?: boolean, early?: boolean }} Job
  */
 
 /** @typedef {(night: string, tag: string) => { state: string, gen: number }|undefined} ClaimLookup */
@@ -329,7 +329,8 @@ export class PrintQueue {
   /**
    * "I looked at it": someone has looked at the printer, so the jobs that raised
    * CHECK THE PRINTER stop raising it (the ones `pick` names, or all). The jobs themselves
-   * stay as they are (done): only the flag goes. Idempotent; a job that is gone is nothing to clear.
+   * stay as they are (done): only the flag goes, and `looked` stays until the laptop that printed it
+   * says ok (lookedFor, settled). Idempotent; a job that is gone is nothing to clear.
    * @param {(job: Job) => boolean} [pick] omit to clear every one
    * @returns {Promise<{ cleared: number, stations: Set<string|null>, left: Set<string|null> }>} how many flags
    *   went, the stations whose labels those were, and the stations that still have one to look at
@@ -343,10 +344,35 @@ export class PrintQueue {
     const left = new Set();
     for (const job of Object.values(this.jobs())) {
       if (!job.checkPrinter) continue;
-      if (pick(job)) { delete job.checkPrinter; stations.add(job.station); cleared += 1; } else left.add(job.station);
+      if (pick(job)) { delete job.checkPrinter; job.looked = true; stations.add(job.station); cleared += 1; } else left.add(job.station);
     }
     if (cleared) await this.doc.save();
     return { cleared, stations, left };
+  }
+
+  /**
+   * The jobs this station printed that someone looked at from somewhere else (the desk, the settings page),
+   * and that it has not cleared itself yet: its next beat is told, so nobody is asked again at the laptop.
+   * @param {string} station
+   */
+  lookedFor(station) {
+    return Object.values(this.jobs()).filter((j) => j.looked && j.station === station).map((j) => j.jobId);
+  }
+
+  /**
+   * The laptop says that no label of its own is waiting to be looked at: its flags go, and there is nothing
+   * left to tell it. @param {string} station
+   */
+  async settled(station) {
+    await this.load();
+    let n = 0;
+    for (const job of Object.values(this.jobs())) {
+      if (job.station !== station || !(job.checkPrinter || job.looked)) continue;
+      delete job.checkPrinter;
+      delete job.looked;
+      n += 1;
+    }
+    if (n) await this.doc.save();
   }
 
   /** Counts for the status: never a tag, never a name. */

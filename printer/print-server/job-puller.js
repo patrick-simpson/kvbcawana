@@ -192,6 +192,16 @@ function createJournal(file, now = Date.now) {
       for (const e of Object.values(data.jobs)) if (e && e.state === 'unknown') e.checked = true;
       save();
     },
+    /** Someone looked at these from somewhere else: these and no others. How many were still waiting for it. */
+    lookedAt(ids) {
+      let n = 0;
+      for (const id of ids) {
+        const e = typeof id === 'string' && Object.hasOwn(data.jobs, id) ? data.jobs[id] : null;
+        if (e && e.state === 'unknown' && !e.checked) { e.checked = true; n += 1; }
+      }
+      if (n) save();
+      return n;
+    },
     size: () => Object.keys(data.jobs).length,
   };
 }
@@ -539,7 +549,12 @@ function createJobPuller(o) {
     if (!force && now() - lastHelloAt < every && sig === lastHelloSig) return;
     lastHelloAt = now();
     lastHelloSig = sig;
-    await call('/v1/print/heartbeat', { method: 'POST', body: { ...(printer ? { printer } : {}), ...extras() } });
+    const r = await call('/v1/print/heartbeat', { method: 'POST', body: { ...(printer ? { printer } : {}), ...extras() } });
+    // "I looked at it" was pressed at the desk or on the settings page: not asked again here. The next hello
+    // then says ok by itself, unless another label is still to be looked at.
+    const looked = r && r.body && Array.isArray(r.body.looked) ? r.body.looked : [];
+    const n = looked.length ? journal.lookedAt(looked) : 0;
+    if (n) log(`[jobs] ${n} label(s) were looked at from the check-in page or the settings page`);
   }
 
   /** What the ask for tags heard, for the window. Only this ask says whether tags can come in: the service's other answers may be fine. */

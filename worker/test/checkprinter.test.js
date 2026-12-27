@@ -205,6 +205,36 @@ describe('a press made before the laptop has said its own word', () => {
   });
 });
 
+describe('a press reaches the laptop too, so nobody is asked again there', () => {
+  it('its beats name the jobs that were looked at, and no others, until it says ok', async () => {
+    const d = await desk(['station-aaaaaaaa', 'station-bbbbbbbb']);
+    const [a, b] = d.laptops;
+    const said = async (st, word) => (await d.beat(st, word)).body;
+    const ava = await d.wentWrong(a, 'Ava');
+    const cam = await d.wentWrong(b, 'Cam');
+    expect(await said(a, LATCH)).toEqual({ ok: true });
+    await d.press({ jobIds: [ava] });
+    const ben = await d.wentWrong(a, 'Ben');     // since then: nobody has looked at that one
+    d.t.restart();
+    expect(await said(a, LATCH)).toEqual({ ok: true, looked: [ava] });
+    expect(await said(a, LATCH)).toEqual({ ok: true, looked: [ava] });   // that answer may have been lost
+    expect(await said(b, LATCH)).toEqual({ ok: true });
+    await d.press({ jobIds: [ben] });
+    expect(await said(a, OFFLINE)).toEqual({ ok: true, looked: [ava, ben] });
+    expect(await said(a, OK)).toEqual({ ok: true });                     // it has cleared them
+    expect(await said(a, LATCH)).toEqual({ ok: true });
+    await d.press();                                                     // the settings page: all of them
+    expect(await said(b, LATCH)).toEqual({ ok: true, looked: [cam] });
+  });
+  it('a beat while a tag prints (with its job id) is answered as before', async () => {
+    const d = await desk();
+    const [a] = d.laptops;
+    const ava = await d.wentWrong(a, 'Ava');
+    await d.press({ jobIds: [ava] });
+    expect((await d.beat(a, BUSY, { jobId: ava })).body).toEqual({ ok: false, reason: 'done' });
+  });
+});
+
 describe('a press clears what the line showed, never a label nobody has seen', () => {
   it('Ben’s tag went wrong after the line was drawn: he is asked for next', async () => {
     const d = await desk();
