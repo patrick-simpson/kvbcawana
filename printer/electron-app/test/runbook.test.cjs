@@ -21,6 +21,18 @@ describe('the way back runbook', () => {
     assert.match(section, /next number not used yet/);
   });
 
+  it('no suite of the site or the Worker needs a sentence only version 13 has; the comparison is made here, and goes back with the app', () => {
+    const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8');
+    const quoted = (text, name) => { const m = new RegExp(`const ${name} = "([^"]+)";`).exec(text); assert.ok(m, name); return m[1]; };
+    const sentence = quoted(read('printer', 'print-server', 'job-puller.js'), 'STALE_NIGHT_DETAIL');
+    assert.equal(quoted(read('site', 'checkin', 'desk-transport.js'), 'WRONG_DATE_DETAIL'), sentence, 'the check-in page knows it by its exact words');
+    for (const p of [['site', 'test', 'desk-transport.test.mjs'], ['worker', 'test', 'checkprinter.test.js']]) {
+      assert.ok(read(...p).includes(sentence), p.join('/'));
+      assert.doesNotMatch(read(...p), /STALE_NIGHT_DETAIL =/, `${p.join('/')} looks for it in job-puller.js, where 12.11.1 has none: the way back would be red on the night`);
+    }
+    assert.match(section, /CI jobs `printer`, `site`, `worker`, `copies` and `lobby` go green/);
+  });
+
   it('keeps today\'s check-in page, because the site build refuses the old one', () => {
     assert.doesNotMatch(section, /git rm -rq printer\n/);
     assert.match(section, /git checkout main -- printer\/print-server\/public\n/);

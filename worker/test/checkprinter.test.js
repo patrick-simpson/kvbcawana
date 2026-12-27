@@ -341,7 +341,9 @@ describe('"Last label 6:14 pm" after going back to the app before', () => {
 describe('the laptop’s own sentences come through whole', () => {
   it('a wrong date or time, and a label that may not have come out, by the words in job-puller.js', async () => {
     const puller = readFileSync(new URL('../../printer/print-server/job-puller.js', import.meta.url), 'utf8');
-    const wrongDate = /const STALE_NIGHT_DETAIL = "([^"]+)";/.exec(puller)[1];
+    // Written out: 12.11.1 does not have this one, and these tests must pass on the night the app goes back to it.
+    // printer/electron-app/test/runbook.test.cjs compares it with job-puller.js.
+    const wrongDate = "Labels refused: this laptop's date or time looks wrong";
     expect(puller).toContain(`{ state: 'error', detail: '${LATCH.detail}' }`);
     const d = await desk();
     const [a] = d.laptops;

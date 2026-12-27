@@ -3,7 +3,6 @@
 // shapes: every seal is the browser's, and the tests open them with the
 // station's and the history key's own private keys to prove what is inside.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { describe, it, before, mock } from 'node:test';
 import * as cc from '../../shared/cloud-crypto.js';
 import { mergeChurch, sanitizeChurch } from '../../shared/churchSettings.js';
@@ -628,11 +627,10 @@ describe('the print status line', () => {
     assert.equal(printLabel({ stations: stations({ printer: { state: 'paper' } }) }, NOW).clear, undefined);
   });
   it('a print computer with the wrong date or time says so, with its own steps and not the printer\'s', () => {
-    // The sentence is the print computer's own (job-puller.js): the page knows it by its exact words.
-    const puller = readFileSync(new URL('../../printer/print-server/job-puller.js', import.meta.url), 'utf8');
-    const said = /const STALE_NIGHT_DETAIL = "([^"]+)";/.exec(puller);
-    assert.ok(said, 'the sentence is still a constant in job-puller.js');
-    const wrong = { state: 'error', detail: said[1] };
+    // The sentence is the print computer's own (job-puller.js): the page knows it by its exact words. That the two are
+    // the same is tested beside the app (printer/electron-app/test/runbook.test.cjs), so this suite stays green on the
+    // night the app goes back to 12.11.1, which does not have that sentence.
+    const wrong = { state: 'error', detail: "Labels refused: this laptop's date or time looks wrong" };
     const l = printLabel({ stations: stations({ printer: wrong }), queued: 2, dead: 3 }, NOW);
     assert.deepEqual(l, {
       kind: 'check',
