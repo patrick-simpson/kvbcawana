@@ -49,7 +49,8 @@ const TV_SHADOW = 'M22,0 H378 Q396,0 396,18 V218 Q396,236 378,236 H224 V256 H270
 /** @param {{ tone: string, shows: string }} tv   what is on it comes from screens.js, and only while it is known */
 function tvArt({ shows }) {
   const known = shows !== 'unknown';
-  const [frame, neck, foot] = known ? [PAINTS.ink, '#3B3F52', PAINTS.ink] : ['#8BA1C8', '#7C92BA', '#8BA1C8'];
+  // Plain, it stands on plain paint: its frame and its foot are darker than that, or it hangs in the air.
+  const [frame, neck, foot] = known ? [PAINTS.ink, '#3B3F52', PAINTS.ink] : ['#6E85B1', '#5F76A3', IN_PLAIN.feet];
   return svg(400, 280, `<path d="${TV_SHADOW}" transform="translate(9,7)" fill="${PAINTS.navy}"/>
     <rect x="174" y="226" width="52" height="40" fill="${neck}"/><path d="M130,254 H270 Q284,254 284,268 V280 H116 V268 Q116,254 130,254 Z" fill="${foot}"/><rect x="4" y="0" width="392" height="236" rx="18" fill="${frame}"/>
     <svg x="15" y="11" width="370" height="208" viewBox="0 0 370 208">${screenArt(shows)}</svg><rect x="12" y="8" width="376" height="214" rx="13" fill="none" stroke="${frame}" stroke-width="6"/>`);
