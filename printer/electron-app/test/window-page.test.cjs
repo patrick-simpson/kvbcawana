@@ -266,6 +266,7 @@ describe('home shows the answer, whatever it is', () => {
       await w.state(told(name));
       assert.ok(w.page().querySelector('[data-key="print-missing-tag"]'), name);
       assert.match(words(w.page().querySelector('.do')), says, name);
+      assert.equal(words(w.page().querySelector('.do').children[0]), 'Count the tags first.', 'over the button that ends the note');
       await w.turn('help', 'check');                                        // and so does the card about it
       assert.match(words(w.page().querySelector('.steps')), says);
       await w.turn('home');

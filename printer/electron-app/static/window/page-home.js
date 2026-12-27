@@ -93,8 +93,11 @@ Pages.home = {
         rows.push(el('div', { class: 'btns' }, first, button(SAY.noTag, () => app.go('help', 'one'), { look: 'big', 'aria-describedby': asking ? null : 'no-tag' })),
           !asking && el('p', { class: 'hint', id: 'no-tag' }, el('b', {}, SAY.noTag), ' ', SAY.noTagHint));
       } else if (first || second) rows.push(el('div', { class: 'btns' }, first, second));
+      const offers = (action) => [answer.button, answer.second].some((a) => a && a.action === action);
+      // The yellow button ends the note for good, so what has to be done before it stands over it.
+      if (offers('looked-at-printer')) rows.unshift(el('p', { class: 'ask', id: 'count-first' }, SAY.countFirst));
       // This button does not print by itself: the child is picked on the check-in page.
-      if ([answer.button, answer.second].some((a) => a && a.action === 'print-missing-tag')) rows.push(el('p', { class: 'hint' }, SAY.missingHint));
+      if (offers('print-missing-tag')) rows.push(el('p', { class: 'hint' }, SAY.missingHint));
       // The question takes the place of the small lines only: the desk's own two buttons never go away for it.
       const question = asking && el('div', { class: 'asked' }, el('p', { class: 'ask' }, SAY.askTag), el('div', { class: 'btns' },
         button(SAY.yes, () => { asking = false; draw(); }, { look: 'small' }), button(SAY.no, () => app.go('help', 'stopped'), { look: 'small' })));
