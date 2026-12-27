@@ -140,3 +140,33 @@ describe('what a start says about the key to the names', () => {
     assert.match(bad.loading.join(), /displayKey is INVALID/);
   });
 });
+
+describe('no log line of the app or the print server holds a name', () => {
+  // The reader itself belongs to printer/scripts/test-server-helpers.cjs, which only the build runs. Here its text is cut out
+  // and run on the same files: it starts nothing, and a name written into any of the folders is seen before the push.
+  const PRINTER = path.join(__dirname, '..', '..');
+  const suite = fs.readFileSync(path.join(PRINTER, 'scripts', 'test-server-helpers.cjs'), 'utf8').replace(/\r\n/g, '\n');
+  const last = suite.indexOf("check('no log line of the print server or the app holds");
+  const from = suite.lastIndexOf("  const root = path.join(__dirname, '..');\n", last);
+  const to = suite.indexOf('\n', last);
+  /** What its checks say with `line` added to `file`. */
+  function read(file = '', line = '') {
+    const wrong = [];
+    const planted = { readdirSync: (d) => fs.readdirSync(d), readFileSync: (f, how) => fs.readFileSync(f, how) + (file && f === path.join(PRINTER, file) ? `\n${line}\n` : '') };
+    new Function('fs', 'path', '__dirname', 'check', suite.slice(from, to))(planted, path, path.join(PRINTER, 'scripts'), (name, good, detail) => { if (!good) wrong.push(`${name}: ${detail}`); });
+    return wrong;
+  }
+
+  it('today there is none', () => {
+    assert.ok(from > 0 && to > from);
+    assert.deepEqual(read(), []);
+  });
+
+  it('a name in any folder is seen, the app\'s own files too', () => {
+    for (const file of ['electron-app/src/device-sync.js', 'electron-app/src/display/display.js', 'electron-app/main.js', 'print-server/job-puller.js', 'print-server/server/station.js']) {
+      const wrong = read(file, 'log(`[x] planted ${rec.FirstName} ${rec.LastName}`);');
+      assert.equal(wrong.length, 1, file);
+      assert.match(wrong[0], new RegExp(`${path.basename(file)}: .*planted`));
+    }
+  });
+});

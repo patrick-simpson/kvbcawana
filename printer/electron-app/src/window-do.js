@@ -226,8 +226,9 @@ function createWindowDo(deps) {
     async do(name, value) {
       const asked = checkAction(name, value, deps.roles());
       if (!asked.ok) { log('[window] refused something that is no action here'); return no(SAY.no); }
-      try { return await DO[asked.name](asked.value); } catch (e) {
-        log(`[window] ${asked.name} failed: ${(e && (e.code || e.name)) || 'fault'}`);
+      const action = asked.name;
+      try { return await DO[action](asked.value); } catch (e) {
+        log(`[window] ${action} failed: ${(e && (e.code || e.name)) || 'fault'}`);
         return no(SAY.no);
       }
     },

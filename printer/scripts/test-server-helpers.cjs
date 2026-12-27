@@ -1554,8 +1554,12 @@ console.log('what a log line may say (IP-20261223-05)');
   // No line of the server's or the app's own code puts a name, an allergy or a photo answer in the
   // log. Each call is read whole, also over several lines; counting rows that have a name is fine.
   const root = path.join(__dirname, '..');
-  const files = ['print-server', 'print-server/server', 'electron-app'].flatMap((d) => fs.readdirSync(path.join(root, d))
-    .filter((f) => /\.c?js$/.test(f)).map((f) => path.join(root, d, f)));
+  // Every folder whose code can write a log line, with the least number of files it has to give: until 13.0.0 the app's own
+  // files were in none of them, and one total for all of them was met by the print server alone.
+  const FOLDERS = { 'print-server': 25, 'print-server/server': 30, 'electron-app': 1, 'electron-app/src': 30, 'electron-app/src/display': 15 };
+  const inFolder = (d) => fs.readdirSync(path.join(root, d)).filter((f) => /\.c?js$/.test(f)).map((f) => path.join(root, d, f));
+  const short = Object.entries(FOLDERS).filter(([d, least]) => inFolder(d).length < least).map(([d]) => d);
+  const files = Object.keys(FOLDERS).flatMap(inFolder);
   const CHILD = /\b(?:(?:first|last|full|child|friend|kid|clubber|leader)_?names?|displayName|family|awardText|allerg\w*|noPhoto|MedRelease|PhotoRelease)\b(?![\w ]*\?)|\.(?:name|first|last|notes|text)\b(?![\w ]*\?)/i;
   const logCalls = (text) => [...text.matchAll(/^(?!\s*(?:\/\/|\*)).*?\b(?:console\.(?:log|warn|error|info)|(?<!function )log)\(/gm)].map((m) => {
     const from = m.index + m[0].length;
@@ -1567,11 +1571,13 @@ console.log('what a log line may say (IP-20261223-05)');
     }
     return text.slice(from, end);
   });
-  const tells = (text) => logCalls(text).filter((c) => CHILD.test(c.replace(/\.filter\(r => [^()]*\)\.length/g, '')));
-  check('the reader of log lines sees a name, also on a second line', ['console.log(`x ${rec.FirstName}`)', 'console.warn("x",\n  entry.name)', 'log(allergies.join())'].every((t) => tells(t).length === 1)
-    && tells('console.log(`${rows.filter(r => r.FirstName && r.LastName).length} rows`)').length === 0);
+  // `e.name` and `err.name` are the kind of an error, not a person; but in a list (`rows.map((e) => e.name)`) they may be one.
+  const kindOfError = (c) => (/\b(?:e|err)\)?\s*=>/.test(c) ? c : c.replace(/(?<![\w.])(?:e|err)\.name\b/g, ''));
+  const tells = (text) => logCalls(text).filter((c) => CHILD.test(kindOfError(c.replace(/\.filter\(r => [^()]*\)\.length/g, ''))));
+  check('the reader of log lines sees a name, also on a second line', ['console.log(`x ${rec.FirstName}`)', 'console.warn("x",\n  entry.name)', 'log(allergies.join())', 'log(rows.map((e) => e.name))', 'log(`${child.e.name}`)', 'log(e.name, child.name)'].every((t) => tells(t).length === 1)
+    && ['console.log(`${rows.filter(r => r.FirstName && r.LastName).length} rows`)', 'log(`failed: ${(e && (e.code || e.name)) || "fault"}`)', 'log("failed", err.name)'].every((t) => tells(t).length === 0));
   const told = files.flatMap((f) => tells(fs.readFileSync(f, 'utf8')).map((c) => `${path.basename(f)}: ${c.trim().slice(0, 120)}`));
-  check('no log line of the print server or the app holds a name, an allergy or a photo answer', files.length > 55 && told.length === 0, told.join(' / '));
+  check('no log line of the print server or the app holds a name, an allergy or a photo answer', short.length === 0 && told.length === 0, [...short.map((d) => `too few files read in ${d}`), ...told].join(' / '));
 
   // The words a volunteer reads in the app's own warnings (13.0.0): the places that exist now, no dash as
   // punctuation, never the old app's name or the old dashboard's tabs.
