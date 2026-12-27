@@ -244,9 +244,18 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
   });
 
   it('no step sends anybody through the tray\'s menus, or to a page of settings for something the window does itself', () => {
-    for (const line of allText()) assert.doesNotMatch(line, /right-click|point to|\btray\b|\bmenu\b|under Printing|At the laptop/i, line);
     // The settings page is named once: for the button that throws tags away, which the window does not have on purpose.
-    assert.deepEqual(help.problems.filter((p) => /settings page/.test(JSON.stringify(p))).map((p) => p.id), ['hardware']);
+    const once = expand(help.problems.find((p) => p.id === 'hardware').warning);
+    for (const line of allText()) assert.doesNotMatch(line === once ? line.replace('Then Printing, At the laptop,', '') : line, /right-click|point to|\btray\b|\bmenu\b|under Printing|At the laptop/i, line);
+    assert.deepEqual(help.problems.filter((p) => cardText(p).some((line) => /settings page/i.test(line))).map((p) => p.id), ['hardware']);
+  });
+
+  it('that one button on the settings page comes with the whole way there: a button of the window, then the places by their own names (Printing is the tab itself)', () => {
+    const { warning } = help.problems.find((p) => p.id === 'hardware');
+    assert.match(warning, /^Only if old tags come out in a pile: \[\[opensettings\]\]\. Then Printing, At the laptop, \[\[clearwaiting\]\]\.$/);
+    const settings = (file) => fs.readFileSync(path.join(REPO, 'lobby/src/components/settings', file), 'utf8');
+    assert.match(settings('AtTheLaptop.jsx'), /<summary>At the laptop<\/summary>/);
+    assert.match(settings('laptop.jsx'), />Clear waiting labels<\/button>/);
   });
 
   it('American words: children are checked off, not ticked', () => {

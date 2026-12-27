@@ -578,6 +578,19 @@ describe('Help', () => {
     }
   });
 
+  it('the last resort for old tags has a button to the settings page, and names the way from there', async () => {
+    const w = await openWindow();
+    await w.state(told('both:jam'));
+    await w.turn('help', 'hardware');
+    const warning = w.page().querySelector('.careful');
+    assert.match(words(warning), /Open the settings page Then Printing, At the laptop, Clear waiting labels\./);
+    await warning.querySelector('button').click();
+    assert.deepEqual(w.did.acts, [['open-settings-page']]);
+    await w.state(told('tv:up'));                             // no tags there, so no button either
+    await w.turn('help', 'hardware');
+    assert.equal(w.page().querySelector('.careful').querySelector('button'), null);
+  });
+
   it('a computer that only runs a TV is told how to sign in for Cast, and not to write tags by hand', async () => {
     const w = await openWindow();
     await w.state(told('tv:castout'));

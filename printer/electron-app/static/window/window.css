@@ -131,7 +131,7 @@ form label { display: block; } form input { display: block; width: 100%; height:
 .beside { left: var(--side); top: 50px; }
 .sheet-in { height: 100%; overflow-y: auto; scrollbar-width: thin; padding: 28px 36px 14px 58px; } .sheet-in h1 { margin-top: 8px; font: 400 clamp(26px, 3.2vw, 34px)/1.14 var(--shout); text-wrap: balance; }
 .see { margin: 6px 0 16px; color: var(--read); } .after { margin-top: 20px; }
-.help-card .steps { gap: 15px; font-size: 18px; } .help-card .steps p { line-height: 1.4; } .help-card .steps .btn { margin: 3px 5px 0 1px; vertical-align: middle; }
+.help-card .steps { gap: 15px; font-size: 18px; } .help-card .steps p { line-height: 1.4; } .help-card .steps .btn, .help-card .careful .btn { margin: 3px 5px 0 1px; vertical-align: middle; }
 .help-card .steps li:has(.btn) { margin: -4px 0; } .help-card .steps li:has(.btn) .n { margin-top: 10px; }   /* the number stands beside the button's line */
 .careful { display: flex; gap: 10px; margin-top: 16px; padding: 10px 14px; border-radius: 14px; background: #FFF3D1; } .careful .mark { width: 22px; height: 22px; margin-top: 1px; }
 .steps.large { gap: .6em; margin-top: 16px; font-size: clamp(22px, 2.3vw, 30px); line-height: 1.32; } .steps.large .n { font-size: .9em; width: 1.7em; height: 1.7em; margin-top: -.08em; }

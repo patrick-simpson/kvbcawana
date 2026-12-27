@@ -71,6 +71,12 @@
       "in": "printer/print-server/public/phone.html",
       "where": "check-in page, after tapping +"
     },
+    "opensettings": {
+      "text": "Open the settings page",
+      "in": "printer/electron-app/src/answer.js",
+      "where": "the KVBC Awana window",
+      "action": "open-settings-page"
+    },
     "clearwaiting": {
       "text": "Clear waiting labels",
       "in": "lobby/src/components/settings/laptop.jsx",
@@ -170,13 +176,13 @@
     {
       "id": "hardware",
       "title": "The printer is jammed or out of labels.",
-      "see": "The printer will not move, or has no labels.",
+      "see": "It is stuck, or has no labels.",
       "steps": [
-        "Open the printer. Clear the jam or put in a roll. Close it.",
+        "Open it. Clear the jam or add a roll. Close it.",
         "Click [[testtag]].",
         "No TEST tag? [[byhand]]."
       ],
-      "warning": "Only if old tags come out in a pile: click [[clearwaiting]] on the settings page.",
+      "warning": "Only if old tags come out in a pile: [[opensettings]]. Then Printing, At the laptop, [[clearwaiting]].",
       "sheet": false
     },
     {
