@@ -132,6 +132,8 @@ async function openWindow(how = {}) {
     turn: async (name, card = '') => { told.page({ page: name, card }); await settle(); },
     press: async (words) => { const b = button(words); if (!b) throw new Error(`no button "${words}" on the page: ${page().textContent}`); await b.click(); },
     resize: (width, height) => { Object.assign(window, { innerWidth: width, innerHeight: height }); for (const fn of onWindow.resize || []) fn(); },
+    /** The window is minimized, or something stands in front of all of it; then it is back. */
+    hide: async () => { for (const hidden of [true, false]) { doc.hidden = hidden; for (const fn of doc.on.visibilitychange || []) fn(); } await settle(); },
     key: async (key) => { for (const fn of doc.on.keydown || []) fn({ key }); await settle(); },
     /** Something the scripts made, by its name (const and let are not on the context itself). */
     get: (name) => vm.runInContext(name, context),

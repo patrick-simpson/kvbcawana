@@ -333,8 +333,11 @@ describe('home shows the answer, whatever it is', () => {
     await w.press('Print a test tag');
     assert.deepEqual(w.did.acts, [['print-test-tag']]);
     assert.match(words(w.page()), /A test tag was sent\. Did a tag come out\?/);
+    assert.ok(w.button('Open check-in') && w.button('No tag?'), 'the desk goes on while the question stands');
+    assert.equal(w.button('Print a test tag'), null, 'one question at a time');
     await w.press('Yes');
-    assert.ok(w.button('Open check-in'));
+    assert.doesNotMatch(words(w.page()), /Did a tag come out/);
+    assert.ok(w.button('Print a test tag'));
     await w.press('Print a test tag');
     await w.press('No');
     assert.equal(words(w.page().querySelector('h1')), 'The tags stopped coming out.');
@@ -354,6 +357,19 @@ describe('home shows the answer, whatever it is', () => {
       await w.press('Print a test tag');
       assert.match(words(w.page()), /Did a tag come out/);
     }
+  });
+
+  it('nobody has to answer: once the window was put away, the question about the test tag is gone', async () => {
+    const w = await openWindow();
+    await w.state(told('both:ready'));
+    await w.press('Print a test tag');
+    assert.match(words(w.page()), /Did a tag come out/);
+    await w.hide();
+    assert.doesNotMatch(words(w.page()), /Did a tag come out/);
+    for (const label of ['Open check-in', 'No tag?', 'Print a test tag']) assert.ok(w.button(label), label);
+    await w.turn('help');
+    await w.hide();                                        // a page with nothing to put away
+    assert.equal(w.doc.body.getAttribute('data-page'), 'help');
   });
 
   it('a wrong passphrase says so in red, is not kept, and what is typed is not lost to a new state', async () => {
