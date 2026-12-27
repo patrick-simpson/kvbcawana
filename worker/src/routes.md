@@ -2534,7 +2534,7 @@ Storage `gp:key`, `gp:season`, `gp:list:<season>`, `gp:s:<id>` (grandprix.js hea
 `GP_RACERS_MAX` 400, `GP_CREATES_PER_NET_HOUR` 6, `GP_CREATES_PER_NET_DAY` 20, `GP_CREATES_PER_HOUR` 120, `GP_WRONG_TOKEN_MAX`
 20 per network in 10 min (429 `locked`), `GP_EDITS_PER_SIGNUP_HOUR` 30, `GP_MAILS_PER_SIGNUP` 4, body `GP_BODY_MAX` 96 KiB at
 the edge (`BODY_CAPS`), honeypot `website`. Closed (409) after `season.closes` (default the end of build day, 4 PM Sat
-2027-03-06 Eastern), when leaders close it, before the key exists, or at 400 racers; after the close a racer can be renamed or
+2027-02-27 Eastern; owner 2026-12-27: moved from March 6), when leaders close it, before the key exists, or at 400 racers; after the close a racer can be renamed or
 removed and a sign-up cancelled, never added. The sign-ups are deleted `GP_PURGE_DAYS` 60 days after race day (the cron) or
 by "Clear this season".
 
@@ -2597,7 +2597,7 @@ for a common provider, "dad···@···" otherwise); the confirmation goes to t
 to build day, send them a reminder email the week before about build day. Also mention that build day is parent-led, for safety
 purposes." Owner 2026-12-12: a race-week reminder to EVERY family.
 - `build`: one per sign-up with build day ticked, at 10:00 AM Eastern `season.reminderDaysBefore` (default 7, 1-21,
-  `sanitizeSeason`) days before build day: Sat 2027-02-27 10 AM for the 2027-03-06 build day (`reminderAt`). Owed until build day
+  `sanitizeSeason`) days before build day: Sat 2027-02-20 10 AM for the 2027-02-27 build day (`reminderAt`; owner 2026-12-27: build day moved from March 6). Owed until build day
   starts (`buildStartsAt`).
 - `race`: one per sign-up, at 10:00 AM Eastern `season.raceReminderDaysBefore` (default 7, 1-21) days before race day: Sat
   2027-03-13 10 AM for the 2027-03-20 race (`raceReminderAt`). Owed until race day starts (`raceStartsAt`, the race's time).
@@ -2633,7 +2633,7 @@ purposes." Owner 2026-12-12: a race-week reminder to EVERY family.
 
 | Route | Auth | Body | Answer |
 |---|---|---|---|
-| `GET /v1/grandprix/reminders` | session | | the build-day line `{waiting, sent, failed, state: 'waiting' \| 'sending' \| 'done' \| 'past', words, at, when, days}` and `race` the same for the race-week one, `zone`, `mail`, `to`; `words` = "Build-day reminders: N waiting, sends Sat, Feb 27 at 10 AM" / "Race-week reminders: N waiting, sends Sat, March 13th at 10 a.m." |
+| `GET /v1/grandprix/reminders` | session | | the build-day line `{waiting, sent, failed, state: 'waiting' \| 'sending' \| 'done' \| 'past', words, at, when, days}` and `race` the same for the race-week one, `zone`, `mail`, `to`; `words` = "Build-day reminders: N waiting, sends Sat, Feb 20 at 10 AM" / "Race-week reminders: N waiting, sends Sat, March 13th at 10 a.m." |
 | `POST /v1/grandprix/reminders/test` | session | `{kind?: 'build' \| 'race'}` | `{ok, to}`: that reminder (build when not said) with made-up cars (the race one with a $5 racer), no names, subject "Test: ...", to the Awana mailbox (`MAIL_FROM`); 503 `not-configured`; 429 `busy` (`GP_REMINDER_TESTS_PER_HOUR` 5, both kinds); 502 `graph` |
 
 ### 10.33 Grand Prix copier stack, Drive and the spreadsheet (BUILT, owner 2026-12-11)

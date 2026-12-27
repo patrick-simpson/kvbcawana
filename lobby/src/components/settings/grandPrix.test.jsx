@@ -98,7 +98,7 @@ describe('the Grand Prix card', () => {
     expect(await screen.findByText('Sibling suggestions: on. 42 children on file. Today: 3 looked up, 1 found, 1 emails to families.')).toBeTruthy();
     expect(screen.getByText(/family’s email on file won’t get the confirmation until the club email is set up/)).toBeTruthy();
     expect(await screen.findByText(/^Adults interested: 1\. That’s Adult League racers 19 and up, who each pay \$5 at the check-in desk on a Wednesday night before the race\./)).toBeTruthy();
-    expect(screen.getByText(/^Open\. Sign-ups close Sat, Mar 6 at 4 PM\./)).toBeTruthy();
+    expect(screen.getByText(/^Open\. Sign-ups close Sat, Feb 27 at 4 PM\./)).toBeTruthy();
     expect(screen.getByText(/Confirmation emails are sent from awana@kvbchurch\.org/)).toBeTruthy();
     expect(screen.queryByText('Ada Lovelace')).toBeNull();
     fireEvent.change(screen.getByLabelText('Passphrase', { selector: '#gp-pass' }), { target: { value: PASS } });

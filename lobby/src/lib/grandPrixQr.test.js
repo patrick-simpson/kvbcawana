@@ -84,8 +84,8 @@ describe('the Grand Prix QR code', () => {
 
   it('shows only before the sign-up deadline (shared/grandPrix.js: the end of build day)', () => {
     expect(grandPrixSignupOpen(Date.parse('2027-01-06T19:00:00-05:00'))).toBe(true);
-    expect(grandPrixSignupOpen(Date.parse('2027-03-06T15:59:00-05:00'))).toBe(true);
-    expect(grandPrixSignupOpen(Date.parse('2027-03-06T16:00:00-05:00'))).toBe(false);
+    expect(grandPrixSignupOpen(Date.parse('2027-02-27T15:59:00-05:00'))).toBe(true);
+    expect(grandPrixSignupOpen(Date.parse('2027-02-27T16:00:00-05:00'))).toBe(false);
     expect(grandPrixSignupOpen(Date.parse('2027-03-20T14:00:00-04:00'))).toBe(false);
   });
 });

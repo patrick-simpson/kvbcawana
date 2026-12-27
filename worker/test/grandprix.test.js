@@ -216,8 +216,8 @@ describe('Grand Prix: signing up', () => {
     expect((await s.signUp(1, { ip: '10.9.9.9' })).r.status).toBe(200);
   });
 
-  it('closes at the end of build day (4 PM Sat Mar 6, Eastern), and when leaders close it', async () => {
-    const s = await setup({ start: Date.parse('2027-03-06T20:59:00Z') });   // 3:59 PM EST
+  it('closes at the end of build day (4 PM Sat Feb 27, Eastern), and when leaders close it', async () => {
+    const s = await setup({ start: Date.parse('2027-02-27T20:59:00Z') });   // 3:59 PM EST
     expect((await s.signUp(1)).r.status).toBe(200);
     s.tick(60 * 1000);   // 4 PM Eastern: build day is over
     const late = await s.signUp(1);
@@ -290,13 +290,13 @@ describe('Grand Prix: change and cancel with the private link', () => {
   });
 
   it('after the deadline a racer whose number is given at check-in can be renamed; adding is still refused (IP-20261216-15)', async () => {
-    const s = await setup({ start: Date.parse('2027-03-05T15:00:00Z') });
+    const s = await setup({ start: Date.parse('2027-02-26T15:00:00Z') });
     const doc = await s.core.grandPrix.list(GP_SEASON_DEFAULT.season);
     doc.data.next.junior = 1000;   // the Junior numbers used up: new Junior racers get theirs at check-in
     await doc.save();
     const { s: sec, r } = await s.signUp(1);
     expect(r.body.cars).toEqual([{ n: null, league: 'junior', fee: false }]);
-    s.at(Date.parse('2027-03-07T15:00:00Z'));
+    s.at(Date.parse('2027-02-28T15:00:00Z'));
     const rename = await s.sealed(sec, s.form(1, { racers: [{ first: 'Renamed', last: 'Tester', league: 'junior' }] }), [null]);
     const ok = await s.call('PUT', `/v1/grandprix/signups/${sec.id}`, rename, { gp: sec.token });
     expect(ok.status).toBe(200);
@@ -306,9 +306,9 @@ describe('Grand Prix: change and cancel with the private link', () => {
   });
 
   it('after the deadline: names may change and a sign-up may be cancelled, no racer added', async () => {
-    const s = await setup({ start: Date.parse('2027-03-05T15:00:00Z') });
+    const s = await setup({ start: Date.parse('2027-02-26T15:00:00Z') });
     const { s: sec, r } = await s.signUp(1);
-    s.at(Date.parse('2027-03-07T15:00:00Z'));
+    s.at(Date.parse('2027-02-28T15:00:00Z'));
     const add = await s.sealed(sec, s.form(2), [r.body.cars[0].n, null]);
     expect((await s.call('PUT', `/v1/grandprix/signups/${sec.id}`, add, { gp: sec.token })).body.reason).toBe('deadline');
     const rename = await s.sealed(sec, s.form(1), [r.body.cars[0].n]);
@@ -352,6 +352,21 @@ describe('Grand Prix: the leaders', () => {
     expect(r.body.season.leagues).toEqual(GP_SEASON_DEFAULT.leagues);   // overlapping ages refused
     expect((await s.call('GET', '/v1/grandprix')).body.why).toBe('deadline');
     expect((await s.call('PUT', '/v1/grandprix/season', {}, { token: s.session() })).status).toBe(400);
+  });
+
+  it('the code’s dates count until a leader saves the dates or taps Pause or Open; from then on the saved ones do', async () => {
+    const s = await setup();
+    await s.signUp(1);
+    await s.call('GET', '/v1/grandprix');
+    await s.call('GET', '/v1/grandprix/admin', undefined, { token: s.session() });
+    expect(await s.storage.get('gp:season')).toBeUndefined();   // a sign-up or a look never keeps the dates
+    await s.call('PUT', '/v1/grandprix/season', { open: false }, { token: s.session() });
+    const kept = await s.storage.get('gp:season');
+    expect(kept.season).toMatchObject({ build: { date: GP_SEASON_DEFAULT.build.date }, closes: GP_SEASON_DEFAULT.closes });
+    // A restart reads the saved dates, whatever the code says by then (owner 2026-12-27: build day moved in the code).
+    await s.storage.put('gp:season', { ...kept, open: true, season: { ...kept.season, build: { ...kept.season.build, date: '2027-03-06' }, closes: { date: '2027-03-06', at: '16:00' } } });
+    const again = new GrandPrix({ storage: s.storage, now: () => Date.parse('2027-01-10T15:00:00Z'), mail: () => null });
+    expect((await again.publicView()).season).toMatchObject({ build: { date: '2027-03-06' }, closes: { date: '2027-03-06' } });
   });
 
   it('a race moved to another year is refused while the season has sign-ups, and allowed once cleared (IP-20261216-10)', async () => {

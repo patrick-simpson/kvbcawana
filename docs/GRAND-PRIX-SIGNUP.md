@@ -10,12 +10,12 @@ The page: awana.kvbchurch.org/grandprix/ (`site/grandprix/`; `/grand-prix` redir
 
 | | |
 |---|---|
-| Build day | Sat 2027-03-06, 2-4 PM, fellowship hall. |
+| Build day | Sat 2027-02-27, 2-4 PM, fellowship hall (owner 2026-12-27: moved from Sat 2027-03-06). |
 | Car check-in | Wed 2027-03-17 during club (pre-qualify: leave the car at club; Mr. Brian makes sure it is good to go; parents may watch about 6:30-7:00 PM), or race day by 1 PM |
 | Race | Sat 2027-03-20, 2 PM sharp; cars checked in 10 minutes before |
 | Leagues | One form, the league from the age (owner 2026-12-11): Junior 2-7 (Puggles to Sparks), Senior 8-13 (T&T and Trek), Adult League 14 and up (Journey and adults). The cut-offs are settings leaders can change. |
 | Cost | Free for kids and students, Journey included. Racers 19 and up (`season.feeAge`) pay $5, paid at the check-in desk any Wednesday night before the race. No payments on race day. |
-| Sign-ups close | At the end of build day: Sat 2027-03-06, 4 PM Eastern (owner 2026-12-11); `season.closes {date, at}`. The lobby promo's QR uses the same `closesAt`. |
+| Sign-ups close | At the end of build day: Sat 2027-02-27, 4 PM Eastern (owner 2026-12-11; moved with build day from March 6, owner 2026-12-27); `season.closes {date, at}`. The lobby promo's QR uses the same `closesAt`. |
 
 ## Who sees what
 
@@ -45,7 +45,7 @@ The page: awana.kvbchurch.org/grandprix/ (`site/grandprix/`; `/grand-prix` redir
 ## What the Worker stores (Durable Object storage)
 
 - `gp:key` `{pub, kid, sealed, at, by}`: the public half and the sealed private half.
-- `gp:season` `{rev, ...season, open, at, by}`: the dates, leagues, deadline, and the leaders' open/close switch.
+- `gp:season` `{rev, ...season, open, at, by}`: the dates, leagues, deadline, and the leaders' open/close switch. Written the first time a leader saves the dates OR taps Pause or Open sign-ups, and from then on its dates win over `GP_SEASON_DEFAULT`: a date moved in the code after that must be typed in /settings too.
 - `gp:list:<season>` `{next, list: [{id, tokenHash, cars: [{n, league, fee}], build, at, changedAt, mails, cancelled?}]}`: the plain bookkeeping. `next` only ever goes up: a car number is never reused, a cancelled sign-up keeps its numbers retired.
 - `gp:s:<id>` `{leaders, parent}`: the two sealed copies (ciphertext only). Deleted on cancel.
 
@@ -90,12 +90,12 @@ From awana@ (`clubMail.from()`), through `clubMail.graph` (the club email's app 
 
 Owner 2026-12-11: "if they said they are going to build day, send them a reminder email the week before about build day. Also mention that build day is parent-led, for safety purposes. Please make sure that children are not running, and are highly supervised." Owner 2026-12-12: a race-week reminder to EVERY family, on the same engine.
 
-- When: the build-day reminder `season.reminderDaysBefore` (default 7) days before build day at 10:00 AM Eastern (Sat 2027-02-27 for the 2027-03-06 build day), once per sign-up with build day ticked. The race-week reminder `season.raceReminderDaysBefore` (default 7) days before race day at 10:00 AM Eastern (Sat 2027-03-13 for the 2027-03-20 race), once per sign-up. Both are season settings on the leaders' card ("Reminder emails"). Started by the Worker's own alarm (DST-correct), never a GitHub schedule.
+- When: the build-day reminder `season.reminderDaysBefore` (default 7) days before build day at 10:00 AM Eastern (Sat 2027-02-20 for the 2027-02-27 build day; owner 2026-12-27: build day moved from March 6, so the reminder moved from February 27), once per sign-up with build day ticked. The race-week reminder `season.raceReminderDaysBefore` (default 7) days before race day at 10:00 AM Eastern (Sat 2027-03-13 for the 2027-03-20 race), once per sign-up. Both are season settings on the leaders' card ("Reminder emails"). Started by the Worker's own alarm (DST-correct), never a GitHub schedule.
 - **The one exception, said plainly.** Everywhere else the Worker never keeps a parent's email. For the reminders, every sign-up's destination address(es) (the address the parent typed and, for a family matched by the sibling suggestions, the emails on file, as `/lookup/confirm` uses them) are kept SEALED (AES-256-GCM) under a key the Worker made and keeps in its own storage, until the race-week reminder is sent (a build-day family: until the later of its two reminders). Deleted then, or on cancel, at the start of race day, or with the season's sign-ups ("Clear this season", the 60-day purge), whichever comes first. Unticking build day, or build day starting, only takes the build-day reminder off. Never logged or answered. A sign-up made before 2026-12-12 without build day kept no address, so it gets no race-week reminder.
 - The build-day mail (subject "Build day is next Saturday"): the date, time and place; the car numbers; the safety note in a box ("Build day is led by parents. For everyone’s safety, please stay with your children the whole time, keep them from running, and watch them closely around the tools.", `GP_BUILD_SAFETY`, the same words as the confirmation); "Open the link in your confirmation email to see or change your sign-up" (the private link cannot be rebuilt: the Worker keeps no token or key); "Can’t make it? You can build at home and check your car in on Wed, Mar 17 or race day by 1 PM."
 - The race-week mail (subject "Race day is next Saturday"): "Race day is Saturday, March 20th, at 2:00 p.m." and the place; the car numbers; "Car check-in is Wednesday, March 17th during club, or race day by 1 p.m."; for a sign-up with a racer 19 and up, the fee once ("Racers 19 and up: $5, paid at the check-in desk any Wednesday night before the race."); the link line; "Questions? Ask Brian Smith or Patrick Simpson." No safety note.
 - Children's names only to the on-file addresses (the confirmation's rule), never to a typed address. Once only: marked before Microsoft is asked; a send never answered is never sent again; sent or given up, never owed again whatever edits follow.
-- Leaders: the card shows "Build-day reminders: N waiting, sends Sat, Feb 27 at 10 AM" and "Race-week reminders: N waiting, sends Sat, March 13th at 10 a.m.", each with "Send a test to me" (to the Awana mailbox). `worker/src/gpreminder.js`, routes.md 10.32.
+- Leaders: the card shows "Build-day reminders: N waiting, sends Sat, Feb 20 at 10 AM" and "Race-week reminders: N waiting, sends Sat, March 13th at 10 a.m.", each with "Send a test to me" (to the Awana mailbox). `worker/src/gpreminder.js`, routes.md 10.32.
 
 ## Leaders (/settings → History → Grand Prix)
 

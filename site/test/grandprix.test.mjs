@@ -24,7 +24,7 @@ const read = (p) => readFileSync(path.join(SITE, p), 'utf8');
 
 test('the season words fill every token the pages use', () => {
   assert.equal(T.raceDay, 'Saturday, March 20');
-  assert.equal(T.closes, 'Sat, Mar 6 at 4 PM');
+  assert.equal(T.closes, 'Sat, Feb 27 at 4 PM');
   assert.equal(T.closesWhy, ', at the end of build day');
   assert.equal(T.adultAges, '14 and up');
   assert.equal(T.feeAge, '19');
@@ -77,7 +77,7 @@ test('brothers and sisters on file: masks only, nothing typed twice, plain words
 
 test('closed, problems and the email in plain words', () => {
   assert.equal(closedWords('not-set-up', T.closes).title, 'Sign-ups open soon');
-  assert.match(closedWords('deadline', T.closes).text, /closed Sat, Mar 6 at 4 PM/);
+  assert.match(closedWords('deadline', T.closes).text, /closed Sat, Feb 27 at 4 PM/);
   assert.equal(closedWords('full', '').title, 'Sign-ups are full');
   assert.match(problemWords(0, null), /couldn’t reach/);
   assert.match(problemWords(409, { reason: 'full', left: 1 }), /Only 1 spot is left/);

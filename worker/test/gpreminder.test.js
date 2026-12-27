@@ -18,7 +18,7 @@ const MS = { MS_TENANT_ID: 'tenant', MS_CLIENT_ID: 'client', MS_CLIENT_SECRET: '
 const EMAIL = 'pat.parent@example.org';
 const HOME = ['mom.home@example.net', 'dad.home@example.net'];
 const KIDS = ['Zebulon Tester', 'Quintessa Tester'];
-const SEND_AT = Date.parse('2027-02-27T15:00:00Z');   // Sat 2027-02-27 10:00 AM EST
+const SEND_AT = Date.parse('2027-02-20T15:00:00Z');   // Sat 2027-02-20 10:00 AM EST
 const RACE_AT = Date.parse('2027-03-13T15:00:00Z');   // Sat 2027-03-13 10:00 AM EST (daylight time starts the next day)
 const RACE_STARTS = Date.parse('2027-03-20T18:00:00Z');   // Sat 2027-03-20 2:00 PM EDT
 let fixture = null;
@@ -85,10 +85,10 @@ async function setup({ env = MS, graph = () => 202 } = {}) {
 const parts = (s) => [...s.storage.map.keys()].filter((k) => k.startsWith('gpreminder:p:'));
 
 describe('Grand Prix reminder: the time', () => {
-  it('goes Sat 2027-02-27 at 10:00 AM Eastern for the 2027-03-06 build day', () => {
-    expect(new Date(reminderAt(GP_SEASON_DEFAULT)).toISOString()).toBe('2027-02-27T15:00:00.000Z');
-    expect(reminderWhenWords(GP_SEASON_DEFAULT)).toBe('Sat, Feb 27 at 10 AM');
-    expect(new Date(buildStartsAt(GP_SEASON_DEFAULT)).toISOString()).toBe('2027-03-06T19:00:00.000Z');
+  it('goes Sat 2027-02-20 at 10:00 AM Eastern for the 2027-02-27 build day', () => {
+    expect(new Date(reminderAt(GP_SEASON_DEFAULT)).toISOString()).toBe('2027-02-20T15:00:00.000Z');
+    expect(reminderWhenWords(GP_SEASON_DEFAULT)).toBe('Sat, Feb 20 at 10 AM');
+    expect(new Date(buildStartsAt(GP_SEASON_DEFAULT)).toISOString()).toBe('2027-02-27T19:00:00.000Z');
   });
 
   it('stays 10 AM Eastern across the change to daylight time (Mar 14, 2027) and the change back', () => {
@@ -103,7 +103,7 @@ describe('Grand Prix reminder: the time', () => {
     expect(sanitizeSeason({ ...GP_SEASON_DEFAULT, reminderDaysBefore: 3 }).reminderDaysBefore).toBe(3);
     expect(sanitizeSeason({ ...GP_SEASON_DEFAULT, reminderDaysBefore: 40 }).reminderDaysBefore).toBe(7);
     expect(sanitizeSeason({}).reminderDaysBefore).toBe(7);
-    expect(new Date(reminderAt(sanitizeSeason({ ...GP_SEASON_DEFAULT, reminderDaysBefore: 3 }))).toISOString()).toBe('2027-03-03T15:00:00.000Z');
+    expect(new Date(reminderAt(sanitizeSeason({ ...GP_SEASON_DEFAULT, reminderDaysBefore: 3 }))).toISOString()).toBe('2027-02-24T15:00:00.000Z');
   });
 
   it('pulls the alarm to the reminder time, never later than one already set', async () => {
@@ -132,7 +132,7 @@ describe('Grand Prix reminder: sending', () => {
     expect(m.message.toRecipients).toEqual([{ emailAddress: { address: EMAIL } }]);
     expect(m.message.subject).toBe('Build day is next Saturday');
     const html = m.message.body.content;
-    expect(html).toContain('Saturday, March 6, 2 PM to 4 PM');
+    expect(html).toContain('Saturday, February 27, 2 PM to 4 PM');
     expect(html).toContain('Fellowship hall');
     expect(html).toContain(`#${su.cars[0]}`);
     expect(html).toContain(`#${su.cars[1]}`);
@@ -299,7 +299,7 @@ describe('Grand Prix reminder: the leaders\' card', () => {
     await s.signUp();
     await s.signUp({ build: false });
     const r = await s.call('GET', '/v1/grandprix/reminders', undefined, { token: s.session });
-    expect(r.body).toMatchObject({ waiting: 2, state: 'waiting', words: 'Build-day reminders: 2 waiting, sends Sat, Feb 27 at 10 AM' });
+    expect(r.body).toMatchObject({ waiting: 2, state: 'waiting', words: 'Build-day reminders: 2 waiting, sends Sat, Feb 20 at 10 AM' });
     expect(r.body.race).toMatchObject({ waiting: 3, state: 'waiting', words: 'Race-week reminders: 3 waiting, sends Sat, March 13th at 10 a.m.', at: '2027-03-13T15:00:00.000Z', days: 7 });
     expect(JSON.stringify(r.body)).not.toContain(EMAIL);
     expect((await s.call('GET', '/v1/grandprix/reminders')).status).toBe(401);
@@ -346,7 +346,7 @@ describe('Grand Prix race-week reminder (owner 2026-12-12): the time', () => {
     expect(GP_SEASON_DEFAULT.raceReminderDaysBefore).toBe(7);
     const s = sanitizeSeason({ ...GP_SEASON_DEFAULT, reminderDaysBefore: 3, raceReminderDaysBefore: 5 });
     expect(new Date(raceReminderAt(s)).toISOString()).toBe('2027-03-15T14:00:00.000Z');
-    expect(new Date(reminderAt(s)).toISOString()).toBe('2027-03-03T15:00:00.000Z');
+    expect(new Date(reminderAt(s)).toISOString()).toBe('2027-02-24T15:00:00.000Z');
   });
 });
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { syncAuthed } from '../../hooks/useSync.js';
 
 // The reminders' lines on the leaders' Grand Prix card (worker/src/gpreminder.js, routes.md 10.32):
-// "Build-day reminders: N waiting, sends Sat, Feb 27 at 10 AM" and "Race-week reminders: N waiting,
+// "Build-day reminders: N waiting, sends Sat, Feb 20 at 10 AM" and "Race-week reminders: N waiting,
 // sends Sat, March 13th at 10 a.m.", each with "Send a test to me" (the Awana mailbox). Counts and
 // times only; never an address.
 // Mount it inside the Grand Prix card: <GpReminders tick={tick} /> (tick = the card's reload counter).

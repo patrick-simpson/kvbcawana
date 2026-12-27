@@ -25,7 +25,7 @@ import { GP_SEASON_DEFAULT } from '../../../../shared/grandPrix.js';
 //   2.5    the official logo on grainy black, the torn edge to the red, "The
 //          Awana Grand Prix", the race film;
 //   ~24    the RED end card (owner 2026-12-11, the 2027 sign-up's words and
-//          graphics): the logo, race day, build day, sign up by March 6th at
+//          graphics): the logo, race day, build day, sign up by February 27th at
 //          awana.kvbchurch.org/grandprix, the ADULTS RACE TOO starburst (the
 //          top-right corner kept clear for the QR plate), the church's
 //          two-line logo; still to 30.5;
@@ -108,14 +108,15 @@ export const GRAND_PRIX = Object.freeze({ homeAt: 32.85, openPlate: 1.0, fade: 0
 export const GP_QR_PLATE = Object.freeze({ right: 6, top: 8, width: 18, pad: 0.06 });
 export const GP_QR_CORNER = Object.freeze({ right: 2, top: 17, width: 13, pad: 0.06 });
 const QR = grandPrixQrPath();
-/** "March 6th" from "2027-03-06": the owner's way of writing a date (2026-12-11). @param {string} date */
+/** "February 27th" from "2027-02-27": the owner's way of writing a date (2026-12-11). @param {string} date */
 export function monthDayth(date) {
   const [y, m, d] = date.split('-').map(Number);
   const month = new Date(Date.UTC(y, m - 1, d)).toLocaleString('en-US', { month: 'long', timeZone: 'UTC' });
   const th = d % 100 >= 11 && d % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' })[d % 10] || 'th';
   return `${month} ${d}${th}`;
 }
-// Owner 2026-12-11: "Sign up by March 6th" (no time, no dot); the date is the ONE deadline's.
+// Owner 2026-12-11: "Sign up by March 6th" (no time, no dot); the date is the ONE deadline's
+// (owner 2026-12-27: build day and the deadline moved to February 27th).
 export const QR_BY = `Sign up by ${monthDayth(GP_SEASON_DEFAULT.closes.date)}`;
 
 /** The plate: dark modules on white with a two-module quiet zone, the address under it. @param {{ on: boolean, big: boolean, still: boolean }} p */
@@ -138,8 +139,8 @@ const TICK_MS = 50;
 export const DETAILS = Object.freeze({
   default: Object.freeze([
     'Race day is Saturday, March 20th, at 2:00 p.m.',
-    'Build day is Saturday, March 6th, from 2 to 4 p.m.',
-    'Sign up by March 6th at awana.kvbchurch.org/grandprix',
+    'Build day is Saturday, February 27th, from 2 to 4 p.m.',
+    'Sign up by February 27th at awana.kvbchurch.org/grandprix',
     'Adults race too',
   ]),
 });
