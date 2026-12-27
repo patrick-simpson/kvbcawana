@@ -19,8 +19,10 @@ it must be loaded in Chrome once (SETUP.md, step 2).
 3. **Print a test label.** Go to awana.kvbchurch.org/settings → Printing → At
    the laptop → *Print a test label*. A label with a big **TEST** band comes
    out.
-4. **Glance at the settings page** (SETUP.md §3), in Chrome on this
-   laptop. At the laptop should say *Everything looks right*.
+4. **Look at the KVBC Awana window** on this laptop. It should say *Ready to
+   print name tags.* If it says something else, do what it says there. If it
+   cannot be opened, look at the settings page in Chrome on this laptop
+   (SETUP.md §3): At the laptop should say *Everything looks right*.
 
 ## During check-in
 

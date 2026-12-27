@@ -190,6 +190,47 @@ describe('"I looked at it" pressed at the desk (the answer to the hello names th
   });
 });
 
+describe('what the settings page is told (/health warnings) when no tag of the check-in page can print here', () => {
+  const { WORDS } = require('../src/answer.js');
+  const told = (puller, w) => jp.tagWarnings(puller.status(), w.now);
+  it('nothing while tags come out, nor for a printer that failed: the printer has warnings of its own', async () => {
+    const { w, puller } = await rig();
+    await w.round('/print', { print: GOOD });
+    assert.deepEqual(told(puller, w), []);
+    await w.round('/print', { print: BAD });
+    assert.deepEqual([told(puller, w), jp.tagWarnings(undefined)], [[], []]);
+  });
+  it('a wrong date, until a tag of the right night came or the date changed', async () => {
+    const { w, puller } = await rig();
+    await w.round('/print', { night: '2027-01-05' });
+    assert.deepEqual(told(puller, w).map((x) => x.type), ['wrongDate']);
+    assert.deepEqual(jp.tagWarnings(puller.status(), w.now + 24 * 3600 * 1000), []);
+    await w.round('/print', { print: GOOD });
+    assert.deepEqual(told(puller, w), []);
+  });
+  it('not let in, and tags it cannot open, each until that is over', async () => {
+    const { w, puller } = await rig();
+    w.next = { ok: false, status: 403, body: null };
+    await w.round();
+    assert.deepEqual(told(puller, w).map((x) => x.type), ['notLetIn']);
+    w.next = null;
+    await w.round('/print', { forOther: true });
+    assert.deepEqual(told(puller, w).map((x) => x.type), ['cannotOpen']);
+    await w.round('/print', { print: GOOD });
+    assert.deepEqual(told(puller, w), []);
+  });
+  it('/health adds them, as {type, message}, and never a word that came from outside', () => {
+    const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'print-server', 'server', 'updates.js'), 'utf8');
+    assert.match(src, /warnings\.push\(\.\.\.tagWarnings\(\$station\.cloudStatus\(\)\.jobs\)\);/);
+    const all = jp.tagWarnings({ staleNightAt: START, notLetIn: true, failedAt: START, lastError: 'cannot-open' }, START);
+    assert.deepEqual(all.map((x) => [x.type, Object.keys(x).join()]), ['wrongDate', 'notLetIn', 'cannotOpen'].map((t) => [t, 'type,message']));
+    // The app's window and the settings page say the same thing.
+    const { wrongdate, notready, cannotopen } = WORDS.say;
+    assert.deepEqual(all.map((x) => x.message.startsWith(`${[wrongdate, notready, cannotopen][all.indexOf(x)].sentence} `)), [true, true, true]);
+    assert.ok(all[2].message.endsWith(cannotopen.small));
+  });
+});
+
 describe('when one was refused for its night', () => {
   it('stays until a check-in of the right night comes, longer than the desk is told', async () => {
     const { w, puller } = await rig();

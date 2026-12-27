@@ -731,7 +731,27 @@ function startJobPuller({ puller, bundles, log, setTimeoutFn = setTimeout, clear
   return stop;
 }
 
+/**
+ * Why no tag of the check-in page can print here, for the settings page (/health `warnings`), or an empty
+ * list. The words are the app window's own (electron-app/src/answer.js), so both say the same.
+ */
+function tagWarnings(status, now = Date.now()) {
+  const s = status || {};
+  const out = [];
+  if (s.staleNightAt > 0 && s.staleNightAt <= now && cc.churchNight(s.staleNightAt) === cc.churchNight(now)) {
+    out.push({ type: 'wrongDate', message: 'The date or time on this computer looks wrong. Name tags cannot print until that is right.' });
+  }
+  if (s.notLetIn === true) {
+    out.push({ type: 'notLetIn', message: 'Name tags are not coming in yet. The check-in website has not let this computer in.' });
+  }
+  if (s.failedAt > 0 && ['cannot-open', 'no-station-key'].includes(s.lastError)) {
+    out.push({ type: 'cannotOpen', message: 'Name tags are not printing. This computer cannot open the ones sent to it. Tell a director.' });
+  }
+  return out;
+}
+
 module.exports = {
+  tagWarnings,
   JOB_PULL_ROUTES, jobPullAllowed, JOB_ID_RE,
   createJournal, createJobPuller, createBundleSync, startJobPuller,
   STALE_NIGHT_SHOWN_MS, STALE_NIGHT_DETAIL,

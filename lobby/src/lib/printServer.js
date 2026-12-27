@@ -42,7 +42,7 @@ const CALL_TIMEOUT_MS = 20000;
 /**
  * @typedef {{ type?: string, message: string }} HealthWarning
  * @typedef {{ status: string, printer: string, version: string, warnings: HealthWarning[], rehearsal?: boolean,
- *   musicalTune?: { enabled?: boolean }, lobbySlides?: { tokenConfigured?: boolean }, spooler?: any }} Health
+ *   sync?: { signedIn?: boolean }, musicalTune?: { enabled?: boolean }, lobbySlides?: { tokenConfigured?: boolean }, spooler?: any }} Health
  * @typedef {{ found: true, health: Health } | { found: false, reason: 'unreachable' | 'not-ours' }} Probe
  */
 
@@ -259,6 +259,8 @@ export function validStartTime(startTime) {
  */
 export function healthSummary(health) {
   const lines = (health.warnings || []).map((w) => w.message);
+  // The print server cannot call this a warning (nothing is broken), but no tag of /checkin can print.
+  if (health.sync?.signedIn === false) lines.unshift('This computer is signed out. Tags from the check-in page cannot come in until someone signs it in, below.');
   if (health.rehearsal) lines.unshift('Rehearsal mode is on: every label prints with a TEST band and nothing is recorded.');
   return {
     tone: lines.length ? 'warn' : 'ok',

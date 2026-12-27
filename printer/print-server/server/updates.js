@@ -7,6 +7,7 @@ const lazy = require('./lazy');
 const events  = require('../events');
 const brand = require('../brand');
 const syncClient = require('../sync-client');
+const { tagWarnings } = require('../job-puller');
 const tonightRules = require('../tonight');
 const {
   REPORT_FRESH_MS, normalizedName, displayClub, splitFullName, historyIdentityKey, reportEntryIdentityKey,
@@ -106,6 +107,9 @@ app.get('/health', async (req, res) => {
       message: `The check-in service is not answering (next try in ${Math.max(1, Math.ceil(($relay.relayBrokenUntil - Date.now()) / 1000))} s). Screens may not update, and name tags cannot print without internet. Check the internet connection, and use the paper sheet at the desk.`,
     });
   }
+  // No tag of the check-in page can print: a wrong date, not let in, or tags it cannot open. The page said
+  // "Everything looks right" then. (Signed out is `sync.signedIn` below: the page has its own words for it.)
+  warnings.push(...tagWarnings($station.cloudStatus().jobs));
   // Every entry must be a {type, message} OBJECT. The settings page and the
   // status window render `w.message`, so a bare string arrived as `undefined`
   // and painted an EMPTY yellow box — the loudest warnings in the file were

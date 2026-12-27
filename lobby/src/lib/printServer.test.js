@@ -145,6 +145,13 @@ describe('the pure helpers', () => {
     expect(s.lines[0]).toMatch(/Rehearsal/);
   });
 
+  it('never says "Everything looks right" on a laptop that is signed out: no tag can come in', () => {
+    const out = healthSummary({ ...HEALTH, warnings: [], sync: { signedIn: false } });
+    expect(out).toMatchObject({ tone: 'warn', headline: '1 thing to check' });
+    expect(out.lines[0]).toMatch(/^This computer is signed out\. Tags from the check-in page cannot come in/);
+    expect(healthSummary({ ...HEALTH, warnings: [], sync: { signedIn: true } })).toMatchObject({ tone: 'ok', lines: [] });
+  });
+
   it('offers a reprint only for a check-in label', () => {
     expect(canReprint({ firstName: 'Maya' })).toBe(true);
     expect(canReprint({ firstName: 'Maya', isAward: true })).toBe(false);
