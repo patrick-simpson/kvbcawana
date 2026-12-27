@@ -607,14 +607,20 @@ describe('Help', () => {
   });
 
   it('nobody at the desk is sent to the TV\'s computer: they ask a director, and only a TV computer has the buttons', async () => {
-    for (const [name, steps, buttons] of [['print:ready', 1, []], ['both:ready', 4, ['Set up', 'Load it again', 'Show it now']], ['tv:up', 4, ['Set up', 'Load it again', 'Show it now']]]) {
+    for (const [name, steps, buttons] of [['print:ready', 1, []], ['both:ready', 4, ['What goes on the TV?', 'Load it again', 'Show it now']], ['tv:up', 4, ['What goes on the TV?', 'Load it again', 'Show it now']]]) {
       const w = await openWindow();
       await w.state(told(name));
       await w.turn('help', 'tv');
       assert.match(words(w.page().querySelector('.steps li')), /another computer.*Ask a director/);
       assert.equal(w.page().querySelectorAll('.steps .n').length, steps, name);
       assert.deepEqual(w.page().querySelector('.steps').querySelectorAll('button').map((b) => b.textContent), buttons, name);
-      if (steps === 4) assert.match(words(w.page()), /Show it now.? It puts the screen on the TV\. Nothing else changes\./);
+      if (steps !== 4) continue;
+      assert.match(words(w.page()), /Show it now.? It puts the screen on the TV\. Nothing else changes\./);
+      await w.press('What goes on the TV?');                  // that one question, not the list of everything that is set up
+      assert.equal(w.doc.body.getAttribute('data-page'), 'screen');
+      assert.equal(words(w.page().querySelector('h1')), 'What goes on the TV?');
+      await w.press('Back');
+      assert.equal(w.doc.body.getAttribute('data-page'), 'home');
     }
   });
 

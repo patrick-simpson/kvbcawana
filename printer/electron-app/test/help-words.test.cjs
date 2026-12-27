@@ -236,7 +236,8 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
     for (const [key, n] of Object.entries(help.names)) {
       if (n.where !== 'the KVBC Awana window') { assert.ok(!n.action && !n.page, `${key} is not in the window, but the card would show it as a button`); continue; }
       assert.ok(Boolean(n.action) !== Boolean(n.page), `${key}: one of action and page`);
-      if (n.page) { assert.equal(n.page, 'setup', key); continue; }
+      // One question about one thing. Never the whole of Set up: a volunteer has no business in there on a club night.
+      if (n.page) { assert.equal(n.page, 'screen', key); assert.match(read('electron-app/static/window/words.js'), new RegExp(`\\n    screen: '${n.text.replace('?', '\\?')}'`), 'its button is the title of that page'); continue; }
       assert.ok(Object.hasOwn(ACTIONS, n.action), `${key}: ${n.action} is not in window-actions.js`);
       assert.ok(!ACTIONS[n.action].values, `${key}: ${n.action} needs a value, and a card has none to give`);
       assert.equal(n.text, WORDS.buttons[n.action], key);

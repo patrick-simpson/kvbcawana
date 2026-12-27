@@ -55,11 +55,11 @@
       "where": "the KVBC Awana window",
       "action": "show-screen"
     },
-    "setup": {
-      "text": "Set up",
+    "whichscreen": {
+      "text": "What goes on the TV?",
       "in": "printer/electron-app/static/window/words.js",
       "where": "the KVBC Awana window",
-      "page": "setup"
+      "page": "screen"
     },
     "plus": {
       "text": "+",
@@ -190,8 +190,8 @@
       "title": "The TV shows the wrong thing.",
       "see": "A screen is wrong, frozen or dark.",
       "steps": [
-        "Does another computer run that TV? Ask a director to look at it.",
-        "Wrong page? Click [[setup]] and pick the right screen.",
+        "Does another computer run that TV? Ask a director.",
+        "Wrong page? Click [[whichscreen]] Tap the right screen, then Done.",
         "Frozen? Click [[reload]].",
         "Dark? Click [[shownow]]. It puts the screen on the TV. Nothing else changes."
       ],
