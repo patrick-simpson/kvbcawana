@@ -76,7 +76,7 @@ const SAY = Object.freeze({
     lookAgain: 'Look again',
     looked: 'Looked again. These are all of them.',
     stillNone: 'Looked again. There is still no label printer.',
-    untilDone: 'Not saved until you press Done.',
+    untilDone: 'Done saves this. Back and Close leave it as it was.',
 
     // what is this computer for?
     does: 'What is this computer for?',

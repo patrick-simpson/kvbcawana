@@ -38,7 +38,7 @@ describe('later: a list, and one thing at a time', () => {
       const w = await setUp(pc);
       await w.row(q).click();
       assert.equal(w.at(), q);
-      assert.match(w.all(), /Not saved until you press Done\./);
+      assert.match(w.all(), /Done saves this\. Back and Close leave it as it was\./);
       assert.doesNotMatch(w.all(), /Step \d/);
       for (const leave of [() => w.press('Back'), () => w.key('Escape')]) {
         await change(w);
@@ -47,6 +47,11 @@ describe('later: a list, and one thing at a time', () => {
         assert.deepEqual([w.at(), pc.saved.length, w.told()], ['setup', 0, null], q);
         await w.row(q).click();
       }
+      await change(w);
+      await w.press('Close');
+      assert.deepEqual([w.at(), pc.saved.length], ['home', 0], `${q}: Close saves nothing, as the line says`);
+      await w.turn('setup');
+      await w.row(q).click();
       await change(w);
       await w.send();
       assert.deepEqual(plain(pc.saved), [patch]);

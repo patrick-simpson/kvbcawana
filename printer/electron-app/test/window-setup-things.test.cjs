@@ -85,7 +85,7 @@ describe('the passphrase, while the part that prints is not running', () => {
     let says = { ok: false, say: 'It did not start. Restart this computer.', page: '', card: '' };
     const w = await setUp(pc, 'sign', 'setup', { act: () => says });
     await w.state(told('both:stopped'));
-    const asks = () => [Boolean(w.key_('passphrase')), Boolean(w.button('Done')), /Not saved until/.test(w.all())];
+    const asks = () => [Boolean(w.key_('passphrase')), Boolean(w.button('Done')), /Done saves this/.test(w.all())];
     assert.equal(w.button('Start printing'), null, 'nobody has asked for it yet');
     assert.deepEqual(asks(), [true, true, true]);
     await w.type('passphrase', pc.PASS);
@@ -175,7 +175,7 @@ describe('the TV', () => {
     const w = await setUp(pc, 'screen', 'setup');
     assert.match(w.all(), /Cast is on the TV now, so this stays as it is\./);
     assert.equal(w.page().querySelectorAll('input').length, 0);
-    assert.doesNotMatch(w.all(), /Not saved until/, 'there is nothing to save');
+    assert.doesNotMatch(w.all(), /Done saves this/, 'there is nothing to save');
     await w.send();
     assert.equal(w.at(), 'setup');
     assert.match(words(w.row('screen')), /Cast for now\. After it: Projector screen/);
