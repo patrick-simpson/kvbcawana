@@ -100,3 +100,43 @@ describe('what is sent to the Worker', () => {
     assert.doesNotMatch(src, /\$\{key\} already has a tag/);
   });
 });
+
+describe('what a start says about the key to the names', () => {
+  // The print server's config.js as text, on stand-ins: a start of the app, with what it writes to the console.
+  const SERVER = path.join(__dirname, '..', '..', 'print-server');
+  const KEY = Buffer.alloc(32, 7).toString('base64');
+  function start({ inFile, inStore }) {
+    const dir = tmp();
+    fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ printerName: 'Fake', ...(inFile ? { displayKey: inFile } : {}) }));
+    const said = [];
+    let key = '';
+    const events = { setDisplayKey: (v) => { key = v === KEY ? v : ''; return key !== ''; }, getDisplayKeyState: () => ({ configured: key !== '', kid: 'abcd1234' }) };
+    let kept = inStore ? { displayKey: inStore } : {};
+    const secretStores = {
+      pickSecrets: ({ displayKey }) => (displayKey ? { displayKey } : {}),
+      omitSecrets: ({ displayKey: _, ...rest }) => rest,
+      createSecretStore: () => ({ read: () => ({ ...kept }), write: (v) => { kept = secretStores.pickSecrets(v); return true; }, canEncrypt: () => true }),
+    };
+    const need = (name) => ({ '../events': events, '../security': { isSafePrinterName: () => true }, '../secret-store': secretStores, '../atomic-file': { renameWithRetrySync: fs.renameSync }, '../package.json': { version: '0.0.0' }, fs, path })[name];
+    const heard = (...a) => said.push(a.join(' '));
+    const config = {};
+    new Function('require', 'exports', 'module', '__dirname', 'process', 'console', fs.readFileSync(path.join(SERVER, 'server', 'config.js'), 'utf8'))(
+      need, config, { exports: config }, path.join(SERVER, 'server'), { env: { AWANA_DATA_DIR: dir }, platform: 'win32' }, { log: heard, warn: heard, error: heard });
+    const loading = said.splice(0).filter((line) => !line.startsWith('[church]'));
+    config.useSecretStorage({ safeStorage: {} });
+    return { loading, after: said, sealed: key === KEY };
+  }
+
+  it('a healthy computer, whose key comes with the secret store: loaded, once, and never "UNENCRYPTED"', () => {
+    const { loading, after, sealed } = start({ inStore: KEY });
+    assert.deepEqual([loading, after.length, sealed], [[], 1, true]);
+    assert.match(after[0], /^\[realtime\] Display key loaded \(kid abcd1234\)/);
+  });
+
+  it('no key at all is not said here (nothing is sent before the sign-in, and /health says it after); a key that is no key is', () => {
+    const none = start({});
+    assert.deepEqual([none.loading, none.after, none.sealed], [[], [], false]);
+    const bad = start({ inFile: 'not a key' });
+    assert.match(bad.loading.join(), /displayKey is INVALID/);
+  });
+});
