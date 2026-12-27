@@ -426,6 +426,14 @@ describe('stopping Cast', () => {
       assert.equal(words(says), 'Cast is how a visitor shows slides on the TV. Stop Cast ends only that.', `${name}: a word nobody knows, and what the button does`);
     }
     assert.ok(seen > 5, 'the troubles that hide the button are not here');
+    // The longest list (six lines) needs the room itself, or its last line runs under the foot of the window.
+    for (const [name, lines] of [['both:service+castout', 5], ['both:service+tvgone+castout', 6]]) {
+      const w = await openWindow();
+      await w.state(told(name));
+      assert.equal(told(name).answer.rows.length, lines, name);
+      assert.equal(Boolean(w.page().querySelector('#cast-is')), lines < 6, name);
+      assert.equal(w.button('Stop Cast').getAttribute('aria-describedby'), lines < 6 ? 'cast-is' : null, name);
+    }
     // The question about a test tag does not hide it either.
     const asked = await openWindow();
     await asked.state(told('both:castaway'));

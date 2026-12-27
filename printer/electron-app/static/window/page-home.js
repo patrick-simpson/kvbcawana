@@ -82,11 +82,13 @@ Pages.home = {
       const second = answer.second && !isByHand(answer.second) && actionButton(answer.second, '');
       const visitor = mayCast(state) && !(scene.solo && answer.rows.length === 1) && link(SAY.visitor, () => press('start-cast'), { key: 'start-cast' });
       const mayStop = mayStopCast(state);
+      // The longest list needs the room itself. What Cast is can wait; its button stays.
+      const castSaid = mayStop && answer.rows.length < 6;
       const quiet = [
         PRINTING_IS_FINE.includes(answer.id) && link(SAY.testTag, () => press('print-test-tag'), { key: 'print-test-tag' }),
         visitor,
         castIsUp(state) && link(SAY.controls, () => press('open-cast-controls'), { key: 'open-cast-controls' }),
-        mayStop && link(SAY.stopCast, () => press('stop-cast'), { key: 'stop-cast', 'aria-describedby': 'cast-is' }),
+        mayStop && link(SAY.stopCast, () => press('stop-cast'), { key: 'stop-cast', 'aria-describedby': castSaid ? 'cast-is' : null }),
       ].filter((a) => a && (!asking || a.getAttribute('data-key') === 'stop-cast'));
       if (SIGN_IN_HERE.includes(answer.id)) rows.push(form, second && el('div', { class: 'btns' }, second));
       else if (PRINTING_IS_FINE.includes(answer.id)) {
@@ -101,7 +103,7 @@ Pages.home = {
       // The question takes the place of the small lines only: the desk's own two buttons never go away for it.
       const question = asking && el('div', { class: 'asked' }, el('p', { class: 'ask' }, SAY.askTag), el('div', { class: 'btns' },
         button(SAY.yes, () => { asking = false; draw(); }, { look: 'small' }), button(SAY.no, () => app.go('help', 'stopped'), { look: 'small' })));
-      return [...rows, question, quiet.length > 0 && el('div', { class: 'quiet' }, quiet), mayStop && el('p', { class: 'hint cast-is', id: 'cast-is' }, SAY.castIs), toldPlace];
+      return [...rows, question, quiet.length > 0 && el('div', { class: 'quiet' }, quiet), castSaid && el('p', { class: 'hint cast-is', id: 'cast-is' }, SAY.castIs), toldPlace];
     }
 
     function jobs({ answer, scene }) {
