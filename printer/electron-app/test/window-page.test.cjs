@@ -167,6 +167,27 @@ describe('home shows the answer, whatever it is', () => {
     assert.ok(w.did.moves > 0);
   });
 
+  it('the scroll bar goes when the words fit again: they are measured without it', async () => {
+    // Seen in a real window 720 wide: after three things wrong at once the bar stayed, because it made the lines narrower and so longer.
+    const w = await openWindow();
+    w.resize(720, 640);
+    await w.state(told('both:service+wrongdate+practice'));
+    const home = w.page().querySelector('.home-in').parent;
+    let high = 490;
+    let down = 0;
+    const bar = () => home.dataset.scroll === 'yes';
+    Object.defineProperty(home, 'scrollTop', { get: () => down, set: (to) => { down = bar() ? to : 0; } });
+    Object.defineProperty(home.querySelector('.home-in'), 'offsetHeight', { get: () => { if (!bar()) down = 0; return high + (bar() ? 40 : 0); } });
+    await w.state(told('both:service+wrongdate+practice'));
+    assert.equal(home.dataset.scroll, 'yes');
+    home.scrollTop = 30;                                                    // somebody reads further down, and the next look finds the same
+    await w.state(told('both:service+wrongdate+practice'));
+    assert.deepEqual([home.dataset.scroll, home.scrollTop], ['yes', 30]);
+    high = 460;                                                             // this fits without the bar, and would not with it
+    await w.state(told('both:signedout'));
+    assert.equal(home.dataset.scroll, 'no');
+  });
+
   it('nothing flies in from a corner: what was not there is put in its place before it can be seen', async () => {
     const w = await openWindow();
     const stage = w.doc.querySelector('.stage');
