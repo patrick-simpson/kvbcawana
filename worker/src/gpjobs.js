@@ -28,11 +28,10 @@
 //
 // Storage (no name, no address, no key, ever in plain):
 //   gpjobs:state      {printed: {signup: at}, status: {signup: {print, drive, sheet, mail, at}},
-//                      cars: {signup: {n: [car numbers printed], none: [the places in the sign-up of
-//                      racers printed without a number], lost: sheets not known to have printed,
-//                      out: {job id: {at, n: the sheets on their way}}}},
+//                      cars: {signup: {sheets: {key: state}, from: {key: [the numbers before it]}, tags, seq}}
+//                      (a car's key and its sheet's state: keysOf()),
 //                      updates: {signup: [times]}, day, prints, leader, leaderLast}
-//   gpjob:j:<id>      {id, upload, kind, signup, parts, chars, next, pages, at, cars?, sent?, entry, printCars?, first?, extra?, mailed?}
+//   gpjob:j:<id>      {id, upload, kind, signup, parts, chars, next, pages, at, cars?, changedAt?, sent?, entry, sheets?: [[signup, key]], printCars?, first?, extra?, mailed?}
 //   gpjob:p:<id>:<n>  one piece of the browser's ciphertext (base64)
 
 import { withBcc } from './gpbcc.js';
@@ -52,12 +51,13 @@ const GP_FAMILY_PICKS_MAX = 16;
  * 41 one-racer sheets are about 2 MB of PDF (about 2.8 M base64 characters); 8 M leaves room. */
 export const GP_JOB_MAX_CHARS = 8 * 1024 * 1024;
 export const GP_UPDATE_MAX_CHARS = 16 * 1024;
-/** An upload not sent (or a sent job never collected) is deleted after this. */
+/** An upload not sent is deleted after this; a sent job can no longer be fetched (it is kept for its report, GP_JOB_LOST_MS). */
 export const GP_JOB_TTL_MS = 60 * 60 * 1000;
 /** A job sent this long ago that never reported back never will: it can no longer be fetched, and a run
  * ends after 10 minutes (grandprix-jobs.yml). Its sheets are missing (status()). */
 export const GP_JOB_LOST_MS = GP_JOB_TTL_MS + 10 * 60 * 1000;
-/** A sign-up this old with no print asked for (past a day's cap, or the page was closed): its sheets are missing. */
+/** A sign-up or a change this old with no print asked for (past a day's cap, or the page was closed): its sheets are missing.
+ * Before that they are still coming: the page asks only after it has sent the family's email. */
 export const GP_FIRST_PRINT_MS = 10 * 60 * 1000;
 /** Prints from one network in a day (as many as it may sign up, GP_CREATES_PER_NET_DAY: families at the
  * church share one network, and a volunteer signs up several), and from everywhere (paper and the free Actions minutes). */
@@ -67,7 +67,6 @@ export const GP_PRINTS_PER_DAY = 40;
 export const GP_LEADER_PRINTS_PER_DAY = 10;
 /** Update jobs (a change or a cancel) one sign-up may cause in a day. */
 export const GP_UPDATES_PER_SIGNUP_DAY = 6;
-/** Uploads waiting at once (each new one past this deletes the oldest). */
 /**
  * The Drive purge (owner 2026-12-11): when the season's sign-ups are deleted (the cron
  * GP_PURGE_DAYS after race day, or "Clear this season"), the job moves the season's race sheet
@@ -78,6 +77,7 @@ export const GP_UPDATES_PER_SIGNUP_DAY = 6;
 export const GP_PURGE_TRIES = 3;
 export const GP_PURGE_RETRY_MS = 15 * 60 * 1000;
 export const GP_PURGES_PER_DAY = 4;
+/** Uploads not sent yet at once (each new one past this deletes the oldest; a sent job is never deleted for room). */
 export const GP_JOBS_OPEN_MAX = 20;
 /** The family's email: at most this many bytes of PDFs (Graph takes 4 MB in one sendMail). */
 export const GP_MAIL_MAX_BYTES = 3 * 1024 * 1024;
@@ -149,21 +149,30 @@ export function familyMail(season, racers) {
 const sameCars = (a, b) => a.length === b.length && a.every((c, i) => (c?.n ?? null) === (b[i]?.n ?? null) && (!c?.league || !b[i]?.league || c.league === b[i].league));
 
 /**
- * Take the race sheets of these cars (all of them, or the places in `at`) as printed. A racer without a
- * number ("given at check-in") is kept by their place in the sign-up (carsChanged() follows it).
- * @param {any} st @param {string} signup @param {{ n: number|null, league: string }[]} cars @param {number[]} [at]
+ * A sign-up's race sheets, by car: `sheets[key]` is 'printed', {job, at} (on its way), 'lost' (not known to
+ * have printed: never tried again), 'due' (never printed: the next change may), 'check' (printed or not,
+ * nobody knows) or nothing (never asked for). A car's key is its number (never given twice), or a tag for a
+ * racer without one ("given at check-in"), who carsChanged() follows through a change. @param {any} rec @param {{ n: number|null }[]} cars
  */
-function markPrinted(st, signup, cars, at = cars.map((_, i) => i)) {
-  const rec = (st.cars[signup] ||= { n: [], none: [], lost: 0, out: {} });
-  for (const i of at) {
-    const n = cars[i].n;
-    if (typeof n !== 'number') { if (!rec.none.includes(i)) rec.none.push(i); } else if (!rec.n.includes(n)) rec.n.push(n);
+const keysOf = (rec, cars) => cars.map((c, i) => (typeof c.n === 'number' ? String(c.n) : (rec.tags[i] ||= `x${(rec.seq += 1)}`)));
+
+/**
+ * The record of a sign-up that has none. One printed by the Worker of before 2026-12-28 has its cars taken as
+ * printed, unless it was changed after that: then nobody knows, nothing is printed and the card says to check.
+ * @param {any} st @param {any} entry
+ */
+function newRec(st, entry) {
+  const rec = { sheets: {}, from: {}, tags: [], seq: 0 };
+  const at = st.printed[entry.id];
+  const p = st.status[entry.id]?.print;
+  if (at) {
+    const v = ['failed', 'skipped', 'none'].includes(p) ? 'lost' : Date.parse(entry.changedAt) > at ? 'check' : p === 'sending' ? { job: 'old', at } : 'printed';
+    for (const k of keysOf(rec, entry.cars)) rec.sheets[k] = v;
   }
+  if (entry.changedAt === entry.at) for (const c of entry.cars) if (typeof c.n === 'number') rec.from[c.n] = [];
   return rec;
 }
-
-/** The places of the cars whose sheet has never printed. @param {any} rec @param {{ n: number|null, league: string }[]} cars */
-const unprinted = (rec, cars) => cars.map((_, i) => i).filter((i) => (typeof cars[i].n === 'number' ? !rec.n.includes(cars[i].n) : !rec.none.includes(i)));
+const recOf = (/** @type {any} */ st, /** @type {any} */ entry) => (st.cars[entry.id] ||= newRec(st, entry));
 
 export class GpJobs {
   /**
@@ -231,15 +240,14 @@ export class GpJobs {
   }
 
   /**
-   * The change hook (grandprix.js change), just BEFORE the entry's cars change. A sign-up printed before
-   * the printed cars were kept (2026-12-27) has no record: those cars are taken as printed. Never throws.
-   * @param {{ id: string, cars: { n: number|null, league: string }[] }} entry
+   * The change hook (grandprix.js change), just BEFORE the entry's cars change: the sign-up has a record
+   * from here on (newRec). Never throws. @param {any} entry
    */
   async keepPrinted(entry) {
     try {
       const st = await this.state();
-      if (st.cars[entry.id] || !st.printed[entry.id]) return;
-      markPrinted(st, entry.id, entry.cars);
+      if (st.cars[entry.id]) return;
+      recOf(st, entry);
       await this.saveState(st);
     } catch {
       this.log('[gpjobs] the printed cars could not be kept');
@@ -247,23 +255,37 @@ export class GpJobs {
   }
 
   /**
-   * The change hook, just AFTER the entry's cars changed and in the same synchronous step: where the
-   * printed racers without a number are now. The page says each one's place before the change, `was`
-   * (null for a racer just added); a page of before says nothing, so the first ones of the league are
-   * taken as the printed ones. A new league is a new sheet. Never throws.
+   * The change hook, just AFTER the entry's cars changed and in the same synchronous step: each racer's sheet
+   * and the numbers they had before (`from`, newest first; null = had none) follow them; a racer taken off is
+   * forgotten. A kept racer names their number (`car`); one without a number their place before the change,
+   * `was` (null for a racer just added). A page of before says no `was`: the first ones of the league are taken
+   * as the kept ones, with no `from`. A new league is a new sheet. Never throws.
    * @param {string} signup @param {{ n: number|null, league: string }[]} before @param {{ n: number|null, league: string }[]} cars @param {any[]} racers as the page sent them
    */
   async carsChanged(signup, before, cars, racers) {
     const rec = this.st?.cars[signup];
     if (!rec) return;
-    const told = racers.some((x) => x.was !== undefined);
-    const left = rec.none.filter((/** @type {number} */ w) => before[w]);
-    rec.none = cars.map((_, i) => i).filter((i) => {
-      if (typeof cars[i].n === 'number') return false;
-      const k = left.findIndex((/** @type {number} */ w) => before[w].league === cars[i].league && (!told || w === racers[i].was));
-      if (k >= 0) left.splice(k, 1);
-      return k >= 0;
+    const was = keysOf(rec, before);
+    const left = before.map((_, w) => w).filter((w) => typeof before[w].n !== 'number');
+    const now = { sheets: {}, from: {}, tags: [] };
+    cars.forEach((c, i) => {
+      const r = racers[i];
+      const numbered = typeof r.car === 'number';
+      const told = numbered || r.was !== undefined;
+      const same = (/** @type {number} */ w) => before[w].league === c.league;
+      const w = numbered ? before.findIndex((b) => b.n === r.car) : left.find((x) => (told ? x === r.was : typeof c.n !== 'number' && same(x))) ?? -1;
+      if (left.includes(w)) left.splice(left.indexOf(w), 1);
+      const old = w >= 0 ? was[w] : '';
+      const key = typeof c.n === 'number' ? String(c.n) : old && !numbered && same(w) ? old : `x${(rec.seq += 1)}`;
+      if (typeof c.n !== 'number') now.tags[i] = key;
+      if (key === old && rec.sheets[old]) now.sheets[key] = rec.sheets[old];
+      if (key === old && numbered) { if (rec.from[old]) now.from[key] = rec.from[old]; }
+      else if (told) {
+        const n = numbered ? r.car : null;
+        now.from[key] = old ? [n, ...(rec.from[old] || []).filter((/** @type {any} */ x) => x !== n)] : [];
+      }
     });
+    Object.assign(rec, now);
     try { await this.saveState(this.st); } catch { this.log('[gpjobs] the printed cars could not be kept'); }
   }
 
@@ -274,20 +296,20 @@ export class GpJobs {
     await this.storage.delete(jobKey(job.id));
   }
 
-  /** A job by id; one past its time is deleted. @param {string} id */
+  /** A job by id; one past its time is no more (a sent one is kept for its report, sweep()). @param {string} id */
   async job(id) {
     if (!ID_RE.test(id || '')) return null;
     const job = await this.storage.get(jobKey(id));
-    if (job && this.now() - (job.at || 0) > GP_JOB_TTL_MS) { await this.drop(job); return null; }
+    if (job && this.now() - (job.at || 0) > GP_JOB_TTL_MS) { if (!job.sent) await this.drop(job); return null; }
     return job || null;
   }
 
-  /** Delete the old jobs; keep at most GP_JOBS_OPEN_MAX - 1 so a new one fits. */
+  /** Delete the old jobs; keep at most GP_JOBS_OPEN_MAX - 1 uploads not sent, so a new one fits. A sent job waits its turn or is running: it goes when it reports, or never will. */
   async sweep() {
     const all = [...(await this.storage.list({ prefix: 'gpjob:j:' })).values()].sort((a, b) => (a.at || 0) - (b.at || 0));
-    let left = all.length;
+    let left = all.filter((j) => !j.sent).length;
     for (const j of all) {
-      if (this.now() - (j.at || 0) > GP_JOB_TTL_MS || left >= GP_JOBS_OPEN_MAX) { await this.drop(j); left -= 1; }
+      if (this.now() - (j.sent || j.at || 0) > (j.sent ? GP_JOB_LOST_MS : GP_JOB_TTL_MS) || (!j.sent && left >= GP_JOBS_OPEN_MAX)) { await this.drop(j); if (!j.sent) left -= 1; }
     }
   }
 
@@ -330,10 +352,14 @@ export class GpJobs {
       if (ups.length >= GP_UPDATES_PER_SIGNUP_DAY) return fail('Too many changes today.', 429, { reason: 'busy' });
     }
     // `cars`: the sign-up's cars as the upload begins. One added after this is not in it.
-    return this.open({ kind, signup, chars, pages, net: netOf(ip), cars: r.entry.cars.map((/** @type {any} */ c) => ({ n: c.n, league: c.league })) });
+    return this.open({ kind, signup, chars, pages, net: netOf(ip), cars: r.entry.cars.map((/** @type {any} */ c) => ({ n: c.n, league: c.league })), changedAt: r.entry.changedAt });
   }
 
-  /** POST /v1/grandprix/jobs/leader {chars, pages} (a signed-in leader). @param {any} b */
+  /**
+   * POST /v1/grandprix/jobs/leader {chars, pages, cars?: [{signup, n, i, at}]} (a signed-in leader). `cars`: whose
+   * sheets they are, so the card stops asking for them and a change does not print them again. A racer without a
+   * number is known by their place `i` in the sign-up as it was changed `at`. @param {any} b
+   */
   async startLeader(b) {
     const chars = Number(b?.chars);
     const pages = Number(b?.pages);
@@ -341,7 +367,15 @@ export class GpJobs {
     if (!Number.isInteger(pages) || pages < 2 || pages > GP_LEADER_PAGES_MAX) return fail(`At most ${GP_LEADER_PAGES_MAX - 1} race sheets at once.`, 400, { reason: 'pages' });
     const st = await this.state();
     if (st.leader >= GP_LEADER_PRINTS_PER_DAY) return fail('Too many prints today.', 429, { reason: 'busy' });
-    return this.open({ kind: 'leader', signup: null, chars, pages });
+    const { data } = await this.grandPrix().list((await this.grandPrix().season()).season.season);
+    const sheets = [];
+    for (const c of Array.isArray(b?.cars) ? b.cars.slice(0, GP_LEADER_PAGES_MAX) : []) {
+      const e = data.list.find((/** @type {any} */ x) => x.id === c?.signup && !x.cancelled);
+      const i = !e ? -1 : typeof c.n === 'number' ? e.cars.findIndex((/** @type {any} */ x) => x.n === c.n) : c.at === e.changedAt && e.cars[c.i]?.n === null ? c.i : -1;
+      if (i >= 0) sheets.push([e.id, keysOf(recOf(st, e), e.cars)[i]]);
+    }
+    if (sheets.length) await this.saveState(st);
+    return this.open({ kind: 'leader', signup: null, chars, pages, sheets });
   }
 
   /** The job an upload secret opens, or a refusal. @param {string} id @param {any} b */
@@ -394,7 +428,7 @@ export class GpJobs {
     return { racers, emails: hh.e.filter((/** @type {any} */ e) => typeof e === 'string').slice(0, 4) };
   }
 
-  /** POST /v1/grandprix/jobs/:id/send {upload, key, household?, sibs?, cars?}: start the job. @param {string} id @param {any} b */
+  /** POST /v1/grandprix/jobs/:id/send {upload, key, household?, sibs?, cars?, at?}: start the job. @param {string} id @param {any} b */
   async send(id, b) {
     if (!this.configured()) return json({ ok: false, reason: 'not-configured' }, 503);
     const r = await this.byUpload(id, b);
@@ -420,59 +454,70 @@ export class GpJobs {
   async sendClaimed(job, key, b) {
     let entry = null;
     let extra = null;
+    /** @type {any} */
+    let e = null;
     let changedAgain = () => false;
     if (job.signup) {
       const { season } = await this.grandPrix().season();
       const doc = await this.grandPrix().list(season.season);
-      const e = doc.data.list.find((/** @type {any} */ x) => x.id === job.signup && !x.cancelled);
+      e = doc.data.list.find((/** @type {any} */ x) => x.id === job.signup && !x.cancelled);
       if (!e) { await this.drop(job); return fail('That sign-up is gone.', 404, { reason: 'not-found' }); }
       entry = GpJobs.entryOf(e);
       if (job.kind === 'print' && (await this.state()).printed[job.signup]) { await this.drop(job); return fail('This sign-up was printed already.', 409, { reason: 'printed' }); }
       // The names go by place in the sign-up: `cars`, the numbers they (and a first stack's sheets) were made
       // for, and the cars read above must still be the sign-up's, or a name could print on another racer's
-      // sheet. Racers only added after a first stack was drawn are left to their change's own update.
+      // sheet. Racers only added after a first stack was drawn are left to their change's own update. Racers
+      // without a number look alike, so with one of them it must be the very sign-up the page had (`at`, its changedAt).
       const made = Array.isArray(b?.cars) ? b.cars.map((/** @type {any} */ n) => ({ n })) : job.cars || entry.cars;
       const drawn = (/** @type {any[]} */ all) => (job.kind === 'print' ? all.slice(0, made.length) : all);
       const cars = entry.cars = drawn(entry.cars);
       const fam = await this.family(b, entry, season, job.signup);
       if (fam) extra = await sealWithKey(key, fam);
-      changedAgain = () => !made.length || !doc.data.list.includes(e) || !sameCars(drawn(e.cars), cars) || !sameCars(made, cars);
+      const at = typeof b?.at === 'string' ? b.at : job.changedAt ?? e.changedAt;
+      changedAgain = () => !made.length || (at !== e.changedAt && made.some((/** @type {any} */ c) => (c.n ?? null) === null)) || !doc.data.list.includes(e) || !sameCars(drawn(e.cars), cars) || !sameCars(made, cars);
     }
     // The state (held in memory, state()) read again right here, then checked and marked with no
     // await in between: another send's marks and counters are never written over with a stale copy.
     // Marked BEFORE the dispatch: one print per sign-up, ever (a failed start is not tried again).
     const st = await this.state();
-    if (job.kind === 'print' && st.printed[job.signup]) { await this.drop(job); return fail('This sign-up was printed already.', 409, { reason: 'printed' }); }
+    // (A leader may have printed one of them already: the rest are left to the card.)
+    if (job.kind === 'print' && (st.printed[job.signup] || Object.values(st.cars[job.signup]?.sheets || {}).some((v) => v !== 'due'))) { await this.drop(job); return fail('This sign-up was printed already.', 409, { reason: 'printed' }); }
     if (changedAgain()) { await this.drop(job); return fail('This sign-up was changed again. That change has its own update.', 409, { reason: 'changed-again' }); }
     const t = this.now();
     /** @type {any} */
-    let prints = {};   // an update: the cars to print now, and whether they are the sign-up's first stack
+    let prints = {};   // the sheets of this job; an update: the cars to print now, and whether they are the sign-up's first stack
+    const rec = e ? recOf(st, e) : null;
+    const keys = rec ? keysOf(rec, e.cars).slice(0, entry?.cars.length) : [];
+    const mark = (/** @type {number[]} */ at) => at.map((i) => { rec.sheets[keys[i]] = { job: job.id, at: t }; return [job.signup, keys[i]]; });
     if (job.kind === 'print') {
       st.printed[job.signup] = t;
       st.checked[job.signup] = t;   // printed by a page that sends its picks: repair() leaves it alone
-      const cars = entry?.cars || [];
-      markPrinted(st, job.signup, cars).out[job.id] = { at: t, n: cars.length };
+      prints = { sheets: mark(keys.map((_, i) => i)) };
       this.countPrint(st, job.net, t);
       st.status[job.signup] = { ...(st.status[job.signup] || {}), print: 'sending', at: t };
     } else if (job.kind === 'update') {
       st.updates[job.signup] = [...(st.updates[job.signup] || []).filter((/** @type {number} */ x) => t - x < DAY_MS), t];
-      // Printed, with no record of its cars (keepPrinted did not run): nothing is printed again.
-      const cars = entry?.cars || [];
-      const rec = markPrinted(st, job.signup, st.printed[job.signup] && !st.cars[job.signup] ? cars : []);
-      const add = unprinted(rec, cars);
+      // The numbers each racer had before, for their row in the spreadsheet: known here, whatever the page says or an earlier change never sent.
+      keys.forEach((k, i) => { if (rec.from[k]) entry.cars[i].from = rec.from[k]; });
+      const add = keys.map((_, i) => i).filter((i) => [undefined, 'due'].includes(rec.sheets[keys[i]]));
       // Past a day's cap the rows still follow; the sheets stay unprinted and status() says so.
-      if (add.length && this.printsLeft(st, job.net)) {
+      if (add.length && !this.printsLeft(st, job.net)) for (const i of add) rec.sheets[keys[i]] = 'due';
+      else if (add.length) {
         const first = !st.printed[job.signup];
-        markPrinted(st, job.signup, cars, add);
-        rec.out[job.id] = { at: t, n: add.length };   // until the job reports (done)
+        prints = { sheets: mark(add), printCars: add, ...(first ? { first } : {}) };
         this.countPrint(st, job.net, t);
         if (first) { st.printed[job.signup] = t; st.checked[job.signup] = t; }
         st.status[job.signup] = { ...(st.status[job.signup] || {}), ...(first ? { print: 'sending' } : {}), at: t };
-        prints = { printCars: add, ...(first ? { first } : {}) };
       }
     } else {
       st.leader += 1;
       st.leaderLast = { print: 'sending', at: t };
+      // One printed already (or that nobody knows of) stays so if this copy fails; one on its way in another job is that job's.
+      for (const [signup, key] of job.sheets || []) {
+        const r = st.cars[signup];
+        const v = r?.sheets[key];
+        if (r && !['printed', 'check'].includes(v) && !(t - v?.at <= GP_JOB_LOST_MS)) r.sheets[key] = { job: job.id, at: t };
+      }
     }
     await this.saveState(st);
     await this.storage.put(jobKey(job.id), { ...job, sent: t, entry, ...prints, ...(extra ? { extra } : {}) });
@@ -480,14 +525,21 @@ export class GpJobs {
     if (!d.ok) {
       const after = await this.state();
       if (job.kind === 'print' || prints.first) after.status[job.signup] = { ...(after.status[job.signup] || {}), print: 'failed', at: t };
-      const rec = after.cars[job.signup];
-      if (rec) { delete rec.out[job.id]; rec.lost += prints.printCars?.length || 0; }   // still marked, and `lost`: never tried again
+      this.settle(after, { ...job, ...prints }, () => 'lost');   // never tried again
       if (job.kind === 'leader') after.leaderLast = { print: 'failed', at: t };
       await this.saveState(after);
       await this.drop(job);
       return this.prints().dispatchFailed(d);
     }
     return json({ ok: true, family: extra ? 'added' : 'none' });
+  }
+
+  /** What became of a job's sheets: `to(i)` for the i-th of them still on its way in this job. @param {any} st @param {any} job @param {(i: number) => string} to */
+  settle(st, job, to) {
+    (job.sheets || []).forEach((/** @type {string[]} */ [signup, key], /** @type {number} */ i) => {
+      const rec = st.cars[signup];
+      if (rec?.sheets[key]?.job === job.id) rec.sheets[key] = to(i);
+    });
   }
 
   /**
@@ -624,8 +676,17 @@ export class GpJobs {
     const pick = (/** @type {any} */ v) => (STATES.includes(v) ? v : null);
     const st = await this.state();
     const t = this.now();
-    if (job.kind === 'leader') st.leaderLast = { print: pick(b?.print) || 'failed', at: t };
-    else if (job.kind === 'purge') {
+    if (job.kind === 'leader') {
+      const print = pick(b?.print) || 'failed';
+      st.leaderLast = { print, at: t };
+      for (const [signup, key] of print === 'sent' ? job.sheets || [] : []) {
+        const sheets = st.cars[signup]?.sheets;
+        const s = st.status[signup];
+        if (s?.short && ['printed', 'check'].includes(sheets?.[key])) s.short -= 1;   // missing by count only (repair())
+        if (sheets?.[key]) sheets[key] = 'printed';
+      }
+      this.settle(st, job, () => 'lost');
+    } else if (job.kind === 'purge') {
       const season = String(job.entry?.season || '');
       const was = st.purge[season] || {};
       const v = pick(b?.drive);
@@ -638,30 +699,27 @@ export class GpJobs {
       if (job.kind === 'missing' && pick(b?.print) === 'sent') delete next.short;   // repair(): the sheet left out has printed
       if (job.kind === 'print') {
         next.print = pick(b?.print) || 'failed';
-        // Fewer race sheets than cars (a racer whose name could not be read): the leaders' card says so.
-        const cars = (job.entry?.cars || []).length;
-        const short = Number.isInteger(b?.sheets) ? cars - b.sheets : 0;
+        // Fewer race sheets than cars, from a job that does not say which (`noSheet`): the leaders' card says how many.
+        const short = Number.isInteger(b?.sheets) && !(job.sheets && Array.isArray(b?.noSheet)) ? (job.entry?.cars || []).length - b.sheets : 0;
         if (next.print === 'sent' && short > 0) next.short = short; else delete next.short;
+        // Sent by the Worker of before 2026-12-28 and changed since: its sheets are known as `old` (newRec).
+        if (!job.sheets) { job.sheets = Object.keys(st.cars[job.signup]?.sheets || {}).map((k) => [job.signup, k]); job.id = 'old'; }
       }
-      const rec = st.cars[job.signup];
-      if (rec) delete rec.out[job.id];
-      if (job.printCars) {
-        if (job.first) next.print = pick(b?.print) || 'failed';
-        // `noSheet`: racers the job had no name for. They never printed, so their number is unmarked
-        // and a later change can print them. One without a number stays marked and `lost`: their place may
-        // be another's by now, whose sheet would print twice. A failed or unclear print stays marked too.
-        const no = job.printCars.filter((/** @type {number} */ i) => Array.isArray(b?.noSheet) && b.noSheet.includes(i));
-        const free = no.map((/** @type {number} */ i) => job.entry.cars[i].n).filter((/** @type {any} */ n) => typeof n === 'number');
-        const printed = pick(b?.print) === 'sent' ? job.printCars.length - no.length : 0;
-        if (rec) { rec.n = rec.n.filter((/** @type {number} */ n) => !free.includes(n)); rec.lost += job.printCars.length - free.length - printed; }
-        if (no.length === job.printCars.length) this.uncountPrint(st, job);
-      }
+      if (job.first) next.print = pick(b?.print) || 'failed';
+      // `noSheet`: racers the job had no name for. They never printed, so a later change can print them. One without
+      // a number stays `lost`: a page that does not say who is who could have it printed twice. So does a failed or unclear print.
+      const no = (Array.isArray(b?.noSheet) ? b.noSheet : []).filter((/** @type {any} */ i) => (job.printCars ? job.printCars.includes(i) : job.kind === 'print' && job.id === id && job.entry?.cars[i]));
+      this.settle(st, job, (i) => {
+        const at = job.printCars ? job.printCars[i] : i;
+        return no.includes(at) ? (typeof job.entry.cars[at].n === 'number' ? 'due' : 'lost') : pick(b?.print) === 'sent' ? 'printed' : 'lost';
+      });
+      if (job.printCars && no.length === job.printCars.length) this.uncountPrint(st, job);
       if (job.kind === 'cancel' && job.notMe) next.cancelSheet = pick(b?.print) || 'failed';   // the CANCEL CAR sheet (gpnotme.js)
       for (const k of ['drive', 'sheet', 'mail']) { const v = pick(b?.[k]); if (v && v !== 'none') next[k] = v; }
       st.status[job.signup] = next;
     }
     await this.saveState(st);
-    await this.drop(job);
+    await this.drop({ ...job, id });
     return json({ ok: true });
   }
 
@@ -670,23 +728,31 @@ export class GpJobs {
     const st = await this.state();
     const { season } = await this.grandPrix().season();
     const t = this.now();
-    // `short`, the sheets missing: left out of the first stack, lost, on a job that never reported back, or
-    // not printed at all. `adding`: a job with sheets is on its way.
+    // `short`, the sheets missing (`missing`: whose, by car number): lost, on a job that never reported back, or
+    // not printed at all. `adding`: some are on their way, or a change's page is still to ask for them.
+    // `check`: the sheets nobody knows about (newRec).
     const signups = { ...st.status };
     for (const e of (await this.grandPrix().list(season.season)).data.list) {
       if (e.cancelled) continue;
-      const rec = st.cars[e.id];
+      const rec = st.cars[e.id] || newRec(st, e);
       const s = { ...signups[e.id] };
-      const out = /** @type {any[]} */ (Object.values(rec?.out || {}));
-      const late = out.filter((o) => t - o.at > GP_JOB_LOST_MS);
-      let short = (s.short || 0) + (rec ? rec.lost + late.reduce((n, o) => n + o.n, 0) + unprinted(rec, e.cars).length : 0);
-      if (s.print === 'sending' && t - (st.printed[e.id] || 0) > GP_JOB_LOST_MS) {
-        s.print = 'none';
-        if (!late.length) short += e.cars.length;   // sent before the jobs on their way were kept (2026-12-27)
-      }
-      if (!rec && !st.printed[e.id] && this.configured() && t - Date.parse(e.at) > GP_FIRST_PRINT_MS) short = e.cars.length;
-      if (short) s.short = short;
-      if (out.length > late.length) s.adding = Math.max(...out.map((o) => o.at));
+      const changed = Date.parse(e.changedAt || e.at);
+      const missing = [];
+      let printed = 0; let check = 0; let coming = 0;
+      keysOf(rec, e.cars).forEach((k, i) => {
+        const v = rec.sheets[k];
+        if (v === 'printed') printed += 1;
+        else if (v === 'check') check += 1;
+        else if (v?.job && t - v.at <= GP_JOB_LOST_MS) coming = Math.max(coming, v.at);
+        else if (v || (this.configured() && t - changed > GP_FIRST_PRINT_MS)) missing.push(e.cars[i].n);
+        else if (this.configured() && (st.printed[e.id] || Object.keys(rec.sheets).length)) coming = Math.max(coming, changed);
+      });
+      if (printed) s.print = 'sent';
+      else if (s.print === 'sent' && !check || s.print === 'sending' && !coming) s.print = 'none';
+      if (missing.length && !s.short) s.missing = missing;
+      if (missing.length + (s.short || 0)) s.short = missing.length + (s.short || 0); else delete s.short;
+      if (coming) s.adding = coming;
+      if (check) s.check = check;
       if (Object.keys(s).length) signups[e.id] = s;
     }
     const p = st.purge[season.season] || {};

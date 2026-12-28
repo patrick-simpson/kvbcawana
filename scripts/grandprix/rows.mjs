@@ -43,24 +43,33 @@ export function findRow(rows, signup, car, names = {}) {
     : String(r[0]) === 'TBD' && String(r[1] || '') === String(names.first || '') && String(r[2] || '') === String(names.last || '')));
 }
 
+/** The row under the newest number a racer had before. @param {any[][]} rows @param {string} signup @param {any} x */
+function numberRow(rows, signup, x) {
+  for (const n of x.from || [x.prev]) {
+    const at = typeof n === 'number' && n !== x.car ? findRow(rows, signup, n) : -1;
+    if (at >= 0) return at;
+  }
+  return -1;
+}
+
 /**
- * The row a kept racer has under another number, -1 when none: their number before the change, or
- * "TBD" for one who had none (`kept`). A racer tapped from the family on file has no name in a change,
+ * The row a kept racer has under another number, -1 when none: a number they had before (`from`, newest
+ * first: a change that never reached the spreadsheet leaves the one before it there), or "TBD" for one who had none (`kept`). A racer tapped from the family on file has no name in a change,
  * so their TBD row is the one no named racer has, and only when there is just one of each.
  * @param {any[][]} rows @param {string} signup @param {any} x @param {any[]} racers all of the sign-up's
  */
 export function oldRow(rows, signup, x, racers) {
-  if (typeof x.prev === 'number') return x.prev === x.car ? -1 : findRow(rows, signup, x.prev);
-  if (!x.kept) return -1;
+  const had = numberRow(rows, signup, x);
+  if (had >= 0 || !x.kept) return had;
   if (x.first) return findRow(rows, signup, null, x);
   const named = racers.filter((o) => o.first).map((o) => findRow(rows, signup, null, o));
   const open = rows.map((_, i) => i).filter((i) => String(rows[i][9] || '') === signup && String(rows[i][0]) === 'TBD' && !ENDED.includes(rows[i][7]) && !named.includes(i));
-  return open.length === 1 && racers.filter((o) => o.kept && !o.first).length === 1 ? open[0] : -1;
+  return open.length === 1 && racers.filter((o) => o.kept && !o.first && findRow(rows, signup, o.car, o) < 0 && numberRow(rows, signup, o) < 0).length === 1 ? open[0] : -1;
 }
 
 /**
  * The plan for one job. `racers`: every racer of the sign-up that has a name, in order, each
- * {car, prev?, kept?, first?, last?, league, pays}; a racer without a name (picked from the family on
+ * {car, prev?, from?, kept?, first?, last?, league, pays}; a racer without a name (picked from the family on
  * file, in a change) takes the names its row already has.
  * @param {{ kind: 'print'|'update'|'cancel', signup: string, season: any, entry: any, racers: any[], emails?: string[], rows: any[][] }} o
  * @returns {{ updates: { index: number, values: any[] }[], appends: any[][], strike: number[], pdfs: any[] }}
@@ -84,14 +93,18 @@ export function planRows({ kind, signup, season, entry, racers, emails = [], row
     return { updates, appends, strike, pdfs };
   }
   const kept = new Set();
-  let unknown = false;   // a racer still signed up whose row cannot be told
+  let unknown = '';   // a racer still signed up whose row cannot be told: it is one of the 'TBD' ones, or 'any'
   for (const x of racers) {
     let at = findRow(rows, signup, x.car, x);
     const was = at >= 0 ? at : oldRow(rows, signup, x, racers);
     const old = rows[was];
     const first = x.first ?? (old ? String(old[1] || '') : '');
     const last = x.last ?? (old ? String(old[2] || '') : '');
-    if (!first && !last) { unknown ||= typeof x.prev !== 'number'; continue; }
+    if (!first && !last) {
+      if (!x.from && typeof x.prev === 'number') unknown = 'any';
+      else if (!x.from || x.kept || typeof x.car !== 'number') unknown ||= 'TBD';
+      continue;
+    }
     if (at < 0 && typeof x.car !== 'number') at = findRow(rows, signup, null, { first, last });
     const league = leagueName(season, x.league);
     const values = [
@@ -117,7 +130,7 @@ export function planRows({ kind, signup, season, entry, racers, emails = [], row
   if (kind === 'update') {
     rows.forEach((r, index) => {
       if (String(r[9] || '') !== signup || kept.has(index) || ENDED.includes(r[7])) return;
-      if (unknown && String(r[0]) === 'TBD') return;   // it may be theirs: never struck off by a guess
+      if (unknown === 'any' || (unknown && String(r[0]) === 'TBD')) return;   // it may be theirs: never struck off by a guess
       const values = [...r];
       while (values.length < 10) values.push('');
       values[7] = STATUS.removed;

@@ -349,7 +349,7 @@ export class GrandPrix {
     const mailed = entry.mailDue ? 'later' : await this.sendMail(season, entry, b.mail, b.token, false);
     await this.reminders?.signedUp(entry, b.mail);   // the address kept sealed for the reminders (gpreminder.js)
     await doc.save();
-    return json({ id: b.id, cars, mailed });
+    return json({ id: b.id, cars, mailed, changedAt: entry.changedAt });
   }
 
   /** GET /v1/grandprix/signups/:id. @param {string} id @param {string|null} token @param {string} ip */
@@ -369,7 +369,7 @@ export class GrandPrix {
     if (!key) return fail('Sign-ups are not set up.', 409, { reason: 'not-set-up' });
     const bad = GrandPrix.shape(b, key);
     if (bad) return fail('Send the change again.', 400, { reason: bad });
-    await this.jobs?.keepPrinted(r.entry);   // before the cars change: whose race sheets have printed (gpjobs.js)
+    await this.jobs?.keepPrinted(r.entry);   // before the cars change: the record of its race sheets (gpjobs.js)
     const t = this.now();
     const times = this.edits.get(id) || [];
     this.edits.set(id, times);
@@ -404,7 +404,7 @@ export class GrandPrix {
       const n = old && old.league === x.league ? old.n : GrandPrix.takeCar(doc.data, x.league);
       return { n, league: x.league, fee: x.fee };
     });
-    await this.jobs?.carsChanged(id, before, entry.cars, b.racers);   // the printed racers without a number (gpjobs.js)
+    await this.jobs?.carsChanged(id, before, entry.cars, b.racers);   // each racer's sheet follows them (gpjobs.js)
     entry.build = b.build;
     entry.changedAt = new Date(t).toISOString();
     await this.storage.put(`gp:s:${id}`, { leaders: b.leaders, parent: b.parent });
@@ -414,7 +414,7 @@ export class GrandPrix {
     const mailed = entry.mailDue ? 'later' : await this.sendMail(season, entry, b.mail, String(token), true);
     await this.reminders?.signedUp(entry, b.mail);   // build day unticked: no build-day reminder (gpreminder.js)
     await doc.save();
-    return json({ id, cars: entry.cars, mailed });
+    return json({ id, cars: entry.cars, mailed, changedAt: entry.changedAt });
   }
 
   /** DELETE /v1/grandprix/signups/:id: both copies deleted, the numbers retired. @param {string} id @param {string|null} token @param {string} ip */

@@ -10,7 +10,12 @@ describe('the Grand Prix print and Drive words', () => {
     expect(printWords({ print: 'sent', short: 1, adding: 1 }, true)).toBe('Printing…');
     expect(printWords({ short: 2 }, true)).toBe('2 race sheets are missing. Print them below.');
     expect(printWords({ print: 'none', short: 1 }, true)).toBe('1 race sheet is missing. Print it below.');
-    expect(printWords({ print: 'failed', short: 1, adding: 1 }, true)).toBe('Print failed');
+    // After a first stack that failed: the added one on its way, and whose sheets are missing.
+    expect(printWords({ print: 'failed', short: 1, adding: 1 }, true)).toBe('Printing…');
+    expect(printWords({ print: 'failed', short: 2, missing: [1, null] }, true)).toBe('Print failed. 2 race sheets are missing (#1, At check-in). Print them below.');
+    expect(printWords({ print: 'sent', short: 1, missing: [2] }, true)).toBe('Printed, but 1 race sheet is missing (#2). Print it below.');
+    // Changed after it printed, before anybody kept which sheets did.
+    expect(printWords({ print: 'sent', check: 3 }, true)).toBe('Printed, then changed. Check that every race sheet is there.');
     expect(printWords({ print: 'failed' }, true)).toBe('Print failed');
     expect(printWords({ print: 'skipped' }, true)).toBe('Print: not set up');
     expect(printWords(undefined, false)).toBe('Print: not set up');

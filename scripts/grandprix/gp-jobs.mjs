@@ -218,7 +218,11 @@ export async function run(env, deps = {}) {
       log(`Stack: ${pages} pages (the cover and ${pages - 1} race sheet${pages === 2 ? '' : 's'}).`);
       const cars = job.kind === 'print' && Array.isArray(job.entry?.cars) ? job.entry.cars.length : 0;
       if (pages - 1 < cars) log(`::warning::${cars - (pages - 1)} of the ${cars} racers have no race sheet in this stack. Print theirs from the Grand Prix card in /settings.`);
-      if (job.kind === 'print') out.sheets = pages - 1;
+      if (job.kind === 'print') {
+        out.sheets = pages - 1;
+        const none = racersOf(job, mine, fam).map((/** @type {any} */ x, /** @type {number} */ i) => (x.first ? -1 : i)).filter((/** @type {number} */ i) => i >= 0);
+        if (none.length && none.length === cars - out.sheets) out.noSheet = none;   // whose are missing
+      }
       out.print = await printStack(env, await doc.save(), job.season?.season || '', deps.send || sendMail);
     }
 
@@ -340,7 +344,10 @@ async function purgeDrive(env, job, dry, deps, get) {
   }
 }
 
-/** Every racer of the sign-up with what the rows need. @param {any} job @param {any} mine @param {any} fam */
+/**
+ * Every racer of the sign-up with what the rows need. The numbers each had before (`from`, newest first, null =
+ * had none) are the Worker's when it knows them; the page's own `prev` and `kept` are the last change's only,
+ * and a page of before 2026-12-28 gives them by place, not by racer. @param {any} job @param {any} mine @param {any} fam */
 export function racersOf(job, mine, fam) {
   if (job.kind === 'cancel') return [];
   const cars = job.entry?.cars || [];
@@ -349,8 +356,10 @@ export function racersOf(job, mine, fam) {
   for (const r of fam?.racers || []) byI.set(r.i, { ...byI.get(r.i), ...r });
   return cars.map((/** @type {any} */ c, /** @type {number} */ i) => {
     const r = byI.get(i) || {};
-    return { car: typeof c.n === 'number' ? c.n : null, prev: typeof r.prev === 'number' ? r.prev : null, league: c.league, pays: Boolean(c.fee),
-      ...(r.kept ? { kept: true } : {}), ...(typeof r.first === 'string' ? { first: r.first, last: String(r.last || '') } : {}) };
+    const from = Array.isArray(c.from) ? c.from : null;
+    const prev = from ? from[0] : r.prev;
+    return { car: typeof c.n === 'number' ? c.n : null, prev: typeof prev === 'number' ? prev : null, league: c.league, pays: Boolean(c.fee),
+      ...(from ? { from } : {}), ...((from ? from.includes(null) : r.kept) ? { kept: true } : {}), ...(typeof r.first === 'string' ? { first: r.first, last: String(r.last || '') } : {}) };
   });
 }
 

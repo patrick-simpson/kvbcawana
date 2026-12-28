@@ -120,9 +120,9 @@ export function splitRacers(racers, cars, picks = []) {
 /**
  * After a NEW sign-up: the copier stack and the spreadsheet's rows. Never throws.
  * @param {{ call: (m: string, p: string, b?: any) => Promise<{ status: number, body: any }>, id: string, season: any,
- *   kit: { PDFLib: any, fontkit: any, qrcode: any, fonts: any }, racers: any[], cars: any[], picks?: (string | undefined)[], email?: string, household?: string, now?: Date }} o
+ *   kit: { PDFLib: any, fontkit: any, qrcode: any, fonts: any }, racers: any[], cars: any[], at?: string, picks?: (string | undefined)[], email?: string, household?: string, now?: Date }} o
  */
-export async function gpPrintJob({ call, id, season, kit, racers, cars, picks = [], email = '', household = '', now = new Date() }) {
+export async function gpPrintJob({ call, id, season, kit, racers, cars, at, picks = [], email = '', household = '', now = new Date() }) {
   try {
     const { typed, sibs } = splitRacers(racers, cars, picks);
     const total = typed.length + sibs.length;
@@ -132,7 +132,7 @@ export async function gpPrintJob({ call, id, season, kit, racers, cars, picks = 
     if (pages + sibs.length > GP_STACK_PAGES_MAX) return 'failed';
     const payload = { v: 1, kind: 'print', racers: typed.map(({ i, first, last }) => ({ i, first, last })), email: String(email || ''), pdf: b64(pdf) };
     return upload(call, '/v1/grandprix/jobs', { signup: id, kind: 'print', pages: pages + sibs.length }, payload,
-      { cars: cars.map((c) => c.n ?? null), ...(household && sibs.length ? { household, sibs } : {}) });
+      { cars: cars.map((c) => c.n ?? null), at, ...(household && sibs.length ? { household, sibs } : {}) });
   } catch {
     return 'failed';
   }
@@ -143,10 +143,11 @@ export async function gpPrintJob({ call, id, season, kit, racers, cars, picks = 
  * never printed. `prev[i]`: the car number racer i had before the change (null for a racer just
  * added), so a racer whose league changed keeps their row's names; `kept[i]`: racer i was in the
  * sign-up before without a number ("given at check-in"). `picks` and `household`: racers
- * just tapped from the family on file, as gpPrintJob sends them.
- * @param {{ call: (m: string, p: string, b?: any) => Promise<{ status: number, body: any }>, id: string, racers: any[], cars: any[], prev?: (number | null)[], kept?: boolean[], picks?: (string | undefined)[], email?: string, household?: string }} o
+ * just tapped from the family on file, as gpPrintJob sends them. `at`: the answer's `changedAt`, the very
+ * sign-up these racers are (racers without a number look alike).
+ * @param {{ call: (m: string, p: string, b?: any) => Promise<{ status: number, body: any }>, id: string, racers: any[], cars: any[], at?: string, prev?: (number | null)[], kept?: boolean[], picks?: (string | undefined)[], email?: string, household?: string }} o
  */
-export async function gpUpdateJob({ call, id, racers, cars, prev = [], kept = [], picks = [], email = '', household = '' }) {
+export async function gpUpdateJob({ call, id, racers, cars, at, prev = [], kept = [], picks = [], email = '', household = '' }) {
   try {
     const { sibs } = splitRacers(racers, cars, picks);
     const list = racers.map((r, i) => (r && cars[i] ? {
@@ -154,14 +155,15 @@ export async function gpUpdateJob({ call, id, racers, cars, prev = [], kept = []
       ...(r.sib ? { sib: true } : { first: String(r.first || ''), last: String(r.last || '') }),
     } : null)).filter(Boolean);
     return upload(call, '/v1/grandprix/jobs', { signup: id, kind: 'update', pages: 0 }, { v: 1, kind: 'update', racers: list, email: String(email || '') },
-      { cars: cars.map((c) => c.n ?? null), ...(household && sibs.length ? { household, sibs } : {}) });
+      { cars: cars.map((c) => c.n ?? null), at, ...(household && sibs.length ? { household, sibs } : {}) });
   } catch {
     return 'failed';
   }
 }
 
 /**
- * A leader's stack: the chosen racers ({first, last, league, pays, car}), the same cover. `call`
+ * A leader's stack: the chosen racers ({first, last, league, pays, car, signup, i, at}), the same cover. The
+ * Worker hears whose sheets they are (sign-up, car number, place, the sign-up's `changedAt`; no name). `call`
  * is the leaders' signed-in one (the settings page's syncAuthed).
  * @param {{ call: (m: string, p: string, b?: any) => Promise<{ status: number, body: any }>, season: any, kit: any, racers: any[], now?: Date }} o
  */
@@ -169,7 +171,7 @@ export async function gpLeaderPrint({ call, season, kit, racers, now = new Date(
   try {
     if (!racers.length || racers.length + 1 > GP_LEADER_PAGES_MAX) return 'failed';
     const pdf = await stackPdf({ ...kit, season, racers, sheets: racers.length, now });
-    return upload(call, '/v1/grandprix/jobs/leader', { kind: 'leader', pages: racers.length + 1 }, { v: 1, kind: 'leader', pdf: b64(pdf) });
+    return upload(call, '/v1/grandprix/jobs/leader', { kind: 'leader', pages: racers.length + 1, cars: racers.map(({ signup, car, i, at }) => ({ signup, n: car ?? null, i, at })) }, { v: 1, kind: 'leader', pdf: b64(pdf) });
   } catch {
     return 'failed';
   }

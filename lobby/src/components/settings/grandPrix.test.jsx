@@ -142,6 +142,7 @@ describe('the card’s pure part', () => {
     const opened = new Map([[signups[0].id, record([{ first: 'Ada', last: 'Lovelace', league: 'junior', pays: false }, { first: 'Ben', last: 'Lovelace', league: 'senior', pays: false }])]]);
     const rows = racerRows(a, opened);
     expect(rows.map((r) => [r.car, r.first, r.league, r.fee])).toEqual([[1, 'Ada', 'Junior', false], [2, 'Ben', 'Senior', false], [3, '(sealed)', 'Junior', false], [4, '(sealed)', 'Adult', true], [5, '(sealed)', 'Senior', false]]);
+    expect(rows.slice(0, 2).map((r) => [r.signup, r.i, r.changedAt])).toEqual([[signups[0].id, 0, signups[0].changedAt], [signups[0].id, 1, signups[0].changedAt]]);   // whose sheet a leader prints
     const csv = rowsCsv(rows);
     expect(csv.split('\r\n')[0]).toBe('Car,First name,Last name,Age,League,Pays $5,Parent,Email,Build day,Signed up');
     expect(csv).toContain("'=pat@example.org");

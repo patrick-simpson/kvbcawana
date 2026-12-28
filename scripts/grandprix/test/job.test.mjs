@@ -232,6 +232,28 @@ test('a tapped racer who changed league: the name comes from their row, and the 
   }
 });
 
+test('a page of before gives the number before by place: the Worker knows better, and no sheet has another child\'s name', async () => {
+  // Zebulon #1 taken off and Oliver (tapped) moved from #2 to #50 in one save: the page says #50 was #1.
+  const { wire, key } = await sealJob({ v: 1, kind: 'update', email: '', racers: [{ i: 0, prev: 1, sib: true }] });
+  const w = stand({ job: { kind: 'update', signup: ID, pages: 0, season, entry: { at: NOW.toISOString(), build: true, cars: [{ n: 50, league: 'senior', fee: false, from: [2] }] }, ct: wire, extra: null, printCars: [0] } });
+  const google = fakeGoogle([[], [1, 'Zebulon', 'Racewell', 'Junior', 'No', 'Yes', 'x', 'Signed up', '', ID], [2, 'Oliver', 'Quillfeather', 'Junior', 'No', 'Yes', 'x', 'Signed up', '', ID]]);
+  const mails = [];
+  const a = await quiet(() => run({ ...ENV, GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google.client, now: () => NOW }));
+  assert.deepEqual([a.out.print, a.out.noSheet, mails.length], ['sent', [], 1]);
+  const want = await stackPdf({ ...kit, season, racers: [{ first: 'Oliver', last: 'Quillfeather', league: 'senior', pays: false, car: 50 }], sheets: 1, now: NOW });
+  assert.equal(Buffer.compare(Buffer.from(/JVBERi0[A-Za-z0-9+/=\r\n]+/.exec(mails[0].message)[0], 'base64'), Buffer.from(want)), 0);
+  assert.deepEqual(google.saved.map((x) => x.name), ['050 Quillfeather, Oliver.pdf']);
+  assert.deepEqual(google.appends.map((r) => [r[0], r[1], r[7]]), [[50, 'Oliver', 'Changed']]);
+});
+
+test('a first stack with a racer it has no name for: the job says whose sheet is missing', async () => {
+  const { body, key } = await printJob({ family: false });
+  body.entry.cars.push({ n: 50, league: 'senior', fee: false });
+  const w = stand({ job: body });
+  const r = await quiet(() => run({ ...ENV, GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async () => {}, google: async () => fakeGoogle().client, now: () => NOW }));
+  assert.deepEqual([r.out.print, r.out.sheets, r.out.noSheet], ['sent', 1, [1]]);
+});
+
 test('the workflow keeps every waiting job, one running at a time: a waiting print is never cancelled by the next', () => {
   const yml = fs.readFileSync(path.resolve(HERE, '../../../.github/workflows/grandprix-jobs.yml'), 'utf8').replace(/\r\n/g, '\n');
   assert.match(yml, /\nconcurrency:\n  group: grandprix-jobs\n  queue: max\n/);

@@ -130,6 +130,7 @@ describe('Grand Prix: signing up', () => {
     const a = await s.signUp(2);
     expect(a.r.status).toBe(200);
     expect(a.r.body.cars).toEqual([{ n: 1, league: 'junior', fee: false }, { n: 50, league: 'senior', fee: false }]);
+    expect(a.r.body.changedAt).toMatch(/^2\d{3}-.*Z$/);   // the page says it back with the race sheets (gpjobs.js)
     expect(a.r.body.mailed).toBe('sent');
     const b = await s.signUp(1, { ip: '10.0.0.2' });
     expect(b.r.body.cars.map((c) => c.n)).toEqual([2]);

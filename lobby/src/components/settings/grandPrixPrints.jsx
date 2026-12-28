@@ -41,7 +41,7 @@ export function GrandPrixPrints({ admin, rows, loadKit }) {
   const max = status?.limits?.pages || 40;
 
   const print = async () => {
-    const list = racers.filter((_, i) => picked.has(i)).map((r) => ({ first: r.first, last: r.last, league: r.leagueId, pays: Boolean(r.fee), car: r.car }));
+    const list = racers.filter((_, i) => picked.has(i)).map((r) => ({ first: r.first, last: r.last, league: r.leagueId, pays: Boolean(r.fee), car: r.car, signup: r.signup, i: r.i, at: r.changedAt }));
     if (!list.length) return;
     setBusy(true);
     setNote('Making the PDF…');

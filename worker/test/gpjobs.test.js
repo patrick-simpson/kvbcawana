@@ -8,7 +8,7 @@ import { everything, memoryStore, plainWords, signInV2 } from './helpers.js';
 import { bodyCapFor } from '../src/index.js';
 import { GrandPrix } from '../src/grandprix.js';
 import {
-  GP_FIRST_PRINT_MS, GP_JOB_LOST_MS, GP_JOBS_WORKFLOW, GP_PRINTS_PER_DAY, GP_MAIL_BODY_MAX, GP_PURGE_RETRY_MS, GP_PURGE_TRIES, GP_MAIL_SUBJECT, GP_PRINTS_PER_NET_DAY, GP_UPDATES_PER_SIGNUP_DAY, openWithKey, sealWithKey, splitName,
+  GP_FIRST_PRINT_MS, GP_JOB_LOST_MS, GP_JOB_TTL_MS, GP_JOBS_OPEN_MAX, GP_JOBS_WORKFLOW, GP_PRINTS_PER_DAY, GP_MAIL_BODY_MAX, GP_PURGE_RETRY_MS, GP_PURGE_TRIES, GP_MAIL_SUBJECT, GP_PRINTS_PER_NET_DAY, GP_UPDATES_PER_SIGNUP_DAY, openWithKey, sealWithKey, splitName,
 } from '../src/gpjobs.js';
 import { GP_SEASON_DEFAULT, purgeAt } from '../../shared/grandPrix.js';
 import { newSignupSecrets, tokenHash } from '../../shared/grandPrixCrypto.js';
@@ -342,8 +342,13 @@ describe('the Grand Prix print job', () => {
     expect(await first(s, su)).toBe('sent');
     await done(s, (await lastJob(s)).id, { print: 'sent', sheets: 1 });
     await change(s, su, [kept(1), added()]);
-    // Until the update comes (the page may be closed), the leaders' card says a sheet is missing.
-    expect((await card(s, su)).short).toBe(1);
+    // The page asks for the sheet only after it has sent the family's email: until then it is on its way. When
+    // no update comes (the page was closed), the leaders' card says after a few minutes that it is missing.
+    expect(await card(s, su)).toEqual(expect.objectContaining({ print: 'sent', adding: s.now() }));
+    expect((await card(s, su)).short).toBeUndefined();
+    s.tick(GP_FIRST_PRINT_MS + 1);
+    expect(await card(s, su)).toMatchObject({ print: 'sent', short: 1, missing: [2] });
+    expect((await card(s, su)).adding).toBeUndefined();
     expect(await update(s, su, ['Zebulon', 'Oliver'], { prev: [1, null] })).toBe('sent');
     const j = await lastJob(s);
     expect(j.body).toMatchObject({ kind: 'update', printCars: [1], entry: { cars: [{ n: 1 }, { n: 2 }] } });
@@ -634,7 +639,7 @@ describe('the Grand Prix print job', () => {
     s.tick(GP_FIRST_PRINT_MS);
     expect(await card(s, su)).toBeUndefined();
     s.tick(1);
-    expect(await card(s, su)).toEqual({ short: 2 });
+    expect(await card(s, su)).toEqual({ short: 2, missing: [1, 50] });
     // Printing not set up: the card says that, not that sheets are missing.
     const off = await setup({ env: { HANDBOOK_TOKEN: MACHINE } });
     const x = await off.signUp([['junior', false]]);
@@ -661,6 +666,258 @@ describe('the Grand Prix print job', () => {
     await update(s, su, ['Zebulon', record()[1], 'Jo']);
     await done(s, (await lastJob(s)).id, { print: 'sent', noSheet: [1] });
     expect(st.prints).toBe(2);
+  });
+
+  // ── the second check (2026-12-27) ──
+
+  /** A leader's print from the card, of these places of the sign-up. */
+  const leaderPrint = async (s, su, places) => {
+    const e = (await s.core.grandPrix.admin()).signups.find((x) => x.id === su.id);
+    const racers = places.map((i) => ({ ...typed('Zebulon'), car: e.cars[i].n, signup: e.id, i, at: e.changedAt }));
+    return gpLeaderPrint({ call: (m, p, b) => s.raw(m, p, b, { Authorization: `Bearer ${s.session}` }), season: GP_SEASON_DEFAULT, kit, racers });
+  };
+  const noNumbers = async (s, ...leagues) => {   // the leagues' numbers are used up
+    const doc = await s.core.grandPrix.list(GP_SEASON_DEFAULT.season);
+    for (const l of leagues) doc.data.next[l] = l === 'junior' ? 50 : 100;
+  };
+
+  it("a leader's print is that sheet's print: the card stops asking for it, and no change prints it again", async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false], ['junior', false]]);
+    s.tick(GP_FIRST_PRINT_MS + 1);
+    expect((await card(s, su)).missing).toEqual([1, 2]);
+    expect(await leaderPrint(s, su, [0, 1])).toBe('sent');
+    expect(await card(s, su)).toMatchObject({ adding: s.now() });
+    expect((await card(s, su)).short).toBeUndefined();
+    const j = await lastJob(s);
+    expect(j.body.kind).toBe('leader');
+    await done(s, j.id, { print: 'sent' });
+    expect(await card(s, su)).toEqual({ print: 'sent' });
+    // The page's own first stack, come late, is refused; a change prints the added one only.
+    expect(await first(s, su, ['Zebulon', 'Oliver'])).toBe('printed');
+    await change(s, su, [kept(1), kept(2), added()]);
+    expect(await update(s, su, ['Zebulon', 'Oliver', 'Jo'])).toBe('sent');
+    expect((await lastJob(s)).body.printCars).toEqual([2]);
+    // Lost with a print that never reported back: a leader's print that failed leaves it missing, one that worked clears it.
+    s.tick(GP_JOB_LOST_MS + 1);
+    expect(await card(s, su)).toMatchObject({ print: 'sent', missing: [3], short: 1 });
+    await leaderPrint(s, su, [0, 2]);
+    await done(s, (await lastJob(s)).id, { print: 'failed' });
+    expect(await card(s, su)).toMatchObject({ print: 'sent', missing: [3], short: 1 });
+    await leaderPrint(s, su, [2]);
+    await done(s, (await lastJob(s)).id, { print: 'sent' });
+    expect((await card(s, su)).short).toBeUndefined();
+    expect(everything(s.storage)).not.toMatch(plainWords(NAMES));
+  });
+
+  it("a leader's print of a racer without a number: known by their place, only in the sign-up as the leader saw it", async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false]]);
+    await noNumbers(s, 'junior');
+    s.tick(1);
+    await change(s, su, [kept(1), { ...added(), was: null }]);
+    const real = s.core.grandPrix.admin.bind(s.core.grandPrix);
+    const seen = await real();
+    s.tick(1);
+    await change(s, su, [kept(1), { ...added(), was: null }]);   // another racer in the same place
+    s.core.grandPrix.admin = async () => seen;
+    await leaderPrint(s, su, [1]);
+    await done(s, (await lastJob(s)).id, { print: 'sent' });
+    s.core.grandPrix.admin = real;
+    s.tick(GP_FIRST_PRINT_MS + 1);
+    expect((await card(s, su)).missing).toEqual([1, null]);
+    await leaderPrint(s, su, [1]);
+    await done(s, (await lastJob(s)).id, { print: 'sent' });
+    expect(await card(s, su)).toMatchObject({ print: 'sent', missing: [1] });
+  });
+
+  it('after a first stack that failed: a racer added is on their way, then printed, and the card says whose sheet is missing', async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false]]);
+    await first(s, su);
+    await done(s, (await lastJob(s)).id, { print: 'failed', sheets: 1 });
+    expect(await card(s, su)).toMatchObject({ print: 'failed', short: 1, missing: [1] });
+    await change(s, su, [kept(1), added()]);
+    await update(s, su, ['Zebulon', 'Oliver']);
+    const j = await lastJob(s);
+    expect(j.body.printCars).toEqual([1]);
+    expect(await card(s, su)).toMatchObject({ print: 'failed', adding: s.now() });
+    await done(s, j.id, { print: 'sent', noSheet: [] });
+    expect(await card(s, su)).toMatchObject({ print: 'sent', short: 1, missing: [1] });
+    // Past the day's cap: missing too.
+    await change(s, su, [kept(1), kept(2), added()]);
+    (await s.core.gpJobs.state()).prints = GP_PRINTS_PER_DAY;
+    await update(s, su, ['Zebulon', 'Oliver', 'Jo']);
+    expect(await card(s, su)).toMatchObject({ print: 'sent', short: 2, missing: [1, 3] });
+  });
+
+  it('a job sent is never deleted to make room, and is still there to report after the hour', async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false]]);
+    await first(s, su);
+    const j = await lastJob(s);
+    // More families than the open uploads may be, all waiting their turn; then as many uploads never sent.
+    for (let i = 0; i < GP_JOBS_OPEN_MAX + 2; i += 1) { const x = await s.signUp([['junior', false]]); await update(s, x, ['Oliver']); }
+    const y = await s.signUp([['junior', false]]);
+    for (let i = 0; i < GP_JOBS_OPEN_MAX + 2; i += 1) expect((await s.callAs(y.token)('POST', '/v1/grandprix/jobs', { signup: y.id, kind: 'update', pages: 0, chars: 400 })).status).toBe(200);
+    expect((await s.machine('GET', `/v1/grandprix/jobs/${j.id}`)).status).toBe(200);
+    const open = () => [...s.storage.map.entries()].filter(([k]) => k.startsWith('gpjob:j:')).map(([, v]) => v);
+    expect(open().filter((x) => !x.sent)).toHaveLength(GP_JOBS_OPEN_MAX);
+    // Read at 59 minutes; another family signs up at 61; then it reports.
+    s.tick(GP_JOB_TTL_MS + 60_000);
+    expect((await s.machine('GET', `/v1/grandprix/jobs/${j.id}`)).status).toBe(404);
+    const z = await s.signUp([['junior', false]]);
+    await update(s, z, ['Oliver']);
+    expect(open().filter((x) => !x.sent)).toHaveLength(0);
+    await done(s, j.id, { print: 'sent', sheets: 1 });
+    s.tick(GP_JOB_LOST_MS);
+    expect(await card(s, su)).toMatchObject({ print: 'sent' });
+    expect((await card(s, su)).short).toBeUndefined();
+    // One that never reports goes in the end.
+    const w = await s.signUp([['junior', false]]);
+    s.tick(1);
+    await update(s, w, ['Oliver']);
+    expect(open()).toHaveLength(1);
+  });
+
+  it('the numbers a racer had before go with an update, an update never sent and a page of before included', async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false], ['junior', false]]);
+    await first(s, su, ['Zebulon', 'Oliver']);
+    await change(s, su, [kept(1), kept(2, 'senior')]);   // no update sent
+    await change(s, su, [kept(1), kept(50, 'senior'), { ...added(), was: null }]);
+    await update(s, su, ['Zebulon', record()[1], 'Jo'], { prev: [1, 50, null] });
+    let j = await lastJob(s);
+    expect(j.body.printCars).toEqual([1, 2]);
+    expect(j.body.entry.cars.map((c) => c.from)).toEqual([[], [2], []]);
+    // One taken off and the next one moved in one save: whatever the page says (`prev` by place), #51 was #50.
+    await change(s, su, [kept(50, 'junior')]);
+    await update(s, su, [record()[1]], { prev: [1] });
+    j = await lastJob(s);
+    expect(j.body.entry.cars).toMatchObject([{ n: 4, from: [50, 2] }]);
+    expect((await carsOf(s, su.id))[0].from).toBeUndefined();
+    // Without a number: null, and none for a racer a page of before says nothing about.
+    await noNumbers(s, 'junior', 'senior');
+    await change(s, su, [kept(4, 'senior')]);
+    await change(s, su, [{ ...added('senior'), was: 0 }, { ...added('senior'), was: null }]);
+    s.tick(1);
+    await update(s, su, ['Oliver', 'Jo']);
+    expect((await lastJob(s)).body.entry.cars.map((c) => c.from)).toEqual([[null, 4, 50, 2], []]);
+    await change(s, su, [added('senior'), added('senior')]);
+    await update(s, su, ['Oliver', 'Jo']);
+    expect((await lastJob(s)).body.entry.cars.map((c) => c.from)).toEqual([undefined, undefined]);
+  });
+
+  it('racers without a number look alike: names made for the sign-up as it was before are refused, and each gets their sheet', async () => {
+    const s = await setup();
+    await noNumbers(s, 'junior', 'senior');
+    const none = (league, was) => ({ ...added(league), was });
+    const at = async (su) => (await s.core.grandPrix.list(GP_SEASON_DEFAULT.season)).data.list.find((e) => e.id === su.id).changedAt;
+    // (a) One added, then swapped for another in a second tab before the first one's update went.
+    const a = await s.signUp([['junior', false]]);
+    await first(s, a);
+    await change(s, a, [none('junior', 0), none('junior', null)]);
+    const was = await at(a);
+    s.tick(1);
+    await change(s, a, [none('junior', 0), none('junior', null)]);
+    expect(await update(s, a, ['Zebulon', 'Oliver'], { at: was })).toBe('failed');
+    expect(await update(s, a, ['Zebulon', 'Jo'], { at: await at(a) })).toBe('sent');
+    expect((await lastJob(s)).body.printCars).toEqual([1]);
+    // (b) Moved to another full league while the first stack went up, from a page that says no `at` too.
+    const b = await s.signUp([['junior', false]]);
+    const call = s.callAs(b.token);
+    const slow = async (m, p, body) => { if (p.endsWith('/send')) { s.tick(1); await change(s, b, [none('senior', 0)]); } return call(m, p, body); };
+    expect(await gpPrintJob({ call: slow, id: b.id, season: GP_SEASON_DEFAULT, kit, racers: [typed('Zebulon')], cars: await carsOf(s, b.id) })).toBe('failed');
+    expect(await update(s, b, ['Zebulon'])).toBe('sent');
+    expect((await lastJob(s)).body.printCars).toEqual([0]);
+  });
+
+  it('a printed racer moved to a full league as one there leaves: a new sheet, never taken for the one who left', async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false], ['senior', false]]);
+    await noNumbers(s, 'senior');
+    (await carsOf(s, su.id))[1].n = null;
+    await first(s, su, ['Zebulon', 'Oliver']);
+    await change(s, su, [kept(1, 'senior')]);
+    await update(s, su, ['Zebulon']);
+    expect((await lastJob(s)).body.printCars).toEqual([0]);
+  });
+
+  it('a racer taken off is no longer missing, lost or on a job that never reported', async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false]]);
+    await first(s, su);
+    await done(s, (await lastJob(s)).id, { print: 'sent', sheets: 1 });
+    await change(s, su, [kept(1), added()]);
+    await update(s, su, ['Zebulon', 'Oliver']);
+    await done(s, (await lastJob(s)).id, { print: 'failed', noSheet: [] });
+    expect((await card(s, su)).short).toBe(1);
+    await change(s, su, [kept(1)]);
+    expect((await card(s, su)).short).toBeUndefined();
+    const b = await s.signUp([['junior', false], ['junior', false]]);
+    await first(s, b, ['Zebulon', 'Oliver']);
+    s.tick(GP_JOB_LOST_MS + 1);
+    expect((await card(s, b)).short).toBe(2);
+    await change(s, b, [kept(4)]);
+    expect((await card(s, b)).missing).toEqual([4]);
+  });
+
+  it('a first stack with nobody to name, then a stack that prints: the card says printed', async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false]]);
+    await update(s, su, [record()[1]]);
+    await done(s, (await lastJob(s)).id, { print: 'none', noSheet: [0] });
+    expect(await card(s, su)).toMatchObject({ print: 'none', short: 1 });
+    await change(s, su, [added()]);
+    await update(s, su, ['Zebulon']);
+    await done(s, (await lastJob(s)).id, { print: 'sent', noSheet: [] });
+    expect(await card(s, su)).toMatchObject({ print: 'sent' });
+    expect((await card(s, su)).short).toBeUndefined();
+  });
+
+  it('a sign-up changed by the Worker of before after it printed: nothing prints by a guess, and the card says to check', async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false], ['junior', false]]);
+    const st = await s.core.gpJobs.state();
+    st.printed[su.id] = s.now(); st.checked[su.id] = s.now(); st.status[su.id] = { print: 'sent' };
+    expect(await card(s, su)).toEqual({ print: 'sent' });
+    (await s.core.grandPrix.list(GP_SEASON_DEFAULT.season)).data.list[0].changedAt = new Date(s.now() + 1).toISOString();
+    expect(await card(s, su)).toMatchObject({ check: 2 });
+    s.tick(1000);
+    await change(s, su, [kept(1), kept(2), added()]);
+    await update(s, su, ['Zebulon', 'Oliver', 'Jo']);
+    const j = await lastJob(s);
+    expect(j.body.printCars).toEqual([2]);
+    await done(s, j.id, { print: 'sent', noSheet: [] });
+    expect(await card(s, su)).toMatchObject({ check: 2 });
+    // The leader prints them: nothing left to check.
+    await leaderPrint(s, su, [0, 1]);
+    await done(s, (await lastJob(s)).id, { print: 'sent' });
+    expect((await card(s, su)).check).toBeUndefined();
+    // Failed before: missing, not printed.
+    const b = await s.signUp([['junior', false]]);
+    st.printed[b.id] = s.now(); st.status[b.id] = { print: 'failed' };
+    expect(await card(s, b)).toMatchObject({ print: 'failed', missing: [4] });
+    // On its way when the new Worker came, and the sign-up changed before it reported.
+    const c = await s.signUp([['junior', false]]);
+    st.printed[c.id] = s.now(); st.checked[c.id] = s.now(); st.status[c.id] = { print: 'sending' };
+    const id = 'c'.repeat(16);
+    await s.storage.put(`gpjob:j:${id}`, { id, kind: 'print', signup: c.id, parts: 0, at: s.now(), sent: s.now(), entry: { cars: [{ n: 5, league: 'junior' }] } });
+    await change(s, c, [kept(5), added()]);
+    await done(s, id, { print: 'sent', sheets: 1 });
+    expect(s.storage.map.has(`gpjob:j:${id}`)).toBe(false);
+    s.tick(GP_JOB_LOST_MS + 1);
+    expect(await card(s, c)).toMatchObject({ print: 'sent', missing: [6] });
+  });
+
+  it('a first stack that names whose sheet it lacks: the card says which, and a later change prints it', async () => {
+    const s = await setup();
+    const su = await s.signUp();
+    await first(s, su, ['Zebulon', 'Oliver']);
+    await done(s, (await lastJob(s)).id, { print: 'sent', sheets: 1, noSheet: [1] });
+    expect(await card(s, su)).toMatchObject({ print: 'sent', short: 1, missing: [50] });
+    await update(s, su, ['Zebulon', 'Oliver']);
+    expect((await lastJob(s)).body.printCars).toEqual([1]);
   });
 
   it("a leader's stack: signed in only, the same cover, capped per day", async () => {

@@ -2546,9 +2546,9 @@ by "Clear this season".
 | Route | Auth | Body | Answer |
 |---|---|---|---|
 | `GET /v1/grandprix` | public | | `{season, open, why: '' \| 'not-set-up' \| 'closed' \| 'deadline' \| 'full', closesAt, raceAt, pub, kid, mail}` |
-| `POST /v1/grandprix/signups` | public | `{id, token, racers: [{league, fee}], build, leaders, parent, mail?: {email, key}, website}` (the league is the parent's choice from four: Junior, Senior, Adult League free, Adult League $5) | `{id, cars: [{n, league, fee}], mailed: 'sent' \| 'off' \| 'failed' \| 'none' \| 'limit'}`; 400 `refused` / `bad` / `racers` / `unsealed`; 409 `deadline` / `closed` / `full` (`left`) / `not-set-up` / `taken`; 429 `busy` |
+| `POST /v1/grandprix/signups` | public | `{id, token, racers: [{league, fee}], build, leaders, parent, mail?: {email, key}, website}` (the league is the parent's choice from four: Junior, Senior, Adult League free, Adult League $5) | `{id, cars: [{n, league, fee}], changedAt, mailed: 'sent' \| 'off' \| 'failed' \| 'none' \| 'limit'}`; 400 `refused` / `bad` / `racers` / `unsealed`; 409 `deadline` / `closed` / `full` (`left`) / `not-set-up` / `taken`; 429 `busy` |
 | `GET /v1/grandprix/signups/:id` | public + `X-GP-Token` | | `{id, cars, build, at, changedAt, parent, open, why, season}`; 404 `not-found` (wrong id or token alike, counted); 429 `locked` |
-| `PUT /v1/grandprix/signups/:id` | public + `X-GP-Token` | `{racers: [{car \| null, league, fee}], build, leaders, parent, mail?}` | `{id, cars, mailed}`; a kept racer names its own car, `null` gets the next number, one left out is removed. Racers sent as `null` count as KEPT up to how many no-number racers ("given at check-in") the sign-up already had, and only the rest as added (IP-20261216-15): after the close those kept ones stay without a number, so a family with such a racer can still rename; adding stays refused |
+| `PUT /v1/grandprix/signups/:id` | public + `X-GP-Token` | `{racers: [{car \| null, league, fee}], build, leaders, parent, mail?}` | `{id, cars, mailed, changedAt}`; a kept racer names its own car, `null` gets the next number, one left out is removed. Racers sent as `null` count as KEPT up to how many no-number racers ("given at check-in") the sign-up already had, and only the rest as added (IP-20261216-15): after the close those kept ones stay without a number, so a family with such a racer can still rename; adding stays refused |
 | `POST /v1/grandprix/signups/:id/mail` | public + `X-GP-Token` | `{mail: {email, key}, sheets?: [{name, pdf}]}` | `{mailed, sheets: 'attached' \| 'download' \| 'none'}`: the confirmation of a sign-up or change sent with `mailLater: true` (then `mailed: 'later'`), once the page has the car numbers and has made the typed racers' race sheets (a change: only new or changed racers). Once per sign-up or change (`mailDue`, marked before the send; 409 `not-due`). `sheets` checked by shared `cleanSheets` (at most `GP_SHEETS_MAX` 8, each <= `GP_SHEET_MAX_BYTES` 512 KiB, together <= `GP_SHEETS_TOTAL_BYTES` 2.5 MiB, `NNN Last, First.pdf` names, bytes starting `%PDF-`); attached and forgotten, never stored or logged; sheets that fail, or a send Microsoft refuses with them, go as the same email without them saying "Download your race sheets from your private link." Edge cap `GP_SHEETS_BODY_MAX` 4 MiB (also `/lookup/confirm`, which takes the typed racers' `sheets` when the parent typed no email: then the family's address on file gets them) |
 | `DELETE /v1/grandprix/signups/:id` | public + `X-GP-Token` | | `{ok: true}`: both sealed copies deleted, the numbers retired |
 | `GET /v1/grandprix/admin` | session | | `{season, open, state, key, mail: {ready, from}, counts: {signups, racers, junior, senior, adult, adults, build, cancelled}, next, purgeAt, signups: [{id, cars, build, at, changedAt, leaders}]}` (`adults`: racers who pay the adult fee) |
@@ -2669,7 +2669,7 @@ of its own and cannot put files in a personal Gmail Drive.
   hands them out) the job no longer calls `/mail`, the route by which the Worker mailed them (Microsoft Graph, clubmail.js; subject "Race sheets for the rest of your family", the racers and car numbers
   listed, `saveToSentItems: false`) ONLY to the on-file addresses in `extra`: an address in the request is ignored. Once (marked
   before Graph). Chosen over Graph secrets in GitHub: the addresses never leave the Worker, the mail app's secret stays in one place.
-- `done` carries `sheets` (race sheets in the stack); fewer than the cars = `status.short`, said on the leaders' card.
+- `done` carries `sheets` (race sheets in the stack) and, with fewer than the cars, `noSheet` (the places in the sign-up with no name): missing on the leaders' card.
 - `repair()` (GET /v1/grandprix, once per sign-up printed before 2026-12-28, marked in `gpjobs:state.checked` before the dispatch):
   exactly one tapped child (the names kept sealed for the reminders) = a `missing` job; the job gives them the sign-up's one car with
   no row, prints that one sheet, saves the copy and the row. More than one = `short` only.
@@ -2678,48 +2678,53 @@ of its own and cannot put files in a personal Gmail Drive.
   the family's private link and names; a sent copy is still not kept (`saveToSentItems: false`).
 - A print's `send` carries `cars`, the car numbers its sheets were drawn for (a page that sends none: the cars when the upload
   began). They must still be the sign-up's first cars, or a change took a racer off or gave a new number meanwhile: 409
-  `changed-again`, nothing prints, and that change's own update prints every car. Racers only added since are left to it too.
+  `changed-again`, nothing prints, and that change's own update prints every car. Racers only added since are left to it too. Racers without a number look
+  alike, so when there is one, `at` (the POST's or PUT's `changedAt`; a page that sends none: the sign-up's when the upload began) must still be the sign-up's.
 - A change: `gpUpdateJob` (no PDF): `{racers: [{i, prev, kept?, first, last} | {i, prev, kept?, sib: true}], email}` (`kept`: in the sign-up before, without a number), and at `send` the picks of
   racers just tapped (`household`, `sibs`, sealed as `extra` like a print's; the page offers no family while changing a sign-up today, so it sends none) and `cars`, the car numbers the names were made for (if the
-  sign-up's cars are others by now: 409 `changed-again`, nothing sent, the newer change has its own update). The rows go to
+  sign-up's cars are others by now: 409 `changed-again`, nothing sent, the newer change has its own update) and `at` (as a print's). The rows go to
   "Changed" (a racer added is "Signed up"; a racer whose league, name or number changed gets a new PDF), a racer gone "Removed", struck through. A cancel: the
   cancel route's one-line hook (`grandprix.js` `jobs.cancelled`) sends a job with the car numbers only; the rows go "Cancelled",
   struck through. A row is never deleted.
 - Race sheets added by a change (owner 2026-12-27: "kids who register after the fact should get their sheets auto printed"): the
-  Worker, never the browser, finds the cars whose sheet has never printed (`gpjobs:state.cars`; a league change gives a new number, so
+  Worker, never the browser, finds the cars whose sheet has never been asked for (`gpjobs:state.cars`; a league change gives a new number, so
   a new sheet), marks them BEFORE the dispatch in the same synchronous step, and puts their places on the job as `printCars`. The job
   prints ONE stack, a cover and those sheets only. It counts as one print of the day; past a cap the update goes without printing and the
-  cars stay unmarked. A change that adds no unprinted car prints nothing. A sign-up never printed at all gets every car (then its first stack is
-  refused `printed`); one printed before the cars were kept has the cars before its first change taken as printed (`grandprix.js change`
-  calls `keepPrinted`). A printed racer without a number is kept by their place in the sign-up: a change's PUT says each one's place before it
-  (`racers[].was`, null for a new racer) and `carsChanged` follows it; from a page that says nothing the league's first ones are taken as the printed ones.
-  A kept racer who was tapped has no name in a change: the job reads it from their row in the spreadsheet (by the number before the change). One with no
-  name there either is not printed: `done` says so in `noSheet` and the Worker unmarks the car number, so a later change can print it
-  (one without a number stays marked: their place may be another's by now); a job that printed nobody for that reason gives its print back to the day. A failed or unclear print, and a start GitHub refused, stay marked and are never tried again. `/status` adds every
-  sheet still missing to `short`, a change whose update never came included. `adding`: a job with sheets is on its way (each is kept by its id,
-  so one finishing never calls another's sheets missing). A job that has not reported after `GP_JOB_LOST_MS` (70 min) never will: its sheets
-  are missing. So are all of a sign-up's when no print was asked for `GP_FIRST_PRINT_MS` (10 min) after it (past a day's cap, the page closed).
+  cars are `due`. A change that adds no unprinted car prints nothing. A sign-up never printed at all gets every car (then its first stack is
+  refused `printed`); one printed before the cars were kept (2026-12-28) has its cars taken as printed; if it was
+  changed after that, on the Worker of before, nobody knows: nothing is printed by a guess and the card says to check (`check`). `grandprix.js change` calls `keepPrinted` before and `carsChanged` after it. A racer without a number is followed by their place in the sign-up: the PUT says each one's place before it
+  (`racers[].was`, null for a new racer); from a page that says nothing the league's first ones are taken as the kept ones. A racer taken off is forgotten.
+  A kept racer who was tapped has no name in a change: the job reads it from their row in the spreadsheet, by the numbers they had before (`entry.cars[].from`, newest first, null = had none:
+  the Worker's own record, so a change that never reached the spreadsheet or a page that says it wrong loses nobody). One with no
+  name there either is not printed: `done` says so in `noSheet` and the car is `due`, so a later change can print it
+  (one without a number stays `lost`: a page that does not say who is who could have it printed twice); a job that printed nobody for that reason gives its
+  print back to the day. A failed or unclear print, and a start GitHub refused, are `lost` and never tried again.
+- `/status`: `short` = the sheets missing (lost, due, or on a job that has not reported after `GP_JOB_LOST_MS`, 70 min, and never will), `missing` = whose, by
+  car number. A sheet nobody asked for counts `GP_FIRST_PRINT_MS` (10 min) after the sign-up or its last change (the page closed): the page asks only after it has sent
+  the family's email, so until then a change's is on its way. `adding`: some are on their way. `print` is `sent` once any sheet of a racer still signed up has printed.
+- A leader's print says whose sheets it has (`cars`: sign-up, car number, or for a racer without one their place and the sign-up's `changedAt`): they are on their way,
+  then printed, like any other, so the card stops asking for them and no change (or late first stack) prints them again.
 - The workflow runs one job at a time and keeps every waiting one (`queue: max`): with GitHub's default a waiting run is cancelled when the
   next comes, and its sheets never print. Not one group per job: two at once would write over each other in the spreadsheet.
-- A tapped racer without a number whose TBD row cannot be told (more than one of them) is left on the spreadsheet as it is, never struck off by a guess.
+- A tapped racer without a number whose TBD row cannot be told (more than one TBD row is left without a name in the change, a renamed or removed typed racer's old one included) is left on the spreadsheet as it is, never struck off by a guess: the leaders tidy it by hand. Nor is any row while a tapped racer's old number is not known.
 - Limits: ONE first stack per sign-up EVER (`gpjobs:state.printed`, marked BEFORE the dispatch; a failed dispatch is not tried again:
   the leaders print from the card; a send claims its sign-up in memory first, a second send of it meanwhile = 409 `busy`, and the
   state is held in memory so its check and mark are one synchronous step, IP-20261216-04); 2-41 pages (`GP_STACK_PAGES_MAX`, the job checks the real count); `GP_PRINTS_PER_NET_DAY` 20,
   `GP_PRINTS_PER_DAY` 40, `GP_LEADER_PRINTS_PER_DAY` 10 (41 pages), `GP_UPDATES_PER_SIGNUP_DAY` 6; copies 1; uploads deleted after
-  `GP_JOB_TTL_MS` 1 h; at most `GP_JOBS_OPEN_MAX` 20 at once. Without `PRINT_DISPATCH_TOKEN`: 503 `not-configured`, the browser
+  `GP_JOB_TTL_MS` 1 h, at most `GP_JOBS_OPEN_MAX` 20 not sent yet at once; a sent job cannot be fetched after that hour, is kept for its report until `GP_JOB_LOST_MS`, and is never deleted for room. Without `PRINT_DISPATCH_TOKEN`: 503 `not-configured`, the browser
   says nothing, the sign-up is untouched. Without the owner's Google secrets (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`) the job skips Drive and the sheet (one line);
   without the Gmail secrets it skips the print.
-- Storage: `gpjobs:state` `{printed, status: {signup: {print, drive, sheet, mail, at, short?, adding?}}, cars: {signup: {n: [numbers printed], none: [places printed without a number], lost, out: {job id: {at, n}}}}, updates, day, prints, leader,
+- Storage: `gpjobs:state` `{printed, status: {signup: {print, drive, sheet, mail, at, short?}}, cars: {signup: {sheets: {car number or tag: 'printed' | 'lost' | 'due' | 'check' | {job, at}}, from: {car: [numbers before]}, tags, seq}}, updates, day, prints, leader,
   leaderLast}`, `gpjob:j:<id>`, `gpjob:p:<id>:<n>`: no name, no address, no key in plain. Logs: statuses and counts only.
 
 | Route | Auth | Body | Answer |
 |---|---|---|---|
 | `POST /v1/grandprix/jobs` | public + `X-GP-Token` | `{signup, kind: 'print'\|'update', chars, pages}` | `{id, upload, parts, partChars}`; 409 `printed`; 400 `pages`/`size`; 429 `busy`; 503 `not-configured` |
-| `POST /v1/grandprix/jobs/leader` | session | `{kind: 'leader', chars, pages}` | as above |
+| `POST /v1/grandprix/jobs/leader` | session | `{kind: 'leader', chars, pages, cars?: [{signup, n, i, at}]}` | as above |
 | `PUT /v1/grandprix/jobs/:id/:n` | public (the upload's secret) | `{upload, d}` | `{next}` |
-| `POST /v1/grandprix/jobs/:id/send` | public (the upload's secret) | `{upload, key, household?, sibs?, cars?}` | `{ok, family: 'added'\|'none'}`; 409 `printed`/`busy`/`changed-again`; 502 dispatch |
-| `GET /v1/grandprix/jobs/status` | session | | `{ready, signups: {id: {print, drive, sheet, mail, at, short?, adding?}}, leader, today, limits}`: no names |
-| `GET /v1/grandprix/jobs/:id` | machine (`PRINT_FETCH_TOKEN`/`HANDBOOK_TOKEN`) | | `{kind, signup, pages, season, entry: {at, build, cars}, ct, extra, printCars?}` |
+| `POST /v1/grandprix/jobs/:id/send` | public (the upload's secret) | `{upload, key, household?, sibs?, cars?, at?}` | `{ok, family: 'added'\|'none'}`; 409 `printed`/`busy`/`changed-again`; 502 dispatch |
+| `GET /v1/grandprix/jobs/status` | session | | `{ready, signups: {id: {print, drive, sheet, mail, at, short?, missing?, adding?, check?}}, leader, today, limits}`: no names |
+| `GET /v1/grandprix/jobs/:id` | machine (`PRINT_FETCH_TOKEN`/`HANDBOOK_TOKEN`) | | `{kind, signup, pages, season, entry: {at, build, cars: [{n, league, fee, from?}]}, ct, extra, printCars?}` |
 | `POST /v1/grandprix/jobs/:id/mail` | machine | `{key, files: [base64 PDF]}` (cap `GP_MAIL_BODY_MAX`) | `{mailed: 'sent'\|'off'\|'none'\|'failed'}`; 409 `mailed` |
 | `POST /v1/grandprix/jobs/:id/done` | machine | `{print, drive, sheet, mail, sheets?, noSheet?}` | `{ok}`; the job is deleted |
 

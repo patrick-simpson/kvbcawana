@@ -89,6 +89,22 @@ test('a change with a tapped racer who has no number yet: their TBD row is kept 
   assert.deepEqual(plan([zeb, tbd('Oliver')], [z]).strike, [1]);
 });
 
+test('a league change that never reached the spreadsheet: their row is found by the number before it, never struck off as removed', () => {
+  const row = (n, first) => [n, first, 'Quillfeather', 'Junior', 'No', 'Yes', 'x', STATUS.new, '', ID];
+  const rows = [row(1, 'Zebulon'), row(2, 'Oliver')];
+  const z = { car: 1, prev: 1, first: 'Zebulon', last: 'Quillfeather', league: 'junior', pays: false };
+  const plan = (racers) => planRows({ kind: 'update', signup: ID, season, entry, rows, racers });
+  // The Worker knows #51 was #50 and #2 before.
+  const a = plan([z, { car: 51, prev: 50, from: [50, 2], league: 'senior', pays: false }]);
+  assert.deepEqual(a.appends.map((r) => [r[0], r[1], r[7]]), [[51, 'Oliver', STATUS.changed]]);
+  assert.deepEqual(a.strike, [1]);
+  // It does not (changed by the Worker of before): the row cannot be told, so none is struck off.
+  assert.deepEqual(plan([z, { car: 50, prev: 50, league: 'senior', pays: false }]).strike, []);
+  // Known never to have had another number, and no row: the row left over is somebody else's, and is struck.
+  const c = plan([z, { car: 50, prev: null, from: [], league: 'senior', pays: false }]);
+  assert.deepEqual([c.strike, c.appends], [[1], []]);
+});
+
 test('a cancel: every row of the sign-up Cancelled and struck through, none deleted, none added', () => {
   const rows = [
     [12, 'Zebulon', 'Racewell', 'Junior', 'No', 'Yes', 'x', STATUS.new, 'a@b.co', ID],

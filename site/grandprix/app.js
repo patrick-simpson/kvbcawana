@@ -649,7 +649,7 @@ async function submit(e) {
     // The leaders' print job (gpPrintJob.js, routes.md 10.33): the downstairs copier stack and the
     // Drive sheet for a new sign-up; for a change the names again (the Worker prints the sheets of
     // cars never printed). Not waited for.
-    const job = { call: gpCall(API, secrets.token), id: secrets.id, racers: c.record.racers, cars: res.body.cars || [], email, picks: rows.map((r) => r.sib?.pick), household: match ? match.household : '' };
+    const job = { call: gpCall(API, secrets.token), id: secrets.id, racers: c.record.racers, cars: res.body.cars || [], at: res.body.changedAt, email, picks: rows.map((r) => r.sib?.pick), household: match ? match.household : '' };
     // `prev`: each row's own number before this change (not by place: a removed racer moves the rest up).
     if (before) gpUpdateJob({ ...job, prev: rows.map((r) => r.car), kept: rows.map((r) => r.at !== undefined && typeof r.car !== 'number') }).catch(() => {});
     else loadSheetKit().then((kit) => gpPrintJob({ ...job, season, kit })).catch(() => {});

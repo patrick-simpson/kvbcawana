@@ -265,6 +265,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       // The leaders' update job: the names again with the cars they are for (the Worker finds the new car and prints it).
       await expect.poll(() => w.jobSend?.cars).toEqual([1, 50, 100, 2]);
       expect(w.jobStart).toMatchObject({ kind: 'update', pages: 0 });
+      expect(w.jobSend.at).toMatch(/^2027-/);   // the very change these names are for
       expect(w.jobSend.sibs).toBeUndefined();
       const after = await w.storage.get(`gp:s:${list[0].id}`);
       expect((await openAsLeaders(w.gpRing, list[0].id, after.leaders)).racers.map((r) => r.first)).toEqual(['Zebulon', 'Quinn', 'Pat', 'Marigold']);

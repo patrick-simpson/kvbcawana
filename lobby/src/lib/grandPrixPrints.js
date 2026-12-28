@@ -4,13 +4,18 @@
 // shown by its car numbers. Pure.
 
 /**
- * "Printed ✓", "Printed, but 2 race sheets are missing. Print them below." (with no stack printed yet: "2 race sheets are missing. ..."), "Printing…", "Print: not set up", "Print failed", or '' when nothing was asked.
- * @param {{ print?: string, short?: number, adding?: number } | undefined} st @param {boolean} ready the print token is set
+ * "Printed ✓", "Printed, but 2 race sheets are missing (#3, #50). Print them below." (with no stack printed yet: "2 race sheets are missing ..."; a failed one: "Print failed. 1 race sheet is ..."), "Printing…", "Print: not set up", "Print failed", or '' when nothing was asked.
+ * `check`: changed by the Worker of before 2026-12-28 after it printed, so nobody knows if every sheet did.
+ * @param {{ print?: string, short?: number, missing?: (number | null)[], check?: number, adding?: number } | undefined} st @param {boolean} ready the print token is set
  */
 export function printWords(st, ready) {
   const p = st?.print;
-  if (p !== 'failed' && st?.adding) return 'Printing…';   // race sheets a change added
-  if ((!p || p === 'none' || p === 'sent') && st?.short) return `${p === 'sent' ? 'Printed, but ' : ''}${st.short === 1 ? '1 race sheet is missing. Print it below.' : `${st.short} race sheets are missing. Print them below.`}`;
+  if (st?.adding) return 'Printing…';   // race sheets on their way, a change's too
+  if (p !== 'sending' && p !== 'skipped' && st?.short) {
+    const whose = st.missing?.length ? ` (${carsWords(st.missing.map((n) => ({ n })))})` : '';
+    return `${p === 'sent' ? 'Printed, but ' : p === 'failed' ? 'Print failed. ' : ''}${st.short === 1 ? `1 race sheet is missing${whose}. Print it below.` : `${st.short} race sheets are missing${whose}. Print them below.`}`;
+  }
+  if (p !== 'failed' && st?.check) return 'Printed, then changed. Check that every race sheet is there.';
   if (p === 'sent') return 'Printed ✓';
   if (p === 'sending') return 'Printing…';
   if (p === 'failed') return 'Print failed';
