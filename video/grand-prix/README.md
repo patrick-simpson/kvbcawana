@@ -57,9 +57,10 @@ torn RETURN again (its Cycles renders show the card under the halves):
 
     node capture.mjs hd 4 750-1799                       # only the frames from the news on change
     cd ../transitions/torn-poster
-    blender --factory-startup -P final_render.py -- full 1826-1961   # visible, ~7 s a frame; close it after
+    blender --factory-startup -P final_render.py -- C:/.../torn-poster/full 1826-1961   # visible, ~7 s a frame; close it after; whole paths (a short one lands in C:\full)
     python assemble.py prep
     blender --factory-startup -P assemble.py -- encode ../../../output/gp-brand/grand-prix-torn-1080p60.mp4   # visible too; close it after
+    python ../../../../tools/faststart.py OUT.mp4 OUT.mp4   # its index first, so the lobby can start it at once
 
 It is the season promo
 `promo_grand_prix` (2027-01-01 through race day 2027-03-20;
