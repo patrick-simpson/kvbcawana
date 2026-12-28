@@ -167,7 +167,12 @@ function mayStopCast(state) {
   return castIsChosen(state) && id !== 'updating' && !there.some((a) => a && a.action === 'stop-cast');
 }
 
-/** Cast can be put on: this computer has a TV, nothing is wrong, and Cast is not on already. */
+/**
+ * Cast can be put on: this computer has a TV with nothing wrong with it, the internet is there, Cast is not on
+ * already, and nobody is writing tags by hand. A label printer that is off is no reason: on a Sunday it always is.
+ */
 function mayCast({ answer, scene }) {
-  return Boolean(scene.tv) && scene.mood === 'calm' && !['hello', 'nojob', 'shutdown'].includes(answer.id) && scene.tv.shows !== 'cast' && scene.tv.name !== 'Cast';
+  const noNet = answer.rows.some((row) => row.job === 'Internet' && ['stopped', 'look'].includes(row.level));
+  return Boolean(scene.tv) && scene.tv.tone !== 'look' && !noNet && answer.until.length === 0
+    && !['hello', 'nojob', 'shutdown', 'updating'].includes(answer.id) && scene.tv.shows !== 'cast' && scene.tv.name !== 'Cast';
 }

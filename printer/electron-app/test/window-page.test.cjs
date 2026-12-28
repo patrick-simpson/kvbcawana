@@ -369,6 +369,26 @@ describe('home shows the answer, whatever it is', () => {
   });
 });
 
+describe('a visitor on a Sunday, at a computer that prints too', () => {
+  const VISITOR = 'Let a visitor use the TV';
+  const has = async (name) => { const w = await openWindow(); await w.state(told(name)); return w; };
+  it('the label printer is off, as it always is then: the button is there all the same, once', async () => {
+    // `darkuntil`: no club today, and nothing on the TV.
+    for (const trouble of ['off', 'stilloff', 'missing', 'unset', 'out', 'jam', 'stopped', 'signedout', 'check', 'practice', 'downloading']) {
+      const w = await has(`both:darkuntil+${trouble}`);
+      assert.equal(w.page().querySelectorAll('button').filter((b) => b.textContent === VISITOR).length, 1, trouble);
+      await w.press(VISITOR);
+      assert.deepEqual(w.did.acts, [['start-cast']], trouble);
+    }
+  });
+  it('but not with no internet, a TV that is not there, a new version going in, or while tags are written by hand', async () => {
+    for (const name of ['both:darkuntil+offline', 'both:darkuntil+service', 'both:off+tvgone', 'both:off+notv', 'both:darkuntil+off+updating', 'both:darkuntil+shutdown', 'both:off', 'both:signedout', 'both:off+caston']) {
+      const w = await has(name);
+      assert.equal(w.button(VISITOR), null, name);
+    }
+  });
+});
+
 describe('stopping Cast', () => {
   it('is one press away on Home whatever else is wrong, and there is never more than one button for it', async () => {
     let seen = 0;
