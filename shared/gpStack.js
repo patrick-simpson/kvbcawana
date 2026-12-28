@@ -163,7 +163,7 @@ export async function stackPdf({ PDFLib, fontkit, qrcode, fonts, season, racers,
 
 /** Leaders' race sheets (QR to the sign-up page), one page each. @param {any} o @returns {Promise<Uint8Array>} */
 export function leaderSheets({ PDFLib, fontkit, qrcode, fonts, season, racers, now }) {
-  return raceSheetsPdf({ PDFLib, fontkit, qrcode, fonts, season, racers, link: GP_PAGE, leader: true, now });
+  return raceSheetsPdf({ PDFLib, fontkit, qrcode, fonts, season, racers, link: GP_PAGE, now });
 }
 
 /** Copy every page of `bytes` onto the end of `doc`. @param {any} PDFLib @param {any} doc @param {Uint8Array} bytes */

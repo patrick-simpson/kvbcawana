@@ -147,7 +147,7 @@ function Names({ admin, url }) {
     try {
       const kit = await loadSheetKit();
       const racers = rows.filter((r) => r.first !== '(sealed)').map((r) => ({ first: r.first, last: r.last, league: r.leagueId, pays: r.fee, car: r.car }));
-      const bytes = await raceSheetsPdf({ ...kit, season: admin.season, racers, link: 'https://awana.kvbchurch.org/grandprix/', leader: true });
+      const bytes = await raceSheetsPdf({ ...kit, season: admin.season, racers, link: 'https://awana.kvbchurch.org/grandprix/' });
       const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
       const a = Object.assign(document.createElement('a'), { href: url, download: `Grand Prix ${admin.season.season} race sheets.pdf` });
       document.body.appendChild(a);

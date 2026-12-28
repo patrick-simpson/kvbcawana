@@ -20,7 +20,7 @@ const PDFLib = require(path.join(SHEET, 'pdf-lib.min.js'));
 const fontkit = require(path.join(SHEET, 'fontkit.umd.min.js'));
 const qrcode = require(path.join(SHEET, 'qrcode.js'));
 const fonts = Object.fromEntries([['regular', 'Figtree-Regular.ttf'], ['bold', 'Figtree-Bold.ttf'], ['black', 'Figtree-Black.ttf'], ['brush', 'CaveatBrush.ttf']].map(([k, f]) => [k, readFileSync(path.join(SHEET, f))]));
-const LINK = `https://awana.kvbchurch.org/grandprix/#edit=${'A'.repeat(22)}.${'b'.repeat(43)}.${'c'.repeat(43)}`;
+const LINK = 'https://awana.kvbchurch.org/grandprix/';
 const S = GP_SEASON_DEFAULT;
 
 describe('the race sheet', () => {
@@ -40,8 +40,10 @@ describe('the race sheet', () => {
     expect(texts).toContain('Junior league: Puggles, Cubbies, Sparks');
     expect(texts).toContain('You’re signed up for the');
     expect(texts).toContain('2027 Awana Grand Prix');
-    expect(texts).toContain('Your sign-up');
-    expect(texts).toContain('Keep this sheet. The code opens your sign-up.');
+    // The QR is the sign-up page's: a handed-out sheet never opens a family's own sign-up.
+    expect(texts).toContain('Grand Prix sign-up');
+    expect(texts).toContain('awana.kvbchurch.org/grandprix');
+    expect(texts).not.toContain('Keep this sheet. The code opens your sign-up.');
     // "Family race day" (owner 2026-12-27), its longer lines still inside their date boxes.
     expect(texts).toContain('FAMILY RACE DAY');
     expect(texts).toContain('Questions? Ask Brian Swift or Patrick Simpson.');
@@ -77,15 +79,7 @@ describe('the race sheet', () => {
     await expect(raceSheetsPdf({ PDFLib, fontkit, qrcode, fonts: { ...fonts, black: undefined }, season: S, racers: [], link: LINK })).rejects.toThrow();
   });
 
-  it("a leader's sheet points at the sign-up page, not a family's link", async () => {
-    const trace = [];
-    await raceSheetsPdf({ PDFLib, fontkit, qrcode, fonts, season: S, racers: [{ first: 'A', last: 'B', league: 'senior', pays: false, car: 50 }], link: 'https://awana.kvbchurch.org/grandprix/', leader: true, trace });
-    const texts = trace.filter((t) => t.text).map((t) => t.text);
-    expect(texts).toContain('awana.kvbchurch.org/grandprix');
-    expect(texts).not.toContain('Keep this sheet. The code opens your sign-up.');
-  });
-
-  it('the QR reads back as the private link at its printed size (300 dpi, and a 150 dpi view)', () => {
+  it('the QR reads back as the sign-up page at its printed size (300 dpi, and a 150 dpi view)', () => {
     const qr = sheetQr(qrcode, LINK);
     const n = qr.getModuleCount();
     for (const dpi of [300, 150]) {

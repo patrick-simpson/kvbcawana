@@ -1,9 +1,10 @@
 // @ts-check
 // The personal Grand Prix race sheet (owner 2026-12-11): one Letter page per racer in the sign-up
 // page's look, the racer's name, league and car number filled in, worded as already signed up,
-// and a QR of the family's private link. ONE drawing for every place that makes one: the parent's
-// browser (site/grandprix/, so a child's name never leaves the phone for this), the leaders' card
-// (/settings, the QR then goes to the plain sign-up page) and Node. Pure: pdf-lib, fontkit and
+// and a QR of the sign-up page. The leaders print them and hand each family theirs (owner
+// 2026-12-27); no family makes or is sent one. ONE drawing for every place that makes one: the
+// parent's browser (for the leaders' print job, gpPrintJob.js: a child's name leaves the phone only
+// sealed), the leaders' card (/settings) and Node. Pure: pdf-lib, fontkit and
 // the QR encoder come in as arguments (site/grandprix/sheet/ serves the same files to browsers),
 // so every place draws byte for byte the same layout.
 
@@ -119,14 +120,14 @@ function richWords(s) {
 }
 
 /**
- * Every racer's sheet in one PDF (one page each). `link`: the family's private link for the QR (a
- * leader's sheets: the plain sign-up page, `leader: true`). Each racer: {first, last, league, pays, car}.
+ * Every racer's sheet in one PDF (one page each). `link`: the sign-up page, for the QR (never a
+ * family's private link). Each racer: {first, last, league, pays, car}.
  * @param {{ PDFLib: any, fontkit: any, qrcode: any, fonts: { regular: Uint8Array, bold: Uint8Array, black: Uint8Array, brush: Uint8Array },
- *   season: any, racers: { first: string, last: string, league: string, pays: boolean, car: number | null }[], link: string, leader?: boolean, now?: Date,
+ *   season: any, racers: { first: string, last: string, league: string, pays: boolean, car: number | null }[], link: string, now?: Date,
  *   trace?: any[] }} o  `trace`: for tests, every line of words drawn, with its size and width
  * @returns {Promise<Uint8Array>}
  */
-export async function raceSheetsPdf({ PDFLib, fontkit, qrcode, fonts, season, racers, link, leader = false, now, trace }) {
+export async function raceSheetsPdf({ PDFLib, fontkit, qrcode, fonts, season, racers, link, now, trace }) {
   const { PDFDocument, rgb, degrees } = PDFLib;
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
@@ -144,11 +145,11 @@ export async function raceSheetsPdf({ PDFLib, fontkit, qrcode, fonts, season, ra
   const c = (/** @type {number[]} */ a) => rgb(a[0], a[1], a[2]);
   const qr = sheetQr(qrcode, link);
   const R = rules(season);
-  for (const racer of racers) drawSheet(doc.addPage([SHEET_W, SHEET_H]), { F, c, degrees, qr, R, season, racer, leader, trace: trace || null });
+  for (const racer of racers) drawSheet(doc.addPage([SHEET_W, SHEET_H]), { F, c, degrees, qr, R, season, racer, trace: trace || null });
   return doc.save({ useObjectStreams: false });
 }
 
-/** The sheet's QR for a link (error correction M; the private link is long). @param {any} qrcode @param {string} link */
+/** The sheet's QR for a link (error correction M). @param {any} qrcode @param {string} link */
 export function sheetQr(qrcode, link) {
   const qr = qrcode(0, 'M');
   qr.addData(link);
@@ -164,7 +165,7 @@ const roundRect = (x, y, w, h, r) => `M${x + r},${y} L${x + w - r},${y} Q${x + w
  * design (C:/.../gp-rules-pdf.mjs); `Y(t)` turns them into PDF space.
  * @param {any} page @param {any} k
  */
-function drawSheet(page, { F, c, degrees, qr, R, season, racer, leader, trace }) {
+function drawSheet(page, { F, c, degrees, qr, R, season, racer, trace }) {
   const Y = (/** @type {number} */ t) => SHEET_H - t;
   // drawSvgPath draws with y down from its (x, y) origin: so the origin is the page's top-left.
   const svg = (/** @type {string} */ d, /** @type {any} */ o) => page.drawSvgPath(d, { x: 0, y: SHEET_H, ...o });
@@ -283,15 +284,9 @@ function drawSheet(page, { F, c, degrees, qr, R, season, racer, leader, trace })
     }
   }
   const fx = left + SHEET_QR_PT + 14;
-  if (leader) {
-    text('Grand Prix sign-up', fx, qTop + 22, { font: F.black, size: 13, color: c(INK) });
-    text('awana.kvbchurch.org/grandprix', fx, qTop + 37, { font: F.bold, size: 10, color: c(BLUE) });
-  } else {
-    text('Your sign-up', fx, qTop + 22, { font: F.black, size: 13, color: c(INK) });
-    text('Scan to see or change your sign-up.', fx, qTop + 37, { font: F.bold, size: 10, color: c(BLUE) });
-    text('Keep this sheet. The code opens your sign-up.', fx, qTop + 50, { font: F.regular, size: 9, color: c(INK) });
-  }
-  text('Questions? Ask Brian Swift or Patrick Simpson.', fx, qTop + (leader ? 50 : 63), { font: F.regular, size: 9, color: c(INK) });
+  text('Grand Prix sign-up', fx, qTop + 22, { font: F.black, size: 13, color: c(INK) });
+  text('awana.kvbchurch.org/grandprix', fx, qTop + 37, { font: F.bold, size: 10, color: c(BLUE) });
+  text('Questions? Ask Brian Swift or Patrick Simpson.', fx, qTop + 50, { font: F.regular, size: 9, color: c(INK) });
 
   // The checkered strip at the foot.
   const sq = 7.5;

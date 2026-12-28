@@ -1,6 +1,6 @@
 # Race sheet files (site/grandprix/sheet/)
 
-Loaded only when a parent or a leader makes a race sheet PDF (shared/raceSheet.js), from this site, never a CDN.
+Loaded only when the leaders' race sheets are made (shared/raceSheet.js: for the print job after a sign-up, or on the leaders' card), from this site, never a CDN.
 
 | File | From | Licence |
 |---|---|---|
