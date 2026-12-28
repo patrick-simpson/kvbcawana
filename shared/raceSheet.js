@@ -88,7 +88,7 @@ function rules(season) {
       'Every car must be built from the kit the church gives out.',
     ],
     notes: [
-      `**Kits are free for kids.** Pick one up at the check-in desk on a Wednesday night. Can’t make build day? Build at home and check your car in on ${ci} or race day.`,
+      `**Kits are free for kids.** Pick one up at the check-in desk on a Wednesday night. Can’t make build day? Build at home and check your car in on ${ci} or family race day.`,
       `**Pre-qualify on ${ci}.** Leave your car with Mr. Brian during club and he’ll make sure it’s ready. Parents who want to watch can come by around 6:30–7:00 PM.`,
     ],
     checkin: [
@@ -242,8 +242,8 @@ function drawSheet(page, { F, c, degrees, qr, R, season, racer, leader, trace })
   const tileTop = cardY + 72; const tileW = (inner - 2 * 8.6) / 3; const tileH = 54;
   const tiles = [
     ['BUILD DAY', shortDay(season.build.date), `${clock(season.build.from)}–${clock(season.build.to)}, ${season.build.where.toLowerCase()}.`, 'Parent-led: please stay with your kids.'],
-    ['CAR CHECK-IN', shortDay(season.checkin.date), `During club, or race day by ${clock(season.checkin.raceDayBy)}.`, ''],
-    ['RACE DAY', shortDay(season.race.date), `${clock(season.race.at)} sharp. Cars in by ${clock(before(season.race.at, season.race.checkInMinutes))}.`, ''],
+    ['CAR CHECK-IN', shortDay(season.checkin.date), `During club, or family race day by ${clock(season.checkin.raceDayBy)}.`, ''],
+    ['FAMILY RACE DAY', shortDay(season.race.date), `${clock(season.race.at)} sharp. Cars in by ${clock(before(season.race.at, season.race.checkInMinutes))}.`, ''],
   ];
   tiles.forEach(([k, d, a, b], i) => {
     const x = left + i * (tileW + 8.6);
@@ -348,7 +348,7 @@ function layoutColumns(F, width, R, size, lcw, rcw) {
     ...R.notes.map((/** @type {string} */ t) => ({ kind: 'note', text: t })),
   ], lcw);
   const Rr = place([
-    { kind: 'h', a: 'Race day', b: 'check-in' }, { kind: 'ol', items: R.checkin },
+    { kind: 'h', a: 'Family race day', b: 'check-in' }, { kind: 'ol', items: R.checkin },
     { kind: 'h', a: 'On the', b: 'track' }, { kind: 'ol', items: R.track },
     { kind: 'note', text: R.trophies },
   ], rcw);

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import jsQR from 'jsqr';
 import { GP_SEASON_DEFAULT } from '../../../shared/grandPrix.js';
-import { SHEET_QR_PT, raceSheetsPdf, sheetFileName, sheetLeagueWords, sheetQr } from '../../../shared/raceSheet.js';
+import { SHEET_QR_PT, SHEET_W, raceSheetsPdf, sheetFileName, sheetLeagueWords, sheetQr } from '../../../shared/raceSheet.js';
 
 // The personal race sheet (owner 2026-12-11; shared/raceSheet.js): drawn with the SAME files the
 // page loads (site/grandprix/sheet/), one page per racer, the fields filled in, a long name
@@ -42,6 +42,13 @@ describe('the race sheet', () => {
     expect(texts).toContain('2027 Awana Grand Prix');
     expect(texts).toContain('Your sign-up');
     expect(texts).toContain('Keep this sheet. The code opens your sign-up.');
+    // "Family race day" (owner 2026-12-27), its longer lines still inside their date boxes.
+    expect(texts).toContain('FAMILY RACE DAY');
+    expect(texts).toContain('Questions? Ask Brian Smith or Patrick Simpson.');
+    const boxRoom = (SHEET_W - 50.4 - 43.2 - 2 * 8.6) / 3 - 16;
+    for (const words of ['FAMILY RACE DAY', 'During club, or family race day by 1 PM.']) {
+      expect(trace.find((t) => t.text === words).width, words).toBeLessThanOrEqual(boxRoom);
+    }
     // The second racer: no number yet, and a long name made to fit its box.
     expect(texts).toContain('Given at');
     const long = trace.find((t) => t.text === 'Maximiliana Featherstonehaugh-Smythe');

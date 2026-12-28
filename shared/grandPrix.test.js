@@ -31,7 +31,7 @@ describe('Grand Prix: the season', () => {
     // Kids and students race free (Journey included); 19 and up pay the adult fee.
     expect(paysFee(18, S)).toBe(false);
     expect(paysFee(19, S)).toBe(true);
-    expect(GP_FEE_WORDS).toBe('$5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on race day.');
+    expect(GP_FEE_WORDS).toBe('$5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on family race day.');
     expect(leagueFor('7.5', S)).toBeNull();
     expect(leagueFor('', S)).toBeNull();
   });
@@ -172,8 +172,8 @@ describe('Grand Prix: the calendar file and the email', () => {
     expect((m.html.match(/\$5/g) || []).length).toBe(1);
     expect(m.text).toContain('Build day: Saturday, February 27, 2 PM to 4 PM');
     expect(m.text).toContain('Build day is led by parents. For everyone’s safety, please stay with your children the whole time, keep them from running, and watch them closely around the tools.');
-    expect(m.text).toContain('Race day: Saturday, March 20, 2 PM sharp');
-    expect(m.text).toContain('Adult racers (19 and up): $5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on race day.');
+    expect(m.text).toContain('Family race day: Saturday, March 20, 2 PM sharp');
+    expect(m.text).toContain('Adult racers (19 and up): $5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on family race day.');
     expect(m.text).toContain(link);
     expect(m.html).toContain(link);
     expect(m.html).toContain('#7');

@@ -178,7 +178,7 @@ export function reminderMail({ season, cars, names = [] }) {
   const where = `${season.build.where}, Kennebec Valley Baptist Church`;
   const namesLine = names.length ? `Signed up: ${names.join(', ')}.` : '';
   const linkLine = 'Open the link in your confirmation email to see or change your sign-up.';
-  const awayLine = `Can’t make it? You can build at home and check your car in on ${dayWords(season.checkin.date, { short: true })} or race day by ${timeWords(season.checkin.raceDayBy)}.`;
+  const awayLine = `Can’t make it? You can build at home and check your car in on ${dayWords(season.checkin.date, { short: true })} or family race day by ${timeWords(season.checkin.raceDayBy)}.`;
   const text = [
     'Build day for the Awana Grand Prix is coming up.', '',
     `When: ${when}`, `Where: ${where}`, '',
@@ -202,10 +202,10 @@ ${namesLine ? `<tr><td style="padding:16px 20px 0;font-size:16px"><b>${esc(names
  */
 export function raceReminderMail({ season, cars, names = [] }) {
   const days = raceReminderDays(season);
-  const subject = days === 7 && isSaturday(season.race.date) ? 'Race day is next Saturday' : `Race day is ${dateWords(season.race.date)}`;
-  const raceLine = `Race day is ${dateWords(season.race.date)}, at ${clockWords(season.race.at, { full: true })}.`;
+  const subject = days === 7 && isSaturday(season.race.date) ? 'Family race day is next Saturday' : `Family race day is ${dateWords(season.race.date)}`;
+  const raceLine = `Family race day is ${dateWords(season.race.date)}, at ${clockWords(season.race.at, { full: true })}.`;
   const where = `${season.race.where}, Kennebec Valley Baptist Church`;
-  const checkLine = `Car check-in is ${dateWords(season.checkin.date)} during club, or race day by ${clockWords(season.checkin.raceDayBy)}.`;
+  const checkLine = `Car check-in is ${dateWords(season.checkin.date)} during club, or family race day by ${clockWords(season.checkin.raceDayBy)}.`;
   const feeLine = cars.some((c) => c.fee) ? `Racers ${season.feeAge} and up: ${GP_ADULT_FEE}, paid at the check-in desk any Wednesday night before the race.` : '';
   const namesLine = names.length ? `Signed up: ${names.join(', ')}.` : '';
   const linkLine = 'Open the link in your confirmation email to see or change your sign-up.';

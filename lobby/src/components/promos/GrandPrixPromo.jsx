@@ -25,10 +25,10 @@ import { GP_SEASON_DEFAULT } from '../../../../shared/grandPrix.js';
 //   2.5    the official logo on grainy black, the torn edge to the red, "The
 //          Awana Grand Prix", the race film;
 //   ~24    the RED end card (owner 2026-12-11, the 2027 sign-up's words and
-//          graphics): the logo, race day, build day, sign up by February 27th at
-//          awana.kvbchurch.org/grandprix, the ADULTS RACE TOO starburst (the
-//          top-right corner kept clear for the QR plate), the church's
-//          two-line logo; still to 30.5;
+//          graphics): the logo, family race day, build day, sign up by February 27th at
+//          awana.kvbchurch.org/grandprix, the ADULTS LEAGUE AFTER THE KIDS starburst
+//          (owner 2026-12-27; the top-right corner kept clear for the QR plate),
+//          the church's two-line logo; still to 30.5;
 //   30.5   the torn halves fly back over it, 31.8 the gap closes, 32.3 the
 //          tear heals; from 32.75 the picture IS the plate again, to the end.
 //
@@ -138,10 +138,10 @@ const TICK_MS = 50;
 // The end card's words, which are the video's (and the still's) only text.
 export const DETAILS = Object.freeze({
   default: Object.freeze([
-    'Race day is Saturday, March 20th, at 2:00 p.m.',
+    'Family race day is Saturday, March 20th, at 2:00 p.m.',
     'Build day is Saturday, February 27th, from 2 to 4 p.m.',
     'Sign up by February 27th at awana.kvbchurch.org/grandprix',
-    'Adults race too',
+    'Adults League After the Kids',
   ]),
 });
 

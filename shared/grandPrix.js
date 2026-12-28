@@ -33,7 +33,7 @@ export const GP_PURGE_DAYS = 60;
 export const GP_ADULT_FEE = '$5';
 /** The build-day safety note (owner 2026-12-11: build day is parent-led). */
 export const GP_BUILD_SAFETY = 'Build day is led by parents. For everyone’s safety, please stay with your children the whole time, keep them from running, and watch them closely around the tools.';
-export const GP_FEE_WORDS = '$5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on race day.';
+export const GP_FEE_WORDS = '$5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on family race day.';
 
 /**
  * @typedef {{ id: 'junior' | 'senior' | 'adult', name: string, clubs: string, min: number, max: number }} League
@@ -366,7 +366,7 @@ function fold(line) {
 export function gpEvents(season, { build = false, cars = [], which } = {}) {
   const carWords = cars.length ? `Car${cars.length === 1 ? '' : 's'} ${cars.map((n) => `#${n}`).join(', ')}. ` : '';
   const race = {
-    id: 'race', title: 'Awana Grand Prix race day',
+    id: 'race', title: 'Awana Grand Prix family race day',
     start: raceAt(season), end: raceAt(season) + 2 * 60 * 60 * 1000, where: `Kennebec Valley Baptist Church, ${season.race.where}`,
     notes: `${carWords}Cars checked in by ${timeWords(minutesBefore(season.race.at, season.race.checkInMinutes))}. Race starts ${timeWords(season.race.at)} sharp. ${GP_PAGE}`,
   };
@@ -378,7 +378,7 @@ export function gpEvents(season, { build = false, cars = [], which } = {}) {
   const ci = {
     id: 'checkin', title: 'Awana Grand Prix car check-in',
     start: churchMs(season.checkin.date, '18:00'), end: churchMs(season.checkin.date, '19:30'),
-    where: 'Kennebec Valley Baptist Church', notes: `Leave your car at club to pre-qualify. Or check it in on race day by ${timeWords(season.checkin.raceDayBy)}. ${GP_PAGE}`,
+    where: 'Kennebec Valley Baptist Church', notes: `Leave your car at club to pre-qualify. Or check it in on family race day by ${timeWords(season.checkin.raceDayBy)}. ${GP_PAGE}`,
   };
   if (which === 'race') return [race];
   if (which === 'build') return [bd];
@@ -480,8 +480,8 @@ export function gpMail({ season, cars, build, link, changed = false, sheets = nu
   const checkInBy = timeWords(minutesBefore(season.race.at, season.race.checkInMinutes));
   const dates = [
     ...(build ? [`Build day: ${dayWords(season.build.date)}, ${timeWords(season.build.from)} to ${timeWords(season.build.to)}, ${season.build.where}. ${GP_BUILD_SAFETY}`] : []),
-    `Car check-in: ${dayWords(season.checkin.date)} during club (leave your car to pre-qualify), or race day by ${timeWords(season.checkin.raceDayBy)}.`,
-    `Race day: ${dayWords(season.race.date)}, ${timeWords(season.race.at)} sharp, ${season.race.where}. Cars checked in by ${checkInBy}.`,
+    `Car check-in: ${dayWords(season.checkin.date)} during club (leave your car to pre-qualify), or family race day by ${timeWords(season.checkin.raceDayBy)}.`,
+    `Family race day: ${dayWords(season.race.date)}, ${timeWords(season.race.at)} sharp, ${season.race.where}. Cars checked in by ${checkInBy}.`,
   ];
   const closeLine = `You can add racers until ${dayWords(season.closes.date, { short: true })} at ${timeWords(season.closes.at)}${closesWhy(season)}.`;
   const adultLine = fees ? `Adult racers (${season.feeAge} and up): ${GP_FEE_WORDS}` : '';

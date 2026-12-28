@@ -459,7 +459,7 @@ test.describe('Grand Prix FAQs', () => {
     await page.goto(`${ORIGIN}/grandprix/faq/#cost`);
     await expect(page.locator('#cost')).toHaveAttribute('open', '');
     await expect(page.locator('#cost')).toContainText('Racing is free for Awana-aged clubbers and students, Journey included.');
-    await expect(page.locator('#cost')).toContainText('Pay it at the check-in desk any Wednesday night before the race. We can’t take payments on race day.');
+    await expect(page.locator('#cost')).toContainText('Pay it at the check-in desk any Wednesday night before the race. We can’t take payments on family race day.');
     await expect(page.locator('#awards')).not.toHaveAttribute('open', '');
     // A link to another question on the same page opens it too (hashchange).
     await page.evaluate(() => { location.hash = '#awards'; });

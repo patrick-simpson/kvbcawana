@@ -63,7 +63,7 @@ export function faqPage(tokens) {
   </header>
   <main class="faq-main">
     <h1 class="h2"><span class="blue">Grand Prix</span> <span class="red">FAQs</span></h1>
-    <p class="lede">Race day is <strong><span data-gp="raceDay">${tokens.raceDay}</span></strong> at <span data-gp="raceTime">${tokens.raceTime}</span>. Tap a question to open it.</p>
+    <p class="lede">Family race day is <strong><span data-gp="raceDay">${tokens.raceDay}</span></strong> at <span data-gp="raceTime">${tokens.raceTime}</span>. Tap a question to open it.</p>
     ${body}
     <p class="faq-cta"><a class="btn btn--ink" href="../#signup">Sign up for the Grand Prix</a></p>
   </main>

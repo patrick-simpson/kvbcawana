@@ -146,7 +146,7 @@ describe('Grand Prix: signing up', () => {
     for (const n of [...NAMES, 'Tester', 'Pat Parent']) expect(first.body.content).not.toContain(n);
     const ics = atob(first.attachments[0].contentBytes);
     expect(first.attachments[0].contentType).toBe('text/calendar');
-    expect(ics).toContain('Awana Grand Prix race day');
+    expect(ics).toContain('Awana Grand Prix family race day');
     expect(ics).toContain('Awana Grand Prix build day');
     for (const n of NAMES) expect(ics).not.toContain(n);
   });

@@ -295,7 +295,7 @@ export class GpNotMe {
         `You told us you did not make the Awana Grand Prix ${season.season} sign-up${names.length ? ` for ${names.join(', ')}` : ''}, so we cancelled it.`,
         `Cancelled: ${carList.join(', ')}.`,
         'Thanks for letting us know. A leader has been told.',
-        `If your family would like to race, you can sign up at ${GP_PAGE}. Race day is ${dayWords(season.race.date)}.`,
+        `If your family would like to race, you can sign up at ${GP_PAGE}. Family race day is ${dayWords(season.race.date)}.`,
         'Questions? Ask Brian Smith or Patrick Simpson.',
         '',
         'Kennebec Valley Baptist Church Awana',

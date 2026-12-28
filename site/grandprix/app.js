@@ -95,7 +95,7 @@ function fillTokens() {
 function tickCountdown() {
   const c = gp.countdown(Date.now(), gp.raceAt(season));
   if (c.done) {
-    $('countdown').replaceChildren(Object.assign(document.createElement('p'), { className: 'race-now', textContent: 'It’s race day.' }));
+    $('countdown').replaceChildren(Object.assign(document.createElement('p'), { className: 'race-now', textContent: 'It’s family race day.' }));
     return false;
   }
   $('cd-days').textContent = String(c.days);
@@ -680,7 +680,7 @@ function finish(answer, secrets, record, changed, onFile = null) {
   }));
   list.setAttribute('aria-label', carsWords(lastCars));
   $('done-script').textContent = changed ? 'Saved' : 'You’re in!';
-  $('done-title').textContent = changed ? 'Your changes are saved' : 'See you on race day';
+  $('done-title').textContent = changed ? 'Your changes are saved' : 'See you on family race day';
   const typedMail = answer.mailed && answer.mailed !== 'none' ? mailWords(answer.mailed) : '';
   const fileMail = onFile && onFile.mailed === 'sent' && onFile.to?.length ? `We emailed your car numbers, the dates and your private link to ${andWords(onFile.to)}.` : '';
   const sheetsMail = ['attached', 'partial'].includes(answer.sheets) || ['attached', 'partial'].includes(onFile?.sheets) ? 'Your race sheets are in that email too.' : '';
