@@ -161,6 +161,152 @@ test('a racer a print left out: the one car with no row gets the name; one sheet
   }
 });
 
+test('a change that added racers: one stack, the cover and only the new cars\' sheets; a racer with no name is left out and reported', async () => {
+  const cars = [{ n: 12, league: 'junior', fee: false }, { n: 13, league: 'junior', fee: false }, { n: 50, league: 'senior', fee: false }, { n: 51, league: 'senior', fee: false }];
+  const { wire, key } = await sealJob({ v: 1, kind: 'update', email: 'typed@example.org', racers: [{ i: 0, prev: 12, first: 'Zebulon', last: 'Racewell' }, { i: 1, prev: null, first: 'Jo', last: 'Racewell' }, { i: 2, prev: null, sib: true }, { i: 3, prev: null, sib: true }] });
+  const extra = await sealWith(key, { racers: [{ i: 2, first: 'Oliver', last: 'Quillfeather', league: 'senior', pays: false, car: 50 }], emails: ['madqf@gmail.com'] });
+  const go = async (printCars, send) => {
+    const w = stand({ job: { kind: 'update', signup: ID, pages: 0, season, entry: { at: NOW.toISOString(), build: true, cars }, ct: wire, extra, ...(printCars ? { printCars } : {}) } });
+    const google = fakeGoogle([[], [12, 'Zebulon', 'Racewell', 'Junior', 'No', 'Yes', 'x', 'Signed up', '', ID]]);
+    const mails = [];
+    const r = await quiet(() => run({ ...ENV, GP_JOB: `${JOB}.${key}` }, { get: w.get, send: send || (async (m) => { mails.push(m); }), google: async () => google.client, now: () => NOW }));
+    return { w, google, mails, ...r };
+  };
+  const a = await go([1, 2, 3]);
+  assert.deepEqual(a.out, { print: 'sent', noSheet: [3], drive: 'saved', sheet: 'saved' });
+  assert.deepEqual(a.w.calls.find((c) => c.url.endsWith('/done')).body, a.out);
+  assert.equal(a.mails.length, 1);
+  assert.equal(a.mails[0].to, 'kvbcdownstairs@print.epsonconnect.com');
+  assert.equal(a.mails[0].bcc, GP_BCC);
+  // The PDF as it was mailed: the cover, Jo's sheet and Oliver's; not Zebulon's, printed before.
+  const pdf = Buffer.from(/JVBERi0[A-Za-z0-9+/=\r\n]+/.exec(a.mails[0].message)[0], 'base64');
+  assert.equal((await kit.PDFLib.PDFDocument.load(pdf)).getPageCount(), 3);
+  const want = await stackPdf({ ...kit, season, racers: [{ first: 'Jo', last: 'Racewell', league: 'junior', pays: false, car: 13 }, { first: 'Oliver', last: 'Quillfeather', league: 'senior', pays: false, car: 50 }], sheets: 2, now: NOW });
+  assert.equal(Buffer.compare(pdf, Buffer.from(want)), 0);
+  // Their Drive copies, and their rows as "Signed up".
+  assert.deepEqual(a.google.saved.map((x) => x.name), ['013 Racewell, Jo.pdf', '050 Quillfeather, Oliver.pdf']);
+  assert.deepEqual(a.google.appends.map((r) => [r[0], r[1], r[7]]), [[13, 'Jo', 'Signed up'], [50, 'Oliver', 'Signed up']]);
+  assert.match(a.lines.join('\n'), /1 of the 3 racers added have no name/);
+  assert.doesNotMatch(a.lines.join('\n'), SECRETS);
+  // Nobody the Worker says to print, or nobody with a name: nothing is mailed.
+  const b = await go(null);
+  assert.equal(b.mails.length, 0);
+  assert.deepEqual([b.out.print, b.out.noSheet], ['none', undefined]);
+  const c = await go([3]);
+  assert.equal(c.mails.length, 0);
+  assert.deepEqual([c.out.print, c.out.noSheet], ['none', [3]]);
+  // A print Gmail did not take is reported failed, never tried again; the rows still go in.
+  let tries = 0;
+  const d = await go([1], async () => { tries += 1; throw new Error('smtp'); });
+  assert.equal(tries, 1);
+  assert.deepEqual([d.out.print, d.out.noSheet, d.out.sheet], ['failed', [], 'saved']);
+});
+
+test('a tapped racer who changed league: the name comes from their row, and the new sheet prints', async () => {
+  const cars = [{ n: 12, league: 'junior', fee: false }, { n: 13, league: 'junior', fee: false }];
+  const { wire, key } = await sealJob({ v: 1, kind: 'update', email: '', racers: [{ i: 0, prev: 12, first: 'Zebulon', last: 'Racewell' }, { i: 1, prev: 50, sib: true }] });
+  const go = async (env = {}, broken = false) => {
+    const w = stand({ job: { kind: 'update', signup: ID, pages: 0, season, entry: { at: NOW.toISOString(), build: true, cars }, ct: wire, extra: null, printCars: [1] } });
+    const google = fakeGoogle([[], [50, 'Not', 'Mine', 'Senior', 'No', 'Yes', 'x', 'Signed up', '', 'B'.repeat(22)], [12, 'Zebulon', 'Racewell', 'Junior', 'No', 'Yes', 'x', 'Signed up', '', ID], [50, 'Oliver', 'Quillfeather', 'Senior', 'No', 'Yes', 'x', 'Signed up', '', ID]]);
+    if (broken) google.client.values = async () => { throw new Error('Sheets read: 503'); };
+    const mails = [];
+    const r = await quiet(() => run({ ...ENV, ...env, GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google.client, now: () => NOW }));
+    return { google, mails, ...r };
+  };
+  const a = await go();
+  assert.deepEqual(a.out, { print: 'sent', noSheet: [], drive: 'saved', sheet: 'saved' });
+  assert.equal(a.mails.length, 1);
+  const pdf = Buffer.from(/JVBERi0[A-Za-z0-9+/=\r\n]+/.exec(a.mails[0].message)[0], 'base64');
+  const want = await stackPdf({ ...kit, season, racers: [{ first: 'Oliver', last: 'Quillfeather', league: 'junior', pays: false, car: 13 }], sheets: 1, now: NOW });
+  assert.equal(Buffer.compare(pdf, Buffer.from(want)), 0);
+  assert.deepEqual(a.google.appends.map((r) => [r[0], r[1], r[7]]), [[13, 'Oliver', 'Changed']]);
+  assert.doesNotMatch(a.lines.join('\n'), SECRETS);
+  // The rows out of reach, or no Google secrets: no name, so nothing prints and the job says so.
+  for (const x of [await go({}, true), await go({ GOOGLE_REFRESH_TOKEN: '' })]) {
+    assert.equal(x.mails.length, 0);
+    assert.deepEqual([x.out.print, x.out.noSheet], ['none', [1]]);
+  }
+});
+
+test('a page of before gives the number before by place: the Worker knows better, and no sheet has another child\'s name', async () => {
+  // Zebulon #1 taken off and Oliver (tapped) moved from #2 to #50 in one save: the page says #50 was #1.
+  const { wire, key } = await sealJob({ v: 1, kind: 'update', email: '', racers: [{ i: 0, prev: 1, sib: true }] });
+  const w = stand({ job: { kind: 'update', signup: ID, pages: 0, season, entry: { at: NOW.toISOString(), build: true, cars: [{ n: 50, league: 'senior', fee: false, from: [2] }] }, ct: wire, extra: null, printCars: [0] } });
+  const google = fakeGoogle([[], [1, 'Zebulon', 'Racewell', 'Junior', 'No', 'Yes', 'x', 'Signed up', '', ID], [2, 'Oliver', 'Quillfeather', 'Junior', 'No', 'Yes', 'x', 'Signed up', '', ID]]);
+  const mails = [];
+  const a = await quiet(() => run({ ...ENV, GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google.client, now: () => NOW }));
+  assert.deepEqual([a.out.print, a.out.noSheet, mails.length], ['sent', [], 1]);
+  const want = await stackPdf({ ...kit, season, racers: [{ first: 'Oliver', last: 'Quillfeather', league: 'senior', pays: false, car: 50 }], sheets: 1, now: NOW });
+  assert.equal(Buffer.compare(Buffer.from(/JVBERi0[A-Za-z0-9+/=\r\n]+/.exec(mails[0].message)[0], 'base64'), Buffer.from(want)), 0);
+  assert.deepEqual(google.saved.map((x) => x.name), ['050 Quillfeather, Oliver.pdf']);
+  assert.deepEqual(google.appends.map((r) => [r[0], r[1], r[7]]), [[50, 'Oliver', 'Changed']]);
+});
+
+test('a first stack with a racer it has no name for: the job says whose sheet is missing', async () => {
+  const { body, key } = await printJob({ family: false });
+  body.entry.cars.push({ n: 50, league: 'senior', fee: false });
+  const w = stand({ job: body });
+  const r = await quiet(() => run({ ...ENV, GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async () => {}, google: async () => fakeGoogle().client, now: () => NOW }));
+  assert.deepEqual([r.out.print, r.out.sheets, r.out.noSheet], ['sent', 1, [1]]);
+});
+
+test('a first stack a leader printed part of: only the others print, drawn here; every row and Drive copy is written', async () => {
+  const { body, key } = await printJob();
+  const go = async (printCars, more = {}) => {
+    const w = stand({ job: { ...body, ...more, printCars } });
+    const google = fakeGoogle();
+    const mails = [];
+    const r = await quiet(() => run({ ...ENV, GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google.client, now: () => NOW }));
+    assert.deepEqual(w.calls.find((c) => c.url.endsWith('/done')).body, r.out);
+    assert.doesNotMatch(r.lines.join('\n'), SECRETS);
+    return { google, mails, ...r };
+  };
+  const zebulon = { first: 'Zebulon', last: 'Racewell', league: 'junior', pays: false, car: 12 };
+  const oliver = { first: 'Oliver', last: 'Quillfeather', league: 'senior', pays: false, car: 50 };
+  for (const [printCars, who] of [[[1], oliver], [[0], zebulon]]) {
+    const a = await go(printCars);
+    assert.deepEqual(a.out, { print: 'sent', noSheet: [], drive: 'saved', sheet: 'saved' });
+    assert.equal(a.mails.length, 1);
+    const want = await stackPdf({ ...kit, season, racers: [who], sheets: 1, now: NOW });
+    assert.equal(Buffer.compare(Buffer.from(/JVBERi0[A-Za-z0-9+/=\r\n]+/.exec(a.mails[0].message)[0], 'base64'), Buffer.from(want)), 0);
+    assert.deepEqual(a.google.appends.map((r) => [r[0], r[1], r[7]]), [[12, 'Zebulon', 'Signed up'], [50, 'Oliver', 'Signed up']]);
+    assert.equal(a.google.saved.length, 2);
+  }
+  // All of them printed already: no paper at all, the rows and copies the same.
+  const b = await go([]);
+  assert.deepEqual(b.out, { print: 'none', drive: 'saved', sheet: 'saved' });
+  assert.equal(b.mails.length, 0);
+  assert.deepEqual([b.google.appends.length, b.google.saved.length], [2, 2]);
+  // One left to print with no name here: no paper, and the job says whose is missing.
+  const c = await go([1], { extra: null });
+  assert.deepEqual([c.out.print, c.out.noSheet, c.mails.length, c.google.appends.length], ['none', [1], 0, 1]);
+});
+
+test('a tapped racer who never got a row, and the TBD row of a typed racer taken off: no sheet with the other child\'s name', async () => {
+  const { wire, key } = await sealJob({ v: 1, kind: 'update', email: '', racers: [{ i: 0, prev: null, kept: true, sib: true }] });
+  const go = async (car) => {
+    const w = stand({ job: { kind: 'update', signup: ID, pages: 0, season, entry: { at: NOW.toISOString(), build: true, cars: [{ league: 'junior', fee: false, from: [null], ...car }] }, ct: wire, extra: null, printCars: [0] } });
+    const google = fakeGoogle([[], ['TBD', 'Zebulon', 'Racewell', 'Senior', 'No', 'Yes', 'x', 'Signed up', '', ID]]);
+    const mails = [];
+    const r = await quiet(() => run({ ...ENV, GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google.client, now: () => NOW }));
+    return { google, mails, ...r };
+  };
+  for (const n of [null, 13]) {
+    const a = await go({ n });
+    assert.deepEqual([a.out.print, a.out.noSheet, a.mails.length], ['none', [0], 0]);
+    assert.equal(a.google.appends.length + a.google.saved.length, 0);
+    assert.ok(!a.google.writes.some((x) => /A2:J2/.test(x.range)));   // the row is left as it is
+  }
+  // The Worker knows nobody else ever was without a number: the row is theirs.
+  const b = await go({ n: 13, only: true });
+  assert.deepEqual([b.out.print, b.out.noSheet, b.google.saved.map((x) => x.name)], ['sent', [], ['013 Racewell, Zebulon.pdf']]);
+});
+
+test('the workflow keeps every waiting job, one running at a time: a waiting print is never cancelled by the next', () => {
+  const yml = fs.readFileSync(path.resolve(HERE, '../../../.github/workflows/grandprix-jobs.yml'), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(yml, /\nconcurrency:\n  group: grandprix-jobs\n  queue: max\n/);
+});
+
 test('a cancel: no key, no print, the rows struck through', async () => {
   const w = stand({ job: { kind: 'cancel', signup: ID, pages: 0, season, entry: { cars: [{ n: 12, league: 'junior' }] }, ct: null, extra: null } });
   const google = fakeGoogle([[], [12, 'Zebulon', 'Racewell', 'Junior', 'No', 'Yes', 'x', 'Signed up', 'a@b.co', ID]]);

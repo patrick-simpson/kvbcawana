@@ -3,9 +3,10 @@ name: Grand Prix race sheets
 # Owner 2026-12-11: after each NEW Grand Prix sign-up, ONE stack on the downstairs Epson (a cover
 # saying it goes to the Children's Ministry office desk, then a race sheet per racer), each
 # racer's sheet saved to the leaders' Google Drive folder, and one row per racer in their
-# spreadsheet (ids in scripts/grandprix/config.json). A change updates the rows ("Changed"), a
-# cancel marks them "Cancelled" and strikes them through. No family is mailed a race sheet: the
-# leaders hand them out (owner 2026-12-27).
+# spreadsheet (ids in scripts/grandprix/config.json). A change updates the rows ("Changed") and,
+# when it added racers, prints a cover and only their race sheets; a cancel marks them "Cancelled"
+# and strikes them through. No family is mailed a race sheet: the leaders hand them out (owner
+# 2026-12-27).
 #
 # STARTED BY THE SYNC WORKER (worker/src/gpjobs.js, routes.md 10.33) with gp_job = <id>.<key>
 # (a cancel: <id> alone). The key opens the job the parent's browser sealed; it shows in this
@@ -33,9 +34,12 @@ on:
 
 permissions: {}
 
+# One at a time (two at once would write over each other in the spreadsheet), and every one waits its
+# turn: without `queue: max` GitHub keeps ONE waiting run and cancels it when the next one comes,
+# and that family's race sheets are never printed.
 concurrency:
   group: grandprix-jobs
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   run:

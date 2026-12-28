@@ -8,7 +8,7 @@ import { csvCell, dayWords, timeWords } from '../../../shared/grandPrix.js';
 
 /**
  * @typedef {{ car: number | null, first: string, last: string, age: number | '', league: string, parent: string,
- *   email: string, build: boolean, fee: boolean, signup: string, at: string, leagueId: string }} GpRow
+ *   email: string, build: boolean, fee: boolean, signup: string, at: string, i: number, changedAt: string, leagueId: string }} GpRow
  */
 
 /**
@@ -39,6 +39,8 @@ export function racerRows(admin, opened) {
         fee: Boolean(c.fee),
         signup: s.id,
         at: s.at,
+        i,   // their place in the sign-up as it was changed last
+        changedAt: s.changedAt,
       });
     });
   }

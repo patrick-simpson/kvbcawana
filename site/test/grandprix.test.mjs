@@ -100,7 +100,9 @@ test('closed, problems and the email in plain words', () => {
 });
 
 test('a change names each kept racer’s car and leaves a new one null', () => {
-  assert.deepEqual(changeRacers([{ car: 3 }, { car: null }], [{ league: 'junior', fee: false }, { league: 'adult', fee: true }]), [{ league: 'junior', fee: false, car: 3 }, { league: 'adult', fee: true, car: null }]);
+  assert.deepEqual(changeRacers([{ car: 3 }, { car: null }], [{ league: 'junior', fee: false }, { league: 'adult', fee: true }]), [{ league: 'junior', fee: false, car: 3 }, { league: 'adult', fee: true, car: null, was: null }]);
+  // A racer whose number is given at check-in: their place before the change.
+  assert.deepEqual(changeRacers([{ car: null, at: 1 }], [{ league: 'junior', fee: false }]), [{ league: 'junior', fee: false, car: null, was: 1 }]);
   assert.equal(fieldId('racer.2.league'), 'r2-league');
   assert.equal(fieldId('parent.email'), 'p-email');
 });

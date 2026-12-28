@@ -54,9 +54,8 @@ const LOOKUP_GAP_MS = 2000;
 /** How long a read may take, and the least time between two tries the page makes by itself. */
 const READ_WAIT_MS = 15000;
 const RETRY_GAP_MS = 3000;
-/** A changed sign-up: the record and car numbers as they were opened, for the leaders' rows. */
+/** A changed sign-up: the record as it was opened, or as last saved. */
 let editRecord = null;
-/** @type {(number | null)[]} */ let editCars = [];
 let busy = false;
 /** @type {number[]} */ let lastCars = [];
 /** Is the family coming to build day (the sign-up as last saved)? */
@@ -647,9 +646,9 @@ async function sendNew(secrets, common, c) {
   }
   const saved = JSON.stringify(await openAsParent(secrets.key, secrets.id, had.body.parent));
   // How its email went, or nothing yet: then the page shows the link, which always works.
-  if (saved === copy) return { status: 200, body: { cars: had.body.cars, mailed: had.body.mailed || 'failed' } };
+  if (saved === copy) return { status: 200, body: { cars: had.body.cars, mailed: had.body.mailed || 'failed', changedAt: had.body.changedAt } };
   const before = unanswered.tries.get(saved) || [];
-  const kept = rows.map((r) => ({ car: had.body.cars[before.indexOf(r)]?.n ?? null }));
+  const kept = rows.map((r) => { const at = before.indexOf(r); return at < 0 ? {} : { car: had.body.cars[at]?.n ?? null, at }; });
   return api('PUT', path, { ...common, racers: changeRacers(kept, c.plain) }, secrets.token);
 }
 
@@ -691,13 +690,13 @@ async function submit(e) {
       onFile = r.status === 200 && r.body ? r.body : null;
     }
     // The leaders' print job (gpPrintJob.js, routes.md 10.33): the downstairs copier stack and the
-    // Drive sheet for a new sign-up, the names again for a change. Not waited for.
+    // Drive sheet for a new sign-up; for a change the names again (the Worker prints the sheets of
+    // cars never printed). Not waited for.
     // A racer picked from the family on file goes by the pick: the Worker names them for the stack.
-    const picks = rows.map((r) => r.sib?.pick);
-    const job = { call: gpCall(API, secrets.token), id: secrets.id, racers: c.record.racers, cars: res.body.cars || [], email };
-    const household = match ? match.household : '';
-    if (before) gpUpdateJob({ ...job, prev: editCars }).catch(() => {});
-    else loadSheetKit().then((kit) => gpPrintJob({ ...job, picks, season, kit, household })).catch(() => {});
+    const job = { call: gpCall(API, secrets.token), id: secrets.id, racers: c.record.racers, cars: res.body.cars || [], at: res.body.changedAt, email, picks: rows.map((r) => r.sib?.pick), household: match ? match.household : '' };
+    // `prev`: each row's own number before this change (not by place: a removed racer moves the rest up).
+    if (before) gpUpdateJob({ ...job, prev: rows.map((r) => r.car), kept: rows.map((r) => r.at !== undefined && typeof r.car !== 'number') }).catch(() => {});
+    else loadSheetKit().then((kit) => gpPrintJob({ ...job, season, kit })).catch(() => {});
     finish(res.body, secrets, c.record, Boolean(edit), onFile);
   } finally {
     busy = false;
@@ -710,10 +709,9 @@ function finish(answer, secrets, record, changed, onFile = null) {
   const cars = answer.cars || [];
   lastCars = cars.map((x) => x.n).filter((n) => typeof n === 'number');
   lastBuild = record.build === true;
-  rows.forEach((row, i) => { row.car = cars[i] ? cars[i].n : null; });
+  rows.forEach((row, i) => { row.car = cars[i] ? cars[i].n : null; row.at = i; });   // `at`: their place in the saved sign-up
   edit = secrets;
   editRecord = record;
-  editCars = cars.map((x) => x.n ?? null);
   const list = $('cars');
   list.replaceChildren(...cars.map((car, i) => {
     const li = document.createElement('li');
@@ -814,7 +812,7 @@ async function openEdit(secrets) {
     if (r.sib) addSibling({ mask: r.mask, league: r.league, sealed: r.sib, parent: Boolean(r.parent), choice: gp.choiceOf(r.league, Boolean(r.pays)) }, { car });
     else addRacer({ first: r.first, last: r.last, league: gp.choiceOf(r.league, Boolean(r.pays)) }, { car });
   });
-  editCars = res.body.cars.map((x) => x.n ?? null);
+  rows.forEach((row, i) => { row.at = i; });
   $('p-name').value = record.parent.name;
   $('p-email').value = record.parent.email || '';
   drawEmail();

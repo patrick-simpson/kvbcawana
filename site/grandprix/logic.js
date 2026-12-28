@@ -106,11 +106,12 @@ export function carsWords(ns) {
 
 /**
  * The racers a change sends: each kept racer names its car, a new one null (the Worker
- * gives it the next number).
- * @param {{ car?: number | null }[]} rows @param {{ league: string, fee: boolean }[]} plain
+ * gives it the next number). A racer without a number ("given at check-in") is null too, so `was`
+ * says their place in the sign-up before the change (null for a new one).
+ * @param {{ car?: number | null, at?: number }[]} rows @param {{ league: string, fee: boolean }[]} plain
  */
 export function changeRacers(rows, plain) {
-  return plain.map((p, i) => ({ league: p.league, fee: p.fee, car: typeof rows[i]?.car === 'number' ? rows[i].car : null }));
+  return plain.map((p, i) => ({ league: p.league, fee: p.fee, ...(typeof rows[i]?.car === 'number' ? { car: rows[i].car } : { car: null, was: rows[i]?.at ?? null }) }));
 }
 
 /** The line above the button while fields are marked; '' once none is. @param {number} n marked fields the parent can see */

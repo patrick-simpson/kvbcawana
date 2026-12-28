@@ -270,6 +270,11 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await expect(page.locator('#cars li b')).toHaveText(['#1', '#50', '#100', '#2']);
       expect(w.sent.at(-1).message.subject).toBe('Your Grand Prix sign-up was changed');
       expect(pdfs(w.sent.at(-1))).toEqual([]);
+      // The leaders' update job: the names again with the cars they are for (the Worker finds the new car and prints it).
+      await expect.poll(() => w.jobSend?.cars).toEqual([1, 50, 100, 2]);
+      expect(w.jobStart).toMatchObject({ kind: 'update', pages: 0 });
+      expect(w.jobSend.at).toMatch(/^2027-/);   // the very change these names are for
+      expect(w.jobSend.sibs).toBeUndefined();
       const after = await w.storage.get(`gp:s:${list[0].id}`);
       expect((await openAsLeaders(w.gpRing, list[0].id, after.leaders)).racers.map((r) => r.first)).toEqual(['Zebulon', 'Quinn', 'Pat', 'Marigold']);
 
@@ -692,6 +697,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       // (owner 2026-12-27: "It looks like only one of their sheets generated and printed?").
       await expect.poll(() => w.jobSend, { timeout: 15000 }).toBeTruthy();
       expect(w.jobStart.pages).toBe(4);
+      expect(w.jobSend.cars).toHaveLength(3);   // the cars the sheets were drawn for
       expect(w.jobSend.sibs).toEqual(w.confirmed.picks.map((pick, n) => ({ pick, i: n + 1 })));
       expect(w.jobSend.household).toBe(w.confirmed.household);
       expect(w.confirmed.skip).toBeUndefined();
@@ -731,10 +737,10 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.click('#submit');
       await expect(page.locator('#done-mail')).toHaveText('We emailed dad···@··· and mad···@gmail.com your car numbers and a link to make changes.');
       // No family gets a sheet of its own, so the leaders' stack has to hold the picked ones too: the
-      // Worker names them from the pick, and hears which racers the browser drew.
+      // Worker names them from the pick, and hears which cars the browser drew.
       await expect.poll(() => (w.jobs || []).some((j) => j.endsWith('/send'))).toBe(true);
       const send = w.jobBodies.find((b) => b && b.key);
-      expect(send.typed).toEqual([0]);
+      expect(send.cars).toHaveLength(2);
       expect(send.sibs).toEqual([{ pick: w.confirmed.picks[0], i: 1 }]);
       expect(send.household).toBe(w.confirmed.household);
       expect(w.jobBodies[0].pages).toBe(3);   // the cover and two racers

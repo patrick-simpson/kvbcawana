@@ -55,9 +55,10 @@ test('the Grand Prix card: counts, adults interested, the list opened with the p
     if (p === '/v1/history/key') return route.fulfill({ json: { pub: history.pub, kid: history.kid, wrapped: history.wrapped, prev: null } });
     if (p === '/v1/grandprix/admin') return route.fulfill({ json: admin });
     // The first family's stack held two of its three racers; the second's came whole; the third's never came.
-    if (p === '/v1/grandprix/jobs/status') return route.fulfill({ json: { ready: true, sheets: {}, signups: {
-      [signups[0].id]: { print: 'sent', drive: 'saved', cars: [1, 50], printedAt: Date.parse('2027-01-12T15:00:20Z') },
-      [signups[1].id]: { print: 'sent', drive: 'saved', cars: [1, 100], printedAt: Date.parse('2027-01-12T15:00:20Z') } } } });
+    if (p === '/v1/grandprix/jobs/status') return route.fulfill({ json: { ready: true, signups: {
+      [signups[0].id]: { print: 'sent', drive: 'saved', short: 1, missing: [100] },
+      [signups[1].id]: { print: 'sent', drive: 'saved' },
+      [signups[2].id]: { short: 1, missing: [50] } } } });
     return route.fulfill({ status: 404, json: { error: 'Not found.' } });
   });
 
@@ -72,8 +73,7 @@ test('the Grand Prix card: counts, adults interested, the list opened with the p
   await expect(card.getByRole('cell', { name: 'Sample Racer' })).toBeVisible({ timeout: 20000 });
   await expect(card.getByRole('cell', { name: 'Test Pilot' })).toBeVisible();
   // Which race sheets never printed: the church hands them out, so a leader has to see one missing.
-  await expect(card.locator('.gp-print-list li')).toHaveText(['#1, #50, #100: #100 not printed yet, Saved to Drive ✓', '#1, #100: Printed ✓, Saved to Drive ✓', '#50: Not printed yet']);
-  await expect(card.getByText('A racer added or changed later doesn’t print by itself. Tick them below.')).toBeVisible();
+  await expect(card.locator('.gp-print-list li')).toHaveText(['#1, #50, #100: Printed, but 1 race sheet is missing (#100). Print it below. Saved to Drive ✓', '#1, #100: Printed ✓, Saved to Drive ✓', '#50: 1 race sheet is missing (#50). Print it below.']);
   // Race sheets for every racer, made in this browser.
   const dl = page.waitForEvent('download');
   await card.getByRole('button', { name: 'Race sheets (PDF)' }).click();
