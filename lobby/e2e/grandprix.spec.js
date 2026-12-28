@@ -961,7 +961,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       expect(list[0].cars).toEqual([{ n: 1, league: 'junior', fee: false }, { n: 100, league: 'adult', fee: true }, { n: 101, league: 'adult', fee: true }]);
       const lead = await openAsLeaders(w.gpRing, list[0].id, (await w.storage.get(`gp:s:${list[0].id}`)).leaders);
       expect(await openSibling(w.gpRing, lead.racers[1].sib)).toEqual({ first: 'Sarah', last: 'Stonebridge', age: null });
-      expect(w.sent.at(-1).message.body.content).toContain('Signed up: Madison Stonebridge, Sarah Stonebridge.');
+      expect(w.sent.at(-1).message.body.content).not.toContain('Signed up:');   // Grandpa was typed: every racer by name or nobody
       const stored = JSON.stringify([...w.storage.map.entries()].filter(([k]) => k.startsWith('gp:')));
       for (const secret of ['Sarah', 'Daniel', 'Grandpa']) expect(stored).not.toContain(secret);
       expect(await page.evaluate(() => window.__csp)).toEqual([]);
