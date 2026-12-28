@@ -368,7 +368,7 @@ describe('Grand Prix race-week reminder: sending', () => {
     expect(html).toContain(`#${a.cars[1]}`);
     expect(html).toContain('Car check-in is Wednesday, March 17th during club, or family race day by 1 p.m.');
     expect(html).toContain('Family race day is Saturday, March 20th, at 2:00 p.m.');
-    expect(html).toContain('Questions? Ask Brian Smith or Patrick Simpson.');
+    expect(html).toContain('Questions? Ask Brian Swift or Patrick Simpson.');
     expect(html).not.toContain('$5');
     expect(html).not.toContain(GP_BUILD_SAFETY.slice(0, 30));
     expect(html).not.toMatch(/ · |&middot;|#edit=/);

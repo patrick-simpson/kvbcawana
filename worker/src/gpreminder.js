@@ -68,7 +68,7 @@ export const GP_REMINDERS_PER_TICK = 5;
 /** "Send a test to me": a few an hour. */
 export const GP_REMINDER_TESTS_PER_HOUR = 5;
 /** Who to ask (owner 2026-12-12). */
-export const GP_QUESTIONS = 'Questions? Ask Brian Smith or Patrick Simpson.';
+export const GP_QUESTIONS = 'Questions? Ask Brian Swift or Patrick Simpson.';
 /** The two reminders, in the order they go. */
 export const GP_REMINDER_KINDS = /** @type {const} */ (['build', 'race']);
 /** On-file addresses kept for one sign-up, and names. */

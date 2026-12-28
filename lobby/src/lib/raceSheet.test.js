@@ -44,7 +44,7 @@ describe('the race sheet', () => {
     expect(texts).toContain('Keep this sheet. The code opens your sign-up.');
     // "Family race day" (owner 2026-12-27), its longer lines still inside their date boxes.
     expect(texts).toContain('FAMILY RACE DAY');
-    expect(texts).toContain('Questions? Ask Brian Smith or Patrick Simpson.');
+    expect(texts).toContain('Questions? Ask Brian Swift or Patrick Simpson.');
     const boxRoom = (SHEET_W - 50.4 - 43.2 - 2 * 8.6) / 3 - 16;
     for (const words of ['FAMILY RACE DAY', 'During club, or family race day by 1 PM.']) {
       expect(trace.find((t) => t.text === words).width, words).toBeLessThanOrEqual(boxRoom);

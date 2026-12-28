@@ -107,7 +107,7 @@ export const FAQ = [
   },
   {
     id: 'contact', q: 'Who do I ask if I have a question?',
-    a: ['Ask Brian Smith or Patrick Simpson, or reply to your confirmation email.'],
+    a: ['Ask Brian Swift or Patrick Simpson, or reply to your confirmation email.'],
   },
 ];
 

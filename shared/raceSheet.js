@@ -291,7 +291,7 @@ function drawSheet(page, { F, c, degrees, qr, R, season, racer, leader, trace })
     text('Scan to see or change your sign-up.', fx, qTop + 37, { font: F.bold, size: 10, color: c(BLUE) });
     text('Keep this sheet. The code opens your sign-up.', fx, qTop + 50, { font: F.regular, size: 9, color: c(INK) });
   }
-  text('Questions? Ask Brian Smith or Patrick Simpson.', fx, qTop + (leader ? 50 : 63), { font: F.regular, size: 9, color: c(INK) });
+  text('Questions? Ask Brian Swift or Patrick Simpson.', fx, qTop + (leader ? 50 : 63), { font: F.regular, size: 9, color: c(INK) });
 
   // The checkered strip at the foot.
   const sq = 7.5;
