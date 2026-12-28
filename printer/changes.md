@@ -1,4 +1,35 @@
-﻿## [12.11.1] - 2026-12-23
+﻿## [13.0.0] - 2026-12-27
+**KVBC Awana has a window of its own.** Click the icon near the clock and it opens. It shows the label printer and the TV as they are, says in one sentence whether name tags can print, and has one big button for what to do next. When something is wrong, the thing that is wrong comes to the front, with the steps for writing tags by hand beside it. It says Ready only when the app knows that everything is fine. When it cannot tell, it says it is checking.
+
+**Setting up a computer is in the same window.** The first time it asks one question at a time and ends with a test tag. Later, tray, *Set up this computer...* opens a list: tap a line, change that one thing, done. A new name or printer no longer restarts anything, and Cast is left alone.
+
+**"Is it ready for club?"** Set up has a page that goes through what a club night needs, one line for each thing, with the button that fixes it beside the line that is wrong. It is never all green while no name tag can come out.
+
+**Help is in the window too.** Eight cards for the things that go wrong on a club night, in short steps, and the five steps for writing tags by hand. They work with no internet.
+
+**A small card in the corner when something needs you.** The check-in page fills the screen, so a printer that lost its connection used to go unseen. Now a small card says so, with the button that fixes it. It never takes the keyboard, and Not now puts it away. The icon near the clock gets a warning sign at the same time.
+
+**The check-in desk hears the truth about the printer.** The check-in page says when the printer is off, out of labels or stuck, when the last label was sent, and whose tag may not have come out. "I looked at it" clears that note from any computer, and it stays cleared. If the laptop's date is wrong, the desk says that too.
+
+**Fewer lost and double tags.** A label that may already be on paper is not sent a second time. A printer you pick on the settings page is used for the very next tag. The automatic printer repair tries again each time the printer has been lost, and after the laptop has been asleep the app looks at the printer again by itself. A laptop that prints stays awake on club nights from 3:30 to 10.
+
+**The TVs are steadier.** Going from one screen to the next no longer shows the Windows desktop, a page that froze is loaded again, a TV that blinks off gets its page back, and at closing time the screen fades away. "Send to a TV" from a phone works on any day, not only during club.
+
+**Cast looks after the person presenting.** The same room comes back when the TV page is loaded again or the app updates, so the slides and the place are kept. With one monitor the controls open as a normal window in front. Turning Cast off any way you like closes the visitor's room, once. While Cast is on, *Hide until the next club night* is not offered, because it threw the visitor out: use the Cast switch, or Black.
+
+**Some names in the tray changed.** *Display settings...* is now *Screen settings...*, and *Import laptop history...* is now *Import this computer's history...*. The computer that runs a TV has the job Screen, not Display.
+
+**Updates disturb less.** Chrome is closed and opened again only when the check-in extension itself changed, not after every update. The download is about half the size it was.
+
+**If an update goes wrong,** the app offers to repair itself whatever part is damaged, and it goes on with the TV and the next update while it asks.
+
+**The app keeps a small log on the computer** (tray, App, *Open the log*). It holds no names.
+
+**After this update:** load the check-in page again once, on the laptop and on every phone or tablet used at the desk. A page that was open before the update stays the old page until then.
+
+**Why:** the owner asked on 2026-12-24 for a better app all over: "Seamless, better graphically, better coded, just better." The look of the window ("Real things") is the owner's pick of three.
+
+## [12.11.1] - 2026-12-23
 **More allergies get their sign.** 12.11.0 missed some allergies written in the notes, a few of them ones the older app used to catch: "Mom: no nuts please", "Dad: no dairy", "loves nuts, doctor says no", "Mom is allergic to nuts and so is Ella". They print their sign now. If a note mentions a food, or something that made a child sick, and the app is not sure it is harmless, the tag gets a sign, so you will see one now and then that was not needed. "No allergies" and "none" still print nothing. The notes are still the place to look, and when in doubt, ask the parent.
 
 **Photos only when the answer is clearly yes.** If either part of the photo release says no, or holds something other than a yes ("see mom", "Yes/No"), the tag gets the crossed-out camera. "Signed by mom 9/1" still counts as a yes. To clear the camera for a child who does have a yes, make the answer in the roster just "Yes".

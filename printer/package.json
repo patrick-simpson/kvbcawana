@@ -1,7 +1,7 @@
 {
   "name": "check-in-label-generator",
   "private": true,
-  "version": "12.11.1",
+  "version": "13.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
