@@ -54,12 +54,17 @@ after(async () => {
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
 
-async function measure(width, state) {
+async function openPage(width, state) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' });
   const pg = await ctx.newPage();
   await pg.route('**/api/**', (route) => (route.request().url().endsWith('/v1/grandprix') ? route.fulfill({ json: STATES[state] }) : route.fulfill({ status: 404, json: {} })));
   await pg.goto(`http://localhost:${port}/grandprix/`, { waitUntil: 'networkidle' });
   await pg.waitForTimeout(400);
+  return { ctx, pg };
+}
+
+async function measure(width, state) {
+  const { ctx, pg } = await openPage(width, state);
   const m = await pg.evaluate(() => {
     const r = (s) => { const e = document.querySelector(s); if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right)]; };
     const words = (s) => { const e = document.querySelector(s); const t = document.createRange(); t.selectNodeContents(e); const c = getComputedStyle(e); return { left: Math.round(t.getBoundingClientRect().left), lines: Math.round(e.getBoundingClientRect().height / parseFloat(c.lineHeight)), px: parseFloat(c.fontSize), weight: Number(c.fontWeight) }; };
@@ -94,4 +99,20 @@ test('on a phone the top keeps its own side room, and both white lines are big o
     assert.ok(m.date.px >= 24 && m.dl.px >= 18.66 && m.dl.weight >= 700, JSON.stringify(m));
     assert.deepEqual([m.date.lines, m.dl.lines], [1, 1], `one line each at ${w}`);
   }
+});
+
+test('the closed card keeps "4 PM" on one line on the smallest phone', async (t) => {
+  if (why) return t.skip(why);
+  const { ctx, pg } = await openPage(320, 'closed');
+  const { words, lines } = await pg.evaluate(() => {
+    const text = document.querySelector('#closed-text').firstChild;
+    const at = text.data.indexOf('4\u00a0PM');
+    const time = document.createRange();
+    time.setStart(text, Math.max(at, 0));
+    time.setEnd(text, Math.max(at, 0) + 4);
+    return { words: text.data, lines: time.getClientRects().length };
+  });
+  await ctx.close();
+  assert.match(words, /at 4\u00a0PM\./);
+  assert.equal(lines, 1);
 });

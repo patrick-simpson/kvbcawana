@@ -907,7 +907,7 @@ function closed(why) {
   $('try-again').hidden = why !== 'unavailable' && why !== 'link-unavailable';
   const w = closedWords(why, seasonTokens(season, gp).closes);
   $('closed-title').textContent = w.title;
-  $('closed-text').textContent = w.text;
+  $('closed-text').textContent = keepTimes(w.text);
   $('closed').hidden = false;
   $('form').hidden = true;
 }
