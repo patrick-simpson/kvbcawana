@@ -72,7 +72,7 @@ test('the Grand Prix card: counts, adults interested, the list opened with the p
   await expect(card.getByRole('cell', { name: 'Sample Racer' })).toBeVisible({ timeout: 20000 });
   await expect(card.getByRole('cell', { name: 'Test Pilot' })).toBeVisible();
   // Which race sheets never printed: the church hands them out, so a leader has to see one missing.
-  await expect(card.locator('.gp-print-list li')).toHaveText(['#1, #50, #100, #100 not printed yet, Saved to Drive ✓', '#1, #100, Printed ✓, Saved to Drive ✓', '#50, Not printed yet']);
+  await expect(card.locator('.gp-print-list li')).toHaveText(['#1, #50, #100: #100 not printed yet, Saved to Drive ✓', '#1, #100: Printed ✓, Saved to Drive ✓', '#50: Not printed yet']);
   await expect(card.getByText('A racer added or changed later doesn’t print by itself. Tick them below.')).toBeVisible();
   // Race sheets for every racer, made in this browser.
   const dl = page.waitForEvent('download');
