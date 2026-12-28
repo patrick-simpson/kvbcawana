@@ -2708,9 +2708,11 @@ of its own and cannot put files in a personal Gmail Drive.
   the family's email, so until then a change's is on its way. `adding`: some are on their way. `print` is `sent` once any sheet of a racer still signed up has printed.
 - A name changed after its sheet printed (kept from the shorter page's card): the PUT says that a kept racer is `renamed: true`, never the name; nothing prints by itself
   (each sheet once), `/status` has `renamed` (whose, by car number) and the card says "Printed, then a name changed (#50). Print it again below." until a leader's print has it.
+  Kept is WHEN the name changed (`cars[signup].renamed`: car: the change's `changedAt`), and every print says which sign-up it was drawn from (`at`, a leader's too): one drawn
+  before the rename does not clear it, whenever it comes out (a leader's list opened before, a print on its way, a first stack that failed or came late).
 - A leader's print says whose sheets it has (`cars`: sign-up, car number, or for a racer without one their place and the sign-up's `changedAt`): they are on their way,
   then printed, like any other, so the card stops asking for them and no change (or late first stack) prints them again. A racer without a number is not found
-  again once the family changed anything, and that sheet is not counted: after each print the card reads the sign-ups again and tells the leader the list has changed.
+  again once the family changed anything, and that sheet is not counted: after each print the card reads the sign-ups again and tells the leader the list has changed (for any racer of a sign-up changed since, a numbered one too: the name may be another now).
 - A first stack that comes after a leader printed some of its sheets is accepted: `printCars` has the places of the others (`[]`: none left), and the job draws a stack of
   only those from the names, instead of printing the page's PDF. With `[]` there is no paper, no print is counted and the day's cap does not refuse it. Every row and Drive copy is
   written all the same: a tapped racer's name comes only with this job. A sheet on its way, lost or unclear in the leader's print is left off too: nothing prints twice.

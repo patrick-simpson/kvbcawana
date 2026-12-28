@@ -490,6 +490,63 @@ describe('the Grand Prix print job', () => {
     expect((await card(s, su)).renamed).toBeUndefined();
   });
 
+  it('a sheet drawn before the rename has the old name, whoever prints it and whenever it comes out', async () => {
+    const s = await setup();
+    const real = s.core.grandPrix.admin.bind(s.core.grandPrix);
+    const rename = async (su, ...who) => { s.tick(1000); await change(s, su, who.map((r, i) => ({ ...kept(su.car + i), ...(r ? { renamed: true } : {}) }))); };
+    const report = async (print) => done(s, (await lastJob(s)).id, { print, drive: 'saved', sheet: 'saved' });
+    const printed = async (racers) => {
+      const su = await s.signUp(racers);
+      su.car = (await carsOf(s, su.id))[0].n;
+      expect(await first(s, su, racers.map(() => 'Zebulon'))).toBe('sent');
+      return su;
+    };
+    // A leader prints from a list opened before the rename: still an old name. From the list as it is now: gone.
+    const a = await printed([['junior', false]]);
+    await report('sent');
+    const old = await real();
+    await rename(a, true);
+    s.core.grandPrix.admin = async () => old;
+    await leaderPrint(s, a, [0]);
+    s.core.grandPrix.admin = real;
+    await report('sent');
+    expect(await card(s, a)).toMatchObject({ print: 'sent', renamed: [a.car] });
+    await leaderPrint(s, a, [0]);
+    // Renamed again while that print is on its way: that paper has the name before.
+    await rename(a, true);
+    await report('sent');
+    expect(await card(s, a)).toMatchObject({ print: 'sent', renamed: [a.car] });
+    await leaderPrint(s, a, [0]);
+    await rename(a, false);   // a change that renames nobody
+    await report('sent');
+    expect((await card(s, a)).renamed).toBeUndefined();
+    // The first stack failed, then a rename, then a leader's print from the old list.
+    const b = await printed([['junior', false], ['junior', false]]);
+    await report('failed');
+    const before = await real();
+    await rename(b, false, true);
+    s.core.grandPrix.admin = async () => before;
+    await leaderPrint(s, b, [0, 1]);
+    s.core.grandPrix.admin = real;
+    await report('sent');
+    expect(await card(s, b)).toMatchObject({ print: 'sent', renamed: [b.car + 1] });
+    // Renamed before the page's first stack was sent: that stack has the old name, and the change's own update prints nothing.
+    const c = await s.signUp([['junior', false]]);
+    c.car = (await carsOf(s, c.id))[0].n;
+    const at = (await real()).signups.find((x) => x.id === c.id).changedAt;
+    await rename(c, true);
+    expect(await gpPrintJob({ call: s.callAs(c.token), id: c.id, season: GP_SEASON_DEFAULT, kit, racers: [typed('Zebulon')], cars: await carsOf(s, c.id), at })).toBe('sent');
+    await report('sent');
+    expect(await card(s, c)).toMatchObject({ print: 'sent', renamed: [c.car] });
+    // Renamed first and printed after, with the new name: nothing to say.
+    const d = await s.signUp([['junior', false]]);
+    d.car = (await carsOf(s, d.id))[0].n;
+    await rename(d, true);
+    await first(s, d);
+    await report('sent');
+    expect((await card(s, d)).renamed).toBeUndefined();
+  });
+
   it('racers with no number yet are counted by league: only the added one prints, and never twice', async () => {
     const s = await setup();
     const su = await s.signUp([['junior', false]]);

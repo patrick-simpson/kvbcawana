@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { GrandPrixPrints } from './grandPrixPrints.jsx';
 
-// "Print race sheets downstairs" from a list that is old by now: the Worker does not count the sheet of a
-// racer without a number, so the sign-ups are read again after the print and the leader is told.
+// "Print race sheets downstairs" from a list that is old by now: a name may have changed since, and the Worker
+// does not count the sheet of a racer without a number, so the sign-ups are read again after the print and the leader is told.
 
 const h = vi.hoisted(() => ({ fresh: /** @type {any} */ (null), printed: /** @type {any[]} */ ([]) }));
 vi.mock('../../hooks/useSync.js', () => ({ syncAuthed: async (/** @type {string} */ path) => (path.endsWith('/admin') ? { ok: true, status: 200, body: h.fresh } : { ok: true, status: 200, body: { ready: true, signups: {} } }) }));
@@ -37,14 +37,16 @@ describe('a leader\u2019s print', () => {
     expect(h.printed.map((r) => r[0].at)).toEqual(['one', 'two']);
   });
 
-  it('nothing changed, or only for a racer known by their number: just sent', async () => {
+  it('nothing changed: just sent', async () => {
     h.fresh = admin('one');
     await print([/#1 Zebulon/, /At check-in Jo/]);
     expect(await screen.findByText('Sent to the downstairs printer.')).toBeTruthy();
-    cleanup(); h.printed.length = 0;
+  });
+
+  it('of a racer known by their number too: the sheet may have the name from before the change', async () => {
     h.fresh = admin('two');
     await print([/#1 Zebulon/]);
-    expect(await screen.findByText('Sent to the downstairs printer.')).toBeTruthy();
+    expect(await screen.findByText('Sent to the downstairs printer. The list has changed since you opened it. Check it before you print again.')).toBeTruthy();
   });
 
   it('a tick does not move to another racer when the list changes under it', async () => {

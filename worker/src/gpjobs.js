@@ -29,10 +29,10 @@
 //
 // Storage (no name, no address, no key, ever in plain):
 //   gpjobs:state      {printed: {signup: at}, status: {signup: {print, drive, sheet, short, at}},
-//                      cars: {signup: {sheets: {key: state}, from: {key: [the numbers before it]}, tags, seq, whole?, renamed?: {key: true}}}
+//                      cars: {signup: {sheets: {key: state}, from: {key: [the numbers before it]}, tags, seq, whole?, renamed?: {key: changedAt}}}
 //                      (a car's key and its sheet's state: keysOf()),
 //                      checked: {signup: when repair() looked}, updates: {signup: [times]}, day, prints, leader, leaderLast}
-//   gpjob:j:<id>      {id, upload, kind, signup, parts, chars, next, pages, at, cars?, changedAt?, sent?, entry, sheets?: [[signup, key]], printCars?, first?, extra?}
+//   gpjob:j:<id>      {id, upload, kind, signup, parts, chars, next, pages, at, cars?, changedAt?, sent?, entry, sheets?: [[signup, key, at?]], printCars?, first?, extra?}
 //   gpjob:p:<id>:<n>  one piece of the browser's ciphertext (base64)
 
 import { fail, json } from './http.js';
@@ -157,6 +157,8 @@ function newRec(st, entry) {
   return rec;
 }
 const recOf = (/** @type {any} */ st, /** @type {any} */ entry) => (st.cars[entry.id] ||= newRec(st, entry));
+/** A sheet drawn from the sign-up as it was changed `at` is printed: it no longer has an old name, unless the name was changed after that. @param {any} rec @param {string} key @param {string} at */
+const nameDrawn = (rec, key, at) => { if (at >= rec.renamed?.[key]) delete rec.renamed[key]; };
 /** The places of the cars whose sheet was never printed nor asked for: the only ones the Worker prints. @param {any} rec @param {string[]} keys */
 const unprinted = (rec, keys) => keys.map((_, i) => i).filter((i) => [undefined, 'due'].includes(rec.sheets[keys[i]]));
 
@@ -245,10 +247,11 @@ export class GpJobs {
    * forgotten. A kept racer names their number (`car`); one without a number their place before the change,
    * `was` (null for a racer just added). A page of before says no `was`: the first ones of the league are taken
    * as the kept ones, with no `from`. A new league is a new sheet. `renamed`: the page says a kept racer has
-   * another name now, so a sheet printed before is out of date (the card says so; nothing prints by itself). Never throws.
-   * @param {string} signup @param {{ n: number|null, league: string }[]} before @param {{ n: number|null, league: string }[]} cars @param {any[]} racers as the page sent them
+   * another name now, so a sheet drawn from the sign-up as it was before this change, `at`, is out of date
+   * whenever it prints (the card says so; nothing prints by itself). Never throws.
+   * @param {string} signup @param {{ n: number|null, league: string }[]} before @param {{ n: number|null, league: string }[]} cars @param {any[]} racers as the page sent them @param {string} at the change's changedAt
    */
-  async carsChanged(signup, before, cars, racers) {
+  async carsChanged(signup, before, cars, racers, at) {
     const rec = this.st?.cars[signup];
     if (!rec) return;
     const was = keysOf(rec, before);
@@ -264,9 +267,10 @@ export class GpJobs {
       const old = w >= 0 ? was[w] : '';
       const key = typeof c.n === 'number' ? String(c.n) : old && !numbered && same(w) ? old : `x${(rec.seq += 1)}`;
       if (typeof c.n !== 'number') now.tags[i] = key;
-      if (key === old && rec.sheets[old]) {
-        now.sheets[key] = rec.sheets[old];
-        if (r.renamed === true || rec.renamed?.[old]) now.renamed[key] = true;
+      if (key === old) {
+        if (rec.sheets[old]) now.sheets[key] = rec.sheets[old];
+        const since = r.renamed === true ? at : rec.renamed?.[old];
+        if (since) now.renamed[key] = since;
       }
       if (key === old && numbered) { if (rec.from[old]) now.from[key] = rec.from[old]; }
       else if (told) {
@@ -348,7 +352,8 @@ export class GpJobs {
 
   /**
    * POST /v1/grandprix/jobs/leader {chars, pages, cars?: [{signup, n, i, at}]} (a signed-in leader). `cars`: whose
-   * sheets they are, so the card stops asking for them and a change does not print them again. A racer without a
+   * sheets they are, so the card stops asking for them and a change does not print them again. `at`: the sign-up's
+   * changedAt in the leader's list, so a sheet with a name changed since is still said to be old. A racer without a
    * number is known by their place `i` in the sign-up as it was changed `at`. @param {any} b
    */
   async startLeader(b) {
@@ -363,7 +368,7 @@ export class GpJobs {
     for (const c of Array.isArray(b?.cars) ? b.cars.slice(0, GP_LEADER_PAGES_MAX) : []) {
       const e = data.list.find((/** @type {any} */ x) => x.id === c?.signup && !x.cancelled);
       const i = !e ? -1 : typeof c.n === 'number' ? e.cars.findIndex((/** @type {any} */ x) => x.n === c.n) : c.at === e.changedAt && e.cars[c.i]?.n === null ? c.i : -1;
-      if (i >= 0) sheets.push([e.id, keysOf(recOf(st, e), e.cars)[i]]);
+      if (i >= 0) sheets.push([e.id, keysOf(recOf(st, e), e.cars)[i], typeof c.at === 'string' ? c.at : e.changedAt]);
     }
     if (sheets.length) await this.saveState(st);
     return this.open({ kind: 'leader', signup: null, chars, pages, sheets });
@@ -448,6 +453,7 @@ export class GpJobs {
     /** @type {any} */
     let e = null;
     let changedAgain = () => false;
+    let drawnAt = '';   // the changedAt the page's names are from
     if (job.signup) {
       const { season } = await this.grandPrix().season();
       const doc = await this.grandPrix().list(season.season);
@@ -464,8 +470,8 @@ export class GpJobs {
       const cars = entry.cars = drawn(entry.cars);
       const fam = await this.family(b, entry, season, job.signup);
       if (fam) extra = await sealWithKey(key, fam);
-      const at = typeof b?.at === 'string' ? b.at : job.changedAt ?? e.changedAt;
-      changedAgain = () => !made.length || (at !== e.changedAt && made.some((/** @type {any} */ c) => (c.n ?? null) === null)) || !doc.data.list.includes(e) || !sameCars(drawn(e.cars), cars) || !sameCars(made, cars);
+      drawnAt = typeof b?.at === 'string' ? b.at : job.changedAt ?? e.changedAt;
+      changedAgain = () => !made.length || (drawnAt !== e.changedAt && made.some((/** @type {any} */ c) => (c.n ?? null) === null)) || !doc.data.list.includes(e) || !sameCars(drawn(e.cars), cars) || !sameCars(made, cars);
     }
     // The state (held in memory, state()) read again right here, then checked and marked with no
     // await in between: another send's marks and counters are never written over with a stale copy.
@@ -479,7 +485,7 @@ export class GpJobs {
     const rec = e ? recOf(st, e) : null;
     const keys = rec ? keysOf(rec, e.cars).slice(0, entry?.cars.length) : [];
     const add = rec ? unprinted(rec, keys) : [];
-    const mark = (/** @type {number[]} */ at) => at.map((i) => { rec.sheets[keys[i]] = { job: job.id, at: t }; delete rec.renamed?.[keys[i]]; return [job.signup, keys[i]]; });
+    const mark = (/** @type {number[]} */ at) => at.map((i) => { rec.sheets[keys[i]] = { job: job.id, at: t }; nameDrawn(rec, keys[i], drawnAt); return [job.signup, keys[i]]; });
     if (job.kind === 'print') {
       st.printed[job.signup] = t;
       st.checked[job.signup] = t;   // printed by a page that sends its picks: repair() leaves it alone
@@ -637,11 +643,11 @@ export class GpJobs {
     if (job.kind === 'leader') {
       const print = pick(b?.print) || 'failed';
       st.leaderLast = { print, at: t };
-      for (const [signup, key] of print === 'sent' ? job.sheets || [] : []) {
+      for (const [signup, key, at] of print === 'sent' ? job.sheets || [] : []) {
         const sheets = st.cars[signup]?.sheets;
         const s = st.status[signup];
         if (s?.short && ['printed', 'check'].includes(sheets?.[key])) s.short -= 1;   // missing by count only (repair())
-        if (sheets?.[key]) { sheets[key] = 'printed'; delete st.cars[signup].renamed?.[key]; }
+        if (sheets?.[key]) { sheets[key] = 'printed'; nameDrawn(st.cars[signup], key, at); }
       }
       this.settle(st, job, () => 'lost');
     } else if (job.kind === 'purge') {

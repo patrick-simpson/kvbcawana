@@ -449,9 +449,10 @@ export class GrandPrix {
       const n = old && old.league === x.league ? old.n : GrandPrix.takeCar(doc.data, x.league);
       return { n, league: x.league, fee: x.fee };
     });
-    await this.jobs?.carsChanged(id, before, entry.cars, b.racers);   // each racer's sheet follows them (gpjobs.js)
+    const changedAt = new Date(t).toISOString();
+    await this.jobs?.carsChanged(id, before, entry.cars, b.racers, changedAt);   // each racer's sheet follows them (gpjobs.js)
     entry.build = b.build;
-    entry.changedAt = new Date(t).toISOString();
+    entry.changedAt = changedAt;
     await this.storage.put(`gp:s:${id}`, { leaders: b.leaders, parent: b.parent });
     await doc.save();
     if (b.mailLater && b.mail) entry.mailDue = 'changed';

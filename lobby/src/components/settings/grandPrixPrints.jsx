@@ -23,10 +23,13 @@ const CHANGED = 'The list has changed since you opened it. Check it before you p
 /** A racer as the leader ticked them: gone from the ticks once their family changes the sign-up. @param {any} r */
 const pickKey = (r) => `${r.signup}/${r.i}/${r.changedAt}`;
 
-/** Is this racer still in the sign-ups as the Worker knows them for a print (gpjobs.js startLeader)? @param {any[]} signups @param {any} r */
+/**
+ * Is this racer still in the sign-ups as the Worker knows them for a print (gpjobs.js startLeader), and
+ * their sign-up not changed since? A change may have given them another name. @param {any[]} signups @param {any} r
+ */
 const stillThere = (signups, r) => {
   const s = signups.find((x) => x.id === r.signup);
-  return Boolean(s) && (typeof r.car === 'number' ? s.cars.some((/** @type {any} */ c) => c.n === r.car) : s.changedAt === r.at);
+  return Boolean(s) && s.changedAt === r.at;
 };
 
 /** @param {{ admin: any, rows: any[] | null, loadKit: () => Promise<any>, onAdmin?: (admin: any) => void }} p */
@@ -67,7 +70,7 @@ export function GrandPrixPrints({ admin, rows, loadKit, onAdmin }) {
       const out = await gpLeaderPrint({ call, season: admin.season, kit, racers: list });
       setNote(OUTCOME[out] || OUTCOME.failed);
       if (out === 'sent') setPicked(new Set());
-      // The sign-ups again too: a print from an old list is not counted for a racer without a number, so the leader hears of it.
+      // The sign-ups again too: a print from an old list may have an old name on it, and is not counted for a racer without a number, so the leader hears of it.
       const fresh = await syncAuthed('/v1/grandprix/admin');
       if (fresh.ok && fresh.body?.signups) {
         if (!list.every((r) => stillThere(fresh.body.signups, r))) setNote(`${OUTCOME[out] || OUTCOME.failed} ${CHANGED}`);
