@@ -2629,11 +2629,11 @@ purposes." Owner 2026-12-12: a race-week reminder to EVERY family.
 - The build-day mail (`reminderMail`, gpMail's look): subject "Build day is next Saturday"; the date, time and place; the car
   numbers; the safety note `GP_BUILD_SAFETY` in a box; "Open the link in your confirmation email to see or change your sign-up."
   (the private link cannot be rebuilt: no token or key is kept); "Can't make it? You can build at home and check your car in on
-  Wed, Mar 17 or race day by 1 PM."
-- The race-week mail (`raceReminderMail`): subject "Race day is next Saturday" (else "Race day is <date>"); "Race day is Saturday,
-  March 20th, at 2:00 p.m." and the place; the car numbers; "Car check-in is Wednesday, March 17th during club, or race day by 1
+  Wed, Mar 17 or family race day by 1 PM."
+- The race-week mail (`raceReminderMail`): subject "Family race day is next Saturday" (else "Family race day is <date>"; owner 2026-12-27); "Family race day is Saturday,
+  March 20th, at 2:00 p.m." and the place; the car numbers; "Car check-in is Wednesday, March 17th during club, or family race day by 1
   p.m."; ONCE, only with a racer who pays: "Racers 19 and up: $5, paid at the check-in desk any Wednesday night before the
-  race."; the link line; "Questions? Ask Brian Smith or Patrick Simpson." (`GP_QUESTIONS`). No safety note.
+  race."; the link line; "Questions? Ask Brian Swift or Patrick Simpson." (`GP_QUESTIONS`). No safety note.
 - Names only to on-file addresses, in both.
 
 | Route | Auth | Body | Answer |

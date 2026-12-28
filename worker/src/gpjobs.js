@@ -125,7 +125,7 @@ export function familyMail(season, racers) {
   return `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:16px;color:#1e1e22">
 <p>Here are the race sheets for the rest of your family, signed up for the ${esc(season.season)} Awana Grand Prix:</p>
 <ul>${items}</ul>
-<p>Each sheet has the rules and the dates. Questions? Ask Brian Smith or Patrick Simpson.</p>
+<p>Each sheet has the rules and the dates. Questions? Ask Brian Swift or Patrick Simpson.</p>
 <p><a href="${GP_PAGE}">${GP_PAGE}</a></p>
 </body></html>`;
 }

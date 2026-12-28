@@ -43,7 +43,7 @@ export function viewFor(status, body) {
   }
   if (body.state === 'done') return note('This sign-up was already cancelled. Thank you for letting us know.');
   if (body.state === 'gone') return note('This sign-up was already cancelled.');
-  if (body.state === 'over') return note('Race day has started, so this link no longer works. Please talk to a leader.');
+  if (body.state === 'over') return note('Family race day has started, so this link no longer works. Please talk to a leader.');
   return note('That didn’t go through. Try again.');
 }
 

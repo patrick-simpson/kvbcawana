@@ -28,7 +28,7 @@ export const FAQ = [
     id: 'cost', q: 'What does it cost?',
     a: [
       'Racing is free for Awana-aged clubbers and students, Journey included.',
-      'Adults {feeAge} and up race in the Adult League for {fee}. Pay it at the check-in desk any Wednesday night before the race. We can’t take payments on race day.',
+      'Adults {feeAge} and up race in the Adult League for {fee}. Pay it at the check-in desk any Wednesday night before the race. We can’t take payments on family race day.',
       'If enough adults sign up, we’ll order a higher-performance kit for the Adult League. It takes a little longer to arrive than the kids’ kits, so sign up early. The race rules are the same as the kids’.',
     ],
   },
@@ -55,13 +55,13 @@ export const FAQ = [
   },
   {
     id: 'no-build-day', q: 'What if we can’t come to build day?',
-    a: ['Build day is optional. Build your car at home with the kit and the car rules, then check it in on {checkinDay} during club or on race day by {raceDayBy}. Mr. Brian can look it over when you check it in.'],
+    a: ['Build day is optional. Build your car at home with the kit and the car rules, then check it in on {checkinDay} during club or on family race day by {raceDayBy}. Mr. Brian can look it over when you check it in.'],
   },
   {
     id: 'check-in', q: 'How does car check-in work?',
     a: [
       'On {checkinDay}, leave your car at club and Mr. Brian will make sure it’s good to go. Parents can watch from about 6:30 to 7:00 PM.',
-      'Or check your car in on race day by {raceDayBy}.',
+      'Or check your car in on family race day by {raceDayBy}.',
     ],
   },
   {
@@ -77,7 +77,7 @@ export const FAQ = [
     ],
   },
   {
-    id: 'race-day', q: 'What happens on race day?',
+    id: 'race-day', q: 'What happens on family race day?',
     a: ['{raceDay} in the {raceWhere}. The race starts at {raceTime} sharp, so have your car checked in by {checkInBy}.'],
     list: [
       'Only the driver, the pit crew (parents) and the officials touch a car, and only their own.',
@@ -107,16 +107,16 @@ export const FAQ = [
   },
   {
     id: 'contact', q: 'Who do I ask if I have a question?',
-    a: ['Ask Brian Smith or Patrick Simpson, or reply to your confirmation email.'],
+    a: ['Ask Brian Swift or Patrick Simpson, or reply to your confirmation email.'],
   },
 ];
 
 /** The rules on the sign-up page (behind a disclosure): the same facts, grouped. */
 export const RULES = [
   { title: 'Build day', items: ['{buildDay}, {buildFrom} to {buildTo}, {buildWhere}.'] },
-  { title: 'Car check-in', items: ['On {checkinDay}, leave your car at club and Mr. Brian will make sure it’s good to go (parents can watch from about 6:30 to 7:00 PM).', 'Or check in on race day by {raceDayBy}.'] },
+  { title: 'Car check-in', items: ['On {checkinDay}, leave your car at club and Mr. Brian will make sure it’s good to go (parents can watch from about 6:30 to 7:00 PM).', 'Or check in on family race day by {raceDayBy}.'] },
   { title: 'Car rules', items: FAQ.find((f) => f.id === 'car-rules')?.list || [] },
-  { title: 'Race day', items: ['{raceDay}, {raceTime} sharp. Cars checked in {checkInMinutes} minutes before.', ...(FAQ.find((f) => f.id === 'race-day')?.list || [])] },
+  { title: 'Family race day', items: ['{raceDay}, {raceTime} sharp. Cars checked in {checkInMinutes} minutes before.', ...(FAQ.find((f) => f.id === 'race-day')?.list || [])] },
 ];
 
 /** The questions that are published (drafts never are). */

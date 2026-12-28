@@ -58,7 +58,7 @@ test('plain words: no " · " separators, no em dashes, and no script of any kind
 });
 
 test('the facts it states match the code it describes', () => {
-  assert.match(words, /60 days after race day/);
+  assert.match(words, /60 days after family race day/);
   assert.equal(grandPrix.GP_PURGE_DAYS, 60);
   // The Drive copies go with the sign-ups (owner 2026-12-11): the purge job trashes them (gpjobs.js, google.mjs purgeSeason).
   assert.match(words, /and their copies in the church's Google Drive/);
@@ -71,7 +71,7 @@ test('the facts it states match the code it describes', () => {
   assert.match(read('scripts', 'grandprix', 'google.mjs'), /SCOPE = 'https:\/\/www\.googleapis\.com\/auth\/drive\.file'/);
   // The reminders (owner 2026-12-12): every sign-up's address kept scrambled until the race-week
   // reminder (gpreminder.js), deleted on cancel, at race day's start and with the season's sign-ups.
-  assert.match(words, /one the week before race day/);
+  assert.match(words, /one the week before family race day/);
   assert.match(words, /deleted once the race-week reminder is sent/);
   assert.doesNotMatch(words, /if you are coming to build day, it keeps your address/);
   const reminder = read('worker', 'src', 'gpreminder.js');

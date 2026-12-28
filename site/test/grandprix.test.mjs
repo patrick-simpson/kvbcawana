@@ -28,7 +28,7 @@ test('the season words fill every token the pages use', () => {
   assert.equal(T.closesWhy, ', at the end of build day');
   assert.equal(T.adultAges, '14 and up');
   assert.equal(T.feeAge, '19');
-  assert.equal(T.feeWords, '$5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on race day.');
+  assert.equal(T.feeWords, '$5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on family race day.');
   assert.equal(T.checkInBy, '1:50 PM');
   assert.equal(T.juniorAges, '2-7');
   assert.equal(T.seniorAges, '8-13');
@@ -106,10 +106,10 @@ test('the FAQ: one data file, the owner’s cost answer, facts only, drafts neve
   assert.ok(!/@|\(\d{3}\)|\d{3}-\d{4}/.test(FAQ.find((f) => f.id === 'contact').a.join(' ')), 'names only on the page');
   const cost = FAQ.find((f) => f.id === 'cost');
   assert.equal(cost.a[0], 'Racing is free for Awana-aged clubbers and students, Journey included.');
-  assert.equal(cost.a[1], 'Adults {feeAge} and up race in the Adult League for {fee}. Pay it at the check-in desk any Wednesday night before the race. We can’t take payments on race day.');
+  assert.equal(cost.a[1], 'Adults {feeAge} and up race in the Adult League for {fee}. Pay it at the check-in desk any Wednesday night before the race. We can’t take payments on family race day.');
   assert.match(cost.a[2], /a higher-performance kit for the Adult League. It takes a little longer to arrive than the kids’ kits, so sign up early. The race rules are the same as the kids’./);
-  // Never "on race day" as a time to pay.
-  assert.ok(!FAQ.some((f) => [...f.a, ...(f.list || [])].some((t) => /(?:paid|pay)[^.]*on race day/.test(t) && !/can’t take payments on race day/.test(t))));
+  // Never "on family race day" as a time to pay.
+  assert.ok(!FAQ.some((f) => [...f.a, ...(f.list || [])].some((t) => /(?:paid|pay)[^.]*on (?:family )?race day/.test(t) && !/can’t take payments on family race day/.test(t))));
   for (const d of FAQ.filter((f) => f.draft)) assert.ok(d.todo && d.todo.length > 10, `${d.id} says what to fill`);
   const page = faqPage(T);
   for (const d of FAQ.filter((f) => f.draft)) assert.ok(!page.includes(`id="${d.id}"`), `${d.id} is not published`);

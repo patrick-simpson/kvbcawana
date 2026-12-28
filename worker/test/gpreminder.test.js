@@ -78,7 +78,7 @@ async function setup({ env = MS, graph = () => 202 } = {}) {
   /** Run the Durable Object's alarm at an instant. */
   const alarmAt = async (ms) => { t = ms; await core.alarm(); };
   const reminders = () => sent.filter((m) => /^Build day is/.test(m.body.message.subject));
-  const races = () => sent.filter((m) => /^Race day is/.test(m.body.message.subject));
+  const races = () => sent.filter((m) => /^Family race day is/.test(m.body.message.subject));
   return { core, storage, sent, call, session, signUp, edit, entryOf, alarm, alarmAt, reminders, races, at: (ms) => { t = ms; } };
 }
 
@@ -138,7 +138,7 @@ describe('Grand Prix reminder: sending', () => {
     expect(html).toContain(`#${su.cars[1]}`);
     expect(html).toContain(GP_BUILD_SAFETY.replace(/’/g, '’'));
     expect(html).toContain('Open the link in your confirmation email to see or change your sign-up.');
-    expect(html).toContain('Can’t make it? You can build at home and check your car in on Wed, Mar 17 or race day by 1 PM.');
+    expect(html).toContain('Can’t make it? You can build at home and check your car in on Wed, Mar 17 or family race day by 1 PM.');
     expect(html).not.toMatch(/#edit=|paint/i);
     for (const k of KIDS) expect(html).not.toContain(k.split(' ')[0]);
     expect(parts(s).length).toBe(1);
@@ -362,13 +362,13 @@ describe('Grand Prix race-week reminder: sending', () => {
     expect(r.length).toBe(2);
     const m = r.find((x) => x.body.message.toRecipients[0].emailAddress.address === EMAIL).body;
     expect(m.saveToSentItems).toBe(false);
-    expect(m.message.subject).toBe('Race day is next Saturday');
+    expect(m.message.subject).toBe('Family race day is next Saturday');
     const html = m.message.body.content;
     expect(html).toContain(`#${a.cars[0]}`);
     expect(html).toContain(`#${a.cars[1]}`);
-    expect(html).toContain('Car check-in is Wednesday, March 17th during club, or race day by 1 p.m.');
-    expect(html).toContain('Race day is Saturday, March 20th, at 2:00 p.m.');
-    expect(html).toContain('Questions? Ask Brian Smith or Patrick Simpson.');
+    expect(html).toContain('Car check-in is Wednesday, March 17th during club, or family race day by 1 p.m.');
+    expect(html).toContain('Family race day is Saturday, March 20th, at 2:00 p.m.');
+    expect(html).toContain('Questions? Ask Brian Swift or Patrick Simpson.');
     expect(html).not.toContain('$5');
     expect(html).not.toContain(GP_BUILD_SAFETY.slice(0, 30));
     expect(html).not.toMatch(/ · |&middot;|#edit=/);
@@ -464,7 +464,8 @@ describe('Grand Prix race-week reminder: names and addresses', () => {
     const m = raceReminderMail({ season: GP_SEASON_DEFAULT, cars: [{ n: 3, league: 'junior' }, { n: null, league: 'adult' }] });
     expect(m.text).not.toContain('Signed up');
     expect(m.text).toContain('Car number given at check-in');
-    expect(m.text).toContain('Race day is Saturday, March 20th, at 2:00 p.m.');
+    expect(m.text).toContain('Family race day is Saturday, March 20th, at 2:00 p.m.');
+    expect(m.text + m.html).not.toContain('m..');      // it printed "p.m.." until 2026-12-27
   });
 });
 
@@ -541,7 +542,7 @@ describe('Grand Prix race-week reminder: the test', () => {
     const r = await s.call('POST', '/v1/grandprix/reminders/test', { kind: 'race' }, { token: s.session });
     expect(r.body).toMatchObject({ ok: true, to: 'awana@kvbchurch.org' });
     const m = s.sent.at(-1).body;
-    expect(m.message.subject).toBe('Test: Race day is next Saturday');
+    expect(m.message.subject).toBe('Test: Family race day is next Saturday');
     expect(m.message.body.content).toContain('Racers 19 and up: $5');
     expect(m.message.body.content).not.toContain('Signed up');
   });

@@ -41,14 +41,16 @@ at 27.5 s) as `lobby/public/promos/grand-prix-end.jpg`.
 
 Its words (owner 2026-12-11, the 2027 sign-up; plain, no " · ", "2:00 p.m.",
 "February 27th"; build day and the last day to sign up moved from March 6th,
-owner 2026-12-27): the opening "The Awana Grand Prix is back."; the grown-ups
-starburst with "Adults have their own league." (no race order: the leagues
+owner 2026-12-27; "Family race day" and "Adults League After the Kids" in place
+of "Race day" and "Adults race too", owner 2026-12-27): the opening "The Awana
+Grand Prix is back."; the news starburst ADULTS LEAGUE AFTER THE KIDS with
+"Adults have their own league." (no race order: the leagues
 are Junior, Senior and the Adult League; "free for kids" is left to the
 sign-up page); the end card: the
-logo, "Race day is Saturday, March 20th, at 2:00 p.m.", "Build day is
+logo, "Family race day is Saturday, March 20th, at 2:00 p.m.", "Build day is
 Saturday, February 27th, from 2 to 4 p.m.", "Sign up by February 27th at
-awana.kvbchurch.org/grandprix", and the 2027 graphics' white ADULTS RACE TOO
-starburst (rough ink on the outline only, the words crisp), between the logo
+awana.kvbchurch.org/grandprix", and the 2027 graphics' white ADULTS LEAGUE
+AFTER THE KIDS starburst (rough ink on the outline only, the words crisp), between the logo
 and the lobby's QR plate (GrandPrixPromo.jsx `GP_QR_PLATE`, top right, kept
 clear; during the film the lobby shows a smaller plate, `GP_QR_CORNER`, in the
 top-right corner below the opening logo's checker run, so keep that corner

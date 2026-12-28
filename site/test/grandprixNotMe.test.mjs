@@ -39,7 +39,7 @@ test('each answer has its plain words', () => {
   assert.equal(viewFor(200, { state: 'cancelled', cars: [], mailed: 'failed', to: ['mad···@gmail.com'] }).sub, 'We told a leader. Thank you.');
   assert.equal(viewFor(200, { state: 'done' }).text, 'This sign-up was already cancelled. Thank you for letting us know.');
   assert.equal(viewFor(200, { state: 'gone' }).text, 'This sign-up was already cancelled.');
-  assert.equal(viewFor(200, { state: 'over' }).text, 'Race day has started, so this link no longer works. Please talk to a leader.');
+  assert.equal(viewFor(200, { state: 'over' }).text, 'Family race day has started, so this link no longer works. Please talk to a leader.');
   assert.equal(viewFor(404, { reason: 'not-found' }).text, 'This link does not open a sign-up.');
   assert.equal(viewFor(429, { reason: 'locked' }).text, 'Too many tries. Wait ten minutes, then open the link again.');
   for (const v of [open, done, viewFor(0, null)]) assert.doesNotMatch(JSON.stringify(v), /!/);

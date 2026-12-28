@@ -273,10 +273,10 @@ describe('the Grand Prix promo (a video that ends on the lobby)', () => {
     expect(DETAILS.default.join(' ')).not.toContain('—');
     expect(DETAILS.default.join(' ')).not.toContain('·');
     expect(DETAILS.default).toEqual([
-      'Race day is Saturday, March 20th, at 2:00 p.m.',
+      'Family race day is Saturday, March 20th, at 2:00 p.m.',
       'Build day is Saturday, February 27th, from 2 to 4 p.m.',
       'Sign up by February 27th at awana.kvbchurch.org/grandprix',
-      'Adults race too',
+      'Adults League After the Kids',
     ]);
     expect(detailsFor(descriptor())).toBe(DETAILS.default);
     render(
@@ -286,7 +286,7 @@ describe('the Grand Prix promo (a video that ends on the lobby)', () => {
     );
     const root = document.querySelector('.promo-slide--grand-prix');
     expect(root.getAttribute('role')).toBe('img');
-    expect(root.getAttribute('aria-label')).toMatch(/^Awana Grand Prix\. Race day is Saturday, March 20th, at 2:00 p\.m\. Build day .*4 p\.m\. Sign up by February 27th at awana\.kvbchurch\.org\/grandprix\. Adults race too\.$/);
+    expect(root.getAttribute('aria-label')).toMatch(/^Awana Grand Prix\. Family race day is Saturday, March 20th, at 2:00 p\.m\. Build day .*4 p\.m\. Sign up by February 27th at awana\.kvbchurch\.org\/grandprix\. Adults League After the Kids\.$/);
     expect(still()).not.toBeNull();
   });
 });
