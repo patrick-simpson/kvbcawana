@@ -651,7 +651,7 @@ async function submit(e) {
     // cars never printed). Not waited for.
     const job = { call: gpCall(API, secrets.token), id: secrets.id, racers: c.record.racers, cars: res.body.cars || [], email, picks: rows.map((r) => r.sib?.pick), household: match ? match.household : '' };
     // `prev`: each row's own number before this change (not by place: a removed racer moves the rest up).
-    if (before) gpUpdateJob({ ...job, prev: rows.map((r) => r.car) }).catch(() => {});
+    if (before) gpUpdateJob({ ...job, prev: rows.map((r) => r.car), kept: rows.map((r) => r.at !== undefined && typeof r.car !== 'number') }).catch(() => {});
     else loadSheetKit().then((kit) => gpPrintJob({ ...job, season, kit })).catch(() => {});
     finish(answer, secrets, c.record, Boolean(edit), onFile);
   } finally {
@@ -664,7 +664,7 @@ async function submit(e) {
 function finish(answer, secrets, record, changed, onFile = null) {
   const cars = answer.cars || [];
   lastCars = cars.map((x) => x.n).filter((n) => typeof n === 'number');
-  rows.forEach((row, i) => { row.car = cars[i] ? cars[i].n : null; });
+  rows.forEach((row, i) => { row.car = cars[i] ? cars[i].n : null; row.at = i; });   // `at`: their place in the saved sign-up
   edit = secrets;
   editRecord = record;
   editCars = cars.map((x) => x.n ?? null);
@@ -848,6 +848,7 @@ async function openEdit(secrets) {
     if (r.sib) addSibling({ mask: r.mask, league: r.league, sealed: r.sib, parent: Boolean(r.parent), choice: gp.choiceOf(r.league, Boolean(r.pays)) }, { car });
     else addRacer({ first: r.first, last: r.last, league: gp.choiceOf(r.league, Boolean(r.pays)) }, { car });
   });
+  rows.forEach((row, i) => { row.at = i; });
   editRecord = record;
   editCars = res.body.cars.map((x) => x.n ?? null);
   $('p-name').value = record.parent.name;

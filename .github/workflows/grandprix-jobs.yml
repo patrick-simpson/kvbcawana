@@ -34,9 +34,13 @@ on:
 
 permissions: {}
 
+# One at a time (two at once would write over each other in the spreadsheet), and every one waits its
+# turn: without `queue: max` GitHub keeps ONE waiting run and cancels it when the next one comes,
+# and that family's race sheets are never printed.
 concurrency:
   group: grandprix-jobs
   cancel-in-progress: false
+  queue: max
 
 jobs:
   run:

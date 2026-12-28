@@ -2676,7 +2676,10 @@ of its own and cannot put files in a personal Gmail Drive.
 - Every Grand Prix email is blind-copied to awana@kvbchurch.org (owner 2026-12-27): `worker/src/gpbcc.js withBcc` on every Graph
   message (confirmations, reminders, "This wasn't me"), `gp-jobs.mjs GP_BCC` on the print emails (not a dry run). The copy holds
   the family's private link and names; a sent copy is still not kept (`saveToSentItems: false`).
-- A change: `gpUpdateJob` (no PDF): `{racers: [{i, prev, first, last} | {i, prev, sib: true}], email}`, and at `send` the picks of
+- A print's `send` carries `cars`, the car numbers its sheets were drawn for (a page that sends none: the cars when the upload
+  began). They must still be the sign-up's first cars, or a change took a racer off or gave a new number meanwhile: 409
+  `changed-again`, nothing prints, and that change's own update prints every car. Racers only added since are left to it too.
+- A change: `gpUpdateJob` (no PDF): `{racers: [{i, prev, kept?, first, last} | {i, prev, kept?, sib: true}], email}` (`kept`: in the sign-up before, without a number), and at `send` the picks of
   racers just tapped (`household`, `sibs`, sealed as `extra` like a print's; the page offers no family while changing a sign-up today, so it sends none) and `cars`, the car numbers the names were made for (if the
   sign-up's cars are others by now: 409 `changed-again`, nothing sent, the newer change has its own update). The rows go to
   "Changed" (a racer added is "Signed up"; a racer whose league, name or number changed gets a new PDF), a racer gone "Removed", struck through. A cancel: the
@@ -2688,10 +2691,17 @@ of its own and cannot put files in a personal Gmail Drive.
   prints ONE stack, a cover and those sheets only. It counts as one print of the day; past a cap the update goes without printing and the
   cars stay unmarked. A change that adds no unprinted car prints nothing. A sign-up never printed at all gets every car (then its first stack is
   refused `printed`); one printed before the cars were kept has the cars before its first change taken as printed (`grandprix.js change`
-  calls `keepPrinted`). Racers without a number are counted by league, the first ones taken as the printed ones. A racer the job has no
-  name for (tapped, and no pick sent) is not printed: `done` says so in `noSheet` and the Worker unmarks the car number, so a later change can print it
-  (one without a number stays marked: it cannot be told from another). A failed or unclear print, and a start GitHub refused, stay marked and are never tried again. `/status` adds every
-  sheet still missing to `short`, a change whose update never came included.
+  calls `keepPrinted`). A printed racer without a number is kept by their place in the sign-up: a change's PUT says each one's place before it
+  (`racers[].was`, null for a new racer) and `carsChanged` follows it; from a page that says nothing the league's first ones are taken as the printed ones.
+  A kept racer who was tapped has no name in a change: the job reads it from their row in the spreadsheet (by the number before the change). One with no
+  name there either is not printed: `done` says so in `noSheet` and the Worker unmarks the car number, so a later change can print it
+  (one without a number stays marked: their place may be another's by now); a job that printed nobody for that reason gives its print back to the day. A failed or unclear print, and a start GitHub refused, stay marked and are never tried again. `/status` adds every
+  sheet still missing to `short`, a change whose update never came included. `adding`: a job with sheets is on its way (each is kept by its id,
+  so one finishing never calls another's sheets missing). A job that has not reported after `GP_JOB_LOST_MS` (70 min) never will: its sheets
+  are missing. So are all of a sign-up's when no print was asked for `GP_FIRST_PRINT_MS` (10 min) after it (past a day's cap, the page closed).
+- The workflow runs one job at a time and keeps every waiting one (`queue: max`): with GitHub's default a waiting run is cancelled when the
+  next comes, and its sheets never print. Not one group per job: two at once would write over each other in the spreadsheet.
+- A tapped racer without a number whose TBD row cannot be told (more than one of them) is left on the spreadsheet as it is, never struck off by a guess.
 - Limits: ONE first stack per sign-up EVER (`gpjobs:state.printed`, marked BEFORE the dispatch; a failed dispatch is not tried again:
   the leaders print from the card; a send claims its sign-up in memory first, a second send of it meanwhile = 409 `busy`, and the
   state is held in memory so its check and mark are one synchronous step, IP-20261216-04); 2-41 pages (`GP_STACK_PAGES_MAX`, the job checks the real count); `GP_PRINTS_PER_NET_DAY` 20,
@@ -2699,7 +2709,7 @@ of its own and cannot put files in a personal Gmail Drive.
   `GP_JOB_TTL_MS` 1 h; at most `GP_JOBS_OPEN_MAX` 20 at once. Without `PRINT_DISPATCH_TOKEN`: 503 `not-configured`, the browser
   says nothing, the sign-up is untouched. Without the owner's Google secrets (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`) the job skips Drive and the sheet (one line);
   without the Gmail secrets it skips the print.
-- Storage: `gpjobs:state` `{printed, status: {signup: {print, drive, sheet, mail, at, short?, adding?}}, cars: {signup: {n: [numbers printed], none: {league: count}, lost}}, updates, day, prints, leader,
+- Storage: `gpjobs:state` `{printed, status: {signup: {print, drive, sheet, mail, at, short?, adding?}}, cars: {signup: {n: [numbers printed], none: [places printed without a number], lost, out: {job id: {at, n}}}}, updates, day, prints, leader,
   leaderLast}`, `gpjob:j:<id>`, `gpjob:p:<id>:<n>`: no name, no address, no key in plain. Logs: statuses and counts only.
 
 | Route | Auth | Body | Answer |

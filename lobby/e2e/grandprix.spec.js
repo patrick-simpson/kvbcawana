@@ -572,6 +572,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       // (owner 2026-12-27: "It looks like only one of their sheets generated and printed?").
       await expect.poll(() => w.jobSend, { timeout: 15000 }).toBeTruthy();
       expect(w.jobStart.pages).toBe(4);
+      expect(w.jobSend.cars).toHaveLength(3);   // the cars the sheets were drawn for
       expect(w.jobSend.sibs).toEqual(w.confirmed.picks.map((pick, n) => ({ pick, i: n + 1 })));
       expect(w.jobSend.household).toBe(w.confirmed.household);
       expect(w.confirmed.skip).toBeUndefined();

@@ -132,7 +132,7 @@ export async function gpPrintJob({ call, id, season, kit, racers, cars, picks = 
     if (pages + sibs.length > GP_STACK_PAGES_MAX) return 'failed';
     const payload = { v: 1, kind: 'print', racers: typed.map(({ i, first, last }) => ({ i, first, last })), email: String(email || ''), pdf: b64(pdf) };
     return upload(call, '/v1/grandprix/jobs', { signup: id, kind: 'print', pages: pages + sibs.length }, payload,
-      household && sibs.length ? { household, sibs } : {});
+      { cars: cars.map((c) => c.n ?? null), ...(household && sibs.length ? { household, sibs } : {}) });
   } catch {
     return 'failed';
   }
@@ -141,15 +141,16 @@ export async function gpPrintJob({ call, id, season, kit, racers, cars, picks = 
 /**
  * After a CHANGE: the names for the rows, and for the race sheets of racers the Worker finds were
  * never printed. `prev[i]`: the car number racer i had before the change (null for a racer just
- * added), so a racer whose league changed keeps their row's names. `picks` and `household`: racers
+ * added), so a racer whose league changed keeps their row's names; `kept[i]`: racer i was in the
+ * sign-up before without a number ("given at check-in"). `picks` and `household`: racers
  * just tapped from the family on file, as gpPrintJob sends them.
- * @param {{ call: (m: string, p: string, b?: any) => Promise<{ status: number, body: any }>, id: string, racers: any[], cars: any[], prev?: (number | null)[], picks?: (string | undefined)[], email?: string, household?: string }} o
+ * @param {{ call: (m: string, p: string, b?: any) => Promise<{ status: number, body: any }>, id: string, racers: any[], cars: any[], prev?: (number | null)[], kept?: boolean[], picks?: (string | undefined)[], email?: string, household?: string }} o
  */
-export async function gpUpdateJob({ call, id, racers, cars, prev = [], picks = [], email = '', household = '' }) {
+export async function gpUpdateJob({ call, id, racers, cars, prev = [], kept = [], picks = [], email = '', household = '' }) {
   try {
     const { sibs } = splitRacers(racers, cars, picks);
     const list = racers.map((r, i) => (r && cars[i] ? {
-      i, prev: typeof prev[i] === 'number' ? prev[i] : null,
+      i, prev: typeof prev[i] === 'number' ? prev[i] : null, ...(kept[i] ? { kept: true } : {}),
       ...(r.sib ? { sib: true } : { first: String(r.first || ''), last: String(r.last || '') }),
     } : null)).filter(Boolean);
     return upload(call, '/v1/grandprix/jobs', { signup: id, kind: 'update', pages: 0 }, { v: 1, kind: 'update', racers: list, email: String(email || '') },

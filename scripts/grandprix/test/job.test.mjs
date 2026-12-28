@@ -206,6 +206,37 @@ test('a change that added racers: one stack, the cover and only the new cars\' s
   assert.deepEqual([d.out.print, d.out.noSheet, d.out.sheet], ['failed', [], 'saved']);
 });
 
+test('a tapped racer who changed league: the name comes from their row, and the new sheet prints', async () => {
+  const cars = [{ n: 12, league: 'junior', fee: false }, { n: 13, league: 'junior', fee: false }];
+  const { wire, key } = await sealJob({ v: 1, kind: 'update', email: '', racers: [{ i: 0, prev: 12, first: 'Zebulon', last: 'Racewell' }, { i: 1, prev: 50, sib: true }] });
+  const go = async (env = {}, broken = false) => {
+    const w = stand({ job: { kind: 'update', signup: ID, pages: 0, season, entry: { at: NOW.toISOString(), build: true, cars }, ct: wire, extra: null, printCars: [1] } });
+    const google = fakeGoogle([[], [50, 'Not', 'Mine', 'Senior', 'No', 'Yes', 'x', 'Signed up', '', 'B'.repeat(22)], [12, 'Zebulon', 'Racewell', 'Junior', 'No', 'Yes', 'x', 'Signed up', '', ID], [50, 'Oliver', 'Quillfeather', 'Senior', 'No', 'Yes', 'x', 'Signed up', '', ID]]);
+    if (broken) google.client.values = async () => { throw new Error('Sheets read: 503'); };
+    const mails = [];
+    const r = await quiet(() => run({ ...ENV, ...env, GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google.client, now: () => NOW }));
+    return { google, mails, ...r };
+  };
+  const a = await go();
+  assert.deepEqual(a.out, { print: 'sent', noSheet: [], drive: 'saved', sheet: 'saved', mail: 'none' });
+  assert.equal(a.mails.length, 1);
+  const pdf = Buffer.from(/JVBERi0[A-Za-z0-9+/=\r\n]+/.exec(a.mails[0].message)[0], 'base64');
+  const want = await stackPdf({ ...kit, season, racers: [{ first: 'Oliver', last: 'Quillfeather', league: 'junior', pays: false, car: 13 }], sheets: 1, now: NOW });
+  assert.equal(Buffer.compare(pdf, Buffer.from(want)), 0);
+  assert.deepEqual(a.google.appends.map((r) => [r[0], r[1], r[7]]), [[13, 'Oliver', 'Changed']]);
+  assert.doesNotMatch(a.lines.join('\n'), SECRETS);
+  // The rows out of reach, or no Google secrets: no name, so nothing prints and the job says so.
+  for (const x of [await go({}, true), await go({ GOOGLE_REFRESH_TOKEN: '' })]) {
+    assert.equal(x.mails.length, 0);
+    assert.deepEqual([x.out.print, x.out.noSheet], ['none', [1]]);
+  }
+});
+
+test('the workflow keeps every waiting job, one running at a time: a waiting print is never cancelled by the next', () => {
+  const yml = fs.readFileSync(path.resolve(HERE, '../../../.github/workflows/grandprix-jobs.yml'), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(yml, /\nconcurrency:\n  group: grandprix-jobs\n  cancel-in-progress: false\n  queue: max\n/);
+});
+
 test('a cancel: no key, no print, the rows struck through', async () => {
   const w = stand({ job: { kind: 'cancel', signup: ID, pages: 0, season, entry: { cars: [{ n: 12, league: 'junior' }] }, ct: null, extra: null } });
   const google = fakeGoogle([[], [12, 'Zebulon', 'Racewell', 'Junior', 'No', 'Yes', 'x', 'Signed up', 'a@b.co', ID]]);

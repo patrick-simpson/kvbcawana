@@ -397,12 +397,14 @@ export class GrandPrix {
     }
     // A kept racer keeps their number unless their league changed: then a number in the new range
     // (the old one is retired, never given again).
+    const before = entry.cars;
     entry.cars = b.racers.map((/** @type {any} */ x) => {
       const old = x.car === null || x.car === undefined ? null : had.get(x.car);
       if (!old && !st.open) return { n: null, league: x.league, fee: x.fee };   // a kept no-number racer after the close
       const n = old && old.league === x.league ? old.n : GrandPrix.takeCar(doc.data, x.league);
       return { n, league: x.league, fee: x.fee };
     });
+    await this.jobs?.carsChanged(id, before, entry.cars, b.racers);   // the printed racers without a number (gpjobs.js)
     entry.build = b.build;
     entry.changedAt = new Date(t).toISOString();
     await this.storage.put(`gp:s:${id}`, { leaders: b.leaders, parent: b.parent });

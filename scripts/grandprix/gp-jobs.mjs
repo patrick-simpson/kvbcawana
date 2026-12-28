@@ -10,7 +10,8 @@
 //   update  the rows follow a change ("Changed"; a removed racer "Removed", struck through), and a
 //           new PDF when a racer's league, number or name changed; a racer added is "Signed up". When
 //           the Worker names cars never printed (`printCars`), ONE stack: a cover and only their race
-//           sheets. A racer it has no name for is left out and reported (`noSheet`).
+//           sheets. A name the job does not hold (a racer tapped from the family on file, kept by the change)
+//           is read from their row; one with no name there either is left out and reported (`noSheet`).
 //   cancel  the rows marked "Cancelled", struck through. Never deleted. No print, except a
 //           "This wasn't me" cancel (`notMe`, worker/src/gpnotme.js): ONE page, CANCEL CAR #n in
 //           big letters (car numbers and leagues only), mailed to the downstairs Epson.
@@ -38,7 +39,7 @@ import { ADDRESS_RE, EPSON_ADDRESS, buildMessage, recipientAllowed, sendMail } f
 import { GP_LEADER_PAGES_MAX, GP_STACK_PAGES_MAX, appendPages, cancelSheetPdf, leaderSheets, stackPdf } from '../../shared/gpStack.js';
 import { sheetFileName } from '../../shared/raceSheet.js';
 import { ensureHome, googleClient, hideIdColumn, oauthCreds, purgeSeason, strikeRequest } from './google.mjs';
-import { HEADERS, findRow, planRows } from './rows.mjs';
+import { HEADERS, findRow, oldRow, planRows } from './rows.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CONFIG = JSON.parse(fs.readFileSync(path.join(HERE, 'config.json'), 'utf8'));
@@ -188,6 +189,9 @@ export async function run(env, deps = {}) {
   const job = res.body;
   const out = { print: 'none', drive: 'none', sheet: 'none', mail: 'none' };
   const dry = env.DRY_RUN === 'true';
+  const config = deps.config || CONFIG;
+  const creds = oauthCreds(env);
+  const openGoogle = () => (deps.google || ((/** @type {any} */ c) => googleClient(c, { fetchFn: get })))(creds);
   try {
     if (job.kind === 'purge') {
       out.drive = await purgeDrive(env, job, dry, deps, get);
@@ -221,6 +225,19 @@ export async function run(env, deps = {}) {
     // A change that added cars never printed (the Worker says which): their sheets only, once.
     if (job.kind === 'update' && job.printCars?.length) {
       const all = racersOf(job, mine, fam);
+      if (creds && !dry && job.printCars.some((/** @type {number} */ i) => !all[i]?.first)) {
+        try {
+          const rows = await rowsNow(await openGoogle(), job, config);
+          const names = all.map((/** @type {any} */ x) => {
+            const at = x.first ? -1 : findRow(rows, job.signup, x.car, x);
+            const row = x.first ? undefined : rows[at >= 0 ? at : oldRow(rows, job.signup, x, all)];
+            return row ? { first: String(row[1] || ''), last: String(row[2] || '') } : {};
+          });
+          names.forEach((/** @type {any} */ n, /** @type {number} */ i) => Object.assign(all[i], n));
+        } catch (e) {
+          log(`::warning::The names on the rows could not be read (${/** @type {any} */ (e).message || e}).`);
+        }
+      }
       const add = job.printCars.filter((/** @type {number} */ i) => all[i]?.first);
       out.noSheet = job.printCars.filter((/** @type {number} */ i) => !add.includes(i));
       if (out.noSheet.length) log(`::warning::${out.noSheet.length} of the ${job.printCars.length} racers added have no name here, so no race sheet. Print theirs from the Grand Prix card in /settings.`);
@@ -242,15 +259,13 @@ export async function run(env, deps = {}) {
 
     // Drive and the spreadsheet.
     if (job.kind !== 'leader') {
-      const creds = oauthCreds(env);
       if (!creds) log('Drive and spreadsheet: skipped (the Google secrets are not set).');
       else if (dry) log('Drive and spreadsheet: skipped (dry run).');
       else {
         const racers = racersOf(job, mine, fam);
         const emails = [mine?.email, ...(fam?.emails || [])].filter(Boolean);
         try {
-          const google = await (deps.google || ((c) => googleClient(c, { fetchFn: get })))(creds);
-          const r = await saveToGoogle(google, job, kit, now, { racers, emails }, deps.config || CONFIG);
+          const r = await saveToGoogle(await openGoogle(), job, kit, now, { racers, emails }, config);
           out.drive = r.drive;
           out.sheet = r.sheet;
         } catch (e) {
@@ -272,6 +287,12 @@ export async function run(env, deps = {}) {
   }
 }
 
+/** The spreadsheet's rows as they are now. @param {any} google @param {any} job @param {any} config @returns {Promise<any[][]>} */
+async function rowsNow(google, job, config) {
+  const { sheet } = await ensureHome(google, String(job.season?.season || ''), config);
+  return (await google.values(sheet, `${config.tab}!A1:J`)).slice(1);
+}
+
 /**
  * One racer a print left out (kind `missing`). Their car is the sign-up's only one with no row in
  * the spreadsheet; anything else (no row missing, or more than one) prints nothing.
@@ -284,8 +305,7 @@ async function missingSheet(env, job, fam, kit, now, dry, deps, get, out) {
   const name = fam?.missing;
   if (!name?.first || !creds || dry) { log('Missing race sheet: nothing done (no name, no Google secrets, or a dry run).'); return out; }
   const google = await (deps.google || ((/** @type {any} */ c) => googleClient(c, { fetchFn: get })))(creds);
-  const { sheet } = await ensureHome(google, String(job.season?.season || ''), config);
-  const rows = (await google.values(sheet, `${config.tab}!A1:J`)).slice(1);
+  const rows = await rowsNow(google, job, config);
   const free = (job.entry?.cars || []).filter((/** @type {any} */ c) => findRow(rows, job.signup, typeof c.n === 'number' ? c.n : null, name) < 0);
   if (free.length !== 1) { log(`::warning::Missing race sheet: ${free.length} cars of this sign-up have no row, so nothing was printed.`); return out; }
   const racer = { ...name, car: typeof free[0].n === 'number' ? free[0].n : null, league: free[0].league, pays: Boolean(free[0].fee) };
@@ -330,7 +350,7 @@ export function racersOf(job, mine, fam) {
   return cars.map((/** @type {any} */ c, /** @type {number} */ i) => {
     const r = byI.get(i) || {};
     return { car: typeof c.n === 'number' ? c.n : null, prev: typeof r.prev === 'number' ? r.prev : null, league: c.league, pays: Boolean(c.fee),
-      ...(typeof r.first === 'string' ? { first: r.first, last: String(r.last || '') } : {}) };
+      ...(r.kept ? { kept: true } : {}), ...(typeof r.first === 'string' ? { first: r.first, last: String(r.last || '') } : {}) };
   });
 }
 
