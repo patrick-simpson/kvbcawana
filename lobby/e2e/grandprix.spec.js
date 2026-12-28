@@ -974,7 +974,8 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.click('#submit');
       await expect(page.locator('#done-sheets .btn')).toHaveText(['Race sheet for Zebulon (PDF)', 'Race sheet for Maximiliana (PDF)', 'All race sheets (PDF)']);
       // The leaders' print job starts by itself after a sign-up (gpPrintJob.js); it is not the sheets' doing.
-      await expect.poll(() => (w.jobs || []).length).toBeGreaterThan(0);
+      // Waited for to its last call, or its calls land among the sheets' own below.
+      await expect.poll(() => (w.jobs || []).some((j) => j.endsWith('/send')), { timeout: 20_000 }).toBe(true);
       expect(w.jobs[0]).toMatch(/^POST \/v1\/grandprix\/jobs/);
       const asked = [];
       page.on('request', (r) => asked.push(`${r.method()} ${new URL(r.url()).pathname}`));
