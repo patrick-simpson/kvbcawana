@@ -171,7 +171,7 @@ describe('the Grand Prix print job', () => {
     }
     const late = await s.signUp([['junior', false]]);
     expect(await gpPrintJob({ call: s.callAs(late.token, '10.9.9.9'), id: late.id, season: GP_SEASON_DEFAULT, kit, racers: [record()[0]], cars: await carsOf(s, late.id) })).toBe('busy');
-  });
+  }, 30_000);   // twenty real stacks are drawn
 
   it('a dispatch GitHub refuses: marked failed, and still never printed twice', async () => {
     const s = await setup({ dispatchStatus: 401 });
