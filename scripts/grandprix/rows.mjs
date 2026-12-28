@@ -2,7 +2,7 @@
 // with the sign-up id. One row per racer, found again by car # + sign-up id (a racer whose number
 // is given at check-in: "TBD" + their names). Pure: what to write, never how.
 //
-// A new sign-up writes "Signed up" rows; a change "Changed" (a racer no longer in it "Removed",
+// A new sign-up writes "Signed up" rows, and so does a racer added later; a change "Changed" (a racer no longer in it "Removed",
 // struck through); a cancel "Cancelled", struck through. A row is never deleted.
 
 export const HEADERS = ['Car #', 'First name', 'Last name', 'League', 'Pays $5', 'Build day', 'Signed up', 'Status', 'Parent email', 'Sign-up id'];
@@ -91,6 +91,8 @@ export function planRows({ kind, signup, season, entry, racers, emails = [], row
       updates.push({ index: at, values });
       if (kind === 'print' || String(r[1]) !== first || String(r[2]) !== last || String(r[3]) !== league) pdfs.push(racer);
     } else {
+      // A row new in a change: a racer just added (or never written) is "Signed up"; only one whose number changed is "Changed".
+      if (typeof x.prev !== 'number' || x.prev === x.car) values[7] = STATUS.new;
       appends.push(values);
       pdfs.push(racer);
     }

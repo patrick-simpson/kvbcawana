@@ -8,7 +8,9 @@
 //           row per racer in the leaders' spreadsheet. No sheet is mailed to a family: the church
 //           prints them and hands them out (owner 2026-12-27).
 //   update  the rows follow a change ("Changed"; a removed racer "Removed", struck through), and a
-//           new PDF when a racer's league, number or name changed. No print.
+//           new PDF when a racer's league, number or name changed; a racer added is "Signed up". When
+//           the Worker names cars never printed (`printCars`), ONE stack: a cover and only their race
+//           sheets. A racer it has no name for is left out and reported (`noSheet`).
 //   cancel  the rows marked "Cancelled", struck through. Never deleted. No print, except a
 //           "This wasn't me" cancel (`notMe`, worker/src/gpnotme.js): ONE page, CANCEL CAR #n in
 //           big letters (car numbers and leagues only), mailed to the downstairs Epson.
@@ -216,6 +218,19 @@ export async function run(env, deps = {}) {
       out.print = await printStack(env, await doc.save(), job.season?.season || '', deps.send || sendMail);
     }
 
+    // A change that added cars never printed (the Worker says which): their sheets only, once.
+    if (job.kind === 'update' && job.printCars?.length) {
+      const all = racersOf(job, mine, fam);
+      const add = job.printCars.filter((/** @type {number} */ i) => all[i]?.first);
+      out.noSheet = job.printCars.filter((/** @type {number} */ i) => !add.includes(i));
+      if (out.noSheet.length) log(`::warning::${out.noSheet.length} of the ${job.printCars.length} racers added have no name here, so no race sheet. Print theirs from the Grand Prix card in /settings.`);
+      if (add.length) {
+        const pdf = await stackPdf({ ...kit, season: job.season, racers: add.map((/** @type {number} */ i) => all[i]), sheets: add.length, now });
+        log(`Stack: the cover and ${add.length} race sheet${add.length === 1 ? '' : 's'} added by a change.`);
+        out.print = await printStack(env, pdf, job.season?.season || '', deps.send || sendMail);
+      }
+    }
+
     // "This wasn't me": the CANCEL CAR sheet (no names: the job holds car numbers only).
     if (job.kind === 'cancel' && job.notMe) {
       const cars = Array.isArray(job.entry?.cars) ? job.entry.cars : [];
@@ -249,7 +264,7 @@ export async function run(env, deps = {}) {
 
     return out;
   } catch (e) {
-    if ((['print', 'leader', 'missing'].includes(job.kind) || (job.kind === 'cancel' && job.notMe)) && out.print === 'none') out.print = 'failed';
+    if ((['print', 'leader', 'missing'].includes(job.kind) || (job.kind === 'cancel' && job.notMe) || job.printCars?.length) && out.print === 'none') out.print = 'failed';
     throw e;
   } finally {
     const d = await w('POST', `/${id}/done`, out).catch(() => ({ status: 0 }));
@@ -311,7 +326,7 @@ export function racersOf(job, mine, fam) {
   const cars = job.entry?.cars || [];
   const byI = new Map();
   for (const r of mine?.racers || []) byI.set(r.i, r);
-  for (const r of fam?.racers || []) byI.set(r.i, r);
+  for (const r of fam?.racers || []) byI.set(r.i, { ...byI.get(r.i), ...r });
   return cars.map((/** @type {any} */ c, /** @type {number} */ i) => {
     const r = byI.get(i) || {};
     return { car: typeof c.n === 'number' ? c.n : null, prev: typeof r.prev === 'number' ? r.prev : null, league: c.league, pays: Boolean(c.fee),

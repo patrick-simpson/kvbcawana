@@ -56,6 +56,13 @@ test("a change: Changed, a new PDF only for a new league or name, a removed race
   const q = planRows({ kind: 'update', signup: ID, season, entry, rows, racers: [{ car: 12, prev: 12, first: 'Zeb', last: 'Racewell', league: 'junior', pays: false }] });
   assert.equal(q.updates.find((u) => u.index === 0).values[7], STATUS.changed);
   assert.equal(q.pdfs.length, 1);
+  // A racer added by the change is "Signed up"; so is one whose row was never written.
+  const a = planRows({ kind: 'update', signup: ID, season, entry, rows: rows.slice(0, 1), racers: [
+    { car: 12, prev: 12, first: 'Zebulon', last: 'Racewell', league: 'junior', pays: false },
+    { car: 16, prev: null, first: 'Jo', last: 'Racewell', league: 'junior', pays: false },
+    { car: null, prev: null, first: 'Pat', last: 'Racewell', league: 'adult', pays: true },
+    { car: 17, prev: 17, first: 'Ann', last: 'Racewell', league: 'junior', pays: false }] });
+  assert.deepEqual(a.appends.map((r) => [r[0], r[7]]), [[16, STATUS.new], ['TBD', STATUS.new], [17, STATUS.new]]);
 });
 
 test('a cancel: every row of the sign-up Cancelled and struck through, none deleted, none added', () => {

@@ -262,6 +262,10 @@ for (const [phone, device] of Object.entries(PHONES)) {
       // The changed email carries only the changed racers' sheets: Quinn (renamed) and Marigold (new).
       expect(w.sent.at(-1).message.subject).toBe('Your Grand Prix sign-up was changed');
       expect(pdfs(w.sent.at(-1)).map((n) => n.replace(/^\d{3} /, ''))).toEqual([expect.stringContaining('Quinn'), expect.stringContaining('Marigold')]);
+      // The leaders' update job: the names again with the cars they are for (the Worker finds the new car and prints it).
+      await expect.poll(() => w.jobSend?.cars).toEqual([1, 50, 100, 2]);
+      expect(w.jobStart).toMatchObject({ kind: 'update', pages: 0 });
+      expect(w.jobSend.sibs).toBeUndefined();
       const after = await w.storage.get(`gp:s:${list[0].id}`);
       expect((await openAsLeaders(w.gpRing, list[0].id, after.leaders)).racers.map((r) => r.first)).toEqual(['Zebulon', 'Quinn', 'Pat', 'Marigold']);
 

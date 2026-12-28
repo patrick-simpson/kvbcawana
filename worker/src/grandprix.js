@@ -369,6 +369,7 @@ export class GrandPrix {
     if (!key) return fail('Sign-ups are not set up.', 409, { reason: 'not-set-up' });
     const bad = GrandPrix.shape(b, key);
     if (bad) return fail('Send the change again.', 400, { reason: bad });
+    await this.jobs?.keepPrinted(r.entry);   // before the cars change: whose race sheets have printed (gpjobs.js)
     const t = this.now();
     const times = this.edits.get(id) || [];
     this.edits.set(id, times);

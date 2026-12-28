@@ -212,7 +212,8 @@ The CANCEL CAR sheet uses the same print token as the race sheets (below).
 After each new Grand Prix sign-up, one stack prints downstairs (a cover, then a race
 sheet per racer), each racer's sheet is saved in a "Grand Prix 2027 race sheets"
 Drive folder, and each racer gets a row in a "Grand Prix 2027 car numbers"
-spreadsheet (tab "Racers"). The job saves them AS YOU (your Google account), with one
+spreadsheet (tab "Racers"). Racers added to a sign-up later get their own small stack: a
+cover and only their sheets. The job saves them AS YOU (your Google account), with one
 narrow permission: it can only see and change the files it made itself, never the
 rest of your Drive. It makes the folder and the spreadsheet on its first run, in your
 "Awana" folder (`scripts/grandprix/config.json`). Owner setup, once (about 15 minutes):

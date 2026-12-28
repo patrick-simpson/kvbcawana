@@ -2676,18 +2676,30 @@ of its own and cannot put files in a personal Gmail Drive.
 - Every Grand Prix email is blind-copied to awana@kvbchurch.org (owner 2026-12-27): `worker/src/gpbcc.js withBcc` on every Graph
   message (confirmations, reminders, "This wasn't me"), `gp-jobs.mjs GP_BCC` on the print emails (not a dry run). The copy holds
   the family's private link and names; a sent copy is still not kept (`saveToSentItems: false`).
-- A change: `gpUpdateJob` (no PDF, no print): `{racers: [{i, prev, first, last} | {i, prev, sib: true}], email}`; the rows go to
-  "Changed" (a racer whose league, name or number changed gets a new PDF), a racer gone "Removed", struck through. A cancel: the
+- A change: `gpUpdateJob` (no PDF): `{racers: [{i, prev, first, last} | {i, prev, sib: true}], email}`, and at `send` the picks of
+  racers just tapped (`household`, `sibs`, sealed as `extra` like a print's; the page offers no family while changing a sign-up today, so it sends none) and `cars`, the car numbers the names were made for (if the
+  sign-up's cars are others by now: 409 `changed-again`, nothing sent, the newer change has its own update). The rows go to
+  "Changed" (a racer added is "Signed up"; a racer whose league, name or number changed gets a new PDF), a racer gone "Removed", struck through. A cancel: the
   cancel route's one-line hook (`grandprix.js` `jobs.cancelled`) sends a job with the car numbers only; the rows go "Cancelled",
   struck through. A row is never deleted.
-- Limits: ONE print per sign-up EVER (`gpjobs:state.printed`, marked BEFORE the dispatch; a failed dispatch is not tried again:
+- Race sheets added by a change (owner 2026-12-27: "kids who register after the fact should get their sheets auto printed"): the
+  Worker, never the browser, finds the cars whose sheet has never printed (`gpjobs:state.cars`; a league change gives a new number, so
+  a new sheet), marks them BEFORE the dispatch in the same synchronous step, and puts their places on the job as `printCars`. The job
+  prints ONE stack, a cover and those sheets only. It counts as one print of the day; past a cap the update goes without printing and the
+  cars stay unmarked. A change that adds no unprinted car prints nothing. A sign-up never printed at all gets every car (then its first stack is
+  refused `printed`); one printed before the cars were kept has the cars before its first change taken as printed (`grandprix.js change`
+  calls `keepPrinted`). Racers without a number are counted by league, the first ones taken as the printed ones. A racer the job has no
+  name for (tapped, and no pick sent) is not printed: `done` says so in `noSheet` and the Worker unmarks the car number, so a later change can print it
+  (one without a number stays marked: it cannot be told from another). A failed or unclear print, and a start GitHub refused, stay marked and are never tried again. `/status` adds every
+  sheet still missing to `short`, a change whose update never came included.
+- Limits: ONE first stack per sign-up EVER (`gpjobs:state.printed`, marked BEFORE the dispatch; a failed dispatch is not tried again:
   the leaders print from the card; a send claims its sign-up in memory first, a second send of it meanwhile = 409 `busy`, and the
   state is held in memory so its check and mark are one synchronous step, IP-20261216-04); 2-41 pages (`GP_STACK_PAGES_MAX`, the job checks the real count); `GP_PRINTS_PER_NET_DAY` 20,
   `GP_PRINTS_PER_DAY` 40, `GP_LEADER_PRINTS_PER_DAY` 10 (41 pages), `GP_UPDATES_PER_SIGNUP_DAY` 6; copies 1; uploads deleted after
   `GP_JOB_TTL_MS` 1 h; at most `GP_JOBS_OPEN_MAX` 20 at once. Without `PRINT_DISPATCH_TOKEN`: 503 `not-configured`, the browser
   says nothing, the sign-up is untouched. Without the owner's Google secrets (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`) the job skips Drive and the sheet (one line);
   without the Gmail secrets it skips the print.
-- Storage: `gpjobs:state` `{printed, status: {signup: {print, drive, sheet, mail, at}}, updates, day, prints, leader,
+- Storage: `gpjobs:state` `{printed, status: {signup: {print, drive, sheet, mail, at, short?, adding?}}, cars: {signup: {n: [numbers printed], none: {league: count}, lost}}, updates, day, prints, leader,
   leaderLast}`, `gpjob:j:<id>`, `gpjob:p:<id>:<n>`: no name, no address, no key in plain. Logs: statuses and counts only.
 
 | Route | Auth | Body | Answer |
@@ -2695,11 +2707,11 @@ of its own and cannot put files in a personal Gmail Drive.
 | `POST /v1/grandprix/jobs` | public + `X-GP-Token` | `{signup, kind: 'print'\|'update', chars, pages}` | `{id, upload, parts, partChars}`; 409 `printed`; 400 `pages`/`size`; 429 `busy`; 503 `not-configured` |
 | `POST /v1/grandprix/jobs/leader` | session | `{kind: 'leader', chars, pages}` | as above |
 | `PUT /v1/grandprix/jobs/:id/:n` | public (the upload's secret) | `{upload, d}` | `{next}` |
-| `POST /v1/grandprix/jobs/:id/send` | public (the upload's secret) | `{upload, key, household?, sibs?}` | `{ok, family: 'added'\|'none'}`; 502 dispatch |
-| `GET /v1/grandprix/jobs/status` | session | | `{ready, signups: {id: {print, drive, sheet, mail, at}}, leader, today, limits}`: no names |
-| `GET /v1/grandprix/jobs/:id` | machine (`PRINT_FETCH_TOKEN`/`HANDBOOK_TOKEN`) | | `{kind, signup, pages, season, entry: {at, build, cars}, ct, extra}` |
+| `POST /v1/grandprix/jobs/:id/send` | public (the upload's secret) | `{upload, key, household?, sibs?, cars?}` | `{ok, family: 'added'\|'none'}`; 409 `printed`/`busy`/`changed-again`; 502 dispatch |
+| `GET /v1/grandprix/jobs/status` | session | | `{ready, signups: {id: {print, drive, sheet, mail, at, short?, adding?}}, leader, today, limits}`: no names |
+| `GET /v1/grandprix/jobs/:id` | machine (`PRINT_FETCH_TOKEN`/`HANDBOOK_TOKEN`) | | `{kind, signup, pages, season, entry: {at, build, cars}, ct, extra, printCars?}` |
 | `POST /v1/grandprix/jobs/:id/mail` | machine | `{key, files: [base64 PDF]}` (cap `GP_MAIL_BODY_MAX`) | `{mailed: 'sent'\|'off'\|'none'\|'failed'}`; 409 `mailed` |
-| `POST /v1/grandprix/jobs/:id/done` | machine | `{print, drive, sheet, mail}` | `{ok}`; the job is deleted |
+| `POST /v1/grandprix/jobs/:id/done` | machine | `{print, drive, sheet, mail, sheets?, noSheet?}` | `{ok}`; the job is deleted |
 
 Tests `worker/test/gpjobs.test.js`, `scripts/grandprix/test/` (ci job `grandprix-jobs`: the stack, the rows, the JWT, a stand-in
 Worker/Gmail/Google, the browser's and Node's bytes equal), `lobby/src/lib/grandPrixPrints.test.js`.

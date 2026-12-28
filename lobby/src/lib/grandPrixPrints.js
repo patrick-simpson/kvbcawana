@@ -4,12 +4,13 @@
 // shown by its car numbers. Pure.
 
 /**
- * "Printed ✓", "Printed, but 2 race sheets are missing. Print them below.", "Printing…", "Print: not set up", "Print failed", or '' when nothing was asked.
- * @param {{ print?: string, short?: number } | undefined} st @param {boolean} ready the print token is set
+ * "Printed ✓", "Printed, but 2 race sheets are missing. Print them below." (with no stack printed yet: "2 race sheets are missing. ..."), "Printing…", "Print: not set up", "Print failed", or '' when nothing was asked.
+ * @param {{ print?: string, short?: number, adding?: number } | undefined} st @param {boolean} ready the print token is set
  */
 export function printWords(st, ready) {
   const p = st?.print;
-  if (p === 'sent' && st?.short) return st.short === 1 ? 'Printed, but 1 race sheet is missing. Print it below.' : `Printed, but ${st.short} race sheets are missing. Print them below.`;
+  if (p !== 'failed' && st?.adding) return 'Printing…';   // race sheets a change added
+  if ((!p || p === 'none' || p === 'sent') && st?.short) return `${p === 'sent' ? 'Printed, but ' : ''}${st.short === 1 ? '1 race sheet is missing. Print it below.' : `${st.short} race sheets are missing. Print them below.`}`;
   if (p === 'sent') return 'Printed ✓';
   if (p === 'sending') return 'Printing…';
   if (p === 'failed') return 'Print failed';
