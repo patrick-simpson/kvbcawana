@@ -19,6 +19,8 @@ describe('the way back runbook', () => {
     assert.match(section, /node printer\/scripts\/bump-version\.cjs \d+\.\d+\.\d+/);
     assert.match(section, /stagingPercentage: 0/);
     assert.match(section, /next number not used yet/);
+    // The 12.11.1 copy of this test fails on December 28 to 31.
+    assert.match(section, /git show 2cbd4719 -- printer\/scripts\/test-server-helpers\.cjs \| git apply\n/);
   });
 
   it('no suite of the site or the Worker needs a sentence only version 13 has; the comparison is made here, and goes back with the app', () => {
