@@ -262,7 +262,7 @@ export class GrandPrix {
    * The "changed" email (owner 2026-12-27: both parents on the family's record get the emails, whoever
    * fills in the form): to the address typed and to everyone on file, each address once. The ones on
    * file are kept sealed for the reminders (gpreminder.js) and opened only for this send; none kept (no
-   * match, or the last reminder is sent) = the typed address alone. A typed address that is not on file
+   * match, or race day has started) = the typed address alone. A typed address that is not on file
    * gets its own message, so nobody reads an address they did not know. Counted once against
    * GP_MAILS_PER_SIGNUP: no address gets more than that.
    * @param {any} season @param {any} entry @param {{ email?: string, key: string } | null | undefined} mail @param {string} token

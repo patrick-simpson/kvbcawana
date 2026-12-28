@@ -15,11 +15,12 @@
 // EARLIER, like clubmail.js send later; the cron arms it again as the safety net).
 //
 // THE ONE EXCEPTION to "the Worker never keeps a parent's email" (docs/GRAND-PRIX-SIGNUP.md): every
-// sign-up's destination address(es) are kept SEALED until its last reminder is sent. AES-256-GCM
+// sign-up's destination address(es) are kept SEALED, the one typed until its last reminder is sent, the
+// ones on file until race day starts (a change is emailed to them until then). AES-256-GCM
 // under a Worker-only key made on first use and kept in storage (like gplookup.js's secret), AAD = the
 // part's name. Never logged, never answered in full: grandprix.js opens the ones on file for a change's
-// email and shows the link's holder their masks (owner 2026-12-27). A sealed box is deleted as soon as it owes no reminder
-// (the race-week one sent or given up; a build-day family's box keeps until the later of the two), on
+// email and shows the link's holder their masks (owner 2026-12-27). A typed address's box is deleted as soon as it owes no
+// reminder (the race-week one sent or given up; a build-day family's keeps until the later of the two); every box on
 // cancel, at the start of race day, and with the season's sign-ups ("Clear this season" and the
 // 60-day purge), whichever comes first. Build day unticked in an edit, or build day starting, only
 // takes the build-day reminder off.
@@ -352,7 +353,7 @@ export class GpReminder {
 
   /**
    * A part owes exactly these reminders (less any already done; a reminder in its tries keeps its
-   * state). None left = its box is deleted. @param {string} part @param {Kind[]} kinds
+   * state). None left = idle(). @param {string} part @param {Kind[]} kinds
    */
   async owe(part, kinds) {
     const ix = await this.load();
@@ -360,26 +361,31 @@ export class GpReminder {
     /** @type {any} */
     const next = {};
     for (const k of kinds) if (!ix.done[`${part}|${k}`]) next[k] = meta[k] || { n: 0, next: 0 };
-    if (Object.keys(next).length) ix.parts[part] = next;
-    else await this.drop(part);
+    ix.parts[part] = next;
+    await this.idle(part);
+  }
+
+  /** A part that owes nothing goes, but the addresses on file stay for a change's email (wake() deletes them at race day's start). @param {string} part */
+  async idle(part) {
+    if (!part.endsWith('|home') && !Object.keys(this.index.parts[part]).length) await this.drop(part);
   }
 
   /** The box sealed and its reminders owed. @param {string} part @param {any} record @param {Kind[]} kinds */
   async put(part, record, kinds) {
     const ix = await this.load();
-    if (!kinds.some((k) => !ix.done[`${part}|${k}`])) { await this.drop(part); return; }
+    if (!part.endsWith('|home') && !kinds.some((k) => !ix.done[`${part}|${k}`])) { await this.drop(part); return; }
     await this.storage.put(`gpreminder:p:${part}`, await this.seal(part, record));
     await this.owe(part, kinds);
   }
 
-  /** A reminder sent or given up: never owed again; the box goes once it owes nothing. @param {string} part @param {Kind} kind */
+  /** A reminder sent or given up: never owed again; a typed address goes once it owes nothing (idle). @param {string} part @param {Kind} kind */
   async finish(part, kind) {
     const ix = await this.load();
     ix.done[`${part}|${kind}`] = 1;
     const meta = ix.parts[part];
     if (!meta) return;
     delete meta[kind];
-    if (!Object.keys(meta).length) await this.drop(part);
+    await this.idle(part);
   }
 
   // ── the hooks (one line each in grandprix.js and gplookup.js) ────────────
@@ -446,14 +452,14 @@ export class GpReminder {
     return parts.length;
   }
 
-  /** Build day has started: no part owes the build-day reminder any more (one that owes nothing else goes). */
+  /** Build day has started: no part owes the build-day reminder any more (a typed address that owes nothing else goes). */
   async buildDayStarted() {
     const ix = await this.load();
     let changed = false;
     for (const [part, meta] of Object.entries(ix.parts)) {
       if (!meta.build) continue;
       delete meta.build; changed = true;
-      if (!Object.keys(meta).length) await this.drop(part);
+      await this.idle(part);
     }
     if (changed) await this.saveIndex();
   }
@@ -473,7 +479,7 @@ export class GpReminder {
     /** @type {number[]} */
     const times = [];
     for (const p of parts) for (const k of GP_REMINDER_KINDS) if (p[k]) times.push(Math.max(sendsAt(k, season), p[k].next || 0));
-    return times.length ? Math.min(...times) : null;
+    return times.length ? Math.min(...times) : raceStartsAt(season);   // only addresses on file left: deleted then
   }
 
   /** Pull the Durable Object's alarm EARLIER to our time (never later). Never throws. */

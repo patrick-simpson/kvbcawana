@@ -27,7 +27,7 @@ test('it carries Google\'s Limited Use sentence and says what the Grand Prix app
   assert.ok(page.includes(LIMITED_USE));
   assert.match(page, /drive\.file/);
   assert.match(words, /not used to train AI/);
-  assert.match(words, /Effective December 27, 2026/);
+  assert.match(words, /Effective December 28, 2026/);
 });
 
 test('Cast\'s connection: what the page says is what the pages and the Worker do (owner 2026-12-21)', async () => {
@@ -72,10 +72,12 @@ test('the facts it states match the code it describes', () => {
   assert.match(words, /awana@kvbchurch\.org/);
   assert.match(read('worker', 'src', 'clubmail.js'), /MAIL_FROM_DEFAULT = 'awana@kvbchurch\.org'/);
   assert.match(read('scripts', 'grandprix', 'google.mjs'), /SCOPE = 'https:\/\/www\.googleapis\.com\/auth\/drive\.file'/);
-  // The reminders (owner 2026-12-12): every sign-up's address kept scrambled until the race-week
-  // reminder (gpreminder.js), deleted on cancel, at race day's start and with the season's sign-ups.
+  // The reminders (owner 2026-12-12): the address typed kept scrambled until the race-week reminder, the
+  // ones on file until race day starts, for a change's email (gpreminder.js), deleted on cancel, at race day's start and with the season's sign-ups.
   assert.match(words, /one the week before family race day/);
   assert.match(words, /deleted once the race-week reminder is sent/);
+  assert.match(words, /The addresses the club already has for your family are deleted from the sign-up when family race day begins/);
+  assert.doesNotMatch(words, /whenever the sign-up is changed/);   // GP_MAILS_PER_SIGNUP: the first few
   assert.doesNotMatch(words, /if you are coming to build day, it keeps your address/);
   const reminder = read('worker', 'src', 'gpreminder.js');
   assert.match(reminder, /if \(t >= raceStartsAt\(season\)\) \{ await this\.forgetAll\(\); return 0; \}/);

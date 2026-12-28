@@ -458,6 +458,28 @@ describe('Grand Prix race-week reminder: names and addresses', () => {
     const typed = r.find((m) => m.body.message.toRecipients[0].emailAddress.address === 'typed.only@example.org');
     expect(home.body.message.body.content).toContain(`Signed up: ${KIDS[0]}, ${KIDS[1]}.`);
     for (const k of KIDS) expect(typed.body.message.body.content).not.toContain(k.split(' ')[0]);
+    expect(parts(s)).toEqual([`gpreminder:p:${su.s.id}|home`]);   // the ones on file: the next test
+  });
+
+  it('the addresses on file stay after it, so a change is still emailed to both parents, and go when race day starts', async () => {
+    const s = await setup();
+    const su = await s.signUp();
+    await s.core.gpReminder.onFile(await s.entryOf(su.s.id), { e: HOME, k: [{ p: 'a', n: KIDS[0] }, { p: 'b', n: KIDS[1] }] }, ['b']);
+    const home = [`gpreminder:p:${su.s.id}|home`];
+    await s.alarmAt(SEND_AT);
+    await s.alarmAt(RACE_AT);
+    expect(parts(s)).toEqual(home);   // the typed address: deleted, as before
+    s.at(RACE_AT + 60 * 60_000);
+    const sent = s.sent.length;
+    expect((await s.edit(su, { build: false })).body.to).toHaveLength(HOME.length);
+    expect(s.sent.slice(sent).map((m) => m.body.message.toRecipients.map((r) => r.emailAddress.address))).toEqual([HOME, [EMAIL]]);
+    expect(parts(s)).toEqual(home);
+    // No reminder is owed: nothing more goes, and the alarm is for the start of race day, when they are deleted.
+    const [reminders, races] = [s.reminders().length, s.races().length];
+    await s.alarmAt(RACE_AT + 3 * 60 * 60_000);
+    expect([s.reminders().length, s.races().length]).toEqual([reminders, races]);
+    expect(await s.core.gpReminder.wake()).toBe(RACE_STARTS);
+    await s.alarmAt(RACE_STARTS);
     expect(parts(s)).toEqual([]);
   });
 

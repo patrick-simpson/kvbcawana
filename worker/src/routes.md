@@ -24,7 +24,7 @@ here and keep its shape; a change of shape is a change to this file first.
   completed books and the award slips (`stationfeeds.js`, section 4). One more, the Grand Prix
   sibling index (10.31, built in the roster read's alarm, never a request's): boxes sealed under keys
   derived from a typed name, and each child's name sealed to the Grand Prix leaders' public key.
-  And the Grand Prix reminders' addresses (10.32), sealed under a Worker-only key until the last reminder goes.
+  And the Grand Prix reminders' addresses (10.32), sealed under a Worker-only key until the last reminder goes (the family's on file: until race day starts).
 - **Paths.** The site serves the Worker under `/api`, so `GET /v1/x` here is
   `https://awana.kvbchurch.org/api/v1/x`. Bodies are JSON; `BODY_MAX` (128 KB)
   holds unless a route says otherwise. The entry point (`src/index.js`
@@ -2536,7 +2536,7 @@ for the confirmation email (Graph `sendMail` through the club email's app, `save
 `GP_MAIL_WAIT_MS` 10 s for it, then says `failed` and the page shows the link) and are never stored,
 logged or answered; the token is kept as SHA-256 hex. A change's email also goes to everyone on the family's record, each address once
 (owner 2026-12-27; `mailChanged`): the addresses 10.32 keeps sealed (`<id>|home`), opened for that send; an address typed that is not on file
-gets its own message. None kept (no match, the last reminder sent): the typed address alone. The email can never fail a sign-up: it is saved first, the reminders'
+gets its own message. None kept (no match, race day has started): the typed address alone. The email can never fail a sign-up: it is saved first, the reminders'
 address kept next, and an email that cannot be made or sent answers `failed` (the .ics is UTF-8, so any place a leader types fits).
 
 Storage `gp:key`, `gp:season`, `gp:list:<season>`, `gp:s:<id>` (grandprix.js header). Car numbers by league (owner 2026-12-11, `GP_CAR_RANGES`): Junior 1-49, Senior 50-99, Adult League 100 and up, lowest never-given first; never a number containing 66 or 69 (`GP_CAR_SKIP`, `carAllowed`); never reused (cancel, league change); a full range gives `n: null` ("given at check-in") and the admin answer's `full` names it. Limits: `GP_RACERS_PER_SIGNUP` 40,
@@ -2622,8 +2622,8 @@ purposes." Owner 2026-12-12: a race-week reminder to EVERY family.
   owed again whatever edits follow), the day's count and per-kind counts; no address. Never logged, never answered in full (10.30 opens
   the ones on file for a change's email and shows the private link's holder their masks). An index from
   before 2026-12-12 (`{n, next, sending}` parts) reads as owing both.
-- A box is deleted as soon as it owes nothing: the race-week reminder sent or given up (a build-day family: the later of the two),
-  on cancel (`reminders.forget`), at the start of race day (the alarm and the cron, `forgetAll`), with the season's sign-ups
+- A `typed` box is deleted as soon as it owes nothing: the race-week reminder sent or given up (a build-day family: the later of the two). A `home` box
+  stays, owing nothing (`{}`, the alarm set for race day's start), because a change is emailed to those addresses until then (10.30). Every box goes on cancel (`reminders.forget`), at the start of race day (the alarm and the cron, `forgetAll`), with the season's sign-ups
   ("Clear this season" and the 60-day purge, `grandprix.js clear` -> `reminders.forgetAll`), and when the sign-up leaves the
   list. Build day unticked in an edit, or build day starting (`buildDayStarted`), only takes the `build` reminder off. Hooks: one
   line each in `grandprix.js` create/change/cancel/clear (`reminders.signedUp`, `reminders.forget`, `reminders.forgetAll`) and
