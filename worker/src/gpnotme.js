@@ -141,16 +141,17 @@ export class GpNotMe {
 
   /**
    * What a lookup may say about the family these picks belong to: 'blocked' (answer empty, say
-   * nothing), 'signed' (answer empty with `signedUp: true`) or '' (answer as usual).
-   * @param {string[]} picks
+   * nothing), 'signed' (answer empty with `signedUp: true`) or '' (answer as usual). `parents`: a child's
+   * parents on file, who may have signed up only themselves to race: that does not sign up the children.
+   * @param {string[]} picks @param {string[]} [parents]
    */
-  async familyState(picks) {
+  async familyState(picks, parents = []) {
     const st = await this.state();
     let signed = false;
-    for (const p of picks) {
+    for (const p of [...picks, ...parents]) {
       const m = st.marks[p];
       if (m?.s === 'blocked') return 'blocked';
-      if (m?.s === 'signed') signed = true;
+      if (m?.s === 'signed' && picks.includes(p)) signed = true;
     }
     return signed ? 'signed' : '';
   }

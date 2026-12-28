@@ -635,7 +635,7 @@ export class GpLookup {
     if (!rec || !Array.isArray(rec.s) || (rec.t === 'g') !== adult || !Array.isArray(rec.e)) return answer(EMPTY);
     // A family that said "This wasn't me" is never filled in; one that already signed up with the
     // fill-in is not filled in again, and the page says to use the confirmation's link (gpnotme.js).
-    const family = await this.grandPrix().notMe?.familyState([rec.p, ...rec.s.map((/** @type {any} */ s) => s.p), ...(Array.isArray(rec.g) ? rec.g.map((/** @type {any} */ g) => g.p) : [])]);
+    const family = await this.grandPrix().notMe?.familyState([rec.p, ...rec.s.map((/** @type {any} */ s) => s.p)], Array.isArray(rec.g) ? rec.g.map((/** @type {any} */ g) => g.p) : []);
     if (family === 'blocked') return answer(EMPTY);
     if (family === 'signed') return answer({ ...EMPTY, signedUp: true });
     const { season } = await this.grandPrix().season();

@@ -497,6 +497,22 @@ describe('Grand Prix lookup: an adult racer whose name is a parent on file (owne
     expect(m.body.content).toContain('Signed up: Daniel Brightwater.');
   });
 
+  it('a parent who signed up only themselves: the children are still filled in after; once they are signed up, nobody is', async () => {
+    const s = await setup({ roster: PROSTER });
+    const confirm = async (r) => {
+      const su = await s.signUp();
+      return (await s.call('POST', '/v1/grandprix/lookup/confirm', { id: su.id, household: r.household, picks: [], key: su.key }, { gp: su.token })).body;
+    };
+    expect((await confirm((await adult(s, 'Sarah', 'Quillfeather')).body)).mailed).toBe('sent');
+    expect((await adult(s, 'Sarah', 'Quillfeather')).body).toMatchObject({ household: '', signedUp: true });
+    const kid = (await s.look('Madison', 'Quillfeather')).body;
+    expect(kid.signedUp).toBeUndefined();
+    expect(kid.siblings.length).toBeGreaterThan(0);
+    expect((await confirm(kid)).to).toHaveLength(2);   // both parents
+    expect((await s.look('Oliver', 'Quillfeather')).body).toMatchObject({ household: '', signedUp: true });
+    expect((await adult(s, 'Daniel', 'Brightwater')).body).toMatchObject({ household: '', signedUp: true });
+  });
+
   it('two grown-ups of one name with different emails on file answer nothing', async () => {
     const rows = [
       ['601', '', 'Ava', 'Pennyworthy', '1/1/2018', 'Sparks', 'a@gmail.com', '', '', 'Chris Pennyworthy', ''],

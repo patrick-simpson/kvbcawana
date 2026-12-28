@@ -329,15 +329,18 @@ function lookupSoon(row) {
 /**
  * Ask the family on file about a name: a whole first name and at least three letters of the
  * last (two on leaving the field, for a two-letter one), each question once, one at a time,
- * never sooner than the Worker's gap. No other field is needed.
+ * never sooner than the Worker's gap. No other field is needed. A parent matched by their own
+ * name knows their own email only, so a child's name is still asked about and that match takes its
+ * place: it has the whole family, both parents' emails too (owner 2026-12-27).
  */
 async function lookupNow(row, leaving = false) {
-  if (match || edit || !info || !info.open || !rows.includes(row) || row.sib) return;
+  const adult = isAdultRow(row);
+  const taken = () => Boolean(match) && (adult || !match.adult);
+  if (taken() || edit || !info || !info.open || !rows.includes(row) || row.sib) return;
   const { first, last } = values(row);
   if (!(leaving ? nameLooksComplete(first, last) : lookupReady(first, last))) return;
   // An adult racer's name is asked about among the grown-ups on file (owner 2026-12-11): a match
   // gives only their email, masked; never their children.
-  const adult = isAdultRow(row);
   const q = `${adult ? 'a' : 'c'}|${normalizeName(first)}|${normalizeName(last)}`;
   if (asked.has(q)) return;
   if (lookupBusy) return;   // asked again once the answer is in
@@ -356,14 +359,14 @@ async function lookupNow(row, leaving = false) {
   }
   const now = values(row);
   // The family is already signed up: one quiet line, nothing filled in (the Worker answers it with every other field empty).
-  if (res.status === 200 && res.body && res.body.signedUp === true && rows.includes(row) && !match
+  if (res.status === 200 && res.body && res.body.signedUp === true && rows.includes(row) && !taken()
     && normalizeName(now.first) === normalizeName(first) && normalizeName(now.last).startsWith(normalizeName(last).slice(0, 3))) {
     drawSignedUp(true);
     return;
   }
   const fits = res.status === 200 && res.body && res.body.household && Array.isArray(res.body.siblings)
     && normalizeName(now.first) === normalizeName(first) && normalizeName(String(res.body.last || '')).startsWith(normalizeName(now.last))
-    && isAdultRow(row) === adult && rows.includes(row) && !match;
+    && isAdultRow(row) === adult && rows.includes(row) && !taken();
   // A miss, a refusal, a busy network, a name changed meanwhile: nothing is shown; the newest typing is asked about.
   if (!fits) { lookupSoon(row); return; }
   match = {
@@ -438,7 +441,7 @@ function setAdult(row, on) {
 function leagueChanged(row) {
   if (match && match.row === row && match.adult !== isAdultRow(row)) dropMatch();
   drawParent();
-  if (!match) lookupNow(row, true);
+  lookupNow(row, true);
 }
 
 // ── a parent to race (the Adult League) ──────────────────────────────────────
