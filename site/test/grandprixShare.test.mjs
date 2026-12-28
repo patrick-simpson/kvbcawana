@@ -36,7 +36,7 @@ const one = (list, key) => list.filter(([k]) => k === key).map(([, v]) => v);
 
 test('the words the owner asked for, plain, with no " · "', () => {
   assert.equal(SHARE_TITLE, 'Awana Grand Prix 2027 sign-up');
-  assert.equal(SHARE_DESCRIPTION, 'Race day is Saturday, March 20th, at 2:00 p.m. at Kennebec Valley Baptist Church. Sign up by February 27th.');
+  assert.equal(SHARE_DESCRIPTION, 'Family race day is Saturday, March 20th, at 2:00 p.m. at Kennebec Valley Baptist Church. Sign up by February 27th.');
   assert.ok(!shareMeta('/grandprix/').includes(' · '));
 });
 
