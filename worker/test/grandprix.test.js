@@ -658,6 +658,19 @@ describe('Grand Prix: the email never holds the sign-up up', () => {
     expect((await s.core.grandPrix.list('2027')).data.list.filter((e) => e.id === sec.id)).toHaveLength(1);
   });
 
+  it('a racer whose number is given at check-in is not in the calendar file as "Car #null"', async () => {
+    const s = await setup();
+    const doc = await s.core.grandPrix.list(GP_SEASON_DEFAULT.season);
+    doc.data.next.junior = 1000;   // the Junior numbers used up
+    await doc.save();
+    const ics = () => Buffer.from(s.sent.at(-1).body.message.attachments[0].contentBytes, 'base64').toString('utf8').replace(/\r\n /g, '');
+    expect((await s.signUp(2)).r.body.cars.map((c) => c.n)).toEqual([null, 50]);
+    expect(ics()).toContain('DESCRIPTION:Car #50. Cars checked in by');
+    await s.signUp(1);
+    expect(ics()).toContain('DESCRIPTION:Cars checked in by');
+    expect(ics()).not.toContain('null');
+  });
+
   it('a change after sign-ups closed: the email says nothing about adding racers', async () => {
     const s = await setup({ start: Date.parse('2027-02-26T15:00:00Z') });
     const { s: sec, r } = await s.signUp(1);

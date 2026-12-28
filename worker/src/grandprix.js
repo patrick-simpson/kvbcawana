@@ -587,10 +587,11 @@ export class GrandPrix {
 
 /**
  * The calendar file as an email attachment. In UTF-8: the leaders type the places in /settings, and
- * a phone's own curly apostrophe is past what btoa() takes. @param {any} season @param {any} entry @param {number} now
+ * a phone's own curly apostrophe is past what btoa() takes. A racer whose number is given at
+ * check-in is left out of its car numbers. @param {any} season @param {any} entry @param {number} now
  */
 export function icsAttachment(season, entry, now) {
-  const ics = icsFor(season, { build: entry.build, cars: entry.cars.map((/** @type {any} */ c) => c.n), now });
+  const ics = icsFor(season, { build: entry.build, cars: entry.cars.map((/** @type {any} */ c) => c.n).filter((/** @type {any} */ n) => typeof n === 'number'), now });
   return { '@odata.type': '#microsoft.graph.fileAttachment', name: `grand-prix-${season.season}.ics`, contentType: 'text/calendar', contentBytes: bytesToBase64(new TextEncoder().encode(ics)) };
 }
 
