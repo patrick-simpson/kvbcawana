@@ -133,7 +133,7 @@ async function openAll(admin) {
   return { note: '', rows: racerRows(admin, opened), bad };
 }
 
-function Names({ admin, url }) {
+function Names({ admin, url, onAdmin }) {
   const [pass, setPass] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -187,7 +187,7 @@ function Names({ admin, url }) {
   if (!rows) {
     return (
       <>
-      <GrandPrixPrints admin={admin} rows={null} loadKit={loadSheetKit} />
+      <GrandPrixPrints admin={admin} rows={null} loadKit={loadSheetKit} onAdmin={onAdmin} />
       <form className="hist-unlock" onSubmit={(e) => { e.preventDefault(); if (pass.trim() && !busy) unlock(); }}>
         <div className="field">
           <label htmlFor="gp-pass">Passphrase</label>
@@ -209,7 +209,7 @@ function Names({ admin, url }) {
         <button type="button" className="ghost section-jump" onClick={() => { lockHistory(); setRows(null); }}>Lock the names</button>
       </div>
       {unread ? <Hint warn>{unread} sign-up{unread === 1 ? '' : 's'} could not be opened.</Hint> : null}
-      <GrandPrixPrints admin={admin} rows={rows} loadKit={loadSheetKit} />
+      <GrandPrixPrints admin={admin} rows={rows} loadKit={loadSheetKit} onAdmin={onAdmin} />
       <div className="hist-table-wrap">
         <table className="hist-table">
           <caption>{rows.length} racer{rows.length === 1 ? '' : 's'}</caption>
@@ -353,7 +353,7 @@ export function GrandPrixCard() {
             <button type="button" className="ghost section-jump" disabled={busy} onClick={toggle}>{admin.open ? 'Pause sign-ups' : 'Open sign-ups'}</button>
           </div>
           <h4 className="settings-subhead">The list</h4>
-          {admin.signups.length ? <Names admin={admin} url={url} /> : <Hint>No sign-ups yet.</Hint>}
+          {admin.signups.length ? <Names admin={admin} url={url} onAdmin={setAdmin} /> : <Hint>No sign-ups yet.</Hint>}
           <GpReminders tick={tick} />
           <GrandPrixNewEmails admin={admin} />
           <GrandPrixBlocked />

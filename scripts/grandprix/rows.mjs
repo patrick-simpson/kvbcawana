@@ -54,22 +54,22 @@ function numberRow(rows, signup, x) {
 
 /**
  * The row a kept racer has under another number, -1 when none: a number they had before (`from`, newest
- * first: a change that never reached the spreadsheet leaves the one before it there), or "TBD" for one who had none (`kept`). A racer tapped from the family on file has no name in a change,
- * so their TBD row is the one no named racer has, and only when there is just one of each.
- * @param {any[][]} rows @param {string} signup @param {any} x @param {any[]} racers all of the sign-up's
+ * first: a change that never reached the spreadsheet leaves the one before it there), or "TBD" for one who had none (`kept`). A racer tapped from the family on file has no name in a change, so a
+ * TBD row is theirs only when the Worker knows nobody else in the sign-up ever was without a number (`only`): any
+ * other may be a typed racer's who was taken off or renamed, and a wrong name on a sheet is worse than no sheet.
+ * @param {any[][]} rows @param {string} signup @param {any} x
  */
-export function oldRow(rows, signup, x, racers) {
+export function oldRow(rows, signup, x) {
   const had = numberRow(rows, signup, x);
   if (had >= 0 || !x.kept) return had;
   if (x.first) return findRow(rows, signup, null, x);
-  const named = racers.filter((o) => o.first).map((o) => findRow(rows, signup, null, o));
-  const open = rows.map((_, i) => i).filter((i) => String(rows[i][9] || '') === signup && String(rows[i][0]) === 'TBD' && !ENDED.includes(rows[i][7]) && !named.includes(i));
-  return open.length === 1 && racers.filter((o) => o.kept && !o.first && findRow(rows, signup, o.car, o) < 0 && numberRow(rows, signup, o) < 0).length === 1 ? open[0] : -1;
+  const open = rows.map((_, i) => i).filter((i) => String(rows[i][9] || '') === signup && String(rows[i][0]) === 'TBD' && !ENDED.includes(rows[i][7]));
+  return x.only && open.length === 1 ? open[0] : -1;
 }
 
 /**
  * The plan for one job. `racers`: every racer of the sign-up that has a name, in order, each
- * {car, prev?, from?, kept?, first?, last?, league, pays}; a racer without a name (picked from the family on
+ * {car, prev?, from?, only?, kept?, first?, last?, league, pays}; a racer without a name (picked from the family on
  * file, in a change) takes the names its row already has.
  * @param {{ kind: 'print'|'update'|'cancel', signup: string, season: any, entry: any, racers: any[], emails?: string[], rows: any[][] }} o
  * @returns {{ updates: { index: number, values: any[] }[], appends: any[][], strike: number[], pdfs: any[] }}
@@ -96,7 +96,7 @@ export function planRows({ kind, signup, season, entry, racers, emails = [], row
   let unknown = '';   // a racer still signed up whose row cannot be told: it is one of the 'TBD' ones, or 'any'
   for (const x of racers) {
     let at = findRow(rows, signup, x.car, x);
-    const was = at >= 0 ? at : oldRow(rows, signup, x, racers);
+    const was = at >= 0 ? at : oldRow(rows, signup, x);
     const old = rows[was];
     const first = x.first ?? (old ? String(old[1] || '') : '');
     const last = x.last ?? (old ? String(old[2] || '') : '');

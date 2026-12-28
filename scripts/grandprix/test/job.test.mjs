@@ -254,6 +254,58 @@ test('a first stack with a racer it has no name for: the job says whose sheet is
   assert.deepEqual([r.out.print, r.out.sheets, r.out.noSheet], ['sent', 1, [1]]);
 });
 
+test('a first stack a leader printed part of: only the others print, drawn here; every row and Drive copy is written', async () => {
+  const { body, key } = await printJob();
+  const go = async (printCars, more = {}) => {
+    const w = stand({ job: { ...body, ...more, printCars } });
+    const google = fakeGoogle();
+    const mails = [];
+    const r = await quiet(() => run({ ...ENV, GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google.client, now: () => NOW }));
+    assert.deepEqual(w.calls.find((c) => c.url.endsWith('/done')).body, r.out);
+    assert.doesNotMatch(r.lines.join('\n'), SECRETS);
+    return { google, mails, ...r };
+  };
+  const zebulon = { first: 'Zebulon', last: 'Racewell', league: 'junior', pays: false, car: 12 };
+  const oliver = { first: 'Oliver', last: 'Quillfeather', league: 'senior', pays: false, car: 50 };
+  for (const [printCars, who] of [[[1], oliver], [[0], zebulon]]) {
+    const a = await go(printCars);
+    assert.deepEqual(a.out, { print: 'sent', noSheet: [], drive: 'saved', sheet: 'saved', mail: 'none' });
+    assert.equal(a.mails.length, 1);
+    const want = await stackPdf({ ...kit, season, racers: [who], sheets: 1, now: NOW });
+    assert.equal(Buffer.compare(Buffer.from(/JVBERi0[A-Za-z0-9+/=\r\n]+/.exec(a.mails[0].message)[0], 'base64'), Buffer.from(want)), 0);
+    assert.deepEqual(a.google.appends.map((r) => [r[0], r[1], r[7]]), [[12, 'Zebulon', 'Signed up'], [50, 'Oliver', 'Signed up']]);
+    assert.equal(a.google.saved.length, 2);
+  }
+  // All of them printed already: no paper at all, the rows and copies the same.
+  const b = await go([]);
+  assert.deepEqual(b.out, { print: 'none', drive: 'saved', sheet: 'saved', mail: 'none' });
+  assert.equal(b.mails.length, 0);
+  assert.deepEqual([b.google.appends.length, b.google.saved.length], [2, 2]);
+  // One left to print with no name here: no paper, and the job says whose is missing.
+  const c = await go([1], { extra: null });
+  assert.deepEqual([c.out.print, c.out.noSheet, c.mails.length, c.google.appends.length], ['none', [1], 0, 1]);
+});
+
+test('a tapped racer who never got a row, and the TBD row of a typed racer taken off: no sheet with the other child\'s name', async () => {
+  const { wire, key } = await sealJob({ v: 1, kind: 'update', email: '', racers: [{ i: 0, prev: null, kept: true, sib: true }] });
+  const go = async (car) => {
+    const w = stand({ job: { kind: 'update', signup: ID, pages: 0, season, entry: { at: NOW.toISOString(), build: true, cars: [{ league: 'junior', fee: false, from: [null], ...car }] }, ct: wire, extra: null, printCars: [0] } });
+    const google = fakeGoogle([[], ['TBD', 'Zebulon', 'Racewell', 'Senior', 'No', 'Yes', 'x', 'Signed up', '', ID]]);
+    const mails = [];
+    const r = await quiet(() => run({ ...ENV, GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google.client, now: () => NOW }));
+    return { google, mails, ...r };
+  };
+  for (const n of [null, 13]) {
+    const a = await go({ n });
+    assert.deepEqual([a.out.print, a.out.noSheet, a.mails.length], ['none', [0], 0]);
+    assert.equal(a.google.appends.length + a.google.saved.length, 0);
+    assert.ok(!a.google.writes.some((x) => /A2:J2/.test(x.range)));   // the row is left as it is
+  }
+  // The Worker knows nobody else ever was without a number: the row is theirs.
+  const b = await go({ n: 13, only: true });
+  assert.deepEqual([b.out.print, b.out.noSheet, b.google.saved.map((x) => x.name)], ['sent', [], ['013 Racewell, Zebulon.pdf']]);
+});
+
 test('the workflow keeps every waiting job, one running at a time: a waiting print is never cancelled by the next', () => {
   const yml = fs.readFileSync(path.resolve(HERE, '../../../.github/workflows/grandprix-jobs.yml'), 'utf8').replace(/\r\n/g, '\n');
   assert.match(yml, /\nconcurrency:\n  group: grandprix-jobs\n  queue: max\n/);

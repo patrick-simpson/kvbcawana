@@ -7,8 +7,9 @@ import { gpLeaderPrint } from '../../../../shared/gpPrintJob.js';
 // 10.33): per sign-up "Printed ✓ / not set up / failed" and "Saved to Drive ✓" (by car numbers,
 // no names), and "Print race sheets downstairs" for the racers a leader ticks: the stack (the
 // same cover) is made in THIS browser and sealed before it leaves. Mounted by the Grand Prix card
-// (grandPrix.jsx): <GrandPrixPrints admin={admin} rows={rows} loadKit={loadSheetKit} />, `rows`
-// the opened names (null while locked: the statuses still show), `loadKit` the card's sheet files.
+// (grandPrix.jsx): <GrandPrixPrints admin={admin} rows={rows} loadKit={loadSheetKit} onAdmin={setAdmin} />,
+// `rows` the opened names (null while locked: the statuses still show), `loadKit` the card's sheet files,
+// `onAdmin` takes the sign-ups as read again after a print.
 
 const OUTCOME = {
   sent: 'Sent to the downstairs printer.',
@@ -17,10 +18,21 @@ const OUTCOME = {
   failed: 'That did not print. Try again.',
 };
 
-/** @param {{ admin: any, rows: any[] | null, loadKit: () => Promise<any> }} p */
-export function GrandPrixPrints({ admin, rows, loadKit }) {
+const CHANGED = 'The list has changed since you opened it. Check it before you print again.';
+
+/** A racer as the leader ticked them: gone from the ticks once their family changes the sign-up. @param {any} r */
+const pickKey = (r) => `${r.signup}/${r.i}/${r.changedAt}`;
+
+/** Is this racer still in the sign-ups as the Worker knows them for a print (gpjobs.js startLeader)? @param {any[]} signups @param {any} r */
+const stillThere = (signups, r) => {
+  const s = signups.find((x) => x.id === r.signup);
+  return Boolean(s) && (typeof r.car === 'number' ? s.cars.some((/** @type {any} */ c) => c.n === r.car) : s.changedAt === r.at);
+};
+
+/** @param {{ admin: any, rows: any[] | null, loadKit: () => Promise<any>, onAdmin?: (admin: any) => void }} p */
+export function GrandPrixPrints({ admin, rows, loadKit, onAdmin }) {
   const [status, setStatus] = useState(/** @type {any} */ (null));
-  const [picked, setPicked] = useState(/** @type {Set<number>} */ (new Set()));
+  const [picked, setPicked] = useState(/** @type {Set<string>} */ (new Set()));
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
 
@@ -37,11 +49,12 @@ export function GrandPrixPrints({ admin, rows, loadKit }) {
 
   const lines = statusLines(admin, status);
   const racers = (rows || []).filter((r) => r.first !== '(sealed)');
-  const toggle = (/** @type {number} */ i) => setPicked((s) => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n; });
+  const chosen = racers.filter((r) => picked.has(pickKey(r)));
+  const toggle = (/** @type {string} */ k) => setPicked((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const max = status?.limits?.pages || 40;
 
   const print = async () => {
-    const list = racers.filter((_, i) => picked.has(i)).map((r) => ({ first: r.first, last: r.last, league: r.leagueId, pays: Boolean(r.fee), car: r.car, signup: r.signup, i: r.i, at: r.changedAt }));
+    const list = chosen.map((r) => ({ first: r.first, last: r.last, league: r.leagueId, pays: Boolean(r.fee), car: r.car, signup: r.signup, i: r.i, at: r.changedAt }));
     if (!list.length) return;
     setBusy(true);
     setNote('Making the PDF…');
@@ -54,6 +67,12 @@ export function GrandPrixPrints({ admin, rows, loadKit }) {
       const out = await gpLeaderPrint({ call, season: admin.season, kit, racers: list });
       setNote(OUTCOME[out] || OUTCOME.failed);
       if (out === 'sent') setPicked(new Set());
+      // The sign-ups again too: a print from an old list is not counted for a racer without a number, so the leader hears of it.
+      const fresh = await syncAuthed('/v1/grandprix/admin');
+      if (fresh.ok && fresh.body?.signups) {
+        if (!list.every((r) => stillThere(fresh.body.signups, r))) setNote(`${OUTCOME[out] || OUTCOME.failed} ${CHANGED}`);
+        onAdmin?.(fresh.body);
+      }
       load();
     } catch {
       setNote(OUTCOME.failed);
@@ -75,14 +94,14 @@ export function GrandPrixPrints({ admin, rows, loadKit }) {
           <legend>Print race sheets downstairs</legend>
           {racers.map((r, i) => (
             <label key={`${r.signup}-${r.car}-${i}`} className="gp-pick">
-              <input type="checkbox" checked={picked.has(i)} onChange={() => toggle(i)} />
+              <input type="checkbox" checked={picked.has(pickKey(r))} onChange={() => toggle(pickKey(r))} />
               {' '}{r.car === null ? 'At check-in' : `#${r.car}`} {r.first} {r.last}
             </label>
           ))}
-          <button type="button" className="ghost section-jump" disabled={busy || !picked.size || picked.size > max || (status && !status.ready)} onClick={print}>
-            {busy ? 'Sending…' : `Print race sheets downstairs${picked.size ? ` (${picked.size})` : ''}`}
+          <button type="button" className="ghost section-jump" disabled={busy || !chosen.length || chosen.length > max || (status && !status.ready)} onClick={print}>
+            {busy ? 'Sending…' : `Print race sheets downstairs${chosen.length ? ` (${chosen.length})` : ''}`}
           </button>
-          {picked.size > max ? <p className="hint hint--warn">At most {max} at once.</p> : null}
+          {chosen.length > max ? <p className="hint hint--warn">At most {max} at once.</p> : null}
         </fieldset>
       ) : null}
       {note ? <p className="hint" role="status">{note}</p> : null}

@@ -69,18 +69,21 @@ test('a change with a tapped racer who has no number yet: their TBD row is kept 
   const tbd = (first, league = 'Senior') => ['TBD', first, 'Quillfeather', league, 'No', 'Yes', 'x', STATUS.new, '', ID];
   const zeb = [12, 'Zebulon', 'Racewell', 'Junior', 'No', 'Yes', 'x', STATUS.new, '', ID];
   const z = { car: 12, prev: 12, first: 'Zeb', last: 'Racewell', league: 'junior', pays: false };
-  const o = { car: null, prev: null, kept: true, league: 'senior', pays: false };
+  const o = { car: null, prev: null, kept: true, only: true, league: 'senior', pays: false };   // `only`: the Worker knows nobody else ever had no number
   const plan = (rows, racers) => planRows({ kind: 'update', signup: ID, season, entry, rows, racers });
   const a = plan([zeb, tbd('Oliver')], [z, o]);
   assert.deepEqual(a.updates.map((u) => [u.values[0], u.values[1], u.values[7]]), [[12, 'Zeb', STATUS.changed], ['TBD', 'Oliver', STATUS.new]]);
   assert.deepEqual([a.strike, a.appends], [[], []]);
   // A page of before does not say they were kept: the row is left as it is.
-  assert.deepEqual(plan([zeb, tbd('Oliver')], [z, { ...o, kept: undefined }]).strike, []);
+  assert.deepEqual(plan([zeb, tbd('Oliver')], [z, { ...o, kept: undefined, only: undefined }]).strike, []);
   // Two TBD rows and one of them left: nobody can tell which, so neither is struck off.
   assert.deepEqual(plan([zeb, tbd('Oliver'), tbd('Ann')], [z, o]).strike, []);
-  // A named racer's TBD row is never taken for theirs.
-  const b = plan([tbd('Jo'), tbd('Oliver')], [{ car: null, prev: null, kept: true, first: 'Jo', last: 'Quillfeather', league: 'senior', pays: false }, o]);
-  assert.deepEqual(b.updates.map((u) => [u.index, u.values[1]]), [[0, 'Jo'], [1, 'Oliver']]);
+  // Others had no number too: the one row left may be a renamed or removed racer's, so it is left as it is, with no name taken from it.
+  const jo = { car: null, prev: null, kept: true, first: 'Jo', last: 'Quillfeather', league: 'senior', pays: false };
+  for (const x of [{ ...o, only: undefined }, { ...o, only: undefined, car: 13, league: 'junior' }]) {
+    const b = plan([tbd('Jo'), tbd('Oliver')], [jo, x]);
+    assert.deepEqual([b.updates.map((u) => [u.index, u.values[1]]), b.appends, b.strike, b.pdfs], [[[0, 'Jo']], [], [], []]);
+  }
   // Moved to a league with numbers left: the new row has their name and says Changed, the TBD row is struck.
   const c = plan([zeb, tbd('Oliver')], [z, { ...o, car: 13, league: 'junior' }]);
   assert.deepEqual(c.appends.map((r) => [r[0], r[1], r[7]]), [[13, 'Oliver', STATUS.changed]]);

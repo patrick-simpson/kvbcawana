@@ -693,8 +693,9 @@ describe('the Grand Prix print job', () => {
     expect(j.body.kind).toBe('leader');
     await done(s, j.id, { print: 'sent' });
     expect(await card(s, su)).toEqual({ print: 'sent' });
-    // The page's own first stack, come late, is refused; a change prints the added one only.
-    expect(await first(s, su, ['Zebulon', 'Oliver'])).toBe('printed');
+    // The page's own first stack, come late, prints nothing (the test below); a change prints the added one only.
+    expect(await first(s, su, ['Zebulon', 'Oliver'])).toBe('sent');
+    expect((await lastJob(s)).body.printCars).toEqual([]);
     await change(s, su, [kept(1), kept(2), added()]);
     expect(await update(s, su, ['Zebulon', 'Oliver', 'Jo'])).toBe('sent');
     expect((await lastJob(s)).body.printCars).toEqual([2]);
@@ -708,6 +709,85 @@ describe('the Grand Prix print job', () => {
     await done(s, (await lastJob(s)).id, { print: 'sent' });
     expect((await card(s, su)).short).toBeUndefined();
     expect(everything(s.storage)).not.toMatch(plainWords(NAMES));
+  });
+
+  it("a leader printed one sheet before the page's first stack came: the stack prints the others only, with every racer's name for the rows", async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false], ['senior', false], ['junior', false]]);
+    await noNumbers(s, 'junior');
+    (await carsOf(s, su.id))[2].n = null;
+    const cars = await carsOf(s, su.id);
+    const st = await s.core.gpJobs.state();
+    expect(await leaderPrint(s, su, [0, 2])).toBe('sent');   // still on its way as the page sends
+    const leader = await lastJob(s);
+    const household = await s.core.gpLookup.wrapHousehold({ s: GP_SEASON_DEFAULT.season, x: s.now() + 3600_000, e: ['madqf@gmail.com'], k: [{ p: 'P'.repeat(22), n: 'Oliver Quillfeather' }] });
+    const go = () => gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: [...record(), typed('Jo')], cars, picks: PICKS, household });
+    expect(await go()).toBe('sent');
+    const j = await lastJob(s);
+    expect(j.body).toMatchObject({ kind: 'print', printCars: [1], entry: { cars: [{ n: 1 }, { n: 50 }, { n: null }] } });
+    expect((await openWithKey(j.key, j.body.ct)).racers.map((r) => [r.i, r.first])).toEqual([[0, 'Zebulon'], [2, 'Jo']]);
+    expect((await openWithKey(j.key, j.body.extra)).racers).toMatchObject([{ i: 1, first: 'Oliver' }]);
+    expect(st.prints).toBe(1);
+    await done(s, leader.id, { print: 'sent' });
+    await done(s, j.id, { print: 'sent', noSheet: [], drive: 'saved', sheet: 'saved' });
+    expect(await card(s, su)).toMatchObject({ print: 'sent', drive: 'saved', sheet: 'saved' });
+    expect((await card(s, su)).short).toBeUndefined();
+    // Still one first stack ever, and a change prints none of them again.
+    expect(await go()).toBe('printed');
+    await update(s, su, ['Zebulon', record()[1], 'Jo']);
+    expect((await lastJob(s)).body.printCars).toBeUndefined();
+  });
+
+  it("a leader printed every sheet before the page's first stack came: no paper and no print counted, but the rows and copies go", async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false]]);
+    const st = await s.core.gpJobs.state();
+    await leaderPrint(s, su, [0]);
+    await done(s, (await lastJob(s)).id, { print: 'sent' });
+    st.prints = GP_PRINTS_PER_DAY;   // no paper asked for, so the day's cap does not hold it back
+    expect(await first(s, su)).toBe('sent');
+    const j = await lastJob(s);
+    expect(j.body).toMatchObject({ kind: 'print', printCars: [] });
+    expect(await card(s, su)).toEqual({ print: 'sent' });
+    await done(s, j.id, { print: 'none', drive: 'saved', sheet: 'saved' });
+    expect(await card(s, su)).toMatchObject({ print: 'sent', drive: 'saved', sheet: 'saved' });
+    expect((await card(s, su)).short).toBeUndefined();
+    expect(st.prints).toBe(GP_PRINTS_PER_DAY);   // nothing counted, nothing given back
+    // The leader's print failed: nobody knows if it came out, so it is not printed by itself; the card says it is missing.
+    const b = await s.signUp([['junior', false]]);
+    await leaderPrint(s, b, [0]);
+    await done(s, (await lastJob(s)).id, { print: 'failed' });
+    expect(await first(s, b)).toBe('sent');
+    expect((await lastJob(s)).body.printCars).toEqual([]);
+    await done(s, (await lastJob(s)).id, { print: 'none', sheet: 'saved' });
+    expect(await card(s, b)).toMatchObject({ short: 1, missing: [2], sheet: 'saved' });
+  });
+
+  it('a TBD row is said to be a racer\u2019s own only when nobody else in the sign-up ever was without a number', async () => {
+    const s = await setup();
+    await noNumbers(s, 'junior', 'senior');
+    const only = async () => (await lastJob(s)).body.entry.cars.map((c) => Boolean(c.only));
+    // Alone without a number, then moved to a league with numbers left: certain.
+    const a = await s.signUp([['adult', false], ['junior', false]]);
+    await first(s, a, ['Zebulon', 'Oliver']);
+    const n = (await carsOf(s, a.id))[0].n;
+    await change(s, a, [kept(n, 'adult'), { ...added('adult'), was: 1 }]);
+    await update(s, a, ['Zebulon', record()[1]]);
+    expect(await only()).toEqual([false, true]);
+    // Two of them, and one taken off: the row left may be the other one's.
+    const b = await s.signUp([['junior', false], ['junior', false]]);
+    await first(s, b, ['Zebulon', 'Oliver']);
+    s.tick(1);
+    await change(s, b, [{ ...added(), was: 1 }]);
+    await update(s, b, [record()[1]]);
+    expect(await only()).toEqual([false]);
+    // Changed by the Worker of before: nobody knows who else there was.
+    const c = await s.signUp([['junior', false]]);
+    (await s.core.grandPrix.list(GP_SEASON_DEFAULT.season)).data.list.at(-1).changedAt = new Date(s.now() + 1).toISOString();
+    s.tick(1000);
+    await change(s, c, [{ ...added('adult'), was: 0 }]);
+    await update(s, c, [record()[1]]);
+    expect(await only()).toEqual([false]);
   });
 
   it("a leader's print of a racer without a number: known by their place, only in the sign-up as the leader saw it", async () => {

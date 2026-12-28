@@ -2703,10 +2703,14 @@ of its own and cannot put files in a personal Gmail Drive.
   car number. A sheet nobody asked for counts `GP_FIRST_PRINT_MS` (10 min) after the sign-up or its last change (the page closed): the page asks only after it has sent
   the family's email, so until then a change's is on its way. `adding`: some are on their way. `print` is `sent` once any sheet of a racer still signed up has printed.
 - A leader's print says whose sheets it has (`cars`: sign-up, car number, or for a racer without one their place and the sign-up's `changedAt`): they are on their way,
-  then printed, like any other, so the card stops asking for them and no change (or late first stack) prints them again.
+  then printed, like any other, so the card stops asking for them and no change (or late first stack) prints them again. A racer without a number is not found
+  again once the family changed anything, and that sheet is not counted: after each print the card reads the sign-ups again and tells the leader the list has changed.
+- A first stack that comes after a leader printed some of its sheets is accepted: `printCars` has the places of the others (`[]`: none left), and the job draws a stack of
+  only those from the names, instead of printing the page's PDF. With `[]` there is no paper, no print is counted and the day's cap does not refuse it. Every row and Drive copy is
+  written all the same: a tapped racer's name comes only with this job. A sheet on its way, lost or unclear in the leader's print is left off too: nothing prints twice.
 - The workflow runs one job at a time and keeps every waiting one (`queue: max`): with GitHub's default a waiting run is cancelled when the
   next comes, and its sheets never print. Not one group per job: two at once would write over each other in the spreadsheet.
-- A tapped racer without a number whose TBD row cannot be told (more than one TBD row is left without a name in the change, a renamed or removed typed racer's old one included) is left on the spreadsheet as it is, never struck off by a guess: the leaders tidy it by hand. Nor is any row while a tapped racer's old number is not known.
+- A tapped racer who had no number gets the name on a TBD row only when it is certainly theirs: `entry.cars[].only`, the Worker's word that nobody else in the sign-up ever was without a number (`cars[signup].whole`, a record kept since before its first change, and `seq` 1). Otherwise the row may be a typed racer's who was taken off or renamed: no name is taken from it, no sheet prints (`noSheet`, the card says it is missing), and it is left on the spreadsheet as it is, never struck off by a guess: the leaders tidy it by hand. Nor is any row while a tapped racer's old number is not known.
 - Limits: ONE first stack per sign-up EVER (`gpjobs:state.printed`, marked BEFORE the dispatch; a failed dispatch is not tried again:
   the leaders print from the card; a send claims its sign-up in memory first, a second send of it meanwhile = 409 `busy`, and the
   state is held in memory so its check and mark are one synchronous step, IP-20261216-04); 2-41 pages (`GP_STACK_PAGES_MAX`, the job checks the real count); `GP_PRINTS_PER_NET_DAY` 20,
@@ -2714,7 +2718,7 @@ of its own and cannot put files in a personal Gmail Drive.
   `GP_JOB_TTL_MS` 1 h, at most `GP_JOBS_OPEN_MAX` 20 not sent yet at once; a sent job cannot be fetched after that hour, is kept for its report until `GP_JOB_LOST_MS`, and is never deleted for room. Without `PRINT_DISPATCH_TOKEN`: 503 `not-configured`, the browser
   says nothing, the sign-up is untouched. Without the owner's Google secrets (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`) the job skips Drive and the sheet (one line);
   without the Gmail secrets it skips the print.
-- Storage: `gpjobs:state` `{printed, status: {signup: {print, drive, sheet, mail, at, short?}}, cars: {signup: {sheets: {car number or tag: 'printed' | 'lost' | 'due' | 'check' | {job, at}}, from: {car: [numbers before]}, tags, seq}}, updates, day, prints, leader,
+- Storage: `gpjobs:state` `{printed, status: {signup: {print, drive, sheet, mail, at, short?}}, cars: {signup: {sheets: {car number or tag: 'printed' | 'lost' | 'due' | 'check' | {job, at}}, from: {car: [numbers before]}, tags, seq, whole?}}, updates, day, prints, leader,
   leaderLast}`, `gpjob:j:<id>`, `gpjob:p:<id>:<n>`: no name, no address, no key in plain. Logs: statuses and counts only.
 
 | Route | Auth | Body | Answer |
@@ -2724,7 +2728,7 @@ of its own and cannot put files in a personal Gmail Drive.
 | `PUT /v1/grandprix/jobs/:id/:n` | public (the upload's secret) | `{upload, d}` | `{next}` |
 | `POST /v1/grandprix/jobs/:id/send` | public (the upload's secret) | `{upload, key, household?, sibs?, cars?, at?}` | `{ok, family: 'added'\|'none'}`; 409 `printed`/`busy`/`changed-again`; 502 dispatch |
 | `GET /v1/grandprix/jobs/status` | session | | `{ready, signups: {id: {print, drive, sheet, mail, at, short?, missing?, adding?, check?}}, leader, today, limits}`: no names |
-| `GET /v1/grandprix/jobs/:id` | machine (`PRINT_FETCH_TOKEN`/`HANDBOOK_TOKEN`) | | `{kind, signup, pages, season, entry: {at, build, cars: [{n, league, fee, from?}]}, ct, extra, printCars?}` |
+| `GET /v1/grandprix/jobs/:id` | machine (`PRINT_FETCH_TOKEN`/`HANDBOOK_TOKEN`) | | `{kind, signup, pages, season, entry: {at, build, cars: [{n, league, fee, from?, only?}]}, ct, extra, printCars?}` |
 | `POST /v1/grandprix/jobs/:id/mail` | machine | `{key, files: [base64 PDF]}` (cap `GP_MAIL_BODY_MAX`) | `{mailed: 'sent'\|'off'\|'none'\|'failed'}`; 409 `mailed` |
 | `POST /v1/grandprix/jobs/:id/done` | machine | `{print, drive, sheet, mail, sheets?, noSheet?}` | `{ok}`; the job is deleted |
 
