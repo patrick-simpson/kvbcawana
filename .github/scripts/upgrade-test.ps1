@@ -170,7 +170,7 @@ foreach ($name in 'Alice', 'Bob', 'Cara', 'Dan', 'Eve') {
 
 # 6. Opening the app again must not start a second server.
 Write-Host '---- Opening the app a second time'
-$null = Start-Process -FilePath $exeNew -ArgumentList '--user-data-dir', $data -PassThru
+$null = Start-Process -FilePath $exeNew -ArgumentList "--user-data-dir=`"$data`"" -PassThru
 Start-Sleep -Seconds 12
 $owners = @(Get-NetTCPConnection -LocalPort 3456 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
 if ($owners.Count -ne 1) { Fail "Port 3456 has $($owners.Count) listeners after the app was opened twice" }
