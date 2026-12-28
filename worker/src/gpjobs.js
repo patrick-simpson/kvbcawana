@@ -485,6 +485,12 @@ export class GpJobs {
     const rec = e ? recOf(st, e) : null;
     const keys = rec ? keysOf(rec, e.cars).slice(0, entry?.cars.length) : [];
     const add = rec ? unprinted(rec, keys) : [];
+    // A late first stack with nothing left to print (a leader printed them), after a change whose own update has gone:
+    // its names are the old ones, and would be put back on the rows and the Drive copies.
+    if (job.kind === 'print' && !add.length && drawnAt !== e.changedAt && st.updates[job.signup]?.length) {
+      await this.drop(job);
+      return fail('This sign-up was changed again. That change has its own update.', 409, { reason: 'changed-again' });
+    }
     const mark = (/** @type {number[]} */ at) => at.map((i) => { rec.sheets[keys[i]] = { job: job.id, at: t }; nameDrawn(rec, keys[i], drawnAt); return [job.signup, keys[i]]; });
     if (job.kind === 'print') {
       st.printed[job.signup] = t;

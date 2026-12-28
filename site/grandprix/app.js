@@ -366,7 +366,10 @@ async function lookupNow(row, leaving = false) {
   }
   const fits = res.status === 200 && res.body && res.body.household && Array.isArray(res.body.siblings)
     && normalizeName(now.first) === normalizeName(first) && normalizeName(String(res.body.last || '')).startsWith(normalizeName(now.last))
-    && isAdultRow(row) === adult && rows.includes(row) && !taken();
+    && isAdultRow(row) === adult && rows.includes(row) && !taken()
+    // A grown-up matched first keeps their own match when the child is another family's (a niece, a friend):
+    // the child's family takes over only when it gets that grown-up's email too.
+    && (!match || match.emails.every((e) => (res.body.emails || []).includes(e)));
   // A miss, a refusal, a busy network, a name changed meanwhile: nothing is shown; the newest typing is asked about.
   if (!fits) { lookupSoon(row); return; }
   match = {

@@ -863,6 +863,21 @@ describe('the Grand Prix print job', () => {
     expect(await card(s, b)).toMatchObject({ short: 1, missing: [2], sheet: 'saved' });
   });
 
+  it("a first stack that comes after a leader's print, a rename and its update is refused: it would put the old name back on the row", async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false]]);
+    const drawn = (await s.core.grandPrix.admin()).signups.find((x) => x.id === su.id).changedAt;
+    const late = async () => gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: [typed('Zebulon')], cars: await carsOf(s, su.id), at: drawn });
+    await leaderPrint(s, su, [0]);
+    await done(s, (await lastJob(s)).id, { print: 'sent' });
+    s.tick(1000);
+    await change(s, su, [{ ...kept(1), renamed: true }]);
+    expect(await update(s, su, ['Oliver'])).toBe('sent');
+    const n = s.dispatches.length;
+    expect(await late()).not.toBe('sent');
+    expect(s.dispatches).toHaveLength(n);
+  });
+
   it('a TBD row is said to be a racer\u2019s own only when nobody else in the sign-up ever was without a number', async () => {
     const s = await setup();
     await noNumbers(s, 'junior', 'senior');

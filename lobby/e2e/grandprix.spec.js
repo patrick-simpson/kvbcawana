@@ -1083,6 +1083,30 @@ for (const [phone, device] of Object.entries(PHONES)) {
       expect(await page.evaluate(() => window.__csp)).toEqual([]);
     });
 
+    test('a parent racing with another family\'s child keeps their own email; their own child after that brings both parents', async ({ page }) => {
+      const w = await world({ roster: { ...ROSTER, rows: [...ROSTER.rows, ['904', '', 'Rowena', 'Fernwick', '3/3/2018', 'Sparks', 'fern@gmail.com', '', 'Ida Fernwick', '']] } });
+      await serve(page, w);
+      await page.goto(`${ORIGIN}/grandprix/`);
+      await page.click('.racer .adult-toggle');
+      await page.fill('#r0-first', 'Sarah');
+      await page.fill('#r0-last', 'Stonebridge');
+      await expect(page.locator('#p-email-onfile-words')).toHaveText('We’ll email mad···@gmail.com.');
+      await page.click('#add');
+      await page.fill('#r1-first', 'Rowena');
+      const asked = page.waitForResponse((r) => r.url().endsWith('/v1/grandprix/lookup') && /Rowena/.test(r.request().postData() || ''));
+      await page.fill('#r1-last', 'Fernwick');
+      await asked;
+      await page.selectOption('#r1-league', 'junior');
+      await expect(page.locator('#p-email-onfile-words')).toHaveText('We’ll email mad···@gmail.com.');
+      await page.click('#add');
+      await page.fill('#r2-first', 'Madison');
+      await page.fill('#r2-last', 'Stonebridge');
+      await expect(page.locator('#p-email-onfile-words')).toHaveText('We’ll email dad···@··· and mad···@gmail.com.');
+      await page.click('#submit');
+      await expect(page.locator('#done')).toBeVisible();
+      expect(w.sent.at(-1).message.toRecipients.map((x) => x.emailAddress.address).sort()).toEqual(['dad.stone@example-work.org', 'madstone@gmail.com']);
+    });
+
     test('a matched family\'s parents are one-tap choices for the parent section; Someone else types a name', async ({ page }) => {
       const w = await world();
       await serve(page, w);
