@@ -506,15 +506,15 @@ describe('Grand Prix lookup: an adult racer whose name is a parent on file (owne
     expect((await adult(s, 'Chris', 'Pennyworthy')).body.household).toBe('');
   });
 
-  it('a parent picked as the contact gets the confirmation at their own address', async () => {
+  it('a parent picked as the contact does not leave the other parent out: both get the confirmation (owner 2026-12-27)', async () => {
     const s = await setup({ roster: PROSTER });
     const r = (await s.look('Madison', 'Quillfeather')).body;
     const su = await s.signUp();
     const daniel = r.parents.find((g) => g.name.startsWith('D')).pick;
     const c = await s.call('POST', '/v1/grandprix/lookup/confirm', { id: su.id, household: r.household, picks: [], key: su.key, contact: daniel }, { gp: su.token });
-    expect(c.body.to).toEqual([`dad${GP_MASK}@${GP_MASK}`]);
-    expect(s.sent.at(-1).body.message.toRecipients).toEqual([{ emailAddress: { address: 'dad.quill@example-work.org' } }]);
-    // An unknown contact: the whole family's addresses, as before.
+    expect(c.body.to).toHaveLength(2);
+    expect(s.sent.at(-1).body.message.toRecipients.map((r) => r.emailAddress.address).sort()).toEqual(['dad.quill@example-work.org', 'madqf@gmail.com']);
+    // An unknown contact: the whole family's addresses too.
     const su2 = await s.signUp();
     // A household token is single-use (IP-20261216-02): the same family's match as a fresh token.
     const r2 = { household: await s.core.gpLookup.wrapHousehold(await s.core.gpLookup.unwrapHousehold(r.household)) };
