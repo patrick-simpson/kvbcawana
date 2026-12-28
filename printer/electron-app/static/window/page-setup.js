@@ -92,6 +92,7 @@ function readyPage(app, card) {
   const desk = el('div');                                        // on to the check-in page, once tags can print
   let printers = null;
   let asking = false;
+  let toldPress = false;                                         // `heard` answers a press here: it goes when things change
   let state = app.state;
   const { roles } = Setup.now;
   const change = (q, label) => button(label, () => app.go(q, 'check'), { look: 'small', key: q });
@@ -154,7 +155,9 @@ function readyPage(app, card) {
   async function press({ action, value }) {
     page.tell(null);
     const answered = await app.act(action, value);
-    if (answered && !page.gone) page.tell(answered);
+    if (!answered || page.gone) return;
+    page.tell(answered);
+    toldPress = answered.ok;
   }
   /** Ask Windows which printers there are, and main.js what is so. `printers`: null while it looks, false when the list did not load. */
   async function look() {
@@ -193,13 +196,14 @@ function readyPage(app, card) {
       const other = next.answer.id !== state.answer.id;
       state = next;
       if (next.answer.id !== 'hello') now.set(next);       // right after Finish the last state is still the old one: "not set up"
+      if (other && toldPress) heard.textContent = '';      // "The printer is back." never stands over a printer that is off again
       draw();
       app.fit();
       if (other) Setup.load(app.kvbc).then(() => { if (!page.gone) draw(); });     // the sign-in can come through while this page is open
     },
     tell(answered) {
       if (answered && answered.ok) { heard.textContent = answered.say; aloud(answered.say); }      // main.js's own sentence: it may still have something missing
-      else tellIn(place, answered);
+      else { if (!answered) heard.textContent = ''; tellIn(place, answered); }                     // a new press: what was said before is over
     },
     left() { page.gone = true; },
     back: () => app.go(home),

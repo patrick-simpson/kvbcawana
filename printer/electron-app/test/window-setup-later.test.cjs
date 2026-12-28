@@ -243,6 +243,28 @@ describe('is it ready for club?', () => {
     assert.equal(none.at(), 'printer');
   });
 
+  it('the good news of a press goes when things change, so it never stands over the same trouble come back', async () => {
+    const said = 'The printer is back.';
+    const w = await setUp(computer(), 'check', '', { act: () => ({ ok: true, say: said, page: '', card: '' }) });
+    await w.state(told('both:off'));
+    await w.press('Fix it');
+    assert.ok(w.all().includes(said));
+    await w.state(told('both:off'));                       // the same thing told again: nothing has changed
+    assert.ok(w.all().includes(said));
+    await w.state(told('both:ready'));
+    await w.state(told('both:off'));
+    assert.equal(w.all().includes(said), false);
+    // And a new press begins with nothing said.
+    let answer = { ok: true, say: said, page: '', card: '' };
+    const again = await setUp(computer(), 'check', '', { act: () => answer });
+    await again.state(told('both:off'));
+    await again.press('Fix it');
+    answer = { ok: false, say: 'It did not work.', page: '', card: '' };
+    await again.press('Fix it');
+    assert.equal(again.all().includes(said), false);
+    assert.ok(again.all().includes('It did not work.'));
+  });
+
   it('whatever keeps the name tags from printing has its line and its button, and the test tag is not the yellow one then', async () => {
     const well = [['ready', 'Sign in: Signed in.'], ['ready', 'Label printer: D450 BT is chosen.'], ['ready', 'Which TV: Lobby TV is connected.']];
     const yellow = (w) => w.button('Print a test tag').className.split(' ').includes('main');

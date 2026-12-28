@@ -110,7 +110,7 @@ form label { display: block; } form input { display: block; width: 100%; height:
 /* ready or printing: the line about the name tags has room for two lines either way, so nothing moves for a tag */
 [data-fine=yes] .job:first-child { min-height: calc(2 * 1.32em + 6px); }
 .sign { display: flex; gap: 14px; align-items: flex-end; } .sign label { flex: 1; } .sign label span { display: block; margin-bottom: 4px; font-weight: 700; } .sign input { height: 54px; } .sign + .btns { margin-top: 14px; }
-.foot { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 22px; height: 44px; padding: 0 max(24px, 50vw - 500px) 0 max(40px, 50vw - 500px); background: var(--paper); color: var(--soft); font-size: 15px; } .foot p:first-child { flex: 1; } .foot b { margin-right: 14px; color: var(--read); }
+.foot { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 22px; height: 44px; padding: 0 max(24px, 50vw - 500px) 0 max(40px, 50vw - 500px); background: var(--paper); color: var(--soft); font-size: 15px; white-space: nowrap; } .foot p:first-child { display: flex; flex: 1; min-width: 0; } .foot b { min-width: 0; margin-right: 14px; overflow: hidden; color: var(--read); text-overflow: ellipsis; }
 
 /* everything wrong at once: smaller and closer, so that it still fits; and if even that does not, it scrolls */
 [data-tight=yes] .home-in { padding-bottom: 0; } [data-tight=yes] h1 { font-size: 27px; } [data-tight=yes] .small { margin-top: 2px; font-size: 16px; } [data-tight=yes] .cols { margin-top: 8px; row-gap: 5px; }
@@ -173,7 +173,7 @@ form label { display: block; } form input { display: block; width: 100%; height:
 
 /* ── a narrow window ── */
 @media (max-width: 800px) {
-  .home-in { padding: 0 24px 4px; } .foot { padding: 0 16px 0 24px; } .cols, [data-until=yes] .cols { column-gap: 24px; } [data-until=yes] .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .home-in { padding: 0 24px 4px; } .foot { gap: 14px; padding: 0 16px 0 24px; } .foot b { margin-right: 10px; } .cols, [data-until=yes] .cols { column-gap: 24px; } [data-until=yes] .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .btn.big { font-size: 22px; } .btn.big > span { min-height: 52px; padding: 2px 20px 0; } .btn { font-size: 18px; } .btn > span { padding: 2px 16px 0; } .home .small { font-size: 16.5px; }
   .tab { width: 384px; height: 122px; } .tab img { left: 14px; top: 11px; } .btn.pill > span { padding: 2px 13px 0; } .top { gap: 7px; }
   .setup .btn > span { padding: 2px 14px 0; } .row { grid-template-columns: 104px minmax(0, 1fr) 11px; } .time { grid-template-columns: 50px auto minmax(96px, 150px) auto; gap: 9px; } .both .picks { gap: 18px; } .mini { width: 70px; }
