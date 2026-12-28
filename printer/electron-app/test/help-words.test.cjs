@@ -256,7 +256,8 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
     for (const [key, n] of Object.entries(help.names)) {
       if (n.where !== 'the KVBC Awana window') { assert.ok(!n.action && !n.page, `${key} is not in the window, but the card would show it as a button`); continue; }
       assert.ok(Boolean(n.action) !== Boolean(n.page), `${key}: one of action and page`);
-      if (n.page) { assert.equal(n.page, 'setup', key); continue; }
+      // One question about one thing. Never the whole of Set up: a volunteer has no business in there on a club night.
+      if (n.page) { assert.equal(n.page, 'screen', key); assert.match(read('electron-app/static/window/words.js'), new RegExp(`\\n    screen: '${n.text.replace('?', '\\?')}'`), 'its button is the title of that page'); continue; }
       assert.ok(Object.hasOwn(ACTIONS, n.action), `${key}: ${n.action} is not in window-actions.js`);
       assert.ok(!ACTIONS[n.action].values, `${key}: ${n.action} needs a value, and a card has none to give`);
       assert.equal(n.text, WORDS.buttons[n.action], key);
@@ -264,9 +265,18 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
   });
 
   it('no step sends anybody through the tray\'s menus, or to a page of settings for something the window does itself', () => {
-    for (const line of allText()) assert.doesNotMatch(line, /right-click|point to|\btray\b|\bmenu\b|under Printing|At the laptop/i, line);
     // The settings page is named once: for the button that throws tags away, which the window does not have on purpose.
-    assert.deepEqual(help.problems.filter((p) => /settings page/.test(JSON.stringify(p))).map((p) => p.id), ['hardware']);
+    const once = expand(help.problems.find((p) => p.id === 'hardware').warning);
+    for (const line of allText()) assert.doesNotMatch(line === once ? line.replace('Then Printing, At the laptop,', '') : line, /right-click|point to|\btray\b|\bmenu\b|under Printing|At the laptop/i, line);
+    assert.deepEqual(help.problems.filter((p) => cardText(p).some((line) => /settings page/i.test(line))).map((p) => p.id), ['hardware']);
+  });
+
+  it('that one button on the settings page comes with the whole way there: a button of the window, then the places by their own names (Printing is the tab itself)', () => {
+    const { warning } = help.problems.find((p) => p.id === 'hardware');
+    assert.match(warning, /^Only if old tags come out in a pile: \[\[opensettings\]\]\. Then Printing, At the laptop, \[\[clearwaiting\]\]\.$/);
+    const settings = (file) => fs.readFileSync(path.join(REPO, 'lobby/src/components/settings', file), 'utf8');
+    assert.match(settings('AtTheLaptop.jsx'), /<summary>At the laptop<\/summary>/);
+    assert.match(settings('laptop.jsx'), />Clear waiting labels<\/button>/);
   });
 
   it('American words: children are checked off, not ticked', () => {
@@ -284,7 +294,7 @@ describe('static/help.json: the eight problem cards (written-help-1)', () => {
     const { steps } = help.paper;
     assert.match(steps[0], /Blank tags are at the check-in desk/);
     assert.match(read('docs/NIGHT-OF.md').replace(/\s+/g, ' '), /Keep this kit at the desk every week:.*\*\*Blank name tags\*\*/);
-    assert.match(steps[4], /give the sheet to a director to type in/);
+    assert.match(steps[4], /a director types the sheet in/);
     for (const line of allText()) assert.doesNotMatch(line, /a leader|your leader|keys? the/i, line);
   });
 

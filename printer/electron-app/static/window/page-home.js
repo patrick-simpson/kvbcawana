@@ -77,29 +77,33 @@ Pages.home = {
 
     // ── the boxes ──
     function whatToDo({ answer, scene }) {
-      if (asking) {
-        return [el('p', { class: 'ask' }, SAY.askTag), el('div', { class: 'btns' },
-          button(SAY.yes, () => { asking = false; draw(); }, { look: 'main big' }),
-          button(SAY.no, () => app.go('help', 'stopped'), { look: 'big' })), toldPlace];
-      }
       const rows = [];
       const first = answer.button && actionButton(answer.button, NO_HURRY.includes(answer.button.action) && answer.level !== 'look' && answer.level !== 'stopped' ? 'big' : 'main big');
       const second = answer.second && !isByHand(answer.second) && actionButton(answer.second, '');
       const visitor = mayCast(state) && !(scene.solo && answer.rows.length === 1) && link(SAY.visitor, () => press('start-cast'), { key: 'start-cast' });
+      const mayStop = mayStopCast(state);
+      // The longest list needs the room itself. What Cast is can wait; its button stays.
+      const castSaid = mayStop && answer.rows.length < 6;
       const quiet = [
         PRINTING_IS_FINE.includes(answer.id) && link(SAY.testTag, () => press('print-test-tag'), { key: 'print-test-tag' }),
         visitor,
         castIsUp(state) && link(SAY.controls, () => press('open-cast-controls'), { key: 'open-cast-controls' }),
-        mayStopCast(state) && link(SAY.stopCast, () => press('stop-cast'), { key: 'stop-cast' }),
-      ].filter(Boolean);
+        mayStop && link(SAY.stopCast, () => press('stop-cast'), { key: 'stop-cast', 'aria-describedby': castSaid ? 'cast-is' : null }),
+      ].filter((a) => a && (!asking || a.getAttribute('data-key') === 'stop-cast'));
       if (SIGN_IN_HERE.includes(answer.id)) rows.push(form, second && el('div', { class: 'btns' }, second));
       else if (PRINTING_IS_FINE.includes(answer.id)) {
-        rows.push(el('div', { class: 'btns' }, first, button(SAY.noTag, () => app.go('help', 'one'), { look: 'big', 'aria-describedby': 'no-tag' })),
-          el('p', { class: 'hint', id: 'no-tag' }, el('b', {}, SAY.noTag), ' ', SAY.noTagHint));
+        rows.push(el('div', { class: 'btns' }, first, button(SAY.noTag, () => app.go('help', 'one'), { look: 'big', 'aria-describedby': asking ? null : 'no-tag' })),
+          !asking && el('p', { class: 'hint', id: 'no-tag' }, el('b', {}, SAY.noTag), ' ', SAY.noTagHint));
       } else if (first || second) rows.push(el('div', { class: 'btns' }, first, second));
+      const offers = (action) => [answer.button, answer.second].some((a) => a && a.action === action);
+      // The yellow button ends the note for good, so what has to be done before it stands over it.
+      if (offers('looked-at-printer')) rows.unshift(el('p', { class: 'ask', id: 'count-first' }, SAY.countFirst));
       // This button does not print by itself: the child is picked on the check-in page.
-      if ([answer.button, answer.second].some((a) => a && a.action === 'print-missing-tag')) rows.push(el('p', { class: 'hint' }, SAY.missingHint));
-      return [...rows, quiet.length > 0 && el('div', { class: 'quiet' }, quiet), toldPlace];
+      if (offers('print-missing-tag')) rows.push(el('p', { class: 'hint' }, SAY.missingHint));
+      // The question takes the place of the small lines only: the desk's own two buttons never go away for it.
+      const question = asking && el('div', { class: 'asked' }, el('p', { class: 'ask' }, SAY.askTag), el('div', { class: 'btns' },
+        button(SAY.yes, () => { asking = false; draw(); }, { look: 'small' }), button(SAY.no, () => app.go('help', 'stopped'), { look: 'small' })));
+      return [...rows, question, quiet.length > 0 && el('div', { class: 'quiet' }, quiet), castSaid && el('p', { class: 'hint cast-is', id: 'cast-is' }, SAY.castIs), toldPlace];
     }
 
     function jobs({ answer, scene }) {
@@ -141,6 +145,8 @@ Pages.home = {
     return {
       root,
       tell: say,
+      /** Nobody is looking any more, so nobody is going to say if that test tag came out. */
+      away() { asking = false; draw(); },
       changed(next) {
         // An old "that worked" or "that did not" is over once something else is true.
         if (next.answer.id !== state.answer.id) toldNow = null;

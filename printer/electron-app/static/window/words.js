@@ -15,6 +15,7 @@ const SAY = Object.freeze({
   // home
   noTag: 'No tag?',
   noTagHint: 'shows what to do when a tag did not come out.',
+  countFirst: 'Count the tags first.',
   missingHint: 'For a missing tag, the check-in page opens. Tap + there, then Reprint a name tag.',
   testTag: 'Print a test tag',
   until: 'Until then',
@@ -22,6 +23,7 @@ const SAY = Object.freeze({
   visitor: 'Let a visitor use the TV',
   controls: 'Open the Cast controls',
   stopCast: 'Stop Cast',
+  castIs: 'Cast is how a visitor shows slides on the TV. Stop Cast ends only that.',
   forOwner: 'For the owner',
   passphrase: 'The church passphrase',
   signIn: 'Sign in',
@@ -77,7 +79,7 @@ const SAY = Object.freeze({
     lookAgain: 'Look again',
     looked: 'Looked again. These are all of them.',
     stillNone: 'Looked again. There is still no label printer.',
-    untilDone: 'Not saved until you press Done.',
+    untilDone: 'Done saves this. Back and Close leave it as it was.',
 
     // what is this computer for?
     does: 'What is this computer for?',
@@ -159,9 +161,9 @@ const SAY = Object.freeze({
 
     // after club
     off: 'Turn this computer off after club?',
-    offYes: 'Yes, turn it off at {at}',
-    offMore: 'It says so first, and anyone can press Not tonight.',
-    offNo: 'No, leave it on',
+    offYes: 'Yes, turn this computer off at {at}',
+    offMore: 'Only the computer, not the TV. It says so first, and anyone can press Not tonight.',
+    offNo: 'No, leave this computer on',
     offFirst: 'Tap yes or no.',
 
     // the lines of the list
@@ -198,6 +200,7 @@ const SAY = Object.freeze({
     readyOutTv: 'Signed out. A visitor cannot use the TV until someone signs in.',
     readyWait: 'The app is still checking.',
     readyPrinter: '{name} is chosen.',
+    printersUnread: 'The list of printers did not load.',
     readyPrinterGone: '{name} is chosen, but Windows does not know it.',
     readyPrinterPaper: '{name} is chosen. It looks like a printer for sheets of paper.',
     readyPrinterOther: '{name} is chosen, and it is not a printer.',

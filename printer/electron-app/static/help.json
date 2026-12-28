@@ -55,11 +55,11 @@
       "where": "the KVBC Awana window",
       "action": "show-screen"
     },
-    "setup": {
-      "text": "Set up",
+    "whichscreen": {
+      "text": "What goes on the TV?",
       "in": "printer/electron-app/static/window/words.js",
       "where": "the KVBC Awana window",
-      "page": "setup"
+      "page": "screen"
     },
     "plus": {
       "text": "+",
@@ -70,6 +70,12 @@
       "text": "Reprint a name tag",
       "in": "printer/print-server/public/phone.html",
       "where": "check-in page, after tapping +"
+    },
+    "opensettings": {
+      "text": "Open the settings page",
+      "in": "printer/electron-app/src/answer.js",
+      "where": "the KVBC Awana window",
+      "action": "open-settings-page"
     },
     "clearwaiting": {
       "text": "Clear waiting labels",
@@ -90,7 +96,7 @@
       "Ask the parent about allergies. Write them on the tag.",
       "Check off the child on the paper sign-in sheet.",
       "A new child: write the name at the bottom of the sheet, with a parent's phone number.",
-      "After club, give the sheet to a director to type in."
+      "After club, a director types the sheet in."
     ]
   },
   "problems": [
@@ -124,7 +130,7 @@
       "see": "The check-in page will not load.",
       "steps": [
         "Do not wait. [[byhand]] now.",
-        "When the internet is back, give the sheet to a director to type in.",
+        "When the internet is back, a director types the sheet in.",
         "Extra tags that come out later: throw them away."
       ],
       "note": "Phones on mobile data can still check in, but no tags come out. Use paper too.",
@@ -170,13 +176,13 @@
     {
       "id": "hardware",
       "title": "The printer is jammed or out of labels.",
-      "see": "The printer will not move, or has no labels.",
+      "see": "It is stuck, or has no labels.",
       "steps": [
-        "Open the printer. Clear the jam or put in a roll. Close it.",
+        "Open it. Clear the jam or add a roll. Close it.",
         "Click [[testtag]].",
         "No TEST tag? [[byhand]]."
       ],
-      "warning": "Only if old tags come out in a pile: click [[clearwaiting]] on the settings page.",
+      "warning": "Only if old tags come out in a pile: [[opensettings]]. Then Printing, At the laptop, [[clearwaiting]].",
       "sheet": false
     },
     {
@@ -184,8 +190,8 @@
       "title": "The TV shows the wrong thing.",
       "see": "A screen is wrong, frozen or dark.",
       "steps": [
-        "Does another computer run that TV? Ask a director to look at it.",
-        "Wrong page? Click [[setup]] and pick the right screen.",
+        "Does another computer run that TV? Ask a director.",
+        "Wrong? Click [[whichscreen]] Tap the right screen, then Done.",
         "Frozen? Click [[reload]].",
         "Dark? Click [[shownow]]. It puts the screen on the TV. Nothing else changes."
       ],

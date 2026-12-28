@@ -16,6 +16,8 @@ const Stage = (() => {
   const TOP = 58;
   /** The paint behind each thing, for the thing at its own size. */
   const PAINT = { printer: [440, 312], tv: [510, 340], sheet: [430, 330], star: [400, 270], lock: [330, 250], laptop: [480, 320], clock: [360, 300] };
+  /** The logo and its orange corner, with a little room around them: no sign comes in there. */
+  const LOGO = { right: 296, bottom: 110 };
   /** How big each thing stands when it is the one that matters. */
   const FRONT = { printer: 1.08, tv: 1, sheet: 0.95, star: 1.2, lock: 1.32, laptop: 1.08 };
   const BEHIND = { printer: 0.52, tv: 0.46 };
@@ -94,8 +96,9 @@ const Stage = (() => {
   /** Where the things stand on Home: { id: [middle, size] }. */
   function homePlaces(scene, unit, compact) {
     const three = scene.front !== 'printer' && scene.printer;                 // something stands on the left too
-    const at = compact ? { front: three ? 0.64 : 0.57, left: 0.425, right: 0.86 } : { front: 0.5, left: 0.145, right: 0.86 };
-    const size = { ...FRONT, laptop: three && compact ? 0.88 : FRONT.laptop };   // it is wide, and must not stand over the printer
+    // Beside the logo the wide ones are smaller, and the TV stands further off: neither may cover the printer.
+    const at = compact ? { front: !three ? 0.57 : scene.front === 'tv' ? 0.7 : 0.64, left: 0.425, right: 0.86 } : { front: 0.5, left: 0.145, right: 0.86 };
+    const size = three && compact ? { ...FRONT, laptop: 0.88, tv: 0.9 } : FRONT;
     if (scene.solo && scene[scene.front]) return { [scene.front]: [at.front, size[scene.front] * unit] };
     const pair = scene.printer && scene.tv && ['calm', 'unknown'].includes(scene.mood) && ['printer', 'tv'].includes(scene.front);
     if (pair && compact) return { printer: [0.5, 0.8 * unit], tv: [0.82, 0.68 * unit] };
@@ -106,11 +109,30 @@ const Stage = (() => {
     return places;
   }
 
+  /** Where the small sign over a thing begins. */
+  const signTop = (id, scale, table) => table + 6 - SIZES[id][1] * scale - chips[id].offsetHeight - 8;
+
+  /**
+   * Room for the `signed` things, once their signs are written: a sign that would lie on the orange corner takes
+   * its thing further to the right. A thing alone goes to where it stands in a low window.
+   */
+  function clearOfLogo(places, signed, table, width) {
+    for (const id of signed) {
+      const place = places[id];
+      const least = (LOGO.right + chips[id].offsetWidth / 2) / width;
+      if (place[0] < least && signTop(id, place[1], table) < LOGO.bottom) place[0] = Math.max(least, Object.keys(places).length === 1 ? 0.57 : 0);
+    }
+    const { printer, tv } = places;
+    if (!printer || !tv || printer[0] > tv[0]) return;
+    // The two may not touch each other either.
+    const enough = ((tv[0] - printer[0]) * width - 20) / ((SIZES.printer[0] * printer[1] + SIZES.tv[0] * tv[1]) / 2);
+    if (enough < 1) { printer[1] *= enough; tv[1] *= enough; }
+  }
+
   /** The small sign over a thing: its name, and one word in the thing's own tone. */
-  function chip(id, scene, place, table, width, unit) {
+  function write(id, scene, unit) {
     const sign = scene.chips[id];
     const node = chips[id];
-    if (!sign || !place) { node.dataset.on = 'no'; return; }
     const size = Math.round(between(17, 24 * unit, 28));
     const key = JSON.stringify([sign, size, scene.tv && scene.tv.name]);
     if (node.dataset.key !== key) {
@@ -119,10 +141,6 @@ const Stage = (() => {
       node.replaceChildren(el('span', { class: 'chip-name' }, id === 'tv' ? scene.tv.name : 'Label printer'), el('span', { class: 'chip-word' }, sign.word));
       node.style.fontSize = `${size}px`;
     }
-    const [x, scale] = place;
-    const left = between(8, x * width - node.offsetWidth / 2, width - node.offsetWidth - 8);
-    const top = table + 6 - SIZES[id][1] * scale - node.offsetHeight - 8;
-    put(node, left, top);
   }
 
   /**
@@ -139,9 +157,13 @@ const Stage = (() => {
     const signs = layout === 'home' && !compact;
     // Beside the logo there is less room across than under it; and the signs need 62 px over the things.
     const across = compact ? (width - 300) / 600 : width / 920;
-    const unit = between(0.28, Math.min(across, (signs ? room - 62 : room) / 262), 1.7);
+    const high = layout === 'home' ? Object.entries(homePlaces(scene, 1, compact)).map(([id, [, size]]) => SIZES[id][1] * size) : [];
+    const unit = between(0.28, Math.min(across, (signs ? room - 62 : room) / Math.max(262, ...high)), 1.7);
     let places = {};
     if (layout === 'home') places = homePlaces(scene, unit, compact);
+    const signed = signs ? ['printer', 'tv'].filter((id) => places[id] && scene.chips[id]) : [];
+    for (const id of signed) write(id, scene, unit);
+    clearOfLogo(places, signed, table, width);
     if (layout === 'both') {
       const size = between(0.28, Math.min(width / 920, room / 262), 1.5);
       places = { printer: [0.27, 0.98 * size], tv: [0.73, 0.9 * size] };
@@ -163,7 +185,10 @@ const Stage = (() => {
       const splash = Math.min(scale, (room + 6) / (ph * 0.95), layout === 'side' ? (how.side * 1.06) / pw : Infinity);
       put(paint, x * width - pw / 2, table + 6 - ph * 0.95, ` scale(${splash.toFixed(3)})`);
     }
-    for (const id of ['printer', 'tv']) chip(id, scene, signs ? places[id] : null, table, width, unit);
+    for (const [id, node] of Object.entries(chips)) {
+      if (!signed.includes(id)) { node.dataset.on = 'no'; continue; }
+      put(node, between(8, places[id][0] * width - node.offsetWidth / 2, width - node.offsetWidth - 8), signTop(id, places[id][1], table));
+    }
     if (coming.length === 0) return;
     void stage.offsetWidth;                                       // the browser takes the places in, still unseen
     for (const node of coming.splice(0)) node.dataset.on = 'yes';

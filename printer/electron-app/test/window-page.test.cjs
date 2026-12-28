@@ -167,6 +167,27 @@ describe('home shows the answer, whatever it is', () => {
     assert.ok(w.did.moves > 0);
   });
 
+  it('the scroll bar goes when the words fit again: they are measured without it', async () => {
+    // Seen in a real window 720 wide: after three things wrong at once the bar stayed, because it made the lines narrower and so longer.
+    const w = await openWindow();
+    w.resize(720, 640);
+    await w.state(told('both:service+wrongdate+practice'));
+    const home = w.page().querySelector('.home-in').parent;
+    let high = 490;
+    let down = 0;
+    const bar = () => home.dataset.scroll === 'yes';
+    Object.defineProperty(home, 'scrollTop', { get: () => down, set: (to) => { down = bar() ? to : 0; } });
+    Object.defineProperty(home.querySelector('.home-in'), 'offsetHeight', { get: () => { if (!bar()) down = 0; return high + (bar() ? 40 : 0); } });
+    await w.state(told('both:service+wrongdate+practice'));
+    assert.equal(home.dataset.scroll, 'yes');
+    home.scrollTop = 30;                                                    // somebody reads further down, and the next look finds the same
+    await w.state(told('both:service+wrongdate+practice'));
+    assert.deepEqual([home.dataset.scroll, home.scrollTop], ['yes', 30]);
+    high = 460;                                                             // this fits without the bar, and would not with it
+    await w.state(told('both:signedout'));
+    assert.equal(home.dataset.scroll, 'no');
+  });
+
   it('nothing flies in from a corner: what was not there is put in its place before it can be seen', async () => {
     const w = await openWindow();
     const stage = w.doc.querySelector('.stage');
@@ -245,6 +266,7 @@ describe('home shows the answer, whatever it is', () => {
       await w.state(told(name));
       assert.ok(w.page().querySelector('[data-key="print-missing-tag"]'), name);
       assert.match(words(w.page().querySelector('.do')), says, name);
+      assert.equal(words(w.page().querySelector('.do').children[0]), 'Count the tags first.', 'over the button that ends the note');
       await w.turn('help', 'check');                                        // and so does the card about it
       assert.match(words(w.page().querySelector('.steps')), says);
       await w.turn('home');
@@ -312,8 +334,11 @@ describe('home shows the answer, whatever it is', () => {
     await w.press('Print a test tag');
     assert.deepEqual(w.did.acts, [['print-test-tag']]);
     assert.match(words(w.page()), /A test tag was sent\. Did a tag come out\?/);
+    assert.ok(w.button('Open check-in') && w.button('No tag?'), 'the desk goes on while the question stands');
+    assert.equal(w.button('Print a test tag'), null, 'one question at a time');
     await w.press('Yes');
-    assert.ok(w.button('Open check-in'));
+    assert.doesNotMatch(words(w.page()), /Did a tag come out/);
+    assert.ok(w.button('Print a test tag'));
     await w.press('Print a test tag');
     await w.press('No');
     assert.equal(words(w.page().querySelector('h1')), 'The tags stopped coming out.');
@@ -333,6 +358,19 @@ describe('home shows the answer, whatever it is', () => {
       await w.press('Print a test tag');
       assert.match(words(w.page()), /Did a tag come out/);
     }
+  });
+
+  it('nobody has to answer: once the window was put away, the question about the test tag is gone', async () => {
+    const w = await openWindow();
+    await w.state(told('both:ready'));
+    await w.press('Print a test tag');
+    assert.match(words(w.page()), /Did a tag come out/);
+    await w.hide();
+    assert.doesNotMatch(words(w.page()), /Did a tag come out/);
+    for (const label of ['Open check-in', 'No tag?', 'Print a test tag']) assert.ok(w.button(label), label);
+    await w.turn('help');
+    await w.hide();                                        // a page with nothing to put away
+    assert.equal(w.doc.body.getAttribute('data-page'), 'help');
   });
 
   it('a wrong passphrase says so in red, is not kept, and what is typed is not lost to a new state', async () => {
@@ -402,14 +440,32 @@ describe('stopping Cast', () => {
       assert.equal(stops.length, 1, `${name}: ${words(w.page())}`);
       await stops[0].click();
       assert.deepEqual(w.did.acts, [['stop-cast']], name);
-      if (stops[0].textContent === 'Stop Cast') seen += 1;
+      if (stops[0].textContent !== 'Stop Cast') continue;
+      seen += 1;
+      const says = w.page().querySelector(`#${stops[0].getAttribute('aria-describedby')}`);
+      assert.equal(words(says), 'Cast is how a visitor shows slides on the TV. Stop Cast ends only that.', `${name}: a word nobody knows, and what the button does`);
     }
     assert.ok(seen > 5, 'the troubles that hide the button are not here');
+    // The longest list (six lines) needs the room itself, or its last line runs under the foot of the window.
+    for (const [name, lines] of [['both:service+castout', 5], ['both:service+tvgone+castout', 6]]) {
+      const w = await openWindow();
+      await w.state(told(name));
+      assert.equal(told(name).answer.rows.length, lines, name);
+      assert.equal(Boolean(w.page().querySelector('#cast-is')), lines < 6, name);
+      assert.equal(w.button('Stop Cast').getAttribute('aria-describedby'), lines < 6 ? 'cast-is' : null, name);
+    }
+    // The question about a test tag does not hide it either.
+    const asked = await openWindow();
+    await asked.state(told('both:castaway'));
+    await asked.press('Print a test tag');
+    assert.ok(asked.button('Stop Cast') && asked.button('Yes'));
+    assert.equal(asked.button('Print a test tag'), null);
     // Without Cast there is nothing to stop; and nothing that is pressed during an update would last.
     for (const name of ['both:offline', 'tv:up', 'print:off', 'both:caston+updating']) {
       const w = await openWindow();
       await w.state(told(name));
       assert.equal(w.button('Stop Cast'), null, name);
+      assert.equal(w.page().querySelector('#cast-is'), null, name);
     }
   });
 });
@@ -457,6 +513,17 @@ describe('the picture draws nothing the app does not know', () => {
     assert.equal(tv.shows, 'unknown');
     for (const shows of ['lobby', 'projector', 'journey', 'classroom', 'cast', 'dark', 'unknown']) assert.doesNotMatch(get('screenArt')(shows), /<text|<image/, shows);
     assert.equal(get('screenArt')('something new'), get('screenArt')('unknown'));
+  });
+
+  it('a TV nobody knows anything about still stands on the table: its frame and its foot can be told from the paint', async () => {
+    const { get } = await openWindow();
+    const plain = get('tvArt')({ tone: 'none', shows: 'unknown', name: '' });
+    const light = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+    const apart = (a, b) => { const [low, high] = [light(a), light(b)].sort((x, y) => x - y); return (high + 0.05) / (low + 0.05); };
+    const paint = /\.paint\[data-tone=none\] \{ color: (#\w{6})/.exec(css)[1];
+    const [, foot, frame] = [...plain.matchAll(/<(?:rect|path) [^>]*fill="(#\w{6})"/g)].slice(1).map((m) => m[1]);
+    assert.ok(apart(foot, paint) >= 1.9, `foot ${foot} on ${paint}`);
+    assert.ok(apart(frame, paint) >= 1.35, `frame ${frame} on ${paint}`);
   });
 
   it('the scene stands up for every state: the things of this computer and no others', async () => {
@@ -539,6 +606,19 @@ describe('Help', () => {
     }
   });
 
+  it('the last resort for old tags has a button to the settings page, and names the way from there', async () => {
+    const w = await openWindow();
+    await w.state(told('both:jam'));
+    await w.turn('help', 'hardware');
+    const warning = w.page().querySelector('.careful');
+    assert.match(words(warning), /Open the settings page Then Printing, At the laptop, Clear waiting labels\./);
+    await warning.querySelector('button').click();
+    assert.deepEqual(w.did.acts, [['open-settings-page']]);
+    await w.state(told('tv:up'));                             // no tags there, so no button either
+    await w.turn('help', 'hardware');
+    assert.equal(w.page().querySelector('.careful').querySelector('button'), null);
+  });
+
   it('a computer that only runs a TV is told how to sign in for Cast, and not to write tags by hand', async () => {
     const w = await openWindow();
     await w.state(told('tv:castout'));
@@ -555,16 +635,22 @@ describe('Help', () => {
   });
 
   it('nobody at the desk is sent to the TV\'s computer: they ask a director, and only a TV computer has the buttons', async () => {
-    for (const [name, steps, buttons] of [['print:ready', 1, []], ['both:ready', 4, ['Set up', 'Load it again', 'Show it now']], ['tv:up', 4, ['Set up', 'Load it again', 'Show it now']],
+    for (const [name, steps, buttons] of [['print:ready', 1, []], ['both:ready', 4, ['What goes on the TV?', 'Load it again', 'Show it now']], ['tv:up', 4, ['What goes on the TV?', 'Load it again', 'Show it now']],
       // The downstairs screen is black by its own clock: "Dark? Click Show it now" would light nothing.
-      ['tv:black', 3, ['Set up', 'Load it again']], ['both:black', 3, ['Set up', 'Load it again']]]) {
+      ['tv:black', 3, ['What goes on the TV?', 'Load it again']], ['both:black', 3, ['What goes on the TV?', 'Load it again']]]) {
       const w = await openWindow();
       await w.state(told(name));
       await w.turn('help', 'tv');
       assert.match(words(w.page().querySelector('.steps li')), /another computer.*Ask a director/);
       assert.equal(w.page().querySelectorAll('.steps .n').length, steps, name);
       assert.deepEqual(w.page().querySelector('.steps').querySelectorAll('button').map((b) => b.textContent), buttons, name);
-      if (steps === 4) assert.match(words(w.page()), /Show it now.? It puts the screen on the TV\. Nothing else changes\./);
+      if (steps !== 4) continue;
+      assert.match(words(w.page()), /Show it now.? It puts the screen on the TV\. Nothing else changes\./);
+      await w.press('What goes on the TV?');                  // that one question, not the list of everything that is set up
+      assert.equal(w.doc.body.getAttribute('data-page'), 'screen');
+      assert.equal(words(w.page().querySelector('h1')), 'What goes on the TV?');
+      await w.press('Back');
+      assert.equal(w.doc.body.getAttribute('data-page'), 'home');
     }
   });
 
@@ -575,6 +661,8 @@ describe('Help', () => {
     await w.press('Write tags by hand');
     assert.equal(words(w.page().querySelector('h1')), help.paper.title);
     for (const step of help.paper.steps) assert.ok(words(w.page()).includes(step), step);
+    // Nothing has a size in here. Measured in a real window at 720 x 560 and 860 x 610: all five steps and the way back, with no scrolling.
+    assert.match(css, /@media \(max-height: 630px\) \{ \.steps\.large \{ [^}]*font-size: 19px; \} \}/);
     assert.match(css, /\.steps\.large \{[^}]*font-size: clamp\(22px/);
   });
 

@@ -115,7 +115,7 @@ function helpCard(app, id) {
   const wanted = STANDS_THERE[id] || 'printer';
   return {
     root: sheetPage(app, 'help-card', card.title, now, el('p', { class: 'see' }, card.see), list, toldPlace,
-      card.warning && el('p', { class: 'careful' }, mark('look'), el('span', {}, Help.text(card.warning))),
+      card.warning && el('p', { class: 'careful' }, mark('look'), el('span', {}, Help.text(card.warning, app.state, press))),
       card.note && el('p', { class: 'careful' }, mark('look'), el('span', {}, Help.text(card.note))), backToCards(app)),
     // A thing this computer does not have is not drawn beside its card.
     show: (wanted === 'printer' || wanted === 'tv') && !scene[wanted] ? 'laptop' : wanted,

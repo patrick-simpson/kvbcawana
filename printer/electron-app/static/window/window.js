@@ -53,9 +53,10 @@ const app = (() => {
     const height = window.innerHeight;
     const layout = document.body.dataset.layout;
     let table = layout === 'side' ? Math.round(height * 0.74) : 106;
+    const down = page.root.scrollTop;
     if (layout === 'home' || layout === 'both') {
       const left = () => height - PAPER_WAVE - [...page.root.children].reduce((sum, part) => sum + part.offsetHeight, 0);
-      page.root.dataset.tight = 'no';
+      page.root.dataset.tight = page.root.dataset.scroll = 'no';   // without the scroll bar of the last draw: it makes the lines narrower, and then it never goes
       table = Math.max(TABLE_HIGH, left());
       if (left() < TABLE_HIGH) {                // smaller words and closer lines, before anybody has to scroll
         page.root.dataset.tight = 'yes';
@@ -68,6 +69,7 @@ const app = (() => {
       layout, table, width, height, side: paper.offsetLeft || Math.round(width * 0.365), show: page.show,
       name: (page.name === undefined ? state.about.name : page.name) || '', clock: page.clock,
     });
+    if (down) page.root.scrollTop = down;       // somebody is reading further down
   }
 
   /**

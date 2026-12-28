@@ -80,27 +80,42 @@ describe('which printer', () => {
 
 describe('the passphrase, while the part that prints is not running', () => {
   const HALF = 'The passphrase is right, but the part that prints is not running. Press Start printing, then sign in again.';
-  it('the button it speaks of is right under the line, and the keyboard goes back to the passphrase', async () => {
+  it('the button it speaks of is the one thing to press; then the passphrase and Done are back', async () => {
     const pc = computer({ signedIn: 'not known' });
     pc.half = HALF;
     let says = { ok: false, say: 'It did not start. Restart this computer.', page: '', card: '' };
     const w = await setUp(pc, 'sign', 'setup', { act: () => says });
     await w.state(told('both:stopped'));
+    const asks = () => [Boolean(w.key_('passphrase')), Boolean(w.button('Done')), /Done saves this/.test(w.all())];
     assert.equal(w.button('Start printing'), null, 'nobody has asked for it yet');
+    assert.deepEqual(asks(), [true, true, true]);
     await w.type('passphrase', pc.PASS);
     await w.send();
     assert.deepEqual(w.told(), { say: HALF, role: 'alert' });
-    w.button('Start printing').focus();
+    const alone = (why) => {
+      assert.deepEqual(asks(), [false, false, false], why);
+      assert.deepEqual(w.page().querySelectorAll('button').map((b) => b.textContent), ['Start printing', 'Back'], why);
+      assert.ok(w.button('Start printing').className.split(' ').includes('main'), why);
+      assert.equal(w.doc.activeElement, w.button('Start printing'), why);
+    };
+    alone('a passphrase typed now could not be used');
+    w.button('Back').focus();
+    await w.state(told('both:stopped+tvgone'));
+    assert.equal(w.doc.activeElement, w.button('Back'), 'a new state does not take the keyboard away');
     await w.press('Start printing');
     assert.deepEqual(w.did.acts, [['start-printing']]);
     assert.deepEqual(w.told(), { say: says.say, role: 'alert' });
-    assert.ok(w.button('Start printing'), 'it did not start, so it can be pressed again');
-    assert.equal(w.doc.activeElement, w.key_('passphrase'));
+    alone('it did not start, so it can be pressed again');
+    await w.enter();                                       // Enter does what the yellow button does
+    assert.deepEqual(w.did.acts, [['start-printing'], ['start-printing']]);
     says = { ok: true, say: 'It is running.', page: '', card: '' };
     pc.half = '';
     await w.press('Start printing');
     assert.deepEqual(w.told(), { say: 'It is running. Now type the passphrase again.', role: 'status' }, 'the sign-in did not go through: it is not over yet');
     assert.equal(w.button('Start printing'), null);
+    assert.deepEqual(asks(), [true, true, true]);
+    assert.equal(w.doc.activeElement, w.key_('passphrase'));
+    assert.equal(w.key_('passphrase').getAttribute('aria-invalid'), 'false', 'it was the right one');
     await w.type('passphrase', pc.PASS);
     await w.send();
     assert.equal(w.at(), 'setup');
@@ -112,11 +127,28 @@ describe('the passphrase, while the part that prints is not running', () => {
     w.button('Start printing').focus();
     await w.state(told('both:ready'));
     assert.equal(w.button('Start printing'), null);
+    assert.equal(w.told(), null, 'the line that asked for it is over too');
+    assert.deepEqual(asks(), [true, true, true]);
     assert.equal(w.doc.activeElement, w.key_('passphrase'));
-    // A passphrase that is simply wrong, with all well, offers nothing.
-    await w.type('passphrase', 'red');
-    await w.send();
-    assert.equal(w.button('Start printing'), null);
+    // A passphrase that is simply wrong keeps its box, whether that part runs or not.
+    for (const state of ['both:ready', 'both:stopped']) {
+      await w.state(told(state));
+      await w.type('passphrase', 'red');
+      await w.send();
+      assert.equal(w.button('Start printing'), null, state);
+      assert.deepEqual(asks(), [true, true, true], state);
+      assert.equal(w.key_('passphrase').getAttribute('aria-invalid'), 'true', state);
+    }
+  });
+});
+
+describe('after club', () => {
+  it('each answer says what goes off: this computer, not the TV', async () => {
+    const w = await setUp(computer(), 'off', 'setup');
+    assert.deepEqual(w.page().querySelectorAll('.pick').map(words), [
+      'Yes, turn this computer off at 8:15 pmOnly the computer, not the TV. It says so first, and anyone can press Not tonight.',
+      'No, leave this computer on']);
+    assert.ok(Object.values(WORDS.buttons).includes('Not tonight'), 'the button it speaks of');
   });
 });
 
@@ -143,8 +175,9 @@ describe('the TV', () => {
     const pc = computer({ castOn: true, screen: 'projector' });
     const w = await setUp(pc, 'screen', 'setup');
     assert.match(w.all(), /Cast is on the TV now, so this stays as it is\./);
+    assert.match(w.all(), /Cast is how a visitor shows slides on the TV\./);
     assert.equal(w.page().querySelectorAll('input').length, 0);
-    assert.doesNotMatch(w.all(), /Not saved until/, 'there is nothing to save');
+    assert.doesNotMatch(w.all(), /Done saves this/, 'there is nothing to save');
     await w.send();
     assert.equal(w.at(), 'setup');
     assert.match(words(w.row('screen')), /Cast for now\. After it: Projector screen/);
@@ -286,7 +319,7 @@ describe('off after club', () => {
         await w.type('to', end);
         await w.send();
         assert.equal(w.at(), 'off');
-        assert.match(w.all(), new RegExp(`Yes, turn it off at ${at}It says so first`), `${screen} until ${end}`);
+        assert.match(w.all(), new RegExp(`Yes, turn this computer off at ${at}Only the computer, not the TV. It says so first`), `${screen} until ${end}`);
         await w.pick('yes');
         await w.send();
         assert.equal(words(w.row('off')), `After clubThis computer turns off at ${at}`, `${screen} until ${end}`);
@@ -303,7 +336,7 @@ describe('off after club', () => {
     await v.type('to', '9 pm');
     await v.send();
     await v.row('off').click();
-    assert.match(v.all(), /Yes, turn it off at 9:15 pm/);
+    assert.match(v.all(), /Yes, turn this computer off at 9:15 pm/);
     await v.pick('yes');
     await v.send();
     assert.equal(words(v.row('off')), 'After clubThis computer turns off at 9:15 pm');
