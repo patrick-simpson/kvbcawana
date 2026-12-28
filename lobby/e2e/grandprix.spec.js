@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { GP_WRONG_TOKEN_MAX, GrandPrix } from '../../worker/src/grandprix.js';
 import { GpLookup } from '../../worker/src/gplookup.js';
-import { GpReminder } from '../../worker/src/gpreminder.js';
+import { GpReminder, raceReminderMail, reminderMail } from '../../worker/src/gpreminder.js';
 import { openSibling } from '../../shared/gpHousehold.js';
 import * as gp from '../../shared/grandPrix.js';
 import { createHistoryKey, keyRing, unwrapPrivateKey } from '../../shared/cloud-crypto.js';
@@ -430,6 +430,17 @@ test.describe('Grand Prix pages at 360 px', () => {
     await page.goto(`${ORIGIN}/grandprix/faq/`);
     await noOverflow(page);
     expect(await page.evaluate(() => window.__csp)).toEqual([]);
+  });
+
+  test('every email fits the phone, however many cars', async ({ page }) => {
+    const season = gp.GP_SEASON_DEFAULT;
+    const cars = [100, 101, 102, 103, 104, null].map((n) => ({ n, league: 'adult', fee: true }));
+    for (const m of [gp.gpMail({ season, cars, build: true, link: `${ORIGIN}/grandprix/#edit=x` }), reminderMail({ season, cars }), raceReminderMail({ season, cars })]) {
+      // At the phone's own width, as its mail app lays it out (a browser would zoom out to fit).
+      await page.setContent(m.html.replace('<html>', '<html><head><meta name="viewport" content="width=device-width"></head>'));
+      expect(await page.evaluate(() => window.innerWidth)).toBe(360);
+      await noOverflow(page);
+    }
   });
 
   test('racer 1’s Adult: the word sits in the middle and the button keeps its width when tapped', async ({ page }) => {

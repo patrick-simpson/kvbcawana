@@ -50,7 +50,7 @@ import { fail, json } from './http.js';
 import { randomBytes } from './crypto.js';
 import { base64ToBytes, bytesToBase64, pad, unpad } from '../../shared/cloud-crypto.js';
 import {
-  GP_ADULT_FEE, GP_BUILD_SAFETY, GP_PAGE, GP_TIME_ZONE, addDays, churchDate, churchMs, cleanEmail, dayWords, timeWords,
+  GP_ADULT_FEE, GP_BUILD_SAFETY, GP_PAGE, GP_TIME_ZONE, addDays, carChipRows, churchDate, churchMs, cleanEmail, dayWords, timeWords,
 } from '../../shared/grandPrix.js';
 
 /** Days before build day the reminder goes, when the season does not say. */
@@ -146,11 +146,6 @@ export function raceReminderWhenWords(season) {
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] || c);
 
 const RED = '#EF494A'; const INK = '#1E1E22'; const SUN = '#FFF4CC';
-/** The car chips, in gpMail's look. @param {Season} season @param {{ n: number | null, league: string }[]} cars */
-function chipsHtml(season, cars) {
-  const league = (/** @type {string} */ id) => season.leagues.find((l) => l.id === id)?.name || '';
-  return cars.map((c) => `<td style="padding:4px"><div style="background:${INK};color:#fff;border-radius:12px;padding:10px 14px;text-align:center;font-family:Arial,Helvetica,sans-serif"><div style="font-size:12px;letter-spacing:1px">CAR</div><div style="font-size:${typeof c.n === 'number' ? '32px' : '13px'};font-weight:bold;line-height:1">${typeof c.n === 'number' ? `#${esc(c.n)}` : 'Given at check-in'}</div><div style="font-size:12px">${esc(league(c.league))}</div></div></td>`).join('');
-}
 /** @param {Season} season @param {{ n: number | null, league: string }[]} cars */
 function carLines(season, cars) {
   const league = (/** @type {string} */ id) => season.leagues.find((l) => l.id === id)?.name || '';
@@ -192,7 +187,7 @@ export function reminderMail({ season, cars, names = [] }) {
   ].join('\n');
   const html = frameHtml(season, subject, [when, where], `<tr><td style="padding:16px 20px 0"><div style="background:${SUN};border:2px solid ${INK};border-radius:12px;padding:14px 16px;font-size:16px;line-height:1.45"><b>Please note:</b> ${esc(GP_BUILD_SAFETY)}</div></td></tr>
 ${namesLine ? `<tr><td style="padding:16px 20px 0;font-size:16px"><b>${esc(namesLine)}</b></td></tr>` : ''}
-<tr><td style="padding:16px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${chipsHtml(season, cars)}</tr></table></td></tr>
+<tr><td style="padding:16px"><table role="presentation" cellpadding="0" cellspacing="0">${carChipRows(season, cars)}</table></td></tr>
 <tr><td style="padding:0 20px 8px;font-size:15px;line-height:1.5"><p style="margin:0 0 8px">${esc(linkLine)}</p><p style="margin:0 0 8px">${esc(awayLine)}</p></td></tr>`);
   return { subject, text, html };
 }
@@ -221,7 +216,7 @@ export function raceReminderMail({ season, cars, names = [] }) {
     'Kennebec Valley Baptist Church Awana', GP_PAGE, '',
   ].join('\n');
   const html = frameHtml(season, subject, [raceLine, where], `${namesLine ? `<tr><td style="padding:16px 20px 0;font-size:16px"><b>${esc(namesLine)}</b></td></tr>` : ''}
-<tr><td style="padding:16px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${chipsHtml(season, cars)}</tr></table></td></tr>
+<tr><td style="padding:16px"><table role="presentation" cellpadding="0" cellspacing="0">${carChipRows(season, cars)}</table></td></tr>
 <tr><td style="padding:0 20px 8px;font-size:15px;line-height:1.5"><p style="margin:0 0 8px"><b>${esc(checkLine)}</b></p>${feeLine ? `<p style="margin:0 0 8px">${esc(feeLine)}</p>` : ''}<p style="margin:0 0 8px">${esc(linkLine)}</p><p style="margin:0 0 8px">${esc(GP_QUESTIONS)}</p></td></tr>`);
   return { subject, text, html };
 }

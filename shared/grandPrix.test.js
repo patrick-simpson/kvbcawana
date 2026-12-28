@@ -199,6 +199,11 @@ describe('Grand Prix: the calendar file and the email', () => {
     expect(u.text).not.toContain('$5');
   });
 
+  it('six car boxes wrap: never more than three in a row, or the email is wider than a phone', () => {
+    const { html } = gpMail({ season: S, cars: [100, 101, 102, 103, 104, null].map((n) => ({ n, league: 'adult' })), build: false, link: 'https://x/#e' });
+    expect(html.split('</tr>').map((r) => r.split('>CAR<').length - 1).filter(Boolean)).toEqual([3, 3]);
+  });
+
   it('a CSV cell defuses formulas', () => {
     expect(csvCell('=SUM(A1)')).toBe("'=SUM(A1)");
     expect(csvCell('+1 207')).toBe("'+1 207");

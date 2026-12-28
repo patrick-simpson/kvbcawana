@@ -430,6 +430,21 @@ export function icsFor(season, o = {}) {
 /** @param {unknown} s */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] || c);
 
+const INK = '#1E1E22';
+/** Car boxes side by side in an email: three with a number like #100 still fit a 360 px phone. */
+const GP_CHIPS_PER_ROW = 3;
+/**
+ * The car boxes of every Grand Prix email, as table rows (Outlook wraps nothing else): one long row made the
+ * whole email wider than the phone. @param {Season} season @param {{ n: number | null, league: string }[]} cars
+ */
+export function carChipRows(season, cars) {
+  const league = (/** @type {string} */ id) => season.leagues.find((l) => l.id === id)?.name || '';
+  const chips = cars.map((c) => `<td style="padding:4px"><div style="background:${INK};color:#fff;border-radius:12px;padding:10px 8px;min-width:48px;text-align:center;font-family:Arial,Helvetica,sans-serif"><div style="font-size:12px;letter-spacing:1px">CAR</div><div style="font-size:${typeof c.n === 'number' ? '32px' : '13px'};font-weight:bold;line-height:1">${typeof c.n === 'number' ? `#${esc(c.n)}` : 'Given at check-in'}</div><div style="font-size:12px">${esc(league(c.league))}</div></div></td>`);
+  let rows = '';
+  for (let i = 0; i < chips.length; i += GP_CHIPS_PER_ROW) rows += `<tr>${chips.slice(i, i + GP_CHIPS_PER_ROW).join('')}</tr>`;
+  return rows;
+}
+
 /** The confirmation's not-me line (gpnotme.js, owner 2026-12-12): only in a confirmation sent to the family's address on file. */
 export const GP_NOT_ME_WORDS = 'Didn’t sign up for this? Tap below to cancel it.';
 /** Whoever holds the link can change the sign-up. */
@@ -461,14 +476,13 @@ export function gpMail({ season, cars, build, link, changed = false, notMe = '',
     GP_FORWARD_WORDS, '',
     'Kennebec Valley Baptist Church Awana', GP_PAGE, '',
   ].join('\n');
-  const RED = '#EF494A'; const INK = '#1E1E22';
-  const chips = cars.map((c) => `<td style="padding:4px"><div style="background:${INK};color:#fff;border-radius:12px;padding:10px 14px;text-align:center;font-family:Arial,Helvetica,sans-serif"><div style="font-size:12px;letter-spacing:1px">CAR</div><div style="font-size:${typeof c.n === 'number' ? '32px' : '13px'};font-weight:bold;line-height:1">${typeof c.n === 'number' ? `#${esc(c.n)}` : 'Given at check-in'}</div><div style="font-size:12px">${esc(league(c.league))}</div></div></td>`).join('');
+  const RED = '#EF494A';
   const html = `<!doctype html><html><body style="margin:0;background:#f4f4f4">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4"><tr><td align="center" style="padding:16px">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#fff;border-radius:16px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:${INK}">
 <tr><td style="background:${INK};color:#fff;padding:14px 20px;font-weight:bold;font-style:italic;letter-spacing:2px;font-size:14px">AWANA GRAND PRIX ${esc(season.season)}</td></tr>
 <tr><td style="background:${RED};color:#fff;padding:22px 20px"><div style="font-size:28px;font-weight:bold;line-height:1.15">${esc(changed ? lead : `You signed up ${count}.`)}</div></td></tr>
-<tr><td style="padding:16px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${chips}</tr></table></td></tr>
+<tr><td style="padding:16px"><table role="presentation" cellpadding="0" cellspacing="0">${carChipRows(season, cars)}</table></td></tr>
 ${fee ? `<tr><td style="padding:0 20px 8px;font-size:15px;line-height:1.4">${esc(fee)}</td></tr>` : ''}
 <tr><td style="padding:4px 20px 8px;font-size:15px;line-height:1.4">${steps.map((s) => `<p style="margin:0 0 10px"><b>${esc(s.label)}</b><br>${esc(s.words).replace(/(\d) (AM|PM)\b/g, '$1&nbsp;$2')}</p>`).join('')}</td></tr>
 <tr><td style="padding:8px 20px 4px"><a href="${esc(link)}" style="display:inline-block;background:${INK};color:#fff;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:10px">Change or cancel my sign-up</a></td></tr>
