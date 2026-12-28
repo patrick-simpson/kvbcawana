@@ -1,13 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SyncCore } from '../src/sync.js';
 import { memoryStore, signInV2 } from './helpers.js';
 import {
   GP_CAR_RANGES, GP_CAR_SKIP, GrandPrix, carAllowed,
   GP_BODY_MAX, GP_CREATES_PER_HOUR, GP_CREATES_PER_NET_DAY, GP_CREATES_PER_NET_HOUR, GP_EDITS_PER_SIGNUP_HOUR, GP_MAILS_PER_SIGNUP,
-  GP_WRONG_TOKEN_MAX,
+  GP_MAIL_WAIT_MS, GP_WRONG_TOKEN_MAX, inTime,
 } from '../src/grandprix.js';
 import { bodyCapFor } from '../src/index.js';
-import { GP_CT_B64, GP_PURGE_DAYS, GP_RACERS_MAX, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, GP_SHEETS_MAX, GP_SHEET_MAX_BYTES, checkSignup, plainOf } from '../../shared/grandPrix.js';
+import { GP_CT_B64, GP_PURGE_DAYS, GP_RACERS_MAX, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, checkSignup, plainOf } from '../../shared/grandPrix.js';
 import { createHistoryKey, keyRing, unwrapPrivateKey } from '../../shared/cloud-crypto.js';
 import {
   createGrandPrixKey, newSignupSecrets, openAsLeaders, openAsParent, openGrandPrixKey, parseEditHash, sealForLeaders, sealForParent,
@@ -463,13 +463,12 @@ describe('Grand Prix: car numbers by league (owner 2026-12-11)', () => {
   });
 });
 
-// The race sheets in the confirmation (owner 2026-12-11): made in the parent's browser once the
-// car numbers are known, so the page asks for the email after (mailLater, then /mail). Attached
-// and forgotten: never stored, never logged; bad sheets or a refused send = the email without
-// them, saying to download them from the private link.
+// Families get no race sheet (owner 2026-12-27: the leaders print them and hand each family theirs),
+// and the email goes with the sign-up itself. A page opened before that still says mailLater, makes
+// its sheets and asks for the email with them: the sheets are ignored, the email still goes.
 const pdfB64 = (text = 'race sheet') => Buffer.from(`%PDF-1.7\n${text}\n%%EOF`).toString('base64');
-describe('Grand Prix: race sheets in the confirmation', () => {
-  it('a sign-up with mailLater sends nothing until the page asks once, with its sheets attached', async () => {
+describe('Grand Prix: a page opened before the race sheets went', () => {
+  it('mailLater then /mail with its sheets: the email once, no sheet attached, stored or named', async () => {
     const s = await setup();
     const { s: sec, r } = await s.signUp(2, { extra: { mailLater: true } });
     expect(r.status).toBe(200);
@@ -479,61 +478,19 @@ describe('Grand Prix: race sheets in the confirmation', () => {
     const sheets = [{ name: `${String(r.body.cars[0].n).padStart(3, '0')} Tester, Zebulon.pdf`, pdf: pdfB64('Zebulon Tester') }, { name: 'TBD Tester, Quintessa.pdf', pdf: pdfB64() }];
     expect((await s.call('POST', `/v1/grandprix/signups/${sec.id}/mail`, { mail, sheets }, { gp: 'x'.repeat(43) })).status).toBe(404);
     const m = await s.call('POST', `/v1/grandprix/signups/${sec.id}/mail`, { mail, sheets }, { gp: sec.token });
-    expect(m.body).toEqual({ mailed: 'sent', sheets: 'attached' });
+    expect(m.body).toEqual({ mailed: 'sent' });
     const sent = s.sent.at(-1).body.message;
     expect(sent.toRecipients[0].emailAddress.address).toBe(EMAIL);
-    expect(sent.attachments.map((a) => [a.name, a.contentType])).toEqual([
-      ['grand-prix-2027.ics', 'text/calendar'], [sheets[0].name, 'application/pdf'], ['TBD Tester, Quintessa.pdf', 'application/pdf'],
-    ]);
-    expect(sent.body.content).toContain('Your race sheets are attached. Print them and bring them to check-in.');
+    expect(sent.attachments.map((a) => [a.name, a.contentType])).toEqual([['grand-prix-2027.ics', 'text/calendar']]);
+    expect(sent.body.content).not.toMatch(/race sheet|print|download/i);
+    expect(sent.body.content).not.toContain('Zebulon');
     // Once: a second ask is refused, and nothing of the sheets is kept.
     expect((await s.call('POST', `/v1/grandprix/signups/${sec.id}/mail`, { mail, sheets }, { gp: sec.token })).body.reason).toBe('not-due');
     const text = storedText(s.storage);
     for (const x of ['Zebulon', 'Quintessa', sheets[0].pdf, EMAIL]) expect(text).not.toContain(x);
   });
 
-  it('sheets that are not PDFs, too many or too big: the email goes without them and says to download them', async () => {
-    const s = await setup();
-    const mail = (sec) => ({ email: EMAIL, key: sec.key });
-    for (const sheets of [
-      [{ name: '001 Tester, Zebulon.pdf', pdf: Buffer.from('<html>not a pdf</html>').toString('base64') }],
-      [{ name: '../../etc.pdf', pdf: pdfB64() }],
-      Array.from({ length: GP_SHEETS_MAX + 1 }, (_, i) => ({ name: `${String(i + 1).padStart(3, '0')} A, B.pdf`, pdf: pdfB64() })),
-      [{ name: '001 A, B.pdf', pdf: Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(GP_SHEET_MAX_BYTES)]).toString('base64') }],
-    ]) {
-      const { s: sec } = await s.signUp(1, { extra: { mailLater: true }, ip: `10.2.0.${s.sent.length + 1}` });
-      const m = await s.call('POST', `/v1/grandprix/signups/${sec.id}/mail`, { mail: mail(sec), sheets }, { gp: sec.token });
-      expect(m.body).toEqual({ mailed: 'sent', sheets: 'download' });
-      const sent = s.sent.at(-1).body.message;
-      expect(sent.attachments.map((a) => a.contentType)).toEqual(['text/calendar']);
-      expect(sent.body.content).toContain('Download your race sheets from your private link.');
-    }
-  });
-
-  it('a family whose sheets do not all fit one email: the ones that fit are attached, and the email names the rest', async () => {
-    const s = await setup();
-    const big = (i) => ({ name: `${String(i + 1).padStart(3, '0')} Tester, Zebulon.pdf`, pdf: Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(480 * 1024)]).toString('base64') });
-    const sheets = Array.from({ length: 6 }, (_, i) => big(i));   // 6 x 480 KB: five fit under the 2.5 MB inline total
-    const { s: sec } = await s.signUp(1, { extra: { mailLater: true }, ip: '10.2.9.1' });
-    const m = await s.call('POST', `/v1/grandprix/signups/${sec.id}/mail`, { mail: { email: EMAIL, key: sec.key }, sheets }, { gp: sec.token });
-    expect(m.body).toEqual({ mailed: 'sent', sheets: 'partial' });
-    const sent = s.sent.at(-1).body.message;
-    expect(sent.attachments.map((a) => a.contentType)).toEqual(['text/calendar', 'application/pdf', 'application/pdf', 'application/pdf', 'application/pdf', 'application/pdf']);
-    expect(sent.body.content).toContain('Your race sheets are attached.');
-    expect(sent.body.content).toContain('Download the rest of your race sheets from your private link.');
-  });
-
-  it('a send Microsoft refuses with the sheets goes again without them', async () => {
-    const s = await setup();
-    s.graph((body) => (body.message.attachments.length > 1 ? 413 : 202));
-    const { s: sec } = await s.signUp(1, { extra: { mailLater: true } });
-    const m = await s.call('POST', `/v1/grandprix/signups/${sec.id}/mail`, { mail: { email: EMAIL, key: sec.key }, sheets: [{ name: '001 Tester, Zebulon.pdf', pdf: pdfB64() }] }, { gp: sec.token });
-    expect(m.body).toEqual({ mailed: 'sent', sheets: 'download' });
-    expect(s.sent).toHaveLength(2);
-    expect(s.sent[1].body.message.body.content).toContain('Download your race sheets from your private link.');
-  });
-
-  it('a change with mailLater: the changed email after, once; a sign-up without it mails at once as before', async () => {
+  it('a change with mailLater: the changed email after, once; without it the email goes with the sign-up', async () => {
     const s = await setup();
     const { s: sec, r } = await s.signUp(1);
     expect(r.body.mailed).toBe('sent');
@@ -542,10 +499,28 @@ describe('Grand Prix: race sheets in the confirmation', () => {
     const c = await s.call('PUT', `/v1/grandprix/signups/${sec.id}`, body, { gp: sec.token });
     expect(c.body.mailed).toBe('later');
     expect(s.sent).toHaveLength(1);
-    const m = await s.call('POST', `/v1/grandprix/signups/${sec.id}/mail`, { mail: { email: EMAIL, key: sec.key }, sheets: [{ name: 'TBD Tester, Quintessa.pdf', pdf: pdfB64() }] }, { gp: sec.token });
-    expect(m.body.sheets).toBe('attached');
+    const m = await s.call('POST', `/v1/grandprix/signups/${sec.id}/mail`, { mail: { email: EMAIL, key: sec.key }, sheets: 'anything at all' }, { gp: sec.token });
+    expect(m.body).toEqual({ mailed: 'sent' });
     expect(s.sent.at(-1).body.message.subject).toBe('Your Grand Prix sign-up was changed');
     expect((await s.call('POST', `/v1/grandprix/signups/${sec.id}/mail`, { mail: { email: EMAIL, key: sec.key } }, { gp: sec.token })).body.reason).toBe('not-due');
     expect((await s.call('POST', '/v1/grandprix/signups', { mailLater: 'yes' })).status).toBe(400);
+  });
+});
+
+describe('Grand Prix: the email never holds the sign-up up', () => {
+  it('Microsoft that does not answer: the sign-up is saved with its numbers and says the email failed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const wait = inTime(new Promise(() => {}));
+      vi.advanceTimersByTime(GP_MAIL_WAIT_MS);
+      expect((await wait).ok).toBe(false);
+      expect(await inTime(Promise.resolve({ ok: true, status: 202 }))).toEqual({ ok: true, status: 202 });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+    const s = await setup();
+    s.graph(() => 503);
+    const { r } = await s.signUp(1);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ mailed: 'failed', cars: [{ n: 1 }] });
   });
 });

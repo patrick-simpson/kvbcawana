@@ -12,7 +12,7 @@ import * as gp from '../../shared/grandPrix.js';
 import {
   LINK_STORE, carsWords, changeRacers, checkWords, closedWords, fieldId, keepTimes, mailWords, problemWords, seasonTokens, andWords, siblingLast, siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer,
 } from '../grandprix/logic.js';
-import { FAQ, RULES, publishedFaq, wordsHtml } from '../grandprix/content.mjs';
+import { FAQ, publishedFaq, wordsHtml } from '../grandprix/content.mjs';
 import { faqPage, signupPage, starburst, tearPath } from '../grandprix/render.mjs';
 import { PAGE_REDIRECTS } from '../lib/redirects.js';
 import { publicPagePolicy } from '../lib/securityHeaders.js';
@@ -28,13 +28,14 @@ test('the season words fill every token the pages use', () => {
   assert.equal(T.closesWhy, ', at the end of build day');
   assert.equal(T.adultAges, '14 and up');
   assert.equal(T.feeAge, '19');
-  assert.equal(T.feeWords, '$5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on family race day.');
+  assert.equal(T.buildHours, '2 to 4 PM');
   assert.equal(T.checkInBy, '1:50 PM');
   assert.equal(T.juniorAges, '2-7');
   assert.equal(T.seniorAges, '8-13');
   assert.equal(T.fee, '$5');
   assert.match(T.buildSafety, /^Build day is led by parents\./);
-  assert.ok(read('grandprix/index.html').includes('data-gp="buildSafety"'));
+  // Owner 2026-12-27 ("way too much text"): the safety words are the FAQ's, not the sign-up page's.
+  assert.ok(!read('grandprix/index.html').includes('buildSafety'));
   assert.ok(FAQ.find((f) => f.id === 'build-day').a.includes('{buildSafety}'));
   const html = read('grandprix/index.html');
   for (const m of html.matchAll(/data-gp="(\w+)"/g)) assert.ok(m[1] in T, `token ${m[1]}`);
@@ -69,9 +70,9 @@ test('brothers and sisters on file: masks only, nothing typed twice, plain words
   assert.equal(siblingLast({ name: 'M···n' }, 'Stone'), 'Stone');   // an older answer: the family's
   assert.deepEqual(siblingsToOffer(blended, [{ first: 'Tessa', last: 'Brown' }], []).map((x) => x.name), ['R···h']);
   assert.deepEqual(siblingsToOffer(blended, [{ first: 'Tessa', last: 'Stone' }], []).map((x) => x.name), ['T···a', 'R···h']);
-  assert.equal(siblingQuestion('Stone'), 'Signing up more of the Stone family?');
+  assert.equal(siblingQuestion('Stone'), 'More of the Stone family?');
   assert.equal(andWords(['a', 'b', 'c']), 'a, b and c');
-  assert.match(siblingMailWords(['mad···@gmail.com']), /^We'll send the confirmation to mad···@gmail\.com\./);
+  assert.equal(siblingMailWords(['mad···@gmail.com']), 'We’ll email mad···@gmail.com.');
   assert.equal(siblingMailWords([]), '');
 });
 
@@ -82,8 +83,13 @@ test('closed, problems and the email in plain words', () => {
   assert.match(problemWords(0, null), /couldn’t reach/);
   assert.match(problemWords(409, { reason: 'full', left: 1 }), /Only 1 spot is left/);
   assert.match(problemWords(429, { reason: 'busy' }), /hour/);
-  assert.match(mailWords('sent'), /emailed/);
-  assert.match(mailWords('off'), /save your private link/);
+  // One line about the email, and the private link shown only when none went out (owner 2026-12-27).
+  assert.deepEqual(mailWords('sent'), { sent: true, words: 'We emailed your car numbers and a link to make changes.' });
+  assert.equal(mailWords('sent', [], 1).words, 'We emailed your car number and a link to make changes.');
+  assert.deepEqual(mailWords('off', ['mad···@gmail.com']), { sent: true, words: 'We emailed mad···@gmail.com your car numbers and a link to make changes.' });
+  assert.equal(mailWords('sent', ['mad···@gmail.com']).words, 'We emailed you and mad···@gmail.com your car numbers and a link to make changes.');
+  assert.deepEqual(mailWords('off'), { sent: false, words: 'We couldn’t send your email. Save this link to make changes.' });
+  assert.deepEqual(mailWords('limit'), { sent: false, words: 'We didn’t send another email. Save this link to make changes.' });
   assert.equal(carsWords([4]), 'Car #4');
   assert.equal(carsWords([4, 5, 6]), 'Cars #4, #5 and #6');
   assert.equal(LINK_STORE, 'awanaGrandPrixLink.v1');
@@ -102,7 +108,7 @@ test('the FAQ: one data file, the owner’s cost answer, facts only, drafts neve
     assert.ok(publishedFaq().some((f) => f.id === id), `${id} is published`);
   }
   assert.equal(FAQ.find((f) => f.id === 'awards').a[0], 'Yes. We give trophies for 1st, 2nd and 3rd place in speed, and 1st, 2nd and 3rd for design.');
-  assert.equal(FAQ.find((f) => f.id === 'kit').a[0].startsWith('Kids’ car kits are free. Pick one up at the check-in desk on a Wednesday night.'), true);
+  assert.equal(FAQ.find((f) => f.id === 'kit').a[0], 'Kids’ car kits are free. After registering your child, pick up a kit any club night. Every car is built from the church’s kit.');
   assert.ok(!/@|\(\d{3}\)|\d{3}-\d{4}/.test(FAQ.find((f) => f.id === 'contact').a.join(' ')), 'names only on the page');
   const cost = FAQ.find((f) => f.id === 'cost');
   assert.equal(cost.a[0], 'Racing is free for Awana-aged clubbers and students, Journey included.');
@@ -128,12 +134,10 @@ test('the FAQ: one data file, the owner’s cost answer, facts only, drafts neve
   assert.ok(page.includes('<a href="https://www.amazon.com/dp/B0CB2YD5Y1" target="_blank" rel="noopener noreferrer">Car weights on Amazon</a>'));
   assert.equal(FAQ.filter((f) => JSON.stringify(f).includes('amazon.com')).length, 1);
   for (const f of ['grandprix/index.html', 'grandprix/app.js', 'grandprix/logic.js']) assert.ok(!read(f).includes('amazon'), `${f} has no Amazon link`);
-  assert.ok(read('grandprix/index.html').includes('<a href="faq/#help">Want to help? You can donate car weights for build day.</a>'));
   // Owner 2026-12-11: no privacy question (the sealing and the purge stay as built), no jump list.
   assert.ok(!FAQ.some((f) => f.id === 'privacy'));
   assert.ok(!/class="jump"/.test(page));
   assert.equal(T.purgeDays, String(gp.GP_PURGE_DAYS));
-  assert.ok(RULES.every((g) => g.items.length));
 });
 
 test('the built pages: no inline script, no outside file, the drawings put in', () => {
@@ -186,11 +190,22 @@ test('the build: the files, the headers', { skip: !existsSync(path.join(DIST, 'g
   assert.match(readFileSync(path.join(DIST, '_redirects'), 'utf8'), /^\/grand-prix \/grandprix\/ 301$/m);
 });
 
-test('the $5 is said once on the form, above the button (owner 2026-12-11: "It should say it once")', async () => {
-  const { feeTotalWords } = await import('../grandprix/logic.js');
-  assert.equal(feeTotalWords(0, gp.GP_SEASON_DEFAULT, gp), '');
-  assert.equal(feeTotalWords(1, gp.GP_SEASON_DEFAULT, gp), 'Adults 19 and up are $5 each, paid at the check-in desk any Wednesday night before the race.');
-  assert.equal(feeTotalWords(2, gp.GP_SEASON_DEFAULT, gp), '2 adults: $10, paid at the check-in desk any Wednesday night before the race.');
+test('the $5 is said once on the form, above the button (owner 2026-12-11: "It should say it once")', () => {
+  assert.equal(gp.feeWords(0), '');
+  assert.equal(gp.feeWords(1), 'Adults are $5. Pay at the check-in desk on a Wednesday before family race day.');
+  assert.equal(gp.feeWords(2), '2 adults: $10. Pay at the check-in desk on a Wednesday before family race day.');
+  assert.ok(!read('grandprix/index.html').replace(/<!--[\s\S]*?-->/g, '').includes('$5'), 'nowhere else on the page');
+});
+
+// Owner 2026-12-27: "it directs people to print off their PDFs that we are going to realistically hand
+// them since it's going to the printer". The leaders print the race sheets; no family is sent to one.
+test('nothing on the page or the FAQ sends a family to a race sheet, a PDF or a printer', () => {
+  const words = (html) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(style|script)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ');
+  for (const page of [signupPage(read('grandprix/index.html'), T), faqPage(T)]) {
+    assert.doesNotMatch(words(page), /race sheet|\bprint|\bPDF|download/i);
+  }
+  // The leaders' own print job still starts from the page.
+  assert.match(read('grandprix/app.js'), /gpPrintJob\(\{/);
 });
 
 test('the line above Sign up counts the fields left to fix, then goes', () => {

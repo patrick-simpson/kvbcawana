@@ -27,7 +27,7 @@ test('it carries Google\'s Limited Use sentence and says what the Grand Prix app
   assert.ok(page.includes(LIMITED_USE));
   assert.match(page, /drive\.file/);
   assert.match(words, /not used to train AI/);
-  assert.match(words, /Effective December 21, 2026/);
+  assert.match(words, /Effective December 27, 2026/);
 });
 
 test('Cast\'s connection: what the page says is what the pages and the Worker do (owner 2026-12-21)', async () => {
@@ -66,6 +66,9 @@ test('the facts it states match the code it describes', () => {
   assert.doesNotMatch(words, /until the leaders remove them/);
   assert.match(read('scripts', 'grandprix', 'google.mjs'), /export async function purgeSeason/);
   assert.match(read('worker', 'src', 'grandprix.js'), /this\.jobs\?\.purged\(season\.season\)/);
+  // No family is emailed a race sheet (owner 2026-12-27): the leaders print them and hand them out.
+  assert.match(words, /Leaders print them at the church and hand them out/);
+  assert.doesNotMatch(words, /your private link and your race sheets/);
   assert.match(words, /awana@kvbchurch\.org/);
   assert.match(read('worker', 'src', 'clubmail.js'), /MAIL_FROM_DEFAULT = 'awana@kvbchurch\.org'/);
   assert.match(read('scripts', 'grandprix', 'google.mjs'), /SCOPE = 'https:\/\/www\.googleapis\.com\/auth\/drive\.file'/);

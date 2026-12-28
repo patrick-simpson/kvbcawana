@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  GP_CT_B64, GP_FEE_WORDS, GP_PAD, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, addDays, checkSignup, churchDate, churchMs, closesAt, countdown,
-  GP_SHEETS_ATTACHED, GP_SHEETS_DOWNLOAD, GP_SHEETS_MAX, GP_SHEETS_REST, GP_SHEET_MAX_BYTES, cleanSheets, csvCell, dayWords, deadlineWords, fitSheets, gpMail, icsFor, isDate, leagueFor, minutesBefore, plainOf, purgeAt, raceAt,
+  GP_CT_B64, GP_PAD, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, addDays, checkSignup, churchDate, churchMs, closesAt, countdown,
+  GP_FORWARD_WORDS, GP_NOT_ME_WORDS, csvCell, dayWords, deadlineWords, feeWords, gpMail, icsFor, isDate, leagueFor, minutesBefore, nextSteps, plainOf, purgeAt, raceAt, rangeWords,
   choiceFrom, choiceOf, leagueChoices, paysFee, sanitizeSeason, signupState, timeWords,
 } from './grandPrix.js';
 
@@ -31,7 +31,9 @@ describe('Grand Prix: the season', () => {
     // Kids and students race free (Journey included); 19 and up pay the adult fee.
     expect(paysFee(18, S)).toBe(false);
     expect(paysFee(19, S)).toBe(true);
-    expect(GP_FEE_WORDS).toBe('$5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on family race day.');
+    expect(feeWords(0)).toBe('');
+    expect(feeWords(1)).toBe('Adults are $5. Pay at the check-in desk on a Wednesday before family race day.');
+    expect(feeWords(2)).toBe('2 adults: $10. Pay at the check-in desk on a Wednesday before family race day.');
     expect(leagueFor('7.5', S)).toBeNull();
     expect(leagueFor('', S)).toBeNull();
   });
@@ -67,12 +69,15 @@ describe('Grand Prix: time at the church', () => {
     expect(timeWords('12:00')).toBe('noon');
     expect(timeWords('09:05')).toBe('9:05 AM');
     expect(minutesBefore('14:00', 10)).toBe('13:50');
+    expect(rangeWords('14:00', '16:00')).toBe('2 to 4 PM');
+    expect(rangeWords('11:00', '13:30')).toBe('11 AM to 1:30 PM');
+    expect(rangeWords('12:00', '14:00')).toBe('noon to 2 PM');
   });
 
   it('the deadline’s words and whether a sign-up is taken', () => {
-    expect(deadlineWords(S, Date.parse('2027-01-10T15:00:00Z'))).toBe('Sign-ups close Sat, Feb 27 at 4 PM, at the end of build day.');
-    expect(deadlineWords(S, Date.parse('2027-02-26T15:00:00Z'))).toBe('Sign-ups close tomorrow at 4 PM, at the end of build day.');
-    expect(deadlineWords(S, Date.parse('2027-02-27T20:59:00Z'))).toBe('Sign-ups close today at 4 PM, at the end of build day.');
+    expect(deadlineWords(S, Date.parse('2027-01-10T15:00:00Z'))).toBe('Sign-ups close Sat, Feb 27 at 4 PM.');
+    expect(deadlineWords(S, Date.parse('2027-02-26T15:00:00Z'))).toBe('Sign-ups close tomorrow at 4 PM.');
+    expect(deadlineWords(S, Date.parse('2027-02-27T20:59:00Z'))).toBe('Sign-ups close today at 4 PM.');
     expect(deadlineWords(S, Date.parse('2027-02-27T21:00:00Z'))).toBe('Sign-ups are closed.');
     expect(deadlineWords(sanitizeSeason({ ...S, closes: { date: '2027-03-01', at: '20:00' } }), Date.parse('2027-01-10T15:00:00Z'))).toBe('Sign-ups close Mon, Mar 1 at 8 PM.');
     const now = Date.parse('2027-01-10T15:00:00Z');
@@ -149,17 +154,20 @@ describe('Grand Prix: the form', () => {
 });
 
 describe('Grand Prix: the calendar file and the email', () => {
-  it('the .ics has race day, and build day only when ticked, no names, CRLF and folded', () => {
+  it('the .ics has car check-in and family race day, and build day only when ticked, no names, CRLF and folded', () => {
     const race = icsFor(S, { cars: [4, 5], now: 0 });
     expect(race).toContain('DTSTART:20270320T180000Z');
     expect(race).toContain('Cars #4\\, #5');
+    expect(race).toContain('SUMMARY:Awana Grand Prix car check-in');
+    expect(race.replace(/\r\n /g, '')).toContain('Race starts 2 PM sharp');
     expect(race).not.toContain('build day');
+    expect(race.match(/BEGIN:VEVENT/g)).toHaveLength(2);
     const both = icsFor(S, { build: true, now: 0 });
     expect(both).toContain('SUMMARY:Awana Grand Prix build day');
     expect(both).toContain('DTSTART:20270227T190000Z');
     expect(both.split('\r\n').every((l) => new TextEncoder().encode(l).length <= 75)).toBe(true);
     expect(both.endsWith('END:VCALENDAR\r\n')).toBe(true);
-    expect(icsFor(S, { which: 'all', now: 0 })).toContain('car check-in');
+    expect(both.match(/BEGIN:VEVENT/g)).toHaveLength(3);
   });
 
   it('the email has the count, the car numbers, the dates and the link, never a name', () => {
@@ -170,10 +178,21 @@ describe('Grand Prix: the calendar file and the email', () => {
     expect(m.text).toContain('Car #7: Junior league\nCar #8: Adult league\n');
     expect((m.text.match(/\$5/g) || []).length).toBe(1);   // the fee once (owner 2026-12-11)
     expect((m.html.match(/\$5/g) || []).length).toBe(1);
-    expect(m.text).toContain('Build day: Saturday, February 27, 2 PM to 4 PM');
-    expect(m.text).toContain('Build day is led by parents. For everyone’s safety, please stay with your children the whole time, keep them from running, and watch them closely around the tools.');
-    expect(m.text).toContain('Family race day: Saturday, March 20, 2 PM sharp');
-    expect(m.text).toContain('Adult racers (19 and up): $5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on family race day.');
+    // One short line each (owner 2026-12-27), the same list as the finish screen.
+    expect(nextSteps(S, { build: true }).map((s) => `${s.label}: ${s.words}`)).toEqual([
+      'Car kit: Pick one up any club night.',
+      'Build day: Sat, Feb 27, 2 to 4 PM, Fellowship hall',
+      'Car check-in: Wed, Mar 17 at club, or family race day by 1 PM',
+      'Family race day: Sat, Mar 20 at 2 PM, Sanctuary',
+    ]);
+    for (const s of nextSteps(S, { build: true })) { expect(m.text).toContain(`${s.label}: ${s.words}`); expect(m.html.replace(/&nbsp;/g, ' ')).toContain(`<b>${s.label}</b><br>${s.words}`); }
+    expect(m.text).toContain('Adults are $5. Pay at the check-in desk on a Wednesday before family race day.');
+    expect(m.text).toContain('You can add racers until Sat, Feb 27 at 4 PM.');
+    expect(m.text).toContain(GP_FORWARD_WORDS);
+    // The leaders print the race sheets and hand each family theirs: nothing to print, download or bring.
+    for (const words of [m.text, m.html]) expect(words).not.toMatch(/race sheet|print|download|attached|PDF/i);
+    expect(m.text).not.toContain(GP_NOT_ME_WORDS);
+    expect(gpMail({ season: S, cars: [{ n: 7, league: 'junior' }], build: false, link, notMe: 'https://x/#n' }).html).toContain(GP_NOT_ME_WORDS);
     expect(m.text).toContain(link);
     expect(m.html).toContain(link);
     expect(m.html).toContain('#7');
@@ -182,7 +201,7 @@ describe('Grand Prix: the calendar file and the email', () => {
     expect(u.subject).toBe('Your Grand Prix sign-up was changed');
     expect(u.text).toContain('Your sign-up now has 2 racers.');
     expect(u.text).not.toContain('Build day');
-    expect(u.text).not.toContain('Adult racers');
+    expect(u.text).not.toContain('$5');
   });
 
   it('a CSV cell defuses formulas', () => {
@@ -191,41 +210,5 @@ describe('Grand Prix: the calendar file and the email', () => {
     expect(csvCell('-3')).toBe("'-3");
     expect(csvCell('@x')).toBe("'@x");
     expect(csvCell('a,"b"')).toBe('"a,""b"""');
-  });
-});
-
-describe('Grand Prix: race sheets in the email', () => {
-  const pdf = (n = 10) => btoa(`%PDF-1.7${' '.repeat(n)}`);
-  it('takes named PDFs within the caps, all or nothing', () => {
-    expect(cleanSheets([{ name: '012 Racewell, Zebulon.pdf', pdf: pdf() }, { name: 'TBD Racewell, Max.pdf', pdf: pdf(1) }])?.map((x) => x.name)).toEqual(['012 Racewell, Zebulon.pdf', 'TBD Racewell, Max.pdf']);
-    for (const bad of [
-      [], 'x', [{ name: 'Racewell.pdf', pdf: pdf() }], [{ name: '012 a/b.pdf', pdf: pdf() }], [{ name: '012 A, B.exe', pdf: pdf() }],
-      [{ name: '012 A, B.pdf', pdf: btoa('<html>') }], [{ name: '012 A, B.pdf', pdf: 'not base64!' }],
-      Array.from({ length: GP_SHEETS_MAX + 1 }, () => ({ name: '001 A, B.pdf', pdf: pdf() })),
-    ]) expect(cleanSheets(bad)).toBeNull();
-    const big = btoa(`%PDF-${'x'.repeat(GP_SHEET_MAX_BYTES)}`);
-    expect(cleanSheets([{ name: '001 A, B.pdf', pdf: big }])).toBeNull();
-    const fair = btoa(`%PDF-${'x'.repeat(GP_SHEET_MAX_BYTES - 100)}`);
-    expect(cleanSheets(Array.from({ length: 4 }, () => ({ name: '001 A, B.pdf', pdf: fair })))).not.toBeNull();
-    expect(cleanSheets(Array.from({ length: 6 }, () => ({ name: '001 A, B.pdf', pdf: fair })))).toBeNull();   // over GP_SHEETS_TOTAL_BYTES together
-  });
-
-  it('forty one-racer sheets (about 50 KB each) all go in one email; the ones that do not fit are named', () => {
-    const small = btoa(`%PDF-1.7${' '.repeat(50 * 1024)}`);
-    const forty = Array.from({ length: GP_SHEETS_MAX }, (_, i) => ({ name: `${String(i + 1).padStart(3, '0')} Racewell, Zebulon.pdf`, pdf: small }));
-    expect(cleanSheets(forty)?.length).toBe(40);
-    const got = fitSheets(Array.from({ length: 6 }, () => ({ name: '001 A, B.pdf', pdf: btoa(`%PDF-${'x'.repeat(GP_SHEET_MAX_BYTES - 100)}`) })));
-    expect(got?.files.length).toBe(5);   // five of 512 KB fill GP_SHEETS_TOTAL_BYTES; the other one is named in the email
-    expect(got?.rest).toBe(true);
-    expect(fitSheets(forty)?.rest).toBe(false);
-  });
-
-  it('the email says the sheets are attached, or to download them, and nothing when none were made', () => {
-    const base = { season: S, cars: [{ n: 1, league: 'junior' }], build: false, link: 'https://x/#edit=a' };
-    expect(gpMail({ ...base, sheets: 'attached' }).text).toContain(GP_SHEETS_ATTACHED);
-    expect(gpMail({ ...base, sheets: 'download' }).html).toContain(GP_SHEETS_DOWNLOAD);
-    expect(gpMail({ ...base, sheets: 'partial' }).text).toContain(GP_SHEETS_REST);
-    expect(gpMail({ ...base, sheets: 'partial' }).text).toContain(GP_SHEETS_ATTACHED);
-    expect(gpMail(base).text).not.toContain('race sheets');
   });
 });

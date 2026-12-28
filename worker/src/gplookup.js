@@ -44,9 +44,9 @@
 import { json, fail } from './http.js';
 import { netOf } from './netof.js';
 import { hmac, randomBytes, toBase64Url, toHex } from './crypto.js';
-import { GP_MAILS_PER_SIGNUP, GP_SHEETS_BODY_MAX, sheetAttachments } from './grandprix.js';
+import { GP_MAILS_PER_SIGNUP, GP_SHEETS_BODY_MAX, inTime } from './grandprix.js';
 import { base64ToBytes, bytesToBase64, pad, unpad } from '../../shared/cloud-crypto.js';
-import { GP_PAGE, cleanSheets, closesAt, gpMail, icsFor, isSecret, leagueFor } from '../../shared/grandPrix.js';
+import { GP_PAGE, closesAt, gpMail, icsFor, isSecret, leagueFor } from '../../shared/grandPrix.js';
 import {
   GP_LAST_PREFIX, GP_LOOKUP_SIBLINGS_MAX, ageOn, lookupKey, maskEmail, maskFirst, maskLast, normalizeEmail, normalizeName, sealSibling,
   firstForms, surnamesMatch,
@@ -682,7 +682,7 @@ export class GpLookup {
   }
 
   /**
-   * POST /v1/grandprix/lookup/confirm {id, household, picks, key, skip?, sheets?} + X-GP-Token: after a
+   * POST /v1/grandprix/lookup/confirm {id, household, picks, key, skip?} + X-GP-Token: after a
    * sign-up that used a household token, the confirmation (with the private link) to the
    * email(s) on file, listing in full the children it names: the typed child and the siblings
    * in `picks`. `skip`: the address the parent typed (already mailed by the sign-up itself).
@@ -764,38 +764,25 @@ export class GpLookup {
     const link = `${GP_PAGE}#edit=${entry.id}.${token}.${b.key}`;
     // "This wasn't me" (gpnotme.js): the family marked signed up, and a link only this email carries.
     const notMe = await this.grandPrix().notMe?.issue({ signup: entry.id, hh, names: [hh.k[0], ...hh.k.slice(1).filter((/** @type {any} */ k) => picks.includes(k.p))].map((/** @type {any} */ k) => String(k.n)) }) || '';
-    // The typed racers' race sheets, made in the page, come here only when the parent typed no
-    // email of their own (the family's address is the one their confirmation goes to). The
-    // brothers' and sisters' sheets are made by the print job and mailed to this address too.
-    const files = !skip && b.sheets !== undefined ? cleanSheets(b.sheets) : null;
-    const asked = !skip && b.sheets !== undefined;
     const esc = (/** @type {string} */ s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const namesLine = `Signed up: ${names.join(', ')}.`;
     const row = `<tr><td style="padding:16px 20px 0;font-size:16px;font-family:Arial,Helvetica,sans-serif"><b>${esc(namesLine)}</b></td></tr>`;
     const marker = '<tr><td style="padding:16px">';
     const ics = icsFor(season, { build: entry.build, cars: entry.cars.map((/** @type {any} */ c) => c.n), now: t });
-    const send = (/** @type {boolean} */ attach) => {
-      const m = gpMail({ season, cars: entry.cars, build: entry.build, link, changed: false, sheets: asked ? (attach ? 'attached' : 'download') : null, notMe });
-      const html = m.html.includes(marker) ? m.html.replace(marker, `${row}\n${marker}`) : m.html.replace('</body>', `<p>${esc(namesLine)}</p></body>`);
-      return cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
-        saveToSentItems: false,   // the private link and the names are not left in the shared mailbox
-        message: {
-          subject: m.subject,
-          body: { contentType: 'html', content: html },
-          toRecipients: to.map((/** @type {string} */ address) => ({ emailAddress: { address } })),
-          attachments: [
-            { '@odata.type': '#microsoft.graph.fileAttachment', name: `grand-prix-${season.season}.ics`, contentType: 'text/calendar', contentBytes: btoa(ics) },
-            ...(attach && files ? sheetAttachments(files) : []),
-          ],
-        },
-      });
-    };
-    let res = await send(Boolean(files));
-    let sheetsHow = files ? 'attached' : asked ? 'download' : 'none';
-    if (!res.ok && files) { res = await send(false); sheetsHow = 'download'; }
+    const m = gpMail({ season, cars: entry.cars, build: entry.build, link, notMe });
+    const html = m.html.includes(marker) ? m.html.replace(marker, `${row}\n${marker}`) : m.html.replace('</body>', `<p>${esc(namesLine)}</p></body>`);
+    const res = await inTime(cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
+      saveToSentItems: false,   // the private link and the names are not left in the shared mailbox
+      message: {
+        subject: m.subject,
+        body: { contentType: 'html', content: html },
+        toRecipients: to.map((/** @type {string} */ address) => ({ emailAddress: { address } })),
+        attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: `grand-prix-${season.season}.ics`, contentType: 'text/calendar', contentBytes: btoa(ics) }],
+      },
+    }));
     if (!res.ok) { this.count('failed'); this.log(`[gplookup] a confirmation was not sent (${res.status})`); return json({ mailed: 'failed', to: [] }); }
     this.count('confirms');
-    return json({ mailed: 'sent', to: to.map(maskEmail), sheets: sheetsHow });
+    return json({ mailed: 'sent', to: to.map(maskEmail) });
   }
 
   /** The cron: the index deleted once sign-ups close or it goes stale. */

@@ -33,6 +33,8 @@ test('the link sits under the brothers-and-sisters chips and both sets of parent
     const inside = html.slice(at, html.indexOf('</div>', end + 7) + 6);
     assert.match(inside, /data-not-mine/, box);
   }
+  // The fourth, with a match whose chips are all gone: "Not my family" stays within reach.
+  assert.match(html, /<button type="button" class="not-mine" id="not-mine-alone" data-not-mine hidden>Not my family<\/button>/);
   assert.doesNotMatch(html, /onclick=/i);
   const app = read('grandprix/app.js');
   assert.match(app, /querySelectorAll\('\[data-not-mine\]'\)\)\s*b\.addEventListener\('click', notMyFamily\)/);

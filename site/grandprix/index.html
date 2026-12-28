@@ -48,7 +48,7 @@
       <div><b id="cd-minutes">--</b><span>min</span></div>
       <div><b id="cd-seconds">--</b><span>sec</span></div>
     </div>
-    <p class="deadline" id="deadline">Sign-ups close <span data-gp="closes"></span><span data-gp="closesWhy"></span>.</p>
+    <p class="deadline" id="deadline">Sign-ups close <span data-gp="closes"></span>.</p>
   </section>
 
   <main id="main">
@@ -63,16 +63,14 @@
       </div>
       <div class="notice notice--warn" id="nocrypto" hidden>
         <h3>This browser can’t sign up</h3>
-        <p>The sign-up seals your details on your phone before they’re sent, and this browser can’t do that. Open this page in an up-to-date Chrome, Safari, Edge or Firefox.</p>
+        <p>Open this page in an up-to-date Chrome, Safari, Edge or Firefox.</p>
       </div>
-      <noscript><div class="notice notice--warn"><h3>Turn on JavaScript</h3><p>The sign-up seals your details on your phone before they’re sent, which needs JavaScript.</p></div></noscript>
+      <noscript><div class="notice notice--warn"><h3>Turn on JavaScript</h3><p>The sign-up needs it to work.</p></div></noscript>
 
       <form id="form" novalidate hidden>
-        <div class="notice notice--edit" id="edit-banner" hidden>
-          <h3>Your sign-up</h3>
-          <p>Change what you need, then tap Save. Each racer keeps their car number.</p>
-          <p><button type="button" class="btn btn--quiet" id="forget-edit" hidden>Forget it on this phone</button></p>
-          <div class="sheets" id="edit-sheets" hidden><div class="sheets-row"></div></div>
+        <div class="edit-head" id="edit-banner" hidden tabindex="-1">
+          <h2>Change your sign-up</h2>
+          <button type="button" class="btn btn--quiet" id="forget-edit" hidden>Forget it on this phone</button>
         </div>
 
         <ol class="racers" id="racers" aria-label="Racers"></ol>
@@ -84,19 +82,21 @@
         <div class="sibs" id="sibs" hidden>
           <p class="sibs-q" id="sibs-q"></p>
           <div class="sibs-row" id="sibs-row"></div>
-          <p class="hint" id="sibs-mail"></p>
-          <!-- Owner 2026-12-12: the suggestions are someone else's family. They go, with the household and any racer added from them. -->
+          <!-- Owner 2026-12-12: the suggestions are someone else's family. They go, with the household and any racer
+               added from them. One of these shows at a time, in the first family box on screen (app.js drawNotMine). -->
           <button type="button" class="not-mine" data-not-mine>Not my family</button>
         </div>
 
-        <button type="button" class="btn btn--add" id="add">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
-          <span>Add another racer</span>
-        </button>
-        <button type="button" class="btn btn--add" id="add-parent">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
-          <span><span>Add a parent to race,</span> <span>Adult League</span></span>
-        </button>
+        <div class="adds">
+          <button type="button" class="btn btn--add" id="add">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
+            <span>Add a racer</span>
+          </button>
+          <button type="button" class="btn btn--add" id="add-parent">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
+            <span>Add an adult</span>
+          </button>
+        </div>
         <!-- Who races for the grown-ups: the family's parents on file (masked) or someone else. -->
         <div class="sibs" id="parents" hidden>
           <p class="sibs-q">Who’s racing?</p>
@@ -108,37 +108,32 @@
           <legend>Parent or guardian</legend>
           <!-- The family's parents on file (masked), when a name matched; typing a name stays the other way. -->
           <div class="sibs" id="contacts" hidden>
-            <p class="sibs-q">Are you one of these?</p>
-            <div class="sibs-row" id="contacts-row"></div>
+            <div class="sibs-row" id="contacts-row" role="group" aria-label="Which one are you?"></div>
             <button type="button" class="not-mine" data-not-mine>Not my family</button>
           </div>
-          <div class="field">
+          <div class="field" id="p-name-field">
             <label for="p-name">Your name</label>
-            <input id="p-name" name="name" autocomplete="name" autocapitalize="words" maxlength="80" required aria-describedby="p-name-note p-name-err">
-            <p class="hint" id="p-name-note" hidden></p>
+            <input id="p-name" name="name" autocomplete="name" autocapitalize="words" maxlength="80" required aria-describedby="p-name-err">
             <p class="err" id="p-name-err"></p>
           </div>
           <p class="onfile" id="p-email-onfile" hidden><span id="p-email-onfile-words"></span> <button type="button" class="btn btn--quiet" id="p-email-show">Use a different email</button></p>
+          <button type="button" class="not-mine" id="not-mine-alone" data-not-mine hidden>Not my family</button>
           <div class="field" id="p-email-field">
             <label for="p-email">Email <span id="p-email-opt" hidden>(optional)</span></label>
-            <input id="p-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="120" required aria-describedby="p-email-hint p-email-err">
-            <p class="hint" id="p-email-hint">Your car numbers and private change link go here.</p>
+            <input id="p-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="120" required aria-describedby="p-email-err">
             <p class="err" id="p-email-err"></p>
           </div>
         </fieldset>
 
         <label class="tick" for="build">
           <input type="checkbox" id="build">
-          <span><b>We’re coming to build day</b><small><span data-gp="buildDayShort"></span>, <span data-gp="buildFrom"></span> to <span data-gp="buildTo"></span>, <span data-gp="buildWhere"></span>.</small></span>
+          <span><b>We’re coming to build day</b><small><span data-gp="buildDayShort"></span>, <span data-gp="buildHours"></span>, <span data-gp="buildWhere"></span></small></span>
         </label>
-
-
 
         <div class="pot" aria-hidden="true">
           <label for="website">Leave this empty</label>
           <input id="website" name="website" tabindex="-1" autocomplete="off">
         </div>
-
 
         <div class="dock">
           <!-- The $5, said ONCE on the form (owner 2026-12-11: "It should say it once"), only with an adult 19+. -->
@@ -152,65 +147,32 @@
       </form>
     </section>
 
+    <!-- One short screen (owner 2026-12-27: "way too much text"): the numbers, the dates, three things to tap.
+         The race sheets are the leaders' to print and hand out. -->
     <section class="finish" id="done" hidden tabindex="-1" aria-labelledby="done-title">
       <div class="finish-flag" aria-hidden="true"></div>
       <svg class="finish-car" viewBox="0 0 220 90" aria-hidden="true"><use href="#car"/></svg>
-      <p class="script" id="done-script">You’re in!</p>
-      <h2 id="done-title">See you on family race day</h2>
+      <h2 class="script" id="done-title">You’re in!</h2>
       <ul class="cars" id="cars" aria-label="Your car numbers"></ul>
       <p class="done-mail" id="done-mail"></p>
-      <div class="linkbox">
-        <h3>Your private link</h3>
-        <p class="hint">Use it to change or cancel your sign-up. Anyone with it can do the same, so keep it to yourself.</p>
-        <div class="linkbox-row">
-          <input id="link" readonly aria-label="Your private link">
-          <button type="button" class="btn btn--ink" id="copy">Copy</button>
-        </div>
-        <p class="hint" id="kept" role="status">Saved on this phone so you can find your sign-up again.</p>
-        <button type="button" class="btn btn--quiet" id="forget" hidden>Forget it on this phone</button>
+      <!-- Only when no email went out: the private link is then the only way back in. -->
+      <div class="linkbox" id="linkbox" hidden>
+        <input id="link" readonly aria-label="Your private link">
+        <button type="button" class="btn btn--ink" id="copy">Copy</button>
       </div>
       <p class="done-fee" id="done-fee" hidden></p>
-      <div class="sheets" id="done-sheets" hidden>
-        <h3>Race sheets</h3>
-        <p class="hint">One page for each racer with the rules and their car number. Print it and bring it to check-in.</p>
-        <div class="sheets-row"></div>
+      <ul class="next" id="next" aria-label="What to know"></ul>
+      <button type="button" class="btn btn--white" id="calendar">Add to my calendar</button>
+      <div class="finish-row">
+        <button type="button" class="btn btn--quiet" id="change">Change my sign-up</button>
+        <!-- A tab of its own: this page is still sending the leaders their sheets to print. -->
+        <a class="btn btn--quiet" href="faq/" target="_blank" rel="noopener">Rules and questions</a>
       </div>
-      <p class="finish-more"><a href="faq/">FAQs</a></p>
     </section>
 
     <section class="finish finish--plain" id="cancelled" hidden tabindex="-1" aria-labelledby="cancelled-title">
       <h2 id="cancelled-title">Sign-up cancelled</h2>
       <p>Your racers are off the list and your details are deleted. If you change your mind, you can <a href="./">sign up again</a>.</p>
-    </section>
-
-    <section class="card" id="dates" aria-labelledby="dates-title" hidden>
-      <h2 class="h2" id="dates-title"><span class="blue">What happens</span> <span class="red">next</span></h2>
-      <ol class="steps">
-        <li>
-          <h3>Build day</h3>
-          <p><span data-gp="buildDay"></span>, <span data-gp="buildFrom"></span> to <span data-gp="buildTo"></span>, <span data-gp="buildWhere"></span>.</p>
-          <p class="safety"><span data-gp="buildSafety"></span></p>
-          <button type="button" class="btn btn--cal" data-cal="build">Add to calendar</button>
-          <p class="hint help-line"><a href="faq/#help">Want to help? You can donate car weights for build day.</a></p>
-        </li>
-        <li>
-          <h3>Car check-in</h3>
-          <p><span data-gp="checkinDay"></span> during club: leave your car to pre-qualify. Or family race day by <span data-gp="raceDayBy"></span>.</p>
-          <button type="button" class="btn btn--cal" data-cal="checkin">Add to calendar</button>
-        </li>
-        <li>
-          <h3>Family race day</h3>
-          <p><span data-gp="raceDay"></span>, <span data-gp="raceTime"></span> sharp, <span data-gp="raceWhere"></span>. Cars checked in by <span data-gp="checkInBy"></span>.</p>
-          <button type="button" class="btn btn--cal" data-cal="race">Add to calendar</button>
-        </li>
-      </ol>
-      <details class="rules">
-        <summary>The rules, in plain words</summary>
-        <div class="rules-body">
-<!--GP:RULES-->
-        </div>
-      </details>
-      <p class="more"><a href="faq/">FAQs</a></p>
     </section>
   </main>
 
@@ -224,13 +186,11 @@
         <span class="car-tag" hidden></span>
       </div>
       <p class="sib-name"></p>
-      <p class="hint">On file with the church. Leaders see the full name.</p>
-      <p class="hint sib-mail" hidden></p>
-        <div class="field field--league">
-          <label data-for="league">League</label>
-          <select data-k="league" required><option value="">Choose a league</option></select>
-          <p class="err"></p>
-        </div>
+      <div class="field field--league">
+        <label data-for="league">League</label>
+        <select data-k="league" required><option value="">Choose a league</option></select>
+        <p class="err"></p>
+      </div>
     </li>
   </template>
 
@@ -261,7 +221,6 @@
           <p class="err"></p>
         </div>
       </div>
-      <p class="hint adult-note" hidden>Racing in the Adult League.</p>
     </li>
   </template>
 

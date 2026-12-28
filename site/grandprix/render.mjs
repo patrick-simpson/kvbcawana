@@ -1,19 +1,14 @@
 // Build-time drawing for the Grand Prix pages (site/build.mjs): the sign-up page's live spans
-// filled with the season's defaults, its rules, the torn band's edge, and the whole FAQ page.
+// filled with the season's defaults, the torn band's edge, and the whole FAQ page.
 // Static HTML out: the pages need no script to read (the sign-up form itself does).
-import { FAQ, RULES, publishedFaq, wordsHtml } from './content.mjs';
+import { FAQ, publishedFaq, wordsHtml } from './content.mjs';
 import { starburst, tearPath } from '../../shared/raceSheet.js';
 
 export { starburst, tearPath };
 
-/** The rules disclosure's body. @param {Record<string, string>} tokens */
-export function rulesHtml(tokens) {
-  return RULES.map((g) => `<h3>${wordsHtml(g.title, tokens)}</h3>\n<ul>${g.items.map((i) => `<li>${wordsHtml(i, tokens)}</li>`).join('')}</ul>`).join('\n');
-}
-
 /**
- * The sign-up page: every empty `<span data-gp="x"></span>` filled with the default, the rules
- * and the drawings put in.
+ * The sign-up page: every empty `<span data-gp="x"></span>` filled with the default, and
+ * the drawings put in.
  * @param {string} html @param {Record<string, string>} tokens
  */
 export function signupPage(html, tokens) {
@@ -22,7 +17,6 @@ export function signupPage(html, tokens) {
       if (!(k in tokens)) throw new Error(`grandprix page: unknown token ${k}`);
       return `<span data-gp="${k}">${tokens[k].replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c] || c)}</span>`;
     })
-    .replace('<!--GP:RULES-->', rulesHtml(tokens))
     .replaceAll('<!--GP:TEAR-->', tearPath())
     .replaceAll('<!--GP:STAR-->', starburst());
 }

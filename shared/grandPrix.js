@@ -33,7 +33,16 @@ export const GP_PURGE_DAYS = 60;
 export const GP_ADULT_FEE = '$5';
 /** The build-day safety note (owner 2026-12-11: build day is parent-led). */
 export const GP_BUILD_SAFETY = 'Build day is led by parents. For everyone’s safety, please stay with your children the whole time, keep them from running, and watch them closely around the tools.';
-export const GP_FEE_WORDS = '$5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on family race day.';
+/**
+ * The fee where a family sees their own (the form, the finish screen, the email), once and only with
+ * an adult who pays: "Adults are $5. Pay at ...", or "2 adults: $10. Pay at ...". '' for none.
+ * @param {number} n racers who pay
+ */
+export function feeWords(n) {
+  if (!n) return '';
+  const each = Number(GP_ADULT_FEE.replace(/[^0-9.]/g, ''));
+  return `${n === 1 ? `Adults are ${GP_ADULT_FEE}` : `${n} adults: $${each * n}`}. Pay at the check-in desk on a Wednesday before family race day.`;
+}
 
 /**
  * @typedef {{ id: 'junior' | 'senior' | 'adult', name: string, clubs: string, min: number, max: number }} League
@@ -240,6 +249,12 @@ export function timeWords(time) {
   return `${hh}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
+/** "2 to 4 PM", "11 AM to 1 PM". @param {string} from @param {string} to */
+export function rangeWords(from, to) {
+  const a = timeWords(from); const b = timeWords(to);
+  return `${a.slice(-3) === b.slice(-3) ? a.slice(0, -3) : a} to ${b}`;
+}
+
 /** A time some minutes earlier ("14:00" less 10 = "13:50"). @param {string} time @param {number} minutes */
 export function minutesBefore(time, minutes) {
   const [h, m] = time.split(':').map(Number);
@@ -260,13 +275,29 @@ export function signupState(season, { now, open = true, keyed = true, racers = 0
   return { open: true, why: '' };
 }
 
+/**
+ * What a signed-up family needs to know, one short line each (owner 2026-12-27: "way too much text"):
+ * the page's finish screen and the confirmation email say the same list. Build day only when they
+ * ticked it. The safety note, the 1:50 check-in and the rules are in the FAQ.
+ * @param {Season} season @param {{ build?: boolean }} [o] @returns {{ id: string, label: string, words: string }[]}
+ */
+export function nextSteps(season, { build = false } = {}) {
+  const day = (/** @type {string} */ d) => dayWords(d, { short: true });
+  return [
+    { id: 'kit', label: 'Car kit', words: 'Pick one up any club night.' },
+    ...(build ? [{ id: 'build', label: 'Build day', words: `${day(season.build.date)}, ${rangeWords(season.build.from, season.build.to)}, ${season.build.where}` }] : []),
+    { id: 'checkin', label: 'Car check-in', words: `${day(season.checkin.date)} at club, or family race day by ${timeWords(season.checkin.raceDayBy)}` },
+    { id: 'race', label: 'Family race day', words: `${day(season.race.date)} at ${timeWords(season.race.at)}, ${season.race.where}` },
+  ];
+}
+
 /** The deadline in words, for the page. @param {Season} season @param {number} now */
 export function deadlineWords(season, now) {
   if (now >= closesAt(season)) return 'Sign-ups are closed.';
   const today = churchDate(now);
   const { date, at } = season.closes;
   const when = today === date ? 'today' : addDays(today) === date ? 'tomorrow' : dayWords(date, { short: true });
-  return `Sign-ups close ${when} at ${timeWords(at)}${closesWhy(season)}.`;
+  return `Sign-ups close ${when} at ${timeWords(at)}.`;
 }
 
 /** Days, hours, minutes, seconds to an instant (all 0 once it has passed). @param {number} now @param {number} at */
@@ -319,7 +350,7 @@ export function checkSignup(form, season, { others = 0, emailOptional = false } 
   const p = form.parent || {};
   const parent = { name: oneLine(p.name, GP_NAME_MAX * 2), email: cleanEmail(p.email) };
   if (!parent.name) errors['parent.name'] = 'Type your name.';
-  if (!String(p.email ?? '').trim()) { if (!emailOptional) errors['parent.email'] = 'Type your email. Your car numbers and private link go there.'; }
+  if (!String(p.email ?? '').trim()) { if (!emailOptional) errors['parent.email'] = 'Type your email.'; }
   else if (!parent.email) errors['parent.email'] = 'That email doesn’t look right.';
   if (Object.keys(errors).length) return { ok: false, errors, record: null };
   return { ok: true, errors, record: { v: 1, racers, parent, build: form.build === true } };
@@ -360,10 +391,11 @@ function fold(line) {
 }
 
 /**
- * The calendar events for a sign-up: race day (and build day when ticked). No names.
- * @param {Season} season @param {{ build?: boolean, cars?: number[], which?: 'race' | 'build' | 'checkin' | 'all' }} [o]
+ * The calendar events for a sign-up: car check-in and family race day (and build day when ticked).
+ * No names.
+ * @param {Season} season @param {{ build?: boolean, cars?: number[] }} [o]
  */
-export function gpEvents(season, { build = false, cars = [], which } = {}) {
+export function gpEvents(season, { build = false, cars = [] } = {}) {
   const carWords = cars.length ? `Car${cars.length === 1 ? '' : 's'} ${cars.map((n) => `#${n}`).join(', ')}. ` : '';
   const race = {
     id: 'race', title: 'Awana Grand Prix family race day',
@@ -380,16 +412,12 @@ export function gpEvents(season, { build = false, cars = [], which } = {}) {
     start: churchMs(season.checkin.date, '18:00'), end: churchMs(season.checkin.date, '19:30'),
     where: 'Kennebec Valley Baptist Church', notes: `Leave your car at club to pre-qualify. Or check it in on family race day by ${timeWords(season.checkin.raceDayBy)}. ${GP_PAGE}`,
   };
-  if (which === 'race') return [race];
-  if (which === 'build') return [bd];
-  if (which === 'checkin') return [ci];
-  if (which === 'all') return [bd, ci, race];
-  return build ? [bd, race] : [race];
+  return build ? [bd, ci, race] : [ci, race];
 }
 
 /**
  * An .ics file (CRLF lines, folded). `now` stamps it.
- * @param {Season} season @param {{ build?: boolean, cars?: number[], which?: 'race' | 'build' | 'checkin' | 'all', now?: number }} [o]
+ * @param {Season} season @param {{ build?: boolean, cars?: number[], now?: number }} [o]
  */
 export function icsFor(season, o = {}) {
   const stamp = icsTime(o.now ?? Date.now());
@@ -408,93 +436,34 @@ export function icsFor(season, o = {}) {
 /** @param {unknown} s */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] || c);
 
-/** The race sheets a confirmation may carry (made in the parent's browser; shared/raceSheet.js). */
-export const GP_SHEETS_MAX = 40;
-/** One sheet's PDF at most (a one-racer sheet is about 50 KB). */
-export const GP_SHEET_MAX_BYTES = 512 * 1024;
-/** The sheets attached to one email, together: a sendMail request takes 4 MB in all (base64 adds a third),
- * so the most that goes inline is 2.5 MB of PDF. The rest are named in the email, to download from the link. */
-export const GP_SHEETS_TOTAL_BYTES = 2.5 * 1024 * 1024;
-/** The email's line when the sheets are attached, and when they could not be. */
-export const GP_SHEETS_ATTACHED = 'Your race sheets are attached. Print them and bring them to check-in.';
-export const GP_SHEETS_DOWNLOAD = 'Download your race sheets from your private link.';
-/** The line after the attached sheets when some did not fit in the email. */
-export const GP_SHEETS_REST = 'Download the rest of your race sheets from your private link.';
-const SHEET_NAME_RE = /^(?:\d{3}|TBD) [\p{L}\p{M}\p{N} ,.'’()&-]{1,100}\.pdf$/u;
-
-/**
- * The race sheets a page sent, checked for an email: at most GP_SHEETS_MAX, each a named PDF
- * (sheetFileName's form, "012 Racewell, Zebulon.pdf") whose bytes start "%PDF-", within the
- * size caps. Either all of them, cleaned to Graph's file attachments, or null (then the email
- * says to download them). Nothing here keeps or logs a name. @param {unknown} list
- * @returns {{ name: string, contentBytes: string }[] | null}
- */
-export function cleanSheets(list) {
-  const got = fitSheets(list);
-  return got && !got.rest ? got.files : null;
-}
-
-/**
- * The sheets that fit one email: the same checks as cleanSheets, but the first sheets that fit
- * under GP_SHEETS_TOTAL_BYTES are kept and `rest` says some were left out (the email names them,
- * to download from the link). Null when the list is not usable at all. @param {unknown} list
- * @returns {{ files: { name: string, contentBytes: string }[], rest: boolean } | null}
- */
-export function fitSheets(list) {
-  if (!Array.isArray(list) || !list.length || list.length > GP_SHEETS_MAX) return null;
-  let total = 0;
-  const out = [];
-  for (const s of list) {
-    const name = String(s?.name ?? '');
-    const pdf = String(s?.pdf ?? '');
-    if (!SHEET_NAME_RE.test(name) || !/^[A-Za-z0-9+/]+={0,2}$/.test(pdf) || pdf.length % 4) return null;
-    const bytes = (pdf.length / 4) * 3 - (pdf.endsWith('==') ? 2 : pdf.endsWith('=') ? 1 : 0);
-    if (bytes > GP_SHEET_MAX_BYTES) return null;
-    if (atob(pdf.slice(0, 8)).slice(0, 5) !== '%PDF-') return null;
-    if (total + bytes > GP_SHEETS_TOTAL_BYTES) break;
-    total += bytes;
-    out.push({ name, contentBytes: pdf });
-  }
-  if (!out.length) return null;
-  return { files: out, rest: out.length < list.length };
-}
-
 /** The confirmation's not-me line (gpnotme.js, owner 2026-12-12): only in a confirmation sent to the family's address on file. */
-export const GP_NOT_ME_WORDS = 'Didn’t sign up for this? Your family’s details may have been filled in by someone else. Tap below to cancel it.';
+export const GP_NOT_ME_WORDS = 'Didn’t sign up for this? Tap below to cancel it.';
+/** Whoever holds the link can change the sign-up. */
+export const GP_FORWARD_WORDS = 'Please don’t forward this email. The link in it can change your sign-up.';
 
 /**
- * The confirmation email: subject, plain text and HTML. It takes NO names: the car numbers
- * with their leagues (and which pay the adult fee), the build-day tick, the season and the link;
- * `sheets` adds the race sheets' line: attached, attached with some named to download (`partial`),
- * or download them from the link.
+ * The confirmation email: subject, plain text and HTML, kept short (owner 2026-12-27). It takes NO
+ * names: the car numbers with their leagues (and which pay the adult fee), the build-day tick, the
+ * season and the link. No race sheets: the leaders print those and hand each family theirs.
  * @param {{ season: Season, cars: { n: number | null, league: string, fee?: boolean }[], build: boolean, link: string,
- *   changed?: boolean, sheets?: 'attached' | 'partial' | 'download' | null, notMe?: string }} m
+ *   changed?: boolean, notMe?: string }} m
  * `notMe`: the "This wasn't me" link (gpnotme.js), only in a confirmation to the family's address on file.
  */
-export function gpMail({ season, cars, build, link, changed = false, sheets = null, notMe = '' }) {
+export function gpMail({ season, cars, build, link, changed = false, notMe = '' }) {
   const league = (/** @type {string} */ id) => season.leagues.find((l) => l.id === id)?.name || '';
   const count = `${cars.length} racer${cars.length === 1 ? '' : 's'}`;
   const carNo = (/** @type {number | null} */ n) => (typeof n === 'number' ? `Car #${n}` : 'Car number given at check-in');
   const carLines = cars.map((c) => `${carNo(c.n)}: ${league(c.league)} league`);
-  const fees = cars.filter((c) => c.fee).length;
-  const checkInBy = timeWords(minutesBefore(season.race.at, season.race.checkInMinutes));
-  const dates = [
-    ...(build ? [`Build day: ${dayWords(season.build.date)}, ${timeWords(season.build.from)} to ${timeWords(season.build.to)}, ${season.build.where}. ${GP_BUILD_SAFETY}`] : []),
-    `Car check-in: ${dayWords(season.checkin.date)} during club (leave your car to pre-qualify), or family race day by ${timeWords(season.checkin.raceDayBy)}.`,
-    `Family race day: ${dayWords(season.race.date)}, ${timeWords(season.race.at)} sharp, ${season.race.where}. Cars checked in by ${checkInBy}.`,
-  ];
-  const closeLine = `You can add racers until ${dayWords(season.closes.date, { short: true })} at ${timeWords(season.closes.at)}${closesWhy(season)}.`;
-  const adultLine = fees ? `Adult racers (${season.feeAge} and up): ${GP_FEE_WORDS}` : '';
-  const sheetLine = sheets === 'attached' ? GP_SHEETS_ATTACHED
-    : sheets === 'partial' ? `${GP_SHEETS_ATTACHED} ${GP_SHEETS_REST}`
-      : sheets === 'download' ? GP_SHEETS_DOWNLOAD : '';
+  const fee = feeWords(cars.filter((c) => c.fee).length);
+  const steps = nextSteps(season, { build });
+  const closeLine = `You can add racers until ${dayWords(season.closes.date, { short: true })} at ${timeWords(season.closes.at)}.`;
   const subject = changed ? 'Your Grand Prix sign-up was changed' : "You're signed up for the Awana Grand Prix";
   const lead = changed ? `Your sign-up now has ${count}.` : `You signed up ${count} for the Awana Grand Prix ${season.season}.`;
   const text = [
-    lead, '', ...carLines, ...(adultLine ? ['', adultLine] : []), '', ...dates, '', ...(sheetLine ? [sheetLine, ''] : []),
-    'Change or cancel your sign-up with your private link:', link, closeLine, '',
+    lead, '', ...carLines, ...(fee ? ['', fee] : []), '', ...steps.map((s) => `${s.label}: ${s.words}`), '',
+    'Change or cancel your sign-up:', link, closeLine, '',
     ...(notMe ? [GP_NOT_ME_WORDS, notMe, ''] : []),
-    'Please don’t forward this email: anyone with the link can change your sign-up.', 'The dates are attached as a calendar file.', '',
+    GP_FORWARD_WORDS, '',
     'Kennebec Valley Baptist Church Awana', GP_PAGE, '',
   ].join('\n');
   const RED = '#EF494A'; const INK = '#1E1E22';
@@ -503,15 +472,14 @@ export function gpMail({ season, cars, build, link, changed = false, sheets = nu
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4"><tr><td align="center" style="padding:16px">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#fff;border-radius:16px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:${INK}">
 <tr><td style="background:${INK};color:#fff;padding:14px 20px;font-weight:bold;font-style:italic;letter-spacing:2px;font-size:14px">AWANA GRAND PRIX ${esc(season.season)}</td></tr>
-<tr><td style="background:${RED};color:#fff;padding:22px 20px"><div style="font-size:30px;font-weight:bold;line-height:1.1">${changed ? 'Sign-up changed' : 'You&#39;re signed up'}</div><div style="font-size:16px;margin-top:6px">${esc(lead)}</div></td></tr>
+<tr><td style="background:${RED};color:#fff;padding:22px 20px"><div style="font-size:28px;font-weight:bold;line-height:1.15">${esc(changed ? lead : `You signed up ${count}.`)}</div></td></tr>
 <tr><td style="padding:16px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${chips}</tr></table></td></tr>
-${adultLine ? `<tr><td style="padding:0 20px 8px;font-size:15px">${esc(adultLine)}</td></tr>` : ''}
-<tr><td style="padding:4px 20px 8px;font-size:15px;line-height:1.5">${dates.map((d) => `<p style="margin:0 0 8px">${esc(d)}</p>`).join('')}</td></tr>
-${sheetLine ? `<tr><td style="padding:0 20px 8px;font-size:15px;font-weight:bold">${esc(sheetLine)}</td></tr>` : ''}
+${fee ? `<tr><td style="padding:0 20px 8px;font-size:15px;line-height:1.4">${esc(fee)}</td></tr>` : ''}
+<tr><td style="padding:4px 20px 8px;font-size:15px;line-height:1.4">${steps.map((s) => `<p style="margin:0 0 10px"><b>${esc(s.label)}</b><br>${esc(s.words).replace(/(\d) (AM|PM)\b/g, '$1&nbsp;$2')}</p>`).join('')}</td></tr>
 <tr><td style="padding:8px 20px 4px"><a href="${esc(link)}" style="display:inline-block;background:${INK};color:#fff;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:10px">Change or cancel my sign-up</a></td></tr>
 <tr><td style="padding:8px 20px 0;font-size:13px;color:#555">${esc(closeLine)}</td></tr>
 ${notMe ? `<tr><td style="padding:14px 20px 6px"><div style="border:2px solid ${INK};border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.4">${esc(GP_NOT_ME_WORDS)}<br><a href="${esc(notMe)}" style="display:inline-block;margin-top:10px;background:${RED};color:#fff;text-decoration:none;font-weight:bold;padding:10px 16px;border-radius:10px">This wasn&#39;t me</a></div></td></tr>` : ''}
-<tr><td style="padding:8px 20px 20px;font-size:13px;color:#555">Please don&#39;t forward this email: anyone with the link can change your sign-up. The dates are attached as a calendar file.<br>Kennebec Valley Baptist Church Awana<br><a href="${GP_PAGE}" style="color:#555">${GP_PAGE}</a></td></tr>
+<tr><td style="padding:8px 20px 20px;font-size:13px;color:#555">${esc(GP_FORWARD_WORDS)}<br><br>Kennebec Valley Baptist Church Awana<br><a href="${GP_PAGE}" style="color:#555">${GP_PAGE}</a></td></tr>
 </table></td></tr></table></body></html>`;
   return { subject, text, html };
 }

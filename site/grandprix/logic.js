@@ -4,7 +4,7 @@
 // and the tests and site/build.mjs import from the repo), so this file runs the same in a
 // browser, in node --test and at build time.
 
-/** Where the parent's own link is kept, only if they tick "Keep my link on this phone". */
+/** Where the parent's own link is kept on their phone (app.js finish). */
 export const LINK_STORE = 'awanaGrandPrixLink.v1';
 
 /**
@@ -23,6 +23,7 @@ export function seasonTokens(season, gp) {
     checkInMinutes: String(season.race.checkInMinutes),
     buildDay: gp.dayWords(season.build.date),
     buildDayShort: gp.dayWords(season.build.date, { short: true }),
+    buildHours: gp.rangeWords(season.build.from, season.build.to),
     buildFrom: gp.timeWords(season.build.from),
     buildTo: gp.timeWords(season.build.to),
     buildWhere: season.build.where,
@@ -42,15 +43,12 @@ export function seasonTokens(season, gp) {
     feeAge: String(season.feeAge),
     fee: gp.GP_ADULT_FEE,
     ...Object.fromEntries(gp.leagueChoices(season).map((c) => [`choice_${c.value.replace('-', '_')}`, c.label])),
-    feeWords: gp.GP_FEE_WORDS,
     buildSafety: gp.GP_BUILD_SAFETY,
     perSignup: String(gp.GP_RACERS_PER_SIGNUP),
     purgeDays: String(gp.GP_PURGE_DAYS),
     season: season.season,
   };
 }
-
-
 
 /** The same words with "2 PM" kept on one line (a no-break space; for the page only). @param {string} words */
 export const keepTimes = (words) => String(words).replace(/(\d) (AM|PM)\b/g, '$1\u00a0$2');
@@ -59,8 +57,8 @@ export const keepTimes = (words) => String(words).replace(/(\d) (AM|PM)\b/g, '$1
 export function closedWords(why, closes) {
   switch (why) {
     case 'not-set-up': return { title: 'Sign-ups open soon', text: 'Check back in a few days.' };
-    case 'deadline': return { title: 'Sign-ups are closed', text: `Sign-ups closed ${closes}. The FAQs have the family race day times and rules.` };
-    case 'full': return { title: 'Sign-ups are full', text: 'Every spot is taken this year. The FAQs have the family race day times and rules.' };
+    case 'deadline': return { title: 'Sign-ups are closed', text: `Sign-ups closed ${closes}. The FAQs have the times and rules.` };
+    case 'full': return { title: 'Sign-ups are full', text: 'Every spot is taken this year. The FAQs have the times and rules.' };
     case 'closed': return { title: 'Sign-ups are paused', text: 'Leaders have paused sign-ups for now. Check back later.' };
     case 'link-unavailable': return { title: 'We can’t open your sign-up right now', text: 'Check your connection, then try again.' };
     default: return { title: 'We can’t reach the sign-up right now', text: 'Check your connection, then try again.' };
@@ -81,24 +79,19 @@ export function problemWords(status, body) {
   return 'That didn’t go through. Try again.';
 }
 
-/** The words for how the email went. @param {string} mailed */
-export function mailWords(mailed) {
-  if (mailed === 'sent') return 'We emailed you your car numbers, the dates and your private link.';
-  if (mailed === 'off') return 'We can’t send emails yet, so save your private link below.';
-  if (mailed === 'limit') return 'Saved. We didn’t send another email, since this sign-up has had a few already.';
-  return 'The email didn’t go out, so save your private link below.';
-}
-
 /**
- * The form's one note about the fee: "Adults 19 and up are $5 each, paid at the check-in desk any
- * Wednesday night before the race." or, for two or more, "2 adults: $10, paid at ...". '' for none.
- * @param {number} n racers who pay @param {any} season @param {any} gp shared/grandPrix.js
+ * The finish screen's one line about the email, and whether one went out. Without one the page shows
+ * the private link under these words, since it is then the only way back to the sign-up.
+ * @param {string} typed how the email to the typed address went @param {string[]} [onFile] the masked addresses on file it went to
+ * @param {number} [cars] how many cars were signed up
+ * @returns {{ sent: boolean, words: string }}
  */
-export function feeTotalWords(n, season, gp) {
-  if (!n) return '';
-  const paid = 'paid at the check-in desk any Wednesday night before the race.';
-  const each = Number(String(gp.GP_ADULT_FEE).replace(/[^0-9.]/g, '')) || 0;
-  return n === 1 ? `Adults ${season.feeAge} and up are ${gp.GP_ADULT_FEE} each, ${paid}` : `${n} adults: $${each * n}, ${paid}`;
+export function mailWords(typed, onFile = [], cars = 2) {
+  if (typed === 'sent' || onFile.length) {
+    const who = onFile.length ? `${andWords([...(typed === 'sent' ? ['you'] : []), ...onFile])} ` : '';
+    return { sent: true, words: `We emailed ${who}your car number${cars === 1 ? '' : 's'} and a link to make changes.` };
+  }
+  return { sent: false, words: `${typed === 'limit' ? 'We didn’t send another email.' : 'We couldn’t send your email.'} Save this link to make changes.` };
 }
 
 /** "Car #4", "Cars #4 and #5", "Cars #4, #5 and #6". @param {number[]} ns */
@@ -178,12 +171,10 @@ export function siblingWords(s, last, season) {
 }
 
 /** The question over the chips. @param {string} last */
-export const siblingQuestion = (last) => `Signing up more of the ${last} family?`;
+export const siblingQuestion = (last) => `More of the ${last} family?`;
 
-/** Where the confirmation goes, for a match. @param {string[]} emails */
-export function siblingMailWords(emails) {
-  return emails.length ? `We'll send the confirmation to ${andWords(emails)}. Type an email below too if you want it there as well.` : '';
-}
+/** Where the confirmation goes, for a match: said once, in the parent section. @param {string[]} emails */
+export const siblingMailWords = (emails) => (emails.length ? `We’ll email ${andWords(emails)}.` : '');
 
 /**
  * Must the parent type an email? Not when the family's email on file gets the confirmation,
@@ -195,10 +186,10 @@ export function emailNeeded(match, pickedParents) {
   return pickedParents.some((g) => !g.email);
 }
 
-/** "Not my family" (owner 2026-12-12): the link's words under the family's suggestions. */
 /** Shown when a typed name is already on a sign-up (the lookup's `signedUp`). */
-export const SIGNED_UP_WORDS = 'This family is already signed up. Use the link in your confirmation email to add or change racers.';
+export const SIGNED_UP_WORDS = 'You’re already signed up. Use the link in your email to make changes.';
 
+/** "Not my family" (owner 2026-12-12): the link's words under the family's suggestions. */
 export const NOT_MINE = 'Not my family';
 
 /**

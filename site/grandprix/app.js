@@ -3,16 +3,17 @@
 // sent: the leaders' copy to the Grand Prix public key, the parent's copy to a fresh key that
 // lives only in the private link's #fragment. The Worker gets the sealed copies, the leagues,
 // the build-day tick, which racers pay the adult fee, and (for the confirmation email only) the address and
-// the link. Nothing is stored on the device except, if the parent ticks it, their own link.
+// the link. Nothing is stored on the device except the parent's own link.
+// The race sheets are the leaders': printed downstairs by the print job after each sign-up and handed
+// to the family (owner 2026-12-27), so this page never offers, sends or mentions one.
 
 import * as gp from './shared/grandPrix.js';
 import { editLink, newSignupSecrets, openAsParent, parseEditHash, sealForLeaders, sealForParent } from './shared/grandPrixCrypto.js';
 import { lookupReady, nameLooksComplete, normalizeName } from './shared/gpHousehold.js';
-import { raceSheetsPdf, sheetFileName } from './shared/raceSheet.js';
 import { gpCall, gpPrintJob, gpUpdateJob } from './shared/gpPrintJob.js';
 import {
-  LINK_STORE, andWords, carsWords, changeRacers, checkWords, closedWords, fieldId, keepTimes, mailWords, problemWords, seasonTokens,
-  siblingLast, siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer, emailNeeded, feeTotalWords, notMineQuestion, SIGNED_UP_WORDS,
+  LINK_STORE, carsWords, changeRacers, checkWords, closedWords, fieldId, keepTimes, mailWords, problemWords, seasonTokens,
+  siblingLast, siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer, emailNeeded, notMineQuestion, SIGNED_UP_WORDS,
 } from './logic.js';
 
 const API = typeof window.gpApiBase === 'string' ? window.gpApiBase : '/api';
@@ -50,16 +51,16 @@ let lookupSentAt = -Infinity;
 /** The pause in typing before asking (owner 2026-12-11: "after I typed in Sophia sim it should have done that"). */
 const LOOKUP_PAUSE_MS = 400;
 const LOOKUP_GAP_MS = 2000;
-/** How long the sign-up waits for the race sheet files before sending the email without them. */
-const SHEETS_WAIT_MS = 15000;
 /** How long a read may take, and the least time between two tries the page makes by itself. */
 const READ_WAIT_MS = 15000;
 const RETRY_GAP_MS = 3000;
-/** A changed sign-up: the record and car numbers as they were opened, to send only changed racers' sheets. */
+/** A changed sign-up: the record and car numbers as they were opened, for the leaders' rows. */
 let editRecord = null;
 /** @type {(number | null)[]} */ let editCars = [];
 let busy = false;
 /** @type {number[]} */ let lastCars = [];
+/** Is the family coming to build day (the sign-up as last saved)? */
+let lastBuild = false;
 
 async function api(method, path, body, token) {
   // A read gives up after a while, so a weak signal ends in "Try again", not a wait with no end.
@@ -127,7 +128,7 @@ function fillLeagues(sel, value = sel.value) {
 function drawFee(_row) {
   const n = rows.filter((r) => values(r).league === 'adult-pay').length;
   $('fee-total').hidden = !n;
-  $('fee-total').textContent = feeTotalWords(n, season, gp);
+  $('fee-total').textContent = gp.feeWords(n);
   // The sticky dock grows with the note: what a parent scrolls to stays clear of it.
   const dock = document.querySelector('.dock');
   if (dock) document.documentElement.style.scrollPaddingBottom = `${Math.max(132, dock.getBoundingClientRect().height + 40)}px`;
@@ -204,11 +205,6 @@ function addSibling(sib, { animate = false, car = null } = {}) {
   sel.addEventListener('change', () => { clearError(sel); drawFee(row); });
   drawFee(row);
   el.querySelector('.sib-name').textContent = sib.mask;
-  if (sib.parent) {
-    const mail = el.querySelector('.sib-mail');
-    mail.hidden = !sib.email;
-    mail.textContent = sib.email ? `We'll send the confirmation to ${sib.email}.` : '';
-  }
   carTag(el, car);
   el.querySelector('.racer-remove').addEventListener('click', () => removeRacer(row));
   if (animate && !reduced()) el.classList.add('is-new');
@@ -275,12 +271,33 @@ function dropMatch() {
   if (!match) return;
   const sel = match.row.el.querySelector('[data-k="league"]');
   if (sel && sel.dataset.auto) { sel.value = ''; delete sel.dataset.auto; drawFee(match.row); }
-  match = null;
-  contact = null;
-  $('parents').hidden = true;
+  forgetFamily();
   drawParent();
   drawEmail();
   drawSiblings();
+}
+
+/** The family on file out of the page's memory, and its choices off the screen. */
+function forgetFamily() {
+  if (contact) $('p-name').value = '';   // it held their mask
+  match = null;
+  contact = null;
+  for (const id of ['sibs', 'parents', 'contacts']) $(id).hidden = true;
+  drawNotMine();
+}
+
+/**
+ * One "Not my family" on screen at a time: in the first of the family's boxes that shows, else
+ * (the chips all used up, a grown-up's own name on file) by the email line. Never missing while a
+ * family is matched.
+ */
+function drawNotMine() {
+  let shown = !match;
+  for (const b of document.querySelectorAll('[data-not-mine]')) {
+    const box = b.closest('.sibs');
+    b.hidden = shown || Boolean(box && box.hidden);
+    if (!b.hidden) shown = true;
+  }
 }
 
 /**
@@ -378,6 +395,11 @@ function drawSignedUp(on) {
 }
 
 function drawSiblings(fresh = false) {
+  drawSibs(fresh);
+  drawNotMine();
+}
+
+function drawSibs(fresh) {
   const box = $('sibs');
   if (!match) { box.hidden = true; return; }
   const offer = rows.length >= gp.GP_RACERS_PER_SIGNUP ? [] : siblingsToOffer(match, typedRows().map(values), rows.filter((r) => r.sib).map((r) => r.sib.pick));
@@ -392,7 +414,6 @@ function drawSiblings(fresh = false) {
     });
     return b;
   }));
-  $('sibs-mail').textContent = match.emails.length ? `We'll send the confirmation to ${andWords(match.emails)}.` : '';
   if (box.hidden) {
     box.hidden = false;
     if (fresh && !reduced()) { box.classList.remove('is-new'); void box.offsetWidth; box.classList.add('is-new'); }
@@ -409,7 +430,6 @@ function setAdult(row, on) {
   delete sel.dataset.auto;
   sel.closest('.field').hidden = on;
   if (on) clearError(sel);
-  row.el.querySelector('.adult-note').hidden = !on;
   drawFee(row);
   clearTimeout(lookupTimer);
   leagueChanged(row);
@@ -432,16 +452,18 @@ function openParents() {
   const pickParent = (g) => {
     addSibling({ mask: g.name, league: 'adult', pick: g.pick, sealed: g.sealed, parent: true, email: g.email || '', choice: 'adult-pay' }, { animate: true });
     $('parents').hidden = true;
+    drawNotMine();
     $('add-parent').focus();
   };
   $('parents-row').replaceChildren(
     ...offer.map((g) => Object.assign(document.createElement('button'), { type: 'button', className: 'sib-chip', textContent: `+ ${g.name}`, onclick: () => pickParent(g) })),
     Object.assign(document.createElement('button'), {
       type: 'button', className: 'sib-chip', textContent: 'Someone else',
-      onclick: () => { $('parents').hidden = true; addRacer({}, { focus: true, animate: true }); },
+      onclick: () => { $('parents').hidden = true; drawNotMine(); addRacer({}, { focus: true, animate: true }); },
     }),
   );
   $('parents').hidden = false;
+  drawNotMine();
   $('parents-row').querySelector('button').focus();
 }
 
@@ -457,12 +479,13 @@ function isAdultRow(row) {
  * league, you should auto fill their name in the parent section. If only an adult is listed,
  * gray out the parent name"). An adult racer's name fills the name field while it is empty or
  * still holds an earlier fill, never over what was typed. Only grown-ups racing: racer 1's name,
- * grayed out. A family matched: its parents on file as masked one-tap choices.
+ * grayed out. A family matched: its parents on file as masked one-tap choices, and once one is
+ * picked the name field is put away (the filled chip says who).
  */
 function drawParent() {
   const input = $('p-name');
-  const note = $('p-name-note');
-  if (edit) { input.disabled = false; note.hidden = true; $('contacts').hidden = true; return; }
+  $('p-name-field').hidden = false;
+  if (edit) { input.disabled = false; $('contacts').hidden = true; return; }
   const only = rows.length > 0 && !rows[0].sib && rows.every((r) => (r.sib ? Boolean(r.sib.parent) : isAdultRow(r)));
   if (only) contact = null;
   const source = only ? rows[0] : typedRows().find(isAdultRow);
@@ -476,8 +499,7 @@ function drawParent() {
   }
   input.disabled = only || Boolean(contact);
   if (input.disabled || (name && input.value === name)) clearError(input);
-  note.hidden = !(only || contact);
-  note.textContent = only ? 'You’re signing yourself up.' : contact ? 'From your family’s record.' : '';
+  $('p-name-field').hidden = Boolean(contact);
   drawContacts(only);
 }
 
@@ -485,8 +507,8 @@ function drawParent() {
 function drawContacts(only) {
   const box = $('contacts');
   const list = !only && match && !match.adult ? match.parents.filter((g) => g.sealed && g.pick) : [];
-  if (!list.length) { box.hidden = true; return; }
-  const pick = (g) => { contact = g; drawParent(); drawEmail(); };
+  if (!list.length) { box.hidden = true; drawNotMine(); return; }
+  const pick = (g) => { contact = g; drawParent(); drawEmail(); $('contacts-row').querySelector('[aria-pressed="true"]')?.focus(); };
   const other = () => {
     if (contact) { contact = null; $('p-name').value = ''; }
     drawParent(); drawEmail();
@@ -500,6 +522,7 @@ function drawContacts(only) {
     Object.assign(document.createElement('button'), { type: 'button', className: 'contact-chip', textContent: 'Someone else', onclick: other }),
   );
   box.hidden = false;
+  drawNotMine();
 }
 
 /** The contact email: hidden and optional when the family's email on file gets the confirmation. */
@@ -509,8 +532,8 @@ function drawEmail() {
   $('p-email-field').hidden = !shown;
   $('p-email-opt').hidden = need;
   $('p-email-onfile').hidden = need || !match;
-  $('p-email-onfile-words').textContent = !need && match ? siblingMailWords(contact && contact.email ? [contact.email] : match.emails).split('. ')[0] + '.' : '';
-  $('p-email-hint').textContent = need ? 'Your car numbers and private change link go here.' : 'We’ll send it here too.';
+  $('p-email-show').hidden = shown;
+  $('p-email-onfile-words').textContent = !need && match ? siblingMailWords(contact && contact.email ? [contact.email] : match.emails) : '';
   if (need) $('p-email').setAttribute('required', ''); else $('p-email').removeAttribute('required');
   if (!shown || (!need && !$('p-email').value)) clearError($('p-email'));
 }
@@ -612,46 +635,37 @@ async function submit(e) {
   const btn = $('submit');
   btn.disabled = true;
   btn.textContent = edit ? 'Saving…' : 'Signing up…';
+  // The leaders' print job needs these files: on their way while the sign-up is.
+  if (!edit) loadSheetKit().catch(() => {});
   try {
     const secrets = edit || newSignupSecrets();
     const leaders = await sealForLeaders(info.pub, secrets.id, c.record);
     const parent = await sealForParent(secrets.key, secrets.id, c.record);
     if (!leaders || !parent) { $('form-error').textContent = 'Some names are too long. Shorten them and try again.'; return; }
     const email = c.record.parent.email;
-    // The confirmation waits until the car numbers are back and the race sheets are made (mailLater, then /mail).
-    const common = { build: c.record.build, leaders, parent, ...(email ? { mail: { email, key: secrets.key }, mailLater: true } : {}) };
+    // The Worker sends the confirmation with the sign-up itself: nothing more to wait for or to lose here.
+    const common = { build: c.record.build, leaders, parent, ...(email ? { mail: { email, key: secrets.key } } : {}) };
     const before = edit ? editRecord : null;
     const res = edit
       ? await api('PUT', `/v1/grandprix/signups/${secrets.id}`, { ...common, racers: changeRacers(rows, c.plain) }, secrets.token)
       : await api('POST', '/v1/grandprix/signups', { id: secrets.id, token: secrets.token, website: $('website').value, ...common, racers: c.plain });
     if (res.status !== 200 || !res.body) { $('form-error').textContent = problemWords(res.status, res.body); return; }
-    // The race sheets of the racers typed here (a changed sign-up: only those new or changed), made on
-    // this phone, go with the confirmation: to the email typed, else to the family's email on file.
-    const link = editLink(secrets, `${location.origin}${location.pathname}`);
-    const wantSheets = Boolean(email) || Boolean(match && match.household);
-    btn.textContent = 'Sending your email…';
-    const sheets = wantSheets ? await sheetsForMail(c.record, res.body.cars || [], link, before) : [];
-    const answer = { ...res.body };
-    if (res.body.mailed === 'later') {
-      const m = await api('POST', `/v1/grandprix/signups/${secrets.id}/mail`, { mail: { email, key: secrets.key }, sheets }, secrets.token);
-      answer.mailed = m.status === 200 && m.body ? m.body.mailed : 'failed';
-      answer.sheets = m.status === 200 && m.body ? m.body.sheets : 'none';
-    }
     // The family on file gets the confirmation too (with the children's full names: their own address).
     let onFile = null;
     if (match && match.household) {
       const r = await api('POST', '/v1/grandprix/lookup/confirm', {
         id: secrets.id, household: match.household, key: secrets.key,
-        picks: rows.filter((x) => x.sib && x.sib.pick).map((x) => x.sib.pick), ...(email ? { skip: email } : { sheets }), ...(contact ? { contact: contact.pick } : {}),
+        picks: rows.filter((x) => x.sib && x.sib.pick).map((x) => x.sib.pick), ...(email ? { skip: email } : {}), ...(contact ? { contact: contact.pick } : {}),
       }, secrets.token);
       onFile = r.status === 200 && r.body ? r.body : null;
     }
     // The leaders' print job (gpPrintJob.js, routes.md 10.33): the downstairs copier stack and the
     // Drive sheet for a new sign-up, the names again for a change. Not waited for.
     const job = { call: gpCall(API, secrets.token), id: secrets.id, racers: c.record.racers, cars: res.body.cars || [], email };
+    const household = match ? match.household : '';
     if (before) gpUpdateJob({ ...job, prev: editCars }).catch(() => {});
-    else loadSheetKit().then((kit) => gpPrintJob({ ...job, season, kit, household: match ? match.household : '' })).catch(() => {});
-    finish(answer, secrets, c.record, Boolean(edit), onFile);
+    else loadSheetKit().then((kit) => gpPrintJob({ ...job, season, kit, household })).catch(() => {});
+    finish(res.body, secrets, c.record, Boolean(edit), onFile);
   } finally {
     busy = false;
     btn.disabled = false;
@@ -662,6 +676,7 @@ async function submit(e) {
 function finish(answer, secrets, record, changed, onFile = null) {
   const cars = answer.cars || [];
   lastCars = cars.map((x) => x.n).filter((n) => typeof n === 'number');
+  lastBuild = record.build === true;
   rows.forEach((row, i) => { row.car = cars[i] ? cars[i].n : null; });
   edit = secrets;
   editRecord = record;
@@ -679,24 +694,26 @@ function finish(answer, secrets, record, changed, onFile = null) {
     return li;
   }));
   list.setAttribute('aria-label', carsWords(lastCars));
-  $('done-script').textContent = changed ? 'Saved' : 'You’re in!';
-  $('done-title').textContent = changed ? 'Your changes are saved' : 'See you on family race day';
-  const typedMail = answer.mailed && answer.mailed !== 'none' ? mailWords(answer.mailed) : '';
-  const fileMail = onFile && onFile.mailed === 'sent' && onFile.to?.length ? `We emailed your car numbers, the dates and your private link to ${andWords(onFile.to)}.` : '';
-  const sheetsMail = ['attached', 'partial'].includes(answer.sheets) || ['attached', 'partial'].includes(onFile?.sheets) ? 'Your race sheets are in that email too.' : '';
-  $('done-mail').textContent = [fileMail, answer.mailed === 'sent' && fileMail ? 'Also sent to the email you typed.' : typedMail, sheetsMail].filter(Boolean).join(' ') || mailWords('failed');
-  const fees = cars.filter((x) => x.fee).length;
-  $('done-fee').hidden = !fees;
-  $('done-fee').textContent = fees ? `${fees === 1 ? 'One racer is' : `${fees} racers are`} ${season.feeAge} or older: ${gp.GP_FEE_WORDS}` : '';
+  $('done-title').textContent = changed ? 'Saved' : 'You’re in!';
+  const mail = mailWords(answer.mailed, onFile && onFile.mailed === 'sent' ? onFile.to || [] : [], cars.length);
+  $('done-mail').textContent = mail.words;
   const link = editLink(secrets, `${location.origin}${location.pathname}`);
   $('link').value = link;
+  $('copy').textContent = 'Copy';
+  // The link is in the email. Shown here only when none went out: then it is the only way back in.
+  $('linkbox').hidden = mail.sent;
   // Always kept on this phone (owner 2026-12-11), so the parent finds the sign-up again here.
   try { localStorage.setItem(LINK_STORE, link); } catch { /* private mode: nothing kept */ }
-  showKept();
-  drawSheets($('done-sheets'), record, cars, link, onFile && onFile.mailed === 'sent' ? onFile.to || [] : []);
+  const fees = cars.filter((x) => x.fee).length;
+  $('done-fee').hidden = !fees;
+  $('done-fee').textContent = gp.feeWords(fees);
+  $('next').replaceChildren(...gp.nextSteps(season, { build: lastBuild }).map((s) => {
+    const li = document.createElement('li');
+    li.append(Object.assign(document.createElement('b'), { textContent: s.label }), ' ', Object.assign(document.createElement('span'), { textContent: keepTimes(s.words) }));
+    return li;
+  }));
   $('signup').hidden = true;
   $('done').hidden = false;
-  $('dates').hidden = false;
   if (!reduced() && typeof navigator.vibrate === 'function') { try { navigator.vibrate([25, 40, 60]); } catch { /* not allowed */ } }
   $('done').focus({ preventScroll: true });
   $('done').scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
@@ -709,15 +726,9 @@ function storedLink() {
   } catch { return ''; }
 }
 
-function showKept() {
-  const kept = storedLink() === $('link').value;
-  $('kept').textContent = kept ? 'Saved on this phone so you can find your sign-up again.' : 'Not saved on this phone.';
-  $('forget').hidden = !kept;
-}
+// ── the leaders' print job's files ──────────────────────────────────────────
 
-// ── race sheets (made on this phone: a child's name never leaves it for this) ─────
-
-/** The sheet files, loaded once and only when a sheet is asked for (this site's own copies). */
+/** What the leaders' stack is drawn with (gpPrintJob), loaded once (this site's own copies). */
 let sheetKit = null;
 function loadSheetKit() {
   if (sheetKit) return sheetKit;
@@ -736,87 +747,6 @@ function loadSheetKit() {
   return sheetKit;
 }
 
-/** Hand a PDF to the phone: a download (iPhone Safari opens it to share or print). */
-function savePdf(bytes, name) {
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: name });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
-
-/**
- * The race sheet buttons: one per racer typed on this phone, and one for all of them. A brother,
- * sister or parent picked from the family on file is only a mask here, so their sheet is the
- * leaders' to print. @param {HTMLElement} box @param {any} record @param {any[]} cars @param {string} link
- */
-function drawSheets(box, record, cars, link, onFileTo = []) {
-  const row = box.querySelector('.sheets-row');
-  const typed = record.racers.map((r, i) => ({ r, car: cars[i] })).filter((x) => !x.r.sib && x.car);
-  const racers = typed.map(({ r, car }) => ({ first: r.first, last: r.last, league: r.league, pays: Boolean(r.pays), car: typeof car.n === 'number' ? car.n : null }));
-  const make = async (list, name, btn) => {
-    const was = btn.textContent;
-    btn.disabled = true;
-    btn.textContent = 'Making the PDF…';
-    try {
-      const kit = await loadSheetKit();
-      const bytes = await raceSheetsPdf({ ...kit, season, racers: list, link });
-      savePdf(bytes, name);
-      btn.textContent = was;
-    } catch {
-      btn.textContent = 'That didn’t work. Try again.';
-    } finally { btn.disabled = false; }
-  };
-  const buttons = racers.map((r) => {
-    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn--ink', textContent: `Race sheet for ${r.first} (PDF)` });
-    b.addEventListener('click', () => make([r], sheetFileName(r), b));
-    return b;
-  });
-  if (racers.length > 1) {
-    const all = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn--cal', textContent: 'All race sheets (PDF)' });
-    all.addEventListener('click', () => make(racers, `Grand Prix ${season.season} race sheets.pdf`, all));
-    buttons.push(all);
-  }
-  // A brother, sister or parent picked from the family on file: their sheet is made by the leaders' print job
-  // and emailed to the family's address on file.
-  const masked = record.racers.filter((r) => r.sib).map((r) => Object.assign(document.createElement('p'), {
-    className: 'note', textContent: onFileTo.length ? `${r.mask}: race sheet coming by email to ${andWords(onFileTo)}.` : `${r.mask}: the leaders print this race sheet.`,
-  }));
-  row.replaceChildren(...buttons, ...masked);
-  box.hidden = !buttons.length && !masked.length;
-}
-
-/** Bytes as base64, in pieces (a sheet is about 50 KB). @param {Uint8Array} bytes */
-function toBase64(bytes) {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-
-/**
- * The race sheets for the confirmation email: one PDF per racer typed on this phone (a changed
- * sign-up: only the racers new or changed since `before`), as the Worker takes them. [] when they
- * could not be made in time; the email then says to download them from the link.
- * @param {any} record @param {any[]} cars @param {string} link @param {any} before
- */
-async function sheetsForMail(record, cars, link, before) {
-  const same = (a, b) => a && b && a.first === b.first && a.last === b.last && a.league === b.league && Boolean(a.pays) === Boolean(b.pays);
-  const racers = record.racers.map((r, i) => ({ r, car: cars[i] })).filter((x) => !x.r.sib && x.car)
-    .filter(({ r, car }) => !before || !before.racers.some((o, j) => same(o, r) && editCars[j] === car.n))
-    .map(({ r, car }) => ({ first: r.first, last: r.last, league: r.league, pays: Boolean(r.pays), car: typeof car.n === 'number' ? car.n : null }))
-    .slice(0, gp.GP_SHEETS_MAX);
-  if (!racers.length) return [];
-  try {
-    const kit = await Promise.race([loadSheetKit(), new Promise((_, no) => setTimeout(() => no(new Error('slow')), SHEETS_WAIT_MS))]);
-    const out = [];
-    for (const r of racers) out.push({ name: sheetFileName(r), pdf: toBase64(await raceSheetsPdf({ ...kit, season, racers: [r], link })) });
-    return out;
-  } catch {
-    return [];
-  }
-}
-
 // ── changing a sign-up ──────────────────────────────────────────────────────
 
 /** The private link's answer: true = settled (opened, or the link is no good), false = no answer, worth another try. */
@@ -824,21 +754,21 @@ async function openEdit(secrets) {
   edit = secrets;
   $('edit-banner').hidden = false;
   $('cancel').hidden = false;
-  $('signup-title').textContent = 'Your sign-up';
+  $('signup-title').hidden = true;   // the form's own heading says it
   const res = await api('GET', `/v1/grandprix/signups/${secrets.id}`, null, secrets.token);
   if (noAnswer(res)) return false;
   linkLocked = res.status === 429;
-  $('signup-lede').className = 'lede';
   const record = res.status === 200 && res.body ? await openAsParent(secrets.key, secrets.id, res.body.parent) : null;
   if (!record) {
+    $('signup-lede').className = 'lede';
     $('signup-lede').textContent = res.status === 200 ? 'This link’s key doesn’t open the sign-up. Check you copied the whole link.' : problemWords(res.status, res.body);
     $('form').hidden = true;
     return true;
   }
   if (res.body.season) season = gp.sanitizeSeason(res.body.season);
   fillTokens();
-  $('signup-lede').textContent = `${carsWords(res.body.cars.map((x) => x.n).filter((n) => typeof n === 'number'))}. ${res.body.open ? '' : 'Sign-ups have closed, so you can change names or cancel but not add a racer.'}`.trim();
-  $('dates').hidden = false;
+  waiting('');
+  if (!res.body.open) { $('signup-lede').className = 'lede'; $('signup-lede').textContent = 'Sign-ups have closed. You can change names or cancel, but not add a racer.'; }
   $('racers').replaceChildren();
   rows = [];
   record.racers.forEach((r, i) => {
@@ -851,12 +781,32 @@ async function openEdit(secrets) {
   $('p-name').value = record.parent.name;
   $('p-email').value = record.parent.email;
   $('build').checked = Boolean(record.build);
-  $('link').value = editLink(secrets, `${location.origin}${location.pathname}`);
-  drawSheets($('edit-sheets'), record, res.body.cars, $('link').value);
   $('forget-edit').hidden = !storedLink();
   if (!res.body.open) $('add').hidden = true;
   $('form').hidden = false;
   return true;
+}
+
+/**
+ * "Change my sign-up" on the finish screen: the change view the private link opens, on this same
+ * page. The family on file and what was typed are forgotten first; the sign-up is read again.
+ */
+async function changeHere() {
+  if (!edit || busy || loading) return;
+  clearTimeout(lookupTimer);
+  forgetFamily();
+  drawSignedUp(false);
+  document.querySelector('.stored')?.remove();
+  for (const el of document.querySelectorAll('#form .err, #form-error')) el.textContent = '';
+  counting = false;
+  $('form').hidden = true;
+  $('done').hidden = true;
+  $('signup').hidden = false;
+  linkSecrets = edit;
+  waiting('Opening your sign-up…');
+  await load();
+  $('signup').scrollIntoView({ behavior: 'auto', block: 'start' });
+  if (!$('form').hidden) $('edit-banner').focus({ preventScroll: true });
 }
 
 let cancelArmed = 0;
@@ -879,12 +829,13 @@ async function cancelSignup() {
   $('cancelled').focus();
 }
 
-// ── the calendar buttons ────────────────────────────────────────────────────
+// ── the calendar button ─────────────────────────────────────────────────────
 
-function downloadIcs(which) {
-  const text = gp.icsFor(season, { which, cars: which === 'race' ? lastCars : [] });
+/** One file: car check-in, family race day, and build day for a family that is coming to it. */
+function downloadIcs() {
+  const text = gp.icsFor(season, { build: lastBuild, cars: lastCars });
   const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar;charset=utf-8' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: `grand-prix-${which}.ics` });
+  const a = Object.assign(document.createElement('a'), { href: url, download: `grand-prix-${season.season}.ics` });
   document.body.append(a);
   a.click();
   a.remove();
@@ -983,9 +934,9 @@ function storedNotice() {
   const link = storedLink();
   if (!link) return;
   const p = document.createElement('p');
-  p.className = 'notice';
-  const a = Object.assign(document.createElement('a'), { href: link, textContent: 'See or change your sign-up' });
-  p.append('You’ve signed up. ', a);
+  p.className = 'notice stored';
+  const a = Object.assign(document.createElement('a'), { className: 'btn btn--quiet', href: link, textContent: 'Change my sign-up' });
+  p.append('You’re signed up.', a);
   $('signup').prepend(p);
 }
 
@@ -1008,9 +959,9 @@ async function start() {
   $('copy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('link').value); $('copy').textContent = 'Copied'; } catch { $('link').select(); }
   });
-  $('forget').addEventListener('click', () => { try { localStorage.removeItem(LINK_STORE); } catch { /* none */ } showKept(); });
   $('forget-edit').addEventListener('click', () => { try { localStorage.removeItem(LINK_STORE); } catch { /* none */ } $('forget-edit').hidden = true; });
-  for (const b of document.querySelectorAll('[data-cal]')) b.addEventListener('click', () => downloadIcs(b.getAttribute('data-cal')));
+  $('calendar').addEventListener('click', downloadIcs);
+  $('change').addEventListener('click', changeHere);
 
   if (!window.isSecureContext || !window.crypto || !window.crypto.subtle) { waiting(''); $('nocrypto').hidden = false; return; }
 

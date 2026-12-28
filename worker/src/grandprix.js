@@ -29,18 +29,20 @@ import { netOf } from './netof.js';
 import { safeEqual } from './crypto.js';
 import { kidOf } from '../../shared/cloud-crypto.js';
 import {
-  GP_RACERS_MAX, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, cleanEmail, closesAt, fitSheets, gpMail, icsFor,
+  GP_RACERS_MAX, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, cleanEmail, closesAt, gpMail, icsFor,
   isLeadersWire, isParentWire, isSecret, isSignupId, purgeAt, raceAt, sanitizeSeason, signupState,
 } from '../../shared/grandPrix.js';
 
 /** The most a sign-up request may send (bytes): two sealed copies of GP_PAD (24 KiB, base64 about 33 KB each) and a few fields. */
 export const GP_BODY_MAX = 96 * 1024;
 /**
- * The most a request carrying race sheets may send (the confirmation's /mail, /lookup/confirm):
- * GP_SHEETS_TOTAL_BYTES as base64 and a few fields. The PDFs are attached and forgotten: never
- * stored, never logged.
+ * The most the confirmation's own requests may send (/mail, /lookup/confirm). Today's page sends a few
+ * fields; one opened before 2026-12-27 still sends the race sheets it made (up to 2.5 MB of PDF as
+ * base64). They are read past: never attached, stored or logged, and its email still goes.
  */
 export const GP_SHEETS_BODY_MAX = 4 * 1024 * 1024;
+/** How long a sign-up waits for Microsoft to take its email: then the page shows the link instead. */
+export const GP_MAIL_WAIT_MS = 10_000;
 /** New sign-ups from one network in an hour, and in a day (a church Wi-Fi fits). */
 export const GP_CREATES_PER_NET_HOUR = 6;
 export const GP_CREATES_PER_NET_DAY = 20;
@@ -237,60 +239,32 @@ export class GrandPrix {
    * @returns {Promise<'sent' | 'off' | 'failed' | 'none' | 'limit'>}
    */
   async sendMail(season, entry, mail, token, changed) {
-    return (await this.mailNow(season, entry, mail, token, changed, undefined)).mailed;
-  }
-
-  /**
-   * The confirmation, with the race sheets the page made when it sent them (`sheets`: the page's
-   * list, checked by fitSheets; undefined = a page that sends none). Sheets that do not pass, or
-   * a send Microsoft refused with them, go out as the same email without them, saying to download
-   * them from the link. @param {any} season @param {any} entry
-   * @param {{ email: string, key: string } | null | undefined} mail @param {string} token @param {boolean} changed @param {unknown} sheets
-   * @returns {Promise<{ mailed: 'sent' | 'off' | 'failed' | 'none' | 'limit', sheets: 'attached' | 'partial' | 'download' | 'none' }>}
-   */
-  async mailNow(season, entry, mail, token, changed, sheets) {
-    const got = sheets === undefined ? null : fitSheets(sheets);
-    const files = got?.files ?? null;
-    const attached = got?.rest ? 'partial' : 'attached';
-    const out = (/** @type {any} */ mailed, /** @type {any} */ how = 'none') => ({ mailed, sheets: how });
-    if (!mail) return out('none');
+    if (!mail) return 'none';
     const cm = this.mail();
-    if (!cm || !cm.configured()) return out('off');
-    if ((entry.mails || 0) >= GP_MAILS_PER_SIGNUP) return out('limit');
+    if (!cm || !cm.configured()) return 'off';
+    if ((entry.mails || 0) >= GP_MAILS_PER_SIGNUP) return 'limit';
     entry.mails = (entry.mails || 0) + 1;
     const link = `https://awana.kvbchurch.org/grandprix/#edit=${entry.id}.${token}.${mail.key}`;
     const ics = icsFor(season, { build: entry.build, cars: entry.cars.map((/** @type {any} */ c) => c.n), now: this.now() });
-    const send = (/** @type {boolean} */ attach) => {
-      const m = gpMail({ season, cars: entry.cars, build: entry.build, link, changed, sheets: sheets === undefined ? null : attach ? attached : 'download' });
-      return cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
-        saveToSentItems: false,   // the private link (and the sheets' names) are not left in the shared mailbox
-        message: {
-          subject: m.subject,
-          body: { contentType: 'html', content: m.html },
-          toRecipients: [{ emailAddress: { address: cleanEmail(mail.email) } }],
-          attachments: [
-            { '@odata.type': '#microsoft.graph.fileAttachment', name: `grand-prix-${season.season}.ics`, contentType: 'text/calendar', contentBytes: btoa(ics) },
-            ...(attach && files ? sheetAttachments(files) : []),
-          ],
-        },
-      });
-    };
-    let r = await send(Boolean(files));
-    let how = files ? attached : sheets === undefined ? 'none' : 'download';
-    if (!r.ok && files) {
-      // Refused with the sheets (too big for Microsoft, a bad file): the same email without them.
-      this.log(`[grandprix] the confirmation with its race sheets was refused (${r.status}); sending it without them`);
-      r = await send(false);
-      how = 'download';
-    }
+    const m = gpMail({ season, cars: entry.cars, build: entry.build, link, changed });
+    const r = await inTime(cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
+      saveToSentItems: false,   // the private link is not left in the shared mailbox
+      message: {
+        subject: m.subject,
+        body: { contentType: 'html', content: m.html },
+        toRecipients: [{ emailAddress: { address: cleanEmail(mail.email) } }],
+        attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: `grand-prix-${season.season}.ics`, contentType: 'text/calendar', contentBytes: btoa(ics) }],
+      },
+    }));
     if (!r.ok) this.log(`[grandprix] the confirmation email was not sent (${r.status})`);
-    return out(r.ok ? 'sent' : 'failed', r.ok ? how : 'none');
+    return r.ok ? 'sent' : 'failed';
   }
 
   /**
-   * POST /v1/grandprix/signups/:id/mail {mail: {email, key}, sheets?} + X-GP-Token: the
-   * confirmation of a sign-up made (or changed) with `mailLater`, once the page has the car
-   * numbers and has made the race sheets. Once per sign-up or change (`mailDue`, marked before
+   * POST /v1/grandprix/signups/:id/mail {mail: {email, key}} + X-GP-Token: the confirmation of a
+   * sign-up made (or changed) with `mailLater`, asked for afterwards. Only a page opened before
+   * 2026-12-27 does this (it made race sheets first; the ones it sends are ignored); today's page
+   * has its email sent with the sign-up itself. Once per sign-up or change (`mailDue`, marked before
    * the send). @param {string} id @param {string|null} token @param {any} b @param {string} ip
    */
   async mailAfter(id, token, b, ip) {
@@ -302,9 +276,9 @@ export class GrandPrix {
     const changed = entry.mailDue === 'changed';
     delete entry.mailDue;
     await doc.save();
-    const res = await this.mailNow(season, entry, b.mail, String(token), changed, b.sheets ?? null);
+    const mailed = await this.sendMail(season, entry, b.mail, String(token), changed);
     await doc.save();
-    return json(res);
+    return json({ mailed });
   }
 
   /** POST /v1/grandprix/signups. @param {any} b @param {string} ip */
@@ -343,7 +317,7 @@ export class GrandPrix {
     entry.tokenHash = await sha256Hex(b.token);
     await this.storage.put(`gp:s:${b.id}`, { leaders: b.leaders, parent: b.parent });
     await doc.save();
-    // A page that makes race sheets asks for the email after (mailAfter), once it has the numbers.
+    // A page opened before 2026-12-27 asks for the email after (mailAfter).
     if (b.mailLater && b.mail) entry.mailDue = 'new';
     const mailed = entry.mailDue ? 'later' : await this.sendMail(season, entry, b.mail, b.token, false);
     await this.reminders?.signedUp(entry, b.mail);   // the address kept sealed for the reminders (gpreminder.js)
@@ -535,9 +509,14 @@ export class GrandPrix {
   }
 }
 
-/** The race sheets as Graph file attachments. @param {{ name: string, contentBytes: string }[]} files */
-export function sheetAttachments(files) {
-  return files.map((f) => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: f.name, contentType: 'application/pdf', contentBytes: f.contentBytes }));
+/**
+ * What Microsoft answered, or a failure once GP_MAIL_WAIT_MS has passed (the email may still go).
+ * @param {Promise<any>} sending
+ */
+export async function inTime(sending) {
+  /** @type {any} */ let timer;
+  const late = new Promise((done) => { timer = setTimeout(() => done({ ok: false, status: 'no answer yet' }), GP_MAIL_WAIT_MS); });
+  try { return await Promise.race([sending, late]); } finally { clearTimeout(timer); }
 }
 
 /** @param {import('./registry.js').Registry} registry @param {any} core the SyncCore */

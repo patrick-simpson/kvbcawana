@@ -1,5 +1,4 @@
-// The Grand Prix page's words: the questions (awana.kvbchurch.org/grandprix/faq/) and the rules
-// (behind the sign-up page's disclosure). ONE data file (owner 2026-12-11: "Build an FAQ page"),
+// The Grand Prix FAQ's words (awana.kvbchurch.org/grandprix/faq/), the rules included. ONE data file (owner 2026-12-11: "Build an FAQ page"),
 // rendered by site/build.mjs into static HTML, so leaders could later edit it in /settings.
 //
 // FACTS ONLY. Every answer comes from what the owner gave (2026-12-11), the earlier years' race
@@ -47,7 +46,7 @@ export const FAQ = [
   },
   {
     id: 'kit', q: 'Where do we get a car kit?',
-    a: ['Kids’ car kits are free. Pick one up at the check-in desk on a Wednesday night. Every car is built from the church’s kit.'],
+    a: ['Kids’ car kits are free. After registering your child, pick up a kit any club night. Every car is built from the church’s kit.'],
   },
   {
     id: 'build-day', q: 'When and where is build day?',
@@ -97,8 +96,7 @@ export const FAQ = [
   {
     id: 'change', q: 'How do I change or cancel my sign-up?',
     a: [
-      'Open the private link from your confirmation email, or the one shown when you signed up. You can change names, ages and your contact details, add or remove a racer, or cancel. New racers can be added until {closes}.',
-      'Your link is saved on the phone you signed up on, so the sign-up page can find your sign-up again there.',
+      'Open the link in your confirmation email, or the sign-up page on the phone you signed up on. You can change names, leagues and your email, add or remove a racer, or cancel. New racers can be added until {closes}.',
     ],
   },
   {
@@ -109,14 +107,6 @@ export const FAQ = [
     id: 'contact', q: 'Who do I ask if I have a question?',
     a: ['Ask Brian Swift or Patrick Simpson, or reply to your confirmation email.'],
   },
-];
-
-/** The rules on the sign-up page (behind a disclosure): the same facts, grouped. */
-export const RULES = [
-  { title: 'Build day', items: ['{buildDay}, {buildFrom} to {buildTo}, {buildWhere}.'] },
-  { title: 'Car check-in', items: ['On {checkinDay}, leave your car at club and Mr. Brian will make sure it’s good to go (parents can watch from about 6:30 to 7:00 PM).', 'Or check in on family race day by {raceDayBy}.'] },
-  { title: 'Car rules', items: FAQ.find((f) => f.id === 'car-rules')?.list || [] },
-  { title: 'Family race day', items: ['{raceDay}, {raceTime} sharp. Cars checked in {checkInMinutes} minutes before.', ...(FAQ.find((f) => f.id === 'race-day')?.list || [])] },
 ];
 
 /** The questions that are published (drafts never are). */

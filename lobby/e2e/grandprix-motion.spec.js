@@ -179,7 +179,7 @@ async function flow(page, w, { reduced }) {
   await page.click('#submit');
   await expect(page.locator('#p-name')).toBeFocused();
   if (reduced) expect(await running(page)).toBe(0);
-  else await saw(page, b3, ['field']);
+  else await saw(page, b3, ['p-name-field']);
   await noOverflow(page);
 
   // Sign up: the mini car laps the button while it waits.

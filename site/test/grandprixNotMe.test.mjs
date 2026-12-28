@@ -70,7 +70,7 @@ test('the build copies it and gives it the sign-up pages\' policy and no-cache',
 });
 
 test('the sign-up page shows one quiet line for a family already signed up', () => {
-  assert.equal(SIGNED_UP_WORDS, 'This family is already signed up. Use the link in your confirmation email to add or change racers.');
+  assert.equal(SIGNED_UP_WORDS, 'You’re already signed up. Use the link in your email to make changes.');
   const html = read('grandprix/index.html');
   assert.match(html, /id="signed-up"[^>]*hidden/);
   const app = read('grandprix/app.js');
