@@ -764,11 +764,11 @@ jobs:
   cleanup:
     # The installer hand-offs (170-650 MB each) live on the release once it
     # is published; kept for their day they filled the account's 0.5 GB of
-    # Actions storage (owner, 2026-10-12). Deleted once the release is done
-    # or skipped; a FAILED release keeps them for their day, so "Re-run
-    # failed jobs" still finds them.
+    # Actions storage (owner, 2026-10-12). Deleted once the release is
+    # published; a run that failed or stopped before that keeps them for
+    # their day, so "Re-run failed jobs" still finds them.
     needs: [release]
-    if: ${{ always() && needs.release.result != 'failure' }}
+    if: ${{ always() && needs.release.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
