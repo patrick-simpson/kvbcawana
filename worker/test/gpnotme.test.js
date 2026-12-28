@@ -3,7 +3,7 @@ import { SyncCore } from '../src/sync.js';
 import { memoryStore, signInV2 } from './helpers.js';
 import { GrandPrix } from '../src/grandprix.js';
 import { GP_NOT_ME_PAGE, familyLabel } from '../src/gpnotme.js';
-import { GP_NOT_ME_WORDS, GP_SEASON_DEFAULT, raceAt } from '../../shared/grandPrix.js';
+import { GP_NOT_ME_WORDS, GP_SEASON_DEFAULT, closesAt, raceAt } from '../../shared/grandPrix.js';
 import { createHistoryKey, keyRing, unwrapPrivateKey } from '../../shared/cloud-crypto.js';
 import { createGrandPrixKey, newSignupSecrets, tokenHash } from '../../shared/grandPrixCrypto.js';
 import { GP_MASK } from '../../shared/gpHousehold.js';
@@ -142,6 +142,21 @@ describe('"This wasn\'t me": the link in the family\'s confirmation', () => {
     expect(again.body).toEqual({ state: 'done' });
     expect(s.dispatches).toHaveLength(1);
     expect(s.mails.length).toBe(before + 2);
+  });
+
+  it('the family is asked to sign up only while they still can', async () => {
+    const words = async (at) => {
+      const s = await setup();
+      const { ask } = await s.confirmed();
+      s.at(at);
+      expect((await s.call('POST', '/v1/grandprix/not-me', { ...ask, cancel: true })).body.mailed).toBe('sent');
+      return s.mails.at(-2).message.body.content;
+    };
+    const close = closesAt(GP_SEASON_DEFAULT);
+    expect(await words(close - 1)).toContain('If your family would like to race, you can sign up at');
+    const after = await words(close);
+    expect(after).toContain('so we cancelled it.');
+    expect(after).not.toContain('sign up at');
   });
 
   it('a wrong token or key opens nothing and counts against the network', async () => {

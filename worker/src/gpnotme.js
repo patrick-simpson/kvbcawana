@@ -35,7 +35,7 @@ import { fail, json } from './http.js';
 import { netOf } from './netof.js';
 import { randomBytes, safeEqual, toBase64Url } from './crypto.js';
 import { base64ToBytes, bytesToBase64, pad, unpad } from '../../shared/cloud-crypto.js';
-import { GP_PAGE, cleanEmail, dayWords, isSecret, raceAt } from '../../shared/grandPrix.js';
+import { GP_PAGE, cleanEmail, closesAt, dayWords, isSecret, raceAt } from '../../shared/grandPrix.js';
 import { maskEmail, maskFirst, maskLast } from '../../shared/gpHousehold.js';
 
 /** The page the email's button opens. */
@@ -296,7 +296,7 @@ export class GpNotMe {
         `You told us you did not make the Awana Grand Prix ${season.season} sign-up${names.length ? ` for ${names.join(', ')}` : ''}, so we cancelled it.`,
         `Cancelled: ${carList.join(', ')}.`,
         'Thanks for letting us know. A leader has been told.',
-        `If your family would like to race, you can sign up at ${GP_PAGE}. Family race day is ${dayWords(season.race.date)}.`,
+        ...(this.now() < closesAt(season) ? [`If your family would like to race, you can sign up at ${GP_PAGE}. Family race day is ${dayWords(season.race.date)}.`] : []),
         'Questions? Ask Brian Swift or Patrick Simpson.',
         '',
         'Kennebec Valley Baptist Church Awana',

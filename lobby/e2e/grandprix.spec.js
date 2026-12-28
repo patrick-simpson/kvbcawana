@@ -287,6 +287,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await expect(page.locator('#cancel')).toHaveText('Tap again to cancel');
       await page.click('#cancel');
       await expect(page.locator('#cancelled')).toBeVisible();
+      await expect(page.locator('#cancelled p')).toHaveText('Your racers are off the list. If you change your mind, you can sign up again.');
       expect(await w.storage.get(`gp:s:${list[0].id}`)).toBeUndefined();
       expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
       expect(await page.evaluate(() => window.__csp)).toEqual([]);
@@ -521,6 +522,27 @@ test.describe('Grand Prix pages at 360 px', () => {
       await page.click('#cancel');
     }
     await expect(page.locator('#cancelled')).toBeVisible();
+    await expect(page.locator('#again')).toBeHidden();   // they cannot now
+  });
+
+  test('sign-ups paused: the change view says so, and the cancelled card does not send them back', async ({ page }) => {
+    const w = await world();
+    await serve(page, w);
+    await page.goto(`${ORIGIN}/grandprix/`);
+    await page.fill('#r0-first', 'Zebulon');
+    await page.fill('#r0-last', 'Racewell');
+    await page.selectOption('#r0-league', 'junior');
+    await page.fill('#p-name', 'Pat Racewell');
+    await page.fill('#p-email', 'pat.racewell@example.org');
+    await page.click('#submit');
+    await expect(page.locator('#done')).toBeVisible();
+    w.g.seasonDoc.data.open = false;
+    await page.click('#change');
+    await expect(page.locator('#signup-lede')).toHaveText('Sign-ups are paused. You can change names or cancel, but not add a racer.');
+    await page.click('#cancel');
+    await page.click('#cancel');
+    await expect(page.locator('#cancelled')).toBeVisible();
+    await expect(page.locator('#again')).toBeHidden();
   });
 
   test('not set up yet: "Sign-ups open soon"', async ({ page }) => {

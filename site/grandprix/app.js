@@ -808,8 +808,9 @@ async function openEdit(secrets) {
   waiting('');
   if (!res.body.open) {
     $('signup-lede').className = 'lede';
-    $('signup-lede').textContent = 'Sign-ups have closed. You can change names or cancel, but not add a racer.';
+    $('signup-lede').textContent = `${res.body.why === 'closed' ? 'Sign-ups are paused.' : 'Sign-ups have closed.'} You can change names or cancel, but not add a racer.`;
   }
+  $('again').hidden = !res.body.open;   // the cancelled card
   editRecord = record;
   $('racers').replaceChildren();
   rows = [];
