@@ -159,7 +159,7 @@ const SAY = Object.freeze({
 
     // after club
     off: 'Turn this computer off after club?',
-    offYes: 'Yes, turn it off',
+    offYes: 'Yes, turn it off at {at}',
     offMore: 'It says so first, and anyone can press Not tonight.',
     offNo: 'No, leave it on',
     offFirst: 'Tap yes or no.',
@@ -185,7 +185,7 @@ const SAY = Object.freeze({
     isGone: 'Not connected now',
     isTv: '{tv}, number {n}',
     isHours: '{from} to {to}, on club nights',
-    isOff: 'This computer turns off',
+    isOff: 'This computer turns off at {at}',
     isOn: 'This computer stays on',
 
     // check it over, and is it ready?

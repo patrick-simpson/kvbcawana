@@ -74,6 +74,12 @@ const Setup = (() => {
   const hours = () => data().hours || comesWith(data().screen).hours;
   /** Off after club, in the same way. */
   const off = () => data().offAfterClub ?? comesWith(data().screen).offAfterClub;
+  /** When it goes off, in words. The first time the hours are not saved yet, so src/display/settings.js offAfterHours is done here too. */
+  function offAt() {
+    const at = Clock.minutes((first() ? comesWith(draft.screen) : now).offAt);
+    const end = Clock.minutes(hours().end);
+    return Clock.words(!first() || at >= end ? at : Math.min(end + 15, Clock.DAY - 1));
+  }
 
   /**
    * The lines of the list: { q, label, value, bad }. `q` is the question a line opens.
@@ -93,14 +99,14 @@ const Setup = (() => {
       screen: [say.rowScreen, now.castOn ? fill(say.isCast, { screen: say.screens[now.screen][0] }) : (say.screens[d.screen] || [say.isNone])[0], false],
       tv: [say.rowTv, tv ? fill(say.isTv, { tv: tv.label, n: tv.n }) : gone ? say.isGone : say.isNone, !tv],
       hours: [say.rowHours, fill(say.isHours, { from: Clock.words(Clock.minutes(at.start)), to: Clock.words(Clock.minutes(at.end)) }), false],
-      off: [say.rowOff, d.offAfterClub ? say.isOff : say.isOn, false],
+      off: [say.rowOff, d.offAfterClub ? fill(say.isOff, { at: offAt() }) : say.isOn, false],
     };
     return Object.entries(all).filter(([q]) => !NEEDS[q] || d[NEEDS[q]]).map(([q, [label, value, bad]]) => ({ q, label, value, bad }));
   }
 
   return {
     get now() { return now; },
-    first, trail, data, hours, off, rows,
+    first, trail, data, hours, off, offAt, rows,
     /** Ask main.js what is so. A lost answer keeps the last one. */
     async load(kvbc) { try { take(await kvbc.setup.state()); } catch { /* the pages say that it did not load */ } return now; },
 

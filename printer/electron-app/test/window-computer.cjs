@@ -4,6 +4,7 @@
 // Windows, no printer and no internet: what is "saved" is saved in here and nowhere else. Every name is made up.
 const assert = require('node:assert/strict');
 const { told } = require('./window-states.cjs');
+const { offAfterHours, settingsForScreen } = require('../src/display/settings');
 
 const PASS = 'blue-canoe';
 const HOURS = { start: '16:00', end: '20:00' };
@@ -22,8 +23,8 @@ function computer({ printers = PRINTERS, refuse = '', ...is } = {}) {
     is: {
       first: false, roles: { print: true, display: true }, name: 'Check-in desk', suggestedName: '', signedIn: 'in',
       printerName: 'D450 BT', checkinUrl: 'https://awana.example.org/checkin', screen: 'lobby', castOn: false,
-      screens: ['lobby', 'projector', 'journey', 'classroom'].map((id) => ({ id, hours: id === 'classroom' ? { start: '17:00', end: '20:00' } : HOURS, offAfterClub: id === 'classroom' })),
-      monitors: [DESK, LOBBY_TV], monitorId: 7, monitorGone: false, hours: HOURS, offAfterClub: false, launchOnBoot: true, ...is,
+      screens: ['lobby', 'projector', 'journey', 'classroom'].map((id) => ({ id, hours: id === 'classroom' ? { start: '17:00', end: '20:00' } : HOURS, offAfterClub: id === 'classroom', offAt: settingsForScreen({ screen: 'lobby' }, id).shutdown.at })),
+      monitors: [DESK, LOBBY_TV], monitorId: 7, monitorGone: false, hours: HOURS, offAfterClub: false, offAt: '20:15', launchOnBoot: true, ...is,
     },
     state: async () => structuredClone(pc.is),
     printersNow: async () => pc.printers.map((p) => ({ ...p, chosen: p.name === pc.is.printerName })),
@@ -39,6 +40,7 @@ function computer({ printers = PRINTERS, refuse = '', ...is } = {}) {
       const stops = patch.print === false && pc.is.roles.print;
       if ('print' in patch) pc.is.roles = { ...patch }; else Object.assign(pc.is, patch);
       if ('monitorId' in patch) pc.is.monitorGone = false;
+      if ('hours' in patch) pc.is.offAt = offAfterHours({ hours: pc.is.hours, shutdown: { enabled: true, at: pc.is.offAt } }).shutdown.at;
       return { ok: true, say: stops ? 'Saved. The app closes now and opens again by itself.' : 'Saved.', restarts: stops, state: await pc.state() };
     },
     async finish(choices) {

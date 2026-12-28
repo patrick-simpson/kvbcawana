@@ -170,4 +170,45 @@ describe('what the window can ask', () => {
     expect(w.display.configure({ offAfterClub: 'yes' }).shutdown.enabled).toBe(true);
     expect(w.display.configure({ offAfterClub: false }).shutdown).toEqual({ enabled: false, at: '20:30' });
   });
+
+  const late = { start: '16:00', end: '21:00' };
+  const saved = () => w.saved().settings.shutdown;
+  it('after club is after its hours: from Finish, and from the Hours page or /settings', () => {
+    start(THURSDAY);
+    w.display.configure({ screen: 'lobby', hours: late, offAfterClub: true });
+    expect(saved()).toEqual({ enabled: true, at: '21:15' });
+    w.display.configure({ hours: { start: '16:00', end: '21:30' } });
+    expect(saved()).toEqual({ enabled: true, at: '21:45' });
+    w.display.configure({ hours: settings.hours });
+    expect(saved()).toEqual({ enabled: true, at: '21:45' }); // hours that end earlier move nothing
+  });
+
+  it('after club is after its hours: from the yes', () => {
+    start(THURSDAY, { state: { settings: { ...settings, hours: late } } });
+    w.display.configure({ offAfterClub: true });
+    expect(saved()).toEqual({ enabled: true, at: '21:15' });
+  });
+
+  it('after club is after its hours: from the Screen settings window', () => {
+    start(THURSDAY, { state: { settings: { ...settings, shutdown: { enabled: true, at: '20:15' } } } });
+    w.display.openConfigurator();
+    const win = w.window('Screen settings');
+    w.answers.get('configure:set')({ sender: win.webContents, senderFrame: { parent: null } }, { hours: late });
+    expect(saved()).toEqual({ enabled: true, at: '21:15' });
+  });
+
+  it('choosing only a TV or a screen moves no time that somebody set', () => {
+    start(THURSDAY, { state: { settings: { ...settings, hours: late, shutdown: { enabled: true, at: '20:30' } } } });
+    expect(w.display.configure({ screen: 'projector' }).shutdown).toEqual({ enabled: true, at: '20:30' });
+    expect(w.display.configure({ monitorId: 1 }).shutdown).toEqual({ enabled: true, at: '20:30' });
+  });
+
+  it('with hours to 9:00 pm the card comes up after them, not at a quarter past eight', async () => {
+    start('2026-11-11T20:10:00');
+    w.display.configure({ hours: late, offAfterClub: true });
+    await pass(10 * MIN);
+    expect([facts().shutdownAt, w.started.length]).toEqual([null, 0]);
+    await pass(54 * MIN);
+    expect(facts().shutdownAt).toBe(at('2026-11-11T21:15:00'));
+  });
 });

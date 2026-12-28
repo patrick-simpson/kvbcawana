@@ -20,7 +20,7 @@ const { BrowserWindow, screen } = require('electron');
 const path = require('path');
 const { findDisplay } = require('./display/displays');
 const { CHOOSABLE } = require('./display/screens');
-const { DEFAULT_HOURS, parseClock } = require('./display/settings');
+const { DEFAULT_HOURS, offAfterHours, parseClock, settingsForScreen } = require('./display/settings');
 const { CHECKIN_URL } = require('./config-store');
 const { cleanName, checkRolesChange } = require('./roles');
 const { isSafeExternalUrl } = require('./safe-url');
@@ -174,6 +174,7 @@ function createSetup(deps) {
     const lastCast = d.settings.screen === 'cast';
     const castOn = lastCast && roles.display === true;
     const here = findDisplay(screen.getAllDisplays(), d.monitor);
+    const { shutdown } = d.settings;
     return {
       first: roles.setupDone !== true,
       roles: { print: roles.print === true, display: roles.display === true },
@@ -187,13 +188,16 @@ function createSetup(deps) {
       // With Cast: the screen that comes back after it.
       screen: !lastCast ? d.settings.screen : CHOOSABLE.some((s) => s.id === d.castReturn) ? d.castReturn : 'lobby',
       castOn,
-      // What a screen comes with when it is chosen (src/display/settings.js settingsForScreen()).
-      screens: CHOOSABLE.map(({ id, defaults }) => ({ id, hours: { ...(defaults ? defaults.hours : DEFAULT_HOURS) }, offAfterClub: Boolean(defaults) })),
+      // What a screen comes with when it is chosen (src/display/settings.js settingsForScreen()). `offAt` is when its computer
+      // goes off, if it does; the page moves it when the hours that were picked end later (static/window/setup.js offAt).
+      screens: CHOOSABLE.map(({ id, defaults }) => ({ id, hours: { ...(defaults ? defaults.hours : DEFAULT_HOURS) }, offAfterClub: Boolean(defaults), offAt: settingsForScreen(d.settings, id).shutdown.at })),
       monitors: monitors(),
       monitorId: here ? here.id : null,
       monitorGone: Boolean(d.monitor && !here),
       hours: { ...d.settings.hours },
-      offAfterClub: d.settings.shutdown.enabled === true,
+      offAfterClub: shutdown.enabled === true,
+      // The time that is set, or the one a yes would set now.
+      offAt: (shutdown.enabled === true ? shutdown : offAfterHours({ ...d.settings, shutdown: { ...shutdown, enabled: true } }).shutdown).at,
       launchOnBoot: cfg.launchOnBoot !== false,
     };
   }

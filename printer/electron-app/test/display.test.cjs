@@ -288,7 +288,7 @@ describe('display/screens', () => {
 describe('display/settings', () => {
   // Moved from lobby/desktop/src/settings.test.js (KVBC Awana v9); vitest -> node:test.
   // The hours are new in v9: per computer, default 5:00 to 8:00 pm.
-  const { DEFAULT_SETTINGS, hoursMinutes, moveToFourPm, normalizeHours, normalizeSettings, parseClock, parseTime, settingsForScreen } = require('../src/display/settings');
+  const { DEFAULT_SETTINGS, hoursMinutes, moveToFourPm, normalizeHours, normalizeSettings, offAfterHours, parseClock, parseTime, settingsForScreen } = require('../src/display/settings');
 
   const HOURS = { start: '16:00', end: '20:00' };
 
@@ -319,6 +319,15 @@ describe('display/settings', () => {
       expect(settingsForScreen(classroom, 'journey')).toEqual({ ...classroom, screen: 'journey' });
       expect(settingsForScreen(lobby, 'projector')).toEqual({ ...lobby, screen: 'projector' });
       expect(settingsForScreen(lobby, 'nope')).toEqual(lobby);
+    });
+
+    it('off after club is after the hours: 15 minutes when they end later, and somebody\'s own later time stays', () => {
+      const off = (end, at, enabled = true) => offAfterHours({ hours: { start: '16:00', end }, shutdown: { enabled, at } }).shutdown.at;
+      expect([off('21:00', '20:15'), off('20:30', '20:00'), off('20:16', '20:15'), off('23:50', '20:15'), off('23:59', '20:15')]).toEqual(['21:15', '20:45', '20:31', '23:59', '23:59']);
+      expect([off('20:00', '20:15'), off('20:00', '20:00'), off('19:30', '20:30'), off('21:00', '22:00')]).toEqual(['20:15', '20:00', '20:30', '22:00']);
+      expect(off('21:00', '20:15', false)).toBe('20:15'); // it does not go off at all
+      expect(offAfterHours(undefined)).toEqual(DEFAULT_SETTINGS);
+      for (const { id } of require('../src/display/screens').CHOOSABLE) { const s = settingsForScreen({}, id); expect(offAfterHours(s)).toEqual(s); }
     });
 
     it('keeps good values and replaces bad ones', () => {

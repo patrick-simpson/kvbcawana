@@ -107,17 +107,25 @@ describe('what the pages start from', () => {
     assert.deepEqual(s, {
       first: false, roles: { print: true, display: true }, name: 'Check-in desk', suggestedName: '', signedIn: 'in',
       printerName: 'D450', checkinUrl: 'https://awana.kvbchurch.org/checkin', screen: 'lobby', castOn: false,
-      screens: ['lobby', 'projector', 'journey', 'classroom'].map((id) => ({ id, hours: { start: '16:00', end: '20:00' }, offAfterClub: id === 'classroom' })),
+      screens: ['lobby', 'projector', 'journey', 'classroom'].map((id) => ({ id, hours: { start: '16:00', end: '20:00' }, offAfterClub: id === 'classroom', offAt: id === 'classroom' ? '20:00' : '20:15' })),
       monitors: [{ id: 1, n: 1, label: 'Desk', size: '1920 x 1080', primary: true }, { id: 7, n: 2, label: 'Lobby TV', size: '1920 x 1080', primary: false }],
-      monitorId: 7, monitorGone: false, hours: { start: '16:00', end: '20:00' }, offAfterClub: false, launchOnBoot: true,
+      monitorId: 7, monitorGone: false, hours: { start: '16:00', end: '20:00' }, offAfterClub: false, offAt: '20:15', launchOnBoot: true,
     });
     assert.ok(!JSON.stringify(s).includes('a-secret'));
   });
   it('a screen says what it comes with: exactly what choosing it sets', () => {
-    for (const { id, hours, offAfterClub } of load().setup.state().screens) {
+    for (const { id, hours, offAfterClub, offAt } of load().setup.state().screens) {
       const set = settingsForScreen({ screen: id === 'lobby' ? 'journey' : 'lobby' }, id);
-      assert.deepEqual([set.hours, set.shutdown.enabled], [hours, offAfterClub], id);
+      assert.deepEqual([set.hours, set.shutdown.enabled, set.shutdown.at], [hours, offAfterClub, offAt], id);
     }
+  });
+  it('when it goes off: the time that is set, or the one a yes would set', () => {
+    const pc = load();
+    const at = (settings) => { pc.settings = normalizeSettings({ screen: 'lobby', ...settings }); return pc.setup.state().offAt; };
+    const late = { start: '16:00', end: '21:00' };
+    assert.equal(at({ hours: late, shutdown: { enabled: false, at: '20:15' } }), '21:15');
+    assert.equal(at({ hours: late, shutdown: { enabled: true, at: '21:40' } }), '21:40');
+    assert.equal(at({ hours: late, shutdown: { enabled: true, at: '20:15' } }), '20:15', 'what an older version left is said as it is');
   });
   it('a new computer: nothing is chosen, and the passphrase is still to be typed', () => {
     const s = load(NEW).setup.state();

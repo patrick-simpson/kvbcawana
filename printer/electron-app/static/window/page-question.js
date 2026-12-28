@@ -295,6 +295,6 @@ Pages.hours = question('hours', { title: SAY.setup.hours, show: 'clock' }, (page
 // ── after club ──
 Pages.off = question('off', { title: SAY.setup.off, show: 'laptop' }, (page) => {
   const say = SAY.setup;
-  const list = picks('radio', [{ value: 'yes', title: say.offYes, more: say.offMore }, { value: 'no', title: say.offNo }], [Setup.off() ? 'yes' : 'no'], () => page.touch());
+  const list = picks('radio', [{ value: 'yes', title: fill(say.offYes, { at: Setup.offAt() }), more: say.offMore }, { value: 'no', title: say.offNo }], [Setup.off() ? 'yes' : 'no'], () => page.touch());
   return { body: [list.root], answer: () => (list.chosen[0] ? { patch: { offAfterClub: list.chosen[0] === 'yes' } } : { say: say.offFirst }) };
 });

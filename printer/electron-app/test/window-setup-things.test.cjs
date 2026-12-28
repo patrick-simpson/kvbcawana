@@ -8,6 +8,7 @@ const { openWindow } = require('./window-world.cjs');
 const { setUp, answers, newComputer, computer, PRINTERS, DESK, LOBBY_TV, words, plain } = require('./window-computer.cjs');
 const { told } = require('./window-states.cjs');
 const { WORDS } = require('../src/answer');
+const { offAfterHours, settingsForScreen } = require('../src/display/settings');
 
 describe('which printer', () => {
   it('the one that is marked likely is chosen and says so; with none or with two marked, nobody is', async () => {
@@ -264,5 +265,47 @@ describe('the hours', () => {
     await w.type('from', '5:30');
     await w.send();
     assert.deepEqual(plain(pc.saved), [{ hours: { start: '17:30', end: '20:00' } }]);
+  });
+});
+
+describe('off after club', () => {
+  /** When main.js will really turn it off, in the words of the page. */
+  const really = (screen, end, words12) => words12(offAfterHours({ ...settingsForScreen({ screen: 'journey' }, screen), hours: { start: '16:00', end }, shutdown: { enabled: true, at: settingsForScreen({ screen: 'journey' }, screen).shutdown.at } }).shutdown.at);
+
+  it('the first time: the question and the list name the time it will really be, never one inside the hours', async () => {
+    for (const screen of ['lobby', 'classroom']) {
+      for (const end of ['19:00', '20:00', '20:10', '20:30', '21:00', '23:50']) {
+        const pc = newComputer();
+        const w = await setUp(pc);
+        const Clock = w.get('Clock');
+        const at = really(screen, end, (hhmm) => Clock.words(Clock.minutes(hhmm)));
+        await answers(w, { stop: 'screen' });
+        await w.pick(screen);
+        await w.send();
+        await answers(w, { stop: 'hours' });
+        await w.type('to', end);
+        await w.send();
+        assert.equal(w.at(), 'off');
+        assert.match(w.all(), new RegExp(`Yes, turn it off at ${at}It says so first`), `${screen} until ${end}`);
+        await w.pick('yes');
+        await w.send();
+        assert.equal(words(w.row('off')), `After clubThis computer turns off at ${at}`, `${screen} until ${end}`);
+      }
+    }
+  });
+
+  it('later: the time that is set, and the one a yes would set', async () => {
+    const w = await setUp(computer({ offAfterClub: true, offAt: '20:30' }));
+    assert.equal(words(w.row('off')), 'After clubThis computer turns off at 8:30 pm');
+    const pc = computer();
+    const v = await setUp(pc);
+    await v.row('hours').click();
+    await v.type('to', '9 pm');
+    await v.send();
+    await v.row('off').click();
+    assert.match(v.all(), /Yes, turn it off at 9:15 pm/);
+    await v.pick('yes');
+    await v.send();
+    assert.equal(words(v.row('off')), 'After clubThis computer turns off at 9:15 pm');
   });
 });

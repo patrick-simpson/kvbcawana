@@ -34,7 +34,7 @@ const { createDeckImport } = require('./deck-import');
 const { createCastDesk, monitorChoices } = require('./cast-desk');
 const { createCastPreview } = require('./cast-preview');
 const { createCastClicker } = require('./cast-clicker');
-const { hoursMinutes, moveToFourPm, normalizeSettings, parseTime, settingsForScreen } = require('./settings');
+const { hoursMinutes, moveToFourPm, normalizeSettings, offAfterHours, parseTime, settingsForScreen } = require('./settings');
 const { shutdownDeadline, shutdownStep } = require('./shutdown');
 const { createPenWatch } = require('./pen-watch');
 const { createInkClear, HUSH_MS } = require('./ink-clear');
@@ -1164,7 +1164,7 @@ function createDisplay(opts) {
 
   /** New hours apply at once: the screen opens or closes on the next evaluate. */
   function setHours(h) {
-    const next = normalizeSettings({ ...state.settings, hours: h });
+    const next = offAfterHours({ ...state.settings, hours: h });
     state.settings = next;
     saveState();
     log('hours', next.hours);
@@ -1945,14 +1945,19 @@ function createDisplay(opts) {
    * then every Finish, for a new name or a new sign-in, closed it and loaded it again. And
    * Cast goes on and off by its own switch, never from here: while it is on the screen
    * asked for is not taken, or Cast's controls and its room would stay behind without it.
+   *
+   * New hours, or "yes, off after club", never leave a computer that goes off before its
+   * hours end (settings.js offAfterHours); a time somebody chose is moved for nothing else.
    */
   function configure({ screen: screenId, hours: h, monitorId, offAfterClub } = {}) {
     if (!running) loadState();
     const was = state.settings.screen;
     const castIsOn = running && was === 'cast';
     if (!castIsOn && CHOOSABLE.some(({ id }) => id === screenId)) state.settings = settingsForScreen(state.settings, screenId);
-    if (h && typeof h === 'object') state.settings = normalizeSettings({ ...state.settings, hours: h });
+    const newHours = Boolean(h) && typeof h === 'object';
+    if (newHours) state.settings = normalizeSettings({ ...state.settings, hours: h });
     if (typeof offAfterClub === 'boolean') state.settings = normalizeSettings({ ...state.settings, shutdown: { ...state.settings.shutdown, enabled: offAfterClub } });
+    if (newHours || offAfterClub === true) state.settings = offAfterHours(state.settings);
     if (monitorId != null) {
       const d = screen.getAllDisplays().find((x) => x.id === monitorId);
       if (d) state.display = rememberDisplay(d);
