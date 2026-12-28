@@ -105,7 +105,7 @@ function readyPage(app, card) {
   const notWell = (job) => state.answer.rows.filter((row) => row.job === job && row.level !== 'ready');
   /** What the app itself knows about the printer (not connected, jammed, out of labels). */
   const trouble = () => notWell(say.rowPrinter)[0];
-  /** A test tag may well come out: it is worth the yellow button. */
+  /** A test tag may well come out: it is worth asking for, and the yellow button. */
   const mayPrint = () => !['fixing', 'updating'].includes(state.answer.id)
     && !notWell(say.rowPrinter).some((row) => row.level !== 'working') && !notWell(say.rowTags).some((row) => row.level === 'stopped');
   /** What Home has to press for a line of the answer. The line that Home speaks of has none of its own: then it is the big one. */
@@ -178,7 +178,7 @@ function readyPage(app, card) {
     redraw(list, [Setup.now, printers, asking, state.answer], () => [signedIn(), roles.print && printer(), ...alsoWrong(), roles.display && tv()]);
     redraw(tag, [asking, mayPrint()], () => (!roles.print ? [] : asking
       ? [el('p', { class: 'ask' }, SAY.askTag), el('div', { class: 'btns' }, button(SAY.yes, () => app.go(home), { look: 'main' }), button(SAY.no, () => app.go('help', 'stopped')))]
-      : [el('p', { class: 'ask' }, say.tryTag), el('div', { class: 'btns' }, button(SAY.testTag, sendTag, { look: mayPrint() ? 'main' : '', key: 'tag' }))]));
+      : [mayPrint() && el('p', { class: 'ask' }, say.tryTag), el('div', { class: 'btns' }, button(SAY.testTag, sendTag, { look: mayPrint() ? 'main' : '', key: 'tag' }))]));
   }
 
   const page = {

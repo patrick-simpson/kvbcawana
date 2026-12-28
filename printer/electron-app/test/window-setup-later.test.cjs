@@ -257,6 +257,7 @@ describe('is it ready for club?', () => {
       });
       assert.deepEqual(lines(w), [well[0], well[1], ...theirs, well[2]], name);
       assert.equal(yellow(w), tag, name);
+      assert.equal(/Print a test tag now, to be sure/.test(w.all()), tag, `${name}: nobody is told to do what cannot work`);
       await w.state(told('both:printing'));                 // a normal evening
       assert.deepEqual([lines(w), yellow(w)], [well, true], name);
       await w.state(told(name));
