@@ -16,7 +16,7 @@
 // Storage:
 //   gp:key            {pub, kid, sealed, at, by}  the Grand Prix key (private half sealed to history:pub)
 //   gp:season         {rev, season, open, at, by}  the dates, leagues, deadline; open = the leaders' switch
-//   gp:list:<season>  {scheme: 2, next: {junior, senior, adult}, list: [{id, tokenHash, cars: [{n (null = given at check-in), league, fee}], build, at, changedAt, mails, cancelled?}]}
+//   gp:list:<season>  {scheme: 2, next: {junior, senior, adult}, list: [{id, tokenHash, cars: [{n (null = given at check-in), league, fee}], build, at, changedAt, mails, mailed?, cancelled?}]}  (mailed: how its last email went, a word)
 //   gp:s:<id>         {leaders, parent}  the two sealed copies (ciphertext only); deleted on cancel and purge
 //
 // Limits are named below (and in shared/grandPrix.js); per-network counts are memory only,
@@ -27,7 +27,7 @@ import { deviceName } from './device.js';
 import { fail, json } from './http.js';
 import { netOf } from './netof.js';
 import { safeEqual } from './crypto.js';
-import { kidOf } from '../../shared/cloud-crypto.js';
+import { bytesToBase64, kidOf } from '../../shared/cloud-crypto.js';
 import {
   GP_RACERS_MAX, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, cleanEmail, closesAt, gpMail, icsFor,
   isLeadersWire, isParentWire, isSecret, isSignupId, purgeAt, raceAt, sanitizeSeason, signupState,
@@ -234,7 +234,8 @@ export class GrandPrix {
   }
 
   /**
-   * Send the confirmation (best effort). The address and link live only in this call.
+   * Send the confirmation (best effort: never throws, the sign-up is saved already). The address and
+   * link live only in this call.
    * @param {any} season @param {any} entry @param {{ email: string, key: string } | null | undefined} mail @param {string} token @param {boolean} changed
    * @returns {Promise<'sent' | 'off' | 'failed' | 'none' | 'limit'>}
    */
@@ -244,20 +245,25 @@ export class GrandPrix {
     if (!cm || !cm.configured()) return 'off';
     if ((entry.mails || 0) >= GP_MAILS_PER_SIGNUP) return 'limit';
     entry.mails = (entry.mails || 0) + 1;
-    const link = `https://awana.kvbchurch.org/grandprix/#edit=${entry.id}.${token}.${mail.key}`;
-    const ics = icsFor(season, { build: entry.build, cars: entry.cars.map((/** @type {any} */ c) => c.n), now: this.now() });
-    const m = gpMail({ season, cars: entry.cars, build: entry.build, link, changed });
-    const r = await inTime(cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
-      saveToSentItems: false,   // the private link is not left in the shared mailbox
-      message: {
-        subject: m.subject,
-        body: { contentType: 'html', content: m.html },
-        toRecipients: [{ emailAddress: { address: cleanEmail(mail.email) } }],
-        attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: `grand-prix-${season.season}.ics`, contentType: 'text/calendar', contentBytes: btoa(ics) }],
-      },
-    }));
-    if (!r.ok) this.log(`[grandprix] the confirmation email was not sent (${r.status})`);
-    return r.ok ? 'sent' : 'failed';
+    const now = this.now();
+    try {
+      const link = `https://awana.kvbchurch.org/grandprix/#edit=${entry.id}.${token}.${mail.key}`;
+      const m = gpMail({ season, cars: entry.cars, build: entry.build, link, changed, now });
+      const r = await inTime(cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
+        saveToSentItems: false,   // the private link is not left in the shared mailbox
+        message: {
+          subject: m.subject,
+          body: { contentType: 'html', content: m.html },
+          toRecipients: [{ emailAddress: { address: cleanEmail(mail.email) } }],
+          attachments: [icsAttachment(season, entry, now)],
+        },
+      }));
+      if (!r.ok) this.log(`[grandprix] the confirmation email was not sent (${r.status})`);
+      return r.ok ? 'sent' : 'failed';
+    } catch (err) {
+      this.log(`[grandprix] the confirmation email was not sent (${/** @type {any} */ (err)?.name || 'error'})`);
+      return 'failed';
+    }
   }
 
   /**
@@ -277,6 +283,7 @@ export class GrandPrix {
     delete entry.mailDue;
     await doc.save();
     const mailed = await this.sendMail(season, entry, b.mail, String(token), changed);
+    entry.mailed = mailed;
     await doc.save();
     return json({ mailed });
   }
@@ -288,6 +295,10 @@ export class GrandPrix {
     const { season, open } = await this.season();
     const doc = await this.list(season.season);
     const t = this.now();
+    // Saved already: the page lost the answer and sends the same sign-up again. Said before any other
+    // refusal (closed, too many), so the page reads it with its token and never makes a second one.
+    const taken = () => doc.data.list.some((/** @type {any} */ e) => e.id === b?.id);
+    if (taken()) return fail('Send the sign-up again.', 409, { reason: 'taken' });
     const st = signupState(season, { now: t, open, keyed: Boolean(key), racers: GrandPrix.counts(doc.data.list).racers });
     if (!st.open) return fail(st.why === 'full' ? 'Every spot is taken.' : 'Sign-ups are closed.', 409, { reason: st.why });
     if (!isSignupId(b?.id) || !isSecret(b?.token)) return fail('Send the sign-up again.', 400, { reason: 'bad' });
@@ -308,7 +319,7 @@ export class GrandPrix {
     if (racersNow + b.racers.length > GP_RACERS_MAX) {
       return fail(`Only ${Math.max(0, GP_RACERS_MAX - racersNow)} spots are left.`, 409, { reason: 'full', left: Math.max(0, GP_RACERS_MAX - racersNow) });
     }
-    if (doc.data.list.some((/** @type {any} */ e) => e.id === b.id)) return fail('Send the sign-up again.', 409, { reason: 'taken' });
+    if (taken()) return fail('Send the sign-up again.', 409, { reason: 'taken' });
     mine.hour.push(t); mine.day.push(t); this.allCreates.push(t);
     const cars = b.racers.map((/** @type {any} */ r) => ({ n: GrandPrix.takeCar(doc.data, r.league), league: r.league, fee: r.fee }));
     const at = new Date(t).toISOString();
@@ -319,8 +330,10 @@ export class GrandPrix {
     await doc.save();
     // A page opened before 2026-12-27 asks for the email after (mailAfter).
     if (b.mailLater && b.mail) entry.mailDue = 'new';
-    const mailed = entry.mailDue ? 'later' : await this.sendMail(season, entry, b.mail, b.token, false);
+    // Before the email, which may take a while: a parent who leaves meanwhile still gets the reminders.
     await this.reminders?.signedUp(entry, b.mail);   // the address kept sealed for the reminders (gpreminder.js)
+    const mailed = entry.mailDue ? 'later' : await this.sendMail(season, entry, b.mail, b.token, false);
+    entry.mailed = mailed;
     await doc.save();
     return json({ id: b.id, cars, mailed });
   }
@@ -331,7 +344,7 @@ export class GrandPrix {
     if (r.refusal) return r.refusal;
     const sealed = await this.storage.get(`gp:s:${id}`);
     const st = signupState(r.season, { now: this.now(), open: r.open });
-    return json({ id, cars: r.entry.cars, build: r.entry.build, at: r.entry.at, changedAt: r.entry.changedAt, parent: sealed?.parent || null, open: st.open, why: st.why, season: r.season });
+    return json({ id, cars: r.entry.cars, build: r.entry.build, at: r.entry.at, changedAt: r.entry.changedAt, mailed: r.entry.mailed || null, parent: sealed?.parent || null, open: st.open, why: st.why, season: r.season });
   }
 
   /** PUT /v1/grandprix/signups/:id. @param {string} id @param {string|null} token @param {any} b @param {string} ip */
@@ -381,8 +394,9 @@ export class GrandPrix {
     await doc.save();
     if (b.mailLater && b.mail) entry.mailDue = 'changed';
     else delete entry.mailDue;
-    const mailed = entry.mailDue ? 'later' : await this.sendMail(season, entry, b.mail, String(token), true);
     await this.reminders?.signedUp(entry, b.mail);   // build day unticked: no build-day reminder (gpreminder.js)
+    const mailed = entry.mailDue ? 'later' : await this.sendMail(season, entry, b.mail, String(token), true);
+    entry.mailed = mailed;
     await doc.save();
     return json({ id, cars: entry.cars, mailed });
   }
@@ -507,6 +521,15 @@ export class GrandPrix {
     this.log(`[grandprix] ${n} sign-ups of ${season.season} deleted (${season.race.date} + purge days)`);
     return n;
   }
+}
+
+/**
+ * The calendar file as an email attachment. In UTF-8: the leaders type the places in /settings, and
+ * a phone's own curly apostrophe is past what btoa() takes. @param {any} season @param {any} entry @param {number} now
+ */
+export function icsAttachment(season, entry, now) {
+  const ics = icsFor(season, { build: entry.build, cars: entry.cars.map((/** @type {any} */ c) => c.n), now });
+  return { '@odata.type': '#microsoft.graph.fileAttachment', name: `grand-prix-${season.season}.ics`, contentType: 'text/calendar', contentBytes: bytesToBase64(new TextEncoder().encode(ics)) };
 }
 
 /**

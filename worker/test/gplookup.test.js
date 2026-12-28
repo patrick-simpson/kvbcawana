@@ -572,6 +572,22 @@ describe('Grand Prix lookup: the confirmation to the email on file', () => {
     expect((await s.call('POST', '/v1/grandprix/lookup/confirm', body, { gp: su.token })).body.reason).toBe('expired');
   });
 
+  it('a place typed with a curly apostrophe goes in the calendar file; an email that cannot be made answers "failed"', async () => {
+    const go = async (broken) => {
+      const s = await setup();
+      await s.core.grandPrix.saveSeason({ season: { race: { where: 'Children’s wing' } } }, null);
+      if (broken) s.core.gpLookup.mail = () => ({ configured: () => true, from: () => 'awana@kvbchurch.org', graph: () => { throw new Error('no'); } });
+      const r = (await s.look('Madison', 'Quillfeather')).body;
+      const su = await s.signUp();
+      return { s, c: await s.call('POST', '/v1/grandprix/lookup/confirm', { id: su.id, household: r.household, picks: [], key: su.key }, { gp: su.token }) };
+    };
+    const { s, c } = await go(false);
+    expect(c.body.mailed).toBe('sent');
+    const bytes = Uint8Array.from(atob(s.sent.at(-1).body.message.attachments[0].contentBytes), (ch) => ch.charCodeAt(0));
+    expect(new TextDecoder().decode(bytes)).toContain('Children’s wing');
+    expect((await go(true)).c).toMatchObject({ status: 200, body: { mailed: 'failed', to: [] } });
+  });
+
   it('without the club email: lookups answer the same, the confirmation says off, the leaders\' card says so', async () => {
     const s = await setup({ env: {} });
     const r = await s.look('Madison', 'Quillfeather');

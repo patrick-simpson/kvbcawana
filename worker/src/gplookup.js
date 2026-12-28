@@ -44,9 +44,9 @@
 import { json, fail } from './http.js';
 import { netOf } from './netof.js';
 import { hmac, randomBytes, toBase64Url, toHex } from './crypto.js';
-import { GP_MAILS_PER_SIGNUP, GP_SHEETS_BODY_MAX, inTime } from './grandprix.js';
+import { GP_MAILS_PER_SIGNUP, GP_SHEETS_BODY_MAX, icsAttachment, inTime } from './grandprix.js';
 import { base64ToBytes, bytesToBase64, pad, unpad } from '../../shared/cloud-crypto.js';
-import { GP_PAGE, closesAt, gpMail, icsFor, isSecret, leagueFor } from '../../shared/grandPrix.js';
+import { GP_PAGE, closesAt, gpMail, isSecret, leagueFor } from '../../shared/grandPrix.js';
 import {
   GP_LAST_PREFIX, GP_LOOKUP_SIBLINGS_MAX, ageOn, lookupKey, maskEmail, maskFirst, maskLast, normalizeEmail, normalizeName, sealSibling,
   firstForms, surnamesMatch,
@@ -731,7 +731,7 @@ export class GpLookup {
       sent.push(t); this.confirms.set(hhId, sent);
       entry.mails = (entry.mails || 0) + 1;
       await doc.save();
-      return await this.sendConfirm(b, token, r, hh, picks, to, skip, cm, t);
+      return await this.sendConfirm(b, token, r, hh, picks, to, cm, t);
     } finally {
       this.confirming.delete(used);
     }
@@ -756,9 +756,21 @@ export class GpLookup {
   /**
    * The confirmation itself, once confirm has checked and counted it.
    * @param {any} b @param {string|null} token @param {any} r @param {any} hh @param {string[]} picks
-   * @param {string[]} to @param {string} skip @param {any} cm @param {number} t
+   * @param {string[]} to @param {any} cm @param {number} t
    */
-  async sendConfirm(b, token, r, hh, picks, to, skip, cm, t) {
+  async sendConfirm(b, token, r, hh, picks, to, cm, t) {
+    try {
+      return await this.mailConfirm(b, token, r, hh, picks, to, cm, t);
+    } catch (err) {
+      // The sign-up is saved: the page hears "failed" and shows the family its link.
+      this.count('failed');
+      this.log(`[gplookup] a confirmation was not sent (${/** @type {any} */ (err)?.name || 'error'})`);
+      return json({ mailed: 'failed', to: [] });
+    }
+  }
+
+  /** @param {any} b @param {string|null} token @param {any} r @param {any} hh @param {string[]} picks @param {string[]} to @param {any} cm @param {number} t */
+  async mailConfirm(b, token, r, hh, picks, to, cm, t) {
     const { entry, season } = r;
     const names = [hh.k[0], ...hh.k.slice(1).filter((/** @type {any} */ k) => picks.includes(k.p))].map((/** @type {any} */ k) => String(k.n));
     const link = `${GP_PAGE}#edit=${entry.id}.${token}.${b.key}`;
@@ -768,8 +780,7 @@ export class GpLookup {
     const namesLine = `Signed up: ${names.join(', ')}.`;
     const row = `<tr><td style="padding:16px 20px 0;font-size:16px;font-family:Arial,Helvetica,sans-serif"><b>${esc(namesLine)}</b></td></tr>`;
     const marker = '<tr><td style="padding:16px">';
-    const ics = icsFor(season, { build: entry.build, cars: entry.cars.map((/** @type {any} */ c) => c.n), now: t });
-    const m = gpMail({ season, cars: entry.cars, build: entry.build, link, notMe });
+    const m = gpMail({ season, cars: entry.cars, build: entry.build, link, notMe, now: t });
     const html = m.html.includes(marker) ? m.html.replace(marker, `${row}\n${marker}`) : m.html.replace('</body>', `<p>${esc(namesLine)}</p></body>`);
     const res = await inTime(cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
       saveToSentItems: false,   // the private link and the names are not left in the shared mailbox
@@ -777,7 +788,7 @@ export class GpLookup {
         subject: m.subject,
         body: { contentType: 'html', content: html },
         toRecipients: to.map((/** @type {string} */ address) => ({ emailAddress: { address } })),
-        attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: `grand-prix-${season.season}.ics`, contentType: 'text/calendar', contentBytes: btoa(ics) }],
+        attachments: [icsAttachment(season, entry, t)],
       },
     }));
     if (!res.ok) { this.count('failed'); this.log(`[gplookup] a confirmation was not sent (${res.status})`); return json({ mailed: 'failed', to: [] }); }

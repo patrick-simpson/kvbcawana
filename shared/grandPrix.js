@@ -446,22 +446,23 @@ export const GP_FORWARD_WORDS = 'Please don’t forward this email. The link in 
  * names: the car numbers with their leagues (and which pay the adult fee), the build-day tick, the
  * season and the link. No race sheets: the leaders print those and hand each family theirs.
  * @param {{ season: Season, cars: { n: number | null, league: string, fee?: boolean }[], build: boolean, link: string,
- *   changed?: boolean, notMe?: string }} m
+ *   changed?: boolean, notMe?: string, now?: number }} m
  * `notMe`: the "This wasn't me" link (gpnotme.js), only in a confirmation to the family's address on file.
+ * `now`: once sign-ups have closed, nothing about adding racers.
  */
-export function gpMail({ season, cars, build, link, changed = false, notMe = '' }) {
+export function gpMail({ season, cars, build, link, changed = false, notMe = '', now = 0 }) {
   const league = (/** @type {string} */ id) => season.leagues.find((l) => l.id === id)?.name || '';
   const count = `${cars.length} racer${cars.length === 1 ? '' : 's'}`;
   const carNo = (/** @type {number | null} */ n) => (typeof n === 'number' ? `Car #${n}` : 'Car number given at check-in');
   const carLines = cars.map((c) => `${carNo(c.n)}: ${league(c.league)} league`);
   const fee = feeWords(cars.filter((c) => c.fee).length);
   const steps = nextSteps(season, { build });
-  const closeLine = `You can add racers until ${dayWords(season.closes.date, { short: true })} at ${timeWords(season.closes.at)}.`;
+  const closeLine = now >= closesAt(season) ? '' : `You can add racers until ${dayWords(season.closes.date, { short: true })} at ${timeWords(season.closes.at)}.`;
   const subject = changed ? 'Your Grand Prix sign-up was changed' : "You're signed up for the Awana Grand Prix";
   const lead = changed ? `Your sign-up now has ${count}.` : `You signed up ${count} for the Awana Grand Prix ${season.season}.`;
   const text = [
     lead, '', ...carLines, ...(fee ? ['', fee] : []), '', ...steps.map((s) => `${s.label}: ${s.words}`), '',
-    'Change or cancel your sign-up:', link, closeLine, '',
+    'Change or cancel your sign-up:', link, ...(closeLine ? [closeLine] : []), '',
     ...(notMe ? [GP_NOT_ME_WORDS, notMe, ''] : []),
     GP_FORWARD_WORDS, '',
     'Kennebec Valley Baptist Church Awana', GP_PAGE, '',
@@ -477,7 +478,7 @@ export function gpMail({ season, cars, build, link, changed = false, notMe = '' 
 ${fee ? `<tr><td style="padding:0 20px 8px;font-size:15px;line-height:1.4">${esc(fee)}</td></tr>` : ''}
 <tr><td style="padding:4px 20px 8px;font-size:15px;line-height:1.4">${steps.map((s) => `<p style="margin:0 0 10px"><b>${esc(s.label)}</b><br>${esc(s.words).replace(/(\d) (AM|PM)\b/g, '$1&nbsp;$2')}</p>`).join('')}</td></tr>
 <tr><td style="padding:8px 20px 4px"><a href="${esc(link)}" style="display:inline-block;background:${INK};color:#fff;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:10px">Change or cancel my sign-up</a></td></tr>
-<tr><td style="padding:8px 20px 0;font-size:13px;color:#555">${esc(closeLine)}</td></tr>
+${closeLine ? `<tr><td style="padding:8px 20px 0;font-size:13px;color:#555">${esc(closeLine)}</td></tr>` : ''}
 ${notMe ? `<tr><td style="padding:14px 20px 6px"><div style="border:2px solid ${INK};border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.4">${esc(GP_NOT_ME_WORDS)}<br><a href="${esc(notMe)}" style="display:inline-block;margin-top:10px;background:${RED};color:#fff;text-decoration:none;font-weight:bold;padding:10px 16px;border-radius:10px">This wasn&#39;t me</a></div></td></tr>` : ''}
 <tr><td style="padding:8px 20px 20px;font-size:13px;color:#555">${esc(GP_FORWARD_WORDS)}<br><br>Kennebec Valley Baptist Church Awana<br><a href="${GP_PAGE}" style="color:#555">${GP_PAGE}</a></td></tr>
 </table></td></tr></table></body></html>`;

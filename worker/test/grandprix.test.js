@@ -508,6 +508,60 @@ describe('Grand Prix: a page opened before the race sheets went', () => {
 });
 
 describe('Grand Prix: the email never holds the sign-up up', () => {
+  it('a place typed with a phone’s curly apostrophe: signed up, and the calendar file says it in UTF-8', async () => {
+    const s = await setup();
+    const where = 'Children’s wing';
+    await s.call('PUT', '/v1/grandprix/season', { season: { build: { where } } }, { token: s.session() });
+    const { s: sec, r } = await s.signUp(1);
+    expect(r).toMatchObject({ status: 200, body: { mailed: 'sent' } });
+    const bytes = Uint8Array.from(atob(s.sent.at(-1).body.message.attachments[0].contentBytes), (c) => c.charCodeAt(0));
+    expect(new TextDecoder().decode(bytes)).toContain(where);
+    // A change says it too.
+    const body = await s.sealed(sec, s.form(1), [r.body.cars[0].n]);
+    expect((await s.call('PUT', `/v1/grandprix/signups/${sec.id}`, body, { gp: sec.token })).body.mailed).toBe('sent');
+  });
+
+  it('an email that cannot be made or sent never fails the sign-up: "failed", signed up once, the reminder address kept', async () => {
+    const s = await setup();
+    const kept = vi.spyOn(s.core.grandPrix.reminders, 'signedUp');
+    const real = s.core.grandPrix.mail;
+    let keptFirst = null;
+    s.core.grandPrix.mail = () => ({ configured: () => true, from: () => 'awana@kvbchurch.org', graph: () => { keptFirst = kept.mock.calls.length; throw new Error(EMAIL); } });
+    const lines = vi.spyOn(s.core.grandPrix, 'log');
+    const { r } = await s.signUp(1);
+    expect(r).toMatchObject({ status: 200, body: { mailed: 'failed', cars: [{ n: 1 }] } });
+    expect(keptFirst).toBe(1);   // kept before the email, which a parent may not wait for
+    expect((await s.core.grandPrix.list('2027')).data.list).toHaveLength(1);
+    expect(JSON.stringify(lines.mock.calls)).not.toContain(EMAIL);
+    s.core.grandPrix.mail = real;
+  });
+
+  it('the same sign-up sent again (its answer was lost) is "taken" before any other refusal, and its token reads it', async () => {
+    const s = await setup();
+    const sec = newSignupSecrets();
+    const body = { id: sec.id, token: sec.token, ...(await s.sealed(sec, s.form(2))) };
+    expect((await s.call('POST', '/v1/grandprix/signups', body)).status).toBe(200);
+    for (let i = 1; i < GP_CREATES_PER_NET_HOUR; i++) await s.signUp(1);
+    expect((await s.signUp(1)).r.body.reason).toBe('busy');
+    const again = await s.call('POST', '/v1/grandprix/signups', body);
+    expect(again).toMatchObject({ status: 409, body: { reason: 'taken' } });
+    const got = await s.call('GET', `/v1/grandprix/signups/${sec.id}`, undefined, { gp: sec.token });
+    expect(got.body).toMatchObject({ mailed: 'sent', cars: [{ n: 1 }, { n: 50 }] });
+    s.at(Date.parse('2027-02-28T15:00:00Z'));   // closed since
+    expect((await s.call('POST', '/v1/grandprix/signups', body)).body.reason).toBe('taken');
+    expect((await s.core.grandPrix.list('2027')).data.list.filter((e) => e.id === sec.id)).toHaveLength(1);
+  });
+
+  it('a change after sign-ups closed: the email says nothing about adding racers', async () => {
+    const s = await setup({ start: Date.parse('2027-02-26T15:00:00Z') });
+    const { s: sec, r } = await s.signUp(1);
+    expect(s.sent.at(-1).body.message.body.content).toContain('You can add racers until');
+    s.at(Date.parse('2027-03-05T15:00:00Z'));
+    await s.call('PUT', `/v1/grandprix/signups/${sec.id}`, await s.sealed(sec, s.form(1), [r.body.cars[0].n]), { gp: sec.token });
+    expect(s.sent.at(-1).body.message.subject).toBe('Your Grand Prix sign-up was changed');
+    expect(s.sent.at(-1).body.message.body.content).not.toContain('You can add racers');
+  });
+
   it('Microsoft that does not answer: the sign-up is saved with its numbers and says the email failed', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
