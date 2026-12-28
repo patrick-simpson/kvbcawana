@@ -101,6 +101,14 @@ test('on a phone the top keeps its own side room, and both white lines are big o
   }
 });
 
+test('the Sign up bar is solid: the form under it never shows through', async (t) => {
+  if (why) return t.skip(why);
+  const { ctx, pg } = await openPage(390, 'open');
+  const color = await pg.evaluate(() => getComputedStyle(document.querySelector('.dock')).backgroundColor);
+  await ctx.close();
+  assert.equal(color, 'rgb(255, 255, 255)');
+});
+
 test('the closed card keeps "4 PM" on one line on the smallest phone', async (t) => {
   if (why) return t.skip(why);
   const { ctx, pg } = await openPage(320, 'closed');

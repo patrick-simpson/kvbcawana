@@ -189,7 +189,7 @@ html { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
 .pot { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 
 /* ── the sticky dock ── */
-.dock { position: sticky; bottom: 0; z-index: 3; margin: 8px calc(-1 * var(--pad)) -18px; padding: 10px var(--pad) calc(12px + env(safe-area-inset-bottom)); background: rgba(255, 255, 255, .96); border-top: 1px solid var(--line); border-radius: 0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px); }
+.dock { position: sticky; bottom: 0; z-index: 3; margin: 8px calc(-1 * var(--pad)) -18px; padding: 10px var(--pad) calc(12px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--line); border-radius: 0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px); }
 .dock-row { display: flex; gap: 12px; align-items: center; }
 .dock-row .btn { white-space: nowrap; }
 .dock-row .btn--go { padding: 0 12px; }
