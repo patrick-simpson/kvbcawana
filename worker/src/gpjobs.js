@@ -24,15 +24,16 @@
 // Without PRINT_DISPATCH_TOKEN every route answers 503 `not-configured` and the sign-up is untouched.
 //
 // Storage (no name, no address, no key, ever in plain):
-//   gpjobs:state      {printed: {signup: at}, status: {signup: {print, drive, sheet, at}},
-//                      updates: {signup: [times]}, day, prints, leader, leaderLast}
+//   gpjobs:state      {printed: {signup: at}, status: {signup: {print, drive, sheet, at, cars, printedAt}},
+//                      sheets: {car number: when a leader printed its sheet}, updates: {signup: [times]},
+//                      day, prints, leader, leaderLast}   (cars: the numbers in that sign-up's stack)
 //   gpjob:j:<id>      {id, upload, kind, signup, parts, chars, next, pages, at, sent?, entry, extra?}
 //   gpjob:p:<id>:<n>  one piece of the browser's ciphertext (base64)
 
 import { fail, json } from './http.js';
 import { netOf } from './netof.js';
 import { randomBytes, safeEqual, toBase64Url } from './crypto.js';
-import { isSignupId, purgeAt } from '../../shared/grandPrix.js';
+import { GP_RACERS_PER_SIGNUP, isSignupId, purgeAt } from '../../shared/grandPrix.js';
 import { GP_LEADER_PAGES_MAX, GP_STACK_PAGES_MAX } from '../../shared/gpStack.js';
 
 export const GP_JOBS_WORKFLOW = 'grandprix-jobs.yml';
@@ -143,7 +144,7 @@ export class GpJobs {
     if (!this.st) {
       const s = (await this.storage.get('gpjobs:state')) || {};
       const day0 = new Date(this.now()).toISOString().slice(0, 10);
-      this.st ||= { printed: s.printed || {}, status: s.status || {}, updates: s.updates || {}, day: s.day || day0, prints: s.prints || 0, leader: s.leader || 0, leaderLast: s.leaderLast || null, purge: s.purge || {}, purges: s.purges || 0 };
+      this.st ||= { printed: s.printed || {}, status: s.status || {}, sheets: s.sheets || {}, updates: s.updates || {}, day: s.day || day0, prints: s.prints || 0, leader: s.leader || 0, leaderLast: s.leaderLast || null, purge: s.purge || {}, purges: s.purges || 0 };
     }
     const st = this.st;
     const day = new Date(this.now()).toISOString().slice(0, 10);
@@ -221,7 +222,7 @@ export class GpJobs {
     return this.open({ kind, signup, chars, pages, net: kind === 'print' ? netOf(ip) : null });
   }
 
-  /** POST /v1/grandprix/jobs/leader {chars, pages} (a signed-in leader). @param {any} b */
+  /** POST /v1/grandprix/jobs/leader {chars, pages, cars?} (a signed-in leader; `cars`: the numbers in the stack). @param {any} b */
   async startLeader(b) {
     const chars = Number(b?.chars);
     const pages = Number(b?.pages);
@@ -229,7 +230,8 @@ export class GpJobs {
     if (!Number.isInteger(pages) || pages < 2 || pages > GP_LEADER_PAGES_MAX) return fail(`At most ${GP_LEADER_PAGES_MAX - 1} race sheets at once.`, 400, { reason: 'pages' });
     const st = await this.state();
     if (st.leader >= GP_LEADER_PRINTS_PER_DAY) return fail('Too many prints today.', 429, { reason: 'busy' });
-    return this.open({ kind: 'leader', signup: null, chars, pages });
+    const cars = (Array.isArray(b?.cars) ? b.cars : []).filter((/** @type {any} */ n) => Number.isInteger(n) && n > 0).slice(0, GP_LEADER_PAGES_MAX);
+    return this.open({ kind: 'leader', signup: null, chars, pages, cars });
   }
 
   /** The job an upload secret opens, or a refusal. @param {string} id @param {any} b */
@@ -262,7 +264,7 @@ export class GpJobs {
    * the token and point at one of this sign-up's racers. @param {any} b @param {any} entry @param {any} season @param {string} [signup]
    */
   async family(b, entry, season, signup = '') {
-    const sibs = Array.isArray(b?.sibs) ? b.sibs.slice(0, 6) : [];
+    const sibs = Array.isArray(b?.sibs) ? b.sibs.slice(0, GP_RACERS_PER_SIGNUP) : [];
     if (!sibs.length || typeof b?.household !== 'string') return null;
     // A household token a confirm bound to another sign-up is not read (IP-20261216-02).
     if (this.lookup()?.householdAllowedFor && !(await this.lookup().householdAllowedFor(b.household, signup))) return null;
@@ -282,7 +284,19 @@ export class GpJobs {
     return { racers, emails: hh.e.filter((/** @type {any} */ e) => typeof e === 'string').slice(0, 4) };
   }
 
-  /** POST /v1/grandprix/jobs/:id/send {upload, key, household?, sibs?}: start the job. @param {string} id @param {any} b */
+  /**
+   * The car numbers in a sign-up's stack, for the leaders' card: the typed racers (`typed`, their
+   * places) and the ones this Worker could name. A racer whose family token has run out is not in it,
+   * nor is one added later. null from a page that does not say (opened before 2026-12-27).
+   * @param {any} b @param {any} entry @param {any} fam
+   */
+  static carsIn(b, entry, fam) {
+    if (!Array.isArray(b?.typed)) return null;
+    const places = new Set([...b.typed, ...(fam ? fam.racers.map((/** @type {any} */ r) => r.i) : [])]);
+    return entry.cars.filter((/** @type {any} */ _c, /** @type {number} */ i) => places.has(i)).map((/** @type {any} */ c) => c.n);
+  }
+
+  /** POST /v1/grandprix/jobs/:id/send {upload, key, typed?, household?, sibs?}: start the job. @param {string} id @param {any} b */
   async send(id, b) {
     if (!this.configured()) return json({ ok: false, reason: 'not-configured' }, 503);
     const r = await this.byUpload(id, b);
@@ -309,6 +323,7 @@ export class GpJobs {
   async sendClaimed(job, key, b) {
     let entry = null;
     let extra = null;
+    /** @type {(number | null)[] | null} */ let cars = null;
     if (job.signup) {
       const { season } = await this.grandPrix().season();
       const doc = await this.grandPrix().list(season.season);
@@ -319,6 +334,7 @@ export class GpJobs {
         if ((await this.state()).printed[job.signup]) { await this.drop(job); return fail('This sign-up was printed already.', 409, { reason: 'printed' }); }
         const fam = await this.family(b, entry, season, job.signup);
         if (fam) extra = await sealWithKey(key, fam);
+        cars = GpJobs.carsIn(b, entry, fam);
       }
     }
     // The state (held in memory, state()) read again right here, then checked and marked with no
@@ -330,7 +346,7 @@ export class GpJobs {
     if (job.kind === 'print') {
       st.printed[job.signup] = t;
       st.prints += 1;
-      st.status[job.signup] = { ...(st.status[job.signup] || {}), print: 'sending', at: t };
+      st.status[job.signup] = { ...(st.status[job.signup] || {}), print: 'sending', at: t, printedAt: t, ...(cars ? { cars } : {}) };
       if (job.net) this.perNet.set(job.net, [...(this.perNet.get(job.net) || []), t]);
     } else if (job.kind === 'update') {
       st.updates[job.signup] = [...(st.updates[job.signup] || []).filter((/** @type {number} */ x) => t - x < DAY_MS), t];
@@ -402,8 +418,10 @@ export class GpJobs {
     const pick = (/** @type {any} */ v) => (STATES.includes(v) ? v : null);
     const st = await this.state();
     const t = this.now();
-    if (job.kind === 'leader') st.leaderLast = { print: pick(b?.print) || 'failed', at: t };
-    else if (job.kind === 'purge') {
+    if (job.kind === 'leader') {
+      st.leaderLast = { print: pick(b?.print) || 'failed', at: t };
+      if (b?.print === 'sent') for (const n of job.cars || []) st.sheets[n] = job.sent || t;
+    } else if (job.kind === 'purge') {
       const season = String(job.entry?.season || '');
       const was = st.purge[season] || {};
       const v = pick(b?.drive);
@@ -429,7 +447,7 @@ export class GpJobs {
     const { season } = await this.grandPrix().season();
     const p = st.purge[season.season] || {};
     const drive = { season: season.season, deleteOn: new Date(purgeAt(season)).toISOString(), state: p.state || 'kept', deletedAt: p.state === 'done' && p.doneAt ? new Date(p.doneAt).toISOString() : null };
-    return { ready: this.configured(), signups: st.status, leader: st.leaderLast, drive, today: { prints: st.prints, leader: st.leader }, limits: { prints: GP_PRINTS_PER_DAY, leader: GP_LEADER_PRINTS_PER_DAY, pages: GP_LEADER_PAGES_MAX - 1 } };
+    return { ready: this.configured(), signups: st.status, sheets: st.sheets, leader: st.leaderLast, drive, today: { prints: st.prints, leader: st.leader }, limits: { prints: GP_PRINTS_PER_DAY, leader: GP_LEADER_PRINTS_PER_DAY, pages: GP_LEADER_PAGES_MAX - 1 } };
   }
 
   /**
@@ -445,6 +463,7 @@ export class GpJobs {
       if (!was || !['due', 'sending'].includes(was.state)) st.purge[season] = { state: 'due', tries: 0, next: this.now(), at: this.now() };
       // The per-sign-up statuses go with the sign-ups (no names, but nothing left to show).
       st.status = {};
+      st.sheets = {};
       await this.saveState(st);
       await this.tick();
     } catch {

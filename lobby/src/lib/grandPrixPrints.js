@@ -31,15 +31,45 @@ export function carsWords(cars) {
 }
 
 /**
+ * The race sheets of one sign-up. Its stack prints once, by itself; a racer added or given a new
+ * number later is not in it, and no family has a copy of its own (owner 2026-12-27), so the card
+ * names what is missing: "#50 not printed yet", "Not printed yet". A sheet a leader prints counts.
+ * "Printed ✓, changed since": the sign-up was changed after its sheets came out (a name, perhaps).
+ * @param {{ cars: { n: number | null }[], changedAt?: string }} signup
+ * @param {{ print?: string, cars?: (number | null)[], printedAt?: number } | undefined} st
+ * @param {boolean} ready @param {Record<string, number>} [sheets] when a leader printed a car's sheet
+ */
+export function sheetWords(signup, st, ready, sheets = {}) {
+  const words = printWords(st, ready);
+  const own = st?.print === 'sent';
+  // Still printing, or printed before the job said which cars it held.
+  if (st?.print === 'sending' || (own && !Array.isArray(st?.cars))) return words;
+  const stack = own ? st?.cars || [] : [];
+  const stackAt = own ? st?.printedAt || 0 : 0;
+  // Racers whose number is given at check-in are only counted.
+  let unnumbered = stack.filter((n) => typeof n !== 'number').length;
+  /** @type {number[]} */
+  const times = [];
+  const missing = (signup.cars || []).filter(({ n }) => {
+    const at = typeof n === 'number' ? Math.max(stack.includes(n) ? stackAt : 0, sheets[n] || 0) : (unnumbered -= 1) >= 0 ? stackAt : 0;
+    if (at) times.push(at);
+    return !at;
+  });
+  if (!times.length && !own) return words || 'Not printed yet';
+  if (missing.length) return `${carsWords(missing)} not printed yet`;
+  return Date.parse(signup.changedAt || '') > Math.min(...times) ? 'Printed ✓, changed since' : 'Printed ✓';
+}
+
+/**
  * One line per sign-up for the card: its cars and the two states.
- * @param {{ signups?: { id: string, cars: { n: number | null }[] }[] }} admin
- * @param {{ ready?: boolean, signups?: Record<string, any> } | null} status
+ * @param {{ signups?: { id: string, cars: { n: number | null }[], changedAt?: string }[] }} admin
+ * @param {{ ready?: boolean, signups?: Record<string, any>, sheets?: Record<string, number> } | null} status
  */
 export function statusLines(admin, status) {
   const ready = Boolean(status?.ready);
   return (admin.signups || []).map((s) => {
     const st = status?.signups?.[s.id];
-    return { id: s.id, cars: carsWords(s.cars), print: printWords(st, ready), drive: driveWords(st) };
+    return { id: s.id, cars: carsWords(s.cars), print: sheetWords(s, st, ready, status?.sheets), drive: driveWords(st) };
   });
 }
 

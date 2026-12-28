@@ -128,8 +128,9 @@ export async function gpPrintJob({ call, id, season, kit, racers, cars, email = 
     const pages = 1 + typed.length;
     if (pages + sibs.length > GP_STACK_PAGES_MAX) return 'failed';
     const payload = { v: 1, kind: 'print', racers: typed.map(({ i, first, last }) => ({ i, first, last })), email: String(email || ''), pdf: b64(pdf) };
+    // `typed`: the places of the racers whose sheets are in this stack, so the leaders' card can say which are not.
     return upload(call, '/v1/grandprix/jobs', { signup: id, kind: 'print', pages: pages + sibs.length }, payload,
-      household && sibs.length ? { household, sibs } : {});
+      { typed: typed.map((r) => r.i), ...(household && sibs.length ? { household, sibs } : {}) });
   } catch {
     return 'failed';
   }
@@ -161,7 +162,7 @@ export async function gpLeaderPrint({ call, season, kit, racers, now = new Date(
   try {
     if (!racers.length || racers.length + 1 > GP_LEADER_PAGES_MAX) return 'failed';
     const pdf = await stackPdf({ ...kit, season, racers, sheets: racers.length, now });
-    return upload(call, '/v1/grandprix/jobs/leader', { kind: 'leader', pages: racers.length + 1 }, { v: 1, kind: 'leader', pdf: b64(pdf) });
+    return upload(call, '/v1/grandprix/jobs/leader', { kind: 'leader', pages: racers.length + 1, cars: racers.map((r) => r.car).filter((n) => typeof n === 'number') }, { v: 1, kind: 'leader', pdf: b64(pdf) });
   } catch {
     return 'failed';
   }

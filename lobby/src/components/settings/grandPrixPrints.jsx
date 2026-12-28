@@ -4,7 +4,7 @@ import { driveCopiesWords, statusLines } from '../../lib/grandPrixPrints.js';
 import { gpLeaderPrint } from '../../../../shared/gpPrintJob.js';
 
 // The leaders' card's print and Drive part (owner 2026-12-11; worker/src/gpjobs.js, routes.md
-// 10.33): per sign-up "Printed ✓ / not set up / failed" and "Saved to Drive ✓" (by car numbers,
+// 10.33): per sign-up "Printed ✓ / #50 not printed yet / not set up / failed" and "Saved to Drive ✓" (by car numbers,
 // no names), and "Print race sheets downstairs" for the racers a leader ticks: the stack (the
 // same cover) is made in THIS browser and sealed before it leaves. Mounted by the Grand Prix card
 // (grandPrix.jsx): <GrandPrixPrints admin={admin} rows={rows} loadKit={loadSheetKit} />, `rows`
@@ -73,6 +73,7 @@ export function GrandPrixPrints({ admin, rows, loadKit }) {
       {racers.length ? (
         <fieldset className="gp-fieldset">
           <legend>Print race sheets downstairs</legend>
+          <p className="hint">A racer added or changed later doesn’t print by itself. Tick them here.</p>
           {racers.map((r, i) => (
             <label key={`${r.signup}-${r.car}-${i}`} className="gp-pick">
               <input type="checkbox" checked={picked.has(i)} onChange={() => toggle(i)} />

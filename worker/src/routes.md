@@ -2679,16 +2679,21 @@ of its own and cannot put files in a personal Gmail Drive.
   `GP_JOB_TTL_MS` 1 h; at most `GP_JOBS_OPEN_MAX` 20 at once. Without `PRINT_DISPATCH_TOKEN`: 503 `not-configured`, the browser
   says nothing, the sign-up is untouched. Without the owner's Google secrets (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`) the job skips Drive and the sheet (one line);
   without the Gmail secrets it skips the print.
-- Storage: `gpjobs:state` `{printed, status: {signup: {print, drive, sheet, at}}, updates, day, prints, leader,
-  leaderLast}`, `gpjob:j:<id>`, `gpjob:p:<id>:<n>`: no name, no address, no key in plain. Logs: statuses and counts only.
+- Which sheets exist (owner 2026-12-27: no family has a copy of its own, the church hands out what printed): `send`'s `typed` (the
+  places of the racers in the browser's stack) and the picked racers the Worker could name make `status[signup].cars`, the car
+  numbers in that stack, with `printedAt`; a leader's stack names its `cars`, kept in `sheets` `{car: when}` once it printed. The
+  card compares them with the sign-up as it is now: "#50 not printed yet", "Not printed yet", "Printed ✓, changed since"
+  (`grandPrixPrints.js sheetWords`). Both go with the season's sign-ups.
+- Storage: `gpjobs:state` `{printed, status: {signup: {print, drive, sheet, at, cars, printedAt}}, sheets, updates, day, prints,
+  leader, leaderLast}`, `gpjob:j:<id>`, `gpjob:p:<id>:<n>`: no name, no address, no key in plain. Logs: statuses and counts only.
 
 | Route | Auth | Body | Answer |
 |---|---|---|---|
 | `POST /v1/grandprix/jobs` | public + `X-GP-Token` | `{signup, kind: 'print'\|'update', chars, pages}` | `{id, upload, parts, partChars}`; 409 `printed`; 400 `pages`/`size`; 429 `busy`; 503 `not-configured` |
-| `POST /v1/grandprix/jobs/leader` | session | `{kind: 'leader', chars, pages}` | as above |
+| `POST /v1/grandprix/jobs/leader` | session | `{kind: 'leader', chars, pages, cars?}` | as above |
 | `PUT /v1/grandprix/jobs/:id/:n` | public (the upload's secret) | `{upload, d}` | `{next}` |
-| `POST /v1/grandprix/jobs/:id/send` | public (the upload's secret) | `{upload, key, household?, sibs?}` | `{ok, family: 'added'\|'none'}`; 502 dispatch |
-| `GET /v1/grandprix/jobs/status` | session | | `{ready, signups: {id: {print, drive, sheet, at}}, leader, today, limits}`: no names |
+| `POST /v1/grandprix/jobs/:id/send` | public (the upload's secret) | `{upload, key, typed?, household?, sibs?}` | `{ok, family: 'added'\|'none'}`; 502 dispatch |
+| `GET /v1/grandprix/jobs/status` | session | | `{ready, signups: {id: {print, drive, sheet, at, cars, printedAt}}, sheets, leader, today, limits}`: no names |
 | `GET /v1/grandprix/jobs/:id` | machine (`PRINT_FETCH_TOKEN`/`HANDBOOK_TOKEN`) | | `{kind, signup, pages, season, entry: {at, build, cars}, ct, extra}` |
 | `POST /v1/grandprix/jobs/:id/done` | machine | `{print, drive, sheet}` | `{ok}`; the job is deleted |
 

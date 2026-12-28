@@ -201,7 +201,7 @@ describe('the Grand Prix print job', () => {
     expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/mail`, { key, files: ['JVBERi0='] })).status).toBe(404);
     expect(s.mails).toHaveLength(0);
     expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/done`, { print: 'sent', drive: 'saved', mail: 'failed' })).status).toBe(200);
-    expect((await s.core.gpJobs.status()).signups[su.id]).toEqual({ print: 'sent', drive: 'saved', at: s.now() });
+    expect((await s.core.gpJobs.status()).signups[su.id]).toEqual({ print: 'sent', drive: 'saved', at: s.now(), printedAt: s.now(), cars: [1, 50] });
     expect(s.storage.map.has(`gpjob:j:${id}`)).toBe(false);   // the sealed family part goes with the job
   });
 
@@ -213,6 +213,29 @@ describe('the Grand Prix print job', () => {
     expect(await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: record(), cars, household })).toBe('sent');
     const { id } = jobOf(s.dispatches[0]);
     expect((await s.machine('GET', `/v1/grandprix/jobs/${id}`)).body.extra).toBe(null);
+    // Oliver has no sheet in that stack, and the leaders' card can tell.
+    expect((await s.core.gpJobs.status()).signups[su.id].cars).toEqual([1]);
+  });
+
+  it('a stack from a page that does not say which racers it holds: printed, its cars left unsaid', async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false]]);
+    const cars = await carsOf(s, su.id);
+    const call = s.callAs(su.token);
+    const old = (method, p, body) => { const b = { ...body }; if (p.endsWith('/send')) delete b.typed; return call(method, p, b); };
+    expect(await gpPrintJob({ call: old, id: su.id, season: GP_SEASON_DEFAULT, kit, racers: [record()[0]], cars })).toBe('sent');
+    expect((await s.core.gpJobs.status()).signups[su.id].cars).toBeUndefined();
+  });
+
+  it('eight picked from the family on file are all named', async () => {
+    const s = await setup();
+    const picks = Array.from({ length: 8 }, (_, i) => String.fromCharCode(65 + i).repeat(22));
+    const su = await s.signUp([['junior', false], ...picks.map(() => ['senior', false])]);
+    const cars = await carsOf(s, su.id);
+    const household = await s.core.gpLookup.wrapHousehold({ s: GP_SEASON_DEFAULT.season, x: s.now() + 3600_000, e: ['madqf@gmail.com'], k: picks.map((p, i) => ({ p, n: `Kid${i} Quillfeather` })) });
+    const racers = [record()[0], ...picks.map((pick) => ({ sib: { pick }, mask: 'K', league: 'senior' }))];
+    expect(await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers, cars, household })).toBe('sent');
+    expect((await s.core.gpJobs.status()).signups[su.id].cars).toEqual(cars.map((c) => c.n));
   });
 
   it('a change sends an update job (no print, no PDF), capped per day; a cancel sends the car numbers only', async () => {
@@ -247,6 +270,12 @@ describe('the Grand Prix print job', () => {
     const got = (await s.machine('GET', `/v1/grandprix/jobs/${id}`)).body;
     expect(got).toMatchObject({ kind: 'leader', signup: null, pages: 2 });
     expect((await openWithKey(key, got.ct)).kind).toBe('leader');
+    // Once it has printed, the card knows that car has its sheet; the season's clearing forgets it.
+    expect((await s.core.gpJobs.status()).sheets).toEqual({});
+    await s.machine('POST', `/v1/grandprix/jobs/${id}/done`, { print: 'sent' });
+    expect((await s.core.gpJobs.status()).sheets).toEqual({ 12: s.now() });
+    await s.core.grandPrix.clear();
+    expect((await s.core.gpJobs.status()).sheets).toEqual({});
   });
 
   it('the sealing round-trips between the browser and the Worker; names split', async () => {
