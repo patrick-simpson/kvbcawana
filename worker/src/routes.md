@@ -2534,12 +2534,14 @@ plain the Worker sees each racer's league and whether that racer pays the adult 
 numbers (sequential per season, never reused). The parent's email and the private link arrive in the create/edit request
 for the confirmation email (Graph `sendMail` through the club email's app, `saveToSentItems: false`; the answer waits at most
 `GP_MAIL_WAIT_MS` 10 s for it, then says `failed` and the page shows the link) and are never stored,
-logged or answered; the token is kept as SHA-256 hex. The email can never fail a sign-up: it is saved first, the reminders'
+logged or answered; the token is kept as SHA-256 hex. A change's email also goes to everyone on the family's record, each address once
+(owner 2026-12-27; `mailChanged`): the addresses 10.32 keeps sealed (`<id>|home`), opened for that send; an address typed that is not on file
+gets its own message. None kept (no match, the last reminder sent): the typed address alone. The email can never fail a sign-up: it is saved first, the reminders'
 address kept next, and an email that cannot be made or sent answers `failed` (the .ics is UTF-8, so any place a leader types fits).
 
 Storage `gp:key`, `gp:season`, `gp:list:<season>`, `gp:s:<id>` (grandprix.js header). Car numbers by league (owner 2026-12-11, `GP_CAR_RANGES`): Junior 1-49, Senior 50-99, Adult League 100 and up, lowest never-given first; never a number containing 66 or 69 (`GP_CAR_SKIP`, `carAllowed`); never reused (cancel, league change); a full range gives `n: null` ("given at check-in") and the admin answer's `full` names it. Limits: `GP_RACERS_PER_SIGNUP` 40,
 `GP_RACERS_MAX` 400, `GP_CREATES_PER_NET_HOUR` 6, `GP_CREATES_PER_NET_DAY` 20, `GP_CREATES_PER_HOUR` 120, `GP_WRONG_TOKEN_MAX`
-20 per network in 10 min (429 `locked`), `GP_EDITS_PER_SIGNUP_HOUR` 30, `GP_MAILS_PER_SIGNUP` 4, body `GP_BODY_MAX` 96 KiB at
+20 per network in 10 min (429 `locked`), `GP_EDITS_PER_SIGNUP_HOUR` 30, `GP_MAILS_PER_SIGNUP` 4 (a change counts once, to however many addresses), body `GP_BODY_MAX` 96 KiB at
 the edge (`BODY_CAPS`), honeypot `website`. Closed (409) after `season.closes` (default the end of build day, 4 PM Sat
 2027-02-27 Eastern; owner 2026-12-27: moved from March 6), when leaders close it, before the key exists, or at 400 racers; after the close a racer can be renamed or
 removed and a sign-up cancelled, never added. The sign-ups are deleted `GP_PURGE_DAYS` 60 days after race day (the cron) or
@@ -2549,8 +2551,8 @@ by "Clear this season".
 |---|---|---|---|
 | `GET /v1/grandprix` | public | | `{season, open, why: '' \| 'not-set-up' \| 'closed' \| 'deadline' \| 'full', closesAt, raceAt, pub, kid, mail}` |
 | `POST /v1/grandprix/signups` | public | `{id, token, racers: [{league, fee}], build, leaders, parent, mail?: {email, key}, website}` (the league is the parent's choice from four: Junior, Senior, Adult League free, Adult League $5) | `{id, cars: [{n, league, fee}], changedAt, mailed: 'sent' \| 'off' \| 'failed' \| 'none' \| 'limit'}`; 400 `refused` / `bad` / `racers` / `unsealed`; 409 `deadline` / `closed` / `full` (`left`) / `not-set-up` / `taken` (this id is saved already: answered before any other refusal, so a page that lost the answer reads its sign-up with the token instead of making a second one); 429 `busy` |
-| `GET /v1/grandprix/signups/:id` | public + `X-GP-Token` | | `{id, cars, build, at, changedAt, mailed, parent, open, why, season}` (`mailed`: how its last email went, null while it is on its way); 404 `not-found` (wrong id or token alike, counted); 429 `locked` |
-| `PUT /v1/grandprix/signups/:id` | public + `X-GP-Token` | `{racers: [{car \| null, league, fee, was?, renamed?}], build, leaders, parent, mail?}` (`was`, `renamed`: 10.33) | `{id, cars, mailed, changedAt}`; a kept racer names its own car, `null` gets the next number, one left out is removed. Racers sent as `null` count as KEPT up to how many no-number racers ("given at check-in") the sign-up already had, and only the rest as added (IP-20261216-15): after the close those kept ones stay without a number, so a family with such a racer can still rename; adding stays refused |
+| `GET /v1/grandprix/signups/:id` | public + `X-GP-Token` | | `{id, cars, build, at, changedAt, mailed, parent, onFile, open, why, season}` (`mailed`: how its last email went, null while it is on its way; `onFile`: the family's addresses on file that a change is emailed to, masked, `[]` with none or while no email can go); 404 `not-found` (wrong id or token alike, counted); 429 `locked` |
+| `PUT /v1/grandprix/signups/:id` | public + `X-GP-Token` | `{racers: [{car \| null, league, fee, was?, renamed?}], build, leaders, parent, mail?: {email?, key}}` (`was`, `renamed`: 10.33; `mail` without `email`: only the ones on file) | `{id, cars, mailed, to, changedAt}` (`mailed`: how it went to the address typed, `none` with none typed and the ones on file sent it; `to`: the ones on file it went to besides, masked); a kept racer names its own car, `null` gets the next number, one left out is removed. Racers sent as `null` count as KEPT up to how many no-number racers ("given at check-in") the sign-up already had, and only the rest as added (IP-20261216-15): after the close those kept ones stay without a number, so a family with such a racer can still rename; adding stays refused |
 | `POST /v1/grandprix/signups/:id/mail` | public + `X-GP-Token` | `{mail: {email, key}}` | `{mailed}`: ONLY for a page opened before 2026-12-27, which signs up with `mailLater: true` (then `mailed: 'later'`) and asks for the email after making race sheets. Today's page sends `mail` with the sign-up or change itself and never calls this. Any `sheets` in the body are ignored: never attached, stored or logged. Once per sign-up or change (`mailDue`, marked before the send; 409 `not-due`). Edge cap `GP_SHEETS_BODY_MAX` 4 MiB so such a page's request still gets through (also `/lookup/confirm`) |
 | `DELETE /v1/grandprix/signups/:id` | public + `X-GP-Token` | | `{ok: true}`: both sealed copies deleted, the numbers retired |
 | `GET /v1/grandprix/admin` | session | | `{season, open, state, key, mail: {ready, from}, counts: {signups, racers, junior, senior, adult, adults, build, cancelled}, next, purgeAt, signups: [{id, cars, build, at, changedAt, leaders}]}` (`adults`: racers who pay the adult fee) |
@@ -2617,7 +2619,8 @@ purposes." Owner 2026-12-12: a race-week reminder to EVERY family.
   (the on-file emails from `/lookup/confirm`'s household box, with the names that confirmation listed; the names are dropped if
   the car numbers changed since). A typed address also on file goes only with `home`. `gpreminder:index` holds, per part, the
   reminders it still owes (`{build?, race?}`, each `{n, next, sending?}`), `done` (`<id>|<who>|<kind>`: sent or given up, never
-  owed again whatever edits follow), the day's count and per-kind counts; no address. Never logged, never answered. An index from
+  owed again whatever edits follow), the day's count and per-kind counts; no address. Never logged, never answered in full (10.30 opens
+  the ones on file for a change's email and shows the private link's holder their masks). An index from
   before 2026-12-12 (`{n, next, sending}` parts) reads as owing both.
 - A box is deleted as soon as it owes nothing: the race-week reminder sent or given up (a build-day family: the later of the two),
   on cancel (`reminders.forget`), at the start of race day (the alarm and the cron, `forgetAll`), with the season's sign-ups

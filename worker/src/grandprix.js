@@ -10,8 +10,9 @@
 // fee (never a name or an age), the build-day tick, and the times. It
 // assigns the car numbers (sequential per season, never reused). The parent's email address
 // and the private link (to put in the confirmation email) arrive in the create and edit
-// requests, are used once in memory and are NEVER stored, logged or answered. The token is
-// kept as SHA-256 only.
+// requests, are used once in memory and are NEVER stored here, logged or answered. The token is
+// kept as SHA-256 only. A change's email also goes to the family's addresses on file, which
+// gpreminder.js keeps sealed: opened for that send, and to show the link's holder their masks.
 //
 // Storage:
 //   gp:key            {pub, kid, sealed, at, by}  the Grand Prix key (private half sealed to history:pub)
@@ -29,6 +30,7 @@ import { fail, json } from './http.js';
 import { netOf } from './netof.js';
 import { safeEqual } from './crypto.js';
 import { bytesToBase64, kidOf } from '../../shared/cloud-crypto.js';
+import { maskEmail } from '../../shared/gpHousehold.js';
 import {
   GP_RACERS_MAX, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, cleanEmail, closesAt, gpMail, icsFor,
   isLeadersWire, isParentWire, isSecret, isSignupId, purgeAt, raceAt, sanitizeSeason, signupState,
@@ -222,40 +224,91 @@ export class GrandPrix {
     return { entry, doc, season, open };
   }
 
-  /** @param {any} b @param {any} key */
-  static shape(b, key) {
+  /** `editing`: a change may leave the email out and send only the link's key, for the family's addresses on file. @param {any} b @param {any} key @param {boolean} [editing] */
+  static shape(b, key, editing = false) {
     if (!b || typeof b !== 'object') return 'bad';
     if (!Array.isArray(b.racers) || !b.racers.length || b.racers.length > GP_RACERS_PER_SIGNUP) return 'racers';
     if (!b.racers.every((/** @type {any} */ r) => r && LEAGUES.includes(r.league) && typeof r.fee === 'boolean' && (!r.fee || r.league === 'adult'))) return 'racers';
     if (typeof b.build !== 'boolean') return 'bad';
     if (!isLeadersWire(b.leaders) || b.leaders.kid !== key.kid || !isParentWire(b.parent)) return 'unsealed';
-    if (b.mail !== undefined && b.mail !== null && (typeof b.mail !== 'object' || !cleanEmail(b.mail.email) || !isSecret(b.mail.key))) return 'bad';
+    if (b.mail !== undefined && b.mail !== null) {
+      if (typeof b.mail !== 'object' || !isSecret(b.mail.key)) return 'bad';
+      if (!cleanEmail(b.mail.email) && !(editing && (b.mail.email === undefined || b.mail.email === ''))) return 'bad';
+    }
     if (b.mailLater !== undefined && typeof b.mailLater !== 'boolean') return 'bad';
     return '';
   }
 
+  /** May this sign-up's next email go? @param {any} entry @returns {'' | 'off' | 'limit'} */
+  noMail(entry) {
+    if (!this.mail()?.configured()) return 'off';
+    return (entry.mails || 0) >= GP_MAILS_PER_SIGNUP ? 'limit' : '';
+  }
+
   /**
-   * Send the confirmation (best effort: never throws, the sign-up is saved already). The address and
-   * link live only in this call.
-   * @param {any} season @param {any} entry @param {{ email: string, key: string } | null | undefined} mail @param {string} token @param {boolean} changed
+   * Send the confirmation of a new sign-up to the address typed. The address and link live only in this call.
+   * @param {any} season @param {any} entry @param {{ email?: string, key: string } | null | undefined} mail @param {string} token
    * @returns {Promise<'sent' | 'off' | 'failed' | 'none' | 'limit'>}
    */
-  async sendMail(season, entry, mail, token, changed) {
+  async sendMail(season, entry, mail, token) {
     if (!mail) return 'none';
-    const cm = this.mail();
-    if (!cm || !cm.configured()) return 'off';
-    if ((entry.mails || 0) >= GP_MAILS_PER_SIGNUP) return 'limit';
+    const no = this.noMail(entry);
+    if (no) return no;
     entry.mails = (entry.mails || 0) + 1;
+    return this.post(season, entry, [cleanEmail(mail.email)], mail.key, token, false);
+  }
+
+  /**
+   * The "changed" email (owner 2026-12-27: both parents on the family's record get the emails, whoever
+   * fills in the form): to the address typed and to everyone on file, each address once. The ones on
+   * file are kept sealed for the reminders (gpreminder.js) and opened only for this send; none kept (no
+   * match, or the last reminder is sent) = the typed address alone. A typed address that is not on file
+   * gets its own message, so nobody reads an address they did not know. Counted once against
+   * GP_MAILS_PER_SIGNUP: no address gets more than that.
+   * @param {any} season @param {any} entry @param {{ email?: string, key: string } | null | undefined} mail @param {string} token
+   * @returns {Promise<{ mailed: 'sent' | 'off' | 'failed' | 'none' | 'limit', to: string[] }>} `mailed`: how it went to the
+   *   typed address (none typed: "none" once the ones on file were sent it); `to`: the others it went to, masked
+   */
+  async mailChanged(season, entry, mail, token) {
+    if (!mail) return { mailed: 'none', to: [] };
+    const typed = cleanEmail(mail.email);
+    const home = await this.onFile(entry);
+    if (!typed && !home.length) return { mailed: 'none', to: [] };
+    const no = this.noMail(entry);
+    if (no) return { mailed: no, to: [] };
+    entry.mails = (entry.mails || 0) + 1;
+    const known = home.includes(typed);
+    const [toHome, toTyped] = await Promise.all([
+      home.length ? this.post(season, entry, home, mail.key, token, true) : 'none',
+      typed && !known ? this.post(season, entry, [typed], mail.key, token, true) : 'none',
+    ]);
+    const to = toHome === 'sent' ? home.filter((e) => e !== typed).map(maskEmail) : [];
+    return { mailed: known ? toHome : typed ? toTyped : toHome === 'sent' ? 'none' : toHome, to };
+  }
+
+  /** The family's addresses on file for a sign-up, opened (gpreminder.js keeps them sealed). @param {any} entry @returns {Promise<string[]>} */
+  async onFile(entry) {
+    const home = await this.reminders?.open(`${entry.id}|home`);
+    return [...new Set((Array.isArray(home?.to) ? home.to : []).map(cleanEmail).filter(Boolean))];
+  }
+
+  /**
+   * One message (best effort: never throws, the sign-up is saved already).
+   * @param {any} season @param {any} entry @param {string[]} to @param {string} key the link's @param {string} token @param {boolean} changed
+   * @returns {Promise<'sent' | 'failed'>}
+   */
+  async post(season, entry, to, key, token, changed) {
+    const cm = this.mail();
     const now = this.now();
     try {
-      const link = `https://awana.kvbchurch.org/grandprix/#edit=${entry.id}.${token}.${mail.key}`;
+      const link = `https://awana.kvbchurch.org/grandprix/#edit=${entry.id}.${token}.${key}`;
       const m = gpMail({ season, cars: entry.cars, build: entry.build, link, changed, now });
       const r = await inTime(cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
         saveToSentItems: false,   // nothing in Sent Items: the Awana mailbox gets its one copy as the bcc (gpbcc.js)
         message: withBcc({
           subject: m.subject,
           body: { contentType: 'html', content: m.html },
-          toRecipients: [{ emailAddress: { address: cleanEmail(mail.email) } }],
+          toRecipients: to.map((address) => ({ emailAddress: { address } })),
           attachments: [icsAttachment(season, entry, now)],
         }),
       }));
@@ -283,7 +336,7 @@ export class GrandPrix {
     const changed = entry.mailDue === 'changed';
     delete entry.mailDue;
     await doc.save();
-    const mailed = await this.sendMail(season, entry, b.mail, String(token), changed);
+    const mailed = changed ? (await this.mailChanged(season, entry, b.mail, String(token))).mailed : await this.sendMail(season, entry, b.mail, String(token));
     entry.mailed = mailed;
     await doc.save();
     return json({ mailed });
@@ -333,19 +386,24 @@ export class GrandPrix {
     if (b.mailLater && b.mail) entry.mailDue = 'new';
     // Before the email, which may take a while: a parent who leaves meanwhile still gets the reminders.
     await this.reminders?.signedUp(entry, b.mail);   // the address kept sealed for the reminders (gpreminder.js)
-    const mailed = entry.mailDue ? 'later' : await this.sendMail(season, entry, b.mail, b.token, false);
+    const mailed = entry.mailDue ? 'later' : await this.sendMail(season, entry, b.mail, b.token);
     entry.mailed = mailed;
     await doc.save();
     return json({ id: b.id, cars, mailed, changedAt: entry.changedAt });
   }
 
-  /** GET /v1/grandprix/signups/:id. @param {string} id @param {string|null} token @param {string} ip */
+  /**
+   * GET /v1/grandprix/signups/:id. `onFile`: the family's addresses on file that a change would be
+   * emailed to, masked (only for the link's holder; none while no email can go).
+   * @param {string} id @param {string|null} token @param {string} ip
+   */
   async read(id, token, ip) {
     const r = await this.byToken(id, token, ip);
     if (r.refusal) return r.refusal;
     const sealed = await this.storage.get(`gp:s:${id}`);
     const st = signupState(r.season, { now: this.now(), open: r.open });
-    return json({ id, cars: r.entry.cars, build: r.entry.build, at: r.entry.at, changedAt: r.entry.changedAt, mailed: r.entry.mailed || null, parent: sealed?.parent || null, open: st.open, why: st.why, season: r.season });
+    const onFile = this.noMail(r.entry) ? [] : (await this.onFile(r.entry)).map(maskEmail);
+    return json({ id, cars: r.entry.cars, build: r.entry.build, at: r.entry.at, changedAt: r.entry.changedAt, mailed: r.entry.mailed || null, parent: sealed?.parent || null, onFile, open: st.open, why: st.why, season: r.season });
   }
 
   /** PUT /v1/grandprix/signups/:id. @param {string} id @param {string|null} token @param {any} b @param {string} ip */
@@ -354,7 +412,7 @@ export class GrandPrix {
     if (r.refusal) return r.refusal;
     const key = await this.key();
     if (!key) return fail('Sign-ups are not set up.', 409, { reason: 'not-set-up' });
-    const bad = GrandPrix.shape(b, key);
+    const bad = GrandPrix.shape(b, key, true);
     if (bad) return fail('Send the change again.', 400, { reason: bad });
     await this.jobs?.keepPrinted(r.entry);   // before the cars change: the record of its race sheets (gpjobs.js)
     const t = this.now();
@@ -399,10 +457,10 @@ export class GrandPrix {
     if (b.mailLater && b.mail) entry.mailDue = 'changed';
     else delete entry.mailDue;
     await this.reminders?.signedUp(entry, b.mail);   // build day unticked: no build-day reminder (gpreminder.js)
-    const mailed = entry.mailDue ? 'later' : await this.sendMail(season, entry, b.mail, String(token), true);
+    const { mailed, to } = entry.mailDue ? { mailed: 'later', to: [] } : await this.mailChanged(season, entry, b.mail, String(token));
     entry.mailed = mailed;
     await doc.save();
-    return json({ id, cars: entry.cars, mailed, changedAt: entry.changedAt });
+    return json({ id, cars: entry.cars, mailed, to, changedAt: entry.changedAt });
   }
 
   /** DELETE /v1/grandprix/signups/:id: both copies deleted, the numbers retired. @param {string} id @param {string|null} token @param {string} ip */

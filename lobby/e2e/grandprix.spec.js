@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { GP_WRONG_TOKEN_MAX, GrandPrix } from '../../worker/src/grandprix.js';
 import { GpLookup } from '../../worker/src/gplookup.js';
+import { GpReminder } from '../../worker/src/gpreminder.js';
 import { openSibling } from '../../shared/gpHousehold.js';
 import * as gp from '../../shared/grandPrix.js';
 import { createHistoryKey, keyRing, unwrapPrivateKey } from '../../shared/cloud-crypto.js';
@@ -62,6 +63,7 @@ async function world({ now = Date.parse('2027-01-10T15:00:00Z'), keyed = true, r
   const mail = { configured: () => true, from: () => 'awana@kvbchurch.org', graph: async (_m, _p, body) => { sent.push(body); return { ok: true, status: 202, body: null }; } };
   const g = new GrandPrix({ storage, now: () => now, mail: () => mail });
   const lookup = new GpLookup({ storage, now: () => now, mail: () => mail, grandPrix: () => g, sleep: async () => {} });
+  g.reminders = new GpReminder({ storage, now: () => g.now(), mail: () => mail, grandPrix: () => g });   // keeps the family's addresses on file for a change's email
   const h = await createHistoryKey('kennebec');
   const ring = await keyRing(await unwrapPrivateKey(h.wrapped, 'kennebec', h.pub), h.pub);
   let gpRing = null;
@@ -747,27 +749,42 @@ for (const [phone, device] of Object.entries(PHONES)) {
       expect(JSON.stringify(w.jobBodies)).not.toMatch(/Madison|Stonebridge|Oliver/);
       const mails = w.sent.length;
       await page.click('#change');
-      await expect(page.locator('#p-email')).toBeVisible();
-      await expect(page.locator('#p-email-opt')).toBeVisible();   // "(optional)"
-      await expect(page.locator('#p-email')).not.toHaveAttribute('required', '');
+      // No email to type: the page says who gets it, as the sign-up did (owner 2026-12-27: both parents).
+      await expect(page.locator('#p-email-onfile-words')).toHaveText('We’ll email dad···@··· and mad···@gmail.com.');
+      await expect(page.locator('#p-email')).toBeHidden();
       await page.check('#build');
-      await page.locator('#p-email').scrollIntoViewIfNeeded();
+      await page.locator('#p-email-onfile').scrollIntoViewIfNeeded();
+      await noOverflow(page);
       await shot(page, `onfile-change-${phone === 'Pixel 7' ? 'pixel7' : 'iphone14'}.png`);
       await page.click('#submit');
       await expect(page.locator('#done-title')).toHaveText('Saved');
       await shot(page, `onfile-saved-${phone === 'Pixel 7' ? 'pixel7' : 'iphone14'}.png`);
-      await expect(page.locator('#done-mail')).toHaveText('The same link still works for changes.');
+      await expect(page.locator('#done-mail')).toHaveText('We emailed dad···@··· and mad···@gmail.com your car numbers and a link to make changes.');
       await expect(page.locator('#linkbox')).toBeHidden();
       await expect(page.locator('#next li b')).toHaveText(['Car kit', 'Build day', 'Car check-in', 'Family race day']);
-      expect(w.sent).toHaveLength(mails);
-      // Typed after all, wrong: said beside the field. Right: that address gets it.
+      const mailedTo = () => w.sent.slice(mails).map((m) => m.message.toRecipients.map((r) => r.emailAddress.address).sort());
+      expect(mailedTo()).toEqual([['dad.stone@example-work.org', 'madstone@gmail.com']]);
+      expect(w.sent.at(-1).message.subject).toBe('Your Grand Prix sign-up was changed');
+      // Another address typed, wrong: said beside the field. Right: it gets one too, on its own.
       await page.click('#change');
+      await page.click('#p-email-show');
+      await expect(page.locator('#p-email')).toBeFocused();
+      await expect(page.locator('#p-email-opt')).toBeVisible();   // "(optional)"
       await page.fill('#p-email', 'nope');
       await page.click('#submit');
       await expect(page.locator('#p-email-err')).toHaveText('That email doesn’t look right.');
       await page.fill('#p-email', 'sarah.new@example.org');
       await page.click('#submit');
-      await expect(page.locator('#done-mail')).toHaveText('We emailed your car numbers and a link to make changes.');
+      await expect(page.locator('#done-mail')).toHaveText('We emailed you, dad···@··· and mad···@gmail.com your car numbers and a link to make changes.');
+      expect(mailedTo().slice(1)).toEqual([['dad.stone@example-work.org', 'madstone@gmail.com'], ['sarah.new@example.org']]);
+      // The next change shows the address typed, and it can be taken out again.
+      await page.click('#change');
+      await expect(page.locator('#p-email')).toHaveValue('sarah.new@example.org');
+      await expect(page.locator('#p-email-onfile')).toBeVisible();
+      await page.fill('#p-email', '');
+      await page.click('#submit');
+      await expect(page.locator('#done-title')).toHaveText('Saved');
+      await expect(page.locator('#done-mail')).toHaveText('We emailed dad···@··· and mad···@gmail.com your car numbers and a link to make changes.');
       expect(await page.evaluate(() => window.__csp)).toEqual([]);
     });
   });

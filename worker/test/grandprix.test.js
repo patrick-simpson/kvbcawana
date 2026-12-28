@@ -330,6 +330,110 @@ describe('Grand Prix: change and cancel with the private link', () => {
   });
 });
 
+describe('Grand Prix: a change is emailed to everyone on the family\'s record (owner 2026-12-27)', () => {
+  const MOM = 'mom.tester@gmail.com';
+  const DAD = 'dad.tester@example-work.org';
+  const MASKS = ['mom···@gmail.com', 'dad···@···'];
+  /** A sign-up; `home`: the addresses on file that /lookup/confirm keeps sealed (gpreminder.js). */
+  async function family(home = [MOM, DAD], email = EMAIL) {
+    const s = await setup();
+    const { s: sec, r } = await s.signUp(1, { form: { parent: { name: 'Pat Parent', phone: PHONE, email } } });
+    const doc = await s.core.grandPrix.list(GP_SEASON_DEFAULT.season);
+    const entry = doc.data.list[0];
+    if (home.length) await s.core.gpReminder.onFile(entry, { e: home, k: [{ p: 'p', n: 'Zebulon Tester' }] }, []);
+    s.sent.length = 0;
+    /** `typed`: the address in the form, '' = left empty (the page then sends the link's key alone). */
+    const change = async (typed, extra = {}) => {
+      const body = await s.sealed(sec, s.form(1), [r.body.cars[0].n]);
+      return s.call('PUT', `/v1/grandprix/signups/${sec.id}`, { ...body, mail: typed ? { email: typed, key: sec.key } : { key: sec.key }, ...extra }, { gp: sec.token });
+    };
+    const read = async () => (await s.call('GET', `/v1/grandprix/signups/${sec.id}`, undefined, { gp: sec.token })).body;
+    const to = () => s.sent.map((m) => m.body.message.toRecipients.map((x) => x.emailAddress.address));
+    return { s, sec, entry, change, read, to };
+  }
+
+  it('the address typed and both parents on file get it, each once, and nobody reads an address they did not know', async () => {
+    const f = await family();
+    const r = await f.change('aunt@example.org');
+    expect(r.body).toMatchObject({ mailed: 'sent', to: MASKS });
+    expect(f.to()).toEqual([[MOM, DAD], ['aunt@example.org']]);
+    for (const { body } of f.s.sent) {
+      expect(body.saveToSentItems).toBe(false);
+      expect(body.message.subject).toBe('Your Grand Prix sign-up was changed');
+      expect(body.message.bccRecipients).toEqual([{ emailAddress: { address: 'awana@kvbchurch.org' } }]);
+      expect(body.message.body.content).toContain(`#edit=${f.sec.id}.${f.sec.token}.${f.sec.key}`);
+      expect(body.message.body.content).not.toMatch(/Zebulon|Tester/);
+    }
+    expect(JSON.stringify(r.body)).not.toMatch(/tester@/);
+    expect(storedText(f.s.storage)).not.toMatch(/tester@|aunt@/);
+  });
+
+  it('one of the parents typed it: one message to both, each once', async () => {
+    const f = await family();
+    expect((await f.change('Mom.Tester@Gmail.com')).body).toMatchObject({ mailed: 'sent', to: [MASKS[1]] });
+    expect(f.to()).toEqual([[MOM, DAD]]);
+  });
+
+  it('nothing typed: the ones on file get it, and the page can say who', async () => {
+    const f = await family();
+    expect((await f.read()).onFile).toEqual(MASKS);
+    expect((await f.change('')).body).toMatchObject({ mailed: 'none', to: MASKS });
+    expect(f.to()).toEqual([[MOM, DAD]]);
+    // The address typed at first was taken out of the form: no reminder goes there either.
+    expect(await f.s.core.gpReminder.open(`${f.sec.id}|typed`)).toBeNull();
+  });
+
+  it('nobody on file, or their addresses deleted since: the typed address alone, as before', async () => {
+    const f = await family([]);
+    expect((await f.read()).onFile).toEqual([]);
+    expect((await f.change(EMAIL)).body).toMatchObject({ mailed: 'sent', to: [] });
+    expect((await f.change('')).body).toMatchObject({ mailed: 'none', to: [] });
+    expect(f.to()).toEqual([[EMAIL]]);
+    const g = await family();
+    await g.s.core.gpReminder.forgetAll();
+    expect((await g.change(EMAIL)).body).toMatchObject({ mailed: 'sent', to: [] });
+    expect(g.to()).toEqual([[EMAIL]]);
+  });
+
+  it('counts once a change against the cap; past it nobody is mailed, and the page does not say they will be', async () => {
+    const f = await family();
+    for (let i = 1; i < GP_MAILS_PER_SIGNUP; i++) expect((await f.change('aunt@example.org')).body.mailed).toBe('sent');
+    const n = f.s.sent.length;
+    expect((await f.read()).onFile).toEqual([]);
+    expect((await f.change('aunt@example.org')).body).toMatchObject({ mailed: 'limit', to: [] });
+    expect((await f.change('')).body).toMatchObject({ mailed: 'limit', to: [] });
+    expect(f.s.sent).toHaveLength(n);
+  });
+
+  it('says truthfully who was not reached', async () => {
+    const f = await family();
+    const toHome = (b) => b.message.toRecipients.some((x) => x.emailAddress.address === MOM);
+    f.s.graph((b) => (toHome(b) ? 500 : 202));
+    expect((await f.change('aunt@example.org')).body).toMatchObject({ mailed: 'sent', to: [] });
+    expect((await f.change('')).body).toMatchObject({ mailed: 'failed', to: [] });
+    f.s.graph((b) => (toHome(b) ? 202 : 500));
+    expect((await f.change('aunt@example.org')).body).toMatchObject({ mailed: 'failed', to: MASKS });
+  });
+
+  it('a page opened before 2026-12-27 asks for the email after: the ones on file get it too', async () => {
+    const f = await family();
+    expect((await f.change(EMAIL, { mailLater: true })).body).toMatchObject({ mailed: 'later', to: [] });
+    expect(f.s.sent).toHaveLength(0);
+    const r = await f.s.call('POST', `/v1/grandprix/signups/${f.sec.id}/mail`, { mail: { email: EMAIL, key: f.sec.key } }, { gp: f.sec.token });
+    expect(r.body).toEqual({ mailed: 'sent' });
+    expect(f.to()).toEqual([[MOM, DAD], [EMAIL]]);
+  });
+
+  it('a new sign-up still needs an address with its key, and a wrong one is refused either way', async () => {
+    const f = await family();
+    const n = newSignupSecrets();
+    const body = await f.s.sealed(n, f.s.form(1));
+    expect((await f.s.call('POST', '/v1/grandprix/signups', { id: n.id, token: n.token, ...body, mail: { key: n.key } })).body.reason).toBe('bad');
+    expect((await f.change('', { mail: { email: 'nope', key: f.sec.key } })).body.reason).toBe('bad');
+    expect((await f.change('', { mail: { email: '' } })).body.reason).toBe('bad');
+  });
+});
+
 describe('Grand Prix: the leaders', () => {
   it('admin needs a session; counts each league, build day, and the adults who pay; the leaders open every copy', async () => {
     const s = await setup();

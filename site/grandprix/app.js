@@ -56,6 +56,8 @@ const READ_WAIT_MS = 15000;
 const RETRY_GAP_MS = 3000;
 /** A changed sign-up: the record as it was opened, or as last saved. */
 let editRecord = null;
+/** The family's addresses on file, masked, that a change is emailed to (the Worker's answer to the private link). @type {string[]} */
+let editOnFile = [];
 let busy = false;
 /** @type {number[]} */ let lastCars = [];
 /** Is the family coming to build day (the sign-up as last saved)? */
@@ -520,24 +522,22 @@ function drawContacts(only) {
   drawNotMine();
 }
 
-/**
- * Must an email be typed? Not for a family on file, nor to change a sign-up that was made without one
- * (its email went to the address on file, which this page never sees).
- */
+/** Must an email be typed? Not for a family on file, nor to change a sign-up that was made without one. */
 function needEmail() {
-  if (edit) return Boolean(!editRecord || editRecord.parent.email);
+  if (edit) return !editOnFile.length && Boolean(!editRecord || editRecord.parent.email);
   return emailNeeded(match, [...rows.filter((r) => r.sib && r.sib.parent).map((r) => r.sib), ...(contact ? [contact] : [])]);
 }
 
 /** The contact email: hidden and optional when the family's email on file gets the confirmation. */
 function drawEmail() {
   const need = needEmail();
-  const shown = need || Boolean(edit) || $('p-email-show').dataset.shown === '1';
+  const onFile = need ? [] : edit ? editOnFile : match ? [...new Set([...match.emails, ...(contact && contact.email ? [contact.email] : [])])] : [];
+  const shown = need || Boolean(edit && !onFile.length) || $('p-email-show').dataset.shown === '1';
   $('p-email-field').hidden = !shown;
   $('p-email-opt').hidden = need;
-  $('p-email-onfile').hidden = need || !match;
+  $('p-email-onfile').hidden = !onFile.length;
   $('p-email-show').hidden = shown;
-  $('p-email-onfile-words').textContent = !need && match ? siblingMailWords([...new Set([...match.emails, ...(contact && contact.email ? [contact.email] : [])])]) : '';
+  $('p-email-onfile-words').textContent = siblingMailWords(onFile);
   if (need) $('p-email').setAttribute('required', ''); else $('p-email').removeAttribute('required');
   if (!shown || (!need && !$('p-email').value)) clearError($('p-email'));
 }
@@ -673,7 +673,9 @@ async function submit(e) {
     if (!leaders || !parent) { $('form-error').textContent = 'Some names are too long. Shorten them and try again.'; return; }
     const email = c.record.parent.email;
     // The Worker sends the confirmation with the sign-up itself: nothing more to wait for or to lose here.
-    const common = { build: c.record.build, leaders, parent, ...(email ? { mail: { email, key: secrets.key } } : {}) };
+    // A change goes to the family's addresses on file too, which only the Worker can read: it gets the link's key for them.
+    const mail = email ? { email, key: secrets.key } : edit && editOnFile.length ? { key: secrets.key } : null;
+    const common = { build: c.record.build, leaders, parent, ...(mail ? { mail } : {}) };
     const before = edit ? editRecord : null;
     const res = edit
       ? await api('PUT', `/v1/grandprix/signups/${secrets.id}`, { ...common, racers: changeRacers(rows, c.plain, editRecord.racers, c.record.racers) }, secrets.token)
@@ -726,7 +728,9 @@ function finish(answer, secrets, record, changed, onFile = null) {
   }));
   list.setAttribute('aria-label', carsWords(lastCars));
   $('done-title').textContent = changed ? 'Saved' : 'You’re in!';
-  const mail = mailWords(answer.mailed, onFile && onFile.mailed === 'sent' ? onFile.to || [] : [], cars.length, changed && !linkShown);
+  // Who was emailed besides the address typed: a change's answer says it itself, a new sign-up's comes from the confirm.
+  const others = [...(answer.to || []), ...(onFile && onFile.mailed === 'sent' ? onFile.to || [] : [])];
+  const mail = mailWords(answer.mailed, others, cars.length, changed && !linkShown);
   $('done-mail').textContent = mail.words;
   const link = editLink(secrets, `${location.origin}${location.pathname}`);
   $('link').value = link;
@@ -815,6 +819,8 @@ async function openEdit(secrets) {
   rows.forEach((row, i) => { row.at = i; });
   $('p-name').value = record.parent.name;
   $('p-email').value = record.parent.email || '';
+  editOnFile = Array.isArray(res.body.onFile) ? res.body.onFile : [];
+  $('p-email-show').dataset.shown = record.parent.email ? '1' : '';
   drawEmail();
   $('build').checked = Boolean(record.build);
   $('forget-edit').hidden = !storedLink();

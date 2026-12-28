@@ -726,7 +726,7 @@ export class GpLookup {
       if ((entry.mails || 0) >= GP_MAILS_PER_SIGNUP || sent.length >= GP_CONFIRMS_PER_HOUSEHOLD_DAY) return json({ mailed: 'limit', to: [] });
       await this.storage.put(used, { signup: entry.id, x: hh.x, used: true });
       await this.grandPrix().notMe?.markSigned(entry.id, hh);   // not filled in again (gpnotme.js)
-      await this.grandPrix().reminders?.onFile(entry, hh, picks);   // the on-file addresses kept sealed for the reminders (gpreminder.js)
+      await this.grandPrix().reminders?.onFile(entry, { ...hh, e: [...hh.e, ...(contact ? [contact.e] : [])] }, picks);   // the on-file addresses kept sealed for the reminders and a change's email (gpreminder.js)
       // A typed email not on the family's record waits for a leader (gpemails.js, routes.md 10.34).
       await /** @type {any} */ (this).onSignup?.({ signup: entry.id, typed: b.skip, onFile: hh.e, child: String(hh.k[0]?.n || '') });
       if (!to.length) return json({ mailed: 'none', to: [] });

@@ -17,7 +17,8 @@
 // THE ONE EXCEPTION to "the Worker never keeps a parent's email" (docs/GRAND-PRIX-SIGNUP.md): every
 // sign-up's destination address(es) are kept SEALED until its last reminder is sent. AES-256-GCM
 // under a Worker-only key made on first use and kept in storage (like gplookup.js's secret), AAD = the
-// part's name. Never logged, never answered. A sealed box is deleted as soon as it owes no reminder
+// part's name. Never logged, never answered in full: grandprix.js opens the ones on file for a change's
+// email and shows the link's holder their masks (owner 2026-12-27). A sealed box is deleted as soon as it owes no reminder
 // (the race-week one sent or given up; a build-day family's box keeps until the later of the two), on
 // cancel, at the start of race day, and with the season's sign-ups ("Clear this season" and the
 // 60-day purge), whichever comes first. Build day unticked in an edit, or build day starting, only
@@ -391,7 +392,7 @@ export class GpReminder {
   /**
    * After a create or an edit: the address typed kept sealed (no names) for the reminders the
    * sign-up is owed; build day unticked = no build-day reminder for any of its addresses. Never throws.
-   * @param {{ id: string, build: boolean }} entry @param {{ email?: string } | null | undefined} mail
+   * @param {{ id: string, build: boolean }} entry @param {{ email?: string, key?: string } | null | undefined} mail
    */
   async signedUp(entry, mail) {
     try {
@@ -405,7 +406,7 @@ export class GpReminder {
         const home = await this.open(`${entry.id}|home`);
         if (home && home.to.includes(email.toLowerCase())) await this.drop(`${entry.id}|typed`);
         else await this.put(`${entry.id}|typed`, { to: [email] }, kinds);
-      }
+      } else if (mail && ix.parts[`${entry.id}|home`]) await this.drop(`${entry.id}|typed`);   // taken out of the form: the ones on file get it
       await this.saveIndex();
       await this.arm();
     } catch (err) { console.error('[gpreminder] could not keep the reminder', err); }
