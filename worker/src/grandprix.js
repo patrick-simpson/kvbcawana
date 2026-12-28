@@ -485,6 +485,7 @@ export class GrandPrix {
     await doc.save();
     await this.jobs?.cancelled(id, entry.cars, { notMe });   // the spreadsheet's rows marked Cancelled, struck through (gpjobs.js)
     await this.reminders?.forget(id);   // the reminders' sealed addresses deleted (gpreminder.js)
+    await this.emails?.forget(id);   // the address typed in it, waiting for a leader to add it to the family (gpemails.js)
     await this.notMe?.forget(id);   // its "signed up" marks off, its not-me links closed (gpnotme.js)
   }
 

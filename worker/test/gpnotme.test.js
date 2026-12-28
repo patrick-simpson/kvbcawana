@@ -62,11 +62,11 @@ async function setup() {
     return s;
   };
   /** Look up Madison, sign up, confirm with Oliver picked: the family's confirmation and its not-me link. */
-  const confirmed = async () => {
+  const confirmed = async (typed) => {
     const r = (await look('Madison', 'Quillfeather')).body;
     const su = await signUp();
     const oliver = r.siblings[0].pick;
-    const c = await call('POST', '/v1/grandprix/lookup/confirm', { id: su.id, household: r.household, picks: [oliver], key: su.key }, { gp: su.token });
+    const c = await call('POST', '/v1/grandprix/lookup/confirm', { id: su.id, household: r.household, picks: [oliver], key: su.key, skip: typed }, { gp: su.token });
     expect(c.body.mailed).toBe('sent');
     const html = mails.at(-1).message.body.content;
     const link = html.match(/href="(https:\/\/awana\.kvbchurch\.org\/grandprix\/not-me\/#[^"]+)"/)?.[1];
@@ -142,6 +142,21 @@ describe('"This wasn\'t me": the link in the family\'s confirmation', () => {
     expect(again.body).toEqual({ state: 'done' });
     expect(s.dispatches).toHaveLength(1);
     expect(s.mails.length).toBe(before + 2);
+  });
+
+  it('a stranger\'s typed address is no longer offered to the leaders for the family; nor is one from a sign-up its family cancelled', async () => {
+    const s = await setup();
+    const waiting = async () => (await s.call('GET', '/v1/grandprix/new-emails', undefined, { token: s.session })).body.items.map((i) => i.email);
+    const boxes = () => [...s.storage.map.keys()].filter((k) => k.startsWith('gpemails:item:'));
+    const { su } = await s.confirmed('parent.new@example.org');
+    expect(await waiting()).toEqual(['parent.new@example.org']);
+    expect((await s.call('DELETE', `/v1/grandprix/signups/${su.id}`, undefined, { gp: su.token })).status).toBe(200);
+    expect(await waiting()).toEqual([]);
+    const { ask } = await s.confirmed('stranger@example.org');
+    expect(await waiting()).toEqual(['stranger@example.org']);
+    expect((await s.call('POST', '/v1/grandprix/not-me', { ...ask, cancel: true })).body.state).toBe('cancelled');
+    expect(await waiting()).toEqual([]);
+    expect(boxes()).toEqual([]);
   });
 
   it('the family is asked to sign up only while they still can', async () => {

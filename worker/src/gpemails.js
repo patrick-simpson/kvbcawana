@@ -341,6 +341,18 @@ export class GpEmails {
     await this.storage.delete(`gpemails:item:${id}`);
   }
 
+  /**
+   * The sign-up was cancelled (grandprix.js cancelEntry), maybe with "This wasn't me": the address typed in it
+   * goes, so no leader adds a stranger's to the family. One being added now, or that may have been, stays for a leader to check. Never throws.
+   * @param {string} signup
+   */
+  async forget(signup) {
+    try {
+      const d = await this.load();
+      for (const i of d.items.filter((x) => x.signup === signup && ['pending', 'manual'].includes(x.state) && !this.inFlight.has(x.id))) await this.remove(i.id);
+    } catch (err) { console.error('[gpemails] could not delete a cancelled sign-up\'s email', err instanceof Error ? err.name : 'error'); }
+  }
+
   /** Items past GP_EMAILS_TTL_MS deleted (the list and the cron). */
   async purge() {
     const d = await this.load();
