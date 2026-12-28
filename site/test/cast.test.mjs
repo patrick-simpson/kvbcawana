@@ -215,7 +215,10 @@ test('the presenter page polls only while visible, and stops after 30 minutes un
 });
 
 test('the TV asks to resume its room on load and only soft-closes it on pagehide (KVBC Awana 13)', () => {
-  assert.match(screen, /'\/v1\/cast\/open', \{ method: 'POST', body: [^\n]*resume: true/);
+  assert.match(screen, /'\/v1\/cast\/open', \{ method: 'POST', body: \{ \.\.\.\(mayResume \? \{ resume: true \} : \{\}\)/);
+  // An app before 13 (its bridge has no onClickerOff) leaves the room open when the TV shows something else: never resume with it.
+  assert.match(screen, /const mayResume = !host \|\| typeof host\.onClickerOff === 'function';/);
+  assert.match(readFileSync(path.join(SITE, '..', 'printer', 'electron-app', 'static', 'display', 'cast-preload.cjs'), 'utf8'), /exposeInMainWorld\('awanaCastHost'/);
   assert.match(screen, /\/v1\/cast\/close`, \{ method: 'POST', keepalive: true[^\n]*body: '\{"soft":true\}'/);
   assert.ok(!/\/v1\/cast\/close`[^\n]*body: '\{\}'/.test(screen), 'pagehide never clears the room at once');
 });
@@ -1208,7 +1211,7 @@ test('PowerPoint on the lobby computer: the TV opens with localSlides only when 
   // The open body carries localSlides only when slides() answers local: true; any error, no.
   assert.match(screen, /if \(!host \|\| typeof host\.slides !== 'function'\) return false;/);
   assert.match(screen, /return said\?\.local === true;\n {2}\} catch \{ return false; \}/);
-  assert.match(screen, /request\('\/v1\/cast\/open', \{ method: 'POST', body: \(await canMakeSlidesHere\(\)\) \? \{ resume: true, localSlides: true \} : \{ resume: true \} \}\)/);
+  assert.match(screen, /const local = await canMakeSlidesHere\(\);\n {2}const r = await request\('\/v1\/cast\/open', \{ method: 'POST', body: \{ [^\n]*\.\.\.\(local \? \{ localSlides: true \} : \{\}\) \} \}\);/);
   // The ring: the id checked against the Worker's own pattern, then convertRemote, fire and forget.
   const worker = readFileSync(path.join(SITE, '..', 'worker', 'src', 'cast.js'), 'utf8');
   assert.ok(worker.includes(`const CONV_ID_RE = ${CONV_ID_RE};`), 'the TV checks the id with the Worker pattern');

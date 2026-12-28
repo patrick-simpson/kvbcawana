@@ -320,7 +320,12 @@ async function canMakeSlidesHere() {
 }
 
 async function openRoom() {
-  const r = await request('/v1/cast/open', { method: 'POST', body: (await canMakeSlidesHere()) ? { resume: true, localSlides: true } : { resume: true } });
+  // An app before 13 does not close the room when another screen is chosen for the TV, so with it every open
+  // is a fresh room, as before: the next visitor must never get the last one's slides or code.
+  const host = window.awanaCastHost;
+  const mayResume = !host || typeof host.onClickerOff === 'function';
+  const local = await canMakeSlidesHere();
+  const r = await request('/v1/cast/open', { method: 'POST', body: { ...(mayResume ? { resume: true } : {}), ...(local ? { localSlides: true } : {}) } });
   if (r.status === 401) { refused(); return; }
   if (!r.ok || !r.body || !/^\d{6}$/.test(r.body.code || '')) {
     openRetryMs = Math.min(T.retryMaxMs, openRetryMs ? openRetryMs * 2 : T.openRetryMinMs);
