@@ -39,7 +39,6 @@ permissions: {}
 # and that family's race sheets are never printed.
 concurrency:
   group: grandprix-jobs
-  cancel-in-progress: false
   queue: max
 
 jobs:

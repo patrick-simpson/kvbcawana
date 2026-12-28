@@ -234,7 +234,7 @@ test('a tapped racer who changed league: the name comes from their row, and the 
 
 test('the workflow keeps every waiting job, one running at a time: a waiting print is never cancelled by the next', () => {
   const yml = fs.readFileSync(path.resolve(HERE, '../../../.github/workflows/grandprix-jobs.yml'), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(yml, /\nconcurrency:\n  group: grandprix-jobs\n  cancel-in-progress: false\n  queue: max\n/);
+  assert.match(yml, /\nconcurrency:\n  group: grandprix-jobs\n  queue: max\n/);
 });
 
 test('a cancel: no key, no print, the rows struck through', async () => {
