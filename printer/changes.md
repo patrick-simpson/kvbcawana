@@ -422,7 +422,7 @@ Labels print sooner, and the youth page prints none.
 ## [9.4.7] - 2026-10-15
 No more duplicate labels from a page sorted by last name.
 
-**Duplicate labels.** When a TwoTimTwo page is set to "Sort by: Last Name" it shows a child as "Simpson, Micah". The Chrome extension and the check-in service read that as a different child from the "Micah Simpson" already printed, so labels printed again with the names reversed. Every name read from TwoTimTwo is now turned back into "Micah Simpson" first, and the print server treats "Simpson, Micah" as the same child, so a child who already has tonight's label never gets a second one. Names like "John Smith, Jr." are left alone.
+**Duplicate labels.** When a TwoTimTwo page is set to "Sort by: Last Name" it shows a child as "Simpkins, Caleb". The Chrome extension and the check-in service read that as a different child from the "Caleb Simpkins" already printed, so labels printed again with the names reversed. Every name read from TwoTimTwo is now turned back into "Caleb Simpkins" first, and the print server treats "Simpkins, Caleb" as the same child, so a child who already has tonight's label never gets a second one. Names like "John Smith, Jr." are left alone.
 
 ## [9.4.6] - 2026-10-14
 BARF Bag labels print.
@@ -2182,8 +2182,8 @@ New shared `sectionLabel()`/`divider()` helpers replace the hand-rolled duplicat
 Field-test fixes: duplicate label printed for the first check-in of the night; label redesign per feedback (no left stripe, allergy icons instead of words, handbook group restored).
 
 ### Bug fix: same child's label printed twice
-First real-machine test: Micah's label printed twice, Sophia's once.
-- **Root cause:** POST `/print` is synchronous on the server — PowerShell startup plus a cold printer can take 15–30 s (the server retries the spooler internally, up to ~31 s worst case). The extension aborted the request after only **5 s** and retried; the first request was still succeeding, so the retry printed a second copy. The first print of the night is the cold one, which is why only Micah duplicated.
+First real-machine test: one child's label printed twice, another's once.
+- **Root cause:** POST `/print` is synchronous on the server — PowerShell startup plus a cold printer can take 15–30 s (the server retries the spooler internally, up to ~31 s worst case). The extension aborted the request after only **5 s** and retried; the first request was still succeeding, so the retry printed a second copy. The first print of the night is the cold one, which is why only the first one duplicated.
 - **Server fix (root cause):** `/print` now suppresses any request for a name that already printed successfully within 25 s and acknowledges it as `{success, duplicate}` — a client retry, double-tap, or overlapping detection path can never double-print. Deliberate reprints via `/reprint` are not gated.
 - **Extension fix:** `/print` request timeout raised from 5 s to 35 s (above the server's worst case) so a slow-but-successful print is never aborted and re-sent.
 

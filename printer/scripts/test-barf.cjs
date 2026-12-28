@@ -70,7 +70,7 @@ const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String
     check('tonight is a BARF Night here', server.isBarfNight() === true);
     check('another night is not', server.isBarfNight(new Date('2000-01-05T12:00:00')) === false);
     check('a BARF Bag is the first name in capitals, made possessive',
-      server.barfBagOwner('Sophia Simpson') === 'SOPHIA\u2019S' && server.barfBagOwner('james') === 'JAMES\u2019' && server.barfBagOwner('  ') === '');
+      server.barfBagOwner('Sophia Simpkins') === 'SOPHIA\u2019S' && server.barfBagOwner('james') === 'JAMES\u2019' && server.barfBagOwner('  ') === '');
     check('a typed name is one clean line of at most 24',
       server.cleanFriendName('  <Ma\nya>  ') === 'Maya' && server.cleanFriendName('x'.repeat(40)).length === 24 && server.cleanFriendName(7) === '');
     const tag = await server.generateBarfTag({ firstName: 'Ava', friendName: 'Maya' });
@@ -107,7 +107,7 @@ const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String
     check('a BARF Bag label is a 4x2 label too', png.readUInt32BE(16) === 1200 && png.readUInt32BE(20) === 600);
     fs.unlinkSync(bag.pngPath);
     const before = jobs();
-    let r = await post('/print-barf-bags', { names: ['Sophia Simpson', 'Maya', 'James'] });
+    let r = await post('/print-barf-bags', { names: ['Sophia Simpkins', 'Maya', 'James'] });
     check('three labels go to the printer one at a time (9.4.6)', r.status === 200 && r.body.printed === 3 && jobs() === before + 3, `${JSON.stringify(r)} ${jobs() - before}`);
     // 9.4.4: a bag also says what it needs (a child's club; a friend's host). The
     // sync service sends `bags`; a label with a club or a host differs from the bare name.

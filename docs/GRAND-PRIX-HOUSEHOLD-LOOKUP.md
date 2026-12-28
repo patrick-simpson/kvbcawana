@@ -6,7 +6,7 @@ Status: APPROVED by the owner 2026-12-11 and BUILT (`worker/src/gplookup.js`, ro
 
 The owner's words: "Parents shouldn't need to verify emails. Once they type a child's name, or a name that looks like the nickname of their child it should suggest siblings and auto fill email addresses." After the leak was explained (anyone who types a child's full name would see the brothers' and sisters' names and the parents' emails), the owner chose this compromise: "suggest the first three letters of sibling names, and the last name already provided, then send the confirmation in full to their email", refined to "first and last letters of their name" and, for the emails, "the first three letters and domain name of their email address", with the domain shown only for common mail providers. The owner approved using the parents' emails from TwoTimTwo.
 
-Owner 2026-12-11, after testing the live page: "when I typed in Sophia Simpson, without any other data entered in, it should have defaulted her to the senior League and suggested her brother. Honestly, after I typed in Sophia sim it should have done that." So the lookup now takes a whole first name and the FIRST THREE LETTERS of the last name (section 9), answers only when exactly one child fits, and also gives that child's whole last name and league.
+Owner 2026-12-11, after testing the live page: "when I typed in Olivia Simpkins, without any other data entered in, it should have defaulted her to the senior League and suggested her brother. Honestly, after I typed in Olivia sim it should have done that." So the lookup now takes a whole first name and the FIRST THREE LETTERS of the last name (section 9), answers only when exactly one child fits, and also gives that child's whole last name and league.
 
 So: when a parent has typed a child's first name and the start of the last name, and that child is on the TwoTimTwo roster (a nickname counts: "Maddie" finds "Madison"), the page says "More of the Stone family?" with a button for each, and in the parent section "We'll email mad···@gmail.com." Tapping a masked sibling adds them; the leaders see the full name, the page never does. The confirmation email, with the private link, goes to the email(s) on that child's record and lists the children in full (only when it knows them all: with one typed instead of tapped it lists the cars alone): that email may carry names because it goes only to the family's own address.
 
@@ -60,7 +60,7 @@ Deleted: replaced whole on each roster read; deleted once sign-ups close (on the
 - `sealed`: the sibling's full name and age for the LEADERS (put it in the sign-up's leaders' copy); the page cannot open it.
 - `emails`: each on-file email as `maskEmail`: the first three letters before the @ (one letter when that part is under four), three dots, then the domain only for a common provider (`GP_EMAIL_MASK_DOMAINS`: gmail.com, googlemail.com, yahoo.com, ymail.com, hotmail.com, outlook.com, live.com, msn.com, icloud.com, me.com, mac.com, aol.com, comcast.net, verizon.net, att.net, sbcglobal.net, protonmail.com, proton.me, gmx.com, mail.com, myfairpoint.net, roadrunner.com, charter.net, spectrum.net), else `···`.
 - `household`: AES-GCM under `K_household` of `{season, expiry (2 h), the emails, the children's picks and full names}`; only this Worker reads it.
-- A miss, a name that could be two children ("Sam" for Samuel and Samantha; "Sophia Sim" for Sophia Simpson and Sophia Simms), a stale index and the honeypot all answer `{last: "", league: null, siblings: [], parents: [], emails: [], household: ""}`: the same shape. Every answer waits until at least `GP_LOOKUP_ANSWER_MS` 400 ms after the request arrived.
+- A miss, a name that could be two children ("Sam" for Samuel and Samantha; "Olivia Sim" for Olivia Simpkins and Olivia Simms), a stale index and the honeypot all answer `{last: "", league: null, siblings: [], parents: [], emails: [], household: ""}`: the same shape. Every answer waits until at least `GP_LOOKUP_ANSWER_MS` 400 ms after the request arrived.
 - 400 `bad-name` (under two letters either side, `lookupKey`), 409 when sign-ups are closed for everyone (`closed`, `deadline`, `full`, `not-set-up`), 429 `slow` (`retryAfterMs`) / `busy`.
 
 ## 4. The confirmation to the email on file
@@ -110,16 +110,16 @@ The page (for the page agent; nothing here is wired yet):
 
 ## 9. The start of the last name is enough (owner 2026-12-11)
 
-The owner, after testing the live page: "when I typed in Sophia Simpson, without any other data entered in, it should have defaulted her to the senior League and suggested her brother. Honestly, after I typed in Sophia sim it should have done that."
+The owner, after testing the live page: "when I typed in Olivia Simpkins, without any other data entered in, it should have defaulted her to the senior League and suggested her brother. Honestly, after I typed in Olivia sim it should have done that."
 
-Why "Sophia Simpson" found nothing on the live page (2026-12-11):
+Why "Olivia Simpkins" found nothing on the live page (2026-12-11):
 
 1. NO INDEX. The index is built only from a roster read, and outside club nights the stations' feed reads the roster once a calendar day. The day's read came before the lookup was deployed and before the Grand Prix key was made (`takeRoster` builds nothing without the key), so there was no index until the next day's read: every lookup answered the empty shape. Fixed: a lookup that finds no index (or one of an older format) asks the feed for a roster read at once (`GpLookup.askForRoster` -> `stationfeeds.js want('roster')`, through the stations' read clock, at most every `GP_LOOKUP_WANT_MS` 10 min), and so do making the Grand Prix key, the cron, and the leaders' new "Refresh the family list" button (`POST /v1/grandprix/lookup/refresh`, session). The card says "Sibling suggestions: off until the family list is read from TwoTimTwo" until it is built.
-2. THE PAGE LOST THE QUESTION. The page asked about every pause in typing ("Sophia Sim", "Sophia Simps"...), each a miss that also used up the Worker's 2 s gap; the whole name then came back 429 `slow` and, already marked as asked, was never asked again. Fixed: one question in flight at a time, never sooner than the gap, and a `slow` answer is asked again.
+2. THE PAGE LOST THE QUESTION. The page asked about every pause in typing ("Olivia Sim", "Olivia Simps"...), each a miss that also used up the Worker's 2 s gap; the whole name then came back 429 `slow` and, already marked as asked, was never asked again. Fixed: one question in flight at a time, never sooner than the gap, and a `slow` answer is asked again.
 
 What changed:
 
-- The index key is the first name (real or a common nickname) and the first `GP_LAST_PREFIX` 3 letters of the last name (`lookupKey`); the box lists who that finds with their last names, the Worker keeps those whose last name starts with all that was typed, and answers only when exactly ONE child is left. "Sophia Simms" after a "Sophia Simpson" match: the page drops the match.
+- The index key is the first name (real or a common nickname) and the first `GP_LAST_PREFIX` 3 letters of the last name (`lookupKey`); the box lists who that finds with their last names, the Worker keeps those whose last name starts with all that was typed, and answers only when exactly ONE child is left. "Olivia Simms" after a "Olivia Simpkins" match: the page drops the match.
 - The answer adds the child's own `league` (from the roster age, mapped by the Worker) and its whole `last`. The page completes the last name (the rest selected while typing, so typing on replaces it), picks the league in her dropdown (marked as picked by the page: a league the parent chose is never changed, and a dropped match clears only the page's pick), and shows the chips and masked emails as before.
 - Limits unchanged (2 s apart, 30 an hour, 300 a day). The page dedupes identical questions and never asks while one is in flight.
 - Risk: section 6, first point.
@@ -136,7 +136,7 @@ The owner: "go through the roster and find common nicknames for every single nam
 
 ## 11. One family, never pooled (owner 2026-12-11)
 
-The bug, live: typing "Micah Simpson" offered eight sibling chips (the cap), all labelled "… Simpson". Siblings were every roster child who shared ANY email with the typed child, so one adult email on several families' records (a leader, a grandparent, a driver listed as a contact) pooled unrelated children, and the page labelled every chip with the typed child's last name.
+The bug, live: typing "Caleb Simpkins" offered eight sibling chips (the cap), all labelled "… Simpkins". Siblings were every roster child who shared ANY email with the typed child, so one adult email on several families' records (a leader, a grandparent, a driver listed as a contact) pooled unrelated children, and the page labelled every chip with the typed child's last name.
 
 Siblings now (`worker/src/gplookup.js childrenFrom`):
 

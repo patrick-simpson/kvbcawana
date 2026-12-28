@@ -81,7 +81,7 @@ describe('the roster forms', () => {
     expect(f.get('robbie')).toBe(false);
     expect(f.get('bubba')).toBe(false);
     expect(f.has('b')).toBe(false);
-    const [s] = rosterFirstForms([{ first: 'Sophia', last: 'Simpson' }]);
+    const [s] = rosterFirstForms([{ first: 'Sophia', last: 'Simpkins' }]);
     expect(s.get('sophie')).toBe(false);
   });
 

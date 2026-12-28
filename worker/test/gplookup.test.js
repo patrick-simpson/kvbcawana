@@ -132,26 +132,26 @@ describe('siblings: one family, never pooled by a shared contact (owner 2026-12-
 
   it('two families sharing a grandparent’s email stay two families', () => {
     const r = { header: H, rows: [
-      row(1, 'Micah', 'Simpsonfake', 'simpfam@gmail.com', 'grandma@aol.com'), row(2, 'Ruth', 'Simpsonfake', 'simpfam@gmail.com'),
+      row(1, 'Caleb', 'Simpkinsfake', 'simpkinsfam2@gmail.com', 'grandma@aol.com'), row(2, 'Ruth', 'Simpkinsfake', 'simpkinsfam2@gmail.com'),
       row(3, 'Abel', 'Davisfake', 'davisfam@gmail.com', 'grandma@aol.com'), row(4, 'Cora', 'Davisfake', 'davisfam@gmail.com', 'grandma@aol.com'),
     ] };
-    expect(sibsOf(r, 'Micah')).toEqual(['Ruth Simpsonfake']);
+    expect(sibsOf(r, 'Caleb')).toEqual(['Ruth Simpkinsfake']);
     expect(sibsOf(r, 'Abel')).toEqual(['Cora Davisfake']);
     expect(childrenFrom(r, '2027-03-20').households).toBe(2);
   });
 
   it('an email on children of three or more families (a leader, a driver) joins nobody, not even two of one name', () => {
     const r = { header: H, rows: [
-      row(1, 'Micah', 'Simpsonfake', 'leader@church.org'), row(2, 'Ruth', 'Simpsonfake', 'leader@church.org'),
+      row(1, 'Caleb', 'Simpkinsfake', 'leader@church.org'), row(2, 'Ruth', 'Simpkinsfake', 'leader@church.org'),
       row(3, 'Abel', 'Davisfake', 'leader@church.org'), row(4, 'Lena', 'Ortizfake', 'leader@church.org'),
     ] };
-    for (const f of ['Micah', 'Ruth', 'Abel', 'Lena']) expect(sibsOf(r, f)).toEqual([]);
+    for (const f of ['Caleb', 'Ruth', 'Abel', 'Lena']) expect(sibsOf(r, f)).toEqual([]);
     expect(GP_SHARED_EMAIL_SURNAMES).toBe(3);
   });
 
   it('never by email alone: two last names on one email are not siblings; the same name is', () => {
-    const r = { header: H, rows: [row(1, 'Micah', 'Simpsonfake', 'x@gmail.com'), row(2, 'Abel', 'Davisfake', 'x@gmail.com'), row(3, 'Ruth', 'Simpsonfake', 'x@gmail.com')] };
-    expect(sibsOf(r, 'Micah')).toEqual(['Ruth Simpsonfake']);
+    const r = { header: H, rows: [row(1, 'Caleb', 'Simpkinsfake', 'x@gmail.com'), row(2, 'Abel', 'Davisfake', 'x@gmail.com'), row(3, 'Ruth', 'Simpkinsfake', 'x@gmail.com')] };
+    expect(sibsOf(r, 'Caleb')).toEqual(['Ruth Simpkinsfake']);
     expect(sibsOf(r, 'Abel')).toEqual([]);
   });
 
@@ -167,22 +167,22 @@ describe('siblings: one family, never pooled by a shared contact (owner 2026-12-
 
   it('TwoTimTwo’s own household wins: a blended family with two last names is one, and a shared email outside it joins nothing', () => {
     const r = { header: H, rows: [
-      row(1, 'Micah', 'Simpsonfake', 'mom@gmail.com', 'grandma@aol.com'), row(2, 'Tess', 'Brownfake', 'mom@gmail.com'),
-      row(3, 'Ruth', 'Simpsonfake', 'cousins@gmail.com', 'grandma@aol.com'),
+      row(1, 'Caleb', 'Simpkinsfake', 'mom@gmail.com', 'grandma@aol.com'), row(2, 'Tess', 'Brownfake', 'mom@gmail.com'),
+      row(3, 'Ruth', 'Simpkinsfake', 'cousins@gmail.com', 'grandma@aol.com'),
       row(4, 'Lone', 'Kidfake', 'lone@gmail.com'), row(5, 'Lone', 'Kidfake', 'other@gmail.com'),
     ] };
     const groups = [
-      { kids: ['Micah Simpsonfake', 'Tess Brownfake'], emails: ['mom@gmail.com'] },
-      { kids: ['Ruth Simpsonfake'], emails: ['cousins@gmail.com'] },
+      { kids: ['Caleb Simpkinsfake', 'Tess Brownfake'], emails: ['mom@gmail.com'] },
+      { kids: ['Ruth Simpkinsfake'], emails: ['cousins@gmail.com'] },
       { kids: ['Lone Kidfake'], emails: ['nobody@else.com'] },
     ];
-    expect(sibsOf(r, 'Micah', groups)).toEqual(['Tess Brownfake']);   // not Ruth, though same name and grandma's email
+    expect(sibsOf(r, 'Caleb', groups)).toEqual(['Tess Brownfake']);   // not Ruth, though same name and grandma's email
     expect(sibsOf(r, 'Ruth', groups)).toEqual([]);
     const { matched, households } = childrenFrom(r, '2027-03-20', groups);
     expect(matched).toBe(3);   // the two "Lone Kidfake": the emails do not fit, so neither is matched
     expect(households).toBe(4);
-    // No household export: the fallback (same email AND last name) would join Micah and Ruth by grandma's address.
-    expect(sibsOf(r, 'Micah')).toEqual(['Ruth Simpsonfake']);
+    // No household export: the fallback (same email AND last name) would join Caleb and Ruth by grandma's address.
+    expect(sibsOf(r, 'Caleb')).toEqual(['Ruth Simpkinsfake']);
   });
 
   it('a name in two households (or none) is not matched, and falls back among the unmatched only', () => {
@@ -223,22 +223,22 @@ describe('Grand Prix lookup: the answer', () => {
   it('each chip carries the sibling’s OWN last name: in full when it is the family name typed, masked when it is another', async () => {
     const H = ['Clubber ID', 'Inactive', 'First Name', 'Last Name', 'Birthdate', 'Email', 'Alt Email'];
     const rows = [
-      ['501', '', 'Micah', 'Simpsonfake', '5/5/2017', 'mom@gmail.com', ''],
+      ['501', '', 'Caleb', 'Simpkinsfake', '5/5/2017', 'mom@gmail.com', ''],
       ['502', '', 'Tessa', 'Brownfake', '5/5/2019', 'mom@gmail.com', ''],
-      ['503', '', 'Ruth', 'Simpsonfake', '5/5/2020', 'mom@gmail.com', ''],
+      ['503', '', 'Ruth', 'Simpkinsfake', '5/5/2020', 'mom@gmail.com', ''],
       ['504', '', 'Abel', 'Davisfake', '5/5/2018', 'grandpa@aol.com', ''],
     ];
     const s = await setup({ roster: null });
     await s.core.gpLookup.takeRoster({ header: H, rows }, START, [
-      { kids: ['Micah Simpsonfake', 'Tessa Brownfake', 'Ruth Simpsonfake'], emails: ['mom@gmail.com'] },
+      { kids: ['Caleb Simpkinsfake', 'Tessa Brownfake', 'Ruth Simpkinsfake'], emails: ['mom@gmail.com'] },
       { kids: ['Abel Davisfake'], emails: ['grandpa@aol.com'] },
     ]);
-    const r = await s.look('Micah', 'Simpsonfake');
-    expect(r.body.siblings.map((x) => [x.name, x.last])).toEqual([[`R${GP_MASK}h`, 'Simpsonfake'], [`T${GP_MASK}a`, `B${GP_MASK}e`]]);   // youngest first
+    const r = await s.look('Caleb', 'Simpkinsfake');
+    expect(r.body.siblings.map((x) => [x.name, x.last])).toEqual([[`R${GP_MASK}h`, 'Simpkinsfake'], [`T${GP_MASK}a`, `B${GP_MASK}e`]]);   // youngest first
     expect(JSON.stringify(r.body)).not.toContain('Brownfake');
     expect(JSON.stringify(r.body)).not.toContain('Davisfake');
     expect((await s.call('GET', '/v1/grandprix/lookup/status', undefined, { token: s.session })).body.index).toMatchObject({ children: 4, households: 2, matched: 4 });
-    expect(everything(s.storage)).not.toMatch(plainWords(['Micah', 'Tessa', 'Brownfake', 'Simpsonfake', 'Davisfake', 'mom@gmail[.]com', 'grandpa@aol[.]com']));
+    expect(everything(s.storage)).not.toMatch(plainWords(['Caleb', 'Tessa', 'Brownfake', 'Simpkinsfake', 'Davisfake', 'mom@gmail[.]com', 'grandpa@aol[.]com']));
   });
 
   it('answers a nickname, any case and punctuation, but never a part of a first name', async () => {
@@ -264,15 +264,15 @@ describe('Grand Prix lookup: the answer', () => {
 
   it('two children who fit the first name and the letters typed answer nothing; more letters that tell them apart answer', async () => {
     const rows = [
-      ['401', '', 'Sophia', 'Simpson', '5/5/2016', 'T&T', 'simpsonfam@gmail.com', '', ''],
-      ['402', '', 'Noah', 'Simpson', '5/5/2020', 'Sparks', 'simpsonfam@gmail.com', '', ''],
+      ['401', '', 'Sophia', 'Simpkins', '5/5/2016', 'T&T', 'simpkinsfam@gmail.com', '', ''],
+      ['402', '', 'Noah', 'Simpkins', '5/5/2020', 'Sparks', 'simpkinsfam@gmail.com', '', ''],
       ['403', '', 'Sophia', 'Simms', '5/5/2017', 'T&T', 'simms@gmail.com', '', ''],
     ];
     const s = await setup({ roster: { header: HEADER, rows } });
     expect((await s.look('Sophia', 'Sim')).body.household).toBe('');
     expect((await s.look('Sophie', 'Simm')).body.last).toBe('Simms');   // a nickname, and letters that pick one child
     const r = await s.look('Sophia', 'Simp');
-    expect(r.body.last).toBe('Simpson');
+    expect(r.body.last).toBe('Simpkins');
     expect(r.body.league).toBe('senior');
     expect(r.body.siblings.map((x) => [x.name, x.league])).toEqual([[`N${GP_MASK}h`, 'junior']]);
     expect((await s.look('Sophia', 'Simms')).body.last).toBe('Simms');

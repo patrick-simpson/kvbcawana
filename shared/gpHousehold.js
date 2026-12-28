@@ -4,7 +4,7 @@
 // full name travels in.
 //
 //   the page    asks once a whole first name and the first GP_LAST_PREFIX letters of the last
-//               name are typed (lookupReady; owner 2026-12-11: "after I typed in Sophia sim it
+//               name are typed (lookupReady; owner 2026-12-11: "after I typed in Olivia sim it
 //               should have done that"), and shows what the Worker sends: the child's own last
 //               name and league (only when exactly one child matches), masked first names
 //               ("M···n"), masked emails ("mad···@gmail.com"). It never sees more.
@@ -94,7 +94,7 @@ export function firstForms(first) {
 
 /**
  * The index key for a first name (as typed, or one of firstForms) and a last name: the first
- * GP_LAST_PREFIX letters of the last name only, so "Sophia Sim" and "Sophia Simpson" ask the
+ * GP_LAST_PREFIX letters of the last name only, so "Olivia Sim" and "Olivia Simpkins" ask the
  * same box (the Worker then keeps only the children whose last name starts with what was
  * typed). null when either is too short.
  * @param {unknown} first @param {unknown} last
@@ -118,7 +118,7 @@ export function maskFirst(name) {
 
 /**
  * A brother's, sister's or parent's last name as the page may show it (owner 2026-12-11, after
- * "Micah Simpson" offered other families' children as "… Simpson"): in full only when it is the
+ * "Caleb Simpkins" offered other families' children as "… Simpkins"): in full only when it is the
  * family name the parent typed (the matched child's own last name); any other last name is
  * masked like a first name ("Davis" -> "D···s"), so no other family's surname is shown.
  * @param {unknown} last @param {unknown} familyLast

@@ -104,15 +104,15 @@ describe('the pure rules (the same code the printer and the Worker run)', () => 
 });
 
 describe('"Sort by: Last Name" (owner 2026-10-15: duplicate labels printed "Last, First")', () => {
-  it('reads "Simpson, Micah" as Micah Simpson; leaves "Smith, Jr." and plain names alone', () => {
-    expect(firstLast('Simpson, Micah')).toBe('Micah Simpson');
+  it('reads "Simpkins, Caleb" as Caleb Simpkins; leaves "Smith, Jr." and plain names alone', () => {
+    expect(firstLast('Simpkins, Caleb')).toBe('Caleb Simpkins');
     expect(firstLast('  De la Cruz ,  Ana Maria ')).toBe('Ana Maria De la Cruz');
     expect(firstLast('John Smith, Jr.')).toBe('John Smith, Jr.');
-    expect(firstLast('Micah Simpson')).toBe('Micah Simpson');
+    expect(firstLast('Caleb Simpkins')).toBe('Caleb Simpkins');
     expect(firstLast(null)).toBe('');
   });
   it('so the split, the identity and the match all see one child', () => {
-    expect(splitFullName('Simpson, Micah')).toEqual({ firstName: 'Micah', lastName: 'Simpson' });
-    expect(normalizedName('Simpson, Micah')).toBe(normalizedName('Micah Simpson'));
+    expect(splitFullName('Simpkins, Caleb')).toEqual({ firstName: 'Caleb', lastName: 'Simpkins' });
+    expect(normalizedName('Simpkins, Caleb')).toBe(normalizedName('Caleb Simpkins'));
   });
 });

@@ -25,17 +25,17 @@ describe('names', () => {
     expect(nameLooksComplete('Mad1son', 'Stone')).toBe(false);
   });
 
-  it('asks once a whole first name and three letters of the last are typed (owner: "after I typed in Sophia sim")', () => {
-    expect(lookupReady('Sophia', 'Sim')).toBe(true);
-    expect(lookupReady('Sophia', 'Si')).toBe(false);
-    expect(lookupReady('S', 'Simpson')).toBe(false);
-    expect(lookupReady('Sophia', "O'B")).toBe(false);   // two letters
-    expect(lookupReady('Sophia', "O'Br")).toBe(true);
+  it('asks once a whole first name and three letters of the last are typed (owner: "after I typed in Olivia sim")', () => {
+    expect(lookupReady('Olivia', 'Sim')).toBe(true);
+    expect(lookupReady('Olivia', 'Si')).toBe(false);
+    expect(lookupReady('S', 'Simpkins')).toBe(false);
+    expect(lookupReady('Olivia', "O'B")).toBe(false);   // two letters
+    expect(lookupReady('Olivia', "O'Br")).toBe(true);
   });
 
   it('keys a name by its first name and the first three letters of the last', () => {
-    expect(lookupKey('Sophia', 'Simpson')).toBe('n|sophia|sim');
-    expect(lookupKey('SOPHIA', 'sim')).toBe('n|sophia|sim');
+    expect(lookupKey('Olivia', 'Simpkins')).toBe('n|olivia|sim');
+    expect(lookupKey('OLIVIA', 'sim')).toBe('n|olivia|sim');
     expect(lookupKey('Jo', 'Ng')).toBe('n|jo|ng');
     expect(lookupKey('Madison', 'S')).toBeNull();
   });
@@ -70,11 +70,11 @@ describe('nicknames', () => {
 
 describe('masks', () => {
   it('a last name shows in full only when it is the family name typed; any other is masked like a first name', () => {
-    expect(maskLast('Simpson', 'simpson')).toBe('Simpson');
-    expect(maskLast('Davis', 'Simpson')).toBe(`D${GP_MASK}s`);
+    expect(maskLast('Simpkins', 'simpkins')).toBe('Simpkins');
+    expect(maskLast('Davis', 'Simpkins')).toBe(`D${GP_MASK}s`);
     expect(maskLast('Smith-Jones', 'Smith')).toBe(`S${GP_MASK}s`);
     expect(maskLast("O'Brien", 'OBrien')).toBe("O'Brien");
-    expect(maskLast('', 'Simpson')).toBe('');
+    expect(maskLast('', 'Simpkins')).toBe('');
   });
 
   it('last names of one family: the same name or a part of a hyphenated or two-word name in common', () => {

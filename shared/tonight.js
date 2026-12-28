@@ -34,7 +34,7 @@ export const REPORT_FRESH_MS = 12 * 60 * 1000;
 /** @param {unknown} name */
 /**
  * A child's name as "First Last". TwoTimTwo's "Sort by: Last Name" shows
- * "Simpson, Micah" (owner 2026-10-15: on BARF night labels printed again,
+ * "Simpkins, Caleb" (owner 2026-10-15: on BARF night labels printed again,
  * "Last, First", because the name did not match the one already printed).
  * "Smith, Jr." stays as it is. The extension's firstLast() keeps the same rule.
  * @param {unknown} text

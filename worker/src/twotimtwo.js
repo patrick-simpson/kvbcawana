@@ -127,7 +127,7 @@ export function documentOf(html) {
 
 /** @param {string} text */
 const squash = (text) => String(text || '').trim().replace(/\s+/g, ' ');
-/** A child's name as "First Last" (shared/tonight.js: "Sort by: Last Name" shows "Simpson, Micah"). */
+/** A child's name as "First Last" (shared/tonight.js: "Sort by: Last Name" shows "Simpkins, Caleb"). */
 export { firstLast };
 
 /**

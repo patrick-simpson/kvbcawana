@@ -48,7 +48,7 @@ let lookupTimer = 0;
 let lookupBusy = false;
 /** When the last lookup went out: the Worker takes one every LOOKUP_GAP_MS from a network. */
 let lookupSentAt = -Infinity;
-/** The pause in typing before asking (owner 2026-12-11: "after I typed in Sophia sim it should have done that"). */
+/** The pause in typing before asking (owner 2026-12-11: "after I typed in Olivia sim it should have done that"). */
 const LOOKUP_PAUSE_MS = 400;
 const LOOKUP_GAP_MS = 2000;
 /** How long a read may take, and the least time between two tries the page makes by itself. */
