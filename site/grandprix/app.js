@@ -509,7 +509,7 @@ function drawEmail() {
   $('p-email-field').hidden = !shown;
   $('p-email-opt').hidden = need;
   $('p-email-onfile').hidden = need || !match;
-  $('p-email-onfile-words').textContent = !need && match ? siblingMailWords(contact && contact.email ? [contact.email] : match.emails).split('. ')[0] + '.' : '';
+  $('p-email-onfile-words').textContent = !need && match ? siblingMailWords(match.emails).split('. ')[0] + '.' : '';
   $('p-email-hint').textContent = need ? 'Your car numbers and private change link go here.' : 'We’ll send it here too.';
   if (need) $('p-email').setAttribute('required', ''); else $('p-email').removeAttribute('required');
   if (!shown || (!need && !$('p-email').value)) clearError($('p-email'));

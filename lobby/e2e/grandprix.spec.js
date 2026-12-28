@@ -849,11 +849,15 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await expect(page.locator('#p-name')).toHaveValue('D···l Stonebridge');
       await expect(page.locator('#p-name')).toBeDisabled();
       await expect(page.locator('#p-name-note')).toHaveText('From your family’s record.');
-      await expect(page.locator('#p-email-onfile-words')).toHaveText("We'll send the confirmation to dad···@···.");
+      await expect(page.locator('#p-email-onfile-words')).toContainText('dad···@···');
+      await expect(page.locator('#p-email-onfile-words')).toContainText(' and ');
       await page.click('#submit');
       await expect(page.locator('#done')).toBeVisible();
       expect(w.confirmed.contact).toBeTruthy();
-      expect(w.sent.at(-1).message.toRecipients).toEqual([{ emailAddress: { address: 'dad.stone@example-work.org' } }]);
+      // Both parents on file get it, whoever was picked (owner 2026-12-27).
+      const to = w.sent.at(-1).message.toRecipients.map((r) => r.emailAddress.address);
+      expect(to).toContain('dad.stone@example-work.org');
+      expect(to).toHaveLength(2);
       const list = (await w.storage.get('gp:list:2027')).list;
       const lead = await openAsLeaders(w.gpRing, list[0].id, (await w.storage.get(`gp:s:${list[0].id}`)).leaders);
       expect(lead.parent.name).toBe('D···l Stonebridge');
@@ -979,7 +983,8 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.click('#submit');
       await expect(page.locator('#done-sheets .btn')).toHaveText(['Race sheet for Zebulon (PDF)', 'Race sheet for Maximiliana (PDF)', 'All race sheets (PDF)']);
       // The leaders' print job starts by itself after a sign-up (gpPrintJob.js); it is not the sheets' doing.
-      await expect.poll(() => (w.jobs || []).length).toBeGreaterThan(0);
+      // Waited for to its last call, or its calls land among the sheets' own below.
+      await expect.poll(() => (w.jobs || []).some((j) => j.endsWith('/send')), { timeout: 20_000 }).toBe(true);
       expect(w.jobs[0]).toMatch(/^POST \/v1\/grandprix\/jobs/);
       const asked = [];
       page.on('request', (r) => asked.push(`${r.method()} ${new URL(r.url()).pathname}`));
