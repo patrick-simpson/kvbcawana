@@ -1,31 +1,31 @@
 ﻿## [13.0.0] - 2026-12-27
-**KVBC Awana has a window of its own.** Click the icon near the clock and it opens. It shows the label printer and the TV as they are, says in one sentence whether name tags can print, and has one big button for what to do next. When something is wrong, the thing that is wrong comes to the front, with the steps for writing tags by hand beside it. It says Ready only when the app knows that everything is fine. When it cannot tell, it says it is checking.
+**KVBC Awana has a window of its own.** Click the icon near the clock and it opens. It shows the label printer and the TV as they are, says in one sentence whether name tags can print, and has one big button for what to do next. When something is wrong, it comes to the front. If name tags cannot print on a club night, the steps for writing them by hand stand beside it. It says Ready only when it has looked at everything it can see and found nothing wrong. When it cannot tell, it says it is checking.
 
-**Setting up a computer is in the same window.** The first time it asks one question at a time and ends with a test tag. Later, tray, *Set up this computer...* opens a list: tap a line, change that one thing, done. A new name or printer no longer restarts anything, and Cast is left alone.
+**Setting up a computer is in the same window.** The first time it asks one question at a time, and on a computer that prints it ends with a test tag. Later, press *Set up* in the window (or tray, App, *Set up this computer...*). It opens a list: tap a line, change that one thing, done. A new name or printer no longer restarts anything, and Cast is left alone.
 
-**"Is it ready for club?"** Set up has a page that goes through what a club night needs, one line for each thing, with the button that fixes it beside the line that is wrong. It is never all green while no name tag can come out.
+**"Is it ready for club?"** In Set up, press *Check it over*. The page goes through what a club night needs, one line for each thing, and a line that is wrong has a button beside it when there is something to press. The app cannot always tell that the printer is off or out of labels, so print the test tag it asks for.
 
 **Help is in the window too.** Eight cards for the things that go wrong on a club night, in short steps, and the five steps for writing tags by hand. They work with no internet.
 
 **A small card in the corner when something needs you.** The check-in page fills the screen, so a printer that lost its connection used to go unseen. Now a small card says so, with the button that fixes it. It never takes the keyboard, and Not now puts it away. The icon near the clock gets a warning sign at the same time.
 
-**The check-in desk hears the truth about the printer.** The check-in page says when the printer is off, out of labels or stuck, when the last label was sent, and whose tag may not have come out. "I looked at it" clears that note from any computer, and it stays cleared. If the laptop's date is wrong, the desk says that too.
+**The check-in desk hears the truth about the printer.** The check-in page says when the printer is off, out of labels or stuck, and when the last label came out. If a tag may not have come out it says so, and the phone or computer that checked the child in says whose. "I looked at it" clears that note from any computer, and it stays cleared. If the laptop's date is wrong, the desk says that too.
 
-**Fewer lost and double tags.** A label that may already be on paper is not sent a second time. A printer you pick on the settings page is used for the very next tag. The automatic printer repair tries again each time the printer has been lost, and after the laptop has been asleep the app looks at the printer again by itself. A laptop that prints stays awake on club nights from 3:30 to 10.
+**Fewer lost and double tags.** A label that may already be on paper is not sent a second time. A printer you pick on the settings page is used for the very next tag. The automatic printer repair tries again each time the printer has been lost, and after the laptop has been asleep the app looks at the printer again by itself. A laptop that prints no longer falls asleep by itself on Wednesdays from 3:30 to 10 pm. Leave its lid open: a closed lid still puts it to sleep.
 
-**The TVs are steadier.** Going from one screen to the next no longer shows the Windows desktop, a page that froze is loaded again, a TV that blinks off gets its page back, and at closing time the screen fades away. "Send to a TV" from a phone works on any day, not only during club.
+**The TVs are steadier.** Going from one screen to the next no longer shows the Windows desktop, a page that froze is loaded again, a TV that blinks off gets its page back, and at closing time the screen fades away. "Send to a TV" from a phone now works on any day, not only during club: outside the club hours the screen stays up for three hours. The downstairs screen still lights up only from 6 to 8 on club nights.
 
-**Cast looks after the person presenting.** The same room comes back when the TV page is loaded again or the app updates, so the slides and the place are kept. With one monitor the controls open as a normal window in front. Turning Cast off any way you like closes the visitor's room, once. While Cast is on, *Hide until the next club night* is not offered, because it threw the visitor out: use the Cast switch, or Black.
+**Cast looks after the person presenting.** From this version on, the same room comes back when the TV page is loaded again or the app updates, so the slides and the place are kept. With one monitor the controls open as a normal window in front. Turning Cast off any way you like closes the visitor's room, once. While Cast is on, *Hide until the next club night* is not offered, because it threw the visitor out: use the Cast switch, or Black.
 
-**Some names in the tray changed.** *Display settings...* is now *Screen settings...*, and *Import laptop history...* is now *Import this computer's history...*. The computer that runs a TV has the job Screen, not Display.
+**Some names in the tray changed.** *Display settings...* is now *Screen settings...*, and *Import laptop history...* is now *Import this computer's history...*. On the settings page, the job of a computer that runs a TV is now called Screen, not Display.
 
 **Updates disturb less.** Chrome is closed and opened again only when the check-in extension itself changed, not after every update. The download is about half the size it was.
 
-**If an update goes wrong,** the app offers to repair itself whatever part is damaged, and it goes on with the TV and the next update while it asks.
+**If an update goes wrong,** the app offers to repair itself in more cases than before. It keeps looking for the next update while it asks, and if only the name tag part is damaged, the TV goes on. If the app does not open at all, install it again: the settings and the list are kept.
 
-**The app keeps a small log on the computer** (tray, App, *Open the log*). It holds no names.
+**The app keeps a small log on the computer** (tray, App, *Open the log*). It holds no children's names.
 
-**After this update:** load the check-in page again once, on the laptop and on every phone or tablet used at the desk. A page that was open before the update stays the old page until then.
+**After this update:** load the check-in page again once, on the laptop and on every phone or tablet used at the desk. A page that was open before the update stays the old page until then. If a visitor is using Cast while this update goes in, the TV shows a new code. The visitor types it in and puts the slides up again, just this once.
 
 **Why:** the owner asked on 2026-12-24 for a better app all over: "Seamless, better graphically, better coded, just better." The look of the window ("Real things") is the owner's pick of three.
 
