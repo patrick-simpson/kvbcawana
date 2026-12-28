@@ -127,7 +127,7 @@ function driveOff(rec) {
   li.setAttribute('aria-hidden', 'true');
   li.inert = true;
   // No longer a racer to anything that counts racers (tests, the page): a ghost of one.
-  li.className = li.classList.contains('racer--sib') ? 'racer-ghost racer-ghost--sib' : 'racer-ghost';
+  li.className = 'racer-ghost';
   li.style.top = `${top}px`;
   li.style.height = `${height}px`;
   list.append(li);

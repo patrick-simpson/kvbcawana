@@ -39,15 +39,9 @@
   </header>
 
   <section class="hero" aria-labelledby="hero-title">
-    <svg class="sticker" viewBox="0 0 200 200" aria-hidden="true"><polygon points="<!--GP:STAR-->"/><text x="100" y="92">SIGN-UPS</text><text x="100" y="124">OPEN</text></svg>
     <h1 class="sr-only" id="hero-title">Awana Grand Prix sign-up</h1>
-    <p class="hero-date">Family race day <strong><span data-gp="raceDayShort"></span></strong> at <span data-gp="raceTime"></span> sharp</p>
-    <div class="countdown" id="countdown" role="timer" aria-label="Time until family race day">
-      <div><b id="cd-days">--</b><span>days</span></div>
-      <div><b id="cd-hours">--</b><span>hrs</span></div>
-      <div><b id="cd-minutes">--</b><span>min</span></div>
-      <div><b id="cd-seconds">--</b><span>sec</span></div>
-    </div>
+    <!-- Only the date and time (owner 2026-12-27); a screen reader still hears which day it is. -->
+    <p class="hero-date"><span class="sr-only">Family race day: </span><span data-gp="raceDayShort"></span> at <span data-gp="raceTime"></span></p>
     <p class="deadline" id="deadline">Sign-ups close <span data-gp="closes"></span>.</p>
   </section>
 
