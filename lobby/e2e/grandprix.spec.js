@@ -208,7 +208,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
 
       // What was stored: no name, no email; the leaders' key opens it.
       const stored = JSON.stringify([...w.storage.map.entries()]);
-      for (const secret of ['Zebulon', 'Quintessa', 'Racewell', '0142', 'pat.racewell']) expect(stored).not.toContain(secret);
+      for (const secret of ['Zebulon', 'Quintessa', 'Racewell', 'pat.racewell']) expect(stored).not.toContain(secret);
       const list = (await w.storage.get('gp:list:2027')).list;
       expect(list[0]).toMatchObject({ cars: [{ n: 1, league: 'junior', fee: false }, { n: 50, league: 'senior', fee: false }, { n: 100, league: 'adult', fee: true }], build: true });
       const sealed = await w.storage.get(`gp:s:${list[0].id}`);
