@@ -279,7 +279,6 @@ async function performCheckinPrint(input) {
 
     const twin = record ? $eligibility.twinDisambiguation(record, $clubbers.clubbers) : { middleInitial: '', nameHint: '' };
     if (!welcomeOnly) {
-      const drawStart = Date.now();
       const result = await $labelRender.generateLabel({
         firstName, lastName, clubName: effectiveClubName, clubImageBuffer,
         ...$labelLook.lookFor(firstName, lastName, effectiveClubName),
@@ -296,18 +295,13 @@ async function performCheckinPrint(input) {
       pngPath = result.pngPath;
 
       // Drawn while the job before it printed; now its turn at the printer (lease order).
-      const drawMs = Date.now() - drawStart;
-      const turnStart = Date.now();
       await $printing.printTurns.wait(printTurn);
-      const turnMs = Date.now() - turnStart;
       // Musical printer: EVERY label announces itself (operator request — was
       // test prints only, which is why real check-ins printed silently). Tunes
       // cycle per label; a birthday kid's label plays Happy Birthday. Played
       // BEFORE the label so the backfeed returns the media to its start.
       await $tunes.playTuneIfEnabled(effectivePrinter, cakeWeek ? 'birthday' : undefined);
-      const sent = await $printing.printLabel(pngPath, effectivePrinter);
-      // Numbers only (print-timings.js); a demo label is not a real one.
-      if (!isDemo && sent) $printing.printTimings.record({ draw: drawMs, turn: turnMs, print: sent.ms, warm: sent.warm });
+      await $printing.printLabel(pngPath, effectivePrinter);
     }
     if (!isDemo) $clubbers.recordPrint(dupKey);
 
@@ -456,8 +450,6 @@ async function performCheckinPrint(input) {
     // Log the error but keep the server alive — the next check-in must still work.
     // A jammed printer or corrupted PDF is not a reason to bring down the server.
     console.error('[print] Error:', err.message);
-    // The tag itself could not be made: printLabel() never heard of it (tag-times.js).
-    if (!pngPath && !welcomeOnly) $printing.tagTimes.failed(effectivePrinter);
     // A failed DEMO print is a training problem, not an operational one: it must
     // not appear in the history the dashboard shows, and must not raise an `ops`
     // print-failure event that makes the church think a real label was lost.
@@ -469,11 +461,7 @@ async function performCheckinPrint(input) {
       });
       $eventBuffer.recordPrintFailure(`${firstName} ${lastName}`.trim(), effectiveClubName, err.message);
     }
-    // 409 when the label MAY be on the paper (outcomeUnknown): the check-in extension sends any 500 once
-    // more after 3 s and would print a second tag; it treats anything under 500 as final and shows its
-    // "!" badge. The job puller reads body.outcomeUnknown before the status, so stations are unchanged.
-    const unknown = err && err.printOutcomeUnknown === true;
-    return { status: unknown ? 409 : 500, body: { error: err.message, ...(isDemo ? { demo: true } : {}), ...$printing.outcomeUnknownBody(err) } };
+    return { status: 500, body: { error: err.message, ...(isDemo ? { demo: true } : {}), ...$printing.outcomeUnknownBody(err) } };
   } finally {
     if (!isDemo) $clubbers.releasePrint(dupKey);
     $images.dropLabelFiles(pngPath);

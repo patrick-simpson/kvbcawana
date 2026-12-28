@@ -169,27 +169,6 @@ async function main() {
     check('a second call changes nothing', server.useSecretStorage({ safeStorage: fakeSafeStorage(true) }).migrated === false);
   }
 
-  console.log('secret store: the next start says nothing untrue about the key');
-  {
-    // Every start after that one: config.json holds no key, and the app hands the store over a moment later. What is said
-    // goes into awana.log, and leaders can read its end on /settings. config.js is loaded once more, as that start does.
-    const file = require.resolve(path.join(root, 'print-server', 'server', 'config.js'));
-    const running = require.cache[file];
-    const [log, warn] = [console.log, console.warn];
-    const said = [];
-    let atLoad = null;
-    delete require.cache[file];
-    console.log = console.warn = (...a) => { said.push(a.join(' ')); };
-    try {
-      const next = require(file);
-      atLoad = said.join('\n');
-      next.useSecretStorage({ safeStorage: fakeSafeStorage(true) });
-    } finally { require.cache[file] = running; console.log = log; console.warn = warn; }
-    check('it never says that names go out UNENCRYPTED', atLoad !== null && !/UNENCRYPTED|No display key/.test(said.join('\n')), said.join(' | '));
-    check('it says that the key is loaded, once, when the store has come', !/Display key loaded/.test(atLoad) && said.filter((l) => l.includes('Display key loaded')).length === 1, said.join(' | '));
-    check('and names are still sealed', events.getDisplayKeyState().configured === true);
-  }
-
   console.log('secret store: later writes keep them out of config.json');
   {
     // The app hands over config.json as it reads it (no secrets): the sign-in stays.

@@ -8,12 +8,8 @@
 // typed once signs in all of them). Pure: main.js hands it the site's lobby URL.
 //
 // `defaults` (optional): what choosing that screen sets on this computer
-// (settings.js settingsForScreen): the classroom's own hours (4:00 to 8:00 pm, black until its 6:00 card)
+// (settings.js settingsForScreen): the classroom's own hours (4:00 to 8:00 pm, black until its 6:30 card)
 // and its 8:00 pm shutdown, owner 2026-10-17. Changed afterwards, they stay.
-//
-// `lit` (optional, minutes of the day): a page that keeps hours of its own. Outside them, and on a day
-// with no club, it is black whatever the app does, so "Show it now" cannot light it. The same as
-// classroom/public/src/logic.js CUBBIES_AT and CLOSE_AT (test/answer.test.cjs compares them).
 //
 // The presentation screen (owner 2026-11-01) was REMOVED in 10.13.0 (owner 2026-11-09:
 // the presentation is over, its page archived): a computer that had it chosen falls
@@ -29,31 +25,22 @@
 // so its window may navigate within exactly that origin and folder (isScreenPage), and
 // only its window gets the sign-in bridge (castHostAllowed, static/display/cast-preload.cjs):
 // localStorage does not cross origins, so the app hands its own sign-in to that page.
-//
-// `background`: what the window shows before its page has drawn, so it is the page's own
-// first color: the lobby's sky, and black for the rest (Cast's TV page is black since
-// 2026-11-29).
-//
-// `card`: which card stands in while the page cannot load (static/display/offline.html):
-// 'club' (the lobby), 'dark' (black, for the rooms that are black between clubs) or
-// 'church' (Cast: visitors see it, so the church's own logo and not a word about Awana).
 'use strict';
 
 /** @typedef {'lobby' | 'projector' | 'journey' | 'classroom' | 'cast'} ScreenId */
-/** @typedef {{ id: ScreenId, name: string, short: string, dir: string, page: string, background: string, card: 'club' | 'dark' | 'church', query?: Record<string, string>, always?: boolean, toggle?: boolean, lit?: { from: number, until: number }, defaults?: { hours: { start: string, end: string }, shutdownAt: string } }} Screen */
+/** @typedef {{ id: ScreenId, name: string, short: string, dir: string, page: string, background: string, query?: Record<string, string>, always?: boolean, toggle?: boolean, defaults?: { hours: { start: string, end: string }, shutdownAt: string } }} Screen */
 
 /** @type {Record<ScreenId, Screen>} */
 const SCREENS = {
-  lobby: { id: 'lobby', name: 'Lobby check-in signage', short: 'the lobby', dir: '../lobby/', page: 'index.html', background: '#B3D0E7', card: 'club' },
-  projector: { id: 'projector', name: 'Projector: countdown and game time', short: 'the projector', dir: '../lobby/', page: 'countdown.html', background: '#000000', card: 'dark' },
-  journey: { id: 'journey', name: 'Journey kiosk', short: 'Journey', dir: '../journey/', page: '', background: '#000000', card: 'dark' },
+  lobby: { id: 'lobby', name: 'Lobby check-in signage', short: 'the lobby', dir: '../lobby/', page: 'index.html', background: '#B3D0E7' },
+  projector: { id: 'projector', name: 'Projector: countdown and game time', short: 'the projector', dir: '../lobby/', page: 'countdown.html', background: '#000000' },
+  journey: { id: 'journey', name: 'Journey kiosk', short: 'Journey', dir: '../journey/', page: '', background: '#000000' },
   classroom: {
-    id: 'classroom', name: 'Downstairs classroom', short: 'the downstairs classroom', dir: '../classroom/', page: '', background: '#000000', card: 'dark',
-    lit: { from: 18 * 60, until: 20 * 60 },
+    id: 'classroom', name: 'Downstairs classroom', short: 'the downstairs classroom', dir: '../classroom/', page: '', background: '#000000',
     defaults: { hours: { start: '16:00', end: '20:00' }, shutdownAt: '20:00' },
   },
   cast: {
-    id: 'cast', name: 'Cast (screen sharing)', short: 'Cast', dir: 'https://cast.kvbchurch.org/screen/', page: '', background: '#000000', card: 'church',
+    id: 'cast', name: 'Cast (screen sharing)', short: 'Cast', dir: 'https://cast.kvbchurch.org/screen/', page: '', background: '#F6F2EA',
     always: true, toggle: true,
   },
 };

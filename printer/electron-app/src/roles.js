@@ -25,7 +25,7 @@
 // THE HOOK FOR /settings (ROADMAP.md#kvbc-awana-one-app: "each computer registers as a
 // device, kind `computer`"): this file is the one record of a computer's
 // roles and name. main.js applies a change live through applyRoles(): the
-// setup window and the /settings registration (device-sync.js) both
+// wizard, IPC 'roles:set' and the /settings registration (device-sync.js) all
 // take that one path. Nothing here talks to the network.
 'use strict';
 
@@ -178,7 +178,7 @@ function checkRolesChange(current, patch, { printing = false } = {}) {
     deviceId: current.deviceId,
   });
   if (next.setupDone && !next.print && !next.display) {
-    return { ok: false, error: 'Choose at least one: print server or screen.' };
+    return { ok: false, error: 'Choose at least one: print server or display.' };
   }
   if (current.print && !next.print && printing) {
     return { ok: false, error: 'This computer is printing right now. Try again when it is done.' };

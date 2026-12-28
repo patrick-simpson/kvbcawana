@@ -7,7 +7,6 @@ const lazy = require('./lazy');
 const events  = require('../events');
 const brand = require('../brand');
 const syncClient = require('../sync-client');
-const { tagWarnings } = require('../job-puller');
 const tonightRules = require('../tonight');
 const {
   REPORT_FRESH_MS, normalizedName, displayClub, splitFullName, historyIdentityKey, reportEntryIdentityKey,
@@ -58,14 +57,6 @@ function isNewerVersion(candidate, current) {
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
   return false;
 }
-/** The warm helper's counters, numbers only (never its last problem's text). */
-function helperCounts() {
-  try {
-    const s = $printing.printHelper.status();
-    return { printed: s.printed || 0, errors: s.errors || 0, unknown: s.unknown || 0, fallbacks: s.fallbacks || 0, started: s.started || 0 };
-  } catch { return null; }
-}
-
 function setLatestVersion(ver) {
   if (isNewerVersion(ver, $config.SERVER_VERSION)) latestVersion = String(ver).trim();
 }
@@ -104,12 +95,9 @@ app.get('/health', async (req, res) => {
   if ($relay.signedInToSync() && Date.now() < $relay.relayBrokenUntil) {
     warnings.push({
       type: 'syncRelay',
-      message: `The check-in service is not answering (next try in ${Math.max(1, Math.ceil(($relay.relayBrokenUntil - Date.now()) / 1000))} s). Screens may not update, and name tags cannot print without internet. Check the internet connection, and use the paper sheet at the desk.`,
+      message: `The sync service is not answering, so live frames are not reaching screens through it (next try in ${Math.max(1, Math.ceil(($relay.relayBrokenUntil - Date.now()) / 1000))} s). Labels still print. Check the internet connection.`,
     });
   }
-  // No tag of the check-in page can print: a wrong date, not let in, or tags it cannot open. The page said
-  // "Everything looks right" then. (Signed out is `sync.signedIn` below: the page has its own words for it.)
-  warnings.push(...tagWarnings($station.cloudStatus().jobs));
   // Every entry must be a {type, message} OBJECT. The settings page and the
   // status window render `w.message`, so a bare string arrived as `undefined`
   // and painted an EMPTY yellow box — the loudest warnings in the file were
@@ -121,13 +109,13 @@ app.get('/health', async (req, res) => {
   if ($relay.signedInToSync() && !keyState.configured) {
     warnings.push({
       type: 'displayKeyMissing',
-      message: "No display key is set, so children's first names are published unencrypted. Sign this computer in to the sync service (awana.kvbchurch.org/settings: Printing, At the laptop, This laptop’s sign-in): it installs the church's key.",
+      message: "No display key is set, so children's first names are published unencrypted. Sign this computer in to the sync service (awana.kvbchurch.org/settings → Printing → At the laptop → This laptop’s sign-in): it installs the church's key.",
     });
   }
   if ($config.config.displayKey && !keyState.configured) {
     warnings.push({
       type: 'displayKeyInvalid',
-      message: 'The saved display key is invalid, so names are going out in the clear. Sign this computer in to the sync service again (awana.kvbchurch.org/settings: Printing, At the laptop, This laptop’s sign-in): it installs the church\'s key.',
+      message: 'The saved display key is invalid, so names are going out in the clear. Sign this computer in to the sync service again (awana.kvbchurch.org/settings → Printing → At the laptop → This laptop’s sign-in): it installs the church\'s key.',
     });
   }
   // Rehearsal mode is never an error, but it must never be INVISIBLE either:
@@ -187,8 +175,6 @@ app.get('/health', async (req, res) => {
     // The label printer's Bluetooth repair: running, its last result (with each step), and
     // whether the automatic tries have given up (printer-repair.js).
     printerRepair: $printerRepair.printerRepair.status(),
-    // How long the last 200 labels took, and the warm helper's counts: numbers only (print-timings.js).
-    printTiming: { ...$printing.printTimings.summary(), helper: helperCounts() },
     musicalTune: { enabled: $config.config.musicalPrinter === true, last: $tunes.lastTune },
     // Windows spooler backlog (#256), as NUMBERS rather than prose, so the
     // Night Status card and any future UI don't have to parse a sentence.

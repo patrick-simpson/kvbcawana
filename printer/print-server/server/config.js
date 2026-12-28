@@ -144,7 +144,7 @@ function useSecretStorage({ safeStorage } = {}) {
   const merged = loadConfigFile();
   for (const key of Object.keys(config)) if (!(key in merged)) delete config[key];
   Object.assign(config, merged);
-  loadDisplayKey();
+  events.setDisplayKey(config.displayKey);
   return { ok: true, encrypted: store.canEncrypt(), migrated };
 }
 
@@ -260,19 +260,13 @@ let cloudStation = null;
 // block in events.js. With no key set the publisher stays plaintext, which is
 // what makes the rollout safe in either order; /health says which mode we are in
 // so "am I actually encrypted?" is answerable rather than assumed.
-//
-// No key HERE is no news and is not logged (13.0.0): inside the app the key is in the
-// secret store, which main.js hands over a moment later (useSecretStorage), and until then
-// nothing is published. The log said "UNENCRYPTED" at every start of a healthy computer. A
-// computer that is signed in and really has no key is told by /health (displayKeyMissing).
-function loadDisplayKey() {
-  if (events.setDisplayKey(config.displayKey)) {
-    console.log(`[realtime] Display key loaded (kid ${events.getDisplayKeyState().kid}) — names are encrypted on the channel`);
-  } else if (config.displayKey) {
-    console.warn('[realtime] config.displayKey is INVALID — names will be published in the clear until it is fixed');
-  }
+if (events.setDisplayKey(config.displayKey)) {
+  console.log(`[realtime] Display key loaded (kid ${events.getDisplayKeyState().kid}) — names are encrypted on the channel`);
+} else if (config.displayKey) {
+  console.warn('[realtime] config.displayKey is INVALID — names will be published in the clear until it is fixed');
+} else {
+  console.warn('[realtime] No display key set — children\'s first names are published UNENCRYPTED on the live channel. Sign this computer in to the sync service (awana.kvbchurch.org/settings → Printing → At the laptop → This laptop’s sign-in).');
 }
-loadDisplayKey();
 
 
 // ── Church configuration ──────────────────────────────────────────────────────

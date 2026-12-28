@@ -8,7 +8,7 @@
 // the slides token, old phonePin/lanAccess leftovers), the operator schedule, and
 // assorted preferences (historyRetentionDays, connectCard,
 // connectCardAutoFirstTimer, connectCardGreeting, worksheetPrinter,
-// firstTimerInverted, labelFooter, labelTemplates). The app's setup window
+// firstTimerInverted, labelFooter, labelTemplates). The Electron setup wizard
 // owns exactly three:
 // printerName, checkinUrl, launchOnBoot.
 //
@@ -48,15 +48,11 @@ function parseConfig(text) {
 // The config on disk, or null when there is none to be read. A file that
 // cannot be read is restored from its .bak when that parses; the restored
 // config is returned. Nothing is moved aside here: reading never destroys.
-// A config with no check-in page at all reads as the church's: a TV computer that was given the name tag job
-// later never had one saved (13.0.0), and at every start by a person the app said that the address does not
-// look right, about one that nobody had typed. The next save writes it into the file.
 function loadConfig(configPath) {
-  const cfg = migrateConfig(readConfig(configPath));
-  return cfg && !cfg.checkinUrl ? { ...cfg, checkinUrl: CHECKIN_URL } : cfg;
+  return migrateConfig(readConfig(configPath));
 }
 
-// The file as it is on disk (loadConfig lays the check-in page over it).
+// The file as it is on disk (loadConfig lays the check-in page move over it).
 function readConfig(configPath) {
   let text;
   try { text = fs.readFileSync(configPath, 'utf8'); } catch { return null; }
@@ -102,6 +98,22 @@ function saveConfig(configPath, patch) {
   return merged;
 }
 
+/**
+ * What the setup wizard may change: its own three keys, each of the right
+ * type. The renderer is a web page; whatever else it sends (PIN, sync
+ * session, display key, schedule) is dropped, never merged into config.json.
+ * @param {unknown} patch
+ * @returns {{printerName?: string, checkinUrl?: string, launchOnBoot?: boolean}}
+ */
+function wizardPatch(patch) {
+  const p = patch && typeof patch === 'object' ? /** @type {Record<string, unknown>} */ (patch) : {};
+  const out = {};
+  if (typeof p.printerName === 'string' && p.printerName.length <= 200) out.printerName = p.printerName;
+  if (typeof p.checkinUrl === 'string' && p.checkinUrl.length <= 2000) out.checkinUrl = p.checkinUrl;
+  if (typeof p.launchOnBoot === 'boolean') out.launchOnBoot = p.launchOnBoot;
+  return out;
+}
+
 // ── The check-in page (owner 2026-11-29) ──────────────────────────────────────
 // The app opens the check-in page in Chrome at start and from the tray. Until
 // now its default was TwoTimTwo's own check-in page, but since KVBC Awana
@@ -133,7 +145,7 @@ function migrateConfig(cfg) {
 /**
  * Called once at start: writes the move to the church's check-in page into
  * config.json (a merge, like every other write), so the print server and the
- * window read the new address too. True when it wrote.
+ * status window read the new address too. True when it wrote.
  * @param {string} configPath
  */
 function migrateConfigFile(configPath) {
@@ -143,4 +155,20 @@ function migrateConfigFile(configPath) {
   return true;
 }
 
-module.exports = { loadConfig, saveConfig, CHECKIN_URL, isOldCheckinUrl, migrateConfig, migrateConfigFile };
+/**
+ * The copy of the config the status window's page may see: everything but the sign-in
+ * secrets (the sync session, the display key and any other secret-looking key). The page
+ * only reads the check-in address, the printer and the start-with-Windows choice.
+ * @param {any} config
+ */
+function rendererView(config) {
+  if (!config || typeof config !== 'object') return config;
+  const out = {};
+  for (const [k, v] of Object.entries(config)) {
+    if (/session|secret|key|token|password|passphrase|^pin$/i.test(k)) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
+module.exports = { rendererView, loadConfig, saveConfig, wizardPatch, CHECKIN_URL, isOldCheckinUrl, migrateConfig, migrateConfigFile };

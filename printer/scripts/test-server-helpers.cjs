@@ -1077,7 +1077,7 @@ console.log('spooler backlog (#256) — a jam must not look healthy');
 {
   const {
     summarizeSpoolerJobs, spoolerBacklogMessage, parseClearQueueResult,
-    SPOOLER_BACKLOG_JOBS, SPOOLER_STUCK_MS, printerStateFromCheck,
+    SPOOLER_BACKLOG_JOBS, SPOOLER_STUCK_MS,
   } = require(path.join(__dirname, '..', 'print-server', 'server.js'));
 
   // Fixed clock: nothing below is wall-clock dependent.
@@ -1159,25 +1159,6 @@ console.log('spooler backlog (#256) — a jam must not look healthy');
       s.oldestAgeMs === 0 && s.stuck === false, JSON.stringify(s));
   }
 
-  // What the desk is told (job-puller hello and heartbeats): only Windows' own status, an error
-  // status on a job, or a job older than 90 s. Three jobs waiting is a family, not a fault.
-  {
-    const at = NOW - 20000;
-    const look = (printerStatus, jobs) => ({ checkedAt: at, printerStatus, spooler: summarizeSpoolerJobs(jobs, NOW) });
-    const st = (c, now = NOW) => printerStateFromCheck(c, now);
-    check('a healthy printer says nothing (the desk keeps ready)', st(look(3, [])) === null && st(look(null, null)) === null);
-    check('status 8 is offline', JSON.stringify(st(look(8, []))) === JSON.stringify({ state: 'offline', detail: 'Windows says it is offline' }), JSON.stringify(st(look(8, []))));
-    check('status 5 is out of labels (paper)', st(look(5, [])).state === 'paper' && /labels/.test(st(look(5, [])).detail));
-    check('status 7 is a paper problem; 1, 2 and 4 are errors', st(look(7, [])).state === 'paper' && [1, 2, 4].every((n) => st(look(n, [])).state === 'error'));
-    check('three young jobs are not a fault', st(look(3, [job(1000, 'Printing', 1), job(2000, 'Printing', 2), job(3000, 'Printing', 3)])) === null);
-    check('a job older than 90 s is an error', st(look(3, [job(SPOOLER_STUCK_MS, 'Printing')])).state === 'error');
-    check('an error status on one job is an error', st(look(3, [job(1000, 'PaperOut')])).state === 'error');
-    check('an unreadable queue is unknown, not an error', st(look(3, null)) === null);
-    check('a look older than three minutes says nothing (a stale fault never sticks)', st({ checkedAt: NOW - 181000, printerStatus: 8, spooler: null }) === null);
-    check('no look yet says nothing', st({ checkedAt: 0, printerStatus: 8 }) === null && st(null) === null);
-    check('every detail is a fixed sentence under 80 characters', [1, 2, 4, 5, 7, 8].every((n) => st(look(n, [])).detail.length < 80));
-  }
-
   // The message has to carry what the static WARNING_DESCRIPTIONS table can't.
   {
     const s = summarizeSpoolerJobs([job(192000, 'PaperOut', 1), job(5000, 'Printing', 2),
@@ -1187,7 +1168,7 @@ console.log('spooler backlog (#256) — a jam must not look healthy');
     check('...the printer', msg.includes('Brother QL-820NWB'), msg);
     check('...the oldest job’s age', /oldest 3m 12s/.test(msg), msg);
     check('...the spooler status', /status: PaperOut/.test(msg), msg);
-    check('...and points at the button, by the name it has on the settings page', /"Clear waiting labels"/.test(msg) && /At the laptop/.test(msg) && !/Diagnostics/.test(msg), msg);
+    check('...and points at the button', /clear the queue/i.test(msg), msg);
   }
   {
     const s = summarizeSpoolerJobs([job(1000, 'Printing', 1), job(2000, 'Printing', 2), job(3000, 'Printing', 3)], NOW);
@@ -1218,7 +1199,7 @@ console.log('spooler backlog (#256) — a jam must not look healthy');
   const spoolSrc = require('./server-source.cjs')();
   check('checkPrinterWarnings still has exactly one caller (GET /health)',
     (spoolSrc.match(/await checkPrinterWarnings\(\)/g) || []).length === 1,
-    'a second caller would put a PowerShell probe on the print path (lookAtPrinterSoon runs the probe on a timer after a label, never awaited by one)');
+    'a second caller would put a PowerShell probe on the print path');
   check('nothing on the print path reads the queue',
     (spoolSrc.match(/readSpoolerQueue\(/g) || []).length === 2,
     'the definition plus its single call inside checkPrinterWarnings');
@@ -1559,12 +1540,8 @@ console.log('what a log line may say (IP-20261223-05)');
   // No line of the server's or the app's own code puts a name, an allergy or a photo answer in the
   // log. Each call is read whole, also over several lines; counting rows that have a name is fine.
   const root = path.join(__dirname, '..');
-  // Every folder whose code can write a log line, with the least number of files it has to give: until 13.0.0 the app's own
-  // files were in none of them, and one total for all of them was met by the print server alone.
-  const FOLDERS = { 'print-server': 25, 'print-server/server': 30, 'electron-app': 1, 'electron-app/src': 30, 'electron-app/src/display': 15 };
-  const inFolder = (d) => fs.readdirSync(path.join(root, d)).filter((f) => /\.c?js$/.test(f)).map((f) => path.join(root, d, f));
-  const short = Object.entries(FOLDERS).filter(([d, least]) => inFolder(d).length < least).map(([d]) => d);
-  const files = Object.keys(FOLDERS).flatMap(inFolder);
+  const files = ['print-server', 'print-server/server', 'electron-app'].flatMap((d) => fs.readdirSync(path.join(root, d))
+    .filter((f) => /\.c?js$/.test(f)).map((f) => path.join(root, d, f)));
   const CHILD = /\b(?:(?:first|last|full|child|friend|kid|clubber|leader)_?names?|displayName|family|awardText|allerg\w*|noPhoto|MedRelease|PhotoRelease)\b(?![\w ]*\?)|\.(?:name|first|last|notes|text)\b(?![\w ]*\?)/i;
   const logCalls = (text) => [...text.matchAll(/^(?!\s*(?:\/\/|\*)).*?\b(?:console\.(?:log|warn|error|info)|(?<!function )log)\(/gm)].map((m) => {
     const from = m.index + m[0].length;
@@ -1576,26 +1553,11 @@ console.log('what a log line may say (IP-20261223-05)');
     }
     return text.slice(from, end);
   });
-  // `e.name` and `err.name` are the kind of an error, not a person; but in a list (`rows.map((e) => e.name)`) they may be one.
-  const kindOfError = (c) => (/\b(?:e|err)\)?\s*=>/.test(c) ? c : c.replace(/(?<![\w.])(?:e|err)\.name\b/g, ''));
-  const tells = (text) => logCalls(text).filter((c) => CHILD.test(kindOfError(c.replace(/\.filter\(r => [^()]*\)\.length/g, ''))));
-  check('the reader of log lines sees a name, also on a second line', ['console.log(`x ${rec.FirstName}`)', 'console.warn("x",\n  entry.name)', 'log(allergies.join())', 'log(rows.map((e) => e.name))', 'log(`${child.e.name}`)', 'log(e.name, child.name)'].every((t) => tells(t).length === 1)
-    && ['console.log(`${rows.filter(r => r.FirstName && r.LastName).length} rows`)', 'log(`failed: ${(e && (e.code || e.name)) || "fault"}`)', 'log("failed", err.name)'].every((t) => tells(t).length === 0));
+  const tells = (text) => logCalls(text).filter((c) => CHILD.test(c.replace(/\.filter\(r => [^()]*\)\.length/g, '')));
+  check('the reader of log lines sees a name, also on a second line', ['console.log(`x ${rec.FirstName}`)', 'console.warn("x",\n  entry.name)', 'log(allergies.join())'].every((t) => tells(t).length === 1)
+    && tells('console.log(`${rows.filter(r => r.FirstName && r.LastName).length} rows`)').length === 0);
   const told = files.flatMap((f) => tells(fs.readFileSync(f, 'utf8')).map((c) => `${path.basename(f)}: ${c.trim().slice(0, 120)}`));
-  check('no log line of the print server or the app holds a name, an allergy or a photo answer', short.length === 0 && told.length === 0, [...short.map((d) => `too few files read in ${d}`), ...told].join(' / '));
-
-  // The words a volunteer reads in the app's own warnings (13.0.0): the places that exist now, no dash as
-  // punctuation, never the old app's name or the old dashboard's tabs.
-  {
-    const shown = ['server/spooler.js', 'server/updates.js', 'brand.js', 'server/lifecycle.js'].flatMap((f) => {
-      const text = fs.readFileSync(path.join(root, 'print-server', f), 'utf8');
-      return [...text.matchAll(/(?:message:|fireOpsAlert\()\s*([`'"][^\n]*)/g)].map((m) => `${f}: ${m[1]}`);
-    });
-    const bad = shown.filter((l) => /\u2014|\u2192|Diagnostics|[Dd]ashboard|Club Label Printer|live frames|sync service is not/.test(l));
-    check('warnings and notices say the places that exist, with no dashes and no old names', shown.length >= 12 && bad.length === 0, bad.join(' / '));
-    const html = fs.readFileSync(path.join(root, 'print-server', 'server', 'http.js'), 'utf8');
-    check('the page on port 3456 no longer says check-in prints with no internet', /use the paper sheet at the desk/.test(html) && !/check-in still prints at the desk/.test(html));
-  }
+  check('no log line of the print server or the app holds a name, an allergy or a photo answer', files.length > 55 && told.length === 0, told.join(' / '));
 }
 
 console.log('');

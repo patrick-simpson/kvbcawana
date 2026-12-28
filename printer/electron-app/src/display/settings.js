@@ -20,7 +20,6 @@ const DEFAULT_HOURS = Object.freeze({ start: '16:00', end: '20:00' });
 // The shutdown is a club-night thing: an evening time, after the screens open.
 const EARLIEST_MIN = 17 * 60;
 const LATEST_MIN = 23 * 60 + 59;
-const OFF_AFTER_MIN = 15; // as the defaults: the lobby's hours end at 8:00 pm, the computer goes off at 8:15
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 /** @typedef {{ start: string, end: string }} HoursSetting */
@@ -80,22 +79,6 @@ function normalizeSettings(raw) {
 }
 
 /**
- * "Turn this computer off after club" means after the hours it shows. With hours that end later than the
- * shutdown it would go off in the middle of them (a TV until 9:00 pm, the computer off at 8:15, and with it the
- * name tags of a computer that prints too). Then it goes off 15 minutes after they end, at 11:59 pm at the
- * latest. A time at the end of the hours or later is somebody's own, or the screen's, and stays.
- * @param {Settings} settings
- * @returns {Settings}
- */
-function offAfterHours(settings) {
-  const s = normalizeSettings(settings);
-  const { closeMin } = hoursMinutes(s.hours);
-  if (!s.shutdown.enabled || /** @type {number} */ (parseTime(s.shutdown.at)) >= closeMin) return s;
-  const at = Math.min(closeMin + OFF_AFTER_MIN, LATEST_MIN);
-  return { ...s, shutdown: { enabled: true, at: `${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}` } };
-}
-
-/**
  * The settings after choosing screen `id`: a screen with its own `defaults`
  * (the downstairs classroom: 6:30 to 8:00 pm, the computer off at 8:00 pm,
  * owner 2026-10-17) brings its hours and turns the shutdown on at its time,
@@ -134,5 +117,5 @@ function moveToFourPm(settings) {
 
 module.exports = {
   DEFAULT_SHUTDOWN_AT, DEFAULT_HOURS, DEFAULT_SETTINGS,
-  parseClock, parseTime, normalizeHours, hoursMinutes, normalizeSettings, offAfterHours, settingsForScreen, moveToFourPm,
+  parseClock, parseTime, normalizeHours, hoursMinutes, normalizeSettings, settingsForScreen, moveToFourPm,
 };

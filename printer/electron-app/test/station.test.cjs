@@ -17,7 +17,7 @@ describe('the station in the tray', () => {
 
   it('a computer that cannot keep a key safely says so and offers nothing', () => {
     const items = stationMenuItems({ station: 'refused', error: 'This computer cannot keep a secret key safely', history: 'locked', check: 0 });
-    assert.match(items[0].label, /cannot print the church/);
+    assert.match(items[0].label, /cannot be a print station/);
     assert.ok(items.every((i) => !i.action));
     assert.match(stationSummary({ station: 'refused' }), /refused/);
   });
@@ -31,9 +31,6 @@ describe('the station in the tray', () => {
     const ready = stationMenuItems({ station: 'ready', history: 'ready', check: 0 });
     const imp = ready.find((i) => i.action === 'import-history');
     assert.equal(imp.enabled, true);
-    // One wording: the tray item and the question it opens (main.js) both say "this computer's history".
-    assert.equal(imp.label, 'Import this computer\'s history...');
-    assert.ok(main.includes('Import this computer\\\'s history into the church'));
     const locked = stationMenuItems({ station: 'ready', history: 'locked', check: 0 });
     assert.equal(locked.find((i) => i.action === 'import-history').enabled, false);
     assert.equal(locked.find((i) => i.action === 'wizard').action, 'wizard');
@@ -52,7 +49,7 @@ describe('the station in the tray', () => {
 
   it('the import result is in plain words', () => {
     assert.match(importResultText({ ok: true, rows: 12, stored: 10, duplicates: 2 }), /Imported 12 records \(10 new, 2 already there\)/);
-    assert.match(importResultText({ ok: true, rows: 0 }), /nothing on this computer/);
+    assert.match(importResultText({ ok: true, rows: 0 }), /nothing on this laptop/);
     assert.match(importResultText({ ok: false, missing: true, error: 'x' }), /cannot take the import yet/);
     assert.equal(importResultText({ ok: false, error: 'This computer is not signed in.' }), 'This computer is not signed in.');
   });
@@ -82,9 +79,8 @@ describe('main.js wires the station safely', () => {
   });
 
   it('the history key is opened with the passphrase at setup, then the passphrase is dropped', () => {
-    assert.match(main, /printSignIn: signPrintServerIn,\n    openHistory: unlockHistoryKey,\n    signedInNow,/);
-    // Who drops it, and when: test/setup-wizard.test.cjs.
-    assert.match(main, /stationKeys\.unlockHistory\(\{[^}]*passphrase \}\)/);
+    assert.match(main, /unlockHistoryKey\(pendingPassphrase\)/);
+    assert.match(main, /pendingPassphrase = null;\n  \/\/ A new sign-in/);
   });
 
   it('the tray offers the import and the check-printer clear through the server module', () => {

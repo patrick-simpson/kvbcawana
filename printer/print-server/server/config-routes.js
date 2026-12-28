@@ -87,12 +87,6 @@ function applySavedConfig(saved) {
     if (!(key in next)) delete $config.config[key];
   }
   Object.assign($config.config, next);
-  // The printer every label goes to is $config.PRINTER_NAME, a separate variable from
-  // config.printerName (config.js): without this line the settings page said "Saved. The next
-  // label prints there" and labels kept going to the old printer until the app restarted.
-  // A saved empty name means the Windows default printer. A file with no printerName at all
-  // (a Raspberry Pi station) keeps the name its environment gave it.
-  $config.setPrinterName('printerName' in next ? next.printerName : (process.env.PRINTER_NAME || ''));
   // Sealing is per-publish, so a key change takes effect immediately — a
   // volunteer fixing a name outage mid-event must not have to restart the server
   // that is currently printing labels.
@@ -556,9 +550,7 @@ app.post('/printer/clear-queue', async (req, res) => {
     const result = await $spooler.clearPrintQueue(target);
     if (!result) return res.status(500).json({ error: 'Could not clear the print queue' });
     // So the next /health tells the truth instead of a 60s-stale backlog.
-    // The queue is empty now: what the last look saw is no longer true, so it is dropped too.
     $spooler.cachedPrinterCheck.checkedAt = 0;
-    $spooler.cachedPrinterCheck.lookedAt = 0;
     console.log(`[queue] Cleared ${result.removed} job(s) on ${target}${result.failed ? `, ${result.failed} refused` : ''}`);
     return res.json({ ok: true, printer: target, removed: result.removed, failed: result.failed });
   } catch (e) {

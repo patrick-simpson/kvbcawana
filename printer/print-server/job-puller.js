@@ -95,13 +95,8 @@ const SIGNED_OUT_MS = 60 * 1000;
 const ROUTE_MISSING_MS = 60 * 1000;
 const FAIL_PAUSE_MS = 10 * 1000;
 /** Failure codes of a job that can never print, on any station: the Worker marks it dead at once. */
-// How long a refused stale night stays in the heartbeat, and the fixed sentence (never a name).
-const STALE_NIGHT_SHOWN_MS = 10 * 60 * 1000;
-const STALE_NIGHT_DETAIL = "Labels refused: this laptop's date or time looks wrong";
 const MALFORMED = new Set(['no-payload', 'bundle-id-mismatch', 'route-not-allowed', 'stale-night']);
 const HELLO_MS = 30 * 1000;
-/** How long after the start the beat may leave the printer out: the first look at it, and the one a minute later. */
-const FIRST_LOOK_MS = 90 * 1000;
 const HEARTBEAT_MS = 20 * 1000;
 const LOCAL_TIMEOUT_MS = 60 * 1000;
 const JOURNAL_KEEP_MS = 4 * 24 * 60 * 60 * 1000;
@@ -192,16 +187,6 @@ function createJournal(file, now = Date.now) {
       for (const e of Object.values(data.jobs)) if (e && e.state === 'unknown') e.checked = true;
       save();
     },
-    /** Someone looked at these from somewhere else: these and no others. How many were still waiting for it. */
-    lookedAt(ids) {
-      let n = 0;
-      for (const id of ids) {
-        const e = typeof id === 'string' && Object.hasOwn(data.jobs, id) ? data.jobs[id] : null;
-        if (e && e.state === 'unknown' && !e.checked) { e.checked = true; n += 1; }
-      }
-      if (n) save();
-      return n;
-    },
     size: () => Object.keys(data.jobs).length,
   };
 }
@@ -224,10 +209,6 @@ function createJournal(file, now = Date.now) {
  *   onPrinted?: (info: { jobId: string, record: any, night: string, result: any }) => any,
  *   onChurch?: (rev: number, switchesRev: number) => any,
  *   heartbeatExtras?: () => ({ version?: string, churchRev?: number }),
- *   printerState?: () => ({ state: 'offline'|'paper'|'error', detail?: string } | null),
- *   printerLooked?: () => boolean,
- *   afterLabel?: () => any,
- *   unsureInJournal?: () => any,
  *   turns?: { take: () => string, wait: (token: string) => Promise<any>, release: (token: string) => void },
  * }} o
  */
@@ -242,52 +223,20 @@ function createJobPuller(o) {
   const inFlight = new Set();
   let pausedUntil = 0;
   let lastHelloAt = 0;
-  const stats = { lastLeaseAt: 0, lastLabelAt: 0, printed: 0, failed: 0, dropped: 0, duplicates: 0, signedOut: false, routeMissing: false, notLetIn: false, lastError: '' };
-
-  // What the printer itself is saying (Windows' own status, a stuck queue), or null: nothing wrong, or
-  // not known, and then the heartbeat says what it always said. The station's cached look at the
-  // printer, never a new one, and never a reason to hold a label (the child still gets one).
-  // A check-in job refused because its night is not this computer's night (a dead clock battery, a wrong
-  // date or time zone) is told to the desk AT ONCE, in the heartbeat, for a while: until now it was one
-  // log line and the desk only said the computer was slow. Cleared when a job's night matches again.
-  let staleNightAt = 0;
-  // For the app's window (electron-app/src/window-facts.js, WIRING 1), times only. The counts above count
-  // JOBS, not paper, so they cannot say whether tags come out or whether the service answers.
-  let answeredAt = 0;    // when the service last answered the ask for tags
-  let silentSince = 0;   // the first ask since then that got no answer at all, 0 when none or when one was answered since
-  let refusedSince = 0;  // the first ask since then that was answered with a fault or a refusal, 0 when none (signed out is `signedOut`)
-  let failedAt = 0;      // when a tag last failed here with no paper since, 0 when none
-  const printerProblem = () => {
-    if (staleNightAt && now() - staleNightAt < STALE_NIGHT_SHOWN_MS) return { state: 'error', detail: STALE_NIGHT_DETAIL };
-    if (typeof o.printerState !== 'function') return null;
-    try {
-      const p = o.printerState();
-      if (!p || !['offline', 'paper', 'error'].includes(p.state)) return null;
-      return typeof p.detail === 'string' && p.detail ? { state: p.state, detail: p.detail.slice(0, 80) } : { state: p.state };
-    } catch { return null; }
-  };
-  // Just started and nobody has looked at the printer yet: "ok" would be a guess, and it would wipe the
-  // "offline" the desk knew before the restart.
-  const madeAt = now();
-  const notLookedYet = () => typeof o.printerLooked === 'function' && now() - madeAt < FIRST_LOOK_MS && !o.printerLooked();
-  const busyReport = () => printerProblem() || { state: 'busy', detail: 'printing' };
-  let lastHelloSig = '';
+  const stats = { lastLeaseAt: 0, printed: 0, failed: 0, dropped: 0, duplicates: 0, signedOut: false, routeMissing: false, lastError: '' };
 
   // What every heartbeat adds (routes.md 10.3): this app's version and the church
   // settings rev it has applied, so /settings can tell a station that cannot follow
   // a runtime switch, or one that has not applied the newest church settings.
-  // It also carries the time the last label really came out (a time only, never a name: the check-in
-  // page's printer line says "Last label 6:14 pm"). Inside the heartbeat that is sent anyway.
   const extras = () => {
-    const out = {};
-    if (stats.lastLabelAt) out.lastLabelAt = new Date(stats.lastLabelAt).toISOString();
-    if (typeof o.heartbeatExtras !== 'function') return out;
+    if (typeof o.heartbeatExtras !== 'function') return {};
     try {
       const x = o.heartbeatExtras() || {};
+      const out = {};
       if (typeof x.version === 'string' && /^\d{1,4}\.\d{1,5}\.\d{1,6}$/.test(x.version)) out.version = x.version;
       if (Number.isInteger(x.churchRev) && x.churchRev >= 0) out.churchRev = x.churchRev;
       return out;
-    } catch { return out; }
+    } catch { return {}; }
   };
 
   const call = (p, opts = {}) => {
@@ -350,18 +299,12 @@ function createJobPuller(o) {
     }
   }
 
-  /** `thisComputer`: what failed is the printing or the key here, not the job itself (a reprint nobody has a record of). */
-  async function failJob(id, error, thisComputer) {
+  async function failJob(id, error) {
     stats.failed++;
     stats.lastError = String(error);
-    if (error === 'stale-night') {
-      staleNightAt = now();
-      hello(true).catch(() => {});   // the desk hears it now, not at the next half minute
-    }
     // A job no station could ever run (malformed) is not the printer's fault: no pause,
     // so the queue behind it moves on at once (and the Worker calls it dead at once).
     if (!MALFORMED.has(error)) pausedUntil = now() + FAIL_PAUSE_MS;
-    if (thisComputer && !MALFORMED.has(error)) failedAt = now();
     await ack(id, 'failed', error);
     return 'failed';
   }
@@ -379,7 +322,7 @@ function createJobPuller(o) {
     return 'already-spooled';
   }
 
-  async function handleOne(job, turn, leasedAt, at) {
+  async function handleOne(job, turn, leasedAt) {
     const id = job.jobId;
     const prior = journal.get(id);
     if (prior) return priorJob(id, prior);
@@ -388,10 +331,8 @@ function createJobPuller(o) {
       await ack(id, 'failed', 'undone');
       return 'dropped';
     }
-    at.trying = true;
     const opened = await openJob(job);
-    at.trying = false;
-    if (!opened.ok) return failJob(id, opened.error, true);
+    if (!opened.ok) return failJob(id, opened.error);
     const rec = opened.record;
     if (!rec.body || typeof rec.body !== 'object' || Array.isArray(rec.body) || !jobPullAllowed('POST', rec.route)) {
       return failJob(id, 'route-not-allowed');
@@ -402,7 +343,6 @@ function createJobPuller(o) {
     delete rec.body.regen;
     const night = typeof rec.night === 'string' ? rec.night : cc.churchNight(now());
     if (CHECKIN_ROUTES.has(rec.route) && night !== cc.churchNight(now())) return failJob(id, 'stale-night');
-    if (CHECKIN_ROUTES.has(rec.route)) staleNightAt = 0;
     // Every /print this station pulls is a cloud check-in (the print server's own
     // duplicate rule), and a second generation (an undo, then a new check-in)
     // is a NEW tag: the Worker's gen and the journal below are what stop a
@@ -424,7 +364,7 @@ function createJobPuller(o) {
       if (same && same.jobId !== id && same.entry) {
         stats.duplicates++;
         journal.begin(id, { state: same.entry.state === 'printed' ? 'printed' : 'unknown', route: rec.route, night, dupOf: same.jobId });
-        log(`[jobs] ${id}: this child already has a tag tonight (job ${same.jobId}); not printing a second`);
+        log(`[jobs] ${id}: ${key} already has a tag (job ${same.jobId}); not printing a second`);
         await ack(id, same.entry.state === 'printed' ? 'printed' : 'already-spooled');
         return 'duplicate-key';
       }
@@ -455,7 +395,7 @@ function createJobPuller(o) {
     // nobody else can lease it either, and a label is never held for the network.
     if (leasedAt != null && now() - leasedAt >= leaseCheckMs) {
       let still = null;
-      try { still = await call('/v1/print/heartbeat', { method: 'POST', body: { printer: busyReport(), jobId: id, ...extras() } }); } catch { still = null; }
+      try { still = await call('/v1/print/heartbeat', { method: 'POST', body: { printer: { state: 'busy', detail: 'printing' }, jobId: id, ...extras() } }); } catch { still = null; }
       if (still && still.body && still.body.ok === false) {
         stats.dropped++;
         log(`[jobs] ${id}: waited too long in its batch and the lease is no longer ours (${still.body.reason}); not printing it here`);
@@ -463,12 +403,10 @@ function createJobPuller(o) {
       }
     }
 
-    at.trying = true;
     journal.begin(id, { route: rec.route, night, key });   // on disk BEFORE the printer is touched
-    at.trying = false;
     const beat = setIntervalFn(() => {
       // Extends the lease (90 s) while the printer works; {ok: false} cannot stop a print already sent.
-      call('/v1/print/heartbeat', { method: 'POST', body: { printer: busyReport(), jobId: id, ...extras() } })
+      call('/v1/print/heartbeat', { method: 'POST', body: { printer: { state: 'busy', detail: 'printing' }, jobId: id, ...extras() } })
         .then((r) => { if (r && r.body && r.body.ok === false) log(`[jobs] ${id}: the lease is gone (${r.body.reason}); the print carries on`); })
         .catch(() => {});
     }, heartbeatMs);
@@ -489,7 +427,6 @@ function createJobPuller(o) {
       // helper took the label and then went quiet, print-helper.js): it may be on the
       // paper. The same as no answer at all: never retried, CHECK THE PRINTER.
       journal.set(id, { state: 'unknown' });
-      if (typeof o.unsureInJournal === 'function') { try { o.unsureInJournal(); } catch { /* never blocks the ack */ } }
       log(`[jobs] ${id}: the printer gave no answer (${body.error || 'unknown'}); it may have printed: check the printer`);
       await ack(id, 'already-spooled');
       return 'unknown';
@@ -497,16 +434,6 @@ function createJobPuller(o) {
     if (res.status >= 200 && res.status < 300 && !(body && body.success === false)) {
       journal.set(id, { state: 'printed' });
       stats.printed++;
-      // A label that really came out: not a duplicate, and not /print-welcome (the youth page's check-in
-      // is the TV's welcome only, nothing goes to the printer).
-      if (rec.route !== '/print-welcome' && !(body && body.duplicate)) {
-        stats.lastLabelAt = now();
-        if (!(body && body.printed === 0)) failedAt = 0;
-      }
-      // One more look at the printer soon: a printer that went off or ran out of labels with this
-      // one is told to the desk within about half a minute, on a quiet day too (spooler.lookAtPrinterSoon
-      // asks for a round when that look is in).
-      if (typeof o.afterLabel === 'function') { try { o.afterLabel(); } catch { /* never blocks the ack */ } }
       if (typeof o.onPrinted === 'function') {
         try { await o.onPrinted({ jobId: id, record: rec, night, result: body }); } catch (e) { log(`[jobs] after-print hook: ${logError(e)}`); }
       }
@@ -515,7 +442,7 @@ function createJobPuller(o) {
     }
     // A definite refusal: nothing went to the printer, so the job may run again.
     journal.remove(id);
-    return failJob(id, (body && body.error) || `HTTP ${res.status}`, !(res.status >= 400 && res.status < 500));
+    return failJob(id, (body && body.error) || `HTTP ${res.status}`);
   }
 
   /**
@@ -527,10 +454,8 @@ function createJobPuller(o) {
     if (typeof id !== 'string' || !JOB_ID_RE.test(id)) return 'invalid';
     if (inFlight.has(id)) { stats.duplicates++; return 'duplicate-in-flight'; }
     inFlight.add(id);
-    const at = { trying: false };   // in a step before the print route: a throw there (a full disk) is a tag that did not print
-    try { return await handleOne(job, turn, leasedAt, at); } catch (e) {
+    try { return await handleOne(job, turn, leasedAt); } catch (e) {
       stats.lastError = logError(e);
-      if (at.trying) failedAt = now();
       log(`[jobs] ${id}: ${logError(e)}`);
       return 'error';
     } finally { inFlight.delete(id); }
@@ -538,33 +463,10 @@ function createJobPuller(o) {
 
   async function hello(force) {
     const every = typeof o.helloMs === 'function' ? o.helloMs() : HELLO_MS;
-    // What Windows says about the printer comes first (it says why); then a label that may not have
-    // come out; else ok. A printer that is not known stays ok, as it always was, but not before the first
-    // look after a start is in: till then the beat has no `printer`, and the Worker keeps its last word.
-    const printer = printerProblem()
-      || (journal.unchecked().length ? { state: 'error', detail: 'A label may not have come out' } : null)
-      || (notLookedYet() ? null : { state: 'ok' });
-    // A change of word goes out at once, not at the next half minute (or, in quiet hours, five minutes).
-    const sig = printer ? `${printer.state}|${printer.detail || ''}` : '';
-    if (!force && now() - lastHelloAt < every && sig === lastHelloSig) return;
+    if (!force && now() - lastHelloAt < every) return;
     lastHelloAt = now();
-    lastHelloSig = sig;
-    const r = await call('/v1/print/heartbeat', { method: 'POST', body: { ...(printer ? { printer } : {}), ...extras() } });
-    // "I looked at it" was pressed at the desk or on the settings page: not asked again here. The next hello
-    // then says ok by itself, unless another label is still to be looked at.
-    const looked = r && r.body && Array.isArray(r.body.looked) ? r.body.looked : [];
-    const n = looked.length ? journal.lookedAt(looked) : 0;
-    if (n) log(`[jobs] ${n} label(s) were looked at from the check-in page or the settings page`);
-  }
-
-  /** What the ask for tags heard, for the window. Only this ask says whether tags can come in: the service's other answers may be fine. */
-  function heard(r) {
-    if (r.status === 0) { silentSince = silentSince || now(); return; }
-    silentSince = 0;
-    stats.notLetIn = r.status === 403;   // it does not know this station: main.js registers it again
-    const good = r.ok && r.body;         // a web page is not the service
-    if (good) answeredAt = now();
-    refusedSince = good || r.status === 401 ? 0 : refusedSince || now();
+    const check = journal.unchecked().length > 0;
+    await call('/v1/print/heartbeat', { method: 'POST', body: { printer: check ? { state: 'error', detail: 'A label may not have come out' } : { state: 'ok' }, ...extras() } });
   }
 
   /** One round: acks owed, hello, lease, run. Never throws. */
@@ -577,7 +479,6 @@ function createJobPuller(o) {
       if (now() < pausedUntil) return { wait: Math.min(IDLE_MS, pausedUntil - now()) || BUSY_MS, handled: 0 };
       const r = await call(`/v1/print/next?max=${LEASE_BATCH}`, { method: 'GET' });
       stats.lastLeaseAt = now();
-      heard(r);
       if (r.status === 401) { stats.signedOut = true; return { wait: SIGNED_OUT_MS, handled: 0 }; }
       if (r.status === 404 || r.status === 405 || r.status === 501) { stats.routeMissing = true; return { wait: ROUTE_MISSING_MS, handled: 0 }; }
       stats.routeMissing = false;
@@ -621,7 +522,6 @@ function createJobPuller(o) {
       signedOut: stats.signedOut, routeMissing: stats.routeMissing, lastError: stats.lastError || null,
       // Jobs that went to the printer and may not have come out.
       checkThePrinter: journal.unchecked(),
-      answeredAt, silentSince, refusedSince, notLetIn: stats.notLetIn, failedAt, staleNightAt,
     };
   }
 
@@ -731,30 +631,9 @@ function startJobPuller({ puller, bundles, log, setTimeoutFn = setTimeout, clear
   return stop;
 }
 
-/**
- * Why no tag of the check-in page can print here, for the settings page (/health `warnings`), or an empty
- * list. The words are the app window's own (electron-app/src/answer.js), so both say the same.
- */
-function tagWarnings(status, now = Date.now()) {
-  const s = status || {};
-  const out = [];
-  if (s.staleNightAt > 0 && s.staleNightAt <= now && cc.churchNight(s.staleNightAt) === cc.churchNight(now)) {
-    out.push({ type: 'wrongDate', message: 'The date or time on this computer looks wrong. Name tags cannot print until that is right.' });
-  }
-  if (s.notLetIn === true) {
-    out.push({ type: 'notLetIn', message: 'Name tags are not coming in yet. The check-in website has not let this computer in.' });
-  }
-  if (s.failedAt > 0 && ['cannot-open', 'no-station-key'].includes(s.lastError)) {
-    out.push({ type: 'cannotOpen', message: 'Name tags are not printing. This computer cannot open the ones sent to it. Tell a director.' });
-  }
-  return out;
-}
-
 module.exports = {
-  tagWarnings,
   JOB_PULL_ROUTES, jobPullAllowed, JOB_ID_RE,
   createJournal, createJobPuller, createBundleSync, startJobPuller,
-  STALE_NIGHT_SHOWN_MS, STALE_NIGHT_DETAIL,
   IDLE_MS, BUSY_MS, HELLO_MS, HEARTBEAT_MS, FAIL_PAUSE_MS, MALFORMED, LEASE_BATCH, LEASE_CHECK_MS, DRAW_AHEAD,
   BUNDLE_MS, QUIET_IDLE_MS, QUIET_HELLO_MS, QUIET_BUNDLE_MS,
 };

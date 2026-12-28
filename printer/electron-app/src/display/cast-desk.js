@@ -101,29 +101,19 @@ function monitorChoices({ displays, primaryId, tvId, chosenDeskId, deskId }) {
 function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, iconPath, log, tvDisplayId, chosenDeskId = () => null, onClosedByHand = () => {}, onClosed = () => {}, platform = process.platform, release = os.release() }) {
   /** @type {any} */
   let win = null;
-  /** The open window was made for a lone monitor (a normal window), not a second one. */
-  let winSingle = false;
   let on = false;
   // Closed by hand: away until Cast is next switched on.
   let dismissed = false;
   let closingByApp = false;
   // The app is quitting or installing an update (IP-20261202-03): Windows closes this window
-  // then, never asked (nobody may be there to answer) and never as "closed by hand" (Cast stays the
-  // chosen screen).
+  // then, never asked (a synchronous box would hold the whole app, print server included, at an
+  // unattended PC) and never as "closed by hand" (Cast stays the chosen screen).
   let appQuitting = false;
 
   const where = () => deskDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), tvDisplayId(), chosenDeskId());
-  /** With exactly one monitor (the only one, or the TV is unplugged or asleep) that monitor: the
-   * desk then opens as a normal window of its own beside the TV page instead of not at all
-   * (cast-app-5: the helper had no Display code, Black or Next, only the tray). */
-  const soleDisplay = () => {
-    const all = screen.getAllDisplays();
-    return Array.isArray(all) && all.length === 1 ? all[0] : null;
-  };
 
-  function place(display, single = false) {
+  function place(display) {
     if (!win || win.isDestroyed()) return;
-    if (single) return; // a normal window the helper may move and size
     const wa = display.workArea;
     const b = win.getBounds();
     const inside = b.x >= wa.x && b.y >= wa.y && b.x < wa.x + wa.width && b.y < wa.y + wa.height;
@@ -134,20 +124,14 @@ function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, 
     }
   }
 
-  function open(display, single = false) {
+  function open(display) {
     const wa = display.workArea;
     const material = deskMaterial(platform, release);
-    // One monitor: a window about two thirds of the screen, in the middle, not maximized.
-    const w = single ? Math.min(wa.width, Math.max(900, Math.round(wa.width * 0.66))) : wa.width;
-    const h = single ? Math.min(wa.height, Math.max(560, Math.round(wa.height * 0.75))) : wa.height;
-    const x = single ? wa.x + Math.round((wa.width - w) / 2) : wa.x;
-    const y = single ? wa.y + Math.round((wa.height - h) / 2) : wa.y;
-    winSingle = single;
     win = new BrowserWindow({
       show: false,
       title: DESK_TITLE,
       icon: iconPath,
-      x, y, width: w, height: h,
+      x: wa.x, y: wa.y, width: wa.width, height: wa.height,
       minWidth: 900, minHeight: 560,
       autoHideMenuBar: true,
       ...(material ? { backgroundMaterial: material, backgroundColor: '#00000000' } : { backgroundColor: '#F3F3F3' }),
@@ -173,20 +157,12 @@ function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, 
     });
     // The window keeps its own name in the taskbar, whatever the page calls itself.
     win.on('page-title-updated', (event) => event.preventDefault());
-    const me = win;
-    let asking = false;
-    let sure = false;
     win.on('close', (event) => {
       if (closingByApp) return;
       if (appQuitting) { log('cast desk closed: the app is quitting'); return; }
       // Are you sure? (11.8.0) Windows' own message box, on this window; Keep Cast on is the default.
-      // Beside the work, never in front of it (13.0.0): a box the app waits for holds up the name tags on
-      // a computer that prints too. So this close is put off, and done after a yes.
-      if (!sure && dialog && typeof dialog.showMessageBox === 'function') {
-        event.preventDefault();
-        if (asking) return;
-        asking = true;
-        Promise.resolve(dialog.showMessageBox(me, {
+      if (dialog && typeof dialog.showMessageBoxSync === 'function') {
+        const choice = dialog.showMessageBoxSync(win, {
           type: 'question',
           title: DESK_TITLE,
           message: 'Turn Cast off?',
@@ -195,14 +171,12 @@ function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, 
           defaultId: 1,
           cancelId: 1,
           noLink: true,
-        })).then(({ response }) => {
-          asking = false;
-          if (response !== 0) { log('cast desk close: kept Cast on'); return; }
-          if (me.isDestroyed()) return;   // Cast went off some other way while the box was up
-          sure = true;
-          me.close();
-        }).catch((e) => { asking = false; log('cast desk close: the question could not be shown', e && e.message); });
-        return;
+        });
+        if (choice !== 0) {
+          if (event && typeof event.preventDefault === 'function') event.preventDefault();
+          log('cast desk close: kept Cast on');
+          return;
+        }
       }
       dismissed = true;
       log('cast desk closed by hand: Cast goes off');
@@ -210,15 +184,16 @@ function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, 
       // not happen inside this window's own close.
       setTimeout(() => { try { onClosedByHand(); } catch { /* best effort */ } }, 0);
     });
+    const me = win;
     // Closed however (by hand or by the app): clicker mode's keys go back (display.js).
     win.on('closed', () => { if (win === me) win = null; try { onClosed(); } catch { /* best effort */ } });
     win.once('ready-to-show', () => {
       if (!win || win.isDestroyed()) return;
-      if (!single) win.maximize();
+      win.maximize();
       win.show();
     });
     win.loadURL(DESK_URL);
-    log('cast desk opened on display', display.id, single ? '(the only monitor, as a normal window)' : '');
+    log('cast desk opened on display', display.id);
   }
 
   function close() {
@@ -230,16 +205,13 @@ function createCastDesk({ BrowserWindow, screen, shell, dialog = null, preload, 
     log('cast desk closed');
   }
 
-  /** Up when Cast is on and nobody closed it: on the right monitor, or as a normal window when there is only one. */
+  /** Up when Cast is on, there are two monitors and nobody closed it; on the right monitor. */
   function refresh() {
     if (!on || dismissed) { close(); return; }
     const display = where();
-    const sole = display ? null : soleDisplay();
-    if (!display && !sole) { close(); return; }
-    // Monitors came or went: a window made for the other case is made again (not left maximized over the TV page).
-    if (win && !win.isDestroyed() && winSingle !== !display) close();
-    if (win && !win.isDestroyed()) place(display || sole, !display);
-    else open(display || sole, !display);
+    if (!display) { close(); return; }
+    if (win && !win.isDestroyed()) place(display);
+    else open(display);
   }
 
   return {

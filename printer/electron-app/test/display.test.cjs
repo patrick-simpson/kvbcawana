@@ -288,7 +288,7 @@ describe('display/screens', () => {
 describe('display/settings', () => {
   // Moved from lobby/desktop/src/settings.test.js (KVBC Awana v9); vitest -> node:test.
   // The hours are new in v9: per computer, default 5:00 to 8:00 pm.
-  const { DEFAULT_SETTINGS, hoursMinutes, moveToFourPm, normalizeHours, normalizeSettings, offAfterHours, parseClock, parseTime, settingsForScreen } = require('../src/display/settings');
+  const { DEFAULT_SETTINGS, hoursMinutes, moveToFourPm, normalizeHours, normalizeSettings, parseClock, parseTime, settingsForScreen } = require('../src/display/settings');
 
   const HOURS = { start: '16:00', end: '20:00' };
 
@@ -319,15 +319,6 @@ describe('display/settings', () => {
       expect(settingsForScreen(classroom, 'journey')).toEqual({ ...classroom, screen: 'journey' });
       expect(settingsForScreen(lobby, 'projector')).toEqual({ ...lobby, screen: 'projector' });
       expect(settingsForScreen(lobby, 'nope')).toEqual(lobby);
-    });
-
-    it('off after club is after the hours: 15 minutes when they end later, and somebody\'s own later time stays', () => {
-      const off = (end, at, enabled = true) => offAfterHours({ hours: { start: '16:00', end }, shutdown: { enabled, at } }).shutdown.at;
-      expect([off('21:00', '20:15'), off('20:30', '20:00'), off('20:16', '20:15'), off('23:50', '20:15'), off('23:59', '20:15')]).toEqual(['21:15', '20:45', '20:31', '23:59', '23:59']);
-      expect([off('20:00', '20:15'), off('20:00', '20:00'), off('19:30', '20:30'), off('21:00', '22:00')]).toEqual(['20:15', '20:00', '20:30', '22:00']);
-      expect(off('21:00', '20:15', false)).toBe('20:15'); // it does not go off at all
-      expect(offAfterHours(undefined)).toEqual(DEFAULT_SETTINGS);
-      for (const { id } of require('../src/display/screens').CHOOSABLE) { const s = settingsForScreen({}, id); expect(offAfterHours(s)).toEqual(s); }
     });
 
     it('keeps good values and replaces bad ones', () => {
@@ -584,8 +575,8 @@ describe('display: downloads and navigation are locked down (10.14.0)', () => {
     expect(src.includes("url.startsWith('file:')")).toBe(false);
     expect((src.match(/if \(isSitePage\(url\)\) return;/g) || []).length).toBe(2);
   });
-  it('a closed window clears its own hung and retry timers, and ending a hung page only touches its own window', () => {
-    expect(src.includes("if (lobby === thisWindow && !lobby.isDestroyed()) endPage('page hung for 20 s');")).toBe(true);
+  it('a closed window clears its own hung and retry timers, and a hung reload only touches its own window', () => {
+    expect(src.includes('if (lobby === thisWindow && !lobby.isDestroyed()) reloadAfterCrash(')).toBe(true);
     const closed = src.slice(src.indexOf("lobby.on('closed', () => {"));
     const body = closed.slice(0, closed.indexOf('lobby.once('));
     expect(body.includes('clearTimeout(hungTimer);')).toBe(true);
@@ -779,7 +770,7 @@ describe('display: Cast on and off (real createDisplay with a stand-in Electron)
     });
     const saved = () => JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
     const logText = () => { try { return fs.readFileSync(path.join(dir, 'display.log'), 'utf8'); } catch { return ''; } };
-    return { display, casts, saved, logText, userData };
+    return { display, casts, saved, logText };
   }
 
   it('Cast on then off leaves the classroom computer\'s changed hours and shutdown exactly as they were', () => {
@@ -851,53 +842,6 @@ describe('display: Cast on and off (real createDisplay with a stand-in Electron)
       expect(saved().settings.screen).toBe('cast');
       expect(casts).toEqual([true]);
     } finally { display.stop(); clock.mock.restore(); }
-  });
-
-  it('Cast that already ended tonight, or was turned on by hand tonight, is not ended again by a restart inside the window (KVBC Awana 13)', () => {
-    const clock = mock.method(Date, 'now', () => at('2026-11-11T16:30:00'));
-    const first = setup({ settings: { screen: 'lobby' } });
-    let second;
-    try {
-      first.display.start();
-      first.display.castOn(); // by hand, in the window: stays on for the night
-      first.display.stop(); // an update, a crash, a restart
-      expect(fs.existsSync(path.join(first.userData, 'display', 'cast-ended.json'))).toBe(true);
-      const casts = [];
-      const { createDisplay } = loadDisplayModule();
-      second = createDisplay({
-        userData: first.userData, staticDir: first.userData, iconPath: '', isPackaged: false, version: () => '0.0.0', quietStart: true,
-        getAutostart: () => false, setAutostart() {}, onChange() {}, onCast: (on) => casts.push(on),
-      });
-      second.start();
-      second.requestShow();
-      expect(second.info().settings.screen).toBe('cast');
-      expect(casts).toEqual([]);
-      // Nothing new went into state.json.
-      second.stop();
-      const state = JSON.parse(fs.readFileSync(path.join(first.userData, 'display', 'state.json'), 'utf8'));
-      expect(state.castEndedFor).toBe(undefined); // nothing new in state.json
-    } finally { first.display.stop(); if (second) second.stop(); clock.mock.restore(); }
-  });
-
-  it('a Cast left on past an earlier night is still ended when a new club night opens', () => {
-    let nowMs = at('2026-11-11T16:30:00');
-    const clock = mock.method(Date, 'now', () => nowMs);
-    const a = setup({ settings: { screen: 'lobby' } });
-    let b;
-    try {
-      a.display.start();
-      a.display.castOn();
-      a.display.stop();
-      nowMs = at('2026-11-18T16:05:00'); // the next Wednesday
-      const casts = [];
-      const { createDisplay } = loadDisplayModule();
-      b = createDisplay({
-        userData: a.userData, staticDir: a.userData, iconPath: '', isPackaged: false, version: () => '0.0.0', quietStart: true,
-        getAutostart: () => false, setAutostart() {}, onChange() {}, onCast: (on) => casts.push(on),
-      });
-      b.start();
-      expect(casts).toEqual([false]);
-    } finally { a.display.stop(); if (b) b.stop(); clock.mock.restore(); }
   });
 
   it('Cast turned on again by hand after the window ended it stays on', () => {
@@ -1103,4 +1047,14 @@ describe('display: Cast on and off (real createDisplay with a stand-in Electron)
     } finally { display.stop(); clock.mock.restore(); }
   });
 
+  it('a Cast screen put away by hand says so in the status line', () => {
+    const clock = mock.method(Date, 'now', () => at('2026-11-12T17:00:00'));
+    const { display } = setup({ settings: { screen: 'cast' }, castReturn: 'lobby' });
+    try {
+      display.start();
+      const items = Object.values(display.menuGroups()).flat().filter((x) => x && typeof x === 'object');
+      items.find((x) => x.label === 'Hide until the next club night').click();
+      expect(display.statusLine()).toBe('Cast: put away until it is switched on again');
+    } finally { display.stop(); clock.mock.restore(); }
+  });
 });

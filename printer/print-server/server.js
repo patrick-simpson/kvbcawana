@@ -54,13 +54,13 @@ const $lifecycle = require('./server/lifecycle');
 const app = $http.app;
 
 module.exports = {
-  configureCloud: $station.configureCloud, afterWake: $station.afterWake, inStationWindow: $station.inStationWindow, stopCloud: $station.stopCloud, stationQuiet: $station.stationQuiet,
+  configureCloud: $station.configureCloud, stopCloud: $station.stopCloud, stationQuiet: $station.stationQuiet,
   // The church settings from the Worker (church-sync.js) and the switch-aware gates.
   get churchSync() { return $station.churchSync; }, startChurchSync: $station.startChurchSync, stopChurchSync: $station.stopChurchSync,
   singlePublisherSilent: $station.singlePublisherSilent, cloudStatus: $station.cloudStatus, clearCheckThePrinter: $station.clearCheckThePrinter, importLaptopHistory: $station.importLaptopHistory, mergeAttendance: $station.mergeAttendance,
   app, startListening: $lifecycle.startListening, stopListening: $lifecycle.stopListening, isBusy: $http.isBusy, resetRelayForTest: $relay.resetRelayForTest, setLatestVersion: $updates.setLatestVersion, setOpsAlertHandler: $eventBuffer.setOpsAlertHandler,
   // The tray's "Fix the label printer connection" (printer-repair.js).
-  repairPrinter: () => $printerRepair.printerRepair.repair('manual'), printerRepairStatus: () => $printerRepair.printerRepair.status(), lookAtPrinterNow: $spooler.lookAtPrinterNow,
+  repairPrinter: () => $printerRepair.printerRepair.repair('manual'), printerRepairStatus: () => $printerRepair.printerRepair.status(),
   checkFullPrinterReset: () => $printerRepair.printerRepair.checkFullReset(), setupFullPrinterReset: () => $printerRepair.printerRepair.setupFullReset(),
   // For the Electron shell: this module is require-cached across settings
   // saves, so the shell pushes the freshly merged config.json and printer
@@ -71,11 +71,6 @@ module.exports = {
   // reads this computer's print-server sign-in here, never from config.json.
   useSecretStorage: $config.useSecretStorage,
   syncSignIn: () => ($relay.signedInToSync() ? { url: $config.config.syncUrl, session: $config.config.syncSession } : null),
-  // For the app's one window (electron-app/src/window-facts.js): the last look at the label printer, as it
-  // is, and this church's club nights. No name in either.
-  printerLook: () => $spooler.cachedPrinterCheck, clubNights: () => $config.churchConfig.clubNights,
-  // When a label last went out and last failed, whoever asked for it (tag-times.js). No name either.
-  tagTimes: () => $printing.tagTimes.get(),
   // Pure helpers exported for scripts/test-server-helpers.cjs — they carry
   // the assumptions about TwoTimTwo's real /clubber/csv export format.
   parseCSV: $clubbers.parseCSV, normalizeHeader: $clubbers.normalizeHeader, findClubberIn: $clubbers.findClubberIn, parseNoPhoto: $eligibility.parseNoPhoto, noPhotoFor: $eligibility.noPhotoFor,
@@ -138,7 +133,7 @@ module.exports = {
   // Spooler backlog (#256). The verdict and both parsers are PURE so the one
   // piece of judgement here is exhaustively testable on a machine with no
   // Windows spooler at all — which is every CI runner this repo has.
-  summarizeSpoolerJobs: $spooler.summarizeSpoolerJobs, printerStateFromCheck: $spooler.printerStateFromCheck, spoolerBacklogMessage: $spooler.spoolerBacklogMessage, parseClearQueueResult: $spooler.parseClearQueueResult,
+  summarizeSpoolerJobs: $spooler.summarizeSpoolerJobs, spoolerBacklogMessage: $spooler.spoolerBacklogMessage, parseClearQueueResult: $spooler.parseClearQueueResult,
   SPOOLER_BACKLOG_JOBS: $spooler.SPOOLER_BACKLOG_JOBS, SPOOLER_STUCK_MS: $spooler.SPOOLER_STUCK_MS,
   // Exported for the golden-image suite (scripts/test-label-golden.cjs), which
   // has to render field combinations GET /preview cannot express — a visitor

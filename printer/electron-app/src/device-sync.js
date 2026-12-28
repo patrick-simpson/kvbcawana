@@ -16,8 +16,8 @@
 //      kept in userData\device-sync.json), exactly as the lobby TV's
 //      reconcileScreen does: the Worker's copy moved on (someone changed it
 //      on /settings) -> applied here, through main.js's applyRoles (the path
-//      the setup window takes; print off restarts the app); otherwise
-//      this computer's moved on (the setup window, the display's Settings window) ->
+//      the wizard and roles:set take; print off restarts the app); otherwise
+//      this computer's moved on (the wizard, the display's Settings window) ->
 //      PUT up. A change made here is also sent within seconds (nudge()).
 //
 // NEVER TURN THE PRINT SERVER OFF MID-PRINT (owner, 2026-10-11). A change
@@ -273,7 +273,7 @@ async function createDeviceSync(deps) {
   function signedOut(s) {
     failedToken = s.session;
     held = null;
-    setStatus({ state: 'signed-out', error: 'Signed out of the check-in website: the passphrase may have changed.' });
+    setStatus({ state: 'signed-out', error: 'Signed out of the sync service: the passphrase may have changed.' });
     log('[device] signed out (401): waiting for a new sign-in');
     if (deps.onSignedOut) {
       try { deps.onSignedOut(s); } catch (e) { log('[device] sign-out listener failed:', e && e.message); }
@@ -284,7 +284,7 @@ async function createDeviceSync(deps) {
   function failed(res, s, what) {
     if (res.status === 401) { signedOut(s); return true; }
     if (res.ok) return false;
-    const error = res.status === 0 ? 'The check-in website could not be reached.' : (res.body && typeof res.body.error === 'string' ? res.body.error : `${what}: HTTP ${res.status}`);
+    const error = res.status === 0 ? 'The sync service could not be reached.' : (res.body && typeof res.body.error === 'string' ? res.body.error : `${what}: HTTP ${res.status}`);
     setStatus({ state: res.status === 0 ? 'offline' : 'error', error });
     return true;
   }

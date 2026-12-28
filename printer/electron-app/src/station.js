@@ -30,7 +30,7 @@ function stationSummary({ station, history, check }) {
 function stationMenuItems({ station, history, check, error }) {
   const items = [];
   if (station === 'refused') {
-    items.push({ label: '⚠ This computer cannot print the church\'s name tags', enabled: false });
+    items.push({ label: '⚠ This computer cannot be a print station', enabled: false });
     items.push({ label: error ? String(error).slice(0, 110) : 'Windows data protection is not available to this user.', enabled: false });
     return items;
   }
@@ -55,17 +55,17 @@ function stationMenuItems({ station, history, check, error }) {
   } else if (history === 'none') {
     items.push({ label: 'The church has no history key yet', enabled: false });
   }
-  items.push({ label: 'Import this computer\'s history...', enabled: history === 'ready', action: 'import-history' });
+  items.push({ label: 'Import laptop history...', enabled: history === 'ready', action: 'import-history' });
   return items;
 }
 
 /** The words after an "Import laptop history" run. */
 function importResultText(r) {
   if (r && r.ok) {
-    if (!r.rows) return 'There was nothing on this computer to import.';
+    if (!r.rows) return 'There was nothing on this laptop to import.';
     return `Imported ${r.rows} record${r.rows === 1 ? '' : 's'} (${r.stored || 0} new, ${r.duplicates || 0} already there). They are sealed: only the church's passphrase opens them.`;
   }
-  if (r && r.missing) return 'The check-in website cannot take the import yet. Nothing was lost: try again after its next update.';
+  if (r && r.missing) return 'The sync service cannot take the import yet. Nothing was lost: try again after the next update of the service.';
   return (r && r.error) || 'The import did not work.';
 }
 

@@ -1,4 +1,7 @@
-﻿## [13.0.0] - 2026-12-27
+﻿## [13.0.1] - 2026-12-27
+Goes back to the 12.11.1 version of the app, because this is a rehearsal and never goes out.
+
+## [13.0.0] - 2026-12-27
 **KVBC Awana has a window of its own.** Click the icon near the clock and it opens. It shows the label printer and the TV as they are, says in one sentence whether name tags can print, and has one big button for what to do next. When something is wrong, it comes to the front. If name tags cannot print on a club night, the steps for writing them by hand stand beside it. It says Ready only when it has looked at everything it can see and found nothing wrong. When it cannot tell, it says it is checking.
 
 **Setting up a computer is in the same window.** The first time it asks one question at a time, and on a computer that prints it ends with a test tag. Later, press *Set up* in the window (or tray, App, *Set up this computer...*). It opens a list: tap a line, change that one thing, done. A new name or printer no longer restarts anything, and Cast is left alone.

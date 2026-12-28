@@ -8,22 +8,14 @@ const path = require('path');
 
 const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
 const display = fs.readFileSync(path.join(__dirname, '..', 'src', 'display', 'display.js'), 'utf8');
-const page = fs.readFileSync(path.join(__dirname, '..', 'static', 'window', 'index.html'), 'utf8');
-const signing = fs.readFileSync(path.join(__dirname, '..', 'static', 'window', 'bits.js'), 'utf8');
-const preload = fs.readFileSync(path.join(__dirname, '..', 'static', 'window', 'preload.cjs'), 'utf8');
+const setup = fs.readFileSync(path.join(__dirname, '..', 'static', 'setup.html'), 'utf8');
+const preload = fs.readFileSync(path.join(__dirname, '..', 'static', 'setup-preload.cjs'), 'utf8');
 
 describe('main.js keeps the roles apart', () => {
   it('the print server starts only while the print role is on', () => {
-    assert.match(main, /function startServer\(config, opts\) \{\n  if \(!roles\.print\) return;/);
+    assert.match(main, /function startServer\(config\) \{\n  if \(!roles\.print\) return;/);
     assert.match(main, /async function ensureServerRunning\(context\) \{\n  if \(!roles\.print\) return false;/);
     assert.match(main, /if \(roles\.print\) await startPrintRole\(\);/);
-  });
-
-  it('a restart of the print server reads config.json again, so a printer picked on the settings page stays picked', () => {
-    const start = main.indexOf('function startServer(config, opts) {');
-    const read = main.indexOf('const onDisk = loadConfig();', start);
-    assert.ok(start > 0 && read > start && read < main.indexOf('const fullServerDir', start), 'read before anything else uses config');
-    assert.match(main.slice(read, read + 120), /if \(onDisk\) \{ config = onDisk; currentConfig = onDisk; \}/);
   });
 
   it('the display starts only while the display role is on', () => {
@@ -31,14 +23,14 @@ describe('main.js keeps the roles apart', () => {
     assert.match(main, /if \(!roles\.display && display\.isRunning\(\)\) display\.stop\(\);/);
   });
 
-  it('the roles are decided before anything else writes to userData, and the window opens by itself only when setup is not done', () => {
+  it('the roles are decided before anything else writes to userData, and the wizard opens only when setup is not done', () => {
     const ready = main.indexOf('app.whenReady().then');
     const decide = main.indexOf('rolesStore.decideStartRoles', ready);
     assert.ok(decide > ready);
     for (const later of ['await startPrintRole();', 'saveConfig({ launchOnBoot: pendingHandoff', 'createDisplay({']) {
       assert.ok(main.indexOf(later, ready) > decide, later);
     }
-    assert.match(main, /if \(!roles\.setupDone\) openWindow\('setup'\);/);
+    assert.match(main, /if \(!roles\.setupDone\) openWizard\(\);/);
   });
 
   it('updates install right away: no idle gate for either role', () => {
@@ -55,35 +47,22 @@ describe('main.js keeps the roles apart', () => {
   });
 });
 
-describe('the setup', () => {
-  it('a narrow bridge: the names of WINDOW.md and nothing else', () => {
-    const calls = [...preload.matchAll(/^\s{2,4}(\w+): /gm)].map((m) => m[1]);
-    assert.deepEqual(calls, ['ready', 'onState', 'onPage', 'act', 'setup', 'state', 'printers', 'signIn', 'identify', 'save', 'finish', 'owner', 'close']);
-    assert.deepEqual([...preload.matchAll(/require\('([^']+)'\)/g)].map((m) => m[1]), ['electron'], 'nothing a sandboxed preload lacks');
-  });
-
-  it('each of its calls is answered by src/app-window.js, which checks who asks, and by nobody else', () => {
-    const win = fs.readFileSync(path.join(__dirname, '..', 'src', 'app-window.js'), 'utf8');
-    const channels = [...preload.matchAll(/ipcRenderer\.(?:invoke|send)\('([^']+)'/g)].map((m) => m[1]);
-    assert.equal(channels.length, 10, channels.join());
-    for (const c of channels) {
-      assert.ok(win.includes(`answer('${c}', `) || win.includes(`ipcMain.on('${c}', (event) => { if (fromWindow(event))`) || win.includes(`ipcMain.on('${c}', (event) => {\n    if (!fromWindow(event)) return;`), c);
-      assert.ok(!main.includes(`'${c}'`), `${c} is not answered in main.js`);
-    }
+describe('the wizard', () => {
+  it('a narrow bridge: six calls and nothing else', () => {
+    const calls = [...preload.matchAll(/^\s{2}(\w+): /gm)].map((m) => m[1]);
+    assert.deepEqual(calls, ['state', 'printers', 'signIn', 'identify', 'finish', 'close']);
+    assert.doesNotMatch(preload, /require\((?!'electron')/);
   });
 
   it('a strict CSP and the brand kit from the print server\'s mirror', () => {
-    assert.match(page, /Content-Security-Policy" content="default-src 'none';/);
-    // static/window is one folder deeper than static: three up is printer/ in development and resources/ installed.
-    assert.match(page, /href="\.\.\/\.\.\/\.\.\/print-server\/public\/brand\/fonts\.css"/);
+    assert.match(setup, /Content-Security-Policy" content="default-src 'none';/);
+    assert.match(setup, /href="\.\.\/\.\.\/print-server\/public\/brand\/fonts\.css"/);
     assert.ok(fs.existsSync(path.join(__dirname, '..', '..', 'print-server', 'public', 'brand', 'fonts.css')));
   });
 
-  it('never stores the passphrase: main.js only hands it through', () => {
-    assert.match(signing, /box\.value = '';/);
-    assert.doesNotMatch(main, /(saveConfig|applyConfig)\(\{[^}]*passphrase/);
-    assert.doesNotMatch(main, /(let|const|var) \w*[pP]assphrase/, 'no copy of it is kept');
-    assert.doesNotMatch(main, /console\.\w+\([^)]*passphrase/);
+  it('never stores the passphrase: the field is cleared after a good sign-in', () => {
+    assert.match(setup, /\$\('pass'\)\.value = '';/);
+    assert.doesNotMatch(main, /saveConfig\(\{[^}]*passphrase/);
   });
 });
 
@@ -107,19 +86,6 @@ describe('the repair installer download', () => {
     // a refused or timed-out download deletes the partial file and its folder
     assert.match(body, /const fail = [\s\S]*request\.abort\(\)[\s\S]*fs\.unlinkSync\(dest\)[\s\S]*removeRepairDir/);
   });
-  it('a repair that failed says what to do in a box that holds up nothing, and the fault goes to the log', () => {
-    const at = main.indexOf('function sayRepairFailed');
-    const asked = []; const logged = [];
-    const say = new Function('dialog', 'APP_NAME', 'REPAIR_INSTALLER_URL', 'console', `${main.slice(at, main.indexOf('\n}\n', at) + 3)} return sayRepairFailed;`)(
-      { showMessageBox: (box) => { asked.push(box); return Promise.reject(new Error('closed')); } }, 'KVBC Awana', 'https://church.example/app', { error: (...a) => logged.push(a.join(' ')) });
-    assert.equal(say('HTTP 503'), undefined);
-    assert.equal(asked.length, 1);
-    assert.equal(asked[0].message, 'The repair did not work. Nothing was changed.');
-    assert.match(asked[0].detail, /https:\/\/church\.example\/app$/);
-    assert.doesNotMatch(JSON.stringify(asked[0]), /503/, 'no raw fault on the screen');
-    assert.match(logged[0], /HTTP 503/);
-    assert.equal((main.match(/sayRepairFailed\(/g) || []).length, 4, 'the feed, the folder and the download all say it');
-  });
   it('checks the installer\'s sha512 against the feed before it is opened', () => {
     const i = main.indexOf('function downloadRepairInstaller');
     const fn = main.slice(i, main.indexOf('function probeServer', i));
@@ -128,13 +94,32 @@ describe('the repair installer download', () => {
   });
 });
 
-describe('the old windows are gone (13.0.0)', () => {
-  it('main.js opens the one window and no other: no status window, no wizard, none of their calls', () => {
-    assert.doesNotMatch(main, /statusHandle|createSetupWindow|setupWindow|openWizard|createSetupWizard|preload\.js'|'dist'/);
-    assert.equal((main.match(/new BrowserWindow\(/g) || []).length, 1, 'only the hidden one that lists the printers');
-    assert.equal((main.match(/createAppWindow\(/g) || []).length, 1);
-    // Every call of the window is answered in src/app-window.js (tested above): main.js has no ipcMain of its own.
-    assert.doesNotMatch(main, /ipcMain|roles:get|roles:set|deviceSnapshot|fromOwnPage/);
+describe('the status window is locked to its own page (10.14.0)', () => {
+  const statusPreload = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8');
+  const channels = [...statusPreload.matchAll(/ipcRenderer\.invoke\('([^']+)'/g)].map((m) => m[1]);
+  it('every channel its preload calls is registered through the sender check', () => {
+    assert.ok(channels.length >= 9, channels.join(','));
+    for (const c of channels) {
+      assert.ok(main.includes(`statusHandle('${c}', `), `${c} goes through statusHandle`);
+      assert.ok(!main.includes(`ipcMain.handle('${c}'`), `${c} is not registered without the check`);
+    }
+  });
+  it('the check is the status window\'s own top frame on the app\'s own page', () => {
+    assert.match(main, /event\.sender !== setupWindow\.webContents\) return false;/);
+    assert.match(main, /if \(frame && frame\.parent\) return false;/);
+    assert.match(main, /url\.startsWith\('file:'\) \|\| \(isDev && url\.startsWith\('http:\/\/localhost:5173\/'\)\)/);
+  });
+  it('it cannot navigate, opens no window of its own, and is sandboxed', () => {
+    const i = main.indexOf('function createSetupWindow');
+    const body = main.slice(i, main.indexOf('// ─── Tray', i));
+    assert.match(body, /sandbox: true/);
+    assert.match(body, /swc\.on\('will-navigate', \(event, url\) => \{\n    event\.preventDefault\(\);/);
+    assert.match(body, /swc\.setWindowOpenHandler\(/);
+    assert.match(body, /return \{ action: 'deny' \};/);
+  });
+  it('the preload needs nothing a sandboxed preload lacks', () => {
+    const requires = [...statusPreload.matchAll(/require\('([^']+)'\)/g)].map((m) => m[1]);
+    assert.deepEqual(requires, ['electron']);
   });
 });
 
@@ -156,12 +141,6 @@ describe('the display role saves its state durably', () => {
 });
 
 describe('a second launch', () => {
-  it('opens the window, whatever this computer does, and never without the print server being looked at', () => {
-    const fn = main.slice(main.indexOf("app.on('second-instance'"), main.indexOf("app.on('window-all-closed'"));
-    assert.match(fn, /if \(roles\.setupDone && roles\.print\) ensureServerRunning\('app relaunched'\)/);
-    assert.match(fn, /if \(roles\.setupDone && roles\.display && display\) display\.requestShow\(\);\n  openWindow\(\);\n\}\);/);
-  });
-
   it('ignores Windows\' own --autostart launch, so it never counts as a manual Show', () => {
     assert.match(main, /app\.on\('second-instance', \(event, argv\) => \{\n(?:  \/\/.*\n)+  if \(Array\.isArray\(argv\) && \(argv\.includes\('--auto-start'\) \|\| argv\.includes\('--autostart'\)\)\) return;/);
   });
@@ -176,11 +155,11 @@ describe('show-screen from a phone (Send to a TV, owner 2026-12-09; 12.7.0)', ()
     assert.match(fn, /if \(!CHOOSABLE\.some\(\(s\) => s\.id === id\)\) \{/);
   });
 
-  it('logged in display.log, then display.showScreen(id) and nothing else to the TV: a Cast gives way to it in one change (13.0.0)', () => {
+  it('logged in display.log, Cast turned off first, then display.showScreen(id) (the same screen up is left alone)', () => {
     assert.match(fn, /display\.log\('screen from a phone:', id\);/);
-    // castOff first went by the screen before Cast: outside the hours, the Windows desktop. display-tv.test.cjs looks at the TV.
-    assert.deepEqual([...fn.matchAll(/display\.(\w+)\(/g)].map((m) => m[1]), ['log', 'showScreen']);
-    assert.match(fn, /display\.showScreen\(id, \{ keepSettings: true \}\)/);
+    const off = fn.indexOf("if (display.info().settings.screen === 'cast') display.castOff();");
+    const show = fn.indexOf('display.showScreen(id, { keepSettings: true })');
+    assert.ok(off > 0 && show > off, 'castOff before showScreen');
     assert.match(fn, /refreshTray\(\);/);
   });
 
@@ -225,7 +204,7 @@ describe('Cast on its own site signs in with the computer\'s own sign-in (11.0.0
   it('the preload exposes session, preview, idle (11.6.0), the local slides\' three (2026-11-29), importDeck (KVBC Awana 12), the Monitors page\'s three (11.7.0) and material, on Cast\'s own origin only', () => {
     assert.match(castPreload, /if \(window\.location\.origin === 'https:\/\/cast\.kvbchurch\.org'\) \{/);
     assert.match(castPreload, /contextBridge\.exposeInMainWorld\('awanaCastHost', \{\n\s*session: \(\) => ipcRenderer\.invoke\('cast:session'\),\n(?:\s*\/\/[^\n]*\n)*\s*preview: \(\) => ipcRenderer\.invoke\('cast:preview'\),\n(?:\s*\/\/[^\n]*\n)*\s*idle: \(\) => ipcRenderer\.invoke\('cast:idle'\),\n(?:\s*\/\/[^\n]*\n)*\s*slides: \(\) => ipcRenderer\.invoke\('cast:slides'\),\n\s*convertSlides: \(bytes, name\) => ipcRenderer\.invoke\('cast:convert-slides', bytes, name\),\n\s*convertRemote: \(id\) => ipcRenderer\.invoke\('cast:convert-remote', id\),\n(?:\s*\/\/[^\n]*\n)*\s*importDeck: \(bytes, name\) => ipcRenderer\.invoke\('cast:import-deck', bytes, name\),\n(?:\s*\/\/[^\n]*\n)*\s*monitors: \(\) => ipcRenderer\.invoke\('cast:monitors'\),\n\s*setMonitors: \(patch\) => ipcRenderer\.invoke\('cast:set-monitors', patch\),\n\s*identify: \(\) => ipcRenderer\.invoke\('cast:identify'\),\n(?:\s*\/\/[^\n]*\n)*\s*clicker: \(on\) => ipcRenderer\.invoke\('cast:clicker', on === true\),\n\s*onClicker: \(fn\) => \{\n[^]*?\n\s*\},\n(?:\s*\/\/[^\n]*\n)*\s*material: [^\n]*\n\s*\}\);/);
-    assert.equal((castPreload.match(/ipcRenderer\./g) || []).length, 15, 'ten calls, then clicker mode (invoke, removeAllListeners, on) and its off message (removeAllListeners, on)');
+    assert.equal((castPreload.match(/ipcRenderer\./g) || []).length, 13, 'ten calls, then clicker mode: invoke, removeAllListeners and on');
   });
   it('PowerPoint made here (owner 2026-11-29): slides answers the TV and the desk, convertSlides the desk only, convertRemote the TV only with this computer\'s sign-in and Cast\'s own /api', () => {
     for (const ch of ['cast:slides', 'cast:convert-slides', 'cast:convert-remote']) {
@@ -273,8 +252,7 @@ describe('the Cast desk follows Cast (11.0.0, owner 2026-11-09: a back-of-house 
   it('Cast on or off (the tray, or another screen chosen) opens or closes it; display changes re-place it; it comes back with the app', () => {
     const set = display.slice(display.indexOf('function setScreen(id)'), display.indexOf('function showScreen(id, how = {})'));
     assert.match(set, /castDesk\.set\(next\.screen === 'cast'\);/);
-    // (13.0.0: not while a lost TV is given its time; display-tv.test.cjs runs that.)
-    assert.match(display, /\n\s*place\(\);\n\s*\/\/[^\n]*\n\s*if \(!tvWait && !onItsWay\) castDesk\.refresh\(\);/);
+    assert.match(display, /log\('displays changed', ev\);\n\s*place\(\);\n\s*castDesk\.refresh\(\);/);
     assert.match(display, /if \(!SMOKE\) castDesk\.set\(state\.settings\.screen === 'cast'\);/);
     const stop = display.slice(display.indexOf('function stop()'), display.indexOf('function prepareInstall()'));
     assert.match(stop, /castDesk\.set\(false\);/);
@@ -330,25 +308,18 @@ describe('the tray menu is grouped (owner 2026-11-08: "redesign the context menu
   });
 
   it('keeps warnings top-level and puts Quit last', () => {
-    assert.ok(tray.indexOf('Name tags are not printing: see why') < tray.indexOf("label: 'Printing'"));
+    assert.ok(tray.indexOf('Print server NOT RUNNING') < tray.indexOf("label: 'Printing'"));
     assert.ok(tray.indexOf('groups.warnings') < tray.indexOf("label: 'Screen'"));
     const last = tray.lastIndexOf('template.push(');
-    assert.match(tray.slice(last), /^template\.push\(\{\n\s+label: 'Quit',\n(?:\s+\/\/[^\n]*\n)*\s+click: \(\) => app\.quit\(\)\n/);
+    assert.match(tray.slice(last), /^template\.push\(\{\n\s+label: 'Quit'/);
   });
 
-  it('asks before Quit on a print computer, by every way a person quits (owner 2026-11-29)', () => {
-    // The question itself, and that one box is up at a time: test/quit-question.test.cjs. That it is asked: test/main-window.test.cjs.
-    for (const dir of ['.', 'src', 'src/display']) {
-      for (const f of fs.readdirSync(path.join(__dirname, '..', dir)).filter((n) => /\.c?js$/.test(n))) {
-        assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', dir, f), 'utf8'), /showMessageBoxSync|showErrorBox/, `${dir}/${f}: a box that waits must not hold up the tags`);
-      }
-    }
-    assert.match(main, /createQuitQuestion\(\{\n  wanted: \(\) => roles\.print === true,\n  ask: \(box\) => dialog\.showMessageBox\(box\),/);
-    // The three that are no person quitting say so first.
-    for (const [from, to] of [['function performQuitAndInstall(', 'autoUpdater.quitAndInstall('], ['return shell.openPath(dest)', 'app.quit();'], ['app.relaunch({', 'app.quit();']]) {
-      const i = main.indexOf(from);
-      assert.ok(i > 0 && main.slice(i, main.indexOf(to, i)).includes('app.isQuitting = true;'), from);
-    }
+  it('asks before Quit on a print computer; display-only quits at once (owner 2026-11-29)', () => {
+    const quit = tray.slice(tray.lastIndexOf('template.push('));
+    assert.match(quit, /if \(roles\.print\) \{\n\s+const choice = dialog\.showMessageBoxSync\(\{/);
+    assert.match(quit, /message: `Quit \$\{APP_NAME\}\? Labels will stop printing until the app is opened again\.`/);
+    assert.match(quit, /buttons: \['Quit', 'Cancel'\],\n\s+defaultId: 1,\n\s+cancelId: 1,/);
+    assert.match(quit, /if \(choice !== 0\) return;\n\s+\}\n\s+app\.isQuitting = true;\n\s+app\.quit\(\);/);
   });
 
   it('says where to sign in when Cast has no sign-in to use (owner 2026-11-11)', () => {
@@ -356,22 +327,19 @@ describe('the tray menu is grouped (owner 2026-11-08: "redesign the context menu
     // "signed out" warning already says it.
     assert.match(tray, /const castNeedsSignIn = Boolean\(groups && roles\.setupDone && roles\.display && !\(dev && dev\.state === 'signed-out'\) && !deviceSession\(\)\);/);
     assert.match(tray, /if \(castNeedsSignIn\) template\.push\(castSignIn\);/);
-    assert.match(tray, /label: '⚠ Cast needs this computer signed in: sign in\.\.\.', click: \(\) => openWindow\('sign'\)/);
+    assert.match(tray, /label: '⚠ Cast needs this computer signed in: sign in\.\.\.', click: \(\) => openWizard\(\)/);
     // Top-level with the other warnings, and first in the Cast menu.
     assert.ok(tray.indexOf('castNeedsSignIn) template.push') < tray.indexOf("label: 'Screen'"));
-    assert.match(tray, /if \(castNeedsSignIn\) groups\.cast\.unshift\(\{ label: 'Sign this computer in \(needed for Cast\)\.\.\.', click: \(\) => openWindow\('sign'\) \}, \{ type: 'separator' \}\);/);
+    assert.match(tray, /if \(castNeedsSignIn\) groups\.cast\.unshift\(\{ label: 'Sign this computer in \(needed for Cast\)\.\.\.', click: \(\) => openWizard\(\) \}, \{ type: 'separator' \}\);/);
   });
 
   it('has "Fix the label printer connection" in the Printing menu (owner 2026-12-09)', () => {
     const printing = tray.slice(tray.indexOf('const printing = ['), tray.indexOf("label: 'Printing'"));
     assert.match(printing, /label: printerRepairRunning \? 'Fixing the label printer connection…' : 'Fix the label printer connection',/);
     assert.match(printing, /enabled: !failed && !printerRepairRunning,\n\s+click: \(\) => fixPrinterConnection\(\)/);
-    // The window's button and the tray's do the same; the tray's ends in Windows' own box.
-    const fix = main.slice(main.indexOf('async function repairLabelPrinter()'), main.indexOf('async function stationClick('));
-    assert.match(fix, /if \(printerRepairRunning\) return null;/);
+    const fix = main.slice(main.indexOf('async function fixPrinterConnection()'), main.indexOf('async function stationClick('));
     assert.match(fix, /r = await serverModule\.repairPrinter\(\);/);
-    assert.match(fix, /async function fixPrinterConnection\(\) \{\n  const r = await repairLabelPrinter\(\);[\s\S]*?dialog\.showMessageBox\(\{/);
-    assert.match(main, /fixPrinter: repairLabelPrinter,/);
+    assert.match(fix, /dialog\.showMessageBox\(\{/);
   });
 
   it('offers the full printer reset\'s one-time setup, and keeps a tray item until it is done (owner 2026-12-09)', () => {
@@ -380,8 +348,7 @@ describe('the tray menu is grouped (owner 2026-11-08: "redesign the context menu
     assert.match(offer, /if \(!app\.isPackaged \|\| !roles\.print\) return;/);
     assert.match(offer, /if \(asked && asked\.state === state\) return;/, 'asked once per state');
     assert.match(offer, /buttons: \['Set it up', 'Not now'\]/);
-    const setup = main.slice(main.indexOf('async function runFullPrinterResetSetup()'), main.indexOf('async function stationClick('));
-    assert.match(setup, /async function setUpFullPrinterReset\(\) \{\n  const r = await runFullPrinterResetSetup\(\);/);
+    const setup = main.slice(main.indexOf('async function setUpFullPrinterReset()'), main.indexOf('async function stationClick('));
     assert.match(setup, /r = await serverModule\.setupFullPrinterReset\(\);/);
     const printing = tray.slice(tray.indexOf('const printing = ['), tray.indexOf("label: 'Printing'"));
     assert.match(printing, /fullResetState && fullResetState !== 'ready'/);
@@ -391,27 +358,5 @@ describe('the tray menu is grouped (owner 2026-11-08: "redesign the context menu
   it('the display hands main.js its groups', () => {
     assert.match(display, /function menuGroups\(\)/);
     assert.match(display, /\{ label: 'Screen', submenu: g\.screen \}/);
-  });
-});
-
-describe('the port question never holds the start', () => {
-  const fn = main.slice(main.indexOf('async function resolvePortConflict('), main.indexOf('/** "Start printing"'));
-  // What it does, run for real with made-up boxes: test/start-printing.test.cjs.
-  it('the box is not awaited, and a click on "Stop it" starts the server again', () => {
-    assert.match(fn, /\n  ask\(desc, /);
-    assert.doesNotMatch(fn, /await ask\(/);
-    assert.match(fn, /stop: stopPortOwner,[\s\S]*start: \(\) => startServer\(loadConfig\(\) \|\| \{\}\)/);
-  });
-  it('a click goes through the tested decision, never a silent return', () => {
-    const click = fn.slice(fn.indexOf('.then(async'));
-    assert.match(click, /serverWatch\.stopItAndContinue\(owner, \{/);
-    assert.match(click, /lookNow: \(\) => serverWatch\.findPortOwnerQuick\(PORT\)/);
-    assert.match(click, /serverState\.status === 'running'/);
-    assert.match(click, /say: /);
-    assert.match(click, /ask: \(program\) => ask\(/, 'without the second question a yes would end in silence');
-  });
-  it('the start goes on to the server, the TV and the settings row without waiting for a click', () => {
-    assert.ok(fn.indexOf('.then(') > fn.indexOf('showMessageBox'));
-    assert.doesNotMatch(fn, /await new Promise[\s\S]*return;\s*\}\s*\n\s*dialog/);
   });
 });

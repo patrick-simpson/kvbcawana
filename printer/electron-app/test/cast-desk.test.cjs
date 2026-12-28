@@ -7,7 +7,6 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { createCastDesk, deskDisplay, monitorChoices, DESK_URL, DESK_TITLE } = require('../src/display/cast-desk');
 const { castHostAllowed } = require('../src/display/screens');
-const { waitFor } = require('./expect.cjs');
 
 const D = (id, x) => ({ id, bounds: { x, y: 0, width: 1920, height: 1080 }, workArea: { x, y: 0, width: 1920, height: 1040 } });
 
@@ -85,28 +84,10 @@ describe('the desk window', () => {
     assert.equal(d.isOpen(), false);
   });
 
-  it('one monitor: the desk opens as a normal window in the middle, not maximized, and Cast off closes it', () => {
+  it('one monitor: nothing changes', () => {
     const { e, d } = desk([D(1, 0)], 1, 1);
     d.set(true);
-    assert.equal(e.made.length, 1);
-    const w = e.made[0];
-    assert.equal(w.maximized, false, 'not maximized over the TV page');
-    assert.ok(w.shown);
-    assert.ok(w.opts.width < 1920 && w.opts.height < 1080, 'smaller than the screen');
-    assert.ok(w.opts.x > 0 && w.opts.y > 0, 'in the middle');
-    for (const k of ['fullscreen', 'alwaysOnTop', 'skipTaskbar', 'frame', 'kiosk']) assert.equal(w.opts[k], undefined, k);
-    d.refresh();
-    assert.equal(e.made.length, 1, 'a refresh does not open another or move it');
-    assert.equal(d.displayId(), null, 'the Monitors page still has no desk monitor to show');
-    d.set(false);
-    assert.equal(w.destroyed, true);
-  });
-  it('the TV unplugged while Cast is on (two monitors become one): an open desk stays; opened then, it is a normal window', () => {
-    const { e, d } = desk([D(1, 0), D(2, 1920)], 1, 2);
-    e.screen.list.pop();
-    d.set(true);
-    assert.equal(e.made.length, 1);
-    assert.equal(e.made[0].maximized, false);
+    assert.equal(e.made.length, 0);
   });
 
   it('goes to the next display when the TV is on the primary, and follows display changes', () => {
@@ -118,17 +99,13 @@ describe('the desk window', () => {
     d.refresh();
     assert.equal(e.made.length, 1, 'moved, not reopened');
     assert.ok(e.made[0].bounds.x < 1920);
-    // A monitor unplugged: one left, the maximized desk is replaced by a normal window; plugged back in, it is maximized again.
+    // A monitor unplugged: one left, the desk goes away; plugged back in, it returns.
     e.screen.list = [D(1, 0)];
     d.refresh();
     assert.equal(e.made[0].destroyed, true);
-    assert.equal(e.made.length, 2);
-    assert.equal(e.made[1].maximized, false);
     e.screen.list = [D(1, 0), D(2, 1920)];
     d.refresh();
-    assert.equal(e.made[1].destroyed, true);
-    assert.equal(e.made.length, 3);
-    assert.equal(e.made[2].maximized, true);
+    assert.equal(e.made.length, 2);
   });
 
   it('closed by hand it stays away until Cast is next switched on', () => {
@@ -236,7 +213,7 @@ describe('cast desk: closing it by hand turns Cast off', () => {
     d.set(true);
     e.made[0].close();
     assert.equal(calls, 0, 'not inside the window\'s own close');
-    await waitFor(() => calls === 1, 'the close-by-hand call');
+    await new Promise((r) => setTimeout(r, 5));
     assert.equal(calls, 1);
     assert.equal(openWhenCalled, false, 'the window is already gone');
     // Cast on again, then the APP closes it (Cast off, a monitor unplugged): no call.
@@ -262,7 +239,7 @@ describe('cast desk: closing it by hand asks first', () => {
     const e = fakeElectron([D(1, 0), D(2, 1920)], 1);
     const asked = [];
     let calls = 0;
-    const dialog = { showMessageBox: async (win, o) => { asked.push(o); return { response: await answer }; } };
+    const dialog = { showMessageBoxSync: (win, o) => { asked.push(o); return answer; } };
     const d = createCastDesk({ BrowserWindow: e.BrowserWindow, screen: e.screen, shell: e.shell, dialog, preload: '/p.cjs', log: () => {}, tvDisplayId: () => 2,
       onClosedByHand: () => { calls += 1; } });
     d.set(true);
@@ -283,7 +260,7 @@ describe('cast desk: closing it by hand asks first', () => {
   it('Turn Cast off: the window closes and Cast goes off', async () => {
     const t = make(0);
     t.e.made[0].close();
-    await waitFor(() => t.calls() === 1, 'Cast going off');
+    await new Promise((r) => setTimeout(r, 5));
     assert.equal(t.d.isOpen(), false);
     assert.equal(t.calls(), 1);
   });
@@ -292,29 +269,6 @@ describe('cast desk: closing it by hand asks first', () => {
     t.d.set(false);
     assert.equal(t.asked.length, 0);
   });
-  it('the app does not wait for the answer (the name tags go on), and one box is up at a time', async () => {
-    let say;
-    const t = make(new Promise((r) => { say = r; }));
-    t.e.made[0].close();
-    t.e.made[0].close();
-    assert.equal(t.asked.length, 1);
-    assert.equal(t.d.isOpen(), true, 'nothing closes before the answer');
-    say(1);
-    await new Promise((r) => setTimeout(r, 5));
-    t.e.made[0].close();
-    assert.equal(t.asked.length, 2, 'asked again the next time');
-  });
-  it('Cast went off while the box was up: a late yes closes nothing and turns nothing off', async () => {
-    let say;
-    const t = make(new Promise((r) => { say = r; }));
-    t.e.made[0].close();
-    t.d.set(false);
-    t.d.set(true);
-    say(0);
-    await new Promise((r) => setTimeout(r, 5));
-    assert.equal(t.d.isOpen(), true, 'the new controls stay');
-    assert.equal(t.calls(), 0);
-  });
 });
 
 describe('cast desk: the app quitting or installing an update closes it without asking (IP-20261202-03)', () => {
@@ -322,7 +276,7 @@ describe('cast desk: the app quitting or installing an update closes it without 
     const e = fakeElectron([D(1, 0), D(2, 1920)], 1);
     const asked = [];
     let calls = 0;
-    const dialog = { showMessageBox: async (win, o) => { asked.push(o); return { response: 1 }; } };
+    const dialog = { showMessageBoxSync: (win, o) => { asked.push(o); return 1; } };
     const d = createCastDesk({ BrowserWindow: e.BrowserWindow, screen: e.screen, shell: e.shell, dialog, preload: '/p.cjs', log: () => {}, tvDisplayId: () => 2,
       onClosedByHand: () => { calls += 1; } });
     d.set(true);
