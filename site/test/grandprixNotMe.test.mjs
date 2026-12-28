@@ -24,15 +24,15 @@ test('the link is read from the fragment, and only a whole one', () => {
 });
 
 test('cars read as chips', () => {
-  assert.equal(carWords({ n: 12, league: 'junior' }), 'Car #12 · Junior league');
-  assert.equal(carWords({ n: 70, league: 'adult' }), 'Car #70 · Adult league');
+  assert.equal(carWords({ n: 12, league: 'junior' }), 'Car #12, Junior league');
+  assert.equal(carWords({ n: 70, league: 'adult' }), 'Car #70, Adult league');
   assert.equal(carWords({ n: null, league: 'senior' }), 'Car number given at check-in');
 });
 
 test('each answer has its plain words', () => {
   const open = viewFor(200, { state: 'open', cars: [{ n: 12, league: 'junior' }, { n: null, league: 'senior' }] });
   assert.equal(open.kind, 'open');
-  assert.deepEqual(open.cars, ['Car #12 · Junior league', 'Car number given at check-in']);
+  assert.deepEqual(open.cars, ['Car #12, Junior league', 'Car number given at check-in']);
   const done = viewFor(200, { state: 'cancelled', cars: [], mailed: 'sent', to: ['mad···@gmail.com'] });
   assert.equal(done.text, 'Cancelled');
   assert.equal(done.sub, 'We emailed your family at mad···@gmail.com and told a leader. Thank you.');

@@ -15,11 +15,11 @@ export function parseHash(hash) {
   return { id, token, key };
 }
 
-/** "Car #12 · Junior league" or "Car number given at check-in". @param {{ n: number | null, league: string }} car */
+/** "Car #12, Junior league" or "Car number given at check-in". @param {{ n: number | null, league: string }} car */
 export function carWords(car) {
   if (!car || car.n == null) return 'Car number given at check-in';
   const league = { junior: 'Junior', senior: 'Senior', adult: 'Adult' }[car.league];
-  return league ? `Car #${car.n} · ${league} league` : `Car #${car.n}`;
+  return league ? `Car #${car.n}, ${league} league` : `Car #${car.n}`;
 }
 
 /**
