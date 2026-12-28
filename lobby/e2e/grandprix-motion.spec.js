@@ -137,7 +137,7 @@ async function flow(page, w, { reduced }) {
   expect((await anims(page)).filter((n) => /gp-|racer|wipe/.test(String(n)))).toEqual([]);
   await expect(page.locator('.gp-wipe')).toHaveCount(0);
 
-  // A racer typed, then "Add another racer": the card enters its lane.
+  // A racer typed, then "Add a racer": the card enters its lane.
   await page.fill('#r0-first', 'Zebulon');
   await page.fill('#r0-last', 'Racewell');
   await page.selectOption('#r0-league', 'junior');

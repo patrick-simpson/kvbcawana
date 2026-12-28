@@ -61,6 +61,15 @@ let busy = false;
 /** @type {number[]} */ let lastCars = [];
 /** Is the family coming to build day (the sign-up as last saved)? */
 let lastBuild = false;
+/** The finish screen had to show the private link: no email went out. */
+let linkShown = false;
+/**
+ * New sign-ups sent and not answered yet: the secrets they went with, and the rows by the copy sent.
+ * The church may have saved one although the answer was lost, so the next tap sends the SAME one and
+ * finds it, never a second sign-up with new car numbers. Memory only.
+ * @type {{ secrets: { id: string, token: string, key: string }, tries: Map<string, any[]> } | null}
+ */
+let unanswered = null;
 
 async function api(method, path, body, token) {
   // A read gives up after a while, so a weak signal ends in "Try again", not a wait with no end.
@@ -525,10 +534,19 @@ function drawContacts(only) {
   drawNotMine();
 }
 
+/**
+ * Must an email be typed? Not for a family on file, nor to change a sign-up that was made without one
+ * (its email went to the address on file, which this page never sees).
+ */
+function needEmail() {
+  if (edit) return Boolean(!editRecord || editRecord.parent.email);
+  return emailNeeded(match, [...rows.filter((r) => r.sib && r.sib.parent).map((r) => r.sib), ...(contact ? [contact] : [])]);
+}
+
 /** The contact email: hidden and optional when the family's email on file gets the confirmation. */
 function drawEmail() {
-  const need = emailNeeded(match, [...rows.filter((r) => r.sib && r.sib.parent).map((r) => r.sib), ...(contact ? [contact] : [])]);
-  const shown = need || $('p-email-show').dataset.shown === '1';
+  const need = needEmail();
+  const shown = need || Boolean(edit) || $('p-email-show').dataset.shown === '1';
   $('p-email-field').hidden = !shown;
   $('p-email-opt').hidden = need;
   $('p-email-onfile').hidden = need || !match;
@@ -600,7 +618,7 @@ function readForm() {
     racers: typed.map(values),
     parent: { name: $('p-name').value, email: $('p-email').value },
     build: $('build').checked,
-  }, season, { others, emailOptional: !emailNeeded(match, [...rows.filter((r) => r.sib && r.sib.parent).map((r) => r.sib), ...(contact ? [contact] : [])]) });
+  }, season, { others, emailOptional: !needEmail() });
   /** @type {Record<string, string>} */
   const errors = {};
   for (const [k, v] of Object.entries(c.errors)) {
@@ -623,6 +641,31 @@ function readForm() {
   return { ok: true, errors, record: { ...c.record, racers, parent }, plain };
 }
 
+/**
+ * Send a new sign-up. "taken" = an earlier tap's sign-up was saved and only its answer was lost: it is
+ * read with its own token, and brought up to date if the form changed since.
+ * @param {{ id: string, token: string, key: string }} secrets @param {any} common @param {any} c readForm's answer
+ */
+async function sendNew(secrets, common, c) {
+  const copy = JSON.stringify(c.record);
+  unanswered ||= { secrets, tries: new Map() };
+  unanswered.tries.set(copy, [...rows]);
+  const res = await api('POST', '/v1/grandprix/signups', { id: secrets.id, token: secrets.token, website: $('website').value, ...common, racers: c.plain });
+  if (res.status !== 409 || !res.body || res.body.reason !== 'taken') return res;
+  const path = `/v1/grandprix/signups/${secrets.id}`;
+  const had = await api('GET', path, null, secrets.token);
+  if (had.status !== 200 || !had.body) {
+    if (had.status === 404) unanswered = null;   // cancelled since: the next tap starts again
+    return had;
+  }
+  const saved = JSON.stringify(await openAsParent(secrets.key, secrets.id, had.body.parent));
+  // How its email went, or nothing yet: then the page shows the link, which always works.
+  if (saved === copy) return { status: 200, body: { cars: had.body.cars, mailed: had.body.mailed || 'failed' } };
+  const before = unanswered.tries.get(saved) || [];
+  const kept = rows.map((r) => ({ car: had.body.cars[before.indexOf(r)]?.n ?? null }));
+  return api('PUT', path, { ...common, racers: changeRacers(kept, c.plain) }, secrets.token);
+}
+
 async function submit(e) {
   e.preventDefault();
   if (busy) return;
@@ -638,7 +681,7 @@ async function submit(e) {
   // The leaders' print job needs these files: on their way while the sign-up is.
   if (!edit) loadSheetKit().catch(() => {});
   try {
-    const secrets = edit || newSignupSecrets();
+    const secrets = edit || (unanswered ? unanswered.secrets : newSignupSecrets());
     const leaders = await sealForLeaders(info.pub, secrets.id, c.record);
     const parent = await sealForParent(secrets.key, secrets.id, c.record);
     if (!leaders || !parent) { $('form-error').textContent = 'Some names are too long. Shorten them and try again.'; return; }
@@ -648,8 +691,9 @@ async function submit(e) {
     const before = edit ? editRecord : null;
     const res = edit
       ? await api('PUT', `/v1/grandprix/signups/${secrets.id}`, { ...common, racers: changeRacers(rows, c.plain) }, secrets.token)
-      : await api('POST', '/v1/grandprix/signups', { id: secrets.id, token: secrets.token, website: $('website').value, ...common, racers: c.plain });
+      : await sendNew(secrets, common, c);
     if (res.status !== 200 || !res.body) { $('form-error').textContent = problemWords(res.status, res.body); return; }
+    unanswered = null;
     // The family on file gets the confirmation too (with the children's full names: their own address).
     let onFile = null;
     if (match && match.household) {
@@ -661,7 +705,9 @@ async function submit(e) {
     }
     // The leaders' print job (gpPrintJob.js, routes.md 10.33): the downstairs copier stack and the
     // Drive sheet for a new sign-up, the names again for a change. Not waited for.
-    const job = { call: gpCall(API, secrets.token), id: secrets.id, racers: c.record.racers, cars: res.body.cars || [], email };
+    // A racer picked from the family on file goes by the pick: the Worker names them for the stack.
+    const racers = c.record.racers.map((r, i) => (r.sib ? { ...r, sib: { pick: rows[i].sib.pick } } : r));
+    const job = { call: gpCall(API, secrets.token), id: secrets.id, racers, cars: res.body.cars || [], email };
     const household = match ? match.household : '';
     if (before) gpUpdateJob({ ...job, prev: editCars }).catch(() => {});
     else loadSheetKit().then((kit) => gpPrintJob({ ...job, season, kit, household })).catch(() => {});
@@ -695,13 +741,14 @@ function finish(answer, secrets, record, changed, onFile = null) {
   }));
   list.setAttribute('aria-label', carsWords(lastCars));
   $('done-title').textContent = changed ? 'Saved' : 'You’re in!';
-  const mail = mailWords(answer.mailed, onFile && onFile.mailed === 'sent' ? onFile.to || [] : [], cars.length);
+  const mail = mailWords(answer.mailed, onFile && onFile.mailed === 'sent' ? onFile.to || [] : [], cars.length, changed && !linkShown);
   $('done-mail').textContent = mail.words;
   const link = editLink(secrets, `${location.origin}${location.pathname}`);
   $('link').value = link;
   $('copy').textContent = 'Copy';
   // The link is in the email. Shown here only when none went out: then it is the only way back in.
   $('linkbox').hidden = mail.sent;
+  linkShown = !mail.sent;
   // Always kept on this phone (owner 2026-12-11), so the parent finds the sign-up again here.
   try { localStorage.setItem(LINK_STORE, link); } catch { /* private mode: nothing kept */ }
   const fees = cars.filter((x) => x.fee).length;
@@ -769,6 +816,7 @@ async function openEdit(secrets) {
   fillTokens();
   waiting('');
   if (!res.body.open) { $('signup-lede').className = 'lede'; $('signup-lede').textContent = 'Sign-ups have closed. You can change names or cancel, but not add a racer.'; }
+  editRecord = record;
   $('racers').replaceChildren();
   rows = [];
   record.racers.forEach((r, i) => {
@@ -776,10 +824,10 @@ async function openEdit(secrets) {
     if (r.sib) addSibling({ mask: r.mask, league: r.league, sealed: r.sib, parent: Boolean(r.parent), choice: gp.choiceOf(r.league, Boolean(r.pays)) }, { car });
     else addRacer({ first: r.first, last: r.last, league: gp.choiceOf(r.league, Boolean(r.pays)) }, { car });
   });
-  editRecord = record;
   editCars = res.body.cars.map((x) => x.n ?? null);
   $('p-name').value = record.parent.name;
-  $('p-email').value = record.parent.email;
+  $('p-email').value = record.parent.email || '';
+  drawEmail();
   $('build').checked = Boolean(record.build);
   $('forget-edit').hidden = !storedLink();
   if (!res.body.open) $('add').hidden = true;
@@ -814,7 +862,7 @@ async function cancelSignup() {
   if (!edit || busy) return;
   if (Date.now() - cancelArmed > 4000) {
     cancelArmed = Date.now();
-    $('cancel').textContent = 'Tap again to cancel the sign-up';
+    $('cancel').textContent = 'Tap again to cancel';
     setTimeout(() => { if (Date.now() - cancelArmed >= 4000) $('cancel').textContent = 'Cancel my sign-up'; }, 4100);
     return;
   }
@@ -898,8 +946,9 @@ async function loadOnce() {
   }
   waiting('');
   $('closed').hidden = true;
-  if (!info.open) { closed(info.why); return true; }
+  // Sign-ups closed or not: a family that signed up here can still change names or cancel.
   storedNotice();
+  if (!info.open) { closed(info.why); return true; }
   addRacer({});
   $('form').hidden = false;
   return true;
@@ -921,7 +970,7 @@ function closed(why) {
   $('try-again').hidden = !unreachable;
   const w = closedWords(why, seasonTokens(season, gp).closes);
   $('closed-title').textContent = w.title;
-  $('closed-text').textContent = w.text;
+  $('closed-text').textContent = keepTimes(w.text);
   $('closed').hidden = false;
   $('form').hidden = true;
   // Out of reach is not closed: the badge stays "SIGN-UPS OPEN".
@@ -954,6 +1003,8 @@ async function start() {
   for (const id of ['p-name', 'p-email']) $(id).addEventListener('input', () => clearError($(id)));
   // What the parent types in the name box is theirs: never filled over (owner 2026-12-11).
   $('p-name').addEventListener('input', () => { delete $('p-name').dataset.auto; });
+  // The leaders' print job's files, on their way while the last fields are filled in: the stack goes out sooner.
+  $('parent').addEventListener('focusin', () => { if (!edit) loadSheetKit().catch(() => {}); }, { once: true });
   $('form').addEventListener('submit', submit);
   $('cancel').addEventListener('click', cancelSignup);
   $('copy').addEventListener('click', async () => {

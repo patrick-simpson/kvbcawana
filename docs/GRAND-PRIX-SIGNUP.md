@@ -103,4 +103,4 @@ Signed in with the passphrase session, plus the passphrase typed once to open th
 
 ## Phase 2: household lookup
 
-The design for suggesting a family's other children after the parent proves who they are is in `docs/GRAND-PRIX-HOUSEHOLD-LOOKUP.md`. It is not built. Today the form offers "Add another <last name>" once the first racer has a name, and nothing is looked up.
+The design for suggesting a family's other children after the parent proves who they are is in `docs/GRAND-PRIX-HOUSEHOLD-LOOKUP.md`. It is built and in use: a child's name that is on the club's list offers the family's other children as masks. The form's own buttons are "Add a racer" and "Add an adult".

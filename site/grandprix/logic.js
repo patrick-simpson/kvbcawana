@@ -84,13 +84,16 @@ export function problemWords(status, body) {
  * the private link under these words, since it is then the only way back to the sign-up.
  * @param {string} typed how the email to the typed address went @param {string[]} [onFile] the masked addresses on file it went to
  * @param {number} [cars] how many cars were signed up
+ * @param {boolean} [again] a change to a sign-up whose link the family has already
  * @returns {{ sent: boolean, words: string }}
  */
-export function mailWords(typed, onFile = [], cars = 2) {
+export function mailWords(typed, onFile = [], cars = 2, again = false) {
   if (typed === 'sent' || onFile.length) {
     const who = onFile.length ? `${andWords([...(typed === 'sent' ? ['you'] : []), ...onFile])} ` : '';
     return { sent: true, words: `We emailed ${who}your car number${cars === 1 ? '' : 's'} and a link to make changes.` };
   }
+  // Changed with no email typed (a family on file): nothing was sent, and nothing went wrong.
+  if (again && typed === 'none') return { sent: true, words: 'The same link still works for changes.' };
   return { sent: false, words: `${typed === 'limit' ? 'We didn’t send another email.' : 'We couldn’t send your email.'} Save this link to make changes.` };
 }
 

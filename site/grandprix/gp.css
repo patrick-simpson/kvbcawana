@@ -315,11 +315,11 @@ html { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
   border: 2px solid var(--line); border-radius: 18px; padding: 12px 14px 4px; background: #fff; }
 .racer-ghost--sib { background: var(--mist); }
 
-/* The Adult switch: a small checkered tick flips in when on. Its space is always kept. */
-.adult-toggle::before { content: ''; display: inline-block; width: 12px; height: 12px; margin: 0 6px -1px 0; border-radius: 2px;
-  background: repeating-conic-gradient(#fff 0 25%, var(--ink) 0 50%) 0 0 / 6px 6px; box-shadow: 0 0 0 1px #fff;
-  transform: scale(0) rotate(-90deg); transition: transform .24s cubic-bezier(.3, .7, .3, 1.6); }
-.adult-toggle[aria-pressed="true"]::before { transform: none; }
+/* The Adult switch: an empty box, and a small checkered tick flips into it when on. */
+.adult-toggle::before { content: ''; display: inline-block; width: 12px; height: 12px; margin: 0 8px -1px 0; border-radius: 2px; box-shadow: 0 0 0 2px var(--ink); }
+.adult-toggle[aria-pressed="true"]::before { box-shadow: 0 0 0 1px #fff; background: repeating-conic-gradient(#fff 0 25%, var(--ink) 0 50%) 0 0 / 6px 6px;
+  animation: gp-tick .24s cubic-bezier(.3, .7, .3, 1.6); }
+@keyframes gp-tick { 0% { transform: scale(0) rotate(-90deg); } 100% { transform: none; } }
 
 /* Signing up: a mini car laps the button's bottom edge (no spinner). */
 .btn--go:disabled::before { content: ''; position: absolute; left: 0; bottom: 1px; width: 100%; height: 17px; pointer-events: none;

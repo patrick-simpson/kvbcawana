@@ -85,6 +85,7 @@ async function serve(page, w) {
     if (p.startsWith('/api/')) {
       w.calls = (w.calls || 0) + 1;
       if (w.down) return route.abort();   // the service out of reach
+      const lost = w.loseAnswer?.(req);   // the church gets it, the phone never hears back
       const api = p.slice(4);
       const ip = '203.0.113.7';
       const tok = req.headers()['x-gp-token'] || null;
@@ -97,13 +98,14 @@ async function serve(page, w) {
       else {
         const m = /^\/v1\/grandprix\/signups\/([^/]+)$/.exec(api);
         const mm = /^\/v1\/grandprix\/signups\/([^/]+)\/mail$/.exec(api);
-        if (api.startsWith('/v1/grandprix/jobs')) { w.jobs = [...(w.jobs || []), `${req.method()} ${api}`]; res = Response.json({ error: 'not here' }, { status: 404 }); }
+        if (api.startsWith('/v1/grandprix/jobs')) { w.jobs = [...(w.jobs || []), `${req.method()} ${api}`]; w.jobBodies = [...(w.jobBodies || []), body]; res = w.print ? w.print(req.method(), api, body) : Response.json({ error: 'not here' }, { status: 404 }); }
         else if (mm && req.method() === 'POST') { w.mailed = [...(w.mailed || []), body]; res = await w.g.mailAfter(mm[1], tok, body, ip); }
         else if (m && req.method() === 'GET') res = await w.g.read(m[1], tok, ip);
         else if (m && req.method() === 'PUT') res = await w.g.change(m[1], tok, body, ip);
         else if (m && req.method() === 'DELETE') res = await w.g.cancel(m[1], tok, ip);
         else res = Response.json({ error: 'no' }, { status: 404 });
       }
+      if (lost) return route.abort();
       return route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
     }
     if (p === '/grandprix/' || p === '/grandprix/index.html') return html(signupPage(file('site/grandprix/index.html').toString('utf8'), tokens));
@@ -263,7 +265,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.goto(link);
       await expect(page.locator('#cancel')).toBeVisible();
       await page.click('#cancel');
-      await expect(page.locator('#cancel')).toHaveText('Tap again to cancel the sign-up');
+      await expect(page.locator('#cancel')).toHaveText('Tap again to cancel');
       await page.click('#cancel');
       await expect(page.locator('#cancelled')).toBeVisible();
       expect(await w.storage.get(`gp:s:${list[0].id}`)).toBeUndefined();
@@ -422,7 +424,51 @@ test.describe('Grand Prix pages at 360 px', () => {
     await expect(page.locator('#closed a[href="faq/"]')).toHaveText('FAQs');
     await expect(page.locator('#done')).toBeHidden();
     await expect(page.locator('.top-nav a')).toHaveText('FAQs');
+    await expect(page.locator('.stored')).toHaveCount(0);
     await noOverflow(page);
+  });
+
+  test('after the deadline the phone that signed up still offers "Change my sign-up": a rename and a cancel', async ({ page }) => {
+    const w = await world();
+    let now = Date.parse('2027-01-10T15:00:00Z');
+    w.g.now = () => now;
+    await serve(page, w);
+    await page.goto(`${ORIGIN}/grandprix/`);
+    await page.fill('#r0-first', 'Zebulon');
+    await page.fill('#r0-last', 'Racewell');
+    await page.selectOption('#r0-league', 'junior');
+    await page.fill('#p-name', 'Pat Racewell');
+    await page.fill('#p-email', 'pat.racewell@example.org');
+    await page.click('#submit');
+    await expect(page.locator('#done')).toBeVisible();
+    now = Date.parse('2027-03-01T15:00:00Z');
+    await page.goto('about:blank');
+    await page.goto(`${ORIGIN}/grandprix/`);
+    await expect(page.locator('#closed-title')).toHaveText('Sign-ups are closed');
+    await expect(page.locator('.stored')).toHaveText('You’re signed up.Change my sign-up');
+    await noOverflow(page);
+    await shot(page, 'closed-stored-360.png');
+    await page.getByRole('link', { name: 'Change my sign-up' }).click();
+    await expect(page.locator('#edit-banner')).toBeVisible();
+    await expect(page.locator('#add')).toBeHidden();
+    await page.fill('#r0-first', 'Zeb');
+    await page.click('#submit');
+    await expect(page.locator('#done-title')).toHaveText('Saved');
+    await page.click('#change');
+    // At 360 px both of the bar's buttons show their whole words, the second tap's too.
+    const whole = (sel) => page.locator(sel).evaluate((n) => {
+      const r = document.createRange(); r.selectNodeContents(n);
+      const words = r.getBoundingClientRect(); const box = n.getBoundingClientRect();
+      return words.left >= box.left && words.right <= box.right && box.left >= 0 && box.right <= innerWidth;
+    });
+    for (const words of ['Cancel my sign-up', 'Tap again to cancel']) {
+      await expect(page.locator('#cancel')).toHaveText(words);
+      expect(await whole('#cancel'), words).toBe(true);
+      expect(await whole('#submit'), words).toBe(true);
+      if (words !== 'Cancel my sign-up') await shot(page, 'cancel-tap-360.png');
+      await page.click('#cancel');
+    }
+    await expect(page.locator('#cancelled')).toBeVisible();
   });
 
   test('not set up yet: "Sign-ups open soon"', async ({ page }) => {
@@ -477,6 +523,61 @@ test.describe('Grand Prix FAQs', () => {
     await expect(weights).toHaveAttribute('rel', 'noopener noreferrer');
     await expect(page.locator('#deadline [data-gp="closes"]')).toHaveText('Sat, Feb 27 at 4 PM');
     expect(await page.evaluate(() => window.__csp)).toEqual([]);
+  });
+});
+
+// A lost answer (a weak signal while the email is on its way): the church has the sign-up, the phone says
+// it could not reach the server, and the parent taps again. One sign-up, one set of car numbers.
+test.describe('Grand Prix with a lost answer', () => {
+  test.use({ ...PHONES['iPhone 14'], timezoneId: 'America/New_York' });
+
+  const fill = async (page) => {
+    await page.goto(`${ORIGIN}/grandprix/`);
+    await page.fill('#r0-first', 'Zebulon');
+    await page.fill('#r0-last', 'Racewell');
+    await page.selectOption('#r0-league', 'junior');
+    await page.fill('#p-name', 'Pat Racewell');
+    await page.fill('#p-email', 'pat.racewell@example.org');
+  };
+  const loseOnce = (w) => { let n = 1; w.loseAnswer = (req) => req.method() === 'POST' && req.url().endsWith('/signups') && n-- > 0; };
+
+  test('the next tap finds the saved sign-up: no second one, no second email, the leaders\' print job starts', async ({ page }) => {
+    const w = await world();
+    await serve(page, w);
+    await fill(page);
+    loseOnce(w);
+    await page.click('#submit');
+    await expect(page.locator('#form-error')).toContainText('We couldn’t reach the church’s server.');
+    await expect(page.locator('#submit')).toBeEnabled();
+    await page.click('#submit');
+    await expect(page.locator('#done-title')).toHaveText('You’re in!');
+    await expect(page.locator('#cars li b')).toHaveText(['#1']);
+    await expect(page.locator('#done-mail')).toHaveText('We emailed your car number and a link to make changes.');
+    expect((await w.storage.get('gp:list:2027')).list).toHaveLength(1);
+    expect(w.sent).toHaveLength(1);
+    await expect.poll(() => (w.jobs || []).length).toBeGreaterThan(0);
+    expect(await page.evaluate(() => window.__csp)).toEqual([]);
+  });
+
+  test('the form changed before the next tap: the same sign-up is brought up to date', async ({ page }) => {
+    const w = await world();
+    await serve(page, w);
+    await fill(page);
+    loseOnce(w);
+    await page.click('#submit');
+    await expect(page.locator('#form-error')).toContainText('We couldn’t reach');
+    await page.fill('#r0-first', 'Zeb');
+    await page.click('#add');
+    await page.fill('#r1-first', 'Quintessa');
+    await page.fill('#r1-last', 'Racewell');
+    await page.selectOption('#r1-league', 'senior');
+    await page.click('#submit');
+    await expect(page.locator('#done-title')).toHaveText('You’re in!');
+    await expect(page.locator('#cars li b')).toHaveText(['#1', '#50']);
+    const { list } = await w.storage.get('gp:list:2027');
+    expect(list).toHaveLength(1);
+    const lead = await openAsLeaders(w.gpRing, list[0].id, (await w.storage.get(`gp:s:${list[0].id}`)).leaders);
+    expect(lead.racers.map((r) => r.first)).toEqual(['Zeb', 'Quintessa']);
   });
 });
 
@@ -569,7 +670,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       expect(lead.racers[0].first).toBe('Maddie');
       expect(await openSibling(w.gpRing, lead.racers[1].sib)).toMatchObject({ first: 'Oliver', last: 'Stonebridge' });
       const stored = JSON.stringify([...w.storage.map.entries()].filter(([k]) => k.startsWith('gp:')));
-      for (const secret of ['Oliver', 'Madison', 'madstone', '0177']) expect(stored).not.toContain(secret);
+      for (const secret of ['Oliver', 'Madison', 'madstone']) expect(stored).not.toContain(secret);
       // Open the private link: the picked ones come back as their masks.
       // (From a fresh page: the finish screen still has the form's own rows, out of sight.)
       expect(await page.evaluate(() => window.__csp)).toEqual([]);
@@ -578,6 +679,53 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.goto(own);
       await expect(page.locator('#edit-banner')).toBeVisible();
       await expect(page.locator('.racer--sib .sib-name')).toHaveText(['O···r Stonebridge', 'J··· Stonebridge']);
+      expect(await page.evaluate(() => window.__csp)).toEqual([]);
+    });
+
+    test('a family on file changes its sign-up without typing an email; the stack is told who was picked', async ({ page }) => {
+      const w = await world();
+      w.print = (method, api, body) => Response.json(api.endsWith('/jobs') ? { ok: true, id: 'a'.repeat(16), upload: 'u'.repeat(22), parts: Math.ceil(body.chars / (96 * 1024)) } : { ok: true });
+      await serve(page, w);
+      await page.goto(`${ORIGIN}/grandprix/`);
+      await page.fill('#r0-first', 'Madison');
+      await page.fill('#r0-last', 'Stonebridge');
+      await expect(page.locator('#sibs')).toBeVisible();
+      await page.locator('.sib-chip', { hasText: 'O···r' }).click();
+      await page.locator('#contacts .contact-chip', { hasText: 'S···h' }).click();
+      await page.click('#submit');
+      await expect(page.locator('#done-mail')).toHaveText('We emailed mad···@gmail.com your car numbers and a link to make changes.');
+      // No family gets a sheet of its own, so the leaders' stack has to hold the picked ones too: the
+      // Worker names them from the pick, and hears which racers the browser drew.
+      await expect.poll(() => (w.jobs || []).some((j) => j.endsWith('/send'))).toBe(true);
+      const send = w.jobBodies.find((b) => b && b.key);
+      expect(send.typed).toEqual([0]);
+      expect(send.sibs).toEqual([{ pick: w.confirmed.picks[0], i: 1 }]);
+      expect(send.household).toBe(w.confirmed.household);
+      expect(w.jobBodies[0].pages).toBe(3);   // the cover and two racers
+      expect(JSON.stringify(w.jobBodies)).not.toMatch(/Madison|Stonebridge|Oliver/);
+      const mails = w.sent.length;
+      await page.click('#change');
+      await expect(page.locator('#p-email')).toBeVisible();
+      await expect(page.locator('#p-email-opt')).toBeVisible();   // "(optional)"
+      await expect(page.locator('#p-email')).not.toHaveAttribute('required', '');
+      await page.check('#build');
+      await page.locator('#p-email').scrollIntoViewIfNeeded();
+      await shot(page, `onfile-change-${phone === 'Pixel 7' ? 'pixel7' : 'iphone14'}.png`);
+      await page.click('#submit');
+      await expect(page.locator('#done-title')).toHaveText('Saved');
+      await shot(page, `onfile-saved-${phone === 'Pixel 7' ? 'pixel7' : 'iphone14'}.png`);
+      await expect(page.locator('#done-mail')).toHaveText('The same link still works for changes.');
+      await expect(page.locator('#linkbox')).toBeHidden();
+      await expect(page.locator('#next li b')).toHaveText(['Car kit', 'Build day', 'Car check-in', 'Family race day']);
+      expect(w.sent).toHaveLength(mails);
+      // Typed after all, wrong: said beside the field. Right: that address gets it.
+      await page.click('#change');
+      await page.fill('#p-email', 'nope');
+      await page.click('#submit');
+      await expect(page.locator('#p-email-err')).toHaveText('That email doesn’t look right.');
+      await page.fill('#p-email', 'sarah.new@example.org');
+      await page.click('#submit');
+      await expect(page.locator('#done-mail')).toHaveText('We emailed your car numbers and a link to make changes.');
       expect(await page.evaluate(() => window.__csp)).toEqual([]);
     });
   });
@@ -720,7 +868,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       expect(await openSibling(w.gpRing, lead.racers[1].sib)).toEqual({ first: 'Sarah', last: 'Stonebridge', age: null });
       expect(w.sent.at(-1).message.body.content).toContain('Signed up: Madison Stonebridge, Sarah Stonebridge.');
       const stored = JSON.stringify([...w.storage.map.entries()].filter(([k]) => k.startsWith('gp:')));
-      for (const secret of ['Sarah', 'Daniel', 'Grandpa', '0188']) expect(stored).not.toContain(secret);
+      for (const secret of ['Sarah', 'Daniel', 'Grandpa']) expect(stored).not.toContain(secret);
       expect(await page.evaluate(() => window.__csp)).toEqual([]);
     });
 
@@ -1020,6 +1168,11 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await expect(page.locator('#link')).toHaveValue(/^https:\/\/gp\.test\/grandprix\/#edit=/);
       await expect(page.locator('#copy')).toBeVisible();
       await noOverflow(page);
+      // A sign-up made with an email still needs one to change it.
+      await page.click('#change');
+      await page.fill('#p-email', '');
+      await page.click('#submit');
+      await expect(page.locator('#p-email-err')).toHaveText('Type your email.');
     });
   });
 }

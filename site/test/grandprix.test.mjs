@@ -90,6 +90,10 @@ test('closed, problems and the email in plain words', () => {
   assert.equal(mailWords('sent', ['mad···@gmail.com']).words, 'We emailed you and mad···@gmail.com your car numbers and a link to make changes.');
   assert.deepEqual(mailWords('off'), { sent: false, words: 'We couldn’t send your email. Save this link to make changes.' });
   assert.deepEqual(mailWords('limit'), { sent: false, words: 'We didn’t send another email. Save this link to make changes.' });
+  // A change with no email typed (a family on file): not a failure, and no link box. A new sign-up with none is.
+  assert.deepEqual(mailWords('none', [], 1, true), { sent: true, words: 'The same link still works for changes.' });
+  assert.equal(mailWords('none', [], 1).sent, false);
+  assert.equal(mailWords('failed', [], 1, true).sent, false);
   assert.equal(carsWords([4]), 'Car #4');
   assert.equal(carsWords([4, 5, 6]), 'Cars #4, #5 and #6');
   assert.equal(LINK_STORE, 'awanaGrandPrixLink.v1');
