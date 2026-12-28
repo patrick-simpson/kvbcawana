@@ -1,8 +1,7 @@
-// The Grand Prix sign-up page in a real browser (owner's finding website-7): from 900 px wide the
-// race date, countdown, closing date and form share one centred 640 px column, the "Sign-ups open"
-// star at that column's top right; under 900 px the phone layout is left alone. This measures the
-// laid-out page, so a later rule that overrides the 900 px block fails here (the CSS-text test in
-// grandprix.test.mjs would not notice).
+// The Grand Prix sign-up page in a real browser (owner's finding website-7; the look 2026-12-27):
+// on a wide screen the red top spans the window, and the wordmark, the date, the closing line and
+// the form start at one left edge; a phone keeps its own side room. The white lines on the red are
+// big or bold enough to read, and nothing scrolls sideways.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -63,33 +62,36 @@ async function measure(width, state) {
   await pg.waitForTimeout(400);
   const m = await pg.evaluate(() => {
     const r = (s) => { const e = document.querySelector(s); if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right)]; };
-    return { date: r('.hero-date'), cd: r('#countdown'), dl: r('#deadline'), star: r('.sticker'), card: r('.card'), sw: document.documentElement.scrollWidth };
+    const words = (s) => { const e = document.querySelector(s); const t = document.createRange(); t.selectNodeContents(e); const c = getComputedStyle(e); return { left: Math.round(t.getBoundingClientRect().left), lines: Math.round(e.getBoundingClientRect().height / parseFloat(c.lineHeight)), px: parseFloat(c.fontSize), weight: Number(c.fontWeight) }; };
+    return { hero: r('.hero'), top: r('.top'), nav: r('.top-nav a'), date: words('.hero-date'), dl: words('#deadline'), card: r('.card'), sw: document.documentElement.scrollWidth };
   });
   await ctx.close();
   return m;
 }
 
 for (const state of ['open', 'closed', 'soon']) {
-  test(`from 900 px the date, countdown, closing date and star share the card's column (${state})`, async (t) => {
+  test(`on a wide screen the red spans the window and its words start at the card's edge (${state})`, async (t) => {
     if (why) return t.skip(why);
-    for (const w of [900, 1280, 1920]) {
+    for (const w of [768, 1280, 1920]) {
       const m = await measure(w, state);
       const left = (w - 640) / 2;
       assert.deepEqual(m.card, [left, left + 640], `card at ${w}`);
-      assert.equal(m.date[0], left, `date starts at the column at ${w}`);
-      assert.equal(m.date[1], left + 640, `date ends at the column at ${w}`);
-      assert.equal(m.dl[0], left, `closing date starts at the column at ${w}`);
-      if (m.cd) assert.ok(m.cd[0] === left && m.cd[1] <= left + 640, `countdown inside the column at ${w}`);
-      assert.ok(m.star[1] <= left + 640 && m.star[1] >= left + 640 - 12, `star at the column's right edge at ${w}`);
+      assert.deepEqual([m.top, m.hero], [[0, w], [0, w]], `the red spans the window at ${w}`);
+      assert.equal(m.dl.left, left, `closing line starts at the column at ${w}`);
+      assert.equal(m.nav[1], left + 640, `FAQs ends at the column at ${w}`);
       assert.ok(m.sw <= w, `no sideways scroll at ${w}`);
     }
   });
 }
 
-test('on a phone the hero keeps its own padding, not the computer column', async (t) => {
+test('on a phone the top keeps its own side room, and both white lines are big or bold enough on the red', async (t) => {
   if (why) return t.skip(why);
-  const m = await measure(390, 'open');
-  assert.deepEqual(m.date, [18, 372]);
-  assert.deepEqual(m.card, [10, 380]);
-  assert.equal(m.sw, 390);
+  for (const w of [320, 360, 390]) {
+    const m = await measure(w, 'open');
+    assert.deepEqual(m.card, [10, w - 10]);
+    assert.equal(m.sw, w);
+    // White on #EF494A is 3.7:1, enough for large type only: 24 px, or bold from 14 pt (18.67 px).
+    assert.ok(m.date.px >= 24 && m.dl.px >= 18.66 && m.dl.weight >= 700, JSON.stringify(m));
+    assert.deepEqual([m.date.lines, m.dl.lines], [1, 1], `one line each at ${w}`);
+  }
 });

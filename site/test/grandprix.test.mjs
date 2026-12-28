@@ -13,7 +13,7 @@ import {
   LINK_STORE, carsWords, changeRacers, checkWords, closedWords, fieldId, keepTimes, mailWords, problemWords, seasonTokens, andWords, siblingLast, siblingMailWords, siblingQuestion, siblingWords, siblingsToOffer,
 } from '../grandprix/logic.js';
 import { FAQ, publishedFaq, wordsHtml } from '../grandprix/content.mjs';
-import { faqPage, signupPage, starburst, tearPath } from '../grandprix/render.mjs';
+import { faqPage, signupPage, tearPath } from '../grandprix/render.mjs';
 import { PAGE_REDIRECTS } from '../lib/redirects.js';
 import { publicPagePolicy } from '../lib/securityHeaders.js';
 
@@ -152,7 +152,6 @@ test('the built pages: no inline script, no outside file, the drawings put in', 
   assert.ok(!html.includes('<!--GP:'), 'every placeholder filled');
   assert.ok(html.includes(`<span data-gp="raceDayShort">Sat, Mar 20</span>`));
   assert.match(tearPath(), /^M0,0 L400,0/);
-  assert.equal(starburst(16).split(' ').length, 32);
   for (const f of readdirSync(path.join(SITE, 'grandprix')).filter((x) => x.endsWith('.js'))) {
     assert.ok(!/https?:\/\//.test(read(`grandprix/${f}`).replace(/\/\/.*$/gm, '')), `${f} names no outside host`);
   }
@@ -218,12 +217,17 @@ test('a time never breaks between the hour and AM or PM on the page', () => {
   assert.equal(keepTimes('Awana, 2 PMs'), 'Awana, 2 PMs');
 });
 
-test('on a computer the hero shares the card\'s 640 px column, and phones keep their own rules', () => {
-  const css = read('grandprix/gp.css');
-  const wide = css.match(/@media \(min-width: 900px\) \{([^}]*\{[^}]*\}\s*)+\}/);
-  assert.ok(wide, 'a min-width 900px block for the hero');
-  assert.match(wide[0], /\.hero \{[^}]*max-width: 640px/);
-  assert.match(wide[0], /\.sticker \{[^}]*right: 12px/);
-  // the card is the same width, so the two line up
-  assert.match(css, /\.card \{[^}]*max-width: 640px/);
+// Owner 2026-12-27: no "Family race day", "sharp" or days to go at the top.
+test('the top of the page shows only the date, the time and when sign-ups close', () => {
+  const hero = signupPage(read('grandprix/index.html'), T).match(/<section class="hero"[\s\S]*?<\/section>/)[0];
+  const seen = hero.replace(/<!--[\s\S]*?-->/g, '').replace(/<(\w+) class="sr-only"[^>]*>[^<]*<\/\1>/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  assert.equal(seen, 'Sat, Mar 20 at 2 PM Sign-ups close Sat, Feb 27 at 4 PM.');
+  assert.match(hero, /<h1 class="sr-only"[^>]*>Awana Grand Prix sign-up<\/h1>/);
+  for (const f of ['index.html', 'app.js', 'gp.css', 'render.mjs']) assert.doesNotMatch(read(`grandprix/${f}`), /countdown|sticker|starburst|GP:STAR/i, f);
+});
+
+test('the "this wasn\'t me" page has the same torn top', () => {
+  const page = signupPage(read('grandprix/not-me/index.html'), T);
+  assert.ok(page.includes(`<path d="${tearPath()}"/>`) && !page.includes('<!--GP:'));
+  assert.match(read('build.mjs'), /'not-me', 'index\.html'\), signupPage\(/);
 });

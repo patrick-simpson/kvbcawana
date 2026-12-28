@@ -13,7 +13,8 @@
   <script type="module" src="notme.js"></script>
 </head>
 <body class="gp">
-  <header class="top">
+  <header class="top top--small">
+    <svg class="tear" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><path d="<!--GP:TEAR-->"/></svg>
     <a class="mark" href="../" aria-label="Awana Grand Prix sign-up">
       <span class="mark-flag" aria-hidden="true"></span>
       <span class="mark-awana">AWANA</span>
@@ -23,11 +24,11 @@
   <main class="card" id="notme" aria-live="polite">
     <p id="loading">One moment.</p>
     <div id="question" hidden>
-      <h1>Cancel this Grand Prix sign-up?</h1>
+      <h1 class="h2">Cancel this Grand Prix sign-up?</h1>
       <p>Tap Cancel if you didn’t sign up for this. Your family’s details may have been filled in by someone else.</p>
     </div>
     <div id="result" hidden>
-      <h1 id="result-title" hidden></h1>
+      <h1 class="h2" id="result-title" hidden></h1>
       <p id="result-text"></p>
     </div>
     <ul id="cars" class="notme-cars" hidden></ul>

@@ -301,6 +301,7 @@ copyBible(path.join(classroomOut, 'bible'));
   cpSync(path.join(ROOT, 'site', 'grandprix', 'sheet'), path.join(out, 'sheet'), { recursive: true });
   // "This wasn't me" (owner 2026-12-12; the confirmation email's link, routes.md 10.35): one Cancel button.
   cpSync(path.join(ROOT, 'site', 'grandprix', 'not-me'), path.join(out, 'not-me'), { recursive: true });
+  writeFileSync(path.join(out, 'not-me', 'index.html'), signupPage(readFileSync(path.join(ROOT, 'site', 'grandprix', 'not-me', 'index.html'), 'utf8'), tokens));
 }
 
 // /presentation: the congregation deck (owner 2026-11-01; CLAUDE.md "Presentation",

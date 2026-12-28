@@ -143,7 +143,11 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await expect(page.locator('#form')).toBeVisible();
       await expect(page.locator('#deadline')).toHaveText('Sign-ups close Sat, Feb 27 at 4 PM.');
       await expect(page.locator('#done')).toBeHidden();
-      await expect(page.locator('#cd-days')).not.toHaveText('--');
+      // The top is the date and time and the closing line, nothing else to see (owner 2026-12-27);
+      // the day's name is for a screen reader.
+      await expect(page.locator('.hero-date')).toHaveText('Family race day: Sat, Mar 20 at 2 PM');
+      await expect(page.locator('.hero-date .sr-only')).toHaveText('Family race day:');
+      await expect(page.locator('.sticker, .countdown, [role="timer"]')).toHaveCount(0);
       await shot(page, `hero-${phone === 'Pixel 7' ? 'pixel7' : 'iphone14'}.png`);
       await expect(page.locator('.hero .script, .hero h1:not(.sr-only)')).toHaveCount(0);
       await page.fill('#r0-first', 'Zebulon');
@@ -193,6 +197,8 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await expect(page.locator('#done')).toBeVisible();
       // One short screen (owner 2026-12-27: "way too much text"): the numbers, one line about the email, the fee, the dates.
       await expect(page.locator('#done-title')).toHaveText('You’re in!');
+      await expect(page.locator('.hero-date')).toBeVisible();
+      await expect(page.locator('#deadline')).toBeHidden();
       expect((await page.locator('#done').innerText()).split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(110);
       // Numbers by league: Junior from 1, Senior from 50, the Adult League from 100.
       await expect(page.locator('#cars li b')).toHaveText(['#1', '#50', '#100']);
@@ -302,7 +308,6 @@ test.describe('Grand Prix with the service out of reach', () => {
     await expect(page.locator('#closed-title')).toHaveText('We can’t open your sign-up right now');
     await expect(page.locator('#form')).toBeHidden();
     await expect(page).toHaveURL(link);   // back in the address bar only while it has not opened
-    await expect(page.locator('.sticker')).toHaveText('SIGN-UPSOPEN');
     await noOverflow(page);
     // Still away: a reload is the family's own sign-up again, never a blank form.
     await page.reload();
@@ -370,7 +375,6 @@ test.describe('Grand Prix with the service out of reach', () => {
     w.down = true;
     await page.goto(`${ORIGIN}/grandprix/`);
     await expect(page.locator('#closed-title')).toHaveText('We can’t reach the sign-up right now');
-    await expect(page.locator('.sticker')).toHaveText('SIGN-UPSOPEN');
     const calls = w.calls;
     // Back online straight away: it waits a little between its own tries.
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
@@ -411,6 +415,26 @@ test.describe('Grand Prix pages at 360 px', () => {
     await page.goto(`${ORIGIN}/grandprix/faq/`);
     await noOverflow(page);
     expect(await page.evaluate(() => window.__csp)).toEqual([]);
+  });
+
+  test('racer 1’s Adult: the word sits in the middle and the button keeps its width when tapped', async ({ page }) => {
+    const w = await world();
+    await serve(page, w);
+    await page.goto(`${ORIGIN}/grandprix/`);
+    const toggle = page.locator('.adult-toggle');
+    await expect(toggle).toBeVisible();
+    const box = () => toggle.evaluate((b) => {
+      const r = document.createRange();
+      r.selectNodeContents(b);
+      const [t, c] = [r.getBoundingClientRect(), b.getBoundingClientRect()];
+      return { width: c.width, off: Math.abs((t.left - c.left) - (c.right - t.right)) };
+    });
+    const before = await box();
+    expect(before.off).toBeLessThan(1);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(toggle).not.toHaveClass(/is-launch/);   // the tap's own squash is over
+    expect(await box()).toEqual(before);
   });
 
   test('closed after the deadline: says so and points at the FAQs', async ({ page }) => {

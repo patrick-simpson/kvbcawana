@@ -93,19 +93,6 @@ function fillTokens() {
   for (const sel of document.querySelectorAll('select[data-k="league"]')) fillLeagues(sel);
 }
 
-function tickCountdown() {
-  const c = gp.countdown(Date.now(), gp.raceAt(season));
-  if (c.done) {
-    $('countdown').replaceChildren(Object.assign(document.createElement('p'), { className: 'race-now', textContent: 'It’s family race day.' }));
-    return false;
-  }
-  $('cd-days').textContent = String(c.days);
-  $('cd-hours').textContent = String(c.hours).padStart(2, '0');
-  $('cd-minutes').textContent = String(c.minutes).padStart(2, '0');
-  $('cd-seconds').textContent = String(c.seconds).padStart(2, '0');
-  return true;
-}
-
 // ── racers ──────────────────────────────────────────────────────────────────
 
 const typedRows = () => rows.filter((r) => !r.sib);
@@ -917,17 +904,12 @@ function waiting(words) {
 
 function closed(why) {
   waiting('');
-  const unreachable = why === 'unavailable' || why === 'link-unavailable';
-  $('try-again').hidden = !unreachable;
+  $('try-again').hidden = why !== 'unavailable' && why !== 'link-unavailable';
   const w = closedWords(why, seasonTokens(season, gp).closes);
   $('closed-title').textContent = w.title;
   $('closed-text').textContent = w.text;
   $('closed').hidden = false;
   $('form').hidden = true;
-  // Out of reach is not closed: the badge stays "SIGN-UPS OPEN".
-  if (unreachable) return;
-  const t = document.querySelectorAll('.sticker text');
-  if (t.length === 2) { t[0].textContent = why === 'not-set-up' ? 'OPENING' : 'SEE YOU'; t[1].textContent = why === 'not-set-up' ? 'SOON' : 'THERE'; }
 }
 
 function storedNotice() {
@@ -944,9 +926,6 @@ async function start() {
   // A private link opened on this same page (the kept link, a pasted one): start again with it.
   window.addEventListener('hashchange', () => { if (parseEditHash(location.hash)) location.reload(); });
   fillTokens();
-  if (tickCountdown()) {
-    const timer = setInterval(() => { if (!tickCountdown()) clearInterval(timer); }, 1000);
-  }
   $('add').addEventListener('click', () => addRacer({}, { focus: true, animate: true }));
   $('add-parent').addEventListener('click', openParents);
   for (const b of document.querySelectorAll('[data-not-mine]')) b.addEventListener('click', notMyFamily);

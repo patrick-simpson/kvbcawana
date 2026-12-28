@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  GP_CT_B64, GP_PAD, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, addDays, checkSignup, churchDate, churchMs, closesAt, countdown,
+  GP_CT_B64, GP_PAD, GP_RACERS_PER_SIGNUP, GP_SEASON_DEFAULT, addDays, checkSignup, churchDate, churchMs, closesAt,
   GP_FORWARD_WORDS, GP_NOT_ME_WORDS, csvCell, dayWords, deadlineWords, feeWords, gpMail, icsFor, isDate, leagueFor, minutesBefore, nextSteps, plainOf, purgeAt, raceAt, rangeWords,
   choiceFrom, choiceOf, leagueChoices, paysFee, sanitizeSeason, signupState, timeWords,
 } from './grandPrix.js';
@@ -86,11 +86,6 @@ describe('Grand Prix: time at the church', () => {
     expect(signupState(S, { now, open: false }).why).toBe('closed');
     expect(signupState(S, { now, racers: 400 }).why).toBe('full');
     expect(signupState(S, { now: closesAt(S) }).why).toBe('deadline');
-  });
-
-  it('counts down to race day', () => {
-    expect(countdown(raceAt(S) - (2 * 86400 + 3 * 3600 + 4 * 60 + 5) * 1000, raceAt(S))).toEqual({ days: 2, hours: 3, minutes: 4, seconds: 5, done: false });
-    expect(countdown(raceAt(S) + 1000, raceAt(S)).done).toBe(true);
   });
 });
 

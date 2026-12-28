@@ -300,12 +300,6 @@ export function deadlineWords(season, now) {
   return `Sign-ups close ${when} at ${timeWords(at)}.`;
 }
 
-/** Days, hours, minutes, seconds to an instant (all 0 once it has passed). @param {number} now @param {number} at */
-export function countdown(now, at) {
-  const s = Math.max(0, Math.floor((at - now) / 1000));
-  return { days: Math.floor(s / 86400), hours: Math.floor(s / 3600) % 24, minutes: Math.floor(s / 60) % 60, seconds: s % 60, done: s === 0 };
-}
-
 // ── the form ────────────────────────────────────────────────────────────────
 
 const EMAIL_RE = /^[^\s@<>,;:"()[\]\\]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$/;
