@@ -138,7 +138,7 @@ const sameCars = (a, b) => a.length === b.length && a.every((c, i) => (c?.n ?? n
 const keysOf = (rec, cars) => cars.map((c, i) => (typeof c.n === 'number' ? String(c.n) : (rec.tags[i] ||= `x${(rec.seq += 1)}`)));
 
 /**
- * The record of a sign-up that has none. One printed by the Worker of before 2026-12-28 has its cars taken as
+ * The record of a sign-up that has none. One printed by the Worker of before the 2026-12-27 fix has its cars taken as
  * printed, unless it was changed after that: then nobody knows, nothing is printed and the card says to check.
  * @param {any} st @param {any} entry
  */
@@ -568,7 +568,7 @@ export class GpJobs {
   }
 
   /**
-   * Until 2026-12-28 the page left the brothers and sisters tapped from the family on file out of
+   * Until 2026-12-27 the page left the brothers and sisters tapped from the family on file out of
    * the print, the Drive copies and the spreadsheet (it never sent their picks). Each sign-up
    * printed before then is looked at ONCE: the names its confirmation to the family listed are
    * still kept sealed for the reminders (gpreminder.js `home`: the matched child, then the tapped
@@ -660,7 +660,7 @@ export class GpJobs {
         // Fewer race sheets than cars, from a job that does not say which (`noSheet`): the leaders' card says how many.
         const short = Number.isInteger(b?.sheets) && !(job.sheets && Array.isArray(b?.noSheet)) ? (job.entry?.cars || []).length - b.sheets : 0;
         if (next.print === 'sent' && short > 0) next.short = short; else delete next.short;
-        // Sent by the Worker of before 2026-12-28 and changed since: its sheets are known as `old` (newRec).
+        // Sent by the Worker of before the 2026-12-27 fix and changed since: its sheets are known as `old` (newRec).
         if (!job.sheets) { job.sheets = Object.keys(st.cars[job.signup]?.sheets || {}).map((k) => [job.signup, k]); job.id = 'old'; }
       }
       if (job.first) next.print = pick(b?.print) || 'failed';

@@ -6,7 +6,7 @@
 /**
  * "Printed ✓", "Printed, but 2 race sheets are missing (#3, #50). Print them below." (with no stack printed yet: "2 race sheets are missing ..."; a failed one: "Print failed. 1 race sheet is ..."), "Printing…", "Print: not set up", "Print failed", or '' when nothing was asked.
  * `renamed`: whose name the family changed after the sheet printed: "Printed, then a name changed (#50). Print it again below."
- * `check`: changed by the Worker of before 2026-12-28 after it printed, so nobody knows if every sheet did.
+ * `check`: changed by the Worker of before the 2026-12-27 fix after it printed, so nobody knows if every sheet did.
  * @param {{ print?: string, short?: number, missing?: (number | null)[], check?: number, renamed?: (number | null)[], adding?: number } | undefined} st @param {boolean} ready the print token is set
  */
 export function printWords(st, ready) {

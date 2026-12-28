@@ -18,7 +18,7 @@
 //           "This wasn't me" cancel (`notMe`, worker/src/gpnotme.js): ONE page, CANCEL CAR #n in
 //           big letters (car numbers and leagues only), mailed to the downstairs Epson.
 //   leader  a leader's stack: print only.
-//   missing one racer left out of a print before 2026-12-28 (worker/src/gpjobs.js repair): the
+//   missing one racer left out of a print before the 2026-12-27 fix (worker/src/gpjobs.js repair): the
 //           sign-up's one car with no row gets the name the Worker sealed; one race sheet printed,
 //           saved to Drive, and its row written.
 // Every print email is blind-copied to the Awana mailbox (GP_BCC, owner 2026-12-27).
@@ -348,7 +348,7 @@ async function purgeDrive(env, job, dry, deps, get) {
 /**
  * Every racer of the sign-up with what the rows need. The numbers each had before (`from`, newest first, null =
  * had none) are the Worker's when it knows them; the page's own `prev` and `kept` are the last change's only,
- * and a page of before 2026-12-28 gives them by place, not by racer. @param {any} job @param {any} mine @param {any} fam */
+ * and a page of before the 2026-12-27 fix gives them by place, not by racer. @param {any} job @param {any} mine @param {any} fam */
 export function racersOf(job, mine, fam) {
   if (job.kind === 'cancel') return [];
   const cars = job.entry?.cars || [];

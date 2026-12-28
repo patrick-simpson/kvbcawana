@@ -2669,12 +2669,12 @@ of its own and cannot put files in a personal Gmail Drive.
   i}]`; the Worker opens the household (gplookup.js `unwrapHousehold`; same season, not expired, each pick in it, `i` one of THIS
   sign-up's cars) and seals `{racers: [{i, first, last, league, pays, car}], emails}` (the on-file addresses) WITH THE JOB'S KEY as
   the job's `extra`, deleted with the job. The page's picks come from its own rows (`gpPrintJob({picks})`): the record's `sib` is
-  the SEALED name and holds no pick (until 2026-12-28 the page looked for it there, so tapped children got no sheet, copy or row).
+  the SEALED name and holds no pick (until 2026-12-27 the page looked for it there, so tapped children got no sheet, copy or row).
   At most 16 picks. The job adds their sheets to the stack and saves them, and writes the address in the spreadsheet. No family is
   mailed a race sheet (owner 2026-12-27: the church prints them and hands them out); the old `POST /v1/grandprix/jobs/:id/mail` is
   gone, and a job queued before that hears 404, logs one line and still prints.
 - `done` carries `sheets` (race sheets in the stack) and, with fewer than the cars, `noSheet` (the places in the sign-up with no name): missing on the leaders' card.
-- `repair()` (GET /v1/grandprix, once per sign-up printed before 2026-12-28, marked in `gpjobs:state.checked` before the dispatch):
+- `repair()` (GET /v1/grandprix, once per sign-up printed before the 2026-12-27 fix, marked in `gpjobs:state.checked` before the dispatch):
   exactly one tapped child (the names kept sealed for the reminders) = a `missing` job; the job gives them the sign-up's one car with
   no row, prints that one sheet, saves the copy and the row. More than one = `short` only.
 - Every Grand Prix email is blind-copied to awana@kvbchurch.org (owner 2026-12-27): `worker/src/gpbcc.js withBcc` on every Graph
@@ -2695,7 +2695,7 @@ of its own and cannot put files in a personal Gmail Drive.
   a new sheet), marks them BEFORE the dispatch in the same synchronous step, and puts their places on the job as `printCars`. The job
   prints ONE stack, a cover and those sheets only. It counts as one print of the day; past a cap the update goes without printing and the
   cars are `due`. A change that adds no unprinted car prints nothing. A sign-up never printed at all gets every car (then its first stack is
-  refused `printed`); one printed before the cars were kept (2026-12-28) has its cars taken as printed; if it was
+  refused `printed`); one printed before the cars were kept (2026-12-27) has its cars taken as printed; if it was
   changed after that, on the Worker of before, nobody knows: nothing is printed by a guess and the card says to check (`check`). `grandprix.js change` calls `keepPrinted` before and `carsChanged` after it. A racer without a number is followed by their place in the sign-up: the PUT says each one's place before it
   (`racers[].was`, null for a new racer); from a page that says nothing the league's first ones are taken as the kept ones. A racer taken off is forgotten.
   A kept racer who was tapped has no name in a change: the job reads it from their row in the spreadsheet, by the numbers they had before (`entry.cars[].from`, newest first, null = had none:
@@ -2729,12 +2729,12 @@ of its own and cannot put files in a personal Gmail Drive.
 
 | Route | Auth | Body | Answer |
 |---|---|---|---|
-| `POST /v1/grandprix/jobs` | public + `X-GP-Token` | `{signup, kind: 'print'\|'update', chars, pages}` | `{id, upload, parts, partChars}`; 409 `printed`; 400 `pages`/`size`; 429 `busy`; 503 `not-configured` |
-| `POST /v1/grandprix/jobs/leader` | session | `{kind: 'leader', chars, pages, cars?: [{signup, n, i, at}]}` | as above |
-| `PUT /v1/grandprix/jobs/:id/:n` | public (the upload's secret) | `{upload, d}` | `{next}` |
-| `POST /v1/grandprix/jobs/:id/send` | public (the upload's secret) | `{upload, key, household?, sibs?, cars?, at?}` | `{ok, family: 'added'\|'none'}`; 409 `printed`/`busy`/`changed-again`; 502 dispatch |
-| `GET /v1/grandprix/jobs/status` | session | | `{ready, signups: {id: {print, drive, sheet, at, short?, missing?, adding?, check?, renamed?}}, leader, today, limits}`: no names |
-| `GET /v1/grandprix/jobs/:id` | machine (`PRINT_FETCH_TOKEN`/`HANDBOOK_TOKEN`) | | `{kind, signup, pages, season, entry: {at, build, cars: [{n, league, fee, from?, only?}]}, ct, extra, printCars?}` |
+| `POST /v1/grandprix/jobs` | public + `X-GP-Token` | `{signup, kind: 'print'\|'update', chars, pages}` (`pages`: a print's, cover included; an update has none) | `{ok, id, upload, parts, partChars}`; 409 `printed`; 400 `bad`/`pages`/`size`; 404/429 `locked` as 10.30's; 429 `busy`; 503 `not-configured` |
+| `POST /v1/grandprix/jobs/leader` | session | `{kind: 'leader', chars, pages, cars?: [{signup, n, i, at}]}` | as above; 400 `pages`/`size`; 429 `busy` |
+| `PUT /v1/grandprix/jobs/:id/:n` | public (the upload's secret) | `{upload, d}` | `{ok, next}`; 404 `no-upload`; 409 `order` (`next`); 400 `size` |
+| `POST /v1/grandprix/jobs/:id/send` | public (the upload's secret) | `{upload, key, household?, sibs?, cars?, at?}` | `{ok, family: 'added'\|'none'}`; 400 `parts`/`bad-key`; 404 `no-upload`/`not-found`; 409 `printed`/`busy`/`changed-again`; 502 dispatch |
+| `GET /v1/grandprix/jobs/status` | session | | `{ready, signups: {id: {print, drive, sheet, at, short?, missing?, adding?, check?, renamed?}}, leader, drive: {season, deleteOn, state, deletedAt}, today, limits}`: no names |
+| `GET /v1/grandprix/jobs/:id` | machine (`PRINT_FETCH_TOKEN`/`HANDBOOK_TOKEN`) | | `{kind: 'print'\|'update'\|'cancel'\|'leader'\|'missing'\|'purge', signup, pages, season, entry: {at, build, cars: [{n, league, fee, from?, only?}]}, ct, extra, printCars?, notMe?}` (a `purge`'s `entry` is `{season}`, a leader's null); 404 `no-job`; 410 `gone` |
 | `POST /v1/grandprix/jobs/:id/done` | machine | `{print, drive, sheet, sheets?, noSheet?}` | `{ok}`; the job is deleted |
 
 Tests `worker/test/gpjobs.test.js`, `scripts/grandprix/test/` (ci job `grandprix-jobs`: the stack, the rows, the JWT, a stand-in

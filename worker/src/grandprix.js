@@ -610,7 +610,7 @@ export function mountGrandPrix(registry, core) {
   const gp = () => core.grandPrix;
   const tokenOf = (/** @type {Request} */ request) => request.headers.get('X-GP-Token');
   registry.add('GET', '/v1/grandprix', 'public', async () => {
-    await core.gpJobs?.repair();   // sheets left out of a print before 2026-12-28 (gpjobs.js; once, never throws)
+    await core.gpJobs?.repair();   // sheets left out of a print before the 2026-12-27 fix (gpjobs.js; once, never throws)
     return json(await gp().publicView());
   });
   registry.add('POST', '/v1/grandprix/signups', 'public', async ({ body, ip }) => gp().create(await body(GP_BODY_MAX), ip));
