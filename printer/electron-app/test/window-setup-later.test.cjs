@@ -5,7 +5,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { setUp, answers, newComputer, computer, words, plain } = require('./window-computer.cjs');
-const { told } = require('./window-states.cjs');
+const { told, ONE } = require('./window-states.cjs');
 
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
@@ -231,6 +231,91 @@ describe('is it ready for club?', () => {
     assert.equal(none.at(), 'printer');
   });
 
+  it('whatever keeps the name tags from printing has its line and its button, and the test tag is not the yellow one then', async () => {
+    const well = [['ready', 'Sign in: Signed in.'], ['ready', 'Label printer: D450 BT is chosen.'], ['ready', 'Which TV: Lobby TV is connected.']];
+    const yellow = (w) => w.button('Print a test tag').className.split(' ').includes('main');
+    // [what is so, the answer's lines that are here too and the button in each, one press and what it sends (or the
+    // help card it opens), is the test tag yellow?]
+    for (const [name, more, press, sends, tag] of /** @type {[string, string[][], string, any, boolean][]} */ ([
+      ['both:stopped', [['Name tags', 'Start printing']], 'Start printing', ['start-printing'], false],
+      ['both:failing', [['Name tags', 'Fix it']], 'Fix it', ['fix-printer'], false],
+      ['both:wrongdate', [['Name tags', 'Write tags by hand']], 'Write tags by hand', 'A child at the door always gets a tag.', false],
+      ['both:offline', [['Internet', 'Look again'], ['Name tags', 'Show me how']], 'Show me how', 'The internet is down.', false],
+      ['both:service', [['Internet', 'Look again'], ['Name tags', 'Show me how']], 'Look again', ['look-again'], false],
+      ['both:offlineday', [['Internet', 'Look again'], ['Name tags', '']], 'Look again', ['look-again'], false],
+      ['both:practice', [['Name tags', 'Open the settings page']], 'Open the settings page', ['open-settings-page'], true],
+      ['both:check+practice', [['Name tags', 'I looked at it'], ['Name tags', 'Open the settings page']], 'I looked at it', ['looked-at-printer'], true],
+      ['both:tvgone+practice', [['Name tags', 'Open the settings page']], 'Open the settings page', ['open-settings-page'], true],
+    ])) {
+      const w = await setUp(computer(), 'check');
+      assert.deepEqual([lines(w), yellow(w)], [well, true]);
+      await w.state(told(name));
+      const { rows } = told(name).answer;
+      const theirs = more.map(([job, does], i) => {
+        const row = rows.filter((one) => one.job === job)[more.slice(0, i).filter(([other]) => other === job).length];
+        return [row.level, `${job}: ${row.text}${does}`];
+      });
+      assert.deepEqual(lines(w), [well[0], well[1], ...theirs, well[2]], name);
+      assert.equal(yellow(w), tag, name);
+      await w.state(told('both:printing'));                 // a normal evening
+      assert.deepEqual([lines(w), yellow(w)], [well, true], name);
+      await w.state(told(name));
+      await w.press(press);
+      if (typeof sends === 'string') assert.deepEqual([w.at(), w.title(), w.did.acts], ['help', sends, []], name);
+      else assert.deepEqual(w.did.acts, [sends], name);
+    }
+  });
+
+  it('no state of the app leaves only green lines when no tag can come, and no button is there twice', async () => {
+    for (const id of Object.keys(ONE)) for (const name of [`both:${id}`, `both:${id}+off`, `both:${id}+offlineday`]) {
+      const { answer } = told(name);
+      const w = await setUp(computer(), 'check');
+      await w.state(told(name));
+      const seen = lines(w);
+      const held = answer.rows.some((row) => ['stopped', 'look'].includes(row.level) && ['Name tags', 'Label printer', 'Internet'].includes(row.job));
+      if (held) assert.ok(seen.some(([level]) => level === 'stopped' || level === 'look'), `${name}: ${JSON.stringify(seen)}`);
+      if (answer.rows.some((row) => row.job === 'Name tags' && row.level === 'stopped')) assert.equal(w.button('Print a test tag').className, 'btn', name);
+      const buttons = w.page().querySelector('.jobs-check').querySelectorAll('button').map((b) => b.textContent);
+      assert.equal(new Set(buttons).size, buttons.length, `${name}: ${buttons}`);
+    }
+  });
+
+  it('a sign-in that is out says so once, and its button is the question, from this page and back to it', async () => {
+    const out = await setUp(computer({ signedIn: 'out' }), 'check');
+    await out.state(told('both:signedout'));
+    assert.deepEqual(lines(out).slice(0, 3), [['stopped', 'Sign in: Signed out. Name tags will not print until someone signs in.Sign in'],
+      ['ready', 'Label printer: D450 BT is chosen.'], ['stopped', 'Name tags: Waiting for someone to sign in.']]);
+    const unsure = await setUp(computer({ signedIn: 'not known' }), 'check');
+    await unsure.state(told('both:signedout'));
+    assert.deepEqual(lines(unsure)[2], ['stopped', 'Name tags: Waiting for someone to sign in.Sign in']);
+    await unsure.press('Sign in');
+    assert.deepEqual([unsure.at(), unsure.did.acts], ['sign', []]);
+    await unsure.key('Escape');
+    assert.equal(unsure.at(), 'check');
+  });
+
+  it('while the app is still looking it says so, but not over the question about the test tag', async () => {
+    const w = await setUp(computer(), 'check');
+    await w.state(told('both:checking'));
+    assert.deepEqual(lines(w).slice(2, 4), [['working', 'Internet: Checking.'], ['working', 'Name tags: Checking.']]);
+    await w.press('Print a test tag');
+    assert.equal(lines(w).length, 3, 'the lines over Yes and No stay where they are');
+    await w.state(told('both:stopped'));
+    assert.deepEqual(lines(w)[2], ['stopped', 'Name tags: Stopped.Start printing']);
+  });
+
+  it('when the app asks for a test tag itself, that button is there once; and nothing is pressed during an update', async () => {
+    const ask = structuredClone(told('both:practice'));
+    ask.answer.button = { action: 'print-test-tag', value: null, label: 'Print a test tag' };
+    const w = await setUp(computer(), 'check');
+    await w.state(ask);
+    assert.equal(w.page().querySelectorAll('button').filter((b) => b.textContent === 'Print a test tag').length, 1);
+    assert.ok(w.button('Print a test tag').className.includes('main'));
+    await w.state(told('both:updating+off+practice'));
+    assert.equal(w.page().querySelector('.jobs-check').querySelectorAll('button').length, 0);
+    assert.equal(w.button('Print a test tag').className, 'btn');
+  });
+
   it('a press that did not work says so under the list', async () => {
     const w = await setUp(computer(), 'check', '', { act: () => ({ ok: false, say: 'The app is fixing it already. Give it a minute.', page: '', card: '' }) });
     await w.state(told('both:off'));
@@ -250,6 +335,8 @@ describe('is it ready for club?', () => {
     const tv = await setUp(computer({ roles: { print: false, display: true } }), 'check');
     assert.deepEqual(lines(tv).map(([, line]) => line), ['Sign in: Signed in.', 'Which TV: Lobby TV is connected.']);
     assert.equal(tv.button('Print a test tag'), null);
+    await tv.state(told('tv:tvoffline'));
+    assert.match(lines(tv)[1].join(' '), /^look Internet: .+Look again$/);
     await tv.press('Done');
     assert.equal(tv.at(), 'home');
   });

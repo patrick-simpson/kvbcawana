@@ -2,7 +2,8 @@
 // tap changes one thing; and "Check it over", which is two pages in one:
 //
 //   the first time, before Finish   all the answers, each a tap away from being changed, and Finish
-//   from then on                    is it ready for club? Signed in, the printer, the TV; then a test tag,
+//   from then on                    is it ready for club? Signed in, the printer, the TV, and whatever else keeps
+//                                   the name tags from printing; then a test tag,
 //                                   which a person sends and a person answers for: nobody can see it from here
 //
 // Neither ever closes by itself.
@@ -100,24 +101,46 @@ function readyPage(app, card) {
     if (is !== 'out') return jobRow('unknown', say.rowSign, say.readyWait);
     return jobRow(roles.print ? 'stopped' : 'look', say.rowSign, roles.print ? say.readyOut : say.readyOutTv, change('sign', SAY.signIn));
   }
-  /** What the app itself knows about the printer (not connected, jammed, out of labels), when that is not good. */
-  const trouble = () => state.answer.rows.find((row) => row.job === say.rowPrinter && row.level !== 'ready');
+  /** What the answer says of a job, by its name there, while that is not well. */
+  const notWell = (job) => state.answer.rows.filter((row) => row.job === job && row.level !== 'ready');
+  /** What the app itself knows about the printer (not connected, jammed, out of labels). */
+  const trouble = () => notWell(say.rowPrinter)[0];
   /** A test tag may well come out: it is worth the yellow button. */
-  const mayPrint = () => !trouble() || (trouble().level === 'working' && state.answer.id !== 'fixing');
-  /** That trouble in a line, with the button Home has for it. When the printer is what Home speaks of, it is Home's big one. */
-  function troubleRow({ level, text, action }) {
-    const does = action || (level === 'working' ? null : state.answer.button);
-    return jobRow(level, say.rowPrinter, text, does && (does.action === 'set-up' ? change('printer', does.label) : button(does.label, () => press(does), { look: 'small', key: 'printer' })));
+  const mayPrint = () => !['fixing', 'updating'].includes(state.answer.id)
+    && !notWell(say.rowPrinter).some((row) => row.level !== 'working') && !notWell(say.rowTags).some((row) => row.level === 'stopped');
+  /** What Home has to press for a line of the answer. The line that Home speaks of has none of its own: then it is the big one. */
+  const doesFor = ({ level, action }) => (state.answer.id === 'updating' ? null : action || (level === 'working' ? null : state.answer.button));
+  /** Such a line here, with that button. A question of the setup opens from here, and comes back here. */
+  function answerRow(row, key, does = doesFor(row)) {
+    const q = does && { 'set-up': 'printer', 'sign-in': 'sign' }[does.action];
+    return jobRow(row.level, row.job, row.text, does && (q ? change(q, does.label) : button(does.label, () => press(does), { look: 'small', key })));
+  }
+  /**
+   * The internet and the name tags: a line only while they are not well. A tag that is printing is a normal evening,
+   * and while a person looks for the test tag no line comes and goes for a short look of the app. No button twice.
+   */
+  function alsoWrong() {
+    const isPrinting = ({ action }) => (action ? action.action === 'open-checkin' : PRINTING_IS_FINE.includes(state.answer.id));
+    const same = (does) => does.action + does.value;
+    const there = [trouble() && doesFor(trouble())].filter(Boolean).map(same);
+    if (Setup.now.signedIn === 'out') there.push(same({ action: 'sign-in', value: null }));
+    there.push(same({ action: 'print-test-tag', value: null }));       // it stands under the list
+    return [...notWell(say.rowNet), ...notWell(say.rowTags)].filter((row) => row.level !== 'working' || !(asking || isPrinting(row))).map((row, i) => {
+      const does = doesFor(row);
+      const twice = does && there.includes(same(does));
+      if (does) there.push(same(does));
+      return answerRow(row, `also ${i}`, twice ? null : does);
+    });
   }
   function printer() {
     const name = Setup.now.printerName;
     if (!name) return jobRow('stopped', say.rowPrinter, say.isNone, change('printer', say.choose));
     if (printers === null) return jobRow('unknown', say.rowPrinter, say.readyWait);
-    if (!printers) return trouble() ? troubleRow(trouble()) : jobRow('look', say.rowPrinter, say.printersUnread, button(say.lookAgain, look, { look: 'small', key: 'printer' }));
+    if (!printers) return trouble() ? answerRow(trouble(), 'printer') : jobRow('look', say.rowPrinter, say.printersUnread, button(say.lookAgain, look, { look: 'small', key: 'printer' }));
     const found = printers.find((p) => p.name === name);
     if (!found) return jobRow('stopped', say.rowPrinter, fill(say.readyPrinterGone, { name }), change('printer', say.chooseOther));
     if (found.kind !== 'label') return jobRow('look', say.rowPrinter, fill(found.kind === 'sheet' ? say.readyPrinterPaper : say.readyPrinterOther, { name }), change('printer', say.chooseOther));
-    return trouble() ? troubleRow(trouble()) : jobRow('ready', say.rowPrinter, fill(say.readyPrinter, { name }));
+    return trouble() ? answerRow(trouble(), 'printer') : jobRow('ready', say.rowPrinter, fill(say.readyPrinter, { name }));
   }
   function tv() {
     const { monitors, monitorId, monitorGone } = Setup.now;
@@ -152,7 +175,7 @@ function readyPage(app, card) {
     if (asking) aloud(SAY.askTag);
   }
   function draw() {
-    redraw(list, [Setup.now, printers, state.answer.rows], () => [signedIn(), roles.print && printer(), roles.display && tv()]);
+    redraw(list, [Setup.now, printers, asking, state.answer], () => [signedIn(), roles.print && printer(), ...alsoWrong(), roles.display && tv()]);
     redraw(tag, [asking, mayPrint()], () => (!roles.print ? [] : asking
       ? [el('p', { class: 'ask' }, SAY.askTag), el('div', { class: 'btns' }, button(SAY.yes, () => app.go(home), { look: 'main' }), button(SAY.no, () => app.go('help', 'stopped')))]
       : [el('p', { class: 'ask' }, say.tryTag), el('div', { class: 'btns' }, button(SAY.testTag, sendTag, { look: mayPrint() ? 'main' : '', key: 'tag' }))]));
