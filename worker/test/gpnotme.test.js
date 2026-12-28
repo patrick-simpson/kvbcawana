@@ -126,9 +126,11 @@ describe('"This wasn\'t me": the link in the family\'s confirmation', () => {
     // Two mails: the family's (every address on file, the names), the owner's alert (awana@ and GP_ALERT_TO).
     const [fam, alert] = s.mails.slice(before);
     expect(fam.message.toRecipients.map((x) => x.emailAddress.address).sort()).toEqual(['dad.quill@example-work.org', 'madqf@gmail.com']);
+    expect(fam.message.bccRecipients).toEqual([{ emailAddress: { address: 'awana@kvbchurch.org' } }]);
     expect(fam.message.subject).toBe('Your Grand Prix sign-up was cancelled');
     expect(fam.message.body.content).toContain('Madison Quillfeather, Oliver Quillfeather');
     expect(alert.message.toRecipients.map((x) => x.emailAddress.address)).toEqual(['awana@kvbchurch.org', 'owner@example.org']);
+    expect(alert.message.bccRecipients).toBeUndefined();   // it is on the To line already
     expect(alert.message.body.content).toContain('Car #1');
     // The print job: a cancel job marked notMe.
     expect(s.dispatches).toHaveLength(1);

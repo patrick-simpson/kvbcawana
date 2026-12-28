@@ -98,7 +98,13 @@ async function serve(page, w) {
       else {
         const m = /^\/v1\/grandprix\/signups\/([^/]+)$/.exec(api);
         const mm = /^\/v1\/grandprix\/signups\/([^/]+)\/mail$/.exec(api);
-        if (api.startsWith('/v1/grandprix/jobs')) { w.jobs = [...(w.jobs || []), `${req.method()} ${api}`]; w.jobBodies = [...(w.jobBodies || []), body]; res = w.print ? w.print(req.method(), api, body) : Response.json({ error: 'not here' }, { status: 404 }); }
+        if (api.startsWith('/v1/grandprix/jobs')) {
+          // The print job's three calls, only written down (nothing prints): the start, the pieces, the send.
+          w.jobs = [...(w.jobs || []), `${req.method()} ${api}`];
+          w.jobBodies = [...(w.jobBodies || []), body];
+          if (api === '/v1/grandprix/jobs') { w.jobStart = body; res = Response.json({ ok: true, id: 'j'.repeat(16), upload: 'u'.repeat(22), parts: Math.ceil(body.chars / (96 * 1024)) }); }
+          else { if (api.endsWith('/send')) w.jobSend = body; res = Response.json({ ok: true }); }
+        }
         else if (mm && req.method() === 'POST') { w.mailed = [...(w.mailed || []), body]; res = await w.g.mailAfter(mm[1], tok, body, ip); }
         else if (m && req.method() === 'GET') res = await w.g.read(m[1], tok, ip);
         else if (m && req.method() === 'PUT') res = await w.g.change(m[1], tok, body, ip);
@@ -657,6 +663,12 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await expect(page.locator('#done-mail')).toHaveText('We emailed dad···@··· and mad···@gmail.com your car numbers and a link to make changes.');
       expect(w.sent.at(-1).message.attachments.filter((a) => a.contentType === 'application/pdf')).toEqual([]);
       expect(w.confirmed.picks).toHaveLength(2);
+      // The stack for the church's printer: the cover and a sheet for all three, the two tapped ones by their picks
+      // (owner 2026-12-27: "It looks like only one of their sheets generated and printed?").
+      await expect.poll(() => w.jobSend, { timeout: 15000 }).toBeTruthy();
+      expect(w.jobStart.pages).toBe(4);
+      expect(w.jobSend.sibs).toEqual(w.confirmed.picks.map((pick, n) => ({ pick, i: n + 1 })));
+      expect(w.jobSend.household).toBe(w.confirmed.household);
       expect(w.confirmed.skip).toBeUndefined();
       const mailTo = w.sent.at(-1).message.toRecipients.map((r) => r.emailAddress.address).sort();
       expect(mailTo).toEqual(['dad.stone@example-work.org', 'madstone@gmail.com']);
@@ -684,7 +696,6 @@ for (const [phone, device] of Object.entries(PHONES)) {
 
     test('a family on file changes its sign-up without typing an email; the stack is told who was picked', async ({ page }) => {
       const w = await world();
-      w.print = (method, api, body) => Response.json(api.endsWith('/jobs') ? { ok: true, id: 'a'.repeat(16), upload: 'u'.repeat(22), parts: Math.ceil(body.chars / (96 * 1024)) } : { ok: true });
       await serve(page, w);
       await page.goto(`${ORIGIN}/grandprix/`);
       await page.fill('#r0-first', 'Madison');
@@ -693,7 +704,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await page.locator('.sib-chip', { hasText: 'O···r' }).click();
       await page.locator('#contacts .contact-chip', { hasText: 'S···h' }).click();
       await page.click('#submit');
-      await expect(page.locator('#done-mail')).toHaveText('We emailed mad···@gmail.com your car numbers and a link to make changes.');
+      await expect(page.locator('#done-mail')).toHaveText('We emailed dad···@··· and mad···@gmail.com your car numbers and a link to make changes.');
       // No family gets a sheet of its own, so the leaders' stack has to hold the picked ones too: the
       // Worker names them from the pick, and hears which racers the browser drew.
       await expect.poll(() => (w.jobs || []).some((j) => j.endsWith('/send'))).toBe(true);
@@ -979,11 +990,14 @@ for (const [phone, device] of Object.entries(PHONES)) {
       // The picked chip says who: no name box under it.
       await expect(page.locator('#p-name')).toHaveValue('D···l Stonebridge');
       await expect(page.locator('#p-name')).toBeHidden();
-      await expect(page.locator('#p-email-onfile-words')).toHaveText('We’ll email dad···@···.');
+      await expect(page.locator('#p-email-onfile-words')).toHaveText('We’ll email dad···@··· and mad···@gmail.com.');
       await page.click('#submit');
       await expect(page.locator('#done')).toBeVisible();
       expect(w.confirmed.contact).toBeTruthy();
-      expect(w.sent.at(-1).message.toRecipients).toEqual([{ emailAddress: { address: 'dad.stone@example-work.org' } }]);
+      // Both parents on file get it, whoever was picked (owner 2026-12-27).
+      const to = w.sent.at(-1).message.toRecipients.map((r) => r.emailAddress.address);
+      expect(to).toContain('dad.stone@example-work.org');
+      expect(to).toHaveLength(2);
       const list = (await w.storage.get('gp:list:2027')).list;
       const lead = await openAsLeaders(w.gpRing, list[0].id, (await w.storage.get(`gp:s:${list[0].id}`)).leaders);
       expect(lead.parent.name).toBe('D···l Stonebridge');
@@ -1127,7 +1141,8 @@ for (const [phone, device] of Object.entries(PHONES)) {
       for (const el of await page.locator('#done button:visible, #done a:visible').all()) expect(Math.round((await el.boundingBox()).height)).toBeGreaterThanOrEqual(44);
       // The FAQ opens beside this screen: the leaders' sheets may still be on their way from here.
       await expect(page.locator('#done a[href="faq/"]')).toHaveAttribute('target', '_blank');
-      await expect.poll(() => (w.jobs || []).length).toBeGreaterThan(0);
+      // Waited for to its last call.
+      await expect.poll(() => (w.jobs || []).some((j) => j.endsWith('/send')), { timeout: 20_000 }).toBe(true);
       expect(w.jobs[0]).toMatch(/^POST \/v1\/grandprix\/jobs/);
       expect(w.mailed).toBeUndefined();   // no second email with sheets
       const [d] = await Promise.all([page.waitForEvent('download'), page.click('#calendar')]);

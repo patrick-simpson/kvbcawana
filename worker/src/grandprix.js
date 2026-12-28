@@ -24,6 +24,7 @@
 
 import { Doc } from './doc.js';
 import { deviceName } from './device.js';
+import { withBcc } from './gpbcc.js';
 import { fail, json } from './http.js';
 import { netOf } from './netof.js';
 import { safeEqual } from './crypto.js';
@@ -250,13 +251,13 @@ export class GrandPrix {
       const link = `https://awana.kvbchurch.org/grandprix/#edit=${entry.id}.${token}.${mail.key}`;
       const m = gpMail({ season, cars: entry.cars, build: entry.build, link, changed, now });
       const r = await inTime(cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
-        saveToSentItems: false,   // the private link is not left in the shared mailbox
-        message: {
+        saveToSentItems: false,   // nothing in Sent Items: the Awana mailbox gets its one copy as the bcc (gpbcc.js)
+        message: withBcc({
           subject: m.subject,
           body: { contentType: 'html', content: m.html },
           toRecipients: [{ emailAddress: { address: cleanEmail(mail.email) } }],
           attachments: [icsAttachment(season, entry, now)],
-        },
+        }),
       }));
       if (!r.ok) this.log(`[grandprix] the confirmation email was not sent (${r.status})`);
       return r.ok ? 'sent' : 'failed';
@@ -546,7 +547,10 @@ export async function inTime(sending) {
 export function mountGrandPrix(registry, core) {
   const gp = () => core.grandPrix;
   const tokenOf = (/** @type {Request} */ request) => request.headers.get('X-GP-Token');
-  registry.add('GET', '/v1/grandprix', 'public', async () => json(await gp().publicView()));
+  registry.add('GET', '/v1/grandprix', 'public', async () => {
+    await core.gpJobs?.repair();   // sheets left out of a print before 2026-12-28 (gpjobs.js; once, never throws)
+    return json(await gp().publicView());
+  });
   registry.add('POST', '/v1/grandprix/signups', 'public', async ({ body, ip }) => gp().create(await body(GP_BODY_MAX), ip));
   registry.add('GET', '/v1/grandprix/signups/:id', 'public', async ({ params, request, ip }) => gp().read(params.id, tokenOf(request), ip));
   registry.add('PUT', '/v1/grandprix/signups/:id', 'public', async ({ params, request, body, ip }) => gp().change(params.id, tokenOf(request), await body(GP_BODY_MAX), ip));

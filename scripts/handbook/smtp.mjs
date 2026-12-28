@@ -88,10 +88,12 @@ export function buildMessage({ from, to, subject, attachments, date = new Date()
  * connection, a bad reply to the final ".") has `afterData = true`: the mail
  * may already have been taken, so the caller must not send it again.
  * `connect` is for the tests (a plain socket to a stand-in server).
- * @param {{ host?: string, port?: number, user: string, pass: string, from: string, to: string, message: string, timeoutMs?: number, connect?: () => import('node:net').Socket }} o
+ * `bcc`: a second mailbox given the same message (no header names it). A server that refuses it
+ * does not stop the mail to `to`.
+ * @param {{ host?: string, port?: number, user: string, pass: string, from: string, to: string, bcc?: string, message: string, timeoutMs?: number, connect?: () => import('node:net').Socket }} o
  */
-export function sendMail({ host = 'smtp.gmail.com', port = 465, user, pass, from, to, message, timeoutMs = 60_000, connect }) {
-  if (!ADDRESS_RE.test(from) || !ADDRESS_RE.test(to)) return Promise.reject(new Error('bad-address'));
+export function sendMail({ host = 'smtp.gmail.com', port = 465, user, pass, from, to, bcc, message, timeoutMs = 60_000, connect }) {
+  if (!ADDRESS_RE.test(from) || !ADDRESS_RE.test(to) || (bcc && !ADDRESS_RE.test(bcc))) return Promise.reject(new Error('bad-address'));
   return new Promise((resolve, reject) => {
     const socket = connect ? connect() : tls.connect({ host, port, servername: host });
     let buf = '';
@@ -134,6 +136,7 @@ export function sendMail({ host = 'smtp.gmail.com', port = 465, user, pass, from
       await step(`AUTH PLAIN ${Buffer.from(`\0${user}\0${pass}`).toString('base64')}`, [235], 'auth');
       await step(`MAIL FROM:<${from}>`, [250], 'mail-from');
       await step(`RCPT TO:<${to}>`, [250, 251], 'rcpt-to');
+      if (bcc) await step(`RCPT TO:<${bcc}>`, [250, 251, 450, 451, 452, 550, 551, 552, 553, 554], 'rcpt-bcc');
       await step('DATA', [354], 'data');
       // Dot-stuffing: a line starting with "." gets one more.
       const body = message.replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..');

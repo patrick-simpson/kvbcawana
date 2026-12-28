@@ -69,7 +69,8 @@ async function setup({ env = READY, dispatchStatus = 204 } = {}) {
   return { core, storage, dispatches, mails, raw, callAs, machine, session, signUp, tick: (ms) => { t += ms; }, now: () => t, setDispatch: (n) => { dstatus = n; } };
 }
 
-const record = () => [{ first: 'Zebulon', last: 'Racewell', league: 'junior', pays: false }, { sib: { pick: 'P'.repeat(22) }, mask: 'O···r', league: 'senior' }];
+const record = () => [{ first: 'Zebulon', last: 'Racewell', league: 'junior', pays: false }, { sib: { v: 1, epk: 'E', iv: 'I', ct: 'C' }, mask: 'O···r', league: 'senior' }];   // as the page makes it: the sealed name, no pick
+const PICKS = [undefined, 'P'.repeat(22)];
 const carsOf = async (s, id) => (await s.core.grandPrix.list(GP_SEASON_DEFAULT.season)).data.list.find((e) => e.id === id).cars;
 const jobOf = (d) => { const [id, key] = d.body.inputs.gp_job.split('.'); return { id, key }; };
 
@@ -162,14 +163,14 @@ describe('the Grand Prix print job', () => {
     expect((await start({ chars: 400, pages: 42 })).body.reason).toBe('pages');   // the cover and 40 racers' sheets: 41 at most
     expect((await start({ chars: 400, pages: 1 })).body.reason).toBe('pages');
     expect((await start({ chars: 9 * 1024 * 1024, pages: 2 })).body.reason).toBe('size');
-    // Six prints from one network in a day; the seventh is refused.
+    // As many prints from one network in a day as it may sign up; the next is refused.
     for (let i = 0; i < GP_PRINTS_PER_NET_DAY; i += 1) {
       const x = await s.signUp([['junior', false]]);
       expect(await gpPrintJob({ call: s.callAs(x.token, '10.9.9.9'), id: x.id, season: GP_SEASON_DEFAULT, kit, racers: [record()[0]], cars: await carsOf(s, x.id) })).toBe('sent');
     }
     const late = await s.signUp([['junior', false]]);
     expect(await gpPrintJob({ call: s.callAs(late.token, '10.9.9.9'), id: late.id, season: GP_SEASON_DEFAULT, kit, racers: [record()[0]], cars: await carsOf(s, late.id) })).toBe('busy');
-  });
+  }, 30_000);   // twenty real stacks are drawn
 
   it('a dispatch GitHub refuses: marked failed, and still never printed twice', async () => {
     const s = await setup({ dispatchStatus: 401 });
@@ -189,7 +190,7 @@ describe('the Grand Prix print job', () => {
       s: GP_SEASON_DEFAULT.season, x: s.now() + 3600_000, e: ['madqf@gmail.com'],
       k: [{ p: 'A'.repeat(22), n: 'Zebulon Racewell' }, { p: 'P'.repeat(22), n: 'Oliver Quillfeather' }],
     });
-    expect(await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: record(), cars, household, now: new Date(START) })).toBe('sent');
+    expect(await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: record(), cars, picks: PICKS, household, now: new Date(START) })).toBe('sent');
     const { id, key } = jobOf(s.dispatches[0]);
     expect(everything(s.storage)).not.toMatch(plainWords(NAMES));
     const got = (await s.machine('GET', `/v1/grandprix/jobs/${id}`)).body;
@@ -200,9 +201,71 @@ describe('the Grand Prix print job', () => {
     // job from before asks for it and is told there is no such route; its outcome is still taken.
     expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/mail`, { key, files: ['JVBERi0='] })).status).toBe(404);
     expect(s.mails).toHaveLength(0);
-    expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/done`, { print: 'sent', drive: 'saved', mail: 'failed' })).status).toBe(200);
+    expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/done`, { print: 'sent', sheets: 2, drive: 'saved', mail: 'failed' })).status).toBe(200);
     expect((await s.core.gpJobs.status()).signups[su.id]).toEqual({ print: 'sent', drive: 'saved', at: s.now(), printedAt: s.now(), cars: [1, 50] });
     expect(s.storage.map.has(`gpjob:j:${id}`)).toBe(false);   // the sealed family part goes with the job
+  });
+
+  it('a large family: every brother and sister picked gets a sheet, not only the first six', async () => {
+    const s = await setup();
+    const kids = Array.from({ length: 8 }, (_, i) => ({ p: String(i).repeat(22), n: `Kid${i} Quillfeather` }));
+    const su = await s.signUp([['junior', false], ...kids.map(() => ['junior', false])]);
+    const cars = await carsOf(s, su.id);
+    const household = await s.core.gpLookup.wrapHousehold({ s: GP_SEASON_DEFAULT.season, x: s.now() + 3600_000, e: ['madqf@gmail.com'], k: kids });
+    const racers = [record()[0], ...kids.map(() => record()[1])];
+    expect(await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers, cars, picks: [undefined, ...kids.map((k) => k.p)], household })).toBe('sent');
+    const { id, key } = jobOf(s.dispatches[0]);
+    const got = (await s.machine('GET', `/v1/grandprix/jobs/${id}`)).body;
+    expect(got.pages).toBe(10);
+    expect((await openWithKey(key, got.extra)).racers.map((r) => r.i)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect((await s.core.gpJobs.status()).signups[su.id].cars).toEqual(cars.map((c) => c.n));
+  });
+
+  it('fewer race sheets than cars: the leaders\u2019 status says how many are missing', async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false], ['senior', false], ['junior', false]]);
+    const cars = await carsOf(s, su.id);
+    expect(await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: [record()[0], record()[1], record()[1]], cars })).toBe('sent');
+    const { id } = jobOf(s.dispatches[0]);
+    await s.machine('POST', `/v1/grandprix/jobs/${id}/done`, { print: 'sent', sheets: 1, drive: 'saved', sheet: 'saved', mail: 'none' });
+    expect((await s.core.gpJobs.state()).status[su.id]).toMatchObject({ print: 'sent', short: 2 });
+  });
+
+  it('a print from before the picks were sent: the one tapped child is sent as a `missing` job, once', async () => {
+    const s = await setup();
+    const su = await s.signUp([['senior', false], ['junior', false]]);
+    const doc = await s.core.grandPrix.list(GP_SEASON_DEFAULT.season);
+    const entry = doc.data.list[0];
+    const hh = { e: ['madqf@gmail.com'], k: [{ p: 'A'.repeat(22), n: 'Zebulon Racewell' }, { p: 'P'.repeat(22), n: 'Oliver Quillfeather' }, { p: 'Q'.repeat(22), n: 'Not Tapped' }] };
+    await s.core.grandPrix.reminders.onFile(entry, hh, ['P'.repeat(22)]);
+    const st = await s.core.gpJobs.state();
+    st.printed[su.id] = s.now(); st.status[su.id] = { print: 'sent', drive: 'saved', sheet: 'saved' };
+    // Anyone opening the page starts it; twice at once is still one job.
+    await Promise.all([s.raw('GET', '/v1/grandprix'), s.raw('GET', '/v1/grandprix')]);
+    expect(s.dispatches).toHaveLength(1);
+    const { id, key } = jobOf(s.dispatches[0]);
+    const got = (await s.machine('GET', `/v1/grandprix/jobs/${id}`)).body;
+    expect(got).toMatchObject({ kind: 'missing', signup: su.id, ct: null, entry: { cars: [{ n: 50 }, { n: 1 }] } });
+    expect(await openWithKey(key, got.extra)).toEqual({ missing: { first: 'Oliver', last: 'Quillfeather' }, emails: ['madqf@gmail.com'] });
+    expect(everything(s.storage)).not.toMatch(plainWords(NAMES));
+    expect((await s.core.gpJobs.state()).status[su.id].short).toBe(1);
+    await s.machine('POST', `/v1/grandprix/jobs/${id}/done`, { print: 'sent', drive: 'saved', sheet: 'saved', mail: 'none' });
+    expect((await s.core.gpJobs.state()).status[su.id]).toMatchObject({ print: 'sent' });
+    expect((await s.core.gpJobs.state()).status[su.id].short).toBeUndefined();
+    s.core.gpJobs.repaired = false;   // the Worker started again
+    await s.raw('GET', '/v1/grandprix');
+    expect(s.dispatches).toHaveLength(1);
+  });
+
+  it('repair leaves alone a sign-up with nobody tapped, and one printed by the page of today', async () => {
+    const s = await setup();
+    const a = await s.signUp([['junior', false]]);
+    (await s.core.gpJobs.state()).printed[a.id] = s.now();
+    const b = await s.signUp([['junior', false], ['senior', false]]);
+    await s.core.grandPrix.reminders.onFile((await s.core.grandPrix.list(GP_SEASON_DEFAULT.season)).data.list[1], { e: ['madqf@gmail.com'], k: [{ p: 'A'.repeat(22), n: 'Zebulon Racewell' }, { p: 'P'.repeat(22), n: 'Oliver Quillfeather' }] }, ['P'.repeat(22)]);
+    expect(await gpPrintJob({ call: s.callAs(b.token), id: b.id, season: GP_SEASON_DEFAULT, kit, racers: record(), cars: await carsOf(s, b.id), picks: PICKS })).toBe('sent');
+    await s.raw('GET', '/v1/grandprix');
+    expect(s.dispatches).toHaveLength(1);
   });
 
   it('an expired or foreign household adds nobody', async () => {
@@ -210,7 +273,7 @@ describe('the Grand Prix print job', () => {
     const su = await s.signUp([['junior', false], ['senior', false]]);
     const cars = await carsOf(s, su.id);
     const household = await s.core.gpLookup.wrapHousehold({ s: GP_SEASON_DEFAULT.season, x: s.now() - 1, e: ['madqf@gmail.com'], k: [{ p: 'P'.repeat(22), n: 'Oliver Quillfeather' }] });
-    expect(await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: record(), cars, household })).toBe('sent');
+    expect(await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: record(), cars, picks: PICKS, household })).toBe('sent');
     const { id } = jobOf(s.dispatches[0]);
     expect((await s.machine('GET', `/v1/grandprix/jobs/${id}`)).body.extra).toBe(null);
     // Oliver has no sheet in that stack, and the leaders' card can tell.
@@ -225,17 +288,6 @@ describe('the Grand Prix print job', () => {
     const old = (method, p, body) => { const b = { ...body }; if (p.endsWith('/send')) delete b.typed; return call(method, p, b); };
     expect(await gpPrintJob({ call: old, id: su.id, season: GP_SEASON_DEFAULT, kit, racers: [record()[0]], cars })).toBe('sent');
     expect((await s.core.gpJobs.status()).signups[su.id].cars).toBeUndefined();
-  });
-
-  it('eight picked from the family on file are all named', async () => {
-    const s = await setup();
-    const picks = Array.from({ length: 8 }, (_, i) => String.fromCharCode(65 + i).repeat(22));
-    const su = await s.signUp([['junior', false], ...picks.map(() => ['senior', false])]);
-    const cars = await carsOf(s, su.id);
-    const household = await s.core.gpLookup.wrapHousehold({ s: GP_SEASON_DEFAULT.season, x: s.now() + 3600_000, e: ['madqf@gmail.com'], k: picks.map((p, i) => ({ p, n: `Kid${i} Quillfeather` })) });
-    const racers = [record()[0], ...picks.map((pick) => ({ sib: { pick }, mask: 'K', league: 'senior' }))];
-    expect(await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers, cars, household })).toBe('sent');
-    expect((await s.core.gpJobs.status()).signups[su.id].cars).toEqual(cars.map((c) => c.n));
   });
 
   it('a change sends an update job (no print, no PDF), capped per day; a cancel sends the car numbers only', async () => {

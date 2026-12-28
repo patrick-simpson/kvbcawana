@@ -23,14 +23,14 @@ The page: awana.kvbchurch.org/grandprix/ (`site/grandprix/`; `/grand-prix` redir
 |---|---|---|---|---|---|
 | Child's first/last name, age | yes (own) | yes | NO | NO | NO |
 | Parent's name | yes (own) | yes | NO | NO | NO |
-| Parent's email | yes (own) | yes | only in the one create/edit request, to send the email; never logged. The one exception: with build day ticked it is kept SEALED until the build-day reminder goes (below) | yes (the recipient) | NO |
+| Parent's email | yes (own) | yes | only in the one create/edit request, to send the email; never logged. The one exception: it is kept SEALED until the family's last reminder goes (below) | yes (the recipient) | NO |
 | Car numbers, leagues, build-day tick, which racers pay the $5 (yes or no each) | yes | yes | yes (it assigns the numbers) | in the email | NO (no list is served without a session) |
-| The private change link (id, token, key) | yes | NO | only in the create/edit request, to put it in the email; stores SHA-256(token) only | the email (not kept in Sent Items) | NO |
+| The private change link (id, token, key) | yes | whoever reads the Awana mailbox (the blind copy, owner 2026-12-27) | only in the create/edit request, to put it in the email; stores SHA-256(token) only | the email and its blind copy to awana@kvbchurch.org (not kept in Sent Items) | NO |
 | Counts (racers per league, build-day ticks) | | yes | yes | | the public page shows only open / closed / full |
 
 ## Two sealed copies, both made in the parent's browser
 
-**(a) The leaders' copy.** ECIES to the Grand Prix key's PUBLIC half: a fresh ephemeral P-256 key per seal, ECDH, HKDF-SHA256 (salt = epk || SHA-256(gpPub), info `kvbc-gp-leaders-v1`), AES-256-GCM with a random 96-bit IV, AAD `gpl1:` || signupId || kid || epk. The plaintext `{v, racers: [{first, last, age}], parent: {name, email}, build}` (a record made before 2026-12-11 may also hold `parent.phone`; the leaders' card no longer shows it) is padded to `GP_PAD` (4096) bytes, so every sign-up is the same size whatever it holds. `grandPrixCrypto.js sealForLeaders` / `openAsLeaders`.
+**(a) The leaders' copy.** ECIES to the Grand Prix key's PUBLIC half: a fresh ephemeral P-256 key per seal, ECDH, HKDF-SHA256 (salt = epk || SHA-256(gpPub), info `kvbc-gp-leaders-v1`), AES-256-GCM with a random 96-bit IV, AAD `gpl1:` || signupId || kid || epk. The plaintext `{v, racers: [{first, last, age}], parent: {name, email}, build}` (a record made before 2026-12-11 may also hold `parent.phone`; the leaders' card no longer shows it) is padded to `GP_PAD` (24 KiB; 4096 bytes until 2026-12-11, those still open), so every sign-up is the same size whatever it holds. `grandPrixCrypto.js sealForLeaders` / `openAsLeaders`.
 
 **The Grand Prix key.** ECDH P-256, made by a signed-in leader in /settings ("Set up Grand Prix sign-ups"), the first time. Its public half is published by the Worker (`GET /v1/grandprix`). Its PRIVATE half is never stored in plain anywhere: it is sealed to the church's HISTORY key (`cloud-crypto.js sealDocument`, the audited `doc1:` suite, kind `grandprix-key`), which is itself wrapped under the passphrase (routes.md section 2). So:
 
@@ -40,18 +40,18 @@ The page: awana.kvbchurch.org/grandprix/ (`site/grandprix/`; `/grand-prix` redir
 
 **(b) The parent's copy.** AES-256-GCM with a fresh random 32-byte key K that lives ONLY in the private link's fragment, AAD `gpp1:` || signupId, padded to `GP_PAD`. The link is `https://awana.kvbchurch.org/grandprix/#edit=<id>.<token>.<K>` (id 22, token 43, K 43 base64url characters). A browser never sends a fragment to a server. The Worker keeps SHA-256(token) and compares in constant time.
 
-**The one exception, said plainly.** The email carries the link, and the Worker sends the email. So the link (with K) and the email address reach the Worker inside the create (and edit) request, are used once in memory to build the message, and are NEVER stored, logged or answered. The message is sent with `saveToSentItems: false`, so the shared mailbox keeps no copy. Someone who controls the Worker's code could keep them; someone who controls the Worker's code could also serve the page a different script, so this adds no new kind of trust.
+**The one exception, said plainly.** The email carries the link, and the Worker sends the email. So the link (with K) and the email address reach the Worker inside the create (and edit) request, are used once in memory to build the message, and are NEVER stored, logged or answered. The message is sent with `saveToSentItems: false`; the one copy kept is the blind copy every Grand Prix email sends to awana@kvbchurch.org (owner 2026-12-27, `worker/src/gpbcc.js`). Someone who controls the Worker's code could keep them; someone who controls the Worker's code could also serve the page a different script, so this adds no new kind of trust.
 
 ## What the Worker stores (Durable Object storage)
 
 - `gp:key` `{pub, kid, sealed, at, by}`: the public half and the sealed private half.
 - `gp:season` `{rev, ...season, open, at, by}`: the dates, leagues, deadline, and the leaders' open/close switch. Written the first time a leader saves the dates OR taps Pause or Open sign-ups, and from then on its dates win over `GP_SEASON_DEFAULT`: a date moved in the code after that must be typed in /settings too.
-- `gp:list:<season>` `{next, list: [{id, tokenHash, cars: [{n, league, fee}], build, at, changedAt, mails, cancelled?}]}`: the plain bookkeeping. `next` only ever goes up: a car number is never reused, a cancelled sign-up keeps its numbers retired.
+- `gp:list:<season>` `{next, list: [{id, tokenHash, cars: [{n, league, fee}], build, at, changedAt, mails, mailed?, cancelled?}]}`: the plain bookkeeping (`mailed`: how the last email went, one word, never an address). `next` only ever goes up: a car number is never reused, a cancelled sign-up keeps its numbers retired.
 - `gp:s:<id>` `{leaders, parent}`: the two sealed copies (ciphertext only). Deleted on cancel.
 
 Deleted for real: a cancel deletes `gp:s:<id>`; "Clear this season" (leaders, `POST /v1/grandprix/clear`, typing the season) and the cron `GP_PURGE_DAYS` (60) days after race day delete every `gp:s:*` and empty the list (only `next` is kept, so a number is never reused).
 
-- `gpreminder:*`: the build-day reminder's addresses, SEALED under a Worker-only key, for build-day sign-ups only, until the reminder goes (the one exception, below).
+- `gpreminder:*`: every sign-up's addresses for the reminders, SEALED under a Worker-only key, until its last reminder goes (the one exception, below).
 
 Nothing else. No name, age, phone or address in plain in any form; no email in plain; no token; no IP. Tests assert that every stored value holds none of the test's names, emails or phone numbers.
 
@@ -61,7 +61,7 @@ Public (no session; `X-GP-Token: <token>` for one's own sign-up):
 
 - `GET /v1/grandprix`: the season's public facts (dates, leagues, deadline), `open`, `why` (`not-set-up`, `closed`, `deadline`, `full`), the Grand Prix public key and kid. No counts beyond `full`.
 - `POST /v1/grandprix/signups` `{id, token, racers: [{league, fee}], build, leaders, parent, mail: {email, key}, website}` → `{id, cars: [n...], mailed}`.
-- `GET /v1/grandprix/signups/:id` (token) → `{cars, build, parent, at, changedAt, open}`.
+- `GET /v1/grandprix/signups/:id` (token) → `{cars, build, parent, at, changedAt, mailed, open}` (`mailed`: how the last email went, null while it is on its way).
 - `PUT /v1/grandprix/signups/:id` (token) `{racers: [{car | null, league, fee}], build, leaders, parent, mail?}` → `{cars, mailed}`; a racer kept names its car, a new one is `null` and gets the next number; a racer left out is removed (its number retired).
 - `DELETE /v1/grandprix/signups/:id` (token) → `{ok}`: both sealed copies deleted, the numbers retired.
 

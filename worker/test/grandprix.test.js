@@ -140,6 +140,7 @@ describe('Grand Prix: signing up', () => {
     expect(s.sent.at(-1).url).toContain('/users/awana%40kvbchurch.org/sendMail');
     expect(mail.saveToSentItems).toBe(false);
     expect(mail.message.toRecipients[0].emailAddress.address).toBe(EMAIL);
+    expect(mail.message.bccRecipients).toEqual([{ emailAddress: { address: 'awana@kvbchurch.org' } }]);   // owner 2026-12-27
     const first = s.sent[0].body.message;
     expect(first.body.content).toContain(`#edit=${a.s.id}.${a.s.token}.${a.s.key}`);
     expect(first.body.content).toContain('2 racers');

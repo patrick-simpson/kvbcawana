@@ -551,7 +551,7 @@ function drawEmail() {
   $('p-email-opt').hidden = need;
   $('p-email-onfile').hidden = need || !match;
   $('p-email-show').hidden = shown;
-  $('p-email-onfile-words').textContent = !need && match ? siblingMailWords(contact && contact.email ? [contact.email] : match.emails) : '';
+  $('p-email-onfile-words').textContent = !need && match ? siblingMailWords([...new Set([...match.emails, ...(contact && contact.email ? [contact.email] : [])])]) : '';
   if (need) $('p-email').setAttribute('required', ''); else $('p-email').removeAttribute('required');
   if (!shown || (!need && !$('p-email').value)) clearError($('p-email'));
 }
@@ -706,11 +706,11 @@ async function submit(e) {
     // The leaders' print job (gpPrintJob.js, routes.md 10.33): the downstairs copier stack and the
     // Drive sheet for a new sign-up, the names again for a change. Not waited for.
     // A racer picked from the family on file goes by the pick: the Worker names them for the stack.
-    const racers = c.record.racers.map((r, i) => (r.sib ? { ...r, sib: { pick: rows[i].sib.pick } } : r));
-    const job = { call: gpCall(API, secrets.token), id: secrets.id, racers, cars: res.body.cars || [], email };
+    const picks = rows.map((r) => r.sib?.pick);
+    const job = { call: gpCall(API, secrets.token), id: secrets.id, racers: c.record.racers, cars: res.body.cars || [], email };
     const household = match ? match.household : '';
     if (before) gpUpdateJob({ ...job, prev: editCars }).catch(() => {});
-    else loadSheetKit().then((kit) => gpPrintJob({ ...job, season, kit, household })).catch(() => {});
+    else loadSheetKit().then((kit) => gpPrintJob({ ...job, picks, season, kit, household })).catch(() => {});
     finish(res.body, secrets, c.record, Boolean(edit), onFile);
   } finally {
     busy = false;

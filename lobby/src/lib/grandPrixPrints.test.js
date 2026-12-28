@@ -4,6 +4,8 @@ import { carsWords, driveCopiesWords, driveWords, printWords, sheetWords, status
 describe('the Grand Prix print and Drive words', () => {
   it('Printed ✓ / not set up / failed, and Saved to Drive ✓', () => {
     expect(printWords({ print: 'sent' }, true)).toBe('Printed ✓');
+    expect(printWords({ print: 'sent', short: 1 }, true)).toBe('Printed, but 1 race sheet is missing. Print it below.');
+    expect(printWords({ print: 'sent', short: 2 }, true)).toBe('Printed, but 2 race sheets are missing. Print them below.');
     expect(printWords({ print: 'failed' }, true)).toBe('Print failed');
     expect(printWords({ print: 'skipped' }, true)).toBe('Print: not set up');
     expect(printWords(undefined, false)).toBe('Print: not set up');
@@ -46,6 +48,9 @@ describe('the Grand Prix print and Drive words', () => {
     expect(sheetWords(s([1, null]), { ...printed, cars: [1, null] }, true)).toBe('Printed ✓');
     expect(sheetWords(s([1, null, null]), { ...printed, cars: [1, null] }, true)).toBe('At check-in not printed yet');
     expect(sheetWords(s([1, 2], later), { print: 'sent' }, true)).toBe('Printed ✓');
+    // ... and never a bare tick where the Worker counted a sheet left out (brothers and sisters until 2026-12-27).
+    expect(sheetWords(s([1, 50]), { print: 'sent', short: 1 }, true)).toBe('Printed, but 1 race sheet is missing. Print it below.');
+    expect(sheetWords(s([1, 50]), { ...printed, cars: [1], short: 1 }, true)).toBe('#50 not printed yet');
     expect(sheetWords(s([1]), { ...printed, print: 'sending' }, true)).toBe('Printing…');
   });
 

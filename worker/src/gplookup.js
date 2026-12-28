@@ -41,6 +41,7 @@
 // (GP_LOOKUP_STALE_BATCH_MS in batch mode, where the roster comes with the Tuesday batch every 14 days).
 // The typed names live in memory for one request; nothing personal is ever logged.
 
+import { withBcc } from './gpbcc.js';
 import { json, fail } from './http.js';
 import { netOf } from './netof.js';
 import { hmac, randomBytes, toBase64Url, toHex } from './crypto.js';
@@ -652,7 +653,7 @@ export class GpLookup {
     }
     const household = await this.wrapHousehold({
       s: season.season, x: this.now() + GP_HOUSEHOLD_TTL_MS, e: rec.e,
-      // A parent carries their own on-file email: picked as the contact, the confirmation goes there.
+      // A parent carries their own on-file email: picked as the contact, it is sure to get the confirmation.
       k: [{ p: rec.p, n: `${rec.f} ${rec.l}` }, ...[...rec.s, ...parents].map((/** @type {any} */ s) => ({ p: s.p, n: `${s.f} ${s.l}`, ...(s.e ? { e: s.e } : {}) }))],
     });
     this.count('found');
@@ -710,10 +711,11 @@ export class GpLookup {
       if (mark && (mark.signup !== r.entry.id || mark.used)) return expired();
       if (!mark) await this.storage.put(used, { signup: r.entry.id, x: hh.x, used: false });
       const skip = normalizeEmail(b.skip);
-      // `contact`: the parent picked in the parent section (owner 2026-12-11): the confirmation goes
-      // to that parent's own on-file email, else to every email on the family's record.
+      // Everyone on the family's record gets the confirmation (owner 2026-12-27: both parents, whoever
+      // signed up). `contact`, the parent picked in the parent section, only adds their own on-file
+      // email if the family's list lacks it; it never leaves the other parent out.
       const contact = typeof b.contact === 'string' ? hh.k.find((/** @type {any} */ k) => k.p === b.contact && typeof k.e === 'string' && k.e) : null;
-      const to = (contact ? [contact.e] : hh.e).filter((/** @type {string} */ e) => e !== skip);
+      const to = [...new Set([...hh.e, ...(contact ? [contact.e] : [])])].filter((/** @type {string} */ e) => e !== skip);
       // Every check BEFORE anything changes: a refused call (mail off, a limit) marks nothing.
       const cm = this.mail();
       if (!cm || !cm.configured()) return json({ mailed: 'off', to: [] });
@@ -783,13 +785,13 @@ export class GpLookup {
     const m = gpMail({ season, cars: entry.cars, build: entry.build, link, notMe, now: t });
     const html = m.html.includes(marker) ? m.html.replace(marker, `${row}\n${marker}`) : m.html.replace('</body>', `<p>${esc(namesLine)}</p></body>`);
     const res = await inTime(cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
-      saveToSentItems: false,   // the private link and the names are not left in the shared mailbox
-      message: {
+      saveToSentItems: false,   // nothing in Sent Items: the Awana mailbox gets its one copy as the bcc (gpbcc.js)
+      message: withBcc({
         subject: m.subject,
         body: { contentType: 'html', content: html },
         toRecipients: to.map((/** @type {string} */ address) => ({ emailAddress: { address } })),
         attachments: [icsAttachment(season, entry, t)],
-      },
+      }),
     }));
     if (!res.ok) { this.count('failed'); this.log(`[gplookup] a confirmation was not sent (${res.status})`); return json({ mailed: 'failed', to: [] }); }
     this.count('confirms');

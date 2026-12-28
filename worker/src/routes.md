@@ -2537,7 +2537,7 @@ for the confirmation email (Graph `sendMail` through the club email's app, `save
 logged or answered; the token is kept as SHA-256 hex. The email can never fail a sign-up: it is saved first, the reminders'
 address kept next, and an email that cannot be made or sent answers `failed` (the .ics is UTF-8, so any place a leader types fits).
 
-Storage `gp:key`, `gp:season`, `gp:list:<season>`, `gp:s:<id>` (grandprix.js header). Car numbers by league (owner 2026-12-11, `GP_CAR_RANGES`): Junior 1-49, Senior 50-99, Adult League 100 and up, lowest never-given first; never a number containing 66 or 69 (`GP_CAR_SKIP`, `carAllowed`); never reused (cancel, league change); a full range gives `n: null` ("given at check-in") and the admin answer's `full` names it. Limits: `GP_RACERS_PER_SIGNUP` 6,
+Storage `gp:key`, `gp:season`, `gp:list:<season>`, `gp:s:<id>` (grandprix.js header). Car numbers by league (owner 2026-12-11, `GP_CAR_RANGES`): Junior 1-49, Senior 50-99, Adult League 100 and up, lowest never-given first; never a number containing 66 or 69 (`GP_CAR_SKIP`, `carAllowed`); never reused (cancel, league change); a full range gives `n: null` ("given at check-in") and the admin answer's `full` names it. Limits: `GP_RACERS_PER_SIGNUP` 40,
 `GP_RACERS_MAX` 400, `GP_CREATES_PER_NET_HOUR` 6, `GP_CREATES_PER_NET_DAY` 20, `GP_CREATES_PER_HOUR` 120, `GP_WRONG_TOKEN_MAX`
 20 per network in 10 min (429 `locked`), `GP_EDITS_PER_SIGNUP_HOUR` 30, `GP_MAILS_PER_SIGNUP` 4, body `GP_BODY_MAX` 96 KiB at
 the edge (`BODY_CAPS`), honeypot `website`. Closed (409) after `season.closes` (default the end of build day, 4 PM Sat
@@ -2592,7 +2592,7 @@ for a common provider, "dad···@···" otherwise); the confirmation goes to t
 | Route | Auth | Body | Answer |
 |---|---|---|---|
 | `POST /v1/grandprix/lookup` | public | `{first, last, adult?, website?}` (`last` may be its first 3 letters; `adult: true` = an adult racer's name, looked up among the Parent/Guardian #1/#2 on file with ONE email, answering only `{last, league: null, siblings: [], parents: [], emails: [masked], household}`, never the children; design section 12) | `{last, league, siblings: [{name, last, league, pick, sealed}] (`last`: the sibling's own last name, whole only when it is the family name typed, else masked like a first name; at most 8, nothing said about more), parents: [{name, pick, sealed, email}], emails: [masked], household}`; a miss, two children for what was typed, a stale index or the honeypot: the same shape, empty (`household: ''`); 400 `bad-name`; 409 `closed` / `deadline` / `full` / `not-set-up`; 429 `slow` (`retryAfterMs`) / `busy` |
-| `POST /v1/grandprix/lookup/confirm` | public + `X-GP-Token` | `{id, household, picks, key, skip?, contact?}` (`contact`: a parent's pick from the parent section: mailed at that parent's own on-file address only) | `{mailed: 'sent' \| 'off' \| 'failed' \| 'limit' \| 'none', to: [masked]}`: the confirmation (`gpMail` + "Signed up: <full names>" + the .ics, `saveToSentItems: false`) to the on-file emails except `skip`; 400 `bad` / `expired`; 404 `not-found` (the sign-up's own token check). A household token is SINGLE-USE and tied to ONE sign-up (IP-20261216-02): the first confirm binds it to its sign-up (another sign-up with it = `expired`; the print job's `family` will not read a token bound elsewhere), the first ACCEPTED confirm uses it up (a second = `expired`, nothing done); kept as `gplookup:used:<SHA-256(token)>` `{signup, x, used}` until the token's own expiry (the cron deletes it). The family's "signed up" mark, the reminders' on-file addresses and the new-email hook (10.34) run only AFTER the mail-configured and limit checks: `off` and `limit` change nothing |
+| `POST /v1/grandprix/lookup/confirm` | public + `X-GP-Token` | `{id, household, picks, key, skip?, contact?}` (`contact`: a parent's pick from the parent section; the other parent on file is mailed too, owner 2026-12-27) | `{mailed: 'sent' \| 'off' \| 'failed' \| 'limit' \| 'none', to: [masked]}`: the confirmation (`gpMail` + "Signed up: <full names>" + the .ics, `saveToSentItems: false`) to the on-file emails except `skip`; 400 `bad` / `expired`; 404 `not-found` (the sign-up's own token check). A household token is SINGLE-USE and tied to ONE sign-up (IP-20261216-02): the first confirm binds it to its sign-up (another sign-up with it = `expired`; the print job's `family` will not read a token bound elsewhere), the first ACCEPTED confirm uses it up (a second = `expired`, nothing done); kept as `gplookup:used:<SHA-256(token)>` `{signup, x, used}` until the token's own expiry (the cron deletes it). The family's "signed up" mark, the reminders' on-file addresses and the new-email hook (10.34) run only AFTER the mail-configured and limit checks: `off` and `limit` change nothing |
 | `GET /v1/grandprix/lookup/status` | session | | `{ready, index: {builtAt, children, households, matched} \| null, asked, mail, open, why, today: {lookups, found, confirms, failed}}` (`asked`: when a roster read was last asked for) |
 | `POST /v1/grandprix/lookup/refresh` | session | `{}` | `{asked: true}`: the leaders' "Refresh the family list", one roster read soon through the stations' read clock. In batch mode `{asked: false, reason: 'batch'}` and nothing is asked (the card: "The family list updates with Tuesday's roster.") |
 | `GET /v1/grandprix/nicknames` | session | | `{children: [{pick, sealed, custom: [nickname]}], max, longest}`: the last build's children, each name sealed to the GP key (the leaders' browser opens it), and the family's own nicknames (design section 10) |
@@ -2665,16 +2665,25 @@ of its own and cannot put files in a personal Gmail Drive.
 - Racers picked from the family on file (masks in the browser): `send` takes the lookup's `household` token and `sibs: [{pick,
   i}]`; the Worker opens the household (gplookup.js `unwrapHousehold`; same season, not expired, each pick in it, `i` one of THIS
   sign-up's cars) and seals `{racers: [{i, first, last, league, pays, car}], emails}` (the on-file addresses) WITH THE JOB'S KEY as
-  the job's `extra`, deleted with the job. The job adds their sheets to the stack and saves them, and writes the address in the
-  spreadsheet. No family is mailed a race sheet (owner 2026-12-27: the leaders print them and hand them out); the old
-  `POST /v1/grandprix/jobs/:id/mail` is gone, and a job queued before that hears 404, logs one line and still prints.
+  the job's `extra`, deleted with the job. The page's picks come from its own rows (`gpPrintJob({picks})`): the record's `sib` is
+  the SEALED name and holds no pick (until 2026-12-28 the page looked for it there, so tapped children got no sheet, copy or row).
+  At most 16 picks. The job adds their sheets to the stack and saves them, and writes the address in the spreadsheet. No family is
+  mailed a race sheet (owner 2026-12-27: the church prints them and hands them out); the old `POST /v1/grandprix/jobs/:id/mail` is
+  gone, and a job queued before that hears 404, logs one line and still prints.
+- `done` carries `sheets` (race sheets in the stack); fewer than the cars = `status.short`, said on the leaders' card.
+- `repair()` (GET /v1/grandprix, once per sign-up printed before 2026-12-28, marked in `gpjobs:state.checked` before the dispatch):
+  exactly one tapped child (the names kept sealed for the reminders) = a `missing` job; the job gives them the sign-up's one car with
+  no row, prints that one sheet, saves the copy and the row. More than one = `short` only.
+- Every Grand Prix email is blind-copied to awana@kvbchurch.org (owner 2026-12-27): `worker/src/gpbcc.js withBcc` on every Graph
+  message (confirmations, reminders, "This wasn't me"), `gp-jobs.mjs GP_BCC` on the print emails (not a dry run). The copy holds
+  the family's private link and names; a sent copy is still not kept (`saveToSentItems: false`).
 - A change: `gpUpdateJob` (no PDF, no print): `{racers: [{i, prev, first, last} | {i, prev, sib: true}], email}`; the rows go to
   "Changed" (a racer whose league, name or number changed gets a new PDF), a racer gone "Removed", struck through. A cancel: the
   cancel route's one-line hook (`grandprix.js` `jobs.cancelled`) sends a job with the car numbers only; the rows go "Cancelled",
   struck through. A row is never deleted.
 - Limits: ONE print per sign-up EVER (`gpjobs:state.printed`, marked BEFORE the dispatch; a failed dispatch is not tried again:
   the leaders print from the card; a send claims its sign-up in memory first, a second send of it meanwhile = 409 `busy`, and the
-  state is held in memory so its check and mark are one synchronous step, IP-20261216-04); 2-41 pages (`GP_STACK_PAGES_MAX`, the job checks the real count); `GP_PRINTS_PER_NET_DAY` 6,
+  state is held in memory so its check and mark are one synchronous step, IP-20261216-04); 2-41 pages (`GP_STACK_PAGES_MAX`, the job checks the real count); `GP_PRINTS_PER_NET_DAY` 20,
   `GP_PRINTS_PER_DAY` 40, `GP_LEADER_PRINTS_PER_DAY` 10 (41 pages), `GP_UPDATES_PER_SIGNUP_DAY` 6; copies 1; uploads deleted after
   `GP_JOB_TTL_MS` 1 h; at most `GP_JOBS_OPEN_MAX` 20 at once. Without `PRINT_DISPATCH_TOKEN`: 503 `not-configured`, the browser
   says nothing, the sign-up is untouched. Without the owner's Google secrets (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`) the job skips Drive and the sheet (one line);
@@ -2683,8 +2692,8 @@ of its own and cannot put files in a personal Gmail Drive.
   places of the racers in the browser's stack) and the picked racers the Worker could name make `status[signup].cars`, the car
   numbers in that stack, with `printedAt`; a leader's stack names its `cars`, kept in `sheets` `{car: when}` once it printed. The
   card compares them with the sign-up as it is now: "#50 not printed yet", "Not printed yet", "Printed ✓, changed since"
-  (`grandPrixPrints.js sheetWords`). Both go with the season's sign-ups.
-- Storage: `gpjobs:state` `{printed, status: {signup: {print, drive, sheet, at, cars, printedAt}}, sheets, updates, day, prints,
+  (`grandPrixPrints.js sheetWords`). A stack from before has no `cars`: there the card says `short`. Both go with the season's sign-ups.
+- Storage: `gpjobs:state` `{printed, checked, status: {signup: {print, drive, sheet, at, cars, printedAt, short}}, sheets, updates, day, prints,
   leader, leaderLast}`, `gpjob:j:<id>`, `gpjob:p:<id>:<n>`: no name, no address, no key in plain. Logs: statuses and counts only.
 
 | Route | Auth | Body | Answer |

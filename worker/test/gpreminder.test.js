@@ -130,6 +130,7 @@ describe('Grand Prix reminder: sending', () => {
     const m = r[0].body;
     expect(m.saveToSentItems).toBe(false);
     expect(m.message.toRecipients).toEqual([{ emailAddress: { address: EMAIL } }]);
+    expect(m.message.bccRecipients).toEqual([{ emailAddress: { address: 'awana@kvbchurch.org' } }]);
     expect(m.message.subject).toBe('Build day is next Saturday');
     const html = m.message.body.content;
     expect(html).toContain('Saturday, February 27, 2 PM to 4 PM');

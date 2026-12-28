@@ -4,11 +4,12 @@
 // shown by its car numbers. Pure.
 
 /**
- * "Printed ✓", "Printing…", "Print: not set up", "Print failed", or '' when nothing was asked.
- * @param {{ print?: string } | undefined} st @param {boolean} ready the print token is set
+ * "Printed ✓", "Printed, but 2 race sheets are missing. Print them below.", "Printing…", "Print: not set up", "Print failed", or '' when nothing was asked.
+ * @param {{ print?: string, short?: number } | undefined} st @param {boolean} ready the print token is set
  */
 export function printWords(st, ready) {
   const p = st?.print;
+  if (p === 'sent' && st?.short) return st.short === 1 ? 'Printed, but 1 race sheet is missing. Print it below.' : `Printed, but ${st.short} race sheets are missing. Print them below.`;
   if (p === 'sent') return 'Printed ✓';
   if (p === 'sending') return 'Printing…';
   if (p === 'failed') return 'Print failed';
@@ -42,7 +43,8 @@ export function carsWords(cars) {
 export function sheetWords(signup, st, ready, sheets = {}) {
   const words = printWords(st, ready);
   const own = st?.print === 'sent';
-  // Still printing, or printed before the job said which cars it held.
+  // Still printing, or printed before the job said which cars it held: then the Worker has counted
+  // what was left out (`short`, gpjobs.js repair), and printWords says so.
   if (st?.print === 'sending' || (own && !Array.isArray(st?.cars))) return words;
   const stack = own ? st?.cars || [] : [];
   const stackAt = own ? st?.printedAt || 0 : 0;

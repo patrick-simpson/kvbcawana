@@ -30,6 +30,7 @@
 //   gpnotme:state   {season, marks: {pick: {s, id?, b?}}, blocks: {bid: {label, cars, at}}, links: {signup: [id]}}
 
 import { Doc } from './doc.js';
+import { withBcc } from './gpbcc.js';
 import { fail, json } from './http.js';
 import { netOf } from './netof.js';
 import { randomBytes, safeEqual, toBase64Url } from './crypto.js';
@@ -282,7 +283,7 @@ export class GpNotMe {
       try {
         const res = await cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
           saveToSentItems: false,
-          message: { subject, body: { contentType: 'html', content: m.html }, toRecipients: to.map((address) => ({ emailAddress: { address } })) },
+          message: withBcc({ subject, body: { contentType: 'html', content: m.html }, toRecipients: to.map((address) => ({ emailAddress: { address } })) }),
         });
         return res.ok ? 'sent' : 'failed';
       } catch {
