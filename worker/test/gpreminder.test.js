@@ -465,6 +465,7 @@ describe('Grand Prix race-week reminder: names and addresses', () => {
     expect(m.text).not.toContain('Signed up');
     expect(m.text).toContain('Car number given at check-in');
     expect(m.text).toContain('Family race day is Saturday, March 20th, at 2:00 p.m.');
+    expect(m.text + m.html).not.toContain('m..');      // it printed "p.m.." until 2026-12-27
   });
 });
 

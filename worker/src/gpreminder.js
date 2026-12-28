@@ -203,9 +203,10 @@ ${namesLine ? `<tr><td style="padding:16px 20px 0;font-size:16px"><b>${esc(names
 export function raceReminderMail({ season, cars, names = [] }) {
   const days = raceReminderDays(season);
   const subject = days === 7 && isSaturday(season.race.date) ? 'Family race day is next Saturday' : `Family race day is ${dateWords(season.race.date)}`;
-  const raceLine = `Family race day is ${dateWords(season.race.date)}, at ${clockWords(season.race.at, { full: true })}.`;
+  // clockWords ends in "p.m.", so these two lines have their full stop already.
+  const raceLine = `Family race day is ${dateWords(season.race.date)}, at ${clockWords(season.race.at, { full: true })}`;
   const where = `${season.race.where}, Kennebec Valley Baptist Church`;
-  const checkLine = `Car check-in is ${dateWords(season.checkin.date)} during club, or family race day by ${clockWords(season.checkin.raceDayBy)}.`;
+  const checkLine = `Car check-in is ${dateWords(season.checkin.date)} during club, or family race day by ${clockWords(season.checkin.raceDayBy)}`;
   const feeLine = cars.some((c) => c.fee) ? `Racers ${season.feeAge} and up: ${GP_ADULT_FEE}, paid at the check-in desk any Wednesday night before the race.` : '';
   const namesLine = names.length ? `Signed up: ${names.join(', ')}.` : '';
   const linkLine = 'Open the link in your confirmation email to see or change your sign-up.';
