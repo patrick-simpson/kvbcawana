@@ -21,7 +21,7 @@
 //                         GO (18.5): the kid's truck nips ahead; cruise
 //  20.50-21.15  the black terrain surges over everything and rips away diagonally
 //  21.15-22.90  END CARD  logo lands (21.25), race day / build day / sign up (21.5-21.95),
-//                         the ADULTS RACE TOO starburst stamps (22.2), the church's
+//                         the ADULTS LEAGUE AFTER THE KIDS starburst stamps (22.2), the church's
 //                         logo (22.6)
 //  22.90-28.45  at rest
 //  28.45-29.00  the lobby's sun/orange waves sweep the card away into the lobby plate
@@ -643,8 +643,8 @@ function news(c, T) {
       lx.save(); lx.translate(450, 340); lx.rotate(r * RAD); lx.scale(s, s);
       lx.globalAlpha = clamp(seg(t, 13.34, 0.05));
       const k = 540 / GP.star.w; lx.save(); lx.scale(k, k); lx.translate(-GP.star.w / 2, -GP.star.h / 2); lx.fillStyle = BLACK; lx.fill(PATH.star); lx.restore();
-      const size = 56, top = -86;
-      for (let i = 0; i < 3; i++) { const b = baseline(lx, TYPE.caps, size, top, i); font(lx, TYPE.caps, size); lx.fillStyle = WHITE; lx.textAlign = 'center'; lx.fillText(['THIS YEAR,', 'GROWN-UPS', 'RACE TOO.'][i], 0, b); }
+      const size = 64, top = -130;
+      for (let i = 0; i < 4; i++) { const b = baseline(lx, TYPE.caps, size, top, i); font(lx, TYPE.caps, size); lx.fillStyle = WHITE; lx.textAlign = 'center'; lx.fillText(['ADULTS', 'LEAGUE', 'AFTER', 'THE KIDS'][i], 0, b); }
       lx.restore();
     };
     const sa = punch(T, 13.5, 2.7, 0.16, 0.5, 0.06), sb = punch(T - SHUT, 13.5, 2.7, 0.16, 0.5, 0.06) ?? sa;
@@ -661,13 +661,13 @@ news.exitDx = (T) => (T < 20.3 ? 0 : 2600 * E.in(seg(T, 20.3, 0.45)));
 // Build day and the last day to sign up are February 27th since 2026-12-27 (was March 6th; owner).
 // Owner 2026-12-11 (the 2027 sign-up): the logo, then race day, build day and where to sign
 // up, in the owner's words (no dot separators, "2:00 p.m.", "March 20th"); the new graphics'
-// ADULTS RACE TOO starburst between the logo and the lobby's QR plate (owner: "free for kids"
+// starburst (ADULTS LEAGUE AFTER THE KIDS and "Family race day", owner 2026-12-27) between the logo and the lobby's QR plate (owner: "free for kids"
 // is left to the sign-up page) (GrandPrixPromo.jsx
 // GP_QR_PLATE: right 6%, top 8%, width 18% = x 1459-1805, y 86-~480, kept clear: every word
 // sits below it or left of it). The black field sits lower than it did, clear of the words.
 const L4 = { ox: 1560, oy: 1620 - 0.505 * 1560 - 90 + 136, a: -26.8, s: 4.4, rot: 180, fy: 1, side: 1, fill: true };
 const STAMPS = [
-  { img: 'starWhite', at: 22.2, x: 1050, y: 224, d: 340, rot: 8, lines: [['ADULTS', 35, BLACK, 94], ['RACE TOO', 28, RED, 130]] },
+  { img: 'starWhite', at: 22.2, x: 1050, y: 224, d: 340, rot: 8, lines: [['ADULTS', 29, BLACK, 71], ['LEAGUE', 29, BLACK, 98], ['AFTER', 23, RED, 121], ['THE KIDS', 23, RED, 143]] },
 ];
 function stamp(c, T, S) {
   const p = (t) => punch(t, S.at, 2.4, 0.16, 0.5, 0.06);
@@ -680,7 +680,7 @@ function stamp(c, T, S) {
     const k = S.d / 200; lx.scale(k, k);
     lx.drawImage(IMG[S.img], -100, -100, 200, 200);
     for (const [str, size, col, y] of S.lines) {
-      lx.font = `900 ${size}px Figtree`; lx.letterSpacing = str === 'ADULTS' ? '1px' : '0px'; lx.textAlign = 'center'; lx.textBaseline = 'alphabetic';
+      lx.font = `900 ${size}px Figtree`; lx.letterSpacing = size > 28 ? '1px' : '0px'; lx.textAlign = 'center'; lx.textBaseline = 'alphabetic';
       lx.fillStyle = col; lx.fillText(str, 0, y - 100);
     }
     lx.restore();
@@ -706,7 +706,7 @@ function endCard(c, T) {
   for (const S of STAMPS) stamp(c, T, S);
   // the words: one line each, read from across the lobby
   const ROWS = [
-    { runs: [['Race day is ', BLACK], ['Saturday, March 20th, at 2:00 p.m.', WHITE]], size: 70, st: TYPE.read, base: 564, at: 21.5 },
+    { runs: [['Family race day is ', BLACK], ['Saturday, March 20th, at 2:00 p.m.', WHITE]], size: 70, st: TYPE.read, base: 564, at: 21.5 },
     { runs: [['Build day is ', BLACK], ['Saturday, February 27th, from 2 to 4 p.m.', WHITE]], size: 70, st: TYPE.read, base: 656, at: 21.65 },
     { runs: [['Sign up by ', BLACK], ['February 27th', WHITE], [' at', BLACK]], size: 70, st: TYPE.read, base: 784, at: 21.8 },
     { runs: [['awana.kvbchurch.org/grandprix', WHITE]], size: 88, st: TYPE.head, base: 884, at: 21.95 },
