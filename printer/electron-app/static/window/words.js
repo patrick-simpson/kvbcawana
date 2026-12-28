@@ -195,6 +195,8 @@ const SAY = Object.freeze({
     finishing: 'Setting up. This can take a minute.',
     checkIt: 'Check it over',
     ready: 'Is it ready for club?',
+    rowTags: 'Name tags',
+    rowNet: 'Internet',
     readyIn: 'Signed in.',
     readyOut: 'Signed out. Name tags will not print until someone signs in.',
     readyOutTv: 'Signed out. A visitor cannot use the TV until someone signs in.',

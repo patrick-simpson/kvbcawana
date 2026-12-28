@@ -249,9 +249,9 @@ describe('the TV', () => {
 
   it('the screens have the names they have everywhere else', async () => {
     const { get } = await openWindow();
-    const { screens, rowPrinter } = get('SAY').setup;
+    const { screens, rowPrinter, rowTags, rowNet } = get('SAY').setup;
     for (const [id, [name]] of Object.entries(screens)) assert.equal(name, WORDS.jobs[id]);
-    assert.equal(rowPrinter, WORDS.jobs.printer);
+    assert.deepEqual([rowPrinter, rowTags, rowNet], [WORDS.jobs.printer, WORDS.jobs.tags, WORDS.jobs.internet]);   // page-setup.js finds the answer's lines by these
   });
 });
 

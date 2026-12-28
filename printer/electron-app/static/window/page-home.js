@@ -14,7 +14,7 @@ const PRINTING_IS_FINE = ['ready', 'printing', 'printingcount'];
 const CAN_STILL_ASK = [...PRINTING_IS_FINE, 'testfirst', 'checking', 'starting'];
 const SIGN_IN_HERE = ['signedout', 'castout'];
 /** Buttons that are there, but that nobody has to press: white, not yellow. */
-const NO_HURRY = ['hide-screen', 'reload-screen', 'look-again'];
+const NO_HURRY = ['hide-screen', 'reload-screen', 'look-again', 'stop-cast'];
 
 /** The mark of the sentence: the answer's level, calm when the picture is calm. */
 function sentenceMark({ answer, scene }) {
