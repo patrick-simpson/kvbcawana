@@ -160,9 +160,10 @@ html { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
 /* One arrow, drawn here so it is the same on every phone, with its own room: a long league ends in "…". */
 .field select { appearance: none; -webkit-appearance: none; padding-right: 40px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   background: linear-gradient(45deg, transparent 50%, var(--ink) 50%) calc(100% - 21px) 50% / 7px 7px no-repeat, linear-gradient(-45deg, transparent 50%, var(--ink) 50%) calc(100% - 14px) 50% / 7px 7px no-repeat, #fff; }
-.field input:focus, .field select:focus { border-color: var(--ink); outline: none; box-shadow: 0 0 0 3px rgba(30, 30, 34, .18); }
+/* The box being filled in: a solid ink line, outside the red one when it is also marked wrong. */
+.field input:focus, .field select:focus { border-color: var(--ink); outline: 2px solid var(--ink); outline-offset: 0; }
 .field input[aria-invalid="true"], .field select[aria-invalid="true"] { border-color: var(--red-deep); background-color: #FFF6F6; }
-.field [aria-invalid="true"]:not(:focus) { box-shadow: inset 0 0 0 1px var(--red-deep); }
+.field [aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--red-deep); }
 .field select:disabled { opacity: .55; }
 /* The parent name filled from the racers or the family on file (owner 2026-12-11): grayed out. */
 .field input:disabled { background: #EFEDEA; color: #5E5A55; border-color: #D3CEC7; -webkit-text-fill-color: #5E5A55; }

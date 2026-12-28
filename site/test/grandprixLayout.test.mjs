@@ -101,6 +101,25 @@ test('on a phone the top keeps its own side room, and both white lines are big o
   }
 });
 
+test('the box being filled in has a solid dark line, and one marked wrong keeps its red line too', async (t) => {
+  if (why) return t.skip(why);
+  const { ctx, pg } = await openPage(360, 'open');
+  const look = () => pg.evaluate(() => {
+    const c = getComputedStyle(document.activeElement);
+    return { id: document.activeElement.id, wrong: document.activeElement.getAttribute('aria-invalid') === 'true', line: `${c.outlineStyle} ${c.outlineWidth} ${c.outlineColor}`, border: c.borderTopColor, inner: c.boxShadow };
+  });
+  const ink = 'rgb(30, 30, 34)'; const red = 'rgb(200, 48, 47)';
+  for (const id of ['r0-first', 'r0-league']) {
+    await pg.focus(`#${id}`);
+    assert.deepEqual(await look(), { id, wrong: false, line: `solid 2px ${ink}`, border: ink, inner: 'none' });
+  }
+  await pg.click('#submit');
+  const bad = await look();
+  await ctx.close();
+  assert.deepEqual([bad.id, bad.wrong, bad.line, bad.border], ['r0-first', true, `solid 2px ${ink}`, red]);
+  assert.ok(bad.inner.includes(red), bad.inner);
+});
+
 test('the Sign up bar is solid: the form under it never shows through', async (t) => {
   if (why) return t.skip(why);
   const { ctx, pg } = await openPage(390, 'open');
