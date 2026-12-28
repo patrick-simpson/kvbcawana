@@ -84,7 +84,8 @@ for (const state of ['open', 'closed', 'soon']) {
       const left = (w - 640) / 2;
       assert.deepEqual(m.card, [left, left + 640], `card at ${w}`);
       assert.deepEqual([m.top, m.hero], [[0, w], [0, w]], `the red spans the window at ${w}`);
-      assert.deepEqual([m.mark, m.date.left, m.dl.left], [left, left, left], `wordmark, date and closing line start at the column at ${w}`);
+      // (Once closed there is no closing line in the red: the card says it.)
+      assert.deepEqual([m.mark, m.date.left, ...(state === 'closed' ? [] : [m.dl.left])], state === 'closed' ? [left, left] : [left, left, left], `wordmark, date and closing line start at the column at ${w}`);
       assert.equal(m.nav[1], left + 640, `FAQs ends at the column at ${w}`);
       assert.ok(m.sw <= w, `no sideways scroll at ${w}`);
     }
@@ -130,18 +131,11 @@ test('the Sign up bar is solid: the form under it never shows through', async (t
   assert.equal(color, 'rgb(255, 255, 255)');
 });
 
-test('the closed card keeps "4 PM" on one line on the smallest phone', async (t) => {
+test('the closed page says once that sign-ups are closed, on the smallest phone too', async (t) => {
   if (why) return t.skip(why);
   const { ctx, pg } = await openPage(320, 'closed');
-  const { words, lines } = await pg.evaluate(() => {
-    const text = document.querySelector('#closed-text').firstChild;
-    const at = text.data.indexOf('4\u00a0PM');
-    const time = document.createRange();
-    time.setStart(text, Math.max(at, 0));
-    time.setEnd(text, Math.max(at, 0) + 4);
-    return { words: text.data, lines: time.getClientRects().length };
-  });
+  const { said, top } = await pg.evaluate(() => ({ said: document.body.innerText.match(/closed?/gi), top: document.querySelector('#deadline').getClientRects().length }));
   await ctx.close();
-  assert.match(words, /at 4\u00a0PM\./);
-  assert.equal(lines, 1);
+  assert.deepEqual(said, ['closed']);
+  assert.equal(top, 0, 'the closing line in the red is gone');
 });

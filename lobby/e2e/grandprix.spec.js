@@ -459,6 +459,9 @@ test.describe('Grand Prix pages at 360 px', () => {
     await expect(page.locator('#closed-title')).toHaveText('Sign-ups are closed');
     await expect(page.locator('#form')).toBeHidden();
     await expect(page.locator('#closed a[href="faq/"]')).toHaveText('FAQs');
+    // Said once on the whole page (owner 2026-12-27: too wordy), not above the card and in it again.
+    await expect(page.locator('#deadline')).toBeHidden();
+    expect((await page.locator('body').innerText()).match(/closed?/gi)).toHaveLength(1);
     await expect(page.locator('#done')).toBeHidden();
     await expect(page.locator('.top-nav a')).toHaveText('FAQs');
     await expect(page.locator('.stored')).toHaveCount(0);

@@ -77,9 +77,10 @@ test('brothers and sisters on file: masks only, nothing typed twice, plain words
 });
 
 test('closed, problems and the email in plain words', () => {
-  assert.equal(closedWords('not-set-up', T.closes).title, 'Sign-ups open soon');
-  assert.match(closedWords('deadline', T.closes).text, /closed Sat, Feb 27 at 4 PM/);
-  assert.equal(closedWords('full', '').title, 'Sign-ups are full');
+  assert.equal(closedWords('not-set-up').title, 'Sign-ups open soon');
+  // Said once: the title. The hero's own closing line is gone by then.
+  assert.deepEqual(closedWords('deadline'), { title: 'Sign-ups are closed', text: 'The FAQs have the times and rules.' });
+  assert.equal(closedWords('full').title, 'Sign-ups are full');
   assert.match(problemWords(0, null), /couldn’t reach/);
   assert.match(problemWords(409, { reason: 'full', left: 1 }), /Only 1 spot is left/);
   assert.match(problemWords(429, { reason: 'busy' }), /hour/);

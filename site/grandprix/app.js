@@ -100,6 +100,8 @@ function fillTokens() {
     if (k && k in t) el.textContent = keepTimes(t[k]);
   }
   $('deadline').textContent = keepTimes(gp.deadlineWords(season, Date.now()));
+  // Once they have closed, the card says so, once (owner 2026-12-27: too wordy).
+  $('deadline').hidden = info ? info.why === 'deadline' : Date.now() >= gp.closesAt(season);
   for (const sel of document.querySelectorAll('select[data-k="league"]')) fillLeagues(sel);
 }
 
@@ -961,9 +963,9 @@ function waiting(words) {
 function closed(why) {
   waiting('');
   $('try-again').hidden = why !== 'unavailable' && why !== 'link-unavailable';
-  const w = closedWords(why, seasonTokens(season, gp).closes);
+  const w = closedWords(why);
   $('closed-title').textContent = w.title;
-  $('closed-text').textContent = keepTimes(w.text);
+  $('closed-text').textContent = w.text;
   $('closed').hidden = false;
   $('form').hidden = true;
 }

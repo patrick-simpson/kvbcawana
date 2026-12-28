@@ -53,11 +53,11 @@ export function seasonTokens(season, gp) {
 /** The same words with "2 PM" kept on one line (a no-break space; for the page only). @param {string} words */
 export const keepTimes = (words) => String(words).replace(/(\d) (AM|PM)\b/g, '$1\u00a0$2');
 
-/** What the page says when it is not taking sign-ups. @param {string} why @param {string} closes words like "Sat, Feb 27 at 4 PM" */
-export function closedWords(why, closes) {
+/** What the page says when it is not taking sign-ups. @param {string} why */
+export function closedWords(why) {
   switch (why) {
     case 'not-set-up': return { title: 'Sign-ups open soon', text: 'Check back in a few days.' };
-    case 'deadline': return { title: 'Sign-ups are closed', text: `Sign-ups closed ${closes}. The FAQs have the times and rules.` };
+    case 'deadline': return { title: 'Sign-ups are closed', text: 'The FAQs have the times and rules.' };
     case 'full': return { title: 'Sign-ups are full', text: 'Every spot is taken this year. The FAQs have the times and rules.' };
     case 'closed': return { title: 'Sign-ups are paused', text: 'Leaders have paused sign-ups for now. Check back later.' };
     case 'link-unavailable': return { title: 'We can’t open your sign-up right now', text: 'Check your connection, then try again.' };
