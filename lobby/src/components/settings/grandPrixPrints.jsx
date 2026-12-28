@@ -70,10 +70,10 @@ export function GrandPrixPrints({ admin, rows, loadKit }) {
           {lines.map((l) => <li key={l.id}><b>{l.cars || 'No cars'}</b>{l.print ? `, ${l.print}` : ''}{l.drive ? `, ${l.drive}` : ''}</li>)}
         </ul>
       ) : <p className="hint">No sign-ups yet.</p>}
+      {racers.length ? <p className="hint">A racer added or changed later doesn’t print by itself. Tick them below.</p> : null}
       {racers.length ? (
         <fieldset className="gp-fieldset">
           <legend>Print race sheets downstairs</legend>
-          <p className="hint">A racer added or changed later doesn’t print by itself. Tick them here.</p>
           {racers.map((r, i) => (
             <label key={`${r.signup}-${r.car}-${i}`} className="gp-pick">
               <input type="checkbox" checked={picked.has(i)} onChange={() => toggle(i)} />

@@ -54,6 +54,10 @@ test('the Grand Prix card: counts, adults interested, the list opened with the p
     if (p === '/v1/history/nights' || p === '/v1/history/summary') return route.fulfill({ json: [] });
     if (p === '/v1/history/key') return route.fulfill({ json: { pub: history.pub, kid: history.kid, wrapped: history.wrapped, prev: null } });
     if (p === '/v1/grandprix/admin') return route.fulfill({ json: admin });
+    // The first family's stack held two of its three racers; the second's came whole; the third's never came.
+    if (p === '/v1/grandprix/jobs/status') return route.fulfill({ json: { ready: true, sheets: {}, signups: {
+      [signups[0].id]: { print: 'sent', drive: 'saved', cars: [1, 50], printedAt: Date.parse('2027-01-12T15:00:20Z') },
+      [signups[1].id]: { print: 'sent', drive: 'saved', cars: [1, 100], printedAt: Date.parse('2027-01-12T15:00:20Z') } } } });
     return route.fulfill({ status: 404, json: { error: 'Not found.' } });
   });
 
@@ -67,6 +71,9 @@ test('the Grand Prix card: counts, adults interested, the list opened with the p
   await card.getByRole('button', { name: 'Open the names' }).click();
   await expect(card.getByRole('cell', { name: 'Sample Racer' })).toBeVisible({ timeout: 20000 });
   await expect(card.getByRole('cell', { name: 'Test Pilot' })).toBeVisible();
+  // Which race sheets never printed: the church hands them out, so a leader has to see one missing.
+  await expect(card.locator('.gp-print-list li')).toHaveText(['#1, #50, #100, #100 not printed yet, Saved to Drive ✓', '#1, #100, Printed ✓, Saved to Drive ✓', '#50, Not printed yet']);
+  await expect(card.getByText('A racer added or changed later doesn’t print by itself. Tick them below.')).toBeVisible();
   // Race sheets for every racer, made in this browser.
   const dl = page.waitForEvent('download');
   await card.getByRole('button', { name: 'Race sheets (PDF)' }).click();
@@ -78,5 +85,6 @@ test('the Grand Prix card: counts, adults interested, the list opened with the p
     await card.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(process.env.GP_SHOTS, 'leaders-card-pixel7.png') });
+    await card.locator('.gp-prints').screenshot({ path: path.join(process.env.GP_SHOTS, 'leaders-prints-pixel7.png') });
   }
 });
