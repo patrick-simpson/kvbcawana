@@ -67,7 +67,8 @@ const HELP_MAYBE = Object.freeze(['A name tag may not have come out.', 'Look at 
 // No reprint step here: a refused label was never in the laptop's own list, so a reprint finds nothing, or an old week's tag.
 // The last step means what a printed tag's icons say; this page's code never names that field (site/test/checkin-page.test.mjs).
 const HELP_WRONG_DATE = Object.freeze(['Name tags for check-ins will not print until it is right.', 'Fix the date, time and time zone on the laptop, or ask the person who looks after it.', 'Until then write the tags by hand. Ask the parent what the child must not eat or touch.']);
-const HELP_DEAD = Object.freeze(['A name tag could not print after a few tries.', AGAIN]);
+// A tag that failed before it reached the printer is not in the laptop's list, and a reprint of it finds nothing.
+const HELP_DEAD = Object.freeze(['A name tag could not print.', AGAIN, 'If nothing comes out, write the tag by hand.', 'Ask the parent what the child must not eat or touch.', 'Then check that the date and time on the laptop are right.']);
 const HELP_QUIET = Object.freeze(['The print computer has not answered lately.', 'Check that the check-in laptop is on and awake.', 'Look for the KVBC Awana icon near the clock on the laptop.', 'Name tags that are waiting print when it is back.']);
 const HELP_NO_STATION = Object.freeze(['No print computer is set up for check-in.', 'Ask the person who looks after the check-in laptop.']);
 

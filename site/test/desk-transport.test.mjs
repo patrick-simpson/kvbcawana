@@ -607,6 +607,8 @@ describe('the print status line', () => {
     assert.match(lines[0].help.join(' '), /new roll of labels/);
     assert.match(lines[5].help.join(' '), /KVBC Awana icon/);
     assert.match(lines[3].help.join(' '), /I looked at it/);
+    // A refused tag is in no list, so a reprint of it finds nothing: the child still gets a tag, by hand.
+    assert.match(lines[4].help.join(' '), /Reprint a name tag.*If nothing comes out, write the tag by hand\..*must not eat or touch.*date and time/);
     assert.equal(printLabel({ stations: stations(), queued: 1 }, NOW).help, undefined);
     assert.equal(printLabel({ stations: stations() }, NOW).help, undefined);
   });
