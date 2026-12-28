@@ -29,7 +29,7 @@
 //
 // Storage (no name, no address, no key, ever in plain):
 //   gpjobs:state      {printed: {signup: at}, status: {signup: {print, drive, sheet, short, at}},
-//                      cars: {signup: {sheets: {key: state}, from: {key: [the numbers before it]}, tags, seq, whole?}}
+//                      cars: {signup: {sheets: {key: state}, from: {key: [the numbers before it]}, tags, seq, whole?, renamed?: {key: true}}}
 //                      (a car's key and its sheet's state: keysOf()),
 //                      checked: {signup: when repair() looked}, updates: {signup: [times]}, day, prints, leader, leaderLast}
 //   gpjob:j:<id>      {id, upload, kind, signup, parts, chars, next, pages, at, cars?, changedAt?, sent?, entry, sheets?: [[signup, key]], printCars?, first?, extra?}
@@ -244,7 +244,8 @@ export class GpJobs {
    * and the numbers they had before (`from`, newest first; null = had none) follow them; a racer taken off is
    * forgotten. A kept racer names their number (`car`); one without a number their place before the change,
    * `was` (null for a racer just added). A page of before says no `was`: the first ones of the league are taken
-   * as the kept ones, with no `from`. A new league is a new sheet. Never throws.
+   * as the kept ones, with no `from`. A new league is a new sheet. `renamed`: the page says a kept racer has
+   * another name now, so a sheet printed before is out of date (the card says so; nothing prints by itself). Never throws.
    * @param {string} signup @param {{ n: number|null, league: string }[]} before @param {{ n: number|null, league: string }[]} cars @param {any[]} racers as the page sent them
    */
   async carsChanged(signup, before, cars, racers) {
@@ -252,7 +253,7 @@ export class GpJobs {
     if (!rec) return;
     const was = keysOf(rec, before);
     const left = before.map((_, w) => w).filter((w) => typeof before[w].n !== 'number');
-    const now = { sheets: {}, from: {}, tags: [] };
+    const now = { sheets: {}, from: {}, tags: [], renamed: {} };
     cars.forEach((c, i) => {
       const r = racers[i];
       const numbered = typeof r.car === 'number';
@@ -263,7 +264,10 @@ export class GpJobs {
       const old = w >= 0 ? was[w] : '';
       const key = typeof c.n === 'number' ? String(c.n) : old && !numbered && same(w) ? old : `x${(rec.seq += 1)}`;
       if (typeof c.n !== 'number') now.tags[i] = key;
-      if (key === old && rec.sheets[old]) now.sheets[key] = rec.sheets[old];
+      if (key === old && rec.sheets[old]) {
+        now.sheets[key] = rec.sheets[old];
+        if (r.renamed === true || rec.renamed?.[old]) now.renamed[key] = true;
+      }
       if (key === old && numbered) { if (rec.from[old]) now.from[key] = rec.from[old]; }
       else if (told) {
         const n = numbered ? r.car : null;
@@ -475,7 +479,7 @@ export class GpJobs {
     const rec = e ? recOf(st, e) : null;
     const keys = rec ? keysOf(rec, e.cars).slice(0, entry?.cars.length) : [];
     const add = rec ? unprinted(rec, keys) : [];
-    const mark = (/** @type {number[]} */ at) => at.map((i) => { rec.sheets[keys[i]] = { job: job.id, at: t }; return [job.signup, keys[i]]; });
+    const mark = (/** @type {number[]} */ at) => at.map((i) => { rec.sheets[keys[i]] = { job: job.id, at: t }; delete rec.renamed?.[keys[i]]; return [job.signup, keys[i]]; });
     if (job.kind === 'print') {
       st.printed[job.signup] = t;
       st.checked[job.signup] = t;   // printed by a page that sends its picks: repair() leaves it alone
@@ -637,7 +641,7 @@ export class GpJobs {
         const sheets = st.cars[signup]?.sheets;
         const s = st.status[signup];
         if (s?.short && ['printed', 'check'].includes(sheets?.[key])) s.short -= 1;   // missing by count only (repair())
-        if (sheets?.[key]) sheets[key] = 'printed';
+        if (sheets?.[key]) { sheets[key] = 'printed'; delete st.cars[signup].renamed?.[key]; }
       }
       this.settle(st, job, () => 'lost');
     } else if (job.kind === 'purge') {
@@ -684,18 +688,18 @@ export class GpJobs {
     const t = this.now();
     // `short`, the sheets missing (`missing`: whose, by car number): lost, on a job that never reported back, or
     // not printed at all. `adding`: some are on their way, or a change's page is still to ask for them.
-    // `check`: the sheets nobody knows about (newRec).
+    // `check`: the sheets nobody knows about (newRec). `renamed`: printed with a name the family changed since.
     const signups = { ...st.status };
     for (const e of (await this.grandPrix().list(season.season)).data.list) {
       if (e.cancelled) continue;
       const rec = st.cars[e.id] || newRec(st, e);
       const s = { ...signups[e.id] };
       const changed = Date.parse(e.changedAt || e.at);
-      const missing = [];
+      const missing = []; const renamed = [];
       let printed = 0; let check = 0; let coming = 0;
       keysOf(rec, e.cars).forEach((k, i) => {
         const v = rec.sheets[k];
-        if (v === 'printed') printed += 1;
+        if (v === 'printed') { printed += 1; if (rec.renamed?.[k]) renamed.push(e.cars[i].n); }
         else if (v === 'check') check += 1;
         else if (v?.job && t - v.at <= GP_JOB_LOST_MS) coming = Math.max(coming, v.at);
         else if (v || (this.configured() && t - changed > GP_FIRST_PRINT_MS)) missing.push(e.cars[i].n);
@@ -707,6 +711,7 @@ export class GpJobs {
       if (missing.length + (s.short || 0)) s.short = missing.length + (s.short || 0); else delete s.short;
       if (coming) s.adding = coming;
       if (check) s.check = check;
+      if (renamed.length) s.renamed = renamed;
       if (Object.keys(s).length) signups[e.id] = s;
     }
     const p = st.purge[season.season] || {};

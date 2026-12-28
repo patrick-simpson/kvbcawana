@@ -103,6 +103,11 @@ test('a change names each kept racer’s car and leaves a new one null', () => {
   assert.deepEqual(changeRacers([{ car: 3 }, { car: null }], [{ league: 'junior', fee: false }, { league: 'adult', fee: true }]), [{ league: 'junior', fee: false, car: 3 }, { league: 'adult', fee: true, car: null, was: null }]);
   // A racer whose number is given at check-in: their place before the change.
   assert.deepEqual(changeRacers([{ car: null, at: 1 }], [{ league: 'junior', fee: false }]), [{ league: 'junior', fee: false, car: null, was: 1 }]);
+  // A name changed: said, never the name (the printed race sheet has the old one). Not for a new racer or a mask.
+  const p = { league: 'junior', fee: false };
+  const old = [{ first: 'Zeb', last: 'Racewell' }, { first: 'Jo', last: 'Racewell' }, { sib: {}, mask: 'O···r' }];
+  assert.deepEqual(changeRacers([{ car: 4, at: 1 }, { car: 3, at: 0 }, { car: 5, at: 2 }, {}], [p, p, p, p], old, [old[1], { first: 'Zebulon', last: 'Racewell' }, old[2], { first: 'New', last: 'Racewell' }])
+    .map((r) => [r.car, r.renamed]), [[4, undefined], [3, true], [5, undefined], [null, undefined]]);
   assert.equal(fieldId('racer.2.league'), 'r2-league');
   assert.equal(fieldId('parent.email'), 'p-email');
 });

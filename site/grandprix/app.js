@@ -676,7 +676,7 @@ async function submit(e) {
     const common = { build: c.record.build, leaders, parent, ...(email ? { mail: { email, key: secrets.key } } : {}) };
     const before = edit ? editRecord : null;
     const res = edit
-      ? await api('PUT', `/v1/grandprix/signups/${secrets.id}`, { ...common, racers: changeRacers(rows, c.plain) }, secrets.token)
+      ? await api('PUT', `/v1/grandprix/signups/${secrets.id}`, { ...common, racers: changeRacers(rows, c.plain, editRecord.racers, c.record.racers) }, secrets.token)
       : await sendNew(secrets, common, c);
     if (res.status !== 200 || !res.body) { $('form-error').textContent = problemWords(res.status, res.body); return; }
     unanswered = null;

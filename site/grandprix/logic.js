@@ -107,11 +107,17 @@ export function carsWords(ns) {
 /**
  * The racers a change sends: each kept racer names its car, a new one null (the Worker
  * gives it the next number). A racer without a number ("given at check-in") is null too, so `was`
- * says their place in the sign-up before the change (null for a new one).
+ * says their place in the sign-up before the change (null for a new one). `renamed`: that a kept
+ * racer's name changed, never the name: a race sheet printed before has the old one.
  * @param {{ car?: number | null, at?: number }[]} rows @param {{ league: string, fee: boolean }[]} plain
+ * @param {any[]} [before] the record's racers before the change, by their place then @param {any[]} [now] and as they are now
  */
-export function changeRacers(rows, plain) {
-  return plain.map((p, i) => ({ league: p.league, fee: p.fee, ...(typeof rows[i]?.car === 'number' ? { car: rows[i].car } : { car: null, was: rows[i]?.at ?? null }) }));
+export function changeRacers(rows, plain, before = [], now = []) {
+  return plain.map((p, i) => {
+    const was = before[rows[i]?.at ?? -1];
+    const renamed = Boolean(was && now[i] && !now[i].sib && (was.first !== now[i].first || was.last !== now[i].last));
+    return { league: p.league, fee: p.fee, ...(typeof rows[i]?.car === 'number' ? { car: rows[i].car } : { car: null, was: rows[i]?.at ?? null }), ...(renamed ? { renamed } : {}) };
+  });
 }
 
 /** The line above the button while fields are marked; '' once none is. @param {number} n marked fields the parent can see */

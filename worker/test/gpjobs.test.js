@@ -470,6 +470,26 @@ describe('the Grand Prix print job', () => {
     expect((await card(s, su)).short).toBeUndefined();
   });
 
+  it('a name changed after its sheet printed: nothing prints by itself, the card says whose, a leader\u2019s print clears it', async () => {
+    const s = await setup();
+    const su = await s.signUp([['junior', false], ['junior', false]]);
+    await first(s, su, ['Zebulon', 'Oliver']);
+    // Changed while it prints: that paper has the old name too.
+    await change(s, su, [kept(1), { ...kept(2), renamed: true }]);
+    await update(s, su, ['Zebulon', 'Jo']);
+    expect((await lastJob(s)).body.printCars).toBeUndefined();
+    await done(s, jobOf(s.dispatches[0]).id, { print: 'sent', sheets: 2 });
+    expect(await card(s, su)).toMatchObject({ print: 'sent', renamed: [2] });
+    // Still so after another change, and gone with the leader's own print. A new number is a new sheet with the new name.
+    await change(s, su, [{ ...kept(1), renamed: true }, kept(2)]);
+    expect(await card(s, su)).toMatchObject({ renamed: [1, 2] });
+    await leaderPrint(s, su, [1]);
+    await done(s, (await lastJob(s)).id, { print: 'sent' });
+    expect(await card(s, su)).toMatchObject({ renamed: [1] });
+    await change(s, su, [kept(1, 'senior'), kept(2)]);
+    expect((await card(s, su)).renamed).toBeUndefined();
+  });
+
   it('racers with no number yet are counted by league: only the added one prints, and never twice', async () => {
     const s = await setup();
     const su = await s.signUp([['junior', false]]);

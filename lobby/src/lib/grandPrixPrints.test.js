@@ -16,6 +16,10 @@ describe('the Grand Prix print and Drive words', () => {
     expect(printWords({ print: 'sent', short: 1, missing: [2] }, true)).toBe('Printed, but 1 race sheet is missing (#2). Print it below.');
     // Changed after it printed, before anybody kept which sheets did.
     expect(printWords({ print: 'sent', check: 3 }, true)).toBe('Printed, then changed. Check that every race sheet is there.');
+    // A name changed after its sheet printed: the paper has the old one. A missing sheet is said first.
+    expect(printWords({ print: 'sent', renamed: [50] }, true)).toBe('Printed, then a name changed (#50). Print it again below.');
+    expect(printWords({ print: 'sent', renamed: [50, null] }, true)).toBe('Printed, then 2 names changed (#50, At check-in). Print them again below.');
+    expect(printWords({ print: 'sent', short: 1, missing: [2], renamed: [50] }, true)).toBe('Printed, but 1 race sheet is missing (#2). Print it below.');
     expect(printWords({ print: 'failed' }, true)).toBe('Print failed');
     expect(printWords({ print: 'skipped' }, true)).toBe('Print: not set up');
     expect(printWords(undefined, false)).toBe('Print: not set up');

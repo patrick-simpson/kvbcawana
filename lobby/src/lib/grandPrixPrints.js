@@ -5,8 +5,9 @@
 
 /**
  * "Printed ✓", "Printed, but 2 race sheets are missing (#3, #50). Print them below." (with no stack printed yet: "2 race sheets are missing ..."; a failed one: "Print failed. 1 race sheet is ..."), "Printing…", "Print: not set up", "Print failed", or '' when nothing was asked.
+ * `renamed`: whose name the family changed after the sheet printed: "Printed, then a name changed (#50). Print it again below."
  * `check`: changed by the Worker of before 2026-12-28 after it printed, so nobody knows if every sheet did.
- * @param {{ print?: string, short?: number, missing?: (number | null)[], check?: number, adding?: number } | undefined} st @param {boolean} ready the print token is set
+ * @param {{ print?: string, short?: number, missing?: (number | null)[], check?: number, renamed?: (number | null)[], adding?: number } | undefined} st @param {boolean} ready the print token is set
  */
 export function printWords(st, ready) {
   const p = st?.print;
@@ -16,6 +17,10 @@ export function printWords(st, ready) {
     return `${p === 'sent' ? 'Printed, but ' : p === 'failed' ? 'Print failed. ' : ''}${st.short === 1 ? `1 race sheet is missing${whose}. Print it below.` : `${st.short} race sheets are missing${whose}. Print them below.`}`;
   }
   if (p !== 'failed' && st?.check) return 'Printed, then changed. Check that every race sheet is there.';
+  if (p === 'sent' && st?.renamed?.length) {
+    const one = st.renamed.length === 1;
+    return `Printed, then ${one ? 'a name' : `${st.renamed.length} names`} changed (${carsWords(st.renamed.map((n) => ({ n })))}). Print ${one ? 'it' : 'them'} again below.`;
+  }
   if (p === 'sent') return 'Printed ✓';
   if (p === 'sending') return 'Printing…';
   if (p === 'failed') return 'Print failed';
