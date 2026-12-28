@@ -870,13 +870,18 @@ console.log('birthday age line (#291) — real birthday weeks only');
   check('a future birth year never prints a negative age',
     birthdayAgeThisWeek(`${thisYear + 2}-${mmdd}`) === null);
 
-  // The 1..21 boundary, computed against the matched year so it holds in
-  // the Dec→Jan wrap week too (where the match may be next year).
+  // The 1..21 boundary. Today's own month and day is always matched in THIS
+  // year, also in the week that holds January 1st (until 2026-12-28 this
+  // counted from next year then, and failed on December 28th to 31st).
   {
-    const yr = today.getMonth() === 11 && isBirthdayWeek(`${thisYear + 1}-01-01`) ? thisYear + 1 : thisYear;
-    check('exactly 21 still prints', birthdayAgeThisWeek(`${yr - 21}-${mmdd}`) === 21,
-      `got ${birthdayAgeThisWeek(`${yr - 21}-${mmdd}`)}`);
-    check('22 does not', birthdayAgeThisWeek(`${yr - 22}-${mmdd}`) === null);
+    check('exactly 21 still prints', birthdayAgeThisWeek(`${thisYear - 21}-${mmdd}`) === 21,
+      `got ${birthdayAgeThisWeek(`${thisYear - 21}-${mmdd}`)}`);
+    check('22 does not', birthdayAgeThisWeek(`${thisYear - 22}-${mmdd}`) === null);
+    // The Dec→Jan wrap week: a January 1st birthday is matched in the NEXT year.
+    if (today.getMonth() === 11 && isBirthdayWeek(`${thisYear}-01-01`)) {
+      check('January 1st in this week: 21 next year still prints', birthdayAgeThisWeek(`${thisYear + 1 - 21}-01-01`) === 21);
+      check('January 1st in this week: 22 next year does not', birthdayAgeThisWeek(`${thisYear + 1 - 22}-01-01`) === null);
+    }
   }
 
   // A two-digit slash year is NOT nulled — parseBirthdate's Date() fallback
