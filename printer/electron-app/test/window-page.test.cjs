@@ -408,6 +408,13 @@ describe('home shows the answer, whatever it is', () => {
 });
 
 describe('stopping Cast', () => {
+  it('is not the yellow button while a visitor has the TV, and neither is taking the TV down', async () => {
+    const yellow = async (name) => { const w = await openWindow(); await w.state(told(name)); return w.page().querySelectorAll('.main').map((b) => b.textContent); };
+    for (const name of ['tv:caston', 'tv:up']) assert.deepEqual(await yellow(name), [], name);
+    assert.deepEqual(await yellow('tv:castaway'), ['Show it now']);
+    assert.deepEqual(await yellow('both:caston'), ['Open check-in']);
+  });
+
   it('is one press away on Home whatever else is wrong, and there is never more than one button for it', async () => {
     let seen = 0;
     for (const kind of ['both', 'tv']) for (const trouble of [...Object.keys(ONE), 'offline+off', 'jam+check+practice']) {
