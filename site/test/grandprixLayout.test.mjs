@@ -67,8 +67,10 @@ async function measure(width, state) {
   const { ctx, pg } = await openPage(width, state);
   const m = await pg.evaluate(() => {
     const r = (s) => { const e = document.querySelector(s); if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right)]; };
-    const words = (s) => { const e = document.querySelector(s); const t = document.createRange(); t.selectNodeContents(e); const c = getComputedStyle(e); return { left: Math.round(t.getBoundingClientRect().left), lines: Math.round(e.getBoundingClientRect().height / parseFloat(c.lineHeight)), px: parseFloat(c.fontSize), weight: Number(c.fontWeight) }; };
-    return { hero: r('.hero'), top: r('.top'), nav: r('.top-nav a'), date: words('.hero-date'), dl: words('#deadline'), card: r('.card'), sw: document.documentElement.scrollWidth };
+    // Where the words a person sees begin: past the ones only a screen reader hears.
+    const words = (s) => { const e = document.querySelector(s); const t = document.createRange(); t.selectNodeContents(e); const quiet = e.querySelector('.sr-only'); if (quiet) t.setStartAfter(quiet); const c = getComputedStyle(e); return { left: Math.round(t.getBoundingClientRect().left), lines: Math.round(e.getBoundingClientRect().height / parseFloat(c.lineHeight)), px: parseFloat(c.fontSize), weight: Number(c.fontWeight) }; };
+    const mark = document.querySelector('.mark');   // it leans, so its place in the page, not its slanted outline
+    return { hero: r('.hero'), top: r('.top'), nav: r('.top-nav a'), mark: Math.round(mark.offsetLeft + mark.offsetParent.getBoundingClientRect().left), date: words('.hero-date'), dl: words('#deadline'), card: r('.card'), sw: document.documentElement.scrollWidth };
   });
   await ctx.close();
   return m;
@@ -82,7 +84,7 @@ for (const state of ['open', 'closed', 'soon']) {
       const left = (w - 640) / 2;
       assert.deepEqual(m.card, [left, left + 640], `card at ${w}`);
       assert.deepEqual([m.top, m.hero], [[0, w], [0, w]], `the red spans the window at ${w}`);
-      assert.equal(m.dl.left, left, `closing line starts at the column at ${w}`);
+      assert.deepEqual([m.mark, m.date.left, m.dl.left], [left, left, left], `wordmark, date and closing line start at the column at ${w}`);
       assert.equal(m.nav[1], left + 640, `FAQs ends at the column at ${w}`);
       assert.ok(m.sw <= w, `no sideways scroll at ${w}`);
     }
