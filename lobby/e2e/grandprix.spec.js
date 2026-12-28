@@ -456,10 +456,13 @@ test.describe('Grand Prix pages at 360 px', () => {
     await shot(page, 'closed-stored-360.png');
     await page.getByRole('link', { name: 'Change my sign-up' }).click();
     await expect(page.locator('#edit-banner')).toBeVisible();
+    await expect(page.locator('.sticker text')).toHaveText(['SEE YOU', 'THERE']);   // not "SIGN-UPS OPEN" over "Sign-ups have closed"
+    await shot(page, 'closed-change-360.png');
     await expect(page.locator('#add')).toBeHidden();
     await page.fill('#r0-first', 'Zeb');
     await page.click('#submit');
     await expect(page.locator('#done-title')).toHaveText('Saved');
+    await expect(page.locator('.sticker text')).toHaveText(['SEE YOU', 'THERE']);
     await page.click('#change');
     // At 360 px both of the bar's buttons show their whole words, the second tap's too.
     const whole = (sel) => page.locator(sel).evaluate((n) => {

@@ -815,7 +815,11 @@ async function openEdit(secrets) {
   if (res.body.season) season = gp.sanitizeSeason(res.body.season);
   fillTokens();
   waiting('');
-  if (!res.body.open) { $('signup-lede').className = 'lede'; $('signup-lede').textContent = 'Sign-ups have closed. You can change names or cancel, but not add a racer.'; }
+  if (!res.body.open) {
+    $('signup-lede').className = 'lede';
+    $('signup-lede').textContent = 'Sign-ups have closed. You can change names or cancel, but not add a racer.';
+    badge(res.body.why);
+  }
   editRecord = record;
   $('racers').replaceChildren();
   rows = [];
@@ -975,6 +979,11 @@ function closed(why) {
   $('form').hidden = true;
   // Out of reach is not closed: the badge stays "SIGN-UPS OPEN".
   if (unreachable) return;
+  badge(why);
+}
+
+/** The star in the hero once sign-ups are not open: "SEE YOU THERE", or "OPENING SOON". @param {string} why */
+function badge(why) {
   const t = document.querySelectorAll('.sticker text');
   if (t.length === 2) { t[0].textContent = why === 'not-set-up' ? 'OPENING' : 'SEE YOU'; t[1].textContent = why === 'not-set-up' ? 'SOON' : 'THERE'; }
 }
