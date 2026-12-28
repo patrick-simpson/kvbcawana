@@ -658,8 +658,9 @@ function news(c, T) {
 news.exitDx = (T) => (T < 20.3 ? 0 : 2600 * E.in(seg(T, 20.3, 0.45)));
 
 // ============================================================== END CARD ======
+// Build day and the last day to sign up are February 27th since 2026-12-27 (was March 6th; owner).
 // Owner 2026-12-11 (the 2027 sign-up): the logo, then race day, build day and where to sign
-// up, in the owner's words (no dot separators, "2:00 p.m.", "March 6th"); the new graphics'
+// up, in the owner's words (no dot separators, "2:00 p.m.", "March 20th"); the new graphics'
 // ADULTS RACE TOO starburst between the logo and the lobby's QR plate (owner: "free for kids"
 // is left to the sign-up page) (GrandPrixPromo.jsx
 // GP_QR_PLATE: right 6%, top 8%, width 18% = x 1459-1805, y 86-~480, kept clear: every word
@@ -706,8 +707,8 @@ function endCard(c, T) {
   // the words: one line each, read from across the lobby
   const ROWS = [
     { runs: [['Race day is ', BLACK], ['Saturday, March 20th, at 2:00 p.m.', WHITE]], size: 70, st: TYPE.read, base: 564, at: 21.5 },
-    { runs: [['Build day is ', BLACK], ['Saturday, March 6th, from 2 to 4 p.m.', WHITE]], size: 70, st: TYPE.read, base: 656, at: 21.65 },
-    { runs: [['Sign up by ', BLACK], ['March 6th', WHITE], [' at', BLACK]], size: 70, st: TYPE.read, base: 784, at: 21.8 },
+    { runs: [['Build day is ', BLACK], ['Saturday, February 27th, from 2 to 4 p.m.', WHITE]], size: 70, st: TYPE.read, base: 656, at: 21.65 },
+    { runs: [['Sign up by ', BLACK], ['February 27th', WHITE], [' at', BLACK]], size: 70, st: TYPE.read, base: 784, at: 21.8 },
     { runs: [['awana.kvbchurch.org/grandprix', WHITE]], size: 88, st: TYPE.head, base: 884, at: 21.95 },
   ];
   for (const r of ROWS) riseLine(c, r.runs, 120, r.base, r.size, r.st, seg(T, r.at, 0.45));

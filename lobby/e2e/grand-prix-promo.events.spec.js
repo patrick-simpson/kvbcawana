@@ -266,7 +266,7 @@ test('the sign-up QR rides the film in its corner, grows on the red end card, an
   await page.waitForTimeout(1000);
   expect(await qr.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
   await expect(page.locator('.grand-prix-promo__qr-url')).toHaveText('awana.kvbchurch.org/grandprix');
-  await expect(page.locator('.grand-prix-promo__qr-by')).toHaveText('Sign up by March 6th');
+  await expect(page.locator('.grand-prix-promo__qr-by')).toHaveText('Sign up by February 27th');
   // The address fits inside its white plate.
   for (const line of ['.grand-prix-promo__qr-url', '.grand-prix-promo__qr-by']) {
     expect(await page.locator(line).evaluate((el) => {
@@ -296,7 +296,7 @@ test('zero animation: the still end card carries the QR; after the deadline neit
   expect(readQr(await page.screenshot())).toBe(GP_SIGNUP_URL);
 
   const late = await page.context().newPage();
-  await boot(late, { at: '2027-03-06T16:00:00-05:00', query: '?lowPower=1' });
+  await boot(late, { at: '2027-02-27T16:00:00-05:00', query: '?lowPower=1' });
   await expect(late.locator('img.grand-prix-promo__still')).toBeVisible({ timeout: 120_000 });
   await expect(late.locator('.grand-prix-promo__qr')).toHaveCount(0);
 });

@@ -274,8 +274,8 @@ describe('the Grand Prix promo (a video that ends on the lobby)', () => {
     expect(DETAILS.default.join(' ')).not.toContain('·');
     expect(DETAILS.default).toEqual([
       'Race day is Saturday, March 20th, at 2:00 p.m.',
-      'Build day is Saturday, March 6th, from 2 to 4 p.m.',
-      'Sign up by March 6th at awana.kvbchurch.org/grandprix',
+      'Build day is Saturday, February 27th, from 2 to 4 p.m.',
+      'Sign up by February 27th at awana.kvbchurch.org/grandprix',
       'Adults race too',
     ]);
     expect(detailsFor(descriptor())).toBe(DETAILS.default);
@@ -286,7 +286,7 @@ describe('the Grand Prix promo (a video that ends on the lobby)', () => {
     );
     const root = document.querySelector('.promo-slide--grand-prix');
     expect(root.getAttribute('role')).toBe('img');
-    expect(root.getAttribute('aria-label')).toMatch(/^Awana Grand Prix\. Race day is Saturday, March 20th, at 2:00 p\.m\. Build day .*4 p\.m\. Sign up by March 6th at awana\.kvbchurch\.org\/grandprix\. Adults race too\.$/);
+    expect(root.getAttribute('aria-label')).toMatch(/^Awana Grand Prix\. Race day is Saturday, March 20th, at 2:00 p\.m\. Build day .*4 p\.m\. Sign up by February 27th at awana\.kvbchurch\.org\/grandprix\. Adults race too\.$/);
     expect(still()).not.toBeNull();
   });
 });
@@ -302,7 +302,7 @@ describe('the sign-up QR (owner 2026-12-11)', () => {
     expect(qr().className).toContain('is-big');
     expect(qr().querySelector('svg').getAttribute('aria-label')).toBe('QR code for awana.kvbchurch.org/grandprix');
     expect(qr().textContent).toContain('awana.kvbchurch.org/grandprix');
-    expect(qr().querySelector('.grand-prix-promo__qr-by').textContent).toBe('Sign up by March 6th');
+    expect(qr().querySelector('.grand-prix-promo__qr-by').textContent).toBe('Sign up by February 27th');
     cleanup();
 
     mount();
@@ -329,7 +329,7 @@ describe('the sign-up QR (owner 2026-12-11)', () => {
   });
 
   it('from the deadline on (the end of build day): no QR, the promo as before', () => {
-    vi.setSystemTime(new Date('2027-03-06T16:00:00-05:00'));
+    vi.setSystemTime(new Date('2027-02-27T16:00:00-05:00'));
     mount({}, true);
     expect(qr()).toBeNull();
     expect(still()).not.toBeNull();

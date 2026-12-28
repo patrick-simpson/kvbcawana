@@ -131,7 +131,7 @@ const sendsAt = (kind, season) => (kind === 'build' ? reminderAt(season) : raceR
 /** @param {Kind} kind @param {Season} season */
 const owedUntil = (kind, season) => (kind === 'build' ? buildStartsAt(season) : raceStartsAt(season));
 
-/** "Sat, Feb 27 at 10 AM". @param {Season} season */
+/** "Sat, Feb 20 at 10 AM". @param {Season} season */
 export function reminderWhenWords(season) {
   return `${dayWords(addDays(season.build.date, -reminderDays(season)), { short: true })} at ${timeWords(GP_REMINDER_AT)}`;
 }

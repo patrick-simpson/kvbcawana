@@ -45,7 +45,8 @@ export const GP_FEE_WORDS = '$5, paid at the check-in desk any Wednesday night b
 /** The 2027 season (owner 2026-12-11). Leaders change it in /settings. */
 export const GP_SEASON_DEFAULT = /** @type {Season} */ (/** @type {unknown} */ (Object.freeze({
   season: '2027',
-  build: Object.freeze({ date: '2027-03-06', from: '14:00', to: '16:00', where: 'Fellowship hall' }),
+  // Build day (owner 2026-12-27: moved from March 6).
+  build: Object.freeze({ date: '2027-02-27', from: '14:00', to: '16:00', where: 'Fellowship hall' }),
   checkin: Object.freeze({ date: '2027-03-17', raceDayBy: '13:00' }),
   race: Object.freeze({ date: '2027-03-20', at: '14:00', where: 'Sanctuary', checkInMinutes: 10 }),
   // Owner 2026-12-11: one form for everyone; the parent picks the league (the ages are its words). Puggles through Sparks
@@ -57,8 +58,8 @@ export const GP_SEASON_DEFAULT = /** @type {Season} */ (/** @type {unknown} */ (
   ]),
   // Racers this age and older pay GP_ADULT_FEE (kids and students, Journey included, race free).
   feeAge: 19,
-  // Owner 2026-12-11: sign-ups close at the END of build day.
-  closes: Object.freeze({ date: '2027-03-06', at: '16:00' }),
+  // Owner 2026-12-11: sign-ups close at the END of build day (owner 2026-12-27: moved from March 6 with it).
+  closes: Object.freeze({ date: '2027-02-27', at: '16:00' }),
   // The build-day reminder email goes this many days before build day, 10 AM (worker/src/gpreminder.js).
   reminderDaysBefore: 7,
   // The race-week reminder email goes to every family this many days before race day, 10 AM (owner 2026-12-12).

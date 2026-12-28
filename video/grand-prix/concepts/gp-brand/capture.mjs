@@ -18,7 +18,10 @@ const CFG = {
 };
 let frames = [...Array(Math.round(SECS * FPS)).keys()];
 if (LIST) frames = LIST.includes('-') ? (([a, b]) => frames.filter((f) => f >= a && f <= b))(LIST.split('-').map(Number)) : LIST.split(',').map(Number);
-const browser = await chromium.launch({ channel: 'chrome', args: ['--allow-file-access-from-files'] });
+// The installed Chrome; while it is half way through an update it closes at once, then Playwright's own Chromium draws.
+const launch = (channel) => chromium.launch({ channel, args: ['--allow-file-access-from-files', '--mute-audio'] });
+const browser = await launch('chrome').catch((e) => { console.log('Chrome would not start, using Chromium:', e.message.split('\n')[0]); return launch('chromium'); });
+console.log('browser', browser.version());
 const t0 = Date.now();
 await Promise.all([...Array(WORKERS).keys()].map(async (w) => {
   const page = await browser.newPage({ viewport: { width: 1920 * SCALE, height: 1080 * SCALE }, deviceScaleFactor: 1 });

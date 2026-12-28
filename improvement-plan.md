@@ -224,7 +224,7 @@ history keeps them).
 - Severity: Medium
 - Where: worker/src/gplookup.js:65 `GP_LOOKUP_STALE_MS` (8 days), :742 (cron drops the index), :754 refresh route; worker/src/batch.js:81 `ROSTER_EVERY_DAYS` 14 (commits 3440813, 3cd300b, ae322a3)
 - What: The index is built only from a roster read, which batch mode makes every 14 days, but it counts as stale and is deleted after 8. `askForRoster` then asks the stations' feed, whose client is refused (`batch-only`), so nothing is read, yet the refresh route answers `asked: true`.
-- Why it matters: Families signing up get no sibling suggestions and no on-file confirmation for days at a time while sign-ups are open (until March 6). routes.md 10.31 and CLAUDE.md still say the index is rebuilt from daily reads.
+- Why it matters: Families signing up get no sibling suggestions and no on-file confirmation for days at a time while sign-ups are open (until March 6; February 27 since the owner moved build day, 2026-12-27). routes.md 10.31 and CLAUDE.md still say the index is rebuilt from daily reads.
 - Suggested fix: While `TWOTIMTWO_ACCESS = "batch"`, keep the index at least 15 days (or until the next batch roster), and have refresh answer `asked: false` with a reason. Update routes.md 10.31.
 - Status: Fixed in 8af5677
 

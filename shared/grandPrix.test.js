@@ -10,7 +10,7 @@ const S = GP_SEASON_DEFAULT;
 
 describe('Grand Prix: the season', () => {
   it('is the owner’s 2027 season', () => {
-    expect(S).toMatchObject({ season: '2027', feeAge: 19, closes: { date: '2027-03-06', at: '16:00' }, build: { date: '2027-03-06', from: '14:00', to: '16:00' }, race: { date: '2027-03-20', at: '14:00', checkInMinutes: 10 } });
+    expect(S).toMatchObject({ season: '2027', feeAge: 19, closes: { date: '2027-02-27', at: '16:00' }, build: { date: '2027-02-27', from: '14:00', to: '16:00' }, race: { date: '2027-03-20', at: '14:00', checkInMinutes: 10 } });
     expect(S.leagues).toEqual([
       { id: 'junior', name: 'Junior', clubs: 'Puggles, Cubbies, Sparks', min: 2, max: 7 },
       { id: 'senior', name: 'Senior', clubs: 'T&T and Trek', min: 8, max: 13 },
@@ -52,8 +52,8 @@ describe('Grand Prix: the season', () => {
 describe('Grand Prix: time at the church', () => {
   it('turns Eastern wall times into instants across daylight saving', () => {
     expect(new Date(raceAt(S)).toISOString()).toBe('2027-03-20T18:00:00.000Z');   // EDT
-    expect(new Date(churchMs('2027-03-06', '14:00')).toISOString()).toBe('2027-03-06T19:00:00.000Z');   // EST
-    expect(new Date(closesAt(S)).toISOString()).toBe('2027-03-06T21:00:00.000Z');   // the end of build day, EST
+    expect(new Date(churchMs('2027-02-27', '14:00')).toISOString()).toBe('2027-02-27T19:00:00.000Z');   // EST
+    expect(new Date(closesAt(S)).toISOString()).toBe('2027-02-27T21:00:00.000Z');   // the end of build day, EST
     expect(churchDate(Date.parse('2027-03-18T03:59:59Z'))).toBe('2027-03-17');
     expect(addDays('2027-02-28')).toBe('2027-03-01');
     expect(new Date(purgeAt(S)).toISOString().slice(0, 10)).toBe('2027-05-20');
@@ -70,10 +70,10 @@ describe('Grand Prix: time at the church', () => {
   });
 
   it('the deadline’s words and whether a sign-up is taken', () => {
-    expect(deadlineWords(S, Date.parse('2027-01-10T15:00:00Z'))).toBe('Sign-ups close Sat, Mar 6 at 4 PM, at the end of build day.');
-    expect(deadlineWords(S, Date.parse('2027-03-05T15:00:00Z'))).toBe('Sign-ups close tomorrow at 4 PM, at the end of build day.');
-    expect(deadlineWords(S, Date.parse('2027-03-06T20:59:00Z'))).toBe('Sign-ups close today at 4 PM, at the end of build day.');
-    expect(deadlineWords(S, Date.parse('2027-03-06T21:00:00Z'))).toBe('Sign-ups are closed.');
+    expect(deadlineWords(S, Date.parse('2027-01-10T15:00:00Z'))).toBe('Sign-ups close Sat, Feb 27 at 4 PM, at the end of build day.');
+    expect(deadlineWords(S, Date.parse('2027-02-26T15:00:00Z'))).toBe('Sign-ups close tomorrow at 4 PM, at the end of build day.');
+    expect(deadlineWords(S, Date.parse('2027-02-27T20:59:00Z'))).toBe('Sign-ups close today at 4 PM, at the end of build day.');
+    expect(deadlineWords(S, Date.parse('2027-02-27T21:00:00Z'))).toBe('Sign-ups are closed.');
     expect(deadlineWords(sanitizeSeason({ ...S, closes: { date: '2027-03-01', at: '20:00' } }), Date.parse('2027-01-10T15:00:00Z'))).toBe('Sign-ups close Mon, Mar 1 at 8 PM.');
     const now = Date.parse('2027-01-10T15:00:00Z');
     expect(signupState(S, { now })).toEqual({ open: true, why: '' });
@@ -156,7 +156,7 @@ describe('Grand Prix: the calendar file and the email', () => {
     expect(race).not.toContain('build day');
     const both = icsFor(S, { build: true, now: 0 });
     expect(both).toContain('SUMMARY:Awana Grand Prix build day');
-    expect(both).toContain('DTSTART:20270306T190000Z');
+    expect(both).toContain('DTSTART:20270227T190000Z');
     expect(both.split('\r\n').every((l) => new TextEncoder().encode(l).length <= 75)).toBe(true);
     expect(both.endsWith('END:VCALENDAR\r\n')).toBe(true);
     expect(icsFor(S, { which: 'all', now: 0 })).toContain('car check-in');
@@ -170,7 +170,7 @@ describe('Grand Prix: the calendar file and the email', () => {
     expect(m.text).toContain('Car #7: Junior league\nCar #8: Adult league\n');
     expect((m.text.match(/\$5/g) || []).length).toBe(1);   // the fee once (owner 2026-12-11)
     expect((m.html.match(/\$5/g) || []).length).toBe(1);
-    expect(m.text).toContain('Build day: Saturday, March 6, 2 PM to 4 PM');
+    expect(m.text).toContain('Build day: Saturday, February 27, 2 PM to 4 PM');
     expect(m.text).toContain('Build day is led by parents. For everyone’s safety, please stay with your children the whole time, keep them from running, and watch them closely around the tools.');
     expect(m.text).toContain('Race day: Saturday, March 20, 2 PM sharp');
     expect(m.text).toContain('Adult racers (19 and up): $5, paid at the check-in desk any Wednesday night before the race. We can’t take payments on race day.');

@@ -142,7 +142,7 @@ for (const [phone, device] of Object.entries(PHONES)) {
       await serve(page, w);
       await page.goto(`${ORIGIN}/grandprix/`);
       await expect(page.locator('#form')).toBeVisible();
-      await expect(page.locator('#deadline')).toHaveText('Sign-ups close Sat, Mar 6 at 4 PM, at the end of build day.');
+      await expect(page.locator('#deadline')).toHaveText('Sign-ups close Sat, Feb 27 at 4 PM, at the end of build day.');
       // "What happens next" waits for a sign-up.
       await expect(page.locator('#dates')).toBeHidden();
       await expect(page.locator('#cd-days')).not.toHaveText('--');
@@ -415,7 +415,7 @@ test.describe('Grand Prix pages at 360 px', () => {
   });
 
   test('closed after the deadline: says so and points at the FAQs', async ({ page }) => {
-    const w = await world({ now: Date.parse('2027-03-06T21:00:00Z') });
+    const w = await world({ now: Date.parse('2027-02-27T21:00:00Z') });
     await serve(page, w);
     await page.goto(`${ORIGIN}/grandprix/`);
     await expect(page.locator('#closed-title')).toHaveText('Sign-ups are closed');
@@ -476,7 +476,7 @@ test.describe('Grand Prix FAQs', () => {
     await expect(weights).toHaveAttribute('href', 'https://www.amazon.com/dp/B0CB2YD5Y1');
     await expect(weights).toHaveAttribute('target', '_blank');
     await expect(weights).toHaveAttribute('rel', 'noopener noreferrer');
-    await expect(page.locator('#deadline [data-gp="closes"]')).toHaveText('Sat, Mar 6 at 4 PM');
+    await expect(page.locator('#deadline [data-gp="closes"]')).toHaveText('Sat, Feb 27 at 4 PM');
     expect(await page.evaluate(() => window.__csp)).toEqual([]);
   });
 });

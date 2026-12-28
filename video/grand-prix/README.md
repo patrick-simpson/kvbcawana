@@ -40,12 +40,13 @@ to the end it is the plate again) is committed as
 at 27.5 s) as `lobby/public/promos/grand-prix-end.jpg`.
 
 Its words (owner 2026-12-11, the 2027 sign-up; plain, no " · ", "2:00 p.m.",
-"March 6th"): the opening "The Awana Grand Prix is back."; the grown-ups
+"February 27th"; build day and the last day to sign up moved from March 6th,
+owner 2026-12-27): the opening "The Awana Grand Prix is back."; the grown-ups
 starburst with "Adults have their own league." (no race order: the leagues
 are Junior, Senior and the Adult League; "free for kids" is left to the
 sign-up page); the end card: the
 logo, "Race day is Saturday, March 20th, at 2:00 p.m.", "Build day is
-Saturday, March 6th, from 2 to 4 p.m.", "Sign up by March 6th at
+Saturday, February 27th, from 2 to 4 p.m.", "Sign up by February 27th at
 awana.kvbchurch.org/grandprix", and the 2027 graphics' white ADULTS RACE TOO
 starburst (rough ink on the outline only, the words crisp), between the logo
 and the lobby's QR plate (GrandPrixPromo.jsx `GP_QR_PLATE`, top right, kept
@@ -56,9 +57,10 @@ torn RETURN again (its Cycles renders show the card under the halves):
 
     node capture.mjs hd 4 750-1799                       # only the frames from the news on change
     cd ../transitions/torn-poster
-    blender --factory-startup -P final_render.py -- full 1826-1961   # visible, ~7 s a frame; close it after
+    blender --factory-startup -P final_render.py -- C:/.../torn-poster/full 1826-1961   # visible, ~7 s a frame; close it after; whole paths (a short one lands in C:\full)
     python assemble.py prep
     blender --factory-startup -P assemble.py -- encode ../../../output/gp-brand/grand-prix-torn-1080p60.mp4   # visible too; close it after
+    python ../../../../tools/faststart.py OUT.mp4 OUT.mp4   # its index first, so the lobby can start it at once
 
 It is the season promo
 `promo_grand_prix` (2027-01-01 through race day 2027-03-20;
